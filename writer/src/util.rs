@@ -27,6 +27,21 @@ pub(crate) enum PMark {
 /// 変更履歴: 段落の列を突き合わせる(LCS)。
 /// 返り値: 現在の各段落の記と、消えた段落の列(現在の何番目の前か, 元の番号)。
 pub(crate) fn track_diff(base: &[String], cur: &[String]) -> (Vec<PMark>, Vec<(usize, usize)>) {
+    // The paragraphs the two lists share at their ends are the same; only the middle is worked
+    // out, so that a key in a long document costs the edit and not the length of the document
+    let pre = base.iter().zip(cur).take_while(|(a, b)| a == b).count();
+    let suf = base[pre..].iter().rev().zip(cur[pre..].iter().rev()).take_while(|(a, b)| a == b).count();
+    if pre + suf > 0 {
+        let (mid_b, mid_c) = (&base[pre..base.len() - suf], &cur[pre..cur.len() - suf]);
+        let (marks, deleted) = track_diff(mid_b, mid_c);
+        let mut all = vec![PMark::Same; pre];
+        all.extend(marks.into_iter().map(|m| match m {
+            PMark::Changed(bi) => PMark::Changed(bi + pre),
+            o => o,
+        }));
+        all.extend(vec![PMark::Same; suf]);
+        return (all, deleted.into_iter().map(|(at, bi)| (at + pre, bi + pre)).collect());
+    }
     let (n, m) = (base.len(), cur.len());
     let idx = |i: usize, j: usize| i * (m + 1) + j;
     let mut dp = vec![0u32; (n + 1) * (m + 1)];

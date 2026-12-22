@@ -910,6 +910,7 @@ impl Writer {
             typeset::theme::default_theme()
         };
         let theme = &theme;
+        self.record_now();
         let mut lap = paper::timing::Lap::new("lay");
         self.lay_at = std::time::Instant::now();
         // **A layout of the blocks that changed only**, when the last layout can be built on

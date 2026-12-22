@@ -583,3 +583,122 @@ fn fit_to_width_takes_the_pane_and_not_the_window(cx: &mut gpui::TestAppContext)
         assert!((this.zoom - want).abs() < 0.01, "{} against {want}", this.zoom);
     });
 }
+
+/// 17.13.5: what is typed or deleted while recording is on stands in the document as a change at
+/// once, in the body and in a cell, without any review command
+#[gpui::test]
+fn an_edit_is_a_change_of_the_document_at_once(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, table_doc());
+        this.run_cmd("track-changes", cx);
+        // body: delete "fore", type "XY" at the end
+        edit(this, 2, 6, "");
+        edit(this, 2, 2, "XY");
+        this.lay();
+        let p = this.doc.paragraphs().next().unwrap();
+        assert_eq!(p.rev.deleted.len(), 1, "the deletion stays in the text");
+        assert_eq!(para_text(p), "beXY");
+        let ins: String = p.runs.iter().filter(|r| r.fmt.rev.is_some()).map(|r| r.text.as_str()).collect();
+        assert_eq!(ins, "XY");
+        // typing on goes into the same insertion, it is not cut into one piece per key
+        edit(this, 4, 4, "Z");
+        this.lay();
+        let p = this.doc.paragraphs().next().unwrap();
+        assert_eq!(p.runs.iter().filter(|r| r.fmt.rev.is_some()).count(), 1, "{:?}", p.runs);
+        // a cell
+        this.switch_target(Target::Cell { table: 0, row: 0, col: 1 });
+        edit(this, 0, 2, "");
+        this.lay();
+        let cell = &this.doc.tables().next().unwrap().rows[0][1];
+        assert_eq!(cell.paragraphs[0].rev.deleted.len(), 1, "a deletion in a cell is shown too");
+        assert_eq!(cell_texts(this)[1], "ta");
+    });
+}
+
+/// 17.13.5: a header or a footer typed in while recording is on carries its changes at once,
+/// and the part keeps its place when a section has parts of its own
+#[gpui::test]
+fn a_header_edit_is_a_change_at_once(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        let mut d = Document::plain("body");
+        d.header.paragraphs = vec![typeset::Paragraph { runs: vec![typeset::Run { text: "Head".into(), size_pt: None, font: None, fmt: Default::default() }], ..Default::default() }];
+        fresh(this, d);
+        this.run_cmd("track-changes", cx);
+        this.open_hf(false);
+        this.hf_ed.move_to(1, false);
+        this.hf_ed.move_to(3, true);
+        this.replace_text_in_range(None, "XY", window, cx);
+        let p = &this.doc.header.paragraphs[0];
+        assert_eq!(p.rev.deleted.len(), 1, "the deleted letters stand in the header: {:?}", p.rev);
+        assert!(p.runs.iter().any(|r| r.fmt.rev.is_some() && r.text == "XY"), "{:?}", p.runs);
+        let drawn: String = this.header_lines.iter().flatten().flat_map(|l| l.cells.iter().map(|c| c.ch)).collect();
+        assert!(drawn.contains("XY") && drawn.contains("ea"), "{drawn}");
+    });
+}
+
+fn shown(this: &Writer) -> String {
+    // The paragraph as it is drawn: inserted and live text as it is, deleted text in [ ]
+    let p = this.doc.paragraphs().next().unwrap();
+    match p.display_runs() {
+        Some(v) => v.iter().map(|(r, gone)| if *gone { format!("[{}]", r.text) } else { r.text.clone() }).collect(),
+        None => para_text(p),
+    }
+}
+
+/// Deleting on, typing beside struck text and typing inside it keep the order of the text
+#[gpui::test]
+fn deleting_and_typing_beside_struck_text_keeps_the_order(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("before"));
+        this.run_cmd("track-changes", cx);
+        edit(this, 2, 6, ""); // "fore" struck
+        this.lay();
+        assert_eq!(shown(this), "be[fore]");
+        // backspace the "e": it stands before the struck "fore"
+        edit(this, 1, 2, "");
+        this.lay();
+        assert_eq!(shown(this), "b[e][fore]");
+        // type at the caret between the struck pieces' place: the text goes in, struck text stays
+        edit(this, 1, 1, "Q");
+        this.lay();
+        let s = shown(this);
+        assert!(s.starts_with('b') && s.contains('Q') && s.contains("[e]") && s.contains("[fore]"), "{s}");
+        assert_eq!(this.doc.body_text(), "bQ");
+        // undo takes the edits back (typing in a row is one step) and the change with them
+        this.undo_step();
+        assert_eq!(shown(this), "before");
+        assert!(this.doc.tracked_changes().is_empty());
+        edit(this, 0, 0, "Z");
+        this.lay();
+        assert_eq!(shown(this), "Zbefore");
+        assert_eq!(this.doc.tracked_changes().len(), 1);
+    });
+}
+
+/// A key in a long document costs the edit, not the length of the document
+#[gpui::test]
+fn recording_a_key_in_a_long_document_stays_fast(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        let text = (0..6000).map(|i| format!("paragraph number {i} with some words in it")).collect::<Vec<_>>().join("\n");
+        fresh(this, Document::plain(&text));
+        this.run_cmd("track-changes", cx);
+        let at = this.ed.text().find("number 3000").unwrap();
+        let mut worst = std::time::Duration::ZERO;
+        for k in 0..5 {
+            this.before_edit(true);
+            this.ed.move_to(at + k, false);
+            this.ed.insert("x");
+            this.flush_target();
+            let t = std::time::Instant::now();
+            this.record_now();
+            worst = worst.max(t.elapsed());
+        }
+        assert_eq!(this.doc.tracked_changes().len(), 1);
+        eprintln!("record_now worst {worst:?}");
+        assert!(worst < std::time::Duration::from_millis(60), "{worst:?}");
+    });
+}

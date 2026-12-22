@@ -1472,6 +1472,9 @@ impl HasEditor for Writer {
             }
             let hf = self.doc.hf_part_mut(key, part, footer);
             typeset::set_paras_text(&mut hf.paragraphs, &text);
+            // What is recorded stands in the part at once (the part is looked up again below)
+            self.record_now();
+            let hf = self.doc.hf_part_mut(key, part, footer);
             // A part laid out from its blocks (a part read from a file keeps them) follows the
             // paragraphs; a part with a table has no paragraphs and cannot be edited here
             if !hf.blocks.is_empty() {

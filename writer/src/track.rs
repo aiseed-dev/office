@@ -22,7 +22,8 @@ use typeset::{DelSpan, Document, Paragraph, RevKind, Revision};
 pub(crate) enum Key {
     Body,
     Cell(usize, usize, usize),
-    Head(usize),
+    /// A header or footer part: of the section (`None`: of the document) and the number of the part
+    Head(Option<usize>, usize),
 }
 
 /// The paragraphs of the document as they were when recording began
@@ -31,16 +32,44 @@ pub(crate) struct TrackBase {
     groups: Vec<(Key, Vec<Paragraph>)>,
 }
 
-fn heads(doc: &Document) -> Vec<&typeset::HeadFoot> {
-    let mut v = vec![&doc.header, &doc.footer];
-    v.extend([&doc.first_header, &doc.first_footer, &doc.even_header, &doc.even_footer].into_iter().flatten());
-    v
+/// The part `i` (0 header, 1 footer, 2 first header, 3 first footer, 4 even header, 5 even
+/// footer) of the document itself (`None`) or of the section with this key in `sect_hf`
+fn head_at(doc: &Document, sect: Option<usize>, i: usize) -> Option<&typeset::HeadFoot> {
+    let (h, f, fh, ff, eh, ef) = match sect {
+        None => (&doc.header, &doc.footer, &doc.first_header, &doc.first_footer, &doc.even_header, &doc.even_footer),
+        Some(k) => {
+            let s = doc.sect_hf.get(&k)?;
+            (&s.header, &s.footer, &s.first_header, &s.first_footer, &s.even_header, &s.even_footer)
+        }
+    };
+    match i {
+        0 => Some(h),
+        1 => Some(f),
+        2 => fh.as_ref(),
+        3 => ff.as_ref(),
+        4 => eh.as_ref(),
+        5 => ef.as_ref(),
+        _ => None,
+    }
 }
 
-fn heads_mut(doc: &mut Document) -> Vec<&mut typeset::HeadFoot> {
-    let mut v = vec![&mut doc.header, &mut doc.footer];
-    v.extend([&mut doc.first_header, &mut doc.first_footer, &mut doc.even_header, &mut doc.even_footer].into_iter().flatten());
-    v
+fn head_at_mut(doc: &mut Document, sect: Option<usize>, i: usize) -> Option<&mut typeset::HeadFoot> {
+    let (h, f, fh, ff, eh, ef) = match sect {
+        None => (&mut doc.header, &mut doc.footer, &mut doc.first_header, &mut doc.first_footer, &mut doc.even_header, &mut doc.even_footer),
+        Some(k) => {
+            let s = doc.sect_hf.get_mut(&k)?;
+            (&mut s.header, &mut s.footer, &mut s.first_header, &mut s.first_footer, &mut s.even_header, &mut s.even_footer)
+        }
+    };
+    match i {
+        0 => Some(h),
+        1 => Some(f),
+        2 => fh.as_mut(),
+        3 => ff.as_mut(),
+        4 => eh.as_mut(),
+        5 => ef.as_mut(),
+        _ => None,
+    }
 }
 
 impl TrackBase {
@@ -53,8 +82,13 @@ impl TrackBase {
                 }
             }
         }
-        for (hi, h) in heads(doc).into_iter().enumerate() {
-            groups.push((Key::Head(hi), h.paragraphs.clone()));
+        let sects: Vec<Option<usize>> = std::iter::once(None).chain(doc.sect_hf.keys().copied().map(Some)).collect();
+        for sect in sects {
+            for i in 0..6 {
+                if let Some(h) = head_at(doc, sect, i) {
+                    groups.push((Key::Head(sect, i), h.paragraphs.clone()));
+                }
+            }
         }
         TrackBase { groups }
     }
@@ -200,7 +234,8 @@ fn deleted_spans(bp: &Paragraph, from: usize, to: usize, who: &Who, whole: bool)
 fn record_para(p: &mut Paragraph, bp: &Paragraph, who: &Who) -> bool {
     let (t, bt) = (para_text(p), para_text(bp));
     let mut any = false;
-    // From the end, so that the places of the earlier hunks do not move (the text is not changed)
+    // How many deletions this paragraph got from the hunks before (they stand before the next one)
+    let mut added = 0usize;
     for (old, new) in hunks(&bt, &t) {
         any = true;
         if new.start < new.end {
@@ -211,7 +246,14 @@ fn record_para(p: &mut Paragraph, bp: &Paragraph, who: &Who) -> bool {
             for s in &mut spans {
                 s.off = new.start;
             }
-            p.rev.deleted.extend(spans);
+            // Deleted text that stood at the place before the deleted range stays before it, the
+            // text that stood behind it stays behind (the places are the same in the new text)
+            let before = bp.rev.deleted.iter().filter(|d| d.off <= old.start).count() + added;
+            let at = before.min(p.rev.deleted.len());
+            added += spans.len();
+            for (k, sp) in spans.into_iter().enumerate() {
+                p.rev.deleted.insert(at + k, sp);
+            }
             p.rev.deleted.sort_by_key(|d| d.off);
         }
     }
@@ -289,8 +331,8 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &TrackBase) -> bool {
                 let Some(cell) = table.and_then(|tb| tb.rows.get_mut(r)).and_then(|row| row.get_mut(c)) else { continue };
                 any |= record_vec(&mut cell.paragraphs, bparas, &who);
             }
-            Key::Head(h) => {
-                let Some(hf) = heads_mut(doc).into_iter().nth(h) else { continue };
+            Key::Head(sect, i) => {
+                let Some(hf) = head_at_mut(doc, sect, i) else { continue };
                 any |= record_vec(&mut hf.paragraphs, bparas, &who);
             }
         }

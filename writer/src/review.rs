@@ -142,6 +142,34 @@ impl Writer {
         }
     }
 
+    /// **Show what is being recorded at once.** While recording is on, an edit is put into the
+    /// document as the revision it is (an insertion in the author's colour with an underline, a
+    /// deletion that stays in the text with a strike), as Euro-Office shows it. The deleted text
+    /// has no place in the text being edited, so the caret and the selection are not changed by
+    /// it. Called by every layout; it costs the edit and not the length of the document
+    pub(crate) fn record_now(&mut self) {
+        if !self.track || self.review_locked() {
+            return;
+        }
+        let Some(base) = self.track_base.take() else { return };
+        let changed = crate::track::apply_recorded(&mut self.doc, &base);
+        if !changed {
+            self.track_base = Some(base);
+            return;
+        }
+        self.track_base = Some(crate::track::TrackBase::of(&self.doc));
+        self.dirty = true;
+        // A paragraph that is gone stands where it was, so the text of the group has a line more
+        let here = match self.target {
+            Target::Body => Some(self.doc.body_text()),
+            Target::Cell { table, row, col } => self.doc.tables().nth(table).and_then(|t| t.rows.get(row)).and_then(|r| r.get(col)).map(cell_text),
+        };
+        if here.is_some_and(|t| t != self.ed.text()) {
+            let keep = self.ed.cursor();
+            self.review_reload_editor(keep);
+        }
+    }
+
     /// The changes the "current" commands work on
     fn review_scope(&mut self) -> RevScope {
         let here = self.review_place();

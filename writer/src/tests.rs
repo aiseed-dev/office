@@ -7324,7 +7324,7 @@ mod review_tests {
             this.before_edit(true);
             this.ed.insert("!");
             this.on_edited();
-            assert!(this.doc.tracked_changes().is_empty(), "the recording is not in the model yet");
+            assert!(!this.doc.tracked_changes().is_empty(), "the recording stands in the model at once");
             this.review_resolve(typeset::RevAction::Reject, true);
             assert_eq!(this.doc.body_text(), "one\ntwo");
             assert!(this.doc.tracked_changes().is_empty());

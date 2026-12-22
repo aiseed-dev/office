@@ -491,13 +491,34 @@ impl Paragraph {
         let rev = Arc::new(rev.clone());
         let mut runs = head;
         for mut r in mid {
-            if !r.text.is_empty() {
+            // Text that is already this author's own insertion keeps its change, so that
+            // typing on does not cut the insertion into one piece per key
+            let own = r.fmt.rev.as_ref().is_some_and(|v| v.kind == RevKind::Ins && v.author == rev.author);
+            if !r.text.is_empty() && !own {
                 r.fmt.rev = Some(rev.clone());
             }
             runs.push(r);
         }
         runs.extend(tail);
-        self.runs = runs;
+        // Neighbouring pieces of this author's insertion that look the same are one run again
+        let mut out: Vec<Run> = Vec::with_capacity(runs.len());
+        for r in runs {
+            let joins = match out.last() {
+                Some(l) => {
+                    let mine = |x: &Run| x.fmt.rev.as_ref().is_some_and(|v| v.kind == RevKind::Ins && v.author == rev.author);
+                    let bare = |x: &Run| CharFormat { rev: None, ..x.fmt.clone() };
+                    mine(l) && mine(&r) && l.size_pt == r.size_pt && l.font == r.font && bare(l) == bare(&r)
+                        && l.fmt.field.is_none() && l.fmt.footnote.is_none() && l.fmt.sdt.is_none()
+                }
+                None => false,
+            };
+            if joins {
+                out.last_mut().unwrap().text.push_str(&r.text);
+            } else {
+                out.push(r);
+            }
+        }
+        self.runs = out;
     }
 }
 

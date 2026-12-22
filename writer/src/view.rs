@@ -858,15 +858,17 @@ impl Render for Writer {
         // 変更履歴の記録中: 変わった段落の左に橙の棒(Word の変更バー)。
         // Final and Original show a copy of the document, which is not an edit
         if self.track && !self.review_locked() {
-            if let Some(base) = &self.track_base {
-                let base_texts = base.body_texts();
-                let base_set: std::collections::HashSet<&str> =
-                    base_texts.iter().map(|s| s.as_str()).collect();
+            // A paragraph with a recorded change of its own (an insertion, a deletion or a
+            // changed paragraph mark) has the bar; the changes stand in the model at once
+            {
                 let mut starts: Vec<(usize, bool)> = Vec::new();
                 let mut at = 0usize;
                 for p in self.doc.paragraphs() {
                     let t = para_text(p);
-                    starts.push((at, !base_set.contains(t.as_str())));
+                    let changed = !p.rev.deleted.is_empty()
+                        || !p.rev.mark.is_empty()
+                        || p.runs.iter().any(|r| r.fmt.rev.is_some() || r.fmt.rpr_change.is_some());
+                    starts.push((at, changed));
                     at += t.len() + 1;
                 }
                 for line in self.page.lines.iter().filter(|l| l.from_body) {
