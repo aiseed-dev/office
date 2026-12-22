@@ -45,6 +45,18 @@ enum Scope {
     Caret(usize),
 }
 
+/// The kind of list the paragraph is in: its own, or the one its style brings, none when it
+/// takes the style's numbering away (`w:numId` 0)
+pub(crate) fn eff_list(p: &typeset::Paragraph, styles: &std::collections::HashMap<String, typeset::ListKind>) -> typeset::ListKind {
+    if p.list_off {
+        return typeset::ListKind::None;
+    }
+    if p.list != typeset::ListKind::None {
+        return p.list;
+    }
+    p.style_id.as_ref().and_then(|i| styles.get(i)).copied().unwrap_or(typeset::ListKind::None)
+}
+
 /// Euro-Office's table of punctuation (`AscCommon.g_aPunctuation`, as ranges)
 const PUNCTUATION: &[(u32, u32)] = &[(0x0021,0x002F),(0x003A,0x0040),(0x005B,0x0060),(0x007B,0x007E),(0x00A1,0x00B1),(0x00B4,0x00B4),(0x00B6,0x00B8),(0x00BA,0x00BB),(0x00BF,0x00BF),(0x0609,0x060A),(0x060C,0x060D),(0x061B,0x061B),(0x061E,0x061F),(0x066A,0x066D),(0x06D4,0x06D4),(0x2010,0x2027),(0x2030,0x205E),(0x2103,0x2103),(0x2420,0x2426),(0x3001,0x301F),(0x309B,0x309E),(0x30FB,0x30FB),(0x30FD,0x30FE),(0xFF01,0xFF0F),(0xFF1A,0xFF20),(0xFF3B,0xFF40),(0xFF5B,0xFF65),(0xFF9E,0xFF9F),(0xFFE0,0xFFE6),(0xFFE8,0xFFEE)];
 
@@ -171,6 +183,124 @@ impl Writer {
             if let Some(r) = self.caret_run(self.ed.selection().start) {
                 f(&r, self.para_here().and_then(|p| p.style_id.as_deref()), true);
             }
+        }
+    }
+
+    /// The kind of list each paragraph style of the document brings (a style with numbering,
+    /// such as List Bullet, gives its paragraphs a list without a `w:numPr` in the paragraph)
+    pub(crate) fn style_lists(&self) -> std::collections::HashMap<String, typeset::ListKind> {
+        self.doc
+            .styles
+            .iter()
+            .chain(self.doc.styles_new.iter())
+            .filter_map(|s| {
+                let k = self.doc.style_chain(&s.id)?.1.list?;
+                (k != typeset::ListKind::None).then(|| (s.id.clone(), k))
+            })
+            .collect()
+    }
+
+    /// The bytes of the whole list when the caret (nothing selected) is in an item of the body:
+    /// the paragraphs around it that are in the same list. Euro-Office changes the numbering of
+    /// the whole list when a list button is pressed at the caret
+    pub(crate) fn list_range_at_caret(&mut self) -> Option<Range<usize>> {
+        if self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
+            return None;
+        }
+        self.flush_target();
+        let lists = self.style_lists();
+        let pos = self.ed.selection().start;
+        let mut at = 0usize;
+        let mut items: Vec<(Range<usize>, typeset::ListKind, (Option<u32>, Option<String>))> = Vec::new();
+        let mut here = None;
+        for p in self.doc.paragraphs() {
+            let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+            let r = at..at + len;
+            if here.is_none() && pos >= r.start && pos <= r.end {
+                here = Some(items.len());
+            }
+            let k = eff_list(p, &lists);
+            // One list: the same kind, the same numbering and, when it comes from a style, the same style
+            let key = (p.list_id, if p.list_id.is_none() { p.style_id.clone() } else { None });
+            items.push((r, k, key));
+            at += len + 1;
+        }
+        let i = here?;
+        if items[i].1 == typeset::ListKind::None {
+            return None;
+        }
+        let same = |j: usize| items[j].1 == items[i].1 && items[j].2 == items[i].2;
+        let (mut a, mut b) = (i, i);
+        while a > 0 && same(a - 1) {
+            a -= 1;
+        }
+        while b + 1 < items.len() && same(b + 1) {
+            b += 1;
+        }
+        Some(items[a].0.start..items[b].0.end)
+    }
+
+    /// [`Self::para`] on the whole list when the caret is in one (see [`Self::list_range_at_caret`])
+    pub(crate) fn list_para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
+        let over = self.list_range_at_caret();
+        self.para_ranged(over, f);
+    }
+
+    /// The id of the style List Paragraph, which Euro-Office gives the items of a new list
+    fn list_paragraph_id(&self) -> Option<String> {
+        self.doc
+            .styles
+            .iter()
+            .chain(self.doc.styles_new.iter())
+            .find(|s| s.kind == "paragraph" && s.name.to_lowercase().replace(' ', "") == "listparagraph")
+            .map(|s| s.id.clone())
+    }
+
+    /// The Bullets and Numbering buttons (and "None" of their lists). Pressed where the paragraph
+    /// has that list: the list goes, also the one a style such as List Bullet brings (the paragraph
+    /// then says `w:numId` 0). Otherwise the paragraph gets the list; a plain paragraph takes the
+    /// style List Paragraph, as in Euro-Office. At the caret in a list all its items change
+    pub(crate) fn list_button(&mut self, kind: typeset::ListKind) {
+        let on = !self.look_pressed(if kind == typeset::ListKind::Bullet { "markers" } else { "numbering" });
+        let lists = self.style_lists();
+        let list_par = self.list_paragraph_id();
+        self.list_para(move |p| {
+            let from_style = p.style_id.as_ref().is_some_and(|i| lists.contains_key(i));
+            if on {
+                crate::listgallery::clear_list_mark(p);
+                p.list = kind;
+                if from_style {
+                    // The style's own mark and number format must not show through
+                    p.list_text = Some(String::new());
+                    if kind == typeset::ListKind::Number {
+                        p.list_fmt = Some(typeset::ListNumFmt::Decimal);
+                    }
+                }
+                if p.style_id.is_none() && p.style == typeset::ParaStyle::Body {
+                    p.style_id = list_par.clone();
+                }
+            } else {
+                Self::take_list_off(p, from_style, list_par.as_deref());
+            }
+        });
+    }
+
+    /// Takes the list off a paragraph, with the indent the list gave it
+    pub(crate) fn take_list_off(p: &mut typeset::Paragraph, from_style: bool, list_par: Option<&str>) {
+        let own = p.list != typeset::ListKind::None;
+        crate::listgallery::clear_list_mark(p);
+        p.list = typeset::ListKind::None;
+        // The style's list is taken away with `w:numId` 0
+        p.list_off = from_style;
+        if own {
+            p.indent = 0;
+            p.left_twips = 0;
+            p.first_line_twips = 0;
+            p.first_line_chars = None;
+            p.ind_itta = true;
+        }
+        if list_par.is_some() && p.style_id.as_deref() == list_par {
+            p.style_id = None;
         }
     }
 
@@ -409,8 +539,9 @@ impl Writer {
             }
             "markers" | "numbering" => {
                 let want = if id == "markers" { typeset::ListKind::Bullet } else { typeset::ListKind::Number };
+                let lists = self.style_lists();
                 let ps = self.scope_paras();
-                !ps.is_empty() && ps.iter().all(|p| p.list == want)
+                !ps.is_empty() && ps.iter().all(|p| eff_list(p, &lists) == want)
             }
             _ => false,
         }

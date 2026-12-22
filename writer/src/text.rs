@@ -325,6 +325,12 @@ impl Writer {
 
     /// 選んでいる段落の性質を変える。
     pub(crate) fn para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
+        self.para_ranged(None, f);
+    }
+
+    /// [`Self::para`] on the paragraphs of the body that hold the bytes of `over`, instead of the
+    /// selection (the whole list the caret is in)
+    pub(crate) fn para_ranged(&mut self, over: Option<std::ops::Range<usize>>, f: impl Fn(&mut typeset::Paragraph)) {
         if self.refuse_external_table() {
             return;
         }
@@ -334,12 +340,12 @@ impl Writer {
                 ui::t!("protected_read_only_protection").into();
             return;
         }
-        if self.para_hirosa(&f) {
+        if over.is_none() && self.para_hirosa(&f) {
             return;
         }
         match self.target {
             Target::Body => {
-                let sel = self.ed.selection();
+                let sel = over.unwrap_or_else(|| self.ed.selection());
                 self.doc.set_body_text(self.ed.text());
                 self.doc.apply_para(sel, f);
             }

@@ -452,3 +452,85 @@ fn a_native_document_keeps_the_role_only_and_the_same_style_again_clears_the_loo
         assert_eq!(this.doc.paragraphs().next().unwrap().style_id.as_deref(), Some("Heading1"));
     });
 }
+
+/// Three paragraphs: two in the style List Bullet (the bullet comes from the style), one plain
+fn with_style_list(this: &mut Writer) {
+    this.native = false;
+    this.view_only = false;
+    let mut d = typeset::Document::plain("");
+    d.blocks.clear();
+    for (t, id) in [("one", Some("ListBullet")), ("two", Some("ListBullet")), ("three", None)] {
+        let mut p = para(t);
+        p.style_id = id.map(String::from);
+        d.blocks.push(typeset::Block::Para(p));
+    }
+    let mut normal = style_def("Normal", "Normal", None, false);
+    normal.default = true;
+    let mut lb = style_def("ListBullet", "List Bullet", None, false);
+    lb.para.list = Some(typeset::ListKind::Bullet);
+    lb.para.list_text = Some("\u{2022}".into());
+    lb.para.list_id = Some(5);
+    d.styles = vec![normal, lb];
+    this.set_doc(d);
+    this.lay();
+    this.ed = Editor::new(&this.doc.body_text());
+    this.relayout();
+}
+
+/// What the page shows for the list of the paragraph: the mark
+fn mark_of(this: &Writer, i: usize) -> Option<String> {
+    let c = typeset::theme::compose(&this.doc, &this.tmpl);
+    let m = c.paragraphs().nth(i).and_then(|p| p.marker(i));
+    m
+}
+
+#[gpui::test]
+fn the_bullet_of_a_list_style_can_be_taken_off_and_changed_to_numbers(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_style_list(this);
+        this.ed.move_to(1, false); // caret in "one"
+        assert!(this.look_pressed("markers") && !this.look_pressed("numbering"), "the style's bullet shows pressed");
+        assert!(mark_of(this, 0).is_some());
+        // The press takes the bullets off the whole list, not the paragraph only
+        this.run_cmd("markers", cx);
+        assert_eq!((mark_of(this, 0), mark_of(this, 1)), (None, None), "both items lose the bullet");
+        assert!(!this.look_pressed("markers"));
+        assert!(this.doc.paragraphs().take(2).all(|p| p.list_off), "numId 0 is written");
+        this.undo_step();
+        assert!(mark_of(this, 1).is_some(), "one undo brings it back");
+        // Numbering: the whole list becomes 1. 2., on the page and in the model alike
+        this.run_cmd("numbering", cx);
+        for i in 0..2 {
+            let m = mark_of(this, i).unwrap();
+            assert_eq!(m.trim(), format!("{}.", i + 1), "item {i}");
+            let p = this.doc.paragraphs().nth(i).unwrap();
+            assert_eq!(p.list, typeset::ListKind::Number);
+            assert!(p.list_text.as_deref().is_some_and(|t| t.is_empty()), "the style's bullet text is not used");
+        }
+        assert!(mark_of(this, 2).is_none(), "the paragraph outside the list is left alone");
+        assert!(this.look_pressed("numbering") && !this.look_pressed("markers"));
+        // The gallery's "none" takes the list away too
+        this.choose_list("sp-markers", "0", cx);
+        assert_eq!((mark_of(this, 0), mark_of(this, 1)), (None, None));
+    });
+}
+
+#[gpui::test]
+fn a_bullet_on_a_plain_paragraph_takes_the_list_paragraph_style_and_loses_it_again(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_style_list(this);
+        this.doc.styles.push(style_def("ListParagraph", "List Paragraph", None, false));
+        this.ed.move_to(this.doc.body_text().len() - 1, false); // in "three"
+        this.run_cmd("markers", cx);
+        let p = this.doc.paragraphs().nth(2).unwrap();
+        assert_eq!((p.list, p.style_id.as_deref()), (typeset::ListKind::Bullet, Some("ListParagraph")));
+        assert!(mark_of(this, 2).is_some());
+        assert!(this.look_pressed("markers"));
+        this.run_cmd("markers", cx);
+        let p = this.doc.paragraphs().nth(2).unwrap();
+        assert_eq!((p.list, p.style_id.as_deref()), (typeset::ListKind::None, None), "the style goes with the list");
+        assert!(!p.list_off && mark_of(this, 2).is_none());
+    });
+}

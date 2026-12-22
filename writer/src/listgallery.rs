@@ -257,13 +257,10 @@ impl Writer {
     /// Take the list away from the paragraphs of the selection, with the indent that the list
     /// gave them
     pub(crate) fn remove_list(&mut self) {
-        self.para(|p| {
-            clear_list_mark(p);
-            p.list = ListKind::None;
-            p.indent = 0;
-            p.left_twips = 0;
-            p.first_line_twips = 0;
-            p.first_line_chars = None;
+        let lists = self.style_lists();
+        self.list_para(move |p| {
+            let from_style = p.style_id.as_ref().is_some_and(|i| lists.contains_key(i));
+            Self::take_list_off(p, from_style, None);
         });
     }
 
@@ -275,7 +272,7 @@ impl Writer {
             PresetKind::Bullet => {
                 let l = p.level(0);
                 let (text, font) = (l.text.to_string(), l.screen_font().map(str::to_string));
-                self.para(move |q| {
+                self.list_para(move |q| {
                     clear_list_mark(q);
                     q.list = ListKind::Bullet;
                     q.list_text = Some(text.clone());
@@ -285,7 +282,7 @@ impl Writer {
             PresetKind::Number => {
                 let l = p.level(0);
                 let (text, fmt) = (l.text.to_string(), l.fmt);
-                self.para(move |q| {
+                self.list_para(move |q| {
                     clear_list_mark(q);
                     q.list = ListKind::Number;
                     q.list_fmt = Some(fmt);
@@ -344,7 +341,7 @@ impl Writer {
 }
 
 /// Forget the mark a paragraph had, so that the one a preset gives is not mixed with it
-fn clear_list_mark(p: &mut typeset::Paragraph) {
+pub(crate) fn clear_list_mark(p: &mut typeset::Paragraph) {
     p.list_text = None;
     p.list_fmt = None;
     p.list_id = None;

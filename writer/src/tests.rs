@@ -8074,11 +8074,11 @@ mod list_gallery_tests {
                 assert_eq!(d.matches("<w:numPr>").count(), 3, "{d}");
                 assert!(back.paragraphs().all(|p| p.list_preset_id() == Some(preset.id)), "read back as the same list");
             }
-            // The paragraph next to the selection is not touched
+            // With the caret in a list, none takes the whole list away (as Euro-Office does)
             this.ed.move_to(0, false);
             this.choose_list("sp-markers", "0", cx);
             let lists: Vec<ListKind> = this.doc.paragraphs().map(|p| p.list).collect();
-            assert_eq!(lists, vec![ListKind::None, ListKind::Bullet, ListKind::Bullet], "none takes the list off the cursor's paragraph only");
+            assert_eq!(lists, vec![ListKind::None, ListKind::None, ListKind::None], "none takes the whole list away");
         });
     }
 

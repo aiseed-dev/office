@@ -586,41 +586,15 @@ impl Writer {
             // 色を選ぶ小窓はまだ無いので、**無い機能を有るように見せず**
             // 使える範囲で回す形にしてある
             // 箇条書き・段落番号。押すたびに入切する
-            "markers" => self.para(|p| {
-                let on = p.list != ListKind::Bullet;
-                p.list = if on { ListKind::Bullet } else { ListKind::None };
-                if on {
-                    // The mark of the list it was in (a number, a bullet of the gallery) is not
-                    // this bullet's
-                    p.list_text = None;
-                    p.list_fmt = None;
-                    p.list_id = None;
-                    p.list_font = None;
-                }
-            }),
-            // 複数レベルのリスト。箇条書きにして1段深く(印はレベルで変わる)。
-            // 深さは Tab / Shift+Tab でも動かせる
+            "markers" => self.list_button(ListKind::Bullet),
+            // The multilevel list button is a drop-down only (Euro-Office): it opens the gallery
+            // of the arrow. The level of an item is moved by Tab and Shift+Tab
             "multilevels" => {
-                self.para(|p| {
-                    if p.list == ListKind::None {
-                        p.list = ListKind::Bullet;
-                    } else {
-                        p.indent = (p.indent + 1).min(8);
-                    }
-                });
-                self.status =
-                    ui::t!("leveled_list_tab_shift").into();
+                let opens = self.open_list != Some("sp-multilevels");
+                self.open_list = opens.then_some("sp-multilevels");
+                self.pick_sel = 0;
             }
-            "numbering" => self.para(|p| {
-                let on = p.list != ListKind::Number;
-                p.list = if on { ListKind::Number } else { ListKind::None };
-                if on {
-                    p.list_text = None;
-                    p.list_fmt = None;
-                    p.list_id = None;
-                    p.list_font = None;
-                }
-            }),
+            "numbering" => self.list_button(ListKind::Number),
             // インデント。0〜20段に留める
             "incoffset" => self.para(|p| p.indent = (p.indent + 1).min(20)),
             "decoffset" => self.para(|p| p.indent = p.indent.saturating_sub(1)),
