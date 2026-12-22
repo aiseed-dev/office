@@ -3416,6 +3416,46 @@ mod column_tests {
         }
     }
 
+    /// The same in a continuous section that begins below the title: the first page's columns are
+    /// shorter by the title, and the text is wrapped at the width of the column it ends up in
+    #[test]
+    fn a_paragraph_in_a_section_below_a_title_is_set_at_the_width_of_each_column() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let one = PageSetup::default();
+        let mut spec = ColumnSpec::NONE;
+        spec.widths_mm[..2].copy_from_slice(&[50.0, 100.0]);
+        spec.gaps_mm[0] = 10.0;
+        let two = PageSetup { columns: 2, col_spec: spec, ..one };
+        let mut d = Document::plain("");
+        d.blocks.clear();
+        for text in ["Title"] {
+            let mut p = Paragraph::default();
+            p.runs.push(Run { text: text.into(), size_pt: Some(10.5), font: None, fmt: Default::default() });
+            d.blocks.push(Block::Para(p));
+        }
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.sect = Some(SectionBreak { raw: String::new(), page: one, continuous: true });
+        }
+        let mut p = Paragraph::default();
+        p.runs.push(Run { text: "the quick brown fox jumps over the lazy dog and then keeps running over the hills ".repeat(60), size_pt: Some(10.5), font: None, fmt: Default::default() });
+        d.blocks.push(Block::Para(p));
+        d.page = Some(two);
+        let mut s = layout(&d, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
+        fold_columns_at(&mut s, &two, 24.0, &column_break_paras(&d));
+        let wide = |l: &Line| l.cells.last().map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
+        let body: Vec<&Line> = s.lines.iter().filter(|l| !l.cells.is_empty() && l.text() != "Title").collect();
+        assert!(body.len() > 40);
+        // (the paragraph's own last line is short whatever the column)
+        for l in &body[..body.len() - 1] {
+            if l.cells[0].x_mm < 59.0 {
+                assert!(wide(l) <= 50.5, "{} at y {}: {}", l.text(), l.y_mm, wide(l));
+            } else {
+                assert!(wide(l) > 55.0, "narrow line in the wide column: {} at y {}: {}", l.text(), l.y_mm, wide(l));
+            }
+        }
+    }
+
     /// The line numbers of a section (ECMA-376 17.6.8) are counted from `start + 1` over the lines
     /// of the body, left out for a paragraph with `w:suppressLineNumbers` (17.3.1.35) and for
     /// tables, shown at every `countBy`, restarted on each page or section, and stand left of
