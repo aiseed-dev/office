@@ -495,6 +495,14 @@ impl Book {
         let Some(name) = self.sheets.get(si).map(|s| s.name.clone()) else { return };
         let edit = LineEdit { sheet: &name, at, delta, is_row };
         self.rewrite_all_refs(si, &|f, own| shift_line_refs_in(f, own, &edit), &|a, b| edit.rect(a, b).into_iter().collect(), &|a, b| edit.rect(a, b));
+        // The rows and columns the pages repeat (Print_Titles) follow the lines
+        if let Some(s) = self.sheets.get_mut(si) {
+            if is_row {
+                s.print_title_rows = s.print_title_rows.and_then(|(a, b)| edit.span(a, b));
+            } else {
+                s.print_title_cols = s.print_title_cols.and_then(|(a, b)| edit.span(a, b));
+            }
+        }
     }
 
     /// Every formula text of the workbook through `go` (the text and the sheet it is in), the
@@ -541,6 +549,14 @@ impl Book {
                 s.print_areas = std::mem::take(&mut s.print_areas)
                     .into_iter()
                     .filter_map(|(a, b)| pivot_area(a, b))
+                    .collect();
+                // The rules the model does not hold are kept as the file wrote them, and move
+                // as the others do (the range of the rule, and the formulas in it)
+                let (fr, ff) = (&ranges, &go);
+                s.cond_raw = std::mem::take(&mut s.cond_raw).into_iter().filter_map(|x| rewrite_raw_rule(&x, fr, ff)).collect();
+                s.cond_x14_raw = std::mem::take(&mut s.cond_x14_raw)
+                    .into_iter()
+                    .filter_map(|(id, x)| rewrite_raw_rule(&x, fr, ff).map(|x| (id, x)))
                     .collect();
             }
         }
@@ -628,4 +644,85 @@ impl Book {
         let rect = |a: Pos, b: Pos| shift.rect(a, b);
         self.rewrite_all_refs(si, &|f, own| rewrite_refs_in(f, own, &name, &rect, None), &|a, b| shift.split(a, b), &rect);
     }
+}
+
+/// The text of an element between `<open` ... `>` and `</close>` pairs, found one after the other
+fn map_tag(xml: &str, tag: &str, f: &mut dyn FnMut(&str) -> Option<String>) -> Option<String> {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(i) = rest.find(&open) {
+        let body = i + open.len();
+        let Some(j) = rest[body..].find(&close) else { break };
+        out.push_str(&rest[..body]);
+        out.push_str(&f(&rest[body..body + j])?);
+        rest = &rest[body + j..];
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+fn unescape_xml(t: &str) -> String {
+    t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+}
+
+fn escape_xml(t: &str) -> String {
+    t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// A list of ranges ("A1:B2 D4") through `ranges`; None when a range is not of cells (the text
+/// stays) is handled by the caller, an empty answer when every range is gone
+fn map_sqref(t: &str, ranges: &dyn Fn(Pos, Pos) -> Vec<(Pos, Pos)>) -> Option<String> {
+    let mut out: Vec<String> = Vec::new();
+    for part in t.split_whitespace() {
+        let (a, b) = match part.split_once(':') {
+            Some((a, b)) => (Pos::parse(a), Pos::parse(b)),
+            None => (Pos::parse(part), Pos::parse(part)),
+        };
+        let (Some(a), Some(b)) = (a, b) else {
+            // Whole rows or columns and the like stay as they are
+            out.push(part.to_string());
+            continue;
+        };
+        for (p, q) in ranges(a, b) {
+            out.push(if p == q { p.a1() } else { format!("{}:{}", p.a1(), q.a1()) });
+        }
+    }
+    Some(out.join(" "))
+}
+
+/// A rule kept as the file wrote it (a `conditionalFormatting` or `x14:conditionalFormatting`
+/// element): its `sqref` and the formulas in it follow the edit. None: no range is left
+fn rewrite_raw_rule(
+    xml: &str,
+    ranges: &dyn Fn(Pos, Pos) -> Vec<(Pos, Pos)>,
+    go: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let mut x = xml.to_string();
+    // sqref="..." of conditionalFormatting
+    if let Some(i) = x.find("sqref=\"") {
+        let start = i + 7;
+        let end = start + x[start..].find('"')?;
+        let new = map_sqref(&x[start..end], ranges)?;
+        if new.is_empty() {
+            return None;
+        }
+        x.replace_range(start..end, &new);
+    }
+    let mut keep = true;
+    let mut f = |t: &str| {
+        let new = map_sqref(t, ranges)?;
+        if new.is_empty() {
+            keep = false;
+        }
+        Some(new)
+    };
+    x = map_tag(&x, "xm:sqref", &mut f)?;
+    if !keep {
+        return None;
+    }
+    let mut g = |t: &str| Some(escape_xml(&go(&unescape_xml(t)).unwrap_or_else(|| unescape_xml(t))));
+    x = map_tag(&x, "formula", &mut g)?;
+    x = map_tag(&x, "xm:f", &mut g)?;
+    Some(x)
 }

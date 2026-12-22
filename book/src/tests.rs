@@ -2246,6 +2246,35 @@ mod line_edit_tests {
     }
 
     #[test]
+    fn print_titles_and_raw_rules_follow_inserted_and_deleted_lines() {
+        let mut b = two_sheets();
+        b.sheets[0].print_title_rows = Some((1, 2));
+        b.sheets[0].print_title_cols = Some((0, 1));
+        b.sheets[0].cond_raw = vec![
+            "<conditionalFormatting sqref=\"B4:C6\"><cfRule type=\"dataBar\" priority=\"1\"><formula>B4&gt;A4</formula></cfRule></conditionalFormatting>".into(),
+        ];
+        b.sheets[0].cond_x14_raw = vec![(None, "<x14:conditionalFormatting><x14:cfRule type=\"dataBar\" id=\"{1}\"><xm:f>B4</xm:f></x14:cfRule><xm:sqref>D1:D2</xm:sqref></x14:conditionalFormatting>".into())];
+        // A row inserted inside the title rows: the titles grow, the rules below move down
+        b.insert_row_at(0, 2);
+        assert_eq!(b.sheets[0].print_title_rows, Some((1, 3)));
+        assert!(b.sheets[0].cond_raw[0].contains("sqref=\"B5:C7\""), "{}", b.sheets[0].cond_raw[0]);
+        assert!(b.sheets[0].cond_raw[0].contains("<formula>B5&gt;A5</formula>"), "{}", b.sheets[0].cond_raw[0]);
+        assert!(b.sheets[0].cond_x14_raw[0].1.contains("<xm:sqref>D1:D2</xm:sqref>"), "{}", b.sheets[0].cond_x14_raw[0].1);
+        assert!(b.sheets[0].cond_x14_raw[0].1.contains("<xm:f>B5</xm:f>"));
+        // The columns: a column inserted before A moves the title columns on
+        b.insert_col_at(0, 0);
+        assert_eq!(b.sheets[0].print_title_cols, Some((1, 2)));
+        // Deleting every title row takes the titles away; a rule whose cells are gone goes
+        b.remove_row_at(0, 1);
+        b.remove_row_at(0, 1);
+        b.remove_row_at(0, 1);
+        assert_eq!(b.sheets[0].print_title_rows, None);
+        b.sheets[0].cond_raw = vec!["<conditionalFormatting sqref=\"A2\"><cfRule type=\"x\"/></conditionalFormatting>".into()];
+        b.remove_row_at(0, 1);
+        assert!(b.sheets[0].cond_raw.is_empty());
+    }
+
+    #[test]
     fn a_name_and_a_formula_follow_a_part_of_a_range_as_in_euro_office() {
         let mut b = two_sheets();
         put(&mut b, 0, at(0, 5), "SUM(B3:B5)+SUM(B4:C5)+SUM(A1:C5)");
