@@ -6398,3 +6398,40 @@ mod key_cost_tests {
         assert_eq!(Cells::default().max_size_pt(), 0.0);
     }
 }
+
+/// The 16 highlight colours of Euro-Office's palette with the `w:highlight` value each one is
+/// written as (ECMA-376 17.18.40 ST_HighlightColor), in the order of its palette
+pub const HIGHLIGHT_COLOURS: [(&str, &str); 16] = [
+    ("yellow", "FFFF00"),
+    ("green", "00FF00"),
+    ("cyan", "00FFFF"),
+    ("magenta", "FF00FF"),
+    ("blue", "0000FF"),
+    ("red", "FF0000"),
+    ("darkBlue", "00008B"),
+    ("darkCyan", "008B8B"),
+    ("darkGreen", "006400"),
+    ("darkMagenta", "800080"),
+    ("darkRed", "8B0000"),
+    ("darkYellow", "808000"),
+    ("white", "FFFFFF"),
+    ("lightGray", "D3D3D3"),
+    ("darkGray", "A9A9A9"),
+    ("black", "000000"),
+];
+
+/// The `w:highlight` name of a highlight that is held as a name or as `RRGGBB`. `None` for a
+/// colour the 16 do not have (a file of ours that wrote the colour as it was, or a paste)
+pub fn highlight_name(v: &str) -> Option<&'static str> {
+    let v = v.trim_start_matches('#');
+    HIGHLIGHT_COLOURS.iter().find(|(n, h)| *n == v || h.eq_ignore_ascii_case(v)).map(|(n, _)| *n)
+}
+
+/// The colour `RRGGBB` of a highlight held as a name or as `RRGGBB`
+pub fn highlight_hex(v: &str) -> Option<String> {
+    if let Some((_, h)) = HIGHLIGHT_COLOURS.iter().find(|(n, _)| *n == v) {
+        return Some(h.to_string());
+    }
+    let h = v.trim_start_matches('#');
+    (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| h.to_ascii_uppercase())
+}

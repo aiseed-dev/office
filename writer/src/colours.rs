@@ -84,6 +84,87 @@ impl Writer {
         if up { el.bottom(px(at)) } else { el.top(px(at)) }
     }
 
+    /// The colour a colour button applies when its icon is pressed: the last one chosen in its list
+    /// (`auto` for the font colour, `none` for no fill), and before any was chosen Euro-Office's first
+    /// values: the text colour 1 of the theme, yellow, and the background colour 1 of the theme
+    pub(crate) fn last_colour_of(&self, kind: &'static str) -> String {
+        if let Some(c) = self.last_colour.get(kind) {
+            return c.clone();
+        }
+        let theme = self.pal_theme();
+        match kind {
+            "sp-fontcolor" => theme.get(1).cloned().unwrap_or_else(|| "000000".into()),
+            "sp-highlight" => "FFFF00".into(),
+            _ => theme.first().cloned().unwrap_or_else(|| "FFFFFF".into()),
+        }
+    }
+
+    /// The highlight pen takes the selection that was just made: the colour that is on already is
+    /// taken off again, any other colour is put on (Euro-Office, `Document_Format_Paste` of a marker)
+    pub(crate) fn pen_apply(&mut self) {
+        let Some(key) = self.pen.clone() else { return };
+        if !self.has_fmt_selection() {
+            return;
+        }
+        let want = typeset::highlight_name(&key).map(str::to_string);
+        let same = want.is_some() && self.fmt_now().highlight.as_deref().and_then(typeset::highlight_name) == want.as_deref();
+        let v = if same { None } else { want };
+        self.toggle(move |f| f.highlight = v.clone());
+    }
+
+    /// The panel under the Highlight Color arrow: Euro-Office's 16 colours in four columns, and
+    /// the entry for no fill under a line
+    pub(crate) fn highlight_palette(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let c = ui::theme::chrome(self.dark, ui::theme::App::Doc);
+        let us = self.ui_scale;
+        let (bx, by, _bw, bh) = self.btn_box.borrow().get("highlight").copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
+        let (sw, gap, pad) = (26.0, 4.0, 8.0);
+        let w = 4.0 * sw + 3.0 * gap + 2.0 * pad;
+        let h = 4.0 * sw + 3.0 * gap + 2.0 * pad + 34.0;
+        let x = bx.min((self.room().0 - us * w - 8.0).max(0.0));
+        let (up, at, _) = ui::combo::pop_place(by, by + bh, us * h, self.room().1);
+        let now = self.fmt_now().highlight.as_deref().and_then(typeset::highlight_hex);
+        let chosen = self.last_colour.get("sp-highlight").map(|k| k.to_ascii_uppercase());
+        let kbd = self.pick_kbd.then_some(self.pick_sel);
+        let mut grid = div().flex().flex_row().flex_wrap().gap(px(us * gap)).w(px(us * (4.0 * sw + 3.0 * gap)));
+        for (i, (_, hex)) in typeset::HIGHLIGHT_COLOURS.iter().enumerate() {
+            let on = now.as_deref() == Some(*hex) || (self.pen.is_some() && chosen.as_deref() == Some(*hex));
+            let rgb = u32::from_str_radix(hex, 16).unwrap_or(0);
+            let key = hex.to_string();
+            grid = grid.child(
+                div().id(SharedString::from(format!("hl-{hex}"))).w(px(us * sw)).h(px(us * sw)).flex_none().cursor_pointer()
+                    .bg(crate::dk::lc(rgb)).border_1()
+                    .border_color(if on || kbd == Some(i + 1) { c.accent } else { c.border })
+                    .when(on || kbd == Some(i + 1), |d| d.border_2())
+                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |t, _, _, cx| {
+                        cx.stop_propagation();
+                        t.choose_list("sp-highlight", &key, cx);
+                        cx.notify();
+                    })),
+            );
+        }
+        let hover = c.hover;
+        let panel = div().id("highlight-palette").absolute().left(px(x)).occlude()
+            .p(px(us * pad)).flex().flex_col().gap(px(us * 6.0))
+            .rounded(px(us * 4.0)).bg(gpui::white()).border_1().border_color(c.border).shadow_md()
+            .text_size(px(us * 12.0)).text_color(crate::dk::lc(0x444444))
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(grid)
+            .child(div().h(px(1.0)).bg(c.border))
+            .child(
+                div().id("hl-none").h(px(us * 22.0)).flex().items_center().px(px(us * 4.0)).cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .when(kbd == Some(0), |d| d.bg(hover))
+                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(|t, _, _, cx| {
+                        cx.stop_propagation();
+                        t.choose_list("sp-highlight", "none", cx);
+                        cx.notify();
+                    }))
+                    .child(ui::t!("rp_no_fill").to_string()),
+            );
+        if up { panel.bottom(px(at)) } else { panel.top(px(at)) }
+    }
+
     /// The palette inside the right panel under a colour button
     pub(crate) fn rp_palette(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, now: Option<String>) -> gpui::Div {
         let theme = self.pal_theme();

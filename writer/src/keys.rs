@@ -876,6 +876,12 @@ impl Writer {
             cx.notify();
             return;
         }
+        // The highlight pen is on: Esc puts it away
+        if self.pen.take().is_some() {
+            self.status = ui::t!("back_text_editing").into();
+            cx.notify();
+            return;
+        }
         // The format painter waits for a selection: Esc drops it
         if self.painter.take().is_some() {
             self.status = ui::t!("back_text_editing").into();
@@ -2202,9 +2208,10 @@ impl Writer {
                 v.extend(colours(false));
                 v
             }
+            // Euro-Office's 16 highlight colours, each written as the name of ST_HighlightColor
             "sp-highlight" => {
                 let mut v = vec![("none".to_string(), ui::t!("rp_no_fill").to_string())];
-                v.extend(colours(false).into_iter().take(7));
+                v.extend(typeset::HIGHLIGHT_COLOURS.iter().map(|(_, hex)| (hex.to_string(), hex.to_string())));
                 v
             }
             "sp-paracolor" => {
@@ -2367,17 +2374,22 @@ impl Writer {
                 });
             }
             "sp-fontcolor" => {
+                self.last_colour.insert("sp-fontcolor", key.clone());
                 let v = (key != "auto").then_some(key);
                 self.toggle(move |f| f.color = v.clone());
             }
+            // Choosing a highlight colour puts the pen on, as in Euro-Office: the selection that
+            // there is takes the colour now, the selections made later take it too
             "sp-highlight" => {
-                if !self.has_fmt_selection() {
-                    return;
+                self.last_colour.insert("sp-highlight", key.clone());
+                self.pen = Some(key.clone());
+                if self.has_fmt_selection() {
+                    let v = typeset::highlight_name(&key).map(str::to_string);
+                    self.toggle(move |f| f.highlight = v.clone());
                 }
-                let v = (key != "none").then_some(key);
-                self.toggle(move |f| f.highlight = v.clone());
             }
             "sp-paracolor" => {
+                self.last_colour.insert("sp-paracolor", key.clone());
                 let v = (key != "none").then_some(key);
                 self.para(move |p| p.shade = v.clone());
             }

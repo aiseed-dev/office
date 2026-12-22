@@ -2238,6 +2238,11 @@ impl gpui::Element for InputSink {
                     w.painter_apply();
                     cx.notify();
                 }
+                // The highlight pen paints the selection the mouse just made
+                if w.pen.is_some() && w.ed.has_selection() {
+                    w.pen_apply();
+                    cx.notify();
+                }
                 // A shape let go where it was dragged: the page pictures
                 // and the PDF are made again from its new place
                 if w.shape_drag.take().is_some() {

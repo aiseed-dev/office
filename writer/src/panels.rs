@@ -1636,7 +1636,10 @@ impl Writer {
         if kind == "toc" {
             return self.toc_gallery_panel(cx);
         }
-        if matches!(kind, "sp-fontcolor" | "sp-highlight" | "sp-paracolor") {
+        if kind == "sp-highlight" {
+            return self.highlight_palette(cx);
+        }
+        if matches!(kind, "sp-fontcolor" | "sp-paracolor") {
             return self.colour_palette(kind, cx);
         }
         let us = self.ui_scale;

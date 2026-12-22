@@ -207,6 +207,12 @@ pub struct Writer {
     hf_seen: bool,
     /// The format painter's copy, while it waits for a selection
     painter: Option<painter::Painter>,
+    /// The highlight pen (Euro-Office's pressed Highlight Color button): the colour it paints
+    /// the next selections with, `none` for no fill
+    pen: Option<String>,
+    /// The colour each of the colour buttons applies when the icon is pressed (the last one chosen
+    /// in its list), by list id: `sp-fontcolor` (`auto` too), `sp-highlight`, `sp-paracolor`
+    last_colour: std::collections::HashMap<&'static str, String>,
     more_open: bool,
     /// The drop-downs open at the last press / last frame (see `popups.rs`)
     pop_press: Option<popups::PopState>,

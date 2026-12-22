@@ -895,3 +895,90 @@ fn numbering_on_the_bullets_of_a_list_style_draws_what_the_file_says(cx: &mut gp
         }
     });
 }
+
+#[gpui::test]
+fn the_colour_buttons_apply_the_last_colour_chosen(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one garden gate\nsecond line");
+        this.relayout();
+        let word = |this: &mut Writer, a: usize, b: usize| {
+            this.ed.move_to(a, false);
+            this.ed.move_to(b, true);
+        };
+        let colour = |this: &Writer, a: usize, b: usize| this.doc.char_format_at(a..b).color;
+        // Before any colour was chosen the strip shows Euro-Office's first values
+        assert_eq!(this.last_colour_of("sp-fontcolor"), "000000");
+        assert_eq!(this.last_colour_of("sp-highlight"), "FFFF00");
+        assert_eq!(this.last_colour_of("sp-paracolor"), "FFFFFF");
+        // Font colour: a pick from the list, then the icon on another word gives the same colour
+        word(this, 0, 3);
+        this.choose_list("sp-fontcolor", "FF0000", cx);
+        assert_eq!(colour(this, 0, 3).as_deref(), Some("FF0000"));
+        word(this, 4, 10);
+        this.run_cmd("fontcolor", cx);
+        assert_eq!(colour(this, 4, 10).as_deref(), Some("FF0000"), "the icon repeats the last colour");
+        word(this, 11, 15);
+        this.run_cmd("fontcolor", cx);
+        assert_eq!(colour(this, 11, 15).as_deref(), Some("FF0000"), "a second press does not go on to another colour");
+        // Paragraph background
+        this.ed.move_to(1, false);
+        this.choose_list("sp-paracolor", "00B050", cx);
+        this.ed.move_to(18, false);
+        this.run_cmd("paracolor", cx);
+        assert_eq!(this.doc.paragraphs().nth(1).unwrap().shade.as_deref(), Some("00B050"));
+        // The strip under the icon is the last colour
+        assert_eq!(this.last_colour_of("sp-paracolor"), "00B050");
+    });
+}
+
+#[gpui::test]
+fn the_highlight_writes_the_names_of_the_file_format_and_works_as_a_pen(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one garden gate\nsecond line");
+        this.relayout();
+        let word = |this: &mut Writer, a: usize, b: usize| {
+            this.ed.move_to(a, false);
+            this.ed.move_to(b, true);
+        };
+        let hl = |this: &Writer, a: usize, b: usize| this.doc.char_format_at(a..b).highlight;
+        // The 16 colours of the palette are the 16 names of ST_HighlightColor
+        assert_eq!(typeset::HIGHLIGHT_COLOURS.len(), 16);
+        word(this, 0, 3);
+        this.choose_list("sp-highlight", "00FF00", cx);
+        assert_eq!(hl(this, 0, 3).as_deref(), Some("green"), "the name, not the colour");
+        assert!(saved_xml(this).contains(r#"<w:highlight w:val="green"/>"#));
+        // The pen is on now (the button shows pressed); a selection made next takes the colour
+        assert!(this.look_pressed("highlight") || this.toggled("highlight"));
+        word(this, 4, 10);
+        this.pen_apply();
+        assert_eq!(hl(this, 4, 10).as_deref(), Some("green"));
+        // The same colour on a selection that has it takes it off again
+        word(this, 4, 10);
+        this.pen_apply();
+        assert_eq!(hl(this, 4, 10), None);
+        // The icon pressed again puts the pen away; pressed with no selection it only starts the pen
+        this.run_cmd("highlight", cx);
+        assert!(!this.toggled("highlight"));
+        this.ed.move_to(12, false);
+        this.run_cmd("highlight", cx);
+        assert!(this.toggled("highlight"));
+        assert!(this.doc.paragraphs().all(|p| p.runs.iter().all(|r| r.fmt.highlight.is_none() || r.text.starts_with("one"))), "nothing is written without a selection");
+        word(this, 11, 15);
+        this.pen_apply();
+        assert_eq!(hl(this, 11, 15).as_deref(), Some("green"), "the pen uses the last colour");
+        // A colour outside the 16 (an older file of ours, a paste) is not written as w:highlight
+        word(this, 16, 22);
+        this.toggle(|f| f.highlight = Some("9BBB59".into()));
+        let xml = saved_xml(this);
+        assert!(!xml.contains(r#"w:highlight w:val="9BBB59""#), "{xml}");
+        assert!(xml.contains(r#"w:fill="9BBB59""#), "kept as a run shading: {xml}");
+        // an exact colour of the 16 given as a colour is written as its name
+        word(this, 16, 22);
+        this.toggle(|f| f.highlight = Some("FF0000".into()));
+        assert!(saved_xml(this).contains(r#"<w:highlight w:val="red"/>"#));
+    });
+}

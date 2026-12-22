@@ -458,7 +458,7 @@ fn a_look_that_asciidoc_cannot_say_is_recorded_and_replays(cx: &mut gpui::TestAp
         let second = text[first..].lines().next().map_or(0, |l| l.len());
         this.ed.move_to(first, false);
         this.ed.move_to(first + second, true);
-        this.run_cmd("fontcolor", cx);
+        this.choose_list("sp-fontcolor", "C00000", cx);
         this.run_cmd("align-center", cx);
         let script = this.rec_stop().expect("it was recording");
         let want: Vec<_> = (0..this.doc.blocks.len()).filter_map(|i| typeset::blocks::look_of(&this.doc, i)).collect();

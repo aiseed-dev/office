@@ -148,26 +148,23 @@ impl Writer {
         rw::State { on: on_of || on, disabled: !cmd.ready || dlg_open || !self.can_press(cmd.id) }
     }
 
-    /// The colour bar under the font colour and highlight icons, which shows the colour the
-    /// next press applies (Euro-Office's `btn-color-value-line`): the caret's colour, or the
-    /// default (black text, yellow highlight).
+    /// The colour bar under the font colour, highlight and shading icons, which shows the colour
+    /// the next press applies (Euro-Office's `btn-color-value-line`): the last colour chosen in
+    /// the list, and at first text colour 1, yellow and background colour 1.
     fn colour_bar(&self, id: &str, ch: &ui::theme::Chrome) -> Option<gpui::Rgba> {
-        let named = |n: &str| match n {
-            "yellow" => Some(0xffff00),
-            "green" => Some(0x00ff00),
-            "red" => Some(0xff0000),
-            "blue" => Some(0x0000ff),
-            "cyan" => Some(0x00ffff),
-            "magenta" => Some(0xff00ff),
-            h => u32::from_str_radix(h.trim_start_matches('#'), 16).ok(),
-        };
-        let f = self.fmt_now();
-        let v = match id {
-            "fontcolor" => f.color.as_deref().and_then(named).map(|v| v).unwrap_or(if ch.dark { 0xffffff } else { 0x000000 }),
-            "highlight" => f.highlight.as_deref().and_then(named).unwrap_or(0xffff00),
+        let kind = match id {
+            "fontcolor" => "sp-fontcolor",
+            "highlight" => "sp-highlight",
+            "paracolor" => "sp-paracolor",
             _ => return None,
         };
-        Some(gpui::rgb(v))
+        let v = self.last_colour_of(kind);
+        let hex = match v.as_str() {
+            "auto" => return Some(gpui::rgb(if ch.dark { 0xffffff } else { 0x000000 })),
+            "none" => return None,
+            h => u32::from_str_radix(h.trim_start_matches('#'), 16).ok()?,
+        };
+        Some(gpui::rgb(hex))
     }
 
     fn rb_menu(cmd: &ribbon::Cmd) -> bool {

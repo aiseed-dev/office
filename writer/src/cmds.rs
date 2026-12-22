@@ -463,20 +463,19 @@ impl Writer {
                 });
             }
             // 蛍光ペン。黄 → 緑 → 解除(色を選ぶ小窓はまだ無い)
+            // Euro-Office's button is a toggle: pressed it paints with the last colour chosen (the
+            // selection now, and the selections made next), pressed again it stops
             "highlight" => {
-                // Without a selection Euro-Office starts a pen mode, which is not built yet:
-                // nothing is written
-                if !self.has_fmt_selection() {
-                    return;
+                if self.pen.is_some() {
+                    self.pen = None;
+                } else {
+                    let colour = self.last_colour_of("sp-highlight");
+                    self.choose_split_list("sp-highlight", &colour);
                 }
-                let next = match self.fmt_now()
-                    .highlight.as_deref()
-                {
-                    None => Some("yellow".to_string()),
-                    Some("yellow") => Some("green".to_string()),
-                    _ => None,
-                };
-                self.toggle(move |f| f.highlight = next.clone());
+            }
+            "paracolor" => {
+                let colour = self.last_colour_of("sp-paracolor");
+                self.choose_split_list("sp-paracolor", &colour);
             }
             // Clear Formatting: Euro-Office's rules (see `clear_formatting`)
             "clearstyle" => self.clear_formatting(),
@@ -633,14 +632,6 @@ impl Writer {
                 self.open_list = opens.then_some("hf-menu");
                 self.pick_sel = 0;
             }
-            // 段落の背景色。無し → 薄黄 → 薄青 → 無し、で回す
-            "paracolor" => self.para(|p| {
-                p.shade = match p.shade.as_deref() {
-                    None => Some("FFF2CC".into()),
-                    Some("FFF2CC") => Some("DEEAF6".into()),
-                    _ => None,
-                }
-            }),
             // The border around a paragraph, on and off the way Euro-Office's button does it: when
             // the four sides are drawn already, they are taken off; otherwise the four sides get a
             // 0.5pt line. `border` is what the layout and the writers draw (an odt has no other
@@ -1682,12 +1673,8 @@ impl Writer {
                 self.status = ui::tf!("characters_spaces_paragraphs", ink, all, paras).into();
             }
             "fontcolor" => {
-                let next = match self.fmt_now().color.as_deref() {
-                    None => Some("C00000".to_string()),
-                    Some("C00000") => Some("1F4E79".to_string()),
-                    _ => None,
-                };
-                self.toggle(move |f| f.color = next.clone());
+                let colour = self.last_colour_of("sp-fontcolor");
+                self.choose_split_list("sp-fontcolor", &colour);
             }
             other => {
                 // ここに来たら結線漏れ。黙らず画面に出す

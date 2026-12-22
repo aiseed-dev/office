@@ -1475,10 +1475,19 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
             if run.fmt.superscript { "superscript" } else { "subscript" }));
         w.write_event(Event::Empty(va)).unwrap();
     }
+    // ST_HighlightColor has 16 names and "none" (17.18.40). A colour that is none of them (an
+    // older file of ours wrote the colour as it was, a paste can bring any) goes into the run's
+    // `w:shd` instead, as Euro-Office and Word write it
+    let mut highlight_fill: Option<String> = None;
     if let Some(h) = &run.fmt.highlight {
-        let mut hl = BS::new("w:highlight");
-        hl.push_attribute(("w:val", h.as_str()));
-        w.write_event(Event::Empty(hl)).unwrap();
+        match typeset::highlight_name(h) {
+            Some(n) => {
+                let mut hl = BS::new("w:highlight");
+                hl.push_attribute(("w:val", n));
+                w.write_event(Event::Empty(hl)).unwrap();
+            }
+            None => highlight_fill = typeset::highlight_hex(h),
+        }
     }
     // A run that said `auto` says it again, so a style's colour does
     // not reach it in Word either
@@ -1539,6 +1548,12 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     // The run's own shading (`w:shd`, 17.3.2.32), before `w:fitText`
     if let Some(x) = &run.fmt.shd {
         let _ = w.get_mut().write_all(x.as_bytes());
+    } else if let Some(fill) = &highlight_fill {
+        let mut e = BS::new("w:shd");
+        e.push_attribute(("w:val", "clear"));
+        e.push_attribute(("w:color", "auto"));
+        e.push_attribute(("w:fill", fill.as_str()));
+        w.write_event(Event::Empty(e)).unwrap();
     }
     // The run fit into a width (`w:fitText`, ECMA-376 17.3.2.14), the
     // run in a right-to-left script (`w:rtl`, 17.3.2.30) and the East
