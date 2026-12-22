@@ -777,7 +777,7 @@ impl Calc {
                     s.filter_hidden.clear()
                 }
             }
-            book::calc::recalc_book(&mut self.book, active);
+            crate::recalc_book(&mut self.book, active);
         }
         self.store_filter();
         self.clamp_view_to_filter();

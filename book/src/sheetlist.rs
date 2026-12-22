@@ -161,7 +161,10 @@ impl Book {
         copy.view_extra.retain(|(k, _)| k != "tabSelected");
         let read = std::mem::take(&mut copy.images);
         copy.images_new.splice(0..0, read);
-        let read = std::mem::take(&mut copy.shapes);
+        let mut read = std::mem::take(&mut copy.shapes);
+        // The chart shapes of the copy are plain shapes: they do not follow the cells
+        copy.read_charts.clear();
+        read.iter_mut().for_each(|s| s.read_chart = 0);
         copy.shapes_new.splice(0..0, read);
         for d in &mut copy.names {
             d.scoped = true;

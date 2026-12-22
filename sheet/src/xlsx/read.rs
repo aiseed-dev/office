@@ -3283,28 +3283,24 @@ pub fn read_with<R: Read + Seek>(src: R, opts: &ReadOptions) -> Result<(Book, Re
     for sh in &mut book.sheets {
         book::row_fit::fit_rows(sh, standard.as_ref(), &basis);
     }
-    // The charts are drawn with the size of the cells they are held by
+    // The charts are drawn from the cells they read (`refresh_read_charts`), with the size of
+    // the cells they are held by. A range the chart cannot read from the cells keeps the
+    // values the file cached
     for c in charts {
-        let Some(sh) = book.sheets.get(c.sheet) else { continue };
-        let cells = super::write::Cells { sh, basis: &basis };
-        let (w, h) = match c.to {
-            Some((to, tx, ty)) => {
-                let (x0, y0) = cells.abs(c.at, c.off.0, c.off.1);
-                let (x1, y1) = cells.abs(to, tx, ty);
-                (x1 - x0, y1 - y0)
-            }
-            None => c.size,
-        };
-        let parts = super::chart_read::draw_parsed(&c.chart, w, h);
-        let sh = &mut book.sheets[c.sheet];
-        for mut sp in parts {
-            sp.at = c.at;
-            sp.dx_px += c.off.0;
-            sp.dy_px += c.off.1;
-            sp.z = c.z;
-            sh.shapes.push(sp);
-        }
+        let Some(sh) = book.sheets.get_mut(c.sheet) else { continue };
+        let _ = &c.chart;
+        sh.read_charts.push(book::ReadChart {
+            xml: c.xml,
+            theme: c.theme,
+            at: c.at,
+            off: c.off,
+            to: c.to,
+            size: c.size,
+            z: c.z,
+            shown: 0,
+        });
     }
+    super::chart_cache::refresh_read_charts(&mut book);
     Ok((book, rep))
 }
 
@@ -3317,6 +3313,9 @@ struct PendingChart {
     size: (f32, f32),
     z: u32,
     chart: super::chart_read::Parsed,
+    /// The text of the chart part
+    xml: String,
+    theme: Vec<String>,
 }
 
 fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>), String> {
@@ -4632,10 +4631,12 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                             .and_then(|(_, _, t, _)| {
                                 let mut x = String::new();
                                 zip.by_name(&resolve_target(t)).ok()?.read_to_string(&mut x).ok()?;
-                                super::chart_read::read_chart(&x, &theme_colors)
+                                let chart = super::chart_read::read_chart(&x, &theme_colors)?;
+                                Some((x, chart))
                             });
                         match parsed {
-                            Some(chart) => charts.push(PendingChart {
+                            Some((xml, chart)) => charts.push(PendingChart {
+                                xml,
                                 sheet: book.sheets.len(),
                                 at,
                                 off: (ox_emu as f32 / 9525.0, oy_emu as f32 / 9525.0),
@@ -4643,6 +4644,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                                 size: (width_px, height_px),
                                 z,
                                 chart,
+                                theme: theme_colors.clone(),
                             }),
                             None => rep.note("グラフ(chart)"),
                         }

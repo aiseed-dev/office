@@ -786,6 +786,21 @@ fn parts_left_over(parts: &[(String, Vec<u8>)], gone: Vec<String>, kept: Vec<Str
 }
 
 /// The part that a relationship target names, from the folder `dir` of the part that has it
+/// Each anchor of `anchors` (the text this program writes, with the prefixes `xdr`, `a` and `r`)
+/// declares the three namespaces on its own element, for a drawing whose root does not
+fn declare_drawing_ns(anchors: &str) -> String {
+    let ns = concat!(
+        " xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\"",
+        " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"",
+        " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+    );
+    let mut out = anchors.to_string();
+    for tag in ["<xdr:oneCellAnchor>", "<xdr:twoCellAnchor>", "<xdr:absoluteAnchor>"] {
+        out = out.replace(tag, &format!("{}{ns}", &tag[..tag.len() - 1]));
+    }
+    out
+}
+
 /// What an anchor this program wrote carries right after its opening tag: an XML comment, which
 /// every reader of the format passes over. A drawing read again shows by it which objects the
 /// program made itself, so they are its own objects again (selected, moved, deleted) and not
@@ -2439,6 +2454,15 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
         }
     }
+    // The charts of the file keep the values they were saved with in their caches: they are
+    // made from the cells again, so a chart that follows a changed value is saved with it
+    for (name, buf) in carried.iter_mut() {
+        if name.starts_with("xl/charts/chart") && !name.starts_with("xl/charts/chartC") && name.ends_with(".xml") {
+            if let Some(x) = super::chart_cache::patch_caches(&String::from_utf8_lossy(buf), book) {
+                *buf = x.into_bytes();
+            }
+        }
+    }
     // The anchors an earlier save of this program wrote are written again from the model
     // below (`images_new`, `shapes_new`), so they leave the carried drawing here, with the
     // relationships and the pictures only they used. A picture or shape deleted since then is
@@ -2568,8 +2592,15 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 for (name, buf) in carried.iter_mut() {
                     if *name == dpath {
                         let mut xml = String::from_utf8_lossy(buf).to_string();
-                        if let Some(p) = xml.rfind("</xdr:wsDr>") {
-                            xml.insert_str(p, &anchors);
+                        // The closing tag of the root, with whatever prefix the writer of the
+                        // file gave it (openpyxl writes `<wsDr>` with the namespace as default)
+                        let end = xml.rfind("</").filter(|&i| xml[i..].trim_end().ends_with("wsDr>"));
+                        if let Some(p) = end {
+                            // The anchors here are written with the prefixes `xdr`, `a` and
+                            // `r`: each declares them itself when the root does not
+                            let declared = xml[..p].contains("xmlns:xdr=");
+                            let add = if declared { anchors.clone() } else { declare_drawing_ns(&anchors) };
+                            xml.insert_str(p, &add);
                             *buf = xml.into_bytes();
                         }
                     }

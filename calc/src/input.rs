@@ -1935,7 +1935,7 @@ impl Calc {
     pub(crate) fn a_recalc(&mut self, _: &ui::Recalc, _: &mut Window, cx: &mut Context<Self>) {
         self.commit();
         // Calculate every sheet, so that "the whole workbook" in the status bar is true
-        book::calc::recalc_all(&mut self.book);
+        crate::recalc_all(&mut self.book);
         self.status = ui::t!("recalculated_whole_workbook").into();
         cx.notify();
     }

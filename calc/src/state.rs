@@ -1062,6 +1062,7 @@ impl Calc {
             book::calc::recalc_one(&mut self.book, *i);
         }
         book::calc::recalc_readers(&mut self.book, &sheets);
+        sheet::xlsx::refresh_read_charts(&mut self.book);
     }
 
     pub(crate) fn redo_sheet(&mut self) {

@@ -190,6 +190,19 @@ struct Series {
     size: Pts,
     /// Opacity (0..1) of the series fill, from `a:alpha`
     alpha: Option<f32>,
+    /// The cell ranges the series reads its name, categories and values from (`c:f`, 21.2.2.65)
+    refs: SerRefs,
+}
+
+/// The formulas of the cell ranges of a series (`c:f` inside `c:tx`, `c:cat`, `c:val` or
+/// `c:yVal`, `c:xVal` and `c:bubbleSize`)
+#[derive(Default, Clone)]
+struct SerRefs {
+    name: Option<String>,
+    cat: Option<String>,
+    val: Option<String>,
+    x: Option<String>,
+    size: Option<String>,
 }
 
 /// The error bars of a series: `kind` is plus, minus or both; `val_type` percentage or
@@ -805,6 +818,23 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                     text.push_str(&s);
                 } else if ax == 0 && path.last().is_some_and(|x| x == b"t") && path.iter().any(|x| x == b"title") {
                     title_text.push_str(&s);
+                } else if path.last().is_some_and(|x| x == b"f") && !path.iter().any(|x| x == b"datalabelsRange") {
+                    // The cell range of a series' name, categories, values, x values or sizes
+                    if let Some(c) = cur.as_mut() {
+                        let has_in = |k: &[u8]| path.iter().any(|x| x == k);
+                        let f = Some(s.trim().to_string());
+                        if has_in(b"bubbleSize") {
+                            c.refs.size = f;
+                        } else if has_in(b"cat") {
+                            c.refs.cat = f;
+                        } else if has_in(b"val") || has_in(b"yVal") {
+                            c.refs.val = f;
+                        } else if has_in(b"xVal") {
+                            c.refs.x = f;
+                        } else if has_in(b"tx") {
+                            c.refs.name = f;
+                        }
+                    }
                 } else if path.last().is_some_and(|x| x == b"formatCode") {
                     if let Some(c) = cur.as_mut() {
                         if path.iter().any(|x| x == b"cat") {
@@ -1072,6 +1102,59 @@ pub(super) fn read_chart(xml: &str, theme: &[String]) -> Option<Parsed> {
         return None;
     }
     Some(p)
+}
+
+impl Parsed {
+    /// The cell ranges (formulas) the series of the chart read their data from
+    pub(super) fn formulas(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for s in &self.series {
+            for f in [&s.refs.name, &s.refs.cat, &s.refs.val, &s.refs.x, &s.refs.size].into_iter().flatten() {
+                if !out.contains(f) {
+                    out.push(f.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// Takes the data of the series from the cells now: `get` gives the values of a range, or
+    /// None for a range it cannot read (the cached values of the file stay then)
+    pub(super) fn refresh(&mut self, get: &dyn Fn(&str) -> Option<Vec<Value>>) {
+        let pts_of = |vals: &[Value], old: &Pts| Pts {
+            pts: vals
+                .iter()
+                .enumerate()
+                .filter_map(|(i, v)| match v {
+                    Value::Empty | Value::Error(_) => None,
+                    Value::Number(n) => Some((i, n.to_string())),
+                    other => Some((i, other.display())),
+                })
+                .collect(),
+            count: vals.len(),
+            fmt: old.fmt.clone(),
+        };
+        for s in &mut self.series {
+            let r = s.refs.clone();
+            if let Some(v) = r.val.as_deref().and_then(get) {
+                s.val = pts_of(&v, &s.val);
+            }
+            if let Some(v) = r.cat.as_deref().and_then(get) {
+                s.cat = pts_of(&v, &s.cat);
+            }
+            if let Some(v) = r.x.as_deref().and_then(get) {
+                s.x = pts_of(&v, &s.x);
+            }
+            if let Some(v) = r.size.as_deref().and_then(get) {
+                s.size = pts_of(&v, &s.size);
+            }
+            if let Some(v) = r.name.as_deref().and_then(get) {
+                if let Some(first) = v.first() {
+                    s.name = first.display();
+                }
+            }
+        }
+    }
 }
 
 fn grid_col(a: &Axis) -> &str {

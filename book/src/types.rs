@@ -992,6 +992,27 @@ pub fn excel_default_digit_em(lang: &str) -> f32 {
     if lang.split(['-', '_']).next() == Some("ja") { 0.5562 } else { 0.5 }
 }
 
+/// A chart read from an xlsx (a `c:chartSpace`): what is needed to draw it again when the cells
+/// it reads change
+#[derive(Debug, Clone, Default)]
+pub struct ReadChart {
+    /// The text of the chart part as it was read
+    pub xml: String,
+    /// The theme colours the chart was drawn with
+    pub theme: Vec<String>,
+    /// The cell the frame is held by, and the offset inside it (px)
+    pub at: Pos,
+    pub off: (f32, f32),
+    /// The second cell of a two cell anchor, with the offset inside it
+    pub to: Option<(Pos, f32, f32)>,
+    /// The size of the frame (px) for an anchor with one cell
+    pub size: (f32, f32),
+    /// Place in the stacking order of the drawing
+    pub z: u32,
+    /// A number made of the values the chart was drawn from; 0 before the first drawing
+    pub shown: u64,
+}
+
 /// 1枚のシート。疎な表なので BTreeMap で持つ(空セルは持たない)。
 #[derive(Debug, Clone, Default)]
 pub struct Sheet {
@@ -1276,6 +1297,9 @@ pub struct Sheet {
     pub shapes: Vec<SheetShape>,
     /// **このアプリで挿した**図形。保存でこちらが DrawingML として書き出す
     pub shapes_new: Vec<SheetShape>,
+    /// The charts read from the file, drawn as display shapes in `shapes` (see
+    /// [`SheetShape::read_chart`]); the values they show follow the cells
+    pub read_charts: Vec<ReadChart>,
     /// 読んだ xlsx の画像(**表示だけ**。保存は原文の drawing 持ち越しが担う —
     /// 図形など理解しない部品を壊さないため、読んだ絵はこちらで書き直さない)
     pub images: Vec<SheetImage>,
@@ -1801,6 +1825,11 @@ pub struct SheetShape {
     /// text shown as plain text). The ods writer skips it, since the kept
     /// object writes the original node; other writers may write it as a shape
     pub kept: bool,
+    /// Non-zero for a shape drawn as part of a chart read from a file: the number (counted
+    /// from 1) of that chart in [`Sheet::read_charts`]. The shapes are redrawn when the
+    /// values the chart reads change, and a save writes none of them (the chart part of the
+    /// file is carried over, with its cached values brought up to date)
+    pub read_chart: u32,
 }
 
 /// **The repeating pattern of a DrawingML preset dash** (ECMA-376
@@ -1869,6 +1898,7 @@ impl Default for SheetShape {
             name: None,
             z: 0,
             kept: false,
+            read_chart: 0,
         }
     }
 }

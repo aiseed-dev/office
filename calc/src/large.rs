@@ -186,7 +186,7 @@ impl Calc {
             }
         }
         if any {
-            book::calc::recalc_all(book);
+            crate::recalc_all(book);
         }
         lines
     }
@@ -238,7 +238,7 @@ impl Calc {
         // A filter on the shown table covers the table as it is now (rows may have moved)
         self.large_refresh_filter();
         if self.auto_calc {
-            book::calc::recalc_all(&mut self.book);
+            crate::recalc_all(&mut self.book);
         }
     }
 

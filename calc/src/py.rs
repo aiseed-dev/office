@@ -535,7 +535,7 @@ impl Calc {
     pub(crate) fn after_udfs_changed(&mut self) {
         // Only a book with a formula that calls a function of the table can change
         if self.has_udf_cells() {
-            book::calc::recalc_all(&mut self.book);
+            crate::recalc_all(&mut self.book);
         }
         self.udf_stamp.clear();
     }
@@ -1330,7 +1330,7 @@ impl Calc {
                     Ok((bytes, out)) => {
                         match sheet::xlsx::read(std::io::Cursor::new(bytes)) {
                             Ok((mut book, rep)) => {
-                                book::calc::recalc_all(&mut book);
+                                crate::recalc_all(&mut book);
                                 this.checkpoint_book();
                                 this.book = book;
                                 if this.active >= this.book.sheets.len() {

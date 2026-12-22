@@ -6558,7 +6558,12 @@ mod chart_read_tests {
     }
 
     fn xlsx_with_chart(kind: &str) -> Vec<u8> {
-        let b = Book::new();
+        // The cells hold the values the chart part caches: a chart is drawn from the cells
+        let mut b = Book::new();
+        for i in 0..5u32 {
+            b.sheets[0].set(Pos::new(i + 1, 0), Cell::input(&format!("{}", i + 1)));
+            b.sheets[0].set(Pos::new(i + 1, 1), Cell::input(&format!("{}", (i + 1) * 10)));
+        }
         let mut buf = Cursor::new(Vec::new());
         write(&b, &mut buf).expect("write");
         let mut z = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();

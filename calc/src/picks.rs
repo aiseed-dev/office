@@ -546,7 +546,7 @@ impl Calc {
                 match v {
                     "book" => {
                         // The same as F9
-                        book::calc::recalc_all(&mut self.book);
+                        crate::recalc_all(&mut self.book);
                         self.status = ui::t!("recalculated_whole_workbook").into();
                     }
                     "sheet" => {
@@ -1173,7 +1173,7 @@ impl Calc {
                 }
                 match sheet::xlsx::read(std::io::Cursor::new(s.bytes)) {
                     Ok((mut book, _rep)) => {
-                        book::calc::recalc_all(&mut book);
+                        crate::recalc_all(&mut book);
                         // **読めなかった部品を一件ずつ並べます。**
                         // 「修復しました」だけでは、どこに穴が空いたか分かりません
                         let mut notes: Vec<gpui::SharedString> = s
@@ -5922,7 +5922,7 @@ impl Calc {
         self.restore_ui();
         self.sync_input();
         // The formulas that read the sheet are errors now, on whichever sheet they are
-        book::calc::recalc_all(&mut self.book);
+        crate::recalc_all(&mut self.book);
         Ok(name)
     }
 

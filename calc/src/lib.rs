@@ -24,7 +24,20 @@ pub(crate) use typeset::Editor;
 
 pub(crate) use book::{Borders, CellFormat, HAlign};
 pub(crate) use book::{Book, Cell, Pos, Value};
-pub(crate) use book::calc::{recalc, recalc_book};
+pub(crate) use book::calc::recalc;
+
+/// The recalculation of the book of the app: afterwards the charts read from the file are drawn
+/// again when the cells they read from changed
+pub(crate) fn recalc_book(book: &mut book::Book, target: usize) {
+    book::calc::recalc_book(book, target);
+    sheet::xlsx::refresh_read_charts(book);
+}
+
+/// [`recalc_book`] for every sheet
+pub(crate) fn recalc_all(book: &mut book::Book) {
+    book::calc::recalc_all(book);
+    sheet::xlsx::refresh_read_charts(book);
+}
 pub(crate) use ui::{handler, ribbon, HasEditor};
 
 // **関数の表は face へ移した**(2026-08-15)。名前も分類も説明も

@@ -138,3 +138,36 @@ fn check_shapes_only(this: &mut Calc) {
     this.undo_now();
     assert_eq!(this.sheet().shapes_new.len(), 3, "one undo brings the sparkline back");
 }
+
+/// The charts of an opened file follow a typed value, an undo and are saved with the new values
+#[gpui::test]
+fn the_charts_of_an_opened_file_follow_a_changed_value(cx: &mut gpui::TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("jo-chartfollow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("charts.xlsx");
+    std::fs::write(&p, include_bytes!("../../sheet/tests/data/openpyxl_charts.xlsx")).unwrap();
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        this.open(p.clone());
+        let svgs = |this: &Calc| -> Vec<String> {
+            this.sheet().shapes.iter().filter(|s| s.read_chart == 1).map(|s| s.to_svg()).collect()
+        };
+        let before = svgs(this);
+        assert!(!before.is_empty(), "the chart is not drawn");
+        this.cursor = Pos::parse("B3").unwrap();
+        this.sync_input();
+        this.input = Editor::new("500");
+        assert!(this.commit());
+        let after = svgs(this);
+        assert_ne!(before, after, "a typed value does not change the chart");
+        this.undo_now();
+        assert_eq!(svgs(this), before, "an undo does not bring the chart back");
+        this.redo_sheet();
+        assert_eq!(svgs(this), after, "a redo does not draw the new value");
+        this.save_to(p.clone());
+    });
+    let (b, _) = sheet::xlsx::read(std::io::Cursor::new(std::fs::read(&p).unwrap())).unwrap();
+    assert!(b.sheets[0].read_charts[0].xml.contains("<v>500</v>"), "the saved chart has the old value");
+    let _ = std::fs::remove_dir_all(&dir);
+}

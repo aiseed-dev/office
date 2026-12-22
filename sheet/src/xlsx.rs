@@ -21,10 +21,12 @@ pub mod styles;
 pub mod theme;
 mod chart;
 mod chart_read;
+mod chart_cache;
 mod write;
 /// Filling an Excel template in place, the other parts as they were
 pub mod patch;
 
+pub use chart_cache::refresh_read_charts;
 pub use read::{ReadOptions, Report};
 pub use repair::{salvage, Salvage};
 pub use write::{to_template, write, write_with, write_with_report, WriteReport};

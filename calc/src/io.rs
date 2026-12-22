@@ -192,7 +192,7 @@ impl Calc {
         let bytes2 = bytes.clone();
         match sheet::xlsx::read_with(std::io::Cursor::new(bytes), &xlsx_read_options()) {
             Ok((mut book, rep)) => {
-                book::calc::recalc_all(&mut book);
+                crate::recalc_all(&mut book);
                 let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c, true)).collect();
                 let status = ui::tf!(
                     "sheets_cells",
@@ -313,7 +313,7 @@ impl Calc {
         self.encrypt_pw = None;
         match sheet::ods::read(std::io::Cursor::new(bytes)) {
             Ok((mut book, rep)) => {
-                book::calc::recalc_all(&mut book);
+                crate::recalc_all(&mut book);
                 let complete = rep.unsupported.is_empty();
                 let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c, false)).collect();
                 let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
@@ -346,7 +346,7 @@ impl Calc {
         self.encrypt_pw = None;
         match sheet::xls::read(std::io::Cursor::new(bytes)) {
             Ok((mut book, rep)) => {
-                book::calc::recalc_all(&mut book);
+                crate::recalc_all(&mut book);
                 let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c, false)).collect();
                 let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
                 let status = ui::tf!("xls_opened_save_as", name, rep.sheets, rep.cells);
@@ -394,7 +394,7 @@ impl Calc {
         }
         let mut book = book::Book { sheets: vec![sh], ..Default::default() };
         // 「=SUM(B2:B5)」のような字は数式として入るので、一度計算する
-        book::calc::recalc_all(&mut book);
+        crate::recalc_all(&mut book);
         let status = ui::tf!(
             "opened_csv_rows_save_as",
             p.file_name().unwrap_or_default().to_string_lossy(),
@@ -574,7 +574,7 @@ impl Calc {
         };
         match sheet::xlsx::read_with(std::io::Cursor::new(raw), &xlsx_read_options()) {
             Ok((mut book, _rep)) => {
-                book::calc::recalc_all(&mut book);
+                crate::recalc_all(&mut book);
                 self.release_lock();
                 self.locked_by = None;
                 self.book = book;
