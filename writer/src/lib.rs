@@ -1841,14 +1841,7 @@ impl EntityInputHandler for Writer {
         if self.overlay_open() && std::ptr::eq(self.editor_ref(), &self.ed) {
             return;
         }
-        // A shape is selected and nothing else has the keys: the letters go into the shape
-        if self.shape_text.is_none() && !self.overlay_open() && !text.is_empty() {
-            if let Some(i) = self.shape_sel.filter(|_| self.shape_pick.len() <= 1) {
-                self.shape_text_begin(i);
-            } else if let Some((paper::BoxKind::Anchor, i)) = self.draw_sel {
-                self.box_text_begin(i);
-            }
-        }
+        self.letters_start_shape_text(text);
         handler::replace(self, r, text);
         // 打っている間は消さない。消えると打ち間違いに気づきにくくなります
         self.caret_on = true;
@@ -1865,6 +1858,9 @@ impl EntityInputHandler for Writer {
         if self.overlay_open() && std::ptr::eq(self.editor_ref(), &self.ed) {
             return;
         }
+        // The first unfinished letters of an input method start the text of a selected shape
+        // too, as typed letters do
+        self.letters_start_shape_text(text);
         handler::replace_and_mark(self, r, text, sel);
         cx.notify();
     }
@@ -1891,6 +1887,17 @@ impl EntityInputHandler for Writer {
 }
 
 impl Writer {
+    /// A shape or a text box is selected and nothing else has the keys: the letters go into it
+    fn letters_start_shape_text(&mut self, text: &str) {
+        if self.shape_text.is_none() && !self.overlay_open() && !text.is_empty() {
+            if let Some(i) = self.shape_sel.filter(|_| self.shape_pick.len() <= 1) {
+                self.shape_text_begin(i);
+            } else if let Some((paper::BoxKind::Anchor, i)) = self.draw_sel {
+                self.box_text_begin(i);
+            }
+        }
+    }
+
     /// Where the IME puts its candidate window: the caret as drawn (scroll and
     /// zoom included). `bounds` is the input area, the pane the pages are in.
     /// The rectangle is one pixel wide, because X11 puts the window at its

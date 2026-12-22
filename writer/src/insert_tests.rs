@@ -1279,3 +1279,136 @@ fn the_buttons_and_the_pointer_work_in_the_paragraphs_and_cells_of_a_text_box(cx
         assert!(!a.contains(r#"w:val="right""#) && !a.contains("<w:bCs/>") && a.contains(r#"w:val="center""#), "undo: {a}");
     });
 }
+
+/// Text from an input method into a shape: the marked text stands in the shape (not in the body),
+/// the candidate window is put at the caret of the shape, a commit takes the text in and a cancel
+/// takes the marked text away. The input method itself cannot be driven here, so this calls the
+/// entry points the window calls for the body (`replace_and_mark_text_in_range`,
+/// `replace_text_in_range`, `bounds_for_range`)
+#[gpui::test]
+fn input_method_text_goes_into_the_shape_at_its_caret(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.doc.shapes = vec![shape(0, 25.0, 60.0)];
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0];
+        let pane = Bounds::new(gpui::point(px(0.0), px(0.0)), size(px(900.0), px(900.0)));
+        let body_at = this.ime_rect(pane);
+        // the first unfinished letters start the text of the shape
+        this.replace_and_mark_text_in_range(None, "にほ", Some(2..2), window, cx);
+        assert!(this.shape_text.is_some(), "the shape did not take the keys");
+        assert_eq!(this.shape_ed.text(), "にほ");
+        assert_eq!(this.shape_ed.marked_range(), Some(0..6));
+        assert_eq!(this.doc.body_text(), "one garden gate", "the body took the marked text");
+        assert!(this.ed.marked_range().is_none());
+        // the marked text is underlined on the page, in the shape
+        assert!(!this.shape_marked_rects().is_empty());
+        // the candidate window stands at the caret of the shape, not of the body
+        let g = this.shape_text_geom().unwrap();
+        let at = this.ime_rect(pane);
+        assert_ne!(at, body_at);
+        let page_x = at.origin.x;
+        let (cx_mm, _cy_mm, _) = this.shape_caret_xy().unwrap();
+        assert!(cx_mm >= g.rect[0] && cx_mm <= g.rect[0] + g.rect[2], "caret {cx_mm} outside the shape {:?}", g.rect);
+        assert!(page_x > px(0.0));
+        let asked = this.bounds_for_range(0..1, pane, window, cx).unwrap();
+        assert_eq!(asked, at);
+        // the conversion changes the marked text, then it is committed
+        this.replace_and_mark_text_in_range(None, "日本", Some(2..2), window, cx);
+        assert_eq!(this.shape_ed.text(), "日本");
+        this.replace_text_in_range(None, "日本", window, cx);
+        assert!(this.shape_ed.marked_range().is_none());
+        assert_eq!(this.doc.shapes[0].look.text.as_deref(), Some("日本"));
+        // a second conversion that is cancelled leaves what was committed
+        this.replace_and_mark_text_in_range(None, "ご", Some(1..1), window, cx);
+        assert_eq!(this.shape_ed.text(), "日本ご");
+        this.replace_and_mark_text_in_range(None, "", None, window, cx);
+        this.unmark_text(window, cx);
+        assert_eq!(this.doc.shapes[0].look.text.as_deref(), Some("日本"), "{:?}", this.shape_ed.text());
+        assert_eq!(this.doc.body_text(), "one garden gate");
+    });
+}
+
+/// The same for a text box of a docx: the marked text is in the paragraph of the caret of the
+/// box and the copy for older readers follows only the committed text
+#[gpui::test]
+fn input_method_text_goes_into_a_text_box_and_copy_cut_paste_work_in_it(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        let content = concat!(
+            r#"<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>BOXONE</w:t></w:r></w:p>"#,
+            r#"<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>BOXTWO</w:t></w:r></w:p>"#
+        );
+        let anchor = format!(
+            concat!(
+                r#"<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>"#,
+                r#"<wp:positionH relativeFrom="column"><wp:posOffset>1800000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>100000</wp:posOffset></wp:positionV>"#,
+                r#"<wp:extent cx="2400000" cy="1500000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="7" name="Text Box 7"/>"#,
+                r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2400000" cy="1500000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr>"#,
+                r#"<wps:txbx><w:txbxContent>{c}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>"#,
+                r#"<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>{c}</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent>"#
+            ),
+            c = content
+        );
+        if let Some(typeset::Block::Para(p)) = this.doc.blocks.first_mut() {
+            p.anchors.push(anchor);
+        }
+        let mut buf = std::io::Cursor::new(Vec::new());
+        ooxml::write(&this.doc, &mut buf).expect("docx not written");
+        this.doc = ooxml::read(std::io::Cursor::new(buf.into_inner())).expect("docx not read").0;
+        this.lay();
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        this.enter(&ui::Enter, window, cx);
+        assert!(this.shape_text.is_some() && this.box_text);
+        let pane = Bounds::new(gpui::point(px(0.0), px(0.0)), size(px(900.0), px(900.0)));
+        let body_at = this.ime_rect(pane);
+        // caret at the end of BOXTWO; marked text there
+        this.replace_and_mark_text_in_range(None, "にほ", Some(2..2), window, cx);
+        assert_eq!(this.shape_ed.text(), "BOXONE\nBOXTWOにほ");
+        assert!(this.shape_ed.marked_range().is_some() && this.ed.marked_range().is_none());
+        assert_ne!(this.ime_rect(pane), body_at, "the candidate window stays at the body caret");
+        let g = this.shape_text_geom().unwrap();
+        let (x_mm, y_mm, _) = this.shape_caret_xy().unwrap();
+        assert!(x_mm >= g.rect[0] && x_mm <= g.rect[0] + g.rect[2] && y_mm >= g.rect[1] && y_mm <= g.rect[1] + g.rect[3], "caret outside the box");
+        this.replace_text_in_range(None, "日本", window, cx);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert_eq!(typeset::text_box_lines(&a).unwrap(), ["BOXONE", "BOXTWO日本"], "{a}");
+        // the first paragraph of both copies is as it was
+        for c in typeset::text_box_contents(&a) {
+            assert!(c.starts_with(r#"<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>BOXONE</w:t></w:r></w:p>"#), "{c}");
+        }
+        // cancel: marked text goes away with Esc-like unmark of an empty string
+        this.replace_and_mark_text_in_range(None, "ご", Some(1..1), window, cx);
+        this.replace_and_mark_text_in_range(None, "", None, window, cx);
+        this.unmark_text(window, cx);
+        assert_eq!(typeset::text_box_lines(&this.doc.drawing_anchors()[0]).unwrap(), ["BOXONE", "BOXTWO日本"]);
+        // copy and cut inside the box, then paste in the box: the text moves, one step of Undo each
+        let two = this.shape_ed.text().find("BOXTWO").unwrap();
+        this.shape_ed.move_to(two, false);
+        this.shape_ed.move_to(two + 6, true);
+        this.copy_now(cx);
+        this.shape_ed.move_to(this.shape_ed.text().len(), false);
+        this.paste_now(cx);
+        assert_eq!(typeset::text_box_lines(&this.doc.drawing_anchors()[0]).unwrap(), ["BOXONE", "BOXTWO日本BOXTWO"]);
+        assert_eq!(this.doc.body_text(), "one garden gate", "a paste into the box reached the body");
+        let n = this.shape_ed.text().find("BOXONE").unwrap();
+        this.shape_ed.move_to(n, false);
+        this.shape_ed.move_to(n + 6, true);
+        this.cut_now(cx);
+        assert_eq!(typeset::text_box_lines(&this.doc.drawing_anchors()[0]).unwrap(), ["", "BOXTWO日本BOXTWO"]);
+        assert_eq!(this.doc.body_text(), "one garden gate");
+        // a body copy pasted into the box goes to the box only
+        this.cancel_now(cx);
+        this.ed.move_to(4, false);
+        this.ed.move_to(10, true);
+        this.copy_now(cx);
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        this.enter(&ui::Enter, window, cx);
+        this.shape_ed.move_to(0, false);
+        this.paste_now(cx);
+        assert!(typeset::text_box_lines(&this.doc.drawing_anchors()[0]).unwrap()[0].starts_with("garden"), "{:?}", typeset::text_box_lines(&this.doc.drawing_anchors()[0]));
+        assert_eq!(this.doc.body_text(), "one garden gate");
+    });
+}
