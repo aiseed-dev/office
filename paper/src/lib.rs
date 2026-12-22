@@ -3347,6 +3347,15 @@ impl PageSource {
         std::iter::once(self.family.as_str()).chain(self.run_fonts.iter().map(|(n, _)| n.as_str())).collect()
     }
 
+    /// The number in [`Self::font_names`] of the face the paper draws the text of a shape in
+    pub fn shape_face(&self, look: &book::SheetShape, text: &str) -> usize {
+        let name = look.text_fmt.font.clone().or_else(|| shape_default_face(&self.doc, text));
+        let Some(n) = name else { return 0 };
+        let balance = self.doc.balance_sbcs;
+        let resolved = face_pick(&n, look.text_fmt.bold, false, balance).map(|(_, r, _)| r).unwrap_or(n);
+        self.font_names().iter().position(|x| *x == resolved).unwrap_or(0)
+    }
+
     /// The faces' bytes in the same order, to draw the pages
     pub fn font_bytes(&self) -> Vec<&[u8]> {
         std::iter::once(self.font.as_slice()).chain(self.run_fonts.iter().map(|(_, b)| b.as_slice())).collect()
@@ -3463,9 +3472,10 @@ fn leaves_of(
             .clone()
     };
     for sh in &mut shapes {
-        if sh.look.text.is_some() {
+        if let Some(text) = sh.look.text.as_deref() {
+            let dflt = shape_default_face(d, text);
             let tf = &mut sh.look.text_fmt;
-            if let Some(n) = tf.font.take().or_else(|| d.font.clone()) {
+            if let Some(n) = tf.font.take().or(dflt) {
                 tf.font = Some(named(&n, tf.bold, false));
             }
         }
@@ -4595,6 +4605,13 @@ fn shape_faces(d: &typeset::Document) -> Vec<(String, bool, bool)> {
         }
     }
     out
+}
+
+/// The face the text of a shape takes when the shape names none: ASCII text the document's Latin
+/// default and East Asian text the document's own, as for a paragraph of the body
+fn shape_default_face(d: &typeset::Document, text: &str) -> Option<String> {
+    let latin = (!typeset::font::east_asian_text(text, false)).then(|| d.font_latin.clone()).flatten();
+    latin.or_else(|| d.font.clone())
 }
 
 /// [`layout_doc`] の指定。画面の都合はここで渡し、別の関数は作らない

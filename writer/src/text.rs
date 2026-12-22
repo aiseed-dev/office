@@ -166,6 +166,9 @@ impl Writer {
     /// キャレットは**その場の文字の大きさで**描く — 見出しの中で
     /// 小さいままだと、どこに立っているのか分からない。
     pub(crate) fn caret_xy(&self) -> (f32, f32, f32) {
+        if let Some(c) = self.shape_caret_xy() {
+            return c;
+        }
         let cur = self.ed.cursor();
         // 行の頭のバイト位置(byte0)は組版が持っている。
         // 行の文字数で数え直すと、折り返しで落ちた空白や空行でずれる。
@@ -867,6 +870,10 @@ impl Writer {
     }
 
     pub(crate) fn set_align(&mut self, a: Align) {
+        if self.shape_text.is_some() {
+            self.shape_set_align(a);
+            return;
+        }
         self.checkpoint(false); // 揃え
         if self.para_hirosa(&|p| p.align = a) {
             return;

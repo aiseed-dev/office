@@ -48,6 +48,18 @@ impl Writer {
         // column beside the tip text of the business plan e22e6b47 switched
         // the editing to that cell and dropped the selection, and passing
         // over a shape picked the shape up (2026-09-23)
+        // While text is typed in a shape or a text box, a press or a drag over it moves the caret
+        // there (a Shift press and a drag extend the selection)
+        if let Some(i) = typing_in.filter(|_| !ctrl) {
+            let abs_x = x_mm + self.left_at(y_mm);
+            self.shape_text = Some(i);
+            if self.shape_text_point(abs_x, y_mm, extend, !extend) {
+                self.draw_drag = None;
+                self.shape_drag = None;
+                return;
+            }
+            self.shape_text = None;
+        }
         let ate = if extend { None } else { self.doc.shapes.iter().enumerate().rev().find(|(_, sp)| {
             let oy = self
                 .page_offsets
@@ -67,6 +79,8 @@ impl Writer {
                 let (sx, sy) = (sp.x_mm, sp.y_mm + oy);
                 if typing_in == Some(i) && !ctrl && !self.box_text {
                     self.shape_text = typing_in;
+                    let left = self.left_at(y_mm);
+                    self.shape_text_point(x_mm + left, y_mm, extend, true);
                     return;
                 }
                 if ctrl {
@@ -1417,6 +1431,10 @@ impl Writer {
         cx.notify();
     }
     fn select_line_edge(&mut self, end: bool) {
+        if self.keys_go_to_shape() {
+            self.shape_line_edge(end, true);
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 if end { p.end(true) } else { p.home(true) }
@@ -1430,6 +1448,11 @@ impl Writer {
         self.editor().move_to(n, true);
     }
     pub(crate) fn up(&mut self, _: &ui::Up, _: &mut Window, cx: &mut Context<Self>) {
+        if self.keys_go_to_shape() {
+            self.shape_line_move(false, false);
+            cx.notify();
+            return;
+        }
         if self.symbol_key(face::symbols::Move::Up) {
             cx.notify();
             return;
@@ -1454,6 +1477,11 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn down(&mut self, _: &ui::Down, _: &mut Window, cx: &mut Context<Self>) {
+        if self.keys_go_to_shape() {
+            self.shape_line_move(true, false);
+            cx.notify();
+            return;
+        }
         if self.symbol_key(face::symbols::Move::Down) {
             cx.notify();
             return;
@@ -1507,6 +1535,11 @@ impl Writer {
         true
     }
     pub(crate) fn select_up(&mut self, _: &ui::SelectUp, _: &mut Window, cx: &mut Context<Self>) {
+        if self.keys_go_to_shape() {
+            self.shape_line_move(false, true);
+            cx.notify();
+            return;
+        }
         if self.sym_typing() {
             return;
         }
@@ -1521,6 +1554,11 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn select_down(&mut self, _: &ui::SelectDown, _: &mut Window, cx: &mut Context<Self>) {
+        if self.keys_go_to_shape() {
+            self.shape_line_move(true, true);
+            cx.notify();
+            return;
+        }
         if self.sym_typing() {
             return;
         }
@@ -1537,6 +1575,11 @@ impl Writer {
     /// Home / End。本文では見た目の行の頭(末尾)へ。もう一度押すと
     /// 段落の頭(末尾)へ。パネルの欄では欄の頭(末尾)へ
     pub(crate) fn home(&mut self, _: &ui::Home, _: &mut Window, cx: &mut Context<Self>) {
+        if self.keys_go_to_shape() {
+            self.shape_line_edge(false, false);
+            cx.notify();
+            return;
+        }
         if self.symbol_key(face::symbols::Move::Home) {
             cx.notify();
             return;
@@ -1558,6 +1601,11 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn end(&mut self, _: &ui::End, _: &mut Window, cx: &mut Context<Self>) {
+        if self.keys_go_to_shape() {
+            self.shape_line_edge(true, false);
+            cx.notify();
+            return;
+        }
         if self.symbol_key(face::symbols::Move::End) {
             cx.notify();
             return;
@@ -1581,6 +1629,10 @@ impl Writer {
             self.editor().move_to(n, false);
         }
         cx.notify();
+    }
+    /// Whether the keys go to the text typed in a shape
+    pub(crate) fn keys_go_to_shape(&self) -> bool {
+        self.shape_text.is_some() && std::ptr::eq(self.editor_ref(), &self.shape_ed)
     }
     /// 打鍵がいま本文(またはセル)に入るか。パネルの欄が開いていれば偽
     pub(crate) fn keys_go_to_body(&self) -> bool {

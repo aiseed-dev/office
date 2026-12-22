@@ -1378,6 +1378,19 @@ impl Render for Writer {
             }
         }
 
+        // The text being composed in a shape is underlined
+        for [x, y, w, h] in self.shape_marked_rects() {
+            paper = paper.child(div().absolute()
+                .left(px(x * pxmm)).top(px((y + h) * pxmm - 1.0)).w(px(w * pxmm)).h(px(1.0))
+                .bg(crate::dk::lc(0x165E83)));
+        }
+        // The selected part of the text typed in a shape
+        for [x, y, w, h] in self.shape_sel_rects() {
+            paper = paper.child(div().absolute()
+                .left(px(x * pxmm)).top(px(y * pxmm)).w(px(w * pxmm)).h(px(h * pxmm))
+                .bg(gpui::Rgba { r: 0.40, g: 0.60, b: 0.85, a: 0.35 }));
+        }
+
         // カーソル。その場の文字の大きさに合わせて描きます(縦書きは行の側)。
         //
         // **位置は実際に画面で測って決めました**(2026-08-17。発注者
@@ -2182,6 +2195,13 @@ impl gpui::Element for InputSink {
                             return;
                         }
                         w.click_at(f32::from(rel.x), f32::from(rel.y), false);
+                        // A double click in the text typed in a shape selects the word
+                        if w.keys_go_to_shape() {
+                            w.shape_ed.select_word();
+                            w.drag_select = false;
+                            cx.notify();
+                            return;
+                        }
                         // A double click on a shape types in it (Euro-Office)
                         if let Some(i) = w.shape_sel {
                             w.shape_text_begin(i);
@@ -2202,6 +2222,12 @@ impl gpui::Element for InputSink {
                     }
                     c if c >= 3 => {
                         w.click_at(f32::from(rel.x), f32::from(rel.y), false);
+                        if w.keys_go_to_shape() {
+                            w.shape_ed.select_all();
+                            w.drag_select = false;
+                            cx.notify();
+                            return;
+                        }
                         w.select_line();
                         w.drag_select = false;
                     }

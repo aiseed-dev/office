@@ -948,3 +948,73 @@ fn typing_in_a_text_box_of_a_file_changes_only_its_text(cx: &mut gpui::TestAppCo
         assert!(!a.contains("NEW") && !a.contains("BOXTWO!"), "undo: {a}");
     });
 }
+
+/// While text is typed in a shape the caret stands in the shape, on the line it is on, and not
+/// in the body; a press in the text puts it there; Up, Down, Home and End move by the lines
+/// of the shape
+#[gpui::test]
+fn the_caret_stands_in_the_text_of_the_shape(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.doc.shapes = vec![shape(0, 25.0, 60.0)];
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0];
+        this.replace_text_in_range(None, "first", window, cx);
+        this.enter(&ui::Enter, window, cx);
+        this.replace_text_in_range(None, "second line", window, cx);
+        let (x, y, _) = this.caret_xy();
+        let oy = this.page_offsets.first().copied().unwrap_or(0.0);
+        assert!(x > 25.0 && x < 65.0 && y > 60.0 + oy && y < 85.0 + oy, "the caret is in the shape: {x} {y}");
+        let (x2, y2) = (x, y);
+        // Up goes to the first line, Home to its start
+        this.up(&ui::Up, window, cx);
+        let (_, y1, _) = this.caret_xy();
+        assert!(y1 < y2, "Up moved to the line above");
+        assert!(this.shape_ed.cursor() <= "first".len());
+        this.home(&ui::Home, window, cx);
+        assert_eq!(this.shape_ed.cursor(), 0);
+        this.end(&ui::End, window, cx);
+        assert_eq!(this.shape_ed.cursor(), "first".len(), "End stops at the end of the line, not of the text");
+        this.down(&ui::Down, window, cx);
+        assert_eq!(this.caret_xy().1, y2);
+        // A press at the left edge of the second line puts the caret in front of its first letter
+        let g = this.shape_text_geom().unwrap();
+        assert!(this.shape_text_point(g.rect[0] + g.lay.lines[1].x_mm + 0.1, g.rect[1] + g.lay.lines[1].base_mm - 1.0, false, true));
+        assert_eq!(this.shape_ed.cursor(), "first\n".len());
+        // A drag from there to the first line selects the text between
+        assert!(this.shape_text_point(g.rect[0] + g.lay.lines[0].x_mm + 3.0, g.rect[1] + g.lay.lines[0].base_mm - 1.0, true, false));
+        assert!(this.shape_ed.has_selection());
+        assert_eq!(this.doc.body_text(), "one garden gate");
+        let _ = x2;
+    });
+}
+
+/// The character and alignment buttons act on the text typed in a shape (its whole text, as a
+/// shape has one look), look pressed by it, and leave the body alone; one Undo takes one press back
+#[gpui::test]
+fn the_home_buttons_act_on_the_text_of_the_shape(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.doc.shapes = vec![shape(0, 25.0, 60.0)];
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0];
+        this.replace_text_in_range(None, "ab", window, cx);
+        assert!(!this.look_pressed("bold"));
+        this.run_cmd("bold", cx);
+        assert!(this.doc.shapes[0].look.text_fmt.bold);
+        assert!(this.look_pressed("bold"), "the button looks pressed");
+        this.run_cmd("align-center", cx);
+        assert_eq!(this.doc.shapes[0].look.text_fmt.align, book::HAlign::Center);
+        assert!(this.look_pressed("align-center"));
+        this.run_cmd("bold", cx);
+        assert!(!this.doc.shapes[0].look.text_fmt.bold, "a second press takes it off");
+        this.toggle(|f| f.color = Some("FF0000".into()));
+        assert_eq!(this.doc.shapes[0].look.text_fmt.color.as_deref(), Some("FF0000"));
+        assert_eq!(this.doc.body_text(), "one garden gate");
+        assert!(this.doc.paragraphs().all(|p| p.runs.iter().all(|r| !r.fmt.bold && r.fmt.color.is_none())), "the body kept its looks");
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.shapes[0].look.text_fmt.color, None);
+    });
+}

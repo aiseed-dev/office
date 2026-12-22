@@ -178,6 +178,12 @@ impl Writer {
     /// [`Self::fmt_visit`] with the style of the paragraph each run is in (cells of a selection
     /// have their own paragraphs) and whether the run is the one at the caret
     pub(crate) fn fmt_visit_p(&self, f: &mut dyn FnMut(&Run, Option<&str>, bool)) {
+        if self.shape_text.is_some() {
+            if let Some(r) = self.shape_run() {
+                f(&r, None, true);
+            }
+            return;
+        }
         let mut seen = 0usize;
         if let Scope::Parts(parts) = self.fmt_scope(Mode::Read) {
             let mut count = |p: &typeset::Paragraph, r: &Run| {
@@ -561,6 +567,10 @@ impl Writer {
     }
 
     fn fmt_apply_in(&mut self, mode: Mode, f: &dyn Fn(&mut Run)) {
+        if self.shape_text.is_some() {
+            self.shape_fmt_apply(f);
+            return;
+        }
         if self.refuse_external_table() {
             return;
         }
@@ -728,6 +738,11 @@ impl Writer {
                 .and_then(|id| self.doc.style_chain(id))
                 .is_some_and(|(lk, _)| get(&lk) == Some(true))
         };
+        if self.shape_text.is_some() && id.starts_with("align-") {
+            return self.shape_align().is_some_and(|a| {
+                matches!((id, a), ("align-left", Align::Left) | ("align-center", Align::Center) | ("align-right", Align::Right))
+            });
+        }
         match id {
             "bold" => self.fmt_now().bold || style(|l| l.bold),
             "italic" => self.fmt_now().italic || style(|l| l.italic),

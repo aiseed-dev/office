@@ -132,6 +132,14 @@ impl Faces {
         self.datas.len()
     }
 
+    /// The advance of `ch` in face `font`, in em; `None` when the face has no glyph for it
+    pub fn advance_em(&self, font: usize, ch: char) -> Option<f32> {
+        let d = self.datas.get(font)?;
+        let face = ttf_parser::Face::parse(d.data.data(), 0).ok()?;
+        let gid = face.glyph_index(ch)?;
+        Some(face.glyph_hor_advance(gid)? as f32 / face.units_per_em() as f32)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.datas.is_empty()
     }

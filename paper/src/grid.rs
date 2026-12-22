@@ -3381,6 +3381,137 @@ fn draw_sheet(
 /// (2026-08-29 発注者「gpui を使うか vello を使うかはテストをして
 /// 決めていけばいい」)。形を作る所を1本にしておかないと、紙と画面で
 /// 図形の形が食い違います — 角丸が紙だけ四角だったのがその例です。
+/// One line of the text of a shape, as the paper sets it (`zukei`). Positions are in mm from
+/// the top left corner of the shape.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeTextLine {
+    /// Where the line starts in the text of the shape (bytes) and its text; a line that was
+    /// wrapped keeps the space it ends with
+    pub byte0: usize,
+    pub text: String,
+    /// Left edge of the first letter, and the baseline (down from the top of the shape)
+    pub x_mm: f32,
+    pub base_mm: f32,
+    pub w_mm: f32,
+}
+
+/// The lines of the text of a shape and the height of a line, for the caret and the pointer of
+/// the editor. The drawing uses the same lines, so they cannot differ.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeTextLayout {
+    pub lines: Vec<ShapeTextLine>,
+    pub line_mm: f32,
+    pub pt: f32,
+}
+
+impl ShapeTextLayout {
+    /// The widths the paper wraps and aligns with (half-width 0.55 em, full-width 1 em); the
+    /// caret may use the widths of the face instead, which the letters are drawn with
+    pub fn approx(&self) -> impl Fn(char) -> f32 {
+        let pt = self.pt;
+        move |c: char| if c.is_ascii() { 0.55 } else { 1.0 } * pt * 25.4 / 72.0
+    }
+
+    /// The line the byte `at` is on (a position at a wrap belongs to the line after it, as in the body
+    /// text), and the distance from the left edge of the shape to it. `w` gives the width of a letter
+    pub fn caret(&self, at: usize, w: &dyn Fn(char) -> f32) -> Option<(usize, f32)> {
+        let k = self.lines.iter().rposition(|l| l.byte0 <= at)?;
+        let l = &self.lines[k];
+        // A position at the end of a wrapped line belongs to the line after it, unless it is the last
+        let end = l.byte0 + l.text.len();
+        let k = if at > end && k + 1 < self.lines.len() { k + 1 } else { k };
+        Some((k, self.x_in(k, at, w)))
+    }
+
+    /// The distance from the left edge of the shape to the byte `at` of line `k` (a byte
+    /// outside the line is taken to its nearest end)
+    pub fn x_in(&self, k: usize, at: usize, w: &dyn Fn(char) -> f32) -> f32 {
+        let Some(l) = self.lines.get(k) else { return 0.0 };
+        let n = at.saturating_sub(l.byte0).min(l.text.len());
+        let before: f32 = l.text.get(..n).unwrap_or("").chars().map(w).sum();
+        l.x_mm + before
+    }
+
+    /// The byte of the text that stands at `x_mm` (from the left edge of the shape) on line `k`
+    pub fn byte_at(&self, k: usize, x_mm: f32, w: &dyn Fn(char) -> f32) -> usize {
+        let Some(l) = self.lines.get(k) else { return 0 };
+        let mut x = l.x_mm;
+        for (i, c) in l.text.char_indices() {
+            let cw = w(c);
+            if x_mm < x + cw / 2.0 {
+                return l.byte0 + i;
+            }
+            x += cw;
+        }
+        // The end of a wrapped line is in front of the space it keeps, so that the caret does not
+        // jump to the next line
+        let end = l.byte0 + l.text.len();
+        if k + 1 < self.lines.len() && self.lines[k + 1].byte0 == end {
+            end.saturating_sub(l.text.chars().last().filter(|c| *c == ' ').map_or(0, |c| c.len_utf8()))
+        } else {
+            end
+        }
+    }
+
+    /// The line that stands at `y_mm` (from the top of the shape); the nearest one outside
+    pub fn line_at(&self, y_mm: f32) -> usize {
+        let Some(first) = self.lines.first() else { return 0 };
+        let top = first.base_mm - self.line_mm * 0.8;
+        (((y_mm - top) / self.line_mm).floor().max(0.0) as usize).min(self.lines.len() - 1)
+    }
+}
+
+/// How the horizontal text of a shape is set: wrapped at the box, in lines of the height the box
+/// or the face says, placed by the vertical anchor and the alignment (ECMA-376 20.1.2.1.1
+/// a:bodyPr). `w` and `h` are the size of the box in mm and `scale` the size of the letters
+pub fn shape_text_layout(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: f32) -> ShapeTextLayout {
+    let pt = sp.text_fmt.size_pt.unwrap_or(11.0) * scale;
+    let (il, ir, it, ib) = sp.text_fmt.ins_mm;
+    let naka = (w - il - ir).max(pt * 25.4 / 72.0);
+    // A half-width letter is 0.55 em wide, a full-width one (also U+3000) 1 em
+    let hitotsu = |c: char| if c.is_ascii() { 0.55 } else { 1.0 } * pt * 25.4 / 72.0;
+    // The break rule of a cell (`typeset::cellalign::break_lines`): a Latin word that does not fit
+    // moves down whole, a space that does not fit stays at the end of its line
+    let mut gyou: Vec<(usize, String)> = Vec::new();
+    let mut at = 0usize;
+    for l in typeset::cellalign::break_lines(t, naka, hitotsu) {
+        let n = l.text.len();
+        gyou.push((at, l.text));
+        at += n;
+        if l.last {
+            at += 1; // the line break that ends the paragraph
+        }
+    }
+    let em = typeset::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
+    let takasa = match sp.text_fmt.line_pt {
+        Some(v) => v * scale * 25.4 / 72.0,
+        None => pt * 25.4 / 72.0 * em,
+    };
+    let block = takasa * gyou.len() as f32;
+    let aki = (h - it - ib - block).max(0.0);
+    let ue = match sp.text_fmt.anchor {
+        book::TextAnchor::Top => 0.0,
+        book::TextAnchor::Middle => aki / 2.0,
+        book::TextAnchor::Bottom => aki,
+    };
+    let agari = typeset::font::agari_em(sp.text_fmt.font.as_deref())
+        .filter(|e| *e > 0.0 && *e <= em)
+        .unwrap_or(0.9);
+    let mut base = it + ue + pt * 25.4 / 72.0 * agari;
+    let mut lines = Vec::new();
+    for (byte0, text) in gyou {
+        let haba: f32 = text.chars().map(hitotsu).sum();
+        let x_mm = match sp.text_fmt.align {
+            book::HAlign::Center => il + (w - il - ir - haba) / 2.0,
+            book::HAlign::Right => w - ir - haba,
+            _ => il,
+        };
+        lines.push(ShapeTextLine { byte0, text, x_mm, base_mm: base, w_mm: haba });
+        base += takasa;
+    }
+    ShapeTextLayout { lines, line_mm: takasa, pt }
+}
+
 fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fonts: &[String]) {
         let mm = 25.4 / 96.0; // px → mm
         // アンカーのセルからの px のずらしも紙に写す
@@ -3858,50 +3989,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // DrawingML の `<a:bodyPr lIns rIns tIns bIns>` で、既定は
             // 左右 0.1インチ・上下 0.05インチです。前は左 1.5mm の決め打ちで、
             // 内閣府の調査票の担当欄の字が箱の縁に寄っていました
-            let (il, ir, it, ib) = sp.text_fmt.ins_mm;
-            let naka = (w - il - ir).max(pt * 25.4 / 72.0);
-            // 半角は 0.55em、全角は 1em。**全角スペース(U+3000)も全角**です —
-            // `is_ascii` で見ると半角に落ち、字の並びが詰まります
-            let hitotsu = |c: char| if c.is_ascii() { 0.55 } else { 1.0 } * pt * 25.4 / 72.0;
-            let mut gyou: Vec<String> = Vec::new();
-            for danraku in t.split('\n') {
-                let (mut ima, mut yoko) = (String::new(), 0.0f32);
-                for c in danraku.chars() {
-                    let cw = hitotsu(c);
-                    if !ima.is_empty() && yoko + cw > naka {
-                        gyou.push(std::mem::take(&mut ima));
-                        yoko = 0.0;
-                    }
-                    ima.push(c);
-                    yoko += cw;
-                }
-                gyou.push(ima);
-            }
-            // **行の高さも箱が言います**(`w:spacing w:line` の exact/atLeast)。
-            // 言っていなければ**書体から出します** — LibreOffice の EditEngine も
-            // 実物の書体から取り、割合は使いません(`editeng` の
-            // `FormatterFontMetric`: `GetHeight() = nMaxAscent + nMaxDescent`)。
-            // 前は字の 1.25 倍という根拠のない割合でした(2026-09-01 発注者)
-            let em = typeset::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
-            let takasa = match sp.text_fmt.line_pt {
-                Some(v) => v * scale * 25.4 / 72.0,
-                None => pt * 25.4 / 72.0 * em,
-            };
-            // **縦の寄せは `<a:bodyPr anchor>`**(2026-08-31 発注者)。既定は
-            // 上で、前はどの箱も真ん中に寄せていました。余白の内側で寄せます
-            let block = takasa * gyou.len() as f32;
-            let aki = (h - it - ib - block).max(0.0);
-            let ue = match sp.text_fmt.anchor {
-                book::TextAnchor::Top => 0.0,
-                book::TextAnchor::Middle => aki / 2.0,
-                book::TextAnchor::Bottom => aki,
-            };
-            // **1行目のベースラインは書体の上がりの所**です。前は字の
-            // 0.9 倍という割合で、内閣府の調査票の担当欄が元より 6pt 下に
-            // 出ていました(2026-09-01 発注者)
-            let agari = typeset::font::agari_em(sp.text_fmt.font.as_deref())
-                .filter(|e| *e > 0.0 && *e <= em)
-                .unwrap_or(0.9);
+            let lay = shape_text_layout(sp, t, w, h, scale);
             // **字の色は箱が言います**(`w:color`、または名乗った段落
             // スタイルの色)。言っていなければ黒です
             let iro = sp.text_fmt.color.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
@@ -3911,16 +3999,8 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 .and_then(|n| fonts.iter().position(|x| x == n))
                 .map(|k| k as u8)
                 .unwrap_or(0);
-            let mut ty = y_top - it - ue - pt * 25.4 / 72.0 * agari;
-            for g in &gyou {
-                let haba: f32 = g.chars().map(hitotsu).sum();
-                let tx = match sp.text_fmt.align {
-                    book::HAlign::Center => x + il + (w - il - ir - haba) / 2.0,
-                    book::HAlign::Right => x + w - ir - haba,
-                    _ => x + il,
-                };
-                l1.text_font(g, pt, tx, ty, iro, sp.text_fmt.bold, fno);
-                ty -= takasa;
+            for g in &lay.lines {
+                l1.text_font(&g.text, pt, x + g.x_mm, y_top - g.base_mm, iro, sp.text_fmt.bold, fno);
             }
         }
 }
@@ -5946,5 +6026,55 @@ mod zukei_tests {
             );
             assert!(!hako(kind).to_svg().is_empty(), "画面が {kind} を描けていない");
         }
+    }
+}
+
+#[cfg(test)]
+mod shape_text_tests {
+    use super::*;
+
+    fn boxed(text: &str) -> (book::SheetShape, ShapeTextLayout) {
+        let sp = book::SheetShape { kind: "rect".into(), ..Default::default() };
+        let lay = shape_text_layout(&sp, text, 30.0, 25.0, 1.0);
+        (sp, lay)
+    }
+
+    /// A long text wraps inside the box at words, each line knows where it starts in the text, and
+    /// a position in the text and a point on the page find each other
+    #[test]
+    fn the_text_of_a_shape_wraps_at_words_and_positions_map_both_ways() {
+        let text = "alpha beta gamma delta\nsecond";
+        let (_, lay) = boxed(text);
+        assert!(lay.lines.len() >= 3, "{:?}", lay.lines);
+        assert!(lay.lines.iter().all(|l| !l.text.starts_with(char::is_alphabetic) || l.text.chars().next() != Some(' ')));
+        let joined: String = lay.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("");
+        assert_eq!(joined.replace('\n', ""), text.replace('\n', ""));
+        // every line starts where its text is in the whole text
+        for l in &lay.lines {
+            assert!(text[l.byte0..].starts_with(&l.text), "{l:?}");
+        }
+        let w = lay.approx();
+        for at in [0, 3, 6, text.len() - 2, text.len()] {
+            let (k, x) = lay.caret(at, &w).unwrap();
+            let back = lay.byte_at(k, x + 0.01, &w);
+            assert_eq!(back, at, "{at} {k} {x}");
+        }
+        // lines go down by one line height
+        assert!((lay.lines[1].base_mm - lay.lines[0].base_mm - lay.line_mm).abs() < 1e-3);
+        assert_eq!(lay.line_at(lay.lines[1].base_mm - 1.0), 1);
+    }
+
+    /// Centred and right-aligned lines start where the paper starts them
+    #[test]
+    fn centred_and_right_aligned_lines_of_a_shape_start_in_place() {
+        let mut sp = book::SheetShape { kind: "rect".into(), ..Default::default() };
+        sp.text_fmt.align = book::HAlign::Center;
+        let c = shape_text_layout(&sp, "ab", 30.0, 25.0, 1.0);
+        sp.text_fmt.align = book::HAlign::Right;
+        let r = shape_text_layout(&sp, "ab", 30.0, 25.0, 1.0);
+        let l = shape_text_layout(&book::SheetShape::default(), "ab", 30.0, 25.0, 1.0);
+        assert!(l.lines[0].x_mm < c.lines[0].x_mm && c.lines[0].x_mm < r.lines[0].x_mm);
+        let (il, ir) = (2.54, 2.54);
+        assert!((c.lines[0].x_mm - (il + (30.0 - il - ir - c.lines[0].w_mm) / 2.0)).abs() < 1e-3);
     }
 }
