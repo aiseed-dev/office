@@ -15,8 +15,9 @@ pub struct ShapePara {
     pub runs: Vec<RichRun>,
     /// `a:pPr@algn`; None follows the shape's `text_fmt.align`
     pub align: Option<HAlign>,
-    /// A bullet of the paragraph (`a:buChar` false, `a:buAutoNum` true); None follows the shape
-    pub bullet: Option<bool>,
+    /// The bullet of the paragraph (`a:buChar` false, `a:buAutoNum` true, `a:buNone` Some(None));
+    /// None follows the shape's `text_fmt.bullet`
+    pub bullet: Option<Option<bool>>,
 }
 
 impl ShapePara {
@@ -108,7 +109,7 @@ impl SheetShape {
 
     /// Where a paragraph ends up on the page: its alignment and bullet with the shape's behind them
     pub fn para_look(&self, p: &ShapePara) -> (HAlign, Option<bool>) {
-        (p.align.unwrap_or(self.text_fmt.align), p.bullet.or(self.text_fmt.bullet))
+        (p.align.unwrap_or(self.text_fmt.align), p.bullet.unwrap_or(self.text_fmt.bullet))
     }
 }
 
@@ -164,7 +165,12 @@ pub fn encode_paras(p: &[ShapePara]) -> String {
                 head.push_str(&format!("a={}", align_name(a)));
             }
             if let Some(b) = para.bullet {
-                head.push_str(&format!("{}u={}", if head.is_empty() { "" } else { "," }, b as u8));
+                let v = match b {
+                    Some(true) => "1",
+                    Some(false) => "0",
+                    None => "n",
+                };
+                head.push_str(&format!("{}u={v}", if head.is_empty() { "" } else { "," }));
             }
             let runs: Vec<String> = para
                 .runs
@@ -218,7 +224,7 @@ pub fn decode_paras(s: &str) -> Option<Vec<ShapePara>> {
                         _ => HAlign::General,
                     })
                 }
-                "u" => p.bullet = Some(v == "1"),
+                "u" => p.bullet = Some(match v { "1" => Some(true), "0" => Some(false), _ => None }),
                 _ => {}
             }
         }
@@ -265,7 +271,7 @@ mod tests {
                     RichRun { text: "あ".into(), italic: Some(true), size_pt: Some(14.5), font: Some("MS Mincho".into()), ..Default::default() },
                 ],
                 align: Some(HAlign::Center),
-                bullet: Some(false),
+                bullet: Some(None),
             },
             ShapePara::default(),
         ];

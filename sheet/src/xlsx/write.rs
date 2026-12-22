@@ -4615,7 +4615,7 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
     // 中の文字(テキストボックス)。組み方は sp.text_fmt から。
     // **既定のときは属性を書かない** — 書かないことが既定を表す(xlsx の作法)
     let txt = match &sp.text {
-        Some(t) => {
+        Some(_) => {
             let tf = &sp.text_fmt;
             let anchor = match tf.anchor {
                 book::TextAnchor::Top => "",
@@ -4624,67 +4624,73 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
             };
             // 縦書きは日本語の縦組み(eaVert = 東アジアの縦。字は回さない)
             let vert = if tf.vertical { r#" vert="eaVert""# } else { "" };
-            let algn = match tf.align {
-                book::HAlign::Center => r#" algn="ctr""#,
-                book::HAlign::Right => r#" algn="r""#,
-                book::HAlign::Justify => r#" algn="just""#,
-                _ => "",
-            };
-            // 箇条書き。行頭文字は buChar、番号は buAutoNum(算用数字+ピリオド)
-            let bullet = match tf.bullet {
-                Some(true) => r#"<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>"#,
-                Some(false) => r#"<a:buFont typeface="Arial"/><a:buChar char="・"/>"#,
-                None => "",
-            };
-            let ppr = if algn.is_empty() && bullet.is_empty() {
-                String::new()
-            } else {
-                format!("<a:pPr{algn}>{bullet}</a:pPr>")
-            };
-            let strike = if tf.strike { r#" strike="sngStrike""# } else { "" };
-            // 字の大きさは 100分の1pt。指定が無ければ既定の 11pt
-            let sz = format!(
-                r#" sz="{}""#,
-                (tf.size_pt.unwrap_or(11.0) * 100.0).round().max(100.0) as u32
-            );
-            // 上付き・下付きは baseline の千分率(Office の既定に合わせる)
-            let base = if tf.sup {
-                r#" baseline="30000""#
-            } else if tf.sub {
-                r#" baseline="-25000""#
-            } else {
-                ""
-            };
-            // The box's font goes on every run (a:latin and a:ea, ECMA-376
-            // 21.1.2.3.7 / 21.1.2.3.3)
-            let face = match tf.font.as_deref() {
-                Some(f) => format!(r#"<a:latin typeface="{f}"/><a:ea typeface="{f}"/>"#, f = esc(f)),
-                None => String::new(),
-            };
-            // Bold (`a:rPr@b`, 21.1.2.3.9) and the colour (`a:solidFill`, a child that comes
-            // before the typeface, 21.1.2.3.9)
-            let bold = if tf.bold { r#" b="1""# } else { "" };
-            let fill = match tf.color.as_deref() {
-                Some(c) => format!(r#"<a:solidFill><a:srgbClr val="{}"/></a:solidFill>"#, esc(c)),
-                None => String::new(),
-            };
-            let kids = format!("{fill}{face}");
-            let rpr = |tag: &str| {
-                if kids.is_empty() {
-                    format!("<a:{tag} lang=\"ja-JP\"{sz}{bold}{strike}{base}/>")
+            // The properties of one paragraph: its alignment and bullet, or the shape's. A bullet is
+            // a buChar, a number a buAutoNum (arabic digits and a period)
+            let ppr = |p: &book::ShapePara| -> String {
+                let (al, bu) = sp.para_look(p);
+                let algn = match al {
+                    book::HAlign::Center => r#" algn="ctr""#,
+                    book::HAlign::Right => r#" algn="r""#,
+                    book::HAlign::Justify => r#" algn="just""#,
+                    _ => "",
+                };
+                let bullet = match bu {
+                    Some(true) => r#"<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>"#,
+                    Some(false) => r#"<a:buFont typeface="Arial"/><a:buChar char="・"/>"#,
+                    None => "",
+                };
+                if algn.is_empty() && bullet.is_empty() {
+                    String::new()
                 } else {
-                    format!("<a:{tag} lang=\"ja-JP\"{sz}{bold}{strike}{base}>{kids}</a:{tag}>")
+                    format!("<a:pPr{algn}>{bullet}</a:pPr>")
                 }
             };
-            // One a:p per line (ECMA-376 21.1.2.2.6); an empty line is a
-            // paragraph with only its end properties, as the reader expects
-            let paras: String = t
-                .split('\n')
-                .map(|line| {
-                    if line.is_empty() {
-                        format!("<a:p>{ppr}{}</a:p>", rpr("endParaRPr"))
+            // The properties of a run (21.1.2.3.9): the size in hundredths of a point (11 pt when
+            // nothing says), bold, italic, underline, strikethrough, the baseline in thousandths
+            // (Office's own 30000 and -25000), then the colour, which comes before the typeface
+            // (a:latin and a:ea, 21.1.2.3.7 / 21.1.2.3.3)
+            let rpr = |tag: &str, l: &book::RunLook| -> String {
+                let sz = format!(r#" sz="{}""#, (l.size_pt * 100.0).round().max(100.0) as u32);
+                let flags = format!(
+                    "{}{}{}{}{}",
+                    if l.bold { r#" b="1""# } else { "" },
+                    if l.italic { r#" i="1""# } else { "" },
+                    if l.underline { r#" u="sng""# } else { "" },
+                    if l.strike { r#" strike="sngStrike""# } else { "" },
+                    if l.sup { r#" baseline="30000""# } else if l.sub { r#" baseline="-25000""# } else { "" },
+                );
+                let fill = match l.color.as_deref() {
+                    Some(c) => format!(r#"<a:solidFill><a:srgbClr val="{}"/></a:solidFill>"#, esc(c)),
+                    None => String::new(),
+                };
+                let face = match l.font.as_deref() {
+                    Some(f) => format!(r#"<a:latin typeface="{f}"/><a:ea typeface="{f}"/>"#, f = esc(f)),
+                    None => String::new(),
+                };
+                let kids = format!("{fill}{face}");
+                if kids.is_empty() {
+                    format!("<a:{tag} lang=\"ja-JP\"{sz}{flags}/>")
+                } else {
+                    format!("<a:{tag} lang=\"ja-JP\"{sz}{flags}>{kids}</a:{tag}>")
+                }
+            };
+            // One a:p for each paragraph (ECMA-376 21.1.2.2.6); an empty one is a paragraph
+            // with only its end properties, as the reader expects
+            let whole = book::RunLook::of(tf, &book::RichRun::default());
+            let paras: String = sp
+                .paras_or_plain()
+                .iter()
+                .map(|p| {
+                    if p.runs.iter().all(|r| r.text.is_empty()) {
+                        format!("<a:p>{}{}</a:p>", ppr(p), rpr("endParaRPr", &whole))
                     } else {
-                        format!("<a:p>{ppr}<a:r>{}<a:t>{}</a:t></a:r></a:p>", rpr("rPr"), esc(line))
+                        let runs: String = p
+                            .runs
+                            .iter()
+                            .filter(|r| !r.text.is_empty())
+                            .map(|r| format!("<a:r>{}<a:t>{}</a:t></a:r>", rpr("rPr", &book::RunLook::of(tf, r)), esc(&r.text)))
+                            .collect();
+                        format!("<a:p>{}{runs}</a:p>", ppr(p))
                     }
                 })
                 .collect();

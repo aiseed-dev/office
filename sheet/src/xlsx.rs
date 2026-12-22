@@ -13,6 +13,7 @@
 //! ここに集めてある。呼ぶ側は `sheet::xlsx::…` のまま変わらない。
 
 mod read;
+mod shaperuns;
 /// 壊れた zip から拾う(開いて修復)
 mod repair;
 /// `styles.xml` — セルの書式を索引で持つ仕組み

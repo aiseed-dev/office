@@ -1505,6 +1505,30 @@ pub(super) fn text_fmt_attr(e: &BytesStart, tf: &mut book::TextFmt) {
     }
 }
 
+/// Puts the paragraphs and runs read from a shape's text together (see `shaperuns::resolve`).
+/// `tfmt` takes the look of the whole text; returns the paragraphs when some differ from it.
+fn finish_runs(
+    tfmt: &mut book::TextFmt,
+    base: Option<book::TextFmt>,
+    raw: Vec<super::shaperuns::RawPara>,
+    text: Option<&str>,
+) -> Option<Vec<book::ShapePara>> {
+    let mut whole = base?;
+    let paras = super::shaperuns::resolve(&mut whole, raw);
+    // Only the look of the letters and paragraphs comes from the runs; the box keeps its own
+    tfmt.bold = whole.bold;
+    tfmt.strike = whole.strike;
+    tfmt.size_pt = whole.size_pt;
+    tfmt.color = whole.color;
+    tfmt.font = whole.font;
+    tfmt.sup = whole.sup;
+    tfmt.sub = whole.sub;
+    tfmt.align = whole.align;
+    tfmt.bullet = whole.bullet;
+    let paras = paras?;
+    (book::paras_text(&paras) == text?).then_some(paras)
+}
+
 /// The text of a text box: its paragraphs joined with line breaks, without
 /// the break after the last one. None when there is nothing but breaks.
 fn box_text(t: &str) -> Option<String> {
@@ -1643,6 +1667,13 @@ pub(super) fn parse_drawing_anchors_spans(
     // `<a:noFill/>` を見たら、そこで決まりです。後から来る色で塗りません
     let (mut fill_kimatta, mut line_kimatta) = (false, false);
     let mut cur: Vec<u8> = Vec::new();
+    // The paragraphs and runs of the text as the file says them (see `shaperuns`)
+    let mut rp_paras: Vec<super::shaperuns::RawPara> = Vec::new();
+    let mut rp_para: Option<super::shaperuns::RawPara> = None;
+    let mut rp_run: Option<super::shaperuns::RawRun> = None;
+    // The format before the first run: what the shape's style gave
+    let mut rp_base: Option<book::TextFmt> = None;
+    let mut text_locked = false;
     loop {
         let ev = next_leaf(&mut r, &mut buf, &[b"t"]);
         let start_pos = last_pos;
@@ -1690,6 +1721,7 @@ pub(super) fn parse_drawing_anchors_spans(
                             Some("oneCell") | Some("absolute")
                         );
                     text.clear();
+                    (rp_paras, rp_para, rp_run, rp_base, text_locked) = (Vec::new(), None, None, None, false);
                     // **組み方も1つずつ畳む。** 畳まないと、前の図形の
                     // 揃えや箇条書きが次の箱に漏れる — 1つだけの試験では
                     // 出ず、6つ並べた実物の見本で初めて出た(2026-08-13)
@@ -1822,9 +1854,23 @@ pub(super) fn parse_drawing_anchors_spans(
                         line_w = w / 12700.0;
                     }
                 }
+                b"p" if in_body => rp_para = Some(Default::default()),
+                b"r" | b"fld" if in_body => {
+                    rp_base.get_or_insert_with(|| tfmt.clone());
+                    text_locked |= local(e.name().as_ref()) == b"fld";
+                    rp_run = Some(Default::default());
+                }
                 b"bodyPr" | b"pPr" | b"buChar" | b"buAutoNum" | b"buNone" | b"rPr" | b"defRPr"
                     if in_sp =>
                 {
+                    if let Some(p) = rp_para.as_mut().filter(|_| in_body) {
+                        super::shaperuns::para_attr(&e, p);
+                    }
+                    if local(e.name().as_ref()) == b"rPr" {
+                        if let Some(r) = rp_run.as_mut() {
+                            super::shaperuns::run_attr(&e, r);
+                        }
+                    }
                     text_fmt_attr(&e, &mut tfmt);
                     in_rpr = matches!(local(e.name().as_ref()), b"rPr" | b"defRPr");
                     (rpr_fill, rpr_ln_clr, rclr) = (None, None, None);
@@ -2004,7 +2050,10 @@ pub(super) fn parse_drawing_anchors_spans(
                     dash = attr(&e, "val").filter(|v| v != "solid");
                 }
                 // A line break inside a paragraph (ECMA-376 21.1.2.2.1)
-                b"br" if in_body => text.push('\n'),
+                b"br" if in_body => {
+                    text.push('\n');
+                    text_locked = true;
+                }
                 // The run's font (ECMA-376 21.1.2.3.3 ea, 21.1.2.3.7 latin).
                 // The model has one font per box: the first ea, or else the
                 // first latin. `+mn-ea` and the like point at the theme's
@@ -2012,6 +2061,10 @@ pub(super) fn parse_drawing_anchors_spans(
                 t @ (b"ea" | b"latin") if in_body => {
                     if let Some(face) = attr(&e, "typeface").filter(|f| !f.is_empty() && !f.starts_with('+')) {
                         let ea = t == b"ea";
+                        if let Some(r) = rp_run.as_mut().filter(|r| r.font.is_none() || (ea && !r.font_ea)) {
+                            r.font = Some(face.clone());
+                            r.font_ea = ea;
+                        }
                         if tfmt.font.is_none() || (ea && !font_from_ea) {
                             tfmt.font = Some(face);
                             font_from_ea = ea;
@@ -2031,6 +2084,14 @@ pub(super) fn parse_drawing_anchors_spans(
                 b"bodyPr" | b"pPr" | b"buChar" | b"buAutoNum" | b"buNone" | b"rPr"
                     if in_sp =>
                 {
+                    if let Some(p) = rp_para.as_mut().filter(|_| in_body) {
+                        super::shaperuns::para_attr(&e, p);
+                    }
+                    if local(e.name().as_ref()) == b"rPr" {
+                        if let Some(r) = rp_run.as_mut() {
+                            super::shaperuns::run_attr(&e, r);
+                        }
+                    }
                     text_fmt_attr(&e, &mut tfmt);
                 }
                 b"ln" if in_sp => {
@@ -2055,6 +2116,9 @@ pub(super) fn parse_drawing_anchors_spans(
                 _ => {}
             },
             Ok(Event::Text(t)) if in_t => {
+                if let Some(r) = rp_run.as_mut() {
+                    r.text.push_str(&t.unescape().unwrap_or_default());
+                }
                 text.push_str(&t.unescape().unwrap_or_default());
             }
             Ok(Event::Text(t)) if !cur.is_empty() => {
@@ -2100,6 +2164,9 @@ pub(super) fn parse_drawing_anchors_spans(
                     }
                 }
                 b"rPr" | b"defRPr" => {
+                    if let Some(r) = rp_run.as_mut().filter(|_| local(e.name().as_ref()) == b"rPr") {
+                        r.color = rpr_ln_clr.clone().or_else(|| rpr_fill.clone());
+                    }
                     // Text art is drawn as plain letters: a solid outline (`a:ln`) gives the
                     // letter colour, since it is what makes the letters readable; else the fill
                     if let (false, Some(c)) = (run_clr, rpr_ln_clr.take().or_else(|| rpr_fill.take())) {
@@ -2110,7 +2177,17 @@ pub(super) fn parse_drawing_anchors_spans(
                 }
                 // Each paragraph starts a new line (ECMA-376 21.1.2.2.6); an
                 // empty paragraph keeps its line
-                b"p" if in_body => text.push('\n'),
+                b"r" | b"fld" if in_body => {
+                    if let (Some(run), Some(p)) = (rp_run.take(), rp_para.as_mut()) {
+                        p.runs.push(run);
+                    }
+                }
+                b"p" if in_body => {
+                    text.push('\n');
+                    if let Some(p) = rp_para.take() {
+                        rp_paras.push(p);
+                    }
+                }
                 b"effectLst" => in_effect = false,
                 b"t" => in_t = false,
                 // **束の子は、その場で1つ押し出します。** 入れ物の終わりまで
@@ -2118,10 +2195,14 @@ pub(super) fn parse_drawing_anchors_spans(
                 b"sp" | b"cxnSp" if in_grp.is_some() => {
                     in_sp = false;
                     let g = in_grp.unwrap_or(0);
+                    let btext = box_text(&text);
+                    let paras = finish_runs(&mut tfmt, rp_base.take(), std::mem::take(&mut rp_paras), btext.as_deref());
                     let tpl = book::SheetShape {
                         fill: fill.take(),
                         line: line.take(),
-                        text: box_text(&text),
+                        text: btext,
+                        paras,
+                        text_locked: std::mem::take(&mut text_locked),
                         text_fmt: tfmt.clone(),
                         name: sp_name.clone(),
                         rot,
@@ -2165,10 +2246,14 @@ pub(super) fn parse_drawing_anchors_spans(
                     }
                     // Template for the shape (position and size are filled in
                     // by the receiver)
+                    let btext = box_text(&text);
+                    let paras = finish_runs(&mut tfmt, rp_base.take(), std::mem::take(&mut rp_paras), btext.as_deref());
                     let tpl = book::SheetShape {
                         fill: fill.take(),
                         line: line.take(),
-                        text: box_text(&text),
+                        text: btext,
+                        paras,
+                        text_locked: std::mem::take(&mut text_locked),
                         text_fmt: tfmt.clone(),
                         name: sp_name.clone(),
                         rot,

@@ -1751,6 +1751,9 @@ pub struct SheetShape {
     /// `text` is the plain text of the same and `text_fmt` the look of the whole; a list that does not
     /// spell `text` is ignored (see [`SheetShape::rich`])
     pub paras: Option<Vec<crate::shaperuns::ShapePara>>,
+    /// The text of a shape read from a file holds a field (`a:fld`) or a line break inside a paragraph
+    /// (`a:br`), which the paragraphs cannot spell: the app does not edit it
+    pub text_locked: bool,
     /// スパークラインの**点の印**(高点・低点・最初・最後・負)。
     /// `kind` が `spark` 系のときだけ意味を持つ
     pub spark_marks: SparkMarks,
@@ -1887,6 +1890,7 @@ impl Default for SheetShape {
             text: None,
             text_fmt: TextFmt::default(),
             paras: None,
+            text_locked: false,
             spark_marks: SparkMarks::default(),
             points: Vec::new(),
             base: 0.0,

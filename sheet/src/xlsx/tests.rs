@@ -861,6 +861,57 @@ mod carry_tests {
     }
 
     #[test]
+    fn runs_and_paragraphs_of_a_shape_round_trip() {
+        use book::{HAlign, RichRun, ShapePara};
+        let mut b = Book::new();
+        let mut sp = book::SheetShape {
+            at: Pos::new(0, 0),
+            width_px: 200.0,
+            height_px: 90.0,
+            kind: "rect".into(),
+            ..Default::default()
+        };
+        sp.set_paras(vec![
+            ShapePara {
+                runs: vec![
+                    RichRun { text: "ab".into(), bold: Some(true), ..Default::default() },
+                    RichRun { text: "cd".into(), italic: Some(true), underline: Some(true), color: Some("C00000".into()), size_pt: Some(16.0), ..Default::default() },
+                    RichRun { text: "ef".into(), ..Default::default() },
+                ],
+                ..Default::default()
+            },
+            ShapePara {
+                runs: vec![RichRun { text: "二行目".into(), strike: Some(true), font: Some("MS Mincho".into()), ..Default::default() }],
+                align: Some(HAlign::Right),
+                bullet: Some(Some(false)),
+            },
+        ]);
+        b.sheets[0].shapes_new.push(sp.clone());
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(&buf)).unwrap();
+        let mut dx = String::new();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            if f.name().starts_with("xl/drawings/drawing") && f.name().ends_with(".xml") {
+                std::io::Read::read_to_string(&mut f, &mut dx).unwrap();
+            }
+        }
+        assert_eq!(dx.matches("<a:p>").count(), 2, "{dx}");
+        assert!(dx.contains(r#"b="1""#) && dx.contains(r#"i="1""#) && dx.contains(r#"u="sng""#), "{dx}");
+        let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
+        let got = &back.sheets[0].shapes[0];
+        assert_eq!(got.text, sp.text);
+        // The same looks, whichever run holds the look of the whole
+        let looks = |s: &book::SheetShape| -> Vec<(String, book::RunLook, (HAlign, Option<bool>))> {
+            s.rich().unwrap().iter().flat_map(|p| p.runs.iter().map(move |r| (r.text.clone(), book::RunLook::of(&s.text_fmt, r), s.para_look(p)))).collect()
+        };
+        assert_eq!(looks(got), looks(&sp), "{got:?}");
+        assert!(!got.text_locked);
+    }
+
+    #[test]
     fn the_default_layout_writes_no_attribute() {
         // **書かないことが既定を表す**(xlsx の作法)。既定で属性を書くと、
         // Excel で開いたとき「わざわざ左寄せにした」ことになる
