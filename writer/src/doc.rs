@@ -2418,6 +2418,18 @@ impl Writer {
     /// (保存すると名前を聞く。元へ戻したいなら同じ名前で保存する — 
     /// 黙って元のファイルを書き戻したりしない)
     pub(crate) fn open_version(&mut self, q: &std::path::Path) {
+        // The document is replaced by the copy: what was typed since the last save would be
+        // lost with no way back (undo does not reach across the swap), so it is asked first
+        if self.dirty {
+            self.hist_open = false;
+            self.ask(ui::t!("history_unsaved_ask"), MsgYes::OpenVersion(q.to_path_buf()));
+            return;
+        }
+        self.open_version_now(q);
+    }
+
+    /// [`Self::open_version`] after the question was answered
+    pub(crate) fn open_version_now(&mut self, q: &std::path::Path) {
         let bytes = match std::fs::read(q) {
             Ok(b) => b,
             Err(e) => {

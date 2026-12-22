@@ -325,3 +325,36 @@ fn unprotect_asks_for_the_password_and_the_view_buttons_work_when_protected(cx: 
         assert!(this.doc.docx_settings.protection_pw.is_empty());
     });
 }
+
+/// Choosing an old version with unsaved typing asks first; No keeps the typing, Yes opens the copy
+#[gpui::test]
+fn choosing_an_old_version_with_unsaved_typing_asks_first(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-hist-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let old = dir.join("old.docx");
+    let mut buf = Vec::new();
+    ooxml::write(&Document::plain("the old version"), std::io::Cursor::new(&mut buf)).unwrap();
+    std::fs::write(&old, buf).unwrap();
+    with(&win, &w, cx, |this, _window, _cx| {
+        fresh(this, Document::plain("current"));
+        edit(this, 7, 7, " typed");
+        this.dirty = true;
+        this.open_version(&old);
+        assert!(this.msg_box.is_some(), "no question");
+        assert_eq!(this.doc.body_text(), "current typed");
+        this.answer_msg(false);
+        assert_eq!(this.doc.body_text(), "current typed", "No lost the typing");
+        this.open_version(&old);
+        this.answer_msg(true);
+        assert_eq!(this.doc.body_text(), "the old version");
+        // nothing unsaved: no question
+        this.dirty = false;
+        fresh(this, Document::plain("saved"));
+        this.dirty = false;
+        this.open_version(&old);
+        assert!(this.msg_box.is_none());
+        assert_eq!(this.doc.body_text(), "the old version");
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

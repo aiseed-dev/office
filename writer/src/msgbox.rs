@@ -16,6 +16,8 @@ const WARN_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" he
 pub(crate) enum MsgYes {
     /// Sign this file with this PC's key, over the signature beside it
     SignOver(PathBuf),
+    /// Open this copy of the version history, throwing away what was typed since the last save
+    OpenVersion(PathBuf),
 }
 
 impl Writer {
@@ -40,6 +42,7 @@ impl Writer {
         if yes {
             match act {
                 MsgYes::SignOver(p) => self.sign_file(&p),
+                MsgYes::OpenVersion(p) => self.open_version_now(&p),
             }
         }
     }
