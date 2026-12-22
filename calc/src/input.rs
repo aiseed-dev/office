@@ -7,7 +7,7 @@ use crate::*;
 impl Calc {
     /// 見出しの幅・高さ(表示タブで消せる。当たり判定も同じ値を使う)
     pub(crate) fn head_w(&self) -> f32 {
-        if self.show_headers { self.head_w_full() } else { 0.0 }
+        self.og_w() + if self.show_headers { self.head_w_full() } else { 0.0 }
     }
     /// The row header column's width whether it is shown or not: it follows the digits of the
     /// last visible row, as in Euro-Office
@@ -15,7 +15,7 @@ impl Calc {
         head_width(self.view.row + self.rows_fit() + 1) * self.zoom
     }
     pub(crate) fn head_h(&self) -> f32 {
-        if self.show_headers { self.head_row_h() } else { 0.0 }
+        self.og_h() + if self.show_headers { self.head_row_h() } else { 0.0 }
     }
     /// The height of the column header row, which grows with the zoom as in Euro-Office
     pub(crate) fn head_row_h(&self) -> f32 {

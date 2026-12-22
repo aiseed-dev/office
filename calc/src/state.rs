@@ -1894,20 +1894,21 @@ impl Calc {
         if !self.show_headers {
             return None; // 見出しが無ければ掴む縁も無い
         }
-        if y < self.head_row_h() && x >= self.head_w_full() {
+        let (ow, oh) = (self.og_w(), self.og_h());
+        if y >= oh && y < oh + self.head_row_h() && x >= ow + self.head_w_full() {
             let cols: Vec<(u32, f32)> = self.visible_cols()
                 .into_iter()
                 .map(|c| (c, self.col_px(c)))
                 .collect();
-            return grip_hit(&cols, self.head_w_full(), x).map(|c| (true, c));
+            return grip_hit(&cols, ow + self.head_w_full(), x).map(|c| (true, c));
         }
-        if x < self.head_w_full() && y >= self.head_row_h() {
+        if x >= ow && x < ow + self.head_w_full() && y >= oh + self.head_row_h() {
             let rows: Vec<(u32, f32)> = self
                 .visible_rows()
                 .into_iter()
                 .map(|r| (r, self.row_px(r)))
                 .collect();
-            return grip_hit(&rows, self.head_row_h(), y).map(|r| (false, r));
+            return grip_hit(&rows, oh + self.head_row_h(), y).map(|r| (false, r));
         }
         None
     }
@@ -2184,7 +2185,11 @@ impl Calc {
         }
         // 見出しの左上の角 = **全部のセルを選ぶ**(Excel の作法。
         // 発注者 2026-08-14)。行の見出しでも列の見出しでもない唯一のセル
-        if x < self.head_w_full() && y < self.head_row_h() && self.show_headers {
+        // The outline area (buttons act through their own handlers; the rest does nothing)
+        if self.show_headers && (x < self.og_w() || y < self.og_h()) {
+            return;
+        }
+        if x < self.head_w() && y < self.head_h() && self.show_headers {
             if !self.commit() {
                 return;
             }
@@ -2612,6 +2617,10 @@ impl Calc {
             self.menu_sub = None;
             self.menu_head = None;
             self.menu_shape = true;
+            return;
+        }
+        // The outline area has no menu
+        if self.show_headers && (x < self.og_w() || y < self.og_h()) {
             return;
         }
         // 見出しの右クリック = その列・行を選んでからメニュー(Excel の作法)。

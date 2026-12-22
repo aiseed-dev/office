@@ -96,6 +96,7 @@ mod linkdlg;
 mod movedlg;
 mod seriesdlg;
 mod groupdlg;
+mod outline;
 mod subtotal;
 mod textcoldlg;
 mod pastedlg;

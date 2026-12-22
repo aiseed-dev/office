@@ -2228,7 +2228,12 @@ impl Render for Calc {
         let all_on = has_sel
             && sel_a == Pos::new(0, 0)
             && (sel_b.row, sel_b.col) == (crate::util::LAST_ROW, crate::util::LAST_COL);
+        // The outline area (grouping) at the left of the row headings and above the headings
+        let og_w = self.og_w();
+        let og_line: gpui::Rgba = if dk { rgb(0xFFFFFF).into() } else { rgb(0x000000).into() };
+        let og_rows = if og_w > 0.0 { self.row_groups() } else { Vec::new() };
         let mut head = div().flex().flex_row().flex_none()
+            .children((og_w > 0.0).then(|| self.outline_row_menu(th_head, chrome.cell_title_border, og_line, us, cx)))
             .child(div().flex_none().w(px(self.head_w_full())).h(px(self.head_row_h()))
                    .bg(if all_on { (if dk { rgb(0x585858) } else { rgb(0xCFCFCF) }) } else { th_head })
                    .border_r_1().border_b_1().border_color(chrome.cell_title_border)
@@ -2266,6 +2271,9 @@ impl Render for Calc {
         // `show_headers=False`) the corner box, the column letters and the row
         // numbers are not drawn, and the grid starts at the pane's top-left
         if self.show_headers {
+            if self.og_h() > 0.0 {
+                grid = grid.child(self.outline_top(&self.visible_cols(), th_head, chrome.cell_title_border, og_line, og_line, us, cx));
+            }
             grid = grid.child(head);
         }
 
@@ -2280,6 +2288,7 @@ impl Render for Calc {
                     r > f.range.0.row && r <= f.range.1.row
                 });
             let mut row = div().flex().flex_row().flex_none()
+                .children((og_w > 0.0).then(|| self.outline_row_cell(r, rh, &og_rows, th_head, chrome.cell_title_border, og_line, cx)))
                 .children(self.show_headers.then(|| div().flex_none().w(px(self.head_w_full())).h(px(rh))
                     .bg(if row_on { (if dk { rgb(0x585858) } else { rgb(0xCFCFCF) }) } else { th_head })
                     .border_r_1().border_b_1()
@@ -2295,58 +2304,7 @@ impl Render for Calc {
                         div().absolute()
                             .left(px(0.0)).bottom(px(-GRIP)).w_full().h(px(GRIP * 2.0))
                             .cursor_row_resize()
-                    }))
-                    // グループ化の +/-(アウトラインの縁)。直前で終わる
-                    // かたまりの頭金の行に置く(Excel の「集計行が下」の形)
-                    .children({
-                        let sh = self.sheet();
-                        r.checked_sub(1).and_then(|pr| {
-                            let lv = *sh.row_outline.get(&pr).unwrap_or(&0);
-                            // かたまりが r の直前で**終わっている**ときだけ
-                            // (続きの行に印を出さない)
-                            if lv == 0 || *sh.row_outline.get(&r).unwrap_or(&0) >= lv {
-                                return None;
-                            }
-                            let mut start = pr;
-                            while start > 0
-                                && *sh.row_outline.get(&(start - 1)).unwrap_or(&0) >= lv
-                            {
-                                start -= 1;
-                            }
-                            let hidden = sh.row_hidden.contains(&pr);
-                            Some(div()
-                                .id(SharedString::from(format!("gut{r}")))
-                                .absolute().left(px(1.0)).top(px((rh - 11.0) / 2.0))
-                                .w(px(11.0)).h(px(11.0)).rounded_sm()
-                                .border_1().border_color(chrome.control_border)
-                                .bg(gpui::white())
-                                .flex().items_center().justify_center()
-                                .text_size(px(us * 9.0)).text_color(chrome.accent)
-                                .cursor_pointer()
-                                .hover(|s| s.bg(chrome.hover))
-                                .child(if hidden { "＋" } else { "−" })
-                                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
-                                    cx.stop_propagation()
-                                })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.checkpoint();
-                                    for i in start..=pr {
-                                        if hidden {
-                                            this.sheet_mut().row_hidden.remove(&i);
-                                        } else {
-                                            this.sheet_mut().row_hidden.insert(i);
-                                        }
-                                    }
-                                    this.dirty = true;
-                                    this.status = if hidden {
-                                        ui::t!("detail_shown_any_time").into()
-                                    } else {
-                                        ui::t!("detail_collapsed_expands").into()
-                                    };
-                                    cx.notify()
-                                })))
-                        })
-                    })));
+                    }))));
             for c in self.visible_cols() {
                 let p = Pos::new(r, c);
                 let cell_hold = self.shown_cell(p);

@@ -4815,6 +4815,9 @@ mod script_roundtrip_tests {
         s.col_outline.insert(2, 1);
         s.col_outline.insert(3, 1);
         s.col_hidden.insert(3);
+        // The summary row and column of a collapsed group (18.3.1.73, 18.3.1.13)
+        s.row_collapsed.insert(4);
+        s.col_collapsed.insert(4);
         let bs = b.col_basis;
         s.set_col_xlsx(2, 20.0, &bs);
         let mut buf = Cursor::new(Vec::new());
@@ -4829,6 +4832,9 @@ mod script_roundtrip_tests {
         assert_eq!(s.col_outline.get(&2), Some(&1));
         assert!(s.col_hidden.contains(&3));
         assert_eq!(s.col_xlsx.get(&2), Some(&20.0), "幅と深さの同居で幅が消えた");
+        assert!(s.row_collapsed.contains(&4), "row collapsed is lost");
+        assert!(s.col_collapsed.contains(&4), "col collapsed is lost");
+        assert_eq!(s.row_collapsed.len() + s.col_collapsed.len(), 2);
     }
 
     #[test]

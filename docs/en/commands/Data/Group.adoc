@@ -8,6 +8,8 @@ It is in the Data tab.
 
 It gathers rows or columns so that you can collapse them.
 
+A sheet with groups shows the outline area: a strip at the left of the row headings and one above the column headings, with a lane for each level (up to 7), the bracket line of each group, and a button with + or - at its summary row (below the group, or above it when the sheet says `summaryBelow="0"`; right of the group, or left of it with `summaryRight="0"`). The buttons 1, 2, ... in the corner show the rows down to that level; the last button shows all. Closing and opening is one Undo step and is saved with the file.
+
 == Dialog
 
 (No dialog opens.)

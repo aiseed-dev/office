@@ -9920,6 +9920,166 @@ mod filter_rows_of_the_file_tests {
     }
 }
 
+/// The outline (grouping) area: its size, the buttons of the groups and of the levels, Show and
+/// Hide details, and what is saved (ECMA-376 18.3.1.73, 18.3.1.13, 18.3.1.61).
+#[cfg(test)]
+mod outline_area_tests {
+    use crate::*;
+
+    fn grouped(this: &mut Calc) {
+        // Rows 2-4 are level 1, 3 is level 2 (0-based 1..=3, 2 is level 2); row 5 sums them
+        let s = this.sheet_mut();
+        for r in 0..8u32 {
+            s.set(Pos::new(r, 0), Cell::input(&format!("r{r}")));
+        }
+        s.row_outline.insert(1, 1);
+        s.row_outline.insert(2, 2);
+        s.row_outline.insert(3, 1);
+        s.col_outline.insert(1, 1);
+        s.col_outline.insert(2, 1);
+    }
+
+    #[gpui::test]
+    fn the_area_exists_only_on_a_sheet_with_groups(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            let (w0, h0) = (this.head_w(), this.head_h());
+            assert_eq!((this.og_w(), this.og_h()), (0.0, 0.0));
+            grouped(this);
+            // 4 + button + button * levels (WorksheetView.getGroupCommonWidth): 16 px buttons
+            assert_eq!(this.og_w(), 4.0 + 16.0 + 16.0 * 2.0);
+            assert_eq!(this.og_h(), 4.0 + 16.0 + 16.0);
+            // The cells start after the area
+            assert_eq!(this.head_w(), w0 + this.og_w());
+            assert_eq!(this.head_h(), h0 + this.og_h());
+            let (x, y) = (this.head_w() + 5.0, this.head_h() + 5.0);
+            assert_eq!(this.cell_at(x, y), Some(Pos::new(0, 0)));
+            // A click in the area is not a cell
+            assert_eq!(this.cell_at(this.og_w() - 2.0, y), None);
+        });
+    }
+
+    #[gpui::test]
+    fn a_group_button_hides_and_shows_in_one_step_and_marks_the_summary_row(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            grouped(this);
+            // The group of level 1 is rows 1..=3; the summary row is 4 (summary below)
+            this.group_toggle(true, 1, 1, 3);
+            let s = this.sheet();
+            assert!(s.row_hidden.contains(&1) && s.row_hidden.contains(&2) && s.row_hidden.contains(&3));
+            assert!(s.row_collapsed.contains(&4));
+            this.group_toggle(true, 1, 1, 3);
+            let s = this.sheet();
+            assert!(s.row_hidden.is_empty() && s.row_collapsed.is_empty());
+            // One Undo step each
+            this.group_toggle(true, 1, 1, 3);
+            this.undo_now();
+            assert!(this.sheet().row_hidden.is_empty() && this.sheet().row_collapsed.is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn the_level_buttons_show_down_to_the_level(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            grouped(this);
+            // Button 1: only the rows without a level
+            this.group_show_level(true, 1);
+            let s = this.sheet();
+            assert_eq!(s.row_hidden.iter().copied().collect::<Vec<_>>(), vec![1, 2, 3]);
+            // Button 2: level 1 shows, level 2 stays closed
+            this.group_show_level(true, 2);
+            assert_eq!(this.sheet().row_hidden.iter().copied().collect::<Vec<_>>(), vec![2]);
+            // The last button shows all
+            this.group_show_level(true, 3);
+            assert!(this.sheet().row_hidden.is_empty() && this.sheet().row_collapsed.is_empty());
+            // Opening the outer group keeps the inner collapsed group closed
+            this.group_show_level(true, 2);
+            this.group_toggle(true, 1, 1, 3);
+            this.group_toggle(true, 1, 1, 3);
+            assert_eq!(this.sheet().row_hidden.iter().copied().collect::<Vec<_>>(), vec![2]);
+        });
+    }
+
+    #[gpui::test]
+    fn the_summary_can_be_above_and_columns_group_too(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            grouped(this);
+            this.sheet_mut().outline_pr.push(("summaryBelow".into(), "0".into()));
+            this.sheet_mut().outline_pr.push(("summaryRight".into(), "0".into()));
+            assert!(!this.summary_below() && !this.summary_right());
+            this.group_toggle(true, 1, 1, 3);
+            assert!(this.sheet().row_collapsed.contains(&0), "the summary row is the one above");
+            this.group_toggle(false, 1, 1, 2);
+            assert!(this.sheet().col_collapsed.contains(&0) && this.sheet().col_hidden.contains(&1));
+        });
+    }
+
+    #[gpui::test]
+    fn show_and_hide_details_act_like_the_buttons(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            grouped(this);
+            // The summary row (row 5) selected: the groups with the button there close
+            this.cursor = Pos::new(4, 0);
+            this.anchor = None;
+            this.run_cmd("hide-details", cx);
+            assert!(this.sheet().row_collapsed.contains(&4));
+            assert!(this.sheet().row_hidden.contains(&1));
+            this.run_cmd("show-details", cx);
+            assert!(this.sheet().row_hidden.is_empty() && this.sheet().row_collapsed.is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn clicks_and_resizing_stay_in_the_right_place_with_the_area(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            grouped(this);
+            let (ow, oh) = (this.og_w(), this.og_h());
+            let hw = this.head_w_full();
+            // The grip at the right edge of column A is at the area, the row headings and A's width
+            let edge = this.head_w() + this.col_px(0);
+            assert_eq!(this.size_grip_at(edge, oh + 3.0), Some((true, 0)));
+            assert_eq!(this.size_grip_at(ow + hw - 1.0, oh + 3.0), None);
+            // The grip under row 1
+            let under = this.head_h() + this.row_px(0);
+            assert_eq!(this.size_grip_at(ow + 3.0, under), Some((false, 0)));
+            // Nothing in the area is a grip
+            assert_eq!(this.size_grip_at(3.0, under), None);
+            assert_eq!(this.size_grip_at(edge, 3.0), None);
+            // A press in the area selects nothing; on a row heading it selects the row
+            this.cursor = Pos::new(0, 0);
+            this.anchor = None;
+            this.mouse_down_at(5.0, this.head_h() + 25.0, false, false, 1);
+            assert_eq!((this.cursor, this.anchor), (Pos::new(0, 0), None));
+            this.mouse_down_at(this.og_w() + 5.0, this.head_h() + this.row_px(0) + 10.0, false, false, 1);
+            assert_eq!(this.cursor.row, 1);
+            assert!(this.anchor.is_some());
+        });
+    }
+
+    #[gpui::test]
+    fn what_is_collapsed_is_saved(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            grouped(this);
+            this.group_toggle(true, 1, 1, 3);
+            this.group_toggle(false, 1, 1, 2);
+            let mut buf = std::io::Cursor::new(Vec::new());
+            sheet::xlsx::write(&this.book, &mut buf).unwrap();
+            buf.set_position(0);
+            let (back, _) = sheet::xlsx::read(buf).unwrap();
+            let s = &back.sheets[0];
+            assert!(s.row_collapsed.contains(&4) && s.col_collapsed.contains(&3));
+            assert!(s.row_hidden.contains(&1) && s.col_hidden.contains(&1));
+            assert_eq!(s.row_outline.get(&2), Some(&2));
+        });
+    }
+}
+
 /// The Print page of the File menu: the preview is made by the printing path.
 #[cfg(test)]
 mod print_page_tests {
@@ -12892,7 +13052,7 @@ mod large_table_tests {
             assert!(this.filter_active());
             let mut want_visible: Vec<u32> = vec![0];
             want_visible.extend(&keep);
-            assert_eq!(this.visible_rows(), want_visible[..this.visible_rows().len()].to_vec());
+            assert_eq!(this.visible_rows()[..want_visible.len()].to_vec(), want_visible);
             assert_eq!(this.sheet().filter_hidden.len(), 30 - keep.len());
             assert_eq!(this.sheet().filter_hidden.iter().copied().collect::<Vec<_>>(), (1..=30u32).filter(|r| !keep.contains(r)).collect::<Vec<_>>());
             assert!((1..=30u32).all(|r| this.filter_keeps(r) == keep.contains(&r)));

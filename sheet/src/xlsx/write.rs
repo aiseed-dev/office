@@ -3461,6 +3461,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             || sh.default_col_mm.is_some()
             || !sh.col_outline.is_empty()
             || !sh.col_hidden.is_empty()
+            || !sh.col_collapsed.is_empty()
             || !sh.col_fmt.is_empty()
             || !sh.col_xf.is_empty() && styles_kept
             || default_xf.is_some()
@@ -3472,23 +3473,26 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 sh.col_mm.keys().copied().collect();
             marks.extend(sh.col_outline.keys().copied());
             marks.extend(sh.col_hidden.iter().copied());
+            marks.extend(sh.col_collapsed.iter().copied());
             if styles_kept {
                 marks.extend(sh.col_xf.keys().copied());
             }
             marks.extend(sh.col_fmt.keys().copied());
-            type Spec = (Option<f32>, Option<u8>, bool, Option<u32>);
+            type Spec = (Option<f32>, Option<u8>, bool, Option<u32>, bool);
             let spec = |c: u32| -> Spec {
                 (
                     sh.col_xlsx_to_write(c, &basis),
                     sh.col_outline.get(&c).copied(),
                     sh.col_hidden.contains(&c),
                     col_xf(c),
+                    sh.col_collapsed.contains(&c),
                 )
             };
             let same = |a: &Spec, b: &Spec| {
                 a.1 == b.1
                     && a.2 == b.2
                     && a.3 == b.3
+                    && a.4 == b.4
                     && match (a.0, b.0) {
                         (Some(x), Some(y)) => (x - y).abs() < 1e-6,
                         (None, None) => true,
@@ -3525,6 +3529,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     if sp.2 {
                         e.push_attribute(("hidden", "1"));
                     }
+                    // The summary column of a collapsed group (18.3.1.13 col@collapsed)
+                    if sp.4 {
+                        e.push_attribute(("collapsed", "1"));
+                    }
                 }
                 w.write_event(Event::Empty(e)).unwrap();
             };
@@ -3548,7 +3556,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 i += 1;
             }
             if has_default && next <= 16383 {
-                put_col(next, 16383, &(None, None, false, None), true);
+                put_col(next, 16383, &(None, None, false, None, false), true);
             }
             w.write_event(Event::End(BytesEnd::new("cols"))).unwrap();
         }
@@ -3558,7 +3566,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         for (p, c) in &sh.cells { rows.entry(p.row).or_default().push((p, c)); }
         // Rows with no cells still get a <row> when they are grouped, hidden
         // or have their own height (a form's empty spacer rows)
-        for r in sh.row_outline.keys().chain(sh.row_hidden.iter()).chain(sh.filter_hidden.iter()).chain(sh.row_height.keys()) {
+        for r in sh.row_outline.keys().chain(sh.row_collapsed.iter()).chain(sh.row_hidden.iter()).chain(sh.filter_hidden.iter()).chain(sh.row_height.keys()) {
             rows.entry(*r).or_default();
         }
         if styles_kept {
@@ -3585,6 +3593,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
             if sh.row_hidden.contains(&r) || sh.filter_hidden.contains(&r) {
                 row.push_attribute(("hidden", "1"));
+            }
+            // The summary row of a collapsed group (18.3.1.73 row@collapsed)
+            if sh.row_collapsed.contains(&r) {
+                row.push_attribute(("collapsed", "1"));
             }
             let row_style: Option<u32> = match sh.row_fmt.get(&r) {
                 Some(f) => line_kept(sh.row_xf.get(&r), f)

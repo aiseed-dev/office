@@ -2863,78 +2863,22 @@ impl Calc {
                 let whole_rows =
                     self.anchor.is_some() && a.row == 0 && b.row + 1 >= rows_ext.max(1);
                 let on_cols = whole_rows && !(a.col == 0 && b.col + 1 >= cols_ext.max(1));
-                if on_cols {
-                    let sh = self.sheet();
-                    let targets: Vec<u32> = (a.col..=b.col)
-                        .filter(|c| sh.col_outline.contains_key(c))
-                        .collect();
-                    if targets.is_empty() {
-                        self.status =
-                            ui::t!("no_grouped_columns_selection").into();
+                // The groups whose summary row (column) is in the selection, else the deepest
+                // group the selection touches; the same change as the button of the group
+                let (rows, lo, hi) = if on_cols { (false, a.col, b.col) } else { (true, a.row, b.row) };
+                let n = self.group_details(rows, lo, hi, hide);
+                if n == 0 {
+                    let any = if rows { !self.sheet().row_outline.is_empty() } else { !self.sheet().col_outline.is_empty() };
+                    self.status = if !any {
+                        if rows { ui::t!("no_grouped_rows_selection") } else { ui::t!("no_grouped_columns_selection") }
+                    } else if hide {
+                        ui::t!("collapsed")
                     } else {
-                        self.checkpoint();
-                        let sh = self.sheet_mut();
-                        for c in &targets {
-                            if hide {
-                                sh.col_hidden.insert(*c);
-                            } else {
-                                sh.col_hidden.remove(c);
-                            }
-                        }
-                        self.dirty = true;
-                        self.status = ui::tf!(
-                            "columns_ctrl_z_undoes",
-                            targets.len(),
-                            if hide { ui::t!("collapsed") } else { ui::t!("expanded") }
-                        )
-                        .into();
+                        ui::t!("expanded")
                     }
+                    .into();
                 } else {
-                    // 行: 選択、または カーソルの行が属するグループのひとつながり
-                    let (r0, r1) = if self.anchor.is_some() {
-                        (a.row, b.row)
-                    } else {
-                        let sh = self.sheet();
-                        let at = self.cursor.row;
-                        if !sh.row_outline.contains_key(&at) {
-                            self.status = ui::t!("press_grouped_row_data").into();
-                            cx.notify();
-                            return;
-                        }
-                        let mut lo = at;
-                        while lo > 0 && sh.row_outline.contains_key(&(lo - 1)) {
-                            lo -= 1;
-                        }
-                        let mut hi = at;
-                        while sh.row_outline.contains_key(&(hi + 1)) {
-                            hi += 1;
-                        }
-                        (lo, hi)
-                    };
-                    let sh = self.sheet();
-                    let targets: Vec<u32> =
-                        (r0..=r1).filter(|r| sh.row_outline.contains_key(r)).collect();
-                    if targets.is_empty() {
-                        self.status =
-                            ui::t!("no_grouped_rows_selection").into();
-                    } else {
-                        self.checkpoint();
-                        let sh = self.sheet_mut();
-                        for r in &targets {
-                            if hide {
-                                sh.row_hidden.insert(*r);
-                            } else {
-                                sh.row_hidden.remove(r);
-                            }
-                        }
-                        self.dirty = true;
-                        self.status = ui::tf!(
-                            "rows_ctrl_z_undoes",
-                            targets.len(),
-                            if hide { ui::t!("collapsed") } else { ui::t!("expanded") }
-                        )
-                        .into();
-                    }
+                    self.status = if hide { ui::t!("collapsed") } else { ui::t!("expanded") }.into();
                 }
             }
             // ピボットの手入れ: どれも「指図を直して置き直す」だけ。
