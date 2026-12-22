@@ -191,8 +191,7 @@ pub(crate) struct SubtotalDlg {
 const ROWS: usize = 5;
 
 impl Calc {
-    pub(crate) fn open_subtotal(&mut self) {
-        let (a, b) = self.sel_rect();
+    pub(crate) fn open_subtotal(&mut self, a: Pos, b: Pos) {
         let headers: Vec<String> = (a.col..=b.col)
             .map(|c| {
                 let v = self.sheet().get(Pos::new(a.row, c)).map(|x| x.value.display()).unwrap_or_default();

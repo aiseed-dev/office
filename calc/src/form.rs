@@ -31,6 +31,7 @@ pub(crate) enum FormData {
     Phonetic(crate::phoneticdlg::PhoneticDlg),
     Series(crate::seriesdlg::SeriesDlg),
     Subtotal(crate::subtotal::SubtotalDlg),
+    Group(crate::groupdlg::GroupDlg),
 }
 
 /// An open dialog.
@@ -62,7 +63,7 @@ impl Form {
             FormData::Symbol(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::NewFormat(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Series(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
-            FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) => 0,
+            FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) | FormData::Group(_) => 0,
         }
     }
 
@@ -80,6 +81,7 @@ impl Form {
             FormData::Symbol(d) => Some(&mut d.dlg.menu),
             FormData::Series(d) => Some(&mut d.menu),
             FormData::Subtotal(d) => Some(&mut d.menu),
+            FormData::Group(_) => None,
             FormData::HeaderFooter(_) | FormData::Color(_) | FormData::Margins(_) | FormData::Protect(_) | FormData::NewFormat(_) => None,
             FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) => None,
         }
@@ -221,7 +223,7 @@ impl Calc {
             FormData::Symbol(d) => f.focus = d.next_slot(f.focus, back),
             FormData::NewFormat(_) => {}
             FormData::Series(d) => f.focus = d.next_slot(f.focus, back),
-            FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) => {}
+            FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) | FormData::Group(_) => {}
         }
     }
 
@@ -246,7 +248,7 @@ impl Calc {
             FormData::HeaderFooter(_) => {}
             FormData::Margins(d) => d.step(f.focus, down, &mut f.eds),
             FormData::PasteSpecial(d) => d.step(down),
-            FormData::Protect(_) | FormData::Symbol(_) | FormData::NewFormat(_) | FormData::Phonetic(_) | FormData::Series(_) | FormData::Subtotal(_) => {}
+            FormData::Protect(_) | FormData::Symbol(_) | FormData::NewFormat(_) | FormData::Phonetic(_) | FormData::Series(_) | FormData::Subtotal(_) | FormData::Group(_) => {}
             FormData::Color(d) => d.step(f.focus, down, &mut f.eds),
             FormData::Link(d) => d.step(f.focus, down, sheets),
             FormData::NameEdit(d) => d.step(f.focus, down, sheets),
@@ -294,6 +296,7 @@ impl Calc {
             FormData::Phonetic(d) => self.phonetic_dlg_ok(d),
             FormData::Series(d) => self.series_ok(d, f.eds, cx),
             FormData::Subtotal(d) => self.subtotal_ok(d),
+            FormData::Group(d) => self.group_ok(d),
             // OK does not close it: Enter inserts (see `symbol_enter`)
             FormData::Symbol(_) => {}
         }
@@ -328,6 +331,7 @@ impl Calc {
             FormData::Phonetic(d) => Some(self.phonetic_dlg_view(d, ch, us, cx)),
             FormData::Series(d) => Some(self.series_view(d, f, ch, us, cx)),
             FormData::Subtotal(d) => Some(self.subtotal_view(d, ch, us, cx)),
+            FormData::Group(d) => Some(self.group_view(d, ch, us, cx)),
         }
     }
 }

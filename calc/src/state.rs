@@ -2836,6 +2836,11 @@ impl Calc {
         self.run_cmd(id, cx);
         self.pop_at = None;
         self.open_btn = self.list_open().then_some(id);
+        // The panel of the More button closes when a command in it is chosen (unless the command
+        // opened a list under its button)
+        if !self.list_open() {
+            self.more_open = false;
+        }
     }
 
     /// A drop-down list, menu or palette that a ribbon button opens is showing

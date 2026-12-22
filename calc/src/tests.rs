@@ -2829,8 +2829,9 @@ mod recalc_tests {
             }
             // 同じ2〜3行目を9回まとめる → outlineLevel は 7 で止まる
             // (ECMA-376 の上限。本家の「最大8レベル」= 基底+7段と同じ意味)
+            // Whole rows are grouped at once
             this.anchor = Some(Pos::new(1, 0));
-            this.cursor = Pos::new(2, 0);
+            this.cursor = Pos::new(2, crate::util::LAST_COL);
             this.sync_input();
             for _ in 0..9 {
                 this.run_cmd("group", cx);
@@ -2839,6 +2840,17 @@ mod recalc_tests {
             // 1段ほどく → 6
             this.run_cmd("ungroup", cx);
             assert_eq!(this.sheet().row_outline.get(&1), Some(&6), "ほどけない");
+            // Cells only: the window asks Rows or Columns, and Columns groups the columns
+            this.anchor = Some(Pos::new(1, 0));
+            this.cursor = Pos::new(2, 1);
+            this.sync_input();
+            this.run_cmd("group", cx);
+            let Some(crate::form::Form { data: crate::form::FormData::Group(d), .. }) = this.form.as_mut() else { panic!("no window") };
+            d.rows = false;
+            this.form_ok(cx);
+            assert_eq!(this.sheet().col_outline.get(&0), Some(&1));
+            assert_eq!(this.sheet().col_outline.get(&1), Some(&1));
+            assert_eq!(this.sheet().row_outline.get(&1), Some(&6));
         });
     }
 

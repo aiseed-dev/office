@@ -1516,14 +1516,6 @@
   "kind": "msg"
  },
  {
-  "key": "select_table_range_row",
-  "kind": "msg"
- },
- {
-  "key": "select_rows_columns_group",
-  "kind": "msg"
- },
- {
   "key": "no_grouped_columns_selection",
   "kind": "msg"
  },
@@ -1601,6 +1593,10 @@
  },
  {
   "key": "duplicate_rows_removed",
+  "kind": "msg"
+ },
+ {
+  "key": "cannot_ungroup",
   "kind": "msg"
  },
  {

@@ -95,6 +95,7 @@ mod colordlg;
 mod linkdlg;
 mod movedlg;
 mod seriesdlg;
+mod groupdlg;
 mod subtotal;
 mod pastedlg;
 mod namedlg;

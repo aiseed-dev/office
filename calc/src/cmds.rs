@@ -2839,73 +2839,20 @@ impl Calc {
             // 「畳むと合計が残る」形で使うために要る(発注者指摘 2026-08-04)
             "subtotal" => {
                 self.commit();
-                if self.anchor.is_none() {
-                    self.status = ui::t!("select_table_range_row").into();
+                // One cell: the block of filled cells around it (as for Sort and Filter)
+                let (a, b) = self.sel_rect();
+                let (a, b) = if a == b { self.sheet().current_region(a, b) } else { (a, b) };
+                if b.row <= a.row {
+                    self.status = ui::t!("data_rows_needed_below").into();
                 } else {
-                    let (a, b) = self.sel_rect();
-                    if b.row <= a.row {
-                        self.status = ui::t!("data_rows_needed_below").into();
-                    } else {
-                        self.close_menus();
-                        self.open_subtotal();
-                    }
+                    self.close_menus();
+                    self.open_subtotal(a, b);
                 }
             }
             // グループ化(アウトライン)。行か列かは選択の形で決める:
             // 見出しから列をまるごと選んでいれば列、それ以外は選択の行。
             // 深さは xlsx の outlineLevel と往復し、畳みも保存に残る
-            "group" | "ungroup" => {
-                self.commit();
-                if self.anchor.is_none() {
-                    self.status =
-                        ui::t!("select_rows_columns_group").into();
-                } else {
-                    let (a, b) = self.sel_rect();
-                    let (rows_ext, cols_ext) = self.sheet().extent();
-                    let whole_rows = a.row == 0 && b.row + 1 >= rows_ext.max(1);
-                    let on_cols = whole_rows && !(a.col == 0 && b.col + 1 >= cols_ext.max(1));
-                    self.checkpoint();
-                    let add = id == "group";
-                    let sh = self.sheet_mut();
-                    if on_cols {
-                        for c in a.col..=b.col {
-                            let l = sh.col_outline.get(&c).copied().unwrap_or(0);
-                            let nl = if add { (l + 1).min(7) } else { l.saturating_sub(1) };
-                            if nl == 0 {
-                                sh.col_outline.remove(&c);
-                                sh.col_hidden.remove(&c);
-                            } else {
-                                sh.col_outline.insert(c, nl);
-                            }
-                        }
-                    } else {
-                        for r in a.row..=b.row {
-                            let l = sh.row_outline.get(&r).copied().unwrap_or(0);
-                            let nl = if add { (l + 1).min(7) } else { l.saturating_sub(1) };
-                            if nl == 0 {
-                                sh.row_outline.remove(&r);
-                                sh.row_hidden.remove(&r);
-                            } else {
-                                sh.row_outline.insert(r, nl);
-                            }
-                        }
-                    }
-                    self.dirty = true;
-                    let what = if on_cols {
-                        format!("{}〜{}列", col_name(a.col), col_name(b.col))
-                    } else {
-                        format!("{}〜{}行", a.row + 1, b.row + 1)
-                    };
-                    self.status = if add {
-                        format!(
-                            "{what}をグループ化しました(深さ+1。「詳細の非表示」で畳めます。Ctrl+Z で戻せます)"
-                        )
-                        .into()
-                    } else {
-                        format!("{what}のグループ化を1段解きました(Ctrl+Z で戻せます)").into()
-                    };
-                }
-            }
+            "group" | "ungroup" => self.group_cmd(id == "ungroup"),
             // 詳細の非表示=グループ化した行(列)を畳む / 詳細の表示=開く。
             // 対象は選択、無ければカーソルの行が属するグループのひとつながり
             "hide-details" | "show-details" => {
