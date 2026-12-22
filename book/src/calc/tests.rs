@@ -3984,3 +3984,44 @@ mod value_rules {
         assert_eq!(get(&b, 1, "A1"), "130");
     }
 }
+
+#[cfg(test)]
+mod cycle_two_sheets_tests {
+    use crate::*;
+    use crate::calc::recalc_all;
+
+    fn set(b: &mut Book, sh: usize, a1: &str, f: &str) {
+        b.sheets[sh].set(Pos::parse(a1).unwrap(), Cell::input(f));
+    }
+    fn show(b: &Book, sh: usize, a1: &str) -> String {
+        b.sheets[sh].value(Pos::parse(a1).unwrap()).display()
+    }
+
+    /// A circular reference over two sheets shows what the same one on one sheet shows: an
+    /// error without iterative calculation, and the same numbers with it (it used to drift
+    /// after 20 turns of the sheets).
+    #[test]
+    fn a_cycle_over_two_sheets_shows_what_one_sheet_shows() {
+        // On one sheet
+        let mut one = Book::new();
+        set(&mut one, 0, "A1", "=B1+1");
+        set(&mut one, 0, "B1", "=A1");
+        recalc_all(&mut one);
+        // Over two sheets
+        let mut two = Book::new();
+        two.sheets.push(Sheet::new("Sheet2"));
+        set(&mut two, 0, "A1", "=Sheet2!A1+1");
+        set(&mut two, 1, "A1", "=Sheet1!A1");
+        recalc_all(&mut two);
+        let (o, t) = (show(&one, 0, "A1"), show(&two, 0, "A1"));
+        assert!(o.contains("CIRC"), "one sheet: {o}");
+        assert!(t.contains("CIRC") || show(&two, 1, "A1").contains("CIRC"), "two sheets: {t} / {}", show(&two, 1, "A1"));
+        // With iterative calculation
+        one.calc_iter = Some((100, 1e-3));
+        two.calc_iter = Some((100, 1e-3));
+        recalc_all(&mut one);
+        recalc_all(&mut two);
+        let (o, t) = (show(&one, 0, "A1"), show(&two, 0, "A1"));
+        assert_eq!(o, t, "the same cycle shows {o} on one sheet and {t} over two");
+    }
+}

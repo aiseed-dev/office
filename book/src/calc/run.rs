@@ -538,6 +538,22 @@ fn run_sheets(book: &mut crate::Book, readers: &[Vec<usize>], mut todo: Vec<bool
     let n = book.sheets.len();
     let hits: Vec<Vec<bool>> = (0..n).map(|i| reach(readers, i)).collect();
     let mut turns = vec![0usize; n];
+    // With iterative calculation the sheets that read each other take as many turns as the
+    // iterations asked for, as one sheet takes them for itself; without it they take
+    // `TURNS` and a sheet that is still moving then is in a cycle
+    let cap = book.calc_iter.map_or(TURNS, |(count, _)| count.max(1) as usize);
+    let delta = book.calc_iter.map_or(0.0, |(_, d)| d);
+    // The #CIRC! that an earlier calculation without iteration left is a start of 0 now, as the
+    // cells of one sheet take it
+    if book.calc_iter.is_some() {
+        for sh in book.sheets.iter_mut() {
+            for c in sh.cells.values_mut() {
+                if c.formula.is_some() && matches!(&c.value, crate::Value::Error(e) if e == "#CIRC!") {
+                    c.value = crate::Value::Number(0.0);
+                }
+            }
+        }
+    }
     // A df may write a column of a large table: the sheets that read one are calculated again, once
     let mut wrote_once = false;
     loop {
@@ -564,7 +580,30 @@ fn run_sheets(book: &mut crate::Book, readers: &[Vec<usize>], mut todo: Vec<bool
             || turns[i] == 1
                 && book.sheets[i].cells.values().any(|c| c.formula.as_deref().is_some_and(|f| has_any_ci(f, &["RAND", "NOW", "TODAY"])));
         if moved {
-            readers[i].iter().filter(|r| turns[**r] < TURNS).for_each(|r| todo[*r] = true);
+            readers[i].iter().filter(|r| turns[**r] < cap).for_each(|r| todo[*r] = true);
+        }
+    }
+    let _ = delta;
+    // Sheets that read each other and were still changing when their turns ran out are a
+    // circular reference over sheets: what one sheet shows for it, #CIRC!, without iterative
+    // calculation (otherwise the numbers drifted on for 20 turns)
+    if book.calc_iter.is_none() {
+        for i in (0..n).filter(|i| turns[*i] >= cap) {
+            let partners: Vec<String> = (0..n)
+                .filter(|j| *j != i && hits[i][*j] && hits[*j][i])
+                .map(|j| book.sheets[j].name.to_lowercase())
+                .collect();
+            if partners.is_empty() {
+                continue;
+            }
+            for c in book.sheets[i].cells.values_mut() {
+                if c.formula.as_deref().is_some_and(|f| {
+                    let f = f.to_lowercase();
+                    partners.iter().any(|p| f.contains(p.as_str()))
+                }) {
+                    c.value = crate::Value::Error("#CIRC!".into());
+                }
+            }
         }
     }
 }
