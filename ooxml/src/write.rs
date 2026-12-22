@@ -3112,7 +3112,22 @@ pub(super) fn notes_xml(orig: Option<&str>, add: &[&typeset::Footnote], endnote:
             write_para(&mut w, p, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, "", base);
         }
         sdt_leave(&mut w, saved);
-        let inner = String::from_utf8(w.into_inner().into_inner()).unwrap();
+        let mut inner = String::from_utf8(w.into_inner().into_inner()).unwrap();
+        // The mark that shows the note's own number (footnoteRef, endnoteRef) stands first in the note's first paragraph, after its properties
+        let mark = if endnote {
+            "<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr><w:endnoteRef/></w:r>"
+        } else {
+            "<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr><w:footnoteRef/></w:r>"
+        };
+        if inner.starts_with("<w:p>") || inner.starts_with("<w:p ") {
+            let open_end = inner.find('>').map(|i| i + 1).unwrap_or(0);
+            let at = if inner[open_end..].starts_with("<w:pPr>") {
+                inner.find("</w:pPr>").map(|i| i + "</w:pPr>".len()).unwrap_or(open_end)
+            } else {
+                open_end
+            };
+            inner.insert_str(at, mark);
+        }
         body.push_str(&format!(
             "<w:{tag} w:id=\"{id}\">{inner}</w:{tag}>",
             tag = tag, id = esc(&n.id), inner = inner));

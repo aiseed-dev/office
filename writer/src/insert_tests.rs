@@ -515,7 +515,15 @@ fn footnote_ids_stay_unique_and_an_undone_note_leaves_nothing_in_the_file(cx: &m
         this.footnote_write(&id, "first note");
         this.fl_job = None;
         this.save_to_now(path.clone());
-        assert!(part_of(&path, "word/footnotes.xml").contains("first note"));
+        let fx = part_of(&path, "word/footnotes.xml");
+        assert!(fx.contains("first note"));
+        // The note carries its own reference mark, so that Word and Euro-Office number it
+        assert_eq!(fx.matches("<w:footnoteRef/>").count(), 1, "{fx}");
+        assert!(fx.find("<w:footnoteRef/>").unwrap() < fx.find("first note").unwrap());
+        // Read back, the note has its text once and nothing of the mark
+        let back = ooxml::read(std::io::Cursor::new(std::fs::read(&path).unwrap())).unwrap();
+        let note = back.0.footnotes.iter().find(|f| !f.endnote).expect("note");
+        assert_eq!(typeset::paras_text(&note.paragraphs), "first note");
         // Undo the note, save: nothing of it stays
         this.undo(&ui::Undo, window, cx);
         this.undo(&ui::Undo, window, cx);
