@@ -300,6 +300,32 @@ fn hash_row(row: &[Cellbox]) -> u64 {
         })
         .hash(&mut h);
         cell_text_of(c).hash(&mut h);
+        // The look of the parts of the text (the runs of the cell): parts of one look are one part
+        let mut last: Option<(u8, usize)> = None;
+        for p in &c.paragraphs {
+            for r in &p.runs {
+                let f = &r.fmt;
+                let look = (f.bold as u8)
+                    | (f.italic as u8) << 1
+                    | (f.underline as u8) << 2
+                    | (f.strike as u8) << 3
+                    | (f.superscript as u8) << 4
+                    | (f.subscript as u8) << 5;
+                match &mut last {
+                    Some((l, n)) if *l == look => *n += r.text.chars().count(),
+                    _ => {
+                        if let Some(x) = last.take() {
+                            x.hash(&mut h);
+                        }
+                        last = Some((look, r.text.chars().count()));
+                    }
+                }
+            }
+        }
+        // A cell with one look all through (the run look of the cell) hashes as before
+        if let Some(x) = last.filter(|(l, _)| *l != 0) {
+            x.hash(&mut h);
+        }
         0u8.hash(&mut h);
     }
     h.finish().max(1)

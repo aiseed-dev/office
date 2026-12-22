@@ -686,6 +686,18 @@ mod tests {
         }
     }
 
+    /// A look given on the screen to a cell of a file that was read changes that row of the
+    /// text, and only that row
+    #[test]
+    fn a_look_made_after_reading_is_written_and_only_its_row_changes() {
+        let src = "= 台帳\n\n.Sheet1\n|===\n|abcdef |b\n|c |d\n|===\n";
+        let (mut b, _) = super::parse(src).unwrap();
+        assert_eq!(super::write(&b), src);
+        let run = |t: &str, bold: bool| book::RichRun { text: t.into(), bold: bold.then_some(true), ..Default::default() };
+        b.sheets[0].rich_runs.insert(book::Pos::new(0, 0), vec![run("abcd", false), run("ef", true)]);
+        assert_eq!(super::write(&b), "= 台帳\n\n.Sheet1\n|===\n|abcd**ef** |b\n|c |d\n|===\n");
+    }
+
     /// The old escaped form reads as characters, as before
     #[test]
     fn the_old_escaped_form_reads_as_characters() {
