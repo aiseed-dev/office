@@ -3277,4 +3277,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_standard", "Tiêu chuẩn"),
     ("kinsoku_high", "Nghiêm ngặt"),
     ("warn_merge_lost_data", "Chỉ dữ liệu từ ô phía trên bên trái sẽ vẫn nằm trong ô được gộp.\nBạn có chắc là muốn tiếp tục?"),
+    ("unprotect_document", "Bỏ bảo vệ tài liệu"),
+    ("password_incorrect", "Mật khẩu không đúng."),
+    ("password_cannot_check", "Không thể kiểm tra mật khẩu này tại đây (tệp dùng phương thức mà chương trình này không hỗ trợ)"),
+    ("history_unsaved_ask", "Tài liệu này có thay đổi chưa lưu. Mở phiên bản này và bỏ các thay đổi đó?"),
 ];

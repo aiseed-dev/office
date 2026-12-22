@@ -3429,5 +3429,9 @@
  "kinsoku_level": "开头和结尾字符",
  "kinsoku_standard": "标准",
  "kinsoku_high": "严格",
- "warn_merge_lost_data": "只有来自左上方单元格的数据将保留在合并的单元格中。\n您确定要继续吗？"
+ "warn_merge_lost_data": "只有来自左上方单元格的数据将保留在合并的单元格中。\n您确定要继续吗？",
+ "unprotect_document": "解除文档保护",
+ "password_incorrect": "密码不正确。",
+ "password_cannot_check": "此处无法校验该密码(文件使用了本程序不支持的方式)",
+ "history_unsaved_ask": "此文档有未保存的更改。要打开此版本并放弃这些更改吗?"
 }

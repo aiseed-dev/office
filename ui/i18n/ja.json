@@ -3429,5 +3429,9 @@
  "kinsoku_level": "禁則文字の設定",
  "kinsoku_standard": "標準",
  "kinsoku_high": "高レベル",
- "warn_merge_lost_data": "セルを結合すると、左上の値だけが残り、ほかのセルの値は消えます。\n続けますか?"
+ "warn_merge_lost_data": "セルを結合すると、左上の値だけが残り、ほかのセルの値は消えます。\n続けますか?",
+ "unprotect_document": "文書保護の解除",
+ "password_incorrect": "パスワードが正しくありません。",
+ "password_cannot_check": "このパスワードはここでは確かめられません(ファイルが、このアプリの対応していない方式を使っています)",
+ "history_unsaved_ask": "この文書には保存していない変更があります。この版を開くと、その変更は失われます。開きますか?"
 }

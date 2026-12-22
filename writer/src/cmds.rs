@@ -1224,7 +1224,7 @@ impl Writer {
                     .collect();
                 let cap = Self::caption_paragraph(ui::t!("figure"));
                 self.doc.insert_block(para_block_idx[pi] + 1, typeset::Block::Para(cap));
-                self.finish_caption(pi + 1);
+                let label = self.finish_caption(pi + 1);
                 self.status = ui::tf!("inserted_centred_paragraph", label).into();
             }
             // 相互参照。しおり一覧から「文字」「ページ」を挿すパネル
@@ -2025,7 +2025,6 @@ impl Writer {
     pub(crate) fn table_caption(&mut self) {
         let Some((ti, _, _, _, _)) = self.cursor_table() else { return };
         self.switch_target(Target::Body);
-        let label = ui::tf!("table_caption", 1).to_string();
         // 表のブロックの直後に段落を差す
         let Some(bi) = self
             .doc
@@ -2041,7 +2040,7 @@ impl Writer {
         let cap = Self::caption_paragraph(ui::t!("table_caption"));
         self.doc.insert_block(bi + 1, typeset::Block::Para(cap));
         let pi = self.doc.blocks[..bi + 1].iter().filter(|b| matches!(b, typeset::Block::Para(_))).count();
-        self.finish_caption(pi);
+        let label = self.finish_caption(pi);
         self.status = ui::tf!("inserted_centred_paragraph", label).into();
     }
 
@@ -2066,7 +2065,7 @@ impl Writer {
     /// After a caption went in as paragraph number `pi`: the style Caption is there, all
     /// captions are numbered again in the order of the document, and the caret is at the end
     /// of the new one
-    fn finish_caption(&mut self, pi: usize) {
+    fn finish_caption(&mut self, pi: usize) -> String {
         if !self.doc.styles.iter().chain(self.doc.styles_new.iter()).any(|s| s.id == "Caption") {
             if let Some((id, name)) = typeset::latent_style("Caption") {
                 self.doc.styles_new.push(typeset::StyleInfo {
@@ -2080,10 +2079,12 @@ impl Writer {
         self.doc.renumber_sequences();
         self.ed = Editor::new(&self.doc.body_text());
         let mut at = 0usize;
+        let mut label = String::new();
         for (i, p) in self.doc.paragraphs().enumerate() {
             let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
             if i == pi {
                 at += len;
+                label = p.runs.iter().map(|r| r.text.as_str()).collect();
                 break;
             }
             at += len + 1;
@@ -2093,6 +2094,7 @@ impl Writer {
         self.dirty = true;
         self.relayout();
         self.follow_caret();
+        label
     }
 }
 

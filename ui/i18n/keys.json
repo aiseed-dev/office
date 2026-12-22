@@ -13694,5 +13694,21 @@
  {
   "key": "warn_merge_lost_data",
   "kind": "msg"
+ },
+ {
+  "key": "unprotect_document",
+  "kind": "msg"
+ },
+ {
+  "key": "password_incorrect",
+  "kind": "msg"
+ },
+ {
+  "key": "password_cannot_check",
+  "kind": "msg"
+ },
+ {
+  "key": "history_unsaved_ask",
+  "kind": "msg"
  }
 ]

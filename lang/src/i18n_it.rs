@@ -3277,4 +3277,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_standard", "Standard"),
     ("kinsoku_high", "Rigoroso"),
     ("warn_merge_lost_data", "Solo i dati dalla cella sinistra superiore rimangono nella cella unita.\nSei sicuro di voler continuare?"),
+    ("unprotect_document", "Rimuovi protezione documento"),
+    ("password_incorrect", "Password errata"),
+    ("password_cannot_check", "Questa password non può essere verificata qui (il file usa un metodo non supportato da questo programma)"),
+    ("history_unsaved_ask", "Questo documento contiene modifiche non salvate. Aprire questa versione e scartarle?"),
 ];

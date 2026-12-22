@@ -3277,4 +3277,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_standard", "標準"),
     ("kinsoku_high", "嚴格"),
     ("warn_merge_lost_data", "僅保留合併單元格中左上角單元格的數據。\n您確定要繼續嗎？"),
+    ("unprotect_document", "解除保護文件"),
+    ("password_incorrect", "密碼不正確。"),
+    ("password_cannot_check", "此處無法驗證該密碼(檔案使用了本程式不支援的方式)"),
+    ("history_unsaved_ask", "此文件有未儲存的變更。要開啟此版本並捨棄這些變更嗎?"),
 ];

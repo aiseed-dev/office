@@ -3277,4 +3277,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_standard", "표준"),
     ("kinsoku_high", "엄격"),
     ("warn_merge_lost_data", "왼쪽 위 셀의 데이터 만 병합 된 셀에 남아 있습니다.\n계속 하시겠습니까?"),
+    ("unprotect_document", "문서 보호 해제"),
+    ("password_incorrect", "비밀번호가 맞지 않음"),
+    ("password_cannot_check", "이 비밀번호는 여기서 확인할 수 없습니다(파일이 이 프로그램에서 지원하지 않는 방식을 사용합니다)"),
+    ("history_unsaved_ask", "이 문서에 저장하지 않은 변경 내용이 있습니다. 이 버전을 열고 변경 내용을 버리시겠습니까?"),
 ];

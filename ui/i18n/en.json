@@ -3429,5 +3429,9 @@
  "kinsoku_level": "First and last characters",
  "kinsoku_standard": "Standard",
  "kinsoku_high": "Strict",
- "warn_merge_lost_data": "Only the data from the upper-left cell will remain in the merged cell.\nAre you sure you want to continue?"
+ "warn_merge_lost_data": "Only the data from the upper-left cell will remain in the merged cell.\nAre you sure you want to continue?",
+ "unprotect_document": "Unprotect document",
+ "password_incorrect": "Password is incorrect.",
+ "password_cannot_check": "This password cannot be checked here (the file uses a method this program does not support)",
+ "history_unsaved_ask": "This document has changes that are not saved. Open this version and discard them?"
 }

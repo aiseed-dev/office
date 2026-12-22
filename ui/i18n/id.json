@@ -3429,5 +3429,9 @@
  "kinsoku_level": "Karakter Pertama dan Terakhir",
  "kinsoku_standard": "Standar",
  "kinsoku_high": "Ketat",
- "warn_merge_lost_data": "Hanya data dari sel atas-kiri akan tetap berada di sel merging.\nApakah Anda ingin melanjutkan?"
+ "warn_merge_lost_data": "Hanya data dari sel atas-kiri akan tetap berada di sel merging.\nApakah Anda ingin melanjutkan?",
+ "unprotect_document": "Buka Proteksi Dokumen",
+ "password_incorrect": "Password salah.",
+ "password_cannot_check": "Password ini tidak dapat diperiksa di sini (file memakai metode yang tidak didukung program ini)",
+ "history_unsaved_ask": "Dokumen ini memiliki perubahan yang belum disimpan. Buka versi ini dan buang perubahan tersebut?"
 }

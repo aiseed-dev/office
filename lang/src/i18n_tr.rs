@@ -3277,4 +3277,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_standard", "Standart"),
     ("kinsoku_high", "Katı"),
     ("warn_merge_lost_data", "Sadece üst sol hücredeki veri birleştirilmiş hücrede kalacaktır.\nDevam etmek istediğinizden emin misiniz?"),
+    ("unprotect_document", "Belge Korumasını Kaldır"),
+    ("password_incorrect", "Parola hatalı."),
+    ("password_cannot_check", "Bu parola burada denetlenemez (dosya, bu programın desteklemediği bir yöntem kullanıyor)"),
+    ("history_unsaved_ask", "Bu belgede kaydedilmemiş değişiklikler var. Bu sürüm açılsın ve değişiklikler atılsın mı?"),
 ];
