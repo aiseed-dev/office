@@ -38,10 +38,7 @@ pub fn doc(
 /// 返りは切れた列の数の合計で、0 でなければ紙からはみ出しています。
 pub fn book(b: &book::Book, to: &Path) -> Result<u32, String> {
     let sheets = printed_sheets(b)?;
-    let fonts: Vec<(String, Vec<u8>)> = book_fonts(b)?
-        .into_iter()
-        .filter_map(|(na, fam)| typeset::font::load(fam).ok().map(|d| (na, d)))
-        .collect();
+    let fonts = book_faces(b)?;
     let mut cut = 0;
     typeset::atomic::save(to, |f| {
         cut = paper::grid::book_to_pdf_fonts(&sheets, &fonts, f)?;
@@ -56,13 +53,19 @@ pub fn book(b: &book::Book, to: &Path) -> Result<u32, String> {
 #[allow(clippy::type_complexity)]
 pub fn book_pages(b: &book::Book) -> Result<(Vec<paper::pdfw::Leaf>, Vec<(String, Vec<u8>)>, (f32, f32)), String> {
     let sheets = printed_sheets(b)?;
-    let fonts: Vec<(String, Vec<u8>)> = book_fonts(b)?
-        .into_iter()
-        .filter_map(|(na, fam)| typeset::font::load(fam).ok().map(|d| (na, d)))
-        .collect();
+    let fonts = book_faces(b)?;
     let leaves = paper::grid::book_leaves_fonts(&sheets, &fonts, &[])?;
     let first = sheets[0].1;
     Ok((leaves, fonts, (first.width_mm, first.height_mm)))
+}
+
+/// The fonts a book prints with, read: the names and the bytes that
+/// [`paper::grid::book_to_pdf_pages`] and [`paper::grid::book_leaves_fonts`] take
+pub fn book_faces(b: &book::Book) -> Result<Vec<(String, Vec<u8>)>, String> {
+    Ok(book_fonts(b)?
+        .into_iter()
+        .filter_map(|(na, fam)| typeset::font::load(fam).ok().map(|d| (na, d)))
+        .collect())
 }
 
 /// The sheets a book prints (the hidden ones are left out), each with its
@@ -111,7 +114,11 @@ pub(crate) fn book_fonts(
         // Cells, rich text runs, and the text in shapes (text boxes)
         let namae = s.cells.values().filter_map(|c| c.fmt.font.clone())
             .chain(s.rich_runs.values().flatten().filter_map(|r| r.font.clone()))
-            .chain(s.shapes.iter().chain(s.shapes_new.iter()).filter_map(|sp| sp.text_fmt.font.clone()));
+            .chain(s.data.iter().flat_map(|d| (0..d.cols()).filter_map(|c| d.format(c).and_then(|f| f.font.clone()))))
+            .chain(s.shapes.iter().chain(s.shapes_new.iter()).flat_map(|sp| {
+                sp.text_fmt.font.clone().into_iter()
+                    .chain(sp.rich().unwrap_or(&[]).iter().flat_map(|p| p.runs.iter()).filter_map(|r| r.font.clone()))
+            }));
         for na in namae {
             if !mita.insert(na.clone()) {
                 continue;
@@ -124,6 +131,26 @@ pub(crate) fn book_fonts(
             // 紙の側がその印で引きます
             if let Some(fam) = typeset::font::hankaku_no_kae(&na) {
                 fonts.push((format!("{na}{}", paper::grid::HANKAKU_SIRUSI), fam));
+            }
+        }
+    }
+    // The text of a shape is set in the bold and italic faces of its families: the layout
+    // measures a run in the face the list holds for it (`paper::grid::face_advance_in`)
+    if let Some(f) = crate::shape_family(b) {
+        fonts.push((paper::grid::SHAPE_FACE.to_string(), f));
+    }
+    let default = b.default_font.as_ref().map(|(n, _)| n.clone()).filter(|n| !n.is_empty());
+    for sp in b.sheets.iter().flat_map(|s| s.shapes.iter().chain(s.shapes_new.iter())) {
+        for r in sp.paras_or_plain().iter().flat_map(|p| p.runs.iter()) {
+            let l = book::RunLook::of(&sp.text_fmt, r);
+            let Some(na) = l.font.or_else(|| default.clone()) else { continue };
+            let Ok((fam, _)) = typeset::font::for_document(Some(&na)) else { continue };
+            for (n, f) in [(na.clone(), Some(fam)),
+                           (typeset::font::weight_name(&na, l.bold, l.italic),
+                            typeset::font::face_for_weight(&fam.name, l.bold, l.italic))] {
+                if let Some(f) = f.filter(|_| !fonts.iter().any(|(x, _)| *x == n)) {
+                    fonts.push((n, f));
+                }
             }
         }
     }
@@ -227,6 +254,42 @@ mod tests {
         assert_eq!(cut, 0, "紙からはみ出した列がある");
         assert!(std::fs::read(&to).expect("置けていない").starts_with(b"%PDF"));
         let _ = std::fs::remove_file(&to);
+    }
+
+    /// The text of a shape prints in the faces its runs name, and a Japanese run in a book whose
+    /// cells are all Latin still has a face that can set it
+    #[test]
+    fn the_runs_of_a_shape_print_in_their_own_faces() {
+        let mut b = book::Book::new();
+        b.default_font = Some(("Calibri".into(), 11.0));
+        b.sheets[0].name = "Sheet1".into();
+        b.sheets[0].set(book::Pos::new(0, 0), book::Cell { value: book::Value::Text("cell".into()), ..Default::default() });
+        let run = |t: &str, bold: bool, font: Option<&str>| book::RichRun {
+            text: t.into(), bold: Some(bold), font: font.map(str::to_string), ..Default::default()
+        };
+        let mut sp = book::SheetShape { kind: "rect".into(), width_px: 400.0, height_px: 80.0, ..Default::default() };
+        sp.text_fmt.font = Some("Calibri".into());
+        sp.set_paras(vec![book::ShapePara {
+            runs: vec![run("Bold ", true, None), run("plain 混在 ", false, None), run("下線", false, Some("MS Mincho"))],
+            ..Default::default()
+        }]);
+        b.sheets[0].shapes_new.push(sp);
+        let (leaves, fonts, _) = super::book_pages(&b).unwrap();
+        assert!(fonts.iter().any(|(n, _)| n == "MS Mincho"), "{:?}", fonts.iter().map(|f| &f.0).collect::<Vec<_>>());
+        let faces = paper::raster::Faces::new(&fonts.iter().map(|f| f.1.as_slice()).collect::<Vec<_>>());
+        let mut seen = String::new();
+        let mut end = 0.0f32;
+        for p in leaves[0].pieces.iter().filter(|p| p.text != "cell") {
+            let em: f32 = p.text.chars()
+                .map(|c| faces.advance_em(p.font as usize, c).unwrap_or_else(|| panic!("{c} is not in {:?}", fonts[p.font as usize].0)))
+                .sum();
+            // The width the layout counted is the width the face draws
+            assert!((em * p.size_pt * 25.4 / 72.0 - p.w_mm).abs() < 0.05, "{:?}: {} {}", p.text, em * p.size_pt * 25.4 / 72.0, p.w_mm);
+            assert!(p.x_mm >= end - 0.01, "{:?} overlaps", p.text);
+            end = p.x_mm + p.w_mm;
+            seen.push_str(&p.text);
+        }
+        assert_eq!(seen, "Bold plain 混在 下線");
     }
 
     /// 全部隠れていたら断る(黙って空の PDF を出さない)

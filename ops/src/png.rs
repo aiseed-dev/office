@@ -123,10 +123,7 @@ pub fn book(b: &book::Book, to: &Path, dpi: f32) -> Result<usize, String> {
     // all. With only the face every character can be set in, a cell in BIZ
     // UD Mincho came out in another face, and its text at other places
     let sheets = crate::pdf::printed_sheets(b)?;
-    let fonts: Vec<(String, Vec<u8>)> = crate::pdf::book_fonts(b)?
-        .into_iter()
-        .filter_map(|(na, fam)| typeset::font::load(fam).ok().map(|d| (na, d)))
-        .collect();
+    let fonts = crate::pdf::book_faces(b)?;
     let leaves: Vec<(paper::pdfw::Leaf, (f32, f32))> = paper::grid::book_leaves_fonts(&sheets, &fonts, &[])?
         .into_iter()
         .map(|l| {

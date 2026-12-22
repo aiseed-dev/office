@@ -1408,8 +1408,8 @@ impl Calc {
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn write_book_pdf(&mut self, p: &std::path::Path) -> Result<String, String> {
         let opts = self.pdf_opts.take().unwrap_or_default();
-        let (fam, exact) = typeset::font::for_document(None).map_err(|e| e.to_string())?;
-        let data = typeset::font::load(fam).map_err(|e| e.to_string())?;
+        let (_, exact) = typeset::font::for_document(None).map_err(|e| e.to_string())?;
+        let fonts = ops::pdf::book_faces(&self.book)?;
         let prev = self.active;
         let mut jobs: Vec<(&book::Sheet, paper::Paper, paper::grid::PrintSetup)> = Vec::new();
         // 紙と余白は**シートごと**に効く(1冊に縦と横が混ざってよい)。
@@ -1444,7 +1444,7 @@ impl Calc {
         }
         let n_sheets = jobs.len();
         let mut buf = Vec::new();
-        let clipped = paper::grid::book_to_pdf_pages(&jobs, &[(String::new(), data.clone())], opts.pages, &mut buf)?;
+        let clipped = paper::grid::book_to_pdf_pages(&jobs, &fonts, opts.pages, &mut buf)?;
         std::fs::write(p, buf).map_err(|e| e.to_string())?;
         Ok(format!(
             "PDF にしました — {}({} シート){}{}",
@@ -1460,14 +1460,14 @@ impl Calc {
     }
 
     pub(crate) fn write_pdf(&mut self, p: &std::path::Path) {
-        let (fam, exact) = match typeset::font::for_document(None) {
+        let (_, exact) = match typeset::font::for_document(None) {
             Ok(x) => x,
             Err(e) => {
                 self.status = ui::tf!("cant_write_pdf", e).into();
                 return;
             }
         };
-        let data = match typeset::font::load(fam) {
+        let fonts = match ops::pdf::book_faces(&self.book) {
             Ok(d) => d,
             Err(e) => {
                 self.status = ui::tf!("cant_write_pdf", e).into();
@@ -1522,11 +1522,9 @@ impl Calc {
         }
         let mut clipped = 0u32;
         let r = typeset::atomic::save(p, |f| {
-            paper::grid::sheet_to_pdf_pages(
-                &self.book.sheets[self.active],
-                &data,
-                paper,
-                &setup,
+            paper::grid::book_to_pdf_pages(
+                &[(&self.book.sheets[self.active], paper, setup.clone())],
+                &fonts,
                 opts.pages,
                 std::io::BufWriter::new(f),
             )

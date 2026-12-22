@@ -2686,6 +2686,32 @@ mod tests {
     }
 }
 
+/// Has the family a run names (or the replacement [`for_document`] picks) a glyph for `ch`?
+/// `true` when the family cannot be read: the caller then leaves the letter where it is.
+/// The answers are cached.
+pub fn family_has(font: &str, ch: char) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<(String, char), bool>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = (plain_name(font).to_string(), ch);
+    if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
+        return v;
+    }
+    let v = for_document(Some(&key.0)).ok().map_or(true, |(f, _)| covers(f, std::iter::once(ch)));
+    if let Ok(mut c) = cache.lock() {
+        c.insert(key, v);
+    }
+    v
+}
+
+/// Has the face a glyph for every one of `text`? `true` when the face cannot be read
+pub fn covers(f: &Family, mut text: impl Iterator<Item = char>) -> bool {
+    let Ok(data) = load_arc(f) else { return true };
+    let Ok(face) = ttf_parser::Face::parse(&data, f.index) else { return true };
+    text.all(|c| c.is_control() || face.glyph_index(c).is_some())
+}
+
 /// **The advance of one letter (em) in the face a run is drawn in**: the family the run names
 /// (or the replacement [`for_document`] picks), in the bold and italic face of that family
 /// ([`face_for_weight`]); a letter the face lacks (a Japanese letter in a Latin face) is

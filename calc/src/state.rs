@@ -3263,6 +3263,8 @@ impl Calc {
         } else if sp.points.is_empty() && !matches!(kind, "line" | "ink" | "marker") {
             Self::default_shape_look(&mut sp);
         }
+        // The text typed in it is set in the workbook's font, measured, drawn and printed the same
+        sp.text_fmt.font = self.book.default_font.as_ref().map(|(n, _)| n.clone()).filter(|n| !n.is_empty());
         self.sheet_mut().shapes_new.push(sp);
         self.shape_sel = Some(self.sheet().shapes_new.len() - 1);
         self.dirty = true;

@@ -134,6 +134,10 @@ const WRAP_GRID_MM: f32 = 25.4 / 96.0;
 /// 付けて見分けます。名前に出てこない字を選んであります。
 pub const HANKAKU_SIRUSI: char = '\u{1}';
 
+/// The name, in the list of fonts, of the face that sets the letters of a shape that the face of
+/// their run lacks. Without it they take the first face
+pub const SHAPE_FACE: char = '\u{2}';
+
 /// **書体の変わり目で、続きを切り分けます。**
 ///
 /// 返るのは (書体の番号, その続き) の並びです。ＭＳ Ｐ明朝のように漢字と
@@ -4092,6 +4096,14 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // 11pt です。前は 9pt の決め打ちで、内閣府の調査票の担当欄が
             // 元より2段階小さく出ていました(2026-09-01 発注者)
             let pt = sp.text_fmt.size_pt.unwrap_or(11.0) * scale;
+            // The face of the shape's text in the list, and the one for the letters it lacks
+            let other = fonts.iter().position(|x| x.chars().eq([SHAPE_FACE])).map_or(0, |k| k as u8);
+            let fno = sp.text_fmt.font.as_deref().and_then(|n| fonts.iter().position(|x| x == n)).map_or(0, |k| k as u8);
+            let fno_for = |ch: char| match sp.text_fmt.font.as_deref() {
+                Some(n) if !typeset::font::family_has(n, ch) => other,
+                None if !ch.is_ascii() => other,
+                _ => fno,
+            };
             // `vert="eaVert"` (ECMA-376 20.1.10.83): East Asian characters stay upright and
             // run down in columns from right to left; other characters are turned 90 degrees.
             if sp.text_fmt.upright {
@@ -4107,10 +4119,6 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                     None => em_mm * em,
                 };
                 let iro = sp.text_fmt.color.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
-                let fno = sp.text_fmt.font.as_deref()
-                    .and_then(|n| fonts.iter().position(|x| x == n))
-                    .map(|k| k as u8)
-                    .unwrap_or(0);
                 // An upright character stands in a square cell of one em, not in a line box: its
                 // baseline is 0.12 em above the cell's lower edge. The line box's `agari_em`
                 // (1.17 em for MS Mincho) put the column 0.27 em low (Word 365, 2026-12-16,
@@ -4151,7 +4159,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                             if c != ' ' && c != '\u{3000}' {
                                 let ty = y_top - it - start - step * i as f32 - em_mm * agari;
                                 l1.text_font(&c.to_string(), pt, cx - em_mm / 2.0, ty, iro,
-                                             sp.text_fmt.bold, fno);
+                                             sp.text_fmt.bold, fno_for(c));
                             }
                             i += 1;
                         }
@@ -4175,7 +4183,9 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 let hito: String = t.chars().filter(|c| *c != '\n').collect();
                 let iro =
                     sp.text_fmt.color.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
-                l1.text_kazari(&hito, pt, tx, ty, iro, sp.text_fmt.bold, 0, haba,
+                // One piece, so one face: the one for the letters the shape's face lacks when it lacks any
+                let face = hito.chars().map(&fno_for).find(|f| *f != fno).unwrap_or(fno);
+                l1.text_kazari(&hito, pt, tx, ty, iro, sp.text_fmt.bold, face, haba,
                                false, false, -90.0, false);
                 return;
             }
@@ -4196,24 +4206,33 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // **字の色は箱が言います**(`w:color`、または名乗った段落
             // スタイルの色)。言っていなければ黒です
             let iro = sp.text_fmt.color.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
-            // The box's font (a:ea / a:latin), as a number in the PDF's font
-            // list; 0 (the document's default) when it is not in the list
-            let fno = sp.text_fmt.font.as_deref()
-                .and_then(|n| fonts.iter().position(|x| x == n))
-                .map(|k| k as u8)
-                .unwrap_or(0);
             for g in &lay.lines {
                 for sg in &g.segs {
                     let (rpt, c) = (sg.look.size_pt * scale, sg.look.color.as_deref().and_then(hex_rgb).unwrap_or(iro));
-                    let f = sg.look.font.as_deref()
-                        .and_then(|n| fonts.iter().position(|x| x == n))
+                    let name = sg.look.font.as_deref().or(sp.text_fmt.font.as_deref());
+                    // The bold or italic face when the list holds it, as `face_advance_in` measures
+                    let f = name
+                        .and_then(|n| {
+                            let w = typeset::font::weight_name(n, sg.look.bold, sg.look.italic);
+                            fonts.iter().position(|x| *x == w).or_else(|| fonts.iter().position(|x| x == n))
+                        })
                         .map(|k| k as u8)
                         .unwrap_or(fno);
                     if sg.text.trim_end_matches(' ').is_empty() && !sg.look.underline {
                         continue;
                     }
-                    l1.text_kazari(&sg.text, rpt, x + sg.x_mm, y_top - g.base_mm, c, sg.look.bold, f, sg.w_mm,
-                                   sg.look.underline, sg.look.strike, 0.0, sg.look.italic);
+                    // Letters the face lacks (Japanese in a Latin face) are pieces of their own in
+                    // the face for them (`SHAPE_FACE`): a piece is drawn in one face
+                    let has = |ch: char| name.map_or(ch.is_ascii() || other == 0, |n| typeset::font::family_has(n, ch));
+                    let chars: Vec<char> = sg.text.chars().collect();
+                    let mut px = x + sg.x_mm;
+                    for part in chars.chunk_by(|a, b| has(*a) == has(*b)) {
+                        let pw: f32 = part.iter().map(|ch| adv(&sg.look, *ch) * scale).sum();
+                        l1.text_kazari(&part.iter().collect::<String>(), rpt, px, y_top - g.base_mm, c, sg.look.bold,
+                                       if has(part[0]) { f } else { other }, pw,
+                                       sg.look.underline, sg.look.strike, 0.0, sg.look.italic);
+                        px += pw;
+                    }
                 }
             }
         }

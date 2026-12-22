@@ -27,7 +27,8 @@ pub(crate) struct PrintView {
     /// the page that is shown)
     pub(crate) leaves: Vec<(paper::pdfw::Leaf, paper::Paper)>,
     pub(crate) paper: paper::Paper,
-    pub(crate) font: Vec<u8>,
+    /// The fonts the pages name by number, as the PDF takes them
+    pub(crate) fonts: Vec<(String, Vec<u8>)>,
     pub(crate) image: Option<std::sync::Arc<gpui::Image>>,
     /// The list that is open: 1 range, 2 page size, 3 orientation, 4 margins, 5 scaling,
     /// 6 printer
@@ -140,7 +141,7 @@ impl Calc {
             page: 0,
             leaves: Vec::new(),
             paper: paper::Paper::default(),
-            font: Vec::new(),
+            fonts: Vec::new(),
             image: None,
             open: 0,
             note: None,
@@ -165,11 +166,11 @@ impl Calc {
     /// Makes the pages again (after the range or the page setup changed) and draws the page.
     pub(crate) fn print_rebuild(&mut self) {
         let Some(range) = self.print.as_ref().map(|p| p.range) else { return };
-        let font = match typeset::font::for_document(None).and_then(|(fam, _)| typeset::font::load(fam)) {
+        let fonts = match ops::pdf::book_faces(&self.book) {
             Ok(d) => d,
             Err(e) => {
                 if let Some(p) = self.print.as_mut() {
-                    p.note = Some(e.to_string());
+                    p.note = Some(e);
                 }
                 return;
             }
@@ -180,21 +181,36 @@ impl Calc {
             _ => vec![self.active],
         };
         let prev = self.active;
-        let mut leaves = Vec::new();
-        let mut first_paper: Option<paper::Paper> = None;
+        let mut jobs = Vec::new();
         for i in sheets {
             self.active = i;
-            let (sh, paper, setup) = self.print_sheet(range);
-            self.active = prev;
-            first_paper.get_or_insert(paper);
-            let (l, _) = paper::grid::sheet_leaves_font(&sh, &font, paper, &setup);
-            leaves.extend(l.into_iter().map(|leaf| (leaf, paper)));
+            jobs.push(self.print_sheet(range));
         }
         self.active = prev;
+        let first_paper = jobs.first().map(|j| j.1).unwrap_or_default();
+        let sheets: Vec<_> = jobs.iter().map(|(sh, paper, setup)| (sh, *paper, setup.clone())).collect();
+        let leaves = if sheets.is_empty() { Ok(Vec::new()) } else { paper::grid::book_leaves_fonts(&sheets, &fonts, &[]) };
         let Some(p) = self.print.as_mut() else { return };
-        p.font = font;
+        let leaves: Vec<_> = match leaves {
+            Ok(l) => l,
+            Err(e) => {
+                p.note = Some(e);
+                return;
+            }
+        }
+        .into_iter()
+        .map(|leaf| {
+            // A page of another size than the first sheet's says so
+            let mut pa = first_paper;
+            if let Some((w, h)) = leaf.size_mm {
+                (pa.width_mm, pa.height_mm) = (w, h);
+            }
+            (leaf, pa)
+        })
+        .collect();
+        p.fonts = fonts;
         p.note = None;
-        p.paper = first_paper.unwrap_or_default();
+        p.paper = first_paper;
         p.leaves = leaves;
         p.page = p.page.min(p.leaves.len().saturating_sub(1));
         if p.focus != Some(0) {
@@ -212,7 +228,8 @@ impl Calc {
         p.image = p.leaves.get(p.page).and_then(|(leaf, paper)| {
             let (w, h) = (paper.width_mm, paper.height_mm);
             // 3 pixels to the millimetre: an A4 page is about 630 by 890
-            paper::raster::egaku_with(leaf, w, h, 3.0, Some(&p.font)).png().ok()
+            let fonts: Vec<&[u8]> = p.fonts.iter().map(|(_, d)| d.as_slice()).collect();
+            paper::raster::egaku_fonts(leaf, w, h, 3.0, &fonts).png().ok()
         }).map(|png| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)));
     }
 
@@ -779,5 +796,40 @@ impl Calc {
 
     fn print_focused(&self, i: usize) -> bool {
         self.print.as_ref().is_some_and(|p| p.focus == Some(i))
+    }
+}
+
+#[cfg(test)]
+mod face_tests {
+    use crate::*;
+
+    /// The preview and the PDF of the app print each cell in the face it names
+    #[gpui::test]
+    fn the_print_page_and_the_pdf_use_the_faces_of_the_cells(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for (r, f) in [(0u32, "MS Mincho"), (1, "MS Gothic")] {
+                let mut cell = Cell::input("書体");
+                cell.fmt.font = Some(f.into());
+                this.sheet_mut().set(Pos::new(r, 0), cell);
+            }
+            this.file_menu_click("f-print", cx);
+            let p = this.print.as_ref().unwrap();
+            let names: Vec<&str> = p.leaves[0].0.pieces.iter().map(|x| p.fonts[x.font as usize].0.as_str()).collect();
+            assert_eq!(names, ["MS Mincho", "MS Gothic"]);
+            let to = std::env::temp_dir().join(format!("calc_faces_{}.pdf", std::process::id()));
+            for book in [false, true] {
+                if book {
+                    this.write_book_pdf(&to).unwrap();
+                } else {
+                    this.write_pdf(&to);
+                }
+                let pdf = String::from_utf8_lossy(&std::fs::read(&to).unwrap()).into_owned();
+                let kinds: std::collections::BTreeSet<&str> =
+                    pdf.split("/BaseFont").skip(1).filter_map(|s| s.split(['/', '+', ' ', '\n']).filter(|x| !x.is_empty()).nth(1)).collect();
+                assert!(kinds.len() >= 2, "{kinds:?}");
+            }
+            let _ = std::fs::remove_file(&to);
+        });
     }
 }

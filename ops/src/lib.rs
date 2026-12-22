@@ -2068,21 +2068,57 @@ pub fn font_for_book(b: &book::Book) -> Result<Vec<u8>, String> {
     typeset::font::load(book_family(b)?)
 }
 
-/// ブックの字が全部組める書体の家族(名前を引くのに使う)。ブックが標準の
-/// 書体を名指ししていればそれを先に(字が組めるなら、そのまま)
+/// The family that can set every letter the book prints: the book's default font when it can,
+/// else one for the scripts in the text. The text is that of the cells (as their number format
+/// shows it), the headers and footers, and the sheet names (`&A`); the text of the shapes has a
+/// family of its own ([`shape_family`]), so that it does not move the lines of the cells. A symbol the
+/// family lacks (the ▲ of a number format in a Latin face) takes the Japanese family this
+/// machine sets a document with no font in
 pub fn book_family(b: &book::Book) -> Result<&'static typeset::font::Family, String> {
-    let text: String = b
-        .sheets
-        .iter()
-        .flat_map(|s| {
-            s.cells.values().filter_map(|c| match &c.value {
-                book::Value::Text(t) => Some(t.as_str()),
-                _ => None,
-            }).chain(std::iter::once(s.name.as_str()))
-        })
-        .collect();
+    let mut ji: std::collections::BTreeSet<char> = Default::default();
+    let b = b.expanded();
+    for s in &b.sheets {
+        ji.extend(s.name.chars());
+        for c in s.cells.values() {
+            match (&c.value, &c.fmt.number_format) {
+                (_, Some(code)) if !code.is_ascii() => {
+                    ji.extend(book::format_value(&c.value, Some(code), b.date1904).chars());
+                }
+                (book::Value::Text(t), _) => ji.extend(t.chars()),
+                _ => {}
+            }
+        }
+        let hf = [&s.header, &s.footer, &s.header_even, &s.footer_even, &s.header_first, &s.footer_first];
+        ji.extend(hf.into_iter().flatten().flat_map(|t| t.chars()));
+    }
     let want = b.default_font.as_ref().map(|(n, _)| n.as_str()).filter(|n| !n.is_empty());
-    let (fam, _) = typeset::font::for_text(want, text.chars())?;
+    family_for(want, &ji)
+}
+
+/// The family for the letters of the shapes that the family of a run lacks; `None` when no sheet
+/// has text in a shape
+pub fn shape_family(b: &book::Book) -> Option<&'static typeset::font::Family> {
+    let ji: std::collections::BTreeSet<char> = b.sheets.iter()
+        .flat_map(|s| s.shapes.iter().chain(s.shapes_new.iter()))
+        .flat_map(|sp| sp.text.iter().flat_map(|t| t.chars()))
+        .filter(|c| *c != book::LINE_BREAK)
+        .collect();
+    if ji.is_empty() {
+        return None;
+    }
+    let want = b.default_font.as_ref().map(|(n, _)| n.as_str()).filter(|n| !n.is_empty());
+    family_for(want, &ji).ok()
+}
+
+fn family_for(want: Option<&str>, ji: &std::collections::BTreeSet<char>) -> Result<&'static typeset::font::Family, String> {
+    let (fam, _) = typeset::font::for_text(want, ji.iter().copied())?;
+    if !typeset::font::covers(fam, ji.iter().copied()) {
+        let (other, _) = typeset::font::for_text(None, "あ".chars().chain(ji.iter().copied()))?;
+        let lacks = |f: &typeset::font::Family| ji.iter().filter(|c| !typeset::font::covers(f, std::iter::once(**c))).count();
+        if lacks(other) < lacks(fam) {
+            return Ok(other);
+        }
+    }
     Ok(fam)
 }
 
