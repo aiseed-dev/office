@@ -110,11 +110,7 @@ impl Host for Calc {
     fn after_write(&mut self, si: usize, written: &[Pos]) {
         // 見出しを書いたら行を広げる(手で打ったときと同じ扱い)。
         // いま出ているシートのときだけ — 他のシートの行は触らない
-        if si == self.active {
-            for p in written {
-                self.fit_row_to_cellmark(*p);
-            }
-        }
+        let _ = (si, written);
     }
     fn wrote(&mut self, n: usize) {
         self.sync_input();

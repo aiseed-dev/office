@@ -961,35 +961,11 @@ impl Calc {
     /// (`edits` が増えた)のに記録が伸びていなければ、それが穴。
     /// この形なら Python の口が増えたとき註が自然に消え、**一覧を手で
     /// 保つ必要がない**(手で保つ表は必ず遅れて嘘になる)。
-    /// Puts marks round the selected text of the cell being edited (`**bold**`), or takes them off
-    /// again. True when it did so.
-    ///
-    /// Only where the file has no runs of rich text: a `.sheet.adoc` keeps the look of a part of
-    /// the text in the text itself, and a workbook without a name is saved as one unless another
-    /// kind is chosen. Formulas are left alone.
-    pub(crate) fn wrap_marks(&mut self, open: &str, close: &str) -> bool {
-        if self.keeps_rich_runs() || !(self.editing() || self.edit_armed) {
-            return false;
-        }
-        let sel = self.input.selection();
-        let text = self.input.text().to_string();
-        if sel.is_empty() || typeset::adoc::is_formula_cell(&text) {
-            return false;
-        }
-        let (at, rep, select) = typeset::cellmark::toggle_wrap(&text, sel, open, close);
-        self.input.move_to(at.start, false);
-        self.input.move_to(at.end, true);
-        self.input.insert(&rep);
-        // The text inside the marks is selected again, so that another mark can follow
-        self.input.move_to(select.start, false);
-        self.input.move_to(select.end, true);
-        true
-    }
-
-    /// Whether the file of the workbook can hold the look of a part of a cell's text as runs
-    /// (xlsx, ods). A `.sheet.adoc` holds marks in the text.
+    /// Whether the look of a part of a cell's text is held as runs (rich text). It is in every
+    /// workbook (xlsx, ods, `.sheet.adoc`, a workbook without a name) except a large table, which
+    /// has no look inside cells.
     pub(crate) fn keeps_rich_runs(&self) -> bool {
-        self.path.as_ref().is_some_and(|p| !p.to_string_lossy().to_lowercase().ends_with(".adoc"))
+        self.sheet().data.is_none()
     }
 
     pub fn run_cmd(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -1154,23 +1130,11 @@ impl Calc {
                 self.status = ui::t!("format_picked_up_painted").into();
             }
             // With a part of the text selected in the cell being edited, these buttons format that
-            // part: runs of rich text (see `fmt`), or marks in a text workbook. Otherwise the whole cell
-            "bold" => {
-                if !self.wrap_marks("**", "**") {
-                    self.fmt_toggle(|f| f.bold, |f, on| f.bold = on)
-                }
-            }
-            "italic" => {
-                if !self.wrap_marks("__", "__") {
-                    self.fmt_toggle(|f| f.italic, |f, on| f.italic = on)
-                }
-            }
+            // part: runs of rich text (see `fmt`), as in every workbook. Otherwise the whole cell
+            "bold" => self.fmt_toggle(|f| f.bold, |f, on| f.bold = on),
+            "italic" => self.fmt_toggle(|f| f.italic, |f, on| f.italic = on),
             "underline" => self.fmt_toggle(|f| f.underline, |f, on| f.underline = on),
-            "strikeout" => {
-                if !self.wrap_marks("[.line-through]##", "##") {
-                    self.fmt_toggle(|f| f.strike, |f, on| f.strike = on)
-                }
-            }
+            "strikeout" => self.fmt_toggle(|f| f.strike, |f, on| f.strike = on),
             // 縦の揃えと折り返し
             "top" => self.fmt_toggle(|f| f.valign == book::VAlign::Top, |f, on| f.valign = if on { book::VAlign::Top } else { book::VAlign::Bottom }),
             "middle" => self.fmt_toggle(|f| f.valign == book::VAlign::Middle, |f, on| f.valign = if on { book::VAlign::Middle } else { book::VAlign::Bottom }),
@@ -4629,7 +4593,6 @@ impl Calc {
                     n += 1;
                 }
             } else {
-                let named = self.book.named_styles.clone();
                 // A line of the default size takes the sheet's default height,
                 // the height `row_px` gives a row without one
                 let base = self.sheet().default_row_height.unwrap_or(book::DEFAULT_ROW_PT);
@@ -4642,17 +4605,7 @@ impl Calc {
                         if t.is_empty() {
                             continue;
                         }
-                        let md = typeset::cellmark::parse(&t);
-                        let scale = match &md {
-                            Some(l) if cell.fmt.wrap => {
-                                typeset::cellmark::wanted_height_pt(l, 15.0, &named) / 15.0
-                            }
-                            Some(l) => l
-                                .iter()
-                                .map(|x| typeset::cellmark::line_scale(x, &named))
-                                .fold(1.0, f32::max),
-                            None => 1.0,
-                        };
+                        let scale = 1.0f32;
                         let lines = if cell.fmt.wrap {
                             let size = crate::util::cell_font_px(cell.fmt.size_c, 1.0);
                             let w = self.col_px(c).max(8.0);

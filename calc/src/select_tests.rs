@@ -203,27 +203,30 @@ fn shift_arrows_select_text_as_soon_as_a_cell_is_open(cx: &mut gpui::TestAppCont
     });
 }
 
-/// A `.sheet.adoc` and a workbook without a name have no runs: the button puts marks in the
-/// text, so that the look is still there after saving and opening again
+/// Every workbook holds the look of a part of a cell's text as runs, a `.sheet.adoc` and a
+/// workbook without a name too; the text stays plain and the file keeps the look
 #[gpui::test]
-fn bold_on_a_part_of_the_text_stays_in_a_text_workbook(cx: &mut gpui::TestAppContext) {
-    for name in [Some("memo.sheet.adoc"), None] {
+fn bold_on_a_part_of_the_text_makes_runs_in_every_workbook(cx: &mut gpui::TestAppContext) {
+    for name in [Some("memo.sheet.adoc"), Some("memo.xlsx"), None] {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
             this.path = name.map(Into::into);
-            for (at, id, want) in [("A1", "bold", "abcd**ef**"), ("A2", "italic", "abcd__ef__"), ("A3", "strikeout", "abcd[.line-through]##ef##")] {
+            for (at, id) in [("A1", "bold"), ("A2", "italic"), ("A3", "strikeout")] {
                 this.cursor = p(at);
                 this.sync_input();
                 this.input = Editor::new("abcdef");
                 this.input.move_to(4, false);
                 this.input.move_to(6, true);
                 this.run_cmd(id, cx);
-                assert_eq!(this.input.text(), want);
+                assert_eq!(this.input.text(), "abcdef", "no marks in the text");
                 assert!(this.commit());
-                assert!(this.sheet().rich_runs.is_empty(), "the file could not hold them");
+                assert_eq!(this.sheet().rich_runs.get(&p(at)).map(|r| r.len()), Some(2), "{name:?} {id}");
             }
             let (back, _) = typeset::book_adoc::parse(&typeset::book_adoc::write(&this.book)).unwrap();
-            assert_eq!(back.sheets[0].get(p("A1")).unwrap().value.display(), "abcd**ef**");
+            assert_eq!(back.sheets[0].get(p("A1")).unwrap().value.display(), "abcdef");
+            assert_eq!(back.sheets[0].rich_runs[&p("A1")][1].bold, Some(true));
+            assert_eq!(back.sheets[0].rich_runs[&p("A2")][1].italic, Some(true));
+            assert_eq!(back.sheets[0].rich_runs[&p("A3")][1].strike, Some(true));
         });
     }
 }

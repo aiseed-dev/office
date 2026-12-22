@@ -2024,14 +2024,7 @@ impl Render for Calc {
                         _ => continue,
                     };
                     let t1 = t.replace('\n', " ");
-                    // マークダウンとして描くセルは、印を外した後の長さで幅を測る
-                    // (`**太字**` の 4 文字ぶん広く見積もらない)。カーソルの
-                    // セルは打ち直せるように生の文字のまま
-                    let md = typeset::cellmark::parse(&t1);
-                    let measured = match &md {
-                        Some(l) => typeset::cellmark::plain(l),
-                        None => t1.clone(),
-                    };
+                    let measured = t1.clone();
                     let size = cell_font_px(f.size_c, self.zoom);
                     // Real font metrics; 6 px for the padding of the overlay
                     let need = self.text_width(window, f, &measured) + 6.0;
@@ -2161,10 +2154,7 @@ impl Render for Calc {
                             d = d.font_family(fam);
                         }
                     }
-                    spill_texts.push(match md {
-                        Some(l) => d.child(md_body(&l, self.zoom, false, &self.book.named_styles)),
-                        None => d.child(SharedString::from(t1)),
-                    });
+                    spill_texts.push(d.child(SharedString::from(t1)));
                 }
                 y += rh;
             }
@@ -2833,14 +2823,6 @@ impl Render for Calc {
                 {
                     // Rich text: each run in its own look on top of the cell's
                     row = row.child(d.child(self.rich_body(rs, f.wrap)));
-                } else if let Some(md) = (!sel && !is_num && !is_err)
-                    .then(|| typeset::cellmark::parse(&shown))
-                    .flatten()
-                {
-                    // 文字列のセルはマークダウンとして描く(セルが持つのは平文の
-                    // まま — だからセルの中の一部だけを太字にする編集 UI が要らない)。
-                    // 選んでいる間は生の文字を見せる(打ち直せるように)
-                    row = row.child(d.child(md_body(&md, self.zoom, f.wrap, &self.book.named_styles)));
                 } else if f.wrap && !shown.is_empty() && !f.rtl_text {
                     // Wrapped text: broken and stepped as on paper
                     let blk = self.wrap_block(window, &f, &shown, self.col_px(c) - 4.0 * self.zoom, is_num);
@@ -6262,69 +6244,6 @@ impl Calc {
     }
 }
 
-/// マークダウンとして読んだセルの中身を描く。
-/// **セルが持つのは平文のまま** — ここは見せ方だけ(typeset::cellmark の口上を参照)。
-/// 一行なら横に並べ、複数行(見出し・箇条書き)なら縦に積む。
-pub(crate) fn md_body(
-    lines: &[typeset::cellmark::Line],
-    zoom: f32,
-    wrap: bool,
-    named: &[(String, Option<u32>, book::CellFormat)],
-) -> gpui::AnyElement {
-    use gpui::prelude::*;
-    use typeset::cellmark::Block;
-    let mut col = div().flex().flex_col().items_start();
-    for l in lines {
-        let mut line = div().flex().flex_row().items_baseline();
-        if wrap {
-            line = line.flex_wrap();
-        }
-        match l.block {
-            // 見出しの大きさは cellmark::HEADINGS が正(行の高さも同じ表を見る)
-            Block::Heading(n) => {
-                if let Some(h) = typeset::cellmark::heading_of(named, n) {
-                    line = line.text_size(px(zoom * 12.5 * h.scale));
-                    if h.bold {
-                        line = line.font_weight(gpui::FontWeight::BOLD);
-                    }
-                }
-            }
-            Block::Bullet(depth) => {
-                line = line.pl(px(zoom * 8.0 * depth as f32)).child(
-                    div().flex_none().pr_1().child(SharedString::from("・")),
-                );
-            }
-            Block::Ordered(n) => {
-                line = line.child(
-                    div().flex_none().pr_1().child(SharedString::from(format!("{n}."))),
-                );
-            }
-            Block::Para => {}
-        }
-        for sp in &l.spans {
-            let mut t = div().flex_none();
-            if sp.bold {
-                t = t.font_weight(gpui::FontWeight::BOLD);
-            }
-            if sp.italic {
-                t = t.italic();
-            }
-            if sp.strike {
-                t = t.line_through();
-            }
-            if sp.mono {
-                t = t.font_family(SharedString::from("monospace"));
-            }
-            if sp.link.is_some() {
-                // リンクは本家と同じ青の下線(Ctrl+クリックで開くのはセルの仕事)
-                t = t.text_color(rgb(0x1F4E79)).underline();
-            }
-            line = line.child(t.child(SharedString::from(sp.text.clone())));
-        }
-        col = col.child(line);
-    }
-    col.into_any_element()
-}
 
 /// **図形を画面に出すのに、どちらの描き手を使うか。**
 ///
