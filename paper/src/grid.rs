@@ -3381,6 +3381,18 @@ fn draw_sheet(
 /// (2026-08-29 発注者「gpui を使うか vello を使うかはテストをして
 /// 決めていけばいい」)。形を作る所を1本にしておかないと、紙と画面で
 /// 図形の形が食い違います — 角丸が紙だけ四角だったのがその例です。
+/// A piece of a line that has one look (a run, or the part of it on this line)
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeTextSeg {
+    /// Where the piece starts in the text of the shape (bytes) and its text
+    pub byte0: usize,
+    pub text: String,
+    /// Left edge from the left edge of the shape, and the width the layout counted
+    pub x_mm: f32,
+    pub w_mm: f32,
+    pub look: book::RunLook,
+}
+
 /// One line of the text of a shape, as the paper sets it (`zukei`). Positions are in mm from
 /// the top left corner of the shape.
 #[derive(Debug, Clone, PartialEq)]
@@ -3393,28 +3405,37 @@ pub struct ShapeTextLine {
     pub x_mm: f32,
     pub base_mm: f32,
     pub w_mm: f32,
+    /// The top of the line (down from the top of the shape) and its height
+    pub top_mm: f32,
+    pub h_mm: f32,
+    /// The pieces with one look each, left to right
+    pub segs: Vec<ShapeTextSeg>,
 }
 
-/// The lines of the text of a shape and the height of a line, for the caret and the pointer of
-/// the editor. The drawing uses the same lines, so they cannot differ.
+/// The lines of the text of a shape, for drawing it and for the caret and the pointer of
+/// the editor. The drawing uses the same lines, so they cannot differ. The width of a letter
+/// that [`Self::caret`], [`Self::x_in`] and [`Self::byte_at`] take is `w(look, char)` in mm: the
+/// layout itself counts [`Self::approx`], the caret may use the advances of the face
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeTextLayout {
     pub lines: Vec<ShapeTextLine>,
+    /// The height of a line of the shape's own size, and that size (pt)
     pub line_mm: f32,
     pub pt: f32,
 }
 
+/// The width of a letter in mm
+pub type Adv<'a> = &'a dyn Fn(&book::RunLook, char) -> f32;
+
 impl ShapeTextLayout {
-    /// The widths the paper wraps and aligns with (half-width 0.55 em, full-width 1 em); the
-    /// caret may use the widths of the face instead, which the letters are drawn with
-    pub fn approx(&self) -> impl Fn(char) -> f32 {
-        let pt = self.pt;
-        move |c: char| if c.is_ascii() { 0.55 } else { 1.0 } * pt * 25.4 / 72.0
+    /// The widths the paper wraps and aligns with (half-width 0.55 em, full-width 1 em)
+    pub fn approx(&self) -> impl Fn(&book::RunLook, char) -> f32 {
+        move |l: &book::RunLook, c: char| (if c.is_ascii() { 0.55 } else { 1.0 }) * l.size_pt * 25.4 / 72.0
     }
 
     /// The line the byte `at` is on (a position at a wrap belongs to the line after it, as in the body
-    /// text), and the distance from the left edge of the shape to it. `w` gives the width of a letter
-    pub fn caret(&self, at: usize, w: &dyn Fn(char) -> f32) -> Option<(usize, f32)> {
+    /// text), and the distance from the left edge of the shape to it
+    pub fn caret(&self, at: usize, w: Adv) -> Option<(usize, f32)> {
         let k = self.lines.iter().rposition(|l| l.byte0 <= at)?;
         let l = &self.lines[k];
         // A position at the end of a wrapped line belongs to the line after it, unless it is the last
@@ -3425,23 +3446,35 @@ impl ShapeTextLayout {
 
     /// The distance from the left edge of the shape to the byte `at` of line `k` (a byte
     /// outside the line is taken to its nearest end)
-    pub fn x_in(&self, k: usize, at: usize, w: &dyn Fn(char) -> f32) -> f32 {
+    pub fn x_in(&self, k: usize, at: usize, w: Adv) -> f32 {
         let Some(l) = self.lines.get(k) else { return 0.0 };
-        let n = at.saturating_sub(l.byte0).min(l.text.len());
-        let before: f32 = l.text.get(..n).unwrap_or("").chars().map(w).sum();
-        l.x_mm + before
+        let mut x = l.x_mm;
+        for sg in &l.segs {
+            x = sg.x_mm;
+            if at <= sg.byte0 {
+                return x;
+            }
+            let n = (at - sg.byte0).min(sg.text.len());
+            if n < sg.text.len() {
+                return x + sg.text.get(..n).unwrap_or("").chars().map(|c| w(&sg.look, c)).sum::<f32>();
+            }
+            x += sg.text.chars().map(|c| w(&sg.look, c)).sum::<f32>();
+        }
+        x
     }
 
     /// The byte of the text that stands at `x_mm` (from the left edge of the shape) on line `k`
-    pub fn byte_at(&self, k: usize, x_mm: f32, w: &dyn Fn(char) -> f32) -> usize {
+    pub fn byte_at(&self, k: usize, x_mm: f32, w: Adv) -> usize {
         let Some(l) = self.lines.get(k) else { return 0 };
-        let mut x = l.x_mm;
-        for (i, c) in l.text.char_indices() {
-            let cw = w(c);
-            if x_mm < x + cw / 2.0 {
-                return l.byte0 + i;
+        for sg in &l.segs {
+            let mut x = sg.x_mm;
+            for (i, c) in sg.text.char_indices() {
+                let cw = w(&sg.look, c);
+                if x_mm < x + cw / 2.0 {
+                    return sg.byte0 + i;
+                }
+                x += cw;
             }
-            x += cw;
         }
         // The end of a wrapped line is in front of the space it keeps, so that the caret does not
         // jump to the next line
@@ -3455,61 +3488,158 @@ impl ShapeTextLayout {
 
     /// The line that stands at `y_mm` (from the top of the shape); the nearest one outside
     pub fn line_at(&self, y_mm: f32) -> usize {
-        let Some(first) = self.lines.first() else { return 0 };
-        let top = first.base_mm - self.line_mm * 0.8;
-        (((y_mm - top) / self.line_mm).floor().max(0.0) as usize).min(self.lines.len() - 1)
+        for (k, l) in self.lines.iter().enumerate() {
+            if y_mm < l.top_mm + l.h_mm {
+                return k;
+            }
+        }
+        self.lines.len().saturating_sub(1)
+    }
+
+    /// The rectangles (x, y, width, height, from the top left corner of the shape) of the bytes
+    /// `from..to`, one for each line they touch: the selection
+    pub fn range_rects(&self, from: usize, to: usize, w: Adv) -> Vec<[f32; 4]> {
+        let mut out = Vec::new();
+        for (k, l) in self.lines.iter().enumerate() {
+            let (a, b) = (from.max(l.byte0), to.min(l.byte0 + l.text.len()));
+            if a < b {
+                let (x0, x1) = (self.x_in(k, a, w), self.x_in(k, b, w));
+                out.push([x0, l.top_mm, (x1 - x0).max(0.8), l.h_mm]);
+            }
+        }
+        out
     }
 }
 
 /// How the horizontal text of a shape is set: wrapped at the box, in lines of the height the box
-/// or the face says, placed by the vertical anchor and the alignment (ECMA-376 20.1.2.1.1
-/// a:bodyPr). `w` and `h` are the size of the box in mm and `scale` the size of the letters
+/// or the face says, placed by the vertical anchor and the alignment of each paragraph
+/// (ECMA-376 20.1.2.1.1 a:bodyPr, 21.1.2.2.7 a:pPr). The paragraphs with runs the shape holds
+/// (`SheetShape::paras`) are laid out when they spell `t`, each run with its own size, face and
+/// look; otherwise `t` is set in the look of the whole shape. `w` and `h` are the size of the
+/// box in mm and `scale` the size of the letters
 pub fn shape_text_layout(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: f32) -> ShapeTextLayout {
-    let pt = sp.text_fmt.size_pt.unwrap_or(11.0) * scale;
-    let (il, ir, it, ib) = sp.text_fmt.ins_mm;
+    let tf = &sp.text_fmt;
+    let pt = tf.size_pt.unwrap_or(11.0) * scale;
+    let (il, ir, it, ib) = tf.ins_mm;
     let naka = (w - il - ir).max(pt * 25.4 / 72.0);
-    // A half-width letter is 0.55 em wide, a full-width one (also U+3000) 1 em
-    let hitotsu = |c: char| if c.is_ascii() { 0.55 } else { 1.0 } * pt * 25.4 / 72.0;
-    // The break rule of a cell (`typeset::cellalign::break_lines`): a Latin word that does not fit
-    // moves down whole, a space that does not fit stays at the end of its line
-    let mut gyou: Vec<(usize, String)> = Vec::new();
-    let mut at = 0usize;
-    for l in typeset::cellalign::break_lines(t, naka, hitotsu) {
-        let n = l.text.len();
-        gyou.push((at, l.text));
-        at += n;
-        if l.last {
-            at += 1; // the line break that ends the paragraph
-        }
-    }
-    let em = typeset::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
-    let takasa = match sp.text_fmt.line_pt {
-        Some(v) => v * scale * 25.4 / 72.0,
-        None => pt * 25.4 / 72.0 * em,
+    let paras = match sp.rich() {
+        Some(p) if book::paras_text(p) == t => p.to_vec(),
+        _ => book::plain_paras(t),
     };
-    let block = takasa * gyou.len() as f32;
+    let em = typeset::font::okuri_em(tf.font.as_deref()).unwrap_or(1.25);
+    let agari = typeset::font::agari_em(tf.font.as_deref()).filter(|e| *e > 0.0 && *e <= em).unwrap_or(0.9);
+    let mm = |pt: f32| pt * 25.4 / 72.0;
+    let hitotsu = |l: &book::RunLook, c: char| (if c.is_ascii() { 0.55 } else { 1.0 }) * mm(l.size_pt * scale);
+    struct Ch {
+        c: char,
+        run: usize,
+        byte: usize,
+        w: f32,
+    }
+    let mut lines: Vec<ShapeTextLine> = Vec::new();
+    let mut at = 0usize;
+    for para in &paras {
+        let mut looks: Vec<book::RunLook> = para.runs.iter().map(|r| book::RunLook::of(tf, r)).collect();
+        if looks.is_empty() {
+            looks.push(book::RunLook::of(tf, &book::RichRun::default()));
+        }
+        let mut chars: Vec<Ch> = Vec::new();
+        let mut byte = at;
+        for (ri, r) in para.runs.iter().enumerate() {
+            for c in r.text.chars() {
+                chars.push(Ch { c, run: ri, byte, w: hitotsu(&looks[ri], c) });
+                byte += c.len_utf8();
+            }
+        }
+        // The break rule of a cell (`typeset::cellalign::break_lines`): a Latin word that does not
+        // fit moves down whole, a space that does not fit stays at the end of its line
+        let mut parts: Vec<Vec<usize>> = Vec::new();
+        let (mut cur, mut x): (Vec<usize>, f32) = (Vec::new(), 0.0);
+        let plain = |c: char| c.is_ascii() && !c.is_whitespace();
+        for i in 0..chars.len() {
+            let (c, cw) = (chars[i].c, chars[i].w);
+            if c == ' ' && x + cw > naka {
+                cur.push(i);
+                x += cw;
+                continue;
+            }
+            if !cur.is_empty() && x + cw > naka {
+                let mut tail: Vec<usize> = Vec::new();
+                if plain(c) && cur.last().is_some_and(|&j| plain(chars[j].c)) {
+                    let start = cur.iter().rposition(|&j| !(plain(chars[j].c) && chars[j].c != '-')).map_or(0, |i| i + 1);
+                    if start > 0 {
+                        tail = cur.split_off(start);
+                    }
+                }
+                parts.push(std::mem::take(&mut cur));
+                x = tail.iter().map(|&j| chars[j].w).sum();
+                cur = tail;
+            }
+            cur.push(i);
+            x += cw;
+        }
+        parts.push(cur);
+        let (align, _) = sp.para_look(para);
+        let mut first = true;
+        for part in parts {
+            let byte0 = part.first().map_or(at, |&i| chars[i].byte);
+            let text: String = part.iter().map(|&i| chars[i].c).collect();
+            let haba: f32 = part.iter().map(|&i| chars[i].w).sum();
+            let x0 = match align {
+                book::HAlign::Center => il + (w - il - ir - haba) / 2.0,
+                book::HAlign::Right => w - ir - haba,
+                _ => il,
+            };
+            let _ = &mut first;
+            // pieces of one run
+            let mut segs: Vec<ShapeTextSeg> = Vec::new();
+            let mut x = x0;
+            let mut j = 0;
+            while j < part.len() {
+                let run = chars[part[j]].run;
+                let mut k = j;
+                while k < part.len() && chars[part[k]].run == run {
+                    k += 1;
+                }
+                let st: String = part[j..k].iter().map(|&i| chars[i].c).collect();
+                let sw: f32 = part[j..k].iter().map(|&i| chars[i].w).sum();
+                segs.push(ShapeTextSeg { byte0: chars[part[j]].byte, text: st, x_mm: x, w_mm: sw, look: looks[run].clone() });
+                x += sw;
+                j = k;
+            }
+            let big = part.iter().map(|&i| looks[chars[i].run].size_pt).fold(0.0f32, f32::max);
+            let big = if part.is_empty() { looks[0].size_pt } else { big } * scale;
+            let h_line = match tf.line_pt {
+                Some(v) => v * scale * 25.4 / 72.0,
+                None => mm(big) * em,
+            };
+            lines.push(ShapeTextLine {
+                byte0,
+                text,
+                x_mm: x0,
+                base_mm: mm(big) * agari,
+                w_mm: haba,
+                top_mm: 0.0,
+                h_mm: h_line,
+                segs,
+            });
+        }
+        at += para.text().len() + 1;
+    }
+    let block: f32 = lines.iter().map(|l| l.h_mm).sum();
     let aki = (h - it - ib - block).max(0.0);
-    let ue = match sp.text_fmt.anchor {
+    let ue = match tf.anchor {
         book::TextAnchor::Top => 0.0,
         book::TextAnchor::Middle => aki / 2.0,
         book::TextAnchor::Bottom => aki,
     };
-    let agari = typeset::font::agari_em(sp.text_fmt.font.as_deref())
-        .filter(|e| *e > 0.0 && *e <= em)
-        .unwrap_or(0.9);
-    let mut base = it + ue + pt * 25.4 / 72.0 * agari;
-    let mut lines = Vec::new();
-    for (byte0, text) in gyou {
-        let haba: f32 = text.chars().map(hitotsu).sum();
-        let x_mm = match sp.text_fmt.align {
-            book::HAlign::Center => il + (w - il - ir - haba) / 2.0,
-            book::HAlign::Right => w - ir - haba,
-            _ => il,
-        };
-        lines.push(ShapeTextLine { byte0, text, x_mm, base_mm: base, w_mm: haba });
-        base += takasa;
+    let mut y = it + ue;
+    for l in &mut lines {
+        l.top_mm = y;
+        l.base_mm += y;
+        y += l.h_mm;
     }
-    ShapeTextLayout { lines, line_mm: takasa, pt }
+    ShapeTextLayout { line_mm: mm(pt) * em, lines, pt }
 }
 
 fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fonts: &[String]) {
@@ -4000,7 +4130,18 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 .map(|k| k as u8)
                 .unwrap_or(0);
             for g in &lay.lines {
-                l1.text_font(&g.text, pt, x + g.x_mm, y_top - g.base_mm, iro, sp.text_fmt.bold, fno);
+                for sg in &g.segs {
+                    let (rpt, c) = (sg.look.size_pt * scale, sg.look.color.as_deref().and_then(hex_rgb).unwrap_or(iro));
+                    let f = sg.look.font.as_deref()
+                        .and_then(|n| fonts.iter().position(|x| x == n))
+                        .map(|k| k as u8)
+                        .unwrap_or(fno);
+                    if sg.text.trim_end_matches(' ').is_empty() && !sg.look.underline {
+                        continue;
+                    }
+                    l1.text_kazari(&sg.text, rpt, x + sg.x_mm, y_top - g.base_mm, c, sg.look.bold, f, sg.w_mm,
+                                   sg.look.underline, sg.look.strike, 0.0, sg.look.italic);
+                }
             }
         }
 }
@@ -6076,5 +6217,40 @@ mod shape_text_tests {
         assert!(l.lines[0].x_mm < c.lines[0].x_mm && c.lines[0].x_mm < r.lines[0].x_mm);
         let (il, ir) = (2.54, 2.54);
         assert!((c.lines[0].x_mm - (il + (30.0 - il - ir - c.lines[0].w_mm) / 2.0)).abs() < 1e-3);
+    }
+
+    /// Runs and paragraphs are laid out each in its own look: a larger run makes a taller line,
+    /// a paragraph has its own alignment, and the caret places, the selection rectangles and the
+    /// hit test follow the runs
+    #[test]
+    fn runs_and_paragraphs_of_a_shape_are_laid_out_each_in_its_own_look() {
+        let mut sp = book::SheetShape { kind: "rect".into(), ..Default::default() };
+        let run = |t: &str, pt: Option<f32>, bold: Option<bool>| book::RichRun { text: t.into(), size_pt: pt, bold, ..Default::default() };
+        sp.set_paras(vec![
+            book::ShapePara { runs: vec![run("ab", None, None), run("CD", Some(24.0), Some(true))], ..Default::default() },
+            book::ShapePara { runs: vec![run("xy", None, None)], align: Some(book::HAlign::Right), ..Default::default() },
+        ]);
+        let text = sp.text.clone().unwrap();
+        let lay = shape_text_layout(&sp, &text, 60.0, 40.0, 1.0);
+        assert_eq!(lay.lines.len(), 2);
+        let l0 = &lay.lines[0];
+        assert_eq!(l0.segs.len(), 2);
+        assert!(!l0.segs[0].look.bold && l0.segs[1].look.bold && l0.segs[1].look.size_pt == 24.0);
+        assert_eq!(l0.segs[1].byte0, 2);
+        let plain = shape_text_layout(&book::SheetShape::default(), "ab\nxy", 60.0, 40.0, 1.0);
+        assert!(l0.h_mm > plain.lines[0].h_mm, "the larger run makes the line taller");
+        // the second paragraph is right-aligned, the first is not
+        assert!(lay.lines[1].x_mm > l0.x_mm + 10.0);
+        // caret places and hit test over the runs
+        let w = lay.approx();
+        for at in 0..=text.len() {
+            let (k, x) = lay.caret(at, &w).unwrap();
+            assert_eq!(lay.byte_at(k, x + 0.01, &w), at, "at {at}");
+        }
+        // the selection of "bC" is one rectangle that starts inside the first run and ends in the second
+        let r = lay.range_rects(1, 3, &w);
+        assert_eq!(r.len(), 1);
+        assert!(r[0][0] > l0.segs[0].x_mm && r[0][0] + r[0][2] > l0.segs[1].x_mm);
+        assert_eq!(lay.line_at(lay.lines[1].top_mm + 0.1), 1);
     }
 }

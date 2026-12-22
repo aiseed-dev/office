@@ -3348,11 +3348,11 @@ impl PageSource {
     }
 
     /// The number in [`Self::font_names`] of the face the paper draws the text of a shape in
-    pub fn shape_face(&self, look: &book::SheetShape, text: &str) -> usize {
-        let name = look.text_fmt.font.clone().or_else(|| shape_default_face(&self.doc, text));
+    pub fn shape_face(&self, font: Option<&str>, bold: bool, italic: bool, text: &str) -> usize {
+        let name = font.map(str::to_string).or_else(|| shape_default_face(&self.doc, text));
         let Some(n) = name else { return 0 };
         let balance = self.doc.balance_sbcs;
-        let resolved = face_pick(&n, look.text_fmt.bold, false, balance).map(|(_, r, _)| r).unwrap_or(n);
+        let resolved = face_pick(&n, bold, italic, balance).map(|(_, r, _)| r).unwrap_or(n);
         self.font_names().iter().position(|x| *x == resolved).unwrap_or(0)
     }
 
@@ -3472,6 +3472,17 @@ fn leaves_of(
             .clone()
     };
     for sh in &mut shapes {
+        if let (Some(text), Some(paras)) = (sh.look.text.clone(), sh.look.paras.as_mut()) {
+            // each run is drawn in the face of its own name and weight
+            let dflt = shape_default_face(d, &text);
+            let tf = sh.look.text_fmt.clone();
+            for r in paras.iter_mut().flat_map(|p| p.runs.iter_mut()) {
+                let l = book::RunLook::of(&tf, r);
+                if let Some(n) = l.font.or_else(|| dflt.clone()) {
+                    r.font = Some(named(&n, l.bold, l.italic));
+                }
+            }
+        }
         if let Some(text) = sh.look.text.as_deref() {
             let dflt = shape_default_face(d, text);
             let tf = &mut sh.look.text_fmt;
@@ -4602,6 +4613,38 @@ fn shape_faces(d: &typeset::Document) -> Vec<(String, bool, bool)> {
                     out.push(k);
                 }
             }
+        }
+    }
+    // The shapes the editor made, with the faces of their runs
+    for sp in &d.shapes {
+        let Some(text) = sp.look.text.as_deref() else { continue };
+        for (font, bold, italic) in shape_run_faces(d, &sp.look, text) {
+            let k = (font, bold, italic);
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        }
+    }
+    out
+}
+
+/// The faces (name, bold, italic) the runs of an editor shape ask for
+fn shape_run_faces(d: &typeset::Document, look: &book::SheetShape, text: &str) -> Vec<(String, bool, bool)> {
+    let paras = match look.rich() {
+        Some(p) => p.to_vec(),
+        None => book::plain_paras(text),
+    };
+    let dflt = shape_default_face(d, text);
+    let mut out = Vec::new();
+    for r in paras.iter().flat_map(|p| p.runs.iter()) {
+        let l = book::RunLook::of(&look.text_fmt, r);
+        if let Some(n) = l.font.or_else(|| dflt.clone()) {
+            out.push((n, l.bold, l.italic));
+        }
+    }
+    if out.is_empty() {
+        if let Some(n) = look.text_fmt.font.clone().or(dflt) {
+            out.push((n, look.text_fmt.bold, false));
         }
     }
     out

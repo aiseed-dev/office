@@ -170,16 +170,47 @@ impl Writer {
 
     /// The width of a letter as the paper draws it: the advance of the face of the page, and the
     /// width the layout counts with when the face has no glyph for it
-    fn shape_adv<'a>(&'a self, lay: &paper::grid::ShapeTextLayout) -> Box<dyn Fn(char) -> f32 + 'a> {
-        let pt = lay.pt;
+    fn shape_adv<'a>(&'a self, lay: &paper::grid::ShapeTextLayout) -> Box<dyn Fn(&book::RunLook, char) -> f32 + 'a> {
+        let _ = lay;
         let faces = self.pic_faces.as_ref();
-        let face = match (self.shape_look(), self.page_src.as_ref()) {
-            (Some(l), Some(src)) => src.shape_face(&l, self.shape_ed.text()),
-            _ => 0,
-        };
-        Box::new(move |c: char| {
+        let src = self.page_src.as_ref();
+        let text = self.shape_ed.text().to_string();
+        let memo = std::cell::RefCell::new(std::collections::HashMap::<(Option<String>, bool, bool), usize>::new());
+        Box::new(move |l: &book::RunLook, c: char| {
+            let face = *memo
+                .borrow_mut()
+                .entry((l.font.clone(), l.bold, l.italic))
+                .or_insert_with(|| src.map_or(0, |s| s.shape_face(l.font.as_deref(), l.bold, l.italic, &text)));
             let em = faces.and_then(|f| f.advance_em(face, c)).unwrap_or(if c.is_ascii() { 0.55 } else { 1.0 });
-            em * pt * 25.4 / 72.0
+            em * l.size_pt * 25.4 / 72.0
+        })
+    }
+
+    /// The colour (RRGGBB) of the caret in a shape: the colour of the letter it stands in, or
+    /// black or white by the fill behind it when the text names none
+    pub(crate) fn shape_caret_rgb(&self) -> Option<u32> {
+        let look = self.shape_look()?;
+        let g = self.shape_text_geom()?;
+        let at = self.shape_ed.cursor();
+        let (k, _) = g.lay.caret(at, &*self.shape_adv(&g.lay))?;
+        let l = &g.lay.lines[k];
+        let named = l
+            .segs
+            .iter()
+            .find(|s| at > s.byte0 && at <= s.byte0 + s.text.len())
+            .or(l.segs.first())
+            .and_then(|s| s.look.color.clone())
+            .or(look.text_fmt.color.clone());
+        if let Some(c) = named.and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok()) {
+            return Some(c);
+        }
+        let fill = look.fill.as_deref().and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok());
+        Some(match fill {
+            Some(f) => {
+                let lum = 0.299 * ((f >> 16) & 255) as f32 + 0.587 * ((f >> 8) & 255) as f32 + 0.114 * (f & 255) as f32;
+                if lum < 140.0 { 0xFFFFFF } else { 0x000000 }
+            }
+            None => 0x000000,
         })
     }
 
@@ -188,7 +219,10 @@ impl Writer {
     pub(crate) fn shape_caret_xy(&self) -> Option<(f32, f32, f32)> {
         let g = self.shape_text_geom()?;
         let (k, x) = g.lay.caret(self.shape_ed.cursor(), &*self.shape_adv(&g.lay))?;
-        Some((g.rect[0] + x, g.rect[1] + g.lay.lines[k].base_mm, g.lay.pt))
+        let l = &g.lay.lines[k];
+        let at = self.shape_ed.cursor();
+        let pt = l.segs.iter().find(|s| at > s.byte0 && at <= s.byte0 + s.text.len()).or(l.segs.first()).map_or(g.lay.pt, |s| s.look.size_pt);
+        Some((g.rect[0] + x, g.rect[1] + l.base_mm, pt))
     }
 
     /// The rectangles (mm on the roll) of the selected part of the text of a shape, one for each line
@@ -203,15 +237,11 @@ impl Writer {
 
     fn shape_range_rects(&self, sel: std::ops::Range<usize>) -> Vec<[f32; 4]> {
         let Some(g) = self.shape_text_geom().filter(|_| !sel.is_empty()) else { return Vec::new() };
-        let mut out = Vec::new();
-        for (k, l) in g.lay.lines.iter().enumerate() {
-            let (a, b) = (sel.start.max(l.byte0), sel.end.min(l.byte0 + l.text.len()));
-            if a < b || (sel.start <= l.byte0 && sel.end > l.byte0 + l.text.len() && l.text.is_empty()) {
-                let (x0, x1) = (g.lay.x_in(k, a, &*self.shape_adv(&g.lay)), g.lay.x_in(k, b, &*self.shape_adv(&g.lay)));
-                out.push([g.rect[0] + x0, g.rect[1] + l.base_mm - g.lay.line_mm * 0.8, (x1 - x0).max(0.8), g.lay.line_mm]);
-            }
-        }
-        out
+        g.lay
+            .range_rects(sel.start, sel.end, &*self.shape_adv(&g.lay))
+            .into_iter()
+            .map(|[x, y, w, h]| [g.rect[0] + x, g.rect[1] + y, w, h])
+            .collect()
     }
 
     /// The byte of the typed text at a point of the roll (mm); `None` when the point is not

@@ -1408,7 +1408,7 @@ impl Render for Writer {
                 .left(px(cx_mm * pxmm))
                 .top(px(cy_mm * pxmm - sz * if pics { CARET_TOP_PIC } else { CARET_TOP }))
                 .w(px(1.5)).h(px(sz * if pics { CARET_H_PIC } else { CARET_H }))
-                .bg(crate::dk::lc(0x165E83)));
+                .bg(match self.shape_caret_rgb() { Some(c) => gpui::rgb(c).into(), None => crate::dk::lc(0x165E83) }));
         }
 
         // **ページに貼り付く図形**(2026-08-30)。calc と同じ SVG の道です —
