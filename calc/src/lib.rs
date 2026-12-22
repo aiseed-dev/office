@@ -60,6 +60,7 @@ mod chartgal;
 /// 受け口(JSON 1行)。捌き手の本体は ops::handle
 pub mod rpc;
 mod cmds;
+mod autosum;
 mod dlg;
 mod panels;
 mod sidebar;

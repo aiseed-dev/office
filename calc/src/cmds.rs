@@ -189,7 +189,7 @@ impl Calc {
     /// 範囲の呼び名(1セルなら G4、広ければ G4:H8)。埋めの報せは
     /// **数ではなく場所を言う** — 「4 セル」だけでは、5つ選んだ人が
     /// 1つ漏れたと読む(発注者 2026-08-14。元のセルは数えないため)
-    fn range_label(a: Pos, b: Pos) -> String {
+    pub(crate) fn range_label(a: Pos, b: Pos) -> String {
         if a == b { a.a1() } else { format!("{}:{}", a.a1(), b.a1()) }
     }
 
@@ -4295,63 +4295,7 @@ impl Calc {
                 self.pick_kind = "fn-cat-pick";
                 self.pick = Some((items, at));
             }
-            f @ ("sum" | "average" | "count" | "max" | "min") => {
-                let name = f.to_uppercase();
-                // 範囲を選んでいれば、その下(横1行なら右)に式を置く
-                if self.anchor.is_some() {
-                    let (a, b) = self.sel_rect();
-                    if a != b {
-                        self.commit();
-                        self.checkpoint();
-                        let mut dests: Vec<Pos> = Vec::new();
-                        if a.row == b.row {
-                            let d = Pos::new(a.row, b.col + 1);
-                            let text = format!("={name}({}:{})", a.a1(), b.a1());
-                            self.book.sheets[self.active].set(d, Cell::input(&text));
-                            dests.push(d);
-                        } else {
-                            for c in a.col..=b.col {
-                                let d = Pos::new(b.row + 1, c);
-                                let text = format!(
-                                    "={name}({}:{})",
-                                    Pos::new(a.row, c).a1(),
-                                    Pos::new(b.row, c).a1()
-                                );
-                                self.book.sheets[self.active].set(d, Cell::input(&text));
-                                dests.push(d);
-                            }
-                        }
-                        recalc_book(&mut self.book, self.active);
-                        self.dirty = true;
-                        self.anchor = None;
-                        self.cursor = dests[0];
-                        self.sync_input();
-                        let (d0, d1) = (dests[0], *dests.last().unwrap());
-                        self.status = ui::tf!(
-                            "formula_placed",
-                            name,
-                            Self::range_label(a, b),
-                            Self::range_label(d0, d1)
-                        )
-                        .into();
-                        return;
-                    }
-                }
-                // 1セルだけなら、上の連続した数値をまとめる(表計算の当たり前の動き)
-                let (r, c) = (self.cursor.row, self.cursor.col);
-                let mut top = r;
-                while top > 0 && self.sheet().get(Pos::new(top - 1, c))
-                    .map(|x| matches!(x.value, Value::Number(_)) || x.formula.is_some())
-                    .unwrap_or(false) { top -= 1 }
-                let text = if top < r {
-                    format!("={name}({}:{})", Pos::new(top, c).a1(), Pos::new(r - 1, c).a1())
-                } else {
-                    format!("={name}()")
-                };
-                self.input = Editor::new(&text);
-                self.commit();
-                self.sync_input();
-            }
+            f @ ("sum" | "average" | "count" | "max" | "min") => self.auto_sum(&f.to_uppercase()),
             // **A macro the user added to the ribbon** (an `officework.ribbon` entry
             // of the binder). An id that is not in the static table comes only
             // through here: one entry, one button (2026-08-16)

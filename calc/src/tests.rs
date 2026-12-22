@@ -9397,6 +9397,7 @@ mod manual_promises_tests {
             // 縦2列 → それぞれの列の下に
             this.anchor = Some(Pos::new(0, 0));
             this.cursor = Pos::new(2, 1);
+            this.sync_input();
             this.run_cmd("sum", cx);
             assert_eq!(formula(this, 3, 0).as_deref(), Some("SUM(A1:A3)"));
             assert_eq!(formula(this, 3, 1).as_deref(), Some("SUM(B1:B3)"));
@@ -9405,6 +9406,7 @@ mod manual_promises_tests {
             // 横1行 → 右に
             this.anchor = Some(Pos::new(6, 0));
             this.cursor = Pos::new(6, 2);
+            this.sync_input();
             this.run_cmd("sum", cx);
             assert_eq!(formula(this, 6, 3).as_deref(), Some("SUM(A7:C7)"));
             // 1セルだけなら今までどおり、上の数を対象にした式が入る
@@ -9413,7 +9415,9 @@ mod manual_promises_tests {
             put(this, 7, 0, "4");
             this.sync_input();
             this.run_cmd("sum", cx);
-            // A7(1)と A8(4)が続き、A6 が空なのでそこまで
+            // A7(1)と A8(4)が続き、A6 が空なのでそこまで。式は編集中の形で入る(Enter で確定)
+            assert_eq!(this.input.text(), "=SUM(A7:A8)");
+            assert!(this.commit());
             assert_eq!(formula(this, 8, 0).as_deref(), Some("SUM(A7:A8)"));
         });
     }
@@ -13157,6 +13161,53 @@ mod home_fix_tests {
             assert_eq!(saved(this), before, "one undo does not bring everything back");
             this.redo_sheet();
             assert_eq!(saved(this), after);
+        });
+    }
+
+    /// AutoSum as Euro-Office does it: the numbers to the left, the empty last cell of a
+    /// selection, the empty cell, and a formula that is being typed
+    #[gpui::test]
+    fn auto_sum_follows_euro_office(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let formula = |this: &Calc, a1: &str| this.sheet().get(Pos::parse(a1).unwrap()).and_then(|c| c.formula.clone());
+            // Numbers to the left of the cell
+            for (a1, v) in [("C5", "1"), ("D5", "2"), ("E5", "3")] {
+                put(this, a1, v);
+            }
+            this.cursor = Pos::parse("F5").unwrap();
+            this.sync_input();
+            this.run_cmd("sum", cx);
+            assert_eq!(this.input.text(), "=SUM(C5:E5)", "the row to the left was not taken");
+            assert!(this.commit());
+            assert_eq!(shown(this, "F5"), "6");
+            // A column with an empty cell at the end of the selection: the formula goes there
+            for r in 2..=13 {
+                put(this, &format!("H{r}"), "1");
+            }
+            this.anchor = Some(Pos::parse("H2").unwrap());
+            this.cursor = Pos::parse("H14").unwrap();
+            this.sync_input();
+            this.run_cmd("sum", cx);
+            assert_eq!(formula(this, "H14").as_deref(), Some("SUM(H2:H13)"));
+            assert_eq!(formula(this, "H15"), None, "the formula went below the empty cell");
+            // Nothing to add up: an empty SUM with the caret inside
+            this.anchor = None;
+            this.cursor = Pos::parse("K20").unwrap();
+            this.sync_input();
+            this.run_cmd("sum", cx);
+            assert_eq!(this.input.text(), "=SUM()");
+            this.input.select_all();
+            this.input.insert("x");
+            // Text being typed: the button does nothing
+            this.run_cmd("sum", cx);
+            assert_eq!(this.input.text(), "x");
+            // A formula being typed is only ended, not replaced
+            this.input.select_all();
+            this.input.insert("=1+2");
+            this.run_cmd("sum", cx);
+            assert_eq!(formula(this, "K20").as_deref(), Some("1+2"));
+            assert_eq!(shown(this, "K20"), "3");
         });
     }
 }
