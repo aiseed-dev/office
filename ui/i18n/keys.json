@@ -1600,6 +1600,38 @@
   "kind": "msg"
  },
  {
+  "key": "tc_advanced",
+  "kind": "msg"
+ },
+ {
+  "key": "tc_other",
+  "kind": "msg"
+ },
+ {
+  "key": "tc_adv_title",
+  "kind": "msg"
+ },
+ {
+  "key": "tc_adv_label",
+  "kind": "msg"
+ },
+ {
+  "key": "tc_qualifier",
+  "kind": "msg"
+ },
+ {
+  "key": "tc_decimal",
+  "kind": "msg"
+ },
+ {
+  "key": "tc_thousands",
+  "kind": "msg"
+ },
+ {
+  "key": "tc_none",
+  "kind": "msg"
+ },
+ {
   "key": "dd_result",
   "kind": "msg"
  },

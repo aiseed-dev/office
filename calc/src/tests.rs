@@ -14299,6 +14299,28 @@ mod text_to_columns_tests {
     use crate::*;
 
     #[gpui::test]
+    fn the_text_to_columns_window_cuts_at_the_checked_delimiters_and_keeps_quoted_commas(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let p = |a: &str| Pos::parse(a).unwrap();
+            this.sheet_mut().set(p("A1"), Cell::input("\"q,r\",s;t"));
+            this.cursor = p("A1");
+            this.anchor = None;
+            this.run_cmd("text-column", cx);
+            // Comma is checked at first; Semicolon too
+            let Some(crate::form::Form { data: crate::form::FormData::TextCol(d), .. }) = this.form.as_mut() else { panic!("no window") };
+            assert!(d.comma);
+            d.semicolon = true;
+            this.form_ok(cx);
+            assert_eq!(this.sheet().value(p("A1")).display(), "q,r");
+            assert_eq!(this.sheet().value(p("B1")).display(), "s");
+            assert_eq!(this.sheet().value(p("C1")).display(), "t");
+            this.run_cmd("undo", cx);
+            assert_eq!(this.sheet().value(p("A1")).display(), "\"q,r\",s;t");
+        });
+    }
+
+    #[gpui::test]
     fn text_to_columns_asks_before_it_replaces_data(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {

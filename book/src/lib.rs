@@ -79,6 +79,7 @@ mod preset_gen;
 mod preset_spec;
 pub mod round15;
 pub mod series;
+pub mod textcols;
 mod refs;
 mod sheetlist;
 mod types;

@@ -97,6 +97,7 @@ mod movedlg;
 mod seriesdlg;
 mod groupdlg;
 mod subtotal;
+mod textcoldlg;
 mod pastedlg;
 mod namedlg;
 mod numdlg;
@@ -305,6 +306,9 @@ pub struct Calc {
     pub(crate) msg_yes: Option<msgbox::MsgYes>,
     /// The window is Euro-Office's information window (a blue mark, the title Information)
     pub(crate) msg_info: bool,
+    /// What Text to Columns cuts at (the characters and the text qualifier), kept while the
+    /// question about the cells to the right is open
+    pub(crate) split_pending: Option<(Vec<char>, Option<char>)>,
     /// The drop-downs open at the last press / last frame (see `popups.rs`)
     pop_press: Option<(popups::PopState, bool)>,
     pop_prev: popups::PopState,

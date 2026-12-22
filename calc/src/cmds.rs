@@ -3367,15 +3367,7 @@ impl Calc {
                     .unwrap_or_default();
                 self.prompt = Some(("comment", Editor::new(&cur)));
             }
-            "text-column" => {
-                self.commit();
-                if self.anchor.is_none() {
-                    self.status =
-                        ui::t!("select_cells_split_text").into();
-                } else {
-                    self.prompt = Some(("split-delim", Editor::new("")));
-                }
-            }
+            "text-column" => self.open_text_columns(),
             "goal-seek" => {
                 self.commit();
                 // 目標セルの初期値はいまのセル(式のセルの上で押すのが自然)

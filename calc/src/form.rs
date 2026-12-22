@@ -32,6 +32,7 @@ pub(crate) enum FormData {
     Series(crate::seriesdlg::SeriesDlg),
     Subtotal(crate::subtotal::SubtotalDlg),
     Group(crate::groupdlg::GroupDlg),
+    TextCol(crate::textcoldlg::TextColDlg),
 }
 
 /// An open dialog.
@@ -63,6 +64,7 @@ impl Form {
             FormData::Symbol(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::NewFormat(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Series(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
+            FormData::TextCol(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) | FormData::Group(_) => 0,
         }
     }
@@ -82,6 +84,7 @@ impl Form {
             FormData::Series(d) => Some(&mut d.menu),
             FormData::Subtotal(d) => Some(&mut d.menu),
             FormData::Group(_) => None,
+            FormData::TextCol(d) => Some(&mut d.menu),
             FormData::HeaderFooter(_) | FormData::Color(_) | FormData::Margins(_) | FormData::Protect(_) | FormData::NewFormat(_) => None,
             FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) => None,
         }
@@ -128,6 +131,12 @@ impl Calc {
         match &mut f.data {
             FormData::NumFmt(d) => d.edited(&mut f.eds, i),
             FormData::Top10(d) => d.edited(&mut f.eds, i),
+            FormData::TextCol(d) => {
+                // Typing in the field of Other checks it
+                if i == 0 && !d.adv {
+                    d.other = !f.eds[0].text().is_empty();
+                }
+            }
             FormData::Color(d) => d.edited(&mut f.eds, i),
             FormData::CfManager(m) => {
                 // Typing goes to the range only once its box has been pressed
@@ -170,6 +179,20 @@ impl Calc {
 
     /// Cancel: closes the dialog. A rule editor opened from the manager gives the manager back.
     pub(crate) fn form_cancel(&mut self) {
+        // Cancel of the Advanced window of Text to Columns gives the settings back
+        if let Some(Form { data: FormData::TextCol(d), eds, focus }) = self.form.as_mut() {
+            if d.adv {
+                if let Some((q, dec, th)) = d.saved.take() {
+                    d.qualifier = q;
+                    eds[1] = Editor::new(&dec);
+                    eds[2] = Editor::new(&th);
+                }
+                d.adv = false;
+                d.menu = 0;
+                *focus = 0;
+                return;
+            }
+        }
         match self.form.take() {
             Some(Form { data: FormData::CfEdit(d), .. }) => self.cf_edit_cancel(d),
             Some(Form { data: FormData::NameEdit(d), .. }) => self.name_edit_cancel(d),
@@ -223,6 +246,10 @@ impl Calc {
             FormData::Symbol(d) => f.focus = d.next_slot(f.focus, back),
             FormData::NewFormat(_) => {}
             FormData::Series(d) => f.focus = d.next_slot(f.focus, back),
+            FormData::TextCol(d) => {
+                d.menu = 0;
+                f.focus = d.next_slot(f.focus);
+            }
             FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) | FormData::Group(_) => {}
         }
     }
@@ -248,7 +275,7 @@ impl Calc {
             FormData::HeaderFooter(_) => {}
             FormData::Margins(d) => d.step(f.focus, down, &mut f.eds),
             FormData::PasteSpecial(d) => d.step(down),
-            FormData::Protect(_) | FormData::Symbol(_) | FormData::NewFormat(_) | FormData::Phonetic(_) | FormData::Series(_) | FormData::Subtotal(_) | FormData::Group(_) => {}
+            FormData::Protect(_) | FormData::Symbol(_) | FormData::NewFormat(_) | FormData::Phonetic(_) | FormData::Series(_) | FormData::Subtotal(_) | FormData::Group(_) | FormData::TextCol(_) => {}
             FormData::Color(d) => d.step(f.focus, down, &mut f.eds),
             FormData::Link(d) => d.step(f.focus, down, sheets),
             FormData::NameEdit(d) => d.step(f.focus, down, sheets),
@@ -267,6 +294,16 @@ impl Calc {
         if let Some(Form { data: FormData::NewFormat(_), eds, .. }) = self.form.as_ref() {
             let typed = eds[0].text().to_string();
             if typed.trim().is_empty() || self.fmt_name_taken(&typed) {
+                return;
+            }
+        }
+        // OK of the Advanced window of Text to Columns goes back to the main window
+        if let Some(Form { data: FormData::TextCol(d), focus, .. }) = self.form.as_mut() {
+            if d.adv {
+                d.adv = false;
+                d.menu = 0;
+                d.saved = None;
+                *focus = 0;
                 return;
             }
         }
@@ -297,6 +334,7 @@ impl Calc {
             FormData::Series(d) => self.series_ok(d, f.eds, cx),
             FormData::Subtotal(d) => self.subtotal_ok(d),
             FormData::Group(d) => self.group_ok(d),
+            FormData::TextCol(d) => self.text_col_ok(d, f.eds),
             // OK does not close it: Enter inserts (see `symbol_enter`)
             FormData::Symbol(_) => {}
         }
@@ -332,6 +370,7 @@ impl Calc {
             FormData::Series(d) => Some(self.series_view(d, f, ch, us, cx)),
             FormData::Subtotal(d) => Some(self.subtotal_view(d, ch, us, cx)),
             FormData::Group(d) => Some(self.group_view(d, ch, us, cx)),
+            FormData::TextCol(d) => Some(self.text_col_view(d, f, ch, us, cx)),
         }
     }
 }

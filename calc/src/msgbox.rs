@@ -5,6 +5,7 @@
 //! mouse (or `press` with `msg-yes`).
 
 use crate::Calc;
+use book::Pos;
 use gpui::prelude::*;
 use gpui::{div, px, Context, SharedString};
 use std::path::PathBuf;
@@ -20,6 +21,8 @@ pub(crate) enum MsgYes {
     /// Split the text of the selected cells at this separator although cells to the right hold
     /// data (Text to Columns replaces them after the question)
     Split(String),
+    /// The same for the window of Text to Columns, for the first column of this range
+    SplitFields(Pos, Pos),
 }
 
 /// The blue circle with an "i" of the information window
@@ -66,6 +69,7 @@ impl Calc {
             match act {
                 MsgYes::SignOver(p) => self.sign_file(&p),
                 MsgYes::Split(delim) => self.split_text_do(&delim),
+                MsgYes::SplitFields(a, b) => self.split_fields_do(&a, &b),
                 MsgYes::Merge(kind) => {
                     let (a, b) = self.sel_rect();
                     self.merge_do(a, b, &kind);
@@ -78,7 +82,7 @@ impl Calc {
     /// Enter in the warning window: Yes when the question has Yes as its primary button, else
     /// the window only closes. False when no window is open.
     pub(crate) fn enter_msg(&mut self) -> bool {
-        if matches!(self.msg_yes, Some(MsgYes::Merge(_) | MsgYes::Split(_))) {
+        if matches!(self.msg_yes, Some(MsgYes::Merge(_) | MsgYes::Split(_) | MsgYes::SplitFields(..))) {
             self.answer_msg(true);
             return true;
         }
@@ -110,7 +114,7 @@ impl Calc {
         let asking = self.msg_yes.is_some();
         // The question has Yes and No; No is the primary one (the default answer)
         let buttons = if asking {
-            let yes_primary = matches!(self.msg_yes, Some(MsgYes::Merge(_)));
+            let yes_primary = matches!(self.msg_yes, Some(MsgYes::Merge(_) | MsgYes::Split(_) | MsgYes::SplitFields(..)));
             let yes = if yes_primary { crate::dlg::primary(chrome, us, "msg-yes", ui::t!("yes")) } else { crate::dlg::plain(chrome, us, "msg-yes", ui::t!("yes")) }
                 .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();

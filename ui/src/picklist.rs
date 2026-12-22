@@ -170,7 +170,9 @@ pub fn panel_icons<V: gpui::Render>(
     panel_marks(look, place, note, filter, items, sel, deco, arrows, icon, &[], &[], cx, on_pick)
 }
 
-/// `panel_marks` that keeps the selected row in view when `sel` changes (the arrow keys).
+/// `panel_marks` that keeps the selected row in view when `sel` changes (the arrow keys). The rows
+/// whose keys are in `disabled` are drawn dimmed and do nothing when pressed (Euro-Office greys
+/// the entries that do not apply).
 #[allow(clippy::too_many_arguments)]
 pub fn panel_marks_scroll<V: gpui::Render>(
     look: &Look,
@@ -184,11 +186,12 @@ pub fn panel_marks_scroll<V: gpui::Render>(
     icon: impl Fn(&str) -> Option<&'static str>,
     checked: &[&str],
     separators: &[&str],
+    disabled: &[&str],
     scroll: &Scroll,
     cx: &mut gpui::Context<V>,
     on_pick: impl Fn(&mut V, &str, &mut gpui::Context<V>) + Clone + 'static,
 ) -> Stateful<Div> {
-    panel_inner(look, place, note, filter, items, sel, deco, arrows, icon, checked, separators, Some(scroll), cx, on_pick)
+    panel_inner(look, place, note, filter, items, sel, deco, arrows, icon, checked, separators, disabled, Some(scroll), cx, on_pick)
 }
 
 /// `panel_icons` with Euro-Office's marks: the rows whose keys are in `checked` show a check mark
@@ -211,7 +214,7 @@ pub fn panel_marks<V: gpui::Render>(
     cx: &mut gpui::Context<V>,
     on_pick: impl Fn(&mut V, &str, &mut gpui::Context<V>) + Clone + 'static,
 ) -> Stateful<Div> {
-    panel_inner(look, place, note, filter, items, sel, deco, arrows, icon, checked, separators, None, cx, on_pick)
+    panel_inner(look, place, note, filter, items, sel, deco, arrows, icon, checked, separators, &[], None, cx, on_pick)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -227,6 +230,7 @@ fn panel_inner<V: gpui::Render>(
     icon: impl Fn(&str) -> Option<&'static str>,
     checked: &[&str],
     separators: &[&str],
+    disabled: &[&str],
     scroll: Option<&Scroll>,
     cx: &mut gpui::Context<V>,
     on_pick: impl Fn(&mut V, &str, &mut gpui::Context<V>) + Clone + 'static,
@@ -449,6 +453,16 @@ fn panel_inner<V: gpui::Render>(
         } else {
             SharedString::from(label.clone()).into_any_element()
         };
+        if disabled.contains(&key.as_str()) {
+            rows.push(row.child(body)
+                .opacity(0.4)
+                .cursor_default()
+                .when(arrow, |r| r.justify_between().child(
+                    crate::glyph::glyph(crate::glyph::Glyph::Right, s * 10.0, arrow_colour)))
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .into_any_element());
+            continue;
+        }
         rows.push(row.child(body)
             .when(arrow, |r| r.justify_between().child(
                 crate::glyph::glyph(crate::glyph::Glyph::Right, s * 10.0, arrow_colour)))
