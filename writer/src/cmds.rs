@@ -1295,7 +1295,14 @@ impl Writer {
                 self.pick_sel = 0;
             }
             // 行番号(見え方だけ)。折り返した行も1行と数える(見た目の行)
-            "line-numbers" => self.line_numbers = !self.line_numbers,
+            // Line numbers belong to the section (w:lnNumType, 17.6.8): this is the last one
+            "line-numbers" => {
+                let on = !crate::sectraw::has_line_numbers(self.doc.sect_raw.as_deref());
+                self.checkpoint_always();
+                self.doc.sect_raw = Some(crate::sectraw::with_line_numbers(self.doc.sect_raw.as_deref(), on));
+                self.line_numbers = on;
+                self.dirty = true;
+            }
             // 欧文のハイフネーション(入切)。日本語は禁則で折るので変わらない
             // 欧文のハイフネーション。一覧から なし / 自動(日本語は禁則で折るので変わらない)
             "hyphenation" => {

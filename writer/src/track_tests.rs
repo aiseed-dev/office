@@ -895,3 +895,24 @@ fn a_first_page_header_made_while_recording_is_recorded(cx: &mut gpui::TestAppCo
         assert_eq!(n, 1, "the text of the new first header is not recorded");
     });
 }
+
+/// The Line Numbers button writes `w:lnNumType` into the section (17.6.8) and shows it as pressed,
+/// a file that has it shows the numbers, and Undo takes it back
+#[gpui::test]
+fn line_numbers_are_a_setting_of_the_section(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, Document::plain("one\ntwo"));
+        assert!(!this.toggled("line-numbers"));
+        this.run_cmd("line-numbers", cx);
+        assert!(this.toggled("line-numbers"));
+        let xml = xml_of(this);
+        assert!(xml.contains("<w:lnNumType "), "{xml}");
+        this.undo(&ui::Undo, window, cx);
+        assert!(!this.toggled("line-numbers"));
+        assert!(!xml_of(this).contains("lnNumType"));
+        this.run_cmd("line-numbers", cx);
+        this.run_cmd("line-numbers", cx);
+        assert!(!xml_of(this).contains("lnNumType"));
+    });
+}

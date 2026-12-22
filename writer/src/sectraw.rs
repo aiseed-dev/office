@@ -204,3 +204,46 @@ pub(crate) fn with_start_type(raw: &str, start: Option<&str>) -> String {
     }
     s
 }
+
+/// Whether the section turns line numbering on (`w:lnNumType`, ECMA-376 17.6.8)
+pub(crate) fn has_line_numbers(raw: Option<&str>) -> bool {
+    raw.is_some_and(|s| tag(s, "<w:lnNumType").is_some())
+}
+
+/// The section text with line numbering on (every line, continuous) or off. The element goes
+/// where the schema of `w:sectPr` has it: after `w:pgBorders` and before `w:pgNumType`
+pub(crate) fn with_line_numbers(raw: Option<&str>, on: bool) -> String {
+    let mut s = match raw {
+        Some(r) if r.contains("</w:sectPr>") => r.to_string(),
+        _ => "<w:sectPr></w:sectPr>".to_string(),
+    };
+    if let Some((a, b)) = tag(&s, "<w:lnNumType") {
+        s.replace_range(a..b, "");
+        // an element with content (it has none in the schema) is not expected
+    }
+    if on {
+        let after = ["<w:pgNumType", "<w:cols", "<w:formProt", "<w:vAlign", "<w:noEndnote", "<w:titlePg",
+            "<w:textDirection", "<w:bidi", "<w:rtlGutter", "<w:docGrid", "<w:printerSettings",
+            "<w:sectPrChange", "</w:sectPr>"];
+        let at = after.iter().filter_map(|t| s.find(t)).min().unwrap_or(s.len());
+        s.insert_str(at, r#"<w:lnNumType w:countBy="1" w:restart="continuous"/>"#);
+    }
+    s
+}
+
+#[cfg(test)]
+mod line_number_tests {
+    use super::*;
+
+    #[test]
+    fn line_numbers_go_in_and_out_at_their_place() {
+        let raw = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1" w:right="1" w:bottom="1" w:left="1" w:header="1" w:footer="1" w:gutter="0"/><w:cols w:space="425"/></w:sectPr>"#;
+        let on = with_line_numbers(Some(raw), true);
+        assert!(has_line_numbers(Some(&on)));
+        assert!(on.find("<w:pgMar").unwrap() < on.find("<w:lnNumType").unwrap());
+        assert!(on.find("<w:lnNumType").unwrap() < on.find("<w:cols").unwrap());
+        assert_eq!(with_line_numbers(Some(&on), false), raw);
+        // on twice is one element
+        assert_eq!(with_line_numbers(Some(&on), true).matches("lnNumType").count(), 1);
+    }
+}

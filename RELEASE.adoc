@@ -76,6 +76,7 @@ These changes are in the source and come out in the next version.
 * In the editor, with Track Changes on, joining two paragraphs (Backspace at the head of one, Delete at the end of the one before) records only the deleted paragraph mark (`w:rPr/w:del` of `w:pPr`), not the second paragraph as deleted and its text as inserted; deleting an empty paragraph is recorded too. A first-page or even-page header or footer made while recording is on is recorded as an insertion.
 * In docx, shapes grouped in the editor are saved as one real group (`wpg:wgp`) and read back as one group, so Word and Euro-Office show a group (before, the group was lost and the shapes were written one by one).
 * In the editor, a shape takes text: double-click a shape, press Enter on it, or type while it is selected, and the letters go into the shape (Enter is a new line, Esc leaves it, one Undo takes the typing back). A docx keeps the text of a shape as `wps:txbx`, one paragraph for each line, with its bold, size, colour and alignment.
+* In the editor, Layout > Line Numbers is a setting of the section (`w:lnNumType`): it is saved in the docx, the button shows it pressed, a file that has line numbers shows them when opened, and Undo takes it back (before, it only switched small numbers of the view and nothing reached the file).
 
 = aiseed office 0.1.0-alpha.19 and officework 0.18.0
 

@@ -3065,7 +3065,7 @@ impl Writer {
             "highlight" => self.pen.is_some(),
             "darkmode" => self.dark,
             "hidenchars" => self.show_marks,
-            "line-numbers" => self.line_numbers,
+            "line-numbers" => crate::sectraw::has_line_numbers(self.doc.sect_raw.as_deref()),
             "direction" => self.doc.vertical,
             "track-changes" => self.track,
             "co-showcomment" => self.nav_open && self.nav_tab == 1 && !self.left_off,

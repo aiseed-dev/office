@@ -915,7 +915,7 @@ impl Render for Writer {
         }
 
         // 行番号。本文の(見た目の)行を数え、左の余白に出す
-        if self.line_numbers {
+        if crate::sectraw::has_line_numbers(self.doc.sect_raw.as_deref()) {
             let mut n = 0usize;
             for line in self.page.lines.iter().filter(|l| l.from_body) {
                 n += 1;
