@@ -383,3 +383,30 @@ fn the_pivot_tables_are_part_of_undo(cx: &mut gpui::TestAppContext) {
         assert!(!this.book.pivots[0].totals);
     });
 }
+
+/// A shape put on a sheet, a change of the sheet, a save, Undo and a save again: the file holds
+/// the shape once (it was in the file twice).
+#[gpui::test]
+fn a_shape_is_in_the_file_once_after_undo_and_save(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, cx| {
+        let dir = std::env::temp_dir().join(format!("calc-shape-undo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("s.xlsx");
+        this.book.sheets[0].set(p("A1"), book::Cell::input("x"));
+        this.save_to(f.clone());
+        this.shape_pending = Some(("rect".into(), Vec::new(), "Rect".into()));
+        this.finish_shape_draw((100.0, 100.0), (220.0, 180.0));
+        let count = |this: &Calc| this.book.sheets[0].shapes_new.len() + this.book.sheets[0].shapes.len();
+        assert_eq!(count(this), 1, "the shape was not put");
+        this.checkpoint();
+        this.book.sheets[0].landscape = true;
+        this.save_to(f.clone());
+        this.undo_now();
+        this.save_to(f.clone());
+        let (back, _) = sheet::xlsx::read(std::fs::File::open(&f).unwrap()).unwrap();
+        assert_eq!(back.sheets[0].shapes.len() + back.sheets[0].shapes_new.len(), 1, "the shape is in the file twice");
+        let _ = cx;
+        let _ = std::fs::remove_dir_all(dir);
+    });
+}
