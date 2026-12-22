@@ -650,3 +650,86 @@ fn objects_read_from_a_file_follow_the_lines_and_undo_and_redo_bring_them_back(c
         assert_eq!(geo(this), vec![(p("B9"), 80.0), (p("D9"), 80.0), (p("F10"), 80.0)]);
     });
 }
+
+/// On a protected sheet, pasting and filling go into unlocked cells and are refused as a whole when
+/// any cell they would fill is locked (Euro-Office)
+#[gpui::test]
+fn a_protected_sheet_takes_paste_and_fill_into_unlocked_cells_only(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, cx| {
+        fixture(this);
+        // Unlock B12:C13 (the area is empty in the fixture)
+        for r in 11..13 {
+            for col in 1..3 {
+                let mut cell = this.book.sheets[0].get(Pos::new(r, col)).cloned().unwrap_or_default();
+                cell.fmt.unlocked = true;
+                this.book.sheets[0].set(Pos::new(r, col), cell);
+            }
+        }
+        this.book.sheets[0].protected = true;
+        let text = |t: &Calc, a: &str| t.sheet().get(p(a)).map(|c| c.value.clone()).unwrap_or(Value::Empty);
+        // Inside the unlocked cells
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("1\t2\n3\t4".to_string()));
+        this.anchor = None;
+        this.cursor = p("B12");
+        this.sync_input();
+        this.paste_now(cx);
+        assert_eq!(text(this, "C13"), Value::Number(4.0), "{}", this.status);
+        // One cell of the three rows is locked: nothing is pasted
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("7\t8\n9\t10\n11\t12".to_string()));
+        this.cursor = p("B12");
+        this.sync_input();
+        this.paste_now(cx);
+        assert_eq!(text(this, "B12"), Value::Number(1.0));
+        assert_eq!(text(this, "B14"), Value::Empty);
+        // A fill over the unlocked cells goes, a fill into a locked one does not
+        this.anchor = None;
+        this.fill_handle_apply(p("B12"), p("B12"), p("C12"), false);
+        assert_eq!(text(this, "C12"), Value::Number(2.0), "{}", this.status);
+        this.fill_handle_apply(p("B12"), p("B12"), p("B14"), true);
+        assert_eq!(text(this, "B14"), Value::Empty);
+        assert_eq!(text(this, "B13"), Value::Number(3.0));
+    });
+}
+
+/// A fill that would cut an array formula in two is refused
+#[gpui::test]
+fn the_fill_handle_does_not_cut_an_array_formula(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _| {
+        fixture(this);
+        // The fixture has an array at N10:O11
+        let before = dump(this);
+        this.fill_handle_apply(p("N8"), p("N8"), p("N10"), false);
+        assert_eq!(dump(this), before);
+        assert_eq!(this.status.to_string(), ui::t!("cant_change_array").to_string());
+    });
+}
+
+/// Find with a range of cells selected looks only in the range and keeps it selected (Euro-Office:
+/// findInSelection); one cell selected looks in the whole sheet
+#[gpui::test]
+fn find_with_a_range_selected_looks_only_in_the_range(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _| {
+        for a in ["A1", "B2", "C3", "D4", "B5"] {
+            this.sheet_mut().set(p(a), book::Cell::input("apple"));
+        }
+        this.anchor = Some(p("B2"));
+        this.cursor = p("C4");
+        this.sp.find = Editor::new("apple");
+        this.sp_search();
+        assert_eq!(this.sp.hits.iter().map(|h| h.pos).collect::<Vec<_>>(), vec![p("B2"), p("C3")]);
+        this.sp_step(true);
+        assert_eq!(this.sel_rect(), (p("B2"), p("C4")), "the range stays selected");
+        this.sp_step(true);
+        this.sp_step(true);
+        assert_eq!(this.cursor, p("B2"), "wraps inside the range");
+        assert_eq!(this.sel_rect(), (p("B2"), p("C4")));
+        // One cell selected: everything
+        this.anchor = None;
+        this.cursor = p("A1");
+        this.sp_search();
+        assert_eq!(this.sp.hits.len(), 5);
+    });
+}

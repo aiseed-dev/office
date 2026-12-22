@@ -199,6 +199,21 @@ impl Calc {
     /// **既定は連続データ**(1 を引けば 2,3,4 — 発注者確定 2026-08-14)
     pub(crate) fn fill_handle_apply(&mut self, a: Pos, b: Pos, to: Pos, invert: bool) {
         self.commit();
+        // The cells that are filled: any locked one refuses all (Euro-Office, a protected sheet),
+        // and the fill must not cut an array formula in two (CannotChangeFormulaArray)
+        let (d0, d1) = if to.row > b.row {
+            (Pos::new(b.row + 1, a.col), Pos::new(to.row, b.col))
+        } else {
+            (Pos::new(a.row, b.col + 1), Pos::new(b.row, to.col))
+        };
+        if (self.sheet().protected || self.part_ro()) && (d0.row..=d1.row).any(|r| (d0.col..=d1.col).any(|c| self.cell_locked(Pos::new(r, c)))) {
+            self.refuse_locked();
+            return;
+        }
+        if self.range_cuts_array(d0, d1) {
+            self.status = ui::t!("cant_change_array").into();
+            return;
+        }
         // On a large table the cells are collected and put together, or refused together
         let large = self.is_large();
         let sh = &self.book.sheets[self.active];

@@ -794,11 +794,29 @@ impl Calc {
             cx.notify();
             return;
         }
-        if self.sheet().protected || self.part_ro() {
+        // A read-only part takes nothing. On a protected sheet a paste goes where the cells are
+        // unlocked; if any cell it would fill is locked, none is pasted (Euro-Office)
+        if self.part_ro() {
             self.status =
                 ui::t!("sheet_protected_protection_tab").into();
             cx.notify();
             return;
+        }
+        if self.sheet().protected && (self.shape_clip_live || self.object_selected()) {
+            self.status =
+                ui::t!("sheet_protected_protection_tab").into();
+            cx.notify();
+            return;
+        }
+        if self.sheet().protected && !self.editing() {
+            let end = cx.read_from_clipboard().and_then(|c| c.text()).and_then(|t| self.paste_end(&t));
+            let end = end.unwrap_or(self.cursor);
+            let at = self.cursor;
+            if (at.row..=end.row).any(|r| (at.col..=end.col).any(|c| self.cell_locked(Pos::new(r, c)))) {
+                self.refuse_locked();
+                cx.notify();
+                return;
+            }
         }
         if self.shape_clip_live && self.shape_clip.is_some() && !self.editing() {
             self.shape_menu_action("sh-paste");

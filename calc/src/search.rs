@@ -247,6 +247,21 @@ impl Calc {
         parse_range(self.sp.range.text())
     }
 
+    /// With Within = Sheet and a range of cells selected, Euro-Office searches only the range
+    /// (`findInSelection`, WorksheetView.findCellText): not when the selection is one cell or one
+    /// merged cell, and not for the whole workbook.
+    fn sp_selection(&self) -> Option<(Pos, Pos)> {
+        if self.sp.within != Within::Sheet || self.is_large() {
+            return None;
+        }
+        let (a, b) = self.sel_rect();
+        if a == b {
+            return None;
+        }
+        let one_merge = self.sheet().merges.iter().any(|(x, y)| *x == a && *y == b);
+        (!one_merge).then_some((a, b))
+    }
+
     /// Finds everything again with the options. The results are in the order of the search
     /// (rows or columns). The cursor stays where it is.
     pub(crate) fn sp_search(&mut self) {
@@ -260,7 +275,7 @@ impl Calc {
             Within::Workbook => (0..self.book.sheets.len()).collect(),
             _ => vec![self.active],
         };
-        let range = if self.sp.within == Within::Range { self.sp_range() } else { None };
+        let range = if self.sp.within == Within::Range { self.sp_range() } else { self.sp_selection() };
         if self.sp.within == Within::Range && range.is_none() {
             return;
         }
@@ -327,7 +342,15 @@ impl Calc {
             self.active = h.sheet;
             self.sheet_ui.clear();
         }
-        self.anchor = None;
+        // A search in a range of cells keeps the range selected and moves the active cell in it
+        let kept = (h.sheet == self.active).then(|| self.sp_selection()).flatten().filter(|(a, b)| {
+            (a.row..=b.row).contains(&h.pos.row) && (a.col..=b.col).contains(&h.pos.col)
+        });
+        if let Some((a, b)) = kept {
+            self.sel_box = Some((a, b, self.anchor));
+        } else {
+            self.anchor = None;
+        }
         self.cursor = h.pos;
         self.follow();
         self.sync_input();
