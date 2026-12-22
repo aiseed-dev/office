@@ -467,6 +467,8 @@ pub struct Writer {
     cmt_edit: bool,
     cmt_ed: Editor,
     cmt_para: usize,
+    /// The part of the paragraph a new comment is on (the selection when it was asked for)
+    cmt_range: Option<(usize, usize)>,
     /// The comments of that paragraph as they were when the card opened (Cancel puts them back)
     cmt_orig: Vec<typeset::Comment>,
     /// The time the comment card was opened (a local wall clock); the card shows it under the
@@ -1518,6 +1520,8 @@ impl HasEditor for Writer {
                                 text: text.clone(),
                                 date: Some(book::tz::local_now().1),
                                 initials: None,
+                                range: self.cmt_range,
+                                ..Default::default()
                             });
                         }
                         break;

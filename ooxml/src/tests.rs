@@ -2488,6 +2488,7 @@ mod comment_tests {
                 text: "ここは要確認。\n二行目の注記".into(),
                 date: Some("2026-12-05T09:05:00Z".into()),
                 initials: Some("検".into()),
+                ..Default::default()
             });
         }
         let mut buf = Cursor::new(Vec::new());
@@ -2521,7 +2522,7 @@ mod comment_tests {
         use std::io::Write as _;
         let mut d = Document::plain("本文");
         if let Block::Para(p) = &mut d.blocks[0] {
-            p.comments.push(Comment { author: "A".into(), text: "t".into(), date: Some("2024-12-17T10:45:00Z".into()), initials: None });
+            p.comments.push(Comment { author: "A".into(), text: "t".into(), date: Some("2024-12-17T10:45:00Z".into()), initials: None, ..Default::default() });
         }
         let mut first = Vec::new();
         write(&d, Cursor::new(&mut first)).unwrap();
@@ -2553,7 +2554,7 @@ mod comment_tests {
     }
 
     #[test]
-    fn the_comment_extension_parts_are_dropped_only_when_the_comments_changed() {
+    fn the_comment_extension_parts_are_kept_while_the_paragraph_ids_they_point_at_are_written() {
         let orig = docx_with_extension_part();
         let (d, _) = read(Cursor::new(orig.clone())).unwrap();
         // Comments untouched: the part is kept
@@ -2561,21 +2562,15 @@ mod comment_tests {
         write_with(&d, Some(Cursor::new(orig.clone())), Cursor::new(&mut same)).unwrap();
         let z = zip::ZipArchive::new(Cursor::new(same)).unwrap();
         assert!(z.file_names().any(|n| n == "word/commentsExtended.xml"), "kept when untouched");
-        // A comment added: the part, its relationship and its content type go
+        // A comment added: the ids of the others are written again, so the part stays
         let mut d2 = d.clone();
         if let Block::Para(p) = &mut d2.blocks[0] {
             p.comments.push(Comment { author: "B".into(), text: "u".into(), ..Default::default() });
         }
         let mut changed = Vec::new();
         write_with(&d2, Some(Cursor::new(orig)), Cursor::new(&mut changed)).unwrap();
-        let mut z = zip::ZipArchive::new(Cursor::new(changed)).unwrap();
-        assert!(!z.file_names().any(|n| n == "word/commentsExtended.xml"), "dropped when changed");
-        let mut rels = String::new();
-        z.by_name("word/_rels/document.xml.rels").unwrap().read_to_string(&mut rels).unwrap();
-        assert!(!rels.contains("commentsExtended"), "{rels}");
-        let mut ct = String::new();
-        z.by_name("[Content_Types].xml").unwrap().read_to_string(&mut ct).unwrap();
-        assert!(!ct.contains("commentsExtended"), "{ct}");
+        let z = zip::ZipArchive::new(Cursor::new(changed)).unwrap();
+        assert!(z.file_names().any(|n| n == "word/commentsExtended.xml"), "kept when a comment is added");
     }
 
     #[test]
@@ -2590,7 +2585,7 @@ mod comment_tests {
 
     #[test]
     fn a_comment_date_with_no_zone_is_written_with_z() {
-        let mk = |d: &str| Comment { author: "a".into(), text: "t".into(), date: Some(d.into()), initials: None };
+        let mk = |d: &str| Comment { author: "a".into(), text: "t".into(), date: Some(d.into()), initials: None, ..Default::default() };
         assert!(comments_xml(&[mk("2014-02-18T17:40:26")]).contains(r#"w:date="2014-02-18T17:40:26Z""#));
         assert!(comments_xml(&[mk("2015-08-18T01:04:36.833326485")]).contains(r#"w:date="2015-08-18T01:04:36Z""#));
         assert!(comments_xml(&[mk("2024-12-17T10:45:00+09:00")]).contains(r#"w:date="2024-12-17T10:45:00+09:00""#));

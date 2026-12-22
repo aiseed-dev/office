@@ -2966,6 +2966,7 @@ impl PyParagraph {
                 text: text.to_string(),
                 date: Some(date),
                 initials: None,
+                ..Default::default()
             })
         })
     }

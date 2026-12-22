@@ -1221,6 +1221,11 @@ fn new_picture_xml(im: &typeset::InlineImage, imgn: &mut usize, media: &mut Vec<
     xml
 }
 
+/// Whether the comment is on a part of its paragraph's text (and not on the whole of it)
+fn cmt_ranged(c: &Comment, text_len: usize) -> bool {
+    matches!(c.range, Some((s, e)) if s < e && e <= text_len && !(s == 0 && e == text_len))
+}
+
 /// A mark of the paragraph: a bookmark or a field
 enum Mk<'a> {
     Bm(&'a typeset::BookmarkMark),
@@ -2509,7 +2514,25 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 new_placed[i] = true;
             }
         }
+        // Comments: numbered through the document, in the order of comments.xml. A comment on a
+        // part of the paragraph has its range marks where the range is (17.13.4.3, 17.13.4.4)
+        let cmt_ids: Vec<usize> = p.comments.iter()
+            .map(|c| {
+                cmts.push(c.clone());
+                cmts.len()
+            })
+            .collect();
+        let mut cmt_marks: Vec<(usize, u8, String)> = Vec::new();
+        for (id, c) in cmt_ids.iter().zip(&p.comments) {
+            if let (true, Some((s, e))) = (cmt_ranged(c, text_len_pic), c.range) {
+                cmt_marks.push((s, 1, format!(r#"<w:commentRangeStart w:id="{id}"/>"#)));
+                cmt_marks.push((e, 3, format!(r#"<w:commentRangeEnd w:id="{id}"/><w:r><w:commentReference w:id="{id}"/></w:r>"#)));
+            }
+        }
         let mut in_marks: Vec<(usize, u8, Mk)> = Vec::new();
+        for (off, rank, x) in &cmt_marks {
+            in_marks.push((*off, *rank, Mk::Draw(x)));
+        }
         for (off, x) in &new_draws {
             in_marks.push((*off, 4, Mk::Draw(x)));
         }
@@ -2611,17 +2634,13 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         // target go into one `w:hyperlink`
         let mut open_link: Option<(Option<String>, Option<Box<typeset::LinkAttrs>>)> = None;
         let mut pos = 0usize;
-        // 段落のコメント。範囲は段落まるごと(段落単位の粒度)。
-        // 番号は文書を通しで振り、comments.xml 側と同じ順で並ぶ
-        let cmt_ids: Vec<usize> = p.comments.iter()
-            .map(|c| {
-                cmts.push(c.clone());
-                cmts.len()
-            })
-            .collect();
-        for id in &cmt_ids {
-            let _ = w.get_mut().write_all(
-                format!(r#"<w:commentRangeStart w:id="{id}"/>"#).as_bytes());
+        // The comments of the paragraph that are on the whole paragraph (the others stand where
+        // their range is, among the marks)
+        for (id, c) in cmt_ids.iter().zip(&p.comments) {
+            if !cmt_ranged(c, text_len_pic) {
+                let _ = w.get_mut().write_all(
+                    format!(r#"<w:commentRangeStart w:id="{id}"/>"#).as_bytes());
+            }
         }
         // 読めなかった要素(画像など)を原文のまま返す。
         // (A picture in the line is written where it stands in the text: the marks below. The
@@ -2955,10 +2974,12 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             let xml = new_picture_xml(im, imgn, media);
             let _ = w.get_mut().write_all(xml.as_bytes());
         }
-        for id in &cmt_ids {
-            let _ = w.get_mut().write_all(format!(
-                r#"<w:commentRangeEnd w:id="{id}"/><w:r><w:commentReference w:id="{id}"/></w:r>"#
-            ).as_bytes());
+        for (id, c) in cmt_ids.iter().zip(&p.comments) {
+            if !cmt_ranged(c, text_len_pic) {
+                let _ = w.get_mut().write_all(format!(
+                    r#"<w:commentRangeEnd w:id="{id}"/><w:r><w:commentReference w:id="{id}"/></w:r>"#
+                ).as_bytes());
+            }
         }
         // The marks left, at the end of the text
         while mi < in_marks.len() {
@@ -4559,12 +4580,10 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
             if let Ok(mut f) = z.by_name("word/comments.xml") {
                 let mut t = String::new();
                 if f.read_to_string(&mut t).is_ok() {
-                    let key = |c: &Comment| (c.author.clone(), c.text.clone(), c.date.clone(), c.initials.clone());
-                    let mut was: Vec<_> = super::read::parse_comments(&t).values().map(key).collect();
-                    let mut now: Vec<_> = cmts_out.iter().map(key).collect();
-                    was.sort();
-                    now.sort();
-                    drop_cmt_ext = was != now;
+                    // They stay as long as every paragraph id of the original is still written
+                    let was: Vec<String> = super::read::parse_comments(&t).values().flat_map(|c| c.para_ids.clone()).filter(|i| !i.is_empty()).collect();
+                    let now: std::collections::HashSet<&str> = cmts_out.iter().flat_map(|c| c.para_ids.iter().map(|i| i.as_str())).collect();
+                    drop_cmt_ext = was.iter().any(|i| !now.contains(i.as_str()));
                 }
             }
             for i in 0..z.len() {

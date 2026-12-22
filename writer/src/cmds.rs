@@ -1323,14 +1323,25 @@ impl Writer {
             "co-delcomment" => {
                 self.checkpoint(false); // コメントを消す(Ctrl+Z で戻る)
                 self.switch_target(Target::Body);
-                let (pi, _) = self.cursor_para();
+                let (pi, b0) = self.cursor_para();
+                let at = self.ed.cursor().saturating_sub(b0);
                 let mut removed = 0usize;
                 let mut i = 0usize;
                 for b in &mut self.doc.blocks {
                     if let typeset::Block::Para(p) = b {
                         if i == pi {
-                            removed = p.comments.len();
-                            p.comments.clear();
+                            // The comment at the caret: of those whose range holds the caret
+                            // (no range: the whole paragraph) the one on the least text
+                            let len = p.text_len();
+                            let size = |c: &typeset::Comment| c.range.map_or(len + 1, |(s, e)| e - s);
+                            let pick = p.comments.iter().enumerate()
+                                .filter(|(_, c)| c.range.is_none_or(|(s, e)| s <= at && at <= e))
+                                .min_by_key(|(_, c)| size(c))
+                                .map(|(k, _)| k);
+                            if let Some(k) = pick {
+                                p.comments.remove(k);
+                                removed = 1;
+                            }
                             break;
                         }
                         i += 1;
@@ -1351,8 +1362,13 @@ impl Writer {
                     return;
                 }
                 self.switch_target(Target::Body);
-                let (pi, _) = self.cursor_para();
+                let (pi, b0) = self.cursor_para();
                 self.cmt_para = pi;
+                // A comment asked for with a selection inside the paragraph is on that text
+                let sel = self.ed.selection();
+                let plen = self.doc.paragraphs().nth(pi).map_or(0, |p| p.text_len());
+                self.cmt_range = (sel.start < sel.end && sel.start >= b0 && sel.end <= b0 + plen && !(sel.start == b0 && sel.end == b0 + plen))
+                    .then(|| (sel.start - b0, sel.end - b0));
                 let text = self
                     .doc
                     .paragraphs()

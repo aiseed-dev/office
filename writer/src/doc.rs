@@ -312,6 +312,7 @@ impl Writer {
             cmt_edit: false,
             cmt_ed: Editor::new(""),
             cmt_para: 0,
+            cmt_range: None,
             cmt_orig: Vec::new(),
             cmt_opened: String::new(),
             wm_edit: false,

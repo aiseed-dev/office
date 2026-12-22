@@ -1254,7 +1254,7 @@ impl Conv {
                             .find_map(|n| c.child(n).map(plain_text))
                             .map(|d| d.trim().to_string())
                             .filter(|d| !d.is_empty());
-                        col.comments.push(typeset::Comment { author, text, date, initials });
+                        col.comments.push(typeset::Comment { author, text, date, initials, ..Default::default() });
                     }
                     "text:soft-page-break" | "text:ruby-text" | "office:annotation-end" => {}
                     "text:reference-mark" | "text:reference-mark-start" | "text:reference-mark-end" => {

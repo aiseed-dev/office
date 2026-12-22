@@ -338,6 +338,39 @@ fn map_pos(p: usize, start: bool, collapsed: bool, a: usize, b: usize, n: usize)
     }
 }
 
+/// The ranges of the comments follow the text like the marks of a bookmark do. A comment
+/// is found in the new paragraphs by its author, text and date; one whose range no longer lies
+/// inside the paragraph it is in is on the whole paragraph
+fn remap_comment_ranges(old: &[&Paragraph], new: &mut [Paragraph], first: usize, a: usize, b: usize, n: usize) {
+    type Key = (String, String, Option<String>);
+    let key = |c: &crate::Comment| -> Key { (c.author.clone(), c.text.clone(), c.date.clone()) };
+    let mut table: Vec<(Key, usize, usize)> = Vec::new();
+    let mut at = first;
+    for p in old {
+        let len = p.text_len();
+        for c in &p.comments {
+            if let Some((s, e)) = c.range {
+                table.push((key(c), at + s.min(len), at + e.min(len)));
+            }
+        }
+        at += len + 1;
+    }
+    if table.is_empty() {
+        return;
+    }
+    let mut at = first;
+    for p in new.iter_mut() {
+        let (ps, pe) = (at, at + p.text_len());
+        at = pe + 1;
+        for c in &mut p.comments {
+            let Some(row) = table.iter().find(|r| r.0 == key(c)) else { continue };
+            let s2 = map_pos(row.1, true, false, a, b, n);
+            let e2 = map_pos(row.2, false, false, a, b, n);
+            c.range = (s2 >= ps && e2 <= pe && s2 < e2).then(|| (s2 - ps, e2 - ps));
+        }
+    }
+}
+
 /// **Carry the marks of `old` over to `new` after the text from `a` to `b` was
 /// replaced by `n` bytes.** `new` are the paragraphs the replacement made,
 /// with their runs set and no marks; the positions count from `first`, where
@@ -371,6 +404,7 @@ pub(crate) fn remap_marks_with(
     // The field marks follow the text the same way
     crate::field::remap_field_marks(old, new, first, a, b, n, keep_fields);
     crate::revision::remap_del_spans(old, new, first, a, b, n);
+    remap_comment_ranges(old, new, first, a, b, n);
     let marks = collect(old, first);
     // The two marks of each bookmark: id → (position of the start, position of the end)
     let mut ends: std::collections::HashMap<&str, (Option<usize>, Option<usize>)> = Default::default();

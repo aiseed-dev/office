@@ -1004,6 +1004,14 @@ pub struct Comment {
     /// the local wall clock followed by `Z`, so a trailing `Z` is not a zone.
     pub date: Option<String>,
     pub initials: Option<String>,
+    /// The part of the paragraph's text the comment is on, as bytes of that text
+    /// (`w:commentRangeStart` to `w:commentRangeEnd`, ECMA-376 17.13.4.4, 17.13.4.3). `None`: the
+    /// whole paragraph. It follows the text when the paragraph is edited
+    pub range: Option<(usize, usize)>,
+    /// `w14:paraId` of each paragraph of the comment in `comments.xml`, as the file had them. The
+    /// parts that belong to the comment (`commentsExtended.xml`: resolved, replies; `commentsIds.xml`)
+    /// point at the paragraphs by these ids, so a save writes them again
+    pub para_ids: Vec<String>,
 }
 
 impl Comment {

@@ -487,7 +487,7 @@ fn bookmarks_comments_and_ruby_come_back() {
 fn a_comment_date_with_z_is_written_without_it() {
     let mut d = built("<text:p>x</text:p>", "", "");
     if let typeset::Block::Para(p) = &mut d.blocks[0] {
-        p.comments.push(typeset::Comment { author: "A".into(), text: "t".into(), date: Some("2024-12-17T10:45:00Z".into()), initials: None });
+        p.comments.push(typeset::Comment { author: "A".into(), text: "t".into(), date: Some("2024-12-17T10:45:00Z".into()), initials: None, ..Default::default() });
     }
     let (b, bytes) = again(&d);
     assert!(part(&bytes, "content.xml").contains("<dc:date>2024-12-17T10:45:00</dc:date>"));

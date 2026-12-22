@@ -231,3 +231,39 @@ fn a_file_with_track_revisions_opens_with_tracking_on(cx: &mut gpui::TestAppCont
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn comment(who: &str, text: &str, range: Option<(usize, usize)>) -> typeset::Comment {
+    typeset::Comment { author: who.into(), text: text.into(), range, para_ids: vec!["0A0B0C0D".into()], ..Default::default() }
+}
+
+/// "Delete" in the Comments group removes the comment at the caret, not all of the paragraph's;
+/// the range of a comment follows the text typed before it
+#[gpui::test]
+fn deleting_a_comment_removes_the_one_at_the_caret_and_ranges_follow_the_text(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        let mut d = Document::plain("one two three four");
+        if let typeset::Block::Para(p) = &mut d.blocks[0] {
+            p.comments = vec![comment("A", "on two", Some((4, 7))), comment("B", "on four", Some((14, 18))), comment("C", "whole", None)];
+        }
+        fresh(this, d);
+        // typing at the start moves both ranges
+        edit(this, 0, 0, "ZZ");
+        let cs = this.doc.paragraphs().next().unwrap().comments.clone();
+        assert_eq!(cs[0].range, Some((6, 9)), "{cs:?}");
+        assert_eq!(cs[1].range, Some((16, 20)), "{cs:?}");
+        // the caret in "four": the comment on four goes, the others stay
+        this.ed.move_to(18, false);
+        this.run_cmd("co-delcomment", cx);
+        let cs = this.doc.paragraphs().next().unwrap().comments.clone();
+        assert_eq!(cs.iter().map(|c| c.author.as_str()).collect::<Vec<_>>(), ["A", "C"]);
+        // the caret in "one": only the whole-paragraph comment is there
+        this.ed.move_to(3, false);
+        this.run_cmd("co-delcomment", cx);
+        let cs = this.doc.paragraphs().next().unwrap().comments.clone();
+        assert_eq!(cs.iter().map(|c| c.author.as_str()).collect::<Vec<_>>(), ["A"]);
+        // the saved file keeps the range and the paragraph id
+        let xml = xml_of(this);
+        assert!(xml.contains("<w:commentRangeStart") && xml.find("<w:commentRangeStart").unwrap() > xml.find("ZZone").unwrap(), "{xml}");
+    });
+}

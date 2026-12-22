@@ -2810,13 +2810,15 @@ pub(super) fn parse_comments(xml: &str) -> std::collections::BTreeMap<String, Co
                     let author = attr(&e, "author").unwrap_or_default();
                     let date = attr(&e, "date").filter(|d| !d.is_empty());
                     let initials = attr(&e, "initials").filter(|d| !d.is_empty());
-                    cur = Some((id, Comment { author, text: String::new(), date, initials }));
+                    cur = Some((id, Comment { author, text: String::new(), date, initials, ..Default::default() }));
                 }
                 b"p" => {
                     if let Some((_, c)) = cur.as_mut() {
                         if !c.text.is_empty() {
                             c.text.push('\n');
                         }
+                        // The ids of Word's extension parts (17.13.4.2 neighbours: `w14:paraId`)
+                        c.para_ids.push(attr(&e, "paraId").unwrap_or_default());
                     }
                 }
                 b"t" => in_t = true,
@@ -2876,7 +2878,14 @@ fn comment_date_out(d: &str) -> String {
 /// comments.xml を作る。id は 1 から(document.xml 側の参照と同じ振り方)。
 pub(super) fn comments_xml(cmts: &[Comment]) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n");
-    out.push_str(&format!("<w:comments xmlns:w=\"{W_NS}\">"));
+    // `w14:paraId` of the paragraphs (the parts that belong to the comments point at them) is
+    // written again when the file had it
+    let ids = cmts.iter().any(|c| c.para_ids.iter().any(|i| !i.is_empty()));
+    if ids {
+        out.push_str(&format!("<w:comments xmlns:w=\"{W_NS}\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" mc:Ignorable=\"w14\">"));
+    } else {
+        out.push_str(&format!("<w:comments xmlns:w=\"{W_NS}\">"));
+    }
     for (i, c) in cmts.iter().enumerate() {
         out.push_str(&format!(
             r#"<w:comment w:id="{}" w:author="{}""#, i + 1, esc(&c.author)));
@@ -2887,8 +2896,11 @@ pub(super) fn comments_xml(cmts: &[Comment]) -> String {
             out.push_str(&format!(r#" w:initials="{}""#, esc(n)));
         }
         out.push('>');
-        for line in c.text.split('\n') {
-            out.push_str("<w:p><w:r><w:t xml:space=\"preserve\">");
+        for (k, line) in c.text.split('\n').enumerate() {
+            match c.para_ids.get(k).filter(|i| !i.is_empty()) {
+                Some(i) => out.push_str(&format!("<w:p w14:paraId=\"{}\"><w:r><w:t xml:space=\"preserve\">", esc(i))),
+                None => out.push_str("<w:p><w:r><w:t xml:space=\"preserve\">"),
+            }
             out.push_str(&esc(line));
             out.push_str("</w:t></w:r></w:p>");
         }
@@ -4018,6 +4030,9 @@ pub(super) fn parse_document_rels_num(
     let mut ilvl_seen = false;
     // この段落に付いたコメント(commentReference を解決したもの)
     let mut para_comments: Vec<Comment> = Vec::new();
+    // Where the ranges of the comments that start and end in this paragraph do (bytes of its text)
+    let mut cmt_starts: std::collections::HashMap<String, usize> = Default::default();
+    let mut cmt_ends: std::collections::HashMap<String, usize> = Default::default();
     // The bookmark marks of this paragraph, and the ones that sit between blocks
     // and wait for the block after them ([`place_mark`])
     let mut para_marks: Vec<typeset::BookmarkMark> = Vec::new();
@@ -4309,6 +4324,8 @@ pub(super) fn parse_document_rels_num(
                               para_border = typeset::ParaBorder::default();
                               pstyle = ParaStyle::Body; pstyle_id = None; ilvl = 0; ilvl_seen = false;
                               para_comments.clear();
+                              cmt_starts.clear();
+                              cmt_ends.clear();
                               para_rev = typeset::ParaRev::default();
                               // The marks that waited between blocks sit before this paragraph
                               para_marks = std::mem::take(&mut pending_marks);
@@ -6044,6 +6061,16 @@ pub(super) fn parse_document_rels_num(
                     // 持つ(保存で作り直す)。引けなければ原文を控えて生かす
                     b"commentRangeStart" | b"commentRangeEnd" => {
                         let known = attr(&e, "id").is_some_and(|i| cmts.contains_key(&i));
+                        if known {
+                            if let (Some(id), Some(runs)) = (attr(&e, "id"), para.as_ref()) {
+                                let at = runs.iter().map(|r| r.text.len()).sum::<usize>();
+                                if n.as_slice() == b"commentRangeStart" {
+                                    cmt_starts.insert(id, at);
+                                } else {
+                                    cmt_ends.insert(id, at);
+                                }
+                            }
+                        }
                         if !known
                             && para.is_some() {
                                 let raw = &xml[start_pos..last_pos];
@@ -6053,7 +6080,21 @@ pub(super) fn parse_document_rels_num(
                     }
                     b"commentReference" => {
                         match attr(&e, "id").and_then(|i| cmts.get(&i)) {
-                            Some(c) => para_comments.push(c.clone()),
+                            Some(c) => {
+                                let mut c = c.clone();
+                                if let (Some(id), Some(runs)) = (attr(&e, "id"), para.as_ref()) {
+                                    // The range of the comment inside this paragraph: from where it
+                                    // started (the start of the paragraph when it started in an
+                                    // earlier one) to where it ended
+                                    let now = runs.iter().map(|r| r.text.len()).sum::<usize>();
+                                    let s = cmt_starts.get(&id).copied().unwrap_or(0);
+                                    let e2 = cmt_ends.get(&id).copied().unwrap_or(now);
+                                    if s < e2 {
+                                        c.range = Some((s, e2));
+                                    }
+                                }
+                                para_comments.push(c)
+                            }
                             None => {
                                 if para.is_some() {
                                     let raw = &xml[start_pos..last_pos];
