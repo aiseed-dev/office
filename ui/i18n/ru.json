@@ -877,6 +877,7 @@
  "stopped_watching": "Наблюдение за {} снято",
  "watch_already_gone": "Такого наблюдения уже нет",
  "cant_delete_part_array": "Нельзя удалить только часть формулы массива (выделите весь диапазон, потом Delete)",
+ "cant_change_array": "Нельзя изменить часть массива.",
  "deleted_array_formula_ctrl": "Формула массива удалена (Ctrl+Z вернёт её)",
  "deleted_shapes_ctrl_z": "Удалено фигур: {} (Ctrl+Z вернёт их)",
  "copied_code": "Код скопирован",

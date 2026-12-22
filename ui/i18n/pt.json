@@ -877,6 +877,7 @@
  "stopped_watching": "{} retirado da vigilância",
  "watch_already_gone": "Essa vigilância já não existe",
  "cant_delete_part_array": "Não se pode apagar só uma parte de uma fórmula matricial (selecione o intervalo todo e depois Delete)",
+ "cant_change_array": "Não se pode alterar parte de uma matriz.",
  "deleted_array_formula_ctrl": "Fórmula matricial apagada (Ctrl+Z anula)",
  "deleted_shapes_ctrl_z": "{} formas eliminadas (Ctrl+Z anula)",
  "copied_code": "Código copiado",

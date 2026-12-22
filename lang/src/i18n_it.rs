@@ -881,6 +881,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("stopped_watching", "{} non è più sotto controllo"),
     ("watch_already_gone", "Quel controllo non c'è più"),
     ("cant_delete_part_array", "Impossibile eliminare solo una parte di una formula in matrice (selezionare tutto l'intervallo, poi Delete)"),
+    ("cant_change_array", "Non è possibile modificare parte di una matrice"),
     ("deleted_array_formula_ctrl", "Formula in matrice eliminata (Ctrl+Z annulla)"),
     ("deleted_shapes_ctrl_z", "{} forme eliminate (Ctrl+Z annulla)"),
     ("copied_code", "Codice copiato"),

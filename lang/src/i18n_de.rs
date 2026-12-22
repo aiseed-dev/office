@@ -881,6 +881,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("stopped_watching", "{} wird nicht mehr überwacht"),
     ("watch_already_gone", "Diese Überwachung gibt es nicht mehr"),
     ("cant_delete_part_array", "Ein einzelner Teil einer Matrixformel lässt sich nicht löschen (erst den ganzen Bereich auswählen, dann Delete)"),
+    ("cant_change_array", "Sie können einen Teil eines Arrays nicht ändern."),
     ("deleted_array_formula_ctrl", "Matrixformel gelöscht (Ctrl+Z macht es rückgängig)"),
     ("deleted_shapes_ctrl_z", "{} Formen gelöscht (Ctrl+Z macht es rückgängig)"),
     ("copied_code", "Der Code ist kopiert"),

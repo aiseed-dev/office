@@ -1115,11 +1115,19 @@ impl Calc {
                 } else {
                     [ui::item!("shift_cells_left"), ui::item!("shift_cells_up")]
                 };
+                // The entries that Euro-Office greys out for this selection are left out
+                let all = [
+                    (shift[0], self.shift_allowed(true)),
+                    (shift[1], self.shift_allowed(false)),
+                    (ui::item!("entire_row"), self.lines_allowed(true)),
+                    (ui::item!("entire_column"), self.lines_allowed(false)),
+                ];
+                let items: Vec<(&str, &str)> = all.iter().filter(|(_, ok)| *ok).map(|(i, _)| *i).collect();
+                if items.is_empty() {
+                    return;
+                }
                 self.pick_kind = if ins { "cell-ins-pick" } else { "cell-del-pick" };
-                self.pick = Some((
-                    menu(&[shift[0], shift[1], ui::item!("entire_row"), ui::item!("entire_column")]),
-                    at,
-                ));
+                self.pick = Some((menu(&items), at));
             }
             // 一覧と右クリックから来る実体。run_cmd を通すので操作の記録に残る
             "inscell-right" | "inscell-down" | "delcell-left" | "delcell-up" => {

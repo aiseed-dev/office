@@ -877,6 +877,7 @@
  "stopped_watching": "已经不再盯着 {} 了",
  "watch_already_gone": "那个监视已经没有了",
  "cant_delete_part_array": "不能只删数组公式的一部分（先选中整个范围，再按 Delete）",
+ "cant_change_array": "您不能更改数组的一部分。",
  "deleted_array_formula_ctrl": "已删掉数组公式（Ctrl+Z 可以撤销）",
  "deleted_shapes_ctrl_z": "已删掉 {} 个图形（Ctrl+Z 可以撤销）",
  "copied_code": "已复制代码",

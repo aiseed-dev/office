@@ -337,12 +337,51 @@ impl Calc {
         cx.notify();
     }
 
+    /// The array formulas that lie wholly in the selection go with their cells
+    pub(crate) fn drop_covered_arrays(&mut self) {
+        let (a, b) = self.sel_rect();
+        self.book.sheets[self.active].cse.retain(|o, (h, w)| {
+            !(a.row <= o.row && b.row >= o.row + *h - 1 && a.col <= o.col && b.col >= o.col + *w - 1)
+        });
+    }
+
+    /// The range holds a part of an array formula, not the whole of it
+    pub(crate) fn range_cuts_array(&self, a: Pos, b: Pos) -> bool {
+        self.sheet().cse.iter().any(|(o, (h, w))| {
+            let hit = a.row <= o.row + h - 1 && b.row >= o.row && a.col <= o.col + w - 1 && b.col >= o.col;
+            let inside = a.row <= o.row && b.row >= o.row + h - 1 && a.col <= o.col && b.col >= o.col + w - 1;
+            hit && !inside
+        })
+    }
+
+    /// The last cell that a paste of `text` at the cursor fills
+    pub(crate) fn paste_end(&self, text: &str) -> Option<Pos> {
+        let internal = matches!(&self.clip, Some((_, tsv)) if tsv == text);
+        let (h, w) = match (&self.clip_cells, internal) {
+            (Some(cells), true) => (cells.len() as u32, cells.first().map_or(0, |r| r.len()) as u32),
+            _ => {
+                let g = tsv_grid(text);
+                (g.len() as u32, g.iter().map(|r| r.len()).max().unwrap_or(0) as u32)
+            }
+        };
+        (h > 0 && w > 0).then(|| Pos::new((self.cursor.row + h - 1).min(LAST_ROW), (self.cursor.col + w - 1).min(LAST_COL)))
+    }
+
+    pub(crate) fn clear_cuts_array(&self) -> bool {
+        let (a, b) = self.sel_rect();
+        self.range_cuts_array(a, b)
+    }
+
     /// セルの上での BackSpace / Delete の実体。選択(無ければいまのセル)の
     /// 中身を消す。書式は残す。保護中は断る
     pub(crate) fn clear_selection_now(&mut self) {
         // 保護中でも、ロックを外したセルと守る範囲の外は消せます
         if self.cell_locked(self.cursor) || self.sel_locked() {
             self.refuse_locked();
+            return;
+        }
+        if self.clear_cuts_array() {
+            self.status = ui::t!("cant_change_array").into();
             return;
         }
         // 範囲のセルしか触らないので、差分で控えます(2026-08-31)
@@ -357,7 +396,12 @@ impl Calc {
                 }
             }
         }
-        self.checkpoint_range(a, b);
+        // A whole array formula that goes is a change of the sheet, not of cells only
+        if self.sheet().cse.iter().any(|(o, _)| (a.row..=b.row).contains(&o.row) && (a.col..=b.col).contains(&o.col)) {
+            self.checkpoint();
+        } else {
+            self.checkpoint_range(a, b);
+        }
         let n = self.clear_range();
         self.sync_input();
         self.status = ui::tf!("contents_cells_cleared_formatting", n).into();
@@ -369,8 +413,13 @@ impl Calc {
             return self.large_clear_range();
         }
         let (a, b) = self.sel_rect();
+        self.drop_covered_arrays();
         let mut n = 0usize;
         for r in a.row..=b.row {
+            // The rows that a filter hides keep what they hold (Euro-Office)
+            if self.row_left_alone(r) {
+                continue;
+            }
             for c in a.col..=b.col {
                 let p = Pos::new(r, c);
                 // The reading goes with the text (Excel)
@@ -679,6 +728,11 @@ impl Calc {
         }
         // The cells stay where they are, marked, until the paste moves them (Euro-Office)
         if !self.is_large() {
+            if self.clear_cuts_array() {
+                self.status = ui::t!("cant_change_array").into();
+                cx.notify();
+                return;
+            }
             self.copy_core(cx, false);
             if let Some((_, a, b)) = self.clip_range {
                 self.clip_cut = true;
@@ -779,6 +833,15 @@ impl Calc {
             cx.notify();
             return;
         }
+        // The cells that come in must not cut an array formula in two (Euro-Office:
+        // CannotChangeFormulaArray); one that lies wholly under them goes
+        if let Some(end) = self.paste_end(&text) {
+            if self.range_cuts_array(self.cursor, end) {
+                self.status = ui::t!("cant_change_array").into();
+                cx.notify();
+                return;
+            }
+        }
         // アプリ内のコピーなら、式の相対参照を貼り付け先へずらす
         let shift = match &self.clip {
             Some((org, tsv)) if *tsv == text => Some((
@@ -823,6 +886,10 @@ impl Calc {
             self.checkpoint();
         }
         let at = self.cursor;
+        if let Some(end) = self.paste_end(&text) {
+            let sh = &mut self.book.sheets[self.active];
+            sh.cse.retain(|o, _| !(o.row >= at.row && o.row <= end.row && o.col >= at.col && o.col <= end.col));
+        }
         // **このアプリでコピーした範囲なら、書式も一緒に貼る**(本家と同じ。
         // 発注者 2026-08-14)。外から来た TSV には書式が無いので中身だけ —
         // その場合だけ貼り先の書式を据え置く(帳票の枠を壊さない)
@@ -917,7 +984,10 @@ impl Calc {
     }
 
     pub(crate) fn editing(&self) -> bool {
-        let saved = self.edit_text(self.active_cell());
+        // What the box shows for the cell: an array formula is in braces, and R1C1 changes the
+        // references. Compared with the plain text, the first cell of an array always looked
+        // edited (a paste went into the box, Backspace deleted a letter of it).
+        let saved = self.input_text_of(self.active_cell());
         self.input.text() != saved
     }
 
@@ -2446,6 +2516,9 @@ impl Calc {
         } else {
             self.checkpoint_cells(a, b);
             for r in a.row..=b.row {
+                if self.row_left_alone(r) {
+                    continue;
+                }
                 for cidx in a.col..=b.col {
                     let p = Pos::new(r, cidx);
                     let mut c = self.sheet().cell_or_line(p);

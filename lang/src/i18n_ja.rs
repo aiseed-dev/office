@@ -881,6 +881,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("stopped_watching", "{} を見張りから外しました"),
     ("watch_already_gone", "その見張りはもうありません"),
     ("cant_delete_part_array", "配列数式の一部だけは消せません(範囲ぜんぶを選んでから Delete)"),
+    ("cant_change_array", "配列の一部を変更することはできません。"),
     ("deleted_array_formula_ctrl", "配列数式を消しました(Ctrl+Z で戻せます)"),
     ("deleted_shapes_ctrl_z", "{} 個の図形を削除しました(Ctrl+Z で戻せます)"),
     ("copied_code", "コードをコピーしました"),

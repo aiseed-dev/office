@@ -877,6 +877,7 @@
  "stopped_watching": "{} 감시를 그만두었습니다",
  "watch_already_gone": "그 감시는 이미 없습니다",
  "cant_delete_part_array": "배열 수식의 일부만 지울 수는 없습니다(범위 전체를 고른 다음 Delete)",
+ "cant_change_array": "배열의 일부를 변경할 수 없습니다.",
  "deleted_array_formula_ctrl": "배열 수식을 지웠습니다(Ctrl+Z로 되돌릴 수 있습니다)",
  "deleted_shapes_ctrl_z": "도형 {}개를 지웠습니다(Ctrl+Z로 되돌릴 수 있습니다)",
  "copied_code": "코드를 복사했습니다",

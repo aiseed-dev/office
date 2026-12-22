@@ -877,6 +877,7 @@
  "stopped_watching": "已不再監看 {}",
  "watch_already_gone": "那個監看已經不在了",
  "cant_delete_part_array": "不能只刪掉陣列公式的一部分(請選取整個範圍再按 Delete)",
+ "cant_change_array": "您無法更改數組的一部分。",
  "deleted_array_formula_ctrl": "已刪除陣列公式(Ctrl+Z 可以還原)",
  "deleted_shapes_ctrl_z": "已刪除 {} 個圖形(Ctrl+Z 可以還原)",
  "copied_code": "已複製程式碼",

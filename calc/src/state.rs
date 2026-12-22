@@ -800,7 +800,7 @@ impl Calc {
 
     /// The text the input box shows for a cell: the cell as it is edited, in the notation the
     /// workbook shows (R1C1, the braces of an array formula)
-    fn input_text_of(&self, at: Pos) -> String {
+    pub(crate) fn input_text_of(&self, at: Pos) -> String {
         let mut s = self.edit_text(at);
         // R1C1: 見せるときだけ変換(中身は A1 のまま)
         if self.book.r1c1 {
@@ -3094,6 +3094,24 @@ impl Calc {
     /// Euro-Office refuses too when the merges are not all of one size (it says so, and nothing
     /// changes). True when the sort must not go on.
     pub(crate) fn sort_blocked_by_merge(&mut self, a: Pos, b: Pos) -> bool {
+        // A protected sheet is sorted only when it allows sorting and no cell of the range is
+        // locked (Euro-Office: ChangeOnProtectedSheet); a sort moves the cells that are locked
+        if (self.sheet().protected || self.part_ro())
+            && (self.part_ro()
+                || !self.sheet().protect_allow.sort
+                || (a.row..=b.row).any(|r| (a.col..=b.col).any(|c| self.cell_locked(Pos::new(r, c)))))
+        {
+            self.refuse_locked();
+            return true;
+        }
+        // A range that holds an array formula, or a part of one, is not sorted (Euro-Office:
+        // CannotChangeFormulaArray)
+        if self.sheet().cse.iter().any(|(o, (h, w))| {
+            o.row <= b.row && o.row + h - 1 >= a.row && o.col <= b.col && o.col + w - 1 >= a.col
+        }) {
+            self.status = ui::t!("cant_change_array").into();
+            return true;
+        }
         let hit = self.sheet().merges.iter().any(|(x, y)| {
             x.row <= b.row && y.row >= a.row && x.col <= b.col && y.col >= a.col
         });

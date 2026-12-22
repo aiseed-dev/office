@@ -877,6 +877,7 @@
  "stopped_watching": "{} n'est plus sous surveillance",
  "watch_already_gone": "Cette surveillance n'existe déjà plus",
  "cant_delete_part_array": "Impossible d'effacer seulement une partie d'une formule matricielle (sélectionnez toute la plage, puis Delete)",
+ "cant_change_array": "Impossible de modifier une partie de matrice.",
  "deleted_array_formula_ctrl": "Formule matricielle effacée (Ctrl+Z annule)",
  "deleted_shapes_ctrl_z": "{} formes supprimées (Ctrl+Z annule)",
  "copied_code": "Code copié",

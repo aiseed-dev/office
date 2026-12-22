@@ -827,6 +827,18 @@ impl Calc {
     }
 
     /// 絞り込みが実際に効いているか(どれかの列で値を隠している)
+    /// With a filter applied, what is done to a range leaves the rows that are hidden alone
+    /// (Euro-Office: `bIsExcludeHiddenRows`, for every action but paste). The filter counts when
+    /// it is the sheet's own or holds the cursor.
+    pub(crate) fn row_left_alone(&self, r: u32) -> bool {
+        let applied = self.filters().enumerate().any(|(i, f)| {
+            let (a, b) = f.range;
+            (!f.hide.is_empty() || !f.conds.is_empty())
+                && (i == 0 || (a.row..=b.row).contains(&self.cursor.row) && (a.col..=b.col).contains(&self.cursor.col))
+        });
+        applied && (self.sheet().row_hidden.contains(&r) || self.sheet().filter_hidden.contains(&r))
+    }
+
     pub(crate) fn filter_active(&self) -> bool {
         self.filters().any(|f| !f.hide.is_empty() || !f.conds.is_empty())
     }

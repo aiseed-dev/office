@@ -877,6 +877,7 @@
  "stopped_watching": "Stopped watching {}",
  "watch_already_gone": "That watch is already gone",
  "cant_delete_part_array": "Can't delete part of an array formula (select the whole range, then Delete)",
+ "cant_change_array": "You cannot change part of an array.",
  "deleted_array_formula_ctrl": "Deleted the array formula (Ctrl+Z undoes it)",
  "deleted_shapes_ctrl_z": "Deleted {} shapes (Ctrl+Z undoes it)",
  "copied_code": "Copied the code",

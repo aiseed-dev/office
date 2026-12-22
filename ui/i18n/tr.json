@@ -877,6 +877,7 @@
  "stopped_watching": "{} artık izlenmiyor",
  "watch_already_gone": "O izleme zaten yok",
  "cant_delete_part_array": "Dizi formülünün yalnızca bir parçası silinemez (önce aralığın tamamını seçin, sonra Delete)",
+ "cant_change_array": "Bir dizinin bir bölümünü değiştiremezsiniz.",
  "deleted_array_formula_ctrl": "Dizi formülü silindi (Ctrl+Z geri alır)",
  "deleted_shapes_ctrl_z": "{} şekil silindi (Ctrl+Z geri alır)",
  "copied_code": "Kod kopyalandı",

@@ -495,6 +495,20 @@ impl Calc {
                 }
             };
         }
+        // A fill that would cut an array formula in two is refused (Euro-Office:
+        // CannotChangeFormulaArray); the step of Undo that the caller took goes with it
+        if let (Some(r0), Some(r1), Some(c0), Some(c1)) = (
+            put.iter().map(|(p, _)| p.row).min(),
+            put.iter().map(|(p, _)| p.row).max(),
+            put.iter().map(|(p, _)| p.col).min(),
+            put.iter().map(|(p, _)| p.col).max(),
+        ) {
+            if self.range_cuts_array(Pos::new(r0, c0), Pos::new(r1, c1)) {
+                self.undo_stack.pop();
+                self.status = ui::t!("cant_change_array").into();
+                return false;
+            }
+        }
         for (p, c) in put {
             self.book.sheets[self.active].set(p, c);
         }

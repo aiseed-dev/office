@@ -1806,6 +1806,12 @@ impl Calc {
     /// 消去の実体。`kind` は all / formats / formulas_and_values / comment / link。
     /// リボンの「消去」の一覧と右クリックの「消去 ▸」の両方から来る
     pub(crate) fn clear_kind(&mut self, kind: &str) {
+        // Every kind of clearing is refused over a part of an array formula (Euro-Office:
+        // CannotChangeFormulaArray), as the Delete key is
+        if self.clear_cuts_array() {
+            self.status = ui::t!("cant_change_array").into();
+            return;
+        }
         // A large table has no cell formats to clear; "all" clears the values, as Delete does
         if self.is_large() {
             match kind {
@@ -1829,9 +1835,14 @@ impl Calc {
             "all" => {
                 self.commit();
                 self.checkpoint();
+                self.drop_covered_arrays();
                 let (a, b) = self.sel_rect();
                 let mut n = 0usize;
+                let kept: std::collections::BTreeSet<u32> = (a.row..=b.row).filter(|r| self.row_left_alone(*r)).collect();
                 for r in a.row..=b.row {
+                    if kept.contains(&r) {
+                        continue;
+                    }
                     for c in a.col..=b.col {
                         n += self.book.sheets[self.active]
                             .cells
@@ -1841,13 +1852,19 @@ impl Calc {
                 }
                 // Clear All also takes the links and the comments of the cells (Euro-Office)
                 let sh = &mut self.book.sheets[self.active];
-                let out = |p: &Pos| p.row < a.row || p.row > b.row || p.col < a.col || p.col > b.col;
+                let out = |p: &Pos| p.row < a.row || p.row > b.row || p.col < a.col || p.col > b.col || kept.contains(&p.row);
                 sh.links.retain(|p, _| out(p));
                 sh.link_tips.retain(|p, _| out(p));
                 sh.link_display.retain(|p, _| out(p));
                 sh.comments.retain(|p, _| out(p));
                 sh.comment_keep.retain(|p, _| out(p));
                 sh.comment_vml.retain(|p, _| out(p));
+                // Euro-Office's Clear All also takes the merged cells that touch the range, and the
+                // conditional formats and data validations that lie wholly in it
+                sh.merges.retain(|(x, y)| !(x.row <= b.row && y.row >= a.row && x.col <= b.col && y.col >= a.col));
+                let inside = |r: &(Pos, Pos)| r.0.row >= a.row && r.1.row <= b.row && r.0.col >= a.col && r.1.col <= b.col;
+                sh.cond.retain(|c| !inside(&c.range));
+                sh.validations.retain(|v| !inside(&v.range));
                 recalc_book(&mut self.book, self.active);
                 self.dirty = true;
                 self.sync_input();
@@ -1912,7 +1929,23 @@ impl Calc {
             self.status = ui::t!("large_table_cells_shift").into();
             return;
         }
+        if !self.shift_allowed(id.ends_with("right") || id.ends_with("left")) {
+            return;
+        }
         self.commit();
+        // A protected sheet takes no shift of cells that way (Euro-Office disables the entries)
+        if self.sheet().protected || self.part_ro() {
+            self.refuse_locked();
+            return;
+        }
+        {
+            let (a, b) = self.sel_rect();
+            let horizontal = id.ends_with("right") || id.ends_with("left");
+            if self.array_blocks((a, b), horizontal, id.starts_with("delcell")) {
+                self.status = ui::t!("cant_change_array").into();
+                return;
+            }
+        }
         self.checkpoint_book();
         let (a, b) = self.sel_rect();
         let si = self.active;
@@ -1940,9 +1973,62 @@ impl Calc {
         }
     }
 
+    /// What the selection allows of Insert and Delete (Euro-Office, Toolbar.js
+    /// onApiSelectionChanged): whole rows leave out columns and the shifts left and right,
+    /// whole columns leave out rows and the shifts up and down, the whole sheet leaves out
+    /// nothing. A press of a left-out entry changes nothing (the program once took every column
+    /// of the sheet for "Delete Columns" with a row selected).
+    pub(crate) fn lines_allowed(&self, rows: bool) -> bool {
+        let (a, b) = self.sel_rect();
+        let whole_rows = a.col == 0 && b.col >= LAST_COL;
+        let whole_cols = a.row == 0 && b.row >= LAST_ROW;
+        if whole_rows && whole_cols {
+            return true;
+        }
+        if rows { !whole_cols } else { !whole_rows }
+    }
+
+    /// The same for the shifts of cells (`horizontal`: right and left); an applied filter
+    /// leaves them out too
+    pub(crate) fn shift_allowed(&self, horizontal: bool) -> bool {
+        let (a, b) = self.sel_rect();
+        let whole_rows = a.col == 0 && b.col >= LAST_COL;
+        let whole_cols = a.row == 0 && b.row >= LAST_ROW;
+        if self.filter_active() {
+            return false;
+        }
+        if whole_rows && whole_cols {
+            return true;
+        }
+        if horizontal { !whole_rows } else { !whole_cols }
+    }
+
+    /// Euro-Office's checkShiftArrayFormulas: a delete or a shift that would cut an array
+    /// formula in two is refused ("You cannot change part of an array"). `range` is what the
+    /// press takes or moves (a whole line counts from its first cell to the end of the sheet).
+    pub(crate) fn array_blocks(&self, range: (Pos, Pos), horizontal: bool, delete: bool) -> bool {
+        let (a, b) = range;
+        self.sheet().cse.iter().any(|(o, (h, w))| {
+            let (r1, c1, r2, c2) = (o.row, o.col, o.row + h - 1, o.col + w - 1);
+            let hit = a.row <= r2 && b.row >= r1 && a.col <= c2 && b.col >= c1;
+            let inside = a.row <= r1 && b.row >= r2 && a.col <= c1 && b.col >= c2;
+            if delete && hit && !inside {
+                return true;
+            }
+            if horizontal {
+                (a.row > r1 && a.row <= r2) || (b.row >= r1 && b.row < r2) || (a.col > c1 && a.col <= c2)
+            } else {
+                (a.col > c1 && a.col <= c2) || (b.col >= c1 && b.col < c2) || (a.row > r1 && a.row <= r2)
+            }
+        })
+    }
+
     /// 行全体・列全体の挿入と削除。選んだ範囲の行数(列数)ぶん行う
     pub(crate) fn whole_lines(&mut self, insert: bool, rows: bool) {
         if self.large_whole_lines(insert, rows) {
+            return;
+        }
+        if !self.lines_allowed(rows) {
             return;
         }
         self.commit();
@@ -1960,6 +2046,19 @@ impl Calc {
                 };
             if !ok {
                 self.refuse_locked();
+                return;
+            }
+        }
+        {
+            let (a, b) = self.sel_rect();
+            let range = match (insert, rows) {
+                (true, true) => (Pos::new(a.row, 0), Pos::new(LAST_ROW, LAST_COL)),
+                (false, true) => (Pos::new(a.row, 0), Pos::new(b.row, LAST_COL)),
+                (true, false) => (Pos::new(0, a.col), Pos::new(LAST_ROW, LAST_COL)),
+                (false, false) => (Pos::new(0, a.col), Pos::new(LAST_ROW, b.col)),
+            };
+            if self.array_blocks(range, !rows, !insert) {
+                self.status = ui::t!("cant_change_array").into();
                 return;
             }
         }
@@ -2507,16 +2606,16 @@ impl Calc {
                 ("tsel-all", ui::t!("ctx_sel_table"), true),
             ],
             "ins" => vec![
-                ("inscell-right", ui::t!("ctx_shift_right"), true),
-                ("inscell-down", ui::t!("ctx_shift_down"), true),
-                ("insrow", ui::t!("ctx_entire_row"), true),
-                ("inscol", ui::t!("ctx_entire_col"), true),
+                ("inscell-right", ui::t!("ctx_shift_right"), self.shift_allowed(true)),
+                ("inscell-down", ui::t!("ctx_shift_down"), self.shift_allowed(false)),
+                ("insrow", ui::t!("ctx_entire_row"), self.lines_allowed(true)),
+                ("inscol", ui::t!("ctx_entire_col"), self.lines_allowed(false)),
             ],
             "del" => vec![
-                ("delcell-left", ui::t!("ctx_shift_left"), true),
-                ("delcell-up", ui::t!("ctx_shift_up"), true),
-                ("delrow", ui::t!("ctx_entire_row"), true),
-                ("delcol", ui::t!("ctx_entire_col"), true),
+                ("delcell-left", ui::t!("ctx_shift_left"), self.shift_allowed(true)),
+                ("delcell-up", ui::t!("ctx_shift_up"), self.shift_allowed(false)),
+                ("delrow", ui::t!("ctx_entire_row"), self.lines_allowed(true)),
+                ("delcol", ui::t!("ctx_entire_col"), self.lines_allowed(false)),
             ],
             // Row height and column width of the headings' menu (Euro-Office)
             "rowh-sub" => vec![

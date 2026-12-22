@@ -877,6 +877,7 @@
  "stopped_watching": "Đã thôi theo dõi {}",
  "watch_already_gone": "Mục theo dõi đó không còn nữa",
  "cant_delete_part_array": "Không xoá được một phần của công thức mảng (chọn cả phạm vi rồi bấm Delete)",
+ "cant_change_array": "You cannot change part of an array.",
  "deleted_array_formula_ctrl": "Đã xoá công thức mảng (Ctrl+Z để hoàn tác)",
  "deleted_shapes_ctrl_z": "Đã xoá {} hình (Ctrl+Z để hoàn tác)",
  "copied_code": "Đã chép mã",

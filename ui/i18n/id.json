@@ -877,6 +877,7 @@
  "stopped_watching": "{} dilepas dari pengawasan",
  "watch_already_gone": "Pengawasan itu sudah tidak ada",
  "cant_delete_part_array": "Sebagian saja dari rumus larik tidak bisa dihapus (pilih seluruh rentangnya dulu, lalu Delete)",
+ "cant_change_array": "Anda tidak bisa mengganti bagian dari array.",
  "deleted_array_formula_ctrl": "Rumus larik dihapus (Ctrl+Z mengembalikannya)",
  "deleted_shapes_ctrl_z": "{} bentuk dihapus (Ctrl+Z mengembalikannya)",
  "copied_code": "Kode disalin",
