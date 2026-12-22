@@ -375,3 +375,44 @@ fn a_picture_from_a_file_stands_at_the_caret_on_screen_and_in_the_file(cx: &mut 
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[gpui::test]
+fn text_from_a_docx_brings_formats_and_tables_in_one_step_of_undo(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-tff-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("f.docx");
+    // A document with a bold word, a heading and a table
+    let mut src = Document::plain("Title\nsome bold word here");
+    {
+        let mut ps: Vec<&mut typeset::Paragraph> = src.paragraphs_mut().collect();
+        ps[0].style = typeset::ParaStyle::Heading(1);
+        let r = &mut ps[1].runs;
+        let t = r[0].text.clone();
+        let (a, b) = t.split_at(5);
+        let (bold, rest) = b.split_at(4);
+        let mk = |x: &str, bold: bool| typeset::Run { text: x.into(), size_pt: r[0].size_pt, font: None, fmt: typeset::CharFormat { bold, ..Default::default() } };
+        *r = vec![mk(a, false), mk(bold, true), mk(rest, false)];
+    }
+    let cell = |t: &str| typeset::Cellbox { paragraphs: vec![para(t)], ..Default::default() };
+    src.blocks.push(typeset::Block::Table(typeset::Table { col_mm: vec![40.0, 40.0], rows: vec![vec![cell("c1"), cell("c2")]], ..Default::default() }));
+    src.blocks.push(typeset::Block::Para(para("tail")));
+    let mut buf = Vec::new();
+    ooxml::write(&src, std::io::Cursor::new(&mut buf)).unwrap();
+    std::fs::write(&path, &buf).unwrap();
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.insert_text_from(&path);
+        let kinds: Vec<String> = this.doc.blocks.iter().map(|b| match b { typeset::Block::Para(p) => format!("p:{}", p.runs.iter().map(|r| r.text.as_str()).collect::<String>()), typeset::Block::Table(_) => "table".into() }).collect();
+        assert!(kinds.iter().any(|k| k == "table"), "the table is dropped: {kinds:?}");
+        let h = this.doc.paragraphs().find(|p| p.runs.iter().any(|r| r.text == "Title")).expect("the heading text");
+        assert!(matches!(h.style, typeset::ParaStyle::Heading(1)), "the heading style is lost");
+        let bold = this.doc.paragraphs().flat_map(|p| p.runs.iter()).any(|r| r.fmt.bold && r.text == "bold");
+        assert!(bold, "the bold word is lost: {kinds:?}");
+        // One undo takes all of it back
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.body_text(), "one garden gate");
+        assert_eq!(this.doc.tables().count(), 0);
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

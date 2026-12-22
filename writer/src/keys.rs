@@ -606,41 +606,61 @@ impl Writer {
         }
     }
 
-    /// テキスト(または docx の本文)をカーソルの位置に差し込む。
+    /// Puts the text of a file in at the caret, in one step of undo. A docx comes with its
+    /// character formats, paragraph formats, lists and tables; what it holds that cannot come
+    /// along (pictures, headers, footers, shapes) is said in the notes and the status bar.
     pub(crate) fn insert_text_from(&mut self, path: &std::path::Path) {
-        let is_docx = path.extension().and_then(|e| e.to_str()) == Some("docx");
-        let text = if is_docx {
-            match std::fs::File::open(path).map_err(|e| e.to_string()).and_then(ooxml::read) {
-                Ok((d, rep)) => {
-                    if !rep.is_lossless() {
-                        // 本文だけを差し込む。落ちたもの(画像・表の外の要素)は言う
-                        self.notes = rep
-                            .unsupported
-                            .iter()
-                            .map(|(n, c)| SharedString::from(format!("{n} × {c}")))
-                            .collect();
-                    }
-                    d.body_text()
-                }
+        let is_docx = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("docx"));
+        if is_docx {
+            let read = std::fs::File::open(path).map_err(|e| e.to_string()).and_then(ooxml::read);
+            let (d, rep) = match read {
+                Ok(x) => x,
                 Err(e) => {
                     self.status = ui::tf!("cant_read", e).into();
                     return;
                 }
+            };
+            if !rep.is_lossless() {
+                self.notes = rep
+                    .unsupported
+                    .iter()
+                    .map(|(n, c)| SharedString::from(format!("{n} × {c}")))
+                    .collect();
             }
-        } else {
-            match std::fs::read(path) {
-                Ok(b) => match String::from_utf8(b) {
-                    Ok(t) => t,
-                    Err(_) => {
-                        // 文字コードの推測はしない(化けた本文を黙って挿すより断る)
-                        self.status = ui::t!("only_utf_8_text").into();
-                        return;
-                    }
-                },
-                Err(e) => {
-                    self.status = ui::tf!("cant_read", e).into();
+            let blocks: Vec<typeset::Block> = d.blocks.clone();
+            let text = d.body_text();
+            if blocks.is_empty() || (text.is_empty() && !blocks.iter().any(|b| matches!(b, typeset::Block::Table(_)))) {
+                self.status = ui::t!("file_empty").into();
+                return;
+            }
+            self.switch_target(Target::Body);
+            self.checkpoint(false); // text from a file
+            if self.ed.has_selection() {
+                self.ed.insert("");
+                self.doc.set_body_text(self.ed.text());
+            }
+            if self.paste_blocks(&blocks) {
+                let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                let dropped = if rep.is_lossless() { String::new() } else { format!(" ({})", self.notes.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(" / ")) };
+                self.status = format!("{}{dropped}", ui::tf!("inserted_characters", name, text.chars().count())).into();
+                return;
+            }
+            // The caret is where blocks cannot be put (a form field): the text alone
+            handler::replace(self, None, &text);
+            return;
+        }
+        let text = match std::fs::read(path) {
+            Ok(b) => match String::from_utf8(b) {
+                Ok(t) => t,
+                Err(_) => {
+                    // The character code is not guessed (refusing is better than putting in garbled text)
+                    self.status = ui::t!("only_utf_8_text").into();
                     return;
                 }
+            },
+            Err(e) => {
+                self.status = ui::tf!("cant_read", e).into();
+                return;
             }
         };
         if text.is_empty() {
