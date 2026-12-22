@@ -607,6 +607,9 @@ impl Calc {
                 }
             }
             "freeze" => {
+                if v != "shadow_frozen_edge" {
+                    self.checkpoint();
+                }
                 match v {
                     "unfreeze" => {
                         self.frozen = None;
@@ -641,6 +644,10 @@ impl Calc {
                             self.status = ui::tf!("frozen_row_column", self.cursor.row, self.cursor.col).into();
                         }
                     }
+                }
+                self.mirror_frozen();
+                if v != "shadow_frozen_edge" {
+                    self.dirty = true;
                 }
             }
             // ピボットの聞き取り(クリックで入切 → 決定で次へ)。
@@ -4439,10 +4446,12 @@ impl Calc {
                     return;
                 }
                 let p = self.cursor;
-                let Some(th) = self.book.sheets[self.active].comments.get_mut(&p) else {
+                if !self.book.sheets[self.active].comments.contains_key(&p) {
                     self.status = ui::t!("cell_no_comment").into();
                     return;
-                };
+                }
+                self.checkpoint();
+                let Some(th) = self.book.sheets[self.active].comments.get_mut(&p) else { return };
                 // 名乗りは共同編集の名前を使う。無ければ空のまま —
                 // **「不明」のような名前を作らない**
                 let who = ui::comment_author();
@@ -4788,6 +4797,10 @@ impl Calc {
             }
             "comment" => {
                 let p = self.cursor;
+                // One step of Undo for the comment, its reply, its change and its removal
+                if !text.is_empty() || self.book.sheets[self.active].comments.contains_key(&p) {
+                    self.checkpoint();
+                }
                 if text.is_empty() {
                     if self.book.sheets[self.active].comments.remove(&p).is_some() {
                         self.dirty = true;

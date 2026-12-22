@@ -882,6 +882,9 @@ impl Calc {
     /// The same as [`Self::checkpoint`] for any sheet (the menu of a sheet tab works on
     /// a sheet that is not the shown one)
     pub(crate) fn checkpoint_sheet(&mut self, i: usize) {
+        if i == self.active {
+            self.mirror_frozen();
+        }
         let before = self.book.sheets[i].clone();
         self.push_undo_sheet(i, before);
     }
@@ -891,7 +894,12 @@ impl Calc {
     pub(crate) fn push_undo_sheet(&mut self, i: usize, before: book::Sheet) {
         self.edits += 1;
         self.long_check = true;
-        self.undo_stack.push(vec![crate::Hikae::Marugoto(i, Box::new(before))]);
+        let mut step = vec![crate::Hikae::Marugoto(i, Box::new(before))];
+        // The pivot tables go with the step, so that Undo brings back their settings as well
+        if !self.book.pivots.is_empty() {
+            step.push(crate::Hikae::Pivots(i, self.book.pivots.clone()));
+        }
+        self.undo_stack.push(step);
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);
         }
@@ -931,18 +939,30 @@ impl Calc {
 
     /// 全シートを1手として控える(Python の実行など、どこを変えるか
     /// 分からない操作の前に)。
+    /// A step of Undo that holds the protection of the workbook structure as well as the shown
+    /// sheet (the flag and its password belong to the book, not to a sheet)
+    pub(crate) fn checkpoint_lock(&mut self) {
+        self.checkpoint();
+        let flag = crate::Hikae::LockStructure(self.active, self.book.lock_structure, self.book.lock_key.clone());
+        if let Some(step) = self.undo_stack.last_mut() {
+            step.push(flag);
+        }
+    }
+
     pub(crate) fn checkpoint_book(&mut self) {
         self.edits += 1;
         self.long_check = true;
-        self.undo_stack.push(
-            self.book
-                .sheets
-                .iter()
-                .cloned()
-                .enumerate()
-                .map(|(i, sh)| crate::Hikae::Marugoto(i, Box::new(sh)))
-                .collect(),
-        );
+        let mut step: Vec<crate::Hikae> = self
+            .book
+            .sheets
+            .iter()
+            .cloned()
+            .enumerate()
+            .map(|(i, sh)| crate::Hikae::Marugoto(i, Box::new(sh)))
+            .collect();
+        // Also when there are none: a pivot table made by the step goes away with Undo
+        step.push(crate::Hikae::Pivots(self.active, self.book.pivots.clone()));
+        self.undo_stack.push(step);
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);
         }
@@ -971,6 +991,10 @@ impl Calc {
             crate::Hikae::Format(i, _) => crate::Hikae::Format(*i, self.book.format.clone()),
             crate::Hikae::ReadOnlyRec(i, _) => crate::Hikae::ReadOnlyRec(*i, self.book.read_only_rec),
             crate::Hikae::Theme(i, _) => crate::Hikae::Theme(*i, self.book.theme.clone()),
+            crate::Hikae::Pivots(i, _) => crate::Hikae::Pivots(*i, self.book.pivots.clone()),
+            crate::Hikae::LockStructure(i, _, _) => {
+                crate::Hikae::LockStructure(*i, self.book.lock_structure, self.book.lock_key.clone())
+            }
             crate::Hikae::Marugoto(i, _) => {
                 crate::Hikae::Marugoto(*i, Box::new(self.book.sheets[*i].clone()))
             }
@@ -995,6 +1019,11 @@ impl Calc {
             crate::Hikae::Format(_, name) => self.book.format = name,
             crate::Hikae::ReadOnlyRec(_, on) => self.book.read_only_rec = on,
             crate::Hikae::Theme(_, colours) => self.book.theme = colours,
+            crate::Hikae::Pivots(_, list) => self.book.pivots = list,
+            crate::Hikae::LockStructure(_, on, key) => {
+                self.book.lock_structure = on;
+                self.book.lock_key = key;
+            }
             crate::Hikae::Marugoto(i, sh) => self.book.sheets[i] = *sh,
             crate::Hikae::Sabun(i, cells, takasa, ph) => {
                 for (p, g) in ph {
@@ -1034,6 +1063,7 @@ impl Calc {
             self.status = ui::t!("nothing_undo").into();
             return;
         };
+        self.mirror_frozen();
         let mut redo = Vec::new();
         let mut put_back = Vec::new();
         let first = batch.first().map(|h| h.sheet());
@@ -1051,6 +1081,7 @@ impl Calc {
         if let Some(i) = first {
             self.show_sheet(i);
         }
+        self.adopt_frozen();
         self.adopt_sheet_view();
         self.dirty = true;
         self.sync_input();
@@ -1071,6 +1102,7 @@ impl Calc {
             self.status = ui::t!("nothing_redo").into();
             return;
         };
+        self.mirror_frozen();
         let mut undo = Vec::new();
         let mut put_back = Vec::new();
         let first = batch.first().map(|h| h.sheet());
@@ -1087,6 +1119,7 @@ impl Calc {
         if let Some(i) = first {
             self.show_sheet(i);
         }
+        self.adopt_frozen();
         self.adopt_sheet_view();
         self.dirty = true;
         self.sync_input();
@@ -1165,6 +1198,30 @@ impl Calc {
             .collect();
         self.frozen = self.sheet_ui.get(self.active).and_then(|u| u.2);
         self.adopt_sheet_view();
+    }
+
+    /// The frozen panes of the shown sheet into its model, so that a step of Undo holds them
+    /// (the other sheets are written by `freeze_into_book` when the file is saved)
+    pub(crate) fn mirror_frozen(&mut self) {
+        let f = self.frozen.and_then(|p| {
+            (p.row > 0 || p.col > 0).then_some(book::FreezePane { frozen_rows: p.row, frozen_columns: p.col })
+        });
+        if self.sheet().freeze != f {
+            self.sheet_mut().freeze = f;
+        }
+    }
+
+    /// After an undo or redo: the panes the restored sheet holds are the ones on the screen
+    pub(crate) fn adopt_frozen(&mut self) {
+        let f = self.sheet().freeze.map(|f| Pos::new(f.frozen_rows, f.frozen_columns));
+        if f != self.frozen {
+            self.frozen = f;
+            self.split = None;
+        }
+        while self.sheet_ui.len() < self.book.sheets.len() {
+            self.sheet_ui.push((Pos::new(0, 0), Pos::new(0, 0), None));
+        }
+        self.sheet_ui[self.active].2 = self.frozen;
     }
 
     /// 画面の固定枠をモデルへ移す。**保存の直前に呼ぶ。**

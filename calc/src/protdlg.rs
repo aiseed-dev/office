@@ -96,7 +96,7 @@ impl Calc {
         } else if self.book.lock_key.is_some() {
             self.open_prot(ProtKind::UnBook, book::ProtectAllow::default());
         } else {
-            self.checkpoint();
+            self.checkpoint_lock();
             self.book.lock_structure = false;
             self.dirty = true;
             self.status = ui::t!("book_structure_unlocked").into();
@@ -136,7 +136,7 @@ impl Calc {
                 self.status = ui::tf!("protected_sheet_only_unlocked_cells", name).into();
             }
             ProtKind::Book => {
-                self.checkpoint();
+                self.checkpoint_lock();
                 self.book.lock_structure = true;
                 self.book.lock_key = (!pw.is_empty()).then(|| book::ProtectKey::new(&pw));
                 self.dirty = true;
@@ -157,7 +157,11 @@ impl Calc {
     }
 
     fn unprotect_now(&mut self, kind: ProtKind) {
-        self.checkpoint();
+        if matches!(kind, ProtKind::UnBook) {
+            self.checkpoint_lock();
+        } else {
+            self.checkpoint();
+        }
         match kind {
             ProtKind::UnSheet(i) => {
                 self.book.sheets[i].protected = false;

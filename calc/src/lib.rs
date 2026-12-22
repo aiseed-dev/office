@@ -165,13 +165,18 @@ pub(crate) enum Hikae {
     ReadOnlyRec(usize, bool),
     /// The colours of the workbook's theme (`book.theme`)
     Theme(usize, Vec<String>),
+    /// The protection of the workbook structure (`book.lock_structure` and its password)
+    LockStructure(usize, bool, Option<book::ProtectKey>),
+    /// The pivot tables of the workbook (`book.pivots`): their settings, and whether they
+    /// exist, belong to the step that changes them
+    Pivots(usize, Vec<book::PivotDef>),
 }
 
 impl Hikae {
     /// どのシートの控えか
     pub(crate) fn sheet(&self) -> usize {
         match self {
-            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::Format(i, _) | Hikae::ReadOnlyRec(i, _) | Hikae::Theme(i, _) => *i,
+            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::Format(i, _) | Hikae::ReadOnlyRec(i, _) | Hikae::Theme(i, _) | Hikae::LockStructure(i, _, _) | Hikae::Pivots(i, _) => *i,
         }
     }
 }

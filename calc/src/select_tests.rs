@@ -274,3 +274,112 @@ fn the_link_window_takes_every_selected_cell_and_draws_and_selects_its_text(cx: 
         assert!(this.book.sheets[0].links.is_empty(), "one Undo does not take all links back");
     });
 }
+
+/// Freezing the panes is one step of Undo and Redo, and the file gets what the screen shows.
+#[gpui::test]
+fn freezing_panes_is_a_step_of_undo(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, cx| {
+        this.book.sheets[0].set(p("A1"), book::Cell::input("x"));
+        this.cursor = p("C3");
+        this.pick_kind = "freeze";
+        this.apply_pick("freeze_cursor_rows_above", cx);
+        assert_eq!(this.frozen, Some(p("C3")));
+        this.undo_now();
+        assert_eq!(this.frozen, None, "Undo did not take the frozen panes away");
+        this.redo_now();
+        assert_eq!(this.frozen, Some(p("C3")), "Redo did not freeze again");
+        this.freeze_into_book();
+        assert_eq!(this.book.sheets[0].freeze.map(|f| (f.frozen_rows, f.frozen_columns)), Some((2, 2)));
+    });
+}
+
+/// Adding a comment and a reply are each one step of Undo.
+#[gpui::test]
+fn a_comment_and_a_reply_are_steps_of_undo(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, cx| {
+        this.cursor = p("B2");
+        this.prompt = Some(("comment", Editor::new("first")));
+        this.finish_prompt(cx);
+        assert_eq!(this.book.sheets[0].comments.get(&p("B2")).map(|t| t.entries.len()), Some(1));
+        this.prompt = Some(("comment-reply", Editor::new("answer")));
+        this.finish_prompt(cx);
+        assert_eq!(this.book.sheets[0].comments.get(&p("B2")).map(|t| t.entries.len()), Some(2));
+        this.undo_now();
+        assert_eq!(this.book.sheets[0].comments.get(&p("B2")).map(|t| t.entries.len()), Some(1), "Undo did not take the reply away");
+        this.undo_now();
+        assert!(this.book.sheets[0].comments.get(&p("B2")).is_none(), "Undo did not take the comment away");
+        this.redo_now();
+        this.redo_now();
+        assert_eq!(this.book.sheets[0].comments.get(&p("B2")).map(|t| t.entries.len()), Some(2));
+    });
+}
+
+/// Protecting the workbook structure (with a password) is one step of Undo and Redo.
+#[gpui::test]
+fn protecting_the_workbook_is_a_step_of_undo(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, _| {
+        let d = crate::protdlg::ProtDlg {
+            kind: crate::protdlg::ProtKind::Book,
+            allow: book::ProtectAllow::default(),
+            show: false,
+            top: 0,
+            error: None,
+        };
+        this.protect_ok(d, vec![Editor::new("pw"), Editor::new("pw")]);
+        assert!(this.book.lock_structure && this.book.lock_key.is_some());
+        this.undo_now();
+        assert!(!this.book.lock_structure, "Undo did not release the workbook");
+        assert!(this.book.lock_key.is_none());
+        this.redo_now();
+        assert!(this.book.lock_structure && this.book.lock_key.is_some(), "Redo did not protect again");
+    });
+}
+
+fn pivot_def(totals: bool) -> book::PivotDef {
+    book::PivotDef {
+        sheet: "Sheet1".into(),
+        src: (p("A1"), p("B3")),
+        rows_sel: vec!["a".into()],
+        cols_sel: vec![],
+        value: "b".into(),
+        agg: "sum".into(),
+        totals,
+        subtotals: false,
+        blank_rows: false,
+        compact: true,
+        chart_at: None,
+        dest: p("D1"),
+        size: (3, 2),
+        hide: Vec::new(),
+        style: String::new(),
+        name: "P1".into(),
+        vfilter: None,
+        group_by: Vec::new(),
+        show_as: String::new(),
+        sort: String::new(),
+    }
+}
+
+/// A pivot table made by a step goes away with its Undo, and a setting of it comes back.
+#[gpui::test]
+fn the_pivot_tables_are_part_of_undo(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, _| {
+        this.checkpoint_book();
+        this.book.pivots.push(pivot_def(true));
+        this.undo_now();
+        assert!(this.book.pivots.is_empty(), "Undo left the pivot table behind");
+        this.redo_now();
+        assert_eq!(this.book.pivots.len(), 1, "Redo did not make the pivot table again");
+        // A setting changed after a checkpoint of the sheet
+        this.checkpoint();
+        this.book.pivots[0].totals = false;
+        this.undo_now();
+        assert!(this.book.pivots[0].totals, "Undo did not bring the setting back");
+        this.redo_now();
+        assert!(!this.book.pivots[0].totals);
+    });
+}
