@@ -467,6 +467,16 @@ pub struct BoxFormat {
     pub to: usize,
     pub runs: Vec<RunChange>,
     pub align: Option<&'static str>,
+    /// The paragraphs they touch become list items, or leave their list (`w:numPr`, 17.9.17)
+    pub list: Option<BoxList>,
+}
+
+/// The list a paragraph of a text box stands in: `w:numId` and `w:ilvl` of its `w:numPr` (17.9.18,
+/// 17.9.3), or none
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BoxList {
+    Off,
+    On { num_id: u32, level: u8 },
 }
 
 /// The order Word writes run properties in (17.3.2.28); `EG_RPrBase` is a choice, so the order is
@@ -587,6 +597,20 @@ fn paragraph_properties_aligned(ppr: &str, align: &str) -> String {
     property_xml("pPr", &kids)
 }
 
+/// `ppr` with its `w:numPr` set to `list`
+fn paragraph_properties_listed(ppr: &str, list: BoxList) -> String {
+    let Some(mut kids) = property_children(ppr, "pPr") else { return ppr.to_string() };
+    let new = match list {
+        BoxList::Off => Vec::new(),
+        BoxList::On { num_id, level } => vec![(
+            "numPr".to_string(),
+            format!(r#"<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{num_id}"/></w:numPr>"#),
+        )],
+    };
+    put_property(&mut kids, &["numPr"], new, PPR_ORDER);
+    property_xml("pPr", &kids)
+}
+
 /// A paragraph's pieces: text between runs is kept as it is
 enum Piece {
     Raw(String),
@@ -681,7 +705,7 @@ fn pieces_of(inner: &str) -> Vec<Piece> {
 
 /// The paragraph `p` with the letters `from..to` of its text (characters) changed, and its
 /// alignment when `align` is given and the paragraph is touched
-fn format_para(p: &str, from: usize, to: usize, changes: &[RunChange], align: Option<&str>, touched: bool) -> String {
+fn format_para(p: &str, from: usize, to: usize, changes: &[RunChange], align: Option<&str>, list: Option<BoxList>, touched: bool) -> String {
     let gt = p.find('>').unwrap_or(0);
     if p.as_bytes().get(gt.wrapping_sub(1)) == Some(&b'/') {
         return p.to_string();
@@ -699,6 +723,9 @@ fn format_para(p: &str, from: usize, to: usize, changes: &[RunChange], align: Op
     }
     if let (Some(a), true) = (align, touched) {
         ppr = paragraph_properties_aligned(&ppr, a);
+    }
+    if let (Some(l), true) = (list, touched) {
+        ppr = paragraph_properties_listed(&ppr, l);
     }
     let mut out = String::new();
     let mut at = 0usize;
@@ -758,6 +785,7 @@ fn formatted_content(c: &str, f: &BoxFormat) -> String {
             f.to.saturating_sub(a).min(n),
             &f.runs,
             f.align,
+            f.list,
             true,
         );
         if new != c[s.clone()] {

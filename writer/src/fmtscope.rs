@@ -774,6 +774,9 @@ impl Writer {
     /// The selected text as a fragment with its looks, for Copy and Cut. `None` when the
     /// selection is not one text of the document (a selection across texts, a panel)
     pub(crate) fn selection_fragment(&self) -> Option<(String, typeset::Fragment)> {
+        if self.shape_text.is_some() && self.hirosa.is_none() && std::ptr::eq::<Editor>(self.editor_ref(), &self.shape_ed) {
+            return self.shape_selection_fragment();
+        }
         if self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
             return None;
         }
@@ -871,15 +874,20 @@ impl Writer {
 
     /// Where a paste will put its text, and whether the paragraph there is empty
     pub(crate) fn paste_spot(&self) -> (usize, bool) {
-        let text = self.ed.text();
-        let at = self.ed.selection().start.min(text.len());
+        let ed = self.editor_ref();
+        let text = ed.text();
+        let at = ed.selection().start.min(text.len());
         let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
         let line_end = text[at..].find('\n').map_or(text.len(), |i| at + i);
-        (at, line_start == line_end && !self.ed.has_selection())
+        (at, line_start == line_end && !ed.has_selection())
     }
 
     /// Puts the looks of a copied fragment on the text that was just pasted at `at`
     pub(crate) fn paste_looks(&mut self, at: usize, frag: &typeset::Fragment, into_empty: bool) {
+        if self.shape_text.is_some() && self.hirosa.is_none() && std::ptr::eq::<Editor>(self.editor_ref(), &self.shape_ed) {
+            self.shape_paste_looks(at, frag, into_empty);
+            return;
+        }
         if self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
             return;
         }

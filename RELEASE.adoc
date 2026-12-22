@@ -3,6 +3,7 @@
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 These changes are in the source and come out in the next version.
+* Writer: copy, cut and paste carry the look of the letters (bold, italic, underline, strikethrough, colour, size, font) and of the paragraphs (alignment, list) between the body and the text of a shape or a text box, and inside it, as Euro-Office does, in one step of Undo. Text that was copied in another program, and the text put on the system clipboard, stay plain. Links and raised or lowered letters are not carried into a text box yet.
 
 * Spreadsheet, cell styles: a style of the file that is a built-in one (it has a builtinId, as the Normal style of every file written by openpyxl) is listed once, under the translated name, not twice; the saved file keeps the name the file gave it.
 * Spreadsheet: the arrow keys, Enter, Tab, Page Up and Page Down skip the rows and columns that are hidden (by hand, by a file or by a filter), as in Euro-Office. Ctrl+End and the other jumps (Ctrl+Arrow, the Name box, Find) bring the whole cell into view, also when the last cell is far away, with five-digit row numbers and at any zoom; before, the column could stop just outside the right edge.

@@ -1412,3 +1412,180 @@ fn input_method_text_goes_into_a_text_box_and_copy_cut_paste_work_in_it(cx: &mut
         assert_eq!(this.doc.body_text(), "one garden gate");
     });
 }
+
+/// A body with a text box of a docx in its first paragraph (two paragraphs, the first bold); the
+/// caret is in the text box
+fn with_text_box(this: &mut Writer, body: &str, window: &mut gpui::Window, cx: &mut gpui::Context<Writer>) {
+    caret_in(this, body, 0);
+    let content = concat!(
+        r#"<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>BOXONE</w:t></w:r></w:p>"#,
+        r#"<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>BOXTWO</w:t></w:r></w:p>"#
+    );
+    let anchor = format!(
+        concat!(
+            r#"<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>"#,
+            r#"<wp:positionH relativeFrom="column"><wp:posOffset>1800000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>100000</wp:posOffset></wp:positionV>"#,
+            r#"<wp:extent cx="2400000" cy="1500000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="7" name="Text Box 7"/>"#,
+            r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2400000" cy="1500000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr>"#,
+            r#"<wps:txbx><w:txbxContent>{c}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>"#,
+            r#"<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>{c}</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent>"#
+        ),
+        c = content
+    );
+    if let Some(typeset::Block::Para(p)) = this.doc.blocks.first_mut() {
+        p.anchors.push(anchor);
+    }
+    let mut buf = std::io::Cursor::new(Vec::new());
+    ooxml::write(&this.doc, &mut buf).expect("docx not written");
+    this.doc = ooxml::read(std::io::Cursor::new(buf.into_inner())).expect("docx not read").0;
+    this.lay();
+    this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+    this.enter(&ui::Enter, window, cx);
+    assert!(this.shape_text.is_some() && this.box_text);
+}
+
+/// Copy, cut and paste carry what the letters and paragraphs look like between the body and a text
+/// box of a docx (bold, colour, size, font, alignment, lists), in one step of Undo, as Euro-Office
+/// does; text that did not come from the program stays plain
+#[gpui::test]
+fn copy_and_paste_carry_the_looks_between_the_body_and_a_text_box(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        with_text_box(this, "one garden gate\nlist item", window, cx);
+        this.cancel_now(cx);
+        // the body: "garden" is bold, red, 18 pt Georgia; the second paragraph is a centred list item
+        this.ed.move_to(4, false);
+        this.ed.move_to(10, true);
+        this.fmt_apply(&|r| {
+            r.fmt.bold = true;
+            r.fmt.color = Some("C00000".into());
+            r.size_pt = Some(18.0);
+            r.font = Some("Georgia".into());
+        });
+        this.ed.move_to(18, false);
+        this.run_cmd("markers", cx);
+        this.run_cmd("align-center", cx);
+        let body_before = this.doc.body_text();
+        // copy "garden gate\nlist item" and paste it at the end of the text box
+        this.ed.move_to(4, false);
+        this.ed.move_to(body_before.len(), true);
+        this.copy_now(cx);
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        this.enter(&ui::Enter, window, cx);
+        let before = this.doc.drawing_anchors()[0].clone();
+        let end = this.shape_ed.text().len();
+        this.shape_ed.move_to(end, false);
+        this.paste_now(cx);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert_eq!(typeset::text_box_lines(&a).unwrap(), ["BOXONE", "BOXTWOgarden gate", "list item"], "{a}");
+        for c in typeset::text_box_contents(&a) {
+            let garden = c.find("garden").expect("garden");
+            let run = &c[c[..garden].rfind("<w:r>").unwrap()..garden];
+            assert!(run.contains("<w:b/>"), "bold: {run}");
+            assert!(run.contains(r#"<w:color w:val="C00000"/>"#), "colour: {run}");
+            assert!(run.contains(r#"<w:sz w:val="36"/>"#), "size: {run}");
+            assert!(run.contains(r#"w:ascii="Georgia""#), "font: {run}");
+            let item = c.rfind("<w:p>").unwrap();
+            let para = &c[item..];
+            assert!(para.contains(r#"<w:jc w:val="center"/>"#), "alignment: {para}");
+            assert!(para.contains("<w:numPr>"), "list: {para}");
+            // BOXTWO keeps its own paragraph look and the letters it had
+            assert!(c.contains("BOXTWO</w:t>") && !c.contains("BOXTWOgarden"), "{c}");
+        }
+        assert_eq!(this.doc.body_text(), body_before, "a paste into the box reached the body");
+        // one step of Undo takes all of it away
+        this.undo_step();
+        assert_eq!(this.doc.drawing_anchors()[0], before);
+        // text that was not copied in the program stays plain
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        this.enter(&ui::Enter, window, cx);
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("plain".to_string()));
+        let end = this.shape_ed.text().len();
+        this.shape_ed.move_to(end, false);
+        this.paste_now(cx);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert_eq!(typeset::text_box_lines(&a).unwrap(), ["BOXONE", "BOXTWOplain"]);
+        assert!(!a.contains("C00000") && !a.contains("<w:numPr>"), "{a}");
+    });
+}
+
+/// The other way: bold letters of the text box come into the body bold, and the centred paragraph
+/// keeps its alignment
+#[gpui::test]
+fn copy_from_a_text_box_into_the_body_keeps_the_looks(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        with_text_box(this, "one garden gate", window, cx);
+        // BOXONE (bold) and BOXTWO (centred): copy all
+        this.shape_ed.select_all();
+        this.copy_now(cx);
+        this.cancel_now(cx);
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert_eq!(this.doc.body_text(), "BOXONE\nBOXTWOone garden gate");
+        assert!(this.doc.run_at_pos(2).unwrap().fmt.bold, "bold");
+        assert!(!this.doc.run_at_pos(8).unwrap().fmt.bold);
+        // the first paragraph ended with a line break inside the copy, so it keeps its own look; the
+        // last one was copied up to its end and is the one that was pasted into
+        this.undo_step();
+        assert_eq!(this.doc.body_text(), "one garden gate");
+        // cut in the box: the text goes with its looks into the clipboard piece
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        this.enter(&ui::Enter, window, cx);
+        this.shape_ed.move_to(0, false);
+        this.shape_ed.move_to(6, true);
+        this.cut_now(cx);
+        this.cancel_now(cx);
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert!(this.doc.run_at_pos(2).unwrap().fmt.bold, "cut text keeps bold");
+    });
+}
+
+/// The same for a shape of the shape gallery: the letters of a shape and of the body carry their
+/// looks both ways, and a copy inside a shape keeps them
+#[gpui::test]
+fn copy_and_paste_carry_the_looks_between_the_body_and_a_shape(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.ed.move_to(4, false);
+        this.ed.move_to(10, true);
+        this.fmt_apply(&|r| {
+            r.fmt.bold = true;
+            r.fmt.color = Some("C00000".into());
+            r.size_pt = Some(18.0);
+        });
+        this.copy_now(cx);
+        this.doc.shapes = vec![shape(0, 25.0, 60.0)];
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0];
+        assert!(this.shape_text_begin(0));
+        this.paste_now(cx);
+        let sp = &this.doc.shapes[0].look;
+        let paras = sp.paras_or_plain();
+        assert_eq!(paras[0].runs[0].text, "garden");
+        assert_eq!(paras[0].runs[0].bold, Some(true));
+        assert_eq!(paras[0].runs[0].color.as_deref(), Some("C00000"));
+        assert_eq!(paras[0].runs[0].size_pt, Some(18.0));
+        // copy inside the shape, paste again at its end: the looks come along
+        this.shape_ed.select_all();
+        this.copy_now(cx);
+        let end = this.shape_ed.text().len();
+        this.shape_ed.move_to(end, false);
+        this.paste_now(cx);
+        let paras = this.doc.shapes[0].look.paras_or_plain();
+        let all: String = paras[0].runs.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(all, "gardengarden");
+        assert!(paras[0].runs.iter().all(|r| r.bold == Some(true) && r.size_pt == Some(18.0)), "{:?}", paras[0].runs);
+        // and from the shape into the body
+        this.shape_ed.select_all();
+        this.copy_now(cx);
+        this.shape_text = None;
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert!(this.doc.body_text().starts_with("gardengarden"), "{}", this.doc.body_text());
+        let r = this.doc.run_at_pos(2).unwrap();
+        assert!(r.fmt.bold && r.size_pt == Some(18.0) && r.fmt.color.as_deref() == Some("C00000"));
+    });
+}

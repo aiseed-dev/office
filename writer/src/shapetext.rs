@@ -204,7 +204,7 @@ impl Writer {
             let sel = self.shape_ed.selection();
             let t = self.shape_ed.text().to_string();
             let (from, to) = (char_at(&t, sel.start), char_at(&t, sel.end));
-            self.box_format(typeset::BoxFormat { from, to, runs: Vec::new(), align: Some(word) });
+            self.box_format(typeset::BoxFormat { from, to, runs: Vec::new(), align: Some(word), list: None });
             return;
         }
         let (Some(i), false) = (self.shape_text, self.box_text) else { return };
@@ -324,7 +324,7 @@ impl Writer {
                 runs.push(typeset::RunChange::Color(after.fmt.color.clone()));
             }
             if !runs.is_empty() {
-                jobs.push(typeset::BoxFormat { from: char_at(&text, s), to: char_at(&text, e), runs, align: None });
+                jobs.push(typeset::BoxFormat { from: char_at(&text, s), to: char_at(&text, e), runs, align: None, list: None });
             }
         }
         if jobs.is_empty() {
@@ -708,5 +708,224 @@ impl Writer {
         tpl.fmt.sdt_raw = None;
         self.pending_fmt = Some(fmtscope::PendingFmt { target: self.target, pos, len0: self.ed.text().len(), tpl });
         true
+    }
+}
+
+/// A paragraph of the text of a shape as a paragraph of a document, so that a copy inside a shape
+/// and between a shape and the body is one kind of piece (a `typeset::Fragment`)
+fn shape_paragraphs(sp: &book::SheetShape) -> Vec<typeset::Paragraph> {
+    let tf = &sp.text_fmt;
+    sp.paras_or_plain()
+        .iter()
+        .map(|p| {
+            let mut q = typeset::Paragraph::default();
+            q.align = match p.align.unwrap_or(tf.align) {
+                book::HAlign::Center => Align::Center,
+                book::HAlign::Right => Align::Right,
+                book::HAlign::Justify => Align::Justify,
+                _ => Align::Left,
+            };
+            q.list = match p.bullet.unwrap_or(tf.bullet.map(Some).unwrap_or(None)) {
+                Some(false) => typeset::ListKind::Bullet,
+                Some(true) => typeset::ListKind::Number,
+                None => typeset::ListKind::None,
+            };
+            for r in &p.runs {
+                let l = book::RunLook::of(tf, r);
+                let mut run = run_of(&l);
+                run.text = r.text.clone();
+                run.fmt.superscript = l.sup;
+                run.fmt.subscript = l.sub;
+                q.runs.push(run);
+            }
+            if q.runs.is_empty() {
+                q.runs.push(typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() });
+            }
+            q
+        })
+        .collect()
+}
+
+/// The look a run of a copied piece gives to letters of a shape
+fn rich_of(r: &typeset::Run) -> RichRun {
+    RichRun {
+        text: String::new(),
+        font: r.font.clone(),
+        size_pt: r.size_pt,
+        bold: Some(r.fmt.bold),
+        italic: Some(r.fmt.italic),
+        color: r.fmt.color.clone(),
+        vert: Some(if r.fmt.superscript {
+            book::RunPosition::Superscript
+        } else if r.fmt.subscript {
+            book::RunPosition::Subscript
+        } else {
+            book::RunPosition::Baseline
+        }),
+        underline: Some(r.fmt.underline),
+        strike: Some(r.fmt.strike),
+    }
+}
+
+impl Writer {
+    /// The selected text of the shape or text box being typed in, as text and a piece with its
+    /// looks (Copy and Cut). `None` when the text of the box cannot be matched with its paragraphs
+    pub(crate) fn shape_selection_fragment(&self) -> Option<(String, typeset::Fragment)> {
+        let i = self.shape_text?;
+        let sel = self.shape_ed.selection();
+        let text = self.shape_ed.text().get(sel.clone())?.to_string();
+        let paras: Vec<typeset::Paragraph> = if self.box_text {
+            let (_, blocks) = self.box_shape()?;
+            let ps: Vec<typeset::Paragraph> = box_paragraphs(&blocks).into_iter().cloned().collect();
+            let joined: Vec<String> = ps.iter().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect();
+            if joined.join("\n") != self.shape_ed.text() {
+                return None;
+            }
+            ps
+        } else {
+            shape_paragraphs(&self.doc.shapes.get(i)?.look)
+        };
+        let frag = typeset::fragment_in(paras.iter(), sel);
+        (frag.text() == text).then_some((text, frag))
+    }
+
+    /// The look of the letter before byte `at` of the text box being typed in (the first letter
+    /// when `at` is 0), as the page draws it
+    fn box_look_before(&self, at: usize) -> Option<book::RunLook> {
+        let (lay, _) = self.box_layout()?;
+        let back = at.saturating_sub(1);
+        let mut first = None;
+        for l in &lay.lines {
+            for sg in &l.segs {
+                first.get_or_insert(&sg.look);
+                if sg.byte0 <= back && back < sg.byte0 + sg.text.len().max(1) {
+                    return Some(sg.look.clone());
+                }
+            }
+        }
+        first.cloned()
+    }
+
+    /// Text that was pasted at byte `at` of the shape or text box being typed in takes the looks of
+    /// the piece that was copied: the looks of the letters, and, for the paragraphs the paste
+    /// started, their alignment and list. One change of the document with the paste itself
+    pub(crate) fn shape_paste_looks(&mut self, at: usize, frag: &typeset::Fragment, into_empty: bool) {
+        let Some(i) = self.shape_text else { return };
+        let text = self.shape_ed.text().to_string();
+        if text.get(at..at + frag.text().len()) != Some(frag.text().as_str()) {
+            return;
+        }
+        let n = frag.paras.len();
+        let mut pos = at;
+        let mut spans: Vec<(usize, usize, &typeset::Run)> = Vec::new();
+        let mut paras: Vec<(&typeset::Paragraph, usize, usize)> = Vec::new();
+        for (k, fp) in frag.paras.iter().enumerate() {
+            let start = pos;
+            for r in &fp.runs {
+                let e = pos + r.text.len();
+                if e > pos {
+                    spans.push((pos, e, r));
+                }
+                pos = e;
+            }
+            let with = if k == 0 { frag.starts_at_head && into_empty } else { k < n - 1 || frag.ends_at_tail };
+            if with {
+                paras.push((fp, start, pos));
+            }
+            pos += 1;
+        }
+        if !self.box_text {
+            let sp = &mut self.doc.shapes[i].look;
+            let mut flat = Flat::of(sp);
+            if flat.text() != text {
+                return;
+            }
+            for (a, b, r) in &spans {
+                let (ca, cb) = (flat.char_index(*a), flat.char_index(*b));
+                let props = rich_of(r);
+                for c in flat.chars[ca..cb].iter_mut().filter(|c| c.0 != '\n') {
+                    c.1 = props.clone();
+                }
+            }
+            for (fp, a, _) in &paras {
+                let k = flat.para_of(*a);
+                if let Some(pp) = flat.para_props.get_mut(k) {
+                    pp.0 = Some(match fp.align {
+                        Align::Center => book::HAlign::Center,
+                        Align::Right => book::HAlign::Right,
+                        Align::Justify | Align::Distribute => book::HAlign::Justify,
+                        Align::Left => book::HAlign::Left,
+                    });
+                    pp.1 = match fp.list {
+                        typeset::ListKind::None => None,
+                        typeset::ListKind::Bullet => Some(Some(false)),
+                        typeset::ListKind::Number => Some(Some(true)),
+                    };
+                }
+            }
+            sp.set_paras(flat.paras());
+            self.dirty = true;
+            self.relayout_keep();
+            return;
+        }
+        // A text box of a file: the changes are made on the XML of its paragraphs
+        let base = self.box_look_before(at);
+        let mut jobs: Vec<typeset::BoxFormat> = Vec::new();
+        for (a, b, r) in &spans {
+            let mut runs = Vec::new();
+            let differs = |now: bool, was: Option<bool>| was.map_or(now, |w| w != now);
+            if differs(r.fmt.bold, base.as_ref().map(|l| l.bold)) {
+                runs.push(typeset::RunChange::Bold(r.fmt.bold));
+            }
+            if differs(r.fmt.italic, base.as_ref().map(|l| l.italic)) {
+                runs.push(typeset::RunChange::Italic(r.fmt.italic));
+            }
+            if differs(r.fmt.underline, base.as_ref().map(|l| l.underline)) {
+                runs.push(typeset::RunChange::Underline(r.fmt.underline));
+            }
+            if differs(r.fmt.strike, base.as_ref().map(|l| l.strike)) {
+                runs.push(typeset::RunChange::Strike(r.fmt.strike));
+            }
+            if let Some(pt) = r.size_pt {
+                if base.as_ref().is_none_or(|l| (l.size_pt - pt).abs() > 0.01) {
+                    runs.push(typeset::RunChange::Size(pt));
+                }
+            }
+            if let Some(f) = &r.font {
+                if base.as_ref().is_none_or(|l| l.font.as_ref() != Some(f)) {
+                    runs.push(typeset::RunChange::Font(f.clone()));
+                }
+            }
+            if base.as_ref().map_or(r.fmt.color.is_some(), |l| l.color != r.fmt.color) {
+                runs.push(typeset::RunChange::Color(r.fmt.color.clone()));
+            }
+            if !runs.is_empty() {
+                jobs.push(typeset::BoxFormat { from: char_at(&text, *a), to: char_at(&text, *b), runs, align: None, list: None });
+            }
+        }
+        for (fp, a, b) in &paras {
+            let word = match fp.align {
+                Align::Center => "center",
+                Align::Right => "right",
+                Align::Justify | Align::Distribute => "both",
+                Align::Left => "left",
+            };
+            let list = match fp.list {
+                typeset::ListKind::None => typeset::BoxList::Off,
+                kind => typeset::BoxList::On {
+                    num_id: fp.list_id.unwrap_or(if kind == typeset::ListKind::Number { 2 } else { 1 }),
+                    level: fp.list_level.map_or(fp.indent.min(8), |l| l.level),
+                },
+            };
+            jobs.push(typeset::BoxFormat { from: char_at(&text, *a), to: char_at(&text, *b), runs: Vec::new(), align: Some(word), list: Some(list) });
+        }
+        if jobs.is_empty() {
+            return;
+        }
+        for j in jobs {
+            self.box_format_now(j);
+        }
+        self.dirty = true;
+        self.relayout_keep();
     }
 }

@@ -78,7 +78,7 @@ fn text_with_markup_characters_is_escaped() {
 }
 
 fn format(a: &str, from: usize, to: usize, runs: Vec<RunChange>, align: Option<&'static str>) -> String {
-    edited_anchor(a, &DrawingEdit { format: Some(BoxFormat { from, to, runs, align }), ..Default::default() })
+    edited_anchor(a, &DrawingEdit { format: Some(BoxFormat { from, to, runs, align, list: None }), ..Default::default() })
 }
 
 use crate::txbx::{BoxFormat, RunChange};
@@ -144,7 +144,7 @@ fn an_edit_leaves_the_other_paragraphs_of_the_fallback_as_they_were() {
     let drawing = text_box_contents(&b)[0];
     assert!(drawing.contains(P_B) && drawing.contains(TBL) && drawing.contains("<w:p><w:r><w:t>BOXONE first</w:t></w:r></w:p>"));
     // a button that changes the look gives the copy the look of the paragraph it matches only
-    let f = formatted_text_box(&a, &BoxFormat { from: 0, to: 12, runs: vec![RunChange::Bold(true)], align: None }).unwrap();
+    let f = formatted_text_box(&a, &BoxFormat { from: 0, to: 12, runs: vec![RunChange::Bold(true)], align: None, list: None }).unwrap();
     let copy = &text_box_contents(&f)[1];
     assert!(copy.contains(r#"<w:p><w:r><w:t>BOXTWO bold red</w:t></w:r></w:p>"#) && copy.contains(r#"<w:p><w:r><w:t>BOXTHREE</w:t></w:r></w:p>"#), "{copy}");
     assert!(copy.contains("<w:b/>"), "{copy}");
