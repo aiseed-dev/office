@@ -2278,19 +2278,6 @@ impl Calc {
         self.sync_input();
     }
 
-    /// 行・列を出し入れする。
-    pub(crate) fn rowcol(&mut self, f: impl Fn(&mut book::Book, usize, Pos)) {
-        self.commit();
-        // The whole workbook goes into the undo step: the formulas of the other sheets change too
-        self.checkpoint_book();
-        let p = self.cursor;
-        f(&mut self.book, self.active, p);
-        self.dirty = true;
-        recalc_book(&mut self.book, self.active);
-        // The cell under the cursor is another one now: the box must not hold the old text
-        self.sync_input();
-    }
-
     /// The first digit typed into a cell that is formatted as a percent brings the percent sign
     /// with it, and the caret stays before it: typing 5 gives 5%, not 500% (Euro-Office,
     /// `isAddPersentFormat`). Only for a number, not for a formula or text.

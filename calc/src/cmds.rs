@@ -1191,8 +1191,8 @@ impl Calc {
             "delcols" => self.whole_lines(false, false),
             "clear-all" | "clear-formats" | "clear-formulas_and_values" | "clear-comment"
             | "clear-link" => self.clear_kind(&id["clear-".len()..]),
-            "insrow" if !self.large_line_cmd(true, true) => self.rowcol(|b, si, p| b.insert_row_at(si, p.row)),
-            "inscol" if !self.large_line_cmd(true, false) => self.rowcol(|b, si, p| b.insert_col_at(si, p.col)),
+            "insrow" if !self.large_line_cmd(true, true) => self.whole_lines(true, true),
+            "inscol" if !self.large_line_cmd(true, false) => self.whole_lines(true, false),
             "insrow" | "inscol" => {}
             // 小数点以下の桁
             "digit-inc" => self.decimals(1),

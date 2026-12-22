@@ -346,6 +346,29 @@ pub(super) fn lex_sheet_ref(
 /// The error values a formula can hold as constants (ECMA-376 18.17.2.1 `error-constant`)
 const ERROR_VALUES: &[&str] = &["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
 
+/// `name!#REF!` or `'name'!#REF!` at `i`: the position behind it
+fn gone_sheet_ref(b: &[char], i: usize) -> Option<usize> {
+    let mut j = i;
+    if b.get(j) == Some(&'\'') {
+        j += 1;
+        while let Some(c) = b.get(j) {
+            j += 1;
+            if *c == '\'' {
+                if b.get(j) != Some(&'\'') {
+                    break;
+                }
+                j += 1;
+            }
+        }
+    } else {
+        while b.get(j).is_some_and(|c| c.is_alphanumeric() || *c == '_' || *c == '.') {
+            j += 1;
+        }
+    }
+    let tail: Vec<char> = "!#REF!".chars().collect();
+    (j > i && b[j.min(b.len())..].starts_with(&tail)).then_some(j + tail.len())
+}
+
 pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
     let b: Vec<char> = src.chars().collect();
     let mut i = 0;
@@ -395,6 +418,12 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
                 out.push(Tok::Err(e));
                 continue;
             }
+        }
+        // `Sheet1!#REF!`: the cells it named were deleted
+        if let Some(k) = gone_sheet_ref(&b, i) {
+            out.push(Tok::Err("#REF!"));
+            i = k;
+            continue;
         }
         // 別シートの参照は**数の枝より先**に見る(`4月!B2` のように
         // 数字で始まる名前があるため)。`!` が無ければ素通しする

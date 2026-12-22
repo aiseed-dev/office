@@ -3843,11 +3843,11 @@ mod across_sheets {
 
     #[test]
     fn a_removed_sheet_leaves_ref_errors() {
-        let mut b = book(&[("a", &[("A1", "1")]), ("b", &[("A1", "=a!A1+1"), ("A2", "=SUM(a!A1:A3,2)"), ("A3", "=IFERROR(a!A1,\"none\")"), ("A4", "=ISNA(#N/A)"), ("A5", "=SUM(#REF!$A$1:B2)")]), ("c", &[("A1", "=b!A1")])]);
+        let mut b = book(&[("a", &[("A1", "1")]), ("b", &[("A1", "=a!A1+1"), ("A2", "=SUM(a!A1:A3,2)"), ("A3", "=IFERROR(a!A1,\"none\")"), ("A4", "=ISNA(#N/A)"), ("A5", "=SUM(#REF!$A$1:B2)"), ("A6", "=c!#REF!+1"), ("A7", "=IFERROR('c'!#REF!,\"none\")")]), ("c", &[("A1", "=b!A1")])]);
         recalc_all(&mut b);
         b.remove_sheet(0);
         recalc_all(&mut b);
-        assert_eq!([at(&b, 0, "A1"), at(&b, 0, "A2"), at(&b, 0, "A3"), at(&b, 1, "A1"), at(&b, 0, "A4"), at(&b, 0, "A5")], ["#REF!", "#REF!", "none", "#REF!", "TRUE", "#REF!"]);
+        assert_eq!([at(&b, 0, "A1"), at(&b, 0, "A2"), at(&b, 0, "A3"), at(&b, 1, "A1"), at(&b, 0, "A4"), at(&b, 0, "A5"), at(&b, 0, "A6"), at(&b, 0, "A7")], ["#REF!", "#REF!", "none", "#REF!", "TRUE", "#REF!", "#REF!", "none"]);
     }
 
     /// A circular reference over two sheets ends (it must not run for ever)

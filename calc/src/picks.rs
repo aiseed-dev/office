@@ -1941,7 +1941,7 @@ impl Calc {
         }
         recalc_book(&mut self.book, self.active);
         self.dirty = true;
-        self.anchor = None;
+        // The selection stays, as in Euro-Office, so a second press takes the next lines
         self.sync_input();
         self.status = match (insert, rows) {
             (true, true) => ui::tf!("rows_inserted", n),
@@ -2131,26 +2131,22 @@ impl Calc {
             "clear-link" => self.run_cmd("clear-link", cx),
             "insrow" => {
                 if !self.large_line_cmd(true, true) {
-                    self.rowcol(|b, si, p| b.insert_row_at(si, p.row));
-                    self.status = ui::t!("row_inserted_formula_references").into();
+                    self.whole_lines(true, true);
                 }
             }
             "delrow" => {
                 if !self.large_line_cmd(false, true) {
-                    self.rowcol(|b, si, p| b.remove_row_at(si, p.row));
-                    self.status = ui::t!("row_deleted").into();
+                    self.whole_lines(false, true);
                 }
             }
             "inscol" => {
                 if !self.large_line_cmd(true, false) {
-                    self.rowcol(|b, si, p| b.insert_col_at(si, p.col));
-                    self.status = ui::t!("column_inserted").into();
+                    self.whole_lines(true, false);
                 }
             }
             "delcol" => {
                 if !self.large_line_cmd(false, false) {
-                    self.rowcol(|b, si, p| b.remove_col_at(si, p.col));
-                    self.status = ui::t!("column_deleted").into();
+                    self.whole_lines(false, false);
                 }
             }
             "sort-asc" | "sort-desc" => self.sort_active(id == "sort-asc"),

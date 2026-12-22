@@ -142,3 +142,33 @@ fn a_look_on_whole_rows_keeps_the_look_of_a_coloured_column_at_the_crossing(cx: 
         assert!(f.italic && f.fill.is_some(), "{f:?}");
     });
 }
+
+/// Insert and Delete in the menu of the headings take every selected line, not the first one only
+#[gpui::test]
+fn the_heading_menu_takes_every_selected_line(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    let col_a = |this: &Calc| -> Vec<String> {
+        (0..8).map(|r| this.book.sheets[0].get(book::Pos::new(r, 0)).map(|c| c.value.display()).unwrap_or_default()).collect()
+    };
+    c.update_in(cx, |this, window, cx| {
+        for r in 0..6u32 {
+            this.book.sheets[0].set(book::Pos::new(r, 0), book::Cell::input(&((r + 1) * 10).to_string()));
+        }
+        this.select_rows(2, 4);
+        this.menu_action("delrow", window, cx);
+        assert_eq!(col_a(this), ["10", "20", "60", "", "", "", "", ""]);
+        this.undo_sheet();
+        assert_eq!(col_a(this), ["10", "20", "30", "40", "50", "60", "", ""]);
+        this.select_rows(1, 2);
+        this.menu_action("insrow", window, cx);
+        assert_eq!(col_a(this), ["10", "", "", "20", "30", "40", "50", "60"]);
+        // The two new rows are selected
+        assert_eq!(this.sel_rect().0.row..=this.sel_rect().1.row, 1..=2);
+        this.undo_sheet();
+        this.select_cols(0, 1);
+        this.menu_action("inscol", window, cx);
+        assert_eq!(this.book.sheets[0].get(p("C1")).map(|c| c.value.display()).as_deref(), Some("10"));
+        this.menu_action("delcol", window, cx);
+        assert_eq!(col_a(this), ["10", "20", "30", "40", "50", "60", "", ""]);
+    });
+}
