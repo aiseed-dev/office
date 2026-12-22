@@ -1127,6 +1127,8 @@ pub(super) struct TblBuild {
     /// 罫線の指定(w:tblBorders)。**書いてなければ None** で、
     /// そのときは今までどおり四方に引きます
     borders: Option<typeset::TableBorders>,
+    /// The edges `w:tblBorders` names, one bit for each
+    border_edges: u8,
     /// 表の幅を本文の幅の割合で言うとき(`w:tblW w:type="pct"`)の%
     width_pct: Option<f32>,
     /// The width `w:tblW w:type="dxa"` asks for (mm)
@@ -4178,10 +4180,6 @@ pub(super) fn parse_document_rels_num(
                     }
                     b"tblBorders" => {
                         in_tbl_borders = true;
-                        // 書いてある辺だけ引きます。まず全部消してから足します
-                        if let Some(b) = stack.last_mut() {
-                            b.borders = Some(typeset::TableBorders::nashi());
-                        }
                     }
                     b"tcPr" => in_tcpr = true,
                     b"tcBorders" => in_tc_borders = true,
@@ -5320,6 +5318,7 @@ pub(super) fn parse_document_rels_num(
                                     b"insideH" => { bd.inside_h = hiku; 4 }
                                     _ => { bd.inside_v = hiku; 5 }
                                 };
+                                b.border_edges |= 1 << i;
                                 // The edge's width and colour, as for a cell's
                                 // edge below. The header table of Word's tensho
                                 // letter ends in a 2.25pt purple bottom edge
@@ -6498,7 +6497,9 @@ pub(super) fn parse_document_rels_num(
                                 style_borders_unset: b.borders.is_none(),
                                 html_div: None,
                                 // Filled in by [`hyou_no_kei`] when the style has borders
-                                read_borders: b.borders.is_none().then(typeset::TableBorders::nashi),
+                                read_borders: (b.border_edges != 0x3F)
+                                    .then(|| b.borders.unwrap_or_else(typeset::TableBorders::nashi)),
+                                style_edges: if b.borders.is_some() { 0x3F & !b.border_edges } else { 0 },
                                 col_mm: b.col_mm,
                                 width_mm: b.width_mm,
                                 // どの行にも指定が無ければ、持たないのと同じ
@@ -6929,52 +6930,68 @@ fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
     }
 }
 
-/// **表の罫線を、名乗っているスタイルから補う。**
+/// The borders of tables from their table style.
 ///
-/// 表が `w:tblBorders` を持っていなければ、`w:tblStyle` が指す定義の
-/// `w:tblBorders` に従います。スタイルにも無ければ、いままでどおり
-/// 四方に引きます。
-///
-/// 2026-08-30。内閣府の様式(document_4.docx)は4つの表のうち3つが
-/// スタイル任せで、そのスタイルが「下と横内線だけ」でした。読まないと
-/// 枠だらけになります。
+/// ECMA-376 17.4.38 tblBorders and its edges: an edge the table does not name is the one of the
+/// associated table style, and there is none when the style hierarchy names none. So a table
+/// without `w:tblBorders` takes them all, an empty element says nothing (Euro-Office writes
+/// it), and one that names some edges takes the others.
 fn hyou_no_kei(doc: &mut Document, styxml: &str) {
-    fn kei_of(styxml: &str, id: &str) -> Option<typeset::TableBorders> {
-        let i = styxml.find(&format!("w:styleId=\"{id}\""))?;
-        let j = styxml[i..].find("</w:style>").map(|e| i + e)?;
-        let seg = &styxml[i..j];
-        let bi = seg.find("<w:tblBorders>")?;
-        let be = seg[bi..].find("</w:tblBorders>").map(|e| bi + e)?;
-        let naka = &seg[bi..be];
-        let mut bd = typeset::TableBorders::nashi();
-        for (tag, at) in [
-            ("<w:top", &mut bd.top), ("<w:left", &mut bd.left),
-            ("<w:bottom", &mut bd.bottom), ("<w:right", &mut bd.right),
-            ("<w:insideH", &mut bd.inside_h), ("<w:insideV", &mut bd.inside_v),
-        ] {
-            if let Some(k) = naka.find(tag) {
-                let owari = naka[k..].find('>').map(|e| k + e).unwrap_or(naka.len());
-                *at = !naka[k..owari].contains("w:val=\"nil\"")
-                    && !naka[k..owari].contains("w:val=\"none\"");
+    /// The edges the style names (`Some(false)` for `nil` and `none`), its own first and then
+    /// those of the styles it is based on
+    fn edges_of(styxml: &str, id: &str) -> [Option<bool>; 6] {
+        let mut edges = [None; 6];
+        let mut id = id.to_string();
+        // A chain of styles that comes back to itself ends here
+        for _ in 0..16 {
+            let Some(i) = styxml.find(&format!("w:styleId=\"{id}\"")) else { break };
+            let Some(j) = styxml[i..].find("</w:style>").map(|e| i + e) else { break };
+            let seg = &styxml[i..j];
+            let own = seg.find("<w:tblBorders>").and_then(|b| {
+                seg[b..].find("</w:tblBorders>").map(|e| &seg[b..b + e])
+            });
+            if let Some(own) = own {
+                let tags = ["<w:top", "<w:left", "<w:bottom", "<w:right", "<w:insideH", "<w:insideV"];
+                for (tag, at) in tags.into_iter().zip(edges.iter_mut()) {
+                    if let (None, Some(k)) = (*at, own.find(tag)) {
+                        let end = own[k..].find('>').map(|e| k + e).unwrap_or(own.len());
+                        let e = &own[k..end];
+                        *at = Some(!e.contains("w:val=\"nil\"") && !e.contains("w:val=\"none\""));
+                    }
+                }
+            }
+            let base = seg.find("<w:basedOn").and_then(|b| {
+                let e = &seg[b..b + seg[b..].find('>')?];
+                let v = &e[e.find("w:val=\"")? + 7..];
+                Some(v[..v.find('"')?].to_string())
+            });
+            match base {
+                Some(b) => id = b,
+                None => break,
             }
         }
-        Some(bd)
+        edges
     }
-    fn walk(blocks: &mut [Block], styxml: &str) {
-        for b in blocks {
-            let Block::Table(t) = b else { continue };
-            if !t.style_borders_unset {
-                continue;
-            }
-            if let Some(bd) = t.style.as_deref().and_then(|id| kei_of(styxml, id)) {
-                t.borders = bd;
-                // Remember the style's borders, so that saving can tell
-                // "not touched" from "edited" (see `Table::read_borders`)
-                t.read_borders = Some(bd);
+    for b in &mut doc.blocks {
+        let Block::Table(t) = b else { continue };
+        let missing = if t.style_borders_unset { 0x3F } else { t.style_edges };
+        if missing == 0 {
+            continue;
+        }
+        let Some(edges) = t.style.as_deref().map(|id| edges_of(styxml, id)) else { continue };
+        let bd = &mut t.borders;
+        let own = [
+            &mut bd.top, &mut bd.left, &mut bd.bottom, &mut bd.right, &mut bd.inside_h, &mut bd.inside_v,
+        ];
+        for (i, at) in own.into_iter().enumerate() {
+            if missing & (1 << i) != 0 {
+                *at = edges[i].unwrap_or(false);
             }
         }
+        // Remember the style's borders, so that saving can tell "not touched" from "edited"
+        // (see `Table::read_borders`)
+        t.read_borders = Some(t.borders);
     }
-    walk(&mut doc.blocks, styxml);
 }
 
 /// 原文控え(anchors)の中の joshape(ページに貼り付く図形)を模型へ読み戻す。
@@ -6994,14 +7011,10 @@ pub(super) fn extract_shapes(doc: &mut Document) {
                 i += 1;
                 continue;
             };
-            let page = a[ni..]
-                .find('p')
-                .and_then(|pi| {
-                    let s2 = &a[ni + pi + 1..];
-                    let e = s2.find('"')?;
-                    s2[..e].parse::<usize>().ok()
-                })
-                .unwrap_or(0);
+            // `joshape9000p1`: the page stands behind the last `p` of the name
+            let name = &a[ni + "name=\"".len()..];
+            let name = &name[..name.find('"').unwrap_or(name.len())];
+            let page = name.rsplit_once('p').and_then(|(_, n)| n.parse::<usize>().ok()).unwrap_or(0);
             let (Some(sp), Some((w, h))) = (shape_look(a, &[], &[]), shape_size(a)) else {
                 i += 1;
                 continue;

@@ -318,7 +318,65 @@ fn direct_table_borders_are_kept() {
     let xml = part(&save(&doc, &src), "word/document.xml").unwrap();
     assert!(xml.contains("<w:tblBorders>"), "{xml}");
     assert!(xml.contains(r#"<w:top w:val="single" w:sz="12" w:color="0000FF"/>"#), "{xml}");
-    assert!(xml.contains(r#"<w:left w:val="nil"/>"#), "{xml}");
+    // An edge the table says nothing about stays unsaid: it is the style's (17.4.38 and its edges)
+    assert!(!xml.contains("<w:left") && !xml.contains("<w:bottom"), "{xml}");
+}
+
+/// ECMA-376 17.4.38 and its edges (`bottom`: "If this element is omitted, then the bottom of this
+/// table shall have the border specified by the associated table style"): an empty `w:tblBorders`,
+/// as Euro-Office writes it, says nothing, and each edge left out comes from the style
+#[test]
+fn an_edge_the_table_does_not_name_comes_from_the_table_style() {
+    for empty in ["<w:tblBorders></w:tblBorders>", "<w:tblBorders/>"] {
+        let (src, _) = table_doc(empty);
+        let (mut doc, _) = ooxml::read(Cursor::new(&src)).expect("not read");
+        let b = first_table(&mut doc).borders;
+        assert!(b.top && b.bottom && b.inside_h && !b.left && !b.right && !b.inside_v, "{empty}: {b:?}");
+        let xml = part(&save(&doc, &src), "word/document.xml").unwrap();
+        assert!(!xml.contains("<w:tblBorders"), "{xml}");
+    }
+    let (src, _) = table_doc(r#"<w:tblBorders><w:top w:val="nil"/><w:left w:val="single" w:sz="4"/></w:tblBorders>"#);
+    let (mut doc, _) = ooxml::read(Cursor::new(&src)).expect("not read");
+    let b = first_table(&mut doc).borders;
+    assert!(!b.top && b.left && b.bottom && b.inside_h && !b.right && !b.inside_v, "{b:?}");
+    // An edge the app changes is written, the others are still left to the style
+    first_table(&mut doc).borders.bottom = false;
+    let xml = part(&save(&doc, &src), "word/document.xml").unwrap();
+    assert!(xml.contains(r#"<w:bottom w:val="nil"/>"#) && !xml.contains("<w:insideH"), "{xml}");
+}
+
+#[test]
+fn the_borders_of_a_table_style_are_inherited_from_the_style_it_is_based_on() {
+    let (_, styles) = table_doc("");
+    let styles = styles.replace("</w:styles>", r#"<w:style w:type="table" w:styleId="T2"><w:name w:val="T2"/><w:basedOn w:val="T1"/><w:tblPr><w:tblBorders><w:top w:val="nil"/></w:tblBorders></w:tblPr></w:style></w:styles>"#);
+    let document = format!(
+        r#"<w:document xmlns:w="{W}"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="T2"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"#
+    );
+    let mut parts = base_parts(document, format!(r#"<Relationship Id="rId1" Type="{REL}/styles" Target="styles.xml"/>"#));
+    parts.push(("word/styles.xml", styles));
+    let (mut doc, _) = ooxml::read(Cursor::new(&package(&parts))).expect("not read");
+    let b = first_table(&mut doc).borders;
+    assert!(!b.top && b.bottom && b.inside_h, "{b:?}");
+}
+
+/// A shape on a later page is read back on its page: the number stands behind the last `p` of
+/// the name `joshape9000p1`
+#[test]
+fn a_shape_keeps_its_page() {
+    let mut doc = typeset::Document::default();
+    // As the app saves: each shape is an anchor of a paragraph
+    let mut para = typeset::Paragraph::default();
+    for (i, page) in [0usize, 1, 12].into_iter().enumerate() {
+        let shape = typeset::DocShape { page, x_mm: 30.0, y_mm: 40.0, w_mm: 20.0, h_mm: 10.0, look: Default::default(), z: 0 };
+        para.anchors.push(ooxml::shape_anchor_run(&shape, 9000 + i));
+    }
+    doc.blocks.push(typeset::Block::Para(para));
+    let mut out = Vec::new();
+    ooxml::write(&doc, Cursor::new(&mut out)).unwrap();
+    let (back, _) = ooxml::read(Cursor::new(&out)).unwrap();
+    let mut pages: Vec<usize> = back.shapes.iter().map(|s| s.page).collect();
+    pages.sort();
+    assert_eq!(pages, [0, 1, 12]);
 }
 
 #[test]

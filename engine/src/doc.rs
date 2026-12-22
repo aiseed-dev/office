@@ -2486,6 +2486,11 @@ pub struct Table {
     /// would change how the style's conditional formatting shows. `None` for
     /// a table that was not read from a docx.
     pub read_borders: Option<TableBorders>,
+    /// The edges the file's own `w:tblBorders` left out, one bit for each in the order of
+    /// [`TableBorders::pt`]: they came from the table style (ECMA-376 17.4.38) and are not
+    /// written back unless they were changed (`read_borders`). 0 for a table with all six edges
+    /// of its own, and for one with none (`style_borders_unset`).
+    pub style_edges: u8,
     /// 列の幅(mm)。docx の `w:gridCol`。空なら等分
     pub col_mm: Vec<f32>,
     /// **行の高さ(mm)**。docx の `w:trPr/w:trHeight`。空なら中身なり。

@@ -659,6 +659,14 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
         ("top", bd.top), ("left", bd.left), ("bottom", bd.bottom),
         ("right", bd.right), ("insideH", bd.inside_h), ("insideV", bd.inside_v),
     ].into_iter().enumerate() {
+        // An edge the file left to the table style, and nobody has changed since
+        if t.style_edges & (1 << i) != 0 && t.read_borders.is_some_and(|r| {
+            [r.top, r.left, r.bottom, r.right, r.inside_h, r.inside_v][i] == hiku
+                && r.pt[i] == bd.pt[i]
+                && r.rgb[i] == bd.rgb[i]
+        }) {
+            continue;
+        }
         let tag = format!("w:{side}");
         let mut e = BS::new(tag.as_str());
         if hiku {
