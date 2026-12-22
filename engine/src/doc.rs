@@ -4603,6 +4603,11 @@ impl Document {
         visit_runs_in(self.paragraphs(), range, f);
     }
 
+    /// [`Self::visit_runs`] with the paragraph each run is in
+    pub fn visit_runs_p(&self, range: std::ops::Range<usize>, f: &mut dyn FnMut(&Paragraph, &Run)) {
+        visit_paras_runs_in(self.paragraphs(), range, f);
+    }
+
     /// The run of the body text that the caret at `pos` takes its look from: the one before the
     /// caret, the first of the paragraph at its start.
     pub fn run_at_pos(&self, pos: usize) -> Option<&Run> {
@@ -5050,6 +5055,15 @@ pub fn visit_runs_in<'a>(
     range: std::ops::Range<usize>,
     f: &mut dyn FnMut(&Run),
 ) {
+    visit_paras_runs_in(paras, range, &mut |_, r| f(r));
+}
+
+/// [`visit_runs_in`] with the paragraph each run is in.
+pub fn visit_paras_runs_in<'a>(
+    paras: impl IntoIterator<Item = &'a Paragraph>,
+    range: std::ops::Range<usize>,
+    f: &mut dyn FnMut(&Paragraph, &Run),
+) {
     let mut at = 0usize;
     for p in paras {
         let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
@@ -5062,7 +5076,7 @@ pub fn visit_runs_in<'a>(
         for r in &p.runs {
             let rend = racc + r.text.len();
             if rend > range.start && racc < range.end && !r.text.is_empty() {
-                f(r);
+                f(p, r);
             }
             racc = rend;
         }

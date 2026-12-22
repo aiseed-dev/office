@@ -3753,48 +3753,54 @@ impl Writer {
         let named = |f: String| Some(typeset::font::plain_name(&f).to_string()).filter(|f| !f.is_empty());
         let sel = self.ed.selection();
         // The faces the selected runs ask for; when they differ the box is empty
-        let mut faces: Vec<Option<String>> = Vec::new();
-        self.fmt_visit(&mut |r| {
-            let f = r.font.clone().and_then(named);
+        // The face is the run's own, else the style's or the document's. Which of the two faces
+        // (Western or East Asian) of a style applies depends on the character, as in Word: for
+        // the caret the one before it, or the one after it at the start of a paragraph
+        let text = self.ed.text();
+        let at = sel.start.min(text.len());
+        let caret_char = text.get(..at).and_then(|t| t.chars().next_back()).filter(|c| *c != '\n')
+            .or_else(|| text.get(at..).and_then(|t| t.chars().next()));
+        let style_face = |style: Option<&str>, c: Option<char>| -> String {
+            let face = if c.is_some_and(|c| !typeset::font::east_asian_slot(c, false)) {
+                self.doc.style_font_latin(style).or_else(|| self.doc.font_latin.clone())
+            } else {
+                self.doc.style_font(style).or_else(|| self.doc.font.clone())
+            };
+            face.and_then(named).unwrap_or_else(|| self.font_name.to_string())
+        };
+        let mut faces: Vec<String> = Vec::new();
+        self.fmt_visit_p(&mut |r, style, caret| {
+            let f = match r.font.clone().and_then(named) {
+                Some(f) => f,
+                None => style_face(style, if caret { caret_char } else { r.text.chars().next() }),
+            };
             if !faces.contains(&f) {
                 faces.push(f);
             }
         });
-        if faces.len() > 1 {
-            return String::new();
+        match faces.len() {
+            0 => style_face(self.doc.para_at(sel).and_then(|p| p.style_id.as_deref()), caret_char),
+            1 => faces.remove(0),
+            _ => String::new(),
         }
-        // A run that names its face wins
-        if let Some(Some(f)) = faces.pop() {
-            return f;
-        }
-        // Otherwise the face is the style's or the document's, and which of its two faces
-        // (Western or East Asian) depends on the character at the caret, as in Word: the one
-        // before the caret, or the one after it at the start of a paragraph
-        let text = self.ed.text();
-        let at = sel.start.min(text.len());
-        let c = text.get(..at).and_then(|t| t.chars().next_back()).filter(|c| *c != '\n')
-            .or_else(|| text.get(at..).and_then(|t| t.chars().next()));
-        let style = self.doc.para_at(sel).and_then(|p| p.style_id.clone());
-        let face = if c.is_some_and(|c| !typeset::font::east_asian_slot(c, false)) {
-            self.doc.style_font_latin(style.as_deref()).or_else(|| self.doc.font_latin.clone())
-        } else {
-            self.doc.style_font(style.as_deref()).or_else(|| self.doc.font.clone())
-        };
-        face.and_then(named).unwrap_or_else(|| self.font_name.to_string())
     }
 
     /// The size the ribbon shows: the size the selected runs state (or the run at the caret),
     /// else the size of the paragraph's style (through the styles it is based on), else the
     /// document's default. `None` when the selected text has more than one size
     pub(crate) fn size_now_opt(&self) -> Option<f32> {
-        let sel = self.ed.selection();
-        let style = self.doc.para_at(sel).and_then(|p| p.style_id.clone());
-        let from_style = match style.as_deref() {
-            Some(id) => self.doc.style_pt(Some(id)).or_else(|| self.doc.style_chain(id).and_then(|(l, _)| l.size_pt)),
-            None => self.doc.style_pt(None),
-        };
-        let fallback = from_style.unwrap_or_else(|| self.base_pt());
-        self.fmt_value(|r| (r.size_pt.unwrap_or(fallback) * 100.0).round() as i64).map(|v| v as f32 / 100.0)
+        let mut sizes: Vec<i64> = Vec::new();
+        self.fmt_visit_p(&mut |r, style, _| {
+            let from_style = match style {
+                Some(id) => self.doc.style_pt(Some(id)).or_else(|| self.doc.style_chain(id).and_then(|(l, _)| l.size_pt)),
+                None => self.doc.style_pt(None),
+            };
+            let v = (r.size_pt.or(from_style).unwrap_or_else(|| self.base_pt()) * 100.0).round() as i64;
+            if !sizes.contains(&v) {
+                sizes.push(v);
+            }
+        });
+        if sizes.len() == 1 { Some(sizes[0] as f32 / 100.0) } else { None }
     }
 
     /// [`Self::size_now_opt`], and the size of the first run when the sizes differ

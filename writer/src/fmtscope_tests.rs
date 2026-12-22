@@ -321,3 +321,45 @@ fn copy_and_paste_inside_the_app_keep_the_looks(cx: &mut gpui::TestAppContext) {
         assert!(!this.doc.run_at_pos(2).unwrap().fmt.bold);
     });
 }
+
+#[gpui::test]
+fn the_ribbon_shows_the_values_of_the_selected_cells_not_of_the_body(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_table(this);
+        // The text before the table is a heading in Calibri 14; the cells are plain Cambria 11
+        this.doc.styles.push(typeset::StyleInfo {
+            id: "H1".into(),
+            look: typeset::StyleLook { size_pt: Some(14.0), font: Some("Calibri".into()), font_latin: Some("Calibri".into()), bold: Some(true), ..Default::default() },
+            ..Default::default()
+        });
+        this.doc.paragraphs_mut().next().unwrap().style_id = Some("H1".into());
+        this.doc.font = Some("Cambria".into());
+        this.doc.font_latin = Some("Cambria".into());
+        this.doc.size_pt = Some(11.0);
+        {
+            let t = this.table_mut(0).unwrap();
+            for row in t.rows.iter_mut() {
+                for c in row.iter_mut() {
+                    for p in c.paragraphs.iter_mut() {
+                        p.align = typeset::Align::Center;
+                        for r in p.runs.iter_mut() {
+                            r.size_pt = None;
+                        }
+                    }
+                }
+            }
+        }
+        this.hirosa = Some((Ten { cell: Some((0, 0, 0)), byte: 0 }, Ten { cell: Some((0, 1, 1)), byte: 2 }));
+        assert_eq!(this.font_now(), "Cambria");
+        assert_eq!(this.size_now_opt(), Some(11.0));
+        assert!(!this.look_pressed("bold"), "the heading's bold is not the cells'");
+        assert!(this.look_pressed("align-center") && !this.look_pressed("align-left"));
+        for (id, a) in [("align-right", typeset::Align::Right), ("align-just", typeset::Align::Justify), ("align-dist", typeset::Align::Distribute)] {
+            this.run_cmd(id, cx);
+            assert!(this.look_pressed(id) && !this.look_pressed("align-center"), "{id}");
+            let _ = a;
+        }
+        let _ = cx;
+    });
+}

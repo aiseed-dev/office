@@ -144,43 +144,72 @@ impl Writer {
     /// Calls `f` for the runs the ribbon takes its values from: the selected text, or the run
     /// at the caret
     pub(crate) fn fmt_visit(&self, f: &mut dyn FnMut(&Run)) {
+        self.fmt_visit_p(&mut |r, _, _| f(r));
+    }
+
+    /// [`Self::fmt_visit`] with the style of the paragraph each run is in (cells of a selection
+    /// have their own paragraphs) and whether the run is the one at the caret
+    pub(crate) fn fmt_visit_p(&self, f: &mut dyn FnMut(&Run, Option<&str>, bool)) {
         let mut seen = 0usize;
         if let Scope::Parts(parts) = self.fmt_scope(Mode::Read) {
-            let mut count = |r: &Run| {
+            let mut count = |p: &typeset::Paragraph, r: &Run| {
                 seen += 1;
-                f(r)
+                f(r, p.style_id.as_deref(), false)
             };
             for part in &parts {
                 match part {
-                    Part::Body(r) => self.doc.visit_runs(r.clone(), &mut count),
+                    Part::Body(r) => self.doc.visit_runs_p(r.clone(), &mut count),
                     Part::Cell { t, r, c, range } => {
                         let Some(cell) = self.cell_ref(*t, *r, *c) else { continue };
                         let range = range.clone().unwrap_or(0..usize::MAX);
-                        typeset::visit_runs_in(cell.paragraphs.iter(), range, &mut count);
+                        typeset::visit_paras_runs_in(cell.paragraphs.iter(), range, &mut count);
                     }
                 }
             }
         }
         if seen == 0 {
             if let Some(r) = self.caret_run(self.ed.selection().start) {
-                f(&r);
+                f(&r, self.para_here().and_then(|p| p.style_id.as_deref()), true);
             }
         }
     }
 
-    /// The value of `get` for the selected text; `None` when it differs between the runs
-    pub(crate) fn fmt_value<T: PartialEq>(&self, get: impl Fn(&Run) -> T) -> Option<T> {
-        let mut v: Option<T> = None;
-        let mut mixed = false;
-        self.fmt_visit(&mut |r| {
-            let x = get(r);
-            match &v {
-                None => v = Some(x),
-                Some(y) if *y != x => mixed = true,
-                _ => {}
+    /// The paragraphs the paragraph buttons and the ribbon's paragraph values look at: those of
+    /// the selected cells, or those the selection or the caret touches
+    pub(crate) fn scope_paras(&self) -> Vec<&typeset::Paragraph> {
+        fn touched<'a>(paras: impl Iterator<Item = &'a typeset::Paragraph>, range: &Range<usize>) -> Vec<&'a typeset::Paragraph> {
+            let mut at = 0usize;
+            let mut v = Vec::new();
+            for p in paras {
+                let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+                let (ps, pe) = (at, at + len);
+                at = pe + 1;
+                if range.start <= pe && range.end >= ps {
+                    v.push(p);
+                }
             }
-        });
-        if mixed { None } else { v }
+            v
+        }
+        let Scope::Parts(parts) = self.fmt_scope(Mode::Paragraph) else {
+            return self.para_here().into_iter().collect();
+        };
+        let mut out = Vec::new();
+        for part in &parts {
+            match part {
+                Part::Body(r) => out.extend(touched(self.doc.paragraphs(), r)),
+                Part::Cell { t, r, c, range } => {
+                    let Some(cell) = self.cell_ref(*t, *r, *c) else { continue };
+                    match range {
+                        None => out.extend(cell.paragraphs.iter()),
+                        Some(range) => out.extend(touched(cell.paragraphs.iter(), range)),
+                    }
+                }
+            }
+        }
+        if out.is_empty() {
+            out.extend(self.para_here());
+        }
+        out
     }
 
     /// The character look the ribbon shows: the first run's, where a value that differs
@@ -354,7 +383,8 @@ impl Writer {
     /// the look is set on the text itself or comes from the style of its paragraph
     pub(crate) fn look_pressed(&self, id: &str) -> bool {
         let style = |get: fn(&typeset::StyleLook) -> Option<bool>| -> bool {
-            self.para_here()
+            self.scope_paras()
+                .first()
                 .and_then(|p| p.style_id.as_deref())
                 .and_then(|id| self.doc.style_chain(id))
                 .is_some_and(|(lk, _)| get(&lk) == Some(true))
@@ -366,9 +396,22 @@ impl Writer {
             "strikeout" => self.fmt_now().strike || style(|l| l.strike),
             "superscript" => self.fmt_now().superscript,
             "subscript" => self.fmt_now().subscript,
-            "align-left" => self.para_here().is_some_and(|p| p.align == typeset::Align::Left),
-            "markers" => self.para_here().is_some_and(|p| p.list == typeset::ListKind::Bullet),
-            "numbering" => self.para_here().is_some_and(|p| p.list == typeset::ListKind::Number),
+            "align-left" | "align-center" | "align-right" | "align-just" | "align-dist" => {
+                let want = match id {
+                    "align-left" => typeset::Align::Left,
+                    "align-center" => typeset::Align::Center,
+                    "align-right" => typeset::Align::Right,
+                    "align-just" => typeset::Align::Justify,
+                    _ => typeset::Align::Distribute,
+                };
+                let ps = self.scope_paras();
+                !ps.is_empty() && ps.iter().all(|p| p.align == want)
+            }
+            "markers" | "numbering" => {
+                let want = if id == "markers" { typeset::ListKind::Bullet } else { typeset::ListKind::Number };
+                let ps = self.scope_paras();
+                !ps.is_empty() && ps.iter().all(|p| p.list == want)
+            }
             _ => false,
         }
     }

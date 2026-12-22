@@ -495,7 +495,7 @@ impl Writer {
         if self.is_marked_doc() {
             return self.md_kind_id_now().into();
         }
-        let Some(p) = self.rp_para() else { return "r0".into() };
+        let Some(p) = self.scope_paras().first().map(|p| (*p).clone()).or_else(|| self.rp_para()) else { return "r0".into() };
         match p.style {
             typeset::ParaStyle::Heading(n) if n <= 5 => return format!("r{n}"),
             typeset::ParaStyle::Title => return "rt".into(),
