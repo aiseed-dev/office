@@ -1072,7 +1072,7 @@ impl Calc {
                 _ => !self.sel_locked(),
             };
             if !allowed {
-                self.status = Self::protected_msg().into();
+                self.refuse_locked();
                 cx.notify();
                 return;
             }

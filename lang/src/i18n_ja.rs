@@ -3282,4 +3282,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("password_incorrect", "パスワードが正しくありません。"),
     ("password_cannot_check", "このパスワードはここでは確かめられません(ファイルが、このアプリの対応していない方式を使っています)"),
     ("history_unsaved_ask", "この文書には保存していない変更があります。この版を開くと、その変更は失われます。開きますか?"),
+    ("range_unlock_title", "範囲のロック解除"),
+    ("range_unlock_desc", "範囲を変更するようにパスワードを入力してください"),
+    ("range_unlock_warning", "変更しようとしている範囲がパスワードで保護されています。"),
 ];

@@ -3434,5 +3434,8 @@
  "unprotect_document": "Bỏ bảo vệ tài liệu",
  "password_incorrect": "Mật khẩu không đúng.",
  "password_cannot_check": "Không thể kiểm tra mật khẩu này tại đây (tệp dùng phương thức mà chương trình này không hỗ trợ)",
- "history_unsaved_ask": "Tài liệu này có thay đổi chưa lưu. Mở phiên bản này và bỏ các thay đổi đó?"
+ "history_unsaved_ask": "Tài liệu này có thay đổi chưa lưu. Mở phiên bản này và bỏ các thay đổi đó?",
+ "range_unlock_title": "Unlock range",
+ "range_unlock_desc": "Enter the password to change this range:",
+ "range_unlock_warning": "A range you are trying to change is password protected."
 }

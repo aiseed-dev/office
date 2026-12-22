@@ -35,7 +35,7 @@ impl Calc {
     pub(crate) fn phonetic_show_cmd(&mut self) {
         self.commit();
         if self.part_ro() || self.sel_locked() {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return;
         }
         if self.is_large() {
@@ -111,7 +111,7 @@ impl Calc {
     pub(crate) fn phonetic_edit_cmd(&mut self) {
         self.commit();
         if self.part_ro() || self.cell_locked(self.cursor) {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return;
         }
         if self.is_large() {

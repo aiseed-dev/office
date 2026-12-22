@@ -90,6 +90,7 @@ These changes are in the source and come out in the next version.
 * In the spreadsheet, the lists of Align and Merge Shapes in the ribbon run their command; they wrote the id of the item (`sh-al-l`, `sh-b-union`) into the cell. A list that has no handler writes nothing.
 * In the editor, after a check box or radio button is inserted the caret stands behind it, so typing goes after the box and no longer replaces it.
 * In the editor, a column break in a vertical document starts a new page (the page has one column), as it does in a horizontal document with one column; before, it did nothing.
+* In the spreadsheet, a protected range with a password (`protectedRange`) asks for the password once, in the window "Unlock range" as in Euro-Office, when a cell of it is typed into, cleared, pasted, filled or formatted; after the right password the range can be edited until the file is closed. Before, it could be edited without the password.
 
 = aiseed office 0.1.0-alpha.19 and officework 0.18.0
 

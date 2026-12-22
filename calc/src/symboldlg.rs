@@ -54,7 +54,7 @@ impl Calc {
     pub(crate) fn open_symbol_dialog(&mut self) {
         self.close_menus();
         if self.cell_locked(self.cursor) {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return;
         }
         let lang = ui::language();
@@ -77,7 +77,7 @@ impl Calc {
     pub(crate) fn symbol_insert(&mut self, code: u32, font: &str, remember: bool) {
         let Some(ch) = char::from_u32(code) else { return };
         if self.cell_locked(self.cursor) {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return;
         }
         if !self.editing() {

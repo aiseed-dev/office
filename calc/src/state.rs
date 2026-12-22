@@ -387,6 +387,7 @@ impl Calc {
             gallery_open: false,
             sort_dlg: None,
             form: None,
+            ranges_open: Default::default(),
             filter_sub: 0,
             vbar: ui::scrollbar::BarState::new(),
             thin_filter: ui::thinbar::ThinBar::new(),
@@ -2805,14 +2806,58 @@ impl Calc {
         !self.sheet().get(p).map(|c| c.fmt.unlocked).unwrap_or(false)
     }
 
-    /// このセルは「範囲を保護する」で登録した許す範囲の中か
+    /// このセルは「範囲を保護する」で登録した許す範囲の中か。
+    /// A range with a password counts only after it was unlocked in this session.
     pub(crate) fn in_allowed_range(&self, p: Pos) -> bool {
-        self.sheet().protect_ranges.iter().any(|(_, sq)| {
-            let Some((x, y)) = sq.split_once(':') else { return false };
-            let (Some(a), Some(b)) = (Pos::parse(x), Pos::parse(y)) else { return false };
-            (a.row.min(b.row)..=a.row.max(b.row)).contains(&p.row)
-                && (a.col.min(b.col)..=a.col.max(b.col)).contains(&p.col)
+        self.sheet().protect_ranges.iter().any(|(na, sq)| {
+            if self.range_key(na).is_some() && !self.range_is_open(na) {
+                return false;
+            }
+            sq_contains(sq, p)
         })
+    }
+
+    /// The password of the protected range `name` of the active sheet, when the file gave one
+    /// (`hashValue` with its salt, or the old `password`; ECMA-376 18.3.1.79)
+    pub(crate) fn range_key(&self, name: &str) -> Option<book::ProtectKey> {
+        let k = self.sheet().protect_range_keys.get(name)?;
+        let xlsx: Vec<(String, String)> = k.iter().filter(|(n, _)| n != "securityDescriptor").cloned().collect();
+        if !xlsx.iter().any(|(n, _)| n == "hashValue" || n == "password") {
+            return None;
+        }
+        Some(book::ProtectKey { xlsx, ods: None })
+    }
+
+    pub(crate) fn range_is_open(&self, name: &str) -> bool {
+        self.ranges_open.contains(&(self.sheet().name.clone(), name.to_string()))
+    }
+
+    /// The first range with a password, not yet unlocked, that the selection touches (index in
+    /// `protect_ranges`). Only a protected sheet asks.
+    pub(crate) fn range_pw_hit(&self) -> Option<usize> {
+        if !self.sheet().protected {
+            return None;
+        }
+        let (a, b) = self.sel_rect();
+        self.sheet().protect_ranges.iter().position(|(na, sq)| {
+            if self.range_key(na).is_none() || self.range_is_open(na) {
+                return false;
+            }
+            let Some((x, y)) = sq.split_once(':') else { return false };
+            let (Some(c), Some(d)) = (Pos::parse(x), Pos::parse(y)) else { return false };
+            c.row.min(d.row) <= b.row && c.row.max(d.row) >= a.row && c.col.min(d.col) <= b.col && c.col.max(d.col) >= a.col
+        })
+    }
+
+    /// An edit was refused because of the protection: says so in the status, and asks for the
+    /// password when the cells are in a range that has one (Euro-Office's "Unlock range").
+    pub(crate) fn refuse_locked(&mut self) {
+        self.status = Self::protected_msg().into();
+        if self.form.is_none() {
+            if let Some(i) = self.range_pw_hit() {
+                self.open_range_pw(i);
+            }
+        }
     }
 
     /// The sheet is protected with a password: what the protection allows, and the ranges it
@@ -3350,7 +3395,7 @@ impl Calc {
         // **セル単位のロックを見る** — ロックを外したセルは保護中でも書ける
         if self.cell_locked(cur) {
             self.sync_input();
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return false;
         }
         // 空白は「空白を無視」(allowBlank)が付いていれば許す(既定)。
@@ -3618,4 +3663,11 @@ impl Calc {
             ui::tf!("number_format_set", code).into()
         };
     }
+}
+
+/// Is the cell in the range "A1:B2"?
+fn sq_contains(sq: &str, p: Pos) -> bool {
+    let Some((x, y)) = sq.split_once(':') else { return false };
+    let (Some(a), Some(b)) = (Pos::parse(x), Pos::parse(y)) else { return false };
+    (a.row.min(b.row)..=a.row.max(b.row)).contains(&p.row) && (a.col.min(b.col)..=a.col.max(b.col)).contains(&p.col)
 }

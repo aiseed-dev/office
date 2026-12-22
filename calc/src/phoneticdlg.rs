@@ -81,7 +81,7 @@ impl Calc {
         self.commit();
         self.close_menus();
         if self.part_ro() || self.sel_locked() {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return;
         }
         if self.is_large() {

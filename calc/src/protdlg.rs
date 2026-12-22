@@ -19,6 +19,8 @@ pub(crate) enum ProtKind {
     UnSheet(usize),
     /// Take the protection off the workbook structure
     UnBook,
+    /// Unlock the range (index in `protect_ranges` of the sheet) that has a password
+    UnRange(usize, usize),
 }
 
 pub(crate) struct ProtDlg {
@@ -49,11 +51,11 @@ impl ProtDlg {
     }
 
     pub(crate) fn next_slot(&self, now: usize, _back: bool) -> usize {
-        if matches!(self.kind, ProtKind::UnSheet(_) | ProtKind::UnBook) { 0 } else { (now + 1) % 2 }
+        if matches!(self.kind, ProtKind::UnSheet(_) | ProtKind::UnBook | ProtKind::UnRange(..)) { 0 } else { (now + 1) % 2 }
     }
 
     fn asks(&self) -> bool {
-        matches!(self.kind, ProtKind::UnSheet(_) | ProtKind::UnBook)
+        matches!(self.kind, ProtKind::UnSheet(_) | ProtKind::UnBook | ProtKind::UnRange(..))
     }
 }
 
@@ -103,8 +105,14 @@ impl Calc {
         }
     }
 
+    /// The password window of a protected range (Euro-Office's "Unlock range")
+    pub(crate) fn open_range_pw(&mut self, i: usize) {
+        let sheet = self.active;
+        self.open_prot(ProtKind::UnRange(sheet, i), book::ProtectAllow::default());
+    }
+
     fn open_prot(&mut self, kind: ProtKind, allow: book::ProtectAllow) {
-        let n = if matches!(kind, ProtKind::UnSheet(_) | ProtKind::UnBook) { 1 } else { 2 };
+        let n = if matches!(kind, ProtKind::UnSheet(_) | ProtKind::UnBook | ProtKind::UnRange(..)) { 1 } else { 2 };
         self.form = Some(Form {
             eds: (0..n).map(|_| Editor::new("")).collect(),
             focus: 0,
@@ -141,6 +149,20 @@ impl Calc {
                 self.book.lock_key = (!pw.is_empty()).then(|| book::ProtectKey::new(&pw));
                 self.dirty = true;
                 self.status = ui::t!("book_structure_locked").into();
+            }
+            ProtKind::UnRange(si, ri) => {
+                let name = self.book.sheets.get(si).and_then(|s| s.protect_ranges.get(ri)).map(|r| r.0.clone());
+                let key = name.as_ref().and_then(|n| if si == self.active { self.range_key(n) } else { None });
+                match key.as_ref().map(|k| k.check(&pw)) {
+                    None | Some(Some(true)) => {
+                        if let Some(n) = name {
+                            self.ranges_open.insert((self.book.sheets[si].name.clone(), n));
+                        }
+                        self.status = ui::t!("range_unlock_title").into();
+                    }
+                    Some(Some(false)) => back(self, d, vec![Editor::new("")], ui::t!("pw_wrong").to_string()),
+                    Some(None) => back(self, d, eds, ui::t!("pw_cannot_check").to_string()),
+                }
             }
             ProtKind::UnSheet(_) | ProtKind::UnBook => {
                 let key = match d.kind {
@@ -186,6 +208,7 @@ impl Calc {
             ProtKind::Book => (ui::t!("pw_wb_title"), ui::t!("pw_wb_desc")),
             ProtKind::UnSheet(_) => (ui::t!("pw_unprot_sheet_title"), ui::t!("pw_unprot_sheet_desc")),
             ProtKind::UnBook => (ui::t!("pw_unprot_wb_title"), ui::t!("pw_unprot_wb_desc")),
+            ProtKind::UnRange(..) => (ui::t!("range_unlock_title"), ui::t!("range_unlock_desc")),
         };
         let masked = |ed: &Editor, on: bool, show: bool| -> String {
             if show {
@@ -229,6 +252,9 @@ impl Calc {
         let optional = format!("{} ({})", ui::t!("pw_password"), ui::t!("pw_optional"));
         let mut body = div().p(px(us * 15.0)).flex().flex_col().gap(px(us * 8.0))
             .child(div().text_size(px(us * 11.0)).text_color(ch.text).child(desc));
+        if let ProtKind::UnRange(..) = d.kind {
+            body = body.child(div().text_size(px(us * 11.0)).text_color(ch.text3).child(ui::t!("range_unlock_warning")));
+        }
         match d.kind {
             ProtKind::Sheet(_) => {
                 body = body.child(div().flex().flex_row().gap(px(us * 10.0))

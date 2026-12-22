@@ -13714,5 +13714,17 @@
  {
   "key": "history_unsaved_ask",
   "kind": "msg"
+ },
+ {
+  "key": "range_unlock_title",
+  "kind": "msg"
+ },
+ {
+  "key": "range_unlock_desc",
+  "kind": "msg"
+ },
+ {
+  "key": "range_unlock_warning",
+  "kind": "msg"
  }
 ]

@@ -62,7 +62,7 @@ impl Calc {
             return;
         }
         if self.book.sheets[i].protected || self.part_ro() {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return;
         }
         self.commit();
@@ -139,7 +139,7 @@ impl Calc {
             return;
         }
         if self.book.sheets[i].protected || self.part_ro() {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return;
         }
         self.commit();

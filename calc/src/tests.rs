@@ -9673,6 +9673,46 @@ mod manual_promises_tests {
             assert!(!this.cell_locked(Pos::new(0, 5)), "ロックを外したセルまで止めた");
         });
     }
+
+    /// A protected range with a password: the cells stay closed until the password is typed
+    /// once; then the range is open until the file is closed (Euro-Office's "Unlock range")
+    #[gpui::test]
+    fn a_range_with_a_password_asks_once_and_then_stays_open(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.cursor = Pos::new(1, 1);
+            this.anchor = Some(Pos::new(9, 3));
+            this.run_cmd("prot-range", cx);
+            let name = this.sheet().protect_ranges[0].0.clone();
+            let key = book::ProtectKey::new("pw");
+            this.sheet_mut().protect_range_keys.insert(name, key.xlsx.clone());
+            this.anchor = None;
+            this.cursor = Pos::new(2, 2);
+            this.sync_input();
+            assert!(this.cell_locked(Pos::new(2, 2)), "a range with a password is open before the password");
+            this.input = Editor::new("7");
+            assert!(!this.commit(), "typed into a range that needs a password");
+            assert!(matches!(this.form.as_ref().map(|f| &f.data), Some(crate::form::FormData::Protect(d)) if matches!(d.kind, crate::protdlg::ProtKind::UnRange(..))));
+            let f = this.form.take().unwrap();
+            let crate::form::FormData::Protect(d) = f.data else { unreachable!() };
+            this.protect_ok(d, vec![Editor::new("wrong")]);
+            assert!(this.cell_locked(Pos::new(2, 2)), "a wrong password opened the range");
+            let f = this.form.take().expect("the window stays for a wrong password");
+            let crate::form::FormData::Protect(d) = f.data else { unreachable!() };
+            assert!(d.error.is_some());
+            this.protect_ok(d, vec![Editor::new("pw")]);
+            assert!(!this.cell_locked(Pos::new(2, 2)), "the right password did not open the range");
+            this.sync_input();
+            this.input = Editor::new("7");
+            assert!(this.commit());
+            assert_eq!(shown(this, 2, 2), "7");
+            this.cursor = Pos::new(3, 3);
+            this.sync_input();
+            this.input = Editor::new("8");
+            assert!(this.commit());
+            assert!(this.form.is_none());
+        });
+    }
 }
 
 mod filter_reaches_the_formulas {

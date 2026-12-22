@@ -3434,5 +3434,8 @@
  "unprotect_document": "Belge Korumasını Kaldır",
  "password_incorrect": "Parola hatalı.",
  "password_cannot_check": "Bu parola burada denetlenemez (dosya, bu programın desteklemediği bir yöntem kullanıyor)",
- "history_unsaved_ask": "Bu belgede kaydedilmemiş değişiklikler var. Bu sürüm açılsın ve değişiklikler atılsın mı?"
+ "history_unsaved_ask": "Bu belgede kaydedilmemiş değişiklikler var. Bu sürüm açılsın ve değişiklikler atılsın mı?",
+ "range_unlock_title": "Aralık Kilidini Aç",
+ "range_unlock_desc": "Bu aralığı değiştirmek için şifreyi girin:",
+ "range_unlock_warning": "Değiştirmeye çalıştığınız bir aralık parola korumalıdır."
 }

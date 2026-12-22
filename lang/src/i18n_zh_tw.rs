@@ -3282,4 +3282,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("password_incorrect", "密碼不正確。"),
     ("password_cannot_check", "此處無法驗證該密碼(檔案使用了本程式不支援的方式)"),
     ("history_unsaved_ask", "此文件有未儲存的變更。要開啟此版本並捨棄這些變更嗎?"),
+    ("range_unlock_title", "解除鎖定範圍"),
+    ("range_unlock_desc", "輸入更改此範圍的密碼："),
+    ("range_unlock_warning", "您嘗試更改的範圍受到密碼保護。"),
 ];

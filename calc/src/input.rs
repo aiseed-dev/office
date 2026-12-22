@@ -275,7 +275,7 @@ impl Calc {
     pub(crate) fn clear_selection_now(&mut self) {
         // 保護中でも、ロックを外したセルと守る範囲の外は消せます
         if self.cell_locked(self.cursor) || self.sel_locked() {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             return;
         }
         // 範囲のセルしか触らないので、差分で控えます(2026-08-31)
@@ -359,7 +359,7 @@ impl Calc {
             return;
         }
         if self.cell_locked(self.cursor) || self.sel_locked() {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             cx.notify();
             return;
         }
@@ -1464,7 +1464,7 @@ impl Calc {
     }
     pub(crate) fn insert_stamp(&mut self, time: bool, cx: &mut Context<Self>) {
         if self.cell_locked(self.cursor) {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             cx.notify();
             return;
         }
@@ -1589,7 +1589,7 @@ impl Calc {
             return;
         }
         if self.cell_locked(self.cursor) {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
             cx.notify();
             return;
         }
@@ -1988,7 +1988,12 @@ impl Calc {
         // 保護を解かないと記入欄を作れなくなる(卵と鶏)ので、保護中の
         // ロック操作は run_cmd 側で断る
         if self.part_ro() || (self.sheet().protected && !self.sheet().protect_allow.format_cells) {
-            self.status = Self::protected_msg().into();
+            self.refuse_locked();
+            return;
+        }
+        // Cells of a range with a password need the password also to be formatted
+        if self.range_pw_hit().is_some() {
+            self.refuse_locked();
             return;
         }
         // A large table has one format for each column, not for each cell

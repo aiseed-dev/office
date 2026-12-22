@@ -1961,7 +1961,7 @@ impl Calc {
                     (false, false) => a.delete_cols && !self.sel_cols_have_locked(),
                 };
             if !ok {
-                self.status = Self::protected_msg().into();
+                self.refuse_locked();
                 return;
             }
         }

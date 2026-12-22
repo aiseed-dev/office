@@ -3282,4 +3282,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("password_incorrect", "Password errata"),
     ("password_cannot_check", "Questa password non può essere verificata qui (il file usa un metodo non supportato da questo programma)"),
     ("history_unsaved_ask", "Questo documento contiene modifiche non salvate. Aprire questa versione e scartarle?"),
+    ("range_unlock_title", "Sblocca intervallo"),
+    ("range_unlock_desc", "Inserisci la password per modificare questo intervallo:"),
+    ("range_unlock_warning", "L'intervallo che cerchi di cambiare è protetto con password."),
 ];

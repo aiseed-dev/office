@@ -307,6 +307,9 @@ pub struct Calc {
     pub(crate) sort_dlg: Option<sortdlg::SortDlg>,
     /// The open dialog of the Euro-Office kind (see form.rs), when one is open.
     pub(crate) form: Option<form::Form>,
+    /// Protected ranges with a password that were unlocked in this session, as (sheet name, range
+    /// name). Euro-Office asks once per range and lets the user edit until the file is closed.
+    pub(crate) ranges_open: std::collections::BTreeSet<(String, String)>,
     /// The submenu open beside the filter window's menu: 0 none, 1 number/text filters, 2 filter by
     /// cell colour, 3 by font colour, 4 sort by cell colour, 5 sort by font colour.
     pub(crate) filter_sub: u8,

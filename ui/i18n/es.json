@@ -3434,5 +3434,8 @@
  "unprotect_document": "Desbloquear documento",
  "password_incorrect": "La contraseña es incorrecta",
  "password_cannot_check": "Esta contraseña no se puede comprobar aquí (el archivo usa un método que este programa no admite)",
- "history_unsaved_ask": "Este documento tiene cambios sin guardar. ¿Abrir esta versión y descartarlos?"
+ "history_unsaved_ask": "Este documento tiene cambios sin guardar. ¿Abrir esta versión y descartarlos?",
+ "range_unlock_title": "Desbloquear rango",
+ "range_unlock_desc": "Introduzca la contraseña para cambiar este rango:",
+ "range_unlock_warning": "Un rango que está tratando de cambiar está protegido por contraseña."
 }

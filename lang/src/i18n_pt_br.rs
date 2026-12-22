@@ -3282,4 +3282,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("password_incorrect", "Senha incorreta."),
     ("password_cannot_check", "Esta senha não pode ser verificada aqui (o arquivo usa um método que este programa não suporta)"),
     ("history_unsaved_ask", "Este documento tem alterações não salvas. Abrir esta versão e descartá-las?"),
+    ("range_unlock_title", "Desbloquear intervalo"),
+    ("range_unlock_desc", "Digite a senha para alterar este intervalo:"),
+    ("range_unlock_warning", "Um intervalo que você está tentando alterar está protegido por senha."),
 ];

@@ -3434,5 +3434,8 @@
  "unprotect_document": "Unprotect document",
  "password_incorrect": "Password is incorrect.",
  "password_cannot_check": "This password cannot be checked here (the file uses a method this program does not support)",
- "history_unsaved_ask": "This document has changes that are not saved. Open this version and discard them?"
+ "history_unsaved_ask": "This document has changes that are not saved. Open this version and discard them?",
+ "range_unlock_title": "Unlock range",
+ "range_unlock_desc": "Enter the password to change this range:",
+ "range_unlock_warning": "A range you are trying to change is password protected."
 }
