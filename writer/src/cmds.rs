@@ -429,6 +429,20 @@ impl Writer {
         let dress = (self.doc.shapes.clone(), self.doc.page_color.clone(), self.doc.watermark.clone());
         self.run_cmd_inner(id, cx);
         self.acted = false;
+        // The View tab's switches are kept for the next run
+        if !cfg!(test) {
+            let kept = match id {
+                "show-toolbar" => Some(("toolbar", self.show_toolbar)),
+                "show-statusbar" => Some(("statusbar", self.show_statusbar)),
+                "show-left" => Some(("left", !self.left_off)),
+                "show-right" => Some(("right", self.rp_open)),
+                "ruler" => Some(("ruler", self.ruler)),
+                _ => None,
+            };
+            if let Some((name, on)) = kept {
+                ui::settings::set(&format!("view_{name}"), if on { "on" } else { "off" });
+            }
+        }
         // A ribbon shown for the moment goes again once the command is done, unless it opened a
         // list or a dialog that belongs to it
         if self.tb_peek && id != "show-toolbar" && self.open_list.is_none() && !self.dialog_open() {

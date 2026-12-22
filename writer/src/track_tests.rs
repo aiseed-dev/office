@@ -568,3 +568,18 @@ fn the_table_of_figures_takes_figure_and_table_captions(cx: &mut gpui::TestAppCo
         assert_eq!(n, 2, "{:?}", this.doc.body_text());
     });
 }
+
+/// Fit to width counts the pane the pages are drawn in (the right panel and the left strip are
+/// not part of it), not the whole window
+#[gpui::test]
+fn fit_to_width_takes_the_pane_and_not_the_window(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("text"));
+        this.view_w_px = 1400.0;
+        this.pane_box.set((100.0, 100.0, 700.0, 900.0));
+        this.run_cmd("fit-width", cx);
+        let want = (700.0 - 56.0) / (this.pg.w_mm * crate::PX_PER_MM);
+        assert!((this.zoom - want).abs() < 0.01, "{} against {want}", this.zoom);
+    });
+}

@@ -208,7 +208,7 @@ impl Writer {
             target: Target::Body,
             show_marks: false,
             show_table_lines: true,
-            ruler: true,
+            ruler: view_setting("ruler", true),
             ruler_org: Default::default(),
             ruler_drag: None,
             ruler_tab: ui::ruler::TabKind::Left,
@@ -334,10 +334,10 @@ impl Writer {
             nav_wrap: false,
             nav_menu: false,
             find_scope_menu: false,
-            left_off: false,
+            left_off: !view_setting("left", true),
             nav_folded: Vec::new(),
             rp_tab: 0,
-            rp_open: true,
+            rp_open: view_setting("right", true),
             rp_folded: false,
             rp_user_kind: None,
             rp_auto_last: crate::rpanel::RpKind::Paragraph,
@@ -357,9 +357,9 @@ impl Writer {
             pdf_pages: None,
             zoom_menu_open: false,
             find_whole: false,
-            show_toolbar: true,
+            show_toolbar: view_setting("toolbar", true),
             tb_peek: false,
-            show_statusbar: true,
+            show_statusbar: view_setting("statusbar", true),
             prev_tab: 1,
             file_view: 0,
             file_field: None,
@@ -3080,11 +3080,15 @@ impl Writer {
     /// width=true なら幅だけ、false なら高さも見て小さい方に合わせる
     pub(crate) fn fit_zoom(&mut self, width: bool) {
         // 紙は左 28px に置き、右にも同じだけ余白を見る
-        let zw = (self.view_w_px - 56.0) / (self.pg.w_mm * PX_PER_MM);
+        // The pane the pages are drawn in (what the left strip, the right panel and the rulers
+        // leave), once it has been drawn; the window until then
+        let (_, _, pw, ph) = self.pane_box.get();
+        let (vw, vh) = if pw > 100.0 && ph > 100.0 { (pw, ph) } else { (self.view_w_px, self.view_h_px) };
+        let zw = (vw - 56.0) / (self.pg.w_mm * PX_PER_MM);
         let z = if width {
             zw
         } else {
-            zw.min((self.view_h_px - 28.0) / (self.pg.h_mm * PX_PER_MM))
+            zw.min((vh - 28.0) / (self.pg.h_mm * PX_PER_MM))
         };
         self.zoom = z.clamp(0.2, 5.0);
         self.status = ui::tf!("fit_zoom", if width { ui::t!("width_2") } else { ui::t!("page_2") }, (self.zoom * 100.0).round() as i32)
@@ -5851,4 +5855,18 @@ pub(crate) fn parse_margins(t: &str) -> Option<[f32; 4]> {
 /// Borrows a list of folders as the slices the engine's lookup takes
 fn dirs_ref(v: &[PathBuf]) -> Vec<&std::path::Path> {
     v.iter().map(|p| p.as_path()).collect()
+}
+
+/// A View tab setting that is kept between runs (`settings.toml`, `view_<name>` = `on` or `off`),
+/// as Euro-Office keeps the toolbar, status bar, ruler and panels. `default` when there is none;
+/// tests never read the settings of the developer
+pub(crate) fn view_setting(name: &str, default: bool) -> bool {
+    if cfg!(test) {
+        return default;
+    }
+    match ui::settings::get(&format!("view_{name}")).as_deref() {
+        Some("off") => false,
+        Some("on") => true,
+        _ => default,
+    }
 }
