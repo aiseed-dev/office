@@ -6977,7 +6977,23 @@ mod circular_over_sheets_tests {
         assert_eq!(shown(&bk), "#CIRC!");
         let mut buf = Vec::new();
         crate::xlsx::write(&bk, std::io::Cursor::new(&mut buf)).unwrap();
-        let (back, _) = crate::xlsx::read(std::io::Cursor::new(&buf)).unwrap();
+        // The reader gives the values of the file; opening calculates them again
+        let (mut back, _) = crate::xlsx::read(std::io::Cursor::new(&buf)).unwrap();
+        assert_eq!(shown(&back), "#VALUE!");
+        book::calc::recalc_all(&mut back);
         assert_eq!(shown(&back), "#CIRC!");
+    }
+
+    /// Reading a file does not calculate it: one cell with #VALUE! leaves the values of the others
+    #[test]
+    fn a_value_error_in_a_file_leaves_the_other_values_as_they_are() {
+        let mut a = Sheet { name: "A".into(), ..Default::default() };
+        let cell = |f: &str, v: book::Value| Cell { value: v, ..Cell::input(f) };
+        a.set(Pos::parse("A1").unwrap(), cell("=\"x\"+1", book::Value::Error("#VALUE!".into())));
+        a.set(Pos::parse("A2").unwrap(), cell("=1+1", book::Value::Number(7.0)));
+        let mut buf = Vec::new();
+        crate::xlsx::write(&Book { sheets: vec![a], ..Default::default() }, std::io::Cursor::new(&mut buf)).unwrap();
+        let (back, _) = crate::xlsx::read(std::io::Cursor::new(&buf)).unwrap();
+        assert_eq!(back.sheets[0].value(Pos::parse("A2").unwrap()).display(), "7");
     }
 }

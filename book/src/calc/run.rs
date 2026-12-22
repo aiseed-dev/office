@@ -764,6 +764,18 @@ impl Grid for WithExtent<'_> {
 /// Recalculates every sheet, each after the sheets it reads
 pub fn recalc_all(book: &mut crate::Book) {
     let readers = sheet_readers(book);
+    // A file cannot hold #CIRC!: a save writes #VALUE! for it. That error reads itself back on
+    // sheets that read each other and never changes, so the circle was not seen after opening:
+    // there the formulas that show it start as empty cells
+    if book.sheets.len() > 1 {
+        for i in (0..book.sheets.len()).filter(|i| reach(&readers, *i)[*i]) {
+            for c in book.sheets[i].cells.values_mut() {
+                if matches!(&c.value, crate::Value::Error(e) if e == "#VALUE!") && c.formula.as_deref().is_some_and(|f| !is_py_formula(f)) {
+                    c.value = crate::Value::Empty;
+                }
+            }
+        }
+    }
     let all = vec![true; book.sheets.len()];
     run_sheets(book, &readers, all);
 }
