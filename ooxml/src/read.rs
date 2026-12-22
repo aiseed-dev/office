@@ -4444,6 +4444,11 @@ pub(super) fn parse_document_rels_num(
                                 t
                             },
                         );
+                        // A list of ours that came from a multilevel tile of the gallery is
+                        // that preset again (its levels count and look as the gallery shows)
+                        if let Some((pid, ..)) = n.and_then(|n| shirushi.get(&(n, PRESET_KEY))) {
+                            list_id = n.zip(pid.parse::<u8>().ok()).map(|(n, id)| typeset::preset_list_id(id, n));
+                        }
                         if list_text.is_none() {
                             list = match n {
                                 Some(2) => ListKind::Number,
@@ -5613,6 +5618,11 @@ pub(super) fn parse_document_rels_num(
                                 t
                             },
                         );
+                        // A list of ours that came from a multilevel tile of the gallery is
+                        // that preset again (its levels count and look as the gallery shows)
+                        if let Some((pid, ..)) = n.and_then(|n| shirushi.get(&(n, PRESET_KEY))) {
+                            list_id = n.zip(pid.parse::<u8>().ok()).map(|(n, id)| typeset::preset_list_id(id, n));
+                        }
                         if list_text.is_none() {
                             list = match n {
                                 Some(2) => ListKind::Number,
@@ -7193,6 +7203,10 @@ pub(crate) struct MarkLook {
     pub size_pt: Option<f32>,
 }
 
+/// The level number under which `num_markers` holds the gallery preset a list of ours came from
+/// (the text is the id of the preset)
+const PRESET_KEY: u8 = u8::MAX;
+
 pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)> {
     let mut out = std::collections::BTreeMap::new();
     if xml.is_empty() {
@@ -7205,12 +7219,18 @@ pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (S
     };
     // 本体: abstractNumId → 段ごとの (印, 番号か, 印の色)
     let mut honnin: std::collections::BTreeMap<u32, Vec<(u8, String, bool, MarkLook, typeset::ListNumFmt)>> = Default::default();
+    // abstractNumId → the gallery preset it was written from (`w:name`, 17.9.12)
+    let mut presets: std::collections::BTreeMap<u32, String> = Default::default();
     let mut rest = xml;
     while let Some(i) = rest.find("<w:abstractNum ") {
         let owari = rest[i..].find("</w:abstractNum>").map(|e| i + e).unwrap_or(rest.len());
         let blk = &rest[i..owari];
         let id: Option<u32> = attr1(blk, "w:abstractNumId").and_then(|v| v.parse().ok());
         if let Some(id) = id {
+            let head = blk.split("<w:lvl ").next().unwrap_or("");
+            if let Some(n) = head.find("<w:name ").and_then(|k| attr1(&head[k..], "w:val")).and_then(|v| v.strip_prefix("aiseed-preset-").map(str::to_string)) {
+                presets.insert(id, n);
+            }
             let mut lv = blk;
             while let Some(j) = lv.find("<w:lvl ") {
                 let le = lv[j..].find("</w:lvl>").map(|e| j + e).unwrap_or(lv.len());
@@ -7280,6 +7300,9 @@ pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (S
         if let (Some(n), Some(a)) = (num, abs) {
             for (ilvl, txt, kazu, iro, katachi) in honnin.get(&a).into_iter().flatten() {
                 out.insert((n, *ilvl), (txt.clone(), *kazu, iro.clone(), *katachi));
+            }
+            if let Some(pid) = presets.get(&a) {
+                out.insert((n, PRESET_KEY), (pid.clone(), false, MarkLook::default(), typeset::ListNumFmt::Decimal));
             }
         }
         rest = &rest[owari.max(i + 7)..];

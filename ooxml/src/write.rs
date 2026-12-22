@@ -3543,7 +3543,9 @@ fn symbol_bullet(text: &str, font: Option<&str>) -> (String, Option<String>) {
 /// The `w:abstractNum` of a multilevel preset of the gallery (ECMA-376 17.9.1): nine levels, each
 /// with the mark, the indent and the alignment the preset gives
 fn preset_abstract_xml(aid: u32, preset: &typeset::ListPreset) -> String {
-    let mut s = format!(r#"<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="multilevel"/>"#);
+    // `w:name` (17.9.12) says which tile of the gallery this is, so that a reopened file
+    // shows the levels as the gallery does
+    let mut s = format!(r#"<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="multilevel"/><w:name w:val="aiseed-preset-{}"/>"#, preset.id);
     for lv in 0..9usize {
         let d = preset.level(lv);
         let fmt = if d.none || d.file_text.is_empty() {

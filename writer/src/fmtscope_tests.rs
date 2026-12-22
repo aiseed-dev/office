@@ -506,7 +506,7 @@ fn the_bullet_of_a_list_style_can_be_taken_off_and_changed_to_numbers(cx: &mut g
             assert_eq!(m.trim(), format!("{}.", i + 1), "item {i}");
             let p = this.doc.paragraphs().nth(i).unwrap();
             assert_eq!(p.list, typeset::ListKind::Number);
-            assert!(p.list_text.as_deref().is_some_and(|t| t.is_empty()), "the style's bullet text is not used");
+            assert_eq!(p.list_text.as_deref(), Some("%1."), "the style's bullet text is not used");
         }
         assert!(mark_of(this, 2).is_none(), "the paragraph outside the list is left alone");
         assert!(this.look_pressed("numbering") && !this.look_pressed("markers"));
@@ -791,5 +791,107 @@ fn a_character_button_in_an_empty_paragraph_or_at_its_end_formats_the_paragraph_
         assert!(saved_xml(this).contains("<w:pPr><w:rPr><w:u "), "{}", saved_xml(this));
         this.undo_step();
         assert!(!this.doc.paragraphs().nth(1).unwrap().runs[0].fmt.underline, "one undo");
+    });
+}
+
+/// The marks of the three paragraphs of `with_three_paras` as the layout chooses them (a preset
+/// of the galleries by its own text, else `Paragraph::marker`), trimmed
+fn marks_of(doc: &typeset::Document, tmpl: &typeset::theme::Theme) -> Vec<Option<String>> {
+    let c = typeset::theme::compose(doc, tmpl);
+    c.paragraphs()
+        .take(3)
+        .enumerate()
+        .map(|(i, p)| {
+            let level = p.indent as usize;
+            let mut counters = vec![0; level + 1];
+            counters[level] = i + 1;
+            let m = match p.list_preset() {
+                Some((preset, lv)) => preset.mark(&counters, lv),
+                None => p.marker(i),
+            };
+            m.map(|m| m.trim().to_string())
+        })
+        .collect()
+}
+
+/// What the page draws for the three paragraphs, and what is drawn after a save as docx and a reopen
+fn marks_page_and_file(this: &Writer) -> (Vec<Option<String>>, Vec<Option<String>>) {
+    let page = marks_of(&this.doc, &this.tmpl);
+    let mut buf = std::io::Cursor::new(Vec::new());
+    ooxml::write(&this.doc, &mut buf).expect("write");
+    buf.set_position(0);
+    let (back, _) = ooxml::read(buf).expect("read");
+    (page, marks_of(&back, &this.tmpl))
+}
+
+fn with_three_paras(this: &mut Writer, level: u8) {
+    this.native = false;
+    this.view_only = false;
+    let mut d = typeset::Document::plain("");
+    d.blocks.clear();
+    for t in ["one", "two", "three"] {
+        let mut p = para(t);
+        p.indent = level;
+        d.blocks.push(typeset::Block::Para(p));
+    }
+    this.set_doc(d);
+    this.lay();
+    this.ed = Editor::new(&this.doc.body_text());
+    this.relayout();
+    let end = this.doc.body_text().len();
+    this.ed.move_to(0, false);
+    this.ed.move_to(end, true);
+}
+
+#[gpui::test]
+fn the_page_draws_the_marks_the_file_says_for_every_list_button_and_tile(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        let mut bad = Vec::new();
+        let mut cases: Vec<(String, Option<(&str, String)>)> =
+            vec![("button markers".into(), None), ("button numbering".into(), None)];
+        for kind in ["sp-markers", "sp-numbering", "sp-multilevels"] {
+            for (key, _) in Writer::gallery_items(kind) {
+                cases.push((format!("{kind} {key}"), Some((kind, key))));
+            }
+        }
+        for level in 0..3u8 {
+            for (name, pick) in &cases {
+                with_three_paras(this, level);
+                match pick {
+                    Some((kind, key)) => this.choose_list(kind, key, cx),
+                    None => this.run_cmd(if name.ends_with("markers") { "markers" } else { "numbering" }, cx),
+                }
+                let (page, file) = marks_page_and_file(this);
+                if page != file {
+                    bad.push(format!("level {level} {name}: page {page:?} file {file:?}"));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} differ:\n{}", bad.len(), bad.join("\n"));
+    });
+}
+
+#[gpui::test]
+fn numbering_on_the_bullets_of_a_list_style_draws_what_the_file_says(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        for level in 0..3u8 {
+            with_style_list(this);
+            for p in this.doc.paragraphs_mut() {
+                p.indent = level;
+            }
+            this.ed.move_to(1, false);
+            this.run_cmd("numbering", cx);
+            let page = (0..2).map(|i| mark_of(this, i).map(|m| m.trim().to_string())).collect::<Vec<_>>();
+            let mut buf = std::io::Cursor::new(Vec::new());
+            ooxml::write(&this.doc, &mut buf).expect("write");
+            buf.set_position(0);
+            let (back, _) = ooxml::read(buf).expect("read");
+            let c = typeset::theme::compose(&back, &this.tmpl);
+            let file = (0..2).map(|i| c.paragraphs().nth(i).and_then(|p| p.marker(i)).map(|m| m.trim().to_string())).collect::<Vec<_>>();
+            assert_eq!(page, file, "level {level}");
+            assert_eq!(page[0].as_deref().map(|m| m.ends_with('.')), Some(true), "level {level}: {page:?}");
+        }
     });
 }

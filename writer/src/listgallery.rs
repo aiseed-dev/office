@@ -269,26 +269,10 @@ impl Writer {
     /// multilevel preset is named by the paragraph's `list_id`
     pub(crate) fn apply_list_preset(&mut self, p: &'static typeset::ListPreset) {
         match p.kind {
-            PresetKind::Bullet => {
-                let l = p.level(0);
-                let (text, font) = (l.text.to_string(), l.screen_font().map(str::to_string));
-                self.list_para(move |q| {
-                    clear_list_mark(q);
-                    q.list = ListKind::Bullet;
-                    q.list_text = Some(text.clone());
-                    q.list_font = font.clone();
-                });
-            }
-            PresetKind::Number => {
-                let l = p.level(0);
-                let (text, fmt) = (l.text.to_string(), l.fmt);
-                self.list_para(move |q| {
-                    clear_list_mark(q);
-                    q.list = ListKind::Number;
-                    q.list_fmt = Some(fmt);
-                    q.list_text = Some(text.clone());
-                });
-            }
+            PresetKind::Bullet | PresetKind::Number => self.list_para(move |q| {
+                clear_list_mark(q);
+                set_preset_mark(q, p);
+            }),
             PresetKind::Multi => {
                 let list_id = typeset::preset_list_id(p.id, self.gallery_instance(p.id));
                 let set = move |q: &mut typeset::Paragraph| {
@@ -353,4 +337,22 @@ pub(crate) fn clear_list_mark(p: &mut typeset::Paragraph) {
     p.list_gap_pt = 0.0;
     p.list_no_tab = false;
     p.list_off = false;
+}
+
+/// Give a paragraph the mark of a bullet or number preset (the kind, the text, the format and the
+/// face of its first level)
+pub(crate) fn set_preset_mark(q: &mut typeset::Paragraph, p: &typeset::ListPreset) {
+    let l = p.level(0);
+    match p.kind {
+        PresetKind::Bullet => {
+            q.list = ListKind::Bullet;
+            q.list_text = Some(l.text.to_string());
+            q.list_font = l.screen_font().map(str::to_string);
+        }
+        _ => {
+            q.list = ListKind::Number;
+            q.list_fmt = Some(l.fmt);
+            q.list_text = Some(l.text.to_string());
+        }
+    }
 }

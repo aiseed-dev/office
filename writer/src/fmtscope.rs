@@ -401,14 +401,18 @@ impl Writer {
         self.list_para(move |p| {
             let from_style = p.style_id.as_ref().is_some_and(|i| lists.contains_key(i));
             if on {
+                // The button applies the first tile of its gallery (Euro-Office: the round bullet,
+                // `1.` in decimal), so that the page and the file state the same mark at every
+                // level. The style's own mark must not show through
+                let first = if kind == typeset::ListKind::Bullet {
+                    typeset::presets_of(typeset::PresetKind::Bullet).next()
+                } else {
+                    typeset::presets_of(typeset::PresetKind::Number).find(|q| q.levels[0].fmt == typeset::ListNumFmt::Decimal && q.levels[0].text == "%1.")
+                };
                 crate::listgallery::clear_list_mark(p);
                 p.list = kind;
-                if from_style {
-                    // The style's own mark and number format must not show through
-                    p.list_text = Some(String::new());
-                    if kind == typeset::ListKind::Number {
-                        p.list_fmt = Some(typeset::ListNumFmt::Decimal);
-                    }
+                if let Some(first) = first {
+                    crate::listgallery::set_preset_mark(p, first);
                 }
                 if p.style_id.is_none() && p.style == typeset::ParaStyle::Body {
                     p.style_id = list_par.clone();
