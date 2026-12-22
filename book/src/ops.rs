@@ -726,17 +726,26 @@ impl Sheet {
     pub fn remove_duplicate_rows_in(&mut self, header: bool, key_cols: &[u32]) -> usize {
         let (rows, cols) = self.extent();
         if rows == 0 { return 0 }
-        let (last_row, last_col) = (rows - 1, cols.saturating_sub(1));
-        let first = if header { 1 } else { 0 };
+        self.remove_duplicates_in_range(Pos { row: 0, col: 0 }, Pos { row: rows - 1, col: cols.saturating_sub(1) }, header, key_cols)
+    }
+
+    /// The same for the cells of `a..=b` only: the rows are compared on the columns of the range
+    /// (`key_cols` are sheet columns; empty = all columns of the range). The cells of the range
+    /// move up, the cells outside it stay where they are (Euro-Office). `header`: the first row
+    /// of the range is a heading and is left out.
+    pub fn remove_duplicates_in_range(&mut self, a: Pos, b: Pos, header: bool, key_cols: &[u32]) -> usize {
+        let (last_row, first_col, last_col) = (b.row, a.col, b.col);
+        let first = a.row + if header { 1 } else { 0 };
+        if first > last_row { return 0 }
         let mut seen: Vec<Vec<String>> = Vec::new();
         let mut keep: Vec<Vec<(u32, Cell)>> = Vec::new();
         let mut kept_rows: Vec<usize> = Vec::new();
         let mut dropped = 0usize;
         for r in first..=last_row {
-            let cells: Vec<(u32, Cell)> = (0..=last_col)
+            let cells: Vec<(u32, Cell)> = (first_col..=last_col)
                 .filter_map(|c| self.cells.get(&Pos { row: r, col: c }).map(|x| (c, x.clone())))
                 .collect();
-            let key: Vec<String> = (0..=last_col)
+            let key: Vec<String> = (first_col..=last_col)
                 .filter(|c| key_cols.is_empty() || key_cols.contains(c))
                 .map(|c| {
                     cells.iter().find(|(cc, _)| *cc == c)
@@ -758,7 +767,7 @@ impl Sheet {
             kept_rows.push((r - first) as usize);
         }
         for r in first..=last_row {
-            for c in 0..=last_col {
+            for c in first_col..=last_col {
                 self.cells.remove(&Pos { row: r, col: c });
             }
         }
@@ -776,7 +785,8 @@ impl Sheet {
                 self.cells.insert(Pos { row: r, col: c }, cell);
             }
         }
-        self.remap_bands(first, 0, u32::MAX, (last_row + 1 - first) as usize, true, &kept_rows);
+        let (c0, c1) = if first_col == 0 && last_col + 1 >= self.extent().1 { (0, u32::MAX) } else { (first_col, last_col) };
+        self.remap_bands(first, c0, c1, (last_row + 1 - first) as usize, true, &kept_rows);
         dropped
     }
 }

@@ -227,6 +227,8 @@ pub(crate) struct DedupDlg {
     /// (column, name, compared)
     pub(crate) cols: Vec<(u32, String, bool)>,
     pub(crate) header: bool,
+    /// The range with its heading row, as `dedup_target` found it
+    pub(crate) range: (book::Pos, book::Pos),
     pub(crate) sel: usize,
     pub(crate) top: usize,
 }
@@ -245,25 +247,68 @@ impl DedupDlg {
 }
 
 impl Calc {
-    pub(crate) fn open_dedup_dlg(&mut self) {
-        self.commit();
-        let (rows, cols) = self.sheet().extent();
-        if rows == 0 {
-            self.status = ui::t!("no_table").into();
-            return;
+    /// The cells Remove Duplicates works on, with their heading row, and whether the first row is
+    /// a heading (Euro-Office, `getRemoveDuplicates`): the table or the filter range around the
+    /// cursor (headings known, a total row left out); otherwise one cell takes the connected
+    /// data around it, a block of several rows and columns is taken as selected, and a single
+    /// row or column is taken as selected too. The heading is guessed from the first two rows.
+    /// None: nothing to work on.
+    pub(crate) fn dedup_target(&self) -> Option<(book::Pos, book::Pos, bool)> {
+        let sh = self.sheet();
+        let at = self.active_cell();
+        let (sa, sb) = self.sel_rect();
+        if let Some(t) = sh.tables.iter().find(|t| t.contains(at)) {
+            let last = if t.totals { t.b.row.saturating_sub(1) } else { t.b.row };
+            return Some((t.a, book::Pos::new(last.max(t.a.row), t.b.col), t.header));
         }
-        let list: Vec<(u32, String, bool)> = (0..cols.max(1))
+        if let Some(f) = &sh.filter {
+            let inside = (f.a.row..=f.b.row).contains(&at.row) && (f.a.col..=f.b.col).contains(&at.col);
+            if inside && ((sa, sb) == (f.a, f.b) || sa == sb) {
+                return Some((f.a, f.b, true));
+            }
+        }
+        let (a, b) = if sa == sb { sh.current_region(sa, sb) } else { (sa, sb) };
+        // Only the cells that hold something count
+        let (rows, cols) = sh.extent();
+        if rows == 0 || a.row >= rows {
+            return None;
+        }
+        let b = book::Pos::new(b.row.min(rows - 1), b.col.min(cols.saturating_sub(1)));
+        let header = sh.guess_header(a, b);
+        // A single row is only a heading or nothing to compare
+        if a.row == b.row {
+            return None;
+        }
+        Some((a, b, header))
+    }
+
+    /// The names the dialog lists for the columns of `a..=b`: the headings, or "Column A"
+    fn dedup_names(&self, a: book::Pos, b: book::Pos, header: bool) -> Vec<(u32, String, bool)> {
+        (a.col..=b.col)
             .map(|col| {
-                let head = self.shown_cell(book::Pos::new(0, col)).map(|x| x.value.display()).unwrap_or_default();
+                let head = if header {
+                    self.shown_cell(book::Pos::new(a.row, col)).map(|x| x.value.display()).unwrap_or_default()
+                } else {
+                    String::new()
+                };
                 let name = if head.is_empty() { ui::tf!("column", crate::util::col_name(col)).to_string() } else { head };
                 (col, name, true)
             })
-            .collect();
+            .collect()
+    }
+
+    pub(crate) fn open_dedup_dlg(&mut self) {
+        self.commit();
+        let Some((a, b, header)) = self.dedup_target() else {
+            self.status = ui::t!("no_table").into();
+            return;
+        };
+        let list = self.dedup_names(a, b, header);
         self.close_menus();
         self.form = Some(Form {
             eds: vec![Editor::new("")],
             focus: 0,
-            data: FormData::Dedup(DedupDlg { cols: list, header: true, sel: 0, top: 0 }),
+            data: FormData::Dedup(DedupDlg { cols: list, header, range: (a, b), sel: 0, top: 0 }),
         });
     }
 
@@ -276,7 +321,7 @@ impl Calc {
         }
         self.checkpoint();
         let all = cols.len() == d.cols.len();
-        let n = self.book.sheets[self.active].remove_duplicate_rows_in(d.header, if all { &[] } else { &cols });
+        let n = self.book.sheets[self.active].remove_duplicates_in_range(d.range.0, d.range.1, d.header, if all { &[] } else { &cols });
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
         self.sync_input();
@@ -289,8 +334,17 @@ impl Calc {
         let body = div().p(px(us * 16.0)).min_h(px(us * 280.0)).flex().flex_col().gap(px(us * 8.0))
             .child(div().text_size(px(us * 11.0)).text_color(ch.text).child(ui::t!("dd_description")))
             .child(ui::ribbonw::check_box("dd-head", ui::t!("dd_headers"), d.header, false, &ch, us, cx, |this, on, _| {
+                let range = match this.form.as_ref() {
+                    Some(Form { data: FormData::Dedup(d), .. }) => d.range,
+                    _ => return,
+                };
+                // The list shows the headings only while the first row is a heading
+                let names = this.dedup_names(range.0, range.1, on);
                 if let Some(Form { data: FormData::Dedup(d), .. }) = this.form.as_mut() {
                     d.header = on;
+                    for (c, n) in d.cols.iter_mut().zip(names) {
+                        c.1 = n.1;
+                    }
                 }
             }))
             .child(header(&ch, us, ui::t!("dd_columns")))

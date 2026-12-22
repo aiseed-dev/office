@@ -1,6 +1,7 @@
 //! The active cell of a selection (Euro-Office): the first cell of a drag, of Shift+arrow and of
 //! a whole column or row selection. Enter and Tab move it inside the selection.
 
+use crate::form::{Form, FormData};
 use crate::*;
 
 fn p(a1: &str) -> Pos {
@@ -81,5 +82,42 @@ fn typing_into_a_whole_column_goes_to_its_first_row_and_keeps_the_selection(cx: 
         this.edit_at_origin();
         assert_eq!(this.cursor, p("C1"));
         assert_eq!(this.sel_rect(), (Pos::new(0, 2), Pos::new(crate::util::LAST_ROW, 2)));
+    });
+}
+
+fn fill(this: &mut Calc, rows: &[&[&str]], at: Pos) {
+    for (r, row) in rows.iter().enumerate() {
+        for (c, t) in row.iter().enumerate() {
+            this.book.sheets[0].set(Pos::new(at.row + r as u32, at.col + c as u32), book::Cell::input(t));
+        }
+    }
+}
+
+#[gpui::test]
+fn remove_duplicates_uses_the_selected_range_or_the_table_around_one_cell(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        // Something far away from the table, in column G
+        fill(this, &[&["far"]], p("G1"));
+        // A table of 3 columns at A17:C20 with a heading
+        fill(this, &[&["Name", "Qty", "Note"], &["x", "1", "n"], &["y", "2", "n"], &["x", "1", "n"]], p("A17"));
+        this.cursor = p("A17");
+        this.anchor = Some(p("C20"));
+        this.sync_input();
+        this.open_dedup_dlg();
+        let Some(Form { data: FormData::Dedup(d), .. }) = this.form.as_ref() else { panic!("no dialog") };
+        let names: Vec<&str> = d.cols.iter().map(|c| c.1.as_str()).collect();
+        assert_eq!(names, ["Name", "Qty", "Note"], "the columns of the selection, with the heading row as names");
+        assert!(d.header, "'Qty' is text and '1' a number: the first row is a heading");
+        assert_eq!(d.cols.iter().map(|c| c.0).collect::<Vec<_>>(), [0, 1, 2]);
+        // One cell: the connected table
+        this.form = None;
+        this.anchor = None;
+        this.cursor = p("B18");
+        this.sync_input();
+        this.open_dedup_dlg();
+        let Some(Form { data: FormData::Dedup(d), .. }) = this.form.as_ref() else { panic!("no dialog") };
+        assert_eq!(d.cols.len(), 3);
+        assert_eq!(d.range, (p("A17"), p("C20")));
     });
 }

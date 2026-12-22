@@ -436,6 +436,24 @@ mod rowcol_tests {
     }
 
     #[test]
+    fn duplicates_in_a_range_leave_the_cells_outside_it_alone() {
+        // A1:B4 has a duplicate row; D1:D4 beside it and A5 below must not move
+        let mut s = Sheet { name: "s".into(), ..Default::default() };
+        for (r, (x, y)) in [("a", "1"), ("b", "2"), ("a", "1"), ("c", "3")].iter().enumerate() {
+            s.set(Pos { row: r as u32, col: 0 }, Cell::input(x));
+            s.set(Pos { row: r as u32, col: 1 }, Cell::input(y));
+            s.set(Pos { row: r as u32, col: 3 }, Cell::input(&format!("side{r}")));
+        }
+        s.set(Pos { row: 4, col: 0 }, Cell::input("below"));
+        let n = s.remove_duplicates_in_range(Pos { row: 0, col: 0 }, Pos { row: 3, col: 1 }, false, &[]);
+        assert_eq!(n, 1);
+        let at = |s: &Sheet, r: u32, c: u32| s.get(Pos { row: r, col: c }).map(|x| x.value.display()).unwrap_or_default();
+        assert_eq!([at(&s, 0, 0), at(&s, 1, 0), at(&s, 2, 0), at(&s, 3, 0)], ["a", "b", "c", ""].map(String::from));
+        assert_eq!([at(&s, 0, 3), at(&s, 2, 3), at(&s, 3, 3)], ["side0", "side2", "side3"].map(String::from));
+        assert_eq!(at(&s, 4, 0), "below");
+    }
+
+    #[test]
     fn an_empty_sheet_does_not_panic() {
         let mut s = Sheet { name: "空".into(), ..Default::default() };
         s.insert_row(0);
