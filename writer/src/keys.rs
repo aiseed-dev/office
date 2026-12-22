@@ -528,7 +528,11 @@ impl Writer {
             self.status = self.protection_message().into();
             return;
         }
-        if self.adoc_cannot_hold() {
+        // An .adoc saves a picture as a block of its own (`image::images/…[]`): in the body it
+        // goes in a paragraph of its own at the caret; in a table cell it cannot be saved
+        let adoc = self.block_pictures();
+        if adoc && self.target != Target::Body {
+            self.status = ui::t!("code_view_not_here").into();
             return;
         }
         match std::fs::read(path) {
@@ -582,13 +586,16 @@ impl Writer {
                     parts: Vec::new(), valign: Default::default(),
                 };
                 // Whatever is selected, the picture goes to the paragraph at the caret only
+                if adoc {
+                    self.make_empty_para_at_caret();
+                }
                 let cur = self.ed.cursor();
                 self.ed.move_to(cur, false);
                 // Where in the paragraph's text it stands: at the caret for a pasted picture
                 let (_, b0) = self.cursor_para();
                 let local = cur.saturating_sub(b0);
                 let mut im = im;
-                if at_caret && self.target == Target::Body {
+                if at_caret && self.target == Target::Body && !adoc {
                     im.off = local;
                 }
                 self.para(|p| {

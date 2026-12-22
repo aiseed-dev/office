@@ -821,3 +821,46 @@ fn an_adoc_refuses_what_it_cannot_save_and_loses_nothing(cx: &mut gpui::TestAppC
     assert_eq!(std::fs::read_to_string(&path).unwrap(), src);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A picture put in at the caret of an .adoc stands as a block of its own (the paragraph is
+/// split there), is saved as `image::images/…[]` with the file beside it, and is there after opening
+#[gpui::test]
+fn a_picture_in_an_adoc_is_a_block_of_its_own_and_survives_saving(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-adocpic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pic = dir.join("pic.png");
+    std::fs::write(&pic, PNG_1X1).unwrap();
+    for ext in ["adoc", "md", "html"] {
+        let path = dir.join(format!("a.{ext}"));
+        let src = if ext == "adoc" { "= Title\n\nfirst paragraph here.\n\nsecond paragraph here.\n" } else if ext == "html" { "<html><body><p>first paragraph here.</p><p>second paragraph here.</p></body></html>" } else { "# Title\n\nfirst paragraph here.\n\nsecond paragraph here.\n" };
+        std::fs::write(&path, src).unwrap();
+        let (p2, pic2) = (path.clone(), pic.clone());
+        with(&win, &w, cx, |this, _window, _cx| {
+            this.open(p2.clone());
+            this.ed.move_to(src.find("first").unwrap() + 5, false);
+            this.insert_image_sized(&pic2, None, Some((20.0, 10.0)), true);
+            assert_ne!(this.status.to_string(), ui::t!("code_view_not_here"), "{ext}: refused");
+            this.save_to_now(p2.clone());
+        });
+        let got = std::fs::read_to_string(&path).unwrap();
+        if ext == "adoc" {
+            assert!(got.contains("image::images/"), "{got}");
+            assert!(got.contains("first") && got.contains("here."), "{got}");
+            assert!(dir.join("images").is_dir(), "images folder");
+        } else if ext == "md" {
+            assert!(got.contains("!["), "{got}");
+        } else {
+            assert!(got.contains("<img"), "{got}");
+        }
+        let p3 = path.clone();
+        with(&win, &w, cx, |this, _window, _cx| {
+            this.open(p3.clone());
+            let n = this.doc.paragraphs().filter(|p| !p.images.is_empty() || !p.images_new.is_empty()).count();
+            assert_eq!(n, 1, "{ext}: the picture is there after opening");
+            let text = this.doc.body_text();
+            assert!(text.contains("first") && text.contains("here."), "{text:?}");
+        });
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

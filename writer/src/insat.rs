@@ -24,12 +24,56 @@ impl Writer {
     /// not replace the selected text)
     /// Whether the document is an .adoc, which cannot hold a page number field, a column break or
     /// a picture put in at the caret (they would be lost at saving): the status says so
+    pub(crate) fn is_adoc(&self) -> bool {
+        self.path.as_ref().and_then(|p| p.extension()).and_then(|e| e.to_str()).is_some_and(crate::doc::is_native_ext)
+    }
+
+    /// Whether a picture of this document must stand in a paragraph of its own: an .adoc and
+    /// an .md write a picture as a block, and lose it when the paragraph has text
+    pub(crate) fn block_pictures(&self) -> bool {
+        self.is_adoc() || self.path.as_ref().and_then(|p| p.extension()).and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
+    }
+
     pub(crate) fn adoc_cannot_hold(&mut self) -> bool {
-        let adoc = self.path.as_ref().and_then(|p| p.extension()).and_then(|e| e.to_str()).is_some_and(crate::doc::is_native_ext);
+        let adoc = self.is_adoc();
         if adoc {
             self.status = ui::t!("code_view_not_here").into();
         }
         adoc
+    }
+
+    /// Makes an empty plain paragraph at the caret (the paragraph is split there) and puts the
+    /// caret in it. A picture of an .adoc stands in such a paragraph, as a block of its own
+    pub(crate) fn make_empty_para_at_caret(&mut self) {
+        if self.target != Target::Body {
+            return;
+        }
+        self.caret_to_selection_start();
+        let (pi, b0) = self.cursor_para();
+        let len = self.doc.paragraphs().nth(pi).map_or(0, |p| p.runs.iter().map(|r| r.text.len()).sum::<usize>());
+        let c = self.ed.cursor();
+        let target = if len == 0 {
+            pi
+        } else if c == b0 {
+            self.ed.insert("\n");
+            self.on_edited();
+            self.ed.move_to(b0, false);
+            pi
+        } else if c == b0 + len {
+            self.ed.insert("\n");
+            self.on_edited();
+            pi + 1
+        } else {
+            self.ed.insert("\n\n");
+            self.on_edited();
+            self.ed.move_to(c + 1, false);
+            pi + 1
+        };
+        if let Some(p) = self.doc.paragraphs_mut().nth(target) {
+            let runs = std::mem::take(&mut p.runs);
+            *p = typeset::Paragraph { runs, ..Default::default() };
+        }
+        self.dirty = true;
     }
 
     fn caret_to_selection_start(&mut self) {
