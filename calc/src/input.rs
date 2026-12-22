@@ -468,11 +468,12 @@ impl Calc {
             Vec::new()
         };
         self.clip_range = Some((self.active, a, b));
+        self.clip_cut = false;
         self.status = ui::tf!("copied", a.a1(), b.a1()).into();
         cx.notify();
     }
 
-    /// 切り取り = コピー + 中身を消す(書式は残る。1手で戻せる)。
+    /// Cut: marks the cells like a copy; the paste moves them. A large table is cleared at once.
     pub(crate) fn a_cut(&mut self, _: &ui::Cut, _: &mut Window, cx: &mut Context<Self>) {
         self.cut_now(cx)
     }
@@ -508,28 +509,35 @@ impl Calc {
             cx.notify();
             return;
         }
-        let (a, b) = self.sel_rect();
-        // A large table cannot be cut from its header row; the clipboard stays as it was
-        let (a, b) = if self.is_large() {
-            match self.large_clear_check() {
-                Ok(r) => r,
-                Err(why) => {
-                    self.status = why.into();
-                    cx.notify();
-                    return;
-                }
+        // The cells stay where they are, marked, until the paste moves them (Euro-Office)
+        if !self.is_large() {
+            self.copy_now(cx);
+            if let Some((_, a, b)) = self.clip_range {
+                self.clip_cut = true;
+                let n = (a.row..=b.row)
+                    .flat_map(|r| (a.col..=b.col).map(move |c| Pos::new(r, c)))
+                    .filter(|p| self.sheet().get(*p).is_some())
+                    .count();
+                self.status = ui::tf!("cut_cells", n).into();
             }
-        } else {
-            (a, b)
+            cx.notify();
+            return;
+        }
+        // A large table cannot be cut from its header row; the clipboard stays as it was
+        let (a, b) = match self.large_clear_check() {
+            Ok(r) => r,
+            Err(why) => {
+                self.status = why.into();
+                cx.notify();
+                return;
+            }
         };
         let tsv = range_tsv(self.sheet(), a, b);
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(tsv.clone()));
-        // 切り取りの貼り付け先で式をずらさない(移動なので参照はそのまま)。
-        // 形式を選択して貼り付けも切り取りでは使えない(Excel と同じ)
         self.clip = None;
         self.clip_cells = None;
         self.clip_range = None;
-        // 範囲のセルしか触らないので、差分で控えます(2026-08-31)
+        self.clip_cut = false;
         self.checkpoint_range(a, b);
         let n = self.clear_range();
         self.status = ui::tf!("cut_cells", n).into();
@@ -597,7 +605,34 @@ impl Calc {
             cx.notify();
             return;
         }
-        self.checkpoint();
+        // The cells that were cut move to the cursor: the formulas that referred to them follow
+        if let (true, Some((si, a, b)), Some(_)) = (self.clip_cut, self.clip_range, shift) {
+            if si == self.active {
+                let at = self.cursor;
+                let (dr, dc) = (at.row as i64 - a.row as i64, at.col as i64 - a.col as i64);
+                self.checkpoint();
+                let n = self.book.sheets[self.active].move_range(a, b, dr, dc, false);
+                self.clip = None;
+                self.clip_cells = None;
+                self.clip_range = None;
+                self.clip_cut = false;
+                recalc_book(&mut self.book, self.active);
+                self.dirty = true;
+                self.anchor = Some(at);
+                self.cursor = Pos::new(b.row + at.row - a.row, b.col + at.col - a.col);
+                self.sync_input();
+                self.status = ui::tf!("pasted_cells_formatting_too", n).into();
+                cx.notify();
+                return;
+            }
+        }
+        // A cut that goes to another sheet is a paste, then the source is cleared: one step for both
+        let cut_from = self.clip_range.filter(|_| self.clip_cut && shift.is_some());
+        if cut_from.is_some() {
+            self.checkpoint_book();
+        } else {
+            self.checkpoint();
+        }
         let at = self.cursor;
         // **このアプリでコピーした範囲なら、書式も一緒に貼る**(本家と同じ。
         // 発注者 2026-08-14)。外から来た TSV には書式が無いので中身だけ —
@@ -620,6 +655,20 @@ impl Calc {
                 (paste_grid(&mut self.book.sheets[self.active], at, &grid, shift), false)
             }
         };
+        if let Some((si, a, b)) = cut_from {
+            for r in a.row..=b.row {
+                for c in a.col..=b.col {
+                    let p = Pos::new(r, c);
+                    self.book.sheets[si].cells.remove(&p);
+                    self.book.sheets[si].ph_set(p, None);
+                }
+            }
+            self.clip = None;
+            self.clip_cells = None;
+            self.clip_range = None;
+            self.clip_cut = false;
+            recalc_book(&mut self.book, si);
+        }
         recalc_book(&mut self.book, self.active);
         self.dirty = true;
         self.sync_input();

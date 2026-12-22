@@ -13126,4 +13126,37 @@ mod home_fix_tests {
             assert_eq!(saved(this), before, "one undo does not bring the book back");
         });
     }
+
+    /// Cut leaves the source in place until the paste; the paste moves the cells, the formulas
+    /// that referred to them follow, and one undo brings everything back
+    #[gpui::test]
+    fn a_cut_keeps_the_source_until_the_paste_and_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            put(this, "A1", "1");
+            put(this, "A2", "2");
+            put(this, "B1", "=A1*10");
+            put(this, "B2", "=A2*10");
+            let before = saved(this);
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.cursor = Pos::parse("A2").unwrap();
+            this.sync_input();
+            this.cut_now(cx);
+            assert_eq!((shown(this, "A1"), shown(this, "A2")), ("1".into(), "2".into()), "the source went at the cut");
+            assert_eq!(saved(this), before, "a cut alone changes the book");
+            this.anchor = None;
+            this.cursor = Pos::parse("D1").unwrap();
+            this.sync_input();
+            this.paste_now(cx);
+            assert_eq!((shown(this, "D1"), shown(this, "D2")), ("1".into(), "2".into()));
+            assert_eq!((shown(this, "A1"), shown(this, "A2")), ("".into(), "".into()));
+            assert_eq!(this.sheet().get(Pos::parse("B1").unwrap()).unwrap().formula.as_deref(), Some("D1*10"));
+            assert_eq!((shown(this, "B1"), shown(this, "B2")), ("10".into(), "20".into()), "the formulas lost the cells");
+            let after = saved(this);
+            this.undo_sheet();
+            assert_eq!(saved(this), before, "one undo does not bring everything back");
+            this.redo_sheet();
+            assert_eq!(saved(this), after);
+        });
+    }
 }

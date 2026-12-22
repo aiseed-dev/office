@@ -613,6 +613,8 @@ pub struct Calc {
     clip_ph: Vec<Vec<Option<book::PhData>>>,
     /// コピーした範囲(シート, 左上, 右下)。破線の枠で見せる。Esc で消える
     clip_range: Option<(usize, Pos, Pos)>,
+    /// The marked range was cut, not copied: the paste moves the cells (Euro-Office)
+    clip_cut: bool,
     /// グリッド線(表の薄い線)を出す
     gridlines: bool,
     /// 数式バーの中身。IMEもここに来る(セルの入力は1本のテキスト編集)

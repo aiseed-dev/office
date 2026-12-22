@@ -524,6 +524,7 @@ impl Calc {
             clip_cells: None,
             clip_ph: Vec::new(),
             clip_range: None,
+            clip_cut: false,
             gridlines: true,
             input: Editor::new(""),
             path: None,
