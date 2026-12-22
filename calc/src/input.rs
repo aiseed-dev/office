@@ -1978,26 +1978,26 @@ impl Calc {
         recalc_book(&mut self.book, self.active);
     }
 
-    /// 小数点以下の桁を増減する。
-    ///
-    /// **0〜10 に留める。** 際限なく増やせると、桁だけの帳票が出来上がる。
+    /// Increase / Decrease Decimal. The new format comes from the active cell (the first cell of
+    /// the selection) and is given to the whole selection (Euro-Office, `changeDigNum`). A General
+    /// cell is first turned into the format that shows what General shows (0.256 into `0.000`).
     pub(crate) fn decimals(&mut self, d: i32) {
-        self.fmt(move |f| {
-            let now = f
-                .number_format
-                .as_deref()
-                .and_then(|s| s.rsplit_once('.'))
-                .map(|(_, dec)| dec.chars().take_while(|c| *c == '0').count() as i32)
-                .unwrap_or(0);
-            let n = (now + d).clamp(0, 10);
-            let comma = f.number_format.as_deref().is_some_and(|s| s.contains(','));
-            let head = if comma { "#,##0" } else { "0" };
-            f.number_format = Some(if n == 0 {
-                head.to_string()
-            } else {
-                format!("{head}.{}", "0".repeat(n as usize))
-            });
-        });
+        let active = self.anchor.unwrap_or(self.cursor);
+        let cell = self.sheet().get(active);
+        let code = cell
+            .and_then(|c| c.fmt.number_format.clone())
+            .filter(|s| !s.eq_ignore_ascii_case("general") && !s.is_empty());
+        let code = match code {
+            Some(c) => c,
+            None => match cell.map(|c| &c.value) {
+                None | Some(Value::Empty) => "0".to_string(),
+                Some(Value::Number(n)) => general_digits_code(*n),
+                // Text, logical values and errors have no decimals to move
+                _ => return,
+            },
+        };
+        let Some(new) = book::shift_decimals(&code, d) else { return };
+        self.fmt(move |f| f.number_format = Some(new.clone()));
     }
 
     // ---- 定番の増強(2026-08-14 発注者「割り当てが足りない」) ----
@@ -2094,4 +2094,18 @@ impl Calc {
         self.status = ui::t!("row_selected_ctrl_space").into();
         self.sync_input();
     }
+}
+
+/// The number format that shows a number the way General does: as many digits after the point as
+/// General shows (about ten digits in all), none for a whole number
+fn general_digits_code(n: f64) -> String {
+    let m = n.abs();
+    if m == 0.0 || !m.is_finite() || m >= 1e10 || m < 1e-9 {
+        return "0".to_string();
+    }
+    let int_digits = (m.log10().floor() as i32 + 1).max(1);
+    let places = (10 - int_digits).clamp(0, 15) as usize;
+    let shown = format!("{m:.places$}");
+    let frac = shown.split_once('.').map(|(_, f)| f.trim_end_matches('0').len()).unwrap_or(0);
+    if frac == 0 { "0".to_string() } else { format!("0.{}", "0".repeat(frac)) }
 }

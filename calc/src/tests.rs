@@ -13210,4 +13210,34 @@ mod home_fix_tests {
             assert_eq!(shown(this, "K20"), "3");
         });
     }
+
+    /// Increase and decrease decimal: a General number first takes the format General shows
+    #[gpui::test]
+    fn the_decimal_buttons_follow_euro_office(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let code = |this: &Calc, a1: &str| this.sheet().get(Pos::parse(a1).unwrap()).and_then(|c| c.fmt.number_format.clone());
+            put(this, "A1", "0.256");
+            put(this, "A2", "1234.567");
+            put(this, "A3", "0.5");
+            this.cursor = Pos::parse("A1").unwrap();
+            this.sync_input();
+            this.run_cmd("digit-inc", cx);
+            assert_eq!(code(this, "A1").as_deref(), Some("0.0000"), "0.256 must show 0.2560");
+            this.cursor = Pos::parse("A2").unwrap();
+            this.sync_input();
+            this.run_cmd("digit-dec", cx);
+            assert_eq!(code(this, "A2").as_deref(), Some("0.00"));
+            // A percent format gains a digit
+            this.cursor = Pos::parse("A3").unwrap();
+            this.sync_input();
+            this.run_cmd("percents", cx);
+            this.run_cmd("digit-inc", cx);
+            assert_eq!(code(this, "A3").as_deref(), Some("0.0%"));
+            this.run_cmd("digit-inc", cx);
+            assert_eq!(code(this, "A3").as_deref(), Some("0.00%"));
+            this.undo_sheet();
+            assert_eq!(code(this, "A3").as_deref(), Some("0.0%"));
+        });
+    }
 }

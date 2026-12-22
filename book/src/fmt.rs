@@ -801,3 +801,172 @@ pub fn hyoujun_no_kouho(n: f64) -> Vec<String> {
     v.dedup();
     v
 }
+
+/// The number format code with `shift` more (or fewer) digits after the decimal point, as the
+/// buttons "Increase decimal" and "Decrease decimal" make it (Euro-Office, `NumFormat.shiftFormat`).
+/// Every section that shows a number is changed: a point and zeros are put after the last digit
+/// place when there is no point yet (`0%` becomes `0.0%`), and the point goes when no digit is
+/// left after it. None for a format that shows dates, times, fractions or text only.
+pub fn shift_decimals(code: &str, shift: i32) -> Option<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut changed = false;
+    for section in split_sections(code) {
+        match shift_section(&section, shift) {
+            Some(s) => {
+                changed = true;
+                out.push(s);
+            }
+            None => out.push(section),
+        }
+    }
+    changed.then(|| out.join(";"))
+}
+
+/// Cuts a format code at the semicolons that are not quoted or escaped
+fn split_sections(code: &str) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut quote = false;
+    let mut bracket = false;
+    let mut chars = code.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if !bracket => quote = !quote,
+            '[' if !quote => bracket = true,
+            ']' if !quote => bracket = false,
+            ';' if !quote && !bracket => {
+                parts.push(String::new());
+                continue;
+            }
+            '\\' | '_' | '*' if !quote && !bracket => {
+                let last = parts.last_mut().unwrap();
+                last.push(c);
+                if let Some(n) = chars.next() {
+                    last.push(n);
+                }
+                continue;
+            }
+            _ => {}
+        }
+        parts.last_mut().unwrap().push(c);
+    }
+    parts
+}
+
+fn shift_section(section: &str, shift: i32) -> Option<String> {
+    // Tokens: (text, kind) with kind 0 = other, 1 = digit place (0 # ?), 2 = decimal point
+    let mut toks: Vec<(String, u8)> = Vec::new();
+    let mut quote = false;
+    let mut bracket = false;
+    let mut chars = section.chars().peekable();
+    let mut has_digit = false;
+    while let Some(c) = chars.next() {
+        if quote {
+            toks.push((c.to_string(), 0));
+            if c == '"' {
+                quote = false;
+            }
+            continue;
+        }
+        if bracket {
+            toks.push((c.to_string(), 0));
+            if c == ']' {
+                bracket = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                quote = true;
+                toks.push((c.to_string(), 0));
+            }
+            '[' => {
+                bracket = true;
+                toks.push((c.to_string(), 0));
+            }
+            '\\' | '_' | '*' => {
+                let mut s = c.to_string();
+                if let Some(n) = chars.next() {
+                    s.push(n);
+                }
+                toks.push((s, 0));
+            }
+            // Dates, times, text and fractions have no decimals to move
+            'y' | 'Y' | 'd' | 'D' | 'h' | 'H' | 's' | 'S' | 'm' | 'M' | '@' | '/' | 'g' | 'G' | 'b' | 'B' | 'a' | 'A' => {
+                // A letter of "General" or "AM/PM" also lands here: those are not number formats
+                return None;
+            }
+            '0' | '#' | '?' => {
+                has_digit = true;
+                toks.push((c.to_string(), 1));
+            }
+            '.' => toks.push((c.to_string(), 2)),
+            _ => toks.push((c.to_string(), 0)),
+        }
+    }
+    if !has_digit {
+        return None;
+    }
+    let point = toks.iter().position(|t| t.1 == 2);
+    let digits_after = |p: usize| {
+        let mut n = 0;
+        for t in &toks[p + 1..] {
+            if t.1 == 1 { n += 1 } else { break }
+        }
+        n
+    };
+    let max = 30i32;
+    let res: Vec<(String, u8)> = match point {
+        Some(p) => {
+            let n = digits_after(p) as i32;
+            let want = (n + shift).clamp(0, max);
+            let last = toks[p + 1..].iter().take_while(|t| t.1 == 1).last().map(|t| t.0.clone()).unwrap_or_else(|| "0".into());
+            let mut v: Vec<(String, u8)> = toks[..p].to_vec();
+            if want > 0 {
+                v.push((".".into(), 2));
+                for i in 0..want {
+                    // Keep the places that were there; new ones repeat the last
+                    let t = toks.get(p + 1 + i as usize).filter(|t| t.1 == 1 && i < n).map(|t| t.0.clone()).unwrap_or_else(|| last.clone());
+                    v.push((t, 1));
+                }
+            }
+            v.extend(toks[p + 1 + n as usize..].iter().cloned());
+            v
+        }
+        None if shift > 0 => {
+            // After the last digit place of the whole part
+            let last = toks.iter().rposition(|t| t.1 == 1).unwrap();
+            let mut v: Vec<(String, u8)> = toks[..=last].to_vec();
+            v.push((".".into(), 2));
+            for _ in 0..shift.min(max) {
+                v.push(("0".into(), 1));
+            }
+            v.extend(toks[last + 1..].iter().cloned());
+            v
+        }
+        None => return Some(section.to_string()),
+    };
+    Some(res.into_iter().map(|t| t.0).collect())
+}
+
+#[cfg(test)]
+mod shift_decimals_tests {
+    use super::shift_decimals;
+
+    #[test]
+    fn digits_after_the_point_are_added_and_removed_like_euro_office() {
+        assert_eq!(shift_decimals("0", 1).as_deref(), Some("0.0"));
+        assert_eq!(shift_decimals("0.00", 1).as_deref(), Some("0.000"));
+        assert_eq!(shift_decimals("0.00", -1).as_deref(), Some("0.0"));
+        assert_eq!(shift_decimals("0.0", -1).as_deref(), Some("0"));
+        assert_eq!(shift_decimals("0", -1).as_deref(), Some("0"));
+        assert_eq!(shift_decimals("0%", 1).as_deref(), Some("0.0%"));
+        assert_eq!(shift_decimals("0.00%", -1).as_deref(), Some("0.0%"));
+        assert_eq!(shift_decimals("#,##0.00", -1).as_deref(), Some("#,##0.0"));
+        assert_eq!(shift_decimals("\"¥\"#,##0", 1).as_deref(), Some("\"¥\"#,##0.0"));
+        assert_eq!(shift_decimals("0.00;[Red]-0.00", 1).as_deref(), Some("0.000;[Red]-0.000"));
+        assert_eq!(shift_decimals("0.00E+00", 1).as_deref(), Some("0.000E+00"));
+        assert_eq!(shift_decimals("yyyy/mm/dd", 1), None);
+        assert_eq!(shift_decimals("@", 1), None);
+        assert_eq!(shift_decimals("# ?/?", 1), None);
+    }
+}
