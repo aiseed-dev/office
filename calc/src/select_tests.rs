@@ -1061,3 +1061,146 @@ fn a_sort_over_a_merged_cell_changes_nothing(cx: &mut gpui::TestAppContext) {
         assert!(this.msg_box.is_some(), "the refusal is not said");
     });
 }
+
+/// A workbook made in the program (no file it came from) with pictures and shapes: saved as xlsx
+/// twice in a row, saved after an Undo, and saved to .sheet.adoc and to xlsx again. Every save
+/// holds all of the objects once
+#[gpui::test]
+fn repeated_saves_of_a_new_workbook_keep_its_shapes_and_pictures(cx: &mut gpui::TestAppContext) {
+    use std::io::Read;
+    let dir = std::env::temp_dir().join(format!("calc-new-saves-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let count = |f: &std::path::Path| -> (usize, usize) {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(f).unwrap()).unwrap();
+        let mut s = String::new();
+        for i in 0..z.len() {
+            let mut e = z.by_index(i).unwrap();
+            if e.name().starts_with("xl/drawings/drawing") && e.name().ends_with(".xml") {
+                e.read_to_string(&mut s).unwrap();
+            }
+        }
+        (s.matches("<xdr:pic>").count(), s.matches("<xdr:sp ").count() + s.matches("<xdr:sp>").count())
+    };
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        let pic = |r: u32| book::SheetImage {
+            at: Pos::new(r, 0),
+            dx_px: 0.0,
+            dy_px: 0.0,
+            width_px: 40.0,
+            height_px: 30.0,
+            data: book::image_format::BLANK_PNG.to_vec(),
+            z: 0,
+        };
+        let shp = |r: u32, t: &str| book::SheetShape {
+            at: Pos::new(r, 3),
+            width_px: 80.0,
+            height_px: 40.0,
+            kind: "rect".into(),
+            text: Some(t.into()),
+            ..Default::default()
+        };
+        this.sheet_mut().images_new.extend([pic(1), pic(5)]);
+        this.sheet_mut().shapes_new.extend([shp(2, "A"), shp(6, "B")]);
+        let f = dir.join("n.xlsx");
+        this.save_to(f.clone());
+        assert_eq!(count(&f), (2, 2), "first save");
+        this.dirty = true;
+        this.save_to(f.clone());
+        assert_eq!(count(&f), (2, 2), "second save");
+        // Save, Undo, save
+        this.checkpoint();
+        this.sheet_mut().shapes_new.remove(0);
+        this.dirty = true;
+        this.save_to(f.clone());
+        assert_eq!(count(&f), (2, 1), "after a delete");
+        this.undo_now();
+        assert_eq!((this.sheet().images_new.len(), this.sheet().shapes_new.len() + this.sheet().shapes.len()), (2, 2));
+        this.dirty = true;
+        this.save_to(f.clone());
+        assert_eq!(count(&f), (2, 2), "after undo");
+        // To .sheet.adoc and back to xlsx
+        let a = dir.join("n.sheet.adoc");
+        this.save_to(a.clone());
+        assert!(a.exists());
+        let g = dir.join("m.xlsx");
+        this.save_to(g.clone());
+        assert_eq!(count(&g), (2, 2), "xlsx after adoc");
+        this.dirty = true;
+        this.save_to(g.clone());
+        assert_eq!(count(&g), (2, 2), "second xlsx after adoc");
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A file of another program with pictures and shapes, saved to .sheet.adoc (which holds no
+/// drawing) and from there to xlsx, then saved again over that xlsx: all objects are in each file
+#[gpui::test]
+fn received_drawing_survives_a_save_through_adoc_and_a_second_xlsx_save(cx: &mut gpui::TestAppContext) {
+    use std::io::{Read, Write};
+    let dir = std::env::temp_dir().join(format!("calc-adoc-saves-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut b = book::Book::new();
+    b.sheets[0].images_new.push(book::SheetImage {
+        at: Pos::new(1, 0),
+        dx_px: 0.0,
+        dy_px: 0.0,
+        width_px: 40.0,
+        height_px: 30.0,
+        data: book::image_format::BLANK_PNG.to_vec(),
+        z: 0,
+    });
+    b.sheets[0].shapes_new.push(book::SheetShape {
+        at: Pos::new(2, 3),
+        width_px: 80.0,
+        height_px: 40.0,
+        kind: "rect".into(),
+        text: Some("A".into()),
+        ..Default::default()
+    });
+    let mut buf = std::io::Cursor::new(Vec::new());
+    sheet::xlsx::write(&b, &mut buf).unwrap();
+    let f = dir.join("d.xlsx");
+    {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(buf.into_inner())).unwrap();
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&f).unwrap());
+        for i in 0..z.len() {
+            let mut e = z.by_index(i).unwrap();
+            let name = e.name().to_string();
+            let mut data = Vec::new();
+            e.read_to_end(&mut data).unwrap();
+            if name.starts_with("xl/drawings/drawing") && name.ends_with(".xml") {
+                data = String::from_utf8(data).unwrap().replace("<!--aiseed-office:own-->", "").into_bytes();
+            }
+            w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(&data).unwrap();
+        }
+        w.finish().unwrap();
+    }
+    let count = |f: &std::path::Path| -> (usize, usize) {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(f).unwrap()).unwrap();
+        let mut s = String::new();
+        for i in 0..z.len() {
+            let mut e = z.by_index(i).unwrap();
+            if e.name().starts_with("xl/drawings/drawing") && e.name().ends_with(".xml") {
+                e.read_to_string(&mut s).unwrap();
+            }
+        }
+        (s.matches("<xdr:pic>").count(), s.matches("<xdr:sp ").count() + s.matches("<xdr:sp>").count())
+    };
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(Some(f.clone()), cx)));
+    c.update(cx, |this, _cx| {
+        assert_eq!((this.sheet().images.len(), this.sheet().shapes.len()), (1, 1));
+        this.save_to(dir.join("a.sheet.adoc"));
+        let g = dir.join("g.xlsx");
+        this.save_to(g.clone());
+        assert_eq!(count(&g), (1, 1), "first xlsx");
+        this.dirty = true;
+        this.save_to(g.clone());
+        assert_eq!(count(&g), (1, 1), "second xlsx");
+        this.dirty = true;
+        this.save_to(g.clone());
+        assert_eq!(count(&g), (1, 1), "third xlsx");
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}

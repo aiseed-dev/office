@@ -7519,3 +7519,94 @@ mod circular_over_sheets_tests {
         assert_eq!(back.sheets[0].value(Pos::parse("A2").unwrap()).display(), "7");
     }
 }
+
+mod save_twice {
+    use super::*;
+
+    fn drawing(buf: &[u8]) -> String {
+        let mut z = zip::ZipArchive::new(Cursor::new(buf)).unwrap();
+        let mut dx = String::new();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            if f.name().starts_with("xl/drawings/drawing") && f.name().ends_with(".xml") {
+                Read::read_to_string(&mut f, &mut dx).unwrap();
+            }
+        }
+        dx
+    }
+
+    fn counts(buf: &[u8]) -> (usize, usize) {
+        let dx = drawing(buf);
+        (dx.matches("<xdr:pic>").count(), dx.matches("<xdr:sp ").count() + dx.matches("<xdr:sp>").count())
+    }
+
+    fn make() -> Book {
+        let mut b = Book::new();
+        let pic = |r: u32| book::SheetImage {
+            at: Pos::new(r, 0),
+            dx_px: 0.0,
+            dy_px: 0.0,
+            width_px: 40.0,
+            height_px: 30.0,
+            data: book::image_format::BLANK_PNG.to_vec(),
+            z: 0,
+        };
+        let shp = |r: u32, t: &str| book::SheetShape {
+            at: Pos::new(r, 3),
+            width_px: 80.0,
+            height_px: 40.0,
+            kind: "rect".into(),
+            text: Some(t.into()),
+            ..Default::default()
+        };
+        b.sheets[0].images_new.extend([pic(1), pic(5)]);
+        b.sheets[0].shapes_new.extend([shp(2, "A"), shp(6, "B")]);
+        b
+    }
+
+    /// A workbook made in the program (no file it came from), saved twice in a row to the same
+    /// file as the program does: the model is kept, the second save reads the first file as
+    /// the original
+    #[test]
+    fn a_second_save_keeps_the_shapes_and_pictures() {
+        let mut b = make();
+        b.number_sheets();
+        let mut f1 = Vec::new();
+        let r1 = crate::xlsx::write_with_report(&b, None::<Cursor<Vec<u8>>>, Cursor::new(&mut f1)).unwrap();
+        assert_eq!(counts(&f1), (2, 2));
+        crate::xlsx::renumber_anchors(&mut b, &r1);
+        let mut f2 = Vec::new();
+        let r2 = crate::xlsx::write_with_report(&b, Some(Cursor::new(f1.clone())), Cursor::new(&mut f2)).unwrap();
+        assert_eq!(counts(&f2), (2, 2), "{}", drawing(&f2));
+        crate::xlsx::renumber_anchors(&mut b, &r2);
+        let mut f3 = Vec::new();
+        crate::xlsx::write_with(&b, Some(Cursor::new(f2.clone())), Cursor::new(&mut f3)).unwrap();
+        assert_eq!(counts(&f3), (2, 2), "{}", drawing(&f3));
+        // The file read again and saved over itself
+        let (back, _) = crate::xlsx::read(Cursor::new(&f3)).unwrap();
+        let mut f4 = Vec::new();
+        crate::xlsx::write_with(&back, Some(Cursor::new(f3.clone())), Cursor::new(&mut f4)).unwrap();
+        assert_eq!(counts(&f4), (2, 2), "{}", drawing(&f4));
+    }
+
+    /// A workbook that read shapes and pictures of another program, written with no original
+    /// (what Save As to .sheet.adoc and back gives), then saved again over the file just
+    /// written: nothing of the first file is carried, so every object must be written again
+    #[test]
+    fn received_objects_written_without_an_original_survive_the_next_save() {
+        let b = make();
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let foreign = unmark(&buf);
+        let (mut book2, _) = crate::xlsx::read(Cursor::new(&foreign)).unwrap();
+        assert_eq!((book2.sheets[0].images.len(), book2.sheets[0].shapes.len()), (2, 2));
+        book2.number_sheets();
+        let mut f1 = Vec::new();
+        let r1 = crate::xlsx::write_with_report(&book2, None::<Cursor<Vec<u8>>>, Cursor::new(&mut f1)).unwrap();
+        assert_eq!(counts(&f1), (2, 2));
+        crate::xlsx::renumber_anchors(&mut book2, &r1);
+        let mut f2 = Vec::new();
+        crate::xlsx::write_with(&book2, Some(Cursor::new(f1.clone())), Cursor::new(&mut f2)).unwrap();
+        assert_eq!(counts(&f2), (2, 2), "{}", drawing(&f2));
+    }
+}

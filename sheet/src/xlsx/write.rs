@@ -1951,11 +1951,40 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // Without the original file nothing carries the shapes that were read
     // (from an adoc book, or an xlsx saved on its own), so they are written
     // like the ones made in the app
-    if original.is_none() && book.sheets.iter().any(|s| !s.shapes.is_empty()) {
+    // (The pictures the same: they came with the file read and are not carried either)
+    if original.is_none() && book.sheets.iter().any(|s| !s.shapes.is_empty() || !s.images.is_empty()) {
         let mut own = book.clone();
         for s in &mut own.sheets {
             let read = std::mem::take(&mut s.shapes);
             s.shapes_new.splice(0..0, read);
+            let read = std::mem::take(&mut s.images);
+            s.images_new.splice(0..0, read);
+        }
+        // The file written holds them as this program's own objects, so the numbers the model
+        // keeps for them go: the next save, which reads this file as the original, writes them
+        // again from the model and not from the drawing it takes them out of
+        for (i, sh) in book.sheets.iter().enumerate() {
+            let top = sh
+                .images
+                .iter()
+                .map(|im| im.z)
+                .chain(sh.shapes.iter().map(|p| p.z))
+                .chain(sh.read_charts.iter().map(|c| c.z))
+                .filter(|&z| z < book::DETACHED_Z)
+                .max();
+            let Some(top) = top else { continue };
+            let mut map: Vec<Option<u32>> = vec![None; top as usize + 1];
+            for c in &sh.read_charts {
+                if let Some(m) = map.get_mut(c.z as usize) {
+                    *m = Some(c.z);
+                }
+            }
+            for p in sh.shapes.iter().filter(|p| p.chart_part != 0 || p.read_chart != 0) {
+                if let Some(m) = map.get_mut(p.z as usize) {
+                    *m = Some(p.z);
+                }
+            }
+            ANCHOR_MAP.with(|m| m.borrow_mut().push((i, map)));
         }
         return write_with(&own, original, dst);
     }
