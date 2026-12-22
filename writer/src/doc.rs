@@ -5133,7 +5133,7 @@ impl Writer {
         } else {
             typeset::adoc::write_with_notes(&self.doc)
         };
-        std::fs::write(p, text).map_err(|e| e.to_string())?;
+        typeset::atomic::write(p, text.as_bytes())?;
         Ok(notes)
     }
 
@@ -5222,7 +5222,7 @@ impl Writer {
     pub(crate) fn save_text_to(&mut self, p: &std::path::Path) -> Result<(), String> {
         self.flush_target();
         let text = self.file_text();
-        std::fs::write(p, text).map_err(|e| e.to_string())
+        typeset::atomic::write(p, text.as_bytes())
     }
 
     pub(crate) fn open_plain(&mut self, p: PathBuf, bytes: Vec<u8>) {

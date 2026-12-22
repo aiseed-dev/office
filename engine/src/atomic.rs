@@ -9,6 +9,14 @@
 
 use std::path::Path;
 
+/// Writes `bytes` to `path` the same way: a failure leaves the old file whole.
+pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    save(path, |mut f| {
+        use std::io::Write as _;
+        f.write_all(bytes).map_err(|e| e.to_string())
+    })
+}
+
 /// `write` が途中で失敗しても、`path` の元の中身は無事。
 pub fn save<F>(path: &Path, write: F) -> Result<(), String>
 where
@@ -163,6 +171,35 @@ mod tests {
         let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_keeps_the_old_file_when_the_folder_cannot_be_written() {
+        let dir = std::env::temp_dir().join(format!("office-atomic-write-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.adoc");
+        write(&p, b"old").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"old");
+        write(&p, b"new").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"new");
+        // The folder is gone: an error, and nothing is made
+        let gone = dir.join("missing").join("a.adoc");
+        assert!(write(&gone, b"x").is_err());
+        assert!(!dir.join("missing").exists());
+        // A folder that takes no new file (no permission): the old file stays whole
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+            let r = write(&p, b"third");
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // A user that may write anywhere (root) succeeds: only the failure case is checked
+            if r.is_err() {
+                assert_eq!(std::fs::read(&p).unwrap(), b"new");
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
