@@ -2290,6 +2290,14 @@ impl Writer {
                 line_w: 1.0,
                 alpha: 1.0,
                 flip_v,
+                // Text typed into a new shape is centred both ways and takes the colour of the
+                // default shape style (`wps:style/a:fontRef` lt1, white), as in Euro-Office
+                text_fmt: book::TextFmt {
+                    align: book::HAlign::Center,
+                    anchor: book::TextAnchor::Middle,
+                    color: (!line).then(|| "FFFFFF".to_string()),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             z: 0,

@@ -4455,6 +4455,12 @@ impl Document {
             // properties of a reformatted run (`w:rPrChange`) are not the
             // typed text's
             fmt.rpr_change = None;
+            // A check box or a radio button is its one character: what is typed before or
+            // behind it is outside the control (17.5.2.31; Euro-Office does the same)
+            if fmt.sdt.as_deref().is_some_and(|s| matches!(s.kind, SdtKind::Checkbox | SdtKind::Radio)) {
+                fmt.sdt = None;
+                fmt.sdt_raw = None;
+            }
             Run { text: t.to_string(), size_pt: ins_pt, font: ins_font.clone(), fmt }
         };
 

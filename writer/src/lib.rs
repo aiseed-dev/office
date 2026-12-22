@@ -1966,6 +1966,8 @@ mod insert_tests;
 #[cfg(test)]
 mod track_tests;
 #[cfg(test)]
+mod forms_tests;
+#[cfg(test)]
 mod htmlpanel_tests;
 #[cfg(test)]
 mod macro_tests;

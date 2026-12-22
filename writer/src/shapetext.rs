@@ -36,3 +36,35 @@ impl Writer {
         self.relayout_keep();
     }
 }
+
+impl Writer {
+    /// The caret stands behind a field (text, combo, drop-down, date …) of the body: arms the
+    /// look the next typed text takes, which is the look of the field without the field, so
+    /// what is typed stands outside it. True when the caret is at the end of the field and it
+    /// was not armed before. A check box or a radio button needs nothing: typing next to it is
+    /// always outside (the engine does that)
+    pub(crate) fn sdt_step_out(&mut self) -> bool {
+        if self.target != Target::Body || self.ed.has_selection() || self.view_only {
+            return false;
+        }
+        let pos = self.ed.cursor();
+        if self.pending_here().is_some_and(|p| p.tpl.fmt.sdt.is_none()) {
+            return false;
+        }
+        let Some(range) = self.doc.sdt_range_at(pos).filter(|r| r.end == pos && r.start < r.end) else {
+            return false;
+        };
+        let Some(mut tpl) = self.doc.run_at_pos(pos).cloned() else { return false };
+        if !tpl.fmt.sdt.as_deref().is_some_and(|s| {
+            !matches!(s.kind, typeset::SdtKind::Checkbox | typeset::SdtKind::Radio)
+        }) {
+            return false;
+        }
+        let _ = range;
+        tpl.text.clear();
+        tpl.fmt.sdt = None;
+        tpl.fmt.sdt_raw = None;
+        self.pending_fmt = Some(fmtscope::PendingFmt { target: self.target, pos, len0: self.ed.text().len(), tpl });
+        true
+    }
+}

@@ -1,0 +1,186 @@
+//! Text typed next to a check box or a radio button is outside the control; behind the other
+//! fields there is a way out of the field (ECMA-376 17.5.2.31 `w:sdt` inline: the content of a
+//! check box is its one character, 17.5.2.7 `w14:checkbox`)
+
+use crate::*;
+
+struct Blank;
+impl gpui::Render for Blank {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        gpui::div()
+    }
+}
+
+fn setup(cx: &mut gpui::TestAppContext) -> (gpui::WindowHandle<Blank>, gpui::Entity<Writer>) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    let win = cx.add_window(|_, _| Blank);
+    (win, w)
+}
+
+fn with<R>(
+    win: &gpui::WindowHandle<Blank>,
+    w: &gpui::Entity<Writer>,
+    cx: &mut gpui::TestAppContext,
+    f: impl FnOnce(&mut Writer, &mut gpui::Window, &mut gpui::Context<Writer>) -> R,
+) -> R {
+    win.update(cx, |_, window, app| w.update(app, |this, cx| f(this, window, cx))).unwrap()
+}
+
+fn fresh(this: &mut Writer, d: Document) {
+    this.native = false;
+    this.view_only = false;
+    this.track = false;
+    this.track_base = None;
+    this.set_doc(d);
+    this.lay();
+}
+
+fn type_text(this: &mut Writer, s: &str) {
+    this.before_edit(true);
+    this.ed.insert(s);
+    this.on_edited();
+}
+
+fn xml_of(this: &Writer) -> String {
+    ooxml::write_document_xml(&this.doc_for_save(None))
+}
+
+/// The text of the `w:sdt` elements of the saved XML, and what stands outside them
+fn split_sdt(xml: &str) -> (Vec<String>, String) {
+    let mut inside = Vec::new();
+    let mut outside = String::new();
+    let body = &xml[xml.find("<w:body>").unwrap_or(0)..];
+    let mut rest = body;
+    while let Some(i) = rest.find("<w:sdt>") {
+        outside.push_str(&texts(&rest[..i]));
+        let e = rest[i..].find("</w:sdt>").map_or(rest.len(), |e| i + e);
+        inside.push(texts(&rest[i..e]));
+        rest = &rest[(e + 8).min(rest.len())..];
+    }
+    outside.push_str(&texts(rest));
+    (inside, outside)
+}
+
+fn texts(x: &str) -> String {
+    let mut s = String::new();
+    let mut r = x;
+    while let Some(i) = r.find("<w:t") {
+        let a = &r[i + 4..];
+        if !(a.starts_with('>') || a.starts_with(' ')) {
+            r = a;
+            continue;
+        }
+        let Some(g) = a.find('>') else { break };
+        let Some(l) = a[g..].find("</w:t>") else { break };
+        s.push_str(&a[g + 1..g + l]);
+        r = &a[g + l..];
+    }
+    s
+}
+
+fn typing_after_a_box(cx: &mut gpui::TestAppContext, cmd: &'static str, track: bool) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("one\ntwo"));
+        if track {
+            this.run_cmd("track-changes", cx);
+        }
+        this.ed.move_to(this.ed.text().len(), false);
+        this.run_cmd(cmd, cx);
+        type_text(this, "AGREE");
+        let (inside, outside) = split_sdt(&xml_of(this));
+        assert_eq!(inside.len(), 1, "{}", xml_of(this));
+        assert_eq!(inside[0], "☐", "{}", xml_of(this));
+        assert!(outside.ends_with("AGREE"), "{outside}");
+    });
+}
+
+#[gpui::test]
+fn text_typed_after_a_check_box_is_saved_outside_it(cx: &mut gpui::TestAppContext) {
+    typing_after_a_box(cx, "form-checkbox", false);
+}
+
+#[gpui::test]
+fn text_typed_after_a_check_box_is_saved_outside_it_with_recording_on(cx: &mut gpui::TestAppContext) {
+    typing_after_a_box(cx, "form-checkbox", true);
+}
+
+#[gpui::test]
+fn text_typed_after_a_radio_button_is_saved_outside_it(cx: &mut gpui::TestAppContext) {
+    typing_after_a_box(cx, "form-radio", false);
+}
+
+#[gpui::test]
+fn text_typed_before_a_check_box_and_after_it_in_an_opened_file_stays_outside(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        // a box that is the whole paragraph, made and saved, then read again
+        fresh(this, Document::plain("x"));
+        this.ed.move_to(0, false);
+        this.run_cmd("form-checkbox", cx);
+        let (back, _) = ooxml::parse_document_xml(&xml_of(this));
+        fresh(this, back);
+        let t = this.ed.text().to_string();
+        let at = t.find('☐').expect("box");
+        // behind it
+        this.ed.move_to(at + "☐".len(), false);
+        type_text(this, "B");
+        // before it
+        this.ed.move_to(at, false);
+        type_text(this, "A");
+        let (inside, outside) = split_sdt(&xml_of(this));
+        assert_eq!(inside, ["☐"], "{}", xml_of(this));
+        assert!(outside.contains('A') && outside.contains('B'), "{outside}");
+    });
+}
+
+#[gpui::test]
+fn enter_after_a_check_box_starts_a_paragraph_and_backspace_removes_the_control(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, Document::plain("one"));
+        this.ed.move_to(this.ed.text().len(), false);
+        this.run_cmd("form-checkbox", cx);
+        this.enter(&ui::Enter, window, cx);
+        type_text(this, "next");
+        let xml = xml_of(this);
+        let (inside, outside) = split_sdt(&xml);
+        assert_eq!(inside, ["☐"], "{xml}");
+        assert!(outside.ends_with("next"), "{outside}");
+        // Backspace behind the box takes the whole control
+        let at = this.ed.text().find('☐').unwrap() + "☐".len();
+        this.ed.move_to(at, false);
+        this.backspace(&ui::Backspace, window, cx);
+        let xml = xml_of(this);
+        assert!(!xml.contains("<w:sdt>") && !xml.contains('☐'), "{xml}");
+    });
+}
+
+/// At the end of a text field that ends its paragraph, typing goes inside it; after the first
+/// Right (or End) the typed text is behind the field
+#[gpui::test]
+fn right_or_end_at_the_end_of_a_text_field_leads_out_of_it(cx: &mut gpui::TestAppContext) {
+    for use_end in [false, true] {
+        let (win, w) = setup(cx);
+        with(&win, &w, cx, |this, window, cx| {
+            fresh(this, Document::plain("one"));
+            this.ed.move_to(this.ed.text().len(), false);
+            this.run_cmd("form-text", cx);
+            // typing right at the end of the field stays inside (as in Euro-Office)
+            type_text(this, "IN");
+            let (inside, _) = split_sdt(&xml_of(this));
+            assert!(inside[0].ends_with("IN"), "{inside:?}");
+            if use_end {
+                this.end(&ui::End, window, cx);
+            } else {
+                this.right(&ui::Right, window, cx);
+            }
+            type_text(this, "OUT");
+            let xml = xml_of(this);
+            let (inside, outside) = split_sdt(&xml);
+            assert_eq!(inside.len(), 1, "{xml}");
+            assert!(inside[0].ends_with("IN") && !inside[0].contains("OUT"), "{xml}");
+            assert!(outside.ends_with("OUT"), "{xml}");
+        });
+    }
+}

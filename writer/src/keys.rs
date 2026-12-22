@@ -838,6 +838,16 @@ impl Writer {
             cx.notify();
             return;
         }
+        // At the end of a field that ends its paragraph the first press steps out of the field
+        // (the caret stays, the next typed text is outside it); the next press goes on
+        if self.keys_go_to_body() {
+            let at = self.ed.cursor();
+            let para_end = self.ed.text()[at..].chars().next().map_or(true, |c| c == '\n');
+            if para_end && self.sdt_step_out() {
+                cx.notify();
+                return;
+            }
+        }
         self.editor().move_char(true, false);
         cx.notify();
     }
@@ -1557,6 +1567,8 @@ impl Writer {
         }
         if self.keys_go_to_body() {
             self.line_home_end(true);
+            // End at the end of a field: what is typed next stands behind the field
+            self.sdt_step_out();
         } else {
             let n = self.editor_ref().text().len();
             self.editor().move_to(n, false);

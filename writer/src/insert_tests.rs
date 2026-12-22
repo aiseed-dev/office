@@ -889,3 +889,21 @@ fn typing_in_a_selected_shape_goes_into_the_shape(cx: &mut gpui::TestAppContext)
         assert_eq!(this.doc.shapes[0].look.text, None, "one Undo takes all the typing back");
     });
 }
+
+/// Text typed into a shape that was just inserted is centred both ways and white, the colour of
+/// the default shape style (Euro-Office: `a:fontRef` lt1, `anchor="ctr"`, `w:jc center`)
+#[gpui::test]
+fn text_in_a_new_shape_is_centred_and_takes_the_colour_of_the_style(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.shape_put("rect", "Rectangle", None, false);
+        this.replace_text_in_range(None, "hi", window, cx);
+        let look = &this.doc.shapes[0].look;
+        assert_eq!(look.text.as_deref(), Some("hi"));
+        assert!(look.text_fmt.align == book::HAlign::Center && look.text_fmt.anchor == book::TextAnchor::Middle);
+        assert_eq!(look.text_fmt.color.as_deref(), Some("FFFFFF"));
+        let xml = ooxml::write_document_xml(&paper::doc_with_shapes(&this.doc_for_save(None)));
+        assert!(xml.contains(r#"<w:jc w:val="center"/>"#) && xml.contains(r#"<w:color w:val="FFFFFF"/>"#) && xml.contains(r#"anchor="ctr""#), "{xml}");
+    });
+}
