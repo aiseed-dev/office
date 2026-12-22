@@ -18,6 +18,8 @@ const L_TIP: usize = 5;
 
 pub(crate) struct LinkDlg {
     pub(crate) cell: Pos,
+    /// The cells selected when the window was opened (corners): the link goes to all of them
+    pub(crate) rect: (Pos, Pos),
     /// True for a range of the book, false for an address
     pub(crate) internal: bool,
     pub(crate) sheet: usize,
@@ -59,10 +61,23 @@ fn internal_target(sheet: &str, range: &str) -> String {
     }
 }
 
+/// Every cell of the rectangle with the corners `r`
+fn rect_cells(r: (Pos, Pos)) -> Vec<Pos> {
+    let (a, b) = r;
+    let mut v = Vec::new();
+    for row in a.row.min(b.row)..=a.row.max(b.row) {
+        for col in a.col.min(b.col)..=a.col.max(b.col) {
+            v.push(Pos::new(row, col));
+        }
+    }
+    v
+}
+
 impl Calc {
     pub(crate) fn open_link_dlg(&mut self) {
         self.commit();
         let cell = self.cursor;
+        let rect = if self.anchor.is_some() { self.sel_rect() } else { (cell, cell) };
         let cur = self.sheet().links.get(&cell).cloned().unwrap_or_default();
         let (internal, sheet, range) = match cur.strip_prefix('#') {
             Some(loc) => {
@@ -76,7 +91,7 @@ impl Calc {
         self.form = Some(Form {
             eds: vec![Editor::new(if internal { "" } else { &cur }), Editor::new(&range), Editor::new(&text), Editor::new(&self.sheet().link_tips.get(&cell).cloned().unwrap_or_default())],
             focus: if internal { L_RANGE } else { L_URL },
-            data: FormData::Link(LinkDlg { cell, internal, sheet, menu: 0, warn: None }),
+            data: FormData::Link(LinkDlg { cell, rect, internal, sheet, menu: 0, warn: None }),
         });
     }
 
@@ -96,10 +111,16 @@ impl Calc {
             internal_target(&self.book.sheets[d.sheet].name, r.trim())
         } else {
             if url.is_empty() {
-                // Nothing to link to: an empty address takes the link away
+                // Nothing to link to: an empty address takes the link away, from every cell
                 self.checkpoint();
-                self.book.sheets[self.active].link_tips.remove(&d.cell);
-                if self.book.sheets[self.active].links.remove(&d.cell).is_some() {
+                let mut n = 0;
+                for p in rect_cells(d.rect) {
+                    self.book.sheets[self.active].link_tips.remove(&p);
+                    if self.book.sheets[self.active].links.remove(&p).is_some() {
+                        n += 1;
+                    }
+                }
+                if n > 0 {
                     self.dirty = true;
                     self.status = ui::tf!("unlinked", d.cell.a1()).into();
                 }
@@ -108,22 +129,27 @@ impl Calc {
             url
         };
         self.checkpoint();
-        self.book.sheets[self.active].links.insert(d.cell, target);
         let tip = eds[3].text().trim().to_string();
-        if tip.is_empty() {
-            self.book.sheets[self.active].link_tips.remove(&d.cell);
-        } else {
-            self.book.sheets[self.active].link_tips.insert(d.cell, tip);
-        }
         let text = eds[2].text().to_string();
-        let cur = self.sheet().get(d.cell).map(|c| c.value.display()).unwrap_or_default();
-        if !text.is_empty() && text != cur {
-            let mut cell = self.sheet().get(d.cell).cloned().unwrap_or_default();
-            let v = book::Cell::input(&text);
-            cell.formula = v.formula;
-            cell.value = v.value;
-            self.book.sheets[self.active].set(d.cell, cell);
-            recalc_book(&mut self.book, self.active);
+        let cells = rect_cells(d.rect);
+        let single = cells.len() == 1;
+        for p in cells {
+            self.book.sheets[self.active].links.insert(p, target.clone());
+            if tip.is_empty() {
+                self.book.sheets[self.active].link_tips.remove(&p);
+            } else {
+                self.book.sheets[self.active].link_tips.insert(p, tip.clone());
+            }
+            // The text to show is of the one cell; with several cells selected each keeps its own
+            let cur = self.sheet().get(p).map(|c| c.value.display()).unwrap_or_default();
+            if single && !text.is_empty() && text != cur {
+                let mut cell = self.sheet().get(p).cloned().unwrap_or_default();
+                let v = book::Cell::input(&text);
+                cell.formula = v.formula;
+                cell.value = v.value;
+                self.book.sheets[self.active].set(p, cell);
+                recalc_book(&mut self.book, self.active);
+            }
         }
         self.dirty = true;
         self.sync_input();

@@ -230,3 +230,47 @@ fn bold_on_a_part_of_the_text_makes_runs_in_every_workbook(cx: &mut gpui::TestAp
         });
     }
 }
+
+/// The hyperlink window takes every selected cell; its disabled OK button draws without a
+/// second hover (it stopped a debug build); Ctrl+A in one of its fields selects the text.
+#[gpui::test]
+fn the_link_window_takes_every_selected_cell_and_draws_and_selects_its_text(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        for r in 4..7u32 {
+            this.book.sheets[0].set(book::Pos::new(r, 2), book::Cell::input(&format!("c{r}")));
+        }
+        this.anchor = Some(p("C5"));
+        this.cursor = p("C7");
+        this.open_link_dlg();
+        // OK is disabled while the address is empty: the window has to draw
+        cx.notify();
+        // Ctrl+A selects the typed text of the field, not the cells under the window
+        if let Some(e) = this.form_editor() {
+            e.insert("https://example.com/a");
+        }
+        this.a_select_all(&ui::SelectAll, w, cx);
+        assert_eq!(this.anchor, Some(p("C5")), "Ctrl+A selected cells under the window");
+        assert_eq!(this.form_editor().map(|e| e.selection()), Some(0..21));
+    });
+    // A draw while the address is empty
+    c.update_in(cx, |this, _, _| {
+        if let Some(e) = this.form_editor() {
+            e.select_all();
+            e.backspace();
+        }
+    });
+    cx.update(|w, app| w.draw(app));
+    c.update_in(cx, |this, _, cx| {
+        if let Some(e) = this.form_editor() {
+            e.insert("https://example.com/a");
+        }
+        this.form_ok(cx);
+        for a in ["C5", "C6", "C7"] {
+            assert_eq!(this.book.sheets[0].links.get(&p(a)).map(String::as_str), Some("https://example.com/a"), "{a}");
+        }
+        assert_eq!(this.book.sheets[0].links.len(), 3);
+        this.undo_now();
+        assert!(this.book.sheets[0].links.is_empty(), "one Undo does not take all links back");
+    });
+}

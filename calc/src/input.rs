@@ -1831,6 +1831,17 @@ impl Calc {
             ed.select_all();
             return;
         }
+        // The field of a dialog in front: Ctrl+A selects what is typed in it, not the cells
+        if self.form.is_some() {
+            if let Some(e) = self.form_editor() {
+                e.select_all();
+            }
+            return;
+        }
+        if self.sp_focus {
+            self.sp_editor().select_all();
+            return;
+        }
         // The size and name boxes are text fields: Ctrl+A selects what is typed in them
         if self.pick_filtering() {
             if let Some(ed) = &mut self.pick_filter {

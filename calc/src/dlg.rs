@@ -55,12 +55,17 @@ pub(crate) fn field(ch: &Chrome, us: f32, focus: bool) -> Div {
 
 /// The primary button: filled with the primary colour, white bold text.
 pub(crate) fn primary(ch: &Chrome, us: f32, id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {
-    let (bg, hov) = (ch.primary, ch.primary_hover);
+    let hov = ch.primary_hover;
+    primary_look(ch, us, id, label).cursor_pointer().hover(move |s| s.bg(hov))
+}
+
+/// The look of the primary button without its hover and cursor: a disabled one takes this and
+/// adds its own (a second `hover` on one element stops a debug build).
+pub(crate) fn primary_look(ch: &Chrome, us: f32, id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {
     div().id(id).h(px(us * 24.0)).min_w(px(us * 86.0)).px(px(us * 12.0))
         .flex().items_center().justify_center().rounded(px(3.0))
-        .bg(bg).text_color(gpui::white()).text_size(px(us * 12.0))
+        .bg(ch.primary).text_color(gpui::white()).text_size(px(us * 12.0))
         .font_weight(gpui::FontWeight::BOLD)
-        .cursor_pointer().hover(move |s| s.bg(hov))
         .child(label.into())
 }
 

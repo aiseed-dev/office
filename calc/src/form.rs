@@ -467,7 +467,7 @@ fn dialog_full(
                 cx.notify();
             }))
     } else {
-        crate::dlg::primary(&ch, us, "frm-ok", ok_label).opacity(ch.disabled_opacity).cursor_default().hover(|s| s)
+        crate::dlg::primary_look(&ch, us, "frm-ok", ok_label).opacity(ch.disabled_opacity).cursor_default()
     };
     let cancel = crate::dlg::plain(&ch, us, "frm-cancel", ui::t!("cancel")).on_mouse_down(gpui::MouseButton::Left,
         cx.listener(|this, _, _, cx| {
