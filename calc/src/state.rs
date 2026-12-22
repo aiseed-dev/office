@@ -1051,6 +1051,7 @@ impl Calc {
         if let Some(i) = first {
             self.show_sheet(i);
         }
+        self.store_sheet_view();
         self.dirty = true;
         self.sync_input();
         self.status = ui::t!("undone").into();
@@ -1086,6 +1087,7 @@ impl Calc {
         if let Some(i) = first {
             self.show_sheet(i);
         }
+        self.store_sheet_view();
         self.dirty = true;
         self.sync_input();
         self.status = ui::t!("redone").into();
@@ -1099,6 +1101,43 @@ impl Calc {
         self.sheet_ui[self.active] = (self.cursor, self.view, self.frozen);
     }
 
+    /// The gridlines, the row and column headings and the zeros of the shown sheet, from what
+    /// the sheet holds (`sheetView@showGridLines`, `showRowColHeaders`, `showZeros`: 18.3.1.88).
+    /// Each sheet has its own; a sheet that says nothing shows all three.
+    pub(crate) fn adopt_sheet_view(&mut self) {
+        let sh = self.sheet();
+        let flag = |k: &str| sh.view_extra.iter().find(|(n, _)| n == k).map(|(_, v)| !matches!(v.as_str(), "0" | "false"));
+        let (g, h, z) = (
+            sh.show_gridlines.unwrap_or(true),
+            flag("showRowColHeaders").unwrap_or(true),
+            flag("showZeros").unwrap_or(true),
+        );
+        self.gridlines = g;
+        self.show_headers = h;
+        self.show_zeros = z;
+    }
+
+    /// A change of the gridlines, headings or zeros goes into the shown sheet, so that a save
+    /// writes it and each sheet keeps its own.
+    pub(crate) fn store_sheet_view(&mut self) {
+        let (g, h, z) = (self.gridlines, self.show_headers, self.show_zeros);
+        let sh = self.sheet_mut();
+        if sh.show_gridlines.unwrap_or(true) != g {
+            sh.show_gridlines = Some(g);
+        }
+        for (k, v) in [("showRowColHeaders", h), ("showZeros", z)] {
+            let had = sh.view_extra.iter().position(|(n, _)| n == k);
+            let cur = had.map(|i| !matches!(sh.view_extra[i].1.as_str(), "0" | "false")).unwrap_or(true);
+            if cur != v {
+                let val = if v { "1" } else { "0" }.to_string();
+                match had {
+                    Some(i) => sh.view_extra[i].1 = val,
+                    None => sh.view_extra.push((k.to_string(), val)),
+                }
+            }
+        }
+    }
+
     pub(crate) fn restore_ui(&mut self) {
         let (c, v, f) = self
             .sheet_ui
@@ -1108,6 +1147,7 @@ impl Calc {
         self.cursor = c;
         self.view = v;
         self.frozen = f;
+        self.adopt_sheet_view();
     }
 
     /// ファイルの固定枠を画面へ移す。**ブックを入れ替えた直後に呼ぶ。**
@@ -1124,6 +1164,7 @@ impl Calc {
             })
             .collect();
         self.frozen = self.sheet_ui.get(self.active).and_then(|u| u.2);
+        self.adopt_sheet_view();
     }
 
     /// 画面の固定枠をモデルへ移す。**保存の直前に呼ぶ。**

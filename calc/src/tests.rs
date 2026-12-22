@@ -14156,3 +14156,44 @@ mod print_titles_tests {
         });
     }
 }
+
+/// The gridlines, the headings and the zeros are read from the file, belong to their sheet and
+/// are saved when changed.
+#[cfg(test)]
+mod sheet_view_flags_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn gridlines_headings_and_zeros_follow_the_file_and_each_sheet(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.book.sheets.push(book::Sheet::new("Two"));
+            // The file says: sheet 1 without gridlines, headings and zeros
+            this.book.sheets[0].show_gridlines = Some(false);
+            this.book.sheets[0].view_extra = vec![("showZeros".into(), "0".into()), ("showRowColHeaders".into(), "0".into())];
+            this.freeze_from_book();
+            assert!(!this.gridlines && !this.show_headers && !this.show_zeros, "the file's view was not taken");
+            // Sheet 2 says nothing: all three are shown
+            this.switch_sheet(1);
+            assert!(this.gridlines && this.show_headers && this.show_zeros);
+            // A change on sheet 2 stays with sheet 2
+            this.run_cmd("show-gridlines", cx);
+            this.run_cmd("show-zeros", cx);
+            assert_eq!(this.book.sheets[1].show_gridlines, Some(false));
+            assert!(this.book.sheets[1].view_extra.contains(&("showZeros".to_string(), "0".to_string())));
+            assert_eq!(this.book.sheets[0].show_gridlines, Some(false));
+            // The save writes them
+            let mut buf = Vec::new();
+            sheet::xlsx::write(&this.book, std::io::Cursor::new(&mut buf)).unwrap();
+            let (back, _) = sheet::xlsx::read(std::io::Cursor::new(&buf)).unwrap();
+            assert_eq!(back.sheets[1].show_gridlines, Some(false));
+            assert!(back.sheets[1].view_extra.contains(&("showZeros".to_string(), "0".to_string())));
+            assert!(back.sheets[0].view_extra.contains(&("showRowColHeaders".to_string(), "0".to_string())));
+            // Back on sheet 1: the headings are still off, and turning them on is saved
+            this.switch_sheet(0);
+            assert!(!this.show_headers);
+            this.run_cmd("show-headings", cx);
+            assert!(this.book.sheets[0].view_extra.contains(&("showRowColHeaders".to_string(), "1".to_string())));
+        });
+    }
+}

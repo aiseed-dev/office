@@ -1547,7 +1547,10 @@ impl Calc {
             "show-formulas" => self.show_formulas = !self.show_formulas,
             // 帳票を PDF に。画面に見えているもの(値・書式・罫線)を写す
             "pdf" => self.save_pdf(cx),
-            "show-gridlines" => self.gridlines = !self.gridlines,
+            "show-gridlines" => {
+                self.gridlines = !self.gridlines;
+                self.store_sheet_view();
+            }
             // ウィンドウ枠の固定。カーソルの上と左を留める。もう一度で解く
             // オートフィルタ。範囲に▼を張る/外す(トグル)。**中身は変えない**
             "setfilter" => {
@@ -2804,6 +2807,7 @@ impl Calc {
             }
             "show-headings" => {
                 self.show_headers = !self.show_headers;
+                self.store_sheet_view();
                 self.status = if self.show_headers {
                     ui::t!("headings_shown").into()
                 } else {
@@ -2812,6 +2816,7 @@ impl Calc {
             }
             "show-zeros" => {
                 self.show_zeros = !self.show_zeros;
+                self.store_sheet_view();
                 self.status = if self.show_zeros {
                     ui::t!("zeros_shown").into()
                 } else {
