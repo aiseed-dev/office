@@ -1460,9 +1460,13 @@ pub fn append_to(
 
 /// The `numFmtId` of a format code: the number of the built-in format that has this code
 /// (ECMA-376 18.8.30: 0 to 49), else a new number from `base` on, in the order of `numfmts`
+///
+/// The dates 14 and 22 and the numbers 37 to 40 are not among them: Excel shows these by the
+/// language it runs in (a Japanese one shows 14 as `yyyy/m/d` and 38 as `#,##0;[Red]-#,##0`), so
+/// the code that was chosen would change. They are written with their code.
 fn numfmt_id(code: &str, numfmts: &mut Vec<String>, base: usize) -> usize {
-    const IDS: [u32; 27] =
-        [1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 37, 38, 39, 40, 45, 46, 47, 48, 49];
+    const IDS: [u32; 21] =
+        [1, 2, 3, 4, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 45, 46, 47, 48, 49];
     if code == "General" {
         return 0;
     }
@@ -1489,6 +1493,15 @@ fn esc(s: &str) -> String {
 #[cfg(test)]
 mod append_tests {
     use super::*;
+
+    #[test]
+    fn a_format_that_excel_shows_by_its_language_is_written_with_its_code() {
+        let mut v = Vec::new();
+        assert_eq!(numfmt_id("0.00%", &mut v, 164), 10);
+        assert_eq!(numfmt_id("yyyy/mm/dd", &mut v, 164), 164);
+        assert_eq!(numfmt_id("#,##0_);[Red](#,##0)", &mut v, 164), 165);
+        assert_eq!(v, ["yyyy/mm/dd", "#,##0_);[Red](#,##0)"]);
+    }
 
     #[test]
     fn reads_named_styles_from_the_template() {
