@@ -3268,6 +3268,22 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
 /// [`read`] with [`ReadOptions`]
 pub fn read_with<R: Read + Seek>(src: R, opts: &ReadOptions) -> Result<(Book, Report), String> {
     let (mut book, rep, charts) = read_inner(src)?;
+    // A file cannot hold #CIRC! (a save writes #VALUE! for it). A formula that is cached as #VALUE!
+    // is calculated again, so that a circular reference shows #CIRC! as before the save
+    if book.sheets.iter().any(|sh| {
+        sh.cells.values().any(|c| c.formula.is_some() && matches!(&c.value, book::Value::Error(e) if e == "#VALUE!"))
+    }) {
+        // The error stands still over the turns of the calculation, so the circle is not seen
+        // unless the cached errors start as empty cells
+        for sh in book.sheets.iter_mut() {
+            for c in sh.cells.values_mut() {
+                if c.formula.is_some() && matches!(&c.value, book::Value::Error(e) if e == "#VALUE!") {
+                    c.value = book::Value::Empty;
+                }
+            }
+        }
+        book::calc::recalc_all(&mut book);
+    }
     if let Some(d) = opts.date1904 {
         book.date1904 = d;
     }

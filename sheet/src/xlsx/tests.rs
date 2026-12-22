@@ -6960,3 +6960,24 @@ mod empty_form_parts_tests {
         assert!(bad.is_empty(), "read differently in the start-and-end form: {bad:?}");
     }
 }
+
+#[cfg(test)]
+mod circular_over_sheets_tests {
+    use book::{Book, Cell, Pos, Sheet};
+
+    #[test]
+    fn a_circular_reference_over_two_sheets_shows_circ_after_a_save_and_open() {
+        let mut a = Sheet { name: "A".into(), ..Default::default() };
+        let mut b = Sheet { name: "B".into(), ..Default::default() };
+        a.set(Pos::parse("A1").unwrap(), Cell::input("=B!A1+1"));
+        b.set(Pos::parse("A1").unwrap(), Cell::input("=A!A1+1"));
+        let mut bk = Book { sheets: vec![a, b], ..Default::default() };
+        book::calc::recalc_all(&mut bk);
+        let shown = |bk: &Book| bk.sheets[0].value(Pos::parse("A1").unwrap()).display();
+        assert_eq!(shown(&bk), "#CIRC!");
+        let mut buf = Vec::new();
+        crate::xlsx::write(&bk, std::io::Cursor::new(&mut buf)).unwrap();
+        let (back, _) = crate::xlsx::read(std::io::Cursor::new(&buf)).unwrap();
+        assert_eq!(shown(&back), "#CIRC!");
+    }
+}
