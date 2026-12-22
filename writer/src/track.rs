@@ -306,8 +306,8 @@ fn record_group(cur: &mut [&mut Paragraph], base: &[Paragraph], who: &Who) -> (b
 pub(crate) fn apply_recorded(doc: &mut Document, base: &TrackBase) -> bool {
     // The author is the name set in the app (never the computer's user name), and the date is
     // the local wall clock followed by a Z, as Word writes w:date. w:author is required on a
-    // tracked change, so an unset name is written as "(anonymous)"
-    let author = Some(ui::comment_author()).filter(|a| !a.is_empty()).unwrap_or_else(|| ui::t!("anonymous").to_string());
+    // tracked change, so an unset name is written as the name Euro-Office gives an unnamed user
+    let author = ui::author_name();
     let who = Who { date: Some(format!("{}Z", book::tz::local_now().1)), no: doc.rev_author_no(&author), author };
     let mut any = false;
     for (key, bparas) in &base.groups {

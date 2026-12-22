@@ -1475,6 +1475,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "沒有需要注音的漢字詞"),
     ("added_readings_places_them", "已在 {} 處加上注音，其中 {} 處讀音不只一種（請確認。Ctrl+Z 可一次復原）"),
     ("anonymous", "（不具名）"),
+    ("author_anonymous", "匿名"),
     ("cmt_date_fmt", "yyyy/M/d ah:mm"),
     ("cmt_ampm", "上午|下午|晚上"),
     ("sorted", "已依 {} 排序"),

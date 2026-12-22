@@ -1475,6 +1475,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "Es gibt keine Kanji-Wörter, die eine Lesehilfe brauchen"),
     ("added_readings_places_them", "Lesehilfen an {} Stellen hinzugefügt; {} davon haben mehrere mögliche Lesungen (bitte prüfen. Strg+Z macht es in einem Schritt rückgängig)"),
     ("anonymous", "(anonym)"),
+    ("author_anonymous", "Anonym"),
     ("cmt_date_fmt", "dd.MM.yy, HH:mm"),
     ("cmt_ampm", "AM|PM"),
     ("sorted", "Nach {} sortiert"),

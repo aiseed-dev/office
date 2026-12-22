@@ -725,6 +725,14 @@ pub fn comment_author() -> String {
     settings::get("user_name").map(|s| s.trim().to_string()).unwrap_or_default()
 }
 
+/// The name written as the author of a tracked change or a comment: the name set in the app, or,
+/// when there is none, what Euro-Office calls an unnamed user ("Anonymous"; `textAnonymous` of
+/// its locale files) in the language of the screen, with no brackets. The word of the menu entry
+/// "(no name)" is a label and never goes into a file
+pub fn author_name() -> String {
+    Some(comment_author()).filter(|a| !a.is_empty()).unwrap_or_else(|| crate::t!("author_anonymous").to_string())
+}
+
 /// A stored comment date (`2026-12-05T09:05:00Z`, a local wall clock) as the
 /// short date and time of the UI language, as Euro-Office shows it
 /// (`2026/12/05 9:05` in Japanese, `12/5/26, 9:05 AM` in English). An empty

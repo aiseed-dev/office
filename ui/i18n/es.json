@@ -1464,6 +1464,7 @@
  "there_no_kanji_words": "No hay palabras en kanji a las que añadir lectura",
  "added_readings_places_them": "Se añadió la lectura en {} lugares; {} de ellos tienen más de una lectura posible (compruébelo. Ctrl+Z lo deshace en un paso)",
  "anonymous": "(sin firma)",
+ "author_anonymous": "Anónimo",
  "cmt_date_fmt": "d/M/yy, H:mm",
  "cmt_ampm": "AM|PM",
  "sorted": "Ordenado por {}",

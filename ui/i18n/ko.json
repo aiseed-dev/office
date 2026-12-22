@@ -1464,6 +1464,7 @@
  "there_no_kanji_words": "읽는 법을 달 한자 단어가 없습니다",
  "added_readings_places_them": "{}곳에 읽는 법을 달았습니다. 그중 {}곳은 읽는 법이 여러 가지입니다(확인해 주세요. Ctrl+Z로 한 번에 되돌립니다)",
  "anonymous": "(이름을 남기지 않음)",
+ "author_anonymous": "익명",
  "cmt_date_fmt": "yy. M. d. a h:mm",
  "cmt_ampm": "오전|오후",
  "sorted": "{} 순으로 정렬했습니다",

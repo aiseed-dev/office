@@ -1464,6 +1464,7 @@
  "there_no_kanji_words": "没有需要注音的汉字词",
  "added_readings_places_them": "已在 {} 处加上注音,其中 {} 处读音不止一种(请确认。Ctrl+Z 可一次撤销)",
  "anonymous": "(不署名)",
+ "author_anonymous": "匿名用户",
  "cmt_date_fmt": "yyyy/M/d HH:mm",
  "cmt_ampm": "AM|PM",
  "sorted": "已按 {} 排序",

@@ -1475,6 +1475,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "Non ci sono parole in kanji a cui aggiungere la lettura"),
     ("added_readings_places_them", "Letture aggiunte in {} punti; {} hanno più di una lettura possibile (da verificare. Ctrl+Z annulla in un passo)"),
     ("anonymous", "(anonimo)"),
+    ("author_anonymous", "Anonimo"),
     ("cmt_date_fmt", "dd/MM/yy, HH:mm"),
     ("cmt_ampm", "AM|PM"),
     ("sorted", "Ordinato per {}"),

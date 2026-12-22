@@ -1464,6 +1464,7 @@
  "there_no_kanji_words": "Tidak ada kata kanji untuk diberi cara baca",
  "added_readings_places_them": "Cara baca ditambahkan di {} tempat; {} di antaranya punya lebih dari satu kemungkinan (mohon diperiksa. Ctrl+Z membatalkan sekaligus)",
  "anonymous": "(tanpa nama)",
+ "author_anonymous": "Anonim",
  "cmt_date_fmt": "dd/MM/yy, HH.mm",
  "cmt_ampm": "AM|PM",
  "sorted": "Diurutkan menurut {}",

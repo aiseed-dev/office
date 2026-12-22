@@ -1514,7 +1514,7 @@ impl HasEditor for Writer {
             // **名乗りは設定から**(表と同じ器)。設定していなければ空 =
             // 名乗らない。前は `$USER` を黙って入れていて、配った docx に
             // OS の利用者名が乗っていた(2026-08-20)
-            let author = ui::comment_author();
+            let author = ui::author_name();
             let pi = self.cmt_para;
             let mut i = 0usize;
             for b in &mut self.doc.blocks {

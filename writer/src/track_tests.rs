@@ -702,3 +702,32 @@ fn recording_a_key_in_a_long_document_stays_fast(cx: &mut gpui::TestAppContext) 
         assert!(worst < std::time::Duration::from_millis(60), "{worst:?}");
     });
 }
+
+/// w:author is required on a tracked change (17.13.5.3 / CT_TrackChange): with no name set it is
+/// the word Euro-Office uses for an unnamed user, not the words of the menu entry
+#[gpui::test]
+fn an_unnamed_author_is_anonymous_without_brackets(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("one two"));
+        this.run_cmd("track-changes", cx);
+        edit(this, 0, 3, "1");
+        let xml = xml_of(this);
+        let want = format!(r#"w:author="{}""#, ui::t!("author_anonymous"));
+        assert!(xml.contains(&want) && !xml.contains("名前を付けない") && !xml.contains("(anonymous)"), "{xml}");
+        assert!(!ui::t!("author_anonymous").contains('('));
+    });
+}
+
+/// A comment written with no name is by the same word as a tracked change
+#[gpui::test]
+fn an_unnamed_comment_is_by_anonymous(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, Document::plain("one two"));
+        this.run_cmd("comment", cx);
+        this.replace_text_in_range(None, "note", window, cx);
+        let c = this.doc.paragraphs().next().unwrap().comments.first().cloned().expect("a comment");
+        assert_eq!(c.author, ui::t!("author_anonymous"));
+    });
+}

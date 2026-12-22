@@ -1464,6 +1464,7 @@
  "there_no_kanji_words": "Нет слов с иероглифами, к которым можно добавить чтение",
  "added_readings_places_them": "Чтения добавлены в {} местах; у {} из них возможно несколько чтений (проверьте. Ctrl+Z отменит одним шагом)",
  "anonymous": "(без подписи)",
+ "author_anonymous": "Аноним",
  "cmt_date_fmt": "dd.MM.yyyy, HH:mm",
  "cmt_ampm": "AM|PM",
  "sorted": "Отсортировано по: {}",

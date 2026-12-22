@@ -5892,6 +5892,10 @@
   "kind": "msg"
  },
  {
+  "key": "author_anonymous",
+  "kind": "msg"
+ },
+ {
   "key": "cmt_date_fmt",
   "kind": "msg"
  },

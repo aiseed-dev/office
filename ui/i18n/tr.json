@@ -1464,6 +1464,7 @@
  "there_no_kanji_words": "Okunuş eklenecek kanji sözcüğü yok",
  "added_readings_places_them": "{} yere okunuş eklendi; bunlardan {} tanesinin birden fazla okunuşu var (lütfen kontrol edin. Ctrl+Z tek adımda geri alır)",
  "anonymous": "(adsız)",
+ "author_anonymous": "Anonim",
  "cmt_date_fmt": "d.MM.yyyy HH:mm",
  "cmt_ampm": "AM|PM",
  "sorted": "{} ölçütüne göre sıralandı",
