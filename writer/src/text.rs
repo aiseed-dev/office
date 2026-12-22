@@ -682,7 +682,7 @@ impl Writer {
     }
 
     /// 段落の通し番号 `pi` が入っている節の用紙
-    fn section_page_of(&self, pi: usize) -> typeset::PageSetup {
+    pub(crate) fn section_page_of(&self, pi: usize) -> typeset::PageSetup {
         match self.section_end_block(pi) {
             Some(k) => match &self.doc.blocks[k] {
                 typeset::Block::Para(p) => p.sect.as_ref().map(|s| s.page).unwrap_or(self.pg),
@@ -774,39 +774,77 @@ impl Writer {
     /// 新しい節は同じ用紙で始まり、変えるならその節でレイアウトのボタンを押す
     pub(crate) fn insert_break(&mut self, key: &str) {
         if key == "page" {
-            self.para(|p| p.page_break_before = !p.page_break_before);
+            self.checkpoint(false); // page break
+            self.page_break_at_caret();
+            self.status = ui::t!("new_page_starts_here").into();
             return;
         }
+        // The kinds of Euro-Office's list: next page, continuous, even page, odd page
         let continuous = key == "section-cont";
-        self.checkpoint(false); // 節の区切り
-        let (pi, b0) = self.cursor_para();
-        let page = self.section_page_of(pi);
-        let brk = typeset::SectionBreak { raw: ooxml::sect_xml(&page), page, continuous };
-        // 1つ前の段落に付ける。段落の通し番号 pi の blocks の位置を引く
-        let mut seen = 0usize;
-        let mut bi = None;
-        for (i, b) in self.doc.blocks.iter().enumerate() {
-            if let typeset::Block::Para(_) = b {
-                if seen == pi { bi = Some(i); break; }
-                seen += 1;
+        let start = match key {
+            "section-cont" => Some("continuous"),
+            "section-even" => Some("evenPage"),
+            "section-odd" => Some("oddPage"),
+            _ => None,
+        };
+        self.checkpoint(false); // section break
+        // The section that is split, before the paragraph is
+        let (pi0, _) = self.cursor_para();
+        let in_body = self.target == Target::Body;
+        let page = if in_body { self.section_page_of(pi0) } else { self.pg };
+        let end = if in_body { self.section_end_block(pi0) } else { None };
+        let orig_raw = match end {
+            Some(k) => match &self.doc.blocks[k] {
+                typeset::Block::Para(p) => p.sect.as_ref().map(|s| s.raw.clone()),
+                _ => None,
+            },
+            None => self.doc.sect_raw.clone(),
+        };
+        // The paragraph that ends the first part carries the section
+        // At the start of a paragraph that follows a plain paragraph, that one carries the
+        // section: no empty paragraph is put in
+        let at_start_after_plain = in_body && {
+            let (pi, b0) = self.cursor_para();
+            self.ed.selection().start == b0
+                && pi > 0
+                && self.para_block_index(pi).and_then(|i| i.checked_sub(1)).is_some_and(|i| matches!(&self.doc.blocks[i], typeset::Block::Para(p) if p.sect.is_none()))
+        };
+        let first_block = match if at_start_after_plain { None } else { self.split_para_at_caret() } {
+            None if at_start_after_plain => {
+                let (pi, _) = self.cursor_para();
+                self.para_block_index(pi).and_then(|i| i.checked_sub(1))
             }
+            Some(second) => self.para_block_index(second - 1),
+            None => {
+                // In a cell: an empty paragraph after the table
+                self.flush_target();
+                let t = match self.target { Target::Cell { table, .. } => table, _ => 0 };
+                let at = self.doc.blocks.iter().enumerate().filter(|(_, b)| matches!(b, typeset::Block::Table(_))).nth(t).map(|(i, _)| i + 1);
+                self.insert_block_at_caret(typeset::Block::Para(Default::default()));
+                at
+            }
+        };
+        let raw = crate::sectraw::with_page(orig_raw.as_deref(), &page);
+        let brk = typeset::SectionBreak { raw, page, continuous };
+        if let Some(typeset::Block::Para(p)) = first_block.and_then(|i| self.doc.blocks.get_mut(i)) {
+            p.sect = Some(brk);
         }
-        let prev_para = bi
-            .and_then(|i| i.checked_sub(1))
-            .filter(|&i| matches!(&self.doc.blocks[i], typeset::Block::Para(p) if p.sect.is_none()));
-        match prev_para {
-            Some(i) => {
-                if let typeset::Block::Para(p) = &mut self.doc.blocks[i] {
-                    p.sect = Some(brk);
+        // How the part after the break starts is written in the section it ends
+        let set_type = |raw: &str| crate::sectraw::with_start_type(raw, start);
+        match end {
+            Some(k) => {
+                // blocks moved by the split: look the section end up again
+                let from = first_block.map_or(k, |f| f + 1);
+                let k = self.doc.blocks.iter().enumerate().skip(from).find(|(_, b)| matches!(b, typeset::Block::Para(p) if p.sect.as_ref().is_some_and(|s| s.raw == orig_raw.clone().unwrap_or_default()))).map(|(i, _)| i);
+                if let Some(typeset::Block::Para(p)) = k.and_then(|i| self.doc.blocks.get_mut(i)) {
+                    if let Some(sb) = p.sect.as_mut() {
+                        sb.raw = set_type(&sb.raw);
+                    }
                 }
             }
             None => {
-                // 空の段落を前に足す。本文の字も同じ位置に改行を入れて揃える
-                self.ed.move_to(b0, false);
-                self.ed.insert("\n");
-                self.doc.set_body_text(self.ed.text());
-                if let Some(p) = self.doc.paragraphs_mut().nth(pi) {
-                    p.sect = Some(brk);
+                if let Some(r) = self.doc.sect_raw.as_deref() {
+                    self.doc.sect_raw = Some(set_type(r));
                 }
             }
         }

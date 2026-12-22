@@ -2000,6 +2000,8 @@
  "break_page": "Page",
  "break_section_next_page": "Section (next page)",
  "break_section_continuous": "Section (continuous)",
+ "break_section_even": "Section (even page)",
+ "break_section_odd": "Section (odd page)",
  "section_starts_here": "A new section starts here (change its paper on the Layout tab)",
  "section_continues_here": "A continuous section starts here (the paper is not renewed)",
  "orient_portrait": "Portrait",

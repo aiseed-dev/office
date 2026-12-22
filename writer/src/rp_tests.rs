@@ -76,6 +76,9 @@ fn the_table_panel_follows_the_cursor_and_writes_the_table(cx: &mut gpui::TestAp
     let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
     w.update(cx, |this, cx| {
         this.run_cmd("instable-go", cx);
+        // The caret is in the first cell of the new table
+        assert_eq!(this.rp_kind_auto(), crate::rpanel::RpKind::Table);
+        this.switch_target(Target::Body);
         assert_eq!(this.rp_kind_auto(), crate::rpanel::RpKind::Paragraph);
         this.switch_target(Target::Cell { table: 0, row: 1, col: 1 });
         assert_eq!(this.rp_kind_auto(), crate::rpanel::RpKind::Table);

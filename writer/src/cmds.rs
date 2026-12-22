@@ -872,7 +872,8 @@ impl Writer {
                     let r = ask.await;
                     let _ = this.update(cx, |this, cx| {
                         if let Some(p) = r {
-                            this.insert_image(&p);
+                            // At the caret, as Euro-Office puts a picture in
+                            this.insert_image_sized(&p, None, None, true);
                         }
                         cx.notify();
                     });
@@ -882,29 +883,21 @@ impl Writer {
             // テキストボックス = 1×1 の表。枠の中に文字が要る様式は
             // 表で組むのが日本の事務の通り相場(DESIGN)
             "instext" => {
-                self.checkpoint(false); // テキストボックス
+                self.checkpoint(false); // text box
                 let empty = typeset::Cellbox {
                     paragraphs: vec![typeset::Paragraph {
-                        runs: vec![typeset::Run {
-                            text: String::new(),
-                            size_pt: None,
-                            font: None,
-                            fmt: Default::default(),
-                        }],
+                        runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
                         ..Default::default()
                     }],
                     ..Default::default()
                 };
                 self.flush_target();
-                self.doc.blocks.push(typeset::Block::Table(typeset::Table {
-                    col_mm: vec![80.0],
-                    rows: vec![vec![empty]],
-                    ..Default::default()
-                }));
-                self.dirty = true;
+                let t = typeset::Table { col_mm: vec![80.0], rows: vec![vec![empty]], ..Default::default() };
+                if let Some(ti) = self.insert_block_at_caret(typeset::Block::Table(t)) {
+                    self.retarget_fresh(Target::Cell { table: ti, row: 0, col: 0 });
+                }
                 self.relayout_keep();
-                self.status =
-                    ui::t!("1_1_frame_added").into();
+                self.status = ui::t!("1_1_frame_added").into();
             }
             // 大文字小文字。選択の英字を 全部大文字 ⇄ 全部小文字 で切り替える
             // (小文字が混ざっていれば大文字へ。1手で戻せる)
@@ -918,9 +911,8 @@ impl Writer {
             }
             // 空白ページの挿入 = 段落を切って、新しい段落を次の頁の頭から
             "blankpage" => {
-                self.checkpoint(false); // 空白ページ
-                handler::replace(self, None, "\n");
-                self.para(|p| p.page_break_before = true);
+                self.checkpoint(false); // blank page
+                self.blank_page_at_caret();
                 self.status = ui::t!("new_page_starts_here").into();
             }
             // 表の挿入。3×3 を末尾に(大きさを選ぶ小窓はまだ無い)。
@@ -941,31 +933,10 @@ impl Writer {
                 self.status = ui::t!("table_size_type_rows").into();
             }
             "instable-go" => {
-                self.checkpoint(false); // 表
-                let empty = || typeset::Cellbox {
-                    paragraphs: vec![typeset::Paragraph {
-                        runs: vec![typeset::Run {
-                            text: String::new(),
-                            size_pt: None,
-                            font: None,
-                            fmt: Default::default(),
-                        }],
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                };
-                self.flush_target();
+                self.checkpoint(false); // table
                 let (line, row_box) = self.table_size;
-                self.doc.blocks.push(typeset::Block::Table(typeset::Table {
-                    col_mm: vec![],
-                    rows: (0..line).map(|_| (0..row_box).map(|_| empty()).collect()).collect(),
-                    ..Default::default()
-                }));
-                self.dirty = true;
-                self.relayout_keep();
-                self.status =
-                    ui::tf!("table_added_end_click", line, row_box)
-                        .into();
+                self.insert_table_at_caret(line, row_box);
+                self.status = ui::tf!("table_added_end_click", line, row_box).into();
             }
             // 記号の一覧(押すと出る/消える)
             "inssymbol" => {

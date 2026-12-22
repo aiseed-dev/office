@@ -2000,6 +2000,8 @@
  "break_page": "Sayfa",
  "break_section_next_page": "Bölüm (sonraki sayfa)",
  "break_section_continuous": "Bölüm (sürekli)",
+ "break_section_even": "Bölüm (çift sayfa)",
+ "break_section_odd": "Bölüm (tek sayfa)",
  "section_starts_here": "Burada yeni bir bölüm başlıyor (kâğıdı Düzen sekmesinden değiştirin)",
  "section_continues_here": "Burada sürekli bir bölüm başlıyor (yeni sayfa yok)",
  "orient_portrait": "Dikey",

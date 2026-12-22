@@ -2000,6 +2000,8 @@
  "break_page": "Страница",
  "break_section_next_page": "Раздел (со следующей страницы)",
  "break_section_continuous": "Раздел (продолжение)",
+ "break_section_even": "Раздел (с чётной страницы)",
+ "break_section_odd": "Раздел (с нечётной страницы)",
  "section_starts_here": "Здесь начинается новый раздел (бумагу меняйте на вкладке Макет)",
  "section_continues_here": "Здесь начинается раздел-продолжение (без нового листа)",
  "orient_portrait": "Книжная",

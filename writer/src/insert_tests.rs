@@ -223,3 +223,155 @@ fn a_saved_docx_keeps_header_footer_and_gutter_of_the_page(cx: &mut gpui::TestAp
         assert!(pg.w_mm > pg.h_mm && pg.columns == 2);
     });
 }
+
+fn paras(this: &Writer) -> Vec<(String, bool, bool)> {
+    this.doc
+        .blocks
+        .iter()
+        .map(|b| match b {
+            typeset::Block::Para(p) => (p.runs.iter().map(|r| r.text.as_str()).collect::<String>(), p.page_break_before, p.sect.is_some()),
+            typeset::Block::Table(_) => ("<table>".into(), false, false),
+        })
+        .collect()
+}
+
+fn caret_in(this: &mut Writer, text: &str, at: usize) {
+    this.native = false;
+    this.view_only = false;
+    this.set_doc(Document::plain(text));
+    this.lay();
+    this.ed.move_to(at, false);
+}
+
+#[gpui::test]
+fn a_table_goes_in_at_the_caret_with_widths_and_a_paragraph_after_it(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, _| {
+        caret_in(this, "one garden gate\nsecond", 4);
+        this.insert_table_at_caret(2, 3);
+        let p = paras(this);
+        assert_eq!(p.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["one ", "<table>", "garden gate", "second"], "{p:?}");
+        assert_eq!(this.target, Target::Cell { table: 0, row: 0, col: 0 }, "the caret is in cell 1");
+        let t = this.doc.tables().next().unwrap();
+        assert_eq!(t.col_mm.len(), 3);
+        assert!((t.col_mm.iter().sum::<f32>() - this.pg.measure_mm()).abs() < 0.1, "as wide as the text");
+        // Saved: the widths are in the file
+        let mut buf = Vec::new();
+        ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+        let (back, _) = ooxml::read(std::io::Cursor::new(&buf)).unwrap();
+        assert_eq!(back.tables().next().unwrap().col_mm.len(), 3);
+        assert!(back.tables().next().unwrap().col_mm.iter().all(|c| *c > 10.0), "{:?}", back.tables().next().unwrap().col_mm);
+    });
+}
+
+#[gpui::test]
+fn a_table_in_an_empty_document_and_at_the_start_and_end(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, _| {
+        caret_in(this, "", 0);
+        this.insert_table_at_caret(1, 2);
+        assert_eq!(paras(this).iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["<table>", ""]);
+        caret_in(this, "start\nend", 0);
+        this.insert_table_at_caret(1, 1);
+        assert_eq!(paras(this).iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["<table>", "start", "end"]);
+        caret_in(this, "start\nend", 9);
+        this.insert_table_at_caret(1, 1);
+        assert_eq!(paras(this).iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["start", "end", "<table>", ""]);
+        // In a cell: after the table
+        into_cell(this, 0, 0);
+        this.insert_table_at_caret(1, 1);
+        assert_eq!(this.doc.tables().count(), 2);
+    });
+}
+
+#[gpui::test]
+fn a_page_break_splits_the_paragraph_at_the_caret(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, _| {
+        caret_in(this, "one garden gate", 4);
+        this.insert_break("page");
+        assert_eq!(paras(this), [("one ".into(), false, false), ("garden gate".into(), true, false)]);
+        // At the end of a paragraph the paragraph itself stays, an empty one starts the page
+        caret_in(this, "one garden gate", 15);
+        this.insert_break("page");
+        assert_eq!(paras(this), [("one garden gate".into(), false, false), ("".into(), true, false)]);
+        // At the start of the document: an empty first page
+        caret_in(this, "one", 0);
+        this.insert_break("page");
+        assert_eq!(paras(this), [("".into(), false, false), ("one".into(), true, false)]);
+    });
+}
+
+#[gpui::test]
+fn a_blank_page_has_the_caret_on_it(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, cx| {
+        caret_in(this, "one garden", 4);
+        this.run_cmd("blankpage", cx);
+        let p = paras(this);
+        assert_eq!(p.iter().map(|x| (x.0.as_str(), x.1)).collect::<Vec<_>>(), [("one ", false), ("", true), ("garden", true)], "{p:?}");
+        assert_eq!(this.ed.cursor(), 4 + 1, "the caret is in the blank paragraph");
+    });
+}
+
+#[gpui::test]
+fn a_section_break_goes_in_at_the_caret_with_the_kinds_of_euro_office(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    for (key, ty) in [("section", ""), ("section-cont", "continuous"), ("section-even", "evenPage"), ("section-odd", "oddPage")] {
+        with(&win, &w, cx, |this, _, _| {
+            page_buttons_doc(this);
+            this.ed.move_to(4, false);
+            this.insert_break(key);
+            let p = paras(this);
+            assert_eq!(p.iter().map(|x| (x.0.as_str(), x.2)).collect::<Vec<_>>(), [("one ", true), ("garden gate", false)], "{key}: {p:?}");
+            // The first part keeps the header, footer, gutter and grid of the section
+            let first = match &this.doc.blocks[0] { typeset::Block::Para(p) => p.sect.clone().unwrap(), _ => unreachable!() };
+            for keep in ["w:header=\"720\"", "w:footer=\"560\"", "w:gutter=\"300\"", "w:docGrid"] {
+                assert!(first.raw.contains(keep), "{key}: {keep} in {}", first.raw);
+            }
+            // The type of the part after the break is in the section that ends the document
+            let last = this.doc.sect_raw.clone().unwrap();
+            if ty.is_empty() {
+                assert!(!last.contains("<w:type"), "{key}: {last}");
+            } else {
+                assert!(last.contains(&format!("<w:type w:val=\"{ty}\"/>")), "{key}: {last}");
+            }
+            assert_eq!(first.continuous, key == "section-cont");
+            // Saved and read back: the break stays where the caret was
+            let mut buf = Vec::new();
+            ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+            let (back, _) = ooxml::read(std::io::Cursor::new(&buf)).unwrap();
+            let n = back.blocks.iter().filter(|b| matches!(b, typeset::Block::Para(p) if p.sect.is_some())).count();
+            assert_eq!(n, 1, "{key}");
+        });
+    }
+}
+
+const PNG_1X1: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01,
+    0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41,
+    0x54, 0x78, 0x9C, 0x63, 0xF8, 0xFF, 0xFF, 0x3F, 0x00, 0x05, 0xFE, 0x02, 0xFE, 0xA7, 0x35, 0x81, 0x84, 0x00, 0x00, 0x00,
+    0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+];
+
+#[gpui::test]
+fn a_picture_from_a_file_stands_at_the_caret_on_screen_and_in_the_file(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-pic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("p.png");
+    std::fs::write(&path, PNG_1X1).unwrap();
+    with(&win, &w, cx, |this, _, _| {
+        caret_in(this, "first\none garden gate", 6 + 4);
+        this.insert_image_sized(&path, None, None, true);
+        let im = this.doc.paragraphs().nth(1).unwrap().images_new[0].off;
+        assert_eq!(im, 4, "the offset inside its paragraph");
+        let mut buf = Vec::new();
+        ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+        let (back, _) = ooxml::read(std::io::Cursor::new(&buf)).unwrap();
+        let p = back.paragraphs().nth(1).unwrap();
+        let off = p.images.iter().chain(p.images_new.iter()).map(|i| i.off).next().expect("the picture is read back");
+        assert_eq!(off, 4, "and in the saved file");
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

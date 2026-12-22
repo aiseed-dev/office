@@ -2000,6 +2000,8 @@
  "break_page": "页",
  "break_section_next_page": "节(下一页起)",
  "break_section_continuous": "节(连续)",
+ "break_section_even": "分节符(偶数页)",
+ "break_section_odd": "分节符(奇数页)",
  "section_starts_here": "新的节从此处开始(在“布局”选项卡中更改纸张)",
  "section_continues_here": "连续的节从此处开始(不换纸)",
  "orient_portrait": "纵向",

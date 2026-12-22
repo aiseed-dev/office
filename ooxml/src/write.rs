@@ -1200,6 +1200,27 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
     table_marks(w, bmn, typeset::TableAt::After);
 }
 
+/// The run of `w:drawing` of a picture that this program put in (`images_new`)
+fn new_picture_xml(im: &typeset::InlineImage, imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>) -> String {
+    let (n, blip) = add_picture(imgn, media, &im.bytes);
+    let (cx, cy) = ((im.w_mm * 36000.0) as i64, (im.h_mm * 36000.0) as i64);
+    // **数式なら原文(LaTeX)を代替テキストに積む。** 絵は組んだ結果
+    // でしかない — これが無いと、こちらで開き直しても直せなくなる。
+    // 渡した先の Word では絵として見え、読み上げにも意味が伝わる
+    let descr = match &im.tex {
+        Some(t) => format!(
+            r#" descr="{}{}""#,
+            crate::read::TEX_SIRUSI,
+            crate::read::esc(t)
+        ),
+        None => String::new(),
+    };
+    let xml = format!(
+        r#"<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{n}" name="図{n}"{descr}/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{n}" name="図{n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+    );
+    xml
+}
+
 /// A mark of the paragraph: a bookmark or a field
 enum Mk<'a> {
     Bm(&'a typeset::BookmarkMark),
@@ -2474,7 +2495,20 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         let covered = |a: usize, b: usize| -> bool {
             spans.iter().any(|s| s.has_result && s.from <= a && b <= s.to)
         };
+        // A picture put in at the caret stands where it was put, in the text
+        let text_len_pic = p.text_len();
+        let mut new_draws: Vec<(usize, String)> = Vec::new();
+        let mut new_placed = vec![false; p.images_new.len()];
+        for (i, im) in p.images_new.iter().enumerate() {
+            if im.off < text_len_pic && !(im.bytes.is_empty() && im.tex.is_none()) {
+                new_draws.push((im.off, new_picture_xml(im, imgn, media)));
+                new_placed[i] = true;
+            }
+        }
         let mut in_marks: Vec<(usize, u8, Mk)> = Vec::new();
+        for (off, x) in &new_draws {
+            in_marks.push((*off, 4, Mk::Draw(x)));
+        }
         for m in p.bookmarks.iter().filter(|m| m.place == typeset::MarkPlace::In) {
             in_marks.push((m.off.min(text_len), if m.start { 1 } else { 3 }, Mk::Bm(m)));
         }
@@ -2905,28 +2939,16 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
         }
         // このアプリで挿した画像。部品(media・rels)は write_with が同じ番号で作る
-        for im in &p.images_new {
+        for (i, im) in p.images_new.iter().enumerate() {
+            if new_placed[i] {
+                continue;
+            }
             // A picture that was named by a path and could not be loaded has no bytes: there is
             // nothing to embed (a formula with no picture yet keeps its source in the text)
             if im.bytes.is_empty() && im.tex.is_none() {
                 continue;
             }
-            let (n, blip) = add_picture(imgn, media, &im.bytes);
-            let (cx, cy) = ((im.w_mm * 36000.0) as i64, (im.h_mm * 36000.0) as i64);
-            // **数式なら原文(LaTeX)を代替テキストに積む。** 絵は組んだ結果
-            // でしかない — これが無いと、こちらで開き直しても直せなくなる。
-            // 渡した先の Word では絵として見え、読み上げにも意味が伝わる
-            let descr = match &im.tex {
-                Some(t) => format!(
-                    r#" descr="{}{}""#,
-                    crate::read::TEX_SIRUSI,
-                    crate::read::esc(t)
-                ),
-                None => String::new(),
-            };
-            let xml = format!(
-                r#"<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{n}" name="図{n}"{descr}/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{n}" name="図{n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
-            );
+            let xml = new_picture_xml(im, imgn, media);
             let _ = w.get_mut().write_all(xml.as_bytes());
         }
         for id in &cmt_ids {

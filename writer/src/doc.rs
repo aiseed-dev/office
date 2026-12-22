@@ -509,6 +509,8 @@ impl Writer {
 
     pub(crate) fn set_doc(&mut self, doc: Document) {
         self.review_reset();
+        // A new document is edited in its body, not in the cell of the one it replaces
+        self.target = Target::Body;
         self.ed = Editor::new(&doc.body_text());
         // A document opens with the caret at its top, as in Euro-Office
         self.ed.move_to(0, false);
@@ -2359,8 +2361,14 @@ impl Writer {
                 // 組版(layout)は images と images_new の両方を描くので、
                 // 両方に入れると画面に二つ出る(実機で踏んだ)。
                 // images は「読み込んだ絵」の持ち場で、保存では書かれない
-                let cur = self.ed.cursor();
+                let cur = self.ed.selection().start;
                 self.ed.move_to(cur, false);
+                // At the caret, in the paragraph's own text
+                let mut im = im;
+                if self.target == Target::Body {
+                    let (_, b0) = self.cursor_para();
+                    im.off = cur.saturating_sub(b0);
+                }
                 self.para(|p| p.images_new.push(im.clone()));
                 self.dirty = true;
                 self.status = ui::tf!("equation_placed_typeset",

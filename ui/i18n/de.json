@@ -2000,6 +2000,8 @@
  "break_page": "Seite",
  "break_section_next_page": "Abschnitt (nächste Seite)",
  "break_section_continuous": "Abschnitt (fortlaufend)",
+ "break_section_even": "Abschnitt (gerade Seite)",
+ "break_section_odd": "Abschnitt (ungerade Seite)",
  "section_starts_here": "Hier beginnt ein neuer Abschnitt (Papier auf der Registerkarte Layout ändern)",
  "section_continues_here": "Hier beginnt ein fortlaufender Abschnitt (kein neues Blatt)",
  "orient_portrait": "Hochformat",

@@ -1735,7 +1735,7 @@ mod paged_view_tests {
         w.update(cx, |this, cx| {
             this.run_cmd("pagebreak", cx);
             assert_eq!(this.open_list, Some("pagebreak"), "区切りの一覧が開かない");
-            assert_eq!(this.n_items("pagebreak"), 3, "一覧の項目が3つでない");
+            assert_eq!(this.n_items("pagebreak"), 5, "page, next page, continuous, even page, odd page");
             let second = this.ed.text().find('\n').unwrap() + 1;
             this.ed.move_to(second, false);
             this.choose_list("pagebreak", "section", cx);
@@ -4152,7 +4152,9 @@ mod docx_formula_tests {
             assert_eq!(t.rows[0].len(), 5, "列の数が打ったとおりではありません");
             assert!(!this.tbl_open, "挿した後も欄が開いたままです");
             // **横幅は文章の幅。** 列の指定を持たないので、組む側が行長を割ります
-            assert!(t.col_mm.is_empty(), "列の幅を勝手に決めています");
+            // The widths are written (w:tcW, w:gridCol): the width of the text divided by the columns
+            assert_eq!(t.col_mm.len(), 5, "the column widths are not set");
+            assert!((t.col_mm.iter().sum::<f32>() - this.pg.measure_mm()).abs() < 0.1);
 
             // `3x4` や `3 4` も同じに読みます — 打ち方で断らないため
             for type_in in ["3x4", "3 4", "3、4"] {

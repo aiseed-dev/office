@@ -2000,6 +2000,8 @@
  "break_page": "Página",
  "break_section_next_page": "Seção (página seguinte)",
  "break_section_continuous": "Seção (contínua)",
+ "break_section_even": "Secção (página par)",
+ "break_section_odd": "Secção (página ímpar)",
  "section_starts_here": "Uma nova secção começa aqui (mude o papel no separador Esquema)",
  "section_continues_here": "Uma secção contínua começa aqui (sem folha nova)",
  "orient_portrait": "Vertical",

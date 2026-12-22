@@ -2286,6 +2286,8 @@ impl Writer {
                 ("page".into(), ui::t!("break_page").to_string()),
                 ("section".into(), ui::t!("break_section_next_page").to_string()),
                 ("section-cont".into(), ui::t!("break_section_continuous").to_string()),
+                ("section-even".into(), ui::t!("break_section_even").to_string()),
+                ("section-odd".into(), ui::t!("break_section_odd").to_string()),
             ],
             // 文書の保護。docx の w:documentProtection の w:edit の4つと「保護しない」
             "prot-doc" => vec![

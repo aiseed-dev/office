@@ -187,3 +187,20 @@ pub(crate) fn with_page(raw: Option<&str>, pg: &typeset::PageSetup) -> String {
     }
     s
 }
+
+/// The section text with the start of the section (`w:type`, ECMA-376 17.6.22) set: `None` is
+/// the next page, which is what no `w:type` means
+pub(crate) fn with_start_type(raw: &str, start: Option<&str>) -> String {
+    let mut s = raw.to_string();
+    if let Some((a, b)) = tag(&s, "<w:type") {
+        s.replace_range(a..b, "");
+    }
+    if let Some(v) = start {
+        let at = tag(&s, "<w:pgSz")
+            .map(|(a, _)| a)
+            .or_else(|| s.rfind("</w:sectPr>"))
+            .unwrap_or(s.len());
+        s.insert_str(at, &format!("<w:type w:val=\"{v}\"/>"));
+    }
+    s
+}

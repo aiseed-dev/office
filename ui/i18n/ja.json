@@ -2000,6 +2000,8 @@
  "break_page": "ページ",
  "break_section_next_page": "節(次のページから)",
  "break_section_continuous": "節(続き)",
+ "break_section_even": "節(偶数ページから)",
+ "break_section_odd": "節(奇数ページから)",
  "section_starts_here": "ここから新しい節です(用紙はレイアウトのタブで変えます)",
  "section_continues_here": "ここから続きの節です(紙は改まりません)",
  "orient_portrait": "縦",

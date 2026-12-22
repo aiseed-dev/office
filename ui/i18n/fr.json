@@ -2000,6 +2000,8 @@
  "break_page": "Page",
  "break_section_next_page": "Section (page suivante)",
  "break_section_continuous": "Section (continue)",
+ "break_section_even": "Section (page paire)",
+ "break_section_odd": "Section (page impaire)",
  "section_starts_here": "Une nouvelle section commence ici (changez le papier dans l'onglet Mise en page)",
  "section_continues_here": "Une section continue commence ici (pas de nouvelle feuille)",
  "orient_portrait": "Portrait",

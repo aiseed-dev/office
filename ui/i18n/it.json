@@ -2000,6 +2000,8 @@
  "break_page": "Pagina",
  "break_section_next_page": "Sezione (pagina successiva)",
  "break_section_continuous": "Sezione (continua)",
+ "break_section_even": "Sezione (pagina pari)",
+ "break_section_odd": "Sezione (pagina dispari)",
  "section_starts_here": "Qui inizia una nuova sezione (cambia la carta nella scheda Layout)",
  "section_continues_here": "Qui inizia una sezione continua (senza nuovo foglio)",
  "orient_portrait": "Verticale",

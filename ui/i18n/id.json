@@ -2000,6 +2000,8 @@
  "break_page": "Halaman",
  "break_section_next_page": "Bagian (halaman berikutnya)",
  "break_section_continuous": "Bagian (berlanjut)",
+ "break_section_even": "Bagian (halaman genap)",
+ "break_section_odd": "Bagian (halaman ganjil)",
  "section_starts_here": "Bagian baru dimulai di sini (ubah kertasnya di tab Tata Letak)",
  "section_continues_here": "Bagian berlanjut dimulai di sini (tidak ganti halaman)",
  "orient_portrait": "Tegak",

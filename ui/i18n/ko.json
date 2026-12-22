@@ -2000,6 +2000,8 @@
  "break_page": "페이지",
  "break_section_next_page": "구역(다음 페이지부터)",
  "break_section_continuous": "구역(이어서)",
+ "break_section_even": "구역 (짝수 페이지)",
+ "break_section_odd": "구역 (홀수 페이지)",
  "section_starts_here": "여기서 새 구역이 시작됩니다(용지는 레이아웃 탭에서 바꿉니다)",
  "section_continues_here": "여기서 이어지는 구역이 시작됩니다(용지는 바뀌지 않습니다)",
  "orient_portrait": "세로",

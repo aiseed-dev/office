@@ -2000,6 +2000,8 @@
  "break_page": "Trang",
  "break_section_next_page": "Phần (trang tiếp theo)",
  "break_section_continuous": "Phần (liên tục)",
+ "break_section_even": "Phần (trang chẵn)",
+ "break_section_odd": "Phần (trang lẻ)",
  "section_starts_here": "Một phần mới bắt đầu tại đây (đổi khổ giấy ở thẻ Bố cục)",
  "section_continues_here": "Một phần liên tục bắt đầu tại đây (không sang trang mới)",
  "orient_portrait": "Dọc",

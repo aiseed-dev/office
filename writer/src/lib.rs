@@ -1849,6 +1849,7 @@ pub use keys::bind_ui_scale_keys_with;
 pub mod rpc;
 mod text;
 mod sectraw;
+mod insat;
 mod exttable;
 mod pages;
 mod incr;

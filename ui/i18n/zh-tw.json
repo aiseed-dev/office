@@ -2000,6 +2000,8 @@
  "break_page": "頁",
  "break_section_next_page": "節(下一頁起)",
  "break_section_continuous": "節(連續)",
+ "break_section_even": "分節符號(偶數頁)",
+ "break_section_odd": "分節符號(奇數頁)",
  "section_starts_here": "新的節從此處開始(在「版面配置」索引標籤變更紙張)",
  "section_continues_here": "連續的節從此處開始(不換頁)",
  "orient_portrait": "直向",
