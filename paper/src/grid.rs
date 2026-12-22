@@ -3530,6 +3530,26 @@ impl ShapeTextLayout {
         self.lines.len().saturating_sub(1)
     }
 
+    /// The line at the point (`x_mm`, `y_mm`) from the top left corner of the shape: of the lines
+    /// that stand side by side at that height (the cells of a table) the one whose width
+    /// holds `x_mm`, or the nearest one
+    pub fn line_at_point(&self, x_mm: f32, y_mm: f32) -> usize {
+        let k = self.line_at(y_mm);
+        let Some(first) = self.lines.get(k) else { return k };
+        let mut best = (k, f32::MAX);
+        for (j, l) in self.lines.iter().enumerate() {
+            // the same row: the lines whose top is about where the top of the line found is
+            if (l.top_mm - first.top_mm).abs() < first.h_mm / 2.0 {
+                let (a, b) = (l.x_mm, l.x_mm + l.w_mm);
+                let d = if x_mm < a { a - x_mm } else if x_mm > b { x_mm - b } else { 0.0 };
+                if d < best.1 {
+                    best = (j, d);
+                }
+            }
+        }
+        best.0
+    }
+
     /// The rectangles (x, y, width, height, from the top left corner of the shape) of the bytes
     /// `from..to`, one for each line they touch: the selection
     pub fn range_rects(&self, from: usize, to: usize, w: Adv) -> Vec<[f32; 4]> {

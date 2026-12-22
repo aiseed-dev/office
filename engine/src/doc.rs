@@ -2741,6 +2741,23 @@ impl Turn {
     }
 }
 
+/// What reads the inside of a `w:txbxContent` into blocks, with the numbering and the
+/// relationships of the file the document came from. Two readers are never told apart
+#[derive(Clone, Default)]
+pub struct BoxReader(pub Option<std::sync::Arc<dyn Fn(&str) -> Vec<Block> + Send + Sync>>);
+
+impl std::fmt::Debug for BoxReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("BoxReader")
+    }
+}
+
+impl PartialEq for BoxReader {
+    fn eq(&self, _: &BoxReader) -> bool {
+        true
+    }
+}
+
 /// 文書の中身は、段落か表。順序を保つ。
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::large_enum_variant)] // boxing the paragraph would touch every match on Block
@@ -3331,6 +3348,9 @@ pub struct Document {
     /// what the box draws and what is edited. A box whose content is not here
     /// is drawn from [`DocShape`]'s plain text
     pub text_boxes: std::collections::BTreeMap<String, std::sync::Arc<Vec<Block>>>,
+    /// Reads the inside of a `w:txbxContent` as blocks, as the file's reader read the others
+    /// (its numbering and relationships); set by the reader of the file
+    pub box_reader: BoxReader,
     /// Not used any more: the author of a change is held by the change itself
     /// ([`crate::Revision::author`]). Kept so that documents built with the field still compile
     pub track_author: Option<String>,
@@ -4228,6 +4248,21 @@ impl Document {
     }
     pub fn push_para(&mut self, p: Paragraph) {
         self.blocks.push(Block::Para(p));
+    }
+
+    /// Makes [`Self::text_boxes`] agree with the drawings after one was edited: the boxes whose
+    /// content is not there are read, and the ones no drawing holds are dropped. Nothing happens
+    /// for a document with no reader (the boxes of such a document are drawn from their plain text)
+    pub fn sync_text_boxes(&mut self) {
+        let Some(read) = self.box_reader.0.clone() else { return };
+        let sources = self.text_box_sources();
+        self.text_boxes.retain(|k, _| sources.contains(k));
+        for c in sources {
+            if !self.text_boxes.contains_key(&c) {
+                let blocks = read(&c);
+                self.text_boxes.insert(c, std::sync::Arc::new(blocks));
+            }
+        }
     }
 
     /// The inside of every `w:txbxContent` the document's drawings hold, each once: the

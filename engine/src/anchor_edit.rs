@@ -72,6 +72,8 @@ pub struct DrawingEdit {
     pub h_mm: Option<f32>,
     pub text: Option<String>,
     pub wrap: Option<WrapKind>,
+    /// A character or paragraph button pressed on the text of a text box
+    pub format: Option<crate::txbx::BoxFormat>,
 }
 
 fn attr(s: &str, tag: &str, name: &str) -> Option<String> {
@@ -207,6 +209,11 @@ pub fn edited_anchor(a: &str, e: &DrawingEdit) -> String {
     }
     if let Some(t) = &e.text {
         set_text(&mut a, t);
+    }
+    if let Some(f) = &e.format {
+        if let Some(new) = crate::txbx::formatted_text_box(&a, f) {
+            a = new;
+        }
     }
     if let Some(k) = e.wrap {
         set_wrap(&mut a, k);
@@ -461,6 +468,9 @@ impl Document {
                 n += 1;
             }
         });
+        if done && (e.text.is_some() || e.format.is_some()) {
+            self.sync_text_boxes();
+        }
         done
     }
 
@@ -1118,7 +1128,7 @@ mod tests {
         let i = drawing_info(A).expect("info");
         assert_eq!((i.x_mm, i.y_mm, i.w_mm, i.h_mm), (10.0, 0.0, 100.0, 50.0));
         assert_eq!((i.kind, i.text.as_str()), ("text box", "old & text"));
-        let b = edited_anchor(A, &DrawingEdit { x_mm: Some(20.0), y_mm: Some(5.0), w_mm: Some(60.0), h_mm: None, text: Some("new <1>".into()), wrap: None });
+        let b = edited_anchor(A, &DrawingEdit { x_mm: Some(20.0), y_mm: Some(5.0), w_mm: Some(60.0), h_mm: None, text: Some("new <1>".into()), wrap: None, format: None });
         let j = drawing_info(&b).expect("info");
         assert_eq!((j.x_mm, j.y_mm, j.w_mm, j.h_mm), (20.0, 5.0, 60.0, 50.0));
         assert_eq!(j.text, "new <1>");

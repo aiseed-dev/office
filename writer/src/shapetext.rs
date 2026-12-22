@@ -81,7 +81,20 @@ impl Writer {
     /// letter at the caret (the start of the selection). A text box of a file has no such look here
     pub(crate) fn shape_run(&self) -> Option<typeset::Run> {
         if self.box_text {
-            return None;
+            // The look of the letter before the caret (the first letter of the selection)
+            let (lay, _) = self.box_layout()?;
+            let at = self.shape_ed.selection().start;
+            let back = if self.shape_ed.has_selection() { 0 } else { 1 };
+            let mut found = None;
+            for l in &lay.lines {
+                for sg in &l.segs {
+                    if sg.byte0 + back <= at && at < sg.byte0 + sg.text.len() + back {
+                        found = Some(&sg.look);
+                    }
+                }
+            }
+            let look = found.or_else(|| lay.lines.first().and_then(|l| l.segs.first()).map(|s| &s.look))?;
+            return Some(run_of(look));
         }
         let sp = &self.doc.shapes.get(self.shape_text?)?.look;
         let flat = Flat::of(sp);
@@ -94,6 +107,10 @@ impl Writer {
     /// A character button pressed while text is typed in a shape: the look of the selected letters
     /// (all of the text when nothing is selected) changes, in one step of Undo
     pub(crate) fn shape_fmt_apply(&mut self, f: &dyn Fn(&mut typeset::Run)) {
+        if self.box_text {
+            self.box_fmt_apply(f);
+            return;
+        }
         let Some(i) = self.shape_text.filter(|_| !self.box_text) else { return };
         self.checkpoint_always();
         let sel = self.shape_ed.selection();
@@ -136,7 +153,9 @@ impl Writer {
     /// The alignment of the paragraph at the caret
     pub(crate) fn shape_align(&self) -> Option<Align> {
         if self.box_text {
-            return None;
+            let (_, blocks) = self.box_shape()?;
+            let k = box_paragraph_at(&self.shape_ed.text()[..self.shape_ed.cursor().min(self.shape_ed.text().len())]);
+            return box_paragraphs(&blocks).get(k).map(|p| p.align);
         }
         let sp = &self.doc.shapes.get(self.shape_text?)?.look;
         let flat = Flat::of(sp);
@@ -151,6 +170,19 @@ impl Writer {
 
     /// An alignment button: the paragraphs the selection touches (all of them when nothing is selected)
     pub(crate) fn shape_set_align(&mut self, a: Align) {
+        if self.box_text {
+            let word = match a {
+                Align::Center => "center",
+                Align::Right => "right",
+                Align::Justify | Align::Distribute => "both",
+                _ => "left",
+            };
+            let sel = self.shape_ed.selection();
+            let t = self.shape_ed.text().to_string();
+            let (from, to) = (char_at(&t, sel.start), char_at(&t, sel.end));
+            self.box_format(typeset::BoxFormat { from, to, runs: Vec::new(), align: Some(word) });
+            return;
+        }
         let (Some(i), false) = (self.shape_text, self.box_text) else { return };
         self.checkpoint_always();
         let sel = self.shape_ed.selection();
@@ -172,6 +204,127 @@ impl Writer {
         sp.set_paras(flat.paras());
         self.dirty = true;
         self.relayout_keep();
+    }
+}
+
+/// The number of the letter that starts at byte `at` of `t`
+fn char_at(t: &str, at: usize) -> usize {
+    t.char_indices().take_while(|(i, _)| *i < at).count()
+}
+
+/// The paragraph (counted from 0) that ends the text `before`: the number of its line feeds
+fn box_paragraph_at(before: &str) -> usize {
+    before.matches('\n').count()
+}
+
+/// The paragraphs of the blocks of a text box in the order of the file: a table's cells row by
+/// row, the paragraphs of a cell in turn
+fn box_paragraphs(blocks: &[typeset::Block]) -> Vec<&typeset::Paragraph> {
+    let mut v = Vec::new();
+    for b in blocks {
+        match b {
+            typeset::Block::Para(p) => v.push(p),
+            typeset::Block::Table(t) => {
+                for p in t.rows.iter().flatten().flat_map(|c| c.paragraphs.iter()) {
+                    v.push(p);
+                }
+            }
+        }
+    }
+    v
+}
+
+impl Writer {
+    /// A button pressed on the text of a text box of a file: the letters of the selection (the
+    /// word at the caret when nothing is selected) take what the button changes. Only the runs
+    /// and paragraph properties the button changes are written (ECMA-376 17.3.2), in one step
+    /// of Undo
+    pub(crate) fn box_fmt_apply(&mut self, f: &dyn Fn(&mut typeset::Run)) {
+        let Some((lay, text)) = self.box_layout() else { return };
+        let sel = self.shape_ed.selection();
+        let (a, b) = if sel.is_empty() {
+            match crate::fmtscope::eo_word(&text, sel.start) {
+                Some(w) => (w.start, w.end),
+                None => return,
+            }
+        } else {
+            (sel.start, sel.end)
+        };
+        // The looks the letters have now, letter by letter
+        let mut looks: Vec<(usize, &book::RunLook)> = Vec::new();
+        for l in &lay.lines {
+            for sg in &l.segs {
+                if sg.byte0 >= a && sg.byte0 < b {
+                    looks.push((sg.byte0, &sg.look));
+                }
+            }
+        }
+        // Stretches of letters with one look each
+        let mut groups: Vec<(usize, usize, book::RunLook)> = Vec::new();
+        for (at, look) in looks {
+            let end = at + text[at..].chars().next().map_or(1, char::len_utf8);
+            match groups.last_mut() {
+                Some(g) if g.1 == at && g.2 == *look => g.1 = end,
+                _ => groups.push((at, end, look.clone())),
+            }
+        }
+        let mut jobs: Vec<typeset::BoxFormat> = Vec::new();
+        for (s, e, look) in groups {
+            let before = run_of(&look);
+            let mut after = before.clone();
+            f(&mut after);
+            let mut runs = Vec::new();
+            if after.fmt.bold != before.fmt.bold {
+                runs.push(typeset::RunChange::Bold(after.fmt.bold));
+            }
+            if after.fmt.italic != before.fmt.italic {
+                runs.push(typeset::RunChange::Italic(after.fmt.italic));
+            }
+            if after.fmt.underline != before.fmt.underline {
+                runs.push(typeset::RunChange::Underline(after.fmt.underline));
+            }
+            if after.fmt.strike != before.fmt.strike {
+                runs.push(typeset::RunChange::Strike(after.fmt.strike));
+            }
+            if after.size_pt != before.size_pt {
+                if let Some(pt) = after.size_pt {
+                    runs.push(typeset::RunChange::Size(pt));
+                }
+            }
+            if after.font != before.font {
+                if let Some(n) = after.font.clone() {
+                    runs.push(typeset::RunChange::Font(n));
+                }
+            }
+            if after.fmt.color != before.fmt.color {
+                runs.push(typeset::RunChange::Color(after.fmt.color.clone()));
+            }
+            if !runs.is_empty() {
+                jobs.push(typeset::BoxFormat { from: char_at(&text, s), to: char_at(&text, e), runs, align: None });
+            }
+        }
+        if jobs.is_empty() {
+            return;
+        }
+        self.checkpoint_always();
+        for j in jobs {
+            self.box_format_now(j);
+        }
+        self.dirty = true;
+        self.relayout_keep();
+    }
+
+    /// One change of a text box's text, with its own step of Undo
+    fn box_format(&mut self, f: typeset::BoxFormat) {
+        self.checkpoint_always();
+        self.box_format_now(f);
+        self.dirty = true;
+        self.relayout_keep();
+    }
+
+    fn box_format_now(&mut self, f: typeset::BoxFormat) {
+        let Some(i) = self.shape_text else { return };
+        self.doc.edit_drawing(i, &typeset::DrawingEdit { format: Some(f), ..Default::default() });
     }
 }
 
@@ -322,8 +475,36 @@ impl Writer {
             })
             .map(|d| d.look.clone())
             .unwrap_or_default();
+        // The text box of a file whose content the document read is laid out as the body is, and
+        // the editor takes its lines from that layout
+        if let Some((lay, _)) = self.box_layout() {
+            return Some(ShapeTextGeom { rect, lay });
+        }
         let lay = paper::grid::shape_text_layout_with(&look, text, b.w_mm, b.h_mm, 1.0, &*self.shape_adv());
         Some(ShapeTextGeom { rect, lay })
+    }
+
+    /// The drawing of the text box being typed in, as the page draws it, and the blocks of its
+    /// content
+    fn box_shape(&self) -> Option<(&typeset::DocShape, std::sync::Arc<Vec<typeset::Block>>)> {
+        if !self.box_text {
+            return None;
+        }
+        let i = self.shape_text?;
+        let b = self.box_of((paper::BoxKind::Anchor, i))?;
+        let d = self.yosomono.iter().find(|d| {
+            d.page == b.page && (d.x_mm - b.x_mm).abs() < 1.0 && (d.y_mm - b.y_mm).abs() < 1.0 && (d.w_mm - b.w_mm).abs() < 1.0
+        })?;
+        Some((d, d.boxed.clone()?))
+    }
+
+    /// The lines the page draws for the text box being typed in, when they spell the text the
+    /// editor holds
+    fn box_layout(&self) -> Option<(paper::grid::ShapeTextLayout, String)> {
+        let (d, blocks) = self.box_shape()?;
+        let src = self.page_src.as_ref()?;
+        let (lay, text) = paper::text_box_layout(&src.doc, &src.font, d, &blocks)?;
+        (text == self.shape_ed.text()).then_some((lay, text))
     }
 
     /// The look the text being typed is drawn with (a shape's own, or that of the text box's drawing)
@@ -421,7 +602,7 @@ impl Writer {
     /// over the shape
     fn shape_byte_at(&self, x_mm: f32, y_mm: f32) -> Option<usize> {
         let g = self.shape_text_geom()?;
-        let k = g.lay.line_at(y_mm - g.rect[1]);
+        let k = g.lay.line_at_point(x_mm - g.rect[0], y_mm - g.rect[1]);
         Some(g.lay.byte_at(k, x_mm - g.rect[0], &*self.shape_adv()))
     }
 

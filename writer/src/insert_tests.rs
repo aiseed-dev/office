@@ -1164,3 +1164,88 @@ fn the_selected_letters_of_a_shape_take_their_own_look(cx: &mut gpui::TestAppCon
         assert_eq!(this.doc.shapes[0].look.rich().unwrap()[1].align, None);
     });
 }
+
+/// A text box of a file that was read has its content as paragraphs and tables: the caret, the
+/// pointer, the character and alignment buttons and their pressed look work on those, a cell of a
+/// table in the box can be clicked and typed in, only the touched paragraphs are rewritten in the
+/// raw XML (the copy in `mc:Fallback` too), and one Undo takes a button back
+#[gpui::test]
+fn the_buttons_and_the_pointer_work_in_the_paragraphs_and_cells_of_a_text_box(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        let content = concat!(
+            r#"<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>BOXONE</w:t></w:r></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>BOXTWO plain</w:t></w:r></w:p>"#,
+            r#"<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid><w:tr>"#,
+            r#"<w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>CELLA</w:t></w:r></w:p></w:tc>"#,
+            r#"<w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>CELLB</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#
+        );
+        let anchor = format!(
+            concat!(
+                r#"<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>"#,
+                r#"<wp:positionH relativeFrom="column"><wp:posOffset>1800000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>100000</wp:posOffset></wp:positionV>"#,
+                r#"<wp:extent cx="2400000" cy="1500000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="7" name="Text Box 7"/>"#,
+                r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2400000" cy="1500000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr>"#,
+                r#"<wps:txbx><w:txbxContent>{c}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>"#,
+                r#"<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>{c}</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent>"#
+            ),
+            c = content
+        );
+        if let Some(typeset::Block::Para(p)) = this.doc.blocks.first_mut() {
+            p.anchors.push(anchor);
+        }
+        // read as a file is: the blocks of the box come from the file's reader
+        let mut buf = std::io::Cursor::new(Vec::new());
+        ooxml::write(&this.doc, &mut buf).expect("docx not written");
+        this.doc = ooxml::read(std::io::Cursor::new(buf.into_inner())).expect("docx not read").0;
+        this.lay();
+        assert!(!this.doc.text_boxes.is_empty(), "the file's reader kept no blocks of the box");
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        this.enter(&ui::Enter, window, cx);
+        assert!(this.shape_text.is_some() && this.box_text, "the box is not being typed in");
+        let g = this.shape_text_geom().expect("no lines for the box");
+        // the lines are those of the paragraphs and of the cells, one line for each
+        let texts: Vec<String> = g.lay.lines.iter().map(|l| l.text.clone()).collect();
+        assert_eq!(texts, ["BOXONE", "BOXTWO plain", "CELLA", "CELLB"], "{texts:?}");
+        assert!(g.lay.lines[3].x_mm > g.lay.lines[2].x_mm + 10.0, "the cells are not side by side");
+        // a press on a cell puts the caret in it, and typing goes there
+        let [rx, ry, _, _] = g.rect;
+        let l = &g.lay.lines[3];
+        this.shape_text_point(rx + l.x_mm + 0.5, ry + l.base_mm - 1.0, false, true);
+        assert_eq!(this.shape_ed.cursor(), this.shape_ed.text().find("CELLB").unwrap(), "{}", this.shape_ed.cursor());
+        this.replace_text_in_range(None, "x", window, cx);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert_eq!(typeset::text_box_lines(&a).unwrap(), ["BOXONE", "BOXTWO plain", "CELLA", "xCELLB"], "{a}");
+        let new_lines: Vec<String> = this.shape_text_geom().unwrap().lay.lines.iter().map(|l| l.text.clone()).collect();
+        assert_eq!(new_lines[3], "xCELLB", "the page did not take the typing: {new_lines:?}");
+        // the caret in the bold paragraph: bold looks pressed; in the plain one it does not
+        this.shape_ed.move_to(3, false);
+        assert!(this.look_pressed("bold"), "bold is not pressed in a bold run");
+        let at = this.shape_ed.text().find("plain").unwrap();
+        this.shape_ed.move_to(at + 2, false);
+        assert!(!this.look_pressed("bold"));
+        assert!(this.look_pressed("align-center"), "the centred paragraph does not show centred");
+        // bold on the selected word "plain" only
+        this.shape_ed.move_to(at, false);
+        this.shape_ed.move_to(at + 5, true);
+        let steps = this.undo_stack.len();
+        this.fmt_apply(&|r| r.fmt.bold = true);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert!(a.contains(r#"<w:rPr><w:b/><w:bCs/></w:rPr><w:t xml:space="preserve">plain</w:t>"#), "{a}");
+        assert!(a.contains(r#"<w:t xml:space="preserve">BOXTWO </w:t>"#), "{a}");
+        assert_eq!(a.matches("<w:bCs/>").count(), 2, "the copy for older readers does not follow: {a}");
+        assert_eq!(this.undo_stack.len(), steps + 1, "a button is one step of Undo");
+        // right alignment on the paragraph of the caret
+        this.shape_set_align(Align::Right);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert!(a.contains(r#"<w:jc w:val="right"/>"#) && !a.contains(r#"w:val="center""#), "{a}");
+        // the save holds the same, and nothing else of the box changed
+        let xml = ooxml::write_document_xml(&this.doc_for_save(None));
+        assert!(xml.contains("xCELLB") && xml.contains(r#"<w:tbl>"#) && xml.contains(r#"w:w="1500""#), "{xml}");
+        this.cancel_now(cx);
+        this.undo(&ui::Undo, window, cx);
+        this.undo(&ui::Undo, window, cx);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert!(!a.contains(r#"w:val="right""#) && !a.contains("<w:bCs/>") && a.contains(r#"w:val="center""#), "undo: {a}");
+    });
+}

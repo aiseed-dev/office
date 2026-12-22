@@ -615,6 +615,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 h_mm: o.num("h_mm").map(|v| v as f32),
                 text: o.str("text"),
                 wrap: None,
+                format: None,
             };
             drawing_step(w, |w| w.doc.edit_drawing(index as usize, &e), index)
         }

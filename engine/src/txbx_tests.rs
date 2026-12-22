@@ -75,3 +75,50 @@ fn text_with_markup_characters_is_escaped() {
     assert!(b.contains("a &lt; b &amp; c"), "{b}");
     assert_eq!(text_box_lines(&b).unwrap()[0], "a < b & c");
 }
+
+fn format(a: &str, from: usize, to: usize, runs: Vec<RunChange>, align: Option<&'static str>) -> String {
+    edited_anchor(a, &DrawingEdit { format: Some(BoxFormat { from, to, runs, align }), ..Default::default() })
+}
+
+use crate::txbx::{BoxFormat, RunChange};
+
+/// A button on part of a run cuts the run in three and changes the middle one; what the run says
+/// besides the change (here the colour) stays, in Word's order (ECMA-376 17.3.2.28)
+#[test]
+fn a_character_button_cuts_the_run_and_keeps_the_other_properties() {
+    let a = anchor();
+    // "BOXTWO bold red" is the second line: it starts at 13; "bold" is 20..24
+    let b = format(&a, 20, 24, vec![RunChange::Italic(true), RunChange::Size(14.0)], None);
+    assert_eq!(text_box_lines(&b).unwrap(), ["BOXONE first", "BOXTWO bold red", "c1", "BOXTHREE"], "{b}");
+    assert!(b.contains(r#"<w:r><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">BOXTWO </w:t></w:r>"#), "{b}");
+    assert!(
+        b.contains(r#"<w:r><w:rPr><w:b/><w:i/><w:iCs/><w:color w:val="FF0000"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr><w:t xml:space="preserve">bold</w:t></w:r>"#),
+        "{b}"
+    );
+    assert!(b.contains(r#"<w:t xml:space="preserve"> red</w:t>"#), "{b}");
+    // the copy for older readers has the same content
+    assert_eq!(b.matches(r#"<w:sz w:val="28"/>"#).count(), 2, "{b}");
+}
+
+/// Size goes after the colour, as Word writes it
+#[test]
+fn a_new_run_property_goes_where_word_puts_it() {
+    let a = anchor();
+    let b = format(&a, 13, 28, vec![RunChange::Size(20.0), RunChange::Underline(true)], None);
+    assert!(b.contains(r#"<w:b/><w:color w:val="FF0000"/><w:sz w:val="40"/><w:szCs w:val="40"/><w:u w:val="single"/></w:rPr>"#), "{b}");
+}
+
+/// A paragraph button sets `w:jc` where the schema puts it, in each paragraph the range touches,
+/// a cell's paragraph too, and nothing else changes (17.3.1.13)
+#[test]
+fn an_alignment_button_sets_w_jc_in_the_paragraphs_it_touches() {
+    let a = anchor();
+    // the caret in "c1" (the third line): from = to = 29
+    let b = format(&a, 29, 29, Vec::new(), Some("right"));
+    assert!(b.contains(r#"<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>c1</w:t></w:r></w:p>"#), "{b}");
+    assert_eq!(b.matches(r#"w:val="right""#).count(), 2, "{b}");
+    // a paragraph that has a `w:jc` has it changed, and the others are left alone
+    let c = format(&a, 13, 20, Vec::new(), Some("left"));
+    assert!(c.contains(r#"<w:pPr><w:jc w:val="left"/></w:pPr>"#) && !c.contains(r#"w:val="center""#), "{c}");
+    assert!(c.contains("<w:t>BOXTHREE</w:t>"), "{c}");
+}

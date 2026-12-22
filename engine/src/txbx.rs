@@ -134,7 +134,7 @@ fn text_of_pieces(s: &str) -> String {
             continue;
         }
         let Some(gt) = after.find('>') else { break };
-        if after.as_bytes()[gt - 1] == b'/' {
+        if gt > 0 && after.as_bytes()[gt - 1] == b'/' {
             rest = &after[gt..];
             continue;
         }
@@ -397,6 +397,353 @@ pub fn edited_text_box(a: &str, lines: &[String]) -> Option<String> {
     // the copy first (it stands behind), so the first range stays where it is
     if let Some(f) = out[r.end..].find("<mc:Fallback>").map(|k| k + r.end) {
         if let Some(fr) = content_range(&out, f) {
+            out.replace_range(fr, &new);
+        }
+    }
+    out.replace_range(r, &new);
+    Some(out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Formatting the text of a box in the raw XML
+// ---------------------------------------------------------------------------------------------
+
+/// A change of the look of letters of a text box: what a character button does
+/// (ECMA-376 17.3.2: `w:b`, `w:i`, `w:u`, `w:strike`, `w:sz`, `w:rFonts`, `w:color`)
+#[derive(Debug, Clone, PartialEq)]
+pub enum RunChange {
+    Bold(bool),
+    Italic(bool),
+    Underline(bool),
+    Strike(bool),
+    /// The size in points (`w:sz` counts half points, 17.3.2.38)
+    Size(f32),
+    Font(String),
+    /// `RRGGBB`, or `None` for automatic
+    Color(Option<String>),
+}
+
+/// What a button does to the text of a box: the letters `from..to` (characters of the lines
+/// joined with a line feed, as [`text_box_lines`] gives them) take the changes, and the paragraphs
+/// they touch take `align` (`left`, `center`, `right` or `both`, 17.18.44)
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BoxFormat {
+    pub from: usize,
+    pub to: usize,
+    pub runs: Vec<RunChange>,
+    pub align: Option<&'static str>,
+}
+
+/// The order Word writes run properties in (17.3.2.28); `EG_RPrBase` is a choice, so the order is
+/// Word's habit and not a rule
+const RPR_ORDER: &[&str] = &[
+    "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike", "outline", "shadow",
+    "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing", "w", "kern",
+    "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs",
+    "em", "lang", "eastAsianLayout", "specVanish", "oMath",
+];
+
+/// The order of the children of `w:pPr` (17.3.1.26: `CT_PPrBase`, then `rPr`, `sectPr`,
+/// `pPrChange`); it is a sequence, so a new child goes where the schema puts it
+const PPR_ORDER: &[&str] = &[
+    "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr",
+    "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap",
+    "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd", "snapToGrid",
+    "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc", "textDirection",
+    "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange",
+];
+
+/// The children of a property element (`<w:rPr>…</w:rPr>`) as (local name, raw text); `None` when
+/// it cannot be taken apart
+fn property_children(props: &str, tag: &str) -> Option<Vec<(String, String)>> {
+    let open = format!("<w:{tag}>");
+    if props.is_empty() || props == format!("<w:{tag}/>") {
+        return Some(Vec::new());
+    }
+    let inner = props.strip_prefix(&open)?.strip_suffix(&format!("</w:{tag}>"))?;
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < inner.len() {
+        let rest = &inner[at..];
+        if !rest.starts_with('<') {
+            return None;
+        }
+        let gt = rest.find('>')?;
+        let head = &rest[1..gt];
+        let name = head.split(|c: char| c.is_whitespace() || c == '/').next()?.to_string();
+        let end = if head.ends_with('/') {
+            gt + 1
+        } else {
+            let close = format!("</{name}>");
+            rest.find(&close)? + close.len()
+        };
+        out.push((name.strip_prefix("w:").unwrap_or(&name).to_string(), rest[..end].to_string()));
+        at += end;
+    }
+    Some(out)
+}
+
+/// `children` made into `<w:{tag}>…</w:{tag}>`
+fn property_xml(tag: &str, children: &[(String, String)]) -> String {
+    if children.is_empty() {
+        return String::new();
+    }
+    format!("<w:{tag}>{}</w:{tag}>", children.iter().map(|c| c.1.as_str()).collect::<String>())
+}
+
+/// `children` with the elements named in `names` taken out and `new` (name, text) put where the
+/// `order` puts it
+fn put_property(children: &mut Vec<(String, String)>, names: &[&str], new: Vec<(String, String)>, order: &[&str]) {
+    children.retain(|c| !names.contains(&c.0.as_str()));
+    for n in new {
+        let rank = |s: &str| order.iter().position(|o| *o == s).unwrap_or(usize::MAX);
+        let r = rank(&n.0);
+        let at = children.iter().position(|c| rank(&c.0) != usize::MAX && rank(&c.0) > r).unwrap_or(children.len());
+        children.insert(at, n);
+    }
+}
+
+fn run_properties_changed(rpr: &str, ch: &RunChange) -> String {
+    let Some(mut kids) = property_children(rpr, "rPr") else { return rpr.to_string() };
+    let el = |n: &str, x: String| (n.to_string(), x);
+    let onoff = |n: &str, on: bool| el(n, if on { format!("<w:{n}/>") } else { format!(r#"<w:{n} w:val="0"/>"#) });
+    match ch {
+        RunChange::Bold(on) => put_property(&mut kids, &["b", "bCs"], vec![onoff("b", *on), onoff("bCs", *on)], RPR_ORDER),
+        RunChange::Italic(on) => put_property(&mut kids, &["i", "iCs"], vec![onoff("i", *on), onoff("iCs", *on)], RPR_ORDER),
+        RunChange::Strike(on) => put_property(&mut kids, &["strike"], vec![onoff("strike", *on)], RPR_ORDER),
+        RunChange::Underline(on) => put_property(
+            &mut kids,
+            &["u"],
+            vec![el("u", format!(r#"<w:u w:val="{}"/>"#, if *on { "single" } else { "none" }))],
+            RPR_ORDER,
+        ),
+        RunChange::Size(pt) => {
+            let half = (pt * 2.0).round() as i32;
+            put_property(
+                &mut kids,
+                &["sz", "szCs"],
+                vec![el("sz", format!(r#"<w:sz w:val="{half}"/>"#)), el("szCs", format!(r#"<w:szCs w:val="{half}"/>"#))],
+                RPR_ORDER,
+            );
+        }
+        RunChange::Font(f) => {
+            let f = escape(f).replace('"', "&quot;");
+            put_property(
+                &mut kids,
+                &["rFonts"],
+                vec![el("rFonts", format!(r#"<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>"#))],
+                RPR_ORDER,
+            );
+        }
+        RunChange::Color(c) => put_property(
+            &mut kids,
+            &["color"],
+            vec![el("color", format!(r#"<w:color w:val="{}"/>"#, c.as_deref().unwrap_or("auto")))],
+            RPR_ORDER,
+        ),
+    }
+    property_xml("rPr", &kids)
+}
+
+/// `ppr` (`<w:pPr>…</w:pPr>` or empty) with `w:jc` set to `align`
+fn paragraph_properties_aligned(ppr: &str, align: &str) -> String {
+    let Some(mut kids) = property_children(ppr, "pPr") else { return ppr.to_string() };
+    put_property(&mut kids, &["jc"], vec![("jc".into(), format!(r#"<w:jc w:val="{align}"/>"#))], PPR_ORDER);
+    property_xml("pPr", &kids)
+}
+
+/// A paragraph's pieces: text between runs is kept as it is
+enum Piece {
+    Raw(String),
+    Run { open: String, rpr: String, rest: String, text: String, plain: bool },
+}
+
+/// The paragraph `p` (without its pPr) cut into runs and what lies between them
+fn pieces_of(inner: &str) -> Vec<Piece> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    let mut raw_from = 0;
+    while at < inner.len() {
+        let rest = &inner[at..];
+        let is_run = rest.starts_with("<w:r>") || rest.starts_with("<w:r ");
+        if !is_run {
+            at += rest.chars().next().map_or(1, char::len_utf8);
+            continue;
+        }
+        // the end of the run: runs of a text box nested in it are counted
+        let mut depth = 0usize;
+        let mut p = at;
+        let mut end = None;
+        while p < inner.len() {
+            let r = &inner[p..];
+            let o = r.find("<w:r").and_then(|k| matches!(r.as_bytes().get(k + 4), Some(b'>') | Some(b' ')).then_some(k));
+            let c = r.find("</w:r>");
+            match (o, c) {
+                (Some(o), Some(c)) if o < c => {
+                    depth += 1;
+                    p += o + 4;
+                }
+                (_, Some(c)) => {
+                    depth -= 1;
+                    p += c + 6;
+                    if depth == 0 {
+                        end = Some(p);
+                        break;
+                    }
+                }
+                (Some(o), None) => {
+                    depth += 1;
+                    p += o + 4;
+                }
+                _ => break,
+            }
+        }
+        let Some(end) = end else { break };
+        if raw_from < at {
+            out.push(Piece::Raw(inner[raw_from..at].to_string()));
+        }
+        let whole = &inner[at..end];
+        let gt = whole.find('>').unwrap_or(0);
+        let open = whole[..gt + 1].to_string();
+        let body = &whole[gt + 1..whole.len() - 6];
+        let (rpr, after) = if body.starts_with("<w:rPr>") {
+            match body.find("</w:rPr>") {
+                Some(k) => (body[..k + 8].to_string(), &body[k + 8..]),
+                None => (String::new(), body),
+            }
+        } else if body.starts_with("<w:rPr/>") {
+            (String::new(), &body[8..])
+        } else {
+            (String::new(), body)
+        };
+        let mut plain = true;
+        let mut b = after;
+        while !b.is_empty() {
+            if b.starts_with("<w:t>") || b.starts_with("<w:t ") {
+                match b.find("</w:t>") {
+                    Some(l) => b = &b[l + 6..],
+                    None => {
+                        plain = false;
+                        break;
+                    }
+                }
+            } else if b.starts_with("<w:tab/>") {
+                b = &b[8..];
+            } else {
+                plain = false;
+                break;
+            }
+        }
+        out.push(Piece::Run { open, rpr, rest: after.to_string(), text: text_of_pieces(after), plain });
+        at = end;
+        raw_from = end;
+    }
+    if raw_from < inner.len() {
+        out.push(Piece::Raw(inner[raw_from..].to_string()));
+    }
+    out
+}
+
+/// The paragraph `p` with the letters `from..to` of its text (characters) changed, and its
+/// alignment when `align` is given and the paragraph is touched
+fn format_para(p: &str, from: usize, to: usize, changes: &[RunChange], align: Option<&str>, touched: bool) -> String {
+    let gt = p.find('>').unwrap_or(0);
+    if p.as_bytes().get(gt.wrapping_sub(1)) == Some(&b'/') {
+        return p.to_string();
+    }
+    let open = &p[..gt + 1];
+    let mut inner = &p[gt + 1..p.len() - "</w:p>".len()];
+    let mut ppr = String::new();
+    if inner.starts_with("<w:pPr>") {
+        if let Some(e) = inner.find("</w:pPr>") {
+            ppr = inner[..e + 8].to_string();
+            inner = &inner[e + 8..];
+        }
+    } else if inner.starts_with("<w:pPr/>") {
+        inner = &inner[8..];
+    }
+    if let (Some(a), true) = (align, touched) {
+        ppr = paragraph_properties_aligned(&ppr, a);
+    }
+    let mut out = String::new();
+    let mut at = 0usize;
+    for piece in pieces_of(inner) {
+        match piece {
+            Piece::Raw(s) => out.push_str(&s),
+            Piece::Run { open, rpr, rest, text, plain } => {
+                let n = text.chars().count();
+                let (a, b) = (at, at + n);
+                at = b;
+                let (s, e) = (from.max(a), to.min(b));
+                let apply = |rpr: &str| changes.iter().fold(rpr.to_string(), |x, c| run_properties_changed(&x, c));
+                let whole = |rpr: &str, rest: &str| format!("{open}{rpr}{rest}</w:r>");
+                if s >= e || changes.is_empty() {
+                    out.push_str(&whole(&rpr, &rest));
+                } else if s == a && e == b {
+                    out.push_str(&whole(&apply(&rpr), &rest));
+                } else if !plain {
+                    out.push_str(&whole(&rpr, &rest));
+                } else {
+                    let cs: Vec<char> = text.chars().collect();
+                    let piece = |t: &[char], rpr: &str| {
+                        if t.is_empty() {
+                            String::new()
+                        } else {
+                            run_xml(&Run { open: open.clone(), rpr: rpr.to_string(), text: t.iter().collect() })
+                        }
+                    };
+                    out.push_str(&piece(&cs[..s - a], &rpr));
+                    out.push_str(&piece(&cs[s - a..e - a], &apply(&rpr)));
+                    out.push_str(&piece(&cs[e - a..], &rpr));
+                }
+            }
+        }
+    }
+    format!("{open}{ppr}{out}</w:p>")
+}
+
+/// The content of a box with `f` done to the letters it names
+fn formatted_content(c: &str, f: &BoxFormat) -> String {
+    let spans = paragraph_spans(c);
+    let mut start = 0usize;
+    let mut edits: Vec<(Range<usize>, String)> = Vec::new();
+    for s in spans {
+        let text = para_line(&c[s.clone()]);
+        let n = text.chars().count();
+        let (a, b) = (start, start + n);
+        start = b + 1;
+        // a paragraph is touched when the range reaches into it (a caret in it, or its end)
+        let touched = f.from <= b && f.to >= a;
+        if !touched {
+            continue;
+        }
+        let new = format_para(
+            &c[s.clone()],
+            f.from.saturating_sub(a),
+            f.to.saturating_sub(a).min(n),
+            &f.runs,
+            f.align,
+            true,
+        );
+        if new != c[s.clone()] {
+            edits.push((s, new));
+        }
+    }
+    let mut out = c.to_string();
+    for (r, s) in edits.into_iter().rev() {
+        out.replace_range(r, &s);
+    }
+    out
+}
+
+/// The anchor with `f` done to its text box, in the drawing and in the copy for older readers.
+/// `None` when the anchor has no text box
+pub fn formatted_text_box(a: &str, f: &BoxFormat) -> Option<String> {
+    let r = content_range(a, 0)?;
+    let new = formatted_content(&a[r.clone()], f);
+    let mut out = a.to_string();
+    if let Some(fb) = out[r.end..].find("<mc:Fallback>").map(|k| k + r.end) {
+        if let Some(fr) = content_range(&out, fb) {
             out.replace_range(fr, &new);
         }
     }

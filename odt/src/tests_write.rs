@@ -2144,7 +2144,7 @@ fn a_shape_that_is_not_edited_is_written_as_the_file_had_it() {
 fn a_shape_that_is_moved_resized_or_given_new_text_is_written_from_the_model() {
     let mut d = built(MOVABLE, MOVABLE_STYLES, "");
     assert_eq!(d.drawings().len(), 2);
-    let e = typeset::DrawingEdit { x_mm: Some(50.0), y_mm: Some(70.0), w_mm: Some(60.0), h_mm: Some(15.0), text: Some("new words".into()), wrap: None };
+    let e = typeset::DrawingEdit { x_mm: Some(50.0), y_mm: Some(70.0), w_mm: Some(60.0), h_mm: Some(15.0), text: Some("new words".into()), wrap: None, format: None };
     assert!(d.edit_drawing(0, &e));
     let (b, bytes) = again(&d);
     let c = part(&bytes, "content.xml");

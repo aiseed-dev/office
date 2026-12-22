@@ -6144,6 +6144,146 @@ fn hf_pictures(
     }
 }
 
+/// The content of a text box laid out at the inner width of the box (ECMA-376 21.1.2.1.1), and
+/// how far down the text starts in the text area (0 for the top, half the room left for the
+/// middle, all of it for the bottom: `a:bodyPr/@anchor`)
+fn text_box_laid(
+    d: &typeset::Document,
+    m: &typeset::Metrics,
+    base_pt: f32,
+    sh: &typeset::DocShape,
+    blocks: &[typeset::Block],
+    num: &str,
+    tot: usize,
+) -> (typeset::Sheet, f32) {
+    let (il, ir, it, ib) = sh.look.text_fmt.ins_mm;
+    let inner_w = (sh.w_mm - il - ir).max(1.0);
+    let laid = typeset::layout_text_box(blocks, m, inner_w, base_pt, Some(d), num, &tot.to_string());
+    // The room the lines need, from the top of the area to the foot of the lowest line
+    let used = laid
+        .lines
+        .iter()
+        .map(|l| l.y_mm + foot_mm(&laid, l))
+        .fold(0.0f32, f32::max)
+        + typeset::BASE_UP_MM;
+    let room = (sh.h_mm - it - ib).max(0.0);
+    let down = match sh.look.text_fmt.anchor {
+        book::TextAnchor::Top => 0.0,
+        book::TextAnchor::Middle => ((room - used) / 2.0).max(0.0),
+        book::TextAnchor::Bottom => (room - used).max(0.0),
+    };
+    (laid, down)
+}
+
+/// **The lines of the text of a text box as the editor needs them**: the same lines the page
+/// draws ([`text_box_parts`]), as a [`grid::ShapeTextLayout`] with a piece for each letter, in mm
+/// from the top left corner of the box, and the text they spell: the paragraphs of the box, the
+/// paragraphs of the cells of its tables included, in the order of the file, one line feed
+/// between two. A line whose place in that text is not found is left out
+pub fn text_box_layout(
+    d: &typeset::Document,
+    font: &[u8],
+    sh: &typeset::DocShape,
+    blocks: &[typeset::Block],
+) -> Option<(grid::ShapeTextLayout, String)> {
+    let run_fonts = hf_measure_fonts(d);
+    let m = typeset::Metrics::with_fonts(font, &run_fonts).ok()?;
+    let base_pt = d.style_pt(None).unwrap_or(d.base_pt());
+    let (laid, down) = text_box_laid(d, &m, base_pt, sh, blocks, "1", 1);
+    let (il, _ir, it, _ib) = sh.look.text_fmt.ins_mm;
+    // Where each paragraph starts in the text: the paragraphs of the body part (by their place in
+    // the text of the paragraphs that stand outside tables) and the cells (table, row, column)
+    let mut text = String::new();
+    let mut body_starts: Vec<(usize, usize)> = Vec::new();
+    let mut cell_starts: std::collections::HashMap<(usize, usize, usize), usize> = Default::default();
+    let mut body_at = 0usize;
+    let mut tables = 0usize;
+    let mut first = true;
+    for b in blocks {
+        match b {
+            typeset::Block::Para(p) => {
+                if !first {
+                    text.push('\n');
+                }
+                first = false;
+                let at = text.len();
+                for r in &p.runs {
+                    text.push_str(&r.text);
+                }
+                body_starts.push((body_at, at));
+                body_at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
+            }
+            typeset::Block::Table(t) => {
+                for (ri, row) in t.rows.iter().enumerate() {
+                    for (ci, cell) in row.iter().enumerate() {
+                        let mut start = None;
+                        for p in &cell.paragraphs {
+                            if !first {
+                                text.push('\n');
+                            }
+                            first = false;
+                            start.get_or_insert(text.len());
+                            for r in &p.runs {
+                                text.push_str(&r.text);
+                            }
+                        }
+                        if let Some(st) = start {
+                            cell_starts.insert((tables, ri, ci), st);
+                        }
+                    }
+                }
+                tables += 1;
+            }
+        }
+    }
+    let mut lines = Vec::new();
+    for l in &laid.lines {
+        let flat0 = match l.cell {
+            Some(k) => cell_starts.get(&k).map(|s| s + l.byte0),
+            None => body_starts.iter().rev().find(|(b, _)| *b <= l.byte0).map(|(b, f)| f + (l.byte0 - b)),
+        };
+        let Some(flat0) = flat0 else { continue };
+        let body = l.body_cells();
+        let Some(base_off) = body.iter().map(|c| c.off).min() else { continue };
+        let base = it + down + typeset::BASE_UP_MM + l.y_mm + l.dip_mm;
+        let pt = body.iter().map(|c| c.size_pt).fold(0.0f32, f32::max);
+        let em = pt * 25.4 / 72.0;
+        let mut segs = Vec::new();
+        let mut line_text = String::new();
+        for c in body {
+            let at = flat0 + (c.off - base_off);
+            let mut look = book::RunLook {
+                bold: c.fmt.bold,
+                italic: c.fmt.italic,
+                underline: c.fmt.underline,
+                strike: c.fmt.strike,
+                size_pt: c.size_pt,
+                color: c.fmt.color.clone(),
+                font: c.font.clone(),
+                sup: false,
+                sub: false,
+            };
+            look.sup = c.fmt.superscript;
+            look.sub = c.fmt.subscript;
+            line_text.push(c.ch);
+            segs.push(grid::ShapeTextSeg { byte0: at, text: c.ch.to_string(), x_mm: il + c.x_mm, w_mm: c.w_mm, look });
+        }
+        let Some(first_seg) = segs.first() else { continue };
+        lines.push(grid::ShapeTextLine {
+            byte0: flat0,
+            text: line_text,
+            x_mm: first_seg.x_mm,
+            base_mm: base,
+            w_mm: segs.iter().map(|s| s.w_mm).sum(),
+            top_mm: base - em * 0.9,
+            h_mm: em * 1.25,
+            segs,
+        });
+    }
+    let pt = d.base_pt();
+    Some((grid::ShapeTextLayout { lines, line_mm: pt * 25.4 / 72.0 * 1.25, pt }, text))
+}
+
 /// **A text box of a file laid out and put in its place on its page**: the lines (x from the
 /// left margin, y from the top of the paper, as a header's lines are) and the sheet of what
 /// the cells of its tables draw. The text area is the box less the insets of
@@ -6161,22 +6301,8 @@ fn text_box_parts(
     tot: usize,
     left_mm: f32,
 ) -> (typeset::Sheet, Vec<typeset::Line>) {
-    let (il, ir, it, ib) = sh.look.text_fmt.ins_mm;
-    let inner_w = (sh.w_mm - il - ir).max(1.0);
-    let laid = typeset::layout_text_box(blocks, m, inner_w, base_pt, Some(d), num, &tot.to_string());
-    // The room the lines need, from the top of the area to the foot of the lowest line
-    let used = laid
-        .lines
-        .iter()
-        .map(|l| l.y_mm + foot_mm(&laid, l))
-        .fold(0.0f32, f32::max)
-        + typeset::BASE_UP_MM;
-    let room = (sh.h_mm - it - ib).max(0.0);
-    let down = match sh.look.text_fmt.anchor {
-        book::TextAnchor::Top => 0.0,
-        book::TextAnchor::Middle => ((room - used) / 2.0).max(0.0),
-        book::TextAnchor::Bottom => (room - used).max(0.0),
-    };
+    let (il, _ir, it, _ib) = sh.look.text_fmt.ins_mm;
+    let (laid, down) = text_box_laid(d, m, base_pt, sh, blocks, num, tot);
     let (dx, dy) = (sh.x_mm + il - left_mm, sh.y_mm + it + down + typeset::BASE_UP_MM);
     let mut s = typeset::sheet_moved(laid, dx, dy);
     let bottom = sh.y_mm + sh.h_mm;

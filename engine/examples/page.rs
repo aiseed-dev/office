@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "禁則の検査: あいうえおかきくけこ、さしすせそ。「たちつてと」と\
                  (なにぬねの)!? 数字 2026 年 8 月 2 日、単位 25.4mm/72pt。".into(),
                 size_pt: Some(10.5) }] }),
-        ], text_boxes: Default::default() };
+        ], text_boxes: Default::default(), box_reader: Default::default() };
 
     let frame = Frame { measure_mm: 210.0 - 2.0 * MARGIN, line_height_mm: 6.4, y0_mm: 24.0};
     let sheet = layout(&doc, &m, &frame);

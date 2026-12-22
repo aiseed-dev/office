@@ -1108,10 +1108,12 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     {
         let head = xml.find('>').map(|e| &xml[..e + 1]).unwrap_or("");
         let decls = head.find(char::is_whitespace).map(|i| &head[i..head.len() - 1]).unwrap_or("").trim_end_matches('/');
-        for c in doc.text_box_sources() {
-            let blocks = text_box_blocks(&c, decls, &media, &cmap, &targets, &shirushi, &sagari);
-            doc.text_boxes.insert(c, std::sync::Arc::new(blocks));
-        }
+        let (decls, media_c, cmap_c, targets_c, shirushi_c, sagari_c) =
+            (decls.to_string(), media.clone(), cmap.clone(), targets.clone(), shirushi.clone(), sagari.clone());
+        doc.box_reader = typeset::BoxReader(Some(std::sync::Arc::new(move |c: &str| {
+            text_box_blocks(c, &decls, &media_c, &cmap_c, &targets_c, &shirushi_c, &sagari_c)
+        })));
+        doc.sync_text_boxes();
     }
     // A VBA project is never run, and a save does not write it
     {
