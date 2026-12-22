@@ -5091,6 +5091,132 @@ pub fn run_at_in<'a>(paras: impl IntoIterator<Item = &'a Paragraph>, pos: usize)
     None
 }
 
+/// A piece of text copied with its looks: the paragraphs it touches, cut to the copied part,
+/// with their runs (links, sizes, fonts) and the paragraph format. Pictures, comments,
+/// bookmarks and fields belong to a place and are not carried.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Fragment {
+    pub paras: Vec<Paragraph>,
+    /// The copy began at the start of its first paragraph
+    pub starts_at_head: bool,
+    /// The copy ended at the end of its last paragraph
+    pub ends_at_tail: bool,
+}
+
+impl Fragment {
+    /// The text of the piece, paragraphs joined by a line feed (what goes on the clipboard)
+    pub fn text(&self) -> String {
+        paras_text(&self.paras)
+    }
+}
+
+/// Cuts the bytes `range` (paragraphs joined by a line feed) out of `paras` as a [`Fragment`]
+pub fn fragment_in<'a>(paras: impl IntoIterator<Item = &'a Paragraph>, range: std::ops::Range<usize>) -> Fragment {
+    let mut out = Fragment::default();
+    let mut at = 0usize;
+    for p in paras {
+        let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+        let (ps, pe) = (at, at + len);
+        at = pe + 1;
+        if pe < range.start || ps > range.end {
+            continue;
+        }
+        let ls = range.start.saturating_sub(ps).min(len);
+        let le = range.end.saturating_sub(ps).min(len);
+        let (_, rest) = split_runs(&p.runs, ls);
+        let (mut mid, _) = split_runs(&rest, le - ls);
+        normalize_runs(&mut mid);
+        let mut q = p.clone();
+        q.runs = mid;
+        q.anchors = Vec::new();
+        q.images = Vec::new();
+        q.images_new = Vec::new();
+        q.comments = Vec::new();
+        q.bookmarks = Vec::new();
+        q.fields = Vec::new();
+        q.rev.deleted = Vec::new();
+        q.rev.mark = Vec::new();
+        q.sect = None;
+        q.nested = None;
+        if out.paras.is_empty() {
+            out.starts_at_head = ls == 0;
+        }
+        out.ends_at_tail = le == len;
+        out.paras.push(q);
+    }
+    out
+}
+
+/// Puts the looks of `frag` over text that was pasted at the byte `at` of `paras` (the text
+/// must be the characters of the fragment; a paragraph that differs is left as it is). The
+/// paragraph format goes to the paragraphs that the paste started: not the first, which
+/// goes on in the paragraph it was pasted into, unless that was empty (`into_empty`) and the
+/// copy began at the start of its paragraph; and not the last when the copy ended inside one.
+pub fn paste_fragment_in(paras: &mut [&mut Paragraph], at: usize, frag: &Fragment, into_empty: bool) {
+    let mut starts = Vec::with_capacity(paras.len());
+    let mut a = 0usize;
+    for p in paras.iter() {
+        starts.push(a);
+        a += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
+    }
+    let n = frag.paras.len();
+    let mut pos = at;
+    for (k, fp) in frag.paras.iter().enumerate() {
+        let flen: usize = fp.runs.iter().map(|r| r.text.len()).sum();
+        let Some(i) = starts.iter().rposition(|s| *s <= pos) else { break };
+        let off = pos - starts[i];
+        let dp = &mut *paras[i];
+        let dlen: usize = dp.runs.iter().map(|r| r.text.len()).sum();
+        if off + flen > dlen {
+            break;
+        }
+        let (left, rest) = split_runs(&dp.runs, off);
+        let (mid, right) = split_runs(&rest, flen);
+        let mid_text: String = mid.iter().map(|r| r.text.as_str()).collect();
+        let frag_text: String = fp.runs.iter().map(|r| r.text.as_str()).collect();
+        if mid_text != frag_text {
+            break;
+        }
+        let mut runs = left;
+        runs.extend(fp.runs.iter().cloned());
+        runs.extend(right);
+        normalize_runs(&mut runs);
+        let with_format = if k == 0 {
+            frag.starts_at_head && into_empty
+        } else {
+            k < n - 1 || frag.ends_at_tail
+        };
+        if with_format {
+            let mut np = fp.clone();
+            np.anchors = std::mem::take(&mut dp.anchors);
+            np.images = std::mem::take(&mut dp.images);
+            np.images_new = std::mem::take(&mut dp.images_new);
+            np.comments = std::mem::take(&mut dp.comments);
+            np.bookmarks = std::mem::take(&mut dp.bookmarks);
+            np.fields = std::mem::take(&mut dp.fields);
+            np.rev = std::mem::take(&mut dp.rev);
+            np.sect = dp.sect.take();
+            np.nested = dp.nested.take();
+            *dp = np;
+        }
+        dp.runs = runs;
+        pos += flen + 1;
+    }
+}
+
+impl Document {
+    /// The body text `range` as a [`Fragment`] (for Copy and Cut inside the app)
+    pub fn fragment(&self, range: std::ops::Range<usize>) -> Fragment {
+        fragment_in(self.paragraphs(), range)
+    }
+
+    /// Puts the looks of `frag` on text pasted at `at` (see [`paste_fragment_in`])
+    pub fn paste_fragment(&mut self, at: usize, frag: &Fragment, into_empty: bool) {
+        let mut paras: Vec<&mut Paragraph> = self.paragraphs_mut().collect();
+        paste_fragment_in(&mut paras, at, frag, into_empty);
+    }
+}
+
 pub(super) fn split_runs(runs: &[Run], byte: usize) -> (Vec<Run>, Vec<Run>) {
     let mut left = Vec::new();
     let mut right = Vec::new();

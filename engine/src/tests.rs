@@ -7443,3 +7443,40 @@ mod replace_keeps_look_tests {
         assert_eq!(seen, vec![("ab".into(), false), ("c".into(), true), ("d".into(), true), ("ef".into(), false)]);
     }
 }
+
+#[cfg(test)]
+mod fragment_tests {
+    use super::*;
+
+    #[test]
+    fn a_copied_piece_keeps_its_runs_and_paragraph_format_when_pasted() {
+        let mut src = Document::plain("one two\nthree");
+        src.apply_char_format(4..7, |f| f.bold = true);
+        src.apply_size(4..7, |_| 20.0);
+        src.apply_para(8..13, |p| p.align = Align::Center);
+        let frag = src.fragment(4..13);
+        assert_eq!(frag.text(), "two\nthree");
+        assert!(!frag.starts_at_head && frag.ends_at_tail);
+        // paste into another document at 3 (text first, as the editor does)
+        let mut dst = Document::plain("abcdef");
+        dst.set_body_text("abctwo\nthreedef");
+        dst.paste_fragment(3, &frag, false);
+        let first = dst.paragraphs().next().unwrap();
+        assert_eq!(first.runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["abc", "two"]);
+        assert!(first.runs[1].fmt.bold && first.runs[1].size_pt == Some(20.0));
+        assert_eq!(first.align, Align::Left, "the first paragraph goes on in its own paragraph");
+        let second = dst.paragraphs().nth(1).unwrap();
+        assert_eq!(second.align, Align::Center);
+        assert_eq!(second.runs.iter().map(|r| r.text.as_str()).collect::<String>(), "threedef");
+    }
+
+    #[test]
+    fn a_piece_whose_text_differs_is_left_alone() {
+        let mut src = Document::plain("xyz");
+        src.apply_char_format(0..3, |f| f.bold = true);
+        let frag = src.fragment(0..3);
+        let mut dst = Document::plain("abc");
+        dst.paste_fragment(0, &frag, false);
+        assert!(!dst.run_at_pos(2).unwrap().fmt.bold);
+    }
+}
