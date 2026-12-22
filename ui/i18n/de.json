@@ -625,7 +625,7 @@
  "removed_hyperlinks": "{} Hyperlinks entfernt",
  "filter_range_removed": "Filterbereich entfernt",
  "no_table_filter_needs": "Keine Tabelle zum Filtern (unter der Überschrift müssen Daten stehen)",
- "filter_range_set_use": "Filterbereich auf {}:{} gesetzt — über das ▼ in der Kopfzeile filtern (nur Anzeige; wird nicht gespeichert, weg nach dem Schließen)",
+ "filter_range_set_use": "Filterbereich auf {}:{} gesetzt — über das ▼ in der Kopfzeile filtern",
  "showing_only_change_header": "Nur „{}“ wird angezeigt (über das ▼ in der Kopfzeile änderbar)",
  "filter_reapplied_rows_shown": "Filter neu angewandt — von {} Zeilen werden {} angezeigt",
  "filtering_rows_shown_display": "Filter aktiv — von {} Zeilen werden {} angezeigt (nur Anzeige; wird nicht gespeichert)",

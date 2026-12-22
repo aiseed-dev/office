@@ -627,7 +627,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("removed_hyperlinks", "{} hiperlinks removidos"),
     ("filter_range_removed", "Intervalo de filtro removido"),
     ("no_table_filter_needs", "Não há tabela para filtrar (precisa de dados abaixo do cabeçalho)"),
-    ("filter_range_set_use", "Intervalo de filtro definido em {}:{} — filtre pelo ▼ do cabeçalho (somente exibição; não é salvo, some ao fechar)"),
+    ("filter_range_set_use", "Intervalo de filtro definido em {}:{} — filtre pelo ▼ do cabeçalho"),
     ("showing_only_change_header", "Mostrando somente \"{}\" (mude pelo ▼ do cabeçalho)"),
     ("filter_reapplied_rows_shown", "Filtro reaplicado — de {} linhas, {} exibidas"),
     ("filtering_rows_shown_display", "Filtrando — de {} linhas, {} exibidas (somente exibição; não é salvo)"),

@@ -625,7 +625,7 @@
  "removed_hyperlinks": "Đã xóa {} siêu liên kết",
  "filter_range_removed": "Đã bỏ vùng lọc",
  "no_table_filter_needs": "Không có bảng để lọc (cần dữ liệu dưới hàng tiêu đề)",
- "filter_range_set_use": "Đã đặt vùng lọc {}:{} — lọc bằng ▼ ở hàng tiêu đề (chỉ hiển thị; không lưu, mất khi đóng)",
+ "filter_range_set_use": "Đã đặt vùng lọc {}:{} — lọc bằng ▼ ở hàng tiêu đề",
  "showing_only_change_header": "Chỉ hiển thị \"{}\" (đổi bằng ▼ ở tiêu đề)",
  "filter_reapplied_rows_shown": "Đã áp dụng lại bộ lọc — trong {} hàng, hiện {} hàng",
  "filtering_rows_shown_display": "Đang lọc — trong {} hàng, hiện {} hàng (chỉ hiển thị; không lưu)",

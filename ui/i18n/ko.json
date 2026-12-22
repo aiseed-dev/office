@@ -625,7 +625,7 @@
  "removed_hyperlinks": "하이퍼링크 {}개를 지웠습니다",
  "filter_range_removed": "필터 범위를 해제했습니다",
  "no_table_filter_needs": "필터링할 표가 없습니다(머리글 아래에 데이터가 필요합니다)",
- "filter_range_set_use": "{}:{}에 필터 범위를 설정했습니다 — 머리글의 ▼로 필터링(표시만. 저장되지 않고 닫으면 사라집니다)",
+ "filter_range_set_use": "{}:{}에 필터 범위를 설정했습니다 — 머리글의 ▼로 필터링",
  "showing_only_change_header": "'{}'만 표시하고 있습니다(머리글 ▼에서 바꿀 수 있습니다)",
  "filter_reapplied_rows_shown": "필터를 다시 적용했습니다 — {} 행 중 {} 행 표시",
  "filtering_rows_shown_display": "필터링 중 — {} 행 중 {} 행 표시(표시만. 저장되지 않습니다)",

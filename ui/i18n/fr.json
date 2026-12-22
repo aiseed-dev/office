@@ -625,7 +625,7 @@
  "removed_hyperlinks": "{} liens hypertexte supprimés",
  "filter_range_removed": "Plage de filtre retirée",
  "no_table_filter_needs": "Pas de tableau à filtrer (il faut des données sous l'en-tête)",
- "filter_range_set_use": "Plage de filtre posée sur {}:{} — filtrez via le ▼ de l'en-tête (affichage seul ; non enregistré, disparaît à la fermeture)",
+ "filter_range_set_use": "Plage de filtre posée sur {}:{} — filtrez via le ▼ de l'en-tête",
  "showing_only_change_header": "Seul \"{}\" est affiché (modifiable via le ▼ de l'en-tête)",
  "filter_reapplied_rows_shown": "Filtre réappliqué — sur {} lignes, {} affichées",
  "filtering_rows_shown_display": "Filtrage — sur {} lignes, {} affichées (affichage seul ; non enregistré)",

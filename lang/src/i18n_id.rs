@@ -627,7 +627,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("removed_hyperlinks", "{} hyperlink dihapus"),
     ("filter_range_removed", "Rentang filter dilepas"),
     ("no_table_filter_needs", "Tidak ada tabel untuk difilter (perlu data di bawah baris judul)"),
-    ("filter_range_set_use", "Rentang filter dipasang di {}:{} — saring lewat ▼ di baris judul (hanya tampilan; tidak disimpan, hilang saat ditutup)"),
+    ("filter_range_set_use", "Rentang filter dipasang di {}:{} — saring lewat ▼ di baris judul"),
     ("showing_only_change_header", "Hanya menampilkan \"{}\" (ubah lewat ▼ di judul)"),
     ("filter_reapplied_rows_shown", "Filter diterapkan ulang — dari {} baris, {} ditampilkan"),
     ("filtering_rows_shown_display", "Menyaring — dari {} baris, {} ditampilkan (hanya tampilan; tidak disimpan)"),

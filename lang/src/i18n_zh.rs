@@ -627,7 +627,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("removed_hyperlinks", "已删除 {} 个超链接"),
     ("filter_range_removed", "已移除筛选范围"),
     ("no_table_filter_needs", "没有可筛选的表(标题下需要数据)"),
-    ("filter_range_set_use", "已在 {}:{} 设置筛选范围 — 用标题行的 ▼ 筛选(仅显示;不保存,关闭后消失)"),
+    ("filter_range_set_use", "已在 {}:{} 设置筛选范围 — 用标题行的 ▼ 筛选"),
     ("showing_only_change_header", "仅显示“{}”(可在标题 ▼ 中更改)"),
     ("filter_reapplied_rows_shown", "已重新应用筛选 — {} 行中显示 {} 行"),
     ("filtering_rows_shown_display", "筛选中 — {} 行中显示 {} 行(仅显示;不保存)"),

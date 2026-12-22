@@ -625,7 +625,7 @@
  "removed_hyperlinks": "{} 個のハイパーリンクを消しました",
  "filter_range_removed": "絞り込みの範囲を外しました",
  "no_table_filter_needs": "絞り込む表がありません(見出しの下にデータが要ります)",
- "filter_range_set_use": "{}:{} に絞り込みの範囲を張りました — 見出しの ▼ から絞ります(表示だけ。保存はされず、閉じれば消えます)",
+ "filter_range_set_use": "{}:{} に絞り込みの範囲を張りました — 見出しの ▼ から絞ります",
  "showing_only_change_header": "「{}」だけを表示しています(見出しの ▼ で選び直せます)",
  "filter_reapplied_rows_shown": "絞り込みを掛け直しました — {} 行中 {} 行を表示",
  "filtering_rows_shown_display": "絞り込み中 — {} 行中 {} 行を表示(表示だけ。保存はされません)",

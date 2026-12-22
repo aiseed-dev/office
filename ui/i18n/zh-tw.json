@@ -625,7 +625,7 @@
  "removed_hyperlinks": "已刪除 {} 個超連結",
  "filter_range_removed": "已移除篩選範圍",
  "no_table_filter_needs": "沒有可篩選的表(標題下需要資料)",
- "filter_range_set_use": "已在 {}:{} 設定篩選範圍 — 用標題列的 ▼ 篩選(僅顯示;不儲存,關閉後消失)",
+ "filter_range_set_use": "已在 {}:{} 設定篩選範圍 — 用標題列的 ▼ 篩選",
  "showing_only_change_header": "僅顯示「{}」(可在標題 ▼ 中更改)",
  "filter_reapplied_rows_shown": "已重新套用篩選 — {} 列中顯示 {} 列",
  "filtering_rows_shown_display": "篩選中 — {} 列中顯示 {} 列(僅顯示;不儲存)",

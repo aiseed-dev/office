@@ -625,7 +625,7 @@
  "removed_hyperlinks": "Removed {} hyperlinks",
  "filter_range_removed": "Filter range removed",
  "no_table_filter_needs": "No table to filter (needs data below a header row)",
- "filter_range_set_use": "Filter range set on {}:{} — use the ▼ in the header row (display only; not saved, gone when closed)",
+ "filter_range_set_use": "Filter range set on {}:{} — use the ▼ in the header row",
  "showing_only_change_header": "Showing only \"{}\" (change it from the header ▼)",
  "filter_reapplied_rows_shown": "Filter reapplied — of {} rows, {} shown",
  "filtering_rows_shown_display": "Filtering — of {} rows, {} shown (display only; not saved)",

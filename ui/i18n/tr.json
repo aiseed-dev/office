@@ -625,7 +625,7 @@
  "removed_hyperlinks": "{} köprü silindi",
  "filter_range_removed": "Filtre aralığı kaldırıldı",
  "no_table_filter_needs": "Filtrelenecek tablo yok (başlığın altında veri olmalı)",
- "filter_range_set_use": "{}:{} aralığına filtre kuruldu — başlıktaki ▼ ile süzün (yalnız görünüm; kaydedilmez, kapatınca kaybolur)",
+ "filter_range_set_use": "{}:{} aralığına filtre kuruldu — başlıktaki ▼ ile süzün",
  "showing_only_change_header": "Yalnız \"{}\" gösteriliyor (başlıktaki ▼ ile değiştirilebilir)",
  "filter_reapplied_rows_shown": "Filtre yeniden uygulandı — {} satırdan {} tanesi gösteriliyor",
  "filtering_rows_shown_display": "Filtreleniyor — {} satırdan {} tanesi gösteriliyor (yalnız görünüm; kaydedilmez)",
