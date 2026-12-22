@@ -133,8 +133,8 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("cond_raw", Watch::Skip("xlsx の条件付き書式のうち、読めなかった規則の原文。xlsx の保存だけが使う")),
     ("cond_x14_raw", Watch::Skip("xlsx の Excel 2010 以降の条件付き書式の原文。xlsx の保存だけが使う")),
     ("ignored_errors", Watch::Skip("xlsx の無視するエラーの原文。xlsx の保存だけが使う")),
-    ("col_fmt", Watch::Skip("The format of a whole column. xlsx and ods read and write it; the .sheet.adoc does not hold it yet (the range `A:B` in the format table is not written)")),
-    ("row_fmt", Watch::Skip("The format of a whole row. xlsx and ods read and write it; the .sheet.adoc does not hold it yet (the range `3:5` in the format table is not written)")),
+    ("col_fmt", Watch::Look),
+    ("row_fmt", Watch::Look),
     ("col_xf", Watch::Skip("xlsx の列の書式の番号。原本の据え置きに使う物で、adoc は書式を名前で持つ")),
     ("default_col_xf", Watch::Skip("xlsx の列の既定の書式の番号。原本の据え置きに使う物")),
     ("row_xf", Watch::Skip("xlsx の行の書式の番号。原本の据え置きに使う物")),
@@ -259,6 +259,8 @@ pub fn filled_sheet(name: &str) -> Sheet {
     s.row_height.insert(0, 24.0);
     s.row_outline.insert(3, 1);
     s.col_outline.insert(3, 1);
+    s.col_fmt.insert(4, CellFormat { fill: Some("FFFF00".into()), ..Default::default() });
+    s.row_fmt.insert(6, CellFormat { bold: true, ..Default::default() });
     s.row_hidden.insert(5);
     s.col_hidden.insert(5);
     s.tables = vec![TableDef {
@@ -507,6 +509,8 @@ fn same_sheet_field(name: &str, a: &Sheet, b: &Sheet) -> bool {
         "row_height" => a.row_height == b.row_height,
         "row_outline" => a.row_outline == b.row_outline,
         "col_outline" => a.col_outline == b.col_outline,
+        "col_fmt" => a.col_fmt == b.col_fmt,
+        "row_fmt" => a.row_fmt == b.row_fmt,
         "row_hidden" => a.row_hidden == b.row_hidden,
         "col_hidden" => a.col_hidden == b.col_hidden,
         "tables" => a.tables == b.tables,

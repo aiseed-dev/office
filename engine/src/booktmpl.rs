@@ -122,6 +122,11 @@ pub struct BookTheme {
     pub styles: Vec<(String, CellFormat)>,
     /// **どの範囲にどの書式を当てるか。**(シート, 左上, 右下, 書式の名前)
     pub style_at: Vec<(String, Pos, Pos, String)>,
+    /// **Whole columns and whole rows with a format.** (sheet, first, last, format name), both
+    /// numbers from 0. They are written `A:C` and `3:5`. A format on a whole line is one range
+    /// here, not a range for every cell of it
+    pub style_cols: Vec<(String, u32, u32, String)>,
+    pub style_rows: Vec<(String, u32, u32, String)>,
     /// テーマ色の組(12色)
     pub theme: Vec<String>,
     /// 式を R1C1 で見せるか
@@ -146,6 +151,8 @@ impl BookTheme {
     pub fn is_empty(&self) -> bool {
         self.styles.is_empty()
             && self.style_at.is_empty()
+            && self.style_cols.is_empty()
+            && self.style_rows.is_empty()
             && self.theme.is_empty()
             && self.r1c1.is_none()
             && self.sheets.iter().all(|s| {
@@ -334,6 +341,34 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
         if let Some((a, z, name)) = run.take() {
             t.style_at.push((sh.name.clone(), a, z, name));
         }
+        // A format on a whole column or row: a run of the same format is one range
+        for (is_col, lines) in [(true, &sh.col_fmt), (false, &sh.row_fmt)] {
+            let mut run: Option<(u32, u32, String)> = None;
+            let mut out: Vec<(String, u32, u32, String)> = Vec::new();
+            for (k, f) in lines {
+                if f.is_plain() {
+                    continue;
+                }
+                let n = name_of(f, &named, &mut auto);
+                match &mut run {
+                    Some((_, z, name)) if *name == n && *z + 1 == *k => *z = *k,
+                    _ => {
+                        if let Some((a, z, name)) = run.take() {
+                            out.push((sh.name.clone(), a, z, name));
+                        }
+                        run = Some((*k, *k, n));
+                    }
+                }
+            }
+            if let Some((a, z, name)) = run.take() {
+                out.push((sh.name.clone(), a, z, name));
+            }
+            if is_col {
+                t.style_cols.extend(out);
+            } else {
+                t.style_rows.extend(out);
+            }
+        }
         // **`style_of` は読みません。** あれは xlsx の `<c s="…">` の控えで、
         // 原本の styles.xml を据え置くためだけに持っています。画面の書式は
         // `Cell::fmt` が決めており、calc は `style_of` を1度も見ていません。
@@ -349,7 +384,9 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
     // 次に開いたとき無くなっています。落とすのは、この場で番号を振った
     // `書式N` のうち誰にも当たらなかった物だけです
     t.styles.retain(|(n, _)| {
-        !n.starts_with(w("format")) || t.style_at.iter().any(|(_, _, _, m)| m == n)
+        !n.starts_with(w("format"))
+            || t.style_at.iter().any(|(_, _, _, m)| m == n)
+            || t.style_cols.iter().chain(&t.style_rows).any(|(_, _, _, m)| m == n)
     });
 }
 
@@ -552,7 +589,7 @@ fn apply_normal_font(t: &BookTheme, b: &mut Book) {
 /// 当てる先が空のセルなら作ります — 罫線だけ引いたセルは、中身が無くても
 /// 見た目を持つからです。
 fn apply_styles(t: &BookTheme, b: &mut Book) {
-    if t.style_at.is_empty() {
+    if t.style_at.is_empty() && t.style_cols.is_empty() && t.style_rows.is_empty() {
         return;
     }
     // 定義は名前つきスタイルとしても持ち越します(画面の一覧に出るため)
@@ -564,6 +601,16 @@ fn apply_styles(t: &BookTheme, b: &mut Book) {
             && !b.named_styles_new.iter().any(|(m, _)| m == n)
         {
             b.named_styles_new.push((n.clone(), f.clone()));
+        }
+    }
+    for (is_col, lines) in [(true, &t.style_cols), (false, &t.style_rows)] {
+        for (sheet, a, z, name) in lines {
+            let Some(f) = t.styles.iter().find(|(n, _)| n == name).map(|(_, f)| f.clone()) else { continue };
+            let Some(s) = b.sheets.iter_mut().find(|s| s.name == *sheet) else { continue };
+            let m = if is_col { &mut s.col_fmt } else { &mut s.row_fmt };
+            for k in *a..=*z {
+                m.insert(k, f.clone());
+            }
         }
     }
     for (sheet, a, z, name) in &t.style_at {
@@ -694,7 +741,7 @@ fn read_style(t: &mut BookTheme, rows: &[Vec<String>]) {
 
 /// どの範囲にどの書式を当てるか。
 fn style_at_table(t: &BookTheme) -> Option<Table> {
-    let rows: Vec<Vec<String>> = t
+    let mut rows: Vec<Vec<String>> = t
         .style_at
         .iter()
         .map(|(sheet, a, z, name)| {
@@ -703,6 +750,14 @@ fn style_at_table(t: &BookTheme) -> Option<Table> {
             vec![sheet.clone(), range, name.clone()]
         })
         .collect();
+    // Whole columns (`A:C`) and whole rows (`3:5`)
+    let col_name = |c: u32| Pos::new(0, c).a1().trim_end_matches(|ch: char| ch.is_ascii_digit()).to_string();
+    for (sheet, a, z, name) in &t.style_cols {
+        rows.push(vec![sheet.clone(), format!("{}:{}", col_name(*a), col_name(*z)), name.clone()]);
+    }
+    for (sheet, a, z, name) in &t.style_rows {
+        rows.push(vec![sheet.clone(), format!("{}:{}", a + 1, z + 1), name.clone()]);
+    }
     table(w("format_applied"), &[w("sheets"), w("range"), w("format")], rows)
 }
 
@@ -713,6 +768,26 @@ fn read_style_at(t: &mut BookTheme, rows: &[Vec<String>]) {
         let name = pick(row, 2);
         if sheet.is_empty() || range.is_empty() || name.is_empty() {
             continue;
+        }
+        // A whole column (`A:C`) or a whole row (`3:5`)
+        if let Some((x, y)) = range.split_once(':') {
+            let (x, y) = (x.trim(), y.trim());
+            let letters = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphabetic());
+            let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+            if letters(x) && letters(y) {
+                if let (Some(a), Some(z)) = (Pos::parse(&format!("{x}1")), Pos::parse(&format!("{y}1"))) {
+                    t.style_cols.push((sheet.to_string(), a.col.min(z.col), a.col.max(z.col), name.to_string()));
+                }
+                continue;
+            }
+            if digits(x) && digits(y) {
+                if let (Ok(a), Ok(z)) = (x.parse::<u32>(), y.parse::<u32>()) {
+                    if a >= 1 && z >= 1 {
+                        t.style_rows.push((sheet.to_string(), a.min(z) - 1, a.max(z) - 1, name.to_string()));
+                    }
+                }
+                continue;
+            }
         }
         let (a, z) = match range.split_once(':') {
             Some((a, z)) => (Pos::parse(a.trim()), Pos::parse(z.trim())),
@@ -1654,6 +1729,29 @@ mod tests {
         let from = from_book(&ledger());
         let back = parse(&write(&from)).expect("読めない");
         assert_eq!(back, from, "往復で見た目が変わった");
+    }
+
+    /// A format on whole columns or rows is one range in the table (`A:B`, `3:5`), not a range
+    /// for every cell, and it comes back as column and row formats
+    #[test]
+    fn a_format_on_whole_columns_and_rows_is_one_range_each_and_comes_back() {
+        let mut b = Book::new();
+        let red = CellFormat { fill: Some("FF0000".into()), ..Default::default() };
+        let bold = CellFormat { bold: true, ..Default::default() };
+        for c in [0, 1, 4] {
+            b.sheets[0].col_fmt.insert(c, red.clone());
+        }
+        for r in [2, 3, 4] {
+            b.sheets[0].row_fmt.insert(r, bold.clone());
+        }
+        let text = write(&from_book(&b));
+        assert!(text.contains("A:B") && text.contains("E:E") && text.contains("3:5"), "{text}");
+        assert!(text.lines().count() < 40, "{text}");
+        let mut back = Book::new();
+        apply(&parse(&text).unwrap(), &mut back);
+        assert_eq!(back.sheets[0].col_fmt, b.sheets[0].col_fmt);
+        assert_eq!(back.sheets[0].row_fmt, b.sheets[0].row_fmt);
+        assert!(back.sheets[0].cells.is_empty());
     }
 
     /// **A cell whose text has parts of other sizes is written at the
