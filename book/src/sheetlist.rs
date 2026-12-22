@@ -127,16 +127,7 @@ impl Book {
         let tables: Vec<&str> = gone.tables.iter().map(|t| t.name.as_str()).chain(gone.data.is_some().then_some(gone.name.as_str())).collect();
         let drop = |f: &str| drop_refs_in(f, &gone.name, &tables);
         for s in &mut self.sheets {
-            for c in s.cells.values_mut() {
-                if let Some(nf) = c.formula.as_deref().and_then(drop) {
-                    c.formula = Some(nf);
-                }
-            }
-            for d in &mut s.names {
-                if let Some(nr) = drop(&d.range) {
-                    d.range = nr;
-                }
-            }
+            crate::lineedit::rewrite_sheet_formulas(s, &drop);
         }
         for raw in &mut self.names_raw {
             rewrite_raw_name(raw, drop);

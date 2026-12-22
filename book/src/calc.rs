@@ -46,8 +46,9 @@ pub use funcs::civil_from_days;
 pub(crate) use funcs::{era_of, weekday0};
 pub use df::is_df_formula;
 pub use parse::{cell_filename, clamp_span, WHOLE_COLS, WHOLE_ROWS};
+pub(crate) use run::{expand_names, names_of_other_sheets};
 pub use run::{
-    deps, deps_within, is_dynamic_array_formula, eval_in, eval_once, eval_py_call, is_py_formula, is_udf_name, py_cell_stamp,
+    deps, deps_within, is_dynamic_array_formula, eval_in, eval_in_book, eval_in_book_with, eval_once, eval_py_call, is_py_formula, is_udf_name, py_cell_stamp,
     reads_itself, recalc, recalc_all, recalc_book, recalc_one, recalc_readers, set_udf_names, PyArg,
 };
 

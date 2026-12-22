@@ -255,6 +255,26 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
     Some((Tok::Table(tbl, col, this_row), k))
 }
 
+/// A sheet name in single quotes, from the opening quote at `i`: the name (`''` is one quote,
+/// ECMA-376 18.17.2.? sheet-name) and the position after the closing quote
+fn quoted_name(b: &[char], i: usize) -> Option<(String, usize)> {
+    let mut j = i + 1;
+    let mut s = String::new();
+    loop {
+        match b.get(j)? {
+            '\'' if b.get(j + 1) == Some(&'\'') => {
+                s.push('\'');
+                j += 2;
+            }
+            '\'' => return Some((s, j + 1)),
+            c => {
+                s.push(*c);
+                j += 1;
+            }
+        }
+    }
+}
+
 /// `Sheet2!A1` / `売上!A1:B3` / `'4月 実績'!B2` を読む。
 /// 読めたら (シート名, 始点, 終点, 次の位置)。**後ろに `!` があるときだけ**
 /// 当たるので、既存の字句の読み方は変わらない(当たらなければ None で素通し)。
@@ -266,16 +286,8 @@ pub(super) fn lex_sheet_ref(
 ) -> Option<(String, Option<String>, Pos, Pos, usize)> {
     let (name, after) = if b.get(i) == Some(&'\'') {
         // 引用符つき = 空白や記号を含む名前('4月 実績'!B2)
-        let mut j = i + 1;
-        let mut s = String::new();
-        while j < b.len() && b[j] != '\'' {
-            s.push(b[j]);
-            j += 1;
-        }
-        if j >= b.len() {
-            return None; // 閉じていない — 既存の枝に任せる
-        }
-        (s, j + 1)
+        let (s, j) = quoted_name(b, i)?; // not closed: the other branches take it
+        (s, j)
     } else {
         let mut j = i;
         let mut s = String::new();
@@ -293,15 +305,9 @@ pub(super) fn lex_sheet_ref(
         let mut j = after + 1;
         let mut s2 = String::new();
         if b.get(j) == Some(&'\'') {
-            j += 1;
-            while j < b.len() && b[j] != '\'' {
-                s2.push(b[j]);
-                j += 1;
-            }
-            if j >= b.len() {
-                return None;
-            }
-            j += 1;
+            let (n, e) = quoted_name(b, j)?;
+            s2 = n;
+            j = e;
         } else {
             while j < b.len() && (b[j].is_alphanumeric() || b[j] == '_' || b[j] == '.') {
                 s2.push(b[j]);
@@ -344,21 +350,32 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
     let b: Vec<char> = src.chars().collect();
     let mut i = 0;
     let mut out = Vec::new();
+    // Where a space stood between two tokens: before token `k` of `out`
+    let mut spaces: Vec<usize> = Vec::new();
     while i < b.len() {
         let c = b[i];
         if c.is_whitespace() {
+            spaces.push(out.len());
             i += 1;
             continue;
         }
         if c == '"' {
             let mut s = String::new();
             i += 1;
-            while i < b.len() && b[i] != '"' {
-                s.push(b[i]);
-                i += 1;
-            }
-            if i >= b.len() {
-                return Err("文字列が閉じていません".into());
+            loop {
+                match b.get(i) {
+                    None => return Err("文字列が閉じていません".into()),
+                    // Two quotes in a row are one quote in the text (ECMA-376 18.17.2.1 string-constant)
+                    Some('"') if b.get(i + 1) == Some(&'"') => {
+                        s.push('"');
+                        i += 2;
+                    }
+                    Some('"') => break,
+                    Some(c) => {
+                        s.push(*c);
+                        i += 1;
+                    }
+                }
             }
             i += 1;
             out.push(Tok::Str(s));
@@ -485,7 +502,7 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
             continue;
         }
         match c {
-            '+' | '-' | '*' | '/' | '^' | '&' => out.push(Tok::Op(c)),
+            '+' | '-' | '*' | '/' | '^' | '&' | '%' => out.push(Tok::Op(c)),
             '(' => out.push(Tok::LParen),
             ')' => out.push(Tok::RParen),
             ',' => out.push(Tok::Comma),
@@ -495,6 +512,47 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
             _ => return Err(format!("読めない文字: {c}")),
         }
         i += 1;
+    }
+    // A space between two references is the intersection (ECMA-376 18.17.2.2): `A1:C5 C1:C10`
+    // is the cells they share, `#NULL!` when there are none
+    let mut k = 1;
+    while k < out.len() {
+        let at_space = spaces.contains(&k);
+        let part = |t: &Tok| -> Option<(Option<String>, Pos, Pos)> {
+            match t {
+                Tok::Ref(p) => Some((None, *p, *p)),
+                Tok::Range(a, z) => Some((None, *a, *z)),
+                Tok::Sheet(n, a, z) => Some((Some(n.clone()), *a, *z)),
+                _ => None,
+            }
+        };
+        if let (true, Some((n1, a1, z1)), Some((n2, a2, z2))) = (at_space, part(&out[k - 1]), part(&out[k])) {
+            let same = match (&n1, &n2) {
+                (None, None) => true,
+                (Some(x), Some(y)) => x.eq_ignore_ascii_case(y),
+                _ => false,
+            };
+            if same {
+                let (r0, r1) = (a1.row.min(z1.row).max(a2.row.min(z2.row)), a1.row.max(z1.row).min(a2.row.max(z2.row)));
+                let (c0, c1) = (a1.col.min(z1.col).max(a2.col.min(z2.col)), a1.col.max(z1.col).min(a2.col.max(z2.col)));
+                let tok = if r0 > r1 || c0 > c1 {
+                    Tok::Err("#NULL!")
+                } else {
+                    let (a, z) = (Pos::new(r0, c0), Pos::new(r1, c1));
+                    match n1 {
+                        Some(n) => Tok::Sheet(n, a, z),
+                        None => Tok::Range(a, z),
+                    }
+                };
+                out.splice(k - 1..=k, [tok]);
+                spaces.retain(|s| *s != k);
+                for s in spaces.iter_mut().filter(|s| **s > k) {
+                    *s -= 1;
+                }
+                continue;
+            }
+        }
+        k += 1;
     }
     Ok(out)
 }
@@ -590,7 +648,13 @@ pub(super) fn arith(v: &Value) -> Result<f64, Value> {
         Value::Number(n) => Ok(*n),
         Value::Bool(b) => Ok(*b as i32 as f64),
         Value::Empty => Ok(0.0),
-        Value::Text(t) => t.trim().parse().map_err(|_| Value::Error("#VALUE!".into())),
+        // A number, or text a person would type as a date, a time or a percent (`"2026/1/5"+1`)
+        Value::Text(t) => t
+            .trim()
+            .parse()
+            .ok()
+            .or_else(|| super::typed::interpret(t, false).map(|x| x.value))
+            .ok_or_else(|| Value::Error("#VALUE!".into())),
         Value::Error(e) => Err(Value::Error(e.clone())),
         // Arithmetic sees the moment in UTC, so the difference of two moments
         // is the real time between them
@@ -644,26 +708,15 @@ impl<'a> P<'a> {
         if let Some(Tok::Cmp(op)) = self.peek().cloned() {
             self.next();
             let rhs = self.add()?;
-            let r = match (&lhs, &rhs) {
-                (Value::Text(a), Value::Text(b)) => match op.as_str() {
-                    "=" => a == b,
-                    "<>" => a != b,
-                    "<" => a < b,
-                    ">" => a > b,
-                    "<=" => a <= b,
-                    ">=" => a >= b,
-                    _ => return Err(format!("比較演算子が不正: {op}")),
-                },
-                // **数は1本の基準で比べる**(2026-08-22)。前はここで
-                // `=` と `<>` だけを甘くしていたので、`=0.1+0.2=0.3` と
-                // `=(0.1+0.2)>0.3` が同時に真になっていました
-                _ => {
-                    if !matches!(op.as_str(), "=" | "<>" | "<" | ">" | "<=" | ">=") {
-                        return Err(format!("比較演算子が不正: {op}"));
-                    }
-                    ord_holds(op.as_str(), cmp_num(lhs.as_number(), rhs.as_number()))
+            if !matches!(op.as_str(), "=" | "<>" | "<" | ">" | "<=" | ">=") {
+                return Err(format!("比較演算子が不正: {op}"));
+            }
+            for v in [&lhs, &rhs] {
+                if let Value::Error(_) = v {
+                    return Ok(v.clone());
                 }
-            };
+            }
+            let r = cmp_values(op.as_str(), &lhs, &rhs);
             return Ok(Value::Bool(r));
         }
         Ok(lhs)
@@ -720,16 +773,38 @@ impl<'a> P<'a> {
         Ok(v)
     }
 
+    /// `^` binds to the left: `2^3^2` is `(2^3)^2` = 64, as in Excel (ECMA-376 18.17.2.2)
     pub(super) fn pow(&mut self) -> Result<Value, String> {
-        let v = self.unary()?;
-        if let Some(Tok::Op('^')) = self.peek() {
+        let mut v = self.percent()?;
+        while let Some(Tok::Op('^')) = self.peek() {
             self.next();
             let _depth = DepthGuard::enter()?;
-            let r = self.pow()?;
-            return Ok(match arith2(&v, &r) {
+            let r = self.percent()?;
+            if let Value::Error(_) = v { continue }
+            v = match arith2(&v, &r) {
                 Err(e) => e,
-                Ok((x, y)) => Value::Number(x.powf(y)),
-            });
+                Ok((x, y)) => match x.powf(y) {
+                    n if n.is_finite() => Value::Number(n),
+                    _ => Value::Error("#NUM!".into()),
+                },
+            };
+        }
+        Ok(v)
+    }
+
+    /// A percent sign after a value divides it by 100; it binds tighter than `^` and looser
+    /// than the sign in front (ECMA-376 18.17.2.2)
+    pub(super) fn percent(&mut self) -> Result<Value, String> {
+        let mut v = self.unary()?;
+        while let Some(Tok::Op('%')) = self.peek() {
+            self.next();
+            v = match v {
+                e @ Value::Error(_) => e,
+                v => match arith(&v) {
+                    Err(e) => e,
+                    Ok(x) => Value::Number(x / 100.0),
+                },
+            };
         }
         Ok(v)
     }
@@ -781,6 +856,12 @@ impl<'a> P<'a> {
                     }
                 }
             }
+            // A single cell as a whole argument is a reference (see `Arg::Cell`)
+            let bare_cell = match (self.t.get(self.i), self.t.get(self.i + 1)) {
+                (Some(Tok::Ref(_)), Some(Tok::Comma | Tok::RParen)) => true,
+                (Some(Tok::Sheet(_, a, z)), Some(Tok::Comma | Tok::RParen)) => a == z,
+                _ => false,
+            };
             let v = {
                 let mut ap = AP { p: self };
                 ap.expr()?
@@ -797,6 +878,7 @@ impl<'a> P<'a> {
                 (w as u32, vals)
             };
             out.push(match v {
+                AVal::One(x) if bare_cell => Arg::Cell(x),
                 AVal::One(x) => Arg::One(x),
                 AVal::Arr(rows) => {
                     let (w, vals) = flat(rows);
@@ -1162,9 +1244,15 @@ impl<'a> P<'a> {
             });
         }
         // OFFSET(基準, 行, 列, [高さ], [幅])
+        let mut other: Option<String> = None;
         let (a, z) = match self.next() {
             Some(Tok::Ref(p)) => (p, p),
             Some(Tok::Range(a, z)) => (a, z),
+            // The base can be on another sheet: the answer is on it too
+            Some(Tok::Sheet(n, a, z)) => {
+                other = Some(n);
+                (a, z)
+            }
             _ => return Ok(RefAns::Bad(Value::Error("#VALUE!".into()))),
         };
         let mut vals = Vec::new();
@@ -1187,10 +1275,11 @@ impl<'a> P<'a> {
         if nr < 0 || nc < 0 || h < 1 || w < 1 || nr + h > 1_048_576 || nc + w > 16_384 {
             return Ok(RefAns::Bad(Value::Error("#REF!".into())));
         }
-        Ok(RefAns::At(
-            Pos::new(nr as u32, nc as u32),
-            Pos::new((nr + h - 1) as u32, (nc + w - 1) as u32),
-        ))
+        let (a, z) = (Pos::new(nr as u32, nc as u32), Pos::new((nr + h - 1) as u32, (nc + w - 1) as u32));
+        Ok(match other {
+            Some(n) => self.sheet_ans(&n, a, z),
+            None => RefAns::At(a, z),
+        })
     }
 
     /// ROW / COLUMN / ROWS / COLUMNS — 参照の位置と大きさを答える。

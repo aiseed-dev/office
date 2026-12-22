@@ -80,6 +80,7 @@ mod preset_spec;
 mod refs;
 mod sheetlist;
 mod types;
+mod validate;
 
 pub use preset_spec::{spec_has, spec_names, spec_polys, Poly};
 

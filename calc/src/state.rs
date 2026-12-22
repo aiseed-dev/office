@@ -3231,13 +3231,13 @@ impl Calc {
                 let ok = if text.trim().is_empty() {
                     v.allow_blank
                 } else {
-                    v.passes(self.sheet(), text.trim())
+                    v.passes_in(&self.book, self.active, text.trim())
                 };
                 if ok {
                     None
                 } else {
                     let fallback = if v.kind == "list" {
-                        format!("候補: {}", v.options(self.sheet()).join(" / "))
+                        format!("候補: {}", v.options_in(&self.book, self.active).join(" / "))
                     } else {
                         v.describe()
                     };

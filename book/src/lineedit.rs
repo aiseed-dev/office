@@ -228,6 +228,62 @@ fn rewrite_refs_in(
     (out != formula).then_some(out)
 }
 
+
+/// Every formula text a sheet holds through `go`: the cells, the defined names, the ranges of
+/// charts, and the formulas of conditional formats and data validations. Returns how many cell
+/// formulas changed.
+pub(crate) fn rewrite_sheet_formulas(s: &mut Sheet, go: &dyn Fn(&str) -> Option<String>) -> usize {
+    let mut n = 0;
+    for c in s.cells.values_mut() {
+        if let Some(nf) = c.formula.as_deref().and_then(go) {
+            c.formula = Some(nf);
+            n += 1;
+        }
+    }
+    for d in s.names.iter_mut() {
+        if let Some(nr) = go(&d.range) {
+            d.range = nr;
+        }
+    }
+    for sh in s.shapes.iter_mut().chain(s.shapes_new.iter_mut()) {
+        if let Some(ch) = sh.chart.as_mut() {
+            for ser in ch.series.iter_mut() {
+                for d in [&mut ser.title, &mut ser.cat, &mut ser.val, &mut ser.x, &mut ser.size].into_iter().flatten() {
+                    if let Some(nr) = go(&d.f) {
+                        d.f = nr;
+                    }
+                }
+            }
+        }
+    }
+    for r in s.cond.iter_mut() {
+        match &mut r.kind {
+            CondKind::Formula(f) => {
+                if let Some(nf) = go(f) {
+                    *f = nf;
+                }
+            }
+            CondKind::Graded(_, vos) => {
+                for v in vos.iter_mut().filter(|v| v.kind == CondVoKind::Formula) {
+                    if let Some(nf) = go(&v.val) {
+                        v.val = nf;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for v in s.validations.iter_mut() {
+        if let Some(nf) = go(&v.formula) {
+            v.formula = nf;
+        }
+        if let Some(nf) = go(&v.formula2) {
+            v.formula2 = nf;
+        }
+    }
+    n
+}
+
 impl Book {
     /// The part of an insertion or a deletion of a whole row (or column) that reaches beyond
     /// the sheet's own cells: every formula of every sheet that names the sheet, the defined
@@ -252,52 +308,7 @@ impl Book {
         for (k, s) in self.sheets.iter_mut().enumerate() {
             let own = owns[k].as_str();
             let go = |f: &str| go(f, own);
-            for c in s.cells.values_mut() {
-                if let Some(nf) = c.formula.as_deref().and_then(go) {
-                    c.formula = Some(nf);
-                }
-            }
-            for d in s.names.iter_mut() {
-                if let Some(nr) = go(&d.range) {
-                    d.range = nr;
-                }
-            }
-            for sh in s.shapes.iter_mut().chain(s.shapes_new.iter_mut()) {
-                if let Some(ch) = sh.chart.as_mut() {
-                    for ser in ch.series.iter_mut() {
-                        for d in [&mut ser.title, &mut ser.cat, &mut ser.val, &mut ser.x, &mut ser.size].into_iter().flatten() {
-                            if let Some(nr) = go(&d.f) {
-                                d.f = nr;
-                            }
-                        }
-                    }
-                }
-            }
-            for r in s.cond.iter_mut() {
-                match &mut r.kind {
-                    CondKind::Formula(f) => {
-                        if let Some(nf) = go(f) {
-                            *f = nf;
-                        }
-                    }
-                    CondKind::Graded(_, vos) => {
-                        for v in vos.iter_mut().filter(|v| v.kind == CondVoKind::Formula) {
-                            if let Some(nf) = go(&v.val) {
-                                v.val = nf;
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            for v in s.validations.iter_mut() {
-                if let Some(nf) = go(&v.formula) {
-                    v.formula = nf;
-                }
-                if let Some(nf) = go(&v.formula2) {
-                    v.formula2 = nf;
-                }
-            }
+            rewrite_sheet_formulas(s, &go);
             if k == si {
                 s.cond.retain_mut(|r| match ranges(r.range.0, r.range.1) {
                     Some(q) => {

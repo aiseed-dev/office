@@ -70,7 +70,7 @@ pub fn eval_py_call(sheet: &Sheet, formula: &str) -> Option<(String, Vec<PyArg>)
     };
     let rest = it
         .map(|a| match a {
-            Arg::One(v) => PyArg::One(v),
+            Arg::One(v) | Arg::Cell(v) => PyArg::One(v),
             Arg::Rect(c, vs) => PyArg::Rect(c, vs.into_vec()),
             // 参照の和は Python へは渡せない(1つの2次元にならない)
             Arg::Union(..) => PyArg::One(Value::Error("#VALUE!".into())),
@@ -172,7 +172,7 @@ fn deps_of_tokens(toks: &[Tok], extent: (u32, u32)) -> Vec<Pos> {
 /// 式の中の「名前」を参照に置き換える(=単価*2 → =A1*2)。
 /// 文字列の中は触らない。名前の前後が識別子の続きなら置き換えない。
 /// 長い名前から先に試す(「単価」と「単価計」を取り違えない)。
-pub(super) fn expand_names(f: &str, names: &[crate::DefinedName]) -> String {
+pub(crate) fn expand_names(f: &str, names: &[crate::DefinedName]) -> String {
     if names.is_empty() {
         return f.to_string();
     }
@@ -314,6 +314,69 @@ pub fn eval_in(grid: &dyn Grid, at: Pos, formula: &str) -> Value {
     }
 }
 
+/// One formula of the workbook worked out as if it stood in cell `at` of sheet `si`: the other
+/// sheets can be read, and the names of the whole workbook are known. For what is not in a cell
+/// (the formulas of a data validation). The sheet itself is not changed.
+pub fn eval_in_book(book: &crate::Book, si: usize, at: Pos, formula: &str) -> Value {
+    eval_in_book_with(book, si, at, formula, None)
+}
+
+/// A sheet that shows `typed` in one cell instead of what the cell holds: what the formula of a
+/// data validation sees while the new value is being checked
+struct Overlay<'a> {
+    sheet: &'a Sheet,
+    typed: Option<(Pos, Value)>,
+}
+
+impl Grid for Overlay<'_> {
+    fn name(&self) -> &str {
+        &self.sheet.name
+    }
+    fn value(&self, p: Pos) -> Value {
+        match &self.typed {
+            Some((q, v)) if *q == p => v.clone(),
+            _ => self.sheet.value(p),
+        }
+    }
+    fn extent(&self) -> (u32, u32) {
+        self.sheet.extent()
+    }
+    fn tables(&self) -> &[TableDef] {
+        &self.sheet.tables
+    }
+}
+
+/// [`eval_in_book`] with `typed` (a cell and the value it is given) put in the sheet
+pub fn eval_in_book_with(book: &crate::Book, si: usize, at: Pos, formula: &str, typed: Option<(Pos, Value)>) -> Value {
+    let Some(sheet) = book.sheets.get(si) else { return Value::Error("#REF!".into()) };
+    let f = formula.trim();
+    let mut names = sheet.names.clone();
+    names.extend(names_of_other_sheets(book, si));
+    let f = expand_names(f.strip_prefix('=').unwrap_or(f), &names);
+    let Ok(toks) = lex(&f) else { return Value::Error("#ERROR!".into()) };
+    let held: Vec<WithExtent> = book.sheets.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, s)| WithExtent::new(s)).collect();
+    let others: Vec<&dyn Grid> = held.iter().map(|s| s as &dyn Grid).collect();
+    let resolved: HashMap<Pos, Value> = HashMap::new();
+    let grid = Overlay { sheet, typed };
+    let mut p = P {
+        t: &toks,
+        i: 0,
+        sheet: &grid,
+        resolved: &resolved,
+        at,
+        others: &others,
+        sheet_at: si,
+        skip_hidden: Default::default(),
+        lets: Vec::new(),
+        book_path: "",
+        date1904: book.date1904,
+    };
+    match p.expr() {
+        Ok(v) if p.i == toks.len() => v,
+        _ => Value::Error("#ERROR!".into()),
+    }
+}
+
 /// 並びを返す関数(スピルする関数)。セル単独でも、四則・比較・& と
 /// 組み合わせた配列数式でも使える。答えが2次元なら隣へあふれる
 pub(super) const ARRAY_FNS: &[&str] = &[
@@ -371,6 +434,14 @@ fn sheet_readers(book: &crate::Book) -> Vec<Vec<usize>> {
     }
     let mut readers: Vec<Vec<usize>> = vec![Vec::new(); n];
     let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    // A defined name of the whole workbook is read from the sheet that holds it
+    let name_owner: HashMap<String, usize> = book
+        .sheets
+        .iter()
+        .enumerate()
+        .rev()
+        .flat_map(|(j, s)| s.names.iter().filter(|d| !d.scoped).map(move |d| (d.name.to_lowercase(), j)))
+        .collect();
     // The word that ends at the end of `t`
     let last_word = |t: &str| -> usize { t.char_indices().rev().take_while(|(_, c)| word(*c)).last().map_or(t.len(), |(i, _)| i) };
     for (i, s) in book.sheets.iter().enumerate() {
@@ -379,6 +450,13 @@ fn sheet_readers(book: &crate::Book) -> Vec<Vec<usize>> {
         let mut seen: HashSet<&str> = HashSet::new();
         let texts = s.cells.values().filter_map(|c| c.formula.as_deref()).chain(s.names.iter().map(|d| d.range.as_str()));
         for f in texts {
+            if !name_owner.is_empty() {
+                for w in f.split(|c: char| !word(c)).filter(|w| !w.is_empty()) {
+                    if let Some(j) = name_owner.get(&w.to_lowercase()) {
+                        reads[*j] = true;
+                    }
+                }
+            }
             for (k, b) in f.bytes().enumerate() {
                 if b == b'[' {
                     let t = &f[last_word(&f[..k])..k];
@@ -506,6 +584,12 @@ pub fn recalc_one(book: &mut crate::Book, target: usize) -> (bool, bool) {
     // NOW() and TODAY() read the workbook's time zone while it is calculated
     let _zone = crate::tz::CalcZone::set(&book.time_zone);
     let mut wrote = false;
+    // The names of the whole workbook that other sheets hold (a name is kept on the sheet its
+    // cells are on) are known to this sheet's formulas while it is calculated, with the sheet
+    // name in front of their cells
+    let extra = names_of_other_sheets(book, target);
+    let own_names = book.sheets[target].names.len();
+    book.sheets[target].names.extend(extra);
     // Twice at most: the second time reads the columns that a df wrote to a
     // large table in the first
     for round in 0..2 {
@@ -542,8 +626,32 @@ pub fn recalc_one(book: &mut crate::Book, target: usize) -> (bool, bool) {
             break;
         }
     }
+    book.sheets[target].names.truncate(own_names);
     super::funcs::clear_range_indexes();
     (any, wrote)
+}
+
+/// The defined names of the whole workbook that sheets other than `target` hold, with the cells
+/// of each named in front by the sheet (`'S1'!$B$2:$B$4`), for the formulas of sheet `target`.
+/// A name the target sheet has itself (its own, or the same name) is not repeated.
+pub(crate) fn names_of_other_sheets(book: &crate::Book, target: usize) -> Vec<crate::DefinedName> {
+    let mine: HashSet<String> = book.sheets[target].names.iter().map(|d| d.name.to_lowercase()).collect();
+    let mut out = Vec::new();
+    for (i, s) in book.sheets.iter().enumerate() {
+        if i == target {
+            continue;
+        }
+        for d in s.names.iter().filter(|d| !d.scoped && !mine.contains(&d.name.to_lowercase())) {
+            let is_cells = d.range.split(':').all(|p| Pos::parse(&p.replace('$', "")).is_some());
+            let range = if is_cells && !d.range.contains('!') {
+                format!("{}!{}", crate::refs::quote_sheet(&s.name), d.range)
+            } else {
+                d.range.clone()
+            };
+            out.push(crate::DefinedName { name: d.name.clone(), range, scoped: true });
+        }
+    }
+    out
 }
 
 /// A sheet read by the formulas of another sheet, with its extent taken once

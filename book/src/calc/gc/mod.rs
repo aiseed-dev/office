@@ -255,7 +255,7 @@ fn arg_to_gc(a: &super::funcs::Arg) -> Arg {
             .map_or(Value::Error(CellError::Value), Value::from)
     };
     match a {
-        FA::One(v) => Arg::val(to_gc(v)),
+        FA::One(v) | FA::Cell(v) => Arg::val(to_gc(v)),
         FA::Rect(cols, vals) => Arg::reference(rect(*cols as usize, vals)),
         FA::Union(_, vals) => Arg::reference(rect(1, vals)),
     }

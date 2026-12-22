@@ -3997,7 +3997,7 @@ impl Calc {
                                 }
                                 continue;
                             }
-                            if !v.passes(sh, &text) {
+                            if !v.passes_in(&self.book, si, &text) {
                                 found.push((si, p));
                             }
                         }

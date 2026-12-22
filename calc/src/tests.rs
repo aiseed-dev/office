@@ -488,11 +488,12 @@ mod validation_tests {
         });
     }
 
+    /// Before: date, time and custom rules were only kept ("this kind cannot be judged"), had no
+    /// place in the panel, and a list on another sheet gave no choices
     #[gpui::test]
-    fn an_unreadable_rule_kind_does_not_break_the_panel(cx: &mut gpui::TestAppContext) {
+    fn the_panel_reads_and_writes_date_time_and_custom_rules(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
-            // 日付の規則(判定できない種類)が既にある
             let b2 = Pos::parse("B2").unwrap();
             let mut v = book::Validation::list((b2, b2), "40000".into());
             v.kind = "date".into();
@@ -503,16 +504,96 @@ mod validation_tests {
             this.run_cmd("data-validation", cx);
             {
                 let d = this.dv_dlg.as_mut().unwrap();
-                assert_eq!(d.kind, 5, "読めない種類は「このまま保持」で開く");
-                // 文言だけ足す
+                assert_eq!(d.kind, 4, "a date rule opens as Date");
+                assert_eq!(d.eds[0].text(), "40000");
                 d.eds[3] = Editor::new("日付を入れてください");
             }
             this.dv_ok(cx);
             let v = &this.sheet().validations[0];
-            assert_eq!(v.kind, "date", "日付の規則が壊れた");
-            assert_eq!(v.op, "greaterThan");
-            assert_eq!(v.formula, "40000");
+            assert_eq!((v.kind.as_str(), v.op.as_str(), v.formula.as_str()), ("date", "greaterThan", "40000"));
             assert_eq!(v.input_msg.as_ref().unwrap().1, "日付を入れてください");
+            // The rule judges what is typed: a date before the limit is refused
+            this.sync_input();
+            this.input.select_all();
+            this.input.insert("1999/1/1");
+            assert!(!this.commit(), "a date before the limit went in");
+            // A custom rule, made in the panel
+            let c3 = Pos::parse("C3").unwrap();
+            this.cursor = c3;
+            this.anchor = None;
+            this.run_cmd("data-validation", cx);
+            {
+                let d = this.dv_dlg.as_mut().unwrap();
+                d.kind = 7;
+                d.eds[0] = Editor::new("=C3>10");
+            }
+            this.dv_ok(cx);
+            let v = this.sheet().validation_at(c3).unwrap();
+            assert_eq!((v.kind.as_str(), v.formula.as_str()), ("custom", "C3>10"));
+            this.sync_input();
+            this.input.select_all();
+            this.input.insert("5");
+            assert!(!this.commit(), "5 passed C3>10");
+            this.input.select_all();
+            this.input.insert("50");
+            assert!(this.commit());
+        });
+    }
+
+    /// Before: a list that points to another sheet (or a name) had no choices
+    #[gpui::test]
+    fn a_list_on_another_sheet_gives_its_choices(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let mut list = book::Sheet::new("Lists");
+            for (i, t) in ["red", "green"].iter().enumerate() {
+                list.set(Pos::new(i as u32, 0), book::Cell::input(t));
+            }
+            this.book.sheets.push(list);
+            let b2 = Pos::parse("B2").unwrap();
+            this.cursor = b2;
+            this.anchor = None;
+            this.run_cmd("data-validation", cx);
+            {
+                let d = this.dv_dlg.as_mut().unwrap();
+                d.kind = 3;
+                d.eds[0] = Editor::new("=Lists!$A$1:$A$2");
+            }
+            this.dv_ok(cx);
+            assert_eq!(this.sheet().validations.len(), 1, "the rule was refused: {}", this.status);
+            this.sync_input();
+            this.input.select_all();
+            this.input.insert("blue");
+            assert!(!this.commit(), "a value outside the list went in");
+            this.input.select_all();
+            this.input.insert("green");
+            assert!(this.commit());
+        });
+    }
+
+    /// Before: changing the rule of a part of a range took it off the whole range
+    #[gpui::test]
+    fn changing_a_part_of_a_rule_keeps_the_rest(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let (a, z) = (Pos::parse("B2").unwrap(), Pos::parse("B6").unwrap());
+            this.book.sheets[this.active].validations.push(book::Validation::list((a, z), "\"x,y\"".into()));
+            let b4 = Pos::parse("B4").unwrap();
+            this.cursor = b4;
+            this.anchor = None;
+            this.run_cmd("data-validation", cx);
+            {
+                let d = this.dv_dlg.as_mut().unwrap();
+                d.kind = 1;
+                d.eds[0] = Editor::new("1");
+                d.eds[1] = Editor::new("9");
+            }
+            this.dv_ok(cx);
+            let sh = this.sheet();
+            assert_eq!(sh.validation_at(b4).unwrap().kind, "whole");
+            for r in ["B2", "B3", "B5", "B6"] {
+                assert_eq!(sh.validation_at(Pos::parse(r).unwrap()).map(|v| v.kind.as_str()), Some("list"), "{r}");
+            }
         });
     }
 }

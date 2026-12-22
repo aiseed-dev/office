@@ -131,14 +131,24 @@ impl AP<'_, '_> {
     }
 
     pub(super) fn pow(&mut self) -> Result<AVal, String> {
-        let v = self.unary()?;
-        if let Some(Tok::Op('^')) = self.p.peek() {
+        let mut v = self.percent()?;
+        while let Some(Tok::Op('^')) = self.p.peek() {
             self.p.next();
             let _depth = DepthGuard::enter()?;
-            let r = self.pow()?;
-            return Ok(zip_aval(&v, &r, |x, y| {
-                Value::Number(x.as_number().powf(y.as_number()))
-            }));
+            let r = self.percent()?;
+            v = zip_aval(&v, &r, |x, y| match x.as_number().powf(y.as_number()) {
+                n if n.is_finite() => Value::Number(n),
+                _ => Value::Error("#NUM!".into()),
+            });
+        }
+        Ok(v)
+    }
+
+    pub(super) fn percent(&mut self) -> Result<AVal, String> {
+        let mut v = self.unary()?;
+        while let Some(Tok::Op('%')) = self.p.peek() {
+            self.p.next();
+            v = zip_aval(&v, &AVal::One(Value::Number(100.0)), |x, y| Value::Number(x.as_number() / y.as_number()));
         }
         Ok(v)
     }
@@ -349,20 +359,37 @@ pub(super) fn ord_holds(op: &str, o: std::cmp::Ordering) -> bool {
     }
 }
 
-pub(super) fn cmp_values(op: &str, lhs: &Value, rhs: &Value) -> bool {
-    match (lhs, rhs) {
-        (Value::Text(a), Value::Text(b)) => match op {
-            "=" => a == b,
-            "<>" => a != b,
-            "<" => a < b,
-            ">" => a > b,
-            "<=" => a <= b,
-            _ => a >= b,
-        },
-        // **数は1本の基準で比べる**(cmp_num)。ここだけ厳密にしていると、
-        // 式の中の比較と関数の中の比較で答えが割れます
-        _ => ord_holds(op, cmp_num(lhs.as_number(), rhs.as_number())),
+/// How two values are ordered in a comparison (ECMA-376 18.17.2.4): numbers come before text and
+/// text before logical values; text is compared without regard to case; an empty cell is 0
+/// against a number, the empty text against text, FALSE against a logical value.
+pub(super) fn compare_values(lhs: &Value, rhs: &Value) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    fn rank(v: &Value) -> u8 {
+        match v {
+            Value::Text(_) => 1,
+            Value::Bool(_) => 2,
+            _ => 0,
+        }
     }
+    fn lower(s: &str) -> impl Iterator<Item = char> + '_ {
+        s.chars().flat_map(char::to_lowercase)
+    }
+    match (lhs, rhs) {
+        (Value::Text(a), Value::Text(b)) => lower(a).cmp(lower(b)),
+        (Value::Empty, Value::Text(b)) => "".cmp(b.as_str()),
+        (Value::Text(a), Value::Empty) => a.as_str().cmp(""),
+        (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+        (Value::Empty, Value::Bool(b)) => false.cmp(b),
+        (Value::Bool(a), Value::Empty) => a.cmp(&false),
+        _ => match rank(lhs).cmp(&rank(rhs)) {
+            Ordering::Equal => cmp_num(lhs.as_number(), rhs.as_number()),
+            o => o,
+        },
+    }
+}
+
+pub(super) fn cmp_values(op: &str, lhs: &Value, rhs: &Value) -> bool {
+    ord_holds(op, compare_values(lhs, rhs))
 }
 
 /// ワイルドカードの照合。`*` は何文字でも、`?` は1文字、`~` の次の1字は
@@ -1589,6 +1616,10 @@ pub(super) fn ipmt_of(rate: f64, per: f64, nper: f64, pv: f64, fv: f64, typ: f64
 #[derive(Debug, Clone)]
 pub(super) enum Arg {
     One(Value),
+    /// A single cell as a whole argument (`A1`): a reference, so the text and logical values in
+    /// it are not numbers to a function that adds up (ECMA-376 18.17.7.* SUM: "only numbers in
+    /// an array or reference are counted"), unlike the same value written in the formula
+    Cell(Value),
     /// (列数, 行優先の値)
     Rect(u32, Cells),
     /// 参照の和 `(A1:B2,C3:D4)`。領域ごとの (列数, 値の数) と、
@@ -1634,7 +1665,7 @@ impl Cells {
 impl Arg {
     pub(super) fn values(&self) -> &[Value] {
         match self {
-            Arg::One(v) => std::slice::from_ref(v),
+            Arg::One(v) | Arg::Cell(v) => std::slice::from_ref(v),
             Arg::Rect(_, vs) => vs,
             Arg::Union(_, vs) => vs,
         }
@@ -1701,6 +1732,34 @@ fn crit_broadcast(name: &str, args: Vec<Arg>, date1904: bool) -> AVal {
         })
         .collect();
     AVal::Arr(answers.chunks(w.max(1)).map(|r| r.to_vec()).collect())
+}
+
+/// The numbers a function that adds up takes from its arguments. A range, an array and a cell
+/// give their numbers and nothing else; a value written in the formula gives a number, TRUE or
+/// FALSE (1 or 0) or text that reads as a number, and any other text is `#VALUE!`.
+fn agg_numbers(args: &[Arg]) -> Result<Vec<f64>, Value> {
+    let mut out = Vec::new();
+    for g in args {
+        match g {
+            Arg::One(v) => match v {
+                Value::Empty => {}
+                Value::Number(n) => out.push(*n),
+                Value::Bool(b) => out.push(*b as i32 as f64),
+                Value::Zoned { serial, .. } => out.push(*serial),
+                Value::Text(t) => match t.trim().parse::<f64>() {
+                    Ok(n) => out.push(n),
+                    Err(_) => return Err(Value::Error("#VALUE!".into())),
+                },
+                Value::Error(_) => {}
+            },
+            g => out.extend(g.values().iter().filter_map(|v| match v {
+                Value::Number(n) => Some(*n),
+                Value::Zoned { serial, .. } => Some(*serial),
+                _ => None,
+            })),
+        }
+    }
+    Ok(out)
 }
 
 pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, String> {
@@ -2001,7 +2060,7 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             let cond_m = Cond::new(&cond);
             let picked: Vec<f64> = (0..rng.len())
                 .filter(|i| cond_m.matches(&rng[*i]))
-                .map(|i| tgt[i].as_number())
+                .filter_map(|i| if let Value::Number(n) = &tgt[i] { Some(*n) } else { None })
                 .collect();
             return Ok(if name == "SUMIF" {
                 Value::Number(picked.iter().sum())
@@ -2019,7 +2078,7 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             }
             let mut total = 0.0;
             for i in 0..n {
-                total += args.iter().map(|g| g.values()[i].as_number()).product::<f64>();
+                total += args.iter().map(|g| if let Value::Number(n) = &g.values()[i] { *n } else { 0.0 }).product::<f64>();
             }
             return Ok(Value::Number(total));
         }
@@ -2367,7 +2426,7 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
                     let w = (*w).max(1) as usize;
                     vals.chunks(w).map(|r| r.to_vec()).collect()
                 }
-                Some(Arg::One(v)) => vec![vec![v.clone()]],
+                Some(Arg::One(v) | Arg::Cell(v)) => vec![vec![v.clone()]],
                 Some(Arg::Union(..)) | None => return Ok(Value::Error("#VALUE!".into())),
             };
             let strict = args.get(1).map(|g| g.first().as_number() != 0.0).unwrap_or(false);
@@ -2561,7 +2620,27 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             return Ok(e.clone());
         }
     }
+    // The functions that add up or take statistics of what they are given count numbers only
+    // in a range or an array (text and logical values there are left out), and a value written
+    // in the formula as a number, a logical value or text that reads as a number
+    let is_agg = matches!(
+        name,
+        "SUM" | "AVERAGE" | "MIN" | "MAX" | "PRODUCT" | "MEDIAN" | "MODE" | "MODE.SNGL" | "STDEV" | "STDEV.S"
+            | "STDEVP" | "STDEV.P" | "VAR" | "VAR.S" | "VARP" | "VAR.P" | "SUMSQ" | "AVEDEV" | "DEVSQ"
+            | "GEOMEAN" | "HARMEAN" | "KURT" | "SKEW" | "SKEW.P"
+    );
+    let agg: Vec<f64> = if is_agg {
+        match agg_numbers(&args) {
+            Ok(v) => v,
+            Err(e) => return Ok(e),
+        }
+    } else {
+        Vec::new()
+    };
     let nums = |a: &[Value]| -> Vec<f64> {
+        if is_agg {
+            return agg.clone();
+        }
         a.iter().filter(|v| !v.is_empty()).map(|v| v.as_number()).collect()
     };
     Ok(match name {
@@ -2640,7 +2719,10 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
                 _ => ch.iter().skip(n(1, 0).saturating_sub(1)).take(n(2, 0)).collect(),
             })
         }
-        "TRIM" => Value::Text(a.first().map(|v| v.display()).unwrap_or_default().trim().to_string()),
+        // TRIM takes the spaces (U+0020) off both ends and leaves one between words
+        "TRIM" => Value::Text(
+            a.first().map(|v| v.display()).unwrap_or_default().split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "),
+        ),
         "UPPER" => Value::Text(a.first().map(|v| v.display()).unwrap_or_default().to_uppercase()),
         "LOWER" => Value::Text(a.first().map(|v| v.display()).unwrap_or_default().to_lowercase()),
         "ISBLANK" => Value::Bool(a.first().map(|v| v.is_empty()).unwrap_or(true)),
@@ -2699,7 +2781,13 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
         }
         "DATE" => {
             let g = |i: usize| a.get(i).map(|v| v.as_number() as i64).unwrap_or(0);
-            Value::Number(date_serial_at(g(0), g(1), g(2), ep) as f64)
+            // A year from 0 to 1899 is counted from 1900 (ECMA-376 18.17.7.74 DATE)
+            let y = g(0);
+            if !(0..10000).contains(&y) {
+                return Ok(Value::Error("#NUM!".into()));
+            }
+            let y = if y < 1900 { y + 1900 } else { y };
+            Value::Number(date_serial_at(y, g(1), g(2), ep) as f64)
         }
         "YEAR" | "MONTH" | "DAY" => {
             let serial = a.first().map(|v| v.as_number()).unwrap_or(0.0) as i64;
@@ -2738,6 +2826,9 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
         "DATEVALUE" => {
             // "2026/8/5"・"2026-8-5"・"2026年8月5日" を通し番号に
             let s = a.first().map(|v| v.display()).unwrap_or_default();
+            if let Some(t) = super::typed::interpret(&s, date1904) {
+                return Ok(Value::Number(t.value.floor()));
+            }
             let t = s.trim().replace(['年', '月'], "/");
             let t = t.trim_end_matches('日');
             let parts: Vec<i64> =
@@ -3286,6 +3377,9 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
         "VALUE" => {
             // 「¥1,234」のような表示も数に戻す(記号と桁区切りを外して読む)
             let s = a.first().map(|v| v.display()).unwrap_or_default();
+            if let Some(t) = super::typed::interpret(&s, date1904) {
+                return Ok(Value::Number(t.value));
+            }
             let t: String =
                 s.trim().chars().filter(|c| !matches!(c, ',' | '¥' | '\u{a0}' | ' ')).collect();
             match t.trim_end_matches('%').parse::<f64>() {
@@ -5051,7 +5145,7 @@ pub(super) fn array_call(name: &str, args: Vec<Arg>) -> Result<Vec<Vec<Value>>, 
     // 範囲を行ごとに割る
     let rows_of = |a: &Arg| -> Vec<Vec<Value>> {
         match a {
-            Arg::One(v) => vec![vec![v.clone()]],
+            Arg::One(v) | Arg::Cell(v) => vec![vec![v.clone()]],
             Arg::Rect(w, vals) => {
                 let w = (*w).max(1) as usize;
                 vals.chunks(w).map(|r| r.to_vec()).collect()

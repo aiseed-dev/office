@@ -4739,7 +4739,7 @@ impl Render for Calc {
                 }
             };
             // 許可の見出し(読めない種類は「このまま保持」と正直に言う)
-            let kind_label: String = if kindi == 5 {
+            let kind_label: String = if kindi == 8 {
                 let k = d.keep.as_ref().map(|v| v.kind.clone()).unwrap_or_default();
                 let name = match k.as_str() {
                     "date" => ui::t!("date").to_string(),
@@ -4761,7 +4761,7 @@ impl Render for Calc {
                             .child(drop(1, kind_label, cx)));
                     // Euro-Office shows the Data box beside Allow at all times; it is off when the kind
                     // has no operator
-                    if matches!(kindi, 1 | 2 | 4) {
+                    if matches!(kindi, 1 | 2 | 4 | 5 | 6) {
                         row = row.child(div().flex_1().flex().flex_col().gap_1()
                             .child(label(ui::t!("data").to_string()))
                             .child(drop(2, dv_ops()[opi].1.to_string(), cx)));
@@ -4788,7 +4788,12 @@ impl Render for Calc {
                                 .child(label(ui::t!("type_options_directly_b").to_string()))
                                 .child(check(3, hide_arrow, ui::t!("hide_cell").to_string(), cx));
                         }
-                        1 | 2 | 4 => {
+                        7 => {
+                            pane = pane
+                                .child(label(ui::t!("formula_2").to_string()))
+                                .child(field(0, cx));
+                        }
+                        1 | 2 | 4 | 5 | 6 => {
                             // 間・間以外 = 最小と最大。等しい系 = 値。大小 = 片方
                             let (lo, hi) = match opi {
                                 0 | 1 => (true, true),
@@ -4805,10 +4810,6 @@ impl Render for Calc {
                             }
                             pane = pane.child(label(
                                 ui::t!("ascii_digits_formula_isnt").to_string()));
-                        }
-                        5 => {
-                            pane = pane.child(label(
-                                ui::t!("type_date_time_custom").to_string()));
                         }
                         _ => {}
                     }

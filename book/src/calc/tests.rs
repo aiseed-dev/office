@@ -213,8 +213,11 @@ mod basic {
     #[test]
     fn aggregation_skips_text_unlike_plain_arithmetic() {
         // **混ぜてはいけない2つの数の取り方。** SUM は飛ばし、四則は断る
-        let sh = s(&[("A1", "=SUM(1,\"あ\",2)")]);
-        assert_eq!(v(&sh, "A1"), "3");
+        // In a range the text is left out; written in the formula it is an error (Excel)
+        let sh = s(&[("A1", "=SUM(1,\"あ\",2)"), ("B1", "1"), ("B2", "あ"), ("B3", "2"), ("A2", "=SUM(B1:B3)"), ("A3", "=SUM(B2)")]);
+        assert_eq!(v(&sh, "A1"), "#VALUE!");
+        assert_eq!(v(&sh, "A2"), "3");
+        assert_eq!(v(&sh, "A3"), "0");
     }
 
 
@@ -3468,8 +3471,10 @@ mod deep_nesting {
     }
     #[test]
     fn power_chain() {
-        too_deep(scalar_err(power(N)));
-        too_deep(array_err(power(N)));
+        // `^` binds to the left, so a long chain is a loop and not a nesting (2^3^2 is 64)
+        assert!(scalar_err(power(N)).is_ok());
+        assert!(array_err(power(N)).is_ok());
+        assert_eq!(recalc_text(power(N)), "#NUM!", "an overflow is #NUM!");
     }
     #[test]
     fn nested_let() {
@@ -3485,7 +3490,7 @@ mod deep_nesting {
     #[test]
     fn whole_recalculation_gives_an_error_value() {
         for f in [
-            parens(N), calls(N, "SUM"), calls(N, "SORT"), unary(N, "-"), unary(N, "+"), power(N),
+            parens(N), calls(N, "SUM"), calls(N, "SORT"), unary(N, "-"), unary(N, "+"),
             format!("{}1{}", "LET(a,".repeat(N), ")".repeat(N)),
             // the file form of a formula passes through `xlfn::add`
             format!("{}1{}", "LET(a,".repeat(N), ")".repeat(N)),
@@ -3851,5 +3856,93 @@ mod across_sheets {
         let mut b = book(&[("a", &[("A1", "=b!A1+1")]), ("b", &[("A1", "=a!A1+1")])]);
         recalc_all(&mut b);
         put(&mut b, 0, "B1", "1");
+    }
+}
+
+#[cfg(test)]
+mod value_rules {
+    use super::super::run::*;
+    use crate::{Book, Cell, DefinedName, Pos, Sheet};
+
+    fn put(b: &mut Book, si: usize, a1: &str, t: &str) {
+        b.sheets[si].set(Pos::parse(a1).unwrap(), Cell::input(t));
+    }
+    fn get(b: &Book, si: usize, a1: &str) -> String {
+        b.sheets[si].value(Pos::parse(a1).unwrap()).display()
+    }
+    /// Data in S1!C1:C6 (head, 10, TRUE, abc, 30, empty), the formulas in S1!E1…
+    fn run(fs: &[&str]) -> Book {
+        let mut b = Book::new();
+        b.sheets[0].name = "S1".into();
+        b.sheets.push(Sheet::new("T"));
+        for (i, v) in ["head", "10", "=TRUE", "abc", "30"].iter().enumerate() {
+            put(&mut b, 0, &format!("C{}", i + 1), v);
+        }
+        b.sheets[1].names.push(DefinedName::new("kin", "S1!$C$2:$C$5"));
+        for (i, f) in fs.iter().enumerate() {
+            put(&mut b, 0, &format!("E{}", i + 1), f);
+        }
+        recalc_book(&mut b, 0);
+        b
+    }
+    fn check(cases: &[(&str, &str)]) {
+        let b = run(&cases.iter().map(|c| c.0).collect::<Vec<_>>());
+        for (i, (f, want)) in cases.iter().enumerate() {
+            assert_eq!(get(&b, 0, &format!("E{}", i + 1)), *want, "{f}");
+        }
+    }
+
+    /// ECMA-376 18.17.7.306: in a range only numbers count; text and logical values are left out
+    #[test]
+    fn ranges_count_numbers_only() {
+        check(&[
+            ("=SUM(C1:C6)", "40"), ("=AVERAGE(C1:C6)", "20"), ("=MIN(C1:C6)", "10"), ("=MAX(C1:C6)", "30"),
+            ("=PRODUCT(C1:C6)", "300"), ("=MEDIAN(C1:C6)", "20"), ("=SUMSQ(C1:C6)", "1000"),
+            ("=STDEV(C1:C6)", "14.142135623731"), ("=VAR(C1:C6)", "200"), ("=SUMPRODUCT(C1:C6,C1:C6)", "1000"),
+            ("=SUMIF(C1:C6,\">5\")", "40"), ("=SUM(C3)", "0"), ("=SUM(1,TRUE,\"3\")", "5"),
+            ("=SUM(\"abc\")", "#VALUE!"), ("=AVERAGE(1,\"x\")", "#VALUE!"), ("=COUNT(C1:C6)", "2"),
+        ]);
+    }
+
+    #[test]
+    fn percent_power_and_comparison() {
+        check(&[
+            ("=10%", "0.1"), ("=C2*10%", "1"), ("=50%*2", "1"), ("=2^50%", "1.4142135623731"), ("=-50%", "-0.5"),
+            ("=2^3^2", "64"), ("=-2^2", "4"), ("=2^-1", "0.5"),
+            ("=\"a\"=\"A\"", "TRUE"), ("=\"a\"<\"B\"", "TRUE"), ("=\"12\"=12", "FALSE"),
+            ("=1<\"a\"", "TRUE"), ("=\"a\"<TRUE", "TRUE"), ("=TRUE>5", "TRUE"), ("=C1<>\"HEAD\"", "FALSE"),
+        ]);
+    }
+
+    #[test]
+    fn text_and_dates() {
+        check(&[
+            ("=DATE(26,1,1)", "9498"), ("=DATE(2026,1,5)", "46027"), ("=VALUE(\"2026/1/5\")", "46027"),
+            ("=DATEVALUE(\"2026-01-05\")", "46027"), ("=\"2026/1/5\"+1", "46028"), ("=TRIM(\"  a   b  \")", "a b"),
+            ("=\"a\"\"b\"", "a\"b"), ("=LEN(\"a\"\"b\")", "3"),
+        ]);
+    }
+
+    #[test]
+    fn references_and_names() {
+        check(&[
+            ("=SUM(C1:C6 C2:C3)", "10"), ("=SUM(C1:C2 C4:C5)", "#NULL!"), ("=OFFSET(S1!C1,1,0)", "10"),
+            ("=SUM(S1!C1:C6 S1!C2:C5)", "40"),
+        ]);
+        let mut b = run(&["=1"]);
+        // A name defined on another sheet, and a quote in a sheet name
+        put(&mut b, 1, "A1", "=SUM(kin)");
+        put(&mut b, 1, "A2", "=OFFSET(S1!C1,1,0)");
+        b.sheets.push(Sheet::new("a'b"));
+        put(&mut b, 2, "A1", "7");
+        put(&mut b, 1, "A3", "='a''b'!A1+1");
+        recalc_all(&mut b);
+        assert_eq!(get(&b, 1, "A1"), "40", "a name of the workbook defined on another sheet");
+        assert_eq!(get(&b, 1, "A2"), "10", "OFFSET from another sheet");
+        assert_eq!(get(&b, 1, "A3"), "8");
+        // T reads S1 through the name only: a change of S1 reaches it
+        put(&mut b, 0, "C2", "100");
+        recalc_book(&mut b, 0);
+        assert_eq!(get(&b, 1, "A1"), "130");
     }
 }

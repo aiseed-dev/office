@@ -574,7 +574,7 @@ pub(crate) struct DvDlg {
     /// 0=設定 1=メッセージを入力 2=エラー警告
     pub(crate) tab: u8,
     /// 許可: dv_kinds() の添字(0 すべての値 / 1 整数 / 2 小数 /
-    /// 3 リスト / 4 文字列の長さ)。読めない種類(日付など)を開いたら 5=そのまま
+    /// 3 リスト / 4 日付 / 5 時刻 / 6 文字列の長さ / 7 ユーザー設定)
     pub(crate) kind: usize,
     /// データ: dv_ops() の添字(整数/小数/文字数のときだけ)
     pub(crate) op: usize,
@@ -614,17 +614,20 @@ impl DvDlg {
 /// 許可の一覧(判定できる種類だけ。日付・時刻・カスタムは保持のみ)。
 /// **見出しだけの表** — 引き当ては添字で、`DV_KIND_XLSX` と並びが対。
 /// 並びを変えるときは必ず両方いっしょに
-pub(crate) fn dv_kinds() -> [&'static str; 5] {
+pub(crate) fn dv_kinds() -> [&'static str; 8] {
     [
         ui::t!("any_value"),
         ui::t!("whole_number"),
         ui::t!("decimal"),
         ui::t!("list"),
+        ui::t!("date"),
+        ui::t!("time"),
         ui::t!("text_length"),
+        ui::t!("custom"),
     ]
 }
 /// kind の添字 → xlsx の type
-pub(crate) const DV_KIND_XLSX: [&str; 5] = ["", "whole", "decimal", "list", "textLength"];
+pub(crate) const DV_KIND_XLSX: [&str; 8] = ["", "whole", "decimal", "list", "date", "time", "textLength", "custom"];
 /// データ(比較)の一覧 `(xlsx の operator, 見出し)`。並びは xlsx の operator と対。
 /// **引き当ては operator**(訳さない字)、画面は見出し
 pub(crate) fn dv_ops() -> [(&'static str, &'static str); 8] {

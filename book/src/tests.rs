@@ -2176,3 +2176,118 @@ mod line_edit_tests {
         assert_eq!(f(&b, 1, at(0, 0)), "S1!A1+S1!A5+SUM(S1!A1:A5)+D5");
     }
 }
+
+#[cfg(test)]
+mod validation_book_tests {
+    use super::*;
+
+    fn at(r: u32, c: u32) -> Pos {
+        Pos { row: r, col: c }
+    }
+    fn book() -> Book {
+        let mut b = Book::new();
+        b.sheets[0].name = "Input".into();
+        let mut list = Sheet::new("Lists");
+        for (i, v) in ["red", "green", "Blue"].iter().enumerate() {
+            list.set(at(i as u32, 0), Cell::input(v));
+        }
+        list.set(at(0, 2), Cell::input("10"));
+        list.set(at(1, 2), Cell::input("20"));
+        list.names.push(DefinedName::new("colours", "$A$1:$A$3"));
+        b.sheets.push(list);
+        b
+    }
+    fn rule(kind: &str, op: &str, f1: &str, f2: &str) -> Validation {
+        Validation {
+            range: (at(0, 0), at(5, 0)),
+            formula: f1.into(),
+            kind: kind.into(),
+            op: op.into(),
+            formula2: f2.into(),
+            input_msg: None,
+            error_msg: None,
+            allow_blank: true,
+            hide_arrow: false,
+        }
+    }
+
+    /// Before: a list on another sheet, or a name, had no choices (so nothing was checked and
+    /// the arrow was empty), and a limit that is a cell, a name, a date or a formula was not judged.
+    #[test]
+    fn lists_and_limits_are_read_from_the_whole_workbook() {
+        let b = book();
+        let other = rule("list", "", "Lists!$A$1:$A$3", "");
+        assert_eq!(other.options_in(&b, 0), ["red", "green", "Blue"]);
+        assert!(other.passes_in(&b, 0, "green") && other.passes_in(&b, 0, "BLUE"));
+        assert!(!other.passes_in(&b, 0, "pink"));
+        let named = rule("list", "", "colours", "");
+        assert_eq!(named.options_in(&b, 0).len(), 3, "a name of the workbook, held on another sheet");
+        let quoted = rule("list", "", "'Lists'!A1:A2", "");
+        assert_eq!(quoted.options_in(&b, 0), ["red", "green"]);
+        // A limit in a cell of another sheet, and a formula
+        let cell = rule("whole", "between", "Lists!C1", "Lists!C2");
+        assert!(cell.passes_in(&b, 0, "15") && !cell.passes_in(&b, 0, "25") && !cell.passes_in(&b, 0, "1.5"));
+        let formula = rule("decimal", "lessThan", "Lists!C1*2", "");
+        assert!(formula.passes_in(&b, 0, "19.5") && !formula.passes_in(&b, 0, "20"));
+        // A date: the limit is a serial number or DATE(), the text typed is read as a date
+        let date = rule("date", "greaterThanOrEqual", "DATE(2026,1,1)", "");
+        assert!(date.passes_in(&b, 0, "2026/3/1") && !date.passes_in(&b, 0, "2025/12/31") && !date.passes_in(&b, 0, "abc"));
+        let serial = rule("date", "between", "46023", "46387");
+        assert!(serial.passes_in(&b, 0, "2026/6/1") && !serial.passes_in(&b, 0, "2027/6/1"));
+        let time = rule("time", "lessThan", "0.5", "");
+        assert!(time.passes_in(&b, 0, "9:00") && !time.passes_in(&b, 0, "15:00"));
+        assert!(rule("textLength", "lessThanOrEqual", "3", "").passes_in(&b, 0, "abc"));
+        // What cannot be judged lets everything through
+        assert!(rule("custom", "", "A1>0", "").passes_in(&b, 0, "x"));
+        assert!(rule("whole", "equal", "Nowhere!A1", "").passes_in(&b, 0, "5"));
+    }
+
+    /// Before: renaming or deleting a sheet changed cells and names only; a list on that sheet and
+    /// a rule or a chart that read it kept the old name
+    #[test]
+    fn renaming_and_deleting_a_sheet_reaches_validations_and_conditional_formats() {
+        let mut b = book();
+        b.sheets[0].validations.push(rule("list", "", "Lists!$A$1:$A$3", ""));
+        b.sheets[0].cond.push(CondRule {
+            range: (at(0, 0), at(3, 0)),
+            kind: CondKind::Formula("Lists!$C$1>5".into()),
+            look: CondLook::default(),
+        });
+        rename_sheet_refs(&mut b, "Lists", "Choices");
+        b.sheets[1].rename("Choices");
+        assert_eq!(b.sheets[0].validations[0].formula, "Choices!$A$1:$A$3");
+        assert!(matches!(&b.sheets[0].cond[0].kind, CondKind::Formula(f) if f == "Choices!$C$1>5"));
+        b.remove_sheet(1);
+        assert_eq!(b.sheets[0].validations[0].formula, "#REF!");
+        assert!(matches!(&b.sheets[0].cond[0].kind, CondKind::Formula(f) if f == "#REF!>5"));
+    }
+}
+
+#[cfg(test)]
+mod validation_split_tests {
+    use super::*;
+
+    /// Before: a rule changed on a part of its range was taken off the whole range
+    #[test]
+    fn clearing_the_middle_of_a_rule_keeps_the_rest() {
+        let at = |r: u32, c: u32| Pos { row: r, col: c };
+        let mut s = Sheet::new("S");
+        s.validations.push(Validation::list((at(0, 0), at(9, 2)), "\"a,b\"".into()));
+        assert!(s.clear_validations_in(at(3, 1), at(5, 1)));
+        let mut cells = 0;
+        for v in &s.validations {
+            for r in v.range.0.row..=v.range.1.row {
+                for c in v.range.0.col..=v.range.1.col {
+                    assert!(!(r >= 3 && r <= 5 && c == 1), "the cleared cell {r},{c} still has a rule");
+                    cells += 1;
+                }
+            }
+            assert_eq!(v.kind, "list");
+        }
+        assert_eq!(cells, 30 - 3, "every other cell of the range keeps its rule");
+        assert!(!s.clear_validations_in(at(20, 0), at(21, 0)));
+        // The whole range at once
+        assert!(s.clear_validations_in(at(0, 0), at(9, 2)));
+        assert!(s.validations.is_empty());
+    }
+}

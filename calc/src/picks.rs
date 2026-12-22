@@ -3597,10 +3597,13 @@ impl Calc {
                 "whole" => d.kind = 1,
                 "decimal" => d.kind = 2,
                 "list" => d.kind = 3,
-                "textLength" => d.kind = 4,
-                // 日付・時刻・カスタムは判定できない — 開いても壊さない(保持)
+                "date" => d.kind = 4,
+                "time" => d.kind = 5,
+                "textLength" => d.kind = 6,
+                "custom" => d.kind = 7,
+                // A kind this does not know is kept as it is
                 _ => {
-                    d.kind = 5;
+                    d.kind = 8;
                     d.keep = Some(v.clone());
                 }
             }
@@ -3613,7 +3616,9 @@ impl Calc {
                     None => format!("={f}"),
                 };
                 d.eds[0] = Editor::new(&init);
-            } else if matches!(d.kind, 1 | 2 | 4) {
+            } else if d.kind == 7 {
+                d.eds[0] = Editor::new(&v.formula);
+            } else if matches!(d.kind, 1 | 2 | 4 | 5 | 6) {
                 d.op = dv_ops().iter().position(|(k, _)| *k == v.op).unwrap_or(0);
                 d.eds[0] = Editor::new(&v.formula);
                 d.eds[1] = Editor::new(&v.formula2);
@@ -3678,8 +3683,8 @@ impl Calc {
                 .then_some((dv_styles()[d.err_style].0.to_string(), t, m))
         };
         let new_v: Option<book::Validation> = match d.kind {
-            // 読めない種類(日付など)はそのまま保つ — 文言と空白の扱いだけ更新
-            5 => d.keep.take().map(|mut v| {
+            // A kind this does not know is kept as it is: only the messages and the blanks change
+            8 => d.keep.take().map(|mut v| {
                 v.range = (a, b);
                 v.input_msg = input_msg.clone();
                 v.error_msg = error_msg.clone();
@@ -3710,7 +3715,7 @@ impl Calc {
                     None => format!("\"{}\"", text.replace('"', "")),
                 };
                 let mut v = book::Validation::list((a, b), formula);
-                if v.options(self.sheet()).is_empty() {
+                if v.options_in(&self.book, self.active).is_empty() {
                     // 読めない規則を作らない(できないものを、できるように見せない)
                     self.status =
                         ui::t!("cant_read_choices_e").into();
@@ -3724,7 +3729,29 @@ impl Calc {
                 v.hide_arrow = d.hide_arrow;
                 Some(v)
             }
-            // 整数 / 小数 / 文字数
+            // Custom: one formula that must be true for the typed value
+            7 => {
+                let formula = f(0);
+                let formula = formula.strip_prefix('=').unwrap_or(&formula).trim().to_string();
+                if formula.is_empty() {
+                    self.status = ui::t!("write_condition_value_ascii").into();
+                    self.dv_dlg = Some(d);
+                    cx.notify();
+                    return;
+                }
+                Some(book::Validation {
+                    range: (a, b),
+                    formula,
+                    kind: "custom".into(),
+                    op: String::new(),
+                    formula2: String::new(),
+                    input_msg: input_msg.clone(),
+                    error_msg: error_msg.clone(),
+                    allow_blank: d.allow_blank,
+                    hide_arrow: d.hide_arrow,
+                })
+            }
+            // Whole number, decimal, date, time and text length
             k => {
                 let ops = dv_ops();
                 let (opk, _) = ops[d.op.min(ops.len() - 1)];
@@ -3781,16 +3808,12 @@ impl Calc {
             }
         }
         // 選択に重なる規則は入れ替える(重ね掛けは分かりにくい)
-        let overlap = |x: &book::Validation| {
-            let (ra, rb) = x.range;
-            ra.row <= b.row && rb.row >= a.row && ra.col <= b.col && rb.col >= a.col
-        };
-        let had = self.sheet().validations.iter().any(&overlap);
-        self.book.sheets[self.active].validations.retain(|x| !overlap(x));
+        // (a rule that covers more cells keeps the cells outside the selection)
+        let had = self.book.sheets[self.active].clear_validations_in(a, b);
         match new_v {
             Some(v) => {
                 let said = if v.kind == "list" {
-                    ui::tf!("options", v.options(self.sheet()).join(" / ")).to_string()
+                    ui::tf!("options", v.options_in(&self.book, self.active).join(" / ")).to_string()
                 } else if v.kind.is_empty() {
                     ui::t!("message_only_values_not").to_string()
                 } else {
@@ -5631,7 +5654,7 @@ impl Calc {
         let from_rule = self
             .sheet()
             .validation_at(self.cursor)
-            .map(|v| v.options(self.sheet()))
+            .map(|v| v.options_in(&self.book, self.active))
             .filter(|o| !o.is_empty());
         let mut vals: Vec<String> = from_rule.clone().unwrap_or_default();
         if vals.is_empty() {

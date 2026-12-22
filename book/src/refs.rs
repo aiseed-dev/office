@@ -564,22 +564,7 @@ pub fn rename_sheet_refs(book: &mut Book, old: &str, new: &str) -> usize {
         g
     };
     for s in book.sheets.iter_mut() {
-        let hits: Vec<(Pos, String)> = s
-            .cells
-            .iter()
-            .filter_map(|(p, c)| c.formula.as_ref().and_then(|f| rewrite(f)).map(|nf| (*p, nf)))
-            .collect();
-        for (p, nf) in hits {
-            if let Some(c) = s.cells.get_mut(&p) {
-                c.formula = Some(nf);
-                n += 1;
-            }
-        }
-        for d in s.names.iter_mut() {
-            if let Some(nr) = rewrite(&d.range) {
-                d.range = nr;
-            }
-        }
+        n += crate::lineedit::rewrite_sheet_formulas(s, &rewrite);
     }
     for raw in &mut book.names_raw {
         crate::sheetlist::rewrite_raw_name(raw, rewrite);

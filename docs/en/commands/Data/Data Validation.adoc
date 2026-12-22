@@ -14,15 +14,18 @@ There are three tabs: **Settings / Input Message / Error Alert**.
 
 === Settings
 
-Under *Allow*, choose one of five.
+Under *Allow*, choose one of eight.
 
 * Any value
 * Whole number
 * Decimal
 * List
+* Date
+* Time
 * Text length
+* Custom
 
-If you choose anything other than "Any value", choose how to compare under *Data*. There are eight ways.
+If you choose anything other than "Any value", "List" or "Custom", choose how to compare under *Data*. There are eight ways.
 
 * between
 * not between
@@ -36,7 +39,12 @@ If you choose anything other than "Any value", choose how to compare under *Data
 There is an *Ignore blank* check box. It is on by default.
 
 If you choose "List", write the choices directly in *Source* (`甲,乙,丙`)
-or refer to a range (`=D2:D5`). You can also choose the check box that hides the ▾ in the cell.
+or refer to a range (`=D2:D5`). A range on another sheet (`=Lists!$A$1:$A$5`) and a defined name also work. You can also choose the check box that hides the ▾ in the cell.
+
+For "Whole number", "Decimal", "Date", "Time" and "Text length", a limit can be a number, and also a cell reference, a name or a formula (`=DATE(2026,1,1)`).
+For "Custom", write a formula that is TRUE for the value that is entered.
+
+If you change the rule of only a part of the cells that have a rule, the other cells keep their rule.
 
 === Input Message
 
@@ -59,9 +67,6 @@ stopping every time would make it impossible to build a sheet.
 
 **You can find values that do not fit with "Circle invalid data"** (Data tab).
 Results of formulas are marked too. Press it again to remove the marks.
-
-**Date, Time and Custom cannot be chosen in this dialog.** If an xlsx contains them,
-they are kept as they are, but you cannot create them here.
 
 **"Information" is called "Important" in the Japanese version of Excel.** They are the same thing.
 When you search the Excel help, use the Excel name.
