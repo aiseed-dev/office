@@ -949,6 +949,30 @@ fn typing_in_a_text_box_of_a_file_changes_only_its_text(cx: &mut gpui::TestAppCo
     });
 }
 
+/// Page shapes of one group move by the same distance and Delete takes them whole, in one Undo step
+#[gpui::test]
+fn a_picked_group_moves_and_goes_whole(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        let mut sh = vec![shape(0, 25.0, 60.0), shape(0, 80.0, 60.0), shape(0, 25.0, 120.0)];
+        sh[0].look.group = 1;
+        sh[1].look.group = 1;
+        this.doc.shapes = sh;
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0, 1];
+        this.shape_drag = Some((0, (30.0, 65.0), (25.0, 60.0)));
+        this.shape_move(40.0, 75.0);
+        assert_eq!((this.doc.shapes[0].x_mm, this.doc.shapes[1].x_mm), (35.0, 90.0), "the mate moves by the same distance");
+        assert_eq!(this.doc.shapes[2].x_mm, 25.0, "a shape outside the group stays");
+        this.delete(&ui::Delete, window, cx);
+        assert_eq!(this.doc.shapes.len(), 1, "Delete takes the whole group");
+        assert_eq!(this.doc.shapes[0].y_mm, 120.0);
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.shapes.len(), 3, "one Undo brings the group back");
+    });
+}
+
 /// While text is typed in a shape the caret stands in the shape, on the line it is on, and not
 /// in the body; a press in the text puts it there; Up, Down, Home and End move by the lines
 /// of the shape

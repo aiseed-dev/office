@@ -765,6 +765,8 @@ pub struct Writer {
     /// `Document::drawings`), while the group is picked; empty when one drawing is. A press on
     /// one of the shapes picks the group, and a second press picks that shape alone
     draw_grp: Vec<usize>,
+    /// A press on a picked group of page shapes that has not moved yet: letting go picks that shape alone
+    shape_group_click: Option<usize>,
     /// Where each drawing that stands on a paragraph is drawn, from the last layout
     drawing_boxes: Vec<paper::DrawingBox>,
     /// 各ページに**載る最初の行の y**(巻物の座標。1枚目は -∞)。

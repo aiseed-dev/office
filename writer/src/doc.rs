@@ -437,6 +437,7 @@ impl Writer {
             draw_sel: None,
             draw_drag: None,
             draw_grp: Vec::new(),
+            shape_group_click: None,
             drawing_boxes: Vec::new(),
             page_starts: vec![f32::NEG_INFINITY],
             page_notes: vec![Vec::new()],

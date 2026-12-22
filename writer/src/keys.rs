@@ -91,7 +91,25 @@ impl Writer {
                 }
                 // 選んである図形の1つを普通に押したときは、選択を保ったまま
                 // つまみます(まとめて動かしはまだしません)
-                if !self.shape_pick.contains(&i) {
+                // A shape that is grouped: the first press picks the whole group, a press on a
+                // shape of the group that is picked picks that shape alone (Euro-Office)
+                let g = self.doc.shapes.get(i).map_or(0, |s| s.look.group);
+                let mates: Vec<usize> = if g != 0 {
+                    (0..self.doc.shapes.len()).filter(|&k| self.doc.shapes[k].look.group == g).collect()
+                } else {
+                    Vec::new()
+                };
+                if mates.len() >= 2 {
+                    let mut now = self.shape_pick.clone();
+                    now.sort_unstable();
+                    if now == mates {
+                        // A press on the picked group drags it; let go without a drag, it picks
+                        // the shape alone
+                        self.shape_group_click = Some(i);
+                    } else {
+                        self.shape_pick = mates;
+                    }
+                } else if !self.shape_pick.contains(&i) {
                     self.shape_pick = vec![i];
                 }
                 self.shape_sel = Some(i);
@@ -781,6 +799,10 @@ impl Writer {
             cx.notify();
             return;
         }
+        if self.shape_delete_picked() {
+            cx.notify();
+            return;
+        }
         if self.drawing_delete_selected() {
             cx.notify();
             return;
@@ -818,6 +840,10 @@ impl Writer {
             self.checkpoint(true);
             self.editor().delete();
             self.on_edited();
+            cx.notify();
+            return;
+        }
+        if self.shape_delete_picked() {
             cx.notify();
             return;
         }
@@ -2181,11 +2207,25 @@ impl Writer {
         let oy2 = self.page_offsets.get(page).copied().unwrap_or(0.0);
         let Some(sp) = self.doc.shapes.get_mut(i) else { return };
         let mae = (sp.page, sp.x_mm, sp.y_mm);
+        let old_roll_y = sp.y_mm + self.page_offsets.get(sp.page).copied().unwrap_or(0.0);
         sp.page = page;
         sp.x_mm = nx.max(0.0);
         sp.y_mm = (ny - oy2).max(0.0);
+        let (dx, dy) = (sp.x_mm - mae.1, sp.y_mm + oy2 - old_roll_y);
         if mae != (sp.page, sp.x_mm, sp.y_mm) {
             self.dirty = true;
+        }
+        // The other shapes that are picked (a group, or several) move by the same distance
+        if dx != 0.0 || dy != 0.0 {
+            self.shape_group_click = None;
+            for k in self.shape_pick.clone() {
+                if k != i {
+                    if let Some(o) = self.doc.shapes.get_mut(k) {
+                        o.x_mm = (o.x_mm + dx).max(0.0);
+                        o.y_mm = (o.y_mm + dy).max(0.0);
+                    }
+                }
+            }
         }
     }
 }
@@ -2233,6 +2273,36 @@ impl Writer {
             .filter(|(_, s)| s.page == page)
             .map(|(k, _)| k)
             .collect()
+    }
+
+    /// Delete / Backspace on picked page shapes: all the shapes picked go (a picked group goes
+    /// whole), as one Undo step. Returns whether there was a shape to delete.
+    pub(crate) fn shape_delete_picked(&mut self) -> bool {
+        let n = self.doc.shapes.len();
+        if self.draw_sel.is_some() || self.shape_text.is_some() {
+            return false;
+        }
+        let Some(cur) = self.shape_sel.filter(|&i| i < n) else { return false };
+        if self.view_only {
+            self.status = self.protection_message().into();
+            return true;
+        }
+        let mut gone: Vec<usize> = self.shape_pick.iter().copied().filter(|&k| k < n).collect();
+        if !gone.contains(&cur) {
+            gone.push(cur);
+        }
+        gone.sort_unstable_by(|a, b| b.cmp(a));
+        gone.dedup();
+        self.checkpoint_always();
+        for k in gone {
+            self.doc.shapes.remove(k);
+        }
+        self.shape_sel = None;
+        self.shape_pick.clear();
+        self.shape_drag = None;
+        self.dirty = true;
+        self.relayout_keep();
+        true
     }
 
     /// 図形2つの並びを入れ替えたので、選択の番号も入れ替えます。

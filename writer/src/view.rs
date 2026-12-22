@@ -2339,6 +2339,11 @@ impl gpui::Element for InputSink {
                 }
                 // A shape let go where it was dragged: the page pictures
                 // and the PDF are made again from its new place
+                if let Some(i) = w.shape_group_click.take() {
+                    w.shape_pick = vec![i];
+                    w.shape_sel = Some(i);
+                    w.status = ui::t!("shape_selected_drag_move").into();
+                }
                 if w.shape_drag.take().is_some() {
                     w.lay();
                     cx.notify();
