@@ -156,7 +156,7 @@ pub fn formula_to_r1c1(formula: &str, at: Pos) -> String {
         let raw: String = ch[start..j].iter().collect();
         // LOG10( のような関数名、ABC1! のようなシート名は参照ではない
         let next = ch.get(j).copied();
-        if next == Some('(') || next == Some('!') {
+        if next == Some('(') || next == Some('!') || next == Some('[') {
             out.push_str(&raw);
             i = j;
             continue;
@@ -338,6 +338,12 @@ pub fn map_refs(formula: &str, f: impl Fn(Pos) -> MapRef) -> String {
             continue;
         }
         let raw: String = ch[start..j].iter().collect();
+        // A function name (LOG10), a table name (Tbl1[qty]) or a sheet name (Q1!A1) is not a reference
+        if matches!(ch.get(j), Some('(') | Some('[') | Some('!')) {
+            out.push_str(&raw);
+            i = j;
+            continue;
+        }
         match Pos::parse(&raw) {
             Some(p) => match f(p) {
                 MapRef::Keep => out.push_str(&raw),
@@ -425,6 +431,12 @@ fn offset_refs_impl(formula: &str, dr: i64, dc: i64, keep_sheet_refs: bool) -> S
             continue;
         }
         let raw: String = ch[start..j].iter().collect();
+        // A function name (LOG10), a table name (Tbl1[qty]) or a sheet name (Q1!A1) is not a reference
+        if matches!(ch.get(j), Some('(') | Some('[') | Some('!')) {
+            out.push_str(&raw);
+            i = j;
+            continue;
+        }
         if keep_sheet_refs {
             // `Q1!A1`: the name of a sheet that looks like a cell is not a reference
             if j < ch.len() && ch[j] == '!' {
@@ -833,4 +845,18 @@ pub fn retarget_refs(book: &mut Book, src: usize, a: Pos, b: Pos, dst: usize, dr
         }
     }
     n
+}
+
+#[cfg(test)]
+mod structured_ref_tests {
+    use super::*;
+
+    #[test]
+    fn a_table_name_or_function_name_is_not_a_cell_reference() {
+        let to = |p: Pos| MapRef::To(Pos::new(p.row + 1, p.col));
+        assert_eq!(map_refs("SUM(Tbl1[qty])+A1", to), "SUM(Tbl1[qty])+A2");
+        assert_eq!(map_refs("LOG10(A1)", to), "LOG10(A2)");
+        assert_eq!(offset_refs("SUM(Tbl1[qty])+A1", 1, 0), "SUM(Tbl1[qty])+A2");
+        assert_eq!(offset_refs_local("ATAN2(A1,B1)", 1, 0), "ATAN2(A2,B2)");
+    }
 }
