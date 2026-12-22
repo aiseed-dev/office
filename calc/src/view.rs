@@ -1184,6 +1184,8 @@ impl Render for Calc {
             // The record button becomes Stop while recording, and the pause
             // button becomes Resume while paused (Euro-Office: updateMacroState)
             let (label, icon) = match cmd.id {
+                // The main part of the button applies the kind used last and shows its picture
+                "subscript" if self.last_vert == "super" => (ui::t!("superscript"), "superscript"),
                 "macros-record" if rec_on => (ui::t!("macro_view_stop"), "macros-stop"),
                 "macros-record" => (ui::t!("macro_view_record"), cmd.icon),
                 "macros-pause" if rec_paused => (ui::t!("macro_view_resume"), cmd.icon),
@@ -2520,11 +2522,14 @@ impl Render for Calc {
                     d = d.line_through();
                 }
                 // 下付きは小さく下げて見せる(xlsx へは vertAlign で入る)
-                if f.subscript {
-                    d = d.text_size(px(self.zoom * 8.5)).pt_2();
-                }
-                if f.superscript {
-                    d = d.text_size(px(self.zoom * 8.5)).pb_2();
+                // The size and the rise are those of the selected letters while editing
+                // (`RunPosition::size_and_rise`), also in print and in PDF
+                if f.subscript || f.superscript {
+                    let pos = if f.superscript { book::RunPosition::Superscript } else { book::RunPosition::Subscript };
+                    let (k, rise) = pos.size_and_rise();
+                    let full = cell_font_px(f.size_c, self.zoom);
+                    d = d.text_size(px(full * k));
+                    d = if rise > 0.0 { d.pb(px(rise * full)) } else { d.pt(px(-rise * full)) };
                 }
                 // 縦積み(255)は1字ずつ縦に並べる — 日本の帳票の縦の見出し。
                 // 90/180 度は GPUI に字の回転が無いので、いまは縦積みで見せる

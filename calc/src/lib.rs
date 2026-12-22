@@ -129,6 +129,8 @@ mod linefmt_tests;
 #[cfg(test)]
 mod tabledel_tests;
 #[cfg(test)]
+mod skiphidden_tests;
+#[cfg(test)]
 mod objects_saved_tests;
 mod richedit;
 

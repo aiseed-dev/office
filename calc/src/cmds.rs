@@ -589,6 +589,7 @@ impl Calc {
         boolean("wrap_text", before.wrap, after.wrap, false);
         boolean("shrink", before.shrink, after.shrink, false);
         boolean("subscript", before.subscript, after.subscript, true);
+        boolean("superscript", before.superscript, after.superscript, true);
         boolean("rtl_text", before.rtl_text, after.rtl_text, false);
         boolean("formula_hidden", before.formula_hidden, after.formula_hidden, false);
         // ロックは**裏返して**持っている(既定が「掛かっている」)
@@ -672,6 +673,7 @@ impl Calc {
         wrote.align = after.align;
         wrote.valign = after.valign;
         wrote.subscript = after.subscript;
+        wrote.superscript = after.superscript;
         wrote.rtl_text = after.rtl_text;
         wrote.formula_hidden = after.formula_hidden;
         wrote.unlocked = after.unlocked;

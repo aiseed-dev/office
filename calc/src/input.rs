@@ -163,21 +163,59 @@ impl Calc {
         let left = self.left_band();
         let in_band =
             |band: Option<(u32, u32)>, v: u32| band.is_some_and(|(f, s)| f > 0 && (s..s + f).contains(&v));
-        let nr = self.rows_snug().saturating_sub(top.map_or(0, |(f, _)| f)).max(1);
-        let nc = self.cols_snug().saturating_sub(left.map_or(0, |(f, _)| f)).max(1);
+        // The cell must be in view in full: the lines from the first shown one to it are added
+        // up with their own sizes (a line that only half fits is not counted as shown), and when
+        // they do not fit the window starts at the first line from which they do. The width
+        // takes the row header of the window as it will be after the rows moved (it grows with
+        // the digits of the last row).
+        let band_px = |band: Option<(u32, u32)>, size: &dyn Fn(u32) -> f32| -> f32 {
+            band.map_or(0.0, |(f, s)| (s..s + f).map(size).sum())
+        };
+        let chrome = if self.part.is_some() { self.head_h() + EST_ROW_H } else { 270.0 };
+        let avail_h = self.view_h_px - chrome - band_px(top, &|r| self.row_px(r));
+        // Before the window is drawn its size is not known: the old estimate stays
+        let known = self.view_w_px > 0.0 && self.view_h_px > 0.0;
+        // The grid pane as drawn (it is narrower than the window when a side panel is open)
+        let pane_w = match self.pane_box.get().2 {
+            w if w > 0.0 => w,
+            _ => self.view_w_px,
+        };
+        let first_that_fits = |at: u32, avail: f32, size: &dyn Fn(u32) -> f32| -> u32 {
+            let mut v = at;
+            let mut sum = size(at);
+            while v > 0 && sum + size(v - 1) <= avail {
+                v -= 1;
+                sum += size(v);
+            }
+            v
+        };
+        let fits = |from: u32, at: u32, avail: f32, size: &dyn Fn(u32) -> f32| -> bool {
+            (from..=at).map(size).sum::<f32>() <= avail
+        };
+        let (nr, nc) = (self.rows_snug().saturating_sub(top.map_or(0, |(f, _)| f)).max(1), self.cols_snug().saturating_sub(left.map_or(0, |(f, _)| f)).max(1));
         if !in_band(top, at.row) {
             if at.row < self.view.row {
                 self.view.row = at.row;
-            }
-            if at.row >= self.view.row + nr {
+            } else if known {
+                let size = |r: u32| self.row_px(r);
+                if !fits(self.view.row, at.row, avail_h, &size) {
+                    self.view.row = first_that_fits(at.row, avail_h, &size);
+                }
+            } else if at.row >= self.view.row + nr {
                 self.view.row = at.row + 1 - nr;
             }
         }
         if !in_band(left, at.col) {
             if at.col < self.view.col {
                 self.view.col = at.col;
-            }
-            if at.col >= self.view.col + nc {
+            } else if known {
+                // The row header is as wide as the rows now in view need
+                let avail_w = pane_w - self.head_w() - 24.0 - band_px(left, &|c| self.col_px(c));
+                let size = |c: u32| self.col_px(c);
+                if !fits(self.view.col, at.col, avail_w, &size) {
+                    self.view.col = first_that_fits(at.col, avail_w, &size);
+                }
+            } else if at.col >= self.view.col + nc {
                 self.view.col = at.col + 1 - nc;
             }
         }
@@ -201,8 +239,31 @@ impl Calc {
             return; // 入力規則で戻された(status に候補が出ている)
         }
         let from = self.cursor;
-        let r = (self.cursor.row as i32 + dr).max(0) as u32;
-        let c = (self.cursor.col as i32 + dc).max(0) as u32;
+        // The hidden rows (a filter's, a file's, grouped ones) and hidden columns are not
+        // stops: a step goes to the next line that shows, and `dr` (a page, for Page Up and
+        // Page Down) counts the lines that show, as in Euro-Office. Nothing is left to go to:
+        // the cursor stays where it is.
+        let (r, c) = {
+            let sh = self.sheet();
+            let row_shows = |r: u32| !(sh.row_hidden.contains(&r) || sh.filter_hidden.contains(&r));
+            let col_shows = |c: u32| !sh.col_hidden.contains(&c);
+            let walk = |start: u32, d: i32, max: u32, shows: &dyn Fn(u32) -> bool| -> u32 {
+                let dir: i64 = if d < 0 { -1 } else { 1 };
+                let mut cur = start as i64;
+                for _ in 0..d.unsigned_abs() {
+                    let mut nx = cur + dir;
+                    while nx >= 0 && nx <= max as i64 && !shows(nx as u32) {
+                        nx += dir;
+                    }
+                    if nx < 0 || nx > max as i64 {
+                        break;
+                    }
+                    cur = nx;
+                }
+                cur as u32
+            };
+            (walk(self.cursor.row, dr, LAST_ROW, &row_shows), walk(self.cursor.col, dc, LAST_COL, &col_shows))
+        };
         let mut np = Pos::new(r.min(LAST_ROW), c.min(LAST_COL));
         // 結合は1つのセルとして歩く(Excel と同じ):
         // 外から入ったら左上に立ち、左上から同じ向きへ動いたら反対側の外へ抜ける
