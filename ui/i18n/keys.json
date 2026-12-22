@@ -4592,10 +4592,6 @@
   "kind": "msg"
  },
  {
-  "key": "currency",
-  "kind": "msg"
- },
- {
   "key": "any_value",
   "kind": "msg"
  },
@@ -4769,34 +4765,6 @@
  },
  {
   "key": "normal",
-  "kind": "msg"
- },
- {
-  "key": "title_style",
-  "kind": "msg"
- },
- {
-  "key": "good",
-  "kind": "msg"
- },
- {
-  "key": "bad",
-  "kind": "msg"
- },
- {
-  "key": "neutral",
-  "kind": "msg"
- },
- {
-  "key": "note",
-  "kind": "msg"
- },
- {
-  "key": "calculation",
-  "kind": "msg"
- },
- {
-  "key": "percent",
   "kind": "msg"
  },
  {
@@ -9676,34 +9644,6 @@
   "kind": "msg"
  },
  {
-  "key": "input_style",
-  "kind": "msg"
- },
- {
-  "key": "output_style",
-  "kind": "msg"
- },
- {
-  "key": "check_cell",
-  "kind": "msg"
- },
- {
-  "key": "linked_cell",
-  "kind": "msg"
- },
- {
-  "key": "explanatory_text",
-  "kind": "msg"
- },
- {
-  "key": "warning_text",
-  "kind": "msg"
- },
- {
-  "key": "total_style",
-  "kind": "msg"
- },
- {
   "key": "table_total_label",
   "kind": "msg"
  },
@@ -14105,6 +14045,86 @@
  },
  {
   "key": "table_word",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_normal",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_good",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_bad",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_neutral",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_calculation",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_check_cell",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_explanatory",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_input",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_linked_cell",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_note",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_output",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_warning",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_title",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_total",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_heading_1",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_heading_2",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_heading_3",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_heading_4",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_currency",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_percent",
   "kind": "msg"
  }
 ]

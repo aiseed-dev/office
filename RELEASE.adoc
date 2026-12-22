@@ -4,6 +4,8 @@
 
 These changes are in the source and come out in the next version.
 
+* Spreadsheet: the cell styles list uses the names of Euro-Office in its order (Normal, Bad, Good, Neutral, Calculation, Check Cell, ... Heading 1-4, Title, Total, Currency, Percent) in all 15 languages
+* Writer: when a picture that was in a line is given a Wrapping style (Square, Tight, Through) and the strip left of it is too narrow for the next word, the lines of its paragraph beside it stand one below the other; before, they were drawn on top of each other at one height
 * Ribbon: the More button no longer runs over the right edge of the card at 90 % (and other) UI sizes; the button and the closing line of the last group are kept inside the room
 * Spreadsheet: Superscript is added next to Subscript as in Euro-Office: the Home button applies the last choice and its arrow lists both with the one in effect checked. They work on the whole cell and, while editing, on the selected letters only; saved as vertAlign (ECMA-376 18.4.14), and a run on the line inside a raised cell is written as baseline
 * Spreadsheet: Home > Format as Table opens the gallery of the 60 table styles (Light, Medium, Dark) as Euro-Office does; choosing one inside a table changes it, elsewhere the Create Table window asks for the range and the Title check box. Without Title a row of headings is added above the data; empty and repeated headings are named Column1, Name2. A range over another table is refused. One Undo takes it all back. Insert > Table asks the same way

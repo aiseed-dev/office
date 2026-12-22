@@ -1429,55 +1429,83 @@ pub(crate) fn fill_colors() -> Vec<(&'static str, &'static str, Option<&'static 
 
 pub(crate) fn cell_styles() -> Vec<CellStyle> {
     let f: Vec<CellStyle> = vec![
-    row(ui::item!("normal"), |f| *f = CellFormat::default()),
-    row(ui::item!("neutral"), |f| {
-        f.fill = Some("FFEB9C".into());
-        f.color = Some("9C6500".into());
-    }),
-    row(ui::item!("bad"), |f| {
+    row(ui::item!("cs_normal"), |f| *f = CellFormat::default()),
+    row(ui::item!("cs_bad"), |f| {
         f.fill = Some("FFC7CE".into());
         f.color = Some("9C0006".into());
     }),
-    row(ui::item!("good"), |f| {
+    row(ui::item!("cs_good"), |f| {
         f.fill = Some("C6EFCE".into());
         f.color = Some("006100".into());
     }),
-    row(ui::item!("input_style"), |f| {
-        f.fill = Some("FFCC99".into());
-        f.color = Some("3F3F76".into());
-        f.borders = Borders::ALL;
+    row(ui::item!("cs_neutral"), |f| {
+        f.fill = Some("FFEB9C".into());
+        f.color = Some("9C6500".into());
     }),
-    row(ui::item!("output_style"), |f| {
-        f.bold = true;
-        f.fill = Some("F2F2F2".into());
-        f.color = Some("3F3F3F".into());
-        f.borders = Borders::ALL;
-    }),
-    row(ui::item!("calculation"), |f| {
+    row(ui::item!("cs_calculation"), |f| {
         f.italic = true;
         f.fill = Some("F2F2F2".into());
         f.color = Some("7F7F7F".into());
     }),
-    row(ui::item!("check_cell"), |f| {
+    row(ui::item!("cs_check_cell"), |f| {
         f.bold = true;
         f.fill = Some("A5A5A5".into());
         f.color = Some("FFFFFF".into());
         f.borders = Borders::ALL;
     }),
-    row(ui::item!("explanatory_text"), |f| {
+    row(ui::item!("cs_explanatory"), |f| {
         f.italic = true;
         f.color = Some("7F7F7F".into());
     }),
-    row(ui::item!("note"), |f| {
-        f.fill = Some("FFFFCC".into());
+    row(ui::item!("cs_input"), |f| {
+        f.fill = Some("FFCC99".into());
+        f.color = Some("3F3F76".into());
         f.borders = Borders::ALL;
     }),
-    row(ui::item!("warning_text"), |f| f.color = Some("FF0000".into())),
-    row(ui::item!("linked_cell"), |f| {
+    row(ui::item!("cs_linked_cell"), |f| {
         f.color = Some("FA7D00".into());
         f.borders.bottom = book::Edge::THIN;
     }),
-    row(ui::item!("total_style"), |f| {
+    row(ui::item!("cs_note"), |f| {
+        f.fill = Some("FFFFCC".into());
+        f.borders = Borders::ALL;
+    }),
+    row(ui::item!("cs_output"), |f| {
+        f.bold = true;
+        f.fill = Some("F2F2F2".into());
+        f.color = Some("3F3F3F".into());
+        f.borders = Borders::ALL;
+    }),
+    row(ui::item!("cs_warning"), |f| f.color = Some("FF0000".into())),
+    row(ui::item!("cs_heading_1"), |f| {
+        f.bold = true;
+        f.size_c = Some(1400);
+        f.color = Some("1B6E3C".into());
+        f.fill = Some("D5E8DC".into());
+        f.borders.bottom = book::Edge::line(book::BStyle::Medium, None);
+    }),
+    row(ui::item!("cs_heading_2"), |f| {
+        f.bold = true;
+        f.size_c = Some(1200);
+        f.color = Some("1B6E3C".into());
+        f.fill = Some("D5E8DC".into());
+        f.borders.bottom = book::Edge::THIN;
+    }),
+    row(ui::item!("cs_heading_3"), |f| {
+        f.bold = true;
+        f.color = Some("1B6E3C".into());
+        f.borders.bottom = book::Edge::THIN;
+    }),
+    row(ui::item!("cs_heading_4"), |f| {
+        f.bold = true;
+        f.color = Some("1B6E3C".into());
+    }),
+    row(ui::item!("cs_title"), |f| {
+        f.bold = true;
+        f.size_c = Some(1600);
+        f.color = Some("1B6E3C".into());
+    }),
+    row(ui::item!("cs_total"), |f| {
         f.bold = true;
         f.borders.top = book::Edge::THIN;
         f.borders.bottom = book::Edge::line(book::BStyle::Double, None);
@@ -1485,36 +1513,8 @@ pub(crate) fn cell_styles() -> Vec<CellStyle> {
     // Four heading levels. The colours are the program's own green (the colour of the
     // screen's band), not a copy of Excel's: the text gets smaller and the line thinner as
     // the level goes down.
-    row(ui::item!("heading_1"), |f| {
-        f.bold = true;
-        f.size_c = Some(1400);
-        f.color = Some("1B6E3C".into());
-        f.fill = Some("D5E8DC".into());
-        f.borders.bottom = book::Edge::line(book::BStyle::Medium, None);
-    }),
-    row(ui::item!("heading_2"), |f| {
-        f.bold = true;
-        f.size_c = Some(1200);
-        f.color = Some("1B6E3C".into());
-        f.fill = Some("D5E8DC".into());
-        f.borders.bottom = book::Edge::THIN;
-    }),
-    row(ui::item!("heading_3"), |f| {
-        f.bold = true;
-        f.color = Some("1B6E3C".into());
-        f.borders.bottom = book::Edge::THIN;
-    }),
-    row(ui::item!("heading_4"), |f| {
-        f.bold = true;
-        f.color = Some("1B6E3C".into());
-    }),
-    row(ui::item!("title_style"), |f| {
-        f.bold = true;
-        f.size_c = Some(1600);
-        f.color = Some("1B6E3C".into());
-    }),
-    row(ui::item!("currency"), |f| f.number_format = Some("¥#,##0".into())),
-    row(ui::item!("percent"), |f| f.number_format = Some("0.0%".into())),
+    row(ui::item!("cs_currency"), |f| f.number_format = Some("¥#,##0".into())),
+    row(ui::item!("cs_percent"), |f| f.number_format = Some("0.0%".into())),
     ];
     f
 }
