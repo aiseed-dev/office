@@ -1517,7 +1517,8 @@ mod undo_coverage_tests {
         // **33 になったのは 2026-09-03** — 余白・向き・用紙・段組み・
         // ハイフネーションも一覧から選ぶ形になった
         // 32 since 2026-12-22: the multilevel list button only opens its gallery now, as in Euro-Office
-        assert!(seen >= 32, "文書を変える命令が {seen} 件しか無い — 試験の形が壊れている");
+        // 31 since 2026-12-22: the line spacing button only opens its list, as in Euro-Office
+        assert!(seen >= 31, "文書を変える命令が {seen} 件しか無い — 試験の形が壊れている");
     }
 
     /// やり直しも効く(戻すだけで進めないと片道になる)

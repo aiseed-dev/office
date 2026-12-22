@@ -982,3 +982,70 @@ fn the_highlight_writes_the_names_of_the_file_format_and_works_as_a_pen(cx: &mut
         assert!(saved_xml(this).contains(r#"<w:highlight w:val="red"/>"#));
     });
 }
+
+#[gpui::test]
+fn change_case_opens_without_a_selection_and_changes_the_word_at_the_caret(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one garden gate");
+        this.relayout();
+        assert!(Writer::MENU_IDS.contains(&"changecase"), "the button has an arrow");
+        this.ed.move_to(7, false);
+        this.run_from_ribbon("changecase", cx);
+        assert_eq!(this.open_list, Some("casemenu"), "the list opens with nothing selected");
+        this.choose_list("casemenu", "upper", cx);
+        assert_eq!(this.ed.text(), "one GARDEN gate");
+        // At the end of a word nothing is changed
+        this.ed.move_to(3, false);
+        this.run_from_ribbon("changecase", cx);
+        this.choose_list("casemenu", "upper", cx);
+        assert_eq!(this.ed.text(), "one GARDEN gate");
+    });
+}
+
+#[gpui::test]
+fn the_line_spacing_button_only_opens_its_list_and_the_options_open_the_right_panel(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one\ntwo");
+        this.relayout();
+        let before = this.doc.paragraphs().next().unwrap().line_spacing;
+        this.ed.move_to(1, false);
+        this.run_from_ribbon("linespace", cx);
+        assert_eq!(this.open_list, Some("sp-linespace"));
+        assert_eq!(this.doc.paragraphs().next().unwrap().line_spacing, before, "the text is not changed");
+        this.rp_open = false;
+        this.choose_list("sp-linespace", "opts", cx);
+        assert!(this.rp_open && !this.rp_folded && this.dlg.is_none(), "the panel opens, not a window");
+    });
+}
+
+#[gpui::test]
+fn borders_at_the_caret_go_on_all_the_paragraphs_joined_with_it(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one\ntwo\nthree\nfour");
+        this.relayout();
+        this.doc.set_body_text(this.ed.text());
+        // "four" is indented, so it does not stand in the same box
+        this.ed.move_to(14, false);
+        this.para(|p| p.left_twips = 720);
+        this.ed.move_to(5, false); // in "two"
+        this.run_cmd("borders", cx);
+        let boxed: Vec<bool> = this.doc.paragraphs().map(|p| p.boxed).collect();
+        assert_eq!(boxed, vec![true, true, true, false]);
+        // pressed again at the caret it takes the box off all three
+        this.run_cmd("borders", cx);
+        let boxed: Vec<bool> = this.doc.paragraphs().map(|p| p.boxed).collect();
+        assert_eq!(boxed, vec![false; 4]);
+        // with a selection of one paragraph only that one changes
+        this.ed.move_to(0, false);
+        this.ed.move_to(3, true);
+        this.run_cmd("borders", cx);
+        let boxed: Vec<bool> = this.doc.paragraphs().map(|p| p.boxed).collect();
+        assert_eq!(boxed, vec![true, false, false, false]);
+    });
+}

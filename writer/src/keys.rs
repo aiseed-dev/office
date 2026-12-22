@@ -2311,7 +2311,14 @@ impl Writer {
                 _ => self.show_table_lines = !self.show_table_lines,
             },
             "sp-linespace" => match key.as_str() {
-                "opts" => self.dlg_open_para(),
+                // Euro-Office opens the Paragraph settings of its right panel
+                "opts" => {
+                    self.rp_commit();
+                    self.rp_open = true;
+                    self.rp_folded = false;
+                    self.rp_tab = 0;
+                    self.rp_user_kind = Some(crate::rpanel::RpKind::Paragraph);
+                }
                 "sp-before" | "sp-after" => {
                     let before = key == "sp-before";
                     let Some(p) = self.rp_para() else { return };
@@ -2344,7 +2351,7 @@ impl Writer {
             },
             "sp-markers" | "sp-multilevels" | "sp-numbering" => self.choose_gallery(kind, &key),
             "sp-borders" => {
-                self.para(move |p| {
+                self.border_para(move |p| {
                     let mut bd = p.border;
                     if bd.w_pt <= 0.0 {
                         bd.w_pt = 0.5;
@@ -2399,6 +2406,13 @@ impl Writer {
 
     /// Changes the case of the selected text (Euro-Office's Change case list)
     pub(crate) fn change_case(&mut self, how: &str) {
+        // Nothing selected: the word at the caret, as Euro-Office takes it (nothing at its ends)
+        if self.ed.selection().is_empty() {
+            let at = self.ed.selection().start;
+            let Some(w) = crate::fmtscope::eo_word(&self.ed.text(), at) else { return };
+            self.ed.move_to(w.start, false);
+            self.ed.move_to(w.end, true);
+        }
         let sel = self.ed.selection();
         let Some(t) = self.ed.text().get(sel.clone()).map(|t| t.to_string()) else { return };
         let new = match how {

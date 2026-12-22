@@ -103,13 +103,13 @@ impl Writer {
     /// Home-tab buttons that are split buttons as Euro-Office's: the icon acts and the arrow
     /// opens the list `sp-<id>`.
     pub(crate) const SPLIT_IDS: &'static [&'static str] = &[
-        "markers", "numbering", "multilevels", "linespace", "paracolor", "borders", "fontcolor", "highlight", "hidenchars",
+        "markers", "numbering", "multilevels", "paracolor", "borders", "fontcolor", "highlight", "hidenchars",
     ];
 
     pub(crate) const MENU_IDS: &'static [&'static str] = &[
         "fontname", "fontsize", "parastyle", "inssymbol", "insshape", "pagebreak",
         "pagemargins", "pageorient", "pagesize", "columns", "hyphenation", "hf-menu",
-        "instable", "insimage", "pagenum", "add-text", "toc",
+        "instable", "insimage", "pagenum", "add-text", "toc", "changecase", "linespace",
         "review-accept", "review-reject", "review-view",
     ];
 
@@ -637,7 +637,7 @@ impl Writer {
             // 0.5pt line. `border` is what the layout and the writers draw (an odt has no other
             // form); `boxed` is the switch the screen reads. The paragraph then states its border,
             // so that its style's does not come back
-            "borders" => self.para(|p| {
+            "borders" => self.border_para(|p| {
                 let b = p.border;
                 let on = (b.top && b.bottom && b.left && b.right) || (p.boxed && !b.aru());
                 if on {
@@ -808,14 +808,12 @@ impl Writer {
             // 大文字小文字。選択の英字を 全部大文字 ⇄ 全部小文字 で切り替える
             // (小文字が混ざっていれば大文字へ。1手で戻せる)
             // Change case: a list under the button, as Euro-Office's
+            // The button is a menu button that also opens with nothing selected: the item then
+            // changes the word at the caret
             "changecase" => {
-                if self.ed.selection().is_empty() {
-                    self.status = ui::t!("select_text_change").into();
-                } else {
-                    let opens = self.open_list != Some("casemenu");
-                    self.open_list = opens.then_some("casemenu");
-                    self.pick_sel = 0;
-                }
+                let opens = self.open_list != Some("casemenu");
+                self.open_list = opens.then_some("casemenu");
+                self.pick_sel = 0;
             }
             // 空白ページの挿入 = 段落を切って、新しい段落を次の頁の頭から
             "blankpage" => {
@@ -1655,15 +1653,12 @@ impl Writer {
                     "".into()
                 };
             }
-            "linespace" => self.para(|p| {
-                p.line_itta = true;
-                p.line_pt = None;
-                p.line_spacing = match p.spacing() {
-                    s if s < 1.25 => 1.5,
-                    s if s < 1.75 => 2.0,
-                    _ => 1.0,
-                }
-            }),
+            // Euro-Office's Line Spacing button is a menu button: it only opens its list
+            "linespace" => {
+                let opens = self.open_list != Some("sp-linespace");
+                self.open_list = opens.then_some("sp-linespace");
+                self.pick_sel = 0;
+            }
             // 文字カウント。日本語は「単語数」に意味が無いので**文字数**を出す
             "wordcount" => {
                 let text = self.ed.text();

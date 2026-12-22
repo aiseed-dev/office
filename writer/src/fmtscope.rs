@@ -374,6 +374,45 @@ impl Writer {
         });
     }
 
+    /// The bytes of the paragraphs that stand joined with the caret's paragraph in one box: those
+    /// next to it that have the same border and the same left and right indent. Euro-Office puts
+    /// the border of the button on all of them when nothing is selected (sdkjs
+    /// `controller_SetParagraphBorders`). `None` with a selection or outside the body
+    pub(crate) fn joined_range_at_caret(&mut self) -> Option<Range<usize>> {
+        if self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
+            return None;
+        }
+        self.flush_target();
+        let pos = self.ed.selection().start;
+        let mut at = 0usize;
+        let mut items: Vec<(Range<usize>, _)> = Vec::new();
+        let mut here = None;
+        for p in self.doc.paragraphs() {
+            let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+            let r = at..at + len;
+            if here.is_none() && pos >= r.start && pos <= r.end {
+                here = Some(items.len());
+            }
+            items.push((r, (p.border, p.boxed, p.left_twips, p.right_twips)));
+            at += len + 1;
+        }
+        let i = here?;
+        let (mut a, mut b) = (i, i);
+        while a > 0 && items[a - 1].1 == items[i].1 {
+            a -= 1;
+        }
+        while b + 1 < items.len() && items[b + 1].1 == items[i].1 {
+            b += 1;
+        }
+        Some(items[a].0.start..items[b].0.end)
+    }
+
+    /// [`Self::para`] on all paragraphs joined with the caret's one (see [`Self::joined_range_at_caret`])
+    pub(crate) fn border_para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
+        let over = self.joined_range_at_caret();
+        self.para_ranged(over, f);
+    }
+
     /// [`Self::para`] on the whole list when the caret is in one (see [`Self::list_range_at_caret`])
     pub(crate) fn list_para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
         let over = self.list_range_at_caret();
