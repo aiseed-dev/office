@@ -1967,6 +1967,30 @@ impl Calc {
             self.large_fmt(&f);
             return;
         }
+        // Part of the text of the cell being edited is selected: the look goes to that part
+        // only, as runs of the cell's rich text, and the editing goes on
+        if let Some((a, b, base)) = self.rich_ctx() {
+            let (si, at) = (self.active, self.active_cell());
+            let Some((_, _, rich)) = self.edit_rich.as_mut().filter(|(s, p, _)| *s == si && *p == at) else { return };
+            let old = rich.look_at(a, &base);
+            let mut new = old.clone();
+            f(&mut new);
+            let rich_attrs = |x: &CellFormat| (x.bold, x.italic, x.underline, x.strike, x.size_c, x.font.clone(), x.color.clone());
+            if rich_attrs(&old) != rich_attrs(&new) {
+                // A button that changes anything else too goes through the cell
+                let mut rest_new = new.clone();
+                let mut rest_old = old.clone();
+                for x in [&mut rest_new, &mut rest_old] {
+                    (x.bold, x.italic, x.underline, x.strike, x.size_c, x.font, x.color) =
+                        (false, false, false, false, None, None, None);
+                }
+                if rest_new == rest_old {
+                    rich.restyle(a, b, &old, &new, &base);
+                    self.dirty = true;
+                    return;
+                }
+            }
+        }
         self.commit();
         // 範囲選択があれば全部に掛ける。罫線も塗りも、帳票は範囲でやる仕事
         let (mut a, mut b) = self.sel_rect();
@@ -2025,8 +2049,47 @@ impl Calc {
     /// A selection with mixed cells ends up all alike after one press.
     pub(crate) fn fmt_toggle(&mut self, get: impl Fn(&CellFormat) -> bool, set: impl Fn(&mut CellFormat, bool)) {
         let at = self.active_cell();
-        let now = self.sheet().get(at).map(|c| get(&c.fmt)).unwrap_or(false);
+        let mut now = self.sheet().get(at).map(|c| get(&c.fmt)).unwrap_or(false);
+        // Part of the text being edited: the state of its first character decides
+        if let Some((a, _, base)) = self.rich_ctx() {
+            let si = self.active;
+            if let Some((_, _, rich)) = self.edit_rich.as_ref().filter(|(s, p, _)| *s == si && *p == at) {
+                now = get(&rich.look_at(a, &base));
+            }
+        }
         self.fmt(|f| set(f, !now));
+    }
+
+    /// While a part of the text of a cell is selected in the cell editor (and the text is not a
+    /// formula): the first and the end character index of the selection, and the format of the
+    /// cell. The runs of the text are brought up to the text in the editor. None: the buttons
+    /// format the whole cell.
+    pub(crate) fn rich_ctx(&mut self) -> Option<(usize, usize, CellFormat)> {
+        if !(self.editing() || self.edit_armed) || self.sheet().data.is_some() || self.part_ro() {
+            return None;
+        }
+        let text = self.input.text().to_string();
+        let sel = self.input.selection();
+        if text.starts_with('=') || sel.is_empty() || sel.end > text.len() {
+            return None;
+        }
+        let at = self.active_cell();
+        let cell = self.sheet().get(at);
+        // Only the text of a text cell has runs: a number or a date typed in is not rich text
+        if cell.is_some_and(|c| c.formula.is_some()) || self.cell_locked(at) {
+            return None;
+        }
+        let base = cell.map(|c| c.fmt.clone()).unwrap_or_default();
+        let si = self.active;
+        if !matches!(&self.edit_rich, Some((s, p, _)) if *s == si && *p == at) {
+            self.edit_rich = Some((si, at, crate::richedit::RichEdit::plain(&text)));
+        }
+        if let Some((_, _, r)) = self.edit_rich.as_mut() {
+            r.reconcile(&text);
+        }
+        let a = text[..sel.start].chars().count();
+        let b = text[..sel.end].chars().count();
+        Some((a, b, base))
     }
 
     /// 結合の種類を選んだ後の入り口。**値は消さない** — 左上以外の値は

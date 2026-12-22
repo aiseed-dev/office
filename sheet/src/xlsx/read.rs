@@ -181,6 +181,11 @@ pub(super) fn inline_runs(xml: &str) -> std::collections::HashMap<String, Vec<bo
     out
 }
 
+/// The runs of the body of one `<si>` (what the writer compares with the runs of a cell)
+pub(super) fn runs_of_si(naka: &str) -> Vec<book::RichRun> {
+    runs_of(naka)
+}
+
 /// `<si>` / `<is>` の中身を並び順で返す
 fn bodies_of<'a>(xml: &'a str, tag: &str) -> impl Iterator<Item = &'a str> + 'a {
     let hiraki = format!("<{tag}>");
@@ -222,6 +227,9 @@ fn runs_of(naka: &str) -> Vec<book::RichRun> {
             run.size_pt = attr_of(pr, "sz", "val").and_then(|v| v.parse().ok());
             run.bold = flag_of(pr, "b");
             run.italic = flag_of(pr, "i");
+            // 18.4.13 u: single unless val says none; 18.4.10 strike
+            run.underline = if pr.contains("<u/>") { Some(true) } else { attr_of(pr, "u", "val").map(|v| v != "none") };
+            run.strike = flag_of(pr, "strike");
             run.color = attr_of(pr, "color", "rgb")
                 .map(|v| if v.len() == 8 { v[2..].to_string() } else { v });
             // ECMA-376 18.4.7 vertAlign: superscript, subscript, baseline

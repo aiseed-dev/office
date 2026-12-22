@@ -8840,20 +8840,29 @@ mod adoc_open_and_save {
 mod selecting_and_pressing_puts_the_mark_in {
     use crate::*;
 
+    /// A button on a part of the text makes a run of rich text; no mark goes into the text
     #[gpui::test]
-    fn the_bold_mark_goes_on_and_comes_off_again(cx: &mut gpui::TestAppContext) {
+    fn the_bold_run_goes_on_and_comes_off_again(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
             this.input = Editor::new("これは太字です");
             this.input.move_to(9, false);
             this.input.move_to(15, true); // 「太字」を選ぶ
             this.run_cmd("bold", cx);
-            assert_eq!(this.input.text(), "これは**太字**です");
-            // セルの書式は変わっていない(印を入れただけ)
+            assert_eq!(this.input.text(), "これは太字です", "no mark in the text");
+            // セルの書式は変わっていない
             assert!(!this.sheet().get(this.cursor).map(|x| x.fmt.bold).unwrap_or(false));
-            // 選び直された中身にもう一度 → 外れる
+            assert!(this.commit());
+            let runs = this.sheet().rich_runs.get(&this.cursor).cloned().expect("runs");
+            assert_eq!(runs.iter().find(|r| r.bold == Some(true)).map(|r| r.text.as_str()), Some("太字"));
+            // Select it again and press again: the run goes
+            this.sync_input();
+            this.edit_armed = true; // as after a double click on the cell
+            this.input.move_to(9, false);
+            this.input.move_to(15, true);
             this.run_cmd("bold", cx);
-            assert_eq!(this.input.text(), "これは太字です");
+            assert!(this.commit());
+            assert!(this.sheet().rich_runs.get(&this.cursor).is_none());
         });
     }
 
@@ -8880,7 +8889,7 @@ mod selecting_and_pressing_puts_the_mark_in {
         });
     }
 
-    /// 取り消し線も同じ(開きと閉じが違う印)
+    /// Strikethrough is a run too
     #[gpui::test]
     fn strikethrough_applies_too(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
@@ -8889,7 +8898,10 @@ mod selecting_and_pressing_puts_the_mark_in {
             this.input.move_to(9, false);
             this.input.move_to(15, true);
             this.run_cmd("strikeout", cx);
-            assert_eq!(this.input.text(), "予定は[.line-through]##中止##です");
+            assert_eq!(this.input.text(), "予定は中止です");
+            assert!(this.commit());
+            let runs = this.sheet().rich_runs.get(&this.cursor).cloned().expect("runs");
+            assert_eq!(runs.iter().find(|r| r.strike == Some(true)).map(|r| r.text.as_str()), Some("中止"));
         });
     }
 }

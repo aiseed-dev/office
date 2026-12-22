@@ -101,6 +101,7 @@ mod tests;
 mod sweep_tests;
 #[cfg(test)]
 mod select_tests;
+mod richedit;
 
 /// 重複の削除の下ごしらえ((列, 見出し, 使うか) の並び, 見出しの行があるか)。
 type DedupPrep = (Vec<(u32, String, bool)>, bool);
@@ -174,6 +175,9 @@ pub struct Calc {
     /// last, the `anchor` it belongs to). Valid only while the anchor is the same and the
     /// cursor is inside it, so any other change of the selection ends it.
     sel_box: Option<(Pos, Pos, Option<Pos>)>,
+    /// The runs of the text being edited in the cell at (sheet, position): the parts of it that
+    /// differ from the cell's format. None: the cell has none (or they are not known yet).
+    edit_rich: Option<(usize, Pos, richedit::RichEdit)>,
     /// ドラッグ選択の始点(マウスの左を押した位置。離すと終わる)
     drag: Option<Pos>,
     /// 見出しの境界を掴んだドラッグ(列幅・行高)。セル選択の drag とは別

@@ -2629,7 +2629,7 @@ fn draw_sheet(
             // A raised or lowered run (superscript, subscript) is drawn
             // smaller and moved by part of its font size; the last field is
             // that move in mm, up being positive
-            let kire: Vec<(String, f32, Option<String>, f32, RunLook)> = match grid.rich_runs.get(&p) {
+            let kire: Vec<(String, f32, Option<String>, f32, RunLook)> = match grid.rich_runs.get(&p).filter(|rs| rs.iter().map(|r| r.text.as_str()).collect::<String>().replace('\r', "") == shown.replace('\r', "")) {
                 Some(rs) if !rs.is_empty() => rs
                     .iter()
                     .map(|r| {

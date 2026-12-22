@@ -351,6 +351,7 @@ impl Calc {
             cursor: Pos::new(0, 0),
             anchor: None,
             sel_box: None,
+            edit_rich: None,
             drag: None,
             size_drag: None,
             head_drag: None,
@@ -800,6 +801,13 @@ impl Calc {
         if self.sheet().cse.contains_key(&at) && s.starts_with('=') {
             s = format!("{{{s}}}");
         }
+        // The runs of a cell with rich text, for the buttons that format a part of the text
+        self.edit_rich = self
+            .sheet()
+            .rich_runs
+            .get(&at)
+            .filter(|rs| rs.iter().map(|r| r.text.as_str()).collect::<String>() == s)
+            .map(|rs| (self.active, at, richedit::RichEdit::from_runs(rs)));
         self.input = Editor::new(&s);
         self.typed_begin(true);
         self.edit_armed = false; // セルを移った=編集は仕切り直し
@@ -3090,6 +3098,25 @@ impl Calc {
         if text.starts_with("{=") && text.ends_with('}') {
             text = text[1..text.len() - 1].to_string();
         }
+        // The runs of the text as edited (known only for the cell they were made for); without
+        // them the cell keeps the runs it has
+        let rich_have: Option<Vec<book::RichRun>> = self
+            .sheet()
+            .rich_runs
+            .get(&cur)
+            .filter(|rs| rs.iter().map(|r| r.text.as_str()).collect::<String>() == text)
+            .cloned();
+        let rich_new: Option<Vec<book::RichRun>> = if text.starts_with('=') {
+            None
+        } else {
+            match &mut self.edit_rich {
+                Some((si, at, r)) if *si == self.active && *at == cur => {
+                    r.reconcile(&text);
+                    Some(r.runs.clone()).filter(|v| !v.is_empty())
+                }
+                _ => rich_have.clone(),
+            }
+        };
         // 変わっていなければ何もしない(移動のたびに履歴が積まれるのを防ぐ)
         let now = self.edit_text(cur);
         // The reading typed through the IME (Excel keeps it as the phonetic guide of the cell)
@@ -3099,6 +3126,22 @@ impl Calc {
             self.typed.reading_of(&text)
         };
         if now == text {
+            // Only the look of a part of the text changed (a button on a selection in the cell)
+            let text_cell = matches!(self.sheet().get(cur).map(|c| &c.value), Some(Value::Text(_)))
+                && self.sheet().get(cur).is_some_and(|c| c.formula.is_none());
+            if rich_new != rich_have && text_cell && self.sheet().data.is_none() && !self.cell_locked(cur) {
+                self.checkpoint();
+                match rich_new {
+                    Some(rs) => {
+                        self.sheet_mut().rich_runs.insert(cur, rs);
+                    }
+                    None => {
+                        self.sheet_mut().rich_runs.remove(&cur);
+                    }
+                }
+                self.dirty = true;
+                return true;
+            }
             // The same text typed again with a reading the cell did not have
             if typed_reading.is_some()
                 && self.sheet().phonetics.get(&cur) != typed_reading.as_ref()
@@ -3259,13 +3302,22 @@ impl Calc {
         // The reading is kept for a text cell only. A change of the readings is undone with the
         // whole sheet, since the one-cell undo does not hold them
         let reading = if matches!(cell.value, Value::Text(_)) && cell.formula.is_none() { typed_reading } else { None };
-        if reading.is_some() || self.sheet().phonetics.contains_key(&cur) {
+        if reading.is_some() || self.sheet().phonetics.contains_key(&cur) || rich_have.is_some() || rich_new.is_some() {
             self.checkpoint();
         } else {
             self.checkpoint_cells(cur, cur);
         }
         self.rec_set(cur, &text);
+        let rich_ok = matches!(cell.value, Value::Text(_)) && cell.formula.is_none();
         self.sheet_mut().set(cur, cell);
+        match rich_new.filter(|_| rich_ok) {
+            Some(rs) => {
+                self.sheet_mut().rich_runs.insert(cur, rs);
+            }
+            None => {
+                self.sheet_mut().rich_runs.remove(&cur);
+            }
+        }
         self.set_typed_reading(cur, reading);
         self.fit_row_to_cellmark(cur);
         // 計算方法が手動なら待たされない(F9 / Shift+F9 で手回し)。

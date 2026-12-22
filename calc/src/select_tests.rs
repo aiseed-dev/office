@@ -121,3 +121,31 @@ fn remove_duplicates_uses_the_selected_range_or_the_table_around_one_cell(cx: &m
         assert_eq!(d.range, (p("A17"), p("C20")));
     });
 }
+
+#[gpui::test]
+fn bold_on_a_part_of_the_text_makes_runs_not_marks(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, cx| {
+        this.cursor = p("A1");
+        this.sync_input();
+        this.input = Editor::new("abcdef");
+        this.input.move_to(4, false);
+        this.input.move_to(6, true);
+        this.run_cmd("bold", cx);
+        // Still being edited, with the text as typed and no marks in it
+        assert_eq!(this.input.text(), "abcdef");
+        // Underline and the colour work on the same part
+        this.run_cmd("underline", cx);
+        assert!(this.commit());
+        let cell = this.sheet().get(p("A1")).unwrap();
+        assert_eq!(cell.value.display(), "abcdef");
+        assert!(!cell.fmt.bold && !cell.fmt.underline, "the cell itself is not formatted");
+        let runs = this.sheet().rich_runs.get(&p("A1")).expect("runs of the cell");
+        assert_eq!(runs.len(), 2);
+        assert_eq!((runs[0].text.as_str(), runs[0].bold), ("abcd", None));
+        assert_eq!((runs[1].text.as_str(), runs[1].bold, runs[1].underline), ("ef", Some(true), Some(true)));
+        // One undo step takes the runs away
+        this.undo_now();
+        assert!(this.sheet().rich_runs.get(&p("A1")).is_none());
+    });
+}

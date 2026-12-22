@@ -1287,10 +1287,12 @@ pub struct Sheet {
     /// characters, the alignment and the font; `phoneticPr` of the cell's string). A cell with no
     /// entry takes the sheet's (`phonetic_pr`)
     pub phonetic_look: BTreeMap<Pos, crate::PhoneticLook>,
-    /// セルの中の飾り(richtext)。読みで `<r>` を解いて持ち、画面と紙が
-    /// **描くときに見る**ための別表。保存はここから書かない — 原文の
-    /// 持ち越し(xlsx::write の共有文字列)のままで、adoc にも持ち込まない
-    /// (2026-08-28 の決めは変えない)。飾りの無いセルは載らない
+    /// The rich text of a cell: the runs that differ from the cell's own format. The xlsx and
+    /// ods readers fill it, the cell editor sets it when a button formats a part of the text,
+    /// and the screen and the paper draw it. The xlsx writer writes it as `<r><rPr>` of the
+    /// shared string (the original `<si>` when the runs are the ones that were read, so a file
+    /// opened and saved with no edit does not change); adoc does not carry it. The runs count
+    /// only while they spell the text of the cell. A cell with no rich text has no entry
     pub rich_runs: BTreeMap<Pos, Vec<RichRun>>,
     /// 動的配列のスピル(起点 → 高さ, 幅)。=FILTER 等があふれた先の記録。
     /// 再計算はここを見て前回の影を消してから置き直す(残骸を残さない)。

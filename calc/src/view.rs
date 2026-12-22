@@ -2826,6 +2826,13 @@ impl Render for Calc {
                     // Justified and distributed text: each line spread over the cell's width
                     let blk = self.spread_block(window, &f, &shown, self.col_px(c) - 4.0 * self.zoom);
                     row = row.child(d.justify_start().child(blk));
+                } else if let Some(rs) = (!sel && !is_num && !is_err)
+                    .then(|| self.sheet().rich_runs.get(&p))
+                    .flatten()
+                    .filter(|rs| rs.iter().map(|r| r.text.as_str()).collect::<String>() == shown && !shown.contains('\n'))
+                {
+                    // Rich text: each run in its own look on top of the cell's
+                    row = row.child(d.child(self.rich_body(rs, f.wrap)));
                 } else if let Some(md) = (!sel && !is_num && !is_err)
                     .then(|| typeset::cellmark::parse(&shown))
                     .flatten()
@@ -6208,6 +6215,50 @@ impl Render for Calc {
             }))
             // 窓の縁のつかみ(最後に描く = 最初にマウスを受ける)
             .children(if part { Vec::new() } else { ui::resize_edges(window) })
+    }
+}
+
+impl Calc {
+    /// The runs of a cell with rich text, one after the other in a row. A look a run does not
+    /// name is the cell's own, which the cell's box gives.
+    pub(crate) fn rich_body(&self, runs: &[book::RichRun], wrap: bool) -> gpui::AnyElement {
+        use gpui::prelude::*;
+        let mut line = div().flex().flex_row().items_baseline();
+        if wrap {
+            line = line.flex_wrap();
+        }
+        for r in runs {
+            let mut t = div().flex_none();
+            match r.bold {
+                Some(true) => t = t.font_weight(gpui::FontWeight::BOLD),
+                Some(false) => t = t.font_weight(gpui::FontWeight::NORMAL),
+                None => {}
+            }
+            match r.italic {
+                Some(true) => t = t.italic(),
+                Some(false) => t = t.not_italic(),
+                None => {}
+            }
+            if r.underline == Some(true) {
+                t = t.underline();
+            }
+            if r.strike == Some(true) {
+                t = t.line_through();
+            }
+            if let Some(c) = &r.color {
+                t = t.text_color(hex(c));
+            }
+            if let Some(pt) = r.size_pt {
+                t = t.text_size(px(cell_font_px(Some((pt * 100.0) as u32), self.zoom)));
+            }
+            if let Some(name) = &r.font {
+                if let Some(fam) = self.screen_family(name) {
+                    t = t.font_family(fam);
+                }
+            }
+            line = line.child(t.child(SharedString::from(r.text.clone())));
+        }
+        line.into_any_element()
     }
 }
 

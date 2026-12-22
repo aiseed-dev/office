@@ -1814,6 +1814,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let mut shared_seg: Vec<Option<String>> = Vec::new();
     // The phonetic settings (`phoneticPr`) of the strings that have their own
     let mut shared_look: Vec<Option<book::PhoneticLook>> = Vec::new();
+    // The runs of the strings that have rich text: the runs as the model holds them (to find the
+    // original `<si>` again) and the same with every property filled in from the cell's format
+    // (what is written)
+    let mut shared_rich: Vec<Option<RichOut>> = Vec::new();
     let mut idx = std::collections::HashMap::new();
     // The strings that have no reading (nearly all of them) are looked up by their text alone,
     // so that no copy of the text is made for the lookup
@@ -1823,24 +1827,27 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             if let Value::Text(t) = &c.value {
                 let ruby = sh.phonetics.get(p).filter(|r| !r.is_empty());
                 let look = sh.phonetic_look.get(p);
-                if ruby.is_none() && look.is_none() {
+                let rich = rich_out(book, sh, p, c, t);
+                if ruby.is_none() && look.is_none() && rich.is_none() {
                     if !idx_plain.contains_key(t.as_str()) {
                         idx_plain.insert(t.clone(), shared.len());
                         shared.push(t.clone());
                         shared_ruby.push(None);
                         shared_seg.push(None);
                         shared_look.push(None);
+                        shared_rich.push(None);
                     }
                     continue;
                 }
                 let seg = ruby.and_then(|_| sh.phonetic_seg.get(p)).cloned();
-                let key = (t.clone(), ruby.cloned(), seg.clone(), look_key(look));
+                let key = (t.clone(), ruby.cloned(), seg.clone(), look_key(look), rich.as_ref().map(|r| format!("{r:?}")));
                 if let std::collections::hash_map::Entry::Vacant(slot) = idx.entry(key) {
                     slot.insert(shared.len());
                     shared.push(t.clone());
                     shared_ruby.push(ruby.cloned());
                     shared_seg.push(seg);
                     shared_look.push(look.cloned());
+                    shared_rich.push(rich);
                 }
             }
         }
@@ -2591,8 +2598,27 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         .zip(&shared_ruby)
         .zip(&shared_seg)
         .zip(&shared_look)
-        .map(|(((s, ruby), seg), look)| {
+        .zip(&shared_rich)
+        .map(|((((s, ruby), seg), look), rich)| {
             let pr = look.as_ref().map(|l| phonetic_pr_xml(l, styles_kept, &guide_font_ids));
+            // Rich text: the original `<si>` when the runs are the ones it holds (the file comes
+            // back as it was), otherwise the runs as they are now
+            if let Some(r) = rich {
+                let orig = ruby
+                    .as_ref()
+                    .and_then(|ru| seg.as_ref().and_then(|g| kazari.get(&format!("{s}\u{0}{ru}\u{0}{g}"))))
+                    .or_else(|| kazari.get(&match ruby {
+                        Some(ru) => format!("{s}\u{0}{ru}"),
+                        None => s.clone(),
+                    }));
+                return match orig {
+                    Some(naka) if crate::xlsx::read::runs_of_si(naka) == r.model && ruby_unchanged(naka, ruby.as_deref()) => match &pr {
+                        Some(pr) => format!("<si>{}</si>", with_phonetic_pr(naka, pr)),
+                        None => format!("<si>{naka}</si>"),
+                    },
+                    _ => rich_si(r, ruby.as_deref(), pr.as_deref()),
+                };
+            }
             match ruby
             .as_ref()
             .and_then(|r| seg.as_ref().and_then(|g| kazari.get(&format!("{s}\u{0}{r}\u{0}{g}"))))
@@ -2951,10 +2977,11 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                             show_ph = true;
                         }
                         let look = sh.phonetic_look.get(p);
-                        let i = if ruby.is_none() && look.is_none() {
+                        let rich = rich_out(book, sh, p, c, t);
+                        let i = if ruby.is_none() && look.is_none() && rich.is_none() {
                             idx_plain[t.as_str()]
                         } else {
-                            idx[&(t.clone(), ruby, seg, look_key(look))]
+                            idx[&(t.clone(), ruby, seg, look_key(look), rich.as_ref().map(|r| format!("{r:?}")))]
                         };
                         ("s", i.to_string())
                     }
@@ -4541,6 +4568,77 @@ fn ruby_unchanged(naka: &str, ruby: Option<&str>) -> bool {
         rest = &after[z + 6..];
     }
     Some(joined.as_str()) == ruby
+}
+
+/// The rich text of a cell as it is written: `model` are the runs the cell holds, `full` the same
+/// with every property filled in from the cell's format (a run of a shared string does not follow
+/// the cell's font), `theme` the theme colour of the cell's text
+#[derive(Debug, Clone, PartialEq)]
+struct RichOut {
+    model: Vec<book::RichRun>,
+    full: Vec<book::RichRun>,
+    theme: Option<(u8, i32)>,
+}
+
+/// The rich text of the cell at `p`: only a text cell whose runs spell its text
+fn rich_out(book: &Book, sh: &Sheet, p: &Pos, c: &Cell, t: &str) -> Option<RichOut> {
+    let runs = sh.rich_runs.get(p).filter(|rs| !rs.is_empty())?;
+    if c.formula.is_some() || runs.iter().map(|r| r.text.as_str()).collect::<String>() != t {
+        return None;
+    }
+    let f = &c.fmt;
+    let (dname, dpt) = book.default_font.clone().unwrap_or_else(|| ("Calibri".to_string(), book::DEFAULT_CELL_PT));
+    let full = runs
+        .iter()
+        .map(|r| book::RichRun {
+            text: r.text.clone(),
+            font: Some(r.font.clone().or_else(|| f.font.clone()).unwrap_or_else(|| dname.clone())),
+            size_pt: Some(r.size_pt.or(f.size_c.map(|c| c as f32 / 100.0)).unwrap_or(dpt)),
+            bold: Some(r.bold.unwrap_or(f.bold)),
+            italic: Some(r.italic.unwrap_or(f.italic)),
+            color: r.color.clone().or_else(|| f.color.clone()),
+            vert: r.vert,
+            underline: Some(r.underline.unwrap_or(f.underline)),
+            strike: Some(r.strike.unwrap_or(f.strike)),
+        })
+        .collect();
+    // A run with a colour of its own is not the theme colour of the cell
+    Some(RichOut { model: runs.clone(), full, theme: f.color_theme })
+}
+
+/// `<r><rPr>…</rPr><t>…</t></r>` for each run (ECMA-376 18.4.4, 18.4.7)
+fn rich_si(r: &RichOut, ruby: Option<&str>, pr: Option<&str>) -> String {
+    let mut s = String::from("<si>");
+    for run in &r.full {
+        s.push_str("<r><rPr>");
+        if run.bold == Some(true) { s.push_str("<b/>") }
+        if run.italic == Some(true) { s.push_str("<i/>") }
+        if run.strike == Some(true) { s.push_str("<strike/>") }
+        if run.underline == Some(true) { s.push_str("<u/>") }
+        match run.vert {
+            Some(book::RunPosition::Superscript) => s.push_str("<vertAlign val=\"superscript\"/>"),
+            Some(book::RunPosition::Subscript) => s.push_str("<vertAlign val=\"subscript\"/>"),
+            _ => {}
+        }
+        if let Some(pt) = run.size_pt { s.push_str(&format!("<sz val=\"{pt}\"/>")) }
+        match (&run.color, r.theme, r.model.iter().find(|m| m.text == run.text).and_then(|m| m.color.as_ref())) {
+            (_, _, Some(c)) => s.push_str(&format!("<color rgb=\"FF{c}\"/>")),
+            (_, Some((i, 0)), None) => s.push_str(&format!("<color theme=\"{i}\"/>")),
+            (_, Some((i, t)), None) => s.push_str(&format!("<color theme=\"{i}\" tint=\"{}\"/>", t as f32 / 1000.0)),
+            (Some(c), None, None) => s.push_str(&format!("<color rgb=\"FF{c}\"/>")),
+            _ => {}
+        }
+        if let Some(f) = &run.font { s.push_str(&format!("<rFont val=\"{}\"/>", esc(f))) }
+        s.push_str(&format!("</rPr><t xml:space=\"preserve\">{}</t></r>", esc_xstring(&run.text)));
+    }
+    if let Some(ru) = ruby {
+        let n: usize = r.full.iter().map(|x| x.text.chars().count()).sum();
+        s.push_str(&format!("<rPh sb=\"0\" eb=\"{n}\"><t>{}</t></rPh>{}", esc_xstring(ru), pr.unwrap_or("<phoneticPr fontId=\"0\"/>")));
+    } else if let Some(pr) = pr {
+        s.push_str(pr);
+    }
+    s.push_str("</si>");
+    s
 }
 
 fn plain_si(s: &str, ruby: Option<&str>, pr: Option<&str>) -> String {
