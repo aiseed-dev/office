@@ -2311,7 +2311,7 @@ fn the_height_a_shape_in_the_line_gives_the_paragraph_is_not_written_as_a_line_h
 /// the content, and what the writer says it could not write
 fn page_shape_odt(look: book::SheetShape, x: f32, y: f32, w: f32, h: f32) -> (String, Vec<String>) {
     let mut d = Document::plain("x");
-    let sp = typeset::DocShape { page: 0, x_mm: x, y_mm: y, w_mm: w, h_mm: h, look, z: 0 };
+    let sp = typeset::DocShape { page: 0, x_mm: x, y_mm: y, w_mm: w, h_mm: h, look, z: 0, boxed: None };
     if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000));
     }
@@ -2442,7 +2442,7 @@ fn the_transparency_of_a_gradient_a_fill_and_a_line_is_written() {
     assert!(c.contains(r#"draw:opacity-name="OwOpacity1""#), "{c}");
     assert!(notes.is_empty(), "{notes:?}");
     let mut d = Document::plain("x");
-    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look, z: 0 };
+    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look, z: 0, boxed: None };
     let mut round = sp.clone();
     round.look.fill_grad = Some(book::Gradient { center: None,
         degree_c: 0,
@@ -2469,7 +2469,7 @@ fn the_transparency_of_a_gradient_a_fill_and_a_line_is_written() {
     look.fill = Some("FF0000".into());
     look.alpha = 0.25;
     let mut doc = Document::plain("x");
-    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look, z: 0 };
+    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look, z: 0, boxed: None };
     if let Some(typeset::Block::Para(p)) = doc.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000));
     }
@@ -2481,7 +2481,7 @@ fn the_transparency_of_a_gradient_a_fill_and_a_line_is_written() {
 #[test]
 fn a_shape_of_a_geometry_that_odt_cannot_hold_is_said_in_the_notes() {
     let mut d = Document::plain("x");
-    let sp = typeset::DocShape { page: 0, x_mm: 20.0, y_mm: 30.0, w_mm: 40.0, h_mm: 20.0, look: look_of("rect"), z: 0 };
+    let sp = typeset::DocShape { page: 0, x_mm: 20.0, y_mm: 30.0, w_mm: 40.0, h_mm: 20.0, look: look_of("rect"), z: 0, boxed: None };
     if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000).replace(r#"prst="rect""#, r#"prst="noSuchKind""#));
     }
@@ -2508,7 +2508,7 @@ fn a_gradient_fill_of_a_page_shape_is_written_as_a_gradient() {
     assert!(notes.is_empty(), "{notes:?}");
     // The definition stands in styles.xml, the stops as LibreOffice writes them
     let mut d = Document::plain("x");
-    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look: grad(0, &[(0, "FF0000"), (300, "00FF00"), (1000, "0000FF")], None), z: 0 };
+    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look: grad(0, &[(0, "FF0000"), (300, "00FF00"), (1000, "0000FF")], None), z: 0, boxed: None };
     let sp2 = typeset::DocShape { look: grad(0, &[(0, "FFFF00"), (1000, "800000")], Some("circle")), ..sp.clone() };
     if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000));

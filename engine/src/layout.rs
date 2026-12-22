@@ -3858,6 +3858,58 @@ fn hf_little_doc(hf: &HeadFoot, base_pt: f32, moto: Option<&Document>, num: &str
     doc
 }
 
+/// **The content of a text box laid out as the body is**, at the inner width of the box
+/// (ECMA-376 21.1.2.1.1: the box's width less `lIns` and `rIns`). The result is a sheet of
+/// its own whose origin is the top left of the text area: x from the left of the area, y from
+/// its top. `num` and `tot` replace the page number fields. The styles, faces and defaults
+/// are the document's (`moto`)
+pub fn layout_text_box(
+    blocks: &[Block],
+    m: &Metrics,
+    inner_w_mm: f32,
+    base_pt: f32,
+    moto: Option<&Document>,
+    num: &str,
+    tot: &str,
+) -> Sheet {
+    let hf = HeadFoot { blocks: blocks.to_vec(), ..Default::default() };
+    let doc = hf_little_doc(&hf, base_pt, moto, num, tot);
+    let frame = Frame { measure_mm: inner_w_mm.max(1.0), line_height_mm: LINE_MM, y0_mm: 0.0 };
+    layout(&doc, m, &frame)
+}
+
+/// A sheet moved by (`dx`, `dy`) mm: what [`layout_text_box`] gives, put in its place on a page
+pub fn sheet_moved(tmp: Sheet, dx: f32, dy: f32) -> Sheet {
+    let mut out = Sheet::default();
+    utsusu(tmp, dx, dy, &mut out);
+    out
+}
+
+/// The faces the runs of `blocks` are laid out in, as (face name, bold, italic), each once
+/// ([`hf_faces`] for the blocks of a text box)
+pub fn blocks_faces(doc: &Document, blocks: &[Block]) -> Vec<(String, bool, bool)> {
+    let hf = HeadFoot { blocks: blocks.to_vec(), ..Default::default() };
+    let d = hf_little_doc(&hf, doc.base_pt(), Some(doc), "1", "1");
+    let mut out: Vec<(String, bool, bool)> = Vec::new();
+    let mut take = |p: &Paragraph| {
+        for r in &p.runs {
+            if let Some(f) = r.font.as_ref().filter(|_| !r.text.is_empty()) {
+                let k = (f.clone(), r.fmt.bold, r.fmt.italic);
+                if !out.contains(&k) {
+                    out.push(k);
+                }
+            }
+        }
+    };
+    for b in &d.blocks {
+        match b {
+            Block::Para(p) => take(p),
+            Block::Table(t) => t.all_paragraphs().into_iter().for_each(&mut take),
+        }
+    }
+    out
+}
+
 /// **The part with the styles of an ODF document put under its paragraphs**, for
 /// [`hf_push_mm`]: the paragraphs of an odt hold what their own properties say, and their
 /// style's size, face and spacing come with the composing that the part gets when it is laid

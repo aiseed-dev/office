@@ -308,6 +308,24 @@ fn new_para(like: &str, text: &str) -> String {
     format!("<w:p>{ppr}{}</w:p>", run_xml(&run))
 }
 
+/// The inside of the first `w:txbxContent` of an anchor (nested ones counted), as the file
+/// wrote it
+pub fn text_box_content(a: &str) -> Option<&str> {
+    content_range(a, 0).map(|r| &a[r])
+}
+
+/// The insides of all the `w:txbxContent` of `a`, outermost only: a drawing and the copy for
+/// older readers in `mc:Fallback` each give one
+pub fn text_box_contents(a: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(r) = content_range(a, at) {
+        at = r.end + CLOSE.len();
+        out.push(&a[r]);
+    }
+    out
+}
+
 /// The lines of the first text box of an anchor, or `None` when it has none
 pub fn text_box_lines(a: &str) -> Option<Vec<String>> {
     let r = content_range(a, 0)?;

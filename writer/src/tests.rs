@@ -4288,8 +4288,7 @@ mod doc_shape_tests {
                 alpha: 1.0,
                 ..Default::default()
             },
-            z: 0,
-        }
+            z: 0, boxed: None }
     }
 
     /// **文書の図形が、リボンのレイアウトの札で動く。**
@@ -4399,8 +4398,7 @@ mod doc_shape_tests {
             w_mm: w,
             h_mm: h,
             look: book::SheetShape { kind: "rect".into(), fill: Some("99CCFF".into()), line: Some("0000FF".into()), ..Default::default() },
-            z: 0,
-        };
+            z: 0, boxed: None };
         ooxml::shape_anchor_run(&sp, 7)
             .replace("joshape7p0", "box7")
             .replace(r#"<wp:positionV relativeFrom="page">"#, r#"<wp:positionV relativeFrom="paragraph">"#)
@@ -5748,8 +5746,7 @@ mod tebiki_ni_awaseta_tests {
         let hako = |x: f32| typeset::DocShape {
             page: 0, x_mm: x, y_mm: 60.0, w_mm: 40.0, h_mm: 25.0,
             look: book::SheetShape { kind: "rect".into(), ..Default::default() },
-            z: 0,
-        };
+            z: 0, boxed: None };
         w.update(cx, |this, cx| {
             this.doc.shapes = vec![hako(25.0), hako(45.0)];
             this.shape_sel = Some(0);
@@ -5912,8 +5909,7 @@ mod shape_pick_tests {
                 alpha: 1.0,
                 ..Default::default()
             },
-            z: 0,
-        }
+            z: 0, boxed: None }
     }
 
     /// 図形の真ん中を押したときの、編集領域の px(`click_at` の逆算)

@@ -1102,6 +1102,17 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             }
         }
     }
+    // **The content of the text boxes** as paragraphs and tables, read the way the body is
+    // (ECMA-376 17.3.1, 17.4): the page draws and edits these; the raw anchor stays the
+    // source of a save
+    {
+        let head = xml.find('>').map(|e| &xml[..e + 1]).unwrap_or("");
+        let decls = head.find(char::is_whitespace).map(|i| &head[i..head.len() - 1]).unwrap_or("").trim_end_matches('/');
+        for c in doc.text_box_sources() {
+            let blocks = text_box_blocks(&c, decls, &media, &cmap, &targets, &shirushi, &sagari);
+            doc.text_boxes.insert(c, std::sync::Arc::new(blocks));
+        }
+    }
     // A VBA project is never run, and a save does not write it
     {
         let mut ct = String::new();
@@ -7253,8 +7264,7 @@ pub(super) fn extract_shapes(doc: &mut Document) {
                         w_mm: k.w_mm,
                         h_mm: k.h_mm,
                         look,
-                        z: 0,
-                    });
+                        z: 0, boxed: None });
                 }
                 p.anchors.remove(i);
                 continue;
@@ -7277,7 +7287,7 @@ pub(super) fn extract_shapes(doc: &mut Document) {
                 i += 1;
                 continue;
             };
-            deta.push(typeset::DocShape { page, x_mm, y_mm, w_mm: w, h_mm: h, look: sp, z: 0 });
+            deta.push(typeset::DocShape { page, x_mm, y_mm, w_mm: w, h_mm: h, look: sp, z: 0, boxed: None });
             p.anchors.remove(i);
         }
     }
@@ -7333,6 +7343,41 @@ pub struct ForeignShape {
     /// 20.1.4.1.17), read from the shape itself: the children of a group (a SmartArt
     /// drawing is one) each have a style of their own
     pub font_ref: Option<String>,
+    /// The inside of the shape's `w:txbxContent` when the page draws it as paragraphs and tables
+    /// ([`typeset::Document::text_boxes`]): a box whose text runs across, not turned
+    /// (`a:bodyPr/@vert`, `a:xfrm/@rot`); `None` for the other shapes
+    pub txbx: Option<String>,
+}
+
+/// The blocks of the inside of a `w:txbxContent`, read as the body is read
+pub(super) fn text_box_blocks(
+    content: &str,
+    decls: &str,
+    media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
+    cmts: &std::collections::BTreeMap<String, Comment>,
+    targets: &std::collections::BTreeMap<String, String>,
+    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
+    sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
+) -> Vec<Block> {
+    let wrapped = format!("<w:document{decls}><w:body>{content}</w:body></w:document>");
+    let (d, _) = parse_document_rels_num(&wrapped, media, cmts, targets, shirushi, sagari);
+    d.blocks
+}
+
+/// The inside of the text box of `a` when the page draws it as the body is drawn: it holds
+/// text, is not turned and its text runs across (ECMA-376 21.1.2.1.1 `vert`, 20.1.7.6 `rot`)
+fn box_content_of(a: &str, look: &book::SheetShape) -> Option<String> {
+    if look.text.is_none() || look.rot != 0.0 {
+        return None;
+    }
+    if let Some(i) = a.find("<wps:bodyPr") {
+        let e = a[i..].find('>').map(|e| i + e).unwrap_or(a.len());
+        let v = attr_str(&a[i..e], "vert");
+        if !v.is_empty() && v != "horz" {
+            return None;
+        }
+    }
+    typeset::text_box_content(a).map(str::to_string)
 }
 
 /// The colour a shape's style gives its text (`wps:style/a:fontRef`, ECMA-376 20.1.4.1.17).
@@ -7631,10 +7676,12 @@ pub fn foreign_shape_with(a: &str, palette: &[String], lines: &[f32]) -> Option<
     // interview record is 92% x 94% of the page, and comes out 193.2 x
     // 279.2mm, not the 197.9 x 261.4mm of `wp:extent` (2026-09-03)
     let (w_pct, h_pct) = size_shares(a);
+    let txbx = box_content_of(a, &look);
     Some(ForeignShape {
         x_mm, y_mm, w_mm, h_mm, h_from, v_from, h_align, v_align, w_pct, h_pct, x_pct, y_pct, look,
         dx_mm: 0.0, dy_mm: 0.0,
         font_ref: font_ref_colour(a, palette),
+        txbx,
     })
 }
 
@@ -7691,6 +7738,7 @@ pub fn foreign_shapes_in(a: &str, palette: &[String], lines: &[f32]) -> Vec<Fore
             .as_deref()
             .map(|t| (emu(t, "cx").unwrap_or(0.0), emu(t, "cy").unwrap_or(0.0)))
             .unwrap_or((0.0, 0.0));
+        let txbx = box_content_of(child, &look);
         out.push(ForeignShape {
             x_mm: base.x_mm,
             y_mm: base.y_mm,
@@ -7708,6 +7756,7 @@ pub fn foreign_shapes_in(a: &str, palette: &[String], lines: &[f32]) -> Vec<Fore
             dx_mm: (x - ox) / cw * base.w_mm,
             dy_mm: (y - oy) / ch * base.h_mm,
             font_ref: font_ref_colour(child, palette),
+            txbx,
         });
     }
     if out.is_empty() { vec![base] } else { out }

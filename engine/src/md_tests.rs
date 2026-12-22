@@ -1046,8 +1046,7 @@ mod shapes {
                 text_fmt: book::TextFmt { align: book::HAlign::Center, anchor: book::TextAnchor::Middle, ..Default::default() },
                 ..Default::default()
             },
-            z: 0,
-        }
+            z: 0, boxed: None }
     }
 
     /// An opened file: a document read from `src`, its SVG files `files`, and the shapes adopted

@@ -1525,6 +1525,61 @@ mod tests {
         }
     }
 
+    /// A text box anchor for the tests: `content` is the inside of its `w:txbxContent`
+    fn box_anchor(content: &str, body_pr: &str, cx: u32, cy: u32) -> String {
+        format!(
+            r#"<w:drawing><wp:anchor behindDoc="0" relativeHeight="251659264"><wp:positionH relativeFrom="column"><wp:posOffset>720000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>360000</wp:posOffset></wp:positionV><wp:extent cx="{cx}" cy="{cy}"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="FFFFCC"/></a:solidFill></wps:spPr><wps:txbx><w:txbxContent>{content}</w:txbxContent></wps:txbx>{body_pr}</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#
+        )
+    }
+
+    /// The document of one paragraph that anchors `anchor`, written and read again as a docx
+    fn docx_with_anchor(anchor: String) -> typeset::Document {
+        let mut d = typeset::Document::plain("本文");
+        let Some(typeset::Block::Para(p)) = d.blocks.first_mut() else { panic!("no paragraph") };
+        p.anchors.push(anchor);
+        let mut buf = std::io::Cursor::new(Vec::new());
+        ooxml::write(&d, &mut buf).expect("docx not written");
+        ooxml::read(std::io::Cursor::new(buf.into_inner())).expect("docx not read").0
+    }
+
+    /// **The content of a text box is laid out as the body is** (ECMA-376 17.3.1, 17.4): a table
+    /// puts its cells side by side, a centred paragraph is centred, and the text of the box
+    /// starts inside the box's insets (21.1.2.1.1)
+    #[test]
+    fn a_text_box_is_laid_out_as_paragraphs_and_tables() {
+        let content = r#"<w:p><w:r><w:t>UPPER</w:t></w:r></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr><w:t>MIDDLE</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="8" w:color="000000"/><w:left w:val="single" w:sz="8" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:color="000000"/><w:right w:val="single" w:sz="8" w:color="000000"/><w:insideH w:val="single" w:sz="8" w:color="000000"/><w:insideV w:val="single" w:sz="8" w:color="000000"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="CCCCFF"/></w:tcPr><w:p><w:r><w:t>CELLA</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>CELLB</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#;
+        let d = docx_with_anchor(box_anchor(content, "<wps:bodyPr/>", 2_400_000, 1_500_000));
+        assert!(!d.text_boxes.is_empty(), "the reader kept no blocks of the box");
+        let p = super::doc_pages(&d, None).expect("no pages");
+        let at = |t: &str| p.leaves[0].pieces.iter().find(|x| x.text == t).map(|x| (x.x_mm, x.y_mm));
+        let first = |w: &str| at(&w.chars().next().unwrap().to_string()).unwrap_or_else(|| panic!("{w} is not drawn"));
+        let (ux, uy) = first("UPPER");
+        let (mx, my) = first("MIDDLE");
+        let (cax, cay) = at("A").expect("CELLA is not drawn");
+        let (cbx, cby) = at("B").expect("CELLB is not drawn");
+        assert!(my < uy, "MIDDLE is not below UPPER");
+        assert!(mx > ux + 5.0, "a centred paragraph starts at {mx}, UPPER at {ux}");
+        assert!(cay < my, "the table is not below the paragraphs");
+        assert!((cay - cby).abs() < 0.01, "the two cells are not on one row: {cay} {cby}");
+        assert!(cbx > cax + 10.0, "the second cell is not beside the first: {cax} {cbx}");
+        // the table's rules and the shading of its cell are drawn, over the box's own fill
+        assert!(p.leaves[0].rules.len() >= 4, "{} rules", p.leaves[0].rules.len());
+        assert!(p.leaves[0].fills.iter().any(|f| f.rgb.2 > 0.99 && f.rgb.0 < 0.81), "no cell shading");
+    }
+
+    /// Text that does not fit in the box is not drawn outside it (as Word clips it)
+    #[test]
+    fn text_that_does_not_fit_in_a_text_box_is_not_drawn_below_it() {
+        let content: String = (0..12).map(|i| format!("<w:p><w:r><w:t>LINE{i}</w:t></w:r></w:p>")).collect();
+        let d = docx_with_anchor(box_anchor(&content, "<wps:bodyPr/>", 2_400_000, 720_000));
+        let p = super::doc_pages(&d, None).expect("no pages");
+        let ys: Vec<f32> = p.leaves[0].pieces.iter().filter(|x| x.text == "L").map(|x| x.y_mm).collect();
+        assert!(!ys.is_empty() && ys.len() < 12, "{} of 12 lines drawn", ys.len());
+        let top = ys.iter().cloned().fold(f32::MIN, f32::max);
+        let low = ys.iter().cloned().fold(f32::MAX, f32::min);
+        assert!(top - low < 20.0, "the drawn lines span {} mm of a 20 mm box", top - low);
+    }
+
     /// Anchors on the same side of the text are drawn in the order of their
     /// `relativeHeight` (ECMA-376 20.4.2.3), and every anchor behind the
     /// text stays below every one in front of it
@@ -1956,7 +2011,7 @@ mod tests {
         let page = typeset::PageSetup::default();
         assert_eq!(doc_leaves(&s, page).len(), 1);
         let mut dress = PageDress::default();
-        dress.shapes.push(typeset::DocShape { page: 2, x_mm: 20.0, y_mm: 20.0, w_mm: 50.0, h_mm: 20.0, look: Default::default(), z: 0 });
+        dress.shapes.push(typeset::DocShape { page: 2, x_mm: 20.0, y_mm: 20.0, w_mm: 50.0, h_mm: 20.0, look: Default::default(), z: 0, boxed: None });
         let leaves = doc_leaves_with(&s, page, &dress);
         assert_eq!(leaves.len(), 3, "箱の頁まで紙が足されていない: {}", leaves.len());
     }
@@ -3450,6 +3505,33 @@ fn leaves_of(
             hf_draw.push((k, s, pg));
         }
     }
+    // **The text boxes of a file are laid out as the body is**, at the inner width of the box,
+    // and their lines, rules and fills go onto the page of the box
+    let mut box_draw: Vec<(usize, typeset::Sheet, Vec<typeset::Line>, typeset::PageSetup, i32)> = Vec::new();
+    {
+        let any = shapes.iter().any(|s| s.boxed.is_some());
+        if any {
+            let run_fonts = hf_measure_fonts(d);
+            let base_pt = d.style_pt(None).unwrap_or(d.base_pt());
+            let m = typeset::Metrics::with_fonts(font, &run_fonts)?;
+            for sh in shapes.iter_mut() {
+                let Some(blocks) = sh.boxed.clone() else { continue };
+                // The text is drawn from the blocks, not from the plain text of the shape
+                sh.look.text = None;
+                sh.look.paras = None;
+                if only.is_some_and(|o| !o.contains(&sh.page)) {
+                    continue;
+                }
+                let (num, tot) = bangou.get(sh.page).cloned().unwrap_or_default();
+                let left = pn.papers.get(sh.page).map_or(page.left_mm, |p| p.margin_mm);
+                let hp = pn.papers.get(sh.page).map_or(page.h_mm, |p| p.height_mm);
+                let (s, lines) = text_box_parts(d, &m, base_pt, sh, &blocks, &num, tot, left);
+                let pg = typeset::PageSetup { left_mm: left, h_mm: hp, ..page };
+                // Over the box's own fill (the same `z` draws later what was added later)
+                box_draw.push((sh.page, s, lines, pg, sh.z + 1));
+            }
+        }
+    }
     // A page number field in a shape's text prints the number of the page
     // the shape is on
     for sh in &mut shapes {
@@ -3525,6 +3607,16 @@ fn leaves_of(
         if let Some(leaf) = leaves.get_mut(k) {
             pdfw::hf_onto(leaf, &s, &pg);
         }
+    }
+    for (k, s, mut lines, pg, z) in box_draw {
+        let Some(leaf) = leaves.get_mut(k) else { continue };
+        for c in lines.iter_mut().flat_map(|l| l.cells.iter_mut()) {
+            if let Some(n) = c.font.take() {
+                c.font = Some(named(&n, c.fmt.bold, c.fmt.italic));
+            }
+        }
+        pdfw::hf_onto_z(leaf, &s, &pg, z);
+        pdfw::lines_onto(leaf, &lines, pg.left_mm, pg.h_mm, &font_of, z);
     }
     Ok(leaves)
 }
@@ -3817,6 +3909,7 @@ fn hf_measure_fonts(doc: &typeset::Document) -> std::rc::Rc<Vec<(String, Vec<u8>
         static KEPT: std::cell::RefCell<Vec<(Key, std::rc::Rc<Vec<(String, Vec<u8>)>>)>> = const { std::cell::RefCell::new(Vec::new()) };
     }
     let mut wanted = typeset::hf_faces(doc);
+    wanted.extend(text_box_faces(doc));
     wanted.sort_by_key(|(_, b, i)| *b || *i);
     let key: Key = (wanted.clone(), doc.balance_sbcs);
     if let Some(hit) = KEPT.with(|k| k.borrow().iter().find(|(kk, _)| *kk == key).map(|(_, v)| v.clone())) {
@@ -4546,6 +4639,7 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
     let mut wanted = if known.is_some() { Vec::new() } else { typeset::hf_faces(d) };
     if known.is_none() {
         wanted.extend(shape_faces(d));
+        wanted.extend(text_box_faces(d));
     }
     for (name, bold, italic) in wanted {
         if let Some((hon, resolved, _)) = face_pick(&name, bold, italic, balance) {
@@ -6050,6 +6144,83 @@ fn hf_pictures(
     }
 }
 
+/// **A text box of a file laid out and put in its place on its page**: the lines (x from the
+/// left margin, y from the top of the paper, as a header's lines are) and the sheet of what
+/// the cells of its tables draw. The text area is the box less the insets of
+/// `a:bodyPr` (`lIns`, `tIns`, `rIns`, `bIns`, ECMA-376 21.1.2.1.1); the text starts at the top,
+/// the middle or the bottom of it as `anchor` says. Lines that do not fit in the box are not
+/// drawn
+#[allow(clippy::too_many_arguments)]
+fn text_box_parts(
+    d: &typeset::Document,
+    m: &typeset::Metrics,
+    base_pt: f32,
+    sh: &typeset::DocShape,
+    blocks: &[typeset::Block],
+    num: &str,
+    tot: usize,
+    left_mm: f32,
+) -> (typeset::Sheet, Vec<typeset::Line>) {
+    let (il, ir, it, ib) = sh.look.text_fmt.ins_mm;
+    let inner_w = (sh.w_mm - il - ir).max(1.0);
+    let laid = typeset::layout_text_box(blocks, m, inner_w, base_pt, Some(d), num, &tot.to_string());
+    // The room the lines need, from the top of the area to the foot of the lowest line
+    let used = laid
+        .lines
+        .iter()
+        .map(|l| l.y_mm + foot_mm(&laid, l))
+        .fold(0.0f32, f32::max)
+        + typeset::BASE_UP_MM;
+    let room = (sh.h_mm - it - ib).max(0.0);
+    let down = match sh.look.text_fmt.anchor {
+        book::TextAnchor::Top => 0.0,
+        book::TextAnchor::Middle => ((room - used) / 2.0).max(0.0),
+        book::TextAnchor::Bottom => (room - used).max(0.0),
+    };
+    let (dx, dy) = (sh.x_mm + il - left_mm, sh.y_mm + it + down + typeset::BASE_UP_MM);
+    let mut s = typeset::sheet_moved(laid, dx, dy);
+    let bottom = sh.y_mm + sh.h_mm;
+    s.lines.retain(|l| l.y_mm + l.dip_mm <= bottom + 0.01);
+    s.rules.retain(|r| r.at[1].min(r.at[3]) <= bottom);
+    for r in &mut s.rules {
+        r.at[1] = r.at[1].min(bottom);
+        r.at[3] = r.at[3].min(bottom);
+    }
+    s.fills.retain(|(b, _)| b[1] < bottom);
+    for (b, _) in &mut s.fills {
+        b[3] = b[3].min(bottom - b[1]);
+    }
+    s.images.retain(|(_, b, _)| b[1] + b[3] <= bottom + 0.01);
+    let lines: Vec<typeset::Line> = std::mem::take(&mut s.lines)
+        .into_iter()
+        .map(|mut l| {
+            l.from_body = false;
+            l.cell = None;
+            l
+        })
+        .collect();
+    (s, lines)
+}
+
+/// The faces the text boxes of a file are laid out in, as (name, bold, italic)
+fn text_box_faces(d: &typeset::Document) -> Vec<(String, bool, bool)> {
+    let mut out: Vec<(String, bool, bool)> = Vec::new();
+    for blocks in d.text_boxes.values() {
+        for k in typeset::blocks_faces(d, blocks) {
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        }
+    }
+    out
+}
+
+/// The blocks a text box of a file draws, when the document read them
+/// ([`typeset::Document::text_boxes`]): its text runs across and is not turned
+fn boxed_of(d: &typeset::Document, f: &ooxml::ForeignShape) -> Option<std::sync::Arc<Vec<typeset::Block>>> {
+    f.txbx.as_deref().and_then(|c| d.text_boxes.get(c)).cloned()
+}
+
 /// **A text box's paragraph takes its paragraph style, like a body one.**
 ///
 /// `w:pStyle` inside `w:txbxContent` names a style in `styles.xml`, and the
@@ -6344,6 +6515,7 @@ pub fn foreign_shapes_pg(
                     h_mm,
                     look: f.look.clone(),
                     z: z_hf,
+                    boxed: boxed_of(doc, &f),
                 });
             }
         }
@@ -6428,6 +6600,7 @@ pub fn foreign_shapes_pg(
                     kami += 1;
                     nogare += 1;
                 }
+                let boxed = boxed_of(doc, &f);
                 out.push(typeset::DocShape {
                     page: kami,
                     x_mm: x,
@@ -6436,6 +6609,7 @@ pub fn foreign_shapes_pg(
                     h_mm,
                     look: f.look,
                     z,
+                    boxed,
                 });
             }
         }
@@ -6633,6 +6807,7 @@ fn inline_shape_parts(
     let one = kora.len() == 1;
     for f in kora {
         let (w_mm, h_mm) = if one { (w, h) } else { (f.w_mm * sx, f.h_mm * sy) };
+        let boxed = boxed_of(doc, &f);
         out.push(typeset::DocShape {
             page: kami,
             x_mm: page.left_mm + x + f.dx_mm * sx,
@@ -6641,6 +6816,7 @@ fn inline_shape_parts(
             h_mm,
             look: f.look,
             z: 0,
+            boxed,
         });
     }
     out
@@ -6773,8 +6949,7 @@ mod drawing_box_tests {
             w_mm: w,
             h_mm: h,
             look: book::SheetShape { kind: "rect".into(), fill: Some("99CCFF".into()), ..Default::default() },
-            z: 0,
-        };
+            z: 0, boxed: None };
         ooxml::shape_anchor_run(&sp, 7)
             .replace("joshape7p0", "box7")
             .replace(r#"<wp:positionV relativeFrom="page">"#, r#"<wp:positionV relativeFrom="paragraph">"#)
@@ -7014,8 +7189,7 @@ mod group_save_tests {
         let mut d = typeset::Document::plain("one\ntwo");
         let mk = |x: f32, group: u32| typeset::DocShape {
             page: 0, x_mm: x, y_mm: 40.0, w_mm: 20.0, h_mm: 10.0,
-            look: book::SheetShape { kind: "rect".into(), group, ..Default::default() }, z: 0,
-        };
+            look: book::SheetShape { kind: "rect".into(), group, ..Default::default() }, z: 0, boxed: None };
         d.shapes = vec![mk(30.0, 2), mk(60.0, 2), mk(100.0, 0)];
         let out = crate::doc_with_shapes(&d);
         assert!(out.shapes.is_empty());

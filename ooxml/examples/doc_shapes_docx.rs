@@ -11,8 +11,7 @@ fn main() {
                 line_w: 1.5, alpha: 1.0, shadow,
                 text: text.map(|s| s.to_string()), ..Default::default()
             },
-            z: 0,
-        }
+            z: 0, boxed: None }
     };
     doc.shapes = vec![
         hako("rect", "DDE7F0", 25.0, 80.0, Some("四角"), false),

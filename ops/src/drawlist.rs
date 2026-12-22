@@ -237,8 +237,7 @@ pub fn fill_doc_form(form: &typeset::Document, data: &book::Book) -> Result<type
                 line_w: 0.75,
                 ..Default::default()
             },
-            z: 0,
-        });
+            z: 0, boxed: None });
     }
     Ok(f)
 }

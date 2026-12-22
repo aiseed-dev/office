@@ -2301,8 +2301,7 @@ impl Writer {
                 },
                 ..Default::default()
             },
-            z: 0,
-        };
+            z: 0, boxed: None };
         self.doc.shapes.push(sp);
         let i = self.doc.shapes.len() - 1;
         self.shape_sel = Some(i);

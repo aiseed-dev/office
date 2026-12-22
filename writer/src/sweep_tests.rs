@@ -524,8 +524,7 @@ fn prepare_scene(this: &mut Writer, scene: Scene, cx: &mut gpui::Context<Writer>
                 w_mm: 40.0,
                 h_mm: 25.0,
                 look: book::SheetShape { kind: "rect".into(), line_w: 1.0, alpha: 1.0, ..Default::default() },
-                z: 0,
-            }];
+                z: 0, boxed: None }];
             this.shape_sel = Some(0);
         }
         Scene::Header | Scene::Footer => {}

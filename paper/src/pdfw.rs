@@ -3486,9 +3486,15 @@ pub fn put_ink(pages: &mut [Leaf], ink: &[typeset::Stroke], height_mm: f32) {
 /// coordinates (x from the left margin, y from the top of the paper), as
 /// [`typeset::layout_hf_sheet`] gives it. They go under the page's text
 pub(crate) fn hf_onto(leaf: &mut Leaf, hf: &typeset::Sheet, pg: &typeset::PageSetup) {
+    hf_onto_z(leaf, hf, pg, 0)
+}
+
+/// [`hf_onto`] with the drawing order `z` of what it puts on the page
+pub(crate) fn hf_onto_z(leaf: &mut Leaf, hf: &typeset::Sheet, pg: &typeset::PageSetup, z: i32) {
     let (left, h) = (pg.left_mm, pg.h_mm);
     for (at, color) in &hf.fills {
         leaf.fills.push(Fill {
+            z,
             x_mm: left + at[0],
             y_mm: h - at[1] - at[3],
             w_mm: at[2],
@@ -3499,6 +3505,7 @@ pub(crate) fn hf_onto(leaf: &mut Leaf, hf: &typeset::Sheet, pg: &typeset::PageSe
     }
     for r in &hf.rules {
         leaf.rules.push(Rule {
+            z,
             x1_mm: left + r.at[0],
             y1_mm: h - r.at[1],
             x2_mm: left + r.at[2],
@@ -3522,10 +3529,50 @@ pub(crate) fn hf_onto(leaf: &mut Leaf, hf: &typeset::Sheet, pg: &typeset::PageSe
             w_mm: at[2],
             h_mm: at[3],
             data: data.clone(),
-            z: 0,
+            z,
             clip: clip.map(|c| [left + c[0], h - c[1] - c[3], c[2], c[3]]),
             turn: Default::default(),
         });
+    }
+}
+
+/// **The letters of lines laid out in page coordinates** (x from the left margin, y from the top
+/// of the paper, as the lines of a header are), put on a page as pieces of text of drawing order
+/// `z`. A letter is one piece, drawn `dip_mm` below `y_mm` as the body is
+pub(crate) fn lines_onto(
+    leaf: &mut Leaf,
+    lines: &[typeset::Line],
+    left_mm: f32,
+    height_mm: f32,
+    font_of: &dyn Fn(Option<&str>) -> u8,
+    z: i32,
+) {
+    for line in lines {
+        for c in &line.cells {
+            // A tab and a line break have no shape (see the header and footer loop)
+            if c.ch == '\t' || c.ch == '\n' {
+                continue;
+            }
+            leaf.pieces.push(Piece {
+                z,
+                x_mm: left_mm + c.x_mm,
+                y_mm: height_mm - (line.y_mm + line.dip_mm),
+                size_pt: c.size_pt,
+                text: c.ch.to_string(),
+                color: c.fmt.color.clone(),
+                w_mm: c.w_mm,
+                underline: c.fmt.underline,
+                strike: c.fmt.strike,
+                bold: c.fmt.bold,
+                highlight: c.fmt.highlight.clone(),
+                font: font_of(c.font.as_deref()),
+                rotation: 0.0,
+                italic: c.fmt.italic,
+                tc_pt: c.fmt.spacing_pt,
+                tz: c.fmt.w_pct,
+                clip: None,
+            });
+        }
     }
 }
 

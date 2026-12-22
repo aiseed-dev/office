@@ -3325,6 +3325,12 @@ pub struct Document {
     /// 2026-08-29 発注者「docx の図形をやって」。それまで文書は
     /// [`Stroke`](手描きの筆)しか持てず、xlsx の側にだけ図形がありました
     pub shapes: Vec<DocShape>,
+    /// **The content of the text boxes of a file, read as paragraphs and tables.**
+    /// The key is the inside of the box's `w:txbxContent` as the anchor holds it
+    /// (the raw XML stays the source for saving, ECMA-376 17.3.1); the blocks are
+    /// what the box draws and what is edited. A box whose content is not here
+    /// is drawn from [`DocShape`]'s plain text
+    pub text_boxes: std::collections::BTreeMap<String, std::sync::Arc<Vec<Block>>>,
     /// Not used any more: the author of a change is held by the change itself
     /// ([`crate::Revision::author`]). Kept so that documents built with the field still compile
     pub track_author: Option<String>,
@@ -3971,6 +3977,10 @@ pub struct DocShape {
     /// group's children count from 1, in file order, and are drawn against
     /// the floating pictures of the same group by this number.
     pub z: i32,
+    /// The blocks of the box's text when it is a text box of a file
+    /// ([`Document::text_boxes`]): the page draws them as it draws the body, in place of
+    /// `look.text`
+    pub boxed: Option<std::sync::Arc<Vec<Block>>>,
 }
 
 /// 手描きの1筆。座標は**そのページの中**の mm(紙の左上が原点)。
@@ -4218,6 +4228,49 @@ impl Document {
     }
     pub fn push_para(&mut self, p: Paragraph) {
         self.blocks.push(Block::Para(p));
+    }
+
+    /// The inside of every `w:txbxContent` the document's drawings hold, each once: the
+    /// body, the cells of its tables and its headers and footers (the drawing and the copy for
+    /// older readers in `mc:Fallback` give one each). [`Document::text_boxes`] has the blocks
+    /// of each
+    pub fn text_box_sources(&self) -> Vec<String> {
+        let mut xmls: Vec<&str> = Vec::new();
+        fn para<'a>(p: &'a Paragraph, xmls: &mut Vec<&'a str>) {
+            xmls.extend(p.anchors.iter().map(String::as_str));
+            xmls.extend(p.images_new.iter().filter_map(|i| i.shape.as_deref()));
+        }
+        fn blocks<'a>(bs: &'a [Block], xmls: &mut Vec<&'a str>) {
+            for b in bs {
+                match b {
+                    Block::Para(p) => para(p, xmls),
+                    Block::Table(t) => t.all_paragraphs().into_iter().for_each(|p| para(p, xmls)),
+                }
+            }
+        }
+        blocks(&self.blocks, &mut xmls);
+        let mut parts: Vec<&HeadFoot> = vec![&self.header, &self.footer];
+        parts.extend(self.first_header.iter().chain(self.first_footer.iter()));
+        parts.extend(self.even_header.iter().chain(self.even_footer.iter()));
+        for h in self.sect_hf.values() {
+            parts.extend([&h.header, &h.footer]);
+            parts.extend(h.first_header.iter().chain(h.first_footer.iter()));
+            parts.extend(h.even_header.iter().chain(h.even_footer.iter()));
+        }
+        for hf in parts {
+            xmls.extend(hf.anchors.iter().map(String::as_str));
+            hf.paragraphs.iter().for_each(|p| para(p, &mut xmls));
+            blocks(&hf.blocks, &mut xmls);
+        }
+        let mut out: Vec<String> = Vec::new();
+        for x in xmls {
+            for c in crate::txbx::text_box_contents(x) {
+                if !out.iter().any(|o| o == c) {
+                    out.push(c.to_string());
+                }
+            }
+        }
+        out
     }
 
     /// 本文を編集用のプレーンテキストにする(表は含めない)。

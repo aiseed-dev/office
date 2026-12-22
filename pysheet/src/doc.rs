@@ -1906,8 +1906,7 @@ impl PyDoc {
                 shadow,
                 ..Default::default()
             },
-            z: 0,
-        });
+            z: 0, boxed: None });
         Ok(())
     }
 

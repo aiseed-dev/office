@@ -367,7 +367,7 @@ fn a_shape_keeps_its_page() {
     // As the app saves: each shape is an anchor of a paragraph
     let mut para = typeset::Paragraph::default();
     for (i, page) in [0usize, 1, 12].into_iter().enumerate() {
-        let shape = typeset::DocShape { page, x_mm: 30.0, y_mm: 40.0, w_mm: 20.0, h_mm: 10.0, look: Default::default(), z: 0 };
+        let shape = typeset::DocShape { page, x_mm: 30.0, y_mm: 40.0, w_mm: 20.0, h_mm: 10.0, look: Default::default(), z: 0, boxed: None };
         para.anchors.push(ooxml::shape_anchor_run(&shape, 9000 + i));
     }
     doc.blocks.push(typeset::Block::Para(para));
@@ -413,8 +413,7 @@ fn grouped_shapes_are_written_as_a_group_and_read_back_as_one() {
     let mk = |x: f32, text: Option<&str>, group: u32| typeset::DocShape {
         page: 0, x_mm: x, y_mm: 40.0, w_mm: 20.0, h_mm: 10.0,
         look: book::SheetShape { kind: "rect".into(), group, text: text.map(String::from), ..Default::default() },
-        z: 0,
-    };
+        z: 0, boxed: None };
     let shapes = [mk(30.0, Some("one"), 3), mk(70.0, None, 3)];
     let mut para = typeset::Paragraph::default();
     para.anchors.push(ooxml::shape_group_anchor_run(&[&shapes[0], &shapes[1]], 9000));
@@ -442,7 +441,7 @@ fn the_text_of_a_shape_keeps_its_lines_and_look() {
     look.text_fmt.size_pt = Some(14.0);
     look.text_fmt.color = Some("FF0000".into());
     look.text_fmt.align = book::HAlign::Center;
-    let shape = typeset::DocShape { page: 0, x_mm: 30.0, y_mm: 40.0, w_mm: 40.0, h_mm: 20.0, look, z: 0 };
+    let shape = typeset::DocShape { page: 0, x_mm: 30.0, y_mm: 40.0, w_mm: 40.0, h_mm: 20.0, look, z: 0, boxed: None };
     let mut para = typeset::Paragraph::default();
     para.anchors.push(ooxml::shape_anchor_run(&shape, 9000));
     let mut doc = typeset::Document::default();

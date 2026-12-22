@@ -449,8 +449,7 @@ fn shape(page: usize, x: f32, y: f32) -> typeset::DocShape {
         w_mm: 40.0,
         h_mm: 25.0,
         look: book::SheetShape { kind: "rect".into(), fill: Some("DDE7F0".into()), line: Some("2E5A87".into()), line_w: 1.5, alpha: 1.0, ..Default::default() },
-        z: 0,
-    }
+        z: 0, boxed: None }
 }
 
 #[gpui::test]
