@@ -13939,3 +13939,57 @@ mod new_sheet_height_tests {
         });
     }
 }
+
+mod rich_edit_display_tests {
+    use crate::*;
+
+    /// Before: while the cell was edited its bold part was drawn plain (the editor knew no runs)
+    /// and a character typed inside the bold part has to stay bold
+    #[gpui::test]
+    fn the_editor_knows_the_runs_and_typing_takes_the_look_to_its_left(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.path = Some("book.xlsx".into());
+            this.input = Editor::new("abcdef");
+            this.input.move_to(4, false);
+            this.input.move_to(6, true);
+            this.run_cmd("bold", cx);
+            assert!(this.commit());
+            // Open the cell again: the editor holds the runs
+            this.sync_input();
+            this.edit_armed = true;
+            let text = this.input.text().to_string();
+            let st = this.edit_styles(&text);
+            assert_eq!(st.len(), 2, "{st:?}");
+            assert_eq!((st[1].0.clone(), st[1].1.bold), (4..6, Some(true)));
+            // A character typed inside the bold part (between e and f) takes the bold
+            this.input = Editor::new("abcdeXf");
+            let st = this.edit_styles("abcdeXf");
+            assert_eq!(st.last().map(|s| (s.0.clone(), s.1.bold)), Some((4..7, Some(true))));
+            // At the end, after the bold part: bold as well (the look of the character before it)
+            let st = this.edit_styles("abcdefZ");
+            assert_eq!(st.last().map(|s| (s.0.clone(), s.1.bold)), Some((4..7, Some(true))));
+            // At the start: the look of the first character
+            let st = this.edit_styles("Qabcdef");
+            assert_eq!(st.len(), 2);
+            assert_eq!(st[0].1.bold, None);
+        });
+    }
+
+    /// A workbook that has no name yet holds the runs of partial bold too, and the editor shows them
+    #[gpui::test]
+    fn a_workbook_without_a_name_keeps_partial_bold(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            assert!(this.path.is_none());
+            this.input = Editor::new("abcdef");
+            this.input.move_to(4, false);
+            this.input.move_to(6, true);
+            this.run_cmd("bold", cx);
+            assert!(this.commit());
+            let runs = this.sheet().rich_runs.get(&this.cursor).cloned().expect("runs in a workbook without a name");
+            assert_eq!(runs.iter().find(|r| r.bold == Some(true)).map(|r| r.text.as_str()), Some("ef"));
+            assert!(!this.sheet().get(this.cursor).unwrap().fmt.bold, "the cell itself is not bold");
+        });
+    }
+}

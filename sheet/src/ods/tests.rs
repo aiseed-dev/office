@@ -780,3 +780,21 @@ fn the_look_of_a_whole_column_is_its_default_cell_style_and_comes_back() {
     assert!(back.sheets[0].cells.get(&Pos::new(3, 1)).is_some_and(|c| c.fmt.bold));
     assert!(back.sheets[0].col_fmt.get(&1).is_none());
 }
+
+/// A part of a cell's text in bold is saved to an ods as a span and read back as the same runs
+#[test]
+fn partial_bold_goes_through_a_saved_ods() {
+    let mut b = book::Book::new();
+    b.sheets[0].set(Pos::new(0, 0), book::Cell::input("abcdef"));
+    b.sheets[0].rich_runs.insert(
+        Pos::new(0, 0),
+        vec![
+            book::RichRun { text: "abcd".into(), ..Default::default() },
+            book::RichRun { text: "ef".into(), bold: Some(true), ..Default::default() },
+        ],
+    );
+    let (out, _) = super::write(&b);
+    let (back, _) = read(out);
+    let runs = back.sheets[0].rich_runs.get(&Pos::new(0, 0)).expect("the runs are kept");
+    assert_eq!(runs.iter().map(|r| (r.text.as_str(), r.bold)).collect::<Vec<_>>(), [("abcd", None), ("ef", Some(true))]);
+}

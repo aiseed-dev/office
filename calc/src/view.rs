@@ -2733,7 +2733,7 @@ impl Render for Calc {
                 }
                 // 入力規則のあるセルを選ぶと右下に ▾。押すと候補の一覧が
                 // 開く(本家と同じ。右クリック → ドロップダウンからでも可)
-                if sel && self.sheet().validation_at(p).is_some_and(|v| !v.hide_arrow) {
+                if sel && self.sheet().validation_at(p).is_some_and(|v| !v.hide_arrow && v.kind == "list") {
                     d = d.relative().child(div().id("dv-arrow").absolute()
                         .bottom(px(-1.0)).right(px(1.0))
                         .text_size(px(us * 8.5)).text_color(chrome.accent)

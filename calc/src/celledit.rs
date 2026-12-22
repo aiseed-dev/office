@@ -37,6 +37,12 @@ pub(crate) struct Layout {
 impl Layout {
     /// `avail` is the width the lines may fill; None keeps a line until a line break
     pub(crate) fn new(text: &str, avail: Option<f32>, width: &dyn Fn(char) -> f32) -> Layout {
+        Layout::new_at(text, avail, width, &|_, c| width(c))
+    }
+
+    /// Like `new`, with the width of a character that depends on where it stands (the bold
+    /// parts of rich text are wider). The lines are broken with `width`, the plain width.
+    pub(crate) fn new_at(text: &str, avail: Option<f32>, width: &dyn Fn(char) -> f32, width_at: &dyn Fn(usize, char) -> f32) -> Layout {
         let mut lines = Vec::new();
         match avail {
             None => {
@@ -64,7 +70,7 @@ impl Layout {
             let mut x = vec![0.0f32];
             let mut acc = 0.0;
             for (i, c) in text[r.clone()].char_indices() {
-                acc += width(c);
+                acc += width_at(r.start + i, c);
                 b.push(r.start + i + c.len_utf8());
                 x.push(acc);
             }
@@ -418,6 +424,7 @@ fn draw_lines(
     align: Al,
     inner_w: Option<f32>,
     colors: &[(Range<usize>, gpui::Rgba)],
+    styles: &[(Range<usize>, book::RichRun)],
 ) -> gpui::Div {
     let show_caret = active && caret_on;
     let sel = if active { ed.selection() } else { 0..0 };
@@ -459,12 +466,52 @@ fn draw_lines(
         if at < r.end || pieces.is_empty() {
             pieces.push((at, r.end, None));
         }
+        // The pieces are cut again where the look of rich text changes
+        let mut cut: Vec<(usize, usize, Option<gpui::Rgba>, Option<&book::RichRun>)> = Vec::new();
         for (a, b, col) in pieces {
+            let mut from = a;
+            for (sr, run) in styles {
+                let (s0, s1) = (sr.start.max(a), sr.end.min(b));
+                if s0 >= s1 || s0 < from {
+                    continue;
+                }
+                if s0 > from {
+                    cut.push((from, s0, col, None));
+                }
+                cut.push((s0, s1, col, Some(run)));
+                from = s1;
+            }
+            if from < b || (a == b) {
+                cut.push((from, b, col, None));
+            }
+        }
+        for (a, b, col, run) in cut {
             let xa = lay.bounds[i].iter().position(|x| *x >= a).map_or(0.0, |k| lay.xs[i][k]);
             let mut d = div().absolute().left(px(dx + xa)).top(px(y)).h(px(line_h)).line_height(px(line_h))
                 .whitespace_nowrap();
             if let Some(c) = col {
                 d = d.text_color(c);
+            }
+            if let Some(r) = run {
+                match r.bold {
+                    Some(true) => d = d.font_weight(gpui::FontWeight::BOLD),
+                    Some(false) => d = d.font_weight(gpui::FontWeight::NORMAL),
+                    None => {}
+                }
+                match r.italic {
+                    Some(true) => d = d.italic(),
+                    Some(false) => d = d.not_italic(),
+                    None => {}
+                }
+                if r.underline == Some(true) {
+                    d = d.underline();
+                }
+                if r.strike == Some(true) {
+                    d = d.line_through();
+                }
+                if let Some(c) = &r.color {
+                    d = d.text_color(hex(c));
+                }
             }
             boxx = boxx.child(d.child(SharedString::from(text[a..b].to_string())));
         }
@@ -555,6 +602,27 @@ impl Calc {
         mm * 96.0 / 25.4 * self.zoom
     }
 
+    /// The runs of the rich text of the cell being edited, as byte ranges of the text in the
+    /// editor, for drawing the bold, italic, underlined, struck and coloured parts while the
+    /// cell is edited. Empty for a cell without rich text and for a formula.
+    pub(crate) fn edit_styles(&self, text: &str) -> Vec<(Range<usize>, book::RichRun)> {
+        let at = self.active_cell();
+        let Some((si, p, r)) = &self.edit_rich else { return Vec::new() };
+        if *si != self.active || *p != at || text.starts_with('=') {
+            return Vec::new();
+        }
+        let mut r = r.clone();
+        r.reconcile(text);
+        let mut out = Vec::new();
+        let mut at = 0;
+        for run in &r.runs {
+            let end = at + run.text.len();
+            out.push((at..end, book::RichRun { text: String::new(), ..run.clone() }));
+            at = end;
+        }
+        out
+    }
+
     /// The editor box of the cell being edited, drawn over the grid. None while no cell is
     /// being edited or the cell is not in view.
     pub(crate) fn cell_editor_overlay(&self, window: &Window) -> Option<gpui::AnyElement> {
@@ -580,11 +648,19 @@ impl Calc {
         let right = if pane_w > 0.0 { pane_w } else { self.view_w_px } - 2.0;
         let left_edge = self.head_w();
         let width = self.char_width_fn(window, &f);
+        let styles = self.edit_styles(&text);
+        let bold_f = book::CellFormat { bold: true, ..f.clone() };
+        let width_b = self.char_width_fn(window, &bold_f);
+        let (base_bold, ranges) = (f.bold, &styles);
+        let width_at = |i: usize, c: char| -> f32 {
+            let bold = ranges.iter().find(|(r, _)| r.contains(&i)).and_then(|(_, run)| run.bold).unwrap_or(base_bold);
+            if bold { width_b(c) } else { width(c) }
+        };
         let al = self.edit_align(&f, a, &text);
         // Wrapped cells and text with line breaks keep the cell's width
         let fixed = f.wrap || text.contains('\n');
         let mut avail = fixed.then(|| (cw - 2.0 * pad).max(size));
-        let mut lay = Layout::new(&text, avail, &width);
+        let mut lay = Layout::new_at(&text, avail, &width, &width_at);
         let mut w = cw;
         if !fixed {
             let need = (lay.width() + 2.0 * pad + 2.0).max(cw);
@@ -609,7 +685,7 @@ impl Calc {
                 x0 -= gl;
                 w = cw + gl + gr;
                 avail = Some((w - 2.0 * pad).max(size));
-                lay = Layout::new(&text, avail, &width);
+                lay = Layout::new_at(&text, avail, &width, &width_at);
             }
         }
         let inner_w = (w - 2.0 * pad).max(0.0);
@@ -636,7 +712,7 @@ impl Calc {
             box_ = box_.italic();
         }
         let colors = self.ref_text_colors();
-        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit, self.caret_on, al, Some(inner_w), &colors);
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit, self.caret_on, al, Some(inner_w), &colors, &styles);
         box_ = box_
             .child(div().absolute().left(px(pad)).top(px(top)).child(lines))
             .child(div().absolute().left(px(0.0)).top(px(0.0)).size_full().border_2().border_color(chrome.accent));
@@ -659,7 +735,16 @@ impl Calc {
         };
         let line_h = size * 1.3;
         let avail = self.fbar_expand.then(|| (inner_w - 2.0 * pad).max(size));
-        (Layout::new(self.input.text(), avail, &width), pad, line_h, size)
+        let text = self.input.text().to_string();
+        let styles = self.edit_styles(&text);
+        let bold_f = book::CellFormat { bold: true, ..f.clone() };
+        let width_b = |c: char| -> f32 {
+            if c == '\n' { 0.0 } else { self.text_width(window, &bold_f, &c.to_string()) }
+        };
+        let width_at = |i: usize, c: char| -> f32 {
+            if styles.iter().any(|(r, run)| r.contains(&i) && run.bold == Some(true)) { width_b(c) } else { width(c) }
+        };
+        (Layout::new_at(&text, avail, &width, &width_at), pad, line_h, size)
     }
 
     /// The text of the formula bar while a cell is being edited: the same lines as the editor
@@ -673,7 +758,8 @@ impl Calc {
         let room = (inner_w - 2.0 * pad - 4.0).max(0.0);
         let scroll = if !self.fbar_expand && cx > room { cx - room } else { 0.0 };
         let colors = self.ref_text_colors();
-        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit, self.caret_on, Al::Left, None, &colors);
+        let styles = self.edit_styles(&text);
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit, self.caret_on, Al::Left, None, &colors, &styles);
         let el = div().relative().w_full().h(px(line_h * lay.lines.len() as f32))
             .overflow_hidden()
             .child(div().absolute().left(px(-scroll)).top(px(0.0)).child(lines));
