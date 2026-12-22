@@ -3437,5 +3437,6 @@
  "history_unsaved_ask": "This document has changes that are not saved. Open this version and discard them?",
  "range_unlock_title": "Unlock range",
  "range_unlock_desc": "Enter the password to change this range:",
- "range_unlock_warning": "A range you are trying to change is password protected."
+ "range_unlock_warning": "A range you are trying to change is password protected.",
+ "table_resized": "Table resized to {}:{}"
 }

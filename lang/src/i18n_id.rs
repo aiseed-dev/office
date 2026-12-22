@@ -3285,4 +3285,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_title", "Buka Kunci Rentang"),
     ("range_unlock_desc", "Masukkan password untuk mengubah rentang ini:"),
     ("range_unlock_warning", "Rentang yang ingin Anda ubah dilindungi password"),
+    ("table_resized", "Ukuran tabel diubah menjadi {}:{}"),
 ];

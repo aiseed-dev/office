@@ -3437,5 +3437,6 @@
  "history_unsaved_ask": "Este documento tem alterações não guardadas. Abrir esta versão e descartá-las?",
  "range_unlock_title": "Desbloquear Intervalo",
  "range_unlock_desc": "Introduza a palavra-passe para alterar este intervalo:",
- "range_unlock_warning": "O intervalo que está a tentar alterar está protegido por uma palavra-passe."
+ "range_unlock_warning": "O intervalo que está a tentar alterar está protegido por uma palavra-passe.",
+ "table_resized": "Tabela redimensionada para {}:{}"
 }

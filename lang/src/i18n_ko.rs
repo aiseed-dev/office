@@ -3285,4 +3285,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_title", "범위해제"),
     ("range_unlock_desc", "범위를 변경하려면 비밀번호를 입력하세요 :"),
     ("range_unlock_warning", "변경하려는 범위는 암호로 보호됩니다."),
+    ("table_resized", "표 범위를 {}:{}(으)로 변경했습니다"),
 ];

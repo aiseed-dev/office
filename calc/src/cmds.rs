@@ -3257,29 +3257,25 @@ impl Calc {
                     // The cursor is in a table and nothing else is selected: the table's own
                     // flag is turned (the table style draws the look from it), as the table
                     // panel and the Table design tab of Euro-Office do
-                    self.checkpoint();
                     let on = self.td_next(what);
+                    if matches!(what, typeset::tabledesign::Deco::Header) {
+                        self.checkpoint_book();
+                    } else {
+                        self.checkpoint();
+                    }
                     // Switching the header row off: the names of the columns stay what the
                     // header cells said, since formulas refer to them (`Tbl1[qty]`); the cells
                     // become data rows. Without this the file named the columns "Column N"
                     // and every such formula broke (18.5.1.3 tableColumn@name).
-                    let kept: Vec<String> = {
-                        let sh = &self.book.sheets[self.active];
-                        let t = &sh.tables[i];
-                        (t.a.col..=t.b.col)
-                            .map(|c| sh.get(Pos::new(t.a.row, c)).map(|x| x.value.display()).unwrap_or_default())
-                            .collect()
-                    };
+                    if matches!(what, typeset::tabledesign::Deco::Header) {
+                        if !self.table_header_switch(i, on) {
+                            self.undo_stack.pop();
+                            return;
+                        }
+                    }
                     let t = &mut self.book.sheets[self.active].tables[i];
                     match what {
-                        typeset::tabledesign::Deco::Header => {
-                            if !on && t.header {
-                                t.col_names = kept;
-                            } else if on {
-                                t.col_names.clear();
-                            }
-                            t.header = on;
-                        }
+                        typeset::tabledesign::Deco::Header => {}
                         typeset::tabledesign::Deco::BandRow => t.banded_rows = on,
                         typeset::tabledesign::Deco::BandCol => t.banded_cols = on,
                         typeset::tabledesign::Deco::FirstCol => t.first_col = on,
@@ -3346,10 +3342,25 @@ impl Calc {
                         self.status = ui::tf!("table_flag_off", t.name, label).into();
                     } else {
                         let from = if t.header { Pos::new(t.a.row, t.a.col) } else { t.a };
-                        if typeset::tabledesign::below_used(self.sheet(), from, t.b) {
-                            self.status = ui::t!("row_just_below_occupied").into();
+                        // Euro-Office shifts what is below the table down by one row when the
+                        // row under it is not empty (sdkjs autofilters.js `totalsRow`)
+                        let shift = typeset::tabledesign::below_used(self.sheet(), from, t.b);
+                        let shifted = if shift {
+                            self.checkpoint_book();
+                            let (u, v) = (Pos::new(t.b.row + 1, t.a.col), Pos::new(t.b.row + 1, t.b.col));
+                            match self.book.insert_cells_at(self.active, u, v, false) {
+                                Ok(_) => true,
+                                Err(e) => {
+                                    self.undo_stack.pop();
+                                    self.status = e.into();
+                                    false
+                                }
+                            }
                         } else {
                             self.checkpoint();
+                            true
+                        };
+                        if shifted {
                             typeset::tabledesign::add_total_row_with(
                                 &mut self.book.sheets[self.active], t.a, t.b, ui::t!("table_total_label"), &t.total_keep);
                             recalc_book(&mut self.book, self.active);
@@ -4784,5 +4795,93 @@ impl Calc {
         }
         self.terminal_open = true;
         self.terminal_focus = true;
+    }
+}
+
+impl Calc {
+    /// Table Design > Header Row, as `changeTableStyleInfo` / `rowHeader` of Euro-Office does it
+    /// (sdkjs `autofilters.js`). Off: the header cells are emptied, the top of the table moves
+    /// down by one row, the filter buttons go and the rows the filter hid are shown; the names
+    /// of the columns stay in the table (`Tbl1[qty]` keeps working, ECMA-376 18.5.1.3
+    /// `tableColumn@name`). On: when the row above is empty and in no other table the table
+    /// grows up by one row; otherwise the cells of the table's columns are shifted down by one
+    /// row. The names are written into the header row and the filter comes back. Returns false
+    /// when nothing was changed.
+    pub(crate) fn table_header_switch(&mut self, i: usize, on: bool) -> bool {
+        let si = self.active;
+        let t = self.book.sheets[si].tables[i].clone();
+        if on == t.header {
+            return true;
+        }
+        let cols = t.a.col..=t.b.col;
+        if !on {
+            // A table of the header row only has no data to keep
+            if t.a.row >= t.b.row {
+                self.status = ui::t!("select_table_range").into();
+                return false;
+            }
+            let kept: Vec<String> = {
+                let sh = &self.book.sheets[si];
+                cols.clone().map(|c| sh.get(Pos::new(t.a.row, c)).map(|x| x.value.display()).unwrap_or_default()).collect()
+            };
+            // The filter goes first (it is drawn on the old header row), with the rows it hid
+            self.book.sheets[si].tables[i].filter = false;
+            self.apply_table_filter(i);
+            let sh = &mut self.book.sheets[si];
+            sh.table_filters.remove(&t.name);
+            for c in cols {
+                let p = Pos::new(t.a.row, c);
+                if let Some(x) = sh.cells.get_mut(&p) {
+                    x.value = Value::Empty;
+                    x.formula = None;
+                }
+                sh.rich_runs.remove(&p);
+            }
+            let tt = &mut sh.tables[i];
+            tt.col_names = kept;
+            tt.header = false;
+            tt.a.row += 1;
+            if self.cursor.row < t.a.row + 1 && t.contains(self.cursor) {
+                self.cursor.row = t.a.row + 1;
+            }
+            self.anchor = None;
+        } else {
+            let free = t.a.row > 0 && {
+                let sh = &self.book.sheets[si];
+                let up = t.a.row - 1;
+                cols.clone().all(|c| {
+                    let p = Pos::new(up, c);
+                    sh.get(p).is_none_or(|x| x.formula.is_none() && x.value == Value::Empty)
+                        && !sh.tables.iter().enumerate().any(|(k, o)| k != i && o.contains(p))
+                        && !sh.merges.iter().any(|(m1, m2)| (m1.row..=m2.row).contains(&up) && m1.col <= c && c <= m2.col)
+                })
+            };
+            if free {
+                self.book.sheets[si].tables[i].a.row -= 1;
+            } else {
+                let band_b = Pos::new(t.a.row, t.b.col);
+                if let Err(e) = self.book.insert_cells_at(si, t.a, band_b, false) {
+                    self.status = e.into();
+                    return false;
+                }
+                self.book.sheets[si].tables[i].b.row += 1;
+            }
+            let sh = &mut self.book.sheets[si];
+            let top = sh.tables[i].a.row;
+            let names = t.col_names.clone();
+            for (n, c) in cols.clone().enumerate() {
+                let name = names.get(n).filter(|v| !v.is_empty()).cloned().unwrap_or_else(|| ui::tf!("column", n + 1).to_string());
+                let x = sh.cells.entry(Pos::new(top, c)).or_default();
+                x.formula = None;
+                x.value = Value::Text(name);
+            }
+            let tt = &mut sh.tables[i];
+            tt.header = true;
+            tt.col_names.clear();
+            tt.filter = true;
+            self.apply_table_filter(i);
+        }
+        recalc_book(&mut self.book, si);
+        true
     }
 }

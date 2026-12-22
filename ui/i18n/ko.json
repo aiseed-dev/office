@@ -3437,5 +3437,6 @@
  "history_unsaved_ask": "이 문서에 저장하지 않은 변경 내용이 있습니다. 이 버전을 열고 변경 내용을 버리시겠습니까?",
  "range_unlock_title": "범위해제",
  "range_unlock_desc": "범위를 변경하려면 비밀번호를 입력하세요 :",
- "range_unlock_warning": "변경하려는 범위는 암호로 보호됩니다."
+ "range_unlock_warning": "변경하려는 범위는 암호로 보호됩니다.",
+ "table_resized": "표 범위를 {}:{}(으)로 변경했습니다"
 }

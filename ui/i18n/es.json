@@ -3437,5 +3437,6 @@
  "history_unsaved_ask": "Este documento tiene cambios sin guardar. ¿Abrir esta versión y descartarlos?",
  "range_unlock_title": "Desbloquear rango",
  "range_unlock_desc": "Introduzca la contraseña para cambiar este rango:",
- "range_unlock_warning": "Un rango que está tratando de cambiar está protegido por contraseña."
+ "range_unlock_warning": "Un rango que está tratando de cambiar está protegido por contraseña.",
+ "table_resized": "Tabla redimensionada a {}:{}"
 }

@@ -13726,5 +13726,9 @@
  {
   "key": "range_unlock_warning",
   "kind": "msg"
+ },
+ {
+  "key": "table_resized",
+  "kind": "msg"
  }
 ]

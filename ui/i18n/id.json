@@ -3437,5 +3437,6 @@
  "history_unsaved_ask": "Dokumen ini memiliki perubahan yang belum disimpan. Buka versi ini dan buang perubahan tersebut?",
  "range_unlock_title": "Buka Kunci Rentang",
  "range_unlock_desc": "Masukkan password untuk mengubah rentang ini:",
- "range_unlock_warning": "Rentang yang ingin Anda ubah dilindungi password"
+ "range_unlock_warning": "Rentang yang ingin Anda ubah dilindungi password",
+ "table_resized": "Ukuran tabel diubah menjadi {}:{}"
 }

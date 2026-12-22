@@ -3437,5 +3437,6 @@
  "history_unsaved_ask": "Ce document contient des modifications non enregistrées. Ouvrir cette version et les abandonner ?",
  "range_unlock_title": "Déverouiller la plage",
  "range_unlock_desc": "Entrez le mot de passe pour modifier cette plage :",
- "range_unlock_warning": "La plage que vous essayez de modifier est protégée par un mot de passe."
+ "range_unlock_warning": "La plage que vous essayez de modifier est protégée par un mot de passe.",
+ "table_resized": "Tableau redimensionné en {}:{}"
 }

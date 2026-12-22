@@ -14144,6 +14144,102 @@ mod table_header_off_tests {
     }
 }
 
+/// Header Row off and on, as Euro-Office does it: off empties the header cells and moves the top
+/// of the table down; on grows the table up when the row above is free, else shifts the cells
+/// down; the names and the filter come back; one Undo each.
+#[cfg(test)]
+mod table_header_switch_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn the_header_row_off_and_on_moves_the_table_as_euro_office_does(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let p = |a: &str| Pos::parse(a).unwrap();
+            for (a, v) in [("A2", "item"), ("B2", "qty"), ("A3", "x"), ("B3", "4"), ("A4", "y"), ("B4", "7"), ("A6", "below")] {
+                this.sheet_mut().set(p(a), Cell::input(v));
+            }
+            this.sheet_mut().tables.push(book::TableDef { name: "Tbl1".into(), a: p("A2"), b: p("B4"), header: true, filter: true, ..Default::default() });
+            this.sheet_mut().set(p("D1"), Cell::input("=SUM(Tbl1[qty])"));
+            recalc_book(&mut this.book, 0);
+            this.cursor = p("A3");
+            this.anchor = None;
+            this.load_filter();
+            assert!(this.auto_filter.is_some());
+            // Off
+            this.run_cmd("td-header", cx);
+            let t = this.sheet().tables[0].clone();
+            assert!(!t.header);
+            assert_eq!((t.a, t.b), (p("A3"), p("B4")), "the top of the table did not move down");
+            assert_eq!(this.sheet().value(p("A2")).display(), "", "the header cell was not emptied");
+            assert_eq!(this.sheet().value(p("A3")).display(), "x");
+            assert!(this.auto_filter.is_none(), "the filter buttons stayed");
+            assert_eq!(this.sheet().value(p("D1")).display(), "11");
+            let mut buf = Vec::new();
+            sheet::xlsx::write(&this.book, std::io::Cursor::new(&mut buf)).unwrap();
+            let (back, _) = sheet::xlsx::read(std::io::Cursor::new(&buf)).unwrap();
+            assert_eq!(back.sheets[0].tables[0].col_names, ["item", "qty"]);
+            assert_eq!(back.sheets[0].tables[0].a, p("A3"));
+            // One Undo brings the header back
+            this.run_cmd("undo", cx);
+            assert!(this.sheet().tables[0].header);
+            assert_eq!(this.sheet().value(p("A2")).display(), "item");
+            this.run_cmd("redo", cx);
+            assert!(!this.sheet().tables[0].header);
+            // On with a free row above: the table grows up and the names are written back
+            this.cursor = p("A3");
+            this.run_cmd("td-header", cx);
+            let t = this.sheet().tables[0].clone();
+            assert!(t.header);
+            assert_eq!((t.a, t.b), (p("A2"), p("B4")));
+            assert_eq!(this.sheet().value(p("B2")).display(), "qty");
+            assert!(this.auto_filter.is_some(), "the filter did not come back");
+            // Off, a value above the table, on: the cells are shifted down
+            this.cursor = p("A3");
+            this.run_cmd("td-header", cx);
+            this.sheet_mut().set(p("A2"), Cell::input("note"));
+            this.cursor = p("A3");
+            this.run_cmd("td-header", cx);
+            let t = this.sheet().tables[0].clone();
+            assert!(t.header);
+            assert_eq!((t.a, t.b), (p("A3"), p("B5")), "the table did not move down");
+            assert_eq!(this.sheet().value(p("A2")).display(), "note", "the cell above was changed");
+            assert_eq!(this.sheet().value(p("A3")).display(), "item");
+            assert_eq!(this.sheet().value(p("B4")).display(), "4");
+            assert_eq!(this.sheet().value(p("A7")).display(), "below", "what is below the table was not moved down");
+            assert_eq!(this.sheet().get(p("D1")).unwrap().formula.as_deref(), Some("SUM(Tbl1[qty])"));
+            assert_eq!(this.sheet().value(p("D1")).display(), "11");
+        });
+    }
+}
+
+/// Total Row with something right under the table: what is below moves down (Euro-Office).
+#[cfg(test)]
+mod table_total_row_shift_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn the_total_row_shifts_what_is_below_the_table_down(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let p = |a: &str| Pos::parse(a).unwrap();
+            for (a, v) in [("A1", "qty"), ("A2", "4"), ("A3", "7"), ("A4", "below")] {
+                this.sheet_mut().set(p(a), Cell::input(v));
+            }
+            this.sheet_mut().tables.push(book::TableDef { name: "Tbl1".into(), a: p("A1"), b: p("A3"), header: true, filter: true, ..Default::default() });
+            this.cursor = p("A2");
+            this.anchor = None;
+            this.run_cmd("td-total", cx);
+            assert!(this.sheet().tables[0].totals, "the total row did not come");
+            assert_eq!(this.sheet().value(p("A5")).display(), "below", "what was below the table was not moved down");
+            assert_eq!(this.sheet().value(p("A3")).display(), "7", "a cell of the table was changed");
+            this.run_cmd("undo", cx);
+            assert!(!this.sheet().tables[0].totals);
+            assert_eq!(this.sheet().value(p("A4")).display(), "below", "one Undo did not bring it back");
+        });
+    }
+}
+
 /// Resizing a table: formulas that use it are worked out again and its filter takes the new range.
 #[cfg(test)]
 mod table_resize_tests {

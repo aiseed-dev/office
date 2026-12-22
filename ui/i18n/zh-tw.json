@@ -3437,5 +3437,6 @@
  "history_unsaved_ask": "此文件有未儲存的變更。要開啟此版本並捨棄這些變更嗎?",
  "range_unlock_title": "解除鎖定範圍",
  "range_unlock_desc": "輸入更改此範圍的密碼：",
- "range_unlock_warning": "您嘗試更改的範圍受到密碼保護。"
+ "range_unlock_warning": "您嘗試更改的範圍受到密碼保護。",
+ "table_resized": "表格範圍已改為 {}:{}"
 }

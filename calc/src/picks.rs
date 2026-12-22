@@ -5493,7 +5493,7 @@ impl Calc {
                         recalc_book(&mut self.book, self.active);
                         self.load_filter();
                         self.dirty = true;
-                        self.status = ui::tf!("table_resized_formatting_not", a.a1(), b.a1())
+                        self.status = ui::tf!("table_resized", a.a1(), b.a1())
                         .into();
                     }
                 }

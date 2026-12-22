@@ -91,6 +91,7 @@ These changes are in the source and come out in the next version.
 * In the editor, after a check box or radio button is inserted the caret stands behind it, so typing goes after the box and no longer replaces it.
 * In the editor, a column break in a vertical document starts a new page (the page has one column), as it does in a horizontal document with one column; before, it did nothing.
 * In the spreadsheet, a protected range with a password (`protectedRange`) asks for the password once, in the window "Unlock range" as in Euro-Office, when a cell of it is typed into, cleared, pasted, filled or formatted; after the right password the range can be edited until the file is closed. Before, it could be edited without the password.
+* In the spreadsheet, Table Design > Header Row works as in Euro-Office. Off empties the header cells, moves the top of the table down by one row, takes the filter buttons away and shows the rows the filter hid; the column names stay in the file, so `SUM(Tbl1[qty])` is still right. On grows the table up when the row above is empty and in no other table, otherwise shifts the cells of the table columns down by one row, and writes the names and the filter buttons back. Total Row moves what is right under the table down by one row instead of refusing. Each is one step of Undo. A formula with a table name that looks like a cell (`Tbl1[qty]`) is no longer rewritten when cells are inserted. The status after resizing a table no longer says the formatting is not reapplied.
 
 = aiseed office 0.1.0-alpha.19 and officework 0.18.0
 

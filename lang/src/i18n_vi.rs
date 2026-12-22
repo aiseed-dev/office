@@ -3285,4 +3285,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_title", "Unlock range"),
     ("range_unlock_desc", "Enter the password to change this range:"),
     ("range_unlock_warning", "A range you are trying to change is password protected."),
+    ("table_resized", "Đã đổi kích thước bảng thành {}:{}"),
 ];

@@ -3285,4 +3285,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_title", "解锁范围"),
     ("range_unlock_desc", "输入密码以更改此范围："),
     ("range_unlock_warning", "您尝试更改的范围受密码保护。"),
+    ("table_resized", "表格范围已改为 {}:{}"),
 ];

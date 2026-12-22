@@ -168,7 +168,8 @@ fn rewrite_refs_in(
         }
         let prefix: String = ch[i..ref_at].iter().collect();
         let hits = same(sheet.as_deref().unwrap_or(own), target);
-        if let Some((p1, ac1, ar1, e1)) = cell_ref_at(&ch, ref_at) {
+        // A table name that reads like a cell (`Tbl1[qty]`) is not a reference
+        if let Some((p1, ac1, ar1, e1)) = cell_ref_at(&ch, ref_at).filter(|r| ch.get(r.3) != Some(&'[')) {
             let second = if ch.get(e1) == Some(&':') { cell_ref_at(&ch, e1 + 1) } else { None };
             let end = second.map(|s| s.3).unwrap_or(e1);
             if !hits {

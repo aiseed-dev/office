@@ -3437,5 +3437,6 @@
  "history_unsaved_ask": "Tài liệu này có thay đổi chưa lưu. Mở phiên bản này và bỏ các thay đổi đó?",
  "range_unlock_title": "Unlock range",
  "range_unlock_desc": "Enter the password to change this range:",
- "range_unlock_warning": "A range you are trying to change is password protected."
+ "range_unlock_warning": "A range you are trying to change is password protected.",
+ "table_resized": "Đã đổi kích thước bảng thành {}:{}"
 }
