@@ -1778,7 +1778,7 @@ impl Calc {
     fn restore_filter(&mut self) {
         let sh = self.sheet();
         let in_model = sh.filter.is_some() || sh.tables.iter().any(|t| t.filter);
-        if in_model != self.auto_filter.is_some() {
+        if in_model || self.auto_filter.is_some() {
             self.load_filter();
         } else {
             self.sync_filter_hidden();

@@ -1728,7 +1728,10 @@ mod pivot_tests {
             this.book.sheets[0].set(Pos::new(21, 0), book::Cell::input("1"));
             this.run_cmd("setfilter", cx);
             assert!(this.auto_filter.is_some(), "絞り込みが張れない");
+            // The filter button takes it off again; Clear filter only clears the conditions
             this.run_cmd("clear-filter", cx);
+            assert!(this.auto_filter.is_some(), "Clear filter took the filter off");
+            this.run_cmd("setfilter", cx);
             assert!(this.auto_filter.is_none(), "絞り込みが解けない");
             // セルの挿入・削除は一覧から選ぶ(右へ/下へ/行全体/列全体)
             let rows0 = this.book.sheets[0].extent().0;
@@ -1761,9 +1764,17 @@ mod pivot_tests {
             assert_eq!(this.book.sheets[0].tables.len(), n, "選ぶ前に表になっている");
             this.apply_pick("blue", cx);
             assert_eq!(this.book.sheets[0].tables.len(), n + 1, "選んでも表にならない");
+            // Blue is a style of the file's table (Medium 2): the table draws it, nothing is laid on
+            // the cells. The colour that has no style (red) is laid on them
+            assert_eq!(this.book.sheets[0].tables[n].style.as_deref(), Some("TableStyleMedium2"));
+            this.anchor = Some(Pos::new(40, 0));
+            this.cursor = Pos::new(42, 1);
+            this.sync_input();
+            this.run_cmd("table-tpl", cx);
+            this.apply_pick("red", cx);
             assert_eq!(
-                this.book.sheets[0].get(Pos::new(34, 0)).map(|c| c.fmt.fill.clone()),
-                Some(Some("D6E4F0".into())),
+                this.book.sheets[0].get(Pos::new(40, 0)).map(|c| c.fmt.fill.clone()),
+                Some(Some("F8D7DA".into())),
                 "選んだ色が見出しに掛からない"
             );
         });
@@ -9717,7 +9728,7 @@ mod filter_model_tests {
             assert!(this.filter_active());
             // Clearing it empties the model
             this.run_cmd("clear-filter", cx);
-            assert!(this.sheet().filter.is_none());
+            assert!(this.sheet().filter.as_ref().is_some_and(|f| f.cols.is_empty()), "the filter stays, without conditions");
             assert!(this.sheet().filter_hidden.is_empty());
         });
     }
@@ -12684,9 +12695,8 @@ mod large_table_tests {
             assert_eq!(this.filter_counts(), Some((30, keep2.len() as u32)));
             // Clearing the filter shows all rows
             this.run_cmd("clear-filter", cx);
-            assert!(this.auto_filter.is_none());
+            assert!(this.auto_filter.is_some(), "Clear filter keeps the filter");
             assert!(this.sheet().filter_hidden.is_empty());
-            assert_eq!(this.filter_counts(), None);
             assert_eq!(this.visible_rows(), (0..this.visible_rows().len() as u32).collect::<Vec<_>>());
         });
     }
@@ -13262,10 +13272,15 @@ mod home_fix_tests {
             assert!(this.auto_filter.is_none(), "the filter stayed after Undo");
             this.redo_now();
             assert!(this.auto_filter.is_some());
+            this.auto_filter.as_mut().unwrap().hide.insert(0, ["2".to_string()].into_iter().collect());
+            this.sync_filter_hidden();
+            assert!(!this.sheet().filter_hidden.is_empty());
             this.run_cmd("clear-filter", cx);
-            assert!(this.auto_filter.is_none());
+            assert!(this.auto_filter.is_some() && this.sheet().filter_hidden.is_empty(), "the conditions stayed");
             this.undo_now();
-            assert!(this.auto_filter.is_some(), "Undo did not bring the filter back");
+            assert!(!this.sheet().filter_hidden.is_empty(), "Undo did not bring the conditions back");
+            this.run_cmd("setfilter", cx);
+            assert!(this.auto_filter.is_none());
         });
     }
 
@@ -13356,6 +13371,42 @@ mod home_fix_tests {
             this.undo_sheet();
             assert_eq!(h(this, 0), None, "undo did not bring the height back");
             assert!(saved(this) == before, "the book is not as it was");
+        });
+    }
+
+    /// Format as table writes the picked style, one Undo takes the table and its filter away; the
+    /// filter button takes the connected table; Clear All also takes links and comments
+    #[gpui::test]
+    fn the_table_buttons_follow_euro_office(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for (a1, v) in [("A1", "n"), ("B1", "m"), ("A2", "1"), ("B2", "2"), ("A3", "3"), ("B3", "4"), ("E9", "far")] {
+                put(this, a1, v);
+            }
+            // The filter button on one cell: the table around it, not the used range
+            this.cursor = Pos::parse("A2").unwrap();
+            this.sync_input();
+            this.run_cmd("setfilter", cx);
+            assert_eq!(this.auto_filter.as_ref().unwrap().range, (Pos::parse("A1").unwrap(), Pos::parse("B3").unwrap()));
+            this.run_cmd("setfilter", cx);
+            // Format as table with the green style
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.cursor = Pos::parse("B3").unwrap();
+            let before = saved(this);
+            this.make_table(crate::util::table_styles()[0].2, None);
+            assert_eq!(this.book.sheets[0].tables[0].style.as_deref(), Some("TableStyleMedium7"));
+            assert!(this.auto_filter.is_some());
+            this.undo_now();
+            assert!(this.book.sheets[0].tables.is_empty());
+            assert!(this.auto_filter.is_none(), "the filter stayed after one Undo");
+            assert!(saved(this) == before);
+            // Clear All takes the link and the comment
+            this.book.sheets[0].links.insert(Pos::parse("A2").unwrap(), "https://example.com".into());
+            this.anchor = None;
+            this.cursor = Pos::parse("A2").unwrap();
+            this.sync_input();
+            this.clear_kind("all");
+            assert!(this.book.sheets[0].links.is_empty(), "the link stayed");
         });
     }
 

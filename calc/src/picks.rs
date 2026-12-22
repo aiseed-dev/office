@@ -1817,6 +1817,15 @@ impl Calc {
                             .is_some() as usize;
                     }
                 }
+                // Clear All also takes the links and the comments of the cells (Euro-Office)
+                let sh = &mut self.book.sheets[self.active];
+                let out = |p: &Pos| p.row < a.row || p.row > b.row || p.col < a.col || p.col > b.col;
+                sh.links.retain(|p, _| out(p));
+                sh.link_tips.retain(|p, _| out(p));
+                sh.link_display.retain(|p, _| out(p));
+                sh.comments.retain(|p, _| out(p));
+                sh.comment_keep.retain(|p, _| out(p));
+                sh.comment_vml.retain(|p, _| out(p));
                 recalc_book(&mut self.book, self.active);
                 self.dirty = true;
                 self.sync_input();

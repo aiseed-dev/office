@@ -501,7 +501,8 @@ impl Calc {
         }
         self.checkpoint();
         let (a, b) = self.sel_rect();
-        for r in a.row..=b.row {
+        // A named style draws the table itself; only a colour without one lays formats on cells
+        for r in (a.row..=b.row).filter(|_| style.name.is_none()) {
             for c in a.col..=b.col {
                 let p = Pos::new(r, c);
                 let mut cell = self.sheet().get(p).cloned().unwrap_or_default();
@@ -527,6 +528,8 @@ impl Calc {
         let n = self.book.sheets.iter().map(|s| s.tables.len()).sum::<usize>() + 1;
         self.book.sheets[self.active].tables.push(book::TableDef {
             name: format!("テーブル{n}"),
+            // No style name is "drawn with no style" (the cells carry the colours)
+            style: Some(style.name.unwrap_or("").to_string()),
             a,
             b,
             ..Default::default()
@@ -1579,27 +1582,32 @@ impl Calc {
                 // One Undo step brings the filter (and the rows it hid) back
                 self.commit();
                 self.store_filter();
-                self.checkpoint();
                 if self.auto_filter.is_some() {
+                    self.checkpoint();
                     self.auto_filter = None;
                     self.filter_panel = None;
                     self.status = ui::t!("filter_range_removed").into();
                 } else {
                     // The filter of a large table covers the whole table, whatever is selected
-                    let (a, b) = if self.anchor.is_some() && !self.is_large() {
+                    let (a, b) = if self.anchor.is_some() && !self.is_large() && self.sel_rect().0 != self.sel_rect().1 {
                         self.sel_rect()
-                    } else {
+                    } else if self.is_large() {
                         let (rows, cols) = self.sheet().extent();
                         if rows < 2 || cols == 0 {
                             self.status = ui::t!("no_table_filter_needs").into();
                             return;
                         }
                         (Pos::new(0, 0), Pos::new(rows - 1, cols - 1))
+                    } else {
+                        // One cell: the table that is connected to it (Euro-Office), not the
+                        // whole used range
+                        self.sheet().current_region(self.cursor, self.cursor)
                     };
                     if a.row == b.row {
                         self.status = ui::t!("no_table_filter_needs").into();
                         return;
                     }
+                    self.checkpoint();
                     self.auto_filter = Some(AutoFilter { range: (a, b), hide: Default::default(), conds: Default::default() });
                     self.status = ui::tf!(
                         "filter_range_set_use",
@@ -1620,7 +1628,11 @@ impl Calc {
                 self.commit();
                 self.store_filter();
                 self.checkpoint();
-                self.auto_filter = None;
+                // The conditions go and the filter stays, with its arrows (Euro-Office)
+                if let Some(f) = self.auto_filter.as_mut() {
+                    f.hide.clear();
+                    f.conds.clear();
+                }
                 self.filter_panel = None;
                 self.sync_filter_hidden();
                 self.status = ui::t!("filter_cleared").into();
@@ -3368,7 +3380,8 @@ impl Calc {
             "instable" => {
                 self.commit();
                 self.select_current_region();
-                let st = crate::util::table_styles()[0].2;
+                // Euro-Office's Format as Table gives a new table Medium 2 (blue)
+                let st = crate::util::table_styles()[1].2;
                 self.make_table(st, None);
             }
             "table-tpl" => {
