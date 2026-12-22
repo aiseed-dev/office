@@ -875,6 +875,16 @@ pub struct Shape {
 /// is one part, or holds a part that cannot move alone) goes whole, and the first group that
 /// only reaches past the room gives its last parts one by one while they reach past it; the
 /// walk stops there. Returns the fates and whether the more button is needed.
+/// [`plan`] for a ribbon drawn at `scale`: `available` is the room plus the line after the last
+/// group ([`TRAIL_W`]), which only a row without the more button may overhang. With the button the
+/// kept groups keep their closing line, so the button (`scale * MORE_W`) and that line must fit in
+/// the room itself, or the button runs over the edge of the card.
+pub fn plan_scaled(shapes: &[Shape], low: &[usize], available: f32, scale: f32) -> (Vec<Fate>, bool) {
+    let total: f32 = shapes.iter().map(|g| g.width).sum();
+    let eff = if total <= available { available } else { available - (scale * (MORE_W + TRAIL_W) - MORE_W) };
+    plan(shapes, low, eff)
+}
+
 pub fn plan(shapes: &[Shape], low: &[usize], available: f32) -> (Vec<Fate>, bool) {
     let n = shapes.len();
     let mut fate = vec![Fate::Keep; n];
@@ -991,7 +1001,7 @@ pub fn card_entries<V: 'static>(
             },
         })
         .collect();
-    let (fate, more) = plan(&shapes, low, available);
+    let (fate, more) = plan_scaled(&shapes, low, available, s);
     let mut row = div().relative().flex().flex_row().items_center().h(px(s * GROUP_H)).w_full();
     let mut rest: Vec<AnyElement> = Vec::new();
     for (e, f) in entries.into_iter().zip(fate) {
@@ -1158,5 +1168,17 @@ mod tests {
         let (fate, more) = plan(&shapes, &[0], 280.0);
         assert!(more);
         assert_eq!(fate, vec![Fate::Panel, Fate::Keep, Fate::Keep]);
+    }
+
+    #[test]
+    fn the_more_button_and_the_closing_line_stay_inside_the_card() {
+        // At 90 %: groups of 30 px, 10 px of which is the closing line; the room is 400 and the
+        // row may overhang by TRAIL_W without the button
+        let shapes: Vec<Shape> = (0..20).map(|_| shape(&[(20.0, false)], 10.0)).collect();
+        let (s, room) = (0.9, 400.0 + TRAIL_W * 0.9);
+        let (fate, more) = plan_scaled(&shapes, &[], room, s);
+        assert!(more);
+        let kept: f32 = shapes.iter().zip(&fate).filter(|(_, f)| **f == Fate::Keep).map(|(g, _)| g.width).sum();
+        assert!(kept + s * MORE_W <= room - s * TRAIL_W + 0.01, "kept {kept} + button over the card of {}", room - s * TRAIL_W);
     }
 }

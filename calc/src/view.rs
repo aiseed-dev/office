@@ -1759,7 +1759,7 @@ impl Render for Calc {
             // Euro-Office (and their captions) are fitted to the row without it
             let all_w: f32 = groups.iter().chain(extra.iter()).map(|g| g.width).sum();
             if all_w > avail + 0.5 && !extra.is_empty() {
-                groups = ui::ribbonw::build_fitting(avail - us * ui::ribbonw::MORE_W, || {
+                groups = ui::ribbonw::build_fitting(avail - us * (ui::ribbonw::MORE_W + ui::ribbonw::TRAIL_W), || {
                     let mut g = run(main_toks, cx);
                     g.splice(0..0, clip_group(cx));
                     g
