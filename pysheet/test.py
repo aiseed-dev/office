@@ -398,8 +398,18 @@ with tempfile.TemporaryDirectory() as d:
 with tempfile.TemporaryDirectory() as d:
     b = office_sheet.Book()
     b[0]._s.add_shape("rect", "C3", 120, 160, line="000000", text="受け取る図形")
+    x0 = os.path.join(d, "shape0.xlsx")
+    b.save(x0)
+    # A shape this program wrote comes back as its own; take the mark out so that it is
+    # read as a shape of another program
+    import zipfile
     x = os.path.join(d, "shape.xlsx")
-    b.save(x)
+    with zipfile.ZipFile(x0) as zi, zipfile.ZipFile(x, "w", zipfile.ZIP_DEFLATED) as zo:
+        for it in zi.infolist():
+            data = zi.read(it.filename)
+            if it.filename.startswith("xl/drawings/") and it.filename.endswith(".xml"):
+                data = data.replace(b"<!--aiseed-office:own-->", b"")
+            zo.writestr(it, data)
     r = office_sheet.Book.open(x)
     try:
         r[0]._s.set_shape(0, text="変える")
