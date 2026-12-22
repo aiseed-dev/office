@@ -105,6 +105,7 @@ mod numfmt;
 mod input;
 mod objects;
 mod shapetext;
+mod readshape;
 mod state;
 /// The sheet as a part of another program's window (Flet's `OfficeworkSheet`)
 mod part;
@@ -463,6 +464,12 @@ pub struct Calc {
     locked_by: Option<String>,
     /// 選択中の図形(shapes_new の番号)。Esc/他クリックで解除、Del で削除
     shape_sel: Option<usize>,
+    /// The selected shape read from the file (`Sheet::shapes`), which moves, resizes, goes and takes text
+    rsel: Option<usize>,
+    /// Its drag, as `shape_drag`
+    rdrag: Option<GrabAtAndCorner>,
+    /// The runs and paragraph looks of the shape text being edited
+    shape_edit: Option<shapetext::ShapeEdit>,
     /// 図形のドラッグ(番号, 掴んだ格子px, 掴んだ時のアンカーの格子px, 大きさ変更か)
     shape_drag: Option<GrabAtAndCorner>,
     /// 図形の回転ドラッグ(枠の上の丸を掴んでいる間だけ Some)

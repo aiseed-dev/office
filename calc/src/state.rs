@@ -462,6 +462,9 @@ impl Calc {
             template_src: None,
             locked_by: None,
             shape_sel: None,
+            rsel: None,
+            rdrag: None,
+            shape_edit: None,
             shape_drag: None,
             shape_rot: None,
             point_edit: None,
@@ -1977,6 +1980,7 @@ impl Calc {
         self.head_drag = None;
         self.fill_drag = None;
         self.shape_drag = None;
+        self.rdrag = None;
         self.shape_rot = None;
         self.pt_drag = None;
         if std::env::var_os("JO_MOUSE_LOG").is_some() {
@@ -2091,6 +2095,13 @@ impl Calc {
         self.point_edit = None;
         self.pt_drag = None;
         self.shape_multi.clear();
+        // A shape or text box that another program put into the file
+        if self.rshape_press(x, y, clicks) {
+            return;
+        }
+        if self.rsel.is_none() && self.rshape_at(x, y).is_some() {
+            return; // part of a group, a diagram or a chart: the status bar says so
+        }
         // 浮いている画像(グラフ)も同じ扱い
         if let Some((i, (sx, sy), corner)) = self.image_at(x, y) {
             self.commit();
@@ -2550,6 +2561,9 @@ impl Calc {
             // 動かしていない(選んだだけ)なら、積んだ控えは戻す
             let _ = moved;
             return;
+        }
+        if self.rdrag.take().is_some() {
+            return; // a read shape moved or resized
         }
         if self.img_drag.take().is_some() {
             return; // 画像の移動・大きさの確定。status はドラッグ中に出している

@@ -13734,5 +13734,17 @@
  {
   "key": "confirm_move_cell_range",
   "kind": "msg"
+ },
+ {
+  "key": "read_shape_is_chart",
+  "kind": "msg"
+ },
+ {
+  "key": "read_shape_is_group",
+  "kind": "msg"
+ },
+ {
+  "key": "read_shape_text_locked",
+  "kind": "msg"
  }
 ]

@@ -3439,5 +3439,8 @@
  "range_unlock_desc": "Enter the password to change this range:",
  "range_unlock_warning": "A range you are trying to change is password protected.",
  "table_resized": "Đã đổi kích thước bảng thành {}:{}",
- "confirm_move_cell_range": "Phạm vi ô đích có thể chứa dữ liệu. Tiếp tục thao tác?"
+ "confirm_move_cell_range": "Phạm vi ô đích có thể chứa dữ liệu. Tiếp tục thao tác?",
+ "read_shape_is_chart": "Đối tượng này là biểu đồ và không được thay đổi ở đây.",
+ "read_shape_is_group": "Đối tượng này thuộc một nhóm hoặc sơ đồ và không được thay đổi ở đây.",
+ "read_shape_text_locked": "Văn bản có trường hoặc ngắt dòng trong đoạn nên không được thay đổi ở đây."
 }

@@ -3287,4 +3287,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_warning", "Değiştirmeye çalıştığınız bir aralık parola korumalıdır."),
     ("table_resized", "Tablo {}:{} olarak yeniden boyutlandırıldı"),
     ("confirm_move_cell_range", "Hedef hücre aralığı veri içerebilir. Operasyona devam etmek istiyor musunuz?"),
+    ("read_shape_is_chart", "Bu nesne bir grafiktir ve burada değiştirilmez."),
+    ("read_shape_is_group", "Bu nesne bir grubun veya diyagramın parçasıdır ve burada değiştirilmez."),
+    ("read_shape_text_locked", "Metin bir alan veya paragraf içinde satır sonu içeriyor ve burada değiştirilmez."),
 ];

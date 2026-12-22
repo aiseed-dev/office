@@ -3287,4 +3287,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_warning", "La plage que vous essayez de modifier est protégée par un mot de passe."),
     ("table_resized", "Tableau redimensionné en {}:{}"),
     ("confirm_move_cell_range", "La plage de cellules finale peut contenir des données.Voulez-vous continuer?"),
+    ("read_shape_is_chart", "Cet objet est un graphique et n'est pas modifié ici."),
+    ("read_shape_is_group", "Cet objet fait partie d'un groupe ou d'un diagramme et n'est pas modifié ici."),
+    ("read_shape_text_locked", "Le texte contient un champ ou un saut de ligne dans un paragraphe et n'est pas modifié ici."),
 ];

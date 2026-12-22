@@ -3287,4 +3287,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_warning", "您嘗試更改的範圍受到密碼保護。"),
     ("table_resized", "表格範圍已改為 {}:{}"),
     ("confirm_move_cell_range", "目標單元格範圍可能包含數據。是否繼續操作？"),
+    ("read_shape_is_chart", "此物件是圖表，不在此處變更。"),
+    ("read_shape_is_group", "此物件屬於群組或圖表，不在此處變更。"),
+    ("read_shape_text_locked", "文字包含欄位或段落內的換行，不在此處變更。"),
 ];

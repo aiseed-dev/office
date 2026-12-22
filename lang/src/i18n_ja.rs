@@ -3287,4 +3287,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_warning", "変更しようとしている範囲がパスワードで保護されています。"),
     ("table_resized", "表の範囲を {}:{} にしました"),
     ("confirm_move_cell_range", "展開先のセルにはデータがあります。続けますか？"),
+    ("read_shape_is_chart", "このオブジェクトはグラフなので、ここでは変更しません。"),
+    ("read_shape_is_group", "このオブジェクトはグループまたは図表の一部なので、ここでは変更しません。"),
+    ("read_shape_text_locked", "文字にフィールドまたは段落内の改行が含まれるので、ここでは変更しません。"),
 ];

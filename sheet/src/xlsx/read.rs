@@ -1792,7 +1792,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     _ => {}
                 },
                 // The colour of a run (`a:rPr/a:solidFill`) wins over the style's font colour
-                b"srgbClr" | b"sysClr" | b"schemeClr" if in_rpr && !run_clr && !in_effect => {
+                b"srgbClr" | b"sysClr" | b"schemeClr" if in_rpr && (!run_clr || rp_run.is_some()) && !in_effect => {
                     rclr = dml_base(&e, theme).map(|b| (b, in_ln, Vec::new()));
                 }
                 // **束(grpSp)。** 名前 `jogrp{番号}` が束の番号です。
@@ -2014,7 +2014,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     2 if !style_none && fill.is_none() && !fill_kimatta => fill = dml_base(&e, theme),
                     _ => {}
                 },
-                b"srgbClr" | b"sysClr" | b"schemeClr" if in_rpr && !run_clr && !in_effect => {
+                b"srgbClr" | b"sysClr" | b"schemeClr" if in_rpr && (!run_clr || rp_run.is_some()) && !in_effect => {
                     if let Some(c) = dml_base(&e, theme) {
                         if in_ln { rpr_ln_clr.get_or_insert(c); } else { rpr_fill.get_or_insert(c); }
                     }

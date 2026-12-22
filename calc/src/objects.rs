@@ -189,9 +189,11 @@ impl Calc {
         let Some(i) = self.img_sel.take() else { return false };
         let n_read = self.sheet().images.len();
         if i < n_read {
-            // The save keeps the drawing of the file, so a picture of the file stays
-            self.img_sel = Some(i);
-            self.status = ui::t!("image_loaded_cant_delete").into();
+            // A picture of the file goes out of the carried drawing on the next save
+            self.checkpoint();
+            self.sheet_mut().images.remove(i);
+            self.dirty = true;
+            self.status = ui::t!("image_deleted_ctrl_z").into();
             return true;
         }
         if self.sheet().images_new.len() <= i - n_read {
@@ -689,6 +691,9 @@ impl Calc {
     /// 選んでいないときは触らない。動かしたら true — 呼んだ側は
     /// 「端へ」をやめる
     pub(crate) fn nudge_shape(&mut self, dx: f32, dy: f32) -> bool {
+        if self.shape_sel.is_none() && self.rsel.is_some() {
+            return self.nudge_rshape(dx, dy);
+        }
         let Some(i) = self.shape_sel else { return false };
         if self.sheet().shapes_new.len() <= i {
             return false;

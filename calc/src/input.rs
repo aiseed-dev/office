@@ -436,6 +436,10 @@ impl Calc {
             cx.notify();
             return;
         }
+        if self.delete_rshape() {
+            cx.notify();
+            return;
+        }
         if self.delete_selected_image() {
             cx.notify();
             return;
@@ -2208,8 +2212,8 @@ impl Calc {
         let at = self.active_cell();
         let mut now = self.sheet().get(at).map(|c| get(&c.fmt)).unwrap_or(false);
         // With a shape selected the buttons show and change the state of its text
-        if let Some(i) = self.text_shape() {
-            now = get(&Self::shape_look(&self.sheet().shapes_new[i]));
+        if let Some(l) = self.shape_look_now() {
+            now = get(&l);
         }
         // Part of the text being edited: the state of its first character decides
         if let Some((a, _, base)) = self.rich_ctx() {

@@ -3287,4 +3287,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_warning", "Ein Bereich, den Sie zu bearbeiten versuchen, ist durch ein Kennwort geschützt."),
     ("table_resized", "Tabelle auf {}:{} geändert"),
     ("confirm_move_cell_range", "Der Zielzellenbereich kann Daten enthalten. Die Operation fortsetzen?"),
+    ("read_shape_is_chart", "Dieses Objekt ist ein Diagramm und wird hier nicht geändert."),
+    ("read_shape_is_group", "Dieses Objekt gehört zu einer Gruppe oder einem Diagramm und wird hier nicht geändert."),
+    ("read_shape_text_locked", "Der Text enthält ein Feld oder einen Zeilenumbruch im Absatz und wird hier nicht geändert."),
 ];

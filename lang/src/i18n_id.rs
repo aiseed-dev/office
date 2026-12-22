@@ -3287,4 +3287,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_warning", "Rentang yang ingin Anda ubah dilindungi password"),
     ("table_resized", "Ukuran tabel diubah menjadi {}:{}"),
     ("confirm_move_cell_range", "Rentang sel yang dituju bisa berisi data. Lanjutkan operasi?"),
+    ("read_shape_is_chart", "Objek ini adalah bagan dan tidak diubah di sini."),
+    ("read_shape_is_group", "Objek ini bagian dari grup atau diagram dan tidak diubah di sini."),
+    ("read_shape_text_locked", "Teks berisi bidang atau jeda baris dalam paragraf dan tidak diubah di sini."),
 ];

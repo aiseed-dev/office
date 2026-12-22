@@ -2450,10 +2450,27 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         });
         let Some(dpath) = dpath else { continue };
         let cells = Cells { sh, basis: &book.col_basis };
+        // Whether the picture an anchor names is in the package
+        let rels_name = {
+            let (dir, base) = dpath.rsplit_once('/').unwrap_or(("xl/drawings", &dpath));
+            format!("{dir}/_rels/{base}.rels")
+        };
+        let rels: Vec<(String, String, String, bool)> = carried
+            .iter()
+            .find(|(n, _)| *n == rels_name)
+            .map(|(_, b)| parse_rels(&String::from_utf8_lossy(b)))
+            .unwrap_or_default();
+        let parts: Vec<(String, bool)> = carried.iter().map(|(n, b)| (n.clone(), !b.is_empty())).collect();
+        let readable = |id: &str| {
+            rels.iter().find(|(i, _, _, _)| i == id).is_some_and(|(_, _, t, _)| {
+                let path = resolve_target(t);
+                parts.iter().any(|(n, ok)| *n == path && *ok)
+            })
+        };
         for (name, buf) in carried.iter_mut() {
             if *name == dpath {
                 let xml = String::from_utf8_lossy(buf).to_string();
-                if let Some(moved) = move_read_pictures(&xml, &sh.images, &cells) {
+                if let Some(moved) = move_read_pictures(&xml, &sh.images, &cells, &readable) {
                     *buf = moved.into_bytes();
                 }
             }
@@ -4928,7 +4945,7 @@ pub(super) fn image_anchor_xml(im: &book::SheetImage, rid: &str, svg_rid: Option
 /// the others are the anchor `z` of the drawing, counted as the reader counts them. An anchor
 /// whose picture still has the place and size it was read with stays byte for byte as it was.
 /// None when no anchor changes.
-fn move_read_pictures(xml: &str, imgs: &[book::SheetImage], cells: &Cells) -> Option<String> {
+fn move_read_pictures(xml: &str, imgs: &[book::SheetImage], cells: &Cells, readable: &dyn Fn(&str) -> bool) -> Option<String> {
     let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
     let (entries, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
     let is_pic = |e: usize| matches!(entries[e].5, super::read::DrawKind::Image(_));
@@ -4936,6 +4953,18 @@ fn move_read_pictures(xml: &str, imgs: &[book::SheetImage], cells: &Cells) -> Op
     let later = imgs.iter().filter(|im| im.z == u32::MAX).count();
     let mut tail = pics[pics.len().saturating_sub(later)..].iter();
     let mut patches: Vec<(usize, usize, String)> = Vec::new();
+    // A picture of the file that is gone from the model was deleted in the app: its anchor goes.
+    // One the reader could not read (no part behind it) is not in the model either, and stays
+    for e in 0..entries.len() {
+        let super::read::DrawKind::Image(embed) = &entries[e].5 else { continue };
+        let (a, b) = spans[e];
+        if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
+            continue;
+        }
+        if !imgs.iter().any(|im| im.z as usize == e) && imgs.iter().all(|im| im.z != u32::MAX) && readable(embed) {
+            patches.push((a, b, String::new()));
+        }
+    }
     for im in imgs {
         let e = if im.z == u32::MAX {
             match tail.next() {

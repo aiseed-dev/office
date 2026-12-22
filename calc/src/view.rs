@@ -467,6 +467,9 @@ impl gpui::Element for InputSink {
                 } else if c.shape_drag.is_some() {
                     c.shape_drag_at(f32::from(rel.x), f32::from(rel.y), e.modifiers.shift);
                     cx.notify();
+                } else if c.rdrag.is_some() {
+                    c.rshape_drag_at(f32::from(rel.x), f32::from(rel.y), e.modifiers.shift);
+                    cx.notify();
                 } else if c.img_drag.is_some() {
                     c.image_drag_at(f32::from(rel.x), f32::from(rel.y), e.modifiers.shift);
                     cx.notify();
@@ -731,6 +734,8 @@ impl Calc {
 
 impl Render for Calc {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The runs of the text of a shape follow what was typed
+        self.shape_sync();
         // A page of the advanced settings that was left without Apply keeps nothing
         if self.tab != 0 || self.file_view != 2 {
             ui::filemenu::discard_held();
@@ -3609,6 +3614,31 @@ impl Render for Calc {
                     ),
             )
         });
+        let rshape_frame = self.rsel.and_then(|i| {
+            let sp = self.sheet().shapes.get(i)?;
+            let (x, y, sw, sh) = self.shape_rect(sp)?;
+            Some(
+                div()
+                    .absolute()
+                    .left(px(x - 2.0))
+                    .top(px(y - 2.0))
+                    .w(px(sw + 4.0))
+                    .h(px(sh + 4.0))
+                    .border_2()
+                    .border_dashed()
+                    .border_color(chrome.accent)
+                    .child(
+                        div()
+                            .absolute()
+                            .right(px(-1.0))
+                            .bottom(px(-1.0))
+                            .w(px(10.0))
+                            .h(px(10.0))
+                            .bg(chrome.accent)
+                            .cursor_nwse_resize(),
+                    ),
+            )
+        });
         let shape_frame = self.shape_sel.and_then(|i| {
             let sp = self.sheet().shapes_new.get(i)?;
             let (x, y, sw, sh) = self.shape_rect(sp)?;
@@ -6148,6 +6178,7 @@ impl Render for Calc {
                    })
                    .child(InputSink { view: me })
                    .children(shape_frame)
+                   .children(rshape_frame)
                    .children(shape_frames_more)
                    .children(point_marks)
                    .children(img_frame)

@@ -997,6 +997,34 @@ mod carry_tests {
     }
 
     #[test]
+    fn a_picture_of_another_program_is_moved_and_deleted_in_place() {
+        let mut b = Book::new();
+        let pic = |r: u32| book::SheetImage {
+            at: Pos::new(r, 0),
+            dx_px: 0.0,
+            dy_px: 0.0,
+            width_px: 40.0,
+            height_px: 30.0,
+            data: book::image_format::BLANK_PNG.to_vec(),
+            z: 0,
+        };
+        b.sheets[0].images_new.extend([pic(1), pic(5), pic(9)]);
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let foreign = as_foreign(&buf);
+        let (mut book2, _) = crate::xlsx::read(Cursor::new(&foreign)).unwrap();
+        assert_eq!(book2.sheets[0].images.len(), 3);
+        book2.sheets[0].images[1].dx_px = 20.0;
+        book2.sheets[0].images.remove(2);
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&book2, Some(Cursor::new(&foreign)), Cursor::new(&mut out)).unwrap();
+        let (back, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
+        assert_eq!(back.sheets[0].images.len(), 2);
+        assert_eq!(back.sheets[0].images[0].at, Pos::new(1, 0));
+        assert!((back.sheets[0].images[1].dx_px - 20.0).abs() < 0.6, "{:?}", back.sheets[0].images[1]);
+    }
+
+    #[test]
     fn the_default_layout_writes_no_attribute() {
         // **書かないことが既定を表す**(xlsx の作法)。既定で属性を書くと、
         // Excel で開いたとき「わざわざ左寄せにした」ことになる

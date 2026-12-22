@@ -471,13 +471,17 @@ fn typing_with_a_shape_selected_goes_into_the_shape(cx: &mut gpui::TestAppContex
         this.a_enter(&ui::Enter, w, cx);
         this.replace_text_in_range(None, "de", w, cx);
         assert_eq!(this.sheet().value(this.cursor).display(), "", "a key reached the cell under the shape");
-        // The Home buttons act on the text of the shape
+        // The Home buttons act on the selected letters of the text of the shape
+        if let Some((_, ed)) = &mut this.prompt {
+            ed.select_all();
+        }
         this.run_cmd("bold", cx);
         this.a_cancel(&ui::Cancel, w, cx);
         assert!(!this.shape_text_active());
         let sp = &this.sheet().shapes_new[i];
         assert_eq!(sp.text.as_deref(), Some("abc\nde"));
-        assert!(sp.text_fmt.bold, "Bold did not reach the text of the shape");
+        let look = |r: &book::RichRun| book::RunLook::of(&sp.text_fmt, r).bold;
+        assert!(sp.paras_or_plain().iter().flat_map(|p| p.runs.iter()).all(look), "Bold did not reach the text of the shape");
         // The saved file has one paragraph for each line
         let dir = std::env::temp_dir().join(format!("calc-shape-text-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -486,7 +490,7 @@ fn typing_with_a_shape_selected_goes_into_the_shape(cx: &mut gpui::TestAppContex
         let (back, _) = sheet::xlsx::read(std::fs::File::open(&f).unwrap()).unwrap();
         let sp = back.sheets[0].shapes.iter().chain(back.sheets[0].shapes_new.iter()).next().expect("shape");
         assert_eq!(sp.text.as_deref(), Some("abc\nde"));
-        assert!(sp.text_fmt.bold);
+        assert!(sp.paras_or_plain().iter().flat_map(|p| p.runs.iter()).all(|r| book::RunLook::of(&sp.text_fmt, r).bold));
         assert_eq!(sp.text_fmt.color.as_deref(), Some("FFFFFF"));
         let _ = std::fs::remove_dir_all(dir);
         // The typing is one step of Undo (the shape itself was put before)
@@ -495,5 +499,119 @@ fn typing_with_a_shape_selected_goes_into_the_shape(cx: &mut gpui::TestAppContex
         this.undo_now();
         let t = this.sheet().shapes_new.first().and_then(|s| s.text.clone());
         assert_eq!(t, None, "Undo did not take the text back");
+    });
+}
+
+/// The letters of a shape's text take a look of their own: a button on a selection makes a run, a
+/// button with no selection sets the look of what is typed next, a new line keeps the look of the
+/// paragraph, and everything is one step of Undo.
+#[gpui::test]
+fn the_buttons_act_on_the_letters_of_a_shape_text(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        this.shape_pending = Some(("rect", Vec::new(), "Rect"));
+        this.finish_shape_draw((100.0, 100.0), (220.0, 180.0));
+        let i = this.shape_sel.expect("selected");
+        this.replace_text_in_range(None, "abcdef", w, cx);
+        if let Some((_, ed)) = &mut this.prompt {
+            ed.move_to(2, false);
+            ed.move_to(4, true);
+        }
+        this.run_cmd("bold", cx);
+        this.run_cmd("italic", cx);
+        // At the end of the text, Bold sets what is typed next
+        if let Some((_, ed)) = &mut this.prompt {
+            ed.move_to(6, false);
+        }
+        this.run_cmd("bold", cx);
+        this.replace_text_in_range(None, "XY", w, cx);
+        this.shape_sync();
+        // A second paragraph, right aligned
+        this.a_enter(&ui::Enter, w, cx);
+        this.replace_text_in_range(None, "line2", w, cx);
+        this.run_cmd("align-right", cx);
+        this.a_cancel(&ui::Cancel, w, cx);
+        let sp = &this.sheet().shapes_new[i];
+        assert_eq!(sp.text.as_deref(), Some("abcdefXY\nline2"));
+        let paras = sp.rich().expect("paragraphs").to_vec();
+        let runs: Vec<(String, bool, bool)> = paras[0]
+            .runs
+            .iter()
+            .map(|r| {
+                let l = book::RunLook::of(&sp.text_fmt, r);
+                (r.text.clone(), l.bold, l.italic)
+            })
+            .collect();
+        assert_eq!(
+            runs,
+            vec![("ab".into(), false, false), ("cd".into(), true, true), ("ef".into(), false, false), ("XY".into(), true, false)],
+            "{paras:?}"
+        );
+        assert_eq!(sp.para_look(&paras[1]).0, book::HAlign::Right);
+        assert_eq!(sp.para_look(&paras[0]).0, book::HAlign::Center);
+        // Opened again, the text has the same runs
+        this.shape_sel = Some(i);
+        assert!(this.begin_shape_text());
+        let again = this.shape_edit.as_ref().unwrap().to_paras();
+        assert_eq!(again, paras);
+        this.a_cancel(&ui::Cancel, w, cx);
+        // One Undo takes back the whole editing
+        let before = this.undo_stack.len();
+        this.undo_now();
+        assert_eq!(this.undo_stack.len(), before - 1);
+        assert_eq!(this.sheet().shapes_new[i].text, None);
+    });
+}
+
+/// A shape that another program put into the file (`Sheet::shapes`) is selected by a click, moves
+/// and resizes by the mouse, takes text, and goes with Delete, one step of Undo each; one that
+/// shares its anchor with others (a group, a diagram) is left alone and the status bar says so.
+#[gpui::test]
+fn a_shape_read_from_a_file_is_edited_like_one_made_here(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        let mk = |col: u32, z: u32| book::SheetShape {
+            at: Pos::new(3, col),
+            width_px: 120.0,
+            height_px: 60.0,
+            kind: "rect".into(),
+            z,
+            text: Some("old".into()),
+            ..Default::default()
+        };
+        this.sheet_mut().shapes.extend([mk(1, 0), mk(6, 1), mk(8, 2), mk(8, 2)]);
+        let (sx, sy, sw, sh) = this.shape_rect(&this.sheet().shapes[0]).expect("on screen");
+        let (px, py) = (sx + sw / 2.0, sy + sh / 2.0);
+        // A click selects it
+        let before = this.undo_stack.len();
+        this.mouse_down_at(px, py, false, false, 1);
+        assert_eq!(this.rsel, Some(0));
+        // A drag moves it
+        this.rshape_drag_at(px + 100.0, py + 40.0, false);
+        this.mouse_up();
+        let moved = &this.sheet().shapes[0];
+        assert!(moved.at != Pos::new(3, 1) || moved.dx_px > 0.0, "{moved:?}");
+        assert_eq!(this.undo_stack.len(), before + 1);
+        // Typing puts the text in
+        this.replace_text_in_range(None, "new", w, cx);
+        assert!(this.shape_text_active());
+        this.a_cancel(&ui::Cancel, w, cx);
+        assert_eq!(this.sheet().shapes[0].text.as_deref(), Some("oldnew"));
+        // A shape of a group is not selected
+        let (gx, gy, gw, gh) = this.shape_rect(&this.sheet().shapes[2]).expect("on screen");
+        this.mouse_down_at(gx + gw / 2.0, gy + gh / 2.0, false, false, 1);
+        assert_eq!(this.rsel, None);
+        assert_eq!(this.status.to_string(), ui::t!("read_shape_is_group").to_string());
+        // Delete takes the selected one away
+        let (sx, sy, sw, sh) = this.shape_rect(&this.sheet().shapes[1]).expect("on screen");
+        this.mouse_down_at(sx + sw / 2.0, sy + sh / 2.0, false, false, 1);
+        this.mouse_up();
+        assert_eq!(this.rsel, Some(1));
+        this.a_delete(&ui::Delete, w, cx);
+        assert_eq!(this.sheet().shapes.len(), 3);
+        this.undo_now();
+        assert_eq!(this.sheet().shapes.len(), 4);
     });
 }

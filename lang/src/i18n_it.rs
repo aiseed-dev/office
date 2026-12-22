@@ -3287,4 +3287,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_warning", "L'intervallo che cerchi di cambiare è protetto con password."),
     ("table_resized", "Tabella ridimensionata a {}:{}"),
     ("confirm_move_cell_range", "La cella di destinazione può contenere i dati. Continuare l'operazione?"),
+    ("read_shape_is_chart", "Questo oggetto è un grafico e qui non viene modificato."),
+    ("read_shape_is_group", "Questo oggetto fa parte di un gruppo o di un diagramma e qui non viene modificato."),
+    ("read_shape_text_locked", "Il testo contiene un campo o un'interruzione di riga in un paragrafo e qui non viene modificato."),
 ];
