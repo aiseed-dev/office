@@ -6,9 +6,9 @@ It is in the Layout tab.
 
 == What it does
 
-It changes the colour of the paper. Each time you press it, the colour goes round light yellow → light blue → light green → none.
+It opens the colour palette of Euro-Office: the theme colours, the standard colours, *No fill* on top and *More colors*. The colour you choose is the colour of the paper, in the file (`w:background`) and in the PDF. One choice is one step of Undo.
 
-The status bar shows the number of the current colour.
+The status bar shows the colour.
 
 == Dialog
 

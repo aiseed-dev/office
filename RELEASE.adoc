@@ -162,6 +162,9 @@ The main changes are four. Formats can be chosen and made in the app, for docume
 * In the editor, with Always show toolbar off, a click on a tab shows the ribbon for the moment. A command, a click in the text or Esc puts it away.
 * In the editor, a caption is written as Euro-Office does it, in style Caption with a `SEQ` field, and all captions are numbered again in the order of the document.
 * In the editor, a table of contents is a `TOC` field with links, its page numbers are right as soon as it is inserted, and a table made by another program can be updated and removed. Ctrl+click on an entry jumps to the heading. The table of figures also takes table captions.
+* In the editor, tracked changes show at once. While recording is on, what you type or delete in the body, in table cells, in headers and in footers is underlined in the colour of the author (an insertion) or struck through and kept in the line (a deletion), as in Euro-Office, and not only after a review command or a save; a key costs the edit, not the length of the document. With no name set, the author of a tracked change or a comment is "Anonymous" (Euro-Office's word, in the language of the screen) and no longer the words of the menu entry "(no name)".
+* In docx, two comments on one range keep their order when the file is read (a reply that Euro-Office nests in its parent came out before it at every save), and a key that protection refuses no longer leaves an empty step in Undo and Redo.
+* In the editor, a check box in a line is drawn in a face that has it, so the rest of the line keeps the face of the text and a click on the line puts the caret where it was clicked (it was 1-2 letters too far left). Layout > Page Color opens Euro-Office's colour palette instead of going round four colours.
 
 == Formats and templates
 
