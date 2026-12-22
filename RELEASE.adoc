@@ -4,6 +4,7 @@
 
 These changes are in the source and come out in the next version.
 
+* Writer: the Wrapping list checks the style of the selected picture, shape or text box, and the Wrapping Style part of the right panel shows its button pressed, "In line with text" for a drawing in a line (the pressed look was never drawn in the right panel, also for the border buttons of a table)
 * Spreadsheet: the cell styles list uses the names of Euro-Office in its order (Normal, Bad, Good, Neutral, Calculation, Check Cell, ... Heading 1-4, Title, Total, Currency, Percent) in all 15 languages
 * Writer: when a picture that was in a line is given a Wrapping style (Square, Tight, Through) and the strip left of it is too narrow for the next word, the lines of its paragraph beside it stand one below the other; before, they were drawn on top of each other at one height
 * Ribbon: the More button no longer runs over the right edge of the card at 90 % (and other) UI sizes; the button and the closing line of the last group are kept inside the room

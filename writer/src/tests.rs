@@ -4533,6 +4533,10 @@ mod doc_shape_tests {
             this.click_at_ctrl(px, py, false, false);
             this.draw_drag = None;
             assert_eq!(this.wrap_now(), Some("inline"));
+            // the list has the entry of the picture's style checked, "In line with text" for a
+            // picture in the line
+            let mut items = this.wrap_items();
+            assert_eq!(this.layout_list_marks("img-wrapping", &mut items).0, vec!["inline".to_string()]);
             let b = this.drawing_boxes.iter().find(|b| b.kind == paper::BoxKind::Inline).cloned().expect("box");
             let before = this.drawing_rect(&b);
             let steps = this.undo_stack.len();
@@ -4541,6 +4545,7 @@ mod doc_shape_tests {
             assert_eq!(this.undo_stack.len(), steps + 1, "one step: {}", this.status);
             assert_eq!(this.draw_sel, Some((paper::BoxKind::Anchor, 0)));
             assert_eq!(this.wrap_now(), Some("square"));
+            assert_eq!(this.layout_list_marks("img-wrapping", &mut items).0, vec!["square".to_string()]);
             assert!(this.doc.inline_drawings().is_empty());
             let a = this.doc.drawing_anchors()[0].clone();
             assert!(a.contains("<wp:anchor") && a.contains(r#"<wp:docPr id="1" name="p"/>"#) && a.contains(r#"<wp:extent cx="1440000" cy="720000"/>"#), "{a}");

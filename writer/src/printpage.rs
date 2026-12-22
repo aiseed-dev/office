@@ -63,6 +63,9 @@ impl Writer {
                 }
                 (checked, vec!["advanced".to_string()])
             }
+            // The way the text goes round the selected drawing is checked (a drawing in the line
+            // is "In line with text")
+            "img-wrapping" => (self.wrap_now().map(|k| k.to_string()).into_iter().collect(), Vec::new()),
             "pageorient" => (vec![if self.pg.w_mm > self.pg.h_mm { "landscape" } else { "portrait" }.to_string()], Vec::new()),
             "columns" => (self.columns_checked().map(|k| k.to_string()).into_iter().collect(), vec!["advanced".to_string()]),
             "line-numbers" => (self.line_numbers_checked(), vec!["advanced".to_string()]),

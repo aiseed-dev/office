@@ -1163,7 +1163,7 @@ impl Writer {
 
     /// An un-boxed 20 px icon button of Euro-Office's set (the border buttons of the table
     /// panel): no frame at rest, a grey ground when hovered or on
-    pub(crate) fn rp_icon_tool(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, icon: &'static str, _on: bool, tip: &str) -> gpui::Stateful<gpui::Div> {
+    pub(crate) fn rp_icon_tool(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, icon: &'static str, on: bool, tip: &str) -> gpui::Stateful<gpui::Div> {
         let c = look.c;
         let us = look.us;
         let tip = tip.to_string();
@@ -1175,6 +1175,7 @@ impl Writer {
         };
         div().id(SharedString::from(format!("rpt-{id}"))).w(px(us * 24.0)).h(px(us * 24.0)).flex().items_center().justify_center()
             .rounded(px(2.0)).cursor_pointer()
+            .bg(if on { c.pressed } else { gpui::transparent_black().into() })
             .hover(move |s| s.bg(c.hover))
             .tooltip(move |_, cx| cx.new(|_| crate::view::Tip(tip.clone().into(), us)).into())
             .tooltip_show_delay(std::time::Duration::from_millis(150))
