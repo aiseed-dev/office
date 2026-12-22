@@ -2057,6 +2057,17 @@ impl Calc {
                     sh.cells.insert(Pos::new(r, c), cell);
                 }
             }
+            // Rows over columns that have a look: the cells where they meet are made first and
+            // take the column's look, and the rows' change goes on top of it
+            if !whole_cols {
+                for &r in &rows {
+                    let crossing: Vec<u32> = sh.col_fmt.keys().copied().filter(|c| !sh.cells.contains_key(&Pos::new(r, *c))).collect();
+                    for c in crossing {
+                        let cell = sh.cell_or_line(Pos::new(r, c));
+                        sh.cells.insert(Pos::new(r, c), cell);
+                    }
+                }
+            }
             for &c in &cols {
                 put(&mut sh.col_fmt, c);
             }

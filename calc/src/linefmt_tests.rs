@@ -46,16 +46,17 @@ fn colouring_a_whole_column_keeps_one_column_style_and_undoes_in_one_step(cx: &m
 }
 
 #[gpui::test]
-fn a_new_cell_takes_the_look_of_its_row_else_its_column_and_the_row_wins_where_they_meet(cx: &mut gpui::TestAppContext) {
+fn a_new_cell_takes_the_look_of_its_row_else_its_column(cx: &mut gpui::TestAppContext) {
     let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
     c.update(cx, |this, _cx| {
         this.select_cols(0, 0);
         this.fmt(red);
         this.select_rows(2, 2);
         this.fmt(|f| f.bold = true);
-        // A3 is where the row (bold) and the column (red) meet: the row's look is shown
+        // A3 is where the row (bold) and the column (red) meet: the row was formatted after the
+        // column, so the cell has both
         let a3 = this.shown_cell(p("A3")).unwrap().fmt.clone();
-        assert!(a3.bold && a3.fill.is_none(), "{a3:?}");
+        assert!(a3.bold && a3.fill.is_some(), "{a3:?}");
         // A typed value takes the column's look in a row without one, the row's in the row
         go(this, "A5");
         this.input = Editor::new("five");
@@ -65,7 +66,7 @@ fn a_new_cell_takes_the_look_of_its_row_else_its_column_and_the_row_wins_where_t
         this.input = Editor::new("three");
         assert!(this.commit());
         let f = &this.sheet().get(p("A3")).unwrap().fmt;
-        assert!(f.bold && f.fill.is_none());
+        assert!(f.bold && f.fill.is_some());
         // Colouring the column again, now that the row has a look: the crossing cell is made
         // and changes with the column, the cells that are there change too
         this.select_cols(0, 0);
@@ -97,5 +98,47 @@ fn inserting_and_deleting_rows_and_columns_moves_the_looks_of_the_lines(cx: &mut
         sh.remove_col(1);
         sh.remove_row(3);
         assert!(sh.col_fmt.is_empty() && sh.row_fmt.is_empty());
+    });
+}
+
+#[gpui::test]
+fn a_look_on_whole_rows_keeps_the_look_of_a_coloured_column_at_the_crossing(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        // Column first, then the rows (two at once)
+        this.select_cols(6, 6);
+        this.fmt(red);
+        this.select_rows(16, 17);
+        this.fmt(|f| f.bold = true);
+        for a1 in ["G17", "G18"] {
+            let f = this.shown_cell(p(a1)).unwrap().fmt.clone();
+            assert!(f.bold && f.fill.as_deref() == Some("FF0000"), "{a1}: {f:?}");
+        }
+        // Typed text there has both
+        go(this, "G17");
+        this.input = Editor::new("t");
+        assert!(this.commit());
+        let f = &this.sheet().get(p("G17")).unwrap().fmt;
+        assert!(f.bold && f.fill.is_some());
+        // The rest of the row is bold only
+        assert!(this.shown_cell(p("H17")).unwrap().fmt.fill.is_none());
+        // One undo takes the rows' look back and leaves the column's
+        this.select_rows(16, 17);
+        this.fmt(|f| f.italic = true);
+        this.undo_sheet();
+        assert!(!this.shown_cell(p("G17")).unwrap().fmt.italic);
+        assert!(this.shown_cell(p("G17")).unwrap().fmt.bold);
+        // The number format (another button) takes the same way
+        this.select_rows(20, 20);
+        this.fmt(|f| f.number_format = Some("0.00".into()));
+        let f = this.shown_cell(p("G21")).unwrap().fmt.clone();
+        assert!(f.fill.is_some() && f.number_format.as_deref() == Some("0.00"), "{f:?}");
+        // Row first, then the column: the row's look stays at the crossing
+        this.select_rows(30, 30);
+        this.fmt(|f| f.italic = true);
+        this.select_cols(8, 8);
+        this.fmt(red);
+        let f = this.shown_cell(p("I31")).unwrap().fmt.clone();
+        assert!(f.italic && f.fill.is_some(), "{f:?}");
     });
 }
