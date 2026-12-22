@@ -2741,23 +2741,25 @@ impl Render for Calc {
                     let pt = cell_font_px(f.size_c, self.zoom);
                     d = d.pl(px(f32::from(f.indent) * pt * 0.9));
                 }
-                // 文字色の優先順: エラー > リンク > 条件 > セルの色 > 既定
+                // Order of the text colour: error > condition > the colour of the cell > the default. A cell
+                // with a hyperlink is not coloured by the link: it keeps the font the file gives it, as in
+                // Euro-Office
                 // (以前は最後に既定色で上書きしていて、セルの文字色が死んでいた)
                 if is_err {
                     d = d.text_color(rgb(0xB3261E));
-                } else if self.sheet().links.contains_key(&p) {
-                    // リンクのあるセルは青(Ctrl+クリックで開く)
-                    d = d.text_color(rgb(0x1F4E79));
                 } else if let Some(c) = cond_color {
                     d = d.text_color(c);
                 } else if f.color.is_none() {
                     d = d.text_color(AUTO_CELL_TEXT);
                 }
-                // コメントのあるセルは右上に赤い角印(表示を消していれば出さない)
+                // A cell with a comment has a triangle in its top right corner: orange, grey when
+                // the comment is solved (CCellCommentator.drawCommentCells); not shown when the
+                // comments are hidden
                 if self.show_comments && self.sheet().comments.contains_key(&p) {
+                    let solved = self.sheet().comments.get(&p).is_some_and(|t| t.done);
                     d = d.relative().child(div().absolute()
                         .top(px(1.0)).right(px(1.0))
-                        .w(px(6.0)).h(px(6.0)).rounded_sm().bg(rgb(0xC00000)));
+                        .w(px(6.0)).h(px(6.0)).child(comment_mark(solved)));
                 }
                 // **入力規則に合っていないセルは赤い枠で囲む**(2026-08-21 の
                 // D群)。本家は楕円だが、格子の上では四角の方が「このセル」が
@@ -7320,4 +7322,19 @@ impl Calc {
             .on_action(cx.listener(Calc::a_select_col))
             .on_action(cx.listener(Calc::a_select_row))
     }
+}
+
+/// The triangle of a cell that has a comment: a right angle in the top right corner, orange or
+/// grey (solved), 6 px as in Euro-Office
+fn comment_mark(solved: bool) -> impl IntoElement {
+    use std::sync::{Arc, OnceLock};
+    static MARKS: OnceLock<[Arc<gpui::Image>; 2]> = OnceLock::new();
+    let marks = MARKS.get_or_init(|| {
+        let svg = |c: &str| {
+            let s = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 6 6"><path d="M0 0H6V6Z" fill="{c}"/></svg>"##);
+            Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, s.into_bytes()))
+        };
+        [svg("#FF9000"), svg("#CACACA")]
+    });
+    gpui::img(marks[solved as usize].clone()).w(px(6.0)).h(px(6.0))
 }

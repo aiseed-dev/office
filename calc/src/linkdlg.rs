@@ -135,6 +135,16 @@ impl Calc {
         let single = cells.len() == 1;
         for p in cells {
             self.book.sheets[self.active].links.insert(p, target.clone());
+            // A new link gets the look of Euro-Office's Hyperlink style (blue, underlined) unless
+            // the cell already has a colour of its own
+            {
+                let mut cell = self.sheet().get(p).cloned().unwrap_or_default();
+                if cell.fmt.color.is_none() && cell.fmt.color_theme.is_none() && !cell.fmt.underline {
+                    cell.fmt.color = Some("0563C1".into());
+                    cell.fmt.underline = true;
+                    self.book.sheets[self.active].set(p, cell);
+                }
+            }
             if tip.is_empty() {
                 self.book.sheets[self.active].link_tips.remove(&p);
             } else {
