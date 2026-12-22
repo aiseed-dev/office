@@ -1034,6 +1034,17 @@ pub fn excel_default_digit_em(lang: &str) -> f32 {
 /// Undo brought the object back. The next save writes it again as a new object.
 pub const DETACHED_Z: u32 = u32::MAX - 1;
 
+/// How a picture, shape or chart is held by the cells (ECMA-376 20.5.3.2 ST_EditAs and the three
+/// kinds of anchor): `Two` moves and sizes with them, `One` moves and keeps its size, `Abs` stays
+/// where it is on the sheet
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AnchorKind {
+    #[default]
+    Two,
+    One,
+    Abs,
+}
+
 /// A chart read from an xlsx (a `c:chartSpace`): what is needed to draw it again when the cells
 /// it reads change
 #[derive(Debug, Clone, Default)]
@@ -1352,6 +1363,11 @@ pub struct Sheet {
     /// The charts read from the file, drawn as display shapes in `shapes` (see
     /// [`SheetShape::read_chart`]); the values they show follow the cells
     pub read_charts: Vec<ReadChart>,
+    /// How each object of the drawing of a file follows the cells (`xdr:twoCellAnchor@editAs`,
+    /// `xdr:oneCellAnchor`, `xdr:absoluteAnchor`; ECMA-376 20.5.2.33, 20.5.2.24, 20.5.2.1), by
+    /// the number of the anchor in the drawing (`z` of the object). An object with no entry
+    /// follows as one made in the program
+    pub anchor_kind: BTreeMap<u32, AnchorKind>,
     /// 読んだ xlsx の画像(**表示だけ**。保存は原文の drawing 持ち越しが担う —
     /// 図形など理解しない部品を壊さないため、読んだ絵はこちらで書き直さない)
     pub images: Vec<SheetImage>,

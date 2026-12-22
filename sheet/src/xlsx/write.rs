@@ -1758,6 +1758,10 @@ pub fn renumber_sheet(sh: &mut book::Sheet, map: &[Option<u32>]) {
             map.get(z as usize).copied().flatten().unwrap_or(book::DETACHED_Z)
         }
     };
+    sh.anchor_kind = std::mem::take(&mut sh.anchor_kind)
+        .into_iter()
+        .filter_map(|(z, k)| Some(to(z)).filter(|z| *z != book::DETACHED_Z).map(|z| (z, k)))
+        .collect();
     for im in sh.images.iter_mut().filter(|im| im.z != u32::MAX) {
         im.z = to(im.z);
     }
@@ -4545,7 +4549,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             for (n, (p, th)) in sh.comments.iter().enumerate() {
                 if let (Some(sp), Some((_, was))) = (sh.comment_vml.get(p), sh.comment_keep.get(p)) {
                     if *was == th.flatten() {
-                        shapes.push_str(sp);
+                        shapes.push_str(&comment_box_follows(sp, *p));
                         continue;
                     }
                 }
@@ -5209,7 +5213,8 @@ fn read_picture_patches(xml: &str, imgs: &[book::SheetImage], cells: &Cells, rea
         let (ox, oy) = (*ox as f32 / 9525.0, *oy as f32 / 9525.0);
         let (ow, oh) = (*cx as f32 / 9525.0, *cy as f32 / 9525.0);
         let moved = im.at != *at || (im.dx_px - ox).abs() > 0.5 || (im.dy_px - oy).abs() > 0.5;
-        let sized = (im.width_px - ow).abs() > 0.5 || (im.height_px - oh).abs() > 0.5;
+        let axes = ((im.width_px - ow).abs() > 0.5, (im.height_px - oh).abs() > 0.5);
+        let sized = axes.0 || axes.1;
         if !moved && !sized {
             continue;
         }
@@ -5217,7 +5222,7 @@ fn read_picture_patches(xml: &str, imgs: &[book::SheetImage], cells: &Cells, rea
         if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
             continue; // a group of drawings shares one anchor: not rewritten
         }
-        if let Some(t) = rewrite_picture_anchor(&xml[a..b], im, (*at, ox, oy), sized, cells) {
+        if let Some(t) = rewrite_picture_anchor(&xml[a..b], im, (*at, ox, oy), axes, cells) {
             patches.push((a, b, t));
         }
     }
@@ -5483,7 +5488,24 @@ fn read_shape_patches(xml: &str, shapes: &[book::SheetShape], cells: &Cells, min
         }
         let old = &old;
         let (a, b) = spans[e];
-        if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
+        if b > xml.len() || a >= b {
+            continue;
+        }
+        if spans.iter().filter(|s| **s == (a, b)).count() != 1 {
+            // The shapes of a group share one anchor. It moves with its cells as a whole: the
+            // cells of its corners change by what the cells of the shapes changed by, and
+            // nothing else of it is touched. Done once, for the first shape of the group
+            if spans.iter().position(|s| *s == (a, b)) != Some(e) {
+                continue;
+            }
+            let Some(sp) = shapes.iter().find(|s| s.z as usize == e && s.read_chart == 0 && s.chart_part == 0 && !s.kept) else { continue };
+            let (at0, _, _, _, _, _) = &entries[e];
+            let (dr, dc) = (sp.at.row as i64 - at0.row as i64, sp.at.col as i64 - at0.col as i64);
+            if (dr, dc) != (0, 0) {
+                if let Some(t) = shift_anchor_cells(&xml[a..b], dr, dc) {
+                    patches.push((a, b, t));
+                }
+            }
             continue;
         }
         let mine: Vec<&book::SheetShape> = shapes
@@ -5501,7 +5523,8 @@ fn read_shape_patches(xml: &str, shapes: &[book::SheetShape], cells: &Cells, min
         let (ox, oy) = (*ox as f32 / 9525.0, *oy as f32 / 9525.0);
         let (ow, oh) = (*cx as f32 / 9525.0, *cy as f32 / 9525.0);
         let moved = sp.at != *at || (sp.dx_px - ox).abs() > 0.5 || (sp.dy_px - oy).abs() > 0.5;
-        let sized = (sp.width_px - ow).abs() > 0.5 || (sp.height_px - oh).abs() > 0.5;
+        let axes = ((sp.width_px - ow).abs() > 0.5, (sp.height_px - oh).abs() > 0.5);
+        let sized = axes.0 || axes.1;
         let mut t = xml[a..b].to_string();
         let mut changed = false;
         if moved || sized {
@@ -5514,7 +5537,7 @@ fn read_shape_patches(xml: &str, shapes: &[book::SheetShape], cells: &Cells, min
                 data: Vec::new(),
                 z: sp.z,
             };
-            if let Some(n) = rewrite_picture_anchor(&t, &im, (*at, ox, oy), sized, cells) {
+            if let Some(n) = rewrite_picture_anchor(&t, &im, (*at, ox, oy), axes, cells) {
                 t = n;
                 changed = true;
             }
@@ -5554,8 +5577,12 @@ fn read_chart_patches(xml: &str, charts: &[book::ReadChart], cells: &Cells) -> V
             patches.push((a, b, String::new()));
             continue;
         }
-        let (at, ox, oy, _, _, _) = &entries[e];
+        let (at, ox, oy, ocx, ocy, _) = &entries[e];
         let (ox, oy) = (*ox as f32 / 9525.0, *oy as f32 / 9525.0);
+        let axes = (
+            rc.sized && (rc.size.0 - *ocx as f32 / 9525.0).abs() > 0.5,
+            rc.sized && (rc.size.1 - *ocy as f32 / 9525.0).abs() > 0.5,
+        );
         let im = book::SheetImage {
             at: rc.at,
             dx_px: rc.off.0,
@@ -5565,7 +5592,7 @@ fn read_chart_patches(xml: &str, charts: &[book::ReadChart], cells: &Cells) -> V
             data: Vec::new(),
             z: rc.z,
         };
-        if let Some(t) = rewrite_picture_anchor(&xml[a..b], &im, (*at, ox, oy), rc.sized, cells) {
+        if let Some(t) = rewrite_picture_anchor(&xml[a..b], &im, (*at, ox, oy), axes, cells) {
             patches.push((a, b, t));
         }
     }
@@ -5619,6 +5646,71 @@ fn patch_read_drawing(
     (Some(out), map, gone_ids)
 }
 
+/// The `v:shape` of a comment as the file wrote it, for the cell the comment is on now: the row
+/// and the column it names (`x:Row`, `x:Column`) and the cells of its box (`x:Anchor`: left column,
+/// offset, top row, offset, right column, offset, bottom row, offset; Part 4, VML) move by what the
+/// cell moved by, so that the box goes with the cell when lines are inserted or deleted
+fn comment_box_follows(sp: &str, p: book::Pos) -> String {
+    let num = |t: &str, tag: &str| -> Option<(usize, usize, i64)> {
+        let open = format!(":{tag}>");
+        let i = t.find(&open)? + open.len();
+        let j = t[i..].find('<')? + i;
+        Some((i, j, t[i..j].trim().parse().ok()?))
+    };
+    let (Some((_, _, row)), Some((_, _, col))) = (num(sp, "Row"), num(sp, "Column")) else { return sp.to_string() };
+    let (dr, dc) = (p.row as i64 - row, p.col as i64 - col);
+    if dr == 0 && dc == 0 {
+        return sp.to_string();
+    }
+    let mut t = sp.to_string();
+    for (tag, v) in [("Row", p.row as i64), ("Column", p.col as i64)] {
+        if let Some((i, j, _)) = num(&t, tag) {
+            t.replace_range(i..j, &v.to_string());
+        }
+    }
+    let open = ":Anchor>";
+    if let Some(i) = t.find(open).map(|i| i + open.len()) {
+        if let Some(j) = t[i..].find('<').map(|j| j + i) {
+            let parts: Vec<i64> = t[i..j].split(',').filter_map(|v| v.trim().parse().ok()).collect();
+            if parts.len() == 8 {
+                let d = [dc, 0, dr, 0, dc, 0, dr, 0];
+                let moved: Vec<String> = parts.iter().zip(d).map(|(v, d)| (v + d).max(0).to_string()).collect();
+                t.replace_range(i..j, &moved.join(", "));
+            }
+        }
+    }
+    t
+}
+
+/// An anchor with the cells of its corners moved by `dr` rows and `dc` columns (offsets and size
+/// are kept). None for an anchor with no cells (`absoluteAnchor`)
+fn shift_anchor_cells(text: &str, dr: i64, dc: i64) -> Option<String> {
+    let name_end = text.find([' ', '>'])?;
+    let name = &text[1..name_end];
+    if !name.ends_with("CellAnchor") {
+        return None;
+    }
+    let p = match name.rfind(':') {
+        Some(i) => &name[..=i],
+        None => "",
+    };
+    let mut t = text.to_string();
+    for tag in ["from", "to"] {
+        let Some(a) = t.find(&format!("<{p}{tag}>")) else { continue };
+        let Some(e) = t[a..].find(&format!("</{p}{tag}>")).map(|e| e + a) else { continue };
+        let mut seg = t[a..e].to_string();
+        for (el, d) in [("row", dr), ("col", dc)] {
+            let open = format!("<{p}{el}>");
+            let Some(i) = seg.find(&open).map(|i| i + open.len()) else { continue };
+            let Some(j) = seg[i..].find('<').map(|j| j + i) else { continue };
+            let v: i64 = seg[i..j].trim().parse().ok()?;
+            seg.replace_range(i..j, &(v + d).max(0).to_string());
+        }
+        t.replace_range(a..e, &seg);
+    }
+    Some(t)
+}
+
 /// The integer inside `<{p}{name}>` of `text`
 fn anchor_int(text: &str, p: &str, name: &str) -> Option<i64> {
     let open = format!("<{p}{name}>");
@@ -5640,9 +5732,10 @@ fn rewrite_picture_anchor(
     text: &str,
     im: &book::SheetImage,
     old: (book::Pos, f32, f32),
-    sized: bool,
+    axes: (bool, bool),
     cells: &Cells,
 ) -> Option<String> {
+    let sized = axes.0 || axes.1;
     let name_end = text.find([' ', '>'])?;
     let name = &text[1..name_end];
     let p = match name.rfind(':') {
@@ -5650,6 +5743,30 @@ fn rewrite_picture_anchor(
         None => "",
     };
     let two = name.ends_with("twoCellAnchor");
+    if name.ends_with("absoluteAnchor") {
+        // A point on the sheet and a size (20.5.2.1): the point is where the cell and the
+        // offset are now
+        let (x, y) = cells.abs(im.at, im.dx_px, im.dy_px);
+        let (px, py) = ((x * 9525.0).round() as i64, (y * 9525.0).round() as i64);
+        let mut t = text.to_string();
+        let a = t.find(&format!("<{p}pos "))?;
+        let b = t[a..].find("/>")? + a + 2;
+        t.replace_range(a..b, &format!("<{p}pos x=\"{px}\" y=\"{py}\"/>"));
+        if sized {
+            let (cx, cy) = ((im.width_px * 9525.0).round() as i64, (im.height_px * 9525.0).round() as i64);
+            let a = t.find(&format!("<{p}ext "))?;
+            let b = t[a..].find("/>")? + a + 2;
+            t.replace_range(a..b, &format!("<{p}ext cx=\"{cx}\" cy=\"{cy}\"/>"));
+            if let Some(x) = t.find("<a:xfrm") {
+                if let Some(a) = t[x..].find("<a:ext ").map(|a| a + x) {
+                    if let Some(b) = t[a..].find("/>").map(|b| b + a + 2) {
+                        t.replace_range(a..b, &format!("<a:ext cx=\"{cx}\" cy=\"{cy}\"/>"));
+                    }
+                }
+            }
+        }
+        return Some(t);
+    }
     if !two && !name.ends_with("oneCellAnchor") {
         return None;
     }
@@ -5677,16 +5794,23 @@ fn rewrite_picture_anchor(
     };
     replace(&mut t, "from", anchor_corner(p, "from", at, dx, dy))?;
     if let Some((to, tx, ty)) = old_to {
-        let (to2, tx2, ty2) = if sized {
-            cells.within(im.at, im.dx_px + im.width_px, im.dy_px + im.height_px)
+        // The end corner moves with the start corner: by the cells it moved by when it stayed
+        // at the same offset in its cell, else by the same distance. A side whose length
+        // changed takes the corner from the new length
+        let same_off = (im.dx_px - old.1).abs() < 0.5 && (im.dy_px - old.2).abs() < 0.5;
+        let moved = if same_off {
+            let (dr, dc) = (im.at.row as i64 - old.0.row as i64, im.at.col as i64 - old.0.col as i64);
+            (book::Pos::new((to.row as i64 + dr).max(0) as u32, (to.col as i64 + dc).max(0) as u32), tx, ty)
         } else {
-            // Moved by the same distance as the start corner
             let (x0, y0) = cells.abs(old.0, old.1, old.2);
             let (x1, y1) = cells.abs(im.at, im.dx_px, im.dy_px);
             let (ex, ey) = cells.abs(to, tx, ty);
             cells.within(book::Pos::new(0, 0), (ex + x1 - x0).max(0.0), (ey + y1 - y0).max(0.0))
         };
-        replace(&mut t, "to", anchor_corner(p, "to", to2, tx2, ty2))?;
+        let resized = cells.within(im.at, im.dx_px + im.width_px, im.dy_px + im.height_px);
+        let (col, tx2) = if axes.0 { (resized.0.col, resized.1) } else { (moved.0.col, moved.1) };
+        let (row, ty2) = if axes.1 { (resized.0.row, resized.2) } else { (moved.0.row, moved.2) };
+        replace(&mut t, "to", anchor_corner(p, "to", book::Pos::new(row, col), tx2, ty2))?;
     }
     if sized {
         let (cx, cy) = ((im.width_px * 9525.0).round() as i64, (im.height_px * 9525.0).round() as i64);

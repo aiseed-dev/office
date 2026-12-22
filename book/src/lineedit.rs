@@ -596,18 +596,24 @@ impl Book {
     /// Inserts a row before `at` in the sheet `si`, with every reference that follows
     pub fn insert_row_at(&mut self, si: usize, at: u32) {
         self.retarget_line_edit(si, at, 1, true);
+        let basis = self.col_basis;
         if let Some(s) = self.sheets.get_mut(si) {
+            let f = s.follow_begin(true, at, true, &basis);
             s.insert_row_keep_refs(at);
             s.inherit_line_format(at, true);
             s.filters_follow_insert(at, true);
             s.insert_into_tables(at, true, "");
+            s.follow_end(f, &basis);
         }
     }
 
     pub fn remove_row_at(&mut self, si: usize, at: u32) {
         self.retarget_line_edit(si, at, -1, true);
+        let basis = self.col_basis;
         if let Some(s) = self.sheets.get_mut(si) {
+            let f = s.follow_begin(true, at, false, &basis);
             s.remove_row_keep_refs(at);
+            s.follow_end(f, &basis);
         }
     }
 
@@ -619,18 +625,24 @@ impl Book {
     /// program, for the name of a column that comes in inside a table
     pub fn insert_col_at_with(&mut self, si: usize, at: u32, word: &str) {
         self.retarget_line_edit(si, at, 1, false);
+        let basis = self.col_basis;
         if let Some(s) = self.sheets.get_mut(si) {
+            let f = s.follow_begin(false, at, true, &basis);
             s.insert_col_keep_refs(at);
             s.inherit_line_format(at, false);
             s.filters_follow_insert(at, false);
             s.insert_into_tables(at, false, word);
+            s.follow_end(f, &basis);
         }
     }
 
     pub fn remove_col_at(&mut self, si: usize, at: u32) {
         self.retarget_line_edit(si, at, -1, false);
+        let basis = self.col_basis;
         if let Some(s) = self.sheets.get_mut(si) {
+            let f = s.follow_begin(false, at, false, &basis);
             s.remove_col_keep_refs(at);
+            s.follow_end(f, &basis);
         }
     }
 

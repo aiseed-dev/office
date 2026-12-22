@@ -1638,6 +1638,9 @@ pub(super) fn parse_drawing_anchors_spans(
     let mut is_chart = false;
     let mut chart_rid: Option<String> = None;
     let mut is_two = false;
+    // An `absoluteAnchor` holds the object by a point on the sheet (`xdr:pos`, 20.5.2.1), not
+    // by a cell; it is kept as the first cell and an offset that runs past it
+    let mut is_abs = false;
     // A diagram frame (SmartArt) and the `r:dm` id of its data part
     let mut is_smart = false;
     let mut smart_dm: Option<String> = None;
@@ -1717,6 +1720,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     (to_off_x, to_off_y) = (0, 0);
                     adj_list.clear();
                     is_two = t == b"twoCellAnchor";
+                    is_abs = t == b"absoluteAnchor";
                     to_cells = t == b"twoCellAnchor"
                         && !matches!(
                             attr(&e, "editAs").as_deref(),
@@ -1942,6 +1946,12 @@ pub(super) fn parse_drawing_anchors_spans(
                 }
                 b"relIds" if is_smart => smart_dm = attr(&e, "dm"),
                 b"chart" if is_chart => chart_rid = attr(&e, "id"),
+                b"pos" if is_abs && !in_sp && col.is_none() => {
+                    col = Some(0);
+                    row = Some(0);
+                    off_x = attr(&e, "x").and_then(|v| v.parse().ok()).unwrap_or(0);
+                    off_y = attr(&e, "y").and_then(|v| v.parse().ok()).unwrap_or(0);
+                }
                 b"ext" => {
                     if cx.is_none() {
                         cx = attr(&e, "cx").and_then(|v| v.parse().ok());
@@ -2390,6 +2400,23 @@ pub(super) fn parse_drawing_anchors_spans(
         spans.push((anchor_start, last_pos.max(anchor_start)));
     }
     (out, spans)
+}
+
+/// How the anchor at the start of `text` holds its object (ECMA-376 20.5.2.33 `editAs`, 20.5.2.24,
+/// 20.5.2.1)
+pub(super) fn anchor_kind_of(text: &str) -> book::AnchorKind {
+    let head = &text[..text.find('>').unwrap_or(text.len())];
+    if head.contains("absoluteAnchor") {
+        book::AnchorKind::Abs
+    } else if head.contains("oneCellAnchor") {
+        book::AnchorKind::One
+    } else if head.contains("editAs=\"oneCell\"") {
+        book::AnchorKind::One
+    } else if head.contains("editAs=\"absolute\"") {
+        book::AnchorKind::Abs
+    } else {
+        book::AnchorKind::Two
+    }
 }
 
 /// `_xlnm.Print_Titles` を(シート番号, 行の部, 列の部)に解く。
@@ -4674,12 +4701,24 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
             // `shapes_new`), which the next save writes from the model and takes out of the
             // carried drawing; the others are the received drawing of another program
             let (anchor_list, anchor_spans) = parse_drawing_anchors_spans(&dx, &theme_colors);
+            // The shapes of a group share one anchor: they move with their cells and are not
+            // sized one by one
+            for (z, sp) in anchor_spans.iter().enumerate() {
+                if anchor_spans.iter().filter(|o| *o == sp).count() > 1 {
+                    sh.anchor_kind.insert(z as u32, book::AnchorKind::One);
+                }
+            }
             for (z, (at, ox_emu, oy_emu, cx_emu, cy_emu, kind)) in anchor_list.into_iter().enumerate() {
                 let own = anchor_spans
                     .get(z)
                     .and_then(|&(a, b)| dx.get(a..b))
                     .is_some_and(|t| t.contains(super::write::OWN_MARK));
                 let z = z as u32;
+                if !own && !sh.anchor_kind.contains_key(&z) {
+                    if let Some(t) = anchor_spans.get(z as usize).and_then(|&(a, b)| dx.get(a..b)) {
+                        sh.anchor_kind.insert(z, anchor_kind_of(t));
+                    }
+                }
                 let (width_px, height_px) =
                     (cx_emu as f32 / 9525.0, cy_emu as f32 / 9525.0);
                 match kind {

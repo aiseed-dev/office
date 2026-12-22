@@ -125,14 +125,6 @@ impl Sheet {
                 Some(if v > at { v - 1 } else { v })
             }
         };
-        // The pictures, charts and shapes that this program put on the sheet are fixed to a cell and
-        // move with the lines (Euro-Office: a picture goes down with the row inserted above it). A
-        // line that goes leaves the object on the cell that takes its place. The objects of a file
-        // that was read are kept as the file has them.
-        for at_of in self.shapes_new.iter_mut().map(|o| &mut o.at).chain(self.images_new.iter_mut().map(|o| &mut o.at)) {
-            let v = if is_row { &mut at_of.row } else { &mut at_of.col };
-            *v = mv(*v).unwrap_or(*v);
-        }
         if is_row {
             self.row_height = self.row_height.iter().filter_map(|(r, h)| mv(*r).map(|r| (r, *h))).collect();
             self.row_height_auto = self.row_height_auto.iter().filter_map(|(r, h)| mv(*r).map(|r| (r, *h))).collect();

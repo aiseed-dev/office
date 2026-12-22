@@ -6856,6 +6856,26 @@ check this</t></r></text></comment></commentList></comments>"#);
         assert!(!text_of(&out2, "xl/drawings/vmlDrawing1.vml").unwrap().contains("<x:Anchor>"));
     }
 
+    /// The box of a comment goes with its cell when a row comes in above it: the row and the
+    /// column the box names and the cells of its corners (Euro-Office moves the box the same way)
+    #[test]
+    fn the_box_of_a_comment_follows_the_row_that_comes_in_above() {
+        let comments = format!(r#"{HEAD}<comments xmlns="{MAIN}"><authors><author>Kato</author></authors><commentList><comment ref="B2" authorId="0" shapeId="0"><text><r><t>note</t></r></text></comment></commentList></comments>"#);
+        let vml = r##"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape id="_x0000_s1030" type="#_x0000_t202" style="position:absolute;margin-left:200pt;margin-top:10pt;width:300pt;height:90pt;z-index:1;visibility:hidden" fillcolor="#ffffe1"><x:ClientData ObjectType="Note"><x:Anchor>3, 15, 1, 10, 6, 15, 6, 4</x:Anchor><x:Row>1</x:Row><x:Column>1</x:Column></x:ClientData></v:shape></xml>"##.to_string();
+        let rels = format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/comments" Target="../comments1.xml"/><Relationship Id="rId2" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>"#);
+        let sheet = format!(r#"{DATA}<legacyDrawing r:id="rId2"/>"#);
+        let src = one_sheet(&sheet, FONTS, &[("xl/comments1.xml", comments), ("xl/drawings/vmlDrawing1.vml", vml), ("xl/worksheets/_rels/sheet1.xml.rels", rels)]);
+        let (mut b, _) = save(&src);
+        b.insert_row_at(0, 0);
+        b.insert_col_at_with(0, 0, "Column");
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&b, Some(Cursor::new(src)), Cursor::new(&mut out)).unwrap();
+        let v = text_of(&out, "xl/drawings/vmlDrawing1.vml").unwrap();
+        assert!(v.contains("<x:Row>2</x:Row><x:Column>2</x:Column>"), "{v}");
+        assert!(v.contains("<x:Anchor>4, 15, 2, 10, 7, 15, 7, 4</x:Anchor>"), "{v}");
+        assert!(v.contains(r#"id="_x0000_s1030""#), "the box is the one the file had: {v}");
+    }
+
     /// A string with only a `phoneticPr` keeps it
     #[test]
     fn a_string_with_only_a_phonetic_setting_keeps_it() {
@@ -7693,5 +7713,173 @@ mod save_twice {
         let mut f2 = Vec::new();
         crate::xlsx::write_with(&book2, Some(Cursor::new(f1.clone())), Cursor::new(&mut f2)).unwrap();
         assert_eq!(counts(&f2), (2, 2), "{}", drawing(&f2));
+    }
+}
+
+#[cfg(test)]
+mod follow_lines_tests {
+    use super::*;
+
+    const NS: &str = r#"xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main""#;
+
+    fn sp(name: &str, cx: i64, cy: i64) -> String {
+        format!(r#"<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="2" name="{name}"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>"#)
+    }
+
+    fn corner(tag: &str, c: u32, r: u32) -> String {
+        format!("<xdr:{tag}><xdr:col>{c}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{r}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:{tag}>")
+    }
+
+    /// A workbook as another program wrote it: a drawing with shapes held in every way the
+    /// schema has (20.5.2.33 editAs, 20.5.2.24, 20.5.2.1). Rows are 20 px (15 pt), columns 64 px
+    fn file() -> Vec<u8> {
+        let mut b = Book::new();
+        b.sheets[0].default_row_height = Some(15.0);
+        b.sheets[0].shapes_new.push(book::SheetShape { kind: "rect".into(), width_px: 10.0, height_px: 10.0, ..Default::default() });
+        let first = unmark(&save(&b, None));
+        let mut z = zip::ZipArchive::new(Cursor::new(&first)).unwrap();
+        let name = (0..z.len()).map(|i| z.by_index(i).unwrap().name().to_string()).find(|n| n.starts_with("xl/drawings/drawing")).unwrap();
+        let two = |edit: &str, f: (u32, u32), t: (u32, u32), n: &str| {
+            format!(r#"<xdr:twoCellAnchor editAs="{edit}">{}{}{}<xdr:clientData/></xdr:twoCellAnchor>"#, corner("from", f.0, f.1), corner("to", t.0, t.1), sp(n, (t.0 - f.0) as i64 * 609600, (t.1 - f.1) as i64 * 190500))
+        };
+        let body = [
+            two("twoCell", (1, 4), (3, 8), "Two"),
+            two("oneCell", (5, 4), (7, 8), "TwoOne"),
+            two("absolute", (9, 4), (11, 8), "TwoAbs"),
+            format!(r#"<xdr:oneCellAnchor>{}<xdr:ext cx="952500" cy="571500"/>{}<xdr:clientData/></xdr:oneCellAnchor>"#, corner("from", 1, 12), sp("One", 952500, 571500)),
+            format!(r#"<xdr:absoluteAnchor><xdr:pos x="3048000" y="2286000"/><xdr:ext cx="952500" cy="571500"/>{}<xdr:clientData/></xdr:absoluteAnchor>"#, sp("Abs", 952500, 571500)),
+        ]
+        .concat();
+        let dx = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr {NS}>{body}</xdr:wsDr>"#);
+        replace_part(&first, &name, dx.as_bytes())
+    }
+
+    /// `(name, from col, from row, to col, to row)` of each anchor of the drawing, and the
+    /// `pos` of an absolute one
+    fn anchors(buf: &[u8]) -> Vec<(String, Vec<i64>)> {
+        let mut z = zip::ZipArchive::new(Cursor::new(buf)).unwrap();
+        let mut dx = String::new();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            if f.name().starts_with("xl/drawings/drawing") && f.name().ends_with(".xml") {
+                f.read_to_string(&mut dx).unwrap();
+            }
+        }
+        let mut out = Vec::new();
+        for part in dx.split("Anchor>").collect::<Vec<_>>().chunks(1).flatten().copied() {
+            let Some(i) = part.find("name=\"") else { continue };
+            let name: String = part[i + 6..].chars().take_while(|c| *c != '"').collect();
+            let nums: Vec<i64> = ["from", "to"]
+                .iter()
+                .flat_map(|t| {
+                    let a = part.find(&format!("<xdr:{t}>"));
+                    a.map(|a| {
+                        let seg = &part[a..part[a..].find(&format!("</xdr:{t}>")).map(|e| e + a).unwrap()];
+                        ["col", "row"].map(|k| {
+                            let o = format!("<xdr:{k}>");
+                            let s = seg.find(&o).unwrap() + o.len();
+                            seg[s..].split('<').next().unwrap().parse::<i64>().unwrap()
+                        })
+                        .to_vec()
+                    })
+                    .unwrap_or_default()
+                })
+                .collect();
+            let pos: Vec<i64> = part.find("<xdr:pos ").map(|a| {
+                let seg = &part[a..];
+                ["x", "y"].iter().map(|k| { let o = format!("{k}=\""); let s = seg.find(&o).unwrap() + o.len(); seg[s..].split('"').next().unwrap().parse().unwrap() }).collect()
+            }).unwrap_or_default();
+            out.push((name, if pos.is_empty() { nums } else { pos }));
+        }
+        out
+    }
+
+    fn after(f: impl Fn(&mut Book)) -> Vec<(String, Vec<i64>)> {
+        let orig = file();
+        let (mut b, _) = read(Cursor::new(orig.clone())).unwrap();
+        f(&mut b);
+        anchors(&save(&b, Some(&orig)))
+    }
+
+    fn save(b: &Book, original: Option<&[u8]>) -> Vec<u8> {
+        let mut out = Cursor::new(Vec::new());
+        match original {
+            Some(o) => write_with(b, Some(Cursor::new(o.to_vec())), &mut out).unwrap(),
+            None => write(b, &mut out).unwrap(),
+        }
+        out.into_inner()
+    }
+
+    fn replace_part(zip_bytes: &[u8], name: &str, data: &[u8]) -> Vec<u8> {
+        let mut z = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let o: zip::write::FileOptions<'_, ()> = Default::default();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let n = f.name().to_string();
+            let mut d = Vec::new();
+            f.read_to_end(&mut d).unwrap();
+            out.start_file(n.as_str(), o).unwrap();
+            out.write_all(if n == name { data } else { &d }).unwrap();
+        }
+        out.finish().unwrap().into_inner()
+    }
+
+    fn get(a: &[(String, Vec<i64>)], n: &str) -> Vec<i64> {
+        a.iter().find(|(k, _)| k == n).unwrap().1.clone()
+    }
+
+    /// What Euro-Office saved for the same file after the same steps (the program, 2026-12-23:
+    /// two rows inserted at row 7, a row at row 3, then rows 7 and 8 deleted)
+    #[test]
+    fn the_anchors_of_a_file_follow_inserted_rows_as_euro_office_does() {
+        let base = after(|_| {});
+        assert_eq!(get(&base, "Two"), vec![1, 4, 3, 8]);
+        // Two rows inside the objects that are 5 rows from the top
+        let a = after(|b| {
+            b.insert_row_at(0, 6);
+            b.insert_row_at(0, 6);
+        });
+        assert_eq!(get(&a, "Two"), vec![1, 4, 3, 10], "moves and sizes: the end goes down");
+        assert_eq!(get(&a, "TwoOne"), vec![5, 4, 7, 8], "moves, keeps its size: not touched by a line inside");
+        assert_eq!(get(&a, "TwoAbs"), vec![9, 4, 11, 8], "stays");
+        assert_eq!(get(&a, "One"), vec![1, 14], "one cell: moves");
+        assert_eq!(get(&a, "Abs"), vec![3048000, 2286000], "absolute: not touched");
+        // A row above everything
+        let a = after(|b| b.insert_row_at(0, 0));
+        assert_eq!(get(&a, "Two"), vec![1, 5, 3, 9]);
+        assert_eq!(get(&a, "TwoOne"), vec![5, 5, 7, 9]);
+        assert_eq!(get(&a, "TwoAbs"), vec![9, 4, 11, 8]);
+        assert_eq!(get(&a, "One"), vec![1, 13]);
+        assert_eq!(get(&a, "Abs"), vec![3048000, 2286000]);
+        // A column in front
+        let a = after(|b| b.insert_col_at_with(0, 0, "Column"));
+        assert_eq!(get(&a, "Two"), vec![2, 4, 4, 8]);
+        assert_eq!(get(&a, "TwoAbs"), vec![9, 4, 11, 8]);
+    }
+
+    #[test]
+    fn the_anchors_of_a_file_follow_deleted_rows_as_euro_office_does() {
+        // The first row of the object goes (rows 6 and 7 of the sheet): the object starts on the
+        // row that takes its place; one cell objects stay on their row
+        let a = after(|b| {
+            b.remove_row_at(0, 5);
+            b.remove_row_at(0, 4);
+        });
+        assert_eq!(get(&a, "Two"), vec![1, 4, 3, 6], "the end comes up by the rows that went");
+        assert_eq!(get(&a, "TwoOne"), vec![5, 4, 7, 8]);
+        assert_eq!(get(&a, "One"), vec![1, 10]);
+        // Rows above everything
+        let a = after(|b| b.remove_row_at(0, 0));
+        assert_eq!(get(&a, "Two"), vec![1, 3, 3, 7]);
+        assert_eq!(get(&a, "TwoAbs"), vec![9, 4, 11, 8]);
+        assert_eq!(get(&a, "One"), vec![1, 11]);
+        // Rows that cover the whole object: it is one row high where they were
+        let a = after(|b| {
+            for r in (3..=8).rev() {
+                b.remove_row_at(0, r);
+            }
+        });
+        assert_eq!(get(&a, "Two"), vec![1, 3, 3, 4]);
     }
 }

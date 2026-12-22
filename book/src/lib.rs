@@ -75,6 +75,8 @@ mod fmt;
 mod lineedit;
 mod tabledel;
 mod ops;
+mod follow;
+pub use follow::LineFollow;
 pub use ops::PhData;
 /// OOXML の図形の定義(187種)。生成物 — 手で直さない
 mod preset_gen;

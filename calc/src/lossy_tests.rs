@@ -603,3 +603,50 @@ fn clear_all_takes_merges_and_rules_but_clear_contents_keeps_them(cx: &mut gpui:
         assert_eq!(dump(this), before);
     });
 }
+
+/// The pictures and shapes read from a file follow the lines as Euro-Office has them follow
+/// (`DrawingObjects.updateDrawingObject`): one held by two cells grows with a row that comes in
+/// inside it, one held by one cell only moves, one that is absolute stays; Undo and Redo bring
+/// each back to where it was
+#[gpui::test]
+fn objects_read_from_a_file_follow_the_lines_and_undo_and_redo_bring_them_back(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _| {
+        fixture(this);
+        let sh = &mut this.book.sheets[0];
+        sh.default_row_height = Some(15.0);
+        let rect = |at: Pos, z: u32, h: f32| book::SheetShape { at, width_px: 64.0, height_px: h, kind: "rect".into(), z, ..Default::default() };
+        sh.shapes.extend([rect(p("B10"), 1, 80.0), rect(p("D10"), 2, 80.0), rect(p("F10"), 3, 80.0)]);
+        sh.anchor_kind.insert(1, book::AnchorKind::Two);
+        sh.anchor_kind.insert(2, book::AnchorKind::One);
+        sh.anchor_kind.insert(3, book::AnchorKind::Abs);
+        let geo = |t: &Calc| -> Vec<(Pos, f32)> { t.sheet().shapes.iter().map(|s| (s.at, s.height_px)).collect() };
+        let before = geo(this);
+        // A row inside the objects (rows 10 to 13 are theirs)
+        this.select_rows(11, 11);
+        this.whole_lines(true, true);
+        assert_eq!(geo(this), vec![(p("B10"), 100.0), (p("D10"), 80.0), (p("F10"), 80.0)]);
+        // A row above them
+        this.select_rows(2, 2);
+        this.whole_lines(true, true);
+        assert_eq!(geo(this), vec![(p("B11"), 100.0), (p("D11"), 80.0), (p("F10"), 80.0)]);
+        let after = geo(this);
+        this.undo_sheet();
+        this.undo_sheet();
+        assert_eq!(geo(this), before);
+        this.redo_sheet();
+        this.redo_sheet();
+        assert_eq!(geo(this), after);
+        // Two of its four rows go: it is two rows high; one held by one cell keeps its size
+        this.undo_sheet();
+        this.undo_sheet();
+        this.select_rows(11, 12);
+        this.whole_lines(false, true);
+        assert_eq!(geo(this), vec![(p("B10"), 40.0), (p("D10"), 80.0), (p("F10"), 80.0)]);
+        // A row above them goes
+        this.undo_sheet();
+        this.select_rows(2, 2);
+        this.whole_lines(false, true);
+        assert_eq!(geo(this), vec![(p("B9"), 80.0), (p("D9"), 80.0), (p("F10"), 80.0)]);
+    });
+}
