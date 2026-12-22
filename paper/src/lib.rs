@@ -4720,7 +4720,7 @@ pub fn layout_doc_memo(
             (sheet, memo) = typeset::layout_memo(doc, &m, &typeset::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0}, reuse);
             lap.mark("layout");
             if !opts.endless {
-                typeset::fold_columns(&mut sheet, &page, y0);
+                typeset::fold_columns_at(&mut sheet, &page, y0, &typeset::column_break_paras(doc));
             }
             lap.mark("fold_columns");
         }

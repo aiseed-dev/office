@@ -3430,7 +3430,7 @@ fn base_para(
     }
     Paragraph {
         bookmarks: marks,
-        page_break_before: std::mem::take(brk),
+        page_break_before: std::mem::take(brk), column_break_before: false,
         style_id: style.take(),
         ..Default::default()
     }

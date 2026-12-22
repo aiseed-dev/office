@@ -2308,6 +2308,7 @@ impl Writer {
             ],
             "pagebreak" => vec![
                 ("page".into(), ui::t!("break_page").to_string()),
+                ("column".into(), ui::t!("break_column").to_string()),
                 ("section".into(), ui::t!("break_section_next_page").to_string()),
                 ("section-cont".into(), ui::t!("break_section_continuous").to_string()),
                 ("section-even".into(), ui::t!("break_section_even").to_string()),

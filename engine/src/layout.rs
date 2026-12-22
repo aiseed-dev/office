@@ -4418,8 +4418,47 @@ pub fn fold_pages(
 }
 
 pub fn fold_columns(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32) {
+    fold_columns_at(sheet, pg, y0_mm, &[]);
+}
+
+/// The byte positions (as [`Line::para0`] counts them) of the body paragraphs that start in the
+/// next column: those with [`Paragraph::column_break_before`]
+pub fn column_break_paras(doc: &Document) -> Vec<usize> {
+    let mut at = 0usize;
+    let mut out = Vec::new();
+    for b in &doc.blocks {
+        if let Block::Para(p) = b {
+            if p.column_break_before {
+                out.push(at);
+            }
+            at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
+        }
+    }
+    out
+}
+
+/// [`fold_columns`] with column breaks. A paragraph in `col_breaks` starts in the next column
+/// (the next page after the last column); with one column it starts a new page, as in Word
+pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks: &[usize]) {
     let n = pg.cols();
+    // The first line of each paragraph that starts in a new column
+    let starts_column = |sheet: &Sheet, i: usize| -> bool {
+        let l = &sheet.lines[i];
+        l.from_body
+            && l.para0 != usize::MAX
+            && col_breaks.contains(&l.para0)
+            && (i == 0 || sheet.lines[i - 1].para0 != l.para0)
+    };
     if n <= 1 {
+        for i in 1..sheet.lines.len() {
+            if starts_column(sheet, i) {
+                let y = sheet.lines[i].y_mm;
+                if !sheet.breaks.iter().any(|b| (y - b).abs() < 0.01) {
+                    sheet.breaks.push(y);
+                }
+            }
+        }
+        sheet.breaks.sort_by(|a, b| a.total_cmp(b));
         return;
     }
     let col_w = pg.column_measure_mm();
@@ -4431,7 +4470,8 @@ pub fn fold_columns(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32) {
     let mut ranges: Vec<(f32, usize)> = vec![(strip_y0, 0)]; // (巻物のy起点, 段)
     let mut line_strip: Vec<usize> = Vec::with_capacity(sheet.lines.len());
     let mut breaks = std::mem::take(&mut sheet.breaks).into_iter().peekable();
-    for line in &sheet.lines {
+    let col_starts: Vec<bool> = (0..sheet.lines.len()).map(|i| starts_column(sheet, i)).collect();
+    for (li, line) in sheet.lines.iter().enumerate() {
         // 明示の改ページ: 次のページの頭(= n の倍数の段)へ
         let mut forced = false;
         while let Some(&b) = breaks.peek() {
@@ -4446,7 +4486,8 @@ pub fn fold_columns(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32) {
             strip = (strip / n + 1) * n;
             strip_y0 = line.y_mm;
             ranges.push((strip_y0, strip));
-        } else if line.y_mm - strip_y0 > span {
+        } else if (col_starts[li] && li > 0 && line.y_mm > strip_y0 + 0.01) || line.y_mm - strip_y0 > span {
+            // (a column break, or the column is full)
             strip += 1;
             strip_y0 = line.y_mm;
             ranges.push((strip_y0, strip));

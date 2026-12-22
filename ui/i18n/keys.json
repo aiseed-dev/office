@@ -11144,6 +11144,26 @@
   "kind": "msg"
  },
  {
+  "key": "break_even",
+  "kind": "msg"
+ },
+ {
+  "key": "break_odd",
+  "kind": "msg"
+ },
+ {
+  "key": "break_column",
+  "kind": "msg"
+ },
+ {
+  "key": "break_section_even",
+  "kind": "msg"
+ },
+ {
+  "key": "break_section_odd",
+  "kind": "msg"
+ },
+ {
   "key": "nm_filter",
   "kind": "msg"
  },

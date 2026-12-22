@@ -1735,7 +1735,7 @@ mod paged_view_tests {
         w.update(cx, |this, cx| {
             this.run_cmd("pagebreak", cx);
             assert_eq!(this.open_list, Some("pagebreak"), "区切りの一覧が開かない");
-            assert_eq!(this.n_items("pagebreak"), 5, "page, next page, continuous, even page, odd page");
+            assert_eq!(this.n_items("pagebreak"), 6, "page, column, next page, continuous, even page, odd page");
             let second = this.ed.text().find('\n').unwrap() + 1;
             this.ed.move_to(second, false);
             this.choose_list("pagebreak", "section", cx);

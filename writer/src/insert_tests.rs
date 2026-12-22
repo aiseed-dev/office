@@ -634,3 +634,30 @@ fn page_number_and_count_at_the_caret_show_the_number_of_their_page(cx: &mut gpu
         assert!(xml.contains(" PAGE ") && xml.contains(" NUMPAGES "), "{xml}");
     });
 }
+
+#[gpui::test]
+fn a_column_break_splits_the_paragraph_is_one_undo_and_is_saved_as_w_br_column(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        this.set_doc(Document::plain("left right"));
+        this.lay();
+        this.ed.move_to(5, false);
+        this.insert_break("column");
+        let paras: Vec<_> = this.doc.paragraphs().map(|p| (typeset::paras_text(std::slice::from_ref(p)), p.column_break_before)).collect();
+        assert_eq!(paras, vec![("left ".to_string(), false), ("right".to_string(), true)]);
+        // saved, it is a `w:br` at the head of the paragraph, and read back it is the same
+        let mut buf = Vec::new();
+        ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(buf.clone())).unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+        assert!(xml.contains(r#"<w:r><w:br w:type="column"/></w:r>"#), "{xml}");
+        let (back, _) = ooxml::read(std::io::Cursor::new(buf)).unwrap();
+        let again: Vec<bool> = back.paragraphs().map(|p| p.column_break_before).collect();
+        assert_eq!(again, vec![false, true]);
+        // one step of undo takes it back
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.paragraphs().count(), 1);
+        assert!(!this.doc.paragraphs().any(|p| p.column_break_before));
+    });
+}

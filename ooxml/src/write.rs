@@ -2462,6 +2462,10 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         if p.page_break_before && p.sect.is_some() {
             let _ = w.get_mut().write_all(br#"<w:r><w:br w:type="page"/></w:r>"#);
         }
+        // A paragraph that starts in the next column: the break is the first thing in it
+        if p.column_break_before {
+            let _ = w.get_mut().write_all(br#"<w:r><w:br w:type="column"/></w:r>"#);
+        }
         // The bookmark marks inside the paragraph (ECMA-376 17.13.6), each at
         // its place in the text. The runs are cut where a mark falls inside
         // one, and the marks are written between the pieces. A mark inside a

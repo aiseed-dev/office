@@ -1164,6 +1164,9 @@ pub struct Paragraph {
     pub align: Align,
     /// この段落の前で改ページする(docx の w:pageBreakBefore)
     pub page_break_before: bool,
+    /// This paragraph starts in the next column (a `w:br w:type="column"` at its head, ECMA-376
+    /// 17.3.3.1 and 17.18.3). In a one-column section it starts a new page, as in Word
+    pub column_break_before: bool,
     /// **次の段落と同じ頁に置く**(docx の `w:keepNext`、ECMA-376
     /// 17.3.1.15)。見出しのスタイルがよく持ちます。次の段落が頁を
     /// またぐときは、この段落も次の頁へ送ります
@@ -1432,6 +1435,7 @@ impl Paragraph {
         self.align = d.align;
         self.align_itta = false;
         self.page_break_before = false;
+        self.column_break_before = false;
         self.keep_next = None;
         self.keep_lines = None;
         self.contextual_spacing = None;

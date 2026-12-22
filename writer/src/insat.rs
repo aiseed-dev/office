@@ -105,13 +105,23 @@ impl Writer {
     /// A page break at the caret: the paragraph is split and its second half starts a new page
     /// (`pageBreakBefore`)
     pub(crate) fn page_break_at_caret(&mut self) {
+        self.break_at_caret(false);
+    }
+
+    /// A column break at the caret: the second half of the paragraph starts in the next column
+    /// (a new page in a one-column section, as in Word)
+    pub(crate) fn column_break_at_caret(&mut self) {
+        self.break_at_caret(true);
+    }
+
+    fn break_at_caret(&mut self, column: bool) {
         // At the start of a paragraph that has one before it, that paragraph starts the page
         if self.target == Target::Body {
             self.caret_to_selection_start();
             let (pi, b0) = self.cursor_para();
             if pi > 0 && self.ed.cursor() == b0 {
                 if let Some(p) = self.doc.paragraphs_mut().nth(pi) {
-                    p.page_break_before = true;
+                    if column { p.column_break_before = true } else { p.page_break_before = true }
                 }
                 self.dirty = true;
                 self.relayout_keep();
@@ -120,12 +130,12 @@ impl Writer {
         }
         let Some(pi) = self.split_para_at_caret() else {
             // In a cell there is no break; the paragraph of the table that follows starts the page
-            self.insert_block_at_caret(typeset::Block::Para(typeset::Paragraph { page_break_before: true, ..Default::default() }));
+            self.insert_block_at_caret(typeset::Block::Para(typeset::Paragraph { page_break_before: !column, column_break_before: column, ..Default::default() }));
             self.relayout_keep();
             return;
         };
         if let Some(p) = self.doc.paragraphs_mut().nth(pi) {
-            p.page_break_before = true;
+            if column { p.column_break_before = true } else { p.page_break_before = true }
         }
         self.dirty = true;
         self.relayout_keep();

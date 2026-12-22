@@ -3968,6 +3968,10 @@ pub(super) fn parse_document_rels_num(
     let mut before_itta = false;
     let mut after_itta = false;
     let mut page_break_before = false;
+    // A column break (`w:br w:type="column"`): at the head of a paragraph it starts that paragraph
+    // in the next column; later in a paragraph it starts the next one there
+    let mut column_break_before = false;
+    let mut column_break_next = false;
     let mut keep_next: Option<bool> = None;
     let mut keep_lines: Option<bool> = None;
     let mut contextual: Option<bool> = None;
@@ -5455,6 +5459,12 @@ pub(super) fn parse_document_rels_num(
                             } else {
                                 tsugi_kaipeji = true;
                             }
+                        } else if attr(&e, "type").as_deref() == Some("column") {
+                            if para.as_ref().is_some_and(|p| p.iter().all(|r| r.text.trim().is_empty())) {
+                                column_break_before = true;
+                            } else {
+                                column_break_next = true;
+                            }
                         } else if let Some(p) = para.as_mut() {
                             p.push(Run {
                                 text: "\n".into(),
@@ -6249,7 +6259,7 @@ pub(super) fn parse_document_rels_num(
                                 images: std::mem::take(&mut images),
                                 comments: std::mem::take(&mut para_comments),
                                 bookmarks: std::mem::take(&mut para_marks),
-                                page_break_before, keep_next, keep_lines, contextual_spacing: contextual, mark: None, widow_control, list,
+                                page_break_before, column_break_before: std::mem::replace(&mut column_break_before, std::mem::take(&mut column_break_next)), keep_next, keep_lines, contextual_spacing: contextual, mark: None, widow_control, list,
                                 // 深さ: w:ind(直接指定)が無ければ w:ilvl から
                                 indent: indent.max(ilvl),
                                 list_level: ilvl_seen.then(|| typeset::ListLevel { level: ilvl, indent_at_read: indent.max(ilvl) }),

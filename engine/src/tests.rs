@@ -3134,6 +3134,39 @@ mod column_tests {
         s
     }
 
+    fn with_column_break(cols: u8) -> Sheet {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let mut d = Document::plain("one\ntwo\nthree");
+        if let Block::Para(p) = &mut d.blocks[1] {
+            p.column_break_before = true;
+        }
+        let pg = PageSetup { columns: cols, ..Default::default() };
+        let mut s = layout(&d, &m, &Frame { measure_mm: pg.column_measure_mm(), line_height_mm: 6.4, y0_mm: 24.0 });
+        fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
+        s
+    }
+
+    #[test]
+    fn a_column_break_starts_the_paragraph_in_the_next_column() {
+        let s = with_column_break(2);
+        let pg = PageSetup { columns: 2, ..Default::default() };
+        let x = |i: usize| s.lines[i].cells[0].x_mm;
+        // "one" in the left column; "two" at the top of the right column; "three" follows it
+        assert!(x(0) < pg.column_measure_mm());
+        assert!(x(1) >= pg.column_measure_mm(), "{}", x(1));
+        assert!((s.lines[1].y_mm - s.lines[0].y_mm).abs() < 0.01);
+        assert!(x(2) >= pg.column_measure_mm());
+        assert!(s.lines[2].y_mm > s.lines[1].y_mm);
+    }
+
+    #[test]
+    fn a_column_break_in_one_column_starts_a_new_page() {
+        let s = with_column_break(1);
+        assert_eq!(s.breaks.len(), 1, "{:?}", s.breaks);
+        assert!((s.breaks[0] - s.lines[1].y_mm).abs() < 0.01);
+    }
+
     #[test]
     fn two_column_layout_continues_into_the_right_column() {
         // A4 の1段は約40行。60行なら 1ページ目の左40行 + 右20行

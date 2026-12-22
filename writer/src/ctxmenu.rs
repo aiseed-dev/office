@@ -683,17 +683,20 @@ impl Writer {
     }
 
     /// The drop-down of the page break button, nested as Euro-Office nests it: page break,
-    /// then the section break with its kinds. The column break and the even and odd page
-    /// kinds are left out because the document model has none of them.
+    /// the column break, then the section break with its kinds (next page, continuous, even page,
+    /// odd page).
     pub(crate) fn pagebreak_menu(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let c: Chrome = ui::theme::chrome(self.dark, ui::theme::App::Doc);
         let us = self.ui_scale;
         let (bx, by, _bw, bh) = self.btn_box.borrow().get("pagebreak").copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
         let items = vec![
             ui::menu::Item::new("page", ui::t!("break_ins_page")),
+            ui::menu::Item::new("column", ui::t!("break_column")),
             ui::menu::Item::new("section", ui::t!("break_ins_section")).submenu(vec![
                 ui::menu::Item::new("section", ui::t!("break_next")),
                 ui::menu::Item::new("section-cont", ui::t!("break_cont")),
+                ui::menu::Item::new("section-even", ui::t!("break_even")),
+                ui::menu::Item::new("section-odd", ui::t!("break_odd")),
             ]),
         ];
         let w = ui::menu::width(&items, us);

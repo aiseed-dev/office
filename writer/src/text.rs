@@ -779,6 +779,12 @@ impl Writer {
             self.status = ui::t!("new_page_starts_here").into();
             return;
         }
+        if key == "column" {
+            self.checkpoint(false); // column break
+            self.column_break_at_caret();
+            self.status = ui::t!("break_column").into();
+            return;
+        }
         // The kinds of Euro-Office's list: next page, continuous, even page, odd page
         let continuous = key == "section-cont";
         let start = match key {
