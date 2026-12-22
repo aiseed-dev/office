@@ -1687,7 +1687,9 @@ mod pivot_tests {
             this.sync_input();
             let f = |this: &Calc| this.book.sheets[0].get(Pos::new(0, 0)).unwrap().fmt.clone();
             // --- 書式の掛かり(モデル) ---
-            for id in ["bold", "italic", "underline", "strikeout", "subscript", "wrap", "direction"] {
+            // The main part of the Subscript button applies the last choice (Subscript first);
+            // "subscript" itself is its arrow and opens the list
+            for id in ["bold", "italic", "underline", "strikeout", "subscript-now", "wrap", "direction"] {
                 this.run_cmd(id, cx);
             }
             let g = f(this);

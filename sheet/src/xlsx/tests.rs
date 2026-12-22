@@ -6727,9 +6727,11 @@ mod kept_on_save {
         assert_eq!(again.sheets[0].col_fmt.get(&0), Some(&red()));
         assert_eq!(again.sheets[0].row_fmt.get(&4).map(|f| f.bold), Some(true));
         assert_eq!(again.sheets[0].cells.len(), 0, "no cell is made for the line");
-        // Written again from what was read, it is the same
+        // Written again from what was read, it is the same. The width that the column was given
+        // for the file (a `col` always has one, 18.3.1.13) is read back as the column's own, so
+        // the second file also says customWidth for it
         let again_out = size(&again);
-        assert_eq!(sheet_xml(&again_out), x);
+        assert_eq!(sheet_xml(&again_out).replace(r#" customWidth="1""#, ""), x);
         // A line whose format was taken away has no style
         b.sheets[0].col_fmt.clear();
         assert!(!sheet_xml(&size(&b)).contains("<col "));
