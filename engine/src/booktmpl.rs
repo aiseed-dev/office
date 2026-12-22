@@ -322,6 +322,10 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
             if f.is_plain() {
                 continue;
             }
+            // A cell that has the look of its row or column has it from the line
+            if sh.line_fmt(*p) == Some(&f) {
+                continue;
+            }
             let n = name_of(&f, &named, &mut auto);
             match &mut run {
                 Some((a, z, name))
@@ -630,6 +634,18 @@ fn apply_styles(t: &BookTheme, b: &mut Book) {
                     None => {
                         s.set(p, book::Cell { fmt: f.clone(), ..Default::default() });
                     }
+                }
+            }
+        }
+    }
+    // The cells that have no look of their own are in a row or column that has one: they have
+    // its look (it is not written for each of them)
+    for s in b.sheets.iter_mut().filter(|s| !s.row_fmt.is_empty() || !s.col_fmt.is_empty()) {
+        let plain: Vec<Pos> = s.cells.iter().filter(|(_, c)| c.fmt.is_plain()).map(|(p, _)| *p).collect();
+        for p in plain {
+            if let Some(f) = s.line_fmt(p).cloned() {
+                if let Some(c) = s.cells.get_mut(&p) {
+                    c.fmt = f;
                 }
             }
         }
@@ -1752,6 +1768,29 @@ mod tests {
         assert_eq!(back.sheets[0].col_fmt, b.sheets[0].col_fmt);
         assert_eq!(back.sheets[0].row_fmt, b.sheets[0].row_fmt);
         assert!(back.sheets[0].cells.is_empty());
+    }
+
+    /// The cells of a coloured column have the colour from the column: no range for each of
+    /// them, and a cell read with no look of its own gets it back
+    #[test]
+    fn the_cells_of_a_coloured_column_are_not_written_one_by_one() {
+        let mut b = Book::new();
+        let red = CellFormat { fill: Some("FF0000".into()), ..Default::default() };
+        b.sheets[0].col_fmt.insert(0, red.clone());
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("x"));
+        b.sheets[0].set(Pos::new(1, 0), Cell::input("y"));
+        let bold = CellFormat { bold: true, fill: Some("FF0000".into()), ..Default::default() };
+        b.sheets[0].set(Pos::new(2, 0), Cell { fmt: bold.clone(), ..Cell::input("z") });
+        let t = from_book(&b);
+        assert_eq!(t.style_at.len(), 1, "{:?}", t.style_at);
+        let mut back = Book::new();
+        back.sheets[0].set(Pos::new(0, 0), Cell::input("x"));
+        back.sheets[0].set(Pos::new(1, 0), Cell::input("y"));
+        back.sheets[0].set(Pos::new(2, 0), Cell::input("z"));
+        apply(&parse(&write(&t)).unwrap(), &mut back);
+        assert_eq!(back.sheets[0].get(Pos::new(0, 0)).unwrap().fmt, red);
+        assert_eq!(back.sheets[0].get(Pos::new(1, 0)).unwrap().fmt, red);
+        assert_eq!(back.sheets[0].get(Pos::new(2, 0)).unwrap().fmt, bold);
     }
 
     /// **A cell whose text has parts of other sizes is written at the
