@@ -4300,6 +4300,53 @@ fn task_marks(d: &mut typeset::Document) {
     }
 }
 
+/// **A check box in the text (U+2610, U+2611: a check box or radio field, a typed box) is drawn in a
+/// face that has it.** The face of the text often has neither, and the screen draws a line with a
+/// missing letter in another face as a whole, so the line looked different and its width was not
+/// the width the layout had worked out (a click put the caret 1-2 letters too far left). In the
+/// printing copy each box stands in a run of its own, with the face of the symbol; the letters
+/// around it keep the face of the text, and the text is the same
+fn box_faces(d: &mut typeset::Document) {
+    let Some(face) = typeset::font::symbol_face() else { return };
+    let is_box = |c: char| c == '\u{2610}' || c == '\u{2611}';
+    let mut one = |p: &mut typeset::Paragraph| {
+        if !p.runs.iter().any(|r| r.text.chars().any(is_box) && r.font.as_deref() != Some(face)) {
+            return;
+        }
+        let mut runs = Vec::with_capacity(p.runs.len() + 2);
+        for r in std::mem::take(&mut p.runs) {
+            if r.font.as_deref() == Some(face) || !r.text.chars().any(is_box) || r.fmt.footnote.is_some() || r.fmt.field.is_some() {
+                runs.push(r);
+                continue;
+            }
+            let mut start = 0;
+            for (i, c) in r.text.char_indices() {
+                if !is_box(c) {
+                    continue;
+                }
+                if start < i {
+                    runs.push(typeset::Run { text: r.text[start..i].to_string(), ..r.clone() });
+                }
+                let mut fmt = r.fmt.clone();
+                fmt.bold = false;
+                fmt.italic = false;
+                runs.push(typeset::Run { text: c.to_string(), size_pt: r.size_pt, font: Some(face.to_string()), fmt });
+                start = i + c.len_utf8();
+            }
+            if start < r.text.len() {
+                runs.push(typeset::Run { text: r.text[start..].to_string(), ..r });
+            }
+        }
+        p.runs = runs;
+    };
+    for b in d.blocks.iter_mut() {
+        match b {
+            typeset::Block::Para(p) => one(p),
+            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut one),
+        }
+    }
+}
+
 /// **run が名乗った書体を、この機械にある書体の名前に解決します**(2026-09-08)。
 /// 置き替えの決め方は typeset::font の1か所(`for_document`)で、画面はその
 /// 名前で描き、紙はその名前の書体を埋めます。前は画面が gpui に選ばせ、紙は
@@ -4322,6 +4369,7 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
         odf_stand_ins(d);
     }
     task_marks(d);
+    box_faces(d);
     // **The key holds the weight.** A run names a family, not a face, so a
     // bold run and a plain one of the same family used to resolve to the
     // same face; the print then drew the bold one by stroking the regular
@@ -6832,5 +6880,37 @@ mod memo_tests {
             let _ = &l0;
         }
         assert!(reused_total > 0);
+    }
+}
+
+#[cfg(test)]
+mod check_box_face_tests {
+    use super::*;
+
+    /// A check box (U+2610, U+2611) of a form field stands in its own run in a face that has it,
+    /// and the letters around it keep the face of the text: the whole line was drawn in another
+    /// face when the face of the text had no box, and the width of the line was not the width
+    /// drawn, so a click on it put the caret too far left
+    #[test]
+    fn a_check_box_in_a_line_is_drawn_in_a_face_that_has_it_and_the_text_is_not() {
+        let Some(face) = typeset::font::symbol_face() else { return };
+        let mut d = typeset::Document::plain("Check: \u{2610}after \u{2611}!");
+        if let typeset::Block::Para(p) = &mut d.blocks[0] {
+            p.runs[0].font = Some("Zzyzx Text".into());
+            p.runs[0].fmt.bold = true;
+        }
+        let before = d.body_text();
+        resolve_run_fonts(&mut d);
+        assert_eq!(d.body_text(), before, "the text is not changed");
+        let p = d.paragraphs().next().unwrap();
+        let boxes: Vec<_> = p.runs.iter().filter(|r| r.text.contains(['\u{2610}', '\u{2611}'])).collect();
+        assert_eq!(boxes.len(), 2, "{:?}", p.runs.iter().map(|r| &r.text).collect::<Vec<_>>());
+        for r in &boxes {
+            assert_eq!(r.text.chars().count(), 1);
+            assert_eq!(r.font.as_deref(), Some(face));
+        }
+        let rest: String = p.runs.iter().filter(|r| !r.text.contains(['\u{2610}', '\u{2611}'])).map(|r| r.text.as_str()).collect();
+        assert_eq!(rest, "Check: after !");
+        assert!(p.runs.iter().filter(|r| !r.text.contains(['\u{2610}', '\u{2611}'])).all(|r| r.font.as_deref() != Some(face)));
     }
 }
