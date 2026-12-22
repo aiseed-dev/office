@@ -106,7 +106,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("images", Watch::Aside),
     ("phonetics", Watch::Body),
     // ここから下は**埋めません**。理由つき。
-    ("rich_runs", Watch::Skip("The look of parts of a cell's text. xlsx and ods read and write it; a .sheet.adoc holds marks in the text instead")),
+    ("rich_runs", Watch::Body),
     ("shapes_new", Watch::Skip("shapes と同じ物。保存で shapes に合流する")),
     ("images_new", Watch::Skip("images と同じ物。保存で images に合流する")),
     ("py_stamp", Watch::Skip("Python を走らせた印。開き直せば計算し直す")),
@@ -262,6 +262,8 @@ pub fn filled_sheet(name: &str) -> Sheet {
     s.row_height.insert(0, 24.0);
     s.row_outline.insert(3, 1);
     s.col_outline.insert(3, 1);
+    s.set(Pos::new(8, 8), Cell::input("abcdef"));
+    s.rich_runs.insert(Pos::new(8, 8), vec![book::RichRun { text: "abcd".into(), ..Default::default() }, book::RichRun { text: "ef".into(), bold: Some(true), ..Default::default() }]);
     s.col_fmt.insert(4, CellFormat { fill: Some("FFFF00".into()), ..Default::default() });
     s.row_fmt.insert(6, CellFormat { bold: true, ..Default::default() });
     s.row_hidden.insert(5);
@@ -512,6 +514,7 @@ fn same_sheet_field(name: &str, a: &Sheet, b: &Sheet) -> bool {
         "row_height" => a.row_height == b.row_height,
         "row_outline" => a.row_outline == b.row_outline,
         "col_outline" => a.col_outline == b.col_outline,
+        "rich_runs" => a.rich_runs == b.rich_runs,
         "col_fmt" => a.col_fmt == b.col_fmt,
         "row_fmt" => a.row_fmt == b.row_fmt,
         "row_hidden" => a.row_hidden == b.row_hidden,

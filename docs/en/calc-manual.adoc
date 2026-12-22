@@ -401,31 +401,16 @@ If you call a document tool while a spreadsheet is in front, the tools say so.
 
 On this path, *the AI quota is between you and the AI product you chose*; aiseed office just offers spreadsheet tools.
 
-== Cell text is AsciiDoc
+== Formatting part of a cell's text
 
-Text cells are *drawn as AsciiDoc* — the same markup as the writer body, so there is only one syntax to learn.
-The cell holds plain text; the markup is interpreted only at draw time.
+You can format just a part of the text of a cell: select the text while editing the cell and press Bold, Italic, Underline or Strikethrough on the ribbon. With nothing selected, the button formats the whole cell.
 
-----
-This is **bold**                      → This is bold
-__italic__ ``mono`` [.line-through]##strike##
-see https://…[here]                   → a blue underlined link
-= Heading   == Sub   === Small
-* bullet    . numbered (no numbers written — they count up as you go)
-----
-
-* *The ribbon buttons are enough.* Press with nothing selected to format the whole cell; *select text while editing and press* to format just that text (the markers are inserted; press again to remove them). Typing the markers yourself does the same
-* *Doubled markers are the reliable form.* Single markers (`*bold*`) only work at word boundaries, so they do nothing inside Japanese text, which has no spaces between words (`this is *bold*` works in Latin text)
-* An `=` with *no space after it* is a formula (`=SUM(A1)`); with a space it is a cell heading (`= Big`)
-* The cell always holds plain text — the formula bar and Python see it as is, markers included
-* *It is written to xlsx as plain text*. Being plain text, a round trip brings back the markers you typed (Excel shows them literally — honest degradation)
-* *The selected cell shows the raw text* so you can retype it
-* To stack headings and bullets vertically, turn on *wrap* for the cell (without wrap, newlines still collapse to spaces as before)
-* Japanese typefaces have no italic face, so `__italic__` does not slant in Japanese (the markers are still removed). Latin text slants
-* *Heading sizes come from the template* — the workbook's named cell styles "Heading 1 / 2 / 3". Define them in a .xltx and every workbook made from it follows (editing them in Excel carries over too). Without them the defaults are 1.6 / 1.35 / 1.15× and bold. *Typing a heading grows the row* (it never shrinks one)
-
-*Where the line is drawn so tables survive*: if nothing reads as markup, nothing happens. `2*3*4` (multiplication), `2**10` (a power), `ABC_001` (a name), `-100`, `1.5`, `2026-08-09`, and `name*` (an unpaired marker) all render exactly as before.
-Markers inside a word, and delimiter pairs whose content is only digits, are not treated as markup.
+* The cell holds plain text. The formatting of the parts is kept next to it as formatted text, as in Excel, in every workbook: xlsx, ods and `.sheet.adoc`, and in a workbook that has no name yet
+* Characters such as `**` or `__` that you type are only characters. They are shown as typed on the screen, on paper and in the PDF, and a formula or Python sees them as they are
+* A `.sheet.adoc` writes the formatting as AsciiDoc marks in the text of the cell (`This is **bold**`, `__italic__`), and reads them back as formatting. Characters you typed that look like marks are written with an escape and come back as characters
+* A colour, a size or a font on a part of the text cannot be written in a `.sheet.adoc`. The program tells you when you save
+* A link on a part of the text is not kept in a `.sheet.adoc`; a link over the whole cell is kept as the link of the cell
+* A large table has no formatting inside cells
 
 == Python — instead of macros
 
