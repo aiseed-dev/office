@@ -1779,7 +1779,17 @@ impl Calc {
                 }
                 self.pick_paths.clear();
             }
-            _ => self.pick_value(v),
+            // The lists of Align and Merge Shapes of the ribbon: the id of the item is the command
+            "sh-align" | "sh-bool" => match v {
+                "sh-b-union" => self.shapes_boolean(book::BoolOp::Union),
+                "sh-b-inter" => self.shapes_boolean(book::BoolOp::Intersect),
+                "sh-b-sub" => self.shapes_boolean(book::BoolOp::Subtract),
+                other => self.shape_align(other),
+            },
+            // Only a list of plain values writes its choice into a cell; a list of another kind
+            // that has no handler above does nothing (its id must never land in a cell)
+            "value" => self.pick_value(v),
+            _ => {}
         }
         self.pick_kind = "value";
         self.pick_note = None;

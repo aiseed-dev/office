@@ -171,3 +171,38 @@ fn the_charts_of_an_opened_file_follow_a_changed_value(cx: &mut gpui::TestAppCon
     assert!(b.sheets[0].read_charts[0].xml.contains("<v>500</v>"), "the saved chart has the old value");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Align and Merge Shapes of the ribbon: choosing an item moves or merges the shapes and never
+/// writes the id of the item into a cell
+#[gpui::test]
+fn the_lists_of_align_and_merge_shapes_do_not_write_into_a_cell(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, cx| {
+        for (r, cc) in [(2u32, 1u32), (4, 3)] {
+            this.sheet_mut().shapes_new.push(shape("rect", Pos::new(r, cc), 40.0, 20.0));
+        }
+        this.cursor = Pos::new(0, 0);
+        this.shape_sel = Some(0);
+        this.shape_multi = vec![1];
+        let x_of = |this: &Calc, i: usize| {
+            let sp = &this.sheet().shapes_new[i];
+            this.cell_origin_px(sp.at).unwrap().0 + sp.dx_px
+        };
+        this.run_cmd("img-align", cx);
+        assert_eq!(this.pick_kind, "sh-align", "the list of Align did not open");
+        this.apply_pick("sh-al-l", cx);
+        assert!((x_of(this, 0) - x_of(this, 1)).abs() < 0.5, "the shapes are not aligned left");
+        assert!(this.sheet().get(Pos::new(0, 0)).is_none(), "an id was written into the cell");
+        this.shape_sel = Some(0);
+        this.shape_multi = vec![1];
+        this.run_cmd("shapes-merge", cx);
+        assert_eq!(this.pick_kind, "sh-bool");
+        this.apply_pick("sh-b-union", cx);
+        assert_eq!(this.sheet().shapes_new.len(), 1, "the shapes were not merged");
+        assert!(this.sheet().get(Pos::new(0, 0)).is_none(), "an id was written into the cell");
+        // A list kind that nothing handles writes nothing
+        this.pick_kind = "no-such-list";
+        this.apply_pick("sh-al-l", cx);
+        assert!(this.sheet().get(Pos::new(0, 0)).is_none(), "an unknown list wrote its id into a cell");
+    });
+}
