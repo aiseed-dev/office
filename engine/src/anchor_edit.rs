@@ -865,6 +865,98 @@ impl Paragraph {
     }
 }
 
+/// Where a picture or a drawing of a paragraph goes when the text around it is edited
+pub(crate) enum Place {
+    /// It stands at this byte of the new text
+    At(usize),
+    /// It is not in this part: an inline picture that was deleted with its text, or one that
+    /// went to the other half of a split. A drawing that floats is never lost by a deletion
+    Remove,
+}
+
+impl Paragraph {
+    /// Puts what stands at a place of the text (the inline pictures and the drawings that
+    /// float) at its new place. `f` gets the old byte offset and whether the drawing floats.
+    /// An inline picture that is removed takes its drawing (`anchors`) with it
+    pub(crate) fn attach_retain(&mut self, f: &dyn Fn(usize, bool) -> Place) {
+        for s in self.inline_slots().into_iter().rev() {
+            let k = self.slot(s).off;
+            match f(k, false) {
+                Place::At(n) => self.slot_mut(s).off = n,
+                Place::Remove => {
+                    if let Some(a) = self.anchor_of_slot(s) {
+                        let gone = self.anchors.remove(a);
+                        self.anchor_offs.remove(&gone);
+                    }
+                    if s.0 {
+                        self.images_new.remove(s.1);
+                    } else {
+                        self.images.remove(s.1);
+                    }
+                }
+            }
+        }
+        // The drawings that float and the ones that are not a picture in the line: an anchor
+        // with no place listed stands at the start
+        let inline_anchors: Vec<usize> = self.inline_slots().into_iter().filter_map(|s| self.anchor_of_slot(s)).collect();
+        let offs = std::mem::take(&mut self.anchor_offs);
+        let mut drop_at: Vec<usize> = Vec::new();
+        for (i, a) in self.anchors.iter().enumerate() {
+            if inline_anchors.contains(&i) {
+                continue;
+            }
+            let k = offs.get(a).copied().unwrap_or(0);
+            match f(k, true) {
+                Place::At(n) => {
+                    if n > 0 {
+                        self.anchor_offs.insert(a.clone(), n);
+                    }
+                }
+                Place::Remove => drop_at.push(i),
+            }
+        }
+        for i in drop_at.into_iter().rev() {
+            let gone = self.anchors.remove(i);
+            self.images.retain(|im| im.shape.as_deref() != Some(gone.as_str()));
+        }
+        // The places of the drawings in the line are the places of their pictures
+        for (i, a) in self.anchors.iter().enumerate() {
+            if inline_anchors.contains(&i) {
+                if let Some(k) = offs.get(a) {
+                    self.anchor_offs.insert(a.clone(), *k);
+                }
+            }
+        }
+    }
+
+    /// Adds what the paragraph `other` holds (already put at its new places) after what this one
+    /// holds: the pictures, the drawings, the comments that this one has not got, the swapped
+    /// pictures, and the end of a section
+    pub(crate) fn attach_join(&mut self, other: Paragraph) {
+        self.images.extend(other.images);
+        self.images_new.extend(other.images_new);
+        for a in other.anchors {
+            if let Some(k) = other.anchor_offs.get(&a) {
+                self.anchor_offs.insert(a.clone(), *k);
+            }
+            self.anchors.push(a);
+        }
+        for c in other.comments {
+            if !self.comments.iter().any(|d| d.author == c.author && d.text == c.text && d.date == c.date) {
+                self.comments.push(c);
+            }
+        }
+        for sw in other.picture_swaps {
+            if !self.picture_swaps.iter().any(|(r, _)| *r == sw.0) {
+                self.picture_swaps.push(sw);
+            }
+        }
+        if self.sect.is_none() {
+            self.sect = other.sect;
+        }
+    }
+}
+
 fn same_size(a: &InlineImage, b: &InlineImage) -> bool {
     (a.w_mm - b.w_mm).abs() < 0.01 && (a.h_mm - b.h_mm).abs() < 0.01
 }
@@ -1604,6 +1696,72 @@ mod tests {
         }
         assert_eq!(f.inline_to_anchor(0, WrapKind::Square), None);
         assert_eq!(f.inline_drawings().len(), 1);
+    }
+
+    fn para0(d: &Document) -> &Paragraph {
+        let Block::Para(p) = &d.blocks[0] else { panic!() };
+        p
+    }
+
+    /// Typing before a picture in the line moves it with its text, as Euro-Office does
+    #[test]
+    fn a_picture_in_the_line_follows_text_typed_before_it() {
+        let mut d = with_inline_pictures();
+        d.splice_text(1, 1, "XY");
+        assert_eq!(para0(&d).images.iter().map(|i| i.off).collect::<Vec<_>>(), vec![5, 9]);
+        // text typed right at the place of a picture stays before it
+        let mut d = with_inline_pictures();
+        d.splice_text(3, 3, "Q");
+        assert_eq!(para0(&d).images.iter().map(|i| i.off).collect::<Vec<_>>(), vec![3, 8]);
+    }
+
+    /// Deleting the text around a picture in the line takes the picture with it; text before
+    /// or after the selection leaves it
+    #[test]
+    fn deleting_over_a_picture_in_the_line_deletes_it_with_its_drawing() {
+        let mut d = with_inline_pictures();
+        d.splice_text(2, 5, "");
+        let p = para0(&d);
+        assert_eq!(p.images.len(), 1, "the picture at 3 was deleted");
+        assert_eq!(p.anchors.len(), 1);
+        assert_eq!(p.images[0].off, 4);
+        // a selection that ends where a picture stands leaves it
+        let mut d = with_inline_pictures();
+        d.splice_text(0, 3, "");
+        assert_eq!(para0(&d).images.iter().map(|i| i.off).collect::<Vec<_>>(), vec![0, 4]);
+    }
+
+    /// Taking the paragraph mark away keeps what the second paragraph held: its pictures at
+    /// their new places, its comments and the end of its section
+    #[test]
+    fn joining_two_paragraphs_keeps_what_the_second_one_holds() {
+        let mut d = with_inline_pictures();
+        let Block::Para(q) = &mut d.blocks[1] else { panic!() };
+        q.images.push(InlineImage { shape: None, bytes: std::sync::Arc::new(vec![1]), w_mm: 30.0, h_mm: 30.0, tex: None, src: None, off: 2, fill: None, parts: Vec::new(), valign: Default::default() });
+        q.anchors.push(inline_pic(1080000));
+        q.comments.push(crate::Comment { author: "a".into(), text: "t".into(), date: None, initials: None, range: Some((0, 3)), para_ids: Vec::new() });
+        q.sect = Some(Default::default());
+        // from the middle of "one two" to the second letter of "three"
+        d.splice_text(5, 10, "");
+        let p = para0(&d);
+        assert_eq!(p.text_len(), 5 + 3);
+        assert_eq!(p.images.iter().map(|i| i.off).collect::<Vec<_>>(), vec![3, 5], "the picture at 7 went with its text, the one of the second paragraph is at the join");
+        assert_eq!(p.anchors.len(), 2);
+        assert_eq!(p.comments.len(), 1);
+        assert!(p.sect.is_some(), "the end of the section stays");
+        assert_eq!(d.blocks.len(), 1);
+    }
+
+    /// Enter in the middle of a paragraph: what stands after the caret goes to the second half
+    #[test]
+    fn enter_moves_the_pictures_after_the_caret_to_the_second_paragraph() {
+        let mut d = with_inline_pictures();
+        d.splice_text(5, 5, "\n");
+        let p = para0(&d);
+        assert_eq!(p.images.iter().map(|i| i.off).collect::<Vec<_>>(), vec![3]);
+        let Block::Para(q) = &d.blocks[1] else { panic!() };
+        assert_eq!(q.images.iter().map(|i| i.off).collect::<Vec<_>>(), vec![2]);
+        assert_eq!(p.anchors.len() + q.anchors.len(), 2);
     }
 }
 

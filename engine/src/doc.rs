@@ -4,6 +4,7 @@
 
 
 
+use crate::anchor_edit::Place;
 use crate::bookmark::{BookmarkMark, TableMark};
 use crate::layout::{FOOTER_MM, HEADER_MM};
 /// 相互参照(docx の REF / PAGEREF フィールド)。**run 1つが1つの参照**で、
@@ -4988,6 +4989,38 @@ impl Document {
         if segs.len() == 1 {
             // 段落の増減なし(または段落の合流)。head + 差し込み + tail が1つに
             let mut p = head_para.clone();
+            // The pictures, the drawings and the comments of the paragraphs follow their
+            // text: what stands in the deleted text goes with it, what stands after it moves
+            // with the text, and what the tail paragraph holds is joined to this one
+            let (a, b, n) = (off_s, off_e, segs[0].len());
+            if ps == pe {
+                p.attach_retain(&|k, floating| {
+                    if k <= a {
+                        Place::At(k)
+                    } else if k < b {
+                        if floating { Place::At(a) } else { Place::Remove }
+                    } else {
+                        Place::At(k + n - (b - a))
+                    }
+                });
+            } else {
+                p.attach_retain(&|k, floating| match (k <= a, floating) {
+                    (true, _) => Place::At(k),
+                    (false, true) => Place::At(a),
+                    (false, false) => Place::Remove,
+                });
+                let mut back = tail_para.clone();
+                back.attach_retain(&|k, floating| {
+                    if k >= b {
+                        Place::At(k - b + a + n)
+                    } else if floating {
+                        Place::At(a + n)
+                    } else {
+                        Place::Remove
+                    }
+                });
+                p.attach_join(back);
+            }
             p.runs = head_runs;
             p.runs.push(ins_run(segs[0]));
             p.runs.extend(tail_runs);
@@ -5000,6 +5033,25 @@ impl Document {
             // The paragraph mark that ends the first half is a new one: the
             // tracked state of the mark stays with the second half
             first.rev.mark = Vec::new();
+            // What stands after the split goes to the second half (the break at the end of a
+            // section stays with it)
+            let (a, b) = (off_s, off_e);
+            if ps == pe {
+                first.sect = None;
+            }
+            first.attach_retain(&|k, floating| {
+                if k <= a {
+                    Place::At(k)
+                } else if k < b {
+                    if floating { Place::At(a) } else { Place::Remove }
+                } else if ps == pe {
+                    Place::Remove
+                } else if floating {
+                    Place::At(a)
+                } else {
+                    Place::Remove
+                }
+            });
             out.push(first);
             for seg in &segs[1..segs.len() - 1] {
                 let mut mid = head_para.clone();
@@ -5034,11 +5086,21 @@ impl Document {
                 None => ins_run(seg_last),
             }];
             last.runs.extend(tail_runs);
+            {
+                let base = seg_last.len();
+                last.attach_retain(&|k, floating| {
+                    let after = k >= b && (ps != pe || k > a);
+                    if after {
+                        Place::At(k - b + base)
+                    } else if floating && ps != pe {
+                        Place::At(base)
+                    } else {
+                        Place::Remove
+                    }
+                });
+            }
             if ps == pe {
-                // 1つの段落を割ったときは、控え(画像など)は前半にだけ残す
-                last.anchors = Vec::new();
-                last.images = Vec::new();
-                last.images_new = Vec::new();
+                // 1つの段落を割ったときは、控え(コメントなど)は前半にだけ残す
                 last.comments = Vec::new();
                 last.bookmarks = Vec::new();
                 last.fields = Vec::new();
