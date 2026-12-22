@@ -1608,6 +1608,20 @@ mod vertalign_tests {
         assert_eq!(got.highlight.as_deref(), Some("yellow"), "蛍光ペンが消えた");
     }
 
+    /// A highlight colour that is none of the 16 names of ST_HighlightColor (17.18.40) goes into the
+    /// run's own shading (17.3.2.32) and no `w:highlight` with a colour the schema refuses is written
+    #[test]
+    fn a_highlight_outside_the_sixteen_names_is_written_as_shading() {
+        let f = CharFormat { highlight: Some("FFAA00".into()), ..Default::default() };
+        let mut buf = Vec::new();
+        crate::write(&doc_with(f), std::io::Cursor::new(&mut buf)).unwrap();
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(&buf)).unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+        assert!(!xml.contains("w:highlight"), "{xml}");
+        assert!(xml.contains(r#"<w:shd w:val="clear" w:color="auto" w:fill="FFAA00"/>"#), "{xml}");
+    }
+
     #[test]
     fn subscript_round_trips_too() {
         let f = CharFormat { subscript: true, ..Default::default() };
