@@ -800,15 +800,13 @@ impl Sheet {
                 .filter(|c| key_cols.is_empty() || key_cols.contains(c))
                 .map(|c| {
                     cells.iter().find(|(cc, _)| *cc == c)
-                        .map(|(_, x)| x.value.display()).unwrap_or_default()
+                        .map(|(_, x)| crate::fmt::format_value(&x.value, x.fmt.number_format.as_deref(), false))
+                        .unwrap_or_default()
                 })
                 .collect();
-            // 空の行は重複と見なさない(表の中の空行は区切りとして使われる)
-            if key.iter().all(|s| s.is_empty()) {
-                keep.push(cells);
-                kept_rows.push((r - first) as usize);
-                continue;
-            }
+            // Euro-Office (WorksheetView.setRemoveDuplicates) compares the text the cells show
+            // (getValueWithFormat), exactly: case and spaces count, a number and a text that
+            // look alike are equal, and an empty row equals another empty row
             if seen.contains(&key) {
                 dropped += 1;
                 continue;

@@ -2813,6 +2813,8 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
     // sheetPr はシートの先頭、pageSetup は末尾なので、先にこちらが来ます
     let mut fit_to_page = false;
     let (mut in_v, mut in_f, mut in_is) = (false, false, false);
+    // Inside the <t> of an inline string: the blanks at its ends belong to the text
+    let mut in_t = false;
     let (mut v, mut f) = (String::new(), String::new());
     // Shared formulas (18.3.1.40): the master (`<f t="shared" ref=".." si="N">text</f>`) keeps the
     // text, the cells that share it have `<f t="shared" si="N"/>` and get the text moved by
@@ -2895,6 +2897,7 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                     }
                 }
                 b"is" => in_is = true,
+                b"t" if in_is => in_t = true,
                 b"mergeCell" => merge(&e, &mut sh),
                 // **全行の既定の高さ。** 書いてはいたが読んでいなかった
                 // (2026-08-10)。無い行はこれで描くので、落とすと行間が変わる
@@ -3119,8 +3122,11 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                 }
             }
             Ok(Event::Text(t)) if in_v || in_f || in_is => {
-                let s = t.unescape().unwrap_or_default();
-                if in_f { f.push_str(&s) } else { v.push_str(&s) }
+                // The blanks between the tags of <is> are no text
+                if !(in_is && !in_t) {
+                    let s = t.unescape().unwrap_or_default();
+                    if in_f { f.push_str(&s) } else { v.push_str(&s) }
+                }
             }
             Ok(Event::End(e)) => match local(e.name().as_ref()) {
                 b"oddHeader" | b"oddFooter" | b"evenHeader" | b"evenFooter"
@@ -3136,6 +3142,7 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                     }
                 }
                 b"is" => in_is = false,
+                b"t" => in_t = false,
                 b"c" => {
                     if let Some(p) = pos.take() {
                         if f.is_empty() {
@@ -3189,7 +3196,9 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                             }
                             "b" => Value::Bool(v.trim() == "1"),
                             "e" => Value::Error(v.trim().to_string()),
-                            "str" | "inlineStr" => Value::Text(xstring(v.trim())),
+                            "str" => Value::Text(xstring(v.trim())),
+                            // Blanks at the ends of an inline string stay (xml:space="preserve")
+                            "inlineStr" => Value::Text(xstring(&v)),
                             _ => match v.trim().parse::<f64>() {
                                 Ok(n) => Value::Number(n),
                                 Err(_) if v.trim().is_empty() => Value::Empty,
@@ -5187,6 +5196,16 @@ mod rich_tests {
         assert_eq!(r[1].font.as_deref(), Some("Century"));
         assert_eq!(r[1].bold, Some(true));
         assert_eq!(r[1].text, "Taxable volume");
+    }
+
+    /// The blanks at the ends of an inline string are part of the text (xml:space="preserve")
+    #[test]
+    fn an_inline_string_keeps_its_trailing_blank() {
+        let xml = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is> <t xml:space="preserve">x </t> </is></c></row></sheetData></worksheet>"#;
+        let mut rep = super::Report::default();
+        let sh = super::super::read::parse_sheet(xml, &[], &[], &[], &[], "s", &mut rep);
+        let v = &sh.get(book::Pos::new(0, 0)).unwrap().value;
+        assert_eq!(v.display(), "x ");
     }
 
     /// シートの中に直に書かれた飾り(`<is>`)も、字で引ける形で解ける

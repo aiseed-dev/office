@@ -454,6 +454,21 @@ mod rowcol_tests {
     }
 
     #[test]
+    fn duplicates_compare_the_shown_text_as_euro_office_does() {
+        let mut s = Sheet { name: "s".into(), ..Default::default() };
+        let rows = ["x", "X", "y", "x", "x ", "1", "1", "", ""];
+        for (r, x) in rows.iter().enumerate() {
+            s.set(Pos { row: r as u32, col: 0 }, Cell::input(x));
+        }
+        // the text "1" next to the number 1
+        s.set(Pos { row: 5, col: 0 }, Cell { value: Value::Number(1.0), ..Default::default() });
+        s.set(Pos { row: 6, col: 0 }, Cell { value: Value::Text("1".into()), ..Default::default() });
+        let n = s.remove_duplicates_in_range(Pos { row: 0, col: 0 }, Pos { row: 8, col: 0 }, false, &[]);
+        // the second x, the text 1 and the second empty row go; "x " stays
+        assert_eq!(n, 3);
+    }
+
+    #[test]
     fn an_empty_sheet_does_not_panic() {
         let mut s = Sheet { name: "空".into(), ..Default::default() };
         s.insert_row(0);
