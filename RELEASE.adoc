@@ -25,6 +25,12 @@ These changes are in the source and come out in the next version.
 * Typing a number into a cell that is formatted as a percent gives that percent: 5 gives 5%, not 500%. The percent sign appears after the first digit, as in Euro-Office.
 * A number format on a cell no longer writes a second `numFmts` element into a file whose styles have an empty `<numFmts count="0"/>` (as openpyxl writes it); Excel may ask to repair such a file. Opening and saving without an edit still changes no byte.
 * Format buttons refresh the formula bar (a percent on 4 left "4" there, and the next commit wrote 4% back). Right-to-left sheet, Protect range, Read-only recommended and the colour schemes are undone with one Undo. Shift+F9 (recalculate this sheet) no longer turns formulas that read another sheet into #REF!.
+* A cut and paste now points every reference at the new place: formulas of other sheets, a cut into another sheet, defined names, chart ranges, and the conditional formats and data validations that lie in the block. Remove Duplicates keeps the formulas of the rows that move up right, a sort leaves the rows a filter hides where they are, and the filter button and Clear filter are in the undo record.
+* Bold, italic, underline, strikethrough, wrap and the alignments follow the first cell of the selection, so mixed cells end up alike after one press. Pressing an alignment twice gives it back.
+* Larger and smaller font count from the book's default size, the size box takes a typed size from 1 to 300 (Ctrl+A selects only the box), and a row grows at once with larger text, wrap or rotation.
+* Format as Table writes the style you pick (one Undo also removes its filter), the filter button takes the table connected to the cell, Clear filter keeps the filter, and Clear All also removes links and comments.
+* Copy Style paints a dragged range with the pattern of the source range, merged cells are formatted whole and show all four borders, the main buttons of Merge, Borders and Currency act at once, and typing with a whole column or row selected goes to its first cell.
+* A merge that would lose values asks first, as Euro-Office does: when two or more cells hold a value (for Merge Across, two or more in a row), Yes merges and No or Esc changes nothing. Python and the socket API merge as before.
 
 = aiseed office 0.1.0-alpha.19 and officework 0.18.0
 
