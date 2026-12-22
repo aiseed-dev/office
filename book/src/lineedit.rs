@@ -44,6 +44,206 @@ impl LineEdit<'_> {
     }
 }
 
+/// One insertion or deletion of cells: the cells of `band` (the selection) go in or out, and the
+/// cells after them in the row (`horizontal`) or in the column move along. The ranges of the
+/// workbook follow as `Range.isIntersectForShift` and `Range.forShift` of Euro-Office (sdkjs
+/// cell/utils/utils.js) have them: a range that lies in the columns of the band (the rows, for
+/// a shift to the right) and reaches it grows or moves, one that holds only a part of what moves
+/// is left as it is, and one that lies in the cells taken out is gone.
+#[derive(Clone, Copy)]
+pub struct CellShift {
+    pub band: (Pos, Pos),
+    /// The cells move right (insert) or left (delete) instead of down or up
+    pub horizontal: bool,
+    pub insert: bool,
+}
+
+/// (first row, first column, last row, last column)
+type Rc = (i64, i64, i64, i64);
+
+const MAX_ROW: i64 = 1_048_575;
+const MAX_COL: i64 = 16_383;
+
+fn rc(a: Pos, b: Pos) -> Rc {
+    (a.row.min(b.row) as i64, a.col.min(b.col) as i64, a.row.max(b.row) as i64, a.col.max(b.col) as i64)
+}
+
+fn pos_pair(r: Rc) -> (Pos, Pos) {
+    (Pos::new(r.0 as u32, r.1 as u32), Pos::new(r.2 as u32, r.3 as u32))
+}
+
+impl CellShift {
+    /// The band and the signed width (or height) of the move
+    fn parts(&self) -> (Rc, i64) {
+        let b = rc(self.band.0, self.band.1);
+        let d = if self.horizontal { b.3 - b.1 + 1 } else { b.2 - b.0 + 1 };
+        (b, if self.insert { d } else { -d })
+    }
+
+    /// `band.isIntersectForShift(r, offset)`
+    fn reaches(&self, r: Rc) -> bool {
+        let (b, off) = self.parts();
+        let del = off < 0;
+        if self.horizontal {
+            if b.0 <= r.0 && r.2 <= b.2 && b.1 <= r.3 {
+                return true;
+            } else if del && b.1 <= r.1 && r.3 <= b.3 {
+                let top_in = b.0 <= r.0 && r.0 <= b.2;
+                let bottom_in = b.0 <= r.2 && r.2 <= b.2;
+                return top_in || bottom_in;
+            }
+        } else if b.1 <= r.1 && r.3 <= b.3 && b.0 <= r.2 {
+            return true;
+        } else if del && b.0 <= r.0 && r.2 <= b.2 {
+            let left_in = b.1 <= r.1 && r.1 <= b.3;
+            let right_in = b.1 <= r.3 && r.3 <= b.3;
+            return left_in || right_in;
+        }
+        false
+    }
+
+    /// `r.forShift(band, offset)`: the range moved, None when it is gone
+    fn for_shift(&self, mut r: Rc) -> Option<Rc> {
+        let (b, off) = self.parts();
+        let del = off < 0;
+        let mut keep = true;
+        if self.horizontal {
+            if del {
+                if r.1 < b.1 {
+                    r.3 += if r.3 <= b.3 { -(r.3 - b.1 + 1) } else { off };
+                } else if r.1 <= b.3 {
+                    if r.3 <= b.3 {
+                        let top_in = b.0 <= r.0 && r.0 <= b.2;
+                        let bottom_in = b.0 <= r.2 && r.2 <= b.2;
+                        if top_in && bottom_in {
+                            keep = false;
+                        } else if top_in {
+                            r.0 += b.2 - r.0 + 1;
+                        } else if bottom_in {
+                            r.2 += b.0 - r.2 - 1;
+                        }
+                    } else {
+                        r.1 += b.1 - r.1;
+                        r.3 += off;
+                    }
+                } else {
+                    r.1 += off;
+                    r.3 += off;
+                }
+            } else if r.1 < b.1 {
+                r.3 += off;
+            } else if r.1 + off <= MAX_COL {
+                r.1 += off;
+                r.3 += off;
+            } else {
+                keep = false;
+            }
+        } else if del {
+            if r.0 < b.0 {
+                r.2 += if r.2 <= b.2 { -(r.2 - b.0 + 1) } else { off };
+            } else if r.0 <= b.2 {
+                if r.2 <= b.2 {
+                    let left_in = b.1 <= r.1 && r.1 <= b.3;
+                    let right_in = b.1 <= r.3 && r.3 <= b.3;
+                    if left_in && right_in {
+                        keep = false;
+                    } else if left_in {
+                        r.1 += b.3 - r.1 + 1;
+                    } else if right_in {
+                        r.3 += b.1 - r.3 - 1;
+                    }
+                } else {
+                    r.0 += b.0 - r.0;
+                    r.2 += off;
+                }
+            } else {
+                r.0 += off;
+                r.2 += off;
+            }
+        } else if r.0 < b.0 {
+            r.2 += off;
+        } else if r.0 + off <= MAX_ROW {
+            r.0 += off;
+            r.2 += off;
+        } else {
+            keep = false;
+        }
+        r.2 = r.2.min(MAX_ROW);
+        r.3 = r.3.min(MAX_COL);
+        (keep && r.2 >= r.0 && r.3 >= r.1 && r.0 >= 0 && r.1 >= 0).then_some(r)
+    }
+
+    /// Where a reference in a formula, a defined name or a print area stands after the shift:
+    /// moved by `forShift` when the band reaches it, else as it was. None: it is gone.
+    pub fn rect(&self, a: Pos, b: Pos) -> Option<(Pos, Pos)> {
+        let r = rc(a, b);
+        if !self.reaches(r) {
+            return Some((a, b));
+        }
+        self.for_shift(r).map(pos_pair)
+    }
+
+    /// Where a range of a conditional format or a data validation stands after the shift, in as
+    /// many ranges as it falls into (Euro-Office `CConditionalFormattingRule.setOffset` and
+    /// `CDataValidation.shift`): a range that lies in the cells taken out is gone, one that the
+    /// band reaches goes as `rect` says, and one that holds only a part of the cells that move
+    /// is cut in two: the part that moves goes with them, the rest stays.
+    pub fn split(&self, a: Pos, b: Pos) -> Vec<(Pos, Pos)> {
+        let (band, off) = self.parts();
+        let r = rc(a, b);
+        if off < 0 && band.0 <= r.0 && r.2 <= band.2 && band.1 <= r.1 && r.3 <= band.3 {
+            return Vec::new();
+        }
+        if self.reaches(r) {
+            return self.for_shift(r).map(|x| vec![pos_pair(x)]).unwrap_or_default();
+        }
+        // The part of the range in the cells that move along
+        let tail: Rc = if self.horizontal { (band.0, band.1, band.2, MAX_COL) } else { (band.0, band.1, MAX_ROW, band.3) };
+        let (i0, i1, i2, i3) = (r.0.max(tail.0), r.1.max(tail.1), r.2.min(tail.2), r.3.min(tail.3));
+        if i0 > i2 || i1 > i3 {
+            return vec![(a, b)];
+        }
+        let mut out: Vec<Rc> = Vec::new();
+        // What of the range is not in that part: above, left, right, below
+        if r.0 < i0 {
+            out.push((r.0, r.1, i0 - 1, r.3));
+        }
+        if r.1 < i1 {
+            out.push((i0, r.1, i2, i1 - 1));
+        }
+        if r.3 > i3 {
+            out.push((i0, i3 + 1, i2, r.3));
+        }
+        if r.2 > i2 {
+            out.push((i2 + 1, r.1, r.2, r.3));
+        }
+        // The part that moves; the cells taken out are not in it any more
+        let mut mv = (i0, i1, i2, i3);
+        if off < 0 {
+            if self.horizontal {
+                mv.1 = mv.1.max(band.3 + 1);
+            } else {
+                mv.0 = mv.0.max(band.2 + 1);
+            }
+        }
+        if mv.0 <= mv.2 && mv.1 <= mv.3 {
+            if self.horizontal {
+                mv.1 += off;
+                mv.3 += off;
+            } else {
+                mv.0 += off;
+                mv.2 += off;
+            }
+            mv.2 = mv.2.min(MAX_ROW);
+            mv.3 = mv.3.min(MAX_COL);
+            if mv.0 <= mv.2 && mv.1 <= mv.3 {
+                out.insert(0, mv);
+            }
+        }
+        out.into_iter().map(pos_pair).collect()
+    }
+}
+
 fn col_letters(c: u32) -> String {
     let a1 = Pos::new(0, c).a1();
     a1.trim_end_matches(|ch: char| ch.is_ascii_digit()).to_string()
@@ -294,7 +494,7 @@ impl Book {
     pub fn retarget_line_edit(&mut self, si: usize, at: u32, delta: i64, is_row: bool) {
         let Some(name) = self.sheets.get(si).map(|s| s.name.clone()) else { return };
         let edit = LineEdit { sheet: &name, at, delta, is_row };
-        self.rewrite_all_refs(si, &|f, own| shift_line_refs_in(f, own, &edit), &|a, b| edit.rect(a, b), &|a, b| edit.rect(a, b));
+        self.rewrite_all_refs(si, &|f, own| shift_line_refs_in(f, own, &edit), &|a, b| edit.rect(a, b).into_iter().collect(), &|a, b| edit.rect(a, b));
     }
 
     /// Every formula text of the workbook through `go` (the text and the sheet it is in), the
@@ -303,7 +503,7 @@ impl Book {
         &mut self,
         si: usize,
         go: &dyn Fn(&str, &str) -> Option<String>,
-        ranges: &dyn Fn(Pos, Pos) -> Option<(Pos, Pos)>,
+        ranges: &dyn Fn(Pos, Pos) -> Vec<(Pos, Pos)>,
         pivot_area: &dyn Fn(Pos, Pos) -> Option<(Pos, Pos)>,
     ) {
         let owns: Vec<String> = self.sheets.iter().map(|s| s.name.clone()).collect();
@@ -312,22 +512,36 @@ impl Book {
             let go = |f: &str| go(f, own);
             rewrite_sheet_formulas(s, &go);
             if k == si {
-                s.cond.retain_mut(|r| match ranges(r.range.0, r.range.1) {
-                    Some(q) => {
+                // A rule whose range falls into several keeps its place for the first piece; the
+                // others follow it as copies of the rule
+                let mut cond = Vec::with_capacity(s.cond.len());
+                for r in std::mem::take(&mut s.cond) {
+                    for q in ranges(r.range.0, r.range.1) {
+                        let mut r = r.clone();
                         r.range = q;
-                        true
+                        cond.push(r);
                     }
-                    None => false,
-                });
-                s.validations.retain_mut(|v| match ranges(v.range.0, v.range.1) {
-                    Some(q) => {
+                }
+                s.cond = cond;
+                let mut vals = Vec::with_capacity(s.validations.len());
+                for v in std::mem::take(&mut s.validations) {
+                    for q in ranges(v.range.0, v.range.1) {
+                        let mut v = v.clone();
                         v.range = q;
-                        true
+                        vals.push(v);
                     }
-                    None => false,
-                });
+                }
+                s.validations = vals;
                 let extra = std::mem::take(&mut s.dv_extra);
-                s.dv_extra = extra.into_iter().filter_map(|((a, b), v)| ranges(a, b).map(|q| (q, v))).collect();
+                s.dv_extra = extra
+                    .into_iter()
+                    .flat_map(|((a, b), v)| ranges(a, b).into_iter().map(move |q| (q, v.clone())))
+                    .collect();
+                // The print areas are names of the sheet, so they move as a reference does
+                s.print_areas = std::mem::take(&mut s.print_areas)
+                    .into_iter()
+                    .filter_map(|(a, b)| pivot_area(a, b))
+                    .collect();
             }
         }
         for raw in &mut self.names_raw {
@@ -395,48 +609,23 @@ impl Book {
     /// Inserts cells (shifting the cells of the band right or down), with every reference that
     /// follows them, in all the sheets
     pub fn insert_cells_at(&mut self, si: usize, a: Pos, b: Pos, right: bool) -> Result<usize, String> {
+        let shift = CellShift { band: (a, b), horizontal: right, insert: true };
         let n = self.sheets.get_mut(si).ok_or("no such sheet")?.insert_cells_keep_refs(a, b, right)?;
-        let in_band = move |p: Pos| {
-            if right {
-                (a.row..=b.row).contains(&p.row) && p.col >= a.col
-            } else {
-                (a.col..=b.col).contains(&p.col) && p.row >= a.row
-            }
-        };
-        let d = if right { b.col - a.col + 1 } else { b.row - a.row + 1 };
-        let map = move |p: Pos| {
-            Some(if !in_band(p) { p } else if right { Pos::new(p.row, p.col + d) } else { Pos::new(p.row + d, p.col) })
-        };
-        self.rewrite_cell_refs(si, &map);
+        self.rewrite_cell_refs(si, &shift);
         Ok(n)
     }
 
     /// Deletes cells (the cells of the band close up), with every reference that follows them
     pub fn delete_cells_at(&mut self, si: usize, a: Pos, b: Pos, left: bool) -> Result<usize, String> {
+        let shift = CellShift { band: (a, b), horizontal: left, insert: false };
         let n = self.sheets.get_mut(si).ok_or("no such sheet")?.delete_cells_keep_refs(a, b, left)?;
-        let d = if left { b.col - a.col + 1 } else { b.row - a.row + 1 };
-        let map = move |p: Pos| {
-            let in_range = (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col);
-            let beyond = if left {
-                (a.row..=b.row).contains(&p.row) && p.col > b.col
-            } else {
-                (a.col..=b.col).contains(&p.col) && p.row > b.row
-            };
-            if in_range {
-                None
-            } else if beyond {
-                Some(if left { Pos::new(p.row, p.col - d) } else { Pos::new(p.row - d, p.col) })
-            } else {
-                Some(p)
-            }
-        };
-        self.rewrite_cell_refs(si, &map);
+        self.rewrite_cell_refs(si, &shift);
         Ok(n)
     }
 
-    fn rewrite_cell_refs(&mut self, si: usize, map: &dyn Fn(Pos) -> Option<Pos>) {
+    fn rewrite_cell_refs(&mut self, si: usize, shift: &CellShift) {
         let Some(name) = self.sheets.get(si).map(|s| s.name.clone()) else { return };
-        let rect = |a: Pos, b: Pos| Some((map(a)?, map(b)?));
-        self.rewrite_all_refs(si, &|f, own| rewrite_refs_in(f, own, &name, &rect, None), &|a, b| Some((a, b)), &rect);
+        let rect = |a: Pos, b: Pos| shift.rect(a, b);
+        self.rewrite_all_refs(si, &|f, own| rewrite_refs_in(f, own, &name, &rect, None), &|a, b| shift.split(a, b), &rect);
     }
 }

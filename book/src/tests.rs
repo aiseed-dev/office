@@ -2175,6 +2175,87 @@ mod line_edit_tests {
         b.delete_cells_at(0, at(2, 0), at(2, 0), false).unwrap();
         assert_eq!(f(&b, 1, at(0, 0)), "S1!A1+S1!A5+SUM(S1!A1:A5)+D5");
     }
+
+    fn rect(a: (u32, u32), z: (u32, u32)) -> (Pos, Pos) {
+        (at(a.0, a.1), at(z.0, z.1))
+    }
+
+    fn rules(b: &Book) -> (Vec<(Pos, Pos)>, Vec<(Pos, Pos)>) {
+        let s = &b.sheets[0];
+        (s.cond.iter().map(|r| r.range).collect(), s.validations.iter().map(|v| v.range).collect())
+    }
+
+    fn with_ranges(rs: &[((u32, u32), (u32, u32))]) -> Book {
+        let mut b = two_sheets();
+        for (a, z) in rs {
+            b.sheets[0].cond.push(CondRule {
+                range: rect(*a, *z),
+                kind: CondKind::Cmp(CondOp::Gt, 1.0),
+                look: CondLook::default(),
+            });
+            b.sheets[0].validations.push(Validation::list(rect(*a, *z), "\"a,b\"".into()));
+        }
+        b
+    }
+
+    /// Euro-Office (`Range.isIntersectForShift`, `Range.forShift`, `CDataValidation.shift`):
+    /// ranges of the rules and of the print areas when cells go in or out
+    #[test]
+    fn cells_inserted_move_the_ranges_of_rules_and_print_areas() {
+        let mut b = with_ranges(&[((0, 0), (9, 0)), ((4, 0), (7, 0)), ((0, 0), (9, 1)), ((0, 2), (9, 2))]);
+        b.sheets[0].print_areas = vec![rect((0, 0), (9, 0)), rect((1, 1), (9, 4))];
+        // Insert A3 and shift down
+        b.insert_cells_at(0, at(2, 0), at(2, 0), false).unwrap();
+        let (cf, dv) = rules(&b);
+        assert_eq!(
+            cf,
+            vec![
+                rect((0, 0), (10, 0)),
+                rect((5, 0), (8, 0)),
+                rect((3, 0), (10, 0)),
+                rect((0, 0), (1, 1)),
+                rect((2, 1), (9, 1)),
+                rect((0, 2), (9, 2)),
+            ]
+        );
+        assert_eq!(cf, dv);
+        // The print area in the column grows; the one that holds other columns stays
+        assert_eq!(b.sheets[0].print_areas, vec![rect((0, 0), (10, 0)), rect((1, 1), (9, 4))]);
+        // Delete A3 and shift up: back, the part that moved goes back with its cells
+        b.delete_cells_at(0, at(2, 0), at(2, 0), false).unwrap();
+        let (cf, _) = rules(&b);
+        assert_eq!(cf[0], rect((0, 0), (9, 0)));
+        assert_eq!(cf[1], rect((4, 0), (7, 0)));
+        assert_eq!(b.sheets[0].print_areas, vec![rect((0, 0), (9, 0)), rect((1, 1), (9, 4))]);
+    }
+
+    #[test]
+    fn cells_deleted_cut_or_drop_the_ranges_of_rules() {
+        let mut b = with_ranges(&[((2, 0), (3, 0)), ((2, 0), (6, 0)), ((0, 0), (5, 0)), ((0, 1), (5, 1))]);
+        // Delete A3:A4 and shift up: the first lies in them and goes, the second is cut at its
+        // top, the third at its bottom
+        b.delete_cells_at(0, at(2, 0), at(3, 0), false).unwrap();
+        let (cf, dv) = rules(&b);
+        assert_eq!(cf, vec![rect((2, 0), (4, 0)), rect((0, 0), (3, 0)), rect((0, 1), (5, 1))]);
+        assert_eq!(cf, dv);
+        // To the left: B1:B6 and the cells to its right
+        let mut b = with_ranges(&[((0, 1), (5, 1)), ((0, 1), (5, 3)), ((0, 4), (2, 6))]);
+        b.delete_cells_at(0, at(0, 1), at(5, 1), true).unwrap();
+        let (cf, _) = rules(&b);
+        assert_eq!(cf, vec![rect((0, 1), (5, 2)), rect((0, 3), (2, 5))]);
+    }
+
+    #[test]
+    fn a_name_and_a_formula_follow_a_part_of_a_range_as_in_euro_office() {
+        let mut b = two_sheets();
+        put(&mut b, 0, at(0, 5), "SUM(B3:B5)+SUM(B4:C5)+SUM(A1:C5)");
+        b.sheets[0].names.push(DefinedName::new("rng", "$B$3:$B$5"));
+        // Delete B3:B3 and shift up: the first range loses its top cell, the second (it holds
+        // other columns) and the third stay
+        b.delete_cells_at(0, at(2, 1), at(2, 1), false).unwrap();
+        assert_eq!(f(&b, 0, at(0, 5)), "SUM(B3:B4)+SUM(B4:C5)+SUM(A1:C5)");
+        assert_eq!(b.sheets[0].names[0].range, "$B$3:$B$4");
+    }
 }
 
 #[cfg(test)]
