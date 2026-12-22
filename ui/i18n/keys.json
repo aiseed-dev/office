@@ -1004,22 +1004,6 @@
   "kind": "msg"
  },
  {
-  "key": "row_inserted_formula_references",
-  "kind": "msg"
- },
- {
-  "key": "row_deleted",
-  "kind": "msg"
- },
- {
-  "key": "column_inserted",
-  "kind": "msg"
- },
- {
-  "key": "column_deleted",
-  "kind": "msg"
- },
- {
   "key": "sorted_column_order",
   "kind": "msg"
  },
@@ -1076,10 +1060,6 @@
   "kind": "msg"
  },
  {
-  "key": "text_removed",
-  "kind": "msg"
- },
- {
   "key": "text_set_shape_goes",
   "kind": "msg"
  },
@@ -1125,10 +1105,6 @@
  },
  {
   "key": "top_left_bottom_right",
-  "kind": "msg"
- },
- {
-  "key": "table_resized_formatting_not",
   "kind": "msg"
  },
  {
@@ -1512,10 +1488,6 @@
   "kind": "msg"
  },
  {
-  "key": "press_grouped_row_data",
-  "kind": "msg"
- },
- {
   "key": "no_grouped_rows_selection",
   "kind": "msg"
  },
@@ -1549,10 +1521,6 @@
  },
  {
   "key": "row_just_below_occupied",
-  "kind": "msg"
- },
- {
-  "key": "select_cells_split_text",
   "kind": "msg"
  },
  {
@@ -1637,14 +1605,6 @@
  },
  {
   "key": "untitled_workbook",
-  "kind": "msg"
- },
- {
-  "key": "detail_shown_any_time",
-  "kind": "msg"
- },
- {
-  "key": "detail_collapsed_expands",
   "kind": "msg"
  },
  {
@@ -2660,10 +2620,6 @@
   "kind": "msg"
  },
  {
-  "key": "type_date_time_custom",
-  "kind": "msg"
- },
- {
   "key": "apply_changes_all_other",
   "kind": "msg"
  },
@@ -2965,10 +2921,6 @@
  },
  {
   "key": "images_loaded_file_cant",
-  "kind": "msg"
- },
- {
-  "key": "image_loaded_cant_delete",
   "kind": "msg"
  },
  {
@@ -4184,19 +4136,11 @@
   "kind": "msg"
  },
  {
-  "key": "columns_ctrl_z_undoes",
-  "kind": "msg"
- },
- {
   "key": "collapsed",
   "kind": "msg"
  },
  {
   "key": "expanded",
-  "kind": "msg"
- },
- {
-  "key": "rows_ctrl_z_undoes",
   "kind": "msg"
  },
  {
@@ -14125,6 +14069,10 @@
  },
  {
   "key": "cs_percent",
+  "kind": "msg"
+ },
+ {
+  "key": "table_part_cannot_move",
   "kind": "msg"
  }
 ]

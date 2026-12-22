@@ -1899,14 +1899,16 @@ impl Calc {
         self.checkpoint_book();
         let (a, b) = self.sel_rect();
         let si = self.active;
+        self.store_filter();
         let r = match id {
             "inscell-right" => self.book.insert_cells_at(si, a, b, true),
             "inscell-down" => self.book.insert_cells_at(si, a, b, false),
-            "delcell-left" => self.book.delete_cells_at(si, a, b, true),
-            _ => self.book.delete_cells_at(si, a, b, false),
+            "delcell-left" => self.book.delete_cells_with_tables(si, a, b, true),
+            _ => self.book.delete_cells_with_tables(si, a, b, false),
         };
         match r {
             Ok(n) => {
+                self.load_filter_with(false);
                 recalc_book(&mut self.book, self.active);
                 self.dirty = true;
                 self.anchor = None;
@@ -1916,7 +1918,7 @@ impl Calc {
             Err(e) => {
                 // 何も変えていないので、積んだ控えは戻す
                 self.undo_stack.pop();
-                self.status = e.into();
+                self.status = if e == "table-part" { ui::t!("table_part_cannot_move").into() } else { e.into() };
             }
         }
     }
@@ -1956,19 +1958,36 @@ impl Calc {
             (a.col..=b.col).rev().collect()
         };
         let n = at_rows.len();
+        // The filters live in the model while the lines move (the model moves the filters, the
+        // tables and what they keep); the screen takes them back afterwards
+        self.store_filter();
         if insert {
             // The lines come in at the first line of the selection, one after the other
             for _ in 0..n {
                 let at = if rows { a.row } else { a.col };
                 if rows { self.book.insert_row_at(si, at) } else { self.book.insert_col_at_with(si, at, &column_word()) }
-                self.shift_auto_filter(rows, at, true);
             }
         } else {
-            for at in at_rows {
-                if rows { self.book.remove_row_at(si, at) } else { self.book.remove_col_at(si, at) }
-                self.shift_auto_filter(rows, at, false);
+            // The lines go in runs (the rows a filter hides stay), the last run first
+            let mut runs: Vec<(u32, u32)> = Vec::new();
+            for at in at_rows.iter().rev().copied() {
+                match runs.last_mut() {
+                    Some(r) if r.1 + 1 == at => r.1 = at,
+                    _ => runs.push((at, at)),
+                }
+            }
+            // Refused as a whole, before anything changes (Euro-Office: "you cannot move a
+            // part of the table")
+            if let Some(e) = runs.iter().find_map(|(lo, hi)| self.book.can_remove_lines(si, *lo, *hi, rows).err()) {
+                self.undo_stack.pop();
+                self.status = if e == "table-part" { ui::t!("table_part_cannot_move").into() } else { e.into() };
+                return;
+            }
+            for (lo, hi) in runs.into_iter().rev() {
+                let _ = self.book.remove_lines_at(si, lo, hi, rows);
             }
         }
+        self.load_filter_with(false);
         self.sync_filter_hidden();
         recalc_book(&mut self.book, self.active);
         self.dirty = true;
@@ -2189,7 +2208,7 @@ impl Calc {
                 let p = self.cursor;
                 // The text the value list shows for the cell (a number with its format)
                 let v = crate::filtio::filter_text(self.shown_cell(p).as_deref(), self.book.date1904);
-                if self.auto_filter.is_none() {
+                if !self.focus_filter_at(p) {
                     self.run_cmd("setfilter", cx);
                 }
                 if self.auto_filter.is_none() {

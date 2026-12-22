@@ -599,6 +599,7 @@ impl Book {
         if let Some(s) = self.sheets.get_mut(si) {
             s.insert_row_keep_refs(at);
             s.inherit_line_format(at, true);
+            s.filters_follow_insert(at, true);
             s.insert_into_tables(at, true, "");
         }
     }
@@ -621,6 +622,7 @@ impl Book {
         if let Some(s) = self.sheets.get_mut(si) {
             s.insert_col_keep_refs(at);
             s.inherit_line_format(at, false);
+            s.filters_follow_insert(at, false);
             s.insert_into_tables(at, false, word);
         }
     }
@@ -657,7 +659,7 @@ impl Book {
 }
 
 /// The text of an element between `<open` ... `>` and `</close>` pairs, found one after the other
-fn map_tag(xml: &str, tag: &str, f: &mut dyn FnMut(&str) -> Option<String>) -> Option<String> {
+pub(crate) fn map_tag(xml: &str, tag: &str, f: &mut dyn FnMut(&str) -> Option<String>) -> Option<String> {
     let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
     let mut out = String::with_capacity(xml.len());
     let mut rest = xml;
@@ -672,11 +674,11 @@ fn map_tag(xml: &str, tag: &str, f: &mut dyn FnMut(&str) -> Option<String>) -> O
     Some(out)
 }
 
-fn unescape_xml(t: &str) -> String {
+pub(crate) fn unescape_xml(t: &str) -> String {
     t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
-fn escape_xml(t: &str) -> String {
+pub(crate) fn escape_xml(t: &str) -> String {
     t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 

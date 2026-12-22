@@ -519,6 +519,7 @@ impl Calc {
             split: None,
             split_view: Pos::new(0, 0),
             auto_filter: None,
+            more_filters: Vec::new(),
             large_kept: Vec::new(),
             filter_vals_cache: std::cell::RefCell::new(None),
             filter_file_rows: false,
@@ -1729,10 +1730,7 @@ impl Calc {
             // the data and the filter range follow to the end of the sheet, as they do in
             // Euro-Office and Excel (a slicer or filter hides nothing there).
             let (rows, _) = self.sheet().extent();
-            let last = match (&self.auto_filter, self.filter_active()) {
-                (Some(f), true) => f.range.1.row + 1,
-                _ => 0,
-            };
+            let last = if self.filter_active() { self.filters().map(|f| f.range.1.row + 1).max().unwrap_or(0) } else { 0 };
             let end = rows.max(last);
             let keeps = |r: u32| !hidden.contains(&r) && self.filter_keeps(r) && (r >= rows || self.slicer_keeps(r));
             let (f, s) = self.top_band().unwrap_or((0, 0));
@@ -3078,7 +3076,7 @@ impl Calc {
     /// data around the selection (one cell: the table it stands in, as Euro-Office takes it),
     /// and the heading is guessed from the first two rows.
     pub(crate) fn sort_target(&self) -> (Pos, Pos, bool) {
-        if let Some(f) = &self.auto_filter {
+        for f in self.filters() {
             let (a, b) = f.range;
             if (a.row..=b.row).contains(&self.cursor.row) && (a.col..=b.col).contains(&self.cursor.col) {
                 return (a, b, true);

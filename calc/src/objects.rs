@@ -718,7 +718,11 @@ impl Calc {
     /// 絞り込みに一致する行(見出し行 0 は常に入れる)。
     /// オートフィルタで残る行か。範囲の外と見出し行は常に残す
     pub(crate) fn filter_keeps(&self, r: u32) -> bool {
-        let Some(f) = &self.auto_filter else { return true };
+        // A row stays when every filter that holds it keeps it
+        self.filters().all(|f| self.one_filter_keeps(f, r))
+    }
+
+    fn one_filter_keeps(&self, f: &AutoFilter, r: u32) -> bool {
         let (a, b) = f.range;
         if r <= a.row || r > b.row {
             return true;
@@ -769,10 +773,12 @@ impl Calc {
             if self.is_large() {
                 // polars works out the rows; no cell is read
                 (set, kept) = self.large_filter_rows();
-            } else if let Some(f) = &self.auto_filter {
-                for r in (f.range.0.row + 1)..=f.range.1.row {
-                    if !self.filter_keeps(r) {
-                        set.insert(r);
+            } else {
+                for f in self.filters() {
+                    for r in (f.range.0.row + 1)..=f.range.1.row {
+                        if !self.filter_keeps(r) {
+                            set.insert(r);
+                        }
                     }
                 }
             }
@@ -812,7 +818,7 @@ impl Calc {
             self.large_kept.last().is_some_and(|r| *r >= start)
         } else {
             let (rows, _) = self.sheet().extent();
-            let last = self.auto_filter.as_ref().map(|f| f.range.1.row + 1).unwrap_or(0);
+            let last = self.filters().map(|f| f.range.1.row + 1).max().unwrap_or(0);
             (start..rows.max(last)).any(|r| self.filter_keeps(r))
         };
         if !any {
@@ -822,15 +828,16 @@ impl Calc {
 
     /// 絞り込みが実際に効いているか(どれかの列で値を隠している)
     pub(crate) fn filter_active(&self) -> bool {
-        self.auto_filter.as_ref().is_some_and(|f| !f.hide.is_empty() || !f.conds.is_empty())
+        self.filters().any(|f| !f.hide.is_empty() || !f.conds.is_empty())
     }
 
     /// 絞り込みの「n 行中 m 行を表示」(範囲のデータ行で数える)
     pub(crate) fn filter_counts(&self) -> Option<(u32, u32)> {
-        if !self.filter_active() {
+        let f = self.auto_filter.as_ref()?;
+        if f.hide.is_empty() && f.conds.is_empty() {
             return None;
         }
-        let (a, b) = self.auto_filter.as_ref()?.range;
+        let (a, b) = f.range;
         let total = b.row - a.row;
         if self.is_large() {
             // The hidden rows are all inside the table: no pass over the rows at every redraw
@@ -1185,15 +1192,20 @@ impl Calc {
         let t = &self.book.sheets[self.active].tables[i];
         let (on, a, b) = (t.filter, t.a, t.b);
         let last = if t.totals && b.row > a.row { b.row - 1 } else { b.row };
+        // The other filters stay: each table has its own buttons and criteria
         if on {
-            self.auto_filter = Some(AutoFilter {
-                range: (a, Pos::new(last, b.col)),
-                hide: Default::default(),
-                conds: Default::default(),
-            });
+            let range = (a, Pos::new(last, b.col));
+            if let Some(f) = self.auto_filter.as_mut().filter(|f| f.range.0 == a) {
+                f.range = range;
+            } else if let Some(f) = self.more_filters.iter_mut().find(|f| f.range.0 == a) {
+                f.range = range;
+            } else {
+                self.add_filter(AutoFilter { range, hide: Default::default(), conds: Default::default() });
+            }
         } else if self.auto_filter.as_ref().is_some_and(|f| f.range.0 == a) {
-            self.auto_filter = None;
-            self.filter_panel = None;
+            self.drop_focused_filter();
+        } else {
+            self.more_filters.retain(|f| f.range.0 != a);
         }
         self.sync_filter_hidden();
     }

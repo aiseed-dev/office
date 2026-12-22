@@ -160,8 +160,8 @@ impl Calc {
     pub(crate) fn open_create_table(&mut self, name: &str) {
         self.select_current_region();
         let (a, b) = self.sel_rect();
-        let (a, b) = match &self.auto_filter {
-            Some(f) if f.range.0.row <= a.row && f.range.0.col <= a.col && f.range.1.row >= b.row && f.range.1.col >= b.col => f.range,
+        let (a, b) = match self.filters().find(|f| f.range.0.row <= a.row && f.range.0.col <= a.col && f.range.1.row >= b.row && f.range.1.col >= b.col) {
+            Some(f) => f.range,
             _ => (a, b),
         };
         let title = self.sheet().first_row_is_title(a, b);
@@ -183,7 +183,8 @@ impl Calc {
             reopen(self, d, eds);
             return;
         };
-        let filter = self.auto_filter.as_ref().map(|f| f.range);
+        // The AutoFilter of the sheet (a table has its own filter, which is a table)
+        let filter = self.book.sheets[self.active].filter.as_ref().map(|f| (f.a, f.b));
         if self.sheet().table_range_conflict(a, b, filter) {
             self.warn(ui::t!("tbl_err_range"));
             reopen(self, d, eds);
@@ -229,9 +230,11 @@ impl Calc {
         let prefix = ui::t!("table_word");
         let name = (1..).map(|i| format!("{prefix}{i}")).find(|n| !used.contains(&n.to_lowercase())).expect("endless");
         // A filter that the table covers is the table's own now
-        if self.auto_filter.as_ref().is_some_and(|f| f.range.0.row >= a.row && f.range.1.row <= b.row && f.range.0.col >= a.col && f.range.1.col <= b.col) {
-            self.auto_filter = None;
+        let covered = |f: &AutoFilter| f.range.0.row >= a.row && f.range.1.row <= b.row && f.range.0.col >= a.col && f.range.1.col <= b.col;
+        if self.auto_filter.as_ref().is_some_and(covered) {
+            self.drop_focused_filter();
         }
+        self.more_filters.retain(|f| !covered(f));
         a.row = a.row.min(b.row);
         self.book.sheets[si].tables.push(book::TableDef {
             name,

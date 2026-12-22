@@ -127,6 +127,8 @@ mod select_tests;
 #[cfg(test)]
 mod linefmt_tests;
 #[cfg(test)]
+mod tabledel_tests;
+#[cfg(test)]
 mod objects_saved_tests;
 mod richedit;
 
@@ -645,6 +647,11 @@ pub struct Calc {
     /// 変わらず、閉じれば消える。範囲の1行目が見出しで、列ごとに
     /// 「隠す値」を持つ(map に無い列は素通し)
     auto_filter: Option<AutoFilter>,
+    /// The other filters of the sheet shown (the sheet's AutoFilter and the filters of the tables
+    /// are all on at once, as in Euro-Office). `auto_filter` is the one that is worked on: the
+    /// one whose button was pressed last or that holds the cursor; `focus_filter_at` and
+    /// `focus_filter_idx` swap it with one of these
+    more_filters: Vec<AutoFilter>,
     /// The rows that a filter on a large table keeps (the header row 0 and the data rows),
     /// in order. The grid scrolls over this list, so that it never walks all the rows of the
     /// table. Worked out with the hidden rows by `sync_filter_hidden`; empty when the shown

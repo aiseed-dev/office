@@ -3537,5 +3537,6 @@
  "cs_heading_3": "Cabeçalho 3",
  "cs_heading_4": "Cabeçalho 4",
  "cs_currency": "Moeda",
- "cs_percent": "Por cento"
+ "cs_percent": "Por cento",
+ "table_part_cannot_move": "A operação não pode ser feita para as células selecionadas, uma vez que você não pode mover uma parte da tabela. Selecione outra faixa de dados de modo que toda a tabela seja deslocada e tente novamente."
 }

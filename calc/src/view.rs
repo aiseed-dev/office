@@ -2284,10 +2284,9 @@ impl Render for Calc {
             let rh = self.row_px(r);
             let row_on = (hl_a.row..=hl_b.row).contains(&r) || r == self.cursor.row;
             // 絞り込みで残った行の番号は青(Excel の作法 — 絞り込み中と一目で分かる)
-            let filtered_blue = self.filter_active()
-                && self.auto_filter.as_ref().is_some_and(|f| {
-                    r > f.range.0.row && r <= f.range.1.row
-                });
+            let filtered_blue = self.filters().any(|f| {
+                (!f.hide.is_empty() || !f.conds.is_empty()) && r > f.range.0.row && r <= f.range.1.row
+            });
             let mut row = div().flex().flex_row().flex_none()
                 .children((og_w > 0.0).then(|| self.outline_row_cell(r, rh, &og_rows, th_head, chrome.cell_title_border, og_line, cx)))
                 .children(self.show_headers.then(|| div().flex_none().w(px(self.head_w_full())).h(px(rh))
@@ -2863,6 +2862,43 @@ impl Render for Calc {
         // The window and its submenu are drawn after the pictures and shapes, so that they
         // are not covered (they go in at `.children(filter_overlay)` below)
         let mut filter_overlay: Vec<gpui::AnyElement> = Vec::new();
+        // The buttons of the other filters of the sheet; pressing one makes its filter the one
+        // that is worked on
+        for (k, f) in self.more_filters.iter().enumerate() {
+            grid = grid.relative();
+            let (a, b) = f.range;
+            let hrh = self.row_px(a.row);
+            for c in a.col..=b.col {
+                let Some((x, y)) = self.cell_origin_px(Pos::new(a.row, c)) else { continue };
+                let w = self.col_px(c);
+                if w < 24.0 {
+                    continue;
+                }
+                let on = f.hide.contains_key(&c);
+                grid = grid.child(
+                    div().id(SharedString::from(format!("flt{k}x{c}")))
+                        .absolute()
+                        .left(px(x + w - 16.0))
+                        .top(px(y + (hrh - 15.0).max(0.0) / 2.0))
+                        .w(px(15.0)).h(px(15.0))
+                        .flex().items_center().justify_center()
+                        .text_size(px(us * 6.0))
+                        .cursor_pointer()
+                        .bg(if on { chrome.primary } else { gpui::rgb(0xFFFFFF).into() })
+                        .border_1()
+                        .border_color(if on { chrome.primary } else { gpui::rgb(0xC4C4C4).into() })
+                        .text_color(if on { gpui::rgb(0xFFFFFF) } else { gpui::rgb(0x666666).into() })
+                        .child("▼")
+                        .on_mouse_down(gpui::MouseButton::Left, cx.listener(
+                            move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.focus_filter_idx(k);
+                                this.toggle_filter_panel(c);
+                                cx.notify();
+                            })),
+                );
+            }
+        }
         if let Some(f) = &self.auto_filter {
             grid = grid.relative();
             let (a, b) = f.range;

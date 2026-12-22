@@ -1497,10 +1497,20 @@ impl Calc {
                 // One Undo step brings the filter (and the rows it hid) back
                 self.commit();
                 self.store_filter();
-                if self.auto_filter.is_some() {
+                // The filter of the sheet that holds the cursor goes; on a table the button
+                // switches the table's own filter buttons off
+                let at = self.cursor;
+                let own = self.focus_filter_at(at)
+                    && self.auto_filter.as_ref().is_some_and(|f| !self.book.sheets[self.active].tables.iter().any(|t| t.filter && t.a == f.range.0));
+                if own {
                     self.checkpoint();
-                    self.auto_filter = None;
-                    self.filter_panel = None;
+                    self.drop_focused_filter();
+                    self.status = ui::t!("filter_range_removed").into();
+                } else if let Some(i) = self.auto_filter.as_ref().and_then(|f| self.book.sheets[self.active].tables.iter().position(|t| t.filter && t.a == f.range.0)).filter(|_| self.auto_filter.is_some() && self.cursor_in_focused_filter()) {
+                    // On a table the button switches the table's own filter buttons off
+                    self.checkpoint();
+                    self.book.sheets[self.active].tables[i].filter = false;
+                    self.apply_table_filter(i);
                     self.status = ui::t!("filter_range_removed").into();
                 } else {
                     // The filter of a large table covers the whole table, whatever is selected
@@ -1523,7 +1533,19 @@ impl Calc {
                         return;
                     }
                     self.checkpoint();
-                    self.auto_filter = Some(AutoFilter { range: (a, b), hide: Default::default(), conds: Default::default() });
+                    // A sheet has one AutoFilter of its own: a new one takes the place of the old
+                    let old = self.book.sheets[self.active].filter.as_ref().map(|f| f.a);
+                    if let Some(o) = old {
+                        let tables = self.book.sheets[self.active].tables.clone();
+                        let is_own = |f: &AutoFilter| f.range.0 == o && !tables.iter().any(|t| t.filter && t.a == o);
+                        if self.auto_filter.as_ref().is_some_and(is_own) {
+                            self.drop_focused_filter();
+                        }
+                        self.more_filters.retain(|f| !is_own(f));
+                    }
+                    let f = AutoFilter { range: (a, b), hide: Default::default(), conds: Default::default() };
+                    self.add_filter(f);
+                    self.focus_filter_at(a);
                     self.status = ui::tf!(
                         "filter_range_set_use",
                         a.a1(), b.a1()
@@ -1536,6 +1558,8 @@ impl Calc {
                 // **掛かっていないのに「解きました」と言わない**
                 // (2026-08-21 の B-5)。灰色にするからには、押したときの
                 // 返事も本当のことを言います
+                let at = self.cursor;
+                self.focus_filter_at(at);
                 if self.auto_filter.is_none() {
                     self.status = ui::t!("no_filter_applied").into();
                     return;

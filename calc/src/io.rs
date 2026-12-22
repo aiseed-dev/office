@@ -821,6 +821,7 @@ impl Calc {
         self.anchor = None;
         self.frozen = None;
         self.auto_filter = None;
+        self.more_filters.clear();
                 self.filter_panel = None;
         self.slicers.clear();
         self.slicer_sel = 0;
