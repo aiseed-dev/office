@@ -444,12 +444,9 @@ fn cell_text(s: &Sheet, p: Pos) -> String {
 fn cellbox(text: &str, col_span: u8, v_merge: VMerge) -> Cellbox {
     Cellbox {
         paragraphs: vec![crate::Paragraph {
-            runs: vec![crate::Run {
-                text: text.to_string(),
-                size_pt: None,
-                font: None,
-                fmt: Default::default(),
-            }],
+            runs: marked_runs(text).unwrap_or_else(|| {
+                vec![crate::Run { text: text.to_string(), size_pt: None, font: None, fmt: Default::default() }]
+            }),
             line_spacing: 1.0,
             ..Default::default()
         }],
@@ -457,6 +454,106 @@ fn cellbox(text: &str, col_span: u8, v_merge: VMerge) -> Cellbox {
         v_merge,
         ..Default::default()
     }
+}
+
+/// The runs of a cell whose text has marks that `cellmark` reads (`**bold**`, `__italic__`,
+/// ``` ``mono`` ```, `[.line-through]##strike##`, `URL[text]`), so that the text file shows
+/// them as AsciiDoc marks and not as escaped characters (`*\*`). None when the cell has no mark,
+/// is a formula, has several lines or a heading or a list line, and when the runs would not give
+/// the same text back (the cell is then written as plain text, which an escape keeps whole).
+fn marked_runs(text: &str) -> Option<Vec<crate::Run>> {
+    if text.contains('\n') || crate::adoc::is_formula_cell(text) {
+        return None;
+    }
+    let lines = crate::cellmark::parse(text)?;
+    let [line] = lines.as_slice() else { return None };
+    if line.block != crate::cellmark::Block::Para {
+        return None;
+    }
+    // Marks inside marks are left to the escaped plain text: the writer does not nest them
+    if line.spans.iter().any(|sp| [sp.bold, sp.italic, sp.strike, sp.mono, sp.link.is_some()].iter().filter(|x| **x).count() > 1) {
+        return None;
+    }
+    let runs: Vec<crate::Run> = line
+        .spans
+        .iter()
+        .filter(|sp| !sp.text.is_empty())
+        .map(|sp| {
+            let mut fmt = crate::CharFormat { bold: sp.bold, italic: sp.italic, strike: sp.strike, link: sp.link.clone(), ..Default::default() };
+            if sp.mono {
+                fmt.style_id = Some(crate::adoc::MONO.to_string());
+            }
+            crate::Run { text: sp.text.clone(), size_pt: None, font: None, fmt }
+        })
+        .collect();
+    (marked_text(std::slice::from_ref(&crate::Paragraph { runs: runs.clone(), ..Default::default() })) == text).then_some(runs)
+}
+
+/// The text of a cell's paragraphs with the marks of its runs written back (`**bold**`,
+/// `__italic__`, ``` ``mono`` ```, `[.line-through]##strike##`, `URL[text]`), the way the cell
+/// holds it. A cell the marks would not read back to the same words is the plain text. Several
+/// paragraphs are joined with a newline.
+fn marked_text(paras: &[crate::Paragraph]) -> String {
+    let plain = crate::doc::paras_text(paras);
+    let formatted = paras.iter().flat_map(|p| &p.runs).any(|r| {
+        r.fmt.bold || r.fmt.italic || r.fmt.strike || r.fmt.link.is_some() || r.fmt.style_id.as_deref() == Some(crate::adoc::MONO)
+    });
+    if !formatted {
+        return plain;
+    }
+    let marked = paras
+        .iter()
+        .map(|p| {
+            p.runs
+                .iter()
+                .map(|r| {
+                    let mut t = r.text.clone();
+                    if t.is_empty() {
+                        return t;
+                    }
+                    if r.fmt.strike {
+                        t = format!("[.line-through]##{t}##");
+                    }
+                    if r.fmt.style_id.as_deref() == Some(crate::adoc::MONO) {
+                        t = format!("``{t}``");
+                    }
+                    if r.fmt.italic {
+                        t = format!("__{t}__");
+                    }
+                    if r.fmt.bold {
+                        t = format!("**{t}**");
+                    }
+                    if let Some(u) = &r.fmt.link {
+                        t = format!("{u}[{t}]");
+                    }
+                    t
+                })
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    // Only a text that `cellmark` reads back to the words of the cell is used
+    match crate::cellmark::parse(&marked) {
+        Some(lines) if paras.len() == 1 && crate::cellmark::plain(&lines) == plain => marked,
+        _ => plain,
+    }
+}
+
+/// `Table::text_rows` with the marks of the runs written back into the cell's text
+fn marked_rows(t: &Table) -> Vec<Vec<String>> {
+    t.rows
+        .iter()
+        .map(|row| {
+            let mut out = Vec::new();
+            for c in row {
+                out.push(marked_text(&c.paragraphs));
+                for _ in 1..c.span() {
+                    out.push(String::new());
+                }
+            }
+            out
+        })
+        .collect()
 }
 
 /// 1行目が見出しか。表の定義が「見出しあり」で1行目から始まっていれば真。
@@ -478,7 +575,7 @@ fn to_sheet(t: &Table, nth: usize) -> Sheet {
         s.data_file = Some(DataFile { path: ext.target.clone(), attrs: ext.attrs.clone(), missing: true });
         return s;
     }
-    let text = t.text_rows();
+    let text = marked_rows(t);
     for (r, row) in text.iter().enumerate() {
         for (c, cell) in row.iter().enumerate() {
             if cell.trim().is_empty() {
@@ -554,6 +651,53 @@ fn merges_of(t: &Table) -> Vec<(Pos, Pos)> {
 #[cfg(test)]
 #[allow(non_snake_case)]
 mod tests {
+    fn one_cell_text(t: &str) -> String {
+        let mut b = book::Book::new();
+        b.sheets[0].set(book::Pos::new(0, 0), book::Cell::input(t));
+        b.sheets[0].set(book::Pos::new(0, 1), book::Cell::input("z"));
+        super::write(&b)
+    }
+    fn first_cell(text: &str) -> String {
+        let (b, _) = super::parse(text).unwrap();
+        b.sheets[0].get(book::Pos::new(0, 0)).map(|c| c.value.display()).unwrap_or_default()
+    }
+
+    /// A mark that `cellmark` reads is written as the AsciiDoc mark, and comes back as the same
+    /// text; what is not a mark is escaped as before and comes back too
+    #[test]
+    fn the_marks_of_a_cell_are_written_as_marks_and_what_is_no_mark_is_escaped() {
+        for t in [
+            "abcd**ef**", "これは**太字**です", "__斜体__ x", "x ``等幅`` y", "a [.line-through]##取消##b",
+            "see https://example.com/[こちら] ok",
+        ] {
+            let text = one_cell_text(t);
+            assert!(!text.contains("\\"), "{t}: {text}");
+            assert_eq!(first_cell(&text), t, "{text}");
+        }
+        assert!(one_cell_text("abcd**ef**").contains("|abcd**ef** |z"));
+        for t in ["2**3**4", "2*3*4", "ABC_001", "商品名*", "-100", "= 見出し", "* 甲", "**__both__**"] {
+            assert_eq!(first_cell(&one_cell_text(t)), t);
+        }
+        assert!(one_cell_text("2**3**4").contains("*\\*"), "not a mark: kept escaped");
+        assert!(one_cell_text("商品名*").contains("|商品名* "));
+        // A formula stays as it is
+        assert!(one_cell_text("=A1*B1*C1").contains("|=A1*B1*C1 "));
+    }
+
+    /// A hand-written cell keeps its marks in the text (so that the screen draws them and the
+    /// formula bar shows them); the old escaped form reads as before
+    #[test]
+    fn a_hand_written_cell_keeps_its_marks_and_the_old_form_reads_as_before() {
+        let src = "= 台帳\n\n[cols=\"1,1\"]\n|===\n|これは**太字**です |abcd*\\*ef**\n|===\n";
+        let (b, _) = super::parse(src).unwrap();
+        let v = |c: u32| b.sheets[0].get(book::Pos::new(0, c)).unwrap().value.display();
+        assert_eq!(v(0), "これは**太字**です");
+        assert_eq!(v(1), "abcd**ef**");
+        // Nothing edited: not a byte changes
+        assert_eq!(super::write(&b), src);
+    }
+
+
     /// A chart made through Python (shapes with a chart part and one that holds the chart)
     /// is still a chart after the workbook text is read again, so that saving it as xlsx
     /// writes a chart part and not plain shapes
