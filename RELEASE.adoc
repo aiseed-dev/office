@@ -152,6 +152,15 @@ The main changes are five. Files on a server are downloaded and uploaded over SF
 The app version after 0.1.0-alpha.16, released with officework 0.16.0 and the reading dictionary officework-yomi 2026.12.15. This is the last alpha; the next versions are betas. On Debian and Ubuntu, a machine with alpha.16 gets this version with `sudo apt update && sudo apt upgrade`.
 
 The main changes are four. Formats can be chosen and made in the app, for documents and for `.sheet.adoc` workbooks. Furigana is made with the Mozc dictionary and from what you type. File > Search a folder works like a web search. Saving a docx or an xlsx keeps much more of what was read.
+* In the editor, a picture inserted into an `.adoc` goes in at the caret as a block of its own and is saved as `image::images/…[]` (it was refused). A picture in a `.md` also stands in a paragraph of its own.
+* In the editor, switching Track Changes off keeps what was recorded. A docx with `w:trackRevisions` opens with tracking on and saves the setting. A file protected for tracked changes only opens with tracking on. Typing and deleting in table cells and in headers and footers is recorded. Reject All, then Undo no longer doubles a deletion. Deleting in the insertion of another person is a deletion inside it, and typing in it is recorded under your name.
+* In the editor, a comment on a word keeps its range, its `w14:paraId` and its order when the file is saved, so replies and the resolved state in `commentsExtended.xml` still point at it. Delete in the Comments group removes the comment at the caret only.
+* In the editor, a document protected with a password (`w:documentProtection`) keeps its hash and salt when saved. Unprotect Document asks for the password and checks it (SHA-256, SHA-384 and SHA-512). The View buttons work in a protected document, and the buttons the protection refuses look grey.
+* In the editor, choosing an old version in the version history asks first when there is unsaved typing.
+* In the editor, choosing again in a combo box or a drop-down list changes that field and nothing else, in one step of Undo, also after free typing.
+* In the editor, with Always show toolbar off, a click on a tab shows the ribbon for the moment. A command, a click in the text or Esc puts it away.
+* In the editor, a caption is written as Euro-Office does it, in style Caption with a `SEQ` field, and all captions are numbered again in the order of the document.
+* In the editor, a table of contents is a `TOC` field with links, its page numbers are right as soon as it is inserted, and a table made by another program can be updated and removed. Ctrl+click on an entry jumps to the heading. The table of figures also takes table captions.
 
 == Formats and templates
 
