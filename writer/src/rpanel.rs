@@ -958,6 +958,13 @@ impl Writer {
                 self.drawing_checkpoint();
                 self.rp_resize(Some(w), Some(b.h_mm * k));
             }
+            "i-wrap-inline" => self.wrap_choose("inline"),
+            "i-wrap-square" => self.wrap_choose("square"),
+            "i-wrap-tight" => self.wrap_choose("tight"),
+            "i-wrap-through" => self.wrap_choose("through"),
+            "i-wrap-topbottom" => self.wrap_choose("topbottom"),
+            "i-wrap-infront" => self.wrap_choose("infront"),
+            "i-wrap-behind" => self.wrap_choose("behind"),
             "adv-p" => self.dlg_open_para(),
             "adv-t" => self.dlg_open_table(),
             "adv-i" => self.dlg_open_image(),
@@ -1419,6 +1426,25 @@ impl Writer {
         d
     }
 
+    /// Euro-Office's "Wrapping Style": a button for each style, the one the drawing has is pressed
+    fn rp_wrap_style(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Div {
+        let us = look.us;
+        let now = self.wrap_now();
+        let item = |this: &Self, cx: &mut Context<Self>, id: &'static str, key: &'static str, icon: &'static str, label: &str| {
+            this.rp_icon_tool(cx, look, id, icon, now == Some(key), label)
+        };
+        let row1 = div().flex().flex_row().items_center().gap(px(us * 4.0))
+            .child(item(self, cx, "i-wrap-inline", "inline", "wrap-inline", ui::t!("wrap_inline")))
+            .child(item(self, cx, "i-wrap-square", "square", "wrap-square", ui::t!("wrap_square")))
+            .child(item(self, cx, "i-wrap-tight", "tight", "wrap-tight", ui::t!("wrap_tight")))
+            .child(item(self, cx, "i-wrap-through", "through", "wrap-through", ui::t!("wrap_through")));
+        let row2 = div().flex().flex_row().items_center().gap(px(us * 4.0))
+            .child(item(self, cx, "i-wrap-topbottom", "topbottom", "wrap-topbottom", ui::t!("wrap_topbottom")))
+            .child(item(self, cx, "i-wrap-infront", "infront", "wrap-infront", ui::t!("wrap_infront")))
+            .child(item(self, cx, "i-wrap-behind", "behind", "wrap-behind", ui::t!("wrap_behind")));
+        div().flex().flex_col().gap(px(us * 6.0)).child(look.header(ui::t!("rp_wrap_style"))).child(row1).child(row2)
+    }
+
     pub(crate) fn rp_image_panel(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Div {
         let us = look.us;
         // As Euro-Office: the size is one line of text (the advanced dialog edits it)
@@ -1428,6 +1454,8 @@ impl Writer {
             .child(look.label(&format!("{}: {}", ui::t!("rp_width"), self.rp_value_text("i-w"))))
             .child(look.label(&format!("{}: {}", ui::t!("rp_height"), self.rp_value_text("i-h")))));
         d = d.child(div().flex().flex_row().child(self.rp_button(cx, look, "i-fit", ui::t!("rp_fit_margins"), false)));
+        d = d.child(look.sep());
+        d = d.child(self.rp_wrap_style(cx, look));
         d = d.child(look.sep());
         d = d.child(self.rp_advanced_link(cx, look, "adv-i"));
         let _ = us;
@@ -1455,6 +1483,8 @@ impl Writer {
         }
         // The advanced dialog works on anchored drawings only, not on page-anchored shapes
         if self.draw_sel.is_some() {
+            d = d.child(look.sep());
+            d = d.child(self.rp_wrap_style(cx, look));
             d = d.child(look.sep());
             d = d.child(self.rp_advanced_link(cx, look, "adv-i"));
         }

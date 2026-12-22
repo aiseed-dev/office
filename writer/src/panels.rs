@@ -1723,6 +1723,19 @@ impl Writer {
             },
             &arrows,
             move |key: &str| {
+                // Euro-Office's small picture of each way the text goes round a drawing
+                if kind == "img-wrapping" {
+                    return Some(match key {
+                        "inline" => "wrap-inline",
+                        "square" => "wrap-square",
+                        "tight" => "wrap-tight",
+                        "through" => "wrap-through",
+                        "topbottom" => "wrap-topbottom",
+                        "infront" => "wrap-infront",
+                        "behind" => "wrap-behind",
+                        _ => return None,
+                    });
+                }
                 if kind != "sp-borders" {
                     return None;
                 }

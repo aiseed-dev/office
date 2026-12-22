@@ -293,6 +293,9 @@ impl Paragraph {
     /// Replace an anchor of the paragraph, and the picture that goes with it
     fn replace_anchor(&mut self, at: usize, new: String) {
         let old = std::mem::replace(&mut self.anchors[at], new.clone());
+        if let Some(off) = self.anchor_offs.remove(&old) {
+            self.anchor_offs.insert(new.clone(), off);
+        }
         for i in self.images.iter_mut().filter(|i: &&mut InlineImage| i.shape.as_deref() == Some(old.as_str())) {
             i.shape = Some(new.clone());
         }
@@ -1073,6 +1076,265 @@ impl Document {
     }
 }
 
+// ---- A drawing in the line becomes a floating one and back (ECMA-376 20.4.2.8, 20.4.2.3) ----
+
+/// The attributes of an open tag, as written: `<wp:inline distT="0" xmlns:a="…">`
+fn open_tag_attrs(open: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut rest = open.trim_start_matches('<');
+    rest = rest.trim_end_matches('>').trim_end_matches('/');
+    let Some(sp) = rest.find(char::is_whitespace) else { return out };
+    let mut rest = &rest[sp..];
+    while let Some(eq) = rest.find("=\"") {
+        let name = rest[..eq].trim().to_string();
+        let Some(end) = rest[eq + 2..].find('"') else { break };
+        out.push((name, rest[eq + 2..eq + 2 + end].to_string()));
+        rest = &rest[eq + 2 + end + 1..];
+    }
+    out
+}
+
+/// The self-closing element `<tag …/>` at the start of `body`'s first `tag`
+fn empty_element<'a>(body: &'a str, tag: &str) -> Option<&'a str> {
+    let i = body.find(tag)?;
+    let e = body[i..].find("/>")? + i + 2;
+    Some(&body[i..e])
+}
+
+/// What Word and Euro-Office leave out for a reader that knows DrawingML: the VML copy
+fn without_fallback(raw: &str) -> String {
+    match (raw.find("<mc:Fallback"), raw.find("</mc:Fallback>")) {
+        (Some(a), Some(b)) if a < b => format!("{}{}", &raw[..a], &raw[b + "</mc:Fallback>".len()..]),
+        _ => raw.to_string(),
+    }
+}
+
+/// Whether a drawing is one this change can turn: a picture or a shape, not a group or a diagram
+fn turnable(raw: &str) -> bool {
+    !raw.contains("<wpg:wgp") && !raw.contains("drawingml/2006/diagram") && !raw.contains("<v:imagedata")
+}
+
+/// The wrap and the place Euro-Office gives a drawing that leaves the line (`wp:anchor` attributes
+/// and children as its Word-compatible file has them): left of the text 3.2 mm apart, from the
+/// column and the paragraph, at 0 until the caller places it
+fn inline_to_anchor_xml(raw: &str, kind: WrapKind) -> Option<String> {
+    let i = raw.find("<wp:inline")?;
+    let gt = raw[i..].find('>')? + i;
+    if raw[..gt].ends_with('/') {
+        return None;
+    }
+    let end = raw.find("</wp:inline>")?;
+    let attrs = open_tag_attrs(&raw[i..=gt]);
+    let extra: String = attrs.iter().filter(|(n, _)| !matches!(n.as_str(), "distT" | "distB" | "distL" | "distR")).map(|(n, v)| format!(" {n}=\"{v}\"")).collect();
+    let body = &raw[gt + 1..end];
+    let extent = empty_element(body, "<wp:extent")?;
+    let eff = empty_element(body, "<wp:effectExtent").unwrap_or(r#"<wp:effectExtent l="0" t="0" r="0" b="0"/>"#);
+    let rest = &body[body.find("<wp:docPr")?..];
+    let new = format!(
+        concat!(
+            r#"<wp:anchor distT="0" distB="0" distL="115200" distR="115200" simplePos="0" relativeHeight="2048" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"{extra}>"#,
+            r#"<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>"#,
+            r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>{extent}{eff}<wp:wrapNone/>{rest}</wp:anchor>"#
+        ),
+        extra = extra, extent = extent, eff = eff, rest = rest
+    );
+    let mut out = format!("{}{}{}", &raw[..i], new, &raw[end + "</wp:inline>".len()..]);
+    set_wrap(&mut out, kind);
+    Some(out)
+}
+
+/// The drawing in the line a floating one becomes: the size, the extra space, the name and the
+/// picture or shape are kept; the place and the wrap go, and the distances are 0
+fn anchor_to_inline_xml(raw: &str) -> Option<String> {
+    let i = raw.find("<wp:anchor")?;
+    let gt = raw[i..].find('>')? + i;
+    let end = raw.find("</wp:anchor>")?;
+    let attrs = open_tag_attrs(&raw[i..=gt]);
+    let drop = ["distT", "distB", "distL", "distR", "simplePos", "relativeHeight", "behindDoc", "locked", "layoutInCell", "allowOverlap", "hidden"];
+    let extra: String = attrs.iter().filter(|(n, _)| !drop.contains(&n.as_str())).map(|(n, v)| format!(" {n}=\"{v}\"")).collect();
+    let body = &raw[gt + 1..end];
+    let extent = empty_element(body, "<wp:extent")?;
+    let eff = empty_element(body, "<wp:effectExtent").unwrap_or(r#"<wp:effectExtent l="0" t="0" r="0" b="0"/>"#);
+    let from = body.find("<wp:docPr")?;
+    let to = body.find("</a:graphic>")? + "</a:graphic>".len();
+    if to < from {
+        return None;
+    }
+    let new = format!(r#"<wp:inline distT="0" distB="0" distL="0" distR="0"{extra}>{extent}{eff}{}</wp:inline>"#, &body[from..to]);
+    Some(format!("{}{}{}", &raw[..i], new, &raw[end + "</wp:anchor>".len()..]))
+}
+
+impl Paragraph {
+    /// The next `wp:docPr` number that no drawing of the paragraph has
+    fn next_doc_pr(&self) -> u32 {
+        self.anchors.iter().filter_map(|a| attr(a, "<wp:docPr", "id")).filter_map(|v| v.parse::<u32>().ok()).max().unwrap_or(0) + 100
+    }
+
+    /// The drawing of an image slot leaves the line: it becomes a `wp:anchor` of the paragraph
+    /// (at the place of the text it stood at) with the wrapping `kind`. Returns the place of the
+    /// anchor in `anchors`; `None` for a picture that is a formula, a group, a diagram and the
+    /// like. The place on the page is 0 from the column and the paragraph: the caller moves it
+    fn make_floating(&mut self, s: (bool, usize), kind: WrapKind) -> Option<usize> {
+        let im = self.slot(s).clone();
+        if im.tex.is_some() {
+            return None;
+        }
+        if s.0 {
+            // A picture put in with the app: its bytes go with a marker the writer turns into a part
+            if im.bytes.is_empty() || im.shape.is_some() {
+                return None;
+            }
+            let id = self.next_doc_pr();
+            let rid = format!("rIdodtfloat{id}");
+            let (cx, cy) = (emu(im.w_mm), emu(im.h_mm));
+            let raw = format!(
+                concat!(
+                    r#"<w:r xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" "#,
+                    r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">"#,
+                    r#"<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>"#,
+                    r#"<wp:docPr id="{id}" name="Picture {id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>"#,
+                    r#"<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{id}" name="Picture {id}"/><pic:cNvPicPr/></pic:nvPicPr>"#,
+                    r#"<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>"#,
+                    r#"<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>"#,
+                    r#"</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+                ),
+                cx = cx, cy = cy, id = id, rid = rid
+            );
+            let new = inline_to_anchor_xml(&raw, kind)?;
+            self.images_new.remove(s.1);
+            self.anchor_offs.insert(new.clone(), im.off);
+            self.anchors.push(new.clone());
+            let mut shown = im.clone();
+            shown.off = usize::MAX;
+            shown.shape = Some(new);
+            let mut marker = im;
+            marker.off = usize::MAX;
+            marker.shape = Some(format!("<!--odt-box-picture {rid}-->"));
+            self.images.push(shown);
+            self.images.push(marker);
+            return Some(self.anchors.len() - 1);
+        }
+        let a = self.anchor_of_slot(s)?;
+        let raw = without_fallback(&self.anchors[a]);
+        if !turnable(&raw) {
+            return None;
+        }
+        let new = inline_to_anchor_xml(&raw, kind)?;
+        let old = std::mem::replace(&mut self.anchors[a], new.clone());
+        self.anchor_offs.remove(&old);
+        self.anchor_offs.insert(new.clone(), im.off);
+        if im.shape.is_some() && im.bytes.is_empty() {
+            // A drawn shape: the anchor draws it
+            self.images.remove(s.1);
+        } else {
+            let i = &mut self.images[s.1];
+            i.off = usize::MAX;
+            i.shape = Some(new);
+            i.valign = Default::default();
+        }
+        Some(a)
+    }
+
+    /// The anchor `at` of the paragraph goes into the line, at the byte of the text it stood at.
+    /// Returns the slot of its image. `None` for a group, a diagram and the like
+    fn make_inline(&mut self, at: usize) -> Option<(bool, usize)> {
+        let old = self.anchors[at].clone();
+        let raw = without_fallback(&old);
+        if !turnable(&raw) || !raw.contains("<wp:anchor") {
+            return None;
+        }
+        let new = anchor_to_inline_xml(&raw)?;
+        let off = self.anchor_offs.get(&old).copied().unwrap_or(0);
+        let picture = raw.contains("<pic:pic");
+        let shown = self.images.iter().position(|i| i.off == usize::MAX && i.shape.as_deref().is_some_and(|sh| old.contains(sh) || sh.contains(old.as_str())));
+        let slot = if picture {
+            let k = shown?;
+            let i = &mut self.images[k];
+            i.off = off;
+            i.shape = None;
+            k
+        } else {
+            if !(raw.contains("<wps:wsp") && (raw.contains("<a:prstGeom") || raw.contains("<a:custGeom"))) {
+                return None;
+            }
+            let ext = |n: &str| attr(&new, "<wp:extent", n).and_then(|v| v.parse::<f32>().ok()).map(|v| v / EMU_PER_MM);
+            let (w_mm, h_mm) = (ext("cx")?, ext("cy")?);
+            self.images.push(InlineImage { bytes: std::sync::Arc::new(Vec::new()), shape: Some(new.clone()), w_mm, h_mm, tex: None, src: None, off, fill: None, parts: Vec::new(), valign: Default::default() });
+            self.images.len() - 1
+        };
+        self.anchor_offs.remove(&old);
+        self.anchors[at] = new;
+        Some((false, slot))
+    }
+}
+
+impl Document {
+    /// The number (see [`Document::drawings`]) of the anchor at place `at` of the paragraph `target`
+    fn drawing_number_at(&self, target: *const Paragraph, at: usize) -> Option<usize> {
+        let mut n = 0usize;
+        for b in &self.blocks {
+            let ps: Vec<&Paragraph> = match b {
+                Block::Para(p) => vec![p],
+                Block::Table(t) => t.all_paragraphs(),
+            };
+            for p in ps {
+                if std::ptr::eq(p, target) {
+                    return Some(n + p.anchors[..at].iter().filter(|a| drawing_info(a).is_some()).count());
+                }
+                n += p.anchors.iter().filter(|a| drawing_info(a).is_some()).count();
+            }
+        }
+        None
+    }
+
+    /// The `index`-th drawing in the line (see [`Document::inline_drawings`]) leaves the line: it
+    /// becomes a drawing of its paragraph with the wrapping `kind`, as Euro-Office's Wrapping list
+    /// does (`wp:inline` to `wp:anchor`, ECMA-376 20.4.2.8, 20.4.2.3); the other attributes and
+    /// children of the drawing stay. It is placed 0 from the column and the paragraph. Returns the
+    /// number the drawing has now, or `None` when it cannot be turned (nothing changes then)
+    pub fn inline_to_anchor(&mut self, index: usize, kind: WrapKind) -> Option<usize> {
+        let (ptr, at) = self.with_inline(index, |p, s| p.make_floating(s, kind).map(|at| (p as *const Paragraph, at)))??;
+        self.drawing_number_at(ptr, at)
+    }
+
+    /// The `index`-th drawing of a paragraph (see [`Document::drawings`]) goes into the line, at
+    /// the place in the text it is anchored to. Returns its number among the drawings in the line
+    /// (see [`Document::inline_drawings`]), or `None` when it cannot be turned
+    pub fn anchor_to_inline(&mut self, index: usize) -> Option<usize> {
+        let mut n = 0usize;
+        let mut done: Option<(*const Paragraph, (bool, usize))> = None;
+        let mut tried = false;
+        each_para(&mut self.blocks, &mut |p| {
+            for at in 0..p.anchors.len() {
+                if drawing_info(&p.anchors[at]).is_none() {
+                    continue;
+                }
+                if n == index && !tried {
+                    tried = true;
+                    done = p.make_inline(at).map(|s| (p as *const Paragraph, s));
+                }
+                n += 1;
+            }
+        });
+        let (target, slot) = done?;
+        let mut n = 0usize;
+        for b in &self.blocks {
+            let ps: Vec<&Paragraph> = match b {
+                Block::Para(p) => vec![p],
+                Block::Table(t) => t.all_paragraphs(),
+            };
+            for p in ps {
+                let slots = p.inline_slots();
+                if std::ptr::eq(p, target) {
+                    return Some(n + slots.iter().position(|s| *s == slot)?);
+                }
+                n += slots.len();
+            }
+        }
+        None
+    }
+}
+
 /// Where an inline drawing is put: a paragraph of the body, or a cell of a table of the body
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InlineDest {
@@ -1254,5 +1516,69 @@ mod tests {
         assert_eq!(d.inline_drawings().len(), 1);
         let Block::Para(b) = &d.blocks[1] else { panic!() };
         assert!(b.images.is_empty() && b.anchors.is_empty());
+    }
+
+    /// A picture in the line leaves it and goes back (20.4.2.8 and 20.4.2.3): the extent, the name
+    /// and the picture stay, the anchor has the wrapping, and the file-held picture is drawn from
+    /// the anchor
+    #[test]
+    fn a_picture_leaves_the_line_and_goes_back() {
+        let mut d = with_inline_pictures();
+        let before = d.inline_drawings().len();
+        let n = d.inline_to_anchor(1, WrapKind::Square).expect("turned");
+        assert_eq!(n, 0, "the only drawing on the page");
+        assert_eq!(d.inline_drawings().len(), before - 1);
+        let a = d.drawing_anchors()[0].clone();
+        assert!(a.contains("<wp:anchor") && !a.contains("<wp:inline") && a.contains("<wp:wrapSquare wrapText=\"bothSides\"/>"), "{a}");
+        assert!(a.contains(r#"<wp:extent cx="720000" cy="720000"/>"#) && a.contains(r#"<wp:docPr id="1" name="p"/>"#) && a.contains("<pic:pic>"), "{a}");
+        assert!(a.contains(r#"<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset>"#) && a.contains(r#"<wp:positionV relativeFrom="paragraph">"#), "{a}");
+        let Block::Para(p) = &d.blocks[0] else { panic!() };
+        assert_eq!(p.images.iter().filter(|i| i.off == usize::MAX && i.shape.as_deref() == Some(a.as_str())).count(), 1, "the picture is drawn from the anchor");
+        assert_eq!(p.anchor_offs.get(&a), Some(&7), "it stays at its place in the text");
+        // and back in the line, at the same byte
+        let m = d.anchor_to_inline(0).expect("back");
+        assert_eq!(d.drawings().len(), 0);
+        let inl = d.inline_drawings();
+        assert_eq!(inl.len(), before);
+        assert_eq!(inl[m].off, 7);
+        let Block::Para(p) = &d.blocks[0] else { panic!() };
+        let back = p.anchors.iter().find(|a| a.contains(r#"cx="720000""#)).unwrap();
+        assert!(back.contains(r#"<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="720000" cy="720000"/>"#) && !back.contains("wp:anchor") && !back.contains("positionH"), "{back}");
+        assert_eq!(p.anchor_offsets(), vec![Some(3), Some(7)]);
+        // a drawing that cannot be turned stays
+        let mut g = Document::plain("x");
+        if let Block::Para(p) = &mut g.blocks[0] {
+            p.anchors.push(GROUP.to_string());
+        }
+        assert_eq!(g.anchor_to_inline(0), None);
+        assert!(g.drawing_anchors()[0] == GROUP);
+    }
+
+    /// A picture put in with the app leaves the line as an anchor whose picture the writer takes from
+    /// a marker, and a drawn shape goes both ways
+    #[test]
+    fn a_new_picture_and_a_shape_are_turned_too() {
+        let mut d = Document::plain("one two");
+        let img = InlineImage { shape: None, bytes: std::sync::Arc::new(vec![1, 2, 3]), w_mm: 20.0, h_mm: 10.0, tex: None, src: None, off: 4, fill: None, parts: Vec::new(), valign: Default::default() };
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.images_new.push(img);
+        }
+        assert_eq!(d.inline_drawings().len(), 1);
+        assert_eq!(d.inline_to_anchor(0, WrapKind::TopAndBottom), Some(0));
+        assert_eq!(d.inline_drawings().len(), 0);
+        let Block::Para(p) = &d.blocks[0] else { panic!() };
+        assert!(p.images_new.is_empty());
+        let a = &p.anchors[0];
+        assert!(a.contains("<wp:wrapTopAndBottom/>") && a.contains(r#"cx="720000" cy="360000""#) && a.contains(r#"r:embed="rIdodtfloat"#), "{a}");
+        assert!(p.images.iter().any(|i| i.shape.as_deref().is_some_and(|s| s.starts_with("<!--odt-box-picture rIdodtfloat")) && &*i.bytes == &[1, 2, 3]));
+        // the picture of a formula stays
+        let mut f = Document::plain("x");
+        let mut formula = InlineImage { shape: None, bytes: std::sync::Arc::new(vec![1]), w_mm: 5.0, h_mm: 5.0, tex: Some("x^2".into()), src: None, off: 0, fill: None, parts: Vec::new(), valign: Default::default() };
+        formula.off = 0;
+        if let Block::Para(p) = &mut f.blocks[0] {
+            p.images_new.push(formula);
+        }
+        assert_eq!(f.inline_to_anchor(0, WrapKind::Square), None);
+        assert_eq!(f.inline_drawings().len(), 1);
     }
 }

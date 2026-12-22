@@ -9112,6 +9112,10 @@
   "kind": "msg"
  },
  {
+  "key": "rp_wrap_style",
+  "kind": "msg"
+ },
+ {
   "key": "rp_format_as_style",
   "kind": "msg"
  },

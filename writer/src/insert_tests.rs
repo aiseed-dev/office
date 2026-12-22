@@ -1006,10 +1006,6 @@ fn the_wrapping_list_changes_how_text_goes_round_a_drawing(cx: &mut gpui::TestAp
         this.wrap_choose("tight");
         assert_eq!(this.wrap_now(), Some("tight"));
         assert!(this.doc.drawing_anchors()[0].contains("<wp:wrapTight wrapText=\"bothSides\"><wp:wrapPolygon"));
-        // A drawing on the page is not turned into a character here
-        this.wrap_choose("inline");
-        assert_eq!(this.wrap_now(), Some("tight"));
-        assert_eq!(this.status.to_string(), ui::t!("wrap_not_here"));
         this.acted = false;
         this.undo(&ui::Undo, _window, cx);
         assert_eq!(this.wrap_now(), Some("behind"), "one Undo takes the last choice back");

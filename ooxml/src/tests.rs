@@ -5329,6 +5329,30 @@ mod even_odd_headers {
         assert!(rep.notes.is_empty(), "{:?}", rep.notes);
     }
 
+    /// A picture put in with the app that left the line (the Wrapping list) is written as a
+    /// `wp:anchor` with its picture as a part of the file; read again it is a floating picture, and
+    /// turned back into the line it is written as `wp:inline` again
+    #[test]
+    fn a_picture_that_left_the_line_is_written_as_an_anchor_with_its_picture() {
+        let mut p = plain_para("one two three");
+        p.images_new.push(typeset::InlineImage { shape: None, bytes: std::sync::Arc::new(book::image_format::BLANK_PNG.to_vec()), w_mm: 20.0, h_mm: 10.0,
+            tex: None, src: None, off: 4, fill: None, parts: Vec::new(), valign: Default::default() });
+        let mut doc = typeset::Document { blocks: vec![typeset::Block::Para(p)], ..Default::default() };
+        assert_eq!(doc.inline_to_anchor(0, typeset::WrapKind::Square), Some(0));
+        let (_, parts, back) = written_parts(&doc);
+        let x = &parts["word/document.xml"];
+        assert!(x.contains("<wp:anchor") && x.contains("<wp:wrapSquare") && !x.contains("rIdodt") && !x.contains("<wp:inline"), "{x}");
+        assert_eq!((back.drawings().len(), back.inline_drawings().len()), (1, 0));
+        let Some(typeset::Block::Para(bp)) = back.blocks.first() else { panic!() };
+        assert!(bp.images.iter().any(|i| i.off == usize::MAX && !i.bytes.is_empty()), "the floating picture has its bytes");
+        // back into the line, written again
+        let _ = back;
+        assert_eq!(doc.anchor_to_inline(0), Some(0));
+        let (_, parts, again) = written_parts(&doc);
+        assert!(parts["word/document.xml"].contains("<wp:inline") && !parts["word/document.xml"].contains("<wp:anchor"), "{}", parts["word/document.xml"]);
+        assert_eq!((again.drawings().len(), again.inline_drawings().len()), (0, 1));
+    }
+
     fn plain_para(text: &str) -> typeset::Paragraph {
         typeset::Paragraph { line_spacing: 1.0, runs: vec![typeset::Run { text: text.to_string(), size_pt: None, font: None, fmt: typeset::CharFormat::default() }], ..Default::default() }
     }

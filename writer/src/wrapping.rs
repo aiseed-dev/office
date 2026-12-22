@@ -90,15 +90,26 @@ impl Writer {
             return;
         }
         let Some(want) = kind_of(key) else {
-            // In line with text: a drawing that stands on the page is not turned into a character
-            // here (a picture in the line stays as it is)
+            // In line with text: a drawing that stands on the page goes into the line, at the
+            // place in the text it is anchored to (Euro-Office: `wp:anchor` to `wp:inline`)
             if kind == paper::BoxKind::Anchor {
-                self.status = ui::t!("wrap_not_here").into();
+                self.drawing_checkpoint();
+                match self.doc.anchor_to_inline(index) {
+                    Some(n) => {
+                        self.draw_sel = Some((paper::BoxKind::Inline, n));
+                        self.dirty = true;
+                        self.lay();
+                    }
+                    None => {
+                        self.undo_stack.pop();
+                        self.status = ui::t!("wrap_not_here").into();
+                    }
+                }
             }
             return;
         };
-        if kind != paper::BoxKind::Anchor {
-            self.status = ui::t!("wrap_not_here").into();
+        if kind == paper::BoxKind::Inline {
+            self.wrap_leave_line(index, want);
             return;
         }
         if self.doc.drawings().get(index).map(|d| d.wrap) == Some(want) {
@@ -112,5 +123,33 @@ impl Writer {
         } else {
             self.undo_stack.pop();
         }
+    }
+
+    /// A drawing in the line takes a floating style: it stays where it is on the page (Euro-Office
+    /// counts its place from the column and the paragraph), and the text goes round it
+    fn wrap_leave_line(&mut self, index: usize, want: WrapKind) {
+        let Some(b) = self.box_of((paper::BoxKind::Inline, index)).cloned() else {
+            self.status = ui::t!("wrap_not_here").into();
+            return;
+        };
+        let rect = self.drawing_rect(&b);
+        self.drawing_checkpoint();
+        let Some(n) = self.doc.inline_to_anchor(index, want) else {
+            self.undo_stack.pop();
+            self.status = ui::t!("wrap_not_here").into();
+            return;
+        };
+        self.lay();
+        if let Some(nb) = self.box_of((paper::BoxKind::Anchor, n)).cloned() {
+            let oy = self.page_offsets.get(nb.page).copied().unwrap_or(nb.page as f32 * self.pg.h_mm);
+            // (a picture on the first line stands at the paragraph's top: Euro-Office writes 0 there,
+            // and the layout's own rounding of the line's top is under half a millimetre)
+            let y = rect[1] - (nb.origin_y_mm + oy);
+            let e = typeset::DrawingEdit { x_mm: Some(rect[0] - nb.origin_x_mm), y_mm: Some(if y.abs() < 0.4 { 0.0 } else { y }), ..Default::default() };
+            self.doc.edit_drawing(n, &e);
+        }
+        self.draw_sel = Some((paper::BoxKind::Anchor, n));
+        self.dirty = true;
+        self.lay();
     }
 }

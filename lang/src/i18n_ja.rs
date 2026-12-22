@@ -2131,6 +2131,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rp_exactly", "固定値"),
     ("rp_first_line", "最初の行"),
     ("rp_fit_margins", "余白内に収まる"),
+    ("rp_wrap_style", "折り返しの種類と配置"),
     ("rp_format_as_style", "スタイルとしての書式設定"),
     ("rp_hanging", "ぶら下げ"),
     ("rp_height", "高さ"),

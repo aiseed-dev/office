@@ -2131,6 +2131,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rp_exactly", "Chính xác"),
     ("rp_first_line", "First line"),
     ("rp_fit_margins", "Vừa với Lề"),
+    ("rp_wrap_style", "Kiểu ngắt dòng"),
     ("rp_format_as_style", "Định dạng theo Kiểu"),
     ("rp_hanging", "Hanging"),
     ("rp_height", "Height"),

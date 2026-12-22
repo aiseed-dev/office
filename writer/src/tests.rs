@@ -4466,7 +4466,7 @@ mod doc_shape_tests {
     /// middle of the picture in px of the edit area
     fn with_inline_picture(this: &mut Writer) -> (f32, f32) {
         let mut d = Document::plain("one two three\nfour five six\nseven");
-        let pic = r#"<w:r><w:drawing><wp:inline><wp:extent cx="1440000" cy="720000"/><wp:docPr id="1" name="p"/><a:graphic><a:graphicData><pic:pic><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1440000" cy="720000"/></a:xfrm></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#;
+        let pic = r#"<w:r><w:drawing><wp:inline><wp:extent cx="1440000" cy="720000"/><wp:docPr id="1" name="p"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1440000" cy="720000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#;
         if let typeset::Block::Para(p) = &mut d.blocks[0] {
             p.anchors.push(pic.to_string());
             p.images.push(typeset::InlineImage { shape: None, bytes: std::sync::Arc::new(tiny_png()), w_mm: 40.0, h_mm: 20.0, tex: None, src: None, off: 4, fill: None, parts: Vec::new(), valign: Default::default() });
@@ -4519,6 +4519,52 @@ mod doc_shape_tests {
                 assert!(!this.can_press(id), "{id} should be dimmed");
             }
             assert!(this.can_press("paracolor"), "shading stays");
+        });
+    }
+
+    /// The Wrapping list turns a picture in the line into a floating one that stays where it is on
+    /// the page, and back into the line; each is one step of undo (Euro-Office, ECMA-376 20.4.2.8,
+    /// 20.4.2.3)
+    #[gpui::test]
+    fn the_wrapping_list_takes_a_picture_out_of_the_line_and_back(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let (px, py) = with_inline_picture(this);
+            this.click_at_ctrl(px, py, false, false);
+            this.draw_drag = None;
+            assert_eq!(this.wrap_now(), Some("inline"));
+            let b = this.drawing_boxes.iter().find(|b| b.kind == paper::BoxKind::Inline).cloned().expect("box");
+            let before = this.drawing_rect(&b);
+            let steps = this.undo_stack.len();
+            let pic_before = this.doc.inline_drawings()[0].clone();
+            this.wrap_choose("square");
+            assert_eq!(this.undo_stack.len(), steps + 1, "one step: {}", this.status);
+            assert_eq!(this.draw_sel, Some((paper::BoxKind::Anchor, 0)));
+            assert_eq!(this.wrap_now(), Some("square"));
+            assert!(this.doc.inline_drawings().is_empty());
+            let a = this.doc.drawing_anchors()[0].clone();
+            assert!(a.contains("<wp:anchor") && a.contains(r#"<wp:docPr id="1" name="p"/>"#) && a.contains(r#"<wp:extent cx="1440000" cy="720000"/>"#), "{a}");
+            // it stands where the picture stood (the text went round it)
+            let nb = this.box_of((paper::BoxKind::Anchor, 0)).cloned().expect("the floating picture has a box");
+            let now = this.drawing_rect(&nb);
+            assert!((now[0] - before[0]).abs() < 0.3 && (now[1] - before[1]).abs() < 0.3, "{now:?} / {before:?}");
+            assert!((now[2] - before[2]).abs() < 0.01 && (now[3] - before[3]).abs() < 0.01);
+            // and into the line again: the same picture at the same byte
+            this.wrap_choose("inline");
+            assert_eq!(this.undo_stack.len(), steps + 2);
+            assert_eq!(this.draw_sel, Some((paper::BoxKind::Inline, 0)));
+            let back = this.doc.inline_drawings()[0].clone();
+            assert_eq!((back.off, back.w_mm, back.h_mm), (pic_before.off, pic_before.w_mm, pic_before.h_mm));
+            assert!(this.doc.drawings().is_empty());
+            // one Undo each
+            this.undo_step();
+            assert_eq!((this.doc.drawings().len(), this.doc.inline_drawings().len()), (1, 0));
+            this.undo_step();
+            assert_eq!((this.doc.drawings().len(), this.doc.inline_drawings().len()), (0, 1));
+            assert_eq!(this.doc.inline_drawings()[0].off, pic_before.off);
+            // the file written from it has the drawing as it was
+            let xml = ooxml::write_document_xml(&this.doc_for_save(None));
+            assert!(xml.contains("<wp:inline") && !xml.contains("<wp:anchor"), "{xml}");
         });
     }
 

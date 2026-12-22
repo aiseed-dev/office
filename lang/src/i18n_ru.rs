@@ -2131,6 +2131,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rp_exactly", "Точно"),
     ("rp_first_line", "Отступ"),
     ("rp_fit_margins", "Вписать"),
+    ("rp_wrap_style", "Стиль обтекания"),
     ("rp_format_as_style", "Форматирование как стиль"),
     ("rp_hanging", "Выступ"),
     ("rp_height", "Высота"),
