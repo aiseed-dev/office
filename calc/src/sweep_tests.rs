@@ -784,6 +784,7 @@ const PICK_KIND_UNREACHED: &[(&str, &str)] = &[
     ("name-act-pick", "needs a defined name"),
     ("name-scope", "asked while defining a name"),
     ("pagebreak", "needs the cursor on a row below the first one"),
+    ("shape", "only set while a shape of the gallery is applied (the gallery itself is the kind shape-all)"),
     ("pivot-filter-pick", "needs a pivot table"),
     ("pivot-group-pick", "needs a pivot table"),
     ("pivot-showas-pick", "needs a pivot table"),

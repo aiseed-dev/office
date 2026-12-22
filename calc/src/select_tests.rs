@@ -736,3 +736,97 @@ fn ctrl_end_goes_to_the_end_of_the_text_of_a_shape(cx: &mut gpui::TestAppContext
         assert!(this.shape_text_active());
     });
 }
+
+/// A field of a paragraph is one unit and a line break is a break inside the paragraph; keys
+/// never reach a cell while a shape is selected.
+#[gpui::test]
+fn a_field_is_one_unit_and_no_key_reaches_a_cell_under_a_shape(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        this.book.sheets[0].set(p("A1"), book::Cell::input("cell"));
+        let mut sp = book::SheetShape {
+            at: Pos::new(3, 1),
+            width_px: 200.0,
+            height_px: 80.0,
+            kind: "rect".into(),
+            z: 0,
+            ..Default::default()
+        };
+        sp.set_paras(vec![book::ShapePara {
+            runs: vec![book::RichRun { text: "Page 123 end".into(), ..Default::default() }],
+            fields: vec![book::ParaField { at: 5, len: 3, xml: "<a:fld id=\"{1}\" type=\"slidenum\"><a:t>123</a:t></a:fld>".into() }],
+            ..Default::default()
+        }]);
+        this.sheet_mut().shapes.push(sp);
+        let (sx, sy, sw, sh) = this.shape_rect(&this.sheet().shapes[0]).expect("on screen");
+        this.mouse_down_at(sx + sw / 2.0, sy + sh / 2.0, false, false, 1);
+        this.mouse_up();
+        assert_eq!(this.rsel, Some(0));
+        // The text takes the letters: nothing locks it for the field
+        this.replace_text_in_range(None, "Z", w, cx);
+        assert!(this.shape_text_active());
+        this.shape_sync();
+        this.a_shift_enter(&ui::ShiftEnter, w, cx);
+        this.shape_sync();
+        assert_eq!(this.book.sheets[0].get(p("A1")).map(|c| c.value.clone()), Some(book::Value::Text("cell".into())));
+        assert_eq!(this.prompt.as_ref().unwrap().1.text(), "Page 123 endZ\u{b}");
+        // A letter typed inside the field goes after it
+        this.prompt.as_mut().unwrap().1.move_to(6, false);
+        this.replace_text_in_range(None, "Q", w, cx);
+        this.shape_sync();
+        assert_eq!(this.prompt.as_ref().unwrap().1.text(), "Page 123Q endZ\u{b}");
+        // Backspace after Q takes Q; after the field it takes the whole field
+        this.prompt.as_mut().unwrap().1.move_to(9, false);
+        this.a_backspace(&ui::Backspace, w, cx);
+        this.shape_sync();
+        assert_eq!(this.prompt.as_ref().unwrap().1.text(), "Page 123 endZ\u{b}");
+        this.prompt.as_mut().unwrap().1.move_to(8, false);
+        this.a_backspace(&ui::Backspace, w, cx);
+        this.shape_sync();
+        assert_eq!(this.prompt.as_ref().unwrap().1.text(), "Page  endZ\u{b}");
+        this.a_cancel(&ui::Cancel, w, cx);
+        let sp = &this.sheet().shapes[0];
+        assert_eq!(sp.text.as_deref(), Some("Page  endZ\u{b}"));
+    });
+}
+
+/// With a shape selected the keys of the cells do nothing to the cells: typing, Backspace, paste
+/// and the Shift arrows that select cells.
+#[gpui::test]
+fn the_keys_of_a_selected_object_never_reach_the_cells(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        this.book.sheets[0].set(p("A1"), book::Cell::input("cell"));
+        this.sheet_mut().shapes.push(book::SheetShape {
+            at: Pos::new(3, 1),
+            width_px: 120.0,
+            height_px: 60.0,
+            kind: "rect".into(),
+            z: 0,
+            text: Some("old".into()),
+            text_locked: true,
+            ..Default::default()
+        });
+        let (sx, sy, sw, sh) = this.shape_rect(&this.sheet().shapes[0]).expect("on screen");
+        this.mouse_down_at(sx + sw / 2.0, sy + sh / 2.0, false, false, 1);
+        this.mouse_up();
+        assert_eq!(this.rsel, Some(0));
+        let a1 = |this: &Calc| this.book.sheets[0].get(p("A1")).map(|c| c.value.clone());
+        // The text is locked: the key is refused and the cell stays
+        this.replace_text_in_range(None, "ZZ", w, cx);
+        this.replace_and_mark_text_in_range(None, "に", None, w, cx);
+        this.a_backspace(&ui::Backspace, w, cx);
+        assert_eq!(a1(this), Some(book::Value::Text("cell".into())));
+        assert!(!this.shape_text_active());
+        // The Shift arrows and Ctrl+Shift arrows select no cell
+        let anchor = this.anchor;
+        this.a_select_right(&ui::SelectRight, w, cx);
+        this.a_select_down(&ui::SelectDown, w, cx);
+        this.a_sel_word_right(&ui::SelectWordRight, w, cx);
+        this.a_select_end(&ui::SelectEnd, w, cx);
+        assert_eq!(this.anchor, anchor);
+        assert_eq!(this.cursor, p("A1"));
+    });
+}

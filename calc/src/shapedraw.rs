@@ -7,10 +7,7 @@ use crate::*;
 use crate::view::AUTO_CELL_TEXT;
 use gpui::{div, px, IntoElement, SharedString};
 use paper::grid::ShapeTextLayout;
-use std::collections::HashMap;
 
-/// (letter, bold, italic, size in hundredths of a point) → width in mm
-type Adv = HashMap<(char, bool, bool, u32), f32>;
 
 /// Where the text of the shape being edited stood in the last frame
 #[derive(Debug, Clone)]
@@ -19,21 +16,20 @@ pub(crate) struct ShapeHit {
     pub x0: f32,
     pub y0: f32,
     pub layout: ShapeTextLayout,
-    pub adv: Adv,
+    /// The face of the whole shape and the zoom: the letters are measured with the faces the
+    /// layout measured them with (`paper::grid::face_advance`)
+    pub font: Option<String>,
+    pub zoom: f32,
 }
 
 const MM_PX: f32 = 96.0 / 25.4;
 
-fn adv_key(l: &book::RunLook, c: char) -> (char, bool, bool, u32) {
-    (c, l.bold, l.italic, (l.size_pt * 100.0).round() as u32)
-}
-
 impl ShapeHit {
-    /// The width of a letter in mm: measured when it was drawn, else counted as the paper does
+    /// The width of a letter in mm at the zoom, from the face it is set in
     pub(crate) fn width(&self) -> impl Fn(&book::RunLook, char) -> f32 + '_ {
-        move |l: &book::RunLook, c: char| {
-            self.adv.get(&adv_key(l, c)).copied().unwrap_or_else(|| (if c.is_ascii() { 0.55 } else { 1.0 }) * l.size_pt * 25.4 / 72.0)
-        }
+        let f = paper::grid::face_advance(self.font.as_deref());
+        let z = self.zoom;
+        move |l: &book::RunLook, c: char| f(l, c) * z
     }
 
     /// The byte of the text at a point of the grid
@@ -84,25 +80,7 @@ impl Calc {
         let (a, b, c, d) = lsp.text_fmt.ins_mm;
         lsp.text_fmt.ins_mm = (a * z, b * z, c * z, d * z);
         let lay = paper::grid::shape_text_layout(&lsp, text, w / MM_PX, h / MM_PX, z);
-        // Measure the letters in the face they are shown in
-        let mut adv: Adv = HashMap::new();
-        let mut look_fmt = |l: &book::RunLook| book::CellFormat {
-            size_c: Some((l.size_pt * 100.0).round() as u32),
-            bold: l.bold,
-            italic: l.italic,
-            font: l.font.clone(),
-            ..Default::default()
-        };
-        for line in &lay.lines {
-            for sg in &line.segs {
-                let f = look_fmt(&sg.look);
-                for ch in sg.text.chars() {
-                    adv.entry(adv_key(&sg.look, ch))
-                        .or_insert_with(|| self.text_width(window, &f, &ch.to_string()) / MM_PX);
-                }
-            }
-        }
-        let hit = ShapeHit { x0: x, y0: y, layout: lay, adv };
+        let hit = ShapeHit { x0: x, y0: y, layout: lay, font: sp.text_fmt.font.clone(), zoom: z };
         let wf = hit.width();
         let ink_default = AUTO_CELL_TEXT;
         let mut out: Vec<gpui::AnyElement> = Vec::new();
@@ -155,6 +133,7 @@ impl Calc {
                 let family = l
                     .font
                     .as_deref()
+                    .or(hit.font.as_deref())
                     .and_then(|n| self.screen_family(n))
                     .unwrap_or_else(|| self.font_name.clone());
                 let mut d = div()

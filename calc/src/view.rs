@@ -195,6 +195,11 @@ impl EntityInputHandler for Calc {
             cx.notify();
             return;
         }
+        // A selected shape, picture or chart whose text cannot be typed into takes no key
+        if self.object_selected() {
+            cx.notify();
+            return;
+        }
         let mut quick = false;
         // セルを選んで**打ち始めたら置き換え**(Excel の作法)。追記になるのは
         // 同じセルで編集を続けている間(edit_armed)だけ — F2・ダブルクリック・
@@ -239,6 +244,10 @@ impl EntityInputHandler for Calc {
         }
         if self.shape_takes_typing() {
             self.ime_replace_and_mark(r, text, sel);
+            cx.notify();
+            return;
+        }
+        if self.object_selected() {
             cx.notify();
             return;
         }
@@ -1094,7 +1103,11 @@ impl Render for Calc {
         // 今のセルの書体と大きさ(ホームの欄に出す — 本家はコンボボックスで
         // **今の値が見える**。slot-field-fontname/fontsize)
         let on_large = self.sheet().data.is_some();
-        let cur_fmt = self.shown_cell(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
+        // With a shape selected the buttons and boxes show the look of its text
+        let cur_fmt = self
+            .shape_look_peek()
+            .or_else(|| self.shown_cell(self.cursor).map(|c| c.fmt.clone()))
+            .unwrap_or_default();
         let cur_font: SharedString = self.eff_font(&cur_fmt)
             .unwrap_or_else(|| "Noto Sans JP".into()).into();
         let cur_numfmt: SharedString = self.numfmt_label().into();
@@ -2192,7 +2205,9 @@ impl Render for Calc {
         // 見出しもセルも flex_none — **窓の大きさで伸縮させない**
         // (窓に合わせるのは見える範囲。セルの大きさは設定どおり固定)
         let (sel_a, sel_b) = self.sel_rect();
-        let has_sel = self.anchor.is_some();
+        // With a shape, picture or chart selected the cells show no selection (Euro-Office)
+        let obj_sel = self.object_selected();
+        let has_sel = self.anchor.is_some() && !obj_sel;
         // 左上の角 = 全部のセルを選ぶ(押せるセル。当たり判定は
         // state.rs の mouse_down_at。ここは見た目と誘いだけ)。
         // 全部選んでいる間は見出しと同じ緑にして「いま全選択」を見せる
@@ -2371,9 +2386,9 @@ impl Render for Calc {
                 // number, and never read as markdown (Los_Angeles has a `_`)
                 let is_num = matches!(v, Value::Number(_) | Value::Zoned { .. });
                 let is_err = matches!(v, Value::Error(_));
-                let sel = p == self.cursor;
+                let sel = p == self.cursor && !obj_sel;
                 let (ra, rb) = self.sel_rect();
-                let in_range = self.anchor.is_some()
+                let in_range = self.anchor.is_some() && !obj_sel
                     && (ra.row..=rb.row).contains(&r) && (ra.col..=rb.col).contains(&c);
                 // 結合の中では、結合の外周にあたる辺だけ格子線を引く —
                 // 中の線は**引かない**(重ね描きに頼らず、線の源で消す。
@@ -4161,7 +4176,7 @@ impl Render for Calc {
         // (±5px)— 見た目と当たりの中心を同じ range_px から取る
         let fill_handle_overlay: Vec<gpui::AnyElement> = {
             let mut out = Vec::new();
-            if self.tool.is_none() && self.macro_dlg.is_none() {
+            if self.tool.is_none() && self.macro_dlg.is_none() && !self.object_selected() {
                 let (fa, fb) = self.fill_corner();
                 if let Some((_, _, x1, y1)) = self.range_px(fa, fb) {
                     out.push(
@@ -4213,7 +4228,7 @@ impl Render for Calc {
                 let mut base = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba {
                     r: 1.0, g: 1.0, b: 1.0, a: 1.0,
                 });
-                let sel_on = self.anchor.is_some() && {
+                let sel_on = self.anchor.is_some() && !self.object_selected() && {
                     let (sa, sb) = self.sel_rect();
                     sa.row <= a.row && b.row <= sb.row && sa.col <= a.col && b.col <= sb.col
                 };
@@ -4268,7 +4283,7 @@ impl Render for Calc {
                     }
                 }
                 // カーソルが結合の上なら選択の枠(セルと同じ緑)
-                if self.cursor == a && self.anchor.is_none() {
+                if self.cursor == a && self.anchor.is_none() && !self.object_selected() {
                     d = d.border_2().border_color(chrome.accent);
                 } else {
                     // 引いてある罫線の辺を外周に(実線で。細部の線種はセル側と同じ

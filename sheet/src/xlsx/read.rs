@@ -3456,6 +3456,14 @@ struct PendingChart {
     theme: Vec<String>,
 }
 
+/// The minor Latin face of a theme part (`a:minorFont/a:latin`)
+pub(super) fn minor_face(tx: &str) -> Option<String> {
+    tx.find("<a:minorFont>")
+        .and_then(|i| tx[i..].find("<a:latin typeface=\"").map(|k| i + k + 19))
+        .and_then(|i| tx[i..].find('"').map(|e| tx[i..i + e].to_string()))
+        .filter(|f| !f.is_empty() && !f.starts_with('+'))
+}
+
 fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>), String> {
     let mut zip = zip::ZipArchive::new(src).map_err(|e| format!("zipを開けません: {e}"))?;
     crate::zip_guard(&mut zip)?;
@@ -3498,11 +3506,15 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
     let mut styles: Vec<book::CellFormat> = Vec::new();
     let mut dxfs: Vec<book::CondLook> = Vec::new();
     // テーマの色(styles より先に読む — 色を解くのに要る)
+    let mut theme_minor: Option<String> = None;
     let theme_colors: Vec<String> = {
         let mut tx = String::new();
         if let Ok(mut f) = zip.by_name(&book_part("theme", "xl/theme/theme1.xml")) {
             let _ = f.read_to_string(&mut tx);
         }
+        // The minor Latin face of the theme (21.1.2.3.7 +mn-lt): what text of a shape is set in
+        // when its runs name no face
+        theme_minor = minor_face(&tx);
         super::theme::parse(&tx)
     };
     let mut named_styles: Vec<(String, Option<u32>, book::CellFormat)> = Vec::new();
@@ -5120,6 +5132,13 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         sh.file_id = *id;
     }
     book.file_sheets = sheet_ids.into_iter().flatten().collect();
+    // A shape whose text names no face is set in the theme's minor face
+    let minor = theme_minor.unwrap_or_else(|| "Calibri".into());
+    for sh in &mut book.sheets {
+        for sp in sh.shapes.iter_mut().filter(|sp| sp.text.is_some() && sp.text_fmt.font.is_none()) {
+            sp.text_fmt.font = Some(minor.clone());
+        }
+    }
     Ok((book, rep, charts))
 }
 

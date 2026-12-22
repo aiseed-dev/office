@@ -98,6 +98,10 @@ impl Calc {
 
     /// Shift+arrow. The active cell (the cursor) stays; the far corner of the range moves.
     pub(crate) fn extend(&mut self, dr: i32, dc: i32) {
+        // The keys belong to a selected shape, picture or chart: no cell is selected by them
+        if self.object_selected() {
+            return;
+        }
         if !self.commit() {
             return;
         }
@@ -263,6 +267,8 @@ impl Calc {
         } else if self.editing() || self.edit_armed {
             self.input.backspace();
             self.dirty = true;
+        } else if self.object_selected() {
+            // A selected shape, picture or chart: Backspace does not clear the cell under it
         } else {
             // セルの上での BackSpace = 中身を消す(Excel と同じ。書式は残る)
             self.clear_selection_now();
@@ -448,6 +454,8 @@ impl Calc {
             // 編集中の Delete は1文字(いつもの文字カーソルの右)
             self.input.delete();
             self.dirty = true;
+        } else if self.object_selected() {
+            // The object could not be deleted (a group, a chart): the cell under it is left alone
         } else {
             // セルの上での Delete = 中身を消す(選択があれば選択ぶん。Excel と同じ)
             self.clear_selection_now();
@@ -484,6 +492,11 @@ impl Calc {
         if self.shape_sel.is_some() && !self.editing() && self.macro_dlg.is_none() {
             self.shape_menu_action("sh-copy");
             self.shape_clip_live = true;
+            cx.notify();
+            return;
+        }
+        // A shape, picture or chart of the file is not copied as cells
+        if (self.rsel.is_some() || self.img_sel.is_some()) && !self.editing() {
             cx.notify();
             return;
         }
@@ -557,6 +570,10 @@ impl Calc {
         if self.shape_sel.is_some() && !self.editing() && self.macro_dlg.is_none() {
             self.shape_menu_action("sh-cut");
             self.shape_clip_live = true;
+            cx.notify();
+            return;
+        }
+        if (self.rsel.is_some() || self.img_sel.is_some()) && !self.editing() {
             cx.notify();
             return;
         }
@@ -656,6 +673,18 @@ impl Calc {
         }
         if self.shape_clip_live && self.shape_clip.is_some() && !self.editing() {
             self.shape_menu_action("sh-paste");
+            cx.notify();
+            return;
+        }
+        // A selected shape takes the text into its own text; picture or chart: nothing reaches a cell
+        if self.object_selected() {
+            if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()).filter(|t| !t.is_empty()) {
+                if self.shape_takes_typing() {
+                    if let Some((_, ed)) = &mut self.prompt {
+                        ed.insert(&t.replace("\r\n", "\n").replace('\r', "\n"));
+                    }
+                }
+            }
             cx.notify();
             return;
         }
@@ -998,6 +1027,10 @@ impl Calc {
 
     /// Ctrl+矢印(移動)と Ctrl+Shift+矢印(選択を伸ばす)の共通の実体
     pub(crate) fn go_edge(&mut self, dr: i32, dc: i32, extend: bool, cx: &mut Context<Self>) {
+        if extend && self.object_selected() {
+            cx.notify();
+            return;
+        }
         if !self.commit() {
             cx.notify();
             return;
@@ -1026,6 +1059,11 @@ impl Calc {
     // Ctrl+矢印は素では「データの端へ」。**図形を選んでいる間だけ**
     // 1px 動かすほうへ回す(2026-08-13 発注者)。選んでいなければ従来どおり
     pub(crate) fn a_word_left(&mut self, _: &ui::WordLeft, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_word(false, false);
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.word_move(false, false);
@@ -1040,6 +1078,11 @@ impl Calc {
         self.go_edge(0, -1, false, cx);
     }
     pub(crate) fn a_word_right(&mut self, _: &ui::WordRight, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_word(true, false);
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.word_move(true, false);
@@ -1054,6 +1097,11 @@ impl Calc {
         self.go_edge(0, 1, false, cx);
     }
     pub(crate) fn a_sel_word_left(&mut self, _: &ui::SelectWordLeft, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_word(false, true);
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.word_move(false, true);
@@ -1069,6 +1117,11 @@ impl Calc {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.shape_text_active() {
+            self.shape_text_word(true, true);
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.word_move(true, true);
@@ -1101,6 +1154,13 @@ impl Calc {
         self.go_edge(1, 0, false, cx);
     }
     pub(crate) fn a_sel_edge_up(&mut self, _: &ui::SelectEdgeUp, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            if let Some((_, ed)) = &mut self.prompt {
+                ed.move_to(0, true);
+            }
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             cx.notify();
             return;
@@ -1108,6 +1168,14 @@ impl Calc {
         self.go_edge(-1, 0, true, cx);
     }
     pub(crate) fn a_sel_edge_down(&mut self, _: &ui::SelectEdgeDown, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            if let Some((_, ed)) = &mut self.prompt {
+                let n = ed.text().len();
+                ed.move_to(n, true);
+            }
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             cx.notify();
             return;
@@ -1291,6 +1359,10 @@ impl Calc {
     /// edited select to the start (end) of the line; on the grid the selection reaches the
     /// first column (the last used column) of the row
     pub(crate) fn select_row_edge(&mut self, last: bool, cx: &mut Context<Self>) {
+        if self.object_selected() && self.macro_dlg.is_none() {
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 if last { p.end(true) } else { p.home(true) }
@@ -1345,6 +1417,14 @@ impl Calc {
     /// Shift+PageUp / Shift+PageDown: select by a page (the code and a cell being edited go
     /// to the start or the end of their text)
     pub(crate) fn select_page(&mut self, down: bool, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            if let Some((_, ed)) = &mut self.prompt {
+                let n = if down { ed.text().len() } else { 0 };
+                ed.move_to(n, true);
+            }
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.page(down, true);
@@ -1820,11 +1900,24 @@ impl Calc {
     }
     /// Shift+Enter: the same as Enter, but the cursor moves up (Euro-Office)
     pub(crate) fn a_shift_enter(&mut self, _: &ui::ShiftEnter, w: &mut Window, cx: &mut Context<Self>) {
+        // Shift+Enter in the text of a shape is a line break inside the paragraph (a:br)
+        if self.shape_text_active() {
+            if let Some((_, ed)) = &mut self.prompt {
+                ed.insert(&book::LINE_BREAK.to_string());
+            }
+            cx.notify();
+            return;
+        }
         self.enter_up = true;
         self.a_enter(&ui::Enter, w, cx);
         self.enter_up = false;
     }
     pub(crate) fn a_select_left(&mut self, _: &ui::SelectLeft, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.editor().move_char(false, true);
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             self.editor().move_char(false, true);
             cx.notify();
@@ -1836,6 +1929,11 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_select_right(&mut self, _: &ui::SelectRight, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.editor().move_char(true, true);
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             self.editor().move_char(true, true);
             cx.notify();

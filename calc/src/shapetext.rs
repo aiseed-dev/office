@@ -37,6 +37,11 @@ pub(crate) struct ShapeEdit {
     pub pending_at: usize,
     /// The vertical alignment set while the text was edited
     pub anchor: Option<book::TextAnchor>,
+    /// The fields of the text (`a:fld`) by their place in the whole text (bytes): each is one
+    /// unit that an edit keeps whole or takes away whole
+    pub fields: Vec<book::ParaField>,
+    /// Where the caret was when the text was last brought up to date
+    pub last_caret: usize,
 }
 
 /// The number of line breaks in `t`
@@ -59,6 +64,14 @@ impl ShapeEdit {
         } else {
             richedit::RichEdit::plain(&book::paras_text(&paras))
         };
+        let mut fields = Vec::new();
+        let mut base = 0usize;
+        for p in &paras {
+            for f in &p.fields {
+                fields.push(book::ParaField { at: base + f.at, len: f.len, xml: f.xml.clone() });
+            }
+            base += p.text().len() + 1;
+        }
         ShapeEdit {
             target,
             rich,
@@ -66,7 +79,63 @@ impl ShapeEdit {
             pending: None,
             pending_at: 0,
             anchor: None,
+            fields,
+            last_caret: 0,
         }
+    }
+
+    /// Makes the change from the text held to `now` keep every field whole: letters typed inside
+    /// a field go after it, and a change that reaches a field takes all of it away. Returns the
+    /// text to use and the caret when that is not `now`.
+    pub(crate) fn guard(&mut self, now: &str) -> Option<(String, usize)> {
+        let old = self.rich.text.clone();
+        if old == now || self.fields.is_empty() {
+            return None;
+        }
+        let mut p = 0;
+        let (ob, nb) = (old.as_bytes(), now.as_bytes());
+        while p < ob.len() && p < nb.len() && ob[p] == nb[p] {
+            p += 1;
+        }
+        while !old.is_char_boundary(p) || !now.is_char_boundary(p) {
+            p -= 1;
+        }
+        let mut sfx = 0;
+        while sfx < ob.len() - p && sfx < nb.len() - p && ob[ob.len() - 1 - sfx] == nb[nb.len() - 1 - sfx] {
+            sfx += 1;
+        }
+        while !old.is_char_boundary(old.len() - sfx) || !now.is_char_boundary(now.len() - sfx) {
+            sfx -= 1;
+        }
+        let (mut a, mut b) = (p, old.len() - sfx);
+        let added = now[p..now.len() - sfx].to_string();
+        if a == b {
+            if let Some(f) = self.fields.iter().find(|f| a > f.at && a < f.at + f.len) {
+                a = f.at + f.len;
+                b = a;
+            }
+        } else {
+            loop {
+                let before = (a, b);
+                for f in &self.fields {
+                    if f.at < b && f.at + f.len > a {
+                        a = a.min(f.at);
+                        b = b.max(f.at + f.len);
+                    }
+                }
+                if (a, b) == before {
+                    break;
+                }
+            }
+        }
+        let fixed = format!("{}{}{}", &old[..a], added, &old[b..]);
+        self.fields.retain(|f| !(b > a && f.at >= a && f.at + f.len <= b));
+        for f in &mut self.fields {
+            if f.at >= b {
+                f.at = f.at + added.len() - (b - a);
+            }
+        }
+        (fixed != now).then_some((fixed, a + added.len()))
     }
 
     /// Brings the runs and the paragraph looks to the text the editor holds now; letters typed
@@ -146,6 +215,17 @@ impl ShapeEdit {
         for (p, (a, b)) in out.iter_mut().zip(&self.paras) {
             p.align = *a;
             p.bullet = *b;
+        }
+        let mut base = 0usize;
+        for p in out.iter_mut() {
+            let n = p.text().len();
+            p.fields = self
+                .fields
+                .iter()
+                .filter(|f| f.at >= base && f.at + f.len <= base + n)
+                .map(|f| book::ParaField { at: f.at - base, len: f.len, xml: f.xml.clone() })
+                .collect();
+            base += n + 1;
         }
         out
     }
@@ -235,6 +315,11 @@ impl Calc {
         true
     }
 
+    /// A shape, picture or chart is selected: the keys belong to it and never reach a cell
+    pub(crate) fn object_selected(&self) -> bool {
+        self.shape_sel.is_some() || self.rsel.is_some() || self.img_sel.is_some()
+    }
+
     /// Typing reaches a selected shape: its text starts, unless another field has the keys
     pub(crate) fn shape_takes_typing(&mut self) -> bool {
         if self.shape_text_active() {
@@ -253,7 +338,18 @@ impl Calc {
     pub(crate) fn shape_sync(&mut self) {
         let Some((KIND, ed)) = &self.prompt else { return };
         let Some(edit) = &mut self.shape_edit else { return };
-        let (text, caret) = (ed.text().to_string(), ed.cursor());
+        let (mut text, mut caret) = (ed.text().to_string(), ed.cursor());
+        // A field is one unit: a change that would cut it is turned into one that does not
+        if ed.marked_range().is_none() {
+            if let Some((fixed, at)) = edit.guard(&text) {
+                let mut e2 = Editor::new(&fixed);
+                e2.move_to(at.min(fixed.len()), false);
+                if let Some((_, slot)) = &mut self.prompt {
+                    *slot = e2;
+                }
+                (text, caret) = (fixed, at);
+            }
+        }
         let base = match edit.target {
             ShapeRef::New(i) => self.book.sheets[self.active].shapes_new.get(i),
             ShapeRef::Read(i) => self.book.sheets[self.active].shapes.get(i),
@@ -261,6 +357,18 @@ impl Calc {
         .map(Self::shape_look)
         .unwrap_or_default();
         edit.sync(&text, caret, &base);
+        // The caret does not stay inside a field: it goes to the end of it when it came from the
+        // left, to its start when it came from the right
+        let inside = edit.fields.iter().find(|f| caret > f.at && caret < f.at + f.len).cloned();
+        if let (Some(f), Some((_, ed))) = (inside, &mut self.prompt) {
+            if ed.selection().is_empty() {
+                let to = if caret > edit.last_caret { f.at + f.len } else { f.at };
+                ed.move_to(to, false);
+                edit.last_caret = to;
+                return;
+            }
+        }
+        edit.last_caret = caret;
     }
 
     /// Leaves the text: what was typed is written to the shape in one step of Undo
@@ -315,6 +423,31 @@ impl Calc {
             let (s, e) = Self::line_span(ed.text(), ed.cursor());
             ed.move_to(if end { e } else { s }, extend);
         }
+    }
+
+    /// Ctrl+Left and Ctrl+Right in the text of a shape: to the start of the previous word or the
+    /// end of the next one (Shift extends the selection)
+    pub(crate) fn shape_text_word(&mut self, right: bool, extend: bool) {
+        let Some((_, ed)) = &mut self.prompt else { return };
+        let t = ed.text().to_string();
+        let mut at = ed.cursor().min(t.len());
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        if right {
+            while let Some(c) = t[at..].chars().next().filter(|c| !word(*c)) {
+                at += c.len_utf8();
+            }
+            while let Some(c) = t[at..].chars().next().filter(|c| word(*c)) {
+                at += c.len_utf8();
+            }
+        } else {
+            while let Some(c) = t[..at].chars().next_back().filter(|c| !word(*c)) {
+                at -= c.len_utf8();
+            }
+            while let Some(c) = t[..at].chars().next_back().filter(|c| word(*c)) {
+                at -= c.len_utf8();
+            }
+        }
+        ed.move_to(at, extend);
     }
 
     /// Up and Down in the text of a shape keep the column of the caret
@@ -387,6 +520,12 @@ impl Calc {
     /// shape that is only selected, the look of the whole text. None when no shape takes the buttons.
     pub(crate) fn shape_look_now(&mut self) -> Option<CellFormat> {
         self.shape_sync();
+        self.shape_look_peek()
+    }
+
+    /// The same as `shape_look_now` for a place that only looks (the text is up to date: the
+    /// frame starts with `shape_sync`)
+    pub(crate) fn shape_look_peek(&self) -> Option<CellFormat> {
         if let (true, Some(edit), Some((_, ed))) = (self.shape_text_active(), &self.shape_edit, &self.prompt) {
             let base = Self::shape_look(self.shape_by(edit.target)?);
             if let Some(p) = &edit.pending {

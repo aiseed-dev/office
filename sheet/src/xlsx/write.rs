@@ -2486,10 +2486,15 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         });
         let Some(dpath) = dpath else { continue };
         let cells = Cells { sh, basis: &book.col_basis };
+        let minor = carried
+            .iter()
+            .find(|(n, _)| n.starts_with("xl/theme/theme"))
+            .and_then(|(_, b)| super::read::minor_face(&String::from_utf8_lossy(b)))
+            .unwrap_or_else(|| "Calibri".into());
         for (name, buf) in carried.iter_mut() {
             if *name == dpath {
                 let xml = String::from_utf8_lossy(buf).to_string();
-                if let Some(moved) = patch_read_shapes(&xml, &sh.shapes, &cells) {
+                if let Some(moved) = patch_read_shapes(&xml, &sh.shapes, &cells, &minor) {
                     *buf = moved.into_bytes();
                 }
             }
@@ -5314,12 +5319,19 @@ fn patch_shape_text(anchor: &str, old: &book::SheetShape, new: &book::SheetShape
 /// The shapes read from the file that were moved, resized, deleted or whose text changed: their
 /// anchors in the carried drawing are rewritten and everything else stays as it was. A shape
 /// shares its anchor with others (a group, a SmartArt, a chart): such an anchor is never touched.
-fn patch_read_shapes(xml: &str, shapes: &[book::SheetShape], cells: &Cells) -> Option<String> {
+fn patch_read_shapes(xml: &str, shapes: &[book::SheetShape], cells: &Cells, minor: &str) -> Option<String> {
     let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
     let (entries, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
     let mut patches: Vec<(usize, usize, String)> = Vec::new();
     for e in 0..entries.len() {
         let super::read::DrawKind::Shape(old) = &entries[e].5 else { continue };
+        // The reader sets a text that names no face in the theme's minor face; the shape as
+        // it was read is the one to compare with
+        let mut old = (**old).clone();
+        if old.text.is_some() && old.text_fmt.font.is_none() {
+            old.text_fmt.font = Some(minor.to_string());
+        }
+        let old = &old;
         let (a, b) = spans[e];
         if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
             continue;
