@@ -3502,6 +3502,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             // The columns that nothing is said of get the default width and style. Ranges of
             // `col` must not overlap (18.3.1.13), so the default fills the gaps
             let has_default = default_width.is_some() || default_xf.is_some();
+            let no_width = default_width.or_else(|| {
+                Some(basis.mm_to_chars(basis.default_mm(sh.base_col_xlsx.unwrap_or(8.0))))
+            });
             let mut put_col = |c0: u32, c1: u32, sp: &Spec, default: bool| {
                 let mut e = BytesStart::new("col");
                 e.push_attribute(("min", (c0 + 1).to_string().as_str()));
@@ -3514,7 +3517,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                         e.push_attribute(("style", x.to_string().as_str()));
                     }
                 } else {
-                    if let Some(wd) = sp.0 {
+                    // A column without a width of its own still gets one: Euro-Office
+                    // writes the sheet's default width there (and a width of 0 hides
+                    // a column that has none when it reads the file back)
+                    if let Some(wd) = sp.0.or(no_width) {
                         e.push_attribute(("width", wd.to_string().as_str()));
                     }
                     if let Some(x) = sp.3 {

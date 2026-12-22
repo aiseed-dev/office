@@ -4837,6 +4837,27 @@ mod script_roundtrip_tests {
         assert_eq!(s.row_collapsed.len() + s.col_collapsed.len(), 2);
     }
 
+    /// Every `col` element carries a width, also one that only says collapsed,
+    /// hidden or a level (Euro-Office writes the default width there; 18.3.1.13)
+    #[test]
+    fn every_col_element_has_a_width() {
+        let mut b = Book::new();
+        let s = &mut b.sheets[0];
+        s.set(Pos::parse("A1").unwrap(), Cell::input("x"));
+        s.col_collapsed.insert(5);
+        s.col_outline.insert(2, 1);
+        s.col_hidden.insert(8);
+        let mut buf = Cursor::new(Vec::new());
+        write(&b, &mut buf).expect("write");
+        let mut z = zip::ZipArchive::new(Cursor::new(buf.get_ref().clone())).unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut xml).unwrap();
+        let cols = xml.split("<cols>").nth(1).unwrap().split("</cols>").next().unwrap();
+        let n = cols.matches("<col ").count();
+        assert_eq!(n, 3, "{cols}");
+        assert_eq!(cols.matches(" width=\"").count(), n, "{cols}");
+    }
+
     #[test]
     fn pivot_definitions_round_trip() {
         let mut b = Book::new();
