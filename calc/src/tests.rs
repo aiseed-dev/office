@@ -11594,6 +11594,34 @@ mod keystroke_tests {
         });
     }
 
+    /// Typing 5 into a cell that is formatted as a percent gives 5%, as in Euro-Office
+    #[gpui::test]
+    fn typing_a_number_into_a_percent_cell_gives_that_percent(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        calc.update(vcx, |c, _| {
+            let mut a = book::Cell::default();
+            a.fmt.number_format = Some("0%".into());
+            c.book.sheets[0].set(Pos::parse("A1").unwrap(), a);
+            let mut b = book::Cell::input("0.1");
+            b.fmt.number_format = Some("0.0%".into());
+            c.book.sheets[0].set(Pos::parse("A2").unwrap(), b);
+            c.cursor = Pos::parse("A1").unwrap();
+            c.sync_input();
+        });
+        vcx.simulate_keystrokes("5");
+        calc.read_with(vcx, |c, _| assert_eq!(c.input.text(), "5%"));
+        vcx.simulate_keystrokes("enter");
+        // A cell that already has a value: typing over it is the same
+        vcx.simulate_keystrokes("0 . 5 enter");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.sheet().get(Pos::parse("A1").unwrap()).unwrap().value, Value::Number(0.05));
+            assert_eq!(c.sheet().get(Pos::parse("A2").unwrap()).unwrap().value, Value::Number(0.005));
+        });
+    }
+
     #[gpui::test]
     fn f2_on_a_date_or_percent_cell_shows_it_as_typed(cx: &mut gpui::TestAppContext) {
         if !big_stack() {

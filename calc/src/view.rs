@@ -189,6 +189,7 @@ impl EntityInputHandler for Calc {
             self.hint_type(text, cx);
             return;
         }
+        let mut quick = false;
         // セルを選んで**打ち始めたら置き換え**(Excel の作法)。追記になるのは
         // 同じセルで編集を続けている間(edit_armed)だけ — F2・ダブルクリック・
         // 2打目以降。IME の変換途中(marked)は消さない
@@ -207,10 +208,14 @@ impl EntityInputHandler for Calc {
             // editor the focus (Euro-Office)
             self.edit_enter = true;
             self.bar_edit = false;
-            // 字の入り先は選択の起点(Excel のアクティブセル)
+            // The text goes into the first cell of the selection (the active cell of Excel)
             self.edit_at_origin();
+            quick = true;
         }
         self.ime_replace(r, text);
+        if quick {
+            self.percent_entry(text);
+        }
         cx.notify();
     }
     fn replace_and_mark_text_in_range(&mut self, r: Option<Range<usize>>, text: &str,

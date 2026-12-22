@@ -1978,6 +1978,24 @@ impl Calc {
         recalc_book(&mut self.book, self.active);
     }
 
+    /// The first digit typed into a cell that is formatted as a percent brings the percent sign
+    /// with it, and the caret stays before it: typing 5 gives 5%, not 500% (Euro-Office,
+    /// `isAddPersentFormat`). Only for a number, not for a formula or text.
+    pub(crate) fn percent_entry(&mut self, typed: &str) {
+        if !typed.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            return;
+        }
+        let at = self.active_cell();
+        let percent = self.sheet().get(at).and_then(|c| c.fmt.number_format.as_deref()).is_some_and(is_percent_format);
+        if !percent || self.input.text().chars().any(|c| !(c.is_ascii_digit() || c == '.')) {
+            return;
+        }
+        let end = self.input.text().len();
+        self.input.move_to(end, false);
+        self.input.insert("%");
+        self.input.move_to(end, false);
+    }
+
     /// Increase / Decrease Decimal. The new format comes from the active cell (the first cell of
     /// the selection) and is given to the whole selection (Euro-Office, `changeDigNum`). A General
     /// cell is first turned into the format that shows what General shows (0.256 into `0.000`).
@@ -2108,4 +2126,21 @@ fn general_digits_code(n: f64) -> String {
     let shown = format!("{m:.places$}");
     let frac = shown.split_once('.').map(|(_, f)| f.trim_end_matches('0').len()).unwrap_or(0);
     if frac == 0 { "0".to_string() } else { format!("0.{}", "0".repeat(frac)) }
+}
+
+/// Whether a number format code shows a percent (a `%` that is not quoted or escaped)
+fn is_percent_format(code: &str) -> bool {
+    let mut quote = false;
+    let mut chars = code.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => quote = !quote,
+            '\\' | '_' | '*' if !quote => {
+                chars.next();
+            }
+            '%' if !quote => return true,
+            _ => {}
+        }
+    }
+    false
 }
