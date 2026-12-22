@@ -213,6 +213,42 @@ impl Calc {
         self.filter_note();
     }
 
+    /// The range of the filter (and the columns of its conditions) follows a row or a column that
+    /// comes in or goes out. A deleted heading row or a deleted last column takes the filter away.
+    pub(crate) fn shift_auto_filter(&mut self, rows: bool, at: u32, insert: bool) {
+        let Some(f) = self.auto_filter.as_mut() else { return };
+        let (mut lo, mut hi) = if rows { (f.range.0.row, f.range.1.row) } else { (f.range.0.col, f.range.1.col) };
+        if insert {
+            if at <= lo {
+                lo += 1;
+                hi += 1;
+            } else if at <= hi {
+                hi += 1;
+            }
+        } else if at < lo {
+            lo -= 1;
+            hi -= 1;
+        } else if at <= hi {
+            if at == lo && rows || (!rows && lo == hi) {
+                self.auto_filter = None;
+                return;
+            }
+            hi -= 1;
+        }
+        if rows {
+            f.range.0.row = lo;
+            f.range.1.row = hi;
+        } else {
+            f.range.0.col = lo;
+            f.range.1.col = hi;
+            let mv = |c: u32| -> Option<u32> {
+                if insert { Some(if c >= at { c + 1 } else { c }) } else if c == at { None } else { Some(if c > at { c - 1 } else { c }) }
+            };
+            f.hide = std::mem::take(&mut f.hide).into_iter().filter_map(|(c, v)| mv(c).map(|c| (c, v))).collect();
+            f.conds = std::mem::take(&mut f.conds).into_iter().filter_map(|(c, v)| mv(c).map(|c| (c, v))).collect();
+        }
+    }
+
     /// Reapply: works the numbers out again and says how many rows show.
     pub(crate) fn filter_reapply(&mut self) {
         let cols: Vec<u32> = self.auto_filter.as_ref().map(|f| f.conds.keys().copied().collect()).unwrap_or_default();

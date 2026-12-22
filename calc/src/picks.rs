@@ -1948,16 +1948,30 @@ impl Calc {
         }
         self.checkpoint_book();
         let (a, b) = self.sel_rect();
-        let n = if rows { b.row - a.row + 1 } else { b.col - a.col + 1 };
         let si = self.active;
-        for _ in 0..n {
-            match (insert, rows) {
-                (true, true) => self.book.insert_row_at(si, a.row),
-                (false, true) => self.book.remove_row_at(si, a.row),
-                (true, false) => self.book.insert_col_at(si, a.col),
-                (false, false) => self.book.remove_col_at(si, a.col),
+        // Deleting rows of a filtered table takes only the rows that show: the rows the filter
+        // hides stay (Euro-Office breaks the selection at them)
+        let skip_hidden = !insert && rows && self.filter_active();
+        let at_rows: Vec<u32> = if rows {
+            (a.row..=b.row).rev().filter(|r| !(skip_hidden && self.sheet().filter_hidden.contains(r))).collect()
+        } else {
+            (a.col..=b.col).rev().collect()
+        };
+        let n = at_rows.len();
+        if insert {
+            // The lines come in at the first line of the selection, one after the other
+            for _ in 0..n {
+                let at = if rows { a.row } else { a.col };
+                if rows { self.book.insert_row_at(si, at) } else { self.book.insert_col_at(si, at) }
+                self.shift_auto_filter(rows, at, true);
+            }
+        } else {
+            for at in at_rows {
+                if rows { self.book.remove_row_at(si, at) } else { self.book.remove_col_at(si, at) }
+                self.shift_auto_filter(rows, at, false);
             }
         }
+        self.sync_filter_hidden();
         recalc_book(&mut self.book, self.active);
         self.dirty = true;
         // The selection stays, as in Euro-Office, so a second press takes the next lines

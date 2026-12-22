@@ -10965,6 +10965,36 @@ mod filter_kind_tests {
     }
 }
 
+mod filtered_delete_tests {
+    use crate::filt::{Cond, Op};
+    use crate::*;
+
+    /// Deleting rows of a filtered table takes the rows that show only, and the filter keeps
+    /// its table (Euro-Office)
+    #[gpui::test]
+    fn deleting_rows_of_a_filtered_table_leaves_the_hidden_rows_and_the_filter_follows(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            // heading, then 5 rows with the amounts 10 1 10 1 10
+            this.book.sheets[this.active].set(Pos::new(0, 0), Cell::input("amt"));
+            for (i, v) in [10, 1, 10, 1, 10].iter().enumerate() {
+                this.book.sheets[this.active].set(Pos::new(i as u32 + 1, 0), Cell::input(&v.to_string()));
+            }
+            this.auto_filter = Some(AutoFilter { range: (Pos::new(0, 0), Pos::new(5, 0)), hide: Default::default(), conds: Default::default() });
+            this.filter_set_cond(0, Cond::Custom { a: (Op::Gt, "5".into()), b: None, and: true });
+            this.sync_filter_hidden();
+            // Rows 2 and 4 (0-based 2, 4) are hidden. Select rows 1..=3 and delete them
+            this.anchor = Some(Pos::new(1, 0));
+            this.cursor = Pos::new(3, 0);
+            this.whole_lines(false, true);
+            let v = |this: &Calc, r: u32| this.sheet().value(Pos::new(r, 0)).display();
+            // Rows 1 and 3 went; the hidden row 2 stays and becomes row 1
+            assert_eq!([v(this, 1), v(this, 2), v(this, 3)], ["1", "1", "10"]);
+            assert_eq!(this.auto_filter.as_ref().map(|f| f.range.1.row), Some(3));
+        });
+    }
+}
+
 mod cf_dialog_tests {
     use crate::*;
 

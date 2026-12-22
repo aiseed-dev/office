@@ -469,6 +469,13 @@ impl Calc {
         self.copy_now(cx)
     }
     pub(crate) fn copy_now(&mut self, cx: &mut Context<Self>) {
+        self.copy_core(cx, true)
+    }
+
+    /// Copy. With `visible_only` the rows a filter hides are left out, and the rows that are
+    /// left fill the clipboard one after the other (Euro-Office breaks the selection at them;
+    /// `WorksheetView.changeSelectOnMultiSelect`). A cut takes the whole range.
+    fn copy_core(&mut self, cx: &mut Context<Self>, visible_only: bool) {
         if let Some((_, ed)) = self.prompt.as_ref().filter(|_| self.shape_text_active()) {
             let sel = ed.selection();
             if sel.start != sel.end {
@@ -526,12 +533,19 @@ impl Calc {
         } else {
             (a, b, true)
         };
-        let tsv = range_tsv(self.sheet(), a, b);
+        let rows: Vec<u32> = (a.row..=b.row)
+            .filter(|r| !(visible_only && self.sheet().filter_hidden.contains(r)))
+            .collect();
+        let tsv = if rows.len() == (b.row - a.row + 1) as usize {
+            range_tsv(self.sheet(), a, b)
+        } else {
+            rows.iter().map(|r| range_tsv(self.sheet(), Pos::new(*r, a.col), Pos::new(*r, b.col))).collect::<Vec<_>>().join("\n")
+        };
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(tsv.clone()));
         self.clip = Some((a, tsv));
         // セルそのものも控える(形式を選択して貼り付けの材料)
         self.clip_cells = keep_cells.then(|| {
-            (a.row..=b.row)
+            rows.iter().copied()
                 .map(|r| {
                     (a.col..=b.col)
                         .map(|c| self.shown_cell(Pos::new(r, c)).map(|x| x.into_owned()))
@@ -540,7 +554,7 @@ impl Calc {
                 .collect::<Vec<Vec<_>>>()
         });
         self.clip_ph = if keep_cells {
-            (a.row..=b.row)
+            rows.iter().copied()
                 .map(|r| (a.col..=b.col).map(|c| self.sheet().ph_get(Pos::new(r, c))).collect())
                 .collect()
         } else {
@@ -604,7 +618,7 @@ impl Calc {
         }
         // The cells stay where they are, marked, until the paste moves them (Euro-Office)
         if !self.is_large() {
-            self.copy_now(cx);
+            self.copy_core(cx, false);
             if let Some((_, a, b)) = self.clip_range {
                 self.clip_cut = true;
                 let n = (a.row..=b.row)
