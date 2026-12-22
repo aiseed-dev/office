@@ -3251,9 +3251,27 @@ impl Calc {
                     // panel and the Table design tab of Euro-Office do
                     self.checkpoint();
                     let on = self.td_next(what);
+                    // Switching the header row off: the names of the columns stay what the
+                    // header cells said, since formulas refer to them (`Tbl1[qty]`); the cells
+                    // become data rows. Without this the file named the columns "Column N"
+                    // and every such formula broke (18.5.1.3 tableColumn@name).
+                    let kept: Vec<String> = {
+                        let sh = &self.book.sheets[self.active];
+                        let t = &sh.tables[i];
+                        (t.a.col..=t.b.col)
+                            .map(|c| sh.get(Pos::new(t.a.row, c)).map(|x| x.value.display()).unwrap_or_default())
+                            .collect()
+                    };
                     let t = &mut self.book.sheets[self.active].tables[i];
                     match what {
-                        typeset::tabledesign::Deco::Header => t.header = on,
+                        typeset::tabledesign::Deco::Header => {
+                            if !on && t.header {
+                                t.col_names = kept;
+                            } else if on {
+                                t.col_names.clear();
+                            }
+                            t.header = on;
+                        }
                         typeset::tabledesign::Deco::BandRow => t.banded_rows = on,
                         typeset::tabledesign::Deco::BandCol => t.banded_cols = on,
                         typeset::tabledesign::Deco::FirstCol => t.first_col = on,

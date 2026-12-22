@@ -5460,11 +5460,25 @@ impl Calc {
                     }
                     Some((a, b)) => {
                         self.checkpoint();
+                        self.store_filter();
                         {
-                            let t = &mut self.book.sheets[self.active].tables[i];
+                            let sh = &mut self.book.sheets[self.active];
+                            let t = &mut sh.tables[i];
                             t.a = a;
                             t.b = b;
+                            // The filter of the table follows its range (header and data, not
+                            // the totals row); a column that is no longer in the table loses its
+                            // criterion (18.5.1.2 autoFilter@ref lies inside the table)
+                            let (name, last) = (t.name.clone(), if t.totals { b.row.saturating_sub(1) } else { b.row });
+                            if let Some(f) = sh.table_filters.get_mut(&name) {
+                                f.a = a;
+                                f.b = Pos::new(last.max(a.row), b.col);
+                                f.cols.retain(|c| c.col >= a.col && c.col <= b.col);
+                            }
                         }
+                        // Formulas that use the table (`Tbl1[qty]`) read the new range
+                        recalc_book(&mut self.book, self.active);
+                        self.load_filter();
                         self.dirty = true;
                         self.status = ui::tf!("table_resized_formatting_not", a.a1(), b.a1())
                         .into();

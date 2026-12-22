@@ -1038,7 +1038,7 @@ impl<'a> P<'a> {
     }
 
     /// 構造化参照を範囲に直す。表の名前(省いたらいまのセルが入っている表)と
-    /// **見出しの字**で列を引く。見出し行の無い表からは引けない(None)
+    /// **見出しの字**で列を引く。見出し行の無い表は、ファイルが与えた列の名前(`col_names`)で引く
     pub(super) fn table_range(&self, tbl: Option<&str>, col: &str, this_row: bool) -> Option<(Pos, Pos)> {
         let inside = |t: &crate::TableDef, p: Pos| {
             p.row >= t.a.row && p.row <= t.b.row && p.col >= t.a.col && p.col <= t.b.col
@@ -1047,23 +1047,28 @@ impl<'a> P<'a> {
             Some(n) => self.sheet.tables().iter().find(|t| t.name == n)?,
             None => self.sheet.tables().iter().find(|t| inside(t, self.at))?,
         };
-        if !t.header {
-            return None; // 見出しが無ければ列を名前で引けない
-        }
         // 見出しの字で列を引く。**中身の無いセルは空文字**なので、
         // `value` の答えをそのまま比べれば足ります(`Value::Empty` の
-        // `display` は空文字です)
-        let head = |c: u32| self.sheet.value(Pos::new(t.a.row, c)).display();
+        // `display` は空文字です)。A table without a header row has the names the file gave
+        // (`col_names`): formulas keep finding their columns when the header row is switched off
+        let head = |c: u32| {
+            if t.header {
+                self.sheet.value(Pos::new(t.a.row, c)).display()
+            } else {
+                t.col_names.get((c - t.a.col) as usize).cloned().unwrap_or_default()
+            }
+        };
         let c = find_column(t.a.col..=t.b.col, head, col)?;
+        let d0 = t.a.row + u32::from(t.header);
         if this_row {
             // いまの行の同じ列。表の外や見出しの行なら引けない
-            if self.at.row <= t.a.row || self.at.row > t.b.row {
+            if self.at.row < d0 || self.at.row > t.b.row {
                 return None;
             }
             return Some((Pos::new(self.at.row, c), Pos::new(self.at.row, c)));
         }
         // データ本体(見出しと合計行は外す)
-        let r0 = t.a.row + 1;
+        let r0 = d0;
         let r1 = if t.totals { t.b.row.checked_sub(1)? } else { t.b.row };
         (r0 <= r1).then_some((Pos::new(r0, c), Pos::new(r1, c)))
     }
@@ -1095,13 +1100,14 @@ impl<'a> P<'a> {
             }
         };
         let own_sheet = std::ptr::addr_eq(grid as *const dyn Grid, self.sheet as *const dyn Grid);
-        let head = |c: u32| grid.value(Pos::new(t.a.row, c)).display();
-        let col_of = |name: &str| -> Option<u32> {
-            if !t.header {
-                return None; // no heading, no name to find a column by
+        let head = |c: u32| {
+            if t.header {
+                grid.value(Pos::new(t.a.row, c)).display()
+            } else {
+                t.col_names.get((c - t.a.col) as usize).cloned().unwrap_or_default()
             }
-            find_column(t.a.col..=t.b.col, head, name)
         };
+        let col_of = |name: &str| -> Option<u32> { find_column(t.a.col..=t.b.col, head, name) };
         let (c0, c1) = match (first, last) {
             (None, _) => (t.a.col, t.b.col),
             (Some(a), None) => {
@@ -1177,11 +1183,14 @@ impl<'a> P<'a> {
         }
         let other = self.others.iter().find(|g| g.tables().iter().any(|t| t.name == name))?;
         let t = other.tables().iter().find(|t| t.name == name)?;
-        if !t.header {
-            return None;
-        }
-        let c = (t.a.col..=t.b.col).find(|c| other.value(Pos::new(t.a.row, *c)).display() == col)?;
-        let r0 = t.a.row + 1;
+        let c = (t.a.col..=t.b.col).find(|c| {
+            if t.header {
+                other.value(Pos::new(t.a.row, *c)).display() == col
+            } else {
+                t.col_names.get((*c - t.a.col) as usize).is_some_and(|n| n == col)
+            }
+        })?;
+        let r0 = t.a.row + u32::from(t.header);
         let r1 = if t.totals { t.b.row.checked_sub(1)? } else { t.b.row };
         if r0 > r1 {
             return None;

@@ -14067,3 +14067,70 @@ mod protection_password_tests {
         });
     }
 }
+
+/// Switching the header row of a table off keeps the names of its columns: formulas that use
+/// them go on, and the saved table names its columns as before.
+#[cfg(test)]
+mod table_header_off_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn the_header_row_off_keeps_the_column_names(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let p = |a: &str| Pos::parse(a).unwrap();
+            for (a, v) in [("A1", "qty"), ("B1", "price"), ("A2", "4"), ("B2", "10"), ("A3", "7"), ("B3", "20")] {
+                this.sheet_mut().set(p(a), Cell::input(v));
+            }
+            this.sheet_mut().tables.push(book::TableDef { name: "Tbl1".into(), a: p("A1"), b: p("B3"), header: true, filter: true, ..Default::default() });
+            this.sheet_mut().set(p("D1"), Cell::input("=SUM(Tbl1[qty])"));
+            recalc_book(&mut this.book, 0);
+            assert_eq!(this.sheet().value(p("D1")).display(), "11");
+            this.cursor = p("A2");
+            this.anchor = None;
+            this.run_cmd("td-header", cx);
+            assert!(!this.sheet().tables[0].header, "the header row did not go off");
+            recalc_book(&mut this.book, 0);
+            assert_eq!(this.sheet().value(p("D1")).display(), "11", "SUM(Tbl1[qty]) broke");
+            let mut buf = Vec::new();
+            sheet::xlsx::write(&this.book, std::io::Cursor::new(&mut buf)).unwrap();
+            let (back, _) = sheet::xlsx::read(std::io::Cursor::new(&buf)).unwrap();
+            let t = &back.sheets[0].tables[0];
+            assert!(!t.header);
+            assert_eq!(t.col_names, ["qty", "price"], "the saved table renamed its columns");
+            assert!(!t.filter, "a table without a header row was written with an autoFilter");
+            assert_eq!(back.sheets[0].get(p("D1")).unwrap().formula.as_deref(), Some("SUM(Tbl1[qty])"));
+        });
+    }
+}
+
+/// Resizing a table: formulas that use it are worked out again and its filter takes the new range.
+#[cfg(test)]
+mod table_resize_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn resizing_a_table_recalculates_and_moves_its_filter(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let p = |a: &str| Pos::parse(a).unwrap();
+            for (a, v) in [("A1", "qty"), ("A2", "4"), ("A3", "7"), ("A4", "10")] {
+                this.sheet_mut().set(p(a), Cell::input(v));
+            }
+            this.sheet_mut().tables.push(book::TableDef { name: "Tbl1".into(), a: p("A1"), b: p("A3"), header: true, filter: true, ..Default::default() });
+            this.sheet_mut().set(p("C1"), Cell::input("=SUM(Tbl1[qty])"));
+            recalc_book(&mut this.book, 0);
+            assert_eq!(this.sheet().value(p("C1")).display(), "11");
+            this.cursor = p("A2");
+            this.anchor = None;
+            this.load_filter();
+            this.prompt = Some(("table-resize", Editor::new("A1:A4")));
+            this.finish_prompt(cx);
+            assert_eq!(this.sheet().tables[0].b, p("A4"));
+            assert_eq!(this.sheet().value(p("C1")).display(), "21", "the formula was not worked out again");
+            this.store_filter();
+            let f = this.sheet().table_filters.get("Tbl1").expect("the filter of the table");
+            assert_eq!((f.a, f.b), (p("A1"), p("A4")), "the filter stayed at the old range");
+        });
+    }
+}

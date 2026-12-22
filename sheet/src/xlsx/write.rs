@@ -4209,7 +4209,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     r = r,
                     hdr = if t.header { 1 } else { 0 },
                     tot = if t.totals { 1 } else { 0 },
-                    af = if t.filter {
+                    // A table without a header row has no filter buttons, so no autoFilter
+                    // either (18.5.1.2: the filter lies on the header row)
+                    af = if t.filter && t.header {
                         let af = match sh.table_filters.get(&t.name) {
                             Some(f) => auto_filter_xml(f, &dxf_list, dxf_off, keep.is_none_or(|k| k.sort_state.is_empty())),
                             None => format!(r#"<autoFilter ref="{r}"/>"#),

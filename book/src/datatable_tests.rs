@@ -1147,3 +1147,29 @@ fn without_polars_sorting_and_the_filter_helpers_refuse() {
     assert!(d.distinct_counts(0, None).unwrap_err().contains("polars"));
     assert!(d.rows_in(0, &[]).unwrap_err().contains("polars"));
 }
+
+/// A table without a header row is found by the column names the file gave it, on its own sheet
+/// and from another: `SUM(Tbl1[qty])` kept working in Excel when the header row was switched off.
+#[test]
+fn a_table_without_a_header_row_is_read_by_its_column_names() {
+    let mut b = Book::new();
+    b.sheets[0].set(p("A1"), Cell::input("4"));
+    b.sheets[0].set(p("A2"), Cell::input("7"));
+    b.sheets[0].set(p("B1"), Cell::input("10"));
+    b.sheets[0].set(p("B2"), Cell::input("20"));
+    b.sheets[0].tables.push(TableDef {
+        name: "Tbl1".into(),
+        a: p("A1"),
+        b: p("B2"),
+        header: false,
+        col_names: vec!["qty".into(), "price".into()],
+        ..Default::default()
+    });
+    b.sheets[0].set(p("D1"), Cell::input("=SUM(Tbl1[qty])"));
+    b.sheets[0].set(p("D2"), Cell::input("=SUM(Tbl1[[#Data],[price]])"));
+    b.sheets[0].set(p("D3"), Cell::input("=SUM(Tbl1[price])"));
+    recalc_all(&mut b);
+    assert_eq!(b.sheets[0].value(p("D1")).display(), "11");
+    assert_eq!(b.sheets[0].value(p("D2")).display(), "30");
+    assert_eq!(b.sheets[0].value(p("D3")).display(), "30");
+}
