@@ -1676,13 +1676,29 @@ impl Calc {
     /// is the first row that is in view below the frozen rows, as in Euro-Office, so that the
     /// formula bar, the name box and the figures of the status bar describe a cell that is seen.
     pub(crate) fn active_cell(&self) -> Pos {
-        let whole_col = self.anchor.is_some_and(|a| a.row == LAST_ROW) && self.cursor.row == 0;
-        if !whole_col {
-            return self.cursor;
+        match self.whole_line_origin() {
+            Some(p) => p,
+            None => self.cursor,
         }
-        let frozen = self.frozen.map(|f| f.row).unwrap_or(0);
-        let row = self.visible_rows().into_iter().find(|r| *r >= frozen).unwrap_or(0);
-        Pos::new(row, self.cursor.col)
+    }
+
+    /// The first cell of a selection of whole columns or whole rows (Euro-Office: the first
+    /// shown row below the frozen rows of the first column, or the first column of the first
+    /// row). None for any other selection.
+    pub(crate) fn whole_line_origin(&self) -> Option<Pos> {
+        let a = self.anchor?;
+        if a == Pos::new(LAST_ROW, LAST_COL) {
+            return None; // the whole sheet: the cell stays where it is
+        }
+        if a.row == LAST_ROW && self.cursor.row == 0 {
+            let frozen = self.frozen.map(|f| f.row).unwrap_or(0);
+            let row = self.visible_rows().into_iter().find(|r| *r >= frozen).unwrap_or(0);
+            return Some(Pos::new(row, a.col));
+        }
+        if a.col == LAST_COL && self.cursor.col == 0 {
+            return Some(Pos::new(a.row, 0));
+        }
+        None
     }
 
     /// 列をまるごと選ぶ(使われている高さまで)。`a` が起点、`b` が動く側。

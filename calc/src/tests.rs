@@ -13489,6 +13489,22 @@ mod home_fix_tests {
         });
     }
 
+    /// Typing with a whole column or row selected goes to the first cell of it
+    #[gpui::test]
+    fn typing_into_a_whole_column_or_row_goes_to_its_first_cell(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            this.select_cols(7, 7);
+            assert_eq!(this.active_cell(), Pos::parse("H1").unwrap());
+            this.edit_at_origin();
+            assert_eq!(this.cursor, Pos::parse("H1").unwrap(), "typing would land at the end of the column");
+            this.select_rows(3, 3);
+            assert_eq!(this.active_cell(), Pos::parse("A4").unwrap());
+            this.edit_at_origin();
+            assert_eq!(this.cursor, Pos::parse("A4").unwrap(), "typing would land at the end of the row");
+        });
+    }
+
     /// AutoSum as Euro-Office does it: the numbers to the left, the empty last cell of a
     /// selection, the empty cell, and a formula that is being typed
     #[gpui::test]

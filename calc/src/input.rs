@@ -709,9 +709,11 @@ impl Calc {
     /// 「最後の行に入らない」の正体)
     pub(crate) fn edit_at_origin(&mut self) {
         if let Some(a) = self.anchor {
-            if a != self.cursor {
+            // A whole column or row: the first cell of it, not the far end (row 10000)
+            let origin = self.whole_line_origin().unwrap_or(a);
+            if origin != self.cursor {
                 self.anchor = Some(self.cursor);
-                self.cursor = a;
+                self.cursor = origin;
                 self.follow();
             }
         }
