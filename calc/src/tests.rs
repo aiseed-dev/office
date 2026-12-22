@@ -5288,6 +5288,40 @@ mod hide_lines_tests {
         });
     }
 
+    /// The menu of a heading works on that column or row, not on every one the selection crosses
+    #[gpui::test]
+    fn a_right_click_on_a_heading_selects_that_line_unless_whole_lines_hold_it(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            for r in 0..5u32 {
+                for col in 0..4u32 {
+                    this.book.sheets[0].set(Pos::new(r, col), book::Cell::input("x"));
+                }
+            }
+            let col_x = |this: &Calc, c: u32| this.head_w() + (0..c).map(|i| this.col_px(i)).sum::<f32>() + 5.0;
+            let row_y = |this: &Calc, r: u32| this.head_h() + (0..r).map(|i| this.row_px(i)).sum::<f32>() + 5.0;
+            // A whole row is selected: the heading of column B selects column B alone
+            this.select_rows(3, 3);
+            let (x, y) = (col_x(this, 1), this.og_h() + 3.0);
+            this.right_click_at(x, y);
+            assert_eq!(this.sel_rect(), (Pos::new(0, 1), Pos::new(LAST_ROW, 1)));
+            this.whole_lines(false, false);
+            assert!(this.book.sheets[0].get(Pos::new(0, 2)).is_some(), "only one column goes");
+            assert!(this.book.sheets[0].get(Pos::new(0, 3)).is_none());
+            // A range of cells is selected: the heading selects its own row
+            this.anchor = Some(Pos::new(1, 0));
+            this.cursor = Pos::new(3, 1);
+            let (x, y) = (this.og_w() + 3.0, row_y(this, 2));
+            this.right_click_at(x, y);
+            assert_eq!(this.sel_rect(), (Pos::new(2, 0), Pos::new(2, LAST_COL)));
+            // Several whole columns stay selected when one of them is pressed
+            this.select_cols(0, 2);
+            let (x, y) = (col_x(this, 1), this.og_h() + 3.0);
+            this.right_click_at(x, y);
+            assert_eq!(this.sel_rect(), (Pos::new(0, 0), Pos::new(LAST_ROW, 2)));
+        });
+    }
+
     #[gpui::test]
     fn not_every_used_row_can_be_hidden(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));

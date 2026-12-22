@@ -2622,12 +2622,14 @@ impl Calc {
         if self.show_headers && (x < self.og_w() || y < self.og_h()) {
             return;
         }
-        // 見出しの右クリック = その列・行を選んでからメニュー(Excel の作法)。
-        // 既に選択の中なら選び直さない(複数列への操作を保つ)
+        // A right click on a heading selects that column or row before the menu opens. The
+        // selection stays only when it holds the whole column or row (Euro-Office:
+        // changeSelectionStartPointRightClick). A selected row crosses every column, and
+        // "Delete" in the menu of one column would take them all.
         if y < self.head_h() && x >= self.head_w() {
             if let Some(c) = self.col_at(x) {
                 let (a, b) = self.sel_rect();
-                if !(self.anchor.is_some() && (a.col..=b.col).contains(&c)) {
+                if !(self.anchor.is_some() && a.row == 0 && b.row >= LAST_ROW && (a.col..=b.col).contains(&c)) {
                     if !self.commit() {
                         return;
                     }
@@ -2642,7 +2644,7 @@ impl Calc {
         if x < self.head_w() && y >= self.head_h() {
             if let Some(r) = self.row_at(y) {
                 let (a, b) = self.sel_rect();
-                if !(self.anchor.is_some() && (a.row..=b.row).contains(&r)) {
+                if !(self.anchor.is_some() && a.col == 0 && b.col >= LAST_COL && (a.row..=b.row).contains(&r)) {
                     if !self.commit() {
                         return;
                     }
