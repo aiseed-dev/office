@@ -3161,6 +3161,19 @@ mod column_tests {
     }
 
     #[test]
+    fn a_column_break_in_a_vertical_document_starts_a_new_page() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let mut d = Document::plain("one\ntwo\nthree");
+        d.vertical = true;
+        if let Block::Para(p) = &mut d.blocks[1] {
+            p.column_break_before = true;
+        }
+        let s = layout(&d, &m, &Frame { measure_mm: 150.0, line_height_mm: 6.4, y0_mm: 24.0 });
+        assert_eq!(s.breaks.len(), 1, "{:?}", s.breaks);
+    }
+
+    #[test]
     fn a_column_break_in_one_column_starts_a_new_page() {
         let s = with_column_break(1);
         assert_eq!(s.breaks.len(), 1, "{:?}", s.breaks);

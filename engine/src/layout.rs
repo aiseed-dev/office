@@ -2279,7 +2279,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // 行送りは、これが引けないと出せません
                 let pfont = doc.style_font(para.style_id.as_deref()).or_else(|| doc.font.clone());
                 // 改ページ。紙に写すときにここで頁が割れる
-                if para.page_break_before && !sheet.lines.is_empty() {
+                // (A column break of a vertical page, which has one column, starts a new page, as
+                // a column break does on a horizontal page with one column)
+                if (para.page_break_before || (doc.vertical && para.column_break_before)) && !sheet.lines.is_empty() {
                     // A floating table still open stays on the page it is on
                     if let Some((_, sita)) = ukabu_obi.take() {
                         y = y.max(sita);
