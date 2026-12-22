@@ -476,7 +476,9 @@ pub(crate) mod menu_run_tests {
             assert!(this.wm_edit, "透かしのパネルが開かない");
             this.run_cmd("watermark", cx);
             this.run_cmd("pagecolor", cx);
-            assert!(this.doc.page_color.is_some(), "紙の色が変わらない");
+            assert_eq!(this.open_list, Some("sp-pagecolor"), "the page colour opens the palette");
+            this.palette_pick("sp-pagecolor", ui::palette::Pick::Color("DDEEFF".into()));
+            assert_eq!(this.doc.page_color.as_deref(), Some("DDEEFF"), "紙の色が変わらない");
             this.run_cmd("columns", cx);
             this.choose_list("columns", "2", cx);
             assert!(this.pg.cols() > 1, "段組みにならない");
@@ -6750,6 +6752,7 @@ mod shape_pick_tests {
             this.open(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sample/報告書.docx"));
             assert!(this.page_src.as_ref().is_some_and(|s| s.bg.is_none()));
             this.run_cmd("pagecolor", cx);
+            this.palette_pick("sp-pagecolor", ui::palette::Pick::Color("FFF7DC".into()));
             assert!(this.page_src.as_ref().is_some_and(|s| s.bg.is_some()), "the pages kept no colour");
         });
     }

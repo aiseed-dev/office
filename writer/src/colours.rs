@@ -36,6 +36,7 @@ impl Writer {
         let (top, now) = match kind {
             "sp-fontcolor" => ((ui::t!("automatic").into(), Some("000000".to_string())), f.color.clone()),
             "sp-highlight" => ((ui::t!("rp_no_fill").into(), None), f.highlight.clone()),
+            "sp-pagecolor" => ((ui::t!("rp_no_fill").into(), None), self.doc.page_color.clone()),
             _ => ((ui::t!("rp_no_fill").into(), None), self.rp_para().and_then(|p| p.shade)),
         };
         let spec = ui::palette::Spec {

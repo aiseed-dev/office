@@ -1639,7 +1639,7 @@ impl Writer {
         if kind == "sp-highlight" {
             return self.highlight_palette(cx);
         }
-        if matches!(kind, "sp-fontcolor" | "sp-paracolor") {
+        if matches!(kind, "sp-fontcolor" | "sp-paracolor" | "sp-pagecolor") {
             return self.colour_palette(kind, cx);
         }
         let us = self.ui_scale;

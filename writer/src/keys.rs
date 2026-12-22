@@ -2289,7 +2289,7 @@ impl Writer {
                 v.extend(typeset::HIGHLIGHT_COLOURS.iter().map(|(_, hex)| (hex.to_string(), hex.to_string())));
                 v
             }
-            "sp-paracolor" => {
+            "sp-paracolor" | "sp-pagecolor" => {
                 let mut v = vec![("none".to_string(), ui::t!("rp_no_fill").to_string())];
                 v.extend(colours(true).into_iter().take(8));
                 v
@@ -2477,6 +2477,19 @@ impl Writer {
                 self.last_colour.insert("sp-paracolor", key.clone());
                 let v = (key != "none").then_some(key);
                 self.para(move |p| p.shade = v.clone());
+            }
+            // The colour of the pages: in the document, saved (w:background, 17.2.1), and painted
+            // on the paper and the PDF
+            "sp-pagecolor" => {
+                self.checkpoint(false); // page colour
+                self.last_colour.insert("sp-pagecolor", key.clone());
+                self.doc.page_color = (key != "none").then(|| key.trim_start_matches('#').to_uppercase());
+                self.dirty = true;
+                self.relayout_keep();
+                self.status = match &self.doc.page_color {
+                    Some(c) => ui::tf!("page_colour", c).into(),
+                    None => ui::t!("page_colour_none").into(),
+                };
             }
             _ => {}
         }

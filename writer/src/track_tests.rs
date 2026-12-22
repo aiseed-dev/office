@@ -760,3 +760,26 @@ fn a_refused_key_leaves_no_step_and_no_change(cx: &mut gpui::TestAppContext) {
         });
     }
 }
+
+/// Euro-Office's Page Color button opens a colour palette (No fill on top), and each choice is one
+/// step of Undo; the old button went round four fixed colours on every press
+#[gpui::test]
+fn page_colour_is_chosen_from_a_palette_in_one_undo_step(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("page"));
+        this.run_cmd("pagecolor", cx);
+        assert_eq!(this.open_list, Some("sp-pagecolor"));
+        assert_eq!(this.doc.page_color, None, "a press alone changes nothing");
+        this.palette_pick("sp-pagecolor", ui::palette::Pick::Color("336699".into()));
+        assert_eq!(this.doc.page_color.as_deref(), Some("336699"));
+        assert!(this.open_list.is_none());
+        this.undo_step();
+        assert_eq!(this.doc.page_color, None);
+        this.palette_pick("sp-pagecolor", ui::palette::Pick::Color("336699".into()));
+        this.palette_pick("sp-pagecolor", ui::palette::Pick::Top);
+        assert_eq!(this.doc.page_color, None, "No fill takes it off");
+        let xml = ooxml::write_document_xml(&this.doc_for_save(None));
+        assert!(!xml.contains("w:background"), "{xml}");
+    });
+}

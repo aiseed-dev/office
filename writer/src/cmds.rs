@@ -110,7 +110,7 @@ impl Writer {
         "fontname", "fontsize", "parastyle", "inssymbol", "insshape", "pagebreak",
         "pagemargins", "pageorient", "pagesize", "columns", "hyphenation", "hf-menu",
         "instable", "insimage", "pagenum", "add-text", "toc", "changecase", "linespace",
-        "review-accept", "review-reject", "review-view",
+        "review-accept", "review-reject", "review-view", "pagecolor",
     ];
 
     /// **小窓が開くボタン。** リボンは … を添える(メニュー項目末尾の
@@ -1287,21 +1287,12 @@ impl Writer {
                 self.wm_stepped = false;
                 self.status = ui::t!("editing_watermark_close_empty").into();
             }
-            // ページの色。無し → 薄クリーム → 薄青 → 薄緑 → 無し(文書に入り、
-            // 保存で残る。紙(PDF)も同じ色に塗る)
+            // Page colour: Euro-Office's button opens its colour palette (the theme colours, the
+            // standard colours, no fill and More colours); the choice is `choose_split_list`
             "pagecolor" => {
-                self.checkpoint(false); // ページの色
-                self.doc.page_color = match self.doc.page_color.as_deref() {
-                    None => Some("FFF7DC".into()),
-                    Some("FFF7DC") => Some("E8F1F8".into()),
-                    Some("E8F1F8") => Some("EAF5EE".into()),
-                    _ => None,
-                };
-                self.dirty = true;
-                self.status = match &self.doc.page_color {
-                    Some(c) => ui::tf!("page_colour", c).into(),
-                    None => ui::t!("page_colour_none").into(),
-                };
+                let opens = self.open_list != Some("sp-pagecolor");
+                self.open_list = opens.then_some("sp-pagecolor");
+                self.pick_sel = 0;
             }
             // 行番号(見え方だけ)。折り返した行も1行と数える(見た目の行)
             "line-numbers" => self.line_numbers = !self.line_numbers,
