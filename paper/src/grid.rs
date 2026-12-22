@@ -3427,6 +3427,22 @@ pub struct ShapeTextLayout {
 /// The width of a letter in mm
 pub type Adv<'a> = &'a dyn Fn(&book::RunLook, char) -> f32;
 
+/// The width in mm of a letter set in `look` (at the size of the look), as the face the run is
+/// drawn in gives it (`typeset::font::letter_advance_em`: regular, bold or italic face of the
+/// family, the face that has the letter when that one lacks it). `base` is the face of the
+/// whole shape, for a run that names none. A line break has no width
+pub fn face_advance(base: Option<&str>) -> impl Fn(&book::RunLook, char) -> f32 + '_ {
+    move |l: &book::RunLook, c: char| {
+        if c == book::LINE_BREAK {
+            return 0.0;
+        }
+        let name = l.font.as_deref().or(base);
+        let em = typeset::font::letter_advance_em(name, l.bold, l.italic, c)
+            .unwrap_or(if c.is_ascii() { 0.55 } else { 1.0 });
+        em * l.size_pt * 25.4 / 72.0
+    }
+}
+
 impl ShapeTextLayout {
     /// The widths the paper wraps and aligns with (half-width 0.55 em, full-width 1 em)
     pub fn approx(&self) -> impl Fn(&book::RunLook, char) -> f32 {
@@ -3523,6 +3539,15 @@ impl ShapeTextLayout {
 /// look; otherwise `t` is set in the look of the whole shape. `w` and `h` are the size of the
 /// box in mm and `scale` the size of the letters
 pub fn shape_text_layout(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: f32) -> ShapeTextLayout {
+    let adv = face_advance(sp.text_fmt.font.as_deref());
+    shape_text_layout_with(sp, t, w, h, scale, &adv)
+}
+
+/// [`shape_text_layout`] with the widths of the letters counted by `adv` (mm at the size of
+/// the look, before `scale`). The paper and the editors pass [`face_advance`] and use the
+/// same function for the caret, the selection and the hit test; [`ShapeTextLayout::approx`]
+/// gives the estimate of half a width of 0.55 em that needs no font
+pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: f32, adv: Adv) -> ShapeTextLayout {
     let tf = &sp.text_fmt;
     let pt = tf.size_pt.unwrap_or(11.0) * scale;
     let (il, ir, it, ib) = tf.ins_mm;
@@ -3534,12 +3559,7 @@ pub fn shape_text_layout(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: 
     let em = typeset::font::okuri_em(tf.font.as_deref()).unwrap_or(1.25);
     let agari = typeset::font::agari_em(tf.font.as_deref()).filter(|e| *e > 0.0 && *e <= em).unwrap_or(0.9);
     let mm = |pt: f32| pt * 25.4 / 72.0;
-    let hitotsu = |l: &book::RunLook, c: char| {
-        if c == book::LINE_BREAK {
-            return 0.0;
-        }
-        (if c.is_ascii() { 0.55 } else { 1.0 }) * mm(l.size_pt * scale)
-    };
+    let hitotsu = |l: &book::RunLook, c: char| adv(l, c) * scale;
     struct Ch {
         c: char,
         run: usize,
@@ -6213,7 +6233,7 @@ mod shape_text_tests {
         for l in &lay.lines {
             assert!(text[l.byte0..].starts_with(&l.text), "{l:?}");
         }
-        let w = lay.approx();
+        let w = face_advance(None);
         for at in [0, 3, 6, text.len() - 2, text.len()] {
             let (k, x) = lay.caret(at, &w).unwrap();
             let back = lay.byte_at(k, x + 0.01, &w);
@@ -6250,7 +6270,7 @@ mod shape_text_tests {
         assert_eq!(lay.lines.len(), 2);
         assert_eq!(lay.lines[0].segs.iter().map(|s| s.text.as_str()).collect::<String>(), "ab");
         assert_eq!(lay.lines[1].byte0, 3);
-        let w = lay.approx();
+        let w = face_advance(None);
         assert_eq!(lay.byte_at(0, 50.0, &w), 2, "a click past the end stays in front of the break");
         assert_eq!(lay.caret(2, &w).map(|c| c.0), Some(0));
         assert_eq!(lay.caret(3, &w).map(|c| c.0), Some(1));
@@ -6279,7 +6299,7 @@ mod shape_text_tests {
         // the second paragraph is right-aligned, the first is not
         assert!(lay.lines[1].x_mm > l0.x_mm + 10.0);
         // caret places and hit test over the runs
-        let w = lay.approx();
+        let w = face_advance(None);
         for at in 0..=text.len() {
             let (k, x) = lay.caret(at, &w).unwrap();
             assert_eq!(lay.byte_at(k, x + 0.01, &w), at, "at {at}");
@@ -6289,5 +6309,40 @@ mod shape_text_tests {
         assert_eq!(r.len(), 1);
         assert!(r[0][0] > l0.segs[0].x_mm && r[0][0] + r[0][2] > l0.segs[1].x_mm);
         assert_eq!(lay.line_at(lay.lines[1].top_mm + 0.1), 1);
+    }
+
+    /// The pieces of a line stand where the advances of the faces they are drawn in put them:
+    /// each piece starts where the one before it ends, a bold run is as wide as the bold face
+    /// says, and the wrap, the caret and the hit test count the same numbers
+    #[test]
+    fn the_text_of_a_shape_is_measured_in_the_face_of_each_run() {
+        let mut sp = book::SheetShape { kind: "rect".into(), ..Default::default() };
+        let run = |t: &str, bold: Option<bool>| book::RichRun { text: t.into(), bold, ..Default::default() };
+        sp.set_paras(vec![book::ShapePara { runs: vec![run("one ", None), run("two", Some(true)), run(" three", None)], ..Default::default() }]);
+        let text = sp.text.clone().unwrap();
+        let lay = shape_text_layout(&sp, &text, 100.0, 40.0, 1.0);
+        let adv = face_advance(None);
+        let l0 = &lay.lines[0];
+        assert_eq!(l0.segs.len(), 3);
+        for sg in &l0.segs {
+            let w: f32 = sg.text.chars().map(|c| adv(&sg.look, c)).sum();
+            assert!((sg.w_mm - w).abs() < 1e-3, "{sg:?} {w}");
+        }
+        for k in 1..3 {
+            assert!((l0.segs[k].x_mm - (l0.segs[k - 1].x_mm + l0.segs[k - 1].w_mm)).abs() < 1e-3);
+        }
+        // Not the estimate of 0.55 em: the letters "i" and "w" differ in the face
+        let est = shape_text_layout_with(&sp, &text, 100.0, 40.0, 1.0, &lay.approx());
+        assert!((est.lines[0].w_mm - l0.w_mm).abs() > 0.05, "{} {}", est.lines[0].w_mm, l0.w_mm);
+        // Caret and hit test follow the same numbers
+        for at in 0..=text.len() {
+            let (k, x) = lay.caret(at, &adv).unwrap();
+            assert_eq!(lay.byte_at(k, x + 0.01, &adv), at, "at {at}");
+        }
+        // A wide face wraps earlier than a narrow one counted by the estimate would
+        let long = "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii";
+        let lay = shape_text_layout(&book::SheetShape::default(), long, 40.0, 40.0, 1.0);
+        let est = shape_text_layout_with(&book::SheetShape::default(), long, 40.0, 40.0, 1.0, &lay.approx());
+        assert!(lay.lines.len() < est.lines.len(), "{} {}", lay.lines.len(), est.lines.len());
     }
 }

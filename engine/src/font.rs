@@ -2685,3 +2685,45 @@ mod tests {
         *UI_LANG.write().unwrap() = None;
     }
 }
+
+/// **The advance of one letter (em) in the face a run is drawn in**: the family the run names
+/// (or the replacement [`for_document`] picks), in the bold and italic face of that family
+/// ([`face_for_weight`]); a letter the face lacks (a Japanese letter in a Latin face) is
+/// measured in the face [`for_text`] picks for it, as the drawing does. A face whose half-width
+/// advance is replaced ([`hankaku_em`]) gives that advance for U+0020..U+007E. `None` when no
+/// face can be read, and the caller counts an estimate. The values are cached.
+pub fn letter_advance_em(font: Option<&str>, bold: bool, italic: bool, ch: char) -> Option<f32> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Key = (String, bool, bool, char);
+    static CACHE: OnceLock<Mutex<HashMap<Key, Option<f32>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key: Key = (font.unwrap_or("").to_string(), bold, italic, ch);
+    if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
+        return v;
+    }
+    let adv = |f: &Family, b: bool, i: bool| -> Option<f32> {
+        let f = face_for_weight(&f.name, b, i).unwrap_or(f);
+        let data = load_arc(f).ok()?;
+        let face = ttf_parser::Face::parse(&data, 0).ok()?;
+        let g = face.glyph_index(ch)?;
+        Some(face.glyph_hor_advance(g)? as f32 / face.units_per_em() as f32)
+    };
+    let name = font.filter(|s| !s.is_empty());
+    let v = (|| {
+        if let Some(em) = name.and_then(hankaku_em) {
+            if (' '..='~').contains(&ch) {
+                return Some(em);
+            }
+        }
+        let (f, _) = for_document(name).ok()?;
+        adv(f, bold, italic).or_else(|| {
+            let (g, _) = for_text(name, std::iter::once(ch)).ok()?;
+            adv(g, bold, italic)
+        })
+    })();
+    if let Ok(mut c) = cache.lock() {
+        c.insert(key, v);
+    }
+    v
+}
