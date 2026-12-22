@@ -1860,7 +1860,8 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             || p.rev.mark_rpr_change.is_some()
             || p.rev.ppr_change.is_some()
             || !p.rev.num.is_empty()
-            || (p.runs.iter().all(|r| r.text.is_empty()) && p.runs.first().is_some_and(|r| r.font.is_some() || r.size_pt.is_some()));
+            || (p.runs.iter().all(|r| r.text.is_empty()) && p.runs.first().is_some_and(|r| r.font.is_some() || r.size_pt.is_some() || r.fmt != typeset::CharFormat::default()))
+            || p.mark.as_deref().is_some_and(|m| m.fmt != typeset::CharFormat::default());
         if has_ppr {
             w.write_event(Event::Start(BS::new("w:pPr"))).unwrap();
             // 段落のスタイル(pPr の先頭に置く — スキーマの並び)。
@@ -2360,6 +2361,21 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                     if r.font != m.font_at || r.size_pt != m.size_at {
                         mark_x = strip_mark_face(&mark_x);
                     }
+                }
+            }
+            // A character button pressed at the end of a paragraph, or in an empty one, gives the mark
+            // a look of its own: all of it is written (`w:b`, `w:i`, the colour ...), as Euro-Office does
+            if mark_x.is_empty() {
+                let looks = match empty_run {
+                    Some(r) => Some(r),
+                    None => p.mark.as_deref(),
+                }
+                .filter(|r| r.fmt != typeset::CharFormat::default());
+                if let Some(r) = looks {
+                    let mut tw = Writer::new(Cursor::new(Vec::new()));
+                    write_rpr(&mut tw, r);
+                    let s = String::from_utf8_lossy(&tw.into_inner().into_inner()).to_string();
+                    mark_x = s.strip_prefix("<w:rPr>").and_then(|s| s.strip_suffix("</w:rPr>")).unwrap_or("").to_string();
                 }
             }
             let mark_face_kept = ["<w:rFonts ", "<w:sz "].iter().any(|t| mark_x.contains(t));

@@ -747,3 +747,49 @@ fn blocks_pasted_in_the_middle_of_a_paragraph_split_it() {
     d.paste_blocks(3, &[t]).unwrap();
     assert!(matches!(d.blocks[1], typeset::Block::Table(_)) && d.blocks.len() == 2);
 }
+
+/// The docx text of the body paragraphs, from the document as it is saved
+fn saved_xml(this: &Writer) -> String {
+    ooxml::write_document_xml(&this.doc_for_save(None))
+}
+
+#[gpui::test]
+fn a_character_button_in_an_empty_paragraph_or_at_its_end_formats_the_paragraph_mark(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("abc def\nlast");
+        this.relayout();
+        // At the end of "abc def": the text stays as it is, the mark is bold
+        this.ed.move_to(7, false);
+        this.run_cmd("bold", cx);
+        let p = this.doc.paragraphs().next().unwrap();
+        assert!(p.runs.iter().all(|r| !r.fmt.bold), "the text is not touched");
+        assert!(p.mark.as_deref().is_some_and(|m| m.fmt.bold), "the mark is bold");
+        assert!(saved_xml(this).contains("<w:pPr><w:rPr><w:b/>"), "{}", saved_xml(this));
+        // Enter there: the next paragraph continues in bold
+        this.ed.insert("\n");
+        this.on_edited();
+        let p = this.doc.paragraphs().nth(1).unwrap();
+        assert!(p.runs.iter().all(|r| r.fmt.bold), "the new paragraph is bold: {:?}", p.runs);
+        // In the middle of a word nothing is written to a mark
+        this.doc = typeset::Document::plain("abc def\n\nlast");
+        this.ed = Editor::new("abc def\n\nlast");
+        this.relayout();
+        this.ed.move_to(5, false);
+        this.run_cmd("italic", cx);
+        assert!(this.doc.paragraphs().all(|p| p.mark.is_none()));
+        assert!(this.doc.char_format_at(4..7).italic);
+        // An empty paragraph: its empty run holds the look, the file gets it in the mark
+        this.doc = typeset::Document::plain("abc def\n\nlast");
+        this.ed = Editor::new("abc def\n\nlast");
+        this.relayout();
+        this.ed.move_to(8, false);
+        this.run_cmd("underline", cx);
+        let p = this.doc.paragraphs().nth(1).unwrap();
+        assert!(p.runs[0].fmt.underline);
+        assert!(saved_xml(this).contains("<w:pPr><w:rPr><w:u "), "{}", saved_xml(this));
+        this.undo_step();
+        assert!(!this.doc.paragraphs().nth(1).unwrap().runs[0].fmt.underline, "one undo");
+    });
+}

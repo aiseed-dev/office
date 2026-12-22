@@ -526,6 +526,26 @@ impl Writer {
             // Nothing in the text changes: the next typed text gets the look
             let Some(mut tpl) = self.caret_run(pos) else { return };
             f(&mut tpl);
+            // At the end of a paragraph (or in an empty one) the paragraph mark takes the look too,
+            // so that the next paragraph continues in it, as in Euro-Office
+            let text = self.ed.text();
+            let pos_c = pos.min(text.len());
+            if !text[pos_c..].starts_with('\n') && pos_c < text.len() {
+                // not at the end of a paragraph
+            } else {
+                let mark = tpl.clone();
+                self.para(move |p| {
+                    let mut m = mark.clone();
+                    m.text.clear();
+                    if p.runs.iter().all(|r| r.text.is_empty()) {
+                        // An empty paragraph keeps its mark in its one empty run
+                        p.runs = vec![m];
+                    } else {
+                        p.mark = Some(Box::new(m));
+                    }
+                    p.rev.mark_rpr = None;
+                });
+            }
             self.pending_fmt = Some(PendingFmt { target: self.target, pos, len0: self.ed.text().len(), tpl });
             return;
         }
@@ -581,6 +601,18 @@ impl Writer {
         }
         self.flush_target();
         let tpl = p.tpl;
+        // Enter typed at the end of a paragraph whose mark has the look: the paragraph that
+        // starts there continues in it. The text alone cannot say whether Enter was pressed at the end
+        // of one paragraph or at the start of the next, so it is done here, where the caret is known
+        if p.target == Target::Body && self.ed.text()[p.pos..cur] == *"\n" {
+            let k = self.ed.text()[..cur].matches('\n').count();
+            let look = tpl.clone();
+            if let Some(np) = self.doc.paragraphs_mut().nth(k).filter(|np| np.runs.iter().all(|r| r.text.is_empty())) {
+                let mut m = look;
+                m.text.clear();
+                np.runs = vec![m];
+            }
+        }
         let put = move |r: &mut Run| {
             r.size_pt = tpl.size_pt;
             r.font = tpl.font.clone();

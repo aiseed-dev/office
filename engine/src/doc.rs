@@ -4459,7 +4459,22 @@ impl Document {
             // 最後の段落は、置き換えの尻の段落の性質を継ぐ(Enter で割った
             // 後ろ半分が、元の段落の性質のまま残る形)
             let mut last = tail_para.clone();
-            last.runs = vec![ins_run(segs[segs.len() - 1])];
+            // Enter at the end of a paragraph whose mark has a look of its own (a character
+            // button pressed there): the next paragraph continues in it
+            let at_end = tail_runs.iter().all(|r| r.text.is_empty());
+            let seg_last = segs[segs.len() - 1];
+            last.runs = vec![match head_para.mark.as_deref().filter(|_| at_end) {
+                Some(m) => {
+                    let mut r = ins_run(seg_last);
+                    r.size_pt = m.size_pt;
+                    r.font = m.font.clone();
+                    let keep = (r.fmt.field.take(), r.fmt.ruby.take(), r.fmt.rpr_change.take());
+                    r.fmt = m.fmt.clone();
+                    (r.fmt.field, r.fmt.ruby, r.fmt.rpr_change) = keep;
+                    r
+                }
+                None => ins_run(seg_last),
+            }];
             last.runs.extend(tail_runs);
             if ps == pe {
                 // 1つの段落を割ったときは、控え(画像など)は前半にだけ残す
