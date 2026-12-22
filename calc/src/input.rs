@@ -1759,7 +1759,7 @@ impl Calc {
             return;
         }
         if self.pick_by_key(0, -1, true) {}
-        else if self.editing() { self.input.move_char(false, true) }
+        else if self.editing() || self.edit_armed { self.input.move_char(false, true) }
         else { self.extend(0, -1) }
         cx.notify();
     }
@@ -1770,7 +1770,7 @@ impl Calc {
             return;
         }
         if self.pick_by_key(0, 1, true) {}
-        else if self.editing() { self.input.move_char(true, true) }
+        else if self.editing() || self.edit_armed { self.input.move_char(true, true) }
         else { self.extend(0, 1) }
         cx.notify();
     }
@@ -1782,8 +1782,17 @@ impl Calc {
             cx.notify();
             return;
         }
-        if self.pick_by_key(-1, 0, true) { cx.notify(); return; }
-        self.extend(-1, 0); cx.notify();
+        if self.pick_by_key(-1, 0, true) {
+            // A formula: the reference grows
+        } else if self.editing() || self.edit_armed {
+            // The text of the open cell is selected, not cells
+            if !self.edit_vertical(true, true) {
+                self.input.move_to(0, true);
+            }
+        } else {
+            self.extend(-1, 0);
+        }
+        cx.notify();
     }
     pub(crate) fn a_select_down(&mut self, _: &ui::SelectDown, _: &mut Window, cx: &mut Context<Self>) {
         if self.macro_dlg.is_some() {
@@ -1793,8 +1802,17 @@ impl Calc {
             cx.notify();
             return;
         }
-        if self.pick_by_key(1, 0, true) { cx.notify(); return; }
-        self.extend(1, 0); cx.notify();
+        if self.pick_by_key(1, 0, true) {
+            // A formula: the reference grows
+        } else if self.editing() || self.edit_armed {
+            // The text of the open cell is selected, not cells
+            if !self.edit_vertical(false, true) {
+                self.input.move_to(self.input.text().len(), true);
+            }
+        } else {
+            self.extend(1, 0);
+        }
+        cx.notify();
     }
     pub(crate) fn a_select_all(&mut self, _: &ui::SelectAll, _: &mut Window, cx: &mut Context<Self>) {
         self.select_all_now();
@@ -1820,11 +1838,11 @@ impl Calc {
             }
             return;
         }
-        if self.editing() {
-            // 打ちかけの間は、バーの文字の全選択
+        if self.editing() || self.edit_armed {
+            // A cell is open: all of its text
             self.input.select_all();
         } else {
-            // 使われている範囲の全選択(表計算の Ctrl+A)
+            // All used cells of the sheet
             let (rows, cols) = self.sheet().extent();
             if rows == 0 {
                 self.status = ui::t!("sheet_empty").into();
@@ -2065,7 +2083,7 @@ impl Calc {
     /// cell. The runs of the text are brought up to the text in the editor. None: the buttons
     /// format the whole cell.
     pub(crate) fn rich_ctx(&mut self) -> Option<(usize, usize, CellFormat)> {
-        if !(self.editing() || self.edit_armed) || self.sheet().data.is_some() || self.part_ro() {
+        if !self.keeps_rich_runs() || !(self.editing() || self.edit_armed) || self.sheet().data.is_some() || self.part_ro() {
             return None;
         }
         let text = self.input.text().to_string();

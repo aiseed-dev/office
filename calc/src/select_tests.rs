@@ -126,6 +126,7 @@ fn remove_duplicates_uses_the_selected_range_or_the_table_around_one_cell(cx: &m
 fn bold_on_a_part_of_the_text_makes_runs_not_marks(cx: &mut gpui::TestAppContext) {
     let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
     c.update(cx, |this, cx| {
+        this.path = Some("book.xlsx".into());
         this.cursor = p("A1");
         this.sync_input();
         this.input = Editor::new("abcdef");
@@ -165,4 +166,64 @@ fn clear_has_a_hyperlinks_entry_that_removes_only_the_links(cx: &mut gpui::TestA
         assert!(this.sheet().links.is_empty());
         assert_eq!(this.sheet().get(p("A1")).unwrap().value.display(), "site", "the text stays");
     });
+}
+
+/// F2 or a double click opens the text of a cell: before anything is typed, Shift+arrow and
+/// Ctrl+A already select in the text, not cells of the sheet
+#[gpui::test]
+fn shift_arrows_select_text_as_soon_as_a_cell_is_open(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        this.path = Some("book.xlsx".into());
+        this.book.sheets[0].set(p("C3"), book::Cell::input("abcdef"));
+        this.cursor = p("C3");
+        this.sync_input();
+        this.edit_armed = true;
+        this.edit_enter = false;
+        let n = this.input.text().len();
+        this.input.move_to(n, false);
+        this.a_select_left(&ui::SelectLeft, w, cx);
+        this.a_select_left(&ui::SelectLeft, w, cx);
+        assert_eq!(this.input.selection(), 4..6);
+        this.a_select_right(&ui::SelectRight, w, cx);
+        assert_eq!(this.input.selection(), 5..6);
+        this.a_select_left(&ui::SelectLeft, w, cx);
+        this.a_select_up(&ui::SelectUp, w, cx);
+        this.a_select_down(&ui::SelectDown, w, cx);
+        assert_eq!(this.sel_rect(), (p("C3"), p("C3")), "no cell joined the selection");
+        this.a_select_all(&ui::SelectAll, w, cx);
+        assert_eq!(this.input.selection(), 0..6);
+        this.input.move_to(4, false);
+        this.input.move_to(6, true);
+        this.run_cmd("bold", cx);
+        assert!(this.commit());
+        let runs = this.sheet().rich_runs.get(&p("C3")).expect("runs of the cell");
+        assert_eq!((runs[1].text.as_str(), runs[1].bold), ("ef", Some(true)));
+        assert!(!this.sheet().get(p("C3")).unwrap().fmt.bold);
+    });
+}
+
+/// A `.sheet.adoc` and a workbook without a name have no runs: the button puts marks in the
+/// text, so that the look is still there after saving and opening again
+#[gpui::test]
+fn bold_on_a_part_of_the_text_stays_in_a_text_workbook(cx: &mut gpui::TestAppContext) {
+    for name in [Some("memo.sheet.adoc"), None] {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.path = name.map(Into::into);
+            for (at, id, want) in [("A1", "bold", "abcd**ef**"), ("A2", "italic", "abcd__ef__"), ("A3", "strikeout", "abcd[.line-through]##ef##")] {
+                this.cursor = p(at);
+                this.sync_input();
+                this.input = Editor::new("abcdef");
+                this.input.move_to(4, false);
+                this.input.move_to(6, true);
+                this.run_cmd(id, cx);
+                assert_eq!(this.input.text(), want);
+                assert!(this.commit());
+                assert!(this.sheet().rich_runs.is_empty(), "the file could not hold them");
+            }
+            let (back, _) = typeset::book_adoc::parse(&typeset::book_adoc::write(&this.book)).unwrap();
+            assert_eq!(back.sheets[0].get(p("A1")).unwrap().value.display(), "abcd**ef**");
+        });
+    }
 }

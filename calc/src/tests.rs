@@ -8845,6 +8845,7 @@ mod selecting_and_pressing_puts_the_mark_in {
     fn the_bold_run_goes_on_and_comes_off_again(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
+            this.path = Some("book.xlsx".into());
             this.input = Editor::new("これは太字です");
             this.input.move_to(9, false);
             this.input.move_to(15, true); // 「太字」を選ぶ
@@ -8894,6 +8895,7 @@ mod selecting_and_pressing_puts_the_mark_in {
     fn strikethrough_applies_too(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
+            this.path = Some("book.xlsx".into());
             this.input = Editor::new("予定は中止です");
             this.input.move_to(9, false);
             this.input.move_to(15, true);
