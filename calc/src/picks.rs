@@ -1962,7 +1962,7 @@ impl Calc {
             // The lines come in at the first line of the selection, one after the other
             for _ in 0..n {
                 let at = if rows { a.row } else { a.col };
-                if rows { self.book.insert_row_at(si, at) } else { self.book.insert_col_at(si, at) }
+                if rows { self.book.insert_row_at(si, at) } else { self.book.insert_col_at_with(si, at, &column_word()) }
                 self.shift_auto_filter(rows, at, true);
             }
         } else {
@@ -6287,4 +6287,9 @@ impl Calc {
         self.status =
             ui::tf!("split_into_columns_cells", n).into();
 }
+}
+
+/// The word for "Column" in the language of the program, for the name of a table column
+fn column_word() -> String {
+    ui::tf!("column", "").trim().to_string()
 }

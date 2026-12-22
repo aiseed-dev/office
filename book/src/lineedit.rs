@@ -598,6 +598,8 @@ impl Book {
         self.retarget_line_edit(si, at, 1, true);
         if let Some(s) = self.sheets.get_mut(si) {
             s.insert_row_keep_refs(at);
+            s.inherit_line_format(at, true);
+            s.insert_into_tables(at, true, "");
         }
     }
 
@@ -609,9 +611,17 @@ impl Book {
     }
 
     pub fn insert_col_at(&mut self, si: usize, at: u32) {
+        self.insert_col_at_with(si, at, "Column");
+    }
+
+    /// Like [`Book::insert_col_at`]; `word` is the word for "Column" in the language of the
+    /// program, for the name of a column that comes in inside a table
+    pub fn insert_col_at_with(&mut self, si: usize, at: u32, word: &str) {
         self.retarget_line_edit(si, at, 1, false);
         if let Some(s) = self.sheets.get_mut(si) {
             s.insert_col_keep_refs(at);
+            s.inherit_line_format(at, false);
+            s.insert_into_tables(at, false, word);
         }
     }
 

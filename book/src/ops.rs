@@ -132,6 +132,7 @@ impl Sheet {
             // 別の行が畳まれて見える)
             self.row_outline = self.row_outline.iter().filter_map(|(r, l)| mv(*r).map(|r| (r, *l))).collect();
             self.row_hidden = self.row_hidden.iter().filter_map(|r| mv(*r)).collect();
+            self.row_collapsed = self.row_collapsed.iter().filter_map(|r| mv(*r)).collect();
             // The page breaks (the row a new page starts at) move with their rows
             self.row_breaks = self.row_breaks.iter().filter_map(|r| mv(*r)).collect();
             // The format of a row (and the number of the file's own) goes with it
@@ -144,9 +145,145 @@ impl Sheet {
             }
             self.col_outline = self.col_outline.iter().filter_map(|(c, l)| mv(*c).map(|c| (c, *l))).collect();
             self.col_hidden = self.col_hidden.iter().filter_map(|c| mv(*c)).collect();
+            self.col_collapsed = self.col_collapsed.iter().filter_map(|c| mv(*c)).collect();
             self.col_breaks = self.col_breaks.iter().filter_map(|c| mv(*c)).collect();
             self.col_fmt = std::mem::take(&mut self.col_fmt).into_iter().filter_map(|(c, f)| mv(c).map(|c| (c, f))).collect();
             self.col_xf = std::mem::take(&mut self.col_xf).into_iter().filter_map(|(c, x)| mv(c).map(|c| (c, x))).collect();
+        }
+    }
+
+    /// **What a line that was just inserted takes from its neighbour**, as Euro-Office does
+    /// (`Worksheet._insertRowsBefore` and `_insertColsBefore`, sdkjs cell/model/Workbook.js): a
+    /// new row has the height, group level, format and cell formats of the row above it, a new
+    /// column those of the column to its left (not the hidden state). The cells get the format
+    /// only, no content. The borders of a new cell are those that the cell above (left) and
+    /// the cell that was pushed down (right) have in common, so a frame is not doubled and a
+    /// line between rows does not run through the new row. The first row and the first column
+    /// have no neighbour: nothing is taken there. `at` is the place of the new line; the line
+    /// that stood there is at `at + 1` now.
+    pub fn inherit_line_format(&mut self, at: u32, is_row: bool) {
+        if at == 0 {
+            return;
+        }
+        let from = at - 1;
+        if is_row {
+            if let Some(h) = self.row_height.get(&from).copied() {
+                self.row_height.insert(at, h);
+            }
+            if let Some(h) = self.row_height_auto.get(&from).copied() {
+                self.row_height_auto.insert(at, h);
+            }
+            if let Some(l) = self.row_outline.get(&from).copied() {
+                self.row_outline.insert(at, l);
+            }
+            if self.row_collapsed.contains(&from) {
+                self.row_collapsed.insert(at);
+            }
+            if let Some(f) = self.row_fmt.get(&from).cloned() {
+                self.row_fmt.insert(at, f);
+            }
+            if let Some(x) = self.row_xf.get(&from).copied() {
+                self.row_xf.insert(at, x);
+            }
+        } else {
+            if let Some(w) = self.col_mm.get(&from).copied() {
+                self.col_mm.insert(at, w);
+            }
+            if let Some(w) = self.col_xlsx.get(&from).copied() {
+                self.col_xlsx.insert(at, w);
+            }
+            if let Some(l) = self.col_outline.get(&from).copied() {
+                self.col_outline.insert(at, l);
+            }
+            if self.col_collapsed.contains(&from) {
+                self.col_collapsed.insert(at);
+            }
+            if let Some(f) = self.col_fmt.get(&from).cloned() {
+                self.col_fmt.insert(at, f);
+            }
+            if let Some(x) = self.col_xf.get(&from).copied() {
+                self.col_xf.insert(at, x);
+            }
+        }
+        if self.data.is_some() {
+            return;
+        }
+        let src: Vec<(Pos, CellFormat)> = self
+            .cells
+            .iter()
+            .filter(|(p, c)| (if is_row { p.row } else { p.col }) == from && !c.fmt.is_plain())
+            .map(|(p, c)| (*p, c.fmt.clone()))
+            .collect();
+        for (p, mut fmt) in src {
+            let (new, below) = if is_row {
+                (Pos::new(at, p.col), Pos::new(at + 1, p.col))
+            } else {
+                (Pos::new(p.row, at), Pos::new(p.row, at + 1))
+            };
+            let other = self.cells.get(&below).map(|c| c.fmt.borders).unwrap_or_default();
+            fmt.borders = common_borders(fmt.borders, other);
+            if fmt.is_plain() {
+                continue;
+            }
+            self.cells.insert(new, Cell { formula: None, value: Value::Empty, fmt });
+        }
+    }
+
+    /// **The tables follow an inserted line** as the tables of Euro-Office do
+    /// (`AutoFilters.insertRows` and `insertColumn`, sdkjs cell/model/autofilters.js): a line
+    /// that comes in at or above the first line of a table moves the table, one that comes
+    /// in inside it (after its first line, up to its last line) makes it one line bigger, one
+    /// below it leaves it as it is. A column that comes in inside a table gets a name that is
+    /// not taken ("Column1", `word` is the word for "Column"), written into its heading cell.
+    /// `at` is the place of the new line.
+    pub fn insert_into_tables(&mut self, at: u32, is_row: bool, word: &str) {
+        let mut named: Vec<(Pos, String)> = Vec::new();
+        for t in self.tables.iter_mut() {
+            if is_row {
+                if at <= t.a.row {
+                    t.a.row += 1;
+                    t.b.row += 1;
+                } else if at <= t.b.row {
+                    t.b.row += 1;
+                }
+            } else if at <= t.a.col {
+                t.a.col += 1;
+                t.b.col += 1;
+            } else if at <= t.b.col {
+                t.b.col += 1;
+                let k = (at - t.a.col) as usize;
+                if k <= t.total_keep.len() && !t.total_keep.is_empty() {
+                    t.total_keep.insert(k, None);
+                }
+                if t.header {
+                    let (a, b) = (t.a, t.b);
+                    let taken: Vec<String> = (a.col..=b.col)
+                        .filter(|c| *c != at)
+                        .map(|c| match self.cells.get(&Pos::new(a.row, c)).map(|x| &x.value) {
+                            Some(Value::Text(s)) => s.to_lowercase(),
+                            _ => String::new(),
+                        })
+                        .collect();
+                    let name = (1..)
+                        .map(|i| format!("{word}{i}"))
+                        .find(|n| !taken.contains(&n.to_lowercase()))
+                        .expect("endless");
+                    named.push((Pos::new(a.row, at), name));
+                } else if k <= t.col_names.len() && !t.col_names.is_empty() {
+                    let taken: Vec<String> = t.col_names.iter().map(|n| n.to_lowercase()).collect();
+                    let name = (1..)
+                        .map(|i| format!("{word}{i}"))
+                        .find(|n| !taken.contains(&n.to_lowercase()))
+                        .expect("endless");
+                    t.col_names.insert(k, name);
+                }
+            }
+        }
+        for (p, name) in named {
+            let mut c = self.cells.get(&p).cloned().unwrap_or_default();
+            c.formula = None;
+            c.value = Value::Text(name);
+            self.cells.insert(p, c);
         }
     }
 
@@ -1093,5 +1230,22 @@ impl Sheet {
             }
         }
         Ok(removed)
+    }
+}
+
+/// The borders two cells have in common: a side stays where both have the same line (an
+/// unset side equals an unset side), the others go (`Border.intersect`, sdkjs
+/// cell/model/WorkbookElems.js)
+fn common_borders(a: Borders, b: Borders) -> Borders {
+    let side = |x: Edge, y: Edge| if (!x.on && !y.on) || x == y { x } else { Edge::default() };
+    let diag = side(a.diag, b.diag);
+    Borders {
+        top: side(a.top, b.top),
+        bottom: side(a.bottom, b.bottom),
+        left: side(a.left, b.left),
+        right: side(a.right, b.right),
+        diag,
+        diag_down: diag.on && a.diag_down && b.diag_down,
+        diag_up: diag.on && a.diag_up && b.diag_up,
     }
 }

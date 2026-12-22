@@ -14732,3 +14732,135 @@ impl crate::Calc {
         self.visible_rows().into_iter().take_while(|r| *r < rows.max(last)).collect()
     }
 }
+
+/// A line that is inserted takes the format of its neighbour, as in Euro-Office (sdkjs
+/// `_insertRowsBefore`, `_insertColsBefore`)
+#[cfg(test)]
+mod insert_line_format_tests {
+    use crate::*;
+    use book::{Borders, Cell, Edge};
+
+    fn styled(this: &mut Calc) {
+        let s = &mut this.book.sheets[0];
+        let mut a = Cell::input("head");
+        a.fmt.bold = true;
+        a.fmt.fill = Some("FFFF00".into());
+        a.fmt.borders.bottom = Edge::THIN;
+        a.fmt.borders.left = Edge::THIN;
+        s.set(Pos::new(0, 0), a);
+        let mut b = Cell::default();
+        b.fmt.number_format = Some("0.00".into());
+        s.set(Pos::new(0, 1), b);
+        let mut c = Cell::input("below");
+        c.fmt.borders.top = Edge::THIN;
+        c.fmt.borders.left = Edge::THIN;
+        s.set(Pos::new(1, 0), c);
+        s.row_height.insert(0, 30.0);
+        s.col_mm.insert(0, 40.0);
+    }
+
+    #[gpui::test]
+    fn a_new_row_takes_the_row_above(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            styled(this);
+            this.cursor = Pos::new(1, 0);
+            this.whole_lines(true, true);
+            let s = &this.book.sheets[0];
+            // The new row 2 (index 1): look of row 1, no content
+            let n = s.get(Pos::new(1, 0)).expect("a cell with the format");
+            assert!(n.fmt.bold && n.fmt.fill.as_deref() == Some("FFFF00"));
+            assert!(n.value.is_empty() && n.formula.is_none());
+            assert_eq!(s.get(Pos::new(1, 1)).unwrap().fmt.number_format.as_deref(), Some("0.00"));
+            assert_eq!(s.row_height.get(&1), Some(&30.0));
+            // The borders in common with the row pushed down: the left line only
+            let b: Borders = n.fmt.borders;
+            assert!(b.left.on && !b.bottom.on && !b.top.on, "{b:?}");
+            // The old second row moved down
+            assert_eq!(s.get(Pos::new(2, 0)).unwrap().value.display(), "below");
+        });
+    }
+
+    #[gpui::test]
+    fn the_first_row_and_column_take_nothing(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            styled(this);
+            this.cursor = Pos::new(0, 0);
+            this.whole_lines(true, true);
+            assert!(this.book.sheets[0].get(Pos::new(0, 0)).is_none());
+            assert!(this.book.sheets[0].row_height.get(&0).is_none());
+            this.cursor = Pos::new(1, 0);
+            this.whole_lines(true, false);
+            assert!(this.book.sheets[0].get(Pos::new(1, 0)).is_none());
+            assert!(this.book.sheets[0].col_mm.get(&0).is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn a_new_column_takes_the_column_on_the_left_and_several_rows_at_once(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            styled(this);
+            this.cursor = Pos::new(0, 1);
+            this.whole_lines(true, false);
+            let s = &this.book.sheets[0];
+            assert_eq!(s.col_mm.get(&1), Some(&40.0));
+            let n = s.get(Pos::new(0, 1)).expect("format of column A");
+            assert!(n.fmt.bold && n.value.is_empty());
+            // A1 has a bottom and a left line, the old column B nothing: no line in common
+            assert!(!n.fmt.borders.bottom.on && !n.fmt.borders.left.on);
+            // Three rows at once, all of them take row 1
+            this.cursor = Pos::new(1, 0);
+            this.anchor = Some(Pos::new(3, 0));
+            this.whole_lines(true, true);
+            let s = &this.book.sheets[0];
+            for r in 1..=3 {
+                assert_eq!(s.row_height.get(&r), Some(&30.0), "row {r}");
+                assert!(s.get(Pos::new(r, 0)).unwrap().fmt.bold, "row {r}");
+            }
+            assert_eq!(s.get(Pos::new(4, 0)).unwrap().value.display(), "below");
+        });
+    }
+
+    #[gpui::test]
+    fn conditional_formats_and_tables_follow_an_inserted_row(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            let s = &mut this.book.sheets[0];
+            s.cond = vec![book::CondRule {
+                range: (Pos::new(2, 0), Pos::new(9, 0)),
+                kind: book::CondKind::Cmp(book::CondOp::Gt, 1.0),
+                look: Default::default(),
+            }];
+            s.tables.push(book::TableDef { a: Pos::new(2, 0), b: Pos::new(5, 2), ..Default::default() });
+            // Inside the range: it grows (a new row after its first row)
+            this.cursor = Pos::new(4, 0);
+            this.whole_lines(true, true);
+            let s = &this.book.sheets[0];
+            assert_eq!(s.cond[0].range, (Pos::new(2, 0), Pos::new(10, 0)));
+            assert_eq!((s.tables[0].a.row, s.tables[0].b.row), (2, 6));
+            // At its first row: it moves down
+            this.cursor = Pos::new(2, 0);
+            this.whole_lines(true, true);
+            let s = &this.book.sheets[0];
+            assert_eq!(s.cond[0].range, (Pos::new(3, 0), Pos::new(11, 0)));
+            assert_eq!((s.tables[0].a.row, s.tables[0].b.row), (3, 7));
+            // Below it: nothing changes
+            this.cursor = Pos::new(8, 0);
+            this.whole_lines(true, true);
+            assert_eq!((this.book.sheets[0].tables[0].a.row, this.book.sheets[0].tables[0].b.row), (3, 7));
+            // A column inside the table: it grows and gets a name that is not taken
+            this.cursor = Pos::new(0, 1);
+            this.book.sheets[0].set(Pos::new(3, 0), Cell::input("a"));
+            this.book.sheets[0].set(Pos::new(3, 1), Cell::input("b"));
+            this.book.sheets[0].set(Pos::new(3, 2), Cell::input("c"));
+            this.whole_lines(true, false);
+            let s = &this.book.sheets[0];
+            assert_eq!((s.tables[0].a.col, s.tables[0].b.col), (0, 3));
+            let name = s.get(Pos::new(3, 1)).unwrap().value.display();
+            assert!(name.ends_with('1') && name.len() > 1, "{name}");
+            assert_eq!(s.get(Pos::new(3, 2)).unwrap().value.display(), "b");
+        });
+    }
+}
