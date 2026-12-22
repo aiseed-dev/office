@@ -52,6 +52,12 @@ pub trait Grid {
         false
     }
 
+    /// Whether the cell holds a formula that calls `SUBTOTAL`. `SUBTOTAL` leaves such cells out
+    /// of the ranges it adds up, so that a total over subtotals counts nothing twice.
+    fn is_subtotal(&self, _p: Pos) -> bool {
+        false
+    }
+
     /// 絞り込みで隠れた行が1つでもあるか。
     fn any_row_filtered(&self) -> bool {
         false
@@ -103,6 +109,9 @@ impl Grid for Sheet {
     }
     fn any_row_hidden(&self) -> bool {
         !self.row_hidden.is_empty()
+    }
+    fn is_subtotal(&self, p: Pos) -> bool {
+        self.cells.get(&p).and_then(|c| c.formula.as_deref()).is_some_and(|f| f.to_ascii_uppercase().contains("SUBTOTAL("))
     }
     fn row_filtered(&self, row: u32) -> bool {
         self.filter_hidden.contains(&row)

@@ -991,3 +991,56 @@ fn saves_and_undo_between_them_keep_the_drawing_of_another_program(cx: &mut gpui
     });
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A pivot table follows the lines inserted and deleted before it and inside the table it reads,
+/// and the rename of its sheet, in the model and in the file; Undo brings the old place back.
+#[gpui::test]
+fn a_pivot_table_follows_inserted_rows_columns_and_a_renamed_sheet(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, cx| {
+        let sh = &mut this.book.sheets[0];
+        for (a1, t) in [("A1", "a"), ("B1", "b"), ("A2", "x"), ("B2", "5"), ("A3", "y"), ("B3", "7"), ("D1", "a"), ("E1", "sum"), ("D2", "x"), ("E2", "5"), ("D3", "y"), ("E3", "7")] {
+            sh.set(p(a1), book::Cell::input(t));
+        }
+        this.book.pivots.push(pivot_def(true));
+        this.book.pivots[0].chart_at = Some(p("D8"));
+        // Two rows before the table (the source is A1:B3, the placed cells D1:E3)
+        this.cursor = p("A1");
+        this.anchor = Some(p("A2"));
+        this.whole_lines(true, true);
+        let d = &this.book.pivots[0];
+        assert_eq!((d.src.0, d.src.1, d.dest, d.size, d.chart_at), (p("A3"), p("B5"), p("D3"), (3, 2), Some(p("D10"))));
+        assert_eq!(this.sheet().get(p("D3")).unwrap().value.display(), "a", "the cells moved with it");
+        // One row inside the table it reads
+        this.cursor = p("A5");
+        this.anchor = None;
+        this.whole_lines(true, true);
+        let d = &this.book.pivots[0];
+        assert_eq!((d.src.0, d.src.1), (p("A3"), p("B6")));
+        // A column before both
+        this.cursor = p("A1");
+        this.anchor = None;
+        this.whole_lines(true, false);
+        let d = &this.book.pivots[0];
+        assert_eq!((d.src.0, d.src.1, d.dest.col), (p("B3"), p("C6"), 4));
+        // Undo takes the last insertion back, with the place of the pivot table
+        this.undo_now();
+        let d = &this.book.pivots[0];
+        assert_eq!((d.src.0, d.src.1, d.dest), (p("A3"), p("B6"), p("D3")));
+        // The sheet is renamed
+        this.sheet_menu_at = Some(0);
+        this.prompt = Some(("sheet-rename", Editor::new("Data")));
+        this.finish_prompt(cx);
+        assert_eq!(this.book.pivots[0].sheet, "Data");
+        assert!(this.pivot_at(p("D4")).is_some(), "the pivot table is not found on the renamed sheet");
+        // And it is so in the saved file
+        let dir = std::env::temp_dir().join(format!("calc-pivot-follow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("p.xlsx");
+        this.save_to(f.clone());
+        let (back, _) = sheet::xlsx::read(std::fs::File::open(&f).unwrap()).unwrap();
+        let d = &back.pivots[0];
+        assert_eq!((d.sheet.as_str(), d.src.0, d.src.1, d.dest, d.size), ("Data", p("A3"), p("B6"), p("D3"), (4, 2)));
+        let _ = std::fs::remove_dir_all(dir);
+    });
+}

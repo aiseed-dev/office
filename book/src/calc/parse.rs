@@ -638,6 +638,9 @@ pub(super) struct P<'a> {
     /// 2 = 手で隠した行(row_hidden)も飛ばす。
     /// SUBTOTAL/AGGREGATE の引数を読む間だけ立つ(Excel の約束)
     pub(super) skip_hidden: std::cell::Cell<u8>,
+    /// While the arguments of SUBTOTAL are read, a cell that holds a SUBTOTAL formula is read as
+    /// empty (Excel and Euro-Office leave nested subtotals out)
+    pub(super) skip_nested: std::cell::Cell<bool>,
     /// LET が束ねた名前(大文字で持つ)。**後ろが勝ち**= 入れ子や
     /// 同じ名前の付け直しで内側が外側を隠す
     pub(super) lets: Vec<(String, Value)>,
@@ -729,7 +732,12 @@ impl<'a> P<'a> {
                 continue;
             }
             for c in c0..=c1 {
-                v.push(self.cell(Pos::new(r, c)));
+                let p = Pos::new(r, c);
+                if self.skip_nested.get() && self.sheet.is_subtotal(p) {
+                    v.push(Value::Empty);
+                } else {
+                    v.push(self.cell(p));
+                }
             }
         }
         v
@@ -1547,13 +1555,18 @@ impl<'a> P<'a> {
                                 let opt = args.get(1).map(|g| g.first().as_number()).unwrap_or(0.0);
                                 if matches!(opt as i64, 1 | 3 | 5 | 7) { 2 } else { 0 }
                             };
+                            // SUBTOTAL leaves the cells that hold a SUBTOTAL out of what it adds
+                            let nested = name == "SUBTOTAL";
                             let again = (mode >= 1 && self.sheet.any_row_filtered())
-                                || (mode >= 2 && self.sheet.any_row_hidden());
+                                || (mode >= 2 && self.sheet.any_row_hidden())
+                                || nested;
                             if again {
                                 self.i = save;
                                 self.skip_hidden.set(mode);
+                                self.skip_nested.set(nested);
                                 let again = self.args();
                                 self.skip_hidden.set(0);
+                                self.skip_nested.set(false);
                                 return call(&name, again?, self.date1904);
                             }
                             return call(&name, args, self.date1904);

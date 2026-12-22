@@ -957,8 +957,20 @@ pub(crate) const SUBTOTAL_FUNCS: &[(&str, &str)] = &[
     ("minimum", "MIN"),
 ];
 
+/// The number of SUBTOTAL for the function of the list of totals (Excel's Subtotal command writes
+/// SUBTOTAL, so a total over the rows counts the subtotals in them only once)
+fn subtotal_code(func: &str) -> u32 {
+    match func {
+        "AVERAGE" => 1,
+        "COUNT" => 2,
+        "MAX" => 4,
+        "MIN" => 5,
+        _ => 9,
+    }
+}
+
 /// データタブの「小計」(Excel の集計)。基準の列の値が変わる区切りごとに
-/// 「〜 小計」の行(=SUM)を挿し、明細にグループ化(深さ1)を掛け、最後に
+/// 「〜 小計」の行(=SUBTOTAL)を挿し、明細にグループ化(深さ1)を掛け、最後に
 /// 総計の行を足す。**小計・総計の行はグループ化しない** — 詳細を畳んでも
 /// 合計は見えたまま残る(発注者指摘 2026-08-04)。挿した式は最終の座標で
 /// 書き、既存の式は insert_row が直す。返り値は区切りの数。
@@ -1000,19 +1012,15 @@ pub(crate) fn apply_subtotals_with(
         cell.fmt.borders.top = book::Edge::THIN;
         s.set(p, cell);
     };
-    let mut sub_rows = Vec::new();
-    let mut details: Vec<(u32, u32)> = Vec::new();
     for (k, (start, end, label)) in runs.iter().enumerate() {
         let k = k as u32;
         let (det0, det1, srow) = (start + k, end + k, end + 1 + k);
-        sub_rows.push(srow);
-        details.push((det0, det1));
         style(s, Pos::new(srow, by), &ui::tf!("subtotal", label));
         for c in vals {
             style(
                 s,
                 Pos::new(srow, *c),
-                &format!("={func}({}:{})", Pos::new(det0, *c).a1(), Pos::new(det1, *c).a1()),
+                &format!("=SUBTOTAL({},{}:{})", subtotal_code(func), Pos::new(det0, *c).a1(), Pos::new(det1, *c).a1()),
             );
         }
         for r in det0..=det1 {
@@ -1024,18 +1032,14 @@ pub(crate) fn apply_subtotals_with(
     // 日本語の人の表に英語の見出しが入ります(2026-08-26)
     style(s, Pos::new(trow, by), ui::t!("grand_totals"));
     for c in vals {
-        // 合計は小計の行を足す。平均・個数・最大・最小は小計を足しても
-        // 答えにならないので、明細の範囲を並べて同じ関数に掛ける
-        let text = if func == "SUM" {
-            let refs: Vec<String> = sub_rows.iter().map(|r| Pos::new(*r, *c).a1()).collect();
-            format!("={}", refs.join("+"))
-        } else {
-            let refs: Vec<String> = details
-                .iter()
-                .map(|(d0, d1)| format!("{}:{}", Pos::new(*d0, *c).a1(), Pos::new(*d1, *c).a1()))
-                .collect();
-            format!("={func}({})", refs.join(","))
-        };
+        // The total is one SUBTOTAL over the details and the subtotal rows between them; the
+        // subtotals in it are left out by SUBTOTAL, so nothing is counted twice
+        let text = format!(
+            "=SUBTOTAL({},{}:{})",
+            subtotal_code(func),
+            Pos::new(a.row + 1, *c).a1(),
+            Pos::new(trow - 1, *c).a1()
+        );
         style(s, Pos::new(trow, *c), &text);
     }
     runs.len()

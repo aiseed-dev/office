@@ -7206,6 +7206,14 @@ mod chart_read_tests {
         assert!(!ct.contains("/xl/charts/"), "the content types name a part that is gone: {ct}");
         let rels = part_text(&out, "xl/drawings/_rels/drawing1.xml.rels");
         assert!(!rels.contains("chart") && !rels.contains("image2") && rels.contains("image1"), "{rels}");
+        // The steps of Undo follow the file: a chart whose part is gone is not brought back
+        let mut undo = book.clone();
+        let mut sink = Vec::new();
+        let rep = crate::xlsx::write_with_report(&b, Some(Cursor::new(&src)), Cursor::new(&mut sink)).unwrap();
+        for (_, map) in &rep.anchors {
+            crate::xlsx::renumber_sheet(&mut undo.sheets[0], map);
+        }
+        assert!(undo.sheets[0].read_charts[0].deleted && !undo.sheets[0].shapes.iter().any(|s| s.read_chart != 0));
         // The picture that shares image1 goes: the part stays for the other
         let mut b2 = b.clone();
         b2.sheets[0].images.remove(1);

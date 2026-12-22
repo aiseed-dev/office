@@ -294,7 +294,7 @@ impl Book {
     pub fn retarget_line_edit(&mut self, si: usize, at: u32, delta: i64, is_row: bool) {
         let Some(name) = self.sheets.get(si).map(|s| s.name.clone()) else { return };
         let edit = LineEdit { sheet: &name, at, delta, is_row };
-        self.rewrite_all_refs(si, &|f, own| shift_line_refs_in(f, own, &edit), &|a, b| edit.rect(a, b));
+        self.rewrite_all_refs(si, &|f, own| shift_line_refs_in(f, own, &edit), &|a, b| edit.rect(a, b), &|a, b| edit.rect(a, b));
     }
 
     /// Every formula text of the workbook through `go` (the text and the sheet it is in), the
@@ -304,6 +304,7 @@ impl Book {
         si: usize,
         go: &dyn Fn(&str, &str) -> Option<String>,
         ranges: &dyn Fn(Pos, Pos) -> Option<(Pos, Pos)>,
+        pivot_area: &dyn Fn(Pos, Pos) -> Option<(Pos, Pos)>,
     ) {
         let owns: Vec<String> = self.sheets.iter().map(|s| s.name.clone()).collect();
         for (k, s) in self.sheets.iter_mut().enumerate() {
@@ -332,6 +333,34 @@ impl Book {
         for raw in &mut self.names_raw {
             crate::sheetlist::rewrite_raw_name(raw, |f| go(f, ""));
         }
+        // The pivot tables lie on the sheet they read: the table they read (`src`), the cells
+        // they were placed in (`dest`, `size`) and the chart that follows them move with the
+        // lines. A pivot table whose placed cells are all deleted is gone with them
+        let name = self.sheets.get(si).map(|s| s.name.clone()).unwrap_or_default();
+        self.pivots.retain_mut(|d| {
+            if d.sheet != name {
+                return true;
+            }
+            if let Some(q) = pivot_area(d.src.0, d.src.1) {
+                d.src = q;
+            }
+            if d.size.0 > 0 && d.size.1 > 0 {
+                let end = Pos::new(d.dest.row + d.size.0 - 1, d.dest.col + d.size.1 - 1);
+                match pivot_area(d.dest, end) {
+                    Some((a, b)) => {
+                        d.dest = a;
+                        d.size = (b.row - a.row + 1, b.col - a.col + 1);
+                    }
+                    None => return false,
+                }
+            } else if let Some((a, _)) = pivot_area(d.dest, d.dest) {
+                d.dest = a;
+            }
+            if let Some(c) = d.chart_at {
+                d.chart_at = pivot_area(c, c).map(|(a, _)| a);
+            }
+            true
+        });
     }
 
     /// Inserts a row before `at` in the sheet `si`, with every reference that follows
@@ -408,6 +437,6 @@ impl Book {
     fn rewrite_cell_refs(&mut self, si: usize, map: &dyn Fn(Pos) -> Option<Pos>) {
         let Some(name) = self.sheets.get(si).map(|s| s.name.clone()) else { return };
         let rect = |a: Pos, b: Pos| Some((map(a)?, map(b)?));
-        self.rewrite_all_refs(si, &|f, own| rewrite_refs_in(f, own, &name, &rect, None), &|a, b| Some((a, b)));
+        self.rewrite_all_refs(si, &|f, own| rewrite_refs_in(f, own, &name, &rect, None), &|a, b| Some((a, b)), &rect);
     }
 }

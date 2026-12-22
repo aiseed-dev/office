@@ -51,7 +51,7 @@ pub fn eval_py_call(sheet: &Sheet, formula: &str) -> Option<(String, Vec<PyArg>)
     // PY ( の中の引数を、通常の引数解析(範囲は形つき)で読む
     let resolved = HashMap::new();
     // PY セルの引数評価では ROW()/COLUMN() の「いまのセル」は分からない — 原点で代える
-    let mut p = P { t: &toks, i: 0, sheet, resolved: &resolved, at: Pos::new(0, 0), others: &[], sheet_at: 0, skip_hidden: Default::default(), lets: Vec::new(), book_path: "", date1904: false };
+    let mut p = P { t: &toks, i: 0, sheet, resolved: &resolved, at: Pos::new(0, 0), others: &[], sheet_at: 0, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path: "", date1904: false };
     // 素直な書き方 `=集計(A1:B9)` と、古い書き方 `=PY("集計", A1:B9)` の両方
     let bare = match (p.next(), p.next()) {
         (Some(Tok::Name(n)), Some(Tok::LParen)) if n == "PY" => None,
@@ -303,7 +303,7 @@ pub fn eval_in(grid: &dyn Grid, at: Pos, formula: &str) -> Value {
         at,
         others: &[],
         sheet_at: 0,
-        skip_hidden: Default::default(),
+        skip_hidden: Default::default(), skip_nested: Default::default(),
         lets: Vec::new(),
         book_path: "",
         date1904: false,
@@ -366,7 +366,7 @@ pub fn eval_in_book_with(book: &crate::Book, si: usize, at: Pos, formula: &str, 
         at,
         others: &others,
         sheet_at: si,
-        skip_hidden: Default::default(),
+        skip_hidden: Default::default(), skip_nested: Default::default(),
         lets: Vec::new(),
         book_path: "",
         date1904: book.date1904,
@@ -723,6 +723,9 @@ impl Grid for WithExtent<'_> {
     fn any_row_hidden(&self) -> bool {
         Grid::any_row_hidden(self.sheet)
     }
+    fn is_subtotal(&self, p: Pos) -> bool {
+        Grid::is_subtotal(self.sheet, p)
+    }
     fn row_filtered(&self, row: u32) -> bool {
         Grid::row_filtered(self.sheet, row)
     }
@@ -1052,7 +1055,7 @@ pub(super) fn recalc_pass_iter(
             let Frame { at: cell, toks, .. } = stack.pop().expect("just looked at it");
             let v = match toks {
                 Some(toks) => {
-                    let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), lets: Vec::new(), book_path, date1904 };
+                    let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path, date1904 };
                     match p2.expr() {
                         Ok(v) if p2.i == toks.len() => v,
                         Ok(_) => Value::Error("#ERROR!".into()),
@@ -1384,7 +1387,7 @@ pub(super) fn eval_array(
     let err = |s: &str| Value::Error(s.into());
     let toks = lex(f).map_err(|_| err("#ERROR!"))?;
     let resolved = HashMap::new();
-    let mut p = P { t: &toks, i: 0, sheet, resolved: &resolved, at, others, sheet_at, skip_hidden: Default::default(), lets: Vec::new(), book_path, date1904 };
+    let mut p = P { t: &toks, i: 0, sheet, resolved: &resolved, at, others, sheet_at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path, date1904 };
     let v = {
         let mut ap = AP { p: &mut p };
         ap.expr().map_err(|_| err("#ERROR!"))?

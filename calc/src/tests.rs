@@ -1191,7 +1191,7 @@ mod subtotal_tests {
         assert_eq!(d(4, 2), "220", "営業の小計が違う");
         assert_eq!(
             s.get(Pos::new(4, 2)).and_then(|c| c.formula.clone()).as_deref(),
-            Some("SUM(C2:C4)"),
+            Some("SUBTOTAL(9,C2:C4)"),
             "小計が式でない"
         );
         assert_eq!(d(6, 0), "総務 小計");
@@ -9612,10 +9612,11 @@ mod manual_promises_tests {
             this.finish_prompt(cx);
             assert_eq!(this.pick_kind, "subtotal-agg-pick", "集計方法の一覧が開かない");
             this.apply_pick("average", cx);
-            assert_eq!(formula(this, 3, 2).as_deref(), Some("AVERAGE(C2:C3)"), "選んだ関数でない");
+            assert_eq!(formula(this, 3, 2).as_deref(), Some("SUBTOTAL(1,C2:C3)"), "not SUBTOTAL with the number of the function");
             assert_eq!(shown(this, 3, 2), "110");
-            // 総計は明細の範囲を並べて同じ関数に掛ける(小計の足し算ではない)
-            assert_eq!(formula(this, 6, 2).as_deref(), Some("AVERAGE(C2:C3,C5:C5)"));
+            // The grand total is one SUBTOTAL over the details and the subtotals between them
+            assert_eq!(formula(this, 6, 2).as_deref(), Some("SUBTOTAL(1,C2:C6)"));
+            assert!(shown(this, 6, 2).starts_with("83.33"), "the subtotals are counted in the total: {}", shown(this, 6, 2));
         });
     }
 
@@ -9928,7 +9929,7 @@ mod print_page_tests {
             let (sh, paper, setup) = this.print_sheet(crate::printpage::Range::ActiveSheet);
             let count = |range: Option<(usize, usize)>| {
                 let mut out = Vec::new();
-                paper::grid::sheet_to_pdf_pages(&sh, &p.font, paper, &setup, range, &mut out).unwrap();
+                paper::grid::book_to_pdf_pages(&[(&sh, paper, setup.clone())], &p.fonts, range, &mut out).unwrap();
                 String::from_utf8_lossy(&out).matches("/Type /Page\n").count()
                     + String::from_utf8_lossy(&out).matches("/Type /Page ").count()
                     + String::from_utf8_lossy(&out).matches("/Type/Page/").count()

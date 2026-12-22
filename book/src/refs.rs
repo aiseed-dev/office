@@ -581,6 +581,10 @@ pub fn rename_sheet_refs(book: &mut Book, old: &str, new: &str) -> usize {
     for raw in &mut book.names_raw {
         crate::sheetlist::rewrite_raw_name(raw, rewrite);
     }
+    // A pivot table names the sheet it lies on and reads
+    for d in book.pivots.iter_mut().filter(|d| d.sheet == old) {
+        d.sheet = new.to_string();
+    }
     n
 }
 

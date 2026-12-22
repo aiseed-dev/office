@@ -1767,6 +1767,22 @@ pub fn renumber_sheet(sh: &mut book::Sheet, map: &[Option<u32>]) {
     for c in sh.read_charts.iter_mut() {
         c.z = to(c.z);
     }
+    // A chart whose part left the file with its anchor cannot be written again from what the
+    // model keeps (its relationships, embedded workbook and style parts are gone): an Undo
+    // does not bring it back, and nothing of it is drawn
+    let gone: Vec<u32> = sh
+        .read_charts
+        .iter_mut()
+        .enumerate()
+        .filter(|(_, c)| c.z == book::DETACHED_Z)
+        .map(|(i, c)| {
+            c.deleted = true;
+            i as u32 + 1
+        })
+        .collect();
+    if !gone.is_empty() {
+        sh.shapes.retain(|s| !gone.contains(&s.read_chart));
+    }
 }
 
 /// [`renumber_sheet`] for the sheets of a book, as the report of the write says

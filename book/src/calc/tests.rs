@@ -3412,7 +3412,7 @@ mod deep_nesting {
             let resolved = std::collections::HashMap::new();
             let mut p = P {
                 t: &toks, i: 0, sheet: &sh, resolved: &resolved, at: Pos::new(0, 0),
-                others: &[], sheet_at: 0, skip_hidden: Default::default(),
+                others: &[], sheet_at: 0, skip_hidden: Default::default(), skip_nested: Default::default(),
                 lets: Vec::new(), book_path: "", date1904: false,
             };
             p.expr().map(|_| ())
@@ -3427,7 +3427,7 @@ mod deep_nesting {
             let resolved = std::collections::HashMap::new();
             let mut p = P {
                 t: &toks, i: 0, sheet: &sh, resolved: &resolved, at: Pos::new(0, 0),
-                others: &[], sheet_at: 0, skip_hidden: Default::default(),
+                others: &[], sheet_at: 0, skip_hidden: Default::default(), skip_nested: Default::default(),
                 lets: Vec::new(), book_path: "", date1904: false,
             };
             AP { p: &mut p }.expr().map(|_| ())
