@@ -1548,6 +1548,7 @@ impl Calc {
             // 帳票を PDF に。画面に見えているもの(値・書式・罫線)を写す
             "pdf" => self.save_pdf(cx),
             "show-gridlines" => {
+                self.checkpoint();
                 self.gridlines = !self.gridlines;
                 self.store_sheet_view();
             }
@@ -2806,6 +2807,7 @@ impl Calc {
                 };
             }
             "show-headings" => {
+                self.checkpoint();
                 self.show_headers = !self.show_headers;
                 self.store_sheet_view();
                 self.status = if self.show_headers {
@@ -2815,6 +2817,7 @@ impl Calc {
                 };
             }
             "show-zeros" => {
+                self.checkpoint();
                 self.show_zeros = !self.show_zeros;
                 self.store_sheet_view();
                 self.status = if self.show_zeros {

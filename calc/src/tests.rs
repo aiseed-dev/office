@@ -14194,6 +14194,9 @@ mod sheet_view_flags_tests {
             assert!(!this.show_headers);
             this.run_cmd("show-headings", cx);
             assert!(this.book.sheets[0].view_extra.contains(&("showRowColHeaders".to_string(), "1".to_string())));
+            // One undo brings the headings back off, on the screen too
+            this.undo_now();
+            assert!(!this.show_headers, "Undo did not take the headings off again");
         });
     }
 }

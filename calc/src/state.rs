@@ -1051,7 +1051,7 @@ impl Calc {
         if let Some(i) = first {
             self.show_sheet(i);
         }
-        self.store_sheet_view();
+        self.adopt_sheet_view();
         self.dirty = true;
         self.sync_input();
         self.status = ui::t!("undone").into();
@@ -1087,7 +1087,7 @@ impl Calc {
         if let Some(i) = first {
             self.show_sheet(i);
         }
-        self.store_sheet_view();
+        self.adopt_sheet_view();
         self.dirty = true;
         self.sync_input();
         self.status = ui::t!("redone").into();
