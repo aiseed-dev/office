@@ -524,11 +524,18 @@ impl<'a> WrapPlan<'a> {
     /// The stretch of line `k` takes no word: use the next stretch of the row, or move the
     /// line under the floats it meets
     pub fn reject(&mut self, k: usize) {
+        // The stretch that takes the place of the refused one is in the same row; if the refused
+        // stretch opened the row, so does this one (else the line stands at the height of the
+        // line before it and the lines of the paragraph are drawn on top of each other)
+        let opened = self.slots.get(k).is_some_and(|s| s.new_row);
         self.slots.truncate(k);
         if self.pending.is_empty() {
             self.next_top = self.row_bottom + BELOW_MM;
         }
         self.push_next();
+        if let Some(s) = self.slots.last_mut() {
+            s.new_row |= opened;
+        }
     }
 }
 

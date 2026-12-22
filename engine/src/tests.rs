@@ -7508,6 +7508,7 @@ mod grid_picture_tests {
 /// the picture, where a word of 24.4 pt does not fit.
 #[cfg(test)]
 mod wrap_layout_tests {
+    use crate::{DrawingEdit, WrapKind};
     use super::*;
 
     const PT: f32 = 25.4 / 72.0;
@@ -7538,6 +7539,60 @@ mod wrap_layout_tests {
     fn rows(s: &Sheet) -> Vec<(f32, f32, usize)> {
         s.lines.iter().filter(|l| l.from_body && !l.cells.is_empty())
             .map(|l| (l.y_mm / PT, l.x0_mm / PT, l.cells.len())).collect()
+    }
+
+    /// No two lines of the body stand on each other: lines at the same height must not share
+    /// any x. Returns the first pair that does
+    fn overlapping(s: &Sheet) -> Option<String> {
+        let ls: Vec<_> = s.lines.iter().filter(|l| l.from_body && !l.cells.is_empty()).collect();
+        for (i, a) in ls.iter().enumerate() {
+            for b in &ls[i + 1..] {
+                if (a.y_mm - b.y_mm).abs() < 1.0 {
+                    let (a0, a1) = (a.x0_mm, a.x0_mm + a.cells.iter().map(|c| c.w_mm).sum::<f32>());
+                    let (b0, b1) = (b.x0_mm, b.x0_mm + b.cells.iter().map(|c| c.w_mm).sum::<f32>());
+                    if a0 < b1 - 0.5 && b0 < a1 - 0.5 {
+                        return Some(format!("y {} x {a0}..{a1} and {b0}..{b1}: {:?} / {:?}", a.y_mm, a.text(), b.text()));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn inline_picture_para(kind: WrapKind, x_mm: f32) -> (Document, Sheet) {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 451.3 * PT, line_height_mm: 13.625 * PT, y0_mm: 20.0 };
+        let text = format!("before  after the picture {}", "some more words here ".repeat(14));
+        let mut d = Document::plain(&text);
+        if let Some(Block::Para(p)) = d.blocks.first_mut() {
+            p.images_new.push(InlineImage { shape: None, bytes: std::sync::Arc::new(vec![1, 2, 3]), w_mm: 40.0, h_mm: 24.0,
+                tex: None, src: None, off: 7, fill: None, parts: Vec::new(), valign: Default::default() });
+        }
+        d.page = Some(PageSetup { w_mm: 210.0, h_mm: 297.0, left_mm: 25.4, right_mm: 25.4, top_mm: 25.4, bottom_mm: 25.4, ..Default::default() });
+        assert_eq!(d.inline_to_anchor(0, kind), Some(0));
+        // as the Wrapping list does: the picture stays where it was in the line
+        assert!(d.edit_drawing(0, &DrawingEdit { x_mm: Some(x_mm), y_mm: Some(0.0), ..Default::default() }));
+        let s = layout(&d, &m, &frame);
+        (d, s)
+    }
+
+    /// A picture that left its line through the Wrapping list leaves the lines of its own
+    /// paragraph one below the other
+    #[test]
+    fn the_lines_of_a_paragraph_do_not_overlap_when_its_inline_picture_floats() {
+        // x: at the left margin, in a strip too narrow for the word before it (11 mm), in the
+        // middle, and near the right margin
+        for kind in [WrapKind::Square, WrapKind::Tight, WrapKind::Through, WrapKind::TopAndBottom] {
+            for x in [0.0, 11.0, 30.0, 100.0, 150.0] {
+                let (_, s) = inline_picture_para(kind, x);
+                let r = rows(&s);
+                assert_eq!(overlapping(&s), None, "{kind:?} at {x} mm: {r:?}");
+                // the lines of the paragraph go down the page: no line stands above the one before
+                let ys: Vec<f32> = r.iter().map(|l| l.0).collect();
+                assert!(ys.windows(2).all(|w| w[1] >= w[0] - 0.01), "{kind:?} at {x} mm: {r:?}");
+            }
+        }
     }
 
     #[test]
