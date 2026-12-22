@@ -2459,6 +2459,25 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
         }
     }
+    // The shapes read from the file that were moved, resized, deleted or given other text
+    for (i, sh) in book.sheets.iter().enumerate() {
+        let dpath = orig_sheet_rels.get(i).cloned().flatten().and_then(|onr| {
+            parse_rels(&onr)
+                .into_iter()
+                .find(|(_, ty, _, _)| ty.ends_with("/drawing"))
+                .map(|(_, _, t, _)| resolve_target(&t))
+        });
+        let Some(dpath) = dpath else { continue };
+        let cells = Cells { sh, basis: &book.col_basis };
+        for (name, buf) in carried.iter_mut() {
+            if *name == dpath {
+                let xml = String::from_utf8_lossy(buf).to_string();
+                if let Some(moved) = patch_read_shapes(&xml, &sh.shapes, &cells) {
+                    *buf = moved.into_bytes();
+                }
+            }
+        }
+    }
     // The charts of the file keep the values they were saved with in their caches: they are
     // made from the cells again, so a chart that follows a changed value is saved with it
     for (name, buf) in carried.iter_mut() {
@@ -4475,6 +4494,78 @@ impl Cells<'_> {
 }
 
 /// 挿した図形1枚のアンカー(oneCellAnchor の xdr:sp)。Excel でも図形として開ける。
+/// The `a:pPr` of a paragraph: its alignment and bullet, or the shape's. A bullet is a buChar, a
+/// number a buAutoNum (arabic digits and a period)
+pub(super) fn shape_ppr_xml(sp: &book::SheetShape, p: &book::ShapePara) -> String {
+    let (al, bu) = sp.para_look(p);
+    let algn = match al {
+        book::HAlign::Center => r#" algn="ctr""#,
+        book::HAlign::Right => r#" algn="r""#,
+        book::HAlign::Justify => r#" algn="just""#,
+        _ => "",
+    };
+    let bullet = match bu {
+        Some(true) => r#"<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>"#,
+        Some(false) => r#"<a:buFont typeface="Arial"/><a:buChar char="・"/>"#,
+        None => "",
+    };
+    if algn.is_empty() && bullet.is_empty() {
+        String::new()
+    } else {
+        format!("<a:pPr{algn}>{bullet}</a:pPr>")
+    }
+}
+
+/// The properties of a run (21.1.2.3.9): the size in hundredths of a point (11 pt when nothing
+/// says), bold, italic, underline, strikethrough, the baseline in thousandths (Office's own 30000
+/// and -25000), then the colour, which comes before the typeface (a:latin and a:ea, 21.1.2.3.7 /
+/// 21.1.2.3.3)
+fn shape_rpr_xml(tag: &str, l: &book::RunLook) -> String {
+    let sz = format!(r#" sz="{}""#, (l.size_pt * 100.0).round().max(100.0) as u32);
+    let flags = format!(
+        "{}{}{}{}{}",
+        if l.bold { r#" b="1""# } else { "" },
+        if l.italic { r#" i="1""# } else { "" },
+        if l.underline { r#" u="sng""# } else { "" },
+        if l.strike { r#" strike="sngStrike""# } else { "" },
+        if l.sup { r#" baseline="30000""# } else if l.sub { r#" baseline="-25000""# } else { "" },
+    );
+    let fill = match l.color.as_deref() {
+        Some(c) => format!(r#"<a:solidFill><a:srgbClr val="{}"/></a:solidFill>"#, esc(c)),
+        None => String::new(),
+    };
+    let face = match l.font.as_deref() {
+        Some(f) => format!(r#"<a:latin typeface="{f}"/><a:ea typeface="{f}"/>"#, f = esc(f)),
+        None => String::new(),
+    };
+    let kids = format!("{fill}{face}");
+    if kids.is_empty() {
+        format!("<a:{tag} lang=\"ja-JP\"{sz}{flags}/>")
+    } else {
+        format!("<a:{tag} lang=\"ja-JP\"{sz}{flags}>{kids}</a:{tag}>")
+    }
+}
+
+/// One paragraph of a shape's text as `a:p`. `ppr` and `end` replace the generated paragraph
+/// properties and end properties (the bytes a file already had)
+pub(super) fn shape_para_xml(sp: &book::SheetShape, p: &book::ShapePara, ppr: Option<&str>, end: Option<&str>) -> String {
+    let tf = &sp.text_fmt;
+    let ppr = ppr.map(str::to_string).unwrap_or_else(|| shape_ppr_xml(sp, p));
+    if p.runs.iter().all(|r| r.text.is_empty()) {
+        let whole = book::RunLook::of(tf, &book::RichRun::default());
+        let end = end.map(str::to_string).unwrap_or_else(|| shape_rpr_xml("endParaRPr", &whole));
+        format!("<a:p>{ppr}{end}</a:p>")
+    } else {
+        let runs: String = p
+            .runs
+            .iter()
+            .filter(|r| !r.text.is_empty())
+            .map(|r| format!("<a:r>{}<a:t>{}</a:t></a:r>", shape_rpr_xml("rPr", &book::RunLook::of(tf, r)), esc(&r.text)))
+            .collect();
+        format!("<a:p>{ppr}{runs}{}</a:p>", end.unwrap_or(""))
+    }
+}
+
 pub(super) fn shape_anchor_xml(sp: &book::SheetShape, id: u32) -> String {
     shape_xml(sp, id, None)
 }
@@ -4624,76 +4715,8 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
             };
             // 縦書きは日本語の縦組み(eaVert = 東アジアの縦。字は回さない)
             let vert = if tf.vertical { r#" vert="eaVert""# } else { "" };
-            // The properties of one paragraph: its alignment and bullet, or the shape's. A bullet is
-            // a buChar, a number a buAutoNum (arabic digits and a period)
-            let ppr = |p: &book::ShapePara| -> String {
-                let (al, bu) = sp.para_look(p);
-                let algn = match al {
-                    book::HAlign::Center => r#" algn="ctr""#,
-                    book::HAlign::Right => r#" algn="r""#,
-                    book::HAlign::Justify => r#" algn="just""#,
-                    _ => "",
-                };
-                let bullet = match bu {
-                    Some(true) => r#"<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>"#,
-                    Some(false) => r#"<a:buFont typeface="Arial"/><a:buChar char="・"/>"#,
-                    None => "",
-                };
-                if algn.is_empty() && bullet.is_empty() {
-                    String::new()
-                } else {
-                    format!("<a:pPr{algn}>{bullet}</a:pPr>")
-                }
-            };
-            // The properties of a run (21.1.2.3.9): the size in hundredths of a point (11 pt when
-            // nothing says), bold, italic, underline, strikethrough, the baseline in thousandths
-            // (Office's own 30000 and -25000), then the colour, which comes before the typeface
-            // (a:latin and a:ea, 21.1.2.3.7 / 21.1.2.3.3)
-            let rpr = |tag: &str, l: &book::RunLook| -> String {
-                let sz = format!(r#" sz="{}""#, (l.size_pt * 100.0).round().max(100.0) as u32);
-                let flags = format!(
-                    "{}{}{}{}{}",
-                    if l.bold { r#" b="1""# } else { "" },
-                    if l.italic { r#" i="1""# } else { "" },
-                    if l.underline { r#" u="sng""# } else { "" },
-                    if l.strike { r#" strike="sngStrike""# } else { "" },
-                    if l.sup { r#" baseline="30000""# } else if l.sub { r#" baseline="-25000""# } else { "" },
-                );
-                let fill = match l.color.as_deref() {
-                    Some(c) => format!(r#"<a:solidFill><a:srgbClr val="{}"/></a:solidFill>"#, esc(c)),
-                    None => String::new(),
-                };
-                let face = match l.font.as_deref() {
-                    Some(f) => format!(r#"<a:latin typeface="{f}"/><a:ea typeface="{f}"/>"#, f = esc(f)),
-                    None => String::new(),
-                };
-                let kids = format!("{fill}{face}");
-                if kids.is_empty() {
-                    format!("<a:{tag} lang=\"ja-JP\"{sz}{flags}/>")
-                } else {
-                    format!("<a:{tag} lang=\"ja-JP\"{sz}{flags}>{kids}</a:{tag}>")
-                }
-            };
-            // One a:p for each paragraph (ECMA-376 21.1.2.2.6); an empty one is a paragraph
-            // with only its end properties, as the reader expects
-            let whole = book::RunLook::of(tf, &book::RichRun::default());
-            let paras: String = sp
-                .paras_or_plain()
-                .iter()
-                .map(|p| {
-                    if p.runs.iter().all(|r| r.text.is_empty()) {
-                        format!("<a:p>{}{}</a:p>", ppr(p), rpr("endParaRPr", &whole))
-                    } else {
-                        let runs: String = p
-                            .runs
-                            .iter()
-                            .filter(|r| !r.text.is_empty())
-                            .map(|r| format!("<a:r>{}<a:t>{}</a:t></a:r>", rpr("rPr", &book::RunLook::of(tf, r)), esc(&r.text)))
-                            .collect();
-                        format!("<a:p>{}{runs}</a:p>", ppr(p))
-                    }
-                })
-                .collect();
+            // One a:p for each paragraph (ECMA-376 21.1.2.2.6)
+            let paras: String = sp.paras_or_plain().iter().map(|p| shape_para_xml(sp, p, None, None)).collect();
             // The box's inset when it is not DrawingML's default (ECMA-376
             // 21.1.2.1.1: 91440 EMU left and right, 45720 top and bottom).
             // Read into `TextFmt::ins_mm` but never written until 2026-10-13,
@@ -4937,6 +4960,171 @@ fn move_read_pictures(xml: &str, imgs: &[book::SheetImage], cells: &Cells) -> Op
             continue; // a group of drawings shares one anchor: not rewritten
         }
         if let Some(t) = rewrite_picture_anchor(&xml[a..b], im, (*at, ox, oy), sized, cells) {
+            patches.push((a, b, t));
+        }
+    }
+    if patches.is_empty() {
+        return None;
+    }
+    patches.sort_by_key(|p| std::cmp::Reverse(p.0));
+    let mut out = xml.to_string();
+    for (a, b, t) in patches {
+        out.replace_range(a..b, &t);
+    }
+    Some(out)
+}
+
+/// The start and end of every `a:p` inside the `txBody` of an anchor (as byte positions of the
+/// anchor text), and where the body's last paragraph ends; None when there is no body
+fn tx_paragraphs(t: &str) -> Option<Vec<(usize, usize)>> {
+    let body = t.find("txBody>").map(|i| i + 7)?;
+    let body_end = t[body..].find("txBody>").map(|i| body + i)?;
+    let mut out = Vec::new();
+    let mut at = body;
+    while let Some(i) = t[at..body_end].find('<').map(|i| at + i) {
+        let name_end = t[i + 1..body_end].find([' ', '>', '/']).map(|k| i + 1 + k)?;
+        let name = &t[i + 1..name_end];
+        let local = name.rsplit(':').next().unwrap_or(name);
+        if local == "p" {
+            let tag_end = t[name_end..body_end].find('>').map(|k| name_end + k)?;
+            if t[..tag_end].ends_with('/') {
+                out.push((i, tag_end + 1));
+                at = tag_end + 1;
+            } else {
+                let close = format!("</{name}>");
+                let e = t[tag_end..body_end].find(&close).map(|k| tag_end + k + close.len())?;
+                out.push((i, e));
+                at = e;
+            }
+        } else {
+            at = name_end;
+        }
+    }
+    Some(out)
+}
+
+/// The `a:pPr` (or `a:endParaRPr`) element of a paragraph as the file wrote it
+fn para_part<'a>(p: &'a str, tag: &str) -> Option<&'a str> {
+    let mut from = 0;
+    while let Some(i) = p[from..].find('<').map(|i| from + i) {
+        let name_end = p[i + 1..].find([' ', '>', '/']).map(|k| i + 1 + k)?;
+        let name = &p[i + 1..name_end];
+        if name.rsplit(':').next() == Some(tag) {
+            let tag_end = p[name_end..].find('>').map(|k| name_end + k)?;
+            if p[..tag_end].ends_with('/') {
+                return Some(&p[i..tag_end + 1]);
+            }
+            let close = format!("</{name}>");
+            let e = p[tag_end..].find(&close).map(|k| tag_end + k + close.len())?;
+            return Some(&p[i..e]);
+        }
+        from = name_end;
+    }
+    None
+}
+
+/// Writes the text of a shape read from the file back into its anchor: the paragraphs that did
+/// not change stay byte for byte, as do `a:bodyPr`, `a:lstStyle` and everything round them. A
+/// changed paragraph keeps its own `a:pPr` (when its alignment and bullet are the same) and
+/// `a:endParaRPr`, and gets new runs.
+fn patch_shape_text(anchor: &str, old: &book::SheetShape, new: &book::SheetShape) -> Option<String> {
+    let spans = tx_paragraphs(anchor)?;
+    let (po, pn) = (old.paras_or_plain(), new.paras_or_plain());
+    let whole_same = old.text_fmt == new.text_fmt;
+    if whole_same && po == pn {
+        return None;
+    }
+    let mut out = String::new();
+    let mut last = 0usize;
+    // A file whose paragraph count the model does not follow gets every paragraph written again
+    let follows = spans.len() == po.len() && !spans.is_empty();
+    let first = spans.first().map(|s| s.0)?;
+    let end = spans.last().map(|s| s.1)?;
+    if !follows {
+        out.push_str(&anchor[..first]);
+        for p in &pn {
+            out.push_str(&shape_para_xml(new, p, None, None));
+        }
+        out.push_str(&anchor[end..]);
+        return Some(out);
+    }
+    for (k, (a, b)) in spans.iter().enumerate() {
+        out.push_str(&anchor[last..*a]);
+        last = *b;
+        let unchanged = whole_same && pn.get(k) == po.get(k);
+        match pn.get(k) {
+            None => {}
+            Some(_) if unchanged => out.push_str(&anchor[*a..*b]),
+            Some(p) => {
+                let orig = &anchor[*a..*b];
+                let same_look = old.para_look(&po[k]) == new.para_look(p);
+                let ppr = if same_look { para_part(orig, "pPr") } else { None };
+                let endp = para_part(orig, "endParaRPr");
+                out.push_str(&shape_para_xml(new, p, ppr, endp));
+            }
+        }
+    }
+    // Paragraphs added after the last one
+    for p in pn.iter().skip(spans.len()) {
+        out.push_str(&shape_para_xml(new, p, None, None));
+    }
+    out.push_str(&anchor[last..]);
+    Some(out)
+}
+
+/// The shapes read from the file that were moved, resized, deleted or whose text changed: their
+/// anchors in the carried drawing are rewritten and everything else stays as it was. A shape
+/// shares its anchor with others (a group, a SmartArt, a chart): such an anchor is never touched.
+fn patch_read_shapes(xml: &str, shapes: &[book::SheetShape], cells: &Cells) -> Option<String> {
+    let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
+    let (entries, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
+    let mut patches: Vec<(usize, usize, String)> = Vec::new();
+    for e in 0..entries.len() {
+        let super::read::DrawKind::Shape(old) = &entries[e].5 else { continue };
+        let (a, b) = spans[e];
+        if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
+            continue;
+        }
+        let mine: Vec<&book::SheetShape> = shapes
+            .iter()
+            .filter(|s| s.z as usize == e && s.read_chart == 0 && s.chart_part == 0 && !s.kept)
+            .collect();
+        let Some(&sp) = mine.first().filter(|_| mine.len() == 1) else {
+            // Deleted in the app: its anchor goes
+            if mine.is_empty() && !shapes.iter().any(|s| s.z as usize == e) {
+                patches.push((a, b, String::new()));
+            }
+            continue;
+        };
+        let (at, ox, oy, cx, cy, _) = &entries[e];
+        let (ox, oy) = (*ox as f32 / 9525.0, *oy as f32 / 9525.0);
+        let (ow, oh) = (*cx as f32 / 9525.0, *cy as f32 / 9525.0);
+        let moved = sp.at != *at || (sp.dx_px - ox).abs() > 0.5 || (sp.dy_px - oy).abs() > 0.5;
+        let sized = (sp.width_px - ow).abs() > 0.5 || (sp.height_px - oh).abs() > 0.5;
+        let mut t = xml[a..b].to_string();
+        let mut changed = false;
+        if moved || sized {
+            let im = book::SheetImage {
+                at: sp.at,
+                dx_px: sp.dx_px,
+                dy_px: sp.dy_px,
+                width_px: sp.width_px,
+                height_px: sp.height_px,
+                data: Vec::new(),
+                z: sp.z,
+            };
+            if let Some(n) = rewrite_picture_anchor(&t, &im, (*at, ox, oy), sized, cells) {
+                t = n;
+                changed = true;
+            }
+        }
+        if !sp.text_locked {
+            if let Some(n) = patch_shape_text(&t, old, sp) {
+                t = n;
+                changed = true;
+            }
+        }
+        if changed {
             patches.push((a, b, t));
         }
     }

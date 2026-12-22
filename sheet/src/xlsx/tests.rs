@@ -911,6 +911,91 @@ mod carry_tests {
         assert!(!got.text_locked);
     }
 
+    /// The file with the mark of this program taken out of its drawing, as if another program had
+    /// written it
+    fn as_foreign(buf: &[u8]) -> Vec<u8> {
+        use std::io::{Read, Write};
+        let mut z = zip::ZipArchive::new(Cursor::new(buf)).unwrap();
+        let mut out = Cursor::new(Vec::new());
+        let mut w = zip::ZipWriter::new(&mut out);
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let name = f.name().to_string();
+            let mut data = Vec::new();
+            f.read_to_end(&mut data).unwrap();
+            if name.starts_with("xl/drawings/drawing") && name.ends_with(".xml") {
+                data = String::from_utf8(data).unwrap().replace(crate::xlsx::write::OWN_MARK, "").into_bytes();
+            }
+            w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(&data).unwrap();
+        }
+        w.finish().unwrap();
+        out.into_inner()
+    }
+
+    fn drawing_of(buf: &[u8]) -> String {
+        let mut z = zip::ZipArchive::new(Cursor::new(buf)).unwrap();
+        let mut dx = String::new();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            if f.name().starts_with("xl/drawings/drawing") && f.name().ends_with(".xml") {
+                std::io::Read::read_to_string(&mut f, &mut dx).unwrap();
+            }
+        }
+        dx
+    }
+
+    #[test]
+    fn a_shape_of_another_program_is_edited_in_place() {
+        use book::{RichRun, ShapePara};
+        let mut b = Book::new();
+        let mut a = book::SheetShape { at: Pos::new(0, 0), width_px: 200.0, height_px: 90.0, kind: "rect".into(), ..Default::default() };
+        let para = |t: &str, bold: bool| ShapePara {
+            runs: vec![RichRun { text: t.into(), bold: Some(bold), ..Default::default() }],
+            ..Default::default()
+        };
+        a.set_paras(vec![para("first", true), para("second", false)]);
+        let plain = |r: u32| book::SheetShape { at: Pos::new(r, 0), width_px: 50.0, height_px: 40.0, kind: "rect".into(), ..Default::default() };
+        b.sheets[0].shapes_new.extend([a, plain(5), plain(9)]);
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let foreign = as_foreign(&buf);
+        let before = drawing_of(&foreign);
+        let (mut book2, _) = crate::xlsx::read(Cursor::new(&foreign)).unwrap();
+        assert_eq!(book2.sheets[0].shapes.len(), 3);
+        // Opened and saved with no edit: the drawing is the same bytes
+        let mut same = Vec::new();
+        crate::xlsx::write_with(&book2, Some(Cursor::new(&foreign)), Cursor::new(&mut same)).unwrap();
+        assert_eq!(drawing_of(&same), before);
+        // The first shape: its second paragraph is typed over; the second moves; the third goes
+        {
+            let sh = &mut book2.sheets[0];
+            let s0 = &mut sh.shapes[0];
+            let mut p = s0.paras_or_plain();
+            p[1].runs = vec![RichRun { text: "changed".into(), italic: Some(true), ..Default::default() }];
+            s0.set_paras(p);
+            sh.shapes[1].dx_px += 30.0;
+            sh.shapes.remove(2);
+        }
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&book2, Some(Cursor::new(&foreign)), Cursor::new(&mut out)).unwrap();
+        let after = drawing_of(&out);
+        assert_eq!(after.matches("<xdr:twoCellAnchor").count() + after.matches("<xdr:oneCellAnchor").count(), 2, "{after}");
+        // The first paragraph is the very bytes the file had
+        let first = |d: &str| {
+            let i = d.find("<a:p>").unwrap();
+            d[i..d[i..].find("</a:p>").unwrap() + i + 6].to_string()
+        };
+        assert_eq!(first(&before), first(&after));
+        assert!(after.contains("changed") && !after.contains("second"), "{after}");
+        assert!(after.contains(r#"i="1""#));
+        assert!(after.contains("<xdr:colOff>285750</xdr:colOff>"), "{after}");
+        // And it reads back
+        let (back, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
+        assert_eq!(back.sheets[0].shapes.len(), 2);
+        assert_eq!(back.sheets[0].shapes[0].text.as_deref(), Some("first\nchanged"));
+    }
+
     #[test]
     fn the_default_layout_writes_no_attribute() {
         // **書かないことが既定を表す**(xlsx の作法)。既定で属性を書くと、
