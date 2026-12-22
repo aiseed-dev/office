@@ -6662,7 +6662,7 @@ fn comment_head(chrome: &ui::theme::Chrome, us: f32, name: &str, when: &str, too
             .child(div().text_size(px(us * 11.0)).font_weight(gpui::FontWeight::BOLD).text_color(chrome.text)
                 .child(SharedString::from(name.to_string())))
             .children((!when.is_empty()).then(|| div().text_size(px(us * 10.0)).text_color(chrome.text3)
-                .child(SharedString::from(when.replace('T', " ").trim_end_matches('Z').chars().take(16).collect::<String>())))))
+                .child(SharedString::from(ui::comment_time_shown(when))))))
         .children(tools.map(|t| div().flex_1().flex().flex_row().justify_end().child(t)))
 }
 

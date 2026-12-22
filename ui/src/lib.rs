@@ -813,6 +813,41 @@ pub fn now_stamp() -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 3600, (rem % 3600) / 60)
 }
 
+/// The time now in UTC as ISO 8601 to the second with the zone letter, the form of `dT` in
+/// a threaded comment (the zone is Z there, not the local time).
+pub fn now_utc_iso() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let (y, m, d) = civil_from_days(days);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, (rem % 3600) / 60, rem % 60)
+}
+
+/// A time of a comment as shown: "YYYY-MM-DD HH:MM". A time with the letter Z (UTC) is shown
+/// in the local time of the PC, as Euro-Office does; one without a zone is shown as it is.
+pub fn comment_time_shown(when: &str) -> String {
+    let plain = |w: &str| w.replace('T', " ").chars().take(16).collect::<String>();
+    let Some(body) = when.strip_suffix('Z') else { return plain(when) };
+    let num = |r: std::ops::Range<usize>| body.get(r).and_then(|x| x.parse::<i64>().ok());
+    let (Some(y), Some(m), Some(d), Some(h), Some(mi)) = (num(0..4), num(5..7), num(8..10), num(11..13), num(14..16))
+    else {
+        return plain(body);
+    };
+    // Days from the civil date (the inverse of `civil_from_days`)
+    let (yy, mm) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * mm + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    let off = std::env::var("TZ_OFFSET_SECS").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or_else(local_offset_secs);
+    let secs = days * 86_400 + h * 3600 + mi * 60 + off;
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let (y, m, d) = civil_from_days(days);
+    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 3600, (rem % 3600) / 60)
+}
+
 /// 地方時のずれ(秒)。/etc/localtime を読む気は無いので、
 /// date が居れば1回だけ聞き、居なければ 0(UTC)— 表示だけの用途
 fn local_offset_secs() -> i64 {
@@ -1467,4 +1502,22 @@ mod tests {
 /// Grey is used on every platform so text looks the same as Euro-Office.
 pub fn init_text_rendering(cx: &mut gpui::App) {
     cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
+}
+
+#[cfg(test)]
+mod comment_time_tests {
+    #[test]
+    fn a_utc_time_is_shown_in_the_local_time_of_the_pc() {
+        // Set once for this test: JST. A time without a zone is shown as it is.
+        std::env::set_var("TZ_OFFSET_SECS", "32400");
+        assert_eq!(super::comment_time_shown("2026-12-22T11:58:52.87Z"), "2026-12-22 20:58");
+        assert_eq!(super::comment_time_shown("2026-12-22T20:30:00Z"), "2026-12-23 05:30");
+        assert_eq!(super::comment_time_shown("2026-12-22T11:58:00"), "2026-12-22 11:58");
+        std::env::remove_var("TZ_OFFSET_SECS");
+    }
+    #[test]
+    fn the_time_of_a_new_comment_is_utc_with_the_zone_letter() {
+        let w = super::now_utc_iso();
+        assert!(w.ends_with('Z') && w.len() == 20 && w.as_bytes()[10] == b'T', "{w}");
+    }
 }

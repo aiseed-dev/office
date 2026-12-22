@@ -1711,9 +1711,10 @@ pub(crate) fn now_stamp() -> String {
 }
 
 /// The time of a new comment or reply as the file keeps it (`dT` of a threaded comment,
-/// `dc:date` of an ods note): ISO 8601 to the second, without a zone
+/// `dc:date` of an ods note): ISO 8601 to the second in UTC with the letter Z. It was the
+/// local time without a zone, which a reader took for UTC and showed hours off.
 pub(crate) fn comment_when() -> String {
-    format!("{}:00", ui::now_stamp().replacen(' ', "T", 1))
+    ui::now_utc_iso()
 }
 
 /// フラッシュフィルの「作り方」の一片。

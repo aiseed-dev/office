@@ -1001,19 +1001,46 @@ mod carry_tests {
     #[test]
     fn comment_authors_read_from_older_workbooks_too() {
         // 前は <authors> と authorId を捨てていたので、誰が書いたか
-        // 分からなくなっていた
+        // 分からなくなっていた。スレッドの部品が無い古いブックの写し
+        let cs = r#"<?xml version="1.0"?><comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>サンプル商事</author></authors><commentList><comment ref="B2" authorId="0"><text><r><t>覚書</t></r></text></comment></commentList></comments>"#;
+        let got = crate::xlsx::read::parse_comments(cs);
+        assert_eq!(got[0].1.entries[0].who, "サンプル商事", "著者を読み落とした");
+    }
+
+    /// The legacy copy of a thread is by the author `tc={id}` and has `xr:uid` with the id of the
+    /// first entry of the thread, as Excel writes it; Euro-Office finds the thread by them, and
+    /// without them it shows one flat text (replies, state and times gone).
+    #[test]
+    fn the_legacy_copy_of_a_thread_names_its_threaded_comment() {
+        use book::{CommentEntry, CommentThread};
         let mut b = Book::new();
-        let p = Pos::parse("B2").unwrap();
-        b.sheets[0].comments.insert(p, book::CommentThread::new("覚書", "サンプル商事"));
+        let (a1, c3) = (Pos::parse("A1").unwrap(), Pos::parse("C3").unwrap());
+        b.sheets[0].comments.insert(a1, CommentThread::new("one", "Taro"));
+        b.sheets[0].comments.insert(c3, CommentThread {
+            done: true,
+            entries: vec![
+                CommentEntry { who: "Taro".into(), when: "2026-08-01T09:00:00Z".into(), text: "first".into() },
+                CommentEntry { who: "Hana".into(), when: "2026-08-02T10:00:00Z".into(), text: "reply".into() },
+            ],
+        });
         let mut buf = Vec::new();
         crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
         let mut z = zip::ZipArchive::new(Cursor::new(&buf)).unwrap();
-        let mut cs = String::new();
+        let (mut cs, mut tc) = (String::new(), String::new());
         z.by_name("xl/comments1.xml").unwrap().read_to_string(&mut cs).unwrap();
-        assert!(cs.contains("<author>サンプル商事</author>"), "写しに著者が無い: {cs}");
-        // 写しだけを読む道(スレッドの部品が無い古いブック)でも著者が出る
-        let got = crate::xlsx::read::parse_comments(&cs);
-        assert_eq!(got[0].1.entries[0].who, "サンプル商事", "著者を読み落とした");
+        z.by_name("xl/threadedComments/threadedComment1.xml").unwrap().read_to_string(&mut tc).unwrap();
+        // The id of the first entry of each thread in the threaded part
+        let heads: Vec<String> = tc.split("<threadedComment ").skip(1).filter(|t| !t.contains("parentId"))
+            .map(|t| t.split("id=\"").nth(1).unwrap().split('"').next().unwrap().to_string()).collect();
+        assert_eq!(heads.len(), 2);
+        for id in &heads {
+            assert!(cs.contains(&format!("<author>tc={id}</author>")), "no author tc={id}: {cs}");
+            assert!(cs.contains(&format!("xr:uid=\"{id}\"")), "no xr:uid={id}: {cs}");
+        }
+        assert!(cs.contains("mc:Ignorable=\"xr\""), "{cs}");
+        // The round trip keeps the thread
+        let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        assert_eq!(back.sheets[0].comments.get(&c3), b.sheets[0].comments.get(&c3));
     }
 
 

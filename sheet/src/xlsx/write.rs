@@ -4245,46 +4245,63 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // コメントの本体と、Excel がコメントに使う最小の VML 図形
         if !sh.comments.is_empty() {
             let persons = &book_persons;
-            // 著者の一覧(重複は畳む)。**古い写しにも名前を残す**
-            let mut authors: Vec<String> = Vec::new();
-            for th in sh.comments.values() {
-                for e in &th.entries {
-                    if !authors.contains(&e.who) {
-                        authors.push(e.who.clone());
+            // Every comment is the head of a thread: its legacy copy is by the author
+            // `tc={id}` and carries `xr:uid` with the id of the thread's first entry, which is
+            // how Excel and Euro-Office find the threaded comment that belongs to the copy.
+            // Without them a reader shows the flat text, with no replies, state or times.
+            // The ids are those of the threaded part below (`guid(i * 1000 + n)`, n counting
+            // entries in the order of the cells).
+            let mut head_id: std::collections::BTreeMap<Pos, String> = Default::default();
+            {
+                let mut n = 0usize;
+                for (p, th) in &sh.comments {
+                    if !th.entries.is_empty() {
+                        head_id.insert(*p, guid(i * 1000 + n + 1));
                     }
+                    n += th.entries.len();
                 }
             }
-            if authors.is_empty() {
-                authors.push(String::new());
-            }
+            let mut authors: Vec<String> = Vec::new();
             let mut cl = String::new();
             for (p, th) in &sh.comments {
-                let aid = th
-                    .entries
-                    .first()
-                    .and_then(|e| authors.iter().position(|a| *a == e.who))
-                    .unwrap_or(0);
+                let (aid, uid) = match head_id.get(p) {
+                    Some(id) => {
+                        authors.push(format!("tc={id}"));
+                        (authors.len() - 1, format!(r#" xr:uid="{id}""#))
+                    }
+                    None => {
+                        let who = th.entries.first().map(|e| e.who.clone()).unwrap_or_default();
+                        let k = authors.iter().position(|a| *a == who).unwrap_or_else(|| {
+                            authors.push(who);
+                            authors.len() - 1
+                        });
+                        (k, String::new())
+                    }
+                };
                 // **写しには筋を一続きにして書く。** 頭だけ書くと、古い
                 // 読み手には返信が無かったことになる
                 let flat = th.flatten();
                 match sh.comment_keep.get(p).filter(|(_, was)| *was == flat) {
                     // The text as the file wrote it, with the fonts of its runs
                     Some((text, _)) => cl.push_str(&format!(
-                        r#"<comment ref="{}" authorId="{aid}"><text>{text}</text></comment>"#,
+                        r#"<comment ref="{}" authorId="{aid}"{uid}><text>{text}</text></comment>"#,
                         p.a1()
                     )),
                     None => cl.push_str(&format!(
-                        r#"<comment ref="{}" authorId="{aid}"><text><r><t xml:space="preserve">{}</t></r></text></comment>"#,
+                        r#"<comment ref="{}" authorId="{aid}"{uid}><text><r><t xml:space="preserve">{}</t></r></text></comment>"#,
                         p.a1(),
                         esc_xstring(&flat)
                     )),
                 }
             }
+            if authors.is_empty() {
+                authors.push(String::new());
+            }
             let al: String =
                 authors.iter().map(|a| format!("<author>{}</author>", esc(a))).collect();
             put(&format!("xl/comments{}.xml", i + 1), &format!(
                 r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<comments xmlns="{NS}"><authors>{al}</authors><commentList>{cl}</commentList></comments>"#))?;
+<comments xmlns="{NS}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" mc:Ignorable="xr"><authors>{al}</authors><commentList>{cl}</commentList></comments>"#))?;
             let mut shapes = String::new();
             // The shapes of the original drawing that are not comment boxes (form controls)
             // stay in the drawing, with their shape types and id blocks
