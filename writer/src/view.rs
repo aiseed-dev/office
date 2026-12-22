@@ -1201,22 +1201,33 @@ impl Render for Writer {
                 }
             }
 
-            // 編集記号。空白は・、段落の終わりは ↵(見え方だけ。文書は変わらない)
+            // Nonprinting characters (the view only, the document is not changed): a dot at each
+            // space and the paragraph mark at the end of the last line of a paragraph, as Euro-Office
+            // draws them. A wrapped line has no mark at its end
             if self.show_marks && line.from_body {
+                let ink = rgb(0x5A6B7B);
                 for c in &line.cells {
-                    if c.ch == ' ' || c.ch == '\u{3000}' {
+                    if c.ch == ' ' {
+                        let d = (sz * 0.13).max(2.0);
+                        paper = paper.child(div().absolute()
+                            .left(px((self.left_at(line.y_mm) + c.x_mm + c.w_mm * 0.5) * pxmm - d / 2.0))
+                            .top(px(top + sz * 0.72 - d / 2.0))
+                            .w(px(d)).h(px(d)).rounded_full().bg(ink));
+                    } else if c.ch == '\u{3000}' {
                         paper = paper.child(div().absolute()
                             .left(px((self.left_at(line.y_mm) + c.x_mm + c.w_mm * 0.3) * pxmm))
                             .top(px(top + sz * 0.35))
-                            .text_size(px(sz * 0.6)).text_color(rgb(0x9DB8C8))
-                            .child(SharedString::from(if c.ch == ' ' { "·" } else { "□" })));
+                            .text_size(px(sz * 0.6)).text_color(ink)
+                            .child("□"));
                     }
                 }
-                let end_x = line.cells.last().map(|c| c.x_mm + c.w_mm).unwrap_or(0.0);
-                paper = paper.child(div().absolute()
-                    .left(px((self.left_at(line.y_mm) + end_x) * pxmm)).top(px(top))
-                    .text_size(px(sz * 0.8)).text_color(rgb(0x9DB8C8))
-                    .child("↵"));
+                if is_paragraph_end(&self.page.lines, li) {
+                    let end_x = line.cells.last().map(|c| c.x_mm + c.w_mm).unwrap_or(0.0);
+                    paper = paper.child(div().absolute()
+                        .left(px((self.left_at(line.y_mm) + end_x) * pxmm)).top(px(top))
+                        .text_size(px(sz * 0.9)).text_color(ink)
+                        .child("\u{b6}"));
+                }
             }
         }
         if !pics {
@@ -2434,5 +2445,13 @@ impl Writer {
             .on_action(cx.listener(Writer::do_ins_trademark))
             .on_action(cx.listener(Writer::do_ins_ellipsis))
             .on_action(cx.listener(Writer::do_toggle_code_view))
+    }
+}
+
+/// Whether line `li` is the last line of its paragraph: the one the paragraph mark stands at
+pub(crate) fn is_paragraph_end(lines: &[typeset::Line], li: usize) -> bool {
+    match (lines.get(li), lines.get(li + 1)) {
+        (Some(line), Some(next)) => next.para0 != line.para0 || !next.from_body,
+        _ => true,
     }
 }

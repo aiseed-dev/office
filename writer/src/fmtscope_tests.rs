@@ -1049,3 +1049,18 @@ fn borders_at_the_caret_go_on_all_the_paragraphs_joined_with_it(cx: &mut gpui::T
         assert_eq!(boxed, vec![true, false, false, false]);
     });
 }
+
+#[gpui::test]
+fn the_paragraph_mark_stands_at_the_end_of_a_paragraph_only(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        this.native = false;
+        let long = "word ".repeat(80);
+        this.ed = Editor::new(&format!("{long}\nshort\n{long}"));
+        this.relayout();
+        let lines: Vec<&typeset::Line> = this.page.lines.iter().filter(|l| l.from_body).collect();
+        assert!(lines.len() >= 6, "the long paragraphs wrap: {} lines", lines.len());
+        let ends = (0..this.page.lines.len()).filter(|i| this.page.lines[*i].from_body && crate::view::is_paragraph_end(&this.page.lines, *i)).count();
+        assert_eq!(ends, 3, "one mark for each of the three paragraphs, not one for each line");
+    });
+}
