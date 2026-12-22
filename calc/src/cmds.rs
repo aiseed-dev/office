@@ -577,6 +577,10 @@ impl Calc {
     }
 
     fn rec_cmd(&self, id: &str) -> Option<String> {
+        // A button that formats the text of a selected shape is not a change of the cells
+        if self.text_shape().is_some() && Self::FORMAT_CMDS.contains(&id) {
+            return None;
+        }
         let (a, b) = self.sel_rect();
         let r = if a == b { a.a1() } else { format!("{}:{}", a.a1(), b.a1()) };
         let sheet = self.book.sheets[self.active].name.clone();
@@ -852,6 +856,10 @@ impl Calc {
         }
         // 図形・画像・コメントは**数だけ**見る。中身までは比べない —
         // 記録はまだそれらを書けないので、有無が分かれば註は出せる
+        // The text and its format of a shape (a button of the Home tab on a selected shape)
+        if a.shapes_new.iter().zip(&before.shapes_new).any(|(x, y)| x.text != y.text || x.text_fmt != y.text_fmt) {
+            return true;
+        }
         if (a.shapes_new.len(), a.images.len(), a.images_new.len(), a.comments.len())
             != (
                 before.shapes_new.len(),
@@ -3954,21 +3962,10 @@ impl Calc {
                 self.insert_image_dialog(cx);
             }
             "instext" => {
-                // テキストボックス = 枠の図形 + 文字。すぐ文字のパネルを開く
-                self.checkpoint();
-                let at = self.cursor;
-                self.sheet_mut().shapes_new.push(book::SheetShape {
-                    at,
-                    width_px: 200.0,
-                    height_px: 80.0,
-                    kind: "rect".into(),
-                    fill: None,
-                    line: Some("7F7F7F".into()),
-                    ..Default::default()
-                });
-                self.shape_sel = Some(self.sheet().shapes_new.len() - 1);
-                self.dirty = true;
-                self.prompt = Some(("shape-text", Editor::new("")));
+                // The user draws the box on the sheet; the caret is in it when it is drawn
+                self.commit();
+                self.shape_pending = Some(("rect", Vec::new(), "__textbox"));
+                self.status = ui::t!("shape_draw_hint").into();
             }
             "inssparkline" => {
                 self.commit();

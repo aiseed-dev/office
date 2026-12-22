@@ -4661,11 +4661,19 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
                 Some(f) => format!(r#"<a:latin typeface="{f}"/><a:ea typeface="{f}"/>"#, f = esc(f)),
                 None => String::new(),
             };
+            // Bold (`a:rPr@b`, 21.1.2.3.9) and the colour (`a:solidFill`, a child that comes
+            // before the typeface, 21.1.2.3.9)
+            let bold = if tf.bold { r#" b="1""# } else { "" };
+            let fill = match tf.color.as_deref() {
+                Some(c) => format!(r#"<a:solidFill><a:srgbClr val="{}"/></a:solidFill>"#, esc(c)),
+                None => String::new(),
+            };
+            let kids = format!("{fill}{face}");
             let rpr = |tag: &str| {
-                if face.is_empty() {
-                    format!("<a:{tag} lang=\"ja-JP\"{sz}{strike}{base}/>")
+                if kids.is_empty() {
+                    format!("<a:{tag} lang=\"ja-JP\"{sz}{bold}{strike}{base}/>")
                 } else {
-                    format!("<a:{tag} lang=\"ja-JP\"{sz}{strike}{base}>{face}</a:{tag}>")
+                    format!("<a:{tag} lang=\"ja-JP\"{sz}{bold}{strike}{base}>{kids}</a:{tag}>")
                 }
             };
             // One a:p per line (ECMA-376 21.1.2.2.6); an empty line is a

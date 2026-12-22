@@ -3972,6 +3972,12 @@ impl Calc {
 
     /// Esc の中身。窓を要らないので、受け口の「押す」(`press` の id `escape`)からも呼べる
     pub fn cancel_now(&mut self, cx: &mut Context<Self>) {
+        // Esc leaves the text of a shape and keeps what was typed
+        if self.shape_text_active() {
+            self.finish_shape_text();
+            cx.notify();
+            return;
+        }
         // The warning window closes with Esc
         if self.close_msg() {
             cx.notify();
@@ -5054,19 +5060,8 @@ impl Calc {
                 }
             }
             "shape-text" => {
-                let Some(i) = self.shape_sel else { return };
-                if self.sheet().shapes_new.len() <= i {
-                    return;
-                }
-                self.checkpoint();
-                self.sheet_mut().shapes_new[i].text =
-                    (!text.is_empty()).then(|| text.clone());
-                self.dirty = true;
-                self.status = if text.is_empty() {
-                    ui::t!("text_removed").into()
-                } else {
-                    ui::t!("text_set_shape_goes").into()
-                };
+                self.prompt = Some((kind, ed));
+                self.finish_shape_text();
             }
             // 図形の塗り・線の色の直指定(RRGGBB)。空 Enter = なし
             "shape-fill-rgb" | "shape-line-rgb" => {

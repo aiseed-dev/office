@@ -457,6 +457,13 @@ impl Calc {
         self.copy_now(cx)
     }
     pub(crate) fn copy_now(&mut self, cx: &mut Context<Self>) {
+        if let Some((_, ed)) = self.prompt.as_ref().filter(|_| self.shape_text_active()) {
+            let sel = ed.selection();
+            if sel.start != sel.end {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(ed.text()[sel].to_string()));
+            }
+            return;
+        }
         // While the macros dialog is open the cells are not touched
         if let Some(d) = &self.macro_dlg {
             let ed = d.editor_ref();
@@ -533,6 +540,16 @@ impl Calc {
         self.cut_now(cx)
     }
     pub(crate) fn cut_now(&mut self, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            if let Some((_, ed)) = &mut self.prompt {
+                let sel = ed.selection();
+                if sel.start != sel.end {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(ed.text()[sel].to_string()));
+                    ed.delete();
+                }
+            }
+            return;
+        }
         if self.shape_sel.is_some() && !self.editing() && self.macro_dlg.is_none() {
             self.shape_menu_action("sh-cut");
             self.shape_clip_live = true;
@@ -604,6 +621,13 @@ impl Calc {
         self.paste_now(cx)
     }
     pub(crate) fn paste_now(&mut self, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            let t = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+            if let Some((_, ed)) = &mut self.prompt {
+                ed.insert(&t.replace("\r\n", "\n").replace('\r', "\n"));
+            }
+            return;
+        }
         if self.macro_dlg.is_some() {
             let t = cx
                 .read_from_clipboard()
@@ -1091,6 +1115,11 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_up(&mut self, _: &ui::Up, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_updown(false, false);
+            cx.notify();
+            return;
+        }
         if self.form.is_some() {
             self.form_updown(false);
             cx.notify();
@@ -1123,6 +1152,11 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_down(&mut self, _: &ui::Down, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_updown(true, false);
+            cx.notify();
+            return;
+        }
         if self.form.is_some() {
             self.form_updown(true);
             cx.notify();
@@ -1159,6 +1193,11 @@ impl Calc {
     /// 表ではその行の A 列へ移ります。セルの文字を打っている途中は
     /// 打ちかけの文の先頭へ動きます
     pub(crate) fn a_home(&mut self, _: &ui::Home, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_home_end(false, false);
+            cx.notify();
+            return;
+        }
         if self.sp_focus {
             self.sp_editor().move_to(0, false);
             cx.notify();
@@ -1190,6 +1229,11 @@ impl Calc {
     }
     /// End。表ではその行で使っている最後の列へ移ります
     pub(crate) fn a_end(&mut self, _: &ui::End, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_home_end(true, false);
+            cx.notify();
+            return;
+        }
         if self.sp_focus {
             let n = self.sp_editor_ref().text().len();
             self.sp_editor().move_to(n, false);
@@ -1261,9 +1305,19 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_select_home(&mut self, _: &ui::SelectHome, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_home_end(false, true);
+            cx.notify();
+            return;
+        }
         self.select_row_edge(false, cx);
     }
     pub(crate) fn a_select_end(&mut self, _: &ui::SelectEnd, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_home_end(true, true);
+            cx.notify();
+            return;
+        }
         self.select_row_edge(true, cx);
     }
     /// Shift+PageUp / Shift+PageDown: select by a page (the code and a cell being edited go
@@ -1718,17 +1772,13 @@ impl Calc {
             self.dv_ok(cx);
             return;
         }
-        if self.prompt.is_some() {
+        if self.shape_text_active() {
+            // Enter in the text of a shape is a new line
+            self.shape_text_newline();
+        } else if self.prompt.is_some() {
             self.finish_prompt(cx);
-        } else if let Some(i) = self.shape_sel {
-            // 図形を選んで Enter = 中の文字を書く(テキストボックス)
-            let cur = self
-                .sheet()
-                .shapes_new
-                .get(i)
-                .and_then(|sp| sp.text.clone())
-                .unwrap_or_default();
-            self.prompt = Some(("shape-text", Editor::new(&cur)));
+        } else if self.begin_shape_text() {
+            // A selected shape: the caret goes into its text
         } else if self.sel_is_range() {
             self.last_tab = None;
             self.select_step(!self.enter_up, false);
@@ -1775,6 +1825,11 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_select_up(&mut self, _: &ui::SelectUp, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_updown(false, true);
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.move_line(false, true);
@@ -1795,6 +1850,11 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_select_down(&mut self, _: &ui::SelectDown, _: &mut Window, cx: &mut Context<Self>) {
+        if self.shape_text_active() {
+            self.shape_text_updown(true, true);
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.move_line(true, true);
@@ -1983,6 +2043,10 @@ impl Calc {
     ///
     /// **値の無いセルにも掛ける** — 罫線だけを引くのは帳票では普通の操作。
     pub(crate) fn fmt(&mut self, f: impl Fn(&mut CellFormat)) {
+        // A selected shape or text box takes the font, size, colour and alignment buttons
+        if self.shape_fmt(&f) {
+            return;
+        }
         // 保護中でも「セルの書式設定」を許していれば通す。
         // **ロックそのものの掛け外しは書式ではない** — これを禁じると
         // 保護を解かないと記入欄を作れなくなる(卵と鶏)ので、保護中の
@@ -2143,6 +2207,10 @@ impl Calc {
     pub(crate) fn fmt_toggle(&mut self, get: impl Fn(&CellFormat) -> bool, set: impl Fn(&mut CellFormat, bool)) {
         let at = self.active_cell();
         let mut now = self.sheet().get(at).map(|c| get(&c.fmt)).unwrap_or(false);
+        // With a shape selected the buttons show and change the state of its text
+        if let Some(i) = self.text_shape() {
+            now = get(&Self::shape_look(&self.sheet().shapes_new[i]));
+        }
         // Part of the text being edited: the state of its first character decides
         if let Some((a, _, base)) = self.rich_ctx() {
             let si = self.active;

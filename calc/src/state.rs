@@ -1945,6 +1945,20 @@ impl Calc {
     /// マウスの左を押した(格子領域の座標)。押したセルが選択の始まり。
     /// メニューが出ていたら閉じる(項目の上の押下は stop_propagation でここに来ない)。
     pub(crate) fn mouse_down_at(&mut self, x: f32, y: f32, shift: bool, ctrl: bool, clicks: usize) {
+        // The text of a shape is edited: a press on that shape stays in it, a press elsewhere
+        // leaves it (and goes on as an ordinary press)
+        if self.shape_text_active() {
+            let on = self.shape_at(x, y).is_some_and(|(i, ..)| Some(i) == self.shape_sel);
+            if on {
+                if clicks >= 2 {
+                    if let Some((_, ed)) = &mut self.prompt {
+                        ed.select_all();
+                    }
+                }
+                return;
+            }
+            self.finish_shape_text();
+        }
         // A click on the editor box of the cell being edited puts the caret there
         if self.edit_click(x, y, shift, clicks) {
             self.bar_edit = false;
@@ -2056,8 +2070,12 @@ impl Calc {
                 .into();
                 return;
             }
-            self.checkpoint();
             self.shape_sel = Some(i);
+            // A double click puts the caret in the text of the shape
+            if clicks >= 2 && self.begin_shape_text() {
+                return;
+            }
+            self.checkpoint();
             self.shape_multi.clear();
             self.shape_drag = Some((i, (x, y), (sx, sy), corner));
             self.status = if corner {
@@ -2726,7 +2744,9 @@ impl Calc {
     /// 他の操作が走って状態が二重になるのを防ぐ。閉じる道は今のまま
     /// (Esc・小窓の中のボタン)。
     pub(crate) fn dialog_open(&self) -> bool {
-        self.prompt.is_some()
+        // The text of a shape is edited on the sheet, so the ribbon stays usable (its font,
+        // size, colour and alignment buttons act on the text)
+        (self.prompt.is_some() && !self.shape_text_active())
             || self.msg_box.is_some()
             || self.fn_dlg.is_some()
             || self.fn_args.is_some()
@@ -2757,6 +2777,12 @@ impl Calc {
         // Alt ヒント経由など、ボタンの絵を通らない道からも入るため)
         if self.dialog_open() {
             return;
+        }
+        // Any other button leaves the text of a shape first
+        if self.shape_text_active()
+            && !(Self::FORMAT_CMDS.contains(&id) || id.starts_with("font") || id.starts_with("align") || id == "bold")
+        {
+            self.finish_shape_text();
         }
         // 開いている一覧は畳んでから走らせる(一覧を開くボタンなら
         // run_cmd が開き直すので、置き換えの動きも自然に出る)
@@ -3163,7 +3189,8 @@ impl Calc {
         let at = self.cell_at(x0, y0).unwrap_or(self.view);
         let (ox, oy) = self.cell_origin_px(at).unwrap_or((self.head_w(), self.head_h()));
         self.checkpoint();
-        self.sheet_mut().shapes_new.push(book::SheetShape {
+        let text_box = name == "__textbox";
+        let mut sp = book::SheetShape {
             at,
             dx_px: (x0 - ox) / z,
             dy_px: (y0 - oy) / z,
@@ -3174,10 +3201,26 @@ impl Calc {
             line: Some("1B6E3C".into()),
             points: pts,
             ..Default::default()
-        });
+        };
+        if text_box {
+            // A text box: no fill, a thin outline, no centring
+            sp.line = Some("7F7F7F".into());
+            if !dragged {
+                sp.width_px = 200.0;
+                sp.height_px = 80.0;
+            }
+        } else if sp.points.is_empty() && !matches!(kind, "line" | "ink" | "marker") {
+            Self::default_shape_look(&mut sp);
+        }
+        self.sheet_mut().shapes_new.push(sp);
         self.shape_sel = Some(self.sheet().shapes_new.len() - 1);
         self.dirty = true;
-        self.status = ui::tf!("placed_drag_move_bottom", name, at.a1()).into();
+        if text_box {
+            // The caret is in the box, as in Euro-Office
+            self.begin_shape_text();
+        } else {
+            self.status = ui::tf!("placed_drag_move_bottom", name, at.a1()).into();
+        }
     }
 
     pub(crate) fn finish_ink(&mut self, pts: Vec<(f32, f32)>) {

@@ -1489,6 +1489,7 @@ pub(super) fn text_fmt_attr(e: &BytesStart, tf: &mut book::TextFmt) {
         b"buNone" => tf.bullet = None,
         b"rPr" => {
             tf.strike = attr(e, "strike").is_some_and(|v| v != "noStrike");
+            tf.bold = attr(e, "b").is_some_and(|v| v == "1" || v == "true");
             // baseline は千分率。正が上付き、負が下付き
             let base = attr(e, "baseline").and_then(|v| v.parse::<i32>().ok());
             tf.sup = base.is_some_and(|b| b > 0);

@@ -8555,18 +8555,23 @@ mod rec_honest_tests {
             // (3) まだ Python の口が無い操作 — **黙って落とさず註が残る**
             // (図形。2026-08-16 に余白・向き・紙は書けるようになったので、
             // ここの例を差し替えた — 穴が減ったら例も動く、が健全)
+            // (Bold on a selected shape changes the text of the shape, which Python cannot write yet)
+            this.anchor = None;
+            this.sheet_mut().shapes_new.push(book::SheetShape { kind: "rect".into(), text: Some("x".into()), ..Default::default() });
+            this.shape_sel = Some(0);
             this.rec = Some(Vec::new());
             let before = this.edits;
-            this.run_cmd("instext", cx);
+            this.run_cmd("bold", cx);
+            this.shape_sel = None;
             let lines = this.rec.clone().unwrap();
-            assert!(this.edits > before, "テキストボックスが何も変えていない(前提が崩れた)");
+            assert!(this.edits > before, "図形の太字が何も変えていない(前提が崩れた)");
             assert!(
                 lines.iter().any(|l| l.starts_with("# この操作はまだ Python で書けません")),
                 "穴が黙って落ちた: {lines:?}"
             );
             // **人の言葉で残す**(id だけだと宿題の一覧として読めない)
             assert!(
-                lines.iter().any(|l| l.contains("テキストボックス")),
+                lines.iter().any(|l| l.starts_with("# この操作はまだ Python で書けません: ") && l.contains("(bold)")),
                 "名札が入っていない: {lines:?}"
             );
 

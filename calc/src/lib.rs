@@ -104,6 +104,7 @@ mod printpage;
 mod numfmt;
 mod input;
 mod objects;
+mod shapetext;
 mod state;
 /// The sheet as a part of another program's window (Flet's `OfficeworkSheet`)
 mod part;

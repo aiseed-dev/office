@@ -189,6 +189,12 @@ impl EntityInputHandler for Calc {
             self.hint_type(text, cx);
             return;
         }
+        // With a shape or text box selected the text goes into it, not into the cell under it
+        if self.shape_takes_typing() {
+            self.ime_replace(r, text);
+            cx.notify();
+            return;
+        }
         let mut quick = false;
         // セルを選んで**打ち始めたら置き換え**(Excel の作法)。追記になるのは
         // 同じセルで編集を続けている間(edit_armed)だけ — F2・ダブルクリック・
@@ -229,6 +235,11 @@ impl EntityInputHandler for Calc {
         // 「ち」を書き込んでしまうのを止める(札を辿るには直接入力が要る —
         // 本家の Alt も同じ)
         if self.key_hint.is_some() {
+            return;
+        }
+        if self.shape_takes_typing() {
+            self.ime_replace_and_mark(r, text, sel);
+            cx.notify();
             return;
         }
         // IME の1打目も同じ(変換中の下線ごと、空にしてから始める)
@@ -4449,7 +4460,7 @@ impl Render for Calc {
         let comment_popup = self.comment_popup(&chrome, us, cx);
 
         // ---- 入力のパネル(名前の定義など) ----
-        let prompt_panel = self.prompt.as_ref().filter(|(k, _)| !matches!(*k, "comment" | "comment-reply" | "sheet-rename")).map(|(kind, ed)| {
+        let prompt_panel = self.prompt.as_ref().filter(|(k, _)| !matches!(*k, "comment" | "comment-reply" | "sheet-rename" | "shape-text")).map(|(kind, ed)| {
             let (a, b) = self.sel_rect();
             let range = if self.anchor.is_some() {
                 format!("{}:{}", a.a1(), b.a1())
@@ -6037,7 +6048,15 @@ impl Render for Calc {
                                    .h(px(sp.height_px.max(4.0) + pad * 2.0))
                                    .into_any_element(),
                            ));
-                           if let Some(t) = &sp.text {
+                           // While its text is edited the shape shows the editor's text and caret
+                           let live: Option<String> = (self.shape_text_active()
+                               && self.shape_sel.map(|k| k + self.sheet().shapes.len()) == Some(i))
+                               .then(|| {
+                                   let ed = &self.prompt.as_ref().unwrap().1;
+                                   let (t, c) = (ed.text(), ed.cursor().min(ed.text().len()));
+                                   format!("{}|{}", &t[..c], &t[c..])
+                               });
+                           if let Some(t) = live.as_ref().or(sp.text.as_ref()) {
                                // 組み方(揃え・縦書き・箇条書き・文字効果)。
                                // **選べる物は描く** — 効かない設定を置かない
                                let tf = &sp.text_fmt;

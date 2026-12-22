@@ -447,3 +447,53 @@ fn a_percentage_of_a_pivot_table_is_a_number(cx: &mut gpui::TestAppContext) {
         assert!(this.sheet().get(p("E1")).unwrap().fmt.number_format.as_deref().is_some_and(|f| f.contains('%')), "the number format of the cell is not a percentage: {:?}", this.sheet().get(p("E1")).unwrap().fmt.number_format);
     });
 }
+
+/// Text in a shape, as in Euro-Office: typing with a shape selected goes into the shape (not the
+/// cell under it), Enter is a new line, Esc leaves it, and the typing is one step of Undo; the
+/// text is saved as one `a:p` for each line, with its bold and colour.
+#[gpui::test]
+fn typing_with_a_shape_selected_goes_into_the_shape(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        this.shape_pending = Some(("rect", Vec::new(), "Rect"));
+        this.finish_shape_draw((100.0, 100.0), (220.0, 180.0));
+        let i = this.shape_sel.expect("the new shape is selected");
+        // The look of Euro-Office's shapes: accent 1, light text, centred
+        let sp = &this.sheet().shapes_new[i];
+        assert_eq!(sp.fill.as_deref(), Some("4472C4"));
+        assert_eq!(sp.text_fmt.color.as_deref(), Some("FFFFFF"));
+        assert_eq!(sp.text_fmt.align, book::HAlign::Center);
+        assert_eq!(sp.text_fmt.anchor, book::TextAnchor::Middle);
+        let steps = this.undo_stack.len();
+        this.replace_text_in_range(None, "abc", w, cx);
+        assert!(this.shape_text_active(), "typing did not start the text of the shape");
+        this.a_enter(&ui::Enter, w, cx);
+        this.replace_text_in_range(None, "de", w, cx);
+        assert_eq!(this.sheet().value(this.cursor).display(), "", "a key reached the cell under the shape");
+        // The Home buttons act on the text of the shape
+        this.run_cmd("bold", cx);
+        this.a_cancel(&ui::Cancel, w, cx);
+        assert!(!this.shape_text_active());
+        let sp = &this.sheet().shapes_new[i];
+        assert_eq!(sp.text.as_deref(), Some("abc\nde"));
+        assert!(sp.text_fmt.bold, "Bold did not reach the text of the shape");
+        // The saved file has one paragraph for each line
+        let dir = std::env::temp_dir().join(format!("calc-shape-text-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("s.xlsx");
+        this.save_to(f.clone());
+        let (back, _) = sheet::xlsx::read(std::fs::File::open(&f).unwrap()).unwrap();
+        let sp = back.sheets[0].shapes.iter().chain(back.sheets[0].shapes_new.iter()).next().expect("shape");
+        assert_eq!(sp.text.as_deref(), Some("abc\nde"));
+        assert!(sp.text_fmt.bold);
+        assert_eq!(sp.text_fmt.color.as_deref(), Some("FFFFFF"));
+        let _ = std::fs::remove_dir_all(dir);
+        // The typing is one step of Undo (the shape itself was put before)
+        assert!(this.undo_stack.len() >= steps + 1);
+        this.undo_now();
+        this.undo_now();
+        let t = this.sheet().shapes_new.first().and_then(|s| s.text.clone());
+        assert_eq!(t, None, "Undo did not take the text back");
+    });
+}
