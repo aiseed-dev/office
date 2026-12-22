@@ -1120,6 +1120,13 @@ impl Writer {
         }
     }
 
+    /// A new press of a key or of the mouse is a new action: the next change takes a checkpoint
+    /// of its own, whichever path handles the press. One action that checkpoints several times
+    /// stays one step (the flag is set again by the first), and so does a drag.
+    pub(crate) fn new_action(&mut self) {
+        self.acted = false;
+    }
+
     /// **打鍵の入口の控え。** 命令(`run_cmd`)の外から文書を変えるときに
     /// 使います。命令の中で使う `acted` の旗は命令の前後でしか倒れないので、
     /// 打鍵の道ではここで倒してから控えます。倒さないと、前の打鍵の控えに
@@ -2017,6 +2024,8 @@ mod macro_tests;
 mod rp_tests;
 #[cfg(test)]
 mod sweep_tests;
+#[cfg(test)]
+mod saved_tests;
 
 /// **アプリを起動する。** `main.rs` はこれを呼ぶだけです
 /// (2026-08-19 に切り出しました。1つのウィンドウに表と文章の両方を

@@ -59,7 +59,7 @@ fn with<R>(
 
 /// Something that takes the keyboard or dims the screen is open: a dialog, a panel, a menu, a
 /// list, the File page.
-fn anything_open(this: &Writer) -> bool {
+pub(crate) fn anything_open(this: &Writer) -> bool {
     this.in_panel()
         || this.dialog_open()
         || this.menu_at.is_some()
@@ -81,7 +81,7 @@ fn anything_open(this: &Writer) -> bool {
 }
 
 /// Presses Esc until nothing is open. Returns how many presses it took, or an error text.
-fn close_with_esc(this: &mut Writer, cx: &mut gpui::Context<Writer>) -> Result<usize, String> {
+pub(crate) fn close_with_esc(this: &mut Writer, cx: &mut gpui::Context<Writer>) -> Result<usize, String> {
     for n in 0..12 {
         if !anything_open(this) {
             return Ok(n);
@@ -116,7 +116,7 @@ fn modal(this: &Writer) -> bool {
 }
 
 /// Something other than a list is open (a dialog, a panel, the File page, a mode).
-fn opened_something(this: &Writer) -> bool {
+pub(crate) fn opened_something(this: &Writer) -> bool {
     this.open_list.is_none() && anything_open(this)
 }
 

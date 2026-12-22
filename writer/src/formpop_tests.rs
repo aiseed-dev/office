@@ -145,3 +145,25 @@ fn tab_goes_from_field_to_field_only_while_forms_are_filled(cx: &mut gpui::TestA
         assert_eq!(sel_text(this), "Small");
     });
 }
+
+/// Two picks, each by its own mouse press, are two steps: one Undo takes back the second only
+/// (the flag that says "this action has its checkpoint" is cleared by every press)
+#[gpui::test]
+fn two_picks_by_two_presses_are_two_steps_of_undo(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, doc());
+        go(this, "Choose");
+        this.new_action();
+        this.form_toggle_pop();
+        this.form_choose(1);
+        go(this, "Pick");
+        this.new_action();
+        this.form_toggle_pop();
+        this.form_pick_date(2026, 12, 25);
+        assert!(this.ed.text().contains("Pear") && this.ed.text().contains("2026年12月25日"));
+        this.undo(&ui::Undo, window, cx);
+        assert!(this.ed.text().contains("Pear"), "the first pick was taken back too: {}", this.ed.text());
+        assert!(this.ed.text().contains("Pick") && !this.ed.text().contains("2026年"), "{}", this.ed.text());
+    });
+}

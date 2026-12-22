@@ -1692,7 +1692,18 @@ impl Render for Writer {
             // A press that nothing handled closes the open drop-downs. The capture
             // listener notes what is open; the bubble listener (reached only when no
             // popup or button stopped the press) closes it if nothing changed
-            .capture_any_mouse_down(cx.listener(|this: &mut Writer, _, _, _| this.popups_note_press()))
+            .capture_any_mouse_down(cx.listener(|this: &mut Writer, _, _, _| {
+                // Every mouse press starts a new action of Undo, whichever path handles it
+                this.new_action();
+                this.popups_note_press()
+            }))
+            // The same for every key press except a modifier alone (Shift held in a drag
+            // must not end the drag's step)
+            .capture_key_down(cx.listener(|this: &mut Writer, e: &gpui::KeyDownEvent, _, _| {
+                if !matches!(e.keystroke.key.as_str(), "shift" | "control" | "alt" | "platform" | "function" | "cmd" | "ctrl") {
+                    this.new_action();
+                }
+            }))
             .on_any_mouse_down(cx.listener(|this: &mut Writer, _, _, cx| this.popups_press_outside(cx)))
             ;
         let root = Writer::key_handlers(root, cx);

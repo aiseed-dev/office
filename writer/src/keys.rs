@@ -512,7 +512,10 @@ impl Writer {
         let whole_match = crate::search::find_from(&selected, &term, 0, self.find_case, false)
             .is_some_and(|(s, e)| s == 0 && e == selected.len());
         if whole_match {
+            // One step of Undo for each replacement
+            self.checkpoint_always();
             self.ed.insert(&repl);
+            self.flush_target();
             self.dirty = true;
             self.relayout();
         }
@@ -520,6 +523,10 @@ impl Writer {
     }
 
     /// 全部置き換える。**何件変えたかを言う**(黙って書き換えない)。
+    ///
+    /// The body and every cell of every table are searched, as Euro-Office does; the text of the
+    /// target that is not being edited is read from the document. All of it is one step of Undo,
+    /// taken before the first change. A table that is read from a file is not edited.
     pub(crate) fn replace_all(&mut self) {
         if self.protected() {
             self.status =
@@ -531,27 +538,73 @@ impl Writer {
         if term.is_empty() {
             return;
         }
-        let mut n = 0usize;
-        // The search goes on after each replacement, so a replacement that holds the term does
-        // not make it run for ever
-        let mut from = 0usize;
-        loop {
-            let text = self.ed.text().to_string();
-            let Some((i, end)) = crate::search::find_from(&text, &term, from, self.find_case, self.find_whole) else { break };
-            self.ed.move_to(i, false);
-            self.ed.move_to(end, true);
-            self.ed.insert(&repl);
-            from = i + repl.len();
-            // **1置換ごとに本文へ写す。** まとめて写すと「1回の編集 = 1箇所」の
-            // 前提から外れ、最初と最後の一致の間の書式が均されてしまう
-            // (DESIGN「writer の編集モデル」の注意をここで解いた)
-            self.doc.set_body_text(self.ed.text());
-            n += 1;
-            if n > 100_000 {
-                break;
+        // Every place whose text is searched: the body, then the cells in the order of the tables
+        let mut places: Vec<Target> = vec![Target::Body];
+        for (t, tb) in self.doc.tables().enumerate() {
+            if crate::exttable::is_external(&self.doc, t) {
+                continue;
+            }
+            for (r, row) in tb.rows.iter().enumerate() {
+                for c in 0..row.len() {
+                    places.push(Target::Cell { table: t, row: r, col: c });
+                }
             }
         }
-        if n > 0 {
+        self.flush_target();
+        let (case, whole) = (self.find_case, self.find_whole);
+        let doc_text = |this: &Self, at: Target| -> String {
+            if at == this.target {
+                return this.ed.text().to_string();
+            }
+            match at {
+                Target::Body => this.doc.body_text(),
+                Target::Cell { table, row, col } => this
+                    .doc
+                    .tables()
+                    .nth(table)
+                    .and_then(|t| t.rows.get(row))
+                    .and_then(|r| r.get(col))
+                    .map(cell_text)
+                    .unwrap_or_default(),
+            }
+        };
+        let any = places.iter().any(|&at| crate::search::find_from(&doc_text(self, at), &term, 0, case, whole).is_some());
+        let mut n = 0usize;
+        if any {
+            // One step of Undo for the whole replacement
+            self.checkpoint_always();
+            let home = self.target;
+            let caret = self.ed.cursor();
+            for at in places {
+                if at != self.target
+                    && crate::search::find_from(&doc_text(self, at), &term, 0, case, whole).is_none()
+                {
+                    continue;
+                }
+                self.switch_target(at);
+                // The search goes on after each replacement, so a replacement that holds the term
+                // does not make it run for ever
+                let mut from = 0usize;
+                loop {
+                    let text = self.ed.text().to_string();
+                    let Some((i, end)) = crate::search::find_from(&text, &term, from, case, whole) else { break };
+                    self.ed.move_to(i, false);
+                    self.ed.move_to(end, true);
+                    self.ed.insert(&repl);
+                    from = i + repl.len();
+                    // **1置換ごとに文書へ写す。** まとめて写すと「1回の編集 = 1箇所」の
+                    // 前提から外れ、最初と最後の一致の間の書式が均されてしまう
+                    // (DESIGN「writer の編集モデル」の注意をここで解いた)
+                    self.flush_target();
+                    n += 1;
+                    if n > 100_000 {
+                        break;
+                    }
+                }
+            }
+            self.switch_target(home);
+            let len = self.ed.text().len();
+            self.ed.move_to(caret.min(len), false);
             self.dirty = true;
             self.relayout();
         }
