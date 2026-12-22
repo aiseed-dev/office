@@ -7410,3 +7410,36 @@ fn adoc_and_markdown_documents_use_the_high_kinsoku_level() {
     assert!(KinsokuRules::high().bars_start('ー') && KinsokuRules::high().bars_start('っ'));
     assert!(!KinsokuRules::default().bars_start('ー'));
 }
+
+#[cfg(test)]
+mod replace_keeps_look_tests {
+    use super::*;
+
+    /// Typing over a selection gives the new text the look of the first replaced character
+    /// (Euro-Office), not of the character before the selection.
+    #[test]
+    fn text_typed_over_a_selection_takes_the_look_of_the_replaced_text() {
+        let mut d = Document::plain("abのcd");
+        d.apply_char_format(2..5, |f| f.bold = true);
+        d.apply_size(2..5, |_| 13.0);
+        d.set_body_text("ab13cd");
+        let r = d.run_at_pos(4).unwrap();
+        assert!(r.fmt.bold, "bold lost");
+        assert_eq!(r.size_pt, Some(13.0));
+        // a plain insertion still takes the look of the character before it
+        let mut d = Document::plain("abcd");
+        d.apply_char_format(0..2, |f| f.bold = true);
+        d.set_body_text("abXcd");
+        assert!(d.run_at_pos(3).unwrap().fmt.bold);
+    }
+
+    #[test]
+    fn visit_and_apply_runs_work_on_any_paragraph_list() {
+        let mut paras = vec![Paragraph::default(), Paragraph::default()];
+        set_paras_text(&mut paras, "abc\ndef");
+        apply_runs_in(paras.iter_mut(), 2..5, &|r| r.fmt.bold = true);
+        let mut seen = Vec::new();
+        visit_runs_in(paras.iter(), 0..7, &mut |r| seen.push((r.text.clone(), r.fmt.bold)));
+        assert_eq!(seen, vec![("ab".into(), false), ("c".into(), true), ("d".into(), true), ("ef".into(), false)]);
+    }
+}

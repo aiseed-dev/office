@@ -4338,10 +4338,24 @@ impl Document {
         let (head_runs, _) = split_runs(&head_para.runs, off_s);
         let (_, tail_runs) = split_runs(&tail_para.runs, off_e);
         // 差し込む字の書式は、置き換えの直前の字のもの(無ければ直後、無ければ既定)
-        let (ins_pt, ins_font, ins_fmt) = head_runs
-            .iter()
-            .rev()
-            .find(|r| !r.text.is_empty())
+        // When text is replaced, the new text takes the look of the first replaced character
+        // (Euro-Office does the same); a pure insertion takes the look of the character before it
+        let first_replaced = (start < end)
+            .then(|| {
+                head_para
+                    .runs
+                    .iter()
+                    .scan(0usize, |acc, r| {
+                        let at = *acc;
+                        *acc += r.text.len();
+                        Some((at, r))
+                    })
+                    .find(|(at, r)| off_s >= *at && off_s < *at + r.text.len())
+                    .map(|(_, r)| r)
+            })
+            .flatten();
+        let (ins_pt, ins_font, ins_fmt) = first_replaced
+            .or_else(|| head_runs.iter().rev().find(|r| !r.text.is_empty()))
             .or_else(|| head_para.runs.first())
             .map(|r| (r.size_pt, r.font.clone(), r.fmt.clone()))
             .unwrap_or((None, None, CharFormat::default()));
@@ -4574,30 +4588,25 @@ impl Document {
         while end < body.len() && !body.is_char_boundary(end) {
             end += 1;
         }
-        let mut at = 0usize;
-        for b in &mut self.blocks {
-            let Block::Para(p) = b else { continue };
-            let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
-            let (ps, pe) = (at, at + len);
-            at = pe + 1;
-            if pe < start || ps > end {
-                continue;
-            }
-            let ls = start.saturating_sub(ps).min(len);
-            let le = end.saturating_sub(ps).min(len);
-            if ls >= le {
-                continue;
-            }
-            let (left, rest) = split_runs(&p.runs, ls);
-            let (mut mid, right) = split_runs(&rest, le - ls);
-            for r in &mut mid {
-                f(r);
-            }
-            p.runs = left;
-            p.runs.extend(mid);
-            p.runs.extend(right);
-            normalize_runs(&mut p.runs);
-        }
+        apply_runs_in(self.paragraphs_mut(), start..end, &f);
+    }
+
+    /// Changes every run of the body text between the bytes of `range` (paragraphs joined by a
+    /// line feed, tables left out), splitting runs at the ends. The caller says what a run
+    /// changes: its look, its size or its font.
+    pub fn apply_run_range(&mut self, range: std::ops::Range<usize>, f: impl Fn(&mut Run)) {
+        self.apply_runs(range, f);
+    }
+
+    /// Calls `f` for every run that holds a character of `range` of the body text.
+    pub fn visit_runs(&self, range: std::ops::Range<usize>, f: &mut dyn FnMut(&Run)) {
+        visit_runs_in(self.paragraphs(), range, f);
+    }
+
+    /// The run of the body text that the caret at `pos` takes its look from: the one before the
+    /// caret, the first of the paragraph at its start.
+    pub fn run_at_pos(&self, pos: usize) -> Option<&Run> {
+        self.run_at(pos)
     }
 
     /// 選択範囲の文字書式を変える。**選択の字にだけ掛かる**(run を割る)。
@@ -5001,6 +5010,85 @@ fn replace_in_runs(runs: &[Run], new: &str) -> Vec<Run> {
     out.extend(tail);
     normalize_runs(&mut out);
     out
+}
+
+/// Changes the runs of `paras` (paragraphs joined by a line feed) that lie in `range`,
+/// splitting runs at its ends. `range` must lie on character boundaries.
+pub fn apply_runs_in<'a>(
+    paras: impl IntoIterator<Item = &'a mut Paragraph>,
+    range: std::ops::Range<usize>,
+    f: &dyn Fn(&mut Run),
+) {
+    let mut at = 0usize;
+    for p in paras {
+        let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+        let (ps, pe) = (at, at + len);
+        at = pe + 1;
+        if pe < range.start || ps > range.end {
+            continue;
+        }
+        let ls = range.start.saturating_sub(ps).min(len);
+        let le = range.end.saturating_sub(ps).min(len);
+        if ls >= le {
+            continue;
+        }
+        let (left, rest) = split_runs(&p.runs, ls);
+        let (mut mid, right) = split_runs(&rest, le - ls);
+        for r in &mut mid {
+            f(r);
+        }
+        p.runs = left;
+        p.runs.extend(mid);
+        p.runs.extend(right);
+        normalize_runs(&mut p.runs);
+    }
+}
+
+/// Calls `f` for the runs of `paras` that hold a character of `range` (see [`apply_runs_in`]).
+pub fn visit_runs_in<'a>(
+    paras: impl IntoIterator<Item = &'a Paragraph>,
+    range: std::ops::Range<usize>,
+    f: &mut dyn FnMut(&Run),
+) {
+    let mut at = 0usize;
+    for p in paras {
+        let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+        let (ps, pe) = (at, at + len);
+        at = pe + 1;
+        if pe <= range.start || ps >= range.end {
+            continue;
+        }
+        let mut racc = ps;
+        for r in &p.runs {
+            let rend = racc + r.text.len();
+            if rend > range.start && racc < range.end && !r.text.is_empty() {
+                f(r);
+            }
+            racc = rend;
+        }
+    }
+}
+
+/// The run that the caret at `pos` takes its look from (see [`Document::run_at_pos`]).
+pub fn run_at_in<'a>(paras: impl IntoIterator<Item = &'a Paragraph>, pos: usize) -> Option<&'a Run> {
+    let mut at = 0usize;
+    for p in paras {
+        let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+        if pos <= at + len {
+            let off = pos - at;
+            let mut racc = 0usize;
+            for r in &p.runs {
+                let rend = racc + r.text.len();
+                if off <= rend && (off > racc || racc == 0) {
+                    return Some(r);
+                }
+                racc = rend;
+            }
+            return p.runs.first();
+        }
+        at += len + 1;
+    }
+    None
 }
 
 pub(super) fn split_runs(runs: &[Run], byte: usize) -> (Vec<Run>, Vec<Run>) {
