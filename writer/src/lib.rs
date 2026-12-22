@@ -735,6 +735,9 @@ pub struct Writer {
     /// いま選んでいる図形(`doc.shapes` の番号)。複数選んでいるときは主
     /// (最後に押した図形)です
     shape_sel: Option<usize>,
+    /// The shape (number in `doc.shapes`) whose text is being typed, and the text as it is typed
+    shape_text: Option<usize>,
+    shape_ed: Editor,
     /// Insert > Shape waits for the page: the shape (preset, title) a press and drag will draw
     shape_draw: Option<(String, String)>,
     /// The drag that draws it: page, start and end in mm on that page, and the top of the page in
@@ -1261,6 +1264,8 @@ impl HasEditor for Writer {
             &mut self.prop_ed
         } else if self.find_open && self.find_focus {
             if self.find_field == 0 { &mut self.find_ed } else { &mut self.repl_ed }
+        } else if self.shape_text.is_some() {
+            &mut self.shape_ed
         } else if self.hf_edit.is_some() {
             &mut self.hf_ed
         } else if self.cmt_name_edit {
@@ -1338,6 +1343,8 @@ impl HasEditor for Writer {
             &self.prop_ed
         } else if self.find_typing() {
             if self.find_field == 0 { &self.find_ed } else { &self.repl_ed }
+        } else if self.shape_text.is_some() {
+            &self.shape_ed
         } else if self.hf_edit.is_some() {
             &self.hf_ed
         } else if self.cmt_name_edit {
@@ -1394,6 +1401,10 @@ impl HasEditor for Writer {
             || self.tbl_open || self.rb_open || self.eq_open
             || self.url_open || self.fm_field.is_some() || self.sd_open {
             // チャット・文書の情報・ルビの入力欄。打鍵は(確定まで)文書を変えない
+            return;
+        }
+        if let Some(i) = self.shape_text {
+            self.shape_text_edited(i);
             return;
         }
         // AsciiDoc blocks carried over as source are not edited by typing (decided 2026-08-18).
@@ -1819,6 +1830,12 @@ impl EntityInputHandler for Writer {
         if self.overlay_open() && std::ptr::eq(self.editor_ref(), &self.ed) {
             return;
         }
+        // A shape is selected and nothing else has the keys: the letters go into the shape
+        if self.shape_text.is_none() && !self.overlay_open() && !text.is_empty() {
+            if let Some(i) = self.shape_sel.filter(|_| self.shape_pick.len() <= 1) {
+                self.shape_text_begin(i);
+            }
+        }
         handler::replace(self, r, text);
         // 打っている間は消さない。消えると打ち間違いに気づきにくくなります
         self.caret_on = true;
@@ -1881,6 +1898,7 @@ impl Writer {
 
 mod cmds;
 mod shapegallery;
+mod shapetext;
 mod listgallery;
 mod popups;
 mod dk;

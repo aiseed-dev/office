@@ -425,6 +425,8 @@ impl Writer {
             page_offsets: vec![0.0],
             shape_cache: Default::default(),
             shape_sel: None,
+            shape_text: None,
+            shape_ed: Editor::new(""),
             shape_draw: None,
             shape_draw_rect: None,
             shape_pick: Vec::new(),

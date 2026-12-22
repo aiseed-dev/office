@@ -432,3 +432,28 @@ fn grouped_shapes_are_written_as_a_group_and_read_back_as_one() {
     assert!((back.shapes[0].x_mm - 30.0).abs() < 0.1 && (back.shapes[1].x_mm - 70.0).abs() < 0.1, "{:?}", back.shapes);
     assert_eq!(back.shapes[0].look.text.as_deref(), Some("one"));
 }
+
+/// The text of a shape is written as one paragraph for each line with its look (bold, size,
+/// colour, alignment) and read back the same (17.3.2.1, 17.3.2.38, 17.3.1.13)
+#[test]
+fn the_text_of_a_shape_keeps_its_lines_and_look() {
+    let mut look = book::SheetShape { kind: "rect".into(), text: Some("one\ntwo".into()), ..Default::default() };
+    look.text_fmt.bold = true;
+    look.text_fmt.size_pt = Some(14.0);
+    look.text_fmt.color = Some("FF0000".into());
+    look.text_fmt.align = book::HAlign::Center;
+    let shape = typeset::DocShape { page: 0, x_mm: 30.0, y_mm: 40.0, w_mm: 40.0, h_mm: 20.0, look, z: 0 };
+    let mut para = typeset::Paragraph::default();
+    para.anchors.push(ooxml::shape_anchor_run(&shape, 9000));
+    let mut doc = typeset::Document::default();
+    doc.blocks.push(typeset::Block::Para(para));
+    let mut out = Vec::new();
+    ooxml::write(&doc, Cursor::new(&mut out)).unwrap();
+    let xml = part(&out, "word/document.xml").unwrap();
+    assert_eq!(xml.matches("<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r>").count(), 2, "{xml}");
+    let (back, _) = ooxml::read(Cursor::new(&out)).unwrap();
+    let l = &back.shapes[0].look;
+    assert_eq!(l.text.as_deref(), Some("one\ntwo"));
+    assert!(l.text_fmt.bold && l.text_fmt.size_pt == Some(14.0) && l.text_fmt.color.as_deref() == Some("FF0000"));
+    assert!(matches!(l.text_fmt.align, book::HAlign::Center));
+}

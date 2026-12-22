@@ -2182,6 +2182,13 @@ impl gpui::Element for InputSink {
                             return;
                         }
                         w.click_at(f32::from(rel.x), f32::from(rel.y), false);
+                        // A double click on a shape types in it (Euro-Office)
+                        if let Some(i) = w.shape_sel {
+                            w.shape_text_begin(i);
+                            w.drag_select = false;
+                            cx.notify();
+                            return;
+                        }
                         w.select_word();
                         w.drag_select = false;
                     }

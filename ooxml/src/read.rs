@@ -6858,8 +6858,31 @@ fn shape_wsp_xml(sp: &typeset::DocShape, ox: i64, oy: i64) -> String {
     // 図形の中の文字
     let body = match look.text.as_deref() {
         Some(t) if !t.is_empty() => format!(
-            r#"<wps:txbx><w:txbxContent><w:p><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p></w:txbxContent></wps:txbx>"#,
-            esc(t)
+            r#"<wps:txbx><w:txbxContent>{}</w:txbxContent></wps:txbx>"#,
+            // One paragraph for each line, in the look the text has (17.3.2.1 w:b, 17.3.2.6 w:color,
+            // 17.3.2.38 w:sz, 17.3.1.13 w:jc)
+            {
+                let tf = &look.text_fmt;
+                let mut rpr = String::new();
+                if tf.bold {
+                    rpr.push_str("<w:b/>");
+                }
+                if let Some(c) = tf.color.as_deref().filter(|c| c.len() == 6) {
+                    rpr.push_str(&format!(r#"<w:color w:val="{c}"/>"#));
+                }
+                if let Some(pt) = tf.size_pt {
+                    rpr.push_str(&format!(r#"<w:sz w:val="{}"/>"#, (pt * 2.0).round() as i64));
+                }
+                let rpr = if rpr.is_empty() { String::new() } else { format!("<w:rPr>{rpr}</w:rPr>") };
+                let jc = match tf.align {
+                    book::HAlign::Center => r#"<w:pPr><w:jc w:val="center"/></w:pPr>"#,
+                    book::HAlign::Right => r#"<w:pPr><w:jc w:val="right"/></w:pPr>"#,
+                    _ => "",
+                };
+                t.split('\n')
+                    .map(|l| format!(r#"<w:p>{jc}<w:r>{rpr}<w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(l)))
+                    .collect::<String>()
+            }
         ),
         _ => String::new(),
     };

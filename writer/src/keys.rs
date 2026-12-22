@@ -27,6 +27,8 @@ impl Writer {
     /// 図形の上なら選択に足す・外すになります(表の画面と同じ作法)。
     pub(crate) fn click_at_ctrl(&mut self, rel_x: f32, rel_y: f32, extend: bool, ctrl: bool) {
         self.tb_peek = false;
+        // A click leaves the text of a shape, unless it is on that shape
+        let typing_in = self.shape_text.take();
         // Clicking the body takes the focus off the panel fields (typing goes back to the body)
         self.fl_focus = false;
         self.rp_commit();
@@ -63,6 +65,10 @@ impl Writer {
                     .copied()
                     .unwrap_or(sp.page as f32 * self.pg.h_mm);
                 let (sx, sy) = (sp.x_mm, sp.y_mm + oy);
+                if typing_in == Some(i) && !ctrl {
+                    self.shape_text = typing_in;
+                    return;
+                }
                 if ctrl {
                     // Ctrl+クリックは選択に足す・外す。つまんで動かしはしません
                     self.shape_toggle(i);
@@ -747,6 +753,13 @@ impl Writer {
             cx.notify();
             return;
         }
+        if self.shape_text.is_some() {
+            self.checkpoint(true);
+            self.editor().backspace();
+            self.on_edited();
+            cx.notify();
+            return;
+        }
         if self.drawing_delete_selected() {
             cx.notify();
             return;
@@ -775,6 +788,13 @@ impl Writer {
             return;
         }
         if self.macro_dlg.is_some() {
+            self.editor().delete();
+            self.on_edited();
+            cx.notify();
+            return;
+        }
+        if self.shape_text.is_some() {
+            self.checkpoint(true);
             self.editor().delete();
             self.on_edited();
             cx.notify();
@@ -935,6 +955,11 @@ impl Writer {
         // A ribbon shown for the moment (the toolbar is collapsed): Esc puts it away
         if self.tb_peek {
             self.tb_peek = false;
+            cx.notify();
+            return;
+        }
+        // Typing in a shape: Esc leaves its text (the shape stays selected)
+        if self.shape_text_end() {
             cx.notify();
             return;
         }
@@ -1563,6 +1588,22 @@ impl Writer {
             cx.notify();
             return;
         }
+        // Typing in a shape: Enter is a new line of its text; Enter on a selected shape starts it
+        if self.shape_text.is_some() {
+            self.checkpoint(true);
+            self.editor().insert("\n");
+            self.on_edited();
+            cx.notify();
+            return;
+        }
+        if !self.overlay_open() && self.shape_pick.len() <= 1 {
+            if let Some(i) = self.shape_sel {
+                if self.shape_text_begin(i) {
+                    cx.notify();
+                    return;
+                }
+            }
+        }
         // **一覧が開いていれば Enter は選択に決める**(手順2)
         if self.decide_list(cx) {
             cx.notify();
@@ -1833,6 +1874,7 @@ impl Writer {
     }
     /// 一手戻す(窓に依らない中身。試験からも呼べる)
     pub(crate) fn undo_step(&mut self) {
+        self.shape_text = None;
         // 筆の一手も文書の控え(下)で戻します。前は道具を持っている間だけ
         // 別の控えで戻していて、道具を戻した後は筆を戻せませんでした
         // パネル(ヘッダー等)を編集中なら、そのパネルの一手を戻す。
@@ -1864,6 +1906,7 @@ impl Writer {
     }
     /// 一手やり直す
     pub(crate) fn redo_step(&mut self) {
+        self.shape_text = None;
         if self.macro_dlg.is_some() {
             self.editor().redo();
             return;

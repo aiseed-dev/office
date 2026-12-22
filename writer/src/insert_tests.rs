@@ -864,3 +864,28 @@ fn a_picture_in_an_adoc_is_a_block_of_its_own_and_survives_saving(cx: &mut gpui:
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Typing while a shape is selected goes into the shape (Euro-Office); Enter makes a new line of
+/// its text, Backspace takes a letter, one Undo takes the typing back, Esc leaves the text and
+/// the body is not touched
+#[gpui::test]
+fn typing_in_a_selected_shape_goes_into_the_shape(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.doc.shapes = vec![shape(0, 25.0, 60.0)];
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0];
+        this.replace_text_in_range(None, "ab", window, cx);
+        this.enter(&ui::Enter, window, cx);
+        this.replace_text_in_range(None, "cd", window, cx);
+        this.backspace(&ui::Backspace, window, cx);
+        assert_eq!(this.doc.shapes[0].look.text.as_deref(), Some("ab\nc"));
+        assert_eq!(this.doc.body_text(), "one garden gate", "the body was typed in");
+        this.cancel_now(cx);
+        assert!(this.shape_text.is_none());
+        assert_eq!(this.shape_sel, Some(0), "the shape is no longer selected");
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.shapes[0].look.text, None, "one Undo takes all the typing back");
+    });
+}
