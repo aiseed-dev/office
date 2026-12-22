@@ -4,6 +4,10 @@
 
 These changes are in the source and come out in the next version.
 
+* In the editor, the first group of the Insert tab works as in Euro-Office. Tab, Shift+Tab, Enter and Esc in a dialog stay in the dialog. A click on a card over the page does not move the caret. A table, text box, picture, equation, page break, blank page and section break (next page, continuous, even page, odd page) go in at the caret. Text from a docx file brings its formats, lists and tables.
+* In the editor, the page setup changes only what you change: the header and footer distances, the gutter, the column space and the character grid of the page are kept, and the orientation turns the margins. Shapes (order, align, group, merge, fill), a bookmark and a watermark are one step of Undo each. A typed header or footer can be undone after closing it.
+* In docx, a footnote that was saved and then undone leaves nothing in the file, and two new notes never share a number.
+* In docx, a table edge that `w:tblBorders` does not name comes from the table style, and a shape is read back on its own page.
 * In the editor, the numbering buttons and every tile of the bullet, numbering and multilevel galleries now draw on the page the same marks the file says (the page used to show (1)(2)(3) where the file said `1.`), also after saving and reopening.
 * In the editor, the highlight, font colour and paragraph background buttons apply the last colour chosen, and the bar under the icon shows it. The highlight list has the same 16 colours as Euro-Office and docx gets the colour name (`w:highlight`). With no selection, Highlight becomes a pen that colours the text you select next.
 * In the editor, Change Case works without a selection (on the word at the caret) and opens its list from the arrow. The Line Spacing button only opens its list, and "Line Spacing Options" opens the paragraph settings in the right panel. Borders at the caret go on all the paragraphs joined with it.

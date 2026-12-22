@@ -273,8 +273,11 @@ Ten kinds on the Forms tab: *text, combo box, dropdown, checkbox, radio, picture
 * *Shapes in a group*: the first click on a group selects the group. A second click on one of its shapes selects that shape, which you can then move, resize or delete inside the group. This works for the groups of a docx and of an odt. For an odt group, the first click (or a press with a drag in one motion) selects the whole group, which you can move, resize with the handles or delete as one; a second click on a shape selects that shape alone. Dragging a selected group to another paragraph moves its shapes there together
 * *Drawings in a header or a footer*: while the header or the footer is open for editing, click one of its drawings to select it, drag it, resize it or delete it. Every page changes with it. The step of Undo is taken, and Ctrl+Z undoes it once the header or footer is closed. This works for the header and the footer of a document that has one section
 * *Equations*: Insert > Equation opens a small panel — *type LaTeX and press Enter* (e.g. `\frac{a+b}{2}`). The typesetter built into writer (typst) sets it; neither Python nor TeX is needed. The font is New Computer Modern Math, the same as TeX. Matrix (`\begin{pmatrix}`) and cases (`\begin{cases}`) columns align. Japanese inside a formula (`\text{売上}`) uses the document font. *The picture and the LaTeX source go into the docx as a pair*, so Word shows the picture and writer reopens it as an editable formula. A formula it cannot set is refused with the reason (an unclosed brace, an unknown command, and so on). *An equation written in Word opens as a formula too*: the OMML the file carries is read into LaTeX, so it prints and can be edited rather than disappearing. Excel keeps its equations inside a text box, and those are read the same way
+* *Where it goes*: a table, text box, picture, equation, page break, blank page and section break go in at the caret. The paragraph is split there, and a paragraph follows a table so that you can go on typing. The columns of a new table have widths. With a selection, the item goes in at the start of the selection and the text is kept
 * *Text box*: a 1×1 table (text inside a frame)
-* *Text from file*: inserts .txt / .md / .docx
+* *Breaks*: the list has Page, Column, Next Page, Continuous, Even Page and Odd Page. A section break keeps the header, footer and grid of the section
+* *Text from file*: inserts .txt / .md / .docx. From a docx the character formats, paragraph formats, lists and tables come along in one step of Undo; what could not come along (a picture, a shape and so on) is named in the status bar
+* *In a dialog*: Tab and Shift+Tab move to the next and the previous box, Enter is OK and Esc is Cancel. The keys do not reach the document behind it. A click on a card over the page (a comment card, a notice) does not move the caret
 
 == Drawing (pen, highlighter, eraser)
 
@@ -290,7 +293,7 @@ The status line says how many pictures were made.
 
 == Layout
 
-* Paper (A4 / A3 / B5 / Letter), orientation (portrait / landscape), margins (normal 20 / narrow 12 / wide 30 mm), columns (1 / 2 / 3), breaks. Each opens a list to pick from. **They apply to the section the caret is in.** In a one-section document that is the whole document; to change the paper part-way, split a section with Insert > Breaks first and press the button inside that section
+* Paper (A4 / A3 / B5 / Letter), orientation (portrait / landscape), margins (normal 20 / narrow 12 / wide 30 mm), columns (1 / 2 / 3), breaks. Each opens a list to pick from. **They apply to the section the caret is in.** In a one-section document that is the whole document; to change the paper part-way, split a section with Insert > Breaks first and press the button inside that section. Changing the margins, the orientation, the size or the columns changes only what you changed: the header and footer distances, the gutter, the space between columns and the character grid stay as they were. Turning the orientation turns the margins as Euro-Office does
 * Line numbers, page color, watermark (light diagonal text, visible in Word), hyphenation (Latin text broken at syllables)
 * *Color scheme*: cycles through six (standard, indigo, green, dark red, indigo+unbleached paper, ink+gray paper). Heading color and page color change as a pair, and the *actual color values are written*, so Word shows the same colors without needing theme parts. One Ctrl+Z restores
 
@@ -301,7 +304,7 @@ Press *Header* or *Footer* in the page settings of the right panel, or *Edit hea
 A label too long for the left margin goes to the other side of the dashed line, so that it does not cover the body.
 The status bar names the header (footer) being edited in the words of the label; "shared by all pages" appears only when the document has one header for all pages. In a document with a first-page, odd-page, even-page or per-section header, the one of the page in view is edited. Click inside the dashed line of another page to move to the header (footer) of that page.
 There is no panel, and nothing is laid over the page.
-What you type goes into the header (footer) at once. Click a letter inside the dashed line to move the caret there.
+What you type goes into the header (footer) at once and stays after you close it. One Ctrl+Z, also after closing, takes back what was typed. Click a letter inside the dashed line to move the caret there.
 To close it, press Esc, press the pressed *Header* or *Footer* button again, or click the body.
 Page number and page count go in as placeholders and become real numbers on paper (PDF).
 The date is inserted as *fixed text* at insertion time (not a field that changes every time the file is opened, which is a classic source of clerical accidents).

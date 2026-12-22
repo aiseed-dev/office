@@ -473,6 +473,8 @@ pub struct Writer {
     wm_edit: bool,
     /// A step of undo was taken for the watermark that is being edited
     wm_stepped: bool,
+    /// The header or footer panel took its step of undo (the first typed edit of a session)
+    hf_stepped: bool,
     wm_ed: Editor,
     /// しおりのパネル(名前の入力欄つきの一覧)
     bm_open: bool,
@@ -1447,6 +1449,13 @@ impl HasEditor for Writer {
             // パネルの打鍵はその場で文書のヘッダー・フッターに反映する
             let text = self.hf_ed.text().to_string();
             let (key, part) = self.hf_slot;
+            if !self.hf_stepped {
+                // One step of undo for what is typed while the panel is open
+                self.hf_stepped = true;
+                self.acted = false;
+                self.checkpoint_always();
+                self.acted = false;
+            }
             let hf = self.doc.hf_part_mut(key, part, footer);
             typeset::set_paras_text(&mut hf.paragraphs, &text);
             // A part laid out from its blocks (a part read from a file keeps them) follows the

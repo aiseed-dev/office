@@ -559,3 +559,31 @@ fn footnote_ids_stay_unique_and_an_undone_note_leaves_nothing_in_the_file(cx: &m
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn header_drawn(this: &Writer) -> String {
+    this.header_lines.iter().flatten().flat_map(|l| l.cells.iter().map(|c| c.ch)).collect()
+}
+
+#[gpui::test]
+fn a_typed_header_is_drawn_at_once_and_after_closing_and_one_undo_takes_it_back(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        assert!(!header_drawn(this).contains("Head"));
+        this.open_hf(false);
+        this.replace_text_in_range(None, "Head", window, cx);
+        assert_eq!(this.hf_ed.text(), "Head");
+        assert!(header_drawn(this).contains("Head"), "not drawn while typing: {:?}", header_drawn(this));
+        // closing the panel
+        this.open_hf(false);
+        assert!(this.hf_edit.is_none());
+        assert!(header_drawn(this).contains("Head"), "gone after closing: {:?}", header_drawn(this));
+        assert_eq!(typeset::paras_text(&this.doc.header.paragraphs), "Head");
+        // one undo takes the header back, and one redo brings it again
+        this.undo_step();
+        assert_eq!(typeset::paras_text(&this.doc.header.paragraphs), "", "undo after closing");
+        assert!(!header_drawn(this).contains("Head"));
+        this.redo_step();
+        assert_eq!(typeset::paras_text(&this.doc.header.paragraphs), "Head");
+        assert!(header_drawn(this).contains("Head"));
+    });
+}

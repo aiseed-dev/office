@@ -315,6 +315,7 @@ impl Writer {
             cmt_opened: String::new(),
             wm_edit: false,
             wm_stepped: false,
+            hf_stepped: false,
             wm_ed: Editor::new(""),
             bm_open: false,
             bm_ed: Editor::new(""),
@@ -1721,6 +1722,7 @@ impl Writer {
         let text = typeset::paras_text(&hf.paragraphs);
         self.find_open = false;
         self.hf_edit = Some(footer);
+        self.hf_stepped = false;
         self.hf_slot = slot;
         self.hf_ed = Editor::new(&text);
         // The page being looked at holds the caret, and its header or footer is brought into view
