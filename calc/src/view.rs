@@ -5528,6 +5528,9 @@ impl Render for Calc {
             if self.pick_kind == "shape-all" {
                 return self.shape_gallery_panel(vx, vy, &chrome, us, cx);
             }
+            if self.pick_kind == "table-style" {
+                return self.table_gallery_panel(vx, vy, &chrome, us, cx);
+            }
             if self.pick_kind == "chart-kind-pick" {
                 return self.chart_gallery_panel(vx, vy, &chrome, us, cx);
             }

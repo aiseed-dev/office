@@ -486,76 +486,6 @@ impl Calc {
         }
     }
 
-    /// Turns the selected range into a table. **The look is applied as formatting**, so it
-    /// stays even after the table is removed (the "the table itself" section of DESIGN).
-    /// `style` is the set of colors, and `label` is the name of the style shown in the status
-    /// bar (nothing is shown when the table was made with the default style).
-    ///
-    /// Called both from `instable` (make it right away) and from `table-tpl` (pick the colors
-    /// first). **The same setup is not written in two places**, so a fix cannot land in only
-    /// one of them.
-    pub(crate) fn make_table(&mut self, style: crate::util::TableStyle, label: Option<&str>) {
-        if self.anchor.is_none() {
-            self.status = ui::t!("select_range_turn_into").into();
-            return;
-        }
-        self.checkpoint();
-        let (a, b) = self.sel_rect();
-        // A named style draws the table itself; only a colour without one lays formats on cells
-        for r in (a.row..=b.row).filter(|_| style.name.is_none()) {
-            for c in a.col..=b.col {
-                let p = Pos::new(r, c);
-                let mut cell = self.sheet().cell_or_line(p);
-                if r == a.row {
-                    cell.fmt.bold = true;
-                    cell.fmt.fill = style.header.map(|h| h.into());
-                    cell.fmt.borders.top = book::Edge::THIN;
-                } else if (r - a.row) % 2 == 0 {
-                    cell.fmt.fill = style.band.map(|h| h.into());
-                }
-                if r == b.row {
-                    cell.fmt.borders.bottom = book::Edge::THIN;
-                }
-                if c == a.col {
-                    cell.fmt.borders.left = book::Edge::THIN;
-                }
-                if c == b.col {
-                    cell.fmt.borders.right = book::Edge::THIN;
-                }
-                self.book.sheets[self.active].set(p, cell);
-            }
-        }
-        let n = self.book.sheets.iter().map(|s| s.tables.len()).sum::<usize>() + 1;
-        self.book.sheets[self.active].tables.push(book::TableDef {
-            name: format!("テーブル{n}"),
-            // No style name is "drawn with no style" (the cells carry the colours)
-            style: Some(style.name.unwrap_or("").to_string()),
-            a,
-            b,
-            ..Default::default()
-        });
-        // 表の filter は既定で true です。filter を true にするだけで ▼ を
-        // 張らないと、表のデザインの「フィルタのボタン」を1回押したときに
-        // 「消しました」になります(2026-09-02)。張る処理は入切と同じ関数を通します
-        let i = self.book.sheets[self.active].tables.len() - 1;
-        self.apply_table_filter(i);
-        self.dirty = true;
-        self.status = match label {
-            Some(l) => ui::tf!(
-                "turned_into_table_can",
-                a.a1(),
-                b.a1(),
-                l
-            ),
-            None => ui::tf!(
-                "turned_into_table_header",
-                a.a1(),
-                b.a1()
-            ),
-        }
-        .into();
-    }
-
     /// 記録に残す書式の操作(id → Python の1行を作る型)。
     /// **Python の口にある物だけ**を記録する — 記録した台本が走らないと
     /// 意味が無いので、口の無い操作は残さない(下の rec_cmd が None を返す)
@@ -3273,29 +3203,14 @@ impl Calc {
             // 表にする。`instable` は既定の色ですぐ、`table-tpl` は
             // **色を選んでから**(2026-08-12、台帳「テンプレート選択ギャラリー」)
             "instable" => {
+                // Euro-Office's Insert > Table asks for the range with its default style
                 self.commit();
-                self.select_current_region();
-                // Euro-Office's Format as Table gives a new table Medium 2 (blue)
-                let st = crate::util::table_styles()[1].2;
-                self.make_table(st, None);
+                self.open_create_table(crate::tblfmt::DEFAULT_STYLE);
             }
+            // Home > Format as Table: the gallery of the styles (tblfmt.rs)
             "table-tpl" => {
                 self.commit();
-                self.select_current_region();
-                if self.anchor.is_none() {
-                    self.status = ui::t!("select_range_turn_into").into();
-                } else {
-                    let at = self.pop_anchor();
-                    self.pick_kind = "table-style";
-                    self.pick = Some((
-                        crate::util::table_styles()
-                            .iter()
-                            .map(|(k, l, _)| (k.to_string(), l.to_string()))
-                            .collect(),
-                        at,
-                    ));
-                    self.status = ui::t!("table_style_pick_one").into();
-                }
+                self.open_table_gallery();
             }
             // Insert symbol: Euro-Office's menu of the 25 quick symbols and "More symbols"
             // (the window), which insert into the cell editor. See symboldlg.rs

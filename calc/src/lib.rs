@@ -99,6 +99,7 @@ mod groupdlg;
 mod outline;
 mod subtotal;
 mod textcoldlg;
+mod tblfmt;
 mod pastedlg;
 mod namedlg;
 mod numdlg;

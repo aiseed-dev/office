@@ -10,10 +10,14 @@ It turns the selected range into a table and gives it a look.
 
 == Dialog
 
-You choose from a list of styles (Blue, Green, Grey and so on).
+The button opens the 60 styles in the groups Light, Medium and Dark. A tooltip shows the name of the style under the pointer.
 
-**When you choose one, the range becomes a table at once.** It is one step, not
-the two steps of converting to a table and then choosing a style. If you choose the wrong one, undo it with `Ctrl+Z`.
+* With the cursor in a table, choosing a style changes the style of that table.
+* Elsewhere, choosing a style opens the Create Table window. With one cell selected, the block of filled cells around it is the range; inside the range of a filter, the range of the filter is.
+* With *Title* checked, the first row of the range is the headings. Unchecked, a row of headings is added above the range (the data moves down one row). An empty or repeated heading is named Column1, Column2 or Name2.
+* A range that contains another table cannot be made into a table.
+
+Each is one step: undo it with `Ctrl+Z`.
 
 == From a program
 

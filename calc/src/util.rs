@@ -1427,47 +1427,6 @@ pub(crate) fn fill_colors() -> Vec<(&'static str, &'static str, Option<&'static 
     ]
 }
 
-/// 表のスタイル(見出し行の色と、縞の色)。**表を作るときに選ぶ。**
-///
-/// 前は色が1組に決め打ちで、緑の帳票しか作れなかった(2026-08-12 まで)。
-/// 見た目は**書式として掛かる** — 表を外しても残るし、後から掛け直せる
-/// (DESIGN「表そのもの」の節)。だから色の組だけを持てばよい。
-///
-/// 色名は既に訳のある語をそのまま鍵にしている(新しい文言を増やさない)。
-pub(crate) fn table_styles() -> Vec<(&'static str, &'static str, TableStyle)> {
-    vec![
-        // The colours that the Office theme has as table styles are written as that style (the
-        // table draws it); red and purple have none, so they are laid on the cells
-        row(ui::item!("green"), TableStyle::named("TableStyleMedium7")),
-        row(ui::item!("blue"), TableStyle::named("TableStyleMedium2")),
-        row(ui::item!("orange"), TableStyle::named("TableStyleMedium3")),
-        row(ui::item!("red"), TableStyle::new("F8D7DA", "FCEEEF")),
-        row(ui::item!("purple"), TableStyle::new("E4DCEF", "F3F0F8")),
-        row(ui::item!("grey"), TableStyle::named("TableStyleMedium4")),
-        // 色を敷かない。**罫線と太字だけ**で組む帳票のため
-        row(ui::item!("borders_only"), TableStyle { header: None, band: None, name: None }),
-    ]
-}
-
-/// 表のスタイル1つ。`None` は「色を敷かない」
-#[derive(Clone, Copy)]
-pub(crate) struct TableStyle {
-    pub(crate) header: Option<&'static str>,
-    pub(crate) band: Option<&'static str>,
-    /// The style of the file's table (`tableStyleInfo`) that draws it; no colours are laid on
-    /// the cells then
-    pub(crate) name: Option<&'static str>,
-}
-
-impl TableStyle {
-    const fn new(header: &'static str, band: &'static str) -> Self {
-        Self { header: Some(header), band: Some(band), name: None }
-    }
-    const fn named(name: &'static str) -> Self {
-        Self { header: None, band: None, name: Some(name) }
-    }
-}
-
 pub(crate) fn cell_styles() -> Vec<CellStyle> {
     let f: Vec<CellStyle> = vec![
     row(ui::item!("normal"), |f| *f = CellFormat::default()),

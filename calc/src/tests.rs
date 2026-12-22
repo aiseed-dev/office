@@ -1843,38 +1843,27 @@ mod pivot_tests {
             assert_eq!(this.pick_kind, "cell-del-pick", "セルの削除の一覧が開かない");
             this.apply_pick("entire_row", cx);
             assert_eq!(this.book.sheets[0].extent().0, rows0, "行の削除が効かない");
-            // 表にする。**道が2つある**(2026-08-12、台帳「テンプレート選択
-            // ギャラリー」) — `instable` は既定の色ですぐ、`table-tpl` は
-            // 色の一覧を出してから
+            // Format as Table opens the gallery; the Insert tab's Table asks for the range at once.
+            // Neither makes a table before the window is answered
             this.anchor = Some(Pos::new(30, 0));
             this.cursor = Pos::new(32, 1);
             this.sync_input();
             this.run_cmd("instable", cx);
-            assert!(!this.book.sheets[0].tables.is_empty(), "表にならない");
+            assert!(matches!(this.form.as_ref().map(|f| &f.data), Some(crate::form::FormData::CreateTable(_))), "no Create Table window");
+            assert!(this.book.sheets[0].tables.is_empty(), "a table before OK");
+            this.form_ok(cx);
+            assert_eq!(this.book.sheets[0].tables.len(), 1, "OK made no table");
             let n = this.book.sheets[0].tables.len();
-
-            // **一覧が出るだけでは表にならない。** 選んで初めて掛かる
             this.anchor = Some(Pos::new(34, 0));
             this.cursor = Pos::new(36, 1);
             this.sync_input();
             this.run_cmd("table-tpl", cx);
-            assert!(this.pick.is_some(), "表のスタイルの一覧が出ない");
-            assert_eq!(this.book.sheets[0].tables.len(), n, "選ぶ前に表になっている");
-            this.apply_pick("blue", cx);
-            assert_eq!(this.book.sheets[0].tables.len(), n + 1, "選んでも表にならない");
-            // Blue is a style of the file's table (Medium 2): the table draws it, nothing is laid on
-            // the cells. The colour that has no style (red) is laid on them
-            assert_eq!(this.book.sheets[0].tables[n].style.as_deref(), Some("TableStyleMedium2"));
-            this.anchor = Some(Pos::new(40, 0));
-            this.cursor = Pos::new(42, 1);
-            this.sync_input();
-            this.run_cmd("table-tpl", cx);
-            this.apply_pick("red", cx);
-            assert_eq!(
-                this.book.sheets[0].get(Pos::new(40, 0)).map(|c| c.fmt.fill.clone()),
-                Some(Some("F8D7DA".into())),
-                "選んだ色が見出しに掛からない"
-            );
+            assert!(this.pick.is_some(), "the gallery does not open");
+            assert_eq!(this.book.sheets[0].tables.len(), n, "a table before a style is chosen");
+            this.apply_pick("TableStyleLight9", cx);
+            this.form_ok(cx);
+            assert_eq!(this.book.sheets[0].tables.len(), n + 1);
+            assert_eq!(this.book.sheets[0].tables[n].style.as_deref(), Some("TableStyleLight9"));
         });
     }
 
@@ -10278,8 +10267,7 @@ mod remaining_fixes_tests {
             }
             this.anchor = Some(Pos::parse("A1").unwrap());
             this.cursor = Pos::parse("B3").unwrap();
-            let st = crate::util::table_styles()[0].2;
-            this.make_table(st, None);
+            this.create_table(Pos::parse("A1").unwrap(), Pos::parse("B3").unwrap(), "TableStyleMedium7", true);
             let t = &this.book.sheets[0].tables[0];
             assert!(t.filter, "表の filter が既定で立っていない");
             // 旗と同時に ▼ も張られている
@@ -10304,8 +10292,7 @@ mod remaining_fixes_tests {
             }
             this.anchor = Some(Pos::parse("A1").unwrap());
             this.cursor = Pos::parse("B3").unwrap();
-            let st = crate::util::table_styles()[0].2;
-            this.make_table(st, None);
+            this.create_table(Pos::parse("A1").unwrap(), Pos::parse("B3").unwrap(), "TableStyleMedium7", true);
             assert!(this.auto_filter.is_some());
             this.add_sheet();
             assert_eq!(this.active, 1);
@@ -13801,7 +13788,7 @@ mod home_fix_tests {
             this.anchor = Some(Pos::parse("A1").unwrap());
             this.cursor = Pos::parse("B3").unwrap();
             let before = saved(this);
-            this.make_table(crate::util::table_styles()[0].2, None);
+            this.create_table(Pos::parse("A1").unwrap(), Pos::parse("B3").unwrap(), "TableStyleMedium7", true);
             assert_eq!(this.book.sheets[0].tables[0].style.as_deref(), Some("TableStyleMedium7"));
             assert!(this.auto_filter.is_some());
             this.undo_now();

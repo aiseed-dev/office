@@ -1400,14 +1400,6 @@
   "kind": "msg"
  },
  {
-  "key": "borders_only",
-  "kind": "msg"
- },
- {
-  "key": "table_style_pick_one",
-  "kind": "msg"
- },
- {
   "key": "turned_into_table_can",
   "kind": "msg"
  },
@@ -1557,10 +1549,6 @@
  },
  {
   "key": "row_just_below_occupied",
-  "kind": "msg"
- },
- {
-  "key": "select_range_turn_into",
   "kind": "msg"
  },
  {
@@ -14069,6 +14057,54 @@
  },
  {
   "key": "cols_width",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_create_title",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_title_check",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_range_invalid",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_field_required",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_err_range",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_group_light",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_group_medium",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_group_dark",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_style_light",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_style_medium",
+  "kind": "msg"
+ },
+ {
+  "key": "tbl_style_dark",
+  "kind": "msg"
+ },
+ {
+  "key": "table_word",
   "kind": "msg"
  }
 ]

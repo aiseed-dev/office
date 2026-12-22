@@ -350,8 +350,8 @@ See "PivotTables" in link:calc-manual.adoc[the calc manual].
 |===
 |Excel's name |Mark |How it works here
 
-|Creating a table (Ctrl+T) |Same |Insert > "Insert table" or Ctrl+T. "Table template" offers seven colour sets. It round-trips as an xlsx table and looks like a table in Excel too
-|The table styles gallery |Different |You pick one of seven colour sets when you make the table. An xlsx table that uses an ECMA-376 built-in style is drawn in that style. Banding, the header row and the first/last column can be switched on and off
+|Creating a table (Ctrl+T) |Same |Insert > "Insert table" or Ctrl+T. Home > Format as Table opens the gallery of the 60 table styles, and both ask for the range in the Create Table window. It round-trips as an xlsx table and looks like a table in Excel too
+|The table styles gallery |Same |Home > Format as Table shows the Light, Medium and Dark styles. A style chosen inside a table changes that table; elsewhere the Create Table window asks for the range and whether the first row is the headings. Banding, the header row and the first/last column can be switched on and off
 |Total row |Different |"Total row" adds a row of =SUM. To change the aggregation, right-click and pick from the eight choices under "How to total" rather than a ▼ in the cell; the formula is rewritten as =SUBTOTAL (for how this meets filtering, see the note in the function table above)
 |Resize, Convert to Range |Same |On the Table Design tab. Formatting and formulas stay
 |Structured references (=Table1[Amount]) |Same |`Table[Column]` (the data body, without the header and totals rows), `Table[@Column]`, and `[@Column]`, which works only inside the table, can all be used in formulas

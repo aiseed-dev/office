@@ -489,14 +489,7 @@ impl Calc {
                 )
                 .into();
             }
-            "table-style" => {
-                if let Some((_, label, st)) =
-                    crate::util::table_styles().iter().find(|(k, _, _)| *k == v)
-                {
-                    let (st, label) = (*st, *label);
-                    self.make_table(st, Some(label));
-                }
-            }
+            "table-style" => self.table_style_chosen(v),
             "cell-style" => {
                 if let Some((_, label, f)) = cell_styles().iter().find(|(k, _, _)| *k == v) {
                     let (f, label) = (*f, *label);

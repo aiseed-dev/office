@@ -82,9 +82,6 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 |*Allow Edit Ranges* in the Protect Sheet window, and the Lock Shapes and Lock Text check boxes
 |Lock the cells and protect the sheet, or protect with a password.
 
-|Gallery of table styles for Format as Table (calc)
-|The button applies one table format.
-
 |Right panel of a table or picture (writer): the template gallery, the line style box, *Add formula*, *Convert table to text*
 |Use the table menu and the *Advanced settings* window.
 

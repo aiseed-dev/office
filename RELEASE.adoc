@@ -4,6 +4,7 @@
 
 These changes are in the source and come out in the next version.
 
+* Spreadsheet: Home > Format as Table opens the gallery of the 60 table styles (Light, Medium, Dark) as Euro-Office does; choosing one inside a table changes it, elsewhere the Create Table window asks for the range and the Title check box. Without Title a row of headings is added above the data; empty and repeated headings are named Column1, Name2. A range over another table is refused. One Undo takes it all back. Insert > Table asks the same way
 * Spreadsheet: inserted rows and columns take the format of the row above and the column to the left, as in Euro-Office (height, group level, formats of the row or column and of its cells, borders that the neighbours have in common; nothing at row 1 and column A; not the hidden state). A table grows when a row or column comes in inside it (the new column gets a heading such as Column1) and moves when one comes in before it; before this it stayed where it was.
 * Spreadsheet: Ctrl+Arrow and Ctrl+Shift+Arrow from an empty cell, or from the last filled cell, go to the last row or column of the sheet, as in Euro-Office and Excel; hidden rows and columns are stepped over, and an empty cell next to a filled one stops there.
 * Spreadsheet: every column entry saved in an xlsx file has a width, also a column that is only grouped, collapsed or hidden (it gets the default width, as Euro-Office writes it).
