@@ -4,6 +4,7 @@
 
 These changes are in the source and come out in the next version.
 
+* Spreadsheet, cell styles: a style of the file that is a built-in one (it has a builtinId, as the Normal style of every file written by openpyxl) is listed once, under the translated name, not twice; the saved file keeps the name the file gave it.
 * Spreadsheet: the arrow keys, Enter, Tab, Page Up and Page Down skip the rows and columns that are hidden (by hand, by a file or by a filter), as in Euro-Office. Ctrl+End and the other jumps (Ctrl+Arrow, the Name box, Find) bring the whole cell into view, also when the last cell is far away, with five-digit row numbers and at any zoom; before, the column could stop just outside the right edge.
 * Spreadsheet: a cell with superscript as a whole prints and goes to PDF raised and smaller (before only subscript did). The Superscript/Subscript button shows the picture of the kind used last, the macro recorder writes `.font.superscript`, and the size and the rise of the letters while editing are those of the finished cell (58 % and 33 %; subscript 58 % and 8 % down).
 * Writer: with a shape or a text box selected, the first unfinished letters of an input method (Japanese conversion) now start the text of that shape or box, as typed letters do; before, they went into the body

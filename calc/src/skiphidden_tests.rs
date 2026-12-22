@@ -76,3 +76,19 @@ fn superscript_is_recorded_and_remembered(cx: &mut gpui::TestAppContext) {
         assert_eq!(lines, vec!["s[\"A1\"].font.superscript = True".to_string()], "{lines:?}");
     });
 }
+
+/// A style of the file with a builtinId is the built-in one: listed once, the file's name kept
+#[gpui::test]
+fn a_file_style_with_a_builtin_id_is_listed_once(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _| {
+        this.book.named_styles.push(("Standard".into(), Some(0), book::CellFormat::default()));
+        this.book.named_styles.push(("Mine".into(), None, book::CellFormat::default()));
+        let list = this.style_entries();
+        let normal = ui::t!("cs_normal").to_string();
+        let n = list.iter().filter(|e| e.label == normal).count();
+        assert_eq!(n, 1, "{:?}", list.iter().map(|e| &e.label).collect::<Vec<_>>());
+        assert!(list.iter().any(|e| e.label == normal && e.key == "book:Standard"));
+        assert!(list.iter().any(|e| e.label == "Mine"));
+    });
+}

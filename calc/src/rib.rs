@@ -338,9 +338,24 @@ impl Calc {
     /// does not state.
     pub(crate) fn style_entries(&self) -> Vec<StyleEntry> {
         let mut out: Vec<StyleEntry> = Vec::new();
-        let defined = self.book.named_styles.iter().map(|(n, _, f)| (n, f));
-        for (name, f) in defined.chain(self.book.named_styles_new.iter().map(|(n, f)| (n, f))) {
-            out.push(StyleEntry { key: format!("book:{name}"), label: name.clone(), fmt: f.clone() });
+        let builtin = util::cell_styles();
+        for (name, id, f) in self
+            .book
+            .named_styles
+            .iter()
+            .map(|(n, id, f)| (n, *id, f))
+            .chain(self.book.named_styles_new.iter().map(|(n, f)| (n, None, f)))
+        {
+            // A style of the file with a builtinId is the built-in one: it is listed once, under
+            // the translated name, and the file's own name stays the key (and the saved name)
+            let label = id
+                .and_then(builtin_key)
+                .and_then(|k| builtin.iter().find(|(key, _, _)| *key == k))
+                .map_or_else(|| name.clone(), |(_, l, _)| l.to_string());
+            if out.iter().any(|e| e.label == label) {
+                continue;
+            }
+            out.push(StyleEntry { key: format!("book:{name}"), label, fmt: f.clone() });
         }
         for (key, label, apply) in util::cell_styles() {
             if out.iter().any(|e| e.label == label) {
@@ -402,4 +417,31 @@ impl Calc {
         );
         (div().child(el).into_any_element(), w)
     }
+}
+
+/// The key of the built-in style of an `ECMA-376` 18.8.7 `builtinId` that the program has
+fn builtin_key(id: u32) -> Option<&'static str> {
+    Some(match id {
+        0 => "cs_normal",
+        4 => "cs_currency",
+        5 => "cs_percent",
+        10 => "cs_note",
+        11 => "cs_warning",
+        15 => "cs_title",
+        16 => "cs_heading_1",
+        17 => "cs_heading_2",
+        18 => "cs_heading_3",
+        19 => "cs_heading_4",
+        20 => "cs_input",
+        21 => "cs_output",
+        22 => "cs_calculation",
+        23 => "cs_check_cell",
+        24 => "cs_linked_cell",
+        25 => "cs_total",
+        26 => "cs_good",
+        27 => "cs_bad",
+        28 => "cs_neutral",
+        53 => "cs_explanatory",
+        _ => return None,
+    })
 }
