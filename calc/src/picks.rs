@@ -652,8 +652,8 @@ impl Calc {
                         .find(|t| t.name == name)
                         .map(|t| (t.a, t.b));
                     if let Some((a, b)) = hit {
-                        self.anchor = Some(a);
-                        self.cursor = b;
+                        self.anchor = Some(b);
+                        self.cursor = a;
                         self.sync_input();
                         self.status = ui::t!("moved_table_rename_delete").into();
                     }
@@ -691,11 +691,8 @@ impl Calc {
                         let a = it.next().and_then(Pos::parse);
                         let b = it.next().and_then(Pos::parse);
                         if let Some(a) = a {
-                            self.anchor = b.map(|_| a);
-                            self.cursor = b.unwrap_or(a);
-                            if b.is_some() {
-                                self.anchor = Some(a);
-                            }
+                            self.anchor = b;
+                            self.cursor = a;
                             self.sync_input();
                             self.status = ui::tf!("moved_2", name, range).into();
                         } else {
@@ -1001,8 +998,8 @@ impl Calc {
                 };
                 if v == "go_there" {
                     let (a, b) = rule.range;
-                    self.anchor = Some(a);
-                    self.cursor = b;
+                    self.anchor = Some(b);
+                    self.cursor = a;
                     self.sync_input();
                     self.status = ui::tf!("jumped", a.a1(), b.a1()).into();
                 } else {
@@ -2593,8 +2590,8 @@ impl Calc {
         let up = t.to_uppercase();
         let jump = |this: &mut Self, a: Pos, b: Option<Pos>| {
             this.commit();
-            this.cursor = b.unwrap_or(a);
-            this.anchor = b.is_some().then_some(a);
+            this.cursor = a;
+            this.anchor = b;
             this.sync_input();
             this.follow();
         };

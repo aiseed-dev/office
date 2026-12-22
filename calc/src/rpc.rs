@@ -126,13 +126,8 @@ impl Host for Calc {
     }
 
     fn selection(&self) -> Option<(usize, Pos, Pos)> {
-        let a = self.anchor.unwrap_or(self.cursor);
-        let c = self.cursor;
-        Some((
-            self.active,
-            Pos::new(a.row.min(c.row), a.col.min(c.col)),
-            Pos::new(a.row.max(c.row), a.col.max(c.col)),
-        ))
+        let (a, b) = self.sel_rect();
+        Some((self.active, a, b))
     }
 
     fn select(&mut self, si: usize, a: Pos, b: Pos) -> Result<(), String> {

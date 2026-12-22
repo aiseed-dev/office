@@ -290,8 +290,8 @@ impl Calc {
         recalc_book(&mut self.book, self.active);
         self.dirty = true;
         // 埋めた所までが選択になる(本家と同じ — 続けてもう一度引ける)
-        self.anchor = Some(a);
-        self.cursor = to;
+        self.anchor = Some(to);
+        self.cursor = a;
         self.sync_input();
         let _ = n;
         let dst = if to.row > b.row {
@@ -480,8 +480,8 @@ impl Calc {
             }
         }
         if (r0, c0) != (r1, c1) {
-            self.anchor = Some(Pos::new(r0, c0));
-            self.cursor = Pos::new(r1, c1);
+            self.anchor = Some(Pos::new(r1, c1));
+            self.cursor = Pos::new(r0, c0);
             self.sync_input();
         }
     }

@@ -34,6 +34,12 @@ impl Calc {
     }
 
     pub(crate) fn sel_rect(&self) -> (Pos, Pos) {
+        if let Some((lo, hi, an)) = self.sel_box {
+            let c = self.cursor;
+            if self.anchor == an && (lo.row..=hi.row).contains(&c.row) && (lo.col..=hi.col).contains(&c.col) {
+                return (lo, hi);
+            }
+        }
         let a = self.anchor.unwrap_or(self.cursor);
         let c = self.cursor;
         (Pos::new(a.row.min(c.row), a.col.min(c.col)),
@@ -56,18 +62,62 @@ impl Calc {
         self.cursor = b;
     }
 
-    /// Shift+矢印。起点を置いてから動く
-    pub(crate) fn extend(&mut self, dr: i32, dc: i32) {
-        if self.anchor.is_none() {
-            self.anchor = Some(self.cursor);
-        }
+    /// More than one cell is selected
+    pub(crate) fn sel_is_range(&self) -> bool {
+        let (a, b) = self.sel_rect();
+        self.anchor.is_some() && a != b
+    }
+
+    /// Enter and Tab in a range: the active cell moves to the next (or previous) cell of the
+    /// range, down the columns for Enter and along the rows for Tab, and wraps round at the end.
+    /// The range stays selected (Euro-Office).
+    pub(crate) fn select_step(&mut self, forward: bool, horizontal: bool) {
         if !self.commit() {
             return;
         }
-        let r = (self.cursor.row as i32 + dr).max(0) as u32;
-        let c = (self.cursor.col as i32 + dc).max(0) as u32;
-        self.cursor = Pos::new(r.min(LAST_ROW), c.min(LAST_COL));
+        let (a, b) = self.sel_rect();
+        let cur = self.active_cell();
+        let (nr, nc) = ((b.row - a.row) as u64 + 1, (b.col - a.col) as u64 + 1);
+        let (r, c) = ((cur.row.clamp(a.row, b.row) - a.row) as u64, (cur.col.clamp(a.col, b.col) - a.col) as u64);
+        let total = nr * nc;
+        let idx = if horizontal { r * nc + c } else { c * nr + r };
+        let idx = if forward { (idx + 1) % total } else { (idx + total - 1) % total };
+        let (r, c) = if horizontal { (idx / nc, idx % nc) } else { (idx % nr, idx / nr) };
+        let at = Pos::new(a.row + r as u32, a.col + c as u32);
+        self.sel_box = Some((a, b, self.anchor));
+        self.cursor = at;
         self.follow();
+        self.sync_input();
+    }
+
+    /// True while the selection is whole columns or whole rows or the whole sheet (kept with
+    /// the anchor on the last row or column)
+    pub(crate) fn whole_line_selected(&self) -> bool {
+        self.anchor.is_some_and(|a| a.row == LAST_ROW || a.col == LAST_COL)
+    }
+
+    /// Shift+arrow. The active cell (the cursor) stays; the far corner of the range moves.
+    pub(crate) fn extend(&mut self, dr: i32, dc: i32) {
+        if !self.commit() {
+            return;
+        }
+        if self.whole_line_selected() {
+            let r = (self.cursor.row as i32 + dr).max(0) as u32;
+            let c = (self.cursor.col as i32 + dc).max(0) as u32;
+            self.cursor = Pos::new(r.min(LAST_ROW), c.min(LAST_COL));
+            self.follow();
+            self.sync_input();
+            return;
+        }
+        // After Enter or Tab moved the active cell inside the range, the range is kept by the
+        // corner opposite to the active cell
+        let far = self.anchor.unwrap_or(self.cursor);
+        let r = (far.row as i32 + dr).max(0) as u32;
+        let c = (far.col as i32 + dc).max(0) as u32;
+        let far = Pos::new(r.min(LAST_ROW), c.min(LAST_COL));
+        self.sel_box = None;
+        self.anchor = Some(far);
+        self.follow_pos(far);
         let (a, b) = self.sel_rect();
         self.status = format!("{}:{}", a.a1(), b.a1()).into();
         self.sync_input();
@@ -100,26 +150,31 @@ impl Calc {
     /// 固定や分割の帯があるときは、その分だけ動ける場所が狭くなります。
     /// 帯の中にカーソルが見えているなら、何も動かしません
     pub(crate) fn follow(&mut self) {
+        self.follow_pos(self.cursor);
+    }
+
+    /// The same for a cell that is not the cursor: the far end of a range being extended
+    pub(crate) fn follow_pos(&mut self, at: Pos) {
         let top = self.top_band();
         let left = self.left_band();
         let in_band =
             |band: Option<(u32, u32)>, v: u32| band.is_some_and(|(f, s)| f > 0 && (s..s + f).contains(&v));
         let nr = self.rows_snug().saturating_sub(top.map_or(0, |(f, _)| f)).max(1);
         let nc = self.cols_snug().saturating_sub(left.map_or(0, |(f, _)| f)).max(1);
-        if !in_band(top, self.cursor.row) {
-            if self.cursor.row < self.view.row {
-                self.view.row = self.cursor.row;
+        if !in_band(top, at.row) {
+            if at.row < self.view.row {
+                self.view.row = at.row;
             }
-            if self.cursor.row >= self.view.row + nr {
-                self.view.row = self.cursor.row + 1 - nr;
+            if at.row >= self.view.row + nr {
+                self.view.row = at.row + 1 - nr;
             }
         }
-        if !in_band(left, self.cursor.col) {
-            if self.cursor.col < self.view.col {
-                self.view.col = self.cursor.col;
+        if !in_band(left, at.col) {
+            if at.col < self.view.col {
+                self.view.col = at.col;
             }
-            if self.cursor.col >= self.view.col + nc {
-                self.view.col = self.cursor.col + 1 - nc;
+            if at.col >= self.view.col + nc {
+                self.view.col = at.col + 1 - nc;
             }
         }
     }
@@ -708,11 +763,13 @@ impl Calc {
     /// 下向きコピーに上書きされて消える(発注者 2026-08-14 に報告された
     /// 「最後の行に入らない」の正体)
     pub(crate) fn edit_at_origin(&mut self) {
-        if let Some(a) = self.anchor {
-            // A whole column or row: the first cell of it, not the far end (row 10000)
-            let origin = self.whole_line_origin().unwrap_or(a);
+        // A whole column or row: the first cell of it goes under the cursor, and the selection
+        // stays as it is (the box keeps its rectangle). Any other range has its active cell
+        // under the cursor already.
+        if let Some(origin) = self.whole_line_origin() {
             if origin != self.cursor {
-                self.anchor = Some(self.cursor);
+                let (lo, hi) = self.sel_rect();
+                self.sel_box = Some((lo, hi, self.anchor));
                 self.cursor = origin;
                 self.follow();
             }
@@ -853,6 +910,11 @@ impl Calc {
     /// 見つからなければ**使っている範囲の端**で止まる(本家は表の最果て
     /// = 1048576 行目まで飛ぶが、そこへ置き去りにする方が驚きが大きい)
     pub(crate) fn data_edge(&self, dr: i32, dc: i32) -> Pos {
+        self.data_edge_from(self.cursor, dr, dc)
+    }
+
+    /// `data_edge` from any cell (Ctrl+Shift+arrow starts at the far end of the range)
+    pub(crate) fn data_edge_from(&self, from: Pos, dr: i32, dc: i32) -> Pos {
         // A large table is asked directly, so a walk down a million rows builds nothing
         let data = self.sheet().data.as_deref();
         let has = |p: Pos| match data {
@@ -865,7 +927,7 @@ impl Calc {
             let (r, c) = (p.row as i64 + dr as i64, p.col as i64 + dc as i64);
             (r >= 0 && c >= 0 && r <= maxr && c <= maxc).then(|| Pos::new(r as u32, c as u32))
         };
-        let mut cur = self.cursor;
+        let mut cur = from;
         let Some(next) = step(cur) else { return cur };
         cur = next;
         if has(next) {
@@ -894,15 +956,20 @@ impl Calc {
             cx.notify();
             return;
         }
-        if extend {
-            if self.anchor.is_none() {
-                self.anchor = Some(self.cursor);
-            }
+        if extend && !self.whole_line_selected() {
+            // The active cell stays; the far corner goes to the edge of the data
+            let far = self.anchor.unwrap_or(self.cursor);
+            self.sel_box = None;
+            let to = self.data_edge_from(far, dr, dc);
+            self.anchor = Some(to);
+            self.follow_pos(to);
         } else {
-            self.anchor = None;
+            if !extend {
+                self.anchor = None;
+            }
+            self.cursor = self.data_edge(dr, dc);
+            self.follow();
         }
-        self.cursor = self.data_edge(dr, dc);
-        self.follow();
         self.sync_input();
         if extend {
             let (a, b) = self.sel_rect();
@@ -1175,7 +1242,9 @@ impl Calc {
             let n = if last { self.input.text().len() } else { 0 };
             self.input.move_to(n, true);
         } else {
-            let row = self.cursor.row;
+            // The far corner of the range moves (the active cell stays)
+            let far = self.anchor.unwrap_or(self.cursor);
+            let row = far.row;
             let to = if last {
                 self.sheet()
                     .cells
@@ -1183,11 +1252,11 @@ impl Calc {
                     .filter(|(p, c)| p.row == row && (c.formula.is_some() || !c.value.is_empty()))
                     .map(|(p, _)| p.col)
                     .max()
-                    .unwrap_or(self.cursor.col)
+                    .unwrap_or(far.col)
             } else {
                 0
             };
-            self.extend(0, to as i32 - self.cursor.col as i32);
+            self.extend(0, to as i32 - far.col as i32);
         }
         cx.notify();
     }
@@ -1283,6 +1352,8 @@ impl Calc {
             if !a.eds.is_empty() {
                 a.focus = (a.focus + 1) % a.eds.len();
             }
+        } else if self.sel_is_range() {
+            self.select_step(true, true);
         } else {
             let start = self
                 .last_tab
@@ -1316,6 +1387,8 @@ impl Calc {
             if !a.eds.is_empty() {
                 a.focus = (a.focus + a.eds.len() - 1) % a.eds.len();
             }
+        } else if self.sel_is_range() {
+            self.select_step(false, true);
         } else {
             self.move_cursor(0, -1);
         }
@@ -1656,6 +1729,9 @@ impl Calc {
                 .and_then(|sp| sp.text.clone())
                 .unwrap_or_default();
             self.prompt = Some(("shape-text", Editor::new(&cur)));
+        } else if self.sel_is_range() {
+            self.last_tab = None;
+            self.select_step(!self.enter_up, false);
         } else if self.enter_up {
             self.last_tab = None;
             self.move_cursor(-1, 0);
@@ -1754,9 +1830,9 @@ impl Calc {
                 self.status = ui::t!("sheet_empty").into();
             } else {
                 self.commit();
-                self.anchor = Some(Pos::new(0, 0));
-                self.cursor = Pos::new(rows - 1, cols.saturating_sub(1));
-                self.status = ui::tf!("a1_selected", self.cursor.a1()).into();
+                self.anchor = Some(Pos::new(rows - 1, cols.saturating_sub(1)));
+                self.cursor = Pos::new(0, 0);
+                self.status = ui::tf!("a1_selected", self.anchor.unwrap_or(self.cursor).a1()).into();
                 self.sync_input();
             }
         }
@@ -1948,7 +2024,7 @@ impl Calc {
     /// cell (the first of the selection) decides, and the whole selection gets the opposite of it.
     /// A selection with mixed cells ends up all alike after one press.
     pub(crate) fn fmt_toggle(&mut self, get: impl Fn(&CellFormat) -> bool, set: impl Fn(&mut CellFormat, bool)) {
-        let at = self.anchor.unwrap_or(self.cursor);
+        let at = self.active_cell();
         let now = self.sheet().get(at).map(|c| get(&c.fmt)).unwrap_or(false);
         self.fmt(|f| set(f, !now));
     }
@@ -2094,7 +2170,7 @@ impl Calc {
     /// the selection) and is given to the whole selection (Euro-Office, `changeDigNum`). A General
     /// cell is first turned into the format that shows what General shows (0.256 into `0.000`).
     pub(crate) fn decimals(&mut self, d: i32) {
-        let active = self.anchor.unwrap_or(self.cursor);
+        let active = self.active_cell();
         let cell = self.sheet().get(active);
         let code = cell
             .and_then(|c| c.fmt.number_format.clone())

@@ -99,6 +99,8 @@ pub use part::{PartEvents, PartOptions};
 mod tests;
 #[cfg(test)]
 mod sweep_tests;
+#[cfg(test)]
+mod select_tests;
 
 /// 重複の削除の下ごしらえ((列, 見出し, 使うか) の並び, 見出しの行があるか)。
 type DedupPrep = (Vec<(u32, String, bool)>, bool);
@@ -164,8 +166,14 @@ pub struct Calc {
     book: Book,
     active: usize,
     cursor: Pos,
-    /// 範囲選択の起点(Shift+矢印/クリックで伸ばす)。無ければ1セル
+    /// The far corner of a range selection; the cursor is the active cell, the first one
+    /// selected (Euro-Office). None: one cell. A selection of whole columns or rows is
+    /// kept as (last row or column, 0) .. (0, ...) and its active cell is `whole_line_origin`.
     anchor: Option<Pos>,
+    /// The rectangle of a selection whose active cell moved inside it (Enter, Tab): (first,
+    /// last, the `anchor` it belongs to). Valid only while the anchor is the same and the
+    /// cursor is inside it, so any other change of the selection ends it.
+    sel_box: Option<(Pos, Pos, Option<Pos>)>,
     /// ドラッグ選択の始点(マウスの左を押した位置。離すと終わる)
     drag: Option<Pos>,
     /// 見出しの境界を掴んだドラッグ(列幅・行高)。セル選択の drag とは別

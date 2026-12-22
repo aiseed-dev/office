@@ -2506,7 +2506,7 @@ impl Render for Calc {
                 // 範囲は下地に緑を**混ぜて**見せる(塗りは透けて残る)。
                 // 色を抜くのは**起点のセル**(最初に選んだ方)— ドラッグで
                 // 動くのは反対側の角なので、抜けが動き回らない(Excel の作法)
-                let origin = self.anchor.unwrap_or(self.cursor);
+                let origin = self.active_cell();
                 if in_range && p != origin {
                     d = d.bg(tint(base, 0.20));
                 }
@@ -4177,7 +4177,7 @@ impl Render for Calc {
                     let (sa, sb) = self.sel_rect();
                     sa.row <= a.row && b.row <= sb.row && sa.col <= a.col && b.col <= sb.col
                 };
-                if sel_on && Some(a) != Some(self.anchor.unwrap_or(self.cursor)) {
+                if sel_on && Some(a) != Some(self.active_cell()) {
                     base = tint(base, 0.20);
                 }
                 // The merged area takes its top-left cell's fill, gradients and

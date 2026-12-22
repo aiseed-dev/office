@@ -4373,10 +4373,10 @@ pub(crate) mod menu_run_tests {
             this.sync_input(); // 実機ではカーソル移動が必ず呼ぶ
             this.run_cmd("selectall", cx);
             let (rows, cols) = this.sheet().extent();
-            assert_eq!(this.anchor, Some(Pos::parse("A1").unwrap()), "起点が A1 でない");
+            assert_eq!(this.cursor, Pos::parse("A1").unwrap(), "起点が A1 でない");
             assert_eq!(
-                this.cursor,
-                Pos::new(rows - 1, cols - 1),
+                this.anchor,
+                Some(Pos::new(rows - 1, cols - 1)),
                 "使われている範囲の端まで選べていない"
             );
         });
@@ -7723,9 +7723,9 @@ mod combo_tests {
             for r in 0..5 {
                 this.book.sheets[0].set(Pos::new(r, 0), book::Cell::input("2"));
             }
-            // A1 から下へ選ぶ(cursor は下端 A5 に居る — extend と同じ形)
-            this.anchor = Some(Pos::new(0, 0));
-            this.cursor = Pos::new(4, 0);
+            // Selected from A1 down: the cursor is the first cell A1, the anchor the far end A5
+            this.anchor = Some(Pos::new(4, 0));
+            this.cursor = Pos::new(0, 0);
             this.sync_input();
             // 「1」を打ち始める(view.rs の打ち始めの処理と同じ道)
             this.input = Editor::new("");
@@ -9503,17 +9503,17 @@ mod manual_promises_tests {
             this.cursor = Pos::new(2, 2);
             this.anchor = None;
             this.select_row_edge(true, cx);
-            assert_eq!((this.anchor, this.cursor), (Some(Pos::new(2, 2)), Pos::new(2, 4)), "Shift+End");
+            assert_eq!((this.anchor, this.cursor), (Some(Pos::new(2, 4)), Pos::new(2, 2)), "Shift+End");
             this.select_row_edge(false, cx);
-            assert_eq!((this.anchor, this.cursor), (Some(Pos::new(2, 2)), Pos::new(2, 0)), "Shift+Home");
+            assert_eq!((this.anchor, this.cursor), (Some(Pos::new(2, 0)), Pos::new(2, 2)), "Shift+Home");
             let page = (this.rows_snug() as i32 - 1).max(1) as u32;
             this.cursor = Pos::new(2, 2);
             this.anchor = None;
             this.sync_input();
             this.select_page(true, cx);
-            assert_eq!((this.anchor, this.cursor), (Some(Pos::new(2, 2)), Pos::new(2 + page, 2)), "Shift+PageDown");
+            assert_eq!((this.anchor, this.cursor), (Some(Pos::new(2 + page, 2)), Pos::new(2, 2)), "Shift+PageDown");
             this.select_page(false, cx);
-            assert_eq!(this.cursor, Pos::new(2, 2), "Shift+PageUp");
+            assert_eq!((this.anchor, this.cursor), (Some(Pos::new(2, 2)), Pos::new(2, 2)), "Shift+PageUp");
             // A cell being edited: the text, not the grid
             this.anchor = None;
             this.cursor = Pos::new(2, 4);

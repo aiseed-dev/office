@@ -350,6 +350,7 @@ impl Calc {
             active: 0,
             cursor: Pos::new(0, 0),
             anchor: None,
+            sel_box: None,
             drag: None,
             size_drag: None,
             head_drag: None,
@@ -2005,7 +2006,7 @@ impl Calc {
                 }
                 if shift {
                     // いまの選択の起点の列から伸ばす
-                    let a = self.anchor.map(|p| p.col).unwrap_or(self.cursor.col);
+                    let a = if self.whole_line_selected() { self.anchor.map_or(self.cursor.col, |p| p.col) } else { self.cursor.col };
                     self.select_cols(a, c);
                 } else {
                     self.select_cols(c, c);
@@ -2020,7 +2021,7 @@ impl Calc {
                     return;
                 }
                 if shift {
-                    let a = self.anchor.map(|p| p.row).unwrap_or(self.cursor.row);
+                    let a = if self.whole_line_selected() { self.anchor.map_or(self.cursor.row, |p| p.row) } else { self.cursor.row };
                     self.select_rows(a, r);
                 } else {
                     self.select_rows(r, r);
@@ -2036,10 +2037,10 @@ impl Calc {
             }
             let (rows, cols) = self.sheet().extent();
             if rows > 0 {
-                self.anchor = Some(Pos::new(0, 0));
-                self.cursor = Pos::new(rows - 1, cols.saturating_sub(1));
+                self.anchor = Some(Pos::new(rows - 1, cols.saturating_sub(1)));
+                self.cursor = Pos::new(0, 0);
                 self.sync_input();
-                self.status = ui::tf!("a1_selected", self.cursor.a1()).into();
+                self.status = ui::tf!("a1_selected", self.anchor.unwrap_or(self.cursor).a1()).into();
             }
             return;
         }
@@ -2107,8 +2108,8 @@ impl Calc {
                     let a = it.next().and_then(Pos::parse);
                     let b = it.next().and_then(Pos::parse);
                     if let Some(a) = a {
-                        self.anchor = b.map(|_| a);
-                        self.cursor = b.unwrap_or(a);
+                        self.anchor = b;
+                        self.cursor = a;
                         self.sync_input();
                         self.status = ui::tf!("jumped_link_target", loc).into();
                     } else {
@@ -2169,15 +2170,17 @@ impl Calc {
             return;
         }
         if shift {
-            // いまのセルから伸ばす
-            if self.anchor.is_none() {
-                self.anchor = Some(self.cursor);
+            // Shift+click extends from the active cell: it stays, the far corner goes to the click
+            if let Some(origin) = self.whole_line_origin() {
+                self.cursor = origin;
             }
+            self.sel_box = None;
+            self.anchor = Some(p);
         } else {
             self.anchor = None;
             self.drag = Some(p);
+            self.cursor = p;
         }
-        self.cursor = p;
         self.sync_input();
         // ダブルクリックはその場で編集(次の打鍵が追記になる — Excel の作法)
         if clicks >= 2 {
@@ -2275,11 +2278,13 @@ impl Calc {
         }
         let Some(start) = self.drag else { return };
         let Some(p) = self.cell_at(x, y) else { return };
-        if self.cursor == p {
+        if self.anchor.unwrap_or(self.cursor) == p {
             return;
         }
-        self.cursor = p;
-        self.anchor = if p == start { None } else { Some(start) };
+        // The first cell stays the active one (the cursor); the far corner follows the mouse
+        self.cursor = start;
+        self.sel_box = None;
+        self.anchor = if p == start { None } else { Some(p) };
         if self.anchor.is_some() {
             let (a, b) = self.sel_rect();
             self.status = format!("{}:{}", a.a1(), b.a1()).into();

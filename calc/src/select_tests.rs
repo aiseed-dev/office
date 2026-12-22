@@ -1,0 +1,85 @@
+//! The active cell of a selection (Euro-Office): the first cell of a drag, of Shift+arrow and of
+//! a whole column or row selection. Enter and Tab move it inside the selection.
+
+use crate::*;
+
+fn p(a1: &str) -> Pos {
+    Pos::parse(a1).unwrap()
+}
+
+#[gpui::test]
+fn a_drag_keeps_the_first_cell_active(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        for (a1, t) in [("A1", "one"), ("B2", "two")] {
+            this.book.sheets[0].set(p(a1), book::Cell::input(t));
+        }
+        this.sync_input();
+        let x = |this: &Calc, col: u32| this.head_w() + this.col_x(col) + this.col_px(col) / 2.0;
+        let y = |this: &Calc, row: u32| this.head_h() + (0..row).map(|r| this.row_px(r)).sum::<f32>() + this.row_px(row) / 2.0;
+        let (x0, y0, x1, y1) = (x(this, 0), y(this, 0), x(this, 1), y(this, 1));
+        this.mouse_down_at(x0, y0, false, false, 1);
+        this.mouse_drag_at(x1, y1);
+        this.mouse_up();
+        assert_eq!(this.sel_rect(), (p("A1"), p("B2")));
+        assert_eq!(this.active_cell(), p("A1"));
+        assert_eq!(this.cursor, p("A1"), "the name box, the formula bar and the format buttons read the cursor");
+        assert_eq!(this.input.text(), "one");
+    });
+}
+
+#[gpui::test]
+fn shift_arrows_keep_the_first_cell_active_and_move_the_far_end(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        this.cursor = p("C3");
+        this.extend(1, 0);
+        this.extend(0, 1);
+        assert_eq!(this.sel_rect(), (p("C3"), p("D4")));
+        assert_eq!(this.active_cell(), p("C3"));
+        this.extend(-1, 0);
+        this.extend(-1, 0);
+        // The far end passed the first cell: the rectangle follows it
+        assert_eq!(this.sel_rect(), (p("C2"), p("D3")));
+        assert_eq!(this.active_cell(), p("C3"));
+    });
+}
+
+#[gpui::test]
+fn enter_and_tab_walk_through_the_selection_and_keep_it(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        this.cursor = p("B2");
+        this.extend(1, 1); // B2:C3, active B2
+        this.select_step(true, false); // Enter
+        assert_eq!(this.active_cell(), p("B3"));
+        assert_eq!(this.sel_rect(), (p("B2"), p("C3")));
+        this.select_step(true, false);
+        assert_eq!(this.active_cell(), p("C2"), "after the end of a column the next column starts");
+        this.select_step(true, false);
+        this.select_step(true, false);
+        assert_eq!(this.active_cell(), p("B2"), "after the last cell it wraps to the first");
+        this.select_step(true, true); // Tab
+        assert_eq!(this.active_cell(), p("C2"));
+        this.select_step(true, true);
+        assert_eq!(this.active_cell(), p("B3"));
+        this.select_step(false, true); // Shift+Tab
+        assert_eq!(this.active_cell(), p("C2"));
+        assert_eq!(this.sel_rect(), (p("B2"), p("C3")));
+        // Typing goes to the active cell
+        this.input = Editor::new("x");
+        assert!(this.commit());
+        assert_eq!(this.sheet().get(p("C2")).unwrap().value.display(), "x");
+    });
+}
+
+#[gpui::test]
+fn typing_into_a_whole_column_goes_to_its_first_row_and_keeps_the_selection(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        this.select_cols(2, 2);
+        this.edit_at_origin();
+        assert_eq!(this.cursor, p("C1"));
+        assert_eq!(this.sel_rect(), (Pos::new(0, 2), Pos::new(crate::util::LAST_ROW, 2)));
+    });
+}
