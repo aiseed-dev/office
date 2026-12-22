@@ -1333,8 +1333,36 @@ impl Writer {
             cx.notify();
             return;
         }
+        // Euro-Office (Document.js, key Tab): Tab moves the paragraph only at its start when it is
+        // in a list, or has text and no tab stops; anywhere else it types a tab character
+        if self.tab_types_a_tab() {
+            self.checkpoint(true);
+            self.editor().insert("\t");
+            self.on_edited();
+            cx.notify();
+            return;
+        }
         self.para(|p| p.indent = (p.indent + 1).min(8));
         cx.notify();
+    }
+
+    /// Whether Tab types a tab character at the caret (the body, no table cell): a selection that
+    /// reaches into another paragraph moves the paragraphs; so does a caret (or the start of a
+    /// selection) at the start of a list item or of a paragraph that has text and no tab stops
+    fn tab_types_a_tab(&self) -> bool {
+        if self.target != Target::Body || !self.keys_go_to_body() || self.view_only {
+            return false;
+        }
+        let sel = self.ed.selection();
+        let (pi, b0) = self.cursor_para();
+        let Some(p) = self.doc.paragraphs().nth(pi) else { return false };
+        let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+        if sel.end > b0 + len {
+            return false;
+        }
+        let at_start = sel.start == b0;
+        let moves = at_start && (p.list != typeset::ListKind::None || (len > 0 && p.tab_stops.is_empty()));
+        !moves
     }
     pub(crate) fn a_shift_tab(&mut self, _: &ui::ShiftTab, _: &mut Window, cx: &mut Context<Self>) {
         if self.macro_dlg.is_some() {
@@ -1349,6 +1377,14 @@ impl Writer {
             return;
         }
         if self.cell_step(false) {
+            cx.notify();
+            return;
+        }
+        // The same rule as Tab: Euro-Office types a tab character here as well
+        if self.tab_types_a_tab() {
+            self.checkpoint(true);
+            self.editor().insert("\t");
+            self.on_edited();
             cx.notify();
             return;
         }

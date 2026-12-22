@@ -56,6 +56,30 @@ fn tab_in_the_link_dialog_goes_to_the_next_box_and_enter_is_ok(cx: &mut gpui::Te
     });
 }
 
+/// Tab in the text of a paragraph types a tab character, as Euro-Office does; at the start of a
+/// paragraph that has text it moves the paragraph, and so does it in a list
+#[gpui::test]
+fn tab_in_the_middle_of_a_paragraph_types_a_tab(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, "one garden gate");
+        this.ed.move_to(4, false);
+        this.a_tab(&ui::Tab, window, cx);
+        assert_eq!(this.doc.body_text(), "one \tgarden gate");
+        assert_eq!(this.doc.paragraphs().next().map(|p| p.indent), Some(0), "the paragraph is not moved");
+        // At the start of a paragraph with text Tab moves the paragraph
+        this.ed.move_to(0, false);
+        this.acted = false;
+        this.a_tab(&ui::Tab, window, cx);
+        assert_eq!(this.doc.paragraphs().next().map(|p| p.indent), Some(1));
+        assert_eq!(this.doc.body_text(), "one \tgarden gate");
+        // An empty paragraph gets a tab character
+        fresh(this, "");
+        this.a_tab(&ui::Tab, window, cx);
+        assert_eq!(this.doc.body_text(), "\t");
+    });
+}
+
 fn para(t: &str) -> typeset::Paragraph {
     typeset::Paragraph {
         runs: vec![typeset::Run { text: t.into(), size_pt: Some(10.0), font: None, fmt: Default::default() }],
