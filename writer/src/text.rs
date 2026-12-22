@@ -780,6 +780,9 @@ impl Writer {
             return;
         }
         if key == "column" {
+            if self.adoc_cannot_hold() {
+                return;
+            }
             self.checkpoint(false); // column break
             self.column_break_at_caret();
             self.status = ui::t!("break_column").into();

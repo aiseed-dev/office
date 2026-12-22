@@ -1070,7 +1070,9 @@ impl Writer {
             // ページ番号・ページ数。開いているパネル(無ければフッター)の
             // カーソル位置に印を入れる
             "pagenum" | "numpages" => {
-                if self.hf_edit.is_none() {
+                if self.hf_edit.is_none() && self.adoc_cannot_hold() {
+                    // (nothing is put in)
+                } else if self.hf_edit.is_none() {
                     // Euro-Office: the field goes in at the caret (the page is numbered
                     // there, by the page that holds the line)
                     let (mark, what) = if id == "pagenum" {
@@ -1963,6 +1965,9 @@ impl Writer {
     /// それを注へ移し、注の中身を空にします。欄で打った文が注になります
     pub(crate) fn footnote_at_cursor(&mut self) {
         self.checkpoint(false); // 脚注(印と文で1手)
+        // With a selection the mark stands after it, and the selected text stays (as in Word)
+        let end = self.ed.selection().end;
+        self.ed.move_to(end, false);
         let at = self.ed.cursor();
         let before = self.ed.text().to_string();
         self.ed.insert("※");

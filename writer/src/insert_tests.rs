@@ -661,3 +661,163 @@ fn a_column_break_splits_the_paragraph_is_one_undo_and_is_saved_as_w_br_column(c
         assert!(!this.doc.paragraphs().any(|p| p.column_break_before));
     });
 }
+
+/// Writes one saved file per insert command, to be opened in Euro-Office by hand:
+/// `EO_OUT=<folder> cargo test -p writer --lib -- --ignored make_files_for_euro_office`
+#[gpui::test]
+#[ignore]
+fn make_files_for_euro_office(cx: &mut gpui::TestAppContext) {
+    let out = std::path::PathBuf::from(std::env::var("EO_OUT").expect("EO_OUT"));
+    std::fs::create_dir_all(&out).unwrap();
+    let (win, w) = setup(cx);
+    let pic = out.join("pic.png");
+    std::fs::write(&pic, PNG_1X1).unwrap();
+    with(&win, &w, cx, |this, window, cx| {
+        let text = "first paragraph of the text\nsecond paragraph of the text\nthird paragraph of the text";
+        let save = |this: &mut Writer, name: &str| {
+            let p = out.join(name);
+            let mut buf = Vec::new();
+            ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+            std::fs::write(&p, buf).unwrap();
+        };
+        // table at the caret
+        fresh(this, text);
+        this.ed.move_to(10, false);
+        this.insert_table_at_caret(2, 3);
+        save(this, "table.docx");
+        // picture at the caret (40 x 30 mm)
+        fresh(this, text);
+        this.ed.move_to(10, false);
+        this.insert_image_sized(&pic, None, Some((40.0, 30.0)), true);
+        save(this, "picture.docx");
+        // the section breaks
+        fresh(this, text);
+        this.ed.move_to(10, false);
+        this.insert_break("section-cont");
+        this.ed.move_to(40, false);
+        this.insert_break("section-even");
+        this.ed.move_to(70, false);
+        this.insert_break("section");
+        save(this, "sections.docx");
+        // page setup: landscape, narrow margins, two columns
+        fresh(this, text);
+        this.choose_list("pageorient", "landscape", cx);
+        this.choose_list("pagemargins", "narrow", cx);
+        this.choose_list("columns", "2", cx);
+        save(this, "pagesetup.docx");
+        // column break
+        fresh(this, text);
+        this.choose_list("columns", "2", cx);
+        this.ed.move_to(30, false);
+        this.insert_break("column");
+        save(this, "columnbreak.docx");
+        // page break and blank page
+        fresh(this, text);
+        this.ed.move_to(10, false);
+        this.insert_break("page");
+        this.ed.move_to(5, false);
+        this.blank_page_at_caret();
+        save(this, "pagebreaks.docx");
+        // two footnotes, one of them after an undone one
+        let fp = out.join("footnotes.docx");
+        let mut buf = Vec::new();
+        ooxml::write(&Document::plain("one garden gate and a second line"), std::io::Cursor::new(&mut buf)).unwrap();
+        std::fs::write(&fp, &buf).unwrap();
+        this.open(fp.clone());
+        for (a, b, t) in [(4usize, 10usize, "first note"), (15, 19, "second note")] {
+            this.ed.move_to(a, false);
+            this.ed.move_to(b, true);
+            this.footnote_at_cursor();
+            let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
+            this.footnote_write(&id, t);
+            this.fl_job = None;
+            this.save_to_now(fp.clone());
+        }
+        this.undo(&ui::Undo, window, cx);
+        this.undo(&ui::Undo, window, cx);
+        this.ed.move_to(0, false);
+        this.ed.move_to(3, true);
+        this.footnote_at_cursor();
+        let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
+        this.footnote_write(&id, "third note");
+        this.fl_job = None;
+        this.save_to_now(fp.clone());
+    });
+}
+
+#[gpui::test]
+fn a_footnote_with_a_selection_keeps_the_selected_text_and_stands_after_it(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, _cx| {
+        fresh(this, "one garden gate");
+        this.ed.move_to(4, false);
+        this.ed.move_to(10, true); // "garden"
+        this.footnote_at_cursor();
+        let text = this.ed.text().to_string();
+        assert!(text.starts_with("one garden") && text.ends_with(" gate"), "{text:?}");
+        assert_eq!(this.doc.footnotes.len(), 1);
+    });
+}
+
+/// What each insert does to an .adoc and an .md file: prints the saved files
+/// (`cargo test -p writer --lib -- --ignored --nocapture probe_inserts_in_adoc_and_md`)
+#[gpui::test]
+#[ignore]
+fn probe_inserts_in_adoc_and_md(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-probe-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pic = dir.join("pic.png");
+    std::fs::write(&pic, PNG_1X1).unwrap();
+    for (ext, src) in [("adoc", "= Title\n\nfirst paragraph here.\n\nsecond paragraph here.\n"), ("md", "# Title\n\nfirst paragraph here.\n\nsecond paragraph here.\n")] {
+        for what in ["table", "textbox", "picture", "pagenum", "numpages", "page", "column", "section", "blankpage", "footnote", "equation"] {
+            let path = dir.join(format!("{what}.{ext}"));
+            std::fs::write(&path, src).unwrap();
+            let pic = pic.clone();
+            with(&win, &w, cx, |this, _window, cx| {
+                this.open(path.clone());
+                this.ed.move_to(src.find("first").unwrap() + 5, false);
+                match what {
+                    "table" => this.insert_table_at_caret(2, 2),
+                    "textbox" => this.run_cmd("instext", cx),
+                    "picture" => this.insert_image_sized(&pic, None, Some((20.0, 10.0)), true),
+                    "pagenum" => this.run_cmd("pagenum", cx),
+                    "numpages" => this.run_cmd("numpages", cx),
+                    "page" => this.insert_break("page"),
+                    "column" => this.insert_break("column"),
+                    "section" => this.insert_break("section"),
+                    "blankpage" => this.run_cmd("blankpage", cx),
+                    "footnote" => { this.footnote_at_cursor(); this.fl_job = None; }
+                    _ => {}
+                }
+                let status = this.status.to_string();
+                this.save_to_now(path.clone());
+                let got = std::fs::read_to_string(&path).unwrap_or_default();
+                eprintln!("=== {what}.{ext}  [{status}]\n{got}");
+            });
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[gpui::test]
+fn an_adoc_refuses_what_it_cannot_save_and_loses_nothing(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-adoc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("a.adoc");
+    let src = "= Title\n\nfirst paragraph here.\n\nsecond paragraph here.\n";
+    std::fs::write(&path, src).unwrap();
+    with(&win, &w, cx, |this, _window, cx| {
+        this.open(path.clone());
+        this.ed.move_to(src.find("first").unwrap() + 5, false);
+        this.run_cmd("pagenum", cx);
+        this.run_cmd("numpages", cx);
+        this.insert_break("column");
+        assert_eq!(this.status.to_string(), ui::t!("code_view_not_here"));
+        this.save_to_now(path.clone());
+    });
+    // opened and saved without a change: the file is the same
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), src);
+    let _ = std::fs::remove_dir_all(&dir);
+}

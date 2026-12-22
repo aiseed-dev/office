@@ -22,6 +22,16 @@ impl Writer {
 
     /// The selection is dropped and the caret goes to its start (a block that is put in does
     /// not replace the selected text)
+    /// Whether the document is an .adoc, which cannot hold a page number field, a column break or
+    /// a picture put in at the caret (they would be lost at saving): the status says so
+    pub(crate) fn adoc_cannot_hold(&mut self) -> bool {
+        let adoc = self.path.as_ref().and_then(|p| p.extension()).and_then(|e| e.to_str()).is_some_and(crate::doc::is_native_ext);
+        if adoc {
+            self.status = ui::t!("code_view_not_here").into();
+        }
+        adoc
+    }
+
     fn caret_to_selection_start(&mut self) {
         let s = self.ed.selection();
         self.ed.move_to(s.start, false);

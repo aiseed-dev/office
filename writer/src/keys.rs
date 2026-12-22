@@ -528,6 +528,9 @@ impl Writer {
             self.status = self.protection_message().into();
             return;
         }
+        if self.adoc_cannot_hold() {
+            return;
+        }
         match std::fs::read(path) {
             Ok(bytes) => {
                 let is_svg = path
