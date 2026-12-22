@@ -2564,9 +2564,17 @@ fn draw_sheet(
             // 大きさと下げ幅は仕様書にありません。LibreOffice の既定
             // (大きさ 58%・下げ 8%)に合わせます
             // (help「Font Position」と tdf#80194 の直し)
+            // **Superscript** (`vertAlign="superscript"`, ECMA-376 18.4.14) has the same size
+            // and is raised by 33% of the full size (`DFLT_ESC_SUPER`, include/editeng/
+            // escapementitem.hxx), as the runs of a cell are on the screen
+            // (`RunPosition::size_and_rise`)
             let sagaru = if cell.fmt.subscript {
                 pt *= 0.58;
                 pt * 25.4 / 72.0 * 0.08
+            } else if cell.fmt.superscript {
+                let rise = pt * 25.4 / 72.0 * 0.33;
+                pt *= 0.58;
+                -rise
             } else {
                 0.0
             };
