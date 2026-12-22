@@ -1,6 +1,6 @@
-//! The format painter: the button copies the character format at the caret (and, when a whole
-//! paragraph is selected, the paragraph's format too), and the next selection made with the
-//! mouse or the keyboard takes it. Pressing the button twice quickly keeps the painter on for
+//! The format painter: the button copies the character format at the caret and the format of its
+//! paragraph, and the next selection made with the mouse or the keyboard takes it. A single click
+//! in the text gives it to the word there and to the paragraph, as in Euro-Office. Pressing the button twice quickly keeps the painter on for
 //! several uses. Esc or pressing the button again drops it.
 
 use crate::*;
@@ -11,7 +11,7 @@ pub(crate) struct Painter {
     fmt: typeset::CharFormat,
     size: Option<f32>,
     font: Option<String>,
-    /// The paragraph the format was copied from, when a whole paragraph was the source
+    /// The paragraph the format was copied from
     para: Option<typeset::Paragraph>,
     /// Where the copy was taken: that selection itself is not a target
     from: std::ops::Range<usize>,
@@ -35,12 +35,9 @@ impl Writer {
         }
         let sel = self.ed.selection();
         let text = self.ed.text();
-        // A whole paragraph is selected: its start and end are at line breaks of the text
-        let whole = self.target == Target::Body
-            && sel.start < sel.end
-            && (sel.start == 0 || text.as_bytes().get(sel.start - 1) == Some(&b'\n'))
-            && (sel.end >= text.len() || text.as_bytes().get(sel.end) == Some(&b'\n'));
-        let para = if whole { self.rp_para() } else { None };
+        let _ = text;
+        // The paragraph's format goes along always (sdkjs `Document_Format_Copy` takes both)
+        let para = self.rp_para();
         let mut fmt = self.doc.char_format_at(sel.clone());
         // What belongs to the place and not to the look stays where it is
         fmt.field = None;
@@ -63,7 +60,7 @@ impl Writer {
 
     /// Gives the copied format to the selection and puts the painter away
     pub(crate) fn painter_apply(&mut self) {
-        if !self.ed.has_selection() || self.target != Target::Body {
+        if self.target != Target::Body {
             return;
         }
         let Some(p) = self.painter.clone() else { return };
@@ -71,31 +68,39 @@ impl Writer {
         if self.ed.selection() == p.from {
             return;
         }
+        // A click without a selection takes the word at the caret and its paragraph
+        let sel = if self.ed.has_selection() {
+            self.ed.selection()
+        } else {
+            let at = self.ed.selection().start;
+            crate::fmtscope::eo_word(&self.ed.text(), at).unwrap_or(at..at)
+        };
         if !p.sticky {
             self.painter = None;
         }
         self.acted = false;
         self.checkpoint(false);
-        let sel = self.ed.selection();
         self.doc.set_body_text(self.ed.text());
-        let fmt = p.fmt.clone();
-        self.doc.apply_char_format(sel.clone(), move |f| {
-            let mut n = fmt.clone();
-            n.field = f.field.take();
-            n.merge = f.merge.take();
-            n.ruby = f.ruby.take();
-            n.footnote = f.footnote.take();
-            n.sdt = f.sdt.take();
-            n.sdt_raw = f.sdt_raw.take();
-            n.link = f.link.take();
-            *f = n;
-        });
-        match p.size {
-            Some(pt) => self.doc.apply_size(sel.clone(), move |_| pt),
-            None => self.doc.set_size(sel.clone(), None),
-        }
-        if let Some(font) = p.font {
-            self.doc.apply_font(sel.clone(), Some(font));
+        if !sel.is_empty() {
+            let fmt = p.fmt.clone();
+            self.doc.apply_char_format(sel.clone(), move |f| {
+                let mut n = fmt.clone();
+                n.field = f.field.take();
+                n.merge = f.merge.take();
+                n.ruby = f.ruby.take();
+                n.footnote = f.footnote.take();
+                n.sdt = f.sdt.take();
+                n.sdt_raw = f.sdt_raw.take();
+                n.link = f.link.take();
+                *f = n;
+            });
+            match p.size {
+                Some(pt) => self.doc.apply_size(sel.clone(), move |_| pt),
+                None => self.doc.set_size(sel.clone(), None),
+            }
+            if let Some(font) = p.font {
+                self.doc.apply_font(sel.clone(), Some(font));
+            }
         }
         if let Some(src) = p.para {
             self.doc.apply_para(sel, move |q| {
@@ -194,6 +199,35 @@ mod tests {
             }
             assert_eq!(this.doc.paragraphs().nth(1).unwrap().align, typeset::Align::Center);
             assert_eq!(this.doc.paragraphs().nth(2).unwrap().align, typeset::Align::Center);
+        });
+    }
+
+    /// The paragraph format goes along from any caret, and one click on a word gives the format to
+    /// that word and its paragraph
+    #[gpui::test]
+    fn one_click_applies_the_copied_character_and_paragraph_format(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            this.native = false;
+            this.ed = Editor::new("one two\nthree four");
+            this.relayout();
+            // the first paragraph: centred, the word "two" bold
+            this.ed.move_to(5, false);
+            this.run_cmd("align-center", cx);
+            this.ed.move_to(4, false);
+            this.ed.move_to(7, true);
+            this.run_cmd("bold", cx);
+            // copy with the caret inside "two" only
+            this.ed.move_to(5, false);
+            this.run_cmd("copystyle", cx);
+            assert!(this.painter.as_ref().unwrap().para.is_some(), "the paragraph format is copied without a selection");
+            // one click on "four": no selection
+            this.ed.move_to(15, false);
+            this.painter_apply();
+            assert!(this.painter.is_none());
+            assert!(this.doc.char_format_at(14..18).bold, "the word took the bold");
+            assert!(!this.doc.char_format_at(8..13).bold, "the rest of the paragraph did not");
+            assert_eq!(this.doc.paragraphs().nth(1).unwrap().align, typeset::Align::Center, "the paragraph took the alignment");
         });
     }
 }

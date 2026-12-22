@@ -2267,13 +2267,15 @@ impl gpui::Element for InputSink {
                     cx.notify();
                 }
                 w.drag_select = false;
+                let in_text = std::mem::take(&mut w.text_press);
                 // The format painter takes the selection the mouse just made
-                if w.painter.is_some() && w.ed.has_selection() {
+                // (a click in the text without a selection takes it too)
+                if w.painter.is_some() && (w.ed.has_selection() || in_text) {
                     w.painter_apply();
                     cx.notify();
                 }
                 // The highlight pen paints the selection the mouse just made
-                if std::mem::take(&mut w.text_press) && w.pen.is_some() && w.ed.has_selection() {
+                if in_text && w.pen.is_some() && w.ed.has_selection() {
                     w.pen_apply();
                     cx.notify();
                 }
