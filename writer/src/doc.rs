@@ -237,6 +237,7 @@ impl Writer {
             image_cache: Default::default(),
             yosomono: Vec::new(),
             page_flat: None,
+            page_nums: None,
             flat_pagination: None,
             page_src: None,
             lay_cache: None,
@@ -1188,6 +1189,7 @@ impl Writer {
                 self.font_name = SharedString::from(l.family);
                 // The pages are made from the sheet before it is stacked
                 self.page_flat = Some(l.sheet.clone());
+                self.page_nums = None;
                 self.laid_page = l.page;
                 self.page = l.sheet;
             }
@@ -1593,8 +1595,18 @@ impl Writer {
         };
         let mut lap = paper::timing::Lap::new("refresh_hf");
         let pushed_paper = paper::Paper::from_page(&pushed);
+        // The page number fields of the body are worked out again on every pagination
+        if let Some((n, saved)) = self.page_nums.take() {
+            if n == self.page.lines.len() {
+                paper::restore_page_numbers(&mut self.page, saved);
+            }
+        }
         let pn = paper::paginate_full(&self.page, pushed_paper);
         lap.mark("paginate");
+        let saved = paper::put_page_numbers(&self.doc, &mut self.page, &pn, self.pg.page_fmt);
+        if !saved.is_empty() {
+            self.page_nums = Some((self.page.lines.len(), saved));
+        }
         // **頁ごとのヘッダー・フッターは、紙と同じ関数から受け取ります。**
         // 折る前の紙面で引きます(折った後は頁の数え方が変わるため)
         let hf: Vec<(Vec<typeset::Line>, Vec<typeset::Line>)> = {

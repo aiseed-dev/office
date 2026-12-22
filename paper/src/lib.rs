@@ -2941,6 +2941,31 @@ mod hf_tests {
 }
 
 #[cfg(test)]
+mod body_page_number_tests {
+    use super::*;
+
+    /// A `PAGE` field in the body prints the number of the page that holds its line, and
+    /// `NUMPAGES` the number of pages (print and PDF take the pages from `doc_pages`)
+    #[test]
+    fn a_page_field_in_the_body_prints_its_page() {
+        let line = format!("{}行{}", typeset::PAGE_MARK, typeset::PAGES_MARK);
+        let text = vec![line; 100].join("\n");
+        let d = typeset::Document::plain(&text);
+        let got = doc_pages(&d, None).unwrap();
+        let pages = got.leaves.len();
+        assert!(pages >= 3, "{pages}");
+        let pn = paginate_full(&got.sheet, got.paper);
+        let mut seen = std::collections::BTreeSet::new();
+        for (i, l) in got.sheet.lines.iter().enumerate() {
+            let t: String = l.cells.iter().map(|c| c.ch).collect();
+            assert_eq!(t, format!("{}行{}", pn.pages[i], pages), "{t:?}");
+            seen.insert(pn.pages[i]);
+        }
+        assert_eq!(seen.len(), pages);
+    }
+}
+
+#[cfg(test)]
 mod break_tests {
     use typeset::{font, layout, Block, Document, Frame, Metrics};
 
@@ -3382,6 +3407,8 @@ fn leaves_of(
         }
     };
     lap.mark("paginate");
+    // The page number and the page count fields of the body
+    put_page_numbers(d, sheet, pn, page.page_fmt);
     anchored_pictures_pg(d, sheet, page, pn);
     let mut shapes = d.shapes.clone();
     shapes.extend(foreign_shapes_pg(d, sheet, page, pn));
@@ -3565,6 +3592,65 @@ fn bookmark_page_labels(
             Some((name, printed.get(k.saturating_sub(1)).cloned().unwrap_or_else(|| k.to_string())))
         })
         .collect()
+}
+
+/// **The page number and the number of pages in the body** (a `PAGE` or `NUMPAGES` field, ECMA-376
+/// 17.16.5.43 and 17.16.5.39), put into the lines of the sheet: each mark is replaced by the
+/// characters of the number that its page prints (in the format of the page's section). The
+/// characters after the mark on the line move aside by the difference in width.
+///
+/// Returns the lines as they were, to be put back with [`restore_page_numbers`] before the
+/// numbers are worked out again (the pages may have changed)
+pub fn put_page_numbers(
+    doc: &typeset::Document,
+    sheet: &mut typeset::Sheet,
+    pn: &Pagination,
+    default_fmt: typeset::NoteNumFmt,
+) -> Vec<(usize, typeset::Cells)> {
+    let is_mark = |c: &typeset::Cell| c.ch == typeset::PAGE_MARK || c.ch == typeset::PAGES_MARK;
+    if !sheet.lines.iter().any(|l| l.cells.iter().any(is_mark)) {
+        return Vec::new();
+    }
+    let total = pn.offsets.len().max(1);
+    let printed = page_numbers(doc, &sheet.num_sects, &pn.starts, total, default_fmt);
+    let mut saved = Vec::new();
+    for (i, line) in sheet.lines.iter_mut().enumerate() {
+        if !line.cells.iter().any(is_mark) {
+            continue;
+        }
+        let k = pn.pages.get(i).copied().unwrap_or(1).saturating_sub(1);
+        let (num, fmt) = printed.get(k).copied().unwrap_or((k + 1, default_fmt));
+        saved.push((i, line.cells.clone()));
+        let mut out: Vec<typeset::Cell> = Vec::new();
+        let mut shift = 0.0f32;
+        for c in line.cells.clone().into_vec() {
+            if !is_mark(&c) {
+                let mut c = c;
+                c.x_mm += shift;
+                out.push(c);
+                continue;
+            }
+            let text = if c.ch == typeset::PAGE_MARK { fmt.label(num) } else { total.to_string() };
+            let digit_mm = c.size_pt * 0.5 * 25.4 / 72.0;
+            let mut x = c.x_mm + shift;
+            for d in text.chars() {
+                out.push(typeset::Cell { ch: d, x_mm: x, w_mm: digit_mm, ..c.clone() });
+                x += digit_mm;
+            }
+            shift += text.chars().count() as f32 * digit_mm - c.w_mm;
+        }
+        line.cells = out.into();
+    }
+    saved
+}
+
+/// Put the lines back as [`put_page_numbers`] found them
+pub fn restore_page_numbers(sheet: &mut typeset::Sheet, saved: Vec<(usize, typeset::Cells)>) {
+    for (i, cells) in saved {
+        if let Some(l) = sheet.lines.get_mut(i) {
+            l.cells = cells;
+        }
+    }
 }
 
 /// **The number each sheet prints, and its format** (`w:pgNumType`,

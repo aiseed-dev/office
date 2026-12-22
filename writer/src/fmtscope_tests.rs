@@ -1134,6 +1134,7 @@ fn the_page_number_put_in_the_footer_panel_can_be_undone_after_the_panel_is_clos
     w.update(cx, |this, cx| {
         this.set_doc(typeset::Document::plain("body"));
         let footer_text = |t: &Writer| typeset::paras_text(&t.doc.footer.paragraphs);
+        this.open_hf(true);
         this.run_cmd("pagenum", cx);
         assert!(footer_text(this).contains(typeset::PAGE_MARK), "the mark is in the footer");
         this.hf_edit = None; // the panel is closed

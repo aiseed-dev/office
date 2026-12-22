@@ -595,3 +595,42 @@ fn a_typed_header_is_drawn_at_once_and_after_closing_and_one_undo_takes_it_back(
         assert!(header_drawn(this).contains("Head"));
     });
 }
+
+fn body_text_of_lines(this: &Writer) -> Vec<String> {
+    this.page.lines.iter().filter(|l| l.from_body).map(|l| l.cells.iter().map(|c| c.ch).collect()).collect()
+}
+
+#[gpui::test]
+fn page_number_and_count_at_the_caret_show_the_number_of_their_page(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        let text = (0..70).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+        this.set_doc(Document::plain(&text));
+        this.lay();
+        this.ed.move_to(0, false);
+        this.run_cmd("pagenum", cx);
+        // a field at the caret, in the body and not in the footer
+        assert!(typeset::paras_text(&this.doc.footer.paragraphs).is_empty());
+        assert!(this.doc.paragraphs().next().unwrap().runs.iter().any(|r| r.text.contains(typeset::PAGE_MARK)));
+        let last = this.ed.text().len();
+        this.ed.move_to(last, false);
+        this.run_cmd("numpages", cx);
+        this.lay();
+        let lines = body_text_of_lines(this);
+        let pages = this.page_offsets.len();
+        assert!(pages >= 2, "{pages}");
+        assert!(lines[0].starts_with("1line 0"), "{:?}", lines[0]);
+        assert!(lines.last().unwrap().ends_with(&format!("line 69{pages}")), "{:?}", lines.last());
+        // the next layout of the same pages works the numbers out again, not on the numbers
+        this.refresh_hf();
+        assert!(body_text_of_lines(this)[0].starts_with("1line 0"));
+        // saved to docx, it is a field
+        let mut buf = Vec::new();
+        ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+        let z = zip::ZipArchive::new(std::io::Cursor::new(buf)).unwrap();
+        let mut z = z;
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+        assert!(xml.contains(" PAGE ") && xml.contains(" NUMPAGES "), "{xml}");
+    });
+}

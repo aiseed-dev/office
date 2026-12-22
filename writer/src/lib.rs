@@ -309,6 +309,9 @@ pub struct Writer {
     /// The sheet as laid out, before `refresh_hf` stacks the pages for the
     /// screen; the last layout's copy goes into `page_src`
     page_flat: Option<typeset::Sheet>,
+    /// The lines of `page` as they were before the page number fields of the body were worked
+    /// out (and how many lines the sheet had): put back when the numbers are worked out again
+    page_nums: Option<(usize, Vec<(usize, typeset::Cells)>)>,
     /// What `refresh_hf` paginated (the paper and the pagination of the unfolded sheet), for the pages made from that sheet
     flat_pagination: Option<(paper::Paper, std::sync::Arc<paper::Pagination>)>,
     /// What the screen's page pictures and the PDF are made from, kept by the

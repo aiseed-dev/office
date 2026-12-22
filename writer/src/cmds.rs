@@ -1071,9 +1071,18 @@ impl Writer {
             // カーソル位置に印を入れる
             "pagenum" | "numpages" => {
                 if self.hf_edit.is_none() {
-                    self.open_hf(true);
-                }
-                if self.hf_edit.is_some() {
+                    // Euro-Office: the field goes in at the caret (the page is numbered
+                    // there, by the page that holds the line)
+                    let (mark, what) = if id == "pagenum" {
+                        (typeset::PAGE_MARK, ui::t!("page_number"))
+                    } else {
+                        (typeset::PAGES_MARK, ui::t!("page_count"))
+                    };
+                    self.checkpoint(false);
+                    self.ed.insert(&mark.to_string());
+                    self.on_edited();
+                    self.status = ui::tf!("inserted_becomes_field_docx", what).into();
+                } else {
                     let (mark, what) = if id == "pagenum" {
                         (typeset::PAGE_MARK, ui::t!("page_number"))
                     } else {
