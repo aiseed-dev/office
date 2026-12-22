@@ -1603,6 +1603,11 @@ pub struct ParaFlags {
     /// `w:textAlignment` (17.3.1.39): where the characters of a line sit vertically when they differ
     /// in size. Held and written back
     pub text_align: Option<TextAlign>,
+    /// The paragraph was read from a file, and `w:outlineLvl` (17.3.1.20) stood in its own
+    /// `w:pPr`. A heading read from a file without it gets the level from its style, and the
+    /// save writes none (what the paragraph says is what comes back)
+    pub from_file: bool,
+    pub outline_own: bool,
 }
 
 /// The values of `w:textAlignment` (17.18.91)
@@ -1653,6 +1658,8 @@ impl ParaFlags {
             suppress_hyphens: self.suppress_hyphens.or(under.suppress_hyphens),
             suppress_line_numbers: self.suppress_line_numbers.or(under.suppress_line_numbers),
             text_align: self.text_align.or(under.text_align),
+            from_file: self.from_file,
+            outline_own: self.outline_own,
         }
     }
 

@@ -105,6 +105,8 @@ fn flags_in(body: &str) -> typeset::ParaFlags {
         adjust_right_ind: None,
         suppress_hyphens: None,
         suppress_line_numbers: None,
+        from_file: false,
+        outline_own: false,
         text_align: None,
     }
 }
@@ -128,6 +130,7 @@ fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut typeset::ParaFlags, 
             b"adjustRightInd" => flags.adjust_right_ind = Some(on(e)),
             b"suppressAutoHyphens" => flags.suppress_hyphens = Some(on(e)),
             b"suppressLineNumbers" => flags.suppress_line_numbers = Some(on(e)),
+            b"outlineLvl" => flags.outline_own = true,
             b"textAlignment" => flags.text_align = attr(e, "val").and_then(|v| typeset::TextAlign::from_docx(&v)),
             _ => {}
         }
@@ -6357,7 +6360,7 @@ pub(super) fn parse_document_rels_num(
                                 no_grid,
                                 auto_space_de: auto_space_de.take(),
                                 auto_space_dn: auto_space_dn.take(),
-                                flags: std::mem::take(&mut pflags),
+                                flags: { let mut f = std::mem::take(&mut pflags); f.from_file = true; f },
                                 ind_itta, ind_chars: ind_chars.take(), tabs_itta: false, tab_clears: std::mem::take(&mut tab_clears), frame_pr: frame_pr.take(), cnf_style: cnf_style.take(), border_itta: false,
                                 space_before_pt,
                                 space_after_pt,

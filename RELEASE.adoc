@@ -1054,3 +1054,5 @@ The gaps listed for 0.9.0 were not checked again one by one for this release.
 * new tools compare our pages with Word's, Excel's and LibreOffice's PDFs letter
   by letter and as pictures, and make text-wrap samples in Word and LibreOffice
 * the Markdown reader is now part of the engine
+* In the editor, the lines of the text of a shape are measured with the letter widths of the face each run is drawn in (regular, bold, italic, and the face that has a Japanese letter), so the caret, the selection and the next run no longer stand off after bold text.
+* In the editor, a paragraph that was not changed is saved as it was read: a heading that takes its level from its style gets no `w:outlineLvl`, and a run without properties gets no empty `w:rPr`.

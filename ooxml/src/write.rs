@@ -1370,6 +1370,16 @@ fn field_mark_xml(
 /// **The run properties of a run** (`w:rPr`). One function for the runs of the text and
 /// for the runs that carry a field mark
 pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
+    // A run that has no property gets no `w:rPr` (17.3.2.28): what the run says is what is written
+    let mut tmp = Writer::new(Cursor::new(Vec::new()));
+    write_rpr_inner(&mut tmp, run);
+    let bytes = tmp.into_inner().into_inner();
+    if bytes != b"<w:rPr></w:rPr>" && bytes != b"<w:rPr/>" {
+        let _ = w.get_mut().write_all(&bytes);
+    }
+}
+
+fn write_rpr_inner(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     w.write_event(Event::Start(BS::new("w:rPr"))).unwrap();
     // The run properties kept as written (`rpr_raw`) go in the order of CT_RPr (17.3.2.28): each
@@ -2385,7 +2395,9 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             }
             // 見出しの階層。スタイル定義(styles.xml)が無い文書でも
             // 見出しとして扱われるように、outlineLvl も付けておく
-            if let ParaStyle::Heading(n) = p.style {
+            // (a heading read from a file gets its level from the style unless the paragraph had
+            // its own `w:outlineLvl`, 17.3.1.20)
+            if let (ParaStyle::Heading(n), true) = (p.style, !p.flags.from_file || p.flags.outline_own) {
                 let mut ol = BS::new("w:outlineLvl");
                 ol.push_attribute(("w:val", (n - 1).to_string().as_str()));
                 w.write_event(Event::Empty(ol)).unwrap();

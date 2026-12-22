@@ -6726,3 +6726,44 @@ mod comment_order_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod untouched_paragraph_tests {
+    use std::io::{Cursor, Read};
+
+    fn saved_body(src: &[u8]) -> String {
+        let (doc, _) = crate::read(Cursor::new(src)).unwrap();
+        let mut out = Cursor::new(Vec::new());
+        crate::write_with(&doc, Some(Cursor::new(src)), &mut out).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(out.into_inner())).unwrap();
+        let mut s = String::new();
+        z.by_name("word/document.xml").unwrap().read_to_string(&mut s).unwrap();
+        s
+    }
+
+    /// A paragraph that was not edited comes back as it was read (17.3.1.26 `w:pPr`,
+    /// 17.3.1.20 `w:outlineLvl`, 17.3.2.28 `w:rPr`): a heading whose level comes from its style
+    /// gets no `w:outlineLvl`, and a run without properties gets no empty `w:rPr`
+    #[test]
+    fn a_paragraph_that_was_not_edited_is_written_as_it_was_read() {
+        let body = r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p><w:p><w:r><w:t>plain</w:t></w:r></w:p>"#;
+        let styles = r#"<w:styles xmlns:w="x"><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>"#;
+        let src = {
+            use std::io::Write;
+            let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            let o: zip::write::FileOptions<'_, ()> = Default::default();
+            let mut put = |n: &str, d: &[u8]| {
+                zip.start_file(n, o).unwrap();
+                zip.write_all(d).unwrap();
+            };
+            put("[Content_Types].xml", br#"<Types xmlns="ct"><Default Extension="xml" ContentType="application/xml"/></Types>"#);
+            put("_rels/.rels", br#"<Relationships xmlns="r"/>"#);
+            put("word/document.xml", format!(r#"<w:document xmlns:w="x"><w:body>{body}</w:body></w:document>"#).as_bytes());
+            put("word/styles.xml", styles.as_bytes());
+            zip.finish().unwrap().into_inner()
+        };
+        let out = saved_body(&src);
+        assert!(!out.contains("<w:outlineLvl"), "outlineLvl was added");
+        assert!(!out.contains("<w:rPr></w:rPr>") && !out.contains("<w:rPr/>"), "empty rPr was added");
+    }
+}
