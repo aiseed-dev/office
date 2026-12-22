@@ -1491,6 +1491,9 @@ pub struct Paragraph {
     /// (2026-08-18。`----` の塊に空行が入っていました)。
     /// docx の [`Paragraph::anchors`] と同じ「理解はしないが捨てない」
     pub raw_adoc: Option<String>,
+    /// The bytes of this paragraph as the docx had them, while the model is still what they
+    /// made ([`crate::verbatim`]); a save writes them again
+    pub src: Option<crate::verbatim::SrcXml>,
 }
 
 impl Paragraph {
@@ -2816,6 +2819,8 @@ pub struct Table {
     /// (`w:bookmarkStart` and `w:bookmarkEnd` as children of `w:tbl` and
     /// `w:tr`, ECMA-376 17.13.6)
     pub marks: Vec<TableMark>,
+    /// The bytes of this table as the docx had them ([`crate::verbatim`])
+    pub src: Option<crate::verbatim::SrcXml>,
 }
 
 impl Table {

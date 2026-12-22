@@ -1128,6 +1128,8 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             rep.note("マクロ(VBA。実行しない。保存でも書かない)");
         }
     }
+    // The paragraphs and tables that a save may write again as they were are taken as they are now
+    typeset::verbatim::seal(&mut doc.blocks);
     // **読みでは run を繋ぎません**(2026-09-01)。原文の分かれ目は
     // 原文の情報です。繋ぐのは編集の側([`typeset::Document::heal_runs`])。
     Ok((doc, rep))
@@ -1136,6 +1138,8 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
 /// 組み立て中の表。表は入れ子になりうるのでスタックで持つ。
 #[derive(Default)]
 pub(super) struct TblBuild {
+    /// Where the `w:tbl` begins in the part
+    src_start: usize,
     rows: Vec<Vec<Cellbox>>,
     row: Vec<Cellbox>,
     cell: Vec<Paragraph>,
@@ -3897,6 +3901,33 @@ pub(super) fn parse_document_num(
 }
 
 /// 関係と、箇条書きの印の表([`num_markers`])つき。ここが本体です
+/// The bytes of a `w:p` or a `w:tbl` that a save may write again as they were
+/// ([`typeset::verbatim`]). Not kept when the element holds something that the save numbers or
+/// decides again for the whole package: bookmarks, comments, notes and tracked changes.
+/// Also not kept when the start and the end the reader saw are not one element.
+fn verbatim_src(xml: &str, from: usize, to: usize, tag: &str, pkg: u64) -> Option<typeset::SrcXml> {
+    let raw = xml.get(from..to)?;
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    if !raw.starts_with(&open) || !raw.ends_with(&close) {
+        return None;
+    }
+    let opens = raw.match_indices(&open).filter(|(i, _)| matches!(raw.as_bytes().get(i + open.len()), Some(b' ' | b'>' | b'\n' | b'\r' | b'\t'))).count();
+    if opens != raw.matches(&close).count() {
+        return None;
+    }
+    const RENUMBERED: &[&str] = &[
+        "<w:bookmarkStart", "<w:bookmarkEnd", "<w:commentRange", "<w:commentReference",
+        "<w:footnoteReference", "<w:endnoteReference", "<w:footnoteRef", "<w:endnoteRef", "<w:ins ", "<w:ins>",
+        "<w:del ", "<w:del>", "<w:moveFrom", "<w:moveTo", "<w:moveFromRangeStart", "PrChange", "<w:cellIns", "<w:cellDel",
+        "<w:cellMerge", "<w:numberingChange", "<w:customXml",
+    ];
+    if RENUMBERED.iter().any(|t| raw.contains(t)) {
+        return None;
+    }
+    Some(typeset::SrcXml { raw: raw.into(), pkg, fp: 0 })
+}
+
 pub(super) fn parse_document_rels_num(
     xml: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
@@ -3916,6 +3947,9 @@ pub(super) fn parse_document_rels_num(
     let mut doc = Document::default();
     let mut rep = Report::default();
     let mut stack: Vec<TblBuild> = Vec::new();
+    // Where the `w:p` being read begins, and the hash of the part ([`verbatim_src`])
+    let mut p_src_start: Option<usize> = None;
+    let pkg = typeset::verbatim::hash_of(xml);
 
     let mut para: Option<Vec<Run>> = None;
     // 行の頭と尻の空の格子(w:trPr の gridBefore / gridAfter)
@@ -4227,6 +4261,7 @@ pub(super) fn parse_document_rels_num(
                             cell_tate = false;
                         }
                         let mut nb = TblBuild::default();
+                        nb.src_start = start_pos;
                         nb.marks.extend(pending_marks.drain(..).map(|mark| typeset::TableMark {
                             at: typeset::TableAt::Before,
                             mark,
@@ -4279,7 +4314,7 @@ pub(super) fn parse_document_rels_num(
                         cell_span = 0;
                         cell_vmerge = VMerge::None;
                     },
-                    b"p" => { para = Some(Vec::new()); para_fields.clear(); size_pt = None; font = None; mark_pt = None; mark_font = None;
+                    b"p" => { p_src_start = Some(start_pos); para = Some(Vec::new()); para_fields.clear(); size_pt = None; font = None; mark_pt = None; mark_font = None;
                               // **The faces a run names are the run's own.**
                               // `w:pPr/w:rPr/w:rFonts` describes the
                               // paragraph mark (ECMA-376 17.3.1.29), so it
@@ -6334,7 +6369,7 @@ pub(super) fn parse_document_rels_num(
                             }
                             br_kara = false;
                             fr.paragraph_closed();
-                            let mut p = Paragraph { toc: fr.toc_paragraph(runs.iter().any(|r| !r.text.trim().is_empty())), fields: std::mem::take(&mut para_fields), rev: std::mem::take(&mut para_rev), align, raw_adoc: None, list_text: list_text.take(), list_fmt: list_fmt.take(),
+                            let mut p = Paragraph { src: p_src_start.take().and_then(|a| verbatim_src(xml, a, last_pos, "w:p", pkg)), toc: fr.toc_paragraph(runs.iter().any(|r| !r.text.trim().is_empty())), fields: std::mem::take(&mut para_fields), rev: std::mem::take(&mut para_rev), align, raw_adoc: None, list_text: list_text.take(), list_fmt: list_fmt.take(),
                                             anchors: std::mem::take(&mut anchors), anchor_offs: std::mem::take(&mut anchor_offs),
                                 sect: para_sect.take(),
                                 images: std::mem::take(&mut images),
@@ -6453,6 +6488,8 @@ pub(super) fn parse_document_rels_num(
                                     cap.extend(p.runs);
                                     p.runs = cap;
                                     p.dropcap = true;
+                                    // (two paragraphs of the file are one here)
+                                    p.src = None;
                                 }
                                 // The controls this paragraph starts have a paragraph now
                                 for o in &p.sdt_open {
@@ -6580,7 +6617,7 @@ pub(super) fn parse_document_rels_num(
                     },
                     b"tbl" => {
                         if let Some(b) = stack.pop() {
-                            let tb = Table {
+                            let tb = Table { src: verbatim_src(xml, b.src_start, last_pos, "w:tbl", pkg),
                                 rows: b.rows,
                                 external: None,
                                 // **docx の既定は「引かない」です。** 表も

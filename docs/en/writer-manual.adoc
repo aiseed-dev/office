@@ -605,6 +605,8 @@ An `.adoc` or an `.md` saved again keeps the address as it was written. A docx, 
 A `.docx` opens with its pages shown as they print, and you can edit it right away. A Python macro can edit a docx too.
 To open docx files to be looked at only, write `docx_view_only = "1"` in `~/.config/aiseed-office/settings.toml`. Then typing, the buttons that edit, and saving are refused, and no caret is shown; scrolling, zooming, finding, copying and the PDF still work.
 
+When you save a `.docx` back into its own file, a paragraph or a table that you did not edit is written byte for byte as the file had it (the order of attributes, empty elements and `w:val="false"` stay), also when other paragraphs were added, deleted or edited, and also for the paragraphs of a text box and of its copy for older readers (`mc:Fallback`) that you did not edit. A paragraph that holds a bookmark, a comment, a note or a tracked change is written from what the program holds. A paragraph pasted from another file is written the same way.
+
 A `.docm` or `.dotm` opens the same way. The VBA project is never run. When you save, it is kept as it was only if the extension is `.docm`, `.dotm`, `.xlsm` or `.xltm`. A save as `.docx` or `.xlsx` does not write it, and the status line says so. Ctrl+S keeps the extension you opened, so the VBA stays. The Basic and Python of an odt or ods are still not written.
 
 An `.xlsx`, `.xlsm` or `.xls` opens on the spreadsheet screen, and you can edit it right away (the calc manual).

@@ -388,6 +388,40 @@ fn edited_content(c: &str, lines: &[String]) -> String {
     out
 }
 
+/// The content of the copy for older readers (`mc:Fallback`) after an edit of the drawing's
+/// content: only the paragraphs whose text matches a paragraph that the edit changed are
+/// replaced by the changed paragraph; every other paragraph of the copy stays as the file had it
+/// (the copy often holds less than the drawing: no table, no formatting). `None` when the
+/// edit added or took away paragraphs, or a changed paragraph has no match in the copy; the
+/// caller then gives the copy the new content of the drawing
+fn edited_copy(old: &str, new: &str, copy: &str) -> Option<String> {
+    let (so, sn, sc) = (paragraph_spans(old), paragraph_spans(new), paragraph_spans(copy));
+    if so.len() != sn.len() {
+        return None;
+    }
+    let mut taken = vec![false; sc.len()];
+    let mut edits: Vec<(Range<usize>, String)> = Vec::new();
+    for (a, b) in so.iter().zip(&sn) {
+        if old[a.clone()] == new[b.clone()] {
+            continue;
+        }
+        let line = para_line(&old[a.clone()]);
+        let j = (0..sc.len()).find(|j| !taken[*j] && para_line(&copy[sc[*j].clone()]) == line)?;
+        taken[j] = true;
+        // a change of the text keeps the markup of the copy's paragraph; a change of the look gives
+        // the copy the paragraph of the drawing
+        let now = para_line(&new[b.clone()]);
+        let put = if now != line { rewrite_para(&copy[sc[j].clone()], &now) } else { new[b.clone()].to_string() };
+        edits.push((sc[j].clone(), put));
+    }
+    edits.sort_by(|x, y| y.0.start.cmp(&x.0.start));
+    let mut out = copy.to_string();
+    for (r, t) in edits {
+        out.replace_range(r, &t);
+    }
+    Some(out)
+}
+
 /// The anchor with the lines of its text box made `lines`, in the drawing and in the copy for
 /// older readers. `None` when the anchor has no text box
 pub fn edited_text_box(a: &str, lines: &[String]) -> Option<String> {
@@ -397,7 +431,8 @@ pub fn edited_text_box(a: &str, lines: &[String]) -> Option<String> {
     // the copy first (it stands behind), so the first range stays where it is
     if let Some(f) = out[r.end..].find("<mc:Fallback>").map(|k| k + r.end) {
         if let Some(fr) = content_range(&out, f) {
-            out.replace_range(fr, &new);
+            let copy = edited_copy(&a[r.clone()], &new, &out[fr.clone()]).unwrap_or_else(|| new.clone());
+            out.replace_range(fr, &copy);
         }
     }
     out.replace_range(r, &new);
@@ -744,7 +779,8 @@ pub fn formatted_text_box(a: &str, f: &BoxFormat) -> Option<String> {
     let mut out = a.to_string();
     if let Some(fb) = out[r.end..].find("<mc:Fallback>").map(|k| k + r.end) {
         if let Some(fr) = content_range(&out, fb) {
-            out.replace_range(fr, &new);
+            let copy = edited_copy(&a[r.clone()], &new, &out[fr.clone()]).unwrap_or_else(|| new.clone());
+            out.replace_range(fr, &copy);
         }
     }
     out.replace_range(r, &new);

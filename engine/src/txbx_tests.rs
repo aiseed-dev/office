@@ -2,6 +2,7 @@
 //! ECMA-376 17.3.1 block content, with a copy in `mc:Fallback`, Part 3 10.1)
 
 use crate::anchor_edit::*;
+use crate::txbx::{formatted_text_box, text_box_contents};
 
 const P_B: &str = r#"<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr><w:t>BOXTWO bold red</w:t></w:r></w:p>"#;
 const TBL: &str = r#"<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="1000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>c1</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#;
@@ -121,4 +122,30 @@ fn an_alignment_button_sets_w_jc_in_the_paragraphs_it_touches() {
     let c = format(&a, 13, 20, Vec::new(), Some("left"));
     assert!(c.contains(r#"<w:pPr><w:jc w:val="left"/></w:pPr>"#) && !c.contains(r#"w:val="center""#), "{c}");
     assert!(c.contains("<w:t>BOXTHREE</w:t>"), "{c}");
+}
+
+/// The copy in `mc:Fallback` is not the drawing's content: an edit of one paragraph changes the
+/// paragraph of the copy that it matches, and every other paragraph of the copy stays as it was
+/// (no table, no formatting, other markup)
+#[test]
+fn an_edit_leaves_the_other_paragraphs_of_the_fallback_as_they_were() {
+    let a = anchor();
+    let b = edit(&a, "BOXONE first\nBOXTWO bold red\nc1\nBOXTHREE!");
+    let copy = &text_box_contents(&b)[1];
+    assert_eq!(
+        *copy,
+        concat!(
+            r#"<w:p><w:r><w:t>BOXONE first</w:t></w:r></w:p><w:p><w:r><w:t>BOXTWO bold red</w:t></w:r></w:p>"#,
+            r#"<w:p><w:r><w:t>c1</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">BOXTHREE!</w:t></w:r></w:p>"#
+        ),
+        "{b}"
+    );
+    // the drawing's own paragraphs before the edited one are as they were
+    let drawing = text_box_contents(&b)[0];
+    assert!(drawing.contains(P_B) && drawing.contains(TBL) && drawing.contains("<w:p><w:r><w:t>BOXONE first</w:t></w:r></w:p>"));
+    // a button that changes the look gives the copy the look of the paragraph it matches only
+    let f = formatted_text_box(&a, &BoxFormat { from: 0, to: 12, runs: vec![RunChange::Bold(true)], align: None }).unwrap();
+    let copy = &text_box_contents(&f)[1];
+    assert!(copy.contains(r#"<w:p><w:r><w:t>BOXTWO bold red</w:t></w:r></w:p>"#) && copy.contains(r#"<w:p><w:r><w:t>BOXTHREE</w:t></w:r></w:p>"#), "{copy}");
+    assert!(copy.contains("<w:b/>"), "{copy}");
 }

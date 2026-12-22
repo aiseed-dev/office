@@ -538,6 +538,12 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
         bmn.write_all(w, t.marks.iter().filter(|m| m.at == at).map(|m| &m.mark));
     };
     table_marks(w, bmn, typeset::TableAt::Before);
+    // A table that was not edited is written as it was read ([`typeset::verbatim`])
+    if let Some(raw) = verbatim_pkg().and_then(|pkg| verbatim_ok(t.verbatim(pkg))) {
+        let _ = w.get_mut().write_all(raw.as_bytes());
+        table_marks(w, bmn, typeset::TableAt::After);
+        return;
+    }
     w.write_event(Event::Start(BS::new("w:tbl"))).unwrap();
     // 罫線(事務様式は罫線が見えないと様式にならない)
     w.write_event(Event::Start(BS::new("w:tblPr"))).unwrap();
@@ -1776,6 +1782,8 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         cmts: &mut Vec<Comment>, bmn: &mut BmIds,
         trkn: &mut usize, author: &str, base: f32) {
         use quick_xml::events::{BytesEnd, BytesStart as BS, BytesText};
+        // **A paragraph that was not edited is written as it was read** ([`typeset::verbatim`])
+        let kept = verbatim_pkg().and_then(|pkg| verbatim_ok(p.verbatim(pkg)));
         // The content controls of the file that hold this paragraph, around it. The ends are
         // written only for the starts that are open (a paragraph deleted or joined since the file
         // was read took its control's start or end with it), and what stays open is ended where
@@ -1789,12 +1797,19 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                     format!("<w:sdt>{}{}<w:sdtContent>", r.pr, r.end_pr.as_deref().unwrap_or("")).as_bytes());
             }
             SDT_DEPTH.with(|d| d.set(d.get() + open.len()));
-            write_para(w, &q, imgn, media, cmts, bmn, trkn, author, base);
+            match kept {
+                Some(raw) => { let _ = w.get_mut().write_all(raw.as_bytes()); }
+                None => write_para(w, &q, imgn, media, cmts, bmn, trkn, author, base),
+            }
             let n = close.min(SDT_DEPTH.with(|d| d.get()));
             for _ in 0..n {
                 let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
             }
             SDT_DEPTH.with(|d| d.set(d.get() - n));
+            return;
+        }
+        if let Some(raw) = kept {
+            let _ = w.get_mut().write_all(raw.as_bytes());
             return;
         }
         // The pictures of an odt have no part in the package yet
@@ -3411,6 +3426,106 @@ fn numbering_next_ids(xml: &str) -> (u32, u32) {
     (max_of("<w:num ", "w:numId=\"") + 1, max_of("<w:abstractNum ", "w:abstractNumId=\"") + 1)
 }
 
+/// What a save needs to write the paragraphs and tables that were not edited as they were read
+/// ([`typeset::verbatim`]): the hash of the original `word/document.xml`, the namespaces its root
+/// declares, the prefixes it lists in `mc:Ignorable`, and the namespaces the bytes written
+/// again use besides those this program's root declares
+struct Verbatim {
+    pkg: u64,
+    decls: std::collections::BTreeMap<String, String>,
+    ignorable: Vec<String>,
+    need: std::collections::BTreeMap<String, String>,
+}
+
+thread_local! {
+    static VERBATIM: std::cell::RefCell<Option<Verbatim>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The prefixes this program's root of `word/document.xml` declares
+const OWN_PREFIXES: [&str; 7] = ["w", "r", "wp", "a", "pic", "mc", "w14"];
+
+/// Takes the root of the original `word/document.xml`: its hash and its declarations
+fn verbatim_begin(xml: &str) {
+    let xml = xml.strip_prefix('\u{feff}').unwrap_or(xml);
+    let pkg = typeset::verbatim::hash_of(xml);
+    let root = xml.find("<w:document").map(|i| &xml[i..]).and_then(|t| t.find('>').map(|e| &t[..e]));
+    let mut decls = std::collections::BTreeMap::new();
+    let mut ignorable = Vec::new();
+    if let Some(root) = root {
+        for part in root.split_whitespace().skip(1) {
+            if let Some((k, v)) = part.split_once('=') {
+                let v = v.trim_matches(|c| c == '"' || c == '\'' || c == '/');
+                if let Some(pfx) = k.strip_prefix("xmlns:") {
+                    decls.insert(pfx.to_string(), v.to_string());
+                }
+            }
+        }
+        if let Some(i) = root.find("mc:Ignorable=\"") {
+            let v = &root[i + "mc:Ignorable=\"".len()..];
+            ignorable = v[..v.find('"').unwrap_or(v.len())].split_whitespace().map(str::to_string).collect();
+        }
+    }
+    VERBATIM.with(|c| *c.borrow_mut() = Some(Verbatim { pkg, decls, ignorable, need: Default::default() }));
+}
+
+fn verbatim_end() {
+    VERBATIM.with(|c| *c.borrow_mut() = None);
+}
+
+fn verbatim_pkg() -> Option<u64> {
+    VERBATIM.with(|c| c.borrow().as_ref().map(|v| v.pkg))
+}
+
+/// The bytes to write for an element that was not edited, if every prefix they use can be
+/// declared in the root of the document
+fn verbatim_ok(raw: Option<&str>) -> Option<&str> {
+    let raw = raw?;
+    VERBATIM.with(|c| {
+        let mut c = c.borrow_mut();
+        let v = c.as_mut()?;
+        let attrs = ns_attrs(raw, &v.decls, false)?;
+        for part in attrs.split_whitespace() {
+            if let Some((k, u)) = part.split_once('=') {
+                if let Some(pfx) = k.strip_prefix("xmlns:") {
+                    if !OWN_PREFIXES.contains(&pfx) {
+                        v.need.insert(pfx.to_string(), u.trim_matches('"').to_string());
+                    }
+                }
+            }
+        }
+        Some(raw)
+    })
+}
+
+/// The declarations the bytes written again need go into the root of the document
+fn verbatim_root(body: String) -> String {
+    let (need, ignorable) = VERBATIM.with(|c| {
+        c.borrow().as_ref().map(|v| (v.need.clone(), v.ignorable.clone())).unwrap_or_default()
+    });
+    if need.is_empty() {
+        return body;
+    }
+    let Some(end) = body.find("<w:document").and_then(|i| body[i..].find('>').map(|e| i + e)) else { return body };
+    let mut add = String::new();
+    for (p, u) in &need {
+        add.push_str(&format!(" xmlns:{p}=\"{u}\""));
+    }
+    let mut out = body.clone();
+    out.insert_str(end, &add);
+    // The prefixes the original lists as ignorable stay ignorable
+    let more: Vec<&String> = need.keys().filter(|p| ignorable.contains(p)).collect();
+    if !more.is_empty() {
+        if let Some(i) = out.find("mc:Ignorable=\"").filter(|i| *i < end + add.len()) {
+            let j = i + "mc:Ignorable=\"".len();
+            if let Some(q) = out[j..].find('"') {
+                let extra: String = more.iter().map(|p| format!(" {p}")).collect();
+                out.insert_str(j + q, &extra);
+            }
+        }
+    }
+    out
+}
+
 pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc<Vec<u8>>>, Vec<Comment>) {
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     // リンクの番号を敷く(この文書を書いている間だけ)
@@ -3472,7 +3587,9 @@ pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc
                             raw: sect_with_start(&sb.raw, c),
                             ..sb.clone()
                         });
-                        write_para(&mut w, &q, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, &author, base);
+                        // (when the start type is what the file said, the paragraph is as it was read)
+                        let same = q.sect.as_ref().map(|s| &s.raw) == p.sect.as_ref().map(|s| &s.raw);
+                        write_para(&mut w, if same { p } else { &q }, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, &author, base);
                     }
                     _ => write_para(&mut w, p, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, &author, base),
                 }
@@ -4477,7 +4594,26 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     let even_odd_now = super::write_hf::needs_even_odd(doc);
     // Whether the settings have to say something the model holds (note numbering, kinsoku, …)
     let model_settings = super::write_settings::needed(doc);
+    // The paragraphs and tables of the file that were not edited are written as they were read,
+    // when the package is the one they were read from
+    verbatim_end();
+    let orig_document: Option<String> = original.as_mut().and_then(|r| {
+        r.seek(std::io::SeekFrom::Start(0)).ok()?;
+        let text = zip::ZipArchive::new(&mut *r).ok().and_then(|mut z| {
+            let mut f = z.by_name("word/document.xml").ok()?;
+            let mut t = String::new();
+            f.read_to_string(&mut t).ok()?;
+            Some(t)
+        });
+        let _ = r.seek(std::io::SeekFrom::Start(0));
+        text
+    });
+    if let Some(xml) = &orig_document {
+        verbatim_begin(xml);
+    }
     let (body, new_media, cmts_out) = write_document_full(doc_body);
+    let body = verbatim_root(body);
+    verbatim_end();
     let body = strip_odf_marks(body);
     SARA.with(|c| c.set(false));
     ORIG_NUM.with(|c| c.set(false));
