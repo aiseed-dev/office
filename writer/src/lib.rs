@@ -210,6 +210,9 @@ pub struct Writer {
     /// The highlight pen (Euro-Office's pressed Highlight Color button): the colour it paints
     /// the next selections with, `none` for no fill
     pen: Option<String>,
+    /// The left mouse button went down in the text (so that its release may be the end of a
+    /// selection for the pen, and not the release of a press on a button)
+    text_press: bool,
     /// The colour each of the colour buttons applies when the icon is pressed (the last one chosen
     /// in its list), by list id: `sp-fontcolor` (`auto` too), `sp-highlight`, `sp-paracolor`
     last_colour: std::collections::HashMap<&'static str, String>,

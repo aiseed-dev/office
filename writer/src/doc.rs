@@ -194,6 +194,7 @@ impl Writer {
             hf_seen: false,
             painter: None,
             pen: None,
+            text_press: false,
             last_colour: Default::default(),
             more_open: false,
             pop_press: None,

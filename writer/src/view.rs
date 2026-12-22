@@ -2119,6 +2119,7 @@ impl gpui::Element for InputSink {
                 // A new press ends a selection across texts
                 w.hirosa = None;
                 w.oshita = None;
+                w.text_press = true;
                 match clicks {
                     // 二度押しは語、三度押しは行を選ぶ
                     2 => {
@@ -2239,7 +2240,7 @@ impl gpui::Element for InputSink {
                     cx.notify();
                 }
                 // The highlight pen paints the selection the mouse just made
-                if w.pen.is_some() && w.ed.has_selection() {
+                if std::mem::take(&mut w.text_press) && w.pen.is_some() && w.ed.has_selection() {
                     w.pen_apply();
                     cx.notify();
                 }
