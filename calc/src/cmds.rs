@@ -3989,23 +3989,8 @@ impl Calc {
             }
             // 図形は**分類の段が先**(本家と同じ2段)。1段に 30 以上並べると
             // 探せない — 分類は本家の並びに合わせた
-            "insshape" => {
-                let at = self.pop_anchor();
-                self.pick_kind = "shape-cat";
-                self.pick_note = Some(ui::t!("shape_category").into());
-                self.pick = Some((
-                    menu(&[
-                        ui::item!("basic_shapes"),
-                        ui::item!("block_arrows"),
-                        ui::item!("equation_shapes"),
-                        ui::item!("flowchart"),
-                        ui::item!("stars_ribbons"),
-                        ui::item!("callouts"),
-                        ui::item!("line_border"),
-                    ]),
-                    at,
-                ));
-            }
+            // One panel with every category, as Euro-Office draws it
+            "insshape" => self.open_shape_gallery(),
             "inshyperlink" => self.open_link_dlg(),
             // データの入力規則。選んだ範囲に候補を付ける(パネルで受ける)
             // データの入力規則。本家は 設定/入力メッセージ/エラーアラートの

@@ -64,6 +64,7 @@ pub(crate) use io::*;
 mod picks;
 mod symboldlg;
 mod chartgal;
+mod shapegal;
 // RPC は**ユニックスソケットが設計**(この機械の中だけ・ネイティブファースト)。
 // Windows ではソケットを開かない(`rpc::start` だけが `#[cfg(unix)]`)。
 // **モジュールごと外してはいけない** — `impl ops::Host for Calc` がここに

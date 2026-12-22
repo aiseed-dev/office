@@ -696,3 +696,23 @@ fn an_input_method_composes_in_the_text_of_a_shape(cx: &mut gpui::TestAppContext
         assert_eq!(this.sheet().shapes_new[0].text.as_deref(), Some("ab日本"));
     });
 }
+
+/// The Shape button opens one panel with every category (not two lists of words); each shape has
+/// an icon of the sprite, a choice arms the pointer to draw that shape, and with the keys too.
+#[gpui::test]
+fn the_shape_button_opens_one_gallery_with_every_category(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, cx| {
+        this.run_cmd("insshape", cx);
+        assert_eq!(this.pick_kind, "shape-all");
+        let n = this.pick.as_ref().unwrap().0.len();
+        assert_eq!(n, crate::shapegal::all_shapes().len());
+        assert!(n >= 30, "{n}");
+        for (k, _) in crate::shapegal::all_shapes() {
+            assert!(face::icons::find(&crate::shapegal::shape_icon(k)).is_some(), "no icon for {k}");
+        }
+        this.choose_shape("ellipse", cx);
+        assert_eq!(this.shape_pending.as_ref().map(|s| s.0), Some("ellipse"));
+        assert!(this.pick.is_none());
+    });
+}

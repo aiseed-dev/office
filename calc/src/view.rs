@@ -5551,6 +5551,9 @@ impl Render for Calc {
                 return self.palette_panel(vx, vy, &chrome, us, cx);
             }
             // Euro-Office's gallery of chart types (the Chart button and the recommended list)
+            if self.pick_kind == "shape-all" {
+                return self.shape_gallery_panel(vx, vy, &chrome, us, cx);
+            }
             if self.pick_kind == "chart-kind-pick" {
                 return self.chart_gallery_panel(vx, vy, &chrome, us, cx);
             }

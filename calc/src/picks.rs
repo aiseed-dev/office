@@ -1117,6 +1117,12 @@ impl Calc {
                 self.insert_sparkline(kind);
             }
             "chart-kind-pick" => self.insert_chart_picked(v, cx),
+            // The gallery with every category (a choice with the keys)
+            "shape-all" => {
+                crate::shapegal::remember_shape(v);
+                self.pick_kind = "shape";
+                self.apply_pick_inner(v, cx);
+            }
             "dedup-pick" => {
                 let header_label = ui::t!("first_row_header_keep").to_string();
                 if v == format!("→ {}", ui::t!("delete")) {
