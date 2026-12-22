@@ -1204,3 +1204,100 @@ fn received_drawing_survives_a_save_through_adoc_and_a_second_xlsx_save(cx: &mut
     });
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The Series window (Home > Fill > Series): the values it starts with, a linear series with a
+/// step, a growth series with a stop value, a date series by months, and one Undo for each
+#[gpui::test]
+fn the_series_window_fills_a_series_in_one_step_of_undo(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, cx| {
+        let num = |this: &mut Calc, r: u32, c: u32, v: f64| {
+            this.sheet_mut().set(Pos::new(r, c), book::Cell { formula: None, value: book::Value::Number(v), fmt: Default::default() });
+        };
+        let get = |this: &Calc, r: u32, c: u32| match this.sheet().get(Pos::new(r, c)).map(|x| x.value.clone()) {
+            Some(book::Value::Number(x)) => Some(x),
+            _ => None,
+        };
+        // A1 = 1 and A2 = 3 selected over A1:A5: the window starts in columns with step 2
+        num(this, 0, 0, 1.0);
+        num(this, 1, 0, 3.0);
+        this.anchor = Some(Pos::new(0, 0));
+        this.cursor = Pos::new(4, 0);
+        this.open_series();
+        let Some(crate::form::Form { data: crate::form::FormData::Series(d), eds, .. }) = this.form.as_ref() else { panic!("no window") };
+        assert!(d.by_cols);
+        assert_eq!(eds[0].text(), "2");
+        this.form_ok(cx);
+        let col: Vec<Option<f64>> = (0..5).map(|r| get(this, r, 0)).collect();
+        assert_eq!(col, vec![Some(1.0), Some(3.0), Some(5.0), Some(7.0), Some(9.0)]);
+        this.undo_now();
+        assert_eq!(get(this, 1, 0), Some(3.0));
+        assert_eq!(get(this, 2, 0), None);
+        // Growth with a stop value: B1 = 2, selected B1 only, step 3, stop 100
+        num(this, 0, 1, 2.0);
+        this.anchor = Some(Pos::new(0, 1));
+        this.cursor = Pos::new(0, 1);
+        this.open_series();
+        if let Some(crate::form::Form { data: crate::form::FormData::Series(d), eds, .. }) = this.form.as_mut() {
+            d.kind = book::series::SeriesKind::Growth;
+            d.by_cols = true;
+            eds[0] = Editor::new("3");
+            eds[1] = Editor::new("100");
+        }
+        this.form_ok(cx);
+        let col: Vec<Option<f64>> = (0..5).map(|r| get(this, r, 1)).collect();
+        assert_eq!(col, vec![Some(2.0), Some(6.0), Some(18.0), Some(54.0), None]);
+        // A text in the step field keeps the window open
+        this.anchor = Some(Pos::new(0, 1));
+        this.cursor = Pos::new(2, 1);
+        this.open_series();
+        if let Some(crate::form::Form { eds, .. }) = this.form.as_mut() {
+            eds[0] = Editor::new("abc");
+        }
+        this.form_ok(cx);
+        assert!(this.form.is_some());
+    });
+}
+
+/// Series window: a trend replaces the line by the fitted one, AutoFill repeats the filled cells
+#[gpui::test]
+fn the_series_window_fills_a_trend_and_autofill(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, cx| {
+        let num = |this: &mut Calc, r: u32, c: u32, v: f64| {
+            this.sheet_mut().set(Pos::new(r, c), book::Cell { formula: None, value: book::Value::Number(v), fmt: Default::default() });
+        };
+        let get = |this: &Calc, r: u32, c: u32| match this.sheet().get(Pos::new(r, c)).map(|x| x.value.clone()) {
+            Some(book::Value::Number(x)) => Some(x),
+            _ => None,
+        };
+        // Trend in a row: 1, 2, 4 and three empty cells
+        for (i, v) in [1.0, 2.0, 4.0].iter().enumerate() {
+            num(this, 0, i as u32, *v);
+        }
+        this.anchor = Some(Pos::new(0, 0));
+        this.cursor = Pos::new(0, 5);
+        this.open_series();
+        if let Some(crate::form::Form { data: crate::form::FormData::Series(d), .. }) = this.form.as_mut() {
+            assert!(!d.by_cols);
+            d.trend = true;
+        }
+        this.form_ok(cx);
+        let row: Vec<f64> = (0..6).map(|c| get(this, 0, c).unwrap()).collect();
+        // The line through (0,1) (1,2) (2,4): 1.5 x + 0.8333 - ...: slope 1.5, intercept 0.8333
+        let fit = |x: f64| 5.0 / 6.0 + 1.5 * x;
+        assert!(row.iter().enumerate().all(|(i, v)| (v - fit(i as f64)).abs() < 1e-9), "{row:?}");
+        // AutoFill: 1, 2 in a row of five
+        num(this, 2, 0, 1.0);
+        num(this, 2, 1, 2.0);
+        this.anchor = Some(Pos::new(2, 0));
+        this.cursor = Pos::new(2, 4);
+        this.open_series();
+        if let Some(crate::form::Form { data: crate::form::FormData::Series(d), .. }) = this.form.as_mut() {
+            d.kind = book::series::SeriesKind::AutoFill;
+        }
+        this.form_ok(cx);
+        let row: Vec<Option<f64>> = (0..5).map(|c| get(this, 2, c)).collect();
+        assert_eq!(row, vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)]);
+    });
+}

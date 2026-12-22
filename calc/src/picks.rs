@@ -2022,7 +2022,7 @@ impl Calc {
     /// (`pick:<id>`).
     pub(crate) fn pick_plain(&mut self, id: &str, cx: &mut Context<Self>) {
         match id {
-            "fill-down" | "fill-right" | "fill-up" | "fill-left" => self.run_cmd(id, cx),
+            "fill-down" | "fill-right" | "fill-up" | "fill-left" | "fill-series" => self.run_cmd(id, cx),
             "dir-ltr" | "dir-rtl" => {
                 let rtl = id == "dir-rtl";
                 self.fmt(|f| f.rtl_text = rtl);
@@ -2146,7 +2146,7 @@ impl Calc {
             "sh-b-sub" => self.shapes_boolean(book::BoolOp::Subtract),
             "sh-al-l" | "sh-al-c" | "sh-al-r" | "sh-al-t" | "sh-al-m" | "sh-al-b"
             | "sh-dist-h" | "sh-dist-v" => self.shape_align(id),
-            "fill-down" | "fill-right" | "fill-up" | "fill-left" | "dir-ltr" | "dir-rtl" | "dir-sheet"
+            "fill-down" | "fill-right" | "fill-up" | "fill-left" | "fill-series" | "dir-ltr" | "dir-rtl" | "dir-sheet"
             | "cond-clear" | "cond-clear-sheet" | "cfq-formula" => {
                 self.pick_plain(id, cx);
             }

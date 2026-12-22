@@ -192,13 +192,14 @@ impl Calc {
                 ("", "", "", false, false),
                 ("insert-function", ui::t!("ctx_insert_function"), "", true, false),
             ],
-            // Euro-Office's Fill menu: Down, Right, Up, Left (it also has Series, which
-            // calc lacks)
+            // Euro-Office's Fill menu: Down, Right, Up, Left, a line, Series
             Some("fill-menu") => vec![
                 ("fill-down", ui::t!("fill_dn"), "Ctrl+D", true, false),
                 ("fill-right", ui::t!("fill_rt"), "Ctrl+R", true, false),
                 ("fill-up", ui::t!("fill_up"), "", true, false),
                 ("fill-left", ui::t!("fill_lt"), "", true, false),
+                ("", "", "", false, false),
+                ("fill-series", ui::t!("fill_series"), "", true, false),
             ],
             // Excel's Phonetic Guide button: show or hide, edit, and the settings window
             Some("phonetic-menu") => vec![

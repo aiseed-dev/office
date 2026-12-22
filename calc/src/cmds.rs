@@ -138,7 +138,7 @@ impl Calc {
         "comma", "currency", "percents", "digit-inc", "digit-dec", "clear",
         "strikeout", "top", "middle", "bottom", "wrap", "incfont", "decfont",
         "cell-ins", "cell-del", "insrow", "inscol", "format-menu", "paste-menu", "sum-menu",
-        "fill-menu", "dir-menu", "fill-up", "fill-left",
+        "fill-menu", "dir-menu", "fill-up", "fill-left", "fill-series",
         "margins-menu", "orient-menu", "size-menu", "area-menu", "chart-menu", "zoom-menu", "names-menu",
         "merge", "custom-sort", "sort-asc", "sort-desc",
         "rem-duplicates", "setfilter", "clear-filter",
@@ -1369,6 +1369,7 @@ impl Calc {
             // several rows (columns) selected the last row (column) is copied to the ones
             // above (to the left); with one the row below (column to the right) is copied.
             // Relative references move by the distance and `$` ones stay, as in Fill Down.
+            "fill-series" => self.open_series(),
             "fill-up" | "fill-left" => {
                 let up = id == "fill-up";
                 let (a, b) = self.sel_rect();
