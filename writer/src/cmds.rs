@@ -1591,6 +1591,10 @@ impl Writer {
                     self.ed.move_to(at + "☐".len(), true);
                 }
                 self.insert_sdt(kind, Vec::new());
+                // The caret stands after the control, so typing goes behind it and does not
+                // replace the box that is still selected
+                let end = self.ed.selection().end;
+                self.ed.move_to(end, false);
             }
             // 選ばせる欄。選択肢をパネルで聞いてから挿す
             "form-combo" | "form-dropdown" => {

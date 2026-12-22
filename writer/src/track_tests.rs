@@ -944,3 +944,18 @@ fn the_display_modes_show_what_was_just_typed(cx: &mut gpui::TestAppContext) {
         assert!(again.contains("<w:ins ") && again.contains("<w:del "), "{again}");
     });
 }
+
+/// After a check box is inserted the caret stands behind it: typing goes after the box, which
+/// stays a check box (Euro-Office)
+#[gpui::test]
+fn typing_after_a_new_check_box_does_not_replace_it(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("agree: "));
+        this.ed.move_to(this.ed.text().len(), false);
+        this.run_cmd("form-checkbox", cx);
+        type_text(this, "x");
+        assert_eq!(this.doc.body_text(), "agree: ☐x");
+        assert!(this.ed.selection().is_empty());
+    });
+}

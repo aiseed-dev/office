@@ -88,6 +88,7 @@ These changes are in the source and come out in the next version.
 * In the spreadsheet, a circular reference over two sheets shows `#CIRC!` without iterative calculation, as it does on one sheet, and takes as many turns as the iterations asked for with it (the numbers drifted on for 20 turns).
 * In the spreadsheet, the shapes and pictures of a saved file can be selected after the save (they could not). The charts of an opened file are drawn from the cells they read and follow a changed value (typing, Undo, Redo), a save brings the cached values of the carried chart parts up to date, and a picture put in a drawing made by openpyxl (a root without the `xdr` prefix) is written with its own namespace declarations instead of being lost.
 * In the spreadsheet, the lists of Align and Merge Shapes in the ribbon run their command; they wrote the id of the item (`sh-al-l`, `sh-b-union`) into the cell. A list that has no handler writes nothing.
+* In the editor, after a check box or radio button is inserted the caret stands behind it, so typing goes after the box and no longer replaces it.
 
 = aiseed office 0.1.0-alpha.19 and officework 0.18.0
 
