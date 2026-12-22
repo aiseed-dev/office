@@ -3316,6 +3316,41 @@ mod column_tests {
         assert!((sep[0].at[0] - 55.0).abs() < 0.01, "in the middle of the 10 mm space: {}", sep[0].at[0]);
     }
 
+    /// Each section is folded into the columns of its own (ECMA-376 17.6.4): a one-column
+    /// section, then a continuous section of two columns, then one column again. The columns
+    /// of the middle section are balanced (17.6.22), each as high as the text needs, and the
+    /// last section goes on below them, in the full width.
+    #[test]
+    fn each_section_has_its_own_columns() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let one = PageSetup::default();
+        let two = PageSetup { columns: 2, ..one };
+        let mut d = Document::plain("head\nm1\nm2\nm3\nm4\nm5\nm6\ntail");
+        let ends = |pg: PageSetup| Some(SectionBreak { raw: String::new(), page: pg, continuous: true });
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.sect = ends(one);
+        }
+        if let Block::Para(p) = &mut d.blocks[6] {
+            p.sect = ends(two);
+        }
+        d.page = Some(one);
+        let frame = Frame { measure_mm: one.measure_mm(), line_height_mm: 6.0, y0_mm: 24.0 };
+        let mut s = layout(&d, &m, &frame);
+        fold_columns_at(&mut s, &one, 24.0, &column_break_paras(&d));
+        let at = |t: &str| s.lines.iter().find(|l| l.text() == t).map(|l| (l.cells[0].x_mm, l.y_mm)).unwrap();
+        let col2 = one.column_x(1).max(two.column_x(1));
+        assert!(col2 > 50.0);
+        // the first section is in the full width, the six lines of the second in two columns of three
+        assert!(at("head").0 < 1.0);
+        assert!(at("m1").0 < 1.0 && at("m3").0 < 1.0, "{:?} {:?}", at("m1"), at("m3"));
+        assert!((at("m4").0 - col2).abs() < 0.5 && (at("m6").0 - col2).abs() < 0.5, "{:?}", at("m4"));
+        assert!((at("m4").1 - at("m1").1).abs() < 0.01, "the columns start at the same height");
+        // the last section starts below the tallest column, in the first column
+        assert!(at("tail").0 < 1.0 && at("tail").1 > at("m3").1, "{:?} {:?}", at("tail"), at("m3"));
+        assert!(s.breaks.is_empty(), "all in one page: {:?}", s.breaks);
+    }
+
     /// The line numbers of a section (ECMA-376 17.6.8) are counted from `start + 1` over the lines
     /// of the body, left out for a paragraph with `w:suppressLineNumbers` (17.3.1.35) and for
     /// tables, shown at every `countBy`, restarted on each page or section, and stand left of

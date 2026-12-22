@@ -2074,6 +2074,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
             start: section_hf_at(doc, 0).and_then(|h| h.page_start),
             fmt: first.page_fmt,
             new_page: true,
+            page: *first,
         });
     }
 
@@ -2251,7 +2252,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
             // first line falls in (the columns are counted from the last break of a page)
             Some(pg) if pg.uneven_columns() => {
                 let span = (pg.h_mm - pg.bottom_mm - frame.y0_mm).max(10.0);
-                let from = sheet.breaks.last().copied().unwrap_or(frame.y0_mm);
+                let from = sheet.breaks.last().copied().unwrap_or(frame.y0_mm).max(sheet.num_sects.last().map_or(0.0, |n| n.at));
                 let k = (((y - BASE_UP_MM - from).max(0.0) / span) as usize) % pg.cols();
                 pg.column_measure_at(k)
             }
@@ -3460,6 +3461,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             },
                             fmt: next.page_fmt,
                             new_page: !(sb.continuous && same),
+                            page: next,
                         };
                         if !(sb.continuous && same) {
                             if let Some((_, sita)) = ukabu_obi.take() {
@@ -4568,6 +4570,11 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
             && col_breaks.contains(&l.para0)
             && (i == 0 || sheet.lines[i - 1].para0 != l.para0)
     };
+    // A document with sections of its own columns is folded section by section
+    if sheet.num_sects.len() >= 2 && (n > 1 || sheet.num_sects.iter().any(|ns| ns.page.cols() > 1)) {
+        fold_sections(sheet, pg, y0_mm, &starts_column);
+        return;
+    }
     if n <= 1 {
         for i in 1..sheet.lines.len() {
             if starts_column(sheet, i) {
@@ -4692,6 +4699,272 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
     }
 }
 
+/// One strip of the folded text: a column of a page, from the scroll's height `y0` on
+struct Strip {
+    page: usize,
+    col: usize,
+    /// The scroll's height where the strip begins
+    y0: f32,
+    /// The page's height (in the page) where the strip begins
+    top: f32,
+    sec: usize,
+}
+
+/// **Folds the scroll into the columns of each section** (`w:cols` of each `w:sectPr`,
+/// ECMA-376 17.6.4). A section that starts a page begins at its top; a continuous section
+/// (17.6.22) begins in the same page below the section before it, and the columns of a section
+/// that a continuous break ends are balanced, each as high as the text needs (the last page of
+/// the section is balanced, the pages before are full). Each section has the number, widths and
+/// gaps of columns of its own, and the line between them (`w:sep`) is drawn for that section only.
+fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: &dyn Fn(&Sheet, usize) -> bool) {
+    let nsec = sheet.num_sects.len();
+    // The geometry of each section; the first one carries the pushes of the header and the footer
+    let raw0 = sheet.num_sects[0].page;
+    let mut pgs: Vec<PageSetup> = sheet.num_sects.iter().map(|s| s.page).collect();
+    pgs[0] = *pg0;
+    let (push_top, push_bot) = (pg0.top_mm - raw0.top_mm, pg0.bottom_mm - raw0.bottom_mm);
+    let y0_of = |s: usize| if s == 0 { y0_mm } else { y0_mm + (pgs[s].top_mm - raw0.top_mm) };
+    let span_of = |s: usize| (pgs[s].h_mm - (pgs[s].bottom_mm + if s == 0 { 0.0 } else { push_bot }) - y0_of(s)).max(10.0);
+    let _ = push_top;
+    let starts: Vec<f32> = sheet.num_sects.iter().map(|s| s.at).collect();
+    let new_page: Vec<bool> = sheet.num_sects.iter().map(|s| s.new_page).collect();
+    let sec_of = |y: f32| -> usize { (0..nsec).rev().find(|&i| starts[i] <= y + 0.01).unwrap_or(0) };
+    let nl = sheet.lines.len();
+    let col_starts: Vec<bool> = (0..nl).map(|i| starts_column(sheet, i)).collect();
+    let line_y: Vec<f32> = sheet.lines.iter().map(|l| l.y_mm).collect();
+    let line_sec: Vec<usize> = line_y.iter().map(|y| sec_of(*y)).collect();
+    let mut breaks: Vec<f32> = std::mem::take(&mut sheet.breaks);
+    breaks.sort_by(|a, b| a.total_cmp(b));
+    let mut bi = 0usize;
+    let mut strips: Vec<Strip> = Vec::new();
+    let mut line_strip: Vec<usize> = vec![0; nl];
+    // The height of each page (its paper) and where the body of each starts in it
+    let mut page_h: Vec<f32> = vec![pgs[0].h_mm];
+    let mut page_top: Vec<f32> = vec![y0_of(0)];
+    let mut page = 0usize;
+    let mut top = y0_of(0);
+    let mut li = 0usize;
+    let mut first_section = true;
+    // Where the columns of a section end in their last page (the page's height), when a
+    // continuous break ends the section
+    let mut region_end: Vec<Option<(usize, f32)>> = vec![None; nsec];
+    for s in 0..nsec {
+        let from = li;
+        while li < nl && line_sec[li] == s {
+            li += 1;
+        }
+        let range = from..li;
+        let n = pgs[s].cols();
+        let span = span_of(s);
+        let (y0s, mut cap_page_top) = (y0_of(s), top);
+        if range.is_empty() {
+            // no text: the section only passes on where the next one starts
+            if s > 0 && new_page[s] && !first_section {
+                // an empty section that starts a page makes no page
+            }
+            continue;
+        }
+        // Where the section begins
+        let first_y = if s == 0 { y0_mm } else { starts[s].min(line_y[from]) };
+        if first_section {
+            first_section = false;
+        } else if new_page[s] {
+            page += 1;
+            page_h.push(pgs[s].h_mm);
+            page_top.push(y0s);
+            top = y0s;
+            while bi < breaks.len() && breaks[bi] <= line_y[from] + 0.01 {
+                bi += 1;
+            }
+        } else if bi < breaks.len() && breaks[bi] <= line_y[from] + 0.01 {
+            // a continuous section whose first paragraph starts a page
+            page += 1;
+            page_h.push(pgs[s].h_mm);
+            page_top.push(y0s);
+            top = y0s;
+            while bi < breaks.len() && breaks[bi] <= line_y[from] + 0.01 {
+                bi += 1;
+            }
+        }
+        cap_page_top = cap_page_top.min(top);
+        let _ = cap_page_top;
+        let sec_first_page = page;
+        let first_strip = strips.len();
+        strips.push(Strip { page, col: 0, y0: first_y, top, sec: s });
+        for i in range.clone() {
+            let cur = strips.last().unwrap();
+            let mut forced = false;
+            while bi < breaks.len() && breaks[bi] <= line_y[i] + 0.01 {
+                forced = true;
+                bi += 1;
+            }
+            let cap = span - (cur.top - y0s);
+            let full = line_y[i] - cur.y0 > cap;
+            if i > from && forced {
+                page += 1;
+                page_h.push(pgs[s].h_mm);
+                page_top.push(y0s);
+                top = y0s;
+                strips.push(Strip { page, col: 0, y0: line_y[i], top, sec: s });
+            } else if i > from && ((col_starts[i] && line_y[i] > cur.y0 + 0.01) || full) {
+                let (col, pgn) = (cur.col + 1, cur.page);
+                if col >= n {
+                    page += 1;
+                    page_h.push(pgs[s].h_mm);
+                    page_top.push(y0s);
+                    top = y0s;
+                    strips.push(Strip { page, col: 0, y0: line_y[i], top, sec: s });
+                } else {
+                    let t = cur.top;
+                    strips.push(Strip { page: pgn, col, y0: line_y[i], top: t, sec: s });
+                }
+            }
+            line_strip[i] = strips.len() - 1;
+        }
+        // Balance the columns of the last page of a section that a continuous break ends
+        let ends = s + 1 < nsec && !new_page[s + 1];
+        let end_y = if s + 1 < nsec { starts[s + 1] } else { f32::MAX };
+        let last_page = strips.last().unwrap().page;
+        let lp_first = (first_strip..strips.len()).find(|&k| strips[k].page == last_page).unwrap_or(first_strip);
+        if ends && n > 1 {
+            let g: Vec<usize> = range.clone().filter(|&i| strips[line_strip[i]].page == last_page).collect();
+            if !g.is_empty() {
+                let (gtop, gy0) = (strips[lp_first].top, strips[lp_first].y0);
+                let total = (end_y - gy0).max(0.0);
+                let end_of = |j: usize| -> f32 { if j + 1 < g.len() { line_y[g[j + 1]] } else { end_y } };
+                let cap_max = span - (gtop - y0s);
+                let mut cap = (total / n as f32).max(1.0);
+                let assign = |cap: f32| -> Vec<(usize, f32)> {
+                    // (column, scroll y where its strip begins) for each line of the group
+                    let mut out: Vec<(usize, f32)> = Vec::with_capacity(g.len());
+                    let (mut col, mut y0) = (0usize, gy0);
+                    for (j, &i) in g.iter().enumerate() {
+                        if j > 0 && ((col_starts[i] && line_y[i] > y0 + 0.01) || end_of(j) - y0 > cap + 0.01) {
+                            col += 1;
+                            y0 = line_y[i];
+                        }
+                        out.push((col, y0));
+                    }
+                    out
+                };
+                let mut got = assign(cap);
+                while got.last().map_or(0, |c| c.0) >= n && cap < cap_max {
+                    cap += 0.25;
+                    got = assign(cap);
+                }
+                if got.last().map_or(0, |c| c.0) < n {
+                    strips.truncate(lp_first);
+                    let mut last = usize::MAX;
+                    for (&i, &(col, y0)) in g.iter().zip(&got) {
+                        if col != last {
+                            strips.push(Strip { page: last_page, col, y0, top: gtop, sec: s });
+                            last = col;
+                        }
+                        line_strip[i] = strips.len() - 1;
+                    }
+                }
+            }
+            // The next section goes on below the tallest column
+            let base_k = (first_strip..strips.len()).filter(|&k| strips[k].page == last_page).collect::<Vec<_>>();
+            let mut region = 0.0f32;
+            for (a, &k) in base_k.iter().enumerate() {
+                let end = base_k.get(a + 1).map(|&k2| strips[k2].y0).unwrap_or(end_y);
+                region = region.max(end - strips[k].y0);
+            }
+            top = strips[base_k[0]].top + region;
+            region_end[s] = Some((last_page, top));
+        } else if ends {
+            // one column: the next section goes on below the text
+            let k = strips.len() - 1;
+            top = strips[k].top + (end_y - strips[k].y0);
+        }
+        let _ = sec_first_page;
+    }
+    // From the scroll's height to the page
+    let mut base = vec![0.0f32; page_h.len()];
+    for p in 1..page_h.len() {
+        base[p] = base[p - 1] + page_h[p - 1];
+    }
+    let strip_of = |y: f32| -> usize {
+        let mut k = 0usize;
+        for (i, st) in strips.iter().enumerate() {
+            if y >= st.y0 - 0.01 {
+                k = i;
+            } else {
+                break;
+            }
+        }
+        k
+    };
+    let place = |y: f32, k: usize| -> f32 { base[strips[k].page] + strips[k].top + (y - strips[k].y0) };
+    let dx = |k: usize| -> f32 { pgs[strips[k].sec].column_x(strips[k].col) };
+    for (line, &k) in sheet.lines.iter_mut().zip(&line_strip) {
+        line.y_mm = place(line.y_mm, k);
+        for c in &mut line.cells {
+            c.x_mm += dx(k);
+        }
+    }
+    for r in &mut sheet.rules {
+        let k = strip_of(r.at[1].min(r.at[3]));
+        let (y1, y2) = (place(r.at[1], k), place(r.at[3], k));
+        r.at[0] += dx(k);
+        r.at[2] += dx(k);
+        r.at[1] = y1;
+        r.at[3] = y2;
+    }
+    for (_, rect, _) in &mut sheet.images {
+        let k = strip_of(rect[1]);
+        rect[1] = place(rect[1], k);
+        rect[0] += dx(k);
+    }
+    for (_, rect) in &mut sheet.inline_shapes {
+        let k = strip_of(rect[1]);
+        rect[1] = place(rect[1], k);
+        rect[0] += dx(k);
+    }
+    for (_, x, y) in &mut sheet.anchors_at {
+        let k = strip_of(*y);
+        *y = place(*y, k);
+        *x += dx(k);
+    }
+    for b in &mut sheet.cell_boxes {
+        let k = strip_of(b.top_mm);
+        b.top_mm = place(b.top_mm, k);
+        b.x_mm += dx(k);
+    }
+    for (at, _) in &mut sheet.fills {
+        let k = strip_of(at[1]);
+        at[1] = place(at[1], k);
+        at[0] += dx(k);
+    }
+    let pages = page_h.len();
+    sheet.breaks = (1..pages).map(|p| base[p] + page_top[p]).collect();
+    // The line between the columns of each section and page (`w:sep`)
+    for s in 0..nsec {
+        if !(pgs[s].col_spec.sep && pgs[s].cols() > 1) {
+            continue;
+        }
+        let n = pgs[s].cols();
+        let span = span_of(s);
+        let mut pages_of: Vec<usize> = strips.iter().filter(|st| st.sec == s).map(|st| st.page).collect();
+        pages_of.dedup();
+        for (pi, &pgn) in pages_of.iter().enumerate() {
+            let in_page: Vec<(usize, f32)> = sheet.lines.iter().zip(&line_strip).filter(|(_, k)| strips[**k].sec == s && strips[**k].page == pgn).map(|(l, k)| (strips[*k].col, l.y_mm)).collect();
+            let top = strips.iter().find(|st| st.sec == s && st.page == pgn).map(|st| base[pgn] + st.top).unwrap_or(0.0);
+            for j in 0..n - 1 {
+                let Some(bottom) = in_page.iter().filter(|(c, _)| *c > j).map(|(_, y)| *y).reduce(f32::max) else { continue };
+                let x = pgs[s].column_x(j) + pgs[s].column_measure_at(j) + pgs[s].column_gap_after(j) / 2.0;
+                let full = match region_end[s] {
+                    _ if pi + 1 < pages_of.len() => top + span,
+                    Some((rp, end)) if rp == pgn => base[pgn] + end,
+                    _ => bottom + 6.0,
+                };
+                sheet.rules.push(Rule { at: [x, top, x, full.min(top + span)], pt: 0.5, rgb: None, dash: 0 });
+            }
+        }
+    }
+}
+
 /// **Puts the line numbers into the sheet** (`w:lnNumType`, ECMA-376 17.6.8) after the columns
 /// were folded into pages. The lines of the body of every section that asks for numbers are
 /// counted: the numbers restart on each page, in each section or never (`restart`), the first
@@ -4702,6 +4975,8 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
 pub fn number_lines(sheet: &mut Sheet, doc: &Document, m: &Metrics, pg: &PageSetup, pages: &[usize]) {
     // The numbering of each section, from the first to the last
     let mut sects: Vec<LineNum> = Vec::new();
+    // and the geometry (columns) of each section
+    let mut sect_pgs: Vec<PageSetup> = Vec::new();
     // For each paragraph of the body: where it starts (as the byte `para0` of its lines),
     // its section and whether it is left out
     let mut paras: Vec<(usize, usize, bool)> = Vec::new();
@@ -4712,14 +4987,15 @@ pub fn number_lines(sheet: &mut Sheet, doc: &Document, m: &Metrics, pg: &PageSet
             at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
             if let Some(sb) = &p.sect {
                 sects.push(sb.page.line_num);
+                sect_pgs.push(sb.page);
             }
         }
     }
     sects.push(doc.page.map_or(pg.line_num, |p| p.line_num));
+    sect_pgs.push(if sect_pgs.is_empty() { *pg } else { doc.page.unwrap_or(*pg) });
     if doc.vertical || sects.iter().all(|s| s.count_by == 0) {
         return;
     }
-    let n = pg.cols();
     let mut out: Vec<Line> = Vec::new();
     let (mut count, mut last_page, mut last_sect) = (0u32, usize::MAX, usize::MAX);
     for (li, line) in sheet.lines.iter().enumerate() {
@@ -4731,6 +5007,8 @@ pub fn number_lines(sheet: &mut Sheet, doc: &Document, m: &Metrics, pg: &PageSet
             continue;
         }
         let ln = sects[si.min(sects.len() - 1)];
+        let pg = &sect_pgs[si.min(sect_pgs.len() - 1)];
+        let n = pg.cols();
         // The page of the line: the pagination when the caller has it, else the breaks
         let page = pages.get(li).copied().unwrap_or_else(|| sheet.breaks.iter().filter(|b| **b <= line.y_mm + 0.01).count());
         if ln.count_by == 0 {

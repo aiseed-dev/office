@@ -6762,6 +6762,9 @@ pub struct NumSect {
     /// in the page): `at` is the break, and the page is the first one whose
     /// first line is at or after it. Otherwise the page is the one that holds `at`
     pub new_page: bool,
+    /// The geometry of the section: its paper, margins and columns. The columns are folded
+    /// section by section from it (`fold_columns_at`, ECMA-376 17.6.4, 17.6.22)
+    pub page: PageSetup,
 }
 
 impl Sheet {
