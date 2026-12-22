@@ -1735,6 +1735,13 @@ impl Calc {
             ed.select_all();
             return;
         }
+        // The size and name boxes are text fields: Ctrl+A selects what is typed in them
+        if self.pick_filtering() {
+            if let Some(ed) = &mut self.pick_filter {
+                ed.select_all();
+            }
+            return;
+        }
         if self.editing() {
             // 打ちかけの間は、バーの文字の全選択
             self.input.select_all();
@@ -1888,12 +1895,29 @@ impl Calc {
         // **触るセルだけ控えます**(2026-08-31)。書式はセルの中身しか
         // 変えないので、シートを丸ごと写す必要がありません
         self.checkpoint_cells(a, b);
+        let mut resize = false;
         for r in a.row..=b.row {
             for cidx in a.col..=b.col {
                 let p = Pos::new(r, cidx);
                 let mut c = self.sheet().get(p).cloned().unwrap_or_default();
+                let before = (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
                 f(&mut c.fmt);
+                resize |= before != (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
                 self.book.sheets[self.active].set(p, c);
+            }
+        }
+        // Larger text, a wrap or a turn makes the row taller at once, unless its height was set
+        // by hand (the heights of the rows are in the undo step)
+        if resize {
+            let basis = self.book.col_basis;
+            let std = self.book.default_font.clone();
+            let sh = &mut self.book.sheets[self.active];
+            // The fit sets the sheet's default row height when it has none; the sheet keeps
+            // its own (an undo step holds the heights of the rows only)
+            let default_row = sh.default_row_height;
+            book::row_fit::refit_rows(sh, std.as_ref(), &basis);
+            if default_row.is_none() {
+                sh.default_row_height = None;
             }
         }
         self.dirty = true;

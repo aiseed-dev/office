@@ -96,6 +96,20 @@ impl Calc {
     /// 絞り込みつきで**一覧に合致が無い**ときは、打った字そのものを確定する
     /// (書体は一覧に無い名前も打てる・入力規則は規則側の決めに従う)。
     pub(crate) fn pick_confirm(&mut self, cx: &mut Context<Self>) {
+        // The size box applies what is typed (Euro-Office: 1 to 300 in half points); a wrong text
+        // changes nothing and the box stays open
+        if self.pick_kind == "size" {
+            let typed = self.pick_filter.as_ref().map(|e| e.text().trim().to_string()).unwrap_or_default();
+            if !typed.is_empty() {
+                if let Some(pt) = ui::combo::parse_size_text(&typed) {
+                    self.close_pick();
+                    self.apply_pick(&pt.to_string(), cx);
+                } else {
+                    self.status = ui::tf!("not_number", typed).into();
+                }
+                return;
+            }
+        }
         let vis = self.pick_visible();
         let chosen = if let Some((key, _)) = vis.get(self.pick_sel) {
             key.clone()
@@ -134,7 +148,7 @@ impl Calc {
                     // 自由入力(打った数)は 4〜409pt・0.5 刻みに黙って丸める。
                     // **丸めは画面の入力だけ** — 模型と Python の口には掛けない
                     // (round_size を通すのはここ=画面から入る道の1箇所)
-                    let pt = ui::combo::round_size(pt);
+                    let pt = ui::combo::parse_size_text(&pt.to_string()).unwrap_or(pt);
                     self.fmt(move |f| f.size_c = Some((pt * 100.0) as u32));
                     self.status =
                         ui::tf!("font_size_set_pt", ui::combo::size_label(pt)).into();

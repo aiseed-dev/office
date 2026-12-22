@@ -7573,11 +7573,15 @@ mod combo_tests {
             this.apply_pick("11.3", cx);
             let sz = this.book.sheets[0].get(Pos::new(0, 0)).map(|c| c.fmt.size_c);
             assert_eq!(sz, Some(Some(1150)), "11.3 が 11.5pt に丸まっていない");
-            // 4pt 未満は 4pt へ寄せる
+            // Euro-Office takes 1 to 300pt: 2pt is 2pt, and the ends are 1 and 300
             this.pick_kind = "size";
             this.apply_pick("2", cx);
             let sz = this.book.sheets[0].get(Pos::new(0, 0)).map(|c| c.fmt.size_c);
-            assert_eq!(sz, Some(Some(400)), "下の端に寄っていない");
+            assert_eq!(sz, Some(Some(200)), "2pt was changed");
+            this.pick_kind = "size";
+            this.apply_pick("500", cx);
+            let sz = this.book.sheets[0].get(Pos::new(0, 0)).map(|c| c.fmt.size_c);
+            assert_eq!(sz, Some(Some(30000)), "the upper end is 300pt");
         });
     }
 
@@ -13294,6 +13298,64 @@ mod home_fix_tests {
             this.run_cmd("align-center", cx);
             this.run_cmd("align-center", cx);
             assert_eq!(this.sheet().get(Pos::parse("A1").unwrap()).unwrap().fmt.align, book::HAlign::General);
+        });
+    }
+
+    /// Larger / smaller font count from the default font of the book; the size box takes what is typed
+    #[gpui::test]
+    fn the_font_size_buttons_start_from_the_default_font_and_the_box_takes_typed_sizes(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.book.default_font = Some(("Arial".into(), 10.0));
+            put(this, "A1", "x");
+            this.cursor = Pos::parse("A1").unwrap();
+            this.sync_input();
+            let size = |this: &Calc| this.sheet().get(Pos::parse("A1").unwrap()).and_then(|c| c.fmt.size_c);
+            this.run_cmd("incfont", cx);
+            assert_eq!(size(this), Some(1100), "larger from 10 is 11");
+            this.run_cmd("decfont", cx);
+            this.run_cmd("decfont", cx);
+            assert_eq!(size(this), Some(900), "smaller from 10 is 9");
+            // The box: Ctrl+A selects the typed text, Enter applies it, a wrong text changes nothing
+            this.run_cmd("fontsize", cx);
+            this.pick_filter.as_mut().unwrap().insert("15");
+            this.select_all_now();
+            assert_eq!(this.pick_filter.as_ref().unwrap().selection(), 0..2, "Ctrl+A did not select the box");
+            assert!(this.anchor.is_none(), "Ctrl+A reached the sheet");
+            this.pick_filter.as_mut().unwrap().insert("1");
+            this.pick_confirm(cx);
+            assert_eq!(size(this), Some(100), "1 is a size (Euro-Office: 1 to 300)");
+            this.run_cmd("fontsize", cx);
+            this.pick_filter.as_mut().unwrap().insert("abc");
+            this.pick_confirm(cx);
+            assert_eq!(size(this), Some(100), "a wrong text changed the size");
+        });
+    }
+
+    /// Larger text and a wrap make the row taller at once (a height set by hand stays), and one
+    /// undo brings the height back
+    #[gpui::test]
+    fn a_bigger_font_or_a_wrap_makes_the_row_taller(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.book.default_font = Some(("Calibri".into(), 11.0));
+            put(this, "A1", "x");
+            put(this, "A3", "y");
+            let h = |this: &Calc, r: u32| this.sheet().row_height.get(&r).copied();
+            this.sheet_mut().row_height.insert(2, 15.0);
+            let before = saved(this);
+            this.cursor = Pos::parse("A1").unwrap();
+            this.sync_input();
+            this.fmt(|f| f.size_c = Some(3600));
+            assert!(h(this, 0).map_or(false, |h| h > 30.0), "row 1 did not grow: {:?}", h(this, 0));
+            this.cursor = Pos::parse("A3").unwrap();
+            this.sync_input();
+            this.fmt(|f| f.size_c = Some(3600));
+            assert_eq!(h(this, 2), Some(15.0), "a height set by hand changed");
+            this.undo_sheet();
+            this.undo_sheet();
+            assert_eq!(h(this, 0), None, "undo did not bring the height back");
+            assert!(saved(this) == before, "the book is not as it was");
         });
     }
 

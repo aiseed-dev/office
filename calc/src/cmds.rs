@@ -1171,16 +1171,17 @@ impl Calc {
             "wrap" => self.fmt_toggle(|f| f.wrap, |f, on| f.wrap = on),
             // 文字の大きさの +/−。**一覧の17個を1段ずつ辿る**(±1pt ではない —
             // 本家もそう動く)。半端な値は動く向きの隣の一覧値へ寄り、端では止まる
-            "incfont" => self.fmt(|f| {
-                let pt = f.size_c.map(|c| c as f32 / 100.0).unwrap_or(11.0);
-                let pt = ui::combo::step_size(pt, true);
-                f.size_c = Some((pt * 100.0) as u32);
-            }),
-            "decfont" => self.fmt(|f| {
-                let pt = f.size_c.map(|c| c as f32 / 100.0).unwrap_or(11.0);
-                let pt = ui::combo::step_size(pt, false);
-                f.size_c = Some((pt * 100.0) as u32);
-            }),
+            "incfont" | "decfont" => {
+                // The size of a cell that names none is the book's default font (10 in a book
+                // whose default is 10)
+                let std = self.default_pt();
+                let up = id == "incfont";
+                self.fmt(|f| {
+                    let pt = f.size_c.map(|c| c as f32 / 100.0).unwrap_or(std);
+                    let pt = ui::combo::step_size_with(Some(std), pt, up);
+                    f.size_c = Some((pt * 100.0) as u32);
+                })
+            }
             "align-left" => self.fmt_toggle(|f| f.align == HAlign::Left, |f, on| f.align = if on { HAlign::Left } else { HAlign::General }),
             "align-center" => self.fmt_toggle(|f| f.align == HAlign::Center, |f, on| f.align = if on { HAlign::Center } else { HAlign::General }),
             "align-right" => self.fmt_toggle(|f| f.align == HAlign::Right, |f, on| f.align = if on { HAlign::Right } else { HAlign::General }),

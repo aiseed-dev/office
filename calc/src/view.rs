@@ -651,7 +651,7 @@ impl Calc {
     pub(crate) fn tate_block(&self, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32) -> Vec<gpui::AnyElement> {
         use typeset::cellalign::{Side, tate_layout};
         let k = self.zoom * 96.0 / 72.0; // px per point
-        let size_pt = f.size_c.map_or(11.0, |c| c as f32 / 100.0);
+        let size_pt = f.size_c.map_or(self.default_pt(), |c| c as f32 / 100.0);
         let h_side = match f.align {
             HAlign::Left => Side::Start,
             HAlign::Right => Side::End,
@@ -1083,7 +1083,7 @@ impl Render for Calc {
         };
         let cur_font = typed("font").unwrap_or(cur_font);
         let cur_size: SharedString = {
-            let pt = cur_fmt.size_c.map(|c| c as f32 / 100.0).unwrap_or(11.0);
+            let pt = cur_fmt.size_c.map(|c| c as f32 / 100.0).unwrap_or(self.default_pt());
             if (pt - pt.round()).abs() < 0.05 {
                 format!("{}", pt.round() as u32).into()
             } else {

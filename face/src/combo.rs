@@ -55,6 +55,28 @@ pub const SIZE_MAX: f32 = 409.0;
 /// 丸めの刻み(0.5pt)
 pub const SIZE_STEP: f32 = 0.5;
 
+/// What is typed into the font size box, as Euro-Office takes it: digits with one point or
+/// comma and an optional plus sign; below 1 gives 1, above 300 gives 300, and the value goes to
+/// the nearest half point. `None` for anything else (the box then changes nothing).
+pub fn parse_size_text(text: &str) -> Option<f32> {
+    let t = text.trim();
+    let t = t.strip_prefix('+').unwrap_or(t);
+    let mut seps = 0;
+    let mut digits = 0;
+    for c in t.chars() {
+        match c {
+            '0'..='9' => digits += 1,
+            '.' | ',' => seps += 1,
+            _ => return None,
+        }
+    }
+    if digits == 0 || seps > 1 {
+        return None;
+    }
+    let v: f32 = t.replace(',', ".").parse().ok()?;
+    Some(((v.clamp(1.0, 300.0) + 0.4) * 2.0).floor() / 2.0)
+}
+
 /// 絞り込み。**打った字を含む物だけ残す**(並びは元のまま — 崩さない)。
 ///
 /// 照合は各項の**鍵と副名の両方**を見る(書体の日本語名と英語名など)。

@@ -2513,7 +2513,7 @@ impl Calc {
             .get(self.cursor)
             .and_then(|c| c.fmt.size_c)
             .map(|c| c as f32 / 100.0)
-            .unwrap_or(11.0)
+            .unwrap_or(self.default_pt())
     }
 
     /// **小窓(… の側)が開いているか。** [`Calc::DIALOG_IDS`] の腕が立てる
