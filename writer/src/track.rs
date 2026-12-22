@@ -266,9 +266,51 @@ fn record_para(p: &mut Paragraph, bp: &Paragraph, who: &Who) -> bool {
 fn record_group(cur: &mut [&mut Paragraph], base: &[Paragraph], who: &Who) -> (bool, Vec<(usize, Paragraph)>) {
     let cur_t: Vec<String> = cur.iter().map(|p| para_text(p)).collect();
     let base_t: Vec<String> = base.iter().map(para_text).collect();
-    let (marks, deleted) = track_diff(&base_t, &cur_t);
+    let (marks, mut deleted) = track_diff(&base_t, &cur_t);
     let mut any = false;
+    // Paragraphs that were joined (Backspace at the head of one, Delete at the end of the one
+    // before): only the paragraph mark between them is deleted, 17.13.5.15 (w:rPr/w:del in w:pPr)
+    let mut gone = Vec::new();
+    let mut joined = vec![0usize; cur.len()];
+    for i in 0..cur.len() {
+        let PMark::Changed(bi) = marks.get(i).copied().unwrap_or(PMark::Same) else { continue };
+        let mut best = 0usize;
+        let mut text = base_t[bi].clone();
+        for m in 1..=(base.len() - bi - 1) {
+            if !deleted.iter().any(|&(at, bj)| bj == bi + m && at == i + 1) {
+                break;
+            }
+            text.push_str(&base_t[bi + m]);
+            if text == cur_t[i] {
+                best = m;
+            }
+        }
+        if best == 0 || !(bi..=bi + best).all(|k| plain_for_join(&base[k])) || !plain_for_join(cur[i]) {
+            continue;
+        }
+        deleted.retain(|&(at, bj)| !(at == i + 1 && bj > bi && bj <= bi + best));
+        joined[i] = best;
+        // cut the runs of the paragraph at the ends of the paragraphs it was joined from
+        let mut runs = std::mem::take(&mut cur[i].runs);
+        for k in 0..=best {
+            let n = base_t[bi + k].len();
+            let (head, tail) = split_runs(runs, n);
+            runs = tail;
+            let mut q = base[bi + k].clone();
+            q.runs = if head.is_empty() { vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }] } else { head };
+            if k < best {
+                q.rev.mark.push(who.rev(RevKind::Del));
+                gone.push((i, q));
+            } else {
+                *cur[i] = q;
+            }
+        }
+        any = true;
+    }
     for (i, p) in cur.iter_mut().enumerate() {
+        if joined[i] > 0 {
+            continue;
+        }
         match marks.get(i).copied().unwrap_or(PMark::Same) {
             PMark::Same => {}
             PMark::New => {
@@ -280,13 +322,13 @@ fn record_group(cur: &mut [&mut Paragraph], base: &[Paragraph], who: &Who) -> (b
             PMark::Changed(bi) => any |= record_para(p, &base[bi], who),
         }
     }
-    let mut gone = Vec::new();
     let mut dels = deleted;
     dels.sort_by_key(|(at, _)| *at);
     for (at, bi) in dels {
         let bp = &base[bi];
         let spans = deleted_spans(bp, 0, bp.text_len(), who, true);
-        if spans.is_empty() {
+        let own_mark = bp.rev.mark.iter().any(|r| r.kind == RevKind::Ins && r.author == who.author);
+        if spans.is_empty() && (bp.text_len() > 0 || own_mark) {
             continue; // it was this author's own insertion: it just goes
         }
         let mut p = Paragraph {
@@ -299,7 +341,43 @@ fn record_group(cur: &mut [&mut Paragraph], base: &[Paragraph], who: &Who) -> (b
         gone.push((at, p));
         any = true;
     }
+    gone.sort_by_key(|(at, _)| *at);
     (any, gone)
+}
+
+/// A paragraph with nothing at offsets of its text that a split would have to share out
+fn plain_for_join(p: &Paragraph) -> bool {
+    p.comments.is_empty()
+        && p.bookmarks.is_empty()
+        && p.fields.is_empty()
+        && p.anchors.is_empty()
+        && p.images.is_empty()
+        && p.images_new.is_empty()
+        && p.sect.is_none()
+        && p.rev.deleted.is_empty()
+}
+
+/// The runs cut at byte `n` of their text
+fn split_runs(runs: Vec<typeset::Run>, n: usize) -> (Vec<typeset::Run>, Vec<typeset::Run>) {
+    let (mut head, mut tail) = (Vec::new(), Vec::new());
+    let mut pos = 0usize;
+    for r in runs {
+        let end = pos + r.text.len();
+        if end <= n {
+            head.push(r);
+        } else if pos >= n {
+            tail.push(r);
+        } else {
+            let mut a = r.clone();
+            let mut b = r;
+            a.text = a.text[..n - pos].to_string();
+            b.text = b.text[n - pos..].to_string();
+            head.push(a);
+            tail.push(b);
+        }
+        pos = end;
+    }
+    (head, tail)
 }
 
 /// Put the edits made since `base` into the document as revisions. Returns whether there were any
@@ -335,6 +413,21 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &TrackBase) -> bool {
                 let Some(hf) = head_at_mut(doc, sect, i) else { continue };
                 any |= record_vec(&mut hf.paragraphs, bparas, &who);
             }
+        }
+    }
+    // A first-page or even-page header or footer that was made after recording began has no
+    // base: everything in it is new
+    let sects: Vec<Option<usize>> = std::iter::once(None).chain(doc.sect_hf.keys().copied().map(Some)).collect();
+    for sect in sects {
+        for i in 2..6 {
+            if base.groups.iter().any(|(k, _)| *k == Key::Head(sect, i)) {
+                continue;
+            }
+            let Some(hf) = head_at_mut(doc, sect, i) else { continue };
+            if hf.paragraphs.iter().all(|p| p.text_len() == 0) {
+                continue;
+            }
+            any |= record_vec(&mut hf.paragraphs, &[], &who);
         }
     }
     any

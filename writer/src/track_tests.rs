@@ -851,3 +851,47 @@ fn saving_a_docx_names_lost_elements_only_when_there_were_some(cx: &mut gpui::Te
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Joining two paragraphs while recording deletes the paragraph mark between them and nothing
+/// else (17.13.5.15: w:del inside w:pPr/w:rPr); before, the second paragraph was recorded as
+/// deleted and its text as inserted into the first
+#[gpui::test]
+fn joining_two_paragraphs_records_only_the_paragraph_mark(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    for accept in [false, true] {
+        with(&win, &w, cx, |this, _window, cx| {
+            fresh(this, Document::plain("abc\ndef"));
+            this.run_cmd("track-changes", cx);
+            edit(this, 3, 4, "");
+            this.flush_target();
+            let xml = xml_of(this);
+            assert_eq!(xml.matches("<w:del ").count(), 1, "{xml}");
+            assert!(!xml.contains("<w:ins "), "{xml}");
+            assert!(!xml.contains("w:delText"), "{xml}");
+            let ppr = xml.find("<w:pPr>").expect("pPr");
+            let del = xml.find("<w:del ").unwrap();
+            assert!(xml[ppr..del].contains("<w:rPr>") && !xml[ppr..del].contains("</w:pPr>"), "{xml}");
+            let action = if accept { typeset::RevAction::Accept } else { typeset::RevAction::Reject };
+            this.review_resolve(action, true);
+            assert_eq!(this.doc.body_text(), if accept { "abcdef" } else { "abc\ndef" });
+        });
+    }
+}
+
+/// A first-page or even-page header made while recording is recorded as an insertion, like the
+/// text of the ordinary header (17.13.5.18)
+#[gpui::test]
+fn a_first_page_header_made_while_recording_is_recorded(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("body"));
+        this.run_cmd("track-changes", cx);
+        let mut p = typeset::Paragraph::default();
+        p.runs.push(typeset::Run { text: "first".into(), size_pt: None, font: None, fmt: Default::default() });
+        this.doc.title_pg = true;
+        this.doc.first_header = Some(typeset::HeadFoot { paragraphs: vec![p], ..Default::default() });
+        let doc = this.doc_for_save(None);
+        let n = doc.first_header.as_ref().unwrap().paragraphs[0].runs.iter().filter(|r| r.fmt.rev.is_some()).count();
+        assert_eq!(n, 1, "the text of the new first header is not recorded");
+    });
+}
