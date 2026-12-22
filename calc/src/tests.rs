@@ -14134,3 +14134,25 @@ mod table_resize_tests {
         });
     }
 }
+
+/// Print titles with whole columns selected are those columns, not the rows 1 to 10000.
+#[cfg(test)]
+mod print_titles_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn whole_columns_become_title_columns(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.sheet_mut().set(Pos::new(0, 0), Cell::input("x"));
+            this.select_cols(0, 1);
+            this.run_cmd("printtitles", cx);
+            assert_eq!(this.sheet().print_title_cols, Some((0, 1)));
+            assert_eq!(this.sheet().print_title_rows, None, "the rows 1 to 10000 became the title");
+            this.select_rows(2, 3);
+            this.run_cmd("printtitles", cx);
+            assert_eq!(this.sheet().print_title_rows, Some((2, 3)));
+            assert_eq!(this.sheet().print_title_cols, Some((0, 1)), "the title columns were lost");
+        });
+    }
+}

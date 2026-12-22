@@ -1367,12 +1367,17 @@ pub(super) fn print_extra_xml(orig: &str, sh: &Sheet) -> String {
                 "orientation",
                 if sh.landscape { "landscape" } else { "portrait" },
             );
+            // No value in the model is the default of the screen (A4, 100 %): a value the
+            // original file had is replaced by it, or a change back to the default (Undo, 100 %
+            // again) would leave the old paper and scale in the file (18.3.1.51)
             let el = match sh.paper_size {
                 Some(c) => set_attr(&el, "paperSize", &c.to_string()),
+                None if el.contains("paperSize=\"") => set_attr(&el, "paperSize", "9"),
                 None => el,
             };
             let el = match sh.print_scale {
                 Some(sc) => set_attr(&el, "scale", &sc.to_string()),
+                None if el.contains("scale=\"") => set_attr(&el, "scale", "100"),
                 None => el,
             };
             // 紙 N 枚に収める。**片方だけ指定でも両方書く**(0 = 合わせない)

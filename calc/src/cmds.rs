@@ -3848,6 +3848,20 @@ impl Calc {
                 if self.anchor.is_some() {
                     self.checkpoint();
                     let (a, b) = self.sel_rect();
+                    // Whole columns selected: they are the title columns, not the rows 1 to
+                    // 10000 (Euro-Office takes the columns of such a selection)
+                    if a.row == 0 && b.row >= crate::util::LAST_ROW && !(a.col == 0 && b.col >= crate::util::LAST_COL) {
+                        self.sheet_mut().print_title_cols = Some((a.col, b.col));
+                        self.dirty = true;
+                        self.status = format!(
+                            "{}: {}–{}",
+                            ui::t!("cp_repeat_cols"),
+                            crate::util::col_name(a.col),
+                            crate::util::col_name(b.col)
+                        )
+                        .into();
+                        return;
+                    }
                     self.sheet_mut().print_title_rows = Some((a.row, b.row));
                     self.dirty = true;
                     self.status = ui::tf!(

@@ -6855,3 +6855,28 @@ mod empty_pt_tests {
         assert_eq!(got[0], got[1], "points in the start-and-end form were dropped: {got:?}");
     }
 }
+
+#[cfg(test)]
+mod page_setup_back_to_default_tests {
+    use super::*;
+
+    /// A paper size or scale that is back to the default of the screen (none in the model) is
+    /// written over the one the original file had.
+    #[test]
+    fn paper_and_scale_back_to_the_default_replace_the_ones_of_the_file() {
+        let mut b = Book::new();
+        b.sheets[0].paper_size = Some(8);
+        b.sheets[0].print_scale = Some(70);
+        let mut src = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut src)).unwrap();
+        let (mut back, _) = crate::xlsx::read(Cursor::new(&src)).unwrap();
+        assert_eq!((back.sheets[0].paper_size, back.sheets[0].print_scale), (Some(8), Some(70)));
+        back.sheets[0].paper_size = None;
+        back.sheets[0].print_scale = None;
+        let mut saved = Vec::new();
+        crate::xlsx::write_with(&back, Some(Cursor::new(&src)), Cursor::new(&mut saved)).unwrap();
+        let (again, _) = crate::xlsx::read(Cursor::new(&saved)).unwrap();
+        assert_ne!(again.sheets[0].paper_size, Some(8), "the old paper stayed in the file");
+        assert_ne!(again.sheets[0].print_scale, Some(70), "the old scale stayed in the file");
+    }
+}
