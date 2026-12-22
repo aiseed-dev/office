@@ -3056,6 +3056,41 @@ pub(super) fn strip_odf_marks(s: String) -> String {
     }
 }
 
+/// The part of notes without the notes that the document does not know: not among its notes,
+/// not among the ids the part had when the document was read (`note_ids_taken`, which holds the
+/// separators too)
+fn drop_orphan_notes(part: &str, doc: &typeset::Document, endnote: bool) -> String {
+    let tag = if endnote { "endnote" } else { "footnote" };
+    let open = format!("<w:{tag} ");
+    let close = format!("</w:{tag}>");
+    let known = |id: &str| {
+        doc.footnotes.iter().any(|f| f.endnote == endnote && f.id == id)
+            || doc.note_ids_taken.iter().any(|(i, e)| *e == endnote && i == id)
+    };
+    let mut out = String::with_capacity(part.len());
+    let mut rest = part;
+    while let Some(i) = rest.find(&open) {
+        out.push_str(&rest[..i]);
+        let from = &rest[i..];
+        let Some(e) = from.find(&close).map(|e| e + close.len()) else {
+            out.push_str(from);
+            return out;
+        };
+        let note = &from[..e];
+        let head = &note[..note.find('>').unwrap_or(note.len())];
+        let id = head.split("w:id=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("");
+        // A note of ours that is written again below (its earlier copy is in the part from the
+        // last save) is not kept twice
+        let again = doc.footnotes.iter().any(|f| f.endnote == endnote && f.id == id && f.added);
+        if head.contains("w:type=") || (known(id) && !again) {
+            out.push_str(note);
+        }
+        rest = &from[e..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// 足した注を `footnotes.xml`(`endnotes.xml`)に織り込む。
 ///
 /// **原本があるときは丸ごと作り直さない。** 仕切り線の定義や、こちらが
@@ -4624,13 +4659,23 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                 }
                 // 注を足したなら、その部品はこちらが書き直す(原文は控えて
                 // **差し込むだけ** — 仕切り線や持っていない書式を失わないため)
-                if name == "word/footnotes.xml" && !notes_add.is_empty() {
-                    orig_notes = Some(String::from_utf8_lossy(&buf).to_string());
-                    continue;
-                }
-                if name == "word/endnotes.xml" && !ends_add.is_empty() {
-                    orig_ends = Some(String::from_utf8_lossy(&buf).to_string());
-                    continue;
+                // A note that this program wrote at an earlier save and the document no longer
+                // has (the note was undone) is taken out of the part, so that it does not stay
+                // in the file and its number can be given again
+                if name == "word/footnotes.xml" || name == "word/endnotes.xml" {
+                    let end = name == "word/endnotes.xml";
+                    let text = String::from_utf8_lossy(&buf).to_string();
+                    let cleaned = drop_orphan_notes(&text, doc, end);
+                    let adding = if end { !ends_add.is_empty() } else { !notes_add.is_empty() };
+                    if adding {
+                        if end { orig_ends = Some(cleaned) } else { orig_notes = Some(cleaned) }
+                        continue;
+                    }
+                    if cleaned != text {
+                        zip.start_file(name, opts).map_err(|e| e.to_string())?;
+                        zip.write_all(cleaned.as_bytes()).map_err(|e| e.to_string())?;
+                        continue;
+                    }
                 }
                 // 今回作り直す画像の実体だけは持ち越さない(二重に持たない)。
                 // 開き直した後の joimg は「既存の画像」なので、普通に持ち越す

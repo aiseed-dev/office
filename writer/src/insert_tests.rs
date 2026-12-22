@@ -486,3 +486,76 @@ fn shape_buttons_bookmark_and_watermark_are_one_step_of_undo_each(cx: &mut gpui:
         assert_eq!(this.doc.watermark, None, "watermark");
     });
 }
+
+fn part_of(path: &std::path::Path, name: &str) -> String {
+    let f = std::fs::File::open(path).unwrap();
+    let mut z = zip::ZipArchive::new(f).unwrap();
+    let mut s = String::new();
+    if let Ok(mut e) = z.by_name(name) {
+        std::io::Read::read_to_string(&mut e, &mut s).unwrap();
+    }
+    s
+}
+
+#[gpui::test]
+fn footnote_ids_stay_unique_and_an_undone_note_leaves_nothing_in_the_file(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-fn-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("n.docx");
+    let mut buf = Vec::new();
+    ooxml::write(&Document::plain("one garden gate"), std::io::Cursor::new(&mut buf)).unwrap();
+    std::fs::write(&path, &buf).unwrap();
+    with(&win, &w, cx, |this, window, cx| {
+        this.open(path.clone());
+        this.ed.move_to(4, false);
+        this.ed.move_to(10, true); // "garden"
+        this.footnote_at_cursor();
+        let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
+        this.footnote_write(&id, "first note");
+        this.fl_job = None;
+        this.save_to_now(path.clone());
+        assert!(part_of(&path, "word/footnotes.xml").contains("first note"));
+        // Undo the note, save: nothing of it stays
+        this.undo(&ui::Undo, window, cx);
+        this.undo(&ui::Undo, window, cx);
+        this.save_to_now(path.clone());
+        let xml = part_of(&path, "word/footnotes.xml");
+        assert!(!xml.contains("first note"), "an undone note stays in footnotes.xml: {xml}");
+        let refs = part_of(&path, "word/document.xml").matches("footnoteReference").count();
+        assert_eq!(refs, 0);
+        // A new note after that: one note, and every id once
+        this.ed.move_to(4, false);
+        this.ed.move_to(10, true);
+        this.footnote_at_cursor();
+        let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
+        this.footnote_write(&id, "second note");
+        this.fl_job = None;
+        this.save_to_now(path.clone());
+        let xml = part_of(&path, "word/footnotes.xml");
+        let ids: Vec<&str> = xml.split("<w:footnote ").skip(1).filter_map(|s| s.split("w:id=\"").nth(1)).filter_map(|s| s.split('"').next()).collect();
+        let mut uniq = ids.clone();
+        uniq.sort();
+        uniq.dedup();
+        assert_eq!(ids.len(), uniq.len(), "ids twice: {ids:?}\n{xml}");
+        assert!(xml.contains("second note") && !xml.contains("first note"), "{xml}");
+        // Saved again, and a third note: still once each
+        this.save_to_now(path.clone());
+        this.ed.move_to(0, false);
+        this.ed.move_to(3, true);
+        this.footnote_at_cursor();
+        let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
+        this.footnote_write(&id, "third note");
+        this.fl_job = None;
+        this.save_to_now(path.clone());
+        let xml = part_of(&path, "word/footnotes.xml");
+        assert_eq!(xml.matches("second note").count(), 1, "{xml}");
+        assert_eq!(xml.matches("third note").count(), 1, "{xml}");
+        let ids: Vec<&str> = xml.split("<w:footnote ").skip(1).filter_map(|s| s.split("w:id=\"").nth(1)).filter_map(|s| s.split('"').next()).collect();
+        let mut uniq = ids.clone();
+        uniq.sort();
+        uniq.dedup();
+        assert_eq!(ids.len(), uniq.len(), "ids twice: {ids:?}");
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}
