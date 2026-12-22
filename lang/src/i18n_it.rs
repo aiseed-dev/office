@@ -2713,7 +2713,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("cap_instable", "Tabella"),
     ("cap_insimage", "Immagine"),
     ("cap_insshape", "Forma"),
-    ("cap_inscheckbox", "Check box"),
+    ("cap_inscheckbox", "Casella di controllo"),
     ("cap_insrecommend", "Grafico consigliato"),
     ("cap_inschart", "Grafico"),
     ("cap_inssparkline", "Grafico sparkline"),

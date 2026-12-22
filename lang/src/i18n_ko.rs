@@ -2713,7 +2713,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("cap_instable", "테이블"),
     ("cap_insimage", "그림"),
     ("cap_insshape", "도형"),
-    ("cap_inscheckbox", "Check box"),
+    ("cap_inscheckbox", "확인란"),
     ("cap_insrecommend", "추천 차트"),
     ("cap_inschart", "차트"),
     ("cap_inssparkline", "스파크라인"),
