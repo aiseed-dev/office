@@ -145,3 +145,81 @@ fn a_column_or_row_put_in_leaves_the_caret_in_the_new_cell(cx: &mut gpui::TestAp
         });
     }
 }
+
+const SECT: &str = "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId8\"/>\
+    <w:pgSz w:w=\"11906\" w:h=\"16838\"/>\
+    <w:pgMar w:top=\"1985\" w:right=\"1701\" w:bottom=\"1701\" w:left=\"1701\" w:header=\"720\" w:footer=\"560\" w:gutter=\"300\"/>\
+    <w:cols w:space=\"500\"/><w:docGrid w:type=\"lines\" w:linePitch=\"360\"/></w:sectPr>";
+
+fn page_buttons_doc(this: &mut Writer) {
+    let mut d = Document::plain("one garden gate");
+    d.sect_raw = Some(SECT.into());
+    this.native = false;
+    this.view_only = false;
+    this.set_doc(d);
+    this.lay();
+}
+
+#[gpui::test]
+fn the_page_buttons_write_only_what_they_change(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, _| {
+        page_buttons_doc(this);
+        this.choose_layout("pagemargins", "narrow");
+        let raw = this.doc.sect_raw.clone().unwrap();
+        for keep in ["w:header=\"720\"", "w:footer=\"560\"", "w:gutter=\"300\"", "w:space=\"500\"", "w:docGrid w:type=\"lines\" w:linePitch=\"360\"", "headerReference"] {
+            assert!(raw.contains(keep), "margins: {keep} in {raw}");
+        }
+        assert!(!raw.contains("w:top=\"1985\""), "the top margin changed: {raw}");
+        // Columns: the number only; the space of the file stays
+        this.choose_layout("columns", "2");
+        let raw = this.doc.sect_raw.clone().unwrap();
+        assert!(raw.contains("<w:cols w:space=\"500\" w:num=\"2\"/>"), "{raw}");
+        assert!(raw.contains("w:gutter=\"300\"") && raw.contains("w:docGrid"), "{raw}");
+        this.choose_layout("columns", "1");
+        let raw = this.doc.sect_raw.clone().unwrap();
+        assert!(raw.contains("<w:cols w:space=\"500\"/>"), "{raw}");
+        // Size: the numbers change, the margins stay
+        this.choose_layout("pagesize", "A3");
+        let raw = this.doc.sect_raw.clone().unwrap();
+        assert!(raw.contains("w:header=\"720\"") && raw.contains("w:gutter=\"300\""), "{raw}");
+        assert!(raw.contains("w:w=\"16838\""), "A3 is 297 x 420 mm: {raw}");
+    });
+}
+
+#[gpui::test]
+fn the_orientation_turns_the_margins_as_euro_office_does(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, _| {
+        page_buttons_doc(this);
+        let (t, r, b, l) = (this.pg.top_mm, this.pg.right_mm, this.pg.bottom_mm, this.pg.left_mm);
+        this.choose_layout("pageorient", "landscape");
+        // SectPr.SetOrientation: left, top, right, bottom become bottom, left, top, right
+        assert_eq!((this.pg.left_mm, this.pg.top_mm, this.pg.right_mm, this.pg.bottom_mm), (b, l, t, r));
+        let raw = this.doc.sect_raw.clone().unwrap();
+        assert!(raw.contains("w:orient=\"landscape\"") && raw.contains("w:header=\"720\"") && raw.contains("w:gutter=\"300\""), "{raw}");
+        this.choose_layout("pageorient", "portrait");
+        assert_eq!((this.pg.top_mm, this.pg.right_mm, this.pg.bottom_mm, this.pg.left_mm), (t, r, b, l), "and back");
+        let raw = this.doc.sect_raw.clone().unwrap();
+        assert!(!raw.contains("landscape"), "{raw}");
+    });
+}
+
+#[gpui::test]
+fn a_saved_docx_keeps_header_footer_and_gutter_of_the_page(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, _| {
+        page_buttons_doc(this);
+        this.choose_layout("pageorient", "landscape");
+        this.choose_layout("columns", "2");
+        let mut buf = Vec::new();
+        ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+        let (back, _) = ooxml::read(std::io::Cursor::new(&buf)).unwrap();
+        let raw = back.sect_raw.expect("the section text is read back");
+        for keep in ["w:header=\"720\"", "w:footer=\"560\"", "w:gutter=\"300\"", "w:space=\"500\"", "w:docGrid"] {
+            assert!(raw.contains(keep), "{keep} in {raw}");
+        }
+        let pg = back.page.unwrap();
+        assert!(pg.w_mm > pg.h_mm && pg.columns == 2);
+    });
+}

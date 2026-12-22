@@ -692,57 +692,10 @@ impl Writer {
         }
     }
 
-    /// **sectPr の原文を、用紙の値で作り替える。** 原文があっても、寸法だけは
-    /// こちらが決めた値で作り替える。ヘッダーの参照などは残したいので、
-    /// pgSz/pgMar/cols 以外は原文から引き継ぐ。原文が無ければ寸法だけ
+    /// The text of the section's `w:sectPr` with the page setup written into it: only what
+    /// changed is written (see `sectraw.rs`)
     fn sect_raw_with(raw: Option<&str>, pg: &typeset::PageSetup) -> String {
-        let tw = |mm: f32| -> i64 { (mm * 20.0 * 72.0 / 25.4).round() as i64 };
-        let landscape = pg.w_mm > pg.h_mm;
-        let rest = raw
-            .map(|s| {
-                let mut out = String::new();
-                let mut skip = false;
-                for part in s.split_inclusive('>') {
-                    let t = part.trim_start();
-                    if t.starts_with("<w:sectPr") || t.starts_with("</w:sectPr") {
-                        continue;
-                    }
-                    if t.starts_with("<w:pgSz") || t.starts_with("<w:pgMar")
-                        || t.starts_with("<w:cols")
-                    {
-                        skip = !part.trim_end().ends_with("/>");
-                        continue;
-                    }
-                    if skip {
-                        if t.starts_with("</w:pgSz") || t.starts_with("</w:pgMar")
-                            || t.starts_with("</w:cols")
-                        {
-                            skip = false;
-                        }
-                        continue;
-                    }
-                    out.push_str(part);
-                }
-                out
-            })
-            .unwrap_or_default();
-        // 段組みは Word の既定の間(425twip)で書く
-        let cols = if pg.cols() > 1 {
-            format!("<w:cols w:num=\"{}\" w:space=\"425\"/>", pg.cols())
-        } else {
-            String::new()
-        };
-        format!(
-            "<w:sectPr><w:pgSz w:w=\"{}\" w:h=\"{}\"{}/>\
-             <w:pgMar w:top=\"{}\" w:right=\"{}\" w:bottom=\"{}\" w:left=\"{}\"/>{cols}{rest}</w:sectPr>",
-            tw(pg.w_mm),
-            tw(pg.h_mm),
-            if landscape { " w:orient=\"landscape\"" } else { "" },
-            tw(pg.top_mm),
-            tw(pg.right_mm),
-            tw(pg.bottom_mm),
-            tw(pg.left_mm),
-        )
+        crate::sectraw::with_page(raw, pg)
     }
 
     /// **レイアウトの一覧で選んだ値を、カーソルのある節に効かせる。**
@@ -772,7 +725,16 @@ impl Writer {
                 let landscape = key == "landscape";
                 self.set_page(move |pg| {
                     let (w, h) = (pg.w_mm.min(pg.h_mm), pg.w_mm.max(pg.h_mm));
+                    let was_landscape = pg.w_mm > pg.h_mm;
                     (pg.w_mm, pg.h_mm) = if landscape { (h, w) } else { (w, h) };
+                    // The margins turn with the page as in Euro-Office (SectPr.SetOrientation):
+                    // to landscape left, top, right, bottom become bottom, left, top, right;
+                    // back to portrait they become top, right, bottom, left
+                    if landscape && !was_landscape {
+                        (pg.left_mm, pg.top_mm, pg.right_mm, pg.bottom_mm) = (pg.bottom_mm, pg.left_mm, pg.top_mm, pg.right_mm);
+                    } else if !landscape && was_landscape {
+                        (pg.left_mm, pg.top_mm, pg.right_mm, pg.bottom_mm) = (pg.top_mm, pg.right_mm, pg.bottom_mm, pg.left_mm);
+                    }
                 });
             }
             "pagesize" => {

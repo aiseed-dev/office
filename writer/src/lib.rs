@@ -1848,6 +1848,7 @@ pub use keys::bind_ui_scale_keys_with;
 /// 受け口(JSON 1行)。`officework` からも捌き手を呼びます
 pub mod rpc;
 mod text;
+mod sectraw;
 mod exttable;
 mod pages;
 mod incr;
