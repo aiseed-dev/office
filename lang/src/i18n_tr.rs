@@ -3274,4 +3274,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_level", "İlk ve Son Karakterler"),
     ("kinsoku_standard", "Standart"),
     ("kinsoku_high", "Katı"),
+    ("warn_merge_lost_data", "Sadece üst sol hücredeki veri birleştirilmiş hücrede kalacaktır.\nDevam etmek istediğinizden emin misiniz?"),
 ];

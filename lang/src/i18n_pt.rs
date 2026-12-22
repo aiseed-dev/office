@@ -3274,4 +3274,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_level", "Caracteres iniciais e finais"),
     ("kinsoku_standard", "Padrão"),
     ("kinsoku_high", "Estrito"),
+    ("warn_merge_lost_data", "Apenas os dados da célula superior esquerda permanecerão na célula unida.\nTem a certeza de que deseja continuar?"),
 ];

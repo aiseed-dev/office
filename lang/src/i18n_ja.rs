@@ -3274,4 +3274,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_level", "禁則文字の設定"),
     ("kinsoku_standard", "標準"),
     ("kinsoku_high", "高レベル"),
+    ("warn_merge_lost_data", "セルを結合すると、左上の値だけが残り、ほかのセルの値は消えます。\n続けますか?"),
 ];

@@ -66,7 +66,7 @@ What's here is only what has been verified.
 |Format Painter (the brush) |Same |Next to Paste. It paints the next cell you click (Shift for a range); Esc to stop
 |Number formats (thousands separator, currency, date…) |Same |On the Home list, with a ✓ on the current one. Accounting and fractions are pending
 |Custom number formats |Different |"Other (type a format code)…" takes the code directly. Codes are stored in xlsx as they are, so they round-trip with Excel
-|Merge & Center |Same |The same four choices as Excel. *Values other than the top-left one are lost* (if the top-left is empty, the first content is moved there with its formatting first). No confirmation dialog — the status bar says what happened, and one Ctrl+Z takes it back; the design keeps a hidden value from feeding SUM and letting a report lie quietly
+|Merge & Center |Same |The same four choices as Excel. *Values other than the top-left one are lost* (if the top-left is empty, the first content is moved there with its formatting first). When two or more cells hold a value, a window asks first (as in Euro-Office; Yes is the default, No or Esc changes nothing), and one Ctrl+Z takes the merge back; a hidden value would otherwise feed SUM and let a report lie quietly
 |Insert shapes (AutoShapes) |Different |Six only (rectangle, rounded rectangle, ellipse, right arrow, diamond, line). You can put text inside them. There is no large gallery
 |Manipulating and formatting shapes |Same |Move, resize, rotate (Shift for 15°), Ctrl+click multi-select with align/distribute, z-order, and a fill/line/shadow panel. Round-trips with xlsx
 |Grouping shapes |Same |Layout > Group. Ctrl+click to add shapes, then press it. Press it on a group to ungroup

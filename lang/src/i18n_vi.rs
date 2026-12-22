@@ -3274,4 +3274,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_level", "Ký tự đầu tiên và cuối cùng"),
     ("kinsoku_standard", "Tiêu chuẩn"),
     ("kinsoku_high", "Nghiêm ngặt"),
+    ("warn_merge_lost_data", "Chỉ dữ liệu từ ô phía trên bên trái sẽ vẫn nằm trong ô được gộp.\nBạn có chắc là muốn tiếp tục?"),
 ];

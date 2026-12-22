@@ -3196,7 +3196,7 @@ mod recalc_tests {
     }
 
     #[gpui::test]
-    fn merging_applies_without_asking_and_drops_all_but_the_top_left(cx: &mut gpui::TestAppContext) {
+    fn merging_asks_and_then_drops_all_but_the_top_left(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
             for (p, v) in [("A1", "甲"), ("B2", "乙")] {
@@ -3205,14 +3205,16 @@ mod recalc_tests {
                 this.input.insert(v);
                 assert!(this.commit());
             }
-            // 聞かずに結合し、左上以外の値は**消す**(発注者 2026-08-08 —
-            // 残すと見えない値が SUM などの式に効く)。Ctrl+Z で戻せる
+            // 2 values: the question (2026-12-22). On Yes the values outside the top-left cell are
+            // **cleared** (a hidden value would count in a SUM). Ctrl+Z brings them back
             this.anchor = Some(Pos::parse("A1").unwrap());
             this.cursor = Pos::parse("B2").unwrap();
             this.run_cmd("merge", cx);
             assert_eq!(this.pick_kind, "merge-pick", "4択が出ない");
             this.apply_pick("merge_centre", cx);
-            assert_eq!(this.sheet().merges.len(), 1, "確認を挟まず結合されるべき");
+            assert!(this.sheet().merges.is_empty() && this.msg_yes.is_some(), "the question is not asked");
+            this.answer_msg(true);
+            assert_eq!(this.sheet().merges.len(), 1);
             assert!(this.status.contains("左上以外の値は消しました"), "案内が無い: {}", this.status);
             assert!(
                 this.sheet()
@@ -13162,6 +13164,7 @@ mod home_fix_tests {
             let before = saved(this);
             this.run_cmd("merge", cx);
             this.apply_pick("merge_centre", cx);
+            this.answer_msg(true);
             assert_eq!(shown(this, "C1"), "1", "the formula still sees the removed value");
             // Whatever comes next (a click elsewhere, a save) commits the formula bar
             this.commit();
@@ -13482,8 +13485,9 @@ mod home_fix_tests {
             this.run_cmd("currency-now", cx);
             assert!(this.sheet().get(Pos::parse("B1").unwrap()).unwrap().fmt.number_format.is_some());
             this.run_cmd("merge-now", cx);
-            assert!(this.sheet().merges.iter().any(|(a, b)| *a == Pos::parse("A1").unwrap() && *b == Pos::parse("B1").unwrap()), "not merged");
             assert!(this.pick.is_none(), "a list opened");
+            this.answer_msg(true); // two values: the question
+            assert!(this.sheet().merges.iter().any(|(a, b)| *a == Pos::parse("A1").unwrap() && *b == Pos::parse("B1").unwrap()), "not merged");
             this.run_cmd("merge-now", cx);
             assert!(this.sheet().merges.is_empty(), "not unmerged");
         });
@@ -13502,6 +13506,51 @@ mod home_fix_tests {
             assert_eq!(this.active_cell(), Pos::parse("A4").unwrap());
             this.edit_at_origin();
             assert_eq!(this.cursor, Pos::parse("A4").unwrap(), "typing would land at the end of the row");
+        });
+    }
+
+    /// A merge that loses values asks first (Euro-Office); one value or none, no question
+    #[gpui::test]
+    fn a_merge_that_loses_values_asks_first(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            put(this, "A1", "1");
+            put(this, "B1", "2");
+            put(this, "A2", "x");
+            let select = |this: &mut Calc, a: &str, b: &str| {
+                this.anchor = Some(Pos::parse(a).unwrap());
+                this.cursor = Pos::parse(b).unwrap();
+                this.sync_input();
+            };
+            let before = saved(this);
+            // Two values: the question; Cancel (No, Esc) changes nothing and leaves no undo step
+            select(this, "A1", "B1");
+            let steps = this.undo_stack.len();
+            this.run_cmd("merge", cx);
+            this.apply_pick("merge_centre", cx);
+            assert!(this.msg_box.is_some() && this.msg_yes.is_some(), "no question");
+            assert!(this.sheet().merges.is_empty());
+            this.close_msg();
+            assert!(this.sheet().merges.is_empty() && this.undo_stack.len() == steps, "cancel changed something");
+            assert!(saved(this) == before);
+            // Enter answers Yes (the primary button); one undo brings everything back
+            this.run_cmd("merge", cx);
+            this.apply_pick("merge_centre", cx);
+            assert!(this.enter_msg());
+            assert_eq!(this.sheet().merges.len(), 1);
+            this.undo_sheet();
+            assert!(saved(this) == before, "one undo does not undo the merge");
+            // Merge Across asks only when a row holds two values: A1:B2 has them in row 1
+            select(this, "A2", "B2");
+            this.run_cmd("merge", cx);
+            this.apply_pick("merge_across_row_row", cx);
+            assert!(this.msg_box.is_none(), "one value in the row: no question");
+            this.undo_sheet();
+            // One value only (not in the top-left cell): no question
+            select(this, "B2", "C3");
+            this.run_cmd("merge", cx);
+            this.apply_pick("merge_centre", cx);
+            assert!(this.msg_box.is_none(), "an empty range or one value: no question");
         });
     }
 

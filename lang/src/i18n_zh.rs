@@ -3274,4 +3274,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_level", "开头和结尾字符"),
     ("kinsoku_standard", "标准"),
     ("kinsoku_high", "严格"),
+    ("warn_merge_lost_data", "只有来自左上方单元格的数据将保留在合并的单元格中。\n您确定要继续吗？"),
 ];

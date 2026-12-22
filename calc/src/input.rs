@@ -1549,8 +1549,8 @@ impl Calc {
     }
 
     pub(crate) fn a_enter(&mut self, _: &ui::Enter, _: &mut Window, cx: &mut Context<Self>) {
-        // The warning window closes with Enter
-        if self.close_msg() {
+        // The warning window closes with Enter (a question with Yes as primary answers Yes)
+        if self.enter_msg() {
             cx.notify();
             return;
         }
@@ -1978,20 +1978,33 @@ impl Calc {
             self.dirty = true;
             return;
         }
-        // 確認は出さない(発注者 2026-08-08)。左上以外の値は消す —
-        // 残すと見えない値が式に効く。消しても Ctrl+Z 一発で戻るので、
-        // 警告で手を止めさせる理由が無い
-        let filled = (a.row..=b.row)
-            .flat_map(|r| (a.col..=b.col).map(move |c| Pos::new(r, c)))
-            .filter(|p| {
-                self.sheet().get(*p).map(|c| !c.editable().trim().is_empty()).unwrap_or(false)
-            })
-            .count();
-        self.merge_do(a, b, kind);
-        if filled >= 2 {
-            // 消したことを言う(黙らない。Ctrl+Z 一発で戻るから止めない)
-            self.status = ui::tf!("values_outside_top_left", self.status).into();
+        // Values that a merge would lose are asked about first, as Euro-Office does
+        // (2026-12-22; it was "no question" from 2026-08-08). Python and the socket API merge
+        // through `Sheet::merge` and never come here.
+        if self.merge_loses_values(a, b, kind) {
+            self.ask(ui::t!("warn_merge_lost_data"), crate::MsgYes::Merge(kind.to_string()));
+            return;
         }
+        self.merge_do(a, b, kind);
+    }
+
+    /// Euro-Office's condition for the question (sdkjs `getSelectionMergeInfo`): Merge and
+    /// Center and Merge Cells ask when two or more cells hold a value; Merge Across asks when
+    /// some row holds two or more. One value (wherever it is) or none: no question.
+    pub(crate) fn merge_loses_values(&self, a: Pos, b: Pos, kind: &str) -> bool {
+        let filled = |r: u32, c: u32| {
+            self.sheet().get(Pos::new(r, c)).is_some_and(|x| !x.editable().trim().is_empty())
+        };
+        if kind == "横方向" {
+            (a.row..=b.row).any(|r| (a.col..=b.col).filter(|c| filled(r, *c)).count() >= 2)
+        } else {
+            (a.row..=b.row).flat_map(|r| (a.col..=b.col).map(move |c| (r, c))).filter(|(r, c)| filled(*r, *c)).count() >= 2
+        }
+    }
+
+    /// After a merge that was confirmed: say that the values were cleared (as it always did)
+    pub(crate) fn warned_values_lost(&mut self, _a: Pos, _b: Pos) {
+        self.status = ui::tf!("values_outside_top_left", self.status).into();
     }
 
     /// Does the merge. `kind`: centre, across (横方向) or cells only (結合だけ).

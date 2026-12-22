@@ -3274,4 +3274,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("kinsoku_level", "시작 문자와 마지막 문자"),
     ("kinsoku_standard", "표준"),
     ("kinsoku_high", "엄격"),
+    ("warn_merge_lost_data", "왼쪽 위 셀의 데이터 만 병합 된 셀에 남아 있습니다.\n계속 하시겠습니까?"),
 ];

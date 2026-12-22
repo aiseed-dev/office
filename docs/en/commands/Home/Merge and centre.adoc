@@ -6,11 +6,11 @@ It is in the Home tab.
 
 == What it does
 
-It joins the selected cells into one cell and puts the content in the centre.
+It joins the selected cells into one cell and puts the content in the centre. If two or more of the cells hold a value, a window asks first, because only the value of the upper-left cell remains. Yes merges (it is the default button); No and Esc change nothing.
 
 == Dialog
 
-(No dialog opens.)
+(A question window opens only when values would be lost.)
 
 == From a program
 

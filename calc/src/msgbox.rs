@@ -14,6 +14,9 @@ use std::path::PathBuf;
 pub(crate) enum MsgYes {
     /// Sign this file with this PC's key, over the signature beside it
     SignOver(PathBuf),
+    /// Merge the selected cells (`kind` as `merge_selection` takes it) although values are lost.
+    /// Yes is the primary button of this question, as in Euro-Office (Enter answers Yes)
+    Merge(String),
 }
 
 /// The yellow triangle with an exclamation mark, as Euro-Office draws it.
@@ -47,8 +50,23 @@ impl Calc {
         if yes {
             match act {
                 MsgYes::SignOver(p) => self.sign_file(&p),
+                MsgYes::Merge(kind) => {
+                    let (a, b) = self.sel_rect();
+                    self.merge_do(a, b, &kind);
+                    self.warned_values_lost(a, b);
+                }
             }
         }
+    }
+
+    /// Enter in the warning window: Yes when the question has Yes as its primary button, else
+    /// the window only closes. False when no window is open.
+    pub(crate) fn enter_msg(&mut self) -> bool {
+        if matches!(self.msg_yes, Some(MsgYes::Merge(_))) {
+            self.answer_msg(true);
+            return true;
+        }
+        self.close_msg()
     }
 
     /// Signs `p` with this PC's key (over a signature that is there) and tells the result
@@ -75,13 +93,14 @@ impl Calc {
         let asking = self.msg_yes.is_some();
         // The question has Yes and No; No is the primary one (the default answer)
         let buttons = if asking {
-            let yes = crate::dlg::plain(chrome, us, "msg-yes", ui::t!("yes"))
+            let yes_primary = matches!(self.msg_yes, Some(MsgYes::Merge(_)));
+            let yes = if yes_primary { crate::dlg::primary(chrome, us, "msg-yes", ui::t!("yes")) } else { crate::dlg::plain(chrome, us, "msg-yes", ui::t!("yes")) }
                 .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.answer_msg(true);
                     cx.notify();
                 }));
-            let no = crate::dlg::primary(chrome, us, "msg-no", ui::t!("no"))
+            let no = if yes_primary { crate::dlg::plain(chrome, us, "msg-no", ui::t!("no")) } else { crate::dlg::primary(chrome, us, "msg-no", ui::t!("no")) }
                 .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.answer_msg(false);

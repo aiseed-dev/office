@@ -13682,5 +13682,9 @@
  {
   "key": "kinsoku_high",
   "kind": "msg"
+ },
+ {
+  "key": "warn_merge_lost_data",
+  "kind": "msg"
  }
 ]
