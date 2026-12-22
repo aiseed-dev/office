@@ -3432,12 +3432,25 @@ pub type Adv<'a> = &'a dyn Fn(&book::RunLook, char) -> f32;
 /// family, the face that has the letter when that one lacks it). `base` is the face of the
 /// whole shape, for a run that names none. A line break has no width
 pub fn face_advance(base: Option<&str>) -> impl Fn(&book::RunLook, char) -> f32 + '_ {
+    face_advance_in(base, None)
+}
+
+/// [`face_advance`] for a page whose list of faces is `fonts` (the names the PDF embeds). The
+/// print draws a run in the bold or italic face only when the list holds it
+/// (`typeset::font::weight_name`); otherwise it draws the regular face (made bold by a stroke,
+/// slanted by a shear), and the widths are those of the regular face
+pub fn face_advance_in<'a>(base: Option<&'a str>, fonts: Option<&'a [String]>) -> impl Fn(&book::RunLook, char) -> f32 + 'a {
     move |l: &book::RunLook, c: char| {
         if c == book::LINE_BREAK {
             return 0.0;
         }
         let name = l.font.as_deref().or(base);
-        let em = typeset::font::letter_advance_em(name, l.bold, l.italic, c)
+        let (b, i) = match (fonts, name) {
+            (Some(f), Some(n)) if (l.bold || l.italic) && !f.iter().any(|x| x == &typeset::font::weight_name(n, l.bold, l.italic)) => (false, false),
+            (Some(_), None) if l.bold || l.italic => (false, false),
+            _ => (l.bold, l.italic),
+        };
+        let em = typeset::font::letter_advance_em(name, b, i, c)
             .unwrap_or(if c.is_ascii() { 0.55 } else { 1.0 });
         em * l.size_pt * 25.4 / 72.0
     }
@@ -4158,7 +4171,8 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // DrawingML の `<a:bodyPr lIns rIns tIns bIns>` で、既定は
             // 左右 0.1インチ・上下 0.05インチです。前は左 1.5mm の決め打ちで、
             // 内閣府の調査票の担当欄の字が箱の縁に寄っていました
-            let lay = shape_text_layout(sp, t, w, h, scale);
+            let adv = face_advance_in(sp.text_fmt.font.as_deref(), Some(fonts));
+            let lay = shape_text_layout_with(sp, t, w, h, scale, &adv);
             // **字の色は箱が言います**(`w:color`、または名乗った段落
             // スタイルの色)。言っていなければ黒です
             let iro = sp.text_fmt.color.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
@@ -6344,5 +6358,19 @@ mod shape_text_tests {
         let lay = shape_text_layout(&book::SheetShape::default(), long, 40.0, 40.0, 1.0);
         let est = shape_text_layout_with(&book::SheetShape::default(), long, 40.0, 40.0, 1.0, &lay.approx());
         assert!(lay.lines.len() < est.lines.len(), "{} {}", lay.lines.len(), est.lines.len());
+    }
+
+    /// The print draws a bold or italic run in the regular face when the list of faces holds no
+    /// bold or italic one, so the run is measured in the regular face and the next run does not
+    /// start inside it
+    #[test]
+    fn a_run_is_measured_in_the_face_the_print_draws_it_in() {
+        let l = |bold: bool, italic: bool| book::RunLook { bold, italic, size_pt: 11.0, font: Some("Noto Serif CJK JP".into()), ..book::RunLook::of(&Default::default(), &Default::default()) };
+        let fonts: Vec<String> = vec!["Noto Serif CJK JP".into()];
+        let adv = face_advance_in(None, Some(&fonts));
+        for c in "italic plain 下線".chars() {
+            assert_eq!(adv(&l(false, true), c), adv(&l(false, false), c), "{c}");
+            assert_eq!(adv(&l(true, false), c), adv(&l(false, false), c), "{c}");
+        }
     }
 }
