@@ -947,7 +947,7 @@ mod tests {
             this.native = false;
             this.set_doc(typeset::adoc::parse("一行目。\n\n二行目。\n\n三行目。\n").unwrap());
             this.track = true;
-            this.track_base = Some(this.doc.paragraphs().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>()).collect());
+            this.track_base = Some(crate::track::TrackBase::of(&this.doc));
             crate::rpc::handle(this, r#"{"cmd":"macro_begin"}"#);
             let r = crate::rpc::handle(this, r#"{"cmd":"replace_blocks","from":1,"to":1,"adoc":"二行目(改)。\n"}"#);
             assert!(r.contains("\"replaced\":1"), "{r}");

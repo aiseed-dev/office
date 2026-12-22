@@ -3450,6 +3450,23 @@ pub struct Document {
     /// is the text as if the changes were accepted. The flag only says the file
     /// had some (it blocked saving until 2026-10-31)
     pub tracked_changes: bool,
+    /// Settings of `word/settings.xml` that the editor reads and writes (kept in one place so that
+    /// a new one does not change every literal of a `Document`)
+    pub docx_settings: DocxSettings,
+}
+
+/// What a docx says in its settings that the model has to keep: recording of changes
+/// (`w:trackRevisions`, ECMA-376 17.15.1.90) and the attributes of `w:documentProtection`
+/// (17.15.1.29) besides the kind of editing it allows (`Document::protection`), which hold the
+/// password: `w:cryptProviderType`, `w:cryptAlgorithmClass`, `w:cryptAlgorithmType`,
+/// `w:cryptAlgorithmSid`, `w:cryptSpinCount`, `w:hash`, `w:salt` and the others
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DocxSettings {
+    /// The file asks for changes to be recorded while it is edited
+    pub track_revisions: bool,
+    /// The password attributes of `w:documentProtection`, as `(qualified name, value)` in the
+    /// order of the file. Empty when the protection has no password
+    pub protection_pw: Vec<(String, String)>,
 }
 
 /// スタイルの名乗り(styles.xml の w:style の id・名前・種類)と、その見た目。

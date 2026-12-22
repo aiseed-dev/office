@@ -767,7 +767,7 @@ pub struct Writer {
     page_notes: Vec<Vec<usize>>,
     /// 変更履歴を記録中か。記録開始時点の段落の写しを持つ
     track: bool,
-    track_base: Option<Vec<String>>,
+    track_base: Option<track::TrackBase>,
     /// The display mode of the review tab, the real document while a mode that
     /// only shows it is on, and the change last picked by Previous / Next with
     /// the selection it left (see `review.rs`)
@@ -1605,6 +1605,9 @@ pub(crate) struct Snapshot {
     /// The other end of the selection (equal to `cursor` when nothing is selected)
     anchor: usize,
     target: Target,
+    /// The recording of changes as it stood: undoing a review command or a deletion puts the
+    /// base back with the text, so that the difference is not recorded twice
+    track_base: Option<track::TrackBase>,
 }
 
 impl Snapshot {
@@ -1613,7 +1616,7 @@ impl Snapshot {
         let sel = w.ed.selection();
         let cursor = w.ed.cursor();
         let anchor = if cursor == sel.end { sel.start } else { sel.end };
-        Snapshot { doc: w.doc.clone(), text: w.ed.text().to_string(), cursor, anchor, target: w.target }
+        Snapshot { doc: w.doc.clone(), text: w.ed.text().to_string(), cursor, anchor, target: w.target, track_base: w.track_base.clone() }
     }
 }
 
@@ -1722,6 +1725,9 @@ impl Writer {
         self.ed.move_to(s.anchor.min(len), false);
         self.ed.move_to(s.cursor.min(len), true);
         self.target = s.target;
+        if self.track {
+            self.track_base = s.track_base.or_else(|| Some(track::TrackBase::of(&self.doc)));
+        }
         self.typing_run = false;
         // The next change takes a checkpoint of its own (a stale flag left by the typing that
         // was just undone made the second typing impossible to undo)
@@ -1844,6 +1850,7 @@ mod rulerdrag;
 mod painter;
 mod rib;
 mod review;
+mod track;
 mod io;
 pub(crate) use io::*;
 mod py;
@@ -1899,6 +1906,8 @@ mod mdpanel_tests;
 mod fmtscope_tests;
 #[cfg(test)]
 mod insert_tests;
+#[cfg(test)]
+mod track_tests;
 #[cfg(test)]
 mod htmlpanel_tests;
 #[cfg(test)]

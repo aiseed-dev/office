@@ -133,15 +133,13 @@ impl Writer {
         }
         let Some(base) = self.track_base.clone() else { return };
         self.flush_target();
-        let cur: Vec<String> = self.doc.paragraphs().map(para_text).collect();
-        if cur == base {
-            return;
-        }
         let keep = self.ed.cursor();
-        crate::doc::apply_recorded(&mut self.doc, &base);
-        self.track_base = Some(self.doc.paragraphs().map(para_text).collect());
-        self.dirty = true;
-        self.review_reload_editor(keep);
+        let changed = crate::track::apply_recorded(&mut self.doc, &base);
+        self.track_base = Some(crate::track::TrackBase::of(&self.doc));
+        if changed {
+            self.dirty = true;
+            self.review_reload_editor(keep);
+        }
     }
 
     /// The changes the "current" commands work on
@@ -240,7 +238,7 @@ impl Writer {
         self.dirty = true;
         // The text changed: what is recorded from here on is the difference from this text
         if self.track {
-            self.track_base = Some(self.doc.paragraphs().map(para_text).collect());
+            self.track_base = Some(crate::track::TrackBase::of(&self.doc));
         }
         self.review_reload_editor(keep);
         self.lay();

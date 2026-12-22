@@ -1,0 +1,233 @@
+//! Recording of changes: switching it off keeps what was recorded, a file asks for it, it
+//! covers the cells of tables, undo puts the base back, and text of other people is handled as a
+//! deletion inside their insertion (2026-12-22, comparison with Euro-Office 9.3.8).
+
+use crate::*;
+
+struct Blank;
+impl gpui::Render for Blank {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        gpui::div()
+    }
+}
+
+fn setup(cx: &mut gpui::TestAppContext) -> (gpui::WindowHandle<Blank>, gpui::Entity<Writer>) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    let win = cx.add_window(|_, _| Blank);
+    (win, w)
+}
+
+fn with<R>(
+    win: &gpui::WindowHandle<Blank>,
+    w: &gpui::Entity<Writer>,
+    cx: &mut gpui::TestAppContext,
+    f: impl FnOnce(&mut Writer, &mut gpui::Window, &mut gpui::Context<Writer>) -> R,
+) -> R {
+    win.update(cx, |_, window, app| w.update(app, |this, cx| f(this, window, cx))).unwrap()
+}
+
+fn fresh(this: &mut Writer, d: Document) {
+    this.native = false;
+    this.view_only = false;
+    this.track = false;
+    this.track_base = None;
+    this.set_doc(d);
+    this.lay();
+}
+
+/// Replaces the bytes `a..b` of the text being edited by `s`, as typing does
+fn edit(this: &mut Writer, a: usize, b: usize, s: &str) {
+    this.before_edit(true);
+    this.ed.move_to(a, false);
+    this.ed.move_to(b, true);
+    this.ed.insert(s);
+    this.on_edited();
+}
+
+fn rev(k: typeset::RevKind, who: &str, n: usize) -> typeset::Revision {
+    typeset::Revision::new(k, who, Some("2026-10-30T09:00:00Z".into()), n)
+}
+
+/// "abCDef" where "CD" was inserted by Aki
+fn aki_doc() -> Document {
+    let mut d = Document::plain("abCDef");
+    if let typeset::Block::Para(p) = &mut d.blocks[0] {
+        p.mark_inserted(2, 4, &rev(typeset::RevKind::Ins, "Aki", 0));
+    }
+    d
+}
+
+fn xml_of(this: &Writer) -> String {
+    ooxml::write_document_xml(&this.doc_for_save(None))
+}
+
+fn table_doc() -> Document {
+    let mut d = Document::plain("before");
+    let cell = |t: &str| typeset::Cellbox {
+        paragraphs: vec![typeset::Paragraph { runs: vec![typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }], ..Default::default() }],
+        ..Default::default()
+    };
+    d.blocks.push(typeset::Block::Table(typeset::Table {
+        col_mm: vec![30.0; 2],
+        rows: vec![vec![cell("alpha"), cell("beta")], vec![cell("gamma"), cell("delta")]],
+        ..Default::default()
+    }));
+    d.blocks.push(typeset::Block::Para(typeset::Paragraph { runs: vec![typeset::Run { text: "after".into(), size_pt: None, font: None, fmt: Default::default() }], ..Default::default() }));
+    d
+}
+
+fn cell_texts(this: &Writer) -> Vec<String> {
+    this.doc.tables().next().unwrap().rows.iter().flatten().map(cell_text).collect()
+}
+
+/// 17.13.5: switching recording off keeps what was recorded as changes of the document
+#[gpui::test]
+fn switching_tracking_off_keeps_what_was_recorded(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("one two three"));
+        this.run_cmd("track-changes", cx);
+        assert!(this.track);
+        edit(this, 4, 7, "2");
+        this.run_cmd("track-changes", cx);
+        assert!(!this.track);
+        assert!(!this.doc.tracked_changes().is_empty(), "what was recorded is thrown away");
+        let xml = xml_of(this);
+        assert!(xml.contains("<w:ins ") && xml.contains("<w:del "), "{xml}");
+        // typing after recording stopped is plain
+        edit(this, 0, 0, "X");
+        assert_eq!(xml_of(this).matches("<w:ins ").count(), 1);
+    });
+}
+
+/// Reject all gives the text before, accept all the text after, also in the cells of a table
+#[gpui::test]
+fn reject_all_and_accept_all_cover_the_body_and_the_cells(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    for accept in [false, true] {
+        with(&win, &w, cx, |this, _window, cx| {
+            fresh(this, table_doc());
+            this.run_cmd("track-changes", cx);
+            // body
+            this.switch_target(Target::Body);
+            edit(this, 0, 6, "after-all");
+            // a cell: replace "beta" by "BETA!", and delete "gamma" completely
+            this.switch_target(Target::Cell { table: 0, row: 0, col: 1 });
+            let n = this.ed.text().len();
+            edit(this, 0, n, "BETA!");
+            this.switch_target(Target::Cell { table: 0, row: 1, col: 0 });
+            let n = this.ed.text().len();
+            edit(this, 2, n, "");
+            let xml = xml_of(this);
+            assert!(xml.matches("<w:ins ").count() >= 2 && xml.matches("<w:del ").count() >= 3, "{xml}");
+            let action = if accept { typeset::RevAction::Accept } else { typeset::RevAction::Reject };
+            this.review_resolve(action, true);
+            if accept {
+                assert_eq!(this.doc.body_text(), "after-all\nafter");
+                assert_eq!(cell_texts(this), ["alpha", "BETA!", "ga", "delta"]);
+            } else {
+                assert_eq!(this.doc.body_text(), "before\nafter");
+                assert_eq!(cell_texts(this), ["alpha", "beta", "gamma", "delta"]);
+            }
+            assert!(this.doc.tracked_changes().is_empty());
+        });
+    }
+}
+
+/// Delete a word, Next, Reject all, Undo: the deletion stands once
+#[gpui::test]
+fn undo_of_reject_all_does_not_record_the_deletion_twice(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, Document::plain("First plain"));
+        this.run_cmd("track-changes", cx);
+        edit(this, 0, 6, "");
+        this.review_goto(true);
+        this.review_resolve(typeset::RevAction::Reject, true);
+        assert_eq!(this.doc.body_text(), "First plain");
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.body_text(), "plain");
+        let xml = xml_of(this);
+        assert_eq!(xml.matches("<w:del ").count(), 1, "{xml}");
+        this.review_resolve(typeset::RevAction::Reject, true);
+        assert_eq!(this.doc.body_text(), "First plain");
+    });
+}
+
+/// 17.13.5.14: text another person inserted and I delete is a deletion inside their insertion;
+/// text typed inside it is mine
+#[gpui::test]
+fn deleting_and_typing_in_the_insertion_of_another_person(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    for accept in [false, true] {
+        with(&win, &w, cx, |this, _window, cx| {
+            fresh(this, aki_doc());
+            this.run_cmd("track-changes", cx);
+            // delete "D" (theirs) and type "X" between "C" and where "D" was
+            edit(this, 3, 4, "");
+            edit(this, 3, 3, "X");
+            this.flush_target();
+            let xml = xml_of(this);
+            assert!(xml.contains(r#"w:author="Aki""#), "their insertion is kept: {xml}");
+            let aki_ins = xml.find(r#"w:author="Aki""#).expect("their insertion");
+            assert!(xml[aki_ins - 20..aki_ins].contains("<w:ins "), "{xml}");
+            let del = xml.find("<w:del ").expect("a deletion");
+            assert!(del > aki_ins && !xml[aki_ins..del].contains("</w:ins>"), "w:del goes inside their w:ins: {xml}");
+            let mine = xml.matches("<w:ins ").count();
+            assert_eq!(mine, 2, "X is a second insertion, under my own name: {xml}");
+            let action = if accept { typeset::RevAction::Accept } else { typeset::RevAction::Reject };
+            this.review_resolve(action, true);
+            assert_eq!(this.doc.body_text(), if accept { "abCXef" } else { "abef" });
+        });
+    }
+}
+
+/// A file that asks for recording is opened with it on, and saves the setting while it is on
+#[gpui::test]
+fn a_file_with_track_revisions_opens_with_tracking_on(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-trk-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, kind) in [("a.docx", "track"), ("b.docx", "prot")] {
+        let mut d = Document::plain("text");
+        match kind {
+            "track" => d.docx_settings.track_revisions = true,
+            _ => d.protection = Some("trackedChanges".into()),
+        }
+        let mut buf = Vec::new();
+        ooxml::write(&d, std::io::Cursor::new(&mut buf)).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, buf).unwrap();
+        with(&win, &w, cx, |this, _window, cx| {
+            this.open(path.clone());
+            assert!(this.track, "{name}: tracking is off");
+            edit(this, 0, 0, "N");
+            let xml = xml_of(this);
+            assert!(xml.contains("<w:ins "), "{name}: {xml}");
+            if kind == "prot" {
+                this.review_resolve(typeset::RevAction::Accept, true);
+                assert_eq!(this.status.to_string(), ui::t!("review_protected"));
+                assert!(!this.doc.tracked_changes().is_empty() || this.track_base.is_some());
+            }
+            // saved with the setting on
+            this.save_to_now(path.clone());
+            let st = {
+                let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+                let mut s = String::new();
+                std::io::Read::read_to_string(&mut z.by_name("word/settings.xml").unwrap(), &mut s).unwrap();
+                s
+            };
+            assert!(st.contains("<w:trackRevisions"), "{name}: {st}");
+            // switched off, saved again: the setting is gone (not possible under protection)
+            if kind == "track" {
+                this.run_cmd("track-changes", cx);
+                this.save_to_now(path.clone());
+                let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+                let mut s = String::new();
+                std::io::Read::read_to_string(&mut z.by_name("word/settings.xml").unwrap(), &mut s).unwrap();
+                assert!(!s.contains("trackRevisions"), "{s}");
+            }
+        });
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -5152,20 +5152,6 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                 st.replace_range(i..i + j + 2, "");
             }
         }
-        // 文書の保護。旗に合わせて置き直す(古いものは外してから)
-        if let Some(i) = st.find("<w:documentProtection") {
-            if let Some(j) = st[i..].find("/>") {
-                st.replace_range(i..i + j + 2, "");
-            }
-        }
-        if let Some(edit) = &doc.protection {
-            if let Some(i) = st.rfind("</w:settings>") {
-                st.insert_str(i, &format!(
-                    r#"<w:documentProtection w:edit="{}" w:enforcement="1"/>"#,
-                    esc(edit)
-                ));
-            }
-        }
         if even_odd_now {
             st = super::write_hf::settings_with_even_odd(&st);
         }

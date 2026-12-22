@@ -1149,10 +1149,13 @@ impl Writer {
                     return;
                 }
                 self.flush_target();
+                if self.track {
+                    // What was recorded stays in the document as changes when recording stops
+                    self.materialize_recorded();
+                }
                 self.track = !self.track;
                 if self.track {
-                    self.track_base =
-                        Some(self.doc.paragraphs().map(para_text).collect());
+                    self.track_base = Some(crate::track::TrackBase::of(&self.doc));
                     self.status =
                         ui::t!("recording_changes_become_word").into();
                 } else {

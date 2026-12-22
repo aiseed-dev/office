@@ -268,6 +268,40 @@ fn put_note_fmt(st: &mut String, tag: &str, f: NoteNumFmt) {
 /// The settings with what the model says put in. Nothing changes when they say it already
 pub(super) fn with_model(settings: &str, doc: &Document) -> String {
     let mut st = settings.to_string();
+    // Recording of changes (17.15.1.90)
+    let says_track = st.find("<w:trackRevisions").is_some_and(|i| {
+        let head = &st[i..(i + 60).min(st.len())];
+        let e = head.find('>').unwrap_or(head.len());
+        !(head[..e].contains("w:val=\"0\"") || head[..e].contains("w:val=\"false\"") || head[..e].contains("w:val=\"off\""))
+    });
+    if doc.docx_settings.track_revisions && !says_track {
+        if let Some(i) = st.find("<w:trackRevisions") {
+            let j = st[i..].find("/>").map_or(st.len(), |j| i + j + 2);
+            st.replace_range(i..j, "<w:trackRevisions/>");
+        } else {
+            put_setting(&mut st, "trackRevisions", "<w:trackRevisions/>");
+        }
+    } else if !doc.docx_settings.track_revisions && says_track {
+        if let Some(i) = st.find("<w:trackRevisions") {
+            let j = st[i..].find("/>").map_or(st.len(), |j| i + j + 2);
+            st.replace_range(i..j, "");
+        }
+    }
+    // Document protection (17.15.1.29), with the attributes of its password, at the place the
+    // schema gives it
+    if let Some(i) = st.find("<w:documentProtection") {
+        if let Some(j) = st[i..].find("/>") {
+            st.replace_range(i..i + j + 2, "");
+        }
+    }
+    if let Some(edit) = &doc.protection {
+        let mut el = format!(r#"<w:documentProtection w:edit="{}" w:enforcement="1""#, esc(edit));
+        for (n, v) in &doc.docx_settings.protection_pw {
+            el.push_str(&format!(r#" {}="{}""#, n, esc(v)));
+        }
+        el.push_str("/>");
+        put_setting(&mut st, "documentProtection", &el);
+    }
     // Punctuation compression (17.15.1.18). The reader takes `compressPunctuation…` as on and
     // anything else, or nothing, as off
     let says_compress = st.find("<w:characterSpacingControl").is_some_and(|i| {

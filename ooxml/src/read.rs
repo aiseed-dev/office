@@ -611,17 +611,41 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     }) {
         doc.vertical = true;
     }
-    // 文書の保護(readOnly 等)。enforcement が切られていれば保護ではない
+    // Recording of changes (17.15.1.90 `w:trackRevisions`, a CT_OnOff: on unless its value is false)
+    if let Some(i) = sxml.find("<w:trackRevisions") {
+        let head = &sxml[i..];
+        let e = head.find('>').unwrap_or(head.len());
+        let head = &head[..e];
+        doc.docx_settings.track_revisions = !(head.contains("w:val=\"0\"") || head.contains("w:val=\"false\"") || head.contains("w:val=\"off\""));
+    }
+    // 文書の保護(readOnly 等)。enforcement が切られていれば保護ではない。
+    // Its other attributes (17.15.1.29: the algorithm, the hash and the salt of the password,
+    // the spin count) are kept, so that saving does not drop the password
     if let Some(i) = sxml.find("<w:documentProtection") {
-        let head = &sxml[i..(i + 200).min(sxml.len())];
+        let head = &sxml[i..];
+        let e = head.find('>').unwrap_or(head.len());
+        let head = &head[..e];
         let off = head.contains("w:enforcement=\"0\"")
             || head.contains("w:enforcement=\"false\"");
         if !off {
-            if let Some(j) = head.find("w:edit=\"") {
-                let s2 = j + 8;
-                if let Some(e) = head[s2..].find('"') {
-                    doc.protection = Some(head[s2..s2 + e].to_string());
+            let mut edit = None;
+            let mut rest = Vec::new();
+            let mut t = head.trim_start_matches("<w:documentProtection");
+            while let Some(eq) = t.find("=\"") {
+                let name = t[..eq].trim().to_string();
+                let v0 = eq + 2;
+                let Some(v1) = t[v0..].find('"').map(|j| j + v0) else { break };
+                let val = t[v0..v1].to_string();
+                t = &t[v1 + 1..];
+                match name.as_str() {
+                    "w:edit" => edit = Some(val),
+                    "w:enforcement" => {}
+                    _ => rest.push((name, val)),
                 }
+            }
+            if let Some(edit) = edit {
+                doc.protection = Some(edit);
+                doc.docx_settings.protection_pw = rest;
             }
         }
     }

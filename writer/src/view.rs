@@ -855,8 +855,9 @@ impl Render for Writer {
         // Final and Original show a copy of the document, which is not an edit
         if self.track && !self.review_locked() {
             if let Some(base) = &self.track_base {
+                let base_texts = base.body_texts();
                 let base_set: std::collections::HashSet<&str> =
-                    base.iter().map(|s| s.as_str()).collect();
+                    base_texts.iter().map(|s| s.as_str()).collect();
                 let mut starts: Vec<(usize, bool)> = Vec::new();
                 let mut at = 0usize;
                 for p in self.doc.paragraphs() {

@@ -482,6 +482,26 @@ impl Paragraph {
 }
 
 impl Paragraph {
+    /// Mark the bytes `from..to` of the text as inserted by `rev`, **also where a run carries a
+    /// change of another author**: text typed inside somebody else's insertion inherits the run's
+    /// change, and it was typed by whoever records now (ECMA-376 17.13.5.18)
+    pub fn mark_inserted_over(&mut self, from: usize, to: usize, rev: &Revision) {
+        let (head, rest) = crate::doc::split_runs(&self.runs, from);
+        let (mid, tail) = crate::doc::split_runs(&rest, to - from);
+        let rev = Arc::new(rev.clone());
+        let mut runs = head;
+        for mut r in mid {
+            if !r.text.is_empty() {
+                r.fmt.rev = Some(rev.clone());
+            }
+            runs.push(r);
+        }
+        runs.extend(tail);
+        self.runs = runs;
+    }
+}
+
+impl Paragraph {
     /// Mark the bytes `from..to` of the text as reformatted by `rev` (a
     /// `rPrChange`). A run that already carries a change of formatting is left
     /// as it is

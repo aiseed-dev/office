@@ -2573,7 +2573,7 @@ impl Writer {
         // 変更履歴つきの編集だけ、のときは記録を始める(止められない)
         if key == "trackedChanges" && !self.track {
             self.track = true;
-            self.track_base = Some(self.doc.paragraphs().map(para_text).collect());
+            self.track_base = Some(crate::track::TrackBase::of(&self.doc));
         }
         self.dirty = true;
         let label = self

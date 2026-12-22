@@ -1538,9 +1538,10 @@ impl Writer {
         // characters between the common head and tail replaced). Changes the
         // document already had are kept: a run that has a change of its own is
         // not marked again.
+        doc.docx_settings.track_revisions = self.track;
         if self.track {
             if let Some(base) = &self.track_base {
-                apply_recorded(&mut doc, base);
+                track::apply_recorded(&mut doc, base);
             }
         }
         if doc.ink.is_empty() {
@@ -2741,7 +2742,7 @@ impl Writer {
                 // says recording is on, so the Track changes switch is on
                 if rep.record_changes {
                     self.track = true;
-                    self.track_base = Some(self.doc.paragraphs().map(para_text).collect());
+                    self.track_base = Some(track::TrackBase::of(&self.doc));
                 }
                 self.adopt_font();
                 self.relayout_keep();
@@ -5287,6 +5288,12 @@ impl Writer {
                 self.set_doc(doc);
                 self.adopt_font();
                 self.relayout_keep();
+                // A file that asks for recording of changes (17.15.1.90), or is protected for
+                // tracked changes only (17.15.1.29), is opened with Track changes on
+                if self.doc.docx_settings.track_revisions || self.doc.protection.as_deref() == Some("trackedChanges") {
+                    self.track = true;
+                    self.track_base = Some(track::TrackBase::of(&self.doc));
+                }
                 // Lock the file (so a shared folder does not lose work to the last save; as calc does)
                 if legacy {
                     self.release_lock();
@@ -5796,74 +5803,6 @@ fn other_pattern(dir: &std::path::Path) -> Option<String> {
         hit = Some(name);
     }
     hit
-}
-
-/// **Put the edits recorded since "Track changes" was turned on into the
-/// document as tracked changes of the model** (ECMA-376 17.13.5): the
-/// difference from the text when recording began (`base`, the paragraphs in
-/// order). The recording is per paragraph (a changed paragraph has the
-/// characters between the common head and tail replaced). Changes the document
-/// already had are kept: a run that has a change of its own is not marked
-/// again. Saving does it on a copy; the review commands do it on the document
-/// itself, and then the recording starts again from the text as it is
-pub(crate) fn apply_recorded(doc: &mut Document, base: &[String]) {
-    use typeset::{RevKind, Revision};
-    let cur: Vec<String> = doc.paragraphs().map(para_text).collect();
-    let (marks, deleted) = track_diff(base, &cur);
-    // The author is the name set in the app (never the computer's user name), and the date is
-    // the local wall clock followed by a Z, as Word writes w:date
-    // w:author is required on a tracked change, so an unset name is written as "(anonymous)"
-    let author = Some(ui::comment_author()).filter(|a| !a.is_empty()).unwrap_or_else(|| ui::t!("anonymous").to_string());
-    let date = Some(format!("{}Z", book::tz::local_now().1));
-    let no = doc.rev_author_no(&author);
-    let rev = |kind| Revision::new(kind, &author, date.clone(), no);
-    let mut pi = 0usize;
-    for b in &mut doc.blocks {
-        let typeset::Block::Para(p) = b else { continue };
-        let mark = marks.get(pi).copied().unwrap_or(PMark::Same);
-        match mark {
-            PMark::Same => {}
-            PMark::New => {
-                let len = p.text_len();
-                p.mark_inserted(0, len, &rev(RevKind::Ins));
-                p.rev.mark.push(rev(RevKind::Ins));
-            }
-            PMark::Changed(bi) => {
-                let t = para_text(p);
-                let (pre, del, ins, _suf) = split_diff(&base[bi], &t);
-                if !ins.is_empty() {
-                    p.mark_inserted(pre.len(), pre.len() + ins.len(), &rev(RevKind::Ins));
-                }
-                if !del.is_empty() {
-                    let look = p.runs.first().cloned().unwrap_or(typeset::Run {
-                        text: String::new(), size_pt: None, font: None, fmt: Default::default(),
-                    });
-                    p.push_deleted(pre.len(), rev(RevKind::Del), &del, &look);
-                }
-            }
-        }
-        pi += 1;
-    }
-    // A paragraph that is gone is put where it was, with all its text and
-    // its mark deleted
-    let pbi: Vec<usize> = doc.blocks.iter().enumerate()
-        .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
-        .map(|(i, _)| i)
-        .collect();
-    let mut dels = deleted.clone();
-    dels.sort_by_key(|(at, _)| *at);
-    for (at, bi) in dels.into_iter().rev() {
-        let pos = pbi.get(at).copied().unwrap_or(doc.blocks.len());
-        let mut p = typeset::Paragraph {
-            line_spacing: 1.0,
-            runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
-            ..Default::default()
-        };
-        let look = p.runs[0].clone();
-        p.push_deleted(0, rev(RevKind::Del), &base[bi], &look);
-        p.rev.mark.push(rev(RevKind::Del));
-        doc.insert_block(pos, typeset::Block::Para(p));
-    }
 }
 
 /// The words of a header or footer label (Euro-Office's `DrawHeaderEdit` and `DrawFooterEdit`):

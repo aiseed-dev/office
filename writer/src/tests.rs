@@ -5313,7 +5313,7 @@ mod tebiki_ni_awaseta_tests {
             this.set_doc(d);
             // Recording starts; the user changes the second paragraph and adds one
             this.track = true;
-            this.track_base = Some(this.doc.paragraphs().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>()).collect());
+            this.track_base = Some(crate::track::TrackBase::of(&this.doc));
             this.ed.move_to(this.ed.text().len(), false);
             type_in(this, "!");
             this.ed.move_to(this.ed.text().len(), false);
@@ -7319,7 +7319,7 @@ mod review_tests {
             this.view_only = false;
             this.set_doc(Document::plain("one\ntwo"));
             this.track = true;
-            this.track_base = Some(vec!["one".into(), "two".into()]);
+            this.track_base = Some(crate::track::TrackBase::of(&this.doc));
             this.ed.move_to(3, false);
             this.before_edit(true);
             this.ed.insert("!");
@@ -7329,7 +7329,7 @@ mod review_tests {
             assert_eq!(this.doc.body_text(), "one\ntwo");
             assert!(this.doc.tracked_changes().is_empty());
             // And the recording goes on from here
-            assert_eq!(this.track_base.as_deref(), Some(&["one".to_string(), "two".to_string()][..]));
+            assert_eq!(this.track_base.as_ref().map(|b| b.body_texts()), Some(vec!["one".to_string(), "two".to_string()]));
         });
     }
 
