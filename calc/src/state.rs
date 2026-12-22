@@ -415,6 +415,7 @@ impl Calc {
             name_pend: None,
             name_new: None,
             brush: None,
+            brush_paint: None,
             menu_head: None,
             menu_rib: None,
             menu_rib_at: (0.0, 0.0),
@@ -574,6 +575,7 @@ impl Calc {
             fl_focus: false,
             right_face: 0,
             last_font_color: Some("FF0000".into()),
+            last_border: "outline".into(),
             last_fill_color: Some("FFFF00".into()),
             recent_colors: Vec::new(),
             sp: Default::default(),
@@ -2130,21 +2132,22 @@ impl Calc {
                 return;
             }
             self.checkpoint();
+            // A click paints an area as big as the source range; a selection gets the pattern
+            // repeated over it (Euro-Office)
             let (a, b) = if shift && self.anchor.is_some() {
                 self.sel_rect()
             } else {
-                (p, p)
+                let (h, w) = (f.len() as u32, f.first().map_or(1, |r| r.len()) as u32);
+                (p, Pos::new(p.row + h.max(1) - 1, p.col + w.max(1) - 1))
             };
-            for r in a.row..=b.row {
-                for cch in a.col..=b.col {
-                    let q = Pos::new(r, cch);
-                    let mut cell = self.sheet().get(q).cloned().unwrap_or_default();
-                    cell.fmt = f.clone();
-                    self.sheet_mut().set(q, cell);
-                }
-            }
-            self.dirty = true;
+            self.paint_brush(&f, a, b);
+            self.brush_paint = Some((f, (a, b)));
             self.cursor = p;
+            // A drag from here selects the range that is painted when the button goes up
+            if !shift {
+                self.anchor = None;
+                self.drag = Some(p);
+            }
             self.sync_input();
             self.status = ui::tf!("format_painted_onto_ctrl", p.a1()).into();
             return;
@@ -2283,7 +2286,34 @@ impl Calc {
         self.fill_drag = Some((a, b, to, ctrl));
     }
 
+    /// Paints the formats of the Copy Style source over `a..=b`, the pattern repeated
+    fn paint_brush(&mut self, f: &[Vec<CellFormat>], a: Pos, b: Pos) {
+        let (h, w) = (f.len().max(1) as u32, f.first().map_or(1, |r| r.len()).max(1) as u32);
+        for r in a.row..=b.row {
+            for cch in a.col..=b.col {
+                let q = Pos::new(r, cch);
+                let fmt = f.get(((r - a.row) % h) as usize).and_then(|row| row.get(((cch - a.col) % w) as usize));
+                let mut cell = self.sheet().get(q).cloned().unwrap_or_default();
+                cell.fmt = fmt.cloned().unwrap_or_default();
+                self.sheet_mut().set(q, cell);
+            }
+        }
+        self.dirty = true;
+    }
+
     pub(crate) fn mouse_up(&mut self) {
+        // The brush was dragged over a range: that range gets the formats, in the same undo step
+        if let Some((f, painted)) = self.brush_paint.take() {
+            if self.anchor.is_some() {
+                let (a, b) = self.sel_rect();
+                if (a, b) != painted {
+                    // What the click painted outside the range goes back to the sheet's own
+                    // cells only through undo; the range is painted over
+                    self.paint_brush(&f, a, b);
+                    self.sync_input();
+                }
+            }
+        }
         // フィルハンドルを離した = 写す(伸ばしていなければ何もしない)
         if let Some((a, b, to, ctrl)) = self.fill_drag.take() {
             if to != b {

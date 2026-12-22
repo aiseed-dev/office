@@ -333,7 +333,11 @@ pub struct Calc {
     name_new: Option<(String, String)>,
     /// 結合の確認待ちの種類(中央/横方向/結合だけ)
     /// 書式のコピー(刷毛)で持っている書式。次のクリックで塗って手放す
-    brush: Option<CellFormat>,
+    /// The formats of the cells that Copy Style picked up (the rows of the source range)
+    brush: Option<Vec<Vec<CellFormat>>>,
+    /// While the mouse is down after a click with the brush: the formats and the range that
+    /// the click painted. The drag paints the range it ends on, as one step with the click
+    brush_paint: Option<(Vec<Vec<CellFormat>>, (Pos, Pos))>,
     /// 右クリックメニューの出どころ(Some(true)=列見出し / Some(false)=行見出し)
     menu_head: Option<bool>,
     /// The menu at `menu_at` is the one a ribbon button opens (the Format button), not the
@@ -730,6 +734,8 @@ pub struct Calc {
     pub(crate) right_face: u8,
     /// The colours of the font colour and fill colour buttons: the last one chosen (None = automatic or no fill)
     pub(crate) last_font_color: Option<String>,
+    /// The place the Borders list was last used for (the main part of the button draws it)
+    pub(crate) last_border: String,
     pub(crate) last_fill_color: Option<String>,
     /// Colours chosen with "More colors" (newest first, at most ten), shown in the palette
     pub(crate) recent_colors: Vec<String>,

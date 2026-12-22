@@ -1891,7 +1891,22 @@ impl Calc {
         }
         self.commit();
         // 範囲選択があれば全部に掛ける。罫線も塗りも、帳票は範囲でやる仕事
-        let (a, b) = self.sel_rect();
+        let (mut a, mut b) = self.sel_rect();
+        // A merged cell is formatted in all its cells, so that unmerging it leaves them alike
+        loop {
+            let mut grew = false;
+            for (x, y) in self.sheet().merges.clone() {
+                let touches = x.row <= b.row && y.row >= a.row && x.col <= b.col && y.col >= a.col;
+                if touches && (x.row < a.row || y.row > b.row || x.col < a.col || y.col > b.col) {
+                    a = Pos::new(a.row.min(x.row), a.col.min(x.col));
+                    b = Pos::new(b.row.max(y.row), b.col.max(y.col));
+                    grew = true;
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
         // **触るセルだけ控えます**(2026-08-31)。書式はセルの中身しか
         // 変えないので、シートを丸ごと写す必要がありません
         self.checkpoint_cells(a, b);

@@ -3486,6 +3486,7 @@ impl Calc {
     }
 
     pub(crate) fn apply_borders(&mut self, which: &str) {
+        self.last_border = which.to_string();
         let (a, b) = self.sel_rect();
         let e = book::Edge::line(self.pen_style, self.pen_color);
         self.checkpoint();

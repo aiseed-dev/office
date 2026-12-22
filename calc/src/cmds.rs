@@ -133,7 +133,7 @@ impl Calc {
         "open", "save", "undo", "redo", "selectall", "pdf",
         "copy", "cut", "paste",
         "bold", "italic", "underline", "borders", "fillparag", "fontcolor", "copystyle",
-        "fontcolor-now", "fillparag-now", "remove-arrows-now",
+        "fontcolor-now", "fillparag-now", "remove-arrows-now", "merge-now", "borders-now", "currency-now",
         "align-left", "align-center", "align-right",
         "comma", "currency", "percents", "digit-inc", "digit-dec", "clear",
         "strikeout", "top", "middle", "bottom", "wrap", "incfont", "decfont",
@@ -342,7 +342,7 @@ impl Calc {
     pub(crate) const FORMAT_CMDS: &'static [&'static str] = &[
         "bold", "italic", "underline", "strikeout", "subscript",
         "fontname", "fontsize", "incfont", "decfont", "fontcolor", "fillparag",
-        "fontcolor-now", "fillparag-now", "borders", "align-left", "align-center", "align-right", "align-just", "align-dist",
+        "fontcolor-now", "fillparag-now", "borders", "borders-now", "currency-now", "align-left", "align-center", "align-right", "align-just", "align-dist",
         "top", "middle", "bottom", "wrap", "text-orient",
         "comma", "currency", "percents", "digit-inc", "digit-dec",
         "numfmt", "format", "cell-format", "cell-styles", "copystyle",
@@ -1137,12 +1137,16 @@ impl Calc {
             // 書式のコピー(刷毛)。いまのセルの書式を持ち、次に押した先へ塗る
             "copystyle" => {
                 self.commit();
-                let f = self
-                    .sheet()
-                    .get(self.cursor)
-                    .map(|c| c.fmt.clone())
-                    .unwrap_or_default();
-                self.brush = Some(f);
+                // The whole selected range is picked up, and keeps its pattern when it is painted
+                let (a, b) = self.sel_rect();
+                let grid: Vec<Vec<CellFormat>> = (a.row..=b.row)
+                    .map(|r| {
+                        (a.col..=b.col)
+                            .map(|c| self.sheet().get(Pos::new(r, c)).map(|x| x.fmt.clone()).unwrap_or_default())
+                            .collect()
+                    })
+                    .collect();
+                self.brush = Some(grid);
                 self.status = ui::t!("format_picked_up_painted").into();
             }
             // **編集中に字を選んでいれば、印を入れます**(2026-08-19 発注者
@@ -4213,6 +4217,26 @@ impl Calc {
                     ui::item!("pattern_background_colour"),
                 ]));
                 self.pick = Some((items, at));
+            }
+            // The main parts of Merge, Borders and Currency act at once (Euro-Office); only the
+            // arrow opens the list
+            "merge-now" => {
+                self.commit();
+                let (a, b) = self.sel_rect();
+                let merged = self.merge_of(a).is_some_and(|m| m == (a, b) || a == b);
+                self.pick_kind = "merge-pick";
+                self.apply_pick(if merged { "unmerge" } else { "merge_centre" }, cx);
+                self.close_pick();
+            }
+            "borders-now" => {
+                self.commit();
+                let which = self.last_border.clone();
+                self.apply_borders(&which);
+            }
+            "currency-now" => {
+                self.pick_kind = "currency";
+                // The accounting format of the language's own currency
+                self.apply_pick(if ui::language() == "ja" { "yen" } else { "dollar" }, cx);
             }
             // The main part of the font colour button: the colour last chosen (Euro-Office
             // starts with red)

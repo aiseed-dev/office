@@ -13410,6 +13410,85 @@ mod home_fix_tests {
         });
     }
 
+    /// Copy Style: the picked-up range keeps its pattern, and a drag paints the range it covers
+    #[gpui::test]
+    fn copy_style_paints_the_dragged_range_with_the_pattern_of_the_source(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            put(this, "A1", "x");
+            put(this, "A2", "y");
+            this.cursor = Pos::parse("A1").unwrap();
+            this.sync_input();
+            this.run_cmd("bold", cx);
+            this.cursor = Pos::parse("A2").unwrap();
+            this.sync_input();
+            this.run_cmd("italic", cx);
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.sync_input();
+            this.run_cmd("copystyle", cx);
+            let at = |this: &Calc, a1: &str| {
+                let (x0, y0, x1, y1) = this.range_px(Pos::parse(a1).unwrap(), Pos::parse(a1).unwrap()).unwrap();
+                ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+            };
+            let (x, y) = at(this, "C1");
+            this.mouse_down_at(x, y, false, false, 1);
+            let (x, y) = at(this, "C4");
+            this.mouse_drag_at(x, y);
+            this.mouse_up();
+            let look = |this: &Calc, a1: &str| {
+                let f = &this.sheet().get(Pos::parse(a1).unwrap()).map(|c| c.fmt.clone()).unwrap_or_default();
+                (f.bold, f.italic)
+            };
+            assert_eq!(
+                ["C1", "C2", "C3", "C4"].map(|a| look(this, a)),
+                [(true, false), (false, true), (true, false), (false, true)],
+                "the pattern was not repeated over the dragged range"
+            );
+            this.undo_now();
+            assert_eq!(["C1", "C2", "C3", "C4"].map(|a| look(this, a)), [(false, false); 4], "one undo for click and drag");
+        });
+    }
+
+    /// A format on a merged cell goes to all its cells
+    #[gpui::test]
+    fn a_format_on_a_merged_cell_reaches_all_its_cells(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            put(this, "B2", "x");
+            this.book.sheets[0].merge(Pos::parse("B2").unwrap(), Pos::parse("C3").unwrap());
+            this.anchor = None;
+            this.cursor = Pos::parse("B2").unwrap();
+            this.sync_input();
+            this.run_cmd("bold", cx);
+            for a1 in ["B2", "C2", "B3", "C3"] {
+                assert!(this.sheet().get(Pos::parse(a1).unwrap()).map_or(false, |c| c.fmt.bold), "{a1} is not bold");
+            }
+        });
+    }
+
+    /// The main parts of Merge, Borders and Currency act at once
+    #[gpui::test]
+    fn the_main_parts_of_merge_borders_and_currency_act_at_once(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            put(this, "A1", "1");
+            put(this, "B1", "2");
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.cursor = Pos::parse("B1").unwrap();
+            this.sync_input();
+            this.run_cmd("borders-now", cx);
+            let b = this.sheet().get(Pos::parse("A1").unwrap()).unwrap().fmt.borders;
+            assert!(b.left.on && b.top.on && b.bottom.on && !b.right.on, "the outline was not drawn");
+            this.run_cmd("currency-now", cx);
+            assert!(this.sheet().get(Pos::parse("B1").unwrap()).unwrap().fmt.number_format.is_some());
+            this.run_cmd("merge-now", cx);
+            assert!(this.sheet().merges.iter().any(|(a, b)| *a == Pos::parse("A1").unwrap() && *b == Pos::parse("B1").unwrap()), "not merged");
+            assert!(this.pick.is_none(), "a list opened");
+            this.run_cmd("merge-now", cx);
+            assert!(this.sheet().merges.is_empty(), "not unmerged");
+        });
+    }
+
     /// AutoSum as Euro-Office does it: the numbers to the left, the empty last cell of a
     /// selection, the empty cell, and a formula that is being typed
     #[gpui::test]

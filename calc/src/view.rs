@@ -1274,6 +1274,8 @@ impl Render for Calc {
                 // The font colour and fill colour buttons apply the last colour; the arrow
                 // opens the palette. They carry a bar of that colour (Euro-Office)
                 "fontcolor" | "fillparag" => Some(cid),
+                // Merge, Borders and Currency act at once; the arrow opens the list
+                "merge" | "borders" | "currency" => Some(cid),
                 _ => None,
             };
             let bar = match cmd.id {
@@ -1285,6 +1287,9 @@ impl Render for Calc {
             let main_id = match cmd.id {
                 "fontcolor" => "fontcolor-now",
                 "fillparag" => "fillparag-now",
+                "merge" => "merge-now",
+                "borders" => "borders-now",
+                "currency" => "currency-now",
                 _ => cid,
             };
             let press = move |this: &mut Calc, cx: &mut Context<Calc>| this.run_from_ribbon(main_id, 0.0, cx);
@@ -4233,7 +4238,23 @@ impl Render for Calc {
                     // 流してしまう(2026-08-14 発注者報告「中央に来ない」の正体。
                     // カーソルが乗っている時だけ if 枝を通って正しく見えていた)。
                     // absolute の親でも、中の absolute はそのまま効く
-                    let bs = &f.borders;
+                    // The right and bottom edge of a merged cell are those of the cells on that
+                    // side (a border laid on the outline sits on them, not on the top-left cell)
+                    let mut bs = f.borders;
+                    let edge_of = |p: Pos| self.sheet().get(p).map(|c| c.fmt.borders);
+                    for p in [Pos::new(a.row, b.col), b] {
+                        if let Some(e) = edge_of(p).filter(|e| e.right.on) {
+                            bs.right = e.right;
+                            break;
+                        }
+                    }
+                    for p in [Pos::new(b.row, a.col), b] {
+                        if let Some(e) = edge_of(p).filter(|e| e.bottom.on) {
+                            bs.bottom = e.bottom;
+                            break;
+                        }
+                    }
+                    let bs = &bs;
                     let bar = |horiz: bool, start: bool, e: book::Edge| {
                         let col = e.color.map(rgb).unwrap_or(rgb(0x1B1B1B));
                         let t = e.style.px().max(1.0);
