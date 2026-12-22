@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "İmleci bölmelerin dondurulacağı yere koyun (üstündeki satırlar ve solundaki sütunlar sabit kalır)"),
     ("frozen_row_column", "{}. satır, {}. sütunda donduruldu"),
     ("duplicate_rows_removed", "{} yinelenen satır silindi"),
+    ("dd_result", "Yinelenen değerler bulundu ve silindi: {}, benzersiz değerler kaldı: {}."),
     ("open_no_overwrite_use", "{} dosyayı açık tuttuğu için üzerine yazılmıyor. Farklı Kaydet'i kullanın"),
     ("saved_2", "Kaydedildi — {}{}"),
     ("space_toggles", "{} = {} (boşluk tuşu değiştirir)"),

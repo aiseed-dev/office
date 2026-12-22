@@ -400,6 +400,7 @@
  "put_cursor_where_panes": "Placez le curseur là où figer les volets (les lignes au-dessus et les colonnes à gauche restent)",
  "frozen_row_column": "Figé à la ligne {}, colonne {}",
  "duplicate_rows_removed": "{} lignes en double supprimées",
+ "dd_result": "Valeurs en double qui ont été retrouvées et supprimées: {}, valeurs uniques restantes: {}.",
  "open_no_overwrite_use": "{} l'a ouvert, donc pas d'écrasement ; utilisez Enregistrer sous",
  "saved_2": "Enregistré — {}{}",
  "space_toggles": "{} = {} (Espace bascule)",

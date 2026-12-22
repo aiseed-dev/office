@@ -400,6 +400,7 @@
  "put_cursor_where_panes": "Letakkan kursor di posisi pembekuan (baris di atas dan kolom di kirinya tetap diam)",
  "frozen_row_column": "Dibekukan di baris {}, kolom {}",
  "duplicate_rows_removed": "{} baris duplikat dihapus",
+ "dd_result": "Nilai duplikat yang ditemukan dan dihapus: {}, nilai unik tersisa: {}.",
  "open_no_overwrite_use": "{} sedang membukanya, jadi tidak ditimpa. Gunakan Simpan Sebagai",
  "saved_2": "Tersimpan — {}{}",
  "space_toggles": "{} = {} (spasi mengalihkan)",

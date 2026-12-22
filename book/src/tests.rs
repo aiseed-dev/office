@@ -867,6 +867,18 @@ mod sort_tests {
     }
 
     #[test]
+    fn a_sort_leaves_the_rows_the_user_hides_where_they_are_and_blanks_go_last_down_too() {
+        // Euro-Office, seen on 2026-12-23: the hidden row keeps its place; in a descending sort
+        // an empty cell goes last, not first
+        let mut s = table(&[("丙", 3.0), ("乙", 2.0), ("甲", 1.0), ("丁", 4.0)], false);
+        s.row_hidden.insert(1);
+        s.sort_region(Pos::new(0, 0), Pos::new(4, 1), &[(0, false)], false, false, false, false);
+        assert_eq!(col0(&s, 1), "乙", "the hidden row moved");
+        assert_eq!([col0(&s, 0), col0(&s, 2), col0(&s, 3)], ["甲", "丙", "丁"].map(String::from));
+        assert_eq!(col0(&s, 4), "", "the empty row did not go last");
+    }
+
+    #[test]
     fn the_header_row_is_not_counted_as_duplicate() {
         let mut s = table(&[("品名", 0.0)], true);
         assert_eq!(s.remove_duplicate_rows(true), 0);

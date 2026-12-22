@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "Put the cursor where panes should freeze (rows above and columns left stay)"),
     ("frozen_row_column", "Frozen at row {}, column {}"),
     ("duplicate_rows_removed", "{} duplicate rows removed"),
+    ("dd_result", "Duplicate values found and deleted: {}, unique values left: {}."),
     ("open_no_overwrite_use", "{} has it open, so no overwrite; use Save As"),
     ("saved_2", "Saved — {}{}"),
     ("space_toggles", "{} = {} (space toggles)"),

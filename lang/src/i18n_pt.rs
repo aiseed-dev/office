@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "Ponha o cursor no ponto a fixar (fica preso o que está acima e à esquerda)"),
     ("frozen_row_column", "Fixado na linha {}, coluna {}"),
     ("duplicate_rows_removed", "Eliminadas {} linhas duplicadas"),
+    ("dd_result", "Valores duplicados encontrados e eliminados: {}, valores únicos restantes: {}."),
     ("open_no_overwrite_use", "{} tem o ficheiro aberto, por isso não guardamos por cima. Use Guardar como"),
     ("saved_2", "Guardado — {}{}"),
     ("space_toggles", "{} = {} (a barra de espaços alterna)"),

@@ -400,6 +400,7 @@
  "put_cursor_where_panes": "Ponga el cursor donde inmovilizar los paneles (las filas de arriba y las columnas de la izquierda quedan fijas)",
  "frozen_row_column": "Inmovilizado en la fila {}, columna {}",
  "duplicate_rows_removed": "{} filas duplicadas eliminadas",
+ "dd_result": "Valores duplicados encontrados y eliminados: {}, valores únicos restantes: {}.",
  "open_no_overwrite_use": "{} lo tiene abierto, así que no se sobrescribe; use Guardar como",
  "saved_2": "Guardado — {}{}",
  "space_toggles": "{} = {} (espacio alterna)",

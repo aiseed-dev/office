@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "Hãy đặt con trỏ tại vị trí cần cố định (các hàng phía trên và cột bên trái sẽ đứng yên)"),
     ("frozen_row_column", "Đã cố định tại hàng {}, cột {}"),
     ("duplicate_rows_removed", "Đã xóa {} hàng trùng lặp"),
+    ("dd_result", "Đã tìm thấy và xóa các giá trị trùng lặp: {}, số giá trị duy nhất còn lại: {}."),
     ("open_no_overwrite_use", "{} đang mở tệp nên không lưu đè; hãy lưu với tên khác"),
     ("saved_2", "Đã lưu — {}{}"),
     ("space_toggles", "{} = {} (phím cách để chuyển)"),

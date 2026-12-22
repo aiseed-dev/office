@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "請把游標放在要凍結窗格的位置(其上方的列與左側的欄會固定)"),
     ("frozen_row_column", "已凍結第 {} 列、第 {} 欄"),
     ("duplicate_rows_removed", "已刪除 {} 個重複列"),
+    ("dd_result", "找到並刪除重複的值：{}，剩下的唯一值：{}。"),
     ("open_no_overwrite_use", "因 {} 已開啟此檔,不覆寫。請另存新檔"),
     ("saved_2", "已儲存 — {}{}"),
     ("space_toggles", "{} = {}(按空白鍵切換)"),

@@ -302,6 +302,8 @@ pub struct Calc {
     pub(crate) msg_box: Option<String>,
     /// What Yes does when the warning window asks a question (None: it only has OK)
     pub(crate) msg_yes: Option<msgbox::MsgYes>,
+    /// The window is Euro-Office's information window (a blue mark, the title Information)
+    pub(crate) msg_info: bool,
     /// The drop-downs open at the last press / last frame (see `popups.rs`)
     pop_press: Option<(popups::PopState, bool)>,
     pop_prev: popups::PopState,

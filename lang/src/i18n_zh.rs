@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "请把光标放在要冻结的位置(其上方和左侧将固定)"),
     ("frozen_row_column", "已冻结第 {} 行、第 {} 列"),
     ("duplicate_rows_removed", "已删除 {} 个重复行"),
+    ("dd_result", "找到并删除了重复的值：{}，剩下唯一值：{}。"),
     ("open_no_overwrite_use", "{} 正在打开此文件,不覆盖。请另存为"),
     ("saved_2", "已保存 — {}{}"),
     ("space_toggles", "{} = {}(空格键切换)"),

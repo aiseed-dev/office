@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "틀을 고정할 위치에 커서를 두세요(그 위와 왼쪽이 고정됩니다)"),
     ("frozen_row_column", "{}행 {}열에서 고정했습니다"),
     ("duplicate_rows_removed", "중복된 {}개 행을 삭제했습니다"),
+    ("dd_result", "중복 값이 발견 및 삭제됨: {}, 남은 고유 값: {}."),
     ("open_no_overwrite_use", "{}이(가) 열고 있어 덮어쓰지 않습니다. 다른 이름으로 저장하세요"),
     ("saved_2", "저장했습니다 — {}{}"),
     ("space_toggles", "{} = {}(스페이스 키로 전환)"),

@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "Cursor dorthin setzen, wo fixiert werden soll (Zeilen darüber und Spalten links bleiben stehen)"),
     ("frozen_row_column", "Fixiert bei Zeile {}, Spalte {}"),
     ("duplicate_rows_removed", "{} doppelte Zeilen entfernt"),
+    ("dd_result", "Duplizierte Werte gefunden und gelöscht: {}, Werte geblieben: {}."),
     ("open_no_overwrite_use", "{} hat es geöffnet, daher kein Überschreiben; bitte Speichern unter verwenden"),
     ("saved_2", "Gespeichert — {}{}"),
     ("space_toggles", "{} = {} (Leertaste schaltet um)"),

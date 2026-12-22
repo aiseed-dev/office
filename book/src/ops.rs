@@ -457,8 +457,10 @@ impl Sheet {
         if b.row < first {
             return;
         }
-        // The rows that a filter hides stay where they are (Euro-Office sorts the shown rows only)
-        let rows: Vec<u32> = (first..=b.row).filter(|r| !self.filter_hidden.contains(r)).collect();
+        // The rows that a filter or the user hides stay where they are (Euro-Office sorts the
+        // shown rows only; seen on 2026-12-23: a hidden row keeps its place and the shown ones
+        // are ordered around it)
+        let rows: Vec<u32> = (first..=b.row).filter(|r| !self.filter_hidden.contains(r) && !self.row_hidden.contains(r)).collect();
         let mut bands: Vec<Band> = rows.iter().map(|r| self.take_row_band(*r, a.col, b.col)).collect();
         index_bands(&mut bands);
         sort_bands(&mut bands, keys, case_sensitive, phonetic);
@@ -904,7 +906,9 @@ fn sort_bands(bands: &mut Vec<Band>, keys: &[(u32, bool)], case_sensitive: bool,
                 (Some(p), Some(q)) => p.cmp(q),
                 _ => cmp_value_case(&values[x][i], &values[y][i], case_sensitive),
             };
-            let o = if *asc { o } else { o.reverse() };
+            // An empty cell goes last in either direction (Excel, Euro-Office)
+            let blank = |v: &Option<Value>| matches!(v, None | Some(Value::Empty));
+            let o = if *asc || blank(&values[x][i]) || blank(&values[y][i]) { o } else { o.reverse() };
             if o != std::cmp::Ordering::Equal {
                 return o;
             }

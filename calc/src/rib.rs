@@ -193,14 +193,22 @@ impl Calc {
                 ("insert-function", ui::t!("ctx_insert_function"), "", true, false),
             ],
             // Euro-Office's Fill menu: Down, Right, Up, Left, a line, Series
-            Some("fill-menu") => vec![
-                ("fill-down", ui::t!("fill_dn"), "Ctrl+D", true, false),
-                ("fill-right", ui::t!("fill_rt"), "Ctrl+R", true, false),
-                ("fill-up", ui::t!("fill_up"), "", true, false),
-                ("fill-left", ui::t!("fill_lt"), "", true, false),
-                ("", "", "", false, false),
-                ("fill-series", ui::t!("fill_series"), "", true, false),
-            ],
+            Some("fill-menu") => {
+                // Euro-Office (asc_CSeriesSettings.prepare): with one column selected, Right is
+                // off in column A and Left in the last column; with one row, Down is off in the
+                // first row and Up in the last
+                let (a, b) = self.sel_rect();
+                let one_col = a.col == b.col;
+                let one_row = a.row == b.row;
+                vec![
+                    ("fill-down", ui::t!("fill_dn"), "Ctrl+D", !(one_row && a.row == 0), false),
+                    ("fill-right", ui::t!("fill_rt"), "Ctrl+R", !(one_col && a.col == 0), false),
+                    ("fill-up", ui::t!("fill_up"), "", !(one_row && a.row == 1_048_575), false),
+                    ("fill-left", ui::t!("fill_lt"), "", !(one_col && a.col == 16_383), false),
+                    ("", "", "", false, false),
+                    ("fill-series", ui::t!("fill_series"), "", true, false),
+                ]
+            }
             // Excel's Phonetic Guide button: show or hide, edit, and the settings window
             Some("phonetic-menu") => vec![
                 ("phonetic-show", ui::t!("phonetic_show"), "", true, false),

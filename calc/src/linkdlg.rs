@@ -2,7 +2,7 @@
 //! of the book, with the text to show) and its Remove duplicates window
 //! (RemoveDuplicatesDialog.js: "My data has headers" and the columns to compare).
 
-use crate::form::{header, keep_in_view, list_box, with_caret, Form, FormData};
+use crate::form::{header, keep_in_view, with_caret, Form, FormData};
 use crate::*;
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
@@ -351,7 +351,10 @@ impl Calc {
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
         self.sync_input();
-        self.status = ui::tf!("duplicate_rows_removed", n).into();
+        // Euro-Office tells the two counts in an information window
+        let first = d.range.0.row + d.header as u32;
+        let rows = (d.range.1.row + 1).saturating_sub(first) as usize;
+        self.info(ui::tf!("dd_result", n, rows.saturating_sub(n)));
     }
 
     pub(crate) fn dedup_view(&self, d: &DedupDlg, ch: &Chrome, us: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -374,28 +377,62 @@ impl Calc {
                 }
             }))
             .child(header(&ch, us, ui::t!("dd_columns")))
-            .child(ui::ribbonw::check_box("dd-all", ui::t!("dd_select_all"), d.all(), false, &ch, us, cx, |this, on, _| {
+            .child(dd_list(d, &ch, us, cx));
+        crate::form::dialog(&ch, us, 320.0, ui::t!("dd_title"), cx, body, None)
+    }
+}
+
+/// The list of columns as Euro-Office draws it: one box, the first row "Select all" and then a
+/// check box for each column
+fn dd_list(d: &DedupDlg, ch: &Chrome, us: f32, cx: &mut Context<Calc>) -> gpui::Stateful<gpui::Div> {
+    let ch = *ch;
+    let mut rows = div().flex().flex_col().gap(px(us * 2.0)).child(ui::ribbonw::check_box(
+        "dd-all",
+        ui::t!("dd_select_all"),
+        d.all(),
+        false,
+        &ch,
+        us,
+        cx,
+        |this, on, _| {
+            if let Some(Form { data: FormData::Dedup(d), .. }) = this.form.as_mut() {
+                for c in d.cols.iter_mut() {
+                    c.2 = on;
+                }
+            }
+        },
+    ));
+    for (i, c) in d.cols.iter().enumerate().skip(d.top).take(DD_ROWS - 1) {
+        rows = rows.child(ui::ribbonw::check_box(
+            SharedString::from(format!("dd-col-{i}")),
+            c.1.as_str(),
+            c.2,
+            false,
+            &ch,
+            us,
+            cx,
+            move |this, on, _| {
                 if let Some(Form { data: FormData::Dedup(d), .. }) = this.form.as_mut() {
-                    for c in d.cols.iter_mut() {
+                    d.sel = i;
+                    if let Some(c) = d.cols.get_mut(i) {
                         c.2 = on;
                     }
                 }
-            }))
-            .child(list_box(&ch, us, "dd-list", &items, Some(d.sel), d.top, DD_ROWS, 22.0, true, cx,
-                |this, i| {
-                    if let Some(Form { data: FormData::Dedup(d), .. }) = this.form.as_mut() {
-                        d.sel = i;
-                        if let Some(c) = d.cols.get_mut(i) {
-                            c.2 = !c.2;
-                        }
-                    }
-                },
-                |this, down| {
-                    if let Some(Form { data: FormData::Dedup(d), .. }) = this.form.as_mut() {
-                        let n = d.cols.len();
-                        d.top = if down { (d.top + 1).min(n.saturating_sub(DD_ROWS)) } else { d.top.saturating_sub(1) };
-                    }
-                }));
-        crate::form::dialog(&ch, us, 320.0, ui::t!("dd_title"), cx, body, None)
+            },
+        ));
     }
+    div().id("dd-list").w_full().h(px(us * (DD_ROWS as f32 * 24.0 + 6.0))).p(px(us * 3.0)).bg(ch.toolbar).border_1()
+        .border_color(ch.input_focus).rounded(px(4.0)).overflow_hidden().child(rows)
+        .on_scroll_wheel(cx.listener(|this, ev: &gpui::ScrollWheelEvent, _, cx| {
+            let (_, dy) = ui::scrollbar::wheel(ev, 1.0);
+            if let Some(Form { data: FormData::Dedup(d), .. }) = this.form.as_mut() {
+                let max = d.cols.len().saturating_sub(DD_ROWS - 1);
+                if dy > 0.0 {
+                    d.top = (d.top + 1).min(max);
+                } else if dy < 0.0 {
+                    d.top = d.top.saturating_sub(1);
+                }
+                cx.notify();
+            }
+        }))
 }

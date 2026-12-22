@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "Posizionare il cursore dove bloccare i riquadri (restano ferme le righe sopra e le colonne a sinistra)"),
     ("frozen_row_column", "Bloccato alla riga {}, colonna {}"),
     ("duplicate_rows_removed", "{} righe duplicate rimosse"),
+    ("dd_result", "Valori duplicati trovati ed eliminati: {}, valori univoci rimasti: {}."),
     ("open_no_overwrite_use", "{} lo ha aperto: niente sovrascrittura; usare Salva con nome"),
     ("saved_2", "Salvato — {}{}"),
     ("space_toggles", "{} = {} (spazio commuta)"),

@@ -403,6 +403,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("put_cursor_where_panes", "固定する位置にカーソルを置いてください(その上と左が留まります)"),
     ("frozen_row_column", "{}行 {}列を固定しました"),
     ("duplicate_rows_removed", "重複した {} 行を削除しました"),
+    ("dd_result", "削除した重複した数: {}、残した一意の数: {}。"),
     ("open_no_overwrite_use", "{} が開いているため上書きしません。名前を付けて保存してください"),
     ("saved_2", "保存しました — {}{}"),
     ("space_toggles", "{} = {}(空白キーで切替)"),
