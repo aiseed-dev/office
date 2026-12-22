@@ -1110,3 +1110,34 @@ fn text_in_a_table_of_a_vertical_document_stays_in_its_cells(cx: &mut gpui::Test
         assert!(this.page.lines.iter().enumerate().filter(|(_, l)| l.from_body).all(|(i, _)| this.page.vert_w[i] >= 0.0));
     });
 }
+
+#[gpui::test]
+fn a_second_press_of_centre_right_and_justified_goes_back_to_left(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one two");
+        this.relayout();
+        this.ed.move_to(2, false);
+        for (id, a) in [("align-center", typeset::Align::Center), ("align-right", typeset::Align::Right), ("align-just", typeset::Align::Justify)] {
+            this.run_cmd(id, cx);
+            assert_eq!(this.doc.paragraphs().next().unwrap().align, a, "{id} once");
+            this.run_cmd(id, cx);
+            assert_eq!(this.doc.paragraphs().next().unwrap().align, typeset::Align::Left, "{id} twice");
+        }
+    });
+}
+
+#[gpui::test]
+fn the_page_number_put_in_the_footer_panel_can_be_undone_after_the_panel_is_closed(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.set_doc(typeset::Document::plain("body"));
+        let footer_text = |t: &Writer| typeset::paras_text(&t.doc.footer.paragraphs);
+        this.run_cmd("pagenum", cx);
+        assert!(footer_text(this).contains(typeset::PAGE_MARK), "the mark is in the footer");
+        this.hf_edit = None; // the panel is closed
+        this.undo_step();
+        assert!(!footer_text(this).contains(typeset::PAGE_MARK), "undo takes the mark out");
+    });
+}

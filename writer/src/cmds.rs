@@ -482,9 +482,15 @@ impl Writer {
             "copystyle" => self.painter_toggle(),
             // 段落の揃え
             "align-left" => self.set_align(Align::Left),
-            "align-center" => self.set_align(Align::Center),
-            "align-right" => self.set_align(Align::Right),
-            "align-just" => self.set_align(Align::Justify),
+            // A second press of centre, right or justified goes back to left, as in Euro-Office
+            "align-center" | "align-right" | "align-just" => {
+                let (a, again) = match id {
+                    "align-center" => (Align::Center, self.look_pressed("align-center")),
+                    "align-right" => (Align::Right, self.look_pressed("align-right")),
+                    _ => (Align::Justify, self.look_pressed("align-just")),
+                };
+                self.set_align(if again { Align::Left } else { a });
+            }
             // 均等割付(日本語一級)。最後の行も行長いっぱいに字間を配る
             "align-dist" => self.set_align(Align::Distribute),
             // 縦書き(K4)。sectPr の textDirection=tbRl と往復。
@@ -1006,6 +1012,12 @@ impl Writer {
                     } else {
                         (typeset::PAGES_MARK, ui::t!("page_count"))
                     };
+                    // `checkpoint` does nothing while a panel is open, so the step is kept here:
+                    // the mark can then be undone after the panel is closed
+                    let before = Snapshot::of(self);
+                    self.rec_flush();
+                    self.undo_stack.push(before);
+                    self.redo_stack.clear();
                     self.hf_ed.insert(&mark.to_string());
                     self.on_edited();
                     self.status =

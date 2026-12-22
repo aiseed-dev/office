@@ -5398,8 +5398,11 @@ fn carry_picture(im: &InlineImage, from: usize, to: usize, len: usize) -> Option
     }
     let mut c = im.clone();
     if im.off == usize::MAX {
-        // Below the text: with the paragraph when all of it is copied
-        return (from == 0 && to == len).then_some(c);
+        // A floating picture is anchored at the start of its paragraph (Word anchors it where
+        // it was inserted, which is almost always there): it comes along when the copy begins
+        // at the start of the paragraph, whether all of the text or only the head is selected
+        let _ = (to, len);
+        return (from == 0).then_some(c);
     }
     if im.off < from || im.off > to || (im.off == to && to < len && from < to) {
         return None;

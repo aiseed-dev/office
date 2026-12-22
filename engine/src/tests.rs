@@ -7480,3 +7480,28 @@ mod fragment_tests {
         assert!(!dst.run_at_pos(2).unwrap().fmt.bold);
     }
 }
+
+#[cfg(test)]
+mod floating_picture_copy_tests {
+    use crate::{fragment_in, InlineImage, Paragraph, Run};
+
+    fn floating() -> InlineImage {
+        InlineImage { shape: None, bytes: std::sync::Arc::new(vec![1]), w_mm: 20.0, h_mm: 10.0, tex: None, src: None,
+            off: usize::MAX, fill: None, parts: Vec::new(), valign: Default::default() }
+    }
+
+    /// A picture that floats (it has no place in the text) comes along when the copy begins at the
+    /// start of its paragraph, whether the whole text or only its head is selected
+    #[test]
+    fn a_floating_picture_is_copied_with_its_paragraph() {
+        let mut p = Paragraph::default();
+        p.runs.push(Run { text: "abc def".into(), size_pt: None, font: None, fmt: Default::default() });
+        p.images.push(floating());
+        let whole = fragment_in([&p], 0..7);
+        assert_eq!(whole.paras[0].images_new.len(), 1, "whole paragraph");
+        let part = fragment_in([&p], 4..7);
+        assert_eq!(part.paras[0].images_new.len(), 0, "a part from the middle does not take it");
+        let head = fragment_in([&p], 0..3);
+        assert_eq!(head.paras[0].images_new.len(), 1, "the head of the paragraph");
+    }
+}
