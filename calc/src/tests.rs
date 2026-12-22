@@ -3243,9 +3243,11 @@ mod recalc_tests {
             this.cursor = Pos::parse("B2").unwrap();
             this.run_cmd("merge", cx);
             this.apply_pick("merge_centre", cx);
+            this.answer_msg(true);
             // 空の範囲も同じくそのまま
             this.anchor = Some(Pos::parse("D1").unwrap());
             this.cursor = Pos::parse("E2").unwrap();
+            this.sync_input(); // the cursor moved: the box shows E2
             this.run_cmd("merge", cx);
             this.apply_pick("merge_centre", cx);
             assert_eq!(this.sheet().merges.len(), 2);
@@ -13724,5 +13726,118 @@ mod home_fix_tests {
         }
         pyrun::set_work_dir(None);
         assert!(faults.is_empty(), "{} buttons:\n{}", faults.len(), faults.join("\n"));
+    }
+}
+
+#[cfg(test)]
+mod stale_input_tests {
+    use crate::*;
+
+    /// Before: the box kept the old text of A1 after a row was inserted above it, and moving
+    /// away from the cell wrote that text into the new A1; the formulas of the other sheet did
+    /// not follow the row.
+    #[gpui::test]
+    fn inserting_a_row_does_not_write_the_old_value_back(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let a1 = Pos::new(0, 0);
+            let first = this.book.sheets[0].name.clone();
+            this.book.sheets[0].set(a1, book::Cell::input("old"));
+            this.book.sheets[0].set(Pos::new(1, 0), book::Cell::input("below"));
+            this.book.sheets.push(book::Sheet::new("Other"));
+            this.book.sheets[1].set(Pos::new(0, 0), book::Cell::input(&format!("={first}!A2")));
+            this.cursor = a1;
+            this.sync_input();
+            this.run_cmd("insrow", cx);
+            assert_eq!(this.input.text(), "", "the box shows the new, empty A1");
+            this.cursor = Pos::new(5, 0);
+            this.commit();
+            this.sync_input();
+            assert!(this.book.sheets[0].get(a1).is_none_or(|c| c.value.display().is_empty()), "A1 stays empty");
+            assert_eq!(this.book.sheets[0].get(Pos::new(1, 0)).unwrap().value.display(), "old");
+            assert_eq!(this.book.sheets[1].get(Pos::new(0, 0)).unwrap().formula.as_deref(), Some(format!("{first}!A3").as_str()));
+            this.undo_sheet();
+            assert_eq!(this.book.sheets[1].get(Pos::new(0, 0)).unwrap().formula.as_deref(), Some(format!("{first}!A2").as_str()));
+            assert_eq!(this.book.sheets[0].get(a1).unwrap().value.display(), "old");
+        });
+    }
+
+    /// Any command that writes the cell under the cursor is covered in one place: a box that
+    /// holds what it was loaded with is not written back over the cell.
+    #[gpui::test]
+    fn a_box_nobody_typed_in_never_overwrites_a_changed_cell(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            let a1 = Pos::new(0, 0);
+            this.book.sheets[0].set(a1, book::Cell::input("777"));
+            this.cursor = a1;
+            this.sync_input();
+            // A command (Scenario, Flash Fill, …) puts a value in the cell
+            this.book.sheets[0].set(a1, book::Cell::input("5"));
+            this.commit();
+            assert_eq!(this.book.sheets[0].get(a1).unwrap().value.display(), "5");
+            assert_eq!(this.input.text(), "5");
+            // Text that was typed is still taken
+            this.input = Editor::new("9");
+            this.commit();
+            assert_eq!(this.book.sheets[0].get(a1).unwrap().value.display(), "9");
+        });
+    }
+}
+
+#[cfg(test)]
+mod select_heads_tests {
+    use crate::*;
+
+    /// Before: with several column (row) heads selected, the box held the text of the first
+    /// cell but `editing()` compared it with the cell of the cursor, so the selection looked
+    /// like an edit in progress and a typed key changed D1.
+    #[gpui::test]
+    fn selecting_several_heads_is_not_an_edit(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            this.book.sheets[0].set(Pos::new(0, 0), book::Cell::input("100"));
+            this.book.sheets[0].set(Pos::new(0, 3), book::Cell::input("=A1+5"));
+            this.select_cols(0, 3);
+            assert!(!this.editing(), "columns A:D selected");
+            this.commit();
+            assert_eq!(this.book.sheets[0].get(Pos::new(0, 3)).unwrap().formula.as_deref(), Some("A1+5"));
+            this.select_cols(3, 0);
+            assert!(!this.editing(), "columns D:A selected backwards");
+            this.select_rows(0, 3);
+            assert!(!this.editing(), "rows 1:4 selected");
+            this.select_rows(3, 0);
+            assert!(!this.editing());
+        });
+    }
+}
+
+#[cfg(test)]
+mod scenario_input_tests {
+    use crate::*;
+
+    /// Before: applying a scenario put C2 right, but the box still held the old text, and the
+    /// next move out of the cell wrote that text over the scenario's value again.
+    #[gpui::test]
+    fn applying_a_scenario_does_not_get_overwritten_by_the_box(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let c2 = Pos::parse("C2").unwrap();
+            this.book.sheets[0].set(c2, book::Cell::input("777"));
+            this.book.sheets[0].scenarios.push(book::Scenario {
+                name: "low".into(),
+                cells: vec![(c2, "5".into())],
+                ..Default::default()
+            });
+            this.cursor = c2;
+            this.sync_input();
+            this.pick_kind = "scenario";
+            this.apply_pick("low", cx);
+            assert_eq!(this.input.text(), "5");
+            this.cursor = Pos::parse("C3").unwrap();
+            this.commit();
+            this.sync_input();
+            assert_eq!(this.book.sheets[0].get(c2).unwrap().value.display(), "5");
+        });
     }
 }

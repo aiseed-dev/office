@@ -530,6 +530,7 @@ impl Calc {
             clip_cut: false,
             gridlines: true,
             input: Editor::new(""),
+            input_base: String::new(),
             path: None,
             status: "".into(),
             status_seen: None,
@@ -787,8 +788,9 @@ impl Calc {
         Some(out)
     }
 
-    pub(crate) fn sync_input(&mut self) {
-        let at = self.active_cell();
+    /// The text the input box shows for a cell: the cell as it is edited, in the notation the
+    /// workbook shows (R1C1, the braces of an array formula)
+    fn input_text_of(&self, at: Pos) -> String {
         let mut s = self.edit_text(at);
         // R1C1: 見せるときだけ変換(中身は A1 のまま)
         if self.book.r1c1 {
@@ -801,6 +803,32 @@ impl Calc {
         if self.sheet().cse.contains_key(&at) && s.starts_with('=') {
             s = format!("{{{s}}}");
         }
+        s
+    }
+
+    /// The input box still holds what it was loaded with, but the cell has been changed by
+    /// something else (a command that writes cells). Writing the box back would put the old value
+    /// over the new one, so the box has to be loaded again.
+    pub(crate) fn input_is_stale(&self) -> bool {
+        self.input.text() == self.input_base && self.input_text_of(self.active_cell()) != self.input_base
+    }
+
+    /// Loads the box again when a command changed the cell behind it (see `input_is_stale`)
+    pub(crate) fn refresh_stale_input(&mut self) {
+        if self.input_is_stale() {
+            self.load_input();
+        }
+    }
+
+    pub(crate) fn sync_input(&mut self) {
+        self.load_input();
+        self.input_messages();
+    }
+
+    fn load_input(&mut self) {
+        let at = self.active_cell();
+        let s = self.input_text_of(at);
+        self.input_base = s.clone();
         // The runs of a cell with rich text, for the buttons that format a part of the text
         self.edit_rich = self
             .sheet()
@@ -817,6 +845,10 @@ impl Calc {
         if self.pick_kind == "fn-complete" {
             self.close_pick(); // 補完の一覧も畳む
         }
+    }
+
+    fn input_messages(&mut self) {
+        let at = self.active_cell();
         // 入力メッセージ付きの規則のセルに乗ったら、その説明を出す
         if let Some((t, m)) = self
             .sheet()
@@ -3091,6 +3123,11 @@ impl Calc {
     }
 
     pub(crate) fn commit(&mut self) -> bool {
+        // A command changed the cell while the box still held its old text: nothing was typed
+        if self.input_is_stale() {
+            self.load_input();
+            return true;
+        }
         // **仕舞うときにも数学オートコレクトを掛ける。** Enter は区切りの
         // 打鍵ではないので、これが無いと「\alpha と打って Enter」— いちばん
         // 普通の終わり方 — だけ替わらない。区切りは足さない(空)

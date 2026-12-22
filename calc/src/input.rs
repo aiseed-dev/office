@@ -785,7 +785,7 @@ impl Calc {
     }
 
     pub(crate) fn editing(&self) -> bool {
-        let saved = self.edit_text(self.cursor);
+        let saved = self.edit_text(self.active_cell());
         self.input.text() != saved
     }
 
@@ -2279,13 +2279,16 @@ impl Calc {
     }
 
     /// 行・列を出し入れする。
-    pub(crate) fn rowcol(&mut self, f: impl Fn(&mut book::Sheet, Pos)) {
+    pub(crate) fn rowcol(&mut self, f: impl Fn(&mut book::Book, usize, Pos)) {
         self.commit();
-        self.checkpoint();
+        // The whole workbook goes into the undo step: the formulas of the other sheets change too
+        self.checkpoint_book();
         let p = self.cursor;
-        f(&mut self.book.sheets[self.active], p);
+        f(&mut self.book, self.active, p);
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
+        // The cell under the cursor is another one now: the box must not hold the old text
+        self.sync_input();
     }
 
     /// The first digit typed into a cell that is formatted as a percent brings the percent sign

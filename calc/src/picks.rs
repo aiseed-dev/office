@@ -129,6 +129,12 @@ impl Calc {
 
     /// 一覧から選んだものを適用する(pick_kind で意味が変わる)。
     pub(crate) fn apply_pick(&mut self, v: &str, cx: &mut Context<Self>) {
+        self.apply_pick_inner(v, cx);
+        // A choice that wrote the cell under the cursor (Scenario, a value of a list, …)
+        self.refresh_stale_input();
+    }
+
+    fn apply_pick_inner(&mut self, v: &str, cx: &mut Context<Self>) {
         // 「✓ 」は「今これが効いている」、「☑ /☐ 」は入切の印
         // (値そのものではないので、ここで剥がしてから照合する)
         let v = v.strip_prefix("✓ ").unwrap_or(v);
@@ -1890,13 +1896,14 @@ impl Calc {
             return;
         }
         self.commit();
-        self.checkpoint();
+        self.checkpoint_book();
         let (a, b) = self.sel_rect();
+        let si = self.active;
         let r = match id {
-            "inscell-right" => self.book.sheets[self.active].insert_cells(a, b, true),
-            "inscell-down" => self.book.sheets[self.active].insert_cells(a, b, false),
-            "delcell-left" => self.book.sheets[self.active].delete_cells(a, b, true),
-            _ => self.book.sheets[self.active].delete_cells(a, b, false),
+            "inscell-right" => self.book.insert_cells_at(si, a, b, true),
+            "inscell-down" => self.book.insert_cells_at(si, a, b, false),
+            "delcell-left" => self.book.delete_cells_at(si, a, b, true),
+            _ => self.book.delete_cells_at(si, a, b, false),
         };
         match r {
             Ok(n) => {
@@ -1920,16 +1927,16 @@ impl Calc {
             return;
         }
         self.commit();
-        self.checkpoint();
+        self.checkpoint_book();
         let (a, b) = self.sel_rect();
         let n = if rows { b.row - a.row + 1 } else { b.col - a.col + 1 };
-        let sh = &mut self.book.sheets[self.active];
+        let si = self.active;
         for _ in 0..n {
             match (insert, rows) {
-                (true, true) => sh.insert_row(a.row),
-                (false, true) => sh.remove_row(a.row),
-                (true, false) => sh.insert_col(a.col),
-                (false, false) => sh.remove_col(a.col),
+                (true, true) => self.book.insert_row_at(si, a.row),
+                (false, true) => self.book.remove_row_at(si, a.row),
+                (true, false) => self.book.insert_col_at(si, a.col),
+                (false, false) => self.book.remove_col_at(si, a.col),
             }
         }
         recalc_book(&mut self.book, self.active);
@@ -2124,25 +2131,25 @@ impl Calc {
             "clear-link" => self.run_cmd("clear-link", cx),
             "insrow" => {
                 if !self.large_line_cmd(true, true) {
-                    self.rowcol(|s, p| s.insert_row(p.row));
+                    self.rowcol(|b, si, p| b.insert_row_at(si, p.row));
                     self.status = ui::t!("row_inserted_formula_references").into();
                 }
             }
             "delrow" => {
                 if !self.large_line_cmd(false, true) {
-                    self.rowcol(|s, p| s.remove_row(p.row));
+                    self.rowcol(|b, si, p| b.remove_row_at(si, p.row));
                     self.status = ui::t!("row_deleted").into();
                 }
             }
             "inscol" => {
                 if !self.large_line_cmd(true, false) {
-                    self.rowcol(|s, p| s.insert_col(p.col));
+                    self.rowcol(|b, si, p| b.insert_col_at(si, p.col));
                     self.status = ui::t!("column_inserted").into();
                 }
             }
             "delcol" => {
                 if !self.large_line_cmd(false, false) {
-                    self.rowcol(|s, p| s.remove_col(p.col));
+                    self.rowcol(|b, si, p| b.remove_col_at(si, p.col));
                     self.status = ui::t!("column_deleted").into();
                 }
             }

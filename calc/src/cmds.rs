@@ -999,6 +999,8 @@ impl Calc {
         // (2026-08-16。残る本物は図形だけ)
         let snapshot0 = self.rec.is_some().then(|| self.sheet().clone());
         self.run_cmd_inner(id, cx);
+        // A command that wrote cells while the box held their old text (Scenario, Flash Fill, …)
+        self.refresh_stale_input();
         let changed = match &snapshot0 {
             Some(s) => self.sheet_changed(s),
             None => self.edits > edits_before,
@@ -1189,8 +1191,8 @@ impl Calc {
             "delcols" => self.whole_lines(false, false),
             "clear-all" | "clear-formats" | "clear-formulas_and_values" | "clear-comment"
             | "clear-link" => self.clear_kind(&id["clear-".len()..]),
-            "insrow" if !self.large_line_cmd(true, true) => self.rowcol(|s, p| s.insert_row(p.row)),
-            "inscol" if !self.large_line_cmd(true, false) => self.rowcol(|s, p| s.insert_col(p.col)),
+            "insrow" if !self.large_line_cmd(true, true) => self.rowcol(|b, si, p| b.insert_row_at(si, p.row)),
+            "inscol" if !self.large_line_cmd(true, false) => self.rowcol(|b, si, p| b.insert_col_at(si, p.col)),
             "insrow" | "inscol" => {}
             // 小数点以下の桁
             "digit-inc" => self.decimals(1),

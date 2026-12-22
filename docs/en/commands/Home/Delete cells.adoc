@@ -8,7 +8,7 @@ It is in the Home tab.
 
 It removes the selected cells. The surrounding cells close up the gap by the size of the selected range.
 
-References in formulas that pointed to the removed cells become `#REF!`. References that pointed to cells that moved up or left move with them.
+References in formulas that pointed to the removed cells become `#REF!`. References that pointed to cells that moved up or left move with them, also in the formulas of the other sheets. Deleting whole rows or columns does the same for the defined names, the ranges of charts, and the ranges and formulas of conditional formats and data validations. A range that held a deleted row or column shrinks, and a rule that lay only in the deleted lines is removed.
 
 == Dialog
 

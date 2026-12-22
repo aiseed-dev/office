@@ -2095,3 +2095,84 @@ mod cut_to_another_sheet_tests {
         assert_eq!(b.sheets[1].validations[0].range, (at(11, 2), at(12, 2)));
     }
 }
+
+#[cfg(test)]
+mod line_edit_tests {
+    use super::*;
+
+    fn at(r: u32, c: u32) -> Pos {
+        Pos { row: r, col: c }
+    }
+    fn two_sheets() -> Book {
+        let mut b = Book::new();
+        let first = b.sheets[0].name.clone();
+        b.sheets[0].name = "S1".into();
+        let _ = first;
+        b.sheets.push(Sheet { name: "T 2".into(), ..Default::default() });
+        b
+    }
+    fn put(b: &mut Book, si: usize, p: Pos, f: &str) {
+        let mut c = Cell::default();
+        c.formula = Some(f.to_string());
+        b.sheets[si].cells.insert(p, c);
+    }
+    fn f(b: &Book, si: usize, p: Pos) -> String {
+        b.sheets[si].cells.get(&p).and_then(|c| c.formula.clone()).unwrap_or_default()
+    }
+
+    /// Before: only the formulas of the sheet itself followed an inserted row, and a
+    /// reference to another sheet in it moved as if it pointed into this sheet
+    #[test]
+    fn an_inserted_row_reaches_the_other_sheets_and_names() {
+        let mut b = two_sheets();
+        put(&mut b, 1, at(0, 0), "S1!D5+S1!$A$2:B9");
+        put(&mut b, 1, at(1, 0), "D5"); // its own D5: stays
+        put(&mut b, 0, at(0, 5), "'T 2'!D5+D5"); // D5 of S1 moves, D5 of T 2 does not
+        b.sheets[0].names.push(DefinedName::new("kin", "S1!$C$3:$C$8"));
+        b.sheets[1].validations.push(Validation::list((at(2, 0), at(4, 0)), "S1!$A$2:$A$9".into()));
+        b.sheets[0].validations.push(Validation::list((at(2, 0), at(4, 0)), "\"a,b\"".into()));
+        b.insert_row_at(0, 3);
+        assert_eq!(f(&b, 1, at(0, 0)), "S1!D6+S1!$A$2:B10");
+        assert_eq!(f(&b, 1, at(1, 0)), "D5");
+        assert_eq!(f(&b, 0, at(0, 5)), "'T 2'!D5+D5".replace("+D5", "+D6"));
+        assert_eq!(b.sheets[0].names[0].range, "S1!$C$3:$C$9");
+        assert_eq!(b.sheets[1].validations[0].formula, "S1!$A$2:$A$10");
+        assert_eq!(b.sheets[0].validations[0].range, (at(2, 0), at(5, 0)), "the rule's range grows");
+    }
+
+    #[test]
+    fn a_deleted_row_shrinks_ranges_and_breaks_single_references() {
+        let mut b = two_sheets();
+        put(&mut b, 1, at(0, 0), "SUM(S1!A1:A5)+S1!A3+SUM(S1!A3:A3)+S1!B7+SUM(S1!3:4)+SUM(S1!A:A)");
+        b.sheets[0].cond.push(CondRule { range: (at(2, 0), at(2, 3)), kind: CondKind::Dup(false), look: CondLook::default() });
+        b.sheets[0].cond.push(CondRule { range: (at(0, 0), at(5, 0)), kind: CondKind::Formula("$A3>1".into()), look: CondLook::default() });
+        b.remove_row_at(0, 2);
+        assert_eq!(f(&b, 1, at(0, 0)), "SUM(S1!A1:A4)+S1!#REF!+SUM(S1!#REF!)+S1!B6+SUM(S1!3:3)+SUM(S1!A:A)");
+        assert_eq!(b.sheets[0].cond.len(), 1, "the rule on the deleted row goes");
+        assert_eq!(b.sheets[0].cond[0].range, (at(0, 0), at(4, 0)));
+        assert!(matches!(&b.sheets[0].cond[0].kind, CondKind::Formula(s) if s == "#REF!>1"), "{:?}", b.sheets[0].cond[0].kind);
+    }
+
+    #[test]
+    fn columns_follow_in_the_same_way() {
+        let mut b = two_sheets();
+        put(&mut b, 1, at(0, 0), "S1!C2+SUM(S1!B:D)+S1!3:4");
+        b.insert_col_at(0, 2);
+        assert_eq!(f(&b, 1, at(0, 0)), "S1!D2+SUM(S1!B:E)+S1!3:4");
+        b.remove_col_at(0, 1);
+        assert_eq!(f(&b, 1, at(0, 0)), "S1!C2+SUM(S1!B:D)+S1!3:4");
+    }
+
+    #[test]
+    fn shifted_cells_move_the_references_of_the_other_sheets() {
+        let mut b = two_sheets();
+        put(&mut b, 1, at(0, 0), "S1!A1+S1!A5+SUM(S1!A1:A5)+D5");
+        put(&mut b, 0, at(5, 0), "A5+'T 2'!A5");
+        // Insert cells A3:A3 and shift down: A5 becomes A6, the range grows
+        b.insert_cells_at(0, at(2, 0), at(2, 0), false).unwrap();
+        assert_eq!(f(&b, 1, at(0, 0)), "S1!A1+S1!A6+SUM(S1!A1:A6)+D5");
+        assert_eq!(f(&b, 0, at(6, 0)), "A6+'T 2'!A5");
+        b.delete_cells_at(0, at(2, 0), at(2, 0), false).unwrap();
+        assert_eq!(f(&b, 1, at(0, 0)), "S1!A1+S1!A5+SUM(S1!A1:A5)+D5");
+    }
+}

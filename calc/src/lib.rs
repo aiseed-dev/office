@@ -642,6 +642,8 @@ pub struct Calc {
     gridlines: bool,
     /// 数式バーの中身。IMEもここに来る(セルの入力は1本のテキスト編集)
     input: Editor,
+    /// What the box was loaded with (`load_input`); a box that still holds it has not been typed in
+    input_base: String,
     path: Option<PathBuf>,
     status: SharedString,
     /// The status text last seen by the drawing and when: the text stays on the status bar

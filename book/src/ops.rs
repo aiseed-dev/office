@@ -10,6 +10,15 @@ impl Sheet {
     /// **残ったセルの式の参照も直す。** 直さないと、行を挿しただけで
     /// 式が別のセルを指し、間違った答えを黙って出す。
     pub fn insert_row(&mut self, at: u32) {
+        self.insert_row_impl(at, true);
+    }
+
+    /// Like `insert_row`, but the references in formulas are left to the caller (`Book::retarget_line_edit`)
+    pub fn insert_row_keep_refs(&mut self, at: u32) {
+        self.insert_row_impl(at, false);
+    }
+
+    fn insert_row_impl(&mut self, at: u32, fix: bool) {
         // A large-table sheet has no cells: the table takes the change, and the heights and
         // groups of the rows move with it (a refused change stops here)
         if self.data.is_some() {
@@ -18,7 +27,9 @@ impl Sheet {
             }
         } else {
             self.shift(|p| p.row >= at, 1, 0);
-            self.fix_formulas(at, 1, true);
+            if fix {
+                self.fix_formulas(at, 1, true);
+            }
             self.shift_merges(at, 1, true);
         }
         self.remap_cell_tables(|p| Some(if p.row >= at { Pos::new(p.row + 1, p.col) } else { p }));
@@ -27,6 +38,14 @@ impl Sheet {
 
     /// 行を1つ抜く。
     pub fn remove_row(&mut self, at: u32) {
+        self.remove_row_impl(at, true);
+    }
+
+    pub fn remove_row_keep_refs(&mut self, at: u32) {
+        self.remove_row_impl(at, false);
+    }
+
+    fn remove_row_impl(&mut self, at: u32, fix: bool) {
         if self.data.is_some() {
             if !self.data_remove_row(at) {
                 return;
@@ -34,7 +53,9 @@ impl Sheet {
         } else {
             self.cells.retain(|p, _| p.row != at);
             self.shift(|p| p.row > at, -1, 0);
-            self.fix_formulas(at, -1, true);
+            if fix {
+                self.fix_formulas(at, -1, true);
+            }
             self.shift_merges(at, -1, true);
         }
         self.remap_cell_tables(|p| if p.row == at { None } else { Some(if p.row > at { Pos::new(p.row - 1, p.col) } else { p }) });
@@ -42,13 +63,23 @@ impl Sheet {
     }
 
     pub fn insert_col(&mut self, at: u32) {
+        self.insert_col_impl(at, true);
+    }
+
+    pub fn insert_col_keep_refs(&mut self, at: u32) {
+        self.insert_col_impl(at, false);
+    }
+
+    fn insert_col_impl(&mut self, at: u32, fix: bool) {
         if self.data.is_some() {
             if !self.data_insert_col(at) {
                 return;
             }
         } else {
             self.shift(|p| p.col >= at, 0, 1);
-            self.fix_formulas(at, 1, false);
+            if fix {
+                self.fix_formulas(at, 1, false);
+            }
             self.shift_merges(at, 1, false);
         }
         self.remap_cell_tables(|p| Some(if p.col >= at { Pos::new(p.row, p.col + 1) } else { p }));
@@ -56,6 +87,14 @@ impl Sheet {
     }
 
     pub fn remove_col(&mut self, at: u32) {
+        self.remove_col_impl(at, true);
+    }
+
+    pub fn remove_col_keep_refs(&mut self, at: u32) {
+        self.remove_col_impl(at, false);
+    }
+
+    fn remove_col_impl(&mut self, at: u32, fix: bool) {
         if self.data.is_some() {
             if !self.data_remove_col(at) {
                 return;
@@ -63,7 +102,9 @@ impl Sheet {
         } else {
             self.cells.retain(|p, _| p.col != at);
             self.shift(|p| p.col > at, 0, -1);
-            self.fix_formulas(at, -1, false);
+            if fix {
+                self.fix_formulas(at, -1, false);
+            }
             self.shift_merges(at, -1, false);
         }
         self.remap_cell_tables(|p| if p.col == at { None } else { Some(if p.col > at { Pos::new(p.row, p.col - 1) } else { p }) });
@@ -925,6 +966,15 @@ impl Sheet {
     /// 部分的な挿入。選んだ範囲の大きさぶん、帯のセルを右(または下)へずらす。
     /// **動いたセルを指す参照も一緒に動く。** 結合が帯をまたぐときは断る。
     pub fn insert_cells(&mut self, a: Pos, b: Pos, right: bool) -> Result<usize, String> {
+        self.insert_cells_impl(a, b, right, true)
+    }
+
+    /// Like `insert_cells`, but the references in formulas are left to the caller (`Book::insert_cells_at`)
+    pub fn insert_cells_keep_refs(&mut self, a: Pos, b: Pos, right: bool) -> Result<usize, String> {
+        self.insert_cells_impl(a, b, right, false)
+    }
+
+    fn insert_cells_impl(&mut self, a: Pos, b: Pos, right: bool, fix: bool) -> Result<usize, String> {
         let n = if right { b.col - a.col + 1 } else { b.row - a.row + 1 };
         let in_band = |p: Pos| {
             if right {
@@ -940,7 +990,9 @@ impl Sheet {
             if right { Pos::new(p.row, p.col + n) } else { Pos::new(p.row + n, p.col) }
         };
         // 式の参照を先に引き直す(セルを動かす前の位置で判定する)
-        self.remap_formulas(|p| if in_band(p) { MapRef::To(shift(p)) } else { MapRef::Keep });
+        if fix {
+            self.remap_formulas(|p| if in_band(p) { MapRef::To(shift(p)) } else { MapRef::Keep });
+        }
         // セルを動かす
         let moved: Vec<(Pos, Cell)> = self
             .cells
@@ -969,6 +1021,14 @@ impl Sheet {
     /// 部分的な削除。選んだ範囲を消し、帯の先のセルを左(または上)へ詰める。
     /// **消えた範囲を指していた参照は #REF! になる。**
     pub fn delete_cells(&mut self, a: Pos, b: Pos, left: bool) -> Result<usize, String> {
+        self.delete_cells_impl(a, b, left, true)
+    }
+
+    pub fn delete_cells_keep_refs(&mut self, a: Pos, b: Pos, left: bool) -> Result<usize, String> {
+        self.delete_cells_impl(a, b, left, false)
+    }
+
+    fn delete_cells_impl(&mut self, a: Pos, b: Pos, left: bool, fix: bool) -> Result<usize, String> {
         let n = if left { b.col - a.col + 1 } else { b.row - a.row + 1 };
         let in_range =
             |p: Pos| (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col);
@@ -986,15 +1046,17 @@ impl Sheet {
         let shift_back = |p: Pos| {
             if left { Pos::new(p.row, p.col - n) } else { Pos::new(p.row - n, p.col) }
         };
-        self.remap_formulas(|p| {
-            if in_range(p) {
-                MapRef::Broken
-            } else if beyond(p) {
-                MapRef::To(shift_back(p))
-            } else {
-                MapRef::Keep
-            }
-        });
+        if fix {
+            self.remap_formulas(|p| {
+                if in_range(p) {
+                    MapRef::Broken
+                } else if beyond(p) {
+                    MapRef::To(shift_back(p))
+                } else {
+                    MapRef::Keep
+                }
+            });
+        }
         let removed = self.cells.iter().filter(|(p, _)| in_range(**p)).count();
         self.cells.retain(|p, _| !in_range(*p));
         let moved: Vec<(Pos, Cell)> = self

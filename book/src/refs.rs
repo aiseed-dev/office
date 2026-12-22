@@ -616,7 +616,7 @@ pub(crate) fn quote_sheet(name: &str) -> String {
 
 /// `[$]LETTERS[$]DIGITS` at `i`, with the end of it (None when it is a function name, a sheet
 /// name or a longer word)
-fn cell_ref_at(ch: &[char], i: usize) -> Option<(Pos, bool, bool, usize)> {
+pub(crate) fn cell_ref_at(ch: &[char], i: usize) -> Option<(Pos, bool, bool, usize)> {
     let mut j = i;
     let abs_col = ch.get(j) == Some(&'$');
     if abs_col {
@@ -649,7 +649,7 @@ fn cell_ref_at(ch: &[char], i: usize) -> Option<(Pos, bool, bool, usize)> {
     Some((Pos::parse(&raw)?, abs_col, abs_row, j))
 }
 
-fn put_ref(out: &mut String, p: Pos, abs_col: bool, abs_row: bool) {
+pub(crate) fn put_ref(out: &mut String, p: Pos, abs_col: bool, abs_row: bool) {
     let a1 = p.a1();
     let split = a1.find(|c: char| c.is_ascii_digit()).unwrap_or(a1.len());
     let (c, r) = a1.split_at(split);

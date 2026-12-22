@@ -70,6 +70,7 @@ pub use mdw::mdw_of;
 pub mod datatable;
 pub use datatable::{ColumnKind, ColumnSpec, ColumnValues, DataTable, DataFile, check_data_path, default_data_path};
 mod fmt;
+mod lineedit;
 mod ops;
 pub use ops::PhData;
 /// OOXML の図形の定義(187種)。生成物 — 手で直さない
@@ -87,6 +88,7 @@ pub use refs::{
     formula_from_r1c1, formula_to_r1c1, map_refs, offset_refs, offset_refs_local, rename_refs_in,
     move_refs_in, rename_sheet_refs, retarget_refs, shift_refs, MapRef, MoveSpec,
 };
+pub use lineedit::{shift_line_refs_in, LineEdit};
 pub use sheetlist::{drop_refs_in, fill_sheet_ids};
 pub use types::*;
 

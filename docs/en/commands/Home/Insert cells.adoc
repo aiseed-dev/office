@@ -8,7 +8,7 @@ It is in the Home tab.
 
 It inserts empty cells at the selected place. The surrounding cells move by the size of the selected range.
 
-References in formulas that pointed to the moved cells move with them.
+References in formulas that pointed to the moved cells move with them, also in the formulas of the other sheets. Inserting whole rows or columns also moves the defined names, the ranges of charts, and the ranges and formulas of conditional formats and data validations. A range that holds an inserted row or column grows.
 
 == Dialog
 
