@@ -226,6 +226,7 @@ impl Calc {
         let edit = ShapeEdit::of(sp, target);
         let cur = edit.rich.text.clone();
         self.shape_edit = Some(edit);
+        *self.shape_hit.borrow_mut() = None;
         self.prompt = Some((KIND, Editor::new(&cur)));
         if let Some((_, ed)) = &mut self.prompt {
             ed.move_to(cur.len(), false);
@@ -267,6 +268,7 @@ impl Calc {
         self.shape_sync();
         let Some((KIND, _)) = self.prompt.take() else { return };
         let Some(edit) = self.shape_edit.take() else { return };
+        *self.shape_hit.borrow_mut() = None;
         let Some(sp) = self.shape_by(edit.target) else { return };
         let mut paras = edit.to_paras();
         // A paragraph whose look is the whole text's has none of its own
@@ -317,6 +319,38 @@ impl Calc {
 
     /// Up and Down in the text of a shape keep the column of the caret
     pub(crate) fn shape_text_updown(&mut self, down: bool, extend: bool) {
+        // By the lines the text is shown in (wrapped lines count), when the last frame has them
+        let moved: Option<Option<usize>> = {
+            let hit = self.shape_hit.borrow();
+            match (hit.as_ref(), &self.prompt) {
+                (Some(h), Some((_, ed))) => {
+                    let wf = h.width();
+                    Some(h.layout.caret(ed.cursor(), &wf).and_then(|(k, x)| {
+                        let to = if down { k + 1 } else { k.checked_sub(1)? };
+                        (to < h.layout.lines.len()).then(|| h.layout.byte_at(to, x, &wf))
+                    }))
+                }
+                _ => None,
+            }
+        };
+        let Some(moved) = moved else { return self.shape_text_updown_plain(down, extend) };
+        match moved {
+            Some(at) => {
+                if let Some((_, ed)) = &mut self.prompt {
+                    ed.move_to(at.min(ed.text().len()), extend);
+                }
+            }
+            None => {
+                // The first or last line: the caret goes to the start or the end of the text
+                if let Some((_, ed)) = &mut self.prompt {
+                    let to = if down { ed.text().len() } else { 0 };
+                    ed.move_to(to, extend);
+                }
+            }
+        }
+    }
+
+    fn shape_text_updown_plain(&mut self, down: bool, extend: bool) {
         if let Some((_, ed)) = &mut self.prompt {
             let t = ed.text().to_string();
             let at = ed.cursor().min(t.len());

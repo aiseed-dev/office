@@ -409,7 +409,7 @@ fn ref_rgba(i: usize) -> gpui::Rgba {
     gpui::Rgba { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: 1.0 }
 }
 
-const SELECTION: gpui::Rgba = gpui::Rgba { r: 0.70, g: 0.83, b: 0.98, a: 1.0 };
+pub(crate) const SELECTION: gpui::Rgba = gpui::Rgba { r: 0.70, g: 0.83, b: 0.98, a: 1.0 };
 
 /// Draws the lines of a layout: selection behind, then the text, the underline of the marked
 /// text and the caret. `style` sets the font on the returned box.
@@ -831,6 +831,18 @@ impl Calc {
     /// follows. `x` and `y` are in the grid's coordinates for the box, in the window's for the
     /// formula bar.
     pub(crate) fn edit_drag_to(&mut self, x: f32, y: f32) {
+        // The text of a shape: the selection follows the pointer over its lines
+        if self.edit_drag == 3 {
+            let at = self.shape_hit.borrow().as_ref().map(|h| h.byte_at(x, y));
+            if let (Some(at), Some((_, ed))) = (at, &mut self.prompt) {
+                let at = at.min(ed.text().len());
+                if at != ed.cursor() {
+                    ed.move_to(at, true);
+                    self.caret_on = true;
+                }
+            }
+            return;
+        }
         let at = if self.edit_drag == 2 {
             let h = self.bar_hit.borrow();
             h.as_ref().map(|h| {

@@ -106,6 +106,7 @@ mod input;
 mod objects;
 mod shapetext;
 mod readshape;
+mod shapedraw;
 mod state;
 /// The sheet as a part of another program's window (Flet's `OfficeworkSheet`)
 mod part;
@@ -529,6 +530,8 @@ pub struct Calc {
     bar_edit: bool,
     /// Where the cell editor box and its lines stood in the last frame
     edit_hit: std::cell::RefCell<Option<celledit::EditHit>>,
+    /// Where the text of the shape being edited stood in the last frame
+    shape_hit: std::cell::RefCell<Option<shapedraw::ShapeHit>>,
     /// The formula bar's text box in the last frame
     bar_hit: std::cell::RefCell<Option<celledit::BarHit>>,
     /// The formula bar's text area (window coordinates: x, y, width, height)

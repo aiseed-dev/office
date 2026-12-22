@@ -490,6 +490,7 @@ impl Calc {
             rot_cache: Default::default(),
             bar_edit: false,
             edit_hit: Default::default(),
+            shape_hit: Default::default(),
             bar_hit: Default::default(),
             bar_box: Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
             name_edit: None,
@@ -1951,13 +1952,29 @@ impl Calc {
         // The text of a shape is edited: a press on that shape stays in it, a press elsewhere
         // leaves it (and goes on as an ordinary press)
         if self.shape_text_active() {
-            let on = self.shape_at(x, y).is_some_and(|(i, ..)| Some(i) == self.shape_sel);
+            let on = self
+                .shape_edit
+                .as_ref()
+                .and_then(|e| self.shape_by(e.target))
+                .and_then(|sp| self.shape_rect(sp))
+                .is_some_and(|(sx, sy, w, h)| x >= sx && x <= sx + w && y >= sy && y <= sy + h);
             if on {
-                if clicks >= 2 {
-                    if let Some((_, ed)) = &mut self.prompt {
-                        ed.select_all();
+                // The caret goes where the pointer is; a double click takes the word, a triple click all
+                let at = self.shape_hit.borrow().as_ref().map(|h| h.byte_at(x, y));
+                if let Some((_, ed)) = &mut self.prompt {
+                    if let Some(at) = at {
+                        ed.move_to(at.min(ed.text().len()), shift);
+                    }
+                    match clicks {
+                        2 => {
+                            ed.select_word();
+                        }
+                        n if n >= 3 => ed.select_all(),
+                        _ => {}
                     }
                 }
+                self.edit_drag = 3;
+                self.caret_on = true;
                 return;
             }
             self.finish_shape_text();

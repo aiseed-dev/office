@@ -312,6 +312,16 @@ impl Calc {
     fn ime_rect(&self, bounds: Bounds<gpui::Pixels>) -> Bounds<gpui::Pixels> {
         // While a cell is edited the window goes under the caret of the editor (or of the
         // formula bar); the editor box tells where it stood in the last frame
+        // The text of a shape: the window goes under its caret
+        if self.shape_text_active() {
+            let at = self.prompt.as_ref().map(|(_, ed)| ed.cursor()).unwrap_or(0);
+            if let Some((x, y, h)) = self.shape_hit.borrow().as_ref().and_then(|hit| hit.caret(at)) {
+                return Bounds::new(
+                    gpui::point(bounds.origin.x + px(x), bounds.origin.y + px(y)),
+                    size(px(1.0), px(h)),
+                );
+            }
+        }
         if self.edit_armed || self.editing() {
             if let Some((x, y, h)) = self.caret_rect() {
                 // The cell editor's place is in the grid; the formula bar's is in the window
@@ -6078,15 +6088,28 @@ impl Render for Calc {
                                    .h(px(sp.height_px.max(4.0) + pad * 2.0))
                                    .into_any_element(),
                            ));
-                           // While its text is edited the shape shows the editor's text and caret
-                           let live: Option<String> = (self.shape_text_active()
-                               && self.shape_sel.map(|k| k + self.sheet().shapes.len()) == Some(i))
-                               .then(|| {
+                           // While its text is edited the shape shows the editor's text, selection and caret
+                           let nread = self.sheet().shapes.len();
+                           let this_ref = if i < nread {
+                               crate::shapetext::ShapeRef::Read(i)
+                           } else {
+                               crate::shapetext::ShapeRef::New(i - nread)
+                           };
+                           let editing_this = self.shape_text_active()
+                               && self.shape_edit.as_ref().is_some_and(|e| e.target == this_ref);
+                           if !sp.text_fmt.vertical && !sp.text_fmt.upright && (sp.text.is_some() || editing_this) {
+                               let src = if editing_this { self.live_shape(this_ref) } else { None };
+                               let mut shown = src.unwrap_or_else(|| sp.clone());
+                               shown.width_px = sp.width_px;
+                               shown.height_px = sp.height_px;
+                               let editing = editing_this.then(|| {
                                    let ed = &self.prompt.as_ref().unwrap().1;
-                                   let (t, c) = (ed.text(), ed.cursor().min(ed.text().len()));
-                                   format!("{}|{}", &t[..c], &t[c..])
+                                   (ed.selection(), ed.marked_range(), ed.cursor())
                                });
-                           if let Some(t) = live.as_ref().or(sp.text.as_ref()) {
+                               for el in self.shape_text_screen(window, &shown, (x, y, sp.width_px, sp.height_px), editing) {
+                                   keyed.push((stack, el));
+                               }
+                           } else if let Some(t) = sp.text.as_ref() {
                                // 組み方(揃え・縦書き・箇条書き・文字効果)。
                                // **選べる物は描く** — 効かない設定を置かない
                                let tf = &sp.text_fmt;

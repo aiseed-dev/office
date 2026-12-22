@@ -615,3 +615,84 @@ fn a_shape_read_from_a_file_is_edited_like_one_made_here(cx: &mut gpui::TestAppC
         assert_eq!(this.sheet().shapes.len(), 4);
     });
 }
+
+/// The text of a shape is drawn from the paper's layout of its runs, and the pointer reads the same
+/// lines: a click puts the caret between the letters it is over, a drag selects, a double click takes
+/// a word, Up and Down go by the lines shown.
+#[gpui::test]
+fn the_pointer_works_in_the_text_of_a_shape(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        this.shape_pending = Some(("rect", Vec::new(), "Rect"));
+        this.finish_shape_draw((100.0, 100.0), (420.0, 220.0));
+        this.replace_text_in_range(None, "hello world", w, cx);
+        this.a_enter(&ui::Enter, w, cx);
+        this.replace_text_in_range(None, "second line", w, cx);
+    });
+    cx.update(|w, app| {
+        let _ = w.draw(app);
+    });
+    c.update_in(cx, |this, _, _| {
+        let hit = this.shape_hit.borrow().clone().expect("the text of the shape was laid out");
+        assert_eq!(hit.layout.lines.len(), 2);
+        // A click at the left edge of the second line puts the caret at its start
+        let l1 = &hit.layout.lines[1];
+        let y = hit.y0 + (l1.top_mm + l1.h_mm / 2.0) * 96.0 / 25.4;
+        this.mouse_down_at(hit.x0 + (l1.x_mm + 0.2) * 96.0 / 25.4, y, false, false, 1);
+        assert_eq!(this.prompt.as_ref().unwrap().1.cursor(), "hello world\n".len());
+        // A double click takes the word
+        this.mouse_down_at(hit.x0 + (l1.x_mm + 0.2) * 96.0 / 25.4, y, false, false, 2);
+        assert_eq!(this.prompt.as_ref().unwrap().1.selection(), "hello world\n".len().."hello world\nsecond".len());
+        // A drag from the first line to the second selects over the break
+        let l0 = &hit.layout.lines[0];
+        let y0 = hit.y0 + (l0.top_mm + l0.h_mm / 2.0) * 96.0 / 25.4;
+        this.mouse_down_at(hit.x0 + (l0.x_mm + 0.2) * 96.0 / 25.4, y0, false, false, 1);
+        this.edit_drag_to(hit.x0 + (l1.x_mm + 4.0) * 96.0 / 25.4, y);
+        let sel = this.prompt.as_ref().unwrap().1.selection();
+        assert!(sel.start == 0 && sel.end > "hello world\n".len(), "{sel:?}");
+        // Up from the second line goes to the first
+        this.mouse_down_at(hit.x0 + (l1.x_mm + 4.0) * 96.0 / 25.4, y, false, false, 1);
+        this.shape_text_updown(false, false);
+        assert!(this.prompt.as_ref().unwrap().1.cursor() < "hello world".len());
+    });
+}
+
+/// An input method composes in the shape: the text being composed is in the editor with a marked
+/// range (drawn under-lined at the caret), the candidate window is asked to stand at the caret,
+/// and the committed text replaces the composition. (Tested through the input handler; a real
+/// input method was not tried.)
+#[gpui::test]
+fn an_input_method_composes_in_the_text_of_a_shape(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        this.shape_pending = Some(("rect", Vec::new(), "Rect"));
+        this.finish_shape_draw((100.0, 100.0), (420.0, 220.0));
+        this.replace_text_in_range(None, "ab", w, cx);
+        this.replace_and_mark_text_in_range(None, "にほん", Some(3..3), w, cx);
+        assert!(this.shape_text_active(), "composing did not start the text of the shape");
+        let ed = &this.prompt.as_ref().unwrap().1;
+        assert_eq!(ed.text(), "abにほん");
+        assert_eq!(ed.marked_range(), Some(2.."abにほん".len()));
+        assert_eq!(this.marked_text_range(w, cx), Some(2..5));
+    });
+    cx.update(|w, app| {
+        let _ = w.draw(app);
+    });
+    c.update_in(cx, |this, w, cx| {
+        // The candidate window stands at the caret, which is inside the shape
+        let b = gpui::Bounds::new(gpui::point(gpui::px(0.0), gpui::px(0.0)), gpui::size(gpui::px(800.0), gpui::px(600.0)));
+        let r = this.bounds_for_range(0..0, b, w, cx).expect("a place for the candidate window");
+        let (sx, sy, sw, sh) = this.shape_rect(&this.sheet().shapes_new[0]).unwrap();
+        let (x, y) = (f32::from(r.origin.x), f32::from(r.origin.y));
+        assert!(x >= sx && x <= sx + sw && y >= sy && y <= sy + sh, "({x},{y}) is not in the shape {sx},{sy},{sw},{sh}");
+        // The conversion is accepted: the composition is replaced
+        this.replace_text_in_range(None, "日本", w, cx);
+        let ed = &this.prompt.as_ref().unwrap().1;
+        assert_eq!(ed.text(), "ab日本");
+        assert_eq!(ed.marked_range(), None);
+        this.a_cancel(&ui::Cancel, w, cx);
+        assert_eq!(this.sheet().shapes_new[0].text.as_deref(), Some("ab日本"));
+    });
+}
