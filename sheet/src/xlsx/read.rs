@@ -3436,6 +3436,7 @@ pub fn read_with<R: Read + Seek>(src: R, opts: &ReadOptions) -> Result<(Book, Re
             size: c.size,
             z: c.z,
             shown: 0,
+            ..Default::default()
         });
     }
     super::chart_cache::refresh_read_charts(&mut book);

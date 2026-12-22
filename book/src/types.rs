@@ -1011,6 +1011,11 @@ pub struct ReadChart {
     pub z: u32,
     /// A number made of the values the chart was drawn from; 0 before the first drawing
     pub shown: u64,
+    /// Moved, resized or deleted in the app: the save changes the anchor of the chart in the
+    /// carried drawing (a deleted chart loses its anchor)
+    pub moved: bool,
+    pub sized: bool,
+    pub deleted: bool,
 }
 
 /// 1枚のシート。疎な表なので BTreeMap で持つ(空セルは持たない)。

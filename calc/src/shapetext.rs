@@ -257,7 +257,7 @@ impl Calc {
         }
         let i = self.rsel?;
         let sp = self.sheet().shapes.get(i)?;
-        (ok(sp) && !sp.text_locked && self.rshape_reason(i).is_none()).then_some(ShapeRef::Read(i))
+        (ok(sp) && sp.read_chart == 0 && !sp.text_locked && self.rshape_reason(i).is_none()).then_some(ShapeRef::Read(i))
     }
 
     /// The text of a shape is being edited

@@ -74,6 +74,9 @@ pub fn refresh_read_charts(book: &mut Book) -> bool {
     let mut work: Vec<(usize, usize, u64, Vec<book::SheetShape>)> = Vec::new();
     for (si, sh) in book.sheets.iter().enumerate() {
         for (ci, rc) in sh.read_charts.iter().enumerate() {
+            if rc.deleted {
+                continue;
+            }
             let Some(mut parsed) = super::chart_read::read_chart(&rc.xml, &rc.theme) else { continue };
             let vals: Vec<(String, Option<Vec<Value>>)> =
                 parsed.formulas().into_iter().map(|f| (f.clone(), range_values(book, &f))).collect();

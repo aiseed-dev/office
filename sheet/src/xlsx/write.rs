@@ -2494,8 +2494,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         for (name, buf) in carried.iter_mut() {
             if *name == dpath {
                 let xml = String::from_utf8_lossy(buf).to_string();
-                if let Some(moved) = patch_read_shapes(&xml, &sh.shapes, &cells, &minor) {
-                    *buf = moved.into_bytes();
+                if let Some(x) = patch_read_drawing(&xml, sh, &cells, &minor) {
+                    *buf = x.into_bytes();
                 }
             }
         }
@@ -5319,7 +5319,7 @@ fn patch_shape_text(anchor: &str, old: &book::SheetShape, new: &book::SheetShape
 /// The shapes read from the file that were moved, resized, deleted or whose text changed: their
 /// anchors in the carried drawing are rewritten and everything else stays as it was. A shape
 /// shares its anchor with others (a group, a SmartArt, a chart): such an anchor is never touched.
-fn patch_read_shapes(xml: &str, shapes: &[book::SheetShape], cells: &Cells, minor: &str) -> Option<String> {
+fn read_shape_patches(xml: &str, shapes: &[book::SheetShape], cells: &Cells, minor: &str) -> Vec<(usize, usize, String)> {
     let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
     let (entries, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
     let mut patches: Vec<(usize, usize, String)> = Vec::new();
@@ -5379,6 +5379,55 @@ fn patch_read_shapes(xml: &str, shapes: &[book::SheetShape], cells: &Cells, mino
             patches.push((a, b, t));
         }
     }
+    patches
+}
+
+/// The charts of the file that were moved, resized or deleted in the app: their anchors in the
+/// carried drawing are rewritten or taken out; the chart part itself stays as it was
+fn read_chart_patches(xml: &str, charts: &[book::ReadChart], cells: &Cells) -> Vec<(usize, usize, String)> {
+    if !charts.iter().any(|c| c.moved || c.sized || c.deleted) {
+        return Vec::new();
+    }
+    let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
+    let (entries, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
+    let mut patches: Vec<(usize, usize, String)> = Vec::new();
+    for rc in charts.iter().filter(|c| c.moved || c.sized || c.deleted) {
+        let e = rc.z as usize;
+        if e >= entries.len() || !matches!(entries[e].5, super::read::DrawKind::Chart(..)) {
+            continue;
+        }
+        let (a, b) = spans[e];
+        if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
+            continue;
+        }
+        if rc.deleted {
+            patches.push((a, b, String::new()));
+            continue;
+        }
+        let (at, ox, oy, _, _, _) = &entries[e];
+        let (ox, oy) = (*ox as f32 / 9525.0, *oy as f32 / 9525.0);
+        let im = book::SheetImage {
+            at: rc.at,
+            dx_px: rc.off.0,
+            dy_px: rc.off.1,
+            width_px: rc.size.0,
+            height_px: rc.size.1,
+            data: Vec::new(),
+            z: rc.z,
+        };
+        if let Some(t) = rewrite_picture_anchor(&xml[a..b], &im, (*at, ox, oy), rc.sized, cells) {
+            patches.push((a, b, t));
+        }
+    }
+    patches
+}
+
+/// The shapes and charts of the file changed in the app, written into the carried drawing. The
+/// numbers of the anchors are those of the drawing as it was read, so all patches are made
+/// from it before one is applied
+fn patch_read_drawing(xml: &str, sh: &book::Sheet, cells: &Cells, minor: &str) -> Option<String> {
+    let mut patches = read_shape_patches(xml, &sh.shapes, cells, minor);
+    patches.extend(read_chart_patches(xml, &sh.read_charts, cells));
     if patches.is_empty() {
         return None;
     }

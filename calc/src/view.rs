@@ -3640,8 +3640,7 @@ impl Render for Calc {
             )
         });
         let rshape_frame = self.rsel.and_then(|i| {
-            let sp = self.sheet().shapes.get(i)?;
-            let (x, y, sw, sh) = self.shape_rect(sp)?;
+            let (x, y, sw, sh) = self.rshape_rect(i)?;
             Some(
                 div()
                     .absolute()

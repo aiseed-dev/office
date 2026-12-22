@@ -172,6 +172,71 @@ fn the_charts_of_an_opened_file_follow_a_changed_value(cx: &mut gpui::TestAppCon
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A chart of an opened file is selected, moved, resized and deleted whole, like a picture, and
+/// a save changes only its anchor in the drawing
+#[gpui::test]
+fn a_chart_of_an_opened_file_is_selected_moved_resized_and_deleted(cx: &mut gpui::TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("jo-chartmove-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("charts.xlsx");
+    std::fs::write(&p, include_bytes!("../../sheet/tests/data/openpyxl_charts.xlsx")).unwrap();
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        this.open(p.clone());
+        let (x0, y0, w0, h0) = {
+            let f = this.chart_first(1).expect("the chart is drawn");
+            this.rshape_rect(f).unwrap()
+        };
+        // A click inside the chart selects the whole chart, whatever part is under the point
+        this.mouse_down_at(x0 + w0 / 2.0, y0 + h0 / 2.0, false, false, 1);
+        this.mouse_up();
+        let sel = this.rsel.expect("a click on the chart selects it");
+        assert_eq!(this.sheet().shapes[sel].read_chart, 1);
+        assert!(this.object_selected());
+        // Moving it keeps its size and puts the frame where it was dragged
+        this.mouse_down_at(x0 + 20.0, y0 + 20.0, false, false, 1);
+        this.rshape_drag_at(x0 + 20.0 + 70.0, y0 + 20.0 + 60.0, false);
+        this.mouse_up();
+        let f = this.chart_first(1).unwrap();
+        let (x1, y1, w1, h1) = this.rshape_rect(f).unwrap();
+        assert!((w1 - w0).abs() < 1.0 && (h1 - h0).abs() < 1.0, "a move changed the size");
+        assert!((x1 - x0 - 70.0).abs() < 3.0 && (y1 - y0 - 60.0).abs() < 3.0, "moved to {x1},{y1} from {x0},{y0}");
+        assert!(this.sheet().read_charts[0].moved);
+        // The grip at the bottom right corner resizes it
+        this.mouse_down_at(x1 + w1 - 4.0, y1 + h1 - 4.0, false, false, 1);
+        this.rshape_drag_at(x1 + w1 + 50.0, y1 + h1 + 30.0, false);
+        this.mouse_up();
+        let f = this.chart_first(1).unwrap();
+        let (_, _, w2, h2) = this.rshape_rect(f).unwrap();
+        assert!((w2 - w1 - 50.0).abs() < 3.0 && (h2 - h1 - 30.0).abs() < 3.0, "resized to {w2}x{h2} from {w1}x{h1}");
+        assert!(this.sheet().read_charts[0].sized);
+        this.save_to(p.clone());
+        // Delete takes every shape of the chart; one undo brings them back
+        let n = this.sheet().shapes.len();
+        assert!(this.delete_rshape());
+        assert!(this.sheet().shapes.iter().all(|s| s.read_chart != 1));
+        this.undo_now();
+        assert_eq!(this.sheet().shapes.len(), n, "one undo brings the chart back");
+        assert!(!this.sheet().read_charts[0].deleted);
+        // Deleted and saved: the chart is not in the file any more, the other one is
+        this.rsel = this.chart_first(1);
+        assert!(this.delete_rshape());
+        this.save_to(dir.join("deleted.xlsx"));
+    });
+    let (d, _) = sheet::xlsx::read(std::io::Cursor::new(std::fs::read(dir.join("deleted.xlsx")).unwrap())).unwrap();
+    assert_eq!(d.sheets[0].read_charts.len(), 1, "the deleted chart is still in the file");
+    // The file keeps both charts; the first has its new place and size, the second is as it was
+    let (b, _) = sheet::xlsx::read(std::io::Cursor::new(std::fs::read(&p).unwrap())).unwrap();
+    assert_eq!(b.sheets[0].read_charts.len(), 2, "a chart is gone from the file");
+    let (orig, _) = sheet::xlsx::read(std::io::Cursor::new(&include_bytes!("../../sheet/tests/data/openpyxl_charts.xlsx")[..])).unwrap();
+    let (o, n) = (&orig.sheets[0].read_charts, &b.sheets[0].read_charts);
+    assert!(o[0].at != n[0].at || o[0].off != n[0].off, "the chart did not move in the file");
+    assert!(n[0].size != o[0].size || n[0].to != o[0].to, "the chart did not change its size in the file");
+    assert_eq!((o[1].at, o[1].off, o[1].size), (n[1].at, n[1].off, n[1].size), "the other chart changed");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Align and Merge Shapes of the ribbon: choosing an item moves or merges the shapes and never
 /// writes the id of the item into a cell
 #[gpui::test]
