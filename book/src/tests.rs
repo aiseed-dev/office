@@ -2068,3 +2068,30 @@ mod cell_tables_tests {
         assert!(s.ph_get(at(5, 5)).is_none());
     }
 }
+
+#[cfg(test)]
+mod cut_to_another_sheet_tests {
+    use super::*;
+
+    /// A cut that goes to another sheet takes the conditional formats and the data validations
+    /// that lie wholly in the block with it, as a cut inside the sheet does
+    #[test]
+    fn conditional_formats_and_validations_go_with_the_cells() {
+        let at = |r: u32, c: u32| Pos { row: r, col: c };
+        let mut b = Book::new();
+        b.sheets.push(Sheet { name: "Sheet2".into(), ..Default::default() });
+        let rule = |a: Pos, z: Pos| CondRule { range: (a, z), kind: CondKind::Dup(false), look: CondLook::default() };
+        b.sheets[0].cond.push(rule(at(1, 1), at(2, 1)));
+        b.sheets[0].cond.push(rule(at(1, 1), at(9, 1))); // reaches out of the block: stays
+        b.sheets[0].validations.push(Validation::list((at(1, 2), at(2, 2)), "\"a,b\"".into()));
+        // The block B2:C3 goes 10 rows down to Sheet2
+        retarget_refs(&mut b, 0, at(1, 1), at(2, 2), 1, 10, 0);
+        assert_eq!(b.sheets[0].cond.len(), 1, "the rule that reaches out stays");
+        assert_eq!(b.sheets[0].cond[0].range, (at(1, 1), at(9, 1)));
+        assert_eq!(b.sheets[1].cond.len(), 1);
+        assert_eq!(b.sheets[1].cond[0].range, (at(11, 1), at(12, 1)));
+        assert!(b.sheets[0].validations.is_empty());
+        assert_eq!(b.sheets[1].validations.len(), 1);
+        assert_eq!(b.sheets[1].validations[0].range, (at(11, 2), at(12, 2)));
+    }
+}

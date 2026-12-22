@@ -820,5 +820,29 @@ pub fn retarget_refs(book: &mut Book, src: usize, a: Pos, b: Pos, dst: usize, dr
             }
         }
     }
+    // A cut that goes to another sheet takes them along: they leave the sheet it was cut from
+    // and are added to the one it goes to
+    if src != dst {
+        let inside = |r: &(Pos, Pos)| spec.inside(r.0) && spec.inside(r.1);
+        let (mut conds, mut vals) = (Vec::new(), Vec::new());
+        if let Some(s) = book.sheets.get_mut(src) {
+            let (go, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut s.cond).into_iter().partition(|c| inside(&c.range));
+            s.cond = stay;
+            conds = go;
+            let (go, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut s.validations).into_iter().partition(|v| inside(&v.range));
+            s.validations = stay;
+            vals = go;
+        }
+        if let Some(d) = book.sheets.get_mut(dst) {
+            for mut c in conds {
+                c.range = (spec.moved(c.range.0), spec.moved(c.range.1));
+                d.cond.push(c);
+            }
+            for mut v in vals {
+                v.range = (spec.moved(v.range.0), spec.moved(v.range.1));
+                d.validations.push(v);
+            }
+        }
+    }
     n
 }
