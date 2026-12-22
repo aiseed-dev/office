@@ -124,3 +124,27 @@ fn the_side_of_a_cell_goes_with_its_neighbour_in_one_step(cx: &mut gpui::TestApp
         assert_eq!((t.rows[0][0].borders.bottom, t.rows[1][0].borders.top), (None, None), "one Undo for both cells");
     });
 }
+
+/// Inside and Inside Vertical are greyed in the Borders list outside a table: a press, also
+/// with the keyboard, changes nothing and starts no Undo step
+#[gpui::test]
+fn a_greyed_row_of_the_border_list_does_nothing(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        this.native = false;
+        this.view_only = false;
+        this.set_doc(bordered());
+        this.lay();
+        this.ed.move_to(1, false);
+        let before = xml_of(this);
+        this.dirty = false;
+        this.choose_list("sp-borders", "inner", cx);
+        this.choose_list("sp-borders", "innerv", cx);
+        assert_eq!(xml_of(this), before);
+        assert!(!this.dirty, "the document is not changed");
+        // the next Undo takes back nothing of the document
+        this.choose_list("sp-borders", "left", cx);
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(xml_of(this), before);
+    });
+}

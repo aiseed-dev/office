@@ -1077,6 +1077,38 @@ fn the_caret_stands_in_the_text_of_the_shape(cx: &mut gpui::TestAppContext) {
     });
 }
 
+/// A press on the empty part of a text box (below the last line, at the right of a short line)
+/// puts the caret in the nearest line, at the nearest place across, as Euro-Office does
+#[gpui::test]
+fn a_press_on_the_empty_part_of_the_shape_puts_the_caret_in_the_nearest_line(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.doc.shapes = vec![shape(0, 25.0, 60.0)];
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0];
+        this.replace_text_in_range(None, "first", window, cx);
+        this.enter(&ui::Enter, window, cx);
+        this.replace_text_in_range(None, "second line", window, cx);
+        let g = this.shape_text_geom().unwrap();
+        let [x, y, rw, rh] = g.rect;
+        let all = "first\nsecond line".len();
+        // below the last line, at the right: the end of the last line
+        assert!(this.shape_text_point(x + rw - 0.5, y + rh - 0.5, false, true));
+        assert_eq!(this.shape_ed.cursor(), all, "bottom right");
+        // below the last line, at the left: the start of the last line
+        assert!(this.shape_text_point(x + 0.3, y + rh - 0.5, false, true));
+        assert_eq!(this.shape_ed.cursor(), "first\n".len(), "bottom left");
+        // at the right of the short first line: the end of that line
+        let l0 = &g.lay.lines[0];
+        assert!(this.shape_text_point(x + rw - 0.5, y + l0.base_mm - 1.0, false, true));
+        assert_eq!(this.shape_ed.cursor(), "first".len(), "right of the first line");
+        // the top margin above the first line: the first line
+        assert!(this.shape_text_point(x + 0.3, y + 0.2, false, true));
+        assert_eq!(this.shape_ed.cursor(), 0, "top left");
+    });
+}
+
 /// The character and alignment buttons act on the text typed in a shape (its whole text, as a
 /// shape has one look), look pressed by it, and leave the body alone; one Undo takes one press back
 #[gpui::test]
