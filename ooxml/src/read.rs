@@ -6879,9 +6879,59 @@ fn shape_wsp_xml(sp: &typeset::DocShape, ox: i64, oy: i64) -> String {
                     book::HAlign::Right => r#"<w:pPr><w:jc w:val="right"/></w:pPr>"#,
                     _ => "",
                 };
+                if let Some(paras) = look.rich() {
+                    // The paragraphs with their runs: the look of each run in full (17.3.2.26
+                    // rFonts, 17.3.2.1 b, 17.3.2.16 i, 17.3.2.37 strike, 17.3.2.6 color, 17.3.2.38 sz,
+                    // 17.3.2.40 u) and the alignment of each paragraph (17.3.1.13)
+                    paras
+                        .iter()
+                        .map(|p| {
+                            let jc = match look.para_look(p).0 {
+                                book::HAlign::Center => r#"<w:pPr><w:jc w:val="center"/></w:pPr>"#,
+                                book::HAlign::Right => r#"<w:pPr><w:jc w:val="right"/></w:pPr>"#,
+                                book::HAlign::Justify => r#"<w:pPr><w:jc w:val="both"/></w:pPr>"#,
+                                _ => "",
+                            };
+                            let runs: String = p
+                                .runs
+                                .iter()
+                                .map(|r| {
+                                    let l = book::RunLook::of(tf, r);
+                                    let mut x = String::new();
+                                    if let Some(f) = l.font.as_deref() {
+                                        let f = esc(f);
+                                        x.push_str(&format!(r#"<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}"/>"#));
+                                    }
+                                    if l.bold {
+                                        x.push_str("<w:b/>");
+                                    }
+                                    if l.italic {
+                                        x.push_str("<w:i/>");
+                                    }
+                                    if l.strike {
+                                        x.push_str("<w:strike/>");
+                                    }
+                                    if let Some(c) = l.color.as_deref().filter(|c| c.len() == 6) {
+                                        x.push_str(&format!(r#"<w:color w:val="{c}"/>"#));
+                                    }
+                                    if r.size_pt.or(tf.size_pt).is_some() {
+                                        x.push_str(&format!(r#"<w:sz w:val="{}"/>"#, (l.size_pt * 2.0).round() as i64));
+                                    }
+                                    if l.underline {
+                                        x.push_str(r#"<w:u w:val="single"/>"#);
+                                    }
+                                    let x = if x.is_empty() { String::new() } else { format!("<w:rPr>{x}</w:rPr>") };
+                                    format!(r#"<w:r>{x}<w:t xml:space="preserve">{}</w:t></w:r>"#, esc(&r.text))
+                                })
+                                .collect();
+                            format!("<w:p>{jc}{runs}</w:p>")
+                        })
+                        .collect::<String>()
+                } else {
                 t.split('\n')
                     .map(|l| format!(r#"<w:p>{jc}<w:r>{rpr}<w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(l)))
                     .collect::<String>()
+                }
             }
         ),
         _ => String::new(),
@@ -7959,8 +8009,16 @@ fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetS
         let owari = a[i..].find("</w:txbxContent>").map(|e| i + e).unwrap_or(a.len());
         let naka = &a[i..owari];
         let t = txbx_text(naka);
+        // The paragraphs with their runs, when they spell the same text (21.1.2.2.6; 17.3.1.22,
+        // 17.3.2.25). Each run then carries its own look and the look of the whole is left to the
+        // paragraph style
+        let paras = txbx_paras(naka, &t);
+        let rich = paras.is_some();
         if !t.is_empty() {
             sp.text = Some(t);
+        }
+        if let Some(p) = paras {
+            sp.set_paras(p);
         }
         // **箱の中の書き方も読みます**(2026-09-01 発注者)。前は字だけを
         // 拾って `w:rPr` と `w:pPr` を捨てていたので、内閣府の調査票の
@@ -7968,16 +8026,16 @@ fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetS
         //
         // 字の大きさは最初の `w:sz`(1/2 pt)。言っていなければ `None` の
         // ままで、描く側が文書の既定を当てます
-        if let Some(pt) = hiroi(naka, "<w:sz w:val=\"") {
+        if let Some(pt) = hiroi(naka, "<w:sz w:val=\"").filter(|_| !rich) {
             sp.text_fmt.size_pt = Some(pt / 2.0);
         }
         // **太字と字の色**(`w:b` と `w:color`)。読まないと、箱の中の字が
         // いつも黒の細字で出ます。Word の入場券の型紙の箱は `Date` を
         // 名乗り、そのスタイルが太字と橙を言っています(2026-09-20)
-        if naka.contains("<w:b/>") || naka.contains("<w:b ") {
+        if !rich && (naka.contains("<w:b/>") || naka.contains("<w:b ")) {
             sp.text_fmt.bold = true;
         }
-        if let Some(i) = naka.find("<w:color ") {
+        if let Some(i) = naka.find("<w:color ").filter(|_| !rich) {
             let e = naka[i..].find('>').map(|e| i + e).unwrap_or(naka.len());
             let v = attr_str(&naka[i..e], "w:val");
             if v.len() == 6 && v.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -7992,7 +8050,7 @@ fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetS
             }
         }
         // 段落の揃え(`w:jc`)。図形の `a:pPr@algn` と同じ働きです
-        if let Some(i) = naka.find("<w:jc ") {
+        if let Some(i) = naka.find("<w:jc ").filter(|_| !rich) {
             let e = naka[i..].find('>').map(|e| i + e).unwrap_or(naka.len());
             sp.text_fmt.align = match attr_str(&naka[i..e], "w:val").as_str() {
                 "center" => book::HAlign::Center,
@@ -8003,7 +8061,7 @@ fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetS
             };
         }
         // 書体の名前。行送りとベースラインの位置がこれで決まります
-        if let Some(i) = naka.find("<w:rFonts ") {
+        if let Some(i) = naka.find("<w:rFonts ").filter(|_| !rich) {
             let e = naka[i..].find('>').map(|e| i + e).unwrap_or(naka.len());
             for k in ["w:eastAsia", "w:ascii"] {
                 let v = attr_str(&naka[i..e], k);
@@ -8335,6 +8393,100 @@ fn hiroi(naka: &str, pat: &str) -> Option<f32> {
     let i = naka.find(pat)? + pat.len();
     let e = naka[i..].find('"')? + i;
     naka[i..e].parse().ok()
+}
+
+/// The paragraphs of a text box with their runs: one `ShapePara` for each paragraph that has text,
+/// with `w:jc` (17.3.1.13) and, for each `w:r` (17.3.2.25), `w:b`, `w:i`, `w:strike`, `w:u`,
+/// `w:color`, `w:sz` and `w:rFonts` (17.3.2.1 ... 17.3.2.26) it names. `None` when the text
+/// holds fields or anything else the runs cannot spell, or the paragraphs do not spell `want`
+fn txbx_paras(naka: &str, want: &str) -> Option<Vec<book::ShapePara>> {
+    if want.is_empty() || naka.contains("<w:fld") || naka.contains("<w:instrText") || naka.contains("<w:br") || naka.contains("<w:tab/>") {
+        return None;
+    }
+    let on = |rpr: &str, tag: &str| -> Option<bool> {
+        let i = rpr.find(&format!("<w:{tag}"))?;
+        let k = i + 3 + tag.len();
+        if !matches!(rpr[k..].chars().next(), Some('/') | Some(' ') | Some('>')) {
+            return None;
+        }
+        let e = rpr[i..].find('>')? + i;
+        let v = attr_str(&rpr[i..e], "w:val");
+        Some(!matches!(v.as_str(), "0" | "false" | "off" | "none"))
+    };
+    let mut out: Vec<book::ShapePara> = Vec::new();
+    for p in naka.split("</w:p>") {
+        let mut para = book::ShapePara::default();
+        if let Some(i) = p.find("<w:jc ") {
+            let e = p[i..].find('>').map_or(p.len(), |e| i + e);
+            para.align = match attr_str(&p[i..e], "w:val").as_str() {
+                "center" => Some(book::HAlign::Center),
+                "right" | "end" => Some(book::HAlign::Right),
+                "both" => Some(book::HAlign::Justify),
+                "distribute" => Some(book::HAlign::Distribute),
+                _ => None,
+            };
+        }
+        let mut at = 0;
+        while let Some(i) = p[at..].find("<w:r").map(|i| i + at) {
+            if !matches!(p[i + 4..].chars().next(), Some('>') | Some(' ')) {
+                at = i + 4;
+                continue;
+            }
+            let end = p[i..].find("</w:r>").map_or(p.len(), |e| i + e);
+            let run = &p[i..end];
+            at = end;
+            let mut text = String::new();
+            let mut k = 0;
+            while let Some(t) = run[k..].find("<w:t").map(|t| t + k) {
+                if !matches!(run[t + 4..].chars().next(), Some('>') | Some(' ')) {
+                    k = t + 4;
+                    continue;
+                }
+                let Some(s0) = run[t..].find('>').map(|s| s + t + 1) else { break };
+                let Some(e0) = run[s0..].find("</w:t>").map(|e| e + s0) else { break };
+                text.push_str(&unesc(&run[s0..e0]));
+                k = e0 + 6;
+            }
+            if text.is_empty() {
+                continue;
+            }
+            let rpr = match (run.find("<w:rPr>"), run.find("</w:rPr>")) {
+                (Some(a), Some(b)) if a < b => &run[a..b],
+                _ => "",
+            };
+            let mut r = book::RichRun { text, ..Default::default() };
+            r.bold = on(rpr, "b");
+            r.italic = on(rpr, "i");
+            r.strike = on(rpr, "strike");
+            r.underline = on(rpr, "u");
+            if let Some(i) = rpr.find("<w:color ") {
+                let e = rpr[i..].find('>').map_or(rpr.len(), |e| i + e);
+                let v = attr_str(&rpr[i..e], "w:val");
+                if v.len() == 6 && v.chars().all(|c| c.is_ascii_hexdigit()) {
+                    r.color = Some(v);
+                }
+            }
+            if let Some(pt) = hiroi(rpr, "<w:sz w:val=\"") {
+                r.size_pt = Some(pt / 2.0);
+            }
+            if let Some(i) = rpr.find("<w:rFonts ") {
+                let e = rpr[i..].find('>').map_or(rpr.len(), |e| i + e);
+                r.font = ["w:ascii", "w:eastAsia"].iter().map(|k| attr_str(&rpr[i..e], k)).find(|v| !v.is_empty());
+            }
+            para.runs.push(r);
+        }
+        if !para.runs.is_empty() {
+            out.push(para);
+        }
+    }
+    // A box whose runs and paragraphs all look alike keeps the look in the shape's own format
+    let first = out.first().and_then(|p| p.runs.first()).map(|r| book::RichRun { text: String::new(), ..r.clone() });
+    let alike = out.iter().all(|p| p.align == out[0].align)
+        && out.iter().flat_map(|p| p.runs.iter()).all(|r| Some(&book::RichRun { text: String::new(), ..r.clone() }) == first.as_ref());
+    if alike {
+        return None;
+    }
+    (book::paras_text(&out) == want).then_some(out)
 }
 
 /// テキストボックスの中の字を**全部**拾う。段落の切れ目は改行にします。

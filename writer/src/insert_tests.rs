@@ -1018,3 +1018,58 @@ fn the_home_buttons_act_on_the_text_of_the_shape(cx: &mut gpui::TestAppContext) 
         assert_eq!(this.doc.shapes[0].look.text_fmt.color, None);
     });
 }
+
+/// A button pressed with letters selected in a shape changes those letters only (they become a run
+/// of their own); what is typed after them takes the look of the letter before it; the paragraphs
+/// and runs are saved as `w:p` and `w:r` and come back the same
+#[gpui::test]
+fn the_selected_letters_of_a_shape_take_their_own_look(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.doc.shapes = vec![shape(0, 25.0, 60.0)];
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0];
+        this.replace_text_in_range(None, "abcdef", window, cx);
+        this.enter(&ui::Enter, window, cx);
+        this.replace_text_in_range(None, "xyz", window, cx);
+        // select "cd" and make it bold
+        this.shape_ed.move_to(2, false);
+        this.shape_ed.move_to(4, true);
+        this.run_cmd("bold", cx);
+        let look = &this.doc.shapes[0].look;
+        let paras = look.rich().expect("runs are kept");
+        assert_eq!(paras.len(), 2);
+        let bold: Vec<(&str, bool)> = paras[0].runs.iter().map(|r| (r.text.as_str(), book::RunLook::of(&look.text_fmt, r).bold)).collect();
+        assert_eq!(bold, vec![("ab", false), ("cd", true), ("ef", false)]);
+        assert!(!look.text_fmt.bold, "the look of the whole shape stays");
+        // typing inside the bold run is bold
+        this.shape_ed.move_to(3, false);
+        this.replace_text_in_range(None, "Q", window, cx);
+        let look = &this.doc.shapes[0].look;
+        assert_eq!(look.text.as_deref(), Some("abcQdef\nxyz"));
+        let r = &look.rich().unwrap()[0].runs;
+        assert_eq!(r.iter().find(|r| r.text.contains('Q')).map(|r| r.text.as_str()), Some("cQd"));
+        // centre the second paragraph only
+        this.shape_ed.move_to("abcQdef\nx".len(), false);
+        this.shape_ed.move_to("abcQdef\nxy".len(), true);
+        this.acted = false;
+        this.run_cmd("align-center", cx);
+        let look = &this.doc.shapes[0].look;
+        assert_eq!(look.rich().unwrap()[0].align, None);
+        assert_eq!(look.rich().unwrap()[1].align, Some(book::HAlign::Center));
+        // the file keeps them
+        let xml = ooxml::shape_anchor_xml(&this.doc.shapes[0], 1);
+        assert!(xml.contains("<w:b/>") && xml.contains("cQd"), "{xml}");
+        let back = ooxml::foreign_shapes_in(&xml.replace("joshape", "other"), &[], &[]);
+        let bl = &back[0].look;
+        assert_eq!(bl.text.as_deref(), Some("abcQdef\nxyz"));
+        let bp = bl.rich().expect("the runs come back");
+        assert_eq!(bp[0].runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), vec!["ab", "cQd", "ef"]);
+        assert_eq!(bp[1].align, Some(book::HAlign::Center));
+        // one Undo takes the alignment back
+        this.acted = false;
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.shapes[0].look.rich().unwrap()[1].align, None);
+    });
+}

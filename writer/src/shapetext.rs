@@ -3,6 +3,7 @@
 //! it is drawn at once, saved as `wps:txbx` and is one run of typing in Undo.
 
 use crate::*;
+use book::RichRun;
 
 impl Writer {
     /// Starts typing in shape `i`. The caret goes to the end of its text
@@ -60,64 +61,234 @@ impl Writer {
             return;
         };
         let t = self.shape_ed.text().to_string();
-        sp.look.text = if t.is_empty() { None } else { Some(t) };
+        let old = sp.look.text.clone().unwrap_or_default();
+        if old != t {
+            // The runs follow the edit: what is typed takes the look of the letter before it
+            let mut flat = Flat::of(&sp.look);
+            flat.edit(&old, &t);
+            sp.look.set_paras(flat.paras());
+            if t.is_empty() {
+                sp.look.text = None;
+            }
+        }
         self.dirty = true;
         self.relayout_keep();
     }
 }
 
 impl Writer {
-    /// The look of the text being typed in a shape as a run, for the character buttons (a shape
-    /// has one look for all its text). A text box of a file has no such look here
+    /// The look the character buttons show for the text being typed in a shape: the look of the
+    /// letter at the caret (the start of the selection). A text box of a file has no such look here
     pub(crate) fn shape_run(&self) -> Option<typeset::Run> {
         if self.box_text {
             return None;
         }
-        let tf = &self.doc.shapes.get(self.shape_text?)?.look.text_fmt;
-        let mut r = typeset::Run { text: String::new(), size_pt: tf.size_pt, font: tf.font.clone(), fmt: Default::default() };
-        r.fmt.bold = tf.bold;
-        r.fmt.strike = tf.strike;
-        r.fmt.color = tf.color.clone();
-        Some(r)
+        let sp = &self.doc.shapes.get(self.shape_text?)?.look;
+        let flat = Flat::of(sp);
+        let at = self.shape_ed.selection().start;
+        let ci = flat.char_index(at).saturating_sub(if self.shape_ed.has_selection() { 0 } else { 1 });
+        let r = flat.chars.get(ci).map(|c| c.1.clone()).unwrap_or_default();
+        Some(run_of(&book::RunLook::of(&sp.text_fmt, &r)))
     }
 
-    /// A character button pressed while text is typed in a shape: the look of the whole text of
-    /// the shape changes, in one step of Undo
+    /// A character button pressed while text is typed in a shape: the look of the selected letters
+    /// (all of the text when nothing is selected) changes, in one step of Undo
     pub(crate) fn shape_fmt_apply(&mut self, f: &dyn Fn(&mut typeset::Run)) {
-        let (Some(i), Some(mut r)) = (self.shape_text, self.shape_run()) else { return };
-        self.checkpoint(false);
-        f(&mut r);
-        let tf = &mut self.doc.shapes[i].look.text_fmt;
-        tf.size_pt = r.size_pt;
-        tf.font = r.font;
-        tf.bold = r.fmt.bold;
-        tf.strike = r.fmt.strike;
-        tf.color = r.fmt.color;
+        let Some(i) = self.shape_text.filter(|_| !self.box_text) else { return };
+        self.checkpoint_always();
+        let sel = self.shape_ed.selection();
+        let sp = &mut self.doc.shapes[i].look;
+        let mut flat = Flat::of(sp);
+        let whole = sel.is_empty();
+        let (a, b) = if whole { (0, flat.chars.len()) } else { (flat.char_index(sel.start), flat.char_index(sel.end)) };
+        let tf = sp.text_fmt.clone();
+        for c in flat.chars[a..b].iter_mut().filter(|c| c.0 != '\n') {
+            let mut r = run_of(&book::RunLook::of(&tf, &c.1));
+            f(&mut r);
+            c.1 = RichRun {
+                text: String::new(),
+                font: r.font,
+                size_pt: r.size_pt,
+                bold: Some(r.fmt.bold),
+                italic: Some(r.fmt.italic),
+                color: r.fmt.color,
+                vert: None,
+                underline: Some(r.fmt.underline),
+                strike: Some(r.fmt.strike),
+            };
+        }
+        if whole {
+            // what is typed later follows the whole shape
+            let mut r = run_of(&book::RunLook::of(&tf, &RichRun::default()));
+            f(&mut r);
+            let t = &mut sp.text_fmt;
+            t.size_pt = r.size_pt;
+            t.font = r.font;
+            t.bold = r.fmt.bold;
+            t.strike = r.fmt.strike;
+            t.color = r.fmt.color;
+        }
+        sp.set_paras(flat.paras());
         self.dirty = true;
         self.relayout_keep();
     }
 
+    /// The alignment of the paragraph at the caret
     pub(crate) fn shape_align(&self) -> Option<Align> {
         if self.box_text {
             return None;
         }
-        Some(match self.doc.shapes.get(self.shape_text?)?.look.text_fmt.align {
+        let sp = &self.doc.shapes.get(self.shape_text?)?.look;
+        let flat = Flat::of(sp);
+        let k = flat.para_of(self.shape_ed.cursor());
+        let a = flat.para_props.get(k).and_then(|p| p.0).unwrap_or(sp.text_fmt.align);
+        Some(match a {
             book::HAlign::Center => Align::Center,
             book::HAlign::Right => Align::Right,
             _ => Align::Left,
         })
     }
 
+    /// An alignment button: the paragraphs the selection touches (all of them when nothing is selected)
     pub(crate) fn shape_set_align(&mut self, a: Align) {
         let (Some(i), false) = (self.shape_text, self.box_text) else { return };
-        self.checkpoint(false);
-        self.doc.shapes[i].look.text_fmt.align = match a {
+        self.checkpoint_always();
+        let sel = self.shape_ed.selection();
+        let sp = &mut self.doc.shapes[i].look;
+        let mut flat = Flat::of(sp);
+        let al = match a {
             Align::Center => book::HAlign::Center,
             Align::Right => book::HAlign::Right,
             _ => book::HAlign::Left,
         };
+        let n = flat.para_props.len();
+        let (p0, p1) = if sel.is_empty() { (0, n) } else { (flat.para_of(sel.start), flat.para_of(sel.end) + 1) };
+        for p in &mut flat.para_props[p0..p1.min(n)] {
+            p.0 = Some(al);
+        }
+        if sel.is_empty() {
+            sp.text_fmt.align = al;
+        }
+        sp.set_paras(flat.paras());
         self.dirty = true;
         self.relayout_keep();
+    }
+}
+
+fn run_of(l: &book::RunLook) -> typeset::Run {
+    let mut r = typeset::Run { text: String::new(), size_pt: Some(l.size_pt), font: l.font.clone(), fmt: Default::default() };
+    r.fmt.bold = l.bold;
+    r.fmt.italic = l.italic;
+    r.fmt.underline = l.underline;
+    r.fmt.strike = l.strike;
+    r.fmt.color = l.color.clone();
+    r
+}
+
+type ParaProps = (Option<book::HAlign>, Option<Option<bool>>);
+
+/// The text of a shape letter by letter, each with the look of its run (`text` of the run empty),
+/// and the properties of each paragraph, so that an edit can be made on letters and the runs
+/// made again from them
+struct Flat {
+    chars: Vec<(char, RichRun)>,
+    para_props: Vec<ParaProps>,
+}
+
+impl Flat {
+    fn of(sp: &book::SheetShape) -> Flat {
+        let mut chars = Vec::new();
+        let mut para_props = Vec::new();
+        for (k, p) in sp.paras_or_plain().iter().enumerate() {
+            if k > 0 {
+                let look = chars.last().map(|c: &(char, RichRun)| c.1.clone()).unwrap_or_default();
+                chars.push(('\n', look));
+            }
+            para_props.push((p.align, p.bullet));
+            for r in &p.runs {
+                let props = RichRun { text: String::new(), ..r.clone() };
+                chars.extend(r.text.chars().map(|c| (c, props.clone())));
+            }
+        }
+        if para_props.is_empty() {
+            para_props.push((None, None));
+        }
+        Flat { chars, para_props }
+    }
+
+    fn text(&self) -> String {
+        self.chars.iter().map(|c| c.0).collect()
+    }
+
+    /// The number of the letter that starts at byte `at`
+    fn char_index(&self, at: usize) -> usize {
+        let mut b = 0;
+        for (i, c) in self.chars.iter().enumerate() {
+            if b >= at {
+                return i;
+            }
+            b += c.0.len_utf8();
+        }
+        self.chars.len()
+    }
+
+    /// The paragraph the byte `at` is in
+    fn para_of(&self, at: usize) -> usize {
+        let i = self.char_index(at);
+        self.chars[..i].iter().filter(|c| c.0 == '\n').count()
+    }
+
+    /// Makes the letters spell `new` after `old` was edited into it: the changed middle replaces
+    /// the old middle, and takes the look of the letter before it
+    fn edit(&mut self, old: &str, new: &str) {
+        if self.text() != old {
+            *self = Flat::of(&book::SheetShape { text: Some(new.to_string()), ..Default::default() });
+            return;
+        }
+        let (o, n): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
+        let pre = o.iter().zip(&n).take_while(|(a, b)| a == b).count();
+        let suf = o[pre..].iter().rev().zip(n[pre..].iter().rev()).take_while(|(a, b)| a == b).count();
+        let look = if pre > 0 { self.chars[pre - 1].1.clone() } else { self.chars.first().map(|c| c.1.clone()).unwrap_or_default() };
+        let para = self.chars[..pre].iter().filter(|c| c.0 == '\n').count();
+        let gone = self.chars[pre..o.len() - suf].iter().filter(|c| c.0 == '\n').count();
+        let (a, b) = (para + 1, (para + 1 + gone).min(self.para_props.len()));
+        self.para_props.drain(a..b);
+        let mut cur = para;
+        let mut at = pre;
+        self.chars.drain(pre..o.len() - suf);
+        for &c in &n[pre..n.len() - suf] {
+            self.chars.insert(at, (c, look.clone()));
+            at += 1;
+            if c == '\n' {
+                let props = self.para_props.get(cur).copied().unwrap_or((None, None));
+                self.para_props.insert(cur + 1, props);
+                cur += 1;
+            }
+        }
+        if self.para_props.is_empty() {
+            self.para_props.push((None, None));
+        }
+    }
+
+    fn paras(&self) -> Vec<book::ShapePara> {
+        let mut out = Vec::new();
+        let mut k = 0;
+        for line in self.chars.split(|c| c.0 == '\n') {
+            let mut para = book::ShapePara::default();
+            if let Some(p) = self.para_props.get(k) {
+                para.align = p.0;
+                para.bullet = p.1;
+            }
+            for (c, props) in line {
+                match para.runs.last_mut() {
+                    Some(r) if RichRun { text: String::new(), ..r.clone() } == *props => r.text.push(*c),
+                    _ => para.runs.push(RichRun { text: c.to_string(), ..props.clone() }),
+                }
+            }
+            out.push(para);
+            k += 1;
+        }
+        out
     }
 }
 

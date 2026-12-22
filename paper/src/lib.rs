@@ -4613,6 +4613,14 @@ fn shape_faces(d: &typeset::Document) -> Vec<(String, bool, bool)> {
                     out.push(k);
                 }
             }
+            // The faces of the runs that name their own
+            if let (Some(_), Some(t)) = (f.look.rich(), f.look.text.as_deref()) {
+                for k in shape_run_faces(d, &f.look, t) {
+                    if !out.contains(&k) {
+                        out.push(k);
+                    }
+                }
+            }
         }
     }
     // The shapes the editor made, with the faces of their runs
