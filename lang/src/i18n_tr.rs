@@ -2604,6 +2604,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sp_value", "Value"),
     ("sp_formula", "Formula"),
     ("sp_replaced", "Search has been done. {} occurrences have been replaced"),
+    ("sp_replace_skipped", "The replacement has been made. {} occurrences were skipped."),
     ("sp_no_text_found", "The data you have been searching for could not be found. Please adjust your search options."),
     ("sp_too_many", "There are too many results to show here"),
     ("lp_no_comments", "Belgede yorum yok."),

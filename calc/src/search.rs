@@ -101,11 +101,17 @@ fn matches(hay: &str, term: &str, case: bool, entire: bool) -> bool {
 
 /// `src` with `term` replaced by `with` (all of it for "entire cell contents").
 fn replaced(src: &str, term: &str, with: &str, case: bool, entire: bool) -> String {
+    replaced_n(src, term, with, case, entire).0
+}
+
+/// [`replaced`] and the number of places that were replaced (Euro-Office counts every
+/// occurrence inside a cell, not the cells)
+fn replaced_n(src: &str, term: &str, with: &str, case: bool, entire: bool) -> (String, usize) {
     if entire {
-        return with.to_string();
+        return (with.to_string(), usize::from(matches(src, term, case, true)));
     }
     if case {
-        return src.replace(term, with);
+        return (src.replace(term, with), if term.is_empty() { 0 } else { src.matches(term).count() });
     }
     // Without the case the places are found in the lower-case copy; the lower-casing of a char
     // may change its length, so the copy is walked by chars
@@ -113,20 +119,22 @@ fn replaced(src: &str, term: &str, with: &str, case: bool, entire: bool) -> Stri
     let t: Vec<char> = term.chars().flat_map(|c| c.to_lowercase()).collect();
     let chars: Vec<char> = src.chars().collect();
     if low.len() != chars.len() || t.is_empty() {
-        return src.replace(term, with);
+        return (src.replace(term, with), if term.is_empty() { 0 } else { src.matches(term).count() });
     }
     let mut out = String::new();
     let mut i = 0;
+    let mut n = 0;
     while i < chars.len() {
         if i + t.len() <= low.len() && low[i..i + t.len()] == t[..] {
             out.push_str(with);
+            n += 1;
             i += t.len();
         } else {
             out.push(chars[i]);
             i += 1;
         }
     }
-    out
+    (out, n)
 }
 
 impl Calc {
@@ -250,7 +258,11 @@ impl Calc {
     /// a number as `16,000`), as Euro-Office and Excel do; "Formulas" searches the formula of a
     /// formula cell, and what is shown for the others.
     fn sp_hay(&self, c: &Cell) -> String {
-        if self.sp.values || c.formula.is_none() {
+        self.sp_hay_in(c, self.sp.values)
+    }
+
+    fn sp_hay_in(&self, c: &Cell, values: bool) -> String {
+        if values || c.formula.is_none() {
             book::format_value(&c.value, c.fmt.number_format.as_deref(), self.book.date1904)
         } else {
             c.editable()
@@ -311,27 +323,29 @@ impl Calc {
 
     /// The cell that replaces the one of a result, or `None` when the replacement leaves the text as
     /// it is. Nothing is written.
-    fn sp_replacement(&self, h: &Hit) -> Option<Cell> {
+    fn sp_replacement(&self, h: &Hit) -> Option<(Cell, usize)> {
         let term = self.sp.find.text().to_string();
         let with = self.sp.repl.text().to_string();
         let cell = crate::util::shown(&self.book.sheets[h.sheet], h.pos)?;
         // A value is searched in what is shown, a formula in what was typed; either way the
         // replacement goes into what was typed
-        let src = self.sp_hay(&cell);
-        let dst = replaced(&src, &term, &with, self.sp.case, self.sp.entire);
+        // Replace always works on the formulas, as Euro-Office does (asc_replaceText sets
+        // lookIn to Formulas): a formula cell keeps being a formula
+        let src = self.sp_hay_in(&cell, false);
+        let (dst, n) = replaced_n(&src, &term, &with, self.sp.case, self.sp.entire);
         if dst == src {
             return None;
         }
         let mut new = Cell::input(&dst);
         new.fmt = cell.fmt.clone();
-        Some(new)
+        Some((new, n))
     }
 
     /// Writes the replacement into one cell of an ordinary sheet. Returns whether it changed.
-    fn sp_replace_cell(&mut self, h: &Hit) -> bool {
-        let Some(new) = self.sp_replacement(h) else { return false };
+    fn sp_replace_cell(&mut self, h: &Hit) -> usize {
+        let Some((new, n)) = self.sp_replacement(h) else { return 0 };
         self.book.sheets[h.sheet].set(h.pos, new);
-        true
+        n
     }
 
     /// Replace: the result under the cursor is replaced and the next one is shown.
@@ -354,16 +368,23 @@ impl Calc {
         let h = self.sp.hits[i].clone();
         if self.book.sheets[h.sheet].data.is_some() {
             // A large table takes the replacement only when it fits the column
-            if let Some(new) = self.sp_replacement(&h) {
+            if let Some((new, _)) = self.sp_replacement(&h) {
                 if let Err(why) = self.large_replace(vec![(h.sheet, h.pos, new)]) {
                     self.status = why.into();
                     return;
                 }
             }
+        } else if self.book.sheets[h.sheet].protected {
+            self.status = ui::t!("sheet_protected_protection_tab").into();
+            return;
         } else {
-            self.checkpoint();
-            if self.sp_replace_cell(&h) {
-                recalc_book(&mut self.book, self.active);
+            if h.sheet == self.active {
+                self.checkpoint();
+            } else {
+                self.checkpoint_book();
+            }
+            if self.sp_replace_cell(&h) > 0 {
+                recalc_all(&mut self.book);
                 self.dirty = true;
             }
         }
@@ -390,6 +411,10 @@ impl Calc {
             self.status = ui::t!("sheet_protected_protection_tab").into();
             return;
         }
+        // Replace All looks in the formulas whatever the panel says
+        let values = std::mem::replace(&mut self.sp.values, false);
+        self.sp_search();
+        self.sp.values = values;
         if self.sp.hits.is_empty() {
             self.status = ui::t!("sp_no_text_found").into();
             return;
@@ -399,9 +424,14 @@ impl Calc {
         // not fit its column stops the whole replacement, before anything is written
         let mut large: Vec<(usize, Pos, Cell)> = Vec::new();
         let mut rest: Vec<&Hit> = Vec::new();
+        // A protected sheet other than the one shown keeps its cells (Euro-Office refuses to
+        // change a locked cell); the ones left out are said in the status
+        let mut skipped = 0usize;
         for h in &hits {
-            if self.book.sheets[h.sheet].data.is_some() {
-                if let Some(new) = self.sp_replacement(h) {
+            if self.book.sheets[h.sheet].protected {
+                skipped += self.sp_replacement(h).map_or(0, |(_, n)| n);
+            } else if self.book.sheets[h.sheet].data.is_some() {
+                if let Some((new, _)) = self.sp_replacement(h) {
                     large.push((h.sheet, h.pos, new));
                 }
             } else {
@@ -412,16 +442,14 @@ impl Calc {
             self.status = why.into();
             return;
         }
-        if large.is_empty() {
+        if large.is_empty() && rest.iter().all(|h| h.sheet == self.active) {
             self.checkpoint();
         } else {
             self.checkpoint_book();
         }
         let mut n = 0usize;
         for h in rest {
-            if self.sp_replace_cell(h) {
-                n += 1;
-            }
+            n += self.sp_replace_cell(h);
         }
         n += self.large_write_all(large);
         if n > 0 {
@@ -430,7 +458,7 @@ impl Calc {
         }
         self.sp_search();
         self.sync_input();
-        self.status = ui::tf!("sp_replaced", n).into();
+        self.status = if skipped > 0 { ui::tf!("sp_replace_skipped", skipped).into() } else { ui::tf!("sp_replaced", n).into() };
     }
 
     /// The panel as the left card shows it.

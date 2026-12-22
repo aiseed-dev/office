@@ -2772,6 +2772,7 @@
  "sp_value": "Valor",
  "sp_formula": "Fórmula",
  "sp_replaced": "A pesquisa foi feita. {} ocorrências foram substituídas",
+ "sp_replace_skipped": "A substituição foi realizada. {} ocorrências foram ignoradas.",
  "sp_no_text_found": "Os dados que você tem estado procurando não podem ser encontrados. Ajuste suas opções de pesquisa.",
  "sp_too_many": "Há muitos resultados para mostrar aqui",
  "lp_no_comments": "Não há comentários no documento.",

@@ -2604,6 +2604,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sp_value", "值"),
     ("sp_formula", "公式"),
     ("sp_replaced", "搜索已完成。已替换{}处"),
+    ("sp_replace_skipped", "替换已完成。 {}次跳过。"),
     ("sp_no_text_found", "无法找到您搜索的数据，请调整您的搜索选项。"),
     ("sp_too_many", "此处显示的结果太多"),
     ("lp_no_comments", "文档中没有任何批注。"),

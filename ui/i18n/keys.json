@@ -11004,6 +11004,10 @@
   "kind": "msg"
  },
  {
+  "key": "sp_replace_skipped",
+  "kind": "msg"
+ },
+ {
   "key": "sp_no_text_found",
   "kind": "msg"
  },

@@ -131,6 +131,8 @@ mod tabledel_tests;
 #[cfg(test)]
 mod sheettab_tests;
 #[cfg(test)]
+mod findrep_tests;
+#[cfg(test)]
 mod lossy_tests;
 #[cfg(test)]
 mod skiphidden_tests;

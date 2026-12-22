@@ -2758,6 +2758,7 @@
  "sp_value": "값",
  "sp_formula": "수식",
  "sp_replaced": "검색이 완료되었습니다. {}번의 항목이 대체되었습니다.",
+ "sp_replace_skipped": "대체가 이루어졌습니다. {} 건은 건너 뛰었습니다.",
  "sp_no_text_found": "검색 한 데이터를 찾을 수 없습니다. 검색 옵션을 조정하십시오.",
  "sp_too_many": "표시할 결과가 너무 많습니다.",
  "lp_no_comments": "문서에 코멘트가 없습니다",

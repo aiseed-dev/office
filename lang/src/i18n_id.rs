@@ -2604,6 +2604,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sp_value", "Nilai"),
     ("sp_formula", "Rumus"),
     ("sp_replaced", "Pencarian telah dilakukan. {} kemunculan telah diganti"),
+    ("sp_replace_skipped", "Penggantian telah dilakukan. {} kemunculan telah dilewatkan."),
     ("sp_no_text_found", "Data yang Anda cari tidak ditemukan. Silakan atur opsi pencarian Anda."),
     ("sp_too_many", "Terlalu banyak hasil untuk ditampilkan di sini"),
     ("lp_no_comments", "Tidak ada komentar pada dokumen."),
