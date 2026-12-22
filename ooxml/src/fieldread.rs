@@ -52,6 +52,8 @@ struct Frame {
 #[derive(Default)]
 pub(super) struct FieldReader {
     stack: Vec<Frame>,
+    /// A TOC field ended in the paragraph being read
+    toc_ended: bool,
     next: usize,
     /// The `w:instrText` text that has come in the run being read
     piece: String,
@@ -205,6 +207,15 @@ impl FieldReader {
         self.stack.iter().any(|f| f.toc && f.sep)
     }
 
+    /// [`Self::toc_open`] for the paragraph that was just closed, with the one that holds the end
+    /// of the field (its last line), and starts counting for the next paragraph
+    pub fn toc_paragraph(&mut self, has_text: bool) -> bool {
+        // Word ends the field in a paragraph of its own after the result: that one is not a line of it
+        let r = self.toc_open() || (self.toc_ended && has_text);
+        self.toc_ended = false;
+        r
+    }
+
     /// A paragraph was closed: the begin marks of the fields still open are
     /// in an earlier paragraph now
     pub fn paragraph_closed(&mut self) {
@@ -216,6 +227,10 @@ impl FieldReader {
     /// `w:fldChar w:fldCharType="end"`, or the end of `w:fldSimple`
     pub fn end(&mut self, para: &mut Option<Vec<Run>>, marks: &mut Vec<FieldMark>, look: &Run) {
         let Some(f) = self.stack.pop() else { return };
+        // The paragraph that holds the end of a TOC field is the last line of its result
+        if f.toc && f.sep {
+            self.toc_ended = true;
+        }
         if f.in_instr {
             // The text it showed joins the instruction of the field below
             self.flattened += 1;

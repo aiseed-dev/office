@@ -1301,9 +1301,91 @@ impl Writer {
     /// entries as links to the headings with no page number. An update keeps the style the
     /// table has.
     pub(crate) fn make_toc(&mut self) {
-        let links = self.doc.paragraphs().find(|p| matches!(p.style, typeset::ParaStyle::Toc(_)))
-            .is_some_and(|p| p.runs.first().is_some_and(|r| r.fmt.link_attrs.as_ref().is_some_and(|a| a.anchor.is_some())));
+        // The style the table has: entries with a tab and a page number, or entries as links only
+        // (a table made by another program counts too: its lines are the result of the field)
+        let links = self
+            .doc
+            .paragraphs()
+            .find(|p| matches!(p.style, typeset::ParaStyle::Toc(_)) || (p.toc && p.style != typeset::ParaStyle::Tof))
+            .is_some_and(|p| !p.runs.iter().any(|r| r.text.contains('\t')));
         self.make_toc_style(links);
+    }
+
+    /// The paragraphs of a table of contents or of figures as the field `instr` writes them:
+    /// the entries `(level, text, byte in the body)` as links to a bookmark of their own, with the
+    /// page number after a tab unless `links`, and the marks of the field around them (begin and
+    /// separate in the first entry, end in the last)
+    fn toc_paragraphs(
+        &mut self,
+        heads: &[(u8, String, usize)],
+        links: bool,
+        figures: bool,
+        instr: &str,
+    ) -> Vec<typeset::Paragraph> {
+        let page_of = self.page_label_of_byte();
+        // Each entry is the title, a tab and the page number. The indent of the level and a
+        // right tab stop with a dot leader at the text width do the layout, as in Word's TOC 1
+        // to TOC 9 (ECMA-376 17.3.1.37 `w:tab`, 17.3.1.38 `w:tabs`: the position counts from the
+        // text margin, not from the indent), so every number ends at the same x.
+        let stop_tw = (self.pg.measure_mm() * 72.0 * 20.0 / 25.4).round() as i32;
+        // The entries jump to a bookmark of the heading (`w:hyperlink w:anchor`, 17.16.22): the
+        // `_Toc` bookmark it has, else a new one
+        let anchors = self.toc_anchors(heads);
+        let style = |n: u8| if figures { typeset::ParaStyle::Tof } else { typeset::ParaStyle::Toc(n) };
+        let mut paras: Vec<typeset::Paragraph> = heads
+            .iter()
+            .enumerate()
+            .map(|(i, (n, t, b))| {
+                let link = Some(Box::new(typeset::LinkAttrs { anchor: anchors.get(i).cloned(), ..Default::default() }));
+                let mut p = if links {
+                    let fmt = typeset::CharFormat {
+                        color: Some("0000FF".into()),
+                        underline: true,
+                        link_attrs: link,
+                        ..Default::default()
+                    };
+                    typeset::Paragraph {
+                        style: style(*n),
+                        line_spacing: 1.0,
+                        runs: vec![typeset::Run { text: t.clone(), size_pt: None, font: None, fmt }],
+                        ..Default::default()
+                    }
+                } else {
+                    let mut p = leader_para(style(*n), format!("{t}\t{}", page_of(*b)), stop_tw);
+                    // The title is the link, the tab and the number after it are not
+                    let title = typeset::Run {
+                        text: t.clone(),
+                        size_pt: None,
+                        font: None,
+                        fmt: typeset::CharFormat { link_attrs: link, ..Default::default() },
+                    };
+                    let rest = typeset::Run {
+                        text: format!("\t{}", page_of(*b)),
+                        size_pt: None,
+                        font: None,
+                        fmt: Default::default(),
+                    };
+                    p.runs = vec![title, rest];
+                    p
+                };
+                // Word's TOC 2 and below step in by 240 twips a level
+                if !figures {
+                    p.left_twips = 240 * (*n as i32 - 1);
+                    p.ind_itta = true;
+                }
+                p.toc = true;
+                p
+            })
+            .collect();
+        if let Some(last) = paras.len().checked_sub(1) {
+            let mut begin = typeset::FieldMark::new(typeset::FieldPart::Begin, "toc:1", 0);
+            begin.instr = instr.to_string();
+            paras[0].fields.push(begin);
+            paras[0].fields.push(typeset::FieldMark::new(typeset::FieldPart::Separate, "toc:1", 0));
+            let end = paras[last].text_len();
+            paras[last].fields.push(typeset::FieldMark::new(typeset::FieldPart::End, "toc:1", end));
+        }
+        paras
     }
 
     /// The table of contents of the style `links` (false: with page numbers, true: as links)
@@ -1311,7 +1393,35 @@ impl Writer {
         self.checkpoint(false); // 目次
         self.switch_target(Target::Body);
         self.flush_target();
-        // 見出しを集める(本文のバイト位置つき)
+        let heads = self.toc_heads();
+        if heads.is_empty() {
+            self.status =
+                ui::t!("no_headings_set_one").into();
+            return;
+        }
+        let deepest = heads.iter().map(|h| h.0).max().unwrap_or(3).clamp(1, 9);
+        let instr = format!(" TOC \\o \"1-{}\" \\h \\z \\u ", deepest.max(3));
+        let is_toc = |p: &typeset::Paragraph| matches!(p.style, typeset::ParaStyle::Toc(_)) || (p.toc && p.style != typeset::ParaStyle::Tof);
+        let paras = self.toc_paragraphs(&heads, links, false, &instr);
+        let count = paras.len();
+        let replaced = self.splice_marked(is_toc, paras);
+        // The table itself moves the headings down: the page numbers are worked out again once
+        // it stands where it is
+        if !links {
+            let heads = self.toc_heads();
+            let paras = self.toc_paragraphs(&heads, links, false, &instr);
+            self.splice_marked(is_toc, paras);
+        }
+        self.status = if replaced {
+            ui::tf!("table_contents_updated_entries", count).into()
+        } else {
+            ui::tf!("table_contents_inserted_entries", count)
+                .into()
+        };
+    }
+
+    /// The headings of the body as `(level, text, byte in the body)`
+    fn toc_heads(&self) -> Vec<(u8, String, usize)> {
         let mut heads: Vec<(u8, String, usize)> = Vec::new();
         let mut at = 0usize;
         for p in self.doc.paragraphs() {
@@ -1321,56 +1431,7 @@ impl Writer {
             }
             at += text.len() + 1;
         }
-        if heads.is_empty() {
-            self.status =
-                ui::t!("no_headings_set_one").into();
-            return;
-        }
-        // 行 → ページ番号は**紙の折り方**で出します
-        let page_of = self.page_label_of_byte();
-        // Each entry is the heading, a tab and the page number. The indent of the level and a
-        // right tab stop with a dot leader at the text width do the layout, as in Word's TOC 1
-        // to TOC 9 (ECMA-376 17.3.1.37 `w:tab`, 17.3.1.38 `w:tabs`: the position counts from the
-        // text margin, not from the indent), so every number ends at the same x.
-        let stop_tw = (self.pg.measure_mm() * 72.0 * 20.0 / 25.4).round() as i32;
-        // The entries as links jump to a bookmark of the heading (`w:hyperlink w:anchor`,
-        // 17.16.22): the `_Toc` bookmark the heading has, else a new one
-        let anchors: Vec<String> = if links { self.toc_anchors(&heads) } else { Vec::new() };
-        let toc_paras: Vec<typeset::Paragraph> = heads
-            .iter()
-            .enumerate()
-            .map(|(i, (n, t, b))| {
-                let mut p = if links {
-                    let fmt = typeset::CharFormat {
-                        color: Some("0000FF".into()),
-                        underline: true,
-                        link_attrs: Some(Box::new(typeset::LinkAttrs { anchor: anchors.get(i).cloned(), ..Default::default() })),
-                        ..Default::default()
-                    };
-                    typeset::Paragraph {
-                        style: typeset::ParaStyle::Toc(*n),
-                        line_spacing: 1.0,
-                        runs: vec![typeset::Run { text: t.clone(), size_pt: None, font: None, fmt }],
-                        ..Default::default()
-                    }
-                } else {
-                    leader_para(typeset::ParaStyle::Toc(*n), format!("{t}\t{}", page_of(*b)), stop_tw)
-                };
-                // Word's TOC 2 and below step in by 240 twips a level
-                p.left_twips = 240 * (*n as i32 - 1);
-                p.ind_itta = true;
-                p
-            })
-            .collect();
-        let count = toc_paras.len();
-        let replaced =
-            self.splice_marked(|st| matches!(st, typeset::ParaStyle::Toc(_)), toc_paras);
-        self.status = if replaced {
-            ui::tf!("table_contents_updated_entries", count).into()
-        } else {
-            ui::tf!("table_contents_inserted_entries", count)
-                .into()
-        };
+        heads
     }
 
     /// The names of the bookmarks the headings are reached by, one for each of `heads` (level,
@@ -1479,7 +1540,7 @@ impl Writer {
     /// (段落番号ベース)がずれる。返り値: 置き換えたか。
     pub(crate) fn splice_marked(
         &mut self,
-        is_mark: impl Fn(typeset::ParaStyle) -> bool,
+        is_mark: impl Fn(&typeset::Paragraph) -> bool,
         paras: Vec<typeset::Paragraph>,
     ) -> bool {
         let text: String = paras
@@ -1493,7 +1554,7 @@ impl Writer {
         let mut at = 0usize;
         for p in self.doc.paragraphs() {
             let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
-            para_meta.push((at, len, is_mark(p.style)));
+            para_meta.push((at, len, is_mark(p)));
             at += len + 1;
         }
         let para_block_idx: Vec<usize> = self
@@ -1545,19 +1606,21 @@ impl Writer {
         self.checkpoint(false); // 図表目次
         self.switch_target(Target::Body);
         self.flush_target();
-        let mut items: Vec<(String, usize)> = Vec::new();
+        let mut items: Vec<(u8, String, usize)> = Vec::new();
         let mut at = 0usize;
-        // The prefix we search for comes from the same template we insert
-        // (see the notes on caption_head)
-        let head = caption_head();
+        // The prefixes we search for come from the same templates we insert (see the notes on
+        // caption_head): figures and tables. A paragraph of style Caption counts as well
+        let heads = [caption_head(), table_caption_head()];
         for p in self.doc.paragraphs() {
             let t: String = p.runs.iter().map(|r| r.text.as_str()).collect();
             let tt = t.trim();
-            if p.style != typeset::ParaStyle::Tof {
-                if let Some(rest) = tt.strip_prefix(head) {
-                    if rest.split_whitespace().next().is_some_and(|w| w.parse::<usize>().is_ok()) {
-                        items.push((tt.to_string(), at));
-                    }
+            if p.style != typeset::ParaStyle::Tof && !p.toc {
+                let numbered = heads.iter().any(|head| {
+                    tt.strip_prefix(*head)
+                        .is_some_and(|rest| rest.split_whitespace().next().is_some_and(|w| w.parse::<usize>().is_ok()))
+                });
+                if numbered || p.style_id.as_deref() == Some("Caption") {
+                    items.push((1, tt.to_string(), at));
                 }
             }
             at += t.len() + 1;
@@ -1567,14 +1630,33 @@ impl Writer {
                 ui::t!("no_captions_add_them").into();
             return;
         }
-        let page_of = self.page_label_of_byte();
-        let stop_tw = (self.pg.measure_mm() * 72.0 * 20.0 / 25.4).round() as i32;
-        let paras: Vec<typeset::Paragraph> = items
-            .iter()
-            .map(|(t, b)| leader_para(typeset::ParaStyle::Tof, format!("{t}\t{}", page_of(*b)), stop_tw))
-            .collect();
+        // Word works the same table out again from the style of the captions
+        let instr = " TOC \\h \\z \\t \"Caption,1\" ";
+        let is_tof = |p: &typeset::Paragraph| p.style == typeset::ParaStyle::Tof;
+        let paras = self.toc_paragraphs(&items, false, true, instr);
         let n = paras.len();
-        let replaced = self.splice_marked(|st| st == typeset::ParaStyle::Tof, paras);
+        let replaced = self.splice_marked(is_tof, paras);
+        let items2: Vec<(u8, String, usize)> = {
+            let mut v = Vec::new();
+            let mut at = 0usize;
+            for p in self.doc.paragraphs() {
+                let t: String = p.runs.iter().map(|r| r.text.as_str()).collect();
+                let tt = t.trim();
+                if p.style != typeset::ParaStyle::Tof && !p.toc {
+                    let numbered = heads.iter().any(|head| {
+                        tt.strip_prefix(*head)
+                            .is_some_and(|rest| rest.split_whitespace().next().is_some_and(|w| w.parse::<usize>().is_ok()))
+                    });
+                    if numbered || p.style_id.as_deref() == Some("Caption") {
+                        v.push((1, tt.to_string(), at));
+                    }
+                }
+                at += t.len() + 1;
+            }
+            v
+        };
+        let paras = self.toc_paragraphs(&items2, false, true, instr);
+        self.splice_marked(is_tof, paras);
         self.status = if replaced {
             ui::tf!("table_figures_updated_entries", n).into()
         } else {

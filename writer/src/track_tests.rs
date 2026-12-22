@@ -469,3 +469,102 @@ fn captions_follow_the_order_of_the_document_and_use_a_seq_field(cx: &mut gpui::
         assert!(xml.contains("w:pStyle w:val=\"Caption\""));
     });
 }
+
+fn headed_doc(fillers: usize) -> Document {
+    let mut d = Document::plain("");
+    d.blocks.clear();
+    let mk = |t: &str, style: typeset::ParaStyle| {
+        typeset::Block::Para(typeset::Paragraph {
+            style,
+            runs: vec![typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
+            ..Default::default()
+        })
+    };
+    d.blocks.push(mk("Intro", typeset::ParaStyle::Heading(1)));
+    for i in 0..fillers {
+        d.blocks.push(mk(&format!("line {i}"), typeset::ParaStyle::Body));
+    }
+    d.blocks.push(mk("Second", typeset::ParaStyle::Heading(1)));
+    d.blocks.push(mk("Third", typeset::ParaStyle::Heading(2)));
+    d.blocks.push(mk("end", typeset::ParaStyle::Body));
+    d
+}
+
+fn toc_lines(this: &Writer) -> Vec<String> {
+    this.doc
+        .paragraphs()
+        .filter(|p| p.toc)
+        .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect())
+        .collect()
+}
+
+/// A table of contents is a TOC field with links, its page numbers are right at once (the table
+/// itself moves the headings down), and a table that was read from a file can be updated
+#[gpui::test]
+fn a_table_of_contents_is_a_toc_field_with_links_and_right_page_numbers(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, _cx| {
+        let mut saw_move = false;
+        for n in 30..60 {
+            fresh(this, headed_doc(n));
+            this.ed.move_to(0, false);
+            this.make_toc_style(false);
+            let first = toc_lines(this);
+            this.make_toc();
+            let second = toc_lines(this);
+            assert_eq!(first, second, "{n} fillers: the numbers right after inserting are not the final ones");
+            saw_move |= first.last().is_some_and(|l| l.ends_with('2'));
+        }
+        assert!(saw_move, "the sweep never reached a second page");
+        fresh(this, headed_doc(5));
+        this.make_toc_style(false);
+        let tocs: Vec<&typeset::Paragraph> = this.doc.paragraphs().filter(|p| p.toc).collect();
+        assert_eq!(tocs.len(), 3);
+        assert!(tocs[0].fields.iter().any(|m| m.instr.contains("TOC")), "begin mark with the TOC instruction");
+        assert!(tocs[2].fields.iter().any(|m| m.part == typeset::FieldPart::End));
+        assert!(tocs.iter().all(|p| p.runs[0].fmt.link_attrs.as_ref().is_some_and(|a| a.anchor.is_some())));
+        // save, read again, update: the lines are the result of a field made by the writer
+        let mut buf = Vec::new();
+        ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(buf.clone())).unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+        assert!(xml.contains("TOC \\o"), "{xml}");
+        assert!(xml.contains("w:anchor=\"_Toc"), "{xml}");
+        let (back, _) = ooxml::read(std::io::Cursor::new(buf)).unwrap();
+        fresh(this, back);
+        assert_eq!(toc_lines(this).len(), 3, "the lines read back are the result of the field");
+        this.make_toc();
+        assert_eq!(toc_lines(this).len(), 3, "an update replaces the table, it does not add a second one");
+        // Ctrl+click on a link jumps to the heading
+        let at = this.ed.text().find("Third").unwrap();
+        this.ed.move_to(0, false);
+        let toc_third = this.ed.text().rfind("Third").map(|_| ()).is_some();
+        assert!(toc_third);
+        let probe = this.ed.text().find("Third").unwrap();
+        assert!(this.follow_anchor_at(probe + 1), "a link of the table");
+        assert_eq!(this.ed.cursor(), this.ed.text().rfind("Third").unwrap(), "the caret is at the heading");
+        let _ = at;
+    });
+}
+
+/// The table of figures takes the captions of tables too
+#[gpui::test]
+fn the_table_of_figures_takes_figure_and_table_captions(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("one\ntwo"));
+        this.ed.move_to(1, false);
+        this.run_cmd("caption", cx);
+        let end = this.ed.text().len();
+        this.ed.move_to(end, false);
+        let mut cap = Writer::caption_paragraph(ui::t!("table_caption"));
+        cap.style_id = Some("Caption".into());
+        this.doc.blocks.push(typeset::Block::Para(cap));
+        this.doc.renumber_sequences();
+        this.ed = typeset::Editor::new(&this.doc.body_text());
+        this.make_tof();
+        let n = this.doc.paragraphs().filter(|p| p.style == typeset::ParaStyle::Tof).count();
+        assert_eq!(n, 2, "{:?}", this.doc.body_text());
+    });
+}

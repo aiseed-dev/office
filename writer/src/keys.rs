@@ -263,7 +263,32 @@ impl Writer {
             nth += 1;
         }
         let byte = byte.min(self.ed.text().len());
+        // Ctrl+click on a link to a bookmark of the document (an entry of a table of contents)
+        // jumps there, as in Euro-Office
+        if ctrl && !extend && self.follow_anchor_at(byte) {
+            return;
+        }
         self.ed.move_to(byte, extend);
+    }
+
+    /// Jump to the bookmark that the link at `byte` of the body names (`w:hyperlink w:anchor`,
+    /// 17.16.22). Returns whether there was such a link
+    pub(crate) fn follow_anchor_at(&mut self, byte: usize) -> bool {
+        let Some(name) = self
+            .doc
+            .run_at_pos(byte)
+            .and_then(|r| r.fmt.link_attrs.as_ref())
+            .and_then(|a| a.anchor.clone())
+        else {
+            return false;
+        };
+        let Some(range) = self.doc.bookmark_range(&name) else {
+            self.status = ui::tf!("bookmark_not_found", name).into();
+            return true;
+        };
+        self.ed.move_to(range.start.min(self.ed.text().len()), false);
+        self.follow_caret();
+        true
     }
 
     /// 次の一致を選ぶ(カーソルの後ろから。末尾まで無ければ頭から一周)。
