@@ -55,6 +55,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("underline", "underline"),
     ("strike", "strikethrough"),
     ("subscript", "subscript"),
+    ("superscript", "superscript"),
     ("borders", "tmpl_borders"),
     ("align", "halign"),
     ("valign", "valign"),
@@ -135,6 +136,9 @@ pub fn to_rows(f: &CellFormat) -> Vec<(String, String)> {
     if f.subscript != d.subscript {
         put("subscript", f.subscript.to_string());
     }
+    if f.superscript != d.superscript {
+        put("superscript", f.superscript.to_string());
+    }
     if f.borders != d.borders {
         put("borders", borders_text(&f.borders));
     }
@@ -209,6 +213,7 @@ pub fn from_rows(rows: &[(String, String)]) -> CellFormat {
             "underline" => f.underline = yes,
             "strike" => f.strike = yes,
             "subscript" => f.subscript = yes,
+            "superscript" => f.superscript = yes,
             "rtl_text" => f.rtl_text = yes,
             "wrap" => f.wrap = yes,
             "shrink" => f.shrink = yes,
@@ -438,6 +443,17 @@ mod tests {
 
     /// **書式の欄が全部運べるか。** `types.rs` と突き合わせます。
     /// 欄を足して [`FIELDS`] に足し忘れると、その書式は往復しません。
+    #[test]
+    fn superscript_and_subscript_survive_a_sheet_template_round_trip() {
+        // vertAlign, ECMA-376 18.4.14
+        for (sup, sub) in [(true, false), (false, true)] {
+            let f = CellFormat { superscript: sup, subscript: sub, ..CellFormat::default() };
+            let rows = to_rows(&f);
+            let back = from_rows(&rows);
+            assert_eq!((back.superscript, back.subscript), (sup, sub), "{rows:?}");
+        }
+    }
+
     #[test]
     fn every_format_field_is_carried() {
         let src = include_str!("../../../book/src/types.rs");

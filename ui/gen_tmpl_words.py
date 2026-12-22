@@ -128,6 +128,7 @@ WORDS = [
     ("underline",          "下線",           "Underline"),
     ("strikethrough",      "取り消し線",     "Strikethrough"),
     ("subscript",          "下付き",         "Subscript"),
+    ("superscript",        "上付き",         "Superscript"),
     ("tmpl_borders",       "罫線",           "Borders"),
     ("halign",             "横位置",         "Horizontal alignment"),
     ("valign",             "縦位置",         "Vertical alignment"),
