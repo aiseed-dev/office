@@ -55,3 +55,93 @@ fn tab_in_the_link_dialog_goes_to_the_next_box_and_enter_is_ok(cx: &mut gpui::Te
         assert!(this.dlg.is_none(), "Enter in a box of the dialog is OK");
     });
 }
+
+fn para(t: &str) -> typeset::Paragraph {
+    typeset::Paragraph {
+        runs: vec![typeset::Run { text: t.into(), size_pt: Some(10.0), font: None, fmt: Default::default() }],
+        ..Default::default()
+    }
+}
+
+/// A paragraph, then a table of three rows of three cells (A1 ... C3), then a paragraph
+fn with_table(this: &mut Writer) {
+    let mut d = typeset::Document::plain("before");
+    let cell = |t: &str| typeset::Cellbox { paragraphs: vec![para(t)], ..Default::default() };
+    let rows = (1..=3)
+        .map(|r| ["A", "B", "C"].iter().map(|c| cell(&format!("{c}{r}"))).collect())
+        .collect();
+    d.blocks.push(typeset::Block::Table(typeset::Table { col_mm: vec![30.0; 3], rows, ..Default::default() }));
+    d.blocks.push(typeset::Block::Para(para("after")));
+    this.native = false;
+    this.view_only = false;
+    this.set_doc(d);
+    this.lay();
+}
+
+fn into_cell(this: &mut Writer, row: usize, col: usize) {
+    this.switch_target(Target::Cell { table: 0, row, col });
+    let n = this.ed.text().len();
+    this.ed.move_to(n, false);
+}
+
+/// The text of every cell of the first table, row by row
+fn cells(this: &Writer) -> Vec<Vec<String>> {
+    this.doc.tables().next().unwrap().rows.iter().map(|r| r.iter().map(cell_text).collect()).collect()
+}
+
+#[gpui::test]
+fn after_every_table_operation_the_editor_holds_the_text_of_the_cell_with_the_caret(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    for op in [
+        "t-col-left", "t-col-right", "t-row-above", "t-row-below", "t-del-row", "t-del-col",
+        "t-dist-rows", "t-dist-cols", "cell-merge", "cell-split",
+    ] {
+        with(&win, &w, cx, |this, window, cx| {
+            with_table(this);
+            into_cell(this, 1, 1);
+            match op {
+                "cell-merge" => {
+                    let a = Ten { cell: Some((0, 1, 1)), byte: 0 };
+                    let b = Ten { cell: Some((0, 1, 2)), byte: 2 };
+                    this.hirosa = Some((a, b));
+                    this.cell_merge();
+                }
+                "cell-split" => this.cell_split_to(2, 1),
+                _ => {
+                    let id: &'static str = Box::leak(op.to_string().into_boxed_str());
+                    this.rp_press_pub(id);
+                }
+            }
+            // The text of the editor is the text of the cell where the caret stands
+            let Target::Cell { table, row, col } = this.target else { panic!("{op}: the caret left the table") };
+            let t = this.doc.tables().nth(table).unwrap();
+            let shown = cell_text(&t.rows[row][col]);
+            assert_eq!(this.ed.text(), shown, "{op}: editor text and the cell {row},{col}");
+            // Typing then adds to that cell only
+            let n = this.ed.text().len();
+            this.ed.move_to(n, false);
+            this.replace_text_in_range(None, "Z", window, cx);
+            this.flush_target();
+            let now = cells(this);
+            let t = this.doc.tables().next().unwrap();
+            assert_eq!(cell_text(&t.rows[row][col]), format!("{shown}Z"), "{op}: {now:?}");
+            let hits = now.iter().flatten().filter(|c| c.contains('Z')).count();
+            assert_eq!(hits, 1, "{op}: the typed letter is in one cell only: {now:?}");
+        });
+    }
+}
+
+#[gpui::test]
+fn a_column_or_row_put_in_leaves_the_caret_in_the_new_cell(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    for (op, at) in [("t-col-left", (1, 1)), ("t-col-right", (1, 2)), ("t-row-above", (1, 1)), ("t-row-below", (2, 1))] {
+        with(&win, &w, cx, |this, _, _| {
+            with_table(this);
+            into_cell(this, 1, 1);
+            let id: &'static str = Box::leak(op.to_string().into_boxed_str());
+            this.rp_press_pub(id);
+            assert_eq!(this.target, Target::Cell { table: 0, row: at.0, col: at.1 }, "{op}");
+            assert_eq!(this.ed.text(), "", "{op}: the new cell is empty");
+        });
+    }
+}

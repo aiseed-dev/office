@@ -619,6 +619,10 @@ impl Writer {
             tb.rows.insert(at, cells);
             tb.marks_row_inserted(at);
         }
+        // The caret goes to the new row, as in Euro-Office (and the editor takes the text of
+        // the new cell: the old text must not be written into it)
+        let col = self.cursor_table().map_or(0, |c| c.2);
+        self.retarget_fresh(Target::Cell { table: ti, row: at, col });
         self.dirty = true;
         self.relayout_keep();
         self.status = if below {
@@ -650,6 +654,8 @@ impl Writer {
                 tb.col_mm.insert(at, w);
             }
         }
+        let row = self.cursor_table().map_or(0, |c| c.1);
+        self.retarget_fresh(Target::Cell { table: ti, row, col: at });
         self.dirty = true;
         self.relayout_keep();
         self.status = if right {
