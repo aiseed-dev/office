@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Atas dan bawah",
  "wrap_infront": "Di depan teks",
  "wrap_behind": "Di belakang teks",
- "wrap_not_here": "Mengubah objek sebaris menjadi mengambang, atau sebaliknya, tidak dilakukan di sini."
+ "wrap_not_here": "Mengubah objek sebaris menjadi mengambang, atau sebaliknya, tidak dilakukan di sini.",
+ "sort_merged_cells": "Tidak bisa mengisi rentang sel yang dipilih. Semua sel yang di merge harus memiliki ukuran yang sama."
 }

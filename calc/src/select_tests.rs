@@ -1044,3 +1044,20 @@ fn a_pivot_table_follows_inserted_rows_columns_and_a_renamed_sheet(cx: &mut gpui
         let _ = std::fs::remove_dir_all(dir);
     });
 }
+
+/// A sort over a merged cell changes nothing and says why (Euro-Office refuses it).
+#[gpui::test]
+fn a_sort_over_a_merged_cell_changes_nothing(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, _| {
+        for (a1, t) in [("A1", "h"), ("A2", "b"), ("A3", "a"), ("A4", "c")] {
+            this.book.sheets[0].set(p(a1), book::Cell::input(t));
+        }
+        this.book.sheets[0].merges.push((p("A3"), p("B3")));
+        this.cursor = p("A2");
+        this.sort_active(true);
+        let v = |this: &Calc, a1: &str| this.sheet().get(p(a1)).unwrap().value.display();
+        assert_eq!((v(this, "A2"), v(this, "A3"), v(this, "A4")), ("b".into(), "a".into(), "c".into()));
+        assert!(this.msg_box.is_some(), "the refusal is not said");
+    });
+}

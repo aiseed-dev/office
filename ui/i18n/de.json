@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Oben und unten",
  "wrap_infront": "Vorne",
  "wrap_behind": "Hinter dem Text",
- "wrap_not_here": "Ein Objekt im Text kann hier nicht frei positioniert werden und umgekehrt."
+ "wrap_not_here": "Ein Objekt im Text kann hier nicht frei positioniert werden und umgekehrt.",
+ "sort_merged_cells": "Der gewählte Zellbereich kann nicht ausgefüllt werden. Alle verbundenen Zellen müssen die gleiche Größe haben."
 }

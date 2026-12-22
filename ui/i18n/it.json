@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Sopra e sotto",
  "wrap_infront": "Davanti al testo",
  "wrap_behind": "Dietro al testo",
- "wrap_not_here": "Qui non si può rendere mobile un oggetto in linea con il testo, né il contrario."
+ "wrap_not_here": "Qui non si può rendere mobile un oggetto in linea con il testo, né il contrario.",
+ "sort_merged_cells": "Impossibile riempire l'intervallo di celle selezionato. Tutte le celle unite devono avere le stesse dimensioni."
 }

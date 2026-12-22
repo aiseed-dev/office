@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Üst ve alt",
  "wrap_infront": "Yazının Önünde",
  "wrap_behind": "Yazının Arkasında",
- "wrap_not_here": "Satır içi bir nesneyi kayan yapmak ya da tersini yapmak burada desteklenmez."
+ "wrap_not_here": "Satır içi bir nesneyi kayan yapmak ya da tersini yapmak burada desteklenmez.",
+ "sort_merged_cells": "Seçilen hücre aralığı doldurulamıyor. Birleştirilen tüm hücrelerin aynı boyutta olması gerekir."
 }

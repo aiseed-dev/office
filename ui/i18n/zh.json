@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "上下型环绕",
  "wrap_infront": "浮于文字上方",
  "wrap_behind": "衬于文字下方",
- "wrap_not_here": "此处不能将嵌入型对象改为浮动型，或反之。"
+ "wrap_not_here": "此处不能将嵌入型对象改为浮动型，或反之。",
+ "sort_merged_cells": "无法填充所选范围的单元格。 所有合并的单元格的大小必须相同。"
 }

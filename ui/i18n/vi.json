@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Trên cùng và dưới cùng",
  "wrap_infront": "Ở trước",
  "wrap_behind": "Sau",
- "wrap_not_here": "Ở đây không thể chuyển đối tượng nằm cùng dòng thành nổi hoặc ngược lại."
+ "wrap_not_here": "Ở đây không thể chuyển đối tượng nằm cùng dòng thành nổi hoặc ngược lại.",
+ "sort_merged_cells": "Không thể điền vào phạm vi các ô đã chọn. Tất cả các ô được gộp phải có cùng kích thước."
 }

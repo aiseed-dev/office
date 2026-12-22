@@ -3074,6 +3074,19 @@ impl Calc {
         (a, b, self.sheet().guess_header(a, b))
     }
 
+    /// A merged cell that touches the range stops a sort: the sort moves cells, not merges, and
+    /// Euro-Office refuses too when the merges are not all of one size (it says so, and nothing
+    /// changes). True when the sort must not go on.
+    pub(crate) fn sort_blocked_by_merge(&mut self, a: Pos, b: Pos) -> bool {
+        let hit = self.sheet().merges.iter().any(|(x, y)| {
+            x.row <= b.row && y.row >= a.row && x.col <= b.col && y.col >= a.col
+        });
+        if hit {
+            self.warn(ui::t!("sort_merged_cells"));
+        }
+        hit
+    }
+
     /// Sorts `a..=b` by the column `c` (one undo step, formulas follow their rows) and shows
     /// what was done. False when the column is not in the range.
     fn sort_cells(&mut self, a: Pos, b: Pos, header: bool, c: u32, asc: bool, only: bool) -> bool {
@@ -3082,6 +3095,9 @@ impl Calc {
             return false;
         }
         self.commit();
+        if self.sort_blocked_by_merge(a, b) {
+            return false;
+        }
         self.checkpoint();
         self.book.sheets[self.active].sort_region(a, b, &[(c, asc)], header, false, false, true);
         self.note_sort(vec![book::SortKey { index: c, desc: !asc }], false, false);
@@ -3175,6 +3191,9 @@ impl Calc {
         };
         self.commit();
         let (a, b, header) = self.sort_target();
+        if self.sort_blocked_by_merge(a, b) {
+            return;
+        }
         self.checkpoint();
         let col = self.cursor.col;
         self.book.sheets[self.active].sort_color_region(a, b, col, use_fill, &target, header);

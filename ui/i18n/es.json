@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Superior e inferior",
  "wrap_infront": "Delante del texto",
  "wrap_behind": "Detrás del texto",
- "wrap_not_here": "Aquí no se puede pasar un objeto de en línea a flotante, ni al revés."
+ "wrap_not_here": "Aquí no se puede pasar un objeto de en línea a flotante, ni al revés.",
+ "sort_merged_cells": "Es imposible rellenar el rango de celdas seleccionado. Todas las celdas seleccionadas deben tener el mismo tamaño."
 }

@@ -265,6 +265,9 @@ impl Calc {
         }
         self.commit();
         let (a, b, header) = self.sort_target();
+        if self.sort_blocked_by_merge(a, b) {
+            return;
+        }
         self.checkpoint();
         self.book.sheets[self.active].sort_color_region(a, b, col, use_fill, &target, header);
         self.dirty = true;

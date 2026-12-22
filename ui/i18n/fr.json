@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Haut et bas",
  "wrap_infront": "Devant le texte",
  "wrap_behind": "Derrière le texte",
- "wrap_not_here": "Passer un objet de l'état aligné sur le texte à l'état flottant, ou l'inverse, n'est pas possible ici."
+ "wrap_not_here": "Passer un objet de l'état aligné sur le texte à l'état flottant, ou l'inverse, n'est pas possible ici.",
+ "sort_merged_cells": "Il est impossible de remplir la plage de cellules sélectionnée. Toutes les cellules unies doivent être de la même taille."
 }

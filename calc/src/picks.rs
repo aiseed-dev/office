@@ -4643,6 +4643,9 @@ impl Calc {
                     self.status = ui::t!("sort_cancelled").into();
                     return;
                 }
+                if self.sort_blocked_by_merge(ta, tb) {
+                    return;
+                }
                 self.checkpoint();
                 self.book.sheets[self.active].sort_region(ta, tb, &keys, theader, false, false, true);
                 recalc_book(&mut self.book, self.active);

@@ -211,6 +211,9 @@ impl Calc {
             return self.large_sort_dlg_ok();
         }
         let Some(d) = self.sort_dlg.take() else { return };
+        if self.sort_blocked_by_merge(d.range.0, d.range.1) {
+            return;
+        }
         self.checkpoint();
         for l in d.levels.iter().rev() {
             let sheet = &mut self.book.sheets[self.active];

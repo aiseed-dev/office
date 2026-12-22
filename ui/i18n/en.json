@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Top and bottom",
  "wrap_infront": "In front of text",
  "wrap_behind": "Behind text",
- "wrap_not_here": "Turning a drawing in a line into a floating one, or the other way, is not done here."
+ "wrap_not_here": "Turning a drawing in a line into a floating one, or the other way, is not done here.",
+ "sort_merged_cells": "Could not fill the selected range of cells. All the merged cells need to be the same size."
 }

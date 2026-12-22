@@ -3450,5 +3450,6 @@
  "wrap_topbottom": "Parte superior e inferior",
  "wrap_infront": "Em frente",
  "wrap_behind": "Atrás do texto",
- "wrap_not_here": "Aqui não é possível passar um objeto de alinhado ao texto para flutuante, nem o contrário."
+ "wrap_not_here": "Aqui não é possível passar um objeto de alinhado ao texto para flutuante, nem o contrário.",
+ "sort_merged_cells": "Não foi possível preencher o intervalo selecionado de células. Todas as células mescladas precisam ser do mesmo tamanho."
 }
