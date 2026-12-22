@@ -159,7 +159,7 @@ wb.save("out.xlsx")
 ----
 
 * まだ何も無い所でも `ws.cell(50, 1)` は参照だけの Cell を返します。value は None です。書けばその場に入ります。openpyxl と同じです
-* `insert_rows` / `delete_rows` / `insert_cols` / `delete_cols` は``amount=`` つき。`merged_cell_ranges`・`freeze_panes` も通る
+* `insert_rows` / `delete_rows` / `insert_cols` / `delete_cols` は``amount=`` つき。ほかのシートの数式、名前、グラフ、図も一緒に動く。`merged_cell_ranges`・`freeze_panes` も通る
 * `ws["A1"]` は openpyxl と同じく Cell を返します。値は `.value` で読みます
 * openpyxl が読めるかは、向こうの試験でも確かめてあります。こちらが書いた xlsx を openpyxl がそのまま読みます。*こちらが計算した値も読めます。* openpyxl 自身は式を計算できません
 

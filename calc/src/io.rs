@@ -1566,6 +1566,13 @@ impl Calc {
                         sheet::xlsx::renumber_sheet(sh, map);
                     }
                 }
+                if let crate::Hikae::Layout(_, l) = h {
+                    for sh in l.sheets.iter_mut() {
+                        if let Some((_, map)) = r.anchors.iter().find(|(i, _)| sh.file_id.is_some() && ids.get(*i).copied().flatten() == sh.file_id) {
+                            sheet::xlsx::renumber_sheet(sh, map);
+                        }
+                    }
+                }
             }
         }
     }

@@ -990,6 +990,38 @@ impl PySheet {
         }
         Ok(r)
     }
+
+    /// Deletes `count` lines from `at`. A table keeps its heading row while it has other rows, as in
+    /// the program
+    fn remove_lines(&self, at: u32, count: u32, is_row: bool) -> PyResult<()> {
+        if count == 0 {
+            return Ok(());
+        }
+        self.with_lines(|b, i| {
+            b.remove_lines_at(i, at, at.saturating_add(count - 1), is_row).map_err(|e| {
+                PyValueError::new_err(if e == "table-part" {
+                    "表の見出しの行だけを削除することはできません。表の全体を削除してください".to_string()
+                } else {
+                    e
+                })
+            })
+        })
+    }
+
+    /// Inserts or deletes a row or a column of this sheet as the program does: the formulas of
+    /// every sheet, the names, the charts, the pictures and the rules follow the lines
+    fn with_lines(&self, f: impl FnOnce(&mut book::Book, usize) -> PyResult<()>) -> PyResult<()> {
+        let mut g = lock_as_is(&self.inner)?;
+        if g.idx_sheet(self.idx).is_none() {
+            return Err(PyKeyError::new_err("このシートはもうブックに無い"));
+        }
+        f(&mut g.book, self.idx)?;
+        recalc_one(&mut g.book, self.idx);
+        if !g.pending.contains(&self.idx) {
+            g.pending.push(self.idx);
+        }
+        Ok(())
+    }
 }
 
 /// What a large-table sheet cannot do (one message for every refusal)
@@ -3217,37 +3249,36 @@ impl PySheet {
     /// 行を挿す。`at` は画面で見える行番号(1起点)。その行の位置に空行が入り、
     /// 下の行と**残った式の参照**が下がる(明細の行を増やす操作)。
     fn insert_row(&self, at: u32) -> PyResult<()> {
-        self.with_calc(|s| {
-            s.insert_row(row0(at)?);
+        let at = row0(at)?;
+        self.with_lines(|b, i| {
+            b.insert_row_at(i, at);
             Ok(())
         })
     }
 
     /// 行を抜く(1起点)。抜いた行を指していた式は #REF! になる — 黙って
     /// 別のセルを指すより良い。
-    fn remove_row(&self, at: u32) -> PyResult<()> {
-        self.with_calc(|s| {
-            s.remove_row(row0(at)?);
-            Ok(())
-        })
+    /// `count` rows from `at` go together, so a table can go as a whole.
+    #[pyo3(signature = (at, count=1))]
+    fn remove_row(&self, at: u32, count: u32) -> PyResult<()> {
+        let at = row0(at)?;
+        self.remove_lines(at, count, true)
     }
 
     /// 列を挿す。`at` は列の文字("C" なら C 列の位置に空列が入る)。
     fn insert_col(&self, at: &str) -> PyResult<()> {
         let c = col0(at)?;
-        self.with_calc(|s| {
-            s.insert_col(c);
+        self.with_lines(|b, i| {
+            b.insert_col_at(i, c);
             Ok(())
         })
     }
 
     /// 列を抜く(列の文字で指す)。
-    fn remove_col(&self, at: &str) -> PyResult<()> {
+    #[pyo3(signature = (at, count=1))]
+    fn remove_col(&self, at: &str, count: u32) -> PyResult<()> {
         let c = col0(at)?;
-        self.with_calc(|s| {
-            s.remove_col(c);
-            Ok(())
-        })
+        self.remove_lines(c, count, false)
     }
 }
 

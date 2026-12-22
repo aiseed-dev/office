@@ -2645,6 +2645,11 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // made from the cells again, so a chart that follows a changed value is saved with it
     for (name, buf) in carried.iter_mut() {
         if name.starts_with("xl/charts/chart") && !name.starts_with("xl/charts/chartC") && name.ends_with(".xml") {
+            // The ranges that moved with the rows, the columns or the names of the sheets
+            let held = book.sheets.iter().flat_map(|s| &s.read_charts).find(|c| c.part == *name && !c.deleted);
+            if let Some(x) = held.and_then(|c| super::chart_cache::patch_refs(&String::from_utf8_lossy(buf), &c.xml)) {
+                *buf = x.into_bytes();
+            }
             if let Some(x) = super::chart_cache::patch_caches(&String::from_utf8_lossy(buf), book) {
                 *buf = x.into_bytes();
             }

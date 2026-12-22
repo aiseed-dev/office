@@ -248,6 +248,29 @@ pub(super) fn patch_caches(xml: &str, book: &Book) -> Option<String> {
     Some(out)
 }
 
+/// The chart part `xml` with the ranges of `held`, the text of the same part that the model keeps
+/// and that followed the edits. None when they are the same, or when the two do not name the same
+/// number of ranges (another chart took the name)
+pub(super) fn patch_refs(xml: &str, held: &str) -> Option<String> {
+    let list = |x: &str| {
+        let mut v: Vec<String> = Vec::new();
+        let _ = book::map_chart_refs(x, &mut |f| {
+            v.push(f.to_string());
+            None
+        });
+        v
+    };
+    let (old, new) = (list(xml), list(held));
+    if old == new || old.len() != new.len() {
+        return None;
+    }
+    let mut k = 0;
+    book::map_chart_refs(xml, &mut |f| {
+        k += 1;
+        (new[k - 1] != f).then(|| new[k - 1].clone())
+    })
+}
+
 /// The start of the next `<f>` or `<x:f>` element, with its prefix (`x:` or empty)
 fn find_f(s: &str) -> Option<(usize, &str)> {
     let mut at = 0;

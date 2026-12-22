@@ -1659,4 +1659,37 @@ if openpyxl is not None:
               f"charts after open, add and save: {[type(c).__name__ for c in got]}")
         check(got[0].series[0].val.numRef.f == "'R'!$B$2:$B$4", "first chart's series after the round trip")
 
+    # Rows and columns that come in or go take everything with them: the formulas of the other
+    # sheets, the names, the ranges of the charts and the pictures, as in the program.
+    with tempfile.TemporaryDirectory() as t:
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "One"
+        for r in [["k", "v"], ["a", 1], ["b", 2], ["c", 3]]:
+            ws.append(r)
+        ch = openpyxl.chart.BarChart()
+        ch.add_data(openpyxl.chart.Reference(ws, min_col=2, min_row=1, max_row=4), titles_from_data=True)
+        ws.add_chart(ch, "D8")
+        wb.create_sheet("Two")["A1"] = "=SUM(One!B2:B4)"
+        wb.defined_names["last"] = openpyxl.workbook.defined_name.DefinedName("last", attr_text="One!$B$4")
+        p1, p2 = os.path.join(t, "lines.xlsx"), os.path.join(t, "lines2.xlsx")
+        wb.save(p1)
+
+        def seen(path):
+            b = openpyxl.load_workbook(path)
+            c = b["One"]._charts[0]
+            return (b["Two"]["A1"].value, b.defined_names["last"].attr_text.replace("'", ""),
+                    c.series[0].val.numRef.f.replace("'", ""), c.anchor._from.row)
+
+        bk = office_sheet.Book.open(p1)
+        bk["One"].insert_rows(3, 2)
+        bk.save(p2)
+        got = seen(p2)
+        check(got == ("=SUM(One!B2:B6)", "One!$B$6", "One!$B$2:$B$6", 9), f"after insert_rows: {got}")
+        check(bk["Two"]["A1"].value == 6 or bk["Two"].value("A1") == 6, "the sum of the other sheet")
+        bk["One"].delete_rows(3, 2)
+        bk.save(p2)
+        got = seen(p2)
+        check(got == ("=SUM(One!B2:B4)", "One!$B$4", "One!$B$2:$B$4", 7), f"after delete_rows: {got}")
+
 print("OK")

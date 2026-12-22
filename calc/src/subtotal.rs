@@ -52,14 +52,17 @@ fn is_subtotal(f: &str) -> bool {
 }
 
 /// Takes the rows that hold a SUBTOTAL out of `a..b`, the groups and the page breaks of the rows
-/// that stay, and returns the last row of the range after that and the number of rows taken
-pub(crate) fn remove(s: &mut book::Sheet, a: Pos, b: Pos) -> (u32, usize) {
+/// that stay, and returns the last row of the range after that and the number of rows taken.
+/// The formulas of the other sheets, the names, the charts and the pictures follow the rows
+pub(crate) fn remove(book: &mut Book, si: usize, a: Pos, b: Pos) -> (u32, usize) {
+    let s = &book.sheets[si];
     let rows: Vec<u32> = (a.row + 1..=b.row)
         .filter(|r| (a.col..=b.col).any(|c| s.get(Pos::new(*r, c)).and_then(|x| x.formula.as_deref()).is_some_and(is_subtotal)))
         .collect();
     for r in rows.iter().rev() {
-        s.remove_row(*r);
+        book.remove_row_at(si, *r);
     }
+    let s = &mut book.sheets[si];
     let last = b.row - rows.len() as u32;
     for r in a.row + 1..=last {
         s.row_outline.remove(&r);
@@ -72,11 +75,12 @@ pub(crate) fn remove(s: &mut book::Sheet, a: Pos, b: Pos) -> (u32, usize) {
 /// Writes the subtotals into the table `a..b` (the header row is `a.row`). Returns the number of
 /// groups and the last row of the table after that (the grand total row is the last one when
 /// the summary is below)
-pub(crate) fn apply(s: &mut book::Sheet, a: Pos, b: Pos, o: &Opts) -> (usize, u32) {
+pub(crate) fn apply(book: &mut Book, si: usize, a: Pos, b: Pos, o: &Opts) -> (usize, u32) {
     let mut b = b;
     if o.replace {
-        b.row = remove(s, a, b).0;
+        b.row = remove(book, si, a, b).0;
     }
+    let s = &book.sheets[si];
     // A group is a run of the same value in the column
     let mut runs: Vec<(u32, u32, String)> = Vec::new();
     for r in a.row + 1..=b.row {
@@ -92,16 +96,17 @@ pub(crate) fn apply(s: &mut book::Sheet, a: Pos, b: Pos, o: &Opts) -> (usize, u3
     let n = runs.len() as u32;
     // Rows go in from the bottom, so the places above do not move
     if o.below {
-        s.insert_row(b.row + 1);
+        book.insert_row_at(si, b.row + 1);
         for (_, end, _) in runs.iter().rev() {
-            s.insert_row(end + 1);
+            book.insert_row_at(si, end + 1);
         }
     } else {
         for (start, _, _) in runs.iter().rev() {
-            s.insert_row(*start);
+            book.insert_row_at(si, *start);
         }
-        s.insert_row(a.row + 1);
+        book.insert_row_at(si, a.row + 1);
     }
+    let s = &mut book.sheets[si];
     let style = |s: &mut book::Sheet, p: Pos, text: &str| {
         let fmt0 = s.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
         let mut cell = Cell::input(text);
@@ -228,8 +233,12 @@ impl Calc {
             return;
         }
         let o = Opts { by: d.a.col + d.by as u32, vals, code: FUNCS[d.func].0, replace: d.replace, page_break: d.page_break, below: d.below };
-        self.checkpoint();
-        let (n, _) = apply(&mut self.book.sheets[self.active], d.a, d.b, &o);
+        self.checkpoint_book();
+        // The filter lives in the model while the rows move, as for the row commands
+        self.store_filter();
+        let (n, _) = apply(&mut self.book, self.active, d.a, d.b, &o);
+        self.load_filter_with(false);
+        self.sync_filter_hidden();
         recalc_book(&mut self.book, self.active);
         self.dirty = true;
         self.sync_input();
@@ -238,8 +247,11 @@ impl Calc {
 
     pub(crate) fn subtotal_remove_all(&mut self) {
         let Some(Form { data: FormData::Subtotal(d), .. }) = self.form.take() else { return };
-        self.checkpoint();
-        let (_, n) = remove(&mut self.book.sheets[self.active], d.a, d.b);
+        self.checkpoint_book();
+        self.store_filter();
+        let (_, n) = remove(&mut self.book, self.active, d.a, d.b);
+        self.load_filter_with(false);
+        self.sync_filter_hidden();
         recalc_book(&mut self.book, self.active);
         self.dirty = true;
         self.sync_input();
@@ -365,6 +377,38 @@ mod tests {
         s
     }
 
+    /// [`apply`] on a sheet of a workbook that has only it
+    fn apply1(s: &mut book::Sheet, a: Pos, b: Pos, o: &Opts) -> (usize, u32) {
+        let mut bk = Book { sheets: vec![std::mem::take(s)], ..Default::default() };
+        let r = apply(&mut bk, 0, a, b, o);
+        *s = bk.sheets.remove(0);
+        r
+    }
+
+    fn remove1(s: &mut book::Sheet, a: Pos, b: Pos) -> (u32, usize) {
+        let mut bk = Book { sheets: vec![std::mem::take(s)], ..Default::default() };
+        let r = remove(&mut bk, 0, a, b);
+        *s = bk.sheets.remove(0);
+        r
+    }
+
+    /// The formulas of another sheet and the pictures follow the rows of the subtotals, both ways
+    #[test]
+    fn other_sheets_and_pictures_follow_the_rows() {
+        let mut one = table();
+        one.shapes_new.push(book::SheetShape { kind: "rect".into(), at: Pos::new(7, 3), width_px: 40.0, height_px: 20.0, ..Default::default() });
+        let mut two = book::Sheet { name: "Two".into(), ..Default::default() };
+        two.set(Pos::new(0, 0), Cell::input("=表!C5"));
+        let mut bk = Book { sheets: vec![one, two], ..Default::default() };
+        let f = |b: &Book| b.sheets[1].get(Pos::new(0, 0)).and_then(|c| c.formula.clone()).unwrap();
+        apply(&mut bk, 0, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, false, true));
+        assert_eq!(f(&bk), "表!C6");
+        assert_eq!(bk.sheets[0].shapes_new[0].at.row, 10);
+        remove(&mut bk, 0, Pos::new(0, 0), Pos::new(7, 2));
+        assert_eq!(f(&bk), "表!C5");
+        assert_eq!(bk.sheets[0].shapes_new[0].at.row, 7);
+    }
+
     fn opts(code: u32, replace: bool, page_break: bool, below: bool) -> Opts {
         Opts { by: 0, vals: vec![2], code, replace, page_break, below }
     }
@@ -376,7 +420,7 @@ mod tests {
     #[test]
     fn the_summary_above_puts_each_subtotal_over_its_details() {
         let mut s = table();
-        let (n, last) = apply(&mut s, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, true, false));
+        let (n, last) = apply1(&mut s, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, true, false));
         book::calc::recalc(&mut s);
         assert_eq!((n, last), (2, 7));
         // 0 header, 1 total, 2 営業 小計, 3-5 details, 6 総務 小計, 7 detail
@@ -396,7 +440,7 @@ mod tests {
     #[test]
     fn the_function_and_the_page_breaks_below() {
         let mut s = table();
-        apply(&mut s, Pos::new(0, 0), Pos::new(4, 2), &opts(1, true, true, true));
+        apply1(&mut s, Pos::new(0, 0), Pos::new(4, 2), &opts(1, true, true, true));
         book::calc::recalc(&mut s);
         // 1-3 営業, 4 小計, 5 総務, 6 小計, 7 総計
         assert_eq!(s.get(Pos::new(4, 2)).and_then(|c| c.formula.clone()).as_deref(), Some("SUBTOTAL(1,C2:C4)"));
@@ -407,25 +451,25 @@ mod tests {
     #[test]
     fn replace_takes_the_old_subtotals_away_first() {
         let mut s = table();
-        apply(&mut s, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, false, true));
+        apply1(&mut s, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, false, true));
         // The selection now reaches row 7
-        let (n, last) = apply(&mut s, Pos::new(0, 0), Pos::new(7, 2), &opts(1, true, false, true));
+        let (n, last) = apply1(&mut s, Pos::new(0, 0), Pos::new(7, 2), &opts(1, true, false, true));
         book::calc::recalc(&mut s);
         assert_eq!((n, last), (2, 7));
         assert_eq!(text(&s, 4, 2), "73.3333333333333");
         assert_eq!(text(&s, 7, 0), "総計");
         // Without replace the old ones stay and make groups of their own
         let mut t = table();
-        apply(&mut t, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, false, true));
-        let (_, last) = apply(&mut t, Pos::new(0, 0), Pos::new(7, 2), &opts(9, false, false, true));
+        apply1(&mut t, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, false, true));
+        let (_, last) = apply1(&mut t, Pos::new(0, 0), Pos::new(7, 2), &opts(9, false, false, true));
         assert!(last > 7);
     }
 
     #[test]
     fn remove_all_takes_rows_groups_and_breaks() {
         let mut s = table();
-        apply(&mut s, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, true, true));
-        let (last, n) = remove(&mut s, Pos::new(0, 0), Pos::new(7, 2));
+        apply1(&mut s, Pos::new(0, 0), Pos::new(4, 2), &opts(9, true, true, true));
+        let (last, n) = remove1(&mut s, Pos::new(0, 0), Pos::new(7, 2));
         assert_eq!((last, n), (4, 3));
         assert!(s.row_outline.is_empty());
         assert!(s.row_breaks.is_empty());

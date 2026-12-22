@@ -271,3 +271,47 @@ fn the_lists_of_align_and_merge_shapes_do_not_write_into_a_cell(cx: &mut gpui::T
         assert!(this.sheet().get(Pos::new(0, 0)).is_none(), "an unknown list wrote its id into a cell");
     });
 }
+
+/// A row inserted, saved, taken back and saved again: the chart of the file is where it was and
+/// reads the cells it read, in the program and in the file. The same for the subtotals
+#[gpui::test]
+fn undo_after_a_save_brings_the_chart_and_its_ranges_back(cx: &mut gpui::TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("jo-chartundo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("charts.xlsx");
+    std::fs::write(&p, include_bytes!("../../sheet/tests/data/openpyxl_charts.xlsx")).unwrap();
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    let state = |b: &Book| -> Vec<(Pos, Vec<String>)> {
+        b.sheets[0]
+            .read_charts
+            .iter()
+            .map(|c| {
+                let mut v = Vec::new();
+                let _ = book::map_chart_refs(&c.xml, &mut |f| {
+                    v.push(f.to_string());
+                    None
+                });
+                (c.at, v)
+            })
+            .collect()
+    };
+    c.update(cx, |this, _cx| {
+        this.open(p.clone());
+        let before = state(&this.book);
+        assert!(!before.is_empty());
+        this.cursor = Pos::new(1, 0);
+        this.anchor = Some(Pos::new(1, 0));
+        this.whole_lines(true, true);
+        this.save_to(p.clone());
+        let (saved, _) = sheet::xlsx::read(std::fs::File::open(&p).unwrap()).unwrap();
+        assert_eq!(state(&saved), state(&this.book));
+        assert!(before.iter().zip(state(&saved)).all(|(a, b)| a.1 != b.1), "the ranges did not follow the row");
+        this.undo_now();
+        assert_eq!(state(&this.book), before);
+        this.save_to(p.clone());
+        let (saved, _) = sheet::xlsx::read(std::fs::File::open(&p).unwrap()).unwrap();
+        assert_eq!(state(&saved), before, "the file keeps the chart where the undone row had put it");
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

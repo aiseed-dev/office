@@ -3462,9 +3462,9 @@ pub fn read_with<R: Read + Seek>(src: R, opts: &ReadOptions) -> Result<(Book, Re
     // values the file cached
     for c in charts {
         let Some(sh) = book.sheets.get_mut(c.sheet) else { continue };
-        let _ = &c.chart;
         sh.read_charts.push(book::ReadChart {
             xml: c.xml,
+            part: c.part,
             theme: c.theme,
             at: c.at,
             off: c.off,
@@ -3487,9 +3487,9 @@ struct PendingChart {
     to: Option<(Pos, f32, f32)>,
     size: (f32, f32),
     z: u32,
-    chart: super::chart_read::Parsed,
-    /// The text of the chart part
+    /// The text of the chart part, and its name in the file
     xml: String,
+    part: String,
     theme: Vec<String>,
 }
 
@@ -4830,22 +4830,26 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                             .and_then(|(_, _, t, _)| {
                                 let mut x = String::new();
                                 zip.by_name(&resolve_target(t)).ok()?.read_to_string(&mut x).ok()?;
-                                let chart = super::chart_read::read_chart(&x, &theme_colors)?;
-                                Some((x, chart))
+                                let drawn = super::chart_read::read_chart(&x, &theme_colors).is_some();
+                                Some((x, resolve_target(t), drawn))
                             });
-                        match parsed {
-                            Some((xml, chart)) => charts.push(PendingChart {
+                        // A kind of chart that is not drawn is held too: its ranges and its
+                        // place follow the rows and columns
+                        if !parsed.as_ref().is_some_and(|p| p.2) {
+                            rep.note("グラフ(chart)");
+                        }
+                        if let Some((xml, part, _)) = parsed {
+                            charts.push(PendingChart {
                                 xml,
+                                part,
                                 sheet: book.sheets.len(),
                                 at,
                                 off: (ox_emu as f32 / 9525.0, oy_emu as f32 / 9525.0),
                                 to,
                                 size: (width_px, height_px),
                                 z,
-                                chart,
                                 theme: theme_colors.clone(),
-                            }),
-                            None => rep.note("グラフ(chart)"),
+                            });
                         }
                     }
                     // **数式は絵にして置きます。** Excel はテキストボックスの

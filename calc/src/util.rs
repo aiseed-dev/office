@@ -988,7 +988,10 @@ pub(crate) fn apply_subtotals_with(
         _ => 9,
     };
     let opts = crate::subtotal::Opts { by, vals: vals.to_vec(), code, replace: false, page_break: false, below: true };
-    crate::subtotal::apply(s, a, b, &opts).0
+    let mut bk = Book { sheets: vec![std::mem::take(s)], ..Default::default() };
+    let n = crate::subtotal::apply(&mut bk, 0, a, b, &opts).0;
+    *s = bk.sheets.remove(0);
+    n
 }
 
 /// 控えたセルの**書式だけ**を写す(中身は残す)。帳票の枠の使い回し。

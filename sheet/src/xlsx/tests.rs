@@ -7219,6 +7219,35 @@ mod chart_read_tests {
         assert_eq!(again.sheets[0].shapes.len(), book.sheets[0].shapes.len());
     }
 
+    /// The ranges of a chart of the file follow inserted and deleted rows and a new sheet name, in
+    /// what is drawn and in the file; also of a kind that is not drawn, and after a second save
+    #[test]
+    fn the_ranges_of_a_chart_of_the_file_follow_the_cells() {
+        for kind in ["barChart", "stockChart"] {
+            let src = xlsx_with_chart(kind);
+            let (mut b, _) = read(Cursor::new(&src)).unwrap();
+            let save = |b: &Book, from: &[u8]| {
+                let mut out = Vec::new();
+                crate::xlsx::write_with(b, Some(Cursor::new(from)), Cursor::new(&mut out)).unwrap();
+                let mut x = String::new();
+                zip::ZipArchive::new(Cursor::new(&out)).unwrap().by_name("xl/charts/chart1.xml").unwrap().read_to_string(&mut x).unwrap();
+                (out, x)
+            };
+            b.insert_row_at(0, 3);
+            crate::xlsx::refresh_read_charts(&mut b);
+            let (f1, x) = save(&b, &src);
+            assert!(x.contains("<c:f>Sheet1!$B$2:$B$7</c:f>") && x.contains("<c:f>Sheet1!$A$2:$A$7</c:f>"), "{kind}: {x}");
+            assert!(x.contains("<c:ptCount val=\"6\"/>"), "{kind}: the cache is of the new range: {x}");
+            // The saved file is the base of the next save
+            b.remove_row_at(0, 0);
+            let old = b.sheets[0].name.clone();
+            b.sheets[0].name = "My data".into();
+            book::rename_sheet_refs(&mut b, &old, "My data");
+            let (_, x) = save(&b, &f1);
+            assert!(x.contains("<c:f>'My data'!$B$1:$B$6</c:f>"), "{kind}: {x}");
+        }
+    }
+
     /// The file of `xlsx_with_chart` with what a chart of Excel has besides its part (an embedded
     /// workbook, a style and a colours part) and three pictures, the first two of them sharing
     /// one picture part

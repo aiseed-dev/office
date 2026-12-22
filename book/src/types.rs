@@ -1049,8 +1049,12 @@ pub enum AnchorKind {
 /// it reads change
 #[derive(Debug, Clone, Default)]
 pub struct ReadChart {
-    /// The text of the chart part as it was read
+    /// The text of the chart part as it was read. The ranges in it (`c:f`) follow the rows,
+    /// columns and sheet names of the workbook
     pub xml: String,
+    /// The name of the chart part in the file (`xl/charts/chart1.xml`): a save writes the ranges
+    /// of `xml` into it
+    pub part: String,
     /// The theme colours the chart was drawn with
     pub theme: Vec<String>,
     /// The cell the frame is held by, and the offset inside it (px)

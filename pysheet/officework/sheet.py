@@ -1492,14 +1492,14 @@ class Sheet(NoStrayAttributes):
     def insert_row(self, at):
         self._s.insert_row(at)
 
-    def remove_row(self, at):
-        self._s.remove_row(at)
+    def remove_row(self, at, count=1):
+        self._s.remove_row(at, count)
 
     def insert_col(self, at):
         self._s.insert_col(at)
 
-    def remove_col(self, at):
-        self._s.remove_col(at)
+    def remove_col(self, at, count=1):
+        self._s.remove_col(at, count)
 
     def __getattr__(self, name):
         # エンジンに後から生えた口は、包み直しを待たずにそのまま通す
@@ -1981,16 +1981,14 @@ class Sheet(NoStrayAttributes):
             self._s.insert_row(idx)
 
     def delete_rows(self, idx, amount=1):
-        for _ in range(amount):
-            self._s.remove_row(idx)
+        self._s.remove_row(idx, amount)
 
     def insert_cols(self, idx, amount=1):
         for _ in range(amount):
             self._s.insert_col(_col_letter(idx))
 
     def delete_cols(self, idx, amount=1):
-        for _ in range(amount):
-            self._s.remove_col(_col_letter(idx))
+        self._s.remove_col(_col_letter(idx), amount)
 
     @property
     def merged_cell_ranges(self):

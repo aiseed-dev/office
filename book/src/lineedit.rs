@@ -457,6 +457,13 @@ pub(crate) fn rewrite_sheet_formulas(s: &mut Sheet, go: &dyn Fn(&str) -> Option<
             }
         }
     }
+    // The charts read from a file name their ranges in the text of the chart part
+    for c in s.read_charts.iter_mut() {
+        if let Some(x) = map_chart_refs(&c.xml, &mut |f| go(f)) {
+            c.xml = x;
+            c.shown = 0;
+        }
+    }
     for r in s.cond.iter_mut() {
         match &mut r.kind {
             CondKind::Formula(f) => {
@@ -684,6 +691,32 @@ pub(crate) fn map_tag(xml: &str, tag: &str, f: &mut dyn FnMut(&str) -> Option<St
     }
     out.push_str(rest);
     Some(out)
+}
+
+/// The ranges of a chart part through `go`: the text of every `f` element (ECMA-376 21.2.2.65)
+/// and of the `sqref` elements of the Office extensions, with any prefix. None when none changes
+pub fn map_chart_refs(xml: &str, go: &mut dyn FnMut(&str) -> Option<String>) -> Option<String> {
+    let mut out = String::with_capacity(xml.len());
+    let (mut done, mut at, mut changed) = (0, 0, false);
+    while let Some(i) = xml[at..].find('<') {
+        let a = at + i + 1;
+        let Some(end) = xml[a..].find('>').map(|k| a + k) else { break };
+        at = end + 1;
+        let name = xml[a..end].split([' ', '/']).next().unwrap_or("");
+        if !matches!(name.rsplit(':').next(), Some("f" | "sqref")) || xml[a..end].ends_with('/') {
+            continue;
+        }
+        let Some(close) = xml[at..].find('<').map(|k| at + k) else { break };
+        if let Some(n) = go(&unescape_xml(&xml[at..close])) {
+            out.push_str(&xml[done..at]);
+            out.push_str(&escape_xml(&n));
+            done = close;
+            changed = true;
+        }
+        at = close;
+    }
+    out.push_str(&xml[done..]);
+    changed.then_some(out)
 }
 
 pub(crate) fn unescape_xml(t: &str) -> String {

@@ -1000,6 +1000,7 @@ impl Calc {
             .collect();
         // Also when there are none: a pivot table made by the step goes away with Undo
         step.push(crate::Hikae::Pivots(self.active, self.book.pivots.clone()));
+        step.push(crate::Hikae::NamesRaw(self.active, self.book.names_raw.clone()));
         self.undo_stack.push(step);
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);
@@ -1030,6 +1031,7 @@ impl Calc {
             crate::Hikae::ReadOnlyRec(i, _) => crate::Hikae::ReadOnlyRec(*i, self.book.read_only_rec),
             crate::Hikae::Theme(i, _) => crate::Hikae::Theme(*i, self.book.theme.clone()),
             crate::Hikae::Pivots(i, _) => crate::Hikae::Pivots(*i, self.book.pivots.clone()),
+            crate::Hikae::NamesRaw(i, _) => crate::Hikae::NamesRaw(*i, self.book.names_raw.clone()),
             crate::Hikae::Layout(..) => self.layout_step(),
             crate::Hikae::LockStructure(i, _, _) => {
                 crate::Hikae::LockStructure(*i, self.book.lock_structure, self.book.lock_key.clone())
@@ -1059,8 +1061,14 @@ impl Calc {
             crate::Hikae::ReadOnlyRec(_, on) => self.book.read_only_rec = on,
             crate::Hikae::Theme(_, colours) => self.book.theme = colours,
             crate::Hikae::Pivots(_, list) => self.book.pivots = list,
+            crate::Hikae::NamesRaw(_, list) => self.book.names_raw = list,
             crate::Hikae::Layout(at, l) => {
-                let l = *l;
+                let mut l = *l;
+                for sh in &mut l.sheets {
+                    if let Some(now) = self.book.sheets.iter().find(|s| s.file_id.is_some() && s.file_id == sh.file_id) {
+                        charts_back(sh, now);
+                    }
+                }
                 self.book.sheets = l.sheets;
                 self.book.names_raw = l.names_raw;
                 self.book.pivots = l.pivots;
@@ -1075,7 +1083,10 @@ impl Calc {
                 self.book.lock_structure = on;
                 self.book.lock_key = key;
             }
-            crate::Hikae::Marugoto(i, sh) => self.book.sheets[i] = *sh,
+            crate::Hikae::Marugoto(i, mut sh) => {
+                charts_back(&mut sh, &self.book.sheets[i]);
+                self.book.sheets[i] = *sh;
+            }
             crate::Hikae::Sabun(i, cells, takasa, ph) => {
                 for (p, g) in ph {
                     self.book.sheets[i].ph_set(p, g);
@@ -3850,4 +3861,13 @@ fn sq_contains(sq: &str, p: Pos) -> bool {
     let Some((x, y)) = sq.split_once(':') else { return false };
     let (Some(a), Some(b)) = (Pos::parse(x), Pos::parse(y)) else { return false };
     (a.row.min(b.row)..=a.row.max(b.row)).contains(&p.row) && (a.col.min(b.col)..=a.col.max(b.col)).contains(&p.col)
+}
+
+/// A sheet that Undo or Redo brings back: a chart of the file that is elsewhere now is marked as
+/// moved, so that the next save writes its place (the file may have been saved in between)
+fn charts_back(back: &mut book::Sheet, now: &book::Sheet) {
+    for (c, n) in back.read_charts.iter_mut().zip(&now.read_charts) {
+        c.moved |= n.moved || c.at != n.at || c.off != n.off || c.to != n.to;
+        c.sized |= n.sized || c.size != n.size || c.to != n.to;
+    }
 }

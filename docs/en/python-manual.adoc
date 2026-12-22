@@ -153,7 +153,7 @@ wb.save("out.xlsx")
 ----
 
 * `ws.cell(50, 1)` returns a *reference-only Cell* even where nothing exists yet (value is None; assign and it lands there — the openpyxl feel)
-* `insert_rows` / `delete_rows` / `insert_cols` / `delete_cols` take `amount=`; `merged_cell_ranges` and `freeze_panes` work too
+* `insert_rows` / `delete_rows` / `insert_cols` / `delete_cols` take `amount=`, and the formulas of the other sheets, the names, the charts and the pictures follow the lines; `merged_cell_ranges` and `freeze_panes` work too
 * `ws["A1"]` returns a Cell, as in openpyxl. Read the value with `.value`
 * interop is proven with the original's own eyes: openpyxl reads what we write — *including the computed values* it cannot produce itself
 
