@@ -1148,27 +1148,27 @@ impl Calc {
             // もう一度押せば外れます。選んでいなければ今までどおりセル全体
             "bold" => {
                 if !self.wrap_marks("**", "**") {
-                    self.fmt(|f| f.bold = !f.bold)
+                    self.fmt_toggle(|f| f.bold, |f, on| f.bold = on)
                 }
             }
             "italic" => {
                 if !self.wrap_marks("__", "__") {
-                    self.fmt(|f| f.italic = !f.italic)
+                    self.fmt_toggle(|f| f.italic, |f, on| f.italic = on)
                 }
             }
             // 下線はセルの中の書き方に無い(AsciiDoc に印が無い)ので、
             // いつでもセル全体
-            "underline" => self.fmt(|f| f.underline = !f.underline),
+            "underline" => self.fmt_toggle(|f| f.underline, |f, on| f.underline = on),
             "strikeout" => {
                 if !self.wrap_marks("[.line-through]##", "##") {
-                    self.fmt(|f| f.strike = !f.strike)
+                    self.fmt_toggle(|f| f.strike, |f, on| f.strike = on)
                 }
             }
             // 縦の揃えと折り返し
-            "top" => self.fmt(|f| f.valign = book::VAlign::Top),
-            "middle" => self.fmt(|f| f.valign = book::VAlign::Middle),
+            "top" => self.fmt_toggle(|f| f.valign == book::VAlign::Top, |f, on| f.valign = if on { book::VAlign::Top } else { book::VAlign::Bottom }),
+            "middle" => self.fmt_toggle(|f| f.valign == book::VAlign::Middle, |f, on| f.valign = if on { book::VAlign::Middle } else { book::VAlign::Bottom }),
             "bottom" => self.fmt(|f| f.valign = book::VAlign::Bottom),
-            "wrap" => self.fmt(|f| f.wrap = !f.wrap),
+            "wrap" => self.fmt_toggle(|f| f.wrap, |f, on| f.wrap = on),
             // 文字の大きさの +/−。**一覧の17個を1段ずつ辿る**(±1pt ではない —
             // 本家もそう動く)。半端な値は動く向きの隣の一覧値へ寄り、端では止まる
             "incfont" => self.fmt(|f| {
@@ -1181,9 +1181,9 @@ impl Calc {
                 let pt = ui::combo::step_size(pt, false);
                 f.size_c = Some((pt * 100.0) as u32);
             }),
-            "align-left" => self.fmt(|f| f.align = HAlign::Left),
-            "align-center" => self.fmt(|f| f.align = HAlign::Center),
-            "align-right" => self.fmt(|f| f.align = HAlign::Right),
+            "align-left" => self.fmt_toggle(|f| f.align == HAlign::Left, |f, on| f.align = if on { HAlign::Left } else { HAlign::General }),
+            "align-center" => self.fmt_toggle(|f| f.align == HAlign::Center, |f, on| f.align = if on { HAlign::Center } else { HAlign::General }),
+            "align-right" => self.fmt_toggle(|f| f.align == HAlign::Right, |f, on| f.align = if on { HAlign::Right } else { HAlign::General }),
             // 均等割付(字をセルの幅いっぱいに散らす)。両端揃えと違って
             // 折り返しは要らない — 1行の中で字の間を開ける
             "align-dist" => self.fmt(|f| f.align = HAlign::Distribute),
@@ -1575,6 +1575,10 @@ impl Calc {
             // ウィンドウ枠の固定。カーソルの上と左を留める。もう一度で解く
             // オートフィルタ。範囲に▼を張る/外す(トグル)。**中身は変えない**
             "setfilter" => {
+                // One Undo step brings the filter (and the rows it hid) back
+                self.commit();
+                self.store_filter();
+                self.checkpoint();
                 if self.auto_filter.is_some() {
                     self.auto_filter = None;
                     self.filter_panel = None;
@@ -1612,6 +1616,9 @@ impl Calc {
                     self.status = ui::t!("no_filter_applied").into();
                     return;
                 }
+                self.commit();
+                self.store_filter();
+                self.checkpoint();
                 self.auto_filter = None;
                 self.filter_panel = None;
                 self.sync_filter_hidden();

@@ -610,8 +610,10 @@ impl Calc {
             if si == self.active {
                 let at = self.cursor;
                 let (dr, dc) = (at.row as i64 - a.row as i64, at.col as i64 - a.col as i64);
-                self.checkpoint();
-                let n = self.book.sheets[self.active].move_range(a, b, dr, dc, false);
+                self.checkpoint_book();
+                // Every reference to the cells follows them, in the other sheets too
+                book::retarget_refs(&mut self.book, si, a, b, si, dr, dc);
+                let n = self.book.sheets[self.active].move_range_keep_refs(a, b, dr, dc);
                 self.clip = None;
                 self.clip_cells = None;
                 self.clip_range = None;
@@ -639,7 +641,22 @@ impl Calc {
         // その場合だけ貼り先の書式を据え置く(帳票の枠を壊さない)
         let (n, with_fmt) = match (&self.clip_cells, shift) {
             (Some(cells), Some(_)) => {
-                let cells = cells.clone();
+                let mut cells = cells.clone();
+                let mut shift = shift;
+                if let Some((si, a, b)) = cut_from {
+                    // A cut keeps what the formulas point at: the references follow the cells
+                    // (also those of the other sheets), and the formulas are not shifted
+                    let (dr, dc) = (at.row as i64 - a.row as i64, at.col as i64 - a.col as i64);
+                    book::retarget_refs(&mut self.book, si, a, b, self.active, dr, dc);
+                    cells = (a.row..=b.row)
+                        .map(|r| {
+                            (a.col..=b.col)
+                                .map(|c| self.book.sheets[si].get(Pos::new(r, c)).cloned())
+                                .collect()
+                        })
+                        .collect();
+                    shift = None;
+                }
                 let n = paste_all_cells(&mut self.book.sheets[self.active], at, &cells, shift);
                 // The readings come with the cells (Excel); text from outside has none
                 for (dr, row) in self.clip_ph.clone().into_iter().enumerate() {
@@ -1746,6 +1763,17 @@ impl Calc {
         }
         if !self.input.undo() {
             self.undo_sheet();
+            self.restore_filter();
+        }
+    }
+    /// After an undo or redo: the filter is the one the restored sheet holds (a step may have
+    /// set or removed it), and the rows it hides are worked out again
+    fn restore_filter(&mut self) {
+        let sh = self.sheet();
+        let in_model = sh.filter.is_some() || sh.tables.iter().any(|t| t.filter);
+        if in_model != self.auto_filter.is_some() {
+            self.load_filter();
+        } else {
             self.sync_filter_hidden();
         }
     }
@@ -1759,7 +1787,7 @@ impl Calc {
         }
         if !self.input.redo() {
             self.redo_sheet();
-            self.sync_filter_hidden();
+            self.restore_filter();
         }
     }
     pub(crate) fn a_undo(&mut self, _: &ui::Undo, _: &mut Window, cx: &mut Context<Self>) {
@@ -1873,6 +1901,15 @@ impl Calc {
         // The formula bar shows the cell as it is now (a percent turns 4 into 400%); left as it
         // was, the next commit would write the old text back
         self.sync_input();
+    }
+
+    /// A button that switches a look on or off, as Euro-Office does it: the state of the active
+    /// cell (the first of the selection) decides, and the whole selection gets the opposite of it.
+    /// A selection with mixed cells ends up all alike after one press.
+    pub(crate) fn fmt_toggle(&mut self, get: impl Fn(&CellFormat) -> bool, set: impl Fn(&mut CellFormat, bool)) {
+        let at = self.anchor.unwrap_or(self.cursor);
+        let now = self.sheet().get(at).map(|c| get(&c.fmt)).unwrap_or(false);
+        self.fmt(|f| set(f, !now));
     }
 
     /// 結合の種類を選んだ後の入り口。**値は消さない** — 左上以外の値は

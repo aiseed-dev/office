@@ -125,6 +125,17 @@ impl Sheet {
     ///
     /// 返りは動かしたセルの数。範囲の外へ(負の座標へ)は動かさない。
     pub fn move_range(&mut self, a: Pos, b: Pos, dr: i64, dc: i64, translate: bool) -> usize {
+        self.move_range_impl(a, b, dr, dc, translate, true)
+    }
+
+    /// Like [`Sheet::move_range`], but the formulas are left as they are: the caller has
+    /// already pointed every reference at the new place (`retarget_refs`, which also reaches
+    /// the other sheets and tells a sheet's own references from those of other sheets)
+    pub fn move_range_keep_refs(&mut self, a: Pos, b: Pos, dr: i64, dc: i64) -> usize {
+        self.move_range_impl(a, b, dr, dc, false, false)
+    }
+
+    fn move_range_impl(&mut self, a: Pos, b: Pos, dr: i64, dc: i64, translate: bool, fix_refs: bool) -> usize {
         let (a, b) = (
             Pos::new(a.row.min(b.row), a.col.min(b.col)),
             Pos::new(a.row.max(b.row), a.col.max(b.col)),
@@ -164,7 +175,7 @@ impl Sheet {
         // 2. **外に残った式の参照を追随させる。** 動かした範囲を指していた
         //    参照だけを動かす(中の式は上で扱った)
         let landing: Vec<Pos> = taken.iter().map(|(p, _)| *p).collect();
-        for (p, c) in self.cells.iter_mut() {
+        for (p, c) in self.cells.iter_mut().filter(|_| fix_refs) {
             if landing.contains(p) {
                 continue; // 上書きされる先は下で消える
             }
@@ -397,15 +408,29 @@ impl Sheet {
         if b.row < first {
             return;
         }
-        let mut bands: Vec<Band> = (first..=b.row).map(|r| self.take_row_band(r, a.col, b.col)).collect();
+        // The rows that a filter hides stay where they are (Euro-Office sorts the shown rows only)
+        let rows: Vec<u32> = (first..=b.row).filter(|r| !self.filter_hidden.contains(r)).collect();
+        let mut bands: Vec<Band> = rows.iter().map(|r| self.take_row_band(*r, a.col, b.col)).collect();
         index_bands(&mut bands);
         sort_bands(&mut bands, keys, case_sensitive, phonetic);
         let order: Vec<usize> = bands.iter().map(|b| b.idx).collect();
-        let n = bands.len();
         for (i, band) in bands.into_iter().enumerate() {
-            self.put_row_band(first + i as u32, band);
+            self.put_row_band(rows[i], band);
         }
-        self.remap_bands(first, a.col, b.col, n, true, &order);
+        // The per-cell tables follow their rows
+        let mut to: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        for (i, old) in order.iter().enumerate() {
+            to.insert(rows[*old], rows[i]);
+        }
+        self.remap_cell_tables(|p| {
+            if p.col < a.col || p.col > b.col {
+                return Some(p);
+            }
+            match to.get(&p.row) {
+                Some(n) => Some(Pos::new(*n, p.col)),
+                None => Some(p),
+            }
+        });
     }
 
     /// The same sort turned on its side: the columns move, ordered by the values of the key rows.
@@ -739,7 +764,15 @@ impl Sheet {
         }
         for (i, cells) in keep.into_iter().enumerate() {
             let r = first + i as u32;
-            for (c, cell) in cells {
+            // A row that moves up takes its formulas along like a copy (as a sort does): the
+            // relative references follow the row
+            let dr = i as i64 - kept_rows[i] as i64;
+            for (c, mut cell) in cells {
+                if dr != 0 {
+                    if let Some(f) = &cell.formula {
+                        cell.formula = Some(offset_refs_local(f, dr, 0));
+                    }
+                }
                 self.cells.insert(Pos { row: r, col: c }, cell);
             }
         }

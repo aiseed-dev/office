@@ -13192,6 +13192,111 @@ mod home_fix_tests {
         });
     }
 
+    /// The references to cut cells follow them: from the other sheets, into another sheet, and
+    /// names, charts, conditional formats and data validations of the block
+    #[gpui::test]
+    fn a_cut_carries_the_references_of_other_sheets_along(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.book.sheets.push(book::Sheet::new("Other"));
+            put(this, "A1", "5");
+            put(this, "A2", "6");
+            put(this, "B1", "=SUM(A1:A2)");
+            this.book.sheets[0].names.push(book::DefinedName::new("Pair", "Sheet1!$A$1:$A$2"));
+            // A formula on another sheet that refers to the cells, and to an other cell of its own
+            this.book.sheets[1].set(
+                Pos::parse("A1").unwrap(),
+                book::Cell { formula: Some("Sheet1!A1+Sheet1!B1+A1".into()), ..Default::default() },
+            );
+            book::calc::recalc_all(&mut this.book);
+            let before = saved(this);
+            // Cut A1:A2 and paste at D1 of the same sheet
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.cursor = Pos::parse("A2").unwrap();
+            this.sync_input();
+            this.cut_now(cx);
+            this.anchor = None;
+            this.cursor = Pos::parse("D1").unwrap();
+            this.sync_input();
+            this.paste_now(cx);
+            let f = |this: &Calc, si: usize, a1: &str| this.book.sheets[si].get(Pos::parse(a1).unwrap()).and_then(|c| c.formula.clone());
+            assert_eq!(f(this, 0, "B1").as_deref(), Some("SUM(D1:D2)"));
+            assert_eq!(f(this, 1, "A1").as_deref(), Some("Sheet1!D1+Sheet1!B1+A1"), "{:?}", f(this, 1, "A1"));
+            assert_eq!(this.book.sheets[0].names[0].range, "Sheet1!$D$1:$D$2");
+            this.undo_sheet();
+            assert_eq!(saved(this), before, "one undo does not bring everything back");
+            // Now D1 of the same sheet is out; cut B1 to the other sheet
+            this.anchor = None;
+            this.cursor = Pos::parse("B1").unwrap();
+            this.sync_input();
+            this.cut_now(cx);
+            this.switch_sheet(1);
+            this.cursor = Pos::parse("C3").unwrap();
+            this.sync_input();
+            this.paste_now(cx);
+            assert_eq!(f(this, 1, "C3").as_deref(), Some("SUM(Sheet1!A1:A2)"), "{:?}", f(this, 1, "C3"));
+            assert_eq!(f(this, 1, "A1").as_deref(), Some("Sheet1!A1+Other!C3+A1"), "{:?}", f(this, 1, "A1"));
+            assert_eq!(shown(this, "C3"), "11");
+            this.undo_sheet();
+            assert_eq!(saved(this), before, "one undo does not bring the cut to another sheet back");
+        });
+    }
+
+    /// The filter button and Clear filter are one undo step each
+    #[gpui::test]
+    fn the_filter_button_is_in_the_undo_record(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for (r, v) in ["h", "1", "2", "3"].iter().enumerate() {
+                put(this, &format!("A{}", r + 1), v);
+            }
+            this.cursor = Pos::parse("A2").unwrap();
+            this.sync_input();
+            this.run_cmd("setfilter", cx);
+            assert!(this.auto_filter.is_some());
+            this.undo_now();
+            assert!(this.auto_filter.is_none(), "the filter stayed after Undo");
+            this.redo_now();
+            assert!(this.auto_filter.is_some());
+            this.run_cmd("clear-filter", cx);
+            assert!(this.auto_filter.is_none());
+            this.undo_now();
+            assert!(this.auto_filter.is_some(), "Undo did not bring the filter back");
+        });
+    }
+
+    /// Bold, italic, underline and the like on cells that differ: the active cell (the first of
+    /// the selection) decides, and all the cells get the same
+    #[gpui::test]
+    fn a_look_button_on_mixed_cells_gives_one_result_to_all(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for a1 in ["A1", "A2", "A3"] {
+                put(this, a1, "x");
+            }
+            let bold = |this: &Calc, a1: &str| this.sheet().get(Pos::parse(a1).unwrap()).map_or(false, |c| c.fmt.bold);
+            // A2 is bold, A1 and A3 are not; A1 is the first cell
+            this.cursor = Pos::parse("A2").unwrap();
+            this.sync_input();
+            this.run_cmd("bold", cx);
+            assert!(bold(this, "A2"));
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.cursor = Pos::parse("A3").unwrap();
+            this.sync_input();
+            this.run_cmd("bold", cx);
+            assert!([bold(this, "A1"), bold(this, "A2"), bold(this, "A3")] == [true; 3], "the first cell is plain: all become bold");
+            this.run_cmd("bold", cx);
+            assert!([bold(this, "A1"), bold(this, "A2"), bold(this, "A3")] == [false; 3], "the first cell is bold: all become plain");
+            // Pressing the same alignment twice brings the cell back
+            this.anchor = None;
+            this.cursor = Pos::parse("A1").unwrap();
+            this.sync_input();
+            this.run_cmd("align-center", cx);
+            this.run_cmd("align-center", cx);
+            assert_eq!(this.sheet().get(Pos::parse("A1").unwrap()).unwrap().fmt.align, book::HAlign::General);
+        });
+    }
+
     /// AutoSum as Euro-Office does it: the numbers to the left, the empty last cell of a
     /// selection, the empty cell, and a formula that is being typed
     #[gpui::test]

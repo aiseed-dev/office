@@ -583,3 +583,242 @@ pub fn rename_sheet_refs(book: &mut Book, old: &str, new: &str) -> usize {
     }
     n
 }
+
+/// Cells that a cut moves: the block `a..=b` of sheet `src` goes `dr` rows and `dc` columns
+/// further, into the sheet `dst` (the same sheet for a cut inside a sheet).
+pub struct MoveSpec<'a> {
+    pub src: &'a str,
+    pub a: Pos,
+    pub b: Pos,
+    pub dr: i64,
+    pub dc: i64,
+    pub dst: &'a str,
+}
+
+impl MoveSpec<'_> {
+    fn inside(&self, p: Pos) -> bool {
+        (self.a.row..=self.b.row).contains(&p.row) && (self.a.col..=self.b.col).contains(&p.col)
+    }
+    fn moved(&self, p: Pos) -> Pos {
+        Pos::new((p.row as i64 + self.dr).max(0) as u32, (p.col as i64 + self.dc).max(0) as u32)
+    }
+}
+
+fn quote_sheet(name: &str) -> String {
+    let plain = !name.is_empty()
+        && !name.chars().next().unwrap().is_ascii_digit()
+        && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+    if plain { name.to_string() } else { format!("'{}'", name.replace('\'', "''")) }
+}
+
+/// `[$]LETTERS[$]DIGITS` at `i`, with the end of it (None when it is a function name, a sheet
+/// name or a longer word)
+fn cell_ref_at(ch: &[char], i: usize) -> Option<(Pos, bool, bool, usize)> {
+    let mut j = i;
+    let abs_col = ch.get(j) == Some(&'$');
+    if abs_col {
+        j += 1;
+    }
+    let l0 = j;
+    while j < ch.len() && ch[j].is_ascii_alphabetic() {
+        j += 1;
+    }
+    if j == l0 || j - l0 > 3 {
+        return None;
+    }
+    let abs_row = ch.get(j) == Some(&'$');
+    if abs_row {
+        j += 1;
+    }
+    let d0 = j;
+    while j < ch.len() && ch[j].is_ascii_digit() {
+        j += 1;
+    }
+    if j == d0 {
+        return None;
+    }
+    if let Some(n) = ch.get(j) {
+        if n.is_alphanumeric() || *n == '_' || *n == '.' || *n == '(' || *n == '!' {
+            return None;
+        }
+    }
+    let raw: String = ch[i..j].iter().filter(|c| **c != '$').collect();
+    Some((Pos::parse(&raw)?, abs_col, abs_row, j))
+}
+
+fn put_ref(out: &mut String, p: Pos, abs_col: bool, abs_row: bool) {
+    let a1 = p.a1();
+    let split = a1.find(|c: char| c.is_ascii_digit()).unwrap_or(a1.len());
+    let (c, r) = a1.split_at(split);
+    out.push_str(&format!("{}{c}{}{r}", if abs_col { "$" } else { "" }, if abs_row { "$" } else { "" }));
+}
+
+/// The formula after a cut has moved a block of cells: the references into the block follow
+/// it (a range only when the whole range is in the block), also from other sheets, and also
+/// into another sheet. `own` is the sheet the formula is in; `own_moves` is true when the
+/// formula's own cell is in the block, so that it lives in `spec.dst` afterwards. A reference
+/// that is written without a sheet keeps pointing at the same cell. None: nothing changed.
+pub fn move_refs_in(formula: &str, own: &str, own_moves: bool, spec: &MoveSpec) -> Option<String> {
+    if crate::calc::is_df_formula(formula) {
+        return None;
+    }
+    let own_after = if own_moves { spec.dst } else { own };
+    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    let ch: Vec<char> = formula.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < ch.len() {
+        if ch[i] == '"' {
+            out.push('"');
+            i += 1;
+            while i < ch.len() {
+                out.push(ch[i]);
+                if ch[i] == '"' {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        let word_before = i > 0 && (ch[i - 1].is_alphanumeric() || ch[i - 1] == '_' || ch[i - 1] == '.');
+        if word_before {
+            out.push(ch[i]);
+            i += 1;
+            continue;
+        }
+        // An optional sheet name in front of the reference
+        let mut sheet: Option<String> = None;
+        let mut ref_at = i;
+        if ch[i] == '\'' {
+            let mut j = i + 1;
+            let mut name = String::new();
+            while j < ch.len() {
+                if ch[j] == '\'' {
+                    if ch.get(j + 1) == Some(&'\'') {
+                        name.push('\'');
+                        j += 2;
+                        continue;
+                    }
+                    break;
+                }
+                name.push(ch[j]);
+                j += 1;
+            }
+            if ch.get(j + 1) == Some(&'!') {
+                sheet = Some(name);
+                ref_at = j + 2;
+            } else {
+                out.push(ch[i]);
+                i += 1;
+                continue;
+            }
+        } else if ch[i].is_alphanumeric() || ch[i] == '_' || ch[i] == '$' {
+            let mut j = i;
+            while j < ch.len() && (ch[j].is_alphanumeric() || ch[j] == '_' || ch[j] == '.') {
+                j += 1;
+            }
+            if j > i && ch.get(j) == Some(&'!') {
+                sheet = Some(ch[i..j].iter().collect());
+                ref_at = j + 1;
+            }
+        }
+        let Some((p1, ac1, ar1, e1)) = cell_ref_at(&ch, ref_at) else {
+            if sheet.is_some() {
+                // A sheet name in front of something else (`S!A:A`, `S!Name`): copy it
+                out.extend(&ch[i..ref_at]);
+                i = ref_at;
+            } else {
+                out.push(ch[i]);
+                i += 1;
+            }
+            continue;
+        };
+        let second = if ch.get(e1) == Some(&':') { cell_ref_at(&ch, e1 + 1) } else { None };
+        let end = second.map(|s| s.3).unwrap_or(e1);
+        let ref_sheet = sheet.as_deref().unwrap_or(own);
+        let hits = same(ref_sheet, spec.src);
+        let moved = hits
+            && spec.inside(p1)
+            && second.map(|s| spec.inside(s.0)).unwrap_or(true);
+        // Where the reference points at afterwards, and where the formula is
+        let target = if moved { spec.dst } else { ref_sheet };
+        if !moved && same(own, own_after) {
+            out.extend(&ch[i..end]);
+            i = end;
+            continue;
+        }
+        if sheet.is_some() || !same(target, own_after) {
+            out.push_str(&quote_sheet(target));
+            out.push('!');
+        }
+        let np1 = if moved { spec.moved(p1) } else { p1 };
+        put_ref(&mut out, np1, ac1, ar1);
+        if let Some((p2, ac2, ar2, _)) = second {
+            out.push(':');
+            put_ref(&mut out, if moved { spec.moved(p2) } else { p2 }, ac2, ar2);
+        }
+        i = end;
+    }
+    (out != formula).then_some(out)
+}
+
+/// Cut and paste of the block `a..=b` of sheet `src` to `dr` rows and `dc` columns away in sheet
+/// `dst`: every reference to it follows (the formulas of all sheets, the defined names, the
+/// ranges of charts, conditional formats and data validations that lie in the block). Call it
+/// before the cells are moved. Returns how many formulas changed.
+pub fn retarget_refs(book: &mut Book, src: usize, a: Pos, b: Pos, dst: usize, dr: i64, dc: i64) -> usize {
+    let (a, b) = (Pos::new(a.row.min(b.row), a.col.min(b.col)), Pos::new(a.row.max(b.row), a.col.max(b.col)));
+    let names: Vec<String> = book.sheets.iter().map(|s| s.name.clone()).collect();
+    let (Some(sn), Some(dn)) = (names.get(src), names.get(dst)) else { return 0 };
+    let spec = MoveSpec { src: sn, a, b, dr, dc, dst: dn };
+    let mut n = 0;
+    for (si, s) in book.sheets.iter_mut().enumerate() {
+        let own = names[si].as_str();
+        let hits: Vec<(Pos, String)> = s
+            .cells
+            .iter()
+            .filter_map(|(p, c)| {
+                let own_moves = si == src && spec.inside(*p);
+                c.formula.as_ref().and_then(|f| move_refs_in(f, own, own_moves, &spec)).map(|nf| (*p, nf))
+            })
+            .collect();
+        for (p, nf) in hits {
+            if let Some(c) = s.cells.get_mut(&p) {
+                c.formula = Some(nf);
+                n += 1;
+            }
+        }
+        for d in s.names.iter_mut() {
+            if let Some(nr) = move_refs_in(&d.range, own, false, &spec) {
+                d.range = nr;
+            }
+        }
+        for sh in s.shapes.iter_mut().chain(s.shapes_new.iter_mut()) {
+            if let Some(ch) = sh.chart.as_mut() {
+                for ser in ch.series.iter_mut() {
+                    for d in [&mut ser.title, &mut ser.cat, &mut ser.val, &mut ser.x, &mut ser.size].into_iter().flatten() {
+                        if let Some(nr) = move_refs_in(&d.f, own, false, &spec) {
+                            d.f = nr;
+                        }
+                    }
+                }
+            }
+        }
+        // What lies on the cut sheet and wholly in the block goes with it, when it stays there
+        if si == src && src == dst {
+            let inside = |r: &(Pos, Pos)| spec.inside(r.0) && spec.inside(r.1);
+            for c in s.cond.iter_mut() {
+                if inside(&c.range) {
+                    c.range = (spec.moved(c.range.0), spec.moved(c.range.1));
+                }
+            }
+            for v in s.validations.iter_mut() {
+                if inside(&v.range) {
+                    v.range = (spec.moved(v.range.0), spec.moved(v.range.1));
+                }
+            }
+        }
+    }
+    n
+}

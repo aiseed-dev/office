@@ -831,6 +831,24 @@ mod sort_tests {
     }
 
     #[test]
+    fn rows_that_move_up_after_removing_duplicates_keep_their_formulas_right() {
+        let mut s = table(&[("甲", 100.0), ("甲", 100.0), ("乙", 200.0)], false);
+        // C3 = B3 * 2 sits in the row that moves up to row 2
+        s.cells.insert(Pos::new(2, 2), Cell { formula: Some("B3*2".into()), ..Default::default() });
+        assert_eq!(s.remove_duplicate_rows(false), 1);
+        assert_eq!(s.cells.get(&Pos::new(1, 2)).and_then(|c| c.formula.clone()).as_deref(), Some("B2*2"));
+    }
+
+    #[test]
+    fn a_sort_leaves_the_rows_a_filter_hides_where_they_are() {
+        let mut s = table(&[("丙", 3.0), ("乙", 2.0), ("甲", 1.0), ("丁", 4.0)], false);
+        s.filter_hidden.insert(1);
+        s.sort_by_column(0, true, false);
+        assert_eq!(col0(&s, 1), "乙", "the hidden row moved");
+        assert_eq!([col0(&s, 0), col0(&s, 2), col0(&s, 3)], ["丁", "丙", "甲"].map(String::from));
+    }
+
+    #[test]
     fn the_header_row_is_not_counted_as_duplicate() {
         let mut s = table(&[("品名", 0.0)], true);
         assert_eq!(s.remove_duplicate_rows(true), 0);
