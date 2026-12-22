@@ -154,6 +154,10 @@ pub(crate) fn border_glyph(look: &Look, edges: [bool; 6]) -> gpui::Div {
 impl Writer {
     /// The paragraph the panel shows: the one at the cursor in the body, or the first of the cell
     pub(crate) fn rp_para(&self) -> Option<typeset::Paragraph> {
+        // Typing in a text box of the file: the paragraph of the box at the caret
+        if let Some(p) = self.box_para_at_caret() {
+            return Some(p);
+        }
         match self.target {
             Target::Body => {
                 let (pi, _) = self.cursor_para();

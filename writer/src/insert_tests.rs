@@ -1225,6 +1225,8 @@ fn the_buttons_and_the_pointer_work_in_the_paragraphs_and_cells_of_a_text_box(cx
         this.shape_ed.move_to(at + 2, false);
         assert!(!this.look_pressed("bold"));
         assert!(this.look_pressed("align-center"), "the centred paragraph does not show centred");
+        assert!(this.toggled("align-center"), "the ribbon button does not show centred");
+        assert_eq!(this.rp_para().map(|p| p.align), Some(Align::Center), "the paragraph panel and the rulers show another paragraph");
         // bold on the selected word "plain" only
         this.shape_ed.move_to(at, false);
         this.shape_ed.move_to(at + 5, true);

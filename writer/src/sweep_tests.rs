@@ -383,6 +383,8 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
                     ("insshape", Some("insshape-2")) => {}
                     // The border list opens the lists of the width and of the colour
                     ("sp-borders", Some("sp-bdwidth" | "sp-bdcolour")) => {}
+                    // Inside and Inside Vertical are greyed outside a table: the pick does nothing
+                    ("sp-borders", Some("sp-borders")) if matches!(key.as_str(), "inner" | "innerv") => {}
                     (_, None) => {}
                     (_, Some(n)) => panic!("{what}: the list {n} is open after the pick"),
                 }

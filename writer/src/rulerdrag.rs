@@ -41,17 +41,25 @@ impl Writer {
         let us = self.ui_scale;
         let o = ui::ruler::Options::new(self.ruler_unit, self.zoom / us, us);
         let (_, paper) = self.ruler_page(caret_y_mm);
-        let page = ui::ruler::Page {
+        let mut page = ui::ruler::Page {
             start: self.page_box().left,
             length_mm: paper.width_mm,
             margin_a_mm: self.left_at(caret_y_mm),
             margin_b_mm: self.pg.right_mm,
         };
+        // Typing in a text box: the ruler is the box's text area, as in Euro-Office
+        if let Some((x, w, l, r)) = self.box_ruler() {
+            page = ui::ruler::Page { start: self.page_box().px_x(x), length_mm: w, margin_a_mm: l, margin_b_mm: r };
+        }
         (page, self.ruler_paragraph(), o)
     }
 
     /// A press on the horizontal ruler at the window position (`wx`, `wy`).
     pub(crate) fn ruler_down(&mut self, wx: f32, wy: f32, clicks: usize) {
+        // The ruler shows the text box being typed in; its markers do not change the body
+        if self.box_text && self.shape_text.is_some() {
+            return;
+        }
         let (_, cy, _) = self.caret_xy();
         let (page, para, o) = self.ruler_h(cy);
         let (ox, oy) = self.ruler_org.get();

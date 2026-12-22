@@ -3077,8 +3077,8 @@ impl Writer {
             // Pressed while that part is edited on the page; pressing it again closes the editing
             "edit-header" => self.hf_edit == Some(false),
             "edit-footer" => self.hf_edit == Some(true),
-            "bold" | "italic" | "underline" | "strikeout" | "superscript" | "subscript" | "align-left" | "markers"
-            | "numbering" => self.look_pressed(id),
+            "bold" | "italic" | "underline" | "strikeout" | "superscript" | "subscript" | "align-left" | "align-center"
+            | "align-right" | "align-just" | "align-dist" | "markers" | "numbering" => self.look_pressed(id),
             _ => false,
         }
     }

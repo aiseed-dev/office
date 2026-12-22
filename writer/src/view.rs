@@ -2198,6 +2198,10 @@ impl gpui::Element for InputSink {
                         // A double click on a text box of the file types in it
                         if let Some((paper::BoxKind::Anchor, i)) = w.draw_sel {
                             if w.box_text_begin(i) {
+                                // the caret goes to the letter pressed, in a table cell of the box too
+                                let pb = w.page_box();
+                                let (ax, ay) = (pb.mm_x(f32::from(rel.x)), pb.mm_y(f32::from(rel.y)));
+                                w.shape_text_point(ax, ay, false, false);
                                 w.drag_select = false;
                                 cx.notify();
                                 return;

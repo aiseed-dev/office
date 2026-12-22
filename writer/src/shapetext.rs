@@ -150,6 +150,30 @@ impl Writer {
         self.relayout_keep();
     }
 
+    /// The paragraph of the text box being typed in that the caret stands in (the rulers and the
+    /// paragraph panel show it); `None` when no text box of a file is being typed in
+    pub(crate) fn box_para_at_caret(&self) -> Option<typeset::Paragraph> {
+        if !self.box_text || self.shape_text.is_none() {
+            return None;
+        }
+        let (_, blocks) = self.box_shape()?;
+        let t = self.shape_ed.text();
+        let k = box_paragraph_at(&t[..self.shape_ed.cursor().min(t.len())]);
+        box_paragraphs(&blocks).get(k).map(|p| (*p).clone())
+    }
+
+    /// The text area of the text box being typed in for the horizontal ruler: the box's left edge
+    /// on the roll (mm), its width, and the insets at the left and the right
+    pub(crate) fn box_ruler(&self) -> Option<(f32, f32, f32, f32)> {
+        if !self.box_text {
+            return None;
+        }
+        let g = self.shape_text_geom()?;
+        let look = self.shape_look()?;
+        let (l, r, _, _) = look.text_fmt.ins_mm;
+        Some((g.rect[0], g.rect[2], l, r))
+    }
+
     /// The alignment of the paragraph at the caret
     pub(crate) fn shape_align(&self) -> Option<Align> {
         if self.box_text {
