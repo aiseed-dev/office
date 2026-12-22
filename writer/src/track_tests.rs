@@ -916,3 +916,31 @@ fn line_numbers_are_a_setting_of_the_section(cx: &mut gpui::TestAppContext) {
         assert!(!xml_of(this).contains("lnNumType"));
     });
 }
+
+/// Edits typed a moment ago with recording on are in Final and Original at once (no layout in
+/// between), Simple and Markup go back to editing with the edit still recorded, and the file is
+/// the same in every mode
+#[gpui::test]
+fn the_display_modes_show_what_was_just_typed(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("Before old after."));
+        this.run_cmd("track-changes", cx);
+        edit(this, 7, 10, "new");
+        this.review_set_mode(crate::review::ReviewMode::Original);
+        assert_eq!(this.doc.body_text(), "Before old after.");
+        this.review_set_mode(crate::review::ReviewMode::Final);
+        assert_eq!(this.doc.body_text(), "Before new after.");
+        this.review_set_mode(crate::review::ReviewMode::Simple);
+        assert!(!this.review_locked());
+        assert_eq!(this.doc.body_text(), "Before new after.");
+        edit(this, 0, 0, ">");
+        this.review_set_mode(crate::review::ReviewMode::Final);
+        assert_eq!(this.doc.body_text(), ">Before new after.");
+        this.review_set_mode(crate::review::ReviewMode::Original);
+        assert_eq!(this.doc.body_text(), "Before old after.");
+        this.review_set_mode(crate::review::ReviewMode::Markup);
+        let again = ooxml::write_document_xml(&this.doc_for_save(None));
+        assert!(again.contains("<w:ins ") && again.contains("<w:del "), "{again}");
+    });
+}
