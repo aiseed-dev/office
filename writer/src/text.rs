@@ -434,12 +434,6 @@ impl Writer {
         self.fmt_apply(&|r: &mut typeset::Run| r.size_pt = Some(f(r.pt(base)).clamp(4.0, 400.0)));
     }
 
-    /// 大きさを指定し直す。`None` は指定を外す(文書の既定に従う)—
-    /// 「標準」スタイルは 10.5 を焼き直すのではなく、指定を外す
-    pub(crate) fn size_set(&mut self, v: Option<f32>) {
-        self.fmt_apply(&|r: &mut typeset::Run| r.size_pt = v.map(|x| x.clamp(4.0, 400.0)));
-    }
-
     /// Save as PDF. Choosing where to save runs on another thread (rfd is
     /// synchronous). It merges a CSV (forms, 2026-08-17).
     ///
