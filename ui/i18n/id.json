@@ -571,7 +571,7 @@
  "function_arguments_tab_next": "Argumen fungsi: Tab untuk bidang berikutnya. Klik sel untuk memasukkan referensi. Enter untuk masuk ke rumus",
  "formula_inserted_enter_confirm": "Rumus dimasukkan (Enter untuk konfirmasi / Esc untuk batal)",
  "name_unchanged": "Nama tidak diubah",
- "cannot_sheet_name_up": "\"{}\" tidak bisa dijadikan nama lembar (maks. 31 karakter; : \\ / ? * [ ] tidak diperbolehkan)",
+ "cannot_sheet_name_up": "\"{}\" tidak bisa dijadikan nama lembar (maks. 31 karakter; : \\ / ? * [ ] tidak diperbolehkan; karakter ' tidak boleh menjadi karakter pertama atau terakhir)",
  "already_exists": "\"{}\" sudah ada",
  "renamed_formula_references_updated": "\"{}\" diubah menjadi \"{}\" ({} referensi rumus ikut diperbarui)",
  "renamed_2": "\"{}\" diubah menjadi \"{}\"",

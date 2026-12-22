@@ -571,7 +571,7 @@
  "function_arguments_tab_next": "Argumentos de función: Tab pasa al campo siguiente. Al hacer clic en una celda se inserta la referencia. Enter para insertar en la fórmula",
  "formula_inserted_enter_confirm": "Fórmula insertada (Enter = confirmar / Esc = cancelar)",
  "name_unchanged": "El nombre no se ha cambiado",
- "cannot_sheet_name_up": "\"{}\" no es válido como nombre de hoja (máx. 31 caracteres; : \\ / ? * [ ] no permitidos)",
+ "cannot_sheet_name_up": "\"{}\" no es válido como nombre de hoja (máx. 31 caracteres; : \\ / ? * [ ] no permitidos; el carácter ' no puede ser el primero ni el último)",
  "already_exists": "\"{}\" ya existe",
  "renamed_formula_references_updated": "\"{}\" renombrada como \"{}\" ({} referencias en fórmulas actualizadas)",
  "renamed_2": "\"{}\" renombrada como \"{}\"",

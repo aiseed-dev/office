@@ -571,7 +571,7 @@
  "function_arguments_tab_next": "Arguments de la fonction : Tab pour le champ suivant. Un clic sur une cellule insère la référence. Enter pour valider dans la formule",
  "formula_inserted_enter_confirm": "Formule insérée (Enter = valider / Esc = annuler)",
  "name_unchanged": "Nom inchangé",
- "cannot_sheet_name_up": "\"{}\" n'est pas un nom de feuille valide (max. 31 caractères ; : \\ / ? * [ ] interdits)",
+ "cannot_sheet_name_up": "\"{}\" n'est pas un nom de feuille valide (max. 31 caractères ; : \\ / ? * [ ] interdits ; le caractère ' ne peut être ni le premier ni le dernier)",
  "already_exists": "\"{}\" existe déjà",
  "renamed_formula_references_updated": "\"{}\" renommée en \"{}\" ({} références de formules mises à jour)",
  "renamed_2": "\"{}\" renommée en \"{}\"",

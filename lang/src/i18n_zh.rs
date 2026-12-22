@@ -573,7 +573,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("function_arguments_tab_next", "函数参数:按 Tab 转到下一栏。点击单元格即可输入引用。按 Enter 输入到公式"),
     ("formula_inserted_enter_confirm", "已输入公式(Enter 确认 / Esc 取消)"),
     ("name_unchanged", "未更改名称"),
-    ("cannot_sheet_name_up", "“{}”不能用作工作表名称(最多 31 个字符,不能使用 : \\ / ? * [ ])"),
+    ("cannot_sheet_name_up", "“{}”不能用作工作表名称(最多 31 个字符,不能使用 : \\ / ? * [ ];' 不能作为第一个或最后一个字符)"),
     ("already_exists", "“{}”已存在"),
     ("renamed_formula_references_updated", "已将“{}”改为“{}”(公式中的 {} 处引用也已同步更新)"),
     ("renamed_2", "已将“{}”改为“{}”"),

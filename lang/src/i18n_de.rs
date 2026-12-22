@@ -573,7 +573,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("function_arguments_tab_next", "Funktionsargumente: Tab = nächstes Feld. Klick auf eine Zelle fügt den Bezug ein. Enter = in die Formel übernehmen"),
     ("formula_inserted_enter_confirm", "Formel eingefügt (Enter = übernehmen / Esc = abbrechen)"),
     ("name_unchanged", "Name nicht geändert"),
-    ("cannot_sheet_name_up", "„{}“ ist als Blattname nicht zulässig (max. 31 Zeichen; : \\ / ? * [ ] nicht erlaubt)"),
+    ("cannot_sheet_name_up", "„{}“ ist als Blattname nicht zulässig (max. 31 Zeichen; : \\ / ? * [ ] nicht erlaubt; ' darf nicht das erste oder letzte Zeichen sein)"),
     ("already_exists", "„{}“ ist bereits vorhanden"),
     ("renamed_formula_references_updated", "„{}“ in „{}“ umbenannt ({} Formelbezüge angepasst)"),
     ("renamed_2", "„{}“ in „{}“ umbenannt"),

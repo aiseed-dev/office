@@ -573,7 +573,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("function_arguments_tab_next", "Function arguments: Tab for the next field. Click a cell to insert a reference. Enter to build the formula"),
     ("formula_inserted_enter_confirm", "Formula inserted (Enter to confirm / Esc to cancel)"),
     ("name_unchanged", "Name unchanged"),
-    ("cannot_sheet_name_up", "\"{}\" cannot be a sheet name (up to 31 chars; : \\ / ? * [ ] not allowed)"),
+    ("cannot_sheet_name_up", "\"{}\" cannot be a sheet name (up to 31 chars; : \\ / ? * [ ] not allowed; ' cannot be the first or last character)"),
     ("already_exists", "\"{}\" already exists"),
     ("renamed_formula_references_updated", "Renamed \"{}\" to \"{}\" ({} formula references updated)"),
     ("renamed_2", "Renamed \"{}\" to \"{}\""),

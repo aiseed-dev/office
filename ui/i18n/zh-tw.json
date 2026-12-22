@@ -571,7 +571,7 @@
  "function_arguments_tab_next": "函數引數:按 Tab 移至下一欄。按一下儲存格即可輸入參照。按 Enter 輸入到公式",
  "formula_inserted_enter_confirm": "已輸入公式(Enter 確定 / Esc 取消)",
  "name_unchanged": "未變更名稱",
- "cannot_sheet_name_up": "「{}」不能作為工作表名稱(最多 31 個字元,不能使用 : \\ / ? * [ ])",
+ "cannot_sheet_name_up": "「{}」不能作為工作表名稱(最多 31 個字元,不能使用 : \\ / ? * [ ];' 不能作為第一個或最後一個字元)",
  "already_exists": "「{}」已存在",
  "renamed_formula_references_updated": "已將「{}」改為「{}」(公式中的 {} 處參照也已一併更新)",
  "renamed_2": "已將「{}」改為「{}」",

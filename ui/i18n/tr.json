@@ -571,7 +571,7 @@
  "function_arguments_tab_next": "İşlev bağımsız değişkenleri: Tab ile sonraki alana geçin. Bir hücreye tıklayınca başvuru eklenir. Enter ile formüle",
  "formula_inserted_enter_confirm": "Formül girildi (Enter = onayla / Esc = iptal)",
  "name_unchanged": "Ad değiştirilmedi",
- "cannot_sheet_name_up": "\"{}\" sayfa adı olamaz (en çok 31 karakter; : \\ / ? * [ ] kullanılamaz)",
+ "cannot_sheet_name_up": "\"{}\" sayfa adı olamaz (en çok 31 karakter; : \\ / ? * [ ] kullanılamaz; ' karakteri ilk veya son karakter olamaz)",
  "already_exists": "\"{}\" zaten var",
  "renamed_formula_references_updated": "\"{}\" adı \"{}\" olarak değiştirildi (formüllerdeki {} başvuru da güncellendi)",
  "renamed_2": "\"{}\" adı \"{}\" olarak değiştirildi",

@@ -571,7 +571,7 @@
  "function_arguments_tab_next": "関数の引数: Tab で次の欄。セルをクリックすると参照が入ります。Enter で式に",
  "formula_inserted_enter_confirm": "式を入れました(Enter で確定 / Esc で取消)",
  "name_unchanged": "名前は変えませんでした",
- "cannot_sheet_name_up": "「{}」はシート名にできません(31字まで。: \\ / ? * [ ] は不可)",
+ "cannot_sheet_name_up": "「{}」はシート名にできません(31字まで。: \\ / ? * [ ] は不可。' は先頭と末尾に使えません)",
  "already_exists": "「{}」は既にあります",
  "renamed_formula_references_updated": "「{}」を「{}」にしました(式の参照 {} 箇所も追随)",
  "renamed_2": "「{}」を「{}」にしました",

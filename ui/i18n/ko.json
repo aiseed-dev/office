@@ -571,7 +571,7 @@
  "function_arguments_tab_next": "함수 인수: Tab으로 다음 입력란. 셀을 클릭하면 참조가 입력됩니다. Enter로 수식에 입력",
  "formula_inserted_enter_confirm": "수식을 입력했습니다 (Enter로 확정 / Esc로 취소)",
  "name_unchanged": "이름을 바꾸지 않았습니다",
- "cannot_sheet_name_up": "'{}'은(는) 시트 이름으로 사용할 수 없습니다 (31자까지, : \\ / ? * [ ] 사용 불가)",
+ "cannot_sheet_name_up": "'{}'은(는) 시트 이름으로 사용할 수 없습니다 (31자까지, : \\ / ? * [ ] 사용 불가, ' 는 처음과 끝에 사용할 수 없음)",
  "already_exists": "'{}'은(는) 이미 있습니다",
  "renamed_formula_references_updated": "'{}'을(를) '{}'(으)로 바꿨습니다 (수식 참조 {}곳도 함께 변경)",
  "renamed_2": "'{}'을(를) '{}'(으)로 바꿨습니다",

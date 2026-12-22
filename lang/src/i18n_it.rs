@@ -573,7 +573,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("function_arguments_tab_next", "Argomenti della funzione: Tab passa al campo successivo. Un clic su una cella inserisce il riferimento. Enter per inserire nella formula"),
     ("formula_inserted_enter_confirm", "Formula inserita (Enter = conferma / Esc = annulla)"),
     ("name_unchanged", "Nome non modificato"),
-    ("cannot_sheet_name_up", "\"{}\" non è un nome di foglio valido (max 31 caratteri; : \\ / ? * [ ] non ammessi)"),
+    ("cannot_sheet_name_up", "\"{}\" non è un nome di foglio valido (max 31 caratteri; : \\ / ? * [ ] non ammessi; il carattere ' non può essere il primo né l'ultimo)"),
     ("already_exists", "\"{}\" esiste già"),
     ("renamed_formula_references_updated", "\"{}\" rinominato in \"{}\" ({} riferimenti nelle formule aggiornati)"),
     ("renamed_2", "\"{}\" rinominato in \"{}\""),
