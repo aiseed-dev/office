@@ -1494,7 +1494,14 @@ impl HasEditor for Writer {
             let edited = hf.clone();
             *self.hf_moto.hf_part_mut(key, part, footer) = edited;
             self.dirty = true;
-            self.refresh_hf();
+            if self.page_src.is_some() {
+                // The page pictures, the PDF and the print are made from the copy the layout
+                // keeps, faces of the letters included: without a layout the typed letters
+                // showed nowhere
+                self.lay();
+            } else {
+                self.refresh_hf();
+            }
             return;
         }
         if self.bm_open {

@@ -797,3 +797,35 @@ fn the_ribbon_stays_usable_while_the_chat_is_open(cx: &mut gpui::TestAppContext)
         assert!(!this.chat_open);
     });
 }
+
+/// Letters typed into the header or the footer of a docx stand on the page pictures, which are
+/// drawn from the copy the layout keeps (they are what the screen shows, and the PDF)
+#[gpui::test]
+fn typing_in_the_header_reaches_the_pages_that_are_drawn(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-nohead-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("a.docx");
+    let mut buf = Vec::new();
+    ooxml::write(&Document::plain("one line\nanother line"), std::io::Cursor::new(&mut buf)).unwrap();
+    std::fs::write(&path, &buf).unwrap();
+    with(&win, &w, cx, |this, window, cx| {
+        this.open(path.clone());
+        for (footer, text) in [(false, "HEAD"), (true, "足")] {
+            this.open_hf(footer);
+            let gen = this.layout_gen;
+            for c in text.chars() {
+                this.replace_text_in_range(None, &c.to_string(), window, cx);
+            }
+            assert_ne!(this.layout_gen, gen, "the page pictures are made again");
+            let src = this.page_src.as_ref().expect("a docx is drawn as pages");
+            let part = if footer { &src.doc.footer } else { &src.doc.header };
+            assert_eq!(typeset::paras_text(&part.paragraphs), text);
+            let lines = if footer { &this.footer_lines } else { &this.header_lines };
+            let drawn: String = lines.iter().flatten().flat_map(|l| l.cells.iter().map(|c| c.ch)).collect();
+            assert_eq!(drawn, text);
+        }
+        assert_eq!(this.doc.body_text(), "one line\nanother line");
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}
