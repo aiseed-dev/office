@@ -157,3 +157,44 @@ fn replace_all_with_track_changes_records_every_text(cx: &mut gpui::TestAppConte
         }
     });
 }
+
+/// The keys of the search box stay in it while a match in a text box is selected
+#[gpui::test]
+fn the_search_box_keeps_its_keys_with_a_text_box_selected(cx: &mut gpui::TestAppContext) {
+    let w = open(cx);
+    let vis = cx.add_window(|_, _| Blank);
+    let _ = vis.update(cx, |_, window, cx| {
+        w.update(cx, |this, cx| {
+            this.find_focus = true;
+            this.shape_text = Some(0);
+            this.shape_ed = Editor::new("box key text");
+            this.enter(&ui::Enter, window, cx);
+            assert_eq!(this.find_ed.text(), "key", "Enter goes to the next match");
+            assert!(this.shape_text.is_none(), "and leaves the text box");
+        })
+    });
+}
+
+/// Backspace and Delete in the search box change its text, not what is selected in the document
+#[gpui::test]
+fn deleting_in_the_search_box_leaves_the_document(cx: &mut gpui::TestAppContext) {
+    let w = open(cx);
+    let vis = cx.add_window(|_, _| Blank);
+    let _ = vis.update(cx, |_, window, cx| {
+        w.update(cx, |this, cx| {
+            let before = this.doc.body_text();
+            this.select_all_doc();
+            this.find_focus = true;
+            let n = this.find_ed.text().len();
+            this.find_ed.move_to(n, false);
+            this.backspace(&ui::Backspace, window, cx);
+            assert_eq!(this.find_ed.text(), "ke");
+            this.select_all_doc();
+            this.find_ed.move_to(0, false);
+            this.delete(&ui::Delete, window, cx);
+            assert_eq!(this.find_ed.text(), "e");
+            assert_eq!(this.doc.body_text(), before, "the document is as it was");
+            assert_eq!(this.doc.tables().count(), 1);
+        })
+    });
+}

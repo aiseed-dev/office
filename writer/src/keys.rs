@@ -804,7 +804,7 @@ impl Writer {
             cx.notify();
             return;
         }
-        if self.macro_dlg.is_some() {
+        if self.keys_go_to_box() {
             self.editor().backspace();
             self.on_edited();
             cx.notify();
@@ -863,7 +863,7 @@ impl Writer {
             cx.notify();
             return;
         }
-        if self.macro_dlg.is_some() {
+        if self.keys_go_to_box() {
             self.editor().delete();
             self.on_edited();
             cx.notify();
@@ -1795,6 +1795,11 @@ impl Writer {
     pub(crate) fn keys_go_to_shape(&self) -> bool {
         self.shape_text.is_some() && std::ptr::eq(self.editor_ref(), &self.shape_ed)
     }
+    /// Whether the keys go to a box of a panel or a dialog (the search box, a number of the right
+    /// panel). What is selected in the document (a picture, a shape, text) is not theirs then
+    pub(crate) fn keys_go_to_box(&self) -> bool {
+        !self.keys_go_to_body() && !self.keys_go_to_shape() && !std::ptr::eq(self.editor_ref(), &self.hf_ed)
+    }
     /// 打鍵がいま本文(またはセル)に入るか。パネルの欄が開いていれば偽
     pub(crate) fn keys_go_to_body(&self) -> bool {
         std::ptr::eq(self.editor_ref(), &self.ed)
@@ -1825,7 +1830,7 @@ impl Writer {
             return;
         }
         // Typing in a shape: Enter is a new line of its text; Enter on a selected shape starts it
-        if self.shape_text.is_some() {
+        if self.keys_go_to_shape() {
             self.checkpoint(true);
             self.editor().insert("\n");
             self.on_edited();
@@ -1978,12 +1983,13 @@ impl Writer {
     }
     /// Ctrl+C and the Copy item (the part that needs no window)
     pub(crate) fn copy_now(&mut self, cx: &mut Context<Self>) {
-        if self.copy_picked_picture(cx) {
+        let in_box = self.keys_go_to_box();
+        if !in_box && self.copy_picked_picture(cx) {
             cx.notify();
             return;
         }
         // A selection across the body and table cells copies its own text
-        if self.hirosa.is_some() {
+        if !in_box && self.hirosa.is_some() {
             let s = self.hirosa_text();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
             self.remember_copied();
@@ -2008,7 +2014,8 @@ impl Writer {
     }
     /// Ctrl+X and the Cut item: the selection goes to the clipboard and away, in one step of undo
     pub(crate) fn cut_now(&mut self, cx: &mut Context<Self>) {
-        if self.copy_picked_picture(cx) {
+        let in_box = self.keys_go_to_box();
+        if !in_box && self.copy_picked_picture(cx) {
             self.acted = false;
             self.drawing_delete_selected();
             self.status = ui::t!("cut_selection").into();
@@ -2018,7 +2025,7 @@ impl Writer {
         // A selection across texts: its text to the clipboard, then away
         let all = self.all_selected();
         self.take_para_mark();
-        if self.hirosa.is_some() {
+        if !in_box && self.hirosa.is_some() {
             let s = self.hirosa_text();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
             self.remember_copied();

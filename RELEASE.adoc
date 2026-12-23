@@ -3,6 +3,8 @@
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 These changes are in the source and come out in the next version.
+
+* Writer: Backspace, Delete, Copy and Cut in the search box and the other boxes of the panels work on the text of the box only (before, with a picture or text over a table selected in the document, they worked on that).
 * Writer: a comment whose text is all deleted is deleted with it (before, it moved onto the whole paragraph).
 * Writer: a content control put over a selection with a link, a bookmark or a comment is saved as one control, and the bookmark and the comment keep their text (before, it was cut into several controls).
 * docx: a floating picture, text box or shape stays at its place in the paragraph when the paragraph is edited and saved (before, it moved to the start of the paragraph).

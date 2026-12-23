@@ -2160,12 +2160,13 @@ pub fn run() {
                     })
                     .detach();
                 });
-                // WM からの「閉じる」(Alt+F4 等)も同じ確認を通す。
-                // 書きかけがあれば「まだ閉じない」と答え、確認は別のスレッドで出す
+                // Closing from the window manager (Alt+F4) asks as Quit does. With unsaved changes,
+                // a document without a name included, the window stays and the question is shown;
+                // `request_quit` itself closes a new document that is still empty
                 let v = view.clone();
                 window.on_window_should_close(cx, move |_, cx| {
                     let quit_now = v.update(cx, |this, cx| {
-                        if this.dirty && this.path.is_some() {
+                        if this.dirty {
                             this.request_quit(cx);
                             false
                         } else {
