@@ -327,8 +327,9 @@ pub fn take(role: &str, sheet_name: &str, rows: &[Vec<String>], s: &mut Sheet) {
                         _ => book::ColumnValues::Text(Vec::new()),
                     };
                     let mut spec = book::ColumnSpec::new(g(r, 0), values);
-                    if !g(r, 2).is_empty() {
-                        spec.fmt.number_format = Some(g(r, 2).to_string());
+                    // As written: its spaces are part of it
+                    if let Some(f) = r.get(2).filter(|f| !f.is_empty()) {
+                        spec.fmt.number_format = Some(f.clone());
                     }
                     spec
                 })

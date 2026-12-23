@@ -1,3 +1,11 @@
+= The next aiseed office (not released yet)
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+These changes are in the source and come out in the next version.
+
+* `.sheet.adoc` and its format file: a number format keeps the space at its end (`#,##0_ `), and formats and cell text with runs of `#` (`####-####`) are read back as they were. They are written as an AsciiDoc passthrough (`++…++`) where a backslash cannot keep them.
+
 = aiseed office 0.1.0-alpha.20 and officework 0.19.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]

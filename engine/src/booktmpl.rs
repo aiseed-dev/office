@@ -696,7 +696,9 @@ pub fn write(t: &BookTheme) -> String {
     if let Some(px) = t.digit_px {
         d.attrs.push((DIGIT_PX_ATTR.to_string(), numbers(px)));
     }
-    crate::adoc::write(&d)
+    // As the cells of a workbook: a space at the end is part of a value (a number format
+    // such as `#,##0_ `)
+    crate::adoc::write_sheets(&d)
 }
 
 fn cell(s: &str) -> Cellbox {
@@ -740,7 +742,13 @@ fn read_style(t: &mut BookTheme, rows: &[Vec<String>]) {
         if name.is_empty() {
             continue;
         }
-        let item = (pick(row, 1).to_string(), pick(row, 2).to_string());
+        // A number format is taken as written: its spaces are part of it
+        let value = if style::is_number_format(pick(row, 1)) {
+            row.get(2).cloned().unwrap_or_default()
+        } else {
+            pick(row, 2).to_string()
+        };
+        let item = (pick(row, 1).to_string(), value);
         match by_name.iter_mut().find(|(n, _)| n == name) {
             Some((_, v)) => v.push(item),
             None => by_name.push((name.to_string(), vec![item])),

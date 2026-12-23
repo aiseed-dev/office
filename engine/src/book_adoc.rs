@@ -699,6 +699,40 @@ mod tests {
     }
 
     /// The old escaped form reads as characters, as before
+    /// A number format is kept to the last character: the space at its end and runs of `#`,
+    /// which AsciiDoc reads as a highlight mark
+    #[test]
+    fn number_formats_and_marks_in_text_survive_the_look_and_the_cells() {
+        let formats = [
+            "#,##0_ ",
+            "@\\ \\ ",
+            " 0 ",
+            "[<=99999999]####\\-####;\\(00\\)\\ ####\\-####",
+            "[<=9999999]###\\-####;\\(###\\)\\ ###\\-####",
+        ];
+        let texts = ["####\\-####;\\(00\\)\\ ####", "##a## b ##", "[x]##y## ++z++"];
+        let mut b = book::Book::new();
+        for (r, f) in formats.iter().enumerate() {
+            let mut c = book::Cell::input("1");
+            c.fmt.number_format = Some(f.to_string());
+            b.sheets[0].set(book::Pos::new(r as u32, 0), c);
+        }
+        for (r, t) in texts.iter().enumerate() {
+            b.sheets[0].set(book::Pos::new(r as u32, 1), book::Cell::input(t));
+        }
+        let look = crate::booktmpl::write(&crate::booktmpl::from_book(&b));
+        let (mut back, _) = super::parse(&super::write(&b)).unwrap();
+        crate::booktmpl::apply(&crate::booktmpl::parse(&look).unwrap(), &mut back);
+        for (r, f) in formats.iter().enumerate() {
+            let c = back.sheets[0].get(book::Pos::new(r as u32, 0)).unwrap();
+            assert_eq!(c.fmt.number_format.as_deref(), Some(*f), "{look}");
+        }
+        for (r, t) in texts.iter().enumerate() {
+            let c = back.sheets[0].get(book::Pos::new(r as u32, 1)).unwrap();
+            assert_eq!(c.value.display(), *t, "{}", super::write(&b));
+        }
+    }
+
     #[test]
     fn the_old_escaped_form_reads_as_characters() {
         let src = "= 台帳\n\n.Sheet1\n|===\n|abcd*\\*ef** |b\n|===\n";

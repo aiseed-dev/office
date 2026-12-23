@@ -112,6 +112,11 @@ fn item_sym(label: &str) -> Option<&'static str> {
     FIELDS.iter().find(|(_, sym)| words::is(sym, label)).map(|(k, _)| *k)
 }
 
+/// Whether the label of an item is the one of the number format
+pub(super) fn is_number_format(label: &str) -> bool {
+    item_sym(label) == Some("number_format")
+}
+
 /// 1つの書式を (項目, 値) の並びにする。**既定のままの欄は出しません。**
 pub fn to_rows(f: &CellFormat) -> Vec<(String, String)> {
     let d = CellFormat::default();

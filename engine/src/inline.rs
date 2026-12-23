@@ -1376,6 +1376,20 @@ pub(crate) fn settle(line: &str, intended: &[Run]) -> String {
     if cur != bare && lost(&cur) > lost(&bare) {
         cur = bare;
     }
+    // Text with no formatting that `\` cannot write (`####-####`) goes into a passthrough of
+    // AsciiDoc, which keeps the characters as they are
+    if score(&cur) != 0 && intended.iter().all(|r| r.fmt == CharFormat::default()) {
+        let text: String = intended.iter().map(|r| r.text.as_str()).collect();
+        for mark in ["++", "$$"] {
+            if text.contains(mark) || text.contains('\n') {
+                continue;
+            }
+            let pass: Vec<char> = format!("{mark}{text}{mark}").chars().collect();
+            if score(&pass) == 0 {
+                return pass.into_iter().collect();
+            }
+        }
+    }
     cur.into_iter().collect()
 }
 
