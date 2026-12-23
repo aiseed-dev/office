@@ -4303,3 +4303,97 @@ mod date_overflow_tests {
         assert_eq!(ev("=DATEVALUE(\"2026/13/45\")"), "#VALUE!");
     }
 }
+
+#[cfg(test)]
+mod table_reference_tests {
+    use super::*;
+    use crate::{Cell, TableDef};
+
+    /// A table T in B2:D5 (heads "x", " ", "y z"; data 3 rows) and formulas in column F
+    fn ev(formula: &str) -> String {
+        let mut s = Sheet::new("S");
+        for (a1, v) in [
+            ("B2", "x"), ("C2", " "), ("D2", "y z"),
+            ("B3", "1"), ("C3", "2"), ("D3", "3"),
+            ("B4", "4"), ("C4", "5"), ("D4", "6"),
+            ("B5", "7"), ("C5", "8"), ("D5", "9"),
+        ] {
+            s.set(Pos::parse(a1).unwrap(), Cell::input(v));
+        }
+        s.tables.push(TableDef { name: "T".into(), a: Pos::parse("B2").unwrap(), b: Pos::parse("D5").unwrap(), header: true, ..Default::default() });
+        s.set(Pos::parse("F4").unwrap(), Cell::input(formula));
+        recalc(&mut s);
+        s.get(Pos::parse("F4").unwrap()).unwrap().value.display()
+    }
+
+    /// ECMA-376 18.17.2.7, 18.17.2.2 (the range operator)
+    #[test]
+    fn the_forms_excel_writes() {
+        for (f, want) in [
+            // `T[]` is the data of the table
+            ("=SUM(T[])", "45"),
+            ("=VLOOKUP(4,T[],3,0)", "6"),
+            ("=INDEX(T[],2,2)", "5"),
+            ("=SUM(T[[#This Row],[x]:[ ]])", "9"),
+            ("=SUM(T[[#This Row],[ ]])", "5"),
+            ("=ROW(T[[#Headers],[x]])", "2"),
+            ("=ROW()-ROW(T[[#Headers],[x]])", "2"),
+            ("=COLUMN(T[y z])", "4"),
+            ("=ROW(T[[#This Row],[x]])", "4"),
+            ("=ROWS(T[#All])", "4"),
+            ("=ROW(T[#Data])", "3"),
+            ("=COUNTA(T[#All])", "11"), // the blank heading is not counted
+            // a range between a reference and the answer of INDEX or OFFSET
+            ("=SUM(B3:INDEX(B3:B5,2))", "5"),
+            ("=SUM(INDEX(B3:B5,2):B5)", "11"),
+            ("=SUM(T[[#This Row],[x]]:INDEX(T[],ROW()-ROW(T[[#Headers],[x]]),3))", "15"),
+            ("=AVERAGE(T[[#Headers],[x]]:INDEX(T[#Headers],1,2),10)", "10"),
+            ("=SUM(B3:OFFSET(B3,1,1))", "12"),
+            ("=ROWS(B3:INDEX(B3:D5,3,0))", "3"),
+        ] {
+            assert_eq!(ev(f), want, "{f}");
+        }
+    }
+
+    /// A `#` written with its escape is part of a heading (18.17.2.7)
+    #[test]
+    fn a_heading_that_begins_with_a_number_sign() {
+        let mut s = Sheet::new("S");
+        for (a1, v) in [("A1", "#"), ("B1", "# left"), ("A2", "1"), ("B2", "2")] {
+            s.set(Pos::parse(a1).unwrap(), Cell::input(v));
+        }
+        s.tables.push(TableDef { name: "T".into(), a: Pos::parse("A1").unwrap(), b: Pos::parse("B2").unwrap(), header: true, ..Default::default() });
+        for (at, f) in [("C2", "=T[[#This Row],['#]]+T[['# left]]"), ("D2", "=SUM(T['#])+SUM(T[[#Data],['#]:['# left]])")] {
+            s.set(Pos::parse(at).unwrap(), Cell::input(f));
+        }
+        recalc(&mut s);
+        assert_eq!(s.value(Pos::parse("C2").unwrap()).display(), "3");
+        assert_eq!(s.value(Pos::parse("D2").unwrap()).display(), "4");
+    }
+
+    #[test]
+    fn a_heading_with_a_line_break_written_with_a_carriage_return() {
+        let mut s = Sheet::new("S");
+        s.set(Pos::new(0, 0), Cell { value: Value::Text("a\nb".into()), ..Default::default() });
+        s.set(Pos::new(1, 0), Cell::input("5"));
+        s.tables.push(TableDef { name: "T".into(), a: Pos::new(0, 0), b: Pos::new(1, 0), header: true, ..Default::default() });
+        s.set(Pos::new(1, 2), Cell { formula: Some("T[[#This Row],[a\r\nb]]+1".into()), ..Default::default() });
+        recalc(&mut s);
+        assert_eq!(s.value(Pos::new(1, 2)).display(), "6");
+    }
+
+    /// An argument left out between commas is an empty value
+    #[test]
+    fn arguments_left_out() {
+        for (f, want) in [
+            ("=INDEX(B3:D3,,2)", "2"),
+            ("=SUM(INDEX(B3:D5,,1))", "12"),
+            ("=SUM(OFFSET(B3,1,,2))", "11"),
+            ("=SUM(OFFSET(B3,,1,,2))", "5"),
+            ("=IF(1,,2)", "0"),
+            ("=SUM(1,,2)", "3"),
+        ] {
+            assert_eq!(ev(f), want, "{f}");
+        }
+    }
+}

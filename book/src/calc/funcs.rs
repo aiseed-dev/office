@@ -189,6 +189,12 @@ impl AP<'_, '_> {
     }
 
     pub(super) fn atom(&mut self) -> Result<AVal, String> {
+        if self.p.at_range() || self.p.at_whole_index() {
+            return Ok(match self.p.place_values()? {
+                Ok((cols, vals)) => AVal::Arr(vals.chunks(cols.max(1)).map(|r| r.to_vec()).collect()),
+                Err(e) => AVal::One(e),
+            });
+        }
         match self.p.peek().cloned() {
             // 配列数式の中では、範囲は並びそのもの
             Some(Tok::Range(a, z)) => {
@@ -1946,6 +1952,13 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             if rows == 1 && args.get(2).is_none() {
                 c = r;
                 r = 1;
+            }
+            // 0 or nothing takes the whole row or column, which is one cell where there is one
+            if r == 0 && rows == 1 {
+                r = 1;
+            }
+            if c == 0 && cols == 1 {
+                c = 1;
             }
             if r == 0 || c == 0 {
                 return Ok(Value::Error("#VALUE!".into()));

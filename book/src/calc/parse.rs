@@ -133,6 +133,7 @@ pub(super) const TBL_THIS_ROW: u8 = 8;
 
 /// One `[…]` item of a structured reference, from `b[i] == '['`: its text with the escapes
 /// (`'` before `[`, `]`, `#` or `'`) taken off, and the position after the `]`.
+/// The text between `[` and `]` with its escapes read, and the position after it
 fn table_item(b: &[char], i: usize) -> Option<(String, usize)> {
     if b.get(i) != Some(&'[') {
         return None;
@@ -165,10 +166,16 @@ fn find_column(
     head: impl Fn(u32) -> String,
     name: &str,
 ) -> Option<u32> {
+    // A line break in a heading may be written with its carriage return in one place and
+    // without it in the other
+    let (head, name) = (|c| head(c).replace('\r', ""), name.replace('\r', ""));
     cols.clone()
         .find(|c| head(*c) == name)
         .or_else(|| cols.into_iter().find(|c| head(*c).trim() == name.trim()))
 }
+
+/// The cells of a reference: the sheet when it is not the formula's own, and two corners
+pub(super) type Place = (Option<String>, Pos, Pos);
 
 /// The rows a `#…` item names, as a `TBL_*` mask
 fn table_keyword(item: &str) -> Option<u8> {
@@ -208,24 +215,25 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
         let mut rows = 0u8;
         let mut cols: Vec<String> = Vec::new();
         loop {
+            let escaped = b.get(k + 1) == Some(&'\'');
             let (item, next) = table_item(b, k)?;
             k = next;
-            if let Some(m) = table_keyword(&item) {
+            if let Some(m) = table_keyword(&item).filter(|_| !escaped) {
                 if !cols.is_empty() {
                     return None;
                 }
                 rows |= m;
             } else {
                 // The text inside the brackets is the column name as it is, spaces included
-                if item.trim().is_empty() || item.trim().starts_with('#') || cols.len() >= 2 {
+                if item.is_empty() || (!escaped && item.trim().starts_with('#')) || cols.len() >= 2 {
                     return None;
                 }
                 cols.push(item);
                 if b.get(k) == Some(&':') {
+                    let escaped = b.get(k + 2) == Some(&'\'');
                     let (second, next) = table_item(b, k + 1)?;
-                    if second.trim().is_empty()
-                        || second.trim().starts_with('#')
-                        || table_keyword(&second).is_some()
+                    if second.is_empty()
+                        || (!escaped && second.trim().starts_with('#'))
                     {
                         return None;
                     }
@@ -270,8 +278,9 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
     }
     // `Tbl[@[col name]]`: this row, with the column in brackets
     if b.get(open + 1) == Some(&'@') && b.get(open + 2) == Some(&'[') {
+        let escaped = b.get(open + 3) == Some(&'\'');
         let (col, k) = table_item(b, open + 2)?;
-        if b.get(k) != Some(&']') || col.trim().is_empty() || col.trim().starts_with('#') {
+        if b.get(k) != Some(&']') || col.is_empty() || (!escaped && col.trim().starts_with('#')) {
             return None;
         }
         return Some((Tok::Table(tbl, col, true), k + 1));
@@ -279,12 +288,16 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
     // The body is read up to `]`
     let (inner, k) = table_item(b, open)?;
     // `Tbl[#All]`, `Tbl[#This Row]`… the whole table's rows
-    if inner.trim().starts_with('#') {
+    if inner.trim().starts_with('#') && b.get(open + 1) != Some(&'\'') {
         return Some((Tok::TableX(tbl, table_keyword(&inner)?, None, None), k));
+    }
+    // `Tbl[]`: the data of the table
+    if inner.is_empty() && tbl.is_some() {
+        return Some((Tok::TableX(tbl, TBL_DATA, None, None), k));
     }
     let this_row = inner.starts_with('@');
     let col = inner.strip_prefix('@').unwrap_or(&inner).to_string();
-    if col.trim().is_empty() {
+    if col.is_empty() {
         return None;
     }
     Some((Tok::Table(tbl, col, this_row), k))
@@ -1007,6 +1020,14 @@ impl<'a> P<'a> {
                     }
                 }
             }
+            // Nothing between two commas, or before the closing bracket: an empty value
+            if matches!(self.peek(), Some(Tok::Comma | Tok::RParen)) {
+                out.push(Arg::One(Value::Empty));
+                match self.next() {
+                    Some(Tok::Comma) => continue,
+                    _ => break,
+                }
+            }
             // A single cell as a whole argument is a reference (see `Arg::Cell`)
             let bare_cell = match (self.t.get(self.i), self.t.get(self.i + 1)) {
                 (Some(Tok::Ref(_)), Some(Tok::Comma | Tok::RParen)) => true,
@@ -1201,6 +1222,28 @@ impl<'a> P<'a> {
         first: Option<&str>,
         last: Option<&str>,
     ) -> Option<(usize, Vec<Value>)> {
+        let (grid, a, z) = self.table_area(tbl, rows, first, last)?;
+        let width = (z.col - a.col + 1) as usize;
+        if std::ptr::addr_eq(grid as *const dyn Grid, self.sheet as *const dyn Grid) {
+            return Some((width, self.range_values(a, z)));
+        }
+        let mut v = Vec::new();
+        for r in a.row..=z.row {
+            for c in a.col..=z.col {
+                v.push(grid.value(Pos::new(r, c)));
+            }
+        }
+        Some((width, v))
+    }
+
+    /// Where [`Self::table_area_values`] reads: the sheet of the table and two corners
+    fn table_area(
+        &self,
+        tbl: Option<&str>,
+        rows: u8,
+        first: Option<&str>,
+        last: Option<&str>,
+    ) -> Option<(&'a dyn Grid, Pos, Pos)> {
         let inside = |t: &crate::TableDef, p: Pos| {
             p.row >= t.a.row && p.row <= t.b.row && p.col >= t.a.col && p.col <= t.b.col
         };
@@ -1251,19 +1294,18 @@ impl<'a> P<'a> {
                 lo = lo.min(a);
                 hi = hi.max(b);
             };
-            if rows & TBL_HEADERS != 0 {
-                if !t.header {
-                    return None;
-                }
+            // `#Headers` or `#Totals` alone needs that row; among other items a row the
+            // table does not have is left out
+            if (rows == TBL_HEADERS && !t.header) || (rows == TBL_TOTALS && !t.totals) {
+                return None;
+            }
+            if rows & TBL_HEADERS != 0 && t.header {
                 add(t.a.row, t.a.row);
             }
             if rows & TBL_DATA != 0 && d0 <= d1 {
                 add(d0, d1);
             }
-            if rows & TBL_TOTALS != 0 {
-                if !t.totals {
-                    return None;
-                }
+            if rows & TBL_TOTALS != 0 && t.totals {
                 add(t.b.row, t.b.row);
             }
             if lo > hi {
@@ -1271,17 +1313,183 @@ impl<'a> P<'a> {
             }
             (lo, hi)
         };
-        let width = (c1 - c0 + 1) as usize;
-        if own_sheet {
-            return Some((width, self.range_values(Pos::new(r0, c0), Pos::new(r1, c1))));
+        Some((grid, Pos::new(r0, c0), Pos::new(r1, c1)))
+    }
+
+    /// The cells a reference token names; None for another token
+    fn token_place(&self, t: &Tok) -> Option<Result<Place, Value>> {
+        let table = |tbl: &Option<String>, rows: u8, first: Option<&str>, last: Option<&str>| {
+            match self.table_area(tbl.as_deref(), rows, first, last) {
+                Some((g, a, z)) => {
+                    let own = std::ptr::addr_eq(g as *const dyn Grid, self.sheet as *const dyn Grid);
+                    Ok(((!own).then(|| g.name().to_string()), a, z))
+                }
+                None => Err(Value::Error("#REF!".into())),
+            }
+        };
+        Some(match t {
+            Tok::Ref(p) => Ok((None, *p, *p)),
+            Tok::Range(a, z) => Ok((None, *a, *z)),
+            Tok::Sheet(n, a, z) => Ok(((n != self.sheet.name()).then(|| n.clone()), *a, *z)),
+            Tok::Table(tbl, col, this_row) => table(tbl, if *this_row { TBL_THIS_ROW } else { TBL_DATA }, Some(col), None),
+            Tok::TableX(tbl, rows, first, last) => table(tbl, *rows, first.as_deref(), last.as_deref()),
+            _ => return None,
+        })
+    }
+
+    /// Whether what stands here is the left side of a range operator: a reference, or a call
+    /// that answers one (INDEX, OFFSET, INDIRECT), with `:` after it (ECMA-376 18.17.2.2)
+    pub(super) fn at_range(&self) -> bool {
+        let mut k = self.i;
+        match self.t.get(k) {
+            Some(Tok::Ref(_) | Tok::Range(..) | Tok::Sheet(..) | Tok::Table(..) | Tok::TableX(..)) => {}
+            Some(Tok::Name(n)) if matches!(n.as_str(), "INDEX" | "OFFSET" | "INDIRECT") => {
+                let mut depth = 0;
+                loop {
+                    k += 1;
+                    match self.t.get(k) {
+                        Some(Tok::LParen) => depth += 1,
+                        Some(Tok::RParen) => depth -= 1,
+                        Some(_) => {}
+                        None => return false,
+                    }
+                    if depth == 0 {
+                        break;
+                    }
+                }
+            }
+            _ => return false,
         }
-        let mut v = Vec::new();
-        for r in r0..=r1 {
-            for c in c0..=c1 {
-                v.push(grid.value(Pos::new(r, c)));
+        self.t.get(k + 1) == Some(&Tok::Colon)
+    }
+
+    /// Whether `INDEX(reference, …)` stands here with a row or a column left out or 0: the
+    /// answer is then a whole row or column of the reference
+    pub(super) fn at_whole_index(&self) -> bool {
+        let is_ref = |t: Option<&Tok>| matches!(t, Some(Tok::Ref(_) | Tok::Range(..) | Tok::Sheet(..) | Tok::Table(..) | Tok::TableX(..)));
+        if !(matches!(self.t.get(self.i), Some(Tok::Name(n)) if n == "INDEX")
+            && self.t.get(self.i + 1) == Some(&Tok::LParen)
+            && is_ref(self.t.get(self.i + 2))
+            && self.t.get(self.i + 3) == Some(&Tok::Comma))
+        {
+            return false;
+        }
+        let (mut depth, mut slot, mut whole) = (0, 0, false);
+        for k in self.i + 4..self.t.len() {
+            match &self.t[k] {
+                Tok::LParen | Tok::LBrace => depth += 1,
+                Tok::RParen | Tok::RBrace if depth > 0 => depth -= 1,
+                t @ (Tok::Comma | Tok::RParen) if depth == 0 => {
+                    slot += 1;
+                    let empty = matches!(self.t[k - 1], Tok::Comma);
+                    let zero = self.t[k - 1] == Tok::Num(0.0) && self.t[k - 2] == Tok::Comma;
+                    whole |= slot <= 2 && (empty || zero);
+                    if *t == Tok::RParen {
+                        // With an area number it is not this form
+                        return whole && slot <= 2;
+                    }
+                }
+                _ => {}
             }
         }
-        Some((width, v))
+        false
+    }
+
+    /// A reference with the range operators after it: the range around all of them
+    pub(super) fn reference(&mut self) -> Result<Result<Place, Value>, String> {
+        let _depth = DepthGuard::enter()?;
+        let mut place = self.one_reference()?;
+        while self.peek() == Some(&Tok::Colon) {
+            self.next();
+            let other = self.one_reference()?;
+            place = match (place, other) {
+                (Ok((n, a, z)), Ok((m, b, y))) if n == m => Ok((
+                    n,
+                    Pos::new(a.row.min(z.row).min(b.row.min(y.row)), a.col.min(z.col).min(b.col.min(y.col))),
+                    Pos::new(a.row.max(z.row).max(b.row.max(y.row)), a.col.max(z.col).max(b.col.max(y.col))),
+                )),
+                (Err(e), _) | (_, Err(e)) => Err(e),
+                _ => Err(Value::Error("#VALUE!".into())),
+            };
+        }
+        Ok(place)
+    }
+
+    fn one_reference(&mut self) -> Result<Result<Place, Value>, String> {
+        let Some(t) = self.next() else { return Err("参照がありません".into()) };
+        if let Some(p) = self.token_place(&t) {
+            return Ok(p);
+        }
+        let Tok::Name(name) = t else { return Err("参照ではありません".into()) };
+        if self.next() != Some(Tok::LParen) {
+            return Err("参照ではありません".into());
+        }
+        match name.as_str() {
+            "OFFSET" | "INDIRECT" => Ok(match self.ref_call(&name)? {
+                RefAns::At(a, z) => Ok((None, a, z)),
+                RefAns::Bad(v) => Err(v),
+                // The position on another sheet is not carried back
+                RefAns::Rect(..) => Err(Value::Error("#VALUE!".into())),
+            }),
+            "INDEX" => self.index_place(),
+            _ => Err("参照ではありません".into()),
+        }
+    }
+
+    /// `INDEX(reference, row, [column], [area])` as a reference. 0 or nothing takes the whole
+    /// row or column; with one number on a single row it is the column (18.17.7.176)
+    fn index_place(&mut self) -> Result<Result<Place, Value>, String> {
+        let base = self.reference()?;
+        let mut given = Vec::new();
+        loop {
+            match self.next() {
+                Some(Tok::Comma) => given.push(match self.peek() {
+                    Some(Tok::Comma | Tok::RParen) => Ok(0.0),
+                    _ => arith(&self.expr()?),
+                }),
+                Some(Tok::RParen) => break,
+                _ => return Err("引数の括弧が閉じていません".into()),
+            }
+        }
+        let (n, a, z) = match base {
+            Ok(b) => b,
+            Err(e) => return Ok(Err(e)),
+        };
+        let given: Vec<f64> = match given.into_iter().collect() {
+            Ok(g) => g,
+            Err(e) => return Ok(Err(e)),
+        };
+        let (rows, cols) = (i64::from(a.row.abs_diff(z.row)) + 1, i64::from(a.col.abs_diff(z.col)) + 1);
+        let mut row = given.first().map(|v| *v as i64).unwrap_or(0);
+        let mut col = given.get(1).map(|v| *v as i64).unwrap_or(0);
+        if given.len() == 1 && rows == 1 {
+            (row, col) = (0, row);
+        }
+        if !(0..=rows).contains(&row) || !(0..=cols).contains(&col) {
+            return Ok(Err(Value::Error("#REF!".into())));
+        }
+        let (r0, c0) = (a.row.min(z.row), a.col.min(z.col));
+        let (r1, r2) = if row == 0 { (0, rows - 1) } else { (row - 1, row - 1) };
+        let (c1, c2) = if col == 0 { (0, cols - 1) } else { (col - 1, col - 1) };
+        Ok(Ok((n, Pos::new(r0 + r1 as u32, c0 + c1 as u32), Pos::new(r0 + r2 as u32, c0 + c2 as u32))))
+    }
+
+    /// The values of a range made with the range operator, as (width, values by rows)
+    pub(super) fn place_values(&mut self) -> Result<Result<(usize, Vec<Value>), Value>, String> {
+        Ok(match self.reference()? {
+            Err(e) => Err(e),
+            Ok((n, a, z)) => {
+                let width = (a.col.abs_diff(z.col) + 1) as usize;
+                match n {
+                    None => Ok((width, self.range_values(a, z))),
+                    Some(n) => match self.sheet_ans(&n, a, z) {
+                        RefAns::Rect(cols, vals) => Ok((cols as usize, vals)),
+                        RefAns::At(a, z) => Ok((width, self.range_values(a, z))),
+                        RefAns::Bad(v) => Err(v),
+                    },
+                }
+            }
+        })
     }
 
     /// The values of a structured reference, as (width, values by rows).
@@ -1300,13 +1508,14 @@ impl<'a> P<'a> {
         }
         let other = self.others.iter().find(|g| g.tables().iter().any(|t| t.name == name))?;
         let t = other.tables().iter().find(|t| t.name == name)?;
-        let c = (t.a.col..=t.b.col).find(|c| {
+        let head = |c: u32| {
             if t.header {
-                other.value(Pos::new(t.a.row, *c)).display() == col
+                other.value(Pos::new(t.a.row, c)).display()
             } else {
-                t.col_names.get((*c - t.a.col) as usize).is_some_and(|n| n == col)
+                t.col_names.get((c - t.a.col) as usize).cloned().unwrap_or_default()
             }
-        })?;
+        };
+        let c = find_column(t.a.col..=t.b.col, head, col)?;
         let r0 = t.a.row + u32::from(t.header);
         let r1 = if t.totals { t.b.row.checked_sub(1)? } else { t.b.row };
         if r0 > r1 {
@@ -1418,7 +1627,10 @@ impl<'a> P<'a> {
         let mut vals = Vec::new();
         loop {
             match self.next() {
-                Some(Tok::Comma) => vals.push(self.expr()?.as_number()),
+                Some(Tok::Comma) => vals.push(match self.peek() {
+                    Some(Tok::Comma | Tok::RParen) => None,
+                    _ => Some(self.expr()?.as_number()),
+                }),
                 Some(Tok::RParen) => break,
                 _ => return Err("引数の括弧が閉じていません".into()),
             }
@@ -1427,9 +1639,9 @@ impl<'a> P<'a> {
             return Ok(RefAns::Bad(Value::Error("#VALUE!".into())));
         }
         let (r0, c0) = (a.row.min(z.row) as i64, a.col.min(z.col) as i64);
-        let (dr, dc) = (vals[0] as i64, vals[1] as i64);
-        let h = vals.get(2).map(|v| *v as i64).unwrap_or(i64::from(a.row.abs_diff(z.row)) + 1);
-        let w = vals.get(3).map(|v| *v as i64).unwrap_or(i64::from(a.col.abs_diff(z.col)) + 1);
+        let (dr, dc) = (vals[0].unwrap_or(0.0) as i64, vals[1].unwrap_or(0.0) as i64);
+        let h = vals.get(2).copied().flatten().map(|v| v as i64).unwrap_or(i64::from(a.row.abs_diff(z.row)) + 1);
+        let w = vals.get(3).copied().flatten().map(|v| v as i64).unwrap_or(i64::from(a.col.abs_diff(z.col)) + 1);
         let (nr, nc) = (r0 + dr, c0 + dc);
         // 表の外に出た参照は #REF!(Excel と同じ数え方の上限)
         if nr < 0 || nc < 0 || h < 1 || w < 1 || nr + h > 1_048_576 || nc + w > 16_384 {
@@ -1471,21 +1683,20 @@ impl<'a> P<'a> {
                 });
             }
         }
-        let (a, z) = match self.peek().cloned() {
+        let reference = self.at_range()
+            || matches!(self.peek(), Some(Tok::Ref(_) | Tok::Range(..) | Tok::Sheet(..) | Tok::Table(..) | Tok::TableX(..)));
+        let (a, z) = match self.peek() {
             Some(Tok::RParen) => (self.at, self.at),
-            Some(Tok::Ref(p)) => {
-                self.next();
-                (p, p)
-            }
-            Some(Tok::Range(a, z)) => {
-                self.next();
-                (a, z)
-            }
-            // 別シートの参照も位置と大きさは同じに答える(ROWS(前月!A:A))
-            Some(Tok::Sheet(_, a, z)) => {
-                self.next();
-                (a, z)
-            }
+            // A reference to another sheet has its position and size the same way (ROWS(前月!A:A))
+            _ if reference => match self.reference()? {
+                Ok((_, a, z)) => (a, z),
+                Err(e) => {
+                    return match self.next() {
+                        Some(Tok::RParen) => Ok(e),
+                        _ => Err("引数の括弧が閉じていません".into()),
+                    }
+                }
+            },
             _ => return Ok(Value::Error("#VALUE!".into())),
         };
         match self.next() {
@@ -1501,6 +1712,13 @@ impl<'a> P<'a> {
     }
 
     pub(super) fn atom(&mut self) -> Result<Value, String> {
+        if self.at_range() {
+            // Where one value is wanted: the first, as for a range written as one
+            return Ok(match self.place_values()? {
+                Ok((_, vals)) => vals.into_iter().next().unwrap_or(Value::Empty),
+                Err(e) => e,
+            });
+        }
         match self.next() {
             Some(Tok::Num(n)) => Ok(Value::Number(n)),
             Some(Tok::Str(s)) => Ok(Value::Text(s)),

@@ -127,7 +127,7 @@ pub(super) fn has_any_ci(h: &str, needles: &[&str]) -> bool {
 fn dynamic_needles() -> &'static [&'static str] {
     static N: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     N.get_or_init(|| {
-        let mut v = vec!["OFFSET", "INDIRECT", "["];
+        let mut v = vec!["OFFSET", "INDIRECT", "[", ":INDEX("];
         v.extend(ARRAY_FNS.iter().copied());
         v
     })
