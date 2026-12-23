@@ -838,8 +838,8 @@ All ribbon buttons. 200 of 200 are wired (0 are greyed out).
 |Fill |yes
 |Name manager |yes
 |Clear |yes
-|Sort descending |yes
 |Sort ascending |yes
+|Sort descending |yes
 |Filters |yes
 |Clear filter |yes
 |Number format |yes
@@ -958,8 +958,8 @@ All ribbon buttons. 200 of 200 are wired (0 are greyed out).
 |External links (import as values) |yes
 |Filters |yes
 |Clear filter |yes
-|Sort descending |yes
 |Sort ascending |yes
+|Sort descending |yes
 |Sort |yes
 |Text to columns |yes
 |Remove duplicates |yes

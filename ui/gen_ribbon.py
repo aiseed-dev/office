@@ -791,8 +791,8 @@ EXTRA_CMDS = {
         ("Home", 'align-center', "align-right", "Align right", "align-right", "c"),
         ("Home", 'align-just', "align-dist", "Distributed", "align-dist", "c"),
         ("Home", 'direction', "sum", "AutoSum", "autosum", "c"),
-        ("Home", 'clear', "sort-desc", "Sort descending", "sortdesc", "c"),
-        ("Home", 'sort-desc', "sort-asc", "Sort ascending", "sortasc", "c"),
+        ("Home", 'clear', "sort-asc", "Sort ascending", "sortasc", "c"),
+        ("Home", 'sort-asc', "sort-desc", "Sort descending", "sortdesc", "c"),
         ("Insert", None, "pivot-insert", "Insert Pivot Table", "add-pivot", "c"),
         # Not in Euro-Office: the table kept in columns (a Parquet file beside the workbook),
         # added by hand on 2026-12-17 and never written here. It borrows Insert table's icon
@@ -811,8 +811,8 @@ EXTRA_CMDS = {
         # 本家に無い機能なので、絵も語もこちらで用意しました。
         # 入切の形です — もう一度押すと印が消えます
         ("Data", 'data-validation', "dv-mark", "Circle invalid data", "dv-mark", "t"),
-        ("Data", 'clear-filter', "sort-desc", "Sort descending", "sortdesc", "c"),
-        ("Data", 'sort-desc', "sort-asc", "Sort ascending", "sortasc", "c"),
+        ("Data", 'clear-filter', "sort-asc", "Sort ascending", "sortasc", "c"),
+        ("Data", 'sort-asc', "sort-desc", "Sort descending", "sortdesc", "c"),
         # 小計は本家のデータタブに無いが、グループ化を「畳むと合計が残る」
         # 形で使うために置く(Excel の データ > 小計 に相当。発注者指摘)
         ("Data", 'hide-details', "subtotal", "Subtotals", "subtotal", "c"),
@@ -901,9 +901,9 @@ EXTRA_CMDS = {
 reorder = [
     # 暗い明るいは目盛りより先。表示の切り替えの仲間として並べる
     ("documenteditor", "View", "darkmode", "multipage"),
-    # 並べ替えの3つを続ける(昇順・降順・ユーザー設定)。本家は
-    # ユーザー設定だけが離れていて、続けて使う物が3箇所に散る
-    ("spreadsheeteditor", "Data", "custom-sort", "sort-asc"),
+    # Keep the three sort buttons together (ascending, descending, custom).
+    # Euro-Office places the custom sort apart from the other two
+    ("spreadsheeteditor", "Data", "custom-sort", "sort-desc"),
     # 表示の切り替え(標準/改ページ)をいちばん前へ。まず「どの見え方か」を
     # 選び、そのあと拡大や枠の固定を触る順にする
     ("spreadsheeteditor", "View", "freeze", "darkmode"),
@@ -913,7 +913,7 @@ reorder = [
     ("spreadsheeteditor", "View", "view-normal", "sheet-view"),
     ("spreadsheeteditor", "View", "view-pagebreak", "view-normal"),
     # 絞り込みは並べ替えの隣(続けて使う)。本家は離れている
-    ("spreadsheeteditor", "Home", "setfilter", "sort-asc"),
+    ("spreadsheeteditor", "Home", "setfilter", "sort-desc"),
     ("spreadsheeteditor", "Home", "clear-filter", "setfilter"),
     # ブックの保護は暗号化の次。範囲の保護はその次で、細かい方へ降りる順
     ("spreadsheeteditor", "Protection", "prot-doc", "protect-workbook"),

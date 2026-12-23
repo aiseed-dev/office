@@ -151,7 +151,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/fill-num.svg[,16,16] Fill |フィル |✍ |for i in range(10): s[f'A{i+2}'] = i + 1 |— |—
 |image:../../face/icons/named-range.svg[,16,16] Name manager |名前の管理 |✅ |b.create_named_range(名前, …) |— |wb.defined_names
 |image:../../face/icons/clear.svg[,16,16] Clear |消去 |✅ |r.clear() / s['A1'] = None |r.clear() |ws['A1'] = None
-|image:../../face/icons/sortdesc.svg[,16,16] Sort descending / image:../../face/icons/sortasc.svg[,16,16] Sort ascending |降順並べ替え / 昇順並べ替え | |— |— |—
+|image:../../face/icons/sortasc.svg[,16,16] Sort ascending / image:../../face/icons/sortdesc.svg[,16,16] Sort descending |昇順並べ替え / 降順並べ替え | |— |— |—
 |image:../../face/icons/setfilter.svg[,16,16] Filters / image:../../face/icons/clear-filter.svg[,16,16] Clear filter |フィルター / フィルターを解除 | |— |— |ws.auto_filter
 |image:../../face/icons/format.svg[,16,16] Number format / image:../../face/icons/currency.svg[,16,16] Currency style / image:../../face/icons/percents.svg[,16,16] Percent style / image:../../face/icons/comma.svg[,16,16] Comma style |数値の書式 / 通貨スタイル / パーセントのスタイル / カンマスタイル |✅ |c.number_format |— |c.number_format
 |image:../../face/icons/digit-dec.svg[,16,16] Decrease decimal / image:../../face/icons/digit-inc.svg[,16,16] Increase decimal |小数点以下の表示桁数を減らす / 小数点以下の表示桁数を増やす |✅ |c.number_format = '0.00' |— |c.number_format = '0.00'
@@ -272,7 +272,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/data-from-text.svg[,16,16] Text to data |テキストからデータ |✍ |csv モジュールで読んで s['A1'] へ |— |—
 |image:../../face/icons/data-external-links.svg[,16,16] External links (import as values) |外部リンク(値で取り込む) | |— |— |—
 |image:../../face/icons/setfilter.svg[,16,16] Filters / image:../../face/icons/clear-filter.svg[,16,16] Clear filter |フィルター / フィルターを解除 | |*Same as Home* |— |ws.auto_filter
-|image:../../face/icons/sortdesc.svg[,16,16] Sort descending / image:../../face/icons/sortasc.svg[,16,16] Sort ascending |降順並べ替え / 昇順並べ替え | |*Same as Home* |— |—
+|image:../../face/icons/sortasc.svg[,16,16] Sort ascending / image:../../face/icons/sortdesc.svg[,16,16] Sort descending |昇順並べ替え / 降順並べ替え | |*Same as Home* |— |—
 |image:../../face/icons/custom-sort.svg[,16,16] Sort |並べ替え | |— |— |—
 |image:../../face/icons/text-column.svg[,16,16] Text to columns |区切り位置 |✍ |s['B2'], s['C2'] = s['A2'].value.split(',') |— |—
 |image:../../face/icons/rem-duplicates.svg[,16,16] Remove Duplicates |重複の削除 |✍ |見た = set() で行を選り分ける |— |—

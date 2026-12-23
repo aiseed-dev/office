@@ -144,7 +144,7 @@ def 大文字にする(段落):
 |image:../../face/icons/fill-num.svg[,16,16] Fill |link:commands/ホーム/フィル.adoc[フィル] |✍ |for i in range(10): s[f'A{i+2}'] = i + 1 |— |—
 |image:../../face/icons/named-range.svg[,16,16] Name manager |link:commands/ホーム/名前の管理.adoc[名前の管理]・link:commands/数式/名前の管理.adoc[数式] |✅ |b.create_named_range(名前, …) |— |wb.defined_names
 |image:../../face/icons/clear.svg[,16,16] Clear |link:commands/ホーム/消去.adoc[消去] |✅ |r.clear() / s['A1'] = None |r.clear() |ws['A1'] = None
-|image:../../face/icons/sortdesc.svg[,16,16] Sort descending / image:../../face/icons/sortasc.svg[,16,16] Sort ascending |link:commands/ホーム/降順並べ替え.adoc[降順並べ替え] / link:commands/ホーム/昇順並べ替え.adoc[昇順並べ替え] | |— |— |—
+|image:../../face/icons/sortasc.svg[,16,16] Sort ascending / image:../../face/icons/sortdesc.svg[,16,16] Sort descending |link:commands/ホーム/昇順並べ替え.adoc[昇順並べ替え] / link:commands/ホーム/降順並べ替え.adoc[降順並べ替え] | |— |— |—
 |image:../../face/icons/setfilter.svg[,16,16] Filters / image:../../face/icons/clear-filter.svg[,16,16] Clear filter |link:commands/ホーム/フィルター.adoc[フィルター] / link:commands/ホーム/フィルターを解除.adoc[フィルターを解除] | |— |— |ws.auto_filter
 |image:../../face/icons/format.svg[,16,16] Number format / image:../../face/icons/currency.svg[,16,16] Currency style / image:../../face/icons/percents.svg[,16,16] Percent style / image:../../face/icons/comma.svg[,16,16] Comma style |link:commands/ホーム/数値の書式.adoc[数値の書式] / link:commands/ホーム/通貨スタイル.adoc[通貨スタイル] / link:commands/ホーム/パーセントのスタイル.adoc[パーセントのスタイル] / link:commands/ホーム/カンマスタイル.adoc[カンマスタイル] |✅ |c.number_format |— |c.number_format
 |image:../../face/icons/digit-dec.svg[,16,16] Decrease decimal / image:../../face/icons/digit-inc.svg[,16,16] Increase decimal |link:commands/ホーム/小数点以下の表示桁数を減らす.adoc[小数点以下の表示桁数を減らす] / link:commands/ホーム/小数点以下の表示桁数を増やす.adoc[小数点以下の表示桁数を増やす] |✅ |c.number_format = '0.00' |— |c.number_format = '0.00'
@@ -265,7 +265,7 @@ def 大文字にする(段落):
 |image:../../face/icons/data-from-text.svg[,16,16] Text to data |link:commands/データ/テキストからデータ.adoc[テキストからデータ] |✍ |csv モジュールで読んで s['A1'] へ |— |—
 |image:../../face/icons/data-external-links.svg[,16,16] External links (import as values) |link:commands/データ/外部リンク.adoc[外部リンク(値で取り込む)] | |— |— |—
 |image:../../face/icons/setfilter.svg[,16,16] Filters / image:../../face/icons/clear-filter.svg[,16,16] Clear filter |link:commands/ホーム/フィルター.adoc[フィルター] / link:commands/ホーム/フィルターを解除.adoc[フィルターを解除] | |*ホームと同じ* |— |ws.auto_filter
-|image:../../face/icons/sortdesc.svg[,16,16] Sort descending / image:../../face/icons/sortasc.svg[,16,16] Sort ascending |link:commands/ホーム/降順並べ替え.adoc[降順並べ替え] / link:commands/ホーム/昇順並べ替え.adoc[昇順並べ替え] | |*ホームと同じ* |— |—
+|image:../../face/icons/sortasc.svg[,16,16] Sort ascending / image:../../face/icons/sortdesc.svg[,16,16] Sort descending |link:commands/ホーム/昇順並べ替え.adoc[昇順並べ替え] / link:commands/ホーム/降順並べ替え.adoc[降順並べ替え] | |*ホームと同じ* |— |—
 |image:../../face/icons/custom-sort.svg[,16,16] Sort |link:commands/データ/並べ替え.adoc[並べ替え] | |— |— |—
 |image:../../face/icons/text-column.svg[,16,16] Text to columns |link:commands/データ/区切り位置.adoc[区切り位置] |✍ |s['B2'], s['C2'] = s['A2'].value.split(',') |— |—
 |image:../../face/icons/rem-duplicates.svg[,16,16] Remove Duplicates |link:commands/データ/重複の削除.adoc[重複の削除] |✍ |見た = set() で行を選り分ける |— |—

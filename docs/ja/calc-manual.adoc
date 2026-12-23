@@ -903,8 +903,8 @@ Python を実行する方法は、これで4つです。
 |Fill |動きます
 |Name manager |動きます
 |Clear |動きます
-|Sort descending |動きます
 |Sort ascending |動きます
+|Sort descending |動きます
 |Filters |動きます
 |Clear filter |動きます
 |Number format |動きます
@@ -1023,8 +1023,8 @@ Python を実行する方法は、これで4つです。
 |External links (import as values) |動きます
 |Filters |動きます
 |Clear filter |動きます
-|Sort descending |動きます
 |Sort ascending |動きます
+|Sort descending |動きます
 |Sort |動きます
 |Text to columns |動きます
 |Remove duplicates |動きます
