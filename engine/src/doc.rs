@@ -5117,7 +5117,12 @@ impl Document {
             }
             if ps == pe {
                 // 1つの段落を割ったときは、控え(コメントなど)は前半にだけ残す
-                last.comments = Vec::new();
+                // A comment goes with its text: all of them when the split is before the
+                // paragraph's first character, else those whose range starts behind the split
+                let whole = off_s == 0 && off_e == 0 && e_len > 0;
+                let moves = |c: &Comment| whole || c.range.is_some_and(|(s, _)| s >= b);
+                last.comments.retain(&moves);
+                out[0].comments.retain(|c| !moves(c));
                 last.bookmarks = Vec::new();
                 last.fields = Vec::new();
                 last.rev.deleted = Vec::new();
@@ -7018,6 +7023,27 @@ mod key_cost_tests {
         for t in ["abXcdef\n日本語", "abcdef\n日本", "abcdef\n日本語\nnew", "abcdef", "", "q\nw\ne"] {
             d.set_body_text(t);
             assert_eq!(d.body_text(), t);
+        }
+    }
+
+    /// Enter before a commented paragraph, or before the commented words of one, leaves the
+    /// comment with its text
+    #[test]
+    fn a_comment_goes_with_its_text_when_the_paragraph_is_split() {
+        let cases = [
+            ("Before\n\nsome words", 2, Some((0, 10)), None),
+            ("Before\n\nsome words", 2, None, None),
+            ("Before\nsome \nwords", 2, Some((5, 10)), Some((0, 5))),
+            ("Before\nsome \nwords", 1, Some((0, 4)), None),
+        ];
+        for (text, holder, range, _) in cases {
+            let mut d = Document::default();
+            d.blocks = vec![para(&["Before"]), para(&["some words"])];
+            let Block::Para(p) = &mut d.blocks[1] else { unreachable!() };
+            p.comments = vec![Comment { text: "c".into(), range, ..Default::default() }];
+            d.set_body_text(text);
+            let held: Vec<usize> = d.paragraphs().enumerate().filter(|(_, p)| !p.comments.is_empty()).map(|(i, _)| i).collect();
+            assert_eq!(held, vec![holder], "{text:?} {range:?}");
         }
     }
 
