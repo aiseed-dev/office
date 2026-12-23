@@ -1,10 +1,13 @@
-= The next aiseed office (not released yet)
+= aiseed office 0.1.0-alpha.21 and officework 0.20.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
-These changes are in the source and come out in the next version.
+The app version after 0.1.0-alpha.20, released with officework 0.20.0. It is one more alpha: the owner has not finished testing. flet-office stays at 0.3.0a3. On Debian and Ubuntu, a machine with alpha.20 updates with `sudo apt update && sudo apt upgrade`.
+
+Please update from alpha.20 and officework 0.19.0. Opening an xlsx and saving it could replace good values of formulas with errors, even without an edit; this version keeps the values of the file. If you saved an xlsx with alpha.20 or an earlier version, look for cells that show an error such as `#NAME?`. The other changes are in calculation, in defined names, and in what `.sheet.adoc` keeps of an xlsx: pictures, comments, defined names, array formulas and conditional formats. The checks were made with this program and with the values stored in the files, not with Excel.
 
 * Opening an xlsx, ods or xls keeps the values the file holds. Before, every formula was calculated on opening, so saving without an edit could replace good values with errors or other values. Calculated on opening: formulas without a value, volatile functions and what depends on them, and the whole workbook when the file asks for it (`fullCalcOnLoad`). After an edit, a formula changes only when what it reads changed. Recalculating (F9, `recalc()`) calculates everything; a formula with a function this version does not have keeps the value of the file.
+* A text file in Shift_JIS (`.txt`, `.md`, `.adoc`) opens with its text and is saved in Shift_JIS again; a line that was not changed keeps its bytes. Before, its Japanese text was shown as `�`, and saving lost it. When a character does not exist in Shift_JIS, the save asks whether to write UTF-8.
 * Formulas: `&` binds weaker than `+` and `-` (`="FY-"&2026-1` showed `#VALUE!`), and text in arithmetic inside a function is no longer counted as 0.
 * Formulas: a month or day out of range carries over in DATE, EDATE and EOMONTH (`DATE(2026,24,23)` is 2027-12-23).
 * Number formats: a date format with plain text beside the codes (`m月`) is read as a date; AM/PM and `ss.00` are shown.

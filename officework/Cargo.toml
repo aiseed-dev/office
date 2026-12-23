@@ -1,6 +1,6 @@
 [package]
 name = "aiseed-office"   # the desktop app (2026-12-16 decision: the binary is named after the app)
-version = "0.1.0-alpha.20"
+version = "0.1.0-alpha.21"
 edition.workspace = true
 license.workspace = true
 description = "aiseed office — フォルダを開いて、文章も表も同じウィンドウで編集する"

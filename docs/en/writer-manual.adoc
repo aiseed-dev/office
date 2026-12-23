@@ -2,7 +2,7 @@
 
 _日本語版(secondary): link:../ja/writer-manual.adoc[writer-manual.ja.adoc]_
 
-*This manual describes the next version of writer.* Anything not yet in the released 0.1.0-alpha.20 is marked *(coming in the next version)*.
+*This manual describes the next version of writer.* Anything not yet in the released 0.1.0-alpha.21 is marked *(coming in the next version)*.
 Those parts describe what we are building, not what ships today.
 
 The manual for aiseed office's document editor.
@@ -511,7 +511,7 @@ The text is on the left and its pages on the right. The text is the document, so
 * *Print (PDF)* writes the pages shown on the right. A file with several documents gives one PDF with all of them
 * The text holds only characters, so the buttons and keys that put a look on text (bold, size, typeface) or insert a table, a picture or a shape are not available here; they say so in the status bar. Write the marking in the text instead (`*bold*`)
 * *Save As* without an extension saves an `.adoc`. With a `.docx` name it writes a docx made from the document the text makes, and the file you are editing stays the `.adoc`
-* Saving keeps the file's line ends (CR LF stays CR LF) and whether it ends with a newline. A file that is not in UTF-8 says so when it opens, and is saved in UTF-8
+* Saving keeps the file's line ends (CR LF stays CR LF) and whether it ends with a newline. A file in Shift_JIS, `.md` and `.txt` files included, is read as Shift_JIS and saved in Shift_JIS; the status bar says so when it opens. When the text holds a character that Shift_JIS does not have (an emoji, for example), saving shows the character and asks whether to save in UTF-8. *No* does not save. A file that is neither in UTF-8 nor in Shift_JIS is not opened
 
 === Filling a Word or Excel template
 
