@@ -525,10 +525,14 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
     if t.external.is_some() && t.rows.is_empty() {
         return;
     }
-    // The shares of an AsciiDoc table (`[cols="1,3"]`) become the widths of `w:tblGrid`
+    // The shares of an AsciiDoc table (`[cols="1,3"]`) become the widths of `w:tblGrid`. A table
+    // that says nothing of its columns has equal ones over the whole width, as on the screen; a
+    // `w:gridCol` without a width would make each as wide as its text (17.4.16)
     if wants_widths(t) {
         let mut t = t.clone();
-        typeset::theme::widths_from_ratio(&mut t, TEXT_WIDTH_MM.get());
+        equal_shares(&mut t);
+        let width = t.width_mm.unwrap_or(TEXT_WIDTH_MM.get());
+        typeset::theme::widths_from_ratio(&mut t, width);
         write_table(w, &t, imgn, media, cmts, bmn, trkn, author, base);
         return;
     }
@@ -3306,9 +3310,20 @@ thread_local! {
     static TEXT_WIDTH_MM: std::cell::Cell<f32> = const { std::cell::Cell::new(170.0) };
 }
 
-/// Whether the table, or one in its cells, has shares of the width and no widths
+/// Equal shares for a table, and those in its cells, that has neither widths nor shares
+fn equal_shares(t: &mut typeset::Table) {
+    let cols = t.rows.iter().map(|r| r.iter().map(|c| c.span()).sum::<usize>()).max().unwrap_or(0);
+    if t.col_mm.is_empty() && t.col_ratio.iter().sum::<f32>() <= 0.0 {
+        t.col_ratio = vec![1.0; cols];
+    }
+    for n in t.rows.iter_mut().flatten().flat_map(|c| &mut c.paragraphs).filter_map(|p| p.nested.as_deref_mut()) {
+        equal_shares(n);
+    }
+}
+
+/// Whether the table, or one in its cells, has no widths
 fn wants_widths(t: &typeset::Table) -> bool {
-    t.col_mm.is_empty() && t.col_ratio.iter().sum::<f32>() > 0.0
+    t.col_mm.is_empty() && t.rows.iter().any(|r| !r.is_empty())
         || t.rows.iter().flatten().flat_map(|c| &c.paragraphs).any(|p| p.nested.as_deref().is_some_and(wants_widths))
 }
 

@@ -196,6 +196,11 @@ mod round {
         assert_eq!(w.len(), 4, "{x}");
         assert!((w[1] / w[0] - 3.0).abs() < 0.01 && (w[2] / w[3] - 2.0).abs() < 0.01, "{w:?}");
         assert!(w[2] + w[3] < w[1], "{w:?}");
+        // Nothing said of the columns: equal ones over the width of the text
+        let d = typeset::adoc::parse("|===\n|左 |右\n|===\n").unwrap();
+        let x = crate::write::write_document_xml(&d);
+        let w: Vec<f32> = x.split("<w:gridCol w:w=\"").skip(1).map(|s| s[..s.find('"').unwrap()].parse().unwrap()).collect();
+        assert!(w.len() == 2 && w[0] == w[1] && w[0] > 4000.0, "{x}");
     }
 
     /// **入れ子の表は外側の表を壊さない**(2026-09-09、Opus Mac が切り分けた)。
