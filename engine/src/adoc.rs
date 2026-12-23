@@ -4046,7 +4046,8 @@ fn cell_kind(s: &str) -> Option<bool> {
     let mut a = None;
     while i < b.len() {
         if b[i] == b'\\' {
-            i += 2;
+            // The character after it is skipped whole: it can be more than one byte long
+            i += 1 + s[i + 1..].chars().next().map_or(0, |c| c.len_utf8());
             continue;
         }
         if b[i] == b'|' {
@@ -4081,7 +4082,8 @@ fn next_cell_start(s: &str) -> usize {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'\\' {
-            i += 2;
+            // The character after it is skipped whole: it can be more than one byte long
+            i += 1 + s[i + 1..].chars().next().map_or(0, |c| c.len_utf8());
             continue;
         }
         if b[i] == b'|' {
@@ -4112,6 +4114,18 @@ fn take_num(s: &str) -> Result<(u8, &str), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A backslash before a character of more than one byte (`yyyy\\年`, a number format in a cell)
+    /// is read; it ended the program before
+    #[test]
+    fn a_backslash_before_a_japanese_character_in_a_cell_is_read() {
+        let d = parse("|===\n|yyyy\\年m\\月 |次\n|\\年 |末\\\n|===\n").unwrap();
+        let t = d.blocks.iter().find_map(|b| if let Block::Table(t) = b { Some(t) } else { None }).unwrap();
+        assert_eq!(t.rows.len(), 2);
+        let text = |r: usize, c: usize| t.rows[r][c].paragraphs.iter().flat_map(|p| &p.runs).map(|r| r.text.as_str()).collect::<String>();
+        assert!(text(0, 0).contains('年'), "{:?}", text(0, 0));
+        assert_eq!(text(0, 1), "次");
+    }
 
     /// 恒等の門番。**正規形どうしで write(parse(x)) == x**
     fn round_trip(src: &str) {
