@@ -696,6 +696,10 @@ One thing per row, shown three ways: how you type it in the text, which ribbon b
 |Table column spec |`[cols="1,3"]` |(written in the text) |`<colgroup>`
 |===
 
+A form field that is filled in is written as its text, as ordinary text: a docx with 山田花子 in the field after "申請者:" gives `申請者: 山田花子`.
+A field that is blank, shows its hint or is an unticked box is written as `field:`.
+What was filled in is no longer a field in the AsciiDoc file, and the choices of a list are not kept with it.
+
 *What you do not write in the text.* Font colour, highlight colour, font, font size, line spacing, alignment and borders — and the *page dressing* (header, footer, watermark, page colour, vertical writing) — go in the format, not in the text.
 Underline and strikethrough are written in the text, like bold and italic. They carry a meaning (attention, deletion), and their marks are the roles built into AsciiDoc.
 In a header or footer, `{ページ}` and `{ページ数}` become the page number and the page count.

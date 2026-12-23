@@ -2956,16 +2956,8 @@ impl Writer {
         let range = if sel.is_empty() {
             let init = match kind {
                 K::Checkbox => "☐".to_string(),
-                K::Dropdown | K::Combo => {
-                    items.first().cloned().unwrap_or_else(|| ui::t!("four_spaces").into())
-                }
-                K::Date => std::process::Command::new("date")
-                    .arg("+%Y年%-m月%-d日")
-                    .output()
-                    .ok()
-                    .filter(|o| o.status.success())
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                    .unwrap_or_else(|| ui::t!("four_spaces").into()),
+                // A list and a date start blank too: with a first choice or today's date in it, a
+                // field nobody filled in looks filled in
                 K::Picture => ui::t!("image").to_string(),
                 _ => ui::t!("four_spaces").to_string(),
             };

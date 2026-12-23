@@ -618,9 +618,12 @@ fn split_sentences(s: &str) -> Vec<String> {
 /// この run の**次に来る字**(囲みの外の字を見るため)
 /// run の並び → インラインの印つきの1行
 pub(crate) fn runs_text(runs: &[Run], doc: &Document) -> String {
+    let given = runs;
+    let written = written_fields(runs);
+    let runs: &[Run] = &written;
     if runs.len() > MAX_FORMAT_CHANGES && format_changes(runs) > MAX_FORMAT_CHANGES {
         // Too many changes for a diff to be read: the text only, in one run
-        let key = runs.as_ptr() as usize;
+        let key = given.as_ptr() as usize;
         WRITING.with(|w| {
             let mut w = w.borrow_mut();
             if w.1.insert(key) {
@@ -918,6 +921,72 @@ pub(crate) fn parse_field(s: &str) -> (String, crate::doc::SdtKind, Vec<String>)
         alias
     };
     (alias, kind, items)
+}
+
+/// Whether a form field has nothing filled in: it is blank, shows its hint (`w:showingPlcHdr`,
+/// ECMA-376 17.5.2.39) or its own name, is a box that is not ticked, or is a place for a picture
+fn is_blank_field(sdt: &crate::doc::Sdt, raw: Option<&crate::doc::SdtRaw>, text: &str) -> bool {
+    use crate::doc::SdtKind as K;
+    let text = text.trim();
+    let hint = raw.is_some_and(|r| {
+        r.pr.find("<w:showingPlcHdr").is_some_and(|i| {
+            let tag = &r.pr[i..i + r.pr[i..].find('>').unwrap_or(r.pr.len() - i)];
+            !["\"0\"", "\"false\"", "\"off\""].iter().any(|v| tag.contains(v))
+        })
+    });
+    text.is_empty()
+        || hint
+        || text == sdt.alias.trim()
+        || text == sdt.tag.trim()
+        || match sdt.kind {
+            K::Picture => true,
+            K::Checkbox | K::Radio => matches!(text, "☐" | "□" | "○" | "◯"),
+            _ => false,
+        }
+}
+
+/// The runs as they are written to AsciiDoc and HTML: a form field with nothing filled in is one
+/// run without text (it is written as a field), and one that is filled in is its text, as
+/// ordinary text. The text was left out of the file before
+pub(crate) fn written_fields(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
+    if runs.iter().all(|r| r.fmt.sdt.is_none()) {
+        return std::borrow::Cow::Borrowed(runs);
+    }
+    let uid = |r: &Run| r.fmt.sdt_raw.as_ref().map(|x| x.uid);
+    let mut out = Vec::with_capacity(runs.len());
+    let mut i = 0;
+    while i < runs.len() {
+        let Some(sdt) = runs[i].fmt.sdt.as_deref() else {
+            out.push(runs[i].clone());
+            i += 1;
+            continue;
+        };
+        // The runs of one field. Two fields without text side by side are two fields
+        let mut j = i + 1;
+        while j < runs.len()
+            && runs[j].fmt.sdt.as_deref() == Some(sdt)
+            && uid(&runs[j]) == uid(&runs[i])
+            && (uid(&runs[i]).is_some() || !(runs[i].text.is_empty() && runs[j].text.is_empty()))
+        {
+            j += 1;
+        }
+        let text: String = runs[i..j].iter().map(|r| r.text.as_str()).collect();
+        if is_blank_field(sdt, runs[i].fmt.sdt_raw.as_deref(), &text) {
+            let mut r = runs[i].clone();
+            r.text.clear();
+            // The character style of the hint (grey letters) is not the field's
+            r.fmt.style_id = None;
+            out.push(r);
+        } else {
+            out.extend(runs[i..j].iter().cloned().map(|mut r| {
+                r.fmt.sdt = None;
+                r.fmt.sdt_raw = None;
+                r
+            }));
+        }
+        i = j;
+    }
+    std::borrow::Cow::Owned(out)
 }
 
 /// 記入欄 → `field:…[…]` の字。読み手と対になります。

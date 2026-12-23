@@ -5097,6 +5097,41 @@ mod html_write_tests {
         assert_eq!(adoc::write(&d), src, "往復していない");
     }
 
+    /// A form field that is filled in is written as its text, in AsciiDoc and in HTML; one that is
+    /// blank or shows its hint is written as a field, once also when the hint is in several runs
+    #[test]
+    fn a_filled_form_field_is_written_as_its_text() {
+        use crate::doc::{CharFormat, Document, Paragraph, Run, Sdt, SdtKind as K, SdtRaw};
+        use crate::adoc;
+        let run = |t: &str, sdt: Option<(K, &str)>, hint: bool| Run {
+            text: t.into(),
+            size_pt: None,
+            font: None,
+            fmt: CharFormat {
+                sdt: sdt.map(|(kind, a)| Box::new(Sdt { kind, alias: a.into(), tag: a.into(), items: vec!["甲".into(), "乙".into()] })),
+                sdt_raw: hint.then(|| std::sync::Arc::new(SdtRaw { uid: 7, pr: "<w:sdtPr><w:showingPlcHdr/></w:sdtPr>".into(), end_pr: None, snapshot: None, outer: None, block: false, holds: 0 })),
+                ..Default::default()
+            },
+        };
+        let mut d = Document::default();
+        for runs in [
+            vec![run("申請者: ", None, false), run("山田", Some((K::Text, "氏名")), false), run("花子", Some((K::Text, "氏名")), false), run(" 様", None, false)],
+            vec![run("住所: ", None, false), run("ここに", Some((K::Text, "住所")), true), run("入力", Some((K::Text, "住所")), true)],
+            vec![run("電話: ", None, false), run("    ", Some((K::Phone, "電話")), false)],
+            vec![run("区分: ", None, false), run("乙", Some((K::Dropdown, "区分")), false)],
+            vec![run("☐", Some((K::Checkbox, "同意")), false), run("☑", Some((K::Checkbox, "確認")), false)],
+        ] {
+            d.blocks.push(crate::Block::Para(Paragraph { runs, ..Default::default() }));
+        }
+        let src = adoc::write(&d);
+        let want = ["申請者: 山田花子 様", "住所: field:住所[住所]", "電話: field:電話[電話,電話]", "区分: 乙", "field:同意[同意,チェック]☑"];
+        assert_eq!(src.lines().filter(|l| !l.is_empty()).collect::<Vec<_>>(), want, "{src}");
+        let html = html_write::body(&d);
+        assert!(html.contains("山田花子 様") && html.contains("区分: 乙"), "{html}");
+        assert_eq!(html.matches("name=\"住所\"").count(), 1, "{html}");
+        assert_eq!(adoc::write(&adoc::parse(&src).unwrap()), src);
+    }
+
     /// **ラベル付きリストの値に入れた記入欄が消えない**(2026-08-18)。
     /// 申込用紙は「氏名:: field:氏名[お名前]」の形で書くので、ここが
     /// 落ちると用紙が空になる

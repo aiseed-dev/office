@@ -177,7 +177,7 @@ fn run_html(r: &Run, doc: &Document, ctx: &mut Ctx) -> String {
 }
 
 fn runs_html(runs: &[Run], doc: &Document, ctx: &mut Ctx) -> String {
-    runs.iter().map(|r| run_html(r, doc, ctx)).collect()
+    crate::adoc::written_fields(runs).iter().map(|r| run_html(r, doc, ctx)).collect()
 }
 
 /// 段落に入っている画像 → `img`。
@@ -279,7 +279,7 @@ pub fn fields(doc: &Document) -> Vec<Sdt> {
                 .collect(),
         };
         for p in paras {
-            for r in &p.runs {
+            for r in crate::adoc::written_fields(&p.runs).iter() {
                 if let Some(s) = &r.fmt.sdt {
                     if !v.iter().any(|x: &Sdt| x.tag == s.tag && x.alias == s.alias) {
                         v.push((**s).clone());

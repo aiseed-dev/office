@@ -5773,6 +5773,9 @@ mod tebiki_ni_awaseta_tests {
         w.update(cx, |this, cx| {
             this.ed.move_to(this.ed.text().len(), false);
             this.insert_sdt(typeset::SdtKind::Dropdown, vec!["赤".into(), "青".into()]);
+            // A new list is blank: a first choice in it would look like an answer
+            assert_eq!(this.doc.body_text().trim_end(), "色:");
+            this.run_cmd("form-dropdown", cx);
             assert_eq!(this.doc.body_text(), "色: 赤");
             type_in(this, "x");
             assert_eq!(this.doc.body_text(), "色: 赤", "ドロップダウンに打てた");

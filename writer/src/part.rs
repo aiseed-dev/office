@@ -422,20 +422,19 @@ mod tests {
         doc
     }
 
-    /// Typing into a fill-in field is a change, although the AsciiDoc of the
-    /// document (which holds the field, not its text) stays the same
+    /// Typing into a fill-in field is a change, and the AsciiDoc of the document
+    /// holds what was typed
     #[gpui::test]
     fn typing_into_a_field_is_reported(cx: &mut gpui::TestAppContext) {
         let w = part(cx);
         w.update(cx, |this, _| {
             this.set_doc(form());
             this.part_rebase();
-            let adoc = this.part_get_adoc();
             // The person types into the field
             assert_eq!(this.doc.set_sdt_text("氏名", "山田"), 1);
             this.ed = Editor::new(&this.doc.body_text());
             this.relayout();
-            assert_eq!(this.part_get_adoc(), adoc, "the AsciiDoc holds the text of a field: the test checks nothing");
+            assert!(this.part_get_adoc().starts_with("氏名: 山田\n"), "{}", this.part_get_adoc());
             assert!(!this.part_poll(), "reported at once");
             std::thread::sleep(std::time::Duration::from_millis(1100));
             assert!(this.part_poll(), "typing into a field was not reported");

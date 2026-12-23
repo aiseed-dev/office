@@ -369,8 +369,10 @@ fn choosing_again_in_a_field_changes_that_field_only(cx: &mut gpui::TestAppConte
         let end = this.ed.text().len();
         this.ed.move_to(end, false);
         this.insert_sdt(typeset::SdtKind::Combo, vec!["red".into(), "blue".into(), "green".into()]);
+        // A new combo is blank; the button puts the first choice in
+        this.run_cmd("form-combo", cx);
         let text = this.ed.text().to_string();
-        assert!(text.starts_with("The red cat rests\nPick: red"), "{text:?}");
+        assert_eq!(text, "The red cat rests\nPick: red");
         let before = this.doc.clone();
         // the caret is in the field: press the button
         let at = this.ed.text().len() - 1;
