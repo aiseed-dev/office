@@ -249,6 +249,9 @@ Formula-tab tools: AutoSum, *Insert Function* (category → function), function 
 
 *Defined names*: select a range, then "Define Name" (Home or Formulas).
 Names are alphanumeric plus `_` (must not look like a cell reference) and can be used in formulas.
+Names that another program made for a constant or a formula are calculated too. A relative reference in a name moves with the cell that uses it, as in Excel.
+This window and "Name Manager" handle only names of cell ranges; the others are kept in the file as they are.
+A cell that uses a name which cannot be calculated (one that reads another workbook, a macro) shows the value the file had.
 
 *R1C1 reference style* (File > Advanced settings, "R1C1 reference style"): formulas are shown and typed relative to the current cell (`R[1]C[-1]`) and the column headings turn into numbers.
 The workbook keeps its formulas in the A1 form, so it saves and reopens the same with the setting on or off.

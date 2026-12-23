@@ -4,6 +4,7 @@
 
 These changes are in the source and come out in the next version.
 
+* Defined names that are a constant or a formula are calculated. Before, a cell using one showed `#NAME?`, also when a workbook was only opened and saved. Relative references in names move with the cell. A cell that uses a name which cannot be calculated (one that reads another workbook, a macro, a missing function) keeps the value of the file.
 * `.sheet.adoc` and its format file: a number format keeps the space at its end (`#,##0_ `), and formats and cell text with runs of `#` (`####-####`) are read back as they were. They are written as an AsciiDoc passthrough (`++…++`) where a backslash cannot keep them.
 * `.sheet.adoc`: an array formula keeps the range it was entered into (a `[.arrays]` table). The cells a formula spills into are written empty; before, a workbook with such a formula opened with `#SPILL!`.
 * `.sheet.adoc`: defined names that are a constant, a formula, a structured reference or several areas are kept, as rows of `[.names]` whose range is `=formula`. Hidden names, macro names, names that show `#REF!`, names that read another workbook and the comment of a name are not written.

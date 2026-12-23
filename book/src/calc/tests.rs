@@ -398,14 +398,17 @@ mod name_tests {
 
     #[test]
     fn a_partial_name_match_does_not_substitute() {
-        assert_eq!(expand_names("単価計*2", &[crate::DefinedName::new("単価", "A1")]),
-            "単価計*2", "「単価計」の頭だけ置き換えた");
-        assert_eq!(expand_names("\"単価\"&A1", &[crate::DefinedName::new("単価", "B9")]),
-            "\"単価\"&A1", "文字列の中を置き換えた");
-        // 長い名前が勝つ
-        assert_eq!(expand_names("単価計", &[
-            crate::DefinedName::new("単価", "A1"),
-            crate::DefinedName::new("単価計", "B1")]), "B1");
+        let mut s = Sheet::new("表");
+        for (p, v) in [("A1", "3"), ("B1", "5")] {
+            s.set(Pos::parse(p).unwrap(), Cell::input(v));
+        }
+        s.set(Pos::new(1, 0), Cell::input("=単価計"));
+        s.set(Pos::new(2, 0), Cell::input("=\"単価\"&A1"));
+        s.names.push(crate::DefinedName::new("単価", "A1"));
+        s.names.push(crate::DefinedName::new("単価計", "B1"));
+        recalc(&mut s);
+        assert_eq!(s.value(Pos::new(1, 0)), Value::Number(5.0));
+        assert_eq!(s.value(Pos::new(2, 0)), Value::Text("単価3".into()));
     }
 }
 
@@ -4023,5 +4026,179 @@ mod cycle_two_sheets_tests {
         recalc_all(&mut two);
         let (o, t) = (show(&one, 0, "A1"), show(&two, 0, "A1"));
         assert_eq!(o, t, "the same cycle shows {o} on one sheet and {t} over two");
+    }
+}
+
+/// Defined names that are not a plain area (ECMA-376 18.2.5): constants and formulas
+#[cfg(test)]
+mod name_formula_tests {
+    use super::*;
+    use crate::{Book, Cell, DefinedName};
+
+    fn raw(name: &str, body: &str) -> String {
+        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+        format!("<definedName name=\"{}\">{}</definedName>", esc(name), esc(body))
+    }
+
+    fn book(names: &[(&str, &str)]) -> Book {
+        let mut a = Sheet::new("表");
+        for (p, v) in [("A1", "1"), ("B1", "2"), ("A2", "3"), ("B2", "4")] {
+            a.set(Pos::parse(p).unwrap(), Cell::input(v));
+        }
+        let mut b = Book { sheets: vec![a, Sheet::new("別")], ..Default::default() };
+        b.names_raw = names.iter().map(|(n, t)| raw(n, t)).collect();
+        b
+    }
+
+    fn put(b: &mut Book, si: usize, at: &str, f: &str) {
+        b.sheets[si].set(Pos::parse(at).unwrap(), Cell::input(f));
+    }
+
+    fn shown(b: &Book, si: usize, at: &str) -> String {
+        b.sheets[si].value(Pos::parse(at).unwrap()).display()
+    }
+
+    fn one(names: &[(&str, &str)], f: &str) -> String {
+        let mut b = book(names);
+        put(&mut b, 0, "E5", f);
+        recalc_all(&mut b);
+        shown(&b, 0, "E5")
+    }
+
+    #[test]
+    fn constants_and_formulas() {
+        assert_eq!(one(&[("税", "0.1")], "=税*10"), "1");
+        assert_eq!(one(&[("税", "1+2")], "=税*2"), "6");
+        assert_eq!(one(&[("税", "-2")], "=税^2"), "4");
+        assert_eq!(one(&[("字", "\"x\"")], "=字&1"), "x1");
+        assert_eq!(one(&[("真", "TRUE")], "=IF(真,1,2)"), "1");
+        assert_eq!(one(&[("誤", "#N/A")], "=ISNA(誤)"), "TRUE");
+        assert_eq!(one(&[("列", "{1,2,3}")], "=SUM(列)"), "6");
+        assert_eq!(one(&[("倍", "表!$A$2*2")], "=倍"), "6");
+        assert_eq!(one(&[("合", "SUM(表!$A$1:$A$2)")], "=合+0"), "4");
+        assert_eq!(one(&[("動", "OFFSET(表!$A$1,0,0,2,1)")], "=SUM(動)"), "4");
+        assert_eq!(one(&[("引", "INDEX(表!$A$1:$B$2,2,2)")], "=引"), "4");
+        assert_eq!(one(&[("間", "INDIRECT(\"表!A1:A2\")")], "=SUM(間)"), "4");
+        assert_eq!(one(&[("税", "0.1"), ("倍", "表!$A$2*2"), ("二", "倍+税")], "=二"), "6.1");
+        assert_eq!(one(&[("複", "表!$A$1:$A$2,表!$B$1")], "=SUM(複)"), "6");
+        assert_eq!(one(&[("始", "表!$A$1"), ("終", "表!$B$2")], "=SUM(始:終)"), "10");
+        assert_eq!(one(&[("甲", "表!$A$1:$B$2"), ("乙", "表!$B$1:$B$5")], "=SUM(甲 乙)"), "6");
+    }
+
+    #[test]
+    fn names_are_not_replaced_where_they_are_not_names() {
+        let n = &[("税", "5")];
+        assert_eq!(one(n, "=\"税\"&税"), "税5");
+        assert_eq!(one(n, "=LET(税,2,税*2)"), "4");
+        assert_eq!(one(n, "=LET(x,税,税,2,x*10+税)"), "52");
+        assert_eq!(one(&[("SUM", "5")], "=SUM(1,2)"), "3");
+        assert_eq!(one(&[("表", "5")], "=表!A1+表"), "6");
+        assert_eq!(one(n, "=税込"), "#NAME?");
+    }
+
+    #[test]
+    fn a_name_of_the_sheet_comes_before_the_one_of_the_workbook() {
+        let mut b = book(&[("税", "1")]);
+        b.names_raw.push("<definedName name=\"税\" localSheetId=\"1\">2</definedName>".into());
+        put(&mut b, 0, "E1", "=税");
+        put(&mut b, 1, "E1", "=税");
+        put(&mut b, 0, "E2", "=別!税*10");
+        recalc_all(&mut b);
+        assert_eq!(shown(&b, 0, "E1"), "1");
+        assert_eq!(shown(&b, 1, "E1"), "2");
+        assert_eq!(shown(&b, 0, "E2"), "20");
+    }
+
+    #[test]
+    fn a_name_that_refers_to_itself_is_an_error() {
+        assert!(one(&[("甲", "乙+1"), ("乙", "甲+1")], "=甲").starts_with('#'));
+        assert!(one(&[("甲", "甲")], "=SUM(甲)").starts_with('#'));
+        // twice the names each step must not blow up
+        let mut n: Vec<(String, String)> = (0..40).map(|i| (format!("n_{i}"), format!("n_{}+n_{}", i + 1, i + 1))).collect();
+        n.push(("n_40".into(), "1".into()));
+        let n: Vec<(&str, &str)> = n.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let mut b = book(&n);
+        b.sheets[0].set(Pos::new(4, 4), Cell { formula: Some("n_0".into()), value: Value::Number(7.0), ..Default::default() });
+        recalc_all(&mut b);
+        assert_eq!(shown(&b, 0, "E5"), "7");
+    }
+
+    #[test]
+    fn a_relative_reference_moves_with_the_cell() {
+        let mut b = book(&[("左上", "表!A1"), ("列固定", "表!$A1"), ("前", "表!XFD1")]);
+        put(&mut b, 0, "C1", "=左上");
+        put(&mut b, 0, "D2", "=列固定");
+        put(&mut b, 0, "B5", "=前");
+        put(&mut b, 0, "A5", "9");
+        recalc_all(&mut b);
+        // C1 reads C1 itself: a circle
+        assert_eq!(shown(&b, 0, "C1"), "#CIRC!");
+        assert_eq!(shown(&b, 0, "D2"), "3");
+        assert_eq!(shown(&b, 0, "B5"), "9");
+        // on another sheet the same offsets are read from the sheet of the name
+        put(&mut b, 1, "A2", "=左上");
+        recalc_all(&mut b);
+        assert_eq!(shown(&b, 1, "A2"), "3");
+        // a name of the model with a $ is as written, without one it is absolute
+        b.sheets[0].names.push(DefinedName::new("混", "$A1"));
+        b.sheets[0].names.push(DefinedName::new("固", "A1"));
+        put(&mut b, 0, "E2", "=混*10+固");
+        recalc_all(&mut b);
+        assert_eq!(shown(&b, 0, "E2"), "31");
+    }
+
+    #[test]
+    fn a_change_reaches_the_cells_that_use_the_name() {
+        let mut b = book(&[("倍", "表!$A$2*2"), ("二", "倍+1")]);
+        put(&mut b, 1, "A1", "=二");
+        put(&mut b, 0, "A2", "=A1+2");
+        recalc_all(&mut b);
+        assert_eq!(shown(&b, 1, "A1"), "7");
+        put(&mut b, 0, "A1", "10");
+        recalc_book(&mut b, 0);
+        assert_eq!(shown(&b, 1, "A1"), "25");
+    }
+
+    #[test]
+    fn a_circle_through_a_name_is_found() {
+        assert_eq!(one(&[("自", "表!$E$5")], "=自+1"), "#CIRC!");
+    }
+
+    #[test]
+    fn a_kept_formula_keeps_its_spilled_cells() {
+        let mut b = book(&[("外", "[1]Sheet1!$A$1:$A$3")]);
+        b.sheets[0].set(Pos::new(4, 4), Cell { formula: Some("SORT(外)".into()), value: Value::Number(1.0), ..Default::default() });
+        b.sheets[0].set(Pos::new(5, 4), Cell { value: Value::Number(2.0), ..Default::default() });
+        b.sheets[0].spills.insert(Pos::new(4, 4), (2, 1));
+        recalc_all(&mut b);
+        assert_eq!((shown(&b, 0, "E5"), shown(&b, 0, "E6")), ("1".into(), "2".into()));
+        assert_eq!(b.sheets[0].spills.get(&Pos::new(4, 4)), Some(&(2, 1)));
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_calculated_keeps_the_value() {
+        let kept = |names: &[(&str, &str)], f: &str| {
+            let mut b = book(names);
+            b.sheets[0].set(Pos::new(4, 4), Cell { formula: Some(f.into()), value: Value::Number(777.0), ..Default::default() });
+            b.sheets[0].set(Pos::new(5, 4), Cell { formula: Some("E5+1".into()), value: Value::Number(0.0), ..Default::default() });
+            recalc_all(&mut b);
+            (shown(&b, 0, "E5"), shown(&b, 0, "E6"))
+        };
+        let same = ("777".to_string(), "778".to_string());
+        assert_eq!(kept(&[("外", "[1]Sheet1!$A$1")], "外*2"), same);
+        assert_eq!(kept(&[("新", "_xlfn.NOSUCHFN(1)")], "新"), same);
+        assert_eq!(kept(&[("新", "_xlfn.NOSUCHFN(1)"), ("中", "新+1")], "中"), same);
+        assert_eq!(kept(&[("呼", "_xlfn.LAMBDA(_xlpm.x,_xlpm.x)")], "呼(1)"), same);
+        assert_eq!(kept(&[], "[1]!外の名前+1"), same);
+        assert_eq!(kept(&[], "SUM([1]Sheet1!A1:A3)"), same);
+        let mut b = book(&[]);
+        b.names_raw.push("<definedName name=\"命令\" xlm=\"1\">表!$A$1</definedName>".into());
+        b.sheets[0].set(Pos::new(4, 4), Cell { formula: Some("命令".into()), value: Value::Number(777.0), ..Default::default() });
+        recalc_all(&mut b);
+        assert_eq!(shown(&b, 0, "E5"), "777");
+        // no such name at all
+        assert_eq!(kept(&[("税", "1")], "無い+税").0, "#NAME?");
+        // typed now, so there is no value to keep
+        assert_eq!(one(&[("新", "_xlfn.NOSUCHFN(1)")], "=新"), "#NAME?");
     }
 }

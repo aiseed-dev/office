@@ -8022,3 +8022,34 @@ mod follow_lines_tests {
         assert_eq!(get(&a, "Two"), vec![1, 3, 3, 4]);
     }
 }
+
+/// Relative references in defined names (ECMA-376 18.2.5)
+#[cfg(test)]
+mod relative_name_tests {
+    use super::*;
+
+    #[test]
+    fn a_relative_name_is_written_as_it_was_read() {
+        let mut b = book::Book { sheets: vec![book::Sheet::new("S")], ..Default::default() };
+        b.sheets[0].names.push(book::DefinedName::new("mixed", "$F1"));
+        b.sheets[0].names.push(book::DefinedName::new("fixed", "A1:B2"));
+        b.names_raw.push("<definedName name=\"rel\">S!A1</definedName>".into());
+        let block = defined_names_xml(&b);
+        assert!(block.contains(">'S'!$F1</definedName>"), "{block}");
+        assert!(block.contains(">'S'!$A$1:$B$2</definedName>"), "{block}");
+        assert_eq!(split_defined("S!$F1"), Some(("S".into(), "$F1".into())));
+        assert_eq!(split_defined("'S'!$A$1:$B$2"), Some(("S".into(), "A1:B2".into())));
+        assert_eq!(split_defined("S!A1"), None);
+        assert_eq!(split_defined("S!A1:B2"), None);
+    }
+
+    #[test]
+    fn a_model_name_replaces_the_text_of_the_same_name() {
+        let mut b = book::Book { sheets: vec![book::Sheet::new("S")], ..Default::default() };
+        b.names_raw.push("<definedName name=\"Rate\">0.1</definedName>".into());
+        b.sheets[0].names.push(book::DefinedName::new("rate", "A1"));
+        let block = defined_names_xml(&b);
+        assert!(!block.contains(">0.1<"), "{block}");
+        assert_eq!(block.matches("<definedName ").count(), 1, "{block}");
+    }
+}

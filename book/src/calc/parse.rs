@@ -87,6 +87,41 @@ pub(super) enum Tok {
     LBrace,
     RBrace,
     Semi,
+    /// `:` between two operands that are not both cells (`first:last` of two names)
+    Colon,
+    /// `Sheet!name`: a defined name of a sheet (its name in upper case)
+    QName(String, String),
+}
+
+/// A character that can be part of a name
+pub(super) fn name_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '$' | '_' | '.' | '?' | '\\') || (!c.is_ascii() && !c.is_whitespace())
+}
+
+/// `Sheet!name` at `i`: the sheet, the name and the position behind it
+fn qualified_name(b: &[char], i: usize) -> Option<(String, String, usize)> {
+    let (sheet, j) = if b.get(i) == Some(&'\'') {
+        quoted_name(b, i)?
+    } else {
+        let mut j = i;
+        while b.get(j).is_some_and(|c| c.is_alphanumeric() || *c == '_' || *c == '.') {
+            j += 1;
+        }
+        (b[i..j].iter().collect(), j)
+    };
+    if sheet.is_empty() || b.get(j) != Some(&'!') {
+        return None;
+    }
+    let st = j + 1;
+    if !b.get(st).is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '\\')) {
+        return None;
+    }
+    let mut k = st;
+    while b.get(k).is_some_and(|c| name_char(*c)) {
+        k += 1;
+    }
+    let word: String = b[st..k].iter().collect();
+    (b.get(k) != Some(&'(')).then(|| (sheet, word.to_ascii_uppercase(), k))
 }
 
 /// Rows of a structured reference (ECMA-376 18.17.2.7 `keyword`): a mask, so that
@@ -370,12 +405,29 @@ fn gone_sheet_ref(b: &[char], i: usize) -> Option<usize> {
 }
 
 pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
+    let (mut out, mut spaces, _) = lex_raw(src)?;
+    intersect(&mut out, &mut spaces);
+    Ok(out)
+}
+
+/// Tokens, where a space stood (before token `k`), and the characters each token was read from
+pub(super) type Lexed = (Vec<Tok>, Vec<usize>, Vec<(usize, usize)>);
+
+/// [`lex`] before the intersections are taken
+pub(super) fn lex_raw(src: &str) -> Result<Lexed, String> {
     let b: Vec<char> = src.chars().collect();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    // Where the last token began
+    let mut began = 0;
     let mut i = 0;
     let mut out = Vec::new();
     // Where a space stood between two tokens: before token `k` of `out`
     let mut spaces: Vec<usize> = Vec::new();
     while i < b.len() {
+        if out.len() > spans.len() {
+            spans.push((began, i));
+        }
+        began = i;
         let c = b[i];
         if c.is_whitespace() {
             spaces.push(out.len());
@@ -435,6 +487,11 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
             i = k;
             continue;
         }
+        if let Some((sheet, name, k)) = qualified_name(&b, i) {
+            out.push(Tok::QName(sheet, name));
+            i = k;
+            continue;
+        }
         // 構造化参照(表の列)。`[` が要るので、これも当たらなければ素通し
         if let Some((tok, k)) = lex_table_ref(&b, i) {
             out.push(tok);
@@ -487,9 +544,9 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
         }
         // 名前の頭は **ASCII に限らない** — plugins の関数は日本語で名づける
         // (`=集計(A1:B9)`)。セル参照は ASCII なので取り違えは起きない
-        if c.is_alphabetic() || c == '$' || c == '_' {
+        if c.is_alphabetic() || matches!(c, '$' | '_' | '\\') {
             let st = i;
-            while i < b.len() && (b[i].is_alphanumeric() || b[i] == '$' || b[i] == '_' || b[i] == '.') {
+            while i < b.len() && name_char(b[i]) {
                 i += 1;
             }
             let word: String = b[st..i].iter().collect();
@@ -538,12 +595,55 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
             '{' => out.push(Tok::LBrace),
             '}' => out.push(Tok::RBrace),
             ';' => out.push(Tok::Semi),
+            ':' => out.push(Tok::Colon),
             _ => return Err(format!("読めない文字: {c}")),
         }
         i += 1;
     }
-    // A space between two references is the intersection (ECMA-376 18.17.2.2): `A1:C5 C1:C10`
-    // is the cells they share, `#NULL!` when there are none
+    if out.len() > spans.len() {
+        spans.push((began, i));
+    }
+    Ok((out, spaces, spans))
+}
+
+/// `a:b` where the two sides are references that names gave: the range around both
+pub(super) fn merge_colons(out: &mut Vec<Tok>, spaces: &mut Vec<usize>) {
+    let part = |t: &Tok| -> Option<(Option<String>, Pos, Pos)> {
+        match t {
+            Tok::Ref(p) => Some((None, *p, *p)),
+            Tok::Range(a, z) => Some((None, *a, *z)),
+            Tok::Sheet(n, a, z) => Some((Some(n.clone()), *a, *z)),
+            _ => None,
+        }
+    };
+    let mut k = 1;
+    while k + 1 < out.len() {
+        if out[k] == Tok::Colon {
+            if let (Some((n1, a1, z1)), Some((n2, a2, z2))) = (part(&out[k - 1]), part(&out[k + 1])) {
+                // `Sheet!a:b` — the second one without a sheet is on the sheet of the first
+                if n2.is_none() || n1.as_ref().zip(n2.as_ref()).is_some_and(|(x, y)| x.eq_ignore_ascii_case(y)) {
+                    let a = Pos::new(a1.row.min(z1.row).min(a2.row.min(z2.row)), a1.col.min(z1.col).min(a2.col.min(z2.col)));
+                    let z = Pos::new(a1.row.max(z1.row).max(a2.row.max(z2.row)), a1.col.max(z1.col).max(a2.col.max(z2.col)));
+                    let tok = match n1 {
+                        Some(n) => Tok::Sheet(n, a, z),
+                        None => Tok::Range(a, z),
+                    };
+                    out.splice(k - 1..=k + 1, [tok]);
+                    spaces.retain(|s| *s != k && *s != k + 1);
+                    for s in spaces.iter_mut().filter(|s| **s > k + 1) {
+                        *s -= 2;
+                    }
+                    continue;
+                }
+            }
+        }
+        k += 1;
+    }
+}
+
+/// A space between two references is the intersection (ECMA-376 18.17.2.2): `A1:C5 C1:C10`
+/// is the cells they share, `#NULL!` when there are none
+pub(super) fn intersect(out: &mut Vec<Tok>, spaces: &mut Vec<usize>) {
     let mut k = 1;
     while k < out.len() {
         let at_space = spaces.contains(&k);
@@ -583,7 +683,6 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
         }
         k += 1;
     }
-    Ok(out)
 }
 
 // ---------- 構文と評価(再帰下降) ----------

@@ -46,12 +46,20 @@ impl Validation {
     /// The cells a list takes its choices from: `[Sheet!]A1:B5`, with a name or `$` allowed.
     /// None when the text is not a plain reference.
     fn list_cells(&self, book: &Book, si: usize) -> Option<(usize, Pos, Pos)> {
-        let sheet = book.sheets.get(si)?;
+        book.sheets.get(si)?;
         let f = self.formula.trim();
         let f = f.strip_prefix('=').unwrap_or(f).trim();
-        let mut names = sheet.names.clone();
-        names.extend(crate::calc::names_of_other_sheets(book, si));
-        let f = crate::calc::expand_names(f, &names);
+        // A name that stands for one reference, also one that moves with the cell
+        let f = match crate::calc::Names::of_book(book).reference(f, si, self.range.0) {
+            Some((n, a, z)) => {
+                let target = match n {
+                    Some(n) => book.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(&n))?,
+                    None => si,
+                };
+                return Some((target, a, z));
+            }
+            None => f.to_string(),
+        };
         let (name, cells) = match f.rsplit_once('!') {
             Some((n, c)) => {
                 let n = n.trim();

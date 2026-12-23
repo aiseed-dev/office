@@ -308,7 +308,7 @@ The same list, by category, is also in "Insert Function" on the Formulas tab (la
 |FILTER, SORT, UNIQUE, SEQUENCE, TRANSPOSE |Yes |The five that spill
 |RANDARRAY, VSTACK/HSTACK, TAKE/DROP, TOCOL and the other extended spill functions |Yes |Written the same way
 |LET |Yes |`=LET(x, SUM(A1:A9), x/COUNT(A1:A9))` — give an intermediate result a name so it is not computed twice. Nesting works, and the names live only inside the LET
-|LAMBDA |No |Excel puts the expression into a defined name and calls it, but *our names can hold nothing but ranges*, so it is deferred. A Python function under =PY does the same job (link:python-manual.adoc[the Python manual])
+|LAMBDA |No |Excel puts the expression into a defined name and calls it, but *a name cannot be called here*, so it is deferred. A Python function under =PY does the same job (link:python-manual.adoc[the Python manual])
 |TEXTSPLIT, TEXTBEFORE, TEXTAFTER |Yes |TEXTSPLIT spills across, and down as well if you pass a row delimiter. TEXTBEFORE/TEXTAFTER accept the instance number, a negative number to count from the end, and a value to use when nothing is found. An empty delimiter gives #VALUE! — it does not quietly hand back the whole string
 |DSUM, DAVERAGE, DGET (the D functions) |Yes |Written the same way
 |PMT, PV, FV, NPER, NPV, IRR, RATE |Yes |IRR and RATE are solved iteratively, as in Excel

@@ -314,11 +314,21 @@ pub(super) fn split_defined(target: &str) -> Option<(String, String)> {
         Some((a, b)) => Pos::parse(a).is_some() && Pos::parse(b).is_some(),
         None => Pos::parse(&plain).is_some(),
     };
-    ok.then_some((sheet, plain))
+    // A part without `$` moves with the cell that uses the name. A reference with some `$` is
+    // held as written; one without any is kept as text, as the model reads that as absolute
+    let parts = if r.contains(':') { 2 } else { 1 };
+    match r.matches('$').count() {
+        0 => None,
+        n if n == 2 * parts => ok.then_some((sheet, plain)),
+        _ => ok.then_some((sheet, r.to_string())),
+    }
 }
 
-/// "A1" / "A1:B2" → "$A$1" / "$A$1:$B$2"
+/// "A1" / "A1:B2" → "$A$1" / "$A$1:$B$2". A reference that has a `$` is already as it shall be
 pub(super) fn dollars(r: &str) -> String {
+    if r.contains('$') {
+        return r.to_string();
+    }
     let one = |s: &str| -> String {
         let split = s.find(|c: char| c.is_ascii_digit()).unwrap_or(s.len());
         let (c, n) = s.split_at(split);
@@ -1033,7 +1043,19 @@ pub(super) fn defined_names_xml(book: &Book) -> String {
         });
         r.contains("#REF!") || sheet.and_then(|i| book.sheets.get(i)).is_some_and(|s| s.filter.is_some())
     };
-    for raw in raws.iter().filter(|r| !r.contains("_xlnm._FilterDatabase") || !rewritten(r)) {
+    // A name of the model takes the place of a text of the same name and scope: two of them
+    // would not open in Excel
+    let replaced = |r: &str| {
+        let Some(end) = r.find('>') else { return false };
+        let Some((_, _, name)) = tag_attr(&r[..=end], "name") else { return false };
+        let sid = tag_attr(&r[..=end], "localSheetId").and_then(|(_, _, v)| v.parse::<usize>().ok());
+        let same = |d: &book::DefinedName| d.name.to_lowercase() == name.to_lowercase();
+        match sid {
+            Some(i) => book.sheets.get(i).is_some_and(|s| s.names.iter().any(|d| d.scoped && same(d))),
+            None => book.sheets.iter().any(|s| s.names.iter().any(|d| !d.scoped && same(d))),
+        }
+    };
+    for raw in raws.iter().filter(|r| !replaced(r) && (!r.contains("_xlnm._FilterDatabase") || !rewritten(r))) {
         inner.push_str(raw);
     }
     for (i, sh) in book.sheets.iter().enumerate() {

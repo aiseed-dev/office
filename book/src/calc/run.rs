@@ -8,6 +8,7 @@ use crate::grid::Grid;
 use crate::{Cell, Pos, Sheet, TableDef, Value};
 
 use super::funcs::*;
+use super::names::Names;
 use super::parse::*;
 
 /// PY セルの呼び出しを解く: (関数名, 引数)。引数は式をいま評価した値
@@ -46,8 +47,7 @@ pub fn eval_py_call(sheet: &Sheet, formula: &str) -> Option<(String, Vec<PyArg>)
     if !is_py_formula(formula) {
         return None;
     }
-    let expanded = expand_names(formula, &sheet.names);
-    let toks = lex(&expanded).ok()?;
+    let toks = Names::of_sheet(sheet).expand(formula, 0, Pos::new(0, 0)).ok()?.toks;
     // PY ( の中の引数を、通常の引数解析(範囲は形つき)で読む
     let resolved = HashMap::new();
     // PY セルの引数評価では ROW()/COLUMN() の「いまのセル」は分からない — 原点で代える
@@ -169,59 +169,6 @@ fn deps_of_tokens(toks: &[Tok], extent: (u32, u32)) -> Vec<Pos> {
     out
 }
 
-/// 式の中の「名前」を参照に置き換える(=単価*2 → =A1*2)。
-/// 文字列の中は触らない。名前の前後が識別子の続きなら置き換えない。
-/// 長い名前から先に試す(「単価」と「単価計」を取り違えない)。
-pub(crate) fn expand_names(f: &str, names: &[crate::DefinedName]) -> String {
-    if names.is_empty() {
-        return f.to_string();
-    }
-    let mut sorted: Vec<&crate::DefinedName> = names.iter().collect();
-    sorted.sort_by_key(|d| std::cmp::Reverse(d.name.chars().count()));
-    let ch: Vec<char> = f.chars().collect();
-    let ident = |c: char| c.is_alphanumeric() || c == '_';
-    let mut out = String::new();
-    let mut i = 0;
-    while i < ch.len() {
-        if ch[i] == '"' {
-            out.push('"');
-            i += 1;
-            while i < ch.len() {
-                out.push(ch[i]);
-                if ch[i] == '"' {
-                    i += 1;
-                    break;
-                }
-                i += 1;
-            }
-            continue;
-        }
-        // 識別子の途中からは始めない
-        let prev_ident = i > 0 && ident(ch[i - 1]);
-        if !prev_ident {
-            let mut hit = None;
-            for d in &sorted {
-                let nc: Vec<char> = d.name.chars().collect();
-                if !nc.is_empty() && ch[i..].starts_with(&nc[..]) {
-                    let after = ch.get(i + nc.len()).copied();
-                    if !after.map(ident).unwrap_or(false) {
-                        hit = Some((nc.len(), d.range.clone()));
-                        break;
-                    }
-                }
-            }
-            if let Some((len, r)) = hit {
-                out.push_str(&r);
-                i += len;
-                continue;
-            }
-        }
-        out.push(ch[i]);
-        i += 1;
-    }
-    out
-}
-
 /// シート全体を再計算する。循環参照は #CIRC! にする(黙って0にしない)。
 /// この式は UDF(plugins の関数)のセルか。`=集計(A1:B9)` が**単独で**
 /// 立っていること(古い書き方の `=PY("集計", …)` も同じ扱い)。
@@ -275,9 +222,11 @@ pub fn is_py_formula(f: &str) -> bool {
 /// 相対参照のずらしは呼ぶ側の仕事(`model::offset_refs`)
 pub fn eval_once(sheet: &Sheet, at: Pos, formula: &str) -> Value {
     let f = formula.trim();
-    // 名前の定義はシートだけが持つので、ここで先に式へ展開しておく
-    let f = expand_names(f.strip_prefix('=').unwrap_or(f), &sheet.names);
-    eval_in(sheet, at, &f)
+    // Only the names that the sheet holds are known here
+    match Names::of_sheet(sheet).expand(f.strip_prefix('=').unwrap_or(f), 0, at) {
+        Ok(e) => eval_tokens(sheet, at, &e.toks),
+        Err(_) => Value::Error("#ERROR!".into()),
+    }
 }
 
 /// **値を引ける表なら何でも**、式を1つ計算する。
@@ -291,12 +240,16 @@ pub fn eval_once(sheet: &Sheet, at: Pos, formula: &str) -> Value {
 pub fn eval_in(grid: &dyn Grid, at: Pos, formula: &str) -> Value {
     let f = formula.trim();
     let f = f.strip_prefix('=').unwrap_or(f);
+    let Ok(toks) = lex(f) else { return Value::Error("#ERROR!".into()) };
+    eval_tokens(grid, at, &toks)
+}
+
+fn eval_tokens(grid: &dyn Grid, at: Pos, toks: &[Tok]) -> Value {
     // 途中結果の控えは無い(この式は表の依存の輪に入っていない)。
     // セルの値は表に入っている確定値をそのまま読む
     let resolved: HashMap<Pos, Value> = HashMap::new();
-    let Ok(toks) = lex(f) else { return Value::Error("#ERROR!".into()) };
     let mut p = P {
-        t: &toks,
+        t: toks,
         i: 0,
         sheet: grid,
         resolved: &resolved,
@@ -350,10 +303,9 @@ impl Grid for Overlay<'_> {
 pub fn eval_in_book_with(book: &crate::Book, si: usize, at: Pos, formula: &str, typed: Option<(Pos, Value)>) -> Value {
     let Some(sheet) = book.sheets.get(si) else { return Value::Error("#REF!".into()) };
     let f = formula.trim();
-    let mut names = sheet.names.clone();
-    names.extend(names_of_other_sheets(book, si));
-    let f = expand_names(f.strip_prefix('=').unwrap_or(f), &names);
-    let Ok(toks) = lex(&f) else { return Value::Error("#ERROR!".into()) };
+    let f = f.strip_prefix('=').unwrap_or(f);
+    let Ok(expanded) = Names::of_book(book).expand(f, si, at) else { return Value::Error("#ERROR!".into()) };
+    let toks = expanded.toks;
     let held: Vec<WithExtent> = book.sheets.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, s)| WithExtent::new(s)).collect();
     let others: Vec<&dyn Grid> = held.iter().map(|s| s as &dyn Grid).collect();
     let resolved: HashMap<Pos, Value> = HashMap::new();
@@ -390,7 +342,8 @@ pub(super) const ARRAY_FNS: &[&str] = &[
 pub fn recalc(sheet: &mut Sheet) {
     // A single-sheet calculation has no workbook, so there is no path either,
     // and the date system stays at the 1899 default
-    recalc_impl(sheet, &[], 0, "", false);
+    let names = Names::of_sheet(sheet);
+    recalc_impl(sheet, &[], 0, "", false, &names);
 }
 
 /// Recalculates the sheet `target` after a change on it, and then the sheets that read it,
@@ -420,11 +373,8 @@ pub fn reads_itself(book: &crate::Book, at: usize) -> bool {
     book.sheets.len() > 1 && at < book.sheets.len() && reach(&sheet_readers(book), at)[at]
 }
 
-/// For each sheet, the other sheets whose formulas read it. A sheet with INDIRECT counts as a
-/// reader of every sheet: what it reads is known only when it is calculated.
-fn sheet_readers(book: &crate::Book) -> Vec<Vec<usize>> {
-    let n = book.sheets.len();
-    let by_name: HashMap<String, usize> = book.sheets.iter().enumerate().rev().map(|(i, s)| (s.name.to_lowercase(), i)).collect();
+/// The sheet of every table, by its name in lower case
+fn table_sheets(book: &crate::Book) -> HashMap<String, usize> {
     let mut tables: HashMap<String, usize> = HashMap::new();
     for (i, s) in book.sheets.iter().enumerate() {
         tables.extend(s.tables.iter().map(|t| (t.name.to_lowercase(), i)));
@@ -432,16 +382,20 @@ fn sheet_readers(book: &crate::Book) -> Vec<Vec<usize>> {
             tables.insert(s.name.to_lowercase(), i);
         }
     }
+    tables
+}
+
+/// For each sheet, the other sheets whose formulas read it. A sheet with INDIRECT counts as a
+/// reader of every sheet: what it reads is known only when it is calculated.
+fn sheet_readers(book: &crate::Book) -> Vec<Vec<usize>> {
+    let n = book.sheets.len();
+    let by_name: HashMap<String, usize> = book.sheets.iter().enumerate().rev().map(|(i, s)| (s.name.to_lowercase(), i)).collect();
+    let tables = table_sheets(book);
     let mut readers: Vec<Vec<usize>> = vec![Vec::new(); n];
     let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
-    // A defined name of the whole workbook is read from the sheet that holds it
-    let name_owner: HashMap<String, usize> = book
-        .sheets
-        .iter()
-        .enumerate()
-        .rev()
-        .flat_map(|(j, s)| s.names.iter().filter(|d| !d.scoped).map(move |d| (d.name.to_lowercase(), j)))
-        .collect();
+    // What the defined names read
+    let names = Names::of_book(book);
+    let name_reads = names.reads(&tables);
     // The word that ends at the end of `t`
     let last_word = |t: &str| -> usize { t.char_indices().rev().take_while(|(_, c)| word(*c)).last().map_or(t.len(), |(i, _)| i) };
     for (i, s) in book.sheets.iter().enumerate() {
@@ -449,11 +403,13 @@ fn sheet_readers(book: &crate::Book) -> Vec<Vec<usize>> {
         // The same few names come back in most formulas of a sheet
         let mut seen: HashSet<&str> = HashSet::new();
         let texts = s.cells.values().filter_map(|c| c.formula.as_deref()).chain(s.names.iter().map(|d| d.range.as_str()));
+        let mut used: HashSet<usize> = HashSet::new();
         for f in texts {
-            if !name_owner.is_empty() {
-                for w in f.split(|c: char| !word(c)).filter(|w| !w.is_empty()) {
-                    if let Some(j) = name_owner.get(&w.to_lowercase()) {
-                        reads[*j] = true;
+            if !names.is_empty() {
+                for d in names.mentioned(f, i) {
+                    if used.insert(d) {
+                        let (of_name, all) = &name_reads.0[d];
+                        reads.iter_mut().zip(of_name).for_each(|(r, n)| *r |= *n || *all);
                     }
                 }
             }
@@ -554,6 +510,8 @@ fn run_sheets(book: &mut crate::Book, readers: &[Vec<usize>], mut todo: Vec<bool
             }
         }
     }
+    let names = Names::of_book(book);
+    let volatile_names = names.volatile();
     // A df may write a column of a large table: the sheets that read one are calculated again, once
     let mut wrote_once = false;
     loop {
@@ -578,7 +536,9 @@ fn run_sheets(book: &mut crate::Book, readers: &[Vec<usize>], mut todo: Vec<bool
         }
         let moved = changed
             || turns[i] == 1
-                && book.sheets[i].cells.values().any(|c| c.formula.as_deref().is_some_and(|f| has_any_ci(f, &["RAND", "NOW", "TODAY"])));
+                && book.sheets[i].cells.values().any(|c| {
+                    c.formula.as_deref().is_some_and(|f| has_any_ci(f, &["RAND", "NOW", "TODAY"]) || names.formula_uses(f, i, &volatile_names))
+                });
         if moved {
             readers[i].iter().filter(|r| turns[**r] < cap).for_each(|r| todo[*r] = true);
         }
@@ -588,6 +548,8 @@ fn run_sheets(book: &mut crate::Book, readers: &[Vec<usize>], mut todo: Vec<bool
     // circular reference over sheets: what one sheet shows for it, #CIRC!, without iterative
     // calculation (otherwise the numbers drifted on for 20 turns)
     if book.calc_iter.is_none() {
+        let tables = table_sheets(book);
+        let name_reads = names.reads(&tables);
         for i in (0..n).filter(|i| turns[*i] >= cap) {
             let partners: Vec<String> = (0..n)
                 .filter(|j| *j != i && hits[i][*j] && hits[*j][i])
@@ -596,10 +558,18 @@ fn run_sheets(book: &mut crate::Book, readers: &[Vec<usize>], mut todo: Vec<bool
             if partners.is_empty() {
                 continue;
             }
+            // A name can read a partner without the formula naming it
+            let through: HashSet<usize> = name_reads
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, (r, _))| (0..n).any(|j| j != i && r[j] && hits[i][j] && hits[j][i]))
+                .map(|(d, _)| d)
+                .collect();
             for c in book.sheets[i].cells.values_mut() {
                 if c.formula.as_deref().is_some_and(|f| {
-                    let f = f.to_lowercase();
-                    partners.iter().any(|p| f.contains(p.as_str()))
+                    let lower = f.to_lowercase();
+                    partners.iter().any(|p| lower.contains(p.as_str())) || names.formula_uses(f, i, &through)
                 }) {
                     c.value = crate::Value::Error("#CIRC!".into());
                 }
@@ -623,9 +593,10 @@ pub fn recalc_one(book: &mut crate::Book, target: usize) -> (bool, bool) {
     // NOW() and TODAY() read the workbook's time zone while it is calculated
     let _zone = crate::tz::CalcZone::set(&book.time_zone);
     let mut wrote = false;
+    let names = Names::of_book(book);
     // The names of the whole workbook that other sheets hold (a name is kept on the sheet its
-    // cells are on) are known to this sheet's formulas while it is calculated, with the sheet
-    // name in front of their cells
+    // cells are on) are known to `=df(...)` and PY of this sheet while it is calculated, with
+    // the sheet name in front of their cells
     let extra = names_of_other_sheets(book, target);
     let own_names = book.sheets[target].names.len();
     book.sheets[target].names.extend(extra);
@@ -646,7 +617,7 @@ pub fn recalc_one(book: &mut crate::Book, target: usize) -> (bool, bool) {
                     // 反復計算: 循環は前回の値で埋めて、変化が delta 以下に
                     // 落ち着くまで(上限 count 回)回す — Excel と同じ枠組み
                     for _ in 0..count.max(1) {
-                        let (changed, maxd) = recalc_pass_iter(tgt, &others, target, true, &path, d1904);
+                        let (changed, maxd) = recalc_pass_iter(tgt, &others, target, true, &path, d1904, &names);
                         any |= changed;
                         if !changed || maxd <= delta {
                             break;
@@ -654,7 +625,7 @@ pub fn recalc_one(book: &mut crate::Book, target: usize) -> (bool, bool) {
                     }
                     stamp_py(tgt);
                 }
-                None => any |= recalc_impl(tgt, &others, target, &path, d1904),
+                None => any |= recalc_impl(tgt, &others, target, &path, d1904, &names),
             }
         }
         if !super::df::flush_queue(book) {
@@ -856,10 +827,11 @@ pub(super) fn stamp_py(sheet: &mut Sheet) {
 }
 
 /// Returns whether a value changed (the cells of RAND, NOW and TODAY are not counted).
-pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, book_path: &str, date1904: bool) -> bool {
+pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, book_path: &str, date1904: bool, names: &Names) -> bool {
     // OFFSET/INDIRECT(計算で決まる参照)とスピルは、1回の走査では依存の順が
     // 読めないことがある — そのときだけ、値が動かなくなるまで回す(上限つき。
     // RAND/NOW 入りの式は毎回変わるので、比較からは外している)
+    let dynamic_names = names.dynamic();
     let dynamic = !sheet.spills.is_empty()
         || sheet.cells.values().any(|c| {
             c.formula
@@ -869,17 +841,18 @@ pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, bo
                     // 依存の順が読めないので、値が動かなくなるまで回す組に入れる
                     has_any_ci(f, dynamic_needles())
                         || (contains_ci(f, "IF") && is_array_formula(&f.to_ascii_uppercase()))
+                        || names.formula_uses(f, at, &dynamic_names)
                 })
                 .unwrap_or(false)
         });
     if !dynamic {
-        let changed = recalc_pass(sheet, others, at, book_path, date1904);
+        let changed = recalc_pass(sheet, others, at, book_path, date1904, names);
         stamp_py(sheet);
         return changed;
     }
     let mut any = false;
     for _ in 0..5 {
-        if !recalc_pass(sheet, others, at, book_path, date1904) {
+        if !recalc_pass(sheet, others, at, book_path, date1904, names) {
             break;
         }
         any = true;
@@ -888,9 +861,17 @@ pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, bo
     any
 }
 
+/// A formula ready to be calculated
+pub(super) struct Code {
+    /// None when the text cannot be read
+    toks: Option<Vec<Tok>>,
+    /// It uses a defined name
+    named: bool,
+}
+
 /// 再計算の1周。値が動いたら true(まだ安定していないかもしれない)
-pub(super) fn recalc_pass(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, book_path: &str, date1904: bool) -> bool {
-    recalc_pass_iter(sheet, others, at, false, book_path, date1904).0
+pub(super) fn recalc_pass(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, book_path: &str, date1904: bool, names: &Names) -> bool {
+    recalc_pass_iter(sheet, others, at, false, book_path, date1904, names).0
 }
 
 /// 再計算の1周(反復モードつき)。反復モードでは循環参照を #CIRC! に
@@ -902,6 +883,7 @@ pub(super) fn recalc_pass_iter(
     iter_mode: bool,
     book_path: &str,
     date1904: bool,
+    names: &Names,
 ) -> (bool, f64) {
     // A large-table sheet has no formulas and no cells to write to
     if sheet.data.is_some() {
@@ -927,40 +909,58 @@ pub(super) fn recalc_pass_iter(
     // df のセルそのものの値(定義した列の名前かエラー)もここで置く
     let mut changed = super::df::apply(sheet, others, at, book_path, date1904);
     // 式を集める。あふれる関数の入った式は「配列数式」として別扱い
-    let mut formulas: Vec<(Pos, String)> = Vec::new();
-    let mut arrays: Vec<(Pos, String)> = Vec::new();
-    let mut cse_list: Vec<(Pos, String, (u32, u32))> = Vec::new();
+    let mut formulas: Vec<(Pos, Code)> = Vec::new();
+    let mut arrays: Vec<(Pos, Vec<Tok>)> = Vec::new();
+    let mut cse_list: Vec<(Pos, Vec<Tok>, (u32, u32))> = Vec::new();
+    // Cells that use a name that cannot be calculated keep the value they have
+    let mut kept_empty: Vec<Pos> = Vec::new();
+    let mut kept: HashSet<Pos> = HashSet::new();
+    // RAND/NOW/TODAY 入りの式は毎回値が変わる — 安定の判定から外す
+    let mut volatile: HashSet<Pos> = HashSet::new();
+    let volatile_names = names.volatile();
     for (p, c) in &sheet.cells {
         let Some(f) = c.formula.as_ref().filter(|f| !is_py_formula(f) && !super::df::is_df_formula(f)) else {
             continue;
         };
-        let f = expand_names(f, &sheet.names);
+        let (toks, named) = match names.expand(f, at, *p) {
+            Ok(e) if e.keep => {
+                kept.insert(*p);
+                if c.value.is_empty() {
+                    kept_empty.push(*p);
+                }
+                continue;
+            }
+            Ok(e) => (Some(e.toks), e.named),
+            Err(_) => (None, false),
+        };
+        if has_any_ci(f, &["RAND", "NOW", "TODAY"]) || (named && names.formula_uses(f, at, &volatile_names)) {
+            volatile.insert(*p);
+        }
         // **昔ながらの配列数式(CSE)は、中身に関わらず配列として計算する。**
         // =SUM(A1:A3*B1:B3) は普通に計算すると #VALUE! か1組だけの合計に
         // なってしまう — 古い帳票が静かに違う値になる。
         // ただし**覆う範囲は人が決めた大きさで固定**なので、あふれる
         // スピルとは別の列に積む
         if let Some(size) = sheet.cse.get(p) {
-            cse_list.push((*p, f, *size));
-        } else if is_array_formula(&f) {
-            arrays.push((*p, f));
+            cse_list.push((*p, toks.unwrap_or_default(), *size));
+        } else if toks.as_deref().is_some_and(is_array_tokens) {
+            arrays.push((*p, toks.unwrap_or_default()));
         } else {
-            formulas.push((*p, f));
+            formulas.push((*p, Code { toks, named }));
         }
     }
-    // RAND/NOW/TODAY 入りの式は毎回値が変わる — 安定の判定から外す
-    let volatile: HashSet<Pos> = formulas
-        .iter()
-        .chain(arrays.iter())
-        .filter(|(_, f)| has_any_ci(f, &["RAND", "NOW", "TODAY"]))
-        .map(|(p, _)| *p)
-        .collect();
+    for p in kept_empty {
+        if let Some(c) = sheet.cells.get_mut(&p) {
+            changed = true;
+            c.value = Value::Error("#NAME?".into());
+        }
+    }
     // 前回のスピルの影(起点以外)。**ここではまだ消さない** — 先に消すと
     // 通常の式が「消された直後」を読んで、値が縮んだまま安定してしまう。
     // 影の席は「置き直してよい席」として覚えるだけ。掃除は置き場所が
     // 決まったあと(この関数の後半)
     let mut freed: HashSet<Pos> = HashSet::new();
-    for (o, (h, w)) in sheet.spills.iter() {
+    for (o, (h, w)) in sheet.spills.iter().filter(|(o, _)| !kept.contains(o)) {
         for r in o.row..o.row + h {
             for c in o.col..o.col + w {
                 let p = Pos::new(r, c);
@@ -979,7 +979,7 @@ pub(super) fn recalc_pass_iter(
     #[allow(clippy::too_many_arguments)]
     pub(super) fn eval_at(
         p: Pos,
-        map: &HashMap<Pos, String>,
+        map: &mut HashMap<Pos, Code>,
         sheet: &Sheet,
         others: &[&dyn Grid],
         at: usize,
@@ -1019,23 +1019,22 @@ pub(super) fn recalc_pass_iter(
         // the next one must not use 100,000 levels of the thread's stack.
         struct Frame {
             at: Pos,
-            // The formula is lexed once, when the cell is first reached: the same tokens give
-            // its dependencies now and its value later
-            toks: Option<Vec<Tok>>,
+            // The same tokens give the dependencies of the cell now and its value later
+            code: Code,
             deps: Vec<Pos>,
             next: usize,
         }
-        let frame = |at: Pos, f: &str| {
-            let toks = lex(f).ok();
-            let deps = toks.as_deref().map(|t| deps_of_tokens(t, extent)).unwrap_or_default();
-            Frame { at, toks, deps, next: 0 }
+        let frame = |at: Pos, map: &mut HashMap<Pos, Code>| {
+            let c = map.get_mut(&at).expect("checked by the caller");
+            let code = Code { toks: c.toks.take(), named: c.named };
+            let deps = code.toks.as_deref().map(|t| deps_of_tokens(t, extent)).unwrap_or_default();
+            Frame { at, code, deps, next: 0 }
         };
         let mut stack: Vec<Frame> = Vec::new();
         // The sheet's extent is known: a formula that reads a range of its own sheet must not
         // scan every cell of the sheet to learn it
         let own = WithExtent { sheet, extent, ranges: Default::default() };
-        let f = map.get(&p).expect("checked above");
-        stack.push(frame(p, f));
+        stack.push(frame(p, map));
         loop {
             let top = stack.last_mut().expect("the stack holds the cell being calculated");
             if top.next < top.deps.len() {
@@ -1043,8 +1042,7 @@ pub(super) fn recalc_pass_iter(
                 top.next += 1;
                 if map.contains_key(&d) && !resolved.contains_key(&d) {
                     if visiting.insert(d) {
-                        let f = map.get(&d).expect("checked above");
-                        stack.push(frame(d, f));
+                        stack.push(frame(d, map));
                     } else {
                         // `d` is being calculated further down the stack: a cycle
                         resolved.insert(d, cycle_value(d));
@@ -1052,8 +1050,8 @@ pub(super) fn recalc_pass_iter(
                 }
                 continue;
             }
-            let Frame { at: cell, toks, .. } = stack.pop().expect("just looked at it");
-            let v = match toks {
+            let Frame { at: cell, code: Code { toks, named }, .. } = stack.pop().expect("just looked at it");
+            let mut v = match toks {
                 Some(toks) => {
                     let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path, date1904 };
                     match p2.expr() {
@@ -1064,6 +1062,10 @@ pub(super) fn recalc_pass_iter(
                 }
                 None => Value::Error("#ERROR!".into()),
             };
+            // A formula with names that does not read here: the value of the file stays
+            if named && matches!(&v, Value::Error(e) if e == "#ERROR!") && !sheet.value(cell).is_empty() {
+                v = sheet.value(cell);
+            }
             visiting.remove(&cell);
             if stack.is_empty() {
                 resolved.insert(cell, v.clone());
@@ -1073,10 +1075,11 @@ pub(super) fn recalc_pass_iter(
         }
     }
 
-    let map: HashMap<Pos, String> = formulas.iter().cloned().collect();
+    let order: Vec<Pos> = formulas.iter().map(|(p, _)| *p).collect();
+    let mut map: HashMap<Pos, Code> = formulas.into_iter().collect();
     let extent = sheet.extent();
-    for (p, _) in &formulas {
-        let v = eval_at(*p, &map, sheet, others, at, book_path, date1904, &mut resolved, &mut visiting, iter_mode, extent);
+    for p in &order {
+        let v = eval_at(*p, &mut map, sheet, others, at, book_path, date1904, &mut resolved, &mut visiting, iter_mode, extent);
         resolved.insert(*p, v);
     }
     let mut max_delta = 0.0f64;
@@ -1224,6 +1227,12 @@ pub(super) fn recalc_pass_iter(
             }
         }
     }
+    // A formula that was not calculated keeps the cells it had spilled into
+    for o in &kept {
+        if let Some(size) = sheet.spills.get(o) {
+            new_spills.insert(*o, *size);
+        }
+    }
     // 掃除: 前回の影のうち、今回書かない席だけ空にする(書式は残す)
     for p in &freed {
         if written.contains(p) {
@@ -1285,14 +1294,14 @@ pub(super) fn recalc_pass_iter(
 /// どこかに入っているか。文字列の中の "FILTER" を拾わないよう、
 /// 字句にしてから見る
 pub(super) fn is_array_formula(f: &str) -> bool {
-    lex(f)
-        .map(|toks| {
-            toks.iter().any(|t| {
-                matches!(t, Tok::Name(n) if ARRAY_FNS.contains(&n.as_str()))
-                    || matches!(t, Tok::LBrace)
-            }) || has_array_criteria(&toks)
-        })
-        .unwrap_or(false)
+    lex(f).map(|toks| is_array_tokens(&toks)).unwrap_or(false)
+}
+
+fn is_array_tokens(toks: &[Tok]) -> bool {
+    toks.iter().any(|t| {
+        matches!(t, Tok::Name(n) if ARRAY_FNS.contains(&n.as_str()))
+            || matches!(t, Tok::LBrace)
+    }) || has_array_criteria(toks)
 }
 
 /// Whether a COUNTIF-family call has a range or an array as a criteria
@@ -1379,15 +1388,14 @@ pub(super) fn eval_array(
     sheet: &Sheet,
     others: &[&dyn Grid],
     sheet_at: usize,
-    f: &str,
+    toks: &[Tok],
     at: Pos,
     book_path: &str,
     date1904: bool,
 ) -> Result<Vec<Vec<Value>>, Value> {
     let err = |s: &str| Value::Error(s.into());
-    let toks = lex(f).map_err(|_| err("#ERROR!"))?;
     let resolved = HashMap::new();
-    let mut p = P { t: &toks, i: 0, sheet, resolved: &resolved, at, others, sheet_at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path, date1904 };
+    let mut p = P { t: toks, i: 0, sheet, resolved: &resolved, at, others, sheet_at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path, date1904 };
     let v = {
         let mut ap = AP { p: &mut p };
         ap.expr().map_err(|_| err("#ERROR!"))?

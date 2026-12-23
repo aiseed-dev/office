@@ -16,6 +16,7 @@
 //! - [`parse`] 字句と構文。式を読んで、その場で畳む
 //! - [`funcs`] 関数の library。`SUM` から動的配列まで
 //! - [`run`] 再計算の駆動。依存・順序・スピル・循環の検出・UDF
+//! - [`names`] 名前の定義を式の中で置き換える
 //! - [`df`] `=df(...)` の列の定義。再計算の前に表の列を埋める(読む所は df_syntax、polars で計算する所は df_eval)
 //!
 //! 外から見える名前はここに集めてある。呼ぶ側は `typeset::calc::…` のまま。
@@ -29,6 +30,7 @@ mod df_syntax;
 pub mod funcs;
 /// Worksheet functions taken from GridCraft (MIT OR Apache-2.0)
 mod gc;
+mod names;
 mod parse;
 mod run;
 /// What a string typed into a cell becomes
@@ -46,7 +48,7 @@ pub use funcs::civil_from_days;
 pub(crate) use funcs::{era_of, weekday0};
 pub use df::is_df_formula;
 pub use parse::{cell_filename, clamp_span, WHOLE_COLS, WHOLE_ROWS};
-pub(crate) use run::{expand_names, names_of_other_sheets};
+pub(crate) use names::Names;
 pub use run::{
     deps, deps_within, is_dynamic_array_formula, eval_in, eval_in_book, eval_in_book_with, eval_once, eval_py_call, is_py_formula, is_udf_name, py_cell_stamp,
     reads_itself, recalc, recalc_all, recalc_book, recalc_one, recalc_readers, set_udf_names, PyArg,

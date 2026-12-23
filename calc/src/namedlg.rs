@@ -22,10 +22,11 @@ pub(crate) struct Row {
 
 /// The reference as the list shows it: 'Sheet'!$A$1:$B$2
 fn show_ref(sheet: &str, r: &str) -> String {
+    // A reference with a `$` is shown as it is: its other parts move with the cell
     let abs = |p: &str| -> String {
         match book::Pos::parse(p) {
-            Some(p) => format!("${}${}", col_name(p.col), p.row + 1),
-            None => p.to_string(),
+            Some(p) if !r.contains('$') => format!("${}${}", col_name(p.col), p.row + 1),
+            _ => p.to_string(),
         }
     };
     let cells: Vec<String> = r.split(':').map(abs).collect();
@@ -268,9 +269,13 @@ impl Calc {
         if !ok_name {
             return bad(self, d, eds, ui::t!("nm_invalid_name").to_string(), 0);
         }
-        let Some((sheet, range)) = self.parse_ref(eds[1].text(), home) else {
+        let Some((sheet, mut range)) = self.parse_ref(eds[1].text(), home) else {
             return bad(self, d, eds, ui::t!("nm_invalid_range").to_string(), 2);
         };
+        // A reference that was not touched keeps the parts that move with the cell
+        if let Some(w) = d.was.as_ref().filter(|w| !w.table && eds[1].text() == show_ref(&self.book.sheets[w.sheet].name, &w.def.range)) {
+            range = w.def.range.clone();
+        }
         // A table row: the name is the table's name and the range is its data
         if let Some(w) = d.was.as_ref().filter(|w| w.table) {
             let sh = w.sheet;
@@ -452,8 +457,8 @@ impl Calc {
             let range = {
                 let abs = |p: &str| -> String {
                     match book::Pos::parse(p) {
-                        Some(p) => format!("${}${}", col_name(p.col), p.row + 1),
-                        None => p.to_string(),
+                        Some(p) if !r.def.range.contains('$') => format!("${}${}", col_name(p.col), p.row + 1),
+                        _ => p.to_string(),
                     }
                 };
                 let cells: Vec<String> = r.def.range.split(':').map(abs).collect();
