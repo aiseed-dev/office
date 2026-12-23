@@ -870,6 +870,21 @@ mod tests {
         assert_eq!(back.sheets[0].cond, b.sheets[0].cond, "{src}");
     }
 
+    /// A look gives empty cells a format, which makes the sheet wider or longer in cells than
+    /// the text was read with. The text does not change for that, and an edit keeps to its row
+    #[test]
+    fn cells_that_a_look_adds_do_not_rewrite_the_text() {
+        let src = ".S\n|===\n|a {empty} |b | |\n|c |d | |\n|e {empty} |f | |\n| | | |\n|===\n";
+        let at = |a: &str| book::Pos::parse(a).unwrap();
+        let (mut b, _) = super::parse(src).unwrap();
+        let mut blank = book::Cell::default();
+        blank.fmt.bold = true;
+        b.sheets[0].set(at("F1"), blank);
+        assert_eq!(super::write(&b), src);
+        b.sheets[0].set(at("B2"), book::Cell::input("z"));
+        assert_eq!(super::write(&b), src.replace("|d ", "|z "));
+    }
+
     #[test]
     fn the_old_escaped_form_reads_as_characters() {
         let src = "= 台帳\n\n.Sheet1\n|===\n|abcd*\\*ef** |b\n|===\n";

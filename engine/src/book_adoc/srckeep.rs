@@ -60,6 +60,8 @@ struct SheetSrc {
     /// `Some((path, attrs))` for a sheet kept in a Parquet file (a `table::` line)
     external: Option<(String, String)>,
     header: bool,
+    /// How many columns the rows of the text have
+    cols: usize,
     /// The `|===` line (or the `table::` line)
     open: String,
     body: String,
@@ -283,11 +285,16 @@ fn cell_text_of(c: &Cellbox) -> String {
 }
 
 /// A hash of the cells of a row (the spans and the text). 0 for a row of empty cells.
+/// A cell that says nothing: no text and no part of a merge
+fn blank(c: &Cellbox) -> bool {
+    c.span() == 1 && matches!(c.v_merge, VMerge::None) && cell_text_of(c).is_empty()
+}
+
 fn hash_row(row: &[Cellbox]) -> u64 {
-    let empty = row
-        .iter()
-        .all(|c| c.span() == 1 && matches!(c.v_merge, VMerge::None) && cell_text_of(c).is_empty());
-    if empty {
+    // The empty cells at the end say nothing: a look that formats empty cells widens the
+    // sheet without changing what its rows mean
+    let row = &row[..row.iter().rposition(|c| !blank(c)).map_or(0, |i| i + 1)];
+    if row.is_empty() {
         return 0;
     }
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -346,7 +353,7 @@ fn strip0(v: &[u64]) -> &[u64] {
 /// The text of the role tables of a sheet as the generator writes them: what they mean
 fn meta_canon_of(s: &Sheet) -> String {
     let blocks: Vec<Block> = crate::book_meta::tables_of(s).into_iter().map(Block::Table).collect();
-    crate::adoc::write(&Document { blocks, ..Default::default() })
+    crate::adoc::write_sheets(&Document { blocks, ..Default::default() })
 }
 
 fn head_canon(book: &Book) -> HeadCanon {
@@ -502,6 +509,7 @@ pub(super) fn build(src: &str, doc: &Document, book: &Book) -> Option<SrcKeep> {
             name: sheet.name.clone(),
             external,
             header: !t.external && has_header(&view),
+            cols: dt.rows.iter().map(|r| r.iter().map(Cellbox::span).sum()).max().unwrap_or(0),
             open: lines[t.open].to_string(),
             body,
             close,
@@ -637,7 +645,7 @@ impl Out {
 /// The generator's text of the table rows between its `|===` lines
 fn gen_body(rows: &[Vec<Cellbox>], header: bool) -> String {
     let t = Table { rows: rows.to_vec(), header_row: header, ..Default::default() };
-    let txt = crate::adoc::write(&Document { blocks: vec![Block::Table(t)], ..Default::default() });
+    let txt = crate::adoc::write_sheets(&Document { blocks: vec![Block::Table(t)], ..Default::default() });
     match (txt.find("|===\n"), txt.rfind("|===\n")) {
         (Some(a), Some(b)) if b >= a + 5 => txt[a + 5..b].to_string(),
         _ => String::new(),
@@ -647,7 +655,7 @@ fn gen_body(rows: &[Vec<Cellbox>], header: bool) -> String {
 /// The generator's text of a sheet's own table (title, `[cols]`, rows), ended by one line end
 fn gen_block(sheet: &Sheet) -> String {
     let (external, view) = doc_sheet(sheet);
-    let txt = crate::adoc::write(&Document { blocks: vec![main_block(&view, external)], ..Default::default() });
+    let txt = crate::adoc::write_sheets(&Document { blocks: vec![main_block(&view, external)], ..Default::default() });
     format!("{}\n", txt.trim_end_matches('\n'))
 }
 
@@ -659,7 +667,7 @@ fn gen_meta(sheet: &Sheet) -> String {
 
 /// Whether the reader makes the same sheet of two texts
 fn same_reading(a: &str, b: &str) -> bool {
-    let plain = |t: &str| read(t).ok().map(|(book, _, _)| crate::adoc::write(&to_doc(&book)));
+    let plain = |t: &str| read(t).ok().map(|(book, _, _)| crate::adoc::write_sheets(&to_doc(&book)));
     match (plain(a), plain(b)) {
         (Some(x), Some(y)) => x == y,
         _ => false,
@@ -733,6 +741,11 @@ fn reuse_body(o: &SheetSrc, groups: &[Group], n: &Now, table: &Table, out: &Out)
             old_end = limit.min(groups.last().map_or(0, |g| g.r1));
         }
     }
+    // Empty rows at the end of the text stay, as far as no new row took their place
+    for g in groups.iter().filter(|g| g.r0 >= old_c.len().max(now_c.len())) {
+        body.push_str(&g.lead);
+        body.push_str(&g.text);
+    }
     body.push_str(&o.close_lead);
     body
 }
@@ -748,7 +761,21 @@ fn block_text(o: &SheetSrc, n: &Now, out: &Out) -> String {
                 return format!("{pre}{}{}{}", o.open, o.body, o.close);
             }
             let (_, view) = doc_sheet(n.sheet);
-            let table = to_table(&view);
+            let mut table = to_table(&view);
+            // The rows written again have the columns of the rows that stay, when only empty
+            // cells are left out or added
+            if table.rows.iter().all(|r| r.iter().skip(o.cols).all(blank)) && o.cols > 0 {
+                for r in &mut table.rows {
+                    let mut width = 0;
+                    r.retain(|c| {
+                        width += c.span();
+                        width <= o.cols
+                    });
+                    for _ in r.iter().map(Cellbox::span).sum::<usize>()..o.cols {
+                        r.push(cellbox("", None, 1, VMerge::None));
+                    }
+                }
+            }
             let body = match (&o.groups, o.header == n.header) {
                 (Some(g), true) => reuse_body(o, g, n, &table, out),
                 _ => out.cv(gen_body(&table.rows, n.header)),
