@@ -971,7 +971,9 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.editor().move_char(false, false);
+        if !self.nav_horizontal(false, false) {
+            self.editor().move_char(false, false);
+        }
         cx.notify();
     }
     pub(crate) fn right(&mut self, _: &ui::Right, _: &mut Window, cx: &mut Context<Self>) {
@@ -990,7 +992,7 @@ impl Writer {
         }
         // At the end of a field that ends its paragraph the first press steps out of the field
         // (the caret stays, the next typed text is outside it); the next press goes on
-        if self.keys_go_to_body() {
+        if self.keys_go_to_body() && self.hirosa.is_none() {
             // Filling in a form: Right at the end of a field stays in it, as in Euro-Office
             // (CInlineLevelSdt.Get_RightPos); Tab goes on to the next field
             if self.field_end_holds_caret() {
@@ -1004,15 +1006,21 @@ impl Writer {
                 return;
             }
         }
-        self.editor().move_char(true, false);
+        if !self.nav_horizontal(true, false) {
+            self.editor().move_char(true, false);
+        }
         cx.notify();
     }
     pub(crate) fn select_left(&mut self, _: &ui::SelectLeft, _: &mut Window, cx: &mut Context<Self>) {
-        self.editor().move_char(false, true);
+        if !self.nav_horizontal(false, true) {
+            self.editor().move_char(false, true);
+        }
         cx.notify();
     }
     pub(crate) fn select_right(&mut self, _: &ui::SelectRight, _: &mut Window, cx: &mut Context<Self>) {
-        self.editor().move_char(true, true);
+        if !self.nav_horizontal(true, true) {
+            self.editor().move_char(true, true);
+        }
         cx.notify();
     }
     pub(crate) fn select_all(&mut self, _: &ui::SelectAll, _: &mut Window, cx: &mut Context<Self>) {
@@ -1031,7 +1039,9 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.word_move(false, false);
+        if !self.nav_horizontal(false, false) {
+            self.word_move(false, false);
+        }
         cx.notify();
     }
     pub(crate) fn word_right(&mut self, _: &ui::WordRight, _: &mut Window, cx: &mut Context<Self>) {
@@ -1042,7 +1052,9 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.word_move(true, false);
+        if !self.nav_horizontal(true, false) {
+            self.word_move(true, false);
+        }
         cx.notify();
     }
     pub(crate) fn select_word_left(&mut self, _: &ui::SelectWordLeft, _: &mut Window, cx: &mut Context<Self>) {
@@ -1053,7 +1065,9 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.word_move(false, true);
+        if !self.nav_horizontal(false, true) {
+            self.word_move(false, true);
+        }
         cx.notify();
     }
     pub(crate) fn select_word_right(&mut self, _: &ui::SelectWordRight, _: &mut Window, cx: &mut Context<Self>) {
@@ -1064,7 +1078,9 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.word_move(true, true);
+        if !self.nav_horizontal(true, true) {
+            self.word_move(true, true);
+        }
         cx.notify();
     }
     pub(crate) fn a_context_menu(&mut self, _: &ui::ContextMenu, _: &mut Window, cx: &mut Context<Self>) {
@@ -1398,28 +1414,26 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn doc_home(&mut self, _: &ui::DocHome, _: &mut Window, cx: &mut Context<Self>) {
-        if self.macro_dlg.is_some() {
-            if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
-                p.doc_edge(false, false);
-            }
-            cx.notify();
-            return;
-        }
-        self.ed.move_to(0, false);
-        self.follow_caret();
-        cx.notify();
+        self.doc_edge_key(false, false, cx);
     }
     pub(crate) fn doc_end(&mut self, _: &ui::DocEnd, _: &mut Window, cx: &mut Context<Self>) {
+        self.doc_edge_key(true, false, cx);
+    }
+    /// Ctrl+Shift+Home / Ctrl+Shift+End: select to the start (end) of the document
+    pub(crate) fn select_doc_home(&mut self, _: &ui::SelectDocHome, _: &mut Window, cx: &mut Context<Self>) {
+        self.doc_edge_key(false, true, cx);
+    }
+    pub(crate) fn select_doc_end(&mut self, _: &ui::SelectDocEnd, _: &mut Window, cx: &mut Context<Self>) {
+        self.doc_edge_key(true, true, cx);
+    }
+    fn doc_edge_key(&mut self, end: bool, extend: bool, cx: &mut Context<Self>) {
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
-                p.doc_edge(true, false);
+                p.doc_edge(end, extend);
             }
-            cx.notify();
-            return;
+        } else {
+            self.nav_doc_edge(end, extend);
         }
-        let n = self.ed.text().len();
-        self.ed.move_to(n, false);
-        self.follow_caret();
         cx.notify();
     }
     /// Tab で段落を1段深く、Shift+Tab で1段浅く。
@@ -1624,8 +1638,8 @@ impl Writer {
                 if end { p.end(true) } else { p.home(true) }
                 return;
             }
-        } else if self.keys_go_to_body() {
-            self.line_home_end_select(end, true);
+        } else if self.keys_go_to_body() || self.keys_go_to_hf() {
+            self.nav_line_edge(end, true);
             return;
         }
         let n = if end { self.editor_ref().text().len() } else { 0 };
@@ -1661,7 +1675,7 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.move_line(false, false);
+        self.nav_vertical(false, false);
         cx.notify();
     }
     pub(crate) fn down(&mut self, _: &ui::Down, _: &mut Window, cx: &mut Context<Self>) {
@@ -1694,7 +1708,7 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.move_line(true, false);
+        self.nav_vertical(true, false);
         cx.notify();
     }
 
@@ -1742,7 +1756,7 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.move_line(false, true);
+        self.nav_vertical(false, true);
         cx.notify();
     }
     pub(crate) fn select_down(&mut self, _: &ui::SelectDown, _: &mut Window, cx: &mut Context<Self>) {
@@ -1761,7 +1775,7 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.move_line(true, true);
+        self.nav_vertical(true, true);
         cx.notify();
     }
     /// Home / End。本文では見た目の行の頭(末尾)へ。もう一度押すと
@@ -1785,8 +1799,8 @@ impl Writer {
             cx.notify();
             return;
         }
-        if self.keys_go_to_body() {
-            self.line_home_end(false);
+        if self.keys_go_to_body() || self.keys_go_to_hf() {
+            self.nav_line_edge(false, false);
         } else {
             self.editor().move_to(0, false);
         }
@@ -1817,9 +1831,11 @@ impl Writer {
                 cx.notify();
                 return;
             }
-            self.line_home_end(true);
+            self.nav_line_edge(true, false);
             // End at the end of a field: what is typed next stands behind the field
             self.sdt_step_out();
+        } else if self.keys_go_to_hf() {
+            self.nav_line_edge(true, false);
         } else {
             let n = self.editor_ref().text().len();
             self.editor().move_to(n, false);
@@ -3357,9 +3373,11 @@ impl Writer {
             None => l.from_body,
             Some(id) => l.cell == Some(id),
         };
+        let holds = |i: &usize| onaji(&lines[*i]) && t.byte >= lines[*i].byte0 && t.byte <= lines[*i].byte_end();
+        // A line with no letter holds the caret of an empty paragraph or cell
         (0..lines.len())
-            .filter(|&i| onaji(&lines[i]) && !lines[i].body_cells().is_empty())
-            .find(|&i| t.byte >= lines[i].byte0 && t.byte <= lines[i].byte_end())
+            .find(|i| holds(i) && !lines[*i].body_cells().is_empty())
+            .or_else(|| (0..lines.len()).find(holds))
     }
 
     /// Where each table sits in the body text: the byte where the paragraph
@@ -3418,6 +3436,15 @@ impl Writer {
             Some((t, ..)) => p(t).saturating_sub(1).min(zenbu),
         }
         .max(bs);
+        // From a table to the start of the paragraph right after it: nothing of the body is
+        // selected, and Euro-Office holds the rows as a block of cells (Delete empties them)
+        if let (Some((t, r, _)), None) = (s.cell, e.cell) {
+            if ichi.get(t) == Some(&e.byte) {
+                let last = gyousuu(t).saturating_sub(1);
+                let wide = self.doc.tables().nth(t).map_or(0, |tb| tb.rows.iter().map(|x| x.len()).max().unwrap_or(0));
+                return Some(Hani { body: 0..0, rows: Vec::new(), cells: Some((t, r, last, 0, wide.saturating_sub(1))) });
+            }
+        }
         let mut rows = Vec::new();
         if let Some((t, r, _)) = s.cell {
             rows.push((t, r, gyousuu(t).saturating_sub(1)));

@@ -59,6 +59,7 @@ impl Writer {
 
     /// Home / End。見た目の行の頭(`end` なら末尾)へ動かします。
     /// 既に行頭(行末)にいるときは、段落の頭(末尾)へ動かします。
+    #[cfg(test)]
     pub(crate) fn line_home_end(&mut self, end: bool) {
         self.line_home_end_select(end, false);
     }
@@ -113,67 +114,7 @@ impl Writer {
 
     /// PageUp / PageDown; `extend` (Shift) selects what the caret passes over
     pub(crate) fn page_move_select(&mut self, down: bool, extend: bool) {
-        let pxmm = PX_PER_MM * self.zoom;
-        let step = ((self.view_h_px / (LINE_MM * pxmm)) as i32 - 2).max(1);
-        for _ in 0..step {
-            self.move_line(down, extend);
-        }
-    }
-
-    /// カーソルを1行、上(または下)へ。**見た目の行**単位 — 折り返した長い
-    /// 段落の中でも1段ずつ動く。横の位置(x)はなるべく保つ。
-    /// 一番上で↑なら文頭、一番下で↓なら文末へ(行の端で止まって動かないより良い)。
-    pub(crate) fn move_line(&mut self, down: bool, extend: bool) {
-        let pos = self.ed.cursor();
-        let want = match self.target {
-            Target::Body => None,
-            Target::Cell { table, row, col } => Some((table, row, col)),
-        };
-        let lines: Vec<&typeset::Line> = self
-            .page
-            .lines
-            .iter()
-            .filter(|l| match want {
-                None => l.from_body,
-                Some(id) => l.cell == Some(id),
-            })
-            .collect();
-        if lines.is_empty() {
-            return;
-        }
-        // いまの行 = 頭がカーソル以前にある最後の行
-        let cur = lines.iter().rposition(|l| l.byte0 <= pos).unwrap_or(0);
-        let target = if down {
-            if cur + 1 >= lines.len() {
-                let end = self.ed.text().len();
-                self.ed.move_to(end, extend);
-                self.follow_caret();
-                return;
-            }
-            cur + 1
-        } else {
-            if cur == 0 {
-                self.ed.move_to(0, extend);
-                self.follow_caret();
-                return;
-            }
-            cur - 1
-        };
-        // いまの x(紙の座標)を保ったまま、隣の行で一番近い字の境へ
-        let (x_now, _, _) = self.caret_xy();
-        let ln = lines[target];
-        let body = ln.body_cells();
-        let base = body.iter().map(|c| c.off).min().unwrap_or(0);
-        let mut byte = ln.byte_end();
-        for c in body {
-            let cx = self.left_at(ln.y_mm) + c.x_mm;
-            if x_now < cx + c.w_mm / 2.0 {
-                byte = ln.byte0 + (c.off - base);
-                break;
-            }
-        }
-        self.ed.move_to(byte.min(self.ed.text().len()), extend);
-        self.follow_caret();
+        self.nav_page(down, extend);
     }
 
     /// カーソルの紙面上の位置と、そこの文字の大きさ(pt)。

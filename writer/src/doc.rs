@@ -178,6 +178,7 @@ impl Writer {
             drag_select: false,
             oshita: None,
             hirosa: None,
+            goal_x: None,
             menu_at: None,
             form_pop: None,
             menu_origin_y: 0.0,

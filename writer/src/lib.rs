@@ -178,6 +178,9 @@ pub struct Writer {
     /// of the business plan e22e6b47 could select only the heading
     /// (2026-09-23). It is drawn and copied; typing or a click clears it
     hirosa: Option<(Ten, Ten)>,
+    /// The x (mm on the paper) the caret keeps while Up and Down take it through shorter
+    /// lines, with the place the last such move put it
+    goal_x: Option<(f32, Ten)>,
     /// 右クリックのメニュー(出ている場所。編集領域の px)
     menu_at: Option<(f32, f32)>,
     /// The list or the calendar of the form field with the caret (see `formfield.rs`)
@@ -1942,6 +1945,7 @@ mod pagebox;
 mod rulerdrag;
 mod painter;
 mod rib;
+mod nav;
 mod review;
 mod track;
 mod io;
@@ -2012,6 +2016,8 @@ mod insert_tests;
 mod picture_tests;
 #[cfg(test)]
 mod track_tests;
+#[cfg(test)]
+mod nav_tests;
 #[cfg(test)]
 mod forms_tests;
 #[cfg(test)]

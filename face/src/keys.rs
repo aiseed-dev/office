@@ -133,6 +133,8 @@ pub const KEYS_WRITER: &[(&str, &str)] = &[
     ("ctrl-r", "AlignRight"),
     ("ctrl-j", "AlignJustify"),
     ("ctrl-enter", "PageBreak"),
+    ("ctrl-shift-home", "SelectDocHome"),
+    ("ctrl-shift-end", "SelectDocEnd"),
     ("ctrl-]", "FontBigger"),
     ("ctrl-[", "FontSmaller"),
     // Euro-Office's shortcuts of the special characters (Symbol window, Special characters)

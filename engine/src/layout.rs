@@ -3764,7 +3764,12 @@ pub fn layout_hf_with(
     // 先に 0 から組んで、行数が分かってからずらす
     let mut y = if footer { 0.0 } else { pg.header_mm + size_mm * 0.88 };
     let mut out = Vec::new();
+    // Where each paragraph starts in the text of the part (the paragraphs joined by newlines),
+    // which the editor of the header counts in
+    let mut para_at = 0usize;
     for para in &hf.paragraphs {
+        let start = para_at;
+        para_at += para.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
         let mut para = para.clone();
         for r in &mut para.runs {
             if r.text.contains(PAGE_MARK) {
@@ -3798,7 +3803,8 @@ pub fn layout_hf_with(
                     c
                 })
                 .collect();
-            out.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: hajime, byte0: 0, cell: None,
+            let byte0 = start + cells.iter().map(|c| c.off).min().unwrap_or(0);
+            out.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: hajime, byte0, cell: None,
                             para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, before_mm: 0.0, head: 0 });
             y += line_height_mm;
         }

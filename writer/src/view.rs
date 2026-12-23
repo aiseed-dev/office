@@ -2494,6 +2494,8 @@ impl Writer {
             .on_action(cx.listener(Writer::a_cancel))
             .on_action(cx.listener(Writer::doc_home))
             .on_action(cx.listener(Writer::doc_end))
+            .on_action(cx.listener(Writer::select_doc_home))
+            .on_action(cx.listener(Writer::select_doc_end))
             .on_action(cx.listener(Writer::home))
             .on_action(cx.listener(Writer::end))
             .on_action(cx.listener(Writer::enter))

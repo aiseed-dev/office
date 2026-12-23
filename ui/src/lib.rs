@@ -894,7 +894,7 @@ actions!(
         // **受け口を持つのは calc だけ** — 束縛があっても writer では動かない
         // (docs/design/appearance.ja.md「キーの嘘 — 束縛と受け口は別」)
         EdgeUp, EdgeDown, SelectEdgeUp, SelectEdgeDown,
-        Find, FindReplace, DocHome, DocEnd, EditCell, Recalc, RecalcSheet, NewLine,
+        Find, FindReplace, DocHome, DocEnd, SelectDocHome, SelectDocEnd, EditCell, Recalc, RecalcSheet, NewLine,
         UiBigger, UiSmaller, InsLink,
         // 文字飾りの割り当て(本家 Ctrl+B/I/U/5)。**calc と writer の
         // 両方に受け口がある** — 片方だけだと「キーの嘘」になる
@@ -1002,7 +1002,7 @@ fn make_binding(key: &str, name: &str, context: &'static str) -> Option<KeyBindi
         Down, Tab, ShiftTab, Copy, Cut, Paste, PasteValues, Quit, ContextMenu,
         Cancel, WordLeft, WordRight, SelectWordLeft, SelectWordRight, PageUp,
         PageDown, EdgeUp, EdgeDown, SelectEdgeUp, SelectEdgeDown, Find, FindReplace,
-        DocHome, DocEnd, EditCell, Recalc, RecalcSheet, NewLine, UiBigger,
+        DocHome, DocEnd, SelectDocHome, SelectDocEnd, EditCell, Recalc, RecalcSheet, NewLine, UiBigger,
         UiSmaller, InsLink, Bold, Italic, Underline, Strikeout, ArrayEnter,
         InsertFn, PercentFmt, Print, FullScreen, SaveAs, FlashFill, ZoomReset,
         Help, InsDate, InsTime, UpdateFields, PrevSheet, NextSheet, CycleRef, SlicerMulti,

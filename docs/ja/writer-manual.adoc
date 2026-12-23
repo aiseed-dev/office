@@ -119,6 +119,8 @@ Euro-Office と違うメニューとボタンは、link:euro-office-differences.
 |行頭 / 行末 |Home / End(Home 2度押しで段落の頭、End 2度押しで段落の末尾)
 |文書の頭 / 末尾 |Ctrl+Home / Ctrl+End
 |選択 |Shift+矢印・Ctrl+A
+|文書の先頭 / 末尾まで選択 |Ctrl+Shift+Home / Ctrl+Shift+End
+|表の中の移動 |↑ ↓ は横の位置を保って行を移ります。← → はセルをまたぎます。Shift+矢印は、本文から表へは行単位で、表の中ではセル単位で選択します
 |元に戻す / やり直し |Ctrl+Z / Ctrl+Shift+Z(Ctrl+Y も)
 |コピー / 切り取り / 貼り付け |Ctrl+C / Ctrl+X / Ctrl+V
 |検索・置換 |Ctrl+F / Ctrl+H
@@ -207,6 +209,8 @@ IME の未確定は下線つきで本文に見え、確定した時点で元に�
 |Ctrl+R |右揃え
 |Ctrl+J |両端揃え
 |Ctrl+Enter |改ページ
+|Ctrl+Shift+Home |先頭まで選択
+|Ctrl+Shift+End |末尾まで選択
 |Ctrl+] |文字を大きく
 |Ctrl+[ |文字を小さく
 |Ctrl+Alt+Num - |全角ダッシュを入れる

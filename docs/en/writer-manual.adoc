@@ -117,6 +117,8 @@ Tab order: *File / Home / Insert / Draw / Layout / References / Forms / Header &
 |Line start / end |Home / End (Home twice = paragraph start, End twice = paragraph end)
 |Document start / end |Ctrl+Home / Ctrl+End
 |Select |Shift+arrows, Ctrl+A
+|Select to the start / end of the document |Ctrl+Shift+Home / Ctrl+Shift+End
+|In a table |↑ ↓ go from row to row and keep the horizontal position; ← → cross from cell to cell. Shift+arrows select whole rows from the text into a table, and a block of cells inside it
 |Undo / redo |Ctrl+Z / Ctrl+Shift+Z (Ctrl+Y too)
 |Copy / cut / paste |Ctrl+C / Ctrl+X / Ctrl+V
 |Find / replace |Ctrl+F / Ctrl+H
@@ -200,6 +202,8 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Ctrl+R |Align right
 |Ctrl+J |Justify
 |Ctrl+Enter |Page break
+|Ctrl+Shift+Home |Extend selection to the beginning
+|Ctrl+Shift+End |Extend selection to the end
 |Ctrl+] |Bigger font
 |Ctrl+[ |Smaller font
 |Ctrl+Alt+Num - |Insert em dash

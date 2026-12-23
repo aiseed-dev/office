@@ -48,6 +48,8 @@ DESC = {
     "End": ("行末へ", "To the end of the line/row"),
     "DocHome": ("先頭へ", "To the beginning"),
     "DocEnd": ("末尾へ", "To the end"),
+    "SelectDocHome": ("先頭まで選択", "Extend selection to the beginning"),
+    "SelectDocEnd": ("末尾まで選択", "Extend selection to the end"),
     "PageUp": ("ページ送り(上)", "Page up"),
     "PageDown": ("ページ送り(下)", "Page down"),
     "Enter": ("確定して下へ / 改行", "Confirm and move down / new line"),
