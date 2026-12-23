@@ -126,14 +126,8 @@ pub fn assign_data_files(book: &mut Book, stem: &str) -> Result<(), String> {
 /// (`.tmpl.adoc`)、格子に載らない意味は役割の印を付けた表が持ちます。
 /// 何が往復するかは [`crate::holes`] が機械で数えています。
 pub fn write_report(book: &Book) -> Vec<String> {
+    // Pictures are not listed: a save writes their files ([`crate::book_meta::save_images`])
     let mut out = Vec::new();
-    // **画像の実体は adoc に入りません**(binary です)。隣のファイルに
-    // 出すので、保存する側が先に [`crate::book_meta::save_images`] を呼ぶこと。
-    // 書き忘れると絵だけ消えるので、数えて言います
-    let images: usize = book.sheets.iter().map(|s| s.images.len() + s.images_new.len()).sum();
-    if images > 0 {
-        out.push(format!("画像 {images} 件(実体は隣のファイルに出します)"));
-    }
     let looks = lost_run_looks(book);
     if looks > 0 {
         out.push(format!("セルの文字の一部の色・大きさ・書体 {looks} 件(AsciiDoc の記号にできないので、保存で消えます)"));
@@ -1234,13 +1228,10 @@ mod tests {
     /// **落とす物を数えて返す。** 書式や図形は adoc の表に載らない
     #[test]
     fn counts_what_is_dropped() {
-        // **列の幅はもう落ちません**(2026-08-26)。テンプレートが持ちます。
-        // 落ちるのは、実体が binary で adoc に入らない画像だけです
+        // Column widths go to the format file and pictures to files beside the text
         let mut b = book_of();
         let bs = b.col_basis;
         b.sheets[0].set_col_xlsx(0, 20.0, &bs);
-        assert!(write_report(&b).is_empty(), "落ちない物を落ちると言っている");
-
         b.sheets[0].images.push(book::SheetImage {
             file: String::new(),
             at: Pos::parse("D5").expect("番地"),
@@ -1248,8 +1239,7 @@ mod tests {
             data: vec![0x89, b'P', b'N', b'G'],
             z: 0,
         });
-        let r = write_report(&b);
-        assert!(r.iter().any(|x| x.contains("画像")), "画像を言っていない: {r:?}");
+        assert!(write_report(&b).is_empty(), "落ちない物を落ちると言っている: {:?}", write_report(&b));
         let dir = std::env::temp_dir().join(format!("book-images-{}", std::process::id()));
         crate::book_meta::save_images(&mut b, &dir).unwrap();
         assert!(dir.join(&b.sheets[0].images[0].file).is_file(), "実体が出ない");
