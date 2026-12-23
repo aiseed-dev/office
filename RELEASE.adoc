@@ -3,6 +3,7 @@
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 These changes are in the source and come out in the next version.
+* Writer: deleting works as in Euro-Office in three more places. A paragraph selected with three clicks goes without leaving an empty paragraph; deleting everything leaves a plain paragraph; Delete at the end of the paragraph before a table takes it into the first cell. A paragraph left after a selected paragraph was deleted no longer takes the look of the deleted one.
 * Footnotes are shown in the editor and written to the PDF again: the page kept room for them but did not draw them.
 * Writer, Find and Replace: it goes through the whole document as Euro-Office does (the body and its tables, text boxes and shapes, headers and footers, then footnotes and endnotes); before, only the body was searched. A header or footer is opened to show a match there, and Replace All is one step of Undo. A footnote or endnote that came with the file is found but not replaced.
 * Writer: deleting the letter before a footnote or endnote mark of a file no longer deletes the mark. Backspace right after the mark deletes the mark.

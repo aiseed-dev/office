@@ -6498,8 +6498,8 @@ mod shape_pick_tests {
         });
     }
 
-    /// Backspace after a table and Delete before it do not join the paragraphs over the table;
-    /// an empty paragraph there goes
+    /// Backspace after a table does not join the paragraphs over the table; Delete before it
+    /// takes the paragraph into the first cell; an empty paragraph there goes
     #[gpui::test]
     fn the_paragraphs_around_a_table_are_not_joined(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
@@ -6513,10 +6513,14 @@ mod shape_pick_tests {
             bunsho(this, vec![dan("Head"), typeset::Block::Table(hyou_no_bunsho(&[&["a"]])), dan("Tail")]);
             this.ed.move_to(5, false);
             assert!(this.join_over_table(false));
+            // Delete takes the paragraph before the table into the first cell
+            this.retarget_fresh(Target::Body);
             this.ed.move_to(4, false);
             assert!(this.join_over_table(true));
-            assert_eq!(kinds(this), "[Head]T[Tail]");
+            assert_eq!(kinds(this), "T[Tail]");
+            assert_eq!(crate::util::cell_text(&this.doc.tables().next().unwrap().rows[0][0]), "Heada");
             bunsho(this, vec![dan(""), typeset::Block::Table(hyou_no_bunsho(&[&["a"]])), dan(""), dan("Tail")]);
+            this.retarget_fresh(Target::Body);
             this.ed.move_to(0, false);
             assert!(this.join_over_table(true));
             assert_eq!(kinds(this), "T[][Tail]");

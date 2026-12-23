@@ -826,11 +826,14 @@ impl Writer {
             return;
         }
         // A selection across the body and a table goes as a whole (Word's way)
+        let all = self.all_selected();
         if self.hirosa.is_some() {
             self.hirosa_torisaru();
+            self.plain_after_all(all);
             cx.notify();
             return;
         }
+        self.take_para_mark();
         // 項目の頭では、まず印、次に字下げを外す(Word と同じ)
         if self.backspace_at_para_head() {
             cx.notify();
@@ -844,10 +847,13 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.drop_drawings_of_selection();
-        self.checkpoint(true);
-        self.editor().backspace();
-        self.on_edited();
+        if !self.delete_across_marks() {
+            self.drop_drawings_of_selection();
+            self.checkpoint(true);
+            self.editor().backspace();
+            self.on_edited();
+        }
+        self.plain_after_all(all);
         cx.notify();
     }
     pub(crate) fn delete(&mut self, _: &ui::Delete, _: &mut Window, cx: &mut Context<Self>) {
@@ -879,8 +885,10 @@ impl Writer {
             return;
         }
         // A selection across the body and a table goes as a whole (Word's way)
+        let all = self.all_selected();
         if self.hirosa.is_some() {
             self.hirosa_kesu();
+            self.plain_after_all(all);
             cx.notify();
             return;
         }
@@ -888,10 +896,14 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.drop_drawings_of_selection();
-        self.checkpoint(true);
-        self.editor().delete();
-        self.on_edited();
+        self.take_para_mark();
+        if !self.delete_across_marks() {
+            self.drop_drawings_of_selection();
+            self.checkpoint(true);
+            self.editor().delete();
+            self.on_edited();
+        }
+        self.plain_after_all(all);
         cx.notify();
     }
     pub(crate) fn left(&mut self, _: &ui::Left, _: &mut Window, cx: &mut Context<Self>) {
@@ -2004,12 +2016,15 @@ impl Writer {
             return;
         }
         // A selection across texts: its text to the clipboard, then away
+        let all = self.all_selected();
+        self.take_para_mark();
         if self.hirosa.is_some() {
             let s = self.hirosa_text();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
             self.remember_copied();
             self.acted = false;
             self.hirosa_torisaru();
+            self.plain_after_all(all);
             self.status = ui::t!("cut_selection").into();
             cx.notify();
             return;
@@ -2021,11 +2036,14 @@ impl Writer {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
             self.remember_copied();
             // One step of undo brings the text back (the document is kept before the cut)
-            if !self.drop_drawings_of_selection() {
-                self.key_checkpoint(false);
+            if !self.delete_across_marks() {
+                if !self.drop_drawings_of_selection() {
+                    self.key_checkpoint(false);
+                }
+                self.editor().insert("");
+                self.on_edited();
             }
-            self.editor().insert("");
-            self.on_edited();
+            self.plain_after_all(all);
             self.status = ui::t!("cut_selection").into();
         }
         cx.notify();

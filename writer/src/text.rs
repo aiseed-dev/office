@@ -33,6 +33,108 @@ impl Writer {
         let e = t[pos..].find('\n').map_or(t.len(), |i| pos + i);
         ed.move_to(s, false);
         ed.move_to(e, true);
+        self.para_picked = (!shape).then_some((self.target, s..e));
+    }
+
+    /// Before Delete, Backspace or Cut: a paragraph picked by three clicks goes with its mark,
+    /// so that no empty paragraph is left (Euro-Office). The mark is taken only when another
+    /// paragraph follows in the same text; before a table and at the end the paragraph stays
+    pub(crate) fn take_para_mark(&mut self) {
+        let Some((target, picked)) = self.para_picked.take() else { return };
+        if target != self.target || self.hirosa.is_some() || self.ed.selection() != picked || !self.keys_go_to_body() {
+            return;
+        }
+        let follows = self.ed.text().get(picked.end..).is_some_and(|t| t.starts_with('\n'))
+            && (target != Target::Body || {
+                let n = self.ed.text()[..picked.start].matches('\n').count();
+                let at = self
+                    .doc
+                    .blocks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
+                    .nth(n)
+                    .map(|(i, _)| i);
+                at.is_some_and(|i| matches!(self.doc.blocks.get(i + 1), Some(typeset::Block::Para(_))))
+            });
+        if follows {
+            self.ed.move_to(picked.start, false);
+            self.ed.move_to(picked.end + 1, true);
+        }
+    }
+
+    /// Deletes a selection that holds paragraph marks from the document itself, at exactly the
+    /// selected place. (The text editor alone tells the document only the new text, and where
+    /// the same letters stand before and after a mark the place is then taken wrongly: the
+    /// paragraph left over got the look of the deleted one.) False when this is not the case
+    pub(crate) fn delete_across_marks(&mut self) -> bool {
+        let sel = self.ed.selection();
+        if self.hirosa.is_some() || self.shape_text.is_some() || self.hf_edit.is_some() || !self.keys_go_to_body() || self.protected() {
+            return false;
+        }
+        if !self.ed.text().get(sel.clone()).is_some_and(|t| t.contains('\n')) || self.in_external_table() {
+            return false;
+        }
+        if !self.drop_drawings_of_selection() {
+            self.key_checkpoint(false);
+        }
+        self.flush_target();
+        match self.target {
+            Target::Body => {
+                if self.raw_para_at_cursor() {
+                    return false;
+                }
+                self.doc.splice_text(sel.start, sel.end, "");
+            }
+            Target::Cell { table, row, col } => {
+                let tables = self.doc.blocks.iter_mut().filter_map(|b| match b {
+                    typeset::Block::Table(t) => Some(t),
+                    _ => None,
+                });
+                let Some(cell) = tables.skip(table).take(1).next().and_then(|t| t.rows.get_mut(row)?.get_mut(col)) else { return false };
+                let blocks = std::mem::take(&mut cell.paragraphs).into_iter().map(typeset::Block::Para).collect();
+                let mut one = typeset::Document { blocks, ..Default::default() };
+                one.splice_text(sel.start, sel.end, "");
+                cell.paragraphs = one.blocks.into_iter().filter_map(|b| match b {
+                    typeset::Block::Para(p) => Some(p),
+                    _ => None,
+                }).collect();
+            }
+        }
+        let target = self.target;
+        self.retarget_fresh(target);
+        self.ed.move_to(sel.start.min(self.ed.text().len()), false);
+        self.dirty = true;
+        self.record_now();
+        self.relayout_keep();
+        true
+    }
+
+    /// Whether the whole body is selected
+    pub(crate) fn all_selected(&self) -> bool {
+        let len = self.doc.body_text().len();
+        match self.hirosa {
+            Some((a, b)) => {
+                let (s, e) = if (a.cell.is_none() && a.byte == 0) { (a, b) } else { (b, a) };
+                s.cell.is_none() && s.byte == 0 && e.cell.is_none() && e.byte == len
+            }
+            None => self.target == Target::Body && self.hf_edit.is_none() && self.keys_go_to_body() && self.ed.selection() == (0..len),
+        }
+    }
+
+    /// After everything was selected and deleted, the one paragraph left is a plain one, as in
+    /// Euro-Office
+    pub(crate) fn plain_after_all(&mut self, was_all: bool) {
+        if !was_all || self.track || self.doc.blocks.len() != 1 {
+            return;
+        }
+        let Some(typeset::Block::Para(p)) = self.doc.blocks.first_mut() else { return };
+        if p.text_len() > 0 {
+            return;
+        }
+        let plain = typeset::Paragraph { line_spacing: p.line_spacing.min(1.0), sect: p.sect.take(), ..Default::default() };
+        *p = plain;
+        self.relayout_keep();
     }
 
     /// いまの(見た目の)行を選ぶ(三度クリック)。
@@ -481,6 +583,12 @@ impl Writer {
         if !matches!(other.and_then(|i| self.doc.blocks.get(i)), Some(typeset::Block::Table(_))) {
             return false;
         }
+        // Delete at the end of a paragraph with text before a table takes the paragraph into the
+        // first cell, joined with what is there (Euro-Office)
+        if forward && !empty && p.sect.is_none() && !self.track {
+            self.join_into_table(bi);
+            return true;
+        }
         // The last paragraph of the document stays: a table is followed by a paragraph
         if empty && bi + 1 < self.doc.blocks.len() {
             self.checkpoint(false);
@@ -493,6 +601,34 @@ impl Writer {
             self.relayout_keep();
         }
         true
+    }
+
+    /// Moves the paragraph at block `bi` into the first cell of the table after it
+    fn join_into_table(&mut self, bi: usize) {
+        let before = |b: &typeset::Block| matches!(b, typeset::Block::Table(_));
+        let table = self.doc.blocks[..bi].iter().filter(|b| before(b)).count();
+        if crate::exttable::is_external(&self.doc, table) {
+            return;
+        }
+        let Some(typeset::Block::Para(p)) = self.doc.blocks.get(bi).cloned() else { return };
+        let Some(typeset::Block::Table(tb)) = self.doc.blocks.get(bi + 1) else { return };
+        let Some(first) = tb.rows.first().and_then(|r| r.first()).and_then(|c| c.paragraphs.first()).cloned() else { return };
+        self.checkpoint(false);
+        self.flush_target();
+        // The two are joined as two paragraphs of a body are, so that the comments, bookmarks
+        // and pictures of both keep their places
+        let at = p.text_len();
+        let mut two = typeset::Document { blocks: vec![typeset::Block::Para(p), typeset::Block::Para(first)], ..Default::default() };
+        two.splice_text(at, at + 1, "");
+        let Some(typeset::Block::Para(joined)) = two.blocks.pop() else { return };
+        if let Some(typeset::Block::Table(tb)) = self.doc.blocks.get_mut(bi + 1) {
+            tb.rows[0][0].paragraphs[0] = joined;
+        }
+        self.doc.remove_block(bi);
+        self.retarget_fresh(Target::Cell { table, row: 0, col: 0 });
+        self.ed.move_to(at.min(self.ed.text().len()), false);
+        self.dirty = true;
+        self.relayout_keep();
     }
 
     pub(crate) fn size(&mut self, f: impl Fn(f32) -> f32 + Copy) {

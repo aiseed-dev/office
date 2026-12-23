@@ -180,6 +180,7 @@ impl Writer {
             hirosa: None,
             goal_x: None,
             find_note: None,
+            para_picked: None,
             menu_at: None,
             form_pop: None,
             menu_origin_y: 0.0,

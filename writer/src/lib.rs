@@ -184,6 +184,8 @@ pub struct Writer {
     /// The match of the search in a footnote or endnote, which is marked and not edited: the
     /// place and the bytes
     find_note: Option<(findall::Place, usize, usize)>,
+    /// The paragraph picked by three clicks: deleting that selection takes its mark too
+    para_picked: Option<(Target, std::ops::Range<usize>)>,
     /// 右クリックのメニュー(出ている場所。編集領域の px)
     menu_at: Option<(f32, f32)>,
     /// The list or the calendar of the form field with the caret (see `formfield.rs`)
@@ -2033,6 +2035,8 @@ mod nav_tests;
 mod findall_tests;
 #[cfg(test)]
 mod notemark_tests;
+#[cfg(test)]
+mod parapick_tests;
 #[cfg(test)]
 mod forms_tests;
 #[cfg(test)]
