@@ -475,6 +475,39 @@ impl Writer {
         false
     }
 
+    /// Before Delete, Backspace or Cut on a selection: the floating drawings anchored to a
+    /// paragraph whose whole text is selected go with it (Euro-Office). Returns whether any did,
+    /// and then the step of Undo is taken
+    pub(crate) fn drop_drawings_of_selection(&mut self) -> bool {
+        let sel = self.ed.selection();
+        if self.target != Target::Body || !self.keys_go_to_body() || sel.is_empty() || self.protected() {
+            return false;
+        }
+        let mut at = 0usize;
+        let mut hit = Vec::new();
+        for (i, p) in self.doc.paragraphs().enumerate() {
+            let len = p.text_len();
+            if len > 0 && sel.start <= at && sel.end >= at + len && !p.anchors.is_empty() {
+                hit.push(i);
+            }
+            at += len + 1;
+        }
+        if hit.is_empty() {
+            return false;
+        }
+        self.checkpoint(false);
+        let paragraphs = self.doc.blocks.iter_mut().filter_map(|b| match b {
+            typeset::Block::Para(p) => Some(p),
+            typeset::Block::Table(_) => None,
+        });
+        for (i, p) in paragraphs.enumerate() {
+            if hit.contains(&i) {
+                p.drop_floating();
+            }
+        }
+        true
+    }
+
     /// Backspace at the start of the paragraph after a table and Delete at the end of the one
     /// before it: the two paragraphs are never joined over the table. An empty one is removed
     /// (Euro-Office); otherwise the text stays where it is. Returns whether the key was dealt with

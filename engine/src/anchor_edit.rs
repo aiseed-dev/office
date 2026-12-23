@@ -929,6 +929,12 @@ impl Paragraph {
         }
     }
 
+    /// Takes out the drawings that float (not the pictures in the line): what goes with a
+    /// paragraph whose whole text is deleted by a selection
+    pub fn drop_floating(&mut self) {
+        self.attach_retain(&|k, floating| if floating { Place::Remove } else { Place::At(k) });
+    }
+
     /// Adds what the paragraph `other` holds (already put at its new places) after what this one
     /// holds: the pictures, the drawings, the comments that this one has not got, the swapped
     /// pictures, and the end of a section

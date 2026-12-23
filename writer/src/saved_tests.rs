@@ -678,3 +678,31 @@ fn replace_all_searches_the_body_and_the_cells_and_is_one_undo(cx: &mut gpui::Te
         let _ = std::fs::remove_dir_all(&c.dir);
     }
 }
+
+/// Delete on a selection that holds the whole text of a paragraph takes the floating drawings
+/// anchored to it, as Euro-Office does; one Undo brings them back
+#[gpui::test]
+fn deleting_a_whole_paragraph_takes_its_floating_drawings(cx: &mut gpui::TestAppContext) {
+    let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/rich.docx")).unwrap();
+    let doc = ooxml::read(std::io::Cursor::new(bytes)).unwrap().0;
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        this.set_doc(doc);
+        this.native = false;
+        let floating = |this: &Writer| this.doc.paragraphs().find(|p| p.runs.iter().any(|r| r.text.starts_with("Floating"))).map(|p| p.anchors.len());
+        assert_eq!(floating(this), Some(2));
+        let start = this.doc.body_text().find("Floating").unwrap();
+        let end = start + this.doc.body_text()[start..].find('\n').unwrap();
+        this.ed.move_to(start, false);
+        this.ed.move_to(end, true);
+        this.acted = false;
+        assert!(this.drop_drawings_of_selection());
+        this.checkpoint(true);
+        this.editor().delete();
+        this.on_edited();
+        assert!(this.doc.paragraphs().all(|p| p.anchors.len() <= p.images.len()), "a drawing was left");
+        assert!(!this.doc.body_text().contains("Floating"));
+        this.undo_step();
+        assert_eq!(floating(this), Some(2), "one Undo brings the drawings back");
+    });
+}

@@ -907,6 +907,7 @@ impl Writer {
             cx.notify();
             return;
         }
+        self.drop_drawings_of_selection();
         self.checkpoint(true);
         self.editor().backspace();
         self.on_edited();
@@ -950,6 +951,7 @@ impl Writer {
             cx.notify();
             return;
         }
+        self.drop_drawings_of_selection();
         self.checkpoint(true);
         self.editor().delete();
         self.on_edited();
@@ -2061,7 +2063,9 @@ impl Writer {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
             self.remember_copied();
             // One step of undo brings the text back (the document is kept before the cut)
-            self.key_checkpoint(false);
+            if !self.drop_drawings_of_selection() {
+                self.key_checkpoint(false);
+            }
             self.editor().insert("");
             self.on_edited();
             self.status = ui::t!("cut_selection").into();
