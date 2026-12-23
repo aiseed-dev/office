@@ -6193,6 +6193,21 @@ mod dynamic_array_marks {
         assert_eq!(got, kinds, "{:?}", rep.unsupported);
     }
 
+    /// An `&` in an address or a place comes back as one character, not as `&amp;`
+    #[test]
+    fn a_link_with_an_ampersand_reads_back_as_written() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("a"));
+        b.sheets[0].set(Pos::new(1, 0), Cell::input("b"));
+        b.sheets[0].links.insert(Pos::new(0, 0), "https://example.com/?a=1&b=2".into());
+        b.sheets[0].links.insert(Pos::new(1, 0), "#'A&B'!A1".into());
+        let mut buf = Cursor::new(Vec::new());
+        write(&b, &mut buf).unwrap();
+        buf.set_position(0);
+        let (back, _) = read(buf).unwrap();
+        assert_eq!(back.sheets[0].links, b.sheets[0].links);
+    }
+
     #[test]
     fn a_hyperlink_screen_tip_round_trips() {
         let mut b = Book::new();

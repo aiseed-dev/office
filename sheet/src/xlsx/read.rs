@@ -728,7 +728,7 @@ pub(super) fn parse_rels(xml: &str) -> Vec<(String, String, String, bool)> {
                 out.push((
                     attr(&e, "Id").unwrap_or_default(),
                     attr(&e, "Type").unwrap_or_default(),
-                    attr(&e, "Target").unwrap_or_default(),
+                    attr_un(&e, "Target").unwrap_or_default(),
                     attr(&e, "TargetMode").as_deref() == Some("External"),
                 ));
             }
@@ -4590,7 +4590,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                                 sh.link_tips.insert(*p, t.clone());
                             }
                         }
-                        let target = match (&rid, attr(&e, "location")) {
+                        let target = match (&rid, attr_un(&e, "location")) {
                             (Some(rid), _) => rels
                                 .iter()
                                 .find(|(id, ty, _, ext)| id == rid && ty.ends_with("/hyperlink") && *ext)
