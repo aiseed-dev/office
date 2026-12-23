@@ -6498,6 +6498,34 @@ mod shape_pick_tests {
         });
     }
 
+    /// Backspace after a table and Delete before it do not join the paragraphs over the table;
+    /// an empty paragraph there goes
+    #[gpui::test]
+    fn the_paragraphs_around_a_table_are_not_joined(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let kinds = |this: &Writer| -> String {
+                this.doc.blocks.iter().map(|b| match b {
+                    typeset::Block::Para(p) => format!("[{}]", p.runs.iter().map(|r| r.text.as_str()).collect::<String>()),
+                    typeset::Block::Table(_) => "T".to_string(),
+                }).collect()
+            };
+            bunsho(this, vec![dan("Head"), typeset::Block::Table(hyou_no_bunsho(&[&["a"]])), dan("Tail")]);
+            this.ed.move_to(5, false);
+            assert!(this.join_over_table(false));
+            this.ed.move_to(4, false);
+            assert!(this.join_over_table(true));
+            assert_eq!(kinds(this), "[Head]T[Tail]");
+            bunsho(this, vec![dan(""), typeset::Block::Table(hyou_no_bunsho(&[&["a"]])), dan(""), dan("Tail")]);
+            this.ed.move_to(0, false);
+            assert!(this.join_over_table(true));
+            assert_eq!(kinds(this), "T[][Tail]");
+            this.ed.move_to(0, false);
+            assert!(this.join_over_table(false));
+            assert_eq!(kinds(this), "T[Tail]");
+        });
+    }
+
     /// Stopping inside a table takes its rows up to that one, and a merged
     /// cell that began in a row going away starts in the first row that stays
     /// (`w:vMerge`, ECMA-376 17.4.85).

@@ -475,6 +475,52 @@ impl Writer {
         false
     }
 
+    /// Backspace at the start of the paragraph after a table and Delete at the end of the one
+    /// before it: the two paragraphs are never joined over the table. An empty one is removed
+    /// (Euro-Office); otherwise the text stays where it is. Returns whether the key was dealt with
+    pub(crate) fn join_over_table(&mut self, forward: bool) -> bool {
+        if self.target != Target::Body || !self.keys_go_to_body() || self.ed.has_selection() {
+            return false;
+        }
+        let (pi, b0) = self.cursor_para();
+        let cur = self.ed.cursor();
+        let Some(p) = self.doc.paragraphs().nth(pi) else { return false };
+        if (!forward && cur != b0) || (forward && cur != b0 + p.text_len()) {
+            return false;
+        }
+        // An empty paragraph holds no text, picture, drawing or end of a section
+        let empty = p.text_len() == 0
+            && p.anchors.is_empty()
+            && p.images.is_empty()
+            && p.images_new.is_empty()
+            && p.sect.is_none();
+        let mut n = 0;
+        let Some(bi) = self.doc.blocks.iter().position(|b| {
+            matches!(b, typeset::Block::Para(_)) && {
+                n += 1;
+                n == pi + 1
+            }
+        }) else {
+            return false;
+        };
+        let other = if forward { Some(bi + 1) } else { bi.checked_sub(1) };
+        if !matches!(other.and_then(|i| self.doc.blocks.get(i)), Some(typeset::Block::Table(_))) {
+            return false;
+        }
+        // The last paragraph of the document stays: a table is followed by a paragraph
+        if empty && bi + 1 < self.doc.blocks.len() {
+            self.checkpoint(false);
+            self.flush_target();
+            self.doc.remove_block(bi);
+            let at = if forward { b0 } else { b0.saturating_sub(1) };
+            self.retarget_fresh(Target::Body);
+            self.ed.move_to(at.min(self.ed.text().len()), false);
+            self.dirty = true;
+            self.relayout_keep();
+        }
+        true
+    }
+
     pub(crate) fn size(&mut self, f: impl Fn(f32) -> f32 + Copy) {
         let base = self.doc.base_pt();
         self.fmt_apply(&|r: &mut typeset::Run| r.size_pt = Some(f(r.pt(base)).clamp(4.0, 400.0)));

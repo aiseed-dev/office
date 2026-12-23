@@ -903,6 +903,10 @@ impl Writer {
             cx.notify();
             return;
         }
+        if self.join_over_table(false) {
+            cx.notify();
+            return;
+        }
         self.checkpoint(true);
         self.editor().backspace();
         self.on_edited();
@@ -939,6 +943,10 @@ impl Writer {
         // A selection across the body and a table goes as a whole (Word's way)
         if self.hirosa.is_some() {
             self.hirosa_kesu();
+            cx.notify();
+            return;
+        }
+        if self.join_over_table(true) {
             cx.notify();
             return;
         }
