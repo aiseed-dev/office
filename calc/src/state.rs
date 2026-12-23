@@ -362,6 +362,7 @@ impl Calc {
             sort_pend: None,
             pick_note: None,
             pivot_flt: None,
+            pivot_one_step: false,
             dedup_pend: None,
             cond_pend: None,
             import_pend: None,

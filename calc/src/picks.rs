@@ -853,10 +853,9 @@ impl Calc {
                         }
                         _ => String::new(), // そのまま
                     };
-                    if let Some(d) = self.book.pivots.get_mut(i) {
+                    if let Some(mut d) = self.book.pivots.get(i).cloned() {
                         d.sort = so;
-                        let nd = d.clone();
-                        self.spawn_pivot(nd, Some(i), cx);
+                        self.spawn_pivot(d, Some(i), cx);
                     }
                 }
             }
@@ -866,7 +865,7 @@ impl Calc {
                         "total" | "running_total" | "difference" => v.to_string(),
                         _ => String::new(), // そのまま
                     };
-                    if let Some(d) = self.book.pivots.get_mut(i) {
+                    if let Some(mut d) = self.book.pivots.get(i).cloned() {
                         d.show_as = sa.clone();
                         // 累計と差は積み上げなので、小計・総計を落とす
                         // (途中に総計が挟まると読み違えるため)
@@ -874,8 +873,7 @@ impl Calc {
                             d.totals = false;
                             d.subtotals = false;
                         }
-                        let nd = d.clone();
-                        self.spawn_pivot(nd, Some(i), cx);
+                        self.spawn_pivot(d, Some(i), cx);
                     }
                 }
             }
@@ -885,20 +883,18 @@ impl Calc {
                         "green" | "orange" | "grey" => v.to_string(),
                         _ => String::new(), // 青(既定)
                     };
-                    if let Some(d) = self.book.pivots.get_mut(i) {
+                    if let Some(mut d) = self.book.pivots.get(i).cloned() {
                         d.style = style;
-                        let nd = d.clone();
-                        self.spawn_pivot(nd, Some(i), cx);
+                        self.spawn_pivot(d, Some(i), cx);
                     }
                 }
             }
             "pivot-filter-pick" => {
                 if v == "show_everything_again" {
                     if let Some((pi, field, _)) = self.pivot_flt.take() {
-                        if let Some(d) = self.book.pivots.get_mut(pi) {
+                        if let Some(mut d) = self.book.pivots.get(pi).cloned() {
                             d.hide.retain(|(f, _)| *f != field);
-                            let nd = d.clone();
-                            self.spawn_pivot(nd, Some(pi), cx);
+                            self.spawn_pivot(d, Some(pi), cx);
                         }
                     }
                     return;
@@ -965,13 +961,12 @@ impl Calc {
                 }
                 if v == "apply_filter" {
                     let Some((pi, field, hidden)) = self.pivot_flt.take() else { return };
-                    if let Some(d) = self.book.pivots.get_mut(pi) {
+                    if let Some(mut d) = self.book.pivots.get(pi).cloned() {
                         d.hide.retain(|(f, _)| *f != field);
                         if !hidden.is_empty() {
                             d.hide.push((field, hidden.into_iter().collect()));
                         }
-                        let nd = d.clone();
-                        self.spawn_pivot(nd, Some(pi), cx);
+                        self.spawn_pivot(d, Some(pi), cx);
                     }
                     return;
                 }
@@ -1151,14 +1146,13 @@ impl Calc {
                     self.prompt = Some(("pivot-group-width", Editor::new("")));
                     return;
                 }
-                let Some(d) = self.book.pivots.get_mut(pi) else { return };
+                let Some(mut d) = self.book.pivots.get(pi).cloned() else { return };
                 d.group_by.retain(|(f, _)| *f != field);
                 if v != "ungroup" {
                     d.group_by.push((field, v.to_string()));
                 }
-                let nd = d.clone();
                 self.pivot_flt = None;
-                self.spawn_pivot(nd, Some(pi), cx);
+                self.spawn_pivot(d, Some(pi), cx);
             }
             // **壊れたブックの逃げ道**(開いて修復。2026-08-22)
             "repair" => {
@@ -3349,13 +3343,12 @@ impl Calc {
                     })
                     .collect()
             };
-            let d = &mut self.book.pivots[pi];
+            let mut d = self.book.pivots[pi].clone();
             d.hide.retain(|(f, _)| *f != heading);
             if !hide.is_empty() {
                 d.hide.push((heading.clone(), hide));
             }
-            let nd = d.clone();
-            self.spawn_pivot(nd, Some(pi), cx);
+            self.spawn_pivot(d, Some(pi), cx);
             pressed += 1;
         }
         if pressed > 0 {
@@ -4319,20 +4312,19 @@ impl Calc {
                 };
                 let vals = self.pivot_field_values(pi, &field);
                 let hidden: Vec<String> = vals.into_iter().filter(|v| !ok(v)).collect();
-                if let Some(d) = self.book.pivots.get_mut(pi) {
+                if let Some(mut d) = self.book.pivots.get(pi).cloned() {
                     d.hide.retain(|(f, _)| *f != field);
                     if !hidden.is_empty() {
                         d.hide.push((field, hidden));
                     }
-                    let nd = d.clone();
-                    self.spawn_pivot(nd, Some(pi), cx);
+                    self.spawn_pivot(d, Some(pi), cx);
                 }
             }
             // ピボット: 値で絞る(> 1000 の形。空 Enter = 解除)
             "pivot-vfilter" => {
                 let Some((pi, _, _)) = self.pivot_flt.take() else { return };
                 let t = text.trim();
-                let Some(d) = self.book.pivots.get_mut(pi) else { return };
+                let Some(mut d) = self.book.pivots.get(pi).cloned() else { return };
                 if t.is_empty() {
                     d.vfilter = None;
                 } else {
@@ -4356,8 +4348,7 @@ impl Calc {
                     };
                     d.vfilter = Some((op, th));
                 }
-                let nd = d.clone();
-                self.spawn_pivot(nd, Some(pi), cx);
+                self.spawn_pivot(d, Some(pi), cx);
             }
             // ピボット: 数の幅でグループ化(例: 100)
             "pivot-group-width" => {
@@ -4374,11 +4365,10 @@ impl Calc {
                     self.pivot_flt = Some((pi, field, Default::default()));
                     return;
                 }
-                let Some(d) = self.book.pivots.get_mut(pi) else { return };
+                let Some(mut d) = self.book.pivots.get(pi).cloned() else { return };
                 d.group_by.retain(|(f, _)| *f != field);
                 d.group_by.push((field, format!("幅:{w}")));
-                let nd = d.clone();
-                self.spawn_pivot(nd, Some(pi), cx);
+                self.spawn_pivot(d, Some(pi), cx);
             }
             // 列の幅・行の高さの数値指定(選んだ列・行ぶん。空 = 既定に戻す)
             "col-width" | "row-height" => {
@@ -4881,14 +4871,11 @@ impl Calc {
                     .into();
                     return;
                 }
-                self.checkpoint();
                 // The table stays on its sheet; only what it reads changes
-                let host = self.book.pivots[i].sheet.clone();
-                self.book.pivots[i].source = if name == host { String::new() } else { name.clone() };
-                self.book.pivots[i].source_name = String::new();
-                self.book.pivots[i].src = (a0, b0);
-                let d = self.book.pivots[i].clone();
-                self.dirty = true;
+                let mut d = d;
+                d.source = if name == d.sheet { String::new() } else { name.clone() };
+                d.source_name = String::new();
+                d.src = (a0, b0);
                 self.status = ui::tf!(
                     "source_table_repointed_rebuilding",
                     name,

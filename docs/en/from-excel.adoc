@@ -341,7 +341,7 @@ See "PivotTables" in link:calc-manual.adoc[the calc manual].
 |Report layout, grand totals, subtotals, blank rows |Same |Two layouts, tabular and compact (there is no outline form). Every one of them is a single Ctrl+Z away
 |Sorting inside a PivotTable |Same |PivotTable tab > Sort offers no sort, labels ascending, labels descending, largest value first and smallest value first. Values are sorted by the total of each row
 |PivotCharts |Same |"PivotChart" on the PivotTable tab. Put the cursor in the pivot and press it, and a chart appears below the pivot. It is redrawn every time the pivot is rebuilt. The same button removes it. The grand total is left out of the chart (its bar alone would tower over the rest and make them unreadable)
-|Round-tripping with Excel |Same |A pivot table is saved in the standard form of xlsx, so Excel recognizes it and can refresh it, and it can still be refreshed here after Excel saved the file. A median table is the exception: Excel shows it but does not refresh it
+|Round-tripping with Excel |Different |A pivot table is saved in the standard form of xlsx, and one made in Excel can be refreshed here when everything in it is something offered here, such as the tabular form with one value field. The compact form, which Excel starts with, is saved as it was and is not refreshed. A median table cannot be refreshed in Excel
 |===
 
 == Tables, sorting and filtering
@@ -845,7 +845,7 @@ Anything that will be lost on save is announced before it is lost.
 |Being asked to "update links" |By design |With no external references by construction, the question never comes up. To refresh, pull it in again with "external link"
 |Dates from a Mac are off by four years (the 1904 system) |Different |It detects this and reports "these will look four years off". The save carries date1904 over as-is rather than breaking it
 |Going back to a previous version |Different |Not the cloud but the local `.jo-history` (nine generations). It opens as an unnamed copy; save it yourself to restore
-|How it will look when reopened in Excel |Same |The same xlsx. Degradation is on the safe side and is spelled out in each section — =PY becomes #NAME? but the values remain, charts become images, pivots become value tables once Excel saves
+|How it will look when reopened in Excel |Same |The same xlsx. Degradation is on the safe side and is spelled out in each section — =PY becomes #NAME? but the values remain, charts become images, and pivot tables are saved as pivot tables
 |Compatibility Checker |Different |Not a dialog: the report shown on open and the status bar carry that job. The rule is no degradation, with anything that will be lost written down as the exception
 |Documents in MS Mincho / MS Gothic come out with the wrong widths |Different |On a Mac with Microsoft Office installed nothing needs to be added: the MS Mincho, MS Gothic, Yu Mincho, Yu Gothic and Meiryo fonts bundled with Office are used as they are. On a machine without the Windows fonts (MS Mincho, MS Gothic, MS PMincho, MS PGothic), install the free Ume fonts (Ume Mincho, Ume Gothic, Ume P Mincho, Ume P Gothic), which have the same advance widths. Half-width digits and spaces then measure as in Excel, so column widths and table rows of old documents keep their shape. Put the ttf files in `~/Library/Fonts` on a Mac or `~/.fonts` on Linux. Without them, text is drawn in a system font such as Hiragino while half-width characters are still advanced by 0.5em as MS Mincho does, so widths and line breaks match even though the typeface differs
 |===

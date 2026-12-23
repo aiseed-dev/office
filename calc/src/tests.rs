@@ -2470,31 +2470,91 @@ mod pivot_tests {
                 }
             }
             let mut d = def(&["区分"], &[], "金額", "sum");
-            // 試験では polars を飛ばさない: spawn_pivot はシート名で早期に
-            // 止まる(指図の欄が入ることだけを確かめる)
-            d.source = this.book.sheets[0].name.clone();
-            d.sheet = "試験では無いシート".into();
+            d.sheet = this.book.sheets[0].name.clone();
             d.src = (Pos::new(0, 0), Pos::new(3, 1));
+            d.dest = Pos::new(0, 3);
+            d.size = (1, 1);
             this.book.pivots.push(d);
-            // ラベルで絞る: 「で始まる 東」→ 大阪だけ hide に落ちる
+            // Filter by label: only 大阪 does not begin with 東
             this.pivot_flt = Some((0, "区分".into(), Default::default()));
             this.prompt = Some(("pivot-label", Editor::new("で始まる 東")));
             this.finish_prompt(cx);
-            let hide = &this.book.pivots[0].hide;
-            assert_eq!(hide.len(), 1, "hide が入らない: {hide:?}");
-            assert_eq!(hide[0].0, "区分");
-            assert_eq!(hide[0].1, vec!["大阪".to_string()], "落ちる値が違う: {hide:?}");
-            // 値で絞る
+        });
+        cx.run_until_parked();
+        c.update(cx, |this, cx| {
+            assert_eq!(this.book.pivots[0].hide, vec![("区分".to_string(), vec!["大阪".to_string()])]);
+            // By value
             this.pivot_flt = Some((0, "区分".into(), Default::default()));
             this.prompt = Some(("pivot-vfilter", Editor::new("> 40")));
             this.finish_prompt(cx);
+        });
+        cx.run_until_parked();
+        c.update(cx, |this, cx| {
             assert_eq!(this.book.pivots[0].vfilter, Some((">".into(), 40.0)));
-            // 数の幅でグループ化
+            // Groups of a width
             this.pivot_flt = Some((0, "金額".into(), Default::default()));
             this.prompt = Some(("pivot-group-width", Editor::new("50")));
             this.finish_prompt(cx);
+        });
+        cx.run_until_parked();
+        c.update(cx, |this, _| {
             assert_eq!(this.book.pivots[0].group_by, vec![("金額".into(), "幅:50".into())]);
         });
+    }
+
+    /// One Undo brings back the settings of a pivot table with its cells, and settings that could
+    /// not be laid out (cells in the way) are not kept
+    #[gpui::test]
+    fn undo_brings_back_the_settings_of_a_pivot_table(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for (r, row) in [["区分", "金額"], ["東", "100"], ["西", "50"]].iter().enumerate() {
+                for (cc, v) in row.iter().enumerate() {
+                    this.book.sheets[0].set(Pos::new(r as u32, cc as u32), book::Cell::input(v));
+                }
+            }
+            for col in [3, 6] {
+                let mut d = def(&["区分"], &[], "金額", "sum");
+                d.sheet = this.book.sheets[0].name.clone();
+                d.src = (Pos::new(0, 0), Pos::new(2, 1));
+                d.dest = Pos::new(0, col);
+                d.size = (1, 1);
+                d.totals = true;
+                this.book.pivots.push(d);
+            }
+            this.run_cmd("pivot-refresh-all", cx);
+        });
+        cx.run_until_parked();
+        let at = |this: &Calc, a1: &str| this.sheet().get(Pos::parse(a1).unwrap()).map(|c| c.value.display()).unwrap_or_default();
+        c.update(cx, |this, cx| {
+            assert_eq!((at(this, "D4"), at(this, "G4")), ("総計".into(), "総計".into()), "{}", this.status);
+            this.cursor = Pos::parse("D1").unwrap();
+            this.pivot_flt = Some((0, "区分".into(), ["西".to_string()].into()));
+            this.pick_kind = "pivot-filter-pick";
+            this.apply_pick("apply_filter", cx);
+        });
+        cx.run_until_parked();
+        c.update(cx, |this, cx| {
+            assert_eq!((this.book.pivots[0].hide.len(), at(this, "D3")), (1, "総計".into()));
+            this.run_cmd("undo", cx);
+            assert_eq!((this.book.pivots[0].hide.len(), at(this, "D3")), (0, this.sheet().get(Pos::parse("G3").unwrap()).unwrap().value.display()));
+            // Refresh All is one step
+            this.run_cmd("undo", cx);
+            assert_eq!((at(this, "D4"), at(this, "G4")), (String::new(), String::new()));
+            this.run_cmd("redo", cx);
+            // No room for the grand total column: nothing changes
+            this.sheet_mut().set(Pos::parse("D5").unwrap(), book::Cell::input("x"));
+            this.pivot_flt = Some((0, "区分".into(), Default::default()));
+            let mut d = this.book.pivots[0].clone();
+            d.size = (3, 2);
+            d.totals = false;
+            this.book.pivots[0] = d;
+            this.sheet_mut().set(Pos::parse("D4").unwrap(), book::Cell::input("x"));
+            this.cursor = Pos::parse("D1").unwrap();
+            this.run_cmd("pivot-totals", cx);
+        });
+        cx.run_until_parked();
+        c.update(cx, |this, _| assert!(!this.book.pivots[0].totals, "{}", this.status));
     }
 
     #[test]
@@ -3903,6 +3963,9 @@ mod recalc_tests {
             this.pick_kind = "slicer-refs";
             this.apply_pick(&name, cx);
             assert_eq!(this.slicers[0].pivots, vec![name.clone()], "繋がらない");
+        });
+        cx.run_until_parked();
+        c.update(cx, |this, cx| {
             let h = &this.book.pivots[0].hide;
             assert_eq!(h.len(), 1, "隠す値が入らない: {h:?}");
             assert_eq!(h[0].0, "区分");
@@ -3914,7 +3977,11 @@ mod recalc_tests {
             // 絞りを解くと、隠す値も空に戻る
             this.slicers[0].sel.clear();
             this.slicer_push_to_pivots(0, cx);
+        });
+        cx.run_until_parked();
+        c.update(cx, |this, cx| {
             assert!(this.book.pivots[0].hide.is_empty(), "素通しに戻らない");
+            let name = this.book.pivots[0].name.clone();
 
             // もう一度押すと外れる
             this.pick_kind = "slicer-refs";
@@ -4219,7 +4286,7 @@ mod recalc_tests {
                 rows_sel: vec!["店".into()],
                 cols_sel: vec![],
                 value: "額".into(),
-                agg: "合計".into(),
+                agg: "sum".into(),
                 totals: true,
                 subtotals: false,
                 blank_rows: false,
@@ -4271,7 +4338,10 @@ mod recalc_tests {
             // 下の表へ差し替える
             this.prompt = Some(("pivot-src", Editor::new(&format!("{name}!A5:B7"))));
             this.finish_prompt(cx);
-            assert_eq!(this.book.pivots[0].src.0, Pos::parse("A5").unwrap(), "差し替わっていない");
+        });
+        cx.run_until_parked();
+        c.update(cx, |this, _| {
+            assert_eq!(this.book.pivots[0].src.0, Pos::parse("A5").unwrap(), "差し替わっていない: {}", this.status);
             assert_eq!(this.book.pivots[0].src.1, Pos::parse("B7").unwrap());
             assert!(this.dirty, "書きかけの印が付かない");
         });

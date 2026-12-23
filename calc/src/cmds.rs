@@ -2913,10 +2913,14 @@ impl Calc {
                 if n == 0 {
                     self.status = ui::t!("workbook_no_pivots").into();
                 } else {
+                    // One Undo brings all of them back
+                    self.checkpoint_book();
+                    self.pivot_one_step = true;
                     for i in 0..n {
                         let d = self.book.pivots[i].clone();
                         self.spawn_pivot(d, Some(i), cx);
                     }
+                    self.pivot_one_step = false;
                     self.status = ui::tf!("refreshing_pivot_tables", n).into();
                 }
             }
@@ -3070,7 +3074,7 @@ impl Calc {
                             self.status =
                                 ui::t!("works_pivots_2_row").into();
                         } else {
-                            let d = &mut self.book.pivots[i];
+                            let mut d = self.book.pivots[i].clone();
                             let (name, on) = match id {
                                 "pivot-totals" => {
                                     d.totals = !d.totals;
@@ -3089,8 +3093,6 @@ impl Calc {
                                     (ui::t!("compact_form"), d.compact)
                                 }
                             };
-                            let d = self.book.pivots[i].clone();
-                            self.dirty = true;
                             self.status = ui::tf!(
                                 "rebuilding",
                                 name,

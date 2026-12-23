@@ -262,6 +262,8 @@ pub struct Calc {
     pick_note: Option<SharedString>,
     /// ピボットの絞り込みの聞き取り中: (指図の番号, 見出し, 隠す値の作業用)
     pivot_flt: Option<(usize, String, std::collections::BTreeSet<String>)>,
+    /// Several pivot tables are being laid out as one step of Undo (Refresh All)
+    pivot_one_step: bool,
     /// 重複の削除の下ごしらえ: (列番号, 見せる名前, 比べるか) の列と「先頭行は見出し」
     pub(crate) dedup_pend: Option<DedupPrep>,
     /// 条件付き書式のルールの管理で選んだ規則(sheet.cond の添字)

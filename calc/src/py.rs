@@ -1033,8 +1033,13 @@ impl Calc {
         }
     }
 
-    /// 指図どおりに polars を回して置く。replace=None は挿入(右の空きを探す)、
-    /// Some(i) は i 番の指図の更新(同じ場所に置き直す)。
+    /// Aggregates as `def` says and lays out the result. `replace` is `None` for a new pivot table
+    /// (a free place to the right is looked for) and `Some(i)` to lay out number `i` again where
+    /// it is.
+    ///
+    /// Give a changed copy of the settings, and leave `book.pivots` as it is: it takes the new
+    /// settings with the cells, after the step of Undo is kept. Settings written there before
+    /// stayed after an Undo, and also when the new table had no room.
     pub(crate) fn spawn_pivot(
         &mut self,
         mut def: book::PivotDef,
@@ -1059,6 +1064,8 @@ impl Calc {
         // 待たないので、進み具合の札も要りません
         let built = pivot::build(&self.book, &def, &pivot_spec(&def));
         let task = std::future::ready(built);
+        // Set while several pivot tables are laid out as one step of Undo, which is kept already
+        let own_step = !self.pivot_one_step;
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |this, cx| {
@@ -1096,7 +1103,9 @@ impl Calc {
                                     this.status =
                                         ui::t!("no_free_space_right").into();
                                 } else {
-                                    this.checkpoint_book();
+                                    if own_step {
+                                        this.checkpoint_book();
+                                    }
                                     def.dest = Pos::new(a.row, dc);
                                     def.size = (h, w);
                                     let at = def.dest;
@@ -1162,7 +1171,9 @@ impl Calc {
                                     this.status =
                                         ui::t!("grown_area_blocked_clear").into();
                                 } else {
-                                    this.checkpoint_book();
+                                    if own_step {
+                                        this.checkpoint_book();
+                                    }
                                     for r in 0..old.size.0 {
                                         for c in 0..old.size.1 {
                                             this.book.sheets[si]
