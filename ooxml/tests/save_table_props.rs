@@ -74,6 +74,20 @@ fn round(body: &str) -> (String, typeset::Document) {
     (xml, again)
 }
 
+/// [`round`] of a document whose first letters were edited
+fn round_edited(body: &str) -> (String, typeset::Document) {
+    let src = docx(body);
+    let mut doc = read(&src);
+    edit(&mut doc);
+    let xml = save(&doc, &src);
+    let again = ooxml::read(Cursor::new({
+        let mut out = Vec::new();
+        ooxml::write_with(&doc, Some(Cursor::new(&src[..])), Cursor::new(&mut out)).unwrap();
+        out
+    })).unwrap().0;
+    (xml, again)
+}
+
 #[test]
 fn tbl_w_of_every_type_is_written_back() {
     for (pr, want) in [
@@ -108,9 +122,22 @@ fn tbl_w_comes_before_jc_and_after_bidi_visual() {
     assert_eq!((t.alt_title.as_deref(), t.alt_descr.as_deref()), (Some("Cap"), Some("Desc")));
 }
 
+/// The first letters of the document are edited: a table or a paragraph that was not edited is
+/// written as the file had it, and what is looked at here is how one is written anew
+fn edit(doc: &mut typeset::Document) {
+    let p = match &mut doc.blocks[0] {
+        typeset::Block::Para(p) => p,
+        typeset::Block::Table(t) => &mut t.rows[0][0].paragraphs[0],
+    };
+    p.runs[0].text.push('z');
+}
+
 #[test]
 fn bidi_visual_off_is_not_written() {
-    let (xml, _) = round(&tbl(r#"<w:bidiVisual w:val="0"/>"#, &format!("<w:tr>{}</w:tr>", cell("a", ""))));
+    let src = docx(&tbl(r#"<w:bidiVisual w:val="0"/>"#, &format!("<w:tr>{}</w:tr>", cell("a", ""))));
+    let mut doc = read(&src);
+    edit(&mut doc);
+    let xml = save(&doc, &src);
     assert!(!xml.contains("bidiVisual"), "{xml}");
 }
 
@@ -129,7 +156,7 @@ fn hide_mark_and_text_direction_of_a_cell_are_written_in_order() {
         cell("b", r#"<w:textDirection w:val="tbRlV"/><w:tcFitText/><w:vAlign w:val="center"/><w:hideMark/>"#),
         cell("c", r#"<w:textDirection w:val="rl"/>"#),
         cell("d", ""));
-    let (xml, again) = round(&tbl("", &rows));
+    let (xml, again) = round_edited(&tbl("", &rows));
     let c = &table(&again).rows[0];
     assert_eq!(c[0].text_dir, Some(typeset::TextDir::LrTb));
     assert_eq!(c[1].text_dir, Some(typeset::TextDir::TbRlV));

@@ -333,7 +333,8 @@ fn an_edge_the_table_does_not_name_comes_from_the_table_style() {
         let b = first_table(&mut doc).borders;
         assert!(b.top && b.bottom && b.inside_h && !b.left && !b.right && !b.inside_v, "{empty}: {b:?}");
         let xml = part(&save(&doc, &src), "word/document.xml").unwrap();
-        assert!(!xml.contains("<w:tblBorders"), "{xml}");
+        // The table was not edited, so it is written as the file had it: no edge is named
+        assert!(!xml.contains("<w:top") && !xml.contains("<w:bottom") && !xml.contains("<w:insideH"), "{xml}");
     }
     let (src, _) = table_doc(r#"<w:tblBorders><w:top w:val="nil"/><w:left w:val="single" w:sz="4"/></w:tblBorders>"#);
     let (mut doc, _) = ooxml::read(Cursor::new(&src)).expect("not read");

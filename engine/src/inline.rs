@@ -70,7 +70,7 @@ const PASS_MAX: u32 = 0xF800 - PASS0;
 /// 書く側が「字としての印」に付ける仮の字(`settle` が本物に戻します)
 const TWIN0: u32 = 0xF800; // 私用領域の終わり近く(U+F8FF まで)
 /// 字としても印としても意味を持ちうる字。並びは TWIN の番号です
-pub(crate) const MARK_CHARS: &[char] = &['*', '_', '`', '#', '^', '~', '+', '\\', '[', '$'];
+pub(crate) const MARK_CHARS: &[char] = &['*', '_', '`', '#', '^', '~', '+', '\\', '[', '$', '{'];
 
 fn open(k: Kind) -> char {
     char::from_u32(OPEN0 + k as u32).expect("私用領域")
@@ -665,8 +665,32 @@ fn mark_up(src: &str) -> Marked {
     for r in RULES {
         t = quote_pass(t, r, &mut m);
     }
-    m.t = t;
+    m.t = without_empty(t);
     m
+}
+
+/// `{empty}` is nothing, `\{empty}` is the letters `{empty}`. As in Asciidoctor, this comes after the
+/// marks: a single `*` right after `{empty}` does not open
+fn without_empty(t: Vec<char>) -> Vec<char> {
+    const E: &str = "{empty}";
+    let n = E.len();
+    if !t.contains(&'{') {
+        return t;
+    }
+    let mut out = Vec::with_capacity(t.len());
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] == '\\' && starts_with(&t, i + 1, E) {
+            out.extend_from_slice(&t[i + 1..i + 1 + n]);
+            i += 1 + n;
+        } else if starts_with(&t, i, E) {
+            i += n;
+        } else {
+            out.push(t[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 /// 印を全部落として字だけにする(リンクの表示名などに使う)
@@ -1254,7 +1278,7 @@ fn shape(runs: &[Run]) -> Vec<(char, CharFormat)> {
     v
 }
 
-fn distance(a: &[(char, CharFormat)], b: &[(char, CharFormat)]) -> usize {
+fn distance<T: PartialEq>(a: &[T], b: &[T]) -> usize {
     let pre = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| x == y).count();
     a.len() + b.len() - 2 * (pre + suf)
@@ -1302,6 +1326,7 @@ pub(crate) fn settle(line: &str, intended: &[Run]) -> String {
     if best == 0 {
         return cur.into_iter().collect();
     }
+    let bare = cur.clone();
     // 左から順に、`\` を1つ、だめなら2つ試す(`\\**字**` のように
     // 二重の印には2つ要ることがある)。違いが減る所だけ採ります
     let mut shift = 0usize;
@@ -1339,6 +1364,17 @@ pub(crate) fn settle(line: &str, intended: &[Run]) -> String {
                 best = s;
             }
         }
+    }
+    // Where a formatting cannot be written at all, a `\` that loses letters can count as nearer
+    // (`__` became `_\_`, which reads as one letter): the letters come before the formatting
+    let lost = |v: &[char]| -> usize {
+        let letters = |x: &[(char, CharFormat)]| x.iter().map(|c| c.0).collect::<Vec<char>>();
+        let (mut scratch, mut n) = (Document::default(), 0usize);
+        parse(&v.iter().collect::<String>(), &mut scratch, &mut n)
+            .map_or(usize::MAX, |runs| distance(&letters(&shape(&runs)), &letters(&want)))
+    };
+    if cur != bare && lost(&cur) > lost(&bare) {
+        cur = bare;
     }
     cur.into_iter().collect()
 }

@@ -51,9 +51,9 @@ fn the_flags_of_a_paragraph_are_written_back_with_their_values_in_order() {
     assert_eq!(ps[0].flags, typeset::ParaFlags {
         kinsoku: Some(false), word_wrap: Some(false), overflow_punct: Some(false),
         top_line_punct: Some(true), bidi: Some(true), text_dir: Some(typeset::TextDir::TbRl),
-        ..Default::default() });
-    assert_eq!(ps[1].flags, typeset::ParaFlags { kinsoku: Some(true), bidi: Some(false), ..Default::default() });
-    assert_eq!(ps[2].flags, typeset::ParaFlags::default());
+        from_file: true, ..Default::default() });
+    assert_eq!(ps[1].flags, typeset::ParaFlags { kinsoku: Some(true), bidi: Some(false), from_file: true, ..Default::default() });
+    assert_eq!(ps[2].flags, typeset::ParaFlags { from_file: true, ..Default::default() });
     let xml = saved_xml(&doc);
     assert!(xml.contains(concat!(
         r#"<w:kinsoku w:val="0"/><w:wordWrap w:val="0"/><w:overflowPunct w:val="0"/>"#,
@@ -86,9 +86,9 @@ fn the_style_and_the_default_give_the_flags_to_a_paragraph_that_states_none() {
     let d = typeset::theme::compose(&doc, &typeset::theme::default_theme());
     let flags = |t: &str| d.paragraphs().find(|p| p.runs.iter().any(|r| r.text == t)).unwrap().flags;
     // Normal: overflowPunct off; the default: wordWrap off
-    assert_eq!(flags("default"), typeset::ParaFlags { overflow_punct: Some(false), word_wrap: Some(false), ..Default::default() });
+    assert_eq!(flags("default"), typeset::ParaFlags { overflow_punct: Some(false), word_wrap: Some(false), from_file: true, ..Default::default() });
     // S is based on Normal: its own kinsoku off, Normal's overflowPunct off
-    assert_eq!(flags("style"), typeset::ParaFlags { kinsoku: Some(false), overflow_punct: Some(false), word_wrap: Some(false), ..Default::default() });
+    assert_eq!(flags("style"), typeset::ParaFlags { kinsoku: Some(false), overflow_punct: Some(false), word_wrap: Some(false), from_file: true, ..Default::default() });
     // The paragraph's own value wins over the style's
     assert_eq!(flags("own").kinsoku, Some(true));
     // Saving writes only what the paragraph itself stated

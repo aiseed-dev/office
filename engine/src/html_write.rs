@@ -271,12 +271,7 @@ pub fn fields(doc: &Document) -> Vec<Sdt> {
     for b in &doc.blocks {
         let paras: Vec<_> = match b {
             Block::Para(p) => vec![p],
-            Block::Table(t) => t
-                .rows
-                .iter()
-                .flat_map(|r| r.iter())
-                .flat_map(|c| c.paragraphs.iter())
-                .collect(),
+            Block::Table(t) => t.all_paragraphs(),
         };
         for p in paras {
             for r in crate::adoc::written_fields(&p.runs).iter() {
@@ -584,6 +579,87 @@ fn form_level(depth: usize) -> String {
     }
 }
 
+/// The name by which a cross reference of the document points at this heading: its text (`<<目的>>`)
+/// or the id Asciidoctor gives it (`<<_目的>>`)
+fn heading_target(p: &crate::doc::Paragraph, linked: &std::collections::HashSet<&str>) -> Option<String> {
+    if linked.is_empty() || !matches!(p.style, ParaStyle::Heading(_)) {
+        return None;
+    }
+    let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
+    let text = text.trim();
+    let mut id = String::from("_");
+    for c in text.to_lowercase().chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '.' | '_')) {
+        let c = if matches!(c, ' ' | '-' | '.') { '_' } else { c };
+        if c != '_' || !id.ends_with('_') {
+            id.push(c);
+        }
+    }
+    let id = id.trim_end_matches('_').to_string();
+    [text.to_string(), id].into_iter().find(|n| linked.contains(n.as_str()))
+}
+
+/// A table → HTML. A table in a cell is a table there
+fn table_html(t: &crate::doc::Table, doc: &Document, ctx: &mut Ctx) -> String {
+    let mut o = String::new();
+    o.push_str("<table>\n");
+    // 表の題は `caption`(本家と同じ)
+    if let Some(name) = &t.title {
+        o.push_str(&format!("  <caption>{}</caption>\n", esc(name)));
+    }
+    // **桁の指定**(`[cols="1,3"]`)。Web では割合でそのまま書けます
+    if !t.col_ratio.is_empty() {
+        let sum: f32 = t.col_ratio.iter().sum();
+        if sum > 0.0 {
+            o.push_str("  <colgroup>");
+            for v in &t.col_ratio {
+                o.push_str(&format!("<col style=\"width:{:.1}%\">", v / sum * 100.0));
+            }
+            o.push_str("</colgroup>\n");
+        }
+    }
+    for (ri, row) in t.rows.iter().enumerate() {
+        // 見出しの行は `thead` に入れます(Web の作法)
+        if t.header_row && ri == 0 {
+            o.push_str("  <thead>\n");
+        }
+        o.push_str("  <tr>");
+        for (k, cell) in row.iter().enumerate() {
+            // 結合の数え方は adoc の書き出しと同じ関数を使います
+            if cell.v_merge == crate::doc::VMerge::Continue {
+                continue; // 縦結合の続きはセルを書かない(上の rowspan が占める)
+            }
+            let mut at = String::new();
+            if cell.span() > 1 {
+                at.push_str(&format!(" colspan=\"{}\"", cell.span()));
+            }
+            if cell.v_merge == crate::doc::VMerge::Start {
+                let n = crate::adoc::vspan_of(t, ri, crate::adoc::grid_col(row, k));
+                if n > 1 {
+                    at.push_str(&format!(" rowspan=\"{n}\""));
+                }
+            }
+            let inner: String = cell
+                .paragraphs
+                .iter()
+                .map(|q| match q.nested.as_deref() {
+                        Some(t) => table_html(t, doc, ctx),
+                        None => runs_html(&q.runs, doc, ctx),
+                    })
+                .collect::<Vec<_>>()
+                .join("<br>");
+            // 見出しの行のセルは `th`(読み上げも検索も見出しとして扱う)
+            let tag_of = if t.header_row && ri == 0 { "th" } else { "td" };
+            o.push_str(&format!("<{tag_of}{at}>{inner}</{tag_of}>"));
+        }
+        o.push_str("</tr>\n");
+        if t.header_row && ri == 0 {
+            o.push_str("  </thead>\n");
+        }
+    }
+    o.push_str("</table>\n");
+    o
+}
+
 pub fn body(doc: &Document) -> String {
     build(doc).0
 }
@@ -601,6 +677,17 @@ pub fn body_with_assets(doc: &Document) -> BodyAndParts {
 }
 
 fn build(doc: &Document) -> (String, Ctx) {
+    // What the cross references of the document point at
+    let linked: std::collections::HashSet<&str> = doc
+        .blocks
+        .iter()
+        .flat_map(|b| match b {
+            Block::Para(p) => vec![p],
+            Block::Table(t) => t.all_paragraphs(),
+        })
+        .flat_map(|p| &p.runs)
+        .filter_map(|r| r.fmt.field.as_ref().map(|f| f.name.as_str()))
+        .collect();
     let mut o = String::new();
     let mut ctx = Ctx::default();
     // 箇条書きは連続する段落をまとめます(HTML の ul / ol は入れ物なので)
@@ -659,59 +746,7 @@ fn build(doc: &Document) -> (String, Ctx) {
             // 表は素直に写します(見た目は CSS 側)
             if let Block::Table(t) = b {
                 close(&mut o, &mut list);
-                o.push_str("<table>\n");
-                // 表の題は `caption`(本家と同じ)
-                if let Some(name) = &t.title {
-                    o.push_str(&format!("  <caption>{}</caption>\n", esc(name)));
-                }
-                // **桁の指定**(`[cols="1,3"]`)。Web では割合でそのまま書けます
-                if !t.col_ratio.is_empty() {
-                    let sum: f32 = t.col_ratio.iter().sum();
-                    if sum > 0.0 {
-                        o.push_str("  <colgroup>");
-                        for v in &t.col_ratio {
-                            o.push_str(&format!("<col style=\"width:{:.1}%\">", v / sum * 100.0));
-                        }
-                        o.push_str("</colgroup>\n");
-                    }
-                }
-                for (ri, row) in t.rows.iter().enumerate() {
-                    // 見出しの行は `thead` に入れます(Web の作法)
-                    if t.header_row && ri == 0 {
-                        o.push_str("  <thead>\n");
-                    }
-                    o.push_str("  <tr>");
-                    for (k, cell) in row.iter().enumerate() {
-                        // 結合の数え方は adoc の書き出しと同じ関数を使います
-                        if cell.v_merge == crate::doc::VMerge::Continue {
-                            continue; // 縦結合の続きはセルを書かない(上の rowspan が占める)
-                        }
-                        let mut at = String::new();
-                        if cell.span() > 1 {
-                            at.push_str(&format!(" colspan=\"{}\"", cell.span()));
-                        }
-                        if cell.v_merge == crate::doc::VMerge::Start {
-                            let n = crate::adoc::vspan_of(t, ri, crate::adoc::grid_col(row, k));
-                            if n > 1 {
-                                at.push_str(&format!(" rowspan=\"{n}\""));
-                            }
-                        }
-                        let inner: String = cell
-                            .paragraphs
-                            .iter()
-                            .map(|q| runs_html(&q.runs, doc, &mut ctx))
-                            .collect::<Vec<_>>()
-                            .join("<br>");
-                        // 見出しの行のセルは `th`(読み上げも検索も見出しとして扱う)
-                        let tag_of = if t.header_row && ri == 0 { "th" } else { "td" };
-                        o.push_str(&format!("<{tag_of}{at}>{inner}</{tag_of}>"));
-                    }
-                    o.push_str("</tr>\n");
-                    if t.header_row && ri == 0 {
-                        o.push_str("  </thead>\n");
-                    }
-                }
-                o.push_str("</table>\n");
+                o.push_str(&table_html(t, doc, &mut ctx));
             }
             continue;
         };
@@ -1015,7 +1050,7 @@ fn build(doc: &Document) -> (String, Ctx) {
         // 2つ以上あるときは、余りを空の span で置きます(名前を落とさない)
         let id = match p.bookmark_names().next() {
             Some(b) => format!(" id=\"{}\"", esc(b)),
-            None => String::new(),
+            None => heading_target(p, &linked).map(|n| format!(" id=\"{}\"", esc(&n))).unwrap_or_default(),
         };
         let remainder: String = p
             .bookmark_names()

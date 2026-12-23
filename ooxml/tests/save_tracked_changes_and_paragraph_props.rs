@@ -345,6 +345,16 @@ fn paragraph_borders_keep_their_sides_width_and_space() {
     assert_eq!(a[0].border, b[0].border);
 }
 
+/// The first letters of the document are edited: a table or a paragraph that was not edited is
+/// written as the file had it, and what is looked at here is how one is written anew
+fn edit(doc: &mut typeset::Document) {
+    let p = match &mut doc.blocks[0] {
+        typeset::Block::Para(p) => p,
+        typeset::Block::Table(t) => &mut t.rows[0][0].paragraphs[0],
+    };
+    p.runs[0].text.push('z');
+}
+
 #[test]
 fn a_paragraph_names_the_list_it_read_when_the_package_keeps_its_numbering() {
     let numbering = format!(
@@ -358,7 +368,8 @@ fn a_paragraph_names_the_list_it_read_when_the_package_keeps_its_numbering() {
     assert!(first_ppr(&saved).contains(r#"<w:numId w:val="7"/>"#), "{}", first_ppr(&saved));
     // The package has no numbering of its own: the two this writer makes
     let src2 = docx(body, vec![]);
-    let doc2 = read(&src2);
+    let mut doc2 = read(&src2);
+    edit(&mut doc2);
     let saved2 = save(&doc2, &src2);
     let ppr = first_ppr(&saved2);
     assert!(ppr.contains(r#"<w:numId w:val="1"/>"#) || ppr.contains(r#"<w:numId w:val="2"/>"#), "{ppr}");
@@ -437,8 +448,9 @@ fn a_table_that_does_not_float_gets_no_tblppr_and_overlap_is_ignored_for_it() {
         r#"<w:tbl><w:tblPr><w:tblOverlap w:val="never"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>"#,
         vec![],
     );
-    let doc = read(&src);
+    let mut doc = read(&src);
     assert!(doc.tables().next().unwrap().float_pos.is_none());
+    edit(&mut doc);
     let xml = part(&save(&doc, &src), "word/document.xml").unwrap();
     assert!(!xml.contains("tblpPr") && !xml.contains("tblOverlap"), "{xml}");
 }

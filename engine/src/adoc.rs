@@ -149,6 +149,20 @@ pub fn set_format_in_text(text: &str, name: Option<&str>) -> String {
     lines.join("\n")
 }
 
+thread_local! {
+    /// The document being written holds the cells of a workbook ([`write_sheets`])
+    static SHEETS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// [`write`] for the cells of a workbook, where a space at the end of a cell is part of its value
+/// and is kept (as ` {empty}`)
+pub(crate) fn write_sheets(doc: &Document) -> String {
+    let before = SHEETS.replace(true);
+    let s = write(doc);
+    SHEETS.set(before);
+    s
+}
+
 /// 模型 → AsciiDoc(正規形)。**意味だけを書く** — 見た目の欄
 /// (size_pt・font・色…)は見ない。ネイティブ文書では常に空のはずで、
 /// docx をそのまま通すと、本文に直に付いた書式は落ちる(書式を別ファイルへ
@@ -486,6 +500,8 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
         }
     }
     let head = match (p.style, p.list) {
+        // A heading with no letters is an empty line: `== ` alone would be read as text
+        (ParaStyle::Heading(_), _) if p.runs.iter().all(|r| r.text.trim().is_empty() && r.fmt.sdt.is_none() && r.fmt.footnote.is_none()) => String::new(),
         // AsciiDoc sections stop at `======` (level 5); a heading 6 (from
         // Markdown or docx) is written at level 5, so it opens again as a heading
         (ParaStyle::Heading(n), _) => "=".repeat(n.min(5) as usize + 1) + " ",
@@ -511,7 +527,13 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
     let text = text.replace('\n', " +\n");
     let may_break = p.style == ParaStyle::Body && (head.is_empty() || p.list != ListKind::None);
     if may_break {
-        out.push_str(&split_sentences(&text).join("\n"));
+        let text = split_sentences(&text).join("\n");
+        // `[x]` at the start of an item would make it a task
+        let task = !head.is_empty() && ["[ ] ", "[x] ", "[X] ", "[*] "].iter().any(|m| text.starts_with(m));
+        if task {
+            out.push_str(EMPTY_PARA);
+        }
+        out.push_str(&guard_lines(&text, head.is_empty()));
     } else {
         out.push_str(&text);
     }
@@ -519,6 +541,103 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
     if !in_quote {
         out.push('\n');
     }
+}
+
+/// Whether a line of text would be read as the start of a block, or as a line that is not text:
+/// a block attribute line, a delimiter, a rule, a heading, a list, a title, a macro, a comment.
+/// `1. ` at the start of a paragraph is left: it is read as a list that starts at that number, so
+/// the number is still there (`start` says the line is the first one of a paragraph)
+fn looks_like_block(line: &str, start: bool) -> bool {
+    let t = line.trim_end();
+    let Some(c) = t.chars().next() else { return false };
+    if matches!(c, ' ' | '\t') || c == '[' && t.ends_with(']') || t.starts_with("//") && !t.starts_with("///") {
+        return true;
+    }
+    // One mark over and over: a delimiter, a rule, a page break, the line under a heading
+    let bare: Vec<char> = t.chars().filter(|x| *x != ' ').collect();
+    if "=-~^+_*'<`\"/".contains(c) && bare.iter().all(|x| *x == c)
+            && (bare.len() > 2 || !start && bare.len() > 1 || matches!(t, "+" | "--"))
+        || t.len() >= 4 && bare.iter().all(|x| *x == '.')
+        || matches!(t, ",===" | ":===" | "!===")
+        || is_table_delim(t)
+        || t.starts_with("```")
+    {
+        return true;
+    }
+    // A mark and a space: a heading, a list, a quote
+    if let Some((head, _)) = t.split_once([' ', '\t']) {
+        let all = |m: char, max: usize| head.len() <= max && head.chars().all(|x| x == m);
+        let numbered = |end: char| head.strip_suffix(end).filter(|n| !n.is_empty());
+        if all('=', 6) || all('#', 6) || all('*', 5) || all('.', 5) || matches!(head, "-" | "•" | ">" | "--")
+            || numbered('.').is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_alphabetic())
+            || !start && numbered('.').is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+            || numbered(')').is_some_and(|n| n.bytes().all(|b| b"IVXivx".contains(&b)))
+            || head.strip_prefix('<').and_then(|x| x.strip_suffix('>')).is_some_and(|n| n == "." || !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            || matches!(head, "NOTE:" | "TIP:" | "IMPORTANT:" | "WARNING:" | "CAUTION:")
+        {
+            return true;
+        }
+    }
+    // `.title`, `:name: value`, `macro::target[]`
+    if c == '.' && t[1..].starts_with(|x: char| x != '.' && !x.is_whitespace()) {
+        return true;
+    }
+    if let Some(rest) = t.strip_prefix(':') {
+        if let Some((name, after)) = rest.split_once(':') {
+            let name = name.trim_matches('!');
+            if !name.is_empty() && !name.contains(char::is_whitespace) && (after.is_empty() || after.starts_with(' ')) {
+                return true;
+            }
+        }
+    }
+    t.ends_with(']') && t.split_once("::").is_some_and(|(n, r)| r.contains('[') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+}
+
+/// The runs without the spaces at the end of the paragraph. In a cell they were written as
+/// ` {empty}`, which says nothing to a reader (Word leaves many of them)
+fn without_end_spaces(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
+    if SHEETS.get() || !runs.iter().rev().find(|r| !r.text.is_empty()).is_some_and(|r| r.text.ends_with(' ')) {
+        return std::borrow::Cow::Borrowed(runs);
+    }
+    let mut out = runs.to_vec();
+    for r in out.iter_mut().rev() {
+        if r.fmt.sdt.is_some() || r.fmt.footnote.is_some() {
+            break;
+        }
+        r.text.truncate(r.text.trim_end_matches(' ').len());
+        if !r.text.is_empty() {
+            break;
+        }
+    }
+    out.retain(|r| !r.text.is_empty() || r.fmt.sdt.is_some() || r.fmt.footnote.is_some());
+    std::borrow::Cow::Owned(out)
+}
+
+/// Text that is written as a paragraph, with `{empty}` where a line of it would be read as
+/// something else ([`looks_like_block`]), and in the middle of a `::` or `;;` that would make a
+/// list of terms. `first` says whether the first line stands at the start of its line
+fn guard_lines(text: &str, first: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (k, line) in text.split('\n').enumerate() {
+        if k > 0 {
+            out.push('\n');
+        }
+        if (k > 0 || first) && looks_like_block(line, k == 0) {
+            out.push_str(EMPTY_PARA);
+        }
+        let b = line.as_bytes();
+        let mut from = 0;
+        for i in 1..b.len() {
+            let pair = b[i] == b[i - 1] && matches!(b[i], b':' | b';');
+            if pair && matches!(b.get(i + 1), None | Some(b' ') | Some(b'\t')) {
+                out.push_str(&line[from..i]);
+                out.push_str(EMPTY_PARA);
+                from = i;
+            }
+        }
+        out.push_str(&line[from..]);
+    }
+    out
 }
 
 /// **その `.` は略語の点か。**
@@ -620,7 +739,8 @@ fn split_sentences(s: &str) -> Vec<String> {
 pub(crate) fn runs_text(runs: &[Run], doc: &Document) -> String {
     let given = runs;
     let written = written_fields(runs);
-    let runs: &[Run] = &written;
+    let joined = joined_links(&written);
+    let runs: &[Run] = &joined;
     if runs.len() > MAX_FORMAT_CHANGES && format_changes(runs) > MAX_FORMAT_CHANGES {
         // Too many changes for a diff to be read: the text only, in one run
         let key = given.as_ptr() as usize;
@@ -821,7 +941,8 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
             let prev = s.chars().last();
             // 直前が `<` なら裸で書かない(`<URL>` の形に読まれて `<` が消える)
             let bare_ok = prev.is_none_or(|c| {
-                c.is_whitespace() || matches!(c, '>' | '(' | ')' | '[' | ']' | ';' | '"' | '\'')
+                // (a full-width space or bracket before it does not make a link in Asciidoctor)
+                matches!(c, ' ' | '\t' | '\n' | '>' | '(' | ')' | '[' | ']' | ';' | '"' | '\'')
             });
             // 裸の URL は後ろの字を飲み込むので、次が空白か `,.?!);:` のときだけ裸で書く
             let next = runs.get(ri + 1).and_then(first_char);
@@ -829,7 +950,7 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
             let url_tail_ok = !url.ends_with([',', '.', '?', '!', ')', ';', ':']);
             // An address with no scheme (`../en/x.adoc`, `#part`) is a link only as `link:`
             let has_scheme = ["https://", "http://", "file://", "ftp://", "irc://"].iter().any(|sc| url.starts_with(sc));
-            let head = if prev.is_some_and(|c| c.is_alphanumeric()) || !has_scheme { "link:" } else { "" };
+            let head = if !bare_ok || !has_scheme { "link:" } else { "" };
             // 対象が空なら `link:[字]` の形しかありません
             let head = if url.is_empty() { "link:" } else { head };
             if r.text == *url && role.is_none() {
@@ -989,6 +1110,27 @@ pub(crate) fn written_fields(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
     std::borrow::Cow::Owned(out)
 }
 
+/// The runs with the pieces of one link made one run (Word cuts the entry of a table of contents
+/// into the text, a tab and the page number, and each of them was a link of its own)
+fn joined_links(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
+    let same = |a: &Run, b: &Run| {
+        let plain = |r: &Run| !r.text.is_empty() && r.fmt.field.is_none() && r.fmt.footnote.is_none() && r.fmt.ruby.is_none() && r.fmt.sdt.is_none();
+        plain(a) && plain(b) && a.fmt.link == b.fmt.link && internal_anchor(a) == internal_anchor(b)
+            && (a.fmt.link.is_some() || internal_anchor(a).is_some())
+    };
+    if !runs.windows(2).any(|w| same(&w[0], &w[1])) {
+        return std::borrow::Cow::Borrowed(runs);
+    }
+    let mut out: Vec<Run> = Vec::with_capacity(runs.len());
+    for r in runs {
+        match out.last_mut() {
+            Some(l) if same(l, r) => l.text.push_str(&r.text),
+            _ => out.push(r.clone()),
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// 記入欄 → `field:…[…]` の字。読み手と対になります。
 fn field_src(s: &crate::doc::Sdt) -> String {
     use crate::doc::SdtKind as K;
@@ -1013,6 +1155,10 @@ fn field_src(s: &crate::doc::Sdt) -> String {
 /// 表の中の空行の印。`a|`(AsciiDoc として組むセル)の中では**段落の
 /// 切れ目**になります。本文に出ない字なので、中身と紛れません。
 const TABLE_BLANK_ROW: &str = "\u{0}";
+
+/// Stands on both sides of the number of a table in a cell while the text of the cell is put
+/// together or taken apart. The character does not come out in a file
+const TABLE_IN_CELL: char = '\u{2}';
 
 /// 空の段落の書き方(本家の作法)。空行を並べても1つの切れ目にまとまるので、
 /// **何行あったか**を残すにはこれを置きます。
@@ -1058,6 +1204,113 @@ pub(crate) fn vspan_of(t: &Table, ri: usize, col: usize) -> u8 {
     n
 }
 
+/// The rows of a table as one paragraph each, the cells with a space between them: for a place
+/// that cannot hold a table (a table in a table in a table; a cell of a Markdown table)
+pub(crate) fn rows_as_paragraphs(t: &Table) -> Vec<Paragraph> {
+    let mut out = Vec::new();
+    for row in &t.rows {
+        let mut runs: Vec<Run> = Vec::new();
+        for p in row.iter().flat_map(|c| &c.paragraphs) {
+            let inner = p.nested.as_deref().map(rows_as_paragraphs);
+            for q in inner.as_deref().unwrap_or(std::slice::from_ref(p)) {
+                if q.runs.iter().all(|r| r.text.is_empty() && r.fmt.sdt.is_none() && r.fmt.footnote.is_none()) {
+                    continue;
+                }
+                if !runs.is_empty() {
+                    runs.push(Run { text: " ".into(), size_pt: None, font: None, fmt: CharFormat::default() });
+                }
+                runs.extend(q.runs.iter().cloned());
+            }
+        }
+        if !runs.is_empty() {
+            out.push(Paragraph { runs, line_spacing: 1.0, ..Default::default() });
+        }
+    }
+    out
+}
+
+/// A table in a cell, as AsciiDoc writes it: `!===` round it and `!` before each cell. AsciiDoc
+/// has no third level, so a table inside this one is written as its text, a paragraph for a row
+fn nested_table_src(t: &Table, doc: &Document) -> String {
+    let mut t = t.clone();
+    t.role = None;
+    t.title = None;
+    for c in t.rows.iter_mut().flatten() {
+        if c.paragraphs.iter().any(|p| p.nested.is_some()) {
+            c.paragraphs = std::mem::take(&mut c.paragraphs)
+                .into_iter()
+                .flat_map(|p| p.nested.as_deref().map(rows_as_paragraphs).unwrap_or_else(|| vec![p]))
+                .collect();
+        }
+    }
+    let mut s = String::new();
+    write_table(&mut s, &t, doc);
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.trim_end().chars();
+    while let Some(c) = it.next() {
+        match c {
+            '\\' => {
+                out.push(c);
+                out.extend(it.next());
+            }
+            '|' => out.push('!'),
+            '!' => out.push_str("\\!"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A line of a table in a cell in the form of an ordinary table (`!` → `|`), the reverse of
+/// [`nested_table_src`]
+fn nested_line(l: &str) -> String {
+    let mut out = String::with_capacity(l.len());
+    let mut it = l.chars();
+    while let Some(c) = it.next() {
+        match c {
+            '\\' => match it.next() {
+                Some('!') => out.push('!'),
+                n => {
+                    out.push(c);
+                    out.extend(n);
+                }
+            },
+            '!' => out.push('|'),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn is_nested_table_delim(t: &str) -> bool {
+    t.starts_with("!===") && t[1..].chars().all(|c| c == '=')
+}
+
+/// Reads the table that starts at the first of `lines` (its `[cols=]` line or `!===`): the table
+/// and how many lines it takes. `None` when no whole table starts there
+fn parse_nested_table(lines: &[&str], doc: &mut Document, fresh_note: &mut usize) -> Option<(Table, usize)> {
+    let ratio = cols_of(lines.first()?);
+    let open = usize::from(ratio.is_some());
+    if !is_nested_table_delim(lines.get(open)?.trim()) {
+        return None;
+    }
+    let body = &lines[open + 1..];
+    let n = body.iter().position(|l| is_nested_table_delim(l.trim()))?;
+    let body: Vec<String> = body[..n].iter().map(|l| nested_line(l)).collect();
+    let mut rows: Vec<&str> = body.iter().map(String::as_str).collect();
+    // A blank line after the first row makes it the header row; one before it says there is none
+    let first = rows.iter().position(|l| *l != TABLE_BLANK_ROW)?;
+    let one_line = cell_kind(rows[first]) == Some(false);
+    let header = first == 0 && one_line && rows.get(1) == Some(&TABLE_BLANK_ROW);
+    if header {
+        rows.remove(1);
+    }
+    let mut t = parse_table_lines(&rows[first..], doc, fresh_note, ratio.as_ref().map(Vec::len)).ok()?;
+    t.header_row = header;
+    t.col_ratio = ratio.unwrap_or_default();
+    Some((t, open + n + 2))
+}
+
 fn write_table(out: &mut String, t: &Table, doc: &Document) {
     // **表の役割**(`[.names]`)。題より前に書く — AsciiDoc は塊の指定を
     // 題の前に置く作法です
@@ -1077,6 +1330,7 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
     // (The rows of a `table::` table are for showing; none of them is written)
     let has_many_paras = t.external.is_none() && t.rows.iter().flatten().filter(|c| !cell_raw_is_fresh(c)).any(|c| {
         c.paragraphs.len() > 1
+            || c.paragraphs.iter().any(|p| p.nested.is_some())
             || c.paragraphs.iter().any(|p| p.runs.iter().any(|r| r.text.contains('\n')))
     });
     if t.col_ratio.is_empty() && has_many_paras {
@@ -1160,7 +1414,8 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
                 .paragraphs
                 .iter()
                 .any(|p| p.runs.iter().any(|r| r.text.contains('\n')));
-            let many_paras = cell.paragraphs.len() > 1 || ori_ari;
+            let has_table = cell.paragraphs.iter().any(|p| p.nested.is_some());
+            let many_paras = cell.paragraphs.len() > 1 || ori_ari || has_table;
             if wrote && !prev_was_raw {
                 // 前のセルが複数段落なら、行を変えて次のセルを始めます
                 out.push(if prev_is_multi { '\n' } else { ' ' });
@@ -1199,10 +1454,31 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
                 .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>())
                 .collect::<Vec<_>>()
                 .join(" ");
-            let text = if is_formula_cell(&raw) {
+            let mut tables: Vec<String> = Vec::new();
+            let text = if is_formula_cell(&raw) && !has_table {
                 raw
             } else {
-                let mut paras = cell.paragraphs.iter().map(|p| runs_text(&p.runs, doc)).collect::<Vec<_>>();
+                // The blank paragraph that Word asks for after a table that ends a cell is not written
+                let shown = match &cell.paragraphs[..] {
+                    [head @ .., t, end] if t.nested.is_some() && end.nested.is_none() && end.runs.iter().all(|r| r.text.is_empty()) => {
+                        &cell.paragraphs[..head.len() + 1]
+                    }
+                    all => all,
+                };
+                let mut paras = Vec::with_capacity(shown.len());
+                for p in shown {
+                    paras.push(match p.nested.as_deref() {
+                        Some(t) => {
+                            tables.push(nested_table_src(t, doc));
+                            format!("{TABLE_IN_CELL}{}{TABLE_IN_CELL}", tables.len() - 1)
+                        }
+                        None => {
+                            let text = runs_text(&without_end_spaces(&p.runs), doc).replace(TABLE_IN_CELL, "");
+                            // Only an `a|` cell can hold blocks
+                            if many_paras { guard_lines(&text, true) } else { text }
+                        }
+                    });
+                }
                 // **空の段落は `{empty}` で書きます**(本家の書き方)。
                 // 空行を並べても本家は1つの切れ目にまとめるので、様式の
                 // 「書き込む余白」が何行あったかが消えてしまいます
@@ -1253,7 +1529,17 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             // *式も逃がします。* `="A|B"` のようなセルがあるためです。
             // `*` を逃がさない決め(下の `is_formula_cell` の枝)とは別で、
             // `|` はセルの切れ目そのものなので、逃がさないと形が壊れます
-            out.push_str(&text.replace('|', "\\|"));
+            let mut text = text.replace('|', "\\|");
+            if text.starts_with("===") && text.trim_end().bytes().all(|b| b == b'=') {
+                // `|===` would end the table
+                text.insert_str(0, EMPTY_PARA);
+            }
+            for (k, src) in tables.iter().enumerate() {
+                let mark = format!("{TABLE_IN_CELL}{k}{TABLE_IN_CELL}");
+                let start = if text.starts_with(&mark) { "\n" } else { "" };
+                text = text.replacen(&mark, &format!("{start}{src}"), 1);
+            }
+            out.push_str(&text);
         }
         out.push('\n');
         if ri == 0 && t.header_row {
@@ -3733,7 +4019,10 @@ fn cell_raw_is_fresh(c: &Cellbox) -> bool {
 fn cell_stamp(paras: &[Paragraph]) -> String {
     paras
         .iter()
-        .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>())
+        .map(|p| match p.nested.as_deref() {
+            Some(t) => table_stamp(t),
+            None => p.runs.iter().map(|r| r.text.as_str()).collect::<String>(),
+        })
         .collect::<Vec<_>>()
         .join("\n\n")
 }
@@ -3753,7 +4042,36 @@ fn parse_table_lines(
     // **原文の行の並び**(`joined` と同じ切り方で、行は改行のまま継ぐ)。
     // セルの原文を覚えるのに使う(2026-09-03)
     let mut joined_orig: Vec<String> = Vec::new();
-    for l in rows_src {
+    // The tables in the cells, in the order of their marks in `joined`
+    let mut tables: Vec<Option<Table>> = Vec::new();
+    let mut skip = 0usize;
+    for (li, l) in rows_src.iter().enumerate() {
+        if skip > 0 {
+            skip -= 1;
+            continue;
+        }
+        let bare = l.trim();
+        if (is_nested_table_delim(bare) || bare.starts_with("[cols="))
+            && joined.last().is_some_and(|b| last_cell_is_adoc(b))
+        {
+            if let Some((t, n)) = parse_nested_table(&rows_src[li..], doc, fresh_note) {
+                if let (Some(before), Some(bo)) = (joined.last_mut(), joined_orig.last_mut()) {
+                    if !before.ends_with('|') && !before.ends_with("\n\n") {
+                        before.push_str("\n\n");
+                    }
+                    before.push_str(&format!("{TABLE_IN_CELL}{}{TABLE_IN_CELL}", tables.len()));
+                    for x in &rows_src[li..li + n] {
+                        bo.push('\n');
+                        if *x != TABLE_BLANK_ROW {
+                            bo.push_str(x);
+                        }
+                    }
+                }
+                tables.push(Some(t));
+                skip = n - 1;
+                continue;
+            }
+        }
         // **空行は `a|` のセルの中だけ段落の切れ目にします。**
         // ほかの空行は今までどおり捨てます(表の見た目のための空行なので)
         if *l == TABLE_BLANK_ROW {
@@ -3791,6 +4109,9 @@ fn parse_table_lines(
                     None => before.push_str(cont),
                 }
                 continue;
+            }
+            if before.ends_with(TABLE_IN_CELL) {
+                before.push_str("\n\n");
             }
             // 段落の切れ目の直後は、字を継ぎ足す空白を入れません
             if !before.ends_with("\n\n") {
@@ -3898,7 +4219,7 @@ fn parse_table_lines(
                         atama = true;
                     }
                 }
-                if let Some(n) = t.trim_end().strip_suffix(EMPTY_PARA) {
+                if let Some(n) = t.trim_end().strip_suffix(EMPTY_PARA).filter(|n| !n.ends_with('\\')) {
                     if !n.is_empty() {
                         t = n;
                         oshiri = true;
@@ -3932,6 +4253,15 @@ fn parse_table_lines(
             };
             let mut paras = Vec::with_capacity(para_text.len());
             for p in para_text {
+                let table = p
+                    .strip_prefix(TABLE_IN_CELL)
+                    .and_then(|x| x.strip_suffix(TABLE_IN_CELL))
+                    .and_then(|x| x.parse::<usize>().ok())
+                    .and_then(|k| tables.get_mut(k)?.take());
+                if let Some(t) = table {
+                    paras.push(Paragraph { nested: Some(Box::new(t)), line_spacing: 1.0, ..Default::default() });
+                    continue;
+                }
                 paras.push(Paragraph {
                     // `{empty}` は**空の段落**(書いた側と同じ決め)
                     runs: if p == EMPTY_PARA {
@@ -4057,7 +4387,7 @@ fn parse_table_lines(
 /// (2026-08-18、本家の手引きを読ませて `CSS.The build` が出た)。
 pub(crate) fn seam(before: &str, after: &str) -> &'static str {
     let a = before.chars().next_back();
-    let b = after.chars().next();
+    let b = after.strip_prefix(EMPTY_PARA).unwrap_or(after).chars().next();
     let wide_char = |c: Option<char>| {
         c.is_some_and(|c| {
             matches!(c as u32,
@@ -4125,6 +4455,7 @@ fn cell_kind(s: &str) -> Option<bool> {
             continue;
         }
         // 指定つきの頭(`a|` `h|` `2+|`)。空白か行頭の後ろだけ見ます
+        // (not right after a `|`: in `|a|b` the `a` is the content of a cell, as in Asciidoctor)
         if (i == 0 || b[i - 1] == b' ' || b[i - 1] == b'\n') && b[i] != b' ' {
             let rest = &s[i..];
             let after = skip_attrs(rest);
@@ -4161,7 +4492,9 @@ fn next_cell_start(s: &str) -> usize {
         // **指定つきの頭**(`h|` `^|` `2+|` `.2+|`)。空白の後ろにあるときだけ
         // 指定と見ます — 字の途中の `a|` を頭と読まないためです
         // 段落の切れ目(`a|` のセルの中)の後ろも行頭として見ます
-        if (i == 0 || b[i - 1] == b' ' || b[i - 1] == b'\n')
+        // (`s` starts right after a `|`: in `|a|b` the `a` is the content of a cell, as in Asciidoctor)
+        if i > 0
+            && matches!(b[i - 1], b' ' | b'\n')
             && b[i] != b' '
             && skip_attrs(&s[i..]).starts_with('|')
         {
@@ -4201,6 +4534,184 @@ mod tests {
         let doc = parse(src).expect(src);
         let back = write(&doc);
         assert_eq!(back, src, "往復で崩れた");
+    }
+
+    /// A table in a cell is written with `!===`, as AsciiDoc does, and reads back; before it was
+    /// left out. A table in that one is written as its text
+    #[test]
+    fn a_table_in_a_cell_is_written_and_read() {
+        let para = |t: &str| Paragraph {
+            runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: CharFormat::default() }],
+            line_spacing: 1.0,
+            ..Default::default()
+        };
+        let cell = |ps: Vec<Paragraph>| Cellbox { paragraphs: ps, ..Default::default() };
+        let holds = |t: Table| Paragraph { nested: Some(Box::new(t)), ..Default::default() };
+        let third = Table { rows: vec![vec![cell(vec![para("深い1")]), cell(vec![para("深い2")])]], ..Default::default() };
+        let inner = Table {
+            rows: vec![
+                vec![cell(vec![para("品名")]), cell(vec![para("数")])],
+                vec![cell(vec![para("A|B 注意!")]), cell(vec![para("1"), para("2")])],
+                vec![cell(vec![holds(third)]), cell(vec![para("末")])],
+            ],
+            header_row: true,
+            ..Default::default()
+        };
+        let mut d = Document::default();
+        d.blocks.push(Block::Table(Table {
+            rows: vec![
+                vec![cell(vec![para("左")]), cell(vec![para("前"), holds(inner.clone()), para("後")])],
+                vec![cell(vec![holds(inner), Paragraph::default()]), cell(vec![para("右下")])],
+            ],
+            ..Default::default()
+        }));
+        let src = write(&d);
+        let table = "[cols=\"1,1\"]\n!===\n!品名 !数\n\n!A\\|B 注意\\! a!1\n\n2\n!深い1 深い2 !末\n!===";
+        assert_eq!(src, format!("[cols=\"1,1\"]\n|===\n|左 a|前\n\n{table}\n\n後\na|\n{table}\n|右下\n|===\n"), "{src}");
+        let back = parse(&src).unwrap();
+        let Block::Table(t) = &back.blocks[0] else { panic!("{src}") };
+        assert_eq!((t.rows.len(), t.rows[0].len(), t.rows[1].len()), (2, 2, 2));
+        let ps = &t.rows[0][1].paragraphs;
+        assert_eq!((ps.len(), ps[1].nested.is_some(), t.rows[1][0].paragraphs.len()), (3, true, 1));
+        let n = ps[1].nested.as_deref().unwrap();
+        let text = |c: &Cellbox| cell_stamp(&c.paragraphs);
+        assert!(n.header_row);
+        assert_eq!(n.rows.iter().map(|r| r.iter().map(text).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            [["品名", "数"], ["A|B 注意!", "1\n\n2"], ["深い1 深い2", "末"]]);
+        round_trip(&src);
+        // An edit inside the table is written, not the text the file had
+        let mut e = parse(&src).unwrap();
+        let Block::Table(t) = &mut e.blocks[0] else { unreachable!() };
+        t.rows[0][1].paragraphs[1].nested.as_mut().unwrap().rows[0][0].paragraphs[0].runs[0].text = "名前".into();
+        let edited = write(&e);
+        assert_eq!(edited.matches("!名前 !数").count(), 1, "{edited}");
+        assert_eq!(parse(&edited).map(|d| write(&d)), Ok(edited));
+        // The page has a table in the cell
+        let html = crate::html_write::body(&d);
+        assert_eq!(html.matches("<table>").count(), 5, "{html}");
+        // An open `!===` that has no end stays text
+        assert!(parse("|===\na|x\n\n!===\n!a\n|===\n").is_ok());
+    }
+
+    /// Text that looks like the start of a block is written so that it reads as text, in a
+    /// paragraph and in a cell, and `{empty}` is not letters
+    #[test]
+    fn text_that_looks_like_a_block_stays_text() {
+        let para = |t: &str| Paragraph {
+            runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: CharFormat::default() }],
+            line_spacing: 1.0,
+            ..Default::default()
+        };
+        let texts = [
+            "[名前]", "[NOTE]", "----", "====", "== 見出し風", "* 星", "- 棒", ". 点", "a. 字", "// 覚え", "|===", "!===",
+            ".題風", "....", "___", "--", "```", "NOTE: 注意", "項目:: 値", "項目::", "<<<", "'''", "***", " 頭の空白",
+            "image::a.png[]", "include::a[]", ":名前: 値", "{empty}", "> 引用", "<1> 番号", "文 1。[x] 文 2。[名前]",
+        ];
+        let mut d = Document::default();
+        for t in texts {
+            d.blocks.push(Block::Para(para(t)));
+        }
+        let cell = |ps: Vec<Paragraph>| Cellbox { paragraphs: ps, ..Default::default() };
+        d.blocks.push(Block::Table(Table {
+            rows: texts.iter().map(|t| vec![cell(vec![para("前"), para(t)]), cell(vec![para(t)])]).collect(),
+            ..Default::default()
+        }));
+        let src = write(&d);
+        let back = parse(&src).unwrap();
+        let text = |p: &Paragraph| p.runs.iter().map(|r| r.text.as_str()).collect::<String>();
+        for (b, t) in back.blocks.iter().zip(texts) {
+            let Block::Para(p) = b else { panic!("{t}: not a paragraph\n{src}") };
+            assert_eq!((text(p).as_str(), p.style, p.list, p.raw_adoc.is_none()), (t, ParaStyle::Body, ListKind::None, true), "{src}");
+        }
+        let Some(Block::Table(t)) = back.blocks.get(texts.len()) else { panic!("{src}") };
+        for (row, t) in t.rows.iter().zip(texts) {
+            assert_eq!((text(&row[0].paragraphs[1]).as_str(), text(&row[1].paragraphs[0]).as_str()), (t, t), "{src}");
+        }
+        round_trip(&src);
+        // Ordinary text gets nothing
+        for t in ["1. 目的", "[注] 前後に文字", "10:30 開始", "A::B の形", "...", "(1) 番号", "https://example.com/a", "* なし*", "- "] {
+            let mut d = Document::default();
+            d.blocks.push(Block::Para(para(t)));
+            let w = write(&d);
+            assert_eq!(w.contains("{empty}"), t == "* なし*", "{w}");
+        }
+    }
+
+    /// The pieces of one link are one link; a heading with no letters is not written as `== `
+    #[test]
+    fn the_pieces_of_a_link_are_joined_and_an_empty_heading_is_left_out() {
+        let to = |t: &str, a: &str| Run {
+            text: t.into(),
+            size_pt: None,
+            font: None,
+            fmt: CharFormat {
+                link_attrs: Some(Box::new(crate::doc::LinkAttrs { anchor: Some(a.into()), ..Default::default() })),
+                ..Default::default()
+            },
+        };
+        let web = |t: &str| Run { fmt: CharFormat { link: Some("https://example.com/".into()), ..Default::default() }, ..to(t, "") };
+        let mut d = Document::default();
+        d.blocks.push(Block::Para(Paragraph { runs: vec![to("第 1 章", "a"), to(" ", "a"), to("3", "a"), to("次", "b"), web("見"), web("本")], ..Default::default() }));
+        d.blocks.push(Block::Para(Paragraph { style: ParaStyle::Heading(1), ..Default::default() }));
+        d.blocks.push(Block::Para(Paragraph { style: ParaStyle::Heading(1), runs: vec![Run { fmt: CharFormat::default(), ..to("章", "") }], ..Default::default() }));
+        let src = write(&d);
+        assert!(src.starts_with("<<a,第 1 章 3>><<b,次>>https://example.com/[見本]\n"), "{src}");
+        assert_eq!(src.matches("==").count(), 1, "{src}");
+    }
+
+    /// A cell of one letter with no space round it is a cell, not the attributes of the next one
+    #[test]
+    fn a_cell_of_one_letter_is_not_an_attribute() {
+        let cells = |src: &str| {
+            let d = parse(src).unwrap();
+            let Some(Block::Table(t)) = d.blocks.iter().find(|b| matches!(b, Block::Table(_))) else { panic!() };
+            t.rows.iter().map(|r| r.iter().map(|c| cell_stamp(&c.paragraphs)).collect::<Vec<_>>()).collect::<Vec<_>>()
+        };
+        assert_eq!(cells("|===\n|a|b|h\n|2|s|m\n|===\n"), [["a", "b", "h"], ["2", "s", "m"]]);
+        assert_eq!(cells("|===\n|x a|y h|z\n|===\n"), [["x", "y", "z"]]);
+        // A cross reference to a heading has somewhere to go in the page
+        let html = |s: &str| crate::html_write::body(&parse(s).unwrap());
+        assert!(html("<<目的>> と <<_第_2_章>>\n\n== 目的\n\n== 第 2 章\n").contains("id=\"目的\""));
+        assert!(html("<<目的>> と <<_第_2_章>>\n\n== 目的\n\n== 第 2 章\n").contains("id=\"_第_2_章\""));
+        assert!(!html("== 目的\n").contains("id="));
+    }
+
+    /// Asciidoctor makes a link of a bare address only after a half-width space or bracket: after a
+    /// full-width one the address gets `link:`
+    #[test]
+    fn an_address_after_a_full_width_mark_gets_link() {
+        let run = |t: &str, link: bool| Run {
+            text: t.into(),
+            size_pt: None,
+            font: None,
+            fmt: CharFormat { link: link.then(|| "https://example.com/".into()), ..Default::default() },
+        };
+        for (before, head) in [("（", "link:"), ("「", "link:"), ("、", "link:"), ("　", "link:"), ("は", "link:"), ("は ", ""), ("(", "")] {
+            let mut d = Document::default();
+            d.blocks.push(Block::Para(Paragraph { runs: vec![run(before, false), run("例", true)], line_spacing: 1.0, ..Default::default() }));
+            let src = write(&d);
+            assert_eq!(src, format!("{before}{head}https://example.com/[例]\n"));
+            let back = parse(&src).unwrap();
+            let Block::Para(p) = &back.blocks[0] else { panic!() };
+            assert_eq!(p.runs.last().unwrap().fmt.link.as_deref(), Some("https://example.com/"), "{src}");
+        }
+    }
+
+    /// Letters whose formatting AsciiDoc cannot say are written as they are; a `\` was put into
+    /// them and letters were lost
+    #[test]
+    fn underscores_with_a_look_of_their_own_are_kept() {
+        let run = |t: &str| Run {
+            text: t.into(),
+            size_pt: Some(12.0),
+            font: None,
+            fmt: CharFormat { lang: Some("ja-JP".into()), ..Default::default() },
+        };
+        for t in ["__", "a __ b", "**", "``"] {
+            let mut d = Document::default();
+            d.blocks.push(Block::Para(Paragraph { runs: vec![run(t)], line_spacing: 1.0, ..Default::default() }));
+            assert_eq!(write(&d), format!("{t}\n"));
+        }
     }
 
     /// A `table::` line becomes a table with no rows that names the file; the title and the

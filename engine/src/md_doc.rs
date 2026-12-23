@@ -1600,7 +1600,17 @@ impl<'a> Writer<'a> {
                     self.lose("セルの中の複数の段落(1つにつなぎました)");
                 }
                 let mut parts = Vec::new();
-                for p in &c.paragraphs {
+                // A Markdown table has no table in a cell: its rows are text there
+                let flat: Vec<Paragraph> = if c.paragraphs.iter().any(|p| p.nested.is_some()) {
+                    self.lose("セルの中の表(文字にしました)");
+                    c.paragraphs
+                        .iter()
+                        .flat_map(|p| p.nested.as_deref().map(crate::adoc::rows_as_paragraphs).unwrap_or_else(|| vec![p.clone()]))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                for p in if flat.is_empty() { &c.paragraphs } else { &flat } {
                     self.paragraph_looks_in_cell(p);
                     let text = self.inline_in(&p.runs, false);
                     // A line break in a cell is `<br>` (a table row is one line)

@@ -1943,14 +1943,31 @@ pub fn compose_page(out: &mut Document, theme: &Theme) {
     let line_len = out.page.map(|p| p.measure_mm()).unwrap_or(170.0);
     for b in &mut out.blocks {
         let Block::Table(t) = b else { continue };
-        if t.col_ratio.is_empty() {
-            continue;
+        widths_from_ratio(t, line_len);
+    }
+}
+
+/// The column widths in mm from the shares (`[cols="1,3"]`) for a table that is `width` mm wide,
+/// and those of the tables in its cells for the inside of the cell. A table without shares keeps
+/// its widths
+pub fn widths_from_ratio(t: &mut crate::doc::Table, width: f32) {
+    // The left and right margins of a cell that states none (`w:tblCellMar`: 0.19 cm in Word)
+    const MARGINS_MM: f32 = 3.8;
+    let sum: f32 = t.col_ratio.iter().sum();
+    if sum > 0.0 {
+        t.col_mm = t.col_ratio.iter().map(|v| v / sum * width).collect();
+    }
+    let ncols = t.rows.iter().map(|r| r.iter().map(|c| c.span()).sum::<usize>()).max().unwrap_or(0).max(1);
+    let widths = if t.col_mm.len() == ncols { t.col_mm.clone() } else { vec![width / ncols as f32; ncols] };
+    for row in &mut t.rows {
+        let mut k = 0;
+        for c in row {
+            let end = (k + c.span()).min(ncols);
+            for n in c.paragraphs.iter_mut().filter_map(|p| p.nested.as_deref_mut()) {
+                widths_from_ratio(n, (widths[k.min(end)..end].iter().sum::<f32>() - MARGINS_MM).max(1.0));
+            }
+            k = end;
         }
-        let sum: f32 = t.col_ratio.iter().sum();
-        if sum <= 0.0 {
-            continue;
-        }
-        t.col_mm = t.col_ratio.iter().map(|v| v / sum * line_len).collect();
     }
 }
 

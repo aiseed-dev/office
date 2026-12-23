@@ -685,6 +685,7 @@ One thing per row, shown three ways: how you type it in the text, which ribbon b
 |Table |wrap in `\|===`, cells after `\|` |Insert > Table |`<table>` and `<td>`
 |Merge cells across |`2+\|` |Right-click a cell > Merge cells |`colspan="2"`
 |Merge cells down |`.2+\|` |Right-click a cell > Merge cells |`rowspan="2"`
+|Table in a cell |inside an `a\|` cell, `!===` around it and `!` before each cell |(read from a docx) |`<table>` in the `<td>`
 |Picture |a paragraph of just `image::images/fig1.png[]` |Insert > Picture |`<img>`
 |Equation |a paragraph of just `stem:[x^2]` |Insert > Equation |`<img>` (the source stays with it)
 |Page break |`<<<` |Insert > Breaks > Page |breaks only when printed

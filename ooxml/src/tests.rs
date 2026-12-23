@@ -176,6 +176,28 @@ mod round {
         assert_eq!(t.rows[0][0].shade.as_deref(), Some("EAEAEA"), "閉じ札つきの塗りが読めていない");
     }
 
+    /// A cell of an AsciiDoc document that ends with a table gets a paragraph after it in the
+    /// docx (Word reports a file without one as damaged)
+    #[test]
+    fn a_cell_that_ends_with_a_table_gets_a_paragraph_after_it() {
+        let d = typeset::adoc::parse("[cols=\"1,1\"]\n|===\na|前\n\n!===\n!甲 !乙\n!===\n|右\n|===\n").unwrap();
+        let x = crate::write::write_document_xml(&d);
+        assert!(x.contains("甲") && x.contains("乙"), "{x}");
+        assert!(!x.contains("</w:tbl></w:tc>"), "{x}");
+    }
+
+    /// The shares of the columns of an AsciiDoc table are the widths of the grid, for a table in a
+    /// cell too
+    #[test]
+    fn the_column_shares_of_an_adoc_table_are_written_as_widths() {
+        let d = typeset::adoc::parse("[cols=\"1,3\"]\n|===\n|左\na|\n[cols=\"2,1\"]\n!===\n!甲 !乙\n!===\n|===\n").unwrap();
+        let x = crate::write::write_document_xml(&d);
+        let w: Vec<f32> = x.split("<w:gridCol w:w=\"").skip(1).map(|s| s[..s.find('"').unwrap()].parse().unwrap()).collect();
+        assert_eq!(w.len(), 4, "{x}");
+        assert!((w[1] / w[0] - 3.0).abs() < 0.01 && (w[2] / w[3] - 2.0).abs() < 0.01, "{w:?}");
+        assert!(w[2] + w[3] < w[1], "{w:?}");
+    }
+
     /// **入れ子の表は外側の表を壊さない**(2026-09-09、Opus Mac が切り分けた)。
     /// 外側のセルの結合は残り、中の表の段落は外側のセルの中に並ぶ
     #[test]

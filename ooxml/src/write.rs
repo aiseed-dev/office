@@ -525,6 +525,13 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
     if t.external.is_some() && t.rows.is_empty() {
         return;
     }
+    // The shares of an AsciiDoc table (`[cols="1,3"]`) become the widths of `w:tblGrid`
+    if wants_widths(t) {
+        let mut t = t.clone();
+        typeset::theme::widths_from_ratio(&mut t, TEXT_WIDTH_MM.get());
+        write_table(w, &t, imgn, media, cmts, bmn, trkn, author, base);
+        return;
+    }
     // **The title of the table** (`.題` of AsciiDoc) goes in as a paragraph just before the table,
     // as a block title is written. A table has no title element that is printed:
     // `w:tblCaption` (ECMA-376 17.4.40) only names the table, and Word keeps it as the alternative
@@ -1184,6 +1191,11 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                 let saved = sdt_enter();
                 for p in &cell.paragraphs {
                     write_para(w, p, imgn, media, cmts, bmn, trkn, author, base)
+                }
+                // Word does not open a cell that ends with a table: a paragraph comes after it
+                if cell.paragraphs.last().is_some_and(|p| p.nested.is_some()) {
+                    write_para(w, &Paragraph { line_spacing: 1.0, ..Default::default() },
+                         imgn, media, cmts, bmn, trkn, author, base);
                 }
                 sdt_leave(w, saved);
             }
@@ -3290,6 +3302,17 @@ fn has_link(f: &typeset::CharFormat) -> bool {
 }
 
 thread_local! {
+    /// The width of the text of the page in mm, for the tables that say their widths as shares
+    static TEXT_WIDTH_MM: std::cell::Cell<f32> = const { std::cell::Cell::new(170.0) };
+}
+
+/// Whether the table, or one in its cells, has shares of the width and no widths
+fn wants_widths(t: &typeset::Table) -> bool {
+    t.col_mm.is_empty() && t.col_ratio.iter().sum::<f32>() > 0.0
+        || t.rows.iter().flatten().flat_map(|c| &c.paragraphs).any(|p| p.nested.as_deref().is_some_and(wants_widths))
+}
+
+thread_local! {
     /// How many content controls that hold paragraphs are open in the paragraphs being written
     static SDT_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -3607,6 +3630,7 @@ pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc
     let mut trkn = 0usize;
     let author = doc.track_author.clone().unwrap_or_default();
     let base = doc.base_pt();
+    TEXT_WIDTH_MM.set(doc.page.map_or(170.0, |p| p.measure_mm()));
     // 節の始め方。docx の w:type は「その sectPr で終わる節の始め方」で、
     // 模型の continuous は「この区切りで改ページしないか」です。
     // 途中の節の sectPr には1つ前の区切りの値を書きます。

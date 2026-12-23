@@ -57,7 +57,7 @@ pub fn write(book: &Book) -> String {
             return t;
         }
     }
-    crate::adoc::write(&to_doc(book))
+    crate::adoc::write_sheets(&to_doc(book))
 }
 
 /// Rows after which a save of an ordinary sheet warns.
