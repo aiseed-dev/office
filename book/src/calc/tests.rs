@@ -3576,8 +3576,8 @@ mod long_chains {
         let (first, last) = on_8mb(|| {
             let mut sh = forward(BIG);
             recalc(&mut sh);
-            let r = (shown(&sh, 0), shown(&sh, BIG - 1));
-            r
+            
+            (shown(&sh, 0), shown(&sh, BIG - 1))
         });
         assert_eq!(first, (BIG - 1).to_string());
         assert_eq!(last, "0");
@@ -3588,8 +3588,8 @@ mod long_chains {
         let (first, last) = on_8mb(|| {
             let mut sh = backward(BIG);
             recalc(&mut sh);
-            let r = (shown(&sh, 0), shown(&sh, BIG - 1));
-            r
+            
+            (shown(&sh, 0), shown(&sh, BIG - 1))
         });
         assert_eq!(first, "0");
         assert_eq!(last, (BIG - 1).to_string());
@@ -3600,8 +3600,8 @@ mod long_chains {
         let (first, last) = on_8mb(|| {
             let mut sh = ring(BIG);
             recalc(&mut sh);
-            let r = (shown(&sh, 0), shown(&sh, BIG - 1));
-            r
+            
+            (shown(&sh, 0), shown(&sh, BIG - 1))
         });
         assert_eq!(first, "#CIRC!");
         assert_eq!(last, "#CIRC!");
@@ -3614,8 +3614,8 @@ mod long_chains {
             b.sheets[0] = ring(BIG);
             b.calc_iter = Some((2, 1e-9));
             recalc_book(&mut b, 0);
-            let r = (shown(&b.sheets[0], 0), shown(&b.sheets[0], BIG - 1));
-            r
+            
+            (shown(&b.sheets[0], 0), shown(&b.sheets[0], BIG - 1))
         });
         assert!(!first.starts_with('#'), "{first}");
         assert!(!last.starts_with('#'), "{last}");
@@ -3634,8 +3634,8 @@ mod long_chains {
             book.sheets[0] = one;
             book.sheets.push(two);
             recalc_all(&mut book);
-            let r = (shown(&book.sheets[0], 0), shown(&book.sheets[1], 0));
-            r
+            
+            (shown(&book.sheets[0], 0), shown(&book.sheets[1], 0))
         });
         assert_eq!(b, (N - 1).to_string());
         assert_eq!(a, (2 * N - 1).to_string());
@@ -3648,7 +3648,7 @@ mod long_chains {
         let shown = on_8mb(|| {
             let mut sh = Sheet::new("Sheet1");
             for i in 0..2_000 {
-                sh.names.push(crate::DefinedName::new(&format!("n{i}"), &format!("n{}", i + 1)));
+                sh.names.push(crate::DefinedName::new(format!("n{i}"), format!("n{}", i + 1)));
             }
             sh.set(Pos::parse("A1").unwrap(), Cell::input("=n0"));
             recalc(&mut sh);
@@ -3668,8 +3668,8 @@ mod long_chains {
                 sh.set(Pos::new(r, 0), Cell::input(&format!("=TRANSPOSE(A{})+1", r)));
             }
             recalc(&mut sh);
-            let r = shown(&sh, N - 1);
-            r
+            
+            shown(&sh, N - 1)
         });
         assert!(!last.is_empty());
     }
@@ -3699,8 +3699,8 @@ mod long_chains {
             }
             s.set(Pos::parse("F1").unwrap(), Cell::input(&format!("=df({})", defs.join(", "))));
             recalc(&mut s);
-            let r = s.value(Pos::parse("F1").unwrap());
-            r
+            
+            s.value(Pos::parse("F1").unwrap())
         })
     }
 
@@ -3740,8 +3740,8 @@ mod long_chains {
             // below the table, so that the new columns on its right are free
             s.set(Pos::parse("A10").unwrap(), Cell::input(&format!("=df({})", defs.join(", "))));
             recalc(&mut s);
-            let r = (s.value(Pos::parse("A10").unwrap()), s.value(Pos::new(1, COLS - 1)));
-            r
+            
+            (s.value(Pos::parse("A10").unwrap()), s.value(Pos::new(1, COLS - 1)))
         });
         assert!(!matches!(shown.0, Value::Error(_)), "{:?}", shown.0.display());
         assert_eq!(shown.1, Value::Number(COLS as f64));

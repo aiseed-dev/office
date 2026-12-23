@@ -1122,7 +1122,7 @@ mod carry_tests {
     /// anchors and no other
     #[test]
     fn pictures_and_shapes_edited_in_one_save_hit_the_right_anchors() {
-        use book::{RichRun, ShapePara};
+        use book::RichRun;
         let mut b = Book::new();
         let pic = |r: u32| book::SheetImage {
             at: Pos::new(r, 0),
@@ -1174,7 +1174,7 @@ mod carry_tests {
         assert!(find("A2").is_some() && find("A").is_none(), "{after:#?}");
         assert!(find("C").is_none(), "the deleted shape is still there");
         assert_eq!(find("D").as_deref(), Some(before[shape_idx[3]].as_str()), "D changed");
-        assert_eq!(after.iter().filter(|a| !a.contains("<a:t>")).last(), Some(&before[pic_idx[2]]), "the last picture changed");
+        assert_eq!(after.iter().rfind(|a| !a.contains("<a:t>")), Some(&before[pic_idx[2]]), "the last picture changed");
         let (back, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
         assert_eq!((back.sheets[0].images.len(), back.sheets[0].shapes.len()), (2, 3));
         assert_eq!(back.sheets[0].shapes[0].text.as_deref(), Some("A2"));
@@ -1191,7 +1191,7 @@ mod carry_tests {
         crate::xlsx::write_with(&book3, Some(Cursor::new(&out)), Cursor::new(&mut out2)).unwrap();
         let after2 = anchors_of(&drawing_of(&out2));
         assert_eq!(after2.len(), 4);
-        assert_eq!(after2.iter().filter(|a| !a.contains("<a:t>")).last(), Some(&before[pic_idx[2]]));
+        assert_eq!(after2.iter().rfind(|a| !a.contains("<a:t>")), Some(&before[pic_idx[2]]));
         let (back2, _) = crate::xlsx::read(Cursor::new(&out2)).unwrap();
         assert_eq!(back2.sheets[0].shapes[0].text.as_deref(), Some("A2"));
         assert_eq!(back2.sheets[0].shapes[1].text.as_deref(), Some("B"));
@@ -3195,7 +3195,7 @@ mod image_roundtrip_tests {
         write(&b, &mut buf1).expect("書けない");
         buf1 = Cursor::new(crate::xlsx::tests::unmark(&buf1.into_inner())); // the drawing of another program
         buf1.set_position(0);
-        let (mut b2, _) = read(buf1.clone()).expect("読めない");
+        let (b2, _) = read(buf1.clone()).expect("読めない");
         let mut b2 = crate::xlsx::tests::as_received(b2);
         assert_eq!(b2.sheets[0].images.len(), 1);
         b2.sheets[0].images_new.push(SheetImage {
@@ -3235,7 +3235,7 @@ mod image_roundtrip_tests {
         write(&b, &mut buf1).expect("write");
         buf1 = Cursor::new(crate::xlsx::tests::unmark(&buf1.into_inner())); // the drawing of another program
         buf1.set_position(0);
-        let (mut b2, _) = read(buf1.clone()).expect("read");
+        let (b2, _) = read(buf1.clone()).expect("read");
         let mut b2 = crate::xlsx::tests::as_received(b2);
         assert_eq!(b2.sheets[0].images.len(), 2);
         // The first is moved, the second is made smaller
@@ -7510,8 +7510,6 @@ mod empty_form_tests {
 
 #[cfg(test)]
 mod empty_pt_tests {
-    use super::*;
-
     /// The points of a drawn line made by Euro-Office, `<a:pt x=".." y=".."></a:pt>`, are read
     /// as those of `<a:pt x=".." y=".."/>`.
     #[test]

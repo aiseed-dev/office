@@ -922,7 +922,7 @@ fn shift_section(section: &str, shift: i32) -> Option<String> {
     let max = 30i32;
     let res: Vec<(String, u8)> = match point {
         Some(p) => {
-            let n = digits_after(p) as i32;
+            let n = digits_after(p);
             let want = (n + shift).clamp(0, max);
             let last = toks[p + 1..].iter().take_while(|t| t.1 == 1).last().map(|t| t.0.clone()).unwrap_or_else(|| "0".into());
             let mut v: Vec<(String, u8)> = toks[..p].to_vec();

@@ -6287,7 +6287,7 @@ mod shape_text_tests {
         let text = "alpha beta gamma delta\nsecond";
         let (_, lay) = boxed(text);
         assert!(lay.lines.len() >= 3, "{:?}", lay.lines);
-        assert!(lay.lines.iter().all(|l| !l.text.starts_with(char::is_alphabetic) || l.text.chars().next() != Some(' ')));
+        assert!(lay.lines.iter().all(|l| !l.text.starts_with(char::is_alphabetic) || !l.text.starts_with(' ')));
         let joined: String = lay.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("");
         assert_eq!(joined.replace('\n', ""), text.replace('\n', ""));
         // every line starts where its text is in the whole text

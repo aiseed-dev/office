@@ -4682,9 +4682,9 @@ impl Document {
         let sources = self.text_box_sources();
         self.text_boxes.retain(|k, _| sources.contains(k));
         for c in sources {
-            if !self.text_boxes.contains_key(&c) {
-                let blocks = read(&c);
-                self.text_boxes.insert(c, std::sync::Arc::new(blocks));
+            if let std::collections::btree_map::Entry::Vacant(e) = self.text_boxes.entry(c) {
+                let blocks = read(e.key());
+                e.insert(std::sync::Arc::new(blocks));
             }
         }
     }
@@ -5206,13 +5206,12 @@ impl Document {
                 _ => 0,
             })
             .sum();
-        let caret;
-        if len == 0 || off == 0 {
+        let caret = if len == 0 || off == 0 {
             self.splice_blocks(bi..bi, blocks.to_vec());
-            caret = start + added;
+            start + added
         } else if off == len {
             self.splice_blocks(bi + 1..bi + 1, blocks.to_vec());
-            caret = start + len + 1 + added;
+            start + len + 1 + added
         } else {
             let (l, r) = split_runs(&cur.runs, off);
             let mut left = cur.clone();
@@ -5243,8 +5242,8 @@ impl Document {
             new.extend(blocks.iter().cloned());
             new.push(Block::Para(right));
             self.splice_blocks(bi..bi + 1, new);
-            caret = start + off + 1 + added;
-        }
+            start + off + 1 + added
+        };
         Some(caret.min(self.body_text().len()))
     }
 

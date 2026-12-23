@@ -5126,7 +5126,7 @@ pub fn number_lines(sheet: &mut Sheet, doc: &Document, m: &Metrics, pg: &PageSet
         last_sect = si;
         count += 1;
         let number = ln.start + count;
-        if ln.count_by > 1 && number % ln.count_by as u32 != 0 {
+        if ln.count_by > 1 && !number.is_multiple_of(ln.count_by as u32) {
             continue;
         }
         // The column the line stands in: the last one that starts at or left of its text

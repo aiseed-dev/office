@@ -2415,9 +2415,7 @@ pub(super) fn anchor_kind_of(text: &str) -> book::AnchorKind {
     let head = &text[..text.find('>').unwrap_or(text.len())];
     if head.contains("absoluteAnchor") {
         book::AnchorKind::Abs
-    } else if head.contains("oneCellAnchor") {
-        book::AnchorKind::One
-    } else if head.contains("editAs=\"oneCell\"") {
+    } else if head.contains("oneCellAnchor") || head.contains("editAs=\"oneCell\"") {
         book::AnchorKind::One
     } else if head.contains("editAs=\"absolute\"") {
         book::AnchorKind::Abs
@@ -3550,7 +3548,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
     let mut styles: Vec<book::CellFormat> = Vec::new();
     let mut dxfs: Vec<book::CondLook> = Vec::new();
     // テーマの色(styles より先に読む — 色を解くのに要る)
-    let mut theme_minor: Option<String> = None;
+    let theme_minor: Option<String>;
     let theme_colors: Vec<String> = {
         let mut tx = String::new();
         if let Ok(mut f) = zip.by_name(&book_part("theme", "xl/theme/theme1.xml")) {

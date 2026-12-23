@@ -103,7 +103,7 @@ fn is_utf16(head: &[u8]) -> bool {
 /// UTF-16 with a byte order mark as UTF-8, with the XML declaration saying so
 fn utf16_to_utf8(bytes: &[u8]) -> Vec<u8> {
     let little = bytes.starts_with(&[0xFF, 0xFE]);
-    let units = bytes[2..].chunks_exact(2).map(|c| {
+    let units = bytes[2..].as_chunks::<2>().0.iter().map(|c| {
         if little {
             u16::from_le_bytes([c[0], c[1]])
         } else {
@@ -187,8 +187,7 @@ pub fn mend(part: &str, drop_cut_text: bool) -> String {
         out.push_str(name);
         out.push('>');
     };
-    loop {
-        let Ok(ev) = reader.read_event() else { break };
+    while let Ok(ev) = reader.read_event() {
         let from = at;
         at = (reader.buffer_position() as usize).min(part.len());
         let Some(raw) = part.get(from..at) else { break };

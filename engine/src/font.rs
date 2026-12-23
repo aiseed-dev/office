@@ -2220,6 +2220,74 @@ pub fn monospace() -> Option<&'static Family> {
     CANDS.iter().find_map(|n| resolve(n))
 }
 
+/// Has the family a run names (or the replacement [`for_document`] picks) a glyph for `ch`?
+/// `true` when the family cannot be read: the caller then leaves the letter where it is.
+/// The answers are cached.
+pub fn family_has(font: &str, ch: char) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<(String, char), bool>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = (plain_name(font).to_string(), ch);
+    if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
+        return v;
+    }
+    let v = for_document(Some(&key.0)).ok().is_none_or(|(f, _)| covers(f, std::iter::once(ch)));
+    if let Ok(mut c) = cache.lock() {
+        c.insert(key, v);
+    }
+    v
+}
+
+/// Has the face a glyph for every one of `text`? `true` when the face cannot be read
+pub fn covers(f: &Family, mut text: impl Iterator<Item = char>) -> bool {
+    let Ok(data) = load_arc(f) else { return true };
+    let Ok(face) = ttf_parser::Face::parse(&data, f.index) else { return true };
+    text.all(|c| c.is_control() || face.glyph_index(c).is_some())
+}
+
+/// **The advance of one letter (em) in the face a run is drawn in**: the family the run names
+/// (or the replacement [`for_document`] picks), in the bold and italic face of that family
+/// ([`face_for_weight`]); a letter the face lacks (a Japanese letter in a Latin face) is
+/// measured in the face [`for_text`] picks for it, as the drawing does. A face whose half-width
+/// advance is replaced ([`hankaku_em`]) gives that advance for U+0020..U+007E. `None` when no
+/// face can be read, and the caller counts an estimate. The values are cached.
+pub fn letter_advance_em(font: Option<&str>, bold: bool, italic: bool, ch: char) -> Option<f32> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Key = (String, bool, bool, char);
+    static CACHE: OnceLock<Mutex<HashMap<Key, Option<f32>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key: Key = (font.unwrap_or("").to_string(), bold, italic, ch);
+    if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
+        return v;
+    }
+    let adv = |f: &Family, b: bool, i: bool| -> Option<f32> {
+        let f = face_for_weight(&f.name, b, i).unwrap_or(f);
+        let data = load_arc(f).ok()?;
+        let face = ttf_parser::Face::parse(&data, 0).ok()?;
+        let g = face.glyph_index(ch)?;
+        Some(face.glyph_hor_advance(g)? as f32 / face.units_per_em() as f32)
+    };
+    let name = font.filter(|s| !s.is_empty());
+    let v = (|| {
+        if let Some(em) = name.and_then(hankaku_em) {
+            if (' '..='~').contains(&ch) {
+                return Some(em);
+            }
+        }
+        let (f, _) = for_document(name).ok()?;
+        adv(f, bold, italic).or_else(|| {
+            let (g, _) = for_text(name, std::iter::once(ch)).ok()?;
+            adv(g, bold, italic)
+        })
+    })();
+    if let Ok(mut c) = cache.lock() {
+        c.insert(key, v);
+    }
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2684,72 +2752,4 @@ mod tests {
         assert!(w > 3.0 && w < 4.5, "全角の幅がおかしい: {w}mm ({})", f.name);
         *UI_LANG.write().unwrap() = None;
     }
-}
-
-/// Has the family a run names (or the replacement [`for_document`] picks) a glyph for `ch`?
-/// `true` when the family cannot be read: the caller then leaves the letter where it is.
-/// The answers are cached.
-pub fn family_has(font: &str, ch: char) -> bool {
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<(String, char), bool>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    let key = (plain_name(font).to_string(), ch);
-    if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
-        return v;
-    }
-    let v = for_document(Some(&key.0)).ok().map_or(true, |(f, _)| covers(f, std::iter::once(ch)));
-    if let Ok(mut c) = cache.lock() {
-        c.insert(key, v);
-    }
-    v
-}
-
-/// Has the face a glyph for every one of `text`? `true` when the face cannot be read
-pub fn covers(f: &Family, mut text: impl Iterator<Item = char>) -> bool {
-    let Ok(data) = load_arc(f) else { return true };
-    let Ok(face) = ttf_parser::Face::parse(&data, f.index) else { return true };
-    text.all(|c| c.is_control() || face.glyph_index(c).is_some())
-}
-
-/// **The advance of one letter (em) in the face a run is drawn in**: the family the run names
-/// (or the replacement [`for_document`] picks), in the bold and italic face of that family
-/// ([`face_for_weight`]); a letter the face lacks (a Japanese letter in a Latin face) is
-/// measured in the face [`for_text`] picks for it, as the drawing does. A face whose half-width
-/// advance is replaced ([`hankaku_em`]) gives that advance for U+0020..U+007E. `None` when no
-/// face can be read, and the caller counts an estimate. The values are cached.
-pub fn letter_advance_em(font: Option<&str>, bold: bool, italic: bool, ch: char) -> Option<f32> {
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-    type Key = (String, bool, bool, char);
-    static CACHE: OnceLock<Mutex<HashMap<Key, Option<f32>>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    let key: Key = (font.unwrap_or("").to_string(), bold, italic, ch);
-    if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
-        return v;
-    }
-    let adv = |f: &Family, b: bool, i: bool| -> Option<f32> {
-        let f = face_for_weight(&f.name, b, i).unwrap_or(f);
-        let data = load_arc(f).ok()?;
-        let face = ttf_parser::Face::parse(&data, 0).ok()?;
-        let g = face.glyph_index(ch)?;
-        Some(face.glyph_hor_advance(g)? as f32 / face.units_per_em() as f32)
-    };
-    let name = font.filter(|s| !s.is_empty());
-    let v = (|| {
-        if let Some(em) = name.and_then(hankaku_em) {
-            if (' '..='~').contains(&ch) {
-                return Some(em);
-            }
-        }
-        let (f, _) = for_document(name).ok()?;
-        adv(f, bold, italic).or_else(|| {
-            let (g, _) = for_text(name, std::iter::once(ch)).ok()?;
-            adv(g, bold, italic)
-        })
-    })();
-    if let Ok(mut c) = cache.lock() {
-        c.insert(key, v);
-    }
-    v
 }

@@ -778,7 +778,7 @@ fn the_look_of_a_whole_column_is_its_default_cell_style_and_comes_back() {
     assert_eq!(back.sheets[0].col_fmt.get(&0).and_then(|f| f.fill.clone()), red.fill);
     // The row has cells in the used columns, with its look
     assert!(back.sheets[0].cells.get(&Pos::new(3, 1)).is_some_and(|c| c.fmt.bold));
-    assert!(back.sheets[0].col_fmt.get(&1).is_none());
+    assert!(!back.sheets[0].col_fmt.contains_key(&1));
 }
 
 /// A part of a cell's text in bold is saved to an ods as a span and read back as the same runs

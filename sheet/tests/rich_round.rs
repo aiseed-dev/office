@@ -55,7 +55,7 @@ fn the_runs_of_a_cell_are_written_and_read_back() {
     let abcd = runs.iter().find(|r| r.text == "abcd").expect("a run abcd");
     assert_eq!((abcd.bold, abcd.underline), (None, None));
     assert!(abcd.size_pt.is_some() && abcd.font.is_some(), "the plain part is written out with the font and the size of the cell");
-    assert!(back.sheets[0].rich_runs.get(&p("A2")).is_none(), "a plain cell has no runs");
+    assert!(!back.sheets[0].rich_runs.contains_key(&p("A2")), "a plain cell has no runs");
 }
 
 #[test]

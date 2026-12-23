@@ -664,7 +664,7 @@ fn a_df_cannot_define_a_column_of_an_ordinary_table_on_another_sheet() {
         got(&b, "A1"),
         "表 小 は別のシートにあります。df は、同じシートの表と、大きな表の列を計算できます"
     );
-    assert!(b.sheets[1].cells.get(&p("B1")).is_none());
+    assert!(!b.sheets[1].cells.contains_key(&p("B1")));
 }
 
 #[cfg(feature = "polars")]
@@ -718,7 +718,7 @@ fn a_large_table_costs_little_memory() {
             6 => n((r % 100) as f64 + 0.5),
             7 => n((r % 100) as f64 / 100.0),
             8 => n(45000.0 + (r % 365) as f64),
-            _ => Value::Bool(r % 3 == 0),
+            _ => Value::Bool(r.is_multiple_of(3)),
         }
     };
 

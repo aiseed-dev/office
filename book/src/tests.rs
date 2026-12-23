@@ -1745,7 +1745,7 @@ mod number_locale_tests {
         // The readings moved with their cells, and so did the "shown" marks
         assert_eq!(t.phonetics.get(&Pos::new(1, 0)).map(String::as_str), Some("アンドウ"));
         assert_eq!(t.phonetics.get(&Pos::new(3, 0)).map(String::as_str), Some("ワタナベ"));
-        assert!(t.phonetics.get(&Pos::new(4, 0)).is_none());
+        assert!(!t.phonetics.contains_key(&Pos::new(4, 0)));
         assert!(t.phonetic_show.contains(&Pos::new(2, 0)) && !t.phonetic_show.contains(&Pos::new(4, 0)));
         // Descending is the same order turned round
         let mut t = s.clone();
@@ -1885,7 +1885,7 @@ mod cell_tables_tests {
         assert_eq!(reading(&s, at(0, 0)), Some("ア"));
         assert_eq!(reading(&s, at(2, 1)), Some("イ"));
         assert_eq!(reading(&s, at(3, 2)), Some("ウ"));
-        assert!(s.phonetics.get(&at(1, 1)).is_none());
+        assert!(!s.phonetics.contains_key(&at(1, 1)));
         assert!(s.phonetic_show.contains(&at(2, 1)) && !s.phonetic_show.contains(&at(1, 1)));
         assert!(s.phonetic_seg.contains_key(&at(2, 1)));
         assert!(s.links.contains_key(&at(2, 1)) && s.comments.contains_key(&at(2, 1)));
@@ -1902,7 +1902,7 @@ mod cell_tables_tests {
         assert_eq!(reading(&s, at(0, 1)), Some("ア"));
         assert_eq!(reading(&s, at(1, 2)), Some("イ"));
         s.remove_col(1);
-        assert!(s.phonetics.get(&at(0, 1)).is_none());
+        assert!(!s.phonetics.contains_key(&at(0, 1)));
         assert_eq!(reading(&s, at(1, 1)), Some("イ"));
         assert_eq!(reading(&s, at(2, 2)), Some("ウ"));
         assert_eq!(s.phonetics.len(), 2);
@@ -1931,7 +1931,7 @@ mod cell_tables_tests {
         let mut s = sheet();
         // B2 moves onto C3: the reading of C3 is replaced by that of B2
         s.move_range(at(1, 1), at(1, 1), 1, 1, false);
-        assert!(s.phonetics.get(&at(1, 1)).is_none());
+        assert!(!s.phonetics.contains_key(&at(1, 1)));
         assert_eq!(reading(&s, at(2, 2)), Some("イ"));
         assert_eq!(reading(&s, at(0, 0)), Some("ア"));
         assert_eq!(s.phonetics.len(), 2);
@@ -2415,7 +2415,7 @@ mod validation_split_tests {
         for v in &s.validations {
             for r in v.range.0.row..=v.range.1.row {
                 for c in v.range.0.col..=v.range.1.col {
-                    assert!(!(r >= 3 && r <= 5 && c == 1), "the cleared cell {r},{c} still has a rule");
+                    assert!(!((3..=5).contains(&r) && c == 1), "the cleared cell {r},{c} still has a rule");
                     cells += 1;
                 }
             }

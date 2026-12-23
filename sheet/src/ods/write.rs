@@ -61,9 +61,7 @@ pub fn write(book: &Book) -> (Vec<u8>, WriteReport) {
             for (r, f) in std::mem::take(&mut sh.row_fmt) {
                 for c in 0..cols {
                     let p = Pos::new(r, c);
-                    if sh.cells.get(&p).is_none() {
-                        sh.cells.insert(p, book::Cell { fmt: f.clone(), ..Default::default() });
-                    }
+                    sh.cells.entry(p).or_insert_with(|| book::Cell { fmt: f.clone(), ..Default::default() });
                 }
             }
         }

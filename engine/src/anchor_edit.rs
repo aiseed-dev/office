@@ -1471,6 +1471,14 @@ pub enum InlineDest {
     Cell { table: usize, row: usize, col: usize },
 }
 
+/// The relationship id the picture of a drawing names (`a:blip r:embed`, ECMA-376 20.1.8.14)
+pub fn blip_embed(anchor: &str) -> Option<String> {
+    let b = &anchor[anchor.find("<a:blip")?..];
+    let b = &b[..b.find('>')?];
+    let i = b.find("r:embed=\"")? + "r:embed=\"".len();
+    Some(b[i..i + b[i..].find('"')?].to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1697,7 +1705,7 @@ mod tests {
         assert!(p.images_new.is_empty());
         let a = &p.anchors[0];
         assert!(a.contains("<wp:wrapTopAndBottom/>") && a.contains(r#"cx="720000" cy="360000""#) && a.contains(r#"r:embed="rIdodtfloat"#), "{a}");
-        assert!(p.images.iter().any(|i| i.shape.as_deref().is_some_and(|s| s.starts_with("<!--odt-box-picture rIdodtfloat")) && &*i.bytes == &[1, 2, 3]));
+        assert!(p.images.iter().any(|i| i.shape.as_deref().is_some_and(|s| s.starts_with("<!--odt-box-picture rIdodtfloat")) && *i.bytes == [1, 2, 3]));
         // the picture of a formula stays
         let mut f = Document::plain("x");
         let mut formula = InlineImage { shape: None, bytes: std::sync::Arc::new(vec![1]), w_mm: 5.0, h_mm: 5.0, tex: Some("x^2".into()), src: None, off: 0, fill: None, parts: Vec::new(), valign: Default::default() };
@@ -1774,12 +1782,4 @@ mod tests {
         assert_eq!(q.images.iter().map(|i| i.off).collect::<Vec<_>>(), vec![2]);
         assert_eq!(p.anchors.len() + q.anchors.len(), 2);
     }
-}
-
-/// The relationship id the picture of a drawing names (`a:blip r:embed`, ECMA-376 20.1.8.14)
-pub fn blip_embed(anchor: &str) -> Option<String> {
-    let b = &anchor[anchor.find("<a:blip")?..];
-    let b = &b[..b.find('>')?];
-    let i = b.find("r:embed=\"")? + "r:embed=\"".len();
-    Some(b[i..i + b[i..].find('"')?].to_string())
 }

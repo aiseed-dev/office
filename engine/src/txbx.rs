@@ -124,9 +124,9 @@ fn text_of_pieces(s: &str) -> String {
     let mut rest = s;
     while let Some(k) = rest.find("<w:t") {
         let after = &rest[k + 4..];
-        if after.starts_with("ab") {
+        if let Some(tail) = after.strip_prefix("ab") {
             out.push('\t');
-            rest = &after[2..];
+            rest = tail;
             continue;
         }
         if !(after.starts_with('>') || after.starts_with(' ')) {
@@ -303,7 +303,7 @@ fn new_para(like: &str, text: &str) -> String {
     } else {
         rpr
     };
-    let ppr = para.ppr.replace(|c| c == '\u{0}', "");
+    let ppr = para.ppr.replace('\u{0}', "");
     let run = Run { open: "<w:r>".into(), rpr, text: text.to_string() };
     format!("<w:p>{ppr}{}</w:p>", run_xml(&run))
 }
@@ -414,7 +414,7 @@ fn edited_copy(old: &str, new: &str, copy: &str) -> Option<String> {
         let put = if now != line { rewrite_para(&copy[sc[j].clone()], &now) } else { new[b.clone()].to_string() };
         edits.push((sc[j].clone(), put));
     }
-    edits.sort_by(|x, y| y.0.start.cmp(&x.0.start));
+    edits.sort_by_key(|x| std::cmp::Reverse(x.0.start));
     let mut out = copy.to_string();
     for (r, t) in edits {
         out.replace_range(r, &t);
@@ -679,8 +679,8 @@ fn pieces_of(inner: &str) -> Vec<Piece> {
                 Some(k) => (body[..k + 8].to_string(), &body[k + 8..]),
                 None => (String::new(), body),
             }
-        } else if body.starts_with("<w:rPr/>") {
-            (String::new(), &body[8..])
+        } else if let Some(tail) = body.strip_prefix("<w:rPr/>") {
+            (String::new(), tail)
         } else {
             (String::new(), body)
         };

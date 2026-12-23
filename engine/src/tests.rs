@@ -3429,11 +3429,9 @@ mod column_tests {
         let two = PageSetup { columns: 2, col_spec: spec, ..one };
         let mut d = Document::plain("");
         d.blocks.clear();
-        for text in ["Title"] {
-            let mut p = Paragraph::default();
-            p.runs.push(Run { text: text.into(), size_pt: Some(10.5), font: None, fmt: Default::default() });
-            d.blocks.push(Block::Para(p));
-        }
+        let mut p = Paragraph::default();
+        p.runs.push(Run { text: "Title".into(), size_pt: Some(10.5), font: None, fmt: Default::default() });
+        d.blocks.push(Block::Para(p));
         if let Block::Para(p) = &mut d.blocks[0] {
             p.sect = Some(SectionBreak { raw: String::new(), page: one, continuous: true });
         }

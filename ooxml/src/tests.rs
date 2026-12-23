@@ -6740,7 +6740,7 @@ mod toggle_mark_ruby_tests {
 mod comment_order_tests {
     use super::*;
     use typeset::{Block, Comment, Document};
-    use std::io::{Cursor, Read as _, Write as _};
+    use std::io::Cursor;
 
     /// A docx whose body and comments part are given, made from one the writer wrote
     fn docx(body: &str, comments: &str) -> Vec<u8> {
