@@ -3266,6 +3266,25 @@ mod footnote_area_tests {
             first_page(&p2), first_page(&p1));
     }
 
+    /// The pages the screen and the PDF are drawn from hold the footnotes and their separator
+    #[test]
+    fn footnotes_are_on_the_page_leaves() {
+        let d = Document {
+            blocks: vec![tab(vec![text("body"), mark("9")])],
+            footnotes: vec![note("9", "xyz")],
+            ..Default::default()
+        };
+        let mut s = build(&d);
+        let font = font::load(font::for_text(None, d.chars()).unwrap().0).unwrap();
+        let page = typeset::PageSetup::default();
+        let leaves = leaves_of(&d, &mut s, page, &["x"], &font, None, None).unwrap();
+        let letters: String = leaves[0].pieces.iter().map(|p| p.text.as_str()).collect();
+        assert!(letters.contains("xyz"), "no footnote on the page: {letters:?}");
+        let y = leaves[0].pieces.iter().find(|p| p.text == "x").unwrap().y_mm;
+        assert!(y > 0.0 && y < page.h_mm / 3.0, "the note is not at the foot: {y}");
+        assert!(!leaves[0].rules.is_empty(), "no separator");
+    }
+
     /// **字が紙の中に収まる。** 「脚注が出た」だけを見る試験は、
     /// 紙の外へ出ていても緑になる(DESIGN.md の教訓)
     #[test]
@@ -3648,7 +3667,54 @@ fn leaves_of(
         pdfw::hf_onto_z(leaf, &s, &pg, z);
         pdfw::lines_onto(leaf, &lines, pg.left_mm, pg.h_mm, &font_of, z);
     }
+    footnotes_onto(&mut leaves, sheet, pn, paper, only, &font_of, &named);
     Ok(leaves)
+}
+
+/// Puts the footnotes of each page above its bottom margin, under a separator a third of the
+/// text width long. The pagination has already kept that space free of body lines
+fn footnotes_onto(
+    leaves: &mut [pdfw::Leaf],
+    sheet: &typeset::Sheet,
+    pn: &Pagination,
+    paper: Paper,
+    only: Option<&std::collections::BTreeSet<usize>>,
+    font_of: &dyn Fn(Option<&str>) -> u8,
+    named: &dyn Fn(&str, bool, bool) -> String,
+) {
+    for (k, leaf) in leaves.iter_mut().enumerate() {
+        let Some(idx) = pn.notes.get(k).filter(|v| !v.is_empty()) else { continue };
+        if only.is_some_and(|o| !o.contains(&k)) {
+            continue;
+        }
+        let pp = pn.papers.get(k).copied().unwrap_or(paper);
+        let notes: Vec<_> = idx.iter().filter_map(|i| sheet.notes.get(*i)).collect();
+        let total: f32 = notes.iter().map(|n| n.h_mm).sum();
+        let from_bottom = pp.margin_mm + total + NOTE_GAP_MM * 0.5;
+        leaf.rules.push(pdfw::Rule {
+            x1_mm: pp.margin_mm,
+            y1_mm: from_bottom,
+            x2_mm: pp.margin_mm + (pp.width_mm - pp.margin_mm * 2.0) / 3.0,
+            y2_mm: from_bottom,
+            w_mm: 0.2,
+            rgb: (0.0, 0.0, 0.0),
+            ..Default::default()
+        });
+        let mut top = pp.height_mm - pp.margin_mm - total;
+        for note in notes {
+            let mut lines = note.lines.clone();
+            for line in &mut lines {
+                line.y_mm += top;
+                for c in &mut line.cells {
+                    if let Some(n) = c.font.take() {
+                        c.font = Some(named(&n, c.fmt.bold, c.fmt.italic));
+                    }
+                }
+            }
+            pdfw::lines_onto(leaf, &lines, pp.margin_mm, pp.height_mm, font_of, 0);
+            top += note.h_mm;
+        }
+    }
 }
 
 /// **頁ごとのヘッダーとフッターの行を組む閉包。** `k` は 1 始まりの頁。
