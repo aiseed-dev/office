@@ -842,48 +842,58 @@ impl<'a> P<'a> {
         v
     }
 
-    // 比較 < 加減 < 乗除 < 冪 < 単項 < 原子
+    // ECMA-376 18.17.2.2, loosest first: comparison, `&`, `+ -`, `* /`, `^`, `%`, negation.
+    // Every level is taken from the left
     pub(super) fn expr(&mut self) -> Result<Value, String> {
         let _depth = DepthGuard::enter()?;
-        let lhs = self.add()?;
-        if let Some(Tok::Cmp(op)) = self.peek().cloned() {
+        let mut v = self.concat()?;
+        while let Some(Tok::Cmp(op)) = self.peek().cloned() {
             self.next();
-            let rhs = self.add()?;
+            let rhs = self.concat()?;
             if !matches!(op.as_str(), "=" | "<>" | "<" | ">" | "<=" | ">=") {
                 return Err(format!("比較演算子が不正: {op}"));
             }
-            for v in [&lhs, &rhs] {
-                if let Value::Error(_) = v {
-                    return Ok(v.clone());
-                }
+            if let Value::Error(_) = v {
+                continue;
             }
-            let r = cmp_values(op.as_str(), &lhs, &rhs);
-            return Ok(Value::Bool(r));
+            v = match rhs {
+                e @ Value::Error(_) => e,
+                r => Value::Bool(cmp_values(op.as_str(), &v, &r)),
+            };
         }
-        Ok(lhs)
+        Ok(v)
+    }
+
+    pub(super) fn concat(&mut self) -> Result<Value, String> {
+        let mut v = self.add()?;
+        while let Some(Tok::Op('&')) = self.peek() {
+            self.next();
+            let r = self.add()?;
+            if let Value::Error(_) = v { continue }
+            if let Value::Error(_) = r { v = r; continue }
+            // & joins the texts; neither side is read as a number
+            v = Value::Text(format!("{}{}", v.display(), r.display()));
+        }
+        Ok(v)
     }
 
     pub(super) fn add(&mut self) -> Result<Value, String> {
         let mut v = self.mul()?;
-        while let Some(Tok::Op(o @ ('+' | '-' | '&'))) = self.peek().cloned() {
+        while let Some(Tok::Op(o @ ('+' | '-'))) = self.peek().cloned() {
             self.next();
             let r = self.mul()?;
             // エラーは伝播する(表計算の作法)。ここで消すと循環参照が0になって隠れる
             if let Value::Error(_) = v { continue }
             if let Value::Error(_) = r { v = r; continue }
-            v = match o {
-                // & は文字列連結なので数にしない(表計算の作法)
-                '&' => Value::Text(format!("{}{}", v.display(), r.display())),
-                // **打ち消し合ったら 0 にします**(LibreOffice と同じ)。
-                // 式の評価はここと funcs.rs の2本あるので、両方に入れます
-                _ => match arith2(&v, &r) {
-                    Err(e) => e,
-                    Ok((x, y)) => Value::Number(if o == '+' {
-                        super::funcs::chikai_tashizan(x, y)
-                    } else {
-                        super::funcs::chikai_hikizan(x, y)
-                    }),
-                },
+            // **打ち消し合ったら 0 にします**(LibreOffice と同じ)。
+            // 式の評価はここと funcs.rs の2本あるので、両方に入れます
+            v = match arith2(&v, &r) {
+                Err(e) => e,
+                Ok((x, y)) => Value::Number(if o == '+' {
+                    super::funcs::chikai_tashizan(x, y)
+                } else {
+                    super::funcs::chikai_hikizan(x, y)
+                }),
             };
         }
         Ok(v)

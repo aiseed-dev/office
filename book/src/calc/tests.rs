@@ -4202,3 +4202,57 @@ mod name_formula_tests {
         assert_eq!(one(&[("新", "_xlfn.NOSUCHFN(1)")], "=新"), "#NAME?");
     }
 }
+
+#[cfg(test)]
+mod operator_tests {
+    use super::*;
+    use crate::Cell;
+
+    fn ev(cells: &[(&str, &str)], formula: &str) -> String {
+        let mut s = Sheet::default();
+        for (a1, v) in cells {
+            s.set(Pos::parse(a1).unwrap(), Cell::input(v));
+        }
+        s.set(Pos::parse("Z9").unwrap(), Cell::input(formula));
+        recalc(&mut s);
+        s.get(Pos::parse("Z9").unwrap()).unwrap().value.display()
+    }
+
+    /// ECMA-376 18.17.2.2: negation, percent, `^`, `* /`, `+ -`, `&`, comparisons, each level
+    /// from the left
+    #[test]
+    fn the_precedence_of_the_operators() {
+        for (f, want) in [
+            ("=\"FY-\"&2026-1", "FY-2025"),
+            ("=1+2&3+4", "37"),
+            ("=1&2=\"12\"", "TRUE"),
+            ("=2*3&\"a\"", "6a"),
+            ("=-2^2", "4"),
+            ("=2^3^2", "64"),
+            ("=2^-1", "0.5"),
+            ("=50%*4", "2"),
+            ("=4^50%", "2"),
+            ("=-50%", "-0.5"),
+            ("=1-2-3", "-4"),
+            ("=8/4/2", "1"),
+            ("=1=1=TRUE", "TRUE"),
+            ("=SUM(\"a\"&1+1)", "#VALUE!"),
+            // the same in an array formula
+            ("=SUM(SEQUENCE(2)&\"\"=\"1\"&\"\")", "0"),
+            ("=INDEX(\"x\"&SEQUENCE(2)+1,2)", "x3"),
+        ] {
+            assert_eq!(ev(&[], f), want, "{f}");
+        }
+    }
+
+    /// An empty text is not a number (18.17.2.6): Excel gives #VALUE! for `=""+1`
+    #[test]
+    fn an_empty_text_is_not_a_number() {
+        for f in ["=A1+1", "=A1*2", "=-A1", "=A1%", "=1-A1", "=2^A1", "=\"\"+1", "=\" \"+1"] {
+            assert_eq!(ev(&[("A1", "=\"\"")], f), "#VALUE!", "{f}");
+        }
+        assert_eq!(ev(&[("A1", "=\"\"")], "=IFERROR(A1+1,\"no\")"), "no");
+        assert_eq!(ev(&[], "=A1+1"), "1");
+        assert_eq!(ev(&[("A1", "=\"\"")], "=SUM(A1,1)"), "1");
+    }
+}

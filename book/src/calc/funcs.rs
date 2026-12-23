@@ -89,24 +89,34 @@ pub(super) struct AP<'a, 'b> {
 impl AP<'_, '_> {
     pub(super) fn expr(&mut self) -> Result<AVal, String> {
         let _depth = DepthGuard::enter()?;
-        let lhs = self.add()?;
-        if let Some(Tok::Cmp(op)) = self.p.peek().cloned() {
+        let mut v = self.concat()?;
+        while let Some(Tok::Cmp(op)) = self.p.peek().cloned() {
             self.p.next();
-            let rhs = self.add()?;
-            return Ok(zip_aval(&lhs, &rhs, |x, y| Value::Bool(cmp_values(&op, x, y))));
+            let rhs = self.concat()?;
+            v = zip_aval(&v, &rhs, |x, y| Value::Bool(cmp_values(&op, x, y)));
         }
-        Ok(lhs)
+        Ok(v)
+    }
+
+    pub(super) fn concat(&mut self) -> Result<AVal, String> {
+        let mut v = self.add()?;
+        while let Some(Tok::Op('&')) = self.p.peek() {
+            self.p.next();
+            let r = self.add()?;
+            v = zip_aval(&v, &r, |x, y| Value::Text(format!("{}{}", x.display(), y.display())));
+        }
+        Ok(v)
     }
 
     pub(super) fn add(&mut self) -> Result<AVal, String> {
         let mut v = self.mul()?;
-        while let Some(Tok::Op(o @ ('+' | '-' | '&'))) = self.p.peek().cloned() {
+        while let Some(Tok::Op(o @ ('+' | '-'))) = self.p.peek().cloned() {
             self.p.next();
             let r = self.mul()?;
-            v = zip_aval(&v, &r, |x, y| match o {
-                '+' => Value::Number(chikai_tashizan(x.as_number(), y.as_number())),
-                '-' => Value::Number(chikai_hikizan(x.as_number(), y.as_number())),
-                _ => Value::Text(format!("{}{}", x.display(), y.display())),
+            v = zip_aval(&v, &r, |x, y| match super::parse::arith2(x, y) {
+                Err(e) => e,
+                Ok((x, y)) if o == '+' => Value::Number(chikai_tashizan(x, y)),
+                Ok((x, y)) => Value::Number(chikai_hikizan(x, y)),
             });
         }
         Ok(v)
@@ -117,14 +127,10 @@ impl AP<'_, '_> {
         while let Some(Tok::Op(o @ ('*' | '/'))) = self.p.peek().cloned() {
             self.p.next();
             let r = self.pow()?;
-            v = zip_aval(&v, &r, |x, y| {
-                if o == '/' && y.as_number() == 0.0 {
-                    Value::Error("#DIV/0!".into())
-                } else if o == '*' {
-                    Value::Number(x.as_number() * y.as_number())
-                } else {
-                    Value::Number(x.as_number() / y.as_number())
-                }
+            v = zip_aval(&v, &r, |x, y| match super::parse::arith2(x, y) {
+                Err(e) => e,
+                Ok((_, y)) if o == '/' && y == 0.0 => Value::Error("#DIV/0!".into()),
+                Ok((x, y)) => Value::Number(if o == '*' { x * y } else { x / y }),
             });
         }
         Ok(v)
@@ -136,9 +142,12 @@ impl AP<'_, '_> {
             self.p.next();
             let _depth = DepthGuard::enter()?;
             let r = self.percent()?;
-            v = zip_aval(&v, &r, |x, y| match x.as_number().powf(y.as_number()) {
-                n if n.is_finite() => Value::Number(n),
-                _ => Value::Error("#NUM!".into()),
+            v = zip_aval(&v, &r, |x, y| match super::parse::arith2(x, y) {
+                Err(e) => e,
+                Ok((x, y)) => match x.powf(y) {
+                    n if n.is_finite() => Value::Number(n),
+                    _ => Value::Error("#NUM!".into()),
+                },
             });
         }
         Ok(v)
@@ -148,7 +157,10 @@ impl AP<'_, '_> {
         let mut v = self.unary()?;
         while let Some(Tok::Op('%')) = self.p.peek() {
             self.p.next();
-            v = zip_aval(&v, &AVal::One(Value::Number(100.0)), |x, y| Value::Number(x.as_number() / y.as_number()));
+            v = zip_aval(&v, &AVal::One(Value::Number(100.0)), |x, _| match super::parse::arith(x) {
+                Err(e) => e,
+                Ok(x) => Value::Number(x / 100.0),
+            });
         }
         Ok(v)
     }
@@ -161,7 +173,10 @@ impl AP<'_, '_> {
                 let v = self.unary()?;
                 Ok(zip_aval(&v, &AVal::One(Value::Number(0.0)), |x, _| match x {
                     e @ Value::Error(_) => e.clone(),
-                    v => Value::Number(-v.as_number()),
+                    v => match super::parse::arith(v) {
+                        Err(e) => e,
+                        Ok(x) => Value::Number(-x),
+                    },
                 }))
             }
             Some(Tok::Op('+')) => {
