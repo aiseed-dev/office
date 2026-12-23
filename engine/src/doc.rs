@@ -5024,7 +5024,23 @@ impl Document {
             p.runs = head_runs;
             p.runs.push(ins_run(segs[0]));
             p.runs.extend(tail_runs);
-            // 合流したら、消えた側の性質は頭の段落に呑まれる
+            // Joined paragraphs take the properties of the first one, except when the whole of
+            // the first one was deleted (an empty paragraph too): then the one that is left
+            // keeps its own, as in Euro-Office
+            if ps != pe && off_s == 0 && insert.is_empty() {
+                let mut q = tail_para.clone();
+                q.anchors = p.anchors;
+                q.anchor_offs = p.anchor_offs;
+                q.images = p.images;
+                q.images_new = p.images_new;
+                q.comments = p.comments;
+                q.picture_swaps = p.picture_swaps;
+                q.bookmarks = p.bookmarks;
+                q.fields = p.fields;
+                q.sect = p.sect;
+                q.runs = p.runs;
+                p = q;
+            }
             out.push(p);
         } else {
             let mut first = head_para.clone();

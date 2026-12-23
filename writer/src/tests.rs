@@ -274,6 +274,51 @@ pub(crate) mod menu_run_tests {
         });
     }
 
+    /// Deleting a paragraph that is empty, or the whole of one, leaves the next one its own
+    /// properties; BackSpace at the start of a docx paragraph takes the alignment, then the
+    /// indent, before it joins (Euro-Office)
+    #[gpui::test]
+    fn a_paragraph_keeps_its_own_properties_when_the_one_before_goes(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let mut doc = Document::plain("one\n\nthree");
+            if let Some(typeset::Block::Para(p)) = doc.blocks.last_mut() {
+                p.align = typeset::Align::Right;
+            }
+            this.set_doc(doc);
+            this.native = false;
+            let aligns = |this: &Writer| this.doc.paragraphs().map(|p| p.align).collect::<Vec<_>>();
+            use typeset::Align::{Center, Left, Right};
+            // BackSpace at the start of "three": right, centre, left, then the empty one goes
+            this.ed.move_to(5, false);
+            assert!(this.backspace_at_para_head());
+            assert_eq!(aligns(this), [Left, Left, Center]);
+            assert!(this.backspace_at_para_head());
+            assert_eq!(aligns(this), [Left, Left, Left]);
+            assert!(!this.backspace_at_para_head());
+            this.doc.blocks.iter_mut().for_each(|b| {
+                if let typeset::Block::Para(p) = b {
+                    if p.runs.iter().any(|r| r.text == "three") {
+                        p.align = Right;
+                    }
+                }
+            });
+            // Delete on the empty paragraph
+            this.ed.move_to(4, false);
+            this.editor().delete();
+            this.on_edited();
+            assert_eq!(this.doc.body_text(), "one\nthree");
+            assert_eq!(aligns(this), [Left, Right]);
+            // the whole of the first paragraph
+            this.ed.move_to(0, false);
+            this.ed.move_to(4, true);
+            this.editor().insert("");
+            this.on_edited();
+            assert_eq!(this.doc.body_text(), "three");
+            assert_eq!(aligns(this), [Right]);
+        });
+    }
+
     /// **下線と取り消し線は adoc の文書でも効く**(2026-09-11 発注者。太字・斜体と
     /// 同じ「意味の書式」)。文字色などの見た目のボタンは今までどおりスタイルの
     /// 一覧へ案内する

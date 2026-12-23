@@ -418,8 +418,15 @@ impl Writer {
             return false;
         }
         let Some(p) = self.doc.paragraphs().nth(pi) else { return false };
-        if p.list != ListKind::None {
+        if crate::fmtscope::eff_list(p, &self.style_lists()) != ListKind::None {
+            let from_style = p.list == ListKind::None;
             self.para(|p| {
+                if from_style {
+                    // The list the style brings is taken away with `w:numId` 0
+                    crate::listgallery::clear_list_mark(p);
+                    p.list_off = true;
+                    return;
+                }
                 let jibun = p.left_twips != 0 || p.first_line_twips != 0 || p.first_line_chars.is_some();
                 if jibun {
                     // docx の項目: 左のインデントは残し、ぶら下げだけ外す
@@ -435,6 +442,22 @@ impl Writer {
             });
             return true;
         }
+        // In a docx or odt the alignment goes first, one step at a time: right to centre, centre
+        // to left (Euro-Office, 2026-12-23). What counts is the alignment on the screen, whether
+        // the paragraph or its style states it
+        if !self.native {
+            let shown = typeset::theme::compose(&self.doc, &self.tmpl).paragraphs().nth(pi).map(|p| p.align);
+            let next = match shown {
+                Some(Align::Right) => Some(Align::Center),
+                Some(Align::Center) => Some(Align::Left),
+                _ => None,
+            };
+            if let Some(a) = next {
+                self.para(|p| p.align = a);
+                return true;
+            }
+        }
+        let Some(p) = self.doc.paragraphs().nth(pi) else { return false };
         let sagatte = p.indent > 0
             || p.left_twips > 0
             || p.first_line_twips > 0
