@@ -943,6 +943,7 @@ fn saves_and_undo_between_them_keep_the_drawing_of_another_program(cx: &mut gpui
     // A file with six objects, from which the mark of this program is taken out
     let mut b = book::Book::new();
     let pic = |r: u32| book::SheetImage {
+        file: String::new(),
         at: Pos::new(r, 0),
         dx_px: 0.0,
         dy_px: 0.0,
@@ -1130,6 +1131,7 @@ fn repeated_saves_of_a_new_workbook_keep_its_shapes_and_pictures(cx: &mut gpui::
     let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
     c.update(cx, |this, _cx| {
         let pic = |r: u32| book::SheetImage {
+            file: String::new(),
             at: Pos::new(r, 0),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -1188,6 +1190,7 @@ fn received_drawing_survives_a_save_through_adoc_and_a_second_xlsx_save(cx: &mut
     std::fs::create_dir_all(&dir).unwrap();
     let mut b = book::Book::new();
     b.sheets[0].images_new.push(book::SheetImage {
+        file: String::new(),
         at: Pos::new(1, 0),
         dx_px: 0.0,
         dy_px: 0.0,

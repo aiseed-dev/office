@@ -3343,6 +3343,10 @@ fn draw_sheet(
                 height_px: im.height_px,
                 ..Default::default()
             };
+            // Its file could not be read: the place stays, nothing is drawn
+            if im.data.is_empty() {
+                continue;
+            }
             for (page, x, y_top, clip) in places(&boxed) {
                 e_kumi.push((page, z, im, x, y_top, clip));
             }
@@ -5212,6 +5216,7 @@ mod print_extras_tests {
             v
         };
         s.images.push(book::SheetImage {
+            file: String::new(),
             at: book::Pos::new(2, 1),
             dx_px: 0.0,
             dy_px: 0.0,

@@ -140,6 +140,8 @@ mod skiphidden_tests;
 mod objects_saved_tests;
 #[cfg(test)]
 mod cellstyle_tests;
+#[cfg(test)]
+mod adoc_picture_tests;
 mod richedit;
 
 /// 重複の削除の下ごしらえ((列, 見出し, 使うか) の並び, 見出しの行があるか)。

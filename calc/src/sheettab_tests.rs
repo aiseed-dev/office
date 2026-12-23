@@ -147,7 +147,7 @@ fn a_copy_of_a_sheet_has_its_own_tables_names_pictures_and_formulas(cx: &mut gpu
         }
         this.book.sheets[0].set(Pos::new(0, 3), book::Cell::input("=SUM(B2:B3)"));
         this.create_table(Pos::new(0, 0), Pos::new(2, 1), "TableStyleMedium2", true);
-        this.book.sheets[0].images_new.push(book::SheetImage { at: Pos::new(5, 5), dx_px: 0.0, dy_px: 0.0, width_px: 60.0, height_px: 40.0, data: book::image_format::BLANK_PNG.to_vec(), z: 0 });
+        this.book.sheets[0].images_new.push(book::SheetImage { file: String::new(), at: Pos::new(5, 5), dx_px: 0.0, dy_px: 0.0, width_px: 60.0, height_px: 40.0, data: book::image_format::BLANK_PNG.to_vec(), z: 0 });
         this.copy_sheet_at(0, None).unwrap();
         let (a, b) = (&this.book.sheets[0], &this.book.sheets[1]);
         assert_eq!(b.tables.len(), 1);

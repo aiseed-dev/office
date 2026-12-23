@@ -1510,6 +1510,7 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             h.settle();
             h.mark_once();
             h.book_mut().sheets[si].images_new.push(book::SheetImage {
+                file: String::new(),
                 at: a,
                 dx_px: 0.0,
                 dy_px: 0.0,

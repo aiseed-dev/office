@@ -858,6 +858,7 @@ impl Calc {
                         let (w, h) = image_px(&data).unwrap_or((640, 400));
                         this.checkpoint();
                         this.sheet_mut().images_new.push(book::SheetImage {
+                            file: String::new(),
                             at,
             dx_px: 0.0,
             dy_px: 0.0,
@@ -2292,6 +2293,7 @@ impl Calc {
                         // 画面の画素は 1 インチ 100 画素で置く(the same as every placed picture)
                         let px = |mm: f32| mm / 25.4 * 100.0;
                         this.sheet_mut().images_new.push(book::SheetImage {
+                            file: String::new(),
                             at,
                             dx_px: 0.0,
                             dy_px: 0.0,

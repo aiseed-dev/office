@@ -192,8 +192,8 @@ impl Calc {
     }
 
     /// Writes what a `.sheet.adoc` save needs next to it, before the text itself: the
-    /// default file names are given, then each large table goes to its Parquet file. An
-    /// error stops the save with nothing else written.
+    /// default file names are given, then each large table goes to its Parquet file and each
+    /// picture to its file. An error stops the save before the text is written.
     pub(crate) fn save_data_files(&mut self, p: &Path) -> Result<(), String> {
         let stem = typeset::book_adoc::book_stem(p);
         typeset::book_adoc::assign_data_files(&mut self.book, &stem)?;
@@ -205,6 +205,8 @@ impl Calc {
         for s in &self.book.sheets {
             pivot::parquet::save_sheet_file(s, dir, d1904)?;
         }
+        // The picture files, and the names the text then carries
+        typeset::book_meta::save_images(&mut self.book, dir)?;
         Ok(())
     }
 

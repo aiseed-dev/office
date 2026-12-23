@@ -130,6 +130,7 @@ mod picture_zoom_tests {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, _cx| {
             this.sheet_mut().images_new.push(book::SheetImage {
+                file: String::new(),
                 at: Pos::new(0, 0),
                 dx_px: 10.0,
                 dy_px: 10.0,
@@ -2809,6 +2810,7 @@ mod recalc_tests {
             // 1x1 の PNG を B2 に置く(挿した画像の体)
             let png: Vec<u8> = vec![0x89, 0x50, 0x4E, 0x47];
             this.sheet_mut().images_new.push(book::SheetImage {
+                file: String::new(),
                 at: Pos::parse("B2").unwrap(),
                 dx_px: 0.0,
                 dy_px: 0.0,

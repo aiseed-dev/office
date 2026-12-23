@@ -463,6 +463,7 @@ impl Capture {
         if self.kind == "draw:frame" {
             return match self.image.as_deref().map(|h| h.trim_start_matches("./")).and_then(|h| pictures.get(h)) {
                 Some(data) => Drawn::Image(SheetImage {
+                    file: String::new(),
                     at,
                     dx_px: mm_to_px(x),
                     dy_px: mm_to_px(y),

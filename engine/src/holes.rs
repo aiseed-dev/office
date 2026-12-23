@@ -334,6 +334,7 @@ pub fn filled_sheet(name: &str) -> Sheet {
     s.hf_diff_first = true;
     s.shapes = vec![SheetShape { kind: "rect".into(), ..Default::default() }];
     s.images = vec![SheetImage {
+        file: String::new(),
         at: at("D5"), dx_px: 0.0, dy_px: 0.0, width_px: 96.0, height_px: 96.0,
         data: vec![0x89, b'P', b'N', b'G'],
         z: 0,

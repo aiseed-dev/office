@@ -287,6 +287,7 @@ impl Calc {
                     _ => PathBuf::from("."),
                 };
                 notes.extend(Self::load_data_files(&mut book, &dir).into_iter().map(SharedString::from));
+                notes.extend(typeset::book_meta::load_images(&mut book, &dir).into_iter().map(SharedString::from));
                 // **見た目はテンプレートが決めます**(E群。DESIGN 4段目)。
                 // `.adoc` のブックは意味だけを持ちます — 列の幅・行の高さ・
                 // 用紙の設定はここで当てます。
@@ -1367,6 +1368,7 @@ impl Calc {
                                 this.checkpoint();
                                 let at = this.cursor;
                                 this.sheet_mut().images_new.push(book::SheetImage {
+                                    file: String::new(),
                                     at,
             dx_px: 0.0,
             dy_px: 0.0,

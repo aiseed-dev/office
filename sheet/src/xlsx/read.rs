@@ -4761,6 +4761,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                         // rowOff), as for shapes; a photo placed in the middle
                         // of its box came back at the box's corner
                         let pic = book::SheetImage {
+                            file: String::new(),
                             at,
                             dx_px: ox_emu as f32 / 9525.0,
                             dy_px: oy_emu as f32 / 9525.0,
@@ -4884,6 +4885,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                             .and_then(|(f, _)| typeset::font::load(f).ok());
                         match typeset::math::kumu(&tex, 11.0, moji.as_deref()) {
                             Ok(k) => sh.images.push(book::SheetImage {
+                                file: String::new(),
                                 at,
                                 dx_px: ox_emu as f32 / 9525.0,
                                 dy_px: oy_emu as f32 / 9525.0,

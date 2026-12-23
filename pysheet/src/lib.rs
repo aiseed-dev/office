@@ -585,6 +585,20 @@ impl PyBook {
         if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("xls")) {
             return Err(PyIOError::new_err(format!("{path}: xls には書けません。.xlsx で保存してください")));
         }
+        // A picture whose file could not be read is left out of the xlsx: say which
+        let unread: Vec<String> = g
+            .book
+            .sheets
+            .iter()
+            .flat_map(|s| s.images.iter().chain(&s.images_new))
+            .filter(|im| im.data.is_empty())
+            .map(|im| im.file.clone())
+            .collect();
+        if !unread.is_empty() {
+            let msg = format!("読み込めていない絵は xlsx に入れません: {}", unread.join("、"));
+            let msg = std::ffi::CString::new(msg.replace('\0', " ")).unwrap_or_default();
+            PyErr::warn(py, &py.get_type::<pyo3::exceptions::PyUserWarning>(), &msg, 2)?;
+        }
         let mut buf = std::io::Cursor::new(Vec::new());
         // .xlsm and .xltm keep the VBA project of the file that was opened (never run)
         let _target = book::macros::TargetGuard::new(std::path::Path::new(path));
@@ -1088,6 +1102,9 @@ fn save_adoc(g: &mut Inner, path: &str, attributes: Option<Vec<(String, String)>
     for s in &g.book.sheets {
         pivot::parquet::save_sheet_file(s, dir, d1904).map_err(PyIOError::new_err)?;
     }
+    // Pictures go to files next to it (images/…), as the app saves them; this gives the
+    // names that the text then carries
+    typeset::book_meta::save_images(&mut g.book, dir).map_err(PyIOError::new_err)?;
     // The folder it is saved into is where its formats are looked for from now on
     g.dir = Some(dir.to_path_buf());
     let mut src = typeset::book_adoc::write(&g.book);
@@ -1098,14 +1115,6 @@ fn save_adoc(g: &mut Inner, path: &str, attributes: Option<Vec<(String, String)>
             // with no title the attributes are the header, ended by a blank line
             _ => src.insert_str(0, &format!("{head}\n")),
         }
-    }
-    // Pictures go to files next to it (images/…), as the app saves them
-    for (file, data) in typeset::book_meta::image_files(&g.book) {
-        let to = dir.join(&file);
-        if let Some(p) = to.parent() {
-            std::fs::create_dir_all(p).map_err(|e| PyIOError::new_err(format!("{}: 作れない: {e}", p.display())))?;
-        }
-        std::fs::write(&to, data).map_err(|e| PyIOError::new_err(format!("{}: 書けない: {e}", to.display())))?;
     }
     std::fs::write(path, src).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))
 }
@@ -1468,6 +1477,7 @@ impl PySheet {
             .ok_or_else(|| PyValueError::new_err("PNG / JPEG として読めない(大きさが測れない)"))?;
         self.with(|s| {
             s.images_new.push(SheetImage {
+                file: String::new(),
                 at: p,
                 dx_px: 0.0,
                 dy_px: 0.0,

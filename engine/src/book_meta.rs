@@ -137,28 +137,23 @@ pub fn tables_of(s: &Sheet) -> Vec<Table> {
     // model does not need a field for the path.
     push(&mut out, "images", &["file", "at", "dx", "dy", "width", "height"],
         s.images.iter().chain(s.images_new.iter()).enumerate().map(|(i, im)| vec![
-            image_file(&s.name, i, &im.data), im.at.a1(),
+            if im.file.is_empty() { image_file(&s.name, i, &im.data) } else { im.file.clone() },
+            im.at.a1(),
             n2(im.dx_px), n2(im.dy_px), n2(im.width_px), n2(im.height_px),
         ]).collect());
 
     out
 }
 
-/// **画像の置き場。** `images/<シート名>-<番号>.<形式>`。
-///
-/// 名前が中身から決まるので、同じブックを2度書き出しても同じ名前です。
-pub fn image_file(sheet: &str, nth: usize, data: &[u8]) -> String {
-    format!("images/{}-{}.{}", safe_name(sheet), nth + 1, image_ext(data))
+/// The name a picture that has none gets: `images/<sheet>-<number>.<extension>`
+fn image_file(sheet: &str, nth: usize, data: &[u8]) -> String {
+    format!("images/{}-{}.{}", safe_name(sheet), nth + 1, crate::adoc::image_ext(data))
 }
 
-/// ファイル名に使えない字を `_` にする(どの OS でも通る形)
+/// ファイル名に使えない字を `_` にする(どの OS でも通る形)。`%` は読むときに
+/// URL の書き方として解かれるので、これも `_` にします
 fn safe_name(s: &str) -> String {
-    s.chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect()
-}
-
-/// 中身の頭から形式を見る。分からなければ `png`
-fn image_ext(data: &[u8]) -> &'static str {
-    crate::adoc::image_ext(data)
+    s.chars().map(|c| if "\\/:*?\"<>|%".contains(c) { '_' } else { c }).collect()
 }
 
 fn n2(v: f32) -> String {
@@ -169,20 +164,111 @@ fn n2(v: f32) -> String {
     }
 }
 
-/// **The image data to write out.** Returns (path, contents).
+/// **Reads the pictures that the `[.images]` tables of a `.sheet.adoc` name**, from `dir`, the
+/// folder of the file, with the rules of documents ([`crate::adoc::read_named_picture`]) and
+/// only from that folder and below it. A picture that cannot be read keeps its path and its
+/// place and has no data; the return value is one note for each.
+pub fn load_images(book: &mut book::Book, dir: &std::path::Path) -> Vec<String> {
+    use crate::adoc::{read_named_picture, ImageFrom, NotRead, IMAGE_FILE_MAX};
+    let mut notes = Vec::new();
+    for s in &mut book.sheets {
+        for im in s.images.iter_mut().filter(|im| im.data.is_empty() && !im.file.is_empty()) {
+            let src = &im.file;
+            let note = match read_named_picture(src, dir, ImageFrom::Folder, IMAGE_FILE_MAX) {
+                Ok(bytes) if book::image_format(&bytes).is_some() => {
+                    im.data = bytes;
+                    continue;
+                }
+                Ok(_) => format!("この形式の絵は表示できません: {src}"),
+                Err(NotRead::Web) => format!("Web の絵は読み込みません: {src}"),
+                Err(NotRead::Data) => "data: の絵は読み込みません".to_string(),
+                Err(NotRead::Outside | NotRead::Server) => format!("ブックのフォルダーの外の絵は読み込みません: {src}"),
+                Err(NotRead::Io(e)) => format!("絵を読み込めません: {src}({e})"),
+                Err(NotRead::NotFile) => format!("ファイルではないので読み込みません: {src}"),
+                Err(NotRead::TooLarge) => format!("絵のファイルが大きすぎます({} MB まで): {src}", IMAGE_FILE_MAX >> 20),
+            };
+            notes.push(note);
+        }
+    }
+    notes
+}
+
+/// **Writes the picture files of a `.sheet.adoc` into `dir`, before the text is written.**
 ///
-/// Whoever saves the `.sheet.adoc` file puts these files next to it (the same way
-/// the writer's [`crate::adoc::assign_image_paths`] works).
-pub fn image_files(book: &book::Book) -> Vec<(String, Vec<u8>)> {
-    let mut out = Vec::new();
-    for s in &book.sheets {
-        for (i, im) in s.images.iter().chain(s.images_new.iter()).enumerate() {
-            if !im.data.is_empty() {
-                out.push((image_file(&s.name, i, &im.data), im.data.clone()));
+/// A picture keeps its name. It gets a free one when it has none, when its name leads out of
+/// the folder, or when a file of that name holds something else: no file is written over. A
+/// file that already holds the picture is left as it is. A picture without data keeps its
+/// path and nothing is written for it. The files of pictures that are no longer in the book
+/// stay.
+pub fn save_images(book: &mut book::Book, dir: &std::path::Path) -> Result<(), String> {
+    use crate::adoc::{image_reach, percent_decode, ImageReach};
+    use std::collections::HashMap;
+    // What each name (decoded) is taken by in this save; None for a picture without data
+    let mut taken: HashMap<String, Option<Vec<u8>>> = HashMap::new();
+    // Whether the picture `data` can have the file `name`
+    fn fits(taken: &HashMap<String, Option<Vec<u8>>>, dir: &std::path::Path, name: &str, data: &[u8]) -> bool {
+        if let Some(t) = taken.get(name) {
+            return t.as_deref() == Some(data);
+        }
+        let path = dir.join(name);
+        match std::fs::symlink_metadata(&path) {
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+            Ok(_) => std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() == data.len() as u64)
+                && std::fs::read(&path).is_ok_and(|b| b == data),
+        }
+    }
+    let all = |s: &book::Sheet| s.images.len() + s.images_new.len();
+    for im in book.sheets.iter().flat_map(|s| s.images.iter().chain(&s.images_new)) {
+        if im.data.is_empty() && !im.file.is_empty() {
+            taken.insert(percent_decode(&im.file), None);
+        }
+    }
+    // The pictures that keep their names come first, so that a new name never takes one
+    let mut unnamed = Vec::new();
+    for (si, s) in book.sheets.iter().enumerate() {
+        for i in 0..all(s) {
+            let Some(im) = s.images.iter().chain(&s.images_new).nth(i) else { continue };
+            if im.data.is_empty() {
+                continue;
+            }
+            let name = percent_decode(&im.file);
+            if !name.is_empty() && image_reach(&name, &dir.to_string_lossy()) == ImageReach::Inside && fits(&taken, dir, &name, &im.data) {
+                taken.insert(name, Some(im.data.clone()));
+            } else {
+                unnamed.push((si, i));
             }
         }
     }
-    out
+    for (si, i) in unnamed {
+        let s = &mut book.sheets[si];
+        let sheet = s.name.clone();
+        let Some(im) = s.images.iter_mut().chain(&mut s.images_new).nth(i) else { continue };
+        let mut nth = i;
+        let name = loop {
+            let name = image_file(&sheet, nth, &im.data);
+            if fits(&taken, dir, &name, &im.data) {
+                break name;
+            }
+            nth += 1;
+        };
+        taken.insert(name.clone(), Some(im.data.clone()));
+        im.file = name;
+    }
+    for (name, data) in taken {
+        let Some(data) = data else { continue };
+        let to = dir.join(&name);
+        if to.exists() {
+            continue;
+        }
+        let fail = |e: std::io::Error| format!("{}: 書けない: {e}", to.display());
+        if let Some(p) = to.parent() {
+            std::fs::create_dir_all(p).map_err(fail)?;
+        }
+        // create_new: never over a file, never through a link
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&to).map_err(fail)?;
+        std::io::Write::write_all(&mut f, &data).map_err(fail)?;
+    }
+    Ok(())
 }
 
 /// 役割の印の付いた表をシートへ入れる。**知らない役割は黙って飛ばします**
@@ -333,12 +419,12 @@ pub fn take(role: &str, sheet_name: &str, rows: &[Vec<String>], s: &mut Sheet) {
             }
         }
         "images" => {
-            // **The contents live in a file next to this one.** All we keep here
-            // is the location and the size; whoever opens the file reads the data
-            // from the path.
+            // **The contents live in a file next to this one.** All we keep here is the
+            // path, the place and the size; [`load_images`] reads the data from the path.
             for r in rows {
                 let Some(at) = Pos::parse(g(r, 1)) else { continue };
                 s.images.push(book::SheetImage {
+                    file: g(r, 0).to_string(),
                     at,
                     dx_px: g(r, 2).parse().unwrap_or(0.0),
                     dy_px: g(r, 3).parse().unwrap_or(0.0),

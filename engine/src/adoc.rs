@@ -1640,7 +1640,7 @@ fn pixel_size(b: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// `%20` and the like in a path written in a URL
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -1743,8 +1743,16 @@ pub fn image_reach(path: &str, dir: &str) -> ImageReach {
     ImageReach::Inside
 }
 
-/// Why a picture file was not read
-enum PictureFail {
+/// Why a picture that a text file names was not read
+pub(crate) enum NotRead {
+    /// An `http://` or `https://` address
+    Web,
+    /// A `data:` address
+    Data,
+    /// Outside the folder of the document, where [`ImageFrom`] does not reach
+    Outside,
+    /// On another server
+    Server,
     /// Cannot be opened or read (the text of the error)
     Io(String),
     /// Not an ordinary file (a folder, a device, a pipe)
@@ -1753,23 +1761,54 @@ enum PictureFail {
     TooLarge,
 }
 
+/// **The bytes of a picture that a text file names**: the one set of rules for documents
+/// ([`load_images`]) and workbooks ([`crate::book_meta::load_images`]). `src` is the path as
+/// written; it is percent-decoded and taken from `dir`. Nothing is fetched from the network.
+pub(crate) fn read_named_picture(src: &str, dir: &std::path::Path, from: ImageFrom, max: u64) -> Result<Vec<u8>, NotRead> {
+    if is_web(src) {
+        return Err(NotRead::Web);
+    }
+    if src.to_ascii_lowercase().starts_with("data:") {
+        return Err(NotRead::Data);
+    }
+    let decoded = percent_decode(src);
+    let reach = image_reach(&decoded, &dir.to_string_lossy());
+    let path = dir.join(&decoded);
+    match (reach, from) {
+        (ImageReach::Inside, _) => {}
+        (_, ImageFrom::Folder) => return Err(NotRead::Outside),
+        (ImageReach::Network, ImageFrom::Computer) => return Err(NotRead::Server),
+        _ => {}
+    }
+    // A link inside the folder may lead out of it
+    if from == ImageFrom::Folder {
+        let root = std::fs::canonicalize(if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir });
+        if let (Ok(root), Ok(real)) = (root, std::fs::canonicalize(&path)) {
+            if !real.starts_with(&root) {
+                return Err(NotRead::Outside);
+            }
+        }
+    }
+    read_picture(&path, max)
+}
+
 /// Reads a picture file: only an ordinary file, and at most `max` bytes. The kind is checked
 /// before the file is opened, because opening a pipe waits and a device such as `/dev/zero`
 /// never ends. A file that reports a length of 0 (`/proc`) is cut at the limit too.
-fn read_picture(path: &std::path::Path, max: u64) -> Result<Vec<u8>, PictureFail> {
+fn read_picture(path: &std::path::Path, max: u64) -> Result<Vec<u8>, NotRead> {
     use std::io::Read;
-    let meta = std::fs::metadata(path).map_err(|e| PictureFail::Io(e.to_string()))?;
+    let meta = std::fs::metadata(path).map_err(|e| NotRead::Io(e.to_string()))?;
     if !meta.is_file() {
-        return Err(PictureFail::NotFile);
+        return Err(NotRead::NotFile);
     }
     if meta.len() > max {
-        return Err(PictureFail::TooLarge);
+        return Err(NotRead::TooLarge);
     }
-    let f = std::fs::File::open(path).map_err(|e| PictureFail::Io(e.to_string()))?;
+    let f = std::fs::File::open(path).map_err(|e| NotRead::Io(e.to_string()))?;
     let mut bytes = Vec::new();
-    f.take(max.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| PictureFail::Io(e.to_string()))?;
+    f.take(max.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| NotRead::Io(e.to_string()))?;
     if bytes.len() as u64 > max {
-        return Err(PictureFail::TooLarge);
+        return Err(NotRead::TooLarge);
     }
     Ok(bytes)
 }
@@ -1905,44 +1944,21 @@ pub(crate) fn load_images_with(
     let mut notes: Vec<String> = Vec::new();
     each_para(doc, &mut |p: &mut Paragraph| {
         let Some(src) = pending_picture(p) else { return };
-        let lower = src.to_ascii_lowercase();
-        let result: Result<(Vec<u8>, f32, f32), String> = if is_web(&src) {
-            if from == ImageFrom::Web {
-                // Left as it is for the caller to fetch
-                return;
-            }
-            Err(format!("Web の絵は読み込みません(設定「画像を読み込む場所」): {src}"))
-        } else if lower.starts_with("data:") {
-            Err("data: の絵は読み込みません".to_string())
-        } else {
-            let decoded = percent_decode(&src);
-            let reach = image_reach(&decoded, &dir.to_string_lossy());
-            let path = dir.join(&decoded);
-            let refused = match (reach, from) {
-                (ImageReach::Inside, _) => None,
-                (_, ImageFrom::Folder) => Some(format!("文書のフォルダーの外の絵は読み込みません(設定「画像を読み込む場所」): {src}")),
-                (ImageReach::Network, ImageFrom::Computer) => Some(format!("別のサーバーの絵は読み込みません(設定「画像を読み込む場所」): {src}")),
-                _ => None,
-            };
-            // A link inside the folder may lead out of it
-            let refused = refused.or_else(|| {
-                if from != ImageFrom::Folder {
-                    return None;
-                }
-                let root = std::fs::canonicalize(if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir }).ok()?;
-                let real = std::fs::canonicalize(&path).ok()?;
-                (!real.starts_with(&root)).then(|| format!("文書のフォルダーの外の絵は読み込みません(設定「画像を読み込む場所」): {src}"))
-            });
-            let read = match refused {
-                Some(note) => Err(note),
-                None => read_picture(&path, max).map_err(|e| match e {
-                    PictureFail::Io(e) => format!("絵を読み込めません: {src}({e})"),
-                    PictureFail::NotFile => format!("ファイルではないので読み込みません: {src}"),
-                    PictureFail::TooLarge => format!("絵のファイルが大きすぎます({} MB まで): {src}", max >> 20),
-                }),
-            };
-            read.and_then(|bytes| finish_picture(bytes, &src, svg))
-        };
+        if is_web(&src) && from == ImageFrom::Web {
+            // Left as it is for the caller to fetch
+            return;
+        }
+        let result = read_named_picture(&src, dir, from, max)
+            .map_err(|e| match e {
+                NotRead::Web => format!("Web の絵は読み込みません(設定「画像を読み込む場所」): {src}"),
+                NotRead::Data => "data: の絵は読み込みません".to_string(),
+                NotRead::Outside => format!("文書のフォルダーの外の絵は読み込みません(設定「画像を読み込む場所」): {src}"),
+                NotRead::Server => format!("別のサーバーの絵は読み込みません(設定「画像を読み込む場所」): {src}"),
+                NotRead::Io(e) => format!("絵を読み込めません: {src}({e})"),
+                NotRead::NotFile => format!("ファイルではないので読み込みません: {src}"),
+                NotRead::TooLarge => format!("絵のファイルが大きすぎます({} MB まで): {src}", max >> 20),
+            })
+            .and_then(|bytes| finish_picture(bytes, &src, svg));
         place_picture(p, &src, result, measure_mm, &mut notes);
     });
     notes

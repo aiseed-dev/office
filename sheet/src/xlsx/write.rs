@@ -1826,6 +1826,9 @@ pub fn write_with_report<R: Read + Seek, W: Write + Seek>(
     if UNKNOWN_PICTURE.with(|c| c.replace(false)) {
         rep.notes.push("画像(形式が分からず、Excel で開けない。保存で失われる)".to_string());
     }
+    for im in book.sheets.iter().flat_map(|s| s.images.iter().chain(&s.images_new)).filter(|im| im.data.is_empty()) {
+        rep.notes.push(format!("画像({} を読み込めていないので、xlsx に入れない。保存で失われる)", im.file));
+    }
     if !book.macro_parts.is_empty() && !book::macros::keep_vba() {
         rep.notes.push(format!("マクロ({}。実行せず、保存でも書かない。保存で失われる)", book::macros::describe(&book.macro_parts)));
     }
@@ -1969,6 +1972,16 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // A large-table sheet is written as ordinary cells
     if book.has_data() {
         return write_with(&book.expanded(), original, dst);
+    }
+    // A picture without data (a `.sheet.adoc` named a file that could not be read) is left
+    // out: an empty part would be a broken picture. [`write_with_report`] names it
+    if book.sheets.iter().any(|s| s.images.iter().chain(&s.images_new).any(|i| i.data.is_empty())) {
+        let mut own = book.clone();
+        for s in &mut own.sheets {
+            s.images.retain(|i| !i.data.is_empty());
+            s.images_new.retain(|i| !i.data.is_empty());
+        }
+        return write_with(&own, original, dst);
     }
     // A sheet that the file does not hold any more (deleted, saved, and brought back by Undo):
     // the file has no drawing to carry for it, so its pictures, shapes and charts are written
@@ -5678,6 +5691,7 @@ fn read_shape_patches(xml: &str, shapes: &[book::SheetShape], cells: &Cells, min
         let mut changed = false;
         if moved || sized {
             let im = book::SheetImage {
+                file: String::new(),
                 at: sp.at,
                 dx_px: sp.dx_px,
                 dy_px: sp.dy_px,
@@ -5733,6 +5747,7 @@ fn read_chart_patches(xml: &str, charts: &[book::ReadChart], cells: &Cells) -> V
             rc.sized && (rc.size.1 - *ocy as f32 / 9525.0).abs() > 0.5,
         );
         let im = book::SheetImage {
+            file: String::new(),
             at: rc.at,
             dx_px: rc.off.0,
             dy_px: rc.off.1,

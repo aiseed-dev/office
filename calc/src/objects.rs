@@ -1256,6 +1256,7 @@ mod tests {
         c.update(cx, |this, _| {
             let at = Pos::new(4, 3);
             this.sheet_mut().images.push(book::SheetImage {
+                file: String::new(),
                 at, dx_px: 4.0, dy_px: 2.0, width_px: 120.0, height_px: 80.0, data: vec![1], z: 0,
             });
             for zoom in [0.5f32, 1.0, 2.0] {

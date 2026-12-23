@@ -519,6 +519,11 @@ fn sheet_body(sh: &Sheet, book: &Book, st: &mut Styles, out: &mut String, rep: &
         extras.entry(*p).or_default().0 = super::drawing::comment_xml(t);
     }
     for i in sh.images.iter().chain(&sh.images_new) {
+        // A picture whose file could not be read has nothing to put in the package
+        if i.data.is_empty() {
+            rep.note("shape", 1);
+            continue;
+        }
         let href = st.picture(&i.data);
         let style = st.graphic(r#"draw:stroke="none" draw:fill="none""#.to_string());
         extras.entry(i.at).or_default().1.push_str(&super::drawing::image_xml(i, &href, &style));

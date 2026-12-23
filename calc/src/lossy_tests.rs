@@ -38,6 +38,7 @@ fn fixture(this: &mut Calc) {
         ..Default::default()
     });
     this.book.sheets[0].images_new.push(book::SheetImage {
+        file: String::new(),
         at: p("D10"),
         dx_px: 0.0,
         dy_px: 0.0,

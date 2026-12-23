@@ -2884,6 +2884,11 @@ pub struct SheetImage {
     /// wsDr acts like spTree, §19.3.1.45: lexical order is z-order). Objects
     /// made in the app keep 0 and are drawn after the ones read
     pub z: u32,
+    /// The path a `.sheet.adoc` names the picture by (`[.images]`), as written there, from
+    /// the folder of the workbook. Empty for a picture that has no file name yet: a save as
+    /// `.sheet.adoc` gives it one. When `data` is empty the file could not be read; the path
+    /// is written back and no other format gets the picture
+    pub file: String,
 }
 
 /// シナリオ(入力セルの組に名前を付けて、切り替えて比べる)。

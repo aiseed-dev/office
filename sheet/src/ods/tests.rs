@@ -146,7 +146,7 @@ fn comments_pictures_and_shapes_round_trip() {
         0x15, 0xC4, 0x89, 0, 0, 0, 13, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0, 0, 0x03, 0x01, 0x01, 0x00, 0xC9, 0xFE,
         0x92, 0xEF, 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
     ];
-    sh.images.push(book::SheetImage { at: Pos::new(2, 1), dx_px: 4.0, dy_px: 2.0, width_px: 96.0, height_px: 48.0, data: png.clone(), z: 1 });
+    sh.images.push(book::SheetImage { file: String::new(), at: Pos::new(2, 1), dx_px: 4.0, dy_px: 2.0, width_px: 96.0, height_px: 48.0, data: png.clone(), z: 1 });
     sh.shapes.push(book::SheetShape {
         at: Pos::new(4, 0),
         kind: "roundRect".into(),
@@ -509,7 +509,7 @@ fn a_span_keeps_its_underline_and_strike_through_and_the_book_prints_as_libreoff
 fn every_picture_format_is_written_into_the_ods_with_its_own_type() {
     for (ext, mime, bytes) in crate::xlsx::tests_picture_samples() {
         let mut b = book::Book::new();
-        b.sheets[0].images.push(book::SheetImage { at: Pos::new(2, 1), dx_px: 0.0, dy_px: 0.0, width_px: 30.0, height_px: 20.0, data: bytes.clone(), z: 1 });
+        b.sheets[0].images.push(book::SheetImage { file: String::new(), at: Pos::new(2, 1), dx_px: 0.0, dy_px: 0.0, width_px: 30.0, height_px: 20.0, data: bytes.clone(), z: 1 });
         let (out, _) = super::write(&b);
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(out)).unwrap();
         let mut manifest = String::new();

@@ -41,7 +41,7 @@ mod srckeep_tests;
 /// A large-table sheet that has a `data_file` is written as a `table::path[attrs]` line
 /// (the title is the sheet name) followed by its `[.columns]` table and the other role
 /// tables; its rows are not in the text. **The caller writes the Parquet files**
-/// (`pivot::parquet::save_sheet_file`), as it writes [`crate::book_meta::image_files`].
+/// (`pivot::parquet::save_sheet_file`), as it calls [`crate::book_meta::save_images`].
 /// A large-table sheet without a `data_file` is written as ordinary cells.
 ///
 /// This is safe for the app: `calc/src/io.rs` calls this and never sets a `data_file` or
@@ -128,7 +128,7 @@ pub fn assign_data_files(book: &mut Book, stem: &str) -> Result<(), String> {
 pub fn write_report(book: &Book) -> Vec<String> {
     let mut out = Vec::new();
     // **画像の実体は adoc に入りません**(binary です)。隣のファイルに
-    // 出すので、保存する側が [`crate::book_meta::image_files`] を書くこと。
+    // 出すので、保存する側が先に [`crate::book_meta::save_images`] を呼ぶこと。
     // 書き忘れると絵だけ消えるので、数えて言います
     let images: usize = book.sheets.iter().map(|s| s.images.len() + s.images_new.len()).sum();
     if images > 0 {
@@ -155,6 +155,8 @@ pub fn write_report(book: &Book) -> Vec<String> {
 pub fn open(path: &std::path::Path) -> Result<(Book, Vec<String>), String> {
     let src = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let (mut book, mut report) = parse(&src)?;
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    report.extend(crate::book_meta::load_images(&mut book, dir));
     let tp = look_file(&src, path);
     if let Some(tp) = tp {
         match std::fs::read_to_string(&tp).map_err(|e| e.to_string()).and_then(|t| crate::booktmpl::parse(&t)) {
@@ -1240,6 +1242,7 @@ mod tests {
         assert!(write_report(&b).is_empty(), "落ちない物を落ちると言っている");
 
         b.sheets[0].images.push(book::SheetImage {
+            file: String::new(),
             at: Pos::parse("D5").expect("番地"),
             dx_px: 0.0, dy_px: 0.0, width_px: 96.0, height_px: 96.0,
             data: vec![0x89, b'P', b'N', b'G'],
@@ -1247,7 +1250,10 @@ mod tests {
         });
         let r = write_report(&b);
         assert!(r.iter().any(|x| x.contains("画像")), "画像を言っていない: {r:?}");
-        assert_eq!(crate::book_meta::image_files(&b).len(), 1, "実体が出ない");
+        let dir = std::env::temp_dir().join(format!("book-images-{}", std::process::id()));
+        crate::book_meta::save_images(&mut b, &dir).unwrap();
+        assert!(dir.join(&b.sheets[0].images[0].file).is_file(), "実体が出ない");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
     /// **頭に 0 の付いた番号が数に化けない**(実物 16 冊のうち 5 冊が
     /// これに当たった。2026-08-19 に測って見つけた)
