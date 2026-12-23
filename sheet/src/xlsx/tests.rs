@@ -6673,7 +6673,7 @@ mod kept_on_save {
     /// A cell without `s` has the first cell format (ECMA-376 18.3.1.4: `s` is 0 by default)
     #[test]
     fn a_cell_without_a_style_number_has_the_first_cell_format() {
-        let styles = format!(r#"{FONTS}"#).replace("<cellXfs count=\"1\"><xf numFmtId=\"0\"", "<cellXfs count=\"1\"><xf numFmtId=\"3\"");
+        let styles = FONTS.replace("<cellXfs count=\"1\"><xf numFmtId=\"0\"", "<cellXfs count=\"1\"><xf numFmtId=\"3\"");
         assert!(styles.contains(r#"numFmtId="3""#), "{styles}");
         let sheet = r#"<sheetData><row r="1"><c r="A1"><v>1234</v></c><c r="B1" s="0"><v>1</v></c></row></sheetData>"#;
         let src = one_sheet(sheet, &styles, &[]);
@@ -8133,6 +8133,12 @@ mod cached_value_tests {
         write_with(&book, Some(Cursor::new(&bytes)), Cursor::new(&mut saved)).unwrap();
         let (again, _) = read_with(Cursor::new(&saved), &ReadOptions::default()).unwrap();
         assert_eq!(values(&again), held);
+        // The text a formula gives stands in the cell, also the empty one (`t="str"`, 18.18.11)
+        let mut zip = zip::ZipArchive::new(Cursor::new(&saved)).unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut xml).unwrap();
+        assert_eq!(xml.matches("t=\"str\"").count(), 2, "{xml}");
+        assert!(xml.contains("<v> - </v>") && xml.contains("<v></v>") && !xml.contains("t=\"s\""), "{xml}");
     }
 
     /// `calcPr@fullCalcOnLoad` (18.2.2)

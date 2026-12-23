@@ -272,6 +272,11 @@ fn total_column_xml(text: Option<&str>) -> (String, String) {
 /// Text for a string of a cell or a comment. A character that XML 1.0 cannot hold is written as
 /// `_xHHHH_`, and a literal `_xHHHH_` as `_x005F_xHHHH_` (ECMA-376 22.9.2.19 ST_Xstring)
 pub(super) fn esc_xstring(s: &str) -> String {
+    esc(&escape_controls(s))
+}
+
+/// [`esc_xstring`] without the escapes of XML itself, for a writer that adds those
+fn escape_controls(s: &str) -> String {
     let mut plain = String::with_capacity(s.len());
     let b = s.as_bytes();
     let mut i = 0;
@@ -290,7 +295,7 @@ pub(super) fn esc_xstring(s: &str) -> String {
         }
         i = k + ch.len_utf8();
     }
-    esc(&plain)
+    plain
 }
 
 pub(super) fn esc(s: &str) -> String {
@@ -2449,6 +2454,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 let look = sh.phonetic_look.get(p);
                 let rich = rich_out(book, sh, p, c, t);
                 if ruby.is_none() && look.is_none() && rich.is_none() {
+                    if c.formula.is_some() {
+                        continue; // written in the cell itself (`t="str"`)
+                    }
                     if !idx_plain.contains_key(t.as_str()) {
                         idx_plain.insert(t.clone(), shared.len());
                         shared.push(t.clone());
@@ -3810,12 +3818,17 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                         }
                         let look = sh.phonetic_look.get(p);
                         let rich = rich_out(book, sh, p, c, t);
-                        let i = if ruby.is_none() && look.is_none() && rich.is_none() {
-                            idx_plain[t.as_str()]
+                        if ruby.is_none() && look.is_none() && rich.is_none() {
+                            if c.formula.is_some() {
+                                // The text a formula gives (ST_CellType `str`, ECMA-376 18.18.11)
+                                ("str", escape_controls(t))
+                            } else {
+                                ("s", idx_plain[t.as_str()].to_string())
+                            }
                         } else {
-                            idx[&(t.clone(), ruby, seg, look_key(look), rich.as_ref().map(|r| format!("{r:?}")))]
-                        };
-                        ("s", i.to_string())
+                            let i = idx[&(t.clone(), ruby, seg, look_key(look), rich.as_ref().map(|r| format!("{r:?}")))];
+                            ("s", i.to_string())
+                        }
                     }
                     Value::Number(n) => ("", n.to_string()),
                     // A moment with a zone keeps its formula (ZONED, TO_ZONE),
@@ -3868,7 +3881,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     w.write_event(Event::Text(BytesText::new(&book::xlfn::add(f)))).unwrap();
                     w.write_event(Event::End(BytesEnd::new("f"))).unwrap();
                 }
-                if !text.is_empty() {
+                // (an empty text is a value too, and without `v` the cell would have none)
+                if !text.is_empty() || ty == "str" {
                     w.write_event(Event::Start(BytesStart::new("v"))).unwrap();
                     w.write_event(Event::Text(BytesText::new(&text))).unwrap();
                     w.write_event(Event::End(BytesEnd::new("v"))).unwrap();
