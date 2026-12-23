@@ -10235,3 +10235,17 @@ OfficePress に移すもの:
 * ログインは、パスキーかメールのリンクで行います。パスワードは持ちません。
 * 店などで会員の印を見せるときは、会員証を Apple Wallet と Google Wallet のカードにして配ります。
 * 会員の一覧は、注文と同じく 1 人 1 ファイルの帳票にして、サーバーの git に入れます。
+
+== 決め: calc と writer の名前をやめて、シートと文書にする(2026-12-24 発注者)
+
+発注者の提案は「calc、writer という名前をやめませんか。sheet、document の方がいいのでは」です。アプリは 1 つになったので、別の製品のような名前は合わなくなりました。alpha.22 で変えます。alpha.21 には入れません。
+
+* 画面とマニュアルでは、calc を「シート」(英語は Sheet)、writer を「文書」(英語は Document)と書きます。
+* マニュアルの題名に、扱う形式を入れます。「シートの手引き(xlsx・ods・adoc)」と「文書の手引き(docx・odt・adoc・md)」です。
+* Python でファイルを読み書きする `officework.sheet` と `officework.doc` は変えません。説明の最初に、xlsx と docx を読み書きすることを書きます。
+* 開いているアプリを操作する `officework.calc` と `officework.writer` は、`officework.app.sheet` と `officework.app.doc` に移します。`sheet` と `doc` は、ファイルを読み書きする方の名前として使っているためです。
+* 前の `officework.calc` と `officework.writer` も、しばらくは動くように残します。書かれているマクロを壊さないためです。
+* `officework.app` は、今はアプリを起動する部品です(`aiseed-office` のコマンドが `officework.app:main` を使います)。中に部品を持てる形に変えても、起動のコマンドと、実行ファイルを探す処理が前と同じに動くことを確かめます。
+* ソースコードのフォルダー(`calc/` と `writer/`)の名前は変えません。利用者には見えず、`sheet` という crate がすでにあるためです。
+
+名前を xlsx と docx にする案も考えました。どちらの部品も ods、odt、adoc、md を開くので、名前が働きより狭くなります。xlsx と docx は、題名と説明に入れます。
