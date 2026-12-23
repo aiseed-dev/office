@@ -1504,6 +1504,7 @@ pub(crate) fn cond_kind_name(k: &book::CondKind) -> String {
     use book::CondKind;
     match k {
         CondKind::Cmp(op, v) => format!("{} {}", ui::t!("compare_value"), format_args!("{op:?} {v}")),
+        CondKind::Cell(op, f) => format!("{} {}", ui::t!("compare_value"), format_args!("{op:?} ={f}")),
         CondKind::Between(lo, hi, false) => ui::tf!("between", lo, hi).to_string(),
         CondKind::Between(lo, hi, true) => ui::tf!("outside", lo, hi).to_string(),
         CondKind::Text(t) => ui::tf!("contains", t).to_string(),

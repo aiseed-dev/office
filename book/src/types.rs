@@ -3246,6 +3246,10 @@ pub enum CondKind {
     /// ずらすのは**解くときだけ**で、持っている原文は書き換えない。
     /// 保存はいつも原文をそのまま返すので、評価が外れても**ファイルは減らない**。
     Formula(String),
+    /// A comparison with a value that is not a plain number (`cellIs` with `<formula>` such as
+    /// `"✔"` or `$C$5`, ECMA-376 18.3.1.10 and 18.3.1.43). The formula is the text of the
+    /// file, anchored at the top left of the range as in [`CondKind::Formula`]
+    Cell(CondOp, String),
     /// A data bar or a colour scale whose end points are not the lowest and highest value
     /// (and for a three colour scale the middle is not the 50th percentile): the rule the
     /// `cfvo` elements of the file describe (ECMA-376 18.3.1.11). The first part is the
@@ -3471,6 +3475,17 @@ pub enum CondOp {
 }
 
 impl CondOp {
+    /// The operator as a formula writes it
+    pub fn symbol(self) -> &'static str {
+        match self {
+            CondOp::Gt => ">",
+            CondOp::Lt => "<",
+            CondOp::Eq => "=",
+            CondOp::Ge => ">=",
+            CondOp::Le => "<=",
+            CondOp::Ne => "<>",
+        }
+    }
     pub fn as_xlsx(self) -> &'static str {
         match self {
             CondOp::Gt => "greaterThan",
@@ -3655,7 +3670,13 @@ impl CondRule {
                 }
                 aux.dups = seen.into_iter().filter(|(_, n)| *n >= 2).map(|(k, _)| k).collect();
             }
-            CondKind::Formula(f) => {
+            CondKind::Formula(_) | CondKind::Cell(..) => {
+                // A comparison is solved as the formula "top left cell <op> (operand)"
+                let f = &match &self.kind {
+                    CondKind::Formula(f) => f.clone(),
+                    CondKind::Cell(op, v) => format!("{}{}({v})", a.a1(), op.symbol()),
+                    _ => unreachable!(),
+                };
                 // 式は範囲の左上に錨がある。セルごとに左上からのずれだけ
                 // 相対参照をずらして解く($ で固定した側は動かない)
                 // 逆さまの範囲("B10:A1")でも引き算が回らないよう abs_diff で数える
@@ -3760,7 +3781,7 @@ impl CondRule {
                 }
             },
             // 数式で指定は aux() で解き終えている(ここに表が無いため)
-            CondKind::Formula(_) => aux.hit.contains(&p),
+            CondKind::Formula(_) | CondKind::Cell(..) => aux.hit.contains(&p),
             // バー/スケール/アイコンは「当たり外れ」ではなく物差し —
             // scalar() で 0〜1 を取り、描く側が形にする
             CondKind::Bar(_) | CondKind::Scale(..) | CondKind::Icons(_) | CondKind::Graded(..) => false,

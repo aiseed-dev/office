@@ -306,6 +306,10 @@ pub(crate) fn read_kind(k: &CondKind) -> (Cat, usize, String, String, Option<usi
             let i = match op { CondOp::Gt => 0, CondOp::Ge => 1, CondOp::Lt => 2, CondOp::Le => 3, CondOp::Eq => 4, CondOp::Ne => 5 };
             (Cat::Value, i, f(*v), String::new(), None, cols)
         }
+        CondKind::Cell(op, v) => {
+            let i = match op { CondOp::Gt => 0, CondOp::Ge => 1, CondOp::Lt => 2, CondOp::Le => 3, CondOp::Eq => 4, CondOp::Ne => 5 };
+            (Cat::Value, i, format!("={v}"), String::new(), None, cols)
+        }
         CondKind::Between(a, b, out) => (Cat::Value, if *out { 7 } else { 6 }, f(*a), f(*b), None, cols),
         CondKind::Text(t) => (Cat::Text, 0, t.clone(), String::new(), None, cols),
         CondKind::Dup(u) => (Cat::Dup, *u as usize, String::new(), String::new(), None, cols),

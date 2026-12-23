@@ -9,6 +9,7 @@ These changes are in the source and come out in the next version.
 * `.sheet.adoc`: defined names that are a constant, a formula, a structured reference or several areas are kept, as rows of `[.names]` whose range is `=formula`. Hidden names, macro names, names that show `#REF!`, names that read another workbook and the comment of a name are not written.
 * xlsx: an `&` in the address of a link or in a place of the workbook is read as `&` (it was read as `&amp;`, and saving wrote that).
 * `.sheet.adoc`: comments and their replies are kept, with the writer, the time and the resolved mark (a `[.comments]` table). Before, they were lost.
+* Conditional formats that compare a cell with a text or with another cell (`equal to "✔"`, `less than or equal to $C$5`) are read from xlsx, shown, and kept in `.sheet.adoc`. Before, they were not shown and were lost in `.sheet.adoc`.
 
 = aiseed office 0.1.0-alpha.20 and officework 0.19.0
 

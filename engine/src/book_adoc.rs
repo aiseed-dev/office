@@ -853,6 +853,23 @@ mod tests {
         assert_eq!(super::write(&back), src);
     }
 
+    /// A comparison with a text or a reference is `cmp <op> <formula>`
+    #[test]
+    fn a_comparison_with_a_formula_goes_through_the_text() {
+        let mut b = book::Book::new();
+        b.sheets[0].set(book::Pos::new(0, 0), book::Cell::input("x"));
+        for (op, v) in [(book::CondOp::Eq, "\"a | b c\""), (book::CondOp::Le, "$C$5")] {
+            b.sheets[0].cond.push(book::CondRule {
+                range: (book::Pos::new(0, 0), book::Pos::new(2, 0)),
+                kind: book::CondKind::Cell(op, v.into()),
+                look: book::CondLook { bold: Some(true), ..Default::default() },
+            });
+        }
+        let src = super::write(&b);
+        let (back, _) = super::parse(&src).unwrap();
+        assert_eq!(back.sheets[0].cond, b.sheets[0].cond, "{src}");
+    }
+
     #[test]
     fn the_old_escaped_form_reads_as_characters() {
         let src = "= 台帳\n\n.Sheet1\n|===\n|abcd*\\*ef** |b\n|===\n";

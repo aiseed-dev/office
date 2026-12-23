@@ -3979,6 +3979,12 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                         r#"<cfRule type="cellIs" dxfId="{dxf}" priority="{}" operator="{}"><formula>{v}</formula></cfRule>"#,
                         n + 1, op.as_xlsx()
                     ),
+                    CondKind::Cell(op, f) => format!(
+                        r#"<cfRule type="cellIs" dxfId="{dxf}" priority="{}" operator="{}"><formula>{}</formula></cfRule>"#,
+                        n + 1,
+                        op.as_xlsx(),
+                        book::xlfn::add(f).replace('&', "&amp;").replace('<', "&lt;")
+                    ),
                     CondKind::Between(lo, hi, out) => format!(
                         r#"<cfRule type="cellIs" dxfId="{dxf}" priority="{}" operator="{}"><formula>{lo}</formula><formula>{hi}</formula></cfRule>"#,
                         n + 1, if *out { "notBetween" } else { "between" }

@@ -240,7 +240,7 @@ fn strip_prefixes(b: &mut book::Book) {
             }
         }
         for r in &mut sh.cond {
-            if let book::CondKind::Formula(f) = &mut r.kind {
+            if let book::CondKind::Formula(f) | book::CondKind::Cell(_, f) = &mut r.kind {
                 *f = strip(f);
             }
         }

@@ -213,6 +213,7 @@ pub(crate) fn cond_value(k: &CondKind) -> (String, Vec<String>, Option<String>) 
     };
     match k {
         CondKind::Cmp(o, v) => ("cellIs".into(), vec![v.to_string()], Some(op(o))),
+        CondKind::Cell(o, f) => ("cellIs".into(), vec![f.clone()], Some(op(o))),
         CondKind::Between(a, b, outside) => (
             "cellIs".into(),
             vec![a.to_string(), b.to_string()],

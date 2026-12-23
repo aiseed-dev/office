@@ -2181,6 +2181,29 @@ mod cond_tests {
         );
     }
 
+    /// A `cellIs` rule whose operand is a text or a reference (ECMA-376 18.3.1.10, 18.3.1.43)
+    #[test]
+    fn a_cell_value_rule_with_a_formula_operand_round_trips() {
+        let mut b = Book::new();
+        let sh = &mut b.sheets[0];
+        let at = |a: &str| Pos::parse(a).unwrap();
+        for (a, v) in [("A1", "✔"), ("A2", "✖"), ("B1", "3"), ("B2", "9"), ("C1", "5")] {
+            sh.set(at(a), Cell::input(v));
+        }
+        let look = CondLook { bold: Some(true), ..Default::default() };
+        sh.cond.push(CondRule { range: (at("A1"), at("A2")), kind: CondKind::Cell(CondOp::Eq, "\"✔\"".into()), look: look.clone() });
+        sh.cond.push(CondRule { range: (at("B1"), at("B2")), kind: CondKind::Cell(CondOp::Le, "$C$1".into()), look });
+        let back = roundtrip(&b);
+        let sh = &back.sheets[0];
+        let kinds: Vec<_> = sh.cond.iter().map(|r| r.kind.clone()).collect();
+        assert_eq!(kinds, b.sheets[0].cond.iter().map(|r| r.kind.clone()).collect::<Vec<_>>());
+        for (rule, a1, want) in [(0, "A1", true), (0, "A2", false), (1, "B1", true), (1, "B2", false)] {
+            let r = &sh.cond[rule];
+            let p = at(a1);
+            assert_eq!(r.hits(p, &sh.value(p), &r.aux(sh)), want, "{a1}");
+        }
+    }
+
     #[test]
     fn a_formula_rule_shifts_relative_references_from_the_top_left() {
         // **ここが静かに狂う所。** 式は範囲の左上のことを書いたものとして
@@ -6624,11 +6647,11 @@ mod kept_on_save {
     #[test]
     fn a_rule_that_cannot_be_held_and_the_extension_of_an_icon_set_are_kept() {
         let x14 = r#"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main""#;
-        let sheet = format!(r#"{DATA}<conditionalFormatting sqref="A1:A3"><cfRule type="cellIs" priority="1" operator="equal"><formula>$B$1</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="B1:B3"><cfRule type="iconSet" priority="2"><iconSet iconSet="3Arrows"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet><extLst><ext uri="{{B025F937-C7B1-47D3-B67F-A62EFF666E3E}}" {x14}><x14:id>{{AAAAAAAA-0000-4000-8000-000000000001}}</x14:id></ext></extLst></cfRule></conditionalFormatting><extLst><ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" {x14}><x14:conditionalFormattings><x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="iconSet" priority="3" id="{{AAAAAAAA-0000-4000-8000-000000000001}}"><x14:iconSet iconSet="3Arrows" custom="1"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="percent"><xm:f>33</xm:f></x14:cfvo><x14:cfvo type="percent"><xm:f>67</xm:f></x14:cfvo><x14:cfIcon iconSet="3Flags" iconId="0"/><x14:cfIcon iconSet="3Arrows" iconId="1"/><x14:cfIcon iconSet="3Arrows" iconId="2"/></x14:iconSet></x14:cfRule><xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"#);
+        let sheet = format!(r#"{DATA}<conditionalFormatting sqref="A1:A3"><cfRule type="cellIs" priority="1" operator="between"><formula>$B$1</formula><formula>$C$1</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="B1:B3"><cfRule type="iconSet" priority="2"><iconSet iconSet="3Arrows"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet><extLst><ext uri="{{B025F937-C7B1-47D3-B67F-A62EFF666E3E}}" {x14}><x14:id>{{AAAAAAAA-0000-4000-8000-000000000001}}</x14:id></ext></extLst></cfRule></conditionalFormatting><extLst><ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" {x14}><x14:conditionalFormattings><x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="iconSet" priority="3" id="{{AAAAAAAA-0000-4000-8000-000000000001}}"><x14:iconSet iconSet="3Arrows" custom="1"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="percent"><xm:f>33</xm:f></x14:cfvo><x14:cfvo type="percent"><xm:f>67</xm:f></x14:cfvo><x14:cfIcon iconSet="3Flags" iconId="0"/><x14:cfIcon iconSet="3Arrows" iconId="1"/><x14:cfIcon iconSet="3Arrows" iconId="2"/></x14:iconSet></x14:cfRule><xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"#);
         let src = one_sheet(&sheet, FONTS, &[]);
         let (b, out) = save(&src);
         assert_eq!(b.sheets[0].cond.len(), 1, "the icon set is a rule of the model");
-        assert_eq!(b.sheets[0].cond_raw.len(), 1, "the rule of a cell reference is kept as written");
+        assert_eq!(b.sheets[0].cond_raw.len(), 1, "the rule between two cell references is kept as written");
         assert_eq!(b.sheets[0].cond_x14_raw.len(), 1);
         let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
         assert!(sh.contains("<formula>$B$1</formula>"), "{sh}");

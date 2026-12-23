@@ -4146,6 +4146,13 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                             (None, [lo, hi]) if tag == "notBetween" => {
                                 Some(CondKind::Between(*lo, *hi, true))
                             }
+                            // The operand is no plain number: a text or a reference
+                            (Some(op), []) => formula
+                                .split('\u{1f}')
+                                .next()
+                                .map(str::trim)
+                                .filter(|f| !f.is_empty())
+                                .map(|f| CondKind::Cell(op, f.to_string())),
                             _ => None,
                         }
                     };

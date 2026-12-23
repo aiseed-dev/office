@@ -137,6 +137,18 @@ pub(super) fn value_of(kind: &CondKind) -> Option<String> {
             };
             format!("{s}{}", n(*x))
         }
+        CondKind::Cell(op, f) => {
+            let s = match op {
+                CondOp::Gt => ">",
+                CondOp::Lt => "<",
+                CondOp::Eq => "=",
+                CondOp::Ge => ">=",
+                CondOp::Le => "<=",
+                CondOp::Ne => "!=",
+            };
+            let of = super::formula::to_of(f);
+            format!("{s}{}", of.strip_prefix("of:=").unwrap_or(&of))
+        }
         CondKind::Between(lo, hi, false) => format!("between({},{})", n(*lo), n(*hi)),
         CondKind::Between(lo, hi, true) => format!("not-between({},{})", n(*lo), n(*hi)),
         CondKind::Text(t) => format!("contains-text(\"{}\")", t.replace('"', "\"\"")),

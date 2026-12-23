@@ -460,6 +460,7 @@ fn col_index(s: &str) -> Option<u32> {
 fn cond_kind(k: &CondKind) -> String {
     match k {
         CondKind::Cmp(op, v) => format!("cmp {} {v}", cond_op(*op)),
+        CondKind::Cell(op, f) => format!("cmp {} {f}", cond_op(*op)),
         CondKind::Between(a, b, inside) => format!("between {a} {b} {inside}"),
         CondKind::Text(s) => format!("text {s}"),
         CondKind::Dup(b) => format!("dup {b}"),
@@ -496,7 +497,15 @@ fn read_cond_kind(s: &str) -> Option<CondKind> {
     let rest = it.next().unwrap_or("");
     let w: Vec<&str> = rest.split_whitespace().collect();
     Some(match head {
-        "cmp" => CondKind::Cmp(read_cond_op(w.first()?), w.get(1)?.parse().ok()?),
+        "cmp" => {
+            // A value that is no number is a formula (a text in quotes, a reference)
+            let (op, v) = rest.split_once(' ')?;
+            let v = v.trim();
+            match v.parse() {
+                Ok(x) => CondKind::Cmp(read_cond_op(op), x),
+                Err(_) => CondKind::Cell(read_cond_op(op), v.to_string()),
+            }
+        }
         "between" => CondKind::Between(
             w.first()?.parse().ok()?, w.get(1)?.parse().ok()?, on(w.get(2).copied().unwrap_or("true"))),
         "text" => CondKind::Text(rest.to_string()),

@@ -466,7 +466,7 @@ pub(crate) fn rewrite_sheet_formulas(s: &mut Sheet, go: &dyn Fn(&str) -> Option<
     }
     for r in s.cond.iter_mut() {
         match &mut r.kind {
-            CondKind::Formula(f) => {
+            CondKind::Formula(f) | CondKind::Cell(_, f) => {
                 if let Some(nf) = go(f) {
                     *f = nf;
                 }
