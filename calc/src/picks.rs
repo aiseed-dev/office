@@ -1174,8 +1174,8 @@ impl Calc {
                         ui::t!("nothing_salvaged_no_part").into();
                     return;
                 }
-                match sheet::xlsx::read(std::io::Cursor::new(s.bytes)) {
-                    Ok((mut book, _rep)) => {
+                match sheet::xlsx::read_damaged(std::io::Cursor::new(s.bytes)) {
+                    Ok((mut book, rep)) => {
                         crate::recalc_all(&mut book);
                         // **読めなかった部品を一件ずつ並べます。**
                         // 「修復しました」だけでは、どこに穴が空いたか分かりません
@@ -1201,7 +1201,14 @@ impl Calc {
                             s.lost.len()
                         )
                         .to_string();
-                        self.adopt_salvaged(path, book, notes, status);
+                        // Parts that are not in the zip, and parts that are cut off
+                        notes.extend(ui::damaged::part_lines(&rep.broken).into_iter().map(gpui::SharedString::from));
+                        let mut parts: Vec<String> = s.lost.iter().map(|(n, _)| n.clone()).chain(rep.broken).collect();
+                        if parts.is_empty() {
+                            // Only the directory of the zip was broken
+                            parts.push("zip".to_string());
+                        }
+                        self.adopt_salvaged(path, book, notes, status, parts);
                     }
                     Err(e) => {
                         self.status =

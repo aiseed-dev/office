@@ -19,6 +19,8 @@ pub use lang::{check, spell, Language, Target};
 pub(crate) static TRUST_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub mod appcmd;
+/// What is said of a damaged file
+pub mod damaged;
 /// リボンのタブの行(文章と表で1本)
 /// ファイルのページの項目(表で持つ。段8 の1)
 pub mod filemenu;

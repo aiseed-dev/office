@@ -3663,13 +3663,14 @@ mod recalc_tests {
                 this.status
             );
             // 拾い集めた旗が立ち、画面の帯に出続ける
-            assert!(this.salvaged, "旗が立たない");
+            assert!(this.damaged_now().is_some(), "旗が立たない");
             assert!(!this.notes.is_empty(), "帯に何も出ない");
 
             // **上書きは断る。**元の壊れたファイルは触らない
             let before = std::fs::read(&path).expect("読めない");
-            this.save(false, cx);
-            assert!(this.status.contains("上書きしません"), "{}", this.status);
+            // (`save` itself opens Save As, which a test cannot answer)
+            this.save_to(path.clone());
+            assert!(this.status.contains("上書き"), "{}", this.status);
             assert_eq!(std::fs::read(&path).expect("読めない"), before, "元のファイルを書き替えた");
 
             // **rpc の口も同じように断る。**画面だけ塞いでも意味がない。
@@ -3686,7 +3687,55 @@ mod recalc_tests {
             let another = dir.join("拾った.xlsx");
             this.save_to(another.clone());
             assert!(another.exists(), "保存できない: {}", this.status);
-            assert!(!this.salvaged, "保存しても旗が下りない");
+            assert!(this.damaged_now().is_none(), "保存しても旗が下りない");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A workbook whose sheet is cut off opens with what can be read, and no way of saving
+    /// writes over its file
+    #[gpui::test]
+    fn a_workbook_with_a_faulty_part_is_not_written_over(cx: &mut gpui::TestAppContext) {
+        use std::io::{Read, Write};
+        let mut b = book::Book::new();
+        for r in 1..=9 {
+            b.sheets[0].set(Pos::parse(&format!("A{r}")).unwrap(), book::Cell::input(&format!("{r}")));
+        }
+        let mut buf = std::io::Cursor::new(Vec::new());
+        sheet::xlsx::write(&b, &mut buf).unwrap();
+        let mut zin = zip::ZipArchive::new(std::io::Cursor::new(buf.into_inner())).unwrap();
+        let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+        for name in names {
+            let mut data = Vec::new();
+            zin.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
+            if name == "xl/worksheets/sheet1.xml" {
+                let x = String::from_utf8(data).unwrap();
+                data = x[..x.find("r=\"A7\"").unwrap()].as_bytes().to_vec();
+            }
+            out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            out.write_all(&data).unwrap();
+        }
+        let broken = out.finish().unwrap().into_inner();
+        let dir = std::env::temp_dir().join(format!("jo-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cut.xlsx");
+        std::fs::write(&path, &broken).unwrap();
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.open(path.clone());
+            assert_eq!(this.sheet().get(Pos::parse("A6").unwrap()).map(|c| c.value.display()), Some("6".to_string()), "{}", this.status);
+            assert_eq!(this.damaged_parts(), ["xl/worksheets/sheet1.xml"]);
+            assert!(this.msg_box.as_deref().is_some_and(|t| t.contains("sheet1.xml")));
+            this.dirty = true;
+            this.save_to(path.clone());
+            #[cfg(unix)]
+            assert!(ops::Host::save(this, path.clone()).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), broken, "the damaged file was written over");
+            let other = dir.join("saved.xlsx");
+            this.save_to(other.clone());
+            assert!(!this.dirty && this.damaged_now().is_none(), "{}", this.status);
+            assert!(sheet::xlsx::read(std::io::Cursor::new(std::fs::read(&other).unwrap())).is_ok());
         });
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -8954,7 +9003,7 @@ mod adoc_open_and_save {
             c.update(cx, |this, _| {
                 this.open(p.clone());
                 assert!(this.path.is_none(), "{stem}: an xls opens untitled");
-                assert!(!this.dirty && this.my_lock.is_none() && !this.salvaged);
+                assert!(!this.dirty && this.my_lock.is_none() && this.damaged_now().is_none());
                 assert!(!this.book.sheets.is_empty(), "{stem}: {}", this.status);
                 assert_eq!(this.book.sheets.len(), twin.sheets.len(), "{stem}");
                 // The cells of the first sheet read the same as the twin's

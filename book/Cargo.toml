@@ -13,6 +13,10 @@ chrono-tz = "0.10"
 iana-time-zone = "0.1"
 # Password hashes of sheet and workbook protection (ECMA-376 18.3.1.85)
 sha2 = "0.10"
+# Checking the XML parts of a docx or xlsx when it is read (book::package). The
+# same versions as ooxml and sheet use
+quick-xml = "0.36"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 # `=df(...)` computes its columns with polars (DESIGN "df is computed with
 # Rust polars", 2026-09-02). Optional so that lang and pyrun, and through them
 # face (built for Android and iOS), stay without it; they turn the default off.
@@ -24,6 +28,3 @@ polars = { version = "0.55", optional = true, default-features = false, features
 
 [features]
 default = ["polars"]
-
-[dev-dependencies]
-quick-xml = "0.36"  # 図形の SVG が本当に読める形かを試験で確かめる

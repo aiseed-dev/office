@@ -953,6 +953,7 @@ dependencies = [
  "polars",
  "quick-xml 0.36.2",
  "sha2 0.10.9",
+ "zip",
 ]
 
 [[package]]

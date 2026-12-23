@@ -133,6 +133,27 @@ d.save("報告書.pdf")                  # the extension decides: a PDF laid out
 `print_out` sends the same pages to a printer of the operating system (CUPS on Linux and macOS, the print spooler on Windows; no other program is needed): `wb.print_out()` for a workbook and `d.print_out()` for a document. `printer=None` is the system default printer; `print_out(printer="name", copies=2)` picks a printer and the number of copies. It raises with the message of the system when the job is refused.
 The sections below show what works with sheets (and how to run an existing openpyxl program without changing it), and then what works with documents.
 
+=== A damaged file
+
+A docx or xlsx can have a part that is not well-formed XML, for instance one that is cut off.
+Opening such a file raises `OSError`, and the message names the part.
+This is so for `doc.Document`, `doc.Doc.open`, `sheet.Book.open` and `sheet.load_workbook`.
+
+Pass `allow_damaged=True` to open what can be read.
+`damaged_parts` then lists the parts that could not be read in full.
+Saving over the damaged file raises an exception, so save under another name.
+
+[source,python]
+----
+from officework import doc, sheet
+d = doc.Document("報告.docx", allow_damaged=True)
+d.damaged_parts                 # ['word/document.xml']
+d.save("報告-recovered.docx")
+wb = sheet.load_workbook("台帳.xlsx", allow_damaged=True)
+----
+
+When a macro drives the running app, `calc.Book(path)` raises for such a file too, unless `allow_damaged=True` is passed.
+
 === The openpyxl vocabulary (officework.sheet)
 
 [source,python]

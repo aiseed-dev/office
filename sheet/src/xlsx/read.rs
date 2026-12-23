@@ -16,6 +16,13 @@ pub struct Report {
     pub unsupported: Vec<(String, usize)>,
     pub sheets: usize,
     pub cells: usize,
+    /// The parts that are not well-formed XML (`read_damaged` only; `read` refuses such a
+    /// file). The workbook holds what could be read of them
+    pub broken: Vec<String>,
+    /// The package the workbook was read from, when it is not the bytes given: faulty parts
+    /// mended, or UTF-16 parts converted (`book::package`). A save that carries parts over
+    /// from the original takes them from here
+    pub repaired: Option<Vec<u8>>,
 }
 impl Report {
     fn note(&mut self, n: &str) {

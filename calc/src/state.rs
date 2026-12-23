@@ -445,7 +445,7 @@ impl Calc {
             pw_pending: None,
             pw_recover: None,
             pw_first: None,
-            salvaged: false,
+            damaged: Vec::new(),
             save_hint: None,
             want_xlsx: false,
             shown_src: None,

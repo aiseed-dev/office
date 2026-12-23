@@ -26,6 +26,11 @@ use std::io::{Cursor, Read, Write};
 pub fn fill_template(template: &[u8], data: &book::Book) -> Result<(Vec<u8>, Vec<String>), String> {
     let mut zin = zip::ZipArchive::new(Cursor::new(template)).map_err(|e| e.to_string())?;
     crate::zipguard::zip_guard(&mut zin)?;
+    // A template with a faulty part gives a file with the same fault (`book::package`)
+    let broken = book::package::inspect(template).broken;
+    if !broken.is_empty() {
+        return Err(book::package::message(&broken));
+    }
     let answers = Data::new(data);
     let names: Vec<String> = zin.file_names().map(str::to_string).collect();
     let parts: Vec<String> = names

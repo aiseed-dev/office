@@ -856,6 +856,7 @@ impl Render for Calc {
             .shown_path()
             .and_then(|q| q.file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_else(|| ui::t!("untitled_workbook").into());
+        let title = if self.damaged_now().is_some() { ui::tf!("damaged_title", title).to_string() } else { title };
         // The title row is the shared one (ui::winbar); the shell draws the window buttons.
         let top = ui::winbar::title_row(
             &[("save", "save"), ("pdf", "print"), ("undo", "undo"), ("redo", "redo")],
@@ -5845,9 +5846,9 @@ impl Render for Calc {
         let notes = if self.notes.is_empty() { None } else {
             // 拾い集めたブックは**別の見出しと色**にします。読み飛ばしと
             // 拾い集めは重さが違います(2026-08-22。台帳「開いて修復」)
-            let (bg, edge, fg, heading) = if self.salvaged {
+            let (bg, edge, fg, heading) = if self.damaged_now().is_some() {
                 (0xFDECEA, 0xE9B0A8, 0x8A2A1B,
-                 ui::t!("workbook_pieced_together_damaged"))
+                 ui::t!("damaged_heading"))
             } else {
                 (0xFFF6E6, 0xE8D5A8, 0x8A4B00, ui::t!("skipped_version"))
             };

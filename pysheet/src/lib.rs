@@ -39,8 +39,38 @@ use sheet::xlsx;
 /// What `formats` and `copy_format` say for a book that has no folder yet
 const NO_FORMAT_FOLDER: &str = "the book has no folder: open a .sheet.adoc, or save the book as one first";
 
+/// What `open` keeps of a damaged file, or the error that refuses it. Without
+/// `allow_damaged` a file with faulty parts is not opened: what can be read of it is shorter
+/// than the file
+pub(crate) fn damaged_file(path: &str, broken: &[String], allow: bool) -> PyResult<Option<ops::Damaged>> {
+    if broken.is_empty() {
+        return Ok(None);
+    }
+    if !allow {
+        return Err(PyIOError::new_err(format!(
+            "{path}: {}。読める所だけを開くときは allow_damaged=True を渡します",
+            book::package::message(broken)
+        )));
+    }
+    Ok(Some(ops::Damaged { source: path.into(), parts: broken.to_vec(), original: None }))
+}
+
+/// Refuses to write the file a damaged document or workbook was read from
+pub(crate) fn refuse_damaged(damaged: &Option<ops::Damaged>, path: &str) -> PyResult<()> {
+    match damaged {
+        Some(d) if ops::guards(std::slice::from_ref(d), std::path::Path::new(path)) => Err(PyIOError::new_err(format!(
+            "{path}: 壊れた部品({})があるファイルから開いたので、上書きしません。別の名前で保存してください",
+            d.parts.join(", ")
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// ブックの中身。Book と Sheet が同じものを見るために1枚挟む。
 struct Inner {
+    /// The file the data was read from, when parts of it are faulty (`allow_damaged=True`).
+    /// It is never written over
+    damaged: Option<ops::Damaged>,
     book: book::Book,
     /// 開いた元のファイル。保存時に、こちらが作り直さない部品
     /// (図形・テーマ・印刷設定)を持ち越すために取っておく
@@ -289,7 +319,7 @@ impl PyBook {
     fn new(lang: Option<&str>) -> PyBook {
         kotoba(lang);
         PyBook {
-            inner: Arc::new(Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner { damaged: None,
                 book: book::Book::new(),
                 original: None,
                 unsupported: Vec::new(),
@@ -306,12 +336,13 @@ impl PyBook {
     // `time_zone` is an IANA name such as "Asia/Tokyo" for the workbook's
     // clock times; None = the zone this computer is set to.
     #[staticmethod]
-    #[pyo3(signature = (path, lang = None, platform = None, time_zone = None))]
+    #[pyo3(signature = (path, lang = None, platform = None, time_zone = None, allow_damaged = false))]
     fn open(
         path: &str,
         lang: Option<&str>,
         platform: Option<&str>,
         time_zone: Option<&str>,
+        allow_damaged: bool,
     ) -> PyResult<PyBook> {
         if let Some(z) = time_zone {
             if !book::tz::is_zone(z.trim()) {
@@ -349,7 +380,7 @@ impl PyBook {
             }
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), pending: Vec::new(), made_from: None, dir: Some(dir.to_path_buf()) })),
+                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), pending: Vec::new(), made_from: None, dir: Some(dir.to_path_buf()) })),
             });
         }
         let bytes = std::fs::read(path)
@@ -360,7 +391,7 @@ impl PyBook {
                 .map_err(|e| PyIOError::new_err(format!("{path}: ods として読めない: {e}")))?;
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
+                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
             });
         }
         // An .xls (Excel 97-2003) opens through the reader the app uses (sheet::xls). It keeps
@@ -370,20 +401,22 @@ impl PyBook {
                 .map_err(|e| PyIOError::new_err(format!("{path}: xls として読めない: {e}")))?;
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
+                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
             });
         }
         let opts = xlsx::ReadOptions { platform, date1904: None, time_zone: time_zone.map(str::to_string) };
-        let (mut book, rep) = xlsx::read_with(std::io::Cursor::new(&bytes), &opts)
+        let (mut book, rep) = xlsx::read_damaged_with(std::io::Cursor::new(&bytes), &opts)
             .map_err(|e| PyIOError::new_err(format!("{path}: xlsx として読めない: {e}")))?;
+        let damaged = damaged_file(path, &rep.broken, allow_damaged)?;
         recalc_all(&mut book);
         // Pivot tables kept in our own part by an earlier version become pivot tables of the
         // file at the next save, when their cells are still what they give
         pivot::attach_snapshots(&mut book, pivot::from_def);
         Ok(PyBook {
-            inner: Arc::new(Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner { damaged,
                 book,
-                original: Some(bytes),
+                // The parts carried over by a save come from what was read
+                original: Some(rep.repaired.unwrap_or(bytes)),
                 unsupported: rep.unsupported,
                 pending: Vec::new(), made_from: None, dir: None,
             })),
@@ -402,7 +435,7 @@ impl PyBook {
             .map_err(PyValueError::new_err)?;
         recalc_all(&mut book);
         Ok(PyBook {
-            inner: Arc::new(Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner { damaged: None,
                 book,
                 original: None,
                 unsupported: Vec::new(),
@@ -474,6 +507,13 @@ impl PyBook {
             .collect())
     }
 
+    /// The parts that could not be read in full (a damaged file opened with
+    /// `allow_damaged=True`); empty when the file was read whole
+    #[getter]
+    fn damaged_parts(&self) -> PyResult<Vec<String>> {
+        Ok(lock(&self.inner)?.damaged.as_ref().map(|d| d.parts.clone()).unwrap_or_default())
+    }
+
     /// 保存する。開いた元のファイルがあれば、こちらが作り直さない部品
     /// (図形・テーマ・印刷設定・文書情報)を原本から持ち越す。
     ///
@@ -482,6 +522,7 @@ impl PyBook {
     #[pyo3(signature = (path, dpi = None, attributes = None))]
     fn save(&self, py: Python<'_>, path: &str, dpi: Option<f32>, attributes: Option<Vec<(String, String)>>) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
+        refuse_damaged(&g.damaged, path)?;
         recalc_all(&mut g.book);
         if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("adoc")) {
             // The warning is raised after the lock is let go, so a warning handler

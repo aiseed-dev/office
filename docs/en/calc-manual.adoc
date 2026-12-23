@@ -568,6 +568,13 @@ That review is the only gate.
 60 seconds for a procedure, 30 for a cell function.
 Past that it is stopped and says so, so a runaway loop never ties up the app.
 
+== A damaged workbook
+
+When a part of an `.xlsx` cannot be read in full (its XML is cut off or broken), a message says which part it is.
+The workbook shows what could be read, and the title bar says that the file is damaged.
+The damaged file is never overwritten: Save opens Save As, with the name followed by "(recovered)".
+Check the values and formulas before you use the recovered workbook, because cells can be missing.
+
 == Shared folders and locking
 
 On open, the app checks `.~lock.filename#` in the same place LibreOffice does.

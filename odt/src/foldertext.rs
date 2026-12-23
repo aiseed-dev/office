@@ -15,7 +15,8 @@ pub fn extract_doc(p: &Path) -> Option<String> {
     let (doc, _) = if e == "doc" {
         ooxml::word97::read(std::io::Cursor::new(bytes)).ok()?
     } else {
-        ooxml::read(std::io::Cursor::new(bytes)).ok()?
+        // Search also finds text in what can be read of a damaged file; nothing is written
+        ooxml::read_damaged(std::io::Cursor::new(bytes)).ok()?
     };
     Some(doc.body_text())
 }
@@ -27,7 +28,7 @@ pub fn extract_sheet(p: &Path) -> Option<String> {
     let f = std::fs::File::open(p).ok()?;
     let f = std::io::BufReader::new(f);
     let book = match e.as_str() {
-        "xlsx" => sheet::xlsx::read(f).ok()?.0,
+        "xlsx" => sheet::xlsx::read_damaged(f).ok()?.0,
         "xls" => sheet::xls::read(f).ok()?.0,
         "ods" => sheet::ods::read(f).ok()?.0,
         _ => return crate::replace::text_of(p),

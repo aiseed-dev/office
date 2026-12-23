@@ -1440,13 +1440,20 @@ class Book:
     起こしたくないときは `xw.Book(launch=False)`。
     """
 
-    def __init__(self, path=None, launch=True):
+    def __init__(self, path=None, launch=True, allow_damaged=False):
         if launch:
             _launch(_相手(), path)      # 動いていれば何もしない
         if path is not None:
             info = _call("book_info")
             if info.get("path") != os.path.abspath(path):
                 _call("open", path=os.path.abspath(path))
+                info = _call("book_info")
+            # A file with a damaged part: the app shows what can be read and does not
+            # write over the file. The program has to say that it takes a part of it
+            if info.get("damaged") and not allow_damaged:
+                raise OSError(
+                    "{}: 壊れた部品があります: {}。読める所だけを使うときは allow_damaged=True を渡します".format(
+                        path, ", ".join(info["damaged"])))
         elif not launch:
             _call("new")
         else:

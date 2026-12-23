@@ -42,16 +42,47 @@ pub fn read<R: std::io::Read + std::io::Seek>(src: R) -> Result<(book::Book, Rep
 }
 
 /// [`read`] with [`ReadOptions`]
+///
+/// A file with a part that is not well-formed XML is refused, naming the part: what could be
+/// read of it is shorter than the file, and must not be taken for the whole.
+/// [`read_damaged_with`] reads such a file.
 pub fn read_with<R: std::io::Read + std::io::Seek>(
     src: R,
     opts: &ReadOptions,
 ) -> Result<(book::Book, Report), String> {
-    let mut src = src;
+    let (b, rep) = read_damaged_with(src, opts)?;
+    if !rep.broken.is_empty() {
+        return Err(book::package::message(&rep.broken));
+    }
+    Ok((b, rep))
+}
+
+/// Reads an xlsx, also one with faulty parts: [`Report::broken`] names them. The caller must
+/// say so, and must not write what was read over the file.
+pub fn read_damaged<R: std::io::Read + std::io::Seek>(src: R) -> Result<(book::Book, Report), String> {
+    read_damaged_with(src, &ReadOptions::default())
+}
+
+/// [`read_damaged`] with [`ReadOptions`]
+pub fn read_damaged_with<R: std::io::Read + std::io::Seek>(
+    mut src: R,
+    opts: &ReadOptions,
+) -> Result<(book::Book, Report), String> {
     let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut src, &mut bytes).map_err(|e| e.to_string())?;
-    let (mut b, rep) = read::read_with(std::io::Cursor::new(&bytes), opts)?;
-    strip_prefixes(&mut b);
-    mark_dynamic_arrays(&mut b, &bytes);
+    src.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    let checked = book::package::read_checked(&bytes, |bytes| {
+        let (mut b, rep) = read::read_with(std::io::Cursor::new(bytes), opts)?;
+        strip_prefixes(&mut b);
+        mark_dynamic_arrays(&mut b, bytes);
+        Ok((b, rep))
+    });
+    let (b, mut rep) = match checked.result {
+        Ok(r) => r,
+        Err(e) if checked.broken.is_empty() => return Err(e),
+        Err(_) => return Err(book::package::message(&checked.broken)),
+    };
+    rep.broken = checked.broken;
+    rep.repaired = checked.repaired;
     Ok((b, rep))
 }
 

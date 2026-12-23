@@ -6528,10 +6528,6 @@
   "kind": "msg"
  },
  {
-  "key": "workbook_salvaged_not_overwrite",
-  "kind": "msg"
- },
- {
   "key": "nothing_salvaged_no_part",
   "kind": "msg"
  },
@@ -6549,10 +6545,6 @@
  },
  {
   "key": "not_open_even_salvaged",
-  "kind": "msg"
- },
- {
-  "key": "workbook_pieced_together_damaged",
   "kind": "msg"
  },
  {
@@ -14245,6 +14237,70 @@
  },
  {
   "key": "pivot_months",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_open",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_no_overwrite",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_title",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_recovered_name",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_heading",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_status",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_body",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_styles",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_numbering",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_footnotes",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_endnotes",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_workbook",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_sheet",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_cell_text",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_drawings",
+  "kind": "msg"
+ },
+ {
+  "key": "damaged_part_other",
   "kind": "msg"
  }
 ]

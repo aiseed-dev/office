@@ -435,6 +435,9 @@ pub struct Writer {
     /// has no path; Save and Save As propose the same name with `.docx` in the same folder.
     /// Cleared when another file is opened and by New
     doc_hint: Option<std::path::PathBuf>,
+    /// The files read with faulty parts in this view (`damaged.rs`): Save asks for a name
+    /// for such a document, and none of these files is written over
+    damaged: Vec<ops::Damaged>,
     /// The file an untitled document was opened from (a .doc or a template). The title and the
     /// tab show its name while `path` is empty; it is never a place to save to.
     shown_src: Option<std::path::PathBuf>,
@@ -1960,6 +1963,7 @@ mod filepage;
 mod formatask;
 mod format_ui;
 mod msgbox;
+mod damaged;
 pub(crate) use msgbox::MsgYes;
 mod view;
 mod panels;

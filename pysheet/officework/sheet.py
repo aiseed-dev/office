@@ -2282,7 +2282,7 @@ def Workbook(lang=None):
     return Book(lang)
 
 
-def load_workbook(path, lang=None, **kw):
+def load_workbook(path, lang=None, allow_damaged=False, **kw):
     """ブックを開く。**openpyxl の `load_workbook()` と同じ名前**です。
 
     `data_only` などの引数は受けますが見ません — こちらは式も値も
@@ -2293,7 +2293,7 @@ def load_workbook(path, lang=None, **kw):
         if k not in ("data_only", "read_only", "keep_vba", "rich_text",
                      "keep_links", "data_only_"):
             raise TypeError("load_workbook に知らない引数: {!r}".format(k))
-    return Book.open(path, lang)
+    return Book.open(path, lang, allow_damaged=allow_damaged)
 
 
 def get_column_letter(n):
@@ -2316,6 +2316,12 @@ class Book(NoStrayAttributes):
 
     # 自分で持つ属性。ここに無い名前への代入は断ります
     _own = ("_b", "_path", "_missing", "_bessi")
+
+    @property
+    def damaged_parts(self):
+        """The parts that could not be read in full (a file opened with
+        ``allow_damaged=True``); empty when the file was read whole."""
+        return list(self._b.damaged_parts)
     _engine_attr = "_b"
 
     def __init__(self, lang=None):
@@ -2326,7 +2332,7 @@ class Book(NoStrayAttributes):
         self._path = None
 
     @staticmethod
-    def open(path, lang=None, platform=None, time_zone=None):
+    def open(path, lang=None, platform=None, time_zone=None, allow_damaged=False):
         # **pathlib.Path is accepted too** (the same as openpyxl, 2026-08-15).
         # The core takes only a string, so turn it into a path string here before
         # passing it on.
@@ -2334,9 +2340,13 @@ class Book(NoStrayAttributes):
         # It decides how column widths turn into lengths.
         # time_zone: an IANA name such as "Asia/Tokyo" for the workbook's
         # clock times. None means the zone this computer is set to.
+        # A file with a damaged part (XML that is not well formed) raises OSError.
+        # allow_damaged=True opens what can be read; `damaged_parts` then names the
+        # parts, and saving over the file raises.
         path = _os.fspath(path)
         b = Book.__new__(Book)
-        b._b = _engine.Book.open(path, lang, platform, time_zone)
+        b._b = _engine.Book.open(path, lang, platform, time_zone,
+                                 *([True] if allow_damaged else []))
         b._path = path
         return b
 

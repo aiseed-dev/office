@@ -90,10 +90,22 @@ impl Writer {
                 cx.notify();
             })
         };
-        // The question has Yes and No; No is the primary one (the default answer)
-        let buttons = div().flex().flex_row().gap(px(us * 8.0))
-            .child(button("msg-yes", ui::t!("yes"), false).on_mouse_down(gpui::MouseButton::Left, answer(true)))
-            .child(button("msg-no", ui::t!("no"), true).on_mouse_down(gpui::MouseButton::Left, answer(false)));
+        // The question has Yes and No; No is the primary one (the default answer). A window
+        // that only tells has OK
+        let buttons = if self.msg_yes.is_some() {
+            div().flex().flex_row().gap(px(us * 8.0))
+                .child(button("msg-yes", ui::t!("yes"), false).on_mouse_down(gpui::MouseButton::Left, answer(true)))
+                .child(button("msg-no", ui::t!("no"), true).on_mouse_down(gpui::MouseButton::Left, answer(false)))
+        } else {
+            div().flex().flex_row().child(button("msg-ok", ui::t!("ok"), true).on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this: &mut Writer, _: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.close_msg();
+                    cx.notify();
+                }),
+            ))
+        };
         // The sentences take the width that the icon leaves and wrap inside the window
         let mut lines = div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(us * 2.0)).text_size(px(us * 12.0)).text_color(c.text);
         for l in text.lines() {

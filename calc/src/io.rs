@@ -80,9 +80,31 @@ impl Calc {
     /// The name Save and Save As propose for a workbook read from an .xls: the same name
     /// with `.xlsx`, in the folder of the .xls
     pub(crate) fn save_proposal(&self) -> Option<(PathBuf, String)> {
+        if let Some(d) = self.damaged_now() {
+            return Some((d.source.parent()?.to_path_buf(), ui::damaged::recovered_name(&d.source, "xlsx")));
+        }
         let src = self.save_hint.as_ref().filter(|_| self.path.is_none())?;
         let stem = src.file_stem()?.to_string_lossy().to_string();
         Some((src.parent()?.to_path_buf(), format!("{stem}.xlsx")))
+    }
+
+    /// What was said on reading of the file on screen, when parts of it are faulty
+    pub(crate) fn damaged_now(&self) -> Option<&ops::Damaged> {
+        ops::damaged_at(&self.damaged, self.path.as_deref().or(self.shown_src.as_deref())).filter(|d| !d.parts.is_empty())
+    }
+
+    /// The parts of the workbook on screen that could not be read in full
+    pub(crate) fn damaged_parts(&self) -> Vec<String> {
+        self.damaged_now().map(|d| d.parts.clone()).unwrap_or_default()
+    }
+
+    /// Tells in a window which parts of the file are faulty and that it is not written over
+    pub(crate) fn say_damaged(&mut self, parts: &[String]) {
+        self.warn(ui::damaged::open_message(parts));
+        let lines = ui::damaged::part_lines(parts);
+        let mut notes: Vec<SharedString> = lines.into_iter().map(SharedString::from).collect();
+        notes.append(&mut self.notes);
+        self.notes = notes;
     }
 
     /// 自分のロックを外す(閉じる・別のファイルへ移るとき)。
@@ -190,7 +212,8 @@ impl Calc {
         self.encrypt_pw = None;
         // 読めなかったときに拾い直すので、中身は控えておきます
         let bytes2 = bytes.clone();
-        match sheet::xlsx::read_with(std::io::Cursor::new(bytes), &xlsx_read_options()) {
+        // A workbook with faulty parts opens with what can be read, and says so
+        match sheet::xlsx::read_damaged_with(std::io::Cursor::new(bytes), &xlsx_read_options()) {
             Ok((mut book, rep)) => {
                 crate::recalc_all(&mut book);
                 let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c, true)).collect();
@@ -200,7 +223,16 @@ impl Calc {
                     rep.cells,
                     p.file_name().unwrap_or_default().to_string_lossy()
                 );
-                self.adopt_book(p, book, notes, status);
+                ops::note_read(&mut self.damaged, &p, rep.broken.clone(), rep.repaired);
+                if rep.broken.is_empty() {
+                    self.adopt_book(p, book, notes, status);
+                } else {
+                    let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    self.adopt_book(p, book, notes, ui::tf!("damaged_status", name).to_string().into());
+                    // Only read: other people's work on the file need not wait
+                    self.release_lock();
+                    self.say_damaged(&rep.broken);
+                }
             }
             // **読めなかった。**「開けません」で終わらせず、拾う道と
             // 控えを並べます(2026-08-09 発注者確定「拾う。ただし必ず言い、
@@ -473,9 +505,11 @@ impl Calc {
         book: book::Book,
         notes: Vec<SharedString>,
         status: String,
+        parts: Vec<String>,
     ) {
+        // The original is a broken zip: nothing of it can be carried into a saved file
+        ops::note_read(&mut self.damaged, &p, parts, None);
         self.adopt_book(p, book, notes, status);
-        self.salvaged = true;
         // 拾った物は元のファイルの写しではありません。**錠は取りません** —
         // 読むだけなので、他の人の作業を止める理由がありません
         self.release_lock();
@@ -484,9 +518,6 @@ impl Calc {
     fn adopt_book(&mut self, p: PathBuf, book: book::Book, notes: Vec<SharedString>, status: String) {
         {
             {
-                // **旗はここで下ろします。** 別のブックを開いたら、拾い集めた
-                // ブックではありません(adopt_salvaged は後から立て直します)
-                self.salvaged = false;
                 self.repair_pend = None;
                 self.long_warned.clear();
                 self.long_check = false;
@@ -602,6 +633,13 @@ impl Calc {
                 self.dirty = true;
                 self.sync_input();
                 self.status = ui::t!("opened_copy_untitled_saving").into();
+                if let Some(d) = ops::recover_damaged(q) {
+                    let parts = d.parts.clone();
+                    if ops::damaged_at(&self.damaged, Some(&d.source)).is_none() {
+                        self.damaged.push(d);
+                    }
+                    self.say_damaged(&parts);
+                }
             }
             Err(e) => self.status = ui::tf!("cant_read_copy", e).into(),
         }
@@ -609,6 +647,11 @@ impl Calc {
 
     /// 原本の中身(暗号化されていれば解いた平文)。部品の持ち越しに使う
     pub(crate) fn original_plain(&self) -> Option<Vec<u8>> {
+        // A damaged workbook carries parts over from what was read, not from the faulty file
+        let source = self.path.as_deref().or(self.template_src.as_deref());
+        if let Some(d) = ops::damaged_at(&self.damaged, source) {
+            return d.original.clone();
+        }
         let bytes = std::fs::read(self.path.as_ref().or(self.template_src.as_ref())?).ok()?;
         if ooxml::crypt::is_encrypted(&bytes) {
             let pw = self.encrypt_pw.as_ref()?;
@@ -737,6 +780,7 @@ impl Calc {
         self.freeze_into_book();
         let book = self.book_with_typed_shape();
         let orig = self.path.clone();
+        let damaged = self.damaged_now().map(|d| ops::Damaged { original: None, ..d.clone() });
         // Read at each write: a password added or removed while editing changes the
         // next copy
         let pw = self.encrypt_pw.clone();
@@ -744,6 +788,7 @@ impl Calc {
             // The key derivation (100,000 rounds) runs here, off the UI thread
             let bytes = Self::recover_bytes(&book, pw.as_deref())?;
             ops::write_private(&dst, &bytes).ok()?;
+            ops::note_recover_damaged(&dst, damaged.as_ref());
 
             // Note the original path (so that a recovery can say which file the copy is of)
             if let Some(o) = &orig {
@@ -1590,18 +1635,13 @@ impl Calc {
         if was_typing {
             self.sync_input();
         }
-        // **拾い集めたブックで元のファイルを上書きしません**(2026-08-09
-        // 発注者確定)。いちばん怖い事故は、穴が空いたのに気づかないまま
-        // 元の壊れたファイルを上書きすることです。そうなるともう戻せません。
-        // 名前を付けて保存はできます — そちらは別のファイルです
-        if self.salvaged {
-            self.status = ui::t!(
-                "workbook_salvaged_not_overwrite"
-            )
-            .into();
-            return;
+        // **A damaged workbook is not written over its file** (2026-08-09 for a salvaged one):
+        // what could not be read would be lost. Save asks for a name, as Save As does
+        let held = self.path.clone().filter(|p| ops::guards(&self.damaged, p));
+        if held.is_some() {
+            self.status = ui::t!("damaged_no_overwrite").into();
         }
-        if let Some(p) = self.path.clone() {
+        if let Some(p) = self.path.clone().filter(|_| held.is_none()) {
             if self.locked_by.is_some() {
                 // 先客の作業を後勝ちで潰さない。別の名前でなら保存できる
                 self.status = ui::tf!("open_no_overwrite_use", self.locked_by.as_deref().unwrap_or("誰か"))
@@ -1662,6 +1702,14 @@ impl Calc {
             self.status = ui::t!("ods_cannot_save_yet").into();
             return;
         }
+        // Every way of writing a workbook ends here (Save As, the socket, a program that
+        // holds the view): the file a damaged workbook was read from stays as it is
+        if ops::guards(&self.damaged, &p) {
+            self.status = ui::t!("damaged_no_overwrite").into();
+            self.warn(ui::t!("damaged_no_overwrite"));
+            return;
+        }
+        let was_damaged = self.damaged_now().is_some();
         // Save As and the other ways that name the file come here without the commit of Save
         self.settle_shape_text();
         // 画面の固定枠をモデルへ。**書く前に必ず** — これが無いと、
@@ -1677,9 +1725,9 @@ impl Calc {
                 e.eq_ignore_ascii_case("adoc") || e.eq_ignore_ascii_case("ods") || e.eq_ignore_ascii_case("ots")
             })
         });
-        // **拾い集めたブックでは原本を渡しません。** 原本は壊れた zip なので、
-        // そこから部品を持ち越そうとすると保存ごと落ちます(2026-08-22)
-        let original: Option<std::io::Cursor<Vec<u8>>> = if was_text || self.salvaged {
+        // For a damaged file `original_plain` gives what was read of it, or nothing when
+        // the zip itself was broken (2026-08-22)
+        let original: Option<std::io::Cursor<Vec<u8>>> = if was_text {
             None
         } else {
             self.original_plain().map(std::io::Cursor::new)
@@ -1754,10 +1802,8 @@ impl Calc {
         drop(target);
         match saved {
             Ok(_) => {
-                // **書けたら旗を下ろします。** 新しいファイルは穴あきの
-                // 元ファイルではないので、これ以降は上書きできます
-                if self.salvaged {
-                    self.salvaged = false;
+                // The new file holds what is on screen: the notes of the damaged one go
+                if was_damaged {
                     self.notes.clear();
                 }
                 // 文に差し込む添え書きも画面の文言 — 訳さないと日本語だけ残る

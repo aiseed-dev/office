@@ -558,7 +558,7 @@ class RGBColor(_hon_rgb):
         return "RGBColor(0x{:02x}, 0x{:02x}, 0x{:02x})".format(*self)
 
 
-def Document(path=None, lang=None):
+def Document(path=None, lang=None, allow_damaged=False):
     """空の文書を作る、または開く。**本家の `docx.Document` と同じ名前**です。
 
         from officework import doc
@@ -568,7 +568,7 @@ def Document(path=None, lang=None):
     中身は [`Doc`] と同じです。本家の見本をそのまま持ってくるための
     別名です(2026-09-01。見本が `docx.Document()` で書いてありました)。
     """
-    return Doc(path, lang)
+    return Doc(path, lang, allow_damaged=allow_damaged)
 
 
 class InlineShape:
@@ -1867,7 +1867,7 @@ class Doc(NoStrayAttributes):
     _own = ("_d", "_path", "_missing", "_bessi", "_chg_gen")
     _engine_attr = "_d"
 
-    def __init__(self, path=None, lang=None, images=None):
+    def __init__(self, path=None, lang=None, images=None, allow_damaged=False):
         """`Doc()` makes an empty document, `Doc("報告.docx")` opens one.
 
         This is the same shape as python-docx's `Document(path)`. Before, there
@@ -1885,16 +1885,20 @@ class Doc(NoStrayAttributes):
         ``"web"`` also fetches ``http://`` and ``https://`` pictures (Python waits
         for them; at most 60 seconds for all of them). Only ordinary files up to
         256 MB are read. Another word raises ``ValueError``.
+
+        A docx with a damaged part (XML that is not well formed) raises ``OSError``.
+        ``allow_damaged=True`` opens what can be read; ``damaged_parts`` then names the
+        parts, and saving over the file raises.
         """
         if path is not None:
-            self._d = _doc.Doc.open(str(path), lang, images)
+            self._d = _doc.Doc.open(str(path), lang, images, *([True] if allow_damaged else []))
         else:
             self._d = _doc.Doc(lang)
         # 開いた元の名前。`to_pdf()` を引数なしで呼ぶときに使います
         self._path = str(path) if path is not None else None
 
     @staticmethod
-    def open(path, lang=None, images=None):
+    def open(path, lang=None, images=None, allow_damaged=False):
         # ``images`` is passed on as it is: see ``Doc.__init__``
         # **pathlib.Path is accepted too** (the same as python-docx, 2026-08-15).
         # The core takes only a string, so turn it into a path string here before
@@ -1902,7 +1906,7 @@ class Doc(NoStrayAttributes):
         # on only one of the two is the most confusing result.
         d = Doc.__new__(Doc)
         d._path = _os.fspath(path)
-        d._d = _doc.Doc.open(d._path, lang, images)
+        d._d = _doc.Doc.open(d._path, lang, images, *([True] if allow_damaged else []))
         return d
 
     def add_shape(self, kind, x, y, width, height, **kw):
@@ -2226,6 +2230,12 @@ class Doc(NoStrayAttributes):
     @property
     def unsupported(self):
         return self._d.unsupported
+
+    @property
+    def damaged_parts(self):
+        """The parts that could not be read in full (a docx opened with
+        ``allow_damaged=True``); empty when the file was read whole."""
+        return list(self._d.damaged_parts)
 
     @property
     def paragraphs(self):

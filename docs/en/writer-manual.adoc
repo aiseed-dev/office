@@ -629,6 +629,12 @@ The values of a Word or Excel file come from data: write the data in an `.adoc` 
 
 A file that would use up the memory of the machine is not opened. A `.docx`, `.xlsx`, `.odt` or `.ods` whose parts expand to more than 1 GiB in total is refused with a message. So is an `.odt` whose XML elements nest deeper than 256 levels, and a password-protected Word or Excel file that asks for more than 10,000,000 rounds of hashing (Word and Excel write 100,000).
 
+=== A damaged file
+
+When a part of a `.docx` cannot be read in full (its XML is cut off or broken), a message says which part it is.
+The document shows what could be read, with its formatting, and the title bar says that the file is damaged.
+The damaged file is never overwritten: Save opens Save As, with the name followed by "(recovered)".
+
 === Several documents in one file
 
 One `.adoc` can hold several documents — for keeping together the invoice drafts you send out at the same time.

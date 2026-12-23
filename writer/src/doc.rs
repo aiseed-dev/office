@@ -284,6 +284,7 @@ impl Writer {
             odt_source: false,
             new_md: false,
             doc_hint: None,
+            damaged: Vec::new(),
             shown_src: None,
             style_new: None,
             style_ed: Editor::new(""),
@@ -1985,6 +1986,11 @@ impl Writer {
         if self.path.as_ref().is_some_and(|p| is_odt(p)) {
             return None;
         }
+        // A damaged docx carries parts over from what was read, not from the faulty file
+        let source = self.path.as_deref().or(self.template_src.as_deref());
+        if let Some(d) = ops::damaged_at(&self.damaged, source) {
+            return d.original.clone();
+        }
         let bytes = std::fs::read(self.path.as_ref().or(self.template_src.as_ref())?).ok()?;
         if ooxml::crypt::is_encrypted(&bytes) {
             let pw = self.encrypt_pw.as_ref()?;
@@ -2633,11 +2639,20 @@ impl Writer {
             self.status = ui::t!("document_encrypted_type_password").into();
             return;
         }
+        let copy = p.clone();
         self.open(p);
         // The copy is not taken for the original: no path
         self.path = None;
         self.dirty = true;
         self.status = ui::tf!("opened_backup_original_check", name).into();
+        // The copy of a damaged document goes on guarding the original
+        if let Some(d) = ops::recover_damaged(&copy) {
+            let parts = d.parts.clone();
+            if ops::damaged_at(&self.damaged, Some(&d.source)).is_none() {
+                self.damaged.push(d);
+            }
+            self.say_damaged(&parts);
+        }
     }
 
     /// The part of `open_recover` after the text of the copy is in hand. With `pw` the
@@ -5183,10 +5198,12 @@ impl Writer {
         // Read at each write: a password added or removed while editing changes the
         // next copy
         let pw = self.encrypt_pw.clone();
+        let damaged = self.damaged_now().map(|d| ops::Damaged { original: None, ..d.clone() });
         let task = cx.background_executor().spawn(async move {
             // The key derivation (100,000 rounds) runs here, off the UI thread
             let bytes = Self::recover_bytes(text, pw.as_deref())?;
             ops::write_private(&dst, &bytes).ok()?;
+            ops::note_recover_damaged(&dst, damaged.as_ref());
             ops::note_recover_origin(&dst, orig.as_deref());
             Some(())
         });
@@ -5219,7 +5236,8 @@ impl Writer {
     }
 
     pub(crate) fn open_plain(&mut self, p: PathBuf, bytes: Vec<u8>) {
-        self.open_read(p, ooxml::read(std::io::Cursor::new(bytes)), false);
+        // A docx with faulty parts opens with what can be read, and says so
+        self.open_read(p, ooxml::read_damaged(std::io::Cursor::new(bytes)), false);
     }
 
     /// Open a `.doc` (Word 97-2003). The text of a file that is not a compound file is read
@@ -5229,7 +5247,7 @@ impl Writer {
         let read = if ooxml::word97::is_cfb(&bytes) {
             ooxml::word97::read(std::io::Cursor::new(bytes))
         } else {
-            ooxml::read(std::io::Cursor::new(bytes))
+            ooxml::read_damaged(std::io::Cursor::new(bytes))
         };
         self.open_read(p, read, true);
     }
@@ -5237,6 +5255,9 @@ impl Writer {
     /// The name Save and Save As propose for a document read from a .doc: the same name with
     /// `.docx`, in the folder of the .doc
     pub(crate) fn save_proposal(&self) -> Option<(PathBuf, String)> {
+        if let Some(d) = self.damaged_now() {
+            return Some((d.source.parent()?.to_path_buf(), ui::damaged::recovered_name(&d.source, "docx")));
+        }
         let src = self.doc_hint.as_ref().filter(|_| self.path.is_none())?;
         let stem = src.file_stem()?.to_string_lossy().to_string();
         Some((src.parent()?.to_path_buf(), format!("{stem}.docx")))
@@ -5337,6 +5358,12 @@ impl Writer {
                     .into();
                 }
                 Self::note_recent(&p);
+                let (parts, repaired) = (rep.broken.clone(), rep.repaired.clone());
+                if !parts.is_empty() {
+                    // Only read: other people's work on the file need not wait
+                    self.release_lock();
+                }
+                self.note_damaged(&p, parts, repaired);
                 if legacy {
                     self.path = None;
                     self.shown_src = Some(p.clone());
@@ -5354,7 +5381,13 @@ impl Writer {
     /// メインスレッドで開くと画面ごと固まる。calc と同じ作法)。
     /// `then_quit` なら保存が済んだときだけ終了する — 書きかけを黙って捨てない。
     pub(crate) fn save(&mut self, then_quit: bool, cx: &mut Context<Self>) {
-        if let Some(p) = self.path.clone() {
+        // **A damaged document is not written over its file**: Save asks for a name, as Save
+        // As does
+        let held = self.path.as_ref().is_some_and(|p| ops::guards(&self.damaged, p));
+        if held {
+            self.status = ui::t!("damaged_no_overwrite").into();
+        }
+        if let Some(p) = self.path.clone().filter(|_| !held) {
             if self.locked_by.is_none() {
                 self.save_to(p);
                 if then_quit && !self.dirty {
@@ -5568,6 +5601,11 @@ impl Writer {
     }
 
     pub(crate) fn save_to_now(&mut self, p: PathBuf) {
+        // Every way of writing a document ends here (Save As, the socket, a program that
+        // holds the view): the file a damaged document was read from stays as it is
+        if self.refuses_overwrite(&p) {
+            return;
+        }
         // A docx or workbook shown only is not written back (Ctrl+S and the
         // socket come here without the ribbon's check)
         if self.view_only {

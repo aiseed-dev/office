@@ -371,6 +371,10 @@ pub fn patch_zip(
     if changed.is_empty() {
         return Ok(Patched::default());
     }
+    // A file with a faulty part is not written over (`book::package`)
+    if !book::package::inspect(bytes).broken.is_empty() {
+        return Err(Skip::Unreadable);
+    }
     let mut out = Cursor::new(Vec::new());
     {
         let mut zout = zip::ZipWriter::new(&mut out);

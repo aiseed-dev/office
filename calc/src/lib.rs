@@ -639,11 +639,10 @@ pub struct Calc {
     /// 打ち間違えたパスワードで包むと、**そのファイルは誰にも開けません** —
     /// 元に戻す手がないので、ここだけは2回聞きます
     pw_first: Option<String>,
-    /// **このブックは壊れたファイルから拾い集めたもの**(開いて修復。
-    /// 2026-08-22)。立っている間は**上書き保存を断ります** — いちばん怖い
-    /// 事故は、穴あきに気づかず元の壊れたファイルを上書きすることです。
-    /// 名前を付けて保存はできます(そちらは新しいファイルなので)
-    salvaged: bool,
+    /// The files read with faulty parts in this view (a damaged workbook, or one pieced
+    /// together from a broken zip). Save asks for a name for such a workbook, and none of
+    /// these files is written over ([`Self::save_to`])
+    damaged: Vec<ops::Damaged>,
     /// The .xls file this workbook was read from. An .xls is never written, so the workbook
     /// has no path; Save and Save As propose the same name with `.xlsx` in the same folder.
     /// Cleared by `set_path`

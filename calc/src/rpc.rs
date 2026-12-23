@@ -97,6 +97,9 @@ impl Host for Calc {
     fn dirty(&self) -> bool {
         self.dirty
     }
+    fn damaged(&self) -> Vec<String> {
+        self.damaged_parts()
+    }
     fn mark_dirty(&mut self) {
         self.dirty = true;
     }
@@ -267,11 +270,8 @@ impl Host for Calc {
         // **拾い集めたブックで元のファイルを上書きしない**(2026-08-22)。
         // 画面の「保存」だけを塞いでも、こちらの口が空いていたら同じ事故が
         // 起きます。別の名前でなら書けます
-        if self.salvaged && self.path.as_deref() == Some(p.as_path()) {
-            return Err(ui::t!(
-                "workbook_salvaged_not_overwrite"
-            )
-            .to_string());
+        if ops::guards(&self.damaged, &p) {
+            return Err(ui::t!("damaged_no_overwrite").to_string());
         }
         self.save_to(p);
         Ok(())

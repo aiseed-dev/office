@@ -139,6 +139,27 @@ d.save("報告書.pdf")                  # 拡張子で決まります。Word �
 `print_out` は、同じページを OS のプリンターに送ります(Linux と macOS は CUPS、Windows は Windows の印刷機能を使います。ほかのプログラムは要りません)。ブックは `wb.print_out()`、文書は `d.print_out()` です。`printer=None` は OS の既定のプリンターです。`print_out(printer="名前", copies=2)` でプリンターと部数を選びます。断られたときは、OS のメッセージで例外を出します。
 次の項からは、表で動く書き方(いまある openpyxl のプログラムを変えずに動かす方法を含みます)と、文書で動く書き方を示します。
 
+=== 壊れたファイル
+
+docx や xlsx の中の部品が、XML として読めないことがあります。途中で切れている場合などです。
+このようなファイルを開くと `OSError` が出ます。メッセージに部品の名前が入ります。
+`doc.Document`、`doc.Doc.open`、`sheet.Book.open`、`sheet.load_workbook` で同じです。
+
+`allow_damaged=True` を渡すと、読める所を開きます。
+全部を読めなかった部品は `damaged_parts` で分かります。
+壊れたファイルへの上書き保存は例外になります。別の名前で保存します。
+
+[source,python]
+----
+from officework import doc, sheet
+d = doc.Document("報告.docx", allow_damaged=True)
+d.damaged_parts                 # ['word/document.xml']
+d.save("報告(回復).docx")
+wb = sheet.load_workbook("台帳.xlsx", allow_damaged=True)
+----
+
+マクロで起動中のアプリを操作する場合も同じです。`calc.Book(path)` は、`allow_damaged=True` を渡さないと例外になります。
+
 === openpyxl の書き方(officework.sheet)
 
 [source,python]

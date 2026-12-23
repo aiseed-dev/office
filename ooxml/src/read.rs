@@ -18,6 +18,13 @@ pub struct Report {
     /// 段落数・ラン数
     pub paragraphs: usize,
     pub runs: usize,
+    /// The parts that are not well-formed XML ([`read_damaged`] only; [`read`] refuses such a
+    /// file). The document holds what could be read of them
+    pub broken: Vec<String>,
+    /// The package the document was read from, when it is not the bytes given: faulty parts
+    /// mended, or UTF-16 parts converted (`book::package`). A save that carries parts over
+    /// from the original takes them from here
+    pub repaired: Option<Vec<u8>>,
 }
 
 impl Report {
@@ -380,7 +387,35 @@ fn float_pos_of(e: &BytesStart) -> typeset::FloatPos {
 }
 
 /// docx を読む。返るのは文書と、読めなかったものの帳簿。
+///
+/// A file with a part that is not well-formed XML is refused, naming the part: what could be
+/// read of it is shorter than the file, and must not be taken for the whole. [`read_damaged`]
+/// reads such a file.
 pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
+    let (doc, rep) = read_damaged(src)?;
+    if !rep.broken.is_empty() {
+        return Err(book::package::message(&rep.broken));
+    }
+    Ok((doc, rep))
+}
+
+/// Reads a docx, also one with faulty parts: [`Report::broken`] names them. The caller must
+/// say so, and must not write what was read over the file.
+pub fn read_damaged<R: Read + Seek>(mut src: R) -> Result<(Document, Report), String> {
+    let mut bytes = Vec::new();
+    src.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    let checked = book::package::read_checked(&bytes, |b| read_parts(std::io::Cursor::new(b)));
+    let (doc, mut rep) = match checked.result {
+        Ok(r) => r,
+        Err(e) if checked.broken.is_empty() => return Err(e),
+        Err(_) => return Err(book::package::message(&checked.broken)),
+    };
+    rep.broken = checked.broken;
+    rep.repaired = checked.repaired;
+    Ok((doc, rep))
+}
+
+fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     super::revision::reset_authors();
     let mut zip = zip::ZipArchive::new(src).map_err(|e| format!("zipを開けません: {e}"))?;
     // A file that expands past the limit is refused before any part is read

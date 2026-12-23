@@ -22,6 +22,8 @@ use std::path::{Path, PathBuf};
 
 /// 文書の中の表で、セル関数を使う(DESIGN「エンジンの統一」3段目)
 /// 上書きの前の控え(バージョン履歴)。writer と calc で1本
+mod damaged;
+pub use damaged::{damaged_at, guards, note_read, note_recover_damaged, recover_damaged, Damaged};
 pub mod history;
 pub mod table;
 
@@ -357,6 +359,10 @@ pub trait Host {
     fn dirty(&self) -> bool {
         false
     }
+    /// The parts of the open file that could not be read in full (a damaged file)
+    fn damaged(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// データを変えた印
     fn mark_dirty(&mut self) {}
     /// undo の節目を(要るなら)置く。手続きの最中は置かない、はアプリの判断
@@ -452,6 +458,10 @@ pub trait Host {
 
 // ---- 9命令 --------------------------------------------------------------
 
+fn damaged_json(parts: &[String]) -> String {
+    J::A(parts.iter().map(|p| J::S(p.clone())).collect()).to_json()
+}
+
 /// 1要求を捌く。答えは JSON 1行。
 pub fn handle(h: &mut impl Host, line: &str) -> String {
     let Some(o) = Jobj::parse(line) else {
@@ -470,14 +480,15 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
         "book_info" => {
             let sheets = J::A(h.book().sheets.iter().map(|s| J::S(s.name.clone())).collect());
             format!(
-                "{{\"ok\":true,\"path\":{},\"sheets\":{},\"active\":{},\"read_only_rec\":{}}}",
+                "{{\"ok\":true,\"path\":{},\"sheets\":{},\"active\":{},\"read_only_rec\":{},\"damaged\":{}}}",
                 match h.path() {
                     Some(p) => J::S(p.display().to_string()).to_json(),
                     None => "null".into(),
                 },
                 sheets.to_json(),
                 h.active(),
-                h.book().read_only_rec
+                h.book().read_only_rec,
+                damaged_json(&h.damaged())
             )
         }
         // 新しいブック(未保存の変更があれば断る — 黙って捨てない)
@@ -499,7 +510,9 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
                 return err("calc に未保存の変更があります(保存するか、捨ててから)");
             }
             match h.open(std::path::Path::new(&p)) {
-                Ok(()) => "{\"ok\":true}".into(),
+                // A damaged file opens with what can be read: the caller is told which parts
+                Ok(()) if h.damaged().is_empty() => "{\"ok\":true}".into(),
+                Ok(()) => format!("{{\"ok\":true,\"damaged\":{}}}", damaged_json(&h.damaged())),
                 Err(e) => err(&e),
             }
         }
@@ -2318,6 +2331,7 @@ pub fn drop_recover(orig: Option<&std::path::Path>, ext: &str, untitled: &str) {
     let p = recover_path_for(orig, ext, untitled);
     let _ = std::fs::remove_file(&p);
     let _ = std::fs::remove_file(p.with_extension("path"));
+    let _ = std::fs::remove_file(p.with_extension("damaged"));
 }
 
 /// 起動のときに残っている控え(前回落ちた跡)。`(見える名前, 控えの道)`。

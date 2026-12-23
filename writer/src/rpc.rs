@@ -90,6 +90,9 @@ impl Writer {
         } else if id == "msg-yes" || id == "msg-no" {
             self.answer_msg(id == "msg-yes");
             cx.notify();
+        } else if id == "msg-ok" {
+            self.close_msg();
+            cx.notify();
         } else if id == ui::notice::TRUST_ID {
             self.trust_open_folder(cx)
         } else if id == ui::notice::CLOSE_ID {
@@ -217,7 +220,10 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 if (id == "msg-yes" || id == "msg-no") && w.msg_yes.is_none() {
                     return ops::err("no question is open");
                 }
-                if !aru && id != "escape" && id != "msg-yes" && id != "msg-no" {
+                if id == "msg-ok" && w.msg_box.is_none() {
+                    return ops::err("no window is open");
+                }
+                if !aru && id != "escape" && id != "msg-yes" && id != "msg-no" && id != "msg-ok" {
                     return ops::err(&format!("no such ready button on the document: {id}"));
                 }
                 w.press = Some(id);
@@ -248,7 +254,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             .collect();
             let open: Vec<String> = open.iter().map(|k| q(k)).collect();
             ok(&format!(
-                "\"status\":{},\"tab\":{},\"open\":[{}],\"list\":{},\"hf_caret\":{},\"hf_band\":[{:.2},{:.2}],\"macro\":{},\"msg\":{}",
+                "\"status\":{},\"tab\":{},\"open\":[{}],\"list\":{},\"hf_caret\":{},\"hf_band\":[{:.2},{:.2}],\"macro\":{},\"msg\":{},\"damaged\":[{}]",
                 q(w.status.as_ref()),
                 w.ribbon_tab(),
                 open.join(","),
@@ -261,7 +267,8 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 match &w.msg_box {
                     Some(t) => format!("{{\"text\":{},\"yes_no\":{}}}", q(t), w.msg_yes.is_some()),
                     None => "null".into(),
-                }
+                },
+                w.damaged_parts().iter().map(|x| q(x)).collect::<Vec<_>>().join(",")
             ))
         }
         "status" => {
@@ -395,11 +402,18 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 return ops::err("書きかけがあります(先に保存してください)");
             }
             w.open(PathBuf::from(p));
-            ok("")
+            // A damaged file opens with what can be read: the caller is told which parts
+            match w.damaged_parts() {
+                parts if parts.is_empty() => ok(""),
+                parts => ok(&format!("\"damaged\":[{}]", parts.iter().map(|x| q(x)).collect::<Vec<_>>().join(","))),
+            }
         }
         "save" => {
             let p = o.str("path").map(PathBuf::from).or_else(|| w.path.clone());
             let Some(p) = p else { return ops::err("保存先がありません") };
+            if w.refuses_overwrite(&p) {
+                return ops::err(&w.status);
+            }
             w.save_to(p);
             if w.dirty {
                 ops::err(&w.status)

@@ -228,6 +228,9 @@ impl Writer {
             .map(|p| p.to_path_buf())
             .or_else(|| self.path.clone())
             .ok_or_else(|| "保存先がありません(path を渡してください)".to_string())?;
+        if self.refuses_overwrite(&p) {
+            return Err(self.status.to_string());
+        }
         self.save_to(p.clone());
         if self.dirty {
             return Err(self.status.to_string());

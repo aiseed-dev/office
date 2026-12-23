@@ -27,6 +27,9 @@ use typeset::{Block, CharFormat, Document, Paragraph, Run};
 /// 文書の中身。Doc / Paragraph / Table が同じ物を見るために1枚挟む
 /// (pysheet の `Inner` と同じ作り)。
 struct Inner {
+    /// The file the data was read from, when parts of it are faulty (`allow_damaged=True`).
+    /// It is never written over
+    damaged: Option<ops::Damaged>,
     doc: Document,
     /// 開いた元のファイル。保存時に、こちらが作り直さない部品
     /// (図形・様式・変更履歴・読めなかった部品)を持ち越すために取っておく。
@@ -376,7 +379,7 @@ fn warn_user(py: Python<'_>, msg: &str) -> PyResult<()> {
 
 impl PyDoc {
     /// The reading of [`PyDoc::open`], for the kind of file the extension says
-    fn open_file(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>) -> PyResult<PyDoc> {
+    fn open_file(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>, allow_damaged: bool) -> PyResult<PyDoc> {
         crate::kotoba(lang);
         let from = match images {
             None => typeset::adoc::ImageFrom::default(),
@@ -407,7 +410,7 @@ impl PyDoc {
             // count as unchanged
             typeset::adoc::seal(&mut doc);
             return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
+                inner: Arc::new(Mutex::new(Inner { damaged: None,
                     doc,
                     original: None,
                     unsupported: notes.into_iter().map(|n| { let k = ledger_count(&n); (n, k) }).chain(pics.into_iter().chain(tables).map(|n| (n, 1))).collect(),
@@ -427,7 +430,7 @@ impl PyDoc {
             // The pictures were filled in after reading: the blocks as they are now count as unchanged
             typeset::md::seal(&mut doc);
             return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
+                inner: Arc::new(Mutex::new(Inner { damaged: None,
                     doc,
                     original: None,
                     unsupported: pics.into_iter().map(|n| (n, 1)).collect(),
@@ -443,7 +446,7 @@ impl PyDoc {
             let (doc, rep) = odt::read(std::io::Cursor::new(&bytes))
                 .map_err(|e| PyIOError::new_err(format!("{path}: odt として読めない: {e}")))?;
             return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
+                inner: Arc::new(Mutex::new(Inner { damaged: None,
                     doc,
                     original: None,
                     unsupported: rep.notes.into_iter().map(|n| (n, 1)).collect(),
@@ -459,7 +462,7 @@ impl PyDoc {
             let (doc, rep) = ooxml::word97::read(std::io::Cursor::new(&bytes))
                 .map_err(|e| PyIOError::new_err(format!("{path}: doc として読めない: {e}")))?;
             return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
+                inner: Arc::new(Mutex::new(Inner { damaged: None,
                     doc,
                     original: None,
                     unsupported: rep.unsupported,
@@ -469,12 +472,14 @@ impl PyDoc {
                 })),
             });
         }
-        let (doc, rep) = ooxml::read(std::io::Cursor::new(&bytes))
+        let (doc, rep) = ooxml::read_damaged(std::io::Cursor::new(&bytes))
             .map_err(|e| PyIOError::new_err(format!("{path}: docx として読めない: {e}")))?;
+        let damaged = crate::damaged_file(path, &rep.broken, allow_damaged)?;
         Ok(PyDoc {
-            inner: Arc::new(Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner { damaged,
                 doc,
-                original: Some(bytes),
+                // The parts carried over by a save come from what was read
+                original: Some(rep.repaired.unwrap_or(bytes)),
                 unsupported: rep.unsupported,
                 made_from: None,
                 odt_source: false,
@@ -521,7 +526,7 @@ impl PyDoc {
             });
         }
         PyDoc {
-            inner: Arc::new(Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner { damaged: None,
                 doc,
                 original: None,
                 unsupported: Vec::new(),
@@ -543,9 +548,9 @@ impl PyDoc {
     /// manual for the limits). Only ordinary files up to 256 MB are read. Another word raises
     /// `ValueError`.
     #[staticmethod]
-    #[pyo3(signature = (path, lang = None, images = None))]
-    fn open(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>) -> PyResult<PyDoc> {
-        let d = Self::open_file(py, path, lang, images)?;
+    #[pyo3(signature = (path, lang = None, images = None, allow_damaged = false))]
+    fn open(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>, allow_damaged: bool) -> PyResult<PyDoc> {
+        let d = Self::open_file(py, path, lang, images, allow_damaged)?;
         lock(&d.inner)?.source = Some(path.to_string());
         Ok(d)
     }
@@ -597,7 +602,7 @@ impl PyDoc {
         let (doc, missing) = (f.doc, f.missing);
         Ok((
             PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
+                inner: Arc::new(Mutex::new(Inner { damaged: None,
                     doc,
                     original: g.original.clone(),
                     unsupported: g.unsupported.clone(),
@@ -638,6 +643,13 @@ impl PyDoc {
         Ok(rep.summary())
     }
 
+    /// The parts that could not be read in full (a damaged file opened with
+    /// `allow_damaged=True`); empty when the file was read whole
+    #[getter]
+    fn damaged_parts(&self) -> PyResult<Vec<String>> {
+        Ok(lock(&self.inner)?.damaged.as_ref().map(|d| d.parts.clone()).unwrap_or_default())
+    }
+
     /// 保存する。開いた元のファイルがあれば `ooxml::write_with` に渡し、
     /// **こちらが作り直さない部品は原本のまま持ち越す**(様式・図形・変更履歴・
     /// 読めなかった部品)。openpyxl / python-docx との違いはここ。
@@ -647,6 +659,7 @@ impl PyDoc {
     #[pyo3(signature = (path, dpi = None))]
     fn save(&self, py: Python<'_>, path: &str, dpi: Option<f32>) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
+        crate::refuse_damaged(&g.damaged, path)?;
         // **`.adoc` は本文をそのまま字で**(2026-09-04)。docx から開いた物も
         // adoc で保存できる(蒸留の出口の1つ)。git で差分を読める大きさを超える物は、
         // 書いたうえで警告する(docs/design/large-table.ja.adoc)
@@ -846,6 +859,7 @@ impl PyDoc {
     /// `:書式:`. Pictures are written beside the text. Returns the format file written.
     fn save_adoc(&self, py: Python<'_>, path: &str) -> PyResult<String> {
         let g = lock(&self.inner)?;
+        crate::refuse_damaged(&g.damaged, path)?;
         let (mut body, theme, _report) = typeset::distill::distill(&g.doc);
         drop(g);
         let adoc_at = std::path::Path::new(path);

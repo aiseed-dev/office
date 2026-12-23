@@ -22,3 +22,5 @@ pub use zipguard::{zip_guard, zip_guard_with};
 
 #[cfg(test)]
 mod tests_macros;
+#[cfg(test)]
+mod tests_damaged;

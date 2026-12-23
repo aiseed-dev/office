@@ -25,6 +25,8 @@ pub mod pivot;
 pub use pivot::named_range as pivot_named_range;
 /// The limit on what a zip archive may expand to
 pub mod zipguard;
+/// Whether the XML parts of a docx or xlsx are well formed
+pub mod package;
 /// 式の計算。表に求める面は [`grid::Grid`] の5つだけ
 pub mod calc;
 /// The prefixes `_xlfn.` `_xlws.` `_xlpm.` of newer functions in xlsx files

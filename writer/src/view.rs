@@ -136,6 +136,7 @@ impl Render for Writer {
             .shown_path()
             .and_then(|q| q.file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_else(|| ui::t!("untitled_document").into());
+        let title = if self.damaged_now().is_some() { ui::tf!("damaged_title", title).to_string() } else { title };
         // The title row is the shared one (ui::winbar); the window buttons are the shell's
         let mut dimmed: Vec<&str> = Vec::new();
         if !self.can_press("undo") {
