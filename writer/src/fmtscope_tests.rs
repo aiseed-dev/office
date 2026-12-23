@@ -1083,6 +1083,9 @@ fn replace_takes_the_selected_text_into_the_search_box_and_keeps_the_panel(cx: &
         assert!(this.find_open && this.nav_open && this.nav_tab == 2);
         assert_eq!(this.find_ed.text(), "garden");
         // Without a selection the box keeps what was in it
+        this.ed.move_to(0, false);
+        this.run_cmd("replace", cx);
+        assert_eq!(this.find_field, 0, "without a selection the caret is in the search box");
         this.ed.move_to(1, false);
         this.run_cmd("replace", cx);
         assert_eq!(this.find_ed.text(), "garden");

@@ -1009,11 +1009,13 @@ impl Writer {
                     .flatten()
                     .filter(|t| !t.contains('\n'));
                 self.lp_select(2);
+                // Euro-Office (LeftMenu.js): the replace box when the selection gives the search
+                // term, else the search box
+                self.find_field = usize::from(picked.is_some());
                 if let Some(t) = picked {
                     self.find_ed = Editor::new(&t);
                     self.find_replaced = None;
                 }
-                self.find_field = 1;
                 self.status = ui::t!("type_search_term_enter").into();
             }
             // 画面の倍率。50〜200%。紙は変わらない

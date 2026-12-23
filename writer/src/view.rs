@@ -2476,6 +2476,7 @@ impl Writer {
             .on_action(cx.listener(Writer::select_home))
             .on_action(cx.listener(Writer::select_end))
             .on_action(cx.listener(Writer::do_find))
+            .on_action(cx.listener(Writer::do_find_replace))
             .on_action(cx.listener(Writer::do_print))
             .on_action(cx.listener(Writer::do_fullscreen))
             .on_action(cx.listener(Writer::do_save_as_key))

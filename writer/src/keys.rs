@@ -1386,10 +1386,15 @@ impl Writer {
         self.run_cmd("strikeout", cx);
         cx.notify();
     }
+    /// Ctrl+F: the panel, with the caret in the search box
     pub(crate) fn do_find(&mut self, _: &ui::Find, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.find_open {
-            self.run_cmd("replace", cx); // 検索と置換のパネルを開く
-        }
+        self.run_cmd("replace", cx);
+        self.find_field = 0;
+        cx.notify();
+    }
+    /// Ctrl+H: the same panel; the replace box when text was selected
+    pub(crate) fn do_find_replace(&mut self, _: &ui::FindReplace, _: &mut Window, cx: &mut Context<Self>) {
+        self.run_cmd("replace", cx);
         cx.notify();
     }
     pub(crate) fn doc_home(&mut self, _: &ui::DocHome, _: &mut Window, cx: &mut Context<Self>) {

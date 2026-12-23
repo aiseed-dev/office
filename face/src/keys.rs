@@ -124,8 +124,8 @@ pub const KEYS_CALC: &[(&str, &str)] = &[
 /// writer では中央揃え — **本家の手の記憶がアプリごとに違う**ので、
 /// 同じ鍵でも表を分けて別の操作に割り当てる
 pub const KEYS_WRITER: &[(&str, &str)] = &[
-    // The writer panel is one: the replace box shows when the search box is used twice
-    ("ctrl-h", "Find"),
+    // One panel for both; Ctrl+H starts in the replace box when text is selected
+    ("ctrl-h", "FindReplace"),
     // Euro-Office's UpdateFields; calc's F9 is Recalc
     ("f9", "UpdateFields"),
     ("ctrl-e", "AlignCenter"),

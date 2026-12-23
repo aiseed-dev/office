@@ -152,7 +152,7 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Ctrl+Shift+→ |Extend selection a word right (calc: to the edge)
 |PageUp |Page up
 |PageDown |Page down
-|Ctrl+F / Ctrl+H |Find and replace
+|Ctrl+F |Find and replace
 |Ctrl+B |Bold
 |Ctrl+I |Italic
 |Ctrl+U |Underline
@@ -193,6 +193,7 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Ctrl+- |Smaller UI text
 |Ctrl+K |Hyperlink
 |Esc |Cancel / close
+|Ctrl+H |Replace
 |F9 |Update the fields of the selection, or the field at the caret
 |Ctrl+E |Align centre
 |Ctrl+L |Align left
