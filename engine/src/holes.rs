@@ -258,6 +258,7 @@ pub fn filled_sheet(name: &str) -> Sheet {
 
     s.merges = vec![(at("D1"), at("E1"))];
     s.cse.insert(at("B3"), (1, 1));
+    s.comments.insert(at("A2"), "確認する".into());
     let bs = book::ColBasis::default();
     s.set_col_xlsx(0, 18.5, &bs);
     s.set_default_col_xlsx(8.43, &bs);
@@ -538,7 +539,7 @@ fn same_sheet_field(name: &str, a: &Sheet, b: &Sheet) -> bool {
         "cse" => a.cse == b.cse,
         "names" => a.names == b.names,
         "links" => a.links == b.links,
-        "comments" => a.comments.len() == b.comments.len(),
+        "comments" => a.comments == b.comments,
         "cond" => a.cond == b.cond,
         "validations" => a.validations == b.validations,
         "scenarios" => a.scenarios == b.scenarios,

@@ -831,6 +831,28 @@ mod tests {
         assert_eq!(super::write(&back), src);
     }
 
+    /// Comments are rows of [.comments], one row for each entry of a thread
+    #[test]
+    fn comments_go_through_the_text() {
+        let mut b = book::Book::new();
+        b.sheets[0].set(book::Pos::new(0, 0), book::Cell::input("x"));
+        let mut thread = book::CommentThread::new("first line\n\n  =second | line", "Aki");
+        thread.done = true;
+        thread.entries.push(book::CommentEntry {
+            who: "Ren".into(),
+            when: "2026-12-01T09:00:00.00".into(),
+            text: "=reply\nmore".into(),
+        });
+        b.sheets[0].comments.insert(book::Pos::new(0, 0), thread);
+        // On an empty cell
+        b.sheets[0].comments.insert(book::Pos::new(4, 2), "note".into());
+        let src = super::write(&b);
+        assert!(src.contains("[.comments]\n"), "{src}");
+        let (back, _) = super::parse(&src).unwrap();
+        assert_eq!(back.sheets[0].comments, b.sheets[0].comments, "{src}");
+        assert_eq!(super::write(&back), src);
+    }
+
     #[test]
     fn the_old_escaped_form_reads_as_characters() {
         let src = "= 台帳\n\n.Sheet1\n|===\n|abcd*\\*ef** |b\n|===\n";

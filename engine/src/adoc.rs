@@ -1455,7 +1455,8 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
                 .collect::<Vec<_>>()
                 .join(" ");
             let mut tables: Vec<String> = Vec::new();
-            let text = if is_formula_cell(&raw) && !has_table {
+            // A text of several paragraphs that starts with `=` (a comment) is no formula
+            let text = if is_formula_cell(&raw) && !has_table && cell.paragraphs.len() < 2 {
                 raw
             } else {
                 // The blank paragraph that Word asks for after a table that ends a cell is not written

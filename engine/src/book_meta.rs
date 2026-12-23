@@ -34,7 +34,7 @@ use book::{
 /// 読み手と揃っているか確かめます。
 pub const ROLES: &[&str] = &[
     "hidden", "tables", "names", "links", "conditional-format", "validations",
-    "scenarios", "print-areas", "phonetics", "shapes", "images", "columns", "arrays",
+    "scenarios", "print-areas", "phonetics", "shapes", "images", "columns", "arrays", "comments",
 ];
 
 /// シート1枚ぶんの、格子に載らない意味を表にする。
@@ -89,6 +89,12 @@ pub fn tables_of(s: &Sheet) -> Vec<Table> {
 
     push(&mut out, "links", &["at", "target"],
         s.links.iter().map(|(p, u)| vec![p.a1(), u.clone()]).collect());
+
+    // One row for each entry of a thread; the entries of a cell follow each other
+    push(&mut out, "comments", &["at", "who", "when", "text", "done"],
+        s.comments.iter().flat_map(|(p, t)| {
+            t.entries.iter().map(move |e| vec![p.a1(), e.who.clone(), e.when.clone(), e.text.clone(), yes(t.done)])
+        }).collect());
 
     push(&mut out, "conditional-format", &["range", "rule", "look"],
         s.cond.iter().map(|r| vec![span(r.range.0, r.range.1), cond_kind(&r.kind), cond_look(&r.look)]).collect());
@@ -245,6 +251,19 @@ pub fn take(role: &str, sheet_name: &str, rows: &[Vec<String>], s: &mut Sheet) {
                 if let Some(p) = Pos::parse(g(r, 0)) {
                     s.links.insert(p, g(r, 1).to_string());
                 }
+            }
+        }
+        "comments" => {
+            for r in rows {
+                let Some(at) = Pos::parse(g(r, 0)) else { continue };
+                let t = s.comments.entry(at).or_default();
+                t.done = on(g(r, 4));
+                // The text is taken as written, with its spaces and lines
+                t.entries.push(book::CommentEntry {
+                    who: g(r, 1).into(),
+                    when: g(r, 2).into(),
+                    text: r.get(3).cloned().unwrap_or_default(),
+                });
             }
         }
         "conditional-format" => {
