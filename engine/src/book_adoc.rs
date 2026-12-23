@@ -31,6 +31,7 @@ use book::{Book, Cell, Pos, Sheet, TableDef, Value};
 use crate::{Block, Cellbox, Document, ExternalTable, Table, VMerge};
 use book::DataFile;
 
+mod names;
 mod srckeep;
 #[cfg(test)]
 mod srckeep_tests;
@@ -52,6 +53,7 @@ mod srckeep_tests;
 /// lines), and only the changed, new or moved rows and sheets are made by the generator. So a
 /// saved file that was not edited is the same bytes, and an edit changes only its own lines.
 pub fn write(book: &Book) -> String {
+    let book = &*names::lower(book);
     if let Some(k) = book.text_source.as_ref().and_then(|s| s.downcast_ref::<srckeep::SrcKeep>()) {
         if let Some(t) = srckeep::compose(k, book) {
             return t;
@@ -196,9 +198,10 @@ pub fn attr_of(src: &str, key: &str) -> Option<String> {
 pub fn parse(src: &str) -> Result<(Book, Vec<String>), String> {
     let (mut book, report, doc) = read(src)?;
     // **値は持たないので、読んだ所で計算する。** 式が正本
+    names::lift(&mut book);
     recalc_all(&mut book);
     // Keep the text, so that a save writes what did not change as it was
-    if let Some(k) = srckeep::build(src, &doc, &book) {
+    if let Some(k) = srckeep::build(src, &doc, &names::lower(&book)) {
         book.text_source = Some(std::sync::Arc::new(k));
     }
     Ok((book, report))
@@ -783,6 +786,49 @@ mod tests {
         assert_eq!(super::write(&back), src);
         back.sheets[0].set(at("B5"), book::Cell::input("z"));
         assert_eq!(super::write(&back), src.replace("|y", "|z"));
+    }
+
+    /// Names that are not a plain area are rows of [.names] with `=formula`
+    #[test]
+    fn names_with_a_formula_go_through_the_text() {
+        let mut b = book::Book::new();
+        b.sheets[0].name = "A".into();
+        b.sheets.push(book::Sheet::new("B"));
+        b.sheets[0].set(book::Pos::new(0, 0), book::Cell::input("x"));
+        b.sheets[1].set(book::Pos::new(0, 0), book::Cell::input("y"));
+        let kept = [
+            "<definedName name=\"days\">{0,1,2}+{0;1}*7</definedName>",
+            "<definedName name=\"title\">t[[#Headers],[a|b]]</definedName>",
+            "<definedName name=\"s\">&quot;A&amp;B&quot;</definedName>",
+            "<definedName name=\"today\" localSheetId=\"1\">TODAY()</definedName>",
+        ];
+        let left = [
+            "<definedName name=\"gone\">#REF!</definedName>",
+            "<definedName name=\"other\">[1]S!$A$1</definedName>",
+            "<definedName name=\"_xlcn.x\" hidden=\"1\">t[]</definedName>",
+        ];
+        b.names_raw = kept.iter().chain(&left).map(|s| s.to_string()).collect();
+        let src = super::write(&b);
+        let (mut back, _) = super::parse(&src).unwrap();
+        let mut got = back.names_raw.clone();
+        got.sort();
+        let mut want: Vec<String> = kept.iter().map(|s| s.to_string()).collect();
+        want.sort();
+        assert_eq!(got, want, "{src}");
+        assert!(back.sheets.iter().all(|s| s.names.is_empty()), "{src}");
+        assert_eq!(super::write(&back), src);
+        // Written by hand in another order: still the same bytes
+        back.names_raw.reverse();
+        back.sheets[1].set(book::Pos::new(1, 0), book::Cell::input("z"));
+        let edited = super::write(&back);
+        assert!(edited.contains("|today |=TODAY() |true"), "{edited}");
+    }
+
+    #[test]
+    fn a_hand_written_names_table_keeps_its_order() {
+        let src = ".A\n|===\n|x\n|===\n\n[.names]\n.A\n|===\n|name |range |scoped\n\n|f |=1+1 |false\n|p |A1 |false\n|===\n";
+        let (back, _) = super::parse(src).unwrap();
+        assert_eq!(super::write(&back), src);
     }
 
     #[test]

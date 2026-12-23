@@ -193,7 +193,7 @@ pub const WATCHED_BOOK: &[(&str, Watch)] = &[
     ("default_font", Watch::Skip("ブックの標準の書体。**列幅を紙の長さに直すための物差し**で\n    // (2026-08-31)、セルの書式ではありません。xlsx の styles.xml から読むだけ\n    // なので、adoc に書く所がありません")),
     ("macro_parts", Watch::Skip("読んだファイルに入っていたマクロの名前。実行せず、書かず、保存で失われると言うための控えで、\n    // adoc に居場所は無い")),
     ("print_as_libreoffice", Watch::Skip("ods を読んだときに立てる、印刷の規則の旗。ファイルの中身ではなく、\n    // 読み込んだ形式から決まる")),
-    ("names_raw", Watch::Skip("読めなかった definedName の xlsx の原文。\n    // 理解しないまま持ち越す控えで、adoc に居場所は無い")),
+    ("names_raw", Watch::Skip("definedName texts of an xlsx that are not a plain area. A .sheet.adoc holds the usable ones as `=formula` rows of [.names] (book_adoc/names.rs); hidden, macro, #REF! and external ones are not written")),
     ("named_styles", Watch::Look),
     ("named_styles_new", Watch::Look),
     ("scripts", Watch::Skip("古いブックに載っていた Python。**保存では書き戻さない**\n    // 決め(2026-08-09 発注者)なので、往復しないのが正しい")),
