@@ -1407,7 +1407,12 @@ fn express(book: &Book, sheet: &str, xml: &str, cache: &CacheFile) -> Option<Piv
                 order.push(value);
             }
             // A hand-made order of the items is not a setting here
-            if fields[i].group.is_none() && order.windows(2).any(|w| book::pivot::order(&w[0], &w[1]) == std::cmp::Ordering::Greater) {
+            let wrong = if pf.attr("sortType") == Some("descending") && pf.child("autoSortScope").is_none() {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Greater
+            };
+            if fields[i].group.is_none() && order.windows(2).any(|w| book::pivot::order(&w[0], &w[1]) == wrong) {
                 return None;
             }
             if !hidden.is_empty() {

@@ -302,3 +302,26 @@ fn sorting_by_value_orders_each_level_and_keeps_the_subtotals() {
     let names: Vec<String> = g.rows.iter().skip(1).map(|r| format!("{}|{}", r[0], r[1])).collect();
     assert_eq!(names, ["家具|机", "|椅子", "家具 Total|", "文具|ノート", "|ペン", "文具 Total|"]);
 }
+
+#[test]
+fn a_group_whose_values_are_all_blank_stays_empty() {
+    let head = vec!["k".to_string(), "v".to_string()];
+    let body = vec![
+        vec!["a".to_string(), String::new()],
+        vec!["b".to_string(), "5".to_string()],
+    ];
+    for agg in ["sum", "mean", "min", "max", "count"] {
+        let spec = pivot::Spec { rows: vec!["k".into()], value: "v".into(), agg: agg.into(), ..Default::default() };
+        let g = pivot::run(&head, &body, &spec).unwrap();
+        assert_eq!(g.rows[1], vec!["a".to_string(), String::new()], "{agg}");
+    }
+}
+
+#[test]
+fn sorting_from_z_to_a_lists_the_items_in_that_order() {
+    let head = vec!["k".to_string(), "v".to_string()];
+    let body = vec![vec!["a".to_string(), "1".to_string()], vec!["b".to_string(), "2".to_string()]];
+    let spec = pivot::Spec { rows: vec!["k".into()], value: "v".into(), agg: "sum".into(), sort: "labels_z_2".into(), ..Default::default() };
+    let g = pivot::run(&head, &body, &spec).unwrap();
+    assert_eq!((g.rows[1][0].as_str(), g.rows[2][0].as_str()), ("b", "a"));
+}

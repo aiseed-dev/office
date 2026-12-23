@@ -242,6 +242,13 @@ fn every_setting_comes_back() {
     d.name = "A <name> & \"quotes\"".into();
     list.push(d);
 
+    // A filter, a grouping by month and a percent of the total together
+    let mut d = def(&["Day"], &[]);
+    d.group_by = vec![("Day".into(), "months".into())];
+    d.hide = vec![("Region".into(), vec!["West".into()])];
+    d.show_as = "total".into();
+    list.push(d);
+
     for (i, d) in list.into_iter().enumerate() {
         let b = placed(d);
         let file = saved(&b);
@@ -393,4 +400,142 @@ fn settings_of_an_earlier_version_become_a_pivot_table_at_the_next_save() {
     assert!(!parts_of(&new).contains_key("xl/joPivot.xml"));
     assert_nothing_dangles(&new);
     assert_eq!(opened(&new).pivots.len(), 1);
+}
+
+/// Files to open in Euro-Office, with the words it uses in Japanese:
+/// `PIVOT_DUMP=<folder> cargo test -p sheet --lib dump_for_euro_office -- --ignored`
+#[test]
+#[ignore]
+fn dump_for_euro_office() {
+    let dir = std::env::var("PIVOT_DUMP").expect("PIVOT_DUMP");
+    let japanese = |t: &str| {
+        t.replace("East", "東").replace("West", "西").replace("Apple", "りんご").replace("Banana", "バナナ").replace("Cherry", "さくらんぼ")
+    };
+    let head = ["地区", "品目", "日付", "金額", "支払"];
+    let cases: [(&str, fn(&mut PivotDef)); 10] = [
+        ("a", |_| {}),
+        ("b", |d| {
+            d.rows_sel = vec!["地区".into(), "品目".into()];
+            d.subtotals = true;
+        }),
+        ("c", |d| d.cols_sel = vec!["品目".into()]),
+        ("d", |d| {
+            d.rows_sel = vec!["日付".into()];
+            d.group_by = vec![("日付".into(), "months".into())];
+            d.hide = vec![("地区".into(), vec!["西".into()])];
+            d.show_as = "total".into();
+        }),
+        ("e", |d| {
+            d.rows_sel = vec!["地区".into(), "品目".into()];
+            d.cols_sel = vec!["支払".into()];
+            d.subtotals = true;
+            d.blank_rows = true;
+            d.compact = false;
+        }),
+        ("f", |d| {
+            d.rows_sel = vec!["品目".into()];
+            d.vfilter = Some((">".into(), 80.0));
+        }),
+        ("g", |d| {
+            d.rows_sel = vec!["金額".into()];
+            d.value = "金額".into();
+            d.agg = "count".into();
+            d.group_by = vec![("金額".into(), "幅:25".into())];
+        }),
+        ("h", |d| {
+            d.rows_sel = vec!["地区".into(), "品目".into()];
+            d.subtotals = true;
+            d.show_as = "running_total".into();
+        }),
+        ("i", |d| {
+            d.rows_sel = vec!["地区".into(), "品目".into()];
+            d.show_as = "difference".into();
+            d.sort = "labels_z_2".into();
+        }),
+        ("j", |d| {
+            d.rows_sel = vec!["地区".into(), "品目".into()];
+            d.cols_sel = vec!["日付".into()];
+            d.group_by = vec![("日付".into(), "quarters".into())];
+            d.agg = "mean".into();
+            d.sort = "largest_value_first".into();
+            d.subtotals = true;
+        }),
+    ];
+    for (name, change) in cases {
+        let mut b = data_book();
+        b.sheets.truncate(1);
+        let cells: Vec<(Pos, Cell)> = b.sheets[0].cells.iter().map(|(p, c)| (*p, c.clone())).collect();
+        for (p, mut c) in cells {
+            if let book::Value::Text(t) = &c.value {
+                c.value = book::Value::Text(if p.row == 0 { head[p.col as usize].to_string() } else { japanese(t) });
+                b.sheets[0].set(p, c);
+            }
+        }
+        let mut d = def(&["地区"], &[]);
+        d.sheet = "Sheet1".into();
+        d.source = String::new();
+        d.value = "金額".into();
+        d.dest = pos("G3");
+        d.name = "ピボットテーブル1".into();
+        change(&mut d);
+        let mut spec = pivot::from_def(&d);
+        spec.subtotal_label = "{} 合計".into();
+        spec.grand_label = "総計".into();
+        spec.agg_label = match d.agg.as_str() {
+            "count" => "個数",
+            "mean" => "平均",
+            _ => "合計",
+        }
+        .into();
+        spec.names.blank = "（空白）".into();
+        spec.names.years = "年".into();
+        spec.names.quarter = "四半期".into();
+        spec.names.or = "{}か{}".into();
+        for (i, m) in spec.names.months.iter_mut().enumerate() {
+            *m = format!("{}月", i + 1);
+        }
+        pivot::apply_with(&mut b, &mut d, &spec).expect("placed");
+        b.pivots.push(d);
+        assert!(!parts_of(&saved(&b)).contains_key("xl/joPivot.xml"), "{name}");
+        std::fs::write(format!("{dir}/eo-{name}.xlsx"), saved(&b)).unwrap();
+    }
+}
+
+/// What this program reads from files that Euro-Office saved again:
+/// `PIVOT_READ=<folder> cargo test -p sheet --lib read_saved_elsewhere -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn read_saved_elsewhere() {
+    let dir = std::env::var("PIVOT_READ").expect("PIVOT_READ");
+    for name in "a b c d e f g h i j".split(' ') {
+        let file = std::fs::read(format!("{dir}/{name}.xlsx")).unwrap();
+        let b = opened(&file);
+        let mut report = format!("{name}: {} read, {} carried", b.pivots.len(), b.carried_pivots.len());
+        if let Some(d) = b.pivots.first() {
+            let mut after = b.clone();
+            let mut d = d.clone();
+            let mut spec = pivot::from_def(&d);
+            spec.subtotal_label = "{} 合計".into();
+            spec.grand_label = "総計".into();
+            spec.names.blank = "（空白）".into();
+            spec.names.years = "年".into();
+            spec.names.quarter = "四半期".into();
+            for (i, m) in spec.names.months.iter_mut().enumerate() {
+                *m = format!("{}月", i + 1);
+            }
+            pivot::apply_with(&mut after, &mut d, &spec).expect("refreshed");
+            let changed: Vec<String> = b.sheets[0]
+                .cells
+                .iter()
+                .filter_map(|(p, c)| {
+                    let now = after.sheets[0].get(*p).map(|c| c.value.display()).unwrap_or_default();
+                    (now != c.value.display()).then(|| format!("{} {:?}->{now:?}", p.a1(), c.value.display()))
+                })
+                .collect();
+            report += &format!(", refresh changes {changed:?}");
+            after.pivots[0] = d;
+            assert_nothing_dangles(&resaved(&after, &file));
+        }
+        println!("{report}");
+    }
 }

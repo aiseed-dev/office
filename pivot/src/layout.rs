@@ -392,6 +392,11 @@ impl Totals {
                 return Some(Value::Error(e.clone()));
             }
         }
+        // Records whose values are all blank leave the cell empty, as Euro-Office does (the
+        // records of a combination that has none give no cell at all)
+        if s.filled == 0 && s.numbers == 0 {
+            return Some(Value::Empty);
+        }
         Some(match self.agg {
             "count" => Value::Number(s.filled as f64),
             "mean" => match s.mean {
@@ -589,8 +594,13 @@ pub fn build(src: &Source, spec: &Spec) -> Result<Built, String> {
             .filter(|(name, _)| column_of(name) == Some(f))
             .flat_map(|(_, v)| v.iter().map(String::as_str))
             .collect();
-        let items = fields[f]
-            .shown_order()
+        // The items are listed in the order they are shown, as a program that reads the file
+        // keeps that order
+        let mut order = fields[f].shown_order();
+        if spec.sort == "labels_z_2" && rows_f.contains(&f) {
+            order.reverse();
+        }
+        let items = order
             .into_iter()
             .map(|i| (i, !hidden.is_empty() && fields[f].names_of(i, names, src.date1904).iter().any(|t| hidden.contains(t.as_str()))))
             .collect();
@@ -674,8 +684,7 @@ pub fn build(src: &Source, spec: &Spec) -> Result<Built, String> {
                     return if largest { c.reverse() } else { c };
                 }
             }
-            let c = a[l].cmp(&b[l]);
-            return if spec.sort == "labels_z_2" { c.reverse() } else { c };
+            return a[l].cmp(&b[l]);
         }
         std::cmp::Ordering::Equal
     });
@@ -747,6 +756,9 @@ pub fn build(src: &Source, spec: &Spec) -> Result<Built, String> {
             let v = raw(line, col);
             table[i][j] = match spec.show_as.as_str() {
                 "total" => match v {
+                    // A percentage counts an empty sum as nothing
+                    Some(Value::Empty) if grand != 0.0 => PCell { value: Value::Number(0.0), fmt: Some(PERCENT.into()) },
+                    Some(Value::Empty) => PCell::default(),
                     Some(Value::Number(v)) if grand != 0.0 => PCell { value: Value::Number(v / grand), fmt: Some(PERCENT.into()) },
                     Some(Value::Number(_)) => PCell { value: Value::Error("#DIV/0!".into()), fmt: None },
                     Some(e) => PCell { value: e, fmt: None },
@@ -759,8 +771,10 @@ pub fn build(src: &Source, spec: &Spec) -> Result<Built, String> {
                         acc = 0.0;
                         prev = None;
                     }
+                    // Records with blank values count as nothing
                     let now = match v {
                         Some(Value::Number(v)) => Some(v),
+                        Some(Value::Empty) => Some(0.0),
                         _ => None,
                     };
                     let value = if spec.show_as == "running_total" {
