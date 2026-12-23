@@ -77,13 +77,24 @@ fn a_real_book_round_trips_through_adoc() {
     assert_eq!(matched, seen, "値が往復しないブックがある:\n  {}", report.join("\n  "));
 }
 
-/// **画像は黙って落とさない。** 3 MB のブックが 1 KB の adoc になるので、
-/// 言わないと消えたことに気づけない(2026-08-19 に実物で見つけた)
+/// Every picture of a workbook has its line in the text and its file beside it, and the report of
+/// what the text leaves out does not name the pictures
 #[test]
-fn images_are_counted() {
+fn pictures_have_a_line_and_a_file() {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("sample").join("写真の台帳.xlsx");
     let Ok(f) = std::fs::File::open(&p) else { return };
-    let (b, _) = sheet::xlsx::read(std::io::BufReader::new(f)).expect("読めない");
-    let r = typeset::book_adoc::write_report(&b);
-    assert!(r.iter().any(|x| x.contains("画像")), "画像を黙って落とした: {r:?}");
+    let (mut b, _) = sheet::xlsx::read(std::io::BufReader::new(f)).expect("the sample can be read");
+    let data: Vec<Vec<u8>> = b.sheets.iter().flat_map(|s| s.images.iter().map(|i| i.data.clone())).collect();
+    assert!(!data.is_empty(), "the sample has pictures");
+    let dir = std::env::temp_dir().join(format!("adoc-pictures-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    typeset::book_meta::save_images(&mut b, &dir).unwrap();
+    let (mut back, _) = typeset::book_adoc::parse(&typeset::book_adoc::write(&b)).unwrap();
+    let notes = typeset::book_meta::load_images(&mut back, &dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    let again: Vec<Vec<u8>> = back.sheets.iter().flat_map(|s| s.images.iter().map(|i| i.data.clone())).collect();
+    assert!(again == data, "a picture came back with other bytes");
+    let left_out = typeset::book_adoc::write_report(&b);
+    assert!(!left_out.iter().any(|x| x.contains("画像")), "{left_out:?}");
 }

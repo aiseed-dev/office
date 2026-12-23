@@ -728,7 +728,6 @@ impl RunPosition {
     }
 }
 
-
 impl Cell {
     /// 利用者が入力した文字列を、式か値として解釈する。
     /// **式が日付や時刻を返すなら、その表示形式を薦める。**
@@ -1807,7 +1806,6 @@ impl Default for TextFmt {
         }
     }
 }
-
 
 /// テキストボックスの縦の揃え。セルの [`VAlign`] とは**既定が違う**
 /// (セルは下、図形の中は上)ので別の型にした
@@ -4499,6 +4497,14 @@ impl Book {
 
 }
 
+impl Sheet {
+    /// Before an explicit calculation: the values of the file are given up, except under a
+    /// function this engine does not have
+    pub fn forget_file_values(&mut self) {
+        self.file_values.retain(|_, k| k.ours == Ours::Unknown);
+    }
+}
+
 #[cfg(test)]
 mod col_basis_tests {
     use super::*;
@@ -4587,13 +4593,5 @@ mod col_basis_tests {
         assert_eq!(s.col_xlsx_to_write(0, &b), Some(1.875), "変えていない列の値が変わった");
         s.col_mm.insert(0, 10.0);
         assert_eq!(s.col_xlsx_to_write(0, &b), Some(b.mm_to_chars(10.0)), "変えた列が mm から戻っていない");
-    }
-}
-
-impl Sheet {
-    /// Before an explicit calculation: the values of the file are given up, except under a
-    /// function this engine does not have
-    pub fn forget_file_values(&mut self) {
-        self.file_values.retain(|_, k| k.ours == Ours::Unknown);
     }
 }
