@@ -807,6 +807,7 @@ impl Sheet {
         // An array formula (its first cell and size) moves with its cells; one that is cut in two
         // never gets here (the program refuses)
         go(&mut self.cse, &f);
+        go(&mut self.file_values, &f);
         go(&mut self.phonetics, &f);
         go(&mut self.phonetic_seg, &f);
         go(&mut self.phonetic_look, &f);

@@ -1355,7 +1355,7 @@ impl Calc {
                     Ok((bytes, out)) => {
                         match sheet::xlsx::read(std::io::Cursor::new(bytes)) {
                             Ok((mut book, rep)) => {
-                                crate::recalc_all(&mut book);
+                                crate::recalc_opened(&mut book);
                                 this.checkpoint_book();
                                 this.book = book;
                                 if this.active >= this.book.sheets.len() {

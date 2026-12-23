@@ -551,12 +551,13 @@ impl Calc {
                 match v {
                     "book" => {
                         // The same as F9
-                        crate::recalc_all(&mut self.book);
+                        crate::recalc_full(&mut self.book);
                         self.status = ui::t!("recalculated_whole_workbook").into();
                     }
                     "sheet" => {
                         // The same as Shift+F9
                         // Worked out inside the book: another sheet that a formula reads stays visible
+                        self.book.sheets[self.active].forget_file_values();
                         recalc_book(&mut self.book, self.active);
                         self.status = ui::t!("recalculated_sheet_only").into();
                     }
@@ -1176,7 +1177,7 @@ impl Calc {
                 }
                 match sheet::xlsx::read_damaged(std::io::Cursor::new(s.bytes)) {
                     Ok((mut book, rep)) => {
-                        crate::recalc_all(&mut book);
+                        crate::recalc_opened(&mut book);
                         // **読めなかった部品を一件ずつ並べます。**
                         // 「修復しました」だけでは、どこに穴が空いたか分かりません
                         let mut notes: Vec<gpui::SharedString> = s

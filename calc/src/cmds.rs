@@ -3321,7 +3321,7 @@ impl Calc {
                             None => {}
                             Some(Ok((p, mut other))) => {
                                 this.checkpoint();
-                                crate::recalc_all(&mut other);
+                                crate::recalc_opened(&mut other);
                                 let mut n = 0usize;
                                 for mut sh in other.sheets.drain(..) {
                                     // 式は計算結果の値に(他所の参照を持ち込まない)

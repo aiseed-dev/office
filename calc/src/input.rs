@@ -2394,14 +2394,16 @@ impl Calc {
     pub(crate) fn a_recalc(&mut self, _: &ui::Recalc, _: &mut Window, cx: &mut Context<Self>) {
         self.commit();
         // Calculate every sheet, so that "the whole workbook" in the status bar is true
-        crate::recalc_all(&mut self.book);
+        crate::recalc_full(&mut self.book);
         self.status = ui::t!("recalculated_whole_workbook").into();
         cx.notify();
     }
     /// Shift+F9 = いまのシートだけ再計算(大きなブックで待たされない)
     pub(crate) fn a_recalc_sheet(&mut self, _: &ui::RecalcSheet, _: &mut Window, cx: &mut Context<Self>) {
         self.commit();
-        recalc(&mut self.book.sheets[self.active]);
+        // Worked out inside the book, so that a formula still reads the other sheets
+        self.book.sheets[self.active].forget_file_values();
+        recalc_book(&mut self.book, self.active);
         self.status = ui::t!("recalculated_sheet_only").into();
         cx.notify();
     }

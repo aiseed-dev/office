@@ -4,6 +4,11 @@
 
 These changes are in the source and come out in the next version.
 
+* Opening an xlsx, ods or xls keeps the values the file holds. Before, every formula was calculated on opening, so saving without an edit could replace good values with errors or other values. Calculated on opening: formulas without a value, volatile functions and what depends on them, and the whole workbook when the file asks for it (`fullCalcOnLoad`). After an edit, a formula changes only when what it reads changed. Recalculating (F9, `recalc()`) calculates everything; a formula with a function this version does not have keeps the value of the file.
+* Formulas: `&` binds weaker than `+` and `-` (`="FY-"&2026-1` showed `#VALUE!`), and text in arithmetic inside a function is no longer counted as 0.
+* Formulas: a month or day out of range carries over in DATE, EDATE and EOMONTH (`DATE(2026,24,23)` is 2027-12-23).
+* Number formats: a date format with plain text beside the codes (`m月`) is read as a date; AM/PM and `ss.00` are shown.
+* Formulas: more of the structured references and the range operator as Excel writes them (`Table1[]`, `ROW(Table1[[#Headers],[x]])`, `A1:INDEX(...)`, column names with `#`).
 * `.sheet.adoc`: the pictures are read when the workbook is opened, in the app and in Python. Before, they were not read, and an xlsx saved from such a workbook held empty pictures. A picture keeps its file name, saving to another folder puts the files there, and the app now writes the files of pictures (before, only Python did). A picture that cannot be read keeps its line, is reported, and is left out of an xlsx.
 * Defined names that are a constant or a formula are calculated. Before, a cell using one showed `#NAME?`, also when a workbook was only opened and saved. Relative references in names move with the cell. A cell that uses a name which cannot be calculated (one that reads another workbook, a macro, a missing function) keeps the value of the file.
 * `.sheet.adoc` and its format file: a number format keeps the space at its end (`#,##0_ `), and formats and cell text with runs of `#` (`####-####`) are read back as they were. They are written as an AsciiDoc passthrough (`++…++`) where a backslash cannot keep them.

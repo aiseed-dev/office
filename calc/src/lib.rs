@@ -38,6 +38,19 @@ pub(crate) fn recalc_all(book: &mut book::Book) {
     book::calc::recalc_all(book);
     sheet::xlsx::refresh_read_charts(book);
 }
+
+/// For a book just read from a file that holds values: the values stay
+/// ([`book::calc::recalc_opened`])
+pub(crate) fn recalc_opened(book: &mut book::Book) {
+    book::calc::recalc_opened(book);
+    sheet::xlsx::refresh_read_charts(book);
+}
+
+/// The command to calculate the whole workbook ([`book::calc::recalc_full`])
+pub(crate) fn recalc_full(book: &mut book::Book) {
+    book::calc::recalc_full(book);
+    sheet::xlsx::refresh_read_charts(book);
+}
 pub(crate) use ui::{handler, ribbon, HasEditor};
 
 // **関数の表は face へ移した**(2026-08-15)。名前も分類も説明も

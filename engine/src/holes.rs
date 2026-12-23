@@ -117,6 +117,8 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("dim", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("seen", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("cse", Watch::Body),
+    ("file_values", Watch::Skip("values an opened file gave its formulas; .sheet.adoc holds no values")),
+    ("full_calc_on_load", Watch::Skip("xlsx の「開くときに計算する」の指定。.sheet.adoc は開くたびに計算する")),
     // The rows of a large table are in the Parquet file, so the text brings back only the
     // columns (name, type, number format); see `data_pair`.
     ("data", Watch::Body),
@@ -201,6 +203,7 @@ pub const WATCHED_BOOK: &[(&str, Watch)] = &[
     ("carried_pivots", Watch::Skip("pivot tables of another program that PivotDef cannot express; their xlsx parts are carried, and the adoc has no place for them")),
     ("calc_manual", Watch::Body),
     ("calc_iter", Watch::Body),
+    ("full_calc_on_load", Watch::Skip("xlsx's request to calculate on load; a .sheet.adoc is always calculated")),
     ("r1c1", Watch::Look),
     ("read_only_rec", Watch::Body),
     // ブックの構造の保護(2026-08-30)

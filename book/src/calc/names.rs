@@ -573,6 +573,11 @@ impl Walk<'_> {
     }
 }
 
+/// Whether the formula calls a function that this engine does not have
+pub(super) fn unknown_call(toks: &[Tok]) -> bool {
+    toks.windows(2).any(|w| matches!(&w[0], Tok::Name(n) if w[1] == Tok::LParen && !known_function(n)))
+}
+
 /// Whether the engine calculates a function of this name
 fn known_function(n: &str) -> bool {
     thread_local! {

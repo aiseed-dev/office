@@ -709,7 +709,7 @@ impl Writer {
             let src = self.path.clone().ok_or("no file")?;
             let bytes = std::fs::read(&src).map_err(|e| e.to_string())?;
             let (mut b, _) = read_book(&src, bytes)?;
-            book::calc::recalc_all(&mut b);
+            book::calc::recalc_opened(&mut b);
             ops::pdf::book(&b, p)?;
             return Ok(None);
         }
@@ -767,7 +767,7 @@ impl Writer {
     /// The pages are laid out as its PDF is, once, and shown as pictures
     pub(crate) fn open_book_pages(&mut self, p: &std::path::Path, bytes: Vec<u8>) {
         let pages = read_book(p, bytes).and_then(|(mut b, _)| {
-            book::calc::recalc_all(&mut b);
+            book::calc::recalc_opened(&mut b);
             ops::pdf::book_pages(&b)
         });
         let (leaves, fonts, paper) = match pages {

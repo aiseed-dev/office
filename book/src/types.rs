@@ -634,6 +634,30 @@ impl ProtectAllow {
     }
 }
 
+/// The value a file gives a formula where this engine computes another one from the same
+/// inputs, or cannot compute it. The file's value stays while a calculation still gives
+/// [`Self::ours`]: another answer means that an input changed
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileValue {
+    /// What the formula is apart from the cells it names, so that another formula put in the
+    /// cell does not take the value
+    pub shape: u64,
+    /// The value in the file
+    pub file: Value,
+    /// What this engine computes from the values of the file
+    pub ours: Ours,
+}
+
+/// The result of a formula as this engine computes it
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ours {
+    One(Value),
+    /// An array formula: a fingerprint of its values
+    Many(u64),
+    /// It calls a function this engine does not have: the file's value always stays
+    Unknown,
+}
+
 /// 1つのセル。入力(式か値)と、計算後の値と、見た目。
 #[derive(Debug, Clone, Default)]
 pub struct Cell {
@@ -1436,6 +1460,12 @@ pub struct Sheet {
     /// **黙って違う値になる**(#VALUE! か、掛け算の1組だけの合計)。
     /// 古い帳票にはよく入っているので、読めることが乗り換えの条件になる。
     pub cse: std::collections::BTreeMap<Pos, (u32, u32)>,
+    /// Formulas of an opened file whose value this engine would not have found, and both
+    /// values ([`crate::calc::recalc_opened`]). Empty for a book made here
+    pub file_values: std::collections::BTreeMap<Pos, FileValue>,
+    /// The file asks for this sheet to be calculated on load (`sheetCalcPr@fullCalcOnLoad`,
+    /// ECMA-376 18.3.1.79)
+    pub full_calc_on_load: bool,
     /// **A large table kept in columns** (docs/design/large-table.ja.adoc).
     /// When it is `Some`, the sheet is a large-table sheet: row 0 is the
     /// header, rows 1 and on are the data, and the sheet has no cells.
@@ -4376,6 +4406,9 @@ pub struct Book {
     /// 反復計算(循環参照の反復解決)。Some((最大反復回数, 最大変化量))。
     /// xlsx の calcPr iterate/iterateCount/iterateDelta と往復
     pub calc_iter: Option<(u32, f64)>,
+    /// The file asks for every formula to be calculated on load (`calcPr@fullCalcOnLoad`,
+    /// ECMA-376 18.2.2; the default is false)
+    pub full_calc_on_load: bool,
     /// R1C1 参照スタイル(calcPr refMode="R1C1")。式は内部では A1 のまま —
     /// 見せるとき・打つときに formula_to_r1c1 / formula_from_r1c1 で変換する
     pub r1c1: bool,
@@ -4554,5 +4587,13 @@ mod col_basis_tests {
         assert_eq!(s.col_xlsx_to_write(0, &b), Some(1.875), "変えていない列の値が変わった");
         s.col_mm.insert(0, 10.0);
         assert_eq!(s.col_xlsx_to_write(0, &b), Some(b.mm_to_chars(10.0)), "変えた列が mm から戻っていない");
+    }
+}
+
+impl Sheet {
+    /// Before an explicit calculation: the values of the file are given up, except under a
+    /// function this engine does not have
+    pub fn forget_file_values(&mut self) {
+        self.file_values.retain(|_, k| k.ours == Ours::Unknown);
     }
 }

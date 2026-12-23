@@ -13,7 +13,7 @@ fn main() {
             Ok((mut book, _)) => {
                 let t1 = std::time::Instant::now();
                 if std::env::var_os("XLSX_ROUND_RECALC").is_some() {
-                    book::calc::recalc_all(&mut book);
+                    book::calc::recalc_opened(&mut book);
                     eprintln!("{}: recalc {:?}", p[0], t1.elapsed());
                 }
                 let mut out = Vec::new();

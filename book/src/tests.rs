@@ -1856,7 +1856,7 @@ mod cell_tables_tests {
         // Moved by `Sheet::remap_cell_tables`
         let moved = [
             "links", "link_tips", "link_display", "comments", "comment_keep", "comment_vml",
-            "rich_runs", "phonetics", "phonetic_seg", "phonetic_show", "phonetic_look",
+            "rich_runs", "phonetics", "phonetic_seg", "phonetic_show", "phonetic_look", "file_values",
         ];
         // Left out: `cells` is moved by each operation; `style_of` is checked against the cell's
         // format when saved; `spills` and `cse` are built again by the recalculation

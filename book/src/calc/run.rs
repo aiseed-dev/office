@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::grid::Grid;
-use crate::{Cell, Pos, Sheet, TableDef, Value};
+use crate::{Cell, Ours, Pos, Sheet, TableDef, Value};
 
 use super::funcs::*;
 use super::names::Names;
@@ -735,6 +735,166 @@ impl Grid for WithExtent<'_> {
     }
 }
 
+/// What a cell with a formula shows for the answer `v`: an empty answer is 0
+fn shown(v: Value) -> Value {
+    if v.is_empty() { Value::Number(0.0) } else { v }
+}
+
+/// A fingerprint of a formula without the cells it names, which move when rows are inserted
+fn shape_of(toks: &[Tok]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for t in toks {
+        match t {
+            Tok::Ref(_) | Tok::Range(..) => 'r'.hash(&mut h),
+            Tok::Sheet(n, ..) => n.hash(&mut h),
+            Tok::Sheet3(a, z, ..) => (a, z).hash(&mut h),
+            t => format!("{t:?}").hash(&mut h),
+        }
+    }
+    h.finish()
+}
+
+fn rows_print(rows: &[Vec<Value>]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    format!("{rows:?}").hash(&mut h);
+    h.finish()
+}
+
+/// Whether an array formula gives what it gave from the values of the file, and the file's own
+/// value is still in its first cell
+fn file_array_stands(sheet: &Sheet, origin: Pos, toks: &[Tok], rows: &[Vec<Value>]) -> bool {
+    sheet.file_values.get(&origin).is_some_and(|k| {
+        k.shape == shape_of(toks) && sheet.value(origin) == k.file && k.ours == Ours::Many(rows_print(rows))
+    })
+}
+
+/// Functions whose answer changes with no change of a cell, as Excel treats them
+const VOLATILE_FNS: &[&str] = &["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY", "OFFSET", "INDIRECT", "CELL", "INFO"];
+
+/// Calculates a workbook as it is opened from a file that holds values.
+///
+/// The values of the file stay. Calculated are the formulas the file gives no value, the
+/// volatile ones and what depends on them, `=df(...)`, and everything when the file asks for
+/// it. Where this engine computes another value than the file from the same inputs, both are
+/// remembered, so that a later calculation changes the cell only when an input changed
+pub fn recalc_opened(book: &mut crate::Book) {
+    let wanted = note_file_values(book);
+    if book.full_calc_on_load || book.sheets.iter().any(|s| s.full_calc_on_load) {
+        recalc_full(book);
+    } else if wanted {
+        let readers = sheet_readers(book);
+        let all = vec![true; book.sheets.len()];
+        run_sheets(book, &readers, all);
+    } else {
+        for s in &mut book.sheets {
+            stamp_py(s);
+        }
+    }
+}
+
+/// An explicit command to calculate: every formula, also where the file had another value.
+/// A formula with a function or a syntax this engine does not know keeps the value it holds
+pub fn recalc_full(book: &mut crate::Book) {
+    for s in &mut book.sheets {
+        s.forget_file_values();
+    }
+    recalc_all(book);
+}
+
+/// Fills [`Sheet::file_values`]: every formula that has a value is calculated once from the
+/// values the cells hold, with nothing written. Returns whether the book has formulas that
+/// must be calculated now
+fn note_file_values(book: &mut crate::Book) -> bool {
+    let mut wanted = false;
+    let path = book.path.clone();
+    let date1904 = book.date1904;
+    let _zone = crate::tz::CalcZone::set(&book.time_zone);
+    let names = Names::of_book(book);
+    let volatile_names = names.volatile();
+    for at in 0..book.sheets.len() {
+        let mut notes: Vec<(Pos, crate::FileValue)> = Vec::new();
+        // Results that carry more than the file can: a moment with its zone
+        let mut zoned: Vec<(Pos, Value)> = Vec::new();
+        {
+            let sheet = &book.sheets[at];
+            let held: Vec<WithExtent> = book.sheets.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, s)| WithExtent::new(s)).collect();
+            let others: Vec<&dyn Grid> = held.iter().map(|s| s as &dyn Grid).collect();
+            let own = WithExtent::new(sheet);
+            let none = HashMap::new();
+            for (p, c) in &sheet.cells {
+                let Some(f) = c.formula.as_deref() else { continue };
+                if is_py_formula(f) || super::df::is_df_formula(f) {
+                    wanted |= c.value.is_empty() || super::df::is_df_formula(f);
+                    continue;
+                }
+                if c.value.is_empty() {
+                    wanted = true;
+                    continue;
+                }
+                let Ok(e) = names.expand(f, at, *p) else { continue };
+                if e.keep {
+                    continue;
+                }
+                if super::names::unknown_call(&e.toks) {
+                    notes.push((*p, crate::FileValue { shape: shape_of(&e.toks), file: c.value.clone(), ours: crate::Ours::Unknown }));
+                    continue;
+                }
+                let volatile = e.toks.windows(2).any(|w| matches!(&w[0], Tok::Name(n) if w[1] == Tok::LParen && VOLATILE_FNS.contains(&n.as_str())))
+                    || (e.named && names.formula_uses(f, at, &volatile_names));
+                if volatile {
+                    wanted = true;
+                    continue;
+                }
+                let cse = sheet.cse.get(p).copied();
+                let ours = if cse.is_some() || is_array_tokens(&e.toks) {
+                    let Ok(rows) = eval_array(sheet, &others, at, &e.toks, *p, &path, date1904) else { continue };
+                    let (h, w) = cse.unwrap_or((rows.len() as u32, rows.iter().map(|r| r.len()).max().unwrap_or(0) as u32));
+                    let one = if rows.len() == 1 && rows[0].len() == 1 { rows[0].first() } else { None };
+                    let same = (0..h).all(|r| {
+                        (0..w).all(|col| {
+                            let v = one.or_else(|| rows.get(r as usize).and_then(|x| x.get(col as usize)));
+                            let q = Pos::new(p.row + r, p.col + col);
+                            sheet.value(q) == v.cloned().map(shown).unwrap_or_else(|| Value::Error("#N/A".into()))
+                        })
+                    });
+                    if same {
+                        continue;
+                    }
+                    crate::Ours::Many(rows_print(&rows))
+                } else {
+                    let mut pp = P { t: &e.toks, i: 0, sheet: &own, resolved: &none, at: *p, others: &others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path: &path, date1904 };
+                    let v = match pp.expr() {
+                        Ok(v) if pp.i == e.toks.len() => shown(v),
+                        _ => Value::Error("#ERROR!".into()),
+                    };
+                    if let Value::Zoned { .. } = v {
+                        zoned.push((*p, v));
+                        continue;
+                    }
+                    if v == c.value {
+                        continue;
+                    }
+                    crate::Ours::One(v)
+                };
+                notes.push((*p, crate::FileValue { shape: shape_of(&e.toks), file: c.value.clone(), ours }));
+            }
+        }
+        super::funcs::clear_range_indexes();
+        let sheet = &mut book.sheets[at];
+        for (p, v) in zoned {
+            if let Some(c) = sheet.cells.get_mut(&p) {
+                if c.value == Value::Number(v.local_serial()) {
+                    c.value = v;
+                }
+            }
+        }
+        sheet.file_values = notes.into_iter().collect();
+    }
+    wanted
+}
+
 /// Recalculates every sheet, each after the sheets it reads
 pub fn recalc_all(book: &mut crate::Book) {
     let readers = sheet_readers(book);
@@ -923,6 +1083,15 @@ pub(super) fn recalc_pass_iter(
             continue;
         };
         let (toks, named) = match names.expand(f, at, *p) {
+            // A function this engine does not have: a value that came from the file stays. The
+            // cell may have moved since (a sort), so the formula and the value say which it is
+            Ok(e) if !e.keep && !c.value.is_empty() && super::names::unknown_call(&e.toks) && {
+                let shape = shape_of(&e.toks);
+                sheet.file_values.values().any(|k| k.ours == Ours::Unknown && k.shape == shape && k.file == c.value)
+            } => {
+                kept.insert(*p);
+                continue;
+            }
             Ok(e) if e.keep => {
                 kept.insert(*p);
                 if c.value.is_empty() {
@@ -1050,7 +1219,8 @@ pub(super) fn recalc_pass_iter(
                 }
                 continue;
             }
-            let Frame { at: cell, code: Code { toks, named }, .. } = stack.pop().expect("just looked at it");
+            let Frame { at: cell, code: Code { toks, .. }, .. } = stack.pop().expect("just looked at it");
+            let shape = sheet.file_values.get(&cell).and(toks.as_deref()).map(shape_of);
             let mut v = match toks {
                 Some(toks) => {
                     let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path, date1904 };
@@ -1062,9 +1232,16 @@ pub(super) fn recalc_pass_iter(
                 }
                 None => Value::Error("#ERROR!".into()),
             };
-            // A formula with names that does not read here: the value of the file stays
-            if named && matches!(&v, Value::Error(e) if e == "#ERROR!") && !sheet.value(cell).is_empty() {
+            // A formula that does not read here: the value the cell holds stays
+            if matches!(&v, Value::Error(e) if e == "#ERROR!") && !sheet.value(cell).is_empty() {
                 v = sheet.value(cell);
+            }
+            // The same answer as from the values of the file: the file's value stands
+            if let (Some(shape), Some(k)) = (shape, sheet.file_values.get(&cell)) {
+                let held = sheet.value(cell);
+                if k.shape == shape && held == k.file && matches!(&k.ours, Ours::One(o) if *o == shown(v.clone())) {
+                    v = held;
+                }
             }
             visiting.remove(&cell);
             if stack.is_empty() {
@@ -1091,7 +1268,7 @@ pub(super) fn recalc_pass_iter(
         // 担当者名など 25 か所の 0 が抜け、日付の欄も「1900年1月0日」に
         // なりませんでした(2026-09-09、Excel の PDF と比べて見つけました)。
         // 空の文字列を返す式(`IF(A1="","",…)`)は文字列なので、そのままです
-        let v = if v.is_empty() { Value::Number(0.0) } else { v };
+        let v = shown(v);
         if let Some(c) = sheet.cells.get_mut(&p) {
             if c.formula.is_some() {
                 if c.value != v && !volatile.contains(&p) {
@@ -1130,6 +1307,16 @@ pub(super) fn recalc_pass_iter(
         };
         let h = rows.len() as u32;
         let w = rows.iter().map(|r| r.len()).max().unwrap_or(0) as u32;
+        if file_array_stands(sheet, *origin, f, &rows) {
+            let size = sheet.spills.get(origin).copied();
+            if let Some((h, w)) = size {
+                for r in 0..h {
+                    written.extend((0..w).map(|c| Pos::new(origin.row + r, origin.col + c)));
+                }
+                new_spills.insert(*origin, (h, w));
+            }
+            continue;
+        }
         if h == 0 || w == 0 || h.saturating_mul(w) > 200_000 {
             put_origin(sheet, Value::Error("#NUM!".into()), &mut changed);
             continue;
@@ -1199,6 +1386,12 @@ pub(super) fn recalc_pass_iter(
             }
             Ok(r) => r,
         };
+        if file_array_stands(sheet, *origin, f, &rows) {
+            for r in 0..*h {
+                written.extend((0..*w).map(|c| Pos::new(origin.row + r, origin.col + c)));
+            }
+            continue;
+        }
         let one = if rows.len() == 1 && rows[0].len() == 1 { rows[0].first().cloned() } else { None };
         for r in 0..*h {
             for c in 0..*w {

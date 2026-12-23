@@ -2982,6 +2982,9 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                 }
                 // **書き手が申告した大きさ** `<dimension ref="A1:CN46"/>`。
                 // 単独では信じない — `Sheet::size` が実際と大きいほうを採る
+                b"sheetCalcPr" => {
+                    sh.full_calc_on_load = matches!(attr(&e, "fullCalcOnLoad").as_deref(), Some("1") | Some("true"));
+                }
                 b"dimension" => {
                     if let Some(r) = attr(&e, "ref") {
                         let end = r.rsplit(':').next().unwrap_or(&r);
@@ -3233,7 +3236,7 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                             }
                             "b" => Value::Bool(v.trim() == "1"),
                             "e" => Value::Error(v.trim().to_string()),
-                            "str" => Value::Text(xstring(v.trim())),
+                            "str" => Value::Text(xstring(&v)),
                             // Blanks at the ends of an inline string stay (xml:space="preserve")
                             "inlineStr" => Value::Text(xstring(&v)),
                             _ => match v.trim().parse::<f64>() {
@@ -3607,6 +3610,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
     let mut calc_manual = false;
     let mut date1904 = false;
     let mut calc_iter: Option<(u32, f64)> = None;
+    let mut full_calc_on_load = false;
     let mut r1c1 = false;
     let mut read_only_rec = false;
     let mut lock_structure = false;
@@ -3679,6 +3683,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                     if local(e.name().as_ref()) == b"calcPr" =>
                 {
                     calc_manual = attr(&e, "calcMode").as_deref() == Some("manual");
+                    full_calc_on_load = matches!(attr(&e, "fullCalcOnLoad").as_deref(), Some("1") | Some("true"));
                     r1c1 = attr(&e, "refMode").as_deref() == Some("R1C1");
                     if attr(&e, "iterate").as_deref() == Some("1") {
                         let n = attr(&e, "iterateCount")
@@ -3764,6 +3769,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         calc_manual,
         date1904,
         calc_iter,
+        full_calc_on_load,
         r1c1,
         read_only_rec,
         lock_structure,

@@ -4397,3 +4397,209 @@ mod table_reference_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod opened_file_tests {
+    use super::*;
+    use crate::{Book, Cell};
+
+    fn p(a: &str) -> Pos {
+        Pos::parse(a).unwrap()
+    }
+    /// A formula with the value the file holds for it
+    fn file(b: &mut Book, si: usize, at: &str, f: &str, v: Value) {
+        b.sheets[si].set(p(at), Cell { formula: Some(f.into()), value: v, ..Default::default() });
+    }
+    fn typed(b: &mut Book, at: &str, t: &str) {
+        b.sheets[0].set(p(at), Cell::input(t));
+        recalc_book(b, 0);
+    }
+    fn get(b: &Book, at: &str) -> Value {
+        b.sheets[0].value(p(at))
+    }
+    fn n(x: f64) -> Value {
+        Value::Number(x)
+    }
+    fn text(t: &str) -> Value {
+        Value::Text(t.into())
+    }
+
+    /// A1 is an input. B1 has another value in the file than this engine finds, B2 is a
+    /// function it does not have, and C1, C2 read them
+    fn book() -> Book {
+        let mut b = Book::new();
+        b.sheets.push(Sheet::new("T"));
+        b.sheets[0].set(p("A1"), Cell::input("3"));
+        b.sheets[0].set(p("A9"), Cell::input("1"));
+        file(&mut b, 0, "B1", "A1*2", n(5.0));
+        file(&mut b, 0, "C1", "B1*10", n(50.0));
+        file(&mut b, 0, "B2", "NOSUCHFN(A1)", n(7.0));
+        file(&mut b, 0, "C2", "B2+1", n(8.0));
+        file(&mut b, 1, "A1", "Sheet1!B1+1", n(6.0));
+        b
+    }
+    fn values(b: &Book) -> Vec<Value> {
+        let mut v: Vec<Value> = ["B1", "C1", "B2", "C2"].iter().map(|a| get(b, a)).collect();
+        v.push(b.sheets[1].value(p("A1")));
+        v
+    }
+    fn of_the_file() -> Vec<Value> {
+        vec![n(5.0), n(50.0), n(7.0), n(8.0), n(6.0)]
+    }
+
+    #[test]
+    fn opening_and_unrelated_edits_keep_the_values_of_the_file() {
+        let mut b = book();
+        recalc_opened(&mut b);
+        assert_eq!(values(&b), of_the_file());
+        typed(&mut b, "A9", "2");
+        typed(&mut b, "D1", "=A9+1");
+        assert_eq!(values(&b), of_the_file());
+        recalc_all(&mut b);
+        assert_eq!(values(&b), of_the_file());
+    }
+
+    #[test]
+    fn a_changed_input_is_calculated_through_the_kept_cells() {
+        let mut b = book();
+        recalc_opened(&mut b);
+        typed(&mut b, "A1", "4");
+        // B2 cannot be calculated and keeps its value
+        assert_eq!(values(&b), vec![n(8.0), n(80.0), n(7.0), n(8.0), n(9.0)]);
+    }
+
+    #[test]
+    fn a_chain_to_a_formula_without_a_value_goes_through_the_kept_cells() {
+        let mut b = book();
+        file(&mut b, 0, "D1", "C1+C2", Value::Empty);
+        recalc_opened(&mut b);
+        assert_eq!(get(&b, "D1"), n(58.0));
+        assert_eq!(values(&b), of_the_file());
+    }
+
+    #[test]
+    fn the_command_to_calculate_takes_all_but_what_it_cannot() {
+        let mut b = book();
+        recalc_opened(&mut b);
+        recalc_full(&mut b);
+        assert_eq!(values(&b), vec![n(6.0), n(60.0), n(7.0), n(8.0), n(7.0)]);
+    }
+
+    #[test]
+    fn a_formula_typed_with_an_unknown_function_is_a_name_error() {
+        let mut b = book();
+        recalc_opened(&mut b);
+        typed(&mut b, "B2", "=NOSUCHFN(A1)");
+        assert_eq!(get(&b, "B2"), Value::Error("#NAME?".into()));
+        typed(&mut b, "E1", "=IFERROR(NOSUCHFN(1),5)");
+        assert_eq!(get(&b, "E1"), n(5.0));
+    }
+
+    #[test]
+    fn a_formula_put_in_a_kept_cell_does_not_take_its_value() {
+        let mut b = book();
+        recalc_opened(&mut b);
+        // another formula that happens to give what the old one gave
+        typed(&mut b, "B1", "=A1+3");
+        assert_eq!(get(&b, "B1"), n(6.0));
+    }
+
+    #[test]
+    fn a_value_of_the_file_under_an_unknown_function_stays_where_the_cell_is_moved() {
+        let mut b = book();
+        recalc_opened(&mut b);
+        let cell = b.sheets[0].cells.remove(&p("B2")).unwrap();
+        b.sheets[0].set(p("E7"), cell);
+        recalc_full(&mut b);
+        assert_eq!(get(&b, "E7"), n(7.0));
+    }
+
+    /// A value this program computed itself is not one of the file: it does not stay when the
+    /// function is gone
+    #[test]
+    fn a_value_computed_here_does_not_stay_under_an_unknown_function() {
+        let mut b = book();
+        file(&mut b, 0, "E1", "NOSUCHFN(1)", n(3.0));
+        recalc_all(&mut b);
+        assert_eq!(get(&b, "E1"), Value::Error("#NAME?".into()));
+    }
+
+    #[test]
+    fn kept_cells_move_with_inserted_and_removed_rows() {
+        let mut b = book();
+        recalc_opened(&mut b);
+        b.sheets[0].insert_row(0);
+        recalc_book(&mut b, 0);
+        assert_eq!((get(&b, "B2"), get(&b, "B3"), get(&b, "C2")), (n(5.0), n(7.0), n(50.0)));
+        b.sheets[0].remove_row(0);
+        recalc_book(&mut b, 0);
+        assert_eq!(values(&b)[..4], of_the_file()[..4]);
+    }
+
+    #[test]
+    fn volatile_formulas_and_what_reads_them_are_calculated_on_opening() {
+        let mut b = book();
+        file(&mut b, 0, "D1", "TODAY()", n(1.0));
+        file(&mut b, 0, "D2", "D1+1", n(2.0));
+        file(&mut b, 0, "D3", "OFFSET(A1,0,0)", n(99.0));
+        recalc_opened(&mut b);
+        let Value::Number(today) = get(&b, "D1") else { panic!() };
+        assert!(today > 40000.0);
+        assert_eq!((get(&b, "D2"), get(&b, "D3")), (n(today + 1.0), n(3.0)));
+        assert_eq!(values(&b), of_the_file());
+    }
+
+    #[test]
+    fn a_file_that_asks_for_it_is_calculated_on_opening() {
+        for sheet in [false, true] {
+            let mut b = book();
+            b.full_calc_on_load = !sheet;
+            b.sheets[1].full_calc_on_load = sheet;
+            recalc_opened(&mut b);
+            assert_eq!(values(&b), vec![n(6.0), n(60.0), n(7.0), n(8.0), n(7.0)]);
+        }
+    }
+
+    #[test]
+    fn every_type_of_value_stays() {
+        let mut b = book();
+        let held = [text(""), text(" x "), Value::Bool(true), Value::Error("#N/A".into()), Value::Error("#REF!".into()), n(0.30000000000000004)];
+        for (i, v) in held.iter().enumerate() {
+            file(&mut b, 0, &format!("F{}", i + 1), "A1+0.3-3.3", v.clone());
+        }
+        // volatile: the whole book is calculated
+        file(&mut b, 0, "D1", "RAND()", n(0.5));
+        recalc_opened(&mut b);
+        typed(&mut b, "A9", "5");
+        for (i, v) in held.iter().enumerate() {
+            assert_eq!(get(&b, &format!("F{}", i + 1)), *v);
+        }
+    }
+
+    #[test]
+    fn a_syntax_that_does_not_read_keeps_the_value() {
+        let mut b = book();
+        file(&mut b, 0, "E1", "A1 ?? 2", n(11.0));
+        recalc_opened(&mut b);
+        recalc_full(&mut b);
+        assert_eq!(get(&b, "E1"), n(11.0));
+    }
+
+    /// An array formula that gives other values than the file keeps the file's cells
+    #[test]
+    fn array_formulas_keep_the_cells_of_the_file() {
+        let mut b = book();
+        file(&mut b, 0, "G1", "SORT(H1:H2)", n(100.0));
+        b.sheets[0].set(p("G2"), Cell { value: n(200.0), ..Default::default() });
+        b.sheets[0].set(p("H1"), Cell::input("2"));
+        b.sheets[0].set(p("H2"), Cell::input("1"));
+        b.sheets[0].spills.insert(p("G1"), (2, 1));
+        file(&mut b, 0, "D1", "RAND()", n(0.5));
+        recalc_opened(&mut b);
+        typed(&mut b, "A9", "5");
+        assert_eq!((get(&b, "G1"), get(&b, "G2")), (n(100.0), n(200.0)));
+        assert_eq!(b.sheets[0].spills.get(&p("G1")), Some(&(2, 1)));
+        typed(&mut b, "H1", "0");
+        assert_eq!((get(&b, "G1"), get(&b, "G2")), (n(0.0), n(1.0)));
+    }
+}

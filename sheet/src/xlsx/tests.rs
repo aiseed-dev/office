@@ -8063,3 +8063,86 @@ mod relative_name_tests {
         assert_eq!(block.matches("<definedName ").count(), 1, "{block}");
     }
 }
+
+/// Opening keeps the values of the file (the cached values of ECMA-376 18.3.1.96)
+#[cfg(test)]
+mod cached_value_tests {
+    use super::super::{read::*, write::*};
+    use book::{Pos, Value};
+    use std::io::{Cursor, Read, Write};
+
+    /// A workbook whose first sheet holds `data` in place of its sheetData, and `calc_pr`
+    fn file(data: &str, calc_pr: &str) -> Vec<u8> {
+        let book = book::Book { sheets: vec![book::Sheet::new("S")], ..Default::default() };
+        let mut base = Vec::new();
+        write(&book, Cursor::new(&mut base)).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(&base)).unwrap();
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let name = f.name().to_string();
+            let mut buf = Vec::new();
+            f.read_to_end(&mut buf).unwrap();
+            let mut s = String::from_utf8_lossy(&buf).into_owned();
+            if name == "xl/worksheets/sheet1.xml" {
+                let a = s.find("<sheetData").unwrap();
+                let z = s[a..].find("/>").map(|k| a + k + 2).filter(|k| !s[a..*k - 2].contains('>')).unwrap_or_else(|| s.find("</sheetData>").unwrap() + 12);
+                s.replace_range(a..z, data);
+                buf = s.into_bytes();
+            } else if name == "xl/workbook.xml" {
+                buf = s.replace("</workbook>", &format!("{calc_pr}</workbook>")).into_bytes();
+            }
+            out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            out.write_all(&buf).unwrap();
+        }
+        out.finish().unwrap().into_inner()
+    }
+
+    fn values(b: &book::Book) -> Vec<Value> {
+        (0..7).map(|r| b.sheets[0].value(Pos::new(r, 1))).collect()
+    }
+
+    #[test]
+    fn open_and_save_keeps_every_type_of_value() {
+        let cell = |r: u32, t: &str, f: &str, v: &str| format!("<row r=\"{r}\"><c r=\"B{r}\"{t}><f>{f}</f>{v}</c></row>");
+        let data = format!(
+            "<sheetData>{}{}{}{}{}{}{}</sheetData>",
+            cell(1, "", "NOSUCHFN(1)", "<v>5</v>"),
+            cell(2, " t=\"str\"", "NOSUCHFN(2)", "<v xml:space=\"preserve\"> - </v>"),
+            cell(3, " t=\"str\"", "NOSUCHFN(3)", "<v></v>"),
+            cell(4, " t=\"b\"", "1=2", "<v>1</v>"),
+            cell(5, " t=\"e\"", "1+1", "<v>#N/A</v>"),
+            cell(6, "", "1+1", "<v>9</v>"),
+            cell(7, "", "1+1", ""),
+        );
+        let held = vec![
+            Value::Number(5.0),
+            Value::Text(" - ".into()),
+            Value::Text(String::new()),
+            Value::Bool(true),
+            Value::Error("#N/A".into()),
+            Value::Number(9.0),
+            Value::Number(2.0),
+        ];
+        let bytes = file(&data, "");
+        let (mut book, _) = read_with(Cursor::new(&bytes), &ReadOptions::default()).unwrap();
+        assert!(!book.full_calc_on_load);
+        book::calc::recalc_opened(&mut book);
+        assert_eq!(values(&book), held);
+        let mut saved = Vec::new();
+        write_with(&book, Some(Cursor::new(&bytes)), Cursor::new(&mut saved)).unwrap();
+        let (again, _) = read_with(Cursor::new(&saved), &ReadOptions::default()).unwrap();
+        assert_eq!(values(&again), held);
+    }
+
+    /// `calcPr@fullCalcOnLoad` (18.2.2)
+    #[test]
+    fn a_file_that_asks_to_be_calculated() {
+        let data = "<sheetData><row r=\"1\"><c r=\"B1\"><f>1+1</f><v>9</v></c></row></sheetData>";
+        let bytes = file(data, "<calcPr calcId=\"1\" fullCalcOnLoad=\"1\"/>");
+        let (mut book, _) = read_with(Cursor::new(&bytes), &ReadOptions::default()).unwrap();
+        assert!(book.full_calc_on_load);
+        book::calc::recalc_opened(&mut book);
+        assert_eq!(book.sheets[0].value(Pos::new(0, 1)), Value::Number(2.0));
+    }
+}

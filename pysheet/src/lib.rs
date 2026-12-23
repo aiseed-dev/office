@@ -33,7 +33,7 @@ use book::{
     format_value, rename_sheet_refs, BStyle, Edge, FreezePane, HAlign, SheetImage, VAlign,
 };
 use book::{Cell, Pos, Value};
-use book::calc::{reads_itself, recalc_all, recalc_book, recalc_one, recalc_readers};
+use book::calc::{reads_itself, recalc_all, recalc_book, recalc_full, recalc_one, recalc_opened, recalc_readers};
 use sheet::xlsx;
 
 /// What `formats` and `copy_format` say for a book that has no folder yet
@@ -389,7 +389,7 @@ impl PyBook {
         if path.to_ascii_lowercase().ends_with(".ods") || path.to_ascii_lowercase().ends_with(".ots") {
             let (mut book, rep) = sheet::ods::read(std::io::Cursor::new(&bytes))
                 .map_err(|e| PyIOError::new_err(format!("{path}: ods として読めない: {e}")))?;
-            recalc_all(&mut book);
+            recalc_opened(&mut book);
             return Ok(PyBook {
                 inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
             });
@@ -399,7 +399,7 @@ impl PyBook {
         if path.to_ascii_lowercase().ends_with(".xls") {
             let (mut book, rep) = sheet::xls::read(std::io::Cursor::new(&bytes))
                 .map_err(|e| PyIOError::new_err(format!("{path}: xls として読めない: {e}")))?;
-            recalc_all(&mut book);
+            recalc_opened(&mut book);
             return Ok(PyBook {
                 inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
             });
@@ -408,7 +408,7 @@ impl PyBook {
         let (mut book, rep) = xlsx::read_damaged_with(std::io::Cursor::new(&bytes), &opts)
             .map_err(|e| PyIOError::new_err(format!("{path}: xlsx として読めない: {e}")))?;
         let damaged = damaged_file(path, &rep.broken, allow_damaged)?;
-        recalc_all(&mut book);
+        recalc_opened(&mut book);
         // Pivot tables kept in our own part by an earlier version become pivot tables of the
         // file at the next save, when their cells are still what they give
         pivot::attach_snapshots(&mut book, pivot::from_def);
@@ -1004,11 +1004,11 @@ impl PyBook {
         fmt_dict(py, &f)
     }
 
-    /// 全シートを再計算する(セルを置いた時点でそのシートは再計算済み。
-    /// 明示的にやり直したいとき用)。
+    /// Calculates every formula. A workbook opened from a file keeps the file's values until
+    /// then; a formula with a function or a syntax this engine does not know keeps them
     fn recalc(&self) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
-        recalc_all(&mut g.book);
+        recalc_full(&mut g.book);
         Ok(())
     }
 }

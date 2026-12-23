@@ -268,7 +268,7 @@ b = sheet.Book.open("form.xlsx")
 s = b["SheetName"]                      # or by index: b[0]
 b.sheet_names                           # ['見積書', …]
 b.add_sheet("NewSheet")                 # error if the name exists
-b.recalc()                              # recalculate before reading values
+b.recalc()                              # calculate every formula (opening keeps the values of the file)
 b.save("out.xlsx")                      # original parts preserved
 b = sheet.Book.open("form.ods")        # an ods opens and saves too (b.save("out.ods")). Macros are never run. Basic and Python are not written; VBA is kept as it was only when saving to .xlsm or .xltm. b.unsupported says so on open
 b.to_pdf("out.pdf")                     # to PDF; omit the name to reuse the file's own

@@ -679,8 +679,7 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
         // 全再計算(xlwings の App.calculate)
         "calculate" => {
             h.settle();
-            let si = h.active();
-            book::calc::recalc_book(h.book_mut(), si);
+            book::calc::recalc_full(h.book_mut());
             "{\"ok\":true}".into()
         }
         // いま選んでいる範囲(「選んで、Jupyter で加工」の入り方)
