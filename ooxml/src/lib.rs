@@ -49,6 +49,7 @@ pub use vml_text::vml_text_art;
 pub use revision::DocxProps;
 pub use read::{gradient_fill, fill_rect_of, src_rect_of, foreign_shape, foreign_shape_with, foreign_shapes_in, shape_has_picture_fill, ink_anchor_run, ink_anchor_xml, shape_anchor_run, shape_anchor_xml, shape_group_anchor_run, shape_group_anchor_xml, doc_shape_kind_lost, size_shares, parse_document_with, parse_document_xml, read, read_damaged, xml_has_tracked_changes, ForeignShape, Report};
 pub use write::{
+    sdt_pr_of_field,
     sect_xml, style_names, write, write_document_parts, write_document_xml, write_with,
     write_with_theme, write_with_report, WriteReport, iso_now,
 };

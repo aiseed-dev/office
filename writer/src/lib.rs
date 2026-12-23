@@ -2038,6 +2038,8 @@ mod notemark_tests;
 #[cfg(test)]
 mod parapick_tests;
 #[cfg(test)]
+mod onecontrol_tests;
+#[cfg(test)]
 mod forms_tests;
 #[cfg(test)]
 mod formpop_tests;

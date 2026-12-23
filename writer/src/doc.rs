@@ -2989,14 +2989,31 @@ impl Writer {
         let alias = kind.label().to_string();
         let tag = kind.as_tag().to_string();
         self.doc.set_body_text(self.ed.text());
+        let field = typeset::Sdt { kind, alias, tag, items };
+        // One control for the whole selection, however many runs, links and marks it holds:
+        // the runs share one `w:sdtPr`, as the runs of a control read from a file do. A check
+        // box is one character and states its own state, so it is written from the run
+        let shared = (!matches!(kind, K::Checkbox | K::Radio)).then(|| {
+            let uid = self
+                .doc
+                .paragraphs()
+                .flat_map(|p| p.runs.iter())
+                .filter_map(|r| r.fmt.sdt_raw.as_ref().map(|x| x.uid))
+                .max()
+                .map_or(1, |n| n + 1);
+            std::sync::Arc::new(typeset::SdtRaw {
+                uid,
+                pr: format!("<w:sdtPr>{}</w:sdtPr>", ooxml::sdt_pr_of_field(&field, false)),
+                end_pr: None,
+                snapshot: Some(field.clone()),
+                outer: None,
+                block: false,
+                holds: 0,
+            })
+        });
         self.doc.apply_char_format(range.clone(), move |f| {
-            f.sdt_raw = None;
-            f.sdt = Some(Box::new(typeset::Sdt {
-                kind,
-                alias: alias.clone(),
-                tag: tag.clone(),
-                items: items.clone(),
-            }))
+            f.sdt_raw = shared.clone();
+            f.sdt = Some(Box::new(field.clone()));
         });
         self.dirty = true;
         self.relayout_keep();

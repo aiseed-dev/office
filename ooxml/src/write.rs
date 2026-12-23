@@ -2904,60 +2904,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             let sdt_kept = run.fmt.sdt_raw.as_ref().is_some_and(|r| run.fmt.sdt.as_deref() == r.snapshot.as_ref());
             let sdt = run.fmt.sdt.as_deref().filter(|_| !sdt_kept);
             if let Some(sd) = sdt {
-                use typeset::SdtKind as K;
-                let mut pr = String::new();
-                if !sd.alias.is_empty() {
-                    pr.push_str(&format!(r#"<w:alias w:val="{}"/>"#, esc(&sd.alias)));
-                }
-                // うちだけの種類は印(jo:*)が要る。名前も付いていたら
-                // 「jo:email:連絡先」に合成する(読む側の split_tag と対)
-                let marker = sd.kind.as_tag();
-                let tag = if sd.tag.is_empty() || sd.tag == marker {
-                    marker.to_string()
-                } else if marker.is_empty() {
-                    sd.tag.clone()
-                } else {
-                    format!("{marker}:{}", sd.tag)
-                };
-                if !tag.is_empty() {
-                    pr.push_str(&format!(r#"<w:tag w:val="{}"/>"#, esc(&tag)));
-                }
-                match sd.kind {
-                    K::Combo | K::Dropdown => {
-                        let tag = if sd.kind == K::Combo {
-                            "w:comboBox"
-                        } else {
-                            "w:dropDownList"
-                        };
-                        pr.push_str(&format!("<{tag}>"));
-                        for it in &sd.items {
-                            pr.push_str(&format!(
-                                r#"<w:listItem w:displayText="{0}" w:value="{0}"/>"#,
-                                esc(it)
-                            ));
-                        }
-                        pr.push_str(&format!("</{tag}>"));
-                    }
-                    K::Picture => pr.push_str("<w:picture/>"),
-                    K::Date => pr.push_str("<w:date/>"),
-                    // チェックとラジオは Word 2010 の拡張(w14:checkbox)で書く。
-                    // 入っているかは欄の字(☑)で決める。ラジオは tag の
-                    // jo:radio で種類を残す(Word にラジオの部品は無い)
-                    K::Checkbox | K::Radio => {
-                        let on = run.text.contains('☑');
-                        pr.push_str(&format!(
-                            concat!(
-                                r#"<w14:checkbox><w14:checked w14:val="{}"/>"#,
-                                r#"<w14:checkedState w14:val="2611" w14:font="MS Gothic"/>"#,
-                                r#"<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/>"#,
-                                r#"</w14:checkbox>"#
-                            ),
-                            u8::from(on)
-                        ));
-                    }
-                    K::Text | K::Email | K::Phone | K::Complex
-                    | K::Signature => pr.push_str("<w:text/>"),
-                }
+                let pr = sdt_pr_of_field(sd, run.text.contains('☑'));
                 let _ = w.get_mut().write_all(
                     format!("<w:sdt><w:sdtPr>{pr}</w:sdtPr><w:sdtContent>").as_bytes(),
                 );
@@ -3337,6 +3284,66 @@ fn wants_widths(t: &typeset::Table) -> bool {
 thread_local! {
     /// How many content controls that hold paragraphs are open in the paragraphs being written
     static SDT_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The contents of `w:sdtPr` for a field the app made (`checked`: the box of a check box or a
+/// radio button is ticked)
+pub fn sdt_pr_of_field(sd: &typeset::Sdt, checked: bool) -> String {
+    use typeset::SdtKind as K;
+    let mut pr = String::new();
+    if !sd.alias.is_empty() {
+        pr.push_str(&format!(r#"<w:alias w:val="{}"/>"#, esc(&sd.alias)));
+    }
+    // うちだけの種類は印(jo:*)が要る。名前も付いていたら
+    // 「jo:email:連絡先」に合成する(読む側の split_tag と対)
+    let marker = sd.kind.as_tag();
+    let tag = if sd.tag.is_empty() || sd.tag == marker {
+        marker.to_string()
+    } else if marker.is_empty() {
+        sd.tag.clone()
+    } else {
+        format!("{marker}:{}", sd.tag)
+    };
+    if !tag.is_empty() {
+        pr.push_str(&format!(r#"<w:tag w:val="{}"/>"#, esc(&tag)));
+    }
+    match sd.kind {
+        K::Combo | K::Dropdown => {
+            let tag = if sd.kind == K::Combo {
+                "w:comboBox"
+            } else {
+                "w:dropDownList"
+            };
+            pr.push_str(&format!("<{tag}>"));
+            for it in &sd.items {
+                pr.push_str(&format!(
+                    r#"<w:listItem w:displayText="{0}" w:value="{0}"/>"#,
+                    esc(it)
+                ));
+            }
+            pr.push_str(&format!("</{tag}>"));
+        }
+        K::Picture => pr.push_str("<w:picture/>"),
+        K::Date => pr.push_str("<w:date/>"),
+        // チェックとラジオは Word 2010 の拡張(w14:checkbox)で書く。
+        // 入っているかは欄の字(☑)で決める。ラジオは tag の
+        // jo:radio で種類を残す(Word にラジオの部品は無い)
+        K::Checkbox | K::Radio => {
+            let on = checked;
+            pr.push_str(&format!(
+                concat!(
+                    r#"<w14:checkbox><w14:checked w14:val="{}"/>"#,
+                    r#"<w14:checkedState w14:val="2611" w14:font="MS Gothic"/>"#,
+                    r#"<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/>"#,
+                    r#"</w14:checkbox>"#
+                ),
+                u8::from(on)
+            ));
+        }
+        K::Text | K::Email | K::Phone | K::Complex
+        | K::Signature => pr.push_str("<w:text/>"),
+    }
+    pr
 }
 
 /// The start of a content control the file wrote, as it was

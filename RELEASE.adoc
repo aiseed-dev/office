@@ -3,6 +3,7 @@
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 These changes are in the source and come out in the next version.
+* Writer: a content control put over a selection with a link, a bookmark or a comment is saved as one control, and the bookmark and the comment keep their text (before, it was cut into several controls).
 * docx: a floating picture, text box or shape stays at its place in the paragraph when the paragraph is edited and saved (before, it moved to the start of the paragraph).
 * Writer: deleting works as in Euro-Office in three more places. A paragraph selected with three clicks goes without leaving an empty paragraph; deleting everything leaves a plain paragraph; Delete at the end of the paragraph before a table takes it into the first cell. A paragraph left after a selected paragraph was deleted no longer takes the look of the deleted one.
 * Footnotes are shown in the editor and written to the PDF again: the page kept room for them but did not draw them.
