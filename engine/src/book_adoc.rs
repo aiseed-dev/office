@@ -429,9 +429,21 @@ fn merge_at(s: &Sheet, p: Pos) -> Option<(Pos, Pos)> {
         .copied()
 }
 
+/// Whether a formula of another cell spills into this cell. Its value is made again by the
+/// calculation; written into the text it would block the spill (`#SPILL!`)
+fn spilled_into(s: &Sheet, p: Pos) -> bool {
+    s.spills.iter().any(|(o, (h, w))| {
+        *o != p
+            && (o.row..o.row + h).contains(&p.row)
+            && (o.col..o.col + w).contains(&p.col)
+            && s.get(*o).is_some_and(|c| c.formula.is_some())
+    })
+}
+
 /// セルに書く字。**式があれば式**(`=` を付けて)、無ければ値。
 fn cell_text(s: &Sheet, p: Pos) -> String {
     match s.get(p) {
+        Some(c) if c.formula.is_none() && spilled_into(s, p) => String::new(),
         Some(c) => match &c.formula {
             Some(f) => format!("={f}"),
             None => c.value.display(),
@@ -731,6 +743,46 @@ mod tests {
             let c = back.sheets[0].get(book::Pos::new(r as u32, 1)).unwrap();
             assert_eq!(c.value.display(), *t, "{}", super::write(&b));
         }
+    }
+
+    /// An array formula keeps the range it was entered into ([.arrays])
+    #[test]
+    fn an_array_formula_keeps_its_range() {
+        let mut b = book::Book::new();
+        let at = |a: &str| book::Pos::parse(a).unwrap();
+        for (a, v) in [("A1", "1"), ("A2", "2"), ("A3", "3"), ("B1", "=A1:A3*10"), ("C1", "=SUM(A1:A3*A1:A3)")] {
+            b.sheets[0].set(at(a), book::Cell::input(v));
+        }
+        b.sheets[0].cse.insert(at("B1"), (3, 1));
+        b.sheets[0].cse.insert(at("C1"), (1, 1));
+        book::calc::recalc_all(&mut b);
+        let src = super::write(&b);
+        assert!(src.contains("[.arrays]\n"), "{src}");
+        let (back, _) = super::parse(&src).unwrap();
+        assert_eq!(back.sheets[0].cse, b.sheets[0].cse, "{src}");
+        assert_eq!(back.sheets[0].value(at("B3")), book::Value::Number(30.0), "{src}");
+        assert_eq!(back.sheets[0].value(at("C1")), book::Value::Number(14.0), "{src}");
+        assert_eq!(super::write(&back), src);
+    }
+
+    /// The cells a formula spills into are not written: their values would block the spill
+    #[test]
+    fn a_spilled_formula_reads_back_without_spill_error() {
+        let mut b = book::Book::new();
+        let at = |a: &str| book::Pos::parse(a).unwrap();
+        b.sheets[0].set(at("A1"), book::Cell::input("=SEQUENCE(3)"));
+        b.sheets[0].set(at("B1"), book::Cell::input("x"));
+        b.sheets[0].set(at("B5"), book::Cell::input("y"));
+        book::calc::recalc_all(&mut b);
+        assert_eq!(b.sheets[0].value(at("A3")), book::Value::Number(3.0));
+        let src = super::write(&b);
+        let (mut back, _) = super::parse(&src).unwrap();
+        assert_eq!(back.sheets[0].value(at("A1")), book::Value::Number(1.0), "{src}");
+        assert_eq!(back.sheets[0].value(at("A3")), book::Value::Number(3.0), "{src}");
+        // Saving without a change keeps every byte, and an edit changes its own row only
+        assert_eq!(super::write(&back), src);
+        back.sheets[0].set(at("B5"), book::Cell::input("z"));
+        assert_eq!(super::write(&back), src.replace("|y", "|z"));
     }
 
     #[test]

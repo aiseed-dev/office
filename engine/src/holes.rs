@@ -116,7 +116,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("spills", Watch::Skip("計算の跡。式から作り直る")),
     ("dim", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("seen", Watch::Skip("読んだときの大きさ。中身から作り直る")),
-    ("cse", Watch::Skip("昔ながらの配列数式の跡。式から作り直る")),
+    ("cse", Watch::Body),
     // The rows of a large table are in the Parquet file, so the text brings back only the
     // columns (name, type, number format); see `data_pair`.
     ("data", Watch::Body),
@@ -257,6 +257,7 @@ pub fn filled_sheet(name: &str) -> Sheet {
     });
 
     s.merges = vec![(at("D1"), at("E1"))];
+    s.cse.insert(at("B3"), (1, 1));
     let bs = book::ColBasis::default();
     s.set_col_xlsx(0, 18.5, &bs);
     s.set_default_col_xlsx(8.43, &bs);
@@ -534,6 +535,7 @@ fn same_sheet_field(name: &str, a: &Sheet, b: &Sheet) -> bool {
         "protected" => a.protected == b.protected,
         "protect_allow" => a.protect_allow == b.protect_allow,
         "protect_ranges" => a.protect_ranges == b.protect_ranges,
+        "cse" => a.cse == b.cse,
         "names" => a.names == b.names,
         "links" => a.links == b.links,
         "comments" => a.comments.len() == b.comments.len(),

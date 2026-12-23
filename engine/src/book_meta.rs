@@ -34,7 +34,7 @@ use book::{
 /// 読み手と揃っているか確かめます。
 pub const ROLES: &[&str] = &[
     "hidden", "tables", "names", "links", "conditional-format", "validations",
-    "scenarios", "print-areas", "phonetics", "shapes", "images", "columns",
+    "scenarios", "print-areas", "phonetics", "shapes", "images", "columns", "arrays",
 ];
 
 /// シート1枚ぶんの、格子に載らない意味を表にする。
@@ -75,6 +75,14 @@ pub fn tables_of(s: &Sheet) -> Vec<Table> {
                 yes(t.first_col), yes(t.last_col), yes(t.filter),
             ]).collect());
     }
+
+    // Array formulas entered into a range (`<f t="array" ref>`, ECMA-376 18.3.1.40): the
+    // formula stands in the first cell of the range
+    push(&mut out, "arrays", &["range"],
+        s.cse.iter()
+            .filter(|(p, _)| s.get(**p).is_some_and(|c| c.formula.is_some()))
+            .map(|(p, (h, w))| vec![span(*p, Pos::new(p.row + h - 1, p.col + w - 1))])
+            .collect());
 
     push(&mut out, "names", &["name", "range", "scoped"],
         s.names.iter().map(|n| vec![n.name.clone(), n.range.clone(), yes(n.scoped)]).collect());
@@ -214,6 +222,15 @@ pub fn take(role: &str, sheet_name: &str, rows: &[Vec<String>], s: &mut Sheet) {
                     banded_rows: on(g(r, 5)), banded_cols: on(g(r, 6)),
                     first_col: on(g(r, 7)), last_col: on(g(r, 8)), filter: on(g(r, 9)), ..Default::default()
                 });
+            }
+        }
+        "arrays" => {
+            for r in rows {
+                if let Some((a, b)) = read_span(g(r, 0)) {
+                    if b.row >= a.row && b.col >= a.col {
+                        s.cse.insert(a, (b.row - a.row + 1, b.col - a.col + 1));
+                    }
+                }
             }
         }
         "names" => {
