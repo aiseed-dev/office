@@ -1859,7 +1859,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_pages_cannot", "Metinden sayfalar oluşturulamadı: {}"),
     ("code_opened", "{} — solda metin, sağda sayfaları. Metin olduğu gibi kaydedilir"),
     ("code_view_not_here", "Bu, bir .adoc dosyasının metninde çalışmaz. Metne yazın"),
-    ("code_not_utf8", "{} UTF-8 değil. Okunamayan karakterler � olarak görünür ve kaydetme UTF-8 yazar"),
+    ("code_not_utf8", "{} Shift_JIS kodlamasında ve Shift_JIS olarak kaydedilir"),
     ("code_too_many_fonts", "Bir PDF için çok fazla yazı tipi ({})"),
     ("code_note", "{} (satır {})"),
     ("code_note_many", "{} × {} (satır {} ve diğerleri)"),
@@ -3429,4 +3429,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_cell_text", "Hücre metni"),
     ("damaged_part_drawings", "Şekiller ve resimler"),
     ("damaged_part_other", "Dosya bölümü"),
+    ("sjis_ask_utf8", "Shift_JIS şu karakterleri içermiyor: {}\nUTF-8 olarak kaydedilsin mi?"),
+    ("sjis_missing", "Shift_JIS şu karakterleri içermiyor: {}"),
 ];

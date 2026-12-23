@@ -14302,5 +14302,13 @@
  {
   "key": "damaged_part_other",
   "kind": "msg"
+ },
+ {
+  "key": "sjis_ask_utf8",
+  "kind": "msg"
+ },
+ {
+  "key": "sjis_missing",
+  "kind": "msg"
  }
 ]

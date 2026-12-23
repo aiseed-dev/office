@@ -1859,7 +1859,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_pages_cannot", "Tidak dapat membuat halaman dari teks: {}"),
     ("code_opened", "{} — teks di kiri, halamannya di kanan. Teks disimpan apa adanya"),
     ("code_view_not_here", "Ini tidak berlaku pada teks .adoc. Tuliskan di dalam teks"),
-    ("code_not_utf8", "{} bukan UTF-8. Karakter yang tidak terbaca tampil sebagai �, dan penyimpanan menulis UTF-8"),
+    ("code_not_utf8", "{} memakai Shift_JIS dan disimpan dalam Shift_JIS"),
     ("code_too_many_fonts", "Terlalu banyak font untuk satu PDF ({})"),
     ("code_note", "{} (baris {})"),
     ("code_note_many", "{} × {} (baris {} dan lainnya)"),
@@ -3429,4 +3429,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_cell_text", "Teks sel"),
     ("damaged_part_drawings", "Bentuk dan gambar"),
     ("damaged_part_other", "Bagian file"),
+    ("sjis_ask_utf8", "Karakter ini tidak ada di Shift_JIS: {}\nSimpan dalam UTF-8?"),
+    ("sjis_missing", "Karakter ini tidak ada di Shift_JIS: {}"),
 ];

@@ -1859,7 +1859,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_pages_cannot", "このテキストからはページを作れません: {}"),
     ("code_opened", "{} — 左がコード、右がそのページです。コードはそのまま保存します"),
     ("code_view_not_here", "コードの画面では使えません。コードに書き方を書いてください"),
-    ("code_not_utf8", "{} は UTF-8 ではありません。読めない字は � で出ます。保存すると UTF-8 で書きます"),
+    ("code_not_utf8", "{} は Shift_JIS のファイルです。保存も Shift_JIS で書きます"),
     ("code_too_many_fonts", "書体が多すぎて、1 つの PDF に入りません({} 個)"),
     ("code_note", "{}({} 行目)"),
     ("code_note_many", "{} × {}({} 行目ほか)"),
@@ -3429,4 +3429,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_cell_text", "セルの文字列"),
     ("damaged_part_drawings", "図形と画像"),
     ("damaged_part_other", "ファイルの部品"),
+    ("sjis_ask_utf8", "Shift_JIS に無い文字があります: {}\nUTF-8 で保存しますか。"),
+    ("sjis_missing", "Shift_JIS に無い文字があります: {}"),
 ];

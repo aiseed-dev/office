@@ -1859,7 +1859,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_pages_cannot", "Aus dem Text lassen sich keine Seiten erstellen: {}"),
     ("code_opened", "{} — links der Text, rechts seine Seiten. Der Text wird unverändert gespeichert"),
     ("code_view_not_here", "Das geht im Text einer .adoc nicht. Schreiben Sie es in den Text"),
-    ("code_not_utf8", "{} ist nicht in UTF-8. Unlesbare Zeichen erscheinen als �, und beim Speichern wird UTF-8 geschrieben"),
+    ("code_not_utf8", "{} ist in Shift_JIS und wird in Shift_JIS gespeichert"),
     ("code_too_many_fonts", "Zu viele Schriftarten für ein PDF ({})"),
     ("code_note", "{} (Zeile {})"),
     ("code_note_many", "{} × {} (Zeile {} und weitere)"),
@@ -3429,4 +3429,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_cell_text", "Zellentext"),
     ("damaged_part_drawings", "Formen und Bilder"),
     ("damaged_part_other", "Teil der Datei"),
+    ("sjis_ask_utf8", "Diese Zeichen gibt es in Shift_JIS nicht: {}\nIn UTF-8 speichern?"),
+    ("sjis_missing", "Diese Zeichen gibt es in Shift_JIS nicht: {}"),
 ];

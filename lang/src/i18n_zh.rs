@@ -1859,7 +1859,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_pages_cannot", "无法由此文本排版页面：{}"),
     ("code_opened", "{} — 左边是文本，右边是其页面。文本按原样保存"),
     ("code_view_not_here", "在 .adoc 的文本画面中无法使用。请直接写在文本中"),
-    ("code_not_utf8", "{} 不是 UTF-8。无法读取的字符显示为 �,保存时会以 UTF-8 写入"),
+    ("code_not_utf8", "{} 是 Shift_JIS 文件,保存时也使用 Shift_JIS"),
     ("code_too_many_fonts", "字体太多,无法放入一个 PDF({} 个)"),
     ("code_note", "{}(第 {} 行)"),
     ("code_note_many", "{} × {}(第 {} 行等)"),
@@ -3429,4 +3429,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_cell_text", "单元格文本"),
     ("damaged_part_drawings", "形状和图片"),
     ("damaged_part_other", "文件部件"),
+    ("sjis_ask_utf8", "Shift_JIS 没有这些字符: {}\n要以 UTF-8 保存吗?"),
+    ("sjis_missing", "Shift_JIS 没有这些字符: {}"),
 ];

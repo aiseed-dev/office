@@ -2008,7 +2008,7 @@
  "code_pages_cannot": "Не удалось создать страницы из текста: {}",
  "code_opened": "{} — слева текст, справа его страницы. Текст сохраняется как есть",
  "code_view_not_here": "Для текста .adoc это не работает. Запишите это в тексте",
- "code_not_utf8": "{} не в UTF-8. Нечитаемые символы показаны как �, а при сохранении записывается UTF-8",
+ "code_not_utf8": "{} в кодировке Shift_JIS и сохраняется в Shift_JIS",
  "code_too_many_fonts": "Слишком много шрифтов для одного PDF ({})",
  "code_note": "{} (строка {})",
  "code_note_many": "{} × {} (строка {} и другие)",
@@ -3581,5 +3581,7 @@
  "damaged_part_sheet": "Лист",
  "damaged_part_cell_text": "Текст ячеек",
  "damaged_part_drawings": "Фигуры и изображения",
- "damaged_part_other": "Часть файла"
+ "damaged_part_other": "Часть файла",
+ "sjis_ask_utf8": "В Shift_JIS нет этих символов: {}\nСохранить в UTF-8?",
+ "sjis_missing": "В Shift_JIS нет этих символов: {}"
 }

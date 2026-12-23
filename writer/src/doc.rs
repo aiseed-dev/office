@@ -393,6 +393,7 @@ impl Writer {
             sd_naming: false,
             quit_ask: false,
             fmt_ask: None,
+            sjis: None,
             msg_box: None,
             msg_yes: None,
             folder_notice_closed: None,
@@ -2711,13 +2712,28 @@ impl Writer {
         }
         // **ネイティブ文書(.adoc)**(2026-08-16)。意味だけを持ち、
         // 見た目はテンプレート — 素の文字とは扱いが違うので先に見る
+        // A text file in Shift_JIS is read as such and saved in it again (src/textcode.rs)
+        let mut bytes = bytes;
+        self.sjis = None;
+        if p.extension().and_then(|e| e.to_str()).is_some_and(crate::textcode::is_text_ext) {
+            let Some((text, sjis)) = crate::textcode::read(&bytes) else {
+                self.status = ui::t!("unreadable_encoding_neither_utf").into();
+                return;
+            };
+            if sjis.is_some() {
+                bytes = text.into_bytes();
+            }
+            self.sjis = sjis;
+        }
         if p.extension().and_then(|e| e.to_str()).is_some_and(is_native_ext) {
             self.open_adoc(&p, &bytes);
+            self.say_sjis(&p);
             return;
         }
         // Markdown (.md) is a document: read into the model, saved back as Markdown
         if p.extension().and_then(|e| e.to_str()).is_some_and(is_md_ext) {
             self.open_md(&p, &bytes);
+            self.say_sjis(&p);
             return;
         }
         // 素の文字(.py / .txt)。**マクロを書くのは writer の仕事**
@@ -2725,6 +2741,7 @@ impl Writer {
         // 段落 = 行として読み、保存も素の文字で返す(書式は付けない)
         if p.extension().and_then(|e| e.to_str()).is_some_and(is_plain_ext) {
             self.open_text(&p, &bytes);
+            self.say_sjis(&p);
             return;
         }
         // A workbook is shown as the pages it prints (src/code.rs)
@@ -3236,8 +3253,7 @@ impl Writer {
     /// 素の文字を開く(1行 = 1段落)。等幅の書体にして、字下げが読めるように
     pub(crate) fn open_text(&mut self, p: &std::path::Path, bytes: &[u8]) {
         self.native = false; // docx と同じ扱いに戻す(上の open_plain の註)
-        // UTF-8 として読む(.py は UTF-8 が既定 — PEP 263)。読めない字は
-        // 置き換えの記号にする。**黙って開かないより、開いて見せてから直す**
+        // `open_file` hands over UTF-8 (src/textcode.rs)
         let text = String::from_utf8_lossy(bytes).into_owned();
         self.target = Target::Body;
         self.hf_edit = None;
@@ -3295,11 +3311,7 @@ impl Writer {
                 c.final_nl = bytes.is_empty() || bytes.ends_with(b"\n");
             }
             let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
-            self.status = if std::str::from_utf8(bytes).is_err() {
-                ui::tf!("code_not_utf8", name).into()
-            } else {
-                ui::tf!("code_opened", name).into()
-            };
+            self.status = ui::tf!("code_opened", name).into();
             return;
         }
         // **1つのファイルに文書が何枚も入っていることがあります**
@@ -5160,7 +5172,8 @@ impl Writer {
         } else {
             typeset::adoc::write_with_notes(&self.doc)
         };
-        typeset::atomic::write(p, text.as_bytes())?;
+        let bytes = self.text_bytes(p, &text)?;
+        typeset::atomic::write(p, &bytes)?;
         Ok(notes)
     }
 
@@ -5251,7 +5264,8 @@ impl Writer {
     pub(crate) fn save_text_to(&mut self, p: &std::path::Path) -> Result<(), String> {
         self.flush_target();
         let text = self.file_text();
-        typeset::atomic::write(p, text.as_bytes())
+        let bytes = self.text_bytes(p, &text)?;
+        typeset::atomic::write(p, &bytes)
     }
 
     pub(crate) fn open_plain(&mut self, p: PathBuf, bytes: Vec<u8>) {
@@ -5574,6 +5588,13 @@ impl Writer {
             return;
         }
         let (text, lost) = typeset::md::write(&self.doc);
+        let bytes = match self.text_bytes(&p, &text) {
+            Ok(b) => b,
+            Err(e) => {
+                self.status = ui::tf!("cant_save", e).into();
+                return;
+            }
+        };
         // The format the document sees now, read before the path changes (the copy into the
         // folder saved to is made after the save, as for an `.adoc`)
         let fmt_source = self.format_source_now();
@@ -5582,7 +5603,7 @@ impl Writer {
         }
         let saved = typeset::atomic::save(&p, |mut f| {
             use std::io::Write as _;
-            f.write_all(text.as_bytes()).map_err(|e| e.to_string())
+            f.write_all(&bytes).map_err(|e| e.to_string())
         });
         match saved {
             Ok(_) => {

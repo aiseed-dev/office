@@ -18,6 +18,8 @@ pub(crate) enum MsgYes {
     SignOver(PathBuf),
     /// Open this copy of the version history, throwing away what was typed since the last save
     OpenVersion(PathBuf),
+    /// Save to this file in UTF-8, because Shift_JIS does not have all of its characters
+    SaveUtf8(PathBuf),
 }
 
 impl Writer {
@@ -43,6 +45,7 @@ impl Writer {
             match act {
                 MsgYes::SignOver(p) => self.sign_file(&p),
                 MsgYes::OpenVersion(p) => self.open_version_now(&p),
+                MsgYes::SaveUtf8(p) => self.save_as_utf8(p),
             }
         }
     }

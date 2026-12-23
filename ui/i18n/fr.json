@@ -2008,7 +2008,7 @@
  "code_pages_cannot": "Impossible de créer les pages à partir du texte : {}",
  "code_opened": "{} — le texte à gauche, ses pages à droite. Le texte est enregistré tel quel",
  "code_view_not_here": "Cela ne fonctionne pas sur le texte d'un .adoc. Écrivez-le dans le texte",
- "code_not_utf8": "{} n'est pas en UTF-8. Les caractères illisibles s'affichent comme �, et l'enregistrement écrit de l'UTF-8",
+ "code_not_utf8": "{} est en Shift_JIS et sera enregistré en Shift_JIS",
  "code_too_many_fonts": "Trop de polices pour un seul PDF ({})",
  "code_note": "{} (ligne {})",
  "code_note_many": "{} × {} (ligne {} et autres)",
@@ -3581,5 +3581,7 @@
  "damaged_part_sheet": "Feuille de calcul",
  "damaged_part_cell_text": "Texte des cellules",
  "damaged_part_drawings": "Formes et images",
- "damaged_part_other": "Partie du fichier"
+ "damaged_part_other": "Partie du fichier",
+ "sjis_ask_utf8": "Ces caractères n'existent pas en Shift_JIS : {}\nEnregistrer en UTF-8 ?",
+ "sjis_missing": "Ces caractères n'existent pas en Shift_JIS : {}"
 }

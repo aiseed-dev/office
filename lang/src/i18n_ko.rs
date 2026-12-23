@@ -1859,7 +1859,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_pages_cannot", "이 텍스트로는 페이지를 만들 수 없습니다: {}"),
     ("code_opened", "{} — 왼쪽은 텍스트, 오른쪽은 그 페이지입니다. 텍스트는 그대로 저장됩니다"),
     ("code_view_not_here", ".adoc의 텍스트에서는 사용할 수 없습니다. 텍스트에 직접 쓰세요"),
-    ("code_not_utf8", "{}은(는) UTF-8이 아닙니다. 읽을 수 없는 문자는 �로 표시되며, 저장하면 UTF-8로 씁니다"),
+    ("code_not_utf8", "{}은(는) Shift_JIS 파일이며, 저장할 때도 Shift_JIS로 씁니다"),
     ("code_too_many_fonts", "PDF 하나에 넣기에는 글꼴이 너무 많습니다({}개)"),
     ("code_note", "{} ({}행)"),
     ("code_note_many", "{} × {} ({}행 외)"),
@@ -3429,4 +3429,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_cell_text", "셀의 텍스트"),
     ("damaged_part_drawings", "도형 및 그림"),
     ("damaged_part_other", "파일의 부분"),
+    ("sjis_ask_utf8", "Shift_JIS에 없는 문자가 있습니다: {}\nUTF-8로 저장할까요?"),
+    ("sjis_missing", "Shift_JIS에 없는 문자가 있습니다: {}"),
 ];

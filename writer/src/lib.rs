@@ -663,6 +663,8 @@ pub struct Writer {
     quit_ask: bool,
     /// A save waiting for the answer about a format of the same name in the folder
     fmt_ask: Option<formatask::FormatAsk>,
+    /// Set when the document was read from a text file in Shift_JIS
+    pub(crate) sjis: Option<textcode::Sjis>,
     /// The warning window that asks a question (the text, and what Yes does)
     msg_box: Option<String>,
     msg_yes: Option<MsgYes>,
@@ -1970,6 +1972,7 @@ mod fmtscope;
 pub(crate) use util::*;
 mod filepage;
 mod formatask;
+mod textcode;
 mod format_ui;
 mod msgbox;
 mod damaged;

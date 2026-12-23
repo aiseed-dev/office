@@ -1859,7 +1859,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_pages_cannot", "Không thể tạo trang từ văn bản: {}"),
     ("code_opened", "{} — văn bản ở bên trái, các trang ở bên phải. Văn bản được lưu nguyên dạng"),
     ("code_view_not_here", "Không dùng được trên văn bản của tệp .adoc. Hãy viết trong văn bản"),
-    ("code_not_utf8", "{} không ở dạng UTF-8. Ký tự không đọc được hiện là �, và khi lưu sẽ ghi UTF-8"),
+    ("code_not_utf8", "{} dùng bảng mã Shift_JIS và được lưu bằng Shift_JIS"),
     ("code_too_many_fonts", "Quá nhiều phông chữ cho một PDF ({})"),
     ("code_note", "{} (dòng {})"),
     ("code_note_many", "{} × {} (dòng {} và các dòng khác)"),
@@ -3429,4 +3429,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_cell_text", "Văn bản trong ô"),
     ("damaged_part_drawings", "Hình và ảnh"),
     ("damaged_part_other", "Phần của tệp"),
+    ("sjis_ask_utf8", "Shift_JIS không có các ký tự này: {}\nLưu bằng UTF-8?"),
+    ("sjis_missing", "Shift_JIS không có các ký tự này: {}"),
 ];
