@@ -6675,6 +6675,24 @@ mod kept_on_save {
         }
     }
 
+    /// A name of one sheet that is a formula stays a name of that sheet (18.2.5 localSheetId)
+    #[test]
+    fn a_formula_name_of_a_sheet_keeps_its_sheet() {
+        let src = one_sheet(DATA, FONTS, &[]);
+        let mut z = zip::ZipArchive::new(Cursor::new(src)).unwrap();
+        let mut parts = Vec::new();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let mut s = String::new();
+            f.read_to_string(&mut s).unwrap();
+            let s = s.replace("</sheets>", "</sheets><definedNames><definedName name=\"today\" localSheetId=\"0\">TODAY()</definedName></definedNames>");
+            parts.push((f.name().to_string(), s));
+        }
+        let parts: Vec<(&str, String)> = parts.iter().map(|(n, s)| (n.as_str(), s.clone())).collect();
+        let (b, _) = crate::xlsx::read(Cursor::new(pack(&parts))).unwrap();
+        assert_eq!(b.names_raw, [r#"<definedName name="today" localSheetId="0">TODAY()</definedName>"#]);
+    }
+
     #[test]
     fn a_rule_that_cannot_be_held_and_the_extension_of_an_icon_set_are_kept() {
         let x14 = r#"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main""#;

@@ -4909,6 +4909,11 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
     // 名前の定義をシートへ配る。'Sheet1'!$A$1:$B$2 の形だけ理解し、
     // それ以外(複数範囲・行列全体・_xlnm 系)は原文のまま持ち越す
     for (nm, target, sid) in defined {
+        // A name that is kept as text keeps the sheet it is of (18.2.5 localSheetId)
+        let kept = || {
+            let local = sid.map_or(String::new(), |i| format!(" localSheetId=\"{i}\""));
+            format!("<definedName name=\"{}\"{local}>{}</definedName>", esc(&nm), esc(&target))
+        };
         match split_defined(&target) {
             Some((sheet_name, r)) => {
                 // シート限定の印があればその番号を信じる(同じ名前が
@@ -4924,18 +4929,10 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                         range: r,
                         scoped: sid.is_some(),
                     }),
-                    None => book.names_raw.push(format!(
-                        "<definedName name=\"{}\">{}</definedName>",
-                        esc(&nm),
-                        esc(&target)
-                    )),
+                    None => book.names_raw.push(kept()),
                 }
             }
-            None => book.names_raw.push(format!(
-                "<definedName name=\"{}\">{}</definedName>",
-                esc(&nm),
-                esc(&target)
-            )),
+            None => book.names_raw.push(kept()),
         }
     }
     // ブックに載せた Python(独自部品 xl/joPython.xml)。**読むだけで実行しない**
