@@ -239,6 +239,9 @@ PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin aiseed-office
     `python3 tools/gen_unicode_blocks.py`(確かめは `--check`)で Euro-Office の character.js から作ります
 - ビルド先は `target/` だけを使います。`CARGO_TARGET_DIR` を別の場所に作りません
   (2026-09-22、合わせて約 490GB になっていました)。
+- 全体のテストの後と公開の前に、`python3 tools/clean_target.py --delete` で `target/debug` の
+  古いビルドを消します(2026-12-23、`target` が 460GB になっていました)。同じ物は新しい 2 つと
+  1 日以内の物が残ります。`--delete` を付けないと、消える量だけを出します。
 - `flatpak-builder` は `--delete-build-dirs` を付けて実行します。終わったら
   `packaging/flatpak/.flatpak-builder` と `build-dir` を消します(2026-09-22、約 160GB)。
 - ビルドの終わりを待つとき、`until ! pgrep -f 'cargo build'` のようなループを
