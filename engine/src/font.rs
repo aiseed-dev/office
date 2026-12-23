@@ -2242,7 +2242,10 @@ pub fn family_has(font: &str, ch: char) -> bool {
 /// Has the face a glyph for every one of `text`? `true` when the face cannot be read
 pub fn covers(f: &Family, mut text: impl Iterator<Item = char>) -> bool {
     let Ok(data) = load_arc(f) else { return true };
-    let Ok(face) = ttf_parser::Face::parse(&data, f.index) else { return true };
+    // `load_arc` cuts a collection down to the one face, so the index is always 0 here.
+    // With `f.index` every face but the first of a .ttc could not be read and was said to
+    // have every letter: on macOS the Japanese of a shape was drawn in Helvetica Neue
+    let Ok(face) = ttf_parser::Face::parse(&data, 0) else { return true };
     text.all(|c| c.is_control() || face.glyph_index(c).is_some())
 }
 
@@ -2291,6 +2294,34 @@ pub fn letter_advance_em(font: Option<&str>, bold: bool, italic: bool, ch: char)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A face that is not the first of its collection is asked for its own letters
+    #[test]
+    fn covers_reads_the_later_faces_of_a_collection() {
+        let Some((f, ttf)) = list().iter().filter(|f| f.latin && !f.han)
+            .find_map(|f| Some((f, load(f).ok().filter(|d| d.starts_with(&[0, 1, 0, 0]))?))) else { return };
+        // A collection of two entries that both point at the one face, whose table offsets
+        // move by the length of the header
+        let head = 20u32;
+        let mut ttc = b"ttcf\0\x01\0\0".to_vec();
+        for v in [2, head, head] {
+            ttc.extend(v.to_be_bytes());
+        }
+        ttc.extend(&ttf);
+        for k in 0..u16::from_be_bytes([ttf[4], ttf[5]]) as usize {
+            let at = 12 + k * 16 + 8;
+            let off = u32::from_be_bytes(ttf[at..at + 4].try_into().unwrap()) + head;
+            ttc[head as usize + at..head as usize + at + 4].copy_from_slice(&off.to_be_bytes());
+        }
+        let path = std::env::temp_dir().join(format!("covers_later_face_{}.ttc", std::process::id()));
+        std::fs::write(&path, &ttc).unwrap();
+        for index in [0, 1] {
+            let g = Family { path: path.clone(), index, ..f.clone() };
+            assert!(covers(&g, "Aé".chars()), "{} {index}", f.name);
+            assert!(!covers(&g, "混".chars()), "{} {index}", f.name);
+        }
+        let _ = std::fs::remove_file(&path);
+    }
 
     /// The cmap gives the exact codes of a face: 〒 is in a Japanese face and a private use code is not
     #[test]

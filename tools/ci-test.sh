@@ -43,11 +43,13 @@ fi
 # The step summary and the log need a sign-in; the annotations do not. Put the
 # names of the failed tests and the first panic lines there as well, so they can
 # be read from outside (GitHub shows up to 10 errors of a step).
+# `|| [ -n "$l" ]`: the `cut` of macOS ends without a newline, and `read` then
+# fails on the only line, so the panic message was missing there.
 if [ "$code" -ne 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
   grep -A 40 '^failures:$' "$log" | grep -E '^    [A-Za-z0-9_:]+$' | sort -u | head -6 \
     | while read -r t; do echo "::error title=failed test::$t"; done
   grep -A 3 'panicked at' "$log" | grep -v '^--$' | head -12 | tr '\n' ' ' | cut -c1-900 \
-    | while read -r l; do echo "::error title=panic::$l"; done
+    | while read -r l || [ -n "$l" ]; do echo "::error title=panic::$l"; done
   grep -E "^error: could not compile|error: linking|process didn't exit successfully" "$log" | head -2 \
     | while read -r l; do echo "::error title=not a test failure::$l"; done
 fi
