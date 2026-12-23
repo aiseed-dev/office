@@ -352,8 +352,9 @@ fn map_pos(p: usize, start: bool, collapsed: bool, a: usize, b: usize, n: usize)
 }
 
 /// The ranges of the comments follow the text like the marks of a bookmark do. A comment
-/// is found in the new paragraphs by its author, text and date; one whose range no longer lies
-/// inside the paragraph it is in is on the whole paragraph
+/// is found in the new paragraphs by its author, text and date. One whose text is deleted goes
+/// with it; else one whose range no longer lies inside the paragraph it is in is on the whole
+/// paragraph
 fn remap_comment_ranges(old: &[&Paragraph], new: &mut [Paragraph], first: usize, a: usize, b: usize, n: usize) {
     type Key = (String, String, Option<String>);
     let key = |c: &crate::Comment| -> Key { (c.author.clone(), c.text.clone(), c.date.clone()) };
@@ -375,12 +376,17 @@ fn remap_comment_ranges(old: &[&Paragraph], new: &mut [Paragraph], first: usize,
     for p in new.iter_mut() {
         let (ps, pe) = (at, at + p.text_len());
         at = pe + 1;
-        for c in &mut p.comments {
-            let Some(row) = table.iter().find(|r| r.0 == key(c)) else { continue };
+        p.comments.retain_mut(|c| {
+            let Some(row) = table.iter().find(|r| r.0 == key(c)) else { return true };
             let s2 = map_pos(row.1, true, false, a, b, n);
             let e2 = map_pos(row.2, false, false, a, b, n);
+            // All of the commented text was replaced and nothing stands in its place
+            if a < b && row.1 < row.2 && a <= row.1 && row.2 <= b && s2 >= e2 {
+                return false;
+            }
             c.range = (s2 >= ps && e2 <= pe && s2 < e2).then(|| (s2 - ps, e2 - ps));
-        }
+            true
+        });
     }
 }
 
@@ -718,5 +724,42 @@ impl Document {
         let r = self.bookmark_range(name)?;
         let t = self.body_text();
         t.get(r).map(str::to_string)
+    }
+}
+
+#[cfg(test)]
+mod deleted_comment_tests {
+    use crate::{Block, Comment, Document, Paragraph, Run};
+
+    fn doc(range: (usize, usize)) -> Document {
+        let mut d = Document::plain("");
+        d.blocks = vec![Block::Para(Paragraph {
+            runs: vec![Run { text: "aaa bbb ccc".into(), size_pt: None, font: None, fmt: Default::default() }],
+            comments: vec![Comment { text: "note".into(), range: Some(range), ..Default::default() }],
+            ..Default::default()
+        })];
+        d
+    }
+
+    fn ranges(d: &Document) -> Vec<Option<(usize, usize)>> {
+        d.paragraphs().flat_map(|p| p.comments.iter().map(|c| c.range)).collect()
+    }
+
+    /// A comment whose text is deleted goes with it (Euro-Office); it was put on the whole
+    /// paragraph
+    #[test]
+    fn a_comment_goes_with_its_deleted_text() {
+        for (a, b) in [(2, 9), (4, 7), (0, 11)] {
+            let mut d = doc((4, 7));
+            d.splice_text(a, b, "");
+            assert!(ranges(&d).is_empty(), "{a}..{b}: {:?}", ranges(&d));
+        }
+        // part of it deleted: the comment stays on the rest; the text replaced: on the new text
+        let mut d = doc((4, 7));
+        d.splice_text(5, 9, "");
+        assert_eq!(ranges(&d), [Some((4, 5))]);
+        let mut d = doc((4, 7));
+        d.splice_text(4, 7, "xy");
+        assert_eq!(ranges(&d), [Some((4, 6))]);
     }
 }
