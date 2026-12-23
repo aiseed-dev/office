@@ -339,9 +339,9 @@ See "PivotTables" in link:calc-manual.adoc[the calc manual].
 |Change Data Source |Same |"Data source" on the PivotTable tab. Put the cursor in the pivot and press it, and a field holding the current range appears. Edit it and press Enter to swap the source; the pivot is rebuilt straight away. It refuses a range it can't read, a sheet that doesn't exist, or a new range that lacks a heading the pivot uses now
 |PivotTable styles |Different |Four sets: blue, green, orange, grey. There is no large gallery
 |Report layout, grand totals, subtotals, blank rows |Same |Two layouts, tabular and compact (there is no outline form). Every one of them is a single Ctrl+Z away
-|Sorting inside a PivotTable |Same |PivotTable tab > Sort offers no sort, labels ascending, labels descending, largest value first and smallest value first. Values are sorted by the leftmost value column
+|Sorting inside a PivotTable |Same |PivotTable tab > Sort offers no sort, labels ascending, labels descending, largest value first and smallest value first. Values are sorted by the total of each row
 |PivotCharts |Same |"PivotChart" on the PivotTable tab. Put the cursor in the pivot and press it, and a chart appears below the pivot. It is redrawn every time the pivot is rebuilt. The same button removes it. The grand total is left out of the chart (its bar alone would tower over the rest and make them unreadable)
-|Round-tripping with Excel |Different |In Excel it looks like a table of values. The definition lives in a part of our own (joPivot.xml), so *saving the file again in Excel drops it and refresh stops working* — degradation we say out loud
+|Round-tripping with Excel |Same |A pivot table is saved in the standard form of xlsx, so Excel recognizes it and can refresh it, and it can still be refreshed here after Excel saved the file. A median table is the exception: Excel shows it but does not refresh it
 |===
 
 == Tables, sorting and filtering
@@ -423,7 +423,7 @@ See the link:python-manual.adoc[Python manual].
 |GETPIVOTDATA, CUBEVALUE |Different |The functions themselves are absent; write one and it says #NAME? honestly. A pivot's output is laid down as ordinary cells, so a plain cell reference or XLOOKUP reaches it
 |Date tables (a month / quarter / year axis) |Different |We do not build date tables. The pivot's grouping (month / quarter / year, or a numeric bucket width) does the same job, and dates it cannot read are left as they are rather than silently dropped
 |Time intelligence (year-over-year, running totals) |Different |The pivot's Show Values As now includes running total and difference from previous. Comparisons across periods such as year-over-year are absent; use polars' shift in Data > Python
-|Opening and saving a workbook that contains Power Pivot |Different |The model never appears on screen but is carried through verbatim — saving does not break it, and reopening in Excel gets it back intact. Excel's own pivots show up as values on the sheet, but officework cannot Refresh them (Refresh works only on our own joPivot)
+|Opening and saving a workbook that contains Power Pivot |Different |The model never appears on screen but is carried through verbatim — saving does not break it, and reopening in Excel gets it back intact. A PivotTable made in Excel can be refreshed here when everything in it is something officework offers; other PivotTables are saved as they were and are not refreshed
 |Enabling the Analysis ToolPak (getting the Data Analysis button) |Different |There is no add-in installation step at all. Statistics and forecasting go through Data > Python (polars, scipy, statsmodels) from the start — that is the designated route
 |Histogram |Different |No dedicated dialog. Make a column of bins, count with =COUNTIFS, and draw it with Insert > Chart (column). To do it in one pass, compute the frequencies in Data > Python and write them back
 |FREQUENCY (a whole distribution in one array formula) |Yes |Written the same way

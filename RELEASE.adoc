@@ -3,6 +3,7 @@
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 These changes are in the source and come out in the next version.
+* Spreadsheet, pivot tables: they are saved in xlsx as PivotTables of the standard form, so Excel and Euro-Office recognize and refresh them, and they can still be refreshed here afterwards (before, other programs saw only values). PivotTables of other programs that use only settings offered here can be refreshed; the others are kept as they were. The layout follows Excel and Euro-Office: subtotals read "East Total", a combination without data is empty, and a grouping by month or quarter has the years in a column of their own.
 * Writer: Delete, Backspace or Cut on a selection that holds the whole text of a paragraph also deletes the floating pictures, shapes and text boxes anchored to it, as in Euro-Office (before, they stayed behind on an empty paragraph).
 * Writer: Backspace at the start of the paragraph after a table, and Delete at the end of the one before it, no longer join the two paragraphs over the table (the text jumped to the other side of it).
 * Writer, joining paragraphs as in Euro-Office: deleting an empty paragraph, or the whole of one, leaves the next one its own alignment and style (before, it took those of the deleted one). Backspace at the start of a paragraph of a docx or odt takes the alignment (right, centred, left) and the indent before it joins the paragraph to the one before, and takes a bullet that comes from the style (before, it joined at once).

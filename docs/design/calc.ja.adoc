@@ -417,6 +417,39 @@ Ctrl+Shift+矢印 は起点を置いてから同じ所へ動く。
 * *1列だけで紙より広い列は割りようが無い* — そこは切れる。返り値の `clipped` の意味を「はみ出した列の数」から  「*割れずに切れた列の数*」に変えた(呼ぶ側の文言も直した)
 * 図形・画像は最初の束の紙にだけ出る(座標が表全体の左端基準のため)。正直に手引きへ書いた — 束ごとに位置を測り直すのは次の仕事
 
+== ピボットテーブルは SpreadsheetML の標準の形で保存する(2026-12-23 決定)
+
+発注者が認めた変更。それまでは値と独自部品 xl/joPivot.xml だけを保存していたので、他のアプリにはただの値の表に見えた。
+今は `pivotTableDefinition`・`pivotCacheDefinition`・`pivotCacheRecords`(ECMA-376 Part 1, 18.10)で保存する。
+コードは `sheet/src/xlsx/pivot.rs`(読み書き)、`pivot/src/layout.rs`(セルの配置とキャッシュの内容)、`book/src/pivot.rs`(型)。
+
+* 置いた時点のキャッシュと配置を `PivotDef.snap` に持ち、保存はそれを書くだけにする。元の表が後で変わっても、ファイルの中身はセルと一致する
+* ファイルから読んで更新していないものは、読んだ部品をそのまま書く。位置(`location/@ref`)と元の範囲(`worksheetSource`)だけは、行や列の挿入・削除とシート名の変更に合わせて直す
+* `PivotDef` で全部表せないピボットテーブル(値が複数、ページフィールド、外部や OLAP の元データ、集計フィールド、コンパクト形式やアウトライン形式、スライサーで絞っているもの等)は `PivotDef` にしない。部品をそのまま運び、更新はしない
+* joPivot は、部品で表せないもの(前の版が保存して、まだ更新していないもの。表の中に行を足したもの。文字の日付をグループ化したもの)だけに使う。標準の形が読めた場所では joPivot を読み捨てる
+
+対応は次のとおり。
+
+[cols="1,3"]
+|===
+|指図 |SpreadsheetML
+
+|agg |`dataField/@subtotal`。median は標準で言えないので、sum と独自の拡張に書き、`enableRefresh="0"` にする
+|totals |`rowGrandTotals`・`colGrandTotals`
+|subtotals / blank_rows |1つ目の行フィールドの `defaultSubtotal` / `insertBlankRow`
+|compact(偽) |すべての項目ラベルを繰り返す(x14 の `fillDownLabels`)
+|hide |`items/item/@h`
+|vfilter |値フィルター(`filters`)
+|group_by |`fieldGroup`・`rangePr`。月と四半期は年のフィールドを足す
+|show_as |`showDataAs` の percentOfTotal / runTotal / difference
+|sort |`sortType`。値の順は `autoSortScope`。`items` は表示する順に書く(Euro-Office は更新でこの順を保つ)
+|style |`pivotTableStyleInfo` の組み込みのスタイル
+|chart_at・小計のラベル |独自の拡張(`extLst`)
+|===
+
+Euro-Office 9.3.8 で 10 個の形を開いて更新し、保存して読み直した。月のグループの項目名だけが違う。
+日本語の Euro-Office は「1」と表示し、こちらは Excel と同じ「1月」にしている。Excel ではまだ確かめていない。
+
 == ピボットの「計算の種類」(2026-08-08 実装)
 
 そのまま / 比率(総計を 100% とした %)/ 累計 / 前との差 の4択。
