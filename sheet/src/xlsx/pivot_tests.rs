@@ -539,3 +539,34 @@ fn read_saved_elsewhere() {
         println!("{report}");
     }
 }
+
+#[test]
+fn deleting_the_columns_of_a_table_takes_its_parts_away() {
+    let first = saved(&placed(def(&["Region"], &[])));
+    for carried in [false, true] {
+        let file = if carried { with_two_values(&first) } else { first.clone() };
+        let mut b = opened(&file);
+        // The table stands in B3:C7
+        b.remove_col_at(1, 1);
+        b.remove_col_at(1, 1);
+        assert!(b.pivots.is_empty() && b.carried_pivots.is_empty(), "carried {carried}");
+        let again = resaved(&b, &file);
+        assert_nothing_dangles(&again);
+        assert!(pivot_parts(&again).is_empty(), "carried {carried}");
+    }
+}
+
+#[test]
+fn a_named_source_is_kept_by_its_name() {
+    let mut b = data_book();
+    b.sheets[0].names.push(book::DefinedName::new("Sales", "A1:E9"));
+    let mut d = def(&["Region"], &[]);
+    d.source_name = "Sales".into();
+    pivot::apply(&mut b, &mut d).unwrap();
+    b.pivots.push(d);
+    let file = saved(&b);
+    assert!(text_of(&file, "xl/pivotCache/pivotCacheDefinition1.xml").contains("<worksheetSource name=\"Sales\"/>"));
+    let back = opened(&file);
+    assert_eq!(back.pivots[0].source_name, "Sales");
+    assert_eq!(back.pivots[0].src, (pos("A1"), pos("E9")));
+}

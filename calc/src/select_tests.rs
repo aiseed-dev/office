@@ -1347,3 +1347,27 @@ fn the_series_window_fills_a_trend_and_autofill(cx: &mut gpui::TestAppContext) {
         assert_eq!(row, vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)]);
     });
 }
+
+/// Delete over all the cells of a pivot table takes the table away, as in Excel and
+/// Euro-Office; Undo brings it back.
+#[gpui::test]
+fn deleting_all_the_cells_of_a_pivot_table_takes_it_away(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, _| {
+        this.book.pivots.push(pivot_def(true));
+        for (a, t) in [("D1", "a"), ("E1", "b"), ("D2", "x"), ("E2", "1"), ("D3", "y"), ("E3", "2")] {
+            this.book.sheets[0].set(p(a), book::Cell::input(t));
+        }
+        // A part of it: the table stays
+        this.cursor = p("D1");
+        this.anchor = Some(p("E2"));
+        this.clear_selection_now();
+        assert_eq!(this.book.pivots.len(), 1);
+        this.cursor = p("D1");
+        this.anchor = Some(p("E3"));
+        this.clear_selection_now();
+        assert!(this.book.pivots.is_empty(), "the pivot table is still there");
+        this.undo_now();
+        assert_eq!(this.book.pivots.len(), 1, "Undo did not bring it back");
+    });
+}

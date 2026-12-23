@@ -396,12 +396,31 @@ impl Calc {
                 }
             }
         }
-        // A whole array formula that goes is a change of the sheet, not of cells only
-        if self.sheet().cse.iter().any(|(o, _)| (a.row..=b.row).contains(&o.row) && (a.col..=b.col).contains(&o.col)) {
+        // A pivot table all of whose cells are cleared goes with them, as in Excel and
+        // Euro-Office
+        let name = self.sheet().name.clone();
+        let covers = |first: Pos, last: Pos| a.row <= first.row && a.col <= first.col && b.row >= last.row && b.col >= last.col;
+        let gone: Vec<usize> = (0..self.book.pivots.len())
+            .filter(|&i| {
+                let d = &self.book.pivots[i];
+                d.sheet == name && d.size.0 > 0 && d.size.1 > 0 && covers(d.dest, Pos::new(d.dest.row + d.size.0 - 1, d.dest.col + d.size.1 - 1))
+            })
+            .collect();
+        let gone_carried = self.book.carried_pivots.iter().any(|c| c.sheet == name && c.at.is_some_and(|(x, y)| covers(x, y)));
+        // A whole array formula or a pivot table that goes is a change of the sheet, not of
+        // cells only
+        if !gone.is_empty()
+            || gone_carried
+            || self.sheet().cse.iter().any(|(o, _)| (a.row..=b.row).contains(&o.row) && (a.col..=b.col).contains(&o.col))
+        {
             self.checkpoint();
         } else {
             self.checkpoint_range(a, b);
         }
+        for &i in gone.iter().rev() {
+            self.book.pivots.remove(i);
+        }
+        self.book.carried_pivots.retain(|c| c.sheet != name || !c.at.is_some_and(|(x, y)| covers(x, y)));
         let n = self.clear_range();
         self.sync_input();
         self.status = ui::tf!("contents_cells_cleared_formatting", n).into();
