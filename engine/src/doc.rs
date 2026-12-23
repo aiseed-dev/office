@@ -4941,7 +4941,15 @@ impl Document {
             _ => unreachable!(),
         };
         let (head_runs, _) = split_runs(&head_para.runs, off_s);
-        let (_, tail_runs) = split_runs(&tail_para.runs, off_e);
+        let (before_end, mut tail_runs) = split_runs(&tail_para.runs, off_e);
+        // A note mark holds no letters. One that stands where the replaced text ends is after
+        // that text, not in it, so it stays (it was dropped with the letter before it)
+        if (ps, off_s) != (pe, off_e) {
+            let marks = before_end.iter().rev().take_while(|r| r.text.is_empty()).filter(|r| r.fmt.footnote.is_some());
+            let mut keep: Vec<Run> = marks.cloned().collect();
+            keep.reverse();
+            tail_runs.splice(0..0, keep);
+        }
         // 差し込む字の書式は、置き換えの直前の字のもの(無ければ直後、無ければ既定)
         // When text is replaced, the new text takes the look of the first replaced character
         // (Euro-Office does the same); a pure insertion takes the look of the character before it

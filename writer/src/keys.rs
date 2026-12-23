@@ -744,6 +744,59 @@ impl Writer {
         .detach();
     }
 
+    /// Backspace right after a footnote or endnote mark of a file takes the mark (Euro-Office
+    /// deletes it as one character). Such a mark holds no letters, so the text editor does not
+    /// see it. With Track Changes on the mark is left as it is
+    fn remove_note_mark_before_caret(&mut self) -> bool {
+        if self.track || self.protected() || self.hf_edit.is_some() || self.in_panel() || !self.ed.selection().is_empty() {
+            return false;
+        }
+        let at = self.ed.cursor();
+        let target = self.target;
+        let mut head = 0usize;
+        let place = self.note_paragraphs(target).enumerate().find_map(|(pi, p)| {
+            let mut off = head;
+            head += p.text_len() + 1;
+            p.runs.iter().enumerate().find_map(|(ri, r)| {
+                let mark = off == at && r.text.is_empty() && r.fmt.footnote.is_some();
+                off += r.text.len();
+                mark.then_some((pi, ri))
+            })
+        });
+        let Some((pi, ri)) = place else { return false };
+        self.flush_target();
+        self.checkpoint_always();
+        match target {
+            Target::Body => {
+                if let Some(p) = self.doc.paragraphs_mut().nth(pi) {
+                    p.runs.remove(ri);
+                }
+            }
+            Target::Cell { table, row, col } => {
+                let tables = self.doc.blocks.iter_mut().filter_map(|b| match b {
+                    typeset::Block::Table(t) => Some(t),
+                    _ => None,
+                });
+                if let Some(p) = tables.skip(table).take(1).next().and_then(|t| t.rows.get_mut(row)?.get_mut(col)?.paragraphs.get_mut(pi)) {
+                    p.runs.remove(ri);
+                }
+            }
+        }
+        self.dirty = true;
+        self.relayout_keep();
+        true
+    }
+
+    /// The paragraphs of the text the caret is in
+    fn note_paragraphs(&self, target: Target) -> Box<dyn Iterator<Item = &typeset::Paragraph> + '_> {
+        match target {
+            Target::Body => Box::new(self.doc.paragraphs()),
+            Target::Cell { table, row, col } => Box::new(
+                self.doc.tables().nth(table).and_then(|t| t.rows.get(row)?.get(col)).into_iter().flat_map(|c| c.paragraphs.iter()),
+            ),
+        }
+    }
+
     pub(crate) fn backspace(&mut self, _: &ui::Backspace, _: &mut Window, cx: &mut Context<Self>) {
         if self.sym_typing() {
             self.editor().backspace();
@@ -780,6 +833,10 @@ impl Writer {
         }
         // 項目の頭では、まず印、次に字下げを外す(Word と同じ)
         if self.backspace_at_para_head() {
+            cx.notify();
+            return;
+        }
+        if self.remove_note_mark_before_caret() {
             cx.notify();
             return;
         }

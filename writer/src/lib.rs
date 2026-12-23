@@ -2032,6 +2032,8 @@ mod nav_tests;
 #[cfg(test)]
 mod findall_tests;
 #[cfg(test)]
+mod notemark_tests;
+#[cfg(test)]
 mod forms_tests;
 #[cfg(test)]
 mod formpop_tests;
