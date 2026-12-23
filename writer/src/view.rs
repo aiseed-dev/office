@@ -983,14 +983,12 @@ impl Render for Writer {
             }
         }
         // The hits of the search panel, all marked (Euro-Office marks every match yellow)
-        let hits: Vec<(usize, usize)> = {
-            let term = self.find_ed.text().to_string();
-            if self.find_open && self.nav_open && self.nav_tab == 2 && !term.is_empty() && self.target == Target::Body {
-                crate::search::find_all(&self.ed.text().to_string(), &term, self.find_case, self.find_whole)
-            } else {
-                Vec::new()
-            }
-        };
+        let hits = if self.find_open && self.nav_open && self.nav_tab == 2 { self.find_hits() } else { Vec::new() };
+        // A match in a note is marked where the note is printed
+        let note_hit = self.find_note.clone().and_then(|(p, s, e)| match p {
+            crate::findall::Place::Note(i) => Some((self.note_block(i)?, s, e)),
+            _ => None,
+        });
         for (li, line) in self.page.lines.iter().enumerate() {
             // (a line out of the window is not looked at, not even for its characters)
             if !self.page.vertical && (line.y_mm < win_from || line.y_mm > win_to) {
@@ -1094,10 +1092,14 @@ impl Render for Writer {
                 Some(_) => (0..0, false),
                 None => (self.ed.selection(), false),
             };
-            if line.from_body && !hits.is_empty() {
+            if !hits.is_empty() && (line.from_body || line.cell.is_some()) {
                 let (ls, le) = (line.byte0, line.byte_end());
-                for &(hs, he) in hits.iter().filter(|(s, e)| *s < le && *e > ls) {
-                    let (a, b) = (hs.max(ls) - ls, he.min(le) - ls);
+                let here = match line.cell {
+                    Some((t, r, c)) => crate::findall::Place::Cell(t, r, c),
+                    None => crate::findall::Place::Body,
+                };
+                for h in hits.iter().filter(|h| h.place == here && h.start < le && h.end > ls) {
+                    let (a, b) = (h.start.max(ls) - ls, h.end.min(le) - ls);
                     let xr = |upto: usize| -> f32 { line.x_at(upto) - line.cells[0].x_mm };
                     paper = paper.child(div().absolute()
                         .left(px((x0 + xr(a)) * pxmm))
@@ -1238,17 +1240,15 @@ impl Render for Writer {
                 }
             }
         }
-        if !pics {
+        {
             // ヘッダー・フッター。画面の紙は巻物なので、ヘッダーは紙の頭、
             // フッターは紙の末尾の頁の位置に出す(番号は1ページ目のもの。
             // 各ページの本当の番号は PDF で入る)。編集中は青、普段は灰色
             //
             // **頁ごとに、その頁の部品を出します**(2026-09-21 発注者)。行の
             // `y_mm` はその紙の中の位置なので、紙の上端(`page_tops`)を足します
-            for (pages, active) in [
-                (&self.header_lines, self.hf_edit == Some(false)),
-                (&self.footer_lines, self.hf_edit == Some(true)),
-            ] {
+            for (pages, footer) in [(&self.header_lines, false), (&self.footer_lines, true)] {
+                let active = self.hf_edit == Some(footer);
                 for (k, lines) in pages.iter().enumerate() {
                     let dy = self
                         .page_tops
@@ -1258,15 +1258,38 @@ impl Render for Writer {
                         .unwrap_or(0.0);
                     // The left edge of the page: the right page of a spread stands to the right
                     let dx = self.page_lefts.get(k).copied().unwrap_or(0.0);
+                    let slot = self.hf_kinds.get(k).map(|h| crate::findall::Place::HeadFoot { key: h.key, part: h.part, footer });
                     for line in lines.iter() {
+                        // The matches of the search, and the selection while it is edited
+                        let (ls, le) = (line.byte0, line.byte_end());
+                        let top = (line.y_mm + line.dip_mm + dy) * pxmm;
+                        let mark = |from: usize, to: usize, color: gpui::Rgba| {
+                            let (a, b) = (from.max(ls) - ls, to.min(le) - ls);
+                            let size = line.cells.first().map_or(SIZE_PT, |c| c.size_pt) * 96.0 / 72.0 * self.zoom;
+                            let (xa, xb) = (line.x_at(a), line.x_at(b));
+                            div().absolute()
+                                .left(px((dx + self.left_at(dy) + xa) * pxmm))
+                                .top(px(top - size * 0.9))
+                                .w(px((xb - xa).max(0.3) * pxmm))
+                                .h(px(size * 1.2))
+                                .bg(color)
+                        };
+                        for h in hits.iter().filter(|h| Some(&h.place) == slot.as_ref() && h.start < le && h.end > ls) {
+                            paper = paper.child(mark(h.start, h.end, gpui::Rgba { r: 1.0, g: 0.93, b: 0.0, a: 0.55 }));
+                        }
+                        let sel = self.hf_ed.selection();
+                        if active && k == self.hf_page && sel.start < le && sel.end > ls {
+                            paper = paper.child(mark(sel.start, sel.end, gpui::Rgba { r: 0.40, g: 0.60, b: 0.85, a: 0.35 }));
+                        }
                         // **A line is drawn in pieces, as the body is.** One
                         // string from the first cell's x lost everything a tab
                         // does: the page number of Word's business plan
                         // template sits at a right stop and came out right
                         // after the company name (2026-09-21). A piece ends at
                         // a tab and where the face or the size changes
+                        // With page pictures the letters are in the picture already
                         let mut i = 0usize;
-                        while i < line.cells.len() {
+                        while !pics && i < line.cells.len() {
                             let c0 = &line.cells[i];
                             if c0.ch == '\t' || c0.ch == '\n' {
                                 i += 1;
@@ -1326,12 +1349,14 @@ impl Render for Writer {
                 // ページの上端からの深さ。紙と同じ勘定(下余白のすぐ上に積む)
                 let block_top = q.height_mm - q.margin_mm - total;
                 // 仕切り線。紙と同じく三分の一の長さ
-                paper = paper.child(div().absolute()
-                    .left(px((dx + q.margin_mm) * pxmm))
-                    .top(px((off + block_top - paper::NOTE_GAP_MM * 0.5) * pxmm))
-                    .w(px((q.width_mm - q.margin_mm * 2.0) / 3.0 * pxmm))
-                    .h(px(1.0))
-                    .bg(rgb(0x99A5AE)));
+                if !pics {
+                    paper = paper.child(div().absolute()
+                        .left(px((dx + q.margin_mm) * pxmm))
+                        .top(px((off + block_top - paper::NOTE_GAP_MM * 0.5) * pxmm))
+                        .w(px((q.width_mm - q.margin_mm * 2.0) / 3.0 * pxmm))
+                        .h(px(1.0))
+                        .bg(rgb(0x99A5AE)));
+                }
                 let mut up = 0.0f32;
                 for i in idx {
                     let Some(nb) = self.page.notes.get(*i) else { continue };
@@ -1342,15 +1367,28 @@ impl Render for Writer {
                         let pt = nl.cells[0].size_pt;
                         let sz = pt * 96.0 / 72.0 * self.zoom;
                         let y = off + block_top + up + nl.y_mm;
-                        paper = paper.child(div().absolute()
-                            .left(px((dx + q.margin_mm + nl.cells[0].x_mm) * pxmm))
-                            .top(px(y * pxmm - sz * 0.88))
-                            .text_size(px(sz))
-                            .font_family(self.font_name.clone())
-                            .whitespace_nowrap()
-                            .text_color(rgb(0x1C1C1C))
-                            .child(SharedString::from(
-                                nl.cells.iter().map(|c| c.ch).collect::<String>())));
+                        // The match of the search in this note
+                        let (ls, le) = (nl.byte0, nl.byte_end());
+                        if let Some(&(_, s, e)) = note_hit.as_ref().filter(|(n, s, e)| n == i && *s < le && *e > ls) {
+                            let (xa, xb) = (nl.x_at(s.max(ls) - ls), nl.x_at(e.min(le) - ls));
+                            paper = paper.child(div().absolute()
+                                .left(px((dx + q.margin_mm + xa) * pxmm))
+                                .top(px(y * pxmm - sz * 0.9))
+                                .w(px((xb - xa).max(0.3) * pxmm))
+                                .h(px(sz * 1.2))
+                                .bg(gpui::Rgba { r: 0.40, g: 0.60, b: 0.85, a: 0.35 }));
+                        }
+                        if !pics {
+                            paper = paper.child(div().absolute()
+                                .left(px((dx + q.margin_mm + nl.cells[0].x_mm) * pxmm))
+                                .top(px(y * pxmm - sz * 0.88))
+                                .text_size(px(sz))
+                                .font_family(self.font_name.clone())
+                                .whitespace_nowrap()
+                                .text_color(rgb(0x1C1C1C))
+                                .child(SharedString::from(
+                                    nl.cells.iter().map(|c| c.ch).collect::<String>())));
+                        }
                     }
                     up += nb.h_mm;
                 }

@@ -654,6 +654,8 @@ fn replace_all_searches_the_body_and_the_cells_and_is_one_undo(cx: &mut gpui::Te
                 this.repl_ed = Editor::new("QQ");
                 this.find_case = true;
                 let expect_body = body0.matches('b').count();
+                // and in the headers and footers, which are searched too
+                let elsewhere = this.find_hits().iter().filter(|h| !matches!(h.place, crate::findall::Place::Body | crate::findall::Place::Cell(..))).count();
                 let steps = this.undo_stack.len();
                 this.new_action();
                 this.replace_all();
@@ -667,7 +669,7 @@ fn replace_all_searches_the_body_and_the_cells_and_is_one_undo(cx: &mut gpui::Te
                 // The look of the replaced text stays: "bold" was bold
                 let x = ooxml::write_document_xml(&this.doc_for_save(None));
                 assert!(x.contains("<w:b/>"), "the bold run is gone");
-                assert_eq!(this.status.to_string().contains(&(expect_body + 3).to_string()), true, "the count: {}", this.status);
+                assert_eq!(this.status.to_string().contains(&(expect_body + 3 + elsewhere).to_string()), true, "the count: {}", this.status);
                 this.new_action();
                 this.undo(&ui::Undo, window, cx);
                 let undone = model(this);

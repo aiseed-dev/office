@@ -44,6 +44,7 @@ impl Writer {
         let at = head.byte.min(len);
         self.hirosa = None;
         self.oshita = None;
+        self.find_note = None;
         if anchor != head {
             self.hirosa = Some((anchor, head));
             if !self.hirosa_mazaru() {

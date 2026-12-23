@@ -181,6 +181,9 @@ pub struct Writer {
     /// The x (mm on the paper) the caret keeps while Up and Down take it through shorter
     /// lines, with the place the last such move put it
     goal_x: Option<(f32, Ten)>,
+    /// The match of the search in a footnote or endnote, which is marked and not edited: the
+    /// place and the bytes
+    find_note: Option<(findall::Place, usize, usize)>,
     /// 右クリックのメニュー(出ている場所。編集領域の px)
     menu_at: Option<(f32, f32)>,
     /// The list or the calendar of the form field with the caret (see `formfield.rs`)
@@ -1419,6 +1422,9 @@ impl HasEditor for Writer {
         if self.find_typing() && self.find_field == 0 {
             self.find_first();
         }
+        if !self.find_typing() {
+            self.find_note = None;
+        }
         if self.pw_open || self.find_typing() || self.rp_field.is_some() || self.dlg.is_some() {
             // パスワード・検索欄・右パネルの数の欄への打鍵は文書を変えない
             return;
@@ -1949,6 +1955,7 @@ mod rulerdrag;
 mod painter;
 mod rib;
 mod nav;
+mod findall;
 mod review;
 mod track;
 mod io;
@@ -2022,6 +2029,8 @@ mod picture_tests;
 mod track_tests;
 #[cfg(test)]
 mod nav_tests;
+#[cfg(test)]
+mod findall_tests;
 #[cfg(test)]
 mod forms_tests;
 #[cfg(test)]

@@ -27,6 +27,7 @@ impl Writer {
     /// 図形の上なら選択に足す・外すになります(表の画面と同じ作法)。
     pub(crate) fn click_at_ctrl(&mut self, rel_x: f32, rel_y: f32, extend: bool, ctrl: bool) {
         self.tb_peek = false;
+        self.find_note = None;
         // A click leaves the text of a shape, unless it is on that shape
         let typing_in = self.shape_text.take();
         // Clicking the body takes the focus off the panel fields (typing goes back to the body)
@@ -368,54 +369,42 @@ impl Writer {
         true
     }
 
-    /// 次の一致を選ぶ(カーソルの後ろから。末尾まで無ければ頭から一周)。
+    /// Selects the next match of the search, going through every text of the document (see
+    /// `findall.rs`) and round to the start.
     ///
-    /// **範囲は3つ**(2026-08-20 発注者)。ここは*この文書*と*このファイル*を
-    /// 受け持ちます(フォルダ全体は `find_in_folder`)。
-    ///
-    /// *このファイル*のときは、いまの文書を見終えたら次の文書へ回り、
-    /// **見つかった文書へ切り替えてから**選びます — 「見つかりました」と
-    /// 言って動かないのは、見つけていないのと同じです。
+    /// With the scope "this file" it goes on to the next document of the file after the last
+    /// match of this one (2026-08-20).
     pub(crate) fn find_next(&mut self) {
         let term = self.find_ed.text().to_string();
         if term.is_empty() {
             self.status = ui::t!("search_term_empty").into();
             return;
         }
-        let (case, whole) = (self.find_case, self.find_whole);
-        let text = self.ed.text().to_string();
-        let from = self.ed.selection().end;
-        let hit = crate::search::find_from(&text, &term, from, case, whole);
-        // いまの文書の続きに無い。**ファイル全体なら次の文書へ回る**
-        if hit.is_none() && self.find_file && self.doc_count() > 1 {
+        let hits = self.find_hits();
+        let at = self.find_step(&hits, true, false);
+        // The end of this document is passed: with "this file" the next document comes first
+        let around = at.is_none_or(|i| self.find_current(&hits).is_some_and(|c| i <= c));
+        if around && self.find_file && self.doc_count() > 1 {
+            let (case, whole) = (self.find_case, self.find_whole);
             let n_sheets = self.doc_count();
             for k in 1..n_sheets {
                 let i = (self.doc_at + k) % n_sheets;
-                let content = if i == self.doc_at {
-                    self.doc.body_text()
-                } else {
-                    self.docs[i].body_text()
-                };
+                let content = self.docs[i].body_text();
                 if let Some((at, end)) = crate::search::find_from(&content, &term, 0, case, whole) {
                     self.show_doc(i);
                     self.ed.move_to(at, false);
                     self.ed.move_to(end, true);
-                    self.status =
-                        ui::tf!("document_4", term, (i + 1).to_string()).into();
+                    self.status = ui::tf!("document_4", term, (i + 1).to_string()).into();
                     return;
                 }
             }
         }
-        let hit = hit.or_else(|| crate::search::find_from(&text, &term, 0, case, whole));
-        match hit {
-            Some((i, end)) => {
-                self.ed.move_to(i, false);
-                self.ed.move_to(end, true);
+        match at {
+            Some(i) => {
                 self.status = "".into();
+                self.find_show(&hits[i]);
             }
-            None if self.find_file => {
-                self.status = ui::tf!("not_file", term).into()
-            }
+            None if self.find_file => self.status = ui::tf!("not_file", term).into(),
             None => self.status = ui::tf!("not_document_choose_file", term).into(),
         }
     }
@@ -423,19 +412,10 @@ impl Writer {
     /// While the search term is typed, the first match at or after the start of the selection is
     /// selected and shown, as Euro-Office does (the keyboard stays in the search box)
     pub(crate) fn find_first(&mut self) {
-        let term = self.find_ed.text().to_string();
-        if term.is_empty() {
-            return;
-        }
-        let text = self.ed.text().to_string();
-        let from = self.ed.selection().start;
-        let hit = crate::search::find_from(&text, &term, from, self.find_case, self.find_whole)
-            .or_else(|| crate::search::find_from(&text, &term, 0, self.find_case, self.find_whole));
-        if let Some((i, end)) = hit {
-            self.ed.move_to(i, false);
-            self.ed.move_to(end, true);
-            self.follow_caret();
+        let hits = self.find_hits();
+        if let Some(i) = self.find_step(&hits, true, true) {
             self.status = "".into();
+            self.find_show(&hits[i]);
         }
     }
 
@@ -480,15 +460,11 @@ impl Writer {
             self.status = ui::t!("search_term_empty").into();
             return;
         }
-        let text = self.ed.text().to_string();
-        let all = crate::search::find_all(&text, &term, self.find_case, self.find_whole);
-        let before = self.ed.selection().start;
-        let hit = all.iter().rev().find(|(s, _)| *s < before).or_else(|| all.last()).copied();
-        match hit {
-            Some((i, end)) => {
-                self.ed.move_to(i, false);
-                self.ed.move_to(end, true);
+        let hits = self.find_hits();
+        match self.find_step(&hits, false, false) {
+            Some(i) => {
                 self.status = "".into();
+                self.find_show(&hits[i]);
             }
             None => self.status = ui::tf!("not_document_choose_file", term).into(),
         }
@@ -501,115 +477,19 @@ impl Writer {
                 ui::t!("protected_read_only_protection").into();
             return;
         }
-        let term = self.find_ed.text().to_string();
-        let repl = self.repl_ed.text().to_string();
-        if term.is_empty() {
-            return;
-        }
-        let sel = self.ed.selection();
-        // The selection is a match when searching the text of the selection finds it whole
-        let selected: String = self.ed.text()[sel.clone()].to_string();
-        let whole_match = crate::search::find_from(&selected, &term, 0, self.find_case, false)
-            .is_some_and(|(s, e)| s == 0 && e == selected.len());
-        if whole_match {
-            // One step of Undo for each replacement
-            self.checkpoint_always();
-            self.ed.insert(&repl);
-            self.flush_target();
-            self.dirty = true;
-            self.relayout();
-        }
-        self.find_next();
+        self.replace_selected();
     }
 
     /// 全部置き換える。**何件変えたかを言う**(黙って書き換えない)。
-    ///
-    /// The body and every cell of every table are searched, as Euro-Office does; the text of the
-    /// target that is not being edited is read from the document. All of it is one step of Undo,
-    /// taken before the first change. A table that is read from a file is not edited.
+    /// Every text the search goes through, in one step of Undo. A table that is read from a
+    /// file and a note that the file brought are not edited.
     pub(crate) fn replace_all(&mut self) {
         if self.protected() {
             self.status =
                 ui::t!("protected_read_only_protection").into();
             return;
         }
-        let term = self.find_ed.text().to_string();
-        let repl = self.repl_ed.text().to_string();
-        if term.is_empty() {
-            return;
-        }
-        // Every place whose text is searched: the body, then the cells in the order of the tables
-        let mut places: Vec<Target> = vec![Target::Body];
-        for (t, tb) in self.doc.tables().enumerate() {
-            if crate::exttable::is_external(&self.doc, t) {
-                continue;
-            }
-            for (r, row) in tb.rows.iter().enumerate() {
-                for c in 0..row.len() {
-                    places.push(Target::Cell { table: t, row: r, col: c });
-                }
-            }
-        }
-        self.flush_target();
-        let (case, whole) = (self.find_case, self.find_whole);
-        let doc_text = |this: &Self, at: Target| -> String {
-            if at == this.target {
-                return this.ed.text().to_string();
-            }
-            match at {
-                Target::Body => this.doc.body_text(),
-                Target::Cell { table, row, col } => this
-                    .doc
-                    .tables()
-                    .nth(table)
-                    .and_then(|t| t.rows.get(row))
-                    .and_then(|r| r.get(col))
-                    .map(cell_text)
-                    .unwrap_or_default(),
-            }
-        };
-        let any = places.iter().any(|&at| crate::search::find_from(&doc_text(self, at), &term, 0, case, whole).is_some());
-        let mut n = 0usize;
-        if any {
-            // One step of Undo for the whole replacement
-            self.checkpoint_always();
-            let home = self.target;
-            let caret = self.ed.cursor();
-            for at in places {
-                if at != self.target
-                    && crate::search::find_from(&doc_text(self, at), &term, 0, case, whole).is_none()
-                {
-                    continue;
-                }
-                self.switch_target(at);
-                // The search goes on after each replacement, so a replacement that holds the term
-                // does not make it run for ever
-                let mut from = 0usize;
-                loop {
-                    let text = self.ed.text().to_string();
-                    let Some((i, end)) = crate::search::find_from(&text, &term, from, case, whole) else { break };
-                    self.ed.move_to(i, false);
-                    self.ed.move_to(end, true);
-                    self.ed.insert(&repl);
-                    from = i + repl.len();
-                    // **1置換ごとに文書へ写す。** まとめて写すと「1回の編集 = 1箇所」の
-                    // 前提から外れ、最初と最後の一致の間の書式が均されてしまう
-                    // (DESIGN「writer の編集モデル」の注意をここで解いた)
-                    self.flush_target();
-                    n += 1;
-                    if n > 100_000 {
-                        break;
-                    }
-                }
-            }
-            self.switch_target(home);
-            let len = self.ed.text().len();
-            self.ed.move_to(caret.min(len), false);
-            self.dirty = true;
-            self.relayout();
-        }
-        self.find_replaced = Some((term.clone(), n));
-        self.status = ui::tf!("replacements_made", n).into();
+        self.replace_every();
     }
 
     /// run_cmd が処理できる id。**リボンの ready はこの表の中に限る**

@@ -322,9 +322,8 @@ impl Document {
         out
     }
 
-    /// The block of the body the `index`-th drawing stands on, when that block is a paragraph
-    /// (a drawing in a table cell has none)
-    pub fn drawing_home(&self, index: usize) -> Option<usize> {
+    /// The block (paragraph or table) of the body that holds the `index`-th drawing
+    pub fn drawing_block(&self, index: usize) -> Option<usize> {
         let mut n = 0;
         for (bi, b) in self.blocks.iter().enumerate() {
             let k = match b {
@@ -332,11 +331,17 @@ impl Document {
                 Block::Table(t) => t.all_paragraphs().into_iter().map(|p| p.anchors.iter().filter(|a| drawing_info(a).is_some()).count()).sum(),
             };
             if index < n + k {
-                return matches!(b, Block::Para(_)).then_some(bi);
+                return Some(bi);
             }
             n += k;
         }
         None
+    }
+
+    /// The block of the body the `index`-th drawing stands on, when that block is a paragraph
+    /// (a drawing in a table cell has none)
+    pub fn drawing_home(&self, index: usize) -> Option<usize> {
+        self.drawing_block(index).filter(|&bi| matches!(self.blocks[bi], Block::Para(_)))
     }
 
     /// The place the `index`-th drawing stands in: the paragraph of the body that is its block,

@@ -18,7 +18,6 @@ impl Writer {
             self.find_open = true;
             self.find_focus = true;
             self.find_field = 0;
-            self.switch_target(Target::Body);
         } else {
             self.find_open = false;
         }
@@ -223,10 +222,8 @@ impl Writer {
     pub(crate) fn lp_find_body(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Div {
         let (c, us) = (look.c, look.us);
         let term = self.find_ed.text().to_string();
-        let text = self.ed.text().to_string();
-        let all = if term.is_empty() { Vec::new() } else { crate::search::find_all(&text, &term, self.find_case, self.find_whole) };
-        let sel = self.ed.selection();
-        let now = all.iter().position(|(s, e)| *s == sel.start && *e == sel.end);
+        let all = self.find_hits();
+        let now = self.find_current(&all);
         // Euro-Office's rows: the table cells are padded 8 px (small) or 14 px (large) below
         let mut b = div().flex().flex_col().px(px(us * 15.0)).pt(px(us * 10.0));
         b = b.child(div().pb(px(us * 8.0)).child(self.lp_field(cx, look, 0, ui::t!("lp_find"))));
@@ -321,10 +318,11 @@ impl Writer {
         // The places found, as lines of the text; a press goes there
         // A thin divider above the list; the rows run to the edges of the panel as in Euro-Office
         let mut list = div().flex().flex_col().border_t_1().border_color(c.divider);
-        for (i, (s, e)) in all.iter().take(60).enumerate() {
-            let b0 = *s;
-            let s0 = text[..b0].rfind('\n').map(|x| x + 1).unwrap_or(0);
-            let e0 = text[b0..].find('\n').map(|x| b0 + x).unwrap_or(text.len());
+        for (i, hit) in all.iter().take(60).enumerate() {
+            let (s, e) = (&hit.start, &hit.end);
+            let text = self.place_text(&hit.place);
+            let s0 = text[..*s].rfind('\n').map(|x| x + 1).unwrap_or(0);
+            let e0 = text[*s..].find('\n').map(|x| *s + x).unwrap_or(text.len());
             // The found text is bold and italic in the line, as in Euro-Office's results. A long
             // paragraph is cut to about 100 characters around the match, and the line wraps
             let para = &text[s0..e0];
@@ -347,11 +345,12 @@ impl Writer {
                 .bg(if now == Some(i) { c.pressed } else { gpui::transparent_black().into() })
                 .hover(move |s| s.bg(c.hover))
                 .child(gpui::StyledText::new(shown).with_highlights(hl))
-                .on_click(cx.listener(move |t, _, _, cx| {
-                    t.switch_target(Target::Body);
-                    t.ed.move_to(b0, false);
-                    t.follow_caret();
-                    cx.notify()
+                .on_click(cx.listener({
+                    let hit = hit.clone();
+                    move |t, _, _, cx| {
+                        t.find_show(&hit);
+                        cx.notify()
+                    }
                 })));
         }
         div().flex().flex_col().child(b).child(list)
