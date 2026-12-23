@@ -14,6 +14,7 @@ These changes are in the source and come out in the next version.
 * xlsx: a cell without a style number takes the number format of the first cell format of the workbook, as Excel does (before, it was shown as General).
 * xlsx: a defined name of one sheet that is a formula or a constant stays a name of that sheet (before, saving made it a name of the whole workbook).
 * `.sheet.adoc` with a format file: opening and saving no longer rewrites a sheet in which the format file formats empty cells, and an edit changes only the edited rows. A space at the end of a cell stays in the rows that are written again, and empty rows at the end stay.
+* Columns of different widths: a paragraph that goes on for more than three pages is wrapped at the width of each column from the fourth page on, too. Before, it was wrapped at the width of the widest column and ran over the next column.
 
 = aiseed office 0.1.0-alpha.20 and officework 0.19.0
 

@@ -2802,7 +2802,16 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         None => Vec::new(),
                     };
                     let col_fl = match uneven_cols {
-                        Some((pg, k, y0, cap, span)) if cap_lines == 0 && !doc.vertical => column_floats(&pg, k, y0, cap, span, y, lh_plan, migi_mm, lh_of(para, frame, base, pfont.as_deref(), 0.0)),
+                        Some((pg, k, y0, cap, span)) if cap_lines == 0 && !doc.vertical => {
+                            // At most this many lines: every letter a full em, twice over for the
+                            // room left at the ends of lines, in the narrowest column
+                            let em_mm = para.runs.iter().filter_map(|r| r.size_pt).fold(base, f32::max) * PT_TO_MM;
+                            let narrow = (0..pg.cols()).map(|j| pg.column_measure_at(j)).fold(f32::MAX, f32::min);
+                            let per_line = ((narrow - indent_mm - migi_mm) / em_mm.max(0.1)).max(1.0);
+                            let (chars, ends) = para.runs.iter().fold((0usize, 0usize), |(c, e), r| (c + r.text.chars().count(), e + r.text.matches('\n').count()));
+                            let lines = chars as f32 * 2.0 / per_line + ends as f32 + 1.0;
+                            column_floats(&pg, k, y0, cap, span, y, lh_plan, migi_mm, lh_of(para, frame, base, pfont.as_deref(), 0.0), lines)
+                        }
                         _ => Vec::new(),
                     };
                     plan_floats = if ahead.is_empty() && col_fl.is_empty() { Vec::new() } else { floats.iter().cloned().chain(ahead).chain(col_fl).collect() };
@@ -5029,16 +5038,17 @@ fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: 
 /// column `k`, whose first line is at `y0`; a column is `cap0` high in this page and `span` in the next ones, and its text goes on in the
 /// next column with the first line more than `span` below the column's first line (the cut of
 /// `fold_columns_at`). The lines are `pitch` apart as in the paragraph's plan, and the floats reach
-/// over the next three pages. `migi` is the right indent, `h` the height of a line box.
+/// as many columns as `lines` lines need. `migi` is the right indent, `h` the height of a line box.
 #[allow(clippy::too_many_arguments)]
-fn column_floats(pg: &PageSetup, k: usize, y0: f32, cap0: f32, span: f32, y: f32, pitch: f32, migi: f32, h: f32) -> Vec<crate::wrap::Float> {
+fn column_floats(pg: &PageSetup, k: usize, y0: f32, cap0: f32, span: f32, y: f32, pitch: f32, migi: f32, h: f32, lines: f32) -> Vec<crate::wrap::Float> {
     let n = pg.cols();
     let widest = (0..n).map(|j| pg.column_measure_at(j)).fold(0.0f32, f32::max);
     let pitch = pitch.max(0.5);
     let mut out = Vec::new();
     // the first line of the column the text is in, and the origin the cut is measured from
     let (mut start, mut origin) = (y, y0);
-    for c in 0..3 * n {
+    let columns = (lines * pitch / span).ceil() as usize + n + 1;
+    for c in 0..columns {
         // the page the text is in has `cap0`, the pages after it `span`
         let cap = if c < n - k { cap0 } else { span };
         let steps = ((origin + cap - start) / pitch + 1e-4).floor().max(0.0) + 1.0;

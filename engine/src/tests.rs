@@ -3306,7 +3306,8 @@ mod column_tests {
         long.page = Some(pg);
         let mut s2 = layout(&long, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
         fold_columns_at(&mut s2, &pg, 24.0, &column_break_paras(&long));
-        let wide = |l: &Line| l.cells.last().map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
+        // The space at a line's end may stand past the margin; how far depends on the font
+        let wide = |l: &Line| l.cells.iter().rfind(|c| c.ch != ' ').map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
         let left_max = s2.lines.iter().filter(|l| l.cells[0].x_mm < 59.0).map(wide).fold(0.0f32, f32::max);
         let right_max = s2.lines.iter().filter(|l| l.cells[0].x_mm >= 59.0).map(wide).fold(0.0f32, f32::max);
         assert!(left_max <= 50.5, "first column {left_max}");
@@ -3398,21 +3399,23 @@ mod column_tests {
         let mut d = Document::plain("");
         d.blocks.clear();
         let mut p = Paragraph::default();
-        p.runs.push(Run { text: "the quick brown fox jumps over the lazy dog and then keeps running over the hills ".repeat(120), size_pt: Some(10.5), font: None, fmt: Default::default() });
+        p.runs.push(Run { text: "the quick brown fox jumps over the lazy dog and then keeps running over the hills ".repeat(260), size_pt: Some(10.5), font: None, fmt: Default::default() });
         d.blocks.push(Block::Para(p));
         d.page = Some(pg);
         let mut s = layout(&d, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
         fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
-        let wide = |l: &Line| l.cells.last().map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
+        // The space at a line's end may stand past the margin; how far depends on the font
+        let wide = |l: &Line| l.cells.iter().rfind(|c| c.ch != ' ').map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
         let x0 = |l: &Line| l.cells[0].x_mm;
         let pages = s.breaks.len() + 1;
         let in_page = |l: &Line| s.breaks.iter().filter(|b| **b <= l.y_mm).count();
-        assert!(pages >= 2, "the paragraph runs over a page: {:?}", s.breaks);
+        assert!(pages >= 6, "one paragraph over many pages: {:?}", s.breaks);
         for pgn in 0..pages {
             let left_max = s.lines.iter().filter(|l| in_page(l) == pgn && x0(l) < 59.0).map(wide).fold(0.0f32, f32::max);
             let right_max = s.lines.iter().filter(|l| in_page(l) == pgn && x0(l) >= 59.0).map(wide).fold(0.0f32, f32::max);
             assert!(left_max <= 50.5, "page {pgn}, first column {left_max}");
-            assert!(right_max > 60.0 && right_max <= 100.5, "page {pgn}, second column {right_max}");
+            // (the last page may end in its first column)
+            assert!((right_max > 60.0 || pgn + 1 == pages) && right_max <= 100.5, "page {pgn}, second column {right_max}");
         }
     }
 
@@ -3441,7 +3444,8 @@ mod column_tests {
         d.page = Some(two);
         let mut s = layout(&d, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
         fold_columns_at(&mut s, &two, 24.0, &column_break_paras(&d));
-        let wide = |l: &Line| l.cells.last().map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
+        // The space at a line's end may stand past the margin; how far depends on the font
+        let wide = |l: &Line| l.cells.iter().rfind(|c| c.ch != ' ').map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
         let body: Vec<&Line> = s.lines.iter().filter(|l| !l.cells.is_empty() && l.text() != "Title").collect();
         assert!(body.len() > 40);
         // (the paragraph's own last line is short whatever the column)
