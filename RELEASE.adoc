@@ -1,8 +1,10 @@
-= The next aiseed office (not released yet)
+= aiseed office 0.1.0-alpha.20 and officework 0.19.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
-These changes are in the source and come out in the next version.
+The app version after 0.1.0-alpha.19, released with officework 0.19.0. It is one more alpha: the owner has not finished testing. flet-office stays at 0.3.0a3. On Debian and Ubuntu, a machine with alpha.19 updates with `sudo apt update && sudo apt upgrade`.
+
+Please update from alpha.19: several faults that lost contents are corrected (typing into the search panel emptied the selected cell, a sheet added to an opened workbook was not saved, pictures and charts were lost on saving). The buttons and menus were compared with Euro-Office one by one, and the differences were corrected. Pivot tables are saved in the standard form of xlsx; this was checked with Euro-Office, not yet with Excel. A docx or xlsx file with a damaged part is reported and never overwritten. AsciiDoc from a docx keeps the tables inside cells and what was filled into form fields. The arrow keys go through tables, and Find goes through headers, footers, notes and text boxes.
 
 * Writer: Backspace, Delete, Copy and Cut in the search box and the other boxes of the panels work on the text of the box only (before, with a picture or text over a table selected in the document, they worked on that).
 * Writer: a comment whose text is all deleted is deleted with it (before, it moved onto the whole paragraph).
