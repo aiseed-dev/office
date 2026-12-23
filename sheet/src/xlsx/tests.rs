@@ -7340,14 +7340,25 @@ mod chart_read_tests {
         assert!(!ct.contains("/xl/charts/"), "the content types name a part that is gone: {ct}");
         let rels = part_text(&out, "xl/drawings/_rels/drawing1.xml.rels");
         assert!(!rels.contains("chart") && !rels.contains("image2") && rels.contains("image1"), "{rels}");
-        // The steps of Undo follow the file: a chart whose part is gone is not brought back
+        // The steps of Undo follow the file: a chart whose part is gone comes back from its text
         let mut undo = book.clone();
         let mut sink = Vec::new();
         let rep = crate::xlsx::write_with_report(&b, Some(Cursor::new(&src)), Cursor::new(&mut sink)).unwrap();
         for (_, map) in &rep.anchors {
             crate::xlsx::renumber_sheet(&mut undo.sheets[0], map);
         }
-        assert!(undo.sheets[0].read_charts[0].deleted && !undo.sheets[0].shapes.iter().any(|s| s.read_chart != 0));
+        assert!(!undo.sheets[0].read_charts[0].deleted && undo.sheets[0].shapes.iter().any(|s| s.read_chart != 0));
+        let mut back = Vec::new();
+        crate::xlsx::write_with(&undo, Some(Cursor::new(&sink)), Cursor::new(&mut back)).unwrap();
+        let (b3, _) = read(Cursor::new(&back)).unwrap();
+        assert_eq!((b3.sheets[0].images.len() + b3.sheets[0].images_new.len(), b3.sheets[0].read_charts.len()), (3, 1));
+        // Saved once more from what was read: still one chart, and nothing names a part that is gone
+        let mut again = Vec::new();
+        crate::xlsx::write_with(&b3, Some(Cursor::new(&back)), Cursor::new(&mut again)).unwrap();
+        let parts = parts_of(&again);
+        assert_eq!(parts.iter().filter(|p| p.starts_with("xl/charts/chart")).count(), 1, "{parts:?}");
+        assert!(part_text(&again, "[Content_Types].xml").contains("/xl/charts/chartC1.xml"));
+        assert_eq!(part_text(&again, "xl/drawings/drawing1.xml").matches("graphicFrame ").count(), 1);
         // The picture that shares image1 goes: the part stays for the other
         let mut b2 = b.clone();
         b2.sheets[0].images.remove(1);

@@ -4847,7 +4847,8 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                                 off: (ox_emu as f32 / 9525.0, oy_emu as f32 / 9525.0),
                                 to,
                                 size: (width_px, height_px),
-                                z,
+                                // Written by this program from the model: a save writes it again
+                                z: if own { book::DETACHED_Z } else { z },
                                 theme: theme_colors.clone(),
                             });
                         }

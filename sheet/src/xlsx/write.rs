@@ -1771,22 +1771,6 @@ pub fn renumber_sheet(sh: &mut book::Sheet, map: &[Option<u32>]) {
     for c in sh.read_charts.iter_mut() {
         c.z = to(c.z);
     }
-    // A chart whose part left the file with its anchor cannot be written again from what the
-    // model keeps (its relationships, embedded workbook and style parts are gone): an Undo
-    // does not bring it back, and nothing of it is drawn
-    let gone: Vec<u32> = sh
-        .read_charts
-        .iter_mut()
-        .enumerate()
-        .filter(|(_, c)| c.z == book::DETACHED_Z)
-        .map(|(i, c)| {
-            c.deleted = true;
-            i as u32 + 1
-        })
-        .collect();
-    if !gone.is_empty() {
-        sh.shapes.retain(|s| !gone.contains(&s.read_chart));
-    }
 }
 
 /// [`renumber_sheet`] for the sheets of a book, as the report of the write says
@@ -1919,6 +1903,42 @@ fn x14_data_bar(id: &str, sqref: &str, o: &book::CondOpts, b: &book::BarExt, vos
 ///
 /// calcChain.xml だけは意図して捨てる(位置が古いままだと Excel が
 /// 誤った計算順で開くことがある。無ければ Excel が作り直す)。
+/// The sheets of `book` with drawings read from a file that are not in the workbook `src`
+fn sheets_not_in<R: Read + Seek>(book: &Book, src: &mut R) -> Vec<usize> {
+    let drawn = |s: &book::Sheet| {
+        !s.images.is_empty()
+            || s.shapes.iter().any(|p| p.read_chart == 0)
+            || s.read_charts.iter().any(|c| !c.deleted && c.z != book::DETACHED_Z)
+    };
+    if !book.sheets.iter().any(drawn) {
+        return Vec::new();
+    }
+    let mut wb = String::new();
+    if let Ok(mut z) = zip::ZipArchive::new(&mut *src) {
+        if let Ok(mut f) = z.by_name("xl/workbook.xml") {
+            let _ = f.read_to_string(&mut wb);
+        }
+    }
+    let _ = src.seek(std::io::SeekFrom::Start(0));
+    if wb.is_empty() {
+        return Vec::new();
+    }
+    let from = SheetPlan::new(book, &wb, "").from;
+    (0..book.sheets.len()).filter(|&i| from[i].is_none() && drawn(&book.sheets[i])).collect()
+}
+
+/// Whether a save writes objects of this sheet itself (made in the app, or not in the file any
+/// more), besides the drawing it carries
+fn has_own_objects(sh: &book::Sheet) -> bool {
+    !sh.images_new.is_empty() || !sh.shapes_new.is_empty() || sh.read_charts.iter().any(is_loose_chart)
+}
+
+/// A chart read from a file whose anchor is not in the file any more: it is written again from the
+/// text of its part
+fn is_loose_chart(c: &book::ReadChart) -> bool {
+    c.z == book::DETACHED_Z && !c.deleted && !c.xml.is_empty()
+}
+
 pub fn write_with<R: Read + Seek, W: Write + Seek>(
     book: &Book,
     original: Option<R>,
@@ -1927,6 +1947,27 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // A large-table sheet is written as ordinary cells
     if book.has_data() {
         return write_with(&book.expanded(), original, dst);
+    }
+    // A sheet that the file does not hold any more (deleted, saved, and brought back by Undo):
+    // the file has no drawing to carry for it, so its pictures, shapes and charts are written
+    // like ones made in the app, and the model hears that their anchors are not the file's
+    let mut original = original;
+    let orphans: Vec<usize> = original.as_mut().map(|r| sheets_not_in(book, r)).unwrap_or_default();
+    if !orphans.is_empty() {
+        let mut own = book.clone();
+        for i in orphans {
+            let s = &mut own.sheets[i];
+            let top = s.images.iter().map(|x| x.z).chain(s.shapes.iter().map(|x| x.z)).chain(s.read_charts.iter().map(|x| x.z));
+            let top = top.filter(|&z| z < book::DETACHED_Z).max().unwrap_or(0);
+            ANCHOR_MAP.with(|m| m.borrow_mut().push((i, vec![None; top as usize + 1])));
+            let read = std::mem::take(&mut s.images);
+            s.images_new.splice(0..0, read);
+            let (charts, read): (Vec<_>, Vec<_>) = std::mem::take(&mut s.shapes).into_iter().partition(|p| p.read_chart != 0);
+            s.shapes = charts;
+            s.shapes_new.splice(0..0, read);
+            s.read_charts.iter_mut().for_each(|c| c.z = book::DETACHED_Z);
+        }
+        return write_with(&own, original, dst);
     }
     // A picture or shape whose anchor is no longer in the file (a save took it out and an Undo
     // brought it back) is written like one made in the app
@@ -2644,9 +2685,17 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // The charts of the file keep the values they were saved with in their caches: they are
     // made from the cells again, so a chart that follows a changed value is saved with it
     for (name, buf) in carried.iter_mut() {
-        if name.starts_with("xl/charts/chart") && !name.starts_with("xl/charts/chartC") && name.ends_with(".xml") {
+        if name.starts_with("xl/charts/chart") && name.ends_with(".xml") {
             // The ranges that moved with the rows, the columns or the names of the sheets
-            let held = book.sheets.iter().flat_map(|s| &s.read_charts).find(|c| c.part == *name && !c.deleted);
+            let held = book
+                .sheets
+                .iter()
+                .flat_map(|s| &s.read_charts)
+                .find(|c| c.part == *name && !c.deleted && c.z != book::DETACHED_Z);
+            // `chartC`: made by this program; the ones not read from the file are in the model
+            if held.is_none() && name.starts_with("xl/charts/chartC") {
+                continue;
+            }
             if let Some(x) = held.and_then(|c| super::chart_cache::patch_refs(&String::from_utf8_lossy(buf), &c.xml)) {
                 *buf = x.into_bytes();
             }
@@ -2691,7 +2740,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         }
     }
     for (i, sh) in book.sheets.iter().enumerate() {
-        if sh.images_new.is_empty() && sh.shapes_new.is_empty() {
+        if !has_own_objects(sh) {
             continue;
         }
         let mut anchors = String::new();
@@ -2752,6 +2801,20 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 base,
                 &cells,
             )));
+        }
+        for (k, c) in sh.read_charts.iter().enumerate().filter(|(_, c)| is_loose_chart(c)) {
+            chart_n += 1;
+            let rid = format!("rIdCH{chart_n}");
+            let xml = super::chart_cache::standalone(&c.xml);
+            let xml = super::chart_cache::patch_caches(&xml, book).unwrap_or(xml);
+            fresh_parts.push((format!("xl/charts/chartC{chart_n}.xml"), xml));
+            rels_add.push_str(&format!(
+                r#"<Relationship Id="{rid}" Type="{RNS}/chart" Target="../charts/chartC{chart_n}.xml"/>"#
+            ));
+            let (at, ox, oy) = cells.within(c.at, c.off.0, c.off.1);
+            let to = c.to.map(|(p, x, y)| cells.within(p, x, y));
+            let id = (i as u32) * 100 + k as u32 + 80;
+            anchors.push_str(&mark_own(super::chart::frame_anchor_xml((at, ox, oy), to, c.size, &rid, id)));
         }
         for (k, im) in sh.images_new.iter().enumerate() {
             // The parts of the picture: one, or for an SVG the blank raster and the SVG
@@ -4179,7 +4242,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         }
         // このアプリで挿した画像。原本に drawing が無ければ新しい部品への参照を足す
         // (原本に有るときは、その部品の中へアンカーを継ぎ足す — 部品は1シート1つの決まり)
-        if (!sh.images_new.is_empty() || !sh.shapes_new.is_empty())
+        if has_own_objects(sh)
             && !body.contains("<drawing ")
         {
             if let Some(pos) = body.rfind("</worksheet>") {
@@ -4245,7 +4308,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // リンク・コメントのぶんはこちらが作り直す
         let orig = orig_sheet_rels.get(i).cloned().flatten();
         if !sh.links.is_empty() || !sh.comments.is_empty() || orig.is_some()
-            || !sh.images_new.is_empty() || !sh.shapes_new.is_empty()
+            || has_own_objects(sh)
             || !sh.tables.is_empty()
         {
             let mut inner = String::new();
@@ -4279,7 +4342,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 ));
             }
             let had_drawing = orig.as_deref().is_some_and(|o| o.contains("/drawing\""));
-            if (!sh.images_new.is_empty() || !sh.shapes_new.is_empty()) && !had_drawing {
+            if has_own_objects(sh) && !had_drawing {
                 inner.push_str(&format!(
                     r#"<Relationship Id="rIdDRW" Type="{RNS}/drawing" Target="../drawings/drawingC{}.xml"/>"#,
                     drawing_no[i]

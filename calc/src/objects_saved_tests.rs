@@ -315,3 +315,44 @@ fn undo_after_a_save_brings_the_chart_and_its_ranges_back(cx: &mut gpui::TestApp
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A sheet with charts deleted, saved, brought back by Undo and saved again: the file has its
+/// charts. The same for a copy of the sheet, whose charts read the copy
+#[gpui::test]
+fn a_sheet_brought_back_after_a_save_is_saved_with_its_charts(cx: &mut gpui::TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("jo-chartsheet-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("charts.xlsx");
+    std::fs::write(&p, include_bytes!("../../sheet/tests/data/openpyxl_charts.xlsx")).unwrap();
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    let read = |p: &std::path::Path| sheet::xlsx::read(std::fs::File::open(p).unwrap()).unwrap().0;
+    c.update(cx, |this, _cx| {
+        this.open(p.clone());
+        let n = this.book.sheets[0].read_charts.len();
+        let name = this.book.sheets[0].name.clone();
+        assert!(n > 0);
+        this.book.sheets.push(book::Sheet::new("Other"));
+        this.save_to(p.clone());
+        this.checkpoint_layout();
+        this.book.sheets.remove(0);
+        this.save_to(p.clone());
+        assert_eq!(read(&p).sheets.len(), 1);
+        this.undo_now();
+        for _ in 0..2 {
+            this.save_to(p.clone());
+            let b = read(&p);
+            assert_eq!(b.sheets[0].name, name);
+            assert_eq!(b.sheets[0].read_charts.len(), n, "the charts of the sheet are not in the file");
+        }
+        let copy = this.book.copy_of_sheet(0, "My copy");
+        this.book.sheets.push(copy);
+        this.save_to(p.clone());
+        let b = read(&p);
+        let k = b.sheets.iter().position(|s| s.name == "My copy").unwrap();
+        assert_eq!(b.sheets[k].read_charts.len(), n);
+        assert!(b.sheets[k].read_charts[0].xml.contains("'My copy'!"), "the charts of the copy read the old sheet");
+        assert_eq!(b.sheets[0].read_charts.len(), n);
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -231,6 +231,23 @@ pub(super) fn chart_space_xml(spec: &ChartSpec) -> String {
     )
 }
 
+/// The anchor of a chart held by `from` (cell and offset, px) and, when it has one, `to`; else by
+/// its size (px)
+pub(super) fn frame_anchor_xml(from: (book::Pos, f32, f32), to: Option<(book::Pos, f32, f32)>, size: (f32, f32), rid: &str, id: u32) -> String {
+    let sp = book::SheetShape { at: from.0, dx_px: from.1, dy_px: from.2, width_px: size.0, height_px: size.1, ..Default::default() };
+    let one = chart_anchor_xml(&sp, rid, id);
+    let Some((p, x, y)) = to else { return one };
+    let (Some(a), Some(b)) = (one.find("<xdr:ext "), one.find("<xdr:graphicFrame ")) else { return one };
+    let corner = format!(
+        "<xdr:to><xdr:col>{}</xdr:col><xdr:colOff>{}</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>{}</xdr:rowOff></xdr:to>",
+        p.col,
+        (x * 9525.0).round() as i64,
+        p.row,
+        (y * 9525.0).round() as i64
+    );
+    format!("{}{corner}{}", &one[..a], &one[b..]).replace("xdr:oneCellAnchor>", "xdr:twoCellAnchor>")
+}
+
 /// The anchor of a chart in a drawing: a `xdr:oneCellAnchor` with the
 /// `xdr:graphicFrame` that names the chart part by `rid` (20.5.2.17, 20.1.2.2.17)
 pub(super) fn chart_anchor_xml(sp: &book::SheetShape, rid: &str, id: u32) -> String {

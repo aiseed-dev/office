@@ -161,11 +161,18 @@ impl Book {
         copy.view_extra.retain(|(k, _)| k != "tabSelected");
         let read = std::mem::take(&mut copy.images);
         copy.images_new.splice(0..0, read);
-        let mut read = std::mem::take(&mut copy.shapes);
-        // The chart shapes of the copy are plain shapes: they do not follow the cells
-        copy.read_charts.clear();
-        read.iter_mut().for_each(|s| s.read_chart = 0);
+        // The charts of the copy are charts of its own, and those that read the sheet read the copy
+        let (charts, read): (Vec<_>, Vec<_>) = std::mem::take(&mut copy.shapes).into_iter().partition(|s| s.read_chart != 0);
+        copy.shapes = charts;
         copy.shapes_new.splice(0..0, read);
+        let old = &self.sheets[at].name;
+        for c in &mut copy.read_charts {
+            c.z = crate::DETACHED_Z;
+            c.shown = 0;
+            if let Some(x) = crate::lineedit::map_chart_refs(&c.xml, &mut |f| crate::rename_refs_in(f, old, name)) {
+                c.xml = x;
+            }
+        }
         for d in &mut copy.names {
             d.scoped = true;
         }

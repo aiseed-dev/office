@@ -271,6 +271,35 @@ pub(super) fn patch_refs(xml: &str, held: &str) -> Option<String> {
     })
 }
 
+/// The chart part `xml` without what names other parts (the embedded workbook 21.2.2.63, the user
+/// shapes 21.2.2.222, pictures in a fill 20.1.8.14), for a chart written without its old parts
+pub(super) fn standalone(xml: &str) -> String {
+    let mut out = xml.to_string();
+    for (name, put) in [("externalData", ""), ("userShapes", ""), ("blipFill", "<a:noFill/>")] {
+        let mut at = 0;
+        while let Some(i) = out[at..].find('<').map(|k| at + k) {
+            let Some(end) = out[i..].find('>').map(|k| i + k) else { break };
+            let tag = out[i + 1..end].split([' ', '/']).next().unwrap_or("").to_string();
+            at = end + 1;
+            if tag.rsplit(':').next() != Some(name) || tag.is_empty() {
+                continue;
+            }
+            let stop = if out[..end].ends_with('/') {
+                end + 1
+            } else {
+                let close = format!("</{tag}>");
+                match out[end..].find(&close) {
+                    Some(k) => end + k + close.len(),
+                    None => break,
+                }
+            };
+            out.replace_range(i..stop, put);
+            at = i + put.len();
+        }
+    }
+    out
+}
+
 /// The start of the next `<f>` or `<x:f>` element, with its prefix (`x:` or empty)
 fn find_f(s: &str) -> Option<(usize, &str)> {
     let mut at = 0;
