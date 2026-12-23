@@ -245,6 +245,12 @@ fn app_keys() -> BTreeSet<String> {
             }
         }
     }
+    // The names of the built-in cell styles are the first field of each line of
+    // book/src/cell_styles.txt; the spreadsheet looks them up with `ui::tr`.
+    {
+        let src = std::fs::read_to_string(root().join("book/src/cell_styles.txt")).expect("cell_styles.txt");
+        out.extend(src.lines().filter_map(|l| l.split('\t').next()).filter(|k| k.starts_with("cs_")).map(str::to_string));
+    }
     // The ribbon button `ai-furigana` is the program's own button. ui/gen_ribbon_locale.py takes
     // its label from the first key whose English text is "Furigana", which is this one, so the
     // key is in use although no source file names it.
