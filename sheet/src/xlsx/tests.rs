@@ -6644,6 +6644,37 @@ mod kept_on_save {
         assert!(sh2.contains(r#"dxfId="2""#) && sh2.contains(r#"dxfId="1""#), "{sh2}");
     }
 
+    /// A chart sheet part may have the same file name as a worksheet part (`sheet1.xml` in
+    /// another folder); it must not take the tables of the worksheet
+    #[test]
+    fn a_chart_sheet_does_not_read_the_rels_of_the_worksheet_of_the_same_name() {
+        let src = pack(&[
+            ("xl/workbook.xml", format!(r#"{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{REL}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Graph" sheetId="2" r:id="rId2"/></sheets></workbook>"#)),
+            ("xl/_rels/workbook.xml.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{REL}/chartsheet" Target="/xl/chartsheets/sheet1.xml"/></Relationships>"#)),
+            ("xl/worksheets/sheet1.xml", format!(r#"{HEAD}<worksheet xmlns="{MAIN}" xmlns:r="{REL}"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>h</t></is></c></row></sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>"#)),
+            ("xl/worksheets/_rels/sheet1.xml.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/table" Target="../tables/table1.xml"/></Relationships>"#)),
+            ("xl/tables/table1.xml", format!(r#"{HEAD}<table xmlns="{MAIN}" id="1" name="T" displayName="T" ref="A1:A2"><tableColumns count="1"><tableColumn id="1" name="h"/></tableColumns></table>"#)),
+            ("xl/chartsheets/sheet1.xml", format!(r#"{HEAD}<chartsheet xmlns="{MAIN}" xmlns:r="{REL}"><sheetViews><sheetView workbookViewId="0"/></sheetViews></chartsheet>"#)),
+        ]);
+        let (b, _) = crate::xlsx::read(Cursor::new(src)).unwrap();
+        assert_eq!(b.sheets[0].tables.len(), 1);
+        assert!(b.sheets[1].chartsheet && b.sheets[1].tables.is_empty(), "{:?}", b.sheets[1].tables);
+    }
+
+    /// A cell without `s` has the first cell format (ECMA-376 18.3.1.4: `s` is 0 by default)
+    #[test]
+    fn a_cell_without_a_style_number_has_the_first_cell_format() {
+        let styles = format!(r#"{FONTS}"#).replace("<cellXfs count=\"1\"><xf numFmtId=\"0\"", "<cellXfs count=\"1\"><xf numFmtId=\"3\"");
+        assert!(styles.contains(r#"numFmtId="3""#), "{styles}");
+        let sheet = r#"<sheetData><row r="1"><c r="A1"><v>1234</v></c><c r="B1" s="0"><v>1</v></c></row></sheetData>"#;
+        let src = one_sheet(sheet, &styles, &[]);
+        let (b, _) = crate::xlsx::read(Cursor::new(src)).unwrap();
+        for a in ["A1", "B1"] {
+            let c = b.sheets[0].get(Pos::parse(a).unwrap()).unwrap();
+            assert_eq!(c.fmt.number_format.as_deref(), Some("#,##0"), "{a}");
+        }
+    }
+
     #[test]
     fn a_rule_that_cannot_be_held_and_the_extension_of_an_icon_set_are_kept() {
         let x14 = r#"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main""#;

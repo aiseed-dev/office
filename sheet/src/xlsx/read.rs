@@ -2902,7 +2902,12 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                         }
                     }
                     // s は styles.xml の cellXfs の索引。書式はそちらにある
-                    style = a_s.and_then(|s| s.parse::<usize>().ok());
+                    // A cell without `s` has format 0 (ECMA-376 18.3.1.4, the default of `s`);
+                    // it is noted when format 0 has a number format, which changes what
+                    // the cell shows
+                    style = a_s
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .or_else(|| styles.first().is_some_and(|f| f.number_format.is_some()).then_some(0));
                     v.clear(); f.clear();
                     f_si = None;
                     f_child_si = None;
@@ -3966,7 +3971,9 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         // このシートの rels(ハイパーリンクの先・コメントの部品への道)
         let rels_path = {
             let base = path.rsplit_once('/').map(|(_, b)| b).unwrap_or(path);
-            format!("xl/worksheets/_rels/{base}.rels")
+            // Beside the part: a chart sheet may have the file name of a worksheet
+            let dir = path.rsplit_once('/').map_or("xl/worksheets", |(d, _)| d);
+            format!("{dir}/_rels/{base}.rels")
         };
         let mut rels = Vec::new();
         if let Ok(mut f) = zip.by_name(&rels_path) {
