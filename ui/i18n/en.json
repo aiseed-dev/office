@@ -339,8 +339,7 @@
  "labels_z_2": "Labels Z to A",
  "largest_value_first": "Largest value first",
  "smallest_value_first": "Smallest value first",
- "sort_value_means_leftmost": "Sort — by value means the leftmost value column",
- "cannot_sort_while_subtotals": "Cannot sort while subtotals or blank rows are shown (turn subtotals off first)",
+  "sort_value_means_leftmost": "Sort — by value uses the total of each row",
  "there_no_such_sheet": "There is no such sheet",
  "what_typing_rejected_validation": "What you were typing was rejected by the validation rule",
  "turned_into_table_can": "Turned {}:{} into a \"{}\" table (you can convert it back to a range or resize it — Ctrl+Z undoes it)",
@@ -3561,5 +3560,12 @@
  "cs_group_model": "Data and model",
  "cs_group_titles": "Titles and headings",
  "cs_group_themed": "Themed cell styles",
- "cs_group_number": "Number format"
+ "cs_group_number": "Number format",
+  "pivot_subtotal": "{} Total",
+  "pivot_blank": "(blank)",
+  "pivot_years": "Years",
+  "pivot_quarter": "Qtr",
+  "pivot_or": "{} or {}",
+  "pivot_grand_total": "Grand Total",
+  "pivot_months": "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec"
 }

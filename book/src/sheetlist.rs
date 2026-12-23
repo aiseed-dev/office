@@ -148,7 +148,35 @@ impl Book {
         for raw in &mut self.names_raw {
             rewrite_raw_name(raw, drop);
         }
+        // The pivot tables on the sheet go with it. One that only reads the sheet stays with
+        // its cache, and says so when it is refreshed
+        self.pivots.retain(|d| d.sheet != gone.name);
+        self.carried_pivots.retain(|c| c.sheet != gone.name);
         gone
+    }
+
+    /// The pivot tables of the sheet `from` for its copy `to`. A copy reads the same source as
+    /// the original and shares its cache, as in Euro-Office
+    pub fn copy_pivots(&mut self, from: &str, to: &str) {
+        let copies: Vec<crate::PivotDef> = self
+            .pivots
+            .iter()
+            .filter(|d| d.sheet == from)
+            .map(|d| {
+                let mut c = d.clone();
+                c.source = d.source_sheet().to_string();
+                c.sheet = to.to_string();
+                c
+            })
+            .collect();
+        self.pivots.extend(copies);
+        let carried: Vec<crate::pivot::CarriedPivot> = self
+            .carried_pivots
+            .iter()
+            .filter(|c| c.sheet == from)
+            .map(|c| crate::pivot::CarriedPivot { sheet: to.to_string(), ..c.clone() })
+            .collect();
+        self.carried_pivots.extend(carried);
     }
 
     /// A copy of the sheet `at` under the name `name`, not yet in the workbook. The pictures and

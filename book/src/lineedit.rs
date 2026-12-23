@@ -570,16 +570,18 @@ impl Book {
         for raw in &mut self.names_raw {
             crate::sheetlist::rewrite_raw_name(raw, |f| go(f, ""));
         }
-        // The pivot tables lie on the sheet they read: the table they read (`src`), the cells
-        // they were placed in (`dest`, `size`) and the chart that follows them move with the
-        // lines. A pivot table whose placed cells are all deleted is gone with them
+        // A pivot table follows the lines in two places: the cells it was placed in (`dest`,
+        // `size`, with the chart that follows them) and the table it reads (`src`), which can
+        // be on another sheet. A pivot table whose placed cells are all deleted is gone
         let name = self.sheets.get(si).map(|s| s.name.clone()).unwrap_or_default();
         self.pivots.retain_mut(|d| {
+            if d.source_sheet() == name {
+                if let Some(q) = pivot_area(d.src.0, d.src.1) {
+                    d.src = q;
+                }
+            }
             if d.sheet != name {
                 return true;
-            }
-            if let Some(q) = pivot_area(d.src.0, d.src.1) {
-                d.src = q;
             }
             if d.size.0 > 0 && d.size.1 > 0 {
                 let end = Pos::new(d.dest.row + d.size.0 - 1, d.dest.col + d.size.1 - 1);
@@ -597,6 +599,23 @@ impl Book {
                 d.chart_at = pivot_area(c, c).map(|(a, _)| a);
             }
             true
+        });
+        self.carried_pivots.retain_mut(|c| {
+            if c.src_sheet.as_deref() == Some(name.as_str()) {
+                if let Some(q) = c.src.and_then(|(a, b)| pivot_area(a, b)) {
+                    c.src = Some(q);
+                }
+            }
+            if c.sheet != name {
+                return true;
+            }
+            match c.at {
+                Some((a, b)) => {
+                    c.at = pivot_area(a, b);
+                    c.at.is_some()
+                }
+                None => true,
+            }
         });
     }
 

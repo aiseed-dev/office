@@ -339,8 +339,7 @@
  "labels_z_2": "標籤遞減",
  "largest_value_first": "值由大到小",
  "smallest_value_first": "值由小到大",
- "sort_value_means_leftmost": "排序 — 依值排序時看的是最左邊的值欄",
- "cannot_sort_while_subtotals": "顯示小計或空白列時無法排序(請先關閉小計)",
+  "sort_value_means_leftmost": "排序 — 依值排序時以各列的總計為準",
  "there_no_such_sheet": "沒有這個工作表",
  "what_typing_rejected_validation": "正在輸入的內容已被資料驗證規則退回",
  "turned_into_table_can": "已把 {}:{} 變成「{}」表格(可以轉換回範圍,也可以調整大小。Ctrl+Z 可復原)",
@@ -3561,5 +3560,12 @@
  "cs_group_model": "資料和模式",
  "cs_group_titles": "標題和標題行",
  "cs_group_themed": "主題儲存格樣式",
- "cs_group_number": "數字格式"
+ "cs_group_number": "數字格式",
+  "pivot_subtotal": "{} 總計",
+  "pivot_blank": "（空白）",
+  "pivot_years": "年份",
+  "pivot_quarter": "季度",
+  "pivot_or": "{} 或 {}",
+  "pivot_grand_total": "總計",
+  "pivot_months": "一月,二月,三月,四月,五月,六月,七月,八月,九月,十月,十一月,十二月"
 }

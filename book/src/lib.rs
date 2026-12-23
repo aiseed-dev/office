@@ -21,6 +21,8 @@
 
 /// Macros a file carries (never run, never written)
 pub mod macros;
+pub mod pivot;
+pub use pivot::named_range as pivot_named_range;
 /// The limit on what a zip archive may expand to
 pub mod zipguard;
 /// 式の計算。表に求める面は [`grid::Grid`] の5つだけ

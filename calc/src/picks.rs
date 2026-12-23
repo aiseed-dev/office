@@ -922,16 +922,6 @@ impl Calc {
                 if v == "sort" {
                     let at = self.pop_anchor();
                     let Some(pi) = self.pivot_flt.as_ref().map(|(p, _, _)| *p) else { return };
-                    // **小計・空行を出している間は掛けない。** 区切りの塊の
-                    // 中身を並べ替えると、区切りと中身の対応が崩れる。
-                    // 黙って崩さずに、できない理由を言う(2026-08-13)
-                    if self.book.pivots.get(pi).is_some_and(|d| d.subtotals || d.blank_rows) {
-                        self.status = ui::t!(
-                            "cannot_sort_while_subtotals"
-                        )
-                        .into();
-                        return;
-                    }
                     let cur = self.book.pivots.get(pi).map(|d| d.sort.clone()).unwrap_or_default();
                     let items: Vec<(String, String)> = [
                         // **「そのまま」を流用しない。** あちらは計算の種類の
@@ -3036,28 +3026,8 @@ impl Calc {
     /// 元の表から、ある見出しの値の候補(重複は畳む。上限は自衛)。
     pub(crate) fn pivot_field_values(&self, pi: usize, field: &str) -> Vec<String> {
         let Some(d) = self.book.pivots.get(pi) else { return Vec::new() };
-        let (a, b) = d.src;
-        let Some(fc) = (a.col..=b.col).position(|c| {
-            self.sheet()
-                .get(Pos::new(a.row, c))
-                .map(|x| x.value.display() == field)
-                .unwrap_or(false)
-        }) else { return Vec::new() };
-        let fc = a.col + fc as u32;
-        let mut vals: Vec<String> = Vec::new();
-        for r in a.row + 1..=b.row {
-            let v = self
-                .sheet()
-                .get(Pos::new(r, fc))
-                .map(|x| x.value.display())
-                .unwrap_or_default();
-            if !v.is_empty() && !vals.contains(&v) {
-                vals.push(v);
-            }
-            if vals.len() >= 1000 {
-                break;
-            }
-        }
+        let mut vals = pivot::labels(&self.book, d, &crate::py::pivot_spec(d), field);
+        vals.truncate(1000);
         vals
     }
 
@@ -3065,29 +3035,10 @@ impl Calc {
     /// 組み直しては出し直す(クリックのたび)
     pub(crate) fn pivot_filter_pick(&mut self) {
         let Some((pi, field, hidden)) = self.pivot_flt.clone() else { return };
-        let Some(d) = self.book.pivots.get(pi) else { return };
-        // 値の候補は元の表から(見出しの列の値。重複は畳む。上限は自衛)
-        let (a, b) = d.src;
-        let Some(fc) = (a.col..=b.col).position(|c| {
-            self.sheet()
-                .get(Pos::new(a.row, c))
-                .map(|x| x.value.display() == field)
-                .unwrap_or(false)
-        }) else { return };
-        let fc = a.col + fc as u32;
-        let mut vals: Vec<String> = Vec::new();
-        for r in a.row + 1..=b.row {
-            let v = self
-                .sheet()
-                .get(Pos::new(r, fc))
-                .map(|x| x.value.display())
-                .unwrap_or_default();
-            if !v.is_empty() && !vals.contains(&v) {
-                vals.push(v);
-            }
-            if vals.len() >= 1000 {
-                break;
-            }
+        // 値の候補は元の表から(重複は畳む。上限は自衛)
+        let vals = self.pivot_field_values(pi, &field);
+        if vals.is_empty() {
+            return;
         }
         // 値は帳票の中身 — 訳さない。入切の印は見出しにだけ付ける
         let mut items: Vec<(String, String)> = vals
@@ -3361,7 +3312,7 @@ impl Calc {
             // ピボットを置いた先の空欄まで「(空白)」として拾います
             // (2026-08-21 に試験で出ました)
             let (a, b) = self.book.pivots[pi].src;
-            let Some(si2) = self.book.sheets.iter().position(|x| x.name == self.book.pivots[pi].sheet)
+            let Some(si2) = self.book.sheets.iter().position(|x| x.name == self.book.pivots[pi].source_sheet())
             else {
                 continue;
             };
@@ -3376,7 +3327,7 @@ impl Calc {
             let mut every: Vec<String> = (a.row + 1..=b.row)
                 .map(|r| match sh.get(Pos::new(r, c2)).map(|x| x.value.display()) {
                     Some(v) if !v.is_empty() => v,
-                    _ => ui::t!("blank").to_string(),
+                    _ => ui::t!("pivot_blank").to_string(),
                 })
                 .collect();
             every.sort();
@@ -4931,7 +4882,10 @@ impl Calc {
                     return;
                 }
                 self.checkpoint();
-                self.book.pivots[i].sheet = name.clone();
+                // The table stays on its sheet; only what it reads changes
+                let host = self.book.pivots[i].sheet.clone();
+                self.book.pivots[i].source = if name == host { String::new() } else { name.clone() };
+                self.book.pivots[i].source_name = String::new();
                 self.book.pivots[i].src = (a0, b0);
                 let d = self.book.pivots[i].clone();
                 self.dirty = true;
@@ -6060,7 +6014,9 @@ impl Calc {
         self.checkpoint_layout();
         let mut copy = self.book.copy_of_sheet(t, &new_name);
         copy.hidden = false;
+        let from = self.book.sheets[t].name.clone();
         self.book.sheets.insert(t + 1, copy);
+        self.book.copy_pivots(&from, &new_name);
         self.sheet_ui.insert(t + 1, self.sheet_ui[t]);
         for w in self.watch.iter_mut() {
             if w.0 > t {

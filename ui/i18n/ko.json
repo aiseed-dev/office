@@ -339,8 +339,7 @@
  "labels_z_2": "레이블 내림차순",
  "largest_value_first": "값이 큰 순",
  "smallest_value_first": "값이 작은 순",
- "sort_value_means_leftmost": "정렬 — 값 순서는 맨 왼쪽 값 열로 봅니다",
- "cannot_sort_while_subtotals": "부분합이나 빈 행을 표시하는 동안에는 정렬할 수 없습니다(먼저 부분합을 끄세요)",
+  "sort_value_means_leftmost": "정렬 — 값 순서는 각 행의 총합계를 기준으로 합니다",
  "there_no_such_sheet": "그런 시트가 없습니다",
  "what_typing_rejected_validation": "입력 중이던 내용이 입력 규칙에 걸려 되돌려졌습니다",
  "turned_into_table_can": "{}:{} 범위를 '{}' 표로 만들었습니다(범위로 변환하거나 크기를 조정할 수 있습니다. Ctrl+Z로 되돌릴 수 있습니다)",
@@ -3561,5 +3560,12 @@
  "cs_group_model": "데이터와 모델",
  "cs_group_titles": "제목 및 표제",
  "cs_group_themed": "테마 기반 셀 스타일",
- "cs_group_number": "숫자 형식"
+ "cs_group_number": "숫자 형식",
+  "pivot_subtotal": "{} 합계",
+  "pivot_blank": "(빈칸)",
+  "pivot_years": "년",
+  "pivot_quarter": "분기",
+  "pivot_or": "{} 또는 {}",
+  "pivot_grand_total": "총합계",
+  "pivot_months": "1월,2월,3월,4월,5월,6월,7월,8월,9월,10월,11월,12월"
 }

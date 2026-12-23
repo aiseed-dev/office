@@ -339,8 +339,7 @@
  "labels_z_2": "Label menurun",
  "largest_value_first": "Nilai terbesar dulu",
  "smallest_value_first": "Nilai terkecil dulu",
- "sort_value_means_leftmost": "Urutkan — urutan menurut nilai dilihat dari kolom nilai paling kiri",
- "cannot_sort_while_subtotals": "Tidak bisa mengurutkan selama subtotal atau baris kosong ditampilkan (matikan subtotal dulu)",
+  "sort_value_means_leftmost": "Urutkan — menurut nilai memakai total tiap baris",
  "there_no_such_sheet": "Lembar itu tidak ada",
  "what_typing_rejected_validation": "Ketikan yang belum selesai dikembalikan oleh aturan validasi",
  "turned_into_table_can": "{}:{} dijadikan tabel \"{}\" (bisa dikonversi kembali ke rentang atau diubah ukurannya — Ctrl+Z membatalkan)",
@@ -3561,5 +3560,12 @@
  "cs_group_model": "Data dan model",
  "cs_group_titles": "Judul dan Tajuk",
  "cs_group_themed": "Gaya Sel Bertema",
- "cs_group_number": "Format nomor"
+ "cs_group_number": "Format nomor",
+  "pivot_subtotal": "{} Total",
+  "pivot_blank": "(kosong)",
+  "pivot_years": "Tahun",
+  "pivot_quarter": "Qtr",
+  "pivot_or": "{} atau {}",
+  "pivot_grand_total": "Grand Total",
+  "pivot_months": "Jan,Feb,Mar,Apr,Mei,Jun,Jul,Agu,Sep,Okt,Nov,Des"
 }

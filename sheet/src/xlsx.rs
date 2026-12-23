@@ -23,6 +23,9 @@ pub mod theme;
 mod chart;
 mod chart_read;
 mod chart_cache;
+mod pivot;
+#[cfg(test)]
+mod pivot_tests;
 mod write;
 /// Filling an Excel template in place, the other parts as they were
 pub mod patch;

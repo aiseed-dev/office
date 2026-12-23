@@ -4379,18 +4379,10 @@ impl Render for Calc {
                 // 見出しの ▼(ピボット内の絞り込み)。Excel と同じく、
                 // 1行目の札(合計 / 金額・月)がある形では、月の札に列の ▼、
                 // 見出し行の行の欄に行の ▼ を置く
-                let has_label = !d.cols_sel.is_empty();
                 let mut spots: Vec<(Pos, String)> = Vec::new();
-                let head_row = a.row + has_label as u32;
-                for (ci, f) in d.rows_sel.iter().enumerate() {
-                    if (ci as u32) < d.size.1 {
-                        spots.push((Pos::new(head_row, a.col + ci as u32), f.clone()));
-                    }
-                }
-                if has_label {
-                    let lc = a.col + d.rows_sel.len() as u32;
-                    if lc <= b.col {
-                        spots.push((Pos::new(a.row, lc), d.cols_sel[0].clone()));
+                for (col, row, field) in crate::py::pivot_heads(d) {
+                    if col < d.size.1 && row < d.size.0 {
+                        spots.push((Pos::new(a.row + row, a.col + col), field));
                     }
                 }
                 for (hp, field) in spots {

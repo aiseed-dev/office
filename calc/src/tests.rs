@@ -1330,6 +1330,13 @@ mod pivot_tests {
             group_by: Vec::new(),
             show_as: String::new(),
             sort: String::new(),
+            source: String::new(),
+            source_name: String::new(),
+            caption: String::new(),
+            grand_caption: String::new(),
+            subtotal_caption: String::new(),
+            snap: None,
+            file: None,
         }
     }
 
@@ -2465,6 +2472,7 @@ mod pivot_tests {
             let mut d = def(&["区分"], &[], "金額", "sum");
             // 試験では polars を飛ばさない: spawn_pivot はシート名で早期に
             // 止まる(指図の欄が入ることだけを確かめる)
+            d.source = this.book.sheets[0].name.clone();
             d.sheet = "試験では無いシート".into();
             d.src = (Pos::new(0, 0), Pos::new(3, 1));
             this.book.pivots.push(d);
@@ -2506,22 +2514,24 @@ mod pivot_tests {
         let mut d = def(&["日付"], &[], "金額", "sum");
         d.group_by.push(("日付".into(), "月".into()));
         let (g, _) = agg2(&headers, &rows, &d);
-        assert_eq!(g[1], vec!["2026-01", "150"], "月のグループが効かない: {g:?}");
-        assert_eq!(g[2], vec!["2026-02", "30"]);
-        assert_eq!(g[3], vec!["2026-04", "70"]);
+        // A month grouping has the years as an outer field, as in Excel and Euro-Office
+        assert_eq!(g[1], vec!["2026", "Jan", "150"], "月のグループが効かない: {g:?}");
+        assert_eq!(g[2], vec!["2026", "Feb", "30"]);
+        assert_eq!(g[3], vec!["2026", "Apr", "70"]);
         // 四半期
         let mut d = def(&["日付"], &[], "金額", "sum");
         d.group_by.push(("日付".into(), "quarters".into()));
         let (g, _) = agg2(&headers, &rows, &d);
-        assert_eq!(g[1], vec!["2026年Q1", "180"], "四半期が効かない: {g:?}");
-        assert_eq!(g[2], vec!["2026年Q2", "70"]);
+        assert_eq!(g[1], vec!["2026", "Qtr1", "180"], "四半期が効かない: {g:?}");
+        assert_eq!(g[2], vec!["2026", "Qtr2", "70"]);
         // 数の幅(金額を 50 刻みで束ね、区分を数える)
         let mut d = def(&["金額"], &[], "区分", "count");
         d.group_by.push(("金額".into(), "幅:50".into()));
         let (g, _) = agg2(&headers, &rows, &d);
-        assert_eq!(g[1], vec!["  0〜 49", "1"], "幅の帯が違う: {g:?}");
-        assert_eq!(g[2], vec![" 50〜 99", "2"], "帯の並びが数字順でない: {g:?}");
-        assert_eq!(g[3], vec!["100〜149", "1"]);
+        // The names of the groups are those of Euro-Office for whole numbers
+        assert_eq!(g[1], vec!["0-49", "1"], "幅の帯が違う: {g:?}");
+        // The last group holds the largest value
+        assert_eq!(g[2], vec!["50-100", "3"], "帯の並びが数字順でない: {g:?}");
         // 値のフィルター(合計 >= 70 の行だけ)+ 総計はフィルター後
         let mut d = def(&["区分"], &[], "金額", "sum");
         d.vfilter = Some((">=".into(), 70.0));
@@ -2603,8 +2613,8 @@ mod pivot_tests {
         assert_eq!(k[1], 'h');
         assert_eq!(g[1], vec!["部署", "1月", "2月"], "見出しの形が違う: {g:?}");
         assert_eq!(g[2], vec!["営業", "150", "70"]);
-        // 無い組み合わせ: 合計は 0(空の合計)。平均などは null → 空欄になる
-        assert_eq!(g[3], vec!["総務", "30", "0"]);
+        // A combination that no record has stays empty, as in Excel
+        assert_eq!(g[3], vec!["総務", "30", ""]);
         // 部署ごとの個数(列に広げない)— 値の列の見出しは「個数 / 金額」
         let (g, _) = agg2(&headers, &rows, &def(&["部署"], &[], "金額", "count"));
         assert_eq!(g[0], vec!["部署", "個数 / 金額"]);
@@ -2633,7 +2643,7 @@ mod pivot_tests {
         assert_eq!(g[0], vec!["合計 / 金額", "", "月", "", ""], "札: {g:?}");
         assert_eq!(g[1], vec!["部署", "係", "1月", "2月", "総計"], "見出し: {g:?}");
         assert_eq!(g[2], vec!["営業", "一", "100", "70", "170"]);
-        assert_eq!(g[3], vec!["営業", "二", "50", "0", "50"]);
+        assert_eq!(g[3], vec!["営業", "二", "50", "", "50"]);
         assert_eq!(
             g[4],
             vec!["営業 小計", "", "150", "70", "220"],
@@ -2641,7 +2651,7 @@ mod pivot_tests {
         );
         assert_eq!(k[4], 's', "小計の種別が違う");
         assert_eq!(k[5], 'b', "空行が無い");
-        assert_eq!(g[7], vec!["総務 小計", "", "30", "0", "30"]);
+        assert_eq!(g[7], vec!["総務 小計", "", "30", "", "30"]);
         let last = g.last().unwrap();
         assert_eq!(last, &vec!["総計", "", "180", "70", "250"], "総計が違う: {g:?}");
         assert_eq!(*k.last().unwrap(), 't');
@@ -4224,6 +4234,13 @@ mod recalc_tests {
                 group_by: Vec::new(),
                 show_as: String::new(),
                 sort: String::new(),
+                source: String::new(),
+                source_name: String::new(),
+                caption: String::new(),
+                grand_caption: String::new(),
+                subtotal_caption: String::new(),
+                snap: None,
+                file: None,
             });
             this.cursor = Pos::parse("D2").unwrap();
             this.anchor = None;
@@ -4286,6 +4303,13 @@ mod recalc_tests {
                 group_by: Vec::new(),
                 show_as: String::new(),
                 sort: String::new(),
+                source: String::new(),
+                source_name: String::new(),
+                caption: String::new(),
+                grand_caption: String::new(),
+                subtotal_caption: String::new(),
+                snap: None,
+                file: None,
             });
             // On a PivotTable the status bar points to the PivotTable tab for working with it
             this.cursor = Pos::parse("D2").unwrap();

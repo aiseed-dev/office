@@ -198,6 +198,7 @@ pub const WATCHED_BOOK: &[(&str, Watch)] = &[
     ("named_styles_new", Watch::Look),
     ("scripts", Watch::Skip("古いブックに載っていた Python。**保存では書き戻さない**\n    // 決め(2026-08-09 発注者)なので、往復しないのが正しい")),
     ("pivots", Watch::Body),
+    ("carried_pivots", Watch::Skip("pivot tables of another program that PivotDef cannot express; their xlsx parts are carried, and the adoc has no place for them")),
     ("calc_manual", Watch::Body),
     ("calc_iter", Watch::Body),
     ("r1c1", Watch::Look),

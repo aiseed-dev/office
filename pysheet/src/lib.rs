@@ -377,6 +377,9 @@ impl PyBook {
         let (mut book, rep) = xlsx::read_with(std::io::Cursor::new(&bytes), &opts)
             .map_err(|e| PyIOError::new_err(format!("{path}: xlsx として読めない: {e}")))?;
         recalc_all(&mut book);
+        // Pivot tables kept in our own part by an earlier version become pivot tables of the
+        // file at the next save, when their cells are still what they give
+        pivot::attach_snapshots(&mut book, pivot::from_def);
         Ok(PyBook {
             inner: Arc::new(Mutex::new(Inner {
                 book,
@@ -754,6 +757,7 @@ impl PyBook {
             .ok_or_else(|| PyKeyError::new_err(format!("シートが無い: {name:?}")))?;
         let copy = g.book.copy_of_sheet(src, new_name);
         g.book.sheets.push(copy);
+        g.book.copy_pivots(name, new_name);
         let idx = g.book.sheets.len() - 1;
         Ok(PySheet { inner: Arc::clone(&self.inner), idx })
     }
@@ -2198,21 +2202,21 @@ impl PySheet {
             group_by: Vec::new(),
             show_as: String::new(),
             sort: String::new(),
+            source: String::new(),
+            source_name: String::new(),
+            caption: String::new(),
+            // Labels given by the caller are written to the file, so that a refresh keeps them
+            grand_caption: grand_label.unwrap_or_default(),
+            subtotal_caption: subtotal_label.unwrap_or_default(),
+            snap: None,
+            file: None,
         };
         self.with(|s| not_large_table(s))?;
         let mut g = lock(&self.inner)?;
         def.name = format!("ピボット{}", g.book.pivots.len() + 1);
         // **札は呼ぶ側が決めます。** 既定は英語で、日本語の帳票を作る人は
         // `grand_label="総計"` のように渡します
-        let mut spec = pivot::from_def(&def);
-        if let Some(v) = grand_label {
-            spec.grand_label = v;
-        }
-        if let Some(v) = subtotal_label {
-            spec.subtotal_label = v;
-        }
-        let (h, w) =
-            pivot::apply_with(&mut g.book, &mut def, &spec).map_err(PyValueError::new_err)?;
+        let (h, w) = pivot::apply(&mut g.book, &mut def).map_err(PyValueError::new_err)?;
         g.book.pivots.push(def);
         Ok((h, w))
     }

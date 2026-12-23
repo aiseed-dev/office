@@ -199,13 +199,13 @@ fn blank_rows_separate_the_groups() {
 }
 
 #[test]
-fn show_as_percent_of_total_uses_one_decimal() {
+fn show_as_percent_of_total_is_written_as_excel_formats_it() {
     let mut sp = spec(&["区分"], "金額", "sum");
     sp.show_as = "total".into();
     let g = run(&head(), &body(), &sp).unwrap();
-    // 820/3420 = 23.97…% → 24.0% / 2600/3420 = 76.02…% → 76.0%
-    assert_eq!(row_of(&g, "文具").last().unwrap().trim(), "24.0%");
-    assert_eq!(row_of(&g, "家具").last().unwrap().trim(), "76.0%");
+    // 820/3420 = 23.976…% / 2600/3420 = 76.023…%, in the built-in format 10 (0.00%)
+    assert_eq!(row_of(&g, "文具").last().unwrap().trim(), "23.98%");
+    assert_eq!(row_of(&g, "家具").last().unwrap().trim(), "76.02%");
 }
 
 #[test]
@@ -245,4 +245,60 @@ fn missing_headings_are_refused_by_name() {
     assert!(e.contains("場所"), "断りに名前が無い: {e}");
     let e2 = run(&head(), &body(), &Spec::default()).unwrap_err();
     assert!(!e2.is_empty(), "行の見出しが無いときに黙っている");
+}
+
+/// The rows of a grid, each joined with `|`
+fn lines(g: &Grid) -> Vec<String> {
+    g.rows.iter().map(|r| r.join("|")).collect()
+}
+
+/// The totals are made from the records, as Excel makes them: the mean of everything, not the
+/// sum of the means
+#[test]
+fn totals_of_a_mean_are_the_mean_of_the_records() {
+    let mut sp = spec(&["区分", "品名"], "金額", "mean");
+    sp.totals = true;
+    sp.subtotals = true;
+    sp.subtotal_label = "{} 合計".into();
+    sp.grand_label = "総計".into();
+    let g = run(&head(), &body(), &sp).unwrap();
+    assert_eq!(row_of(&g, "文具 合計").last().unwrap(), "164");
+    assert_eq!(row_of(&g, "総計").last().unwrap(), "427.5");
+}
+
+#[test]
+fn a_cross_table_leaves_a_missing_combination_empty_and_orders_numbers_as_numbers() {
+    let head: Vec<String> = ["k", "c", "v"].map(String::from).to_vec();
+    let body: Vec<Vec<String>> = [["10", "x", "1"], ["9", "y", "2"], ["", "x", "4"]].iter().map(|r| r.map(String::from).to_vec()).collect();
+    let mut sp = spec(&["k"], "v", "sum");
+    sp.cols = vec!["c".into()];
+    sp.totals = true;
+    sp.grand_label = "T".into();
+    sp.agg_label = "S".into();
+    let g = run(&head, &body, &sp).unwrap();
+    assert_eq!(lines(&g), ["S / v|c||", "k|x|y|T", "9||2|2", "10|1||1", "(blank)|4||4", "T|5|2|7"]);
+}
+
+#[test]
+fn month_grouping_has_the_years_as_an_outer_field() {
+    let head: Vec<String> = ["d", "v"].map(String::from).to_vec();
+    let body: Vec<Vec<String>> = [["2027-01-05", "1"], ["2026-04-05", "2"], ["2026-04-20", "3"]].iter().map(|r| r.map(String::from).to_vec()).collect();
+    let mut sp = spec(&["d"], "v", "sum");
+    sp.compact = true;
+    sp.agg_label = "S".into();
+    sp.group_by = vec![("d".into(), "months".into())];
+    let g = run(&head, &body, &sp).unwrap();
+    assert_eq!(lines(&g), ["Years|d|S / v", "2026|Apr|5", "2027|Jan|1"]);
+}
+
+#[test]
+fn sorting_by_value_orders_each_level_and_keeps_the_subtotals() {
+    let mut sp = spec(&["区分", "品名"], "金額", "sum");
+    sp.sort = "largest_value_first".into();
+    sp.subtotals = true;
+    sp.compact = true;
+    sp.subtotal_label = "{} Total".into();
+    let g = run(&head(), &body(), &sp).unwrap();
+    let names: Vec<String> = g.rows.iter().skip(1).map(|r| format!("{}|{}", r[0], r[1])).collect();
+    assert_eq!(names, ["家具|机", "|椅子", "家具 Total|", "文具|ノート", "|ペン", "文具 Total|"]);
 }

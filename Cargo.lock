@@ -8195,6 +8195,7 @@ dependencies = [
  "cfb",
  "encoding_rs",
  "flate2",
+ "pivot",
  "quick-xml 0.36.2",
  "typeset",
  "zip",

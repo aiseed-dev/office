@@ -2646,6 +2646,13 @@ mod validation_roundtrip_tests {
             group_by: vec![("日付".into(), "四半期".into()), ("金額".into(), "幅:100".into())],
             show_as: "累計".into(),
             sort: String::new(),
+            source: String::new(),
+            source_name: String::new(),
+            caption: String::new(),
+            grand_caption: String::new(),
+            subtotal_caption: String::new(),
+            snap: None,
+            file: None,
         });
         let mut buf = Cursor::new(Vec::new());
         write(&b, &mut buf).expect("書けない");
@@ -4939,6 +4946,13 @@ mod script_roundtrip_tests {
             name: "ピボットテーブル1".into(),
             vfilter: None,
             group_by: Vec::new(),
+            source: String::new(),
+            source_name: String::new(),
+            caption: String::new(),
+            grand_caption: String::new(),
+            subtotal_caption: String::new(),
+            snap: None,
+            file: None,
         });
         let mut buf = Cursor::new(Vec::new());
         write(&b, &mut buf).expect("書けない");

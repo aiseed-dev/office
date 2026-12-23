@@ -5041,7 +5041,20 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                                 group_by: Vec::new(),
                                 show_as: String::new(),
                                 sort: String::new(),
+                                source: String::new(),
+                                source_name: String::new(),
+                                caption: String::new(),
+                                grand_caption: String::new(),
+                                subtotal_caption: String::new(),
+                                snap: None,
+                                file: None,
                             });
+                        }
+                    }
+                    Ok(Event::Start(e)) | Ok(Event::Empty(e)) if local(e.name().as_ref()) == b"from" => {
+                        if let Some(d) = cur.as_mut() {
+                            d.source = attr_un(&e, "sheet").unwrap_or_default();
+                            d.source_name = attr_un(&e, "name").unwrap_or_default();
                         }
                     }
                     Ok(Event::Start(e)) if local(e.name().as_ref()) == b"r" => field = 1,
@@ -5193,6 +5206,11 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
             sp.text_fmt.font = Some(minor.clone());
         }
     }
+    // The pivot tables of the standard parts (ECMA-376 18.10), after the sheets, their names
+    // and tables, and our own part that they take over from
+    let (found, sliced) = super::pivot::find(&mut zip, &paths);
+    let found = found.into_iter().filter(|f| f.sheet < book.sheets.len()).collect();
+    super::pivot::take(&mut book, found, &sliced);
     Ok((book, rep, charts))
 }
 

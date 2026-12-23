@@ -2051,6 +2051,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // リンク・コメントのぶんを織り込んで作り直す
     let mut orig_ct: Option<String> = None;
     let mut orig_sheet_rels: Vec<Option<String>> = Vec::new();
+    // The relationships of the sheets of the original that are not in the workbook any more
+    let mut orig_gone_rels: Vec<String> = Vec::new();
+    // The pivot parts of the original that the model holds are written again from the model
+    let mut pivot_claimed = super::pivot::Claimed::default();
     let mut orig_styles: Option<String> = None;
     // The workbook's own theme part: its format scheme (fills, lines, effects) and object
     // defaults are kept, while the colours are the model's
@@ -2101,7 +2105,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             // The place in the workbook of the sheet a part of the original belongs to
             let book_at = |part: &str| orig_parts.iter().position(|p| p == part).and_then(|k| plan.now_at(k));
             // The relationships of the sheets that are not in the workbook any more
-            let mut gone_rels: Vec<String> = Vec::new();
+            let gone_rels = &mut orig_gone_rels;
             for i in 0..z.len() {
                 let Ok(mut f) = z.by_index(i) else { continue };
                 let name = f.name().to_string();
@@ -2277,6 +2281,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     carried.push((name, buf));
                 }
             }
+            // Before the parts of the removed sheets are taken out, while their pivot
+            // tables still say which caches they use
+            let of_sheets: Vec<&String> = orig_sheet_rels.iter().flatten().chain(gone_rels.iter()).collect();
+            pivot_claimed = super::pivot::claimed(&of_sheets, &carried);
             let gone_sheets: Vec<String> = (0..orig_parts.len()).filter(|k| plan.now_at(*k).is_none()).map(|k| orig_parts[k].clone()).collect();
             if !gone_sheets.is_empty() {
                 let targets = |rels: &str| -> Vec<String> {
@@ -2296,6 +2304,16 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
         }
     }
+
+    carried.retain(|(n, _)| !pivot_claimed.parts.contains(n));
+    let pivot_ids = carried
+        .iter()
+        .find(|(n, _)| n == "xl/workbook.xml")
+        .map(|(_, b)| super::pivot::ids_that_stay(&String::from_utf8_lossy(b), &pivot_claimed.rids))
+        .unwrap_or_default();
+    let pivot_taken: std::collections::HashSet<String> = carried.iter().map(|(n, _)| n.clone()).collect();
+    let pivot_out = super::pivot::parts(book, &pivot_taken, &pivot_ids);
+    dropped_parts.extend(pivot_claimed.parts.iter().cloned());
 
     let any_chart = chart_kept.iter().any(|&c| c);
     // The drawing part of a sheet that gets its first drawing: a name no carried part has
@@ -2898,6 +2916,23 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         }
     }
 
+    if let Some((_, buf)) = carried.iter_mut().find(|(n, _)| n == "xl/workbook.xml") {
+        *buf = super::pivot::patch_workbook(&String::from_utf8_lossy(buf), &pivot_out.caches, &pivot_claimed.rids).into_bytes();
+    }
+    if let Some((_, buf)) = carried.iter_mut().find(|(n, _)| n == "xl/_rels/workbook.xml.rels") {
+        let mut r = String::from_utf8_lossy(buf).to_string();
+        for id in &pivot_claimed.rids {
+            if let Some(a) = r.find(&format!("<Relationship Id=\"{id}\"")) {
+                if let Some(len) = r[a..].find("/>") {
+                    r.replace_range(a..a + len + 2, "");
+                }
+            }
+        }
+        if let Some(i) = r.rfind("</Relationships>") {
+            r.insert_str(i, &pivot_out.book_rels);
+        }
+        *buf = r.into_bytes();
+    }
     // ブックに載せた Python・ピボット・スピルの記録はモデルが正(古い部品は写さない)
     carried.retain(|(name, _)| {
         name != "xl/joPython.xml" && name != "xl/joPivot.xml" && name != "xl/joSpill.xml"
@@ -3096,12 +3131,16 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 }
             }
         }
+        add.push_str(&pivot_out.content_types);
         if !add.is_empty() {
             if let Some(p) = ct.rfind("</Types>") {
                 ct.insert_str(p, &add);
             }
         }
         put("[Content_Types].xml", &ct)?;
+        for (name, bytes) in &pivot_out.parts {
+            put(name, std::str::from_utf8(bytes).map_err(|e| format!("{name}: {e}"))?)?;
+        }
     }
     for (name, xml) in &fresh_parts {
         put(name, xml)?;
@@ -3125,11 +3164,14 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         cx.push_str("</joChanges>");
         put("xl/joChanges.xml", &cx)?;
     }
-    if !book.pivots.is_empty() {
+    // A pivot table is written as the standard parts above. One that cannot be (its cells are
+    // from an earlier version) keeps its settings in our own part until it is refreshed
+    let own: Vec<&book::PivotDef> = book.pivots.iter().filter(|d| !super::pivot::has_parts(d)).collect();
+    if !own.is_empty() {
         let mut px = String::from(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<joPivot>",
         );
-        for d in &book.pivots {
+        for d in own {
             px.push_str(&format!(
                 "<pivot sheet=\"{}\" src=\"{}:{}\" dest=\"{}\" h=\"{}\" w=\"{}\" value=\"{}\" agg=\"{}\" totals=\"{}\" subtotals=\"{}\" blank=\"{}\" compact=\"{}\" style=\"{}\" name=\"{}\" chart=\"{}\">",
                 esc(&d.sheet),
@@ -3148,6 +3190,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 esc(&d.name),
                 d.chart_at.map(|p| p.a1()).unwrap_or_default(),
             ));
+            if !d.source.is_empty() || !d.source_name.is_empty() {
+                px.push_str(&format!("<from sheet=\"{}\" name=\"{}\"/>", esc(&d.source), esc(&d.source_name)));
+            }
             for r in &d.rows_sel {
                 px.push_str(&format!("<r>{}</r>", esc(r)));
             }
@@ -3219,7 +3264,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     if !carry {
     put("xl/workbook.xml", &format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="{NS}" xmlns:r="{RNS}">{}<sheets>{sheets_xml}</sheets>{}{}</workbook>"#,
+<workbook xmlns="{NS}" xmlns:r="{RNS}">{}<sheets>{sheets_xml}</sheets>{}{}{}</workbook>"#,
         // 保護(スキーマでは sheets の前)。読み取り専用のお願いと、
         // ブックの構造の保護。**鍵は書きません** — 掛けた振りをしない
         // (2026-08-30。原本を持ち越す道にだけ足して、こちらを忘れました)
@@ -3234,14 +3279,19 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         },
         defined_names_xml(book),
         // 手動計算をファイルに残す(自動は既定なので書かない)
-        calc_pr_xml(book).as_str()))?;
+        calc_pr_xml(book).as_str(),
+        if pivot_out.caches.is_empty() {
+            String::new()
+        } else {
+            format!("<pivotCaches>{}</pivotCaches>", pivot_out.caches)
+        }))?;
 
     let wrels: String = (1..=book.sheets.len())
         .map(|i| format!(r#"<Relationship Id="rId{i}" Type="{RNS}/worksheet" Target="worksheets/sheet{i}.xml"/>"#))
         .collect();
     put("xl/_rels/workbook.xml.rels", &format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{wrels}<Relationship Id="rIdSS" Type="{RNS}/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rIdST" Type="{RNS}/styles" Target="styles.xml"/>{}{}{}</Relationships>"#,
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{wrels}<Relationship Id="rIdSS" Type="{RNS}/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rIdST" Type="{RNS}/styles" Target="styles.xml"/>{}{}{}{}</Relationships>"#,
         // **テーマの部品を書く時だけ、テーマへの関係を書く。** 部品が無いのに
         // 関係だけがあると、Excel はファイルが壊れていると見て開かない
         // (2026-09-08、Mac の Excel で確かめた。警告を止めた状態では黙って
@@ -3250,7 +3300,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         r#"<Relationship Id="rIdTH" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>"#,
         // 人の一覧の部品を書くなら、その関係も(上の PERSON_REL の説明)
         if has_persons(book) { PERSON_REL } else { "" },
-        if dyn_any { METADATA_REL } else { "" }))?;
+        if dyn_any { METADATA_REL } else { "" },
+        pivot_out.book_rels))?;
     }
 
     // The theme's colours: the ones read, a new set after a change of
@@ -4310,14 +4361,16 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         if !sh.links.is_empty() || !sh.comments.is_empty() || orig.is_some()
             || has_own_objects(sh)
             || !sh.tables.is_empty()
+            || !pivot_out.sheet_rels[i].is_empty()
         {
-            let mut inner = String::new();
+            let mut inner = pivot_out.sheet_rels[i].clone();
             if let Some(o) = &orig {
                 for (id, ty, target, ext) in parse_rels(o) {
                     if ty.ends_with("/hyperlink")
                         || ty.ends_with("/comments")
                         || ty.ends_with("/vmlDrawing")
                         || ty.ends_with("/table")
+                        || ty.ends_with("/pivotTable")
                         // The thread parts are written again below, so the
                         // original's relationship to one would be a second
                         // one with the same Id, or to a part that is gone

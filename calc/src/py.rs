@@ -924,7 +924,19 @@ impl Calc {
                     n += 1;
                 }
             }),
+            // Rearranged fields keep the source the table had (another sheet, a named range)
+            source: keep.as_ref().map(|d| d.source.clone()).unwrap_or_default(),
+            source_name: keep.as_ref().map(|d| d.source_name.clone()).unwrap_or_default(),
+            caption: String::new(),
+            grand_caption: keep.as_ref().map(|d| d.grand_caption.clone()).unwrap_or_default(),
+            subtotal_caption: keep.as_ref().map(|d| d.subtotal_caption.clone()).unwrap_or_default(),
+            snap: None,
+            file: None,
         };
+        let mut def = def;
+        if let Some(k) = keep.filter(|k| k.value == def.value && k.agg == def.agg) {
+            def.caption = k.caption;
+        }
         self.spawn_pivot(def, pend.replace, cx);
     }
 
@@ -949,35 +961,34 @@ impl Calc {
         &mut self,
         si: usize,
         at: Pos,
-        grid: &[Vec<String>],
+        grid: &[Vec<pivot::PCell>],
         kinds: &[char],
         tot_col: bool,
         style: &str,
     ) {
         // 見た目の組(スタイルギャラリー)。(見出しの地, 見出しの字, 小計の地)
-        let (head_bg, head_fg, sub_bg) = match style {
-            "green" => ("548235", "FFFFFF", "E2EFDA"),
-            "orange" => ("C55A11", "FFFFFF", "FBE5D6"),
-            "grey" => ("595959", "FFFFFF", "EDEDED"),
-            _ => ("4472C4", "FFFFFF", "D9E1F2"), // 既定 = 青
+        // A style of another program is kept by its name; its cells are only made bold
+        let colours = match style {
+            "" => Some(("4472C4", "FFFFFF", "D9E1F2")), // 既定 = 青
+            "green" => Some(("548235", "FFFFFF", "E2EFDA")),
+            "orange" => Some(("C55A11", "FFFFFF", "FBE5D6")),
+            "grey" => Some(("595959", "FFFFFF", "EDEDED")),
+            _ => None,
         };
-        paste_values_text(&mut self.book.sheets[si], at, grid);
-        // A percentage ("46.2%", Show Values As) is the number 0.462 shown as a percentage,
-        // so that a formula or a chart can read it; it was left as text
+        // The values with their types: an item that is a text stays a text even when it looks
+        // like a number, so that the cells are what the saved pivot cache says
+        let sheet = &mut self.book.sheets[si];
         for (dr, row) in grid.iter().enumerate() {
-            for (dc, text) in row.iter().enumerate() {
-                let Some(num) = text.trim().strip_suffix('%') else { continue };
-                let Ok(x) = num.trim().parse::<f64>() else { continue };
-                if !num.trim().bytes().all(|b| b.is_ascii_digit() || b == b'.' || b == b'-') {
-                    continue;
-                }
-                let decimals = num.trim().split_once('.').map_or(0, |(_, d)| d.len());
-                let pos = Pos::new(at.row + dr as u32, at.col + dc as u32);
-                let mut cell = self.book.sheets[si].get(pos).cloned().unwrap_or_default();
-                cell.value = book::Value::Number((x / 100.0 * 1e12).round() / 1e12);
+            for (dc, placed) in row.iter().enumerate() {
+                let p = Pos::new(at.row + dr as u32, at.col + dc as u32);
+                let mut cell = sheet.get(p).cloned().unwrap_or_default();
                 cell.formula = None;
-                cell.fmt.number_format = Some(if decimals == 0 { "0%".to_string() } else { format!("0.{}%", "0".repeat(decimals)) });
-                self.book.sheets[si].set(pos, cell);
+                cell.value = placed.value.clone();
+                if placed.fmt.is_some() {
+                    cell.fmt.number_format = placed.fmt.clone();
+                }
+                sheet.ph_set(p, None);
+                sheet.set(p, cell);
             }
         }
         let w = grid.iter().map(|r| r.len()).max().unwrap_or(1) as u32;
@@ -990,12 +1001,16 @@ impl Calc {
                     'l' | 'h' => {
                         // 見出し行の色(スタイルの色)
                         cell.fmt.bold = true;
-                        cell.fmt.fill = Some(head_bg.into());
-                        cell.fmt.color = Some(head_fg.into());
+                        if let Some((head_bg, head_fg, _)) = colours {
+                            cell.fmt.fill = Some(head_bg.into());
+                            cell.fmt.color = Some(head_fg.into());
+                        }
                     }
                     's' => {
                         cell.fmt.bold = true;
-                        cell.fmt.fill = Some(sub_bg.into());
+                        if let Some((_, _, sub_bg)) = colours {
+                            cell.fmt.fill = Some(sub_bg.into());
+                        }
                     }
                     't' => {
                         cell.fmt.bold = true;
@@ -1030,47 +1045,25 @@ impl Calc {
             self.status = ui::tf!("no_sheet_pivots_source", def.sheet).into();
             return;
         };
+        // A source that is a table or a defined name is read as it is now
+        pivot::resolve_source(&self.book, &mut def);
         let (a, b) = def.src;
         // The source cannot be a large table yet (it would be read as empty)
-        if self.book.sheets[si].data.is_some() {
+        if self.book.sheets.iter().any(|s| s.name == def.source_sheet() && s.data.is_some()) {
             self.large_refuse();
             return;
         }
-        let sh = &self.book.sheets[si];
-        let headers: Vec<String> = (a.col..=b.col)
-            .map(|c| {
-                let v = sh.get(Pos::new(a.row, c)).map(|x| x.value.display()).unwrap_or_default();
-                if v.is_empty() { col_name(c) } else { v }
-            })
-            .collect();
-        let data: Vec<Vec<String>> = (a.row + 1..=b.row)
-            .map(|r| {
-                (a.col..=b.col)
-                    .map(|c| sh.get(Pos::new(r, c)).map(|x| x.value.display()).unwrap_or_default())
-                    .collect()
-            })
-            .collect();
         // **集計は Rust の polars で、その場で回します**(2026-08-29 発注者
         // 「ピボットの処理は polars をつかって」)。前は Python を別プロセスで
         // 起こしていて、1万行で 145ms 待っていました。いまは 1ms です。
         // 待たないので、進み具合の札も要りません
-        // **画面に出る札は Rust で訳してから渡します**(2026-08-26 の決め)。
-        // 集計の側は鍵で処理し、字は渡された訳で書きます
-        let mut spec = pivot::from_def(&def);
-        // `subtotal` の訳は「{} 小計」の形です(`{}` が区切りの名前)
-        spec.subtotal_label = ui::t!("subtotal").to_string();
-        spec.grand_label = ui::t!("grand_totals").to_string();
-        spec.agg_label = ui::tr_dyn(&def.agg).to_string();
-        let task = std::future::ready(
-            pivot::run(&headers, &data, &spec)
-                .map(|g| (g.rows, g.kinds))
-                .map_err(|e| e.to_string()),
-        );
+        let built = pivot::build(&self.book, &def, &pivot_spec(&def));
+        let task = std::future::ready(built);
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |this, cx| {
                 match r {
-                    Ok((grid, kinds)) => {
+                    Ok(pivot::Built { cells: grid, kinds, snap }) => {
                         let h = grid.len() as u32;
                         let w = grid.iter().map(|r| r.len()).max().unwrap_or(1) as u32;
                         let used = |this: &Self, p: Pos| {
@@ -1084,7 +1077,7 @@ impl Calc {
                         match replace {
                             None => {
                                 // 右の空きを探す(埋まっていたらさらに右へ。黙って上書きしない)
-                                let mut dc = b.col + 2;
+                                let mut dc = if def.source.is_empty() { b.col + 2 } else { a.col };
                                 let mut tries = 0;
                                 let free = loop {
                                     let occupied = (0..h).any(|r| {
@@ -1110,6 +1103,7 @@ impl Calc {
                                     let tot_col = def.totals && !def.cols_sel.is_empty();
                                     let style = def.style.clone();
                                     this.place_pivot_grid(si, at, &grid, &kinds, tot_col, &style);
+                                    pivot::keep_snapshot(&mut def, snap);
                                     recalc_book(&mut this.book, si);
                                     let (value, agg) = (def.value.clone(), def.agg.clone());
                                     this.book.pivots.push(def);
@@ -1183,6 +1177,7 @@ impl Calc {
                                     let tot_col = def.totals && !def.cols_sel.is_empty();
                                     let style = def.style.clone();
                                     this.place_pivot_grid(si, dest, &grid, &kinds, tot_col, &style);
+                                    pivot::keep_snapshot(&mut def, snap);
                                     recalc_book(&mut this.book, si);
                                     this.book.pivots[pi] = def;
                                     this.dirty = true;
@@ -2626,4 +2621,49 @@ mod plugins_seen_tests {
         assert_eq!(note_plugins(&mut last, b.clone()), (false, true));
         assert_eq!(note_plugins(&mut last, b), (false, false));
     }
+}
+
+/// The settings of the pivot table with the words of the language of the program
+pub(crate) fn pivot_spec(def: &book::PivotDef) -> pivot::Spec {
+    let mut spec = pivot::from_def(def);
+    // **画面に出る札は Rust で訳してから渡します**(2026-08-26 の決め)。
+    // The words are those of Euro-Office for a pivot table
+    if def.subtotal_caption.is_empty() {
+        spec.subtotal_label = ui::t!("pivot_subtotal").to_string();
+    }
+    if def.grand_caption.is_empty() {
+        spec.grand_label = ui::t!("pivot_grand_total").to_string();
+    }
+    spec.agg_label = ui::tr_dyn(&def.agg).to_string();
+    spec.names.blank = ui::t!("pivot_blank").to_string();
+    spec.names.years = ui::t!("pivot_years").to_string();
+    spec.names.quarter = ui::t!("pivot_quarter").to_string();
+    spec.names.or = ui::t!("pivot_or").to_string();
+    for (slot, month) in spec.names.months.iter_mut().zip(ui::t!("pivot_months").split(',')) {
+        *slot = month.to_string();
+    }
+    spec
+}
+
+/// Where the headings of the fields of a pivot table are (column, row, field), for the filter
+/// buttons. A month or quarter grouping shows its years first, under the same field
+pub(crate) fn pivot_heads(d: &book::PivotDef) -> Vec<(u32, u32, String)> {
+    // The fields of the two axes as they are laid out
+    let (rows, cols): (Vec<String>, Vec<String>) = match &d.snap {
+        Some(s) => {
+            let name = |i: &u32| {
+                let f = &s.fields[*i as usize];
+                let base = f.group.as_ref().map(|g| g.base as usize).unwrap_or(*i as usize);
+                s.fields[base].name.clone()
+            };
+            (s.rows.iter().map(name).collect(), s.cols.iter().map(name).collect())
+        }
+        None => (d.rows_sel.clone(), d.cols_sel.clone()),
+    };
+    // With column fields there is a line for the caption above the lines of those fields
+    let head_row = cols.len() as u32;
+    let mut out: Vec<(u32, u32, String)> =
+        rows.iter().enumerate().map(|(i, f)| (i as u32, head_row, f.clone())).collect();
+    out.extend(cols.iter().enumerate().map(|(i, f)| ((rows.len() + i) as u32, 0, f.clone())));
+    out
 }

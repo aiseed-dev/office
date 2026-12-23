@@ -191,7 +191,7 @@ pub(crate) enum Hikae {
     LockStructure(usize, bool, Option<book::ProtectKey>),
     /// The pivot tables of the workbook (`book.pivots`): their settings, and whether they
     /// exist, belong to the step that changes them
-    Pivots(usize, Vec<book::PivotDef>),
+    Pivots(usize, Box<(Vec<book::PivotDef>, Vec<book::pivot::CarriedPivot>)>),
     /// The defined names kept as the file wrote them (`book.names_raw`), which follow the rows
     NamesRaw(usize, Vec<String>),
     /// The list of sheets itself (insert, delete, copy, move, hide): the sheets in their order,
@@ -206,6 +206,7 @@ pub(crate) struct Layout {
     pub(crate) sheets: Vec<book::Sheet>,
     pub(crate) names_raw: Vec<String>,
     pub(crate) pivots: Vec<book::PivotDef>,
+    pub(crate) carried_pivots: Vec<book::pivot::CarriedPivot>,
     pub(crate) ui: Vec<(Pos, Pos, Option<Pos>)>,
 }
 

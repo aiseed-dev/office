@@ -339,8 +339,7 @@
  "labels_z_2": "見出しの降順",
  "largest_value_first": "値の大きい順",
  "smallest_value_first": "値の小さい順",
- "sort_value_means_leftmost": "並べ替え — 値の順は左端の値の欄で見ます",
- "cannot_sort_while_subtotals": "小計や空行を出している間は並べ替えられません(先に小計を切ってください)",
+  "sort_value_means_leftmost": "並べ替え — 値の順は各行の総計で見ます",
  "there_no_such_sheet": "そのシートがありません",
  "what_typing_rejected_validation": "打ちかけの入力が入力規則で戻されました",
  "turned_into_table_can": "{}:{} を「{}」の表にしました(範囲に変換・サイズ変更もできます。Ctrl+Z で戻せます)",
@@ -3561,5 +3560,12 @@
  "cs_group_model": "データとモデル",
  "cs_group_titles": "タイトルと見出し",
  "cs_group_themed": "テーマのセル スタイル",
- "cs_group_number": "数値の書式"
+ "cs_group_number": "数値の書式",
+  "pivot_subtotal": "{} 合計",
+  "pivot_blank": "（空白）",
+  "pivot_years": "年",
+  "pivot_quarter": "四半期",
+  "pivot_or": "{}か{}",
+  "pivot_grand_total": "総計",
+  "pivot_months": "1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月"
 }

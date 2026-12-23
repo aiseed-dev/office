@@ -397,6 +397,13 @@ fn pivot_def(totals: bool) -> book::PivotDef {
         group_by: Vec::new(),
         show_as: String::new(),
         sort: String::new(),
+        source: String::new(),
+        source_name: String::new(),
+        caption: String::new(),
+        grand_caption: String::new(),
+        subtotal_caption: String::new(),
+        snap: None,
+        file: None,
     }
 }
 
@@ -476,7 +483,9 @@ fn a_cell_of_a_pivot_table_cannot_be_typed_over(cx: &mut gpui::TestAppContext) {
 fn a_percentage_of_a_pivot_table_is_a_number(cx: &mut gpui::TestAppContext) {
     let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
     c.update_in(cx, |this, _, _| {
-        this.place_pivot_grid(0, p("D1"), &[vec!["a".into(), "46.2%".into()]], &['h'], false, "");
+        let text = pivot::PCell { value: book::Value::Text("a".into()), fmt: None };
+        let part = pivot::PCell { value: book::Value::Number(0.462), fmt: Some("0.00%".into()) };
+        this.place_pivot_grid(0, p("D1"), &[vec![text, part]], &['h'], false, "");
         let cell = this.sheet().get(p("E1")).unwrap();
         assert!(matches!(cell.value, book::Value::Number(n) if (n - 0.462).abs() < 1e-9), "{:?}", cell.value);
         assert_eq!(cell.value.display().is_empty(), false);

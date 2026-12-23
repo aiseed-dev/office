@@ -20,3 +20,7 @@ typeset = { path = "../engine" }
 # (the same crate ooxml uses) and the code pages of file names in hyperlinks
 cfb = "0.10"
 encoding_rs = "0.8"
+
+[dev-dependencies]
+# The pivot tables of the tests are placed by the engine that places them in the app
+pivot = { path = "../pivot" }

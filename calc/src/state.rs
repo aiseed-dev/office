@@ -906,8 +906,8 @@ impl Calc {
         self.long_check = true;
         let mut step = vec![crate::Hikae::Marugoto(i, Box::new(before))];
         // The pivot tables go with the step, so that Undo brings back their settings as well
-        if !self.book.pivots.is_empty() {
-            step.push(crate::Hikae::Pivots(i, self.book.pivots.clone()));
+        if !self.book.pivots.is_empty() || !self.book.carried_pivots.is_empty() {
+            step.push(self.pivot_step(i));
         }
         self.undo_stack.push(step);
         if self.undo_stack.len() > 100 {
@@ -967,6 +967,7 @@ impl Calc {
                 sheets: self.book.sheets.clone(),
                 names_raw: self.book.names_raw.clone(),
                 pivots: self.book.pivots.clone(),
+                carried_pivots: self.book.carried_pivots.clone(),
                 ui: self.sheet_ui.clone(),
             }),
         )
@@ -987,6 +988,11 @@ impl Calc {
         self.trim_large_undo();
     }
 
+    /// The pivot tables as an undo step keeps them, filed under the sheet `i`
+    fn pivot_step(&self, i: usize) -> crate::Hikae {
+        crate::Hikae::Pivots(i, Box::new((self.book.pivots.clone(), self.book.carried_pivots.clone())))
+    }
+
     pub(crate) fn checkpoint_book(&mut self) {
         self.edits += 1;
         self.long_check = true;
@@ -999,7 +1005,7 @@ impl Calc {
             .map(|(i, sh)| crate::Hikae::Marugoto(i, Box::new(sh)))
             .collect();
         // Also when there are none: a pivot table made by the step goes away with Undo
-        step.push(crate::Hikae::Pivots(self.active, self.book.pivots.clone()));
+        step.push(self.pivot_step(self.active));
         step.push(crate::Hikae::NamesRaw(self.active, self.book.names_raw.clone()));
         self.undo_stack.push(step);
         if self.undo_stack.len() > 100 {
@@ -1030,7 +1036,7 @@ impl Calc {
             crate::Hikae::Format(i, _) => crate::Hikae::Format(*i, self.book.format.clone()),
             crate::Hikae::ReadOnlyRec(i, _) => crate::Hikae::ReadOnlyRec(*i, self.book.read_only_rec),
             crate::Hikae::Theme(i, _) => crate::Hikae::Theme(*i, self.book.theme.clone()),
-            crate::Hikae::Pivots(i, _) => crate::Hikae::Pivots(*i, self.book.pivots.clone()),
+            crate::Hikae::Pivots(i, _) => self.pivot_step(*i),
             crate::Hikae::NamesRaw(i, _) => crate::Hikae::NamesRaw(*i, self.book.names_raw.clone()),
             crate::Hikae::Layout(..) => self.layout_step(),
             crate::Hikae::LockStructure(i, _, _) => {
@@ -1060,7 +1066,7 @@ impl Calc {
             crate::Hikae::Format(_, name) => self.book.format = name,
             crate::Hikae::ReadOnlyRec(_, on) => self.book.read_only_rec = on,
             crate::Hikae::Theme(_, colours) => self.book.theme = colours,
-            crate::Hikae::Pivots(_, list) => self.book.pivots = list,
+            crate::Hikae::Pivots(_, lists) => (self.book.pivots, self.book.carried_pivots) = *lists,
             crate::Hikae::NamesRaw(_, list) => self.book.names_raw = list,
             crate::Hikae::Layout(at, l) => {
                 let mut l = *l;
@@ -1072,6 +1078,7 @@ impl Calc {
                 self.book.sheets = l.sheets;
                 self.book.names_raw = l.names_raw;
                 self.book.pivots = l.pivots;
+                self.book.carried_pivots = l.carried_pivots;
                 self.sheet_ui = l.ui;
                 self.active = at.min(self.book.sheets.len() - 1);
                 self.watch.retain(|w| w.0 < self.book.sheets.len());

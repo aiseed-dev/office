@@ -14,14 +14,17 @@
 //! 字の表で、そのままシートに貼れます。セルの型を跨がないので、
 //! 呼ぶ側は xlsx でも adoc でも同じです。
 //!
-//! # 列に広げる所は自分で組みます
+//! # Where the work is
 //!
-//! polars 0.55 の `pivot` の機能は縦にする方(`unpivot`)だけで、
-//! 横に広げる関数は入っていません。行と列の両方で `group_by` してから、
-//! こちらで並べ直します。
+//! polars aggregates (`group_by`); [`layout`] arranges the cells as the pivot table of
+//! SpreadsheetML that a save writes (ECMA-376 Part 1, 18.10).
 
+use book::pivot::CacheValue;
 use polars::prelude::*;
-use std::collections::BTreeMap;
+
+/// The layout of a pivot table (the cells and the snapshot a file is saved from)
+pub mod layout;
+pub use layout::{Built, Names, PCell, Source};
 
 /// Tables to and from Arrow (columns, IPC bytes), shared by the Python module
 /// and the Flet window
@@ -69,6 +72,10 @@ pub struct Spec {
     pub grand_label: String,
     /// 値の欄の札(「合計 / 金額」の「合計」)。空なら `agg` の綴りのまま
     pub agg_label: String,
+    /// The whole name of the data field (empty: `agg_label` / `value`)
+    pub caption: String,
+    /// The other texts that the layout writes (blank, the names of date groups)
+    pub names: Names,
 }
 
 /// **行の種類。** 置くときの見た目(帯・太字)を決めます。
@@ -94,425 +101,136 @@ pub struct Grid {
 /// **字の表を集計する。**
 ///
 /// `head` は見出しの行、`body` は中身の行です。返りは見出しを含む
-/// 字の表で、そのまま貼れます。
+/// 字の表で、そのまま貼れます。Each text is read as a person typing it into a cell would be.
 pub fn run(head: &[String], body: &[Vec<String>], spec: &Spec) -> Result<Grid, String> {
-    if spec.rows.is_empty() {
-        return Err("行に並べる見出しがありません".into());
-    }
-    for name in spec.rows.iter().chain(spec.cols.iter()).chain([&spec.value]) {
-        if !head.contains(name) {
-            return Err(format!("「{name}」という見出しが表にありません"));
-        }
-    }
-    // ① 絞り込み(見出しの ▼)。隠す値を先に落としてから集計します
-    let body = shibori(head, body, &spec.hide);
-    // ② グループ化(日付を 月/四半期/年 に、数を幅Nの帯に)
-    let body = matome(head, &body, &spec.group_by);
-
-    let df = to_frame(head, &body)?;
-    let g = atsumeru(&df, spec, &spec.rows, &spec.cols)?;
-    let mut kumi = if spec.cols.is_empty() { tate(&g, spec) } else { yoko(&g, spec) };
-
-    // ③ 値のフィルター(集計した後の行に掛ける)
-    if let Some((op, th)) = &spec.vfilter {
-        let n = spec.rows.len();
-        kumi.rows.retain(|r| {
-            let v = r.last().and_then(|s| s.trim().parse::<f64>().ok());
-            let _ = n;
-            match v {
-                Some(v) => match op.as_str() {
-                    ">" => v > *th,
-                    ">=" => v >= *th,
-                    "<" => v < *th,
-                    "<=" => v <= *th,
-                    "=" => (v - *th).abs() < f64::EPSILON,
-                    _ => true,
-                },
-                None => false,
-            }
-        });
-    }
-
-    // ④ 並べ替え。**小計と空行を出しているときは掛けません** —
-    // 区切りの塊が崩れるためです
-    if !spec.sort.is_empty() && !spec.subtotals && !spec.blank_rows {
-        narabe(&mut kumi, spec);
-    }
-
-    // ⑤ 小計・空行・総計を挟みながら、字の表に組む
-    let (rows, kinds) = kumitate(&df, &g, kumi, spec)?;
-    Ok(Grid { rows, kinds })
-}
-
-/// 値の欄の見出し。**「集計の仕方 / 見出し」**の形です(Excel と同じ)
-fn atai_midashi(spec: &Spec) -> String {
-    let na = if spec.agg_label.is_empty() { &spec.agg } else { &spec.agg_label };
-    format!("{na} / {}", spec.value)
-}
-
-/// 集計した組。見出しの並び・行の並び・列の見出し(広げたとき)
-struct Kumi {
-    /// 見出しの行
-    head: Vec<String>,
-    /// 明細の行(見出しの欄 + 値の欄)
-    rows: Vec<Vec<String>>,
-    /// 列に広げたときの列の組。広げていなければ空
-    #[allow(dead_code)]
-    retsu: Vec<Vec<String>>,
-}
-
-/// 列に広げない形(行の見出し + 値の1欄)
-fn tate(g: &DataFrame, spec: &Spec) -> Kumi {
-    let mut rows: Vec<Vec<String>> = (0..g.height())
+    let columns = (0..head.len())
         .map(|i| {
-            let mut r: Vec<String> = spec.rows.iter().map(|c| cell(g, c, i)).collect();
-            r.push(cell(g, &spec.value, i));
-            r
-        })
-        .collect();
-    rows.sort_by(|a, b| a[..spec.rows.len()].cmp(&b[..spec.rows.len()]));
-    let mut head = spec.rows.clone();
-    head.push(atai_midashi(spec));
-    Kumi { head, rows, retsu: Vec::new() }
-}
-
-/// 列に広げる形。**並べ直しはこちらで組みます**(polars に横の pivot が無い)
-fn yoko(g: &DataFrame, spec: &Spec) -> Kumi {
-    let mut hako: BTreeMap<Vec<String>, BTreeMap<Vec<String>, String>> = BTreeMap::new();
-    let mut retsu: Vec<Vec<String>> = Vec::new();
-    for i in 0..g.height() {
-        let r: Vec<String> = spec.rows.iter().map(|c| cell(g, c, i)).collect();
-        let c: Vec<String> = spec.cols.iter().map(|c| cell(g, c, i)).collect();
-        if !retsu.contains(&c) {
-            retsu.push(c.clone());
-        }
-        hako.entry(r).or_default().insert(c, cell(g, &spec.value, i));
-    }
-    retsu.sort();
-    let mut head: Vec<String> = spec.rows.clone();
-    head.extend(retsu.iter().map(|c| c.join(" / ")));
-    let rows: Vec<Vec<String>> = hako
-        .into_iter()
-        .map(|(r, naka)| {
-            let mut gyou = r;
-            for c in &retsu {
-                // **合計は、組み合わせが無くても 0**(空の合計)。平均などは
-                // 空欄のままです(数が1つも無いので平均が決まらない)
-                gyou.push(naka.get(c).cloned().unwrap_or_else(|| {
-                    if spec.agg == "sum" || spec.agg.is_empty() || spec.agg == "count" {
-                        "0".into()
-                    } else {
-                        String::new()
+            body.iter()
+                .map(|r| {
+                    let t = r.get(i).map(String::as_str).unwrap_or("");
+                    match book::Cell::input(t).value {
+                        book::Value::Number(n) => CacheValue::Number(n),
+                        book::Value::Bool(b) => CacheValue::Bool(b),
+                        _ if t.is_empty() => CacheValue::Missing,
+                        _ => CacheValue::Text(t.to_string()),
                     }
-                }));
-            }
-            gyou
+                })
+                .collect()
         })
         .collect();
-    Kumi { head, rows, retsu }
+    let src = Source { head: head.to_vec(), columns, formats: vec![None; head.len()], date1904: false };
+    Ok(layout::build(&src, spec)?.grid(false))
 }
 
-/// **絞り込み。** 隠す値の行を落とします
-fn shibori(
-    head: &[String],
-    body: &[Vec<String>],
-    hide: &[(String, Vec<String>)],
-) -> Vec<Vec<String>> {
-    if hide.iter().all(|(_, v)| v.is_empty()) {
-        return body.to_vec();
-    }
-    let kumi: Vec<(usize, &Vec<String>)> = hide
+/// The source table of `def`: the headings (the first row) and the typed values below them
+pub fn source(book: &book::Book, def: &book::PivotDef) -> Result<Source, String> {
+    let name = def.source_sheet();
+    let s = book
+        .sheets
         .iter()
-        .filter(|(_, v)| !v.is_empty())
-        .filter_map(|(f, v)| head.iter().position(|h| h == f).map(|i| (i, v)))
-        .collect();
-    body.iter()
-        .filter(|r| {
-            !kumi.iter().any(|(i, kakusu)| {
-                r.get(*i).map(|v| kakusu.contains(v)).unwrap_or(false)
+        .find(|s| s.name == name)
+        .ok_or_else(|| format!("元の表のシート「{name}」がありません"))?;
+    // A large table keeps its rows outside the cells, so they would be read as empty
+    if s.data.is_some() {
+        return Err(format!("大きな表「{name}」はピボットの元にできません"));
+    }
+    let (a, b) = def.src;
+    if b.row <= a.row {
+        return Err("元の表に中身の行がありません(1行目は見出しです)".into());
+    }
+    let mut out = Source { date1904: book.date1904, ..Default::default() };
+    for c in a.col..=b.col {
+        let head = s
+            .get(book::Pos::new(a.row, c))
+            .map(|x| book::format_value(&x.value, x.fmt.number_format.as_deref(), book.date1904))
+            .unwrap_or_default();
+        out.head.push(if head.is_empty() {
+            book::Pos::new(0, c).a1().trim_end_matches(|ch: char| ch.is_ascii_digit()).to_string()
+        } else {
+            head
+        });
+        let mut format = None;
+        let column = (a.row + 1..=b.row)
+            .map(|r| {
+                let Some(cell) = s.get(book::Pos::new(r, c)) else { return CacheValue::Missing };
+                let code = cell.fmt.number_format.as_deref();
+                match &cell.value {
+                    book::Value::Empty => CacheValue::Missing,
+                    book::Value::Number(n) => {
+                        if format.is_none() {
+                            format = cell.fmt.number_format.clone();
+                        }
+                        if code.and_then(book::date_time_parts).is_some_and(|(date, _)| date) {
+                            CacheValue::Date(*n)
+                        } else {
+                            CacheValue::Number(*n)
+                        }
+                    }
+                    book::Value::Text(t) if t.is_empty() => CacheValue::Missing,
+                    book::Value::Text(t) => CacheValue::Text(t.clone()),
+                    book::Value::Bool(v) => CacheValue::Bool(*v),
+                    book::Value::Error(e) => CacheValue::Error(e.clone()),
+                    other => CacheValue::Text(other.display()),
+                }
             })
-        })
-        .cloned()
-        .collect()
+            .collect();
+        out.columns.push(column);
+        out.formats.push(format.filter(|f| f != "General"));
+    }
+    Ok(out)
 }
 
-/// **グループ化。** 日付を 月/四半期/年 の札に、数を幅Nの帯に置き換えます。
-///
-/// 読めない値はそのまま残します(黙って落としません)。
-fn matome(
-    head: &[String],
-    body: &[Vec<String>],
-    group: &[(String, String)],
-) -> Vec<Vec<String>> {
-    if group.is_empty() {
-        return body.to_vec();
+/// The range of a source that is named (a table or a defined name) as it is now, so that a
+/// refresh follows a table that has grown
+pub fn resolve_source(book: &book::Book, def: &mut book::PivotDef) {
+    if def.source_name.is_empty() {
+        return;
     }
-    let mut out = body.to_vec();
-    for (f, unit) in group {
-        let Some(i) = head.iter().position(|h| h == f) else { continue };
-        if let Some(w) = unit.strip_prefix("幅:").and_then(|s| s.trim().parse::<f64>().ok()) {
-            if w <= 0.0 {
-                continue;
-            }
-            // 帯の札の幅をそろえる(字の順でも 0〜49 < 50〜99 < 100〜149)
-            let mx = out
-                .iter()
-                .filter_map(|r| r.get(i).and_then(|s| s.trim().parse::<f64>().ok()))
-                .fold(f64::NEG_INFINITY, f64::max);
-            let hasu = w.fract() != 0.0;
-            let hiku = if hasu { 0.0 } else { 1.0 };
-            let keta = if mx.is_finite() {
-                kazu((mx / w).floor() * w + w - hiku).chars().count()
-            } else {
-                0
-            };
-            for r in out.iter_mut() {
-                let Some(v) = r.get(i).and_then(|s| s.trim().parse::<f64>().ok()) else {
-                    continue;
-                };
-                let lo = (v / w).floor() * w;
-                r[i] = format!(
-                    "{}〜{}",
-                    migi(&kazu(lo), keta),
-                    migi(&kazu(lo + w - hiku), keta)
-                );
-            }
-        } else {
-            for r in out.iter_mut() {
-                let Some(d) = r.get(i).and_then(|s| hiduke(s)) else { continue };
-                let (y, m) = d;
-                r[i] = match unit.as_str() {
-                    "years" => format!("{y}年"),
-                    "quarters" => format!("{y}年Q{}", m.div_ceil(3)),
-                    _ => format!("{y}-{m:02}"),
-                };
-            }
+    let Some((sheet, a, b)) = book::pivot_named_range(book, &def.sheet, &def.source_name) else { return };
+    def.source = if sheet == def.sheet { String::new() } else { sheet };
+    def.src = (a, b);
+}
+
+/// The layout of the pivot table `def` from the cells of the book now
+pub fn build(book: &book::Book, def: &book::PivotDef, spec: &Spec) -> Result<Built, String> {
+    layout::build(&source(book, def)?, spec)
+}
+
+/// The labels that the items of the field `field` have in the pivot table `def`, in the order
+/// shown, hidden ones too (what a filter of the field lists)
+pub fn labels(book: &book::Book, def: &book::PivotDef, spec: &Spec, field: &str) -> Vec<String> {
+    let mut one = spec.clone();
+    one.rows = vec![field.to_string()];
+    one.cols = Vec::new();
+    one.hide = Vec::new();
+    one.vfilter = None;
+    one.totals = false;
+    one.subtotals = false;
+    one.blank_rows = false;
+    one.compact = false;
+    one.show_as = String::new();
+    one.sort = String::new();
+    one.group_by.retain(|(f, _)| f == field);
+    let Ok(built) = build(book, def, &one) else { return Vec::new() };
+    let date1904 = book.date1904;
+    let mut out: Vec<String> = Vec::new();
+    for (row, kind) in built.cells.iter().zip(&built.kinds) {
+        if *kind != KIND_DATA || row.len() < 2 {
+            continue;
+        }
+        // A month or quarter grouping has the years before the field
+        let label = row[row.len() - 2].show(date1904);
+        if !out.contains(&label) {
+            out.push(label);
         }
     }
     out
 }
 
-/// `2026-08-05` と `2026/08/05` を (年, 月) に。読めなければ None
-fn hiduke(s: &str) -> Option<(i32, u32)> {
-    let t = s.trim();
-    let mut it = t.split(['-', '/']);
-    let y: i32 = it.next()?.parse().ok()?;
-    let m: u32 = it.next()?.parse().ok()?;
-    let _d: u32 = it.next()?.trim().parse().ok()?;
-    (1..=12).contains(&m).then_some((y, m))
-}
-
-/// 右詰め(帯の札の桁をそろえる)
-fn migi(s: &str, keta: usize) -> String {
-    let n = s.chars().count();
-    if n >= keta {
-        s.to_string()
-    } else {
-        format!("{}{s}", " ".repeat(keta - n))
-    }
-}
-
-/// **並べ替え。** 見出しの順か、値の大きさ順
-fn narabe(kumi: &mut Kumi, spec: &Spec) {
-    let n = spec.rows.len();
-    let atai = |r: &Vec<String>| -> f64 {
-        r.get(n).and_then(|s| s.trim().parse::<f64>().ok()).unwrap_or(f64::NEG_INFINITY)
-    };
-    match spec.sort.as_str() {
-        // `labels_z` が A→Z(昇順)、`labels_z_2` が Z→A(降順)です
-        "labels_z" => kumi.rows.sort_by(|a, b| a[..n].cmp(&b[..n])),
-        "labels_z_2" => kumi.rows.sort_by(|a, b| b[..n].cmp(&a[..n])),
-        "largest_value_first" => {
-            kumi.rows.sort_by(|a, b| atai(b).partial_cmp(&atai(a)).unwrap_or(std::cmp::Ordering::Equal))
-        }
-        "smallest_value_first" => {
-            kumi.rows.sort_by(|a, b| atai(a).partial_cmp(&atai(b)).unwrap_or(std::cmp::Ordering::Equal))
-        }
-        _ => {}
-    }
-}
-
-/// polars で集計する(行の見出し × 列の見出しで束ねる)
-fn atsumeru(
-    df: &DataFrame,
-    spec: &Spec,
-    rows: &[String],
-    cols: &[String],
-) -> Result<DataFrame, String> {
-    let key: Vec<Expr> = rows.iter().chain(cols.iter()).map(|c| col(c.as_str())).collect();
-    df.clone()
-        .lazy()
-        .group_by(key)
-        .agg([agg_expr(&spec.agg, &spec.value)?])
-        .collect()
-        .map_err(|e| format!("集計できません: {e}"))
-}
-
-/// **字の表に組む。** 小計・空行・総計をここで挟み、計算の種類を掛けます
-fn kumitate(
-    df: &DataFrame,
-    _g: &DataFrame,
-    kumi: Kumi,
-    spec: &Spec,
-) -> Result<(Vec<Vec<String>>, Vec<char>), String> {
-    let n = spec.rows.len();
-    let tot_col = spec.totals && !spec.cols.is_empty();
-
-    // 行ごとの総計(列に広げた分をまとめた値)
-    let mut kumi = kumi;
-    if tot_col {
-        kumi.head.push(spec.grand_label.clone());
-        for r in kumi.rows.iter_mut() {
-            let wa = tashi(r[n..].iter().map(|s| s.as_str()));
-            r.push(wa);
-        }
-    }
-
-    // 計算の種類(比率・累計・差)。**明細の値の欄だけ**を置き換えます
-    if !spec.show_as.is_empty() {
-        keisan(&mut kumi.rows, n, spec, df)?;
-    }
-
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    let mut kinds: Vec<char> = Vec::new();
-    // **列に広げたときは見出しが2行**です(1行目に「何を集計したか」と
-    // 「どの見出しで広げたか」、2行目に列の名前)。Python の台本と同じ形
-    if !spec.cols.is_empty() {
-        // **列の見出しは、行の見出しの右隣**に置きます(Excel と同じ形)。
-        // 行の見出しが2つなら1つ空けてから
-        let mut ue = vec![atai_midashi(spec)];
-        ue.extend(std::iter::repeat_n(String::new(), n.saturating_sub(1)));
-        ue.push(spec.cols.join(" / "));
-        while ue.len() < kumi.head.len() {
-            ue.push(String::new());
-        }
-        rows.push(ue);
-        kinds.push(KIND_LABEL);
-    }
-    rows.push(kumi.head.clone());
-    kinds.push(KIND_HEAD);
-
-    // 1つ目の見出しで束ねながら出す(小計と空行はその区切りごと)
-    let mut i = 0usize;
-    while i < kumi.rows.len() {
-        let g = kumi.rows[i].first().cloned().unwrap_or_default();
-        let mut katamari: Vec<Vec<String>> = Vec::new();
-        while i < kumi.rows.len() && kumi.rows[i].first() == Some(&g) {
-            katamari.push(kumi.rows[i].clone());
-            i += 1;
-        }
-        let mut mae: Option<Vec<String>> = None;
-        for r in &katamari {
-            let mut cells = r.clone();
-            // コンパクト形式(繰り返しの見出しを空欄に)
-            if spec.compact {
-                if let Some(m) = &mae {
-                    for k in 0..n {
-                        if cells[k] == m[k] {
-                            cells[k] = String::new();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-            }
-            rows.push(cells);
-            kinds.push(KIND_DATA);
-            mae = Some(r.clone());
-        }
-        // 小計。**行の見出しが2つ以上のときだけ**(1つなら明細と同じ)
-        if spec.subtotals && n >= 2 {
-            let mut cells = vec![spec.subtotal_label.replace("{}", &g)];
-            cells.extend(std::iter::repeat_n(String::new(), n - 1));
-            for j in n..kumi.head.len() {
-                cells.push(tashi(katamari.iter().map(|r| r[j].as_str())));
-            }
-            rows.push(cells);
-            kinds.push(KIND_SUB);
-        }
-        if spec.blank_rows && n >= 2 {
-            rows.push(vec![String::new(); kumi.head.len()]);
-            kinds.push(KIND_BLANK);
-        }
-    }
-
-    // 総計
-    if spec.totals && !kumi.rows.is_empty() {
-        let mut cells = vec![spec.grand_label.clone()];
-        cells.extend(std::iter::repeat_n(String::new(), n.saturating_sub(1)));
-        for j in n..kumi.head.len() {
-            cells.push(tashi(kumi.rows.iter().map(|r| r[j].as_str())));
-        }
-        rows.push(cells);
-        kinds.push(KIND_TOTAL);
-    }
-    Ok((rows, kinds))
-}
-
-/// 計算の種類。比率は総計を 100%、累計は積み上げ、差は前の行との差
-fn keisan(
-    rows: &mut [Vec<String>],
-    n: usize,
-    spec: &Spec,
-    df: &DataFrame,
-) -> Result<(), String> {
-    match spec.show_as.as_str() {
-        "total" => {
-            let sou: f64 = rows
-                .iter()
-                .filter_map(|r| r.get(n).and_then(|s| s.trim().parse::<f64>().ok()))
-                .sum();
-            let _ = df;
-            if sou == 0.0 {
-                return Ok(());
-            }
-            for r in rows.iter_mut() {
-                for j in n..r.len() {
-                    r[j] = match r[j].trim().parse::<f64>() {
-                        Ok(v) => format!("{:.1}%", v / sou * 100.0),
-                        Err(_) => String::new(),
-                    };
-                }
-            }
-        }
-        "running_total" | "difference" => {
-            let haba = rows.iter().map(|r| r.len()).max().unwrap_or(0);
-            let mut mae: Vec<Option<f64>> = vec![None; haba];
-            for r in rows.iter_mut() {
-                for j in n..r.len() {
-                    let v = r[j].trim().parse::<f64>().ok();
-                    match v {
-                        Some(v) if spec.show_as == "running_total" => {
-                            let atarashii = v + mae[j].unwrap_or(0.0);
-                            r[j] = kazu(atarashii);
-                            mae[j] = Some(atarashii);
-                        }
-                        Some(v) => {
-                            r[j] = match mae[j] {
-                                Some(p) => kazu(v - p),
-                                None => String::new(),
-                            };
-                            mae[j] = Some(v);
-                        }
-                        None => r[j] = String::new(),
-                    }
-                }
-            }
-        }
-        other => {
-            return Err(format!(
-                "計算の種類に「{other}」はありません。使えるのは \
-                 total / running_total / difference"
-            ))
-        }
-    }
-    Ok(())
-}
-
 /// **ブックの中で集計して、置く。**
 ///
 /// 指図([`book::PivotDef`])のとおりに元の表を読み、集計して、
-/// `dest` へ字で置きます。返りは置いた広さ(行数, 列数)です。
+/// `dest` へ置きます。返りは置いた広さ(行数, 列数)です。
 ///
 /// アプリが動いていなくても回ります。`pip install officework` した人が
 /// ピボットを使えるようにするための入り口です(2026-08-29)。
@@ -528,8 +246,8 @@ pub fn apply_with(
     def: &mut book::PivotDef,
     spec: &Spec,
 ) -> Result<(u32, u32), String> {
-    let (head, body) = read_src(book, def)?;
-    let g = run(&head, &body, spec)?;
+    resolve_source(book, def);
+    let built = build(book, def, spec)?;
     let si = book
         .sheets
         .iter()
@@ -544,21 +262,67 @@ pub fn apply_with(
                 .remove(&book::Pos::new(def.dest.row + r, def.dest.col + c));
         }
     }
-    let h = g.rows.len() as u32;
-    let w = g.rows.iter().map(|r| r.len()).max().unwrap_or(1) as u32;
-    for (dr, row) in g.rows.iter().enumerate() {
-        for (dc, text) in row.iter().enumerate() {
+    let h = built.cells.len() as u32;
+    let w = built.cells.iter().map(|r| r.len()).max().unwrap_or(1) as u32;
+    for (dr, row) in built.cells.iter().enumerate() {
+        for (dc, placed) in row.iter().enumerate() {
             let p = book::Pos::new(def.dest.row + dr as u32, def.dest.col + dc as u32);
-            let mut cell = book::Cell::input(text);
+            let mut cell = book::Cell { formula: None, value: placed.value.clone(), fmt: Default::default() };
+            cell.fmt.number_format = placed.fmt.clone();
             // 見出しと総計は太字。**帯の色は画面の受け持ち**なので付けません
-            if matches!(g.kinds.get(dr), Some(&KIND_HEAD) | Some(&KIND_TOTAL)) {
+            if matches!(built.kinds.get(dr), Some(&KIND_HEAD) | Some(&KIND_TOTAL)) {
                 cell.fmt.bold = true;
             }
             book.sheets[si].set(p, cell);
         }
     }
     def.size = (h, w);
+    keep_snapshot(def, built.snap);
     Ok((h, w))
+}
+
+/// Puts the snapshot of the cells that were just placed into `def`; the parts of the file it
+/// was read from no longer describe them
+pub fn keep_snapshot(def: &mut book::PivotDef, snap: Option<book::pivot::Snapshot>) {
+    def.file = None;
+    def.snap = None;
+    let mut settings = def.clone();
+    settings.chart_at = None;
+    def.snap = snap.map(|mut s| {
+        s.settings = Box::new(settings);
+        std::sync::Arc::new(s)
+    });
+}
+
+/// Gives the pivot tables that have neither a snapshot nor the parts of a file (those of a
+/// workbook saved by an earlier version) the snapshot of what is in their cells, so that a
+/// save writes them as pivot tables of SpreadsheetML. A table whose cells are not what its
+/// settings give now stays as it is until it is refreshed. No cell is changed
+pub fn attach_snapshots(book: &mut book::Book, spec: impl Fn(&book::PivotDef) -> Spec) {
+    for i in 0..book.pivots.len() {
+        let def = &book.pivots[i];
+        if def.snap.is_some() || def.file.is_some() {
+            continue;
+        }
+        let Ok(built) = build(book, def, &spec(def)) else { continue };
+        let Some(sheet) = book.sheets.iter().find(|s| s.name == def.sheet) else { continue };
+        let h = built.cells.len() as u32;
+        let w = built.cells.iter().map(|r| r.len()).max().unwrap_or(0) as u32;
+        let same = (h, w) == def.size
+            && built.cells.iter().enumerate().all(|(r, row)| {
+                row.iter().enumerate().all(|(c, placed)| {
+                    let p = book::Pos::new(def.dest.row + r as u32, def.dest.col + c as u32);
+                    let held = sheet.get(p).map(|x| x.value.clone()).unwrap_or_default();
+                    match (&held, &placed.value) {
+                        (book::Value::Number(a), book::Value::Number(b)) => (a - b).abs() <= 1e-9 * a.abs().max(1.0),
+                        (a, b) => a.display() == b.display(),
+                    }
+                })
+            });
+        if same {
+            keep_snapshot(&mut book.pivots[i], built.snap);
+        }
+    }
 }
 
 /// 指図([`book::PivotDef`])を集計の指図に写す。
@@ -580,72 +344,11 @@ pub fn from_def(def: &book::PivotDef) -> Spec {
         vfilter: def.vfilter.clone(),
         show_as: def.show_as.clone(),
         sort: def.sort.clone(),
-        subtotal_label: "{} subtotal".into(),
-        grand_label: "Grand totals".into(),
+        subtotal_label: if def.subtotal_caption.is_empty() { "{} Total".into() } else { def.subtotal_caption.clone() },
+        grand_label: if def.grand_caption.is_empty() { "Grand Total".into() } else { def.grand_caption.clone() },
         agg_label: String::new(),
-    }
-}
-
-/// 元の表を字で読む。1行目が見出しです
-fn read_src(
-    book: &book::Book,
-    def: &book::PivotDef,
-) -> Result<(Vec<String>, Vec<Vec<String>>), String> {
-    let s = book
-        .sheets
-        .iter()
-        .find(|s| s.name == def.sheet)
-        .ok_or_else(|| format!("元の表のシート「{}」がありません", def.sheet))?;
-    let (a, b) = def.src;
-    if b.row <= a.row {
-        return Err("元の表に中身の行がありません(1行目は見出しです)".into());
-    }
-    let moji = |p: book::Pos| -> String {
-        s.get(p)
-            .map(|c| book::format_value(&c.value, c.fmt.number_format.as_deref(), false))
-            .unwrap_or_default()
-    };
-    let head: Vec<String> =
-        (a.col..=b.col).map(|c| moji(book::Pos::new(a.row, c))).collect();
-    let body: Vec<Vec<String>> = (a.row + 1..=b.row)
-        .map(|r| (a.col..=b.col).map(|c| moji(book::Pos::new(r, c))).collect())
-        .collect();
-    Ok((head, body))
-}
-
-/// 字の数を足す。**数でない物は飛ばします**(count の答えも数です)
-fn tashi<'a>(it: impl Iterator<Item = &'a str>) -> String {
-    let mut wa = 0.0f64;
-    let mut atta = false;
-    for s in it {
-        if let Ok(v) = s.trim().parse::<f64>() {
-            wa += v;
-            atta = true;
-        }
-    }
-    if atta {
-        kazu(wa)
-    } else {
-        String::new()
-    }
-}
-
-/// 数を字に。**整数は小数点を付けません**(1 を 1.0 と刷らない)
-fn kazu(v: f64) -> String {
-    if v.fract() == 0.0 && v.abs() < 1e15 {
-        format!("{}", v as i64)
-    } else {
-        format!("{v}")
-    }
-}
-
-fn cell(df: &DataFrame, name: &str, i: usize) -> String {
-    match df.column(name).and_then(|c| c.get(i)) {
-        Ok(AnyValue::Null) => String::new(),
-        Ok(AnyValue::Float64(v)) => kazu(v),
-        Ok(AnyValue::Float32(v)) => kazu(v as f64),
-        Ok(v) => v.to_string().trim_matches('"').to_string(),
-        Err(_) => String::new(),
+        caption: def.caption.clone(),
+        names: Names::default(),
     }
 }
 
@@ -708,23 +411,4 @@ fn moment_column(name: &str, moji: &[&str]) -> Option<Column> {
         .map(|m| m.map(|(unix, _)| (unix * 1_000_000.0).round() as i64))
         .collect();
     Some(us.with_name(name.into()).into_datetime(TimeUnit::Microseconds, Some(tz)).into_column())
-}
-
-fn agg_expr(agg: &str, value: &str) -> Result<Expr, String> {
-    let c = col(value);
-    Ok(match agg {
-        "sum" | "" => c.sum(),
-        "count" => c.count(),
-        "mean" | "avg" | "average" => c.mean(),
-        "min" | "minimum" => c.min(),
-        "max" | "maximum" => c.max(),
-        "median" => c.median(),
-        other => {
-            return Err(format!(
-                "集計の仕方に「{other}」はありません。使えるのは \
-                 sum / count / mean / min / max / median"
-            ))
-        }
-    }
-    .alias(value))
 }

@@ -339,8 +339,7 @@
  "labels_z_2": "Rótulos por ordem descendente",
  "largest_value_first": "Valores do maior para o menor",
  "smallest_value_first": "Valores do menor para o maior",
- "sort_value_means_leftmost": "Ordenar — a ordem por valor olha para a coluna de valores mais à esquerda",
- "cannot_sort_while_subtotals": "Não é possível ordenar enquanto estiverem à vista subtotais ou linhas em branco (desligue primeiro os subtotais)",
+  "sort_value_means_leftmost": "Ordenar — por valor é usado o total de cada linha",
  "there_no_such_sheet": "Essa folha não existe",
  "what_typing_rejected_validation": "O que estava a escrever foi reposto pela regra de validação",
  "turned_into_table_can": "{}:{} passou a ser uma tabela \"{}\" (pode voltar a convertê-la em intervalo ou redimensioná-la — Ctrl+Z anula)",
@@ -3561,5 +3560,12 @@
  "cs_group_model": "Data e Modelo",
  "cs_group_titles": "Títulos e Cabeçalhos",
  "cs_group_themed": "Estilo de textos explicativos com tema",
- "cs_group_number": "Formato de número"
+ "cs_group_number": "Formato de número",
+  "pivot_subtotal": "{} Total",
+  "pivot_blank": "(vazio)",
+  "pivot_years": "Anos",
+  "pivot_quarter": "Quart.",
+  "pivot_or": "{} ou {}",
+  "pivot_grand_total": "Total Geral",
+  "pivot_months": "jan,fev,mar,abr,mai,jun,jul,ago,set,out,nov,dez"
 }

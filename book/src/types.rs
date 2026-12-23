@@ -4050,6 +4050,34 @@ pub struct PivotDef {
     /// "largest_value_first" / "smallest_value_first")。**小計・空行を出しているときは
     /// 掛けない** — 区切りの塊を崩してしまうので(2026-08-13)
     pub sort: String,
+    /// The sheet of the source table when it is not the sheet the pivot table is on (empty:
+    /// the same sheet)
+    pub source: String,
+    /// The table or defined name that gives the source (`worksheetSource/@name`; empty: a range)
+    pub source_name: String,
+    /// The name of the data field when a file or a caller gave one (empty: made from the
+    /// aggregation and the value field)
+    pub caption: String,
+    /// `grandTotalCaption` when a file or a caller gave one (empty: the word of the language)
+    pub grand_caption: String,
+    /// The label of a subtotal line when a caller gave one, `{}` standing for the item (empty:
+    /// the words of the language)
+    pub subtotal_caption: String,
+    /// What was placed in the cells, from which a save writes the cache and the layout
+    pub snap: Option<std::sync::Arc<crate::pivot::Snapshot>>,
+    /// The parts of the file, while the table has not been changed since it was read
+    pub file: Option<std::sync::Arc<crate::pivot::PivotFile>>,
+}
+
+impl PivotDef {
+    /// The sheet of the source table
+    pub fn source_sheet(&self) -> &str {
+        if self.source.is_empty() {
+            &self.sheet
+        } else {
+            &self.source
+        }
+    }
 }
 
 /// ブックの情報(docProps/core.xml の主な欄)。読んで見せる。
@@ -4311,9 +4339,11 @@ pub struct Book {
     /// プログラムを1つのファイルにしない)。@export で .py に取り出し、
     /// 中を確かめて plugins へ置くのが取り込みの門。DESIGN「Python in Calc」参照
     pub scripts: Vec<(String, String)>,
-    /// ピボットの指図(xl/joPivot.xml で往復する独自部品)。
-    /// Excel で保存し直すと消える — そのときピボットはただの値になる(正直な劣化)
+    /// The pivot tables that this program can refresh. An xlsx holds them as the pivot table
+    /// parts of SpreadsheetML (ECMA-376 Part 1, 18.10)
     pub pivots: Vec<PivotDef>,
+    /// The pivot tables of the file that are only carried ([`crate::pivot::CarriedPivot`])
+    pub carried_pivots: Vec<crate::pivot::CarriedPivot>,
     /// 計算方法が手動(xlsx の calcPr calcMode="manual")。
     /// F9 で手回し。ファイルに残す — 開き直して勝手に自動へ戻さない
     pub calc_manual: bool,

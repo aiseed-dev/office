@@ -493,6 +493,9 @@ impl Calc {
                 self.notes = notes;
                 self.status = status.into();
                 self.book = book;
+                // Pivot tables kept in our own part by an earlier version become pivot tables
+                // of the file at the next save, when their cells are still what they give
+                pivot::attach_snapshots(&mut self.book, crate::py::pivot_spec);
                 // **最終版の札は開いたときに言わないと意味がありません。**
                 // 鍵ではないので、伝わらなければ何もしていないのと同じです
                 if self.final_mark() {

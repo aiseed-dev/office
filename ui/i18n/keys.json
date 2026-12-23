@@ -1364,10 +1364,6 @@
   "kind": "msg"
  },
  {
-  "key": "cannot_sort_while_subtotals",
-  "kind": "msg"
- },
- {
   "key": "there_no_such_sheet",
   "kind": "msg"
  },
@@ -14221,6 +14217,34 @@
  },
  {
   "key": "cs_group_number",
+  "kind": "msg"
+ },
+ {
+  "key": "pivot_subtotal",
+  "kind": "msg"
+ },
+ {
+  "key": "pivot_blank",
+  "kind": "msg"
+ },
+ {
+  "key": "pivot_years",
+  "kind": "msg"
+ },
+ {
+  "key": "pivot_quarter",
+  "kind": "msg"
+ },
+ {
+  "key": "pivot_or",
+  "kind": "msg"
+ },
+ {
+  "key": "pivot_grand_total",
+  "kind": "msg"
+ },
+ {
+  "key": "pivot_months",
   "kind": "msg"
  }
 ]
