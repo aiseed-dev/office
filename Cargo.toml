@@ -21,3 +21,12 @@ license = "AGPL-3.0-or-later"
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
+
+# The test programs carry all their libraries, and the debug information of those was almost
+# half of them. Without it the tests of `writer` are 0.74 GB instead of 1.33 GB. A panic in
+# our own code still shows its file and line; the libraries keep the names of their functions.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
