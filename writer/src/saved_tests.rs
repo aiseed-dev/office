@@ -706,3 +706,20 @@ fn deleting_a_whole_paragraph_takes_its_floating_drawings(cx: &mut gpui::TestApp
         assert_eq!(floating(this), Some(2), "one Undo brings the drawings back");
     });
 }
+
+/// The superscript of a footnote mark stated on its run stays after its paragraph is edited
+#[test]
+fn the_raise_of_a_footnote_mark_is_saved() {
+    let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/rich.docx")).unwrap();
+    let mut doc = ooxml::read(std::io::Cursor::new(bytes)).unwrap().0;
+    let end = doc.body_text().find(" end.").unwrap() + " end.".len();
+    let mut text = doc.body_text();
+    text.insert(end, 'Q');
+    doc.set_body_text(&text);
+    let mut out = std::io::Cursor::new(Vec::new());
+    ooxml::write(&doc, &mut out).unwrap();
+    out.set_position(0);
+    let back = ooxml::read(out).unwrap().0;
+    let mark = back.paragraphs().flat_map(|p| p.runs.iter()).find(|r| r.fmt.footnote.is_some()).unwrap();
+    assert!(mark.fmt.superscript);
+}

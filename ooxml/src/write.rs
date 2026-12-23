@@ -2797,10 +2797,17 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             if let Some(fr) = &run.fmt.footnote {
                 let tag = if fr.endnote { "endnoteReference" } else { "footnoteReference" };
                 let style = if fr.endnote { "EndnoteReference" } else { "FootnoteReference" };
+                // The mark keeps a raise the run states itself (`w:vertAlign`, ECMA-376
+                // 17.3.2.42): a file may have no character style of that name
+                let vert = match (run.fmt.superscript, run.fmt.subscript) {
+                    (true, _) => r#"<w:vertAlign w:val="superscript"/>"#,
+                    (_, true) => r#"<w:vertAlign w:val="subscript"/>"#,
+                    _ => "",
+                };
                 let _ = w.get_mut().write_all(format!(
-                    concat!(r#"<w:r><w:rPr><w:rStyle w:val="{style}"/></w:rPr>"#,
+                    concat!(r#"<w:r><w:rPr><w:rStyle w:val="{style}"/>{vert}</w:rPr>"#,
                             r#"<w:{tag} w:id="{id}"/></w:r>"#),
-                    style = style, tag = tag, id = esc(&fr.id)).as_bytes());
+                    style = style, vert = vert, tag = tag, id = esc(&fr.id)).as_bytes());
                 continue;
             }
             if run.text.is_empty() { continue }
