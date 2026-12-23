@@ -4256,3 +4256,50 @@ mod operator_tests {
         assert_eq!(ev(&[("A1", "=\"\"")], "=SUM(A1,1)"), "1");
     }
 }
+
+#[cfg(test)]
+mod date_overflow_tests {
+    use super::*;
+    use crate::Cell;
+
+    fn ev(formula: &str) -> String {
+        let mut s = Sheet::default();
+        s.set(Pos::parse("A1").unwrap(), Cell::input(formula));
+        recalc(&mut s);
+        s.get(Pos::parse("A1").unwrap()).unwrap().value.display()
+    }
+
+    /// ECMA-376 18.17.7.74 DATE: month and day out of range carry into the year and month;
+    /// 18.17.7.323 TIME
+    #[test]
+    fn month_and_day_out_of_range_carry_over() {
+        for (f, want) in [
+            ("=DATE(2026,24,23)", "=DATE(2027,12,23)"),
+            ("=DATE(2026,13,1)", "=DATE(2027,1,1)"),
+            ("=DATE(2026,0,1)", "=DATE(2025,12,1)"),
+            ("=DATE(2026,-12,15)", "=DATE(2024,12,15)"),
+            ("=DATE(2026,1,0)", "=DATE(2025,12,31)"),
+            ("=DATE(2026,3,-1)", "=DATE(2026,2,27)"),
+            ("=DATE(2024,2,30)", "=DATE(2024,3,1)"),
+            ("=DATE(2026,14,0)", "=DATE(2027,1,31)"),
+            ("=DATE(1900,1,60)", "60"),
+            ("=DATE(1900,1,61)", "61"),
+            ("=DATE(1900,14,1)", "=DATE(1901,2,1)"),
+            ("=EDATE(DATE(2026,1,31),25)", "=DATE(2028,2,29)"),
+            ("=EDATE(DATE(2026,3,15),-15)", "=DATE(2024,12,15)"),
+            ("=EOMONTH(DATE(2026,1,31),23)", "=DATE(2027,12,31)"),
+            ("=EOMONTH(DATE(2026,1,31),-1)", "=DATE(2025,12,31)"),
+        ] {
+            assert_eq!(ev(f), ev(want), "{f}");
+        }
+        assert_eq!(ev("=DATE(2026,1.9,1)"), ev("=DATE(2026,1,1)"));
+        for f in ["=DATE(1900,1,-1)", "=DATE(9999,13,1)", "=DATE(2026,1,1E+12)", "=EDATE(1,-2)", "=EOMONTH(1,-3)", "=TIME(0,-1,0)", "=TIME(40000,0,0)"] {
+            assert_eq!(ev(f), "#NUM!", "{f}");
+        }
+        assert_eq!(ev("=TIME(25,0,0)*24"), "1");
+        assert_eq!(ev("=TIME(0,90,0)*1440"), "90");
+        assert_eq!(ev("=TIME(1.9,0,0)*24"), "1");
+        assert_eq!(ev("=TIME(1,-30,0)*1440"), "30");
+        assert_eq!(ev("=DATEVALUE(\"2026/13/45\")"), "#VALUE!");
+    }
+}

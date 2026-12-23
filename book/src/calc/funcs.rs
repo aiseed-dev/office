@@ -846,16 +846,34 @@ pub fn excel_epoch(date1904: bool) -> i64 {
 }
 
 /// 暦の日付 → 通し番号(起点つき)。1904 のブックの境目はこちらを通す
+///
+/// A month or a day out of range carries over (ECMA-376 18.17.7.74): month 13 is January of the
+/// next year, month 0 December of the year before, day 0 the last day of the month before
 pub fn date_serial_at(y: i64, m: i64, d: i64, ep: i64) -> i64 {
-    let serial = days_from_civil(y, m, d) + ep;
+    let (y, m) = (y + (m - 1).div_euclid(12), (m - 1).rem_euclid(12) + 1);
+    let mut first = days_from_civil(y, m, 1) + ep;
     // The 1900 system has the fictitious 1900-02-29 (serial 60): Excel's DATE(1900,2,28) is 59 and
     // DATE(1900,2,29) is 60, while from 1900-03-01 on the serial is the plain day count (checked
-    // against Excel 16.0 build 20625 on 2026-11-25).
-    if ep == EXCEL_EPOCH_DAYS && serial <= 61 {
-        let fictitious = (y == 1900 && m == 2 && d == 29) || (y == 1900 && m == 3 && d == 0);
-        return if fictitious { 60 } else if serial <= 60 { serial - 1 } else { serial };
+    // against Excel 16.0 build 20625 on 2026-11-25). The days are counted from the first of the
+    // month, so they pass through it
+    if ep == EXCEL_EPOCH_DAYS && first <= 60 {
+        first -= 1;
     }
-    serial
+    first + d - 1
+}
+
+/// [`date_serial_at`] as a value: `#NUM!` outside the dates a workbook holds
+/// (serial 0 to 9999-12-31, ECMA-376 18.17.4)
+fn date_value(y: i64, m: i64, d: i64, ep: i64) -> Value {
+    // Far past every date, so that the count does not overflow
+    if m.unsigned_abs() > 1_000_000_000 || d.unsigned_abs() > 1_000_000_000 {
+        return Value::Error("#NUM!".into());
+    }
+    let serial = date_serial_at(y, m, d, ep);
+    if serial < 0 || serial > date_serial_at(9999, 12, 31, ep) {
+        return Value::Error("#NUM!".into());
+    }
+    Value::Number(serial as f64)
 }
 
 /// Serial number → (year, month, day), the inverse of [`date_serial_at`], with the fictitious 1900-02-29.
@@ -2885,7 +2903,7 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                 return Ok(Value::Error("#NUM!".into()));
             }
             let y = if y < 1900 { y + 1900 } else { y };
-            Value::Number(date_serial_at(y, g(1), g(2), ep) as f64)
+            date_value(y, g(1), g(2), ep)
         }
         "YEAR" | "MONTH" | "DAY" => {
             let serial = a.first().map(|v| v.as_number()).unwrap_or(0.0) as i64;
@@ -2908,9 +2926,14 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             Value::Number(if kind == 3 { n } else { n + 1 } as f64)
         }
         "TIME" => {
-            let g = |i: usize| a.get(i).map(|v| v.as_number()).unwrap_or(0.0);
+            // Each part is truncated to an integer up to 32767, and more than a day wraps round
+            // (ECMA-376 18.17.7.323). Minutes or seconds below zero count back
+            let g = |i: usize| a.get(i).map(|v| v.as_number()).unwrap_or(0.0).trunc();
             let secs = g(0) * 3600.0 + g(1) * 60.0 + g(2);
-            Value::Number(secs.rem_euclid(86400.0) / 86400.0)
+            if (0..3).any(|i| g(i) > 32767.0) || secs < 0.0 {
+                return Ok(Value::Error("#NUM!".into()));
+            }
+            Value::Number((secs % 86400.0) / 86400.0)
         }
         "HOUR" | "MINUTE" | "SECOND" => {
             let serial = a.first().map(|v| v.as_number()).unwrap_or(0.0);
@@ -2932,7 +2955,10 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             let parts: Vec<i64> =
                 t.split(['/', '-']).filter_map(|p| p.trim().parse().ok()).collect();
             match parts.as_slice() {
-                [y, m, d] => Value::Number(date_serial_at(*y, *m, *d, ep) as f64),
+                // Text names a date of the calendar; nothing carries over here
+                [y, m, d] if civil_from_serial(date_serial_at(*y, *m, *d, ep), ep) == (*y, *m, *d) => {
+                    Value::Number(date_serial_at(*y, *m, *d, ep) as f64)
+                }
                 _ => Value::Error("#VALUE!".into()),
             }
         }
@@ -2957,14 +2983,16 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             // n ヶ月あと(前)。EDATE は同じ日(無ければ月末)、EOMONTH はその月末
             let serial = a.first().map(|v| v.as_number()).unwrap_or(0.0) as i64;
             let months = a.get(1).map(|v| v.as_number()).unwrap_or(0.0) as i64;
+            if serial < 0 || months.unsigned_abs() > 1_000_000 {
+                return Ok(Value::Error("#NUM!".into()));
+            }
             let (y, m, d) = civil_from_serial(serial, ep);
-            let total = y * 12 + (m - 1) + months;
-            let (ny, nm) = (total.div_euclid(12), total.rem_euclid(12) + 1);
-            let month_end = date_serial_at(ny, nm + 1, 1, ep) - 1; // 13月は翌年1月に正しく繰り上がる
-            Value::Number(match name {
-                "EOMONTH" => month_end,
-                _ => date_serial_at(ny, nm, d, ep).min(month_end),
-            } as f64)
+            let month_end = date_serial_at(y, m + months + 1, 1, ep) - 1;
+            match date_value(y, m + months, d, ep) {
+                _ if name == "EOMONTH" => date_value(y, m + months + 1, 0, ep),
+                Value::Number(n) => Value::Number(n.min(month_end as f64)),
+                e => e,
+            }
         }
         "DATEDIF" => {
             // DATEDIF(始, 終, 単位) — 単位は Y/M/D/YM/MD/YD
