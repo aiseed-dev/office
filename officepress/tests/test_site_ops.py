@@ -390,7 +390,8 @@ html_out = read(os.path.join(img_site, "公開", "記事", "2026", "2026-12-21-�
 check("../../画像/2026/2026-12-21-写真の記事-2.png" in html_out, "the page links the picture")
 # the command
 cj = json.loads(cli("image", img_site, art_rel, small, "--alt", "青い図", "--json"))
-check(cj["path"].endswith("写真の記事-5.png") and cj["inserted"] and "![青い図](" in read(art), cj)
+# (the check of `max_side=0` above adds one more picture, and it needs Pillow)
+check(cj["path"].endswith(f"写真の記事-{4 if Image is None else 5}.png") and cj["inserted"] and "![青い図](" in read(art), cj)
 cj = json.loads(cli("image", img_site, art_rel, small, "--no-insert", "--json"))
 check(not cj["inserted"], cj)
 cli("image", img_site, art_rel, txt, code=1)
