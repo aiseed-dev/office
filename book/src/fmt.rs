@@ -496,17 +496,18 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
         &code[..cut]
     };
     let bare = structural(code).to_ascii_lowercase();
-    if bare.contains('#') || bare.contains('0') {
+    // Zeros after `s.` are parts of a second, not the digit places of a number
+    let places = bare.chars().filter(|c| *c == 's').count().min(1) * second_places(&bare);
+    let digits = match places {
+        0 => bare.clone(),
+        k => bare.replace(&format!("s.{}", "0".repeat(k)), "s"),
+    };
+    if digits.contains('#') || digits.contains('0') {
         return None;
     }
-    let datey = bare.contains('y') || bare.contains('d') || bare.contains('h')
-        || bare.contains('a') // 曜日(aaa)
-        || bare.contains('e') // 和暦の年
-        || bare.contains('g') // 元号
-        // **月名は単独でも日付。** `mmmm` だけの書式は「8月」を出す
-        // (`m` 1つは分とも取れるので、3つ以上並んだときだけ)
-        || bare.contains("mmm")
-        || (bare.contains('m') && bare.contains('s'));
+    // Any one of the date and time letters makes a date code, whatever text stands beside it
+    // (`m月`): y, m, d, h, s, the weekday `aaa` and the era letters g and e
+    let datey = bare.contains(['y', 'm', 'd', 'h', 's', 'a', 'e', 'g']);
     // 経過時間の札([mm] だけ、など)も時刻の書式
     if (!datey && elapsed.is_none()) || n < 0.0 {
         return None;
@@ -514,7 +515,10 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
 
     let days = n.floor() as i64;
     let (y, mo, d) = crate::calc::funcs::civil_from_serial(days, ep);
-    let total = ((n - days as f64) * 86400.0).round() as i64;
+    // The time, counted in the smallest part of a second the code shows
+    let unit = 10i64.pow(places as u32);
+    let ticks = ((n - days as f64) * 86400.0 * unit as f64).round() as i64;
+    let (total, part) = (ticks / unit, ticks % unit);
     let (hh, mi, ss) = (total / 3600 % 24, total / 60 % 60, total % 60);
     let wd = crate::calc::weekday0(days, ep) as usize; // 0=日曜
 
@@ -523,6 +527,8 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
     enum T {
         Run(char, usize),
         Lit(String),
+        /// `AM/PM` (false) or `A/P` (true, with the letters as they are written)
+        Half(Option<(char, char)>),
     }
     let mut toks: Vec<T> = Vec::new();
     let mut it = code.chars().peekable();
@@ -544,6 +550,11 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
                     Some(T::Lit(s)) => s.push(q),
                     _ => toks.push(T::Lit(q.to_string())),
                 }
+            }
+        } else if let Some((half, rest)) = half_day(c, &it) {
+            toks.push(T::Half(half));
+            for _ in 0..rest {
+                it.next();
             }
         } else if c.is_ascii_alphabetic() {
             let lc = c.to_ascii_lowercase();
@@ -583,11 +594,20 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
         Some('s') => (n * 24.0 * 3600.0).round() as i64,
         _ => 0,
     };
+    // With AM/PM or A/P the hours count to 12
+    let twelve = toks.iter().any(|t| matches!(t, T::Half(_)));
+    let hour = if twelve { (hh + 11) % 12 + 1 } else { hh };
     let mut out = String::new();
     let mut prev_hour = false; // 直前の字の札が h だったか(m の意味の判定)
     for (i, t) in toks.iter().enumerate() {
         match t {
             T::Lit(s) => out.push_str(s),
+            T::Half(letters) => out.push_str(&match letters {
+                Some((a, p)) => if hh < 12 { *a } else { *p }.to_string(),
+                // Japanese (LCID 0x411) has its own words
+                None if lcid.is_some_and(|l| l & 0xffff == 0x411) => if hh < 12 { "午前" } else { "午後" }.into(),
+                None => if hh < 12 { "AM" } else { "PM" }.into(),
+            }),
             T::Run(c, len) => {
                 let pad = |v: i64, len: usize| {
                     if len >= 2 { format!("{v:02}") } else { v.to_string() }
@@ -609,8 +629,15 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
                     'h' if elapsed == Some('h') => out.push_str(&total.to_string()),
                     'm' if elapsed == Some('m') => out.push_str(&total.to_string()),
                     's' if elapsed == Some('s') => out.push_str(&total.to_string()),
-                    'h' => out.push_str(&pad(hh, *len)),
-                    's' => out.push_str(&pad(ss, *len)),
+                    'h' => out.push_str(&pad(hour, *len)),
+                    's' => {
+                        out.push_str(&pad(ss, *len));
+                        // `ss.00`: the point stays in the literal that follows, the zeros are
+                        // replaced below
+                        if places > 0 {
+                            out.push('\u{1}');
+                        }
+                    }
                     'm' => {
                         // 分: h の直後、または次の字の札が s のとき。それ以外は月
                         let next_s = toks[i + 1..]
@@ -620,7 +647,7 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
                                 _ => None,
                             })
                             .unwrap_or(false);
-                        if prev_hour || next_s {
+                        if *len <= 2 && (prev_hour || next_s) {
                             out.push_str(&pad(mi, *len));
                         } else {
                             let k = (mo as usize).saturating_sub(1).min(11);
@@ -665,7 +692,31 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
             }
         }
     }
+    if places > 0 {
+        let zeros = format!("\u{1}.{}", "0".repeat(places));
+        out = out.replace(&zeros, &format!(".{part:0places$}")).replace('\u{1}', "");
+    }
     Some(out)
+}
+
+/// How many zeros follow `s.` in a lower-case code without its literals: the parts of a second
+/// it shows (at most 3)
+fn second_places(bare: &str) -> usize {
+    bare.match_indices("s.").map(|(i, _)| bare[i + 2..].chars().take_while(|c| *c == '0').count()).max().unwrap_or(0).min(3)
+}
+
+/// `AM/PM` or `A/P` starting at `c`: what to show (None: the words, Some: the two letters) and
+/// how many characters after `c` it takes
+fn half_day(c: char, rest: &std::iter::Peekable<std::str::Chars>) -> Option<(Option<(char, char)>, usize)> {
+    if !c.eq_ignore_ascii_case(&'a') {
+        return None;
+    }
+    let next: Vec<char> = rest.clone().take(4).collect();
+    let is = |word: &str| next.len() >= word.len() && next.iter().zip(word.chars()).all(|(a, b)| a.eq_ignore_ascii_case(&b));
+    if is("m/pm") {
+        return Some((None, 4));
+    }
+    is("/p").then(|| (Some((c, next[1])), 2))
 }
 
 /// 3桁ごとに区切る。
@@ -973,5 +1024,42 @@ mod shift_decimals_tests {
         assert_eq!(shift_decimals("yyyy/mm/dd", 1), None);
         assert_eq!(shift_decimals("@", 1), None);
         assert_eq!(shift_decimals("# ?/?", 1), None);
+    }
+}
+
+#[cfg(test)]
+mod date_code_tests {
+    use super::*;
+
+    /// A date code with text beside it needs no quotes (ECMA-376 18.8.30, 18.8.31)
+    #[test]
+    fn date_codes_with_bare_text_beside_them() {
+        // 46204 is 2026-07-01; .5625 of a day is 13:30
+        for (n, code, want) in [
+            (46204.0, "m月", "7月"),
+            (46204.0, "m", "7"),
+            (46204.0, "mm", "07"),
+            (46204.0, "d日", "1日"),
+            (46204.0, "yyyy年m月d日", "2026年7月1日"),
+            (46204.0, "m月d日(aaa)", "7月1日(水)"),
+            (46204.5625, "h時mm分", "13時30分"),
+            (46204.5625, "h時", "13時"),
+            (46204.5625, "s秒", "0秒"),
+            (46204.0, "[$-411]ggge年", "令和8年"),
+            (46204.0, "[$-411]ge.m.d", "R8.7.1"),
+            (46204.5625, "h:mm AM/PM", "1:30 PM"),
+            (46204.0, "hh:mm am/pm", "12:00 AM"),
+            (46204.5625, "h:mm A/P", "1:30 P"),
+            (46204.5625, "[$-411]AM/PM h:mm", "午後 1:30"),
+            (46204.5625, "午後h時", "午後13時"),
+            (1.5625, "[h]:mm", "37:30"),
+            (1.5625, "[h]時間mm分", "37時間30分"),
+            (46204.5625061342, "mm:ss.00", "30:00.53"),
+            (46204.5625, "h:mm:ss.000", "13:30:00.000"),
+            (1234.5, "0\"m\"", "1235m"),
+            (5.0, "#,##0 m", "5 m"),
+        ] {
+            assert_eq!(format_value_plain(&Value::Number(n), Some(code), false), want, "{code}");
+        }
     }
 }
