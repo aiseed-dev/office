@@ -6382,11 +6382,71 @@ mod shape_pick_tests {
             this.hirosa = Some((Ten { cell: None, byte: 2 }, Ten { cell: None, byte: "First\nSec".len() }));
             this.hirosa_kesu();
             assert_eq!(this.doc.tables().count(), 0, "間の表が残った");
-            assert_eq!(this.doc.body_text(), "Fiond", "本文の範囲が消えていない");
+            // The paragraph before the table and the one after it stay two (Euro-Office)
+            assert_eq!(this.doc.body_text(), "Fi\nond", "the selected text did not go");
             assert_eq!(this.ed.cursor(), 2, "カーソルが選択の頭に立っていない");
             this.undo_step();
             assert_eq!(this.doc.tables().count(), 1, "取り消しで表が戻らない");
             assert_eq!(this.doc.body_text(), "First\nSecond", "取り消しで本文が戻らない");
+        });
+    }
+
+    /// BackSpace and Cut on a block of cells remove the cells, the way
+    /// Euro-Office does: the table, rows, columns, or cells with the rest of
+    /// the row moved left
+    #[gpui::test]
+    fn backspace_on_a_block_of_cells_removes_the_cells(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let grid = |this: &Writer| -> Vec<Vec<String>> {
+                this.doc.tables().flat_map(|t| t.rows.iter())
+                    .map(|r| r.iter().filter(|c| c.row_pad.is_none()).map(crate::util::cell_text).collect())
+                    .collect()
+            };
+            let cases: [((usize, usize), (usize, usize), &[&[&str]]); 4] = [
+                ((0, 0), (2, 2), &[]),
+                ((1, 0), (1, 2), &[&["a", "b", "c"], &["g", "h", "i"]]),
+                ((0, 1), (2, 1), &[&["a", "c"], &["d", "f"], &["g", "i"]]),
+                ((0, 0), (1, 1), &[&["c"], &["f"], &["g", "h", "i"]]),
+            ];
+            for (from, to, left) in cases {
+                let t = hyou_no_bunsho(&[&["a", "b", "c"], &["d", "e", "f"], &["g", "h", "i"]]);
+                bunsho(this, vec![dan("Head"), typeset::Block::Table(t), dan("Tail")]);
+                this.hirosa = Some((Ten { cell: Some((0, from.0, from.1)), byte: 0 }, Ten { cell: Some((0, to.0, to.1)), byte: 1 }));
+                this.hirosa_torisaru();
+                assert_eq!(grid(this), left, "{from:?} to {to:?}");
+                assert_eq!(this.doc.body_text(), "Head\nTail");
+                // the empty grid columns are saved as w:gridAfter and read back
+                let mut bytes = std::io::Cursor::new(Vec::new());
+                ooxml::write(&this.doc, &mut bytes).unwrap();
+                bytes.set_position(0);
+                let back = ooxml::read(bytes).unwrap().0;
+                let texts: Vec<Vec<String>> = back.tables().flat_map(|t| t.rows.iter())
+                    .map(|r| r.iter().filter(|c| c.row_pad.is_none()).map(crate::util::cell_text).collect())
+                    .collect();
+                assert_eq!(texts, left, "after a save: {from:?} to {to:?}");
+                this.undo_step();
+                assert_eq!(grid(this), vec![vec!["a", "b", "c"], vec!["d", "e", "f"], vec!["g", "h", "i"]]);
+            }
+        });
+    }
+
+    /// Typing over a block of cells replaces the first cell's content only
+    /// (Euro-Office); the text does not go to the start of the body
+    #[gpui::test]
+    fn typing_over_a_block_of_cells_replaces_the_first_cell(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            bunsho(this, vec![dan("Head"), typeset::Block::Table(hyou_no_bunsho(&[&["a1", "b1"], &["a2", "b2"]])), dan("Tail")]);
+            this.hirosa = Some((Ten { cell: Some((0, 0, 0)), byte: 1 }, Ten { cell: Some((0, 1, 1)), byte: 1 }));
+            this.hirosa_kaeru();
+            this.editor().insert("Z");
+            this.on_edited();
+            this.flush_target();
+            let t = this.doc.tables().next().unwrap();
+            let texts: Vec<Vec<String>> = t.rows.iter().map(|r| r.iter().map(crate::util::cell_text).collect()).collect();
+            assert_eq!(texts, vec![vec!["Z", "b1"], vec!["a2", "b2"]]);
+            assert_eq!(this.doc.body_text(), "Head\nTail");
         });
     }
 

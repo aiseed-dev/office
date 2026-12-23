@@ -179,6 +179,19 @@ impl Table {
         }
     }
 
+    /// `n` cells from cell `at` on were removed from row `row`
+    pub fn marks_cells_removed(&mut self, row: usize, at: usize, n: usize) {
+        self.revs_cells_removed(row, at, n);
+        self.marks.retain(|m| !matches!(m.at, TableAt::Cell(r, c) if r == row && c >= at && c < at + n));
+        for m in &mut self.marks {
+            if let TableAt::Cell(r, c) = &mut m.at {
+                if *r == row && *c >= at + n {
+                    *c -= n;
+                }
+            }
+        }
+    }
+
     /// Cell `at` was removed from every row
     pub fn marks_col_removed(&mut self, at: usize) {
         // The tracked changes of the table move with the rows and cells

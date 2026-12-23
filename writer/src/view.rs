@@ -2435,7 +2435,7 @@ impl Writer {
                 }
                 let utsu = !mods && (k.key_char.as_deref().is_some_and(|c| !c.is_empty()) || k.key == "enter");
                 if utsu {
-                    this.hirosa_kesu();
+                    this.hirosa_kaeru();
                 } else {
                     this.hirosa = None;
                 }

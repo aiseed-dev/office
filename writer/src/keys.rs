@@ -894,7 +894,7 @@ impl Writer {
         }
         // A selection across the body and a table goes as a whole (Word's way)
         if self.hirosa.is_some() {
-            self.hirosa_kesu();
+            self.hirosa_torisaru();
             cx.notify();
             return;
         }
@@ -2041,7 +2041,7 @@ impl Writer {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
             self.remember_copied();
             self.acted = false;
-            self.hirosa_kesu();
+            self.hirosa_torisaru();
             self.status = ui::t!("cut_selection").into();
             cx.notify();
             return;
@@ -3497,12 +3497,50 @@ impl Writer {
         out.join("\n")
     }
 
-    /// **Delete what a selection across texts takes**, the way Word does:
-    /// the rows go from their tables (the whole table when every row goes),
-    /// a block of cells inside one table is emptied, and the body text in it
-    /// is taken out. The caret stands where the selection began in the body.
-    /// One step of Undo brings it all back
+    /// **The Delete key on a selection across texts**, as Euro-Office does it:
+    /// a block of cells inside one table is emptied, whatever its shape; rows
+    /// that the selection reaches from outside the table go (the whole table
+    /// when every row goes), and the body text in it is taken out. The
+    /// paragraph before a table that goes and the one after it stay two
+    /// paragraphs. One step of Undo brings it all back
     pub(crate) fn hirosa_kesu(&mut self) {
+        self.hirosa_delete(false, false);
+    }
+
+    /// **BackSpace and Cut on a selection across texts**: as Delete, but a
+    /// block of cells is removed from its table: whole rows, whole columns,
+    /// the whole table, or single cells with the rest of the row moved left
+    /// (Euro-Office, 2026-12-23)
+    pub(crate) fn hirosa_torisaru(&mut self) {
+        self.hirosa_delete(true, false);
+    }
+
+    /// **Typing over a selection across texts**: over a block of cells the
+    /// first cell's content is replaced and the other cells stay; elsewhere
+    /// the selection is deleted and the text on both sides of a table that
+    /// went becomes one paragraph (Euro-Office, 2026-12-23)
+    pub(crate) fn hirosa_kaeru(&mut self) {
+        let Some(h) = self.hani() else { return };
+        match h.cells {
+            Some((t, r, _, c, _)) if h.rows.is_empty() && h.body.is_empty() => {
+                if crate::exttable::is_external(&self.doc, t) {
+                    self.say_table_read_only(t);
+                    return;
+                }
+                self.flush_target();
+                self.hirosa = None;
+                self.oshita = None;
+                self.retarget_fresh(Target::Cell { table: t, row: r, col: c });
+                let end = self.ed.text().len();
+                self.ed.move_to(0, false);
+                self.ed.move_to(end, true);
+                self.relayout_keep();
+            }
+            _ => self.hirosa_delete(false, true),
+        }
+    }
+
+    fn hirosa_delete(&mut self, remove_cells: bool, join: bool) {
         let Some(h) = self.hani() else { return };
         // A table that is read from a file is not edited: nothing of the selection goes
         let touched = h.cells.iter().map(|c| c.0).chain(h.rows.iter().map(|r| r.0)).find(|&t| crate::exttable::is_external(&self.doc, t));
@@ -3512,21 +3550,54 @@ impl Writer {
         }
         self.checkpoint(false);
         self.flush_target();
-        // a block of cells: empty them
+        // Where the tables that may go sit in the body text, before anything goes
+        let tables_at: Vec<usize> = {
+            let mut at = 0usize;
+            let mut out = Vec::new();
+            for b in &self.doc.blocks {
+                match b {
+                    typeset::Block::Para(p) => at += p.text_len() + 1,
+                    typeset::Block::Table(_) => out.push(at),
+                }
+            }
+            out
+        };
+        let mut whole_rows = h.rows.clone();
+        let mut kesu_hyou: Vec<usize> = Vec::new();
+        // the cell the caret goes to when the selection was inside one table
+        let mut caret_cell = None;
         if let Some((t, r0, r1, c0, c1)) = h.cells {
-            if let Some(tb) = self.table_mut(t) {
-                for r in r0..=r1 {
-                    for c in c0..=c1 {
-                        if let Some(cell) = tb.rows.get_mut(r).and_then(|row| row.get_mut(c)) {
-                            set_cell_text(cell, "");
+            caret_cell = Some((t, r0, c0));
+            let (full_w, full_h) = match self.doc.tables().nth(t) {
+                Some(tb) => (
+                    c0 == 0 && (r0..=r1).all(|r| tb.rows.get(r).is_some_and(|row| c1 + 1 >= row.len())),
+                    r0 == 0 && r1 + 1 >= tb.rows.len(),
+                ),
+                None => (false, false),
+            };
+            if !remove_cells {
+                if let Some(tb) = self.table_mut(t) {
+                    for r in r0..=r1 {
+                        for c in c0..=c1 {
+                            if let Some(cell) = tb.rows.get_mut(r).and_then(|row| row.get_mut(c)) {
+                                set_cell_text(cell, "");
+                            }
                         }
                     }
+                }
+            } else if full_w {
+                // whole rows (the table when they are all of them)
+                whole_rows.push((t, r0, r1));
+            } else if let Some(tb) = self.table_mut(t) {
+                if full_h {
+                    remove_columns(tb, c0, c1);
+                } else {
+                    remove_block(tb, r0, r1, c0, c1);
                 }
             }
         }
         // rows, from the last table back, so the table numbers stay right
-        let mut kesu_hyou: Vec<usize> = Vec::new();
-        for &(t, r0, r1) in h.rows.iter().rev() {
+                for &(t, r0, r1) in whole_rows.iter().rev() {
             let zenbu = self.doc.tables().nth(t).map(|tb| tb.rows.len()).unwrap_or(0);
             if r0 == 0 && r1 + 1 >= zenbu {
                 kesu_hyou.push(t);
@@ -3561,6 +3632,7 @@ impl Writer {
                 }
             }
         }
+        let gone = kesu_hyou.clone();
         for t in kesu_hyou {
             if let Some(bi) = self
                 .doc
@@ -3575,16 +3647,114 @@ impl Writer {
             }
         }
         // the body text; a table left between its ends stays (`splice_text`)
-        if h.body.start < h.body.end {
-            self.doc.splice_text(h.body.start, h.body.end, "");
+        let (a, mut b) = (h.body.start, h.body.end);
+        if a < b {
+            // The tables that went from between the two ends of the text
+            let between: Vec<usize> = gone.iter().filter_map(|&t| tables_at.get(t).copied()).filter(|&p| a < p && p <= b).collect();
+            match (between.iter().min(), between.iter().max()) {
+                (Some(&first), Some(&last)) if !join => {
+                    let text = self.doc.body_text();
+                    // A paragraph selected to its end goes with its mark
+                    if b >= last && text[b..].starts_with('\n') {
+                        b += 1;
+                    }
+                    if b > last {
+                        self.doc.splice_text(last, b, "");
+                    }
+                    if last > first {
+                        self.doc.splice_text(first, last, "");
+                    }
+                    let from_start = a == 0 || text[..a].ends_with('\n');
+                    let to = if from_start { first } else { first - 1 };
+                    if to > a {
+                        self.doc.splice_text(a, to, "");
+                    }
+                }
+                _ => self.doc.splice_text(a, b, ""),
+            }
         }
         self.hirosa = None;
         self.oshita = None;
-        self.retarget_fresh(Target::Body);
-        let at = h.body.start.min(self.ed.text().len());
-        self.ed.move_to(at, false);
+        match caret_cell {
+            Some((t, r, c)) if h.rows.is_empty() && h.body.is_empty() && !gone.contains(&t) => {
+                let (r, c) = match self.doc.tables().nth(t) {
+                    Some(tb) => {
+                        let r = r.min(tb.rows.len().saturating_sub(1));
+                        let n = tb.rows.get(r).map_or(1, |row| row.iter().filter(|x| x.row_pad.is_none()).count());
+                        (r, c.min(n.saturating_sub(1)))
+                    }
+                    None => (0, 0),
+                };
+                self.retarget_fresh(Target::Cell { table: t, row: r, col: c });
+                self.ed.move_to(0, false);
+            }
+            _ => {
+                self.retarget_fresh(Target::Body);
+                // A table that went and held the whole selection: the caret stands where it was
+                let at = match caret_cell {
+                    Some((t, _, _)) if h.body.is_empty() && h.rows.is_empty() => tables_at.get(t).copied().unwrap_or(0),
+                    _ => h.body.start,
+                };
+                self.ed.move_to(at.min(self.ed.text().len()), false);
+            }
+        }
         self.dirty = true;
         self.relayout_keep();
+    }
+}
+
+/// Removes the columns `c0..=c1` of a table
+fn remove_columns(tb: &mut typeset::Table, c0: usize, c1: usize) {
+    for c in (c0..=c1).rev() {
+        for row in &mut tb.rows {
+            if c < row.len() {
+                row.remove(c);
+            }
+        }
+        tb.marks_col_removed(c);
+        if c < tb.col_mm.len() {
+            tb.col_mm.remove(c);
+        }
+    }
+}
+
+/// Removes a block of cells and moves the rest of each row left. The grid
+/// keeps its columns: the row ends with as many empty grid columns
+/// (`w:gridAfter`, ECMA-376 17.4.14), which is what Euro-Office writes
+fn remove_block(tb: &mut typeset::Table, r0: usize, r1: usize, c0: usize, c1: usize) {
+    // A vertical merge that began in a cell going away starts in the row below
+    // (`w:vMerge`, ECMA-376 17.4.85)
+    if let Some(below) = tb.rows.get_mut(r1 + 1) {
+        for cell in below.iter_mut().take(c1 + 1).skip(c0) {
+            if cell.v_merge == typeset::VMerge::Continue {
+                cell.v_merge = typeset::VMerge::Start;
+            }
+        }
+    }
+    for r in r0..=r1 {
+        let Some(row) = tb.rows.get_mut(r) else { continue };
+        let end = (c1 + 1).min(row.len());
+        if c0 >= end {
+            continue;
+        }
+        let span: usize = row.drain(c0..end).map(|c| c.span()).sum();
+        let span = span.min(u8::MAX as usize) as u8;
+        match row.last_mut() {
+            Some(last) if last.row_pad.is_some_and(|p| p.after) => last.col_span = (last.span() as u8).saturating_add(span),
+            _ => row.push(typeset::Cellbox {
+                col_span: span,
+                borders: typeset::CellBorders {
+                    top: Some(false),
+                    left: Some(false),
+                    bottom: Some(false),
+                    right: Some(false),
+                    ..Default::default()
+                },
+                row_pad: Some(typeset::RowPad { after: true, w: None }),
+                ..Default::default()
+            }),
+        }
+        tb.marks_cells_removed(r, c0, end - c0);
     }
 }
 
