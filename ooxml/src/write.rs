@@ -2634,9 +2634,16 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         for d in &p.rev.deleted {
             in_marks.push((d.off.min(text_len), 2, Mk::Del(d)));
         }
-        // A drawing of an image in the line stands where the image stands in the text; the other
-        // drawings are written first (the place of a floating one is the paragraph)
-        let draw_at = p.anchor_offsets();
+        // A drawing of an image in the line stands where the image stands in the text. A floating
+        // one stands where the paragraph remembers it (`anchor_offs`): its position can be given
+        // relative to that character (`relativeFrom="character"`, ECMA-376 20.4.3.4), and a
+        // paragraph written anew must not move it. The rest are written first
+        let mut draw_at = p.anchor_offsets();
+        for (a, at) in p.anchors.iter().zip(&mut draw_at) {
+            if at.is_none() {
+                *at = p.anchor_offs.get(a).copied().filter(|off| *off > 0);
+            }
+        }
         for (a, at) in p.anchors.iter().zip(&draw_at) {
             if let Some(off) = at {
                 in_marks.push(((*off).min(text_len), 4, Mk::Draw(a)));
@@ -2724,8 +2731,8 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             }
         }
         // 読めなかった要素(画像など)を原文のまま返す。
-        // (A picture in the line is written where it stands in the text: the marks below. The
-        // place of any other drawing in the paragraph is lost, and it comes back first)
+        // (A drawing with a place in the text is written there: the marks below. One with no
+        // place comes first)
         for (a, at) in p.anchors.iter().zip(&draw_at) {
             if at.is_some() {
                 continue;
@@ -5454,4 +5461,25 @@ fn drop_override(ct: &str, part_name: &str) -> String {
     let Some(i) = ct[..k].rfind("<Override") else { return ct.to_string() };
     let Some(j) = ct[k..].find("/>").map(|j| k + j + 2) else { return ct.to_string() };
     format!("{}{}", &ct[..i], &ct[j..])
+}
+
+#[cfg(test)]
+mod floating_place_tests {
+    use super::*;
+
+    /// A paragraph written anew keeps a floating drawing at its place in the text
+    #[test]
+    fn a_floating_drawing_is_written_where_it_stands() {
+        let anchor = "<w:r><w:drawing><wp:anchor/></w:drawing></w:r>".to_string();
+        let p = typeset::Paragraph {
+            runs: vec![typeset::Run { text: "before after".into(), size_pt: None, font: None, fmt: Default::default() }],
+            anchor_offs: [(anchor.clone(), 7)].into_iter().collect(),
+            anchors: vec![anchor],
+            ..Default::default()
+        };
+        let d = typeset::Document { blocks: vec![typeset::Block::Para(p)], ..Default::default() };
+        let x = write_document_xml(&d);
+        let at = x.find("<w:drawing>").unwrap();
+        assert!(x[..at].contains(">before <") && x[at..].contains(">after<"), "{x}");
+    }
 }
