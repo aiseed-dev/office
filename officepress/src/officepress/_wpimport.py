@@ -25,7 +25,7 @@ from urllib.parse import unquote, urlsplit
 from . import _wpbody
 from . import _wxr
 from . import site as _site
-from ._siteops import IMAGE_TYPES, SiteError, _commit_env, _fm_text, _git, _link_text, _Result, _site_folder, _slug
+from ._siteops import IMAGE_TYPES, SiteError, _commit_env, _fm_list, _fm_text, _git, _link_text, _Result, _site_folder, _slug
 
 __all__ = ["ImportReport", "import_wxr", "SiteError"]
 
@@ -234,9 +234,9 @@ class _Importer:
             return []
         f = []
         if cats:
-            f.append(("category", "[" + ", ".join(cats) + "]"))
+            f.append(("category", _fm_list(cats)))
         if tags:
-            f.append(("tags", "[" + ", ".join(tags) + "]"))
+            f.append(("tags", _fm_list(tags)))
         return f
 
     def _terms_report(self):
@@ -251,7 +251,7 @@ class _Importer:
                 parent = by_slug.get(c["parent"], {}).get("name", c["parent"])
                 rep.note("category", c["name"], f"its parent '{parent}' is not kept: the categories of the site have no levels")
             if c["description"]:
-                rep.note("category", c["name"], "its description is not kept: the site has no place for it")
+                rep.note("category", c["name"], "its description was not written; write it in the table [カテゴリー] of サイト.toml")
             if c["slug"] not in self.used_cats:
                 rep.note("category", c["name"], "no imported post uses it, and a category exists only through the posts that name it")
         for t in w.tags:
@@ -261,8 +261,6 @@ class _Importer:
                 rep.note("tag", t["name"], "no imported post uses it, and a tag exists only through the posts that name it")
         if self.skipped_default:
             rep.note("category", "uncategorized", f"the default category was not written ({self.skipped_default} posts); a post without a category only stays out of the category pages")
-        if self.used_tags:
-            rep.note("tag", f"{len(self.used_tags)} tags", "the tags are in the front matter (tags: [...]); the build makes no tag pages yet")
         for dom, names in sorted(self.other_tax.items()):
             rep.note("taxonomy", dom, "this taxonomy is not imported: " + ", ".join(sorted(names)))
         if self.formats:

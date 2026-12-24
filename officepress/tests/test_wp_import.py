@@ -337,8 +337,8 @@ check("category:" not in read(os.path.join(t.folder, t.articles[1])), "no terms,
 kinds = {(x["kind"], x["item"]) for x in t.reported}
 check(("category", "お知らせ") in kinds and ("taxonomy", "product_cat") in kinds and ("taxonomy", "post_format") in kinds, kinds)
 check(any(x["kind"] == "category" and "comma" in x["reason"] for x in t.reported), "a changed name is reported")
-check(any(x["kind"] == "tag" and "no tag pages" in x["reason"] for x in t.reported), "tags are reported as not shown")
 bt = site.build(t.folder)
+check(bt.tags and any(c.startswith("tag/") for c in bt.built), (bt.tags, bt.built))          # tag pages are made
 check(any(c.startswith("category/") for c in bt.built), bt.built)          # the category page of お知らせ is made
 t = run_xml(xml(item(1, "Page", "x", type="page", extra=terms)), "c2")
 check("category" not in read(os.path.join(t.folder, t.pages[0])) and any(x["kind"] == "terms" for x in t.reported), "a page has no terms")

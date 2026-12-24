@@ -24,8 +24,10 @@ import os
 import posixpath
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from urllib.parse import quote, unquote, urlsplit
@@ -70,9 +72,23 @@ _KEYS = {
     "公開フォルダー": ("target_folder", "", str),
     "Cloudflareのプロジェクト": ("cloudflare_project", "", str),
     "記事のフォルダー": ("article_folder", "記事", str),
+    "フィードの記事数": ("feed_count", 10, int),
+    "フィードは抜粋だけ": ("feed_excerpt", False, bool),
+    "日付の書式": ("date_format", "%Y-%m-%d", str),
+    "検索エンジンに載せる": ("search_engines", True, bool),
+    # comments (WordPress's discussion settings, with its defaults)
+    "コメント": ("comment_default", "open", str),
+    "名前とメールを必須": ("require_name_email", True, bool),
+    "コメントは全部承認する": ("moderate_all", False, bool),
+    "前に承認した人は承認": ("previously_approved", True, bool),
+    "コメントのリンクの上限": ("max_links", 2, int),
+    "保留の語": ("moderation_words", (), list),
+    "禁止の語": ("disallowed_words", (), list),
+    "コメントを閉じる日数": ("close_days", 0, int),
+    "返信の深さ": ("reply_depth", 5, int),
 }
 _ALIASES = {en: ja for ja, (en, _d, _t) in _KEYS.items()}
-_ALIASES.update({"menu": "メニュー"})
+_ALIASES.update({"menu": "メニュー", "categories": "カテゴリー", "menu2": "メニュー2"})
 
 
 @dataclass
@@ -93,6 +109,23 @@ class Settings:
     target_folder: str = ""
     cloudflare_project: str = ""
     article_folder: str = "記事"
+    feed_count: int = 10
+    feed_excerpt: bool = False
+    date_format: str = "%Y-%m-%d"    # how a date is shown on the pages
+    search_engines: bool = True
+    comment_default: str = "open"
+    require_name_email: bool = True
+    moderate_all: bool = False
+    previously_approved: bool = True
+    max_links: int = 2
+    moderation_words: list = field(default_factory=list)
+    disallowed_words: list = field(default_factory=list)
+    close_days: int = 0
+    reply_depth: int = 5
+    submenus: dict = field(default_factory=dict)   # label of an entry of the menu -> [(label, link)]
+    menu2: list = field(default_factory=list)      # a second menu ({メニュー2})
+    # name of a category -> its description (the table [カテゴリー])
+    category_notes: dict = field(default_factory=dict)
     # (label, link) in order. None: the default menu is made from the pages.
     menu: list | None = None
     problems: list = field(default_factory=list)
@@ -104,7 +137,11 @@ def _mini_toml(text: str) -> dict:
     only ASCII keys, so it is not used)."""
     out: dict = {}
     cur = out
-    for n, raw in enumerate(text.splitlines(), 1):
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        raw, n = lines[i], i + 1
+        i += 1
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -115,7 +152,23 @@ def _mini_toml(text: str) -> dict:
             raise ValueError(f"line {n}: not a setting: {raw}")
         k, v = line.split("=", 1)
         k, v = k.strip().strip('"'), v.strip()
-        if v[:1] in "\"'":
+        if v.startswith('"""'):
+            rest = v[3:]
+            body = []
+            while '"""' not in rest:
+                body.append(rest)
+                if i >= len(lines):
+                    raise ValueError(f"line {n}: the text is not closed")
+                rest, i = lines[i], i + 1
+            body.append(rest[:rest.index('"""')])
+            cur[k] = "\n".join(body).strip("\n")
+        elif v.startswith("["):
+            while not _strip_comment(v).rstrip().endswith("]"):
+                if i >= len(lines):
+                    raise ValueError(f"line {n}: the list is not closed")
+                v, i = _strip_comment(v) + " " + lines[i].strip(), i + 1
+            cur[k] = [_unquote_yaml(x) for x in _split_list(_strip_comment(v).strip()[1:-1])]
+        elif v[:1] in "\"'":
             q = v[0]
             end = v.find(q, 1)
             if end < 0:
@@ -158,20 +211,52 @@ def load_settings(folder: str) -> Settings:
         return s
     for key, value in raw.items():
         ja = _ALIASES.get(key, key)
+        # [メニュー.<label>]: the entries under one entry of the menu (one level)
+        head, dot, under = key.partition(".")
+        if dot and _ALIASES.get(head, head) == "メニュー" and isinstance(value, dict):
+            s.submenus[under.strip().strip('"')] = [(str(k), str(v)) for k, v in value.items()]
+            continue
+        if ja == "メニュー2":
+            if isinstance(value, dict):
+                s.menu2 = [(str(k), str(v)) for k, v in value.items()]
+            else:
+                s.problems.append(f"{os.path.basename(path)}: メニュー2 must be a table")
+            continue
         if ja == "メニュー":
             if isinstance(value, dict):
                 s.menu = [(str(k), str(v)) for k, v in value.items()]
             else:
                 s.problems.append(f"{os.path.basename(path)}: メニュー must be a table")
             continue
+        if ja == "カテゴリー":
+            if isinstance(value, dict):
+                s.category_notes = {str(k): str(v) for k, v in value.items()}
+            else:
+                s.problems.append(f"{os.path.basename(path)}: カテゴリー must be a table")
+            continue
         if ja not in _KEYS:
             s.problems.append(f"{os.path.basename(path)}: unknown key {key}")
             continue
         attr, _default, typ = _KEYS[ja]
         try:
+            if typ is bool and not isinstance(value, bool):
+                if str(value).strip().lower() not in ("true", "false", "yes", "no", "はい", "いいえ", "1", "0"):
+                    raise ValueError(value)
+                value = _truthy(value)
+            if typ is list:           # one word a line, or ["a", "b"]
+                value = [str(v).strip() for v in (value if isinstance(value, list) else str(value).split("\n"))
+                         if str(v).strip()]
             setattr(s, attr, typ(value))
         except (TypeError, ValueError):
             s.problems.append(f"{os.path.basename(path)}: {key} has a wrong value")
+    if "%" not in s.date_format:
+        s.problems.append(f"{os.path.basename(path)}: 日付の書式 has a wrong value")
+        s.date_format = "%Y-%m-%d"
+    if s.submenus:
+        labels = {label for label, _link in s.menu or []}
+        for label in s.submenus:
+            if label not in labels:
+                s.problems.append(f"{os.path.basename(path)}: メニュー.{label}: the menu has no entry '{label}'")
     s.url = s.url.strip()
     if s.url and not s.url.endswith("/"):
         s.url += "/"
@@ -188,7 +273,10 @@ class Page:
     title: str = ""
     date: _dt.datetime | None = None
     categories: list = field(default_factory=list)
+    tags: list = field(default_factory=list)
+    author: str = ""
     draft: bool = False
+    order: int = 0            # the place of a fixed page in the default menu
     scheduled: bool = False   # not a draft, but dated after the time of the build (`is_scheduled`)
     body: str = ""            # HTML of the body (title heading included)
     excerpt: str = ""         # the first paragraph, as plain text
@@ -247,6 +335,9 @@ def is_scheduled(date, now_local: _dt.datetime) -> bool:
     return date is not None and (date - now_local).total_seconds() >= SCHEDULE_SECONDS
 
 
+_TAG_NAMES = ("tags", "tag", "タグ")
+
+
 def _as_list(value) -> list:
     if value is None:
         return []
@@ -254,19 +345,40 @@ def _as_list(value) -> list:
         items = [str(v) for v in value]
     else:
         items = re.split(r"[,、]", str(value))
-    return [i.strip() for i in items if i.strip()]
+    return list(dict.fromkeys(i.strip() for i in items if i.strip()))
 
 
 def _truthy(value) -> bool:
     return str(value).strip().lower() in ("true", "yes", "1", "on", "はい", "真")
 
 
+def _strip_comment(v: str) -> str:
+    """Removes a comment (`# ...`, with a blank after the mark) outside quotes. `#1` is kept:
+    people write it in a title or a tag."""
+    quote_ch = ""
+    for i, c in enumerate(v):
+        if quote_ch:
+            if c == quote_ch:
+                quote_ch = ""
+        elif c in "\"'" and (i == 0 or v[:i].rstrip()[-1:] in ("", "[", ",", ":", "-")):
+            quote_ch = c
+        elif c == "#" and (i == 0 or v[i - 1] in " \t") and v[i + 1:i + 2] in ("", " ", "\t"):
+            return v[:i]
+    return v
+
+
+def _split_list(v: str) -> list:
+    """The items of `a, "b, c", d`."""
+    items = re.findall(r"""\s*("[^"]*"|'[^']*'|[^,]+)\s*(?:,|$)""", v)
+    return [i.strip() for i in items if i.strip()]
+
+
 def _unquote_yaml(v: str):
-    v = v.strip()
+    v = _strip_comment(v.strip()).strip()
     if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
         return v[1:-1]
     if v.startswith("[") and v.endswith("]"):
-        return [_unquote_yaml(x) for x in v[1:-1].split(",") if x.strip()]
+        return [_unquote_yaml(x) for x in _split_list(v[1:-1])]
     return v
 
 
@@ -283,10 +395,21 @@ def _front_matter(text: str) -> tuple[dict, str]:
         return {}, text
     meta: dict = {}
     key = None
-    for line in lines[1:end]:
+    head = lines[1:end]
+    i = 0
+    while i < len(head):
+        line = head[i].rstrip("\r")
+        i += 1
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        m = re.match(r"^\s+-\s+(.*)$", line)
+        # a list in brackets may run over several lines
+        if re.match(r"^[^:\s][^:]*:\s*\[", line):
+            # (only up to the next key: an unclosed bracket must not take the rest of the block)
+            while i < len(head) and not _strip_comment(line).rstrip().endswith("]") \
+                    and not re.match(r"^[^\s\]][^:\[\]]*:(\s|$)", head[i]):
+                line = _strip_comment(line).rstrip() + " " + _strip_comment(head[i].strip())
+                i += 1
+        m = re.match(r"^\s*-\s+(.*)$", line)          # indented or not: both are YAML
         if m and key is not None:
             if not isinstance(meta.get(key), list):
                 meta[key] = []
@@ -294,7 +417,7 @@ def _front_matter(text: str) -> tuple[dict, str]:
             continue
         m = re.match(r"^([^:\s][^:]*):\s*(.*)$", line)
         if m:
-            key = m.group(1).strip()
+            key = m.group(1).strip().strip("\"'")
             meta[key] = _unquote_yaml(m.group(2)) if m.group(2).strip() else ""
     return meta, "\n".join(lines[end + 1:])
 
@@ -367,7 +490,16 @@ def _apply_meta(page: Page, meta: dict, problems: list):
         if page.date is None:
             problems.append(f"{page.rel}: the date '{d}' cannot be read, so the page is a fixed page")
     page.categories = _as_list(_meta_value(meta, "category", "categories", "カテゴリー", "カテゴリ", "分類"))
+    page.tags = _as_list(_meta_value(meta, *_TAG_NAMES))
+    author = _meta_value(meta, "author", "著者")
+    page.author = ", ".join(_as_list(author)) if isinstance(author, list) else str(author or "").strip()
     page.draft = _truthy(_meta_value(meta, "draft", "下書き") or "")
+    order = _meta_value(meta, "order", "順番")
+    if order not in (None, ""):
+        try:
+            page.order = int(str(order).strip())
+        except ValueError:
+            problems.append(f"{page.rel}: order '{order}' is not a number")
 
 
 def _body_of(doc_html: str) -> str:
@@ -384,12 +516,14 @@ def _excerpt_of(body: str) -> str:
     return ""
 
 
-def _walk(folder: str, out_abs: str):
-    """The source files under the folder, sorted: (relative path with "/")."""
+def _walk(folder: str, *outputs: str):
+    """The source files under the folder, sorted: (relative path with "/"). The output folders
+    and every folder a build wrote (it holds `.site-files`) are not sources."""
     found = []
     for root, dirs, files in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS
-                         and os.path.abspath(os.path.join(root, d)) != out_abs)
+                         and os.path.abspath(os.path.join(root, d)) not in outputs
+                         and not os.path.isfile(os.path.join(root, d, MANIFEST)))
         for name in sorted(files):
             if name.startswith("."):
                 continue
@@ -452,6 +586,29 @@ class _Stage:
             elif os.path.basename(src) == "書式":     # the pages need it to have their look
                 shutil.copytree(src, dst)
 
+    def plain_head(self, rel: str, text: str):
+        """Gives the engine a copy of a Markdown page whose front matter it can read: it does not
+        take comments or quoted keys (the whole block would show on the page). The source is
+        untouched: the link in the stage is replaced by a file."""
+        lines = text.split("\n")
+        if not lines or lines[0].lstrip("\ufeff").rstrip() != "---":
+            return
+        end = next((i for i in range(1, len(lines)) if lines[i].rstrip() in ("---", "...")), None)
+        if end is None:
+            return
+        head = []
+        for line in lines[1:end]:
+            new = _strip_comment(line.rstrip("\r")).rstrip()
+            new = re.sub(r"""^(["'])([^"':]+)\1(\s*:)""", r"\2\3", new)
+            if new or not line.strip():
+                head.append(new)
+        if head == [line.rstrip() for line in lines[1:end]]:
+            return
+        path = self.path_of(rel)
+        os.unlink(path)
+        with open(path, "wb") as f:
+            f.write("\n".join([lines[0].rstrip(), *head, *lines[end:]]).encode("utf-8"))
+
     def to_html(self, rel: str) -> tuple[str, list]:
         """Opens the page with the engine and writes it as the Web format. Returns the
         HTML document and the files the engine wrote beside it (path, bytes)."""
@@ -491,7 +648,8 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
     pages = []
     try:
         settings_name = os.path.basename(settings_path(folder) or "")
-        for rel in _walk(folder, out_abs):
+        # the usual output folder too: a build into another folder must not read it
+        for rel in _walk(folder, out_abs, os.path.abspath(os.path.join(folder, settings.output))):
             suffix = posixpath.splitext(rel)[1].lower()
             if suffix not in PAGE_SUFFIXES or rel == settings_name:
                 continue
@@ -517,6 +675,8 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                     if page.draft or page.scheduled:
                         pages.append(page)
                         continue
+                    if kind == "md":
+                        stage.plain_head(rel, text)
                     doc_html, extra = stage.to_html(rel)
                     head = _HeadReader()
                     head.feed(doc_html)
@@ -558,6 +718,7 @@ class Report:
     articles: int = 0
     fixed_pages: int = 0
     categories: list = field(default_factory=list)
+    tags: list = field(default_factory=list)
     skipped_drafts: list = field(default_factory=list)
     scheduled: list = field(default_factory=list)   # articles that wait for their date, by date
     next_scheduled: str = ""                        # the nearest of those dates, "YYYY-MM-DD HH:MM:SS" ("" if none)
@@ -567,19 +728,23 @@ class Report:
     removed: list = field(default_factory=list)    # files of an earlier build that are gone now
     warnings: list = field(default_factory=list)
     unknown_marks: list = field(default_factory=list)  # "template: {name}" left as written
+    redirects: list = field(default_factory=list)   # (old address, new address) of renamed pages
+    no_alt: list = field(default_factory=list)      # (page, picture) without words for the picture
 
     def __str__(self) -> str:
         lines = [
             f"{self.folder} -> {self.out}",
             f"  pages {len(self.built)} (articles {self.articles}, fixed pages {self.fixed_pages}), "
-            f"categories {len(self.categories)}, files copied {len(self.copied)}",
+            f"categories {len(self.categories)}, tags {len(self.tags)}, files copied {len(self.copied)}",
         ]
         for label, items in (("draft skipped", self.skipped_drafts), ("scheduled", self.scheduled),
                              ("no title", self.untitled),
                              ("removed", self.removed), ("warning", self.warnings),
-                             ("unknown mark", self.unknown_marks)):
+                             ("unknown mark", self.unknown_marks),
+                             ("redirect", [f"{a} -> {b}" for a, b in self.redirects])):
             lines += [f"  {label}: {i}" for i in items]
         lines += [f"  broken link: {p} -> {l}" for p, l in self.broken_links]
+        lines += [f"  picture without words: {p} -> {l}" for p, l in self.no_alt]
         return "\n".join(lines)
 
 
@@ -587,9 +752,9 @@ class Report:
 
 
 _TEXT = {
-    "ja": {"home": "ホーム", "archive": "記事一覧", "categories": "カテゴリー", "latest": "新着記事",
+    "ja": {"home": "ホーム", "archive": "記事一覧", "categories": "カテゴリー", "tags": "タグ", "tag": "タグ: {}", "comments": "コメント", "latest": "新着記事",
            "more": "すべての記事", "category": "カテゴリー: {}", "articles": "{} 件", "powered": ""},
-    "en": {"home": "Home", "archive": "Archive", "categories": "Categories", "latest": "Latest articles",
+    "en": {"home": "Home", "archive": "Archive", "categories": "Categories", "tags": "Tags", "tag": "Tag: {}", "comments": "Comments", "latest": "Latest articles",
            "more": "All articles", "category": "Category: {}", "articles": "{}", "powered": ""},
 }
 
@@ -601,8 +766,15 @@ SITE_CSS = """
 .site-text { color: #57606a; margin-top: .2em }
 .site-nav { margin-top: .6em }
 .site-nav a { margin-right: 1.2em }
+.menu-item { display: inline-block; vertical-align: top; margin-right: 1.2em }
+.sub-menu { display: block; font-size: .9em }
+.sub-menu a { margin-right: .8em }
+.site-nav2 a { margin-right: 1.2em }
+.comment-list ol, .comment-list { padding-left: 1.2em }
+.comment-meta { color: #57606a; font-size: .9em }
 .post-meta { color: #57606a; font-size: .9em }
 .post-meta a { margin-left: .5em }
+.post-meta a.tag::before { content: "#" }
 .post-list { list-style: none; padding: 0 }
 .post-list li { margin-bottom: 1.2em }
 .post-list .post-title { font-size: 1.15em; font-weight: bold }
@@ -631,6 +803,26 @@ def _slug(name: str) -> str:
     return re.sub(r"[\\/:*?\"<>|\s]+", "-", name).strip("-") or "_"
 
 
+def term_slugs(names) -> dict:
+    """name -> file name of its page; names that would take the same file get -2, -3 ...
+    (upper and lower case count as the same: Windows)."""
+    out: dict = {}
+    taken: set = set()
+    for name in sorted(names):
+        base = _slug(name)
+        slug, n = base, 1
+        while slug.lower() in taken:
+            n += 1
+            slug = f"{base}-{n}"
+        taken.add(slug.lower())
+        out[name] = slug
+    return out
+
+
+def _same_term_key(name: str) -> str:
+    return unicodedata.normalize("NFKC", name).casefold().replace(" ", "")
+
+
 def _is_external(link: str) -> bool:
     """A link that leaves the site (or stays in the page). The engine writes a link to
     another file as `#name.adoc`; that one is not external."""
@@ -643,6 +835,9 @@ def _is_external(link: str) -> bool:
 
 
 # ---------------------------------------------------------------- design (templates)
+
+# Characters that XML cannot hold: one in an article would break the whole feed
+_XML_BAD = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 # A mark is `{name}` as in the form templates (`engine/src/fill.rs`): a name without white
 # space. `{{name}}` is read too. Names with `:` or `;` are CSS, not marks.
@@ -775,6 +970,8 @@ class _Builder:
         self.files: dict = {}          # path under the output -> bytes
         self.copies: dict = {}         # path under the output -> source path
         self.page_urls = {p.rel: p for p in pages}
+        self.renamed: dict = {}        # former source path of a renamed page -> its path now
+        self.never_public: set = set() # former paths the page only had as a draft
         self.articles = sorted((p for p in pages if p.is_article),
                                key=lambda p: (-p.date.timestamp(), p.rel))
         self.fixed = [p for p in pages if not p.is_article]
@@ -783,6 +980,12 @@ class _Builder:
             for c in p.categories:
                 cats.setdefault(c, []).append(p)
         self.cats = dict(sorted(cats.items()))
+        tags: dict = {}
+        for p in self.articles:
+            for c in p.tags:
+                tags.setdefault(c, []).append(p)
+        self.tags = dict(sorted(tags.items()))
+        self.cat_slugs, self.tag_slugs = term_slugs(self.cats), term_slugs(self.tags)
         self.css_files: dict = {}      # css text -> file name under the output
         self.design: dict = {}         # kind -> template text (the folder デザイン/)
         self.css_base = "style"
@@ -798,7 +1001,7 @@ class _Builder:
         if self.s.menu is not None:
             return list(self.s.menu)
         items = [(self.words["home"], "index.html"), (self.words["archive"], "archive.html")]
-        for p in self.fixed:
+        for p in sorted(self.fixed, key=lambda p: (p.order, p.title, p.rel)):
             if "/" not in p.rel and p.url != "index.html":
                 items.append((p.title, p.url))
         return items
@@ -810,12 +1013,25 @@ class _Builder:
         return self.css_files[css]
 
     def _article_item(self, p: Page, url: str) -> dict:
-        return {"題名": _esc(p.title), "リンク": _esc(_href(url, p.url)), "日付": p.date.strftime("%Y-%m-%d"),
-                "説明": _esc(p.excerpt), "カテゴリー": self._cat_links(p, url)}
+        return {"題名": _esc(p.title), "リンク": _esc(_href(url, p.url)), "日付": self._date(p.date),
+                "説明": _esc(p.excerpt), "カテゴリー": self._cat_links(p, url), "タグ": self._tag_links(p, url)}
+
+    def _date(self, d: _dt.datetime) -> str:
+        return _esc(d.strftime(self.s.date_format))
+
+    def _cat_url(self, name: str) -> str:
+        return f"category/{self.cat_slugs.get(name) or _slug(name)}.html"
+
+    def _tag_url(self, name: str) -> str:
+        return f"tag/{self.tag_slugs.get(name) or _slug(name)}.html"
 
     def _cat_links(self, p: Page, url: str) -> str:
-        return " ".join(f'<a href="{_esc(_href(url, "category/" + _slug(c) + ".html"))}">{_esc(c)}</a>'
-                        for c in p.categories)
+        return " ".join(f'<a href="{_esc(_href(url, self._cat_url(c)))}">{_esc(c)}</a>'
+                        for c in p.categories if c in self.cats)
+
+    def _tag_links(self, p: Page, url: str) -> str:
+        return " ".join(f'<a class="tag" href="{_esc(_href(url, self._tag_url(c)))}">{_esc(c)}</a>'
+                        for c in p.tags if c in self.tags)
 
     def design_render(self, url, kind, title, content, css, page, description, extra):
         """Fills the template of the design folder for this kind of page, or None."""
@@ -832,10 +1048,12 @@ class _Builder:
         scalars = {
             "サイトの題名": _esc(self.site_title()), "サイトの説明": _esc(self.s.description),
             "ヘッダー": _esc(self.s.header), "フッター": _esc(self.s.footer), "言語": _esc(self.s.language),
-            "メニュー": "\n".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for l, h in menu),
+            "メニュー": "\n".join(self._menu_entry(url, label, link) for label, link in self.menu()),
+            "メニュー2": "\n".join(self._anchor(url, label, link) for label, link in self.s.menu2),
             "題名": _esc(title), "窓の題名": _esc(full_title), "本文": content,
-            "日付": page.date.strftime("%Y-%m-%d") if page and page.is_article else "",
+            "日付": self._date(page.date) if page and page.is_article else "",
             "カテゴリー": self._cat_links(page, url) if page else "",
+            "タグ": self._tag_links(page, url) if page else "",
             "説明": _esc(description),
             "アドレス": _esc((base + quote(url, safe="/-_.~")) if base else _href(url, url)),
             "ルート": _esc(posixpath.relpath(".", posixpath.dirname(url) or ".") + "/"
@@ -845,9 +1063,9 @@ class _Builder:
         scalars.update(extra.get("scalars", {}))
         latest = self.articles[: max(self.s.front_count, 0)]
         groups = {
-            "メニュー": [{"ラベル": _esc(l), "リンク": _esc(h)} for l, h in menu],
+            "メニュー": [{"ラベル": _esc(l), "リンク": _esc(h), "下の項目": self._under(url, l)} for l, h in menu],
             "記事": [self._article_item(p, url) for p in extra.get("posts", latest)],
-            "カテゴリー一覧": [{"名前": _esc(c), "リンク": _esc(_href(url, "category/" + _slug(c) + ".html")),
+            "カテゴリー一覧": [{"名前": _esc(c), "リンク": _esc(_href(url, self._cat_url(c))),
                             "件数": str(len(ps))} for c, ps in self.cats.items()],
         }
         unknown: set = set()
@@ -865,11 +1083,13 @@ class _Builder:
         if done is not None:
             return done
         w = self.words
-        nav = []
-        for label, link in self.menu():
-            nav.append(f'<a href="{_esc(self._menu_href(url, link))}">{_esc(label)}</a>')
+        nav = [self._menu_entry(url, label, link) for label, link in self.menu()]
+        second = " ".join(self._anchor(url, label, link) for label, link in self.s.menu2)
         head_text = f'<div class="site-text">{_esc(self.s.header)}</div>\n' if self.s.header else ""
-        foot = f'<footer class="site-footer">{_esc(self.s.footer)}</footer>\n' if self.s.footer else ""
+        foot = _esc(self.s.footer)
+        if second:
+            foot = f'<nav class="site-nav2">{second}</nav>' + foot
+        foot = f'<footer class="site-footer">{foot}</footer>\n' if foot else ""
         full_title = title if not self.s.title or title == self.s.title else f"{title} - {self.s.title}"
         feed = (f'<link rel="alternate" type="application/rss+xml" title="{_esc(self.site_title())}" '
                 f'href="{_esc(_href(url, "feed.xml"))}">\n')
@@ -885,6 +1105,38 @@ class _Builder:
             f"<main>\n{inner}</main>\n{foot}</body>\n</html>\n"
         )
 
+    def _anchor(self, url: str, label: str, link: str) -> str:
+        return f'<a href="{_esc(self._menu_href(url, link))}">{_esc(label)}</a>'
+
+    def _under(self, url: str, label: str) -> str:
+        entries = self.s.submenus.get(label)
+        if not entries:
+            return ""
+        return '<span class="sub-menu">' + " ".join(self._anchor(url, l, h) for l, h in entries) + "</span>"
+
+    def _menu_entry(self, url: str, label: str, link: str) -> str:
+        under = self._under(url, label)
+        a = self._anchor(url, label, link)
+        return f'<span class="menu-item">{a}{under}</span>' if under else a
+
+    def check_menus(self):
+        """A menu entry to a page or file that the site does not have is a broken link."""
+        entries = list(self.s.menu or []) + self.s.menu2
+        for under in self.s.submenus.values():
+            entries += under
+        for _label, link in entries:
+            link = link.strip()
+            if not link or _is_external(link) or link.startswith("/"):
+                continue
+            path = posixpath.normpath(link.split("#", 1)[0] or "index.html")
+            path = re.sub(r"\.(md|adoc)$", ".html", path, flags=re.I)
+            if path not in self.files and path not in self.copies:
+                src = os.path.join(self.folder, *path.split("/"))
+                if not path.startswith("..") and os.path.isfile(src) and not path.endswith(".html"):
+                    self.copies[path] = src
+                else:
+                    self.r.broken_links.append((os.path.basename(settings_path(self.folder) or "menu"), link))
+
     def _menu_href(self, url: str, link: str) -> str:
         link = link.strip()
         if _is_external(link) or link.startswith("/"):
@@ -894,11 +1146,10 @@ class _Builder:
         return _href(url, posixpath.normpath(path or "index.html"), "#" + frag if frag else "")
 
     def meta_line(self, page: Page, url: str) -> str:
-        cats = "".join(
-            f'<a href="{_esc(_href(url, "category/" + _slug(c) + ".html"))}">{_esc(c)}</a>'
-            for c in page.categories)
+        cats = self._cat_links(page, url).replace("</a> <a", "</a><a")
+        cats += self._tag_links(page, url).replace("</a> <a", "</a><a")
         return (f'<p class="post-meta"><time datetime="{page.date.strftime("%Y-%m-%d")}">'
-                f'{page.date.strftime("%Y-%m-%d")}</time>{cats}</p>\n')
+                f'{self._date(page.date)}</time>{cats}</p>\n')
 
     def post_list(self, url: str, posts: list, excerpts: bool = True) -> str:
         out = ['<ul class="post-list">\n']
@@ -907,7 +1158,7 @@ class _Builder:
             cats = ""
             out.append(
                 f'<li><div class="post-title"><a href="{_esc(href)}">{_esc(p.title)}</a></div>'
-                f'<div class="post-meta">{p.date.strftime("%Y-%m-%d")}{cats}</div>')
+                f'<div class="post-meta">{self._date(p.date)}{cats}</div>')
             if excerpts and p.excerpt:
                 out.append(f'<p class="post-excerpt">{_esc(p.excerpt)}</p>')
             out.append("</li>\n")
@@ -941,7 +1192,8 @@ class _Builder:
                 return m.group(0)
             low = target.lower()
             if low.endswith((".md", ".adoc")) or low.endswith((".html", ".htm")):
-                other = self.page_urls.get(target)
+                # a link to the name a page had before goes to the page
+                other = self.page_urls.get(target) or self.page_urls.get(self.renamed.get(target, ""))
                 if other is not None and not other.draft:
                     new = posixpath.relpath(other.url, base_dir or ".")
                     return f'{attr}={quote_ch}{_esc(quote(new, safe="/-_.~"))}{frag}{quote_ch}'
@@ -959,8 +1211,44 @@ class _Builder:
 
         return re.sub(r'\b(href|src)=(["\'])(.*?)\2', fix, body, flags=re.S | re.I)
 
+    def _comments(self, page: Page) -> str:
+        """The approved comments of a page (コメント/<page>/), replies under the comment."""
+        from . import _comments
+
+        found = _comments.read_comments(self.folder, page.rel)
+        if not found:
+            return ""
+        ids = {c["id"] for c in found}
+        under: dict = {}
+        for c in found:
+            under.setdefault(c["reply_to"] if c["reply_to"] in ids and c["reply_to"] != c["id"] else "", []).append(c)
+        depth_max = max(self.s.reply_depth, 1)
+        done: set = set()
+
+        def one(c, depth):
+            done.add(c["id"])
+            name = _esc(c["name"])
+            if re.match(r"https?://\S+$", c["url"]):
+                name = f'<a href="{_esc(c["url"])}" rel="nofollow ugc">{name}</a>'
+            when = _parse_date(c["date"])
+            head = f'<p class="comment-meta">{name} {self._date(when) if when else ""}</p>\n'
+            replies = [r for r in under.get(c["id"], []) if r["id"] not in done]
+            done.update(r["id"] for r in replies)
+            inside = "".join(one(r, depth + 1) for r in replies) if depth < depth_max else ""
+            after = "" if depth < depth_max else "".join(one(r, depth) for r in replies)
+            if inside:
+                inside = f"<ol>\n{inside}</ol>\n"
+            return f"<li>\n{head}{_comment_html(c['content'])}{inside}</li>\n{after}"
+
+        items = "".join(one(c, 1) for c in under.get("", []))
+        return (f'<section class="comments">\n<h2>{_esc(self.words["comments"])}</h2>\n'
+                f'<ol class="comment-list">\n{items}</ol>\n</section>\n')
+
     def build_page(self, page: Page):
         url = page.url
+        with open(os.path.join(self.folder, *page.rel.split("/")), "rb") as f:
+            source = f.read().decode("utf-8", "replace")
+        self.r.no_alt += [(page.rel, src) for src in pictures_without_words(source, page.kind)]
         body = self.rewrite(page, page.body)
         if page.is_article:
             meta = self.meta_line(page, url)
@@ -968,10 +1256,11 @@ class _Builder:
                 body = body.replace("</h1>", "</h1>\n" + meta.rstrip("\n"), 1)
             else:
                 body = meta + body
-        inner = f'<article class="{"post" if page.is_article else "page"}">\n{body}</article>\n'
+        said = self._comments(page)
+        inner = f'<article class="{"post" if page.is_article else "page"}">\n{body}</article>\n{said}'
         css = page.css or self.default_css
         self.files[url] = self.wrap(url, page.title, inner, css, page.excerpt, "page",
-                                    self.rewrite(page, page.body), page).encode("utf-8")
+                                    self.rewrite(page, page.body) + said, page).encode("utf-8")
         for rel, data in page.assets:
             self.files.setdefault(rel, data)
 
@@ -1001,7 +1290,13 @@ class _Builder:
             if self.cats:
                 inner += f'<h2>{_esc(w["categories"])}</h2>\n<ul>\n'
                 for c, posts in self.cats.items():
-                    inner += (f'<li><a href="{_esc("category/" + quote(_slug(c)) + ".html")}">{_esc(c)}</a> '
+                    inner += (f'<li><a href="{_esc(_href("archive.html", self._cat_url(c)))}">{_esc(c)}</a> '
+                              f'({_esc(w["articles"].format(len(posts)))})</li>\n')
+                inner += "</ul>\n"
+            if self.tags:
+                inner += f'<h2>{_esc(w["tags"])}</h2>\n<ul>\n'
+                for c, posts in self.tags.items():
+                    inner += (f'<li><a href="{_esc(_href("archive.html", self._tag_url(c)))}">{_esc(c)}</a> '
                               f'({_esc(w["articles"].format(len(posts)))})</li>\n')
                 inner += "</ul>\n"
             years: dict = {}
@@ -1012,17 +1307,45 @@ class _Builder:
             self.files["archive.html"] = self.wrap(
                 "archive.html", w["archive"], inner, self.default_css, kind="archive",
                 extra={"posts": self.articles}).encode("utf-8")
-        # one page per category
-        for c, posts in self.cats.items():
-            url = f"category/{_slug(c)}.html"
-            if url in user_urls or url in self.files:
-                self.r.warnings.append(f"{url} already exists; the category {c} has no page")
+        # one page per category and per tag (a tag page uses the template of the category pages)
+        for what, terms, url_of, words in (("category", self.cats, self._cat_url, w["category"]),
+                                           ("tag", self.tags, self._tag_url, w["tag"])):
+            for c, posts in terms.items():
+                url = url_of(c)
+                if url in user_urls or url in self.files:
+                    self.r.warnings.append(f"{url} already exists; the {what} {c} has no page")
+                    continue
+                note = self.s.category_notes.get(c, "") if what == "category" else ""
+                inner = f'<h1>{_esc(words.format(c))}</h1>\n' + (f"<p>{_esc(note)}</p>\n" if note else "") \
+                    + self.post_list(url, posts)
+                self.files[url] = self.wrap(
+                    url, words.format(c), inner, self.default_css, note, kind="category",
+                    extra={"posts": posts, "scalars": {"カテゴリー": _esc(c)}}).encode("utf-8")
+            alike: dict = {}
+            for c in terms:
+                alike.setdefault(_same_term_key(c), []).append(c)
+            for names in alike.values():
+                if len(names) > 1:
+                    self.r.warnings.append(f"these {what} names differ only in case or width: {', '.join(names)}")
+        self.r.categories, self.r.tags = list(self.cats), list(self.tags)
+
+    def redirects(self):
+        """A page at the old address of every renamed page, that sends the reader on."""
+        for old, rel in sorted(self.renamed.items()):
+            if old in self.never_public:
                 continue
-            inner = f'<h1>{_esc(w["category"].format(c))}</h1>\n' + self.post_list(url, posts)
-            self.files[url] = self.wrap(
-                url, w["category"].format(c), inner, self.default_css, kind="category",
-                extra={"posts": posts, "scalars": {"カテゴリー": _esc(c)}}).encode("utf-8")
-        self.r.categories = list(self.cats)
+            page = self.page_urls.get(rel)
+            url = posixpath.splitext(old)[0] + ".html"
+            if page is None or url in self.files or page.url not in self.files:
+                continue
+            to = _esc(_href(url, page.url))
+            canonical = _esc(self.s.url + quote(page.url, safe="/-_.~")) if self.s.url else to
+            self.files[url] = (
+                f'<!DOCTYPE html>\n<html lang="{_esc(self.s.language)}">\n<head>\n<meta charset="utf-8">\n'
+                f'<meta http-equiv="refresh" content="0; url={to}">\n<meta name="robots" content="noindex">\n'
+                f'<link rel="canonical" href="{canonical}">\n<title>{_esc(page.title)}</title>\n</head>\n'
+                f'<body>\n<p><a href="{to}">{_esc(page.title)}</a></p>\n</body>\n</html>\n').encode("utf-8")
+            self.r.redirects.append((url, page.url))
 
     def rfc822(self, d: _dt.datetime) -> str:
         days = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -1030,6 +1353,27 @@ class _Builder:
         tz = self.s.timezone if re.fullmatch(r"[+-]\d{4}", self.s.timezone) else "+0000"
         return (f"{days[d.weekday()]}, {d.day:02d} {months[d.month - 1]} {d.year} "
                 f"{d.hour:02d}:{d.minute:02d}:{d.second:02d} {tz}")
+
+    def _feed_body(self, p: Page) -> str:
+        """The body of an article for the feed: without its title, every link from the top."""
+        body = self.rewrite(p, p.body)
+        h1 = re.search(r"<h1[^>]*>(.*?)</h1>\s*", body, re.S)
+        if h1 and _html.unescape(re.sub(r"<[^>]+>", "", h1.group(1))).strip() == p.title:
+            body = body[:h1.start()] + body[h1.end():]
+
+        def fix(m):
+            attr, q, link = m.group(1), m.group(2), _html.unescape(m.group(3))
+            sp = urlsplit(link)
+            if not link or sp.scheme or sp.netloc or link.startswith("/"):
+                return m.group(0)
+            if link.startswith("#"):
+                path = p.url
+            else:
+                path = posixpath.normpath(posixpath.join(posixpath.dirname(p.url), unquote(sp.path) or "."))
+            frag = "#" + sp.fragment if sp.fragment else ""
+            return f"{attr}={q}{_esc(self.s.url + quote(path, safe='/-_.~') + frag)}{q}"
+
+        return re.sub(r'\b(href|src)=(["\'])(.*?)\2', fix, body, flags=re.S | re.I).strip()
 
     def feed(self):
         base = self.s.url
@@ -1039,9 +1383,16 @@ class _Builder:
         def absolute(path: str) -> str:
             return base + quote(path, safe="/-_.~")
 
-        x = _xml_escape
+        def x(text: str) -> str:
+            return _xml_escape(_XML_BAD.sub("", text))
+
+        def cdata(text: str) -> str:
+            return "<![CDATA[" + _XML_BAD.sub("", text).replace("]]>", "]]]]><![CDATA[>") + "]]>"
+
         lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-                 '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
+                 '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" '
+                 'xmlns:content="http://purl.org/rss/1.0/modules/content/" '
+                 'xmlns:dc="http://purl.org/dc/elements/1.1/">', "<channel>",
                  f"<title>{x(self.site_title())}</title>",
                  f"<link>{x(base or './')}</link>",
                  f"<description>{x(self.s.description or self.site_title())}</description>",
@@ -1050,15 +1401,54 @@ class _Builder:
             lines.append(f'<atom:link href="{x(absolute("feed.xml"))}" rel="self" type="application/rss+xml"/>')
         if self.articles:
             lines.append(f"<lastBuildDate>{self.rfc822(self.articles[0].date)}</lastBuildDate>")
-        for p in self.articles[: max(self.s.front_count, 20)]:
+        for p in self.articles[: max(self.s.feed_count, 0)]:
             link = absolute(p.url)
             lines += ["<item>", f"<title>{x(p.title)}</title>", f"<link>{x(link)}</link>",
                       f'<guid isPermaLink="true">{x(link)}</guid>',
                       f"<pubDate>{self.rfc822(p.date)}</pubDate>"]
-            lines += [f"<category>{x(c)}</category>" for c in p.categories]
-            lines += [f"<description>{x(p.excerpt)}</description>", "</item>"]
+            if p.author:
+                lines.append(f"<dc:creator>{x(p.author)}</dc:creator>")
+            lines += [f"<category>{x(c)}</category>" for c in dict.fromkeys(p.categories + p.tags)]
+            lines.append(f"<description>{x(p.excerpt)}</description>")
+            if not self.s.feed_excerpt:
+                lines.append(f"<content:encoded>{cdata(self._feed_body(p))}</content:encoded>")
+            lines.append("</item>")
         lines += ["</channel>", "</rss>", ""]
         self.files["feed.xml"] = "\n".join(lines).encode("utf-8")
+
+
+def pictures_without_words(source: str, kind: str) -> list:
+    """The pictures a page puts in without words for them, as written in the source (the
+    engine's HTML does not keep the words, so the output cannot tell)."""
+    found = []
+    if kind == "md":
+        source = re.sub(r"^ {0,3}(`{3,}|~{3,}).*?(?:^ {0,3}\1[`~]*[ \t\r]*$|\Z)", " ", source, flags=re.M | re.S)
+        source = re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", " ", source, flags=re.S)
+        found += [m.strip("<>") for m in re.findall(r"!\[\s*\]\(\s*(<[^>\n]*>|[^)\s]+)", source)]
+    elif kind == "adoc":
+        found += re.findall(r"image::?([^\[\n:][^\[\n]*)\[\s*\]", source)
+    for img in re.findall(r"<img\b[^>]*>", _RAW.sub("", source), re.I):
+        alt = re.search(r"""\balt\s*=\s*(["'])(.*?)\1""", img, re.S | re.I)
+        if not alt or not alt.group(2).strip():
+            src = re.search(r"""\bsrc\s*=\s*(["'])(.*?)\1""", img, re.S | re.I)
+            found.append(_html.unescape(src.group(2)) if src else "")
+    return [f[:80] for f in found]
+
+
+def _comment_html(text: str) -> str:
+    """A reader's words as HTML: everything is text. Blank lines part paragraphs; an address
+    (or a Markdown link to one) becomes a link."""
+    out = []
+    for para in re.split(r"\n[ \t]*\n", text.strip("\n")):
+        parts, pos = [], 0
+        for m in re.finditer(r"\[([^\]\n]*)\]\((https?://[^\s)]+)\)|(https?://[^\s<>()\"'、。]+)", para):
+            url = m.group(2) or m.group(3)
+            parts.append(_esc(para[pos:m.start()]))
+            parts.append(f'<a href="{_esc(url)}" rel="nofollow ugc">{_esc(m.group(1) or url)}</a>')
+            pos = m.end()
+        parts.append(_esc(para[pos:]))
+        out.append("<p>" + "<br>\n".join(re.sub(r"\\$", "", line) for line in "".join(parts).split("\n")) + "</p>\n")
+    return "".join(out)
 
 
 def _default_css(stage: _Stage) -> str:
@@ -1103,6 +1493,75 @@ def _load_design(folder: str, b: _Builder, r: Report) -> list:
     return files
 
 
+def _former_names(folder: str) -> tuple:
+    """(former path of a page -> its path now, the former paths it had while a draft), from the
+    renames in the git history of the folder (empty without git). Links written with any former
+    name lead to the page; an address it only had as a draft needs no page that sends on."""
+    if not os.path.exists(os.path.join(folder, ".git")):
+        return {}, set()
+
+    def git(*args, data=None):
+        try:
+            return subprocess.run(["git", "-c", "core.quotepath=off", "-C", folder, *args], input=data,
+                                  capture_output=True, check=False).stdout
+        except OSError:
+            return b""
+
+    log = git("log", "--no-merges", "--topo-order", "--reverse", "-M", "--diff-filter=ADR", "--name-status",
+              "-z", "--relative", "--format=%x01%H").decode("utf-8", "replace")
+    former: dict = {}      # path now -> {former path: the commit that renamed it}
+    tokens = iter(log.split("\0"))
+    commit = ""
+    for t in tokens:
+        t = t.lstrip("\n")
+        if t.startswith("\x01"):
+            commit, _, t = t[1:].partition("\n")
+            if not t:
+                continue
+        if not t:
+            continue
+        if t[0] == "R":
+            old, new = next(tokens), next(tokens)
+            names = former.pop(old, {})
+            names[old] = commit
+            former[new] = names
+        else:
+            former.pop(next(tokens), None)      # added or removed: the path starts afresh
+    wanted: list = []
+    for now_at, names in former.items():
+        if posixpath.splitext(now_at)[1].lower() in PAGE_SUFFIXES:
+            wanted += [(old, now_at, c) for old, c in names.items()
+                       if posixpath.splitext(old)[1].lower() in PAGE_SUFFIXES
+                       and old.split("/")[0] not in SKIP_DIRS]
+    if not wanted:
+        return {}, set()
+    # the files as they were under the old names, to leave out drafts (one git process)
+    data = git("cat-file", "--batch", data="".join(f"{c}^:./{old}\n" for old, _n, c in wanted).encode("utf-8"))
+    out: dict = {}
+    drafts: set = set()
+    pos = 0
+    for old, now_at, _c in wanted:
+        end = data.find(b"\n", pos)
+        head = data[pos:end].split()
+        pos = end + 1
+        out[old] = now_at
+        if not head or head[-1] in (b"missing", b"ambiguous"):
+            continue
+        size = int(head[-1])
+        text = data[pos:pos + size].decode("utf-8", "replace")
+        pos += size + 1
+        suffix = posixpath.splitext(old)[1].lower()
+        if suffix == ".html":
+            reader = _HeadReader()
+            reader.feed(text)
+            meta = reader.meta
+        else:
+            meta = _front_matter(text)[0] if suffix == ".md" else _adoc_attributes(text)
+        if _truthy(_meta_value(meta, "draft", "下書き") or ""):
+            drafts.add(old)
+    return out, drafts
+
+
 def build(folder: str, out: str | None = None, now=None) -> Report:
     """Builds the site in `folder` into `out` (default: the `出力` setting, `公開` under the
     folder). Returns a `Report`. The build reads and writes files only; it never uses
@@ -1138,6 +1597,7 @@ def build(folder: str, out: str | None = None, now=None) -> Report:
     r.fixed_pages = len(pages) - r.articles
 
     b = _Builder(folder, s, pages, r)
+    b.renamed, b.never_public = _former_names(folder)
     b.default_css = default_css
     design_files = _load_design(folder, b, r)
     # build the pages in a fixed order: all css names are decided by it
@@ -1160,6 +1620,19 @@ def build(folder: str, out: str | None = None, now=None) -> Report:
         with open(src, "rb") as f:
             b.files[rel] = f.read()
         r.copied.append(rel)
+    b.check_menus()
+    for rel, src in sorted(b.copies.items()):       # files only a menu names
+        if rel not in b.files:
+            with open(src, "rb") as f:
+                b.files[rel] = f.read()
+            r.copied.append(rel)
+    b.redirects()        # last: a file of the site at the old address wins
+    if not s.search_engines:
+        noindex = b'<meta name="robots" content="noindex">\n'
+        for rel, data in b.files.items():
+            if rel.endswith(".html") and noindex not in data:
+                b.files[rel] = re.sub(rb"(?i)</head>", lambda m: noindex + m.group(0), data, count=1)
+        b.files.setdefault("robots.txt", b"User-agent: *\nDisallow: /\n")
     r.broken_links = sorted(set(r.broken_links))
     r.unknown_marks = sorted(b.unknown)
     _write(out_dir, b.files, r)
@@ -1202,8 +1675,11 @@ def _write(out_dir: str, files: dict, report: Report):
 _OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article", "list_articles",
         "save_draft", "resolve_conflicts", "publish", "serve_publish", "history", "status", "writer",
         "set_writer", "set_article_meta", "preview", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
-        "admin_instructions", "add_writer", "parse_remote", "article_path", "host_fingerprint", "add_image", "image_path",
+        "admin_instructions", "add_writer", "parse_remote", "article_path", "new_page", "host_fingerprint", "add_image", "image_path",
         "import_wxr", "ImportReport")
+_CONTENT_OPS = ("trash", "trash_list", "restore", "empty_trash", "rename_page", "list_terms", "rename_term",
+                "diff", "restore_version", "list_images")
+_COMMENT_OPS = ("check_submission", "judge", "read_comments", "review_comments", "moderate_comment")
 
 
 def __getattr__(name):
@@ -1211,6 +1687,12 @@ def __getattr__(name):
     if name in _OPS:
         from . import _siteops
         return getattr(_siteops, name)
+    if name in _CONTENT_OPS:
+        from . import _sitecontent
+        return getattr(_sitecontent, name)
+    if name in _COMMENT_OPS:
+        from . import _comments
+        return getattr(_comments, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

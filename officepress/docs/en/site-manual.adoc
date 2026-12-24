@@ -60,6 +60,10 @@ The buttons above the list:
 |履歴 |Shows who changed what and when, for the whole site
 |下書きで保存 |Saves all the changes of the site and sends them to the server
 |公開 |Shows the site as it will be published, then publishes it
+|ごみ箱へ |Moves the selected article to the trash
+|ごみ箱 |Opens the trash
+|分類 |Opens the categories and tags
+|画像 |Opens the list of pictures
 |最初の準備 |Shows the first setup again
 |===
 
@@ -78,6 +82,29 @@ For the title `Holiday opening hours` on 2026-12-21, the file is `記事/2026/20
 You do not need to know how Markdown is written. The editor has the same buttons as the document window.
 
 image::../images/new-article.png[The form for a new article,520]
+
+==== The rule for file names
+
+A file name is made from the letters and digits of the title in lower case; every run of other characters and blanks becomes one `-`. It is cut at 40 characters.
+Quotation marks, `©` `®` `°` `…` `™` and characters without width are dropped. `×` becomes `x`. Accents of Latin letters such as `é` are removed. Japanese voiced marks stay.
+If the name is taken, `-2`, `-3` follow.
+
+A fixed page (a page without a date) is made with `python -m officepress new-page <folder> <title>` (`--parent` for the folder, `--order` for the place in the menu, `--draft`).
+A fixed page at the top cannot take the name of a page that the build makes (`index`, `archive`, `feed`, `category`, `tag`).
+The default menu lists the fixed pages by their `order` number, then by title. A page without `order` has 0.
+
+==== Changing a file name
+
+`python -m officepress rename <folder> <path> <new name>` gives a page another file name in the same folder. The date in front of an article name stays. The comments move with it.
+The change is recorded. At the next publish, the old address gets a page that sends readers to the new one. Links written with the old name also lead to the new page.
+The old names are read from the git history, so a folder without git gets no such pages.
+No such page is made in these cases.
+
+* The page was a draft under the old name
+* The page is now a draft, scheduled or in the trash
+* Another page uses the old address
+
+A name changed in a file manager and then saved is treated the same way, if most of the content is the same. If most of the text is rewritten in the same save, git may take it as another article.
 
 === Writing in the editor
 
@@ -183,6 +210,68 @@ Press 履歴 to see the changes, the newest first. Each row has the message, the
 
 image::../images/history.png[The history,720]
 
+In the history of one article, each version has 「今との違い」 (difference from now) and 「この版に戻す」 (go back to this version). The difference shows the changed paragraphs side by side.
+Going back gives the article the content of that version and records it as a new version. Unsaved edits are recorded first, so nothing is lost. The history keeps both.
+
+=== The list of pictures
+
+「画像」 in the list shows the pictures under `画像/` and the articles that use them, so pictures that no article uses can be found.
+The build report lists pictures without words for them. Write a description for every picture, as in `![description](…)`.
+
+=== Categories and tags
+
+An article can have categories and tags. The front matter keys are `category` (or `カテゴリー`) and `tags` (or `タグ`).
+The build makes a page per category, `category/<name>.html`, and per tag, `tag/<name>.html`. A tag page looks like a category page.
+If two names give the same file name, `-2` is added. Names that differ only in case or in width (full-width and half-width) are reported as a warning.
+The description of a category is written in the table `[カテゴリー]` of サイト.toml, such as `"News" = "News of the company."`. It is shown at the top of the category page.
+
+「分類」 in the list shows the categories and tags in use with their number of articles. Write a new name and press 「名前を変える」: every article with that name is rewritten and recorded once. Renaming into a name that is in use makes the two one.
+A link in `[メニュー]` to the page of the old name has to be changed by hand.
+
+=== The trash
+
+To remove an article, select it and press 「ごみ箱へ」 (the editor has the same button).
+The article moves to the same path under `ごみ箱/` in the site folder. The pictures that only this article uses, and its comments, move with it.
+An article in the trash is not published. The move is recorded, and it goes to the server at the next save. Unsaved changes of other articles are not part of this record.
+If another article links to an article in the trash, the build report lists the link as broken.
+
+The 「ごみ箱」 screen lists the articles in the trash. 「下書きに戻す」 puts an article back where it was, as a draft. If another file has that name now, `-2` is added to the name.
+
+「ごみ箱を空にする」 shows how many articles will be removed and asks. 「完全に削除する」 removes every file in the trash and records it. The app cannot bring them back.
+They stay in the git history, so the administrator can still get them. If personal data has to be removed for good, the administrator rewrites the history separately.
+The trash is never emptied by itself.
+
+=== Comments
+
+Approved comments appear under the text of their page, the oldest first. A reply appears under the comment it answers.
+A comment is shown as text. HTML in it is shown as written. `http://` and `https://` addresses become links.
+
+There is no program yet that receives the comments of readers.
+For now, the received comments go into a JSON file, and you approve them in the app.
+The file holds e-mail addresses and IP addresses, so keep it outside the site folder.
+
+The file is a list of objects. The keys of one comment are these.
+
+[cols="1,3",options="header"]
+|===
+|Key |Content
+|`id` |A number or name no other comment of the file has (required)
+|`article` |The path of the page, from the site folder
+|`name`, `email`, `url` |The name, e-mail address and URL of the sender
+|`content` |The text
+|`date` |Date and time, as `2026-12-24 10:00:00`
+|`parent` |The `id` of the comment this one answers
+|`ip`, `agent` |The IP address and the browser name of the sender
+|===
+
+. Open "コメント" from the list, enter the location of the file and choose "読み込む".
+. For each comment, choose "承認" (approve), "保留" (wait), "スパム" (spam) or "ごみ箱へ" (trash). Taking an approval back removes the comment from the page.
+. Publish. The comments are on the pages from the next publish on.
+
+An approved comment becomes one file, `コメント/<path of the page without the suffix>/<YYYYMMDD-HHMMSS>-<number>.md`, recorded in git. The e-mail address and the IP address are not written.
+No comment reaches the site before somebody approves it in the app.
+`comments: closed` in the front matter closes an article. A fixed page accepts comments only with `comments: open`.
+
 == Part 2: For the person who sets it up
 
 === The parts
@@ -287,7 +376,58 @@ Start it with `systemctl --user enable --now officepress-due.timer`. To run it w
 === The settings file (サイト.toml)
 
 `サイト.toml` is directly in the site folder and is shared by all writers, because it is kept in the repository.
-The first setup makes it with the title, the repository and the target. These are the keys for the server and for publishing (the other keys, such as the title and the menu, are in the link:python-manual.adoc[Python manual]):
+The first setup makes it with the title, the repository and the publish target. Unknown keys and values of a wrong form are listed in the build report.
+These keys are for the pages and the feed.
+
+[cols="1,3"]
+|===
+|Key |Meaning
+
+|`タイトル`, `説明` |The title and the description of the site
+|`URL` |The address of the site, for full addresses in the feed
+|`言語` |The language of the pages (default `ja`)
+|`ヘッダー`, `フッター` |A line at the top and at the bottom of every page
+|`時差` |The time zone of the dates (default `+0900`)
+|`出力` |The folder the site is built into (default `公開`)
+|`トップの記事数` |Articles on the front page (default 10)
+|`フィードの記事数` |Articles in `feed.xml` (default 10)
+|`フィードは抜粋だけ` |`true` leaves the text of the articles out of the feed (default `false`)
+|`日付の書式` |How a date is shown on the pages, such as `%d.%m.%Y` (default `%Y-%m-%d`)
+|`検索エンジンに載せる` |`false` writes `noindex` into every page and makes `robots.txt`, for an internal site (default `true`). It does not limit who can read
+|`コメント` |Whether articles accept comments, `"open"` (default) or `"closed"`
+|`名前とメールを必須` |A comment needs a name and an e-mail address (default `true`)
+|`コメントは全部承認する` |Every comment waits for approval (default `false`)
+|`前に承認した人は承認` |A comment is proposed for approval when its name and e-mail address were approved before (default `true`)
+|`コメントのリンクの上限` |A comment with this many links or more waits (default 2; 0 turns the check off)
+|`保留の語`, `禁止の語` |One word per line (inside `"""`, or as `["word", "word"]`). A word of the first list makes the comment wait, one of the second puts it in the trash
+|`コメントを閉じる日数` |No comments this many days after the date of the article (default 0: never closes)
+|`返信の深さ` |How deep replies are indented (default 5)
+|===
+
+==== Menus
+
+The table `[メニュー]` holds `"label" = "link"` lines. A link can be a page file (`about.md`). Without the table, the menu is home, the archive and the fixed pages at the top.
+The entries under one entry go into the table `[メニュー.<label of the parent>]`; there is one level. A second menu (a footer, for example) goes into `[メニュー2]`.
+
+[source,toml]
+----
+[メニュー]
+"Home" = "index.html"
+"About" = "about.md"
+
+[メニュー.About]
+"Where we are" = "where.md"
+
+[メニュー2]
+"Contact" = "contact.md"
+----
+
+In a design, `{メニュー}` includes the entries under an entry, and `{メニュー2}` is the second menu. In a repeated part, the entries under an entry are `{メニュー.下の項目}`.
+A link to a page that is not there is listed as a broken link in the build report. After a file name change, change the menu links by hand.
+
+A feed item has the title, the address, the date, the writer (`author` in the front matter), the categories and tags, the first paragraph and the text. An article made in the app has the writer's name as `author`.
+
+These keys are for the server and publishing.
 
 [cols="1,3"]
 |===
@@ -366,10 +506,10 @@ After every change, run `design-check`. It reports marks the build does not know
 |The title, the description and the language of the site |The keys of サイト.toml that are not set yet
 |Approved comments |One file each, `コメント/<path of the post without .md>/<YYYYMMDD-HHMMSS>-<number>.md`, with `name`, `date`, `url` and `reply-to`. The e-mail address and the IP address are never read. Comments that wait for approval, spam, pingbacks and trackbacks are only in the report
 |Pictures |The list in the report (`images`): the number, the title, the address, the post it belongs to and whether it was copied. With `--uploads`, a picture is copied to `画像/<year>/<file name of the post>-<number>.<type>`, the body points to the copy (a resized name such as `a-300x200.jpg` is read as `a.jpg`), and the featured picture becomes `image`. A file outside the folder is never read
-|The old addresses |The list in the report (`redirects`). The site has no pages that send readers on yet, so none is made
+|The old addresses |The list in the report (`redirects`). No page is made that sends readers on from the addresses of the old site. Such pages are made only for pages you rename (see "Changing a file name")
 |===
 
-Not imported, and listed in the report: a post type other than post, page, picture and menu item; a sticky mark; the tag pages (the tags are written to the posts, but the build does not make the pages yet).
+Not imported, and listed in the report: a post type other than post, page, picture and menu item; a sticky mark.
 
 === Adding a writer
 
@@ -390,12 +530,21 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |新しい記事 |`python -m officepress new <folder> <title> -c <category>`
 |The fields above the body |`python -m officepress meta <folder> <path> --title ... --draft on`
 |The list |`python -m officepress list <folder>`
+|A new fixed page |`python -m officepress new-page <folder> <title>`
+|Change a file name |`python -m officepress rename <folder> <path> <new name>`
 |下書きで保存 |`python -m officepress save <folder>`
 |ページを見る |`python -m officepress preview <folder> --path <path>`
 |公開 |`python -m officepress publish <folder>`
 |The choices for a conflict |`python -m officepress resolve <folder> --ours <path>` (or `--theirs`, `--both`)
 |画像を入れる |`python -m officepress image <folder> <path> <picture file> --alt ...`
 |履歴 |`python -m officepress history <folder>`
+|Move to the trash |`python -m officepress trash <folder> <path>`
+|Differences, go back to a version |`python -m officepress diff <folder> <path> <version>`, `python -m officepress restore-version <folder> <path> <version>` (a version is `commit` of `history --json`)
+|The list of pictures |`python -m officepress images <folder>`
+|Categories and tags |`python -m officepress terms <folder>`, `python -m officepress rename-term <folder> category <old> <new>` (`tag` for a tag)
+|List the trash, put a page back as a draft |`python -m officepress trash-list <folder>`, `python -m officepress restore <folder> <path>`
+|Empty the trash |`python -m officepress trash-empty <folder>` (only shows the number; add `--yes` to remove)
+|Look at comments and decide |`python -m officepress comments <folder> <file>`, `python -m officepress comment <folder> <file> <id> approved` (also `pending`, `spam`, `trash`)
 |Read a WordPress export into the site folder |`python -m officepress import-wxr <export file> <folder> --uploads <uploads folder>`
 |A base design into `デザイン/` |`python -m officepress design-use <folder> <name>` (list: `design-list`)
 |Check the design, and look at it |`python -m officepress design-check <folder>`, `python -m officepress design-preview <folder> --out <folder>`

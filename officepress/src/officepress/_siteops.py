@@ -32,7 +32,7 @@ from . import _siteserver as _server
 from . import site as _site
 
 __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article",
-           "article_path", "list_articles", "save_draft", "resolve_conflicts", "publish",
+           "article_path", "new_page", "list_articles", "save_draft", "resolve_conflicts", "publish",
            "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
            "setup_check", "setup_server", "setup_clone", "admin_instructions", "add_writer", "parse_remote",
            "host_fingerprint", "set_article_meta", "preview", "add_image", "image_path", "IMAGE_TYPES", "IMAGE_MAX_SIDE", "import_wxr", "ImportReport"]
@@ -81,6 +81,7 @@ class Article(_Result):
     title: str = ""
     date: _dt.datetime | None = None
     categories: list = field(default_factory=list)
+    tags: list = field(default_factory=list)
     draft: bool = False
     scheduled: bool = False   # not a draft, but dated later than now: the build leaves it out until then
     changed: bool = False     # not saved yet (new, edited or deleted since the last save)
@@ -365,8 +366,31 @@ def _commit_env(folder: str) -> dict:
 # ---------------------------------------------------------------- 1. a new article
 
 
+# Characters that are dropped, not turned into "-" (WordPress: sanitize_title_with_dashes):
+# quotes and accents, (C) (R) degree ellipsis TM, and characters without width.
+_DROPPED = dict.fromkeys(map(ord, "'\"`\u00b4\u2018\u2019\u201a\u201b\u201c\u201d\u201e\u201f\u00ab\u00bb\u2039\u203a"
+                                  "\u02ca\u02cb\u02bc\u02b9\u02ba\u00a9\u00ae\u00b0\u2026\u2122\u00ad"
+                                  "\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\ufeff"))
+# Latin letters that have no decomposition (WordPress: remove_accents)
+_LATIN = str.maketrans({"ß": "s", "æ": "ae", "œ": "oe", "ø": "o", "đ": "d", "ð": "d", "ł": "l", "þ": "th", "ħ": "h"})
+
+
+def _plain_latin(t: str) -> str:
+    """Removes the accents of Latin letters only (a Japanese voiced mark stays)."""
+    out, latin = [], False
+    for c in unicodedata.normalize("NFD", t):
+        if unicodedata.combining(c):
+            if latin:
+                continue
+        else:
+            latin = c.isascii() and c.isalpha()
+        out.append(c)
+    return unicodedata.normalize("NFC", "".join(out)).translate(_LATIN)
+
+
 def _slug(title: str) -> str:
-    t = unicodedata.normalize("NFC", title).strip().lower()
+    t = re.sub(r"</?[A-Za-z!][^<>]*>", "", unicodedata.normalize("NFC", title))
+    t = _plain_latin(t.strip().lower().translate(_DROPPED).replace("×", "x"))
     chars = [c if (unicodedata.category(c)[0] in "LNM" or c == "_") else "-" for c in t]
     s = re.sub(r"-+", "-", "".join(chars)).strip("-")[:SLUG_MAX].rstrip("-")
     return s or "untitled"
@@ -400,6 +424,12 @@ def _categories(cats) -> list:
     return out
 
 
+def _fm_list(items: list) -> str:
+    """`[a, b]` for front matter; a name that YAML would read otherwise is quoted."""
+    return "[" + ", ".join(f'"{c}"' if re.match(r"[#&*!|>%@`{?-]", c) or " #" in c or ": " in c else c
+                           for c in items) + "]"
+
+
 def _fm_text(s: str) -> str:
     s = " ".join(s.split())
     if '"' not in s:
@@ -424,18 +454,20 @@ def article_path(folder: str, title: str, date=None) -> str:
     here = os.path.join(f, *sub.split("/"))
     taken = {n.lower() for n in os.listdir(here)} if os.path.isdir(here) else set()
     stem = f"{d:%Y-%m-%d}-{_slug(title)}"
-    name, n = stem + ".md", 1
-    while name.lower() in taken:
+    name, n = stem, 1
+    while any(name.lower() + x in taken for x in _site.PAGE_SUFFIXES):
         n += 1
-        name = f"{stem}-{n}.md"
+        name = f"{stem}-{n}"
+    name += ".md"
     return f"{sub}/{name}"
 
 
-def new_article(folder: str, title: str, categories=None, date=None, draft: bool = False) -> str:
+def new_article(folder: str, title: str, categories=None, date=None, draft: bool = False, tags=None) -> str:
     """Makes a new Markdown article with its front matter. Returns the absolute path.
 
     The file is `<article folder>/<YYYY>/<YYYY-MM-DD>-<title>.md` (see `article_path`). The
-    front matter has `title`, `date`, `category` (if any) and `draft: true` (if asked)."""
+    front matter has `title`, `date`, `author` (the writer's name, if this site folder has one),
+    `category` and `tags` (if any) and `draft: true` (if asked)."""
     title = " ".join(str(title).split())
     if not title:
         raise SiteError("the title is empty")
@@ -445,13 +477,65 @@ def new_article(folder: str, title: str, categories=None, date=None, draft: bool
     cats = _categories(categories)
     when = f"{d:%Y-%m-%d %H:%M}" if (d.hour or d.minute) else f"{d:%Y-%m-%d}"
     lines = ["---", f"title: {_fm_text(title)}", f"date: {when}"]
+    author = ""
+    if os.path.exists(os.path.join(f, ".git")):
+        author = _git(f, "config", "user.name", check=False).out.strip()
+    if author:
+        lines.append(f"author: {_fm_text(author)}")
     if cats:
-        lines.append("category: [" + ", ".join(cats) + "]")
+        lines.append("category: " + _fm_list(cats))
+    if _categories(tags):
+        lines.append("tags: " + _fm_list(_categories(tags)))
     if draft:
         lines.append("draft: true")
     lines += ["---", "", ""]
     path = os.path.join(f, *rel.split("/"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "x", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines))
+    return path
+
+
+# Names the build or Windows keeps for itself, for a fixed page (WordPress keeps the names of
+# the feeds free in the same way)
+_RESERVED_PAGES = ("index", "archive", "feed", "category", "tag")
+_WINDOWS_NAMES = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)$")
+
+
+def check_page_name(slug: str, folder_rel: str = ""):
+    """Refuses the name of a fixed page that the build makes itself."""
+    if not folder_rel and slug in _RESERVED_PAGES:
+        raise SiteError(f"「{slug}」は、ビルドが作るページの名前です。別の題名にしてください")
+
+
+def new_page(folder: str, title: str, parent: str = "", order: int | None = None, draft: bool = False) -> str:
+    """Makes a new fixed page (no date) as `<parent folder>/<title>.md`; -2, -3 ... if the name
+    is taken. `order` sets the place in the default menu. Returns the absolute path."""
+    title = " ".join(str(title).split())
+    if not title:
+        raise SiteError("the title is empty")
+    f = _site_folder(folder)
+    parent = parent.replace(os.sep, "/").strip("/")
+    parts = parent.split("/") if parent else []
+    if any(p.startswith(".") or p in _site.SKIP_DIRS or p == IMAGE_DIR for p in parts):
+        raise SiteError(f"a page cannot be put in this folder: {parent}")
+    slug = _slug(title)
+    check_page_name(slug, parent)
+    here = os.path.join(f, *parts)
+    taken = {n.lower() for n in os.listdir(here)} if os.path.isdir(here) else set()
+    name, n = slug, 1
+    # a name is taken in any page format: a.md and a.html would build the same page
+    while _WINDOWS_NAMES.match(name) or any(name + x in taken for x in _site.PAGE_SUFFIXES):
+        n += 1
+        name = f"{slug}-{n}"
+    lines = ["---", f"title: {_fm_text(title)}"]
+    if order is not None:
+        lines.append(f"order: {int(order)}")
+    if draft:
+        lines.append("draft: true")
+    lines += ["---", "", ""]
+    os.makedirs(here, exist_ok=True)
+    path = os.path.join(here, name + ".md")
     with open(path, "x", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines))
     return path
@@ -486,7 +570,7 @@ def _read_info(folder: str, rel: str) -> Article:
     except OSError:
         pass
     a.title = page.title or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    a.date, a.categories, a.draft = page.date, page.categories, page.draft
+    a.date, a.categories, a.draft, a.tags = page.date, page.categories, page.draft, page.tags
     a.kind = "article" if page.date else "page"
     return a
 
@@ -521,12 +605,13 @@ def list_articles(folder: str, include_pages: bool = True, now=None) -> list:
 
 _FM_KEYS = {"title": ("title", "タイトル", "題名"), "date": ("date", "日付"),
             "category": ("category", "categories", "カテゴリー", "カテゴリ", "分類"),
+            "tags": ("tags", "tag", "タグ"),
             "draft": ("draft", "下書き")}
 
 
 def set_article_meta(folder: str, path: str, title: str | None = None, categories=None,
-                     date=None, draft: bool | None = None) -> Article:
-    """Writes the title, categories, date and draft mark of a Markdown article into its front
+                     date=None, draft: bool | None = None, tags=None) -> Article:
+    """Writes the title, categories, tags, date and draft mark of a Markdown article into its front
     matter. An argument that is None is left as it is. Only the lines of those keys change; the
     other lines of the file are kept byte for byte, and a file without front matter gets one.
     `path` is under the site folder (as `Article.path`). Returns the article as listed."""
@@ -544,7 +629,7 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
     has_fm = lines[0].rstrip() == "---"
     end = next((i for i in range(1, len(lines)) if lines[i].rstrip() in ("---", "...")), None) if has_fm else None
     has_fm = has_fm and end is not None
-    cr = "\r" if has_fm and lines[0].endswith("\r") else ""
+    cr = "\r" if "\r\n" in raw else ""
     new: dict = {}
     if title is not None:
         t = " ".join(str(title).split())
@@ -556,7 +641,10 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
         new["date"] = "date: " + (f"{d:%Y-%m-%d %H:%M}" if (d.hour or d.minute) else f"{d:%Y-%m-%d}")
     if categories is not None:
         cats = _categories(categories)
-        new["category"] = ("category: [" + ", ".join(cats) + "]") if cats else ""
+        new["category"] = ("category: " + _fm_list(cats)) if cats else ""
+    if tags is not None:
+        names = _categories(tags)
+        new["tags"] = ("tags: " + _fm_list(names)) if names else ""
     if draft is not None:
         new["draft"] = "draft: true" if draft else ""
     head = lines[1:end] if has_fm else []
@@ -564,28 +652,36 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
     out: list = []
     done: set = set()
     skip_items = False
+    open_list = False
     for line in head:
+        if open_list:
+            if not re.match(r"^[^\s\]][^:\[\]]*:(\s|$)", line):
+                open_list = not _site._strip_comment(line).rstrip().endswith("]")
+                continue
+            open_list = False
         m = re.match(r"^([^:\s#-][^:]*):", line)
         if m:
             skip_items = False
-            name = next((k for k, names in _FM_KEYS.items() if m.group(1).strip().lower() in
+            value = _site._strip_comment(line[m.end():].strip()).rstrip()
+            name = next((k for k, names in _FM_KEYS.items() if m.group(1).strip().strip("\"'").lower() in
                          [n.lower() for n in names]), None)
             if name in new:
                 done.add(name)
                 skip_items = True        # a list written as `- item` lines goes with its key
+                open_list = value.startswith("[") and not value.endswith("]")
                 if new[name]:
                     out.append(new[name] + cr)
                 continue
-        elif skip_items and re.match(r"^\s+-\s+", line):
+        elif skip_items and re.match(r"^\s*-(\s+|\s*$)", line):
             continue
         else:
             skip_items = False
         out.append(line)
-    for name in ("title", "date", "category", "draft"):
+    for name in ("title", "date", "category", "tags", "draft"):
         if name in new and name not in done and new[name]:
             out.append(new[name] + cr)
     if has_fm or out:
-        body_lines = ["---" + cr, *out, "---" + cr] + ([] if has_fm else [""]) + rest
+        body_lines = ["---" + cr, *out, "---" + cr] + ([] if has_fm else [cr]) + rest
     else:
         body_lines = lines
     result = bom + "\n".join(body_lines)
@@ -619,7 +715,9 @@ def image_path(folder: str, article: str, ext: str, date=None) -> str:
     stem = re.sub(r"\s+", "-", rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]) or "article"
     sub = f"{IMAGE_DIR}/{year:04d}"
     here = os.path.join(f, *sub.split("/"))
-    taken = {n.lower().rsplit(".", 1)[0] for n in os.listdir(here)} if os.path.isdir(here) else set()
+    taken = {n.lower().rsplit(".", 1)[0]
+             for d in (here, os.path.join(f, "ごみ箱", *sub.split("/")))
+             if os.path.isdir(d) for n in os.listdir(d)}
     n = 1
     while f"{stem}-{n}".lower() in taken:      # the number is free for every file type
         n += 1
@@ -697,9 +795,10 @@ def add_image(folder: str, article: str, image: str, alt: str | None = None,
     if insert:
         with open(full, "rb") as fh:
             raw = fh.read().decode("utf-8")
-        sep = "" if not raw or raw.endswith("\n\n") else "\n" if raw.endswith("\n") else "\n\n"
+        nl = "\r\n" if "\r\n" in raw else "\n"
+        sep = "" if not raw or raw.endswith(nl * 2) else nl if raw.endswith("\n") else nl * 2
         with open(full, "wb") as fh:
-            fh.write((raw + sep + markup + "\n").encode("utf-8"))
+            fh.write((raw + sep + markup + nl).encode("utf-8"))
     return {"path": dest, "abs": dest_abs, "link": link, "alt": text, "markup": markup,
             "format": fmt, "resized": resized, "inserted": bool(insert)}
 
@@ -1191,12 +1290,16 @@ def history(folder: str, path: str | None = None, limit: int = 50) -> list:
     if not _born(f):
         return []
     s = _site.load_settings(f)
-    args = ["log", "--no-merges", "-n", str(int(limit)), "--name-only",
-            "--format=%x1e%H%x1f%an%x1f%ae%x1f%aI%x1f%s"]
+    fmt = "--format=%x1e%H%x1f%an%x1f%ae%x1f%aI%x1f%s"
+    paths: dict = {}
     if path:
-        args += ["--follow", "--", path]
+        found = file_versions(f, path.replace(os.sep, "/"))[: max(int(limit), 0)]
+        if not found:
+            return []
+        paths = {commit: p for commit, p in found}
+        args = ["log", "--no-walk=unsorted", fmt, *paths]
     else:
-        args += ["--", ".", *_exclude_output(s)]
+        args = ["log", "--no-merges", "-n", str(int(limit)), "--name-only", fmt, "--", ".", *_exclude_output(s)]
     out = []
     for chunk in _git(f, *args).out.split("\x1e"):
         if not chunk.strip():
@@ -1206,7 +1309,36 @@ def history(folder: str, path: str | None = None, limit: int = 50) -> list:
         if len(h) < 5:
             continue
         out.append({"commit": h[0], "author": h[1], "email": h[2], "date": h[3], "message": h[4],
-                    "files": [l for l in rest.split("\n") if l.strip()]})
+                    "files": [paths[h[0]]] if path else [l for l in rest.split("\n") if l.strip()]})
+    return out
+
+
+def file_versions(folder: str, rel: str) -> list:
+    """(commit, path of the file in it), the latest first, of every commit that wrote the file,
+    also under the names it had. Renames are followed, copies are not: `git log --follow` would
+    take the history of another page that reads alike."""
+    log = _git(folder, "log", "--no-merges", "--topo-order", "-M", "--diff-filter=ADMRT", "--name-status", "-z",
+               "--relative", "--format=%x01%H").out
+    out: list = []
+    current, commit = rel, ""
+    tokens = iter(log.split("\0"))
+    for t in tokens:
+        t = t.lstrip("\n")
+        if t.startswith("\x01"):
+            commit, _, t = t[1:].partition("\n")
+        if not t:
+            continue
+        old = path = next(tokens)
+        if t[0] == "R":
+            path = next(tokens)
+        if path != current:
+            continue
+        if t[0] != "D":
+            out.append((commit, path))
+        current = old
+        # an added file starts its history: what had the name before was another file
+        if t[0] == "A":
+            break
     return out
 
 
@@ -1526,19 +1658,10 @@ def setup(server: str, folder: str, key_path: str | None = None, passphrase: str
     return out
 
 
-# ---------------------------------------------------------------- comments
-#
-# Later step (DESIGN: the program that receives comments, and the approval screen). The
-# commands `comments-fetch` and `comments-approve` and the matching functions go here, in the
-# same form as the operations above: a function that returns a dataclass, a subcommand with
-# --json. Approved comments are kept as files in the site folder, so they travel through the
-# same save and publish.
-
-
 # ---------------------------------------------------------------- the command line
 
-_OK_EXIT = {"imported": 0, "saved": 0, "nothing": 0, "published": 0, "done": 0, "exists": 0, "created": 0}
-_ASK_EXIT = {"needs_name": 3, "conflict": 3, "need_admin": 3}
+_OK_EXIT = {"renamed": 0, "trashed": 0, "restored": 0, "emptied": 0, "imported": 0, "saved": 0, "nothing": 0, "published": 0, "done": 0, "exists": 0, "created": 0}
+_ASK_EXIT = {"needs_name": 3, "conflict": 3, "need_admin": 3, "confirm": 3}
 
 
 def __getattr__(name):
@@ -1603,7 +1726,13 @@ def main(argv: list | None = None) -> int:
     p = cmd("new", "make a new article")
     p.add_argument("title")
     p.add_argument("--category", "-c", action="append", default=[], help="a category (repeat or use commas)")
+    p.add_argument("--tag", "-t", action="append", default=[], help="a tag (repeat or use commas)")
     p.add_argument("--date", help="YYYY-MM-DD (default: today)")
+    p.add_argument("--draft", action="store_true")
+    p = cmd("new-page", "make a new fixed page")
+    p.add_argument("title")
+    p.add_argument("--parent", default="", help="the folder of the page, under the site folder")
+    p.add_argument("--order", type=int, help="the place in the default menu")
     p.add_argument("--draft", action="store_true")
     p = cmd("list", "list the articles and pages")
     p.add_argument("--articles-only", action="store_true")
@@ -1612,6 +1741,8 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--title")
     p.add_argument("--category", "-c", action="append", help="a category (repeat)")
     p.add_argument("--no-category", action="store_true", help="remove the categories")
+    p.add_argument("--tag", "-t", action="append", help="a tag (repeat)")
+    p.add_argument("--no-tag", action="store_true", help="remove the tags")
     p.add_argument("--date", help="YYYY-MM-DD")
     p.add_argument("--draft", choices=["on", "off"], help="mark or unmark as a draft")
     p = cmd("image", "put a picture into an article (the copy goes to 画像/<year>/)")
@@ -1693,7 +1824,9 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--language", default="ja")
     p.add_argument("--accept-new-host-key", action="store_true")
 
-    from . import _design
+    from . import _comments, _design, _sitecontent
+    _sitecontent.add_commands(cmd)
+    _comments.add_commands(cmd)
     _design.add_commands(cmd)
 
     a = ap.parse_args(argv)
@@ -1704,6 +1837,10 @@ def main(argv: list | None = None) -> int:
         return _server.hook_pre_receive(sys.stdin.read().splitlines())
     try:
         rc = _design.run(a, _emit)
+        if rc is None:
+            rc = _sitecontent.run(a, _emit)
+        if rc is None:
+            rc = _comments.run(a, _emit)
         if rc is not None:
             return rc
         if a.cmd == "add-writer":
@@ -1720,7 +1857,12 @@ def main(argv: list | None = None) -> int:
             print(_site.build(a.folder, a.out, _site._parse_date(a.now) if a.now else None))
             return 0
         if a.cmd == "new":
-            path = new_article(a.folder, a.title, a.category, a.date, a.draft)
+            path = new_article(a.folder, a.title, a.category, a.date, a.draft, a.tag)
+            rel = os.path.relpath(path, _site_folder(a.folder)).replace(os.sep, "/")
+            _emit({"path": path, "rel": rel}, js, path)
+            return 0
+        if a.cmd == "new-page":
+            path = new_page(a.folder, a.title, a.parent, a.order, a.draft)
             rel = os.path.relpath(path, _site_folder(a.folder)).replace(os.sep, "/")
             _emit({"path": path, "rel": rel}, js, path)
             return 0
@@ -1734,7 +1876,7 @@ def main(argv: list | None = None) -> int:
         if a.cmd == "meta":
             cats = [] if a.no_category else a.category
             art = set_article_meta(a.folder, a.path, a.title, cats, a.date,
-                                   None if a.draft is None else a.draft == "on")
+                                   None if a.draft is None else a.draft == "on", [] if a.no_tag else a.tag)
             _emit(art, js, f"{art.path}: {art.title} {art.date and art.date.strftime('%Y-%m-%d')} "
                            f"{art.categories}{' [draft]' if art.draft else ''}")
             return 0

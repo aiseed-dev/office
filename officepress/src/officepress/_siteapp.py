@@ -30,6 +30,8 @@ import sys
 import webbrowser
 from dataclasses import dataclass, field
 
+from . import _comments as comments
+from . import _sitecontent as content
 from . import _siteops as ops
 from . import site as _site
 
@@ -55,7 +57,11 @@ T = {
     "err_title": "題名を入れてください。",
     "err_date": "日付が読めません。2026-12-21 のように書いてください。",
     # editor
-    "f_draft": "下書き", "editor_hint": "題名・日付・カテゴリー・下書きは、保存のときに記事の先頭に書き込みます。下書きの記事は、公開しても載りません。",
+    "f_draft": "下書き", "f_tags": "タグ(「,」で区切って入力)",
+    "nav_terms": "分類", "terms_title": "カテゴリーとタグ", "f_new_name": "新しい名前", "rename": "名前を変える",
+    "terms_help": "名前を変えると、その名前を持つ記事をすべて書き換えて記録します。使っている名前に変えると、2 つが 1 つになります。",
+    "no_terms": "カテゴリーもタグもまだありません。", "term_row": "{kind}: {name}({n} 件)",
+    "renamed_ok": "{n} 個のファイルを書き換えました。", "p_rename": "書き換えています…", "editor_hint": "題名・日付・カテゴリー・下書きは、保存のときに記事の先頭に書き込みます。下書きの記事は、公開しても載りません。",
     "unsaved": "本文を直しました。まだ保存していません。",
     "to_list": "一覧へ",
     # preview
@@ -79,6 +85,29 @@ T = {
     # history
     "history_title": "履歴", "history_site": "サイト全体", "history_article": "この記事だけ",
     "no_history": "まだ履歴がありません。",
+    "compare": "今との違い", "go_back": "この版に戻す", "diff_title": "今の内容との違い",
+    "diff_old": "この版", "diff_new": "今", "diff_none": "違いはありません。",
+    "reverted_ok": "前の版に戻しました。戻したことも履歴に残ります。", "p_diff": "比べています…", "p_revert": "戻しています…",
+    "nav_images": "画像", "images_title": "画像の一覧", "no_images": "画像はまだありません。",
+    "used_by": "使っている記事: {names}", "not_used": "どの記事も使っていません。", "used_design": "デザインか設定で使っています。",
+    # the trash
+    "to_trash": "ごみ箱へ", "nav_trash": "ごみ箱", "trash_title": "ごみ箱", "restore": "下書きに戻す",
+    "trash_empty_list": "ごみ箱は空です。", "trash_help": "戻した記事は下書きになります。公開するときは、下書きの印を外します。",
+    "trashed_ok": "ごみ箱に移しました。「ごみ箱」の画面から戻せます。サーバーには、次の保存で送ります。",
+    "restored_ok": "下書きとして戻しました({path})。",
+    "empty_trash": "ごみ箱を空にする", "empty_title": "ごみ箱を空にしますか",
+    "empty_ask": "ごみ箱の {n} 件の記事を完全に削除します。アプリからは戻せません。",
+    "empty_do": "完全に削除する", "emptied_ok": "{n} 件の記事を削除しました。",
+    "p_trash": "ごみ箱に移しています…", "p_restore": "戻しています…", "p_empty": "削除しています…",
+    # comments
+    "nav_comments": "コメント", "comments_title": "コメントの承認",
+    "comments_help": "受け付けたコメントのファイル(JSON)の場所を入れます。このファイルはサイトのフォルダーの外に置きます。"
+                     "「承認」したコメントだけが、次の公開でページに載ります。",
+    "queue": "受け付けたコメントのファイル", "queue_open": "読み込む", "no_comments": "コメントはありません。",
+    "approve": "承認", "unapprove": "保留", "spam": "スパム", "comment_trash": "ごみ箱へ",
+    "st_pending": "承認待ち", "st_approved": "承認済み", "st_spam": "スパム", "st_trash": "ごみ箱",
+    "st_rejected": "受け付けません", "proposed_approved": "承認待ち(承認の条件に合っています)",
+    "proposed_trash": "禁止の語があります", "p_moderate": "記録しています…",
     # name
     "name_title": "書く人の名前", "name_help": "履歴に出る名前です。この PC のこのサイトだけに記録します。サーバーに登録された名前と同じにします(違うと、保存を断られます)。",
     "name_label": "名前", "name_ok": "決める", "err_name": "名前を入れてください。",
@@ -155,6 +184,14 @@ def filter_articles(articles: list, category: str | None = None, only_changed: b
             continue
         out.append(a)
     return out
+
+
+def comment_state(item: dict) -> str:
+    """The words for the state of a comment of `review_comments`."""
+    if not item["decided"] and item["state"] in ("approved", "trash"):
+        return t("proposed_" + item["state"])
+    text = t("st_" + item["state"])
+    return f"{text}: {item['reason']}" if item["reason"] else text
 
 
 def state_marks(a) -> str:
@@ -501,6 +538,7 @@ class SiteApp:
         self.preview_out = None
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
+        self.queue = ""                    # the file of received comments
 
     # -- the frame ----------------------------------------------------------
 
@@ -765,7 +803,9 @@ class SiteApp:
         self.head.value = t("nav_list")
         self.set_nav([(t("new_article"), self.show_new), (t("open"), self.do_open_selected),
                       (t("history"), self.go_history), (t("save_draft"), self.do_save),
-                      (t("publish"), self.do_publish_site), (t("nav_setup"), self.go_setup)])
+                      (t("publish"), self.do_publish_site), (t("to_trash"), self.do_trash_selected),
+                      (t("nav_trash"), self.go_trash), (t("nav_terms"), self.go_terms),
+                      (t("nav_images"), self.go_images), (t("nav_comments"), self.go_comments), (t("nav_setup"), self.go_setup)])
         self.refresh_who()
         self.fields = {}
         try:
@@ -824,6 +864,160 @@ class SiteApp:
             return
         await self.open_article(self.selected)
 
+    # -- comments -------------------------------------------------------------
+
+    async def go_comments(self, _e=None):
+        await self.show_comments()
+
+    async def show_comments(self):
+        self.head.value = t("comments_title")
+        self.set_nav([(t("to_list"), self.go_list)])
+        self.say("")
+        self.queue_field = self.field(t("queue"), self.queue, width=520)
+        items = [ft.Text(t("comments_help"), size=12, color=ft.Colors.GREY_700),
+                 ft.Row([self.queue_field, self.btn(t("queue_open"), self.do_open_queue)])]
+        if self.queue:
+            ok, found = await self.work(t("p_load"), comments.review_comments, self.folder, self.queue)
+            if ok:
+                items += [self.comment_card(i) for i in found] or [ft.Text(t("no_comments"))]
+        self.body.scroll = ft.ScrollMode.AUTO
+        self.set_body(*items)
+
+    def comment_card(self, i: dict):
+        buttons = [self.btn(t(label), self.later(self.do_moderate, str(i["id"]), state))
+                   for label, state in (("approve", "approved"), ("unapprove", "pending"), ("spam", "spam"),
+                                        ("comment_trash", "trash"))
+                   if not (i["decided"] and i["state"] == state)]
+        return ft.Container(padding=8, border=ft.Border.all(1, ft.Colors.GREY_400), content=ft.Column([
+            ft.Text(f"{i.get('name', '')}  {i.get('date', '')}  {i.get('article', '')}", size=12,
+                    weight=ft.FontWeight.W_600),
+            ft.Text(str(i.get("content", "")), selectable=True),
+            ft.Text(comment_state(i), size=12, color=ft.Colors.ORANGE_800),
+            ft.Row(buttons, wrap=True)], spacing=4))
+
+    async def do_open_queue(self, _e=None):
+        self.queue = (self.queue_field.value or "").strip()
+        await self.show_comments()
+
+    async def do_moderate(self, comment_id: str, state: str):
+        if not await self.ensure_name(lambda: self.do_moderate(comment_id, state)):
+            return
+        ok, _r = await self.work(t("p_moderate"), comments.moderate_comment, self.folder, self.queue,
+                                 comment_id, state)
+        if ok:
+            await self.show_comments()
+
+    # -- categories and tags --------------------------------------------------
+
+    async def go_terms(self, _e=None):
+        self.show_terms()
+
+    def show_terms(self):
+        self.head.value = t("terms_title")
+        self.set_nav([(t("to_list"), self.go_list)])
+        self.say("")
+        try:
+            terms = content.list_terms(self.folder)
+        except SiteError as e:
+            self.say("", t("e_prefix") + str(e))
+            return
+        rows = []
+        for kind, key, label in (("category", "categories", t("category")), ("tag", "tags", "タグ")):
+            for i in terms[key]:
+                box = self.field(t("f_new_name"), "", width=240)
+                rows.append(ft.Row([ft.Text(t("term_row", kind=label, name=i["name"], n=i["count"]), width=360),
+                                    box, self.btn(t("rename"),
+                                                  self.later(self.do_rename_term, kind, i["name"], box))]))
+        if not rows:
+            rows = [ft.Text(t("no_terms"))]
+        self.body.scroll = ft.ScrollMode.AUTO
+        self.set_body(ft.Text(t("terms_help"), size=12, color=ft.Colors.GREY_700), *rows)
+
+    async def do_rename_term(self, kind, old, box):
+        new = (box.value or "").strip()
+        if not new or not await self.ensure_name(lambda: self.do_rename_term(kind, old, box)):
+            return
+        ok, r = await self.work(t("p_rename"), content.rename_term, self.folder, kind, old, new)
+        if not ok:
+            return
+        self.show_terms()
+        self.say(t("renamed_ok", n=len(r["files"])))
+
+    # -- the trash ------------------------------------------------------------
+
+    async def do_trash_selected(self, _e=None):
+        if not self.selected:
+            self.say("", t("select_first"))
+            return
+        await self.do_trash(self.selected)
+
+    async def do_trash_current(self, _e=None):
+        if self.current and await self.write_article():
+            await self.do_trash(self.current)
+
+    async def do_trash(self, path: str):
+        if not await self.ensure_name(lambda: self.do_trash(path)):
+            return
+        ok, r = await self.work(t("p_trash"), content.trash, self.folder, path)
+        if not ok:
+            return
+        self.current = self.selected = None
+        self.doc = None
+        self.body.scroll = ft.ScrollMode.AUTO
+        self.show_list()
+        self.say(t("trashed_ok"))
+
+    async def go_trash(self, _e=None):
+        self.show_trash()
+
+    def show_trash(self):
+        self.head.value = t("trash_title")
+        self.set_nav([(t("to_list"), self.go_list), (t("empty_trash"), self.ask_empty)])
+        self.say("")
+        try:
+            items = content.trash_list(self.folder)
+        except SiteError as e:
+            self.say("", t("e_prefix") + str(e))
+            return
+        tiles = [ft.ListTile(title=ft.Text(i["title"]), subtitle=ft.Text(i["original"]), dense=True,
+                             trailing=self.btn(t("restore"), self.later(self.do_restore, i["path"])))
+                 for i in items]
+        if not tiles:
+            tiles = [ft.Container(padding=16, content=ft.Text(t("trash_empty_list")))]
+        self.body.scroll = ft.ScrollMode.AUTO
+        self.set_body(ft.Text(t("trash_help"), size=12, color=ft.Colors.GREY_700), *tiles)
+
+    async def do_restore(self, path: str):
+        if not await self.ensure_name(lambda: self.do_restore(path)):
+            return
+        ok, r = await self.work(t("p_restore"), content.restore, self.folder, path)
+        if not ok:
+            return
+        self.show_trash()
+        self.say(t("restored_ok", path=r["path"]))
+
+    async def ask_empty(self, _e=None):
+        """Emptying removes for good: say how many articles, and wait for the second button."""
+        ok, r = await self.work(t("p_load"), content.empty_trash, self.folder)
+        if not ok:
+            return
+        if r["status"] == "nothing":
+            self.say(t("trash_empty_list"))
+            return
+        self.head.value = t("empty_title")
+        self.set_nav([(t("cancel"), self.go_trash)])
+        self.set_body(ft.Text(t("empty_ask", n=r["articles"])),
+                      ft.Row([self.btn(t("empty_do"), self.do_empty), self.btn(t("cancel"), self.go_trash)]))
+
+    async def do_empty(self, _e=None):
+        if not await self.ensure_name(self.do_empty):
+            return
+        ok, r = await self.work(t("p_empty"), content.empty_trash, self.folder, True)
+        if not ok:
+            return
+        self.show_trash()
+        self.say(t("emptied_ok", n=r["articles"]))
+
     # -- a new article --------------------------------------------------------
 
     async def show_new(self, _e=None):
@@ -873,24 +1067,25 @@ class SiteApp:
             return
         self.current = self.selected = rel
         self.applied = {"title": art.title, "date": date_text(art.date), "categories": ", ".join(art.categories),
-                        "draft": art.draft}
+                        "tags": ", ".join(art.tags), "draft": art.draft}
         self.dirty = False
         self.head.value = art.title
         self.set_nav([(t("save_draft"), self.do_save_article), (t("add_image"), self.do_add_image),
                       (t("preview"), self.do_preview_article),
                       (t("publish"), self.do_publish_article), (t("history"), self.go_history_article),
-                      (t("to_list"), self.back_to_list)])
+                      (t("to_trash"), self.do_trash_current), (t("to_list"), self.back_to_list)])
         self.say("")
         f = self.fields = {}
         f["title"] = self.field(t("f_title"), self.applied["title"], width=360)
         f["date"] = self.field(t("f_date"), self.applied["date"], width=200)
         f["categories"] = self.field(t("f_categories"), self.applied["categories"], width=360)
+        f["tags"] = self.field(t("f_tags"), self.applied["tags"], width=360)
         f["draft"] = ft.Switch(label=t("f_draft"), value=art.draft)
         self.hint = ft.Text(t("editor_hint"), size=12, color=ft.Colors.GREY_700)
         self.holder = ft.Container(expand=True, border=ft.Border.all(1, ft.Colors.GREY_400))
         self.make_doc()
         self.body.scroll = None
-        self.body.controls = [ft.Row([f["title"], f["date"], f["categories"], f["draft"]], wrap=True),
+        self.body.controls = [ft.Row([f["title"], f["date"], f["categories"], f["tags"], f["draft"]], wrap=True),
                               self.hint, self.holder]
         self.page.update()
 
@@ -956,6 +1151,8 @@ class SiteApp:
             out["date"] = f["date"].value.strip()
         if split_categories(f["categories"].value) != split_categories(a["categories"]):
             out["categories"] = split_categories(f["categories"].value)
+        if split_categories(f["tags"].value) != split_categories(a.get("tags", "")):
+            out["tags"] = split_categories(f["tags"].value)
         if bool(f["draft"].value) != bool(a["draft"]):
             out["draft"] = bool(f["draft"].value)
         return out
@@ -983,10 +1180,11 @@ class SiteApp:
             ok, art = await self.work(t("p_save"), ops.set_article_meta, self.folder, self.current, **meta)
             if not ok:
                 return False
-            for k in ("title", "date", "categories", "draft"):
+            for k in ("title", "date", "categories", "tags", "draft"):
                 self.fields[k].error_text = None
             self.applied = {"title": art.title, "date": date_text(art.date),
-                            "categories": ", ".join(art.categories), "draft": art.draft}
+                            "categories": ", ".join(art.categories), "tags": ", ".join(art.tags),
+                            "draft": art.draft}
             self.head.value = art.title
             self.make_doc()          # the document held the old front matter: read the file again
             self.page.update()
@@ -1261,12 +1459,63 @@ class SiteApp:
         tiles = [ft.ListTile(title=ft.Text(m or "(説明なし)"), subtitle=ft.Text(f"{d}  {who}"),
                              trailing=ft.Text(files, size=11, color=ft.Colors.GREY_700), dense=True)
                  for d, who, m, files in rows]
+        if path and not whole:          # one article: each version can be compared and taken back
+            tiles = [ft.Column([tile, ft.Row([
+                self.btn(t("compare"), self.later(self.show_diff, path, e["commit"])),
+                self.btn(t("go_back"), self.later(self.do_revert, path, e["commit"]))])], spacing=0)
+                for tile, e in zip(tiles, entries)]
         if not tiles:
             tiles = [ft.Container(padding=16, content=ft.Text(t("no_history")))]
         self.body.scroll = None
         self.body.controls = [ft.Container(expand=True, border=ft.Border.all(1, ft.Colors.GREY_400),
                                            content=ft.ListView(controls=tiles, expand=True, spacing=0))]
         self.page.update()
+
+    async def show_diff(self, path: str, commit: str):
+        ok, r = await self.work(t("p_diff"), content.diff, self.folder, path, commit)
+        if not ok:
+            return
+        self.head.value = t("diff_title")
+        self.set_nav([(t("back"), self.later(self.show_history, path, False))])
+
+        def box(label, text):
+            return ft.Container(expand=True, padding=8, border=ft.Border.all(1, ft.Colors.GREY_400),
+                                content=ft.Column([ft.Text(label, size=12, weight=ft.FontWeight.W_600),
+                                                   ft.Text(text or t("empty_side"), selectable=True)], spacing=2))
+
+        items = [ft.Row([box(t("diff_old"), p["old"]), box(t("diff_new"), p["new"])], spacing=8)
+                 for p in r["parts"] if p["kind"] != "same"]
+        self.body.scroll = ft.ScrollMode.AUTO
+        self.set_body(*(items or [ft.Text(t("diff_none"))]))
+
+    async def do_revert(self, path: str, commit: str):
+        if not await self.ensure_name(lambda: self.do_revert(path, commit)):
+            return
+        ok, r = await self.work(t("p_revert"), content.restore_version, self.folder, path, commit)
+        if not ok:
+            return
+        self.body.scroll = ft.ScrollMode.AUTO
+        if self.current:
+            await self.open_article(self.current)
+        else:
+            self.show_list()
+        self.say(t("reverted_ok"))
+
+    # -- pictures ---------------------------------------------------------------
+
+    async def go_images(self, _e=None):
+        ok, items = await self.work(t("p_load"), content.list_images, self.folder)
+        if not ok:
+            return
+        self.head.value = t("images_title")
+        self.set_nav([(t("to_list"), self.go_list)])
+        tiles = []
+        for i in items:
+            use = t("used_by", names=", ".join(i["used_by"])) if i["used_by"] else \
+                t("used_design") if i["in_design"] else t("not_used")
+            tiles.append(ft.ListTile(title=ft.Text(i["path"]), subtitle=ft.Text(use), dense=True))
+        self.body.scroll = ft.ScrollMode.AUTO
+        self.set_body(*(tiles or [ft.Text(t("no_images"))]))
 
     async def back_from_history(self, _e=None):
         self.body.scroll = ft.ScrollMode.AUTO
