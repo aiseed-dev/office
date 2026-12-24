@@ -1526,8 +1526,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("added_column_right", "Colonne ajoutée à droite"),
     ("row_deleted_ctrl_z", "Ligne supprimée (Ctrl+Z annule)"),
     ("column_deleted_ctrl_z", "Colonne supprimée (Ctrl+Z annule)"),
-    ("last_row_cannot_deleted", "La dernière ligne ne peut pas être supprimée (supprimer tout le tableau est une autre action)"),
-    ("last_column_cannot_deleted", "La dernière colonne ne peut pas être supprimée (supprimer tout le tableau est une autre action)"),
     ("formula_2", "Équation"),
     ("edit_equation", "Modifier l'équation"),
     ("editing_equation_enter_re", "Modification de l'équation (Entrée recompose, Échap annule)"),

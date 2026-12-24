@@ -503,28 +503,18 @@ impl Writer {
                 }
             }
             "t-h" => {
-                let Some((_, row, _)) = self.rp_table().map(|(t, r, c)| (t.rows.len(), r, c)) else { return };
+                let Some(block) = self.table_block() else { return };
                 self.table_edit(move |t| {
                     if t.row_mm.len() < t.rows.len() {
                         t.row_mm.resize(t.rows.len(), 0.0);
                     }
-                    t.row_mm[row] = v * 10.0;
+                    t.row_mm[block.r0..block.r1 + 1].fill(v * 10.0);
                 });
             }
             "t-w" => {
-                let Some((_, _, col)) = self.rp_table().map(|(t, r, c)| (t.rows.len(), r, c)) else { return };
-                self.table_edit(move |t| {
-                    let n = t.rows.iter().map(|r| r.len()).max().unwrap_or(0);
-                    if t.col_mm.len() < n {
-                        // Columns of equal width take the text width between them
-                        let total = 150.0f32;
-                        let each = if t.col_mm.is_empty() { total / n.max(1) as f32 } else { *t.col_mm.last().unwrap_or(&20.0) };
-                        t.col_mm.resize(n, each);
-                    }
-                    if col < t.col_mm.len() {
-                        t.col_mm[col] = v * 10.0;
-                    }
-                });
+                let Some(block) = self.table_block() else { return };
+                let text_w = self.rp_text_w_mm();
+                self.table_edit(move |t| t.set_cell_widths(&block.cells, v * 10.0, text_w));
             }
             _ => {}
         }
@@ -599,9 +589,17 @@ impl Writer {
             }
         }
         if let Some(i) = at {
-            self.doc.blocks.remove(i);
+            self.doc.remove_block(i);
         }
         self.retarget_fresh(Target::Body);
+        // The caret goes to where the table was
+        if let Some(i) = at {
+            let before: usize = self.doc.blocks[..i.min(self.doc.blocks.len())].iter().map(|b| match b {
+                typeset::Block::Para(p) => p.text_len() + 1,
+                typeset::Block::Table(_) => 0,
+            }).sum();
+            self.ed.move_to(before.min(self.ed.text().len()), false);
+        }
         self.dirty = true;
         self.relayout_keep();
     }
@@ -810,64 +808,7 @@ impl Writer {
     /// The border buttons of the table panel set the edges of the cell the cursor is in
     pub(crate) fn rp_border(&mut self, which: &'static str) {
         self.rp_commit();
-        // The inner lines are the table's lines between its rows and columns
-        if matches!(which, "inner" | "innerv" | "innerh") {
-            let Some((t, _, _)) = self.rp_table() else { return };
-            let on = match which {
-                "innerh" => !t.borders.inside_h,
-                "innerv" => !t.borders.inside_v,
-                _ => !(t.borders.inside_h && t.borders.inside_v),
-            };
-            self.table_edit(move |t| {
-                if which != "innerv" {
-                    t.borders.inside_h = on;
-                }
-                if which != "innerh" {
-                    t.borders.inside_v = on;
-                }
-            });
-            return;
-        }
-        let Some((t, row, col)) = self.rp_table() else { return };
-        let (rows, cols) = (t.rows.len(), t.rows.iter().map(|r| r.len()).max().unwrap_or(0));
-        let b = t.rows.get(row).and_then(|r| r.get(col)).map(|c| c.borders).unwrap_or_default();
-        let tb = t.borders;
-        let side = |own: Option<bool>, outer: bool, inner: bool| own.unwrap_or(if outer { tb.top || tb.left || tb.bottom || tb.right } else { inner });
-        let _ = (rows, cols, side);
-        let cur = |k: &str| -> bool {
-            match k {
-                "top" => b.top.unwrap_or(if row == 0 { tb.top } else { tb.inside_h }),
-                "bottom" => b.bottom.unwrap_or(if row + 1 == rows { tb.bottom } else { tb.inside_h }),
-                "left" => b.left.unwrap_or(if col == 0 { tb.left } else { tb.inside_v }),
-                _ => b.right.unwrap_or(if col + 1 == cols { tb.right } else { tb.inside_v }),
-            }
-        };
-        let (top, left, bottom, right) = (cur("top"), cur("left"), cur("bottom"), cur("right"));
-        self.cell(move |c| {
-            let set = |c: &mut typeset::Cellbox, t: Option<bool>, l: Option<bool>, bo: Option<bool>, r: Option<bool>| {
-                if t.is_some() {
-                    c.borders.top = t;
-                }
-                if l.is_some() {
-                    c.borders.left = l;
-                }
-                if bo.is_some() {
-                    c.borders.bottom = bo;
-                }
-                if r.is_some() {
-                    c.borders.right = r;
-                }
-            };
-            match which {
-                "all" | "outer" => set(c, Some(true), Some(true), Some(true), Some(true)),
-                "none" => set(c, Some(false), Some(false), Some(false), Some(false)),
-                "top" => set(c, Some(!top), None, None, None),
-                "left" => set(c, None, Some(!left), None, None),
-                "bottom" => set(c, None, None, Some(!bottom), None),
-                "right" => set(c, None, None, None, Some(!right)),
-                _ => {}
-            }
-        });
+        self.border_press(if which == "innerh" { "between" } else { which });
     }
 
     /// The edges of the cell as the border buttons show them: top, left, bottom, right
@@ -886,17 +827,18 @@ impl Writer {
 
     pub(crate) fn rp_distribute(&mut self, rows: bool) {
         self.rp_commit();
+        if !rows {
+            self.table_same_cols();
+            return;
+        }
+        let some = self.table_block().filter(|b| b.r0 != b.r1).map(|b| b.r0..b.r1 + 1);
         self.table_edit(move |t| {
-            if rows {
-                let n = t.rows.len();
-                let known: Vec<f32> = t.row_mm.iter().copied().filter(|v| *v > 0.0).collect();
-                let each = if known.is_empty() { 8.0 } else { known.iter().sum::<f32>() / known.len() as f32 };
-                t.row_mm = vec![each; n];
-            } else {
-                let n = t.rows.iter().map(|r| r.len()).max().unwrap_or(0).max(1);
-                let total: f32 = if t.col_mm.is_empty() { 150.0 } else { t.col_mm.iter().sum() };
-                t.col_mm = vec![total / n as f32; n];
-            }
+            let n = t.rows.len();
+            let rows = some.clone().unwrap_or(0..n);
+            let known: Vec<f32> = t.row_mm.iter().copied().take(rows.end).skip(rows.start).filter(|v| *v > 0.0).collect();
+            let each = if known.is_empty() { 8.0 } else { known.iter().sum::<f32>() / known.len() as f32 };
+            t.row_mm.resize(n, 0.0);
+            t.row_mm[rows].fill(each);
         });
     }
 

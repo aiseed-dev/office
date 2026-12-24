@@ -6096,14 +6096,6 @@
   "kind": "msg"
  },
  {
-  "key": "last_row_cannot_deleted",
-  "kind": "msg"
- },
- {
-  "key": "last_column_cannot_deleted",
-  "kind": "msg"
- },
- {
   "key": "formula_2",
   "kind": "msg"
  },

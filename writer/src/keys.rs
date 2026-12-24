@@ -683,7 +683,7 @@ impl Writer {
             self.checkpoint(false); // text from a file
             if self.ed.has_selection() {
                 self.ed.insert("");
-                self.doc.set_body_text(self.ed.text());
+                self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
             }
             if self.paste_blocks(&blocks) {
                 let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
@@ -1433,7 +1433,8 @@ impl Writer {
         let (pi, b0) = self.cursor_para();
         let Some(p) = self.doc.paragraphs().nth(pi) else { return false };
         let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
-        if sel.end > b0 + len {
+        // The caret stands at either end of the selection, in the last or in the first paragraph
+        if sel.end > b0 + len || sel.start < b0 {
             return false;
         }
         let at_start = sel.start == b0;
@@ -1479,35 +1480,39 @@ impl Writer {
     /// 押しても動きません。動いた先のセルの字は選んだ状態になります
     /// (打つと置き換わります。Word と同じ)。
     pub(crate) fn cell_step(&mut self, forward: bool) -> bool {
-        let Some((ti, row, col, rows, cols)) = self.cursor_table() else { return false };
-        let (nr, nc) = if forward {
-            if col + 1 < cols {
-                (row, col + 1)
-            } else if row + 1 < rows {
-                (row + 1, 0)
-            } else {
+        let Some((ti, row, col, ..)) = self.cursor_table() else { return false };
+        // The cells in reading order. The rows may differ in the number of their cells, and the
+        // lower parts of a merged cell are no cells of their own
+        let cells: Vec<(usize, usize)> = self.doc.tables().nth(ti).map_or(vec![], |t| {
+            let of_row = |(r, row): (usize, &Vec<typeset::Cellbox>)| {
+                let own = |c: &typeset::Cellbox| c.v_merge != typeset::VMerge::Continue && c.row_pad.is_none();
+                row.iter().enumerate().filter(|(_, c)| own(c)).map(|(c, _)| (r, c)).collect::<Vec<_>>()
+            };
+            t.rows.iter().enumerate().flat_map(of_row).collect()
+        });
+        let next = if forward {
+            cells.iter().find(|c| **c > (row, col)).copied()
+        } else {
+            cells.iter().rev().find(|c| **c < (row, col)).copied()
+        };
+        let (nr, nc) = match next {
+            Some(c) => c,
+            None if forward => {
                 // 打鍵の道なので、命令の旗を倒してから行を足す(1手で戻せる)
                 self.acted = false;
                 self.table_add_row(true);
                 self.acted = false;
-                (row + 1, 0)
+                // The first cell of the new row
+                let new = self.cursor_table().map_or(row + 1, |c| c.1);
+                let pads = self.doc.tables().nth(ti).and_then(|t| t.rows.get(new)).map_or(0, |r| r.iter().take_while(|c| c.row_pad.is_some()).count());
+                (new, pads)
             }
-        } else if col > 0 {
-            (row, col - 1)
-        } else if row > 0 {
-            (row - 1, cols.saturating_sub(1))
-        } else {
-            self.status = ui::t!("first_cell_of_table").into();
-            return true;
+            None => {
+                self.status = ui::t!("first_cell_of_table").into();
+                return true;
+            }
         };
-        // 行の長さが揃っていない表では、その行の端で止める
-        let len = self
-            .doc
-            .tables()
-            .nth(ti)
-            .and_then(|t| t.rows.get(nr))
-            .map(|r| r.len())
-            .unwrap_or(0);
+        let len = self.doc.tables().nth(ti).and_then(|t| t.rows.get(nr)).map_or(0, |r| r.len());
         if len == 0 {
             return true;
         }
@@ -2123,7 +2128,7 @@ impl Writer {
                 self.status = "".into();
                 // Blocks with tables copied in this program come back as blocks
                 if let Some(blocks) = Self::copied_blocks(&text).filter(|_| !plain) {
-                    if self.paste_blocks(&blocks) {
+                    if self.paste_copied(&blocks) {
                         self.acted = false;
                         cx.notify();
                         return;
@@ -2135,6 +2140,10 @@ impl Writer {
                     self.acted = false;
                     cx.notify();
                     return;
+                }
+                // Text over a selection across texts replaces it, as typing does
+                if self.hirosa.is_some() && std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+                    self.hirosa_kaeru();
                 }
                 let (at, into_empty) = self.paste_spot();
                 handler::replace(self, None, &text);
@@ -2290,6 +2299,112 @@ impl Writer {
             return;
         }
         self.insert_break("page");
+        cx.notify();
+    }
+    pub(crate) fn do_list_bullet(&mut self, _: &ui::ListBullet, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_cmd("markers", cx);
+    }
+    pub(crate) fn do_indent_more(&mut self, _: &ui::IndentMore, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_cmd("incoffset", cx);
+    }
+    pub(crate) fn do_indent_less(&mut self, _: &ui::IndentLess, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_cmd("decoffset", cx);
+    }
+    pub(crate) fn do_superscript(&mut self, _: &ui::Superscript, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_cmd("superscript", cx);
+    }
+    pub(crate) fn do_subscript(&mut self, _: &ui::Subscript, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_cmd("subscript", cx);
+    }
+    pub(crate) fn do_clear_look(&mut self, _: &ui::ClearLook, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_cmd("clearstyle", cx);
+    }
+    pub(crate) fn do_show_marks(&mut self, _: &ui::ShowMarks, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_cmd("hidenchars", cx);
+    }
+    pub(crate) fn do_heading1(&mut self, _: &ui::Heading1, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_heading(1, cx);
+    }
+    pub(crate) fn do_heading2(&mut self, _: &ui::Heading2, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_heading(2, cx);
+    }
+    pub(crate) fn do_heading3(&mut self, _: &ui::Heading3, _: &mut Window, cx: &mut Context<Self>) {
+        self.key_heading(3, cx);
+    }
+    /// A key that does what a button of the ribbon does. In a box of a panel or a dialog it does
+    /// nothing
+    fn key_cmd(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        if !self.overlay_open() && !self.keys_go_to_box() {
+            self.run_cmd(id, cx);
+        }
+        cx.notify();
+    }
+    fn key_heading(&mut self, n: u8, cx: &mut Context<Self>) {
+        if !self.overlay_open() && !self.keys_go_to_box() {
+            self.set_para_style(n);
+        }
+        cx.notify();
+    }
+    pub(crate) fn delete_word_left(&mut self, _: &ui::DeleteWordLeft, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_word_to_delete(false);
+        self.backspace(&ui::Backspace, window, cx);
+    }
+    pub(crate) fn delete_word_right(&mut self, _: &ui::DeleteWordRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_word_to_delete(true);
+        self.delete(&ui::Delete, window, cx);
+    }
+    /// The word before or behind the caret, up to the edge of the paragraph (there the key joins
+    /// two paragraphs, as without Ctrl)
+    fn select_word_to_delete(&mut self, forward: bool) {
+        if self.macro_dlg.is_some() || self.editor_ref().has_selection() || self.hirosa.is_some() {
+            return;
+        }
+        let ed = self.editor();
+        let at = ed.cursor();
+        let to = crate::util::word_boundary(ed.text(), at, forward);
+        let (a, b) = (at.min(to), at.max(to));
+        let between = &ed.text()[a..b];
+        let to = match (forward, between.find('\n'), between.rfind('\n')) {
+            (true, Some(i), _) if i > 0 => a + i,
+            (false, _, Some(i)) if a + i + 1 < b => a + i + 1,
+            (_, Some(_), _) => return,
+            _ => to,
+        };
+        ed.move_to(to, true);
+    }
+    /// Shift+Enter: a line break in the paragraph (`w:br`)
+    pub(crate) fn line_break(&mut self, _: &ui::LineBreak, window: &mut Window, cx: &mut Context<Self>) {
+        let here = !self.overlay_open() && !self.keys_go_to_shape() && self.keys_go_to_body() && self.hf_edit.is_none();
+        if !here || self.prot_mode().is_some() || self.view_only || self.in_external_table() || self.track {
+            self.enter(&ui::Enter, window, cx);
+            return;
+        }
+        self.key_checkpoint(false);
+        if self.ed.has_selection() {
+            self.ed.insert("");
+        }
+        self.flush_target();
+        self.ed.insert("\n");
+        let last = self.ed.last_splice().unwrap();
+        // The document takes the break before the text is given back to it, where a line feed
+        // would be the end of a paragraph
+        match self.target {
+            Target::Body => self.doc.insert_line_break(last.start),
+            Target::Cell { table, row, col } => {
+                if let Some(c) = self.table_mut(table).and_then(|t| t.rows.get_mut(row)).and_then(|r| r.get_mut(col)) {
+                    typeset::insert_line_break(&mut c.paragraphs, last.start);
+                }
+            }
+        }
+        self.dirty = true;
+        self.relayout();
+        self.follow_caret();
+        cx.notify();
+    }
+    pub(crate) fn column_break(&mut self, _: &ui::ColumnBreak, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.overlay_open() && !self.keys_go_to_box() {
+            self.insert_break("column");
+        }
         cx.notify();
     }
     pub(crate) fn do_font_bigger(&mut self, _: &ui::FontBigger, _: &mut Window, cx: &mut Context<Self>) {
@@ -3409,11 +3524,7 @@ impl Writer {
         let (s, e) = if mae { (a, b) } else { (b, a) };
         if let (Some((ts, rs, cs)), Some((te, re, ce))) = (s.cell, e.cell) {
             if ts == te {
-                return Some(Hani {
-                    body: 0..0,
-                    rows: Vec::new(),
-                    cells: Some((ts, rs.min(re), rs.max(re), cs.min(ce), cs.max(ce))),
-                });
+                return self.doc.tables().nth(ts).map(|t| Hani::block(ts, t, (rs, cs), (re, ce)));
             }
         }
         let zenbu = self.doc.body_text().len();
@@ -3436,8 +3547,7 @@ impl Writer {
         if let (Some((t, r, _)), None) = (s.cell, e.cell) {
             if ichi.get(t) == Some(&e.byte) {
                 let last = gyousuu(t).saturating_sub(1);
-                let wide = self.doc.tables().nth(t).map_or(0, |tb| tb.rows.iter().map(|x| x.len()).max().unwrap_or(0));
-                return Some(Hani { body: 0..0, rows: Vec::new(), cells: Some((t, r, last, 0, wide.saturating_sub(1))) });
+                return self.doc.tables().nth(t).map(|tb| Hani::block(t, tb, (r, 0), (last, usize::MAX)));
             }
         }
         let mut rows = Vec::new();
@@ -3454,7 +3564,7 @@ impl Writer {
             rows.push((t, 0, r));
         }
         rows.sort();
-        Some(Hani { body: bs..be, rows, cells: None })
+        Some(Hani { body: bs..be, rows, cells: None, grid: 0..0, mark: Vec::new() })
     }
 
     /// Whether [`Self::hirosa`] takes more than one text: some table rows, or
@@ -3462,7 +3572,14 @@ impl Writer {
     /// its ends is the plain selection
     pub(crate) fn hirosa_mazaru(&self) -> bool {
         match self.hani() {
-            Some(h) => !h.rows.is_empty() || h.cells.is_some_and(|(_, r0, r1, c0, c1)| r0 != r1 || c0 != c1),
+            Some(h) => {
+                !h.rows.is_empty()
+                    || h.cells.is_some_and(|(t, ..)| match self.doc.tables().nth(t) {
+                        // The lower parts of a merged cell are not cells of their own
+                        Some(tb) => h.mark.iter().filter(|m| tb.rows[m.0][m.1].v_merge != typeset::VMerge::Continue).count() > 1,
+                        None => false,
+                    })
+            }
             None => false,
         }
     }
@@ -3609,18 +3726,17 @@ impl Writer {
             caret_cell = Some((t, r0, c0));
             let (full_w, full_h) = match self.doc.tables().nth(t) {
                 Some(tb) => (
-                    c0 == 0 && (r0..=r1).all(|r| tb.rows.get(r).is_some_and(|row| c1 + 1 >= row.len())),
-                    r0 == 0 && r1 + 1 >= tb.rows.len(),
+                    (r0..=r1).all(|r| tb.rows.get(r).is_some_and(|row| (0..row.len()).all(|c| row[c].row_pad.is_some() || h.fukumu(t, r, c)))),
+                    (0..tb.rows.len()).all(|r| h.mark.iter().any(|m| m.0 == r)),
                 ),
                 None => (false, false),
             };
+            let _ = c1;
             if !remove_cells {
                 if let Some(tb) = self.table_mut(t) {
-                    for r in r0..=r1 {
-                        for c in c0..=c1 {
-                            if let Some(cell) = tb.rows.get_mut(r).and_then(|row| row.get_mut(c)) {
-                                set_cell_text(cell, "");
-                            }
+                    for &(r, c) in &h.mark {
+                        if tb.rows[r][c].v_merge != typeset::VMerge::Continue {
+                            set_cell_text(&mut tb.rows[r][c], "", None);
                         }
                     }
                 }
@@ -3629,46 +3745,18 @@ impl Writer {
                 whole_rows.push((t, r0, r1));
             } else if let Some(tb) = self.table_mut(t) {
                 if full_h {
-                    remove_columns(tb, c0, c1);
+                    if !tb.delete_cols(h.grid.clone()) {
+                        whole_rows.push((t, 0, usize::MAX));
+                    }
                 } else {
-                    remove_block(tb, r0, r1, c0, c1);
+                    remove_block(tb, &h.mark);
                 }
             }
         }
         // rows, from the last table back, so the table numbers stay right
-                for &(t, r0, r1) in whole_rows.iter().rev() {
-            let zenbu = self.doc.tables().nth(t).map(|tb| tb.rows.len()).unwrap_or(0);
-            if r0 == 0 && r1 + 1 >= zenbu {
+        for &(t, r0, r1) in whole_rows.iter().rev() {
+            if self.table_mut(t).is_some_and(|tb| !tb.delete_rows(r0, r1)) {
                 kesu_hyou.push(t);
-            } else if let Some(tb) = self.table_mut(t) {
-                // A vertical merge that began in a row going away goes on in
-                // the rows that stay (`w:vMerge`, ECMA-376 17.4.85): the first
-                // of them that continues it starts it instead, or it would
-                // join the cell above the deleted rows
-                if let Some(nokoru) = tb.rows.get(r1 + 1).cloned() {
-                    for (c, cell) in nokoru.iter().enumerate() {
-                        let ue = if r0 > 0 { tb.rows[r0 - 1].get(c).map(|x| x.v_merge) } else { None };
-                        let hajime_ga_kieru = !matches!(ue, Some(typeset::VMerge::Start | typeset::VMerge::Continue));
-                        if cell.v_merge == typeset::VMerge::Continue && hajime_ga_kieru {
-                            tb.rows[r1 + 1][c].v_merge = typeset::VMerge::Start;
-                        }
-                    }
-                }
-                for r in (r0..=r1.min(tb.rows.len().saturating_sub(1))).rev() {
-                    tb.rows.remove(r);
-                    tb.marks_row_removed(r);
-                    for v in [&mut tb.row_mm] {
-                        if r < v.len() {
-                            v.remove(r);
-                        }
-                    }
-                    if r < tb.row_exact.len() {
-                        tb.row_exact.remove(r);
-                    }
-                    if r < tb.row_keep.len() {
-                        tb.row_keep.remove(r);
-                    }
-                }
             }
         }
         let gone = kesu_hyou.clone();
@@ -3742,45 +3830,23 @@ impl Writer {
     }
 }
 
-/// Removes the columns `c0..=c1` of a table
-fn remove_columns(tb: &mut typeset::Table, c0: usize, c1: usize) {
-    for c in (c0..=c1).rev() {
-        for row in &mut tb.rows {
-            if c < row.len() {
-                row.remove(c);
-            }
-        }
-        tb.marks_col_removed(c);
-        if c < tb.col_mm.len() {
-            tb.col_mm.remove(c);
-        }
-    }
-}
-
 /// Removes a block of cells and moves the rest of each row left. The grid
 /// keeps its columns: the row ends with as many empty grid columns
 /// (`w:gridAfter`, ECMA-376 17.4.14), which is what Euro-Office writes
-fn remove_block(tb: &mut typeset::Table, r0: usize, r1: usize, c0: usize, c1: usize) {
-    // A vertical merge that began in a cell going away starts in the row below
-    // (`w:vMerge`, ECMA-376 17.4.85)
-    if let Some(below) = tb.rows.get_mut(r1 + 1) {
-        for cell in below.iter_mut().take(c1 + 1).skip(c0) {
-            if cell.v_merge == typeset::VMerge::Continue {
-                cell.v_merge = typeset::VMerge::Start;
-            }
+fn remove_block(tb: &mut typeset::Table, cells: &[(usize, usize)]) {
+    for r in 0..tb.rows.len() {
+        let mut gone = 0usize;
+        for &(_, c) in cells.iter().rev().filter(|m| m.0 == r) {
+            gone += tb.rows[r].remove(c).span();
+            tb.marks_cells_removed(r, c, 1);
         }
-    }
-    for r in r0..=r1 {
-        let Some(row) = tb.rows.get_mut(r) else { continue };
-        let end = (c1 + 1).min(row.len());
-        if c0 >= end {
+        if gone == 0 {
             continue;
         }
-        let span: usize = row.drain(c0..end).map(|c| c.span()).sum();
-        let span = span.min(u8::MAX as usize) as u8;
-        match row.last_mut() {
+        let span = gone.min(u8::MAX as usize) as u8;
+        match tb.rows[r].last_mut() {
             Some(last) if last.row_pad.is_some_and(|p| p.after) => last.col_span = (last.span() as u8).saturating_add(span),
-            _ => row.push(typeset::Cellbox {
+            _ => tb.rows[r].push(typeset::Cellbox {
                 col_span: span,
                 borders: typeset::CellBorders {
                     top: Some(false),
@@ -3793,8 +3859,8 @@ fn remove_block(tb: &mut typeset::Table, r0: usize, r1: usize, c0: usize, c1: us
                 ..Default::default()
             }),
         }
-        tb.marks_cells_removed(r, c0, end - c0);
     }
+    tb.mend_merges();
 }
 
 /// What a selection across texts takes ([`Writer::hani`]): a range of the
@@ -3806,12 +3872,28 @@ pub(crate) struct Hani {
     pub body: std::ops::Range<usize>,
     pub rows: Vec<(usize, usize, usize)>,
     pub cells: Option<(usize, usize, usize, usize, usize)>,
+    /// The grid columns of the block of cells, and its cells (row, place in the row). A row whose
+    /// cells span several columns has fewer cells than the row next to it, so the numbers of the
+    /// first and the last cell in `cells` say nothing of the rows between
+    pub grid: std::ops::Range<usize>,
+    pub mark: Vec<(usize, usize)>,
 }
 
 impl Hani {
+    /// The block of cells between two cells of a table
+    fn block(ti: usize, t: &typeset::Table, a: (usize, usize), b: (usize, usize)) -> Hani {
+        let (ga, gb) = (t.grid_of(a.0, a.1), t.grid_of(b.0, b.1));
+        let grid = ga.start.min(gb.start)..ga.end.max(gb.end);
+        let (r0, r1) = (a.0.min(b.0), a.0.max(b.0));
+        let mark = t.block_cells(r0..r1 + 1, &grid);
+        let first = |r: usize| mark.iter().filter(move |m| m.0 == r).map(|m| m.1);
+        let (c0, c1) = (first(r0).min().unwrap_or(0), first(r1).max().unwrap_or(0));
+        Hani { body: 0..0, rows: Vec::new(), cells: Some((ti, r0, r1, c0, c1)), grid, mark }
+    }
+
     /// Whether a cell is in the selection
     pub(crate) fn fukumu(&self, t: usize, r: usize, c: usize) -> bool {
         self.rows.iter().any(|&(ht, r0, r1)| ht == t && r >= r0 && r <= r1)
-            || self.cells.is_some_and(|(ht, r0, r1, c0, c1)| ht == t && r >= r0 && r <= r1 && c >= c0 && c <= c1)
+            || self.cells.is_some_and(|b| b.0 == t && self.mark.binary_search(&(r, c)).is_ok())
     }
 }

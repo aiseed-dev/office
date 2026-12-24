@@ -1526,8 +1526,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("added_column_right", "오른쪽에 열을 넣었습니다"),
     ("row_deleted_ctrl_z", "행을 지웠습니다(Ctrl+Z로 되돌릴 수 있습니다)"),
     ("column_deleted_ctrl_z", "열을 지웠습니다(Ctrl+Z로 되돌릴 수 있습니다)"),
-    ("last_row_cannot_deleted", "마지막 한 행은 지울 수 없습니다(표를 통째로 지우는 것은 다른 조작입니다)"),
-    ("last_column_cannot_deleted", "마지막 한 열은 지울 수 없습니다(표를 통째로 지우는 것은 다른 조작입니다)"),
     ("formula_2", "수식"),
     ("edit_equation", "식 고치기"),
     ("editing_equation_enter_re", "식을 고칩니다(Enter로 다시 짜고 Esc로 취소)"),

@@ -1515,8 +1515,6 @@
  "added_column_right": "Columna añadida a la derecha",
  "row_deleted_ctrl_z": "Fila eliminada (Ctrl+Z lo deshace)",
  "column_deleted_ctrl_z": "Columna eliminada (Ctrl+Z lo deshace)",
- "last_row_cannot_deleted": "No se puede eliminar la última fila (eliminar toda la tabla es otra acción)",
- "last_column_cannot_deleted": "No se puede eliminar la última columna (eliminar toda la tabla es otra acción)",
  "formula_2": "Ecuación",
  "edit_equation": "Editar la ecuación",
  "editing_equation_enter_re": "Editando la ecuación (Intro recompone, Esc cancela)",

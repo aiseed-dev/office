@@ -1515,8 +1515,6 @@
  "added_column_right": "Đã thêm cột bên phải",
  "row_deleted_ctrl_z": "Đã xoá hàng (Ctrl+Z để hoàn tác)",
  "column_deleted_ctrl_z": "Đã xoá cột (Ctrl+Z để hoàn tác)",
- "last_row_cannot_deleted": "Không thể xoá hàng cuối cùng (xoá cả bảng là thao tác khác)",
- "last_column_cannot_deleted": "Không thể xoá cột cuối cùng (xoá cả bảng là thao tác khác)",
  "formula_2": "Công thức",
  "edit_equation": "Sửa công thức",
  "editing_equation_enter_re": "Đang sửa công thức (Enter dựng lại, Esc huỷ)",

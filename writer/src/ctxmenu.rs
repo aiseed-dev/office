@@ -292,28 +292,12 @@ impl Writer {
         }
     }
 
-    /// The block of cells that is selected (more than one cell) when it can be merged: no cell in
-    /// it is merged down already, and every row of it starts at the same grid column and covers the
-    /// same number of grid columns, as Euro-Office merges only a selection of several cells
-    fn merge_rect(&self) -> Option<(usize, usize, usize, usize, usize)> {
-        let (t, r0, r1, c0, c1) = self.hani()?.cells?;
-        if r0 == r1 && c0 == c1 {
-            return None;
-        }
-        let tb = self.doc.tables().nth(t)?;
-        let span = |c: &typeset::Cellbox| c.col_span.max(1) as usize;
-        let (mut start, mut width) = (None, None);
-        for r in r0..=r1 {
-            let row = tb.rows.get(r)?;
-            if c1 >= row.len() || row[c0..=c1].iter().any(|c| c.v_merge != typeset::VMerge::None || c.row_pad.is_some()) {
-                return None;
-            }
-            let (before, wide) = (row[..c0].iter().map(span).sum::<usize>(), row[c0..=c1].iter().map(span).sum::<usize>());
-            if *start.get_or_insert(before) != before || *width.get_or_insert(wide) != wide {
-                return None;
-            }
-        }
-        Some((t, r0, r1, c0, c1))
+    /// The table, the rows and the grid columns of the selected cells when they can become one cell
+    fn merge_rect(&self) -> Option<(usize, std::ops::Range<usize>, std::ops::Range<usize>)> {
+        let h = self.hani()?;
+        let t = h.cells?.0;
+        let (rows, g) = self.doc.tables().nth(t)?.merge_range(&h.mark)?;
+        Some((t, rows, g))
     }
 
     /// "Merge cells" is offered while several cells are selected
@@ -324,46 +308,12 @@ impl Writer {
     /// Merges the selected block of cells into one cell: it spans the columns of the block, is
     /// merged down over its rows, and holds the texts of all of them in reading order
     pub(crate) fn cell_merge(&mut self) {
-        let Some((_, r0, r1, c0, c1)) = self.merge_rect() else { return };
-        let table = self.merge_rect().map(|m| m.0).unwrap_or(0);
+        let Some((table, rows, g)) = self.merge_rect() else { return };
         self.hirosa = None;
-        self.table_edit_pub(move |t| {
-            let text_of = |c: &typeset::Cellbox| -> Vec<typeset::Paragraph> {
-                c.paragraphs.iter().filter(|p| !p.runs.iter().all(|r| r.text.is_empty())).cloned().collect()
-            };
-            let mut gathered: Vec<typeset::Paragraph> = Vec::new();
-            for r in r0..=r1 {
-                let row = &mut t.rows[r];
-                let sum: u8 = row[c0..=c1].iter().map(|c| c.col_span.max(1)).sum();
-                for c in &row[c0..=c1] {
-                    if r > r0 || !std::ptr::eq(c, &row[c0]) {
-                        gathered.extend(text_of(c));
-                    }
-                }
-                row.drain(c0 + 1..=c1);
-                row[c0].col_span = sum;
-                if r > r0 {
-                    row[c0].v_merge = typeset::VMerge::Continue;
-                    row[c0].paragraphs = vec![typeset::Paragraph {
-                        runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
-                        ..Default::default()
-                    }];
-                }
-            }
-            let first = &mut t.rows[r0][c0];
-            if r1 > r0 {
-                first.v_merge = typeset::VMerge::Start;
-            }
-            first.paragraphs.retain(|p| !p.runs.iter().all(|r| r.text.is_empty()));
-            first.paragraphs.extend(gathered);
-            if first.paragraphs.is_empty() {
-                first.paragraphs.push(typeset::Paragraph {
-                    runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
-                    ..Default::default()
-                });
-            }
-        });
-        self.retarget_fresh(Target::Cell { table, row: r0, col: c0 });
+        let row = rows.start;
+        self.table_edit_pub(|t| t.merge_cells(rows.clone(), &g));
+        let col = self.doc.tables().nth(table).map_or(0, |t| t.cell_at_grid(row, g.start));
+        self.retarget_fresh(Target::Cell { table, row, col });
     }
 
     /// Selects a cell, a row, a column or the whole table around the caret (Euro-Office's "Select"
@@ -377,7 +327,11 @@ impl Writer {
         }
         let (r0, r1, c0, c1) = match id {
             "sel-row" => (row, row, 0, self.doc.tables().nth(ti).and_then(|t| t.rows.get(row)).map_or(0, |r| r.len().saturating_sub(1))),
-            "sel-col" => (0, rows.saturating_sub(1), col, col),
+            // The column is that of the grid: a row with wide cells has another number for it
+            "sel-col" => {
+                let of = |r: usize| self.doc.tables().nth(ti).map_or(col, |t| t.cell_at_grid(r, t.grid_of(row, col).start));
+                (0, rows.saturating_sub(1), of(0), of(rows.saturating_sub(1)))
+            }
             _ => (0, rows.saturating_sub(1), 0, cols.saturating_sub(1)),
         };
         let len = |t: &Self, r: usize, c: usize| t.ten_no_text(Some((ti, r, c))).len();

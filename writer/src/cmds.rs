@@ -775,7 +775,7 @@ impl Writer {
                     "middle" => book::VAlign::Middle,
                     _ => book::VAlign::Bottom,
                 };
-                self.cell(move |c| c.valign = v);
+                self.cell(move |c| (c.valign, c.valign_itta) = (v, true));
             }
             // セルの塗り。表の外では段落の背景色と同じ回し方
             "fillparag" if self.cursor_table().is_some() => self.cell(|c| {
@@ -783,7 +783,8 @@ impl Writer {
                     None => Some("FFF2CC".into()),
                     Some("FFF2CC") => Some("DEEAF6".into()),
                     _ => None,
-                }
+                };
+                c.shade_itta = true;
             }),
             "fillparag" => self.run_cmd("paracolor", cx),
             // ドロップキャップ(頭の1字を大きく。押すたびに入切)
@@ -1606,7 +1607,7 @@ impl Writer {
                         self.ed.move_to(range.end, true);
                         self.ed.insert(&next);
                         // A button is not typing (a drop-down is a field that cannot be typed in)
-                        self.doc.set_body_text(self.ed.text());
+                        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
                         // Replacing the text drops the mark of the field: put it back
                         let sd2 = sd.clone();
                         self.doc.apply_char_format(range.start..range.start + next.len(), move |f| {
@@ -1982,7 +1983,7 @@ impl Writer {
         let at = self.ed.cursor();
         let before = self.ed.text().to_string();
         self.ed.insert("※");
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         match self.doc.make_footnote(at..at + "※".len(), false) {
             Some(fr) => {
                 if let Some(f) = self

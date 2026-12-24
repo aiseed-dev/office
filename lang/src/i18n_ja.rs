@@ -1526,8 +1526,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("added_column_right", "右に列を足しました"),
     ("row_deleted_ctrl_z", "行を消しました(Ctrl+Z で戻せます)"),
     ("column_deleted_ctrl_z", "列を消しました(Ctrl+Z で戻せます)"),
-    ("last_row_cannot_deleted", "最後の1行は消せません(表ごと消すのは別の操作です)"),
-    ("last_column_cannot_deleted", "最後の1列は消せません(表ごと消すのは別の操作です)"),
     ("formula_2", "数式"),
     ("edit_equation", "式を直す"),
     ("editing_equation_enter_re", "式を直します(Enter で組み直し・Esc で取りやめ)"),

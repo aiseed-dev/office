@@ -1515,8 +1515,6 @@
  "added_column_right": "Kolom ditambahkan di kanan",
  "row_deleted_ctrl_z": "Baris dihapus (Ctrl+Z membatalkannya)",
  "column_deleted_ctrl_z": "Kolom dihapus (Ctrl+Z membatalkannya)",
- "last_row_cannot_deleted": "Baris terakhir tidak bisa dihapus (menghapus seluruh tabel adalah tindakan lain)",
- "last_column_cannot_deleted": "Kolom terakhir tidak bisa dihapus (menghapus seluruh tabel adalah tindakan lain)",
  "formula_2": "Rumus",
  "edit_equation": "Ubah rumus",
  "editing_equation_enter_re": "Mengubah rumus (Enter menyusun ulang, Esc membatalkan)",

@@ -1,0 +1,1169 @@
+//! Typing tests on real, long documents of many kinds.
+//!
+//! No result is written by hand here. A document is opened, a place in it is chosen, keys are
+//! pressed, and the document after is compared with the document before: the words that were typed
+//! have the look of the letter before them, every other letter keeps its own, and every other
+//! paragraph and table is untouched. Then Undo must give the first document back, whole, and Redo
+//! the second one. After a run of edits the document is saved as docx, opened again and compared.
+//!
+//! The manuals of this repository are always used. `OFFICEWORK_TYPING_DOCS=<folder>` uses the
+//! docx files of a folder instead (they are not in the repository: they are other people's), with
+//! `OFFICEWORK_TYPING_PART=<n>/<of>` for one part of them, `OFFICEWORK_TYPING_PLACES=<n>` for the
+//! number of places in each document, and `OFFICEWORK_TYPING_OUT=<file>` for the list of faults.
+//! `OFFICEWORK_TYPING_SEED=<n>` chooses other documents first, other places and other keys: every
+//! run by hand takes a new one, since the same run again finds nothing new. A fault that was found
+//! becomes a short case of `input_tests.rs`.
+
+use crate::input_tests::{open, press};
+use crate::*;
+use std::collections::BTreeMap;
+use typeset::{Block, Cellbox, ListKind, ParaStyle, Paragraph, Run, Table, VMerge};
+
+type Cx<'a> = &'a mut gpui::VisualTestContext;
+type W = gpui::Entity<Writer>;
+
+/// Numbers that are the same at every run
+struct Dice(u64);
+impl Dice {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+}
+
+/// Faults by kind: how many, and the first few places
+#[derive(Default)]
+struct Faults {
+    seen: BTreeMap<String, (usize, Vec<String>)>,
+    edits: usize,
+}
+impl Faults {
+    fn add(&mut self, kind: String, at: String) {
+        let e = self.seen.entry(kind).or_default();
+        e.0 += 1;
+        if e.1.len() < 4 {
+            e.1.push(at);
+        }
+    }
+    fn report(&self) -> String {
+        let mut rows: Vec<_> = self.seen.iter().collect();
+        rows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
+        rows.iter().map(|(k, (n, at))| format!("{n}\t{k}\t{}\n", at.join(" ;; "))).collect()
+    }
+}
+
+fn text(p: &Paragraph) -> String {
+    p.runs.iter().map(|r| r.text.as_str()).collect()
+}
+
+/// Every letter with its look
+fn letters(p: &Paragraph) -> Vec<(char, Run)> {
+    p.runs.iter().flat_map(|r| {
+        let look = Run { text: String::new(), ..r.clone() };
+        r.text.chars().map(move |c| (c, look.clone()))
+    }).collect()
+}
+
+/// The part of a look that typed text takes from the letter before it
+fn seen_look(r: &Run) -> String {
+    let f = &r.fmt;
+    format!("{:?} {:?} b{} i{} u{} s{} caps{} sup{} sub{} {:?} {:?} sp{} w{}", r.size_pt, r.font, f.bold, f.italic, f.underline, f.strike,
+        f.caps, f.superscript, f.subscript, f.highlight, f.color, f.spacing_pt, f.w_pct)
+}
+
+/// A paragraph without its letters and without what stands at a place in them
+fn frame(p: &Paragraph) -> Paragraph {
+    Paragraph {
+        runs: vec![],
+        mark: None,
+        comments: vec![],
+        bookmarks: vec![],
+        fields: vec![],
+        anchors: vec![],
+        anchor_offs: Default::default(),
+        images: vec![],
+        images_new: vec![],
+        sect: None,
+        rev: Default::default(),
+        src: None,
+        sdt_open: vec![],
+        sdt_close: 0,
+        page_break_before: false,
+        column_break_before: false,
+        hidden_head: 0,
+        ..p.clone()
+    }
+}
+
+/// The names of the fields that differ, from the debug text (`a: 1, b: 2`)
+fn differs(a: &Paragraph, b: &Paragraph) -> String {
+    let (a, b) = (format!("{a:#?}"), format!("{b:#?}"));
+    let (a, b): (Vec<&str>, Vec<&str>) = (a.lines().collect(), b.lines().collect());
+    // The fields of the paragraph with their inner lines
+    let fields = |v: &[&str]| -> BTreeMap<String, String> {
+        let mut out: BTreeMap<String, String> = BTreeMap::new();
+        let mut name = String::new();
+        for l in v {
+            if l.starts_with("    ") && !l.starts_with("     ") && l.contains(':') {
+                name = l.trim().split(':').next().unwrap_or("").to_string();
+            }
+            let e = out.entry(name.clone()).or_default();
+            e.push_str(l.trim());
+        }
+        out
+    };
+    let (a, b) = (fields(&a), fields(&b));
+    if let Ok(f) = std::env::var("OFFICEWORK_TYPING_DETAIL") {
+        // What was and what is, for looking at one fault
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
+            let _ = writeln!(f, "=====");
+            for (k, v) in a.iter().filter(|(k, v)| b.get(*k) != Some(*v)) {
+                let _ = writeln!(f, "{k}\n  WAS {v}\n  NOW {}", b.get(k).map_or("", |x| x));
+            }
+        }
+    }
+    a.iter().filter(|(k, v)| b.get(*k) != Some(*v)).map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(",")
+}
+
+fn body_paras(d: &typeset::Document) -> Vec<&Paragraph> {
+    d.blocks.iter().filter_map(|b| match b { Block::Para(p) => Some(p), _ => None }).collect()
+}
+
+/// The paragraphs of the place that is edited: the body, or one cell
+fn paras_at(d: &typeset::Document, t: Target) -> Vec<Paragraph> {
+    match t {
+        Target::Body => body_paras(d).into_iter().cloned().collect(),
+        Target::Cell { table, row, col } => d.tables().nth(table).unwrap().rows[row][col].paragraphs.clone(),
+    }
+}
+
+/// Is all but the place that is edited as it was? The name of what is not
+fn rest_changed(a: &typeset::Document, b: &typeset::Document, t: Target) -> Option<&'static str> {
+    let (ta, tb): (Vec<&Table>, Vec<&Table>) = (a.tables().collect(), b.tables().collect());
+    if ta.len() != tb.len() {
+        return Some("the number of tables");
+    }
+    for (i, (x, y)) in ta.iter().zip(&tb).enumerate() {
+        if let Target::Cell { table, row, col } = t {
+            if table == i {
+                let mut y = (*y).clone();
+                y.rows[row][col].paragraphs = x.rows[row][col].paragraphs.clone();
+                if **x != y {
+                    return Some("other cells of the table");
+                }
+                continue;
+            }
+        }
+        if x != y {
+            return Some("a table");
+        }
+    }
+    if t != Target::Body && body_paras(a) != body_paras(b) {
+        return Some("the body");
+    }
+    None
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Op { LineBreak, WordBack, WordOut, Heading, Bullets, Underline, Type, Ime, Enter, Backspace, Delete, Bold, Centre, Replace, CutPaste, CopyPaste, Move, Join }
+const OPS: [Op; 18] = [Op::LineBreak, Op::WordBack, Op::WordOut, Op::Heading, Op::Bullets, Op::Underline, Op::Type, Op::Ime, Op::Enter, Op::Backspace, Op::Delete, Op::Bold, Op::Centre, Op::Replace, Op::CutPaste, Op::CopyPaste, Op::Move, Op::Join];
+
+/// What kind of place it is, for the list of faults
+fn kind_of(paras: &[Paragraph], k: usize, off: usize, t: Target) -> String {
+    let p = &paras[k];
+    let len = text(p).len();
+    let what = match (p.style, p.list) {
+        _ if t != Target::Body => "cell",
+        (ParaStyle::Heading(_), _) => "heading",
+        (_, l) if l != ListKind::None => "list",
+        (ParaStyle::Body, _) => "text",
+        _ => "other style",
+    };
+    let at = match off {
+        _ if len == 0 => "empty",
+        0 => "start",
+        o if o == len => "end",
+        _ => "middle",
+    };
+    format!("{what}/{at}")
+}
+
+fn doc(w: &W, cx: Cx) -> typeset::Document {
+    w.update(cx, |this, _| {
+        this.flush_target();
+        this.doc.clone()
+    })
+}
+
+fn put_caret(w: &W, cx: Cx, t: Target, anchor: usize, caret: usize) {
+    w.update(cx, |this, cx| {
+        this.hirosa = None;
+        this.switch_target(t);
+        this.ed.move_to(anchor, false);
+        this.ed.move_to(caret, true);
+        this.typing_at = None;
+        cx.notify();
+    });
+}
+
+fn char_at(s: &str, n: usize) -> usize {
+    s.char_indices().nth(n).map_or(s.len(), |x| x.0)
+}
+
+/// One edit at one place; the faults are added to `out`
+fn one_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: Op, t: Target) {
+    let before = doc(w, cx);
+    let paras = paras_at(&before, t);
+    if paras.is_empty() {
+        return;
+    }
+    let k = dice.below(paras.len());
+    let p = &paras[k];
+    // Not edited by typing, on purpose
+    if p.raw_adoc.is_some() || p.toc || p.runs.iter().any(|r| r.fmt.sdt.is_some() || r.fmt.field.is_some() || r.fmt.rev.is_some() || r.fmt.footnote.is_some() || r.fmt.ruby.is_some()) {
+        return;
+    }
+    let s = text(p);
+    let n = s.chars().count();
+    // The edges of a paragraph and the joints between two looks are chosen more often
+    let mut joints = vec![];
+    let mut at = 0;
+    for r in &p.runs {
+        at += r.text.chars().count();
+        joints.push(at);
+    }
+    let c = match dice.below(6) {
+        0 => 0,
+        1 | 2 => n,
+        3 => joints.get(dice.below(joints.len())).copied().unwrap_or(0),
+        _ => dice.below(n + 1),
+    };
+    let base: usize = paras[..k].iter().map(|p| text(p).len() + 1).sum();
+    let off = char_at(&s, c);
+    let ls = letters(p);
+    let (mut a, mut b) = (c, c);
+    if matches!(op, Op::Bold | Op::Underline | Op::Replace | Op::CutPaste | Op::CopyPaste) {
+        let m = dice.below(n + 1);
+        (a, b) = (c.min(m), c.max(m));
+        if a == b {
+            return;
+        }
+    }
+    // Delete before a table is a matter of its own: the paragraph goes into the first cell
+    if matches!(op, Op::Delete | Op::WordOut) && t == Target::Body && c == n {
+        let at = before.blocks.iter().enumerate().filter(|x| matches!(x.1, Block::Para(_))).nth(k).map_or(0, |x| x.0);
+        if matches!(before.blocks.get(at + 1), Some(Block::Table(_))) {
+            let all = |d: &typeset::Document| {
+                let mut v: Vec<char> = d.tables().flat_map(|t| &t.rows).flatten().flat_map(|c| &c.paragraphs).chain(d.paragraphs()).flat_map(|p| text(p).chars().collect::<Vec<_>>()).collect();
+                v.sort_unstable();
+                v
+            };
+            put_caret(w, cx, t, base + s.len(), base + s.len());
+            press(w, cx, "delete");
+            let after = doc(w, cx);
+            let place = kind_of(&paras, k, off, t);
+            let id = format!("{name} {t:?} para {k} before a table");
+            if all(&after) != all(&before) {
+                out.add(format!("Delete\t{place}\tletters were lost before a table"), id.clone());
+            }
+            let mut fault = |what: String| out.add(format!("Delete\t{place}\tbefore a table: {what}"), id.clone());
+            undo_redo(w, cx, &before, &after, "ctrl-z", &mut fault);
+            return;
+        }
+    }
+    let joined = op == Op::Join;
+    if joined {
+        // A selection from this paragraph into the next one
+        let same = t != Target::Body || {
+            let at: Vec<usize> = before.blocks.iter().enumerate().filter(|x| matches!(x.1, Block::Para(_))).map(|x| x.0).collect();
+            k + 1 < at.len() && at[k + 1] == at[k] + 1
+        };
+        if k + 1 >= paras.len() || !same {
+            return;
+        }
+    }
+    let tail = if joined { dice.below(text(&paras[k + 1]).chars().count() + 1) } else { 0 };
+    let keys = match op {
+        Op::Type => "'ok'",
+        Op::LineBreak => "shift-enter 'ok'",
+        Op::WordBack => "ctrl-backspace",
+        Op::WordOut => "ctrl-delete",
+        Op::Heading => "alt-2",
+        Op::Bullets => "ctrl-shift-l",
+        Op::Underline => "ctrl-u",
+        Op::Ime => "«庭の花»",
+        Op::Enter => "enter 'ok'",
+        Op::Backspace => "backspace",
+        Op::Delete => "delete",
+        Op::Bold => "ctrl-b",
+        Op::Centre => "ctrl-e",
+        Op::Replace | Op::Join => "'ok'",
+        Op::CutPaste => "ctrl-x ctrl-v",
+        Op::CopyPaste => "ctrl-c ctrl-v",
+        Op::Move => ["left right", "home end", "up down", "ctrl-left shift-right", "pagedown pageup", "ctrl-home ctrl-end", "shift-down shift-end"][dice.below(7)],
+    };
+    let place = kind_of(&paras, k, off, t);
+    let id = format!("{name} {t:?} para {k} char {a}..{b}");
+    let mut fault = |what: String| out.add(format!("{op:?}\t{place}\t{what}"), id.clone());
+    let end = if joined { base + s.len() + 1 + char_at(&text(&paras[k + 1]), tail) } else { base + char_at(&s, b) };
+    put_caret(w, cx, t, base + char_at(&s, a), end);
+    press(w, cx, keys);
+    let after = doc(w, cx);
+    // The screen and the document say the same
+    let (shown, held) = w.update(cx, |this, _| {
+        let held = match this.target {
+            Target::Body => this.doc.body_text(),
+            Target::Cell { table, row, col } => this.doc.tables().nth(table).map(|x| x.rows[row][col].paragraphs.iter().map(text).collect::<Vec<_>>().join("\n")).unwrap_or_default(),
+        };
+        (this.ed.text().to_string(), held)
+    });
+    if shown != held {
+        fault("the text on the screen is not the text of the document".into());
+    }
+    if op == Op::Move {
+        if after != before {
+            fault("moving the caret changed the document".into());
+        }
+        return;
+    }
+    if let Some(what) = rest_changed(&before, &after, t) {
+        fault(format!("changed: {what}"));
+    }
+    let now = paras_at(&after, t);
+    let grown = now.len() as isize - paras.len() as isize;
+    let want_grown = match op { Op::Enter => Some(1), Op::Join => Some(-1), Op::Backspace | Op::WordBack if c > 0 => Some(0), Op::Delete | Op::WordOut if c < n => Some(0), Op::Backspace | Op::Delete | Op::WordBack | Op::WordOut => None, _ => Some(0) };
+    let empty_item = op == Op::Enter && n == 0 && p.list != ListKind::None;
+    if want_grown.is_some_and(|g| g != grown) && !empty_item {
+        fault(format!("{grown:+} paragraphs"));
+    } else if !empty_item {
+        // The paragraphs before and behind the edit
+        let touched_old = 1 + joined as usize + (matches!(op, Op::Delete | Op::WordOut) && grown < 0) as usize;
+        if matches!(op, Op::Backspace | Op::WordBack) && grown < 0 && k == 0 {
+            // An empty paragraph behind the table that the document begins with goes, as in
+            // Euro-Office
+            if !matches!(before.blocks.first(), Some(Block::Table(_))) {
+                fault("the first paragraph went away".into());
+            }
+            undo_redo(w, cx, &before, &after, "ctrl-z", &mut fault);
+            return;
+        }
+        let first = if matches!(op, Op::Backspace | Op::WordBack) && grown < 0 { k - 1 } else { k };
+        let touched_new = (touched_old as isize + grown + (matches!(op, Op::Backspace | Op::WordBack) && grown < 0) as isize) as usize;
+        // The list button with the caret alone in an item works on all items of that level of the
+        // list, as in Euro-Office
+        let (mut now, mut paras) = (now.clone(), paras.clone());
+        if op == Op::Bullets && p.list != ListKind::None && now.len() == paras.len() {
+            let level = |p: &Paragraph| p.list_level.map(|l| l.level);
+            for (i, x) in now.iter_mut().enumerate() {
+                if i != k && paras[i].list_id == p.list_id && level(&paras[i]) == level(p) {
+                    *x = paras[i].clone();
+                }
+            }
+            // A list without an id is the items that stand together
+            if p.list_id.is_none() {
+                let same = |i: usize| paras[i].list != ListKind::None;
+                let (mut a, mut b) = (k, k + 1);
+                while a > 0 && same(a - 1) { a -= 1 }
+                while b < paras.len() && same(b) { b += 1 }
+                let own = now[k].clone();
+                now.splice(a..b, (a..b).map(|_| Paragraph::default()));
+                now[k] = own;
+                paras.splice(a..b, (a..b).map(|_| Paragraph::default()));
+            }
+        }
+        // The items of a list that comes from a style go off together too
+        if op == Op::Bullets && now[k].list_off {
+            for (i, x) in now.iter_mut().enumerate().filter(|(i, _)| *i != k) {
+                if x.list_off && paras.get(i).is_some_and(|o| !o.list_off && o.style_id == p.style_id) {
+                    x.list_off = false;
+                }
+            }
+        }
+        if now.get(..first) != paras.get(..first) {
+            let i = now.iter().zip(&paras).position(|(x, y)| x != y).unwrap_or(0);
+            fault(format!("changed: a paragraph before the edit ({})", differs(&paras[i], &now[i])));
+        }
+        let (r_old, r_new) = (first + touched_old + (matches!(op, Op::Backspace | Op::WordBack) && grown < 0) as usize, first + touched_new);
+        // What a paragraph that goes held besides letters goes to its neighbour
+        let held = |p: &Paragraph| p.sect.is_some() || p.page_break_before || !p.anchors.is_empty() || !p.images.is_empty();
+        let gone_held = grown < 0 && paras[first..r_old.min(paras.len())].iter().any(held);
+        if now.get(r_new..) != paras.get(r_old..) && !gone_held {
+            let at = now[r_new.min(now.len())..].iter().zip(&paras[r_old.min(paras.len())..]).position(|(x, y)| x != y);
+            if std::env::var_os("OFFICEWORK_TYPING_DETAIL").is_some() {
+                let show = |v: &[Paragraph]| v.iter().map(|p| format!("{}{}", p.text_len(), if p.sect.is_some() { "s" } else { "" })).collect::<Vec<_>>().join(" ");
+                eprintln!("{id}: was {} now {}; first {first}, was {} now {}", paras.len(), now.len(), show(&paras[k.saturating_sub(3)..(k + 8).min(paras.len())]), show(&now[k.saturating_sub(3)..(k + 8).min(now.len())]));
+                let kinds = |d: &typeset::Document| d.blocks.iter().map(|b| if matches!(b, Block::Table(_)) { 'T' } else { 'p' }).collect::<String>();
+                eprintln!("{}\n{}", kinds(&before), kinds(&after));
+            }
+            let what = at.map_or("their number".into(), |i| format!("{} behind: {}", if i == 0 { "right" } else { "further" }, differs(&paras[r_old + i], &now[r_new + i])));
+            fault(format!("changed: a paragraph behind the edit ({grown:+}, {what})"));
+        }
+        let look = |i: usize| -> Option<&Run> { ls.get(i.wrapping_sub(1)).or(ls.first()).map(|x| &x.1) };
+        let q = &now[first];
+        let got = letters(q);
+        let same_letters = |x: &[(char, Run)], y: &[(char, Run)]| x == y;
+        let typed_ok = |x: &[(char, Run)], word: &str, l: Option<&Run>| {
+            x.iter().map(|c| c.0).collect::<String>() == word && l.is_none_or(|l| x.iter().all(|c| seen_look(&c.1) == seen_look(l)))
+        };
+        match op {
+            Op::Type | Op::Ime | Op::Replace => {
+                let word = if op == Op::Ime { "庭の花" } else { "ok" };
+                let m = word.chars().count();
+                if got.len() != n - (b - a) + m || !same_letters(&got[..a], &ls[..a]) || !same_letters(&got[a + m..], &ls[b..]) {
+                    fault("letters that were there changed".into());
+                } else if !typed_ok(&got[a..a + m], word, if op == Op::Replace { ls.get(a).map(|x| &x.1) } else { look(a) }) {
+                    fault("the typed letters have another look".into());
+                }
+                if frame(q) != frame(p) {
+                    fault(format!("the paragraph changed: {}", differs(&frame(p), &frame(q))));
+                }
+            }
+            Op::Enter => {
+                let q2 = &now[first + 1];
+                let second = letters(q2);
+                if !same_letters(&got, &ls[..c]) || second.len() != n - c + 2 || !same_letters(&second[2..], &ls[c..]) {
+                    fault("letters that were there changed".into());
+                } else if !(p.style != ParaStyle::Body && c == n) && !typed_ok(&second[..2], "ok", look(c)) && !typed_ok(&second[..2], "ok", ls.get(c).map(|x| &x.1)) {
+                    // The look of the letter before Enter, or of the letter that is now behind it
+                    let one = |r: &Run| Paragraph { runs: vec![r.clone()], ..Default::default() };
+                    fault(format!("the letters after Enter have another look ({})", look(c).map_or(String::new(), |l| differs(&one(l), &one(&second[0].1)))));
+                }
+                if frame(q) != frame(p) {
+                    fault(format!("the first paragraph changed: {}", differs(&frame(p), &frame(q))));
+                }
+                if matches!(p.style, ParaStyle::Heading(_)) && c == n {
+                    // A style that names no next one goes on (`w:next`, ECMA-376 17.7.4.10)
+                    let own = p.style_id.as_ref().and_then(|id| before.styles.iter().find(|s| &s.id == id));
+                    if q2.style != ParaStyle::Body && own.is_none_or(|s| s.next.as_ref().is_some_and(|x| *x != s.id)) {
+                        fault(format!("after a heading comes {:?}", q2.style).chars().take_while(|x| *x != '(').collect());
+                    }
+                } else if c == n && p.style_id != q2.style_id {
+                    // The style's `w:next`
+                } else if frame(q2) != frame(p) {
+                    fault(format!("the new paragraph is not like the first: {}", differs(&frame(p), &frame(q2))));
+                }
+            }
+            Op::Backspace if c > 0 => {
+                // One letter as the user sees it may be more than one `char`
+                let gone = n - got.len().min(n);
+                if gone > c {
+                    fault("letters behind the caret were taken".into());
+                } else if gone == 0 || !same_letters(&got[..c - gone], &ls[..c - gone]) || !same_letters(&got[c - gone..], &ls[c..]) {
+                    fault("not the letter before the caret was taken".into());
+                }
+                if frame(q) != frame(p) {
+                    fault(format!("the paragraph changed: {}", differs(&frame(p), &frame(q))));
+                }
+            }
+            Op::Delete if c < n => {
+                let gone = n - got.len().min(n);
+                if gone == 0 || !same_letters(&got[..c], &ls[..c]) || !same_letters(&got[c..], &ls[c + gone..]) {
+                    fault("not the letter behind the caret was taken".into());
+                }
+                if frame(q) != frame(p) {
+                    fault(format!("the paragraph changed: {}", differs(&frame(p), &frame(q))));
+                }
+            }
+            Op::WordBack if c > 0 => {
+                let gone = n - got.len().min(n);
+                if gone == 0 || gone > c || !same_letters(&got[..c - gone], &ls[..c - gone]) || !same_letters(&got[c - gone..], &ls[c..]) {
+                    fault("not the word before the caret was taken".into());
+                }
+            }
+            Op::WordOut if c < n => {
+                let gone = n - got.len().min(n);
+                if gone == 0 || gone > n - c || !same_letters(&got[..c], &ls[..c]) || !same_letters(&got[c..], &ls[c + gone..]) {
+                    fault("not the word behind the caret was taken".into());
+                }
+            }
+            Op::LineBreak => {
+                if got.len() != n + 3 || got[c].0 != '\n' || !same_letters(&got[..c], &ls[..c]) || !same_letters(&got[c + 3..], &ls[c..]) {
+                    fault("letters that were there changed".into());
+                } else if !typed_ok(&got[c + 1..c + 3], "ok", look(c)) {
+                    fault("the letters behind the line break have another look".into());
+                }
+                if frame(q) != frame(p) {
+                    fault(format!("the paragraph changed: {}", differs(&frame(p), &frame(q))));
+                }
+            }
+            Op::Heading | Op::Bullets => {
+                if got.iter().map(|x| x.0).ne(ls.iter().map(|x| x.0)) {
+                    fault("letters changed".into());
+                }
+                if op == Op::Heading && q.style != ParaStyle::Heading(2) {
+                    fault("it is no heading".into());
+                }
+                if op == Op::Bullets && q.list == p.list && q.list_off == p.list_off {
+                    fault(format!("the list did not change ({:?} {:?} {:?}, off {})", p.style, p.style_id, p.list, p.list_off));
+                }
+                if op == Op::Bullets && q.style != p.style {
+                    fault("the style changed".into());
+                }
+            }
+            Op::Underline => {
+                let on = !ls[a..b].iter().all(|x| x.1.fmt.underline);
+                if got.len() != n || got[a..b].iter().any(|x| x.1.fmt.underline != on) {
+                    fault("the selection is not all underlined (or all not)".into());
+                } else if !same_letters(&got[..a], &ls[..a]) || !same_letters(&got[b..], &ls[b..]) {
+                    fault("letters outside the selection changed".into());
+                }
+            }
+            Op::Backspace | Op::Delete | Op::WordBack | Op::WordOut => {
+                let all = |v: &[Paragraph]| v.iter().map(text).collect::<String>();
+                if all(&now) != all(&paras) {
+                    fault("letters were lost where two paragraphs join".into());
+                }
+            }
+            Op::Bold => {
+                let on = !ls[a..b].iter().all(|x| x.1.fmt.bold);
+                let bare = |v: &[(char, Run)]| v.iter().map(|(c, r)| { let mut r = r.clone(); r.fmt.bold = false; (*c, seen_look(&r)) }).collect::<Vec<_>>();
+                if got.len() != n || got[a..b].iter().any(|x| x.1.fmt.bold != on) {
+                    fault("the selection is not all bold (or all not bold)".into());
+                } else if !same_letters(&got[..a], &ls[..a]) || !same_letters(&got[b..], &ls[b..]) {
+                    fault("letters outside the selection changed".into());
+                } else if bare(&got) != bare(&ls) {
+                    fault("Bold changed another part of the look".into());
+                }
+            }
+            Op::Centre => {
+                if !same_letters(&got, &ls) {
+                    fault("letters changed".into());
+                }
+                let mut f = frame(p);
+                (f.align, f.align_itta) = (q.align, q.align_itta);
+                if f != frame(q) {
+                    fault(format!("the paragraph changed: {}", differs(&f, &frame(q))));
+                }
+            }
+            Op::CutPaste | Op::CopyPaste => {
+                let bare = |v: &[(char, Run)]| v.iter().map(|(c, r)| (*c, seen_look(r))).collect::<Vec<_>>();
+                if got.iter().map(|x| x.0).ne(ls.iter().map(|x| x.0)) {
+                    fault("the text is not what it was".into());
+                } else if bare(&got) != bare(&ls) {
+                    fault("the look is not what it was".into());
+                }
+                if frame(q) != frame(p) {
+                    fault(format!("the paragraph changed: {}", differs(&frame(p), &frame(q))));
+                }
+            }
+            Op::Join => {
+                let next = letters(&paras[k + 1]);
+                if got.len() != a + 2 + next.len() - tail {
+                    fault(format!("{:+} letters when two paragraphs are joined", got.len() as isize - (a + 2) as isize - next.len() as isize + tail as isize));
+                } else if !same_letters(&got[..a], &ls[..a]) || !same_letters(&got[a + 2..], &next[tail..]) {
+                    let bad = if !same_letters(&got[..a], &ls[..a]) { "before" } else { "behind" };
+                    let same_text = got[a + 2..].iter().map(|x| x.0).eq(next[tail..].iter().map(|x| x.0));
+                    let look = got[a + 2..].iter().zip(&next[tail..]).find(|(x, y)| x != y).map(|(x, y)| differs(&Paragraph { runs: vec![y.1.clone()], ..Default::default() }, &Paragraph { runs: vec![x.1.clone()], ..Default::default() }));
+                    fault(format!("letters {bad} the selection changed (same text: {same_text}, {look:?})"));
+                }
+            }
+            Op::Move => {}
+        }
+    }
+    undo_redo(w, cx, &before, &after, keys, &mut fault);
+}
+
+/// Undo to the document before, whole; Redo to the one after; and Undo again
+fn undo_redo(w: &W, cx: Cx, before: &typeset::Document, after: &typeset::Document, keys: &str, fault: &mut dyn FnMut(String)) {
+    let mut steps = 0;
+    let most = keys.chars().count().max(4);
+    while steps < most && doc(w, cx).blocks != before.blocks {
+        cx.simulate_keystrokes("ctrl-z");
+        steps += 1;
+    }
+    let back = doc(w, cx);
+    if back.blocks != before.blocks {
+        fault("Undo does not give the document back".into());
+        let d = before.clone();
+        w.update(cx, |this, _| this.set_doc(d));
+        return;
+    }
+    if &back != before {
+        fault("Undo leaves a part of the document changed".into());
+    }
+    for _ in 0..steps {
+        cx.simulate_keystrokes("ctrl-y");
+    }
+    if &doc(w, cx) != after {
+        fault("Redo does not give the edit back".into());
+    }
+    for _ in 0..steps {
+        cx.simulate_keystrokes("ctrl-z");
+    }
+    if doc(w, cx).blocks != before.blocks {
+        let d = before.clone();
+        w.update(cx, |this, _| this.set_doc(d));
+        fault("the second Undo does not give the document back".into());
+    }
+}
+
+// ---- tables ------------------------------------------------------------------------------
+
+fn span(c: &Cellbox) -> usize {
+    c.col_span.max(1) as usize
+}
+
+fn width(t: &Table) -> Vec<usize> {
+    t.rows.iter().map(|r| r.iter().map(span).sum()).collect()
+}
+
+fn cell_text(c: &Cellbox) -> String {
+    c.paragraphs.iter().map(text).collect::<Vec<_>>().join("\n")
+}
+
+/// The words of the cells that are shown, in order
+fn words(t: &Table) -> Vec<String> {
+    t.rows.iter().flatten().filter(|c| c.v_merge != VMerge::Continue).map(cell_text).filter(|s| !s.is_empty()).collect()
+}
+
+/// What is wrong with the shape of a table
+fn shape_fault(t: &Table) -> Option<&'static str> {
+    if t.rows.iter().any(|r| r.is_empty()) {
+        return Some("a row without cells");
+    }
+    if t.rows.iter().flatten().any(|c| c.paragraphs.is_empty()) {
+        return Some("a cell without a paragraph");
+    }
+    let cols = t.col_mm.len();
+    if cols > 0 && width(t).iter().any(|w| *w != cols) {
+        return Some("a row that is not as wide as the table");
+    }
+    // A cell that goes on from above has one above it at the same place and as wide
+    for (r, row) in t.rows.iter().enumerate() {
+        let mut at = 0;
+        for c in row {
+            if c.v_merge == VMerge::Continue {
+                let mut x = 0;
+                let above = r.checked_sub(1).and_then(|r| t.rows[r].iter().find(|u| { let hit = x == at; x += span(u); hit }));
+                if !above.is_some_and(|u| u.v_merge != VMerge::None && span(u) == span(c)) {
+                    return Some("a merged cell without its beginning");
+                }
+            }
+            at += span(c);
+        }
+    }
+    None
+}
+
+const TABLE_OPS: [&str; 20] = ["fill cells", "cells middle", "row height", "cells to cells", "rows to rows", "t-row-above", "t-row-below", "t-col-left", "t-col-right", "t-del-row", "t-del-col", "t-del-table", "t-dist-rows", "t-dist-cols",
+    "cell-merge", "cell-split", "tab", "type over cells", "clear cells", "copy cells"];
+
+fn table_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: &'static str) {
+    let before = doc(w, cx);
+    let tables: Vec<&Table> = before.tables().collect();
+    if tables.is_empty() {
+        return;
+    }
+    let ti = dice.below(tables.len());
+    let t = tables[ti];
+    if t.external.is_some() || t.rows.is_empty() || shape_fault(t).is_some() {
+        return; // the file itself has a table with a fault: nothing can be said of it
+    }
+    let pick = |dice: &mut Dice| {
+        let r = dice.below(t.rows.len());
+        (r, dice.below(t.rows[r].len()))
+    };
+    let (r, c) = pick(dice);
+    if t.rows[r][c].v_merge == VMerge::Continue {
+        return;
+    }
+    let (mut r2, mut c2) = (r, c);
+    let many = matches!(op, "cell-merge" | "type over cells" | "clear cells" | "copy cells") || dice.below(3) == 0;
+    if many && op != "tab" && op != "cell-split" {
+        (r2, c2) = pick(dice);
+        // The mouse cannot end on the lower part of a merged cell
+        if t.rows[r2][c2].v_merge == VMerge::Continue {
+            return;
+        }
+    }
+    let merged = t.rows.iter().flatten().any(|c| span(c) > 1 || c.v_merge != VMerge::None);
+    let id = format!("{name} table {ti} cells {r},{c} to {r2},{c2}");
+    let sort = if merged { "merged table" } else { "plain table" };
+    let mut fault = |what: String| out.add(format!("{op}\t{sort}\t{what}"), id.clone());
+    let to = pick(dice);
+    if t.rows[to.0][to.1].v_merge == VMerge::Continue && op.contains(" to ") {
+        return;
+    }
+    put_caret(w, cx, Target::Cell { table: ti, row: r, col: c }, 0, 0);
+    if (r2, c2) != (r, c) {
+        w.update(cx, |this, _| {
+            this.hirosa = Some((Ten { cell: Some((ti, r, c)), byte: 0 }, Ten { cell: Some((ti, r2, c2)), byte: 0 }));
+        });
+    }
+    let can = w.update(cx, |this, _| match op { "cell-merge" => this.cell_can_merge(), "cell-split" => this.cell_can_split(), _ => true });
+    if !can {
+        return;
+    }
+    match op {
+        "tab" => press(w, cx, "tab"),
+        "fill cells" => w.update(cx, |this, _| this.cell(|c| (c.shade, c.shade_itta) = (Some("A1B2C3".into()), true))),
+        "cells middle" => w.update(cx, |this, cx| this.run_cmd("middle", cx)),
+        "row height" => w.update(cx, |this, _| this.rp_apply("t-h", 2.0)),
+        "cells to cells" | "rows to rows" => {
+            if op == "rows to rows" {
+                let last = t.rows[r2.max(r)].len() - 1;
+                // Not a selection the mouse can make: an end on the lower part of a merged cell. And
+                // a row of one cell is that cell
+                if t.rows[r.min(r2)][0].v_merge == VMerge::Continue || t.rows[r.max(r2)][last].v_merge == VMerge::Continue || (r == r2 && last == 0) {
+                    return;
+                }
+                w.update(cx, |this, _| this.hirosa = Some((Ten { cell: Some((ti, r.min(r2), 0)), byte: 0 }, Ten { cell: Some((ti, r.max(r2), last)), byte: 0 })));
+            }
+            press(w, cx, "ctrl-c");
+            put_caret(w, cx, Target::Cell { table: ti, row: to.0, col: to.1 }, 0, 0);
+            press(w, cx, "ctrl-v");
+        }
+        "type over cells" => press(w, cx, "'ok'"),
+        "clear cells" => press(w, cx, "delete"),
+        "copy cells" => press(w, cx, "ctrl-c"),
+        "cell-split" => {
+            w.update(cx, |this, _| this.cell_split_to(2, 1));
+        }
+        _ => {
+            cx.update(|window, cx| w.update(cx, |this, cx| this.ctx_action(op, window, cx)));
+        }
+    }
+    cx.run_until_parked();
+    let after = doc(w, cx);
+    let now: Vec<&Table> = after.tables().collect();
+    let last_cell = op == "tab" && r + 1 == t.rows.len() && c + 1 == t.rows[r].len();
+    let gone = now.len() < tables.len();
+    if body_paras(&before) != body_paras(&after) && op != "t-del-table" && !gone {
+        fault("the body changed".into());
+    }
+    for (i, x) in tables.iter().enumerate().filter(|(i, _)| *i != ti) {
+        let j = if gone && i > ti { i - 1 } else { i };
+        if now.get(j) != Some(x) {
+            fault("another table changed".into());
+            break;
+        }
+    }
+    if gone {
+        if !matches!(op, "t-del-table" | "t-del-row" | "t-del-col") {
+            fault("the table went away".into());
+        }
+    } else if op == "t-del-table" {
+        fault("the table is still there".into());
+    } else {
+        let u = now[ti];
+        if let Some(f) = shape_fault(u) {
+            fault(f.into());
+        }
+        let (rows, cols) = (u.rows.len() as isize - t.rows.len() as isize, u.col_mm.len() as isize - t.col_mm.len() as isize);
+        let (old, new) = (words(t), words(u));
+        // The chosen cells, worked out from the grid: those that begin in the rows and touch the
+        // columns between the two
+        let chosen: Vec<(usize, usize)> = grid(t).map_or(vec![], |g| {
+            let own = |r: usize, c: usize| { let a = t.rows[r][..c].iter().map(span).sum::<usize>(); (a, a + span(&t.rows[r][c])) };
+            let ((a, b), (a2, b2)) = (own(r, c), own(r2, c2));
+            let mut v: Vec<_> = (r.min(r2)..=r.max(r2)).flat_map(|y| g[y][a.min(a2)..b.max(b2)].to_vec()).filter(|o| o.0 >= r.min(r2) && t.rows[o.0][o.1].row_pad.is_none()).collect();
+            v.sort();
+            v.dedup();
+            v
+        });
+        let tops = |t: &Table, f: &dyn Fn(&typeset::Cellbox) -> bool| -> Vec<(usize, usize)> {
+            t.rows.iter().enumerate().flat_map(|(r, row)| row.iter().enumerate().filter(|(_, c)| c.v_merge != VMerge::Continue && f(c)).map(move |(c, _)| (r, c)).collect::<Vec<_>>()).collect()
+        };
+        match op {
+            "fill cells" if !chosen.is_empty() => {
+                if tops(u, &|c| c.shade.as_deref() == Some("A1B2C3")) != chosen {
+                    fault("other cells than the chosen ones have the colour".into());
+                }
+                if old != new || rows != 0 || cols != 0 {
+                    fault("the table changed".into());
+                }
+            }
+            "cells middle" if !chosen.is_empty() => {
+                let was = tops(t, &|c| c.valign == book::VAlign::Middle);
+                let mut want = chosen.clone();
+                want.extend(was);
+                want.sort();
+                want.dedup();
+                if tops(u, &|c| c.valign == book::VAlign::Middle) != want {
+                    fault("other cells than the chosen ones are in the middle".into());
+                }
+            }
+            "row height" => {
+                for y in 0..u.rows.len() {
+                    let (h, h0) = (u.row_mm.get(y).copied().unwrap_or(0.0), t.row_mm.get(y).copied().unwrap_or(0.0));
+                    let inside = y >= r.min(r2) && y <= r.max(r2);
+                    if (inside && (h - 20.0).abs() > 0.01) || (!inside && h != h0) {
+                        fault(format!("a row {} the chosen ones has the wrong height", if inside { "of" } else { "outside" }));
+                        break;
+                    }
+                }
+            }
+            "rows to rows" => {
+                if rows != (r.max(r2) - r.min(r2) + 1) as isize || cols != 0 {
+                    fault(format!("rows {rows:+}, columns {cols:+} for {} rows", r.max(r2) - r.min(r2) + 1));
+                }
+                if old.iter().any(|k| !new.contains(k)) {
+                    fault("words of the cells went away".into());
+                }
+            }
+            "cells to cells" if chosen.len() > 1 => {
+                let copied: Vec<String> = chosen.iter().map(|&(y, x)| cell_text(&t.rows[y][x])).filter(|s| !s.is_empty()).collect();
+                let all = new.join("\n");
+                if copied.iter().any(|k| !all.contains(k.as_str())) {
+                    fault("copied words are not there".into());
+                }
+            }
+            "t-row-above" | "t-row-below" => {
+                if rows < 1 || cols != 0 {
+                    fault(format!("rows {rows:+}, columns {cols:+}"));
+                }
+                if old != new {
+                    fault("words of the cells changed".into());
+                }
+            }
+            "t-col-left" | "t-col-right" => {
+                if rows != 0 || (cols < 1 && !t.col_mm.is_empty()) {
+                    fault(format!("rows {rows:+}, columns {cols:+}"));
+                }
+                if old != new {
+                    fault("words of the cells changed".into());
+                }
+            }
+            "t-del-row" => {
+                let (a, b) = (r.min(r2), r.max(r2));
+                if rows != -((b - a + 1) as isize) {
+                    fault(format!("rows {rows:+} for {} selected", if a == b { "one" } else { "some" }));
+                }
+                let keep: Vec<String> = t.rows.iter().enumerate().filter(|(i, _)| *i < a || *i > b).flat_map(|(_, r)| r).filter(|c| c.v_merge != VMerge::Continue).map(cell_text).filter(|s| !s.is_empty()).collect();
+                if keep.iter().any(|k| !new.contains(k)) {
+                    fault("words of other rows went away".into());
+                }
+            }
+            // A row whose cells all go is taken out as well
+            "t-del-col" => {
+                if rows > 0 || (cols > -1 && !t.col_mm.is_empty()) {
+                    fault(format!("rows {rows:+}, columns {cols:+}"));
+                }
+            }
+            "t-dist-rows" | "t-dist-cols" | "copy cells" if old != new => fault("words of the cells changed".into()),
+            "copy cells" if after.blocks != before.blocks => fault("copying changed the document".into()),
+            "cell-merge" | "cell-split" => {
+                // The words of the block come together, so they are compared without their order
+                let sorted = |v: &Vec<String>| {
+                    let mut c: Vec<char> = v.concat().chars().filter(|c| *c != '\n').collect();
+                    c.sort_unstable();
+                    c
+                };
+                if sorted(&old) != sorted(&new) {
+                    fault("words of the cells changed".into());
+                }
+            }
+            "tab" => {
+                if last_cell && rows != 1 {
+                    fault("Tab in the last cell adds no row".into());
+                }
+                if !last_cell && after.blocks != before.blocks {
+                    fault("Tab changed the document".into());
+                }
+            }
+            "clear cells" if (r2, c2) != (r, c) => {
+                if rows != 0 || cols != 0 {
+                    fault(format!("rows {rows:+}, columns {cols:+}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    undo_redo(w, cx, &before, &after, "undo", &mut fault);
+}
+
+// ---- borders ------------------------------------------------------------------------------
+
+/// Which cell stands at each place of the grid (row, column), a merged cell at all of its places
+fn grid(t: &Table) -> Option<Vec<Vec<(usize, usize)>>> {
+    let mut g: Vec<Vec<(usize, usize)>> = vec![];
+    for (r, row) in t.rows.iter().enumerate() {
+        let mut line = vec![];
+        for (c, cell) in row.iter().enumerate() {
+            let owner = if cell.v_merge == VMerge::Continue { *g.last()?.get(line.len())? } else { (r, c) };
+            line.extend(std::iter::repeat_n(owner, span(cell)));
+        }
+        g.push(line);
+    }
+    let w = g[0].len();
+    g.iter().all(|l| l.len() == w).then_some(g)
+}
+
+/// Every line of the table that can be drawn, by its place: (0 a line above or below, 1 one to the
+/// left or right; row; column), and whether it is drawn
+fn lines_of(t: &Table, g: &[Vec<(usize, usize)>]) -> BTreeMap<(u8, usize, usize), bool> {
+    let (rows, cols) = (g.len(), g[0].len());
+    let e = t.borders;
+    // What the cell at a place says of its side: its own word, else the edge of the table
+    let says = |r: usize, c: usize, side: usize, edge: bool| {
+        // The bottom side of a merged cell is said by its last part
+        let part = &t.rows[r][{
+            let (mut at, mut i) = (0, 0);
+            while at + span(&t.rows[r][i]) <= c {
+                at += span(&t.rows[r][i]);
+                i += 1;
+            }
+            i
+        }];
+        let own = &t.rows[g[r][c].0][g[r][c].1];
+        part.borders.side(side).or(own.borders.side(side)).unwrap_or(edge)
+    };
+    let mut out = BTreeMap::new();
+    for r in 0..=rows {
+        for c in 0..cols {
+            if r > 0 && r < rows && g[r][c] == g[r - 1][c] {
+                continue;
+            }
+            let up = r > 0 && says(r - 1, c, 2, if r == rows { e.bottom } else { e.inside_h });
+            let down = r < rows && says(r, c, 0, if r == 0 { e.top } else { e.inside_h });
+            out.insert((0, r, c), up || down);
+        }
+    }
+    for r in 0..rows {
+        for c in 0..=cols {
+            if c > 0 && c < cols && g[r][c] == g[r][c - 1] {
+                continue;
+            }
+            let left = c > 0 && says(r, c - 1, 3, if c == cols { e.right } else { e.inside_v });
+            let right = c < cols && says(r, c, 1, if c == 0 { e.left } else { e.inside_v });
+            out.insert((1, r, c), left || right);
+        }
+    }
+    out
+}
+
+const BORDERS: [&str; 10] = ["top", "left", "bottom", "right", "all", "outer", "none", "inner", "between", "innerv"];
+
+/// A border from the list on the selected cells: the lines it names are drawn (or taken off), and
+/// every other line of the table is as it was
+fn border_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: &'static str) {
+    let before = doc(w, cx);
+    let tables: Vec<&Table> = before.tables().collect();
+    if tables.is_empty() {
+        return;
+    }
+    let ti = dice.below(tables.len());
+    let t = tables[ti];
+    if t.external.is_some() || t.rows.is_empty() || shape_fault(t).is_some() {
+        return;
+    }
+    let Some(g) = grid(t) else { return };
+    let (rows, cols) = (g.len(), g[0].len());
+    // One cell, some cells, a row, a column, the whole table
+    let (mut r0, mut r1, mut c0, mut c1) = (dice.below(rows), dice.below(rows), dice.below(cols), dice.below(cols));
+    let what = match dice.below(5) {
+        0 => { (r1, c1) = (r0, c0); "one cell" }
+        1 => "some cells",
+        2 => { (r1, c0, c1) = (r0, 0, cols - 1); "a row" }
+        3 => { (r0, r1, c1) = (0, rows - 1, c0); "a column" }
+        _ => { (r0, r1, c0, c1) = (0, rows - 1, 0, cols - 1); "the whole table" }
+    };
+    ((r0, r1), (c0, c1)) = ((r0.min(r1), r0.max(r1)), (c0.min(c1), c0.max(c1)));
+    let inside = |r: usize, c: usize| r >= r0 && r <= r1 && c >= c0 && c <= c1;
+    // A selection that cuts through a merged cell is another matter
+    let mut owners: Vec<(usize, usize)> = vec![];
+    for r in r0..=r1 {
+        for c in c0..=c1 {
+            owners.push(g[r][c]);
+        }
+    }
+    let cut = (0..rows).any(|r| (0..cols).any(|c| !inside(r, c) && owners.contains(&g[r][c])));
+    if cut {
+        return;
+    }
+    // The empty places beside a row (`w:gridBefore`) are no cells
+    if owners.iter().any(|o| t.rows[o.0][o.1].row_pad.is_some()) {
+        return;
+    }
+    owners.sort();
+    owners.dedup();
+    let one = owners.len() == 1;
+    let (first, last) = (g[r0][c0], g[r1][c1]);
+    // A selection that ends on a merged cell reaches to the row where that cell begins
+    if !one && last.0 != r1 {
+        return;
+    }
+    put_caret(w, cx, Target::Cell { table: ti, row: first.0, col: first.1 }, 0, 0);
+    w.update(cx, |this, _| {
+        if !one {
+            this.hirosa = Some((Ten { cell: Some((ti, first.0, first.1)), byte: 0 }, Ten { cell: Some((ti, last.0, last.1)), byte: 0 }));
+        }
+        // A width and a colour no line of the file has: the press draws, it does not take off
+        (this.bd_width, this.bd_colour) = (4.5, Some([1, 2, 3]));
+    });
+    let id = format!("{name} table {ti} rows {r0}..{r1} columns {c0}..{c1}");
+    let mut fault = |x: String| out.add(format!("border {op}\t{what}\t{x}"), id.clone());
+    w.update(cx, |this, _| {
+        this.acted = false;
+        this.border_press(op);
+        this.acted = false;
+    });
+    cx.run_until_parked();
+    let after = doc(w, cx);
+    if body_paras(&before) != body_paras(&after) {
+        fault("the body changed".into());
+    }
+    let u = after.tables().nth(ti).unwrap();
+    if after.tables().enumerate().any(|(i, x)| i != ti && x != tables[i]) {
+        fault("another table changed".into());
+    }
+    if words(u) != words(t) || shape_fault(u).is_some() {
+        fault("the cells changed".into());
+    }
+    let (old, new) = (lines_of(t, &g), lines_of(u, &g));
+    // The inside lines of one cell are those of the whole table (a decision of this app)
+    let whole = one && matches!(op, "inner" | "between" | "innerv");
+    let (mut missing, mut other, mut asked) = (0, 0, 0);
+    let mut wrong: Vec<String> = vec![];
+    for (&(dir, r, c), &was) in &old {
+        let (a, b) = match dir {
+            0 => ((r > 0).then(|| inside(r - 1, c)).unwrap_or(false), r < rows && inside(r, c)),
+            _ => ((c > 0).then(|| inside(r, c - 1)).unwrap_or(false), c < cols && inside(r, c)),
+        };
+        let between = if whole { if dir == 0 { r > 0 && r < rows } else { c > 0 && c < cols } } else { a && b };
+        let named = match op {
+            "top" => dir == 0 && !a && b,
+            "bottom" => dir == 0 && a && !b,
+            "left" => dir == 1 && !a && b,
+            "right" => dir == 1 && a && !b,
+            "all" | "none" => a || b,
+            "outer" => a != b,
+            "inner" => between,
+            "between" => dir == 0 && between,
+            _ => dir == 1 && between,
+        };
+        let now = new[&(dir, r, c)];
+        if named {
+            asked += 1;
+            missing += (now != (op != "none")) as usize;
+            if now != (op != "none") {
+                wrong.push(format!("-{dir}:{r}.{c}"));
+            }
+        } else {
+            other += (now != was) as usize;
+            if now != was {
+                wrong.push(format!("+{dir}:{r}.{c}"));
+            }
+        }
+    }
+    wrong.truncate(8);
+    let id = format!("{id}: {} {:?}", wrong.join(" "), g.iter().take(r1 + 2).skip(r0.saturating_sub(1)).map(|l| l.iter().map(|o| format!("{},{}", o.0, o.1)).collect::<Vec<_>>().join(" ")).take(5).collect::<Vec<_>>());
+    let mut fault = |x: String| out.add(format!("border {op}\t{what}\t{x}"), id.clone());
+    if missing > 0 {
+        fault(if missing == asked { "none of the lines changed" } else { "only some of the lines changed" }.into());
+    }
+    if other > 0 {
+        fault("lines that were not asked for changed".into());
+    }
+    undo_redo(w, cx, &before, &after, "undo", &mut fault);
+}
+
+// ---- the documents ------------------------------------------------------------------------
+
+fn seed() -> u64 {
+    let n: u64 = std::env::var("OFFICEWORK_TYPING_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    0x9E37_79B9_7F4A_7C15u64.wrapping_mul(2 * n + 1)
+}
+
+fn docs() -> Vec<(String, typeset::Document)> {
+    if let Ok(dir) = std::env::var("OFFICEWORK_TYPING_DOCS") {
+        let (part, of) = std::env::var("OFFICEWORK_TYPING_PART").ok().and_then(|s| s.split_once('/').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap()))).unwrap_or((0usize, 1usize));
+        let mut all: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "docx")).collect();
+        all.sort();
+        let mut dice = Dice(seed());
+        for i in (1..all.len()).rev() {
+            all.swap(i, dice.below(i + 1));
+        }
+        let most: usize = std::env::var("OFFICEWORK_TYPING_FILES").ok().and_then(|s| s.parse().ok()).unwrap_or(usize::MAX);
+        return all.iter().enumerate().filter(|(i, _)| i % of == part).take(most).filter_map(|(_, p)| {
+            let d = ooxml::read(std::fs::File::open(p).ok()?).ok()?.0;
+            Some((p.file_name()?.to_string_lossy().into_owned(), d))
+        }).collect();
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    ["docs/ja/writer-manual.adoc", "docs/ja/calc-manual.adoc", "docs/en/python-manual.adoc"].iter().map(|f| {
+        let d = typeset::adoc::parse_many(&std::fs::read_to_string(root.join(f)).unwrap()).unwrap().remove(0);
+        // As a docx, so that what is typed on is what a user opens
+        let mut buf = std::io::Cursor::new(Vec::new());
+        ooxml::write(&d, &mut buf).unwrap();
+        buf.set_position(0);
+        (f.to_string(), ooxml::read(buf).unwrap().0)
+    }).collect()
+}
+
+#[derive(PartialEq)]
+enum What { Text, Tables, Borders }
+
+fn run_docs(cx: &mut gpui::TestAppContext, what: What) {
+    let places: usize = std::env::var("OFFICEWORK_TYPING_PLACES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
+    let (w, vcx) = open(cx);
+    let mut out = Faults::default();
+    for (i, (name, d)) in docs().into_iter().enumerate() {
+        let start = std::time::Instant::now();
+        let mut dice = Dice(seed() ^ ((i as u64 + 1) << 20));
+        w.update(vcx, |this, cx| {
+            this.native = false;
+            this.view_only = false;
+            this.set_doc(d);
+            cx.notify();
+        });
+        vcx.run_until_parked();
+        // A number that is not one (NaN) would make every comparison say "changed"
+        let d = doc(&w, vcx);
+        if d != d.clone() {
+            for (i, t) in d.tables().enumerate().filter(|(_, t)| *t != &(*t).clone()) {
+                let s = format!("{t:#?}");
+                let at = s.lines().find(|l| l.contains("NaN")).unwrap_or("?").trim().to_string();
+                out.add(format!("open\t\ta table holds a number that is not one: {at}"), format!("{name} table {i}"));
+            }
+            continue;
+        }
+        for n in 0..places {
+            out.edits += 1;
+            if what == What::Borders {
+                border_edit(&w, vcx, &mut dice, &mut out, &name, BORDERS[n % BORDERS.len()]);
+            } else if what == What::Tables {
+                table_edit(&w, vcx, &mut dice, &mut out, &name, TABLE_OPS[n % TABLE_OPS.len()]);
+            } else {
+                let cells: Vec<Target> = w.read_with(vcx, |this, _| {
+                    this.doc.tables().enumerate().filter(|(_, t)| t.external.is_none()).flat_map(|(ti, t)| {
+                        t.rows.iter().enumerate().flat_map(move |(r, row)| row.iter().enumerate().filter(|(_, c)| c.v_merge != VMerge::Continue).map(move |(c, _)| Target::Cell { table: ti, row: r, col: c }))
+                    }).collect()
+                });
+                let t = if !cells.is_empty() && dice.below(3) == 0 { cells[dice.below(cells.len())] } else { Target::Body };
+                // `OFFICEWORK_TYPING_ONLY=Delete,Join` looks at some of the operations
+                let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
+                let ops: Vec<Op> = OPS.into_iter().filter(|o| only.as_ref().is_none_or(|l| l.split(',').any(|x| x == format!("{o:?}")))).collect();
+                one_edit(&w, vcx, &mut dice, &mut out, &name, ops[n % ops.len()], t);
+            }
+        }
+        eprintln!("{name}: {:.1}s", start.elapsed().as_secs_f32());
+        // After every document: a run that is stopped leaves what it found
+        if let Ok(f) = std::env::var("OFFICEWORK_TYPING_OUT") {
+            std::fs::write(f, format!("{}\tedits\n{}", out.edits, out.report())).unwrap();
+        }
+    }
+    let report = out.report();
+    assert!(report.is_empty(), "{} edits\n{report}", out.edits);
+}
+
+#[gpui::test]
+fn typing_in_long_documents(cx: &mut gpui::TestAppContext) {
+    run_docs(cx, What::Text);
+}
+
+#[gpui::test]
+fn tables_in_long_documents(cx: &mut gpui::TestAppContext) {
+    run_docs(cx, What::Tables);
+}
+
+#[gpui::test]
+fn borders_in_long_documents(cx: &mut gpui::TestAppContext) {
+    run_docs(cx, What::Borders);
+}

@@ -1591,7 +1591,7 @@ impl HasEditor for Writer {
                 self.acted = false;
             }
             let hf = self.doc.hf_part_mut(key, part, footer);
-            typeset::set_paras_text(&mut hf.paragraphs, &text);
+            typeset::set_paras_text_at(&mut hf.paragraphs, &text, self.hf_ed.last_splice());
             // What is recorded stands in the part at once (the part is looked up again below)
             self.record_now();
             let hf = self.doc.hf_part_mut(key, part, footer);
@@ -2120,6 +2120,10 @@ mod rp_tests;
 mod sweep_tests;
 #[cfg(test)]
 mod saved_tests;
+#[cfg(test)]
+mod input_tests;
+#[cfg(test)]
+mod input_real_tests;
 
 /// **アプリを起動する。** `main.rs` はこれを呼ぶだけです
 /// (2026-08-19 に切り出しました。1つのウィンドウに表と文章の両方を

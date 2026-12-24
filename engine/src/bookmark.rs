@@ -179,6 +179,18 @@ impl Table {
         }
     }
 
+    /// A cell was inserted before cell `at` of row `row`
+    pub fn marks_cell_inserted(&mut self, row: usize, at: usize) {
+        self.revs_cell_inserted(row, at);
+        for m in &mut self.marks {
+            if let TableAt::Cell(r, c) = &mut m.at {
+                if *r == row && *c >= at {
+                    *c += 1;
+                }
+            }
+        }
+    }
+
     /// `n` cells from cell `at` on were removed from row `row`
     pub fn marks_cells_removed(&mut self, row: usize, at: usize, n: usize) {
         self.revs_cells_removed(row, at, n);

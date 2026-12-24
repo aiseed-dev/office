@@ -36,7 +36,7 @@ mod cell_edit_tests {
         let t = d.tables().next().unwrap();
         assert_eq!(cell_text(&t.rows[0][0]), "品名");
         let mut c = t.rows[0][0].clone();
-        set_cell_text(&mut c, "型式\n数量");
+        set_cell_text(&mut c, "型式\n数量", None);
         assert_eq!(c.paragraphs.len(), 2, "段落に割れていない");
         assert_eq!(cell_text(&c), "型式\n数量");
     }
@@ -47,7 +47,7 @@ mod cell_edit_tests {
         let mut c = d.tables().next().unwrap().rows[0][0].clone();
         c.paragraphs[0].align = typeset::Align::Center;
         c.paragraphs[0].runs[0].fmt.bold = true;
-        set_cell_text(&mut c, "直した");
+        set_cell_text(&mut c, "直した", None);
         assert_eq!(c.paragraphs[0].align, typeset::Align::Center, "揃えが消えた");
         assert!(c.paragraphs[0].runs[0].fmt.bold, "太字が消えた");
     }
@@ -63,7 +63,7 @@ mod cell_edit_tests {
         plain.text = "と普通".into();
         plain.fmt.bold = false;
         c.paragraphs[0].runs = vec![run, plain];
-        set_cell_text(&mut c, "太字と普通の");
+        set_cell_text(&mut c, "太字と普通の", None);
         let runs: Vec<(&str, bool)> = c.paragraphs[0].runs.iter().map(|r| (r.text.as_str(), r.fmt.bold)).collect();
         assert_eq!(runs, vec![("太字", true), ("と普通の", false)]);
     }
@@ -2265,22 +2265,28 @@ mod marker_tests {
         });
     }
 
-    /// **最後の1行・1列は消せない**(消せると表が消えたように見える)
+    /// The table goes with its last row and with its last column, as in Euro-Office, and one Undo
+    /// brings it back
     #[gpui::test]
-    fn the_last_row_and_column_of_a_table_are_kept(cx: &mut gpui::TestAppContext) {
+    fn a_table_goes_with_its_last_row_or_column(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, cx| {
             this.run_cmd("instable-go", cx);
-            this.switch_target(Target::Cell { table: 0, row: 0, col: 0 });
-            for _ in 0..5 {
-                this.table_del_row();
+            let (rows, cols) = this.doc.tables().next().map(|t| (t.rows.len(), t.rows[0].len())).unwrap();
+            for (n, col) in [(rows, false), (cols, true)] {
+                this.switch_target(Target::Cell { table: 0, row: 0, col: 0 });
+                for left in (0..n).rev() {
+                    this.acted = false;
+                    if col { this.table_del_col() } else { this.table_del_row() }
+                    let now = this.doc.tables().next().map_or(0, |t| if col { t.rows[0].len() } else { t.rows.len() });
+                    assert_eq!(now, left);
+                }
+                for _ in 0..n {
+                    this.undo_step();
+                }
+                let t = this.doc.tables().next().unwrap();
+                assert_eq!((t.rows.len(), t.rows[0].len()), (rows, cols));
             }
-            assert_eq!(this.doc.tables().next().unwrap().rows.len(), 1, "最後の1行まで消えた");
-            for _ in 0..5 {
-                this.table_del_col();
-            }
-            assert_eq!(this.doc.tables().next().unwrap().rows[0].len(), 1, "最後の1列まで消えた");
-            assert!(this.status.contains("最後の1列"), "断りの言葉が出ない: {}", this.status);
         });
     }
 

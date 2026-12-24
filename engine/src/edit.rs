@@ -38,6 +38,16 @@ pub struct Editor {
     /// (Word と同じ作法)。別の打鍵をしたら捨てる — ずっと覚えていると、
     /// 無関係な Backspace が古い綴りを吐き出す
     autocorrected: Option<AutoFix>,
+    /// The last replacement, see [`Editor::last_splice`]
+    last: Option<Splice>,
+}
+
+/// One replacement of a text: the bytes `start..end` of the text before became `len` bytes
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Splice {
+    pub start: usize,
+    pub end: usize,
+    pub len: usize,
 }
 
 /// 置き換えたばかりの記号の控え([`Editor::autocorrect_math`])
@@ -209,6 +219,7 @@ impl Editor {
             pre_ime: None,
             undo: Vec::new(),
             redo: Vec::new(),
+            last: None,
             autocorrected: None,
         }
     }
@@ -246,7 +257,15 @@ impl Editor {
     // ---------- 移動と選択 ----------
 
     /// 文字単位で移動。extend=true なら選択を伸ばす。
+    /// With a selection and without Shift, the caret goes to the end of the selection on that side
     pub fn move_char(&mut self, forward: bool, extend: bool) {
+        if !extend && self.has_selection() {
+            let sel = self.selection();
+            self.cursor = if forward { sel.end } else { sel.start };
+            self.anchor = self.cursor;
+            self.marked = None;
+            return;
+        }
         let p = if forward {
             next_boundary(&self.text, self.cursor)
         } else {
@@ -288,13 +307,26 @@ impl Editor {
     // ---------- 入力 ----------
 
     /// 選択を置き換えて文字列を入れる(通常の入力・貼り付け)。undo の1手。
+    /// Every change of the text goes through here, so that [`Self::last_splice`] is true
+    fn splice(&mut self, r: Range<usize>, s: &str) {
+        self.text.replace_range(r.clone(), s);
+        self.last = Some(Splice { start: r.start, end: r.end, len: s.len() });
+    }
+
+    /// **Where the last change was.** The two texts alone do not say it: a line feed typed before
+    /// a line feed, or a letter before the same letter, looks as if it was typed behind it. The
+    /// document takes the place from here ([`crate::Document::set_body_text_at`])
+    pub fn last_splice(&self) -> Option<Splice> {
+        self.last
+    }
+
     pub fn insert(&mut self, s: &str) {
         // 別の打鍵をしたらオートコレクトの控えは捨てる — 覚えたままだと、
         // 位置がたまたま戻ったときに無関係な Backspace が古い綴りを吐く
         self.autocorrected = None;
         self.checkpoint();
         let r = self.replace_range();
-        self.text.replace_range(r.clone(), s);
+        self.splice(r.clone(), s);
         self.cursor = r.start + s.len();
         self.anchor = self.cursor;
         self.marked = None;
@@ -325,7 +357,7 @@ impl Editor {
         };
         let was = word.to_string();
         self.checkpoint();
-        self.text.replace_range(start..self.cursor, &format!("{sym}{delim}"));
+        self.splice(start..self.cursor, &format!("{sym}{delim}"));
         self.cursor = start + sym.len() + delim.len();
         self.anchor = self.cursor;
         self.autocorrected = Some(AutoFix {
@@ -354,7 +386,7 @@ impl Editor {
         if let Some(a) = self.autocorrected.take() {
             if a.caret == self.cursor && !self.has_selection() {
                 self.checkpoint();
-                self.text.replace_range(a.sym.clone(), &a.was);
+                self.splice(a.sym.clone(), &a.was);
                 let grew = a.was.len() as isize - (a.sym.end - a.sym.start) as isize;
                 self.cursor = (self.cursor as isize + grew) as usize;
                 self.anchor = self.cursor;
@@ -370,7 +402,7 @@ impl Editor {
         }
         self.checkpoint();
         let p = prev_boundary(&self.text, self.cursor);
-        self.text.replace_range(p..self.cursor, "");
+        self.splice(p..self.cursor, "");
         self.cursor = p;
         self.anchor = p;
     }
@@ -386,7 +418,7 @@ impl Editor {
         }
         self.checkpoint();
         let n = next_boundary(&self.text, self.cursor);
-        self.text.replace_range(self.cursor..n, "");
+        self.splice(self.cursor..n, "");
     }
 
     // ---------- IME(未確定文字) ----------
@@ -403,7 +435,7 @@ impl Editor {
             Some(m) => m,
             None => self.replace_range(),
         };
-        self.text.replace_range(r.clone(), s);
+        self.splice(r.clone(), s);
         if s.is_empty() {
             self.marked = None;
             self.cursor = r.start;
@@ -431,7 +463,7 @@ impl Editor {
             Some(m) => m,
             None => self.replace_range(),
         };
-        self.text.replace_range(r.clone(), s);
+        self.splice(r.clone(), s);
         self.cursor = r.start + s.len();
         self.anchor = self.cursor;
         if before.text != self.text {
@@ -444,7 +476,7 @@ impl Editor {
     pub fn clear_marked(&mut self) {
         self.pre_ime = None;
         if let Some(m) = self.marked.take() {
-            self.text.replace_range(m.clone(), "");
+            self.splice(m.clone(), "");
             self.cursor = m.start;
             self.anchor = m.start;
         }
@@ -470,6 +502,7 @@ impl Editor {
             Some(prev) => {
                 self.redo.push(self.snapshot());
                 self.text = prev.text;
+                self.last = None;
                 self.cursor = prev.cursor;
                 self.anchor = prev.anchor;
                 true
@@ -483,6 +516,7 @@ impl Editor {
             Some(next) => {
                 self.undo.push(self.snapshot());
                 self.text = next.text;
+                self.last = None;
                 self.cursor = next.cursor;
                 self.anchor = next.anchor;
                 true

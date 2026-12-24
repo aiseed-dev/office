@@ -80,7 +80,7 @@ impl Writer {
         }
         self.acted = false;
         self.checkpoint(false);
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         if !sel.is_empty() {
             let fmt = p.fmt.clone();
             self.doc.apply_char_format(sel.clone(), move |f| {

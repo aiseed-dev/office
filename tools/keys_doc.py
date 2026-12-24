@@ -122,6 +122,20 @@ DESC = {
     "InsRegistered": ("登録商標マークを入れる", "Insert registered sign"),
     "InsTrademark": ("商標マークを入れる", "Insert trademark sign"),
     "InsEllipsis": ("省略記号を入れる", "Insert ellipsis"),
+    "DeleteWordLeft": ("前の単語を削除", "Delete the word before"),
+    "DeleteWordRight": ("次の単語を削除", "Delete the word behind"),
+    "LineBreak": ("段落内で改行", "Line break"),
+    "ColumnBreak": ("段区切り", "Column break"),
+    "Heading1": ("見出し 1", "Heading 1"),
+    "Heading2": ("見出し 2", "Heading 2"),
+    "Heading3": ("見出し 3", "Heading 3"),
+    "ListBullet": ("箇条書き", "Bullets"),
+    "IndentMore": ("インデントを増やす", "Increase indent"),
+    "IndentLess": ("インデントを減らす", "Decrease indent"),
+    "Superscript": ("上付き文字", "Superscript"),
+    "Subscript": ("下付き文字", "Subscript"),
+    "ClearLook": ("書式のクリア", "Clear formatting"),
+    "ShowMarks": ("編集記号の表示", "Nonprinting characters"),
     "ToggleCodeView": ("`.adoc` の表示を、ページの上で直す形とコードとページを並べる形で切り替える", "Switch an .adoc between editing on the page and the text beside its pages"),
 }
 
@@ -140,7 +154,7 @@ def pretty(key: str) -> str:
         "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift",
         "pageup": "PageUp", "pagedown": "PageDown", "escape": "Esc",
         "menu": "Menu", "enter": "Enter", "space": "Space", "tab": "Tab",
-        "backspace": "Backspace", "delete": "Delete", "home": "Home",
+        "backspace": "Backspace", "delete": "Delete", "insert": "Insert", "home": "Home",
         "end": "End", "left": "←", "right": "→", "up": "↑", "down": "↓",
         "subtract": "Num -",
     }
@@ -161,7 +175,7 @@ def rows_of(table_name: str):
     if not m:
         sys.exit(f"{LIB} に {table_name} が見つかりません(書き方が変わったらこの道具も直す)")
     body = m.group(1)
-    rows = re.findall(r'\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"([A-Za-z]+)"\s*\)', body)
+    rows = re.findall(r'\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"([A-Za-z0-9]+)"\s*\)', body)
     if not rows:
         sys.exit(f"{table_name} から1行も読めません(書き方が変わったらこの道具も直す)")
     return rows

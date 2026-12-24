@@ -11,8 +11,8 @@ pub(crate) fn cell_text(c: &typeset::Cellbox) -> String {
 }
 
 /// セルへ文章を戻す。段落ごとの書式は同じ位置から引き継ぐ(本文と同じ規則)。
-pub(crate) fn set_cell_text(c: &mut typeset::Cellbox, text: &str) {
-    typeset::set_paras_text(&mut c.paragraphs, text);
+pub(crate) fn set_cell_text(c: &mut typeset::Cellbox, text: &str, last: Option<typeset::Splice>) {
+    typeset::set_paras_text_at(&mut c.paragraphs, text, last);
 }
 
 /// 変更履歴: 現在の段落の記(そのまま/新規/変更)。

@@ -646,6 +646,7 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                 .and_then(|r| r.first())
                 .and_then(|c| c.mar_mm)
                 .map(|m| m[3])
+                .filter(|v| *v != typeset::MARGIN_UNSTATED)
                 .or_else(|| t.cell_mar_mm.map(|m| m[3]))
                 .unwrap_or(108.0 * 25.4 / 1440.0)
         });
@@ -1137,7 +1138,7 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                     for (na, mm) in
                         [("top", m[0]), ("left", m[3]), ("bottom", m[2]), ("right", m[1])]
                     {
-                        if mm.is_nan() {
+                        if mm == typeset::MARGIN_UNSTATED {
                             continue; // a side the document did not name
                         }
                         let tag = format!("w:{na}");

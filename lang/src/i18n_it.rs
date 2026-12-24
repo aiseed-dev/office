@@ -1526,8 +1526,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("added_column_right", "Colonna aggiunta a destra"),
     ("row_deleted_ctrl_z", "Riga eliminata (Ctrl+Z annulla)"),
     ("column_deleted_ctrl_z", "Colonna eliminata (Ctrl+Z annulla)"),
-    ("last_row_cannot_deleted", "L'ultima riga non può essere eliminata (eliminare l'intera tabella è un'altra azione)"),
-    ("last_column_cannot_deleted", "L'ultima colonna non può essere eliminata (eliminare l'intera tabella è un'altra azione)"),
     ("formula_2", "Formula"),
     ("edit_equation", "Modifica la formula"),
     ("editing_equation_enter_re", "Modifica della formula (Invio ricompone, Esc annulla)"),

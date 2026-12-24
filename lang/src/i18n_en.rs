@@ -1526,8 +1526,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("added_column_right", "Added a column to the right"),
     ("row_deleted_ctrl_z", "Row deleted (Ctrl+Z undoes it)"),
     ("column_deleted_ctrl_z", "Column deleted (Ctrl+Z undoes it)"),
-    ("last_row_cannot_deleted", "The last row cannot be deleted (deleting the whole table is a separate action)"),
-    ("last_column_cannot_deleted", "The last column cannot be deleted (deleting the whole table is a separate action)"),
     ("formula_2", "Formula"),
     ("edit_equation", "Edit the equation"),
     ("editing_equation_enter_re", "Editing the equation (Enter re-renders, Esc cancels)"),

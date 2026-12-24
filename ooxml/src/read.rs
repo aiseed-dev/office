@@ -5426,7 +5426,7 @@ pub(super) fn parse_document_rels_num(
                             // taken from the table's tblCellMar in the layout;
                             // it used to become 0 (Word's memo template names
                             // only the bottom, and its row lost 28.8pt)
-                            cell_mar.get_or_insert([f32::NAN; 4])[at] = mm;
+                            cell_mar.get_or_insert([typeset::MARGIN_UNSTATED; 4])[at] = mm;
                         } else if let Some(b) = stack.last_mut() {
                             b.cell_mar_mm.get_or_insert([0.0; 4])[at] = mm;
                             b.cell_mar_sides |= 1 << at;
@@ -7226,7 +7226,7 @@ fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
             .and_then(|r| r.first())
             .and_then(|c| c.mar_mm)
             .map(|m| m[3])
-            .filter(|v| !v.is_nan())
+            .filter(|v| *v != typeset::MARGIN_UNSTATED)
             .or_else(|| t.cell_mar_mm.map(|m| m[3]))
             .unwrap_or(KITEI);
         t.indent_mm -= hidari;

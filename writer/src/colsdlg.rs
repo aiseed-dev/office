@@ -292,7 +292,7 @@ impl Writer {
             }
             pi
         };
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let (a, b) = (at(self, sel.start), at(self, sel.end));
         let (Some(ia), Some(ib)) = (self.para_block_index(a), self.para_block_index(b)) else {
             self.set_page(f);

@@ -666,10 +666,10 @@ fn select_all_copy_and_paste_carry_the_tables(cx: &mut gpui::TestAppContext) {
         let t = this.doc.tables().nth(1).unwrap();
         let cells: Vec<String> = t.rows.iter().flatten().map(|c| typeset::paras_text(&c.paragraphs)).collect();
         assert_eq!(cells, ["a1 alpha", "b1", "a2", "b2"]);
-        assert_eq!(this.doc.body_text(), "before\nafter\nbefore\nafter", "the paragraphs around come along");
+        assert_eq!(this.doc.body_text(), "before\nafterbefore\nafter", "the paragraphs around come along, the first one on the text at the caret");
         // The order of the blocks: paragraph, table, paragraph, then the copy
         let kinds: Vec<bool> = this.doc.blocks.iter().map(|b| matches!(b, typeset::Block::Table(_))).collect();
-        assert_eq!(kinds, [false, true, false, false, true, false]);
+        assert_eq!(kinds, [false, true, false, true, false]);
         // One undo takes the whole paste away
         this.undo_step();
         assert_eq!(this.doc.tables().count(), 1);

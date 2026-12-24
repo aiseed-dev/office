@@ -2773,7 +2773,9 @@ fn jibun_wo_ateru(
     // `w:ind` (ECMA-376 17.7.2), and not at all when the paragraph removes
     // the numbering (`w:numId w:val="0"`, 17.9.19)
     let dan = !para.list_off;
-    if para.indent == 0 && !para.ind_itta {
+    // The steps of a list item are its level: the style's indent is a place, not a level, and an
+    // item counted at another level took its number from 1 again
+    if para.indent == 0 && !para.ind_itta && para.list == crate::ListKind::None {
         para.indent = pl.indent.or(pl.list_indent.filter(|_| dan)).unwrap_or(0);
     }
     // The style's own `w:ind w:left` in twips, which is exact where the

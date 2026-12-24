@@ -311,7 +311,7 @@ impl Writer {
     /// goes on when it is the same preset, else a new list starts (the numbers start again at 1)
     fn gallery_instance(&mut self, id: u8) -> u32 {
         if self.target == Target::Body {
-            self.doc.set_body_text(self.ed.text());
+            self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         }
         let first = self.doc.para_range(self.ed.selection()).start;
         let above = first.checked_sub(1).and_then(|i| self.doc.paragraphs().nth(i));

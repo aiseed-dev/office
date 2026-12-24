@@ -150,7 +150,7 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |===
 |Key |Action
 
-|Backspace |Delete backwards (on a cell: clear it)
+|Backspace / Shift+Backspace |Delete backwards (on a cell: clear it)
 |Delete |Delete forwards (on a cell: clear it)
 |← |Move left
 |→ |Move right
@@ -194,9 +194,9 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Ctrl+Shift+Z / Ctrl+Y |Redo
 |Ctrl+S |Save
 |Ctrl+O |Open
-|Ctrl+C |Copy
-|Ctrl+X |Cut
-|Ctrl+V |Paste
+|Ctrl+C / Ctrl+Insert |Copy
+|Ctrl+X / Shift+Delete |Cut
+|Ctrl+V / Shift+Insert |Paste
 |Ctrl+Shift+V |Paste values only (characters only in a document)
 |Ctrl+Q |Quit
 |Menu / Shift+F10 |Context menu
@@ -215,6 +215,20 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Ctrl+Shift+End |Extend selection to the end
 |Ctrl+] |Bigger font
 |Ctrl+[ |Smaller font
+|Ctrl+Backspace |Delete the word before
+|Ctrl+Delete |Delete the word behind
+|Shift+Enter |Line break
+|Ctrl+Shift+Enter |Column break
+|Alt+1 |Heading 1
+|Alt+2 |Heading 2
+|Alt+3 |Heading 3
+|Ctrl+Shift+L |Bullets
+|Ctrl+M |Increase indent
+|Ctrl+Shift+M |Decrease indent
+|Ctrl+, |Superscript
+|Ctrl+. |Subscript
+|Ctrl+Space |Clear formatting
+|Ctrl+Shift+8 |Nonprinting characters
 |Ctrl+Alt+Num - |Insert em dash
 |Ctrl+Num - |Insert en dash
 |Ctrl+Shift+_ |Insert non-breaking hyphen
@@ -414,7 +428,7 @@ The panels *take space* — they never cover the page.
 
 *It follows where you are.* If the cursor is inside a table, the table face comes first; if the paragraph holds an equation or a picture, that face does (the Text / Paragraph / Page faces stay below — you still want bold inside a table).
 
-* *Table* (when inside one): shows rows × columns and where you are, plus *row above / row below / delete row / column left / column right / delete column*. Until this was added, the editor could only drop a 3×3 table at the end, with no way to add a row. The last row and column are never deleted (deleting the whole table is a separate action)
+* *Table* (when inside one): shows rows × columns and where you are, plus *row above / row below / delete row / column left / column right / delete column*. Until this was added, the editor could only drop a 3×3 table at the end, with no way to add a row. With several cells selected, they work on all of the selected rows or columns. Deleting the last row or column deletes the table. When a row of a merged cell is deleted, the words stay in the rows that are left
 * *Equation* (when the paragraph holds one): shows the LaTeX source; "Edit the equation" loads that source into the box. *You never retype it*
 * *Picture* (when the paragraph holds one): its size in mm, and smaller / bigger
 * *Text*: bold, italic, underline, strike, size, font, colour, clear

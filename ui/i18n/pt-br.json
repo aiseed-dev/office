@@ -1529,8 +1529,6 @@
  "added_column_right": "Coluna adicionada à direita",
  "row_deleted_ctrl_z": "Linha excluída (Ctrl+Z desfaz)",
  "column_deleted_ctrl_z": "Coluna excluída (Ctrl+Z desfaz)",
- "last_row_cannot_deleted": "A última linha não pode ser excluída (excluir a tabela inteira é outra ação)",
- "last_column_cannot_deleted": "A última coluna não pode ser excluída (excluir a tabela inteira é outra ação)",
  "formula_2": "Equação",
  "edit_equation": "Editar a equação",
  "editing_equation_enter_re": "Editando a equação (Enter recompõe, Esc cancela)",

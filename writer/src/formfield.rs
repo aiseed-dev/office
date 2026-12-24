@@ -141,7 +141,7 @@ impl Writer {
         self.ed.move_to(s0, false);
         self.ed.move_to(e0, true);
         self.ed.insert(&next.to_string());
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let e1 = s0 + next.len_utf8();
         let kept = raw.map(|r| {
             let mut n = (*r).clone();

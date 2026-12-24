@@ -2137,6 +2137,10 @@ pub enum VMerge {
     Continue,
 }
 
+/// A side of [`Cellbox::mar_mm`] that the cell does not state (the table's margin holds). It is a
+/// number, not NaN, because a document must be equal to its own copy
+pub const MARGIN_UNSTATED: f32 = f32::MIN;
+
 /// 表の1セル。中は段落の列(セルの中にも段落がある)
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cellbox {
@@ -4559,8 +4563,37 @@ pub fn paras_text(paras: &[Paragraph]) -> String {
         .join("\n")
 }
 
-/// 平文を段落の列へ戻す。同じ位置の段落から書式を引き継ぐ
-/// (本文の `set_body_text` と同じ規則 — 段落をまるごと写す)。
+/// Puts a line break (`w:br`, ECMA-376 17.3.3.1) into the paragraph at the byte `at` of the text
+/// of `paras`. It is a line feed in a run, where the end of a paragraph is the end of a
+/// [`Paragraph`]
+pub fn insert_line_break(paras: &mut Vec<Paragraph>, at: usize) {
+    let mut d = Document { blocks: std::mem::take(paras).into_iter().map(Block::Para).collect(), ..Default::default() };
+    d.insert_line_break(at);
+    *paras = d.blocks.into_iter().filter_map(|b| match b { Block::Para(p) => Some(p), Block::Table(_) => None }).collect();
+}
+
+/// [`set_paras_text`] for a text that was edited in one place ([`crate::Editor::last_splice`]).
+/// The paragraphs of a cell are then edited as those of the body are
+pub fn set_paras_text_at(paras: &mut Vec<Paragraph>, text: &str, last: Option<crate::edit::Splice>) {
+    if paras_text(paras) == text {
+        return;
+    }
+    if let (Some(s), false) = (last, paras.is_empty()) {
+        let mut d = Document { blocks: std::mem::take(paras).into_iter().map(Block::Para).collect(), ..Default::default() };
+        let fits = d.splice_fits(text, s);
+        if fits {
+            d.splice_text(s.start, s.end, &text[s.start..s.start + s.len]);
+        }
+        *paras = d.blocks.into_iter().filter_map(|b| match b { Block::Para(p) => Some(p), Block::Table(_) => None }).collect();
+        if fits {
+            return;
+        }
+    }
+    set_paras_text(paras, text);
+}
+
+/// Puts a plain text back into paragraphs. A paragraph takes the look of the one that stood in
+/// its place (the same rule as `set_body_text`)
 pub fn set_paras_text(paras: &mut Vec<Paragraph>, text: &str) {
     // The same text: nothing to do. Rebuilding the paragraphs would flatten the
     // runs to one look (and lose their tracked changes) for a cell that was
@@ -4834,6 +4867,49 @@ impl Document {
         self.splice_text(a, b, &text[a..a + n]);
     }
 
+    /// [`Self::set_body_text`] for a text that was edited in one place: `last` is that place
+    /// ([`crate::Editor::last_splice`]). When it does not explain the whole difference (the text
+    /// was changed more than once, or put in as a whole) the place is worked out from the texts
+    pub fn set_body_text_at(&mut self, text: &str, last: Option<crate::edit::Splice>) {
+        if let Some(s) = last.filter(|s| self.splice_fits(text, *s)) {
+            // Letters put in place of the same letters change nothing
+            if s.len != s.end - s.start || self.body_diff(text).is_some() {
+                self.splice_text(s.start, s.end, &text[s.start..s.start + s.len]);
+            }
+            return;
+        }
+        self.set_body_text(text);
+    }
+
+    /// Whether `s` alone makes `text` out of the body text
+    fn splice_fits(&self, text: &str, s: crate::edit::Splice) -> bool {
+        let new = text.as_bytes();
+        let pieces = self
+            .paragraphs()
+            .enumerate()
+            .flat_map(|(i, p)| (i > 0).then_some("\n").into_iter().chain(p.runs.iter().map(|r| r.text.as_str())));
+        let mut at = 0usize;
+        for piece in pieces {
+            let b = piece.as_bytes();
+            // The part before the replaced bytes, and the part behind them
+            let head = s.start.saturating_sub(at).min(b.len());
+            let tail = s.end.saturating_sub(at).min(b.len());
+            // (behind the replacement `at` may lie past the end of the shorter new text)
+            if head > 0 && new.get(at..at + head) != Some(&b[..head]) {
+                return false;
+            }
+            if tail < b.len() {
+                let from = at + tail - s.end + s.start + s.len;
+                if new.get(from..from + b.len() - tail) != Some(&b[tail..]) {
+                    return false;
+                }
+            }
+            at += b.len();
+        }
+        s.start <= s.end && s.end <= at && new.len() + s.end == at + s.start + s.len
+            && text.is_char_boundary(s.start) && text.is_char_boundary(s.start + s.len)
+    }
+
     /// What differs between [`body_text`](Self::body_text) and `text`, as
     /// `crate::bookmark::diff_range(&self.body_text(), text)` says it, without building the
     /// body text; `None` when they are the same
@@ -5097,11 +5173,30 @@ impl Document {
             // 最後の段落は、置き換えの尻の段落の性質を継ぐ(Enter で割った
             // 後ろ半分が、元の段落の性質のまま残る形)
             let mut last = tail_para.clone();
+            // Enter at the end of a paragraph: the new one is of the style that its style names as
+            // the next one (`w:next`, ECMA-376 17.7.4.10; after a heading comes body text). A
+            // style that names none, or itself, goes on, with the settings of the paragraph
+            let after_end = ps == pe && off_s == paras[ps].2 && start == end && paras[ps].2 > 0;
+            let next = if after_end { self.style_after(&head_para) } else { None };
+            if let Some((style, style_id)) = &next {
+                last = Paragraph {
+                    line_spacing: 1.0,
+                    style: *style,
+                    style_id: style_id.clone(),
+                    flags: ParaFlags { bidi: head_para.flags.bidi, ..Default::default() },
+                    sect: tail_para.sect.clone(),
+                    rev: tail_para.rev.clone(),
+                    sdt_close: tail_para.sdt_close,
+                    ..Default::default()
+                };
+                last.rev.deleted = Vec::new();
+            }
             // Enter at the end of a paragraph whose mark has a look of its own (a character
             // button pressed there): the next paragraph continues in it
             let at_end = tail_runs.iter().all(|r| r.text.is_empty());
             let seg_last = segs[segs.len() - 1];
             last.runs = vec![match head_para.mark.as_deref().filter(|_| at_end) {
+                _ if next.is_some() => Run { text: seg_last.to_string(), size_pt: None, font: None, fmt: CharFormat::default() },
                 Some(m) => {
                     let mut r = ins_run(seg_last);
                     r.size_pt = m.size_pt;
@@ -5142,7 +5237,15 @@ impl Document {
             out.push(last);
         }
         for p in &mut out {
+            // A paragraph left without letters keeps the look of those that were there, so that
+            // what is typed next goes on in it
+            let look = p.runs.first().filter(|_| p.runs.iter().all(|r| r.text.is_empty() && r.fmt.footnote.is_none())).cloned();
             normalize_runs(&mut p.runs);
+            if let Some(mut r) = look {
+                (r.fmt.field, r.fmt.ruby, r.fmt.ruby_kept, r.fmt.rpr_change, r.fmt.merge) = (None, None, None, None, None);
+                (r.fmt.link, r.fmt.link_attrs, r.fmt.sdt, r.fmt.sdt_raw) = (None, None, None, None);
+                p.runs = vec![r];
+            }
         }
         // The bookmark marks of the paragraphs the replacement touched follow
         // the text ([`crate::bookmark::remap_marks`])
@@ -5164,6 +5267,36 @@ impl Document {
         let mut new_blocks: Vec<Block> = out.into_iter().map(Block::Para).collect();
         new_blocks.extend(kept);
         self.splice_blocks(bi_s..bi_e + 1, new_blocks);
+    }
+
+    /// See the function of the same name
+    pub fn insert_line_break(&mut self, at: usize) {
+        // A letter first, so that everything that stands at a place in the text moves with it
+        const PLACE: &str = "\u{1}";
+        self.splice_text(at, at, PLACE);
+        for p in self.paragraphs_mut() {
+            for r in &mut p.runs {
+                if r.text.contains(PLACE) {
+                    r.text = r.text.replace(PLACE, "\n");
+                    return;
+                }
+            }
+        }
+    }
+
+    /// The style of the paragraph that Enter at the end of `p` makes, when it is another one than
+    /// that of `p`: (the role, the id in the file)
+    fn style_after(&self, p: &Paragraph) -> Option<(ParaStyle, Option<String>)> {
+        let info = p.style_id.as_ref().and_then(|id| self.styles.iter().find(|s| s.kind == "paragraph" && &s.id == id));
+        let Some(own) = info else {
+            // A document without style definitions of its own (AsciiDoc, Markdown, a new one)
+            return matches!(p.style, ParaStyle::Title | ParaStyle::Heading(_)).then_some((ParaStyle::Body, None));
+        };
+        let next = own.next.as_ref().filter(|n| **n != own.id)?;
+        let next = self.styles.iter().find(|s| s.kind == "paragraph" && &s.id == next)?;
+        // The paragraphs of the document that have the style say what role it has
+        let role = if next.default { ParaStyle::Body } else { self.paragraphs().find(|q| q.style_id.as_ref() == Some(&next.id)).map_or(ParaStyle::Body, |q| q.style) };
+        Some((role, (!next.default).then(|| next.id.clone())))
     }
 
     /// Replace the blocks in `range` by `new`, and move the hidden sections of an odt
@@ -5248,6 +5381,55 @@ impl Document {
             self.splice_blocks(bi..bi + 1, new);
             start + off + 1 + added
         };
+        Some(caret.min(self.body_text().len()))
+    }
+
+    /// Puts a copied stretch of the body in at the byte `at` of the body text: its first paragraph
+    /// goes on the text before the place and its last one on the text behind it, as they were cut
+    /// out of a text themselves. What stands alone on its side (the place is at the start or the
+    /// end of a paragraph) keeps its own look. Returns the byte where the caret goes
+    pub fn paste_range(&mut self, at: usize, blocks: &[Block]) -> Option<usize> {
+        let (mut pos, mut found) = (0usize, None);
+        for (bi, b) in self.blocks.iter().enumerate() {
+            if let Block::Para(p) = b {
+                if at <= pos + p.text_len() {
+                    found = Some((bi, at - pos, p.text_len()));
+                    break;
+                }
+                pos += p.text_len() + 1;
+            }
+        }
+        let (bi, off, len) = found?;
+        let mut caret = self.paste_blocks(at, blocks)?;
+        let is_para = |b: Option<&Block>| matches!(b, Some(Block::Para(_)));
+        if len == 0 {
+            // The empty paragraph is behind what was pasted. It goes, and the end of a section it
+            // holds stays; behind a table a paragraph is needed
+            let behind = bi + blocks.len();
+            let bare = matches!(&self.blocks[behind], Block::Para(p) if p.anchors.is_empty() && p.images.is_empty() && p.images_new.is_empty() && p.nested.is_none());
+            if bare && is_para(blocks.last()) {
+                if let Block::Para(mut p) = self.remove_block(behind) {
+                    if let Block::Para(q) = &mut self.blocks[behind - 1] {
+                        q.sect = p.sect.take();
+                    }
+                }
+                caret = caret.saturating_sub(1);
+            }
+            return Some(caret.min(self.body_text().len()));
+        }
+        // The last pasted paragraph and the text behind the place
+        if off < len && is_para(blocks.last()) {
+            self.splice_text(caret - 1, caret, "");
+            caret -= 1;
+        } else if off == len {
+            // The caret stands at the end of what was pasted, not in the next paragraph
+            caret = (at + 1 + blocks.iter().map(|b| if let Block::Para(p) = b { p.text_len() + 1 } else { 0 }).sum::<usize>()).saturating_sub(is_para(blocks.last()) as usize);
+        }
+        // The first one and the text before it
+        if off > 0 && is_para(blocks.first()) {
+            self.splice_text(at, at + 1, "");
+            caret -= 1;
+        }
         Some(caret.min(self.body_text().len()))
     }
 
@@ -6002,23 +6184,22 @@ impl Table {
         pick(&mut t.row_pr_ex, &rows);
         pick(&mut t.row_pr_raw, &rows);
         if let Some(cols) = cols {
+            // The columns are those of the grid; a cell that reaches out of them is cut to them
             for row in &mut t.rows {
-                let mut c = 0usize;
-                row.retain(|_| {
-                    c += 1;
-                    cols.contains(&(c - 1))
+                let mut at = 0usize;
+                row.retain_mut(|c| {
+                    let own = at..at + c.span();
+                    at = own.end;
+                    let left = own.end.min(cols.end).saturating_sub(own.start.max(cols.start));
+                    if left > 0 && left < own.len() {
+                        c.col_span = left as u8;
+                        c.tcw = None;
+                    }
+                    left > 0
                 });
             }
-            let mut c = 0usize;
-            t.col_mm.retain(|_| {
-                c += 1;
-                cols.contains(&(c - 1))
-            });
-            let mut c = 0usize;
-            t.col_ratio.retain(|_| {
-                c += 1;
-                cols.contains(&(c - 1))
-            });
+            pick(&mut t.col_mm, &cols);
+            pick(&mut t.col_ratio, &cols);
             t.width_mm = None;
             t.width_pct = None;
             t.rel_width_pct = None;
@@ -7024,6 +7205,29 @@ mod key_cost_tests {
         e.blocks = vec![Block::Table(Table::default())];
         assert_eq!(e.body_diff(""), None);
         assert_eq!(e.body_diff("ab"), Some(crate::bookmark::diff_range("", "ab")));
+    }
+
+    /// The place of a deletion is taken from the editor also when the last paragraph is empty: of
+    /// several empty paragraphs the one at the caret goes, not the last of them
+    #[test]
+    fn a_deletion_among_empty_paragraphs_takes_the_one_at_the_caret() {
+        let para = |t: &str, k: u32| {
+            Block::Para(Paragraph {
+                left_twips: k as i32,
+                runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: CharFormat::default() }],
+                ..Default::default()
+            })
+        };
+        for last in ["", "x", "end"] {
+            let texts = ["a", "", "", "", "", last];
+            let mut d = Document { blocks: texts.iter().zip(1..).map(|(t, k)| para(t, k)).collect(), ..Default::default() };
+            let mut ed = crate::Editor::new(&d.body_text());
+            ed.move_to(2, false);
+            ed.delete();
+            d.set_body_text_at(ed.text(), ed.last_splice());
+            let left: Vec<i32> = d.paragraphs().map(|p| p.left_twips).collect();
+            assert_eq!(left, [1, 3, 4, 5, 6], "last paragraph {last:?}");
+        }
     }
 
     /// Typing through `set_body_text` still gives the document the text

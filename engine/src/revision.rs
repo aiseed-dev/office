@@ -669,6 +669,17 @@ impl crate::doc::Table {
         }
     }
 
+    /// A cell was inserted before cell `at` of row `row`
+    pub fn revs_cell_inserted(&mut self, row: usize, at: usize) {
+        for t in &mut self.revs {
+            if let TableRevAt::Cell(r, c) = &mut t.at {
+                if *r == row && *c >= at {
+                    *c += 1;
+                }
+            }
+        }
+    }
+
     /// `n` cells from cell `at` on were removed from row `row`: their revisions go with them
     pub fn revs_cells_removed(&mut self, row: usize, at: usize, n: usize) {
         self.revs.retain(|t| !matches!(t.at, TableRevAt::Cell(r, c) if r == row && c >= at && c < at + n));

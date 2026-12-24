@@ -30,3 +30,11 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# The typing tests on long documents (`writer/src/input_real_tests.rs`): a debug build takes half a
+# second for each key there. `cargo test --profile typing -p writer --lib input_real`
+[profile.typing]
+inherits = "dev"
+opt-level = 2
+debug = "line-tables-only"
+incremental = true

@@ -54,34 +54,7 @@ impl Writer {
     /// outside and the inside line between rows and columns)
     fn bd_cell_pens(&self) -> Option<[Option<BorderPen>; 4]> {
         let (t, row, col) = self.rp_table()?;
-        let cell = t.rows.get(row)?.get(col)?;
-        let edges = self.rp_cell_edges();
-        let tb = t.borders;
-        let (rows, cols) = (t.rows.len(), t.rows.iter().map(|r| r.len()).max().unwrap_or(0));
-        // The table's edge for side i of a cell in this place: 0 top, 1 left, 2 bottom, 3 right
-        let from_table = |i: usize| -> usize {
-            match i {
-                0 if row == 0 => 0,
-                0 => 4,
-                1 if col == 0 => 1,
-                1 => 5,
-                2 if row + 1 == rows => 2,
-                2 => 4,
-                3 if col + 1 == cols => 3,
-                _ => 5,
-            }
-        };
-        Some(std::array::from_fn(|i| match cell.borders.side(i) {
-            Some(true) => cell.borders.pens[i].or_else(|| {
-                let pt = if cell.borders.pt_of(i) > 0.0 { cell.borders.pt_of(i) } else { 0.5 };
-                Some(BorderPen::plain(pt, 0.0, cell.borders.rgb_of(i)))
-            }),
-            Some(false) => None,
-            None => {
-                let e = from_table(i);
-                edges[i].then(|| tb.pens[e].unwrap_or_else(|| BorderPen::plain(if tb.pt[e] > 0.0 { tb.pt[e] } else { 0.5 }, 0.0, tb.rgb[e])))
-            }
-        }))
+        Some(std::array::from_fn(|i| t.pen_of(row, col, i)))
     }
 
     /// A press on the Borders button or on an entry of its list for the sides it names
@@ -129,59 +102,36 @@ impl Writer {
         });
     }
 
-    /// The same for the cell at the caret. The side a neighbouring cell shares is set as well
+    /// The same for the selected cells, or the cell at the caret
     fn border_cell(&mut self, id: &'static str, pt: f32, rgb: Option<[u8; 3]>) {
-        // Inside lines belong to the table: its lines between the rows and the columns
-        if matches!(id, "between" | "inner" | "innerv") {
-            let Some((t, _, _)) = self.rp_table() else { return };
-            let tb = t.borders;
-            let edges: &[usize] = match id {
-                "between" => &[4],
-                "inner" => &[4, 5],
-                _ => &[5],
-            };
-            let all_same = edges.iter().all(|&e| tb.on(e) && same(tb.pens[e].or_else(|| Some(BorderPen::plain(if tb.pt[e] > 0.0 { tb.pt[e] } else { 0.5 }, 0.0, tb.rgb[e]))), pt, rgb));
-            let pen = self.bd_pen(0.0);
-            let edges: Vec<usize> = edges.to_vec();
-            self.table_edit(move |t| {
-                for &e in &edges {
-                    t.borders.set_edge(e, if all_same { None } else { Some(pen) });
-                }
-            });
+        let Some(block) = self.table_block() else { return };
+        let Some(t) = self.doc.tables().nth(block.table) else { return };
+        // The inside lines of a single cell are the table's lines between its rows and columns
+        let inside = matches!(id, "between" | "inner" | "innerv");
+        let single = block.cells.iter().filter(|c| t.rows[c.0][c.1].v_merge != typeset::VMerge::Continue).count() < 2;
+        let cells = if inside && single { t.block_cells(0..t.rows.len(), &(0..t.grid_width())) } else { block.cells };
+        let lines: Vec<_> = t
+            .block_lines(&cells)
+            .into_iter()
+            .filter(|&(_, _, side, outer)| match id {
+                "top" => outer && side == 0,
+                "left" => outer && side == 1,
+                "bottom" => outer && side == 2,
+                "right" => outer && side == 3,
+                "outer" => outer,
+                "inner" => !outer,
+                "between" => !outer && (side == 0 || side == 2),
+                "innerv" => !outer && (side == 1 || side == 3),
+                _ => true,
+            })
+            .collect();
+        if lines.is_empty() {
             return;
         }
-        let Some(now) = self.bd_cell_pens() else { return };
-        let sides: &[usize] = match id {
-            "top" => &[0],
-            "left" => &[1],
-            "bottom" => &[2],
-            "right" => &[3],
-            _ => &[0, 1, 2, 3],
-        };
-        let off: Vec<bool> = match id {
-            "none" => vec![true; sides.len()],
-            "all" => vec![false; sides.len()],
-            "outer" => vec![sides.iter().all(|&i| same(now[i], pt, rgb)); sides.len()],
-            _ => sides.iter().map(|&i| same(now[i], pt, rgb)).collect(),
-        };
-        let pen = self.bd_pen(0.0);
-        let Some((_, row, col)) = self.rp_table().map(|(t, r, c)| (t.rows.len(), r, c)) else { return };
-        let want: Vec<(usize, bool)> = sides.iter().copied().zip(off).collect();
-        self.table_edit(move |t| {
-            for &(i, off) in &want {
-                let new = if off { None } else { Some(pen) };
-                if let Some(c) = t.rows.get_mut(row).and_then(|r| r.get_mut(col)) {
-                    c.borders.put_side(i, new);
-                }
-                // The neighbour on the other side of the edge says the same, so that the edge
-                // does not depend on which of the two cells is asked
-                if let Some((nr, nc)) = t.neighbour(row, col, i) {
-                    if let Some(c) = t.rows.get_mut(nr).and_then(|r| r.get_mut(nc)) {
-                        c.borders.put_side([2, 3, 0, 1][i], new);
-                    }
-                }
-            }
-        });
+        // Euro-Office: lines that all have the width and the colour already are taken off
+        let off = id == "none" || (id != "all" && lines.iter().all(|&(r, c, side, _)| same(t.pen_of(r, c, side), pt, rgb)));
+        let pen = (!off).then(|| self.bd_pen(0.0));
+        self.table_edit(move |t| t.put_lines(&lines, pen));
     }
 
     /// Whether the button shows as pressed: the sides of the kind the button repeats are drawn

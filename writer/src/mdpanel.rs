@@ -183,7 +183,7 @@ impl Writer {
     fn md_edit_paras(&mut self, f: impl Fn(&typeset::Document, &mut typeset::Paragraph)) {
         self.checkpoint(false);
         let cur = self.ed.cursor();
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let range = self.doc.para_range(self.ed.selection());
         for pi in range {
             let Some(mut p) = self.doc.paragraphs().nth(pi).cloned() else { continue };
@@ -278,7 +278,7 @@ impl Writer {
             return;
         }
         self.checkpoint(false);
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let (pi, _) = self.cursor_para();
         let at_blocks: Vec<usize> = self
             .doc

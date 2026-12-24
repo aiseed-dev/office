@@ -108,7 +108,7 @@ impl Writer {
         }
         if self.ed.has_selection() {
             self.ed.insert("");
-            self.doc.set_body_text(self.ed.text());
+            self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         }
         let (_, into_empty) = self.paste_spot();
         let ends_in_text = matches!(blocks.last(), Some(typeset::Block::Para(_)));

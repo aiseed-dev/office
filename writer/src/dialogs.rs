@@ -684,7 +684,7 @@ impl Writer {
             let end = self.ed.cursor();
             end.saturating_sub(text.len())..end
         };
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let link = (!internal).then_some(url);
         let attrs = {
             let a = typeset::LinkAttrs {

@@ -1515,8 +1515,6 @@
  "added_column_right": "Spalte rechts eingefügt",
  "row_deleted_ctrl_z": "Zeile gelöscht (Strg+Z macht es rückgängig)",
  "column_deleted_ctrl_z": "Spalte gelöscht (Strg+Z macht es rückgängig)",
- "last_row_cannot_deleted": "Die letzte Zeile kann nicht gelöscht werden (die ganze Tabelle zu löschen ist eine andere Aktion)",
- "last_column_cannot_deleted": "Die letzte Spalte kann nicht gelöscht werden (die ganze Tabelle zu löschen ist eine andere Aktion)",
  "formula_2": "Formel",
  "edit_equation": "Formel bearbeiten",
  "editing_equation_enter_re": "Formel wird bearbeitet (Enter setzt neu, Esc bricht ab)",

@@ -810,8 +810,10 @@ impl Writer {
                     at += len + 1;
                 }
                 typeset::Block::Table(tb) => {
-                    if let Some((t, r0, r1, c0, c1)) = h.cells.filter(|c| c.0 == ti) {
-                        out.push(typeset::Block::Table(tb.copy_part(r0..r1 + 1, Some(c0..c1 + 1))));
+                    if let Some((_, r0, r1, ..)) = h.cells.filter(|c| c.0 == ti) {
+                        // Whole rows go as rows, however wide the widths of the columns say the table is
+                        let whole = (r0..r1 + 1).all(|r| (0..tb.rows[r].len()).all(|c| { let g = tb.grid_of(r, c); g.start >= h.grid.start && g.end <= h.grid.end }));
+                        out.push(typeset::Block::Table(tb.copy_part(r0..r1 + 1, (!whole).then(|| h.grid.clone()))));
                     } else {
                         for &(t, r0, r1) in h.rows.iter().filter(|r| r.0 == ti) {
                             let _ = t;
@@ -852,8 +854,62 @@ impl Writer {
         })
     }
 
-    /// Pastes blocks that were copied in this program (a selection with tables): the selection
-    /// goes, the blocks are put in the body at the caret. False when the caret is not in the body
+    /// Pastes a selection across texts that was copied in this program: a stretch of the body goes
+    /// into the text, cells into the cells from the caret on (whole rows of a table as wide as
+    /// this one go in as rows). What is selected goes first. False when it cannot be pasted so
+    pub(crate) fn paste_copied(&mut self, blocks: &[typeset::Block]) -> bool {
+        if !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+            return false;
+        }
+        let only_table = match blocks {
+            [typeset::Block::Table(t)] => Some(t),
+            _ => None,
+        };
+        if let Target::Cell { table, row, col } = self.target {
+            // Into the selected cells, or from the cell with the caret on
+            let (table, row, g) = match self.table_block() {
+                Some(b) if b.cells.len() > 1 => (b.table, b.r0, b.grid.start),
+                _ => (table, row, self.doc.tables().nth(table).map_or(0, |t| t.grid_of(row, col).start)),
+            };
+            let Some(from) = only_table.filter(|_| !crate::exttable::is_external(&self.doc, table)) else { return false };
+            let selected = self.hirosa.take().is_some();
+            self.flush_target();
+            let Some(t) = self.table_mut(table) else { return false };
+            let (row, g) = if !selected && from.grid_width() == t.grid_width() {
+                t.paste_rows(row, from);
+                (row, 0)
+            } else {
+                t.paste_cells(row, g, from);
+                (row, g)
+            };
+            let col = t.cell_at_grid(row, g);
+            self.retarget_fresh(Target::Cell { table, row, col });
+        } else {
+            if self.hirosa.is_some() {
+                let all = self.all_selected();
+                self.hirosa_torisaru();
+                self.plain_after_all(all);
+            }
+            if self.target != Target::Body {
+                return self.paste_copied(blocks);
+            }
+            self.flush_target();
+            if self.ed.has_selection() {
+                self.ed.insert("");
+                self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
+            }
+            let at = self.ed.cursor();
+            let Some(caret) = self.doc.paste_range(at, blocks) else { return false };
+            self.retarget_fresh(Target::Body);
+            self.ed.move_to(caret.min(self.ed.text().len()), false);
+        }
+        self.dirty = true;
+        self.relayout_keep();
+        true
+    }
+
+    /// Puts blocks (pasted Markdown) in the body at the caret; the selection goes. False when the
+    /// caret is not in the body
     pub(crate) fn paste_blocks(&mut self, blocks: &[typeset::Block]) -> bool {
         if self.target != Target::Body || self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
             return false;
@@ -861,7 +917,7 @@ impl Writer {
         self.flush_target();
         if self.ed.has_selection() {
             self.ed.insert("");
-            self.doc.set_body_text(self.ed.text());
+            self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         }
         let at = self.ed.cursor();
         let Some(caret) = self.doc.paste_blocks(at, blocks) else { return false };

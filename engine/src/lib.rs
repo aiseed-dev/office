@@ -59,6 +59,7 @@ pub mod look;
 pub mod tabledesign;
 pub mod theme;
 pub mod edit;
+pub mod table_edit;
 pub mod font;
 pub mod html;
 /// 意味だけの本文 + テンプレート → HTML + CSS(Web・アプリ・帳票の土台)
@@ -97,7 +98,7 @@ pub mod math;
 /// **OMML(docx と xlsx の数式)を LaTeX に読む。**
 /// 組むのは [`math`] なので、読んだ物はそのまま紙に出せます
 pub mod omml;
-pub use edit::Editor;
+pub use edit::{Editor, Splice};
 
 mod bookmark;
 mod doc;

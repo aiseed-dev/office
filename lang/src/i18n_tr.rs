@@ -1526,8 +1526,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("added_column_right", "Sağa sütun eklendi"),
     ("row_deleted_ctrl_z", "Satır silindi (Ctrl+Z geri alır)"),
     ("column_deleted_ctrl_z", "Sütun silindi (Ctrl+Z geri alır)"),
-    ("last_row_cannot_deleted", "Son satır silinemez (tablonun tamamını silmek ayrı bir işlemdir)"),
-    ("last_column_cannot_deleted", "Son sütun silinemez (tablonun tamamını silmek ayrı bir işlemdir)"),
     ("formula_2", "Denklem"),
     ("edit_equation", "Denklemi düzenle"),
     ("editing_equation_enter_re", "Denklem düzenleniyor (Enter yeniden dizer, Esc iptal eder)"),

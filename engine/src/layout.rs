@@ -5241,7 +5241,7 @@ fn cell_content_mm(cell: &Cellbox, table: &Table, m: &Metrics, doc: &Document, b
                    mut notes: NoteCount, tsume: bool, moji: f32) -> f32 {
     let moto = table.cell_mar_mm.unwrap_or([CELL_PAD_V, CELL_PAD, CELL_PAD_V, CELL_PAD]);
     let pad: [f32; 4] = match cell.mar_mm {
-        Some(mm) => [0, 1, 2, 3].map(|i| if mm[i].is_nan() { moto[i] } else { mm[i] }),
+        Some(mm) => [0, 1, 2, 3].map(|i| if mm[i] == crate::doc::MARGIN_UNSTATED { moto[i] } else { mm[i] }),
         None => moto,
     };
     let mut widest = 0.0f32;
@@ -5517,7 +5517,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             // default (a `w:tcMar` names only the sides it changes)
             let moto = table.cell_mar_mm.unwrap_or([CELL_PAD_V, CELL_PAD, CELL_PAD_V, CELL_PAD]);
             let pad: [f32; 4] = match cell.mar_mm {
-                Some(m) => [0, 1, 2, 3].map(|i| if m[i].is_nan() { moto[i] } else { m[i] }),
+                Some(m) => [0, 1, 2, 3].map(|i| if m[i] == crate::doc::MARGIN_UNSTATED { moto[i] } else { m[i] }),
                 None => moto,
             };
             // A cell whose text runs in vertical columns (ECMA-376 17.18.93

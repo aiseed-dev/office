@@ -156,6 +156,17 @@ pub(crate) fn ruler_unit_setting() -> ui::ruler::Unit {
     }
 }
 
+/// The cells a table command works on ([`Writer::table_block`])
+pub(crate) struct TableBlock {
+    pub table: usize,
+    pub r0: usize,
+    pub r1: usize,
+    /// The grid columns
+    pub grid: std::ops::Range<usize>,
+    /// The cells (row, place in the row), with the lower parts of merged ones
+    pub cells: Vec<(usize, usize)>,
+}
+
 impl Writer {
     /// The identity of this document tab (see `ops::next_tab_id`)
     pub fn tab_id(&self) -> u64 {
@@ -553,7 +564,7 @@ impl Writer {
     /// いまの編集内容を、編集先(本文かセル)へ書き戻す。
     pub(crate) fn flush_target(&mut self) {
         match self.target {
-            Target::Body => self.doc.set_body_text(self.ed.text()),
+            Target::Body => self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice()),
             Target::Cell { table, row, col } => {
                 let text = self.ed.text().to_string();
                 if let Some(typeset::Block::Table(tb)) = self
@@ -564,7 +575,7 @@ impl Writer {
                     .nth(table)
                 {
                     if let Some(cell) = tb.rows.get_mut(row).and_then(|r| r.get_mut(col)) {
-                        set_cell_text(cell, &text);
+                        set_cell_text(cell, &text, self.ed.last_splice());
                     }
                 }
             }
@@ -642,20 +653,19 @@ impl Writer {
         if self.refuse_external_table() {
             return;
         }
-        let Some((ti, row, _, _, cols)) = self.cursor_table() else { return };
+        let Some(TableBlock { table: ti, r0, r1, .. }) = self.table_block() else { return };
+        let col = self.cursor_table().map_or(0, |c| c.2);
         self.checkpoint(false);
         self.flush_target();
-        let at = if below { row + 1 } else { row };
+        let (like, count) = (if below { r1 } else { r0 }, r1 - r0 + 1);
         if let Some(tb) = self.table_mut(ti) {
-            let cells: Vec<_> = (0..cols.max(1)).map(|_| Self::empty_cell()).collect();
-            let at = at.min(tb.rows.len());
-            tb.rows.insert(at, cells);
-            tb.marks_row_inserted(at);
+            tb.insert_rows(like, below, count);
         }
+        self.hirosa = None;
         // The caret goes to the new row, as in Euro-Office (and the editor takes the text of
         // the new cell: the old text must not be written into it)
-        let col = self.cursor_table().map_or(0, |c| c.2);
-        self.retarget_fresh(Target::Cell { table: ti, row: at, col });
+        let at = if below { like + 1 } else { like };
+        self.caret_to_cell(ti, at, col);
         self.dirty = true;
         self.relayout_keep();
         self.status = if below {
@@ -665,30 +675,53 @@ impl Writer {
         };
     }
 
+    /// The cells that a table command works on: the selected block of cells, or the cell with the
+    /// caret
+    pub(crate) fn table_block(&self) -> Option<TableBlock> {
+        let (ti, row, col, ..) = self.cursor_table()?;
+        if let Some(h) = self.hani().filter(|h| !h.mark.is_empty()) {
+            if let Some((table, r0, r1, ..)) = h.cells {
+                return Some(TableBlock { table, r0, r1, grid: h.grid, cells: h.mark });
+            }
+        }
+        let t = self.doc.tables().nth(ti)?;
+        let grid = t.grid_of(row, col);
+        Some(TableBlock { table: ti, r0: row, r1: row, cells: t.block_cells(row..row + 1, &grid), grid })
+    }
+
+    /// Puts the caret into a cell that stands there now, without writing the text of the cell it
+    /// was in back to the document. In a merged cell it goes to the cell that holds the words
+    fn caret_to_cell(&mut self, table: usize, row: usize, col: usize) {
+        let Some(t) = self.doc.tables().nth(table) else { return };
+        let row = row.min(t.rows.len().saturating_sub(1));
+        let col = col.min(t.rows[row].len().saturating_sub(1));
+        let top = t.merge_rows(row, col).start;
+        let col = t.cell_at_grid(top, t.grid_of(row, col).start);
+        self.retarget_fresh(Target::Cell { table, row: top, col });
+    }
+
     /// 列を足す(`right` なら右、でなければ左)。列幅の表も一緒に伸ばす
     pub(crate) fn table_add_col(&mut self, right: bool) {
         if self.refuse_external_table() {
             return;
         }
-        let Some((ti, _, col, _, _)) = self.cursor_table() else { return };
+        let Some(TableBlock { table: ti, r0, r1, grid, cells }) = self.table_block() else { return };
         self.checkpoint(false);
         self.flush_target();
-        let at = if right { col + 1 } else { col };
-        if let Some(tb) = self.table_mut(ti) {
-            for r in &mut tb.rows {
-                let at = at.min(r.len());
-                r.insert(at, Self::empty_cell());
-            }
-            tb.marks_col_inserted(at);
-            // 列幅を持っている表なら、隣の幅を写して1本増やす
-            if !tb.col_mm.is_empty() {
-                let w = tb.col_mm.get(col.min(tb.col_mm.len() - 1)).copied().unwrap_or(20.0);
-                let at = at.min(tb.col_mm.len());
-                tb.col_mm.insert(at, w);
-            }
-        }
         let row = self.cursor_table().map_or(0, |c| c.1);
-        self.retarget_fresh(Target::Cell { table: ti, row, col: at });
+        let mut col = 0;
+        if let Some(tb) = self.table_mut(ti) {
+            // As many columns as cells are selected in the first row, as wide as the cell they
+            // stand by
+            let count = cells.iter().filter(|c| c.0 == r0).count().max(1);
+            let (at, by) = if right { (grid.end, grid.end - 1) } else { (grid.start, grid.start) };
+            let near = if right { r1 } else { r0 };
+            let like = tb.grid_of(near, tb.cell_at_grid(near, by));
+            tb.insert_cols(at, like, count);
+            col = tb.cell_at_grid(row.min(tb.rows.len() - 1), at);
+        }
+        self.hirosa = None;
+        self.caret_to_cell(ti, row, col);
         self.dirty = true;
         self.relayout_keep();
         self.status = if right {
@@ -698,61 +731,75 @@ impl Writer {
         };
     }
 
-    /// いまの行を消す。**最後の1行は消さない**(表が消えるのは別の操作)
+    /// Takes the selected rows, or the row with the caret, out. The table goes with its last row,
+    /// as in Euro-Office
     pub(crate) fn table_del_row(&mut self) {
         if self.refuse_external_table() {
             return;
         }
-        let Some((ti, row, _, rows, _)) = self.cursor_table() else { return };
-        if rows <= 1 {
-            self.status = ui::t!("last_row_cannot_deleted").into();
+        let Some(TableBlock { table: ti, r0, r1, .. }) = self.table_block() else { return };
+        if r0 == 0 && self.doc.tables().nth(ti).is_some_and(|t| r1 + 1 >= t.rows.len()) {
+            self.hirosa = None;
+            self.table_delete();
             return;
         }
         self.checkpoint(false);
         self.flush_target();
         if let Some(tb) = self.table_mut(ti) {
-            if row < tb.rows.len() {
-                tb.rows.remove(row);
-                tb.marks_row_removed(row);
-            }
+            tb.delete_rows(r0, r1);
         }
-        // カーソルは1つ上の行へ(消えた行に居続けない)。
-        // **書き戻さずに移る** — 消した行はもう無い
-        let next = row.saturating_sub(1);
-        self.retarget_fresh(Target::Cell { table: ti, row: next, col: 0 });
+        self.hirosa = None;
+        // The caret goes to the row that took the place
+        self.caret_to_cell(ti, r0, 0);
         self.dirty = true;
         self.relayout_keep();
         self.status = ui::t!("row_deleted_ctrl_z").into();
     }
 
-    /// いまの列を消す。**最後の1列は消さない**
+    /// Takes the selected columns, or the column of the caret, out. The table goes with its last
+    /// column
     pub(crate) fn table_del_col(&mut self) {
         if self.refuse_external_table() {
             return;
         }
-        let Some((ti, row, col, _, cols)) = self.cursor_table() else { return };
-        if cols <= 1 {
-            self.status = ui::t!("last_column_cannot_deleted").into();
-            return;
-        }
+        let Some(TableBlock { table: ti, r0, grid, .. }) = self.table_block() else { return };
         self.checkpoint(false);
         self.flush_target();
+        let mut left = true;
+        let mut at = 0;
         if let Some(tb) = self.table_mut(ti) {
-            for r in &mut tb.rows {
-                if col < r.len() {
-                    r.remove(col);
-                }
-            }
-            tb.marks_col_removed(col);
-            if col < tb.col_mm.len() {
-                tb.col_mm.remove(col);
-            }
+            at = grid.start;
+            left = tb.delete_cols(grid);
         }
-        let next = col.saturating_sub(1);
-        self.retarget_fresh(Target::Cell { table: ti, row, col: next });
+        self.hirosa = None;
+        if !left {
+            self.table_delete();
+            return;
+        }
+        let col = self.doc.tables().nth(ti).map_or(0, |t| t.cell_at_grid(r0.min(t.rows.len() - 1), at));
+        self.caret_to_cell(ti, r0, col);
         self.dirty = true;
         self.relayout_keep();
         self.status = ui::t!("column_deleted_ctrl_z").into();
+    }
+
+    /// Makes the selected columns (or all of them) equally wide
+    pub(crate) fn table_same_cols(&mut self) {
+        if self.refuse_external_table() {
+            return;
+        }
+        let Some(TableBlock { table: ti, r0, grid, cells, .. }) = self.table_block() else { return };
+        let w = self.rp_text_w_mm();
+        self.checkpoint(false);
+        self.flush_target();
+        if let Some(tb) = self.table_mut(ti) {
+            // One cell chosen means the whole table
+            let one = cells.iter().filter(|c| c.0 == r0).count() < 2;
+            let g = if one { 0..tb.grid_width() } else { grid };
+            tb.distribute_cols(g, w);
+        }
+        self.dirty = true;
+        self.relayout_keep();
     }
 
     /// **書き戻さずに**編集先を移す。消した行・列の後始末に使う。
@@ -2372,7 +2419,7 @@ impl Writer {
         if range.is_empty() {
             return;
         }
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let ruby = (!text.is_empty()).then(|| text.clone());
         self.doc.apply_char_format(range, move |f| f.ruby = ruby.clone());
         self.dirty = true;
@@ -3026,7 +3073,7 @@ impl Writer {
         };
         let alias = kind.label().to_string();
         let tag = kind.as_tag().to_string();
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let field = typeset::Sdt { kind, alias, tag, items };
         // One control for the whole selection, however many runs, links and marks it holds:
         // the runs share one `w:sdtPr`, as the runs of a control read from a file do. A check

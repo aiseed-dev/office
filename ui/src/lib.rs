@@ -921,6 +921,9 @@ actions!(
         /// 同じ増強の **writer だけ**の側(揃え・改ページ・文字の大小)
         AlignLeft, AlignCenter, AlignRight, AlignJustify, PageBreak,
         FontBigger, FontSmaller,
+        // Euro-Office's shortcuts of the document editor (Shortcuts.js)
+        DeleteWordLeft, DeleteWordRight, LineBreak, ColumnBreak, Heading1, Heading2, Heading3,
+        ListBullet, IndentMore, IndentLess, Superscript, Subscript, ClearLook, ShowMarks,
         /// Euro-Office's shortcuts of the special characters. **Only writer has a receiver**
         InsEmDash, InsEnDash, InsNbHyphen, InsNbSpace, InsCopyright, InsRegistered,
         InsTrademark, InsEllipsis,
@@ -1013,6 +1016,7 @@ fn make_binding(key: &str, name: &str, context: &'static str) -> Option<KeyBindi
         AlignCenter, AlignRight, AlignJustify, PageBreak, FontBigger,
         FontSmaller, InsEmDash, InsEnDash, InsNbHyphen, InsNbSpace, InsCopyright,
         InsRegistered, InsTrademark, InsEllipsis, ToggleCodeView,
+        DeleteWordLeft, DeleteWordRight, LineBreak, ColumnBreak, Heading1, Heading2, Heading3, ListBullet, IndentMore, IndentLess, Superscript, Subscript, ClearLook, ShowMarks,
     );
     None
 }
@@ -1131,7 +1135,10 @@ pub mod handler {
 
     /// 確定した文字が来た(通常の入力・IMEの確定・貼り付け)
     pub fn replace<T: HasEditor>(this: &mut T, range_utf16: Option<Range<usize>>, text: &str) {
-        this.before_edit(true);
+        // The step of undo of a conversion was taken when its first letters came
+        if this.editor_ref().marked_range().is_none() {
+            this.before_edit(true);
+        }
         // **区切りを打った時**に数学オートコレクトを掛ける(`\alpha ` → `α `)。
         // 打っている途中に替えると、`\pi` を打とうとして `\p` で止まった人が
         // 困る。**入れる前に**掛けるので、記号と区切りで1手になり、
@@ -1178,6 +1185,11 @@ pub mod handler {
         text: &str,
         sel_utf16: Option<Range<usize>>,
     ) {
+        // The unfinished letters go into the document as well, so the step of undo is taken
+        // before the first of them; taken at the end of the conversion it would hold them
+        if this.editor_ref().marked_range().is_none() && !text.is_empty() {
+            this.before_edit(true);
+        }
         {
             let e = this.editor();
             if let Some(r) = range_utf16 {

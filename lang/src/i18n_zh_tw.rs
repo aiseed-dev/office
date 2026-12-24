@@ -1526,8 +1526,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("added_column_right", "已在右側加了一欄"),
     ("row_deleted_ctrl_z", "已刪除該列(Ctrl+Z 可復原)"),
     ("column_deleted_ctrl_z", "已刪除該欄(Ctrl+Z 可復原)"),
-    ("last_row_cannot_deleted", "最後一列不能刪(整表刪除是另一個操作)"),
-    ("last_column_cannot_deleted", "最後一欄不能刪(整表刪除是另一個操作)"),
     ("formula_2", "公式"),
     ("edit_equation", "修改公式"),
     ("editing_equation_enter_re", "正在修改公式(Enter 重新排版,Esc 取消)"),

@@ -360,18 +360,13 @@ impl Writer {
         if self.refuse_external_table() {
             return;
         }
-        let Target::Cell { table, row, col } = self.target else { return };
+        // The selected cells, or the one with the caret
+        let Some(block) = self.table_block() else { return };
         self.checkpoint(false);
         self.flush_target();
-        if let Some(typeset::Block::Table(tb)) = self
-            .doc
-            .blocks
-            .iter_mut()
-            .filter(|b| matches!(b, typeset::Block::Table(_)))
-            .nth(table)
-        {
-            if let Some(cell) = tb.rows.get_mut(row).and_then(|r| r.get_mut(col)) {
-                f(cell);
+        if let Some(tb) = self.table_mut(block.table) {
+            for (r, c) in block.cells {
+                f(&mut tb.rows[r][c]);
             }
         }
         self.dirty = true;
@@ -406,7 +401,7 @@ impl Writer {
         match self.target {
             Target::Body => {
                 let sel = over.unwrap_or_else(|| self.ed.selection());
-                self.doc.set_body_text(self.ed.text());
+                self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
                 self.doc.apply_para(sel, f);
             }
             Target::Cell { .. } => self.each_cell_para(f),
@@ -591,7 +586,7 @@ impl Writer {
         }
         // The last paragraph of the document stays: a table is followed by a paragraph
         if empty && bi + 1 < self.doc.blocks.len() {
-            self.checkpoint(false);
+            self.key_checkpoint(false);
             self.flush_target();
             self.doc.remove_block(bi);
             let at = if forward { b0 } else { b0.saturating_sub(1) };
@@ -613,7 +608,7 @@ impl Writer {
         let Some(typeset::Block::Para(p)) = self.doc.blocks.get(bi).cloned() else { return };
         let Some(typeset::Block::Table(tb)) = self.doc.blocks.get(bi + 1) else { return };
         let Some(first) = tb.rows.first().and_then(|r| r.first()).and_then(|c| c.paragraphs.first()).cloned() else { return };
-        self.checkpoint(false);
+        self.key_checkpoint(false);
         self.flush_target();
         // The two are joined as two paragraphs of a body are, so that the comments, bookmarks
         // and pictures of both keep their places
@@ -1086,7 +1081,7 @@ impl Writer {
         match self.target {
             Target::Body => {
                 let sel = self.ed.selection();
-                self.doc.set_body_text(self.ed.text());
+                self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
                 self.doc.apply_align(sel, a);
             }
             Target::Cell { .. } => self.each_cell_para(|p| p.align = a),

@@ -221,7 +221,7 @@ impl Writer {
         self.ed.move_to(range.start, false);
         self.ed.move_to(range.end, true);
         self.ed.insert(text);
-        self.doc.set_body_text(self.ed.text());
+        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let end = range.start + text.len();
         self.doc.apply_char_format(range.start..end, move |f| *f = fmt.clone());
         self.ed.move_to(end, false);
