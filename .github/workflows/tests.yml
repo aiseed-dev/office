@@ -197,8 +197,7 @@ jobs:
         run: |
           # Pillow makes large pictures smaller. It is optional, and a test covers it
           pip install --quiet ./pysheet pillow
-          export PYTHONPATH="$PWD/officepress/src"
-          for t in test_site test_site_ops test_site_app test_site_server test_wp_schedule test_wp_import test_design; do python -P officepress/tests/$t.py; done
+          bash tools/ci-officepress.sh
 
   # アプリと、アプリについて書いた文書が食い違っていないか。
   #

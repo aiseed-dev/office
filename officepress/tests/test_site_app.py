@@ -16,7 +16,7 @@ home = os.path.join(root, "home")
 os.makedirs(home)
 open(os.path.join(home, "gitconfig"), "w").close()
 # never the user's own git / ssh settings
-os.environ.update(HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+os.environ.update(HOME=home, USERPROFILE=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
                   XDG_CONFIG_HOME=os.path.join(home, ".config"))
 for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "OFFICEWORK_SSH_CONFIG", "GIT_SSH_COMMAND"):
     os.environ.pop(k, None)
@@ -247,7 +247,13 @@ check(r.status in ("saved", "nothing") and not r.files, r)
 check(".~lock" not in git(pcA, "ls-files") and ".jo-history" not in git(pcA, "ls-files"), "nothing was recorded")
 
 # ---------------------------------------------------------------- the passphrase is not in an argument
-if shutil.which("ssh-keygen"):
+if os.name == "nt":
+    try:
+        ops.setup_key(os.path.join(root, "k1", "id_test"), "S3cr3t")
+        check(False, "a passphrase is not supported on Windows")
+    except ops.SiteError as e:
+        check("passphrase" in str(e) and "S3cr3t" not in str(e), str(e))
+elif shutil.which("ssh-keygen"):
     secret = "S3cr3t pass-phrase 47"
     calls = []
     real_run = subprocess.run

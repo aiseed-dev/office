@@ -14,7 +14,7 @@ root = tempfile.mkdtemp(prefix="ow-schedule-")
 home = os.path.join(root, "home")
 os.makedirs(home)
 open(os.path.join(home, "gitconfig"), "w").close()
-os.environ.update(HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+os.environ.update(HOME=home, USERPROFILE=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
                   XDG_CONFIG_HOME=os.path.join(home, ".config"))
 for k in ("OFFICEWORK_SSH_CONFIG", "GIT_SSH_COMMAND"):
     os.environ.pop(k, None)
@@ -82,7 +82,7 @@ for name in ("60秒先", "遠い先"):
 
 # ---------------------------------------------------------------- the same now gives the same bytes
 def tree(d):
-    return {os.path.relpath(os.path.join(r, n), d): open(os.path.join(r, n), "rb").read()
+    return {os.path.relpath(os.path.join(r, n), d).replace(os.sep, "/"): open(os.path.join(r, n), "rb").read()
             for r, _, ns in os.walk(d) for n in ns if n != site.MANIFEST}
 
 

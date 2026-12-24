@@ -15,8 +15,8 @@ root = tempfile.mkdtemp(prefix="ow-siteops-")
 home = os.path.join(root, "home")
 os.makedirs(home)
 open(os.path.join(home, "gitconfig"), "w").close()
-# never the user's own git / ssh settings
-os.environ.update(HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+# never the user's own git / ssh settings (Windows finds the home folder in USERPROFILE)
+os.environ.update(HOME=home, USERPROFILE=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
                   XDG_CONFIG_HOME=os.path.join(home, ".config"))
 for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "OFFICEWORK_SSH_CONFIG", "GIT_SSH_COMMAND"):
     os.environ.pop(k, None)
@@ -82,7 +82,7 @@ items = site.list_articles(solo)
 check(items[0].date >= items[1].date and items[-1].path == "about.md" and items[-1].kind == "page", [i.path for i in items])
 a0 = [i for i in items if i.path.endswith("新製品のお知らせ.md")][0]
 check((a0.title, a0.categories, a0.draft, a0.kind) == ("新製品のお知らせ", ["お知らせ", "技術"], False, "article"), a0)
-check([i.draft for i in items if i.path == p4[len(solo) + 1:]] == [True], "draft flag")
+check([i.draft for i in items if i.path == os.path.relpath(p4, solo).replace(os.sep, "/")] == [True], "draft flag")
 check(len(site.list_articles(solo, include_pages=False)) == len(items) - 1, "articles only")
 check(a0.to_dict()["date"] == "2026-12-21", a0.to_dict())
 # the build can read what the app wrote (Japanese file names too)
@@ -284,6 +284,14 @@ os.remove(os.path.join(home, ".config", "cloudflare", "pages.env"))
 check(not _siteops._cloudflare_present(), "no token")
 
 # ---------------------------------------------------------------- the command line
+# `サーバーのPython` is the path of a program (a backslash and a blank stay) or a command with arguments
+spaced = os.path.join(root, "my tools", "py")
+write(spaced, "")
+for text, windows, want in ((spaced, False, [spaced]), ("", False, ["python3"]),
+                            ("env A=1 '/opt/my py/python'", False, ["env", "A=1", "/opt/my py/python"]),
+                            (r"C:\Python\python.exe -X utf8", True, [r"C:\Python\python.exe", "-X", "utf8"]),
+                            (r"'C:\Program Files\py.exe' -P", True, [r"C:\Program Files\py.exe", "-P"])):
+    check(_siteops._split_command(text, windows) == want, (text, _siteops._split_command(text, windows)))
 env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(site.__file__))))
 
 
@@ -400,7 +408,8 @@ cli("image", img_site, art_rel, txt, code=1)
 key = os.path.join(root, "keys", "writer")
 k = site.setup_key(key)
 check(k["created"] and k["public_key"].startswith("ssh-ed25519 ") and k["fingerprint"], k)
-check(oct(os.stat(key).st_mode & 0o777) == "0o600", "the private key is private")
+if os.name != "nt":     # Windows has no mode bits: ssh-keygen sets an access list there
+    check(oct(os.stat(key).st_mode & 0o777) == "0o600", "the private key is private")
 before = read(key + ".pub")
 k2 = site.setup_key(key)
 check(not k2["created"] and k2["public_key"] == k["public_key"] and read(key + ".pub") == before, "key: run again")
@@ -414,8 +423,11 @@ rr = site.parse_remote("ssh://site@host:2222/srv/blog.git")
 check((rr.host, rr.port, rr.path, rr.user) == ("host", 2222, "/srv/blog.git", "site"), rr)
 check(site.parse_remote("/srv/blog.git").host is None, "plain path")
 pw = os.path.join(root, "keys", "writer2")
-k3 = site.setup_key(pw, passphrase="correct horse")
-check(k3["created"], k3)
+try:
+    k3 = site.setup_key(pw, passphrase="correct horse")
+    check(k3["created"] and os.name != "nt", k3)
+except site.SiteError as e:      # not supported on Windows: refused before a key is made
+    check(os.name == "nt" and "passphrase" in str(e) and not os.path.exists(pw), str(e))
 check(site.setup_check(bare)["ok"], "a path on this PC counts as reachable")
 
 # ---------------------------------------------------------------- the ssh path (optional)

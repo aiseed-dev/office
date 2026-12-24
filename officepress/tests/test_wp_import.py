@@ -15,7 +15,7 @@ home = os.path.join(root, "home")
 os.makedirs(home)
 open(os.path.join(home, "gitconfig"), "w").close()
 # never the user's own git / ssh settings
-os.environ.update(HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+os.environ.update(HOME=home, USERPROFILE=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
                   XDG_CONFIG_HOME=os.path.join(home, ".config"),
                   GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="t@localhost",
                   GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="t@localhost")

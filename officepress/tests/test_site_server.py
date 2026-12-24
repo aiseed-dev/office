@@ -10,6 +10,13 @@ import subprocess
 import sys
 import tempfile
 
+if os.name == "nt":
+    # The server is a Unix account that ssh logs in to: the forced command replaces its process
+    # (execvp), and the tests use links and a shell script. The writer's side is tested on
+    # Windows by test_site_ops.py
+    print("site server: skipped (the server does not run on Windows)")
+    sys.exit(0)
+
 root = tempfile.mkdtemp(prefix="ow-siteserver-")
 home = os.path.join(root, "home")
 os.makedirs(home)

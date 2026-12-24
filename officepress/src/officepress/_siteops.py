@@ -221,6 +221,18 @@ def parse_remote(url: str) -> Remote:
     return Remote(u, None, path=os.path.expanduser(u))
 
 
+def _split_command(text: str, windows: bool = os.name == "nt") -> list:
+    """`サーバーのPython` as a list of arguments: the path of a program (which may have blanks),
+    or a command such as `env A=1 /opt/python`. On Windows a backslash belongs to the path."""
+    t = (text or "").strip() or "python3"
+    if os.path.isfile(t):
+        return [t]
+    if not windows:
+        return shlex.split(t)
+    return [a[1:-1] if len(a) > 1 and a[0] == a[-1] and a[0] in "\"'" else a
+            for a in shlex.split(t, posix=False)]
+
+
 def _default_work_copy(path: str) -> str:
     p = path.rstrip("/")
     return p[:-4] if p.endswith(".git") else p + "-work"
@@ -1018,7 +1030,7 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
     remote = parse_remote(url)
     work = s.work_copy or _default_work_copy(remote.path)
     if remote.host is None:
-        argv = shlex.split(s.server_python or "python3") + ["-m", "officepress", "serve-publish", work, "--json"]
+        argv = _split_command(s.server_python) + ["-m", "officepress", "serve-publish", work, "--json"]
     else:
         # the server's forced command (`officepress shell`) knows the Python and the working copy
         argv = ["officepress-publish"]
