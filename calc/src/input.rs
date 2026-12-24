@@ -965,7 +965,7 @@ impl Calc {
                     (grid, true) => {
                         let n = crate::util::paste_markdown_grid(sheet, at, &grid, date1904);
                         if grid.iter().flatten().any(|t| t.contains('\n')) {
-                            self.refit_rows();
+                            self.refit_rows(at.row..=at.row + grid.len() as u32 - 1);
                         }
                         (n, false)
                     }
@@ -2594,7 +2594,7 @@ impl Calc {
         // Larger text, a wrap or a turn makes the row taller at once, unless its height was set
         // by hand (the heights of the rows are in the undo step)
         if resize {
-            self.refit_rows();
+            self.refit_rows(0..=u32::MAX);
         }
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
@@ -2604,14 +2604,14 @@ impl Calc {
     }
 
     /// Fits the rows of the sheet in front whose height was not set by hand
-    fn refit_rows(&mut self) {
+    pub(crate) fn refit_rows(&mut self, rows: std::ops::RangeInclusive<u32>) {
         let basis = self.book.col_basis;
         let std = self.book.default_font.clone();
         let sh = &mut self.book.sheets[self.active];
         // The fit sets the sheet's default row height when it has none; the sheet keeps
         // its own (an undo step holds the heights of the rows only)
         let default_row = sh.default_row_height;
-        book::row_fit::refit_rows(sh, std.as_ref(), &basis);
+        book::row_fit::refit_some(sh, rows, std.as_ref(), &basis);
         if default_row.is_none() {
             sh.default_row_height = None;
         }

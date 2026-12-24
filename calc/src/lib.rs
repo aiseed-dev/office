@@ -195,9 +195,9 @@ pub(crate) enum Hikae {
     /// 差分の側との大きさの差が大きく、控えの列が丸ごとの大きさで揃うため
     Marugoto(usize, Box<book::Sheet>),
     /// セルだけの差分。`None` は「そこにセルが無かった」。
-    /// 3つ目は行の高さの控え(打鍵で行が伸びることがあります)。
-    /// 4つ目は同じセルのふりがな(消す・貼るで変わります)
-    Sabun(usize, Vec<(Pos, Option<book::Cell>)>, Vec<(u32, Option<f32>)>, Vec<(Pos, Option<book::PhData>)>),
+    /// The third is the heights of the rows and their automatic heights (typing can make a row
+    /// taller), the fourth the readings of the same cells
+    Sabun(usize, Vec<(Pos, Option<book::Cell>)>, Vec<(u32, Option<f32>, Option<f32>)>, Vec<(Pos, Option<book::PhData>)>),
     /// The name of the format of the workbook (`book.format`), kept with the sheets of the
     /// step that changes the format. The number is the sheet that shows when it is taken back.
     Format(usize, Option<String>),

@@ -22,6 +22,7 @@
 //! * a merged cell does not fit its rows, nor does a hidden row.
 
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 use std::sync::OnceLock;
 
 use crate::{ColBasis, Pos, Sheet, Value};
@@ -153,6 +154,11 @@ fn lines_of(text: &str, avail: f32, em_px: f32) -> usize {
 ///
 /// `standard` is the book's standard font (name, points).
 pub fn fit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBasis) {
+    fit_some(sh, 0..=u32::MAX, standard, basis);
+}
+
+/// [`fit_rows`] for the rows of `rows` only
+fn fit_some(sh: &mut Sheet, rows: RangeInclusive<u32>, standard: Option<&(String, f32)>, basis: &ColBasis) {
     let (std_name, std_pt) = standard
         .map(|(n, p)| (n.clone(), if *p > 0.0 { *p } else { crate::DEFAULT_CELL_PT }))
         .unwrap_or((String::new(), crate::DEFAULT_CELL_PT));
@@ -178,7 +184,7 @@ pub fn fit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBas
     let delta = std_line - floor / 0.75;
     let delta = if (0.0..=2.0).contains(&delta) { delta } else { 0.0 };
     let mut want: HashMap<u32, f32> = HashMap::new();
-    for (p, cell) in &sh.cells {
+    for (p, cell) in sh.cells.range(Pos::new(*rows.start(), 0)..=Pos::new(*rows.end(), u32::MAX)) {
         if sh.row_height.contains_key(&p.row) || sh.row_hidden.contains(&p.row) {
             continue;
         }
@@ -230,9 +236,15 @@ pub fn fit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBas
 /// `row_height` was made by [`fit_rows`] (or read without `customHeight`),
 /// so it is dropped and worked out anew. Heights set by hand stay.
 pub fn refit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBasis) {
+    refit_some(sh, 0..=u32::MAX, standard, basis);
+}
+
+/// [`refit_rows`] for the rows of `rows` only: the others keep the height they have (one from a
+/// file was measured by the program that wrote it), and a long sheet is not measured again
+pub fn refit_some(sh: &mut Sheet, rows: RangeInclusive<u32>, standard: Option<&(String, f32)>, basis: &ColBasis) {
     let auto: Vec<u32> = sh
         .row_height_auto
-        .iter()
+        .range(rows.clone())
         .filter(|(r, h)| sh.row_height.get(r) == Some(h))
         .map(|(r, _)| *r)
         .collect();
@@ -240,7 +252,7 @@ pub fn refit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColB
         sh.row_height.remove(&r);
         sh.row_height_auto.remove(&r);
     }
-    fit_rows(sh, standard, basis);
+    fit_some(sh, rows, standard, basis);
 }
 
 /// Keep the tallest height of a row; a cell inside a merge counts for nothing
@@ -322,6 +334,11 @@ mod tests {
         assert!(sh.row_height[&0] > one + 10.0);
         assert!(sh.row_height_auto.contains_key(&0));
         assert_eq!(sh.row_height[&1], 40.0);
+        // Only the rows asked for are measured again
+        let high = sh.row_height[&0];
+        sh.set(Pos { row: 0, col: 0 }, Cell { formula: None, value: Value::Text("短".into()), fmt: wrap.clone() });
+        refit_some(&mut sh, 1..=9, Some(&std), &basis);
+        assert_eq!(sh.row_height[&0], high);
         // Back to short text: the automatic height goes away
         sh.set(Pos { row: 0, col: 0 }, Cell { formula: None, value: Value::Text("短".into()), fmt: wrap });
         refit_rows(&mut sh, Some(&std), &basis);

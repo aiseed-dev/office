@@ -940,9 +940,10 @@ impl Calc {
                 cells.push((p, crate::util::shown(sh, p).map(|c| c.into_owned())));
             }
         }
-        // 行の高さも控えます(打鍵で行が伸びることがあります)
-        let takasa: Vec<(u32, Option<f32>)> = (a.row..=b.row)
-            .map(|r| (r, sh.row_height.get(&r).copied()))
+        // The heights of the rows too (typing can make a row taller), with the automatic ones: a
+        // height put back without its mark would count as set by hand
+        let takasa: Vec<(u32, Option<f32>, Option<f32>)> = (a.row..=b.row)
+            .map(|r| (r, sh.row_height.get(&r).copied(), sh.row_height_auto.get(&r).copied()))
             .collect();
         let ph: Vec<(Pos, Option<book::PhData>)> = cells.iter().map(|(p, _)| (*p, sh.ph_get(*p))).collect();
         self.undo_stack.push(vec![crate::Hikae::Sabun(self.active, cells, takasa, ph)]);
@@ -1058,7 +1059,7 @@ impl Calc {
                     .collect(),
                 takasa
                     .iter()
-                    .map(|(r, _)| (*r, self.book.sheets[*i].row_height.get(r).copied()))
+                    .map(|(r, _, _)| (*r, self.book.sheets[*i].row_height.get(r).copied(), self.book.sheets[*i].row_height_auto.get(r).copied()))
                     .collect(),
                 ph.iter().map(|(p, _)| (*p, self.book.sheets[*i].ph_get(*p))).collect(),
             ),
@@ -1103,15 +1104,16 @@ impl Calc {
                 for (p, g) in ph {
                     self.book.sheets[i].ph_set(p, g);
                 }
-                for (r, h) in takasa {
+                let sh = &mut self.book.sheets[i];
+                for (r, h, auto) in takasa {
                     match h {
-                        Some(h) => {
-                            self.book.sheets[i].row_height.insert(r, h);
-                        }
-                        None => {
-                            self.book.sheets[i].row_height.remove(&r);
-                        }
-                    }
+                        Some(h) => sh.row_height.insert(r, h),
+                        None => sh.row_height.remove(&r),
+                    };
+                    match auto {
+                        Some(h) => sh.row_height_auto.insert(r, h),
+                        None => sh.row_height_auto.remove(&r),
+                    };
                 }
                 for (p, c) in cells {
                     match c {
@@ -3780,6 +3782,7 @@ impl Calc {
         }
         self.rec_set(cur, &text);
         let rich_ok = matches!(cell.value, Value::Text(_)) && cell.formula.is_none();
+        let wrap = cell.fmt.wrap;
         self.sheet_mut().set(cur, cell);
         match rich_new.filter(|_| rich_ok) {
             Some(rs) => {
@@ -3793,6 +3796,11 @@ impl Calc {
         // 計算方法が手動なら待たされない(F9 / Shift+F9 で手回し)。
         // 今までは常に再計算していて「手動」が効いていなかった
         self.recalc_if_auto();
+        // A cell that wraps makes its row as high as its lines, as Excel does, unless the height
+        // was set by hand
+        if wrap {
+            self.refit_rows(cur.row..=cur.row);
+        }
         self.dirty = true;
         // 中身を変えたらコピーの破線は消す(Excel と同じ)
         self.clip_range = None;

@@ -3456,7 +3456,8 @@ mod macro_sock_tests {
         let mut held = std::os::unix::net::UnixStream::connect(&path).unwrap();
         drop(sock);
         assert!(!path.exists() && !dir.exists());
-        held.write_all(b"{\"cmd\":\"ping\"}\n").unwrap();
+        // The other end may be closed already, and then the write itself fails (EPIPE)
+        let _ = held.write_all(b"{\"cmd\":\"ping\"}\n");
         let mut late = String::new();
         let n = std::io::BufReader::new(held).read_line(&mut late).unwrap_or(0);
         assert_eq!(n, 0, "a request after the end of the run was answered: {late}");

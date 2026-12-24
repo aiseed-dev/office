@@ -10,6 +10,14 @@ import sys
 import tempfile
 import threading
 
+import officework
+
+# The processes started here use the officework this one found, also where it is not installed
+# (the copy that `cargo test -p pysheet` makes)
+ENV = dict(os.environ, PYTHONUTF8="1", PYTHONPATH=os.pathsep.join(
+    [os.path.dirname(os.path.dirname(os.path.abspath(officework.__file__)))]
+    + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
 
 def check(cond, msg):
     if not cond:
@@ -32,12 +40,12 @@ for code in (
     "from officework.app import main, _exe, _is_launcher; import officework.mcp" if "mcp" in sys.argv
     else "from officework.app import main, _exe, _is_launcher",
 ):
-    r = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, text=True, env=ENV)
     check(r.returncode == 0, f"{code}\n{r.stderr}")
 
 # The command is found and says how to import
 r = subprocess.run([sys.executable, "-P", "-m", "officework.app", "--help"], capture_output=True, text=True,
-                   encoding="utf-8", env=dict(os.environ, PYTHONUTF8="1"))
+                   encoding="utf-8", env=ENV)
 check(r.returncode == 0 and "from officework.app import sheet as xw" in r.stdout, r.stdout + r.stderr)
 
 if hasattr(socket, "AF_UNIX") and os.name != "nt":
@@ -60,7 +68,7 @@ if hasattr(socket, "AF_UNIX") and os.name != "nt":
                     f.flush()
 
     threading.Thread(target=serve, daemon=True).start()
-    env = dict(os.environ, OFFICEWORK_SOCK=path, OFFICEWORK_DOC="1", PYTHONUTF8="1")
+    env = dict(ENV, OFFICEWORK_SOCK=path, OFFICEWORK_DOC="1")
     for name in ("from officework import writer as doc", "from officework.app import doc"):
         del seen[:]
         r = subprocess.run([sys.executable, "-P", "-c", name + "\nprint(doc.Doc.attach().format)"],

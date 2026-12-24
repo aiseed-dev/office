@@ -4524,6 +4524,38 @@ mod recalc_tests {
             );
         });
     }
+
+    /// Alt+Enter makes the row as high as the lines, taking a line away makes it lower again, and
+    /// a height set by hand stays
+    #[gpui::test]
+    fn a_typed_line_break_makes_the_row_higher(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            let mut put = |this: &mut Calc, t: &str| {
+                this.cursor = Pos::parse("A3").unwrap();
+                this.sync_input();
+                this.input.select_all();
+                this.input.insert(t);
+                assert!(this.commit());
+                this.sheet().row_height.get(&2).copied()
+            };
+            // Another row with a height that a file gave it, as automatic
+            this.book.sheets[0].set(Pos::parse("A1").unwrap(), book::Cell::input("x"));
+            this.book.sheets[0].row_height.insert(0, 33.0);
+            this.book.sheets[0].row_height_auto.insert(0, 33.0);
+            assert_eq!(put(this, "a"), None);
+            let two = put(this, "a\nb").unwrap();
+            let three = put(this, "a\nb\nc").unwrap();
+            assert!(two > 30.0 && three > two + 10.0, "{two} {three}");
+            assert_eq!(this.sheet().row_height.get(&0), Some(&33.0));
+            // Undo gives the height back, still as an automatic one
+            this.undo_sheet();
+            assert_eq!(this.sheet().row_height.get(&2), Some(&two));
+            assert_eq!(put(this, "a"), None);
+            this.book.sheets[0].row_height.insert(2, 20.0);
+            assert_eq!(put(this, "a\nb"), Some(20.0));
+        });
+    }
 }
 
 /// **メニューのボタンを全部おして、落ちないか・繋がっているかを見る。**
