@@ -99,7 +99,7 @@ import csv
 import io
 import os
 
-from officework import calc as xw
+from officework.app import sheet as xw
 
 SOURCE = "inbox.csv"
 

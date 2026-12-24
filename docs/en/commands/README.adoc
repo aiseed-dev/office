@@ -310,7 +310,7 @@ When the same button is in two tabs, it has one page. Both tabs link to that pag
 
 * link:Right panel/Settings.adoc[Settings]
 * link:Right panel/Styles.adoc[Styles]
-* link:Right panel/Project panel.adoc[Project panel]
+* link:Right panel/Folder panel.adoc[Folder panel]
 
 == Status bar
 

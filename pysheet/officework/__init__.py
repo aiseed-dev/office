@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 """officework — an engine that does not break forms, and a way to drive office apps.
 
-    from officework import sheet      # engine: xlsx. No app needed
-    from officework import doc        # engine: docx. No app needed
-    from officework import calc as xw # connection: drives a running aiseed office
-    from officework import writer     # connection: edits the open document by blocks
+    from officework import sheet             # xlsx, ods and .sheet.adoc files. No app needed
+    from officework import doc               # docx, odt, .adoc and .md files. No app needed
+    from officework.app import sheet as xw   # the workbook that is open in aiseed office
+    from officework.app import doc           # the document that is open in aiseed office
+
+`officework.app.sheet` and `officework.app.doc` were `officework.calc` and
+`officework.writer` before 0.21. The old names still work.
 
 The **engine** is Rust (pyo3). It keeps the original as the source of truth and
 writes back only what changed, so borders, merged cells, column widths and shapes
@@ -22,9 +25,9 @@ of AF_UNIX). A macro of the app gets its own socket, which reaches only its own
 book or document. The connection stays **inside this machine** and never goes
 out to the network.
 
-For spreadsheets, use `from officework import calc as xw` (Book / Range in the
-xlwings style). For documents, use `from officework import writer`
-(`writer.Doc.attach()`; the block names of `officework.doc`).
+For spreadsheets, use `from officework.app import sheet as xw` (Book / Range in the
+xlwings style). For documents, use `from officework.app import doc`
+(`doc.Doc.attach()`; the block names of `officework.doc`).
 To search the files of a folder as the app's dialog does, use
 `officework.search(folder, "見積書 -下書き")`.
 """
@@ -90,7 +93,7 @@ def sock_path(app):
     # 分かりにくいエラーで落ちる
     if os.name == "nt":
         raise OfficeworkError(
-            "Windows ではアプリのソケットを作らないので、橋(officework.calc)は"
+            "Windows ではアプリのソケットを作らないので、橋(officework.app.sheet)は"
             "使えません。エンジン(officework.sheet / officework.doc)は"
             "そのまま使えます"
         )

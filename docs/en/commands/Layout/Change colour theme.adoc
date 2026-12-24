@@ -19,7 +19,7 @@ The colours are written to the format instead: the `色` (colour) of the styles 
 They are written to the same place as when you edit a style (`書式/name.toml` of the document's folder; when the document uses a handed-out format, a copy is made and the copy is edited).
 Because it is written to the format, Ctrl+Z does not undo it. Press the button again until the "Normal" scheme comes.
 
-In calc, it swaps the set of theme colours of the sheet. Cells that use theme colours follow the new colours as they are.
+In a sheet, it swaps the set of theme colours of the sheet. Cells that use theme colours follow the new colours as they are.
 
 == Dialog
 

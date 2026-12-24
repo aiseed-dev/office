@@ -1,6 +1,6 @@
 = About
 
-It is in the File tab.
+It is in the File tab and in the list at the left of the Home page.
 
 *State: Implemented* — You can use it now.
 

@@ -39,7 +39,7 @@ No dialog opens. The templates appear on the right side of the File page as tile
 |===
 |Item |What it does
 
-|Blank document (Blank spreadsheet) |The first tile. A new unnamed document (workbook) opens
+|Blank document (Blank sheet) |The first tile. A new unnamed document (workbook) opens
 |Template tile |One tile for each template, with its name below. When you press it, a new document (a new workbook) with the contents opens
 |(When the list is empty) |"There are no templates." appears
 |===

@@ -352,7 +352,7 @@ MICHI = {
     # View > Macros, Record macro and Pause recording (2026-11-24): the dialog
     # and the recording are of the screen. Python runs a macro with
     # `xw.run_macro(name)` and writes one as a file of the folder; a macro of a
-    # document attaches to the open document with `writer.Doc.attach()`
+    # document attaches to the open document with `doc.Doc.attach()`
     "macros": ('', '', ''),
     "macros-record": ('', '', ''),
     "macros-pause": ('', '', ''),
@@ -709,7 +709,7 @@ HOKA_UGOKU = {
     "シート見出しの色",
     # **パネルの面**(2026-08-30)。専用の呼び方はありませんが、画面では
     # どれも使えます。印だけで決めると「未実装」と出ます
-    "設定", "プロジェクトパネル", "エージェントパネル",
+    "設定", "フォルダーパネル", "エージェントパネル",
 }
 # **マクロの割り当ては、まだ入っていません。** 図形やボタンにマクロを
 # 結び付ける仕組みそのものがこれからです

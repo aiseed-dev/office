@@ -1,4 +1,4 @@
-= writer macro manual (Python)
+= Document macro manual (Python)
 
 *This manual has been merged into the link:macro-manual.adoc[officework macro manual].*
 Everything is there — document macros (form fields, templates, python-docx habits) and spreadsheet macros (routine work on the selection).

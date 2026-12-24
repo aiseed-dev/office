@@ -10,7 +10,7 @@ It opens a panel on the left of the screen. Press it again to close it.
 
 There is a column of buttons at the left edge of the panel. Press an icon to switch the contents.
 
-In a document (writer), there are three.
+In a document, there are three.
 
 [cols="1,2"]
 |===
@@ -21,7 +21,7 @@ In a document (writer), there are three.
 |link:../Left panel/Find.adoc[Find] |Searches for text and replaces it
 |===
 
-In a spreadsheet (calc), there are two. The panel opens with the search panel.
+In a sheet, there are two. The panel opens with the search panel.
 
 [cols="1,2"]
 |===

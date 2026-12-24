@@ -42,4 +42,4 @@ The guide shows only in a cell that has a reading and shows its guide (see *Show
 
 == From a program
 
-From a macro, `r.phonetic.character_type`, `r.phonetic.alignment` and `r.phonetic.font` read and change the same settings of the cells of a range `r` (`officework.calc`; `ws["A1"].phonetic` in `officework.sheet`). `character_type` is `"hiragana"`, `"katakana"`, `"katakana_half"` or `"no_conversion"`. `alignment` is `"no_control"`, `"left"`, `"center"` or `"distributed"`. `font` has `name`, `size`, `bold`, `italic` and `color`. See link:../../python-manual.adoc[the Python manual].
+From a macro, `r.phonetic.character_type`, `r.phonetic.alignment` and `r.phonetic.font` read and change the same settings of the cells of a range `r` (`officework.app.sheet`; `ws["A1"].phonetic` in `officework.sheet`). `character_type` is `"hiragana"`, `"katakana"`, `"katakana_half"` or `"no_conversion"`. `alignment` is `"no_control"`, `"left"`, `"center"` or `"distributed"`. `font` has `name`, `size`, `bold`, `italic` and `color`. See link:../../python-manual.adoc[the Python manual].

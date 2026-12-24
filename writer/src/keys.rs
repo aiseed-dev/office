@@ -1168,6 +1168,7 @@ impl Writer {
         }
         if self.cmt_name_edit {
             self.cmt_name_edit = false;
+            self.zone_edit = false;
             self.status = "".into();
             cx.notify();
             return;
@@ -1865,6 +1866,20 @@ impl Writer {
             return;
         }
         // **名乗りを決める**(詳細設定)。空にすると名乗りません
+        if self.cmt_name_edit && self.zone_edit {
+            // The time zone an xlsx is read with (the home page's settings)
+            let zone = self.cmt_name_ed.text().trim().to_string();
+            if zone.is_empty() || book::tz::is_zone(&zone) {
+                ui::settings::set("time_zone", &zone);
+                self.cmt_name_edit = false;
+                self.zone_edit = false;
+                self.status = "".into();
+            } else {
+                self.status = ui::tf!("unknown_time_zone", zone).into();
+            }
+            cx.notify();
+            return;
+        }
         if self.cmt_name_edit {
             let name = self.cmt_name_ed.text().trim().to_string();
             ui::settings::set("user_name", &name);
@@ -2182,6 +2197,10 @@ impl Writer {
         if self.macro_dlg.is_some() {
             self.macro_act(ui::macrodlg::Act::Save, cx);
             cx.notify();
+            return;
+        }
+        // The settings of the home page hold no document to save
+        if self.app_page.is_some() {
             return;
         }
         // A part saves to the file it was opened from, and only when it may

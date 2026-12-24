@@ -584,10 +584,10 @@ pub fn set_origin_in(file: &Path, local: &Path, o: &Origin) {
     let _ = std::fs::write(file, text);
 }
 
-// ---- Folders and many files (the project panel) --------------------------------
+// ---- Folders and many files (the folder panel) --------------------------------
 
 /// One thing to download: a file or a folder of the server, and where it goes below the folder
-/// that the project panel shows.
+/// that the folder panel shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub remote: Addr,

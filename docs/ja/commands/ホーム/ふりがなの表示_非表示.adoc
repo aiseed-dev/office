@@ -24,4 +24,4 @@
 
 == プログラムから
 
-`r.phonetic.visible = True` で、範囲 `r` の読みがある文字列のセルのふりがなを表示し、`False` で隠します(`officework.calc`。`officework.sheet` では `ws["A1"].phonetic`)。`r.set_phonetic(show=True)` は、セルに辞書の読みを付けて表示します。link:../../python-manual.adoc[Python のマニュアル]を見てください。
+`r.phonetic.visible = True` で、範囲 `r` の読みがある文字列のセルのふりがなを表示し、`False` で隠します(`officework.app.sheet`。`officework.sheet` では `ws["A1"].phonetic`)。`r.set_phonetic(show=True)` は、セルに辞書の読みを付けて表示します。link:../../python-manual.adoc[Python のマニュアル]を見てください。

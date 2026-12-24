@@ -125,10 +125,10 @@ fn write_file(doc: &typeset::Document, p: &Path) {
     }
 }
 
-const REPLACE: &str = r#"from officework import writer
+const REPLACE: &str = r#"from officework.app import doc
 
 def main():
-    d = writer.Doc.attach()
+    d = doc.Doc.attach()
     i = d.find_blocks("受注は3件")[0][0]
     d.replace_blocks(i, i, "受注は4件。")
     d.insert_blocks(d.block_count, "|===\n|品目|数\n|外壁|3\n|===\n")
@@ -195,13 +195,13 @@ fn a_macro_edits_the_open_odt_in_one_undo_step(cx: &mut gpui::TestAppContext) {
 }
 
 /// The same macro, with only the open call swapped, does the same on a file
-/// (`officework.doc`) and on the open document (`officework.writer`)
+/// (`officework.doc`) and on the open document (`officework.app.doc`)
 #[gpui::test]
 fn a_macro_of_the_blocks_runs_unchanged_on_a_file_and_on_the_open_document(cx: &mut gpui::TestAppContext) {
     let Some(py) = python("a_macro_of_the_blocks_runs_unchanged") else { return };
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     const BODY: &str = "    i = d.find_blocks(\"受注は3件\")[0][0]\n    d.replace_blocks(i, i, \"受注は4件。\\n\\n* 外壁\\n* 屋根\")\n    d.insert_blocks(d.block_count, \"|===\\n|品目|数\\n|外壁|3\\n|===\\n\")\n    d.delete_blocks(0)\n";
-    let live = format!("from officework import writer\n\ndef main():\n    d = writer.Doc.attach()\n{BODY}");
+    let live = format!("from officework.app import doc\n\ndef main():\n    d = doc.Doc.attach()\n{BODY}");
     let b = binder("swap", &[("編集", &live)]);
     let file = b.join("報告.docx");
     write_file(&form(), &file);
@@ -234,8 +234,8 @@ fn a_macro_reads_a_view_only_document_and_is_refused_when_it_writes(cx: &mut gpu
     let b = binder(
         "viewonly",
         &[
-            ("読む", "from officework import writer\n\ndef main():\n    d = writer.Doc.attach()\n    print(\"read_only\", d.read_only, d.block_count, d.find_blocks(\"受注\"))\n    d.export(__import__('os').path.join(__import__('os').environ['OFFICEWORK_BINDER'], 'copy.pdf'))\n"),
-            ("書く", "from officework import writer\n\ndef main():\n    writer.Doc.attach().replace_blocks(1, 1, \"x\")\n"),
+            ("読む", "from officework.app import doc\n\ndef main():\n    d = doc.Doc.attach()\n    print(\"read_only\", d.read_only, d.block_count, d.find_blocks(\"受注\"))\n    d.export(__import__('os').path.join(__import__('os').environ['OFFICEWORK_BINDER'], 'copy.pdf'))\n"),
+            ("書く", "from officework.app import doc\n\ndef main():\n    doc.Doc.attach().replace_blocks(1, 1, \"x\")\n"),
         ],
     );
     let file = b.join("報告.docx");
@@ -265,7 +265,7 @@ fn a_macro_that_does_not_finish_is_stopped(cx: &mut gpui::TestAppContext) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let b = binder(
         "timeout",
-        &[("止まらない", "import time\nfrom officework import writer\n\ndef main():\n    d = writer.Doc.attach()\n    d.replace_blocks(1, 1, \"変えた。\")\n    time.sleep(60)\n")],
+        &[("止まらない", "import time\nfrom officework.app import doc\n\ndef main():\n    d = doc.Doc.attach()\n    d.replace_blocks(1, 1, \"変えた。\")\n    time.sleep(60)\n")],
     );
     let file = b.join("報告.docx");
     write_file(&form(), &file);
@@ -290,7 +290,7 @@ fn a_macro_that_does_not_finish_is_stopped(cx: &mut gpui::TestAppContext) {
 fn the_traceback_of_a_macro_names_its_own_line(cx: &mut gpui::TestAppContext) {
     let Some(_) = python("the_traceback_of_a_macro_names_its_own_line") else { return };
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let b = binder("trace", &[("こわれる", "from officework import writer\n\ndef main():\n    d = writer.Doc.attach()\n    d.replace_blocks(99, 99, \"x\")\n")]);
+    let b = binder("trace", &[("こわれる", "from officework.app import doc\n\ndef main():\n    d = doc.Doc.attach()\n    d.replace_blocks(99, 99, \"x\")\n")]);
     let file = b.join("報告.docx");
     write_file(&form(), &file);
     let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
@@ -312,7 +312,7 @@ fn a_pressed_macro_exports_only_into_its_binder(cx: &mut gpui::TestAppContext) {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let outside = scratch("export-outside");
     let code = format!(
-        "import os\nfrom officework import writer\n\ndef main():\n    d = writer.Doc.attach()\n    \
+        "import os\nfrom officework.app import doc\n\ndef main():\n    d = doc.Doc.attach()\n    \
          d.export(os.path.join(os.environ['OFFICEWORK_BINDER'], 'in.pdf'))\n    print('inside ok')\n    \
          try:\n        d.export({:?})\n        print('outside ALLOWED')\n    \
          except Exception as e:\n        print('outside refused', e)\n",
@@ -411,7 +411,7 @@ fn a_recording_replayed_on_a_copy_gives_the_same_document(cx: &mut gpui::TestApp
         let script = this.rec_stop().expect("it was recording");
         (script, typeset::adoc::write(&this.doc))
     });
-    assert!(script.contains("def main():") && script.contains("writer.Doc.attach()"), "{script}");
+    assert!(script.contains("def main():") && script.contains("doc.Doc.attach()"), "{script}");
     assert!(script.contains("d.fill(\"氏名\", \"山田太郎\")"), "the field is written as a fill: {script}");
     assert!(script.contains("d.insert_blocks(") && script.contains("d.replace_blocks("), "{script}");
     // It is a macro of the binder now: the entry is in pyproject.toml and the file is a module

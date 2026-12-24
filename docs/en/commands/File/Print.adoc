@@ -50,12 +50,12 @@ In the app, a macro prints the book or the document with `print_out`; outside th
 
 [source,python]
 ----
-from officework import calc as xw          # the running spreadsheet screen
+from officework.app import sheet as xw          # the open workbook
 xw.books.active.print_out()                # the whole book, system default printer
 xw.books.active.print_out("HL-L3240CDW", copies=2)
 
-from officework import writer              # the running document screen
-writer.Doc.attach().print_out()
+from officework.app import doc              # the open document
+doc.Doc.attach().print_out()
 
 from officework import doc                 # a file; the app is not needed
 d = doc.Doc.open("報告書.docx")
@@ -65,4 +65,4 @@ d.print_out(printer="HL-L3240CDW")         # printer=None is the system default 
 * `print_out(printer=None, copies=1)`: `printer` is a name the system knows (`None` is the system default); `copies` is 1 or more.
 * The pages are those of `to_pdf`. It returns what the system answers (for example `request id is HL-L3240CDW-12 (1 file(s))`).
 * It raises with the message of the system when the job is refused (for example when there is no default printer). On Windows it draws the pages on the printer itself, as the Print button does.
-* In the app the same call exists on a sheet (`Sheet.print_out`, one sheet) and on the document of the writer screen.
+* In the app the same call exists on a sheet (`Sheet.print_out`, one sheet) and on the document of the Document editor.

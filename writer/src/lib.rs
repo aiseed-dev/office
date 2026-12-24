@@ -137,7 +137,7 @@ pub struct Writer {
     pub open_dialog_request: bool,
     /// File > Search a folder was pressed: the app that embeds the editor opens its large dialog
     pub folder_search_request: bool,
-    /// File > Download from Server / Upload to Server, or the project panel's server entries,
+    /// File > Download from Server / Upload to Server, or the folder panel's server entries,
     /// were pressed: the app that embeds the editor opens its dialog (`ui::serverdlg`)
     pub server_ask: Option<ui::serverdlg::Ask>,
     /// **`officework` の中に埋め込まれているか**(2026-08-19。統合の段1)。
@@ -617,6 +617,17 @@ pub struct Writer {
     /// **Python を選んでいる最中の候補**(2026-09-04 発注者「デフォルトは、
     /// プロジェクトディレクトリーの .venv にして」)。開くときに1度だけ探します
     pub(crate) py_picking: Option<Vec<std::path::PathBuf>>,
+    /// Set in the editor that draws the settings of the home page (it is in no tab): the rows
+    /// of the workbooks, which the app hands in. The rows of a document are left out
+    pub(crate) app_page: Option<Vec<ui::filemenu::OptRow>>,
+    /// The name box of the settings is being typed for the time zone (home page only)
+    pub(crate) zone_edit: bool,
+    /// The ids of the rows of `app_page` that were pressed, for the app to run
+    app_pressed: Vec<String>,
+    /// A setting was changed on the home page: the open tabs read the settings again
+    app_changed: bool,
+    /// The recovery copy this document was opened from. It is removed when the document is saved
+    pub(crate) recovered_from: Option<PathBuf>,
     /// 複数ページ(見開き。画面だけの見え方 — 紙は1ページずつのまま)
     multipage: bool,
     /// 印刷モードの、頁ごとの上端(折った後の mm)。紙の絵をここへ置く
@@ -687,7 +698,7 @@ pub struct Writer {
     fl_job: Option<FlJob>,
     /// 名前を打つ欄
     fl_ed: Editor,
-    /// プロジェクトパネルの木(展開と選択)。根は folder() と同期する
+    /// フォルダーパネルの木(展開と選択)。根は folder() と同期する
     fl_tree: ui::tree::Tree,
     /// パネルに焦点があるか。行を押すと移り、本文を押すか Esc で戻る
     /// (2026-08-31 発注者決め)。真の間は ↑↓←→ と Enter が木に効く
@@ -951,6 +962,56 @@ impl Writer {
     /// これを立てると、一覧のクリックは自分で開かず `open_request` に置きます。
     pub fn set_embedded(&mut self) {
         self.embedded = true;
+    }
+
+    /// Makes this editor the one that draws the settings of the home page: only its page of the
+    /// advanced settings is shown, with the settings of the app and `rows` (the settings of the
+    /// workbooks). It holds no document.
+    pub fn set_app_page(&mut self, rows: Vec<ui::filemenu::OptRow>) {
+        if self.app_page.is_none() {
+            self.status = "".into();
+        }
+        self.app_page = Some(rows);
+        self.tab = 0;
+        self.file_view = 2;
+    }
+
+    /// The labels of the rows of the settings page.
+    pub fn option_labels(&self) -> Vec<String> {
+        self.option_rows().into_iter().map(|r| r.label).collect()
+    }
+
+    /// What was pressed on the page of [`Self::set_app_page`]: the ids of the rows handed in, and
+    /// whether a setting was changed since the last call.
+    pub fn take_app_page(&mut self) -> (Vec<String>, bool) {
+        (std::mem::take(&mut self.app_pressed), std::mem::take(&mut self.app_changed))
+    }
+
+    /// The appearance of the page drawn for the home page (which follows the shown tab).
+    pub fn set_look(&mut self, dark: bool, scale: f32) {
+        self.dark = dark;
+        self.ui_scale = scale;
+    }
+
+    /// The recovery copies that belong to this document as it is open now: the one it was
+    /// recovered from and, when it has unsaved changes, the one written while it is edited. A copy
+    /// of a file that is open without changes is left over from an earlier run.
+    pub fn own_recover_copies(&self) -> Vec<PathBuf> {
+        let running = self.dirty.then(|| crate::io::backup_path(self.path.as_deref()));
+        self.recovered_from.iter().cloned().chain(running).collect()
+    }
+
+    /// Reads the settings of the app again (they were changed on the home page).
+    pub fn reload_settings(&mut self) {
+        self.dark = ui::dark_at_start();
+        self.ui_scale = ui::ui_scale();
+        self.autocorrect = crate::doc::autocorrect_setting();
+        self.ruler_unit = crate::doc::ruler_unit_setting();
+        if !cfg!(test) {
+            self.image_from = ui::image_from();
+        }
+        self.checker.set_off_from_setting(ui::settings::get(ui::check::Checker::SETTING).as_deref());
+        self.lay();
     }
 
     /// **いまファイルのページを出しているか**(統合の段8)。

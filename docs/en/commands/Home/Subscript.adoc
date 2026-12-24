@@ -14,7 +14,7 @@ It applies to the selected text. Press it again to remove it.
 
 == From a program
 
-In a document (`officework.doc`), use `r.subscript = True`. In a writer macro, write `~text~` in the block's AsciiDoc and insert it with `replace_blocks`.
+In a document (`officework.doc`), use `r.subscript = True`. In a document macro, write `~text~` in the block's AsciiDoc and insert it with `replace_blocks`.
 
 Other libraries write it like this.
 

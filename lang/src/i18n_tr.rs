@@ -1534,7 +1534,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("edit", "Düzenle"),
     ("cannot_open_text_not", "Açılamıyor: metin UTF-8 değil"),
     ("formulas_kept_appearance_not", " (formüller korunur; görünüm kaydedilmez)"),
-    ("files_what_folder", "Proje paneli"),
+    ("files_what_folder", "Klasör paneli"),
     ("no_folder_open_file", "Açık klasör yok (Dosya > Aç)"),
     ("folder_empty", "(klasör boş)"),
     ("document_2", "Belge {}"),
@@ -3431,4 +3431,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_other", "Dosya bölümü"),
     ("sjis_ask_utf8", "Shift_JIS şu karakterleri içermiyor: {}\nUTF-8 olarak kaydedilsin mi?"),
     ("sjis_missing", "Shift_JIS şu karakterleri içermiyor: {}"),
+    ("home_recover_note", "Kaydedilmeden kapanan belgelerin ve çalışma kitaplarının yedekleri. Açmak için birini seçin."),
 ];

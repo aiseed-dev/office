@@ -13,7 +13,7 @@ It does not compete on the number of features: complex work is left to Python, a
 There are three products, and each one installs on its own.
 Someone who only needs the engine should not have to carry a GUI.
 
-* *aiseed office* is the desktop app, with the editors writer (documents) and calc (spreadsheets).
+* *aiseed office* is the desktop app, with two editors: Document (docx, odt, adoc, md) and Sheet (xlsx, ods, adoc).
 * *officework* is the engine, on PyPI. It reads, writes, calculates and prints docx and xlsx from Python, and drives a running app.
 * *flet-office* is a set of controls for Flet apps, on PyPI. It shows documents and workbooks, and fills forms, in a Flet window.
 
@@ -86,12 +86,12 @@ The package is Python only and needs no app. It is an alpha, checked on Linux an
 === The app
 
 . Start aiseed office. The Home page opens.
-. Press *Open Folder* at the left (or in the middle of the page, until a folder is chosen) and choose the folder you work in. The *Project panel* at the right of the Home page lists the files of that folder. Click a file to open it in a tab. The next start shows the same folder.
-. To make a new file, press one of the four tiles under *Create new*: *Document* (ADOC), *Word document* (DOCX), *Spreadsheet* (ADOC) or *Excel workbook* (XLSX). The first and the third make aiseed office's own text files (`.adoc` and `.sheet.adoc`). The Word document and the Excel workbook start in the compatible mode, and the first Save proposes `.docx` or `.xlsx`.
+. Press *Open Folder* at the left (or in the middle of the page, until a folder is chosen) and choose the folder you work in. The *Folder panel* at the right of the Home page lists the files of that folder. Click a file to open it in a tab. The next start shows the same folder.
+. To make a new file, press one of the five tiles under *Create new*: *Document* (ADOC), *Markdown document* (MD), *Word document* (DOCX), *Sheet* (ADOC) or *Excel workbook* (XLSX). *Document* and *Sheet* make aiseed office's own text files (`.adoc` and `.sheet.adoc`). The Word document and the Excel workbook start in the compatible mode, and the first Save proposes `.docx` or `.xlsx`.
 . To find text in the files of the folder, press *Find* in the strip at the left. It opens the same search as File > Search a folder. Choose a hit and press *Load* to open its file in a new tab.
 . Save with Save on the File tab. The tabs you have open come back at the next start.
 
-The details are in the link:docs/en/writer-manual.adoc[writer manual] and the link:docs/en/calc-manual.adoc[calc manual].
+The details are in the link:docs/en/writer-manual.adoc[Document manual] and the link:docs/en/calc-manual.adoc[Sheet manual].
 
 === A macro in Python
 
@@ -101,7 +101,7 @@ A macro is a `.py` file in the `macros/` folder of the document's folder. Choose
 ----
 # macros/mark_done.py
 ribbon = {"label": "Mark done", "tab": "Macros"}
-from officework import calc as xw
+from officework.app import sheet as xw
 
 r = xw.selection()          # the range selected on screen
 for c in r:                 # cell by cell
@@ -162,7 +162,7 @@ The grid is the spreadsheet of aiseed office, with its formulas, undo and keys. 
 == What Microsoft Office does not have
 
 * *Python runs on your own computer.* Macros, cell functions such as `=double(A1)` and ribbon buttons run with the Python in the `.venv` of the folder you opened. No data is sent to a cloud to compute. Python in Excel runs in Microsoft's cloud.
-* *You can use git.* Documents and spreadsheets can be plain text files (`.adoc`, `.sheet.adoc`), so git shows the diff and the history of the file you edit. writer saves one sentence per line, so changing one sentence changes one line of the diff.
+* *You can use git.* Documents and spreadsheets can be plain text files (`.adoc`, `.sheet.adoc`), so git shows the diff and the history of the file you edit. A document is saved with one sentence per line, so changing one sentence changes one line of the diff.
 * *You can search a whole folder.* File > Search a folder finds text in every file of the folder you opened. File > Search a folder also replaces text in every file of the folder (txt, md, adoc, csv, docx, xlsx, odt and ods), after a confirmation.
 * *You can change the look folder by folder, with adoc and formats.* The look of an `.adoc` document comes from a format (a `.toml` in the folder's `書式` folder). A format has a name, and a document chooses it by writing `:書式: notice` at its head. When you change a format, the documents in that folder that use it take the new look. The text does not change, and documents in other folders do not change either.
 * *Every feature works without an internet connection.* The app connects only when you choose to, for a web page or for pictures on the web. It does not check for updates or send usage data.
@@ -194,7 +194,7 @@ You watch the result, finish it by hand, and drive a live workbook from Python.
 The app is under development.
 It is in test release. Builds for Mac, Windows and Linux are on https://github.com/aiseed-dev/office/releases[GitHub Releases] (0.1.0-alpha.21 today). Please report what is broken in https://github.com/aiseed-dev/office/issues[Issues]. The engine installs with `pip install officework`. Building from source is described below.
 
-There are two editors: *writer* for documents and *calc* for spreadsheets. You open a folder and edit both in tabs of the same window (link:docs/en/writer-manual.adoc[writer manual], link:docs/en/calc-manual.adoc[calc manual]).
+There are two editors: *Document* and *Sheet*. You open a folder and edit both in tabs of the same window (link:docs/en/writer-manual.adoc[Document manual], link:docs/en/calc-manual.adoc[Sheet manual]).
 
 == Why we built this
 
@@ -267,7 +267,7 @@ Documents and workbooks can be plain text, so git just works.
 This is *not a conversion* like "save as CSV" — the very file you edit is what goes into history. There is no exported copy to go stale, and no formulas flattened into values.
 There is no encoding trap either.
 Windows CSV is still code page 932 with CRLF line endings — mojibake and noisy diffs the moment it meets the git world (UTF-8 and LF) — while aiseed office files are *always UTF-8 with LF* (and files with stray CRLF still open).
-writer even saves one sentence per line, so *a diff shows exactly the sentence you changed*.
+A document is even saved with one sentence per line, so *a diff shows exactly the sentence you changed*.
 And if you never install git, you lose nothing — plain-text files can join a history at any time, past versions and all.
 
 == What it is meant to do
@@ -297,16 +297,16 @@ Building office software is no longer hard. The reasoning goes like this.
 
 == What works today
 
-The highlights only — the full list lives in the link:docs/en/writer-manual.adoc[writer manual] and the link:docs/en/calc-manual.adoc[calc manual], which describe only what works today.
+The highlights only — the full list lives in the link:docs/en/writer-manual.adoc[Document manual] and the link:docs/en/calc-manual.adoc[Sheet manual], which describe only what works today.
 
-* *writer (documents)* — Japanese typesetting up to vertical writing, ruby (furigana) and distributed justification. Form fields (build a form, protect it, hand it out), TOC, track changes, comments, drawing, printing where the paper changes partway, PDF. A docx can be opened, edited and saved back. A .doc opens too and is saved as .docx
-* *calc (spreadsheets)* — about 400 functions (incl. dynamic arrays), recalculation with circular-reference detection, multiple sheets, pivot tables, conditional formatting, data validation, charts (20 types, drawn by matplotlib), protection and encryption, PDF. An xlsx or xlsm can too. An .xls opens too and is saved as .xlsx
+* *Document (docx, odt, adoc, md)* — Japanese typesetting up to vertical writing, ruby (furigana) and distributed justification. Form fields (build a form, protect it, hand it out), TOC, track changes, comments, drawing, printing where the paper changes partway, PDF. A docx can be opened, edited and saved back. A .doc opens too and is saved as .docx
+* *Sheet (xlsx, ods, adoc)* — about 400 functions (incl. dynamic arrays), recalculation with circular-reference detection, multiple sheets, pivot tables, conditional formatting, data validation, charts (20 types, drawn by matplotlib), protection and encryption, PDF. An xlsx or xlsm can too. An .xls opens too and is saved as .xlsx
 
 The ribbon layout follows Euro-Office, so people who switch don't have to relearn where things are. *Commands that don't work yet are shown grayed out* — we never make something look usable when it isn't.
 
 *There are no VBA-style macros.* Workbooks (.sheet.adoc / .xlsx) hold data only, code lives in .py — separate files.
 Procedures and user functions go in the document's folder (declared in `pyproject.toml`); run a procedure with `@name`, and call a function from a cell like any other (`=double(A1)`).
-See the link:docs/en/calc-manual.adoc[calc manual].
+See the link:docs/en/calc-manual.adoc[Sheet manual].
 
 == Where your own files live
 
@@ -344,7 +344,7 @@ cargo build --release
 ./target/release/aiseed-office sample/見積書.xlsx  # spreadsheets open in the same app
 ----
 
-Standalone `writer` and `calc` binaries are still built for development, but only aiseed office is distributed.
+Standalone binaries of the two editors are still built for development, but only aiseed office is distributed.
 
 The first build takes a while because it fetches GPUI (from zed).
 
@@ -360,7 +360,7 @@ OFFICE_FONT=/path/to/font.ttf ./target/release/aiseed-office   # explicit overri
 
 Having `fonts-noto-cjk` or `fonts-ipaexfont` installed is enough.
 
-=== Proofreading (writer: Review > Proofread)
+=== Proofreading (Document: Review > Proofread)
 
 English spelling is checked against a dictionary (`/usr/share/dict/words` etc.).
 Japanese is checked by the notation, wording and okurigana rules. With the reading dictionary installed it is also checked by part of speech: words that official documents write in kana (事 → こと), dropped ら in verbs, doubled particles, and kanji/kana variants of one word. Each kind can be switched on or off in File > Advanced settings > Proofing.
@@ -435,11 +435,11 @@ d.save("report.pdf")               # the edited result, straight to paper
 `replace()` is the one to reach for when filling in a form: it keeps each run's formatting, so a bold field label next to a plain value stays that way.
 Assigning to `.text` replaces the whole paragraph and gives it the first run's formatting.
 
-A running calc can also be driven from the outside (this one needs the app running):
+The open workbook can also be driven from the outside (this one needs the app running):
 
 [source,python]
 ----
-from officework import calc as xw   # Book / Range, in the style of xlwings
+from officework.app import sheet as xw   # Book / Range, in the style of xlwings
 ----
 
 This connection is not Python-only.
@@ -454,7 +454,7 @@ $ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/aiseed-office/aiseed-offic
 {"ok":true,"app":"aiseed-office","showing":"doc","version":"0.1.0-alpha.21"}
 ----
 
-The reference for programmers is the link:docs/en/python-manual.adoc[Python manual] — ranges vs. arrays (`values()` and per-cell writes), 2-D lists and spilling with `=PY`, the `d` variable in writer macros, and what the sandbox allows.
+The reference for programmers is the link:docs/en/python-manual.adoc[Python manual] — ranges vs. arrays (`values()` and per-cell writes), 2-D lists and spilling with `=PY`, the `d` variable in document macros, and what the sandbox allows.
 All verified on a real machine.
 
 == Layout
@@ -470,7 +470,7 @@ paper/      writes the laid-out page as PDF and PNG
 face/       screen parts that do no drawing (file listing, last session)
 ui/         glue to gpui (input, IME, ribbon)
 writer/     the document editor
-calc/       the spreadsheet editor
+calc/       the sheet editor
 officework/ the app itself (tabs, and the housing for the two editors)
 pysheet/    Python bindings (pip install officework -> officework.sheet, officework.doc)
 flet-office/ controls for Flet apps, Python only (pip install flet-office -> flet_office.Doc, Sheet, Form)

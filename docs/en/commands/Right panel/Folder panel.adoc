@@ -1,4 +1,4 @@
-= Project panel
+= Folder panel
 
 It is in the right panel. Press the bottom button in the column of buttons of the right panel (the folder icon) to show it.
 

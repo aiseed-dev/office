@@ -1,12 +1,12 @@
-= writer manual
+= Document manual (docx, odt, adoc, md)
 
 _日本語版(secondary): link:../ja/writer-manual.adoc[writer-manual.ja.adoc]_
 
-*This manual describes the next version of writer.* Anything not yet in the released 0.1.0-alpha.21 is marked *(coming in the next version)*.
+*This manual describes the next version of the Document editor.* Anything not yet in the released 0.1.0-alpha.21 is marked *(coming in the next version)*.
 Those parts describe what we are building, not what ships today.
 
 The manual for aiseed office's document editor.
-writer opens these files, each edited in its own way:
+The Document editor opens these files, each edited in its own way:
 
 [cols="1,3,2"]
 |===
@@ -18,7 +18,7 @@ writer opens these files, each edited in its own way:
 |*.docx* |*You edit it on its pages.* The pages are shown as they print; tracked changes work |A docx (rewritten, with the parts of the original file kept)
 |*.dotx* and *.ott* |*It opens as a new document.* The content is the template's. The document has no path yet, and the title and the tab show the template's name until it is saved. File > New from template opens them too |Save asks for a name; the template is never written over
 |*.doc* |*It opens as a new document.* A Word 97-2003 file is read like a docx. The document has no path yet, and the title and the tab show the .doc's name until it is saved |Save asks for a name and proposes the same name with .docx. The .doc is never written
-|*.xlsx* and *.xls* |*Opens on the spreadsheet screen.* You edit the cells there (see the calc manual) |See the calc manual
+|*.xlsx* and *.xls* |*Opens on the spreadsheet screen.* You edit the cells there (see the Sheet manual) |See the Sheet manual
 |===
 
 *For an .adoc, the text is the document.* The look lives in the format, so the text holds only the content.
@@ -29,7 +29,7 @@ The same text reads in any text editor and on GitHub, and an AI can read and wri
 
 A docx or an xlsx carries much more than its content. Its values come from data: an `.adoc` that names it as its template fills it, and shows it filled (see "Filling a Word or Excel template").
 
-writer is not a replacement for a processor such as Asciidoctor — it is a tool for writing the source.
+The Document editor is not a replacement for a processor such as Asciidoctor — it is a tool for writing the source.
 
 An .adoc opens on its pages. You can also edit its text beside its pages (View tab > Text and pages; see "The text and its pages side by side"). Edited on the pages, three things differ:
 
@@ -75,7 +75,7 @@ Try the samples in link:../../sample/README.md[sample/] — especially `sample/w
 ./target/release/aiseed-office sample/writer/02_縦書きの手紙.docx
 ----
 
-When it starts, the Home page is shown. "Document" and "Spreadsheet" open a new document or
+When it starts, the Home page is shown. "Document" and "Sheet" open a new document or
 spreadsheet in a new tab, in the aiseed office format (`.adoc` and `.sheet.adoc`). "Markdown document" opens a new one that is saved as `.md`. "Word document" and
 "Excel workbook" open a new one that is saved as `.docx` and `.xlsx`. The recent files and the files of the remembered folder open from the
 page too. "Open folder" chooses a folder, and the next start shows that folder. When no folder is
@@ -88,6 +88,13 @@ Once a folder is chosen, the files of the folder are listed in the panel at the 
 "Search a folder" in the list at the left, right below "Open folder", opens the large search dialog of File > Search a folder.
 It searches the folder of the panel; when none is chosen it uses the folder opened last, or asks for one.
 Pressing a file name in the results opens the file in a new tab. The Find button of the strip at the left is not used on the Home page.
+
+The list at the left also has these items.
+
+* *Download from Server*: takes one file from a folder on a server and opens it in a new tab (link:commands/File/Download from Server.adoc[Download from Server]).
+* *Recover*: lists the backups of documents and workbooks that ended without being saved. Pressing one opens it in a new tab. The item is not shown when there is no backup (link:commands/File/Recover.adoc[Recover]).
+* *Advanced settings*: the settings of the whole app, such as the language, the colours of the screen, the text size and the name of the author. "Apply" also changes the tabs that are open (link:commands/File/Advanced settings.adoc[Advanced settings]).
+* *About*: the versions of the app and of the engine, and the license (link:commands/File/About.adoc[About]).
 
 A file the app cannot open itself is handed to the program the system has chosen for it when you click it in the files of the folder. This is done only for a PDF, a picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`; not `svg`), a text file (`txt`, `md`, `log`) and a CSV or TSV file (`csv`, `tsv`). The extension is compared without regard to case. Any other file (for example `.sh`, `.desktop`, `.deb`, `.AppImage`, `.exe`, `.py`, `.html`, `.svg`, or a file without an extension) is not opened: the status bar says that the file is not opened, with its extension, and the folder that holds the file is opened instead.
 
@@ -148,8 +155,8 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |→ |Move right
 |Shift+← |Extend selection left
 |Shift+→ |Extend selection right
-|Ctrl+← |Word left (calc: to the data edge)
-|Ctrl+→ |Word right (calc: to the data edge)
+|Ctrl+← |Word left (Sheet: to the data edge)
+|Ctrl+→ |Word right (Sheet: to the data edge)
 |Ctrl+Shift+← |Extend selection a word left (calc: to the edge)
 |Ctrl+Shift+→ |Extend selection a word right (calc: to the edge)
 |PageUp |Page up
@@ -297,7 +304,7 @@ Ten kinds on the Forms tab: *text, combo box, dropdown, checkbox, radio, picture
 * *Pictures and drawings in the line of text*: click one to select it. Drag it to the place in the text where you want it; it stands there as a character, and the saved file holds it at that place. A corner handle keeps the proportions of a picture. A picture in a table cell works the same way, and can be dragged into the text of another cell or to a paragraph outside the table. The picture is drawn at its place in the text, on the screen and on paper, and its line grows to the picture's height (the bottom of the picture stands on the baseline of the text). The saved file holds the place in the text
 * *Shapes in a group*: the first click on a group selects the group. A second click on one of its shapes selects that shape, which you can then move, resize or delete inside the group. This works for the groups of a docx and of an odt. For an odt group, the first click (or a press with a drag in one motion) selects the whole group, which you can move, resize with the handles or delete as one; a second click on a shape selects that shape alone. Dragging a selected group to another paragraph moves its shapes there together
 * *Drawings in a header or a footer*: while the header or the footer is open for editing, click one of its drawings to select it, drag it, resize it or delete it. Every page changes with it. The step of Undo is taken, and Ctrl+Z undoes it once the header or footer is closed. This works for the header and the footer of a document that has one section
-* *Equations*: Insert > Equation opens a small panel — *type LaTeX and press Enter* (e.g. `\frac{a+b}{2}`). The typesetter built into writer (typst) sets it; neither Python nor TeX is needed. The font is New Computer Modern Math, the same as TeX. Matrix (`\begin{pmatrix}`) and cases (`\begin{cases}`) columns align. Japanese inside a formula (`\text{売上}`) uses the document font. *The picture and the LaTeX source go into the docx as a pair*, so Word shows the picture and writer reopens it as an editable formula. A formula it cannot set is refused with the reason (an unclosed brace, an unknown command, and so on). *An equation written in Word opens as a formula too*: the OMML the file carries is read into LaTeX, so it prints and can be edited rather than disappearing. Excel keeps its equations inside a text box, and those are read the same way
+* *Equations*: Insert > Equation opens a small panel — *type LaTeX and press Enter* (e.g. `\frac{a+b}{2}`). The typesetter built into the app (typst) sets it; neither Python nor TeX is needed. The font is New Computer Modern Math, the same as TeX. Matrix (`\begin{pmatrix}`) and cases (`\begin{cases}`) columns align. Japanese inside a formula (`\text{売上}`) uses the document font. *The picture and the LaTeX source go into the docx as a pair*, so Word shows the picture and writer reopens it as an editable formula. A formula it cannot set is refused with the reason (an unclosed brace, an unknown command, and so on). *An equation written in Word opens as a formula too*: the OMML the file carries is read into LaTeX, so it prints and can be edited rather than disappearing. Excel keeps its equations inside a text box, and those are read the same way
 * *Where it goes*: a table, text box, picture, equation, page break, blank page and section break go in at the caret. The paragraph is split there, and a paragraph follows a table so that you can go on typing. The columns of a new table have widths. With a selection, the item goes in at the start of the selection and the text is kept
 * *Page number and number of pages*: Insert > Page Number puts a `PAGE` field, and Number of Pages a `NUMPAGES` field, at the caret in the body. Each page shows its own number on screen, in print and in PDF (in the number format of its section). While the header or footer is open for editing, the field goes in there
 * *Text box*: a 1×1 table (text inside a frame)
@@ -338,12 +345,12 @@ The date is inserted as *fixed text* at insertion time (not a field that changes
 
 == HTML — reading and filling in, without JavaScript
 
-*Read, fill in, and print web documents in writer.*
+*Read, fill in, and print web documents in the Document editor.*
 
 * *Open*: an .html file, or File > *Open URL* (http/https). Headings, paragraphs, lists, tables, images, ruby, and forms are typeset onto the page — unreadable elements go to the report. Links are followed *only within the origin host*
 * *JavaScript is never executed* (it is skipped and noted in the report). Pages that require JS won't work, and the app says so
 * *Filling and submitting*: form fields (input / select / textarea) become form fields; submit is a plain GET / POST round trip. The response becomes a page again
-* *In-page Python* (`<script type="py">`) is *never run on open*. It runs only on explicit command, inside the same sandbox as Python in Calc
+* *In-page Python* (`<script type="py">`) is *never run on open*. It runs only on explicit command, inside the same sandbox as =PY
 * Opened HTML can be saved as docx and printed as PDF. A UTF-8 page that is opened from a file is edited and saved as HTML (see below)
 * Acceptance samples: `sample/html/` (01〜10); a live counterpart is the catalog and order form from `python3 sample/catalog_server.py`
 
@@ -380,7 +387,7 @@ Tools that work on a document in a shared folder:
 == Protection tab
 
 * *Protect*: pick the kind of protection from a list — *Read only* (typing and every document-changing button are blocked), *Comments only* (the text cannot change; comments can be added and removed), *Editing with tracked changes only* (you can type, but recording cannot be stopped), *Filling in form fields only* (typing works only inside form fields) — or *No protection* to remove it. It round-trips the docx documentProtection `w:edit` value, so Word shows the same protection. A protection that has a password keeps its hash and salt when saved; *No protection* then asks for the password and checks it. In a protected document the View buttons work and the buttons the protection refuses look grey. *No password, and no pretend-password.* The effect is real, and the status line names the protection when it blocks something. Viewing, printing, searching and copying work under every kind
-* *Encrypting is not offered.* What writer saves is adoc, which is not a zip, so there is nothing to wrap. A password-protected docx still *opens*: writer asks for the password (Agile AES-256 and the older AES-128 both work, cross-verified against msoffcrypto-tool)
+* *Encrypting is not offered.* What the app saves is adoc, which is not a zip, so there is nothing to wrap. A password-protected docx still *opens*: the app asks for the password (Agile AES-256 and the older AES-128 both work, cross-verified against msoffcrypto-tool)
 * *The recovery copy of a password-protected document.* The copy the app keeps while you work (`~/.config/aiseed-office/recover/`, see Recover on the File page) is wrapped with the password of the document when it was opened with one. The wrapping is the one a protected Word file has (Agile, AES-256), so the copy cannot be read as text without the password. Recover asks for the password in the same window that opens a protected file. A wrong password, or Cancel, leaves the copy where it is, so you can try again. The restored document keeps the password. A document without a password has a plain copy. The PDF made for printing is not encrypted
 * *Digital signature*: a signature file next to the document (`document.docx.sig`, Ed25519; the key is auto-generated at `~/.config/aiseed-office/sign.key`). With no signature file, it signs with this PC's key. With a signature file, it checks it and writes nothing. It detects that the file changed after this PC signed it. It does not prove who signed. A signature made with another key is reported as matching the content, but the key is not this PC's and the name written in the signature file is shown as unconfirmed. When the signature does not match, or comes from another key, a warning window reports it and asks whether to sign again with this PC's key. No leaves everything as it is. It is not the scheme that fills Word's signature line (and says so)
 
@@ -405,7 +412,7 @@ The panels *take space* — they never cover the page.
 
 *It follows where you are.* If the cursor is inside a table, the table face comes first; if the paragraph holds an equation or a picture, that face does (the Text / Paragraph / Page faces stay below — you still want bold inside a table).
 
-* *Table* (when inside one): shows rows × columns and where you are, plus *row above / row below / delete row / column left / column right / delete column*. Until this was added, writer could only drop a 3×3 table at the end, with no way to add a row. The last row and column are never deleted (deleting the whole table is a separate action)
+* *Table* (when inside one): shows rows × columns and where you are, plus *row above / row below / delete row / column left / column right / delete column*. Until this was added, the editor could only drop a 3×3 table at the end, with no way to add a row. The last row and column are never deleted (deleting the whole table is a separate action)
 * *Equation* (when the paragraph holds one): shows the LaTeX source; "Edit the equation" loads that source into the box. *You never retype it*
 * *Picture* (when the paragraph holds one): its size in mm, and smaller / bigger
 * *Text*: bold, italic, underline, strike, size, font, colour, clear
@@ -437,10 +444,10 @@ Headless tools: `office-spell document.txt` (exit code 0=clean 1=findings 2=unre
 *View > Macros* opens the macros dialog. How to use it is in the command page "View > Macros".
 
 * The macros of `officework.plugins` and `officework.ribbon` in the document's folder are listed on the left of the dialog. You can add, copy, rename, delete, run and debug. There is no list of custom functions in the document
-* Running a macro runs *Python in a sandbox* (bubblewrap, where there is one) that attaches to the open document (`officework.writer`) and reads and writes it by block; only the blocks it addresses change, and one run is one undo step. A run stops after 60 seconds. *Code is never stored in the document*
+* Running a macro runs *Python in a sandbox* (bubblewrap, where there is one) that attaches to the open document (`officework.app.doc`) and reads and writes it by block; only the blocks it addresses change, and one run is one undo step. A run stops after 60 seconds. *Code is never stored in the document*
 * The dialog opens also on a docx that is only shown and on an `.adoc` in the code view. On a document that is only shown a macro runs, but what it writes into the document is refused
 * The user's own buttons (`officework.ribbon`) stand in the *Plugins* tab. When there is none, the Plugins tab is not shown
-* *View > Record macro* records what you do to the document as block operations of `officework.writer`; the same button stops it and *Pause recording* pauses it. The recording becomes a new macro and the dialog opens on it
+* *View > Record macro* records what you do to the document as block operations of `officework.app.doc`; the same button stops it and *Pause recording* pauses it. The recording becomes a new macro and the dialog opens on it
 
 *Only .py files in the folder can be launched.* The button that ran a .py from anywhere is gone.
 A file you were given goes into the folder first, then you pick it in the dialog — *that step is the gate*.
@@ -449,7 +456,7 @@ A file you were given goes into the folder first, then you pick it in the dialog
 
 == Two kinds of document — meaning only, and the docx you were sent
 
-writer handles two kinds. *Which one you have open changes what you can do.*
+The Document editor handles two kinds. *Which one you have open changes what you can do.*
 
 [cols="1,1,1"]
 |===
@@ -500,7 +507,7 @@ The text is on the left and its pages on the right. The text is the document, so
 * *The last choice is kept.* The next `.adoc` you open comes up in the same view. It is the setting `adoc_code` in settings.toml: `"1"` is the text and its pages, anything else (or no line) is the pages. A line `adoc_code = "0"` from an earlier version means the pages
 * *Which to use.* On the pages, a block that you did not change is saved as it was, with the comments and blank lines around it. A block that you changed is written again from the document, so its line breaks and markings may change. To keep every character as you wrote it, edit in "Text and pages"
 
-* *Left:* the characters of the file, in a fixed-width typeface, wrapped to the width of the pane. Type, delete, copy and undo work as in the rest of writer
+* *Left:* the characters of the file, in a fixed-width typeface, wrapped to the width of the pane. Type, delete, copy and undo work as in the rest of the editor
 * *Right:* the pages the text makes, laid out as the PDF lays them out (format, forms, table formulas). They are made again about a third of a second after you stop typing
 * *Format.* The "Format" list above the pages is the same as the one at the top of Styles (the formats of the folder, a line, the shared formats, "New format…"). Choosing one adds, replaces or removes the `:書式:` line of the text, after the title and the author and revision lines, as one step of undo (Ctrl+Z), and the pages are made again with that format. "標準" removes the line. Everything else in the text stays as it was
 * *Press a place on a page* and the caret goes to the text it comes from
@@ -624,7 +631,7 @@ When you save a `.docx` back into its own file, a paragraph or a table that you 
 
 A `.docm` or `.dotm` opens the same way. The VBA project is never run. When you save, it is kept as it was only if the extension is `.docm`, `.dotm`, `.xlsm` or `.xltm`. A save as `.docx` or `.xlsx` does not write it, and the status line says so. Ctrl+S keeps the extension you opened, so the VBA stays. The Basic and Python of an odt or ods are still not written.
 
-An `.xlsx`, `.xlsm` or `.xls` opens on the spreadsheet screen, and you can edit it right away (the calc manual).
+An `.xlsx`, `.xlsm` or `.xls` opens on the spreadsheet screen, and you can edit it right away (the Sheet manual).
 To open them to be looked at only, as the pages they print across the whole window, write `xlsx_view_only = "1"` in `~/.config/aiseed-office/settings.toml`. The old `xlsx_edit = "0"` means the same. The PDF button writes the same pages.
 
 The values of a Word or Excel file come from data: write the data in an `.adoc` that names the file as its template (above).
@@ -648,7 +655,7 @@ In find & replace, pick the scope "this file" and the search moves on to the nex
 
 This applies when an `.adoc` is edited on its pages. In the view with the text and its pages side by side, saving writes the text as it is.
 
-When writer saves, it puts *one sentence on one line*.
+When the app saves, it puts *one sentence on one line*.
 Sentences end at `。`, `!` or `?`; in English it only breaks after a `.` followed by a space and a capital letter (never inside `Dr. Smith` or `example.com/a.b`).
 
 The point is the diff.
@@ -727,7 +734,7 @@ The same text also goes into the document title (File > Info), so Word shows it 
 Its look comes from the format style named 表題.
 
 *Equations are typeset when the document is opened.* The text only carries the source (LaTeX).
-Typesetting is done by the part built into writer (typst); neither Python nor TeX is needed.
+Typesetting is done by the part built into the app (typst); neither Python nor TeX is needed.
 If an equation cannot be set, you are told how many failed.
 
 *What is not in the text.* Tables of contents and tables of figures are text produced when you press the button (there is no markup for them).
@@ -1109,7 +1116,7 @@ Slides (one section per sheet):
 === GitHub renders it as it is
 
 GitHub renders `.adoc`, `.asciidoc` and `.asc` files directly (it runs asciidoctor).
-Put a document written in writer into a repository and it is readable without exporting anything.
+Put a document written in the Document editor into a repository and it is readable without exporting anything.
 The same goes for naming your readme `README.adoc`.
 
 *Your format has no effect.* The look is GitHub's. If you need your own colours and fonts, export HTML and put that on GitHub Pages or similar.
@@ -1155,9 +1162,9 @@ Converted to adoc — 1 styles moved into the format, 15 paragraphs into the tex
 
 == Files on a server
 
-File > *Download from Server* takes one file from a folder on a server (over SFTP), saves it on this computer and opens it. File > *Upload to Server* saves the open document and sends it back to the place it came from, or to a folder whose address you give. In the project panel (the folder icon of the right panel), *Get from Server* takes several files and folders at once into the folder of the panel, and the right-click item *Upload to Server* sends a file or a folder.
+File > *Download from Server* takes one file from a folder on a server (over SFTP), saves it on this computer and opens it. File > *Upload to Server* saves the open document and sends it back to the place it came from, or to a folder whose address you give. In the folder panel (the folder icon of the right panel), *Get from Server* takes several files and folders at once into the folder of the panel, and the right-click item *Upload to Server* sends a file or a folder.
 
-Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download from Server.adoc[Download from Server], link:commands/File/Upload to Server.adoc[Upload to Server] and link:commands/Right panel/Project panel.adoc[Project panel].
+Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download from Server.adoc[Download from Server], link:commands/File/Upload to Server.adoc[Upload to Server] and link:commands/Right panel/Folder panel.adoc[Folder panel].
 
 == Searching a folder
 

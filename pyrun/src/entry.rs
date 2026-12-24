@@ -363,7 +363,7 @@ pub fn template(group: &str, name: &str) -> String {
     } else {
         format!(
             "# {name}: a macro of this folder. main() runs when the macro is run.\n\
-             from officework import calc as xw\n\
+             from officework.app import sheet as xw\n\
              \n\
              \n\
              def main():\n\

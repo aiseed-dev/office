@@ -1,5 +1,5 @@
 //! **The dialog for a server** (File > Download from Server, File > Upload to Server, and the
-//! Get from Server button and Upload to Server item of the project panel).
+//! Get from Server button and Upload to Server item of the folder panel).
 //!
 //! The address of a folder on the server is typed (or one of the addresses used before is
 //! pressed). Then, by what the dialog is for ([`Mode`]):
@@ -8,7 +8,7 @@
 //!   file asks where to save it (the box holds the local path; Browse… opens the file dialog of
 //!   the system; an existing file is asked about before it is replaced).
 //! * Get: the same listing, with a check box in every row; Get downloads what is checked into
-//!   the folder the project panel shows. The names that exist there are asked about once.
+//!   the folder the folder panel shows. The names that exist there are asked about once.
 //! * Upload: only the address of the folder to send to is asked.
 //!
 //! The dialog only asks. The app that owns it runs `sftp` (`face::sftp`) off the UI thread,
@@ -28,7 +28,7 @@ pub enum Mode {
     /// File > Download from Server: one file, saved where the user says (the folder the save
     /// place starts in), and then opened
     Download(Option<PathBuf>),
-    /// Project panel > Get from Server: files and folders, into this folder
+    /// Folder panel > Get from Server: files and folders, into this folder
     Get(PathBuf),
     /// Upload: ask the folder on the server to send the named file or folder to
     Upload(String),
@@ -41,12 +41,12 @@ pub enum Mode {
 pub enum Ask {
     /// File > Download from Server (the folder the save place starts in)
     Download(Option<PathBuf>),
-    /// Project panel > Get from Server (the folder the panel shows)
+    /// Folder panel > Get from Server (the folder the panel shows)
     Get(PathBuf),
     /// Send this file or folder (File > Upload to Server, once the document is saved, and the
-    /// item of the project panel menu)
+    /// item of the folder panel menu)
     Upload(PathBuf),
-    /// A right click on a file or folder of the project panel: the menu opens at the point
+    /// A right click on a file or folder of the folder panel: the menu opens at the point
     Menu(PathBuf, gpui::Point<gpui::Pixels>),
 }
 

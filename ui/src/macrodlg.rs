@@ -202,11 +202,11 @@ fn template_for(calc: bool, kind: Kind, name: &str) -> String {
     // A document macro attaches to the open document and edits it by block
     format!(
         "# {name}: a macro of this folder. main() runs when the macro is run.\n\
-         from officework import writer\n\
+         from officework.app import doc\n\
          \n\
          \n\
          def main():\n\
-         \x20   d = writer.Doc.attach()  # the document that is open now\n\
+         \x20   d = doc.Doc.attach()  # the document that is open now\n\
          \x20   print(\"{name}\", d.block_count, \"blocks\")\n"
     )
 }

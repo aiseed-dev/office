@@ -142,6 +142,20 @@ impl Look {
     }
 }
 
+/// The setting of the math autocorrect (on, unless `settings.toml` says "0").
+pub(crate) fn autocorrect_setting() -> bool {
+    ui::settings::get("math_autocorrect").is_none_or(|v| v != "0")
+}
+
+/// The unit of the rulers in `settings.toml`.
+pub(crate) fn ruler_unit_setting() -> ui::ruler::Unit {
+    match ui::settings::get("ruler_unit").as_deref() {
+        Some("pt") | Some("point") => ui::ruler::Unit::Point,
+        Some("inch") | Some("in") => ui::ruler::Unit::Inch,
+        _ => ui::ruler::Unit::Cm,
+    }
+}
+
 impl Writer {
     /// The identity of this document tab (see `ops::next_tab_id`)
     pub fn tab_id(&self) -> u64 {
@@ -162,9 +176,7 @@ impl Writer {
             server_ask: None,
             // 器は settings.toml。書いていなければ入(綴りは "0" で切)。
             // **calc と同じ綴りを見ます** — 片方で切ったらもう片方でも切れる
-            autocorrect: ui::settings::get("math_autocorrect")
-                .map(|v| v != "0")
-                .unwrap_or(true),
+            autocorrect: autocorrect_setting(),
             find_file: false,
             embedded: false,
             files: Vec::new(),
@@ -219,11 +231,7 @@ impl Writer {
             ruler_org: Default::default(),
             ruler_drag: None,
             ruler_tab: ui::ruler::TabKind::Left,
-            ruler_unit: match ui::settings::get("ruler_unit").as_deref() {
-                Some("pt") | Some("point") => ui::ruler::Unit::Point,
-                Some("inch") | Some("in") => ui::ruler::Unit::Inch,
-                _ => ui::ruler::Unit::Cm,
-            },
+            ruler_unit: ruler_unit_setting(),
             // The tests do not read the settings of the developer
             image_from: if cfg!(test) { Default::default() } else { ui::image_from() },
             web_job: None,
@@ -386,6 +394,11 @@ impl Writer {
             terminal_open: false,
             terminal_focus: false,
             py_picking: None,
+            app_page: None,
+            zone_edit: false,
+            app_pressed: Vec::new(),
+            app_changed: false,
+            recovered_from: None,
             multipage: false,
             sd_open: false,
             sd_ed: Editor::new(""),
@@ -2040,7 +2053,7 @@ impl Writer {
     }
 
     /// Runs one macro of the binder. The macro attaches to the open document
-    /// through the socket (`officework.writer`) and reads and writes it by block,
+    /// through the socket (`officework.app.doc`) and reads and writes it by block,
     /// so only the blocks it addresses change. Python is the sandbox of
     /// `pyrun::binder_command` where there is one, with the binder writable (a
     /// macro the user pressed may write files next to the document); there is a
@@ -2199,6 +2212,7 @@ impl Writer {
         self.doc_hint = None;
         self.shown_src = None;
         self.encrypt_pw = None;
+        self.recovered_from = None;
         self.notes = Vec::new();
         self.target = Target::Body;
         self.pg = typeset::PageSetup::default();
@@ -2626,7 +2640,7 @@ impl Writer {
     /// original. A copy made of a password-protected document is wrapped in the same
     /// container as a protected file; it asks for the password in the same panel, and
     /// stays where it is when the password is wrong or the panel is cancelled.
-    pub(crate) fn open_recover(&mut self, p: PathBuf, name: String) {
+    pub fn open_recover(&mut self, p: PathBuf, name: String) {
         let bytes = match std::fs::read(&p) {
             Ok(b) => b,
             Err(e) => {
@@ -2644,9 +2658,13 @@ impl Writer {
         }
         let copy = p.clone();
         self.open(p);
+        if self.path.as_deref() != Some(copy.as_path()) {
+            return; // not read; the status says why
+        }
         // The copy is not taken for the original: no path
         self.path = None;
         self.dirty = true;
+        self.recovered_from = Some(copy.clone());
         self.status = ui::tf!("opened_backup_original_check", name).into();
         // The copy of a damaged document goes on guarding the original
         if let Some(d) = ops::recover_damaged(&copy) {
@@ -2671,6 +2689,7 @@ impl Writer {
         // The copy is not taken for the original: no path
         self.path = None;
         self.dirty = true;
+        self.recovered_from = Some(p.to_path_buf());
         self.encrypt_pw = pw;
         self.status = ui::tf!("opened_backup_original_check", name).into();
     }
@@ -2786,6 +2805,7 @@ impl Writer {
         self.track = false;
         self.track_base = None;
         self.encrypt_pw = None;
+        self.recovered_from = None;
         self.code = None;
         match odt::read(std::io::Cursor::new(bytes)) {
             Ok((doc, rep)) => {
@@ -2849,6 +2869,7 @@ impl Writer {
         self.track = false;
         self.track_base = None;
         self.encrypt_pw = None;
+        self.recovered_from = None;
         self.release_lock();
         self.locked_by = None;
         self.notes = notes.into_iter().map(SharedString::from).collect();
@@ -3260,6 +3281,7 @@ impl Writer {
         self.track = false;
         self.track_base = None;
         self.encrypt_pw = None;
+        self.recovered_from = None;
         self.notes.clear();
         let mut doc = Document::plain(&text);
         // **コードは等幅で、折り返さずに読む。** 明朝の紙面で組むと
@@ -3336,6 +3358,7 @@ impl Writer {
         self.track = false;
         self.track_base = None;
         self.encrypt_pw = None;
+        self.recovered_from = None;
         // **うちが扱わない AsciiDoc の書き方は、帳簿に出します。**
         // 字は本文として残りますが意味は落ちています。黙って化けさせると、
         // 書いた人は出来上がりを見るまで気づけません(2026-08-18)
@@ -3516,6 +3539,7 @@ impl Writer {
         self.track = false;
         self.track_base = None;
         self.encrypt_pw = None;
+        self.recovered_from = None;
         self.notes.clear();
         self.native = true;
         // The front matter names the format (`書式: 通知文`); without a name the folder's `標準`
@@ -3565,6 +3589,7 @@ impl Writer {
         self.track = false;
         self.track_base = None;
         self.encrypt_pw = None;
+        self.recovered_from = None;
         self.notes.clear();
         self.native = true;
         let (tmpl, tmpl_path, _) = self.load_template(None, p);
@@ -4313,7 +4338,7 @@ impl Writer {
                 format!("{{\"id\":\"{id}\",\"x\":{x},\"y\":{y},\"w\":{w},\"h\":{h}}}")
             })
             .collect();
-        // The tree in the project panel (how many rows are visible, and the selected path).
+        // The tree in the folder panel (how many rows are visible, and the selected path).
         // Even when the drawing is stale, this tells you whether reveal worked.
         let fl_sel = self
             .fl_tree
@@ -5256,8 +5281,12 @@ impl Writer {
 
     /// 無事に保存できたら控えは要りません(消し忘れると次の起動で
     /// 「落ちた後です」と嘘を言います)
-    pub(crate) fn drop_recover(&self) {
+    pub(crate) fn drop_recover(&mut self) {
         ops::drop_recover(self.path.as_deref(), "adoc", "未保存の文書");
+        // The copy it was recovered from is saved too now
+        if let Some(p) = self.recovered_from.take() {
+            ops::remove_recover(&p);
+        }
     }
 
     /// 素の文字として保存する(.py / .txt / .md)。段落を改行でつなぐ
@@ -5345,6 +5374,7 @@ impl Writer {
         // 前の文書のパスワードを引きずらない(暗号化して開いた時だけ
         // pw_commit が後から入れ直す)
         self.encrypt_pw = None;
+        self.recovered_from = None;
         match read {
             Ok((doc, rep)) => {
                 self.notes = rep

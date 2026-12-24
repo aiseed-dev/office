@@ -1,9 +1,9 @@
 # officework — PyPI へ出す形(2026-08-09 発注者「officework エンジンを
 # PyPI と conda-forge に公開するところから始めましょう」)。
 #
-# **配る名前は officework、import する名前は2つ**:
+# **配る名前は officework、import する名前は次の2つ**:
 #   from officework import sheet   → エンジン(単体で xlsx。アプリ不要)
-#   from officework import calc    → 橋(動いている calc を操る)
+#   from officework.app import sheet → 動いているアプリを操る(0.20 までは officework.calc)
 # **3つ目・4つ目のエンジン(docx / pptx)が来ても同じ名前空間に入る** —
 # officework._doc / officework._slide を足すだけ(発注者 2026-08-09)。
 #

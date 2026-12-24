@@ -1534,7 +1534,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("edit", "편집"),
     ("cannot_open_text_not", "열 수 없습니다: 문자가 UTF-8이 아닙니다"),
     ("formulas_kept_appearance_not", " (수식 그대로. 모양은 저장되지 않습니다)"),
-    ("files_what_folder", "프로젝트 패널"),
+    ("files_what_folder", "폴더 패널"),
     ("no_folder_open_file", "폴더가 열려 있지 않습니다 (파일 > 열기)"),
     ("folder_empty", "(빈 폴더입니다)"),
     ("document_2", "문서 {}"),
@@ -3431,4 +3431,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_other", "파일의 부분"),
     ("sjis_ask_utf8", "Shift_JIS에 없는 문자가 있습니다: {}\nUTF-8로 저장할까요?"),
     ("sjis_missing", "Shift_JIS에 없는 문자가 있습니다: {}"),
+    ("home_recover_note", "저장하지 못하고 종료된 문서와 통합 문서의 백업입니다. 선택하면 열립니다."),
 ];

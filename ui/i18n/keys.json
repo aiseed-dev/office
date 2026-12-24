@@ -14310,5 +14310,9 @@
  {
   "key": "sjis_missing",
   "kind": "msg"
+ },
+ {
+  "key": "home_recover_note",
+  "kind": "msg"
  }
 ]

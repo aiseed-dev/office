@@ -23,7 +23,7 @@ When the document is not saved yet, there is no folder. When you stop, the statu
 
 === Operations recorded in a document
 
-In a document, the operations you do on the document become operations on the blocks of `officework.writer`.
+In a document, the operations you do on the document become operations on the blocks of `officework.app.doc`.
 For each step of the operation (each step of Ctrl+Z), it records which block of the document changed.
 
 * Typed text, edited paragraphs, headings and list items: `d.replace_blocks(…)`. Text typed in a row is put together in one line

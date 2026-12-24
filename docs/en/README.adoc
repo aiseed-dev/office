@@ -11,7 +11,7 @@ Pick a booklet by what you want to do.
 |link:manuscript-manual.adoc[Writing manuscripts]
 |Write a manuscript and produce it as AsciiDoc, a Word document, a web page, or a PDF |✅
 
-|link:calc-manual.adoc[calc manual]
+|link:calc-manual.adoc[Sheet manual (xlsx, ods, adoc)]
 |Everything the spreadsheet window can do |
 
 |link:functions.adoc[Functions]
@@ -20,7 +20,7 @@ Pick a booklet by what you want to do.
 |link:df-manual.adoc[Calculating by column]
 |Write one formula for a whole column instead of one cell, for a quotation or a ledger where every row is worked out the same way |✅
 
-|link:writer-manual.adoc[writer manual]
+|link:writer-manual.adoc[Document manual (docx, odt, adoc, md)]
 |Everything the document window can do |
 
 |link:commands/README.adoc[Command reference]
@@ -73,7 +73,7 @@ Pick a booklet by what you want to do.
 |===
 
 A ✅ in the *pip only* column means the booklet reads through on
-`pip install officework` alone. The application (the writer and calc
+`pip install officework` alone. The application (the Document and Sheet
 windows) is not needed.
 
 Booklets that exist in both languages are written in English first.

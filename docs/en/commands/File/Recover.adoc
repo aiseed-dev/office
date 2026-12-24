@@ -1,6 +1,6 @@
 = Recover
 
-It is in the File tab.
+It is in the File tab and in the list at the left of the Home page. The Home page shows it only when there is a backup.
 
 *State: Implemented* — You can use it now.
 
@@ -13,6 +13,9 @@ It opens the backup from a session that ended without being saved. If there is n
 A list of backups appears. When you select one, that backup opens.
 The opened file is not tied to the location of the original file.
 Check the contents, and then use "Save As".
+The backup is removed when you save it.
+
+The Home page lists the backups of documents and workbooks together. Pressing one opens it in a new tab.
 
 Under the list, there is "Open a damaged file as it is (read-only)".
 When you click it, a window for choosing a file opens.

@@ -315,8 +315,7 @@ jobs:
         # ImportError になる名前が文書に残っていたら落とす**
         # 2026-08-10 に officework.doc を足した。**存在しない名前を増やさない** —
         # office_doc も officework.docx も import できない。
-        # 見張るのは「動きそうに見えて動かない名前」だけ。officework.writer は
-        # 設計文書が「今後こう増やす」と書いている先の話なので入れない
+        # 見張るのは「動きそうに見えて動かない名前」だけ
         run: |
           bad=0
           for name in office_sheet office_doc "officework\.docx"; do

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""officework.sheet — the xlsx engine (Rust) plus an openpyxl compatibility layer.
+"""officework.sheet reads and writes xlsx files (also ods and .sheet.adoc), without an app.
+
+It is an engine in Rust with a layer of openpyxl's names over it.
 
     from officework import sheet
 
@@ -2497,7 +2499,7 @@ class Book(NoStrayAttributes):
         紙・向き・余白・印刷範囲はシートごとに効きます(1冊に A4 の縦と
         横が混ざってかまいません)。
 
-        ``include`` / ``exclude`` は持ちません。`officework.calc` の
+        ``include`` / ``exclude`` は持ちません。`officework.app.sheet` の
         同じ名前の口と揃えてあります。
         """
         if include is not None or exclude is not None:

@@ -526,6 +526,7 @@ impl Writer {
         self.track = false;
         self.track_base = None;
         self.encrypt_pw = None;
+        self.recovered_from = None;
         self.docs.clear();
         self.doc_at = 0;
         // Nothing of the file before stays: its look, its template and the

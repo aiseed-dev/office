@@ -38,17 +38,17 @@ A list of 17 characters. A click selects one and a double-click or *Insert* inse
 
 Em dash, en dash, non-breaking hyphen, em space, en space, 1/4 em space, non-breaking space, copyright sign, registered sign, trademark sign, section sign, paragraph sign, ellipsis, single opening quote, single closing quote, double opening quote, double closing quote
 
-In Writer the list has a column with the shortcut keys.
+In a document the list has a column with the shortcut keys.
 
-== Writer and Calc
+== Document and Sheet
 
-* Writer: the window stays open while you edit the document. A symbol is inserted in the chosen font. One insert is one step of Undo
-* Calc: the window is modal, so the sheet cannot be used while it is open. Only the character goes into the cell editor and the font does not change. The font only decides the shapes drawn in the cells. Press Enter afterwards to commit
-* Calc does not open the window when the cell is protected
+* Document: the window stays open while you edit the document. A symbol is inserted in the chosen font. One insert is one step of Undo
+* Sheet: the window is modal, so the sheet cannot be used while it is open. Only the character goes into the cell editor and the font does not change. The font only decides the shapes drawn in the cells. Press Enter afterwards to commit
+* In a sheet the window does not open when the cell is protected
 
-== Shortcut keys (Writer)
+== Shortcut keys (Document)
 
-The special characters can be inserted without the window. The keys are listed in the Writer manual.
+The special characters can be inserted without the window. The keys are listed in the Document manual.
 
 == From a program
 

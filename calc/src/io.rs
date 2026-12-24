@@ -210,6 +210,7 @@ impl Calc {
         // 前のブックのパスワードを引きずらない(暗号化して開いた時だけ
         // パネルの続きが後から入れ直す)
         self.encrypt_pw = None;
+        self.recovered_from = None;
         // 読めなかったときに拾い直すので、中身は控えておきます
         let bytes2 = bytes.clone();
         // A workbook with faulty parts opens with what can be read, and says so
@@ -269,6 +270,7 @@ impl Calc {
     /// 読めなかった物は帳簿に出します。
     pub(crate) fn open_adoc(&mut self, p: PathBuf, bytes: Vec<u8>) {
         self.encrypt_pw = None;
+        self.recovered_from = None;
         let src = match String::from_utf8(bytes) {
             Ok(s) => s,
             Err(_) => {
@@ -344,6 +346,7 @@ impl Calc {
     /// path ([`Self::offer_repair`]) salvages broken xlsx zips and does not apply.
     pub(crate) fn open_ods(&mut self, p: PathBuf, bytes: Vec<u8>) {
         self.encrypt_pw = None;
+        self.recovered_from = None;
         match sheet::ods::read(std::io::Cursor::new(bytes)) {
             Ok((mut book, rep)) => {
                 crate::recalc_opened(&mut book);
@@ -377,6 +380,7 @@ impl Calc {
     /// path salvages broken xlsx zips and does not apply.
     pub(crate) fn open_xls(&mut self, p: PathBuf, bytes: Vec<u8>) {
         self.encrypt_pw = None;
+        self.recovered_from = None;
         match sheet::xls::read(std::io::Cursor::new(bytes)) {
             Ok((mut book, rep)) => {
                 crate::recalc_opened(&mut book);
@@ -404,6 +408,7 @@ impl Calc {
     /// CSV に上書きせず、「名前を付けて保存」で xlsx か adoc にします
     pub(crate) fn open_csv(&mut self, p: PathBuf, bytes: Vec<u8>) {
         self.encrypt_pw = None;
+        self.recovered_from = None;
         let (enc, delim) = Self::csv_kinds()
             .iter()
             .find(|(k, _, _)| *k == self.csv_kind)
@@ -813,8 +818,49 @@ impl Calc {
 
     /// 無事に保存できたら控えは要らない(消し忘れると次の起動で
     /// 「落ちた後です」と嘘を言う)
-    pub(crate) fn drop_recover(&self) {
+    pub(crate) fn drop_recover(&mut self) {
         ops::drop_recover(self.path.as_deref(), "xlsx", "未保存のブック");
+        // The copy it was recovered from is saved too now
+        if let Some(p) = self.recovered_from.take() {
+            ops::remove_recover(&p);
+        }
+    }
+
+    /// Opens a recovery copy (`name` is the original it is a copy of). The copy is not taken for
+    /// the original: the workbook has no path until it is saved under a name.
+    pub fn open_recover(&mut self, path: PathBuf, name: String) {
+        self.open(path.clone());
+        // A copy of a password-protected workbook waits for its password: the
+        // rest is done when it is typed (the "pw-open" prompt)
+        if self.pw_pending.as_deref() == Some(path.as_path()) {
+            self.pw_recover = Some((path, name));
+            return;
+        }
+        if self.path.as_deref() != Some(path.as_path()) {
+            return; // not read; the status says why
+        }
+        self.set_path(None);
+        self.dirty = true;
+        self.recovered_from = Some(path);
+        self.status = ui::tf!("opened_backup_original_check", name).into();
+    }
+
+    /// The recovery copies that belong to this workbook as it is open now: the one it was
+    /// recovered from and, when it has unsaved changes, the one written while it is edited. A copy
+    /// of a file that is open without changes is left over from an earlier run.
+    pub fn own_recover_copies(&self) -> Vec<PathBuf> {
+        let running = self.dirty.then(|| Self::recover_path_for(self.path.as_deref()));
+        self.recovered_from.iter().cloned().chain(running).collect()
+    }
+
+    /// Reads the settings of the app again (they were changed on the home page).
+    pub fn reload_settings(&mut self) {
+        self.dark = ui::dark_at_start();
+        self.ui_scale = ui::ui_scale();
+        self.autocorrect = crate::state::autocorrect_setting();
+        // The trust of a folder may have been taken away: its functions and macros stop
+        crate::py::refresh_udfs();
+        self.after_udfs_changed();
     }
 
     /// 起動のときに残っている控え(前回落ちた跡)。(見える名前, 控えの道)
@@ -861,6 +907,7 @@ impl Calc {
         self.locked_by = None;
         self.set_path(None);
         self.encrypt_pw = None;
+        self.recovered_from = None;
         self.notes = Vec::new();
         self.book = Book::new();
         self.active = 0;

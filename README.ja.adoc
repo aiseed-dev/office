@@ -13,7 +13,7 @@ Euro-Office・LibreOffice・ONLYOFFICE・Zed・Polars・openpyxl・python-docx �
 製品は3つあります。どれも、それだけで入れられます。
 エンジンだけが要る人に、画面のアプリを持たせないためです。
 
-* *aiseed office* は、デスクトップ版のアプリです。writer(文書)と calc(スプレッドシート)の2つの編集画面があります。
+* *aiseed office* は、デスクトップ版のアプリです。文書(docx・odt・adoc・md)とシート(xlsx・ods・adoc)の2つの編集画面があります。
 * *officework* は、PyPI にあるエンジンです。Python から docx と xlsx を読み書きし、計算し、印刷し、動いているアプリを操ります。
 * *flet-office* は、PyPI にある Flet アプリ用の部品です。Flet の窓に、文書とブックを表示し、フォームに書き込めるようにします。
 
@@ -90,25 +90,25 @@ $ pip install flet-office      # officework 0.17 以降が要ります。officew
 === アプリ
 
 . aiseed office を起動します。ホームが開きます。
-. 左の *フォルダーを開く* を押して(フォルダーを選ぶまでは、ページの中ほどにも同じボタンがあります)、作業するフォルダーを選びます。ホームの右の *プロジェクトパネル* に、そのフォルダーのファイルが並びます。ファイルを押すと、タブで開きます。次に起動したときも、同じフォルダーが出ます。
-. 新しいファイルを作るときは、*新規作成* の4つのタイルから選びます。*ドキュメント*(ADOC)、*Word 文書*(DOCX)、*スプレッドシート*(ADOC)、*Excel ブック*(XLSX)です。ドキュメントとスプレッドシートは、aiseed office 独自のテキストファイル(`.adoc` と `.sheet.adoc`)を作ります。Word 文書と Excel ブックは互換のモードで始まり、最初の保存で `.docx` か `.xlsx` を提案します。
+. 左の *フォルダーを開く* を押して(フォルダーを選ぶまでは、ページの中ほどにも同じボタンがあります)、作業するフォルダーを選びます。ホームの右の *フォルダーパネル* に、そのフォルダーのファイルが並びます。ファイルを押すと、タブで開きます。次に起動したときも、同じフォルダーが出ます。
+. 新しいファイルを作るときは、*新規作成* の5つのタイルから選びます。*文書*(ADOC)、*Markdown 文書*(MD)、*Word 文書*(DOCX)、*シート*(ADOC)、*Excel ブック*(XLSX)です。「文書」と「シート」は、aiseed office 独自のテキストファイル(`.adoc` と `.sheet.adoc`)を作ります。Word 文書と Excel ブックは互換のモードで始まり、最初の保存で `.docx` か `.xlsx` を提案します。
 . フォルダーのファイルから文字を探すときは、左の帯の *検索* を押します。ファイル > フォルダーから探す と同じ検索が開きます。見つかった所を選んで *読み込み* を押すと、そのファイルが新しいタブで開きます。
 . 保存は、ファイルタブの「保存」で行います。開いていたタブは、次の起動のときに戻ります。
 
-詳しくは link:docs/ja/writer-manual.adoc[writer の手引き] と link:docs/ja/calc-manual.adoc[calc の手引き] にあります。
+詳しくは link:docs/ja/writer-manual.adoc[文書の手引き] と link:docs/ja/calc-manual.adoc[シートの手引き] にあります。
 
 === Python のマクロ
 
 マクロは、文書のフォルダーの `macros/` に置いた `.py` ファイルです。
 *フォルダーを開く* でそのフォルダーを選び、右下の通知の「このフォルダーを信用する」を押します(フォルダーのマクロは、信用してから使えます)。
 表示 > マクロ の「マクロを追加」を使うと、`pyproject.toml` の記述も書かれます。
-次のマクロは、スプレッドシートで選んだすべてのセルに「(done)」を付けます。
+次のマクロは、シートで選んだすべてのセルに「(done)」を付けます。
 
 [source,python]
 ----
 # macros/mark_done.py
 リボン = {"ラベル": "Mark done", "タブ": "マクロ"}
-from officework import calc as xw
+from officework.app import sheet as xw
 
 r = xw.selection()          # 画面で選んでいる範囲
 for c in r:                 # セルごとに
@@ -172,7 +172,7 @@ run(main)                                  # ft.run(main) の代わりです
 == Microsoft Office に無いこと
 
 * *Python が手元のパソコンで動きます。* マクロ、`=倍(A1)` のようなセルの関数、リボンのボタンは、開いたフォルダーの `.venv` の Python で動きます。計算のためにデータをクラウドへ送りません。Excel の Python は、Microsoft のクラウドで動きます。
-* *git が使えます。* 文書と表を文字のファイル(`.adoc`、`.sheet.adoc`)で持てるので、編集しているファイルの差分と履歴を git で見られます。writer は1つの文を1行にして保存するので、1文を直すと、差分も1行になります。
+* *git が使えます。* 文書と表を文字のファイル(`.adoc`、`.sheet.adoc`)で持てるので、編集しているファイルの差分と履歴を git で見られます。文書は1つの文を1行にして保存するので、1文を直すと、差分も1行になります。
 * *フォルダー全体を検索できます。* ファイル > フォルダーから探す で、開いたフォルダーの全部のファイルから文字を探します。同じ画面で、フォルダーの全部のファイル(txt・md・adoc・csv・docx・xlsx・odt・ods)の字を、確認のあとで置き換えることもできます。
 * *adoc と書式で、フォルダーごとに見た目を変えられます。* `.adoc` の文書の見た目は、書式(フォルダーの `書式` フォルダーにある `.toml`)が決めます。書式には名前を付けられ、文書は頭に `:書式: 通知文` のように書いて選びます。書式を直すと、同じフォルダーでその書式を使う文書の見た目が変わります。本文は変わりません。別のフォルダーの文書も変わりません。
 * *インターネットに繋がなくても、すべての機能が動きます。* ネットを使うのは、自分で選んだとき(Web のページ、Web の画像)だけです。更新の確認や利用状況の送信はしません。
@@ -205,7 +205,7 @@ openpyxl や python-docx と違い、同じコードで数式を計算し、Word
 アプリは開発中です。
 試験公開の段階です。Mac・Windows・Linux の版を https://github.com/aiseed-dev/office/releases[GitHub の Releases] に置いています(いまは 0.1.0-alpha.21)。壊れている所は https://github.com/aiseed-dev/office/issues[Issues] に書いてください。エンジンは `pip install officework` で入ります。ソースから組む手順は下の「組む」にあります。
 
-編集画面は2つあります。文書編集の *writer* と表計算の *calc* で、フォルダーを開いて、どちらも同じウィンドウのタブで編集します(link:docs/ja/writer-manual.adoc[writer の手引き]・link:docs/ja/calc-manual.adoc[calc の手引き])。
+編集画面は、*文書*と*シート*の2つあります。フォルダーを開いて、どちらも同じウィンドウのタブで編集します(link:docs/ja/writer-manual.adoc[文書の手引き]・link:docs/ja/calc-manual.adoc[シートの手引き])。
 
 == なぜ作ったか
 
@@ -280,7 +280,7 @@ Office のファイルでは、これがまともに働きません。
 CSV への書き出しのような**変換ではありません** — 編集しているそのファイルが、そのまま履歴に載ります。写しを作らないので、写しが古くなることも、式が値に潰れることもありません。
 文字コードの問題もありません。
 Windows の CSV は今も CP932 で、改行も CRLF なので、git の世界(UTF-8 と LF)に持ち込むたびに文字化けと余計な差分が出ますが、aiseed office のファイルは**いつも UTF-8 と LF** です(CRLF の混ざったファイルも読めます)。
-writer は保存のとき1つの文を1行にするので、直した文だけが差分に出ます。
+文書を保存するとき、1つの文を1行にするので、直した文だけが差分に出ます。
 git を入れない人にも損はありません — 字のままのファイルは、いつ履歴に載せても、過去の分から読めます。
 
 == 持つようにする機能
@@ -311,10 +311,10 @@ Office のソフトは、次の理由で、いまは作れるようになりま�
 == いま出来ること
 
 要点だけを書きます。
-全部の一覧はlink:docs/ja/writer-manual.adoc[writer の手引き]とlink:docs/ja/calc-manual.adoc[calc の手引き]にあります — 手引きには、いま動くことだけを書いています。
+全部の一覧はlink:docs/ja/writer-manual.adoc[文書の手引き]とlink:docs/ja/calc-manual.adoc[シートの手引き]にあります — 手引きには、いま動くことだけを書いています。
 
-* *writer(文書)* — 縦書き・ルビ・均等割付までの日本語組版。記入欄(申込書を作って、保護して、配れる)・目次・変更履歴・コメント・描画・途中で紙が変わる印刷・PDF。docx も開いて、直して、保存できます。.doc も開けて、.docx で保存します
-* *calc(表)* — 約400の関数(動的配列も)と再計算・循環参照の検出。複数シート・ピボットテーブル・条件付き書式・データの入力規則・グラフ(20種類。matplotlib が描きます)・保護と暗号化・PDF。xlsx と xlsm も開いて、直して、保存できます。.xls も開けて、.xlsx で保存します
+* *文書(docx・odt・adoc・md)* — 縦書き・ルビ・均等割付までの日本語組版。記入欄(申込書を作って、保護して、配れる)・目次・変更履歴・コメント・描画・途中で紙が変わる印刷・PDF。docx も開いて、直して、保存できます。.doc も開けて、.docx で保存します
+* *シート(xlsx・ods・adoc)* — 約400の関数(動的配列も)と再計算・循環参照の検出。複数シート・ピボットテーブル・条件付き書式・データの入力規則・グラフ(20種類。matplotlib が描きます)・保護と暗号化・PDF。xlsx と xlsm も開いて、直して、保存できます。.xls も開けて、.xlsx で保存します
 
 リボンの並びは Euro-Office に合わせてあります(乗り換える人が場所を覚え直さずに済むように)。
 *まだ出来ていないコマンドはグレー表示で並んでいます* — できないものを、できるように見せません。
@@ -323,7 +323,7 @@ Office のソフトは、次の理由で、いまは作れるようになりま�
 ブック(.sheet.adoc / .xlsx)はデータだけ、コードは .py で、別々のファイルです。
 自作のコードは、文書のフォルダーに .py で置きます(`pyproject.toml` に宣言します)。
 手続きなら `@名前` で実行、関数なら `=倍(A1)` のような普通の式でセルから呼べます(関数名は日本語でもかまいません)。
-詳しくは link:docs/ja/calc-manual.adoc[calc の手引き]。
+詳しくは link:docs/ja/calc-manual.adoc[シートの手引き]。
 
 == 自分で足した物の置き場
 
@@ -361,7 +361,7 @@ cargo build --release
 ./target/release/aiseed-office sample/見積書.xlsx  # 表も同じアプリで開く
 ----
 
-開発用に writer / calc を単体で組んだ実行ファイルも残っていますが、配るのは aiseed office だけです。
+開発用に、文書とシートを単体で組んだ実行ファイルも残っていますが、配るのは aiseed office だけです。
 
 初回のビルドは、画面ライブラリ GPUI(Zed エディタと同じもの)を取ってきて組むので時間がかかります。
 2回目からは速くなります。
@@ -378,7 +378,7 @@ OFFICE_FONT=/path/to/font.ttf ./target/release/aiseed-office   # 明示して指
 
 `fonts-noto-cjk` か `fonts-ipaexfont` が入っていれば動きます。
 
-=== 校正(writer のレビュー > 校正)
+=== 校正(文書のレビュー > 校正)
 
 英語の綴りは辞書だけで見ます(`/usr/share/dict/words` など)。
 日本語は、表記・言い回し・送り仮名の規則で見ます。読みの辞書が入っていれば、品詞を使って、公用文の仮名書き(事→こと)、ら抜き言葉、助詞の重なり、漢字と仮名の表記ゆれも見ます。種類は、ファイル > 詳細設定 > 校正 で切り替えます。
@@ -457,11 +457,11 @@ d.save("報告書.pdf")               # 直した結果をそのまま紙に
 文字ごとの書式(太字・色など)を残したまま置き換えるので、太字の項目名の隣に普通の値が入る形が崩れません。
 `.text` への代入は段落を丸ごと書き替える方法で、文字の書式は段落の先頭のものに揃います。
 
-起動中の calc を外から操ることもできます(こちらはアプリを起動しておく必要があります):
+起動中のアプリのシートを外から操ることもできます(こちらはアプリを起動しておく必要があります):
 
 [source,python]
 ----
-from officework import calc as xw   # xlwings 流の Book / Range
+from officework.app import sheet as xw   # xlwings 流の Book / Range
 ----
 
 この接続は Python 専用ではありません。
@@ -476,7 +476,7 @@ $ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/aiseed-office/aiseed-offic
 {"ok":true,"app":"aiseed-office","showing":"doc","version":"0.1.0-alpha.21"}
 ----
 
-コードを書く人向けの説明は link:docs/ja/python-manual.adoc[Python の手引き] にあります —*範囲⇄配列のやり取り*(values() と1セルずつの書き込み)、=PY の2次元リストとスピル、writer マクロの `d`、サンドボックスの中の約束、まで、実際に動かして確かめた内容つきです。
+コードを書く人向けの説明は link:docs/ja/python-manual.adoc[Python の手引き] にあります —*範囲⇄配列のやり取り*(values() と1セルずつの書き込み)、=PY の2次元リストとスピル、文書マクロの `d`、サンドボックスの中の約束、まで、実際に動かして確かめた内容つきです。
 
 == 構成
 
@@ -491,7 +491,7 @@ paper/      組み上がったページを PDF と PNG に書き出す
 face/       画面の部品のうち、絵を描かない部分(ファイルの一覧・前回開いていたタブ)
 ui/         gpui との接続(入力・IME・リボン)
 writer/     文書の編集画面
-calc/       表の編集画面
+calc/       シートの編集画面
 officework/ アプリの本体(タブと、2つの編集画面をまとめる部分)
 pysheet/    Python から使う部分(pip install officework → officework.sheet / officework.doc)
 flet-office/ Flet のアプリに置くコントロール。Python だけ(pip install flet-office → flet_office.Doc / Sheet / Form)

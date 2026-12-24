@@ -519,6 +519,8 @@ pub enum OptCell {
     Check { id: String, on: bool },
     /// The heading of a section of the form; the row's label is the heading
     Head,
+    /// The box of a value that is being typed (the text with its caret)
+    Typing(String),
     /// A box that cannot be changed for this document (drawn dimmed, as a disabled box)
     Disabled(String),
 }
@@ -695,7 +697,7 @@ pub fn options<V: gpui::Render>(
         });
         // A row with a box or a button is 36 px apart from the next (24 px + 12 px), a row
         // with a check box 30 px
-        let has_box = r.cells.iter().any(|x| matches!(x, OptCell::Button { .. }));
+        let has_box = r.cells.iter().any(|x| matches!(x, OptCell::Button { .. } | OptCell::Typing(_)));
         let mut line = div().flex().flex_row().items_center().min_h(px(s * if has_box { 36.0 } else { 30.0 })).gap(px(s * 6.0)).text_size(px(s * 12.0)).text_color(c.text);
         if own_label {
             line = line.child(div().w(px(s * label_w)).flex_none().pr(px(s * 8.0)).whitespace_nowrap().child(SharedString::from(r.label.clone())));
@@ -720,6 +722,9 @@ pub fn options<V: gpui::Render>(
                     div().w(px(s * 160.0)).h(px(s * 24.0)).px(px(s * 8.0)).flex().items_center().rounded(px(s * 3.0))
                         .border_1().border_color(c.control_border).opacity(c.disabled_opacity)
                         .child(SharedString::from(t.clone())),
+                ),
+                OptCell::Typing(t) => line.child(
+                    div().w(px(s * 160.0)).child(crate::controls::field(t.clone(), true, true, &c, s).h(px(s * 24.0)).text_size(px(s * 12.0))),
                 ),
                 OptCell::Text(t) => {
                     // The text size with the steps that are held

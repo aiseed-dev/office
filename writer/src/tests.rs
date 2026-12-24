@@ -8570,6 +8570,38 @@ mod recover_password_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The copy a document was recovered from stays until the document is saved. A document
+    /// opened afterwards in the same tab does not take the copy with it.
+    #[gpui::test]
+    fn the_copy_goes_when_the_recovered_document_is_saved(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("ow-recover-gone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (stale, other) = (dir.join("stale.adoc"), dir.join("other.adoc"));
+        std::fs::write(&stale, "控えの本文\n").unwrap();
+        std::fs::write(stale.with_extension("path"), "/どこか/原本.adoc").unwrap();
+        std::fs::write(&other, "別の文書\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open_recover(stale.clone(), "/どこか/原本.adoc".into());
+            assert!(this.path.is_none() && this.dirty);
+            assert_eq!(this.recovered_from.as_ref(), Some(&stale));
+            assert!(stale.exists(), "the copy went before the document was saved");
+
+            this.dirty = false;
+            this.open(other.clone());
+            this.drop_recover();
+            assert!(stale.exists(), "another document removed the copy");
+
+            this.dirty = false;
+            this.open_recover(stale.clone(), "/どこか/原本.adoc".into());
+            this.path = Some(dir.join("名前.adoc"));
+            this.drop_recover();
+            assert!(!stale.exists() && !stale.with_extension("path").exists(), "the copy stays after the save");
+            assert!(this.recovered_from.is_none());
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Restoring an encrypted copy asks for the password in the panel that opens a
     /// protected file. A wrong password and a cancel leave the copy where it is; the
     /// right one opens an unnamed document that keeps the password.

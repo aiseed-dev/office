@@ -1534,7 +1534,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("edit", "Editar"),
     ("cannot_open_text_not", "Não é possível abrir: o texto não está em UTF-8"),
     ("formulas_kept_appearance_not", " (fórmulas mantidas; a aparência não é salva)"),
-    ("files_what_folder", "Painel do projeto"),
+    ("files_what_folder", "Painel da pasta"),
     ("no_folder_open_file", "Nenhuma pasta aberta (Arquivo > Abrir)"),
     ("folder_empty", "(a pasta está vazia)"),
     ("document_2", "Documento {}"),
@@ -3431,4 +3431,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_other", "Parte do arquivo"),
     ("sjis_ask_utf8", "O Shift_JIS não tem estes caracteres: {}\nSalvar em UTF-8?"),
     ("sjis_missing", "O Shift_JIS não tem estes caracteres: {}"),
+    ("home_recover_note", "Backups de documentos e pastas de trabalho encerrados sem salvar. Escolha um para abrir."),
 ];

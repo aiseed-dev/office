@@ -99,8 +99,10 @@ Hiding a tab or a button only takes it off the ribbon. `xw.press` still presses 
 
 == Spreadsheet macros — routine work on the selection
 
-Spreadsheet macros talk to the running app over the bridge (`officework.calc`, in the style of xlwings).
+Spreadsheet macros talk to the running app over the bridge (`officework.app.sheet`, in the style of xlwings).
 The basic shape is *acting on the current selection* — the same entry point as VBA's `Selection`.
+
+`officework.app.sheet` and `officework.app.doc` were named `officework.calc` and `officework.writer` up to officework 0.20. Macros written with the old names keep working.
 
 Append "(done)" to every selected cell:
 
@@ -108,7 +110,7 @@ Append "(done)" to every selected cell:
 ----
 # macros/mark_done.py (listed under officework.ribbon)
 ribbon = {"label": "Mark done", "tab": "Macros"}
-from officework import calc as xw
+from officework.app import sheet as xw
 
 r = xw.selection()          # the range selected on screen
 for c in r:                 # cell by cell
@@ -149,7 +151,7 @@ This works in a script you run yourself, in the Terminal pane, a terminal or a n
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 xw.press("bold")            # make the selection bold
 xw.press("align-center")
@@ -169,7 +171,7 @@ There are no buttons that make SmartArt or text art. Draw such a figure with mat
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -188,7 +190,7 @@ There is no Solver button. Solve the problem with `scipy.optimize.linprog` and w
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 from scipy.optimize import linprog
 
 s = xw.Book.caller().sheets.active
@@ -205,15 +207,15 @@ s["D6"].value = round(-res.fun, 6)                  # the largest value: 9
 
 == Document macros — read and write the open document by block
 
-A document macro works on *the document that is open*, not on a copy. It attaches to the document with `officework.writer` and reads and writes it by block: a paragraph, a heading, a list item or a table. Only the blocks the macro addresses change. The rest of a docx or an odt (formatting, pictures, fields, tracked changes) stays as it is, and when Track changes is on, what the macro changes is recorded as changes, as a person's typing is.
+A document macro works on *the document that is open*, not on a copy. It attaches to the document with `officework.app.doc` and reads and writes it by block: a paragraph, a heading, a list item or a table. Only the blocks the macro addresses change. The rest of a docx or an odt (formatting, pictures, fields, tracked changes) stays as it is, and when Track changes is on, what the macro changes is recorded as changes, as a person's typing is.
 Everything one run does is *one Ctrl+Z*. A run stops after 60 seconds.
 
 [source,python]
 ----
-from officework import writer
+from officework.app import doc
 
 def main():
-    d = writer.Doc.attach()                  # the document the macro was started from
+    d = doc.Doc.attach()                  # the document the macro was started from
     i = d.find_blocks("3 orders")[0][0]      # [(block number, the text around it), ...]
     d.replace_blocks(i, i, "4 orders.")
     d.insert_blocks(d.block_count, "|===\n|Item|Count\n|Wall|3\n|===\n")
@@ -221,7 +223,7 @@ def main():
     print("done")
 ----
 
-The block API has the same names as `officework.doc`, which edits a file with no app running. A macro written against `officework.doc` runs on the open document when `doc.Document("a.docx")` is swapped for `writer.Doc.attach()` (and `d.save("a.docx")` for `d.save()`).
+The block API has the same names as `officework.doc`, which edits a file with no app running. A macro written against `officework.doc` runs on the open document when `doc.Document("a.docx")` is swapped for `doc.Doc.attach()` (and `d.save("a.docx")` for `d.save()`).
 Block numbers count from 0 in reading order; a table is one block. AsciiDoc is the text of a block: a heading is `== Heading`, blocks are separated by a blank line, a table is `|===` … `|===`.
 
 [cols="1,2"]
@@ -272,7 +274,7 @@ For write-and-send documents (notices, contracts) use `{{placeholder}}` places i
 
 === Recording a macro
 
-View > Record macro starts a recording, and the same button stops it (Pause recording stops it for a while). What you do to the document becomes block operations of `officework.writer`: typed and changed paragraphs, headings, lists, tables you insert, a deleted paragraph and a filled field. A run of typing is one `replace_blocks`. The recording becomes a new macro of the document's folder and the dialog opens on it, so it runs as it stands.
+View > Record macro starts a recording, and the same button stops it (Pause recording stops it for a while). What you do to the document becomes block operations of `officework.app.doc`: typed and changed paragraphs, headings, lists, tables you insert, a deleted paragraph and a filled field. A run of typing is one `replace_blocks`. The recording becomes a new macro of the document's folder and the dialog opens on it, so it runs as it stands.
 What a block cannot say is not written: a change of the page, a header, a footer, a shape, a note or a style becomes a comment line that says so. A change of the look of the characters that AsciiDoc cannot write is not recorded.
 The macros you run while recording are not recorded.
 

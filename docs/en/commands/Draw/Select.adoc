@@ -12,7 +12,7 @@ The status bar shows "Back to cell operations".
 Esc does the same.
 If no drawing button is active, clicking it does nothing.
 
-This button is in the Draw tab of calc. It is not in writer.
+This button is in the Draw tab of a sheet. It is not in a document.
 
 == Dialog
 

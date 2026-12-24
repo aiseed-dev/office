@@ -1,6 +1,6 @@
 = Download from Server
 
-It is in the File page, below "Search a folder". The project panel has a button for several files at once; see link:../Right panel/Project panel.adoc[Project panel].
+It is in the File page and in the list at the left of the Home page, below "Search a folder". The folder panel has a button for several files at once; see link:../Right panel/Folder panel.adoc[Folder panel].
 
 *State: Implemented* — You can use it now.
 
@@ -12,7 +12,7 @@ The connection is made by the `sftp` command of OpenSSH that is already on this 
 
 Only servers that you can enter with a key or ssh-agent work. When the server asks for a password, or the host is not in `known_hosts`, a reason and the steps are shown (see "Messages").
 
-Nothing is sent to a server at start-up or while you only edit. The app connects only while you use this item or Upload to Server (and the two entries of the project panel). Without a network, everything else works.
+Nothing is sent to a server at start-up or while you only edit. The app connects only while you use this item or Upload to Server (and the two entries of the folder panel). Without a network, everything else works.
 
 == Dialog
 

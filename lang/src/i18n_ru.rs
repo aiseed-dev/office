@@ -1534,7 +1534,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("edit", "Изменить"),
     ("cannot_open_text_not", "Не удаётся открыть: текст не в UTF-8"),
     ("formulas_kept_appearance_not", " (формулы сохранены; оформление не сохраняется)"),
-    ("files_what_folder", "Панель проекта"),
+    ("files_what_folder", "Панель папки"),
     ("no_folder_open_file", "Папка не открыта (Файл > Открыть)"),
     ("folder_empty", "(папка пуста)"),
     ("document_2", "Документ {}"),
@@ -3431,4 +3431,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_other", "Часть файла"),
     ("sjis_ask_utf8", "В Shift_JIS нет этих символов: {}\nСохранить в UTF-8?"),
     ("sjis_missing", "В Shift_JIS нет этих символов: {}"),
+    ("home_recover_note", "Резервные копии документов и книг, закрытых без сохранения. Выберите копию, чтобы открыть её."),
 ];

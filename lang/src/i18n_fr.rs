@@ -1534,7 +1534,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("edit", "Modifier"),
     ("cannot_open_text_not", "Impossible d'ouvrir : le texte n'est pas en UTF-8"),
     ("formulas_kept_appearance_not", " (formules conservées ; l'apparence n'est pas enregistrée)"),
-    ("files_what_folder", "Panneau Projet"),
+    ("files_what_folder", "Panneau Dossier"),
     ("no_folder_open_file", "Aucun dossier ouvert (Fichier > Ouvrir)"),
     ("folder_empty", "(le dossier est vide)"),
     ("document_2", "Document {}"),
@@ -3431,4 +3431,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_other", "Partie du fichier"),
     ("sjis_ask_utf8", "Ces caractères n'existent pas en Shift_JIS : {}\nEnregistrer en UTF-8 ?"),
     ("sjis_missing", "Ces caractères n'existent pas en Shift_JIS : {}"),
+    ("home_recover_note", "Sauvegardes de documents et de classeurs fermés sans enregistrement. Choisissez-en une pour l’ouvrir."),
 ];

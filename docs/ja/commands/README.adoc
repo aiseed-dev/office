@@ -310,7 +310,7 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 
 * link:右パネル/設定.adoc[設定]
 * link:右パネル/スタイル.adoc[スタイル]
-* link:右パネル/プロジェクトパネル.adoc[プロジェクトパネル]
+* link:右パネル/フォルダーパネル.adoc[フォルダーパネル]
 
 == 下端
 

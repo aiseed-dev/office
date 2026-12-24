@@ -544,7 +544,7 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
                         book::Value::Empty => J::Null,
                         // A moment with a zone goes as a marked string, the same
                         // one Python cell functions return (`\x1d<unix>[<zone>]`);
-                        // officework.calc turns it into an aware datetime
+                        // officework.app.sheet turns it into an aware datetime
                         book::Value::Zoned { unix, zone, .. } => J::S(format!("\u{1d}{unix}[{zone}]")),
                         v => J::S(v.display()),
                     });
@@ -2329,9 +2329,14 @@ pub fn recover_path_for(orig: Option<&std::path::Path>, ext: &str, untitled: &st
 /// 「落ちた後です」と嘘を言います)
 pub fn drop_recover(orig: Option<&std::path::Path>, ext: &str, untitled: &str) {
     let p = recover_path_for(orig, ext, untitled);
-    let _ = std::fs::remove_file(&p);
-    let _ = std::fs::remove_file(p.with_extension("path"));
-    let _ = std::fs::remove_file(p.with_extension("damaged"));
+    remove_recover(&p);
+}
+
+/// Removes a recovery copy and the notes beside it.
+pub fn remove_recover(copy: &std::path::Path) {
+    let _ = std::fs::remove_file(copy);
+    let _ = std::fs::remove_file(copy.with_extension("path"));
+    let _ = std::fs::remove_file(copy.with_extension("damaged"));
 }
 
 /// 起動のときに残っている控え(前回落ちた跡)。`(見える名前, 控えの道)`。

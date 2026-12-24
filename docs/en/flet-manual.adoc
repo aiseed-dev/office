@@ -4,7 +4,7 @@ _日本語版(secondary): link:../ja/flet-manual.adoc[flet-manual.adoc]_
 
 This booklet is for people who write programs with Flet (the Python package).
 It shows how to run a Flet program with aiseed office as its window, and how to put a spreadsheet and a document in that window.
-For the spreadsheet and document windows themselves, see the link:calc-manual.adoc[calc] and link:writer-manual.adoc[writer] manuals.
+For the spreadsheet and document windows themselves, see the link:calc-manual.adoc[Sheet] and link:writer-manual.adoc[Document] manuals.
 
 == What it is
 

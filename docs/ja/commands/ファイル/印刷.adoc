@@ -50,12 +50,12 @@
 
 [source,python]
 ----
-from officework import calc as xw          # 動いている表の画面
+from officework.app import sheet as xw      # 開いているブック
 xw.books.active.print_out()                # ブック全体を OS の既定のプリンターへ
 xw.books.active.print_out("HL-L3240CDW", copies=2)
 
-from officework import writer              # 動いている文書の画面
-writer.Doc.attach().print_out()
+from officework.app import doc              # 開いている文書
+doc.Doc.attach().print_out()
 
 from officework import doc                 # ファイル。アプリは要りません
 d = doc.Doc.open("報告書.docx")

@@ -1,5 +1,5 @@
 # The phonetic guide (furigana) from Python: `cell.phonetic` and `cell.set_phonetic()` of
-# officework.sheet, and `Range.phonetic` and `Range.set_phonetic()` of officework.calc.
+# officework.sheet, and `Range.phonetic` and `Range.set_phonetic()` of officework.app.sheet.
 # The part that needs the reading dictionary runs only when it is installed.
 #
 # By hand:

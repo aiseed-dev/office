@@ -30,7 +30,7 @@ import urllib.request
 
 # マクロは別のプロセスで動くので、`s` や `b` は最初から入っていません。
 # 開いているブックには Book.caller() でつなぎます。
-from officework import calc as xw
+from officework.app import sheet as xw
 
 
 def main():

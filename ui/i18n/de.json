@@ -1523,7 +1523,7 @@
  "edit": "Bearbeiten",
  "cannot_open_text_not": "Kann nicht geöffnet werden: Der Text ist nicht UTF-8",
  "formulas_kept_appearance_not": " (Formeln bleiben erhalten; das Aussehen wird nicht gespeichert)",
- "files_what_folder": "Projektpanel",
+ "files_what_folder": "Ordnerbereich",
  "no_folder_open_file": "Kein Ordner geöffnet (Datei > Öffnen)",
  "folder_empty": "(der Ordner ist leer)",
  "document_2": "Dokument {}",
@@ -3583,5 +3583,6 @@
  "damaged_part_drawings": "Formen und Bilder",
  "damaged_part_other": "Teil der Datei",
  "sjis_ask_utf8": "Diese Zeichen gibt es in Shift_JIS nicht: {}\nIn UTF-8 speichern?",
- "sjis_missing": "Diese Zeichen gibt es in Shift_JIS nicht: {}"
+ "sjis_missing": "Diese Zeichen gibt es in Shift_JIS nicht: {}",
+ "home_recover_note": "Sicherungen von Dokumenten und Arbeitsmappen, die ohne Speichern beendet wurden. Zum Öffnen auswählen."
 }

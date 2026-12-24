@@ -58,7 +58,7 @@ When you click "Choose the default font for this computer", the font is saved in
 The default body size differs by language. For details, see "Language and default formatting" in the
 link:../../python-manual.adoc[Python manual].
 
-*In the spreadsheet.* A workbook saved as `.sheet.adoc` has its own "Format" page, with the formats `書式/name.tmpl.adoc` of its folder (the file decides the column widths, row heights, cell formats and page setup). Press a name to use it; one step of Undo takes it back. "New format…" copies the format in use under a name you type. The shared formats of this PC are not read for a workbook, and there is no rename and no delete. An xlsx, an ods and a csv do not have the page. See the calc manual.
+*In the spreadsheet.* A workbook saved as `.sheet.adoc` has its own "Format" page, with the formats `書式/name.tmpl.adoc` of its folder (the file decides the column widths, row heights, cell formats and page setup). Press a name to use it; one step of Undo takes it back. "New format…" copies the format in use under a name you type. The shared formats of this PC are not read for a workbook, and there is no rename and no delete. An xlsx, an ods and a csv do not have the page. See the Sheet manual.
 
 == Dialog
 
@@ -68,13 +68,14 @@ link:../../python-manual.adoc[Python manual].
 
 [source,python]
 ----
-from officework import doc, writer
+from officework import doc
+from officework.app import doc as opened
 
 doc.formats("報告")                       # {"標準": [], "通知文": ["web", "print"]}
 doc.make_variant("報告", "通知文", "web")  # the same as "Make the Web one"
 d = doc.Doc.open("報告/通知.adoc")
 d.format = "通知文"                       # switch the format (an .md writes it in the front matter)
-d = writer.Doc.attach()                   # on the open document
+d = opened.Doc.attach()                   # on the open document
 d.format                                  # the name of the format in use (None when it names none)
 ----
 

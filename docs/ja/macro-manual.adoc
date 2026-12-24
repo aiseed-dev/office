@@ -106,8 +106,10 @@ tabs = "ホーム, 挿入, レイアウト, 共同編集, 表示"
 
 == 表のマクロ: 選択範囲に使う定型処理
 
-表のマクロは `officework.calc` を通して、動いているアプリを操作します。xlwings と同じ書き方です。
+表のマクロは `officework.app.sheet` を通して、動いているアプリを操作します。xlwings と同じ書き方です。
 いま画面で選んでいる範囲に働くのが基本で、VBA の `Selection` と同じ使い方です。
+
+`officework.app.sheet` と `officework.app.doc` は、officework 0.20 までは `officework.calc` と `officework.writer` という名前でした。前の名前で書いたマクロも、そのまま動きます。
 
 選んだセルの文字列の末尾に「(済)」を付ける:
 
@@ -115,7 +117,7 @@ tabs = "ホーム, 挿入, レイアウト, 共同編集, 表示"
 ----
 # macros/済みを付ける.py(officework.ribbon に書く)
 リボン = {"ラベル": "済みを付ける", "タブ": "マクロ"}
-from officework import calc as xw
+from officework.app import sheet as xw
 
 r = xw.selection()          # いま選んでいる範囲
 for c in r:                 # 1セルずつ
@@ -160,7 +162,7 @@ id はボタンの名前です(`bold`・`align-center`・`instable`・`autosum` 
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 xw.press("bold")            # 選んでいる範囲を太字に
 xw.press("align-center")    # 中央揃え
@@ -184,7 +186,7 @@ matplotlib は、フォルダーの `.venv` に入れておきます(Python の�
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -207,7 +209,7 @@ scipy は、フォルダーの `.venv` に入れておきます。
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 from scipy.optimize import linprog
 
 s = xw.Book.caller().sheets.active
@@ -224,16 +226,16 @@ s["D6"].value = round(-res.fun, 6)                  # 最大の値: 9
 
 == 文書のマクロ: 開いている文書をブロックで読み書きする
 
-文書のマクロは、文書のコピーではなく、開いている文書そのものを直します。`officework.writer` で文書に接続し、ブロック(段落・見出し・箇条書きの1項目・表)の単位で読み書きします。
+文書のマクロは、文書のコピーではなく、開いている文書そのものを直します。`officework.app.doc` で文書に接続し、ブロック(段落・見出し・箇条書きの1項目・表)の単位で読み書きします。
 直すのは、指定したブロックだけです。docx や odt のほかの部分(書式・図・記入欄・変更履歴)は、そのままです。変更履歴を記録しているときは、利用者が入力したときと同じように、マクロによる変更も記録されます。
 1回の実行で行った変更は、Ctrl+Z の1回で元に戻せます。実行は 60 秒で止まります。
 
 [source,python]
 ----
-from officework import writer
+from officework.app import doc
 
 def main():
-    d = writer.Doc.attach()                  # マクロを実行した文書
+    d = doc.Doc.attach()                  # マクロを実行した文書
     i = d.find_blocks("受注は3件")[0][0]     # [(ブロックの番号, 前後の文字), ...]
     d.replace_blocks(i, i, "受注は4件。")
     d.insert_blocks(d.block_count, "|===\n|品目|数\n|外壁|3\n|===\n")
@@ -241,7 +243,7 @@ def main():
     print("終わりました")
 ----
 
-ブロックの書き方は、アプリを起動せずにファイルを直す `officework.doc` と同じです。`officework.doc` で書いたマクロは、`doc.Document("a.docx")` を `writer.Doc.attach()` に、`d.save("a.docx")` を `d.save()` に変えると、開いている文書で動きます。
+ブロックの書き方は、アプリを起動せずにファイルを直す `officework.doc` と同じです。`officework.doc` で書いたマクロは、`doc.Document("a.docx")` を `doc.Doc.attach()` に、`d.save("a.docx")` を `d.save()` に変えると、開いている文書で動きます。
 ブロックの番号は、読む順に 0 から数えます。表は 1 つのブロックです。ブロックの内容は AsciiDoc で書きます。見出しは `== 見出し`、ブロックの区切りは空行、表は `|===` から `|===` までです。
 
 [cols="1,2"]
@@ -294,7 +296,7 @@ def main():
 
 === マクロを記録する
 
-表示タブの「マクロを記録する」で記録が始まり、同じボタンで止まります(「記録を一時停止する」で、しばらく止められます)。文書に対する操作が、`officework.writer` のブロックの操作として記録されます。入力した文字、直した段落、見出し、リスト、挿入した表、削除した段落、書いた記入欄が対象です。続けて入力した文字は、`replace_blocks` の1行になります。記録は文書のフォルダーの新しいマクロになり、ダイアログが開くので、そのまま動かせます。
+表示タブの「マクロを記録する」で記録が始まり、同じボタンで止まります(「記録を一時停止する」で、しばらく止められます)。文書に対する操作が、`officework.app.doc` のブロックの操作として記録されます。入力した文字、直した段落、見出し、リスト、挿入した表、削除した段落、書いた記入欄が対象です。続けて入力した文字は、`replace_blocks` の1行になります。記録は文書のフォルダーの新しいマクロになり、ダイアログが開くので、そのまま動かせます。
 ブロックで表せない操作は記録しません。ページ・ヘッダー・フッター・図形・注・スタイルの変更は、その旨を書いたコメントの行になります。AsciiDoc で書けない文字の見た目の変更は、記録されません。
 記録の間に動かしたマクロは、記録に入りません。
 

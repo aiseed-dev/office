@@ -1,4 +1,4 @@
-= calc manual
+= Sheet manual (xlsx, ods, adoc)
 
 _日本語版(secondary): link:../ja/calc-manual.adoc[calc-manual.ja.adoc]_
 
@@ -6,7 +6,7 @@ The manual for aiseed office's spreadsheet editor.
 It opens, edits, and saves workbooks (.sheet.adoc), xlsx and ods. It also calculates formulas.
 It opens Excel 97-2003 files (.xls) as well, but never writes them: Save asks for a name and proposes the same name with .xlsx. Until then the title and the tab show the name of the .xls (a template shows its own name the same way).
 
-In aiseed office, an xlsx, an xlsm or an xls opens here for editing. To open them to be looked at only, as the pages they print, write `xlsx_view_only = "1"` in `~/.config/aiseed-office/settings.toml` (the writer manual, "How Word and Excel files open").
+In aiseed office, an xlsx, an xlsm or an xls opens here for editing. To open them to be looked at only, as the pages they print, write `xlsx_view_only = "1"` in `~/.config/aiseed-office/settings.toml` (the Document manual, "How Word and Excel files open").
 
 This manual describes *only what works today*.
 Commands shown grayed out on the ribbon are unimplemented and cannot be pressed (we never make something look usable when it isn't).
@@ -26,7 +26,7 @@ Three promises:
 ./target/release/aiseed-office 帳票.xlsx  # open a file
 ----
 
-When it starts, the Home page is shown. "Document" and "Spreadsheet" open a new document or
+When it starts, the Home page is shown. "Document" and "Sheet" open a new document or
 spreadsheet in a new tab, in the aiseed office format (`.adoc` and `.sheet.adoc`). "Markdown document" opens a new one that is saved as `.md`. "Word document" and
 "Excel workbook" open a new one that is saved as `.docx` and `.xlsx`. The recent files and the files of the remembered folder open from the
 page too. "Open folder" chooses a folder, and the next start shows that folder. When no folder is
@@ -39,6 +39,13 @@ Once a folder is chosen, the files of the folder are listed in the panel at the 
 "Search a folder" in the list at the left, right below "Open folder", opens the large search dialog of File > Search a folder.
 It searches the folder of the panel; when none is chosen it uses the folder opened last, or asks for one.
 Pressing a file name in the results opens the file in a new tab. The Find button of the strip at the left is not used on the Home page.
+
+The list at the left also has these items.
+
+* *Download from Server*: takes one file from a folder on a server and opens it in a new tab (link:commands/File/Download from Server.adoc[Download from Server]).
+* *Recover*: lists the backups of documents and workbooks that ended without being saved. Pressing one opens it in a new tab. The item is not shown when there is no backup (link:commands/File/Recover.adoc[Recover]).
+* *Advanced settings*: the settings of the whole app, such as the language, the colours of the screen, the text size and the name of the author. "Apply" also changes the tabs that are open (link:commands/File/Advanced settings.adoc[Advanced settings]).
+* *About*: the versions of the app and of the engine, and the license (link:commands/File/About.adoc[About]).
 
 A file the app cannot open itself is handed to the program the system has chosen for it when you click it in the files of the folder. This is done only for a PDF, a picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`; not `svg`), a text file (`txt`, `md`, `log`) and a CSV or TSV file (`csv`, `tsv`). The extension is compared without regard to case. Any other file (for example `.sh`, `.desktop`, `.deb`, `.AppImage`, `.exe`, `.py`, `.html`, `.svg`, or a file without an extension) is not opened: the status bar says that the file is not opened, with its extension, and the folder that holds the file is opened instead.
 
@@ -59,7 +66,7 @@ In the xlsx they become one field joined with `;`, as Excel writes it.
 Tab order matches Euro-Office: *File / Home / Insert / Draw / Layout / Formulas / Data / Pivot Table / Table Design / Collaboration / Protection / View / Plugins* (all the original tabs). Where the menus and buttons differ from Euro-Office is collected in link:euro-office-differences.adoc[How this differs from Euro-Office]. *Interface theme* (View tab) darkens the surroundings — *cells stay white* (screen and paper must agree). *Bottom edge*: the status bar — sheet tabs, results/warnings/errors, and when a range is selected its *sum, average, and count* update live (like Excel's status bar).
 Protected sheets get a 🔒 on their tab.
 
-*View tab* (matching the original desktop app): zoom (50–200%; cells and text scale together — paper is unaffected), formula bar on/off, gridlines, headings (row numbers and column letters; hide them for a clean table look), show zeros (hides zero values — *display only; the value stays 0* and formulas still see it). The three belong to each sheet: they are read from the file, saved when changed, and each change is one step of Undo, *Terminal* (a shell pane at the bottom, started in the open workbook's folder; run Python (`from officework import calc as xw`) there; press again to close).
+*View tab* (matching the original desktop app): zoom (50–200%; cells and text scale together — paper is unaffected), formula bar on/off, gridlines, headings (row numbers and column letters; hide them for a clean table look), show zeros (hides zero values — *display only; the value stays 0* and formulas still see it). The three belong to each sheet: they are read from the file, saved when changed, and each change is one step of Undo, *Terminal* (a shell pane at the bottom, started in the open workbook's folder; run Python (`from officework.app import sheet as xw`) there; press again to close).
 Freeze panes, sheet visibility (unhide/hide sheets), and the interface theme also live here.
 
 == Basics
@@ -102,8 +109,8 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |→ |Move right
 |Shift+← |Extend selection left
 |Shift+→ |Extend selection right
-|Ctrl+← |Word left (calc: to the data edge)
-|Ctrl+→ |Word right (calc: to the data edge)
+|Ctrl+← |Word left (Sheet: to the data edge)
+|Ctrl+→ |Word right (Sheet: to the data edge)
 |Ctrl+Shift+← |Extend selection a word left (calc: to the edge)
 |Ctrl+Shift+→ |Extend selection a word right (calc: to the edge)
 |PageUp |Page up
@@ -352,7 +359,7 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 * Draw tab *pen / highlighter / eraser*: press to arm the tool, drag over the grid to draw (pen: thin black; highlighter: wide translucent yellow). The eraser removes *one stroke at a time*. Press the button again or Esc to return to cell operations. Strokes are saved as *ordinary polyline shapes*, so Excel shows them, Ctrl+Z steps back stroke by stroke, and they print (PDF)
 * *Checkbox*: placed on an empty cell it becomes ☑/☐ and *toggles with the space key* (the value is TRUE/FALSE — usable from formulas: `=E4`, `=COUNTIF(E:E,TRUE)`). Any TRUE/FALSE cell displays as ☑/☐. Occupied cells are refused. Excel shows the TRUE/FALSE values
 * *Slicer*: a panel listing the values of the cursor's column as buttons; press one to filter to those rows (≡ multi-select, ✕ clear, Esc close). Like filtering, *display only* — the saved data doesn't change
-* *Equation*: mathematical typesetting (separate from cell formulas — nothing is computed). Type TeX (`\frac{a}{b}`, `\sum_{i=1}^n i^2`) and the typesetter built into calc (typst) renders it as an image. Python is not needed. Matrix and cases columns align. Unreadable input is refused with a message
+* *Equation*: mathematical typesetting (separate from cell formulas — nothing is computed). Type TeX (`\frac{a}{b}`, `\sum_{i=1}^n i^2`) and the typesetter built into the app (typst) renders it as an image. Python is not needed. Matrix and cases columns align. Unreadable input is refused with a message
 * *Hyperlink*: right-click or Insert tab. With several cells selected, the link goes to every one of them (the text to show is for a single cell only). Empty + Enter removes the link from every selected cell. One Undo takes back all of them
 
 == The side panels (View tab)
@@ -376,9 +383,9 @@ The panel has Euro-Office's layout:
 * *Text control*: Wrap text, Shrink to fit
 * *Conditional formatting*: opens the menu of the Home tab
 
-== Drive calc from your own AI (MCP)
+== Drive a sheet from your own AI (MCP)
 
-*The AI you already use* (Claude Code, Claude Desktop — anything that speaks MCP) can use calc as a tool.
+*The AI you already use* (Claude Code, Claude Desktop — anything that speaks MCP) can use the open workbook as a tool.
 
 ----
 pip install "officework[mcp]"
@@ -406,7 +413,7 @@ Document info / read body text / replace body text / list content controls / lis
 If you call a document tool while a spreadsheet is in front, the tools say so.
 
 * *No tool runs arbitrary code.* One "run this Python" tool would let the model do anything, well past what you agreed to
-* There is no tool to open a file — you decide what is open, in calc
+* There is no tool to open a file — you decide what is open, in the app
 * Saving happens only when asked; nothing is overwritten on its own
 
 On this path, *the AI quota is between you and the AI product you chose*; aiseed office just offers spreadsheet tools.
@@ -439,7 +446,7 @@ Think of it as VS Code and Excel merged: the sheet is an .xlsx, the code is a .p
 === Setup
 
 * Python is found as `JO_PYTHON`, the "Python location" setting, the `.venv` of the open folder (once the folder is trusted), the repository's `.venv`, `~/.config/aiseed-office/.venv`, then `python3` (see "Using another Python" in python-manual.adoc)
-* Put the `officework` package *next to the calc executable*, or install it with `pip install officework`. calc adds its own directory to `sys.path` and does `from officework import sheet`, so what has to be there is the `officework/` package directory — not a bare `.so`. To build it from this tree: `maturin build -m pysheet/Cargo.toml --release` and install the wheel
+* Put the `officework` package *next to the app's executable*, or install it with `pip install officework`. The app adds its own directory to `sys.path` and does `from officework import sheet`, so what has to be there is the `officework/` package directory — not a bare `.so`. To build it from this tree: `maturin build -m pysheet/Cargo.toml --release` and install the wheel
 * The place is the document's folder; an unsaved document has none, so save it first:
 ** `officework.funcs` — *functions called from cell formulas* (UDFs)
 ** `officework.plugins` — *macros a person runs by hand*
@@ -489,7 +496,7 @@ Call it from a cell like any other function. *No decorator, no registration*:
 * A 2-D return value *spills* down-right (1-D spills down). If the target area holds someone's data or formulas, it stops with `#SPILL!` — nothing is overwritten. When a result shrinks, the leftover area is cleared
 * Built-in names (SUM and friends) win; a `def` with the same name is skipped
 * Only when the same name exists in two .py files do you qualify it: `=tools.double(A1)`
-* Edit the .py and calc notices, then recomputes
+* Edit the .py and the app notices, then recomputes
 * A cell not yet computed shows `#PY?`. Excel shows `#NAME?` (saved values remain visible until Excel recalculates)
 * The older form `=PY("double", A1)` still works
 * What is in funcs is listed under "Custom functions" in the View > Macros dialog; picking one shows its code on the right, where you can fix it
@@ -509,7 +516,7 @@ The cost and the "my text left the building" worry go away; the drift and the in
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 def paste():
     s = xw.Book.caller().sheets.active
@@ -540,7 +547,7 @@ s["A30"] = "Sample Trading Co., Ltd."   # value only; formatting is left alone
 |What you type |What happens
 
 |`@name` |run the macro of that name from `officework.plugins` (or `officework.ribbon`)
-|`@edit name` |*open that .py for editing inside calc* (creates a starter file if missing)
+|`@edit name` |*open that .py for editing inside the app* (creates a starter file if missing)
 |`@list` (or `@`) |the .py files in funcs and plugins, and the defs inside them
 |`@計算` |compute cell functions by hand (normally automatic, so rarely needed)
 |`@export name` |extract code embedded in an *old* workbook to a .py (never runs it)
@@ -550,7 +557,7 @@ s["A30"] = "Sample Trading Co., Ltd."   # value only; formatting is left alone
 `@name net` is gone.
 Typing it says so. Inside the sandbox a macro has no network (macro-manual.adoc, "The sandbox").
 
-=== Editing a .py inside calc
+=== Editing a .py inside the app
 
 Type `@edit tools` and `tools.py` opens over the sheet (from plugins if it is there, otherwise from funcs).
 If it does not exist yet you get a starter file with one function in it.
@@ -600,9 +607,9 @@ Everything works *through files* (i.e. in a shared folder):
 
 == Files on a server
 
-File > *Download from Server* takes one file from a folder on a server (over SFTP), saves it on this computer and opens it. File > *Upload to Server* saves the open document and sends it back to the place it came from, or to a folder whose address you give. In the project panel (the folder icon of the right panel), *Get from Server* takes several files and folders at once into the folder of the panel, and the right-click item *Upload to Server* sends a file or a folder.
+File > *Download from Server* takes one file from a folder on a server (over SFTP), saves it on this computer and opens it. File > *Upload to Server* saves the open document and sends it back to the place it came from, or to a folder whose address you give. In the folder panel (the folder icon of the right panel), *Get from Server* takes several files and folders at once into the folder of the panel, and the right-click item *Upload to Server* sends a file or a folder.
 
-Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download from Server.adoc[Download from Server], link:commands/File/Upload to Server.adoc[Upload to Server] and link:commands/Right panel/Project panel.adoc[Project panel].
+Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download from Server.adoc[Download from Server], link:commands/File/Upload to Server.adoc[Upload to Server] and link:commands/Right panel/Folder panel.adoc[Folder panel].
 
 == Searching a folder
 
@@ -691,7 +698,7 @@ The same note appears when only part of a format change could be written — a m
 ----
 ribbon = {"label": "Month end", "icon": "py-run", "tab": "Plugins"}
 
-from officework import calc as xw
+from officework.app import sheet as xw
 s = xw.Book.attach().sheets.active
 s["A1"].value = "closed"
 ----
@@ -725,7 +732,7 @@ They are there to be read, not to be used as a template.
 
 === Only .py files in the folder can be launched
 
-*Macros launched from calc must be declared in the document's folder or by an installed package.*
+*Macros launched from the app must be declared in the document's folder or by an installed package.*
 There used to be a "From a file" button, and pressing Enter on an empty Data > Python prompt did the same thing.
 Both are closed.
 

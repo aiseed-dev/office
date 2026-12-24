@@ -50,6 +50,28 @@ pub enum Act {
     ToggleFiles,
     /// "Search a folder" of the left list: opens the large search dialog
     SearchFolder,
+    /// "Download from Server" of the left list: opens the dialog of the File page's item
+    Download,
+    /// The copies of documents and workbooks that ended without being saved
+    ShowRecover,
+    /// The `i`-th copy of that list
+    Recover(usize),
+    /// The advanced settings of the app
+    ShowSettings,
+    /// The version, the license and the components
+    ShowAbout,
+}
+
+/// What the right side of the page shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    /// The New tiles and the recent files
+    #[default]
+    Home,
+    Templates,
+    Recover,
+    Settings,
+    About,
 }
 
 /// What the page shows.
@@ -64,8 +86,13 @@ pub struct Data<'a> {
     pub rest: usize,
     /// Whether the files panel at the right is open
     pub files_open: bool,
-    /// The templates to show when the Templates view is chosen (`None`: the Home view)
-    pub templates: Option<&'a [PathBuf]>,
+    /// What the right side shows
+    pub view: View,
+    /// The templates of the Templates view
+    pub templates: &'a [PathBuf],
+    /// The copies that can be opened again: the name of the original and the copy. The left
+    /// list has "Recover" only when there are some
+    pub recover: &'a [(String, PathBuf)],
 }
 
 /// Width of the left list and of one tile (px at 100%; the sizes of Euro-Office's start page).
@@ -274,6 +301,8 @@ pub fn page<V: 'static>(
     c: &Chrome,
     s: f32,
     data: &Data,
+    // The right side of the Settings and About views, which the caller makes
+    body: Option<gpui::AnyElement>,
     cx: &mut Context<V>,
     on: impl Fn(&mut V, Act, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
@@ -287,13 +316,13 @@ pub fn page<V: 'static>(
         .pt(px(s * 8.0))
         .bg(c.tab_bar)
         .child(pressed(
-            side_item(c, s, "home-side-home", data.templates.is_none(), tab_icon(TabIcon::Home, s * 18.0, c.text, c.text), crate::t!("home_home").into()),
+            side_item(c, s, "home-side-home", data.view == View::Home, tab_icon(TabIcon::Home, s * 18.0, c.text, c.text), crate::t!("home_home").into()),
             Act::ShowHome,
             cx,
             &on,
         ))
         .child(pressed(
-            side_item(c, s, "home-side-templates", data.templates.is_some(), svg_icon("home-templates", s * 18.0, c.text), crate::t!("home_templates").into()),
+            side_item(c, s, "home-side-templates", data.view == View::Templates, svg_icon("home-templates", s * 18.0, c.text), crate::t!("home_templates").into()),
             Act::ShowTemplates,
             cx,
             &on,
@@ -315,7 +344,38 @@ pub fn page<V: 'static>(
             Act::SearchFolder,
             cx,
             &on,
-        ));
+        ))
+        .child(pressed(
+            side_item(c, s, "home-side-download", false, svg_icon("home-download", s * 18.0, c.text), crate::t!("download_from_server").into()),
+            Act::Download,
+            cx,
+            &on,
+        ))
+        .children((!data.recover.is_empty() || data.view == View::Recover).then(|| {
+            pressed(
+                side_item(c, s, "home-side-recover", data.view == View::Recover, svg_icon("recover", s * 18.0, c.text), crate::t!("recover").into()),
+                Act::ShowRecover,
+                cx,
+                &on,
+            )
+        }))
+        // What is about the app and not about files, at the bottom
+        .child(div().flex_1())
+        .child(pressed(
+            side_item(c, s, "home-side-settings", data.view == View::Settings, svg_icon("fm-opts", s * 18.0, c.text), crate::t!("advanced_settings").into()),
+            Act::ShowSettings,
+            cx,
+            &on,
+        ))
+        .child(
+            pressed(
+                side_item(c, s, "home-side-about", data.view == View::About, svg_icon("fm-info", s * 18.0, c.text), crate::t!("about").into()),
+                Act::ShowAbout,
+                cx,
+                &on,
+            )
+            .mb(px(s * 8.0)),
+        );
 
     let tiles = div()
         .flex()
@@ -341,7 +401,8 @@ pub fn page<V: 'static>(
         .flex()
         .flex_col();
 
-    if let Some(list) = data.templates {
+    if data.view == View::Templates {
+        let list = data.templates;
         // The Templates view: a blank document first, then the templates, as tiles
         let on2 = on.clone();
         let tiles = template_tiles(c, s, list, false, "home-tpl", cx, move |v: &mut V, pick, cx| match pick {
@@ -353,6 +414,19 @@ pub fn page<V: 'static>(
             .child(tiles);
         if list.is_empty() {
             main = main.child(div().mt(px(s * 16.0)).text_size(px(s * 12.0)).text_color(c.text3).child(crate::t!("no_templates")));
+        }
+    } else if data.view == View::Recover {
+        main = main
+            .child(div().mb(px(s * 12.0)).text_size(px(s * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(crate::t!("recover")))
+            .child(div().mb(px(s * 12.0)).text_size(px(s * 12.0)).text_color(c.text2).child(crate::t!("home_recover_note")));
+        for (i, (name, copy)) in data.recover.iter().enumerate() {
+            // The name of the original, and the kind of the copy (a workbook's copy is an xlsx)
+            let p = Path::new(name);
+            let icon = if copy.extension().is_some_and(|e| e == "xlsx") { TabIcon::Sheet } else { TabIcon::Doc };
+            let shown = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.clone());
+            let place = p.parent().map(|d| d.display().to_string()).filter(|d| !d.is_empty());
+            let row = file_row(c, s, SharedString::from(format!("home-recover-{i}")), icon, shown, place);
+            main = main.child(pressed(row, Act::Recover(i), cx, &on));
         }
     } else {
         main = main
@@ -371,8 +445,8 @@ pub fn page<V: 'static>(
     }
 
     // Our own part: the button that chooses a folder, until one is chosen
-    match data.folder.filter(|_| data.templates.is_none()) {
-        None if data.templates.is_some() => {}
+    match data.folder {
+        _ if data.view != View::Home => {}
         None => {
             main = main
                 .child(div().h(px(s * 24.0)))
@@ -474,7 +548,10 @@ pub fn page<V: 'static>(
         .flex_row()
         .children(with_strips.then_some(strip_l))
         .child(side)
-        .child(main)
+        .child(match body {
+            Some(b) => div().flex_1().min_w(px(0.0)).h_full().flex().flex_col().child(b).into_any_element(),
+            None => main.into_any_element(),
+        })
         .children(panel)
         .children(with_strips.then_some(strip_r))
 }

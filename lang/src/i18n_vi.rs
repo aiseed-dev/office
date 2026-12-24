@@ -1534,7 +1534,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("edit", "Sửa"),
     ("cannot_open_text_not", "Không mở được: văn bản không phải UTF-8"),
     ("formulas_kept_appearance_not", " (giữ nguyên công thức; hình thức không được lưu)"),
-    ("files_what_folder", "Bảng dự án"),
+    ("files_what_folder", "Bảng thư mục"),
     ("no_folder_open_file", "Chưa mở thư mục nào (Tệp > Mở)"),
     ("folder_empty", "(thư mục trống)"),
     ("document_2", "Tài liệu {}"),
@@ -3431,4 +3431,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_other", "Phần của tệp"),
     ("sjis_ask_utf8", "Shift_JIS không có các ký tự này: {}\nLưu bằng UTF-8?"),
     ("sjis_missing", "Shift_JIS không có các ký tự này: {}"),
+    ("home_recover_note", "Bản sao lưu của các tài liệu và sổ làm việc đã đóng mà chưa lưu. Chọn một bản để mở."),
 ];

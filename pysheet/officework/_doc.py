@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""officework.doc — docx のエンジン(Rust)+ python-docx 互換層。
+"""officework.doc reads and writes docx files (also odt, .adoc and .md), without an app.
+
+It is an engine in Rust with a layer of python-docx's names over it.
 
 `officework.sheet` と同じ論法で docx を扱う。**原本を正として、変えた所だけ
 書き戻す** ので、様式・ヘッダー・図形・変更履歴が壊れない。

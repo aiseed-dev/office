@@ -472,7 +472,7 @@ package" in link:python-manual.adoc[the Python manual].
 
 |Settings. Applies where the cursor is |設定。カーソルのある場所に掛かります | |— |— |—
 |Styles. Edits the format |スタイル。書式を直します |✅ |p.style |p.style |—
-|Project panel |プロジェクトパネル | |— |— |—
+|Folder panel |フォルダーパネル | |— |— |—
 |===
 
 == Status bar

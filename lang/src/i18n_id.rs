@@ -1534,7 +1534,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("edit", "Ubah"),
     ("cannot_open_text_not", "Tidak dapat membuka: teks bukan UTF-8"),
     ("formulas_kept_appearance_not", " (rumus dipertahankan; tampilan tidak disimpan)"),
-    ("files_what_folder", "Panel proyek"),
+    ("files_what_folder", "Panel Folder"),
     ("no_folder_open_file", "Tidak ada folder yang terbuka (Berkas > Buka)"),
     ("folder_empty", "(folder kosong)"),
     ("document_2", "Dokumen {}"),
@@ -3431,4 +3431,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_other", "Bagian file"),
     ("sjis_ask_utf8", "Karakter ini tidak ada di Shift_JIS: {}\nSimpan dalam UTF-8?"),
     ("sjis_missing", "Karakter ini tidak ada di Shift_JIS: {}"),
+    ("home_recover_note", "Cadangan dokumen dan buku kerja yang berakhir tanpa disimpan. Pilih salah satu untuk membukanya."),
 ];

@@ -15,8 +15,8 @@ Click the same button again, or press Esc, to go back to the normal operation.
 |===
 |Screen |Where the line goes
 
-|calc |It lies lightly over the cells.
-|writer |It goes lightly under the text.
+|Sheet |It lies lightly over the cells.
+|Document |It goes lightly under the text.
 |===
 
 How it is saved and how to undo it are the same as for link:Pen.adoc[Pen].

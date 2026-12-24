@@ -1,18 +1,18 @@
 = Upload to Server
 
-It is in the File page, right below "Download from Server". The project panel has an item for files and folders; see link:../Right panel/Project panel.adoc[Project panel].
+It is in the File page, right below "Download from Server". The folder panel has an item for files and folders; see link:../Right panel/Folder panel.adoc[Folder panel].
 
 *State: Implemented* — You can use it now.
 
 == What it does
 
-It saves the document that is open now, then sends that file to a server. Saving never sends anything: it writes only the file on this computer. The file goes to the server only when you press this item (or the item of the project panel). You can edit and save without a network.
+It saves the document that is open now, then sends that file to a server. Saving never sends anything: it writes only the file on this computer. The file goes to the server only when you press this item (or the item of the folder panel). You can edit and save without a network.
 
 The connection is made by the `sftp` command of OpenSSH, with the settings you use for `ssh`, as in link:Download from Server.adoc[Download from Server]. *The app does not ask for a password or a key, does not hold one and does not store one.*
 
 == Where it goes
 
-* A file that was downloaded with link:Download from Server.adoc[Download from Server] (or the project panel) goes back to the place it came from. Nothing is asked.
+* A file that was downloaded with link:Download from Server.adoc[Download from Server] (or the folder panel) goes back to the place it came from. Nothing is asked.
 * Any other file asks for the address of a folder on the server (see below). The file goes into that folder under its own name.
 
 A document that has no name yet cannot be sent. The status bar says "Save the document first (File > Save As), so that it has a name. Then upload it."

@@ -757,7 +757,7 @@ if openpyxl is not None:
 
 # ================================================== xlwings の口(参照の算術)
 # 橋は動いているアプリが要るので、ソケットに出ない算術だけを定義値と照合する
-from officework import calc as xw
+from officework.app import sheet as xw
 
 r = xw.Range("B2:D5")
 check(r.address == "$B$2:$D$5", f"address: {r.address}")

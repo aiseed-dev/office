@@ -1,5 +1,14 @@
 # -*- coding: utf-8 -*-
-"""アプリ(aiseed office)を起こす口。
+"""aiseed office, the app: starting it, and working on what is open in it.
+
+* ``officework.app.sheet``: the open workbook (Book, Range... in the shape of xlwings)
+* ``officework.app.doc``: the open document, by blocks
+
+They need the running app. To read and write a file without it, use
+``officework.sheet`` (xlsx, ods, .sheet.adoc) and ``officework.doc`` (docx, odt,
+.adoc, .md). This module itself is the command ``aiseed-office``.
+
+アプリ(aiseed office)を起こすコマンド。
 
     aiseed-office                   窓を開く
     aiseed-office 台帳.xlsx         そのファイルを開く
@@ -8,9 +17,8 @@
     aiseed-office --help            何ができるかを見る
 
 表も文書も同じ窓のタブで開くので、コマンドは 1 本です。
-calc と writer の単体は開発と試験の道具として残ります。
 
-**実行ファイルはこの wheel に入っていません。** この口は、機械に入っている
+**実行ファイルはこの wheel に入っていません。** このコマンドは、機械に入っている
 aiseed office を探して起こすだけです。入っていなければ、入れ方を言って
 終わります。
 
@@ -45,7 +53,7 @@ def _exe(app=APP):
     なります。
     """
     name = app + (".exe" if sys.platform == "win32" else "")
-    here = os.path.dirname(os.path.abspath(__file__))
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # officework/
     # (1) 名指し(別の場所に入れた場合・開発中)
     env = os.environ.get("OFFICEWORK_" + app.upper().replace("-", "_"))
     if env and os.path.exists(env):
@@ -312,7 +320,7 @@ def _help():
     print("  aiseed-office --install-desktop    アプリの一覧に出す(Linux)")
     print()
     print("Python から使う(こちらが主):")
-    print("    from officework import calc as xw")
+    print("    from officework.app import sheet as xw")
     print("    wb = xw.Book()          # aiseed office が起ち上がる")
     print('    wb.sheets[0]["A1"].value = "こんにちは"')
     print()
@@ -322,6 +330,3 @@ def _help():
     print("  aiseed-office: {}".format(_exe() or "見つかりません"))
     return 0
 
-
-if __name__ == "__main__":
-    sys.exit(main())

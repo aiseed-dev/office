@@ -374,7 +374,7 @@ class _EmbeddedDoc(ft.LayoutControl):
         super().before_update()
         self.src = _absolute(self.src)
 
-    # -- the blocks (the names and the answers of officework.writer) ----------
+    # -- the blocks (the names and the answers of officework.app.doc) ----------
 
     async def _rpc(self, cmd: str, **kw) -> dict:
         req = {"cmd": cmd}

@@ -1,4 +1,4 @@
-"""The phonetic guide (furigana) of cells, for ``officework.sheet`` and ``officework.calc``.
+"""The phonetic guide (furigana) of cells, for ``officework.sheet`` and ``officework.app.sheet``.
 
     c = ws["A1"]                       # officework.sheet (openpyxl's shape)
     c.set_phonetic(show=True)          # the reading of the dictionary, shown
@@ -6,7 +6,7 @@
     c.phonetic.character_type = "hiragana"
     c.phonetic.font.size = 8
 
-    r = xw.Range("A1:A3")              # officework.calc (xlwings' shape)
+    r = xw.Range("A1:A3")              # officework.app.sheet (xlwings' shape)
     r.phonetic.visible = False
 
 The names follow Excel's VBA: ``Range.Phonetic`` (``Text``, ``Visible``, ``CharacterType``,

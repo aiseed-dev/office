@@ -10897,12 +10897,12 @@ mod binder_macro_tests {
         [project.entry-points.\"officework.ribbon\"]\n\"請求書を作る\" = \"macros.帳票:請求書\"\n\n\
         [project.entry-points.\"officework.funcs\"]\n\"倍\" = \"macros.計算:倍\"\n";
 
-    const WRITE_PY: &str = "import os\nfrom officework import calc as xw\nfrom macros.補助 import 文言\n\n\
+    const WRITE_PY: &str = "import os\nfrom officework.app import sheet as xw\nfrom macros.補助 import 文言\n\n\
         def main():\n    s = xw.Book.attach().sheets.active\n    s[\"A1\"].value = 文言()\n    \
         open(os.path.join(os.environ[\"OFFICEWORK_BINDER\"], \"出力.txt\"), \"w\", encoding=\"utf-8\").write(\"ok\")\n";
 
     const RIBBON_PY: &str = "リボン = {\"ラベル\": \"請求書\", \"アイコン\": \"py-run\"}\n\
-        from officework import calc as xw\n\n\
+        from officework.app import sheet as xw\n\n\
         def 請求書():\n    xw.Book.attach().sheets.active[\"B2\"].value = \"請求書を作りました\"\n";
 
     fn files() -> Vec<(&'static str, &'static str)> {
@@ -11073,7 +11073,7 @@ mod binder_macro_tests {
                 let d = this.macro_dlg.as_mut().unwrap();
                 d.add(ui::macrodlg::Kind::Macro).unwrap();
                 // The code is typed into the dialog, not written to the file yet
-                let code = "from officework import calc as xw\n\n\ndef main():\n    s = xw.Book.attach().sheets.active\n    s[\"C3\"].value = 42\n    print(\"wrote C3\")\n";
+                let code = "from officework.app import sheet as xw\n\n\ndef main():\n    s = xw.Book.attach().sheets.active\n    s[\"C3\"].value = 42\n    print(\"wrote C3\")\n";
                 let i = d.sel.unwrap();
                 d.items[i].edit.ed = Editor::new(code);
                 // Run: saved first, then the entry comes back
@@ -11191,7 +11191,7 @@ mod binder_macro_tests {
         let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let toml = "[project]\nname = \"t\"\nversion = \"0.1.0\"\n\n\
             [project.entry-points.\"officework.plugins\"]\n\"拒否\" = \"macros.拒否:main\"\n";
-        let code = "import officework\nfrom officework import calc as xw\n\n\ndef main():\n    \
+        let code = "import officework\nfrom officework.app import sheet as xw\n\n\ndef main():\n    \
             xw.Book.attach().sheets.active[\"A1\"].value = 7\n    \
             for cmd in (\"open\", \"press\", \"option\"):\n        \
             try:\n            officework.call(\"officework\", cmd, path=\"/etc/hostname\", id=\"x\")\n            \

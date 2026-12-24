@@ -417,6 +417,54 @@ impl Calc {
     }
 }
 
+/// The rows of the advanced settings about reading xlsx files: the Excel that made them (column
+/// widths), the date system, and the time zone. They are settings of the app and take effect from
+/// the next xlsx that is opened. The home page shows them too.
+pub fn xlsx_option_rows() -> Vec<ui::filemenu::OptRow> {
+    use ui::filemenu::OptRow;
+    vec![
+        OptRow::one(ui::t!("xlsx_open_made_by"), "set-xlsx-platform",
+                    match crate::io::xlsx_read_options().platform {
+                        book::Platform::Mac => "Mac",
+                        book::Platform::Windows => "Windows",
+                    }),
+        OptRow::one(ui::t!("xlsx_open_dates"), "set-xlsx-dates",
+                    match crate::io::xlsx_read_options().date1904 {
+                        None => ui::t!("as_in_file").to_string(),
+                        Some(false) => "1900".to_string(),
+                        Some(true) => "1904".to_string(),
+                    }),
+        OptRow::one(ui::t!("time_zone_when_opening"), "set-time-zone",
+                    crate::io::xlsx_read_options().time_zone
+                        .unwrap_or_else(|| ui::tf!("this_computer_zone", book::tz::machine_zone()).to_string())),
+    ]
+}
+
+/// A press on one of [`xlsx_option_rows`]: moves the setting to its next choice and returns what
+/// to say. `None` for another id, and for the time zone, which is typed.
+pub fn xlsx_option_click(id: &str) -> Option<String> {
+    match id {
+        "set-xlsx-platform" => {
+            let next = match crate::io::xlsx_read_options().platform {
+                book::Platform::Windows => "mac",
+                book::Platform::Mac => "windows",
+            };
+            ui::settings::set("xlsx_platform", next);
+            Some(ui::tf!("used_next_xlsx_open", if next == "mac" { "Mac" } else { "Windows" }).to_string())
+        }
+        "set-xlsx-dates" => {
+            let (next, shown) = match crate::io::xlsx_read_options().date1904 {
+                None => ("1900", "1900".to_string()),
+                Some(false) => ("1904", "1904".to_string()),
+                Some(true) => ("file", ui::t!("as_in_file").to_string()),
+            };
+            ui::settings::set("xlsx_dates", next);
+            Some(ui::tf!("used_next_xlsx_open", shown).to_string())
+        }
+        _ => None,
+    }
+}
+
 impl Calc {
     /// **詳細設定に並べる行**(統合の段8。2026-09-04)。
     ///
@@ -459,23 +507,6 @@ impl Calc {
                         ui::language_label(&lang).to_string()),
             // **参照形式は表だけ**(A1 / R1C1)
             OptRow::check(ui::t!("fm_r1c1"), "set-refstyle", self.book.r1c1),
-            // How xlsx files are read (decided 2026-09-23/24): the Excel that
-            // made them (column widths), the date system, and the time zone.
-            // They take effect from the next xlsx that is opened
-            OptRow::one(ui::t!("xlsx_open_made_by"), "set-xlsx-platform",
-                        match crate::io::xlsx_read_options().platform {
-                            book::Platform::Mac => "Mac",
-                            book::Platform::Windows => "Windows",
-                        }),
-            OptRow::one(ui::t!("xlsx_open_dates"), "set-xlsx-dates",
-                        match crate::io::xlsx_read_options().date1904 {
-                            None => ui::t!("as_in_file").to_string(),
-                            Some(false) => "1900".to_string(),
-                            Some(true) => "1904".to_string(),
-                        }),
-            OptRow::one(ui::t!("time_zone_when_opening"), "set-time-zone",
-                        crate::io::xlsx_read_options().time_zone
-                            .unwrap_or_else(|| ui::tf!("this_computer_zone", book::tz::machine_zone()).to_string())),
             OptRow::head(ui::t!("fm_sec_other")),
             // **使う Python は人が選べます**(2026-09-04 発注者「自由に環境が
             // 選択できるのがいい」)。同梱はやめたので、機械にある物か、
@@ -488,6 +519,8 @@ impl Calc {
             // The reading dictionary for furigana; Mac and Windows get it from a file
             ui::filemenu::yomi_row(),
         ];
+        let at = rows.iter().position(|r| r.label == ui::t!("fm_sec_other")).unwrap_or(rows.len());
+        rows.splice(at..at, xlsx_option_rows());
         rows.extend(ui::env_rows(&lock_identity()).into_iter().map(|(k, v)| OptRow::view(k, v)));
         // **見つかった Python を、その行のすぐ下に並べます**(押している間だけ)。
         //
@@ -599,25 +632,10 @@ impl Calc {
                 self.prompt = Some(("user-name", Editor::new(&cur)));
             }
             "set-iter" => self.run_cmd("calc-iter", cx),
-            // Each press moves to the next choice; the value is kept in
-            // settings.toml and used from the next xlsx that is opened
-            "set-xlsx-platform" => {
-                let next = match crate::io::xlsx_read_options().platform {
-                    book::Platform::Windows => "mac",
-                    book::Platform::Mac => "windows",
-                };
-                ui::settings::set("xlsx_platform", next);
-                self.status = ui::tf!("used_next_xlsx_open",
-                                      if next == "mac" { "Mac" } else { "Windows" }).into();
-            }
-            "set-xlsx-dates" => {
-                let (next, shown) = match crate::io::xlsx_read_options().date1904 {
-                    None => ("1900", "1900".to_string()),
-                    Some(false) => ("1904", "1904".to_string()),
-                    Some(true) => ("file", ui::t!("as_in_file").to_string()),
-                };
-                ui::settings::set("xlsx_dates", next);
-                self.status = ui::tf!("used_next_xlsx_open", shown).into();
+            "set-xlsx-platform" | "set-xlsx-dates" => {
+                if let Some(said) = xlsx_option_click(id) {
+                    self.status = said.into();
+                }
             }
             "set-time-zone" => {
                 // Go back to the sheet first: in the combined app the file page

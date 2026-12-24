@@ -9,7 +9,7 @@ reason.
 The order of the tasks follows Excel's official help, so you can look
 something up in the order you already know. No prose is copied from it.
 
-Detailed operations live in the link:calc-manual.adoc[calc manual] and
+Detailed operations live in the link:calc-manual.adoc[Sheet manual] and
 the link:python-manual.adoc[Python manual]. This booklet links to them
 rather than repeating them.
 
@@ -27,7 +27,7 @@ There are thirteen: File, Home, Insert, Draw, Layout, Formula, Data, Pivot Table
 The ribbon is a single row of icons. Hover over one and its name appears in the status bar below.
 As a rule, we don't place buttons that do nothing when pressed.
 The few gray buttons only mark where something will go (see the Protection section).
-For details see "The screen" and "Basics" in the link:calc-manual.adoc[calc manual].
+For details see "The screen" and "Basics" in the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -84,7 +84,7 @@ There are two differences.
 Borders are not Excel's stamped presets: you choose the place to draw and the pen separately.
 "Format Cells" is not a six-tab dialog but a panel you can leave open while you work.
 
-For details see the link:calc-manual.adoc[calc manual].
+For details see the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -115,7 +115,7 @@ Here, state lives in cells.
 A list is a range on a sheet, a control is the cell itself (checkboxes), and writing to several sheets means naming them explicitly under Data > Python.
 We don't guess. We also don't build a way to silently rewrite a sheet you can't see.
 
-For details see the link:calc-manual.adoc[calc manual].
+For details see the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -140,7 +140,7 @@ For details see the link:calc-manual.adoc[calc manual].
 |Form-control checkboxes and their "cell link" |Different |We don't make controls that float above cells; the cell itself is the control (a bool value). There is no separate "cell link" step tying a control to a cell — the cell is the value
 |Step a number with a spin button or scroll bar |Not yet |There are no stepper controls. Type the number into the cell, or use data validation's whole-number/decimal range to hold it between bounds — that's the way today
 |List boxes and combo boxes for picking from a list |Different |Not a floating control: data validation's dropdown list does the same job. Allow = List, either typed inline or as a range reference, and pick from the ▾ at the cell's lower right. The chosen value lands in that cell, so no "cell link" is needed
-|Option buttons (radio) and group boxes for an exclusive choice |Not yet |There are no radio buttons or group boxes (writer's form fields have them; calc doesn't). An exclusive choice is done with a data-validation dropdown for now
+|Option buttons (radio) and group boxes for an exclusive choice |Not yet |There are no radio buttons or group boxes (the form fields of a document have them; a sheet does not). An exclusive choice is done with a data-validation dropdown for now
 |Open a workbook with form controls, see them, and keep them after saving |Not yet |Legacy form controls (VML) and control references are not read and don't appear on screen. On save we rebuild the sheet body and vmlDrawing, so the original's control references aren't carried over and are lost. Shapes and pictures are carried over; controls are outside that
 |ActiveX controls (command buttons, text boxes, etc.) |By design |ActiveX is inseparable from VBA events, and the first principle of this house is to never let "opening is running" into a workbook. If you need something that acts when pressed, put Python in plugins and call it explicitly yourself
 |Select several sheets at once (Ctrl+click for a group) |Not yet |The selection is always a single sheet. Clicking a tab merely switches to it; modifier keys are ignored. The very concept of a grouped selection doesn't exist
@@ -163,7 +163,7 @@ We don't guess how to read what you typed.
 Nothing turns into a date on its own, but by the same token neither a leading `'` nor a text number format changes how input is read.
 So work that needs a number kept exactly as text is something we are bad at for now.
 
-For number formats, see "Formatting" in the link:calc-manual.adoc[calc manual].
+For number formats, see "Formatting" in the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -192,7 +192,7 @@ Ctrl+F opens it for find only. Ctrl+H and Home > Replace open it with replace.
 The search button in the left rail and the magnifier at the right end of the tab row open it too.
 As you type, it counts the matches and shows the count with previous and next arrows.
 A results list (sheet, cell, value, formula) is shown; click a row to go to that cell.
-For details see the link:calc-manual.adoc[calc manual].
+For details see the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -236,7 +236,7 @@ An import always brings in the values as of that moment, and no query definition
 |Combine from Folder |Different |Write it with polars in a plugins procedure (no sample is shipped — the assumption is that you or an AI writes it)
 |Importing tables from PDF |Different |"Text to data" on the Data tab accepts a .pdf too. If the table has ruling lines, it is cut along them; if not, the columns are inferred from the positions of the text. The panel shows which of the two was used, and when the columns were inferred it adds "Check that the columns line up". If there are several tables, you can choose one. A table pasted in as a picture can't be read. Reading needs pdfplumber (if it is missing, you are told how to install it)
 |Importing XML |Not yet |The wizard handles CSV and text only. If you need it now, use a plugins procedure
-|From Jupyter, or existing pandas/xlwings work |Same |Change one line: `from officework import calc as xw`. The only channel is a socket inside this machine (no TCP port is opened)
+|From Jupyter, or existing pandas/xlwings work |Same |Change one line: `from officework.app import sheet as xw`. The only channel is a socket inside this machine (no TCP port is opened)
 |Copilot connectors |By design |AI and data ingestion are not bundled together — there is no cloud-indexing mechanism here at all
 |===
 
@@ -265,7 +265,7 @@ If you need stock prices or geography, fetch them from an API in a plugins proce
 
 You write them the same way — start with `=`, and arithmetic, comparisons, ranges and the way `$` behaves are all as in Excel.
 An unknown function name becomes #NAME?, and *it is never quietly computed as 0*.
-See "Formulas and functions" in link:calc-manual.adoc[the calc manual].
+See "Formulas and functions" in link:calc-manual.adoc[the Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -321,7 +321,7 @@ The same list, by category, is also in "Insert Function" on the Formulas tab (la
 
 The bones of the workflow are Excel's: fields, filtering, grouping, refresh.
 The aggregation underneath is done by polars.
-See "PivotTables" in link:calc-manual.adoc[the calc manual].
+See "PivotTables" in link:calc-manual.adoc[the Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -373,7 +373,7 @@ The bones are Excel's — group, hide and show detail, subtotal.
 What differs is the screen: there is no outline margin down the left edge (no level bars, no numbered level buttons).
 Instead a +/− disc appears on the *row heading* immediately after the group.
 Depth and collapsed state round-trip through xlsx, so a collapsed outline reaches the next person still collapsed.
-See "Data" in the link:calc-manual.adoc[calc manual].
+See "Data" in the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -496,7 +496,7 @@ Charts need a Python with matplotlib; the installers do not bundle it.
 Links are attached through a single panel — a URL, then a second panel for the display text — rather than Excel's large dialog.
 One default is deliberately reversed: *Ctrl+click opens the link*, and a plain click merely selects the cell, tipping things toward never jumping somewhere by accident.
 Nor does a URL you type turn itself into a link.
-See the link:calc-manual.adoc[calc manual].
+See the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -564,7 +564,7 @@ There is no What-If Analysis roll-up menu. *Goal Seek* sits directly on the Data
 == Co-authoring
 
 Excel's answer is the cloud. *officework's answer is a shared folder* — whoever can see the folder is your collaborator, and the data never leaves your own network.
-See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manual].
+See "Shared folders and exclusive locks" in the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -578,7 +578,7 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 |@mentions |By design |Notifications presuppose a server. Say what you need to say in the chat (the handover log), signed with your name
 |Chat |Different |Not a live feed — a message left through a file, in the handover log that sits beside the workbook (name.xlsx.chat.txt)
 |Version history |Different |Every overwrite-save keeps a copy in .jo-history, nine generations deep. Restoring is your own save — nothing is written back silently
-|Track Changes (the review record) |Different |Co-authoring > Track Changes turns recording on and off. Rather than picking up operations one at a time, it records *the difference from the moment recording started*, written down when you stop (the same shape as in writer). Who, when, which cell, from what to what. Press it again and the list appears; pick an entry and it jumps to that place. *It is not an undo feature* — for that, Ctrl+Z or the version history. The record goes into a part of the xlsx that is ours alone, and *Excel does not read it*
+|Track Changes (the review record) |Different |Co-authoring > Track Changes turns recording on and off. Rather than picking up operations one at a time, it records *the difference from the moment recording started*, written down when you stop (the same shape as in a document). Who, when, which cell, from what to what. Press it again and the list appears; pick an entry and it jumps to that place. *It is not an undo feature* — for that, Ctrl+Z or the version history. The record goes into a part of the xlsx that is ours alone, and *Excel does not read it*
 |AutoSave |By design |It presupposes saving to the cloud. Ctrl+S is the basic move; unsaved changes show on the status bar, and you are asked on exit
 |Sheet View (a filtered view just for you) |Not yet |Since there is no simultaneous editing, the collision it solves rarely comes up in the first place
 |Handing it over read-only |Different |Make the sheet read-only from the Protect tab (round-trips as sheetProtection). We do not build view-only live sharing
@@ -613,14 +613,14 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 
 aiseed office has no built-in AI.
 An AI outside the app (such as Claude Code or Claude Desktop) can work on the files through Python (`officework`) and MCP.
-For details see "Drive calc from your own AI (MCP)" in the link:calc-manual.adoc[calc manual].
+For details see "Drive a sheet from your own AI (MCP)" in the link:calc-manual.adoc[Sheet manual].
 
 == Printing and page layout
 
 *Printing means PDF* (screen = paper).
 File > Print sends the page exactly as laid out to a printer of the operating system (Linux and macOS), or turns it into a PDF (Save as PDF in the Printer list; the only choice on Windows).
 Whatever settings took effect are reported in the status bar.
-See "Print and PDF" in the link:calc-manual.adoc[calc manual].
+See "Print and PDF" in the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -647,23 +647,23 @@ See "Print and PDF" in the link:calc-manual.adoc[calc manual].
 Three jobs come before handing a workbook to someone else.
 They are looking for mistakes, flushing out what's hidden, and passing the next person a template.
 
-Proofing doesn't exist in calc yet. In writer it is the "Spell" button along the bottom of the window.
+Proofing doesn't exist in a sheet yet. In a document it is the "Spell" button along the bottom of the window.
 There is no one-shot document inspector either.
 The places to look are split across the File tab's info panel, the View tab, and the comments on individual cells.
 
 A template is an .xltx or .ots file. Opening one starts a new unnamed workbook, so the template itself is never written over.
 *Saving never writes your name into the file to begin with.* What Excel makes you strip yourself is simply never there.
 
-See the link:calc-manual.adoc[calc manual].
+See the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
 |Excel's name |Mark |How it works here
 
-|Spell check (F7, the Review tab) |Not yet |calc has neither a ribbon button nor a key binding. writer can run it, but it lives on the *"Spell" button in the status bar at the bottom of the window* rather than on a Review tab — English goes through a dictionary, Japanese through rules. Sharing writer's path into calc is held back
-|"Check my Japanese too" (Excel only checks English words) |Different |Japanese errors aren't misspellings, so a dictionary does not catch them. Notation, wording and okurigana are checked by rules here. Wrong kanji conversions (以外 / 意外) are not found. Available from writer's "Spell" button and from the headless `office-spell` command (nothing leaves your computer)
+|Spell check (F7, the Review tab) |Not yet |A sheet has neither a ribbon button nor a key binding. A document can run it, but it lives on the *"Spell" button in the status bar at the bottom of the window* rather than on a Review tab — English goes through a dictionary, Japanese through rules. Sharing the path of documents into sheets is held back
+|"Check my Japanese too" (Excel only checks English words) |Different |Japanese errors aren't misspellings, so a dictionary does not catch them. Notation, wording and okurigana are checked by rules here. Wrong kanji conversions (以外 / 意外) are not found. Available from the "Spell" button of a document and from the headless `office-spell` command (nothing leaves your computer)
 |AutoCorrect (capitalize first letter, TWo INitial capitals, fix accidental CapsLock) |Not yet |It is held back, but "never silently change the meaning" is the house rule, so even if it arrives it is unlikely to take the shape of a silent fix. To change case, apply Home's "changecase" explicitly
-|Adding your own AutoCorrect entries ((c) → © and friends) |Not yet |Neither a registration screen nor a replacement mechanism exists. With AutoCorrect as a whole missing from calc, the user-defined layer on top of it is missing too
+|Adding your own AutoCorrect entries ((c) → © and friends) |Not yet |Neither a registration screen nor a replacement mechanism exists. With AutoCorrect as a whole missing from sheets, the user-defined layer on top of it is missing too
 |Math AutoCorrect and AutoFormat As You Type |Different |Math AutoCorrect exists and is on by default: type a TeX-style name such as `\alpha` and then a space or Enter, and it becomes α (Greek letters, operators, arrows and set symbols). Backspace right after restores what you typed. Advanced settings > "Math autocorrect" switches it off. AutoFormat As You Type has nothing corresponding, so nothing else is rewritten as you type; insert other symbols from the Insert tab's "Symbol"
 |Typing a URL turns it into a hyperlink |Different |It doesn't. Links are made explicitly with Ctrl+K or from the Insert tab, and only what you typed into the dialog and confirmed becomes one. With no auto-linking, there is also no hunt for the setting that turns it off (see "Hyperlinks" above)
 |Adding a word to the dictionary (proper nouns and company names flagged as errors) |Different |The user dictionary is a file, pointed at by the `OFFICE_DICT_USER` environment variable (the same convention hunspell uses). A word judged once is remembered and not asked about again. There is no "add to dictionary" button at the point of the flag yet, and no dictionary field in the settings page
@@ -722,7 +722,7 @@ See the link:calc-manual.adoc[calc manual].
 Excel's Options dialog corresponds to the File tab's *Advanced settings* page, backed by `~/.config/aiseed-office/settings.toml` (the path is shown on the page).
 The entries are trimmed to the ones that mean something in a native app.
 There is no add-in registry — extension is entirely the .py files you put in the document's folder and the macros that packages declare.
-See "Collaboration tab and plugins" and "@-commands" in the link:calc-manual.adoc[calc manual].
+See "Collaboration tab and plugins" and "@-commands" in the link:calc-manual.adoc[Sheet manual].
 
 [cols="1,1,1"]
 |===
@@ -782,7 +782,7 @@ The ribbon and the panels (dialogs) cannot be reached from the keyboard alone.
 == Keyboard shortcut table
 
 Keys that work are listed here, with the few that don't.
-Every binding is in "All keys" in the link:calc-manual.adoc[calc manual].
+Every binding is in "All keys" in the link:calc-manual.adoc[Sheet manual].
 You can also change the bindings in settings.toml.
 
 [cols="1,1,1,1"]

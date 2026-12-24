@@ -6,7 +6,7 @@ For people who know Euro-Office. aiseed office follows Euro-Office for the look 
 The tabs, the order of the buttons, the dialogs and the lists are laid out as in Euro-Office.
 This page lists where the menus and buttons differ, and what to do instead.
 
-The list is written for the document editor (writer) and the spreadsheet editor (calc) of the desktop app.
+The list is written for the Document editor and the Sheet editor of the desktop app.
 Euro-Office also has a presentation editor, a PDF editor and a drawing editor. This app has none of them.
 
 == Buttons and menus that only this app has
@@ -27,28 +27,28 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 |Start page (both)
 |*Open folder* and the files of the remembered folder.
 
-|Status bar (writer)
+|Status bar (Document)
 |A label that says which format the open file is in (docx, adoc, odt, md or xlsx).
 
-|Home tab (writer)
+|Home tab (Document)
 |*Ruby* and *Furigana*.
 
-|Data tab (calc)
+|Data tab (Sheet)
 |*Circle invalid data*, *Subtotals*, *Show details* and *Hide detail*.
 
-|Data tab (calc)
+|Data tab (Sheet)
 |*Scenario*, *Forecast Sheet*, *Data table*, *Python*, *CSV format* and *Fill by example*.
 
-|Layout tab (calc)
+|Layout tab (Sheet)
 |*Fit to paper*, *Add to area* and *Page breaks*.
 
-|Collaboration tab (calc)
+|Collaboration tab (Sheet)
 |*Track changes*.
 
-|Protection tab (calc)
+|Protection tab (Sheet)
 |*Allowed actions*, *Suggest read-only*, *Recover* and *Backup interval*.
 
-|Home tab (writer)
+|Home tab (Document)
 |*Text direction* (switches between vertical and horizontal writing), *Distributed* alignment, and the cell buttons *Align top*, *Align middle*, *Align bottom* and *Cell background colour*. In a vertical document the text of a table stays horizontal.
 |===
 
@@ -67,8 +67,8 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 |Chart right panel
 |A chart is a picture drawn by Python with matplotlib, so it needs a Python that has matplotlib installed. Change it with a Python macro. The Chart button opens the gallery of the types that can be drawn: column, line, pie, bar, area and XY. 3-D, stock, radar, combo and smooth scatter charts are not in the gallery.
 
-|Comment reply and resolve (writer)
-|A paragraph has one comment. To answer, edit the comment or add the answer to its text. Comments in calc can be replied to and resolved.
+|Comment reply and resolve (Document)
+|A paragraph has one comment. To answer, edit the comment or add the answer to its text. Comments in a sheet can be replied to and resolved.
 
 |Table of contents settings, List settings
 |The Table of Contents button opens the two styles and *Remove table of contents*. The Bullets, Numbering and Multilevel buttons open their galleries without a settings window.
@@ -76,32 +76,32 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 |Symbol window with a table for each font
 |The Symbol button opens a list of 40 symbols.
 
-|Sheet views (View tab, calc)
+|Sheet views (View tab, Sheet)
 |*Sheet View* lists the hidden sheets so that you can show one again. Sheets are hidden from the sheet tab menu. There are no *New* and *Close* buttons.
 
 |*Allow Edit Ranges* in the Protect Sheet window, and the Lock Shapes and Lock Text check boxes
 |Lock the cells and protect the sheet, or protect with a password.
 
-|Right panel of a table or picture (writer): the template gallery, the line style box, *Add formula*, *Convert table to text*
+|Right panel of a table or picture (Document): the template gallery, the line style box, *Add formula*, *Convert table to text*
 |Use the table menu and the *Advanced settings* window.
 
-|Table advanced settings with six pages (writer)
+|Table advanced settings with six pages (Document)
 |The window has three pages: Table, Table position and Alternative text.
 
 |Margins window: Gutter and Multiple pages
 |Not available.
 
-|*Encrypt* on the Protection tab (writer)
+|*Encrypt* on the Protection tab (Document)
 |Not available. A docx opened with a password can be read.
 
-|*Compare*, *Combine* and *Resolve* on the Collaboration tab (writer)
+|*Compare*, *Combine* and *Resolve* on the Collaboration tab (Document)
 |Not available.
 
 |*Format as Style* in the context menu of a docx
 |Not available.
 
-|Start page: templates, cloud, settings, about, presentation and PDF entries and the drop area
-|The Home page has the Document, Word document, Spreadsheet and Excel workbook buttons, the recent files and the remembered folder.
+|Start page: cloud, presentation and PDF entries and the drop area
+|The Home page has the Document, Markdown document, Word document, Sheet and Excel workbook buttons, the recent files and the remembered folder. The list at the left has the templates, the items that open a file or a folder, Search a folder, Download from Server, Recover, Advanced settings and About.
 
 |Presentation, PDF and drawing editors
 |Not available.
@@ -126,8 +126,8 @@ Where Euro-Office's Japanese differs from the words of Excel and Word, the Japan
 
 == Behaviour that differs
 
-* *Dark mode* is one button that switches between light and dark. Euro-Office has a list of themes. In calc the cells stay white in the dark mode, and in writer the paper stays white.
+* *Dark mode* is one button that switches between light and dark. Euro-Office has a list of themes. In a sheet the cells stay white in the dark mode, and in a document the paper stays white.
 * *Show Comments* of the Collaboration tab opens and closes the comments panel on the left.
 * The password reveal button shows a crossed-out eye after you press it. Euro-Office keeps the plain eye.
-* Find in calc opens a panel on the left. Euro-Office shows a small bar over the sheet.
-* A shape or SmartArt that came in a file cannot be selected in calc. Pressing it says why in the status bar. A picture can be selected, moved and resized.
+* Find in a sheet opens a panel on the left. Euro-Office shows a small bar over the sheet.
+* A shape or SmartArt that came in a file cannot be selected in a sheet. Pressing it says why in the status bar. A picture can be selected, moved and resized.

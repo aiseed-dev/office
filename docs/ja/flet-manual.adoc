@@ -4,7 +4,7 @@ _元は英語版(link:../en/flet-manual.adoc[flet-manual.adoc])です。こち�
 
 この冊子は、Flet(Python のパッケージ)でプログラムを書く人のための説明です。
 aiseed office を Flet のプログラムのウィンドウにして動かす方法と、そのウィンドウに表計算と文書を置く方法を書きます。
-表計算と文書のウィンドウそのものの使い方は、link:calc-manual.adoc[calc] と link:writer-manual.adoc[writer] の手引きにあります。
+表計算と文書のウィンドウそのものの使い方は、link:calc-manual.adoc[シート] と link:writer-manual.adoc[文書] の手引きにあります。
 
 == これは何か
 

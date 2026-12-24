@@ -42,7 +42,7 @@ of its own folder.
 
 Open an `.adoc` file in aiseed office and the editing screen appears.
 Headings and bold are on the ribbon. See the
-link:writer-manual.adoc[writer manual] for the full set.
+link:writer-manual.adoc[Document manual] for the full set.
 
 A manuscript is ordinary text, so a text editor opens it too.
 
@@ -102,7 +102,7 @@ On the editing screen, use Insert > Insert Table. Inside a cell, `Tab`
 moves right and `Enter` moves down.
 
 For large tables, or tables that calculate, another way is to build them
-on the spreadsheet screen (calc), save as `.sheet.adoc`, and manage them
+in the Sheet editor, save as `.sheet.adoc`, and manage them
 there.
 
 == Publishing in four shapes
@@ -145,7 +145,7 @@ d.fill("amount", "1,440,000")
 d.save("report_sample-trading.docx")
 ----
 
-`fill` writes into the form fields you named on writer's Form tab.
+`fill` writes into the form fields you named on the Form tab of a document.
 If no field has that name, it stops and tells you.
 
 Placeholders written as `{{name}}` in the template body can be replaced in one call (`{name}` works the same way).
@@ -178,7 +178,7 @@ dropped. Nothing is dropped in silence.
 
 == Related guides
 
-* link:writer-manual.adoc[writer manual] — every operation on the editing screen
-* link:calc-manual.adoc[calc manual] — the spreadsheet screen
+* link:writer-manual.adoc[Document manual] — every operation on the editing screen
+* link:calc-manual.adoc[Sheet manual] — the spreadsheet screen
 * link:python-manual.adoc[Python manual] — reading and writing from code
 * link:macro-manual.adoc[macro manual] — adding processing of your own

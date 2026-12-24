@@ -1,7 +1,7 @@
 //! The macro recorder of the writer (View > Record macro).
 //!
 //! What a person does to the document is written as block operations of
-//! `officework.writer`, so that the recording runs as it stands. The recorder does
+//! `officework.app.doc`, so that the recording runs as it stands. The recorder does
 //! not hook every command: at each step of Ctrl+Z (a checkpoint) and at the end it
 //! compares the document with the one it last saw, and writes the difference as
 //! `fill`, `delete_blocks`, `insert_blocks` and `replace_blocks` lines. A run of
@@ -254,7 +254,7 @@ pub(crate) fn as_macro(lines: &[String], doc: Option<&std::path::Path>) -> Strin
     if let Some(p) = doc {
         out.push_str(&format!("\nDocument: {}\n", p.display()));
     }
-    out.push_str("\"\"\"\n\nfrom officework import writer\n\n\ndef main():\n    d = writer.Doc.attach()\n");
+    out.push_str("\"\"\"\n\nfrom officework.app import doc\n\n\ndef main():\n    d = doc.Doc.attach()\n");
     if lines.iter().all(|l| l.starts_with('#')) {
         out.push_str("    # No operation was recorded\n    pass\n");
     }

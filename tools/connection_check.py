@@ -1,4 +1,4 @@
-# A check of the connection (officework.calc) against the real app. It attaches to a
+# A check of the connection (officework.app.sheet) against the real app. It attaches to a
 # running calc and exercises the xlwings-compatible API. It is the counterpart of
 # ribbon_sweep.py, which covers the screen.
 #
@@ -12,7 +12,7 @@ import os
 import sys
 import tempfile
 
-from officework import calc as xw
+from officework.app import sheet as xw
 
 
 def check(cond, msg):

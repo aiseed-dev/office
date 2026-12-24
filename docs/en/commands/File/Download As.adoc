@@ -1,6 +1,6 @@
 = Download As
 
-It is on the File page. In the spreadsheet (calc) screen, the same button reads "Export".
+It is on the File page. In the Sheet editor, the same button reads "Export".
 
 *State: Implemented* — You can use it now.
 
@@ -11,7 +11,7 @@ It writes out the current contents in another format.
 
 == Dialog
 
-In the document (writer) screen, the formats are arranged as tiles. In the spreadsheet (calc) screen, a list of formats opens.
+In the Document editor, the formats are arranged as tiles. In the Sheet editor, a list of formats opens.
 You choose a format. **What you can choose depends on the type of section you are viewing.**
 
 [cols="1,2,2"]

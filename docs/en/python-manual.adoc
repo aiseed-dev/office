@@ -2,7 +2,7 @@
 
 _日本語版(secondary): link:../ja/python-manual.adoc[python-manual.ja.adoc]_
 
-For the buttons, see the link:calc-manual.adoc[calc] / link:writer-manual.adoc[writer] manuals.
+For the buttons, see the link:calc-manual.adoc[Sheet] / link:writer-manual.adoc[Document] manuals.
 This is *the one document for people writing code* — in particular the range ⇄ array exchange, which is invisible from the UI, is specified here.
 Everything was measured on a real machine.
 
@@ -84,17 +84,17 @@ work-folder/
 
 |Cell function (UDF) |`=double(A1)` — calls `def double(x)` of an `officework.funcs` entry |arguments passed as values (below)
 |Procedure |`@module` / `@module.func` |call `xw.Book.caller()` yourself
-|Outside (Jupyter, …) |`from officework import calc as xw` |same
-|calc: Data > Python (one-liner / .py) |typed into the panel |`b` = workbook, `s` = current sheet
-|calc / writer: macros, plugins |— |calc: `b`/`s`; *writer: call `writer.Doc.attach()` yourself*
-|writer: in-page Python (HTML) |— |`form` = dict of field name → value
+|Outside (Jupyter, …) |`from officework.app import sheet as xw` |same
+|Sheet: Data > Python (one-liner / .py) |typed into the panel |`b` = workbook, `s` = current sheet
+|Sheet / Document: macros, plugins |— |Sheet: `b`/`s`; *Document: call `doc.Doc.attach()` yourself*
+|Document: in-page Python (HTML) |— |`form` = dict of field name → value
 |===
 
-*Procedures and outside code drive the running calc directly* — not a temporary copy (this is the article's "a library that drives Excel itself, not files").
+*Procedures and outside code drive the open workbook directly* — not a temporary copy (this is the article's "a library that drives Excel itself, not files").
 However many cells a procedure writes, *one Ctrl+Z* returns you to the state before it ran.
 
 The Data > Python one-liner still runs on a copy (a failure leaves the sheet unharmed; a success lands as one undo step).
-A writer macro also drives the open document directly, and one run is one Ctrl+Z.
+A document macro also drives the open document directly, and one run is one Ctrl+Z.
 
 == If you know openpyxl or python-docx — write as you do with them
 
@@ -152,7 +152,7 @@ d.save("報告-recovered.docx")
 wb = sheet.load_workbook("台帳.xlsx", allow_damaged=True)
 ----
 
-When a macro drives the running app, `calc.Book(path)` raises for such a file too, unless `allow_damaged=True` is passed.
+When a macro drives the running app, `xw.Book(path)` raises for such a file too, unless `allow_damaged=True` is passed.
 
 === The openpyxl vocabulary (officework.sheet)
 
@@ -263,7 +263,7 @@ $ pip install officework
 
 [source,python]
 ----
-from officework import sheet            # inside calc it's pre-imported; b and s arrive bound
+from officework import sheet            # inside the app it is pre-imported; b and s arrive bound
 b = sheet.Book.open("form.xlsx")
 s = b["SheetName"]                      # or by index: b[0]
 b.sheet_names                           # ['見積書', …]
@@ -311,7 +311,7 @@ s.formula("E2")    # the formula itself ("=SUM(B2:D2)"; None if not a formula)
 s.display("E2")    # display string ("238" — through the number format)
 s["A1"] = 100      # write: number
 s["A1"] = "text"   #        text
-s["A1"] = True     #        bool (shows as ☑/☐ in calc)
+s["A1"] = True     #        bool (shows as ☑/☐ in a sheet)
 s["A1"] = "=B1*C1" #        formula (string starting with "=")
 s["A1"] = date(2026, 8, 5)  # date reads back as date, datetime as datetime, time as time
 s["A1"] = None     #        clear
@@ -718,7 +718,7 @@ Pictures that a `.md` or an `.adoc` names by a path (`![a](img/x.png)`, `image::
 
 A `table::売上.parquet[]` line in an `.adoc` is filled from that Parquet file when the document is opened: the header and the first 200 rows (`rows=500` or `rows=all` in the brackets changes this, up to 20,000), and a last row that says how many rows the file has. Only a file in the folder of the document or a folder under it is read. A file that cannot be read is listed in `d.unsupported`. Saving as `.adoc` writes the line again and leaves the file alone; saving as docx or odt writes the shown rows as an ordinary table. Saving as `.adoc` raises a `UserWarning` when a paragraph is written as its text only (its formatting changes more than 1,000 times) and when a table has more than 180 rows.
 
-`"web"` is the only value that uses the internet, and Python waits until all the pictures have been fetched or 60 seconds have passed. The rules are the same as in the document app (see "Where the pictures are loaded from" in the Writer manual): only `http` and `https` addresses without a user name; a plain GET with no cookies, no sign-in data and no Referer, and the User-Agent `aiseed-office`; at most 5 redirects, and none from `https` to `http` or to another kind of address; 10 seconds to connect, 30 seconds for one picture and 60 seconds for all of them; at most 32 MB for a picture and only the status 200; a server that is this computer (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`, `::`) or link-local (`169.254.0.0/16`, `fe80::/10`) is refused, also after a redirect, while private network addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) are allowed; the environment variables `http_proxy`, `https_proxy` and `no_proxy` are used, and then only the host name as written is checked; the certificate of an `https` server is checked with the certificates of the operating system; the kind of a picture comes from its data, not from what the server says. A picture that cannot be fetched is listed in `d.unsupported` with the reason, and `Doc.open` still returns the document. A text file saved again keeps the address as written; a docx, an odt or a PDF holds the fetched picture. Use `"web"` only for files you trust, because the file can make your computer connect to a server of its choice.
+`"web"` is the only value that uses the internet, and Python waits until all the pictures have been fetched or 60 seconds have passed. The rules are the same as in the document app (see "Where the pictures are loaded from" in the Document manual): only `http` and `https` addresses without a user name; a plain GET with no cookies, no sign-in data and no Referer, and the User-Agent `aiseed-office`; at most 5 redirects, and none from `https` to `http` or to another kind of address; 10 seconds to connect, 30 seconds for one picture and 60 seconds for all of them; at most 32 MB for a picture and only the status 200; a server that is this computer (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`, `::`) or link-local (`169.254.0.0/16`, `fe80::/10`) is refused, also after a redirect, while private network addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) are allowed; the environment variables `http_proxy`, `https_proxy` and `no_proxy` are used, and then only the host name as written is checked; the certificate of an `https` server is checked with the certificates of the operating system; the kind of a picture comes from its data, not from what the server says. A picture that cannot be fetched is listed in `d.unsupported` with the reason, and `Doc.open` still returns the document. A text file saved again keeps the address as written; a docx, an odt or a PDF holds the fetched picture. Use `"web"` only for files you trust, because the file can make your computer connect to a server of its choice.
 
 === Blocks — read and rewrite the document by number
 
@@ -764,7 +764,7 @@ p.in_table                # True if this paragraph lives in a table cell
 *Two ways to change text, and they are not the same tool.*
 
 `p.text = "..."` replaces the whole paragraph and gives the new text the _first run's_ formatting.
-That is the same rule the writer app uses when you edit a table cell, so Python and the app agree.
+That is the same rule the app uses when you edit a table cell, so Python and the app agree.
 But it is a blunt instrument: in a paragraph reading `Bill to: ` in plain type and `ACME Ltd.` in bold, assigning `.text` makes all of it plain.
 
 `p.replace(old, new)` — or `d.replace(...)` for the whole document — edits inside the runs, so every formatting boundary survives.
@@ -788,7 +788,7 @@ d.kinsoku_level = "high"   # small kana (ぁ っ ゃ …) and ー are kept off t
 
 === Filling by name (form fields)
 
-Surer than hunting for text: *named form fields* (content controls — placed in writer via Insert > Form field, named via "Name the field"; the name is the docx `w:tag`).
+Surer than hunting for text: *named form fields* (content controls — placed in a document via Insert > Form field, named via "Name the field"; the name is the docx `w:tag`).
 They resolve the same way in the body and inside table cells:
 
 [source,python]
@@ -801,7 +801,7 @@ d.extract("customer")       # value of the first one, or None
 ----
 
 The field keeps its own formatting (a bold field stays bold).
-These are *the same words as `officework.writer`'s `fill` / `extract` / `fields`*, so what you learned there carries over.
+These are *the same words as `officework.app.doc`'s `fill` / `extract` / `fields`*, so what you learned there carries over.
 All measured on this machine.
 
 === Tables
@@ -979,20 +979,22 @@ Everything below works today and was measured on this machine.
 
 And the two things the originals can't give you — untouched formatting and recalculation — come along whichever vocabulary you write in.
 
-=== The xlwings vocabulary (officework.calc — a running calc)
+=== The xlwings vocabulary (officework.app.sheet — the open workbook)
 
-Reference arithmetic is in. *The arithmetic works even without a connection* (measured):
+Reference arithmetic is in. *The arithmetic works even without a connection* (measured).
+
+`officework.app.sheet` and `officework.app.doc` were named `officework.calc` and `officework.writer` up to officework 0.20. Macros written with the old names keep working.
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 xw.Range("B2").address                    # '$B$2'
 xw.Range("B2").offset(1, 2).address       # '$D$3'
 xw.Range("B2").resize(3, 2).address       # '$B$2:$C$4'
 xw.Range("B2:D5").last_cell.address       # '$D$5'
 xw.Range("A1").current_region             # the contiguous table (read from the running aiseed office)
 
-b = xw.Book.attach()                      # attach to a running calc (caller() too)
+b = xw.Book.attach()                      # attach to the running app (caller() too)
 b.sheets.active["A1"].value = 42
 ----
 
@@ -1096,7 +1098,7 @@ Only the way of writing it is Python.
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 for cell in xw.selection():
     cell.offset(0, 1).value = "done"
@@ -1118,7 +1120,7 @@ A grayed-out button and an unknown name are refused.
 .Mark the cell beside each selected cell
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 for cell in xw.selection():
     cell.offset(0, 1).value = "done"
@@ -1127,7 +1129,7 @@ for cell in xw.selection():
 .Make the selection yellow and bold
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 r = xw.selection()
 r.color = (255, 255, 0)
@@ -1139,7 +1141,7 @@ The fill applies to the whole range at once, so no `for` is needed.
 .Write the selected numbers times 1.1 in the next column
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 for cell in xw.selection():
     v = cell.value
@@ -1160,7 +1162,7 @@ Declare it at the top of the file.
 ----
 ribbon = {"label": "Mark the selection done", "tab": "Macros"}
 
-from officework import calc as xw
+from officework.app import sheet as xw
 
 for cell in xw.selection():
     cell.offset(0, 1).value = "done"
@@ -1332,7 +1334,7 @@ png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # this one goes int
 * A formula it cannot set raises *`tex.Muri`* with the reason (an unclosed brace, `unknown command: \foo`, and so on) — never a silent empty picture
 * The accepted input is LaTeX math including the amsmath environments: `\frac` `\sqrt` `\sum` `\int` `\lim` `\begin{pmatrix}` `\begin{cases}` `\text{}` all work
 * `from_sympy()` builds LaTeX from a SymPy expression, but *SymPy rewrites the formula* (`(a+b)/2` → `a/2 + b/2`). If you need it verbatim, pass LaTeX
-* Inserting an equation in writer (Insert > Equation) stores *the picture and the LaTeX source as a pair* in the docx — Word shows the picture, aiseed office reopens it as an editable formula.
+* Inserting an equation in a document (Insert > Equation) stores *the picture and the LaTeX source as a pair* in the docx — Word shows the picture, aiseed office reopens it as an editable formula.
 
 == Cell functions (UDFs) and arrays
 
@@ -1363,7 +1365,7 @@ The same holds for a model running on your own machine.
 
 === Cell functions in a program that uses the library — `sheet.register`
 
-When the engine runs inside your own Python (`officework.sheet`, no calc window), a
+When the engine runs inside your own Python (`officework.sheet`, no window), a
 cell function is a function you register. The workbook carries no code: only what
 your program registered runs.
 
@@ -1420,15 +1422,15 @@ exists, the message names it.
 
 Cells, colours and borders have always refused this way.
 
-== writer macros (officework.writer)
+== Document macros (officework.app.doc)
 
 *Full manual: link:macro-manual.adoc[macro-manual.adoc]* — the block API, named fields (`fill` / `extract` / `fields`), `{{placeholder}}` places (`render`), selection macros for the spreadsheet, pressing ribbon buttons from a script (`press` / `ui_state`), the sandbox, and having an AI write the script.
 
 [source,python]
 ----
-from officework import writer
+from officework.app import doc
 
-d = writer.Doc.attach()               # the open document (not a copy)
+d = doc.Doc.attach()               # the open document (not a copy)
 for i, level, text in d.outline():    # the map: where to look in a long document
     print(i, level, text)
 i = d.find_blocks("old name")[0][0]
@@ -1438,7 +1440,7 @@ d.format = "通知文"                   # switch the format (the same as the li
 ----
 
 Only the addressed blocks change; the rest (formatting, pictures, fields, tracked changes) stays as it is.
-The names are those of `officework.doc`, so a macro that edits a file runs on the open document when `doc.Document("a.docx")` is swapped for `writer.Doc.attach()`.
+The names are those of `officework.doc`, so a macro that edits a file runs on the open document when `doc.Document("a.docx")` is swapped for `doc.Doc.attach()`.
 
 == In-page Python (HTML forms)
 
@@ -1455,7 +1457,7 @@ form["total"] = qty * 150
 * Time-limited (procedures 60 s, cell functions 30 s); overruns are killed and reported
 * Libraries installed on the machine (polars, scipy, matplotlib, …) work
 * `print` output appears in the status bar (report progress and counts there)
-* The Data > Python one-liner still runs on a copy (sandboxed if a sandbox is available). A writer macro drives the open document directly, inside the sandbox where there is one (60 s)
+* The Data > Python one-liner still runs on a copy (sandboxed if a sandbox is available). A document macro drives the open document directly, inside the sandbox where there is one (60 s)
 
 == Writing with an AI — a collaboration guide
 
@@ -1468,7 +1470,7 @@ Paste the block below as-is.
 ----
 Write Python for the following environment.
 
-[calc macro] b (workbook) and s (current sheet) are pre-bound.
+[sheet macro] b (workbook) and s (current sheet) are pre-bound.
 - read: s["A1"] (number=float, text=str, checkbox=bool; formula cells give
   the computed value. Empty is None or "". For the formula use
   s.formula("A1"), for the display string s.display("A1"))
@@ -1484,7 +1486,7 @@ Write Python for the following environment.
 - formatting (borders/merges/number formats) survives value writes — don't
   touch it
 
-[writer macro] `from officework import writer`, then `d = writer.Doc.attach()`. It reads and writes the open document by
+[document macro] `from officework.app import doc`, then `d = doc.Doc.attach()`. It reads and writes the open document by
 block (paragraph, heading, table) number, as AsciiDoc text (no python-docx):
 - map d.outline() = [(number, level, text)], read d.blocks(a, b) =
   [(number, stamp, AsciiDoc)], search d.find_blocks("text"), count d.block_count (attribute)
@@ -1495,8 +1497,8 @@ block (paragraph, heading, table) number, as AsciiDoc text (no python-docx):
 
 [procedures — plugin .py files] put them in
 the document's folder (declared in pyproject.toml) and run them with `@name`.
-They drive the running calc directly:
-  from officework import calc as xw
+They drive the open workbook directly:
+  from officework.app import sheet as xw
   def paste():
       s = xw.Book.caller().sheets.active
       s["A1"].value = [["received", "name"], ["2026-08-09", "Yamada"]]

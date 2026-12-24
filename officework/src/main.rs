@@ -295,7 +295,7 @@ struct Office {
     search: Option<gpui::Entity<ui::foldersearch::FolderSearchDialog>>,
     search_open: bool,
     /// The dialog for a server (File > Download from Server and Upload to Server, and the
-    /// project panel's entries): made when first opened, and kept
+    /// folder panel's entries): made when first opened, and kept
     server_dlg: Option<gpui::Entity<ui::serverdlg::ServerDialog>>,
     server_dlg_open: bool,
     /// What the open dialog was asked for
@@ -303,11 +303,15 @@ struct Office {
     /// The things of the server that a Get waits to download once the names that exist are
     /// agreed to be replaced, and the folder they go into
     server_plan: Option<(Vec<face::sftp::Entry>, std::path::PathBuf)>,
-    /// The menu of a right click in the project panel: what it is for and where it opens
+    /// The menu of a right click in the folder panel: what it is for and where it opens
     server_menu: Option<(std::path::PathBuf, gpui::Point<gpui::Pixels>)>,
-    /// Whether the home page shows its Templates view (the left list's Templates) in place of
-    /// the New tiles and the recent files
-    home_templates: bool,
+    /// What the right side of the home page shows
+    home_view: ui::homepage::View,
+    /// The copies of documents and workbooks that ended without being saved, for the home page
+    recover: Vec<(String, std::path::PathBuf)>,
+    /// The editor that draws the settings on the home page (made when they are first shown). It
+    /// holds no document and is in no tab
+    app_page: Option<Entity<writer::Writer>>,
     /// 次に描くときに焦点を移すか(受け口には `Window` が無いため)
     move_focus: bool,
     /// **編集画面が変わったら描き直すための見張り**(統合の段8。2026-09-04)。
@@ -333,7 +337,9 @@ impl Office {
             server_job: None,
             server_plan: None,
             server_menu: None,
-            home_templates: false,
+            home_view: Default::default(),
+            recover: Vec::new(),
+            app_page: None,
             recent: Vec::new(),
             listing: (Vec::new(), 0),
             move_focus: false,
@@ -506,9 +512,103 @@ impl Office {
         all
     }
 
+    /// Changes what the right side of the home page shows. What was pressed on the settings and
+    /// not applied is dropped when they are left.
+    fn show_home_view(&mut self, view: ui::homepage::View, cx: &mut Context<Self>) {
+        use ui::homepage::View;
+        if self.home_view == View::Settings || view == View::Settings {
+            ui::filemenu::discard_held();
+        }
+        match view {
+            View::About => ui::about::reset(),
+            View::Settings if self.app_page.is_none() => {
+                let w = doc_to_make(None, cx);
+                self.subs.push(cx.observe(&w, |o, w, cx| {
+                    let (pressed, changed) = w.update(cx, |w, _| w.take_app_page());
+                    for id in &pressed {
+                        calc::xlsx_option_click(id);
+                    }
+                    if changed {
+                        o.reload_settings(cx);
+                    }
+                    cx.notify();
+                }));
+                self.app_page = Some(w);
+            }
+            _ => {}
+        }
+        self.home_view = view;
+    }
+
+    /// The settings were changed on the home page: every open tab reads them again.
+    fn reload_settings(&mut self, cx: &mut Context<Self>) {
+        for t in &self.tabs {
+            match t {
+                Pane::Doc(v) => v.update(cx, |w, cx| {
+                    w.reload_settings();
+                    cx.notify()
+                }),
+                Pane::Sheet(v) => v.update(cx, |c, cx| {
+                    c.reload_settings();
+                    cx.notify()
+                }),
+            }
+        }
+    }
+
+    /// Reads the recovery copies the home page lists. The copies that belong to a tab that is
+    /// open now are left out.
+    fn read_recover(&mut self, cx: &App) {
+        let own: Vec<std::path::PathBuf> = self
+            .tabs
+            .iter()
+            .flat_map(|t| match t {
+                Pane::Doc(v) => v.read(cx).own_recover_copies(),
+                Pane::Sheet(v) => v.read(cx).own_recover_copies(),
+            })
+            .collect();
+        let mut list = ops::stale_recovers("adoc");
+        list.extend(ops::stale_recovers("xlsx"));
+        list.retain(|(_, p)| !own.contains(p));
+        self.recover = list;
+    }
+
+    /// What the settings and the About view of the home page show at the right.
+    fn home_body(&mut self, chrome: &ui::theme::Chrome, scale: f32, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        use gpui::prelude::*;
+        use ui::homepage::View;
+        match self.home_view {
+            View::Settings => {
+                let w = self.app_page.clone()?;
+                let dark = ui::theme::is_dark();
+                Some(w.update(cx, |w, cx| {
+                    w.set_app_page(calc::xlsx_option_rows());
+                    w.set_look(dark, scale);
+                    w.file_pane(cx)
+                }))
+            }
+            View::About => {
+                let look = ui::filemenu::PaneLook { fg: chrome.text, dim: chrome.text2, hover: chrome.hover, scale };
+                Some(
+                    div()
+                        .size_full()
+                        .bg(chrome.toolbar)
+                        .p_8()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .child(ui::filemenu::pane_title(&look, ui::t!("about")))
+                        .child(ui::about::page(&look, cx))
+                        .into_any_element(),
+                )
+            }
+            _ => None,
+        }
+    }
+
     /// What a press on the home page asks for.
     fn home_act(&mut self, act: ui::homepage::Act, cx: &mut Context<Self>) {
-        use ui::homepage::Act;
+        use ui::homepage::{Act, View};
         match act {
             Act::NewDoc => {
                 let pane = Pane::Doc(doc_to_make(None, cx));
@@ -519,8 +619,31 @@ impl Office {
                 d.update(cx, |d, _| d.make_md());
                 self.add_tab(Pane::Doc(d), cx);
             }
-            Act::ShowHome => self.home_templates = false,
-            Act::ShowTemplates => self.home_templates = true,
+            Act::ShowHome => self.show_home_view(View::Home, cx),
+            Act::ShowTemplates => self.show_home_view(View::Templates, cx),
+            Act::ShowRecover => self.show_home_view(View::Recover, cx),
+            Act::ShowSettings => self.show_home_view(View::Settings, cx),
+            Act::ShowAbout => self.show_home_view(View::About, cx),
+            Act::Recover(i) => {
+                if let Some((name, copy)) = self.recover.get(i).cloned() {
+                    // The copy opens in a tab of its own, without the path of the original
+                    let pane = if copy.extension().is_some_and(|e| e == "xlsx") {
+                        let t = table_to_make(None, cx);
+                        t.update(cx, |t, _| t.open_recover(copy, name));
+                        Pane::Sheet(t)
+                    } else {
+                        let d = doc_to_make(None, cx);
+                        d.update(cx, |d, _| d.open_recover(copy, name));
+                        Pane::Doc(d)
+                    };
+                    self.home_view = View::Home;
+                    self.add_tab(pane, cx);
+                }
+            }
+            Act::Download => {
+                let start = self.folder.clone().filter(|d| d.is_dir());
+                self.server_asked(ui::serverdlg::Ask::Download(start), cx);
+            }
             Act::Template(i) => {
                 if let Some(p) = self.template_tiles().get(i).cloned() {
                     // The template opens as a new untitled document in a tab of its own
@@ -712,7 +835,7 @@ impl Office {
         if search {
             self.open_folder_search(cx);
         }
-        // The server entries of the File page and of the project panel
+        // The server entries of the File page and of the folder panel
         let ask = match &shown {
             Pane::Doc(v) => v.update(cx, |w, _| w.server_ask.take()),
             Pane::Sheet(v) => v.update(cx, |c, _| c.server_ask.take()),
@@ -996,8 +1119,19 @@ impl Office {
                     self.home_act(ui::homepage::Act::ToggleFiles, cx);
                     return "{\"ok\":true}".into();
                 }
-                if o.str("cmd").as_deref() == Some("press") && o.str("id").as_deref() == Some("home-side-search") {
-                    self.home_act(ui::homepage::Act::SearchFolder, cx);
+                use ui::homepage::Act;
+                let act = match o.str("id").as_deref() {
+                    Some("home-side-search") => Some(Act::SearchFolder),
+                    Some("home-side-home") => Some(Act::ShowHome),
+                    Some("home-side-templates") => Some(Act::ShowTemplates),
+                    Some("home-side-download") => Some(Act::Download),
+                    Some("home-side-recover") => Some(Act::ShowRecover),
+                    Some("home-side-settings") => Some(Act::ShowSettings),
+                    Some("home-side-about") => Some(Act::ShowAbout),
+                    _ => None,
+                };
+                if let Some(act) = act.filter(|_| o.str("cmd").as_deref() == Some("press")) {
+                    self.home_act(act, cx);
                     return "{\"ok\":true}".into();
                 }
             }
@@ -1157,7 +1291,7 @@ impl Office {
 enum ServerJob {
     /// File > Download from Server
     Download,
-    /// Project panel > Get from Server, into this folder
+    /// Folder panel > Get from Server, into this folder
     Get(std::path::PathBuf),
     /// A file or folder that has no origin is to be sent: the folder on the server is asked
     Upload(std::path::PathBuf),
@@ -1266,7 +1400,7 @@ impl Office {
         }
     }
 
-    /// The menu of a right click in the project panel (one item) over a layer that closes it.
+    /// The menu of a right click in the folder panel (one item) over a layer that closes it.
     fn server_menu_view(&mut self, chrome: &ui::theme::Chrome, scale: f32, window: &Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let (path, at) = self.server_menu.clone()?;
         let items = vec![ui::menu::Item::new("upload", ui::t!("upload_to_server"))];
@@ -1434,7 +1568,7 @@ impl Office {
         .detach();
     }
 
-    /// Project panel > Get from Server: the tree of what was checked is read, and the names
+    /// Folder panel > Get from Server: the tree of what was checked is read, and the names
     /// that exist in the folder are asked about before anything is written.
     fn plan_get(&mut self, sources: Vec<(face::sftp::Addr, bool)>, into: std::path::PathBuf, cx: &mut Context<Self>) {
         let at = sources.first().map(|s| s.0.clone());
@@ -1476,7 +1610,7 @@ impl Office {
         .detach();
     }
 
-    /// Downloads the tree into the folder of the project panel (off the UI thread).
+    /// Downloads the tree into the folder of the folder panel (off the UI thread).
     fn run_get(&mut self, plan: Vec<face::sftp::Entry>, into: std::path::PathBuf, cx: &mut Context<Self>) {
         let at = plan.first().map(|e| e.remote.clone());
         let Some(at) = at else { return };
@@ -1533,7 +1667,7 @@ impl Office {
         .detach();
     }
 
-    /// The project panels read the folder again at the next drawing.
+    /// The folder panels read the folder again at the next drawing.
     fn refresh_panes(&mut self, cx: &mut Context<Self>) {
         for t in self.tabs.clone() {
             match t {
@@ -1630,16 +1764,21 @@ impl Render for Office {
             // 編集画面は埋め込みのとき自分では組まないので、ここで組まないと
             // 何も出ません
             .child(if self.home {
-                let templates = self.home_templates.then(|| self.template_tiles());
+                self.read_recover(cx);
+                let view = self.home_view;
+                let templates = if view == ui::homepage::View::Templates { self.template_tiles() } else { Vec::new() };
+                let body = self.home_body(&chrome, times, cx);
                 let data = ui::homepage::Data {
-                    templates: templates.as_deref(),
+                    view,
+                    templates: &templates,
+                    recover: &self.recover,
                     recent: &self.recent,
                     folder: self.folder.as_deref(),
                     entries: &self.listing.0,
                     rest: self.listing.1,
                     files_open: self.files_open,
                 };
-                ui::homepage::page(&chrome, times, &data, cx, |this: &mut Office, act, cx| this.home_act(act, cx))
+                ui::homepage::page(&chrome, times, &data, body, cx, |this: &mut Office, act, cx| this.home_act(act, cx))
                     .into_any_element()
             } else if self.showing().on_file_page(cx) {
                 self.file_page(cx)
@@ -2025,7 +2164,7 @@ mod tests {
     /// handled here or listed as external.
     #[gpui::test]
     fn every_press_on_the_home_page_does_what_it_says(cx: &mut gpui::TestAppContext) {
-        use ui::homepage::Act;
+        use ui::homepage::{Act, View};
         let d = std::env::temp_dir().join(format!("jo-homeacts-{}", std::process::id()));
         let sub = d.join("部");
         std::fs::create_dir_all(&sub).unwrap();
@@ -2047,7 +2186,7 @@ mod tests {
         let office = fresh(cx);
         let entries = office.read_with(cx, |o, _| o.listing.0.len());
         assert!(entries >= 3, "the folder listing has {entries} entries");
-        let mut acts = vec![Act::NewDoc, Act::NewMd, Act::ShowHome, Act::ShowTemplates, Act::NewSheet, Act::NewDocx, Act::NewXlsx, Act::Recent(0), Act::FolderUp];
+        let mut acts = vec![Act::NewDoc, Act::NewMd, Act::ShowHome, Act::ShowTemplates, Act::ShowRecover, Act::ShowSettings, Act::ShowAbout, Act::Download, Act::NewSheet, Act::NewDocx, Act::NewXlsx, Act::Recent(0), Act::FolderUp];
         acts.extend((0..entries).map(Act::Entry));
         for act in acts {
             let office = fresh(cx);
@@ -2066,8 +2205,14 @@ mod tests {
                     Act::FolderUp => o.tabs.is_empty() && o.home && o.folder.as_deref() == d.parent(),
                     // Native dialogs: not pressed here
                     Act::OpenLocal | Act::OpenFolder => true,
-                    Act::ShowHome => o.tabs.is_empty() && o.home && !o.home_templates,
-                    Act::ShowTemplates => o.tabs.is_empty() && o.home && o.home_templates,
+                    Act::ShowHome => o.tabs.is_empty() && o.home && o.home_view == View::Home,
+                    Act::ShowTemplates => o.tabs.is_empty() && o.home && o.home_view == View::Templates,
+                    Act::ShowRecover => o.tabs.is_empty() && o.home && o.home_view == View::Recover,
+                    Act::ShowSettings => o.tabs.is_empty() && o.home && o.home_view == View::Settings && o.app_page.is_some(),
+                    Act::ShowAbout => o.tabs.is_empty() && o.home && o.home_view == View::About,
+                    Act::Download => o.server_dlg_open && matches!(o.server_job, Some(ServerJob::Download)),
+                    // Pressed in its own test (it needs copies)
+                    Act::Recover(_) => true,
                     // Pressed in its own test (it needs templates)
                     Act::Template(_) => true,
                     Act::ToggleFiles => o.files_open,
@@ -2079,8 +2224,61 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// "Recover" of the home page opens a copy in a tab of its own, with no path and unsaved, and
+    /// the copy then belongs to that tab.
+    #[gpui::test]
+    fn a_recovery_copy_opens_from_the_home_page(cx: &mut gpui::TestAppContext) {
+        let d = std::env::temp_dir().join(format!("jo-homerec-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (doc, sheet) = (d.join("a.adoc"), d.join("b.xlsx"));
+        std::fs::write(&doc, "控えの本文\n").unwrap();
+        let any = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/design/euro-office-japanese/08-kansuji.xlsx");
+        std::fs::copy(any, &sheet).unwrap();
+        for (copy, table) in [(&doc, false), (&sheet, true)] {
+            let office = cx.update(|cx| cx.new(|cx| Office::new(Start::Empty, cx)));
+            office.update(cx, |o, cx| {
+                o.recover = vec![("/x/元の名前".into(), copy.clone())];
+                o.home_act(ui::homepage::Act::Recover(0), cx);
+                assert!(!o.home && o.tabs.len() == 1, "no tab was opened");
+                assert_eq!(matches!(o.tabs[0], Pane::Sheet(_)), table);
+                assert!(o.tabs[0].path(cx).is_none(), "the copy was taken for the original");
+                let own = match &o.tabs[0] {
+                    Pane::Doc(v) => v.read(cx).own_recover_copies(),
+                    Pane::Sheet(v) => v.read(cx).own_recover_copies(),
+                };
+                assert!(own.contains(copy), "{own:?}");
+            });
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The settings of the home page: the rows of the workbooks are there, the rows of one
+    /// document are not, and leaving them drops nothing that was open.
+    #[gpui::test]
+    fn the_settings_of_the_home_page_hold_the_settings_of_the_app(cx: &mut gpui::TestAppContext) {
+        let office = cx.update(|cx| cx.new(|cx| Office::new(Start::Empty, cx)));
+        office.update(cx, |o, cx| {
+            o.home_act(ui::homepage::Act::ShowSettings, cx);
+            let w = o.app_page.clone().unwrap();
+            let labels = w.update(cx, |w, _| {
+                w.set_app_page(calc::xlsx_option_rows());
+                w.option_labels()
+            });
+            for want in ["xlsx_open_made_by", "xlsx_open_dates", "time_zone_when_opening", "language_ribbon_messages"] {
+                let t = ui::tr(want);
+                assert!(labels.iter().any(|l| l == t), "{want} is missing: {labels:?}");
+            }
+            for no in ["fm_sec_document", "kinsoku_level"] {
+                let t = ui::tr(no);
+                assert!(!labels.iter().any(|l| l == t), "{no} is a setting of one document");
+            }
+            o.home_act(ui::homepage::Act::ShowHome, cx);
+            assert!(o.home && o.tabs.is_empty());
+        });
+    }
+
     /// The requests of the editors for a server open the dialog for the right job, and a right
-    /// click in the project panel opens the menu (nothing is sent to a server here).
+    /// click in the folder panel opens the menu (nothing is sent to a server here).
     #[gpui::test]
     fn the_server_requests_of_the_editors_are_taken(cx: &mut gpui::TestAppContext) {
         use ui::serverdlg::Ask;
@@ -2349,7 +2547,9 @@ mod tests {
                 server_plan: None,
                 server_menu: None,
                 search_open: false,
-            home_templates: false,
+            home_view: Default::default(),
+            recover: Vec::new(),
+            app_page: None,
                 recent: Vec::new(),
                 listing: (Vec::new(), 0),
                 move_focus: false,
@@ -2400,7 +2600,9 @@ mod tests {
                 server_plan: None,
                 server_menu: None,
                 search_open: false,
-            home_templates: false,
+            home_view: Default::default(),
+            recover: Vec::new(),
+            app_page: None,
                 recent: Vec::new(),
                 listing: (Vec::new(), 0),
                 move_focus: false,

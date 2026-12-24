@@ -2,7 +2,7 @@
 
 _元は英語版(link:../en/python-manual.adoc[python-manual.adoc])です。こちらは日本語訳です。_
 
-ボタンの使い方は link:calc-manual.adoc[calc] / link:writer-manual.adoc[writer] の手引きに。
+ボタンの使い方は link:calc-manual.adoc[シート] / link:writer-manual.adoc[文書] の手引きに。
 ここは*コードを書く人のための説明*です。
 とくに範囲と配列のやり取りは画面からは見えないので、詳しいことをここに書きます。
 書いてあることは全部、このパソコンで実際に動かして確かめています。
@@ -89,18 +89,18 @@ VS Code も PyCharm も、隣にある `.venv` を自動で見つけます。
 
 |セルの関数(UDF) |`=倍(A1)` — funcs の `def 倍(x)` を呼ぶ |引数が値で渡る(下記)
 |プラグインのマクロ |`@名前` |自分で `xw.Book.caller()` を呼ぶ
-|外(Jupyter など) |`from officework import calc as xw` |同上
-|calc: データ > Python(一行 / .py) |パネルに直接書く |`b` = ブック、`s` = いまのシート
-|calc / writer: 表示 > マクロ |— |calc は `b`/`s`、*writer は自分で `writer.Doc.attach()`*
-|writer: ページの Python(HTML) |— |`form` = 記入欄の名前→値の辞書
+|外(Jupyter など) |`from officework.app import sheet as xw` |同上
+|シート: データ > Python(一行 / .py) |パネルに直接書く |`b` = ブック、`s` = いまのシート
+|シート / 文書: 表示 > マクロ |— |シートは `b`/`s`、*文書は自分で `doc.Doc.attach()`*
+|文書: ページの Python(HTML) |— |`form` = 記入欄の名前→値の辞書
 |===
 
-プラグインのマクロと外からのコードは、動いている calc をそのまま操ります。
+プラグインのマクロと外からのコードは、動いているアプリのシートをそのまま操ります。
 一時ファイルの複製ではありません。
 1つのマクロが何回セルを書いても、Ctrl+Z の1回でマクロの前に戻ります。
 
 データ > Python の一行は、いまも複製の上で実行します(失敗しても表は変わらず、成功したら結果が操作1回分として入ります)。
-writer のマクロも、動いている文書をそのまま操ります。1回の実行は Ctrl+Z の1回で戻ります。
+文書のマクロも、動いている文書をそのまま操ります。1回の実行は Ctrl+Z の1回で戻ります。
 
 == openpyxl・python-docx を知っているとき
 
@@ -158,7 +158,7 @@ d.save("報告(回復).docx")
 wb = sheet.load_workbook("台帳.xlsx", allow_damaged=True)
 ----
 
-マクロで起動中のアプリを操作する場合も同じです。`calc.Book(path)` は、`allow_damaged=True` を渡さないと例外になります。
+マクロで起動中のアプリを操作する場合も同じです。`xw.Book(path)` は、`allow_damaged=True` を渡さないと例外になります。
 
 === openpyxl の書き方(officework.sheet)
 
@@ -299,7 +299,7 @@ $ pip install officework
 
 [source,python]
 ----
-from officework import sheet            # calc の中では import 済みで b, s が来る
+from officework import sheet            # シートの中では import 済みで b, s が来る
 b = sheet.Book.open("帳票.xlsx")
 s = b["シート名"]                        # 番号でも: b[0]
 b.sheet_names                           # ['見積書', …]
@@ -347,7 +347,7 @@ s.formula("E2")    # 数式そのもの("=SUM(B2:D2)"。数式でなければ No
 s.display("E2")    # 表示の文字("238"。表示形式を通した見た目)
 s["A1"] = 100      # 書き: 数
 s["A1"] = "文字"   #        文字
-s["A1"] = True     #        論理値(calc では ☑/☐ に見える)
+s["A1"] = True     #        論理値(シートでは ☑/☐ に見える)
 s["A1"] = "=B1*C1" #        数式("=" で始まる文字列)
 s["A1"] = date(2026, 8, 5)  # date は date、datetime は datetime、time は time で返る
 s["A1"] = None     #        消す
@@ -649,7 +649,7 @@ p.in_table                # 表のセルの中の段落なら True
 字を替える方法は2つあり、働きが違います。
 
 `p.text = "…"` は段落を丸ごと置き替え、新しい字は**先頭 run の書式**を継ぎます。
-これは writer で表のセルを編集したときと同じ規則なので、Python とアプリの結果が食い違いません。
+これは文書で表のセルを編集したときと同じ規則なので、Python とアプリの結果が食い違いません。
 ただし、掛かり方が大まかです。
 「請求先: 」が普通の字で「株式会社甲」が太字の段落に代入すると、全部が普通の字になります。
 
@@ -667,7 +667,7 @@ d.replace("旧社名", "新社名")        # → 置き換えた数
 === 名前で差し込む(記入欄)
 
 文字を探して差し替えるより確実な方法は、名前つき記入欄です(コンテンツコントロール。コンテンツコントロール。
-writer の 挿入 > 記入欄 で置き、「記入欄に名前を付ける」で名前 = docx の w:tag が付く)です。
+文書の 挿入 > 記入欄 で置き、「記入欄に名前を付ける」で名前 = docx の w:tag が付く)です。
 本文でも表のセルの中でも同じに引けます:
 
 [source,python]
@@ -680,7 +680,7 @@ d.extract("宛先")                   # 最初の欄の値。無ければ None
 ----
 
 書式は欄の先頭のものが残ります(太字の欄は太字のまま)。
-`officework.writer` の `fill` / `extract` / `fields` と同じ名前なので、マクロで書いたコードの知識がそのまま使えます。
+`officework.app.doc` の `fill` / `extract` / `fields` と同じ名前なので、マクロで書いたコードの知識がそのまま使えます。
 全部このパソコンで実際に動かして確かめています。
 
 === 表
@@ -866,21 +866,23 @@ API と試験は写し、実装は写しません。
 
 書式をそのまま保つことと、式を計算し直すことは、どの書き方をしても効きます。
 
-=== xlwings の書き方(officework.calc: 動いている calc を操る)
+=== xlwings の書き方(officework.app.sheet: 動いているアプリのシートを操る)
 
 参照の算術が入りました。
-calc に繋がっていなくても、計算だけは使えます(確認済み)。
+アプリに繋がっていなくても、計算だけは使えます(確認済み)。
+
+`officework.app.sheet` と `officework.app.doc` は、officework 0.20 までは `officework.calc` と `officework.writer` という名前でした。前の名前で書いたマクロも、そのまま動きます。
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 xw.Range("B2").address                    # '$B$2'
 xw.Range("B2").offset(1, 2).address       # '$D$3'
 xw.Range("B2").resize(3, 2).address       # '$B$2:$C$4'
 xw.Range("B2:D5").last_cell.address       # '$D$5'
 xw.Range("A1").current_region             # つながったセルの表全体(動いている aiseed office に繋いで読む)
 
-b = xw.Book.attach()                      # 動いている calc に(caller() も同じ)
+b = xw.Book.attach()                      # 開いているブックに(caller() も同じ)
 b.sheets.active["A1"].value = 42
 ----
 
@@ -987,7 +989,7 @@ Excel のマクロでいちばんよく書く形です。
 
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 for cell in xw.selection():
     cell.offset(0, 1).value = "済"
@@ -1007,7 +1009,7 @@ for cell in xw.selection():
 .選んだセルの隣に印を書く
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 for cell in xw.selection():
     cell.offset(0, 1).value = "済"
@@ -1016,7 +1018,7 @@ for cell in xw.selection():
 .選んだセルを黄色くして太字にする
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 r = xw.selection()
 r.color = (255, 255, 0)
@@ -1028,7 +1030,7 @@ r.font.bold = True
 .選んだ数を1.1倍して隣の列に書く
 [source,python]
 ----
-from officework import calc as xw
+from officework.app import sheet as xw
 
 for cell in xw.selection():
     v = cell.value
@@ -1049,7 +1051,7 @@ for cell in xw.selection():
 ----
 リボン = {"ラベル": "選択の隣に済を書く", "タブ": "マクロ"}
 
-from officework import calc as xw
+from officework.app import sheet as xw
 
 for cell in xw.selection():
     cell.offset(0, 1).value = "済"
@@ -1418,7 +1420,7 @@ png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # 文書に入れ�
 * 組めない式は、`tex.Muri` を出して断ります。理由も付きます(「括弧 { が 1 つ閉じていません」「unknown command: \foo」など)。空の画像は返しません
 * 使える書き方は LaTeX の数式(amsmath の環境を含みます)。`\frac` `\sqrt` `\sum` `\int` `\lim` `\begin{pmatrix}` `\begin{cases}` `\text{}` が通ります
 * SymPy から起こす `from_sympy()` もありますが、式は書き直されます(`(a+b)/2` → `a/2 + b/2`)。書いたとおりの見た目が要るときは、LaTeX を直接書きます
-* writer で数式を挿すと(挿入 > 方程式)、絵と LaTeX の原文が二枚組で docx に入ります。渡した先の Word では絵として見え、aiseed office では式として直せます
+* 文書で数式を挿すと(挿入 > 方程式)、絵と LaTeX の原文が二枚組で docx に入ります。渡した先の Word では絵として見え、aiseed office では式として直せます
 
 == セルの関数(UDF)と配列
 
@@ -1450,7 +1452,7 @@ AI はマクロ(`officework.ribbon` か `officework.plugins`)から呼び、結�
 
 === ライブラリーを使うプログラムのセル関数(`sheet.register`)
 
-エンジンを自分の Python の中で動かすとき(`officework.sheet`。calc の画面は使いません)、
+エンジンを自分の Python の中で動かすとき(`officework.sheet`。シートの画面は使いません)、
 セルの関数は登録した関数です。ブックはコードを持ちません。実行されるのは、プログラムが
 登録した関数だけです。
 
@@ -1488,15 +1490,15 @@ s["B1"].value                 # 10。普通の数式と同じに計算し直す
 `sheet.functions()` は独自の関数の名前の一覧です。officework に付いている物
 (`ZONED`、`TO_ZONE`)が先に並びます。
 
-== writer のマクロ(officework.writer)
+== 文書のマクロ(officework.app.doc)
 
 専用の手引きは link:macro-manual.adoc[macro-manual.ja.adoc] です。ブロックの書き方、名前つき記入欄(`fill` / `extract` / `fields`)、`{{差し込み位置}}`(`render`)、表の選択に効くマクロ、サンドボックスの中身、外の AI に書かせる話まで。
 
 [source,python]
 ----
-from officework import writer
+from officework.app import doc
 
-d = writer.Doc.attach()               # 開いている文書(写しではありません)
+d = doc.Doc.attach()               # 開いている文書(写しではありません)
 for i, 段, 字 in d.outline():         # 文書の構成の一覧。長い文書は、ここから場所を探す
     print(i, 段, 字)
 i = d.find_blocks("旧商号")[0][0]
@@ -1506,7 +1508,7 @@ d.format = "通知文"                   # 書式を替える(右パネルの一
 ----
 
 直すのは指定したブロックだけで、ほかの所(書式・図・記入欄・変更履歴)は変わりません。
-`officework.doc` と同じ名前なので、ファイルを直すマクロの `doc.Document("a.docx")` を `writer.Doc.attach()` に替えれば、開いている文書で動きます。
+`officework.doc` と同じ名前なので、ファイルを直すマクロの `doc.Document("a.docx")` を `doc.Doc.attach()` に替えれば、開いている文書で動きます。
 
 == ページの Python(HTML の form)
 
@@ -1523,7 +1525,7 @@ form["total"] = qty * 150
 * 時間制限つき(マクロ60秒・セルの関数30秒)。超えたら止めてそう言う
 * パソコンに入っているライブラリ(polars・scipy・matplotlib 等)は使える
 * print した文字はステータスバーに出る(進み具合や件数はそこで言う)
-* データ > Python の一行は、いまも複製の上で実行する(サンドボックスがあれば使う)。writer のマクロは、動いている文書をそのまま操り、サンドボックスがあればその中で実行する(60 秒まで)
+* データ > Python の一行は、いまも複製の上で実行する(サンドボックスがあれば使う)。文書のマクロは、動いている文書をそのまま操り、サンドボックスがあればその中で実行する(60 秒まで)
 
 == AI と書く
 
@@ -1538,7 +1540,7 @@ VBA の移し替えも、この方法でやります。
 ----
 次の環境で動く Python を書いてください。
 
-【calc のマクロ】b(ブック)と s(いまのシート)が最初から使えます。
+【シートのマクロ】b(ブック)と s(いまのシート)が最初から使えます。
 - 読み: s["A1"](数=float・文字=str・☑=bool・数式のセルは計算値。
   空は None か ""。数式が要るなら s.formula("A1")、見た目は s.display("A1"))
 - 全面の読み: s.values()(行×列の2次元リスト。0 始まり)、広さは
@@ -1550,7 +1552,7 @@ VBA の移し替えも、この方法でやります。
 - b.save() は呼ばない(適用はアプリ側の仕事)。print は画面のステータスバーに出る
 - 書式(罫線・結合・表示形式)は値を入れても壊れない — 触らなくてよい
 
-【writer のマクロ】`from officework import writer` して `d = writer.Doc.attach()`。開いている文書をブロック(段落・見出し・表)の
+【文書のマクロ】`from officework.app import doc` して `d = doc.Doc.attach()`。開いている文書をブロック(段落・見出し・表)の
 番号で読み書きする。AsciiDoc の字で受け渡す(python-docx は使わない):
 - 構成の一覧 d.outline() = [(番号, 段, 字)]、読む d.blocks(a, b) = [(番号, 照合の字, AsciiDoc)]、
   探す d.find_blocks("字")、数は d.block_count(属性)
@@ -1560,8 +1562,8 @@ VBA の移し替えも、この方法でやります。
 - d.save() と d.export("x.pdf") はある。1回の実行は Ctrl+Z の1回
 
 【プラグインのマクロ(officework.plugins)】文書のフォルダーの macros/名前.py に置いて pyproject.toml に宣言し、
-`@名前` で動かす。動いている calc をそのまま操る:
-  from officework import calc as xw
+`@名前` で動かす。動いているアプリのシートをそのまま操る:
+  from officework.app import sheet as xw
   def 貼り付け():
       s = xw.Book.caller().sheets.active
       s["A1"].value = [["受信", "名前"], ["2026-08-09", "山田"]]

@@ -67,13 +67,14 @@ link:../../python-manual.adoc[Python の手引き]の「言語と既定の書式
 
 [source,python]
 ----
-from officework import doc, writer
+from officework import doc
+from officework.app import doc as opened
 
 doc.formats("報告")                       # {"標準": [], "通知文": ["web", "print"]}
 doc.make_variant("報告", "通知文", "web")  # 「Web 用を作る」と同じです
 d = doc.Doc.open("報告/通知.adoc")
 d.format = "通知文"                       # 書式を替えます(.md は front matter に書きます)
-d = writer.Doc.attach()                   # 開いている文書では
+d = opened.Doc.attach()                   # 開いている文書では
 d.format                                  # 使っている書式の名前(無ければ None)
 ----
 

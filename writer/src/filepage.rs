@@ -109,6 +109,11 @@ impl Writer {
                 cx,
                 |this: &mut Writer, id: String, cx| this.option_click(&id, cx),
             ));
+            // The home page has no status bar: what a press said is shown under the form
+            if self.app_page.is_some() {
+                // The line keeps its height when it is empty, so that the form does not move
+                pane = pane.child(div().flex_none().h(px(us * 24.0)).pt(px(us * 6.0)).text_size(px(us * 12.0)).child(self.status.clone()));
+            }
         } else if self.file_view == 9 {
             // File > About: one page for the document and the workbook (ui::about)
             let look = ui::filemenu::PaneLook {
@@ -446,10 +451,14 @@ impl Writer {
             OptRow::head(ui::t!("fm_sec_collab")),
             // **コメントの名乗り。** 器は表と同じ `user_name` です。
             // **未設定なら名乗りません** — 機械のユーザー名は使いません
-            OptRow::one(ui::t!("comment_signature"), "set-username", {
-                let a = ui::comment_author();
-                if a.is_empty() { ui::t!("anonymous").to_string() } else { a }
-            }),
+            if self.cmt_name_edit && !self.zone_edit {
+                OptRow { label: ui::t!("comment_signature").to_string(), cells: vec![OptCell::Typing(self.option_typed())], gap: false }
+            } else {
+                OptRow::one(ui::t!("comment_signature"), "set-username", {
+                    let a = ui::comment_author();
+                    if a.is_empty() { ui::t!("anonymous").to_string() } else { a }
+                })
+            },
             // The line breaking level of this document. It is saved only in a docx
             // (`w:strictFirstAndLastChars`), so AsciiDoc, Markdown and odt show it dimmed
             OptRow::head(ui::t!("fm_sec_document")),
@@ -521,6 +530,19 @@ impl Writer {
             // The reading dictionary for furigana; Mac and Windows get it from a file
             ui::filemenu::yomi_row(),
         ];
+        // The settings of the home page: nothing of one document, and the rows of the workbooks
+        // under the language
+        if let Some(extra) = &self.app_page {
+            rows.retain(|r| r.label != ui::t!("fm_sec_document") && r.label != ui::t!("kinsoku_level"));
+            let at = rows.iter().position(|r| r.label == ui::t!("language_ribbon_messages")).map_or(rows.len(), |i| i + 1);
+            let extra = extra.iter().cloned().map(|mut r| {
+                if self.zone_edit && r.label == ui::t!("time_zone_when_opening") {
+                    r.cells = vec![OptCell::Typing(self.option_typed())];
+                }
+                r
+            });
+            rows.splice(at..at, extra);
+        }
         // The read-only rows come from `ui::env_rows`. The first one has a space before it
         rows.extend(ui::env_rows(&lock_identity()).into_iter().enumerate().map(|(i, (k, v))| {
             let row = OptRow::view(k, v);
@@ -556,9 +578,31 @@ impl Writer {
         rows
     }
 
+    /// The text of the box that is being typed on the settings page, with its caret.
+    fn option_typed(&self) -> String {
+        let mut t = self.cmt_name_ed.text().to_string();
+        t.insert(self.cmt_name_ed.cursor().min(t.len()), '|');
+        t
+    }
+
     /// 詳細設定の行が押されたとき。
     pub(crate) fn option_click(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.app_changed = self.app_page.is_some();
+        // A box that was being typed is left as it was when another row is pressed
+        self.cmt_name_edit = false;
+        self.zone_edit = false;
         match id {
+            // The rows of the workbooks (home page): the time zone is typed here, the app runs
+            // the others
+            "set-time-zone" if self.app_page.is_some() => {
+                self.cmt_name_edit = true;
+                self.zone_edit = true;
+                self.cmt_name_ed = Editor::new(&ui::settings::get("time_zone").unwrap_or_default());
+                self.status = "".into();
+            }
+            id if self.app_page.as_ref().is_some_and(|rows| {
+                rows.iter().any(|r| matches!(r.cells.first(), Some(ui::filemenu::OptCell::Button { id: i, .. }) if i == id))
+            }) => self.app_pressed.push(id.to_string()),
             "set-lang" => self.status = ui::cycle_language().into(),
             "set-theme" => self.run_cmd("darkmode", cx),
             "set-unit" => {

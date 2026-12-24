@@ -1534,7 +1534,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("edit", "编辑"),
     ("cannot_open_text_not", "无法打开:文本不是 UTF-8"),
     ("formulas_kept_appearance_not", "(保留公式;不保存外观)"),
-    ("files_what_folder", "项目面板"),
+    ("files_what_folder", "文件夹面板"),
     ("no_folder_open_file", "未打开文件夹(文件 > 打开)"),
     ("folder_empty", "(文件夹为空)"),
     ("document_2", "文档 {}"),
@@ -3431,4 +3431,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("damaged_part_other", "文件部件"),
     ("sjis_ask_utf8", "Shift_JIS 没有这些字符: {}\n要以 UTF-8 保存吗?"),
     ("sjis_missing", "Shift_JIS 没有这些字符: {}"),
+    ("home_recover_note", "未保存就结束的文档和工作簿的备份。选择即可打开。"),
 ];

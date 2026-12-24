@@ -247,7 +247,7 @@ pub fn row(look: &Look, i: usize, e: &folder::Entry, current: bool) -> Stateful<
     line
 }
 
-/// 木の行1つ(IDE のプロジェクトパネルの形)。字下げと ▸/▾ つき。
+/// 木の行1つ(IDE のフォルダーパネルの形)。字下げと ▸/▾ つき。
 ///
 /// `row` と同じ約束: 押す結び付けは呼ぶ側が `.on_click(cx.listener(…))` で
 /// 足す。id も `fl-{i}` で `row` と同じなので、呼ぶ側の結び方は変わらない。

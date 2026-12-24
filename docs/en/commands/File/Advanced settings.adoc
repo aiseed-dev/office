@@ -1,6 +1,6 @@
 = Advanced settings
 
-It is in the File tab.
+It is in the File tab and in the list at the left of the Home page.
 
 *State: Implemented* — You can use it now.
 
@@ -9,6 +9,8 @@ It is in the File tab.
 It shows the settings screen on the right side of the File page.
 
 You set the language, the size of the text on screen, the author of comments and so on.
+
+The advanced settings of the Home page hold only the settings of the whole app. Settings of an open document, such as the line-break rules, are not there. The settings for opening xlsx files (the Excel that made them, the date system and the time zone) are there too.
 
 == Dialog
 

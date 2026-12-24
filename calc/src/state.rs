@@ -2,6 +2,11 @@
 
 use crate::*;
 
+/// The setting of the math autocorrect (on, unless `settings.toml` says "0").
+pub(crate) fn autocorrect_setting() -> bool {
+    ui::settings::get("math_autocorrect").is_none_or(|v| v != "0")
+}
+
 impl Calc {
     /// **いま押せるか**(2026-08-21 の B-5「灰色をボタン単位に」)。
     ///
@@ -434,9 +439,7 @@ impl Calc {
             cm_pin: None,
             cm_card_rect: std::cell::Cell::new(None),
             // 器は settings.toml。書いていなければ入(綴りは "0" で切)
-            autocorrect: ui::settings::get("math_autocorrect")
-                .map(|v| v != "0")
-                .unwrap_or(true),
+            autocorrect: autocorrect_setting(),
             comment_list: None,
             key_hint: None,
             alt_armed: false,
@@ -444,6 +447,7 @@ impl Calc {
             encrypt_pw: None,
             pw_pending: None,
             pw_recover: None,
+            recovered_from: None,
             pw_first: None,
             damaged: Vec::new(),
             save_hint: None,
@@ -666,7 +670,7 @@ impl Calc {
     }
 
     /// 記録に1行足す(記録していなければ何もしない)。
-    /// **Python の言葉で書く** — officework.calc(xlwings 流)の形。
+    /// **Python の言葉で書く** — officework.app.sheet(xlwings 流)の形。
     /// 記録した物がそのまま走るのが要件なので、画面の言葉に訳さない
     pub(crate) fn rec_line(&mut self, line: String) {
         // While recording is paused, what is done is not written
@@ -762,7 +766,7 @@ impl Calc {
     ///
     /// The module has the header (what was recorded and where) as its docstring,
     /// then `def main():` which attaches to the book that is open in calc
-    /// (`officework.calc`, the way a hand-written macro does), binds a variable
+    /// (`officework.app.sheet`, the way a hand-written macro does), binds a variable
     /// to each sheet the lines refer to, and then the recorded lines.
     /// On 2026-08-16 the recording was made only a description (it opened the
     /// book with `xw.Book(path)`, which calc refuses while it has the book open);
@@ -781,7 +785,7 @@ impl Calc {
             .map(|p| format!("ブック: {}\n", p.display()))
             .unwrap_or_default();
         let mut out = format!(
-            "\"\"\"calc の操作の記録。\n\n{book}シート: {sheet}\n\"\"\"\n\nfrom officework import calc as xw\n\n\ndef main():\n    b = xw.Book.attach()\n"
+            "\"\"\"シートの操作の記録。\n\n{book}シート: {sheet}\n\"\"\"\n\nfrom officework.app import sheet as xw\n\n\ndef main():\n    b = xw.Book.attach()\n"
         );
         // One variable per sheet, in the order the lines came
         for name in std::mem::take(&mut self.rec_sheets) {

@@ -17,7 +17,7 @@ MCP の客)が officework を道具として使う。
 2. **どの客からでも使える。** Claude Code でも Claude Desktop でも、
    MCP を話す物なら何でも
 3. **薄い。** 芯は既にある — 表は AF_UNIX の受け口(ops の 52 命令)を
-   持ち、`officework.calc` がその橋。文章にも同じ受け口があります。
+   持ち、`officework.app.sheet` がその橋。文章にも同じ受け口があります。
    ここはそれを道具の名前で包むだけ
 
 # 使い方

@@ -1523,7 +1523,7 @@
  "edit": "Edit",
  "cannot_open_text_not": "Cannot open: the text is not UTF-8",
  "formulas_kept_appearance_not": " (formulas kept; appearance is not saved)",
- "files_what_folder": "Project panel",
+ "files_what_folder": "Folder panel",
  "no_folder_open_file": "No folder is open (File > Open)",
  "folder_empty": "(the folder is empty)",
  "document_2": "Document {}",
@@ -1546,7 +1546,7 @@
  "there_unsaved_changes_save_them": "There are unsaved changes (save them first): {}",
  "unsaved_changes_save_first": "{} has unsaved changes (save it first)",
  "files_can_open": "Files you can open",
- "officework_documents_spreadsheets": "aiseed office documents and spreadsheets",
+ "officework_documents_spreadsheets": "aiseed office documents and sheets",
  "file_s_open_not": "{} file(s) you had open could not be found",
  "not_file": "\"{}\" is not in this file",
  "search": "Search in",
@@ -3163,7 +3163,7 @@
  "home_create_new": "Create new",
  "home_new_doc": "Document",
  "home_new_docx": "Word document",
- "home_new_sheet": "Spreadsheet",
+ "home_new_sheet": "Sheet",
  "home_new_xlsx": "Excel workbook",
  "home_recent_files": "Recent files",
  "home_no_files": "There are no files",
@@ -3304,7 +3304,7 @@
  "home_new_md": "Markdown document",
  "home_templates": "Templates",
  "home_blank_doc": "Blank document",
- "home_blank_sheet": "Blank spreadsheet",
+ "home_blank_sheet": "Blank sheet",
  "fs_summary": "{} files, {} places",
  "fs_more_hits": "{} more places",
  "fs_fewer": "Show fewer",
@@ -3583,5 +3583,6 @@
  "damaged_part_drawings": "Shapes and images",
  "damaged_part_other": "Part of the file",
  "sjis_ask_utf8": "Shift_JIS does not have these characters: {}\nSave in UTF-8?",
- "sjis_missing": "Shift_JIS does not have these characters: {}"
+ "sjis_missing": "Shift_JIS does not have these characters: {}",
+ "home_recover_note": "Backups of documents and workbooks that ended without saving. Choose one to open it."
 }

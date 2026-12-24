@@ -11,7 +11,7 @@ import os
 import sys
 import tempfile
 
-from officework import calc as xw
+from officework.app import sheet as xw
 
 
 def check(cond, msg):

@@ -86,6 +86,7 @@ mod shapegal;
 // 無い」と落ちて分かった(writer は前から同じ形)
 /// 受け口(JSON 1行)。捌き手の本体は ops::handle
 pub mod rpc;
+pub use filepage::{xlsx_option_click, xlsx_option_rows};
 mod cmds;
 mod autosum;
 mod dlg;
@@ -490,6 +491,8 @@ pub struct Calc {
     pw_pending: Option<PathBuf>,
     /// A copy of a recovery that waits for its password (path, shown name)
     pw_recover: Option<(PathBuf, String)>,
+    /// The recovery copy this workbook was opened from. It is removed when the workbook is saved
+    pub(crate) recovered_from: Option<PathBuf>,
     /// pick の一覧が指す実体(バージョン履歴・プラグインの表示名 → パス)
     pick_paths: Vec<(String, PathBuf)>,
     /// PY のスピルの台帳(シート番号, アンカー → 行×列)。次の計算で前の面を消す
@@ -840,7 +843,7 @@ pub struct Calc {
     pub(crate) chosen_folder: Option<PathBuf>,
     /// 一覧でしている仕事(2026-08-26)。文章の画面と同じ4つ
     pub(crate) fl_job: Option<FlJob>,
-    /// プロジェクトパネルの木(展開と選択)。根は folder() と同期する
+    /// フォルダーパネルの木(展開と選択)。根は folder() と同期する
     pub(crate) fl_tree: ui::tree::Tree,
     /// パネルに焦点があるか。行を押すと移り、表を押すか Esc で戻る
     /// (2026-08-31 発注者決め)。真の間は ↑↓←→ と Enter が木に効く
@@ -874,7 +877,7 @@ pub struct Calc {
     pub open_dialog_request: bool,
     /// File > Search a folder was pressed: the app that embeds the editor opens its large dialog
     pub folder_search_request: bool,
-    /// File > Download from Server / Upload to Server, or the project panel's server entries,
+    /// File > Download from Server / Upload to Server, or the folder panel's server entries,
     /// were pressed: the app that embeds the editor opens its dialog (`ui::serverdlg`)
     pub server_ask: Option<ui::serverdlg::Ask>,
     pub(crate) embedded: bool,

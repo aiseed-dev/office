@@ -43,7 +43,7 @@ pub mod folder;
 pub mod sftp;
 /// Templates: the types that open as a new document, and the list of File > New from template
 pub mod template;
-/// プロジェクトパネルの木の状態(展開・選択・字下げつきの平坦化)
+/// フォルダーパネルの木の状態(展開・選択・字下げつきの平坦化)
 pub mod tree;
 pub mod funcs;
 // gen_funcs:begin(この間は calc/gen_funcs.py が生成する — 手で書かない)

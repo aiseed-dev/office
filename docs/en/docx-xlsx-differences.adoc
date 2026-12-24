@@ -326,7 +326,7 @@ they are fixed.
 
 The settings that are now laid out as Word lays them out are listed
 under "Printing a docx you were sent" in the
-link:writer-manual.adoc[writer manual].
+link:writer-manual.adoc[Document manual].
 
 == What you gain instead
 

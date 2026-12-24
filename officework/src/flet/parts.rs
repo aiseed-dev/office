@@ -521,7 +521,7 @@ fn doc_method(writer: &Entity<Writer>, req: &InvokeRequest, cx: &mut Context<Fle
             Ok(Value::Str(p.display().to_string()))
         }
         "get_warnings" => Ok(Value::Array(writer.read(cx).part_warnings().into_iter().map(Value::Str).collect())),
-        // The block API of officework.writer (outline, blocks, find_blocks, replace_blocks,
+        // The block API of officework.app.doc (outline, blocks, find_blocks, replace_blocks,
         // insert_blocks, delete_blocks, format_blocks, fields, fill): the program sends the
         // line the writer's socket takes and gets its answer. Only these commands go through;
         // saving and the rest have methods of their own

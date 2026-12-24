@@ -89,4 +89,4 @@
 
 マクロの書き方は link:../../macro-manual.adoc[マクロの手引き]にあります。
 Python からマクロを動かすには、表計算では `xw.run_macro("名前")` を使います。
-文章のマクロは、`from officework import writer` して `writer.Doc.attach()` で開いている文書につなぎ、ブロックの単位で読み書きします(`officework.doc` と同じ名前です)。
+文章のマクロは、`from officework.app import doc` して `doc.Doc.attach()` で開いている文書につなぎ、ブロックの単位で読み書きします(`officework.doc` と同じ名前です)。

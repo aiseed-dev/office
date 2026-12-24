@@ -14,7 +14,7 @@
 
 == プログラムから
 
-文書(`officework.doc`)では `r.superscript = True` です。writer のマクロでは、ブロックの AsciiDoc に `^字^` と書いて `replace_blocks` で入れます。
+文書(`officework.doc`)では `r.superscript = True` です。文書のマクロでは、ブロックの AsciiDoc に `^字^` と書いて `replace_blocks` で入れます。
 
 他のライブラリでは、こう書きます。
 

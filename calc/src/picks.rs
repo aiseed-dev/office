@@ -358,21 +358,7 @@ impl Calc {
                 else {
                     return;
                 };
-                self.open(path.clone());
-                // A copy of a password-protected workbook waits for its password: the
-                // rest is done when it is typed (the "pw-open" prompt)
-                if self.pw_pending.as_deref() == Some(path.as_path()) {
-                    self.pw_recover = Some((path, name));
-                    return;
-                }
-                // 控えを原本と取り違えないよう、道は持たせない
-                self.set_path(None);
-                self.dirty = true;
-                self.status = ui::tf!(
-                    "opened_backup_original_check",
-                    name
-                )
-                .into();
+                self.open_recover(path, name);
             }
             "recover-every" => {
                 // **鍵をそのまま文に差し込まない。** v は日本語の鍵なので、
@@ -5333,6 +5319,7 @@ impl Calc {
                             if let Some((_, name)) = recover {
                                 self.set_path(None);
                                 self.dirty = true;
+                                self.recovered_from = Some(p.clone());
                                 self.encrypt_pw = Some(text);
                                 self.status = ui::tf!("opened_backup_original_check", name).into();
                             } else {
