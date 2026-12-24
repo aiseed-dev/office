@@ -516,6 +516,30 @@ fn the_bullet_of_a_list_style_can_be_taken_off_and_changed_to_numbers(cx: &mut g
     });
 }
 
+/// The button at the caret takes the bullet off the items of that level. The items below keep theirs
+#[gpui::test]
+fn the_bullet_button_leaves_the_items_of_another_level(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.doc = typeset::adoc::parse("* 一\n** 甲\n** 乙\n* 二\n").unwrap();
+        this.native = false;
+        this.view_only = false;
+        this.target = Target::Body;
+        this.retarget_fresh(Target::Body);
+        this.relayout();
+        this.ed.move_to(0, false);
+        this.run_cmd("markers", cx);
+        let list: Vec<bool> = this.doc.paragraphs().map(|p| p.list != typeset::ListKind::None).collect();
+        assert_eq!(list, [false, true, true, false]);
+        this.undo_step();
+        let at = this.ed.text().find('乙').unwrap();
+        this.ed.move_to(at, false);
+        this.run_cmd("markers", cx);
+        let list: Vec<bool> = this.doc.paragraphs().map(|p| p.list != typeset::ListKind::None).collect();
+        assert_eq!(list, [true, false, false, true]);
+    });
+}
+
 #[gpui::test]
 fn a_bullet_on_a_plain_paragraph_takes_the_list_paragraph_style_and_loses_it_again(cx: &mut gpui::TestAppContext) {
     let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));

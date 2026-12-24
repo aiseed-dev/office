@@ -204,7 +204,8 @@ pub(super) fn local(name: &[u8]) -> &[u8] {
 pub(super) fn attr(e: &BytesStart, want: &str) -> Option<String> {
     e.attributes().flatten().find_map(|a| {
         if local(a.key.as_ref()) == want.as_bytes() {
-            Some(String::from_utf8_lossy(&a.value).to_string())
+            // The value without its entities (`&amp;`): the writer puts them in again
+            Some(unesc(&String::from_utf8_lossy(&a.value)))
         } else {
             None
         }
@@ -1386,8 +1387,8 @@ fn range_mark(e: &BytesStart, name: &[u8]) -> Option<typeset::BookmarkMark> {
         displaced: attr(e, "displacedByCustomXml").and_then(|v| typeset::Displaced::from_docx(&v)),
         kind: typeset::RangeKind::Revision {
             tag,
-            author: if start { attr(e, "author").map(|a| unesc(&a)).unwrap_or_default() } else { String::new() },
-            date: if start { attr(e, "date").map(|a| unesc(&a)) } else { None },
+            author: if start { attr(e, "author").unwrap_or_default() } else { String::new() },
+            date: if start { attr(e, "date") } else { None },
         },
     })
 }
@@ -1829,7 +1830,7 @@ fn kept_attrs(e: &BytesStart, names: &[&str], at: Option<String>) -> Option<Box<
         .filter_map(|a| {
             let k = String::from_utf8_lossy(a.key.as_ref()).to_string();
             let l = k.rsplit(':').next().unwrap_or(&k).to_string();
-            names.contains(&l.as_str()).then(|| (format!("w:{l}"), String::from_utf8_lossy(&a.value).to_string()))
+            names.contains(&l.as_str()).then(|| (format!("w:{l}"), unesc(&String::from_utf8_lossy(&a.value))))
         })
         .collect();
     (!attrs.is_empty()).then(|| Box::new(typeset::KeptAttrs { attrs, at }))
@@ -2896,12 +2897,7 @@ pub(super) fn parse_comments(xml: &str) -> std::collections::BTreeMap<String, Co
 /// XML の属性・本文に入れる文字を逃がす。
 /// esc の逆(core.xml など小さな部品の中身を戻す)
 pub(super) fn unesc(s: &str) -> String {
-    s.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&#39;", "'")
-        .replace("&amp;", "&")
+    crate::patch::unesc(s)
 }
 
 pub(super) fn esc(s: &str) -> String {
@@ -7594,7 +7590,7 @@ pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (S
     let attr1 = |seg: &str, key: &str| -> Option<String> {
         let pat = format!("{key}=\"");
         let i = seg.find(&pat)? + pat.len();
-        seg[i..].find('"').map(|e| seg[i..i + e].to_string())
+        seg[i..].find('"').map(|e| unesc(&seg[i..i + e]))
     };
     // 本体: abstractNumId → 段ごとの (印, 番号か, 印の色)
     let mut honnin: std::collections::BTreeMap<u32, Vec<(u8, String, bool, MarkLook, typeset::ListNumFmt)>> = Default::default();
@@ -8503,7 +8499,7 @@ fn attr_str(tag: &str, key: &str) -> String {
     match tag.find(&pat) {
         Some(i) => {
             let s = i + pat.len();
-            tag[s..].find('"').map(|e| tag[s..s + e].to_string()).unwrap_or_default()
+            tag[s..].find('"').map(|e| unesc(&tag[s..s + e])).unwrap_or_default()
         }
         None => String::new(),
     }

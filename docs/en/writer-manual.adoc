@@ -681,8 +681,8 @@ With a whole paragraph on a single line, you cannot see what changed.
 
 Opening joins the lines back into one paragraph, so *nothing looks different on screen*.
 
-**Open an .adoc from somewhere else and save it, and the line breaks change. **Not a character of the text changes, but the diff will be large.
-To compare the content, look at the opened document rather than at the file before and after.
+Opening an .adoc from somewhere else and saving it does not change the file.
+When you edit it and save, only the paragraphs and the table rows that you edited take the form this app writes.
 
 Saving also keeps the file small enough to read as a diff:
 
@@ -721,6 +721,7 @@ One thing per row, shown three ways: how you type it in the text, which ribbon b
 |Table |wrap in `\|===`, cells after `\|` |Insert > Table |`<table>` and `<td>`
 |Merge cells across |`2+\|` |Right-click a cell > Merge cells |`colspan="2"`
 |Merge cells down |`.2+\|` |Right-click a cell > Merge cells |`rowspan="2"`
+|Alignment of the text in a cell |`^\|` for centre, `>\|` for right |Home > Centre |`text-align`
 |Table in a cell |inside an `a\|` cell, `!===` around it and `!` before each cell |(read from a docx) |`<table>` in the `<td>`
 |Picture |a paragraph of just `image::images/fig1.png[]` |Insert > Picture |`<img>`
 |Equation |a paragraph of just `stem:[x^2]` |Insert > Equation |`<img>` (the source stays with it)
@@ -748,6 +749,7 @@ On the web they become CSS.
 
 *The title is the first line of the text.* `= Title` is drawn on screen and on paper, and you edit it in place.
 The same text also goes into the document title (File > Info), so Word shows it in the document properties of a saved docx.
+A docx that has a title only in its properties gets the line `:title: Title` at the top. That title is not on the screen or on paper.
 Its look comes from the format style named 表題.
 
 *Equations are typeset when the document is opened.* The text only carries the source (LaTeX).

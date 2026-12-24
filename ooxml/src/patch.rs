@@ -90,7 +90,7 @@ fn answer(name: &str, answers: &Data, asked: &mut Vec<String>) -> String {
     fill_text_ranges(&format!("{{{name}}}"), answers).text
 }
 
-fn unesc(s: &str) -> String {
+pub(crate) fn unesc(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
     }

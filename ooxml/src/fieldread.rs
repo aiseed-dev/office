@@ -14,7 +14,7 @@
 
 use typeset::{CharFormat, EqDistribute, FieldMark, FieldPart, Run};
 
-use super::read::{field_mark, merge_instr, ref_instr, unesc};
+use super::read::{field_mark, merge_instr, ref_instr};
 
 /// What the layout does with a field's result
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -297,7 +297,7 @@ impl FieldReader {
     }
 
     /// `w:fldSimple`: the begin and the separate at once. `instr` is the
-    /// attribute as written
+    /// value of the attribute
     pub fn begin_simple(
         &mut self,
         para: &Option<Vec<Run>>,
@@ -308,7 +308,7 @@ impl FieldReader {
         locked: Option<String>,
     ) {
         self.begin(para, marks, look, dirty, locked, String::new());
-        let instr = unesc(instr);
+        let instr = instr.to_string();
         if let Some(f) = self.stack.last_mut() {
             f.instr = instr.clone();
             if let Some(i) = f.begin_at {

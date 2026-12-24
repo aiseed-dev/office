@@ -554,7 +554,13 @@ impl SourceKeep {
                         Some(t) => (t, None),
                         None => match self.merge_lines(*k, &blocks[*j..*j + 1], &g, verify) {
                             Some(mixed) => (mixed, Some(*k)),
-                            None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
+                            None => {
+                                // The blank lines after it stay as many as they were
+                                let blanks = |t: &str| t.lines().rev().take_while(|l| l.trim_matches([' ', '\t', '\r']).is_empty()).count();
+                                let more = blanks(&self.segs[*k].text).saturating_sub(blanks(&g));
+                                let g = g + &"\n".repeat(more);
+                                (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None)
+                            }
                         },
                     }
                 }

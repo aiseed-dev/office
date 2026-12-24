@@ -551,12 +551,18 @@ impl Writer {
     /// The Bullets and Numbering buttons (and "None" of their lists). Pressed where the paragraph
     /// has that list: the list goes, also the one a style such as List Bullet brings (the paragraph
     /// then says `w:numId` 0). Otherwise the paragraph gets the list; a plain paragraph takes the
-    /// style List Paragraph, as in Euro-Office. At the caret in a list all its items change
+    /// style List Paragraph, as in Euro-Office. At the caret in a list the items of the caret's level
+    /// change (sdkjs `NumberingApplicator.GetParagraphs`), the ones below them stay
     pub(crate) fn list_button(&mut self, kind: typeset::ListKind) {
         let on = !self.look_pressed(if kind == typeset::ListKind::Bullet { "markers" } else { "numbering" });
         let lists = self.style_lists();
         let list_par = self.list_paragraph_id();
+        let level = |p: &typeset::Paragraph| p.list_level.map_or(p.indent as usize, |l| l.level as usize);
+        let here = self.list_range_at_caret().and_then(|_| self.para_here().map(level));
         self.list_para(move |p| {
+            if here.is_some_and(|l| l != level(p)) {
+                return;
+            }
             let from_style = p.style_id.as_ref().is_some_and(|i| lists.contains_key(i));
             if on {
                 // The button applies the first tile of its gallery (Euro-Office: the round bullet,

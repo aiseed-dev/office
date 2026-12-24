@@ -1158,6 +1158,216 @@ fn border_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op:
     undo_redo(w, cx, &before, &after, "undo", &mut fault);
 }
 
+// ---- AsciiDoc: what is edited is in the file, and nothing else changes --------------------
+
+/// Everything of a paragraph that an AsciiDoc file can say
+fn adoc_view(p: &Paragraph, cell: bool) -> String {
+    let mut s = String::new();
+    if cell && matches!(p.align, typeset::Align::Center | typeset::Align::Right) {
+        s.push_str(&format!("<{:?}>", p.align));
+    }
+    let mut look = String::new();
+    // (a field that is not filled in is written as a field, without the hint)
+    for r in p.runs.iter().filter(|r| !r.text.is_empty() && r.fmt.sdt.is_none()) {
+        let f = &r.fmt;
+        let now = format!("[{}{}{}]", if f.bold { "b" } else { "" }, if f.italic { "i" } else { "" }, if f.strike { "s" } else { "" });
+        for c in r.text.chars() {
+            // The weight of a space is not seen on the page
+            if now != look && !c.is_whitespace() {
+                s.push_str(&now);
+                look.clone_from(&now);
+            }
+            s.push(c);
+        }
+    }
+    // The white space at the end of a paragraph is not written
+    s.truncate(s.trim_end().len());
+    // `6. text` is read as a list that starts at 6
+    if !cell {
+        let (look, rest) = s.split_at(s.find(']').map_or(0, |i| i + 1));
+        let n = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if n > 0 {
+            if let Some(t) = rest[n..].strip_prefix(". ") {
+                return format!("{look}{}", t.trim_start());
+            }
+        }
+    }
+    // A format that ends inside of a line to write on (`____`) has no marks AsciiDoc can read
+    if s.contains("__") {
+        for m in ["[]", "[b]", "[i]", "[bi]", "[s]", "[bs]", "[is]", "[bis]"] {
+            s = s.replace(m, "");
+        }
+    }
+    s
+}
+
+fn adoc_views(d: &typeset::Document) -> Vec<String> {
+    let mut out = vec![];
+    for b in &d.blocks {
+        match b {
+            // AsciiDoc has no empty paragraph
+            Block::Para(p) if text(p).trim().is_empty() => {}
+            Block::Para(p) => out.push(adoc_view(p, false)),
+            Block::Table(t) => for (r, row) in t.rows.iter().enumerate() {
+                for (c, cell) in row.iter().enumerate().filter(|(_, c)| c.v_merge != VMerge::Continue) {
+                    // The specifier of a cell says one alignment for all of its paragraphs
+                    let one = cell.paragraphs.iter().all(|p| p.align == cell.paragraphs[0].align);
+                    let ps: Vec<String> = cell.paragraphs.iter().map(|p| adoc_view(p, one)).collect();
+                    out.push(format!("({r},{c}) {}", ps.join("¶").trim_end_matches(['¶', '\n'])));
+                }
+            },
+        }
+    }
+    out
+}
+
+const ADOC_OPS: [&str; 7] = ["bold", "italic", "strike", "type", "delete", "align", "all bold"];
+
+fn adoc_edit(d: &typeset::Document, src: &str, dice: &mut Dice, out: &mut Faults, name: &str, op: &'static str) {
+    use typeset::Align;
+    let mut e = d.clone();
+    // The paragraphs that can be edited: (in a cell, block, row, column, paragraph)
+    let mut at = vec![];
+    let good = |p: &Paragraph| p.raw_adoc.as_deref().is_none_or(|r| r.contains('\u{0}')) && p.nested.is_none() && p.images.is_empty() && p.images_new.is_empty()
+        && !p.style_id.as_deref().is_some_and(typeset::adoc::is_mono_block)
+        && p.runs.iter().any(|r| !r.text.trim().is_empty())
+        && p.runs.iter().all(|r| r.fmt.footnote.is_none() && r.fmt.field.is_none() && r.fmt.ruby.is_none() && r.fmt.sdt.is_none() && r.fmt.link.is_none() && r.fmt.style_id.is_none());
+    for (b, block) in e.blocks.iter().enumerate() {
+        match block {
+            Block::Para(p) if good(p) && op != "align" => at.push((false, b, 0, 0, 0)),
+            Block::Table(t) if t.external.is_none() => for (r, row) in t.rows.iter().enumerate() {
+                for (c, cell) in row.iter().enumerate().filter(|(_, c)| c.v_merge != VMerge::Continue) {
+                    at.extend(cell.paragraphs.iter().enumerate().filter(|(_, p)| good(p)).map(|(k, _)| (true, b, r, c, k)));
+                }
+            },
+            _ => {}
+        }
+    }
+    let (body, cells): (Vec<_>, Vec<_>) = at.into_iter().partition(|x| !x.0);
+    let from = if body.is_empty() || (!cells.is_empty() && dice.below(2) == 0) { cells } else { body };
+    if from.is_empty() {
+        return;
+    }
+    let (in_cell, b, r, c, k) = from[dice.below(from.len())];
+    if op == "align" {
+        if let Block::Table(t) = &mut e.blocks[b] {
+            let a = [Align::Left, Align::Center, Align::Right][dice.below(3)];
+            t.rows[r][c].paragraphs.iter_mut().for_each(|p| p.align = a);
+        }
+    } else {
+        let p = match &mut e.blocks[b] {
+            Block::Para(p) => p,
+            Block::Table(t) => &mut t.rows[r][c].paragraphs[k],
+        };
+        let mut l = letters(p);
+        let (x, y) = (dice.below(l.len()), dice.below(l.len()));
+        let (x, y) = if op == "all bold" { (0, l.len() - 1) } else { (x.min(y), x.max(y).min(x.min(y) + 12)) };
+        match op {
+            "type" => {
+                let words = ["字", "word ", "*", "_a_", "|", " +", "# ", "[x]", "a|", "{b}", "<<c>>", "2+|", "http://a.b/c", "\\", "'", "`", "^x^", "~", "::", "...", "(C)", "--"];
+                let look = l[x].1.clone();
+                for (n, ch) in words[dice.below(words.len())].chars().enumerate() {
+                    l.insert(x + n, (ch, look.clone()));
+                }
+            }
+            "delete" => { l.drain(x..=y); }
+            _ => for (_, r) in &mut l[x..=y] {
+                match op {
+                    "italic" => r.fmt.italic = !r.fmt.italic,
+                    "strike" => r.fmt.strike = !r.fmt.strike,
+                    _ => r.fmt.bold = !r.fmt.bold,
+                }
+            },
+        }
+        let mut runs: Vec<Run> = vec![];
+        for (ch, look) in l {
+            match runs.last_mut() {
+                Some(r) if r.fmt == look.fmt && r.size_pt == look.size_pt && r.font == look.font => r.text.push(ch),
+                _ => runs.push(Run { text: ch.to_string(), ..look }),
+            }
+        }
+        p.runs = runs;
+    }
+    out.edits += 1;
+    let place = if in_cell { "cell" } else { "text" };
+    let mut fault = |what: String, at: String| out.add(format!("adoc\t{op}\t{place}: {what}"), format!("{name} {b}/{r}/{c}: {at}"));
+    let made = typeset::adoc::write(&e);
+    let again = match typeset::adoc::parse(&made) {
+        Ok(d) => d,
+        Err(x) => return fault("the file cannot be opened".into(), x),
+    };
+    let (want, got) = (adoc_views(&e), adoc_views(&again));
+    if want != got {
+        let i = want.iter().zip(&got).position(|(a, b)| a != b).unwrap_or(want.len().min(got.len()));
+        let part = |v: &Vec<String>| v.get(i).map_or(String::new(), |s| s.chars().take(160).collect());
+        fault(if want.len() != got.len() { "the number of paragraphs changes" } else { "a paragraph is read back another" }.into(), format!("WANT {:?} GOT {:?}", part(&want), part(&got)));
+        return;
+    }
+    // Git: the lines of the edited paragraph or row only
+    let (old, new): (Vec<&str>, Vec<&str>) = (src.lines().collect(), made.lines().collect());
+    let pre = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let suf = old[pre..].iter().rev().zip(new[pre..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let n = old.len() - pre - suf;
+    // As many lines as the paragraph or the row takes when it is written alone, before or after
+    let alone = |d: &typeset::Document| {
+        let mut block = d.blocks[b].clone();
+        if let Block::Table(t) = &mut block {
+            t.rows = vec![t.rows[r].clone()];
+        }
+        typeset::adoc::write(&typeset::Document { blocks: vec![block], ..Default::default() }).lines().count()
+    };
+    let own = alone(d).max(alone(&e)) + 1;
+    if n > own {
+        fault("other lines of the file change".into(), format!("{n} lines from line {} (the place has {own})", pre + 1));
+    }
+}
+
+/// Documents as AsciiDoc: opened and saved without a change, then edited at many places
+#[test]
+fn adoc_in_long_documents() {
+    let places: usize = std::env::var("OFFICEWORK_TYPING_PLACES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
+    let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
+    let ops: Vec<_> = ADOC_OPS.into_iter().filter(|o| only.as_ref().is_none_or(|l| l.split(',').any(|x| x == *o))).collect();
+    let mut out = Faults::default();
+    for (i, (name, d)) in docs().into_iter().enumerate() {
+        let start = std::time::Instant::now();
+        let mut dice = Dice(seed() ^ ((i as u64 + 1) << 20));
+        let src = typeset::adoc::write(&d);
+        // The conversion itself: every letter and its format
+        if let Ok(e) = typeset::adoc::parse(&src) {
+            let (want, got) = (adoc_views(&d), adoc_views(&e));
+            for (a, b) in want.iter().zip(&got).filter(|(a, b)| a != b).take(3) {
+                out.add("adoc\topen\tconverted: a paragraph is read back another".into(), format!("{name} 0: WANT {a:?} GOT {b:?}"));
+            }
+            if want.len() != got.len() {
+                out.add("adoc\topen\tconverted: the number of paragraphs changes".into(), format!("{name}: {} {}", want.len(), got.len()));
+            }
+        }
+        match typeset::adoc::parse(&src) {
+            Err(x) => out.add("adoc\topen\tthe converted file cannot be opened".into(), format!("{name}: {x}")),
+            Ok(mut d) => {
+                // As the app opens a file
+                typeset::adoc::keep_source(&mut d, &src);
+                let same = typeset::adoc::write(&d);
+                if same != src {
+                    let n = src.lines().zip(same.lines()).take_while(|(a, b)| a == b).count();
+                    out.add("adoc\topen\tsaving without a change changes the file".into(), format!("{name} line {}", n + 1));
+                }
+                let first = dice.below(1000);
+                for n in first..first + places {
+                    adoc_edit(&d, &same, &mut dice, &mut out, &name, ops[n % ops.len()]);
+                }
+            }
+        }
+        eprintln!("{name}: {:.1}s", start.elapsed().as_secs_f32());
+        if let Ok(f) = std::env::var("OFFICEWORK_TYPING_OUT") {
+            std::fs::write(f, format!("{}\tedits\n{}", out.edits, out.report())).unwrap();
+        }
+    }
+    let report = out.report();
+    assert!(report.is_empty(), "{} edits\n{report}", out.edits);
+}
+
 // ---- the documents ------------------------------------------------------------------------
 
 fn seed() -> u64 {

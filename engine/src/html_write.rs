@@ -638,6 +638,13 @@ fn table_html(t: &crate::doc::Table, doc: &Document, ctx: &mut Ctx) -> String {
                     at.push_str(&format!(" rowspan=\"{n}\""));
                 }
             }
+            // The alignment that the specifier of the cell says (`^|`, `>|`)
+            let one = cell.paragraphs.first().map(|p| p.align).filter(|a| cell.paragraphs.iter().all(|p| p.align == *a));
+            match one {
+                Some(Align::Center) => at.push_str(" style=\"text-align:center\""),
+                Some(Align::Right) => at.push_str(" style=\"text-align:right\""),
+                _ => {}
+            }
             let inner: String = cell
                 .paragraphs
                 .iter()

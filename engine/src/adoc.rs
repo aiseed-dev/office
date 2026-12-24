@@ -33,7 +33,7 @@
 //! 実物のほうを直しました
 
 use crate::doc::{
-    Block, Cellbox, CharFormat, Document, ExternalTable, InlineImage, ListKind, Paragraph, ParaStyle, Run,
+    Align, Block, Cellbox, CharFormat, Document, ExternalTable, InlineImage, ListKind, Paragraph, ParaStyle, Run,
     Table, VMerge,
 };
 
@@ -168,7 +168,9 @@ pub(crate) fn write_sheets(doc: &Document) -> String {
 /// docx をそのまま通すと、本文に直に付いた書式は落ちる(書式を別ファイルへ
 /// 移すのは distill の仕事)
 pub fn write(doc: &Document) -> String {
-    write_with_notes(doc).0
+    let text = write_with_notes(doc).0;
+    // One empty paragraph is an empty file, and an empty file stays one
+    if text == "\n" { String::new() } else { text }
 }
 
 /// The most times the formatting of a paragraph may change for the paragraph to be written
@@ -209,9 +211,112 @@ thread_local! {
 /// and the long tables. The text is the same as `write` gives.
 pub fn write_with_notes(doc: &Document) -> (String, WriteNotes) {
     WRITING.with(|w| *w.borrow_mut() = Default::default());
-    let out = write_body(doc);
+    let out = write_body(&with_block_lines(doc));
     let notes = WRITING.with(|w| std::mem::take(&mut *w.borrow_mut()).0);
     (out, notes)
+}
+
+/// The lines of AsciiDoc that a docx carries as paragraphs with our style names (`----`,
+/// `[source,python]`, `// note`, `.title`, `'''`) are such lines again. A docx written from an
+/// AsciiDoc text came back with the marks as letters (`{empty}----`), and the code between them
+/// was no code any more. `include::` stays text: the file can come from anyone.
+fn with_block_lines(doc: &Document) -> std::borrow::Cow<'_, Document> {
+    let text = |p: &Paragraph| p.runs.iter().map(|r| r.text.as_str()).collect::<String>();
+    // The line that a paragraph stands for, when its style and its text agree
+    let line = |b: &Block| -> Option<(&'static str, String)> {
+        let Block::Para(p) = b else { return None };
+        let style = p.style_id.as_deref()?;
+        if p.raw_adoc.is_some() || p.list != ListKind::None {
+            return None;
+        }
+        let t = text(p);
+        if t.contains('\n') {
+            return None;
+        }
+        match style {
+            "ブロックの題" if !t.trim().is_empty() && !t.starts_with(['.', ' ']) => Some(("ブロックの題", format!(".{t}"))),
+            "横の区切り線" if t.trim().is_empty() => Some(("横の区切り線", "'''".into())),
+            "字下げ" if t.starts_with([' ', '\t']) && !t.trim().is_empty() => Some(("字下げ", t)),
+            "ブロックの区切り" | "指定の行" | "覚え書き" | "コールアウト" => {
+                vendor_only_syntax(&t).filter(|(_, r)| *r == style).map(|(_, r)| (r, t.trim_end().to_string()))
+            }
+            _ => None,
+        }
+    };
+    // The mark that a paragraph of a block with no marks around it needs
+    let mark = |b: Option<&Block>| match b {
+        Some(Block::Para(p)) if p.raw_adoc.is_none() => match p.style_id.as_deref()? {
+            "コードブロック" | "ブロックの中" => Some("----"),
+            "字のまま出すブロック" => Some("...."),
+            "覚え書きのブロック" => Some("////"),
+            _ => None,
+        },
+        _ => None,
+    };
+    let is_mark = |b: Option<&Block>| matches!(b, Some(Block::Para(p)) if p.style_id.as_deref() == Some("ブロックの区切り"));
+    let bare = |bs: &[Block], i: usize| {
+        let m = mark(bs.get(i))?;
+        (i == 0 || mark(bs.get(i - 1)) != Some(m) && !is_mark(bs.get(i - 1))).then_some(m)
+    };
+    if !doc.blocks.iter().any(|b| line(b).is_some()) && (0..doc.blocks.len()).all(|i| bare(&doc.blocks, i).is_none()) {
+        return std::borrow::Cow::Borrowed(doc);
+    }
+    let mut out = doc.clone();
+    let mut close = None;
+    for i in 0..doc.blocks.len() {
+        let Some((role, l)) = line(&doc.blocks[i]) else { continue };
+        let next = doc.blocks.get(i + 1).and_then(line);
+        let took_blank = i == 0 || matches!(&out.blocks[i - 1], Block::Para(q) if q.raw_adoc.as_deref().is_some_and(|r| r.ends_with('\n')));
+        let lead = if took_blank { "" } else { "\n" };
+        let raw = match role {
+            "ブロックの区切り" if close == Some(i) => format!("{l}\n"),
+            "ブロックの区切り" => {
+                // A mark without its partner would take in the rest of the document
+                let inner = doc.blocks[i + 1..].iter()
+                    .take_while(|b| matches!(b, Block::Para(q) if q.style_id.as_deref().is_some_and(is_block_inner)))
+                    .count();
+                let end = i + 1 + inner;
+                if doc.blocks.get(end).and_then(line) != Some(("ブロックの区切り", close_mark(&l))) {
+                    continue;
+                }
+                close = Some(end);
+                l
+            }
+            "指定の行" => format!("{lead}{l}"),
+            "覚え書き" | "コールアウト" if next.as_ref().is_some_and(|n| n.0 == role) => format!("{lead}{l}"),
+            "覚え書き" | "コールアウト" => format!("{lead}{l}\n"),
+            "字下げ" if next.as_ref().is_some_and(|n| n.0 == role) => l,
+            "ブロックの題" => l,
+            _ => format!("{l}\n"),
+        };
+        if let Block::Para(p) = &mut out.blocks[i] {
+            p.raw_adoc = Some(raw);
+        }
+    }
+    // Code without marks (a person gave the style to a paragraph, or deleted a mark in Word)
+    let mut i = 0;
+    while i < out.blocks.len() {
+        let real = |b: Option<&Block>| matches!(b, Some(Block::Para(p)) if p.raw_adoc.is_some()) && is_mark(b);
+        let Some(m) = mark(out.blocks.get(i)) else {
+            i += 1;
+            continue;
+        };
+        let mut end = i;
+        while mark(out.blocks.get(end)) == Some(m) {
+            end += 1;
+        }
+        if real(i.checked_sub(1).and_then(|k| out.blocks.get(k))) {
+            i = end;
+            continue;
+        }
+        let edge = |raw: String| {
+            Block::Para(Paragraph { style_id: Some("ブロックの区切り".into()), raw_adoc: Some(raw), line_spacing: 1.0, ..Default::default() })
+        };
+        out.blocks.insert(end, edge(format!("{m}\n")));
+        out.blocks.insert(i, edge(m.into()));
+        i = end + 2;
+    }
+    std::borrow::Cow::Owned(out)
 }
 
 /// How many times the formatting changes along the runs of a paragraph
@@ -232,8 +337,12 @@ fn head_text(doc: &Document) -> String {
         if let Some(Block::Para(p)) = doc.blocks.first() {
             head.push_str(&format!("= {}\n", runs_text(&p.runs, doc)));
         }
-    } else if !doc.props.title.is_empty() {
+    } else if !doc.props.title.is_empty() && SHEETS.get() {
         head.push_str(&format!("= {}\n", doc.props.title));
+    } else if !doc.props.title.is_empty() && !doc.attrs.iter().any(|(k, _)| k == "title") {
+        // The title of the properties alone is not on the page. `= title` would put it there;
+        // the attribute `title` is what Asciidoctor has for a title that is not shown
+        head.push_str(&format!(":title: {}\n", doc.props.title));
     }
     let name = is_format_key;
     if let Some(t) = &doc.template {
@@ -267,7 +376,16 @@ fn head_text(doc: &Document) -> String {
             continue;
         }
         // The name of the format can change later, so the current value is written
-        let v = if name(k) { doc.template.clone().unwrap_or_else(|| v.clone()) } else { v.clone() };
+        let v = if name(k) {
+            doc.template.clone().unwrap_or_else(|| v.clone())
+        } else if k == "title" && !title_para && !SHEETS.get() {
+            if doc.props.title.is_empty() {
+                continue;
+            }
+            doc.props.title.clone()
+        } else {
+            v.clone()
+        };
         // 値の無い属性は `:名前:` と書く(後ろに空白を足さない)
         if v.is_empty() {
             head.push_str(&format!(":{k}:\n"));
@@ -309,7 +427,7 @@ fn write_body(doc: &Document) -> String {
             write_blocks(&mut run, doc, &geo, lead + from, lead + to, title_para);
             normalise_end(run)
         });
-        return text;
+        return pages_of_now(text, &k.segs.iter().map(|s| s.text.as_str()).collect::<String>(), doc, &geo);
     }
     if !head.is_empty() {
         out.push_str(&head);
@@ -317,6 +435,76 @@ fn write_body(doc: &Document) -> String {
     }
     write_blocks(&mut out, doc, &geo, 0, doc.blocks.len(), title_para);
     normalise_end(out)
+}
+
+/// The page of the section that starts after the block `bi`
+fn page_after(doc: &Document, geo: &[crate::PageSetup], bi: usize) -> Option<crate::PageSetup> {
+    geo.get(bi + 1).copied().or(doc.page)
+}
+
+/// The end of a section, after the paragraph `bi` that carries it: the page of the next section
+/// as `[page-…]`, and `<<<` when that section starts on a new page. It belongs to the paragraph
+/// before it, as the reader has it, so that an edit on either side keeps it
+fn section_mark(out: &mut String, doc: &Document, geo: &[crate::PageSetup], bi: usize) {
+    let Block::Para(Paragraph { sect: Some(sb), .. }) = &doc.blocks[bi] else { return };
+    let Some(page) = page_after(doc, geo, bi) else { return };
+    out.push_str(&page_attr_line(&page));
+    out.push('\n');
+    if !sb.continuous {
+        out.push_str("<<<\n");
+    }
+    out.push('\n');
+}
+
+/// Where the `[page-…]` lines of a text are, without their line ends
+fn page_lines(text: &str) -> Vec<(usize, usize)> {
+    let mut marks: Vec<(usize, usize)> = Vec::new();
+    let mut open: Option<String> = None;
+    for w in crate::keep::line_starts(text).windows(2) {
+        let l = text[w[0]..w[1]].trim_end();
+        match &open {
+            Some(d) if l == d || (d == "```" && l.starts_with(d.as_str())) => open = None,
+            Some(_) => {}
+            None if page_attrs(l).is_some() => marks.push((w[0], w[0] + l.len())),
+            None => open = delimiter(l),
+        }
+    }
+    marks
+}
+
+/// The `[page-…]` lines of a text that was put together from kept parts, with the pages that the
+/// sections have now: the page of a section is not a part of the paragraph above the line.
+/// A line that still says the page is written as it stood in `source`
+fn pages_of_now(text: String, source: &str, doc: &Document, geo: &[crate::PageSetup]) -> String {
+    let next: Vec<crate::PageSetup> = doc.blocks.iter().enumerate()
+        .filter(|(_, b)| matches!(b, Block::Para(p) if p.sect.is_some()))
+        .filter_map(|(bi, _)| page_after(doc, geo, bi))
+        .collect();
+    if next.is_empty() {
+        return text;
+    }
+    let marks = page_lines(&text);
+    if marks.len() != next.len() {
+        return text;
+    }
+    let old: Vec<&str> = page_lines(source).into_iter().map(|(a, b)| &source[a..b]).collect();
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
+    let mut before = geo.first().copied().unwrap_or_default();
+    let count = next.len();
+    for (n, ((a, b), page)) in marks.into_iter().zip(next).enumerate() {
+        let says = |l: &str| page_attrs(l).and_then(|v| apply_page_attrs(before, &v).ok()).is_some_and(|p| page_attr_pairs(&p) == page_attr_pairs(&page));
+        out.push_str(&text[from..a]);
+        match old.get(n).filter(|l| old.len() == count && says(l)) {
+            Some(l) => out.push_str(l),
+            None if says(&text[a..b]) => out.push_str(&text[a..b]),
+            None => out.push_str(&page_attr_line(&page)),
+        }
+        from = b;
+        before = page;
+    }
+    out.push_str(&text[from..]);
+    out
 }
 
 /// The text of the blocks `from..to`
@@ -327,28 +515,15 @@ fn write_blocks(out: &mut String, doc: &Document, geo: &[crate::PageSetup], from
         if bi == 0 && title_para {
             continue; // 頭で書いた
         }
-        // **節の切れ目。** 前の段落で節が終わっていれば、ここからの用紙を
-        // `[page-…]` で書き、改ページする節なら `<<<` を続けます
-        let prev_sect = match bi.checked_sub(1).map(|i| &doc.blocks[i]) {
-            Some(Block::Para(q)) => q.sect.as_ref(),
-            _ => None,
-        };
-        if let Some(sb) = prev_sect {
-            if quote_open {
-                close_quote(out);
-                quote_open = false;
-            }
-            out.push_str(&page_attr_line(&geo[bi]));
-            out.push('\n');
-            if !sb.continuous {
-                out.push_str("<<<\n");
-            }
-            out.push('\n');
-        }
         match b {
             Block::Para(p) => {
-                // 節の印だけを持つ空の段落は、上の切れ目の行が代わりです
+                // An empty paragraph that only ends a section: the mark below stands for it
                 if p.runs.is_empty() && p.sect.is_some() && p.raw_adoc.is_none() && p.images_new.is_empty() && p.images.is_empty() {
+                    if quote_open {
+                        close_quote(out);
+                        quote_open = false;
+                    }
+                    section_mark(out, doc, geo, bi);
                     continue;
                 }
                 let is_quote = p.style == ParaStyle::Quote;
@@ -382,6 +557,13 @@ fn write_blocks(out: &mut String, doc: &Document, geo: &[crate::PageSetup], from
                                     && q.style_id.as_deref() != Some(DESC_LIST_START)
                         );
                 write_para(out, p, doc, tight);
+                if p.sect.is_some() {
+                    if quote_open {
+                        close_quote(out);
+                        quote_open = false;
+                    }
+                    section_mark(out, doc, geo, bi);
+                }
             }
             Block::Table(t) => {
                 if quote_open {
@@ -422,6 +604,9 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
     // **原文のまま持ち越した行は、そのまま返します。**
     // 空行を入れないのは、`----` の塊の中で行が離れてしまうからです
     if let Some(raw) = &p.raw_adoc {
+        if p.page_break_before {
+            out.push_str("<<<\n\n");
+        }
         out.push_str(raw);
         out.push('\n');
         return;
@@ -484,7 +669,13 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
             out.push_str("\n\n");
             return;
         }
-        out.push_str(&format!("[.{n}]\n"));
+        // The style of an empty paragraph is not written: AsciiDoc has no empty paragraph, and the
+        // line would give the style to the paragraph that follows
+        let empty = p.runs.iter().all(|r| r.text.trim().is_empty() && r.fmt.sdt.is_none() && r.fmt.footnote.is_none() && r.fmt.field.is_none())
+            && p.images_new.is_empty() && p.images.is_empty();
+        if !empty {
+            out.push_str(&format!("[.{n}]\n"));
+        }
     }
     // この段落が画像だけなら image:: のブロックで
     if let Some(im) = p.images_new.first().or_else(|| p.images.first()) {
@@ -516,7 +707,11 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
         _ => String::new(),
     };
     out.push_str(&head);
-    let text = runs_text(&p.runs, doc);
+    let text = if p.runs.iter().rev().find(|r| !r.text.is_empty()).is_some_and(|r| r.text.ends_with('\n')) {
+        runs_text(&without_end_spaces(&p.runs), doc)
+    } else {
+        runs_text(&p.runs, doc)
+    };
     // **一文一行で書きます**(2026-08-18)。git の差分が文ごとになるので、
     // 1文直したときに何を直したのか読めます。読むときは続く行を1つの段落に
     // 継ぐので、開き直すと元の1段落に戻ります。
@@ -550,6 +745,11 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
 fn looks_like_block(line: &str, start: bool) -> bool {
     let t = line.trim_end();
     let Some(c) = t.chars().next() else { return false };
+    // Full-width spaces, then the mark of a list (`　　  **字**` is no item)
+    if c == '\u{3000}' {
+        let rest = t.trim_start();
+        return rest.starts_with(['*', '-', '.', '#', '=']) && looks_like_block(rest, start);
+    }
     if matches!(c, ' ' | '\t') || c == '[' && t.ends_with(']') || t.starts_with("//") && !t.starts_with("///") {
         return true;
     }
@@ -594,9 +794,10 @@ fn looks_like_block(line: &str, start: bool) -> bool {
 }
 
 /// The runs without the spaces at the end of the paragraph. In a cell they were written as
-/// ` {empty}`, which says nothing to a reader (Word leaves many of them)
+/// ` {empty}`, which says nothing to a reader (Word leaves many of them). A line break at the end
+/// has no line after it, and its ` +` would be read as text
 fn without_end_spaces(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
-    if SHEETS.get() || !runs.iter().rev().find(|r| !r.text.is_empty()).is_some_and(|r| r.text.ends_with(' ')) {
+    if SHEETS.get() || !runs.iter().rev().find(|r| !r.text.is_empty()).is_some_and(|r| r.text.ends_with([' ', '\n'])) {
         return std::borrow::Cow::Borrowed(runs);
     }
     let mut out = runs.to_vec();
@@ -604,7 +805,7 @@ fn without_end_spaces(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
         if r.fmt.sdt.is_some() || r.fmt.footnote.is_some() {
             break;
         }
-        r.text.truncate(r.text.trim_end_matches(' ').len());
+        r.text.truncate(r.text.trim_end_matches([' ', '\n']).len());
         if !r.text.is_empty() {
             break;
         }
@@ -622,7 +823,11 @@ fn guard_lines(text: &str, first: bool) -> String {
         if k > 0 {
             out.push('\n');
         }
-        if (k > 0 || first) && looks_like_block(line, k == 0) {
+        // `[.role]#[text#]` is read as a line of attributes. A mark after `{empty}` is not read as a
+        // mark (`}` stands before it), so the guard goes to the end there
+        let role = line.starts_with("[.") && line.split_once(']').is_some_and(|(_, t)| t.starts_with(['#', '*', '_', '`']));
+        let guard = (k > 0 || first) && looks_like_block(line, k == 0);
+        if guard && !role {
             out.push_str(EMPTY_PARA);
         }
         let b = line.as_bytes();
@@ -636,6 +841,9 @@ fn guard_lines(text: &str, first: bool) -> String {
             }
         }
         out.push_str(&line[from..]);
+        if guard && role {
+            out.push_str(EMPTY_PARA);
+        }
     }
     out
 }
@@ -682,9 +890,16 @@ fn split_sentences(s: &str) -> Vec<String> {
     // (README を自分のエンジンに通して見つけました)
     let mut bold = false;
     let mut italic = false;
+    // Inside of `[.role]#…#`
+    let mut hash = false;
+    // The second letter of `**`, `__` or `##`, which is one mark
+    let mut second = false;
     let mut escaped = false;
     for (i, c) in b.iter().enumerate() {
         now.push(*c);
+        if std::mem::take(&mut second) {
+            continue;
+        }
         if escaped {
             escaped = false;
             continue;
@@ -697,15 +912,23 @@ fn split_sentences(s: &str) -> Vec<String> {
             '`' => mono = !mono,
             '[' if !mono => depth += 1,
             ']' if !mono => depth = (depth - 1).max(0),
-            '*' if !mono && depth == 0 => bold = !bold,
-            '_' if !mono && depth == 0 => italic = !italic,
+            '*' | '_' if !mono && depth == 0 => {
+                let on = if *c == '*' { &mut bold } else { &mut italic };
+                *on = !*on;
+                second = b.get(i + 1) == Some(c);
+            }
+            '#' if !mono && depth == 0 && (hash || i > 0 && b[i - 1] == ']') => {
+                hash = !hash;
+                second = b.get(i + 1) == Some(c);
+            }
             _ => {}
         }
-        if depth > 0 || mono || bold || italic {
+        if depth > 0 || mono || bold || italic || hash {
             continue;
         }
         let cut = match c {
-            '。' | '！' | '？' => true,
+            // A space after it would be lost at the line end (Japanese lines are joined without one)
+            '。' | '！' | '？' => b.get(i + 1).is_none_or(|n| !n.is_whitespace()),
             '.' => {
                 matches!(
                     (b.get(i + 1), b.get(i + 2)),
@@ -729,7 +952,7 @@ fn split_sentences(s: &str) -> Vec<String> {
     // 1行目の空白は書いた人の字なので残します
     out.into_iter()
         .enumerate()
-        .map(|(i, x)| if i == 0 { x } else { x.trim_start().to_string() })
+        .map(|(i, x)| if i == 0 { x } else { x.trim_start_matches([' ', '\t']).to_string() })
         .filter(|x| !x.is_empty())
         .collect()
 }
@@ -740,7 +963,8 @@ pub(crate) fn runs_text(runs: &[Run], doc: &Document) -> String {
     let given = runs;
     let written = written_fields(runs);
     let joined = joined_links(&written);
-    let runs: &[Run] = &joined;
+    let same = same_marks_joined(&joined, false);
+    let runs: &[Run] = &same;
     if runs.len() > MAX_FORMAT_CHANGES && format_changes(runs) > MAX_FORMAT_CHANGES {
         // Too many changes for a diff to be read: the text only, in one run
         let key = given.as_ptr() as usize;
@@ -757,7 +981,85 @@ pub(crate) fn runs_text(runs: &[Run], doc: &Document) -> String {
     runs_text_marked(runs, doc)
 }
 
+/// The runs that AsciiDoc writes with the same marks as one run each. With `spaces_out`, the
+/// spaces at the edge of bold and italic text stand outside of the marks
+fn same_marks_joined(runs: &[Run], spaces_out: bool) -> std::borrow::Cow<'_, [Run]> {
+    let alone = |r: &Run| r.text.is_empty() || r.fmt.footnote.is_some() || r.fmt.sdt.is_some() || r.fmt.field.is_some()
+        || r.fmt.ruby.is_some() || internal_anchor(r).is_some();
+    if runs.len() < 2 && runs.iter().all(|r| !r.fmt.bold && !r.fmt.italic) {
+        return std::borrow::Cow::Borrowed(runs);
+    }
+    // Cut the spaces off the bold and italic runs
+    let mut cut: Vec<(Run, bool)> = Vec::with_capacity(runs.len());
+    for r in runs {
+        if !spaces_out || alone(r) || r.fmt.link.is_some() || !(r.fmt.bold || r.fmt.italic) {
+            let space = spaces_out && !alone(r) && r.fmt.link.is_none() && r.text.chars().all(char::is_whitespace);
+            cut.push((r.clone(), space));
+            continue;
+        }
+        let t = &r.text;
+        let head = t.len() - t.trim_start().len();
+        let tail = if head == t.len() { t.len() } else { t.trim_end().len() };
+        for (part, space) in [(&t[..head], true), (&t[head..tail], false), (&t[tail..], true)] {
+            if !part.is_empty() {
+                cut.push((Run { text: part.to_string(), ..r.clone() }, space));
+            }
+        }
+    }
+    let mut out: Vec<Run> = Vec::with_capacity(cut.len());
+    // Spaces that alone are bold: `** **` at the start of a line would be an item of a list
+    let whole: Vec<(CharFormat, bool)> = cut.iter()
+        .map(|(r, _)| (crate::inline::carried(&r.fmt), !alone(r) && r.fmt.link.is_none() && r.text.chars().all(char::is_whitespace)))
+        .collect();
+    for i in 0..cut.len() {
+        let (mut r, space) = (cut[i].0.clone(), cut[i].1);
+        let beside = |k: Option<usize>| k.and_then(|k| whole.get(k)).is_some_and(|w| w.0 == whole[i].0);
+        if !spaces_out && whole[i].1 && !beside(i.checked_sub(1)) && !beside(Some(i + 1)) {
+            r.fmt.bold = false;
+            r.fmt.italic = false;
+        }
+        if space {
+            let next = cut[i + 1..].iter().find(|c| !c.1).map(|c| &c.0.fmt);
+            let before = cut[..i].iter().rev().find(|c| !c.1).map(|c| &c.0.fmt);
+            let both = |f: fn(&CharFormat) -> bool| before.is_some_and(f) && next.is_some_and(f);
+            r.fmt.bold = both(|f| f.bold);
+            r.fmt.italic = both(|f| f.italic);
+        }
+        match out.last_mut() {
+            Some(l) if !alone(l) && !alone(&r) && crate::inline::carried(&l.fmt) == crate::inline::carried(&r.fmt) => l.text.push_str(&r.text),
+            _ => out.push(r),
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// The marks are single where AsciiDoc can read them, double where they do not read back, and
+/// left out where neither does: the letters come before the format
 fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
+    let (single, score) = marked(runs, doc, false);
+    if score == (0, 0) {
+        return single;
+    }
+    let (mut best, mut score) = (single, score);
+    let out = same_marks_joined(runs, true);
+    for (runs, all_double) in [(runs, true), (&out[..], false), (&out[..], true)] {
+        let (text, other) = marked(runs, doc, all_double);
+        if other < score {
+            (best, score) = (text, other);
+        }
+        if score == (0, 0) {
+            return best;
+        }
+    }
+    if score.0 == 0 || runs.iter().any(|r| r.fmt.footnote.is_some() || r.fmt.sdt.is_some() || r.fmt.field.is_some() || r.fmt.ruby.is_some() || r.fmt.link.is_some() || internal_anchor(r).is_some()) {
+        return best;
+    }
+    let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+    let (plain, bare) = marked(&[Run { text, size_pt: None, font: None, fmt: CharFormat::default() }], doc, false);
+    if bare.0 < score.0 { plain } else { best }
+}
+
+fn marked(runs: &[Run], doc: &Document, all_double: bool) -> (String, (usize, usize)) {
     #[derive(Clone, Copy, PartialEq, Debug)]
     enum Span {
         Bold,
@@ -800,7 +1102,7 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
         let after = runs.get(end).and_then(first_char);
         let first = runs[start].text.chars().next();
         let last = runs[end - 1].text.chars().last();
-        is_char(before) || is_char(after) || is_space(first) || is_space(last)
+        all_double || is_char(before) || is_char(after) || is_space(first) || is_space(last)
     };
     let mark_of = |k: Span, double: bool| match (k, double) {
         (Span::Bold, true) => "**",
@@ -914,7 +1216,7 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
         // 前後が字か、中身の端が空白なら二重の印
         let before = s.chars().last();
         let after = runs.get(ri + 1).and_then(first_char);
-        let dbl = is_char(before)
+        let dbl = all_double || is_char(before)
             || is_char(after)
             || is_space(r.text.chars().next())
             || is_space(r.text.chars().last());
@@ -990,11 +1292,11 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
     // **書いた行を読み直して、意図と違う所だけ `\` を足します。**
     // 本家の `\` は「次の印は字です」の意味で、印として読まれない所に
     // 付けると `\` がそのまま読者に見えます(2026-09-02)
-    crate::inline::settle(&s, runs)
+    crate::inline::settle_scored(&s, runs)
 }
 
 /// 本文の字の中の、印にもなりうる字に仮の字を付ける。
-/// 本物に戻して `\` を足すかどうか決めるのは [`crate::inline::settle`]
+/// 本物に戻して `\` を足すかどうか決めるのは [`crate::inline::settle_scored`]
 fn esc(t: &str) -> String {
     t.chars().map(crate::inline::twin).collect()
 }
@@ -1306,7 +1608,7 @@ fn parse_nested_table(lines: &[&str], doc: &mut Document, fresh_note: &mut usize
         rows.remove(1);
     }
     let mut t = parse_table_lines(&rows[first..], doc, fresh_note, ratio.as_ref().map(Vec::len)).ok()?;
-    t.header_row = header;
+    t.header_row |= header;
     t.col_ratio = ratio.unwrap_or_default();
     Some((t, open + n + 2))
 }
@@ -1371,14 +1673,28 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             return;
         }
     }
+    // The blank line after the first row makes it the header row. A cell of a header row cannot
+    // reach down into the body (Asciidoctor cuts it off and the cells below move), so the cells
+    // of such a row are written as header cells (`h|`)
+    let header_cells = t.header_row
+        && t.rows.first().is_some_and(|r| r.iter().enumerate().any(|(k, c)| c.v_merge == VMerge::Start && vspan_of(t, 0, grid_col(r, k)) > 1));
     for (ri, row) in t.rows.iter().enumerate() {
         // この行にもうセルを書いたか(縦の結合の続きは書かないので、
         // 番号ではなく実際に書いたかで見ます)
         let mut wrote = false;
         // 直前のセルが複数段落だったか(次のセルを行頭から始めるため)
         let mut prev_is_multi = false;
-        // 直前のセルを原文のまま返したか(原文が区切りの空白を抱えている)
-        let mut prev_was_raw = false;
+        // What stood after the cell before, when that cell is written as it was read
+        let mut prev_raw: Option<RawEnd> = None;
+        // Between two cells: `spec` is the specifier of the one that follows
+        let between = |out: &mut String, multi: bool, raw: Option<RawEnd>, spec: &str| match raw {
+            Some(RawEnd::Line) => out.push('\n'),
+            // `^|a|b` is as it was typed; `^|a2+|b` would be read as another cell
+            Some(RawEnd::Text) if !spec.is_empty() && !out.ends_with([' ', '\t', '\n']) => out.push(' '),
+            Some(RawEnd::Text) => {}
+            // A cell of several paragraphs: the next cell starts on a line of its own
+            None => out.push(if multi { '\n' } else { ' ' }),
+        };
         for (k, cell) in row.iter().enumerate() {
             // 縦結合の続き = セルを書かない(頭の .N+ が占める)
             if matches!(cell.v_merge, VMerge::Continue) {
@@ -1390,13 +1706,21 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             if let Some((src, stamp)) = raw_cell.and_then(|r| r.split_once('\u{0}')) {
                 raw_spec = src.split_once('|').map(|(sp, _)| sp.to_string());
                 if stamp == cell_stamp(&cell.paragraphs) {
-                    if wrote && !prev_was_raw {
-                        out.push(if prev_is_multi { '\n' } else { ' ' });
+                    if wrote {
+                        between(out, prev_is_multi, prev_raw, raw_spec.as_deref().unwrap_or(""));
                     }
-                    out.push_str(src);
+                    prev_raw = Some(match src.strip_suffix(CELL_ENDS_LINE) {
+                        Some(src) => {
+                            out.push_str(src);
+                            RawEnd::Line
+                        }
+                        None => {
+                            out.push_str(src);
+                            RawEnd::Text
+                        }
+                    });
                     wrote = true;
                     prev_is_multi = false;
-                    prev_was_raw = true;
                     continue;
                 }
             }
@@ -1416,35 +1740,33 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
                 .any(|p| p.runs.iter().any(|r| r.text.contains('\n')));
             let has_table = cell.paragraphs.iter().any(|p| p.nested.is_some());
             let many_paras = cell.paragraphs.len() > 1 || ori_ari || has_table;
-            if wrote && !prev_was_raw {
-                // 前のセルが複数段落なら、行を変えて次のセルを始めます
-                out.push(if prev_is_multi { '\n' } else { ' ' });
+            // AsciiDoc writes both spans as <colspan>.<rowspan>+ (e.g. `3.2+`)
+            let rows = match cell.v_merge {
+                VMerge::Start => vspan_of(t, ri, grid_col(row, k)).max(1) as usize,
+                _ => 1,
+            };
+            let old = raw_spec.as_deref().map(cell_spec).unwrap_or_default();
+            // A cell of several paragraphs is `a|`: a plain cell is laid out as one paragraph
+            let style = if many_paras {
+                Some('a')
+            } else if header_cells && ri == 0 {
+                Some('h')
+            } else {
+                old.style
+            };
+            let new = CellSpec { cols: cell.span(), rows, align: cell_align(cell), vertical: old.vertical.clone(), style };
+            let spec = match raw_spec {
+                // Nothing of it changed: as it was read
+                Some(spec) if old == new => spec,
+                _ => new.text(),
+            };
+            if wrote {
+                between(out, prev_is_multi, prev_raw, &spec);
             }
             wrote = true;
             prev_is_multi = many_paras;
-            prev_was_raw = false;
-            // 読んだセルの指定の字があれば、そのまま返す(結合・揃え・種類が全部入っている)
-            if let Some(spec) = raw_spec {
-                out.push_str(&spec);
-            } else {
-                // AsciiDoc writes both spans as <colspan>.<rowspan>+ (e.g. `3.2+`)
-                let n = match cell.v_merge {
-                    VMerge::Start => vspan_of(t, ri, grid_col(row, k)),
-                    _ => 0,
-                };
-                match (cell.span(), n) {
-                    (1, n) if n > 1 => out.push_str(&format!(".{n}+")),
-                    (c, n) if n > 1 => out.push_str(&format!("{c}.{n}+")),
-                    (c, _) if c > 1 => out.push_str(&format!("{c}+")),
-                    _ => {}
-                }
-                // **段落が2つ以上のセルは `a|`** にします(本家の作法)。
-                // 素のセルは中身を1段落として組むので、詰めて書くと段落の
-                // 切れ目が消えます(実物の様式で 63 セルが当たりました)
-                if many_paras {
-                    out.push('a');
-                }
-            }
+            prev_raw = None;
+            out.push_str(&spec);
             out.push('|');
             // **式は字のまま出します。** `=C2*150` の `*` を逃がすと
             // `=C2\*150` になり、設計の見本とも本家の見え方とも違います
@@ -1475,6 +1797,14 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
                         }
                         None => {
                             let text = runs_text(&without_end_spaces(&p.runs), doc).replace(TABLE_IN_CELL, "");
+                            // An empty line inside of one paragraph is not a new paragraph
+                            let text = if text.contains("\n\n") {
+                                text.split('\n').enumerate()
+                                    .map(|(i, l)| if i > 0 && l.is_empty() { EMPTY_PARA } else { l })
+                                    .collect::<Vec<_>>().join("\n")
+                            } else {
+                                text
+                            };
                             // Only an `a|` cell can hold blocks
                             if many_paras { guard_lines(&text, true) } else { text }
                         }
@@ -1543,7 +1873,7 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             out.push_str(&text);
         }
         out.push('\n');
-        if ri == 0 && t.header_row {
+        if ri == 0 && t.header_row && !header_cells {
             out.push('\n'); // 見出しの行の印
         }
     }
@@ -2079,15 +2409,20 @@ pub fn dropped(doc: &Document) -> Vec<&'static str> {
     let cells = in_table
         .flat_map(|t| t.rows.iter())
         .flat_map(|r| r.iter())
-        .flat_map(|c| c.paragraphs.iter());
-    for p in doc.paragraphs().chain(cells) {
+        .flat_map(|c| {
+            // The alignment that the specifier of the cell says (`>|`) is kept
+            let kept = cell_align(c);
+            c.paragraphs.iter().map(move |p| (p, kept))
+        });
+    for (p, kept) in doc.paragraphs().map(|p| (p, crate::doc::Align::Left)).chain(cells) {
         if !p.comments.is_empty() {
             push("コメント");
         }
-        if p.align != crate::doc::Align::Left {
+        if p.align != kept {
             push("段落の揃え");
         }
-        if p.indent > 0 || p.first_line_twips != 0 {
+        // (the indent of an item of a list is its level, which is written)
+        if p.list == ListKind::None && (p.indent > 0 || p.first_line_twips != 0) {
             push("字下げ");
         }
         if p.line_spacing > 0.0 && p.line_spacing != 1.0 {
@@ -2901,6 +3236,11 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
     let want: Vec<u64> = crate::keep::hashes(&doc.blocks[lead.min(doc.blocks.len())..]);
     let body_start = if first == 1 { cuts[0].1 } else { 0 };
     let mut spans: Vec<(usize, String, String)> = Vec::new();
+    // Where the span before starts
+    let mut prev_at = None;
+    // The footnotes before the text that is read, and before the span before it
+    let (mut notes, mut prev_notes) = (0, 0);
+    let pages = PagesOf::new(raw);
     let mut at = 0;
     let mut i = first;
     const MAX_JOIN: usize = 48;
@@ -2908,11 +3248,14 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
         let mut done = false;
         for span in 1..=MAX_JOIN.min(cuts.len() - i) {
             let (a, b) = (cuts[i].0, cuts[i + span - 1].1);
-            let found = chunk_hashes(raw, a, b, spans.last(), &norm).into_iter().find(|hs| at + hs.len() <= want.len() && want[at..at + hs.len()] == hs[..]);
-            if let Some(hs) = found {
+            let found = chunk_hashes(raw, a, b, (prev_at, prev_notes), spans.last(), (&pages, notes), &norm).into_iter().find(|(hs, _)| at + hs.len() <= want.len() && want[at..at + hs.len()] == hs[..]);
+            // A chunk without blocks (`<<<`, an anchor) says something about the next one
+            if let Some((hs, n)) = found.filter(|(hs, _)| !hs.is_empty() || i + span == cuts.len()) {
                 // The first chunk of the body takes the blank lines before it
                 let from = if spans.is_empty() { body_start.min(a) } else { a };
                 spans.push((hs.len(), raw[from..b].to_string(), String::new()));
+                prev_at = Some(from);
+                (prev_notes, notes) = (notes, n);
                 at += hs.len();
                 i += span;
                 done = true;
@@ -2923,8 +3266,8 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
             // The rest as one piece, if it reads the same as a whole
             let a = cuts[i].0;
             let from = if spans.is_empty() { body_start.min(a) } else { a };
-            let rest = chunk_hashes(raw, a, raw.len(), spans.last(), &norm).into_iter().find(|hs| at + hs.len() == want.len() && want[at..] == hs[..]);
-            let Some(hs) = rest else { return };
+            let rest = chunk_hashes(raw, a, raw.len(), (prev_at, prev_notes), spans.last(), (&pages, notes), &norm).into_iter().find(|(hs, _)| at + hs.len() == want.len() && want[at..] == hs[..]);
+            let Some((hs, _)) = rest else { return };
             spans.push((hs.len(), raw[from..].to_string(), String::new()));
             at += hs.len();
             break;
@@ -2939,20 +3282,84 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
     build_fine(doc);
 }
 
+/// The page in force at each place of a text, as the attribute lines of a head. A section break
+/// keeps the page of the section that ends there, which was stated far above it
+struct PagesOf(Vec<(usize, String)>);
+
+impl PagesOf {
+    fn new(raw: &str) -> PagesOf {
+        let starts = crate::keep::line_starts(raw);
+        let mut now: Vec<(String, String)> = Vec::new();
+        let mut out = Vec::new();
+        let mut open: Option<String> = None;
+        let mut in_head = true;
+        for w in starts.windows(2) {
+            let l = raw[w[0]..w[1]].trim_end();
+            if let Some(d) = &open {
+                if l == d || (d == "```" && l.starts_with(d.as_str())) {
+                    open = None;
+                }
+                continue;
+            }
+            if l.is_empty() {
+                in_head = false;
+                continue;
+            }
+            let said: Vec<(String, String)> = if in_head {
+                PAGE_ATTR_KEYS.iter().filter_map(|k| {
+                    let v = l.strip_prefix(':')?.strip_prefix(k)?.strip_prefix(':')?;
+                    Some((k.to_string(), v.trim().to_string()))
+                }).collect()
+            } else if let Some(v) = page_attrs(l) {
+                v
+            } else {
+                open = delimiter(l);
+                continue;
+            };
+            if said.is_empty() {
+                continue;
+            }
+            for (k, v) in said {
+                now.retain(|(q, _)| *q != k);
+                now.push((k, v));
+            }
+            let head: String = now.iter().map(|(k, v)| format!(":{k}: {v}\n")).collect();
+            out.push((w[1], head));
+        }
+        PagesOf(out)
+    }
+
+    /// The head lines for the text that starts at `at`
+    fn at(&self, at: usize) -> &str {
+        let n = self.0.partition_point(|(end, _)| *end <= at);
+        if n == 0 { "" } else { &self.0[n - 1].1 }
+    }
+}
+
 /// The hashes of the blocks of the text `raw[a..b]`, as they may be read: after the span before
 /// it (a block reads differently alone than after another one: a line that keeps the blank
-/// lines before it), and alone.
-fn chunk_hashes(raw: &str, a: usize, b: usize, prev: Option<&(usize, String, String)>, norm: &dyn Fn(&str) -> String) -> Vec<Vec<u64>> {
+/// lines before it), and alone. With each, how many footnotes there are up to its end.
+fn chunk_hashes(
+    raw: &str,
+    a: usize,
+    b: usize,
+    (prev_at, prev_notes): (Option<usize>, usize),
+    prev: Option<&(usize, String, String)>,
+    (pages, notes): (&PagesOf, usize),
+    norm: &dyn Fn(&str) -> String,
+) -> Vec<(Vec<u64>, usize)> {
     let mut out = Vec::new();
-    if let Some((count, text, _)) = prev {
-        if let Ok((d, _)) = parse_with_ledger(&format!("{}{}", norm(text), norm(&raw[a..b]))) {
+    if let (Some((count, text, _)), Some(at)) = (prev, prev_at) {
+        let page = pages.at(at);
+        let end = if page.is_empty() { "" } else { "\n" };
+        if let Ok((d, _)) = parse_part(&format!("{page}{end}{}{}", norm(text), norm(&raw[a..b])), prev_notes) {
             if d.blocks.len() >= *count {
-                out.push(crate::keep::hashes(&d.blocks[*count..]));
+                out.push((crate::keep::hashes(&d.blocks[*count..]), prev_notes + d.footnotes.len()));
             }
         }
     }
-    if let Ok((d, _)) = parse_with_ledger(&format!("{}{}", blanks_before(raw, a), norm(&raw[a..b]))) {
-        out.push(crate::keep::hashes(&d.blocks));
+    if let Ok((d, _)) = parse_part(&format!("{}{}", before_chunk(raw, a, pages.at(a)), norm(&raw[a..b])), notes) {
+        out.push((crate::keep::hashes(&d.blocks), notes + d.footnotes.len()));
     }
     out
 }
@@ -2978,13 +3385,14 @@ fn build_fine(doc: &mut Document) {
 
 /// The blank lines that end the text before `at`, as the reader counts them for the first line
 /// of a chunk that is read alone
-fn blanks_before(raw: &str, at: usize) -> String {
-    let n = raw[..at].lines().rev().take_while(|l| l.trim().is_empty()).count();
+/// `page` is the head that states the page in force there
+fn before_chunk(raw: &str, at: usize, page: &str) -> String {
+    let n = raw[..at].lines().rev().take_while(|l| l.trim_matches([' ', '\t', '\r']).is_empty()).count();
     if n == 0 {
-        return String::new();
+        return if page.is_empty() { String::new() } else { format!("{page}\n") };
     }
     // The blank lines count for the first line only after something that ends the head
-    format!(":keep: 1\n\n{}", "\n".repeat(n))
+    format!(":keep: 1\n{page}\n{}", "\n".repeat(n))
 }
 
 /// Takes the hashes of the blocks again, after the document was changed on opening
@@ -3013,7 +3421,8 @@ fn chunk_ranges(raw: &str) -> Vec<(usize, usize)> {
     let mut prev_blank = true;
     for k in 0..n {
         let (a, b) = (starts[k], starts[k + 1]);
-        let t = raw[a..b].trim_end();
+        // A full-width space is a letter, for the reader too
+        let t = raw[a..b].trim_end_matches([' ', '\t', '\r', '\n']);
         let blank = t.is_empty();
         if open.is_none() && !blank && has_text && in_tail {
             out.push((start, a));
@@ -3089,6 +3498,24 @@ fn ledger_lines(ledger: Ledger) -> Vec<String> {
 
 /// [`parse_full`] with the ledger before it is made into text
 fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
+    parse_part(src, 0)
+}
+
+/// `<<<` before a table or a block that is kept as it is written: the page break goes to that
+/// block. A table has no break of its own, so an empty paragraph before it takes it
+fn place_break(doc: &mut Document, pending: &mut bool, at: usize) {
+    if !*pending || doc.blocks.len() <= at {
+        return;
+    }
+    *pending = false;
+    match &mut doc.blocks[at] {
+        Block::Para(p) => p.page_break_before = true,
+        Block::Table(_) => doc.blocks.insert(at, Block::Para(Paragraph { line_spacing: 1.0, page_break_before: true, ..Default::default() })),
+    }
+}
+
+/// `notes` is how many footnotes stand before this text: their ids go on from there
+fn parse_part(src: &str, notes: usize) -> Result<(Document, Ledger), String> {
     let mut ledger: Ledger = std::collections::BTreeMap::new();
     let mut doc = Document { kinsoku_rules: crate::doc::KinsokuRules::high(), ..Default::default() };
     // Two-line (setext) headings become the `=` form first (the older
@@ -3103,11 +3530,13 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
     // 継いでいる段落(塊の番号と、貯めた原文)。段落の終わりでまとめて読む
     let mut pending: Option<(usize, String)> = None;
     let mut pending_break = false;
+    // How many blocks there were at the `<<<`
+    let mut break_at = 0usize;
     let mut pending_style: Option<String> = None;
     // `[.名前]` の行の前にあった空行の数(指定の行として戻すときに使う)
     let mut style_blank = 0usize;
     let mut in_quote = false;
-    let mut fresh_note = 0usize;
+    let mut fresh_note = notes;
     // 直前の行が「継げる本文」だったか(空行と特別な行で倒れる)
     let mut prev_is_body = false;
     // **直前の行もラベル付きリストだったか。** 空行で切れた2つ目の一覧に
@@ -3131,7 +3560,8 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
     // 1行目を頭の行と誤らないための旗
     let mut in_head = false;
     while let Some((_, line)) = lines.peek().copied() {
-        let l = line.trim_end();
+        // (a full-width space is a letter)
+        let l = line.trim_end_matches([' ', '\t', '\r']);
         // 頭の前や中の覚え書き(`// tag::title[]` など)は、頭の原文の行として
         // 持ち越します。前は頭を打ち切っていたので、続く `= 題` が本文の
         // 見出しになり、その次の `:名前: 値` が題に混ざりました(2026-09-02)
@@ -3140,7 +3570,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
             lines.next();
             continue;
         }
-        if !head_done && doc.props.title.is_empty() && l.starts_with("= ") {
+        if !head_done && !matches!(doc.blocks.first(), Some(Block::Para(p)) if p.style == ParaStyle::Title) && l.starts_with("= ") {
             let title = l[2..].trim().to_string();
             // **表題は本文の段落にもする**(2026-08-18)。文書の情報にしか
             // 入れないと紙面に出ず、開いた人には題名が消えて見えます。
@@ -3151,7 +3581,12 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                 line_spacing: 1.0,
                 ..Default::default()
             };
-            p.runs.push(Run { text: title, size_pt: None, font: None, fmt: CharFormat::default() });
+            // The marks of the title are marks, as in Asciidoctor (`= The *new* book`)
+            p.runs = match parse_inline(&title, &mut doc, &mut fresh_note) {
+                Ok(runs) if !runs.is_empty() => runs,
+                _ => vec![Run { text: title, size_pt: None, font: None, fmt: CharFormat::default() }],
+            };
+            doc.props.title = p.runs.iter().map(|r| r.text.as_str()).collect();
             doc.blocks.push(Block::Para(p));
             in_head = true;
             lines.next();
@@ -3167,6 +3602,9 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                     // (2026-08-18。それまでは知らない名前で読むのをやめていました)
                     if is_format_key(&k) {
                         doc.template = Some(v.clone());
+                    }
+                    if k == "title" && doc.props.title.is_empty() {
+                        doc.props.title = v.clone();
                     }
                     doc.attrs.push((k, v));
                     in_head = true;
@@ -3195,6 +3633,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
     }
 
     while let Some((ln, line)) = lines.next() {
+        place_break(&mut doc, &mut pending_break, break_at);
         // 行末は半角の空白だけ落とす(全角の空白と U+2028 は字。本家は \n でしか切らない)
         let l = line.trim_end_matches([' ', '\t', '\r']);
         if l.is_empty() {
@@ -3315,7 +3754,8 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                 } else {
                     String::new()
                 };
-                if role != "ブロックの題" {
+                // (`[cols=...]` with an anchor before it is still the line of the table)
+                if role != "ブロックの題" && !(role == "指定の行" && cols_of(l).is_some()) {
                     for bm in pending_bookmarks.drain(..) {
                         lead.push_str(&format!("[[{bm}]]\n"));
                     }
@@ -3454,6 +3894,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                 sect_just = None;
             } else {
                 pending_break = true;
+                break_at = doc.blocks.len();
             }
             continue;
         }
@@ -3531,7 +3972,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                 _ => None,
             };
             let mut t = parse_table_lines(&rows, &mut doc, &mut fresh_note, col_spec)?;
-            t.header_row = heading_line && !no_header;
+            t.header_row |= heading_line && !no_header;
             keep_table_raw(&mut t, &body);
             // **直前の `[cols="1,3"]` は表の物です**(2026-08-18)。原文のまま
             // 持ち越した段落として残っているので、取り込んで消します。
@@ -3726,7 +4167,8 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
             flush_pending(&mut pending, &mut doc, &mut fresh_note)?;
         }
         // 継ぐ行の頭の空白は落とします(続きの印であって、字ではありません)
-        let body = if continued { body.trim_start() } else { body };
+        // (a full-width space is a letter)
+        let body = if continued { body.trim_start_matches([' ', '\t']) } else { body };
         // **続く行は同じ段落に継ぐ**(AsciiDoc の作法)。段落の切れ目は空行で、
         // 行の折り返しではありません。80 桁で折った普通の AsciiDoc を開くと、
         // 前は行ごとにバラバラの段落になり、保存で空行が入って構造が変わって
@@ -3773,6 +4215,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
         pending = Some((doc.blocks.len() - 1, body.to_string()));
     }
     flush_pending(&mut pending, &mut doc, &mut fresh_note)?;
+    place_break(&mut doc, &mut pending_break, break_at);
     // 最後の節の用紙。節が無ければ頭の `:page-…:` だけを見ます(無ければ None のまま =
     // テンプレートが決めます)
     match cur_page {
@@ -4038,10 +4481,115 @@ fn cell_stamp(paras: &[Paragraph]) -> String {
         .iter()
         .map(|p| match p.nested.as_deref() {
             Some(t) => table_stamp(t),
-            None => p.runs.iter().map(|r| r.text.as_str()).collect::<String>(),
+            None => para_stamp(p),
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+/// The text of a paragraph of a cell with its alignment and formats. A cell whose text is the
+/// same but was made bold (or right-aligned) must not be written as it was read.
+/// How the runs are divided makes no difference
+fn para_stamp(p: &Paragraph) -> String {
+    use std::fmt::Write;
+    let mut st = String::new();
+    if p.align != Align::Left {
+        let _ = write!(st, "\u{2}{:?}\u{2}", p.align);
+    }
+    let plain = CharFormat::default();
+    let is_plain = |r: &Run| r.size_pt.is_none() && r.font.is_none() && r.fmt == plain;
+    let mut before: Option<&Run> = None;
+    for r in p.runs.iter().filter(|r| !r.text.is_empty() || !is_plain(r)) {
+        let same = match before {
+            Some(b) => b.fmt == r.fmt && b.size_pt == r.size_pt && b.font == r.font,
+            None => is_plain(r),
+        };
+        if !same {
+            let _ = write!(st, "\u{3}{:?}{:?}{:?}\u{3}", r.size_pt, r.font, r.fmt);
+        }
+        st.push_str(&r.text);
+        before = Some(r);
+    }
+    st
+}
+
+/// The specifier of a cell taken apart: `2.3+^.>a` spans 2 columns and 3 rows, stands in the
+/// middle and at the bottom, and holds AsciiDoc
+#[derive(Default, PartialEq, Debug)]
+struct CellSpec {
+    cols: usize,
+    rows: usize,
+    align: Align,
+    /// The vertical part with its dot (`.^`), as it was written
+    vertical: String,
+    /// `a`, `h`, `m`, `s`, `e`, `l`, `d`
+    style: Option<char>,
+}
+
+impl CellSpec {
+    fn text(&self) -> String {
+        let span = match (self.cols, self.rows) {
+            (1, 1) => String::new(),
+            (1, r) => format!(".{r}+"),
+            (c, 1) => format!("{c}+"),
+            (c, r) => format!("{c}.{r}+"),
+        };
+        let align = match self.align {
+            Align::Center => "^",
+            Align::Right => ">",
+            _ => "",
+        };
+        format!("{span}{align}{}{}", self.vertical, self.style.map(String::from).unwrap_or_default())
+    }
+}
+
+/// At the end of the kept source of a cell: the line ended there, and the next cell of the row
+/// was on a line of its own
+const CELL_ENDS_LINE: char = '\u{4}';
+
+/// What stood after a cell in the source
+#[derive(Clone, Copy)]
+enum RawEnd {
+    /// The end of the line
+    Line,
+    /// The next cell
+    Text,
+}
+
+fn cell_spec(spec: &str) -> CellSpec {
+    let mut out = CellSpec { cols: 1, rows: 1, ..Default::default() };
+    let rest = match spec.split_once('+') {
+        Some((span, rest)) => {
+            let (c, r) = span.split_once('.').unwrap_or((span, ""));
+            out.cols = c.parse().unwrap_or(1).max(1);
+            out.rows = r.parse().unwrap_or(1).max(1);
+            rest
+        }
+        None => spec.split_once('*').map_or(spec, |(_, rest)| rest),
+    };
+    let mut dot = false;
+    for c in rest.chars() {
+        match c {
+            '.' => dot = true,
+            '<' | '^' | '>' if dot => {
+                out.vertical = format!(".{c}");
+                dot = false;
+            }
+            '^' => out.align = Align::Center,
+            '>' => out.align = Align::Right,
+            'a'..='z' => out.style = Some(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The alignment that the specifier of a cell can say: its paragraphs all stand in the middle
+/// or at the right
+fn cell_align(c: &Cellbox) -> Align {
+    let a = c.paragraphs.first().map(|p| p.align).unwrap_or_default();
+    let one = matches!(a, Align::Center | Align::Right) && c.paragraphs.iter().all(|p| p.align == a);
+    if one { a } else { Align::Left }
 }
 
 fn parse_table_lines(
@@ -4122,6 +4670,9 @@ fn parse_table_lines(
                 // **`{empty}` の後ろの空白は字です**(書く側が置いた印)。
                 // 印だけ外して、空白はそのまま残します
                 match l.trim_start().strip_prefix(EMPTY_PARA) {
+                    // An empty line inside of the paragraph: two breaks in a row would read as
+                    // the end of the paragraph
+                    Some(" +") => before.push_str(&format!("{EMPTY_PARA} +")),
                     Some(nokori) => before.push_str(nokori),
                     None => before.push_str(cont),
                 }
@@ -4145,6 +4696,8 @@ fn parse_table_lines(
     // それを見ますが、うちは塊の属性をまだ読みません)
     let mut cells: Vec<Cellbox> = Vec::new();
     let mut first_row_cols = 0usize;
+    // Every cell of the first line is `h|`
+    let mut all_h = !joined.is_empty();
     for (li, l) in joined.iter().enumerate() {
         let mut restv: &str = l;
         let mut restv_orig: &str = joined_orig.get(li).map(|s| s.as_str()).unwrap_or("");
@@ -4158,7 +4711,8 @@ fn parse_table_lines(
                     (n, m, &r3[1..])
                 }
                 _ => {
-                    let (vspan, after_v) = if let Some(r) = restv.strip_prefix('.') {
+                    // (`.^|` states the vertical alignment only)
+                    let (vspan, after_v) = if let Some(r) = restv.strip_prefix('.').filter(|r| r.starts_with(|c: char| c.is_ascii_digit())) {
                         let (n, r2) = take_num(r)?;
                         let r3 = r2.strip_prefix('+').ok_or("縦結合は .N+ の形")?;
                         (n, r3)
@@ -4246,12 +4800,16 @@ fn parse_table_lines(
                 (&hazushita, atama, oshiri)
             };
             let raw = cell_text.trim_matches(|c: char| c == ' ' || c == '\t' || c == '\r');
+            // (the spaces after `{empty}` belong to the first paragraph)
+            let raw = if atama_wo_nokosu { cell_text.trim_end_matches([' ', '\t', '\r']) } else { raw };
+            let first = raw;
             let para_text: Vec<&str> = if asciidoc_cell && raw.contains("\n\n") {
                 // Inside an `a|` cell each paragraph may start with `{empty}`
                 // to keep its leading spaces, as the writer puts it there
                 raw.split("\n\n")
                     .map(|q| match q.trim_start_matches(['\n', '\r']).strip_prefix(EMPTY_PARA) {
                         Some(n) if !n.is_empty() => n.trim_end_matches([' ', '\t', '\r', '\n']),
+                        _ if atama_wo_nokosu && std::ptr::eq(q.as_ptr(), first.as_ptr()) => q.trim_end_matches([' ', '\t', '\r', '\n']),
                         _ => trim_edges(q),
                     })
                     .collect()
@@ -4310,6 +4868,16 @@ fn parse_table_lines(
                     p.indent = vspan - 1;
                 }
             }
+            // `>|` and `^|`: the text of the cell stands at the right or in the middle
+            let said = cell_spec(spec);
+            if said.align != Align::Left {
+                for p in &mut paras {
+                    p.align = said.align;
+                }
+            }
+            if !(li == 0 && said.style == Some('h')) {
+                all_h &= li != 0;
+            }
             cb.paragraphs = paras;
             // **セルの原文(指定 + 中身)を覚えます**(2026-09-03)。指定があるか、
             // 中身が複数行(`a|` の中の塊・一覧、`l|` の改行)のときです。置き場は
@@ -4318,7 +4886,8 @@ fn parse_table_lines(
             if !spec.is_empty() || orig_cell.contains('\n') {
                 let stamp = cell_stamp(&cb.paragraphs);
                 if let Some(p0) = cb.paragraphs.first_mut() {
-                    p0.raw_adoc = Some(format!("{spec}|{orig_cell}\u{0}{stamp}"));
+                    let end = if restn.is_empty() { CELL_ENDS_LINE.to_string() } else { String::new() };
+                    p0.raw_adoc = Some(format!("{spec}|{orig_cell}{end}\u{0}{stamp}"));
                 }
             }
             this_row_cols += cb.span();
@@ -4394,6 +4963,8 @@ fn parse_table_lines(
         t.rows.push(row);
         vstarts = next_vstarts;
     }
+    // The header row that `write_table` writes with `h|` cells
+    t.header_row = all_h && first_row_cols == ncols;
     Ok(t)
 }
 
@@ -4919,6 +5490,273 @@ mod tests {
         assert_eq!(t.col_ratio, vec![1.0, 3.0]);
         // 比のまま持つ。mm になるのはテンプレートを合成するとき
         assert!(t.col_mm.is_empty(), "読んだ時点で mm を決めてしまった");
+    }
+
+    /// An edit in a row of cells with specifiers leaves the other cells alone, also when each
+    /// cell has a line of its own
+    #[test]
+    fn the_cells_beside_an_edited_cell_keep_their_text() {
+        let src = "[cols=\"1,1,1,1\"]\n|===\na|一\n\n二\n2+^|三\n>|四|五\n^|六^|七 ^|八\n|===\n";
+        for (ri, ci) in [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (1, 3)] {
+            let mut doc = parse(src).unwrap();
+            let t = table_of(&mut doc);
+            let Some(c) = t.rows.get_mut(ri).and_then(|r| r.get_mut(ci)) else { continue };
+            c.paragraphs[0].runs[0].text.push('字');
+            let want: Vec<String> = t.rows.iter().flatten().map(|c| c.paragraphs.iter().map(|p| p.runs.iter().map(|r| r.text.clone()).collect::<String>()).collect::<Vec<_>>().join("/")).collect();
+            let made = write(&doc);
+            let mut again = parse(&made).unwrap();
+            let got: Vec<String> = table_of(&mut again).rows.iter().flatten().map(|c| c.paragraphs.iter().map(|p| p.runs.iter().map(|r| r.text.clone()).collect::<String>()).collect::<Vec<_>>().join("/")).collect();
+            assert_eq!(got, want, "{made}");
+        }
+    }
+
+    /// The text of every block that was not edited comes back as it was typed, also with sections
+    /// of other pages, several footnotes, and page breaks before tables and code
+    #[test]
+    fn the_source_is_kept_around_sections_and_footnotes() {
+        let src = "= 題\n:page-size: A4\n:page-margin: [20mm, 15mm, 20mm, 15mm]\n\n一  つ目footnote:[注の一]。\n\n\n\n[page-size=A3, page-layout=landscape, page-margin=12.7mm]\n<<<\n\n二つ目footnote:[注の二]。\n\n[page-margin=9mm]\n\n三  つ目。\n\n<<<\n\n|===\n|a|b\n|===\n\n<<<\n\n----\ncode\n----\n\n<<<\n\n[[here]]\n四  つ目footnote:[注の三]。\n";
+        let mut doc = parse(src).unwrap();
+        keep_source(&mut doc, src);
+        assert!(doc.keep.is_some());
+        assert_eq!(write(&doc), src);
+        let n = doc.blocks.iter().position(|b| matches!(b, Block::Para(p) if p.runs.iter().any(|r| r.text.contains("二つ目")))).unwrap();
+        if let Block::Para(p) = &mut doc.blocks[n] {
+            p.runs[0].text.insert(0, '新');
+        }
+        assert_eq!(write(&doc), src.replace("二つ目", "新二つ目"));
+        // An edit just above a section leaves the section; a new page of the section is written
+        let mut doc = parse(src).unwrap();
+        keep_source(&mut doc, src);
+        if let Block::Para(p) = &mut doc.blocks[1] {
+            p.runs[0].text.insert(0, '新');
+        }
+        assert_eq!(write(&doc), src.replace("一  つ目", "新一  つ目"));
+        doc.page.as_mut().unwrap().top_mm = 31.0;
+        let made = write(&doc);
+        assert!(made.contains("[page-size=A3, page-layout=landscape, page-margin=[31mm, 9mm, 9mm, 9mm]]\n\n三"), "{made}");
+        assert!(made.contains("page-margin=12.7mm]\n<<<\n\n二"), "{made}");
+        // Without the kept text: the breaks stay before the table and the code
+        doc.keep = None;
+        let made = write(&doc);
+        let at = |t: &str| made.find(t).unwrap_or_else(|| panic!("{t} in {made}"));
+        assert!(made[..at("|===")].trim_end().ends_with("<<<"), "{made}");
+        assert!(made[..at("----")].trim_end().ends_with("<<<"), "{made}");
+    }
+
+    /// Marks that stand side by side read back, and what they stand around too
+    #[test]
+    fn neighbouring_formats_read_back() {
+        let run = |t: &str, f: &dyn Fn(&mut Run)| {
+            let mut r = Run { text: t.into(), size_pt: None, font: None, fmt: CharFormat::default() };
+            f(&mut r);
+            r
+        };
+        let cases: Vec<Vec<Run>> = vec![
+            // Runs of a docx that differ only in the size and the font
+            vec![run("研究課題", &|r| r.fmt.underline = true), run("名", &|r| (r.fmt.underline, r.size_pt) = (true, Some(9.0))), run("：", &|r| (r.fmt.underline, r.font) = (true, Some("X".into())))],
+            vec![run("（", &|_| ()), run("1", &|r| r.fmt.italic = true), run("）対象は", &|r| (r.fmt.italic, r.fmt.bold) = (true, true)), run("希望により", &|r| r.fmt.bold = true), run("行う。", &|_| ())],
+            vec![run("規格です。 ", &|_| ()), run("次の文です。", &|r| r.fmt.bold = true)],
+            vec![run("題", &|_| ()), run("  雑誌 ", &|r| r.fmt.bold = true), run("名", &|_| ())],
+            vec![run("[導入部", &|r| r.fmt.strike = true), run("]", &|_| ())],
+            vec![run("下", &|r| r.fmt.underline = true), run("消", &|r| r.fmt.strike = true), run("両", &|r| (r.fmt.strike, r.fmt.underline) = (true, true))],
+        ];
+        let letters = |runs: &[Run]| -> Vec<(char, [bool; 4])> {
+            runs.iter().flat_map(|r| r.text.chars().map(|c| (c, if c.is_whitespace() { [false; 4] } else { [r.fmt.bold, r.fmt.italic, r.fmt.underline, r.fmt.strike] })).collect::<Vec<_>>()).collect()
+        };
+        for runs in cases {
+            let mut p = Document::plain("x").paragraphs().next().unwrap().clone();
+            p.runs = runs;
+            let made = write(&Document { blocks: vec![Block::Para(p.clone())], ..Default::default() });
+            let again = parse(&made).unwrap();
+            assert_eq!(letters(&again.paragraphs().next().unwrap().runs), letters(&p.runs), "{made}");
+        }
+    }
+
+    /// A line does not end between the last letter of a format and its mark
+    #[test]
+    fn a_line_ends_behind_the_mark() {
+        let run = |t: &str, f: &dyn Fn(&mut CharFormat)| {
+            let mut fmt = CharFormat::default();
+            f(&mut fmt);
+            Run { text: t.into(), size_pt: None, font: None, fmt }
+        };
+        let made = |runs: Vec<Run>| {
+            let mut p = Document::plain("x").paragraphs().next().unwrap().clone();
+            p.runs = runs;
+            write(&Document { blocks: vec![Block::Para(p)], ..Default::default() })
+        };
+        let none = |_: &mut CharFormat| ();
+        assert_eq!(made(vec![run("段落", &none), run("。", &|f| f.bold = true)]), "段落**。**\n");
+        assert_eq!(made(vec![run("段落", &none), run("文。", &|f| f.underline = true), run("次。", &none), run("後。", &none)]), "段落[.underline]##文。##次。\n後。\n");
+        assert_eq!(made(vec![run("前。", &none), run("段。", &|f| f.bold = true), run("次。", &none)]), "前。\n**段。**次。\n");
+        // An item of the second level is written with its level
+        assert!(dropped(&parse("* 一\n** 二\n").unwrap()).is_empty());
+    }
+
+    /// Letters that the conversion of a docx lost: a full-width indent after a break, an empty
+    /// line inside of a paragraph, the tab of an entry of a table of contents, bold spaces
+    #[test]
+    fn blank_letters_of_a_docx_come_back() {
+        let run = |t: &str, bold: bool, anchor: bool| {
+            let link = anchor.then(|| Box::new(crate::doc::LinkAttrs { anchor: Some("_Toc1".into()), ..Default::default() }));
+            Run { text: t.into(), size_pt: None, font: None, fmt: CharFormat { bold, link_attrs: link, ..Default::default() } }
+        };
+        let text = |p: &Paragraph| p.runs.iter().map(|r| r.text.as_str()).collect::<String>();
+        for runs in [
+            vec![run("一。\n\u{3000}（ア）二。\n\n三", false, false)],
+            vec![run("一。\t3", false, false)],
+            vec![run("二。 三", false, false)],
+            vec![run("ハイライト。\t", false, true), run("3", false, false)],
+            vec![run("\u{3000}  ", false, false), run("  ", true, false), run("   （", false, false)],
+            vec![run("\u{3000}  ", false, false), run("  \u{3000}（３", true, false), run("）年", false, false)],
+        ] {
+            let mut p = Document::plain("x").paragraphs().next().unwrap().clone();
+            p.runs = runs;
+            let want = text(&p);
+            let made = write(&Document { blocks: vec![Block::Para(p.clone())], ..Default::default() });
+            let again = parse(&made).unwrap();
+            assert_eq!(again.paragraphs().map(text).collect::<Vec<_>>(), [want.as_str()], "{made}");
+            let mut doc = parse("|===\n|a |b\n|===\n").unwrap();
+            if let Block::Table(t) = &mut doc.blocks[0] {
+                t.rows[0][0].paragraphs = vec![p];
+            }
+            let made = write(&doc);
+            let again = parse(&made).unwrap();
+            let got: Vec<String> = again.tables().next().unwrap().rows[0][0].paragraphs.iter().map(text).collect();
+            assert_eq!(got, [want.as_str()], "{made}");
+        }
+    }
+
+    /// The alignment of a cell goes to the Web page too
+    #[test]
+    fn the_alignment_of_a_cell_is_in_the_html() {
+        let html = crate::html_write::body(&parse("|===\n^|中 >|右 |左\n|===\n").unwrap());
+        assert!(html.contains("<td style=\"text-align:center\">中</td><td style=\"text-align:right\">右</td><td>左</td>"), "{html}");
+    }
+
+    /// An anchor before the line of the columns: the columns are the table's
+    #[test]
+    fn an_anchor_before_the_columns_of_a_table() {
+        let src = "一。\n\n[[here]]\n[cols=\"1,3\"]\n|===\n|a |b\n|===\n\n二。\n";
+        let mut doc = parse(src).unwrap();
+        assert_eq!(doc.paragraphs().count(), 2);
+        assert_eq!(doc.tables().next().unwrap().col_ratio.len(), 2);
+        keep_source(&mut doc, src);
+        assert_eq!(write(&doc), src);
+    }
+
+    /// A title that only the properties have does not come onto the page
+    #[test]
+    fn the_title_of_the_properties_is_an_attribute() {
+        let mut doc = parse("一。\n").unwrap();
+        doc.props.title = "様式".into();
+        let made = write(&doc);
+        assert_eq!(made, ":title: 様式\n\n一。\n");
+        let mut again = parse(&made).unwrap();
+        assert_eq!((again.props.title.as_str(), again.paragraphs().count()), ("様式", 1));
+        assert_eq!(write(&again), made);
+        again.props.title = "別の名前".into();
+        assert_eq!(write(&again), ":title: 別の名前\n\n一。\n");
+        again.props.title.clear();
+        assert_eq!(write(&again).trim_start(), "一。\n");
+    }
+
+    /// The title has formats too, and a line break at the end of a paragraph leaves no ` +`
+    #[test]
+    fn a_title_with_marks_and_a_break_at_the_end() {
+        let doc = parse("= *新しい* 本\n\n一。\n").unwrap();
+        let title = doc.paragraphs().next().unwrap();
+        assert_eq!((title.runs[0].text.as_str(), title.runs[0].fmt.bold), ("新しい", true));
+        assert_eq!(doc.props.title, "新しい 本");
+        assert!(write(&doc).starts_with("= *新しい* 本\n"));
+        let mut doc = parse("一。\n").unwrap();
+        if let Block::Para(p) = &mut doc.blocks[0] {
+            p.runs[0].text.push('\n');
+        }
+        assert_eq!(write(&doc), "一。\n");
+    }
+
+    /// The style of an empty paragraph would go to the paragraph after it
+    #[test]
+    fn the_style_of_an_empty_paragraph_is_not_written() {
+        let styled = |t: &str, s: Option<&str>| {
+            let mut p = Document::plain(t).paragraphs().next().unwrap().clone();
+            p.style_id = s.map(String::from);
+            Block::Para(p)
+        };
+        let doc = Document { blocks: vec![styled("一", Some("a3")), styled("", Some("a3")), styled("二", None)], ..Default::default() };
+        let made = write(&doc);
+        assert_eq!(made.matches("[.a3]").count(), 1, "{made}");
+        let again = parse(&made).unwrap();
+        assert_eq!(again.paragraphs().last().unwrap().style_id, None);
+    }
+
+    /// A line of one full-width space is text, not a blank line
+    #[test]
+    fn a_line_of_a_full_width_space_is_kept() {
+        let src = "\u{3000}\n\n一。\n\n\u{3000}\n\n\n二。\n";
+        let mut doc = parse(src).unwrap();
+        keep_source(&mut doc, src);
+        assert_eq!(write(&doc), src);
+    }
+
+    fn table_of(doc: &mut Document) -> &mut Table {
+        doc.blocks.iter_mut().find_map(|b| match b { Block::Table(t) => Some(t), _ => None }).unwrap()
+    }
+
+    /// A cell that was only made bold, or moved to the right, is written with that; the other
+    /// cells and a table that nobody touched stay as they were typed
+    #[test]
+    fn a_format_given_to_a_cell_is_written() {
+        let src = "|===\n|品目 |数\n\n|米  と麦|1\n.^|a >s|b\n|===\n";
+        let edit = |ri: usize, ci: usize, f: &dyn Fn(&mut Paragraph)| {
+            let mut doc = parse(src).unwrap();
+            let t = table_of(&mut doc);
+            f(&mut t.rows[ri][ci].paragraphs[0]);
+            write(&doc)
+        };
+        assert_eq!(write(&parse(src).unwrap()).trim_end(), src.trim_end());
+        assert!(edit(1, 0, &|p| p.runs[0].fmt.bold = true).contains("|*米  と麦* |1\n.^|a >s|b\n"));
+        assert!(edit(2, 0, &|p| p.runs[0].fmt.bold = true).contains("\n.^|*a* >s|b\n"));
+        assert!(edit(2, 0, &|p| p.align = Align::Center).contains("\n^.^|a >s|b\n"));
+        assert!(edit(2, 1, &|p| p.align = Align::Left).contains("\n.^|a s|b\n"));
+        assert!(edit(1, 1, &|p| p.align = Align::Right).contains("|米  と麦 >|1\n"));
+        // How the runs are divided is not a change
+        assert_eq!(edit(1, 0, &|p| {
+            let mut second = p.runs[0].clone();
+            second.text = p.runs[0].text.split_off(3);
+            p.runs.push(second);
+        }).trim_end(), src.trim_end());
+    }
+
+    /// `>|` and `^|` put the text at the right and in the middle, and come back after an edit
+    #[test]
+    fn the_alignment_of_a_cell_is_read_and_written() {
+        let doc = parse("|===\n|a >|1 ^|中 2+>.^|広い\n|===\n").unwrap();
+        let t = doc.tables().next().unwrap();
+        let aligns: Vec<Align> = t.rows[0].iter().map(|c| c.paragraphs[0].align).collect();
+        assert_eq!(aligns, [Align::Left, Align::Right, Align::Center, Align::Right]);
+        assert!(!dropped(&doc).contains(&"段落の揃え"));
+        assert_eq!(cell_spec("2.3+^.>a"), CellSpec { cols: 2, rows: 3, align: Align::Center, vertical: ".>".into(), style: Some('a') });
+        assert_eq!(cell_spec(".2+"), CellSpec { cols: 1, rows: 2, ..Default::default() });
+        assert_eq!(cell_spec("3*>"), CellSpec { cols: 1, rows: 1, align: Align::Right, ..Default::default() });
+    }
+
+    /// A header cell that reaches down into the body: the header row is written with `h|` cells
+    #[test]
+    fn a_header_cell_over_two_rows() {
+        let src = "|===\n.2+h|品目 2+h|数量\n|春 |夏\n|米 |1 |2\n|===\n";
+        let mut doc = parse(src).unwrap();
+        let t = table_of(&mut doc);
+        assert!(t.header_row);
+        for c in t.rows.iter_mut().flatten() {
+            c.paragraphs.iter_mut().for_each(|p| p.raw_adoc = None);
+        }
+        assert_eq!(write(&doc).trim_end(), src.trim_end());
+        // A cell that spans only columns leaves the usual form
+        let src = "|===\n2+|品目 |数量\n\n|春 |夏 |秋\n|===\n";
+        assert!(parse(src).unwrap().tables().next().unwrap().header_row);
+        assert!(!parse("|===\nh|春 |夏\n|1 |2\n|===\n").unwrap().tables().next().unwrap().header_row);
     }
 
     /// A cell spanning both ways is `<colspan>.<rowspan>+`, and the rows

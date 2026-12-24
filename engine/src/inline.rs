@@ -1137,7 +1137,8 @@ impl Walker<'_> {
                 if let Some(j) = (i + 2..t.len()).find(|&k| starts_with(t, k, ">>")) {
                     let inner = remark(&t[i + 2..j], m);
                     let (name, text) = match inner.split_once(',') {
-                        Some((a, b)) => (a.trim().to_string(), b.trim().to_string()),
+                        // (the spaces after the text stay: an entry of a table of contents ends with a tab)
+                        Some((a, b)) => (a.trim().to_string(), if b.trim().is_empty() { String::new() } else { b.trim_start().to_string() }),
                         None => (inner.trim().to_string(), String::new()),
                     };
                     // 頭の `#` は「この文書の中」の印で、名前には入れません
@@ -1253,17 +1254,33 @@ fn untwin(c: char) -> char {
     }
 }
 
+/// The part of a format that AsciiDoc carries. Runs of a docx often differ only in the rest (the
+/// size, the font), and a mark for each of them would stand side by side with no letter between
+pub(crate) fn carried(f: &CharFormat) -> CharFormat {
+    let anchor = f.link_attrs.as_deref().and_then(|a| a.anchor.clone()).filter(|a| !a.is_empty() && f.link.is_none());
+    CharFormat {
+        bold: f.bold,
+        italic: f.italic,
+        underline: f.underline,
+        strike: f.strike,
+        superscript: f.superscript,
+        subscript: f.subscript,
+        highlight: f.highlight.as_ref().map(|_| MARK_COLOR.to_string()),
+        field: f.field.as_ref().map(|r| r.name.clone()).or(anchor).map(|name| crate::RefField { name, page: false }),
+        ruby: f.ruby.clone(),
+        footnote: f.footnote.clone(),
+        sdt: f.sdt.clone(),
+        link: f.link.clone(),
+        style_id: f.style_id.clone(),
+        ..Default::default()
+    }
+}
+
 /// 読み直して比べるための形。adoc が運ぶ欄だけを見ます
 fn shape(runs: &[Run]) -> Vec<(char, CharFormat)> {
     let mut v = Vec::new();
     for r in runs {
-        let mut f = r.fmt.clone();
-        f.underline = false;
-        f.strike = false;
-        f.color = None;
-        if f.highlight.is_some() {
-            f.highlight = Some(MARK_COLOR.to_string());
-        }
+        let mut f = carried(&r.fmt);
         if f.footnote.is_some() {
             f.footnote = Some(FootnoteRef { id: String::new(), endnote: false });
         }
@@ -1289,7 +1306,26 @@ fn distance<T: PartialEq>(a: &[T], b: &[T]) -> usize {
 /// `line` には、字としての印が [`twin`] の仮の字で入っています。
 /// 全部本物に戻してから読み、違えば仮の字だった所へ左から順に `\` を
 /// 試し、違いが減る所だけ採ります。
-pub(crate) fn settle(line: &str, intended: &[Run]) -> String {
+#[cfg(test)]
+fn settle(line: &str, intended: &[Run]) -> String {
+    settle_scored(line, intended).0
+}
+
+/// [`settle`], and how far the text is from what was meant when it is read again: the letters,
+/// and the letters with their formats
+pub(crate) fn settle_scored(line: &str, intended: &[Run]) -> (String, (usize, usize)) {
+    let text = settled(line, intended);
+    let want = shape(intended);
+    let letters = |x: &[(char, CharFormat)]| x.iter().map(|c| c.0).collect::<Vec<char>>();
+    let (mut scratch, mut n) = (Document::default(), 0usize);
+    let score = parse(&text, &mut scratch, &mut n).map_or((usize::MAX, usize::MAX), |runs| {
+        let got = shape(&runs);
+        if got == want { (0, 0) } else { (distance(&letters(&got), &letters(&want)), distance(&got, &want)) }
+    });
+    (text, score)
+}
+
+fn settled(line: &str, intended: &[Run]) -> String {
     let want = shape(intended);
     let mut cur: Vec<char> = Vec::with_capacity(line.len());
     let mut spots: Vec<usize> = Vec::new();
@@ -1378,7 +1414,7 @@ pub(crate) fn settle(line: &str, intended: &[Run]) -> String {
     }
     // Text with no formatting that `\` cannot write (`####-####`) goes into a passthrough of
     // AsciiDoc, which keeps the characters as they are
-    if score(&cur) != 0 && intended.iter().all(|r| r.fmt == CharFormat::default()) {
+    if score(&cur) != 0 && intended.iter().all(|r| carried(&r.fmt) == CharFormat::default()) {
         let text: String = intended.iter().map(|r| r.text.as_str()).collect();
         for mark in ["++", "$$"] {
             if text.contains(mark) || text.contains('\n') {
