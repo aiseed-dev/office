@@ -2403,20 +2403,18 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // **作業のリスト**(`* [ ] やること`)。
                 // 印をそのまま組むと `* [ ]` が紙に出ます。この版は
                 // 記入欄と同じ ☐ / ☑ で出します(画面の作法を揃える)
-                let job = task_list(para);
                 let para_eff_check;
-                let para = if let Some((mark, body, tab)) = job {
-                    let mut q = para.clone();
-                    q.indent = tab;
-                    let mut rest = body.as_str();
-                    for r in &mut q.runs {
-                        let n = r.text.len().min(rest.len());
-                        r.text = rest[..n].to_string();
-                        rest = &rest[n..];
+                let mut q = None;
+                if para.style_id.as_deref() == Some("チェック") {
+                    let mut c = para.clone();
+                    if let Some(mark) = take_task_mark(&mut c) {
+                        if let Some(r) = c.runs.first_mut() {
+                            r.text.insert_str(0, mark);
+                        }
+                        q = Some(c);
                     }
-                    if let Some(r) = q.runs.first_mut() {
-                        r.text = format!("{mark}{}", r.text);
-                    }
+                }
+                let para = if let Some(q) = q {
                     para_eff_check = q;
                     &para_eff_check
                 } else {
@@ -2559,7 +2557,10 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             let (c, k) = parked.remove(&para.list_id.unwrap_or(0)).unwrap_or_default();
                             counters = c;
                             kinds = k;
-                        } else if list_interrupted && !tsuzuku {
+                        } else if (list_interrupted || last_list_id.is_some()) && !tsuzuku {
+                            // An item without a `w:num` of its own (a list made here) between
+                            // the items of a numbered one is another list as well: the numbers
+                            // of the first are kept for its next item
                             if let Some(old) = last_list_id {
                                 parked.insert(old, (std::mem::take(&mut counters), std::mem::take(&mut kinds)));
                             }
@@ -3483,7 +3484,15 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     y += h + frame.line_height_mm * 0.4;
                 }
                 // 次の段落の頭 = この段落のバイト数 + 改行1つ
-                let plen: usize = para.runs.iter().map(|r| r.text.len()).sum();
+                let plen: usize = para.runs.iter().map(|r| r.text.len()).sum::<usize>() + para.hidden_head;
+                if para.hidden_head > 0 {
+                    for l in sheet.lines[first_line_no..].iter_mut().filter(|l| l.from_body) {
+                        let mut cells = std::mem::take(&mut l.cells).into_vec();
+                        cells.iter_mut().filter(|c| c.off > 0).for_each(|c| c.off += para.hidden_head);
+                        l.byte0 = para_byte0 + cells.iter().map(|c| c.off).min().unwrap_or(0);
+                        l.cells = cells.into();
+                    }
+                }
                 if para.is_table_title() {
                     // Not text of the document: no offset, and the caret never enters. The
                     // lines keep a `para0` of their own (not `usize::MAX`, which the pager
@@ -6580,6 +6589,24 @@ pub fn task_list(p: &Paragraph) -> Option<(&'static str, String, u8)> {
         ("☐ ", rest.strip_prefix("[ ] ")?)
     };
     Some((mark, body.to_string(), stars.saturating_sub(1) as u8))
+}
+
+/// **Takes the source mark of a task item (`* [ ] `) off the runs** of a paragraph that is about
+/// to be drawn, and returns the box to draw in its place. The runs keep their looks, and
+/// [`Paragraph::hidden_head`] holds how much longer the source mark is than the box
+pub fn take_task_mark(p: &mut Paragraph) -> Option<&'static str> {
+    let (mark, body, depth) = task_list(p)?;
+    let whole: usize = p.runs.iter().map(|r| r.text.len()).sum();
+    let cut = whole - body.len();
+    let mut left = cut;
+    for r in &mut p.runs {
+        let n = left.min(r.text.len());
+        r.text.drain(..n);
+        left -= n;
+    }
+    p.indent = depth;
+    p.hidden_head = cut - mark.len();
+    Some(mark)
 }
 
 #[cfg(test)]

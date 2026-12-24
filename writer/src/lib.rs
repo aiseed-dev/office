@@ -2042,6 +2042,7 @@ mod view;
 mod panels;
 mod rpanel;
 mod mdpanel;
+mod mdpaste;
 mod dialogs;
 mod search;
 mod printpage;
@@ -2079,6 +2080,8 @@ pub use part::PartOptions;
 mod tests;
 #[cfg(test)]
 mod mdpanel_tests;
+#[cfg(test)]
+mod mdpaste_tests;
 #[cfg(test)]
 mod fmtscope_tests;
 #[cfg(test)]

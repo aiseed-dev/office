@@ -7,6 +7,8 @@
 //! paragraphs between two `ブロックの区切り` lines, a rule is a `横の区切り線` line, a task item is a
 //! `チェック` line, and so on. Both readers share the constructors where there is one (the
 //! code block and the rule are made by the AsciiDoc reader itself).
+//!
+//! [`blocks_for_paste`] gives the blocks of a Markdown text that is pasted into a document.
 
 use crate::doc::{
     Align as DAlign, Block as DBlock, Cellbox, CharFormat, Document, Footnote, FootnoteRef, InlineImage, ListKind,
@@ -32,7 +34,7 @@ pub fn read(src: &str) -> Document {
     let (front, src) = split_front_matter(src);
     let parsed = crate::md::parse_doc(src, Ext::document());
     let had_notes = !parsed.notes.is_empty();
-    let mut r = Reader { doc: Document { kinsoku_rules: crate::doc::KinsokuRules::high(), ..Default::default() }, notes: parsed.notes, fresh: 0, lists: 0 };
+    let mut r = Reader { doc: Document { kinsoku_rules: crate::doc::KinsokuRules::high(), ..Default::default() }, notes: parsed.notes, fresh: 0, lists: 0, office: None };
     if let Some(entries) = front {
         r.doc.attrs.push((FRONT.to_string(), String::new()));
         for e in entries {
@@ -311,6 +313,77 @@ struct Reader {
     fresh: usize,
     /// The number of lists read so far
     lists: u32,
+    /// Set when the blocks go into a document that has no Markdown or AsciiDoc source
+    office: Option<Office>,
+}
+
+/// The state of a reader that makes blocks for a docx or an odt ([`blocks_for_paste`])
+#[derive(Default)]
+struct Office {
+    /// The `list_id` of the numbered list around the one being read: its levels count together
+    around: Option<u32>,
+    /// The last numbered list that stood in no other list, and the number of its last item. A list
+    /// that starts with the next number goes on with it (the text between them ended the first)
+    last: Option<(u32, u32)>,
+}
+
+/// The multilevel numbers (`1.`, `1.1.`) of the gallery, for the numbered lists of a docx
+const OFFICE_NUMBERS: u8 = 17;
+
+/// The blocks of a pasted Markdown text ([`crate::md_paste`]). The lists get ids after `first`.
+/// With `office` set, what the readers keep as marked source lines (the fences of a code block, a
+/// task item, a rule) becomes ordinary paragraphs, which any program shows as they look here
+pub(crate) fn blocks_for_paste(blocks: &[Block], office: bool, first: u32) -> Vec<DBlock> {
+    let mut r = Reader { doc: Document::default(), notes: Vec::new(), fresh: 0, lists: first, office: office.then(Office::default) };
+    let mut out = Vec::new();
+    r.blocks(blocks, 0, &mut out);
+    if office {
+        for b in &mut out {
+            match b {
+                DBlock::Para(p) => plain_code_runs(p),
+                DBlock::Table(t) => {
+                    t.rows.iter_mut().flatten().flat_map(|c| &mut c.paragraphs).for_each(plain_code_runs);
+                    // The standard format makes the header bold; a docx says it in the cells
+                    let head = t.rows.first_mut().into_iter().flatten().flat_map(|c| &mut c.paragraphs);
+                    head.flat_map(|p| &mut p.runs).for_each(|r| r.fmt.bold = true);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Inline code as characters in a fixed-width face (a docx has no style named `等幅`)
+fn plain_code_runs(p: &mut Paragraph) {
+    for r in &mut p.runs {
+        if r.fmt.style_id.as_deref() == Some(MONO) {
+            r.fmt.style_id = None;
+            r.font = Some(OFFICE_MONO.to_string());
+            r.fmt.no_proof = true;
+        }
+    }
+}
+
+/// The fixed-width face of code in a docx: every Windows and Word for Mac has it
+const OFFICE_MONO: &str = "ＭＳ ゴシック";
+/// The colour behind a code block, the one of the standard format
+const OFFICE_CODE_SHADE: &str = "F4F6F8";
+
+/// The lines of a code block as shaded paragraphs in a fixed-width face
+fn office_code(text: &str) -> Vec<DBlock> {
+    text.split('\n')
+        .map(|l| {
+            let mut r = run(l, CharFormat { no_proof: true, ..Default::default() });
+            r.font = Some(OFFICE_MONO.to_string());
+            DBlock::Para(Paragraph { runs: vec![r], shade: Some(OFFICE_CODE_SHADE.to_string()), ..Default::default() })
+        })
+        .collect()
+}
+
+/// A rule as an empty paragraph with a line under it
+fn office_rule() -> DBlock {
+    let border = crate::doc::ParaBorder { bottom: true, space_pt: 1.0, w_pt: 0.5, ..Default::default() };
+    DBlock::Para(Paragraph { runs: vec![run("", CharFormat::default())], border, ..Default::default() })
 }
 
 /// The state of the inline run being flattened
@@ -353,10 +426,16 @@ impl Reader {
                     }
                 }
             }
+            Block::Code { text, .. } if self.office.is_some() => out.extend(office_code(text)),
             Block::Code { lang, text } => out.extend(code_block(lang, text)),
+            Block::Rule if self.office.is_some() => out.push(office_rule()),
             Block::Rule => out.extend(adoc_fragment("'''")),
             Block::Html(text) => out.extend(html_block(text)),
             Block::List { ordered, start, items } => {
+                if self.office.is_some() {
+                    self.office_list(*ordered, *start, items, depth, out);
+                    return;
+                }
                 // Each list has its own id: the numbers go on across a paragraph that continues an item
                 self.lists += 1;
                 let id = self.lists;
@@ -370,7 +449,7 @@ impl Reader {
 
     /// A paragraph. One that holds only pictures becomes a picture paragraph for each of them
     fn para(&mut self, inl: &[Inline], out: &mut Vec<DBlock>) {
-        let only_images = !inl.is_empty() && inl.iter().all(|i| matches!(i, Inline::Image { .. } | Inline::Soft | Inline::Break));
+        let only_images = self.office.is_none() && !inl.is_empty() && inl.iter().all(|i| matches!(i, Inline::Image { .. } | Inline::Soft | Inline::Break));
         if only_images && inl.iter().any(|i| matches!(i, Inline::Image { .. })) {
             for i in inl {
                 if let Inline::Image { alt, url } = i {
@@ -391,6 +470,11 @@ impl Reader {
             rest = &rest[1..];
         }
         match item.task {
+            Some(checked) if self.office.is_some() => {
+                head.indent = depth;
+                head.runs = vec![run(if checked { "☑ " } else { "☐ " }, CharFormat::default())];
+                head.runs.extend(head_runs);
+            }
             Some(checked) => {
                 // The AsciiDoc reader keeps a task item as its source line and names the paragraph
                 // (the text keeps its marks, `*bold*`, the way the AsciiDoc reader keeps the line)
@@ -439,6 +523,55 @@ impl Reader {
                     in_item = false;
                     self.block(other, 0, out)
                 }
+            }
+        }
+    }
+
+    /// A list for a docx or an odt. Bullets take the first bullet of the gallery; numbers take its
+    /// multilevel list, one instance for each list with the numbered lists inside it, so that every
+    /// list of the text starts at its own number in the saved file too
+    fn office_list(&mut self, ordered: bool, start: u32, items: &[Item], depth: u8, out: &mut Vec<DBlock>) {
+        let office = self.office.get_or_insert_default();
+        let around = office.around;
+        let (mut id, mut fixed) = (None, false);
+        if ordered {
+            id = match (around, office.last) {
+                (Some(a), _) => Some(a),
+                (None, Some((l, n))) if depth == 0 && start == n + 1 => Some(l),
+                _ => None,
+            };
+            // A list that starts elsewhere keeps its numbers as characters of the mark
+            fixed = id.is_none() && start != 1;
+            if id.is_none() && !fixed {
+                self.lists += 1;
+                id = Some(crate::preset_list_id(OFFICE_NUMBERS, self.lists));
+            }
+        }
+        for (k, item) in items.iter().enumerate() {
+            let number = start + k as u32;
+            let at = out.len();
+            if let Some(o) = self.office.as_mut() {
+                o.around = if ordered { id } else { around };
+            }
+            self.item(ordered, 1, number, 0, item, depth, out);
+            let Some(DBlock::Para(p)) = out.get_mut(at) else { continue };
+            if p.list == ListKind::None {
+                continue;
+            }
+            p.list_id = id;
+            if !ordered {
+                if let Some(b) = crate::presets_of(crate::PresetKind::Bullet).next() {
+                    p.list_text = Some(b.level(0).text.to_string());
+                    p.list_font = b.level(0).screen_font().map(str::to_string);
+                }
+            } else if fixed {
+                p.list_text = Some(format!("{number}."));
+            }
+        }
+        if let Some(o) = self.office.as_mut() {
+            o.around = around;
+            if let (true, 0, Some(id)) = (ordered, depth, id) {
+                o.last = Some((id, start + items.len() as u32 - 1));
             }
         }
     }
@@ -516,6 +649,10 @@ impl Reader {
                 Inline::Strong(c) => self.flatten(c, &Fmt { bold: true, ..f.clone() }, out),
                 Inline::Strike(c) => self.flatten(c, &Fmt { strike: true, ..f.clone() }, out),
                 Inline::Link { text, url } => self.flatten(text, &Fmt { link: Some(url.clone()), ..f.clone() }, out),
+                // A docx cannot show a picture that is only an address: its description as a link
+                Inline::Image { alt, url } if self.office.is_some() => {
+                    out.push(run(if alt.is_empty() { url } else { alt }, fmt_of(&Fmt { link: Some(url.clone()), ..f.clone() })))
+                }
                 // The model has no inline picture with a description: the AsciiDoc reader keeps
                 // `image:path[alt]` as text, and so does this one
                 Inline::Image { alt, url } => out.push(run(&format!("image:{url}[{alt}]"), fmt_of(f))),

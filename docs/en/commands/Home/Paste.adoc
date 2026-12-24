@@ -6,7 +6,23 @@ It is in the Home tab.
 
 == What it does
 
-It copies, moves or inserts the selection. It works the same way for text, cells and images.
+It puts what is on the clipboard at the caret or the selected cell. It works the same way for text, cells and images.
+
+=== Pasting an answer of an AI
+
+The "Copy" button of Claude or Gemini puts the answer on the clipboard as Markdown. Paste reads it.
+
+* *In a document*, headings, lists, tables, bold, links, code blocks, quotes and rules become what they are. The caret goes to the end of what was pasted. A single sentence goes into the sentence at the caret. The status bar says that Markdown was pasted with its formatting.
+* *In a sheet*, a Markdown table goes into cells, one cell for each cell of the table, without the marks. The line under the header is left out. `1,200`, `50%` and `2026-12-24` become numbers, a cell that starts with `=` becomes a formula, and `1-2` stays text. A cell with `<br>` shows its lines. A line outside the table goes into one cell.
+* *Ctrl+Shift+V* pastes the characters as they are.
+
+The text is read as Markdown only when it has one of these: a table, a code block between ```` ``` ```` lines, a check box item, `[text](address)`, `**bold**`, `~~struck through~~`, a heading of level 2 or deeper with an empty line on both sides, or a bullet list of two or more items. A numbered list alone, a `>` at the start of a line alone and a `#` heading alone are pasted as characters, because ordinary writing has them too.
+
+The characters are always pasted as they are in these places: the source view of an `.adoc`, plain text files such as `.txt` and `.py`, the macro window, headers and footers, text boxes and shapes, a code block, a form field, and a cell of a sheet while you type in it.
+
+In a docx or an odt, a code block becomes shaded paragraphs in a fixed-width font, a check box item starts with ☐ or ☑, and a rule becomes a line under a paragraph. A picture becomes a link to its address.
+
+Formulas (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`) stay as characters. HTML tags stay as characters too, except `<br>`, which breaks the line.
 
 == Dialog
 

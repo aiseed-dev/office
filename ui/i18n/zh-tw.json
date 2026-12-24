@@ -179,6 +179,7 @@
  "nothing_selected": "沒有選取任何內容",
  "cut_selection": "已剪下",
  "copied_2": "已複製",
+ "pasted_markdown": "已將 Markdown 轉換為格式並貼上(Ctrl+Shift+V 會原樣貼上字元)",
  "nothing_paste": "沒有可貼上的內容",
  "selected": "已選取「{}」",
  "type_choices_comma_separated": "以逗號分隔輸入選項後按 Enter(例: 紅,藍,黃)",

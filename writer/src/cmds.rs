@@ -1539,10 +1539,7 @@ impl Writer {
                     self.status = ui::t!("copied_2").into();
                 }
             }
-            "paste" => match cx.read_from_clipboard().and_then(|i| i.text()) {
-                Some(text) if !text.is_empty() => handler::replace(self, None, &text),
-                _ => self.status = ui::t!("nothing_paste").into(),
-            },
+            "paste" => self.paste_now(cx),
             // 記入欄(コンテンツコントロール)。フォームタブの実体でもある
             "controls" | "form-text" | "form-image" | "form-email" | "form-phone"
             | "form-complex" | "form-signature" | "form-date" => {

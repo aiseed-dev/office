@@ -401,6 +401,15 @@ pub(crate) fn tsv_grid(text: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// The rows and cells of a text pasted from another program: a Markdown table (the "Copy" button
+/// of an AI chat) in its cells, any other text split at the tabs. True for a Markdown table
+pub(crate) fn outside_grid(text: &str) -> (Vec<Vec<String>>, bool) {
+    match typeset::md_paste::grid(text) {
+        Some(g) => (g, true),
+        None => (tsv_grid(text), false),
+    }
+}
+
 /// 行と列を入れ替える(転置)。歯抜けは空欄として埋める。
 pub(crate) fn transpose<T: Clone + Default>(g: &[Vec<T>]) -> Vec<Vec<T>> {
     let rows = g.len();
@@ -458,9 +467,37 @@ pub(crate) fn paste_values_text(s: &mut book::Sheet, at: Pos, grid: &[Vec<String
 /// text is imported or pasted. A text with a space before it stays text.
 pub(crate) fn paste_typed_text(s: &mut book::Sheet, at: Pos, grid: &[Vec<String>], date1904: bool) -> usize {
     let n = paste_values_text(s, at, grid);
+    type_numbers(s, at, grid, date1904, |_| true);
+    n
+}
+
+/// Pastes the cells of a Markdown table: formulas as formulas, and `1,234`, `50%` or `2026-01-05`
+/// as numbers. `1-2` and `3/4` stay text: in a table of an answer they are seldom dates
+pub(crate) fn paste_markdown_grid(s: &mut book::Sheet, at: Pos, grid: &[Vec<String>], date1904: bool) -> usize {
+    let n = paste_grid(s, at, grid, None);
+    // A cell with a line break shows its lines, as one typed with Alt+Enter
+    for (dr, row) in grid.iter().enumerate() {
+        for dc in (0..row.len()).filter(|c| row[*c].contains('\n')) {
+            let p = Pos::new(at.row + dr as u32, at.col + dc as u32);
+            if let Some(mut c) = s.get(p).cloned() {
+                c.fmt.wrap = true;
+                s.set(p, c);
+            }
+        }
+    }
+    type_numbers(s, at, grid, date1904, |t| {
+        let parts: Vec<&str> = t.split(['-', '/']).collect();
+        !(parts.len() == 2 && parts.iter().all(|p| !p.trim().is_empty() && p.trim().chars().all(|c| c.is_ascii_digit())))
+    });
+    n
+}
+
+/// Turns the cells just pasted from `grid` that hold a text which a person typing it would mean as
+/// a number into that number with its format, where `take` allows it
+fn type_numbers(s: &mut book::Sheet, at: Pos, grid: &[Vec<String>], date1904: bool, take: impl Fn(&str) -> bool) {
     for (dr, row) in grid.iter().enumerate() {
         for (dc, text) in row.iter().enumerate() {
-            if text.starts_with('=') || text.starts_with(char::is_whitespace) || text.starts_with('\'') {
+            if text.starts_with('=') || text.starts_with(char::is_whitespace) || text.starts_with('\'') || !take(text) {
                 continue;
             }
             let p = Pos::new(at.row + dr as u32, at.col + dc as u32);
@@ -481,7 +518,6 @@ pub(crate) fn paste_typed_text(s: &mut book::Sheet, at: Pos, grid: &[Vec<String>
             }
         }
     }
-    n
 }
 
 /// 「関数を挿入」の小窓(本家の FormulaDialog と同じ形 —

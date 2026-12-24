@@ -182,6 +182,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("nothing_selected", "Nada selecionado"),
     ("cut_selection", "Recortado"),
     ("copied_2", "Copiado"),
+    ("pasted_markdown", "Markdown colado com a formatação (Ctrl+Shift+V cola os caracteres como estão)"),
     ("nothing_paste", "Nada para colar"),
     ("selected", "\"{}\" selecionado"),
     ("type_choices_comma_separated", "Digite as opções separadas por vírgula e pressione Enter (ex.: vermelho,azul,amarelo)"),

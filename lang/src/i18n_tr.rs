@@ -182,6 +182,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("nothing_selected", "Seçim yok"),
     ("cut_selection", "Kesildi"),
     ("copied_2", "Kopyalandı"),
+    ("pasted_markdown", "Markdown biçimlendirmesiyle yapıştırıldı (Ctrl+Shift+V karakterleri olduğu gibi yapıştırır)"),
     ("nothing_paste", "Yapıştırılacak bir şey yok"),
     ("selected", "\"{}\" seçildi"),
     ("type_choices_comma_separated", "Seçenekleri virgülle ayırıp Enter'a basın (örn. kırmızı,mavi,sarı)"),

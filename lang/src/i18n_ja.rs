@@ -182,6 +182,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("nothing_selected", "選択がありません"),
     ("cut_selection", "切り取りました"),
     ("copied_2", "コピーしました"),
+    ("pasted_markdown", "Markdown を書式に変えて貼り付けました(Ctrl+Shift+V で文字のまま貼り付けます)"),
     ("nothing_paste", "貼り付けるものがありません"),
     ("selected", "「{}」を選びました"),
     ("type_choices_comma_separated", "選択肢をカンマ区切りで打って Enter(例: 赤,青,黄)"),

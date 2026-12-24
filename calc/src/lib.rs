@@ -149,6 +149,8 @@ mod findrep_tests;
 #[cfg(test)]
 mod lossy_tests;
 #[cfg(test)]
+mod mdpaste_tests;
+#[cfg(test)]
 mod skiphidden_tests;
 #[cfg(test)]
 mod objects_saved_tests;

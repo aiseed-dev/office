@@ -127,7 +127,8 @@ Tab order: *File / Home / Insert / Draw / Layout / References / Forms / Header &
 |Select to the start / end of the document |Ctrl+Shift+Home / Ctrl+Shift+End
 |In a table |↑ ↓ go from row to row and keep the horizontal position; ← → cross from cell to cell. Shift+arrows select whole rows from the text into a table, and a block of cells inside it
 |Undo / redo |Ctrl+Z / Ctrl+Shift+Z (Ctrl+Y too)
-|Copy / cut / paste |Ctrl+C / Ctrl+X / Ctrl+V
+|Copy / cut / paste |Ctrl+C / Ctrl+X / Ctrl+V. The Markdown text that Claude or Gemini copies is pasted as headings, lists and tables
+|Paste the characters as they are |Ctrl+Shift+V
 |Find / replace |Ctrl+F / Ctrl+H
 |Open / save |Ctrl+O / Ctrl+S
 |Indent / list level |Tab / Shift+Tab (inside a table: next cell; Tab in the last cell adds a row)
@@ -196,6 +197,7 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Ctrl+C |Copy
 |Ctrl+X |Cut
 |Ctrl+V |Paste
+|Ctrl+Shift+V |Paste values only (characters only in a document)
 |Ctrl+Q |Quit
 |Menu / Shift+F10 |Context menu
 |Ctrl+= / Ctrl+Shift+= |Bigger UI text

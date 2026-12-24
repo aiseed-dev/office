@@ -182,6 +182,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("nothing_selected", "Tidak ada yang dipilih"),
     ("cut_selection", "Dipotong"),
     ("copied_2", "Disalin"),
+    ("pasted_markdown", "Markdown ditempel dengan pemformatannya (Ctrl+Shift+V menempelkan karakter apa adanya)"),
     ("nothing_paste", "Tidak ada yang bisa ditempel"),
     ("selected", "\"{}\" dipilih"),
     ("type_choices_comma_separated", "Ketik pilihan dipisahkan koma lalu tekan Enter (mis. merah,biru,kuning)"),

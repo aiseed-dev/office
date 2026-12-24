@@ -179,6 +179,7 @@
  "nothing_selected": "Ничего не выделено",
  "cut_selection": "Вырезано",
  "copied_2": "Скопировано",
+ "pasted_markdown": "Markdown вставлен с форматированием (Ctrl+Shift+V вставляет символы без изменений)",
  "nothing_paste": "Нечего вставлять",
  "selected": "Выбрано: «{}»",
  "type_choices_comma_separated": "Введите варианты через запятую и нажмите Enter (например: красный,синий,жёлтый)",

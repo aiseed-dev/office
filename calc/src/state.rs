@@ -3067,6 +3067,28 @@ impl Calc {
     }
 
     /// 形式を選択して貼り付け。mode: values / formulas / formats / transpose
+    /// Whether a paste of `rows` by `cols` cells at the cursor must not go on, as for Ctrl+V: a
+    /// cell of it is locked, or it would cut an array formula in two. The reason is said
+    pub(crate) fn paste_blocked(&mut self, rows: usize, cols: usize) -> bool {
+        let at = self.cursor;
+        let end = Pos::new(
+            (at.row + rows.max(1) as u32 - 1).min(crate::LAST_ROW),
+            (at.col + cols.max(1) as u32 - 1).min(crate::LAST_COL),
+        );
+        if self.part_ro() || self.sheet().protected {
+            let locked = (at.row..=end.row).any(|r| (at.col..=end.col).any(|c| self.cell_locked(Pos::new(r, c))));
+            if locked {
+                self.refuse_locked();
+                return true;
+            }
+        }
+        if self.range_cuts_array(at, end) {
+            self.status = ui::t!("cant_change_array").into();
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn paste_special(&mut self, mode: &str, cx: &mut Context<Self>) {
         let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) else {
             self.status = ui::t!("nothing_paste").into();
@@ -3078,6 +3100,17 @@ impl Calc {
         // アプリ内のコピーか(系のクリップボードと控えの突き合わせ)
         let internal = matches!(&self.clip, Some((_, t)) if *t == text) && self.clip_cells.is_some();
         let at = self.cursor;
+        let (rows, cols) = match (&self.clip_cells, internal) {
+            (Some(g), true) => (g.len(), g.iter().map(|r| r.len()).max().unwrap_or(0)),
+            _ => {
+                let g = tsv_grid(&text);
+                (g.len(), g.iter().map(|r| r.len()).max().unwrap_or(0))
+            }
+        };
+        let (rows, cols) = if mode == "transpose" { (cols, rows) } else { (rows, cols) };
+        if self.paste_blocked(rows, cols) {
+            return;
+        }
         if self.is_large() {
             self.large_paste_special(mode, &text, internal, at);
             return;
@@ -3140,6 +3173,16 @@ impl Calc {
     }
 
     pub(crate) fn a_paste_values(&mut self, _: &ui::PasteValues, _: &mut Window, cx: &mut Context<Self>) {
+        self.paste_values_now(cx);
+    }
+
+    /// Ctrl+Shift+V (the part that needs no window). While text is typed (a cell, a shape, the
+    /// macro dialog) the characters go there, as with Ctrl+V
+    pub(crate) fn paste_values_now(&mut self, cx: &mut Context<Self>) {
+        if self.macro_dlg.is_some() || self.shape_text_active() || self.editing() || self.object_selected() {
+            self.paste_now(cx);
+            return;
+        }
         self.paste_special("values", cx);
         cx.notify();
     }

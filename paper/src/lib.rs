@@ -4489,18 +4489,11 @@ fn odf_stand_ins(d: &mut typeset::Document) {
 fn task_marks(d: &mut typeset::Document) {
     let Some(face) = typeset::font::symbol_face() else { return };
     let mut one = |p: &mut typeset::Paragraph| {
-        let Some((mark, body, depth)) = typeset::task_list(p) else { return };
-        let mut rest = body.as_str();
-        for r in p.runs.iter_mut() {
-            let n = r.text.len().min(rest.len());
-            r.text = rest[..n].to_string();
-            rest = &rest[n..];
-        }
+        let Some(mark) = typeset::take_task_mark(p) else { return };
         let mut fmt = p.runs.first().map(|r| r.fmt.clone()).unwrap_or_default();
         fmt.bold = false;
         fmt.italic = false;
         p.runs.insert(0, typeset::Run { text: mark.to_string(), size_pt: p.runs.first().and_then(|r| r.size_pt), font: Some(face.to_string()), fmt });
-        p.indent = depth;
     };
     for b in d.blocks.iter_mut() {
         match b {

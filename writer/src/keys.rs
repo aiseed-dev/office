@@ -2075,6 +2075,11 @@ impl Writer {
     }
     /// Ctrl+V and the Paste item (the part that needs no window)
     pub(crate) fn paste_now(&mut self, cx: &mut Context<Self>) {
+        self.paste_with(false, cx);
+    }
+    /// The paste itself. `plain`: only the characters, without the looks they were copied with
+    /// and without reading them as Markdown
+    pub(crate) fn paste_with(&mut self, plain: bool, cx: &mut Context<Self>) {
         // A picture on the clipboard (and no text) is inserted as a picture
         let item = cx.read_from_clipboard();
         if item.as_ref().and_then(|i| i.text()).is_none_or(|t| t.is_empty()) {
@@ -2114,19 +2119,28 @@ impl Writer {
                 // paste is a step of its own, not part of a run of typing
                 self.acted = false;
                 self.checkpoint(false);
+                // What the paste before this one said is over
+                self.status = "".into();
                 // Blocks with tables copied in this program come back as blocks
-                if let Some(blocks) = Self::copied_blocks(&text) {
+                if let Some(blocks) = Self::copied_blocks(&text).filter(|_| !plain) {
                     if self.paste_blocks(&blocks) {
                         self.acted = false;
                         cx.notify();
                         return;
                     }
                 }
+                let frag = Self::copied_fragment(&text).filter(|_| !plain);
+                // Markdown text of another program becomes headings, lists and tables
+                if !plain && frag.is_none() && self.paste_markdown(&text) {
+                    self.acted = false;
+                    cx.notify();
+                    return;
+                }
                 let (at, into_empty) = self.paste_spot();
                 handler::replace(self, None, &text);
                 // Text copied in this program comes back with its looks (only while the text on
                 // the clipboard is the text that was copied)
-                if let Some(frag) = Self::copied_fragment(&text) {
+                if let Some(frag) = frag {
                     self.paste_looks(at, &frag, into_empty);
                 }
                 self.acted = false;

@@ -1178,6 +1178,10 @@ const TABLE_TITLE_MARK: &str = "\u{1}table-title";
 pub struct Paragraph {
     pub runs: Vec<Run>,
     /// 段落の役割(見出し・目次の行)。既定は本文
+    /// **Bytes of the document's text that are not in the runs**, in the copy that is laid out: a
+    /// task item is drawn with `☐ ` in place of the longer `* [ ] `. The layout adds them to the
+    /// places after the mark, so that the caret and the selection stand where the text is
+    pub hidden_head: usize,
     pub style: ParaStyle,
     /// 原文の `w:pStyle w:val`(そのまま)。役割を知らないスタイル名も
     /// **保存で消さない**ためにここが運ぶ(2026-08-12 発注者確定)。

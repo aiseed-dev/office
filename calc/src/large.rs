@@ -366,7 +366,7 @@ impl Calc {
                 })
             }
             _ => {
-                let grid = crate::util::tsv_grid(text);
+                let (grid, _) = crate::util::outside_grid(text);
                 let (rows, cols) = (grid.len(), grid.iter().map(|r| r.len()).max().unwrap_or(0));
                 Self::scratch_cells(at, rows, cols, |t| {
                     crate::util::paste_grid(t, at, &grid, shift);

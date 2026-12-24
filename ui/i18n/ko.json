@@ -179,6 +179,7 @@
  "nothing_selected": "선택된 것이 없습니다",
  "cut_selection": "잘라냈습니다",
  "copied_2": "복사했습니다",
+ "pasted_markdown": "Markdown을 서식으로 바꾸어 붙여넣었습니다(Ctrl+Shift+V는 문자 그대로 붙여넣습니다)",
  "nothing_paste": "붙여넣을 것이 없습니다",
  "selected": "'{}'을(를) 선택했습니다",
  "type_choices_comma_separated": "선택지를 쉼표로 구분해 입력하고 Enter(예: 빨강,파랑,노랑)",

@@ -182,6 +182,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("nothing_selected", "Chưa chọn gì"),
     ("cut_selection", "Đã cắt"),
     ("copied_2", "Đã sao chép"),
+    ("pasted_markdown", "Đã dán Markdown kèm định dạng (Ctrl+Shift+V dán nguyên các ký tự)"),
     ("nothing_paste", "Không có gì để dán"),
     ("selected", "Đã chọn \"{}\""),
     ("type_choices_comma_separated", "Gõ các lựa chọn cách nhau bằng dấu phẩy rồi Enter (ví dụ: đỏ,xanh,vàng)"),

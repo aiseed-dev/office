@@ -69,6 +69,8 @@ pub const KEYS_COMMON: &[(&str, &str)] = &[
     ("ctrl-c", "Copy"),
     ("ctrl-x", "Cut"),
     ("ctrl-v", "Paste"),
+    // The values in a sheet, the characters alone in a document
+    ("ctrl-shift-v", "PasteValues"),
     ("ctrl-q", "Quit"),
     ("menu", "ContextMenu"),
     ("shift-f10", "ContextMenu"),
@@ -91,7 +93,6 @@ pub const KEYS_CALC: &[(&str, &str)] = &[
     ("shift-f3", "InsertFn"),
     ("ctrl-shift-%", "PercentFmt"),
     ("ctrl-e", "FlashFill"),
-    ("ctrl-shift-v", "PasteValues"),
     ("ctrl-shift-enter", "ArrayEnter"),
     // Euro-Office: Shift+Enter commits and moves up
     ("shift-enter", "ShiftEnter"),

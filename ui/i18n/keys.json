@@ -720,6 +720,10 @@
   "kind": "msg"
  },
  {
+  "key": "pasted_markdown",
+  "kind": "msg"
+ },
+ {
   "key": "nothing_paste",
   "kind": "msg"
  },

@@ -2541,6 +2541,7 @@ impl Writer {
             .on_action(cx.listener(Writer::copy))
             .on_action(cx.listener(Writer::cut))
             .on_action(cx.listener(Writer::paste))
+            .on_action(cx.listener(Writer::paste_plain))
             .on_action(cx.listener(Writer::undo))
             .on_action(cx.listener(Writer::redo))
             .on_action(cx.listener(Writer::do_save))

@@ -360,7 +360,7 @@ impl Calc {
         let (h, w) = match (&self.clip_cells, internal) {
             (Some(cells), true) => (cells.len() as u32, cells.first().map_or(0, |r| r.len()) as u32),
             _ => {
-                let g = tsv_grid(text);
+                let (g, _) = crate::util::outside_grid(text);
                 (g.len() as u32, g.iter().map(|r| r.len()).max().unwrap_or(0) as u32)
             }
         };
@@ -959,8 +959,18 @@ impl Calc {
                 (n, true)
             }
             _ => {
-                let grid = tsv_grid(&text);
-                (paste_grid(&mut self.book.sheets[self.active], at, &grid, shift), false)
+                let date1904 = self.book.date1904;
+                let sheet = &mut self.book.sheets[self.active];
+                match crate::util::outside_grid(&text) {
+                    (grid, true) => {
+                        let n = crate::util::paste_markdown_grid(sheet, at, &grid, date1904);
+                        if grid.iter().flatten().any(|t| t.contains('\n')) {
+                            self.refit_rows();
+                        }
+                        (n, false)
+                    }
+                    (grid, false) => (paste_grid(sheet, at, &grid, shift), false),
+                }
             }
         };
         if let Some((si, a, b)) = cut_from {
@@ -2584,22 +2594,27 @@ impl Calc {
         // Larger text, a wrap or a turn makes the row taller at once, unless its height was set
         // by hand (the heights of the rows are in the undo step)
         if resize {
-            let basis = self.book.col_basis;
-            let std = self.book.default_font.clone();
-            let sh = &mut self.book.sheets[self.active];
-            // The fit sets the sheet's default row height when it has none; the sheet keeps
-            // its own (an undo step holds the heights of the rows only)
-            let default_row = sh.default_row_height;
-            book::row_fit::refit_rows(sh, std.as_ref(), &basis);
-            if default_row.is_none() {
-                sh.default_row_height = None;
-            }
+            self.refit_rows();
         }
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
         // The formula bar shows the cell as it is now (a percent turns 4 into 400%); left as it
         // was, the next commit would write the old text back
         self.sync_input();
+    }
+
+    /// Fits the rows of the sheet in front whose height was not set by hand
+    fn refit_rows(&mut self) {
+        let basis = self.book.col_basis;
+        let std = self.book.default_font.clone();
+        let sh = &mut self.book.sheets[self.active];
+        // The fit sets the sheet's default row height when it has none; the sheet keeps
+        // its own (an undo step holds the heights of the rows only)
+        let default_row = sh.default_row_height;
+        book::row_fit::refit_rows(sh, std.as_ref(), &basis);
+        if default_row.is_none() {
+            sh.default_row_height = None;
+        }
     }
 
     /// A button that switches a look on or off, as Euro-Office does it: the state of the active

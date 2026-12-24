@@ -222,6 +222,9 @@ impl Calc {
             }
             grid = transpose(&grid);
         }
+        if self.paste_blocked(grid.len(), grid.iter().map(|r| r.len()).max().unwrap_or(0)) {
+            return;
+        }
         let at = self.cursor;
         let shift = match src_range {
             Some((_, a, _)) if !d.transpose => Some((at.row as i64 - a.row as i64, at.col as i64 - a.col as i64)),

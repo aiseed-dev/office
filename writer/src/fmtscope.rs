@@ -100,7 +100,7 @@ pub(crate) fn eo_word(text: &str, pos: usize) -> Option<Range<usize>> {
 }
 
 impl Writer {
-    fn cell_ref(&self, t: usize, r: usize, c: usize) -> Option<&typeset::Cellbox> {
+    pub(crate) fn cell_ref(&self, t: usize, r: usize, c: usize) -> Option<&typeset::Cellbox> {
         self.doc.tables().nth(t)?.rows.get(r)?.get(c)
     }
 
@@ -426,7 +426,7 @@ impl Writer {
     }
 
     /// The id of the style List Paragraph, which Euro-Office gives the items of a new list
-    fn list_paragraph_id(&self) -> Option<String> {
+    pub(crate) fn list_paragraph_id(&self) -> Option<String> {
         self.doc
             .styles
             .iter()
@@ -901,6 +901,11 @@ impl Writer {
             }
             return;
         }
+        self.put_fragment(at, frag, into_empty);
+    }
+
+    /// Puts the runs and the paragraph formats of `frag` on its text at `at` of the body or the cell
+    pub(crate) fn put_fragment(&mut self, at: usize, frag: &typeset::Fragment, into_empty: bool) {
         match self.target {
             Target::Body => self.doc.paste_fragment(at, frag, into_empty),
             Target::Cell { table, row, col } => {

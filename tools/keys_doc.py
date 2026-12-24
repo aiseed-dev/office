@@ -63,7 +63,7 @@ DESC = {
     "Copy": ("コピー", "Copy"),
     "Cut": ("切り取り", "Cut"),
     "Paste": ("貼り付け", "Paste"),
-    "PasteValues": ("値だけ貼り付け", "Paste values only"),
+    "PasteValues": ("値だけ貼り付け(文書では文字だけ)", "Paste values only (characters only in a document)"),
     "Quit": ("終了", "Quit"),
     "ContextMenu": ("右クリックメニュー", "Context menu"),
     "Cancel": ("取り消し・閉じる", "Cancel / close"),

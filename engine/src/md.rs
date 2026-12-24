@@ -772,7 +772,7 @@ fn cells(l: &str) -> Vec<String> {
 }
 
 /// A pipe table: the header line, the delimiter line, and the rows
-fn table(lines: &[String], at: usize, ext: Ext) -> Option<(Block, usize)> {
+pub(crate) fn table(lines: &[String], at: usize, ext: Ext) -> Option<(Block, usize)> {
     let head = &lines[at];
     let delim = lines.get(at + 1)?;
     if !head.contains('|') || !delim.contains('-') {

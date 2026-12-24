@@ -129,7 +129,8 @@ Euro-Office と違うメニューとボタンは、link:euro-office-differences.
 |文書の先頭 / 末尾まで選択 |Ctrl+Shift+Home / Ctrl+Shift+End
 |表の中の移動 |↑ ↓ は横の位置を保って行を移ります。← → はセルをまたぎます。Shift+矢印は、本文から表へは行単位で、表の中ではセル単位で選択します
 |元に戻す / やり直し |Ctrl+Z / Ctrl+Shift+Z(Ctrl+Y も)
-|コピー / 切り取り / 貼り付け |Ctrl+C / Ctrl+X / Ctrl+V
+|コピー / 切り取り / 貼り付け |Ctrl+C / Ctrl+X / Ctrl+V。Claude や Gemini でコピーした Markdown は、見出しや箇条書きや表にして貼り付けます
+|文字のまま貼り付け |Ctrl+Shift+V
 |検索・置換 |Ctrl+F / Ctrl+H
 |開く / 保存 |Ctrl+O / Ctrl+S
 |字下げ・箇条書きのレベル |Tab / Shift+Tab(表の中では隣のセルへ。最後のセルの Tab は行を足す)
@@ -203,6 +204,7 @@ IME の未確定は下線つきで本文に見え、確定した時点で元に�
 |Ctrl+C |コピー
 |Ctrl+X |切り取り
 |Ctrl+V |貼り付け
+|Ctrl+Shift+V |値だけ貼り付け(文書では文字だけ)
 |Ctrl+Q |終了
 |Menu / Shift+F10 |右クリックメニュー
 |Ctrl+= / Ctrl+Shift+= |画面の文字を大きく

@@ -74,8 +74,11 @@ pub mod keep_fine;
 pub mod keep_lines;
 pub mod keep_reflow;
 mod md_doc;
+pub mod md_paste;
 #[cfg(test)]
 mod md_tests;
+#[cfg(test)]
+mod md_paste_tests;
 #[cfg(test)]
 mod keep_tests;
 #[cfg(test)]
