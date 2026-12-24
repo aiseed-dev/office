@@ -278,9 +278,13 @@ jobs:
 
   release:
     name: Releases に置く
-    # Windows と読みの辞書の結果は問わない。Linux と mac が揃えば置く(上の windows を見る)
-    if: ${{ !inputs.mac_only && !cancelled() && needs.linux.result == 'success' && needs.macos.result == 'success' }}
-    needs: [linux, macos, windows, yomi]
+    # Only Linux has to succeed; Windows and the reading dictionary may fail. macOS is not
+    # waited for: on 2026-12-24 GitHub had no macOS runner to give for hours, and that held back
+    # the other systems and apt as well. The .dmg is added by the job "release-mac".
+    if: ${{ !inputs.mac_only && !cancelled() && needs.linux.result == 'success' }}
+    needs: [linux, windows, yomi]
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # needed to put the files on Releases
@@ -289,18 +293,16 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
-      - name: Leave the PyPI wheel of the dictionary out
+      - name: Leave out the PyPI wheel of the dictionary and the .dmg
         # yomi.yml uploads the wheel as its own artifact for publish-pypi.yml;
-        # Releases get the zip and the .deb only
-        run: rm -rf dist/yomi-wheel
+        # Releases get the zip and the .deb only. The .dmg, when it is ready before this job,
+        # is left to "release-mac", which checks that it is signed.
+        run: rm -rf dist/yomi-wheel dist/macos
       - name: 名前と中身を決める
         # **タグを明に決める。** 手で回したとき(workflow_dispatch)の
         # `github.ref` は枝なので、任せると **`main` という名前の Release**
         # が出来る(2026-08-17 に実際に出来た)。タグから来たときはその名前、
         # 手で回したときは版から `app-v…` を組む。
-        #
-        # あわせて **署名なしの物が混ざっていたら下書きに落とす** —
-        # 説明文は「署名と公証つき」と言うので、そのまま公開すると嘘になる
         id: meta
         run: |
           VER=$(grep -m1 '^version' officework/Cargo.toml | cut -d'"' -f2)
@@ -309,18 +311,12 @@ jobs:
           else
             echo "tag=app-v$VER" >> "$GITHUB_OUTPUT"
           fi
-          if ls dist/**/*-unsigned* > /dev/null 2>&1; then
-            echo "::warning::署名なしの物が混ざっています — 下書きのままにします"
-            echo "unsigned=1" >> "$GITHUB_OUTPUT"
-          else
-            echo "unsigned=0" >> "$GITHUB_OUTPUT"
-          fi
       - name: 置く
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           files: dist/**/*
-          draft: ${{ inputs.draft != false || steps.meta.outputs.unsigned == '1' }}
+          draft: ${{ inputs.draft != false }}
           generate_release_notes: true
           body: |
             ## aiseed office — アルファ版
@@ -353,6 +349,21 @@ jobs:
             MCP のサーバー(`pip install "officework[mcp]"`)を登録すると、
             自分で選んだ AI が、動いているアプリを操作します。手元のモデルを
             選べば、データはこの機械から出ません。
+
+            ### 0.1.0-alpha.22 で変わった物
+
+            * Claude や Gemini などの「コピー」ボタンでコピーした回答(Markdown)を貼り付けると、文書では
+              見出しや表などの書式になり、シートでは表がセルに分かれます。Ctrl+Shift+V は文字のまま貼り付けます。
+            * 編集画面の名前を「シート」と「文書」にしました。Python では `officework.app.sheet` と
+              `officework.app.doc` です。前の名前も使えます。
+            * ホームの左の一覧に「サーバーからダウンロード」「復旧」「詳細設定」「バージョン情報」を足しました。
+            * `.md` を `.adoc` として保存したとき(逆も同じ)、元の形式の文字が残る間違いを直しました。
+              前の版でそのように保存した方は、ファイルの内容を確かめてください。
+            * 保護したシートで、「形式を選択して貼り付け」がロックしたセルに書き込む間違いを直しました。
+            * Alt+Enter で改行を入力すると、行の高さが広がります。
+            * 番号の付いたリストの番号と、チェックの項目がある文書のカーソルの位置を直しました。
+            * 画面で確かめたのは Linux だけです。
+            * Debian と Ubuntu で前のアルファ版を入れた機械は、`sudo apt update && sudo apt upgrade` で更新されます。
 
             ### 0.1.0-alpha.21 で変わった物
 
@@ -713,7 +724,7 @@ jobs:
             | 機械 | ファイル |
             |---|---|
             | Linux | `.deb`(入れる)か `.tar.gz`(展開するだけ) |
-            | macOS | `.dmg` — 署名と公証つき。そのまま開けます(名前に `-unsigned` と付く物は署名前です) |
+            | macOS | `.dmg` — 署名と公証つき。そのまま開けます。ほかの機械の分より後に置くことがあります |
             | Windows | `setup.exe` — 入れるとスタートメニューに出ます。**管理者権限は要りません** |
             | ふりがなの読みの辞書 | Linux は apt の `aiseed-office-yomi`(本体の `.deb` が Recommends で入れます)。macOS と Windows は `officework-yomi-*.zip` を落とし、ファイル > 詳細設定 の「読みの辞書(ふりがな)」のボタンで選びます。Python は `pip install officework-yomi` |
 
@@ -740,6 +751,34 @@ jobs:
             [Issues](https://github.com/aiseed-dev/office/issues) へ。
             エンジン(Python から使う `officework` パッケージ)は別に
             [PyPI](https://pypi.org/project/officework/) で配っています。
+
+  release-mac:
+    # Adds the .dmg to the release the job above made. When there was no macOS runner, "Re-run
+    # failed jobs" on the run page builds the .dmg and comes here; the other jobs are not repeated.
+    name: Releases に .dmg を足す
+    if: ${{ !inputs.mac_only && !cancelled() && needs.release.result == 'success' && needs.macos.result == 'success' }}
+    needs: [macos, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # needed to put the file on Releases
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: macos
+          path: dist
+      - name: 足す
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          DRAFT: ${{ inputs.draft != false }}
+        run: |
+          # The release page says "signed and notarized", so an unsigned .dmg only goes on a draft
+          if ls dist/*-unsigned* > /dev/null 2>&1 && [ "$DRAFT" != true ]; then
+            echo "::error::the .dmg is not signed, so it is not put on the public release"
+            exit 1
+          fi
+          gh release upload "$TAG" dist/*.dmg --clobber
 
   apt:
     # A separate job after "release": the release files are already on

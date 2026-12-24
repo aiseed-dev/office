@@ -4,6 +4,15 @@
 *設計と決定事項の正本は link:DESIGN.adoc[DESIGN.adoc]* — まずそちらを読むこと。
 ここには DESIGN に書かない「進め方の作法」と「直近の状態」だけを書く。
 
+== 2026-12-24: alpha.22 と officework 0.21.0 を出します
+
+Markdown の貼り付け、シートと文書の名前、ホームの左の一覧の 4 つを入れました。内容は `RELEASE.ja.adoc` の冒頭にあります。
+タグは `app-v0.1.0-alpha.22` と `v0.21.0` で、発注者が打ちます。flet-office と OfficePress は出しません。
+alpha.21 と officework 0.20.0 は、GitHub の macOS の機械が割り当てられず、タグを打った回では公開されませんでした(ほかの OS の組み立ては成功しています)。
+公開は、Actions の画面の「Re-run failed jobs」でやり直せます。
+alpha.22 から、アプリの公開は macOS の分を待ちません(2026-12-24 発注者)。Linux と Windows を先に公開し、`.dmg` は、できたときに `release-mac` の作業が同じ公開ページに足します。macOS の機械が割り当てられなかったときも、「Re-run failed jobs」で `.dmg` だけを足せます。PyPI の officework は、全部の OS の wheel がそろってから出します。
+この後の alpha.23 で、サーバーとの接続の準備を画面でできるようにします(DESIGN の「決め: サーバーとのやり取りを、コマンドを使わずに準備できるようにする」)。
+
 == 2026-12-24: alpha.21 と officework 0.20.0 を出します
 
 alpha.20 に、内容が失われる間違いが見つかったので、続けて出します。xlsx を開くだけで数式を計算し直し、正しい値がエラーに変わることがありました。

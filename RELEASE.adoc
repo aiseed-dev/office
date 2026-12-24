@@ -1,3 +1,22 @@
+= aiseed office 0.1.0-alpha.22 and officework 0.21.0
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+The app version after 0.1.0-alpha.21, released with officework 0.21.0. It is one more alpha: the owner has not finished testing. flet-office stays at 0.3.0a3. On Debian and Ubuntu, a machine with an earlier alpha updates with `sudo apt update && sudo apt upgrade`.
+
+Text in Markdown copied from Claude, Gemini and the like can be pasted as formatted text. The two editors are now called Sheet and Document. If you saved a `.md` file as `.adoc`, or the other way round, with an earlier version, look at the file: it could hold the text in the old format. The checks on screen were made on Linux.
+
+* Document: Ctrl+V turns text that is clearly Markdown into headings, bold, lists, tables, code and quotes, in docx, adoc, Markdown and odt documents. Formulas such as `$x$` stay text. Text selected on a web page and copied often has no Markdown marks, and is pasted as it is; the copy button of the answer gives Markdown.
+* Sheet: a Markdown table that is pasted goes into cells, and `1,200` or `50%` becomes a number. `1-2` stays text.
+* Ctrl+Shift+V pastes the characters as they are, in documents too.
+* The names: the editors are called Sheet and Document in the app and the manuals (they were calc and writer), and the panel of the folder is called Folder panel. In Python, the open app is reached with `officework.app.sheet` and `officework.app.doc`. `officework.calc` and `officework.writer` still work. Macros that the app records use the new names, so they need officework 0.21.0.
+* Home page: the list at the left has Download from Server, Recover (when there are backups), Advanced settings and About. The backup a document was opened from is removed when that document is saved.
+* A `.md` file saved as `.adoc` is written in AsciiDoc, and an `.adoc` file saved as `.md` in Markdown, in the app and in Python. Before, lines that had not changed stayed in the old format.
+* Sheet: on a protected sheet, Paste Special and Ctrl+Shift+V no longer write into locked cells.
+* Sheet: a line break typed with Alt+Enter makes the row higher, and so does long text in a cell that wraps. A height set by hand stays.
+* Document: a numbered list goes on counting after bullets between its items. Before, it could start at 1 again.
+* Document: in `.md` and `.adoc` files with task items (☐), the caret after them is drawn in its place.
+
 = aiseed office 0.1.0-alpha.21 and officework 0.20.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
