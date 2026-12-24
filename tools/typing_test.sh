@@ -8,7 +8,7 @@
 #
 # DOCS=<folder of docx files> for `long` (without it, the manuals of this repository).
 # SEED=<n> repeats a run (the seeds are in target/typing/out/seeds.log). ONLY=Delete,Join takes
-# some of the operations on text. LIMIT=<seconds> for each part.
+# some of the operations, by their names in input_real_tests.rs. LIMIT=<seconds> for each part.
 cd "$(dirname "$0")/.." || exit 1
 T=$PWD/target/typing/out
 mkdir -p "$T"

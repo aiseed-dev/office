@@ -19,3 +19,6 @@ odt = { path = "../odt" }
 sheet = { path = "../sheet" }
 book = { path = "../book" }
 
+# The HTML of the clipboard (GPUI gives only its text and pictures). GPUI already builds this crate
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13.2"

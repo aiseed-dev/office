@@ -6,7 +6,9 @@ It is in the Insert tab.
 
 == What it does
 
-It attaches a note to the selected place.
+It attaches a note to the selected place. Each press adds a new comment. The comments of other people do not change.
+
+To edit a comment, click it in the list at the bottom of the card. Paragraphs in the cells of a table can have comments too. Adding and editing can each be undone.
 
 The comment card and the list in the left panel show the date and time under the name of the author. They use the short date and time of the display language (`2026/12/05 9:05` in Japanese, `12/5/26, 9:05 AM` in English).
 

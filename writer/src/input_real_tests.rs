@@ -651,8 +651,97 @@ fn shape_fault(t: &Table) -> Option<&'static str> {
     None
 }
 
-const TABLE_OPS: [&str; 20] = ["fill cells", "cells middle", "row height", "cells to cells", "rows to rows", "t-row-above", "t-row-below", "t-col-left", "t-col-right", "t-del-row", "t-del-col", "t-del-table", "t-dist-rows", "t-dist-cols",
-    "cell-merge", "cell-split", "tab", "type over cells", "clear cells", "copy cells"];
+/// The mouse on the lines and at the sides of a table: the line ends up where it was dragged on the
+/// screen, nothing but the size changes, and what is selected is the row, the column or the cell
+fn table_mouse(w: &W, cx: Cx, dice: &mut Dice, fault: &mut dyn FnMut(String), (ti, r, c): (usize, usize, usize), op: &'static str) {
+    use crate::tablemouse::Spot;
+    let before = doc(w, cx);
+    let t = before.tables().nth(ti).unwrap();
+    let at = |this: &Writer| this.page.cell_boxes.iter().find(|b| (b.table, b.row, b.col) == (ti, r, c)).copied();
+    let by = (2 + dice.below(12)) as f32 * if dice.below(2) == 0 { 1.0 } else { -1.0 };
+    let steps = w.update(cx, |this, _| this.undo_stack.len());
+    let moved = w.update(cx, |this, _| -> Result<bool, String> {
+        this.hirosa = None;
+        let Some(b) = at(this) else { return Ok(false) }; // a cell that is not drawn
+        let pb = this.page_box();
+        let on = |x: f32, y: f32| (pb.px_x(x + this.left_at(y)), pb.px_y(y));
+        let mm = crate::PX_PER_MM * this.zoom;
+        let (want, p) = match op {
+            "drag a column line" => (Spot::Col { table: ti, k: t.grid_of(r, c).end }, on(b.x_mm + b.w_mm, b.top_mm + b.h_mm / 2.0)),
+            "drag a row line" => (Spot::Row { table: ti, row: t.merge_rows(r, c).end - 1 }, on(b.x_mm + b.w_mm / 2.0, b.top_mm + b.h_mm)),
+            "press beside a row" => (Spot::SelRow { table: ti, row: r }, on(b.x_mm - 3.0, b.top_mm + b.h_mm / 2.0)),
+            "press above a column" => (Spot::SelCol { table: ti, row: r, col: c }, on(b.x_mm + b.w_mm / 2.0, b.top_mm)),
+            _ => (Spot::SelCell { table: ti, row: r, col: c }, on(b.x_mm + 1.3, b.top_mm + b.h_mm / 2.0)),
+        };
+        if (op == "press beside a row" && c != 0) || (op == "press above a column" && r != 0) || b.h_mm < 4.0 || b.w_mm < 6.0 {
+            return Ok(false);
+        }
+        let left = t.cell_mar_mm.map_or(1.9, |m| m[3]);
+        if op.ends_with("margin") && left < 1.5 {
+            return Ok(false);
+        }
+        let got = this.table_spot(p.0, p.1);
+        if got != Some(want) {
+            // Another table beside or over this one takes the press
+            let over = this.page.cell_boxes.iter().filter(|q| q.table != ti).any(|q| q.x_mm < b.x_mm + b.w_mm + 9.0 && q.x_mm + q.w_mm > b.x_mm - 9.0 && q.top_mm < b.top_mm + b.h_mm + 1.0 && q.top_mm + q.h_mm > b.top_mm - 1.0);
+            return if over { Ok(false) } else { Err(format!("the press finds {got:?} in place of {want:?}")) };
+        }
+        this.table_press(p.0, p.1);
+        let d = if op.starts_with("drag") { by * mm } else { 0.0 };
+        this.table_drag_to(p.0 + d, p.1 + d);
+        let to = this.table_drag.map_or(0.0, |d| d.now);
+        this.table_drop();
+        if op.starts_with("drag") {
+            let Some(n) = at(this) else { return Err("the cell is not drawn any more".into()) };
+            let (is, was) = if op.contains("column") { (n.x_mm + n.w_mm - n.x_mm, to - b.x_mm) } else { (n.h_mm, to - b.top_mm) };
+            // A row is never lower than its text
+            if (is - was).abs() > 0.5 && !(op.contains("row line") && is > was) {
+                return Err(format!("the line was let go at {was:.1} mm and stands at {is:.1} mm"));
+            }
+        }
+        Ok(true)
+    });
+    match moved {
+        Ok(false) => return,
+        Err(e) => return fault(e),
+        Ok(true) => {}
+    }
+    let after = doc(w, cx);
+    if op.starts_with("press") {
+        if before != after || w.update(cx, |this, _| this.undo_stack.len()) != steps {
+            fault("a press changed the document".into());
+        }
+        let cells = w.update(cx, |this, _| this.table_block().map(|b| b.cells).unwrap_or_default());
+        let g = t.grid_of(r, c);
+        let right = match op {
+            // The part of a cell that is merged from above goes with the row where it begins
+            "press beside a row" => (0..t.rows[r].len()).all(|x| cells.contains(&(r, x)) || t.rows[r][x].v_merge == VMerge::Continue || t.rows[r][x].row_pad.is_some()),
+            "press above a column" => (0..t.rows.len()).all(|y| cells.iter().any(|q| q.0 == y && { let h = t.grid_of(q.0, q.1); h.start < g.end && h.end > g.start })),
+            _ => cells.first() == Some(&(r, c)),
+        };
+        if !right {
+            fault(format!("the wrong cells are selected: {cells:?}"));
+        }
+        return;
+    }
+    let u = after.tables().nth(ti).unwrap();
+    if body_paras(&before) != body_paras(&after) || words(t) != words(u) || u.rows.len() != t.rows.len() || shape_fault(u).is_some() {
+        fault("more than the size changed".into());
+    }
+    for (i, x) in before.tables().enumerate().filter(|(i, _)| *i != ti) {
+        if after.tables().nth(i) != Some(x) {
+            return fault("another table changed".into());
+        }
+    }
+    w.update(cx, |this, _| this.undo_step());
+    if doc(w, cx).tables().nth(ti) != Some(t) {
+        fault("Undo does not come back".into());
+    }
+}
+
+const TABLE_OPS: [&str; 25] = ["fill cells", "cells middle", "row height", "cells to cells", "rows to rows", "t-row-above", "t-row-below", "t-col-left", "t-col-right", "t-del-row", "t-del-col", "t-del-table", "t-dist-rows", "t-dist-cols",
+    "cell-merge", "cell-split", "tab", "type over cells", "clear cells", "copy cells",
+    "drag a column line", "drag a row line", "press beside a row", "press above a column", "press in a cell's margin"];
 
 fn table_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: &'static str) {
     let before = doc(w, cx);
@@ -687,6 +776,10 @@ fn table_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: 
     let sort = if merged { "merged table" } else { "plain table" };
     let mut fault = |what: String| out.add(format!("{op}\t{sort}\t{what}"), id.clone());
     let to = pick(dice);
+    if op.starts_with("drag ") || op.starts_with("press ") {
+        table_mouse(w, cx, dice, &mut fault, (ti, r, c), op);
+        return;
+    }
     if t.rows[to.0][to.1].v_merge == VMerge::Continue && op.contains(" to ") {
         return;
     }
@@ -732,7 +825,8 @@ fn table_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: 
     cx.run_until_parked();
     let after = doc(w, cx);
     let now: Vec<&Table> = after.tables().collect();
-    let last_cell = op == "tab" && r + 1 == t.rows.len() && c + 1 == t.rows[r].len();
+    // The last cell the caret can go to: what comes after it are only parts of merged cells
+    let last_cell = op == "tab" && !t.rows.iter().enumerate().skip(r).any(|(y, row)| row.iter().enumerate().any(|(x, q)| (y, x) > (r, c) && q.v_merge != VMerge::Continue && q.row_pad.is_none()));
     let gone = now.len() < tables.len();
     if body_paras(&before) != body_paras(&after) && op != "t-del-table" && !gone {
         fault("the body changed".into());
@@ -1124,12 +1218,20 @@ fn run_docs(cx: &mut gpui::TestAppContext, what: What) {
             }
             continue;
         }
-        for n in 0..places {
+        // Each document starts at another operation, so that a few places try all of them in time.
+        // `OFFICEWORK_TYPING_ONLY` looks at some: `Delete,Join`, `drag a row line`
+        let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
+        let wanted = |name: &str| only.as_ref().is_none_or(|l| l.split(',').any(|x| x == name));
+        let table_ops: Vec<_> = TABLE_OPS.into_iter().filter(|o| wanted(o)).collect();
+        let borders: Vec<_> = BORDERS.into_iter().filter(|o| wanted(o)).collect();
+        let ops: Vec<Op> = OPS.into_iter().filter(|o| wanted(&format!("{o:?}"))).collect();
+        let first = dice.below(1000);
+        for n in first..first + places {
             out.edits += 1;
             if what == What::Borders {
-                border_edit(&w, vcx, &mut dice, &mut out, &name, BORDERS[n % BORDERS.len()]);
+                border_edit(&w, vcx, &mut dice, &mut out, &name, borders[n % borders.len()]);
             } else if what == What::Tables {
-                table_edit(&w, vcx, &mut dice, &mut out, &name, TABLE_OPS[n % TABLE_OPS.len()]);
+                table_edit(&w, vcx, &mut dice, &mut out, &name, table_ops[n % table_ops.len()]);
             } else {
                 let cells: Vec<Target> = w.read_with(vcx, |this, _| {
                     this.doc.tables().enumerate().filter(|(_, t)| t.external.is_none()).flat_map(|(ti, t)| {
@@ -1137,9 +1239,6 @@ fn run_docs(cx: &mut gpui::TestAppContext, what: What) {
                     }).collect()
                 });
                 let t = if !cells.is_empty() && dice.below(3) == 0 { cells[dice.below(cells.len())] } else { Target::Body };
-                // `OFFICEWORK_TYPING_ONLY=Delete,Join` looks at some of the operations
-                let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
-                let ops: Vec<Op> = OPS.into_iter().filter(|o| only.as_ref().is_none_or(|l| l.split(',').any(|x| x == format!("{o:?}")))).collect();
                 one_edit(&w, vcx, &mut dice, &mut out, &name, ops[n % ops.len()], t);
             }
         }

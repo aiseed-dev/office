@@ -616,6 +616,48 @@ impl Table {
         self.col_ratio.clear();
     }
 
+    /// Moves the edge before the grid column `k` by `dx` mm: the columns on its two sides share the
+    /// change, the last edge makes the table wider, and the first one moves its left side. `shown`
+    /// are the widths of the columns as they are drawn, when they are known. The widths hold from
+    /// then on: a table that fits its columns to the words stops doing so, as in Euro-Office
+    pub fn move_col_edge(&mut self, k: usize, dx: f32, shown: Option<Vec<f32>>, text_w_mm: f32) {
+        self.widths_in_mm(text_w_mm);
+        let n = self.col_mm.len();
+        if let Some(w) = shown.filter(|w| w.len() == n) {
+            self.col_mm = w;
+        }
+        if n == 0 || k > n {
+            return;
+        }
+        if k > 0 {
+            self.col_mm[k - 1] = (self.col_mm[k - 1] + dx).max(1.0);
+        }
+        if k < n {
+            self.col_mm[k] = (self.col_mm[k] - dx).max(1.0);
+        }
+        self.fixed_layout = true;
+        if k == 0 {
+            self.indent_mm += dx;
+        }
+        if (k == 0 || k == n) && (self.width_pct.take().is_some() || self.width_mm.is_some()) {
+            self.width_mm = Some(self.col_mm.iter().sum());
+        }
+        for c in self.rows.iter_mut().flatten() {
+            c.tcw = None;
+        }
+        self.col_ratio.clear();
+    }
+
+    /// The widths of the columns as the proportions that an AsciiDoc file keeps (`cols="20,80"`),
+    /// after an edit gave them in mm. The mm stay: they are what the screen shows
+    pub fn widths_as_ratio(&mut self) {
+        let total: f32 = self.col_mm.iter().sum();
+        if self.col_mm.len() != self.grid_width() || total <= 0.0 {
+            return;
+        }
+        self.col_ratio = self.col_mm.iter().map(|w| (w / total * 100.0).round().max(1.0)).collect();
+    }
+
     /// Makes the cells of the grid columns `g` equally wide. The row with the most cells there says
     /// which cells these are; a cell over several grid columns shares its width among them as before
     pub fn distribute_cols(&mut self, g: std::ops::Range<usize>, text_w_mm: f32) {
@@ -679,6 +721,24 @@ impl<T: Clone> RowValues for Vec<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edge_of_a_column_moves() {
+        let mut a = t("a b c|d >e");
+        a.col_mm = vec![20.0, 30.0, 40.0];
+        a.move_col_edge(1, 5.0, None, 160.0);
+        assert_eq!(a.col_mm, [25.0, 25.0, 40.0]);
+        a.width_pct = Some(50.0);
+        a.move_col_edge(3, -10.0, None, 160.0);
+        assert_eq!((a.col_mm.clone(), a.width_pct, a.width_mm), (vec![25.0, 25.0, 30.0], None, Some(80.0)));
+        a.move_col_edge(0, 5.0, None, 160.0);
+        assert_eq!((a.col_mm.clone(), a.indent_mm, a.width_mm), (vec![20.0, 25.0, 30.0], 5.0, Some(75.0)));
+        // What is drawn counts more than what the file says
+        a.move_col_edge(2, 1.0, Some(vec![10.0, 20.0, 30.0]), 160.0);
+        assert_eq!(a.col_mm, [10.0, 21.0, 29.0]);
+        a.widths_as_ratio();
+        assert_eq!((a.col_ratio.clone(), a.col_mm.len()), (vec![17.0, 35.0, 48.0], 3));
+    }
 
     /// `a b|c d` with `>` for a cell over two columns and `^` for a cell merged with the one above
     fn t(s: &str) -> Table {

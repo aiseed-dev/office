@@ -273,7 +273,7 @@ impl Writer {
                 clear_list_mark(q);
                 set_preset_mark(q, p);
             }),
-            PresetKind::Multi => {
+            PresetKind::Multi | PresetKind::Pasted => {
                 let list_id = typeset::preset_list_id(p.id, self.gallery_instance(p.id));
                 let set = move |q: &mut typeset::Paragraph| {
                     clear_list_mark(q);
@@ -342,6 +342,11 @@ pub(crate) fn clear_list_mark(p: &mut typeset::Paragraph) {
 /// Give a paragraph the mark of a bullet or number preset (the kind, the text, the format and the
 /// face of its first level)
 pub(crate) fn set_preset_mark(q: &mut typeset::Paragraph, p: &typeset::ListPreset) {
+    // A paragraph that becomes an item gives up its own indents, as in Euro-Office
+    // (`Paragraph.ApplyNumPr`)
+    if q.list == ListKind::None {
+        (q.left_twips, q.first_line_twips, q.first_line_chars, q.ind_itta) = (0, 0, None, false);
+    }
     let l = p.level(0);
     match p.kind {
         PresetKind::Bullet => {

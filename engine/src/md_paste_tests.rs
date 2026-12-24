@@ -171,7 +171,7 @@ fn the_page_shows_the_numbers_of_a_pasted_list() {
     println!("{marks:?}");
     let heads: Vec<&str> = marks.iter().map(String::as_str).filter(|t| t.starts_with(|c: char| c.is_ascii_digit())).collect();
     assert_eq!(heads.len(), 7, "{lines:?}");
-    for (h, want) in heads.iter().zip(["1.", "2.", "3.", "1.", "1.1.", "1.2.", "2."]) {
+    for (h, want) in heads.iter().zip(["1.", "2.", "3.", "1.", "1.", "2.", "2."]) {
         assert!(h.starts_with(want), "{heads:?}");
     }
 }

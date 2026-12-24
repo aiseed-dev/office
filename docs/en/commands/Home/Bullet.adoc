@@ -8,6 +8,10 @@ It is in the Home tab.
 
 It puts a mark at the start of a paragraph. Tab moves it one level deeper, and Shift+Tab moves it one level up.
 
+Typing `*`, `-` or `>` and a space at the start of a paragraph also starts a bulleted list. `1.` or `1)` and a space starts a numbered list. When the paragraph just before is an item of the same form, the next number works too. Undo brings back the characters you typed. In AsciiDoc and Markdown documents `-` and `*` give the same mark, and `>` stays a character. Nothing changes while tracked changes are being recorded.
+
+Enter in an item with no text moves it one level up. At the first level it becomes an ordinary paragraph.
+
 == Dialog
 
 (No dialog opens.)

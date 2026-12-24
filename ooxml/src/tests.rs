@@ -5576,7 +5576,7 @@ mod even_odd_headers {
                 p.list_fmt = Some(l0.fmt);
                 p.list_text = Some(l0.text.to_string());
             }
-            typeset::PresetKind::Multi => {
+            typeset::PresetKind::Multi | typeset::PresetKind::Pasted => {
                 p.list = typeset::ListKind::Number;
                 p.list_id = Some(typeset::preset_list_id(preset.id, instance));
             }

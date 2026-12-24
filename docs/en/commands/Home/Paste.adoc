@@ -8,6 +8,18 @@ It is in the Home tab.
 
 It puts what is on the clipboard at the caret or the selected cell. It works the same way for text, cells and images.
 
+=== Pasting from a web page or from Word
+
+When you paste into *a document* what was copied in a browser, Word, LibreOffice and the like, these stay: headings, the alignment of paragraphs (centred, right), bulleted and numbered lists, tables (merged cells too), quotes, code blocks, links, bold, italic, underline, strikethrough, superscript, subscript and ruby.
+
+The font, the size and the colour of the text do not stay. The pasted text takes the look of the document.
+
+A picture becomes a link to its address, when it has alternative text. The app never loads the picture from the network.
+
+*Ctrl+Shift+V* pastes the characters as they are. Code that was copied in a source code editor is always pasted as characters.
+
+This works on Linux. On Windows and the Mac only the characters are pasted (Markdown is read as the next section says).
+
 === Pasting an answer of an AI
 
 The "Copy" button of Claude or Gemini puts the answer on the clipboard as Markdown. Paste reads it.

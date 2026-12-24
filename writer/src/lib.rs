@@ -797,6 +797,10 @@ pub struct Writer {
     /// odt) that is selected, or a picture or drawing that stands in the line: what kind of box
     /// it is, and its number in `Document::drawings` or `Document::inline_drawings`
     draw_sel: Option<(paper::BoxKind, usize)>,
+    /// A line of a table that is dragged, or a selection of cells made from the side of a table
+    /// (`tablemouse.rs`), and what of a table is under the pointer
+    table_drag: Option<tablemouse::TableDrag>,
+    table_hover: Option<tablemouse::Spot>,
     /// A drawing held by the mouse (see `drawing_pick.rs`)
     draw_drag: Option<drawing_pick::DrawDrag>,
     /// The shapes of an odt group that are selected as one (their numbers in
@@ -2096,6 +2100,7 @@ mod panels;
 mod rpanel;
 mod mdpanel;
 mod mdpaste;
+mod tablemouse;
 mod dialogs;
 mod search;
 mod printpage;

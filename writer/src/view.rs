@@ -1629,6 +1629,19 @@ impl Render for Writer {
             }
         }
 
+        // The line of a table that is dragged
+        if let Some(d) = self.table_drag {
+            let line = div().absolute().bg(crate::dk::lc(0x7F7F7F));
+            match d.spot {
+                tablemouse::Spot::Col { .. } => {
+                    let left = self.left_at(self.scroll_mm);
+                    paper = paper.child(line.left(px((d.now + left) * pxmm)).top_0().w(px(1.0)).h_full());
+                }
+                tablemouse::Spot::Row { .. } => paper = paper.child(line.left_0().top(px(d.now * pxmm)).h(px(1.0)).w_full()),
+                _ => {}
+            }
+        }
+
         // The outline of the shape that is being drawn
         if let Some((_, x0, y0, x1, y1, oy)) = self.shape_draw_rect {
             paper = paper.child(
@@ -2138,6 +2151,8 @@ impl gpui::Element for InputSink {
         if let Some(hit) = hit {
             if self.view.read(cx).shape_draw.is_some() {
                 window.set_cursor_style(gpui::CursorStyle::Crosshair, hit);
+            } else if let Some(s) = self.view.read(cx).table_drag.map(|d| d.spot).or(self.view.read(cx).table_hover) {
+                window.set_cursor_style(s.cursor(), hit);
             }
         }
         let pane_hit = hit.clone();
@@ -2268,6 +2283,10 @@ impl gpui::Element for InputSink {
                         w.select_paragraph();
                         w.drag_select = false;
                     }
+                    // The lines and the sides of a table (a shape over them is picked first)
+                    1 if !shift && !ctrl && !w.shape_at(f32::from(rel.x), f32::from(rel.y)) && w.table_press(f32::from(rel.x), f32::from(rel.y)) => {
+                        w.text_press = false;
+                    }
                     _ => {
                         w.click_at_ctrl(f32::from(rel.x), f32::from(rel.y), shift, ctrl);
                         // Ctrl+クリックの後は引いても選択を伸ばしません。伸ばすと
@@ -2283,6 +2302,25 @@ impl gpui::Element for InputSink {
                 cx.notify();
             });
         });
+        // The pointer over a line or a side of a table shows what a press does there
+        let view = self.view.clone();
+        let over = hit.clone();
+        window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, win, cx| {
+            if phase != gpui::DispatchPhase::Bubble || e.pressed_button.is_some() {
+                return;
+            }
+            let on = bounds.contains(&e.position) && over.as_ref().is_none_or(|h| h.is_hovered(win));
+            let rel = e.position - bounds.origin;
+            let (x, y) = (f32::from(rel.x), f32::from(rel.y));
+            let v = view.read(cx);
+            let now = if on && v.tab != 0 && !v.shape_at(x, y) { v.table_spot(x, y) } else { None };
+            if now.map(|s| s.cursor()) != v.table_hover.map(|s| s.cursor()) {
+                view.update(cx, |w, cx| {
+                    w.table_hover = now;
+                    cx.notify();
+                });
+            }
+        });
         // 押したまま動かすと選択が伸びる(文字の選択の通り相場)
         let view = self.view.clone();
         window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _w, cx| {
@@ -2293,6 +2331,11 @@ impl gpui::Element for InputSink {
             }
             let rel = e.position - bounds.origin;
             view.update(cx, |w, cx| {
+                if w.table_drag.is_some() {
+                    w.table_drag_to(f32::from(rel.x), f32::from(rel.y));
+                    cx.notify();
+                    return;
+                }
                 if w.shape_draw_rect.is_some() {
                     let pb = w.page_box();
                     let (x, y) = (pb.mm_x(f32::from(rel.x)), pb.mm_y(f32::from(rel.y)));
@@ -2351,6 +2394,15 @@ impl gpui::Element for InputSink {
                 return;
             }
             view.update(cx, |w, cx| {
+                if w.table_drag.is_some() {
+                    w.table_drop();
+                    // The format painter takes the cells that were selected
+                    if w.painter.is_some() && (w.hirosa.is_some() || w.ed.has_selection()) {
+                        w.painter_apply();
+                    }
+                    cx.notify();
+                    return;
+                }
                 if w.shape_draw_rect.is_some() {
                     w.shape_draw_release();
                     w.lay();

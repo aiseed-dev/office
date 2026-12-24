@@ -2778,16 +2778,20 @@ fn jibun_wo_ateru(
     if para.indent == 0 && !para.ind_itta && para.list == crate::ListKind::None {
         para.indent = pl.indent.or(pl.list_indent.filter(|_| dan)).unwrap_or(0);
     }
+    // A list made here (no list of the file) has the indents of its numbering, which come before the
+    // indents of the style: `w:numPr` stands in the paragraph itself (17.7.2), and so the file
+    // that is written reads
+    let made_here = para.list != crate::ListKind::None && para.list_id.is_none_or(|n| crate::preset_of_list_id(n).is_some());
     // The style's own `w:ind w:left` in twips, which is exact where the
     // step count is not (ECMA-376 17.3.1.12)
-    if para.left_twips == 0 && !para.ind_itta {
+    if para.left_twips == 0 && !para.ind_itta && !made_here {
         para.left_twips = pl.left_twips.or(pl.list_left_twips.filter(|_| dan)).unwrap_or(0);
     }
     // The style's own `w:ind w:right`, which shortens the line
     if para.right_twips == 0 && !para.ind_itta {
         para.right_twips = pl.right_twips.unwrap_or(0);
     }
-    if para.first_line_twips == 0 && !para.ind_itta {
+    if para.first_line_twips == 0 && !para.ind_itta && !made_here {
         para.first_line_twips = pl.first_line_twips.or(pl.list_first_twips.filter(|_| dan)).unwrap_or(0);
     }
     // The style's tab stops, when the paragraph lists none of its own

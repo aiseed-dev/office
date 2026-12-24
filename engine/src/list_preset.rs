@@ -47,11 +47,14 @@ pub enum PresetKind {
     Bullet,
     Number,
     Multi,
+    /// The numbered list of a pasted text, which is in no gallery: every level counts 1, 2, 3 on
+    /// its own, as a page of the Web and Markdown show them
+    Pasted,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListPreset {
-    /// 1 and up; 0 is "none". Bullets 1 to 8, numbers 9 to 15, multilevel 16 to 22
+    /// 1 and up; 0 is "none". Bullets 1 to 8, numbers 9 to 15, multilevel 16 to 22, pasted 40
     pub id: u8,
     pub kind: PresetKind,
     /// The levels are tied to the heading styles (Euro-Office's `Headings`)
@@ -190,9 +193,15 @@ pub fn presets() -> &'static [ListPreset] {
         for (i, (_, headings, lv)) in MULTI.iter().enumerate() {
             v.push(ListPreset { id: 16 + i as u8, kind: PresetKind::Multi, headings: *headings, levels: lv.to_vec() });
         }
+        const MARKS: [&str; 9] = ["%1.", "%2.", "%3.", "%4.", "%5.", "%6.", "%7.", "%8.", "%9."];
+        let levels = MARKS.iter().enumerate().map(|(i, t)| L { left: 420 * (i as i32 + 1), hang: 420, ..one(F::Decimal, t, t, None, false) });
+        v.push(ListPreset { id: PASTED_NUMBERS, kind: PresetKind::Pasted, headings: false, levels: levels.collect() });
         v
     })
 }
+
+/// The preset of [`PresetKind::Pasted`]
+pub const PASTED_NUMBERS: u8 = 40;
 
 pub fn preset(id: u8) -> Option<&'static ListPreset> {
     presets().iter().find(|p| p.id == id)

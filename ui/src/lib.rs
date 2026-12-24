@@ -58,6 +58,7 @@ pub mod homepage;
 /// The colour palette of Euro-Office: theme colours with tints, standard colours, recent colours
 pub mod palette;
 /// The colour picker (square and hue bar) and the preview of Euro-Office's "More colors" window
+pub mod cliphtml;
 pub mod colordlg;
 pub mod symboldlg;
 /// Ribbon widgets: large and small buttons, check box, styles gallery, collapsing card

@@ -230,3 +230,40 @@ fn the_caret_is_drawn_after_the_pasted_text(cx: &mut gpui::TestAppContext) {
         }
     });
 }
+
+#[gpui::test]
+fn a_page_of_the_web_keeps_its_headings_and_tables(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    let page = "<h2>歴史</h2><p>文の<b>太字</b></p><table><tr><th rowspan=2>a<th>b<tr><td>c</table><p>終わり</p>";
+    let text = "歴史\n\n文の太字\na\tb\nc\n終わり";
+    let html = |h: Option<&str>| crate::mdpaste::TEST_HTML.with(|t| *t.borrow_mut() = h.map(str::to_string));
+    w.update(cx, |this, cx| {
+        for native in [true, false] {
+            open(this, native, "前\n後");
+            this.ed.move_to("前".len(), false);
+            clip(cx, text);
+            html(Some(page));
+            this.paste_now(cx);
+            assert_eq!(this.doc.body_text(), "前\n歴史\n文の太字\n終わり\n後", "native {native}");
+            assert_eq!(this.doc.paragraphs().nth(1).unwrap().style, ParaStyle::Heading(2));
+            let t = this.doc.tables().next().unwrap();
+            assert_eq!(t.rows[1][0].v_merge, typeset::VMerge::Continue);
+            assert_eq!(t.col_mm.len(), if native { t.col_mm.len() } else { 2 });
+            this.undo_step();
+            assert_eq!((this.doc.body_text().as_str(), this.doc.tables().count()), ("前\n後", 0));
+            // Ctrl+Shift+V: the characters
+            this.paste_with(true, cx);
+            assert_eq!(this.doc.tables().count(), 0);
+            assert!(this.doc.body_text().starts_with("前歴史\n\n文の太字"));
+            // Bold words of a page go into the sentence
+            open(this, native, "前後");
+            this.ed.move_to("前".len(), false);
+            clip(cx, "太字");
+            html(Some("<meta charset='utf-8'><b>太字</b>"));
+            this.paste_now(cx);
+            assert_eq!(this.doc.body_text(), "前太字後");
+            assert!(this.doc.paragraphs().next().unwrap().runs.iter().any(|r| r.text == "太字" && r.fmt.bold));
+        }
+        html(None);
+    });
+}

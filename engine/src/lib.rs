@@ -70,6 +70,7 @@ pub mod md;
 pub mod md_shape;
 /// HTML pages as documents that are edited and saved as HTML, where the text of the page is kept
 pub mod html_doc;
+pub mod html_paste;
 pub mod keep;
 pub mod keep_fine;
 pub mod keep_lines;

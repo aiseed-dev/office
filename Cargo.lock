@@ -9795,6 +9795,7 @@ dependencies = [
  "resvg 0.48.1",
  "sheet",
  "typeset",
+ "x11rb",
 ]
 
 [[package]]

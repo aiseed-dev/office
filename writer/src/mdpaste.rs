@@ -3,6 +3,22 @@
 
 use super::*;
 
+/// The HTML beside the text of the clipboard. Tests give their own: they must not read the
+/// clipboard of the screen they run on
+pub(crate) fn clip_html(text: &str) -> Option<String> {
+    #[cfg(test)]
+    {
+        let _ = text;
+        TEST_HTML.with(|h| h.borrow().clone())
+    }
+    #[cfg(not(test))]
+    ui::cliphtml::read(text)
+}
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_HTML: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
 impl Writer {
     /// Ctrl+Shift+V: the characters of the clipboard, with no look and no conversion
     pub(crate) fn paste_plain(&mut self, _: &ui::PasteValues, _: &mut Window, cx: &mut Context<Self>) {
@@ -17,11 +33,33 @@ impl Writer {
             return false;
         }
         let Some(pasted) = typeset::md_paste::read(text) else { return false };
-        let mut blocks = pasted.blocks_for(&self.doc, !self.native);
+        let done = self.paste_made(pasted.blocks_for(&self.doc, !self.native));
+        if done {
+            self.status = ui::t!("pasted_markdown").into();
+        }
+        done
+    }
+
+    /// Pastes the HTML that a browser, Word or another program put beside `text`. False when it
+    /// says no more than the text, or where only characters go (as for Markdown)
+    pub(crate) fn paste_html(&mut self, html: &str, text: &str) -> bool {
+        if !self.takes_markdown() {
+            return false;
+        }
+        typeset::html_paste::read(html, text, &self.doc, !self.native).is_some_and(|blocks| self.paste_made(blocks))
+    }
+
+    /// Whether a paste here can become blocks at all
+    pub(crate) fn takes_blocks(&self) -> bool {
+        self.takes_markdown()
+    }
+
+    /// Blocks made from the text of another program
+    fn paste_made(&mut self, mut blocks: Vec<typeset::Block>) -> bool {
         if blocks.is_empty() {
             return false;
         }
-        let done = if self.target == Target::Body {
+        if self.target == Target::Body {
             let one = matches!(blocks.as_slice(), [typeset::Block::Para(p)] if is_plain(p) && !has_break(p));
             if one && self.hirosa.is_none() {
                 self.paste_paras(blocks)
@@ -35,11 +73,7 @@ impl Writer {
                 self.dress_for_docx(&mut blocks);
                 self.paste_paras(blocks)
             }
-        };
-        if done {
-            self.status = ui::t!("pasted_markdown").into();
         }
-        done
     }
 
     fn takes_markdown(&self) -> bool {
@@ -69,6 +103,22 @@ impl Writer {
         let (pi, _) = self.cursor_para();
         let width = self.section_page_of(pi).measure_mm();
         for b in blocks {
+            // The look the dialog of a link gives, and cells without the space that the style of
+            // the text may have after a paragraph (the standard format of Word has 10 pt)
+            let linked = |p: &mut typeset::Paragraph| {
+                for f in p.runs.iter_mut().map(|r| &mut r.fmt).filter(|f| f.link.is_some() && f.color.is_none()) {
+                    (f.underline, f.color) = (true, Some("0563C1".into()));
+                }
+            };
+            match b {
+                typeset::Block::Para(p) => linked(p),
+                typeset::Block::Table(t) => {
+                    for p in t.rows.iter_mut().flatten().flat_map(|c| &mut c.paragraphs) {
+                        linked(p);
+                        (p.before_itta, p.after_itta) = (true, true);
+                    }
+                }
+            }
             match b {
                 typeset::Block::Para(p) if by_id => {
                     if p.style != typeset::ParaStyle::Body {
@@ -79,7 +129,7 @@ impl Writer {
                 }
                 typeset::Block::Para(_) => {}
                 typeset::Block::Table(t) => {
-                    let n = t.rows.first().map_or(1, |r| r.len()).max(1);
+                    let n = t.rows.first().map_or(1, |r| r.iter().map(|c| c.col_span.max(1) as usize).sum()).max(1);
                     t.col_mm = vec![width / n as f32; n];
                 }
             }

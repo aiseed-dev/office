@@ -517,7 +517,13 @@ impl Writer {
             "t-w" => {
                 let Some(block) = self.table_block() else { return };
                 let text_w = self.rp_text_w_mm();
-                self.table_edit(move |t| t.set_cell_widths(&block.cells, v * 10.0, text_w));
+                let native = self.native;
+                self.table_edit(move |t| {
+                    t.set_cell_widths(&block.cells, v * 10.0, text_w);
+                    if native {
+                        t.widths_as_ratio();
+                    }
+                });
             }
             _ => {}
         }

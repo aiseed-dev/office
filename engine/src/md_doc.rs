@@ -17,7 +17,7 @@ use crate::doc::{
 use crate::md::{Align, Block, Ext, Inline, Item};
 
 /// The style name of an inline code run (the same as the AsciiDoc reader's)
-const MONO: &str = crate::adoc::MONO;
+pub(crate) const MONO: &str = crate::adoc::MONO;
 /// The paragraph style name of a task item
 const TASK: &str = "チェック";
 /// The deepest heading the model has (Markdown has six levels)
@@ -328,7 +328,7 @@ struct Office {
 }
 
 /// The multilevel numbers (`1.`, `1.1.`) of the gallery, for the numbered lists of a docx
-const OFFICE_NUMBERS: u8 = 17;
+pub(crate) const OFFICE_NUMBERS: u8 = crate::list_preset::PASTED_NUMBERS;
 
 /// The blocks of a pasted Markdown text ([`crate::md_paste`]). The lists get ids after `first`.
 /// With `office` set, what the readers keep as marked source lines (the fences of a code block, a
@@ -365,23 +365,26 @@ fn plain_code_runs(p: &mut Paragraph) {
 }
 
 /// The fixed-width face of code in a docx: every Windows and Word for Mac has it
-const OFFICE_MONO: &str = "ＭＳ ゴシック";
+pub(crate) const OFFICE_MONO: &str = "ＭＳ ゴシック";
 /// The colour behind a code block, the one of the standard format
 const OFFICE_CODE_SHADE: &str = "F4F6F8";
 
 /// The lines of a code block as shaded paragraphs in a fixed-width face
-fn office_code(text: &str) -> Vec<DBlock> {
+pub(crate) fn office_code(text: &str) -> Vec<DBlock> {
+    let last = text.split('\n').count() - 1;
     text.split('\n')
-        .map(|l| {
+        .enumerate()
+        .map(|(i, l)| {
             let mut r = run(l, CharFormat { no_proof: true, ..Default::default() });
             r.font = Some(OFFICE_MONO.to_string());
-            DBlock::Para(Paragraph { runs: vec![r], shade: Some(OFFICE_CODE_SHADE.to_string()), ..Default::default() })
+            // No space between the lines, also where the style of the text has one after a paragraph
+            DBlock::Para(Paragraph { runs: vec![r], shade: Some(OFFICE_CODE_SHADE.to_string()), before_itta: i > 0, after_itta: i < last, ..Default::default() })
         })
         .collect()
 }
 
 /// A rule as an empty paragraph with a line under it
-fn office_rule() -> DBlock {
+pub(crate) fn office_rule() -> DBlock {
     let border = crate::doc::ParaBorder { bottom: true, space_pt: 1.0, w_pt: 0.5, ..Default::default() };
     DBlock::Para(Paragraph { runs: vec![run("", CharFormat::default())], border, ..Default::default() })
 }
@@ -527,8 +530,8 @@ impl Reader {
         }
     }
 
-    /// A list for a docx or an odt. Bullets take the first bullet of the gallery; numbers take its
-    /// multilevel list, one instance for each list with the numbered lists inside it, so that every
+    /// A list for a docx or an odt. Bullets take the first bullet of the gallery; numbers take the
+    /// list of [`crate::PresetKind::Pasted`], one instance for each list with the numbered lists inside it, so that every
     /// list of the text starts at its own number in the saved file too
     fn office_list(&mut self, ordered: bool, start: u32, items: &[Item], depth: u8, out: &mut Vec<DBlock>) {
         let office = self.office.get_or_insert_default();
@@ -777,7 +780,7 @@ pub fn set_task(doc: &Document, p: &mut Paragraph, on: bool) {
 }
 
 /// A code block, made by the AsciiDoc reader from the `----` block with `[source,lang]` above it
-fn code_block(lang: &str, text: &str) -> Vec<DBlock> {
+pub(crate) fn code_block(lang: &str, text: &str) -> Vec<DBlock> {
     // The fence is longer than any run of dashes inside the code
     let longest = text.lines().map(|l| if !l.is_empty() && l.chars().all(|c| c == '-') { l.chars().count() } else { 0 }).max().unwrap_or(0);
     let fence = "-".repeat(longest.max(3) + 1);
@@ -1912,7 +1915,7 @@ fn is_punct(c: char) -> bool {
     c.is_ascii_punctuation() || (!c.is_alphanumeric() && !c.is_whitespace() && !c.is_ascii())
 }
 
-fn is_wide(c: char) -> bool {
+pub(crate) fn is_wide(c: char) -> bool {
     matches!(c as u32, 0x3000..=0x303F | 0x3040..=0x30FF | 0x4E00..=0x9FFF | 0xFF00..=0xFFEF)
 }
 

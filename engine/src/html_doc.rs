@@ -86,7 +86,7 @@ const SKIPPED: &[&str] = &["script", "style", "noscript", "template"];
 /// Parts of lists and tables, seen outside their parent
 const STRAY: &[&str] = &["li", "dd", "dt", "tr", "td", "th", "thead", "tbody", "tfoot", "caption", "colgroup", "col", "option", "optgroup", "legend"];
 
-fn is_block(name: &str) -> bool {
+pub(crate) fn is_block(name: &str) -> bool {
     LEAF.contains(&name) || OPAQUE_EL.contains(&name) || CONTAINER.contains(&name) || SKIPPED.contains(&name) || STRAY.contains(&name)
 }
 
@@ -302,18 +302,18 @@ fn is_columns_tag(open: &str) -> bool {
 // A small tree for one unit
 // ---------------------------------------------------------------------------------------------
 
-enum Node {
+pub(crate) enum Node {
     Text(String),
     El(El),
 }
 
-struct El {
-    name: String,
-    open: String,
-    kids: Vec<Node>,
+pub(crate) struct El {
+    pub name: String,
+    pub open: String,
+    pub kids: Vec<Node>,
 }
 
-fn parse_nodes(s: &str) -> Vec<Node> {
+pub(crate) fn parse_nodes(s: &str) -> Vec<Node> {
     let mut stack: Vec<El> = vec![El { name: String::new(), open: String::new(), kids: Vec::new() }];
     fn pop(stack: &mut Vec<El>) {
         if stack.len() > 1 {
@@ -361,7 +361,9 @@ fn parse_nodes(s: &str) -> Vec<Node> {
                 }
                 // The end tags that HTML lets a page leave out
                 let bounds = ["li", "td", "th", "blockquote", "div", "table", "ul", "ol"];
-                if is_block(name) {
+                // Pictures, formulas and films stand in a sentence
+                let inline = matches!(name, "math" | "svg" | "picture" | "iframe" | "video" | "audio" | "object" | "canvas" | "embed" | "map");
+                if is_block(name) && !inline {
                     pop_to(&mut stack, "p", &bounds);
                 }
                 match name {
@@ -440,7 +442,7 @@ const NAMED: &[(&str, &str)] = &[
     ("trade", "™"),
 ];
 
-fn decode(s: &str) -> String {
+pub(crate) fn decode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(i) = rest.find('&') {
@@ -501,7 +503,7 @@ fn escape_attr(t: &str) -> String {
     t.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
 }
 
-fn attr(el: &El, key: &str) -> Option<String> {
+pub(crate) fn attr(el: &El, key: &str) -> Option<String> {
     crate::html::attr_of(&el.open, key).map(|v| decode(&v))
 }
 
@@ -726,7 +728,7 @@ impl Conv {
 }
 
 /// The text under some nodes as it is written (entities not read), with `br` as a line end
-fn plain_text(nodes: &[Node]) -> String {
+pub(crate) fn plain_text(nodes: &[Node]) -> String {
     let mut out = String::new();
     for n in nodes {
         match n {

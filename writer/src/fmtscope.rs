@@ -568,10 +568,10 @@ impl Writer {
                     typeset::presets_of(typeset::PresetKind::Number).find(|q| q.levels[0].fmt == typeset::ListNumFmt::Decimal && q.levels[0].text == "%1.")
                 };
                 crate::listgallery::clear_list_mark(p);
-                p.list = kind;
                 if let Some(first) = first {
                     crate::listgallery::set_preset_mark(p, first);
                 }
+                p.list = kind;
                 if p.style_id.is_none() && p.style == typeset::ParaStyle::Body {
                     p.style_id = list_par.clone();
                 }
@@ -593,10 +593,13 @@ impl Writer {
             p.left_twips = 0;
             p.first_line_twips = 0;
             p.first_line_chars = None;
-            p.ind_itta = true;
         }
         if list_par.is_some() && p.style_id.as_deref() == list_par {
             p.style_id = None;
+        }
+        if own {
+            // The 0 is said only where a style could have an indent
+            p.ind_itta = p.style_id.is_some();
         }
     }
 

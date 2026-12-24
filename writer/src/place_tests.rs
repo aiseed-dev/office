@@ -316,3 +316,173 @@ fn typing_goes_on_after_the_table_that_ends_the_document(cx: &mut gpui::TestAppC
     press(&w, cx, "'x'");
     w.update(cx, |this, _| assert_eq!(state(this, true), "a\n|b|c|\nx^"));
 }
+
+/// The place on the screen of a point of a cell: parts of its width and its height, and mm more
+fn in_cell(this: &Writer, (table, row, col): (usize, usize, usize), part: (f32, f32), more: (f32, f32)) -> (f32, f32) {
+    let b = this.page.cell_boxes.iter().find(|b| (b.table, b.row, b.col) == (table, row, col)).expect("no such cell");
+    let pb = this.page_box();
+    let y = b.top_mm + b.h_mm * part.1 + more.1;
+    (pb.px_x(b.x_mm + this.left_at(y) + b.w_mm * part.0 + more.0), pb.px_y(y))
+}
+
+/// Presses, moves by some mm and lets go
+fn drag(this: &mut Writer, at: (f32, f32), by: (f32, f32)) {
+    let mm = crate::PX_PER_MM * this.zoom;
+    assert!(this.table_press(at.0, at.1), "nothing of a table is there");
+    this.table_drag_to(at.0 + by.0 * mm, at.1 + by.1 * mm);
+    this.table_drop();
+}
+
+fn widths(this: &Writer, table: usize, row: usize) -> Vec<f32> {
+    this.page.cell_boxes.iter().filter(|b| b.table == table && b.row == row).map(|b| b.w_mm).collect()
+}
+
+fn near(a: &[f32], b: &[f32]) {
+    assert!(a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.3), "{a:?} vs {b:?}");
+}
+
+#[gpui::test]
+fn the_lines_of_a_table_are_dragged(cx: &mut gpui::TestAppContext) {
+    let (w, cx) = open(cx);
+    load(&w, cx, "x^\n|a|b|c||d|e|f|\nend");
+    w.update(cx, |this, _| {
+        let was = widths(this, 0, 0);
+        // The line between two columns: the two share the change
+        let at = in_cell(this, (0, 1, 0), (1.0, 0.6), (0.0, 0.0));
+        drag(this, at, (10.0, 0.0));
+        near(&widths(this, 0, 0), &[was[0] + 10.0, was[1] - 10.0, was[2]]);
+        near(&widths(this, 0, 1), &[was[0] + 10.0, was[1] - 10.0, was[2]]);
+        let back = saved(&this.doc);
+        near(&back.tables().next().unwrap().col_mm, &[was[0] + 10.0, was[1] - 10.0, was[2]]);
+        // It stops before the next column is gone
+        let at = in_cell(this, (0, 0, 1), (1.0, 0.6), (0.0, 0.0));
+        drag(this, at, (-500.0, 0.0));
+        let now = widths(this, 0, 0);
+        assert!(now[1] > 3.0 && now[1] < 7.0, "{now:?}");
+        near(&[now.iter().sum()], &[was.iter().sum()]);
+        // The right side of the table makes the table narrower
+        let at = in_cell(this, (0, 0, 2), (1.0, 0.6), (0.0, 0.0));
+        drag(this, at, (-20.0, 0.0));
+        near(&[widths(this, 0, 0).iter().sum()], &[was.iter().sum::<f32>() - 20.0]);
+        // Three steps of Undo
+        for _ in 0..3 {
+            this.undo_step();
+        }
+        near(&widths(this, 0, 0), &was);
+        // The line under a row
+        let h = |this: &Writer, r: usize| this.page.cell_boxes.iter().find(|b| b.row == r).unwrap().h_mm;
+        let (h0, h1) = (h(this, 0), h(this, 1));
+        let at = in_cell(this, (0, 0, 1), (0.6, 1.0), (0.0, 0.0));
+        drag(this, at, (0.0, 12.0));
+        near(&[h(this, 0), h(this, 1)], &[h0 + 12.0, h1]);
+        assert!((saved(&this.doc).tables().next().unwrap().row_mm[0] - h0 - 12.0).abs() < 0.3);
+        // A press that does not move changes nothing
+        let steps = this.undo_stack.len();
+        let at = in_cell(this, (0, 0, 1), (0.6, 1.0), (0.0, 0.0));
+        drag(this, at, (0.0, 0.0));
+        assert_eq!(this.undo_stack.len(), steps);
+        // The caret did not move
+        assert_eq!(state(this, true), "x^\n|a|b|c||d|e|f|\nend");
+    });
+}
+
+#[gpui::test]
+fn a_table_of_an_adoc_keeps_the_proportions(cx: &mut gpui::TestAppContext) {
+    let (w, cx) = open(cx);
+    w.update(cx, |this, _| {
+        this.doc = typeset::adoc::parse("x\n\n|===\n|a |b\n\n|c |d\n|===\n\nend\n").unwrap();
+        this.native = true;
+        this.target = Target::Body;
+        this.retarget_fresh(Target::Body);
+        this.relayout();
+        let was = widths(this, 0, 0);
+        let at = in_cell(this, (0, 1, 0), (1.0, 0.6), (0.0, 0.0));
+        drag(this, at, (-was[0] / 2.0, 0.0));
+        near(&widths(this, 0, 0), &[was[0] / 2.0, was[1] + was[0] / 2.0]);
+        let text = typeset::adoc::write(&this.doc);
+        assert_eq!(text, "x\n\n[cols=\"25,75\"]\n|===\n|a |b\n\n|c |d\n|===\n\nend\n");
+        // The rows and the right side have nothing in the file to change
+        let at = in_cell(this, (0, 0, 1), (0.6, 1.0), (0.0, 0.0));
+        assert!(!matches!(this.table_spot(at.0, at.1), Some(tablemouse::Spot::Row { .. })));
+        let at = in_cell(this, (0, 0, 1), (1.0, 0.6), (0.0, 0.0));
+        assert_eq!(this.table_spot(at.0, at.1), None);
+    });
+}
+
+#[gpui::test]
+fn rows_columns_and_cells_are_selected_at_the_sides(cx: &mut gpui::TestAppContext) {
+    let (w, cx) = open(cx);
+    for (at, part, more, by, want) in [
+        // left of a row, and a drag down from there
+        ((0, 1, 0), (0.0, 0.5), (-3.0, 0.0), (0.0, 0.0), "a|b|c / [d|e|f] / g|h|i"),
+        ((0, 0, 0), (0.0, 0.5), (-3.0, 0.0), (0.0, 9.0), "[a|b|c / d|e|f] / g|h|i"),
+        // on the top of a column, and a drag to the next one
+        ((0, 0, 1), (0.5, 0.0), (0.0, 0.0), (0.0, 0.0), "a|[b]|c / d|[e]|f / g|[h]|i"),
+        // at the left inside a cell, and a drag to a cell below
+        ((0, 1, 1), (0.0, 0.5), (1.2, 0.0), (0.0, 0.0), "a|b|c / d|[e]|f / g|h|i"),
+    ] {
+        load(&w, cx, "x^\n|a|b|c||d|e|f||g|h|i|\nend");
+        w.update(cx, |this, _| {
+            let p = in_cell(this, at, part, more);
+            drag(this, p, by);
+            let b = this.table_block().expect("no cells are selected");
+            let mut got = String::new();
+            for r in 0..3 {
+                for c in 0..3 {
+                    let on = b.cells.contains(&(r, c));
+                    got.push(if on { '1' } else { '0' });
+                }
+            }
+            let want: String = {
+                // the letters between brackets
+                let mut on = false;
+                want.chars().filter_map(|ch| match ch {
+                    '[' => { on = true; None }
+                    ']' => { on = false; None }
+                    'a'..='i' => Some(if on { '1' } else { '0' }),
+                    _ => None,
+                }).collect()
+            };
+            assert_eq!(got, want, "{at:?} {more:?}");
+        });
+    }
+    // The Delete key clears what was selected
+    load(&w, cx, "x^\n|a|b||d|e|\nend");
+    w.update(cx, |this, _| {
+        let p = in_cell(this, (0, 0, 1), (0.5, 0.0), (0.0, 0.0));
+        drag(this, p, (0.0, 0.0));
+    });
+    press(&w, cx, "delete");
+    w.update(cx, |this, _| assert!(state(this, false).replace(['^', '[', ']'], "").contains("|a|||d||"), "{}", state(this, false)));
+}
+
+/// The marks and the text of a list stand on the page where they stand after saving and opening
+#[gpui::test]
+fn a_new_list_looks_the_same_after_saving(cx: &mut gpui::TestAppContext) {
+    let (w, cx) = open(cx);
+    for button in ["markers", "numbering"] {
+        load(&w, cx, "a^a");
+        w.update(cx, |this, cx| {
+            // The standard format of Word: the items of a list have a style with an indent
+            this.doc.styles.push(typeset::StyleInfo { id: "ListParagraph".into(), name: "List Paragraph".into(), kind: "paragraph".into(), ..Default::default() });
+            this.doc.styles.last_mut().unwrap().para.left_twips = Some(720);
+            let p = this.doc.paragraphs_mut().next().unwrap();
+            (p.first_line_twips, p.ind_itta) = (210, true);
+            this.retarget_fresh(Target::Body);
+            this.run_cmd(button, cx);
+            let at = |this: &Writer| this.page.lines.iter().flat_map(|l| l.cells.iter().map(|c| (c.ch, l.x0_mm + c.x_mm))).collect::<Vec<_>>();
+            let p = this.doc.paragraphs().next().unwrap().clone();
+            assert_eq!(p.style_id.as_deref(), Some("ListParagraph"));
+            assert_eq!((p.left_twips, p.first_line_twips, p.ind_itta), (0, 0, false));
+            let was = at(this);
+            let text = was.iter().find(|c| c.0 == 'a').unwrap().1 - was[0].1;
+            assert!((6.5..8.5).contains(&text), "{button}: the text is {text} mm after the mark");
+            this.doc = saved(&this.doc);
+            this.retarget_fresh(Target::Body);
+            this.relayout();
+            let now = at(this);
+            let (a, b) = (was.iter().find(|c| c.0 == 'a').unwrap().1, now.iter().find(|c| c.0 == 'a').unwrap().1);
+            assert!((a - b).abs() < 0.5 && (was[0].1 - now[0].1).abs() < 0.5, "{button}: {was:?} {now:?}");
+        });
+    }
+}

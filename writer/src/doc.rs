@@ -470,6 +470,8 @@ impl Writer {
             list_cat: "basic_shapes",
             merge_op: 2,
             shape_drag: None,
+            table_drag: None,
+            table_hover: None,
             draw_sel: None,
             draw_drag: None,
             draw_grp: Vec::new(),
@@ -794,6 +796,7 @@ impl Writer {
         }
         let Some(TableBlock { table: ti, r0, grid, cells, .. }) = self.table_block() else { return };
         let w = self.rp_text_w_mm();
+        let native = self.native;
         self.checkpoint(false);
         self.flush_target();
         if let Some(tb) = self.table_mut(ti) {
@@ -801,6 +804,9 @@ impl Writer {
             let one = cells.iter().filter(|c| c.0 == r0).count() < 2;
             let g = if one { 0..tb.grid_width() } else { grid };
             tb.distribute_cols(g, w);
+            if native {
+                tb.widths_as_ratio();
+            }
         }
         self.dirty = true;
         self.relayout_keep();

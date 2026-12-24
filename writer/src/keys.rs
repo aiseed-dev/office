@@ -1147,6 +1147,11 @@ impl Writer {
             cx.notify();
             return;
         }
+        // A line of a table is dragged: Esc leaves it where it was
+        if self.table_drag.take().is_some() {
+            cx.notify();
+            return;
+        }
         // A shape waits to be drawn: Esc drops it
         if self.shape_draw.take().is_some() {
             self.shape_draw_rect = None;
@@ -2176,6 +2181,12 @@ impl Writer {
                     }
                 }
                 let frag = Self::copied_fragment(&text).filter(|_| !plain);
+                // The headings, the tables and the looks of a page of the Web or of Word
+                if !plain && frag.is_none() && self.takes_blocks() && crate::mdpaste::clip_html(&text).is_some_and(|h| self.paste_html(&h, &text)) {
+                    self.acted = false;
+                    cx.notify();
+                    return;
+                }
                 // Markdown text of another program becomes headings, lists and tables
                 if !plain && frag.is_none() && self.paste_markdown(&text) {
                     self.acted = false;
@@ -3556,6 +3567,14 @@ impl Writer {
     /// block of cells between them
     pub(crate) fn hani(&self) -> Option<Hani> {
         let (a, b) = self.hirosa?;
+        // Two cells of one table. An end can be the lower part of a merged cell, which has no line
+        // on the screen
+        if let (Some((t, ra, ca)), Some((tb, rb, cb))) = (a.cell, b.cell) {
+            if t == tb {
+                let there = |t: &typeset::Table, r: usize, c: usize| t.rows.get(r).is_some_and(|row| c < row.len());
+                return self.doc.tables().nth(t).filter(|t| there(t, ra, ca) && there(t, rb, cb)).map(|x| Hani::block(t, x, (ra, ca), (rb, cb)));
+            }
+        }
         let kagi = |t: &Ten| -> Option<(f32, f32, usize)> {
             let l = &self.page.lines[self.ten_no_gyou(t)?];
             Some((l.y_mm, l.x0_mm, t.byte))
@@ -3563,11 +3582,6 @@ impl Writer {
         let (ka, kb) = (kagi(&a)?, kagi(&b)?);
         let mae = ka.0.total_cmp(&kb.0).then(ka.1.total_cmp(&kb.1)).then(ka.2.cmp(&kb.2)).is_le();
         let (s, e) = if mae { (a, b) } else { (b, a) };
-        if let (Some((ts, rs, cs)), Some((te, re, ce))) = (s.cell, e.cell) {
-            if ts == te {
-                return self.doc.tables().nth(ts).map(|t| Hani::block(ts, t, (rs, cs), (re, ce)));
-            }
-        }
         let zenbu = self.doc.body_text().len();
         let ichi = self.hyou_ichi();
         let p = |t: usize| ichi.get(t).copied().unwrap_or(zenbu + 1);
