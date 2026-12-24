@@ -193,5 +193,29 @@ for d, _dirs, files in os.walk(out2):
 check(one == two, "builds with a design folder differ")
 shutil.rmtree(root2, ignore_errors=True)
 
+# ---- a `書式` folder is found by the pages of sub-folders, and nothing is written into the source
+root3 = tempfile.mkdtemp(prefix="ow-site-f-")
+src3 = os.path.join(root3, "src")
+os.makedirs(os.path.join(src3, "書式"))
+os.makedirs(os.path.join(src3, "memo", "deep"))
+for rel in ("a.md", "memo/b.md", "memo/deep/c.md"):
+    with open(os.path.join(src3, *rel.split("/")), "w", encoding="utf-8", newline="\n") as f:
+        f.write("---\ntitle: x\n---\ntext\n")
+
+
+def names(d):
+    return sorted(os.path.relpath(os.path.join(r, n), d).replace(os.sep, "/") for r, ds, fs in os.walk(d) for n in ds + fs)
+
+
+before = names(src3)
+r4 = site.build(src3, os.path.join(root3, "out"))
+check(names(src3) == before, set(names(src3)) - set(before))
+check({"a.html", "memo/b.html", "memo/deep/c.html"} <= set(r4.built), r4.built)
+stage = site._Stage(src3)
+check(os.path.isdir(os.path.join(os.path.dirname(stage.path_of("memo/deep/c.md")), "書式")), "書式")
+stage.close()
+check(names(src3) == before, "removing the temporary folder removed source files")
+shutil.rmtree(root3, ignore_errors=True)
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

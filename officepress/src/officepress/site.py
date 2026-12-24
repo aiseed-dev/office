@@ -414,14 +414,22 @@ class _Stage:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def path_of(self, rel: str) -> str:
-        d = posixpath.dirname(rel)
+        return os.path.join(self._dir(posixpath.dirname(rel)), posixpath.basename(rel))
+
+    def _dir(self, d: str) -> str:
         if d not in self.dirs:
+            if d:
+                self._dir(posixpath.dirname(d))
             self.dirs[d] = self._make(d)
-        return os.path.join(self.dirs[d], posixpath.basename(rel))
+        return self.dirs[d]
 
     def _make(self, d: str) -> str:
         src = os.path.join(self.folder, *d.split("/")) if d else self.folder
         dst = os.path.join(self.tmp, "src", *d.split("/")) if d else os.path.join(self.tmp, "src")
+        # The folder above has a link to this one. Without a folder of its own, the link to
+        # `書式` below would be written through it into the source folder
+        if os.path.islink(dst):
+            os.unlink(dst)
         os.makedirs(dst, exist_ok=True)
         for name in os.listdir(src):
             to = os.path.join(dst, name)
@@ -441,6 +449,8 @@ class _Stage:
         except OSError:  # no links (Windows without the right): copy a file, skip a folder
             if os.path.isfile(src):
                 shutil.copy2(src, dst)
+            elif os.path.basename(src) == "書式":     # the pages need it to have their look
+                shutil.copytree(src, dst)
 
     def to_html(self, rel: str) -> tuple[str, list]:
         """Opens the page with the engine and writes it as the Web format. Returns the

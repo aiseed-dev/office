@@ -1448,7 +1448,9 @@ def setup_clone(server: str, folder: str, title: str | None = None, branch: str 
     if os.path.exists(f) and os.listdir(f):
         raise SiteError(f"{f} is not empty")
     os.makedirs(os.path.dirname(f), exist_ok=True)
-    r = _run(["git", "clone", "-q", server, f])
+    # Git for Windows changes the line ends of a checkout by default. The files would then be
+    # saved with every line changed, and clash with the other writers' changes
+    r = _run(["git", "clone", "-q", "-c", "core.autocrlf=false", server, f])
     if not r.ok:
         raise SiteError("git clone: " + r.err.strip())
     empty = not _born(f)

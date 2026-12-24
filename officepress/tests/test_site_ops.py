@@ -132,6 +132,16 @@ site.set_writer(pcB, "佐藤 太郎")
 artB = os.path.join(pcB, *rel.split("/"))
 check(os.path.isfile(artB), "B has the article")
 
+# a git that changes line ends (the default of Git for Windows) does not change the articles
+write(os.path.join(home, "gitcrlf"), "[core]\n\tautocrlf = true\n")
+os.environ["GIT_CONFIG_GLOBAL"] = os.path.join(home, "gitcrlf")
+pcC = os.path.join(root, "pcC")
+site.setup_clone(bare, pcC)
+with open(os.path.join(pcC, *rel.split("/")), "rb") as f:
+    check(b"\r" not in f.read(), "the clone changed the line ends")
+check(git(pcC, "config", "--local", "core.autocrlf").strip() == "false", "the setting stays in the clone")
+os.environ["GIT_CONFIG_GLOBAL"] = os.path.join(home, "gitconfig")
+
 # different lines of the same article: merged
 write(art, read(art).replace("一行目", "一行目(山田)"))
 write(artB, read(artB).replace("五行目", "五行目(佐藤)"))
