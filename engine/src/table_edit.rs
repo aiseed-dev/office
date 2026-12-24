@@ -243,43 +243,102 @@ impl Table {
 
     /// Draws the given lines ([`Table::block_lines`]) with the pen, or takes them off. The cell on
     /// the other side of a line says the same, so that the line does not depend on which of the two
-    /// is asked; a neighbour that is wider or higher than the lines keeps its own word, as it would draw or
-    /// lose more than was asked for
+    /// is asked. A neighbour that is wider or higher than the lines keeps its own word when a line
+    /// is drawn. When lines are taken off, it gives its line up, and the cells beside the rest of
+    /// it draw that rest ([`Table::share_line`])
     pub fn put_lines(&mut self, lines: &[(usize, usize, usize, bool)], pen: Option<BorderPen>) {
-        // The grid columns that are asked for, by the line's place (row below the line)
-        let mut asked: std::collections::HashSet<(usize, usize)> = Default::default();
+        // The pieces that are asked for: the row below a level line and its grid column, and the
+        // row of an upright line and the grid column behind it
+        let mut level: std::collections::HashSet<(usize, usize)> = Default::default();
+        let mut upright: std::collections::HashSet<(usize, usize)> = Default::default();
         for &(r, c, side, _) in lines {
-            if side == 0 || side == 2 {
-                asked.extend(self.grid_of(r, c).map(|g| (r + (side == 2) as usize, g)));
-            }
-        }
-        // The upright lines that are asked for: the row, and the grid column behind the line
-        let upright: std::collections::HashSet<(usize, usize)> = lines
-            .iter()
-            .filter(|l| l.2 == 1 || l.2 == 3)
-            .map(|&(r, c, side, _)| { let g = self.grid_of(r, c); (r, if side == 1 { g.start } else { g.end }) })
-            .collect();
-        // A neighbour that is merged over more rows than the lines keeps its own word too
-        let reaches = |t: &Table, r: usize, n: usize, x: usize| t.merge_rows(r, n).all(|k| upright.contains(&(k, x)));
-        for &(r, c, side, _) in lines {
-            self.rows[r][c].borders.put_side(side, pen);
             let g = self.grid_of(r, c);
             match side {
-                1 if c > 0 && reaches(self, r, c - 1, g.start) => self.rows[r][c - 1].borders.put_side(3, pen),
-                3 if c + 1 < self.rows[r].len() && reaches(self, r, c + 1, g.end) => self.rows[r][c + 1].borders.put_side(1, pen),
-                0 | 2 => {
+                0 | 2 => level.extend(g.map(|x| (r + (side == 2) as usize, x))),
+                1 => drop(upright.insert((r, g.start))),
+                _ => drop(upright.insert((r, g.end))),
+            }
+        }
+        for &(r, c, side, _) in lines {
+            self.rows[r][c].borders.put_side(side, pen);
+        }
+        for &(r, c, side, _) in lines {
+            let g = self.grid_of(r, c);
+            match side {
+                1 | 3 => {
+                    let n = if side == 1 { c.checked_sub(1) } else { Some(c + 1) };
+                    let Some(n) = n.filter(|n| *n < self.rows[r].len()) else { continue };
+                    let x = if side == 1 { g.start } else { g.end };
+                    if self.merge_rows(r, n).all(|k| upright.contains(&(k, x))) {
+                        self.rows[r][n].borders.put_side(4 - side, pen);
+                    } else if pen.is_none() {
+                        self.share_line(r, n, 4 - side, &upright);
+                    }
+                }
+                _ => {
                     let other = if side == 0 { r.checked_sub(1) } else { Some(r + 1) };
                     let Some(o) = other.filter(|o| *o < self.rows.len()) else { continue };
                     let place = r + (side == 2) as usize;
                     let near: std::collections::BTreeSet<usize> = g.map(|x| self.cell_at_grid(o, x)).collect();
                     for n in near {
-                        if self.grid_of(o, n).all(|x| asked.contains(&(place, x))) {
+                        if self.grid_of(o, n).all(|x| level.contains(&(place, x))) {
                             self.rows[o][n].borders.put_side(2 - side, pen);
+                        } else if pen.is_none() {
+                            self.share_line(o, n, 2 - side, &level);
                         }
                     }
                 }
-                _ => {}
             }
+        }
+    }
+
+    /// Takes the line on side `side` off the cell (row, col), and gives the pieces of it that are not
+    /// in `asked` to the cells on the other side. Nothing changes when such a cell reaches beyond
+    /// the line, where it would draw something new
+    fn share_line(&mut self, row: usize, col: usize, side: usize, asked: &std::collections::HashSet<(usize, usize)>) {
+        type Pieces = std::collections::BTreeSet<(usize, usize)>;
+        // The pieces of a side of a cell, named as in `put_lines`
+        let pieces = |t: &Table, r: usize, c: usize, side: usize| -> Pieces {
+            let (g, m) = (t.grid_of(r, c), t.merge_rows(r, c));
+            match side {
+                0 => g.map(|x| (m.start, x)).collect(),
+                2 => g.map(|x| (m.end, x)).collect(),
+                1 => m.map(|k| (k, g.start)).collect(),
+                _ => m.map(|k| (k, g.end)).collect(),
+            }
+        };
+        let (g, m) = (self.grid_of(row, col), self.merge_rows(row, col));
+        let theirs = if matches!(side, 0 | 2) { 2 - side } else { 4 - side };
+        let line = pieces(self, row, col, side);
+        let mut take: Vec<(usize, usize, BorderPen)> = vec![];
+        for &(r, x) in line.iter().filter(|p| !asked.contains(p)) {
+            // The part of the merged cell at this piece, and the place on the other side of it
+            let (part, place) = match side {
+                0 => (m.start, r.checked_sub(1).map(|o| (o, x))),
+                1 => (r, x.checked_sub(1).map(|x| (r, x))),
+                2 => (m.end - 1, Some((r, x))),
+                _ => (r, Some((r, x))),
+            };
+            let Some(pen) = self.pen_of(part, self.cell_at_grid(part, g.start), side) else { continue };
+            let Some((o, ox)) = place.filter(|p| p.0 < self.rows.len()) else { return };
+            let c = self.cell_at_grid(o, ox);
+            if !self.grid_of(o, c).contains(&ox) || self.rows[o][c].row_pad.is_some() {
+                return;
+            }
+            if self.rows[o][c].borders.side(theirs) == Some(true) {
+                continue;
+            }
+            if !pieces(self, o, c, theirs).iter().all(|p| line.contains(p) && !asked.contains(p)) {
+                return;
+            }
+            take.push((o, c, pen));
+        }
+        for (r, c, pen) in take {
+            self.rows[r][c].borders.put_side(theirs, Some(pen));
+        }
+        for r in m {
+            let c = self.cell_at_grid(r, g.start);
+            self.rows[r][c].borders.put_side(side, None);
         }
     }
 
@@ -858,6 +917,45 @@ mod tests {
         // The heading is wider than the block: it keeps its own word
         assert_eq!(on(&a, 0, 0), "0000");
         assert_eq!([on(&a, 2, 0), on(&a, 2, 1)], ["0110", "0011"]);
+    }
+
+    /// Lines that are taken off beside a merged cell go for the length of the chosen cells only
+    #[test]
+    fn a_line_shared_with_a_merged_cell_goes_in_part() {
+        let pen = BorderPen::plain(1.0, 0.0, None);
+        let boxed = |s: &str| {
+            let mut a = t(s);
+            a.rows.iter_mut().flatten().for_each(|c| (0..4).for_each(|i| c.borders.put_side(i, Some(pen))));
+            a
+        };
+        let on = |a: &Table, r: usize, c: usize| -> String { (0..4).map(|i| if a.pen_of(r, c, i).is_some() { '1' } else { '0' }).collect() };
+        let none = |a: &mut Table, r: usize, c: usize| {
+            let lines = a.block_lines(&[(r, c)]);
+            a.put_lines(&lines, None);
+        };
+        // Under a wide heading
+        let mut a = boxed(">>head|a b c");
+        none(&mut a, 1, 1);
+        assert_eq!([on(&a, 0, 0), on(&a, 1, 0), on(&a, 1, 1), on(&a, 1, 2)], ["1101", "1110", "0000", "1011"]);
+        // Beside a cell that is merged over three rows
+        let mut a = boxed("m a|^ b|^ c");
+        none(&mut a, 1, 1);
+        assert_eq!([on(&a, 0, 0), on(&a, 1, 0), on(&a, 2, 0)].map(|s| s.ends_with('0')), [true; 3]);
+        assert_eq!([on(&a, 0, 1), on(&a, 1, 1), on(&a, 2, 1)], ["1101", "0000", "0111"]);
+        // The neighbours have the line from the table only
+        let mut a = t(">>head|a b c");
+        a.borders = crate::TableBorders::default();
+        assert!(a.borders.on(4));
+        none(&mut a, 1, 1);
+        assert_eq!([on(&a, 0, 0), on(&a, 1, 0), on(&a, 1, 2)], ["1101", "1110", "1011"]);
+        // A cell that reaches beyond the line would draw something new: all stays
+        let mut a = t(">h i|a >b");
+        for c in a.rows.iter_mut().flatten() {
+            (0..4).for_each(|i| c.borders.put_side(i, None));
+        }
+        a.rows[0][0].borders.put_side(2, Some(pen));
+        none(&mut a, 1, 0);
+        assert_eq!(on(&a, 0, 0), "0010");
     }
 
     #[test]

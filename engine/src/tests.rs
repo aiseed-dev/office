@@ -1794,6 +1794,39 @@ mod table_layout_tests {
         assert!((body_top - rule.at[1] - 4.5 / 2.0 * 25.4 / 72.0).abs() < 0.5, "rule at {} for body at {body_top}", rule.at[1]);
     }
 
+    /// When the cell above says "no border" and the cell below says "border", or the other way
+    /// round, the line is drawn with the pen of the one that has it (ECMA-376 17.4.66, rule 5)
+    #[test]
+    fn no_border_of_one_cell_gives_way_to_the_border_of_the_other() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let with = |above: Option<bool>, below: Option<bool>, table: bool| {
+            let mut d = doc_with_table();
+            if let Block::Table(t) = &mut d.blocks[1] {
+                t.borders = TableBorders { inside_h: table, ..TableBorders::nashi() };
+                let pen = |on: bool| on.then(|| BorderPen::plain(2.25, 0.0, None));
+                for (r, side, say) in [(0, 2, above), (1, 0, below)] {
+                    for c in &mut t.rows[r] {
+                        if let Some(on) = say {
+                            c.borders.put_side(side, pen(on));
+                        }
+                    }
+                }
+            }
+            let s = layout(&d, &m, &frame);
+            s.rules.iter().filter(|r| r.at[1] == r.at[3]).map(|r| r.pt).collect::<Vec<_>>()
+        };
+        let (yes, no) = (Some(true), Some(false));
+        for (above, below) in [(yes, no), (no, yes), (yes, None), (None, yes)] {
+            assert_eq!(with(above, below, false), [2.25], "{above:?} {below:?}");
+        }
+        for (above, below) in [(no, no), (no, None), (None, no)] {
+            assert!(with(above, below, true).is_empty(), "{above:?} {below:?}: the word of a cell wins over the table's");
+        }
+        assert_eq!(with(None, None, true).len(), 1);
+    }
+
     /// A picture alone in a centred cell paragraph sits in the middle of
     /// the cell, and a right-aligned picture with text ends at the cell's
     /// right edge (the picture and the text are aligned as one block)

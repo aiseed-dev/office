@@ -6412,11 +6412,16 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             {
                 return false;
             }
-            // セルの指定が表の指定より強い。上の行の「下」と、
-            // 下の行の「上」のどちらかが言っていればそちらに従います
+            // A cell's word wins over the table's. When the bottom of the cell above and the top
+            // of the cell below differ and one of them is no border, the other is drawn
+            // (ECMA-376 17.4.66, rules 5 and 6), as for the upright lines below
             let ue = b.checked_sub(1).and_then(|r| cell_at(r, g)).and_then(|c| c.borders.bottom);
             let shita = cell_at(b, g).and_then(|c| c.borders.top);
-            ue.or(shita).unwrap_or(hiku_yoko)
+            match (ue, shita) {
+                (Some(true), _) | (_, Some(true)) => true,
+                (None, None) => hiku_yoko,
+                _ => false,
+            }
         };
         // **How wide that edge is drawn** (`w:sz`, ECMA-376 17.3.4, in pt).
         // The cell that names the edge names the width too; 0 leaves the
@@ -6428,10 +6433,10 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             let ue = b
                 .checked_sub(1)
                 .and_then(|r| cell_at(r, g))
-                .filter(|c| c.borders.bottom.is_some())
+                .filter(|c| c.borders.bottom == Some(true))
                 .map(|c| (c.borders.bottom_pt, c.borders.bottom_lines, c.borders.bottom_rgb, dash_of(c, 2)));
             let shita = cell_at(b, g)
-                .filter(|c| c.borders.top.is_some())
+                .filter(|c| c.borders.top == Some(true))
                 .map(|c| (c.borders.top_pt, c.borders.top_lines, c.borders.top_rgb, dash_of(c, 0)));
             // An edge no cell names takes the table's (`w:tblBorders`)
             let hen = if b == 0 { 0 } else if b >= grid.len() { 2 } else { 4 };
