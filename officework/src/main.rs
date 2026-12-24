@@ -567,7 +567,7 @@ impl Office {
                 Pane::Sheet(v) => v.read(cx).own_recover_copies(),
             })
             .collect();
-        let mut list = ops::stale_recovers("adoc");
+        let mut list = ops::stale_doc_recovers();
         list.extend(ops::stale_recovers("xlsx"));
         list.retain(|(_, p)| !own.contains(p));
         self.recover = list;
@@ -913,7 +913,7 @@ impl Office {
         // *表の控え(.xlsx)はここでは言いません* — 表の画面が起きるときに
         // 自分で言い、しかも「保護タブの隣の『復旧』で開けます」と場所まで
         // 案内します。こちらが後から上書きすると、その案内が消えます。
-        let rest = ops::stale_recovers("adoc").len();
+        let rest = ops::stale_doc_recovers().len();
         if rest > 0 {
             view.update(cx, |o: &mut Office, cx| {
                 let sentence = ui::tf!(

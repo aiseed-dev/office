@@ -3,6 +3,7 @@
 #
 #   tools/typing_test.sh build                        build the tests (again after each change)
 #   tools/typing_test.sh short                        the short cases, for the regular check
+#   tools/typing_test.sh run <names>                  other tests of writer, by their names
 #   tools/typing_test.sh long <parts> <places> [text] [tables] [borders]
 #                                                     new places in new documents each time
 #
@@ -11,19 +12,25 @@
 # some of the operations, by their names in input_real_tests.rs. LIMIT=<seconds> for each part.
 cd "$(dirname "$0")/.." || exit 1
 T=$PWD/target/typing/out
-mkdir -p "$T"
+# The tests must stay in a folder named `deps`: `book::lang::home` knows a test program by it and
+# keeps it away from the real settings of the user. The home folder of their own is the second guard
+W=$T/deps/wtest
+H=${TMPDIR:-/tmp}/ow-typing-home
+mkdir -p "$T/deps" "$H"
 export PYO3_PYTHON=${PYO3_PYTHON:-$PWD/.venv/bin/python} RUST_MIN_STACK=268435456
 export LD_LIBRARY_PATH=$PWD/.venv/lib DYLD_FALLBACK_LIBRARY_PATH=$PWD/.venv/lib
 case $1 in
 build)
   cargo test -q --profile typing -p writer --lib --no-run 2>&1 | grep -A9 "^error"
   B=$(ls -t target/typing/deps/writer-* | grep -v '\.' | head -1)
-  cp "$B" "$T/wtest" && ls -la "$T/wtest";;
-short) cd writer && "$T/wtest" input_tests;;
+  cp "$B" "$W" && ls -la "$W";;
+short) cd writer && HOME=$H "$W" input_tests;;
+run) shift; cd writer && HOME=$H "$W" "$@";;
 long)
   P=$2; N=$3; shift 3; K=${*:-text tables borders}
   rm -f "$T"/out.*
   cd writer || exit 1
+  export HOME=$H
   export OFFICEWORK_TYPING_SEED=${SEED:-$(date +%s)}
   [ -n "$ONLY" ] && export OFFICEWORK_TYPING_ONLY=$ONLY
   [ -n "$DOCS" ] && export OFFICEWORK_TYPING_DOCS=$DOCS
@@ -32,7 +39,7 @@ long)
     n=$k; [ "$k" = text ] && n=typing
     for i in $(seq 0 $((P-1))); do
       OFFICEWORK_TYPING_PART=$i/$P OFFICEWORK_TYPING_PLACES=$N OFFICEWORK_TYPING_OUT=$T/out.$k.$i \
-        timeout "${LIMIT:-60}" "$T/wtest" ${n}_in_long --nocapture > "$T/out.$k.$i.log" 2>&1 &
+        timeout "${LIMIT:-60}" "$W" ${n}_in_long --nocapture > "$T/out.$k.$i.log" 2>&1 &
     done
   done
   wait
@@ -56,5 +63,5 @@ for k in sys.argv[2:]:
     for q,c in n.most_common(38): print(c,q,'  <-',ex.get(q,'')[:90],sep='\t')
 PY
   ;;
-*) sed -n '2,12p' "$0"; exit 2;;
+*) sed -n '2,13p' "$0"; exit 2;;
 esac

@@ -8,6 +8,8 @@ It is in the File tab and in the list at the left of the Home page. The Home pag
 
 It opens the backup from a session that ended without being saved. If there is no backup, the app says so.
 
+A backup is in the format of the document. The backup of a docx or an odt has the formats, the headers and footers, the shapes and the pictures. The backup of an AsciiDoc, text or HTML file is AsciiDoc, and that of a Markdown file is Markdown. The backup of a workbook is an xlsx.
+
 == Dialog
 
 A list of backups appears. When you select one, that backup opens.

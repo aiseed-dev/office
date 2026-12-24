@@ -8529,7 +8529,7 @@ mod recover_password_tests {
     /// plain text.
     #[test]
     fn the_copy_of_a_protected_document_is_encrypted_with_its_password() {
-        let enc = Writer::recover_bytes(TEXT.to_string(), Some("pw1")).expect("not written");
+        let enc = Writer::recover_bytes(TEXT.as_bytes().to_vec(), Some("pw1")).expect("not written");
         assert!(ooxml::crypt::is_encrypted(&enc));
         assert!(
             !enc.windows("秘密".len()).any(|w| w == "秘密".as_bytes()),
@@ -8537,7 +8537,7 @@ mod recover_password_tests {
         );
         assert!(ooxml::crypt::decrypt(&enc, "other").is_err(), "a wrong password opens the copy");
         assert_eq!(ooxml::crypt::decrypt(&enc, "pw1").unwrap(), TEXT.as_bytes());
-        assert_eq!(Writer::recover_bytes(TEXT.to_string(), None).unwrap(), TEXT.as_bytes());
+        assert_eq!(Writer::recover_bytes(TEXT.as_bytes().to_vec(), None).unwrap(), TEXT.as_bytes());
     }
 
     /// The password is read at each write: adding one makes the next copy encrypted,
@@ -8550,8 +8550,11 @@ mod recover_password_tests {
         std::fs::write(&orig, TEXT).unwrap();
         let w = cx.update(|cx| cx.new(|cx| Writer::new(Some(orig.clone()), cx)));
         // After Writer::new: the test home is settled there
-        let rp = crate::io::backup_path(Some(&orig));
-        w.update(cx, |this, cx| this.write_recover(cx));
+        let rp = crate::io::backup_path(Some(&orig), "adoc");
+        w.update(cx, |this, cx| {
+            this.dirty = true;
+            this.write_recover(cx);
+        });
         cx.run_until_parked();
         let bytes = std::fs::read(&rp).expect("no copy");
         assert!(!ooxml::crypt::is_encrypted(&bytes));
@@ -8574,6 +8577,70 @@ mod recover_password_tests {
         cx.run_until_parked();
         assert!(!ooxml::crypt::is_encrypted(&std::fs::read(&rp).unwrap()), "the password was removed but the copy is encrypted");
         w.update(cx, |this, _| this.drop_recover());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The copy of a docx, an odt and a Markdown document is in the format of the document, and
+    /// what is recovered has its looks. Saving takes every copy away, also the one that was
+    /// written before the document had a name
+    #[gpui::test]
+    fn the_copy_keeps_the_looks_of_the_document(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("ow-recover-looks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for ext in ["docx", "odt", "md"] {
+            let orig = dir.join(format!("見た目.{ext}"));
+            let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+            w.update(cx, |this, _| {
+                if ext == "md" { this.make_md() } else { this.make_docx() }
+                let mut p = typeset::Document::plain("大きい字").paragraphs().next().unwrap().clone();
+                p.runs[0].fmt.bold = true;
+                if ext != "md" {
+                    p.runs[0].size_pt = Some(23.0);
+                    p.runs[0].fmt.color = Some("C00000".into());
+                }
+                this.doc.blocks = vec![typeset::Block::Para(p)];
+                this.retarget_fresh(Target::Body);
+                this.dirty = true;
+                this.odt_source = ext == "odt";
+            });
+            w.update(cx, |this, cx| this.write_recover(cx));
+            cx.run_until_parked();
+            let untitled = crate::io::backup_path(None, ext);
+            assert!(untitled.exists(), "{ext}: no copy");
+            w.update(cx, |this, _| {
+                assert!(this.own_recover_copies().contains(&untitled));
+                this.save_to(orig.clone());
+            });
+            assert!(!untitled.exists(), "{ext}: the copy without a name stays after the save");
+            w.update(cx, |this, cx| {
+                this.dirty = true;
+                this.write_recover(cx);
+            });
+            cx.run_until_parked();
+            let copy = crate::io::backup_path(Some(&orig), ext);
+            assert!(copy.exists(), "{ext}: no copy");
+            let again = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+            again.update(cx, |this, _| {
+                this.open_recover(copy.clone(), orig.to_string_lossy().into());
+                assert!(this.path.is_none() && this.dirty, "{ext}: {}", this.status);
+                let r = this.doc.paragraphs().next().unwrap().runs[0].clone();
+                assert_eq!((r.text.as_str(), r.fmt.bold), ("大きい字", true), "{ext}");
+                if ext != "md" {
+                    assert_eq!((r.size_pt, r.fmt.color.as_deref()), (Some(23.0), Some("C00000")), "{ext}");
+                }
+                assert_eq!(this.is_new_md(), ext == "md");
+                let to = dir.join(format!("戻した.{ext}"));
+                this.save_to(to.clone());
+                assert!(to.exists() && !this.dirty, "{ext}: {}", this.status);
+                assert!(!copy.exists(), "{ext}: the copy stays");
+                if ext == "docx" {
+                    // The styles of the file came along
+                    let (back, _) = ooxml::read(std::io::Cursor::new(std::fs::read(&to).unwrap())).unwrap();
+                    assert_eq!(back.styles.len(), this.doc.styles.len());
+                }
+            });
+            w.update(cx, |this, _| this.drop_recover());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -8617,7 +8684,7 @@ mod recover_password_tests {
         let dir = std::env::temp_dir().join(format!("ow-recover-pw2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let stale = dir.join("stale-pw.adoc");
-        std::fs::write(&stale, Writer::recover_bytes(TEXT.to_string(), Some("pw3")).unwrap()).unwrap();
+        std::fs::write(&stale, Writer::recover_bytes(TEXT.as_bytes().to_vec(), Some("pw3")).unwrap()).unwrap();
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
             this.open_recover(stale.clone(), "/どこか/原本.adoc".into());

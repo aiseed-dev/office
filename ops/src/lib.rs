@@ -2325,6 +2325,15 @@ pub fn recover_path_for(orig: Option<&std::path::Path>, ext: &str, untitled: &st
     recover_dir().join(format!("{key}.{ext}"))
 }
 
+/// The formats a recovery copy of a document can have: the one the document is saved in (a
+/// workbook's is `xlsx`)
+pub const DOC_COPY_EXTS: [&str; 4] = ["adoc", "docx", "odt", "md"];
+
+/// [`stale_recovers`] of the documents, in every format
+pub fn stale_doc_recovers() -> Vec<(String, PathBuf)> {
+    DOC_COPY_EXTS.iter().flat_map(|e| stale_recovers(e)).collect()
+}
+
 /// 無事に保存できたら控えは要りません(消し忘れると次の起動で
 /// 「落ちた後です」と嘘を言います)
 pub fn drop_recover(orig: Option<&std::path::Path>, ext: &str, untitled: &str) {

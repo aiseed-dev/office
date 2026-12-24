@@ -636,6 +636,8 @@ pub struct Writer {
     app_changed: bool,
     /// The recovery copy this document was opened from. It is removed when the document is saved
     pub(crate) recovered_from: Option<PathBuf>,
+    /// The recovery copy written last for what is open now
+    recover_written: Option<PathBuf>,
     /// 複数ページ(見開き。画面だけの見え方 — 紙は1ページずつのまま)
     multipage: bool,
     /// 印刷モードの、頁ごとの上端(折った後の mm)。紙の絵をここへ置く
@@ -1009,8 +1011,10 @@ impl Writer {
     /// recovered from and, when it has unsaved changes, the one written while it is edited. A copy
     /// of a file that is open without changes is left over from an earlier run.
     pub fn own_recover_copies(&self) -> Vec<PathBuf> {
-        let running = self.dirty.then(|| crate::io::backup_path(self.path.as_deref()));
-        self.recovered_from.iter().cloned().chain(running).collect()
+        let path = self.path.as_deref();
+        let running = ops::DOC_COPY_EXTS.iter().filter(|_| self.dirty && path.is_some()).map(|e| crate::io::backup_path(path, e));
+        let untitled = self.dirty.then(|| crate::io::backup_path(path, self.recover_ext()));
+        self.recovered_from.iter().chain(&self.recover_written).cloned().chain(running).chain(untitled).collect()
     }
 
     /// Reads the settings of the app again (they were changed on the home page).

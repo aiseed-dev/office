@@ -479,7 +479,7 @@ impl Render for Writer {
                         "adoc"
                     } else if self.odt_source {
                         "odt"
-                    } else if self.path.is_none() && self.doc_hint.is_some() {
+                    } else if self.path.is_none() && self.doc_hint.as_ref().and_then(|p| p.extension()).is_some_and(|e| e.eq_ignore_ascii_case("doc")) {
                         "doc"
                     } else {
                         "docx"

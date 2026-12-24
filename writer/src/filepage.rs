@@ -275,7 +275,7 @@ impl Writer {
                 fg: th_top_fg, dim: th_status, hover: item_bg, scale: us,
             };
             pane = pane.child(ui::filemenu::pane_title(&look, ui::t!("recover")));
-            let list = ops::stale_recovers("adoc");
+            let list = ops::stale_doc_recovers();
             if list.is_empty() {
                 pane = pane.child(ui::filemenu::recent_empty(&look));
             }

@@ -1832,7 +1832,7 @@ impl Writer {
             // **前に落ちた跡から開き直す**(2026-08-21 の B-3)。控えが無いときは灰色
             {
                 let i = I::new("f-recover", ui::t!("recover")).on(self.file_view == 4);
-                if ops::stale_recovers("adoc").is_empty() { i.grey() } else { i }
+                if ops::stale_doc_recovers().is_empty() { i.grey() } else { i }
             },
             I::new("f-merge", ui::t!("merge_data_csv")),
             I::new("f-html", ui::t!("export_web_html")),

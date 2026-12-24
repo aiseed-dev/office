@@ -18,9 +18,10 @@ pub(crate) fn foreign_lock(p: &std::path::Path) -> Option<String> {
 /// 減らすための別の控えで、**原本は上書きしません**。無事に保存できたら
 /// 消します。置き場と道の作り方は `ops` の1本で、表と共通です。
 ///
-/// 中身は adoc です — 文章の原本と同じ形なので、復旧はただ開くだけです。
-pub(crate) fn backup_path(orig: Option<&std::path::Path>) -> std::path::PathBuf {
-    ops::recover_path_for(orig, "adoc", "未保存の文書")
+/// The content is in the format the document is saved in (`ext`), so that nothing of its look is
+/// lost and recovering is opening the copy.
+pub(crate) fn backup_path(orig: Option<&std::path::Path>, ext: &str) -> std::path::PathBuf {
+    ops::recover_path_for(orig, ext, "未保存の文書")
 }
 
 /// 鍵が用意できなかった理由を、その言語の文で言う(本体は ops)。

@@ -414,6 +414,7 @@ impl Writer {
             app_pressed: Vec::new(),
             app_changed: false,
             recovered_from: None,
+            recover_written: None,
             multipage: false,
             sd_open: false,
             sd_ed: Editor::new(""),
@@ -2043,10 +2044,9 @@ impl Writer {
             };
             match ooxml::crypt::decrypt(&bytes, &pw) {
                 Ok(plain) if self.pw_recover.as_ref().is_some_and(|(rp, _)| *rp == p) => {
-                    // The copy of a recovery: its content is the adoc text
                     self.pw_open = false;
                     let name = self.pw_recover.take().map(|(_, n)| n).unwrap_or_default();
-                    self.open_recover_text(&p, &plain, name, Some(pw));
+                    self.open_recover_plain(&p, plain, name, Some(pw));
                 }
                 Ok(plain) => {
                     self.pw_open = false;
@@ -2288,6 +2288,7 @@ impl Writer {
         self.shown_src = None;
         self.encrypt_pw = None;
         self.recovered_from = None;
+        self.recover_written = None;
         self.notes = Vec::new();
         self.target = Target::Body;
         self.pg = typeset::PageSetup::default();
@@ -2739,11 +2740,7 @@ impl Writer {
         if self.path.as_deref() != Some(copy.as_path()) {
             return; // not read; the status says why
         }
-        // The copy is not taken for the original: no path
-        self.path = None;
-        self.dirty = true;
-        self.recovered_from = Some(copy.clone());
-        self.status = ui::tf!("opened_backup_original_check", name).into();
+        self.recovered(&copy, &name);
         // The copy of a damaged document goes on guarding the original
         if let Some(d) = ops::recover_damaged(&copy) {
             let parts = d.parts.clone();
@@ -2754,22 +2751,40 @@ impl Writer {
         }
     }
 
-    /// The part of `open_recover` after the text of the copy is in hand. With `pw` the
+    /// What was opened from a recovery copy is not taken for the original: it has no path, and
+    /// Save asks for a name. The parts of a docx that only the file holds (the styles, the
+    /// pictures) are taken from the copy, which stays until the document is saved
+    fn recovered(&mut self, copy: &std::path::Path, name: &str) {
+        let ext = copy.extension().and_then(|e| e.to_str()).unwrap_or("");
+        self.path = None;
+        self.dirty = true;
+        self.recovered_from = Some(copy.to_path_buf());
+        self.new_md = is_md_ext(ext);
+        if ext == "docx" {
+            self.template_src = Some(copy.to_path_buf());
+            // Save starts with the folder and the name of the original, and asks before it
+            // writes over it
+            self.doc_hint = Some(PathBuf::from(name)).filter(|p| p.is_absolute());
+        }
+        self.status = ui::tf!("opened_backup_original_check", name).into();
+    }
+
+    /// The part of `open_recover` after the content of the copy is in hand. With `pw` the
     /// document keeps the password, so that the next save is encrypted too.
-    fn open_recover_text(&mut self, p: &std::path::Path, text: &[u8], name: String, pw: Option<String>) {
-        let was = self.code.take();
-        let opened = self.opened;
-        self.open_adoc(p, text);
-        self.after_open(opened, was);
+    fn open_recover_plain(&mut self, p: &std::path::Path, plain: Vec<u8>, name: String, pw: Option<String>) {
+        if p.extension().is_some_and(|e| e == "docx") {
+            self.open_plain(p.to_path_buf(), plain);
+        } else {
+            let was = self.code.take();
+            let opened = self.opened;
+            self.open_adoc(p, &plain);
+            self.after_open(opened, was);
+        }
         if self.path.as_deref() != Some(p) {
             return; // not read; the status says why
         }
-        // The copy is not taken for the original: no path
-        self.path = None;
-        self.dirty = true;
-        self.recovered_from = Some(p.to_path_buf());
+        self.recovered(p, &name);
         self.encrypt_pw = pw;
-        self.status = ui::tf!("opened_backup_original_check", name).into();
     }
 
     fn open_file(&mut self, p: PathBuf) {
@@ -2884,6 +2899,7 @@ impl Writer {
         self.track_base = None;
         self.encrypt_pw = None;
         self.recovered_from = None;
+        self.recover_written = None;
         self.code = None;
         match odt::read(std::io::Cursor::new(bytes)) {
             Ok((doc, rep)) => {
@@ -2948,6 +2964,7 @@ impl Writer {
         self.track_base = None;
         self.encrypt_pw = None;
         self.recovered_from = None;
+        self.recover_written = None;
         self.release_lock();
         self.locked_by = None;
         self.notes = notes.into_iter().map(SharedString::from).collect();
@@ -3360,6 +3377,7 @@ impl Writer {
         self.track_base = None;
         self.encrypt_pw = None;
         self.recovered_from = None;
+        self.recover_written = None;
         self.notes.clear();
         let mut doc = Document::plain(&text);
         // **コードは等幅で、折り返さずに読む。** 明朝の紙面で組むと
@@ -3437,6 +3455,7 @@ impl Writer {
         self.track_base = None;
         self.encrypt_pw = None;
         self.recovered_from = None;
+        self.recover_written = None;
         // **うちが扱わない AsciiDoc の書き方は、帳簿に出します。**
         // 字は本文として残りますが意味は落ちています。黙って化けさせると、
         // 書いた人は出来上がりを見るまで気づけません(2026-08-18)
@@ -3618,6 +3637,7 @@ impl Writer {
         self.track_base = None;
         self.encrypt_pw = None;
         self.recovered_from = None;
+        self.recover_written = None;
         self.notes.clear();
         self.native = true;
         // The front matter names the format (`書式: 通知文`); without a name the folder's `標準`
@@ -3668,6 +3688,7 @@ impl Writer {
         self.track_base = None;
         self.encrypt_pw = None;
         self.recovered_from = None;
+        self.recover_written = None;
         self.notes.clear();
         self.native = true;
         let (tmpl, tmpl_path, _) = self.load_template(None, p);
@@ -5305,14 +5326,30 @@ impl Writer {
         says.join(" ")
     }
 
-    /// The bytes of an autorecover copy: the adoc text, wrapped with the document
-    /// password in the container of a protected file (Agile) when there is one. When the
-    /// wrapping fails nothing is written: the text is never written in the clear for a
-    /// protected document.
-    pub(crate) fn recover_bytes(text: String, pw: Option<&str>) -> Option<Vec<u8>> {
+    /// The bytes of an autorecover copy, wrapped with the document password in the container of a
+    /// protected file (Agile) when there is one. When the wrapping fails nothing is written: the
+    /// content is never written in the clear for a protected document.
+    pub(crate) fn recover_bytes(plain: Vec<u8>, pw: Option<&str>) -> Option<Vec<u8>> {
         match pw {
-            Some(pw) => ooxml::crypt::encrypt_agile(text.as_bytes(), pw).ok(),
-            None => Some(text.into_bytes()),
+            Some(pw) => ooxml::crypt::encrypt_agile(&plain, pw).ok(),
+            None => Some(plain),
+        }
+    }
+
+    /// The format of the recovery copy: the one the document is saved in. A docx or an odt kept as
+    /// AsciiDoc would come back without its fonts, sizes, headers and shapes
+    pub(crate) fn recover_ext(&self) -> &'static str {
+        let ext = self.path.as_deref().and_then(|p| p.extension()).and_then(|e| e.to_str()).unwrap_or("");
+        if self.code.is_some() || self.is_html_doc() || is_plain_ext(ext) {
+            "adoc"
+        } else if self.new_md || is_md_ext(ext) {
+            "md"
+        } else if self.native {
+            "adoc"
+        } else if self.odt_source || self.path.as_deref().is_some_and(is_odt) {
+            "odt"
+        } else {
+            "docx"
         }
     }
 
@@ -5325,10 +5362,23 @@ impl Writer {
     /// **原本は触りません。** 落ちたときに失う分を減らすための別の控えです。
     pub(crate) fn write_recover(&mut self, cx: &mut Context<Self>) {
         self.flush_target();
-        let dst = crate::io::backup_path(self.path.as_deref());
-        // The same text a save writes: the file's text in the split view,
-        // else every document of the file
-        let text = self.adoc_text();
+        let ext = self.recover_ext();
+        let dst = crate::io::backup_path(self.path.as_deref(), ext);
+        self.recover_written = Some(dst.clone());
+        // The document as a save gives it to the writer of its format; the writing itself is done
+        // off the UI thread
+        let text = match ext {
+            // The file's text in the split view, else every document of the file
+            "adoc" => self.adoc_text(),
+            "md" => typeset::md::write(&self.doc).0,
+            _ => String::new(),
+        };
+        let doc = matches!(ext, "docx" | "odt").then(|| {
+            let d = self.doc_for_save(None);
+            if d.shapes.is_empty() { d } else { paper::doc_with_shapes(&d) }
+        });
+        let parts = if ext == "docx" { self.original_plain() } else { None };
+        let track = self.track;
         let orig = self.path.clone();
         // Read at each write: a password added or removed while editing changes the
         // next copy
@@ -5336,7 +5386,20 @@ impl Writer {
         let damaged = self.damaged_now().map(|d| ops::Damaged { original: None, ..d.clone() });
         let task = cx.background_executor().spawn(async move {
             // The key derivation (100,000 rounds) runs here, off the UI thread
-            let bytes = Self::recover_bytes(text, pw.as_deref())?;
+            let plain = match &doc {
+                None => text.into_bytes(),
+                Some(d) => {
+                    let mut v = Vec::new();
+                    let at = std::io::Cursor::new(&mut v);
+                    if ext == "odt" {
+                        odt::write_with(d, at, &odt::WriteOptions { record_changes: track }).ok()?;
+                    } else {
+                        ooxml::write_with_report(d, parts.map(std::io::Cursor::new), None, at).ok()?;
+                    }
+                    v
+                }
+            };
+            let bytes = Self::recover_bytes(plain, pw.as_deref())?;
             ops::write_private(&dst, &bytes).ok()?;
             ops::note_recover_damaged(&dst, damaged.as_ref());
             ops::note_recover_origin(&dst, orig.as_deref());
@@ -5346,6 +5409,10 @@ impl Writer {
             let ok = task.await.is_some();
             let _ = this.update(cx, |w: &mut Writer, _| {
                 w.recover_at = std::time::Instant::now();
+                // Saved while the copy was being written
+                if !w.dirty {
+                    w.drop_recover();
+                }
                 if !ok {
                     // **黙って諦めない。** 控えが取れていないことは言う
                     w.status =
@@ -5360,7 +5427,16 @@ impl Writer {
     /// 無事に保存できたら控えは要りません(消し忘れると次の起動で
     /// 「落ちた後です」と嘘を言います)
     pub(crate) fn drop_recover(&mut self) {
-        ops::drop_recover(self.path.as_deref(), "adoc", "未保存の文書");
+        // (a copy of another format is left from an earlier version of the app)
+        if self.path.is_some() {
+            for ext in ops::DOC_COPY_EXTS {
+                ops::remove_recover(&crate::io::backup_path(self.path.as_deref(), ext));
+            }
+        }
+        // The one written before the document had this name
+        if let Some(p) = self.recover_written.take() {
+            ops::remove_recover(&p);
+        }
         // The copy it was recovered from is saved too now
         if let Some(p) = self.recovered_from.take() {
             ops::remove_recover(&p);
@@ -5466,6 +5542,7 @@ impl Writer {
         // pw_commit が後から入れ直す)
         self.encrypt_pw = None;
         self.recovered_from = None;
+        self.recover_written = None;
         match read {
             Ok((doc, rep)) => {
                 self.notes = rep
