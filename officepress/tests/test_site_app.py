@@ -267,7 +267,7 @@ elif shutil.which("ssh-keygen"):
     try:
         key = os.path.join(root, "k1", "id_test")
         k = ops.setup_key(key, secret)
-        check(k["created"] and k["public_key"].startswith("ssh-ed25519 "), k)
+        check(k["created"] and k["public_key"].startswith("ecdsa-sha2-nistp384 "), k)
         os.remove(key + ".pub")
         k2 = ops.setup_key(key, secret)          # the public key is made again from the private one
         check(k2["public_key"] == k["public_key"], "the public key is made again with the passphrase")

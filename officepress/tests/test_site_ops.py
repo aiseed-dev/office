@@ -417,7 +417,7 @@ cli("image", img_site, art_rel, txt, code=1)
 # ---------------------------------------------------------------- 6. first setup: keys
 key = os.path.join(root, "keys", "writer")
 k = site.setup_key(key)
-check(k["created"] and k["public_key"].startswith("ssh-ed25519 ") and k["fingerprint"], k)
+check(k["created"] and k["public_key"].startswith("ecdsa-sha2-nistp384 ") and k["fingerprint"], k)
 if os.name != "nt":     # Windows has no mode bits: ssh-keygen sets an access list there
     check(oct(os.stat(key).st_mode & 0o777) == "0o600", "the private key is private")
 before = read(key + ".pub")
@@ -432,6 +432,24 @@ check(site.parse_remote("site@host:/srv/blog.git").host == "host", "scp-like add
 rr = site.parse_remote("ssh://site@host:2222/srv/blog.git")
 check((rr.host, rr.port, rr.path, rr.user) == ("host", 2222, "/srv/blog.git", "site"), rr)
 check(site.parse_remote("/srv/blog.git").host is None, "plain path")
+# without a path: an Ed25519 key that is there is used, else a new P-384 key gets ssh's own name
+home_was = {n: os.environ.get(n) for n in ("HOME", "USERPROFILE")}
+try:
+    for old in (True, False):
+        h = os.path.join(root, "home-old" if old else "home-new")
+        os.makedirs(os.path.join(h, ".ssh"))
+        os.environ["HOME"] = os.environ["USERPROFILE"] = h
+        if old:
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", os.path.join(h, ".ssh", "id_ed25519")], check=True)
+        kd = site.setup_key()
+        check(kd["created"] is not old and os.path.basename(kd["path"]) == ("id_ed25519" if old else "id_ecdsa")
+              and kd["path"].startswith(os.path.abspath(h)), kd)
+finally:
+    for n, v in home_was.items():
+        if v is None:
+            os.environ.pop(n, None)
+        else:
+            os.environ[n] = v
 pw = os.path.join(root, "keys", "writer2")
 try:
     k3 = site.setup_key(pw, passphrase="correct horse")

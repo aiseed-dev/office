@@ -39,7 +39,10 @@ __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "n
 
 CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
 DEFAULT_BRANCH = "main"
-DEFAULT_KEY = "~/.ssh/id_ed25519"
+# A new key is ECDSA P-384, under the name ssh looks for by itself. An Ed25519 key that is there
+# already is used as it is.
+NEW_KEY = "~/.ssh/id_ecdsa"
+OLD_KEY = "~/.ssh/id_ed25519"
 SLUG_MAX = 40
 
 
@@ -1253,7 +1256,8 @@ def _keygen(args: list, passphrase: str | None = None) -> _R:
 
 def setup_key(key_path: str | None = None, passphrase: str | None = None,
               comment: str | None = None) -> dict:
-    """The writer's ssh key on this PC (ed25519). An existing key is used as it is, so this is
+    """The writer's ssh key on this PC. A new one is ECDSA P-384 in `~/.ssh/id_ecdsa`; without
+    `key_path`, an `id_ed25519` that is there is used. An existing key is used as it is, so this is
     safe to run again. The private key is never read, shown or moved. Returns `path`,
     `public_key_path`, `public_key` (the line for the server's administrator), `fingerprint`
     and `created`.
@@ -1261,13 +1265,15 @@ def setup_key(key_path: str | None = None, passphrase: str | None = None,
     With a passphrase, ssh needs an agent (`ssh-add`) to work without asking: the app uses
     BatchMode. The passphrase is given to `ssh-keygen` through a pipe (see `_keygen`), never as
     an argument."""
-    key = os.path.abspath(os.path.expanduser(key_path or DEFAULT_KEY))
+    if not key_path:
+        key_path = OLD_KEY if os.path.exists(os.path.expanduser(OLD_KEY)) else NEW_KEY
+    key = os.path.abspath(os.path.expanduser(key_path))
     pub = key + ".pub"
     created = False
     if not os.path.exists(key):
         os.makedirs(os.path.dirname(key), mode=0o700, exist_ok=True)
         c = comment or f"officepress@{socket.gethostname()}"
-        r = _keygen(["-q", "-t", "ed25519", "-C", c, "-f", key] + ([] if passphrase else ["-N", ""]),
+        r = _keygen(["-q", "-t", "ecdsa", "-b", "384", "-C", c, "-f", key] + ([] if passphrase else ["-N", ""]),
                     passphrase)
         if not r.ok:
             raise SiteError("ssh-keygen: " + (r.err or r.out).strip())
@@ -1665,7 +1671,7 @@ def main(argv: list | None = None) -> int:
     p = sub.add_parser("hook", help="the git hooks of the server's repository")
     p.add_argument("name", choices=["pre-receive"])
     p = cmd("setup-key", "make the writer's ssh key (or show the one there is)", folder=False)
-    p.add_argument("--key", help=f"the key file (default {DEFAULT_KEY})")
+    p.add_argument("--key", help=f"the key file (default {OLD_KEY} if it is there, else {NEW_KEY})")
     p.add_argument("--server", help="the repository address, for the administrator's steps")
     p.add_argument("--language", default="ja")
     p = cmd("setup-check", "try to log in to the server", folder=False)

@@ -199,7 +199,7 @@ image::../images/history.png[履歴,720]
 書く人は、アプリの最初の準備に沿って進めます。手順は 6 つあり、上から順に行います。どの手順も、やり直しても安全です。
 画面の上に、3 つの欄があります。サーバーのリポジトリーのアドレス(たとえば `site@example.com:/srv/blog.git`)、この PC に写す場所、鍵のパスフレーズ(省略できます)です。
 
-. 自分の鍵を作る。鍵はこの PC の中で作り、秘密の鍵は外に出しません。鍵がもうあるときは、それを使います。パスフレーズを付けると、鍵はそれで守られます。アプリは、パスフレーズをプログラムの引数にせず、パイプで `ssh-keygen` に渡します。アプリはパスフレーズを覚えません。パスフレーズを付けた鍵は、アプリが質問できないので、先に `ssh-agent` に入れておきます(`ssh-add`)
+. 自分の鍵を作る。鍵はこの PC の中で作り、秘密の鍵は外に出しません。新しい鍵の方式は ECDSA の P-384 です。鍵がもうあるときは、それを使います。Ed25519 の鍵も、そのまま使えます。パスフレーズを付けると、鍵はそれで守られます。アプリは、パスフレーズをプログラムの引数にせず、パイプで `ssh-keygen` に渡します。アプリはパスフレーズを覚えません。パスフレーズを付けた鍵は、アプリが質問できないので、先に `ssh-agent` に入れておきます(`ssh-add`)
 . サーバーの管理者に公開鍵を渡す。アプリが、公開鍵と、管理者の手順を出します。「公開鍵をコピー」と「管理者の手順をコピー」は、クリップボードに写します。PC にクリップボードの道具が無いときは、アプリがそう伝えるので、文字を選んで自分でコピーします
 . 接続を確かめる。結果の見方は下の表にあります
 . サーバーにサイトを作る。bare のリポジトリーと作業コピーが無ければ、作ります
@@ -221,7 +221,7 @@ image::../images/setup-key.png[鍵を作ったあとの最初の準備,720]
 ----
 python3 -m officepress add-writer hanako --repo /srv/blog.git \
   --name '山田 花子' --email hanako@example.com \
-  --record --append-to ~/.ssh/authorized_keys --key 'ssh-ed25519 AAAA…'
+  --record --append-to ~/.ssh/authorized_keys --key 'ecdsa-sha2-nistp384 AAAA…'
 ----
 . パスワードでのログインを止めます。`/etc/ssh/sshd_config.d/50-officepress.conf` に `PasswordAuthentication no` と `KbdInteractiveAuthentication no` を書き、`sshd -t` で確かめてから、ssh を再読み込みします。
 . 書く人が増えるときは、2 を繰り返します。1 人に 1 つの鍵にします。秘密の鍵は、誰にも渡しません。
@@ -231,7 +231,7 @@ python3 -m officepress add-writer hanako --repo /srv/blog.git \
 
 [source]
 ----
-restrict,command="python3 -m officepress shell hanako --repo /srv/blog.git" ssh-ed25519 AAAA…
+restrict,command="python3 -m officepress shell hanako --repo /srv/blog.git" ecdsa-sha2-nistp384 AAAA…
 ----
 
 この鍵で ssh を使うと、サーバーは、次のコマンドだけを動かします。それ以外は、メッセージを出して断ります。
