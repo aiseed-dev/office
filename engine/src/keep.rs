@@ -41,6 +41,9 @@ pub struct SourceKeep {
     pub hashes: Vec<u64>,
     /// The file used CRLF line ends: text made by the generator gets them too
     pub crlf: bool,
+    /// The format of the file. The text that was kept is written back only to a file of the same
+    /// format: a document read from Markdown and saved as AsciiDoc is written anew
+    pub from: Option<crate::keep_fine::Dialect>,
     /// The format the units of the segments were cut for
     pub dialect: Option<crate::keep_fine::Dialect>,
 }
@@ -160,7 +163,15 @@ impl SourceKeep {
 
     /// Builds the keep of a document just read. `spans` holds, for each top-level source block,
     /// the model blocks it made and its source text, in order.
-    pub fn new(head: String, head_hash: u64, lead: usize, doc: &Document, spans: Vec<(usize, String, String)>, crlf: bool) -> SourceKeep {
+    pub fn new(
+        head: String,
+        head_hash: u64,
+        lead: usize,
+        doc: &Document,
+        spans: Vec<(usize, String, String)>,
+        crlf: bool,
+        from: crate::keep_fine::Dialect,
+    ) -> SourceKeep {
         let hashes = hashes(&doc.blocks[lead.min(doc.blocks.len())..]);
         let mut segs: Vec<Seg> = Vec::new();
         let mut first = 0;
@@ -180,7 +191,7 @@ impl SourceKeep {
             segs.push(Seg { first, count, text, defs, fine: None });
             first += count;
         }
-        SourceKeep { head, head_hash, lead, segs, hashes, crlf, dialect: None }
+        SourceKeep { head, head_hash, lead, segs, hashes, crlf, from: Some(from), dialect: None }
     }
 
     /// Re-takes the hashes of the blocks: the document was changed on opening (pictures filled in)

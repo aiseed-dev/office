@@ -151,6 +151,21 @@ fn an_unchanged_adoc_is_written_byte_for_byte() {
     }
 }
 
+/// A document saved as the other text format is written in that format: the lines that were kept
+/// from the file it was read from are not in it.
+#[test]
+fn the_kept_lines_are_not_written_into_the_other_format() {
+    let md = "## 見出し\n\n**太字** の文です。\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- 一\n- 二\n";
+    let out = crate::adoc::write(&read(md));
+    assert!(out.contains("=== 見出し") && out.contains("*太字*") && out.contains("|==="), "{out}");
+    assert!(!out.contains("## ") && !out.contains("**太字**") && !out.contains("|---|"), "{out}");
+
+    let d = adoc_kept("= 題\n\n== 見出し\n\n*太字* の文です。\n\n|===\n|a |b\n\n|1 |2\n|===\n");
+    let (out, _) = write(&d);
+    assert!(out.contains("## 見出し") && out.contains("**太字**") && out.contains("| 1 | 2 |"), "{out}");
+    assert!(!out.contains("== ") && !out.contains("|==="), "{out}");
+}
+
 #[test]
 fn an_edited_adoc_paragraph_changes_only_its_lines() {
     let mut d = adoc_kept(ADOC);

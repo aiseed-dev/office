@@ -84,7 +84,7 @@ pub fn read(src: &str) -> Document {
     let head = whole[..whole.len() - src.len()].to_string();
     let hh = head_hash(&doc);
     let crlf = whole.contains("\r\n");
-    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, hh, 0, &doc, spans, crlf)));
+    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, hh, 0, &doc, spans, crlf, crate::keep_fine::Dialect::Md)));
     build_fine(&mut doc);
     doc
 }
@@ -704,7 +704,7 @@ pub fn write(doc: &Document) -> (String, Vec<String>) {
         return write(&crate::md_shape::merged(doc));
     }
     let mut w = Writer { doc, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: doc.blocks.len() };
-    if let Some(k) = doc.keep.clone().filter(|_| doc.footnotes.is_empty()) {
+    if let Some(k) = doc.keep.clone().filter(|k| k.from == Some(crate::keep_fine::Dialect::Md) && doc.footnotes.is_empty()) {
         // Blocks that did not change since the file was read are written as they were
         w.notices();
         let shift = w.has_title() as u8;

@@ -286,7 +286,7 @@ fn write_body(doc: &Document) -> String {
     let head = head_text(doc);
     let title_para = matches!(doc.blocks.first(), Some(Block::Para(p)) if p.style == ParaStyle::Title);
     let geo = crate::layout::section_geometry(doc);
-    if let Some(k) = doc.keep.clone().filter(|k| k.lead_ok(doc)) {
+    if let Some(k) = doc.keep.clone().filter(|k| k.from == Some(crate::keep_fine::Dialect::Adoc) && k.lead_ok(doc)) {
         // Blocks that did not change since the file was read are written as they were
         let lead = k.lead;
         let head_out = if crate::keep::hash_text(&[&head]) == k.head_hash {
@@ -2935,7 +2935,7 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
     }
     // What follows the last chunk (nothing: the chunks cover the text to its end)
     let crlf = raw.contains("\r\n");
-    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, head_hash, lead, doc, spans, crlf)));
+    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, head_hash, lead, doc, spans, crlf, crate::keep_fine::Dialect::Adoc)));
     build_fine(doc);
 }
 
