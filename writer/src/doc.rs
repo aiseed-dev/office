@@ -340,10 +340,14 @@ impl Writer {
             cmt_para: 0,
             cmt_range: None,
             cmt_orig: Vec::new(),
+            cmt_at: 0,
+            cmt_target: Target::Body,
+            cmt_was: None,
             cmt_opened: String::new(),
             wm_edit: false,
             wm_stepped: false,
             hf_stepped: false,
+            hf_typed_to: 0,
             wm_ed: Editor::new(""),
             bm_open: false,
             bm_ed: Editor::new(""),
@@ -1811,6 +1815,8 @@ impl Writer {
         let text = typeset::paras_text(&hf.paragraphs);
         self.find_open = false;
         self.hf_edit = Some(footer);
+        self.hirosa = None;
+        self.pending_fmt = None;
         self.hf_stepped = false;
         self.hf_slot = slot;
         self.hf_ed = Editor::new(&text);
@@ -1818,6 +1824,21 @@ impl Writer {
         self.hf_page = page;
         self.show_hf(self.hf_page, footer);
         self.refresh_hf_boxes();
+        self.hf_status(footer);
+    }
+
+    /// The page that holds the caret of the header shows another part than before (different first
+    /// page or even pages was switched): that part is the one that is edited from now on
+    pub(crate) fn hf_follow_page(&mut self) {
+        let Some(footer) = self.hf_edit else { return };
+        let Some(kind) = self.hf_kinds.get(self.hf_page).copied() else { return };
+        if (kind.key, kind.part) == self.hf_slot {
+            return;
+        }
+        self.hf_slot = (kind.key, kind.part);
+        self.hf_ed = Editor::new(&typeset::paras_text(&self.doc.hf_part_mut(kind.key, kind.part, footer).paragraphs));
+        self.hf_stepped = false;
+        self.pending_fmt = None;
         self.hf_status(footer);
     }
 
@@ -1915,6 +1936,7 @@ impl Writer {
             self.hf_slot = (kind.key, kind.part);
             let text = typeset::paras_text(&self.doc.hf_part_mut(kind.key, kind.part, footer).paragraphs);
             self.hf_ed = Editor::new(&text);
+            self.hf_stepped = false;
         }
         self.hf_page = k;
         self.hf_status(footer);
@@ -2419,6 +2441,9 @@ impl Writer {
         if range.is_empty() {
             return;
         }
+        self.acted = false;
+        self.checkpoint(false);
+        self.acted = false;
         self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let ruby = (!text.is_empty()).then(|| text.clone());
         self.doc.apply_char_format(range, move |f| f.ruby = ruby.clone());
@@ -5361,13 +5386,26 @@ impl Writer {
         self.open_read(p, read, true);
     }
 
-    /// The name Save and Save As propose for a document read from a .doc: the same name with
-    /// `.docx`, in the folder of the .doc
+    /// The folder and the name an export (PDF, HTML) starts with: those of the document with `ext`
+    pub(crate) fn export_proposal(&self, ext: &str, unnamed: &str) -> (Option<PathBuf>, String) {
+        let src = self.path.as_ref().or(self.doc_hint.as_ref());
+        match src.and_then(|p| Some((p.parent()?.to_path_buf(), p.file_stem()?.to_string_lossy().to_string()))) {
+            Some((dir, stem)) => (Some(dir), format!("{stem}.{ext}")),
+            None => (None, unnamed.to_string()),
+        }
+    }
+
+    /// The folder and the name Save As starts with: those of the document that is open. A document
+    /// read from a .doc proposes the same name with `.docx`
     pub(crate) fn save_proposal(&self) -> Option<(PathBuf, String)> {
         if let Some(d) = self.damaged_now() {
             return Some((d.source.parent()?.to_path_buf(), ui::damaged::recovered_name(&d.source, "docx")));
         }
-        let src = self.doc_hint.as_ref().filter(|_| self.path.is_none())?;
+        // The file that is open: its folder and its name
+        if let Some(p) = &self.path {
+            return Some((p.parent()?.to_path_buf(), p.file_name()?.to_string_lossy().to_string()));
+        }
+        let src = self.doc_hint.as_ref()?;
         let stem = src.file_stem()?.to_string_lossy().to_string();
         Some((src.parent()?.to_path_buf(), format!("{stem}.docx")))
     }

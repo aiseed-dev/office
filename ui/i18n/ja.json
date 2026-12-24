@@ -508,7 +508,7 @@
  "replace_all": "すべて置換",
  "close": "閉じる",
  "close_esc": "閉じる (Esc)",
- "comments_paragraph_edit_via": "この段落のコメント(レビュー > コメント で編集)",
+ "comments_paragraph_edit_via": "この段落のコメント(クリックすると編集できます)",
  "cmt_enter_hint": "ここにコメントを入力してください。",
  "watermark_close_empty_remove": "透かし — 空にして閉じると外れる",
  "bookmarks_type_name_add_click": "しおり — 名前を打って追加。押すとそこへ移る",

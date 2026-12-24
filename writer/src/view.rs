@@ -2251,6 +2251,15 @@ impl gpui::Element for InputSink {
                                 return;
                             }
                         }
+                        // The word of the letter under the pointer, also when the pointer is on the
+                        // right half of its last letter
+                        if w.hf_edit.is_none() {
+                            if let Some((at, byte)) = w.text_letter(f32::from(rel.x), f32::from(rel.y)) {
+                                if at == w.target && byte < w.ed.cursor() {
+                                    w.ed.move_to(byte, false);
+                                }
+                            }
+                        }
                         w.select_word();
                         w.drag_select = false;
                     }
@@ -2398,9 +2407,8 @@ impl gpui::Element for InputSink {
                 if w.dlg.is_some() || w.dialog_open() {
                     return;
                 }
-                if !w.ed.has_selection() {
-                    w.click_at(f32::from(rel.x), f32::from(rel.y), false);
-                }
+                let (x, y) = (f32::from(rel.x), f32::from(rel.y));
+                w.right_press(x, y);
                 w.menu_sub = None;
                 w.menu_origin_y = f32::from(bounds.origin.y);
                 w.menu_at = Some((f32::from(rel.x), f32::from(rel.y)));

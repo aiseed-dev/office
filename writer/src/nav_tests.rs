@@ -133,7 +133,7 @@ fn tables_at_the_ends_and_next_to_each_other(cx: &mut gpui::TestAppContext) {
         this.nav_doc_edge(false, false);
         assert_eq!(at(this), "0/0,0:0");
         assert_eq!(walk(this, false, 1), ["0/0,0:0"]);
-        assert_eq!(walk(this, true, 4), ["0/1,0:0", "1/0,0:0", "1/1,0:0", "1/1,0:0"]);
+        assert_eq!(walk(this, true, 3), ["0/1,0:0", "1/0,0:0", "1/1,0:0"]);
         this.nav_doc_edge(true, false);
         assert_eq!(at(this), "1/1,1:2");
         this.nav_doc_edge(false, false);

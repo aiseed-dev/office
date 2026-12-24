@@ -5658,7 +5658,7 @@ mod tebiki_ni_awaseta_tests {
             if let Some(typeset::Block::Para(p)) = this.doc.blocks.first_mut() {
                 p.comments[0].date = Some("2020-01-02T03:04:00".into());
             }
-            this.run_cmd("co-addcomment", cx);
+            this.cmt_open(0, Some(0));
             this.cmt_ed = Editor::new("直した");
             this.on_edited();
             this.cmt_add();
@@ -7784,7 +7784,8 @@ mod review_tests {
                 let (d, n) = this.save_proposal().unwrap();
                 this.save_to(d.join(n));
                 assert_eq!(this.path.as_deref(), Some(dir.join(format!("{stem}.docx")).as_path()), "{}", this.status);
-                assert!(this.save_proposal().is_none());
+                assert_eq!(this.save_proposal(), Some((dir.clone(), format!("{stem}.docx"))));
+                assert_eq!(this.export_proposal("pdf", "x"), (Some(dir.clone()), format!("{stem}.pdf")));
                 assert_eq!(this.shown_path(), Some(dir.join(format!("{stem}.docx")).as_path()));
             });
             assert_eq!(std::fs::read(&p).unwrap(), before, "{stem}: the doc was written over");

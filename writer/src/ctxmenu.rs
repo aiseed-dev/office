@@ -109,7 +109,7 @@ impl Writer {
                 return MenuKind::Header(footer);
             }
         }
-        if self.cursor_table().is_some() {
+        if self.hf_edit.is_none() && self.cursor_table().is_some() {
             MenuKind::Table
         } else {
             MenuKind::Text
@@ -118,13 +118,13 @@ impl Writer {
 
     /// The first group of every menu: Cut, Copy, Paste, Print
     fn menu_clip(&self) -> Vec<Mi> {
-        let has_sel = self.ed.has_selection();
+        let has_sel = self.hirosa.is_some() || self.editor_ref().has_selection();
         vec![
             Mi::new("cut", ui::t!("cut")).icon("cut").on(has_sel),
             Mi::new("copy", ui::t!("copy")).icon("copy").on(has_sel),
             Mi::new("paste", ui::t!("paste")).icon("paste"),
             // Euro-Office's menu has "Print selection" here; it is for the selected paragraphs
-            Mi::new("f-print-sel", ui::t!("rp_print_selection")).icon("print").on(has_sel && !self.native && self.code.is_none()),
+            Mi::new("f-print-sel", ui::t!("rp_print_selection")).icon("print").on(self.ed.has_selection() && self.hf_edit.is_none() && !self.native && self.code.is_none()),
         ]
     }
 

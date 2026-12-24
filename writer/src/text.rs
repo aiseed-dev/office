@@ -14,10 +14,11 @@ impl Writer {
 
     /// Selects the word under the cursor (double click).
     pub(crate) fn select_word(&mut self) {
-        let t = self.ed.text().to_string();
-        if let Some((sb, eb)) = word_span(&t, self.ed.cursor()) {
-            self.ed.move_to(sb, false);
-            self.ed.move_to(eb, true);
+        let ed = if self.hf_edit.is_some() { &mut self.hf_ed } else { &mut self.ed };
+        let t = ed.text().to_string();
+        if let Some((sb, eb)) = word_span(&t, ed.cursor()) {
+            ed.move_to(sb, false);
+            ed.move_to(eb, true);
         }
     }
 
@@ -289,7 +290,13 @@ impl Writer {
         self.proof = r.findings;
     }
 
-    /// 編集中のセルの段落へ書式を掛ける(セルは短いので丸ごと掛ける)。
+    /// Closes the panel with the findings of the proofreading
+    pub(crate) fn proof_close(&mut self) {
+        self.proof.clear();
+        self.proof_msg = "".into();
+    }
+
+    /// Formats the paragraphs the selection touches in the cell that is edited
     pub(crate) fn each_cell_para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
         if self.refuse_external_table() {
             return;
@@ -395,6 +402,10 @@ impl Writer {
                 ui::t!("protected_read_only_protection").into();
             return;
         }
+        if self.hf_edit.is_some() {
+            self.hf_para(f);
+            return;
+        }
         if over.is_none() && self.para_hirosa(&f) {
             return;
         }
@@ -410,32 +421,133 @@ impl Writer {
         self.relayout_keep();
     }
 
-    /// **空の項目で Enter を押したら、その段落の印を外して普通の段落にします**
-    /// (Word と同じ。2026-09-11 発注者「OOXML に合わせること」)。段落は増やしません。
-    /// 前は空の項目がもう1つ増え、次の Enter で2つとも消えていました。
-    /// 処理したら true を返します。false なら呼んだ側が普通に改行を入れます
+    /// The paragraph the caret (or the start of the selection) is in, in the body or in a cell: its
+    /// number in that text, the byte it starts at, and the paragraph
+    pub(crate) fn para_at_caret(&self) -> Option<(usize, usize, &typeset::Paragraph)> {
+        let at = self.ed.selection().start;
+        let mut from = 0usize;
+        for (i, p) in self.note_paragraphs(self.target).enumerate() {
+            let end = from + p.text_len();
+            if at <= end {
+                return Some((i, from, p));
+            }
+            from = end + 1;
+        }
+        None
+    }
+
+    /// Enter on an empty item of a list, as Euro-Office and Word do it: an item below the first
+    /// level goes up one level, one of the first level becomes a plain paragraph. No paragraph is
+    /// added. True when it was done; otherwise the caller puts the line break in
     pub(crate) fn enter_on_empty_list_item(&mut self) -> bool {
-        if self.target != Target::Body || !self.keys_go_to_body() || self.ed.has_selection() {
+        if !self.keys_go_to_body() || self.hf_edit.is_some() || self.ed.has_selection() || self.hirosa.is_some() {
             return false;
         }
-        let (pi, b0) = self.cursor_para();
-        let text = self.ed.text();
-        let line = text[b0..].split('\n').next().unwrap_or("");
-        if !line.trim().is_empty() {
+        self.flush_target();
+        let lists = self.style_lists();
+        let Some((_, _, p)) = self.para_at_caret() else { return false };
+        if p.runs.iter().any(|r| !r.text.trim().is_empty()) || crate::fmtscope::eff_list(p, &lists) == ListKind::None {
             return false;
         }
-        if self.doc.paragraphs().nth(pi).is_none_or(|p| p.list == ListKind::None) {
-            return false;
-        }
-        self.para(|p| {
-            p.list = ListKind::None;
-            p.list_text = None;
-            p.list_id = None;
-            p.indent = 0;
-            p.left_twips = 0;
-            p.first_line_twips = 0;
-            p.first_line_chars = None;
+        let list_par = self.list_paragraph_id();
+        self.para(move |p| {
+            if p.indent > 0 {
+                p.indent -= 1;
+                if p.left_twips != 0 {
+                    p.left_twips = (p.left_twips - 720).max(0);
+                }
+                return;
+            }
+            let from_style = p.style_id.as_ref().is_some_and(|i| lists.contains_key(i));
+            Self::take_list_off(p, from_style, list_par.as_deref());
         });
+        true
+    }
+
+    /// A space typed after `*`, `-`, `>`, `1.` or `1)` at the start of a paragraph makes the
+    /// paragraph an item of a list, as in Euro-Office (`private_GetSuitableNumPr`). A number goes
+    /// on with the list of the paragraph before when it is one of the next two of it. It is a step of
+    /// Undo of its own, so Undo gives the typed letters back
+    pub(crate) fn list_as_typed(&mut self) -> bool {
+        let Some(s) = self.ed.last_splice() else { return false };
+        if self.track || s.start != s.end || s.len != 1 || self.ed.cursor() != s.start + 1 || self.ed.text().as_bytes().get(s.start) != Some(&b' ') {
+            return false;
+        }
+        let Some((i, from, p)) = self.para_at_caret() else { return false };
+        let lists = self.style_lists();
+        if s.start <= from || s.start > from + 4 || p.style != typeset::ParaStyle::Body || crate::fmtscope::eff_list(p, &lists) != ListKind::None {
+            return false;
+        }
+        let typed = self.ed.text()[from..s.start].to_string();
+        let before = i.checked_sub(1).and_then(|k| self.note_paragraphs(self.target).nth(k)).cloned();
+        // AsciiDoc and Markdown keep one kind of bullet, and `>` is a quotation there
+        let plain = self.native || self.new_md || self.code.is_some();
+        let bullet = match typed.as_str() {
+            "-" if plain => Some("\u{2022}"),
+            ">" if plain => None,
+            "*" => Some("\u{2022}"),
+            "-" => Some("\u{2013}"),
+            ">" => Some("\u{25b6}"),
+            _ => None,
+        };
+        let number = typed.strip_suffix(['.', ')']).and_then(|n| n.parse::<usize>().ok()).filter(|_| typed.as_bytes()[0].is_ascii_digit());
+        let shape = if typed.ends_with(')') { "%1)" } else { "%1." };
+        let mark = match (bullet, number) {
+            (Some(b), _) => typeset::presets_of(typeset::PresetKind::Bullet).find(|q| q.levels[0].text == b),
+            (_, Some(_)) => typeset::presets_of(typeset::PresetKind::Number).find(|q| q.levels[0].fmt == typeset::ListNumFmt::Decimal && q.levels[0].text == shape),
+            _ => None,
+        };
+        let Some(mark) = mark else { return false };
+        // The item before is of a list with this mark: the paragraph goes on with that list
+        let joined = before.filter(|q| match q.list {
+            ListKind::Bullet => bullet.is_some() && q.list_text.as_deref() == bullet,
+            ListKind::Number => number.is_some() && q.list_text.as_deref().unwrap_or("%1.") == shape && q.list_fmt.is_none_or(|f| f == typeset::ListNumFmt::Decimal),
+            ListKind::None => false,
+        });
+        if let Some(n) = number {
+            let last = joined.as_ref().map(|q| {
+                let mut k = 0;
+                let all: Vec<_> = self.note_paragraphs(self.target).take(i).collect();
+                for r in all.iter().rev() {
+                    if r.list == ListKind::None || r.indent < q.indent {
+                        break;
+                    }
+                    k += (r.list == ListKind::Number && r.indent == q.indent) as usize;
+                }
+                k
+            });
+            let fits = match (last, self.note_paragraphs(self.target).nth(i.wrapping_sub(1)).map(|q| q.list)) {
+                (Some(k), _) => n > k && n <= k + 2,
+                // Beside a list of another kind Euro-Office leaves the letters
+                (None, Some(ListKind::Number | ListKind::Bullet)) => false,
+                _ => n == 1,
+            };
+            if !fits {
+                return false;
+            }
+        }
+        let list_par = self.list_paragraph_id();
+        self.key_checkpoint(false);
+        self.ed.move_to(from, false);
+        self.ed.move_to(s.start + 1, true);
+        self.ed.insert("");
+        self.flush_target();
+        self.acted = true; // the step was taken above
+        self.para(move |p| {
+            if let Some(q) = &joined {
+                (p.list, p.indent, p.list_id, p.list_level) = (q.list, q.indent, q.list_id, q.list_level.clone());
+                (p.list_text, p.list_fmt, p.list_font) = (q.list_text.clone(), q.list_fmt, q.list_font.clone());
+                (p.left_twips, p.first_line_twips, p.ind_itta) = (q.left_twips, q.first_line_twips, q.ind_itta);
+                p.style_id = q.style_id.clone();
+                return;
+            }
+            crate::listgallery::clear_list_mark(p);
+            crate::listgallery::set_preset_mark(p, mark);
+            if p.style_id.is_none() {
+                p.style_id = list_par.clone();
+            }
+        });
+        self.acted = false;
         true
     }
 
@@ -693,11 +805,13 @@ impl Writer {
     /// the CSS is replaced.
     pub(crate) fn save_html(&mut self, cx: &mut Context<Self>) {
         self.flush_target();
-        let ask = cx.background_executor().spawn(async {
-            rfd::FileDialog::new()
-                .add_filter("HTML", &["html"])
-                .set_file_name(ui::t!("document_html"))
-                .save_file()
+        let (dir, name) = self.export_proposal("html", ui::t!("document_html"));
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new().add_filter("HTML", &["html"]).set_file_name(name);
+            if let Some(dir) = dir {
+                d = d.set_directory(dir);
+            }
+            d.save_file()
         });
         cx.spawn(async move |this, cx| {
             let r = ask.await;
@@ -774,11 +888,13 @@ impl Writer {
             self.relayout_keep();
             self.multipage = keep;
         }
-        let ask = cx.background_executor().spawn(async {
-            rfd::FileDialog::new()
-                .add_filter("PDF", &["pdf"])
-                .set_file_name(ui::t!("document_pdf"))
-                .save_file()
+        let (dir, name) = self.export_proposal("pdf", ui::t!("document_pdf"));
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(name);
+            if let Some(dir) = dir {
+                d = d.set_directory(dir);
+            }
+            d.save_file()
         });
         cx.spawn(async move |this, cx| {
             let r = ask.await;
@@ -1072,6 +1188,10 @@ impl Writer {
     pub(crate) fn set_align(&mut self, a: Align) {
         if self.shape_text.is_some() {
             self.shape_set_align(a);
+            return;
+        }
+        if self.hf_edit.is_some() {
+            self.para(|p| p.align = a);
             return;
         }
         self.checkpoint(false); // 揃え

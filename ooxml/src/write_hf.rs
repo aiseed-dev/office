@@ -138,6 +138,16 @@ fn with_refs(sect: &str, refs: &str) -> String {
     format!("<w:sectPr>{refs}</w:sectPr>")
 }
 
+/// The section properties without `w:titlePg`
+fn without_title_pg(sect: &str) -> String {
+    let Some(i) = sect.find("<w:titlePg") else { return sect.to_string() };
+    let mut end = sect[i..].find('>').map_or(sect.len(), |e| i + e + 1);
+    if !sect[i..end].ends_with("/>") {
+        end = sect[end..].find("</w:titlePg>").map_or(end, |e| end + e + "</w:titlePg>".len());
+    }
+    format!("{}{}", &sect[..i], &sect[end..])
+}
+
 /// `<w:titlePg/>` put in a `w:sectPr` that lacks it, before the elements that follow it in
 /// CT_SectPr (`w:textDirection`, `w:bidi`, `w:rtlGutter`, `w:docGrid`, `w:printerSettings`)
 fn with_title_pg(sect: &str) -> String {
@@ -192,7 +202,14 @@ pub(super) fn plan(
         even_footer: doc.even_footer.clone(),
         page_start: doc.page_start,
     };
-    if !(any_gen || last_gen || doc.sect_hf.values().any(|s| any_new(s, false)) || any_new(&last_view, true)) {
+    // The switch of the first page differs from what the kept properties say
+    let turned = |raw: &str, on: bool| !raw.is_empty() && raw.contains("<w:titlePg") != on;
+    let any_turned = turned(doc.sect_raw.as_deref().unwrap_or(""), doc.title_pg)
+        || breaks.iter().any(|&j| match (&doc.blocks[j], doc.sect_hf.get(&j)) {
+            (Block::Para(p), Some(s)) => p.sect.as_ref().is_some_and(|b| turned(&b.raw, s.title_pg)),
+            _ => false,
+        });
+    if !(any_turned || any_gen || last_gen || doc.sect_hf.values().any(|s| any_new(s, false)) || any_new(&last_view, true)) {
         return None;
     }
     let global_eo = needs_even_odd(doc);
@@ -278,7 +295,8 @@ pub(super) fn plan(
         let fallback = SectionHf::default();
         let s = doc.sect_hf.get(&j);
         let (refs, first_new) = section(&mut parts, s.unwrap_or(&fallback), &sb.raw, gen && s.is_some(), false);
-        if !gen && refs.is_empty() {
+        let off = s.is_some_and(|s| turned(&sb.raw, s.title_pg));
+        if !gen && refs.is_empty() && !off {
             continue;
         }
         let base_raw = if gen {
@@ -287,8 +305,10 @@ pub(super) fn plan(
             sb.raw.clone()
         };
         let mut raw = with_refs(&base_raw, &refs);
-        if first_new {
+        if first_new || (off && s.is_some_and(|s| s.title_pg)) {
             raw = with_title_pg(&raw);
+        } else if off {
+            raw = without_title_pg(&raw);
         }
         if let Block::Para(q) = &mut out.blocks[j] {
             if let Some(b) = q.sect.as_mut() {
@@ -298,15 +318,18 @@ pub(super) fn plan(
     }
     let cur = doc.sect_raw.clone().unwrap_or_default();
     let (refs, first_new) = section(&mut parts, &last_view, &cur, last_gen, true);
-    if last_gen || !refs.is_empty() {
+    let off = turned(&cur, doc.title_pg);
+    if last_gen || off || !refs.is_empty() {
         let base_raw = if last_gen {
             sect_xml_full(&doc.page.unwrap_or_default(), doc.title_pg, doc.page_start)
         } else {
             cur
         };
         let mut raw = with_refs(&base_raw, &refs);
-        if first_new {
+        if first_new || (off && doc.title_pg) {
             raw = with_title_pg(&raw);
+        } else if off {
+            raw = without_title_pg(&raw);
         }
         out.sect_raw = Some(raw);
     }

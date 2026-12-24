@@ -508,7 +508,7 @@
  "replace_all": "Replace all",
  "close": "Close",
  "close_esc": "Close (Esc)",
- "comments_paragraph_edit_via": "Comments on this paragraph (edit via Review > Comment)",
+ "comments_paragraph_edit_via": "Comments on this paragraph (press one to edit it)",
  "cmt_enter_hint": "Enter your comment here",
  "watermark_close_empty_remove": "Watermark — close empty to remove",
  "bookmarks_type_name_add_click": "Bookmarks — type a name and Add; click one to jump",

@@ -510,7 +510,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("replace_all", "Reemplazar todo"),
     ("close", "Cerrar"),
     ("close_esc", "Cerrar (Esc)"),
-    ("comments_paragraph_edit_via", "Comentarios de este párrafo (edite en Revisar > Comentario)"),
+    ("comments_paragraph_edit_via", "Comentarios de este párrafo (pulse uno para editarlo)"),
     ("cmt_enter_hint", "Introduzca su comentario aquí"),
     ("watermark_close_empty_remove", "Marca de agua — ciérrela vacía para quitarla"),
     ("bookmarks_type_name_add_click", "Marcadores — escriba un nombre y Agregar; haga clic en uno para ir allí"),

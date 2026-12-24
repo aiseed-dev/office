@@ -198,17 +198,17 @@ impl Writer {
 
         // コメントのパネルと、カーソルの段落のコメントの一覧
         let cmt_panel = if !self.cmt_edit {
-            // パネルが閉じていても、カーソルの段落にコメントがあれば見せる
+            // The comments of the paragraph the caret is in; a press on one edits it
             let cur = self.ed.cursor();
             let mut at = 0usize;
-            let mut found: Option<Vec<(String, String, String)>> = None;
-            if self.show_comments && self.target == Target::Body {
-                for p in self.doc.paragraphs() {
-                    let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+            let mut found: Option<(usize, Vec<(String, String, String)>)> = None;
+            if self.show_comments {
+                for (pi, p) in self.note_paragraphs(self.target).enumerate() {
+                    let len = p.text_len();
                     if at <= cur && cur <= at + len && !p.comments.is_empty() {
-                        found = Some(p.comments.iter()
+                        found = Some((pi, p.comments.iter()
                             .map(|c| (c.author.clone(), c.text.clone(), ui::comment_date(c.date.as_deref().unwrap_or(""))))
-                            .collect());
+                            .collect()));
                         break;
                     }
                     at += len + 1;
@@ -216,14 +216,14 @@ impl Writer {
             }
             // The colours of the chrome, so that the card is dark in the dark theme
             let c = self.rp_look(dk).c;
-            found.map(|cs| {
+            found.map(|(pi, cs)| {
                 let mut d = div().absolute().occlude().left(px(us * 16.0)).bottom(px(us * 16.0)).w(px(us * 300.0))
                     .p_3().rounded_md().bg(c.pane)
                     .border_1().border_color(c.border).shadow_md()
                     .child(div().text_size(px(us * 11.5)).font_weight(gpui::FontWeight::BOLD)
                         .text_color(c.text)
                         .child(ui::t!("comments_paragraph_edit_via")));
-                for (author, text, date) in cs {
+                for (k, (author, text, date)) in cs.into_iter().enumerate() {
                     // The name and the date, or only the date when there is no name
                     let who = match (author.is_empty(), date.is_empty()) {
                         (false, false) => format!("{author} \u{b7} {date}: "),
@@ -231,8 +231,15 @@ impl Writer {
                         (true, false) => format!("{date}: "),
                         (true, true) => String::new(),
                     };
-                    d = d.child(div().mt_1p5().text_size(px(us * 11.5)).text_color(c.text2)
-                        .child(SharedString::from(format!("{who}{text}"))));
+                    d = d.child(div().id(("cmt-item", k)).mt_1p5().px_1().rounded_sm().text_size(px(us * 11.5)).text_color(c.text2)
+                        .cursor_pointer().hover(move |s| s.bg(c.hover))
+                        .child(SharedString::from(format!("{who}{text}")))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !this.view_only {
+                                this.cmt_open(pi, Some(k));
+                            }
+                            cx.notify()
+                        })));
                 }
                 d
             })
@@ -261,8 +268,7 @@ impl Writer {
             // (Euro-Office's card). A new comment shows the time the card was opened. An unset
             // name is shown as "Anonymous", as the File page shows it; the comment is stored
             // with no author then
-            let date = self.doc.paragraphs().nth(self.cmt_para)
-                .and_then(|p| p.comments.first())
+            let date = self.cmt_orig.get(self.cmt_at)
                 .and_then(|c| c.date.clone())
                 .unwrap_or_else(|| self.cmt_opened.clone());
             let date = ui::comment_date(&date);
@@ -1445,7 +1451,14 @@ impl Writer {
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .child(div().text_size(px(us * 11.5)).font_weight(gpui::FontWeight::BOLD)
                        .text_color(crate::dk::lc(0x165E83))
-                       .child(SharedString::from(ui::tf!("proofread", self.proof_msg))));
+                       .child(SharedString::from(ui::tf!("proofread", self.proof_msg))))
+                .child(div().id("proof-close").absolute().top(px(us * 8.0)).right(px(us * 8.0)).w(px(us * 20.0)).h(px(us * 20.0))
+                    .flex().items_center().justify_center().rounded_sm().text_size(px(us * 12.0)).cursor_pointer()
+                    .text_color(crate::dk::lc(0x66707A)).hover(|s| s.bg(crate::dk::lc(0xEAF2F7))).child("✕")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.proof_close();
+                        cx.notify()
+                    })));
             for n in &self.proof {
                 let tool = match n.source {
                     ui::check::Source::Dictionary => ui::t!("dictionary"),

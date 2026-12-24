@@ -508,7 +508,7 @@
  "replace_all": "모두 바꾸기",
  "close": "닫기",
  "close_esc": "닫기(Esc)",
- "comments_paragraph_edit_via": "이 단락의 메모(검토 > 메모에서 편집)",
+ "comments_paragraph_edit_via": "이 단락의 메모(클릭하면 편집)",
  "cmt_enter_hint": "여기에 의견을 입력하십시오",
  "watermark_close_empty_remove": "워터마크 — 비운 채 닫으면 제거됩니다",
  "bookmarks_type_name_add_click": "책갈피 — 이름을 입력하고 추가. 누르면 그곳으로 이동",

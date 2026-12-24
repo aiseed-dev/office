@@ -1111,12 +1111,7 @@ impl Writer {
                     } else {
                         (typeset::PAGES_MARK, ui::t!("page_count"))
                     };
-                    // `checkpoint` does nothing while a panel is open, so the step is kept here:
-                    // the mark can then be undone after the panel is closed
-                    let before = Snapshot::of(self);
-                    self.rec_flush();
-                    self.undo_stack.push(before);
-                    self.redo_stack.clear();
+                    self.checkpoint(false);
                     self.hf_ed.insert(&mark.to_string());
                     self.on_edited();
                     self.status =
@@ -1356,29 +1351,21 @@ impl Writer {
                     self.cmt_edit = false;
                     return;
                 }
-                self.switch_target(Target::Body);
-                let (pi, b0) = self.cursor_para();
-                self.cmt_para = pi;
-                // A comment asked for with a selection inside the paragraph is on that text
+                self.flush_target();
+                // A comment asked for with a selection inside the paragraph is on that text. It is
+                // always a new comment (Euro-Office); one that is there is edited from its card
                 let sel = self.ed.selection();
-                let plen = self.doc.paragraphs().nth(pi).map_or(0, |p| p.text_len());
+                let (mut pi, mut b0, mut plen, mut at) = (0, 0, 0, 0);
+                for (i, p) in self.note_paragraphs(self.target).enumerate() {
+                    if at > sel.start {
+                        break;
+                    }
+                    (pi, b0, plen) = (i, at, p.text_len());
+                    at += plen + 1;
+                }
                 self.cmt_range = (sel.start < sel.end && sel.start >= b0 && sel.end <= b0 + plen && !(sel.start == b0 && sel.end == b0 + plen))
                     .then(|| (sel.start - b0, sel.end - b0));
-                let text = self
-                    .doc
-                    .paragraphs()
-                    .nth(pi)
-                    .and_then(|p| p.comments.first())
-                    .map(|c| c.text.clone())
-                    .unwrap_or_default();
-                self.cmt_ed = Editor::new(&text);
-                self.cmt_orig = self.doc.paragraphs().nth(pi).map(|p| p.comments.clone()).unwrap_or_default();
-                self.cmt_opened = book::tz::local_now().1;
-                self.find_open = false;
-                self.hf_edit = None;
-                self.cmt_edit = true;
-                self.status =
-                    ui::t!("editing_comment_attaches_paragraph").into();
+                self.cmt_open(pi, None);
             }
             // 文書の保護。種類(readOnly / comments / trackedChanges / forms)を
             // 一覧から選ぶ。docx の documentProtection と往復する。

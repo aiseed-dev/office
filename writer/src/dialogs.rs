@@ -50,17 +50,35 @@ pub(crate) struct Dlg {
     pub tab_sel: Option<usize>,
     /// The list or panel button a colour window was opened from
     pub colour_target: Option<&'static str>,
+    /// The letters the hyperlink dialog works on
+    pub span: Option<std::ops::Range<usize>>,
+    /// The values as the dialog showed them when it opened: OK writes only what was changed
+    pub was: Option<Box<Dlg>>,
 }
 
 impl Dlg {
     pub(crate) fn new(kind: DlgKind) -> Self {
-        Dlg { kind, tab: 0, n: HashMap::new(), s: HashMap::new(), col: HashMap::new(), tabs: Vec::new(), tab_sel: None, colour_target: None }
+        Dlg { kind, tab: 0, n: HashMap::new(), s: HashMap::new(), col: HashMap::new(), tabs: Vec::new(), tab_sel: None, colour_target: None, span: None, was: None }
     }
 
     pub(crate) fn for_colour(target: &'static str) -> Self {
         let mut d = Dlg::new(DlgKind::Colour);
         d.colour_target = Some(target);
         d
+    }
+
+    /// Whether a value is another one than the dialog showed when it opened
+    pub(crate) fn changed(&self, id: &str) -> bool {
+        self.was.as_ref().is_none_or(|w| {
+            let (a, b) = (self.n.get(id), w.n.get(id));
+            a.zip(b).map_or(a != b, |(a, b)| (a - b).abs() > 1e-4) || self.s.get(id) != w.s.get(id) || self.col.get(id) != w.col.get(id)
+        })
+    }
+
+    /// Keeps the values the dialog opens with, for [`Self::changed`]
+    fn opened(mut self) -> Self {
+        self.was = Some(Box::new(self.clone()));
+        self
     }
 }
 
@@ -365,15 +383,16 @@ impl Writer {
         self.rp_combo = None;
         self.menu_at = None;
         self.dlg_pos = None;
-        self.dlg = Some(d);
+        self.dlg = Some(d.opened());
     }
 
     /// The hyperlink dialog: the link of the selection, or a new one
     pub(crate) fn dlg_open_link(&mut self) {
         let mut d = Dlg::new(DlgKind::Hyperlink);
-        let f = self.doc.char_format_at(self.ed.selection());
-        let sel = self.ed.selection();
-        let shown = if sel.start < sel.end { self.ed.text()[sel.clone()].to_string() } else { String::new() };
+        // The caret or the selection in a link: the whole link is what is edited (Euro-Office)
+        let (sel, f) = self.link_range_here().unwrap_or_else(|| (self.scope_ed().selection(), Default::default()));
+        let shown = self.scope_ed().text().get(sel.clone()).unwrap_or("").to_string();
+        d.span = Some(sel);
         d.s.insert("s-url", f.link.clone().unwrap_or_default());
         d.s.insert("s-disp", shown);
         d.s.insert("s-tip", f.link_attrs.as_ref().and_then(|a| a.tooltip.clone()).unwrap_or_default());
@@ -414,7 +433,7 @@ impl Writer {
         self.rp_combo = None;
         self.menu_at = None;
         self.dlg_pos = None;
-        self.dlg = Some(d);
+        self.dlg = Some(d.opened());
     }
 
     /// The advanced settings of the picked picture or shape: its size
@@ -429,7 +448,7 @@ impl Writer {
         self.rp_combo = None;
         self.menu_at = None;
         self.dlg_pos = None;
-        self.dlg = Some(d);
+        self.dlg = Some(d.opened());
     }
 
     /// The page setup of the section the caret is in
@@ -596,61 +615,117 @@ impl Writer {
                 leader: LEADERS.get(*lead as usize).copied().flatten(),
             })
             .collect();
+        let was_tabs = d.was.as_ref().map(|w| w.tabs.clone());
+        let ch = |ids: &[&str]| ids.iter().any(|id| d.changed(id));
+        let (c_align, c_il, c_ir) = (ch(&["d-align"]), ch(&["d-il"]), ch(&["d-ir"]));
+        let (c_first, c_sb, c_sa, c_line) = (ch(&["d-sp", "d-isp"]), ch(&["d-sb"]), ch(&["d-sa"]), ch(&["d-lt", "d-ls"]));
+        let (c_same, c_dir, c_pbb, c_widow) = (ch(&["d-same"]), ch(&["d-dir"]), ch(&["d-pbb"]), ch(&["d-widow"]));
+        let (c_next, c_lines, c_fill) = (ch(&["d-keepnext"]), ch(&["d-keeplines"]), ch(&["d-fill"]));
+        // The width of a line that is not there is not a change of the paragraph
+        let c_border = ch(&["d-bt", "d-bb", "d-bl", "d-br"]) || (ch(&["d-bw"]) && (sides.0 || sides.1 || sides.2 || sides.3));
+        let c_tabs = was_tabs.is_none_or(|w| w != d.tabs);
+        let (c_strike, c_pos, c_caps, c_cs) = (ch(&["d-strike"]), ch(&["d-sup", "d-sub"]), ch(&["d-caps"]), ch(&["d-cs"]));
+        // OK with nothing changed is not a change of the document
+        if ![c_align, c_il, c_ir, c_first, c_sb, c_sa, c_line, c_same, c_dir, c_pbb, c_widow, c_next, c_lines, c_fill, c_border, c_tabs, c_strike, c_pos, c_caps, c_cs].contains(&true) {
+            return;
+        }
         self.para(move |p| {
-            p.align = align;
-            p.align_itta = true;
-            p.left_twips = il;
-            p.right_twips = ir;
-            p.ind_itta = true;
-            if p.list == ListKind::None {
-                p.indent = 0;
+            if c_align {
+                p.align = align;
+                p.align_itta = true;
             }
-            p.first_line_chars = None;
-            p.first_line_twips = match sp {
-                1 => isp,
-                2 => -isp,
-                _ => 0,
-            };
-            p.space_before_pt = sb;
-            p.space_after_pt = sa;
-            p.before_itta = true;
-            p.after_itta = true;
-            p.auto_before = Some(false);
-            p.auto_after = Some(false);
-            if lt == 0 {
-                p.line_pt = None;
-                p.line_spacing = ls.max(0.1);
-                p.line_itta = true;
-            } else {
-                p.line_pt = Some(((ls * CM_PT).max(1.0), lt == 2));
+            if c_il {
+                p.left_twips = il;
+                p.ind_itta = true;
+                if p.list == ListKind::None {
+                    p.indent = 0;
+                }
             }
-            p.contextual_spacing = Some(same);
-            p.flags.bidi = Some(rtl);
-            p.page_break_before = pbb;
-            p.widow_control = Some(widow);
-            p.keep_next = Some(keepnext);
-            p.keep_lines = Some(keeplines);
-            let any = sides.0 || sides.1 || sides.2 || sides.3;
-            p.border = typeset::ParaBorder {
-                top: sides.0,
-                bottom: sides.1,
-                left: sides.2,
-                right: sides.3,
-                w_pt: if bw > 0.0 { bw } else { 0.5 },
-                pens: Default::default(),
-                ..if any { p.border } else { Default::default() }
-            };
-            p.boxed = sides.0 && sides.1 && sides.2 && sides.3;
-            p.border_itta = true;
-            p.shade = fill.map(|v| format!("{v:06X}"));
-            p.tab_stops = tabs.clone();
-            p.tabs_itta = true;
+            if c_ir {
+                p.right_twips = ir;
+                p.ind_itta = true;
+            }
+            if c_first {
+                p.first_line_chars = None;
+                p.first_line_twips = match sp {
+                    1 => isp,
+                    2 => -isp,
+                    _ => 0,
+                };
+                p.ind_itta = true;
+            }
+            if c_sb {
+                p.space_before_pt = sb;
+                p.before_itta = true;
+                p.auto_before = Some(false);
+            }
+            if c_sa {
+                p.space_after_pt = sa;
+                p.after_itta = true;
+                p.auto_after = Some(false);
+            }
+            if c_line {
+                if lt == 0 {
+                    p.line_pt = None;
+                    p.line_spacing = ls.max(0.1);
+                    p.line_itta = true;
+                } else {
+                    p.line_pt = Some(((ls * CM_PT).max(1.0), lt == 2));
+                }
+            }
+            if c_same {
+                p.contextual_spacing = Some(same);
+            }
+            if c_dir {
+                p.flags.bidi = Some(rtl);
+            }
+            if c_pbb {
+                p.page_break_before = pbb;
+            }
+            if c_widow {
+                p.widow_control = Some(widow);
+            }
+            if c_next {
+                p.keep_next = Some(keepnext);
+            }
+            if c_lines {
+                p.keep_lines = Some(keeplines);
+            }
+            if c_border {
+                let any = sides.0 || sides.1 || sides.2 || sides.3;
+                p.border = typeset::ParaBorder {
+                    top: sides.0,
+                    bottom: sides.1,
+                    left: sides.2,
+                    right: sides.3,
+                    w_pt: if bw > 0.0 { bw } else { 0.5 },
+                    pens: Default::default(),
+                    ..if any { p.border } else { Default::default() }
+                };
+                p.boxed = sides.0 && sides.1 && sides.2 && sides.3;
+                p.border_itta = true;
+            }
+            if c_fill {
+                p.shade = fill.map(|v| format!("{v:06X}"));
+            }
+            if c_tabs {
+                p.tab_stops = tabs.clone();
+                p.tabs_itta = true;
+            }
             for r in &mut p.runs {
-                r.fmt.strike = strike;
-                r.fmt.superscript = sup;
-                r.fmt.subscript = sub && !sup;
-                r.fmt.caps = caps;
-                r.fmt.spacing_pt = cs;
+                if c_strike {
+                    r.fmt.strike = strike;
+                }
+                if c_pos {
+                    r.fmt.superscript = sup;
+                    r.fmt.subscript = sub && !sup;
+                }
+                if c_caps {
+                    r.fmt.caps = caps;
+                }
+                if c_cs {
+                    r.fmt.spacing_pt = cs;
+                }
             }
         });
         self.status = ui::t!("rp_para_settings_set").into();
@@ -663,46 +738,46 @@ impl Writer {
         if (!internal && url.is_empty()) || (internal && anchor.is_empty()) {
             return;
         }
-        self.checkpoint(false);
-        if self.protected() {
+        if self.protected() || self.refuse_external_table() {
             return;
         }
-        self.switch_target(Target::Body);
-        let sel = self.ed.selection();
-        // A new text (or the text of the link as it is shown now) takes the place of the selection
-        let range = if sel.start < sel.end {
-            if !disp.is_empty() && self.ed.text()[sel.clone()] != disp {
-                self.ed.insert(&disp);
-                let end = self.ed.cursor();
-                end.saturating_sub(disp.len())..end
-            } else {
-                sel
-            }
+        let Some(span) = d.span.clone().filter(|r| self.scope_ed().text().get(r.clone()).is_some()) else { return };
+        self.checkpoint(false);
+        let was = self.scope_ed().text()[span.clone()].to_string();
+        // The text of the link takes the place of what it is made of, when it was changed
+        let text = if !disp.is_empty() { disp } else if !was.is_empty() { was.clone() } else if internal { anchor.clone() } else { url.clone() };
+        let range = if text == was {
+            span
         } else {
-            let text = if disp.is_empty() { if internal { anchor.clone() } else { url.clone() } } else { disp.clone() };
-            self.ed.insert(&text);
-            let end = self.ed.cursor();
-            end.saturating_sub(text.len())..end
+            let hf = self.hf_edit.is_some();
+            let ed = if hf { &mut self.hf_ed } else { &mut self.ed };
+            ed.move_to(span.start, false);
+            ed.move_to(span.end, true);
+            ed.insert(&text);
+            if hf {
+                self.on_edited();
+            } else {
+                self.flush_target();
+            }
+            span.start..span.start + text.len()
         };
-        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
         let link = (!internal).then_some(url);
-        let attrs = {
-            let a = typeset::LinkAttrs {
-                anchor: internal.then_some(anchor),
-                tooltip: (!tip.is_empty()).then_some(tip),
-                ..Default::default()
-            };
-            (!a.is_empty()).then(|| Box::new(a))
-        };
-        self.doc.apply_char_format(range, move |f| {
+        let anchor = internal.then_some(anchor);
+        let tip = (!tip.is_empty()).then_some(tip);
+        self.fmt_apply_range(range, &move |r| {
+            let f = &mut r.fmt;
+            let new = f.link.is_none() && f.link_attrs.as_ref().is_none_or(|a| a.anchor.is_none());
+            let mut a = f.link_attrs.take().map(|a| *a).unwrap_or_default();
+            a.anchor = anchor.clone();
+            a.tooltip = tip.clone();
             f.link = link.clone();
-            f.link_attrs = attrs.clone();
-            // The look Euro-Office gives a link: blue and underlined
-            f.underline = true;
-            f.color = Some("0563C1".into());
+            f.link_attrs = (!a.is_empty()).then(|| Box::new(a));
+            if new {
+                // The look Euro-Office gives a link: blue and underlined
+                f.underline = true;
+                f.color = Some("0563C1".into());
+            }
         });
-        self.dirty = true;
-        self.relayout_keep();
         self.status = ui::t!("rp_link_set").into();
     }
 
@@ -719,30 +794,55 @@ impl Writer {
         let mar = [n("d-mt") * 10.0, n("d-mr") * 10.0, n("d-mb") * 10.0, n("d-ml") * 10.0];
         let autofit = n("d-autofit") > 0.5;
         let (title, descr) = (s("s-alttitle"), s("s-altdesc"));
+        let ch = |ids: &[&str]| ids.iter().any(|id| d.changed(id));
+        let (c_w, c_align, c_ind) = (ch(&["d-usepct"]) || ch(&[if usepct { "d-pct" } else { "d-w" }]), ch(&["d-tbalign"]), ch(&["d-tbind"]));
+        let (c_mar, c_fit) = (ch(&["d-mt", "d-mr", "d-mb", "d-ml"]), ch(&["d-autofit"]));
+        let (c_title, c_descr) = (ch(&["s-alttitle"]), ch(&["s-altdesc"]));
+        // OK with nothing changed is not a change of the document
+        if ![c_w, c_align, c_ind, c_mar, c_fit, c_title, c_descr].contains(&true) {
+            return;
+        }
         self.table_edit_pub(move |t| {
-            t.width_pct = usepct.then_some(pct);
-            if !usepct && w > 0.0 {
-                let total: f32 = t.col_mm.iter().sum();
-                if total > 0.0 && (total - w).abs() > 0.05 {
-                    let k = w / total;
-                    for c in &mut t.col_mm {
-                        *c *= k;
+            if c_w {
+                t.width_pct = usepct.then_some(pct);
+                if !usepct && w > 0.0 {
+                    let total: f32 = t.col_mm.iter().sum();
+                    if total > 0.0 && (total - w).abs() > 0.05 {
+                        let k = w / total;
+                        for c in &mut t.col_mm {
+                            *c *= k;
+                        }
                     }
+                    t.width_mm = Some(w);
                 }
-                t.width_mm = Some(w);
             }
-            t.align = align;
-            t.indent_mm = ind;
-            t.cell_mar_mm = Some(mar);
-            t.fixed_layout = !autofit;
-            t.alt_title = (!title.is_empty()).then(|| title.clone());
-            t.alt_descr = (!descr.is_empty()).then(|| descr.clone());
+            if c_align {
+                t.align = align;
+            }
+            if c_ind {
+                t.indent_mm = ind;
+            }
+            if c_mar {
+                t.cell_mar_mm = Some(mar);
+            }
+            if c_fit {
+                t.fixed_layout = !autofit;
+            }
+            if c_title {
+                t.alt_title = (!title.is_empty()).then(|| title.clone());
+            }
+            if c_descr {
+                t.alt_descr = (!descr.is_empty()).then(|| descr.clone());
+            }
         });
         self.status = ui::t!("rp_table_settings_set").into();
     }
 
     fn dlg_apply_image(&mut self, d: &Dlg) {
         let (w, h) = (d.n.get("d-w").copied().unwrap_or(0.0) * 10.0, d.n.get("d-h").copied().unwrap_or(0.0) * 10.0);
+        if !d.changed("d-w") && !d.changed("d-h") {
+            return;
+        }
         self.drawing_checkpoint();
         self.rp_resize(Some(w), Some(h));
         self.status = ui::t!("rp_image_settings_set").into();

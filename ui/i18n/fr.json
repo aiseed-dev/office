@@ -508,7 +508,7 @@
  "replace_all": "Remplacer tout",
  "close": "Fermer",
  "close_esc": "Fermer (Esc)",
- "comments_paragraph_edit_via": "Commentaires de ce paragraphe (modifier via Révision > Commentaire)",
+ "comments_paragraph_edit_via": "Commentaires de ce paragraphe (cliquez pour modifier)",
  "cmt_enter_hint": "Entrez votre commentaire ici",
  "watermark_close_empty_remove": "Filigrane — fermez vide pour le retirer",
  "bookmarks_type_name_add_click": "Signets — tapez un nom puis Ajouter ; cliquez pour y aller",

@@ -510,7 +510,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("replace_all", "全部替换"),
     ("close", "关闭"),
     ("close_esc", "关闭 (Esc)"),
-    ("comments_paragraph_edit_via", "此段落的批注(在 审阅 > 批注 中编辑)"),
+    ("comments_paragraph_edit_via", "此段落的批注(单击可编辑)"),
     ("cmt_enter_hint", "在这里输入您的批注"),
     ("watermark_close_empty_remove", "水印 — 留空关闭即移除"),
     ("bookmarks_type_name_add_click", "书签 — 输入名称并添加。点击即可跳转"),

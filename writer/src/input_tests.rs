@@ -19,7 +19,7 @@ use typeset::{Align, Block, ListKind, ParaStyle, Paragraph, Run};
 
 /// Drawing the window in a debug build needs more than the 2 MiB of a test thread;
 /// `.cargo/config.toml` sets `RUST_MIN_STACK`
-type Cx<'a> = &'a mut gpui::VisualTestContext;
+pub(crate) type Cx<'a> = &'a mut gpui::VisualTestContext;
 
 pub(crate) struct Case {
     pub name: &'static str,
@@ -163,6 +163,11 @@ fn para_to(p: &Paragraph, marks: &[(char, usize)]) -> String {
     out
 }
 
+/// Paragraphs in the notation, without the caret
+pub(crate) fn paras_to(ps: &[Paragraph]) -> String {
+    ps.iter().map(|p| para_to(p, &[])).collect::<Vec<_>>().join("\n")
+}
+
 /// The document in the notation. `caret`: (place, selection, whether the caret is at its start)
 fn doc_to(d: &typeset::Document, caret: Option<(Target, std::ops::Range<usize>)>) -> String {
     let marks_in = |here: Target, from: usize, len: usize| -> Vec<(char, usize)> {
@@ -207,7 +212,7 @@ fn doc_to(d: &typeset::Document, caret: Option<(Target, std::ops::Range<usize>)>
     out.join("\n")
 }
 
-fn state(this: &mut Writer, caret: bool) -> String {
+pub(crate) fn state(this: &mut Writer, caret: bool) -> String {
     this.flush_target();
     let sel = this.ed.selection();
     doc_to(&this.doc, caret.then_some((this.target, sel)))
@@ -220,7 +225,7 @@ pub(crate) fn open(cx: &mut gpui::TestAppContext) -> (gpui::Entity<Writer>, Cx<'
     (w, vcx)
 }
 
-fn load(w: &gpui::Entity<Writer>, cx: Cx, before: &str) {
+pub(crate) fn load(w: &gpui::Entity<Writer>, cx: Cx, before: &str) {
     let (d, (place, anchor, caret)) = doc_from(before);
     w.update(cx, |this, cx| {
         this.native = false;
@@ -425,5 +430,24 @@ fn copy_and_paste(cx: &mut gpui::TestAppContext) {
         case("a heading and text before text", "# [head\ntext]\nend", "ctrl-c ctrl-end ctrl-v", "# head\ntext\nendhead\ntext^"),
         case("everything over a table", "[a\n|b|c|\nd]", "ctrl-a ctrl-c ctrl-v", "a\n|b|c|\nd^"),
         case("shift-insert", "one [two] three", "ctrl-insert end shift-insert", "one two threetwo^"),
+    ]);
+}
+
+#[gpui::test]
+fn lists_as_typed(cx: &mut gpui::TestAppContext) {
+    run_all(cx, &[
+        case("a dash and a space", "^", "'- one' enter 'two'", "- one\n- two^"),
+        case("a number and a space", "a\n^", "'1. one' enter 'two'", "a\n1. one\n1. two^"),
+        case("a bracket", "^x", "'1) '", "1. ^x"),
+        case("another number stays text", "^", "'3. x'", "3. x^"),
+        case("a year stays text", "^", "'2026. x'", "2026. x^"),
+        case("the next number goes on with the list", "^", "'1. a' enter 'b' enter enter '3. c'", "1. a\n1. b\n1. c^"),
+        case("not in the middle", "a^", "'- b'", "a- b^"),
+        case("not in a heading", "# ^", "'- b'", "# - b^"),
+        case("in a cell", "|^|b|\nend", "'- x'", "|- x^|b|\nend"),
+        case("undo gives the letters back", "^", "'- ' ctrl-z 'x'", "- x^"),
+        case("an empty item of the second level", "- a\n  - ^\nend", "enter 'x'", "- a\n- x^\nend"),
+        case("then an empty item of the first", "- a\n  - ^\nend", "enter enter 'x'", "- a\nx^\nend"),
+        case("an empty item in a cell", "|- a^|b|\nend", "enter enter 'x'", "|- a¶x^|b|\nend"),
     ]);
 }

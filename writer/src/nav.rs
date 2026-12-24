@@ -363,6 +363,8 @@ impl Writer {
                 self.nav_set(if extend { anchor } else { next }, next);
                 self.goal_x = Some((x, next));
             }
+            // Down from the table that ends the document: a paragraph to type in after it
+            None if down && !extend && head.cell.is_some_and(|c| Some(c.0) == self.table_at_end()) => self.para_after_last_table(),
             None => self.nav_set(if extend { anchor } else { head }, head),
         }
     }

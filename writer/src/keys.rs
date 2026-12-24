@@ -184,148 +184,25 @@ impl Writer {
             self.status = "".into();
         }
 
-        // 表のセルの中なら、そのセルの編集に切り替える
-        let hit_box = if extend {
-            // Extending: the cell being edited, wherever the pointer is; in
-            // the body, no cell at all
-            match self.target {
-                Target::Cell { table, row, col } => self
-                    .page
-                    .cell_boxes
-                    .iter()
-                    .find(|b| (b.table, b.row, b.col) == (table, row, col))
-                    .copied(),
-                Target::Body => None,
-            }
-        } else {
-            self.page.cell_boxes.iter().find(|b| {
-                x_mm >= b.x_mm && x_mm <= b.x_mm + b.w_mm
-                    && y_mm >= b.top_mm && y_mm <= b.top_mm + b.h_mm
-            }).copied()
-        };
-        if let Some(b) = hit_box {
-            let id = Target::Cell { table: b.table, row: b.row, col: b.col };
-            self.switch_target(id);
-            // **The line whose letters are nearest the click** ([`line_naka_mm`]).
-            // We took the last line whose baseline was less than 0.8 × 6.4mm
-            // under the click, and 9pt lines 12.3pt apart are only 4.3mm
-            // apart, so a click on the foot of the letters picked the line
-            // below (2026-09-23)
-            let naka = self
-                .page
-                .lines
-                .iter()
-                .filter(|l| l.cell == Some((b.table, b.row, b.col)))
-                .min_by(|p, q| {
-                    (line_naka_mm(p) - y_mm).abs().total_cmp(&(line_naka_mm(q) - y_mm).abs())
-                })
-                .map(|l| l.byte0);
-            let mut hit = 0usize;
-            for line in &self.page.lines {
-                if line.cell != Some((b.table, b.row, b.col)) || Some(line.byte0) != naka {
-                    continue;
-                }
-                hit = line.byte0;
-                // 頭の印(・や番号)は本文の字ではないので飛ばす(2026-09-11)
-                let body = line.body_cells();
-                let base = body.iter().map(|c| c.off).min().unwrap_or(0);
-                for c in body {
-                    // **A cell's x is measured from the text area**, the same
-                    // as a body line's: the screen draws it at
-                    // `left_at(y) + c.x_mm` (`caret_xy`, `text.rs`). Taking
-                    // the margin off it here moved the caret 19mm (54pt on
-                    // this template) to the right of the click, so the text
-                    // inside a table could not be picked (2026-09-23)
-                    if x_mm < c.x_mm + c.w_mm / 2.0 {
-                        break;
-                    }
-                    hit = line.byte0 + (c.off + c.ch.len_utf8()) - base;
-                }
-            }
-            let hit = hit.min(self.ed.text().len());
-            self.ed.move_to(hit, extend);
+        // A press below a table that ends the document: a paragraph to type in after it
+        if !extend && self.table_at_end().is_some_and(|t| {
+            let foot = self.page.cell_boxes.iter().filter(|b| b.table == t).map(|b| b.top_mm + b.h_mm).fold(0.0, f32::max);
+            foot > 0.0 && y_mm > foot
+        }) {
+            self.para_after_last_table();
             return;
         }
-        // 本文をクリックした。セルを編集していたら本文へ戻る
-        self.switch_target(Target::Body);
-
-        if self.page.vertical {
-            // 縦書き: 列(x)で行を選び、字は y で選ぶ
-            let vx = self.page_box().mm_x(rel_x); // 紙の絶対 x(mm)
-            let mut best: Option<(f32, usize)> = None;
-            for (i, line) in self.page.lines.iter().enumerate() {
-                if !line.from_body || line.cells.is_empty() {
-                    continue;
-                }
-                let cx = self.page.vert_x.get(i).copied().unwrap_or(0.0)
-                    + LINE_MM / 2.0;
-                let top = line.y_mm;
-                let bot = line.y_mm
-                    + line.cells.last().map(|c| c.x_mm + c.w_mm).unwrap_or(0.0);
-                let dx = (vx - cx).abs();
-                let dy = if y_mm < top {
-                    top - y_mm
-                } else if y_mm > bot {
-                    y_mm - bot
-                } else {
-                    0.0
-                };
-                let d = dx + dy * 0.5;
-                if best.is_none_or(|(bd, _)| d < bd) {
-                    best = Some((d, i));
-                }
+        let Some((id, byte)) = self.text_point(rel_x, rel_y, extend) else {
+            if self.page.lines.iter().all(|l| l.cell.is_some()) {
+                self.switch_target(Target::Body);
             }
-            let Some((_, i)) = best else { return };
-            let line = &self.page.lines[i];
-            let mut byte = line.byte0;
-            let body = line.body_cells();
-            let base = body.iter().map(|c| c.off).min().unwrap_or(0);
-            for c in body {
-                if y_mm < line.y_mm + c.x_mm + c.w_mm / 2.0 {
-                    break;
-                }
-                byte = line.byte0 + (c.off + c.ch.len_utf8()) - base;
-            }
+            return;
+        };
+        // In a cell of a table: that cell is the one that is edited. In the body: back to the body
+        self.switch_target(id);
+        if id != Target::Body || self.page.vertical {
             self.ed.move_to(byte.min(self.ed.text().len()), extend);
             return;
-        }
-
-        // The body line whose letters are nearest the click, measured the
-        // same way as inside a table cell ([`line_naka_mm`])
-        let mut best: Option<(f32, usize)> = None; // (距離, 本文行の通し番号)
-        let mut nth = 0usize;
-        for line in &self.page.lines {
-            if !line.from_body {
-                continue;
-            }
-            let d = (line_naka_mm(line) - y_mm).abs();
-            if best.is_none_or(|(bd, _)| d < bd) {
-                best = Some((d, nth));
-            }
-            nth += 1;
-        }
-        let Some((_, want)) = best else { return };
-
-        // 行が持つバイト位置から出す(文字数で数え直さない)
-        let mut byte = 0usize;
-        let mut nth = 0usize;
-        for line in &self.page.lines {
-            if !line.from_body {
-                continue;
-            }
-            if nth == want {
-                byte = line.byte0;
-                let body = line.body_cells();
-                let base = body.iter().map(|c| c.off).min().unwrap_or(0);
-                for c in body {
-                    if x_mm < c.x_mm + c.w_mm / 2.0 {
-                        break;
-                    }
-                    byte = line.byte0 + (c.off + c.ch.len_utf8()) - base;
-                }
-                break;
-            }
-            nth += 1;
         }
         let byte = byte.min(self.ed.text().len());
         // Ctrl+click on a link to a bookmark of the document (an entry of a table of contents)
@@ -347,6 +224,135 @@ impl Writer {
             }
         }
         self.ed.move_to(byte, extend);
+    }
+
+    /// The table that ends the document (a file can end so; Word always has a paragraph after it)
+    pub(crate) fn table_at_end(&self) -> Option<usize> {
+        matches!(self.doc.blocks.last(), Some(typeset::Block::Table(_))).then(|| self.doc.tables().count() - 1)
+    }
+
+    /// Puts an empty paragraph after the table that ends the document, and the caret in it. The
+    /// document does not count as changed: an empty paragraph at the end says nothing
+    pub(crate) fn para_after_last_table(&mut self) {
+        if self.table_at_end().is_none() || self.view_only || self.prot_mode().is_some() {
+            return;
+        }
+        self.flush_target();
+        self.hirosa = None;
+        self.doc.blocks.push(typeset::Block::Para(Default::default()));
+        self.retarget_fresh(Target::Body);
+        let end = self.ed.text().len();
+        self.ed.move_to(end, false);
+        self.relayout_keep();
+    }
+
+    /// The text under a point of the editing area: the body or a cell, and the byte of the letter
+    /// boundary nearest the point. While a selection is `extend`ed the text stays the one that is
+    /// edited, wherever the pointer is
+    pub(crate) fn text_point(&self, rel_x: f32, rel_y: f32, extend: bool) -> Option<(Target, usize)> {
+        self.text_place(rel_x, rel_y, extend, 0.5)
+    }
+
+    /// The letter under a point (the text, and the byte the letter starts at)
+    pub(crate) fn text_letter(&self, rel_x: f32, rel_y: f32) -> Option<(Target, usize)> {
+        self.text_place(rel_x, rel_y, false, 1.0)
+    }
+
+    /// `part` is how much of a letter's width belongs to the boundary at its left
+    fn text_place(&self, rel_x: f32, rel_y: f32, extend: bool, part: f32) -> Option<(Target, usize)> {
+        let pb = self.page_box();
+        let y_mm = pb.mm_y(rel_y);
+        let x_mm = pb.mm_x(rel_x) - self.left_at(y_mm);
+        // The byte of the boundary nearest `x` in a line. Its letters are measured from the text
+        // area, in a cell as in the body, and the mark of a list item is not a letter of the text
+        let at_x = |line: &typeset::Line, along: f32, from: f32| {
+            let mut byte = line.byte0;
+            let body = line.body_cells();
+            let base = body.iter().map(|c| c.off).min().unwrap_or(0);
+            for c in body {
+                if along < from + c.x_mm + c.w_mm * part {
+                    break;
+                }
+                byte = line.byte0 + (c.off + c.ch.len_utf8()) - base;
+            }
+            byte
+        };
+        let hit_box = if extend {
+            match self.target {
+                Target::Cell { table, row, col } => {
+                    self.page.cell_boxes.iter().find(|b| (b.table, b.row, b.col) == (table, row, col))
+                }
+                Target::Body => None,
+            }
+        } else {
+            self.page.cell_boxes.iter().find(|b| {
+                x_mm >= b.x_mm && x_mm <= b.x_mm + b.w_mm && y_mm >= b.top_mm && y_mm <= b.top_mm + b.h_mm
+            })
+        };
+        // The line whose letters are nearest the click ([`line_naka_mm`])
+        let nearest = |of: &dyn Fn(&typeset::Line) -> bool| {
+            self.page.lines.iter().filter(|l| of(l))
+                .min_by(|p, q| (line_naka_mm(p) - y_mm).abs().total_cmp(&(line_naka_mm(q) - y_mm).abs()))
+        };
+        if let Some(b) = hit_box {
+            let id = Target::Cell { table: b.table, row: b.row, col: b.col };
+            let cell = Some((b.table, b.row, b.col));
+            return Some((id, nearest(&|l| l.cell == cell).map_or(0, |l| at_x(l, x_mm, 0.0))));
+        }
+        if self.page.vertical {
+            // Vertical writing: the column (x) picks the line and y the letter
+            let vx = pb.mm_x(rel_x);
+            let far = |i: usize, line: &typeset::Line| {
+                let cx = self.page.vert_x.get(i).copied().unwrap_or(0.0) + LINE_MM / 2.0;
+                let end = line.y_mm + line.cells.last().map_or(0.0, |c| c.x_mm + c.w_mm);
+                (vx - cx).abs() + (line.y_mm - y_mm).max(y_mm - end).max(0.0) * 0.5
+            };
+            let (_, line) = self.page.lines.iter().enumerate()
+                .filter(|(_, l)| l.from_body && !l.cells.is_empty())
+                .min_by(|(i, p), (j, q)| far(*i, p).total_cmp(&far(*j, q)))?;
+            return Some((Target::Body, at_x(line, y_mm, line.y_mm)));
+        }
+        nearest(&|l| l.from_body).map(|l| (Target::Body, at_x(l, x_mm, 0.0)))
+    }
+
+    /// Whether a point of the editing area lies on what is selected: a press of the right button
+    /// there keeps the selection, and anywhere else it moves the caret (Euro-Office)
+    pub(crate) fn point_in_selection(&self, rel_x: f32, rel_y: f32) -> bool {
+        let Some((at, byte)) = self.text_point(rel_x, rel_y, false) else { return false };
+        if self.hirosa_mazaru() {
+            return self.hani().is_some_and(|h| match at {
+                Target::Body => h.body.start < h.body.end && byte >= h.body.start && byte <= h.body.end,
+                Target::Cell { table, row, col } => h.fukumu(table, row, col),
+            });
+        }
+        let sel = self.ed.selection();
+        sel.start < sel.end && at == self.target && byte >= sel.start && byte <= sel.end
+    }
+
+    /// A press of the right button, before its menu opens
+    pub(crate) fn right_press(&mut self, x: f32, y: f32) {
+        let typing = self.hf_edit.is_some() || self.shape_text.is_some();
+        if !typing && self.point_in_selection(x, y) {
+            return;
+        }
+        // The text of a header or of a shape: when the caret lands in what was selected there, the
+        // selection comes back
+        let place = |w: &Self| (w.hf_edit, w.hf_slot, w.shape_text);
+        let here = |w: &Self| if w.shape_text.is_some() { (w.shape_ed.selection(), w.shape_ed.cursor()) } else { (w.hf_ed.selection(), w.hf_ed.cursor()) };
+        let was = typing.then(|| (place(self), here(self)));
+        self.hirosa = None;
+        self.click_at(x, y, false);
+        // The press of the right button does not drag
+        self.shape_drag = None;
+        self.draw_drag = None;
+        if let Some((_, (sel, cursor))) = was.filter(|(p, _)| *p == place(self)) {
+            let at = here(self).1;
+            if sel.start < sel.end && at >= sel.start && at <= sel.end {
+                let ed = if self.shape_text.is_some() { &mut self.shape_ed } else { &mut self.hf_ed };
+                ed.move_to(if cursor == sel.end { sel.start } else { sel.end }, false);
+                ed.move_to(cursor, true);
+            }
+        }
     }
 
     /// Jump to the bookmark that the link at `byte` of the body names (`w:hyperlink w:anchor`,
@@ -419,35 +425,70 @@ impl Writer {
         }
     }
 
-    /// Closes the comment card keeping the comment (the Add button). A comment that did not exist
-    /// when the card opened gets the time of Add as its date; editing a comment keeps its date
+    /// Opens the comment card on paragraph `pi` of the text the caret is in: for a new comment, or
+    /// for the comment `at` of the paragraph
+    pub(crate) fn cmt_open(&mut self, pi: usize, at: Option<usize>) {
+        self.cmt_was = Some(Box::new(Snapshot::of(self)));
+        self.cmt_target = self.target;
+        self.cmt_para = pi;
+        self.cmt_orig = self.cmt_para_ref().map(|p| p.comments.clone()).unwrap_or_default();
+        self.cmt_at = at.unwrap_or(self.cmt_orig.len());
+        self.cmt_ed = Editor::new(self.cmt_orig.get(self.cmt_at).map_or("", |c| c.text.as_str()));
+        let end = self.cmt_ed.text().len();
+        self.cmt_ed.move_to(end, false);
+        self.cmt_opened = book::tz::local_now().1;
+        self.find_open = false;
+        self.hf_edit = None;
+        self.cmt_edit = true;
+        self.status = ui::t!("editing_comment_attaches_paragraph").into();
+    }
+
+    /// The paragraph the comment card is on
+    pub(crate) fn cmt_para_ref(&self) -> Option<&typeset::Paragraph> {
+        self.note_paragraphs(self.cmt_target).nth(self.cmt_para)
+    }
+
+    pub(crate) fn cmt_set(&mut self, comments: Vec<typeset::Comment>) {
+        let pi = self.cmt_para;
+        let p = match self.cmt_target {
+            Target::Body => self.doc.paragraphs_mut().nth(pi),
+            Target::Cell { table, row, col } => {
+                self.table_mut(table).and_then(|t| t.rows.get_mut(row)?.get_mut(col)?.paragraphs.get_mut(pi))
+            }
+        };
+        if let Some(p) = p {
+            p.comments = comments;
+        }
+    }
+
+    /// Closes the comment card keeping the comment (the Add button). A new comment gets the time
+    /// of Add as its date; editing a comment keeps its date. It is one step of Undo
     pub(crate) fn cmt_add(&mut self) {
-        if self.cmt_orig.is_empty() {
-            let pi = self.cmt_para;
-            if let Some(c) = self.doc.paragraphs_mut().nth(pi).and_then(|p| p.comments.first_mut()) {
+        let mut now = self.cmt_para_ref().map(|p| p.comments.clone()).unwrap_or_default();
+        if self.cmt_at >= self.cmt_orig.len() {
+            if let Some(c) = now.get_mut(self.cmt_at) {
                 c.date = Some(book::tz::local_now().1);
             }
+            self.cmt_set(now.clone());
         }
         self.cmt_edit = false;
-        self.cmt_orig.clear();
+        let was = self.cmt_was.take();
+        if now != std::mem::take(&mut self.cmt_orig) {
+            if let Some(was) = was {
+                self.acted = false;
+                self.checkpoint_after(*was);
+                self.acted = false;
+            }
+        }
         self.status = "".into();
     }
 
     /// Closes the comment card and discards what was typed: the comments of the paragraph are
     /// put back as they were when the card opened
     pub(crate) fn cmt_cancel(&mut self) {
-        let pi = self.cmt_para;
         let orig = std::mem::take(&mut self.cmt_orig);
-        let mut i = 0usize;
-        for b in &mut self.doc.blocks {
-            if let typeset::Block::Para(p) = b {
-                if i == pi {
-                    p.comments = orig;
-                    break;
-                }
-                i += 1;
-            }
-        }
+        self.cmt_set(orig);
+        self.cmt_was = None;
         self.cmt_edit = false;
         self.status = "".into();
     }
@@ -788,7 +829,7 @@ impl Writer {
     }
 
     /// The paragraphs of the text the caret is in
-    fn note_paragraphs(&self, target: Target) -> Box<dyn Iterator<Item = &typeset::Paragraph> + '_> {
+    pub(crate) fn note_paragraphs(&self, target: Target) -> Box<dyn Iterator<Item = &typeset::Paragraph> + '_> {
         match target {
             Target::Body => Box::new(self.doc.paragraphs()),
             Target::Cell { table, row, col } => Box::new(
@@ -2179,7 +2220,7 @@ impl Writer {
             self.editor().undo();
             return;
         }
-        if self.in_panel() {
+        if self.in_panel_not_hf() {
             if self.editor().undo() {
                 self.on_edited();
             }
@@ -2205,7 +2246,7 @@ impl Writer {
             self.editor().redo();
             return;
         }
-        if self.in_panel() {
+        if self.in_panel_not_hf() {
             if self.editor().redo() {
                 self.on_edited();
             }

@@ -815,9 +815,9 @@ impl Writer {
         match kind {
             "first" | "oddeven" => {
                 let (label, on) = if kind == "first" {
-                    (ui::t!("hf_diff_first"), self.doc.title_pg)
+                    (ui::t!("hf_diff_first"), self.hf_flags_here().0)
                 } else {
-                    (ui::t!("hf_diff_odd_even"), self.doc.even_odd)
+                    (ui::t!("hf_diff_odd_even"), self.hf_flags_here().1)
                 };
                 let w = us * (24.0 + rw::text_width(label, rw::TEXT)) + 16.0;
                 let el = rw::check_box(format!("rb-hf-{kind}"), label, on, dlg_open, ch, us, cx, move |v: &mut Writer, _on, _cx| v.hf_flag(kind)).pr(px(us * 8.0));
@@ -859,17 +859,40 @@ impl Writer {
         ]
     }
 
+    /// The section whose header is edited, by its key in `Document::sect_hf`; `None` is the last one
+    fn hf_section(&self) -> Option<usize> {
+        self.hf_edit.and(self.hf_slot.0)
+    }
+
+    /// Whether the section has its own first page, and the document its own even pages
+    pub(crate) fn hf_flags_here(&self) -> (bool, bool) {
+        match self.hf_section().and_then(|k| self.doc.sect_hf.get(&k)) {
+            Some(s) => (s.title_pg, s.even_odd),
+            None => (self.doc.title_pg, self.doc.even_odd),
+        }
+    }
+
     /// Different first page / different odd and even pages, on or off
-    fn hf_flag(&mut self, kind: &str) {
+    pub(crate) fn hf_flag(&mut self, kind: &str) {
         self.checkpoint(false);
         self.flush_target();
+        let (first, odd) = self.hf_flags_here();
         if kind == "first" {
-            self.doc.title_pg = !self.doc.title_pg;
+            // `w:titlePg` belongs to a section
+            match self.hf_section().and_then(|k| self.doc.sect_hf.get_mut(&k)) {
+                Some(s) => s.title_pg = !first,
+                None => self.doc.title_pg = !first,
+            }
         } else {
-            self.doc.even_odd = !self.doc.even_odd;
+            // `w:evenAndOddHeaders` belongs to the document
+            self.doc.even_odd = !odd;
+            for s in self.doc.sect_hf.values_mut() {
+                s.even_odd = !odd;
+            }
         }
         self.dirty = true;
         self.relayout_keep();
+        self.hf_follow_page();
         self.refresh_hf_boxes();
     }
 

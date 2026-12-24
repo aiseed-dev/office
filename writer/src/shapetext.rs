@@ -706,7 +706,7 @@ impl Writer {
         tpl.text.clear();
         tpl.fmt.sdt = None;
         tpl.fmt.sdt_raw = None;
-        self.pending_fmt = Some(fmtscope::PendingFmt { target: self.target, pos, len0: self.ed.text().len(), tpl });
+        self.pending_fmt = Some(fmtscope::PendingFmt { target: self.target, hf: self.hf_edit.is_some(), pos, len0: self.ed.text().len(), tpl });
         true
     }
 }

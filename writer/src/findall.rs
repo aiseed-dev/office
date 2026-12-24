@@ -60,7 +60,7 @@ impl Writer {
         }
     }
 
-    fn hf_part(&self, key: Option<usize>, part: typeset::HfPart, footer: bool) -> Option<&typeset::HeadFoot> {
+    pub(crate) fn hf_part(&self, key: Option<usize>, part: typeset::HfPart, footer: bool) -> Option<&typeset::HeadFoot> {
         use typeset::HfPart::{Default, Even, First};
         let d = &self.doc;
         let (h, f, fh, ff, eh, ef) = match key.and_then(|k| d.sect_hf.get(&k)) {

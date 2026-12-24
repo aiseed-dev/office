@@ -488,6 +488,12 @@ pub struct Writer {
     cmt_range: Option<(usize, usize)>,
     /// The comments of that paragraph as they were when the card opened (Cancel puts them back)
     cmt_orig: Vec<typeset::Comment>,
+    /// Which of them is edited; their number for a new comment
+    cmt_at: usize,
+    /// The text the paragraph is in: the body or a cell
+    cmt_target: Target,
+    /// The document before the card opened, for Undo
+    cmt_was: Option<Box<Snapshot>>,
     /// The time the comment card was opened (a local wall clock); the card shows it under the
     /// name while a new comment has no date yet
     cmt_opened: String,
@@ -497,6 +503,8 @@ pub struct Writer {
     wm_stepped: bool,
     /// The header or footer panel took its step of undo (the first typed edit of a session)
     hf_stepped: bool,
+    /// Where the typing in the header or the footer left the caret
+    hf_typed_to: usize,
     wm_ed: Editor,
     /// しおりのパネル(名前の入力欄つきの一覧)
     bm_open: bool,
@@ -909,8 +917,8 @@ impl Writer {
                 !self.editor_ref().selection().is_empty() || self.hirosa.is_some() || self.shape_sel.is_some() || self.draw_sel.is_some()
             }
             // Undo and Redo need a step to go back to (the panel being typed in has its own)
-            "undo" => !self.undo_stack.is_empty() || self.in_panel() || self.macro_dlg.is_some(),
-            "redo" => !self.redo_stack.is_empty() || self.in_panel() || self.macro_dlg.is_some(),
+            "undo" => !self.undo_stack.is_empty() || self.in_panel_not_hf() || self.macro_dlg.is_some(),
+            "redo" => !self.redo_stack.is_empty() || self.in_panel_not_hf() || self.macro_dlg.is_some(),
             // コメントの削除は、いまの段落にコメントが付いているときだけ
             "co-delcomment" => self
                 .doc
@@ -1206,6 +1214,10 @@ impl Writer {
     /// 打鍵の道ではここで倒してから控えます。倒さないと、前の打鍵の控えに
     /// まとめられて、Ctrl+Z の1手になりません
     pub(crate) fn key_checkpoint(&mut self, typing: bool) {
+        // The header and the footer take the step of a key where its text goes into the document
+        if self.hf_edit.is_some() && self.keys_go_to_hf() {
+            return;
+        }
         self.acted = false;
         self.checkpoint(typing);
         self.acted = false;
@@ -1507,7 +1519,7 @@ impl HasEditor for Writer {
         // AsciiDoc blocks carried over as source are not edited by typing (decided 2026-08-18).
         // Notes and code blocks break when they are changed without knowing their meaning.
         // They are shown, saved and written back as they are, but typing into them is refused
-        if self.target == Target::Body && self.raw_para_at_cursor() {
+        if self.target == Target::Body && self.hf_edit.is_none() && self.raw_para_at_cursor() {
             self.undo_typing();
             self.status = ui::t!(
                 "asciidoc_block_not_handle"
@@ -1583,13 +1595,17 @@ impl HasEditor for Writer {
             // パネルの打鍵はその場で文書のヘッダー・フッターに反映する
             let text = self.hf_ed.text().to_string();
             let (key, part) = self.hf_slot;
-            if !self.hf_stepped {
-                // One step of undo for what is typed while the panel is open
-                self.hf_stepped = true;
+            // A run of typing is one step of Undo while the caret stays where the typing left it;
+            // a key or a command that took its step already does not take another
+            let before = self.hf_ed.last_splice().map_or(0, |s| s.end);
+            let run = self.hf_stepped && self.hf_typed_to == before;
+            if !run && !self.acted {
                 self.acted = false;
                 self.checkpoint_always();
                 self.acted = false;
             }
+            self.hf_stepped = true;
+            self.hf_typed_to = self.hf_ed.cursor();
             let hf = self.doc.hf_part_mut(key, part, footer);
             typeset::set_paras_text_at(&mut hf.paragraphs, &text, self.hf_ed.last_splice());
             // What is recorded stands in the part at once (the part is looked up again below)
@@ -1604,6 +1620,7 @@ impl HasEditor for Writer {
             let edited = hf.clone();
             *self.hf_moto.hf_part_mut(key, part, footer) = edited;
             self.dirty = true;
+            self.apply_pending_fmt();
             if self.page_src.is_some() {
                 // The page pictures, the PDF and the print are made from the copy the layout
                 // keeps, faces of the letters included: without a layout the typed letters
@@ -1642,37 +1659,35 @@ impl HasEditor for Writer {
             // 名乗らない。前は `$USER` を黙って入れていて、配った docx に
             // OS の利用者名が乗っていた(2026-08-20)
             let author = ui::author_name();
-            let pi = self.cmt_para;
-            let mut i = 0usize;
-            for b in &mut self.doc.blocks {
-                if let typeset::Block::Para(p) = b {
-                    if i == pi {
-                        if text.is_empty() {
-                            if !p.comments.is_empty() {
-                                p.comments.remove(0);
-                            }
-                        } else if let Some(c) = p.comments.first_mut() {
-                            c.text = text.clone();
-                        } else {
-                            p.comments.push(typeset::Comment {
-                                author,
-                                text: text.clone(),
-                                date: Some(book::tz::local_now().1),
-                                initials: None,
-                                range: self.cmt_range,
-                                ..Default::default()
-                            });
-                        }
-                        break;
-                    }
-                    i += 1;
+            let mut cs = self.cmt_orig.clone();
+            match cs.get_mut(self.cmt_at) {
+                Some(_) if text.is_empty() => {
+                    cs.remove(self.cmt_at);
                 }
+                Some(c) => c.text = text,
+                None if text.is_empty() => {}
+                None => cs.push(typeset::Comment {
+                    author,
+                    text,
+                    date: Some(book::tz::local_now().1),
+                    initials: None,
+                    range: self.cmt_range,
+                    ..Default::default()
+                }),
             }
+            self.cmt_set(cs);
             self.dirty = true;
             return;
         }
         self.apply_pending_fmt();
         self.dirty = true;
+        if body_edit || matches!(self.target, Target::Cell { .. }) {
+            self.flush_target();
+            if self.list_as_typed() {
+                self.follow_caret();
+                return;
+            }
+        }
         let mut lap = paper::timing::Lap::new("on_edited");
         self.relayout();
         lap.mark("relayout");
@@ -1751,6 +1766,18 @@ pub(crate) struct Snapshot {
     /// The recording of changes as it stood: undoing a review command or a deletion puts the
     /// base back with the text, so that the difference is not recorded twice
     track_base: Option<track::TrackBase>,
+    /// The header or the footer that was edited
+    hf: Option<HfPlace>,
+}
+
+/// Where the caret is in the header or the footer that is edited
+#[derive(Clone, Copy)]
+struct HfPlace {
+    footer: bool,
+    slot: (Option<usize>, typeset::HfPart),
+    page: usize,
+    cursor: usize,
+    anchor: usize,
 }
 
 impl Snapshot {
@@ -1759,7 +1786,12 @@ impl Snapshot {
         let sel = w.ed.selection();
         let cursor = w.ed.cursor();
         let anchor = if cursor == sel.end { sel.start } else { sel.end };
-        Snapshot { doc: w.doc.clone(), text: w.ed.text().to_string(), cursor, anchor, target: w.target, track_base: w.track_base.clone() }
+        let hf = w.hf_edit.map(|footer| {
+            let (sel, cursor) = (w.hf_ed.selection(), w.hf_ed.cursor());
+            let anchor = if cursor == sel.end { sel.start } else { sel.end };
+            HfPlace { footer, slot: w.hf_slot, page: w.hf_page, cursor, anchor }
+        });
+        Snapshot { doc: w.doc.clone(), text: w.ed.text().to_string(), cursor, anchor, target: w.target, track_base: w.track_base.clone(), hf }
     }
 }
 
@@ -1773,13 +1805,18 @@ impl Writer {
     /// **パネルの打鍵は文書を変えない**ので、そちらは今までどおり
     /// `Editor` 自身の取り消しに任せる
     pub(crate) fn in_panel(&self) -> bool {
+        self.hf_edit.is_some() || self.in_panel_not_hf()
+    }
+
+    /// [`Self::in_panel`] without the header and the footer: they are a part of the document, so a
+    /// change there is a step of Undo like one in the body
+    pub(crate) fn in_panel_not_hf(&self) -> bool {
         self.rp_field.is_some()
             || self.sym_typing()
             || self.dlg.is_some()
             || self.pw_open
             || self.file_field.is_some()
             || self.find_typing()
-            || self.hf_edit.is_some()
             || self.cmt_edit
             || self.cmt_name_edit
             || self.open_list.is_some()
@@ -1800,7 +1837,8 @@ impl Writer {
     /// `typing` が真なら打鍵の一手。直前も打鍵なら控えない(まとめる)。
     /// 控えたら redo は捨てる — 枝分かれした先へは戻れない
     pub(crate) fn checkpoint(&mut self, typing: bool) {
-        if self.in_panel() {
+        // What is typed in a header or a footer takes its step in `on_edited`
+        if self.in_panel_not_hf() || (typing && self.hf_edit.is_some()) {
             return;
         }
         // A key that protection refuses changes nothing, so it is not a step of Undo and does
@@ -1874,6 +1912,8 @@ impl Writer {
         self.ed.move_to(s.anchor.min(len), false);
         self.ed.move_to(s.cursor.min(len), true);
         self.target = s.target;
+        let hf_was = self.hf_edit;
+        self.pending_fmt = None;
         if self.track {
             self.track_base = s.track_base.or_else(|| Some(track::TrackBase::of(&self.doc)));
         }
@@ -1882,7 +1922,20 @@ impl Writer {
         // was just undone made the second typing impossible to undo)
         self.acted = false;
         self.pg = self.doc.page.unwrap_or(self.pg);
+        // A step of the header or the footer goes on being edited there; a step of the body closes it
+        self.hf_edit = None;
+        if let Some(h) = s.hf.filter(|_| hf_was.is_some()) {
+            self.hf_edit = Some(h.footer);
+            self.hf_slot = h.slot;
+            self.hf_page = h.page;
+            self.hf_stepped = false;
+            self.hf_ed = Editor::new(&self.hf_here().map_or_else(String::new, |p| typeset::paras_text(&p.paragraphs)));
+            let len = self.hf_ed.text().len();
+            self.hf_ed.move_to(h.anchor.min(len), false);
+            self.hf_ed.move_to(h.cursor.min(len), true);
+        }
         self.relayout_keep();
+        self.refresh_hf_boxes();
         self.dirty = true;
         now
     }
@@ -2122,6 +2175,8 @@ mod sweep_tests;
 mod saved_tests;
 #[cfg(test)]
 mod input_tests;
+#[cfg(test)]
+mod place_tests;
 #[cfg(test)]
 mod input_real_tests;
 

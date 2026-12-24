@@ -21,6 +21,8 @@ use typeset::{CharFormat, Run};
 /// pressed). It holds while the caret and the text stay as they were.
 pub(crate) struct PendingFmt {
     pub target: Target,
+    /// The text is the header or the footer that is edited
+    pub hf: bool,
     pub pos: usize,
     pub len0: usize,
     /// The run the caret takes its look from, with what was pressed applied to it
@@ -31,6 +33,8 @@ enum Part {
     Body(Range<usize>),
     /// A cell of a table; `None` is every paragraph of the cell
     Cell { t: usize, r: usize, c: usize, range: Option<Range<usize>> },
+    /// The header or the footer that is edited
+    Hf(Range<usize>),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -104,18 +108,115 @@ impl Writer {
         self.doc.tables().nth(t)?.rows.get(r)?.get(c)
     }
 
+    /// The editor of the text the format commands work on: the header or the footer while one is
+    /// edited, else the body or the cell
+    pub(crate) fn scope_ed(&self) -> &Editor {
+        if self.hf_edit.is_some() { &self.hf_ed } else { &self.ed }
+    }
+
+    /// The header or the footer that is edited
+    pub(crate) fn hf_here(&self) -> Option<&typeset::HeadFoot> {
+        self.hf_part(self.hf_slot.0, self.hf_slot.1, self.hf_edit?)
+    }
+
+    /// The link the selection or the caret is in, whole: the letters around it with the same target
+    pub(crate) fn link_range_here(&self) -> Option<(Range<usize>, CharFormat)> {
+        let sel = self.scope_ed().selection();
+        let of = |paras: &mut dyn Iterator<Item = &typeset::Paragraph>| {
+            let mut at = 0usize;
+            for p in paras {
+                let end = at + p.text_len();
+                if sel.start > end {
+                    at = end + 1;
+                    continue;
+                }
+                let mut found: Option<(Range<usize>, CharFormat)> = None;
+                for r in &p.runs {
+                    let next = at + r.text.len();
+                    let target = |f: &CharFormat| (f.link.clone(), f.link_attrs.as_ref().and_then(|a| a.anchor.clone()));
+                    let here = target(&r.fmt);
+                    match &mut found {
+                        Some((range, f)) if target(f) == here => range.end = next,
+                        _ => {
+                            // The link before this run is the one, when the selection lies in it
+                            if found.as_ref().is_some_and(|(g, _)| g.start <= sel.start && sel.end <= g.end) {
+                                break;
+                            }
+                            found = (here != (None, None)).then(|| (at..next, r.fmt.clone()));
+                        }
+                    }
+                    at = next;
+                }
+                return found.filter(|(g, _)| g.start <= sel.start && sel.end <= g.end && g.start < g.end);
+            }
+            None
+        };
+        if self.hf_edit.is_some() {
+            return of(&mut self.hf_here()?.paragraphs.iter());
+        }
+        match self.target {
+            Target::Body => of(&mut self.doc.paragraphs()),
+            Target::Cell { table, row, col } => of(&mut self.cell_ref(table, row, col)?.paragraphs.iter()),
+        }
+    }
+
+    /// Changes the runs of a range of the text the format commands work on
+    pub(crate) fn fmt_apply_range(&mut self, range: Range<usize>, f: &dyn Fn(&mut Run)) {
+        let part = match self.target {
+            _ if self.hf_edit.is_some() => Part::Hf(range),
+            Target::Body => Part::Body(range),
+            Target::Cell { table, row, col } => Part::Cell { t: table, r: row, c: col, range: Some(range) },
+        };
+        self.apply_parts(&[part], f);
+        self.dirty = true;
+        self.relayout_keep();
+    }
+
+    /// Changes the paragraphs of the header or the footer that is edited, and lays the pages out
+    pub(crate) fn hf_change(&mut self, f: impl FnOnce(&mut [typeset::Paragraph])) {
+        let Some(footer) = self.hf_edit else { return };
+        let (key, part) = self.hf_slot;
+        let hf = self.doc.hf_part_mut(key, part, footer);
+        if hf.paragraphs.is_empty() && hf.part.is_none() {
+            hf.paragraphs.push(Default::default());
+        }
+        f(&mut hf.paragraphs);
+        if !hf.blocks.is_empty() {
+            hf.blocks = hf.paragraphs.iter().cloned().map(typeset::Block::Para).collect();
+        }
+        self.dirty = true;
+        self.relayout_keep();
+    }
+
+    /// Changes the paragraphs of the header or the footer that its selection or caret touches
+    pub(crate) fn hf_para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
+        let sel = self.hf_ed.selection();
+        let mut at = 0usize;
+        self.hf_change(|paras| {
+            for p in paras {
+                let end = at + p.text_len();
+                if sel.start <= end && sel.end >= at {
+                    f(p);
+                }
+                at = end + 1;
+            }
+        });
+    }
+
     /// The pending look, when it still belongs to where the caret is
     pub(crate) fn pending_here(&self) -> Option<&PendingFmt> {
         let p = self.pending_fmt.as_ref()?;
+        let ed = self.scope_ed();
         (p.target == self.target
-            && !self.ed.has_selection()
-            && p.pos == self.ed.cursor()
-            && p.len0 == self.ed.text().len())
+            && p.hf == self.hf_edit.is_some()
+            && !ed.has_selection()
+            && p.pos == ed.cursor()
+            && p.len0 == ed.text().len())
         .then_some(p)
     }
 
     fn fmt_scope(&self, mode: Mode) -> Scope {
-        if self.hirosa_mazaru() {
+        if self.hf_edit.is_none() && self.hirosa_mazaru() {
             if let Some(h) = self.hani() {
                 let mut parts = Vec::new();
                 if h.body.start < h.body.end {
@@ -133,14 +234,16 @@ impl Writer {
                 return Scope::Parts(parts);
             }
         }
-        let sel = self.ed.selection();
+        let ed = self.scope_ed();
+        let sel = ed.selection();
         let part = |range: Range<usize>| match self.target {
+            _ if self.hf_edit.is_some() => Part::Hf(range),
             Target::Body => Part::Body(range),
             Target::Cell { table, row, col } => Part::Cell { t: table, r: row, c: col, range: Some(range) },
         };
         if mode == Mode::Paragraph {
             // Whole paragraphs (what a paragraph style puts on the text)
-            let text = self.ed.text();
+            let text = ed.text();
             let a = text[..sel.start.min(text.len())].rfind('\n').map_or(0, |i| i + 1);
             let b = text[sel.end.min(text.len())..].find('\n').map_or(text.len(), |i| sel.end + i);
             return Scope::Parts(vec![part(a..b)]);
@@ -149,7 +252,7 @@ impl Writer {
             return Scope::Parts(vec![part(sel)]);
         }
         if mode == Mode::Word {
-            if let Some(w) = eo_word(self.ed.text(), sel.start) {
+            if let Some(w) = eo_word(ed.text(), sel.start) {
                 return Scope::Parts(vec![part(w)]);
             }
         }
@@ -160,6 +263,11 @@ impl Writer {
     fn caret_run(&self, pos: usize) -> Option<Run> {
         if let Some(p) = self.pending_here() {
             return Some(p.tpl.clone());
+        }
+        if self.hf_edit.is_some() {
+            // An empty header has no run yet: the plain look
+            return Some(self.hf_here().and_then(|h| typeset::run_at_in(h.paragraphs.iter(), pos)).cloned()
+                .unwrap_or_else(|| Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }));
         }
         match self.target {
             Target::Body => self.doc.run_at_pos(pos).cloned(),
@@ -193,6 +301,11 @@ impl Writer {
             for part in &parts {
                 match part {
                     Part::Body(r) => self.doc.visit_runs_p(r.clone(), &mut count),
+                    Part::Hf(r) => {
+                        if let Some(h) = self.hf_here() {
+                            typeset::visit_paras_runs_in(h.paragraphs.iter(), r.clone(), &mut count);
+                        }
+                    }
                     Part::Cell { t, r, c, range } => {
                         let Some(cell) = self.cell_ref(*t, *r, *c) else { continue };
                         let range = range.clone().unwrap_or(0..usize::MAX);
@@ -202,7 +315,7 @@ impl Writer {
             }
         }
         if seen == 0 {
-            if let Some(r) = self.caret_run(self.ed.selection().start) {
+            if let Some(r) = self.caret_run(self.scope_ed().selection().start) {
                 f(&r, self.para_here().and_then(|p| p.style_id.as_deref()), true);
             }
         }
@@ -231,7 +344,7 @@ impl Writer {
 
     /// [`Self::list_range_at_caret`], and whether the caret is in the first item of the list
     pub(crate) fn list_range_info(&mut self) -> Option<(Range<usize>, bool)> {
-        if self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
+        if self.hf_edit.is_some() || self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
             return None;
         }
         self.flush_target();
@@ -339,11 +452,11 @@ impl Writer {
         if self.refuse_external_table() {
             return;
         }
-        let paragraph_too = if self.hirosa_mazaru() {
+        let paragraph_too = if self.hf_edit.is_none() && self.hirosa_mazaru() {
             true
         } else {
-            let sel = self.ed.selection();
-            let text = self.ed.text();
+            let sel = self.scope_ed().selection();
+            let text = self.scope_ed().text();
             let at = sel.start.min(text.len());
             let a = text[..at].rfind('\n').map_or(0, |i| i + 1);
             let b = text[at..].find('\n').map_or(text.len(), |i| at + i);
@@ -385,7 +498,7 @@ impl Writer {
     /// the border of the button on all of them when nothing is selected (sdkjs
     /// `controller_SetParagraphBorders`). `None` with a selection or outside the body
     pub(crate) fn joined_range_at_caret(&mut self) -> Option<Range<usize>> {
-        if self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
+        if self.hf_edit.is_some() || self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
             return None;
         }
         self.flush_target();
@@ -510,6 +623,7 @@ impl Writer {
         for part in &parts {
             match part {
                 Part::Body(r) => out.extend(touched(self.doc.paragraphs(), r)),
+                Part::Hf(r) => out.extend(self.hf_here().map(|h| touched(h.paragraphs.iter(), r)).unwrap_or_default()),
                 Part::Cell { t, r, c, range } => {
                     let Some(cell) = self.cell_ref(*t, *r, *c) else { continue };
                     match range {
@@ -581,7 +695,7 @@ impl Writer {
             f(&mut tpl);
             // At the end of a paragraph (or in an empty one) the paragraph mark takes the look too,
             // so that the next paragraph continues in it, as in Euro-Office
-            let text = self.ed.text();
+            let text = self.scope_ed().text();
             let pos_c = pos.min(text.len());
             if !text[pos_c..].starts_with('\n') && pos_c < text.len() {
                 // not at the end of a paragraph
@@ -599,7 +713,7 @@ impl Writer {
                     p.rev.mark_rpr = None;
                 });
             }
-            self.pending_fmt = Some(PendingFmt { target: self.target, pos, len0: self.ed.text().len(), tpl });
+            self.pending_fmt = Some(PendingFmt { target: self.target, hf: self.hf_edit.is_some(), pos, len0: self.scope_ed().text().len(), tpl });
             return;
         }
         let Scope::Parts(parts) = scope else { return };
@@ -615,6 +729,7 @@ impl Writer {
         for part in parts {
             match part {
                 Part::Body(r) => self.doc.apply_run_range(r.clone(), |run| f(run)),
+                Part::Hf(r) => self.hf_change(|paras| typeset::apply_runs_in(paras.iter_mut(), r.clone(), f)),
                 Part::Cell { t, r, c, range } => {
                     let Some(tb) = self.table_mut(*t) else { continue };
                     let Some(cell) = tb.rows.get_mut(*r).and_then(|row| row.get_mut(*c)) else { continue };
@@ -648,8 +763,9 @@ impl Writer {
     /// the new text takes the pending look. Called when the text of the editor has changed
     pub(crate) fn apply_pending_fmt(&mut self) {
         let Some(p) = self.pending_fmt.take() else { return };
-        let (cur, len) = (self.ed.cursor(), self.ed.text().len());
-        if p.target != self.target || self.ed.has_selection() || len <= p.len0 || cur != p.pos + (len - p.len0) {
+        let ed = self.scope_ed();
+        let (cur, len) = (ed.cursor(), ed.text().len());
+        if p.target != self.target || p.hf != self.hf_edit.is_some() || ed.has_selection() || len <= p.len0 || cur != p.pos + (len - p.len0) {
             return;
         }
         self.flush_target();
@@ -657,7 +773,7 @@ impl Writer {
         // Enter typed at the end of a paragraph whose mark has the look: the paragraph that
         // starts there continues in it. The text alone cannot say whether Enter was pressed at the end
         // of one paragraph or at the start of the next, so it is done here, where the caret is known
-        if p.target == Target::Body && self.ed.text()[p.pos..cur] == *"\n" {
+        if !p.hf && p.target == Target::Body && self.ed.text()[p.pos..cur] == *"\n" {
             let k = self.ed.text()[..cur].matches('\n').count();
             let look = tpl.clone();
             if let Some(np) = self.doc.paragraphs_mut().nth(k).filter(|np| np.runs.iter().all(|r| r.text.is_empty())) {
@@ -674,6 +790,7 @@ impl Writer {
             (r.fmt.field, r.fmt.ruby, r.fmt.rpr_change) = keep;
         };
         let part = match self.target {
+            _ if p.hf => Part::Hf(p.pos..cur),
             Target::Body => Part::Body(p.pos..cur),
             Target::Cell { table, row, col } => Part::Cell { t: table, r: row, c: col, range: Some(p.pos..cur) },
         };
@@ -713,11 +830,15 @@ impl Writer {
 
     /// Whether something is selected for a look that is not put on the word at the caret
     pub(crate) fn has_fmt_selection(&self) -> bool {
-        self.hirosa_mazaru() || self.ed.has_selection()
+        (self.hf_edit.is_none() && self.hirosa_mazaru()) || self.scope_ed().has_selection()
     }
 
     /// The paragraph the caret (or the start of the selection) is in
     fn para_here(&self) -> Option<&typeset::Paragraph> {
+        if self.hf_edit.is_some() {
+            let start = self.hf_ed.selection().start.min(self.hf_ed.text().len());
+            return self.hf_here()?.paragraphs.get(self.hf_ed.text()[..start].matches('\n').count());
+        }
         match self.target {
             Target::Body => self.doc.para_at(self.ed.selection()),
             Target::Cell { table, row, col } => {

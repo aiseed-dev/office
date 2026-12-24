@@ -158,6 +158,9 @@ impl Writer {
         if let Some(p) = self.box_para_at_caret() {
             return Some(p);
         }
+        if self.hf_edit.is_some() {
+            return self.scope_paras().first().map(|p| (*p).clone());
+        }
         match self.target {
             Target::Body => {
                 let (pi, _) = self.cursor_para();
