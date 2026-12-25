@@ -140,6 +140,17 @@ pub(crate) struct W<'a> {
     pub used_fixed: BTreeSet<String>,
     /// The table to be written next starts a page
     pub break_next_table: bool,
+    /// The text being written is the text of a shape of a docx. LibreOffice does not use the named
+    /// styles of the document there (26.8.3.1, 2026-12-26: a title of 40pt by its style came
+    /// out in 12pt), so each paragraph and run says all it has
+    pub in_shape: bool,
+    /// The place of the drawings of a docx in the drawing order, by `behindDoc` and
+    /// `relativeHeight`: the ones behind the text, the ones in the lines, the ones in front
+    /// (`draw:z-index` is one order for all of them)
+    pub z_order: BTreeMap<(bool, i32), i32>,
+    pub z_line: i32,
+    /// The styles and defaults of the document without its text ([`W::box_look`])
+    pub box_shell: Option<Box<Document>>,
     // What follows is set when only some blocks of a file are written again (`keep.rs`)
     /// The names and ids the file has. New ones are not among them
     pub taken: HashSet<String>,
@@ -171,6 +182,10 @@ impl<'a> W<'a> {
             next_comment: 0,
             pending_master: None,
             break_next_table: false,
+            in_shape: false,
+            z_order: BTreeMap::new(),
+            z_line: 0,
+            box_shell: None,
             default_xml: String::new(),
             conv: None,
             para_bases: HashMap::new(),
@@ -559,6 +574,7 @@ fn write_whole<D: Write + Seek>(doc: &Document, dst: D, opts: &Options) -> Resul
     let mut w = W::new(doc);
     w.init_styles();
     w.tracked.record = opts.record_changes;
+    w.order_drawings();
     // Order matters for the names only: the body first, then the page (it
     // writes the header and footer, which go to styles.xml)
     let body = w.body();

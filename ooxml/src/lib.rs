@@ -32,6 +32,7 @@ pub mod replace;
 /// SmartArt drawn from the drawing part Word saved
 mod vml_text;
 mod diagram;
+pub mod group;
 mod fieldread;
 mod read;
 mod read_lists;

@@ -2987,3 +2987,101 @@ fn a_turned_shape_is_read_where_it_stands_and_can_be_moved() {
     assert!((x - 90.0).abs() < 0.01 && (y - 90.0).abs() < 0.01, "{x} {y}");
     assert!(turn.contains(r#"<a:xfrm rot="1800"#), "{turn}");
 }
+
+/// A document of `body` (the inside of `w:body`) read as a docx is, for the shapes of a docx
+/// written to an odt
+fn of_docx(body: &str) -> Document {
+    let xml = format!(
+        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="wp" xmlns:a="a" xmlns:wps="wps" xmlns:wpg="wpg" xmlns:wp14="wp14"><w:body>{body}</w:body></w:document>"#
+    );
+    ooxml::parse_document_with(&xml, &Default::default()).0
+}
+
+/// One shape of a docx: `x` and `w` in mm, with the fill `fill` and the text `text`
+fn wsp(prst: &str, x: u32, w: u32, fill: &str, text: &str) -> String {
+    let body = if text.is_empty() { String::new() } else { format!("<wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx>") };
+    format!(
+        r#"<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="{}" y="0"/><a:ext cx="{}" cy="360000"/></a:xfrm><a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>{fill}<a:ln><a:noFill/></a:ln></wps:spPr>{body}<wps:bodyPr/></wps:wsp>"#,
+        x * 36000,
+        w * 36000
+    )
+}
+
+/// A group of 20 x 10 mm around `kids`, with the fill `fill`
+fn wgp(fill: &str, kids: &str) -> String {
+    format!(
+        r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="720000" cy="360000"/><a:chOff x="0" y="0"/><a:chExt cx="720000" cy="360000"/></a:xfrm>{fill}</wpg:grpSpPr>{kids}</wpg:wgp></a:graphicData></a:graphic>"#
+    )
+}
+
+fn floating(z: i32, behind: bool, graphic: &str) -> String {
+    format!(
+        r#"<w:r><w:drawing><wp:anchor relativeHeight="{z}" behindDoc="{}"><wp:positionH relativeFrom="column"><wp:posOffset>1080000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="720000" cy="360000"/><wp:wrapNone/><wp:docPr id="1" name="n"/>{graphic}</wp:anchor></w:drawing></w:r>"#,
+        u8::from(behind)
+    )
+}
+
+#[test]
+fn the_groups_of_a_docx_are_written_with_all_their_shapes() {
+    let red = r#"<a:solidFill><a:srgbClr val="C00000"/></a:solidFill>"#;
+    let kids = format!("{}{}", wsp("ellipse", 0, 10, "<a:grpFill/>", ""), wsp("rect", 10, 10, r#"<a:solidFill><a:srgbClr val="0070C0"/></a:solidFill>"#, "<w:p><w:r><w:t>in the group</w:t></w:r></w:p>"));
+    let g = wgp(red, &kids);
+    let inline = format!(r#"<w:r><w:drawing><wp:inline><wp:extent cx="720000" cy="360000"/><wp:docPr id="2" name="g"/>{g}</wp:inline></w:drawing></w:r>"#);
+    let back = floating(5, true, &g);
+    let front = floating(3, false, &g);
+    let d = of_docx(&format!("<w:p><w:r><w:t>ab</w:t></w:r>{inline}<w:r><w:t>cd</w:t></w:r></w:p><w:p>{front}{back}<w:r><w:t>x</w:t></w:r></w:p>"));
+    let (bytes, _) = super::write_bytes(&d).expect("write");
+    let c = part(&bytes, "content.xml");
+    let groups: Vec<&str> = c.split("<draw:g ").skip(1).map(|g| &g[..g.find("</draw:g>").unwrap()]).collect();
+    assert_eq!(groups.len(), 3, "{c}");
+    for g in &groups {
+        assert_eq!(g.matches("<draw:custom-shape").count(), 2, "{g}");
+        assert!(g.contains("in the group"), "{g}");
+    }
+    assert_eq!(c.matches(r#"fo:wrap-option="wrap""#).count(), 2, "the text turns at the side of the shapes: {c}");
+    // The one in the line stands between the letters
+    let at = c.find(r#"text:anchor-type="as-char""#).expect("a group in the line");
+    assert!(c[..at].contains("ab") && !c[..at].contains("cd"), "{c}");
+    // The fill of the group is the fill of the child that asks for it
+    assert_eq!(c.matches(r##"draw:fill-color="#c00000""##).count(), 1, "{c}");
+    assert!(c.contains(r##"draw:fill-color="#0070c0""##), "{c}");
+    // One order for all: behind the text, in the line, in front of the text
+    let z = |g: &str| g.split_once(r#"draw:z-index=""#).unwrap().1.split_once('"').unwrap().0.parse::<i32>().unwrap();
+    let line = z(groups.iter().find(|g| g.contains("as-char")).unwrap());
+    let mut others: Vec<i32> = groups.iter().filter(|g| !g.contains("as-char")).map(|g| z(g)).collect();
+    others.sort();
+    assert!(others[0] < line && line < others[1], "{others:?} {line}");
+}
+
+#[test]
+fn the_shapes_of_a_docx_take_the_colours_of_its_theme() {
+    let fill = r#"<a:solidFill><a:schemeClr val="accent1"/></a:solidFill>"#;
+    let one = format!(r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">{}</a:graphicData></a:graphic>"#, wsp("ellipse", 0, 20, fill, ""));
+    let mut d = of_docx(&format!("<w:p>{}<w:r><w:t>x</w:t></w:r></w:p>", floating(1, false, &one)));
+    d.theme_colors = ["FFFFFF", "000000", "EEECE1", "1F497D", "4F81BD", "C0504D", "9BBB59", "8064A2", "4BACC6", "F79646"].map(String::from).to_vec();
+    let (bytes, _) = super::write_bytes(&d).expect("write");
+    let c = part(&bytes, "content.xml");
+    assert!(c.contains(r##"draw:fill-color="#4f81bd""##), "{c}");
+}
+
+#[test]
+fn the_text_of_a_docx_shape_says_the_look_of_its_style_itself() {
+    let text = r#"<w:p><w:pPr><w:pStyle w:val="Big"/></w:pPr><w:r><w:t>Heading of the shape</w:t></w:r></w:p>"#;
+    let one = format!(r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">{}</a:graphicData></a:graphic>"#, wsp("ellipse", 0, 20, "", text));
+    let mut d = of_docx(&format!("<w:p>{}<w:r><w:t>x</w:t></w:r></w:p>", floating(1, false, &one)));
+    d.box_reader = ooxml::text_box_reader();
+    d.styles.push(typeset::StyleInfo {
+        id: "Big".into(),
+        name: "Big".into(),
+        kind: "paragraph".into(),
+        look: typeset::StyleLook { size_pt: Some(40.0), bold: Some(true), ..Default::default() },
+        ..Default::default()
+    });
+    let (bytes, _) = super::write_bytes(&d).expect("write");
+    let c = part(&bytes, "content.xml");
+    let at = c.find("Heading of the shape").expect("the text");
+    let name = c[..at].rsplit(r#"text:style-name=""#).next().unwrap().split('"').next().unwrap();
+    let style = &c[c.find(&format!(r#"<style:style style:name="{name}""#)).expect("its style")..];
+    let style = &style[..style.find("</style:style>").unwrap()];
+    assert!(style.contains(r#"fo:font-size="40pt""#) && style.contains(r#"fo:font-weight="bold""#), "{style}");
+}

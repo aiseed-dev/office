@@ -715,6 +715,12 @@ impl W<'_> {
 
     /// The attributes of [`run_props_for`]
     fn run_attrs_over(&mut self, r: &Run, latin: bool, asian: bool, chars: Option<&str>, over_styles: bool) -> Attrs {
+        if self.in_shape {
+            let mut r = r.clone();
+            r.size_pt = r.size_pt.or(self.doc.size_pt);
+            r.font = r.font.or_else(|| self.doc.font.clone());
+            return self.run_attrs(&r, latin, asian, false);
+        }
         let base = if over_styles { self.cur_para.clone().and_then(|p| self.run_base(&p, chars)) } else { None };
         // (Over a named style what the document's default style says is not left out: the style
         // may say another thing. A mark written in full is over a style too)
@@ -752,7 +758,7 @@ impl W<'_> {
 
     /// The character style a run names, when the output defines it
     fn char_style_of(&self, r: &Run) -> Option<String> {
-        let id = r.fmt.style_id.as_deref()?;
+        let id = r.fmt.style_id.as_deref().filter(|_| !self.in_shape)?;
         if self.doc.odf_source {
             self.conv.as_ref()?.st.style("text", id).map(|_| id.to_string())
         } else {
@@ -832,6 +838,9 @@ impl W<'_> {
     /// A paragraph or a heading. `parent` is the named style of a body
     /// paragraph here (Standard in the text, Header in a header)
     pub(crate) fn para(&mut self, p: &Paragraph, parent: &str, skip: Skip, in_list: bool) -> String {
+        if self.in_shape {
+            return self.shape_para(p, skip, in_list);
+        }
         let (tag, base) = match p.style {
             ParaStyle::Heading(n) => ("text:h", format!("Heading_20_{}", n.clamp(1, 9))),
             ParaStyle::Title => ("text:p", "Title".to_string()),
@@ -921,6 +930,25 @@ impl W<'_> {
         x.push_str(&self.inline(p));
         x.push_str(&close);
         let _ = write!(x, "</{tag}>");
+        self.cur_para = saved;
+        x
+    }
+
+    /// A paragraph of the text of a shape: it stands on no named style and says all it has
+    fn shape_para(&mut self, p: &Paragraph, skip: Skip, in_list: bool) -> String {
+        let bare = Paragraph { style_id: None, style: ParaStyle::Body, ..p.clone() };
+        let saved = self.cur_para.take();
+        let mut inner = self.para_props(&bare, skip, in_list, None);
+        if !bare.runs.iter().any(|r| !r.text.is_empty()) {
+            if let Some(m) = self.mark_props(&bare) {
+                inner.push_str(&m);
+            }
+        }
+        if inner.is_empty() {
+            inner = "<style:paragraph-properties/>".to_string();
+        }
+        let style = self.auto_style("paragraph", "P", None, "", &inner);
+        let x = format!(r#"<text:p text:style-name="{}">{}</text:p>"#, esc(&style), self.inline(&bare));
         self.cur_para = saved;
         x
     }

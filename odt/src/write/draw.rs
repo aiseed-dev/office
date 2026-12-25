@@ -126,6 +126,8 @@ impl W<'_> {
         // The groups being written, the outer one first: the id of the group, what the file said
         // of it and the shapes (and groups) written in it so far
         let mut open: Vec<(String, Node, Vec<String>)> = Vec::new();
+        // The pictures of the paragraph whose drawing in the line is written
+        let mut used: Vec<usize> = Vec::new();
         for a in &p.anchors {
             if let Some(note) = a.contains("<wp:inline").then(|| anchor::note_of(a)).flatten().filter(|n| n.name == "inline") {
                 self.close_groups(&mut open, 0, &mut out);
@@ -134,18 +136,38 @@ impl W<'_> {
                 out.push((at, self.inline_drawing(a, &note)));
                 continue;
             }
-            if !a.contains("<wp:anchor") {
-                // An inline drawing is a picture in the line, written with the
-                // pictures; anything else is not drawing
-                if !a.contains("<wp:inline") {
-                    self.note("図形・枠・画像(odt に書けない種類。保存で失われる)");
+            let in_line = a.contains("<wp:inline");
+            // An inline picture is written with the pictures; anything that is neither is not
+            // a drawing
+            if in_line && !a.contains("<wps:wsp") && !a.contains("<wpg:wgp") {
+                continue;
+            }
+            if !in_line && !a.contains("<wp:anchor") {
+                self.note("図形・枠・画像(odt に書けない種類。保存で失われる)");
+                continue;
+            }
+            let noted = anchor::note_of(a).is_some();
+            if in_line || (!noted && a.contains("<wpg:wgp")) {
+                // A drawing of a docx that stands in the line, or a group of one
+                self.close_groups(&mut open, 0, &mut out);
+                let shown = p.images.iter().enumerate().find(|(k, i)| !used.contains(k) && i.shape.as_deref().is_some_and(|s| !s.is_empty() && a.contains(s)));
+                let (mut at, mut parts) = (0, Vec::new());
+                if let (true, Some((k, i))) = (in_line, shown) {
+                    used.push(k);
+                    at = if i.off == usize::MAX { 0 } else { i.off };
+                    parts = i.parts.iter().map(|x| x.0.clone()).collect();
+                }
+                let x = if a.contains("<wpg:wgp") { self.docx_group(a, p, &parts) } else { self.anchor_xml(a, p, Stand::Line) };
+                match x {
+                    Some(x) => out.push((at, x)),
+                    None => self.note("図形・枠・画像(odt に書けない種類。保存で失われる)"),
                 }
                 continue;
             }
             let chain: Vec<(String, Node)> = anchor::note_of(a)
                 .map(|n| n.nodes().filter(|k| k.name == "group").filter_map(|g| Some((g.attr("id")?.to_string(), g.child("grp")?.clone()))).collect())
                 .unwrap_or_default();
-            match self.anchor_xml(a, p) {
+            match self.anchor_xml(a, p, Stand::Page) {
                 Some(x) => {
                     // Close the groups this shape is not in, then open the ones it is in
                     let keep = open.iter().zip(&chain).take_while(|(o, c)| o.0 == c.0).count();
@@ -163,6 +185,122 @@ impl W<'_> {
         }
         self.close_groups(&mut open, 0, &mut out);
         out
+    }
+
+    /// The blocks of a text box of a docx with the look of its styles worked out, as the body
+    /// has it when it is written
+    fn box_look(&mut self, blocks: Vec<typeset::Block>) -> Vec<typeset::Block> {
+        let doc = self.doc;
+        // (the document without its text: its styles and defaults are what is needed)
+        let shell = self.box_shell.get_or_insert_with(|| {
+            let mut s = Box::new(doc.clone());
+            s.blocks.clear();
+            s.header = Default::default();
+            s.footer = Default::default();
+            s.sect_hf.clear();
+            s.footnotes.clear();
+            s.text_boxes.clear();
+            s
+        });
+        shell.blocks = blocks;
+        typeset::theme::compose(shell, &typeset::theme::default_theme()).blocks
+    }
+
+    /// Works out the drawing order of a docx ([`W::z_order`])
+    pub(crate) fn order_drawings(&mut self) {
+        let mut all = std::collections::BTreeSet::new();
+        super::for_each_para(self.doc, &mut |p| {
+            for g in p.anchors.iter().filter(|a| a.contains("<wp:anchor")).filter_map(|a| Anchor::of(a)) {
+                all.insert((!g.behind, g.z));
+            }
+        });
+        self.z_line = all.iter().filter(|k| !k.0).count() as i32;
+        let line = self.z_line;
+        self.z_order = all.into_iter().enumerate().map(|(k, key)| (key, k as i32 + i32::from(k as i32 >= line))).collect();
+    }
+
+    /// The `draw:z-index` of a drawing. In a document that was an odt the drawings keep the
+    /// numbers of the file
+    fn z_of(&self, g: &Anchor, in_line: bool) -> i32 {
+        if self.doc.odf_source {
+            g.z
+        } else if in_line {
+            self.z_line
+        } else {
+            self.z_order.get(&(!g.behind, g.z)).copied().unwrap_or(g.z)
+        }
+    }
+
+    /// A group of a docx (`wpg:wgp`, ECMA-376 20.4.2.39) as a `draw:g` of its shapes and
+    /// pictures. The groups inside it are opened: each child stands at its place in the drawing.
+    /// `parts` are the pictures of a group in the line, in the order of the file
+    fn docx_group(&mut self, a: &str, p: &Paragraph, parts: &[Arc<Vec<u8>>]) -> Option<String> {
+        use ooxml::group::{group_leaves, group_xf, xf_num, GroupXf};
+        let in_line = a.contains("<wp:inline");
+        let mut g = Anchor::of(a)?;
+        g.z = self.z_of(&g, in_line);
+        let from = a.find("<wpg:grpSpPr")?;
+        let to = from + a[from..].find("</wpg:grpSpPr>")?;
+        let gp = &a[from..to];
+        let (gw, gh) = (xf_num(gp, "<a:ext", "cx").filter(|v| *v > 0.0)?, xf_num(gp, "<a:ext", "cy").filter(|v| *v > 0.0)?);
+        // The box of the group is the extent of the drawing
+        let (ax, ay) = (g.w_mm * 36000.0 / gw, g.h_mm * 36000.0 / gh);
+        let (x0, y0) = if in_line { (0.0, 0.0) } else { (g.x_mm * 36000.0, g.y_mm * 36000.0) };
+        let up = GroupXf {
+            ax,
+            bx: x0 - xf_num(gp, "<a:off", "x").unwrap_or(0.0) * ax,
+            ay,
+            by: y0 - xf_num(gp, "<a:off", "y").unwrap_or(0.0) * ay,
+            rot: Vec::new(),
+            fill: String::new(),
+        };
+        let mut leaves = Vec::new();
+        group_leaves(&a[to..], &group_xf(gp, &up), &mut leaves);
+        let mut kids = String::new();
+        let mut parts = parts.iter();
+        for k in &leaves {
+            let uri = if k.pic { "picture" } else { "wordprocessingShape" };
+            let x = format!(
+                concat!(
+                    r#"<w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:posOffset>{}</wp:posOffset></wp:positionH>"#,
+                    r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>{}</wp:posOffset></wp:positionV><wp:extent cx="{}" cy="{}"/><wp:wrapNone/>"#,
+                    r#"<a:graphic><a:graphicData uri="{}">{}</a:graphicData></a:graphic></wp:anchor></w:drawing>"#
+                ),
+                k.x.round() as i64,
+                k.y.round() as i64,
+                k.w.round() as i64,
+                k.h.round() as i64,
+                uri,
+                k.xml
+            );
+            let mut q = Paragraph::default();
+            if k.pic {
+                let rid = attr_of(&k.xml, "<a:blip", "r:embed");
+                let of_rid = || p.images.iter().find(|i| i.shape.as_deref().and_then(|s| attr_of(s, "<a:blip", "r:embed")) == rid && !i.bytes.is_empty()).map(|i| i.bytes.clone());
+                let Some(bytes) = (if in_line { parts.next().cloned() } else { of_rid() }) else {
+                    self.note("図形・枠・画像(odt に書けない種類。保存で失われる)");
+                    continue;
+                };
+                q.images.push(InlineImage {
+                    bytes, shape: Some(x.clone()), w_mm: 0.0, h_mm: 0.0, tex: None, src: None, off: usize::MAX, fill: None,
+                    parts: Vec::new(), valign: Default::default(),
+                });
+            }
+            match self.anchor_xml(&x, &q, Stand::Group) {
+                Some(x) => kids.push_str(&x),
+                None => self.note("図形・枠・画像(odt に書けない種類。保存で失われる)"),
+            }
+        }
+        if kids.is_empty() {
+            return None;
+        }
+        self.next_frame += 1;
+        let style = self.auto_style("graphic", "gr", Some("Graphics"), "", &format!("<style:graphic-properties{}/>", g.place_props(in_line)));
+        let anchored = if in_line { "as-char" } else { "paragraph" };
+        Some(format!(
+            r#"<draw:g draw:style-name="{style}" draw:name="Group{}" text:anchor-type="{anchored}" draw:z-index="{}">{kids}</draw:g>"#,
+            self.next_frame, g.z
+        ))
     }
 
     /// A shape or a group that stands in the line, written as the file had it
@@ -382,7 +520,7 @@ impl W<'_> {
         (name, Some(oname))
     }
 
-    fn anchor_xml(&mut self, a: &str, p: &Paragraph) -> Option<String> {
+    fn anchor_xml(&mut self, a: &str, p: &Paragraph, stand: Stand) -> Option<String> {
         if let Some(note) = anchor::note_of(a).filter(|n| n.name == "shape") {
             if note.attr("element") == Some("draw:frame") {
                 let img = p.images.iter().find(|i| i.shape.as_deref() == Some(a))?;
@@ -391,7 +529,8 @@ impl W<'_> {
             }
             return self.odf_shape(a, &note);
         }
-        let g = Anchor::of(a)?;
+        let mut g = Anchor::of(a)?;
+        g.z = self.z_of(&g, stand == Stand::Line);
         // What it holds
         // (A picture inside the text of a text box, such as one in a cell of a table the box holds,
         // is not the picture of the shape: the box stays a box)
@@ -411,25 +550,21 @@ impl W<'_> {
         self.next_frame += 1;
         let name = format!("{}{}", if bytes.is_some() { "Image" } else { "Shape" }, self.next_frame);
         // The graphic style: where it stands, how the text goes round it, its fill and line
-        let mut gp = String::new();
-        let _ = write!(
-            gp,
-            r#" style:wrap="{}" style:run-through="{}" style:horizontal-pos="{}" style:horizontal-rel="{}" style:vertical-pos="{}" style:vertical-rel="{}""#,
-            g.wrap,
-            if g.behind { "background" } else { "foreground" },
-            g.hpos,
-            g.hrel,
-            g.vpos,
-            g.vrel
-        );
+        let mut gp = if stand == Stand::Group { String::new() } else { g.place_props(stand == Stand::Line) };
         let sp = between(a, "<wps:spPr", "</wps:spPr>").unwrap_or("");
-        let shape = Shape::of(a, sp);
+        let mut shape = Shape::of(a, sp);
+        // The colours of the theme and of the shape's style (`wps:style`) worked out
+        let resolved = if bytes.is_none() { ooxml::foreign_shape_with(&outside, &self.doc.theme_colors, &self.doc.theme_line_pt) } else { None };
+        if let Some(f) = &resolved {
+            shape.take_look(&f.look);
+        }
         // A rectangle with text is a text box, a frame: LibreOffice gives a frame its fill as
         // `fo:background-color` and its line as `fo:border`; any other shape has `draw:fill`
         // and `draw:stroke`
         let turned = shape.rot != 0.0 || shape.flip_h || shape.flip_v;
         // (A frame has a colour for its background and no gradient)
-        let is_box = a.contains("<wps:txbx>") && shape.prst == "rect" && shape.custom.is_none() && !turned && shape.grad.is_none();
+        // (in a group it is a shape too: a group of Writer holds no frames with text)
+        let is_box = stand != Stand::Group && a.contains("<wps:txbx>") && shape.prst == "rect" && shape.custom.is_none() && !turned && shape.grad.is_none();
         if bytes.is_none() {
             if is_box {
                 if let Some(c) = &shape.fill {
@@ -473,6 +608,11 @@ impl W<'_> {
                 // The box keeps the size the file gave it, whatever text it holds (LibreOffice
                 // shrinks a shape to its text otherwise)
                 gp.push_str(r#" draw:auto-grow-height="false" draw:auto-grow-width="false""#);
+                // The text turns at the side of the shape (`wps:bodyPr wrap`, ECMA-376 21.1.2.1.1:
+                // `square` when it is not said); without a word LibreOffice does not turn it
+                let own = outside.rfind("<wps:bodyPr").map_or("", |i| &outside[i..]);
+                let wrap = attr_of(own, "<wps:bodyPr", "wrap").is_none_or(|w| w != "none");
+                gp.push_str(if wrap { r#" fo:wrap-option="wrap""# } else { r#" fo:wrap-option="no-wrap""# });
             }
             let [l, t, r, b] = shape.inset;
             let _ = write!(
@@ -490,14 +630,14 @@ impl W<'_> {
             );
         }
         let style = self.auto_style("graphic", "gr", Some("Graphics"), "", &format!("<style:graphic-properties{gp}/>"));
-        let pos = format!(
-            r#" text:anchor-type="paragraph" svg:x="{}" svg:y="{}" svg:width="{}" svg:height="{}" draw:z-index="{}""#,
-            mm(g.x_mm),
-            mm(g.y_mm),
-            mm(g.w_mm),
-            mm(g.h_mm),
-            g.z
-        );
+        // (the shapes of a group have no anchor of their own; a shape in the line has no place)
+        let (anchored, z) = match stand {
+            Stand::Page => (r#" text:anchor-type="paragraph""#, format!(r#" draw:z-index="{}""#, g.z)),
+            Stand::Line => (r#" text:anchor-type="as-char""#, format!(r#" draw:z-index="{}""#, g.z)),
+            Stand::Group => ("", String::new()),
+        };
+        let at = if stand == Stand::Line { String::new() } else { format!(r#" svg:x="{}" svg:y="{}""#, mm(g.x_mm), mm(g.y_mm)) };
+        let pos = format!(r#"{anchored}{at} svg:width="{}" svg:height="{}"{z}"#, mm(g.w_mm), mm(g.h_mm));
         if let Some(b) = bytes {
             let path = self.picture(&b);
             return Some(format!(
@@ -509,9 +649,30 @@ impl W<'_> {
             let xml = format!(
                 r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>{t}</w:body></w:document>"#
             );
-            let (d, _) = ooxml::parse_document_with(&xml, &self.box_media);
+            let (mut d, _) = ooxml::parse_document_with(&xml, &self.box_media);
+            // (the blocks the document keeps for the box have the look of its styles)
+            // (a drawing in the line is not in that list: its text is read the same way here)
+            if !self.doc.odf_source {
+                if let Some(b) = self.doc.text_boxes.get(t) {
+                    d.blocks = b.as_ref().clone();
+                } else if let Some(read) = &self.doc.box_reader.0 {
+                    d.blocks = read(t);
+                }
+                d.blocks = self.box_look(d.blocks);
+            }
+            // Text that names no colour takes the one the shape's style gives (`a:fontRef`)
+            if let Some(c) = resolved.as_ref().and_then(|f| f.font_ref.as_deref()) {
+                for b in d.blocks.iter_mut() {
+                    if let typeset::Block::Para(p) = b {
+                        p.runs.iter_mut().filter(|r| r.fmt.color.is_none()).for_each(|r| r.fmt.color = Some(c.to_string()));
+                    }
+                }
+            }
             let items = super::block::items_of_blocks(&d.blocks);
-            self.items(items, "Standard")
+            let was = std::mem::replace(&mut self.in_shape, !is_box && !self.doc.odf_source);
+            let x = self.items(items, "Standard");
+            self.in_shape = was;
+            x
         });
         // A text box that is only a box with text is a frame with a text box; any other
         // shape is a custom shape (which holds its text itself)
@@ -534,12 +695,11 @@ impl W<'_> {
             };
             let ((x1, y1), (x2, y2)) = (end(-1.0, -1.0), end(1.0, 1.0));
             return Some(format!(
-                r#"<draw:line draw:style-name="{style}" draw:name="{name}" text:anchor-type="paragraph" svg:x1="{}" svg:y1="{}" svg:x2="{}" svg:y2="{}" draw:z-index="{}"><text:p/></draw:line>"#,
+                r#"<draw:line draw:style-name="{style}" draw:name="{name}"{anchored} svg:x1="{}" svg:y1="{}" svg:x2="{}" svg:y2="{}"{z}><text:p/></draw:line>"#,
                 mm(x1),
                 mm(y1),
                 mm(x2),
-                mm(y2),
-                g.z
+                mm(y2)
             ));
         }
         let body = text.unwrap_or_default();
@@ -574,11 +734,10 @@ impl W<'_> {
         let rot = if shape.flip_h != shape.flip_v { (360.0 - shape.rot).rem_euclid(360.0) } else { shape.rot };
         let pos = if rot != 0.0 {
             format!(
-                r#" text:anchor-type="paragraph" draw:transform="{}" svg:width="{}" svg:height="{}" draw:z-index="{}""#,
+                r#"{anchored} draw:transform="{}" svg:width="{}" svg:height="{}"{z}"#,
                 anchor::transform_text(rot, g.x_mm, g.y_mm, g.w_mm, g.h_mm),
                 mm(g.w_mm),
-                mm(g.h_mm),
-                g.z
+                mm(g.h_mm)
             )
         } else {
             pos
@@ -885,7 +1044,34 @@ struct Anchor {
     z: i32,
 }
 
+/// How a drawing stands in the document
+#[derive(Clone, Copy, PartialEq)]
+enum Stand {
+    /// On the page, by its anchor
+    Page,
+    /// In the line, as a character does
+    Line,
+    /// In a group
+    Group,
+}
+
 impl Anchor {
+    /// The properties of a graphic style that say where the drawing stands
+    fn place_props(&self, in_line: bool) -> String {
+        if in_line {
+            return r#" style:run-through="foreground" style:vertical-pos="top" style:vertical-rel="baseline""#.into();
+        }
+        format!(
+            r#" style:wrap="{}" style:run-through="{}" style:horizontal-pos="{}" style:horizontal-rel="{}" style:vertical-pos="{}" style:vertical-rel="{}""#,
+            self.wrap,
+            if self.behind { "background" } else { "foreground" },
+            self.hpos,
+            self.hrel,
+            self.vpos,
+            self.vrel
+        )
+    }
+
     fn of(a: &str) -> Option<Anchor> {
         let w_mm = emu_mm(&attr_of(a, "<wp:extent", "cx")?);
         let h_mm = emu_mm(&attr_of(a, "<wp:extent", "cy")?);
@@ -974,6 +1160,17 @@ struct Shape {
 }
 
 impl Shape {
+    /// The fill and the line as the page draws them
+    fn take_look(&mut self, l: &book::SheetShape) {
+        let part = |a: f32| (a < 0.999).then_some((a * 100_000.0).round() as u32);
+        let hex = |c: &String| c.trim_start_matches('#').to_ascii_lowercase();
+        self.grad = l.fill_grad.clone().filter(|g| g.stops.len() >= 2);
+        self.fill = l.fill.as_ref().filter(|_| self.grad.is_none()).map(hex);
+        self.fill_alpha = part(l.alpha);
+        self.line = l.line.as_ref().map(|c| (hex(c), l.line_w));
+        self.line_alpha = part(l.line_alpha.unwrap_or(l.alpha));
+    }
+
     fn of(a: &str, sp: &str) -> Shape {
         let prst = attr_of(sp, "<a:prstGeom", "prst").unwrap_or_else(|| "rect".into());
         // The fill is what stands before the line
