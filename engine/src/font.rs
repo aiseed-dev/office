@@ -927,7 +927,7 @@ const OKURI_EM: &[(&str, f32)] = &[
 /// Word does that. ECMA-376 leaves the height of a single line to the application
 /// (17.3.1.33). `None`: not measured, so the horizontal height is used.
 pub fn vertical_okuri_em(name: Option<&str>) -> Option<f32> {
-    let key = norm(plain_name(split_hankaku(name?).0));
+    let key = norm(line_face(name?));
     ["游明朝", "yumincho", "游明朝Light", "游明朝Demibold"]
         .iter()
         .any(|n| norm(n) == key)
@@ -991,9 +991,9 @@ fn memo_em(tag: &str, name: Option<&str>, f: impl FnOnce() -> Option<f32>) -> Op
 pub fn okuri_em(name: Option<&str>) -> Option<f32> {
     match ODF_LINES.with(|m| m.get()) {
         None => memo_em("okuri", name, || okuri_em_yomu(name)),
-        Some(OdfLines { grid: false, .. }) => memo_em("okuri-odf", name, || face_line_em(plain_name(split_hankaku(name?).0))),
+        Some(OdfLines { grid: false, .. }) => memo_em("okuri-odf", name, || face_line_em(line_face(name?))),
         Some(_) => memo_em("okuri-odf-grid", name, || {
-            let name = plain_name(split_hankaku(name?).0);
+            let name = line_face(name?);
             let em = face_line_em(name)?;
             Some(if has_kanji(name) { em * ODF_ASIAN_LINE } else { em })
         }),
@@ -1101,7 +1101,7 @@ fn okuri_em_yomu(name: Option<&str>) -> Option<f32> {
     // name is looked up, or the measured table is missed and the metrics of a
     // substitute face are read instead: ＭＳ Ｐ明朝 read 1.5 em instead of
     // 1.292 em, and 34 files of the corpus gained a page (2026-09-19)
-    let name = plain_name(split_hankaku(name?).0);
+    let name = line_face(name?);
     let key = norm(name);
     if let Some((_, em)) = OKURI_EM.iter().find(|(n, _)| norm(n) == key) {
         return Some(*em);
@@ -1144,7 +1144,7 @@ fn sagari_em(name: Option<&str>) -> Option<f32> {
 
 fn sagari_em_yomu(name: Option<&str>) -> Option<f32> {
     // The same `#hankaku=` mark as in `okuri_em_yomu`
-    let (fam, _) = for_document(Some(plain_name(split_hankaku(name?).0))).ok()?;
+    let (fam, _) = for_document(Some(line_face(name?))).ok()?;
     let d = load(fam).ok()?;
     let face = ttf_parser::Face::parse(&d, 0).ok()?;
     let upem = face.units_per_em() as f32;
@@ -1253,7 +1253,7 @@ pub fn kern_em(face: &ttf_parser::Face<'_>, a: char, b: char) -> f32 {
 ///
 /// 引けなければ `None`。呼ぶ側が今までどおりの割合を当てます。
 pub fn agari_em(name: Option<&str>) -> Option<f32> {
-    let key = norm(plain_name(split_hankaku(name?).0));
+    let key = norm(line_face(name?));
     let word = ODF_LINES.with(|m| m.get()).is_none();
     if let Some((_, em)) = AGARI_EM.iter().find(|(n, _)| word && norm(n) == key) {
         return Some(*em);
@@ -1548,6 +1548,17 @@ pub fn weight_name(resolved: &str, bold: bool, italic: bool) -> String {
     format!("{resolved}{WEIGHT_MARK}{which}")
 }
 
+/// **The mark of a face that only lends letters to another one**: the face after the mark is the
+/// one the text names, which has no such letters and gives the line its height. LibreOffice sets
+/// the lines of an odt so (Japanese in Calibri is drawn in Noto Sans CJK JP on lines as high as
+/// those of Carlito, MEASURED on 26.8.3.1, 2026-12-26). It is the last mark of a name
+pub const LINE_MARK: &str = "#line=";
+
+/// The face whose lines the text of a face name has ([`LINE_MARK`]), without marks
+pub fn line_face(name: &str) -> &str {
+    plain_name(name.find(LINE_MARK).map_or(name, |i| &name[i + LINE_MARK.len()..]))
+}
+
 /// 印を全部外した、書体そのものの名前
 pub fn plain_name(name: &str) -> &str {
     match name.find('#') {
@@ -1732,6 +1743,24 @@ const ODF_UI_ALIASES: &[&str] =
 const ODF_SERIF_ALIASES: &[&str] =
     &["ＭＳ 明朝", "Kochi Mincho", "Sazanami Mincho", "SimSun", "NanumMyeongjo", "UnBatang", "Baekmuk Batang"];
 
+/// Faces fontconfig (45-latin.conf) calls serif and monospace. They count when the document gives
+/// a face neither `roman` nor `swiss` (MEASURED on LibreOffice 26.8.3.1, 2026-12-26: Georgia and
+/// Garamond declared `system` are drawn in the serif face, Consolas in the monospace one)
+const FC_SERIF: &[&str] = &[
+    "Bitstream Vera Serif", "Cambria", "Constantia", "DejaVu Serif", "Elephant", "Garamond", "Georgia",
+    "Liberation Serif", "Luxi Serif", "MS Serif", "Nimbus Roman No9 L", "Nimbus Roman",
+    "Palatino Linotype", "Thorndale AMT", "Thorndale", "Times New Roman", "Times", "Caladea", "P052",
+];
+const FC_MONO: &[&str] = &[
+    "Andale Mono", "Bitstream Vera Sans Mono", "Consolas", "Courier New", "Courier Std", "Courier",
+    "Cumberland AMT", "Cumberland", "DejaVu Sans Mono", "Fixedsys", "Inconsolata", "Liberation Mono",
+    "Luxi Mono", "Nimbus Mono L", "Nimbus Mono", "Nimbus Mono PS", "Terminal",
+];
+
+fn named_in(list: &[&str], key: &str) -> bool {
+    list.iter().any(|n| norm(n) == key)
+}
+
 /// The faces to try for a stand-in of this kind, for text in this script, in the order a
 /// machine of this OS knows them. On Linux fontconfig's default for the Latin scripts is DejaVu,
 /// which LibreOffice takes; Windows and macOS keep the lists of [`default_cands`] and
@@ -1820,8 +1849,8 @@ pub fn odf_stand_in(name: &str, generic: &str, pitch: &str, lang: Option<&str>) 
     }
     let s = script_of(lang.unwrap_or("en-US"));
     let stated = matches!(generic, "roman" | "swiss" | "modern");
-    let named_serif = !stated && ODF_SERIF_ALIASES.iter().any(|a| norm(a) == key);
-    let kind = if pitch == "fixed" || (!stated && key == "consolas") {
+    let named_serif = !stated && (named_in(ODF_SERIF_ALIASES, &key) || named_in(FC_SERIF, &key));
+    let kind = if pitch == "fixed" || (!stated && named_in(FC_MONO, &key)) {
         StandIn::Mono
     } else if !stated && ODF_UI_ALIASES.iter().any(|a| norm(a) == key) {
         StandIn::Ui
@@ -1829,6 +1858,31 @@ pub fn odf_stand_in(name: &str, generic: &str, pitch: &str, lang: Option<&str>) 
         StandIn::Serif
     } else {
         StandIn::Sans
+    };
+    stand_in_cands(s, kind).into_iter().find_map(resolve)
+}
+
+/// **The face that lends an odt's East Asian text the letters its own face has not**: Japanese
+/// text in Calibri, say. `name`, `generic` and `lang` are those of the text ([`odf_stand_in`]).
+///
+/// MEASURED on LibreOffice 26.8.3.1 (2026-12-26) with 21 faces declared `roman`, `swiss` and
+/// `system`, in Japanese and in English: `roman` takes the serif face and `swiss` the sans-serif
+/// one. Any other declaration leaves it to what fontconfig knows of the name: a serif face, a
+/// monospace face, and a sans-serif one for the rest. Courier is always monospace. The language
+/// makes no difference between `ja` and `en`.
+pub fn odf_letters_from(name: &str, generic: &str, lang: Option<&str>) -> Option<&'static Family> {
+    let key = norm(name);
+    let kind = match generic {
+        _ if key == "courier" => StandIn::Mono,
+        "roman" => StandIn::Serif,
+        "swiss" => StandIn::Sans,
+        _ if named_in(FC_SERIF, &key) => StandIn::Serif,
+        _ if named_in(FC_MONO, &key) => StandIn::Mono,
+        _ => StandIn::Sans,
+    };
+    let s = match script_of(lang.unwrap_or("ja-JP")) {
+        Script::Cyrillic | Script::Vietnamese | Script::Latin => Script::Japanese,
+        s => s,
     };
     stand_in_cands(s, kind).into_iter().find_map(resolve)
 }
@@ -2556,6 +2610,19 @@ mod tests {
 
     /// The stand-in for a Western face an odt names and the machine lacks follows the declared
     /// family type, the pitch and the language, not the name (LibreOffice 25.2.3.2)
+    #[test]
+    fn letters_are_lent_by_the_face_of_the_declared_kind() {
+        let from = |n: &str, g: &str| odf_letters_from(n, g, Some("ja-JP")).map(|f| f.name.clone());
+        let (serif, sans) = (from("Zzyzx Absent", "roman"), from("Zzyzx Absent", "swiss"));
+        assert_eq!(from("Calibri", "roman"), serif);
+        assert_eq!(from("Cambria", "swiss"), sans);
+        assert_eq!((from("Cambria", "system"), from("Calibri", "system")), (serif, sans));
+        // The mark names the face that gives the line its height
+        assert_eq!(line_face("Noto Sans CJK JP#line=Carlito"), "Carlito");
+        assert_eq!(line_face("Carlito"), "Carlito");
+        assert_eq!(plain_name("Noto Sans CJK JP#line=Carlito"), "Noto Sans CJK JP");
+    }
+
     #[test]
     fn the_stand_in_of_an_absent_odt_face_follows_its_declaration_and_language() {
         let latin = |g: &str, p: &str| odf_stand_in("Zzyzx Absent", g, p, None);

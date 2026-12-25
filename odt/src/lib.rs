@@ -2155,6 +2155,12 @@ impl Conv {
         if let Some(v) = tp.get("fo:letter-spacing").and_then(|v| len_pt(v)) {
             f.spacing_pt = v;
         }
+        // The width of the letters in percent; 100% is the same as nothing
+        if let Some(v) = tp.get("style:text-scale").and_then(|v| v.trim().strip_suffix('%')?.trim().parse::<f32>().ok()) {
+            if v > 0.0 && (v - 100.0).abs() > 0.05 {
+                f.w_pct = v;
+            }
+        }
         f.ruby = tp.get(RUBY_KEY).cloned();
         f.style_id = tp.get(CHAR_STYLE_KEY).cloned();
         // The language of the text in the slot the run uses: the Western language (the writer's

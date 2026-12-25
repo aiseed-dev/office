@@ -6783,6 +6783,75 @@ mod bookmark_edit_tests {
         let o = m.advance_for(None, '○', 10.0);
         assert_eq!(lines("○○○○○○○○○○", o, &KinsokuRules::odf()), ["○○○○", "○○○○", "○○"]);
     }
+
+    fn lines_of(p: &Paragraph, m: &Metrics, measure: f32, moji: f32) -> Vec<String> {
+        break_para(p, m, measure, None, false, &mut NoteCount::default(), 10.0, false, moji, false, &KinsokuRules::odf())
+            .iter().map(|l| l.iter().map(|c| c.ch).collect()).collect()
+    }
+
+    fn para_of(text: &str) -> Paragraph {
+        let mut p = Paragraph::default();
+        p.runs.push(Run { text: text.into(), size_pt: Some(10.0), font: None, fmt: Default::default() });
+        p
+    }
+
+    /// Where a line of ODF text ends in a word with slashes, as LibreOffice 26.8.3.1 has it
+    #[test]
+    fn odf_lines_break_at_slashes_only_without_a_space() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let at = |text: &str, fits: &str| -> Vec<String> {
+            let w: f32 = fits.chars().map(|c| m.advance_for(None, c, 10.0)).sum();
+            lines_of(&para_of(text), &m, w + 0.1, 0.0)
+        };
+        // No space on the line: after the slash
+        assert_eq!(at("文文文one/two", "文文文one/t")[0], "文文文one/");
+        assert_eq!(at("文文（ab/cd/ef）", "文文（ab/cd/e")[0], "文文（ab/cd/");
+        // A space on the line: the word goes on as a whole, with the ideograph before it
+        assert_eq!(at("文 文文文one/two", "文 文文文one/t")[0], "文 文文");
+        assert_eq!(at("aaaa bb/cc", "aaaa bb/c")[0], "aaaa ");
+        assert_eq!(at("aaaa /usr/bin", "aaaa /usr/b")[0], "aaaa ");
+        // Between ideographs before the slash, never between digits
+        assert_eq!(at("山山山/天", "山山山/")[0], "山山山");
+        assert_eq!(at("文文文1/2", "文文文1/")[0], "文文文");
+    }
+
+    /// The text after a tab may stand between the right indent and the margin when the tab stop
+    /// does: the page numbers of a table of contents whose entries have a right indent
+    #[test]
+    fn a_tab_stop_right_of_the_right_indent_is_kept() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let mut p = para_of("ab\t12");
+        p.right_twips = 567; // 10mm
+        p.tab_stops = vec![crate::TabStop { twips: 3402, kind: crate::TabKind::Right, leader: None }]; // 60mm
+        let line = break_para(&p, &m, 50.0, None, false, &mut NoteCount::default(), 10.0, false, 0.0, false, &KinsokuRules::default());
+        assert_eq!(line.len(), 1);
+        let end: f32 = line[0].iter().map(|c| c.w_mm).sum();
+        assert!((end - 60.0).abs() < 0.1, "{end}");
+        // The text of the entry itself still ends at the indent
+        p.runs[0].text = "ab ".repeat(40) + "\t12";
+        let lines = break_para(&p, &m, 50.0, None, false, &mut NoteCount::default(), 10.0, false, 0.0, false, &KinsokuRules::default());
+        assert!(lines[..lines.len() - 1].iter().all(|l| l.iter().map(|c| c.w_mm).sum::<f32>() < 51.0));
+    }
+
+    /// The letter spacing of East Asian text does not count for the end of a line on the
+    /// character grid of an odt
+    #[test]
+    fn letter_spacing_does_not_move_the_line_end_on_the_character_grid_of_an_odt() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let w = m.advance_for(None, 'あ', 10.0);
+        let lens = |spacing: f32, moji: f32| -> usize {
+            let mut p = para_of(&"あ".repeat(30));
+            p.runs[0].fmt.spacing_pt = spacing;
+            lines_of(&p, &m, w * 10.0 + 0.1, moji)[0].chars().count()
+        };
+        let doc = crate::Document { odf_source: true, ..Default::default() };
+        let _rules = crate::font::line_rules(&doc);
+        assert_eq!((lens(0.0, 0.001), lens(-1.0, 0.001), lens(2.0, 0.001)), (10, 10, 10));
+        assert!(lens(-1.0, 0.0) > 10 && lens(2.0, 0.0) < 10, "without the grid it counts");
+    }
 }
 
 #[cfg(test)]

@@ -3897,11 +3897,14 @@ impl KinsokuRules {
         if a == '-' && before == Some(' ') {
             return true;
         }
-        // LibreOffice never breaks a line after a slash, though UAX #14 allows
-        // it before letters and ideographs ("licenses/permits" and "山/天" stay
-        // whole in its PDFs; checked 2026-11-03)
+        // LibreOffice does not break after a slash in "licenses/permits", though UAX #14 allows
+        // it (checked 2026-11-03); where it does is in [`KinsokuRules::uax14_joins_at`]. In
+        // "山/天" it breaks before the slash, which UAX #14 forbids (26.8.3.1, 2026-12-26)
         if a == '/' {
             return true;
+        }
+        if b == '/' && a.is_alphanumeric() && crate::font::odf_script(a) == Some(true) {
+            return false;
         }
         // A space may end a line before a character that is not ASCII: with
         // "ab" + space + 」 or ー, LibreOffice breaks at the space and the
@@ -3926,6 +3929,31 @@ impl KinsokuRules {
         let allowed = unicode_linebreak::linebreaks(&s)
             .any(|(i, o)| i == at && o == unicode_linebreak::BreakOpportunity::Allowed);
         !allowed
+    }
+
+    /// [`KinsokuRules::uax14_joins`] between the characters `i - 1` and `i` of a line, where
+    /// `at(n)` is the character `n` and `next` the one at `i`.
+    ///
+    /// A slash may end a line before a letter when the line has no space ("文one/" + "two",
+    /// "（https://a.jp/b/" + "c"). After a space the word goes to the next line as a whole, with
+    /// the ideograph before it ([`KinsokuRules::slash_word`]). MEASURED on LibreOffice 26.8.3.1
+    /// (2026-12-26) with 53 words in 22 widths: alone, between ideographs, and with spaces
+    pub fn uax14_joins_at(&self, at: impl Fn(usize) -> char, i: usize, next: char) -> bool {
+        if self.uax14 && at(i - 1) == '/' && next.is_ascii_alphabetic() {
+            return (0..i).any(|k| at(k) == ' ');
+        }
+        self.uax14_joins(i.checked_sub(2).map(&at), at(i - 1), next)
+    }
+
+    /// How many characters at the end of a line go to the next one with a word that would break
+    /// after a slash (see [`KinsokuRules::uax14_joins_at`]); 0 for any other end
+    pub fn slash_word(&self, at: impl Fn(usize) -> char, len: usize, next: char) -> usize {
+        if len == 0 || !self.uax14 || at(len - 1) != '/' || !self.uax14_joins_at(&at, len, next) || !next.is_ascii_alphabetic() {
+            return 0;
+        }
+        let word = (0..len).rev().take_while(|&k| at(k).is_ascii() && at(k) != ' ').count();
+        let before = (len - word).checked_sub(1).map(at);
+        word + usize::from(before.is_some_and(|c| c != ' '))
     }
 
     /// Whether `c` may stand past the end of a line (hanging punctuation)

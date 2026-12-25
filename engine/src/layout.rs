@@ -1160,11 +1160,27 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         //    break first and moves it back by the lists afterwards, without
         //    looking at these rules again (a space that the lists leave at the
         //    head of a line is the proof; checked 2026-11-03)
+        // (A line without any such place ends at its last space: "x /usr" + "/bin", where UAX #14
+        // keeps the space with the slash)
+        if let Some(k) = cur.iter().rposition(|c| c.ch == ' ').filter(|_| kin.uax14 && !has_break(cur, incoming_head, kinsoku, kin)) {
+            carry = cur.split_off(k + 1);
+            done.push(std::mem::take(cur));
+            *w_cur = carry.iter().map(|c| c.w_mm).sum();
+            return carry;
+        }
+        let word = incoming_head.map_or(0, |h| kin.slash_word(|k| cur[k].ch, cur.len(), h));
+        if word > 0 && word < cur.len() {
+            carry = cur.split_off(cur.len() - word);
+            if cur.last().is_some_and(|c| c.ch == ' ') {
+                done.push(std::mem::take(cur));
+                *w_cur = carry.iter().map(|c| c.w_mm).sum();
+                return carry;
+            }
+        }
         while kin.uax14 && cur.len() > 1 {
             let head = carry.first().map(|c| c.ch).or(incoming_head);
-            let (Some(head), Some(last)) = (head, cur.last().map(|c| c.ch)) else { break };
-            let before = cur.len().checked_sub(2).map(|i| cur[i].ch);
-            if !kin.uax14_joins(before, last, head) {
+            let Some(head) = head else { break };
+            if !kin.uax14_joins_at(|k| cur[k].ch, cur.len(), head) {
                 break;
             }
             carry.insert(0, cur.pop().unwrap());
@@ -1203,8 +1219,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         }
         (1..=cur.len()).any(|i| {
             let next = cur.get(i).map(|c| c.ch).or(head);
-            let before = i.checked_sub(2).map(|k| cur[k].ch);
-            next.is_none_or(|n| !kin.uax14_joins(before, cur[i - 1].ch, n))
+            next.is_none_or(|n| !kin.uax14_joins_at(|k| cur[k].ch, i, n))
         })
     }
 
@@ -1328,6 +1343,22 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
             Tok::Word(cs, _, f, _) => cs.last().and_then(|c| auto_gaps.get(&c.2)).copied().unwrap_or(0.0) + spacing_gap(f),
         }
     };
+    // **On the character grid of an odt the letter spacing of East Asian text does not count for
+    // the end of the line**: LibreOffice finds the place to break as if there were none, in the
+    // stretch it is breaking, and draws the letters with it. A line with closed-up letters ends
+    // early, one with opened letters runs over the margin (MEASURED on 26.8.3.1, 2026-12-26, with
+    // six spacings from -3 to 3pt; what stands on the line before the stretch counts as drawn)
+    let on_grid = moji != 0.0 && crate::font::odf_lines() && para.snaps_to_grid();
+    let uncounted = |line: &[Cell], t: &Tok| -> f32 {
+        let (Tok::One(_, _, _, f, _, o) | Tok::Space(_, _, _, f, _, o)) = t else { return 0.0 };
+        if !on_grid || f.spacing_pt == 0.0 || !kerns.contains_key(o) {
+            return 0.0;
+        }
+        let one = f.spacing_pt * PT_TO_MM;
+        let same = line.iter().rev().take_while(|c| c.fmt == *f && kerns.contains_key(&c.off)).count();
+        // (`tail_gap` has the space after this letter already when it opens the text)
+        one * (same as f32 + if one < 0.0 { 1.0 } else { 0.0 })
+    };
     // **The width of the text a tab carries to its stop.** A centre or a
     // right stop needs to know how wide the run after the tab is, up to the
     // next tab or the end of the line (ECMA-376 17.3.1.37), so the tokens
@@ -1357,6 +1388,11 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         };
         if n == 0 { (line - first).max(1.0) } else { line }
     };
+    // A tab stop between the right indent and the margin is used, and the text after the tab may
+    // stand there: a table of contents keeps its entries short with a right indent and puts the
+    // page numbers at the margin. This is the number of the line with such a tab
+    let mut past_indent: Option<usize> = None;
+    let indent_mm = (para.right_twips.max(0) as f32) / 20.0 * PT_TO_MM;
     for ti in 0..toks.len() {
         // タブの幅は、いまの位置から次の止まる所までです
         let okikae;
@@ -1369,7 +1405,11 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
                 // template 8989d4b5 puts its last stop at 10790 twips on a
                 // 9360 twip line, and Word ends those entries at the right
                 // margin (2026-09-21)
-                let saki = saki.min(measure);
+                let stop = saki.min(measure + indent_mm);
+                if stop > measure + FIT_EPS_MM && kind != crate::TabKind::Left {
+                    past_indent = Some(done.len());
+                }
+                let saki = if past_indent == Some(done.len()) { stop } else { saki.min(measure) };
                 let ato = match kind {
                     crate::TabKind::Center => saki_haba(ti + 1) / 2.0,
                     crate::TabKind::Right => saki_haba(ti + 1),
@@ -1454,7 +1494,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
                     continue;
                 }
             }
-            break line;
+            break if past_indent == Some(done.len()) { line + indent_mm } else { line };
         };
         // **A character that may not begin a line stays at the end of the
         // line, past the measure** (hanging punctuation, "oikomi").
@@ -1476,7 +1516,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
             // after anything that fits, so 、 hangs after ）, as in
             // LibreOffice's PDF; once the line is over the measure, none
             && if kin.hanging.is_some() {
-                w_cur <= measure + FIT_EPS_MM
+                w_cur - uncounted(&cur, tok).max(0.0) <= measure + FIT_EPS_MM
             } else {
                 !cur.last().is_some_and(|c: &Cell| kin.bars_start(c.ch))
             };
@@ -1487,7 +1527,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         // of the line is laid to end exactly there, and float rounding put
         // the page number of a table of contents entry over the end
         // (2026-10-17)
-        let broke = w_cur + w - yoyuu - tail_gap(tok) > measure + FIT_EPS_MM && !cur.is_empty() && !oikomi;
+        let broke = w_cur + w - yoyuu - tail_gap(tok) - uncounted(&cur, tok) > measure + FIT_EPS_MM && !cur.is_empty() && !oikomi;
         if broke {
             if let Tok::Space(..) = tok {
                 // **行末の空白は折らず、右の余白へぶら下げます**(2026-09-09、Word の
@@ -1533,7 +1573,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
                 }
             }
             let head = cells.first().map(|c| c.ch);
-            if has_break(&cur, head, kinsoku, kin) {
+            if has_break(&cur, head, kinsoku, kin) || kin.uax14 && cur.iter().any(|c| c.ch == ' ') {
                 cur = close(&mut done, &mut cur, &mut w_cur, head, kinsoku, kin);
             } else if !matches!(&toks[ti], Tok::Word(..)) {
                 // No place to break in the whole line: it ends where it is full

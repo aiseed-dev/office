@@ -3367,3 +3367,19 @@ fn a_table_in_a_shape_is_read_and_written_back_there() {
     let c = part(&bytes, "content.xml");
     assert_eq!((c.matches("<loext:table ").count(), c.matches("in a cell").count(), c.contains("<table:table")), (1, 1, false), "{c}");
 }
+
+/// The width of the letters (`style:text-scale`) was written but not read: "はい・いいえ" at 86%
+/// broke in a narrow cell
+#[test]
+fn the_width_of_letters_is_read_and_written_back() {
+    let d = built(
+        r#"<text:p><text:span text:style-name="T1">narrow</text:span><text:span text:style-name="T2">plain</text:span></text:p>"#,
+        r#"<style:style style:name="T1" style:family="text"><style:text-properties style:text-scale="86%"/></style:style><style:style style:name="T2" style:family="text"><style:text-properties style:text-scale="100%"/></style:style>"#,
+        "",
+    );
+    let widths = |d: &Document| paras_of(d)[0].runs.iter().map(|r| r.fmt.w_pct).collect::<Vec<_>>();
+    assert_eq!(widths(&d), [86.0, 0.0]);
+    let (b, bytes) = again(&d);
+    assert_eq!(widths(&b), [86.0, 0.0]);
+    assert!(part(&bytes, "content.xml").contains(r#"style:text-scale="86%""#));
+}

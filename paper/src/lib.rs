@@ -4766,6 +4766,10 @@ fn face_pick(
     italic: bool,
     balance: bool,
 ) -> Option<(&'static typeset::font::Family, String, bool)> {
+    let (name, line) = match name.find(typeset::font::LINE_MARK) {
+        Some(i) => name.split_at(i),
+        None => (name, ""),
+    };
     let (fam, _) = typeset::font::for_document(Some(name)).ok()?;
     // その太さ・傾きの顔があれば、その顔で測り、その顔を埋めます
     let kao = typeset::font::face_for_weight(&fam.name, bold, italic);
@@ -4783,6 +4787,7 @@ fn face_pick(
         Some(em) => typeset::font::hankaku_name(&resolved, em),
         None => resolved,
     };
+    let resolved = resolved + line;
     // Bold with no bold face: the outline is thickened
     let thickened = bold && !kao.is_some_and(|k| k.bold);
     Some((hon, resolved, thickened))
@@ -4803,6 +4808,7 @@ fn odf_stand_ins(d: &mut typeset::Document) {
         return;
     }
     let decls = d.odf_fonts.clone();
+    let base = d.base_pt();
     let mut cache: HashMap<(String, Option<String>, bool), Option<String>> = HashMap::new();
     let mut swap = |name: &mut Option<String>, text: &str, lang: Option<&String>, asian_mark: bool| {
         let Some(n) = name.clone() else { return };
@@ -4820,12 +4826,50 @@ fn odf_stand_ins(d: &mut typeset::Document) {
             *name = Some(h.clone());
         }
     };
+    // The letters an East Asian run's own face has not are drawn in another face
+    // ([`typeset::font::odf_letters_from`]): they become runs of their own in this copy
+    let mut has: HashMap<(String, char), bool> = HashMap::new();
+    let mut lend = |r: typeset::Run, named: Option<String>, out: &mut Vec<typeset::Run>| {
+        let own = r.fmt.footnote.is_some() || r.fmt.field.is_some() || !typeset::font::east_asian_text(&r.text, false);
+        let (Some(named), Some(face), false) = (named, r.font.clone(), own) else { return out.push(r) };
+        let Some(fam) = typeset::font::resolve(&face).filter(|f| !f.japanese) else { return out.push(r) };
+        let mut lacks = |c: char| {
+            !c.is_control() && !*has.entry((face.clone(), c)).or_insert_with(|| typeset::font::covers(fam, std::iter::once(c)))
+        };
+        let decl = decls.iter().find(|f| f.family == named && f.asian).or_else(|| decls.iter().find(|f| f.family == named));
+        let from = typeset::font::odf_letters_from(&named, decl.map_or("", |d| d.generic.as_str()), r.fmt.lang.as_deref());
+        let Some(from) = from else { return out.push(r) };
+        let mut start = 0;
+        let mut now = None;
+        let mut cut = |a: usize, b: usize, lent: bool| {
+            if a < b {
+                let font = if lent { Some(format!("{}{}{face}", from.name, typeset::font::LINE_MARK)) } else { r.font.clone() };
+                out.push(typeset::Run { text: r.text[a..b].to_string(), font, ..r.clone() });
+            }
+        };
+        for (i, c) in r.text.char_indices() {
+            let l = lacks(c);
+            if now.is_some_and(|n| n != l) {
+                cut(start, i, !l);
+                start = i;
+            }
+            now = Some(l);
+        }
+        cut(start, r.text.len(), now == Some(true));
+    };
     let mut para = |p: &mut typeset::Paragraph| {
-        for r in p.runs.iter_mut() {
+        let mut runs = Vec::with_capacity(p.runs.len());
+        for mut r in std::mem::take(&mut p.runs) {
             let lang = r.fmt.lang.clone();
             let asian = r.fmt.itta.asian;
+            let named = r.font.clone();
+            // LibreOffice closes letters up by a sixth of their size at most (MEASURED on
+            // 26.8.3.1, 2026-12-26: -3pt at 10pt and 12pt gave -1.6pt and -2pt)
+            r.fmt.spacing_pt = r.fmt.spacing_pt.max(-r.size_pt.unwrap_or(base) / 6.0);
             swap(&mut r.font, &r.text.clone(), lang.as_ref(), asian);
+            lend(r, named, &mut runs);
         }
+        p.runs = runs;
         // (The language is not told apart here: the mark's is the East Asian one)
         swap(&mut p.odf_empty_face, "", None, false);
         if let Some(m) = p.mark.as_mut() {
@@ -5487,6 +5531,27 @@ pub fn layout_doc_memo(
 
 #[cfg(test)]
 mod doc_pdf_tests {
+    /// Japanese text of an odt in a face without Japanese letters is drawn in another face, on
+    /// lines as high as those of its own; letters are closed up by a sixth of their size at most
+    #[test]
+    fn a_face_without_japanese_letters_is_lent_them_on_its_own_lines() {
+        let Some(own) = typeset::font::resolve("Carlito").filter(|f| !f.japanese) else { return };
+        let Some(from) = typeset::font::odf_letters_from("Carlito", "swiss", None) else { return };
+        let mut d = typeset::Document::plain("abc日本def");
+        d.odf_source = true;
+        d.odf_fonts = vec![typeset::FontDecl { family: "Carlito".into(), asian: false, generic: "swiss".into(), pitch: String::new() }];
+        let typeset::Block::Para(p) = &mut d.blocks[0] else { panic!() };
+        p.runs[0].font = Some("Carlito".into());
+        p.runs[0].size_pt = Some(12.0);
+        p.runs[0].fmt.spacing_pt = -3.0;
+        super::odf_stand_ins(&mut d);
+        let typeset::Block::Para(p) = &d.blocks[0] else { panic!() };
+        let got: Vec<_> = p.runs.iter().map(|r| (r.text.as_str(), r.font.clone().unwrap(), r.fmt.spacing_pt)).collect();
+        let lent = format!("{}#line=Carlito", from.name);
+        assert_eq!(got, [("abc", "Carlito".to_string(), -2.0), ("日本", lent.clone(), -2.0), ("def", "Carlito".to_string(), -2.0)]);
+        assert_eq!(typeset::font::okuri_em(Some(&lent)), typeset::font::okuri_em(Some(&own.name)));
+    }
+
     /// **An odt's face that this machine lacks is drawn in the face LibreOffice stands in for
     /// it**, chosen by the family type, the pitch and the language the document declares. The
     /// printed copy takes the name; the document keeps its own. A docx goes the old way
