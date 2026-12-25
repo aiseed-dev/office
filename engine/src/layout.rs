@@ -1731,6 +1731,9 @@ pub(super) fn dip_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&s
     // 書体にもよりません(2026-09-20)
     let mut oki = match para.line_pt {
         Some((_, true)) => hako * 0.8,
+        // LibreOffice puts the baseline of a line under 100% there too (MEASURED on 26.8.3.1:
+        // 0.80 of the line at 80% and 90% in Noto Sans CJK JP and BIZ UDPMincho)
+        None if para.spacing() < 1.0 && crate::font::odf_lines() => lh * 0.8,
         // **A multiple (`w:lineRule="auto"`) leaves its extra below the
         // text, and squeezes the text when it is under 1.** The line is the
         // font's own height times the factor. The baseline sits at the
@@ -2048,13 +2051,16 @@ fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> 
     // 「run が大きさを言わないとき」の受けでしかないので、これを高さの
     // 下限にすると、11pt の受けを持つ文書の 10pt の段落が 11pt の行送りに
     // なります。内閣府の調査票の参考条文が 12.9pt のところ 14.2pt でした
+    let blank = |r: &Run| crate::font::no_line_height(&r.text) && r.fmt.field.is_none() && r.fmt.footnote.is_none();
+    let empty = para.runs.iter().all(blank);
+    let okuri_em = if empty { crate::font::empty_okuri_em } else { crate::font::okuri_em };
     let mut takai = if para.runs.is_empty() {
-        crate::font::okuri_em(font).map(|em| base * em * PT_TO_MM)
+        okuri_em(font).map(|em| base * em * PT_TO_MM)
     } else {
         None
     };
-    for r in &para.runs {
-        let em = crate::font::okuri_em(r.font.as_deref().or(font))?;
+    for r in para.runs.iter().filter(|r| empty || !blank(r)) {
+        let em = okuri_em(r.font.as_deref().or(font))?;
         let mm = r.pt(base) * em * PT_TO_MM;
         takai = Some(takai.map_or(mm, |t: f32| t.max(mm)));
     }
@@ -2172,6 +2178,7 @@ fn line_anchor_y(bi: usize, a: &str, hint: &crate::wrap::Hints, sheet: &mut Shee
 }
 
 fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::Hints, seen: &mut crate::wrap::Hints, memo: Option<&mut crate::layout_memo::MemoRun>) -> Sheet {
+    let _rules = crate::font::line_rules(doc);
     let mut sheet = Sheet::default();
     // The floating drawings text wraps around (see [`crate::wrap`])
     let mut floats: Vec<crate::wrap::Float> = Vec::new();
@@ -3947,6 +3954,7 @@ pub fn layout_hf_with(
     base_pt: f32,
     moto: Option<&Document>,
 ) -> Vec<Line> {
+    let _rules = moto.map(crate::font::line_rules);
     if !hf.blocks.is_empty() {
         return layout_hf_blocks(hf, m, pg, page_no, total, footer, base_pt, moto);
     }
@@ -4503,7 +4511,7 @@ pub fn hf_push_mm(
             }
             nat.unwrap_or_else(|| {
                 let (mf, ms) = p.mark.as_ref().map_or((None, None), |m| (m.font.as_deref(), m.size_pt));
-                let e = crate::font::okuri_em(mf.or_else(|| p.runs.first().and_then(|r| r.font.as_deref())).or(font)).unwrap_or(em);
+                let e = crate::font::empty_okuri_em(mf.or_else(|| p.runs.first().and_then(|r| r.font.as_deref())).or(font)).unwrap_or(em);
                 ms.unwrap_or(pt) * e
             })
         } else {

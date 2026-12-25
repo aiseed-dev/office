@@ -8205,3 +8205,45 @@ mod floating_picture_copy_tests {
         assert_eq!(head.paras[0].images_new.len(), 1, "the head of the paragraph");
     }
 }
+
+/// The heights of the lines of an odt (LibreOffice 26.8.3.1, 2026-12-26)
+#[cfg(test)]
+mod odf_line_tests {
+    use crate::font::{self, empty_okuri_em, line_rules, no_line_height, okuri_em};
+    use crate::Document;
+
+    fn odt(settings: &[&str]) -> Document {
+        let on = |n: &&str| (n.to_string(), "boolean".to_string(), "true".to_string());
+        Document { odf_source: true, odf_compat: Some(settings.iter().map(on).collect()), ..Default::default() }
+    }
+
+    /// `MsWordCompGridMetrics` makes the lines of East Asian faces 1.267 times as high; an empty
+    /// paragraph and a face without kanji keep their height, and so does every other document
+    #[test]
+    fn the_grid_setting_makes_japanese_lines_higher() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let name = Some(ja.name.as_str());
+        let plain = { let _r = line_rules(&odt(&[])); okuri_em(name).unwrap() };
+        {
+            let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
+            assert!((okuri_em(name).unwrap() - plain * 1.267).abs() < 1e-4);
+            assert!((empty_okuri_em(name).unwrap() - plain).abs() < 1e-4);
+            let latin = font::list().iter().find(|f| f.regular && f.latin && !f.han && font::letters_of(&f.name).is_some_and(|l| !l.has('漢')));
+            if let Some(f) = latin {
+                assert_eq!(okuri_em(Some(&f.name)), empty_okuri_em(Some(&f.name)));
+            }
+            // A docx laid out in between keeps Word's heights
+            let _w = line_rules(&Document::default());
+            assert!(!font::odf_lines());
+        }
+        assert!(!font::odf_lines());
+    }
+
+    /// Spaces and tabs give a line no height when the file says so
+    #[test]
+    fn blanks_do_not_count_for_the_line_when_the_file_says_so() {
+        assert!(no_line_height("") && !no_line_height("\u{3000}"));
+        let _r = line_rules(&odt(&["IgnoreTabsAndBlanksForLineCalculation"]));
+        assert!(no_line_height("\u{3000}\t ") && !no_line_height(" a"));
+    }
+}

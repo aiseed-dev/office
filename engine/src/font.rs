@@ -989,7 +989,78 @@ fn memo_em(tag: &str, name: Option<&str>, f: impl FnOnce() -> Option<f32>) -> Op
 }
 
 pub fn okuri_em(name: Option<&str>) -> Option<f32> {
-    memo_em("okuri", name, || okuri_em_yomu(name))
+    match ODF_LINES.with(|m| m.get()) {
+        None => memo_em("okuri", name, || okuri_em_yomu(name)),
+        Some(OdfLines { grid: false, .. }) => memo_em("okuri-odf", name, || face_line_em(plain_name(split_hankaku(name?).0))),
+        Some(_) => memo_em("okuri-odf-grid", name, || {
+            let name = plain_name(split_hankaku(name?).0);
+            let em = face_line_em(name)?;
+            let han = for_document(Some(name)).ok().and_then(|(f, _)| letters_of(&f.name)).is_some_and(|l| l.has('漢'));
+            Some(if han { em * ODF_ASIAN_LINE } else { em })
+        }),
+    }
+}
+
+/// [`okuri_em`] of a paragraph with nothing in it: LibreOffice leaves the addition of
+/// [`ODF_ASIAN_LINE`] out there (MEASURED on 26.8.3.1: 1.448 em in Noto Sans CJK JP, where a line
+/// with a letter is 1.838 em)
+pub fn empty_okuri_em(name: Option<&str>) -> Option<f32> {
+    let was = ODF_LINES.with(|m| m.get());
+    let _rules = LineRules(was);
+    ODF_LINES.with(|m| m.set(was.map(|r| OdfLines { grid: false, ..r })));
+    okuri_em(name)
+}
+
+/// How much higher LibreOffice makes a line in an East Asian face when the odt says
+/// `MsWordCompGridMetrics` (every odt it makes from a docx does). MEASURED on the PDFs of
+/// LibreOffice 26.8.3.1 (2026-12-26): Ume Mincho, Ume Gothic and BIZ UDPMincho 1.000 -> 1.267 em,
+/// Noto Sans CJK JP 1.448 -> 1.838 em, Noto Serif CJK JP 1.438 -> 1.824 em. All of it goes above
+/// the letters. The face decides, not the letters: English in Ume Mincho grows too, a face
+/// without kanji does not
+const ODF_ASIAN_LINE: f32 = 1.267;
+
+/// The settings of an odt that change the height of its lines
+#[derive(Clone, Copy)]
+struct OdfLines {
+    /// `MsWordCompGridMetrics`
+    grid: bool,
+    /// `IgnoreTabsAndBlanksForLineCalculation`
+    skip_blanks: bool,
+}
+
+thread_local! {
+    /// The rules of the odt that is laid out; `None` for every other document
+    static ODF_LINES: std::cell::Cell<Option<OdfLines>> = const { std::cell::Cell::new(None) };
+}
+
+/// Until it is dropped, the line heights of this thread are the ones of `doc`'s kind of file
+pub struct LineRules(Option<OdfLines>);
+
+/// **The heights of lines go by the kind of the document.** Word's measured heights
+/// ([`OKURI_EM`]) are for docx; LibreOffice takes a face's own height, and more of it for East
+/// Asian faces when the file asks for it ([`ODF_ASIAN_LINE`])
+pub fn line_rules(doc: &crate::Document) -> LineRules {
+    let on = |name: &str| doc.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == name && v == "true"));
+    let rules = || OdfLines { grid: on("MsWordCompGridMetrics"), skip_blanks: on("IgnoreTabsAndBlanksForLineCalculation") };
+    LineRules(ODF_LINES.with(|m| m.replace(doc.odf_source.then(rules))))
+}
+
+/// Whether an odt is being laid out on this thread
+pub fn odf_lines() -> bool {
+    ODF_LINES.with(|m| m.get()).is_some()
+}
+
+/// Whether the text gives its line no height: there is none, or the file says that spaces and
+/// tabs do not count and there is nothing else (MEASURED on LibreOffice 26.8.3.1: a paragraph of
+/// one U+3000, one space or one tab is as high as an empty one)
+pub fn no_line_height(text: &str) -> bool {
+    text.is_empty() || (ODF_LINES.with(|m| m.get()).is_some_and(|r| r.skip_blanks) && text.chars().all(|c| matches!(c, ' ' | '\t' | '\u{3000}')))
+}
+
+impl Drop for LineRules {
+    fn drop(&mut self) {
+        ODF_LINES.with(|m| m.set(self.0));
+    }
 }
 
 fn okuri_em_yomu(name: Option<&str>) -> Option<f32> {
@@ -1003,6 +1074,11 @@ fn okuri_em_yomu(name: Option<&str>) -> Option<f32> {
     if let Some((_, em)) = OKURI_EM.iter().find(|(n, _)| norm(n) == key) {
         return Some(*em);
     }
+    face_line_em(name)
+}
+
+/// The height of a line from the face this machine draws `name` in
+fn face_line_em(name: &str) -> Option<f32> {
     let (fam, _) = for_document(Some(name)).ok()?;
     let d = load(fam).ok()?;
     let face = ttf_parser::Face::parse(&d, 0).ok()?;
@@ -1146,7 +1222,8 @@ pub fn kern_em(face: &ttf_parser::Face<'_>, a: char, b: char) -> f32 {
 /// 引けなければ `None`。呼ぶ側が今までどおりの割合を当てます。
 pub fn agari_em(name: Option<&str>) -> Option<f32> {
     let key = norm(plain_name(split_hankaku(name?).0));
-    if let Some((_, em)) = AGARI_EM.iter().find(|(n, _)| norm(n) == key) {
+    let word = ODF_LINES.with(|m| m.get()).is_none();
+    if let Some((_, em)) = AGARI_EM.iter().find(|(n, _)| word && norm(n) == key) {
         return Some(*em);
     }
     let zentai = okuri_em(name)?;

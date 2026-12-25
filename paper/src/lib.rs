@@ -5178,6 +5178,7 @@ pub fn layout_doc_memo(
         if d.vertical {
             return if footer { pg.bottom_mm } else { pg.top_mm };
         }
+        let _rules = typeset::font::line_rules(d);
         let tall = typeset::hf_with_table_heights(hf, &m, pg, footer, base_pt, d);
         let hf = tall.as_ref().unwrap_or(hf);
         if d.odf_source && !hf.blocks.is_empty() {
@@ -6906,6 +6907,7 @@ fn hf_paras_above_mm(doc: &typeset::Document, hf: &typeset::HeadFoot, n: usize) 
     // Measure with no margin, no header distance and no gap: what is left is the height
     let pg = typeset::PageSetup { top_mm: 0.0, header_mm: 0.0, header_gap_mm: 0.0, top_fixed: false, ..Default::default() };
     let base_pt = doc.style_pt(None).unwrap_or(doc.base_pt());
+    let _rules = typeset::font::line_rules(doc);
     typeset::hf_push_mm(&cut, &pg, doc.font.as_deref(), doc.font_latin.as_deref(), base_pt, false, &hf_style_fn(doc))
 }
 
