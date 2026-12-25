@@ -249,8 +249,8 @@ fn draw_resources(styles: &Node) -> BTreeMap<(String, String), Node> {
 }
 
 /// The drawing resources of `styles.xml` (`office:styles`): gradients, hatches, fill images, line
-/// ends and dashes, which the graphic styles of shapes name, and the default style of shapes
-fn draw_defs(styles: &Node, media: &BTreeMap<String, Arc<Vec<u8>>>) -> Vec<typeset::OdfDrawDef> {
+/// ends and dashes, which the graphic styles of shapes name, and the default styles
+fn draw_defs(styles: &Node, c: &Conv) -> Vec<typeset::OdfDrawDef> {
     let Some(office_styles) = styles.child("office:document-styles").unwrap_or(styles).child("office:styles") else {
         return Vec::new();
     };
@@ -258,21 +258,24 @@ fn draw_defs(styles: &Node, media: &BTreeMap<String, Arc<Vec<u8>>>) -> Vec<types
         .nodes()
         .filter(|n| {
             matches!(n.name.as_str(), "draw:gradient" | "draw:hatch" | "draw:fill-image" | "draw:marker" | "draw:stroke-dash" | "draw:opacity")
-                // (the default style of shapes, which their styles stand on)
-                || (n.name == "style:default-style" && n.attr("style:family") == Some("graphic"))
+                // (the default styles, which the others stand on: the writer puts what the model
+                // says into those of paragraphs)
+                || n.name == "style:default-style"
         })
         .map(|n| {
             let mut n = n.clone();
             let mut picture = None;
             if n.name == "draw:fill-image" {
                 if let Some(a) = n.attrs.iter_mut().find(|(k, _)| k == "xlink:href") {
-                    picture = media.get(a.1.trim_start_matches("./")).cloned();
+                    picture = c.media.get(a.1.trim_start_matches("./")).cloned();
                     if picture.is_some() {
                         a.1 = "{PIC}".into();
                     }
                 }
             }
-            typeset::OdfDrawDef { xml: n.to_xml(), picture }
+            // (The faces of a default style stand as families, as in the other styles)
+            let xml = if n.name == "style:default-style" { c.portable_xml(&n, "", "") } else { n.to_xml() };
+            typeset::OdfDrawDef { xml, picture }
         })
         .collect()
 }
@@ -313,7 +316,7 @@ fn parse_with(content: &str, styles: &str, meta: &str, settings: &str, media: BT
     }
     c.run(&content, &meta);
     c.doc.styles = c.carried_styles();
-    c.doc.odf_draw_defs = draw_defs(&styles, &c.media);
+    c.doc.odf_draw_defs = draw_defs(&styles, &c);
     c.doc.odf_fonts = c
         .fonts
         .take()
@@ -756,12 +759,18 @@ impl Conv {
         let in_line_mm = col.shape_in_line_mm;
         let on_top_mm = col.frame_on_top_mm;
         p.runs = col.finish(self, layer_tp.as_ref());
+        // (A space at the end of the paragraph is dropped: a mark after it stands at the end)
+        let end: usize = p.runs.iter().map(|r| r.text.len()).sum();
+        for m in &mut p.bookmarks {
+            m.off = m.off.min(end);
+        }
         // The shapes of the line make a line at least as high as they are (LibreOffice sets the
         // line by the tallest thing in it; the shapes themselves are anchors the layout places)
         let only_frame = p.runs.iter().all(|r| r.text.trim().is_empty());
         let mut line_fixed = false;
         if on_top_mm > 0.0 && only_frame && p.line_pt.is_none() && in_line_mm == 0.0 {
             p.line_pt = Some((on_top_mm * 72.0 / 25.4, true));
+            p.line_drawn_pt = p.line_pt.map(|l| l.0);
             line_fixed = true;
         }
         // (Only a shape that is taller than the text line: the line height of the paragraph is
@@ -771,6 +780,7 @@ impl Conv {
         let shape_pt = in_line_mm * 72.0 / 25.4;
         if shape_pt > text_pt * 1.6 && p.line_pt.is_none() && !ctx.spans_rows {
             p.line_pt = Some((shape_pt, false));
+            p.line_drawn_pt = Some(shape_pt);
             line_fixed = true;
         }
         // `style:contextual-spacing`: no space between paragraphs of one style. The model keeps
@@ -1861,6 +1871,7 @@ impl Conv {
             strike: on("style:text-line-through-style"),
             caps: tp.get("fo:text-transform").map(String::as_str) == Some("uppercase"),
             color: tp.get("fo:color").and_then(|v| color_of(v)),
+            hint_ea: tp.get("style:script-type").is_some_and(|v| v == "asian"),
             ..Default::default()
         };
         if let Some(v) = tp.get("style:text-position") {
@@ -2546,10 +2557,30 @@ pub(crate) fn border_of_props(pp: &Props) -> Option<typeset::ParaBorder> {
     if !stated {
         return None;
     }
-    let side = |k: &str| pp.get(&format!("fo:border-{k}")).or_else(|| pp.get("fo:border")).map(|v| border_of(v));
+    let side = |k: &str| {
+        let v = pp.get(&format!("fo:border-{k}")).or_else(|| pp.get("fo:border"))?;
+        let w = pp.get(&format!("style:border-line-width-{k}")).or_else(|| pp.get("style:border-line-width"));
+        Some((v, border_edge(v, w.map(String::as_str))))
+    };
+    let space = pp.get("fo:padding").or_else(|| pp.get("fo:padding-top")).and_then(|v| len_pt(v)).unwrap_or(0.0);
     let mut bd = typeset::ParaBorder::default();
-    for (k, flag) in [("top", 0), ("bottom", 1), ("left", 2), ("right", 3)] {
-        if let Some((on, w, _)) = side(k) {
+    for (k, flag, at) in [("top", 0, 0), ("bottom", 1, 2), ("left", 2, 1), ("right", 3, 3)] {
+        if let Some((v, e)) = side(k) {
+            // The pen of the side: its kind of line, its width and its colour
+            let kind = match (e.on, e.lines) {
+                (false, _) => "none",
+                (_, 2) => "double",
+                _ if v.contains("dotted") => "dotted",
+                _ if v.contains("dash") => "dashed",
+                _ => "single",
+            };
+            let mut pen = typeset::BorderPen::plain(0.0, if e.on { space } else { 0.0 }, e.rgb);
+            pen.style = typeset::BORDER_STYLES.iter().position(|s| *s == kind).unwrap_or(0) as u8;
+            // (The width of `double` is that of the two lines and the gap)
+            let line = if e.lines == 2 { e.pt / 3.0 } else { e.pt };
+            pen.sz = Some(if e.on { (line * 8.0).round().clamp(1.0, 96.0) as u16 } else { 0 });
+            bd.pens[at] = Some(pen);
+            let (on, w) = (e.on, line);
             if on {
                 match flag {
                     0 => bd.top = true,
@@ -2562,7 +2593,7 @@ pub(crate) fn border_of_props(pp: &Props) -> Option<typeset::ParaBorder> {
         }
     }
     if bd.aru() {
-        bd.space_pt = pp.get("fo:padding").or_else(|| pp.get("fo:padding-top")).and_then(|v| len_pt(v)).unwrap_or(0.0);
+        bd.space_pt = space;
     }
     Some(bd)
 }
@@ -2969,39 +3000,26 @@ impl Collector {
             }
         }
         let mut runs = Vec::new();
-        for (look, text, link, note) in self.parts {
+        // (Which characters are East Asian depends on the text around them, over the spans)
+        let hint = |look: &Props| look.get("style:script-type").is_some_and(|v| v == "asian");
+        let pieces = typeset::font::odf_pieces(&self.parts.iter().map(|(look, t, _, _)| (t.as_str(), hint(look))).collect::<Vec<_>>());
+        for ((look, _, link, note), pieces) in self.parts.into_iter().zip(pieces) {
             if let Some(n) = note {
                 let mut run = c.run_from(String::new(), &look, false, layer);
                 run.fmt.footnote = Some(n);
                 runs.push(run);
                 continue;
             }
-            if text.is_empty() {
-                continue;
-            }
-            for (piece, asian) in split_script(&text) {
+            for (piece, asian) in pieces {
+                let signs = asian && !typeset::font::east_asian_text(&piece, false);
                 let mut run = c.run_from(piece, &look, asian, layer);
+                run.fmt.itta.asian = signs;
                 run.fmt.link = link.clone();
                 runs.push(run);
             }
         }
         runs
     }
-}
-
-/// Cut a text into stretches of East Asian letters and the others. A space,
-/// a tab or a line break goes with the stretch before it
-fn split_script(t: &str) -> Vec<(String, bool)> {
-    let mut out: Vec<(String, bool)> = Vec::new();
-    for ch in t.chars() {
-        let asian = typeset::font::east_asian_slot(ch, false);
-        let neutral = matches!(ch, ' ' | '\t' | '\n');
-        match out.last_mut() {
-            Some((s, a)) if *a == asian || neutral => s.push(ch),
-            _ => out.push((ch.to_string(), asian)),
-        }
-    }
-    out
 }
 
 /// The DrawingML preset geometry of an ODF enhanced-geometry type

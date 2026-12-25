@@ -193,8 +193,9 @@ pub struct Itta {
     /// paragraph mark, or a run on a style that the file does not define). Not written to a file
     pub whole: bool,
     /// **The run is measured in the East Asian slot whatever its text is** (the mark of a
-    /// paragraph that LibreOffice measures in the East Asian face): the styles' East Asian size,
-    /// weight, slant and face are put under it
+    /// paragraph that LibreOffice measures in the East Asian face, and signs that go with the
+    /// Japanese before them, `font::odf_pieces`): the styles' East Asian size, weight, slant and
+    /// face are put under it
     pub asian: bool,
 }
 
@@ -763,7 +764,9 @@ impl ParaBorder {
                 _ => return None,
             }
         }
-        ((w - self.w_pt).abs() < 0.01 && (sp - self.space_pt).abs() < 0.01).then_some(self.pens)
+        // (A pen has its width in eighths of a point and its space in points: those of an odt are
+        // the nearest)
+        ((w - self.w_pt).abs() < 0.07 && (sp - self.space_pt).abs() <= 0.5).then_some(self.pens)
     }
 
     /// Whether two paragraphs with these borders are drawn as one box when they follow each
@@ -1528,6 +1531,9 @@ pub struct Paragraph {
     /// 6.4mm の決め打ちだったので割れましたが、書体から出すようにすると
     /// 割れません(2026-09-01)。
     pub line_pt: Option<(f32, bool)>,
+    /// The height `line_pt` was given for a drawing that stands in the line (odt). The file does
+    /// not say it, so a save writes `line_pt` only when it is another
+    pub line_drawn_pt: Option<f32>,
     /// 段落の**前後の空き**(pt)。docx の `w:spacing` の `w:before` / `w:after`
     /// (twips = pt × 20)。0 は「無指定」。
     ///

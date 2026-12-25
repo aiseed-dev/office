@@ -51,12 +51,14 @@ fn highlight(name: &str) -> Option<String> {
 }
 
 /// The border of one side as `fo:border-*` says it
+/// (`w_default` is the width the model has for the paragraph; the width of the pen is in eighths of
+/// a point)
 fn pen_border(pen: &BorderPen, w_default: f32) -> Option<String> {
     let name = *typeset::BORDER_STYLES.get(pen.style as usize)?;
     if matches!(name, "nil" | "none") {
         return Some("none".into());
     }
-    let w = pen.sz.map(|s| s as f32 / 8.0).unwrap_or(w_default).max(0.25);
+    let w = pen.sz.map(|s| s as f32 / 8.0).filter(|s| (s - w_default).abs() > 0.07).unwrap_or(w_default).max(0.05);
     let kind = match name {
         "double" | "thinThickSmallGap" | "thickThinSmallGap" => "double",
         "dotted" => "dotted",
@@ -67,6 +69,8 @@ fn pen_border(pen: &BorderPen, w_default: f32) -> Option<String> {
         PenColor::Rgb([r, g, b]) => format!("#{r:02x}{g:02x}{b:02x}"),
         _ => "#000000".into(),
     };
+    // (The width of `double` is that of the two lines and the gap between them)
+    let w = if kind == "double" { w * 3.0 } else { w };
     Some(format!("{}pt {kind} {c}", trim(w, 2)))
 }
 
@@ -180,6 +184,7 @@ fn run_reset(key: &str) -> Option<(&'static str, &'static str)> {
         "style:text-underline-style" => ("style:text-underline-style", "none"),
         "style:text-line-through-style" => ("style:text-line-through-style", "none"),
         "fo:text-transform" => ("fo:text-transform", "none"),
+        "style:script-type" => ("style:script-type", "auto"),
         "style:text-position" => ("style:text-position", "0% 100%"),
         "fo:color" => ("style:use-window-font-color", "true"),
         "fo:background-color" => ("fo:background-color", "transparent"),
@@ -260,6 +265,9 @@ pub(crate) fn border_attrs(b: &typeset::ParaBorder) -> Attrs {
         for (k, side) in ["top", "left", "bottom", "right"].iter().enumerate() {
             if let Some(v) = pens[k].as_ref().and_then(|pen| pen_border(pen, b.w_pt)) {
                 a.push((format!("fo:border-{side}"), v));
+            } else if b.aru() {
+                // (The four sides are one item of LibreOffice: one that is not said is none)
+                a.push((format!("fo:border-{side}"), "none".into()));
             }
         }
     } else if b.aru() {
@@ -328,7 +336,7 @@ impl W<'_> {
         if !skip.left && (p.ind_itta || left != 0) {
             put("fo:margin-left", twips(left));
         }
-        if p.right_twips != 0 {
+        if p.right_twips != 0 || (p.ind_itta && self.doc.odf_source) {
             put("fo:margin-right", twips(p.right_twips));
         }
         if !skip.first && (p.ind_itta || p.first_line_twips != 0) {
@@ -346,6 +354,7 @@ impl W<'_> {
         }
         // Line height
         let line_pt = match p.line_pt {
+            Some((v, _)) if p.line_drawn_pt == Some(v) => None,
             // (the height the reader gave for a shape in the line: see `in_line_shape_pt`)
             Some((v, false)) if super::draw::in_line_shape_pt(p).is_some_and(|h| (h - v).abs() < 0.5) => None,
             other => other,
@@ -532,8 +541,13 @@ impl W<'_> {
         // carries the language of East Asian text
         // (A docx keeps `en-US` of a run, which overrides the default language of the file; the
         // odt written from it leaves American English to its styles, as it always did)
-        if let Some(l) = f.lang.as_deref().filter(|l| latin != asian && (latin || d.odf_source) && (d.odf_source || *l != "en-US")) {
-            let (lk, ck) = if latin { ("fo:language", "fo:country") } else { ("style:language-asian", "style:country-asian") };
+        // (A run of signs written for both scripts has the language of the script it was read in)
+        let west = if latin != asian { Some(latin) } else { (!typeset::font::east_asian_text(&r.text, false)).then_some(!f.itta.asian) };
+        if f.hint_ea {
+            put("style:script-type", "asian".to_string());
+        }
+        if let Some((l, west)) = f.lang.as_deref().zip(west).filter(|(l, west)| (*west || d.odf_source) && (d.odf_source || *l != "en-US")) {
+            let (lk, ck) = if west { ("fo:language", "fo:country") } else { ("style:language-asian", "style:country-asian") };
             match l.split_once('-') {
                 Some((l, c)) => {
                     put(lk, l.to_string());
@@ -645,19 +659,23 @@ impl W<'_> {
     /// East Asian letters takes the East Asian properties, one with the other
     /// letters the Western ones, and one with both takes both
     fn run_props(&mut self, r: &Run, chars: Option<&str>) -> String {
+        // (Signs such as `…` or `→` are of the script of the text before them, which may change:
+        // a run that begins with one takes both)
         let (mut latin, mut asian) = (false, false);
         for c in r.text.chars() {
-            if matches!(c, ' ' | '\t' | '\n') {
-                continue;
-            }
-            if typeset::font::east_asian_slot(c, false) {
-                asian = true;
-            } else {
-                latin = true;
+            match typeset::font::odf_script(c) {
+                Some(true) => asian = true,
+                Some(false) => latin = true,
+                None if c == ' ' || latin || asian => {}
+                None => {
+                    asian = true;
+                    latin = true;
+                }
             }
         }
         if !latin && !asian {
-            latin = true;
+            latin = !r.fmt.itta.asian;
+            asian = r.fmt.itta.asian;
         }
         self.run_props_for(r, latin, asian, chars, true)
     }
@@ -757,6 +775,27 @@ impl W<'_> {
             }
         }
         let mut all = self.run_attrs_over(r, true, true, None, false);
+        // The mark is written in full: what the styles under it say and the mark does not is
+        // turned off (a mark that is not bold in a bold style)
+        if self.doc.odf_source {
+            if let Some(b) = self.cur_para.clone().and_then(|p| self.run_base(&p, None)) {
+                for (k, _) in b.latin.iter().chain(&b.asian) {
+                    if all.iter().any(|(a, _)| a == k) {
+                        continue;
+                    }
+                    // (No face, over a style that has one: a declaration of no family)
+                    if matches!(k.as_str(), "style:font-name" | "style:font-name-asian") && r.font.is_none() {
+                        all.push((k.clone(), String::new()));
+                        continue;
+                    }
+                    if let Some((rk, rv)) = run_reset(k).filter(|(rk, rv)| *rv != ASIAN_DEFAULT && !rk.contains("country") && !rk.contains("language")) {
+                        if !all.iter().any(|(a, _)| a == rk) {
+                            all.push((rk.to_string(), rv.to_string()));
+                        }
+                    }
+                }
+            }
+        }
         // A mark that is measured in the East Asian face names the East Asian language that makes
         // it so (the reader gives the mark the language, `fmt.lang`), over the style's own
         if let Some(l) = r.fmt.lang.as_deref().filter(|l| ["ja", "zh", "ko"].contains(&l.split('-').next().unwrap_or(""))) {
@@ -825,6 +864,20 @@ impl W<'_> {
             }
             if inner.is_empty() {
                 inner = "<style:paragraph-properties/>".to_string();
+            }
+        }
+        // A heading that takes no number from the outline says so (`style:list-style-name=""`),
+        // unless the style it stands on does
+        if self.doc.odf_source && matches!(p.style, ParaStyle::Heading(_)) && !in_list && !p.outline_num {
+            let numbered = self.conv.as_ref().is_some_and(|c| {
+                let named = c.st.find("paragraph", &base, |s| s.list_style.clone());
+                !c.st.outline.is_empty() && named.as_deref().is_none_or(|l| l == c.st.outline_name)
+            });
+            if numbered {
+                attrs.push_str(r#" style:list-style-name="""#);
+                if inner.is_empty() {
+                    inner = "<style:paragraph-properties/>".to_string();
+                }
             }
         }
         // A paragraph with no text takes the height of its line from the text properties of the

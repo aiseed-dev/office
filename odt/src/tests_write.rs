@@ -2826,3 +2826,59 @@ fn the_title_of_a_table_is_written_as_a_paragraph_before_it() {
     }).collect();
     assert_eq!(kinds, ["前です。", "売上", "<table>", "後です。"]);
 }
+
+/// What the default style says and the model does not hold (the distance of the tab stops) stays,
+/// and a face is written by its family, also when its declaration has another name
+#[test]
+fn the_default_style_of_the_file_is_kept() {
+    let styles = r##"<office:font-face-decls><style:font-face style:name="Gothic 1" svg:font-family="Gothic" style:font-family-generic="roman" style:font-pitch="variable"/><style:font-face style:name="F" svg:font-family="" style:font-family-generic="system" style:font-pitch="variable"/></office:font-face-decls><office:styles><style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="1.27cm" style:line-break="strict"/><style:text-properties fo:color="#595959" fo:font-size="12pt" style:font-name="Gothic 1" style:font-name-asian="F" style:font-size-complex="9pt"/></style:default-style></office:styles>"##;
+    let d = from_parts("<text:p>x</text:p>", "", styles, "");
+    let (b, bytes) = again(&d);
+    let s = part(&bytes, "styles.xml");
+    for w in [r#"style:tab-stop-distance="1.27cm""#, r#"style:font-size-complex="9pt""#, r#"style:font-name="Gothic""#, r#"style:font-name-asian="F""#, r#"svg:font-family="""#] {
+        assert!(s.contains(w), "{w}: {s}");
+    }
+    assert!(!s.contains("Gothic 1"), "{s}");
+    let faces = |d: &Document| (d.odf_default.0.font.clone(), d.odf_default.0.font_latin.clone(), d.odf_default.0.color.clone());
+    assert_eq!(faces(&b), faces(&d));
+    assert_eq!(b.odf_fonts, d.odf_fonts);
+}
+
+/// LibreOffice sets `…` and other signs in the script of the text before them, those at the start
+/// of a paragraph in that of the text after them; a tab is Western
+#[test]
+fn signs_go_with_the_text_around_them() {
+    let styles = r##"<style:style style:name="Standard" style:family="paragraph"><style:text-properties style:font-name="West" style:font-name-asian="East"/></style:style>"##;
+    let auto = r##"<style:style style:name="T1" style:family="text"><style:text-properties style:script-type="asian"/></style:style>"##;
+    let faces = |body: &str| -> String {
+        let d = built(&format!(r#"<text:p text:style-name="Standard">{body}</text:p>"#), auto, styles);
+        let see = |d: &Document| -> String {
+            let c = typeset::theme::compose(d, &typeset::theme::default_theme());
+            paras_of(&c)[0].runs.iter().flat_map(|r| r.text.chars().map(|_| if r.font.as_deref() == Some("East") { 'E' } else { 'W' }).collect::<Vec<_>>()).collect()
+        };
+        let now = see(&d);
+        assert_eq!(see(&again(&d).0), now, "{body}");
+        now
+    };
+    assert_eq!(faces("あ…A…"), "EEWW");
+    assert_eq!(faces("…あ"), "EE");
+    assert_eq!(faces("→A"), "WW");
+    assert_eq!(faces("—"), "E");
+    assert_eq!(faces("あ<text:tab/>…"), "EWW");
+    assert_eq!(faces(r#"A<text:span text:style-name="T1">…</text:span>"#), "WE");
+}
+
+/// A heading that takes no number from the outline stays without one, and its lines keep their
+/// colour and kind
+#[test]
+fn an_unnumbered_heading_and_the_colour_of_its_lines_come_back() {
+    let styles = r##"<text:outline-style style:name="Outline"><text:outline-level-style text:level="1" style:num-format="1" style:num-suffix="."/></text:outline-style><style:style style:name="Heading_20_1" style:display-name="Heading 1" style:family="paragraph" style:default-outline-level="1"><style:text-properties fo:font-weight="bold"/></style:style>"##;
+    let auto = r##"<style:style style:name="P1" style:family="paragraph" style:parent-style-name="Heading_20_1" style:list-style-name=""><style:paragraph-properties fo:padding="1pt" fo:border-top="none" fo:border-left="none" fo:border-right="none" fo:border-bottom="1.5pt dashed #888888"/></style:style>"##;
+    let d = built(r#"<text:h text:style-name="Heading_20_1" text:outline-level="1">A</text:h><text:h text:style-name="P1" text:outline-level="1">B</text:h>"#, auto, styles);
+    let p = |d: &Document| paras_of(d).into_iter().cloned().collect::<Vec<_>>();
+    let (a, b) = (p(&d), p(&again(&d).0));
+    assert_eq!((a[0].outline_num, a[1].outline_num), (true, false));
+    assert_eq!((b[0].outline_num, b[1].outline_num), (true, false));
+    assert_eq!(a[1].border, b[1].border);
+    assert!(format!("{:?}", a[1].border).contains("Rgb([136, 136, 136])"), "{:?}", a[1].border);
+}

@@ -204,6 +204,55 @@ pub fn split_by_slot(text: &str, hint: bool) -> Vec<(String, bool)> {
     out
 }
 
+/// The script LibreOffice gives a character of an odt: `Some(true)` East Asian, `Some(false)`
+/// Western (the complex scripts too), `None` weak, which goes with the text around it. By Unicode
+/// blocks as its break iterator has them, checked character by character with LibreOffice 26.8.3
+/// (2026-12-25): a tab and a line break are Western, a space, quotation marks, dashes, arrows and
+/// shapes are weak
+pub fn odf_script(c: char) -> Option<bool> {
+    let u = c as u32;
+    match u {
+        1 | 2 | 0x20 | 0xa0 | 0x2c7 | 0x2ca | 0x2cb | 0x2d9 => None,
+        0x0000..=0x02ff | 0x0370..=0x10ff => Some(false),
+        // (combining marks)
+        0x0300..=0x036f | 0x1ab0..=0x1aff | 0x1dc0..=0x1dff => None,
+        0x1100..=0x11ff => Some(true),
+        0x1200..=0x1fff => Some(false),
+        // (the Kelvin, Ohm and Angstrom signs are letters)
+        0x2126 | 0x212a | 0x212b => Some(false),
+        0x2000..=0x2bff | 0x2e00..=0x2e7f => None,
+        0x2c00..=0x2dff => Some(false),
+        0x2e80..=0xa4cf | 0xa960..=0xa97f | 0xac00..=0xd7ff => Some(true),
+        0xa4d0..=0xabff | 0xfb00..=0xfdff | 0xfe70..=0xfefe => Some(false),
+        0xf900..=0xfaff | 0xfe30..=0xfe6f | 0xff00..=0xffef => Some(true),
+        0x1b000..=0x1b16f | 0x20000..=0x3ffff => Some(true),
+        0x10000..=0x1cfff | 0x1e000..=0x1efff => Some(false),
+        _ => None,
+    }
+}
+
+/// Cuts the texts of the runs of one paragraph of an odt into pieces of one script each, as
+/// (piece, true for East Asian). A weak character goes with the one before it, those at the start
+/// of the paragraph with the first that is not weak, and with none the text is East Asian. The
+/// flag of a run is `style:script-type="asian"`: its weak characters are East Asian
+pub fn odf_pieces(runs: &[(&str, bool)]) -> Vec<Vec<(String, bool)>> {
+    let script = |c: char, hint: bool| odf_script(c).or(hint.then_some(true));
+    let mut now = runs.iter().flat_map(|(t, h)| t.chars().map(|c| script(c, *h))).find_map(|s| s).unwrap_or(true);
+    runs.iter()
+        .map(|(t, hint)| {
+            let mut out: Vec<(String, bool)> = Vec::new();
+            for c in t.chars() {
+                now = script(c, *hint).unwrap_or(now);
+                match out.last_mut() {
+                    Some((s, a)) if *a == now => s.push(c),
+                    _ => out.push((c.to_string(), now)),
+                }
+            }
+            out
+        })
+        .collect()
+}
+
 /// 画面の言語の札から、書体を選ぶときのまとまりを決めます。
 /// 知らない札はラテン文字として扱います。
 pub fn script_of(lang: &str) -> Script {

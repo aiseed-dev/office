@@ -2477,6 +2477,7 @@ impl OdfLayers {
     fn para(&self, para: &mut crate::doc::Paragraph) {
         // (A paragraph with no name is one the reader made up for a drawing or a break, not a
         // paragraph of the file)
+        crate::layout::cut_odf_runs(para);
         let Some(id) = tsuzuki_style(para, true) else { return };
         // (A file with no Standard style has the default style under its paragraphs alone)
         let none: (crate::doc::StyleLook, crate::doc::StyleParaLook) = Default::default();
@@ -2539,7 +2540,7 @@ impl OdfLayers {
         }
         for r in para.runs.iter_mut().chain(para.mark.as_deref_mut()).filter(|r| !r.fmt.itta.whole) {
             let ck = r.fmt.style_id.as_deref().and_then(|c| self.styles.get(c)).map(|(l, _)| l);
-            let asian = r.fmt.itta.asian || crate::font::east_asian_text(&r.text, false);
+            let asian = r.fmt.itta.asian;
             // The nearest layer that states it: the character style, the paragraph style, the default
             let pick = |f: fn(&crate::doc::StyleLook) -> Option<bool>, fa: fn(&crate::doc::StyleLook) -> Option<bool>| -> bool {
                 let west = || ck.and_then(f).or(f(lk)).or(f(dl));

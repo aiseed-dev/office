@@ -3491,7 +3491,8 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         _ => para.border.w_pt,
                     };
                     let pen_sp = |side: usize| match para.border.pens[side] {
-                        Some(p) if !p.is_none() => p.space.unwrap_or(0) as f32,
+                        // (the space of the model where the pen has it in whole points)
+                        Some(p) if !p.is_none() && (p.space.unwrap_or(0) as f32 - para.border.space_pt).abs() > 0.5 => p.space.unwrap_or(0) as f32,
                         _ => para.border.space_pt,
                     };
                     let out_l = if para.border.left { (0.5 + (pen_w(1) + pen_sp(1)) * PT_TO_MM, 0.5 + (pen_sp(1) + pen_w(1) / 2.0) * PT_TO_MM) } else { (0.0, 0.0) };
@@ -4063,6 +4064,32 @@ pub fn layout_hf_sheet(
     Some(out)
 }
 
+/// Cuts the runs of a paragraph of an odt into pieces of one script each and marks those that are
+/// East Asian ([`crate::font::odf_pieces`]): the styles give the two scripts a face, a size and a
+/// weight of their own. For the copy that is laid out
+pub(crate) fn cut_odf_runs(p: &mut Paragraph) {
+    let pieces = crate::font::odf_pieces(&p.runs.iter().map(|r| (r.text.as_str(), r.fmt.hint_ea)).collect::<Vec<_>>());
+    let mut cut: Vec<Run> = Vec::with_capacity(p.runs.len());
+    for (mut r, pieces) in std::mem::take(&mut p.runs).into_iter().zip(pieces) {
+        match pieces.len() {
+            0 => cut.push(r),
+            1 => {
+                r.fmt.itta.asian = pieces[0].1;
+                cut.push(r);
+            }
+            _ => {
+                for (t, asian) in pieces {
+                    let mut q = r.clone();
+                    q.text = t;
+                    q.fmt.itta.asian = asian;
+                    cut.push(q);
+                }
+            }
+        }
+    }
+    p.runs = cut;
+}
+
 /// Cuts each run that has no face of its own and holds both East Asian and
 /// other characters into pieces that each take one face slot, because Word
 /// picks the face per character by its block (ECMA-376 17.3.2.26). Only the
@@ -4070,7 +4097,8 @@ pub fn layout_hf_sheet(
 pub fn cut_mixed_runs(p: &mut Paragraph) {
     let mut cut: Vec<Run> = Vec::with_capacity(p.runs.len());
     for r in std::mem::take(&mut p.runs) {
-        if r.font.is_none() && r.fmt.footnote.is_none() && r.text.chars().count() > 1 {
+        // (A run of an odt that was found to be East Asian is not cut again by Word's rule)
+        if r.font.is_none() && r.fmt.footnote.is_none() && !r.fmt.itta.asian && r.text.chars().count() > 1 {
             let pieces = crate::font::split_by_slot(&r.text, false);
             if pieces.len() > 1 {
                 for (t, _) in pieces {
@@ -4097,7 +4125,7 @@ fn latin_default(p: &mut Paragraph, latin: Option<&str>) {
     let Some(latin) = latin else { return };
     cut_mixed_runs(p);
     for r in p.runs.iter_mut() {
-        if r.font.is_none() && !r.text.is_empty() && !crate::font::east_asian_text(&r.text, false) {
+        if r.font.is_none() && !r.text.is_empty() && !r.fmt.itta.asian && !crate::font::east_asian_text(&r.text, false) {
             r.font = Some(latin.to_string());
         }
     }

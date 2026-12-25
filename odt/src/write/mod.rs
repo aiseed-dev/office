@@ -323,6 +323,11 @@ impl<'a> W<'a> {
     /// a face twice, once for each slot, with another family type; the second declaration then
     /// has the name with a 1 after it, as LibreOffice names it
     pub fn font(&mut self, name: &str, asian: bool) -> String {
+        // (A declaration that names no family: the face is stated, and it is none)
+        if name.is_empty() {
+            self.fonts.entry("F".into()).or_insert_with(|| (String::new(), "system".into(), "variable".into()));
+            return "F".into();
+        }
         let find = |asian: bool| self.doc.odf_fonts.iter().find(|f| f.family == name && f.asian == asian);
         let (mine, other) = (find(asian), find(!asian));
         let kind = |f: Option<&typeset::FontDecl>| f.map(|f| (f.generic.clone(), f.pitch.clone())).unwrap_or_default();
@@ -330,7 +335,7 @@ impl<'a> W<'a> {
             (Some(m), Some(o)) if asian && !m.generic.is_empty() && !o.generic.is_empty() && (m.generic != o.generic || m.pitch != o.pitch) => format!("{name}1"),
             _ => name.to_string(),
         };
-        let (generic, pitch) = kind(mine);
+        let (generic, pitch) = kind(mine.or(other));
         let e = self.fonts.entry(decl.clone()).or_insert_with(|| (name.to_string(), String::new(), String::new()));
         if e.1.is_empty() && !generic.is_empty() {
             e.1 = generic;
@@ -611,12 +616,18 @@ impl W<'_> {
         // (The definitions declare their faces, so they come before the list of faces)
         let default = self.default_xml.clone();
         let defs = self.style_defs();
+        // (The default style of shapes)
+        let mut drawing = String::new();
+        for d in doc.odf_draw_defs.iter().filter(|d| d.xml.starts_with(DEFAULT_STYLE) && !WRITTEN_DEFAULTS.iter().any(|f| is_default(&d.xml, f))) {
+            drawing.push_str(&self.with_declared_faces(&d.xml));
+        }
         s.push_str(&self.font_decls());
         s.push_str("<office:styles>");
         s.push_str(&default);
         s.push_str(&defs);
         s.push_str(&notes_configuration(doc, (doc.footnotes.iter().any(|f| !f.endnote), doc.footnotes.iter().any(|f| f.endnote)), &self.doc.styles));
-        for d in &doc.odf_draw_defs {
+        s.push_str(&drawing);
+        for d in doc.odf_draw_defs.iter().filter(|d| !d.xml.starts_with(DEFAULT_STYLE)) {
             match &d.picture {
                 Some(b) => {
                     let path = self.picture(b);
@@ -750,7 +761,7 @@ impl W<'_> {
         // (An odt that declares the East Asian face on its own does say it: the declaration has
         // another family type than the Western one)
         let own_decl = |f: &String| doc.odf_fonts.iter().any(|d| d.asian && !d.generic.is_empty() && &d.family == f);
-        if let Some(f) = doc.font.as_ref().filter(|f| doc.font != doc.font_latin || doc.font_latin.is_none() || own_decl(f) || doc.font_east_stated).filter(|f| !f.is_empty()) {
+        if let Some(f) = doc.font.as_ref().filter(|f| doc.font != doc.font_latin || doc.font_latin.is_none() || own_decl(f) || doc.font_east_stated || doc.odf_default.0.font.as_ref() == Some(*f)).filter(|f| !f.is_empty()) {
             let f = self.font(f, true);
             let _ = write!(t, r#" style:font-name-asian="{}""#, esc(&f));
         }
@@ -851,10 +862,72 @@ impl W<'_> {
         // Tables take the collapsing border model that LibreOffice writes into every
         // document: without it a row beside a bordered row is 2.5pt shorter
         // (borders_ooo33, LibreOffice 25.2)
-        format!(
-            r#"<style:default-style style:family="paragraph"><style:paragraph-properties{p}/><style:text-properties{t}/></style:default-style><style:default-style style:family="table"><style:table-properties table:border-model="collapsing"/></style:default-style><style:default-style style:family="table-row"><style:table-row-properties fo:keep-together="auto"/></style:default-style>"#
-        )
+        let own = [
+            format!(r#"<style:default-style style:family="paragraph"><style:paragraph-properties{p}/><style:text-properties{t}/></style:default-style>"#),
+            r#"<style:default-style style:family="table"><style:table-properties table:border-model="collapsing"/></style:default-style>"#.to_string(),
+            r#"<style:default-style style:family="table-row"><style:table-row-properties fo:keep-together="auto"/></style:default-style>"#.to_string(),
+        ];
+        let mut out = String::new();
+        for (family, own) in WRITTEN_DEFAULTS.iter().zip(own) {
+            match doc.odf_draw_defs.iter().find(|d| is_default(&d.xml, family)) {
+                Some(d) => out.push_str(&self.over_default(&d.xml, &own)),
+                None => out.push_str(&own),
+            }
+        }
+        out
     }
+
+    /// The default style of the file with what the model says (`own`) over it. What the model
+    /// does not hold (the distance of the tab stops, the rules of hyphenation) stays
+    fn over_default(&mut self, file: &str, own: &str) -> String {
+        use crate::xml::{Kid, Node};
+        let style = |x: &str| crate::xml::parse(x).kids.into_iter().find_map(|k| if let Kid::Node(n) = k { Some(n) } else { None });
+        let (Some(mut file), Some(own)) = (style(file), style(own)) else { return own.to_string() };
+        for props in own.nodes() {
+            let Some(to) = file.kids.iter_mut().find_map(|k| match k {
+                Kid::Node(n) if n.name == props.name => Some(n),
+                _ => None,
+            }) else {
+                file.kids.push(Kid::Node(props.clone()));
+                continue;
+            };
+            let set = |to: &mut Node, k: &str, v: &str| match to.attrs.iter_mut().find(|(a, _)| a == k) {
+                Some(a) => a.1 = v.to_string(),
+                None => to.attrs.push((k.to_string(), v.to_string())),
+            };
+            for (k, v) in to.attrs.iter_mut() {
+                match k.as_str() {
+                    "style:font-name" => *v = self.font(v, false),
+                    "style:font-name-asian" | "style:font-name-complex" => *v = self.font(v, true),
+                    _ => {}
+                }
+            }
+            for (k, v) in &props.attrs {
+                // (The writer has a value for these also where the model holds none)
+                let fixed = matches!(k.as_str(), "style:text-autospace" | "table:border-model" | "fo:keep-together");
+                if fixed && to.attr(k).is_some() {
+                    continue;
+                }
+                if k == "fo:color" {
+                    to.attrs.retain(|(k, _)| k != "style:use-window-font-color");
+                }
+                set(to, k, v);
+            }
+            if props.name == "style:paragraph-properties" && !self.doc.hyphenate {
+                to.attrs.retain(|(k, _)| k != "fo:hyphenate");
+            }
+        }
+        file.to_xml()
+    }
+}
+
+/// The families whose default styles the writer writes itself, over those of the file
+const WRITTEN_DEFAULTS: [&str; 3] = ["paragraph", "table", "table-row"];
+
+const DEFAULT_STYLE: &str = "<style:default-style";
+
+fn is_default(xml: &str, family: &str) -> bool {
+    xml.starts_with(DEFAULT_STYLE) && xml.contains(&format!(r#"style:family="{family}""#))
 }
 
 /// The paragraph styles that `pool.rs` has the definitions of

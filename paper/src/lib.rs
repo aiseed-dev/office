@@ -4643,9 +4643,11 @@ fn odf_stand_ins(d: &mut typeset::Document) {
     let mut swap = |name: &mut Option<String>, text: &str, lang: Option<&String>, asian_mark: bool| {
         let Some(n) = name.clone() else { return };
         // A run with no text (the mark of an empty paragraph) has the slot its mark was read in
-        let ea = if text.is_empty() { asian_mark } else { typeset::font::east_asian_text(text, false) };
+        // (and one with text what its characters are in LibreOffice)
+        let ea = asian_mark || typeset::font::east_asian_text(text, false);
         let hit = cache.entry((n.clone(), lang.cloned(), ea)).or_insert_with(|| {
-            let decl = decls.iter().find(|f| f.family == n && f.asian == ea)?;
+            // (One declaration can be named in both slots)
+            let decl = decls.iter().find(|f| f.family == n && f.asian == ea).or_else(|| decls.iter().find(|f| f.family == n))?;
             // An East Asian run that states no language is set as Japanese
             let lang = lang.map(|l| l.as_str()).or(if ea { Some("ja-JP") } else { None });
             typeset::font::odf_stand_in(&n, &decl.generic, &decl.pitch, lang).map(|f| f.name.clone())
@@ -4918,7 +4920,7 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
             // face; the rest take its `w:ascii` / `w:hAnsi` one, else the
             // document's own Latin default (`docDefaults`), not the East
             // Asian default that `doc.font` holds
-            if typeset::font::east_asian_text(&r.text, false) {
+            if r.fmt.itta.asian || typeset::font::east_asian_text(&r.text, false) {
                 r.font = ea.clone();
             } else {
                 r.font = latin.clone().or_else(|| kitei_latin.clone());
