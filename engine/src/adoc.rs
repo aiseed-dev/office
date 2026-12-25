@@ -1037,14 +1037,14 @@ fn same_marks_joined(runs: &[Run], spaces_out: bool) -> std::borrow::Cow<'_, [Ru
 /// The marks are single where AsciiDoc can read them, double where they do not read back, and
 /// left out where neither does: the letters come before the format
 fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
-    let (single, score) = marked(runs, doc, false, false);
+    let (single, score) = marked(runs, doc, false, Pass::None);
     if score == (0, 0) {
         return single;
     }
     let (mut best, mut score) = (single, score);
     let out = same_marks_joined(runs, true);
     for (runs, all_double) in [(runs, true), (&out[..], false), (&out[..], true)] {
-        let (text, other) = marked(runs, doc, all_double, false);
+        let (text, other) = marked(runs, doc, all_double, Pass::None);
         if other < score {
             (best, score) = (text, other);
         }
@@ -1053,9 +1053,15 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
         }
     }
     let is_mark = |c: char| "*_`#".contains(c);
-    if out.iter().any(|r| r.text.starts_with(is_mark) || r.text.ends_with(is_mark)) {
+    for (pass, there) in [
+        (Pass::Edges, out.iter().any(|r| r.text.starts_with(is_mark) || r.text.ends_with(is_mark))),
+        (Pass::All, out.iter().any(|r| r.text.contains(is_mark))),
+    ] {
         for all_double in [false, true] {
-            let (text, other) = marked(&out, doc, all_double, true);
+            if !there {
+                continue;
+            }
+            let (text, other) = marked(&out, doc, all_double, pass);
             if other < score {
                 (best, score) = (text, other);
             }
@@ -1068,21 +1074,30 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
         return best;
     }
     let text: String = runs.iter().map(|r| r.text.as_str()).collect();
-    let (plain, bare) = marked(&[Run { text, size_pt: None, font: None, fmt: CharFormat::default() }], doc, false, false);
+    let (plain, bare) = marked(&[Run { text, size_pt: None, font: None, fmt: CharFormat::default() }], doc, false, Pass::None);
     if bare.0 < score.0 { plain } else { best }
 }
 
-/// `edges`: letters that are themselves marks at the edge of a run (`Sold*` in bold) are written
-/// as `++*++`, as a mark beside them would take them for its own
-fn marked(runs: &[Run], doc: &Document, all_double: bool, edges: bool) -> (String, (usize, usize)) {
+/// Which letters that are themselves marks (`*`, `_`, `` ` ``, `#`) are written as `++*++`: a mark
+/// beside them or behind them in the line would take them for its own
+#[derive(Clone, Copy, PartialEq)]
+enum Pass {
+    None,
+    /// Those at the edge of a run (`Sold*` in bold)
+    Edges,
+    All,
+}
+
+/// The line of `runs`, and how far it is from them when it is read again
+fn marked(runs: &[Run], doc: &Document, all_double: bool, pass: Pass) -> (String, (usize, usize)) {
     // **書いた行を読み直して、意図と違う所だけ `\` を足します。**
     // 本家の `\` は「次の印は字です」の意味で、印として読まれない所に
     // 付けると `\` がそのまま読者に見えます(2026-09-02)
-    crate::inline::settle_scored(&marked_src(runs, doc, all_double, edges), runs)
+    crate::inline::settle_scored(&marked_src(runs, doc, all_double, pass), runs)
 }
 
 /// The text of [`marked`] before the `\` are put in
-fn marked_src(runs: &[Run], doc: &Document, all_double: bool, edges: bool) -> String {
+fn marked_src(runs: &[Run], doc: &Document, all_double: bool, pass: Pass) -> String {
     #[derive(Clone, Copy, PartialEq, Debug)]
     enum Span {
         Bold,
@@ -1158,7 +1173,7 @@ fn marked_src(runs: &[Run], doc: &Document, all_double: bool, edges: bool) -> St
             let url = r.fmt.link.as_deref().unwrap_or_default();
             let bare = ["https://", "http://", "file://", "ftp://", "irc://"].iter().any(|sc| url.starts_with(sc))
                 && s.chars().last().is_none_or(|c| " \t\n>()[];\"'".contains(c));
-            s.push_str(&format!("{}{url}[{}]", if bare { "" } else { "link:" }, marked_src(&inner, doc, all_double, edges)));
+            s.push_str(&format!("{}{url}[{}]", if bare { "" } else { "link:" }, marked_src(&inner, doc, all_double, pass)));
             next = link_end;
             continue;
         }
@@ -1326,7 +1341,16 @@ fn marked_src(runs: &[Run], doc: &Document, all_double: bool, edges: bool) -> St
                     None => s.push_str(&format!("{head}{url}[{text}]")),
                 }
             }
-        } else if edges {
+        } else if pass == Pass::All {
+            let is_mark = |c: char| "*_`#".contains(c);
+            let mut rest = r.text.as_str();
+            while let Some(at) = rest.find(is_mark) {
+                let end = rest[at..].find(|c| !is_mark(c)).map_or(rest.len(), |n| at + n);
+                s.push_str(&format!("{}++{}++", esc(&rest[..at]), &rest[at..end]));
+                rest = &rest[end..];
+            }
+            s.push_str(&esc(rest));
+        } else if pass == Pass::Edges {
             let is_mark = |c: char| "*_`#".contains(c);
             let head = r.text.len() - r.text.trim_start_matches(is_mark).len();
             let tail = r.text.trim_end_matches(is_mark).len().max(head);
@@ -5786,6 +5810,9 @@ mod tests {
         // A `*` at the edge of bold text
         goes(vec![run("Goods Sold*", true, None)], "*Goods Sold++*++*\n");
         goes(vec![run("x ", false, None), run("ab**", true, None), run("****, J", false, None)], "x *ab++**++*++****++, J\n");
+        // Many of them in the line, and bold text behind them
+        goes(vec![run("20**-****** (*y*m*d)、名称：", false, None), run("材料", true, None), run("、人：＊", false, None)],
+            "20++**++-++******++ (++*++y++*++m++*++d)、名称：*材料*、人：＊\n");
         // One link whose text is bold in part
         let u = Some("https://a.b/c");
         goes(vec![run("見る ", false, None), run("重要", true, u), run(" な]話", false, u)], "見る https://a.b/c[*重要* な\\]話]\n");
