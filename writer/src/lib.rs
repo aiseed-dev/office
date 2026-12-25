@@ -783,6 +783,9 @@ pub struct Writer {
     /// Which drawings that number counts: those that stand on a paragraph (`Document::drawings`)
     /// or those in the line (`Document::inline_drawings`)
     box_kind: paper::BoxKind,
+    /// The number of the document in this run of the program (`set_doc` gives a new one). Text
+    /// copied in another document is told from text of this one by it
+    doc_no: u64,
     shape_ed: Editor,
     /// Insert > Shape waits for the page: the shape (preset, title) a press and drag will draw
     shape_draw: Option<(String, String)>,

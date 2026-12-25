@@ -6267,8 +6267,9 @@ pub fn paste_pictures_in(paras: &mut [&mut Paragraph], at: usize, frag: &Fragmen
 /// Puts the looks of `frag` over text that was pasted at the byte `at` of `paras` (the text
 /// must be the characters of the fragment; a paragraph that differs is left as it is). The
 /// paragraph format goes to the paragraphs that the paste started: not the first, which
-/// goes on in the paragraph it was pasted into, unless that was empty (`into_empty`) and the
-/// copy began at the start of its paragraph; and not the last when the copy ended inside one.
+/// goes on in the paragraph it was pasted into, unless the copy began at the start of its
+/// paragraph and that one was empty (`into_empty`), or the whole paragraph was copied and it was
+/// pasted at the start of one; and not the last when the copy ended inside one.
 pub fn paste_fragment_in(paras: &mut [&mut Paragraph], at: usize, frag: &Fragment, into_empty: bool) {
     let mut starts = Vec::with_capacity(paras.len());
     let mut a = 0usize;
@@ -6299,7 +6300,7 @@ pub fn paste_fragment_in(paras: &mut [&mut Paragraph], at: usize, frag: &Fragmen
         runs.extend(right);
         normalize_runs(&mut runs);
         let with_format = if k == 0 {
-            frag.starts_at_head && into_empty
+            frag.starts_at_head && (into_empty || (off == 0 && n > 1))
         } else {
             k < n - 1 || frag.ends_at_tail
         };

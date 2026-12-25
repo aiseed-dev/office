@@ -470,7 +470,12 @@ impl Writer {
         let (pi, _) = self.cursor_para();
         self.checkpoint(false);
         self.flush_target();
-        let next_id = self.doc.paragraphs().filter_map(|p| p.list_id).max().unwrap_or(0) + 1;
+        // A preset of the gallery is named by the number itself, so it stays the same preset
+        let preset = self.doc.paragraphs().nth(pi).and_then(|p| p.list_id).and_then(typeset::preset_of_list_id);
+        let next_id = match preset {
+            Some((p, _)) => typeset::preset_list_id(p.id, self.next_preset_instance()),
+            None => typeset::new_list_id(),
+        };
         let mut seen_old: Option<Option<u32>> = None;
         let mut n = 0usize;
         for b in self.doc.blocks.iter_mut() {

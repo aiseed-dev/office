@@ -227,6 +227,14 @@ fn start_new_list_and_continue_numbering(cx: &mut gpui::TestAppContext) {
         this.list_continue();
         let ids: Vec<_> = this.doc.paragraphs().map(|p| p.list_id).collect();
         assert_eq!(ids, vec![Some(1); 4]);
+        // A multilevel preset of the gallery stays the same preset when it starts again
+        let preset = typeset::presets_of(typeset::PresetKind::Multi).next().unwrap();
+        for p in this.doc.paragraphs_mut() {
+            p.list_id = Some(typeset::preset_list_id(preset.id, 1));
+        }
+        this.list_restart();
+        let of = |k: usize| typeset::preset_of_list_id(this.doc.paragraphs().nth(k).unwrap().list_id.unwrap()).map(|(p, i)| (p.id, i));
+        assert_eq!((of(1), of(2), of(3)), (Some((preset.id, 1)), Some((preset.id, 2)), Some((preset.id, 2))));
     });
 }
 

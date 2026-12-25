@@ -2173,14 +2173,14 @@ impl Writer {
                 // What the paste before this one said is over
                 self.status = "".into();
                 // Blocks with tables copied in this program come back as blocks
-                if let Some(blocks) = Self::copied_blocks(&text).filter(|_| !plain) {
+                if let Some(blocks) = self.copied_blocks(&text).filter(|_| !plain) {
                     if self.paste_copied(&blocks) {
                         self.acted = false;
                         cx.notify();
                         return;
                     }
                 }
-                let frag = Self::copied_fragment(&text).filter(|_| !plain);
+                let frag = self.copied_fragment(&text).filter(|_| !plain);
                 // The headings, the tables and the looks of a page of the Web or of Word
                 if !plain && frag.is_none() && self.takes_blocks() && crate::mdpaste::clip_html(&text).is_some_and(|h| self.paste_html(&h, &text)) {
                     self.acted = false;

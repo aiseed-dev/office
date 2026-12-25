@@ -211,6 +211,21 @@ pub fn presets_of(kind: PresetKind) -> impl Iterator<Item = &'static ListPreset>
     presets().iter().filter(move |p| p.kind == kind)
 }
 
+/// `list_id` values from here up to [`PRESET_ID_BASE`] name a list made here, not one of the file
+/// (`w:num`): numbering started again, a list pasted from another document. A saved docx gets a
+/// definition of its own for each
+pub const OWN_LIST_BASE: u32 = 0x2000_0000;
+
+/// A `list_id` that no list of any open document has
+pub fn new_list_id() -> u32 {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    OWN_LIST_BASE + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % (PRESET_ID_BASE - OWN_LIST_BASE)
+}
+
+pub fn is_own_list_id(list_id: u32) -> bool {
+    (OWN_LIST_BASE..PRESET_ID_BASE).contains(&list_id)
+}
+
 /// `w:numId` values from here on name a multilevel preset: `BASE + instance * 64 + id`. Each
 /// time a preset is applied to a new run of paragraphs it gets a new instance, so the numbers
 /// start again at 1 (the lists of a file are numbered by their `w:num`, 17.9.15)

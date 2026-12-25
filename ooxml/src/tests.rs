@@ -675,21 +675,23 @@ mod fmt_tests {
         assert!(!lvl0.contains("<w:suff"), "the tab after the mark is the default");
     }
 
-    /// **同じ箇条書きの番号(numId)は読み戻される。** 番号の続き具合は
-    /// 組む側がこれで決めます(2026-09-08)
+    /// The items of one list, with a paragraph between them, name one `w:numId` when they are read
+    /// back: the layout goes on with the number by it
     #[test]
     fn the_list_id_round_trips() {
         let mut a = Paragraph { runs: vec![run("一", CharFormat::default())], ..Default::default() };
         a.list = typeset::ListKind::Number;
+        a.list_id = Some(5);
         let b = Paragraph { runs: vec![run("説明", CharFormat::default())], ..Default::default() };
         let mut c = Paragraph { runs: vec![run("二", CharFormat::default())], ..Default::default() };
         c.list = typeset::ListKind::Number;
+        c.list_id = Some(5);
         let doc = Document { blocks: vec![Block::Para(a), Block::Para(b), Block::Para(c)], ..Default::default() };
         let back = roundtrip(&doc);
         let ps: Vec<&Paragraph> = back.paragraphs().collect();
-        assert!(ps[0].list_id.is_some(), "箇条書きに numId が無い");
-        assert_eq!(ps[0].list_id, ps[2].list_id, "同じ箇条書きの numId が違う");
-        assert_eq!(ps[1].list_id, None, "普通の段落に numId が付いた");
+        assert!(ps[0].list_id.is_some(), "an item without a list");
+        assert_eq!(ps[0].list_id, ps[2].list_id, "the items of one list");
+        assert_eq!(ps[1].list_id, None, "a paragraph that is no item");
     }
 
     #[test]

@@ -465,6 +465,7 @@ impl Writer {
             shape_text: None,
             box_text: false,
             box_kind: paper::BoxKind::Anchor,
+            doc_no: crate::fmtscope::next_doc_no(),
             shape_ed: Editor::new(""),
             shape_draw: None,
             shape_draw_rect: None,
@@ -565,6 +566,7 @@ impl Writer {
         // A document opens with the caret at its top, as in Euro-Office
         self.ed.move_to(0, false);
         self.doc = doc;
+        self.doc_no = crate::fmtscope::next_doc_no();
         self.relayout();
     }
 

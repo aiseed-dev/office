@@ -320,7 +320,16 @@ impl Writer {
                 return inst;
             }
         }
-        1 + self.doc.paragraphs().filter_map(|q| q.list_id.and_then(typeset::preset_of_list_id)).map(|(_, i)| i).max().unwrap_or(0)
+        self.next_preset_instance()
+    }
+
+    /// An instance no preset list of the document has
+    pub(crate) fn next_preset_instance(&self) -> u32 {
+        let mut last = 0;
+        typeset::each_paragraph(&self.doc.blocks, &mut |p| {
+            last = p.list_id.and_then(typeset::preset_of_list_id).map_or(last, |(_, i)| last.max(i));
+        });
+        last + 1
     }
 }
 

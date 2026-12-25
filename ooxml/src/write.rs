@@ -2092,6 +2092,9 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 // numbering it was read from; else the two this writer makes
                 let orig = ORIG_NUM.with(|c| c.get());
                 let nid = match p.list_id {
+                    Some(n) if typeset::is_own_list_id(n) => {
+                        spec_num_id(own_list_index(n, level, ListSpec::of(p, true)), orig).to_string()
+                    }
                     Some(n) if orig && typeset::preset_of_list_id(n).is_none() => n.to_string(),
                     _ => match ListSpec::of(p, orig) {
                         Some(spec) => spec_num_id(list_spec_index(spec), orig).to_string(),
@@ -2365,8 +2368,8 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // the numbering (17.9.23): the level is the paragraph's `indent`, and writing it as
             // `w:ind` as well would count it twice. A list of the original package keeps the
             // indent step as it was written
-            let own_def = p.list != ListKind::None
-                && !(ORIG_NUM.with(|c| c.get()) && p.list_id.is_some_and(|n| typeset::preset_of_list_id(n).is_none()));
+            let of_file = |n: u32| typeset::preset_of_list_id(n).is_none() && !typeset::is_own_list_id(n);
+            let own_def = p.list != ListKind::None && !(ORIG_NUM.with(|c| c.get()) && p.list_id.is_some_and(of_file));
             let indent_step = if own_def { 0 } else { p.indent };
             if indent_step > 0 || p.left_twips != 0 || p.right_twips != 0 || p.first_line_twips != 0
                 || p.first_line_chars.is_some() || p.ind_itta || p.ind_chars.is_some()
@@ -3802,7 +3805,7 @@ pub(crate) fn numbering_xml() -> String {
 /// The mark of a list level that a paragraph states (`w:numFmt`, `w:lvlText` and the
 /// properties of the run of the mark, ECMA-376 17.9.6 and 17.9.11), for a paragraph that the
 /// two default lists cannot show as it is
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct ListSpec {
     number: bool,
     fmt: Option<typeset::ListNumFmt>,
@@ -3815,6 +3818,9 @@ pub(crate) struct ListSpec {
     /// The `list_id` of a multilevel preset of the gallery, which has a mark of its own on each
     /// level (the other fields are not used then)
     preset: Option<u32>,
+    /// A list made here ([`typeset::is_own_list_id`]): its `list_id` and the mark of each level its
+    /// items stand at (the other fields are not used then)
+    own: Option<(u32, Vec<(u8, ListSpec)>)>,
 }
 
 impl ListSpec {
@@ -3832,11 +3838,29 @@ impl ListSpec {
             font: p.list_font.clone(),
             bold: p.list_bold,
             preset,
+            own: None,
         };
         let plain = spec.fmt.is_none() && spec.text.is_none() && spec.color.is_none()
             && spec.size.is_none() && spec.font.is_none() && !spec.bold && preset.is_none();
         (!plain || always).then_some(spec)
     }
+}
+
+/// The definition of the list `id` made here, with the mark `spec` at `level`
+fn own_list_index(id: u32, level: u8, spec: Option<ListSpec>) -> usize {
+    LIST_SPECS.with(|c| {
+        let mut v = c.borrow_mut();
+        let i = v.iter().position(|s| s.own.as_ref().is_some_and(|o| o.0 == id)).unwrap_or_else(|| {
+            v.push(ListSpec { own: Some((id, Vec::new())), ..ListSpec::default() });
+            v.len() - 1
+        });
+        if let (Some(spec), Some((_, levels))) = (spec, &mut v[i].own) {
+            if !levels.iter().any(|(l, _)| *l == level) {
+                levels.push((level, spec));
+            }
+        }
+        i
+    })
 }
 
 fn list_spec_index(spec: ListSpec) -> usize {
@@ -3926,15 +3950,35 @@ fn preset_abstract_xml(aid: u32, preset: &typeset::ListPreset) -> String {
     s
 }
 
+/// The mark of a level of a numbered list that states none
+fn default_number(lv: usize) -> String {
+    match lv % 3 {
+        0 => format!("%{}.", lv + 1),
+        1 => format!("%{})", lv + 1),
+        _ => format!("(%{})", lv + 1),
+    }
+}
+
 /// The `w:abstractNum` of a list that states its own mark
 fn spec_abstract_xml(aid: u32, spec: &ListSpec) -> String {
     if let Some((preset, _)) = spec.preset.and_then(typeset::preset_of_list_id) {
         return preset_abstract_xml(aid, preset);
     }
     let mut s = format!(r#"<w:abstractNum w:abstractNumId="{aid}">"#);
+    let own = spec.own.as_ref().map(|o| &o.1);
     for lv in 0..9usize {
+        // A level of a list made here that no item stands at has the look of the nearest one above
+        // it, or of the first there is
+        let stated = own.and_then(|v| v.iter().find(|(l, _)| *l as usize == lv));
+        let spec = match own {
+            Some(v) => stated.or_else(|| v.iter().filter(|(l, _)| (*l as usize) < lv).max_by_key(|(l, _)| *l)).or(v.first()).map_or(spec, |x| &x.1),
+            None => spec,
+        };
         let fmt = if spec.number { num_fmt_name(spec.fmt.unwrap_or_default()) } else { "bullet" };
         let txt = match &spec.text {
+            // The mark of a level that has items may name the levels above it as well (`%1.%2`)
+            Some(t) if stated.is_some() && t.contains(&format!("%{}", lv + 1)) => t.clone(),
+            None if spec.number && own.is_some() => default_number(lv),
             Some(t) => {
                 let mut out = String::new();
                 let mut it = t.chars().peekable();
@@ -4011,11 +4055,7 @@ pub(crate) fn numbering_xml_with(specs: &[ListSpec]) -> String {
         s.push_str(&format!(r#"<w:abstractNum w:abstractNumId="{aid}">"#));
         for lv in 0..9 {
             let (fmt, txt) = if tsuki {
-                match lv % 3 {
-                    0 => ("decimal", format!("%{}.", lv + 1)),
-                    1 => ("decimal", format!("%{})", lv + 1)),
-                    _ => ("decimal", format!("(%{})", lv + 1)),
-                }
+                ("decimal", default_number(lv))
             } else {
                 ("bullet", match lv % 3 { 0 => "●", 1 => "○", _ => "■" }.to_string())
             };
@@ -4678,6 +4718,8 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         let _ = r.seek(std::io::SeekFrom::Start(0));
         (names, ids)
     });
+    let own_lists = super::write_lists::with_own_lists(doc, orig_num);
+    let doc = own_lists.as_ref().unwrap_or(doc);
     let planned = super::write_hf::plan(doc, &used_names, &used_ids);
     let (doc_body, new_hf): (&Document, &[super::write_hf::NewPart]) = match &planned {
         Some((d, p)) => (d, p.as_slice()),
@@ -4808,7 +4850,8 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     let mut orig_core: Option<String> = None;
     let mut orig_root_rels: Option<String> = None;
     // **箇条書きが1つでもあれば、番号の定義を置きます**(2026-09-01)
-    let iru_ban = doc.paragraphs().any(|p| p.list != ListKind::None);
+    let iru_ban = body.contains("<w:numId ")
+        || [&doc.header, &doc.footer].iter().any(|h| h.paragraphs.iter().any(|p| p.list != ListKind::None));
     let mut orig_has_num = false;
     let mut orig_has_styles = false;
     // A font table in the original is kept as it is; ours is added only to a

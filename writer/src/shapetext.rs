@@ -847,7 +847,8 @@ impl Writer {
                 }
                 pos = e;
             }
-            let with = if k == 0 { frag.starts_at_head && into_empty } else { k < n - 1 || frag.ends_at_tail };
+            let at_head = at == 0 || text.as_bytes()[at - 1] == b'\n';
+            let with = if k == 0 { frag.starts_at_head && (into_empty || (at_head && n > 1)) } else { k < n - 1 || frag.ends_at_tail };
             if with {
                 paras.push((fp, start, pos));
             }
@@ -937,7 +938,7 @@ impl Writer {
             let list = match fp.list {
                 typeset::ListKind::None => typeset::BoxList::Off,
                 kind => typeset::BoxList::On {
-                    num_id: fp.list_id.unwrap_or(if kind == typeset::ListKind::Number { 2 } else { 1 }),
+                    num_id: fp.list_id.filter(|n| !typeset::is_own_list_id(*n)).unwrap_or(if kind == typeset::ListKind::Number { 2 } else { 1 }),
                     level: fp.list_level.map_or(fp.indent.min(8), |l| l.level),
                 },
             };

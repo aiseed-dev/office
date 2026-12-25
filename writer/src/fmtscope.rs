@@ -962,26 +962,46 @@ impl Writer {
         if self.hirosa.is_some() {
             // A selection across texts: the paragraphs and the tables it covers
             let blocks = self.hirosa_blocks();
-            keep_clip(Clip { text: self.hirosa_text(), frag: Default::default(), blocks });
+            keep_clip(Clip { text: self.hirosa_text(), frag: Default::default(), blocks, from: self.doc_no });
         } else if let Some((text, frag)) = self.selection_fragment() {
-            keep_clip(Clip { text, frag, blocks: Vec::new() });
+            keep_clip(Clip { text, frag, blocks: Vec::new(), from: self.doc_no });
         }
     }
 
     /// The looks kept for `text` when it was copied in this program. They are used only while
     /// the text on the clipboard is the text that was copied
-    pub(crate) fn copied_fragment(text: &str) -> Option<typeset::Fragment> {
-        RICH_CLIP.with(|g| g.borrow().as_ref().filter(|c| c.text == text && !c.frag.paras.is_empty()).map(|c| c.frag.clone()))
+    pub(crate) fn copied_fragment(&self, text: &str) -> Option<typeset::Fragment> {
+        let (mut frag, from) = RICH_CLIP
+            .with(|g| g.borrow().as_ref().filter(|c| c.text == text && !c.frag.paras.is_empty()).map(|c| (c.frag.clone(), c.from)))?;
+        for p in &mut frag.paras {
+            self.adopt_list(p, from);
+        }
+        Some(frag)
+    }
+
+    /// The number of a list (`list_id`) means nothing outside its document: an item copied in the
+    /// document `from` joins a list of its own here, and the items of one list stay together, also
+    /// when they are pasted one after the other
+    fn adopt_list(&self, p: &mut typeset::Paragraph, from: u64) {
+        let Some(old) = p.list_id.filter(|_| from != self.doc_no) else { return };
+        p.list_id = Some(LISTS_PASTED.with(|m| {
+            *m.borrow_mut().entry((from, self.doc_no, old)).or_insert_with(|| match typeset::preset_of_list_id(old) {
+                Some((preset, _)) => typeset::preset_list_id(preset.id, self.next_preset_instance()),
+                None => typeset::new_list_id(),
+            })
+        }));
     }
 
     /// The blocks kept for `text` when a selection with a table in it was copied in this program
-    pub(crate) fn copied_blocks(text: &str) -> Option<Vec<typeset::Block>> {
-        RICH_CLIP.with(|g| {
+    pub(crate) fn copied_blocks(&self, text: &str) -> Option<Vec<typeset::Block>> {
+        let (mut blocks, from) = RICH_CLIP.with(|g| {
             g.borrow()
                 .as_ref()
                 .filter(|c| c.text == text && c.blocks.iter().any(|b| matches!(b, typeset::Block::Table(_))))
-                .map(|c| c.blocks.clone())
-        })
+                .map(|c| (c.blocks.clone(), c.from))
+        })?;
+        typeset::each_paragraph_mut(&mut blocks, &mut |p| self.adopt_list(p, from));
+        Some(blocks)
     }
 
     /// Pastes a selection across texts that was copied in this program: a stretch of the body goes
@@ -1111,12 +1131,23 @@ struct Clip {
     text: String,
     frag: typeset::Fragment,
     blocks: Vec<typeset::Block>,
+    /// The document it was copied in (`Writer::doc_no`)
+    from: u64,
+}
+
+/// A number for a document that is opened
+pub(crate) fn next_doc_no() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 thread_local! {
     /// The last copy made in this program (the interface runs on one thread; tests that run
     /// side by side each have their own)
     static RICH_CLIP: std::cell::RefCell<Option<Clip>> = const { std::cell::RefCell::new(None) };
+    /// The lists that came with pasted text: the document they were copied in, the one they were
+    /// pasted into and their number there, with the number they got
+    static LISTS_PASTED: std::cell::RefCell<std::collections::HashMap<(u64, u64, u32), u32>> = std::cell::RefCell::new(Default::default());
 }
 
 fn keep_clip(c: Clip) {

@@ -1413,6 +1413,64 @@ fn input_method_text_goes_into_a_text_box_and_copy_cut_paste_work_in_it(cx: &mut
     });
 }
 
+/// The items of a list copied in one document and pasted into another make a list of their own
+/// there: they do not go on from the list of that document that has the same number (`w:numId`),
+/// and the saved docx has their definition. In their own document they stay in their list
+#[gpui::test]
+fn a_list_pasted_from_another_document_is_a_list_of_its_own(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, cx| {
+        let file = |src: &str| {
+            let mut d = typeset::adoc::parse(src).unwrap();
+            for p in d.paragraphs_mut().filter(|p| p.list == ListKind::Number && src.contains("three")) {
+                p.list_text = Some("(%1)".into());
+            }
+            let mut buf = std::io::Cursor::new(Vec::new());
+            ooxml::write(&d, &mut buf).expect("docx not written");
+            buf.into_inner()
+        };
+        let open = |this: &mut Writer, b: &[u8]| {
+            this.native = false;
+            this.view_only = false;
+            this.set_doc(ooxml::read(std::io::Cursor::new(b.to_vec())).expect("docx not read").0);
+            this.lay();
+        };
+        let marks = |d: &Document| {
+            let (sheet, _, _) = paper::doc_to_sheet(d, None).expect("not laid out");
+            sheet.lines.iter().map(|l| l.text()).filter(|t| !t.is_empty()).collect::<Vec<_>>()
+        };
+        let (from, to) = (file(". three\n. four\n. five\n"), file(". one\n. two\n\nend\n"));
+        open(this, &from);
+        // in the same document the items stay in the list
+        this.ed.move_to(0, false);
+        this.ed.move_to("three\nfour\n".len(), true);
+        this.copy_now(cx);
+        let own = this.doc.paragraphs().next().unwrap().list_id;
+        assert!(own.is_some());
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert!(this.doc.paragraphs().take(5).all(|p| p.list_id == own), "another list in its own document");
+
+        open(this, &to);
+        // the same number means another list here
+        let here = this.doc.paragraphs().next().unwrap().list_id;
+        let end = this.doc.body_text().find("end").unwrap();
+        this.ed.move_to(end, false);
+        this.paste_now(cx);
+        let got: Vec<_> = this.doc.paragraphs().map(|p| p.list_id).collect();
+        assert_eq!((got[0], got[1]), (here, here));
+        let new = got.iter().skip(2).flatten().next().copied().expect("the items lost their list");
+        assert!(Some(new) != here && got.iter().skip(2).flatten().all(|n| *n == new), "{got:?}");
+        let page = marks(&this.doc);
+        assert!(page.iter().any(|l| l.starts_with("(1)")) && page.iter().any(|l| l.starts_with("(2)")), "{page:?}");
+        // saved over the file it was read from, and read again
+        let mut out = std::io::Cursor::new(Vec::new());
+        ooxml::write_with(&this.doc, Some(std::io::Cursor::new(to.clone())), &mut out).expect("docx not written");
+        let back = ooxml::read(std::io::Cursor::new(out.into_inner())).expect("docx not read").0;
+        assert_eq!(marks(&back), page);
+    });
+}
+
 /// A text box that stands in the line (`wp:inline`) is typed in as one that floats: letters,
 /// a press on its text, bold, search and replace. Its place in the text stays, and the body does
 /// not get the letters

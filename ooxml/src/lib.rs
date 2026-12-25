@@ -42,6 +42,7 @@ pub mod theme;
 pub mod zipguard;
 mod write;
 mod write_hf;
+mod write_lists;
 mod write_settings;
 
 pub use diagram::{diagram_data_id, diagram_display, diagram_swap};

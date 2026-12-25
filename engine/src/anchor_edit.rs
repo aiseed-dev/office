@@ -280,6 +280,21 @@ fn set_wrap(a: &mut String, kind: WrapKind) {
     }
 }
 
+/// Every paragraph of the blocks, those in the cells of tables included, in the order of the text
+pub fn each_paragraph(blocks: &[Block], f: &mut dyn FnMut(&Paragraph)) {
+    for b in blocks {
+        match b {
+            Block::Para(p) => f(p),
+            Block::Table(t) => t.all_paragraphs().into_iter().for_each(&mut *f),
+        }
+    }
+}
+
+/// [`each_paragraph`] for changing them
+pub fn each_paragraph_mut(blocks: &mut [Block], f: &mut dyn FnMut(&mut Paragraph)) {
+    each_para(blocks, f);
+}
+
 fn each_para(blocks: &mut [Block], f: &mut dyn FnMut(&mut Paragraph)) {
     for b in blocks {
         match b {
