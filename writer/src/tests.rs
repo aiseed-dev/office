@@ -5207,6 +5207,9 @@ mod doc_shape_tests {
             let mut wide = tall;
             std::mem::swap(&mut wide.w_mm, &mut wide.h_mm);
             wide.left_mm += 7.0;
+            // (the last section has another top margin: each page uses that of its own section)
+            let mut last = tall;
+            last.top_mm += 9.0;
             let mut d = Document::plain(&vec!["line"; 140].join("\n"));
             let mut n = 0;
             for b in &mut d.blocks {
@@ -5220,18 +5223,28 @@ mod doc_shape_tests {
                     p.anchors.push(docx_box(60.0, 5.0, 30.0, 20.0).replace("box7", &format!("box{at}")));
                 }
             }
-            d.page = Some(tall);
+            // One that starts below its page is carried over to the next page
+            if let typeset::Block::Para(p) = &mut d.blocks[5] {
+                p.anchors.push(docx_box(60.0, 260.0, 30.0, 20.0).replace("box7", "low"));
+            }
+            d.page = Some(last);
             this.native = false;
             this.view_only = false;
-            this.pg = tall;
+            this.pg = last;
             this.set_doc(d);
             this.lay();
             let (flat, page, _) = paper::doc_to_sheet(&this.doc, None).expect("not laid out");
             let print = paper::drawing_boxes(&this.doc, &flat, page);
-            assert_eq!((print.len(), this.drawing_boxes.len()), (3, 3));
+            assert_eq!((print.len(), this.drawing_boxes.len()), (4, 4));
             for (a, b) in print.iter().zip(&this.drawing_boxes) {
                 assert_eq!(a.page, b.page, "{a:?} {b:?}");
                 assert!((a.y_mm - b.y_mm).abs() < 0.1 && (a.x_mm - b.x_mm).abs() < 0.1, "{a:?} {b:?}");
+            }
+            // What is drawn stands in its frame, on paper and on the screen
+            for (shapes, boxes) in [(paper::foreign_shapes(&this.doc, &flat, page), &print), (this.yosomono.clone(), &this.drawing_boxes)] {
+                for b in boxes {
+                    assert!(shapes.iter().any(|s| s.page == b.page && (s.y_mm - b.y_mm).abs() < 0.1 && (s.x_mm - b.x_mm).abs() < 0.1), "{b:?}");
+                }
             }
             assert_eq!(this.sheet_pagination().offsets, this.page_tops);
             // Carried down to a page with another left margin, it follows the pointer: x counts

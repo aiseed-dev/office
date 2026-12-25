@@ -462,6 +462,39 @@ pub struct Pagination {
     /// 「この y はどの頁か」を引くのにそのまま使うと1頁ずれる。
     /// 引くときは必ずこちら([`Pagination::page_at`])
     pub starts: Vec<f32>,
+    /// `starts` as they were in the unbroken roll. [`Pagination::folded`] leaves them, since the
+    /// heights the sections start at (`Sheet::sect_pages`, `Sheet::num_sects`) are not folded
+    pub roll: Vec<f32>,
+}
+
+/// The paper and the margins of each page: those of the page's section, `page` in a document of
+/// one section
+pub fn page_setups(sheet: &typeset::Sheet, page: typeset::PageSetup, pg: &Pagination) -> Vec<typeset::PageSetup> {
+    let n = pg.offsets.len().max(1);
+    (0..n).map(|k| sheet.setup_at(pg.roll.get(k).copied().unwrap_or(0.0).max(0.0)).unwrap_or(page)).collect()
+}
+
+/// Where a drawing that starts below its page stands: page `k` and the place `y` on it, carried
+/// over to the next page for as long as there is one. Past the last page it is held at the foot
+/// of the text area; the last value tells so
+fn carry_over(setups: &[typeset::PageSetup], mut k: usize, mut y: f32, h_mm: f32) -> (usize, f32, bool) {
+    for _ in 0..8 {
+        let p = &setups[k];
+        if y < p.h_mm {
+            break;
+        }
+        let Some(next) = setups.get(k + 1) else {
+            return (k, (p.h_mm - p.bottom_mm - h_mm).max(p.top_mm), true);
+        };
+        y -= (p.h_mm - p.bottom_mm - next.top_mm).max(1.0);
+        k += 1;
+    }
+    (k, y, false)
+}
+
+/// How far down the pages from `k0` to `k1` carry a drawing over ([`carry_over`])
+fn carried(setups: &[typeset::PageSetup], k0: usize, k1: usize) -> f32 {
+    (k0..k1).map(|k| (setups[k].h_mm - setups[k].bottom_mm - setups[k + 1].top_mm).max(1.0)).sum()
 }
 
 impl Pagination {
@@ -1027,7 +1060,8 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         }
         pages[li] = offsets.len();
     }
-    Pagination { pages, offsets, papers, starts, notes, header_h }
+    let roll = starts.clone();
+    Pagination { pages, offsets, papers, starts, roll, notes, header_h }
 }
 
 /// **The rule that closes a table fragment at the foot of a page.** When a table breaks between
@@ -2255,6 +2289,45 @@ mod tests {
         assert!(pic_turn("<wp:anchor><pic:pic><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/></a:xfrm></pic:spPr></pic:pic></wp:anchor>").is_none());
     }
 
+    /// A group that is turned or flipped takes its shapes round its centre and turns them too, in
+    /// the line and floating, and so does a group in a group
+    #[test]
+    fn the_shapes_of_a_turned_group_go_round_its_centre() {
+        let sp = r#"<wps:wsp><wps:spPr><a:xfrm rot="600000"><a:off x="0" y="0"/><a:ext cx="20" cy="20"/></a:xfrm><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></wps:spPr></wps:wsp>"#;
+        let graphic = |xfrm: &str, body: &str| format!(r#"<a:graphic><a:graphicData><wpg:wgp><wpg:grpSpPr><a:xfrm{xfrm}><a:off x="0" y="0"/><a:ext cx="720000" cy="720000"/><a:chOff x="0" y="0"/><a:chExt cx="100" cy="100"/></a:xfrm></wpg:grpSpPr>{body}</wpg:wgp></a:graphicData></a:graphic>"#);
+        let nested = format!(r#"<wpg:grpSp><wpg:grpSpPr><a:xfrm rot="10800000"><a:off x="0" y="0"/><a:ext cx="50" cy="50"/><a:chOff x="0" y="0"/><a:chExt cx="100" cy="100"/></a:xfrm></wpg:grpSpPr>{sp}</wpg:grpSp>"#);
+        let doc = typeset::Document::default();
+        let page = typeset::PageSetup { left_mm: 0.0, ..Default::default() };
+        for (xfrm, body, x, y, rot, flip) in [
+            ("", sp, 0.0, 0.0, 10.0, false),
+            (r#" rot="5400000""#, sp, 16.0, 0.0, 100.0, false),
+            (r#" flipH="1""#, sp, 16.0, 0.0, 350.0, true),
+            (r#" rot="5400000" flipH="1""#, sp, 16.0, 16.0, 80.0, true),
+            (r#" rot="5400000""#, nested.as_str(), 10.0, 8.0, 280.0, false),
+        ] {
+            let g = graphic(xfrm, body);
+            let line = format!(r#"<w:drawing><wp:inline distT="0"><wp:extent cx="720000" cy="720000"/>{g}</wp:inline></w:drawing>"#);
+            let s = &inline_shape_parts(&doc, &line, [0.0, 0.0, 20.0, 20.0], &page, 0, 0.0)[0];
+            let float = format!(r#"<w:drawing><wp:anchor behindDoc="0"><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="720000" cy="720000"/>{g}</wp:anchor></w:drawing>"#);
+            let f = ooxml::foreign_shape_with(&split_anchors(&float, &page)[0], &[], &[]).unwrap();
+            for (at, look) in [((s.x_mm, s.y_mm), &s.look), ((f.x_mm, f.y_mm), &f.look)] {
+                assert!((at.0 - x).abs() < 0.01 && (at.1 - y).abs() < 0.01, "{xfrm}: {at:?}");
+                assert!((look.rot - rot).abs() < 0.01 && look.flip_h == flip, "{xfrm}: {} {}", look.rot, look.flip_h);
+            }
+        }
+    }
+
+    /// The carrying over to the next page goes by the margins of the two pages
+    #[test]
+    fn a_drawing_below_its_page_is_carried_over_by_the_margins_of_the_two_pages() {
+        let a = typeset::PageSetup { h_mm: 297.0, top_mm: 25.0, bottom_mm: 20.0, ..Default::default() };
+        let b = typeset::PageSetup { h_mm: 210.0, top_mm: 15.0, bottom_mm: 10.0, ..a };
+        assert_eq!(carry_over(&[a, b], 0, 296.0, 10.0), (0, 296.0, false));
+        assert_eq!(carry_over(&[a, b], 0, 300.0, 10.0), (1, 38.0, false));
+        assert_eq!(carry_over(&[a, b], 0, 500.0, 10.0), (1, 190.0, true));
+        assert_eq!(carried(&[a, b], 0, 1), 262.0);
+    }
+
     /// An anchoring paragraph whose line lies below its page's text area is
     /// on the next page, at its top (the page 2 background of Word's
     /// thank-you card); one inside the text area stays where it is
@@ -2268,6 +2341,7 @@ mod tests {
             notes: vec![Vec::new(), Vec::new()],
             header_h: vec![0.0, 0.0],
             starts: vec![17.0, 202.0],
+            roll: vec![17.0, 202.0],
         };
         assert_eq!(anchor_page(&pg, 150.0), (0, 0.0));
         let (k, soko) = anchor_page(&pg, 198.6);
@@ -5513,15 +5587,15 @@ fn tag_end(s: &str, i: usize, name: &str) -> Option<usize> {
 }
 
 /// The place a group puts its children: `world = a * child + b` for each
-/// axis, plus the rotations of the groups above, each about its own centre
+/// axis, plus the flips and turns of the groups above, each about its own centre
 #[derive(Clone)]
 struct GroupXf {
     ax: f32,
     bx: f32,
     ay: f32,
     by: f32,
-    /// (centre x, centre y, degrees), outermost first
-    rot: Vec<(f32, f32, f32)>,
+    /// (centre x, centre y, turn), outermost first. A group is flipped before it is turned
+    rot: Vec<(f32, f32, typeset::Turn)>,
 }
 
 impl GroupXf {
@@ -5531,24 +5605,34 @@ impl GroupXf {
     fn y(&self, v: f32) -> f32 {
         self.ay * v + self.by
     }
-    /// Turn a child's centre by the rotations of the groups above it. The
-    /// innermost group turns first, then the ones outside it
-    fn turn(&self, x: f32, y: f32) -> (f32, f32) {
-        let mut p = (x, y);
-        for (cx, cy, deg) in self.rot.iter().rev() {
-            let t = deg.to_radians();
-            let (dx, dy) = (p.0 - cx, p.1 - cy);
+    /// Turn a child's centre by the turns of the groups above it, and the child itself (`own` is
+    /// the turn it has). The innermost group turns first, then the ones outside it
+    fn turn(&self, x: f32, y: f32, own: typeset::Turn) -> (f32, f32, typeset::Turn) {
+        let (mut p, mut own) = ((x, y), own);
+        for (cx, cy, g) in self.rot.iter().rev() {
+            let t = g.deg.to_radians();
+            let (mut dx, mut dy) = (p.0 - cx, p.1 - cy);
+            // (seen in a mirror, a turn goes the other way round)
+            if g.flip_h {
+                dx = -dx;
+                own.flip_h = !own.flip_h;
+                own.deg = -own.deg;
+            }
+            if g.flip_v {
+                dy = -dy;
+                own.flip_v = !own.flip_v;
+                own.deg = -own.deg;
+            }
             p = (cx + dx * t.cos() - dy * t.sin(), cy + dx * t.sin() + dy * t.cos());
+            own.deg = (own.deg + g.deg).rem_euclid(360.0);
         }
-        p
+        (p.0, p.1, own)
     }
 }
 
-/// How a floating picture is turned: the `a:xfrm` of its `pic:spPr`
-/// (ECMA-376 20.1.7.6; `rot` in 60000ths of a degree, clockwise)
-fn pic_turn(part: &str) -> typeset::Turn {
-    let Some(i) = part.find("<pic:spPr") else { return typeset::Turn::default() };
-    let sp = &part[i..];
+/// The turn an `a:xfrm` names (ECMA-376 20.1.7.6; `rot` in 60000ths of a degree, clockwise): the
+/// first one in `sp`
+fn xfrm_turn(sp: &str) -> typeset::Turn {
     let Some(j) = sp.find("<a:xfrm") else { return typeset::Turn::default() };
     let head = &sp[j..sp[j..].find('>').map(|e| j + e).unwrap_or(sp.len())];
     let on = |k: &str| head.contains(&format!("{k}=\"1\"")) || head.contains(&format!("{k}=\"true\""));
@@ -5557,6 +5641,11 @@ fn pic_turn(part: &str) -> typeset::Turn {
         flip_h: on("flipH"),
         flip_v: on("flipV"),
     }
+}
+
+/// How a floating picture is turned: the `a:xfrm` of its `pic:spPr`
+fn pic_turn(part: &str) -> typeset::Turn {
+    part.find("<pic:spPr").map(|i| xfrm_turn(&part[i..])).unwrap_or_default()
 }
 
 /// The attribute `key` of the first `tag` in `seg`, as a number
@@ -5586,8 +5675,9 @@ fn group_xf(gp: &str, up: &GroupXf) -> GroupXf {
     );
     let (sx, sy) = (if cw > 0.0 { gw / cw } else { 1.0 }, if ch > 0.0 { gh / ch } else { 1.0 });
     let mut rot = up.rot.clone();
-    if let Some(deg) = xf_num(gp, "<a:xfrm", "rot").map(|v| v / 60_000.0).filter(|v| *v != 0.0) {
-        rot.push((up.x(gx + gw / 2.0), up.y(gy + gh / 2.0), deg));
+    let turn = xfrm_turn(gp);
+    if !turn.is_none() {
+        rot.push((up.x(gx + gw / 2.0), up.y(gy + gh / 2.0), turn));
     }
     GroupXf {
         ax: up.ax * sx,
@@ -5600,7 +5690,7 @@ fn group_xf(gp: &str, up: &GroupXf) -> GroupXf {
 
 /// One leaf of a group: its XML and its box in the anchor's coordinates (EMU)
 struct GroupKo<'a> {
-    xml: &'a str,
+    xml: std::borrow::Cow<'a, str>,
     /// the namespace of the leaf, for `a:graphicData uri`
     pic: bool,
     x: f32,
@@ -5648,8 +5738,20 @@ fn group_leaves<'a>(body: &'a str, xf: &GroupXf, out: &mut Vec<GroupKo<'a>>) {
         let (ow, oh) =
             (xf_num(sp, "<a:ext", "cx").unwrap_or(0.0), xf_num(sp, "<a:ext", "cy").unwrap_or(0.0));
         let (w, h) = (ow * xf.ax, oh * xf.ay);
-        let (cx, cy) = xf.turn(xf.x(ox) + w / 2.0, xf.y(oy) + h / 2.0);
-        out.push(GroupKo { xml: ko, pic: kind == 2, x: cx - w / 2.0, y: cy - h / 2.0, w, h });
+        let own = xfrm_turn(sp);
+        let (cx, cy, turned) = xf.turn(xf.x(ox) + w / 2.0, xf.y(oy) + h / 2.0, own);
+        let mut xml = std::borrow::Cow::Borrowed(ko);
+        if turned != own {
+            // The child is drawn on its own from here on, so it takes the turns of its groups along
+            if let Some(i) = ko[sp_i..].find("<a:xfrm").map(|i| sp_i + i) {
+                if let Some(e) = ko[i..].find('>').map(|e| i + e) {
+                    let flips = [(turned.flip_h, "flipH"), (turned.flip_v, "flipV")].iter().filter(|f| f.0).map(|f| format!(r#" {}="1""#, f.1)).collect::<String>();
+                    let tag = format!(r#"<a:xfrm rot="{}"{flips}"#, (turned.deg * 60_000.0).round() as i64);
+                    xml = std::borrow::Cow::Owned(format!("{}{tag}{}", &ko[..i], &ko[e..]));
+                }
+            }
+        }
+        out.push(GroupKo { xml, pic: kind == 2, x: cx - w / 2.0, y: cy - h / 2.0, w, h });
     }
 }
 
@@ -6230,14 +6332,16 @@ pub fn anchored_pictures_pg(doc: &typeset::Document, sheet: &mut typeset::Sheet,
         }
     }
     let mut out = Vec::new();
-    let kinds = page_hf_kinds(doc, sheet, &pg.starts, page.page_fmt);
-    hf_pictures(doc, pg, &kinds, page, &mut out);
+    let kinds = page_hf_kinds(doc, sheet, &pg.roll, page.page_fmt);
+    let setups = page_setups(sheet, page, pg);
+    hf_pictures(doc, pg, &kinds, &setups, &mut out);
     if pictures.is_empty() {
         sheet.float_images.extend(out);
         return;
     }
     for (a, x_para, y_sheet) in &sheet.anchors_at {
         let (kami0, soko) = kami_no(*y_sheet);
+        let page = setups[kami0];
         let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
         let x_moto = page.left_mm + x_para;
         for (part, z) in split_anchors_z(a, &page) {
@@ -6290,7 +6394,7 @@ fn hf_pictures(
     doc: &typeset::Document,
     pg: &Pagination,
     kinds: &[HfKind],
-    page: typeset::PageSetup,
+    setups: &[typeset::PageSetup],
     out: &mut Vec<typeset::FloatImage>,
 ) {
     let kami_kazu = pg.offsets.len().max(1);
@@ -6335,7 +6439,7 @@ fn hf_pictures(
         if pictures.is_empty() {
             continue;
         }
-        let kono = if footer { page.h_mm - page.footer_mm } else { page.header_mm };
+        let page = setups[0];
         for a in hf.anchors.iter().flat_map(|a| split_anchors(a, &page)) {
             for (part, z) in split_anchors_z(&a, &page) {
                 // A shape filled with a picture (`a:blipFill` in `wps:spPr`,
@@ -6353,14 +6457,16 @@ fn hf_pictures(
                     continue;
                 };
                 let Some(f) = ooxml::foreign_shape_with(&part, &doc.theme_colors, &doc.theme_line_pt) else { continue };
-                let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
-                let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
                 for k in 0..kami_kazu {
                     let kind = kinds.get(k).copied().unwrap_or_default();
                     if !kind.shows(key, part_kind) {
                         continue;
                     }
                     let migi = kind.left_hand();
+                    let page = setups[k];
+                    let kono = if footer { page.h_mm - page.footer_mm } else { page.header_mm };
+                    let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
+                    let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
                     let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, false, kono, migi);
                     let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, true, kono, migi);
                     let soko = pg.offsets.get(k).copied().unwrap_or(0.0);
@@ -6816,10 +6922,10 @@ pub fn foreign_shapes_pg(
     //
     // Each anchor comes with the section its part belongs to (`None`: the part the document
     // holds) and which part it is; a page draws the parts it shows ([`HfKind::shows`])
-    let kinds = page_hf_kinds(doc, sheet, &pg.starts, page.page_fmt);
-    let mut hf_anchors: Vec<(&String, f32, Option<usize>, HfPart)> = Vec::new();
-    let head_y = page.header_mm;
-    let foot_y = page.h_mm - page.footer_mm;
+    let kinds = page_hf_kinds(doc, sheet, &pg.roll, page.page_fmt);
+    // (the place of its paragraph: below the top of the header, or the foot of the page)
+    let setups = page_setups(sheet, page, pg);
+    let mut hf_anchors: Vec<(&String, Option<f32>, Option<usize>, HfPart)> = Vec::new();
     for (hf, footer, part) in [
         (Some(&doc.header), false, HfPart::Default), (Some(&doc.footer), true, HfPart::Default),
         (doc.first_header.as_ref(), false, HfPart::First), (doc.first_footer.as_ref(), true, HfPart::First),
@@ -6827,7 +6933,7 @@ pub fn foreign_shapes_pg(
     ] {
         if let Some(hf) = hf {
             hf_anchors.extend(hf.anchors.iter().enumerate().map(|(k, a)| {
-                (a, if footer { foot_y } else { head_y + hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0)) }, None, part)
+                (a, (!footer).then(|| hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0))), None, part)
             }));
         }
     }
@@ -6839,27 +6945,33 @@ pub fn foreign_shapes_pg(
         ] {
             if let Some(hf) = hf {
                 hf_anchors.extend(hf.anchors.iter().enumerate().map(|(k, a)| {
-                    (a, if footer { foot_y } else { head_y + hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0)) }, Some(*key), part)
+                    (a, (!footer).then(|| hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0))), Some(*key), part)
                 }));
             }
         }
     }
     // Each drawing of a header keeps the z of its place in the file (a group's children
     // are drawn in order, so a later fill covers an earlier outline)
-    for (a, z_hf, y_para, key, part_kind) in hf_anchors
+    for (a, z_hf, above, key, part_kind) in hf_anchors
         .into_iter()
         .flat_map(|(a, y0, key, part)| split_anchors_z(a, &page).into_iter().map(move |(s, z)| (s, z, y0, key, part)))
     {
+        // (a drawing in the line of a header is placed by the layout of the header, `leaves_of`)
+        if a.contains("<wp:inline") && !a.contains("<wp:anchor") {
+            continue;
+        }
         for mut f in ooxml::foreign_shapes_in(&a, &doc.theme_colors, &doc.theme_line_pt) {
             shape_text_style(doc, &a, f.font_ref.as_deref(), &mut f.look);
-            let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
-            let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
             for k in 0..kami_kazu {
                 let kind = kinds.get(k).copied().unwrap_or_default();
                 if !kind.shows(key, part_kind) {
                     continue;
                 }
                 let migi = kind.left_hand();
+                let page = setups[k];
+                let y_para = above.map_or(page.h_mm - page.footer_mm, |a| page.header_mm + a);
+                let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
+                let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
                 let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(),
                                      w_mm, &page, false, y_para, migi);
                 let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
@@ -6884,6 +6996,8 @@ pub fn foreign_shapes_pg(
     let diagrams = diagram_copies(doc);
     for (a, x_para, y_sheet) in &sheet.anchors_at {
         let (kami0, soko) = kami_no(*y_sheet);
+        // (the margins of the page the paragraph is on: a section can have others)
+        let page = setups[kami0];
         // `paragraph` counts from the top of the paragraph's first line
         // box; the recorded y is BASE_UP_MM below that (the line's y_mm)
         let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
@@ -6933,11 +7047,8 @@ pub fn foreign_shapes_pg(
                 let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
                 let x = anchor_place_x(sheet.vertical, &f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(),
                                        w_mm, &page, y_para, migi, x_moto) + f.dx_mm;
-                let mut y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
+                let y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
                                      h_mm, &page, y_para, migi) + f.dy_mm;
-                let mut kami = kami0;
-                let tsukaeru = (page.h_mm - page.top_mm - page.bottom_mm).max(1.0);
-                let mut nogare = 0;
                 // A shape that starts below the page goes to the next one; a
                 // page-high band that merely runs past the bottom stays and
                 // is clipped, as Word does (2026-09-19).
@@ -6948,15 +7059,7 @@ pub fn foreign_shapes_pg(
                 // a text box 494pt under the last paragraph, and opening a
                 // third page for it made 3 pages where Word has 2
                 // (2026-09-20)
-                while y >= page.h_mm && nogare < 8 {
-                    if kami + 1 >= kami_kazu {
-                        y = (page.h_mm - page.bottom_mm - h_mm).max(page.top_mm);
-                        break;
-                    }
-                    y -= tsukaeru;
-                    kami += 1;
-                    nogare += 1;
-                }
+                let (kami, y, _) = carry_over(&setups, kami0, y, h_mm);
                 let boxed = boxed_of(doc, &f);
                 out.push(typeset::DocShape {
                     page: kami,
@@ -6978,7 +7081,7 @@ pub fn foreign_shapes_pg(
     // (2026-09-29)
     for (xml, r) in &sheet.inline_shapes {
         let (kami, soko) = kami_no(r[1]);
-        out.extend(inline_shape_parts(doc, xml, *r, &page, kami, soko));
+        out.extend(inline_shape_parts(doc, xml, *r, &setups[kami], kami, soko));
     }
     out
 }
@@ -7029,18 +7132,15 @@ pub enum BoxKind {
 /// pages that show it (the first page shows its own part when the document has one). The
 /// drawings stand on every page, so there is a box on each. Only the default part of a document
 /// of one section is given: with sections, the parts of the sections are not
-pub fn hf_drawing_boxes(doc: &typeset::Document, page: typeset::PageSetup, kinds: &[HfKind], footer: bool) -> Vec<DrawingBox> {
+pub fn hf_drawing_boxes(doc: &typeset::Document, setups: &[typeset::PageSetup], kinds: &[HfKind], footer: bool) -> Vec<DrawingBox> {
     if !doc.sect_hf.is_empty() {
         return Vec::new();
     }
-    let y_para = if footer { page.h_mm - page.footer_mm } else { page.header_mm };
     let mut out = Vec::new();
     for (index, info) in doc.hf_drawings(footer) {
         let _ = info;
         let a = if footer { &doc.footer.anchors[index] } else { &doc.header.anchors[index] };
         let Some(f) = ooxml::foreign_shape_with(a, &doc.theme_colors, &doc.theme_line_pt) else { continue };
-        let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
-        let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
         for k in 0..kinds.len().max(1) {
             // The first page and the even pages have parts of their own, and the default part is
             // not drawn on them
@@ -7049,6 +7149,10 @@ pub fn hf_drawing_boxes(doc: &typeset::Document, page: typeset::PageSetup, kinds
                 continue;
             }
             let migi = kind.left_hand();
+            let Some(page) = setups.get(k).or(setups.last()).copied() else { continue };
+            let y_para = if footer { page.h_mm - page.footer_mm } else { page.header_mm };
+            let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
+            let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
             let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, false, y_para, migi);
             let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, true, y_para, migi);
             let ox = anchor_place(&f.h_from, 0.0, None, w_mm, &page, false, y_para, migi);
@@ -7100,8 +7204,8 @@ pub fn drawing_boxes(doc: &typeset::Document, sheet: &typeset::Sheet, page: type
 
 /// [`drawing_boxes`] with the pagination of `sheet` already made
 pub fn drawing_boxes_pg(doc: &typeset::Document, sheet: &typeset::Sheet, page: typeset::PageSetup, pg: &Pagination) -> Vec<DrawingBox> {
-    let kinds = page_hf_kinds(doc, sheet, &pg.starts, page.page_fmt);
-    let kami_kazu = pg.offsets.len().max(1);
+    let kinds = page_hf_kinds(doc, sheet, &pg.roll, page.page_fmt);
+    let setups = page_setups(sheet, page, pg);
     let mine = doc.drawing_anchors();
     let mut taken = vec![false; mine.len()];
     let mut out = Vec::new();
@@ -7109,6 +7213,7 @@ pub fn drawing_boxes_pg(doc: &typeset::Document, sheet: &typeset::Sheet, page: t
         let Some(index) = (0..mine.len()).find(|&i| !taken[i] && mine[i] == *a) else { continue };
         taken[index] = true;
         let (kami0, soko) = anchor_page(pg, *y_sheet);
+        let page = setups[kami0];
         let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
         let x_moto = page.left_mm + x_para;
         let Some(f) = ooxml::foreign_shape_with(a, &doc.theme_colors, &doc.theme_line_pt) else { continue };
@@ -7118,25 +7223,15 @@ pub fn drawing_boxes_pg(doc: &typeset::Document, sheet: &typeset::Sheet, page: t
         let x_off = anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false);
         let y_off = anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true);
         let x = anchor_place_x(sheet.vertical, &f.h_from, x_off, f.h_align.as_deref(), w_mm, &page, y_para, migi, x_moto);
-        let mut y = anchor_y(sheet, a, &f.v_from, y_off, f.v_align.as_deref(), h_mm, &page, y_para, migi);
+        let y = anchor_y(sheet, a, &f.v_from, y_off, f.v_align.as_deref(), h_mm, &page, y_para, migi);
         let ox = anchor_place_x(sheet.vertical, &f.h_from, 0.0, None, w_mm, &page, y_para, migi, x_moto);
-        let mut oy = anchor_place(&f.v_from, 0.0, None, h_mm, &page, true, y_para, migi);
+        let oy = anchor_place(&f.v_from, 0.0, None, h_mm, &page, true, y_para, migi);
         // The same carrying over to the next page as the shapes get ([`foreign_shapes`])
-        let mut kami = kami0;
-        let tsukaeru = (page.h_mm - page.top_mm - page.bottom_mm).max(1.0);
-        let mut nogare = 0;
-        while y >= page.h_mm && nogare < 8 {
-            if kami + 1 >= kami_kazu {
-                // (only the box is held on the page: the offsets still count from the same place,
-                // or a drawing that was moved would be held where it was)
-                y = (page.h_mm - page.bottom_mm - h_mm).max(page.top_mm);
-                break;
-            }
-            y -= tsukaeru;
-            oy -= tsukaeru;
-            kami += 1;
-            nogare += 1;
-        }
+        // (when the box is held on the last page, the offsets still count from the same place, or a
+        // drawing that was moved would be held where it was)
+        let (kami, y_there, held) = carry_over(&setups, kami0, y, h_mm);
+        let oy = if held { oy - carried(&setups, kami0, kami) } else { oy + y_there - y };
+        let y = y_there;
         out.push(DrawingBox { kind: BoxKind::Anchor, index, page: kami, x_mm: x, y_mm: y, w_mm, h_mm, origin_x_mm: ox, origin_y_mm: oy, behind: behind_doc(a) });
     }
     out.sort_by_key(|b| b.index);
@@ -7160,16 +7255,37 @@ fn inline_shape_parts(
     if xml.contains("<wpg:wgp") && !xml.contains("<wps:wsp") {
         return out;
     }
-    let mut kora = ooxml::foreign_shapes_in(xml, &doc.theme_colors, &doc.theme_line_pt);
-    for f in &mut kora {
-        shape_text_style(doc, xml, f.font_ref.as_deref(), &mut f.look);
+    // The shapes of a group are read as those of a floating one, from an anchor at the corner of
+    // the box: with the groups in it, their turns and their flips
+    let zero = |n: &str| format!(r#"<wp:position{n} relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:position{n}>"#);
+    let opened = xml
+        .find("<wp:inline")
+        .filter(|_| xml.contains("<wpg:wgp"))
+        .and_then(|i| xml[i..].find('>').map(|e| (i, i + e + 1)))
+        .and_then(|(i, e)| open_group(&format!("{}<wp:anchor>{}{}{}", &xml[..i], zero("H"), zero("V"), &xml[e..]), page));
+    let mut kora = Vec::new();
+    match &opened {
+        Some(parts) => {
+            for part in parts.iter().filter(|p| p.contains("<wps:wsp")) {
+                let Some(mut f) = ooxml::foreign_shape_with(part, &doc.theme_colors, &doc.theme_line_pt) else { continue };
+                shape_text_style(doc, part, f.font_ref.as_deref(), &mut f.look);
+                (f.dx_mm, f.dy_mm) = (f.x_mm, f.y_mm);
+                kora.push(f);
+            }
+        }
+        None => {
+            kora = ooxml::foreign_shapes_in(xml, &doc.theme_colors, &doc.theme_line_pt);
+            for f in &mut kora {
+                shape_text_style(doc, xml, f.font_ref.as_deref(), &mut f.look);
+            }
+        }
     }
     // The group's own box as read, to fit the children into the layout's box
     let (gw, gh) = ooxml::foreign_shape_with(xml, &doc.theme_colors, &doc.theme_line_pt)
         .map(|g| (g.w_mm, g.h_mm))
         .unwrap_or((w, h));
     let (sx, sy) = (if gw > 0.0 { w / gw } else { 1.0 }, if gh > 0.0 { h / gh } else { 1.0 });
-    let one = kora.len() == 1;
+    let one = opened.is_none() && kora.len() == 1;
     for f in kora {
         let (w_mm, h_mm) = if one { (w, h) } else { (f.w_mm * sx, f.h_mm * sy) };
         let boxed = boxed_of(doc, &f);

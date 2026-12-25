@@ -1817,7 +1817,8 @@ impl Writer {
     pub(crate) fn refresh_hf_boxes(&mut self) {
         self.drawing_boxes.retain(|b| !matches!(b.kind, paper::BoxKind::HeadFoot(..)));
         if let Some(footer) = self.hf_open() {
-            let boxes = paper::hf_drawing_boxes(&self.doc, self.pg, &self.hf_kinds, footer);
+            let setups = paper::page_setups(&self.page, self.pg, &self.sheet_pagination());
+            let boxes = paper::hf_drawing_boxes(&self.doc, &setups, &self.hf_kinds, footer);
             self.drawing_boxes.extend(boxes);
         }
         if matches!(self.draw_sel, Some((paper::BoxKind::HeadFoot(..), _))) && !self.drawing_boxes.iter().any(|b| Some((b.kind, b.index)) == self.draw_sel) {

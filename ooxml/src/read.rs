@@ -2184,10 +2184,23 @@ pub(super) fn group_pictures(
     out
 }
 
+#[cfg(test)]
+#[test]
+fn a_picture_in_a_group_in_a_group_stands_where_the_groups_put_it() {
+    let media = std::collections::BTreeMap::from([("r1".to_string(), std::sync::Arc::new(vec![1u8]))]);
+    let pic = r#"<pic:pic><a:blip r:embed="r1"/><pic:spPr><a:xfrm><a:off x="10" y="20"/><a:ext cx="50" cy="50"/></a:xfrm></pic:spPr></pic:pic>"#;
+    let sp = |off: &str, ext: &str, ch: &str| format!(r#"<wpg:grpSpPr><a:xfrm><a:off {off}/><a:ext {ext}/><a:chOff x="0" y="0"/><a:chExt {ch}/></a:xfrm></wpg:grpSpPr>"#);
+    let inner = format!("<wpg:grpSp>{}{pic}</wpg:grpSp>", sp(r#"x="100" y="0""#, r#"cx="50" cy="50""#, r#"cx="100" cy="100""#));
+    let raw = format!("<wpg:wgp>{}{inner}{pic}</wpg:wgp>", sp(r#"x="0" y="0""#, r#"cx="400" cy="400""#, r#"cx="200" cy="200""#));
+    let got: Vec<[f32; 4]> = inline_group_pictures(&raw, &media).into_iter().map(|p| p.1).collect();
+    let want = [[0.525, 0.05, 0.125, 0.125], [0.05, 0.1, 0.25, 0.25]];
+    assert!(got.len() == 2 && got.iter().flatten().zip(want.iter().flatten()).all(|(a, b)| (a - b).abs() < 1e-5), "{got:?}");
+}
+
 /// The pictures (`pic:pic`) of an inline group, each with its box as
 /// fractions of the group's box: a child's `a:off` / `a:ext` are in the
-/// group's `a:chOff` / `a:chExt` coordinates (ECMA-376 20.1.7.6). A picture
-/// in a group nested inside is taken in the outer group's coordinates
+/// group's `a:chOff` / `a:chExt` coordinates (ECMA-376 20.1.7.6), and a group
+/// nested inside has its own
 fn inline_group_pictures(
     raw: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
@@ -2199,19 +2212,48 @@ fn inline_group_pictures(
         let j = seg[i..e].find(&k)? + i + k.len();
         seg[j..e].find('"').and_then(|x| seg[j..j + x].parse::<f32>().ok())
     };
-    let Some(gi) = raw.find("<wpg:grpSpPr") else { return Vec::new() };
-    let gp = &raw[gi..raw[gi..].find("</wpg:grpSpPr>").map_or(raw.len(), |e| gi + e)];
-    let (ox, oy) = (num(gp, "<a:chOff", "x").unwrap_or(0.0), num(gp, "<a:chOff", "y").unwrap_or(0.0));
-    let (cw, ch) = match (num(gp, "<a:chExt", "cx"), num(gp, "<a:chExt", "cy")) {
-        (Some(w), Some(h)) if w > 0.0 && h > 0.0 => (w, h),
-        _ => match (num(gp, "<a:ext", "cx"), num(gp, "<a:ext", "cy")) {
-            (Some(w), Some(h)) if w > 0.0 && h > 0.0 => (w, h),
-            _ => return Vec::new(),
-        },
-    };
+    // From the coordinates the children of the group being read are written in to fractions of the
+    // outer group's box: (scale, shift) for x and for y. A nested group comes on top of the one
+    // that holds it
+    type Axis = (f32, f32);
+    let mut groups: Vec<(Axis, Axis)> = Vec::new();
     let mut out = Vec::new();
     let mut at = 0usize;
-    while let Some(s) = raw[at..].find("<pic:pic").map(|i| at + i) {
+    loop {
+        let next = ["<wpg:grpSpPr", "</wpg:grpSp>", "<pic:pic"].into_iter().filter_map(|t| raw[at..].find(t).map(|i| (at + i, t))).min_by_key(|n| n.0);
+        let Some((s, tag)) = next else { break };
+        at = s + tag.len();
+        if tag == "</wpg:grpSp>" {
+            if groups.len() > 1 {
+                groups.pop();
+            }
+            continue;
+        }
+        if tag == "<wpg:grpSpPr" {
+            let gp = &raw[s..raw[s..].find('>').filter(|e| raw[s..s + e].ends_with('/')).or_else(|| raw[s..].find("</wpg:grpSpPr>")).map_or(raw.len(), |e| s + e)];
+            let of = |t: &str, k: &str| num(gp, t, k);
+            let axis = |up: Option<Axis>, d: &str, c: &str| -> Option<Axis> {
+                let ext = of("<a:ext", c).filter(|v| *v > 0.0);
+                let ch = of("<a:chExt", c).filter(|v| *v > 0.0).or(ext);
+                let co = of("<a:chOff", d).unwrap_or(0.0);
+                match up {
+                    None => ch.map(|ch| (1.0 / ch, -co / ch)),
+                    // (a nested group that names no box has the coordinates of the one around it)
+                    Some((a, b)) => Some(match (ext, ch) {
+                        (Some(ext), Some(ch)) => {
+                            let k = a * ext / ch;
+                            (k, a * of("<a:off", d).unwrap_or(0.0) + b - co * k)
+                        }
+                        _ => (a, b),
+                    }),
+                }
+            };
+            let up = groups.last().copied();
+            let (Some(x), Some(y)) = (axis(up.map(|u| u.0), "x", "cx"), axis(up.map(|u| u.1), "y", "cy")) else { return out };
+            groups.push((x, y));
+            continue;
+        }
+        let Some(((ax, bx), (ay, by))) = groups.last().copied() else { return out };
         let Some(e) = raw[s..].find("</pic:pic>").map(|i| s + i) else { break };
         let ko = &raw[s..e];
         at = e;
@@ -2230,7 +2272,7 @@ fn inline_group_pictures(
         ) else {
             continue;
         };
-        out.push((bytes, [(x - ox) / cw, (y - oy) / ch, w / cw, h / ch]));
+        out.push((bytes, [x * ax + bx, y * ay + by, w * ax, h * ay]));
     }
     out
 }
