@@ -21,6 +21,7 @@ mod cond;
 mod datefmt;
 pub mod foldertext;
 mod dash;
+mod ends;
 mod geometry;
 mod layers;
 mod pool;
@@ -282,7 +283,7 @@ fn bool_setting(settings: &Node, name: &str) -> Option<bool> {
 fn draw_resources(styles: &Node) -> BTreeMap<(String, String), Node> {
     let mut out = BTreeMap::new();
     if let Some(office_styles) = styles.child("office:document-styles").unwrap_or(styles).child("office:styles") {
-        for n in office_styles.nodes().filter(|n| matches!(n.name.as_str(), "draw:gradient" | "draw:opacity" | "draw:stroke-dash" | "draw:fill-image")) {
+        for n in office_styles.nodes().filter(|n| matches!(n.name.as_str(), "draw:gradient" | "draw:opacity" | "draw:stroke-dash" | "draw:fill-image" | "draw:marker")) {
             if let Some(name) = n.attr("draw:name") {
                 out.insert((n.name.clone(), name.to_string()), n.clone());
             }
@@ -1629,6 +1630,7 @@ impl Conv {
                         self.rep.note("a shape of a free geometry is not drawn yet");
                     }
                 }
+                let mut turned_round = false;
                 if n.name == "draw:line" {
                     let v = |k: &str| n.attr(k).and_then(len_mm).unwrap_or(0.0);
                     let (x1, y1, x2, y2) = (v("svg:x1"), v("svg:y1"), v("svg:x2"), v("svg:y2"));
@@ -1637,9 +1639,14 @@ impl Conv {
                     place.w_mm = (x2 - x1).abs();
                     place.h_mm = (y2 - y1).abs();
                     look.flip_v = (x2 - x1) * (y2 - y1) < 0.0;
+                    // (drawn from its left end, or its upper one)
+                    turned_round = x2 < x1 || (x2 == x1 && y2 < y1);
                 }
                 if drawn || !fontwork {
                     self.look_of(&g, &mut look, false);
+                }
+                if turned_round {
+                    look.ends.reverse();
                 }
                 if !drawn {
                     (look.fill, look.grad, look.line) = (None, None, None);
@@ -1647,6 +1654,11 @@ impl Conv {
                 let mut filled = None;
                 if let Some((bytes, at)) = self.fill_picture(&g, place.w_mm, place.h_mm).filter(|_| drawn) {
                     (filled, look.picture_at) = (Some(bytes), at);
+                }
+                // (the points of a free form are mirrored already)
+                if let Some(e) = geometry.filter(|_| drawn && form.as_ref().is_none_or(|f| !f.prst.is_empty())) {
+                    look.flip_h ^= e.attr("draw:mirror-horizontal") == Some("true");
+                    look.flip_v ^= e.attr("draw:mirror-vertical") == Some("true");
                 }
                 if let Some(f) = form {
                     if f.no_fill {
@@ -1847,6 +1859,14 @@ impl Conv {
                 if g.get("draw:stroke").map(String::as_str) == Some("dash") {
                     look.dash = Some(named("draw:stroke-dash", "draw:stroke-dash").map_or("dash", |d| dash::preset_of(d, w)));
                 }
+                look.ends = ["start", "end"].map(|side| {
+                    let key = format!("draw:marker-{side}");
+                    let marker = named("draw:marker", &key)?;
+                    let line = w * 25.4 / 72.0;
+                    let wide = g.get(&format!("{key}-width")).and_then(|v| len_mm(v)).unwrap_or(3.0 * line);
+                    let centred = g.get(&format!("{key}-center")).is_some_and(|v| v == "true");
+                    Some(ends::end_of(marker, wide, centred, line))
+                });
             }
         }
         if look.line.is_none() {

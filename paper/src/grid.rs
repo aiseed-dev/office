@@ -4133,11 +4133,21 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 if !p.stroke {
                     continue;
                 }
-                let ends = if p.closed { p.pts.len() } else { p.pts.len().saturating_sub(1) };
+                let alpha = sp.line_alpha.unwrap_or(usu).clamp(0.0, 1.0);
+                // An open line has its arrow heads (`a:headEnd`, `a:tailEnd`)
+                let mut line = std::borrow::Cow::Borrowed(&p.pts);
+                if !p.closed && sp.ends.iter().any(Option::is_some) {
+                    let (pts, heads) = book::ends::dress(&p.pts, &sp.ends, pen_w, book::ends::THINNEST_MM * scale);
+                    line = std::borrow::Cow::Owned(pts);
+                    for h in heads {
+                        l1.poly_a(h, pen, alpha);
+                    }
+                }
+                let ends = if p.closed { line.len() } else { line.len().saturating_sub(1) };
                 for i in 0..ends {
-                    let (x1, y1) = p.pts[i];
-                    let (x2, y2) = p.pts[(i + 1) % p.pts.len()];
-                    l1.line_dash(x1, y1, x2, y2, pen_w, pen, sp.line_alpha.unwrap_or(usu).clamp(0.0, 1.0), kizami.clone());
+                    let (x1, y1) = line[i];
+                    let (x2, y2) = line[(i + 1) % line.len()];
+                    l1.line_dash(x1, y1, x2, y2, pen_w, pen, alpha, kizami.clone());
                 }
             }
         }

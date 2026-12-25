@@ -1028,6 +1028,32 @@ mod tests {
         out
     }
 
+    /// The head of an arrow is drawn on the page, and in the SVG of the shape
+    #[test]
+    fn a_line_has_its_arrow_head() {
+        let look = book::SheetShape {
+            kind: "line".into(),
+            line: Some("0000FF".into()),
+            line_w: 6.0,
+            width_px: 151.2,
+            ends: book::ends::from_text("none triangle,lg,lg"),
+            ..Default::default()
+        };
+        assert_eq!(look.to_svg().matches("<polygon").count(), 1);
+        let sp = typeset::DocShape { page: 0, x_mm: 10.0, y_mm: 20.0, w_mm: 40.0, h_mm: 0.0, look, z: 0, boxed: None };
+        let mut leaf = Leaf::default();
+        crate::grid::doc_shapes(&mut leaf, &[sp], 40.0, &[]);
+        let e = egaku(&leaf, 80.0, 40.0, 4.0);
+        let blue = |x_mm: f32, y_mm: f32| {
+            let i = ((y_mm * 4.0) as usize * 320 + (x_mm * 4.0) as usize) * 4;
+            e.rgba[i] < 100 && e.rgba[i + 2] > 200
+        };
+        // 10.6mm long and wide, its tip on the end of the line
+        assert!(blue(40.0, 24.0) && !blue(38.0, 24.0) && !blue(49.0, 24.0) && blue(20.0, 20.0));
+        // Beside the tip the line does not show
+        assert!(!blue(49.7, 20.8));
+    }
+
     /// A picture that fills a shape is cut to the outline of the shape and turns with it
     #[test]
     fn a_photo_fill_is_cut_to_the_outline_of_its_shape() {

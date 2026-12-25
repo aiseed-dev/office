@@ -5019,7 +5019,8 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
     };
     let line = match &sp.line {
         Some(c) => format!(
-            "<a:ln w=\"{w}\"><a:solidFill><a:srgbClr val=\"{c}\">{alpha}</a:srgbClr></a:solidFill>{dash}</a:ln>",
+            "<a:ln w=\"{w}\"><a:solidFill><a:srgbClr val=\"{c}\">{alpha}</a:srgbClr></a:solidFill>{dash}{ends}</a:ln>",
+            ends = book::ends::to_xml(&sp.ends),
             w = (sp.line_w.max(0.1) * 12700.0) as i64
         ),
         None => String::new(),

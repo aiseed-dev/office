@@ -646,6 +646,16 @@ impl W<'_> {
                             None => gp.push_str(r#" draw:stroke="solid""#),
                         }
                         let _ = write!(gp, r##" svg:stroke-color="#{c}" svg:stroke-width="{}""##, pt(*w));
+                        for (side, end) in ["start", "end"].iter().zip(&shape.ends) {
+                            let Some(end) = end else { continue };
+                            let (xml, wide, centred) = crate::ends::definition(end, w * 25.4 / 72.0);
+                            let name = self.drawing_def("msArrow", xml.clone(), xml);
+                            let _ = write!(
+                                gp,
+                                r#" draw:marker-{side}="{name}" draw:marker-{side}-width="{}" draw:marker-{side}-center="{centred}""#,
+                                mm(wide)
+                            );
+                        }
                         if let Some(a) = shape.line_alpha {
                             let _ = write!(gp, r#" svg:stroke-opacity="{}%""#, (a as f32 / 1000.0).round());
                         }
@@ -1274,6 +1284,7 @@ struct Shape {
     line: Option<(String, f32)>,
     /// The preset dash of the line, when it is not solid
     dash: Option<String>,
+    ends: book::ends::LineEnds,
     inset: [f32; 4],
     anchor: String,
     flip_v: bool,
@@ -1295,6 +1306,7 @@ impl Shape {
         self.fill_alpha = part(l.alpha);
         self.line = l.line.as_ref().map(|c| (hex(c), l.line_w));
         self.dash = l.dash.clone();
+        self.ends = l.ends;
         self.line_alpha = part(l.line_alpha.unwrap_or(l.alpha));
     }
 
@@ -1357,6 +1369,7 @@ impl Shape {
             fill,
             line,
             dash,
+            ends: ln_at(sp).map(|i| book::ends::from_xml(&sp[i..i + sp[i..].find("</a:ln>").unwrap_or(sp.len() - i)])).unwrap_or_default(),
             inset: [ins("lIns"), ins("tIns"), ins("rIns"), ins("bIns")],
             anchor: attr_of(a, "<wps:bodyPr", "anchor").unwrap_or_else(|| "t".into()),
             flip_v: attr_of(sp, "<a:xfrm", "flipV").as_deref() == Some("1"),

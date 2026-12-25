@@ -49,6 +49,8 @@ pub mod theme;
 pub mod cellstyle;
 pub mod table_style;
 pub mod tablemake;
+/// Arrow heads and the other ends of lines
+pub mod ends;
 /// The file type of a picture, from its first bytes
 pub mod image_format;
 /// The size of text art (Fontwork) shown as plain text

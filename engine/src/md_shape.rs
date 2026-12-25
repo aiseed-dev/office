@@ -96,6 +96,10 @@ pub fn meta_json(sp: &DocShape) -> String {
     s.push_str(&format!(",\"line_w\":{}", l.line_w));
     s.push_str(",\"dash\":");
     opt_str(&l.dash, &mut s);
+    if l.ends.iter().any(Option::is_some) {
+        s.push_str(",\"ends\":");
+        esc_json(&book::ends::to_text(&l.ends), &mut s);
+    }
     s.push_str(&format!(",\"alpha\":{}", l.alpha));
     match l.line_alpha {
         Some(a) => s.push_str(&format!(",\"line_alpha\":{a}")),
@@ -349,6 +353,7 @@ fn shape_of_json(text: &str) -> Option<DocShape> {
     look.line = colour(j.get("line"));
     look.line_w = num("line_w", 0.0, 100.0).unwrap_or(1.5);
     look.dash = j.get("dash").and_then(Json::s).filter(|d| d.len() <= 32);
+    look.ends = j.get("ends").and_then(Json::s).map(|e| book::ends::from_text(&e)).unwrap_or_default();
     look.alpha = num("alpha", 0.0, 1.0).unwrap_or(1.0);
     look.line_alpha = j.get("line_alpha").and_then(Json::f).map(|v| v.clamp(0.0, 1.0));
     look.rot = num("rot", -3600.0, 3600.0).unwrap_or(0.0);

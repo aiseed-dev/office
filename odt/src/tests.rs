@@ -1042,3 +1042,16 @@ fn a_face_given_by_its_family_stands_over_the_face_of_the_style() {
     let faces: Vec<_> = p.runs.iter().map(|r| (r.text.as_str(), r.font.as_deref().unwrap_or_default())).collect();
     assert_eq!(faces, [("a", ""), ("b", "BIZ UDGothic"), ("漢", "BIZ UDMincho")]);
 }
+
+#[test]
+fn a_mirrored_preset_shape_of_an_odt_is_mirrored() {
+    let shape = |mirror: &str| {
+        format!(
+            r#"<text:p><draw:custom-shape text:anchor-type="paragraph" svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"><draw:enhanced-geometry {mirror} svg:viewBox="0 0 0 0" draw:type="ooxml-straightConnector1" draw:enhanced-path="M 0 0 L ?f0 ?f1 F N"><draw:equation draw:name="f0" draw:formula="logwidth"/><draw:equation draw:name="f1" draw:formula="logheight"/></draw:enhanced-geometry></draw:custom-shape></text:p>"#
+        )
+    };
+    let body = format!("{}{}", shape(r#"draw:mirror-horizontal="false" draw:mirror-vertical="true""#), shape(r#"draw:mirror-horizontal="true""#));
+    let d = doc(&body, "");
+    let a: Vec<&String> = d.paragraphs().filter_map(|p| p.anchors.first()).collect();
+    assert!(a[0].contains(r#"<a:xfrm flipV="1">"#) && a[1].contains(r#"<a:xfrm flipH="1">"#), "{a:?}");
+}

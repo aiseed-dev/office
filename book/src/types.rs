@@ -1876,6 +1876,8 @@ pub struct SheetShape {
     /// (2026-09-01 発注者「テキストボックスはよく使うので、囲みは
     /// 印刷できるようにはできませんか」)。
     pub dash: Option<String>,
+    /// The decorations at the start and the end of an open line (`a:headEnd`, `a:tailEnd`)
+    pub ends: crate::ends::LineEnds,
     /// 不透明度(0〜1、1=不透明)。塗りと線の色に掛かる。
     /// xlsx へは srgbClr の子 a:alpha として書く
     pub alpha: f32,
@@ -2005,6 +2007,7 @@ impl Default for SheetShape {
             fill_grad: None,
             line: None,
             dash: None,
+            ends: [None, None],
             text: None,
             text_fmt: TextFmt::default(),
             paras: None,
@@ -2067,6 +2070,10 @@ impl SheetShape {
         }
         if self.shadow {
             p += 6.0;
+        }
+        // A head is as wide as 5 lines, and a circle stands half past the end
+        if self.ends.iter().any(Option::is_some) {
+            p += (self.line_w * 4.0 / 3.0).max(crate::ends::THINNEST_MM * 96.0 / 25.4) * 3.0;
         }
         // A line has no area, so its box is only the floor of 4 px. The pen
         // is drawn exactly between the end points and half of its width goes
@@ -2144,6 +2151,22 @@ impl SheetShape {
         )
     }
 
+    /// An open line of the shape in px, and its ends as SVG in the colour of the line
+    fn dressed(&self, pts: &[(f32, f32)], sw: f32, line: &str, op: f32) -> (Vec<(f32, f32)>, String) {
+        if line == "none" {
+            return (pts.to_vec(), String::new());
+        }
+        let (pts, heads) = crate::ends::dress(pts, &self.ends, sw, crate::ends::THINNEST_MM * 96.0 / 25.4);
+        let svg = heads
+            .iter()
+            .map(|h| {
+                let d: Vec<String> = h.iter().map(|(x, y)| format!("{x:.2},{y:.2}")).collect();
+                format!(r#"<polygon points="{}" fill="{line}" fill-opacity="{op:.3}"/>"#, d.join(" "))
+            })
+            .collect();
+        (pts, svg)
+    }
+
     /// 形の本体(色と線幅と不透明度を差し替えられる — 影が同じ形を灰色で使う)
     fn body_svg(&self, fill: &str, line: &str, sw: f32, op: f32) -> String {
         let (w, h) = (self.width_px.max(4.0), self.height_px.max(4.0));
@@ -2206,10 +2229,10 @@ impl SheetShape {
                 // box (and inset by half the pen) tilted a level line.
                 let (rw, rh) = (self.width_px.max(0.0), self.height_px.max(0.0));
                 let (lx0, ly0) = ((w - rw) / 2.0, (h - rh) / 2.0);
+                let (l, heads) = self.dressed(&[(lx0, ly0), (lx0 + rw, ly0 + rh)], sw, line, op);
                 format!(
-                    r#"<line x1="{lx0}" y1="{ly0}" x2="{}" y2="{}" {style}/>"#,
-                    lx0 + rw,
-                    ly0 + rh
+                    r#"<line x1="{}" y1="{}" x2="{}" y2="{}" {style}/>{heads}"#,
+                    l[0].0, l[0].1, l[1].0, l[1].1
                 )
             }
             // 手描きの線(ペン=細い / 蛍光ペン=太くて薄い)も同じ折れ線
@@ -2328,14 +2351,15 @@ impl SheetShape {
                 Some(polys) => {
                     let mut s = String::new();
                     for p in polys {
+                        let (pts, heads) = if p.closed || !p.stroke { (p.pts, String::new()) } else { self.dressed(&p.pts, sw, line, op) };
                         let d: Vec<String> =
-                            p.pts.iter().map(|(x, y)| format!("{x:.1},{y:.1}")).collect();
+                            pts.iter().map(|(x, y)| format!("{x:.1},{y:.1}")).collect();
                         let d = d.join(" ");
                         let f_ = if p.closed && p.fill { fill } else { "none" };
                         let l_ = if p.stroke { line } else { "none" };
                         let el = if p.closed { "polygon" } else { "polyline" };
                         s.push_str(&format!(
-                            r#"<{el} points="{d}" fill="{f_}" stroke="{l_}" stroke-width="{sw:.2}" stroke-linejoin="round"{op_attr}{dash_attr}/>"#
+                            r#"<{el} points="{d}" fill="{f_}" stroke="{l_}" stroke-width="{sw:.2}" stroke-linejoin="round"{op_attr}{dash_attr}/>{heads}"#
                         ));
                     }
                     s

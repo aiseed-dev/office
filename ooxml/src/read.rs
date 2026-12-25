@@ -6926,13 +6926,14 @@ fn shape_wsp_xml(sp: &typeset::DocShape, ox: i64, oy: i64) -> String {
     };
     let line = match look.line.as_deref() {
         Some(c) => format!(
-            r#"<a:ln w="{}"><a:solidFill><a:srgbClr val="{}">{usu}</a:srgbClr></a:solidFill>{}</a:ln>"#,
+            r#"<a:ln w="{}"><a:solidFill><a:srgbClr val="{}">{usu}</a:srgbClr></a:solidFill>{}{}</a:ln>"#,
             (look.line_w.max(0.1) * 12_700.0) as i64,
             c.trim_start_matches('#'),
             match look.dash.as_deref() {
                 Some(d) if d != "solid" => format!(r#"<a:prstDash val="{}"/>"#, esc(d)),
                 _ => String::new(),
-            }
+            },
+            book::ends::to_xml(&look.ends)
         ),
         None => String::new(),
     };
@@ -7951,6 +7952,9 @@ fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetS
                 }
             }
         }
+    }
+    if let Some(i) = ln_at.filter(|_| !ln_nashi) {
+        sp.ends = book::ends::from_xml(&a[i..a[i..].find("</a:ln>").map_or(a.len(), |e| i + e)]);
     }
     // **線の種類**(`<a:prstDash val="dash"/>`)。無ければ実線
     if let Some(i) = a.find("<a:prstDash val=\"") {

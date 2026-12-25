@@ -31,6 +31,8 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("fill_grad", "fill-gradient"),
     ("line", "line"),
     ("dash", "line-dash"),
+    // The ends of a line, first and last: `oval,med,med triangle,med,med` or `none`
+    ("ends", "line-ends"),
     ("line_w", "line-width"),
     ("alpha", "alpha"),
     // The outline's own opacity, when it differs from the fill's (docx)
@@ -118,6 +120,9 @@ pub fn to_rows(s: &SheetShape) -> Vec<(&'static str, String)> {
         if let Some(x) = v {
             put(k, x.clone());
         }
+    }
+    if s.ends != d.ends {
+        put("ends", book::ends::to_text(&s.ends));
     }
     if let Some(a) = s.line_alpha {
         put("line_alpha", num(a));
@@ -315,6 +320,7 @@ pub fn from_rows(rows: &[(String, String)]) -> SheetShape {
             "fill" => s.fill = Some(v.clone()),
             "line" => s.line = Some(v.clone()),
             "dash" => s.dash = Some(v.clone()),
+            "ends" => s.ends = book::ends::from_text(v),
             "text" => s.text = Some(v.clone()),
             "field" => s.field = Some(v.clone()),
             "name" => s.name = Some(v.clone()),
@@ -697,6 +703,7 @@ mod tests {
             kind: "leftBrace".into(),
             to: Some((Pos::new(6, 4), 3.5, 7.0)),
             adj: vec![("adj1".into(), 0.35), ("adj2".into(), 1.0)],
+            ends: book::ends::from_text("none triangle,lg,sm"),
             ..Default::default()
         };
         let rows: Vec<(String, String)> =

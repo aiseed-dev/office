@@ -1607,6 +1607,8 @@ pub(super) fn parse_drawing_anchors_spans(
     let mut clr: Option<(String, bool, Vec<(String, f32)>)> = None;
     // The line's preset dash (a:prstDash), None for solid
     let mut dash: Option<String> = None;
+    // The line's ends (a:headEnd, a:tailEnd)
+    let mut ends: book::ends::LineEnds = [None, None];
     // Whether the box's font came from an a:ea (East Asian) typeface; an ea
     // wins over a latin one, since the forms are Japanese
     let mut font_from_ea = false;
@@ -1763,6 +1765,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     fill_kimatta = false;
                     line_kimatta = false;
                     dash = None;
+                    ends = [None, None];
                     clr = None;
                     font_from_ea = false;
                 }
@@ -2074,6 +2077,11 @@ pub(super) fn parse_drawing_anchors_spans(
                 b"prstDash" if in_sp && in_ln => {
                     dash = attr(&e, "val").filter(|v| v != "solid");
                 }
+                // Its ends (ECMA-376 20.1.8.38, 20.1.8.57)
+                t @ (b"headEnd" | b"tailEnd") if in_sp && in_ln => {
+                    let end = attr(&e, "type").and_then(|k| book::ends::LineEnd::of(&k, attr(&e, "w").as_deref(), attr(&e, "len").as_deref()));
+                    ends[usize::from(t == b"tailEnd")] = end;
+                }
                 // A line break inside a paragraph (ECMA-376 21.1.2.2.1)
                 b"br" if in_body => {
                     text.push(book::LINE_BREAK);
@@ -2243,6 +2251,7 @@ pub(super) fn parse_drawing_anchors_spans(
                         flip_v,
                         line_w,
                         dash: dash.clone(),
+                        ends,
                         alpha: alpha.unwrap_or(1.0),
                         shadow,
                         group: g,
@@ -2261,6 +2270,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     }
                     // 次の子のために、1つぶんだけ畳みます
                     dash = None;
+                    ends = [None, None];
                     font_from_ea = false;
                     text.clear();
                     tfmt = book::TextFmt::default();
@@ -2294,6 +2304,7 @@ pub(super) fn parse_drawing_anchors_spans(
                         flip_v,
                         line_w,
                         dash: dash.clone(),
+                        ends,
                         alpha: alpha.unwrap_or(1.0),
                         shadow,
                         adj: std::mem::take(&mut adj_list),

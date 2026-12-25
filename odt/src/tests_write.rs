@@ -3183,3 +3183,22 @@ fn the_photos_of_a_group_stay_with_their_shapes_and_keep_their_cut() {
     let found: Vec<&[u8]> = p.images.iter().map(|i| &i.bytes[8..]).collect();
     assert_eq!(found, [b"one", b"two"]);
 }
+
+#[test]
+fn the_arrow_heads_of_a_line_come_back_from_an_odt() {
+    let ends = r#"<a:headEnd type="oval" w="med" len="med"/><a:tailEnd type="stealth" w="lg" len="sm"/>"#;
+    let line = |prst: &str| {
+        let ln = format!(r#"<a:ln w="28575"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill>{ends}</a:ln>"#);
+        let shape = wsp(prst, 0, 20, "", "").replace("<a:ln><a:noFill/></a:ln>", &ln);
+        floating(1, false, &format!(r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">{shape}</a:graphicData></a:graphic>"#))
+    };
+    let d = of_docx(&format!("<w:p>{}<w:r><w:t>a</w:t></w:r></w:p><w:p>{}<w:r><w:t>b</w:t></w:r></w:p>", line("line"), line("curvedConnector3")));
+    let (out, _) = super::write_bytes(&d).expect("write");
+    let (c, st) = (part(&out, "content.xml"), part(&out, "styles.xml"));
+    assert!(st.contains(r#"draw:display-name="msArrowOvalEnd 5""#) && st.contains(r#"draw:display-name="msArrowStealthEnd 7""#), "{st}");
+    assert!(c.contains(r#"draw:marker-start-center="true""#) && c.contains(r#"draw:marker-end-center="false""#), "{c}");
+    let (back, _) = super::read(std::io::Cursor::new(&out)).expect("read");
+    for p in back.paragraphs() {
+        assert!(p.anchors[0].contains(ends), "{}", p.anchors[0]);
+    }
+}

@@ -3689,6 +3689,23 @@ mod shape_roundtrip_tests {
         assert!(back.sheets[0].shapes_new.is_empty());
     }
 
+    /// The arrow heads and the dash of a line come back
+    #[test]
+    fn the_ends_of_a_line_round_trip() {
+        let ends = book::ends::from_text("oval,sm,lg triangle");
+        let mut b = Book::new();
+        b.sheets[0].shapes_new.push(SheetShape {
+            width_px: 160.0, height_px: 100.0, kind: "straightConnector1".into(), line: Some("1B6E3C".into()),
+            dash: Some("dash".into()), ends, ..Default::default()
+        });
+        let mut buf = Cursor::new(Vec::new());
+        write(&b, &mut buf).unwrap();
+        buf.set_position(0);
+        let back = crate::xlsx::tests::as_received(read(buf).unwrap().0);
+        let sp = &back.sheets[0].shapes[0];
+        assert_eq!((sp.ends, sp.dash.as_deref()), (ends, Some("dash")));
+    }
+
     /// An empty row keeps its own height
     #[test]
     fn an_empty_row_keeps_its_height() {

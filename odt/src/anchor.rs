@@ -401,6 +401,8 @@ pub struct Look {
     pub line: Option<(String, f32)>,
     /// The preset dash of the line (`a:prstDash`); None is a solid line
     pub dash: Option<&'static str>,
+    /// The decorations at the start and the end of the line (`a:headEnd`, `a:tailEnd`)
+    pub ends: book::ends::LineEnds,
     /// The relationship of the picture that fills the shape, stretched to its box
     pub picture: Option<String>,
     /// Where that picture lies when it reaches past the box: the offsets of its edges
@@ -422,6 +424,7 @@ pub struct Look {
     pub form: Option<String>,
     /// Mirrored along the line's direction (a line from the bottom left)
     pub flip_v: bool,
+    pub flip_h: bool,
 }
 
 /// A colour (`a:srgbClr`) with `a:alpha` when it is not opaque (ECMA-376 20.1.2.3.1)
@@ -604,10 +607,11 @@ pub fn shape(p: &Place, l: &Look) -> String {
     };
     let line = match &l.line {
         Some((c, w)) => format!(
-            r#"<a:ln w="{}"><a:solidFill>{}</a:solidFill>{}</a:ln>"#,
+            r#"<a:ln w="{}"><a:solidFill>{}</a:solidFill>{}{}</a:ln>"#,
             (w * 12700.0).round() as i64,
             colour_xml(c, l.line_alpha),
-            l.dash.map(|d| format!(r#"<a:prstDash val="{d}"/>"#)).unwrap_or_default()
+            l.dash.map(|d| format!(r#"<a:prstDash val="{d}"/>"#)).unwrap_or_default(),
+            book::ends::to_xml(&l.ends)
         ),
         None => "<a:ln><a:noFill/></a:ln>".to_string(),
     };
@@ -626,7 +630,12 @@ pub fn shape(p: &Place, l: &Look) -> String {
             r#"anchor="{anchor}" anchorCtr="0"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic>"#
         ),
         rot = rot_attr(p.rot),
-        flip = if l.flip_v { r#" flipV="1""# } else { "" },
+        flip = match (l.flip_h, l.flip_v) {
+            (true, true) => r#" flipH="1" flipV="1""#,
+            (true, false) => r#" flipH="1""#,
+            (false, true) => r#" flipV="1""#,
+            (false, false) => "",
+        },
         cx = emu(p.w_mm),
         cy = emu(p.h_mm),
         form = match &l.form {
