@@ -34,6 +34,8 @@ pub mod ext_table;
 pub mod cellalign;
 pub mod anchor_edit;
 mod txbx;
+/// The look of underlines and of borders round text
+pub mod deco;
 #[cfg(test)]
 mod txbx_tests;
 pub use txbx::{text_box_content, text_box_contents, BoxFormat, BoxList, RunChange, BOX_BREAK};

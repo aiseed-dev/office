@@ -1099,6 +1099,19 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
 /// (ECMA-376 17.18.2); `None` is a solid line. The unit is the width of the line, at least
 /// 0.25 mm, so that a thin dotted line still shows its dots
 pub fn dash_pattern(kind: u8, width_mm: f32) -> Option<Vec<f32>> {
+    if kind > typeset::ODF_DASH {
+        // LibreOffice's lengths, the same for lines of 0.5pt and 1pt (MEASURED on 26.8.3.1,
+        // 2026-12-26; kinds 3 and 4 were in no file and are not measured)
+        let pt = |v: &[f32]| Some(v.iter().map(|x| x * 25.4 / 72.0).collect());
+        return match kind - typeset::ODF_DASH {
+            1 => pt(&[0.5, 1.0]),
+            2 => pt(&[8.0, 2.5]),
+            3 => pt(&[8.0, 2.5, 2.5, 2.5]),
+            4 => pt(&[8.0, 2.5, 2.5, 2.5, 2.5, 2.5]),
+            5 => pt(&[3.0, 1.0]),
+            _ => None,
+        };
+    }
     let u = width_mm.max(0.25);
     match kind {
         1 => Some(vec![u, 2.0 * u]),
@@ -1707,6 +1720,28 @@ mod tests {
         }
         let bytes = z.finish().unwrap().into_inner();
         odt::read(std::io::Cursor::new(bytes)).expect("odt not read").0
+    }
+
+    /// One box stands round neighbouring runs of the same border, a border takes room in an odt,
+    /// and an underline is drawn with the kind and the colour of the run
+    #[test]
+    fn borders_and_underlines_of_text_are_drawn_as_the_file_says() {
+        let auto = r##"<style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:style><style:style style:name="B" style:family="text"><style:text-properties fo:border="0.5pt solid #ff0000" fo:padding="1pt"/></style:style><style:style style:name="C" style:family="text"><style:text-properties fo:border="0.5pt solid #ff0000" fo:padding="1pt" fo:color="#0000ff"/></style:style><style:style style:name="U" style:family="text"><style:text-properties style:text-underline-style="dash" style:text-underline-color="#00ff00"/></style:style>"##;
+        let leaf = |a: &str, b: &str| {
+            let d = odt_with(&format!(r#"<text:p text:style-name="P">a<text:span text:style-name="{a}">bb</text:span><text:span text:style-name="{b}">cc</text:span>d</text:p>"#), auto, "");
+            doc_pages(&d, None).unwrap().leaves.remove(0)
+        };
+        let end = |l: &pdfw::Leaf| l.pieces.iter().map(|p| p.x_mm + p.w_mm).fold(0.0, f32::max);
+        let plain = leaf("P", "P");
+        let boxed = leaf("B", "C");
+        let red = boxed.rules.iter().filter(|r| r.rgb.0 > 0.99 && r.rgb.1 < 0.01).count();
+        assert_eq!((plain.rules.len(), red), (0, 4));
+        // (0.5pt of line and 1pt of padding at both ends)
+        assert!((end(&boxed) - end(&plain) - 3.0 * 25.4 / 72.0).abs() < 0.05, "{} {}", end(&boxed), end(&plain));
+        let lined = leaf("U", "P");
+        let p = lined.pieces.iter().find(|p| p.deco.is_some()).expect("no look");
+        let l = pdfw::text_lines(p, (0.1, 0.05));
+        assert_eq!((l.len(), l[0].dash.len(), l[0].rgb), (1, 2, Some((0.0, 1.0, 0.0))));
     }
 
     /// The styles of a frame at the place it states (`fr`), and centred on the page (`mid`)

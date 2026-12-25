@@ -1021,7 +1021,7 @@ impl Conv {
         p.align = match pp.get("fo:text-align").map(String::as_str) {
             Some("center") => Align::Center,
             Some("end") | Some("right") => Align::Right,
-            Some("justify") => Align::Justify,
+            Some("justify") => justified(pp),
             _ => Align::Left,
         };
         p.align_itta = pp.contains_key("fo:text-align");
@@ -2155,6 +2155,41 @@ impl Conv {
         if let Some(v) = tp.get("fo:letter-spacing").and_then(|v| len_pt(v)) {
             f.spacing_pt = v;
         }
+        let get = |k: &str| tp.get(k).map(String::as_str);
+        if f.underline {
+            // Any but a plain one is kept as `w:u` has it ([`typeset::deco`])
+            use typeset::deco::UlStyle as S;
+            let style = match get("style:text-underline-style") {
+                Some("dotted") => S::Dotted,
+                Some("dash") => S::Dash,
+                Some("long-dash") => S::LongDash,
+                Some("dot-dash") => S::DotDash,
+                Some("dot-dot-dash") => S::DotDotDash,
+                Some("wave") => S::Wave,
+                _ => S::Solid,
+            };
+            let heavy = matches!(get("style:text-underline-width"), Some("bold" | "thick"));
+            let words = get("style:text-underline-mode") == Some("skip-white-space");
+            let mut kind = typeset::deco::underline_name(style, heavy, get("style:text-underline-type") == Some("double"));
+            if words && kind == "single" {
+                kind = "words";
+            }
+            let colour = tp.get("style:text-underline-color").and_then(|v| color_of(v));
+            if kind != "single" || colour.is_some() {
+                let mut attrs = vec![("w:val".to_string(), kind.to_string())];
+                attrs.extend(colour.map(|c| ("w:color".to_string(), c)));
+                f.u_kept = Some(Box::new(typeset::KeptAttrs { attrs, at: None }));
+            }
+        }
+        // A border round the text, kept as `w:bdr` has it
+        if let Some(b) = get("loext:border").or_else(|| get("fo:border")).filter(|b| !b.starts_with("none")) {
+            let mut parts = b.split_whitespace();
+            let w = parts.next().and_then(len_pt).unwrap_or(0.5);
+            let colour = b.split_whitespace().find(|p| p.starts_with('#')).and_then(color_of).unwrap_or_else(|| "000000".into());
+            let pad = get("loext:padding").or_else(|| get("fo:padding")).and_then(len_pt).unwrap_or(0.0);
+            let x = format!(r#"<w:bdr w:val="single" w:sz="{}" w:space="{}" w:color="{colour}"/>"#, (w * 8.0).round().max(2.0), pad.round());
+            f.rpr_raw = Some(std::sync::Arc::new(vec![("w:bdr".into(), x)]));
+        }
         // The width of the letters in percent; 100% is the same as nothing
         if let Some(v) = tp.get("style:text-scale").and_then(|v| v.trim().strip_suffix('%')?.trim().parse::<f32>().ok()) {
             if v > 0.0 && (v - 100.0).abs() > 0.05 {
@@ -2564,6 +2599,15 @@ impl Conv {
         if let Some(e) = side("right") {
             (b.right, b.right_pt, b.right_lines, b.right_rgb) = (Some(e.on), e.pt, e.lines, e.rgb);
         }
+        // A line with gaps is kept as the pen of its side; the layout draws it so
+        for (k, at, e) in [("top", 0, side("top")), ("left", 1, side("left")), ("bottom", 2, side("bottom")), ("right", 3, side("right"))] {
+            let v = cp.get(&format!("fo:border-{k}")).or_else(|| cp.get("fo:border"));
+            if let (Some(e), Some(kind)) = (e.filter(|e| e.on), v.and_then(|v| gaps_of(v))) {
+                let mut pen = typeset::BorderPen::plain(e.pt, 0.0, e.rgb);
+                pen.style = typeset::BORDER_STYLES.iter().position(|s| *s == kind).unwrap_or(0) as u8;
+                b.pens[at] = Some(pen);
+            }
+        }
         cb.borders = b;
         // Padding
         let pad = |k: &str| cp.get(&format!("fo:padding-{k}")).or_else(|| cp.get("fo:padding")).and_then(|v| len_mm(v));
@@ -2871,9 +2915,7 @@ pub(crate) fn border_of_props(pp: &Props) -> Option<typeset::ParaBorder> {
             let kind = match (e.on, e.lines) {
                 (false, _) => "none",
                 (_, 2) => "double",
-                _ if v.contains("dotted") => "dotted",
-                _ if v.contains("dash") => "dashed",
-                _ => "single",
+                _ => gaps_of(v).unwrap_or("single"),
             };
             let mut pen = typeset::BorderPen::plain(0.0, if e.on { space } else { 0.0 }, e.rgb);
             pen.style = typeset::BORDER_STYLES.iter().position(|s| *s == kind).unwrap_or(0) as u8;
@@ -3383,6 +3425,12 @@ fn percent_of(v: &str, base: Option<&String>) -> String {
 }
 
 /// `#rrggbb` as `RRGGBB`; `transparent` and the automatic colour are none
+/// The alignment of justified text: with its last line spread too (`fo:text-align-last="justify"`)
+/// it is what docx calls `distribute` (`w:jc`, ECMA-376 17.18.44)
+pub(crate) fn justified(pp: &Props) -> Align {
+    if pp.get("fo:text-align-last").is_some_and(|v| v == "justify") { Align::Distribute } else { Align::Justify }
+}
+
 fn color_of(v: &str) -> Option<String> {
     let h = v.strip_prefix('#')?;
     (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| h.to_ascii_uppercase())
@@ -3396,6 +3444,19 @@ struct Edge {
     /// 2 for `double`, else 1
     lines: u8,
     rgb: Option<[u8; 3]>,
+}
+
+/// The ST_Border name (ECMA-376 17.18.2) of a side of a border that has gaps. The names are those
+/// of LibreOffice
+fn gaps_of(v: &str) -> Option<&'static str> {
+    v.split_whitespace().find_map(|w| match w {
+        "dotted" => Some("dotted"),
+        "dashed" => Some("dashed"),
+        "fine-dashed" => Some("dashSmallGap"),
+        "dash-dot" => Some("dotDash"),
+        "dash-dot-dot" => Some("dotDotDash"),
+        _ => None,
+    })
 }
 
 /// `0.5pt solid #000000` as (drawn, width in pt, colour)

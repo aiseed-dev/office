@@ -74,9 +74,12 @@ fn drop_keys(n: &mut Node, keys: &[&str]) {
 
 fn para_edit(n: &mut Node, was: &StyleParaLook, now: &StyleParaLook) {
     if was.align != now.align {
-        drop_keys(n, &["fo:text-align"]);
+        drop_keys(n, &["fo:text-align", "fo:text-align-last"]);
         if let Some(a) = now.align {
             put(n, "fo:text-align", text_align(a).to_string());
+            if a == typeset::Align::Distribute {
+                put(n, "fo:text-align-last", "justify".to_string());
+            }
         }
     }
     if was.space_before_pt != now.space_before_pt {

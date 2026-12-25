@@ -1138,7 +1138,7 @@ fn face_line_em(name: &str) -> Option<f32> {
 ///
 /// この機械にある書体(置き替え先)の OS/2 から取ります。字の足が
 /// どこまで伸びるかは、原本の書体ではなく**実際に描く書体**が決めます。
-fn sagari_em(name: Option<&str>) -> Option<f32> {
+pub fn sagari_em(name: Option<&str>) -> Option<f32> {
     memo_em("sagari", name, || sagari_em_yomu(name))
 }
 

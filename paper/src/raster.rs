@@ -214,6 +214,7 @@ pub fn items_of(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32) -> Option<Items> {
         p.color.hash(&mut h);
         p.highlight.hash(&mut h);
         (p.underline, p.strike, p.bold, p.italic, p.font).hash(&mut h);
+        p.deco.hash(&mut h);
         v.push((h.finish(), piece_box(p, h_mm)));
     }
     for r in &leaf.rules {
@@ -644,19 +645,25 @@ fn moji(
             cx.set_transform(Affine::IDENTITY);
         }
         // Underline and strikethrough, the width of the piece
-        let (ul_at, ul_w) = crate::pdfw::underline_em(faces.get(fi).and_then(|f| f.as_ref()));
-        for (on, at, w) in [(p.underline, ul_at, ul_w), (p.strike, typeset::STRIKE_EM, 0.05)] {
-            if !on || p.w_mm <= 0.0 {
-                continue;
-            }
-            let hh = p.size_pt * 25.4 / 72.0;
-            let y = (h_mm - (p.y_mm + hh * at)) as f64 * mm;
+        for l in crate::pdfw::text_lines(p, crate::pdfw::underline_em(faces.get(fi).and_then(|f| f.as_ref()))) {
+            let at = |(x, y): (f32, f32)| Point::new(x as f64 * mm, (h_mm - y) as f64 * mm);
             let mut path = BezPath::new();
-            path.move_to(Point::new(p.x_mm as f64 * mm, y));
-            path.line_to(Point::new((p.x_mm + p.w_mm) as f64 * mm, y));
-            let w_mm = (hh as f64 * w as f64).max(0.3 * 25.4 / 72.0);
-            cx.set_stroke(Stroke { width: w_mm * mm, join: Join::Miter, start_cap: Cap::Butt, end_cap: Cap::Butt, ..Default::default() });
-            cx.set_paint(iro((r, g, b), 1.0));
+            path.move_to(at(l.points[0][0]));
+            if l.points.len() == 1 {
+                path.line_to(at(l.points[0][1]));
+            }
+            for q in &l.points[1..] {
+                path.curve_to(at(q[0]), at(q[1]), at(q[2]));
+            }
+            cx.set_stroke(Stroke {
+                width: l.w_mm as f64 * mm,
+                join: Join::Miter,
+                start_cap: Cap::Butt,
+                end_cap: Cap::Butt,
+                dash_pattern: l.dash.iter().map(|d| *d as f64 * mm).collect(),
+                ..Default::default()
+            });
+            cx.set_paint(iro(l.rgb.unwrap_or((r, g, b)), 1.0));
             cx.stroke_path(&path);
         }
         if p.clip.is_some() {

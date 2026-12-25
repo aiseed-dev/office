@@ -84,7 +84,7 @@ impl Conv {
             align: pp.get("fo:text-align").map(|v| match v.as_str() {
                 "center" => Align::Center,
                 "end" | "right" => Align::Right,
-                "justify" => Align::Justify,
+                "justify" => justified(pp),
                 _ => Align::Left,
             }),
             space_before_pt: pp.get("fo:margin-top").and_then(|v| len_pt(v)),
@@ -197,7 +197,7 @@ impl Conv {
             },
             (a, b) => a != b,
         };
-        if !own("fo:text-align") {
+        if !own("fo:text-align") && !own("fo:text-align-last") {
             p.align = Align::Left;
             p.align_itta = false;
         }

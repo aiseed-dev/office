@@ -497,6 +497,9 @@ pub(super) fn tokenize_odf(
     let mut auto_gaps = std::collections::HashMap::new();
     auto_space(p, &mut out, &mut kerns, odf, &mut auto_gaps);
     fit_text(&mut out, &mut kerns);
+    if crate::font::odf_lines() {
+        border_room(&mut out, &mut kerns);
+    }
     inline_widths(p, &mut out, &mut kerns);
     // `w:wordWrap` off (ECMA-376 17.3.1.45): a line may break between any
     // two characters, so a word is as many tokens as it has letters
@@ -562,6 +565,36 @@ fn inline_widths(p: &Paragraph, out: &mut [Tok], kerns: &mut std::collections::H
             _ => continue,
         };
         *kerns.entry(o).or_insert(0.0) += im.w_mm;
+    }
+}
+
+/// **The border round text takes room at both its ends in an odt**: its line and its padding stand
+/// between the letters (MEASURED on LibreOffice 26.8.3.1, 2026-12-26: 0.5pt at each end for a line
+/// of 0.51pt, 2.25pt for one of 2.25pt, 3.3pt with a padding of 0.1cm more). The room goes into the
+/// advance of the last letter and of the one before the first
+fn border_room(out: &mut [Tok], kerns: &mut std::collections::HashMap<usize, f32>) {
+    let edge = |t: &Tok| match t {
+        Tok::One(_, _, _, f, ..) | Tok::Space(_, _, _, f, ..) | Tok::Word(_, _, f, _) => f.border(),
+    };
+    if out.iter().all(|t| edge(t).is_none()) {
+        return;
+    }
+    let looks: Vec<_> = out.iter().map(edge).collect();
+    for (k, t) in out.iter_mut().enumerate() {
+        let next = looks.get(k + 1).cloned().flatten();
+        if looks[k] == next {
+            continue;
+        }
+        let room: f32 = [&looks[k], &next].into_iter().flatten().map(|b| (b.w_pt + b.pad_pt) * PT_TO_MM).sum();
+        let (w, off) = match t {
+            Tok::One(_, w, _, _, _, off) | Tok::Space(_, w, _, _, _, off) => (w, *off),
+            Tok::Word(cs, ..) => match cs.last_mut() {
+                Some((_, w, off)) => (w, *off),
+                None => continue,
+            },
+        };
+        *w += room;
+        *kerns.entry(off).or_insert(0.0) += room;
     }
 }
 
@@ -2275,7 +2308,9 @@ fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> 
     }
     let mut takai = if para.runs.is_empty() { height(font, base) } else { None };
     for r in para.runs.iter().filter(|r| empty || !blank(r)) {
-        let mm = height(r.font.as_deref().or(font), r.pt(base))?;
+        // (The border round the text stands above and below it in an odt, [`border_room`])
+        let border = if crate::font::odf_lines() { r.fmt.border().map_or(0.0, |b| 2.0 * (b.w_pt + b.pad_pt) * PT_TO_MM) } else { 0.0 };
+        let mm = height(r.font.as_deref().or(font), r.pt(base))? + border;
         takai = Some(takai.map_or(mm, |t: f32| t.max(mm)));
     }
     takai
@@ -3693,7 +3728,10 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     } else {
                         (size_pt, pfont.clone())
                     };
-                    let dip_mm = dip_of(para, frame, base, dip_font.as_deref(), dip_size, pitch) - sage_pic;
+                    let mut dip_mm = dip_of(para, frame, base, dip_font.as_deref(), dip_size, pitch) - sage_pic;
+                    if doc.odf_source && para.line_pt.is_none() {
+                        dip_mm += cells.iter().filter_map(|c| c.fmt.border()).map(|b| (b.w_pt + b.pad_pt) * PT_TO_MM).fold(0.0, f32::max);
+                    }
                     sheet.lines.push(Line { cells: cells.into(), y_mm: y, from_body: true, x0_mm: x,
                                             para0: para_byte0, keep_next: para.keep_next == Some(true), keep_lines: para.keep_lines == Some(true), widow: para.widow_control != Some(false), byte0,
                                             cell: None, dip_mm,
@@ -6468,8 +6506,10 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 }
                 // **均等割り付け**(段落の `distribute` と `w:tcFitText`)。
                 // 余りを字と字の間に配ります。本文の段落と同じ配り方です
+                // (The indents of the paragraph are not part of the room; they were until
+                // 2026-12-26, and the last letter ran over the cell's edge)
                 let aki = if yose == Align::Distribute && cells.len() >= 2 {
-                    (uti - haba).max(0.0) / (cells.len() - 1) as f32
+                    aki.max(0.0) / (cells.len() - 1) as f32
                 } else {
                     0.0
                 };

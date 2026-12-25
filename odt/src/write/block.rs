@@ -839,7 +839,14 @@ impl W<'_> {
                     let third = trim(w / 3.0, 3);
                     let _ = write!(a, r##" fo:border-{side}="{}pt double #{r:02x}{g:02x}{bl:02x}" style:border-line-width-{side}="{third}pt {third}pt {third}pt""##, trim(w, 2));
                 } else {
-                    let _ = write!(a, r##" fo:border-{side}="{}pt solid #{r:02x}{g:02x}{bl:02x}""##, trim(w, 2));
+                    // The pen the file stated says the gaps of the line, while the side is still
+                    // of its width and colour
+                    let pen = match own {
+                        Some(_) => b.pens[match side { "top" => 0, "left" => 1, "bottom" => 2, _ => 3 }],
+                        None => tb.pens[ti],
+                    };
+                    let kind = pen.filter(|p| (p.line_pt() - w).abs() < 0.2 && p.rgb() == rgb).map_or("solid", super::text::line_kind);
+                    let _ = write!(a, r##" fo:border-{side}="{}pt {kind} #{r:02x}{g:02x}{bl:02x}""##, trim(w, 2));
                 }
             } else {
                 let _ = write!(a, r#" fo:border-{side}="none""#);

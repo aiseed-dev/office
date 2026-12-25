@@ -60,6 +60,9 @@ pub struct Piece {
     pub w_mm: f32,
     pub underline: bool,
     pub strike: bool,
+    /// The look of these lines when they are not plain (their kind, their colour, a double
+    /// strikethrough)
+    pub deco: Option<typeset::deco::TextDeco>,
     /// 太字。**書体の実体は1つ**なので、少しずらして二度打って合成します
     /// (太字を持っていない物を、持っている顔で出さないため)
     pub bold: bool,
@@ -331,6 +334,113 @@ pub(crate) fn underline_em(face: Option<&ttf_parser::Face>) -> (f32, f32) {
         })
     })
     .unwrap_or((typeset::UNDERLINE_EM, 0.05))
+}
+
+/// A line under or through a piece of text, ready to draw (mm from the bottom left)
+pub(crate) struct TextLine {
+    /// One entry: from its first to its second point. More: a curve that starts at the first
+    /// point of the first entry and goes on by control, control, end
+    pub points: Vec<[(f32, f32); 3]>,
+    pub w_mm: f32,
+    /// Line, gap, … (mm); empty for a line without gaps
+    pub dash: Vec<f32>,
+    /// `None` is the colour of the text
+    pub rgb: Option<(f32, f32, f32)>,
+}
+
+/// **The underline and the strikethrough of a piece.** `single` is where a plain underline goes
+/// and its thickness ([`underline_em`]). ECMA-376 names the kinds of underline and gives no sizes
+/// (17.18.99); these are LibreOffice's (MEASURED on 26.8.3.1, 2026-12-26, at 12pt and 20pt): a
+/// heavy line is twice as thick, a double one is two lines of 0.035em 0.1em apart, and a wave is
+/// 0.4em long and its control points stand 0.1em from the middle
+pub(crate) fn text_lines(p: &Piece, single: (f32, f32)) -> Vec<TextLine> {
+    let deco = p.deco.as_ref();
+    let mut out = Vec::new();
+    if p.w_mm <= 0.0 {
+        return out;
+    }
+    let em = p.size_pt * 25.4 / 72.0;
+    let thin = 0.3 * 25.4 / 72.0;
+    let mut line = |at: f32, w: f32, dash: &[f32], rgb| {
+        let y = p.y_mm + em * at;
+        let w_mm = (em * w).max(thin);
+        let to = (p.x_mm + p.w_mm, y);
+        out.push(TextLine { points: vec![[(p.x_mm, y), to, to]], w_mm, dash: dash.iter().map(|d| d * w_mm).collect(), rgb });
+    };
+    if p.underline {
+        let colour = deco.and_then(|d| d.color.as_deref()).map(rgb);
+        let (at, w) = single;
+        match deco {
+            Some(d) if d.style != typeset::deco::UlStyle::Wave => {
+                let w = if d.heavy { w * 2.0 } else { w };
+                if d.double {
+                    line(at + 0.035, 0.035, d.style.dashes(), colour);
+                    line(at - 0.065, 0.035, d.style.dashes(), colour);
+                } else {
+                    line(at, w, d.style.dashes(), colour);
+                }
+            }
+            None => line(at, w, &[], None),
+            Some(_) => {}
+        }
+        if let Some(d) = deco.filter(|d| d.style == typeset::deco::UlStyle::Wave) {
+            for up in if d.double { &[0.02, -0.02][..] } else { &[0.0][..] } {
+                let y = p.y_mm + em * (at - 0.025 + up);
+                let step = em * 0.2;
+                let mut points = vec![[(p.x_mm, y); 3]];
+                let mut x = p.x_mm;
+                let mut side = 0.1 * em;
+                while x < p.x_mm + p.w_mm - 0.01 {
+                    points.push([(x + step / 2.0, y + side), (x + step / 2.0, y + side), (x + step, y)]);
+                    x += step;
+                    side = -side;
+                }
+                out.push(TextLine { points, w_mm: thin * if d.heavy { 2.0 } else { 1.0 }, dash: Vec::new(), rgb: colour });
+            }
+        }
+    }
+    let mut line = |at: f32, w: f32| {
+        let y = p.y_mm + em * at;
+        let to = (p.x_mm + p.w_mm, y);
+        out.push(TextLine { points: vec![[(p.x_mm, y), to, to]], w_mm: (em * w).max(thin), dash: Vec::new(), rgb: None });
+    };
+    if deco.is_some_and(|d| d.double_strike) {
+        line(typeset::STRIKE_EM + 0.05, 0.035);
+        line(typeset::STRIKE_EM - 0.05, 0.035);
+    } else if p.strike {
+        line(typeset::STRIKE_EM, 0.05);
+    }
+    out
+}
+
+/// **The borders round the runs of a line** (`w:bdr`, ECMA-376 17.3.2.4): one box for each stretch
+/// of letters with the same border, from the top of its highest letter to the foot of its deepest.
+/// `x0` is the left edge of the line's cells and `y` its baseline, in mm from the bottom left
+fn char_borders(cells: &[typeset::Cell], x0: f32, y: f32, z: i32, out: &mut Vec<Rule>) {
+    let mut k = 0;
+    while k < cells.len() {
+        let Some(b) = cells[k].fmt.border() else {
+            k += 1;
+            continue;
+        };
+        let end = cells[k..].iter().position(|c| c.fmt.border().as_ref() != Some(&b)).map_or(cells.len(), |n| k + n);
+        let run: Vec<&typeset::Cell> = cells[k..end].iter().filter(|c| c.ch != '\n').collect();
+        k = end;
+        let (Some(first), Some(last)) = (run.first(), run.last()) else { continue };
+        let pt = 25.4 / 72.0;
+        let most = |f: &dyn Fn(&typeset::Cell) -> f32| run.iter().map(|c| f(c)).fold(0.0f32, f32::max);
+        let up = most(&|c| c.size_pt * typeset::font::agari_em(c.font.as_deref()).unwrap_or(0.88));
+        let down = most(&|c| c.size_pt * typeset::font::sagari_em(c.font.as_deref()).unwrap_or(0.12).abs());
+        // (The middle of the line)
+        let out_pt = b.pad_pt + b.w_pt / 2.0;
+        let (l, r) = (x0 + first.x_mm - out_pt * pt, x0 + last.x_mm + last.w_mm + out_pt * pt);
+        let (t, f) = (y + (up + out_pt) * pt, y - (down + out_pt) * pt);
+        let half = b.w_pt / 2.0 * pt;
+        let rgb = b.color.as_deref().map_or((0.0, 0.0, 0.0), rgb);
+        for (x1, y1, x2, y2) in [(l - half, t, r + half, t), (l - half, f, r + half, f), (l, f, l, t), (r, f, r, t)] {
+            out.push(Rule { z, x1_mm: x1, y1_mm: y1, x2_mm: x2, y2_mm: y2, w_mm: b.w_pt * pt, rgb, a: 1.0, ..Default::default() });
+        }
+    }
 }
 
 /// How far italic letters lean when their face has no italic form: the shift to
@@ -900,18 +1010,30 @@ pub fn write_pages_fonts<W: std::io::Write>(
                 }
                 c.end_text();
                 // 下線と取り消し線。**字の下に引く線**なので、字を書いた後に
-                let (ul_at, ul_w) = underline_em(faces.get(fi));
-                for (on, at, w) in [(p.underline, ul_at, ul_w), (p.strike, typeset::STRIKE_EM, 0.05)] {
-                    if !on || p.w_mm <= 0.0 {
-                        continue;
-                    }
-                    let h_mm = p.size_pt * 25.4 / 72.0;
-                    let y = p.y_mm + h_mm * at;
+                let face = faces.get(fi);
+                for l in text_lines(p, underline_em(face)) {
+                    let (r, g, b) = l.rgb.unwrap_or((r, g, b));
                     c.set_stroke_rgb(r, g, b);
-                    c.set_line_width(pt(h_mm * w).max(0.3));
-                    c.move_to(pt(p.x_mm), pt(y));
-                    c.line_to(pt(p.x_mm + p.w_mm), pt(y));
+                    c.set_line_width(pt(l.w_mm));
+                    if !l.dash.is_empty() {
+                        c.set_dash_pattern(l.dash.iter().map(|d| pt(*d)), 0.0);
+                    }
+                    for (k, at) in l.points.iter().enumerate() {
+                        if k == 0 {
+                            c.move_to(pt(at[0].0), pt(at[0].1));
+                        } else {
+                            c.cubic_to(pt(at[0].0), pt(at[0].1), pt(at[1].0), pt(at[1].1), pt(at[2].0), pt(at[2].1));
+                        }
+                    }
+                    if let [from, ..] = l.points.as_slice() {
+                        if l.points.len() == 1 {
+                            c.line_to(pt(from[1].0), pt(from[1].1));
+                        }
+                    }
                     c.stroke();
+                    if !l.dash.is_empty() {
+                        c.set_dash_pattern([], 0.0);
+                    }
                 }
                 if p.clip.is_some() {
                     c.restore_state();
@@ -2344,6 +2466,7 @@ impl Leaf {
             p.color.hash(&mut h);
             p.highlight.hash(&mut h);
             (p.underline, p.strike, p.bold, p.italic, p.font).hash(&mut h);
+            p.deco.hash(&mut h);
             p.clip.map(|c| c.map(f32::to_bits)).hash(&mut h);
         }
         self.rules.len().hash(&mut h);
@@ -2993,8 +3116,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                     text: c.ch.to_string(),
                     color: c.fmt.color.clone(),
                     w_mm: em,
-                    underline: c.fmt.underline,
+                    underline: c.fmt.underlines(c.ch),
                     strike: c.fmt.strike,
+                    deco: c.fmt.deco(),
                     bold: c.fmt.bold,
                     highlight: c.fmt.highlight.clone(),
                     font: font_of(c.font.as_deref()),
@@ -3011,6 +3135,7 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         // 太りますが、まとめすぎると下線が隣の字まで伸び、太字が普通の字に
         // 掛かります(2026-08-27 に実物を見て気づいた — 題も見出しも
         // 細いままでした)
+        char_borders(&line.cells, mx, y, 0, &mut p.rules);
         let mut run: Option<Piece> = None;
         // The last character of `run` was kerned: the next one starts a
         // new stretch at the place the layout gave it, since a stretch is
@@ -3040,7 +3165,7 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                 if let Some(r) = run.take() {
                     p.pieces.push(r);
                 }
-                if c.fmt.underline || c.fmt.strike {
+                if c.fmt.underlines(c.ch) || c.fmt.strike || c.fmt.deco().is_some() {
                     p.pieces.push(Piece { z: 0,
                         x_mm: mx + c.x_mm,
                         y_mm: y,
@@ -3048,8 +3173,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                         text: String::new(),
                         color: c.fmt.color.clone(),
                         w_mm: c.w_mm,
-                        underline: c.fmt.underline,
+                        underline: c.fmt.underlines(c.ch),
                         strike: c.fmt.strike,
+                        deco: c.fmt.deco(),
                         bold: false,
                         highlight: c.fmt.highlight.clone(),
                         font: font_of(c.font.as_deref()),
@@ -3067,8 +3193,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                     && r.color == c.fmt.color
                     && r.bold == c.fmt.bold
                     && r.italic == c.fmt.italic
-                    && r.underline == c.fmt.underline
+                    && r.underline == c.fmt.underlines(c.ch)
                     && r.strike == c.fmt.strike
+                    && r.deco == c.fmt.deco()
                     && r.highlight == c.fmt.highlight
                     && (r.tc_pt - c.fmt.spacing_pt).abs() < 0.001
                     && (r.tz - c.fmt.w_pct).abs() < 0.001
@@ -3108,8 +3235,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                         text: c.ch.to_string(),
                         color: c.fmt.color.clone(),
                         w_mm: c.w_mm,
-                        underline: c.fmt.underline,
+                        underline: c.fmt.underlines(c.ch),
                         strike: c.fmt.strike,
+                        deco: c.fmt.deco(),
                         bold: c.fmt.bold,
                         highlight: c.fmt.highlight.clone(),
                         font: font_of(c.font.as_deref()),
@@ -3496,6 +3624,7 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         // **飾りの行の y はページの上端からの mm**(巻物の座標ではありません)
         let pp = full.papers.get(k).copied().unwrap_or(paper);
         for line in page_decor(k + 1) {
+            char_borders(&line.cells, pp.margin_mm, pp.height_mm - (line.y_mm + line.dip_mm), 0, &mut p.rules);
             for c in &line.cells {
                 // **A tab is not a letter.** It carries a width and no
                 // shape; a face has no glyph for it, so drawing it leaves a
@@ -3518,8 +3647,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                     text: c.ch.to_string(),
                     color: c.fmt.color.clone(),
                     w_mm: c.w_mm,
-                    underline: c.fmt.underline,
+                    underline: c.fmt.underlines(c.ch),
                     strike: c.fmt.strike,
+                    deco: c.fmt.deco(),
                     bold: c.fmt.bold,
                     highlight: c.fmt.highlight.clone(),
                     // The face a run of the header or footer names, the same
@@ -3651,6 +3781,7 @@ pub(crate) fn lines_onto(
     z: i32,
 ) {
     for line in lines {
+        char_borders(&line.cells, left_mm, height_mm - (line.y_mm + line.dip_mm), z, &mut leaf.rules);
         for c in &line.cells {
             // A tab and a line break have no shape (see the header and footer loop)
             if c.ch == '\t' || c.ch == '\n' {
@@ -3665,8 +3796,9 @@ pub(crate) fn lines_onto(
                 text: c.ch.to_string(),
                 color: c.fmt.color.clone(),
                 w_mm: c.w_mm,
-                underline: c.fmt.underline,
+                underline: c.fmt.underlines(c.ch),
                 strike: c.fmt.strike,
+                deco: c.fmt.deco(),
                 bold: c.fmt.bold,
                 highlight: c.fmt.highlight.clone(),
                 font: font_of(c.font.as_deref()),

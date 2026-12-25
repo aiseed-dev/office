@@ -53,6 +53,18 @@ fn highlight(name: &str) -> Option<String> {
     Some(format!("#{}", hex.to_ascii_lowercase()))
 }
 
+/// The name in `fo:border` of the gaps of a pen of one line
+pub(crate) fn line_kind(pen: BorderPen) -> &'static str {
+    match pen.style_name() {
+        "dotted" => "dotted",
+        "dashed" => "dashed",
+        "dotDash" => "dash-dot",
+        "dotDotDash" => "dash-dot-dot",
+        "dashSmallGap" | "dashDotStroked" => "fine-dashed",
+        _ => "solid",
+    }
+}
+
 /// The border of one side as `fo:border-*` says it
 /// (`w_default` is the width the model has for the paragraph; the width of the pen is in eighths of
 /// a point)
@@ -64,9 +76,7 @@ fn pen_border(pen: &BorderPen, w_default: f32) -> Option<String> {
     let w = pen.sz.map(|s| s as f32 / 8.0).filter(|s| (s - w_default).abs() > 0.07).unwrap_or(w_default).max(0.05);
     let kind = match name {
         "double" | "thinThickSmallGap" | "thickThinSmallGap" => "double",
-        "dotted" => "dotted",
-        "dashed" | "dotDash" | "dotDotDash" | "dashSmallGap" => "dashed",
-        _ => "solid",
+        _ => line_kind(*pen),
     };
     let c = match pen.color {
         PenColor::Rgb([r, g, b]) => format!("#{r:02x}{g:02x}{b:02x}"),
@@ -132,6 +142,7 @@ pub(crate) struct RunBase {
 fn para_reset(key: &str) -> Option<(&'static str, &'static str)> {
     Some(match key {
         "fo:text-align" => ("fo:text-align", "start"),
+        "fo:text-align-last" => ("fo:text-align-last", "start"),
         "fo:margin-left" => ("fo:margin-left", "0pt"),
         "fo:margin-right" => ("fo:margin-right", "0pt"),
         "fo:text-indent" => ("fo:text-indent", "0pt"),
@@ -328,6 +339,9 @@ impl W<'_> {
         // Alignment
         if p.align_itta || p.align != typeset::Align::Left {
             put("fo:text-align", text_align(p.align).to_string());
+            if p.align == typeset::Align::Distribute {
+                put("fo:text-align-last", "justify".into());
+            }
         }
         // Indents
         let left = if p.left_twips != 0 {
@@ -607,9 +621,26 @@ impl W<'_> {
             }
         }
         if f.underline {
-            put("style:text-underline-style", "solid".into());
-            put("style:text-underline-width", "auto".into());
-            put("style:text-underline-color", "font-color".into());
+            use typeset::deco::UlStyle as S;
+            let d = f.deco().unwrap_or_default();
+            let style = match d.style {
+                S::Solid => "solid",
+                S::Dotted => "dotted",
+                S::Dash => "dash",
+                S::LongDash => "long-dash",
+                S::DotDash => "dot-dash",
+                S::DotDotDash => "dot-dot-dash",
+                S::Wave => "wave",
+            };
+            put("style:text-underline-style", style.into());
+            if d.double {
+                put("style:text-underline-type", "double".into());
+            }
+            put("style:text-underline-width", if d.heavy { "bold" } else { "auto" }.into());
+            put("style:text-underline-color", d.color.map_or("font-color".into(), |c| format!("#{}", c.to_ascii_lowercase())));
+            if !f.underlines(' ') {
+                put("style:text-underline-mode", "skip-white-space".into());
+            }
         } else if layered && f.itta.underline {
             put("style:text-underline-style", "none".into());
         }
@@ -618,6 +649,11 @@ impl W<'_> {
             put("style:text-line-through-type", "single".into());
         } else if layered && f.itta.strike {
             put("style:text-line-through-style", "none".into());
+        }
+        if let Some(b) = f.border() {
+            let colour = b.color.map_or("#000000".into(), |c| format!("#{}", c.to_ascii_lowercase()));
+            put("loext:border", format!("{} solid {colour}", pt(b.w_pt)));
+            put("loext:padding", pt(b.pad_pt));
         }
         if f.caps {
             put("fo:text-transform", "uppercase".into());

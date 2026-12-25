@@ -848,6 +848,9 @@ impl W<'_> {
         }
         if let Some(a) = doc.align {
             let _ = write!(p, r#" fo:text-align="{}""#, text_align(a));
+            if a == typeset::Align::Distribute {
+                p.push_str(r#" fo:text-align-last="justify""#);
+            }
         }
         if let Some(v) = doc.space_after_pt {
             let _ = write!(p, r#" fo:margin-bottom="{}""#, pt(v));
@@ -866,6 +869,9 @@ impl W<'_> {
             };
             if let Some(a) = dp.align {
                 put("fo:text-align", text_align(a).to_string());
+                if a == typeset::Align::Distribute {
+                    put("fo:text-align-last", "justify".into());
+                }
             }
             if let Some(v) = dp.space_before_pt {
                 put("fo:margin-top", pt(v));

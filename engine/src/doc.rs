@@ -2196,6 +2196,9 @@ pub struct BorderPen {
     pub theme: Option<(u8, Option<u8>, Option<u8>)>,
 }
 
+/// Added to the kind of a broken line ([`BorderPen::dash`]) of an odt
+pub const ODF_DASH: u8 = 16;
+
 impl BorderPen {
     /// The pen of the attributes `w:val`, `w:sz`, `w:space` and `w:color`; `None`
     /// when `w:val` is not a value of ST_Border
@@ -2254,16 +2257,18 @@ impl BorderPen {
     }
 
     /// How the layout breaks the line up: 1 dotted, 2 dashed, 3 dash and dot, 4 dash and two
-    /// dots, 5 dashed with small gaps; 0 is a solid line (ECMA-376 17.18.2)
+    /// dots, 5 dashed with small gaps; 0 is a solid line (ECMA-376 17.18.2). While an odt is laid
+    /// out, [`ODF_DASH`] is added: LibreOffice's lengths of the dashes are others
     pub fn dash(&self) -> u8 {
-        match self.style_name() {
+        let kind = match self.style_name() {
             "dotted" => 1,
             "dashed" => 2,
             "dotDash" => 3,
             "dotDotDash" => 4,
             "dashSmallGap" | "dashDotStroked" => 5,
             _ => 0,
-        }
+        };
+        if kind > 0 && crate::font::odf_lines() { kind + ODF_DASH } else { kind }
     }
 
     /// The colour the layout draws (`None` is black)
@@ -7410,7 +7415,7 @@ pub struct Rule {
     /// 色。`None` は黒(docx の `w:color="auto"`)
     pub rgb: Option<[u8; 3]>,
     /// How the line is broken up (`w:val` of ECMA-376 17.18.2 ST_Border):
-    /// 0 solid, otherwise a [`BorderPen::dash`] kind
+    /// 0 solid, otherwise a [`BorderPen::dash`] kind (with [`ODF_DASH`] in an odt)
     pub dash: u8,
 }
 

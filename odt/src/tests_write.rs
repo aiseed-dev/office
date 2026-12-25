@@ -3383,3 +3383,32 @@ fn the_width_of_letters_is_read_and_written_back() {
     assert_eq!(widths(&b), [86.0, 0.0]);
     assert!(part(&bytes, "content.xml").contains(r#"style:text-scale="86%""#));
 }
+
+/// The kinds and colours of underlines, the borders round text, the last line of justified text and
+/// the broken lines of cells were not read
+#[test]
+fn the_looks_of_lines_are_read_and_written_back() {
+    let d = built(
+        r#"<text:p text:style-name="P1"><text:span text:style-name="T1">wave</text:span><text:span text:style-name="T2">box</text:span></text:p><table:table table:name="T"><table:table-column/><table:table-row><table:table-cell table:style-name="C1"><text:p>c</text:p></table:table-cell></table:table-row></table:table>"#,
+        r##"<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="justify" fo:text-align-last="justify"/></style:style><style:style style:name="T1" style:family="text"><style:text-properties style:text-underline-style="wave" style:text-underline-width="bold" style:text-underline-color="#ff0000"/></style:style><style:style style:name="T2" style:family="text"><style:text-properties loext:border="0.5pt solid #0000ff" loext:padding="1pt"/></style:style><style:style style:name="C1" style:family="table-cell"><style:table-cell-properties fo:border-top="0.5pt dotted #000000" fo:border-bottom="1pt dashed #00ff00" fo:border-left="1pt fine-dashed #000000" fo:border-right="0.5pt solid #000000"/></style:style>"##,
+        "",
+    );
+    let check = |d: &Document| {
+        let p = paras_of(d)[0];
+        assert_eq!(p.align, typeset::Align::Distribute);
+        let u = p.runs[0].fmt.deco().expect("no look");
+        assert_eq!((u.style, u.heavy, u.color.as_deref()), (typeset::deco::UlStyle::Wave, true, Some("FF0000")));
+        let b = p.runs[1].fmt.border().expect("no border");
+        assert_eq!((b.w_pt, b.pad_pt), (0.5, 1.0));
+        let t = d.blocks.iter().find_map(|b| if let typeset::Block::Table(t) = b { Some(t) } else { None }).expect("no table");
+        let kinds = t.rows[0][0].borders.pens.map(|p| p.map_or(0, |p| p.dash()));
+        assert_eq!(kinds[..4], [1, 5, 2, 0]);
+    };
+    check(&d);
+    let (b, bytes) = again(&d);
+    check(&b);
+    let c = part(&bytes, "content.xml");
+    for say in [r#"fo:text-align-last="justify""#, r##"style:text-underline-color="#ff0000""##, "0.5pt dotted", "1pt dashed", "1pt fine-dashed"] {
+        assert!(c.contains(say), "{say}: {c}");
+    }
+}
