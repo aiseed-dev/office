@@ -5456,6 +5456,34 @@ mod doc_pdf_tests {
         }
     }
 
+    /// Italic letters are a stretch of their own next to upright ones of the same face, and the
+    /// letters a Latin face lacks are a stretch of their own, as wide as they are drawn
+    #[test]
+    fn a_stretch_of_text_ends_where_the_slant_or_the_drawn_face_changes() {
+        let run = |text: &str, italic: bool, font: Option<&str>| {
+            let mut r = typeset::Run { text: text.into(), size_pt: Some(10.0), font: font.map(str::to_string), fmt: Default::default() };
+            r.fmt.italic = italic;
+            r
+        };
+        let texts = |runs: Vec<typeset::Run>| -> Vec<(String, bool, f32)> {
+            let mut doc = typeset::Document::plain("");
+            doc.blocks = vec![typeset::Block::Para(typeset::Paragraph { runs, ..Default::default() })];
+            let p = super::doc_pages(&doc, None).expect("no pages");
+            p.leaves[0].pieces.iter().map(|q| (q.text.clone(), q.italic, q.w_mm)).collect()
+        };
+        let got = texts(vec![run("立つ", false, None), run("傾く", true, None)]);
+        assert_eq!(got.iter().map(|q| (q.0.as_str(), q.1)).collect::<Vec<_>>(), [("立つ", false), ("傾く", true)]);
+        // A Latin face of this machine that has no kanji
+        let Some(latin) = typeset::font::list().iter().find(|f| f.regular && f.latin && !f.han && typeset::font::letters_of(&f.name).is_some_and(|l| l.has('A') && !l.has('漢'))) else {
+            eprintln!("no Latin face on this machine");
+            return;
+        };
+        let got = texts(vec![run("AB漢字", false, Some(&latin.name))]);
+        let kanji = got.iter().find(|q| q.0.contains('漢')).expect("the kanji");
+        assert_eq!(kanji.0, "漢字", "{got:?}");
+        assert!((kanji.2 - 2.0 * 10.0 * 25.4 / 72.0).abs() < 0.05, "two full widths are wanted: {got:?}");
+    }
+
     /// **A docx's page colour reaches every page** (`w:background`, ECMA-376
     /// 17.2.1): the pages the PDF, the PNG and the code screen are made from
     /// carried no colour, so only the writer's own PDF was painted

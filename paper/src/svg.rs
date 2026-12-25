@@ -75,6 +75,36 @@ pub fn png_of(data: &[u8], w_mm: f32, h_mm: f32) -> Option<Vec<u8>> {
 /// Like [`png_of`], with the text of the picture in `font` (name, bold, italic) where the SVG
 /// names no font of its own
 pub fn png_of_font(data: &[u8], w_mm: f32, h_mm: f32, font: Option<(&str, bool, bool)>) -> Option<Vec<u8>> {
+    let tree = tree_of(data, font)?;
+    let size = tree.size();
+    let (sw, sh) = (size.width(), size.height());
+    if !(sw > 0.0 && sh > 0.0) {
+        return None;
+    }
+    let (mut pw, mut ph) = if w_mm > 0.0 && h_mm > 0.0 { (w_mm * PX_PER_MM, h_mm * PX_PER_MM) } else { (sw * 2.0, sh * 2.0) };
+    let over = (pw.max(ph) / MAX_SIDE).max(1.0);
+    (pw, ph) = ((pw / over).ceil().max(1.0), (ph / over).ceil().max(1.0));
+    let img = pixels_of(&tree, pw as u32, ph as u32)?;
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
+    Some(out)
+}
+
+/// The pixels of an SVG document made here, one pixel for each unit of its size. The colours are
+/// straight (not multiplied by the alpha), as width, height and four bytes for each pixel.
+/// `font` is as in [`png_of_font`]
+pub fn rgba_of_font(data: &[u8], font: Option<(&str, bool, bool)>) -> Option<(u32, u32, Vec<u8>)> {
+    let tree = tree_of(data, font)?;
+    let size = tree.size();
+    let (w, h) = (size.width().ceil(), size.height().ceil());
+    if !(w >= 1.0 && h >= 1.0 && w <= 16384.0 && h <= 16384.0) {
+        return None;
+    }
+    let img = pixels_of(&tree, w as u32, h as u32)?;
+    Some((img.width(), img.height(), img.into_raw()))
+}
+
+fn tree_of(data: &[u8], font: Option<(&str, bool, bool)>) -> Option<usvg::Tree> {
     let mut opt = options_without_files();
     // (Fonts are looked for only when the picture has text: loading them takes a while)
     if data.windows(5).any(|w| w == b"<text") {
@@ -87,27 +117,20 @@ pub fn png_of_font(data: &[u8], w_mm: f32, h_mm: f32, font: Option<(&str, bool, 
             opt.font_family = name;
         }
     }
-    let tree = usvg::Tree::from_data(data, &opt).ok()?;
+    usvg::Tree::from_data(data, &opt).ok()
+}
+
+fn pixels_of(tree: &usvg::Tree, pw: u32, ph: u32) -> Option<image::RgbaImage> {
     let size = tree.size();
-    let (sw, sh) = (size.width(), size.height());
-    if !(sw > 0.0 && sh > 0.0) {
-        return None;
-    }
-    let (mut pw, mut ph) = if w_mm > 0.0 && h_mm > 0.0 { (w_mm * PX_PER_MM, h_mm * PX_PER_MM) } else { (sw * 2.0, sh * 2.0) };
-    let over = (pw.max(ph) / MAX_SIDE).max(1.0);
-    (pw, ph) = ((pw / over).ceil().max(1.0), (ph / over).ceil().max(1.0));
-    let mut pixmap = tiny_skia::Pixmap::new(pw as u32, ph as u32)?;
-    resvg::render(&tree, tiny_skia::Transform::from_scale(pw / sw, ph / sh), &mut pixmap.as_mut());
+    let mut pixmap = tiny_skia::Pixmap::new(pw, ph)?;
+    resvg::render(tree, tiny_skia::Transform::from_scale(pw as f32 / size.width(), ph as f32 / size.height()), &mut pixmap.as_mut());
     // tiny-skia holds premultiplied colours; a png holds straight ones
     let mut rgba = Vec::with_capacity(pixmap.data().len());
     for px in pixmap.pixels() {
         let c = px.demultiply();
         rgba.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
-    let img = image::RgbaImage::from_raw(pw as u32, ph as u32, rgba)?;
-    let mut out = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
-    Some(out)
+    image::RgbaImage::from_raw(pw, ph, rgba)
 }
 
 fn paragraph(p: &mut typeset::Paragraph, done: &mut std::collections::HashMap<(usize, u32, u32), Option<Arc<Vec<u8>>>>) {

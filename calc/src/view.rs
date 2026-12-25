@@ -571,6 +571,20 @@ impl Calc {
         Some(SharedString::from(kazoku))
     }
 
+    /// The font `name` on an element, with the family its missing letters are drawn in
+    pub(crate) fn in_face<E: Styled>(&self, mut d: E, name: &str) -> E {
+        if let Some(fam) = self.screen_family(name) {
+            d = d.font_family(fam);
+            d.text_style().font_fallbacks = self.face_stand_in(name);
+        }
+        d
+    }
+
+    fn face_stand_in(&self, name: &str) -> Option<gpui::FontFallbacks> {
+        let other = self.screen_family(&crate::slant::stand_in(name)?)?;
+        Some(gpui::FontFallbacks::from_fonts(vec![other.to_string()]))
+    }
+
     /// **What a number shows when its column is too narrow for it.** A number
     /// with no format takes fewer digits (`book::hyoujun_no_kouho`); one that
     /// still does not fit becomes a row of `#`, as many as fit. The `#` is as
@@ -582,13 +596,14 @@ impl Calc {
     /// GPUI's text system (the font the cell is drawn in), not estimated per character
     pub(crate) fn text_width(&self, window: &Window, f: &book::CellFormat, t: &str) -> f32 {
         let size = cell_font_px(f.size_c, self.zoom);
-        let family = self.eff_font(f)
-            .and_then(|name| self.screen_family(&name))
+        let name = self.eff_font(f);
+        let family = name.as_deref()
+            .and_then(|name| self.screen_family(name))
             .unwrap_or_else(|| self.font_name.clone());
         let font = gpui::Font {
             family,
             features: Default::default(),
-            fallbacks: None,
+            fallbacks: name.as_deref().and_then(|n| self.face_stand_in(n)),
             weight: if f.bold { gpui::FontWeight::BOLD } else { gpui::FontWeight::NORMAL },
             style: if f.italic { gpui::FontStyle::Italic } else { gpui::FontStyle::Normal },
         };
@@ -605,24 +620,23 @@ impl Calc {
 
     /// A justified or distributed text: each line is spread over `avail_px` by the routine
     /// the paper uses (`typeset::cellalign`); the lines break where left-aligned text breaks.
-    pub(crate) fn spread_block(&self, window: &Window, f: &book::CellFormat, text: &str, avail_px: f32) -> gpui::AnyElement {
-        use typeset::cellalign::{break_lines, spread_for, spread_line};
+    pub(crate) fn spread_block(&self, window: &Window, f: &book::CellFormat, italic: bool, text: &str, avail_px: f32) -> gpui::AnyElement {
+        use typeset::cellalign::{spread_for, spread_line};
+        let name = self.eff_font(f);
         let size = cell_font_px(f.size_c, self.zoom);
-        let width = |c: char| self.text_width(window, f, &c.to_string());
-        let lines = break_lines(text, avail_px, width);
+        let cs: Vec<(char, f32)> = self.wrap_chars(window, f, text, &[]).into_iter().map(|c| c.0).collect();
         let distribute = f.align == HAlign::Distribute;
         let mut col = div().flex().flex_col().w(px(avail_px));
-        for ln in lines {
-            let chars: Vec<char> = ln.text.chars().collect();
-            let widths: Vec<f32> = chars.iter().map(|c| self.text_width(window, f, &c.to_string())).collect();
-            let how = spread_for(distribute, f.align == HAlign::Justify, ln.last);
+        for (r, last) in book::cell_wrap::cell_lines(&cs, avail_px - self.zoom) {
+            let (chars, widths): (Vec<char>, Vec<f32>) = cs[r].iter().copied().unzip();
+            let how = spread_for(distribute, f.align == HAlign::Justify, last);
             let xs = spread_line(&chars, &widths, avail_px, how);
             let mut line = div().relative().w(px(avail_px)).h(px(size * 1.25));
             for (i, ch) in chars.iter().enumerate() {
                 if *ch == ' ' {
                     continue;
                 }
-                line = line.child(div().absolute().left(px(xs[i])).top(px(0.0)).child(SharedString::from(ch.to_string())));
+                line = line.child(div().absolute().left(px(xs[i])).top(px(0.0)).child(crate::slant::text(ch.to_string(), italic, name.as_deref())));
             }
             col = col.child(line);
         }
@@ -651,26 +665,78 @@ impl Calc {
         out
     }
 
-    /// A wrapped text: the lines break where the paper breaks them (`typeset::cellalign::break_lines`)
+    /// The format of a run of rich text over the cell's own
+    fn run_format(f: &book::CellFormat, r: &book::RichRun) -> book::CellFormat {
+        let mut q = f.clone();
+        q.font = r.font.clone().or(q.font);
+        q.size_c = r.size_pt.map(|pt| (pt * 100.0) as u32).or(q.size_c);
+        q.bold = r.bold.unwrap_or(q.bold);
+        q.italic = r.italic.unwrap_or(q.italic);
+        q
+    }
+
+    /// The characters of a wrapped text with their widths on the screen, and the run of each
+    /// (`runs` hold the same text as `text`; none for a cell in one format)
+    fn wrap_chars(&self, window: &Window, f: &book::CellFormat, text: &str, runs: &[book::RichRun]) -> Vec<((char, f32), usize)> {
+        let mut seen: std::collections::HashMap<(char, usize), f32> = Default::default();
+        let mut out = Vec::new();
+        let mut put = |t: &str, k: usize, f: &book::CellFormat, small: f32| {
+            for c in t.chars() {
+                let w = if c == '\n' { 0.0 } else { *seen.entry((c, k)).or_insert_with(|| self.text_width(window, f, &c.to_string()) * small) };
+                out.push(((c, w), k));
+            }
+        };
+        if runs.is_empty() {
+            put(text, 0, f, 1.0);
+        }
+        for (k, r) in runs.iter().enumerate() {
+            put(&r.text, k, &Self::run_format(f, r), r.vert.map_or(1.0, |v| v.size_and_rise().0));
+        }
+        out
+    }
+
+    /// A wrapped text: the lines break where the paper breaks them (`book::cell_wrap`)
     /// and step by the pitch the paper uses (`paper::grid::masu_hiraki_mm`: Windows Excel steps
-    /// the size plus 1.2pt), so a wrapped cell looks as it prints.
-    pub(crate) fn wrap_block(&self, window: &Window, f: &book::CellFormat, text: &str, avail_px: f32, is_num: bool) -> gpui::AnyElement {
-        use typeset::cellalign::break_lines;
+    /// the size plus 1.2pt), so a wrapped cell looks as it prints. `runs` are the parts of the
+    /// text that have a format of their own.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn wrap_block(&self, window: &Window, f: &book::CellFormat, italic: bool, text: &str, runs: &[book::RichRun], avail_px: f32, is_num: bool) -> gpui::AnyElement {
+        let name = self.eff_font(f);
         // The font's own line height (as the paper takes it) with the paper's line step rule
         let pitch_px = self.cell_line_px(f);
-        let width = |c: char| self.text_width(window, f, &c.to_string());
-        let lines = break_lines(text, avail_px, width);
+        let pitches: Vec<f32> = runs.iter().map(|r| self.cell_line_px(&Self::run_format(f, r))).collect();
+        let chars = self.wrap_chars(window, f, text, runs);
+        let cs: Vec<(char, f32)> = chars.iter().map(|c| c.0).collect();
         let right = f.align == HAlign::Right || (f.align == HAlign::General && is_num);
         // A little room above the first line: the glyphs of a line box this low touch the cell's top edge
         let mut col = div().flex().flex_col().w(px(avail_px)).flex_none().pt(px(1.0 * self.zoom));
-        for ln in lines {
-            let mut line = div().w(px(avail_px)).h(px(pitch_px)).flex_none().whitespace_nowrap().line_height(px(pitch_px));
+        // (The grid line takes a pixel of the width, as on paper)
+        for (r, _) in book::cell_wrap::cell_lines(&cs, avail_px - self.zoom) {
+            let mut r = r;
+            while r.end > r.start && cs[r.end - 1].0 == ' ' {
+                r.end -= 1;
+            }
+            let pitch = chars[r.clone()].iter().filter_map(|c| pitches.get(c.1)).copied().reduce(f32::max).unwrap_or(pitch_px);
+            let mut line = div().w(px(avail_px)).h(px(pitch)).flex_none().whitespace_nowrap().line_height(px(pitch));
             line = match f.align {
-                HAlign::Center | HAlign::CenterContinuous => line.text_center(),
-                _ if right => line.text_right(),
-                _ => line,
+                HAlign::Center | HAlign::CenterContinuous => line.flex().flex_row().justify_center(),
+                _ if right => line.flex().flex_row().justify_end(),
+                _ => line.flex().flex_row(),
             };
-            col = col.child(line.child(SharedString::from(ln.text.trim_end_matches(' ').to_string())));
+            let part = |r: std::ops::Range<usize>| cs[r].iter().map(|c| c.0).collect::<String>();
+            if runs.is_empty() {
+                col = col.child(line.child(div().flex_none().child(crate::slant::text(part(r), italic, name.as_deref()))));
+                continue;
+            }
+            line = line.items_baseline();
+            let mut at = r.start;
+            while at < r.end {
+                let k = chars[at].1;
+                let end = (at..r.end).find(|i| chars[*i].1 != k).unwrap_or(r.end);
+                line = line.child(self.run_part(&runs[k], part(at..end), italic, name.as_deref()));
+                at = end;
+            }
+            col = col.child(line);
         }
         col.into_any_element()
     }
@@ -2189,11 +2255,9 @@ impl Render for Calc {
                         d.text_color(AUTO_CELL_TEXT)
                     };
                     if let Some(name) = self.eff_font(&f) {
-                        if let Some(fam) = self.screen_family(&name) {
-                            d = d.font_family(fam);
-                        }
+                        d = self.in_face(d, &name);
                     }
-                    spill_texts.push(d.child(SharedString::from(t1)));
+                    spill_texts.push(d.child(self.one_line_body(p, t1, f.italic, self.eff_font(f).as_deref())));
                 }
                 y += rh;
             }
@@ -2509,7 +2573,8 @@ impl Render for Calc {
                 if cb.unwrap_or(f.bold) {
                     d = d.font_weight(gpui::FontWeight::BOLD);
                 }
-                if ci.unwrap_or(f.italic) {
+                let italic = ci.unwrap_or(f.italic);
+                if italic {
                     d = d.italic();
                 }
                 if cu.unwrap_or(f.underline) {
@@ -2538,9 +2603,7 @@ impl Render for Calc {
                 }
                 // セルの書体。無い書体は系統を保って代替(明朝→明朝)
                 if let Some(name) = self.eff_font(&f) {
-                    if let Some(fam) = self.screen_family(&name) {
-                        d = d.font_family(fam);
-                    }
+                    d = self.in_face(d, &name);
                 }
                 // 引いてある辺だけ濃くする(引いていない辺は表の薄い線のまま)。
                 // border_color は div の**全辺に1色**なので使わない —
@@ -2752,12 +2815,15 @@ impl Render for Calc {
                                 cx.notify();
                             })));
                 }
+                // The cell whose text is being typed; the cursor alone does not change how a
+                // cell looks (partial formats and `###` stay, as in Excel and Euro-Office)
+                let typing = sel && (self.editing() || self.edit_armed);
                 // **A number that does not fit its column is shown as `#`**, as
                 // Excel and the print do (`paper::grid`); it never runs out of
                 // the cell, where the box would cut off its left end (the `¥`
                 // of `¥640,200`)
                 let shown = match &v {
-                    Value::Number(n) if !sel && !self.show_formulas && !f.wrap && !f.shrink
+                    Value::Number(n) if !typing && !self.show_formulas && !f.wrap && !f.shrink
                         && f.rotation.map_or(true, |r| r == 0)
                         && !shown.is_empty() && !spill_from.contains(&p) =>
                     {
@@ -2768,13 +2834,13 @@ impl Render for Calc {
                 // 選択中のセルは、確定前の入力をその場に見せる
                 // Only while the cell is being edited; otherwise the formatted value
                 // stays (the formula bar shows the raw input, as in Euro-Office)
-                let shown = cell_text_for_selected(sel && (self.editing() || self.edit_armed),
+                let shown = cell_text_for_selected(typing,
                     self.input.text(), shown);
                 // はみ出しで描くセルは、ここでは文字を出さない(二重描き防止)。
                 // 折り返しの無いセルは改行を畳んで1行にする(発注者 2026-08-06)
                 let shown = if spill_from.contains(&p)
                     // A bar or an icon set that shows no value; the cell being edited shows its text
-                    || (ck.hide_value && !(sel && (self.editing() || self.edit_armed)))
+                    || (ck.hide_value && !typing)
                 {
                     String::new()
                 } else if !f.wrap && shown.contains('\n') {
@@ -2817,24 +2883,29 @@ impl Render for Calc {
                     if !right_al && f.align != HAlign::Center {
                         d = d.pl(px(isz + 6.0 + 2.0));
                     }
-                    row = row.child(d.child(SharedString::from(shown)));
+                    row = row.child(d.child(crate::slant::text(shown, italic, self.eff_font(&f).as_deref())));
                 } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
                     // Justified and distributed text: each line spread over the cell's width
-                    let blk = self.spread_block(window, &f, &shown, self.col_px(c) - 4.0 * self.zoom);
+                    let blk = self.spread_block(window, &f, italic, &shown, self.col_px(c) - 4.0 * self.zoom);
                     row = row.child(d.justify_start().child(blk));
-                } else if let Some(rs) = (!sel && !is_num && !is_err)
+                } else if let Some(rs) = (!typing && !is_num && !is_err)
                     .then(|| self.sheet().rich_runs.get(&p))
                     .flatten()
-                    .filter(|rs| rs.iter().map(|r| r.text.as_str()).collect::<String>() == shown && !shown.contains('\n'))
+                    .filter(|rs| rs.iter().map(|r| r.text.as_str()).collect::<String>() == shown && (f.wrap || !shown.contains('\n')))
                 {
                     // Rich text: each run in its own look on top of the cell's
-                    row = row.child(d.child(self.rich_body(rs, f.wrap)));
+                    row = if f.wrap {
+                        let blk = self.wrap_block(window, &f, italic, &shown, rs, self.col_px(c) - 4.0 * self.zoom, is_num);
+                        row.child(d.justify_start().child(blk))
+                    } else {
+                        row.child(d.child(self.rich_body(rs, italic, self.eff_font(&f).as_deref())))
+                    };
                 } else if f.wrap && !shown.is_empty() && !f.rtl_text {
                     // Wrapped text: broken and stepped as on paper
-                    let blk = self.wrap_block(window, &f, &shown, self.col_px(c) - 4.0 * self.zoom, is_num);
+                    let blk = self.wrap_block(window, &f, italic, &shown, &[], self.col_px(c) - 4.0 * self.zoom, is_num);
                     row = row.child(d.justify_start().child(blk));
                 } else {
-                    row = row.child(d.child(SharedString::from(shown)));
+                    row = row.child(d.child(crate::slant::text(shown, italic, self.eff_font(&f).as_deref())));
                 }
             }
             grid = grid.child(row);
@@ -4287,9 +4358,7 @@ impl Render for Calc {
                 // A font with no colour is automatic (ECMA-376 18.8.22): black, as in a single cell
                 d = d.text_color(f.color.as_deref().map(hex).unwrap_or(AUTO_CELL_TEXT));
                 if let Some(name) = self.eff_font(&f) {
-                    if let Some(fam) = self.screen_family(&name) {
-                        d = d.font_family(fam);
-                    }
+                    d = self.in_face(d, &name);
                 }
                 // カーソルが結合の上なら選択の枠(セルと同じ緑)
                 if self.cursor == a && self.anchor.is_none() && !self.object_selected() {
@@ -4342,10 +4411,10 @@ impl Render for Calc {
                     let kids = self.tate_block(&f, &shown, x1 - x0, y1 - y0);
                     out.push(d.children(kids).into_any_element());
                 } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
-                    let blk = self.spread_block(window, &f, &shown, x1 - x0 - 4.0 * self.zoom);
+                    let blk = self.spread_block(window, &f, f.italic, &shown, x1 - x0 - 4.0 * self.zoom);
                     out.push(d.justify_start().child(blk).into_any_element());
                 } else {
-                    out.push(d.child(SharedString::from(shown)).into_any_element());
+                    out.push(d.child(self.one_line_body(a, shown, f.italic, self.eff_font(&f).as_deref())).into_any_element());
                 }
             }
             out
@@ -6299,49 +6368,60 @@ impl Render for Calc {
 impl Calc {
     /// The runs of a cell with rich text, one after the other in a row. A look a run does not
     /// name is the cell's own, which the cell's box gives.
-    pub(crate) fn rich_body(&self, runs: &[book::RichRun], wrap: bool) -> gpui::AnyElement {
-        use gpui::prelude::*;
-        let mut line = div().flex().flex_row().items_baseline();
-        if wrap {
-            line = line.flex_wrap();
+    /// The text of the cell `p` in one line: its runs each in their own look, when it has some
+    fn one_line_body(&self, p: Pos, shown: String, italic: bool, font: Option<&str>) -> gpui::AnyElement {
+        match self.sheet().rich_runs.get(&p) {
+            Some(rs) if !shown.contains('\n') && rs.iter().map(|r| r.text.as_str()).collect::<String>() == shown => {
+                self.rich_body(rs, italic, font)
+            }
+            _ => crate::slant::text(shown, italic, font),
         }
+    }
+
+    /// The runs of a rich text one after another on one line
+    pub(crate) fn rich_body(&self, runs: &[book::RichRun], italic: bool, font: Option<&str>) -> gpui::AnyElement {
+        let mut line = div().flex().flex_row().items_baseline();
         for r in runs {
-            let mut t = div().flex_none();
-            match r.bold {
-                Some(true) => t = t.font_weight(gpui::FontWeight::BOLD),
-                Some(false) => t = t.font_weight(gpui::FontWeight::NORMAL),
-                None => {}
-            }
-            match r.italic {
-                Some(true) => t = t.italic(),
-                Some(false) => t = t.not_italic(),
-                None => {}
-            }
-            if r.underline == Some(true) {
-                t = t.underline();
-            }
-            if r.strike == Some(true) {
-                t = t.line_through();
-            }
-            if let Some(c) = &r.color {
-                t = t.text_color(hex(c));
-            }
-            if let Some(pt) = r.size_pt {
-                t = t.text_size(px(cell_font_px(Some((pt * 100.0) as u32), self.zoom)));
-            }
-            // Raised or lowered letters (vertAlign): smaller and moved up or down
-            if let Some((k, rise)) = r.vert.map(|v| v.size_and_rise()).filter(|(k, _)| *k < 1.0) {
-                let full = cell_font_px(r.size_pt.map(|pt| (pt * 100.0) as u32), self.zoom);
-                t = t.text_size(px(full * k)).relative().top(px(-rise * full));
-            }
-            if let Some(name) = &r.font {
-                if let Some(fam) = self.screen_family(name) {
-                    t = t.font_family(fam);
-                }
-            }
-            line = line.child(t.child(SharedString::from(r.text.clone())));
+            line = line.child(self.run_part(r, r.text.clone(), italic, font));
         }
         line.into_any_element()
+    }
+
+    /// A part of a run of rich text in the look of the run (`italic` and `font` are the cell's)
+    fn run_part(&self, r: &book::RichRun, text: String, italic: bool, font: Option<&str>) -> gpui::Div {
+        use gpui::prelude::*;
+        let mut t = div().flex_none();
+        match r.bold {
+            Some(true) => t = t.font_weight(gpui::FontWeight::BOLD),
+            Some(false) => t = t.font_weight(gpui::FontWeight::NORMAL),
+            None => {}
+        }
+        match r.italic {
+            Some(true) => t = t.italic(),
+            Some(false) => t = t.not_italic(),
+            None => {}
+        }
+        if r.underline == Some(true) {
+            t = t.underline();
+        }
+        if r.strike == Some(true) {
+            t = t.line_through();
+        }
+        if let Some(c) = &r.color {
+            t = t.text_color(hex(c));
+        }
+        if let Some(pt) = r.size_pt {
+            t = t.text_size(px(cell_font_px(Some((pt * 100.0) as u32), self.zoom)));
+        }
+        // Raised or lowered letters (vertAlign): smaller and moved up or down
+        if let Some((k, rise)) = r.vert.map(|v| v.size_and_rise()).filter(|(k, _)| *k < 1.0) {
+            let full = cell_font_px(r.size_pt.map(|pt| (pt * 100.0) as u32), self.zoom);
+            t = t.text_size(px(full * k)).relative().top(px(-rise * full));
+        }
+        if let Some(name) = &r.font {
+            t = self.in_face(t, name);
+        }
+        t.child(crate::slant::text(text, r.italic.unwrap_or(italic), r.font.as_deref().or(font)))
     }
 }
 

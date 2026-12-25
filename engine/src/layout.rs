@@ -61,10 +61,14 @@ impl<'a> Metrics<'a> {
         face.glyph_index(ch).is_some()
     }
 
-    /// その書体の名前で測る。名前が無い・知らない書体なら主の書体
+    /// The advance in the face of that name; the main face when there is no name, or no such
+    /// face. A letter the named face lacks is drawn in the main face, so it is measured there
     pub fn advance_for(&self, font: Option<&str>, ch: char, size_pt: f32) -> f32 {
         if let Some(name) = font {
             if let Some((_, face, upem, hankaku)) = self.others.iter().find(|(n, ..)| n == name) {
+                if face.glyph_index(ch).is_none() && self.face.glyph_index(ch).is_some() {
+                    return self.advance_mm(ch, size_pt);
+                }
                 return Self::adv(face, *upem, ch, size_pt, *hankaku);
             }
         }
@@ -1139,6 +1143,21 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         carry
     }
 
+    // Whether the line may end somewhere before `head`
+    fn has_break(cur: &[Cell], head: Option<char>, kinsoku: bool, kin: &KinsokuRules) -> bool {
+        if kinsoku && cur.iter().all(|c| kin.bars_end(c.ch)) {
+            return false;
+        }
+        if !kin.uax14 {
+            return true;
+        }
+        (1..=cur.len()).any(|i| {
+            let next = cur.get(i).map(|c| c.ch).or(head);
+            let before = i.checked_sub(2).map(|k| cur[k].ch);
+            next.is_none_or(|n| !kin.uax14_joins(before, cur[i - 1].ch, n))
+        })
+    }
+
     // **1行目の字下げ**(日本語の本文の作法)。1行目だけ行長を縮めます。
     // x をずらすのは呼ぶ側です([`first_line_mm`] を足す)。
     //
@@ -1277,6 +1296,17 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         }
         w
     };
+    // The room of the line of that number
+    let line_width = |n: usize, plan: Option<&mut crate::wrap::WrapPlan>| -> f32 {
+        let (line, first) = match plan {
+            Some(p) => (p.width(n), p.first_indent(0, first_mm)),
+            None => match narrow {
+                Some((k, w)) if n < k => ((measure - w).max(1.0), first_mm),
+                _ => (measure, first_mm),
+            },
+        };
+        if n == 0 { (line - first).max(1.0) } else { line }
+    };
     for ti in 0..toks.len() {
         // タブの幅は、いまの位置から次の止まる所までです
         let okikae;
@@ -1365,18 +1395,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
             continue;
         }
         let measure = loop {
-            let line = match plan.as_deref_mut() {
-                Some(p) => p.width(done.len()),
-                None => match narrow {
-                    Some((n, w)) if done.len() < n => (measure - w).max(1.0),
-                    _ => measure,
-                },
-            };
-            let line = if done.is_empty() {
-                (line - plan.as_deref().map_or(first_mm, |p| p.first_indent(0, first_mm))).max(1.0)
-            } else {
-                line
-            };
+            let line = line_width(done.len(), plan.as_deref_mut());
             // A word that does not fit the stretch beside a floating drawing is not put into
             // it: the line takes the next stretch or moves below the drawing
             if let Some(p) = plan.as_deref_mut() {
@@ -1418,7 +1437,8 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         // of the line is laid to end exactly there, and float rounding put
         // the page number of a table of contents entry over the end
         // (2026-10-17)
-        if w_cur + w - yoyuu - tail_gap(tok) > measure + FIT_EPS_MM && !cur.is_empty() && !oikomi {
+        let broke = w_cur + w - yoyuu - tail_gap(tok) > measure + FIT_EPS_MM && !cur.is_empty() && !oikomi;
+        if broke {
             if let Tok::Space(..) = tok {
                 // **行末の空白は折らず、右の余白へぶら下げます**(2026-09-09、Word の
                 // PDF で測った)。半角も全角も同じで、幅の上限は無い。裁判所の訴状の
@@ -1463,7 +1483,13 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
                 }
             }
             let head = cells.first().map(|c| c.ch);
-            cur = close(&mut done, &mut cur, &mut w_cur, head, kinsoku, kin);
+            if has_break(&cur, head, kinsoku, kin) {
+                cur = close(&mut done, &mut cur, &mut w_cur, head, kinsoku, kin);
+            } else if !matches!(&toks[ti], Tok::Word(..)) {
+                // No place to break in the whole line: it ends where it is full
+                done.push(std::mem::take(&mut cur));
+                w_cur = 0.0;
+            }
             // The word starts a new line: it may not fit the stretch of that line either
             if let Some(p) = plan.as_deref_mut() {
                 if cur.is_empty() && !matches!(&tok, Tok::Space(..)) {
@@ -1484,6 +1510,23 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         // 空白だけの行を作る)
         if cur.is_empty() && !done.is_empty() {
             if let Tok::Space(' ', ..) = tok {
+                continue;
+            }
+        }
+        // **A word longer than a line** (a long address, a row of letters without a space) goes
+        // on to the next line where the line is full, as in Word and LibreOffice. It ran on
+        // past the paper (2026-12-26)
+        if matches!(&toks[ti], Tok::Word(..)) && (broke || cur.is_empty()) {
+            let room = line_width(done.len(), plan.as_deref_mut());
+            if w_cur + w - tail_gap(tok) > room + FIT_EPS_MM {
+                for c in cells {
+                    if !cur.is_empty() && w_cur + c.w_mm > line_width(done.len(), plan.as_deref_mut()) + FIT_EPS_MM {
+                        done.push(std::mem::take(&mut cur));
+                        w_cur = 0.0;
+                    }
+                    w_cur += c.w_mm;
+                    cur.push(c);
+                }
                 continue;
             }
         }

@@ -28,6 +28,8 @@ ops = { path = "../ops", features = ["df"] }
 encoding_rs = "0.8"
 
 paper = { path = "../paper", features = ["raster"] }
+# Pictures of slanted text go to gpui as image 0.25 frames (gpui's own version)
+image = { version = "0.25", default-features = false }
 # 暗号化(ECMA-376 Standard)は writer と同じ ooxml::crypt を使う
 ooxml = { path = "../ooxml" }
 odt = { path = "../odt" }  # the folder-wide replace patches ods files

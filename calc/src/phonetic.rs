@@ -214,12 +214,13 @@ impl Calc {
                 book::GuideAlign::Distributed => d.justify_between().px(px(2.0 * self.zoom)),
                 _ => d.pl(px(2.0 * self.zoom)),
             };
+            let (italic, font) = g.font.map_or((false, None), |f| (f.italic, f.name.as_deref()));
             if g.align == book::GuideAlign::Distributed {
                 for ch in g.clusters() {
-                    d = d.child(gpui::SharedString::from(ch.to_string()));
+                    d = d.child(crate::slant::text(ch.to_string(), italic, font));
                 }
             } else {
-                d = d.child(gpui::SharedString::from(g.text.clone()));
+                d = d.child(crate::slant::text(g.text.clone(), italic, font));
             }
             out.push(d.into_any_element());
         }

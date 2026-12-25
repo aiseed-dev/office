@@ -467,7 +467,7 @@ Excel の PDF に合わせます。
   Mac の読み方(`ColBasis::dpi` が 72)は前のままです。
 * セルからはみ出る分は、セルの上下で切ります(複数行のセルは前から切っています)。
   間隔が合うと、000821202 の 2 ページ目で行が重なることはなくなりました。
-* 画面(`calc` の `view.rs`)も、折り返したセルを `typeset::cellalign::break_lines` で割り、
+* 画面(`calc` の `view.rs`)も、折り返したセルを `book::cell_wrap` で割り、
   行を `paper::grid::masu_hiraki_mm` の間隔で積みます(`Calc::wrap_block`、2026-12-16)。
   書体の高さは 1.2em と見ているので、画面ではＭＳ 系の書体と同じ扱いです。
 

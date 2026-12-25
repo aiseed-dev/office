@@ -150,6 +150,24 @@ pub fn line_ranges(chars: &[(char, f32)], avail: f32) -> Vec<Range<usize>> {
     out
 }
 
+/// **The lines of a cell's text**, newlines included: the characters of each line and whether it
+/// ends a paragraph. A line of spaces that [`line_ranges`] drops stays with the line before it,
+/// so every character but the newlines belongs to a line
+pub fn cell_lines(chars: &[(char, f32)], avail: f32) -> Vec<(Range<usize>, bool)> {
+    let mut out: Vec<(Range<usize>, bool)> = Vec::new();
+    let mut at = 0;
+    for para in chars.split(|c| c.0 == '\n') {
+        let end = at + para.len();
+        let starts: Vec<usize> = line_ranges(para, avail).iter().map(|r| at + r.start).collect();
+        for (k, &s) in starts.iter().enumerate() {
+            let next = starts.get(k + 1).copied();
+            out.push((s..next.unwrap_or(end), next.is_none()));
+        }
+        at = end + 1;
+    }
+    out
+}
+
 /// The number of lines a text takes: each paragraph (a newline ends one)
 /// wrapped by [`line_ranges`]; `width` is a character's width
 pub fn count_lines(text: &str, avail: f32, width: impl Fn(char) -> f32) -> usize {
@@ -168,6 +186,17 @@ mod tests {
     fn lines(text: &str, avail_em: f32) -> Vec<String> {
         let cs: Vec<(char, f32)> = text.chars().map(|c| (c, rough_em(c))).collect();
         line_ranges(&cs, avail_em).into_iter().map(|r| cs[r].iter().map(|p| p.0).collect()).collect()
+    }
+
+    #[test]
+    fn the_lines_of_a_cell_hold_every_character() {
+        let cs: Vec<(char, f32)> = "あいうえお、か\n\nきく（け".chars().map(|c| (c, 1.0)).collect();
+        let got: Vec<(String, bool)> = cell_lines(&cs, 5.0).into_iter().map(|(r, last)| (cs[r].iter().map(|p| p.0).collect(), last)).collect();
+        let want = [("あいうえ", false), ("お、か", true), ("", true), ("きく（け", true)];
+        assert_eq!(got.iter().map(|(t, l)| (t.as_str(), *l)).collect::<Vec<_>>(), want);
+        // Two words with spaces that do not fit between them
+        let cs: Vec<(char, f32)> = "abc     d".chars().map(|c| (c, 1.0)).collect();
+        assert_eq!(cell_lines(&cs, 3.0).iter().map(|(r, _)| r.len()).sum::<usize>(), 9);
     }
 
     #[test]

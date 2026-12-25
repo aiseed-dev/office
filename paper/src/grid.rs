@@ -1041,7 +1041,12 @@ impl Habakei {
         self.okuri_em(fno) * pt * 25.4 / 72.0
     }
 
-    /// 1字の幅(mm)。表に無ければ、半角 0.55em・全角 1.0em の見積り
+    /// Whether the face has a glyph for the letter (among those the book uses)
+    fn has(&self, fno: usize, ch: char) -> bool {
+        self.hyou.get(fno).is_some_and(|m| m.contains_key(&ch))
+    }
+
+    /// Width of one letter (mm). Without a table entry: 0.55 em for ASCII, 1 em for the others
     fn ji_mm(&self, fno: usize, ch: char, pt: f32) -> f32 {
         let em = self
             .hyou
@@ -2473,6 +2478,13 @@ fn draw_sheet(
             let ji_fno = |fno: u8, ch: char| -> u8 {
                 if ch.is_ascii() { han_of(fno) } else { fno }
             };
+            // The face a letter is drawn in: a letter the named face lacks (Japanese in a cell in
+            // Calibri) is drawn in the first one, and the letters it has stay in it. The whole
+            // stretch went to the first face, and was measured in the named one (2026-12-26)
+            let draw_fno = |fno: u8, ch: char| -> u8 {
+                let f = ji_fno(fno, ch);
+                if f != 0 && !haba.has(f as usize, ch) && haba.has(0, ch) { 0 } else { f }
+            };
             // **字下げ。1段は空白3つぶん**です(ISO/IEC 29500 の `indent`:
             // 「an increment of 1 represents 3 spaces … 3 space widths
             // (of the normal style font)」)。2026-08-31 に測って直しました。
@@ -2489,14 +2501,14 @@ fn draw_sheet(
                 cell.fmt.align,
                 HAlign::Left | HAlign::Right | HAlign::Distribute | HAlign::General
             ) {
-                f32::from(cell.fmt.indent) * 3.0 * haba.ji_mm(ji_fno(fno_cell, ' ') as usize, ' ', pt)
+                f32::from(cell.fmt.indent) * 3.0 * haba.ji_mm(draw_fno(fno_cell, ' ') as usize, ' ', pt)
             } else {
                 0.0
             };
             let naka = (ma_w - 2.0 * MASU_PAD_MM - ind - icon_mm).max(pt * 25.4 / 72.0);
             // セルの書体で、字ごとに測ります(半角は相手の書体で)
             let haba_cell = |t: &str, p: f32| -> f32 {
-                t.chars().map(|c| haba.ji_mm(ji_fno(fno_cell, c) as usize, c, p)).sum()
+                t.chars().map(|c| haba.ji_mm(draw_fno(fno_cell, c) as usize, c, p)).sum()
             };
             // **数がセルに入らないときは `#` で埋めます**(2026-08-31 発注者)。
             //
@@ -2552,7 +2564,7 @@ fn draw_sheet(
                 let na = if na.is_empty() && book::unnamed_digit_em() > 0.55 { "游ゴシック" } else { na };
                 let hitotsu = typeset::font::hash_em_face(na, bold)
                     .map(|em| em * pt * 25.4 / 72.0)
-                    .unwrap_or_else(|| haba.ji_mm(ji_fno(fno_cell, '#') as usize, '#', pt));
+                    .unwrap_or_else(|| haba.ji_mm(draw_fno(fno_cell, '#') as usize, '#', pt));
                 if haba_cell(&shown, pt) > naka && hitotsu > 0.0 {
                     let kazu = if as_libreoffice { 3 } else { (naka / hitotsu).floor().max(1.0) as usize };
                     shown = "#".repeat(kazu);
@@ -2691,7 +2703,7 @@ fn draw_sheet(
                     if ch == '\n' {
                         paras.push(std::mem::take(&mut para));
                     } else {
-                        para.push((ch, haba.ji_mm(ji_fno(fno_of(rf), ch) as usize, ch, *rp), ri));
+                        para.push((ch, haba.ji_mm(draw_fno(fno_of(rf), ch) as usize, ch, *rp), ri));
                     }
                 }
             }
@@ -2754,7 +2766,7 @@ fn draw_sheet(
                 g.iter()
                     .map(|(t, rp, rf, _, _)| {
                         let f = fno_of(rf);
-                        t.chars().map(|c| haba.ji_mm(ji_fno(f, c) as usize, c, *rp)).sum::<f32>()
+                        t.chars().map(|c| haba.ji_mm(draw_fno(f, c) as usize, c, *rp)).sum::<f32>()
                     })
                     .sum()
             };
@@ -2771,7 +2783,7 @@ fn draw_sheet(
                         if c != '\u{3000}' {
                             break 'owari;
                         }
-                        ato += haba.ji_mm(ji_fno(f, c) as usize, c, *rp);
+                        ato += haba.ji_mm(draw_fno(f, c) as usize, c, *rp);
                     }
                 }
                 gyou_haba(g) - ato
@@ -2966,7 +2978,7 @@ fn draw_sheet(
                     for (t, rp, rf, rz, lk) in g {
                         let fno = fno_of(rf);
                         for ch in t.chars() {
-                            flat.push((ch, ji_fno(fno, ch), *rp, *rz, *lk));
+                            flat.push((ch, draw_fno(fno, ch), *rp, *rz, *lk));
                         }
                     }
                     let chars: Vec<char> = flat.iter().map(|f| f.0).collect();
@@ -2989,7 +3001,7 @@ fn draw_sheet(
                         let fno = fno_of(rf);
                         // **半角と全角で書体が変わるなら、そこで切ります**
                         // (2026-08-31 発注者。ＭＳ Ｐ明朝など)
-                        for (f1, kata) in wakeru(t, |ch| ji_fno(fno, ch)) {
+                        for (f1, kata) in wakeru(t, |ch| draw_fno(fno, ch)) {
                             let w1 = haba.mm(f1 as usize, &kata, *rp);
                             let mut cx = gx;
                             for ch in kata.chars() {
@@ -4376,6 +4388,21 @@ mod tests {
         ban.sort_unstable();
         ban.dedup();
         assert_eq!(ban, vec![0, 1, 2], "書体が1本に落ちている: {ban:?}");
+    }
+
+    /// Only the letters a cell's font lacks are drawn in the first face; the others stay in it
+    #[test]
+    fn a_latin_font_keeps_its_letters_beside_japanese() {
+        use typeset::font;
+        let Some(latin) = font::list().iter().find(|f| f.regular && f.latin && !f.han && font::letters_of(&f.name).is_some_and(|l| l.has('A') && !l.has('漢'))) else { return };
+        let mut g = Grid { name: "Sheet".into(), ..Default::default() };
+        let fmt = CellFormat { font: Some(latin.name.clone()), ..Default::default() };
+        g.set(Pos::new(0, 0), Cell { formula: None, value: Value::Text("漢字AB".into()), fmt });
+        let ja = font::load(font::for_text(None, "漢字".chars()).unwrap().0).unwrap();
+        let fonts = vec![(String::new(), ja), (latin.name.clone(), font::load(latin).unwrap())];
+        let leaves = book_leaves_fonts(&[(&g, Paper::default(), PrintSetup::default())], &fonts, &[]).unwrap();
+        let got: Vec<(&str, u8)> = leaves[0].pieces.iter().map(|p| (p.text.as_str(), p.font)).collect();
+        assert_eq!(got, [("漢字", 0), ("AB", 1)]);
     }
 
     /// **均等割付は字をセルの幅いっぱいに配る。**

@@ -318,11 +318,12 @@ mod flags_tests {
 
     #[test]
     fn a_word_breaks_between_letters_only_when_word_wrap_is_off() {
-        let word = "abcdefghijklmnopqrstuvwxyz";
-        let on = lines(word, ParaFlags::default(), 6.0);
-        assert_eq!(on.len(), 1, "{on:?}");
-        let off = lines(word, ParaFlags { word_wrap: Some(false), ..Default::default() }, 6.0);
-        assert!(off.len() > 1 && off.concat() == word, "{off:?}");
+        // (a word longer than a whole line breaks with it on as well)
+        let text = "あいうえabcdef";
+        let on = lines(text, ParaFlags::default(), 6.0);
+        assert_eq!(on, ["あいうえ", "abcdef"]);
+        let off = lines(text, ParaFlags { word_wrap: Some(false), ..Default::default() }, 6.0);
+        assert!(off[0].starts_with("あいうえab") && off.concat() == text, "{off:?}");
     }
 
     #[test]
@@ -1139,9 +1140,9 @@ mod list_tests {
     }
 
     /// **A bold italic run: the bold italic face, then the italic face,
-    /// then the bold face** (decided 2026-09-23). A face that is not italic
-    /// is never slanted, so the italic face comes before the bold one; bold
-    /// can be made by thickening the outline.
+    /// then the bold face** (decided 2026-09-23). The drawn italic
+    /// letters keep more of the look than a slanted bold face; bold is then
+    /// made by thickening the outline.
     #[test]
     fn a_bold_italic_run_looks_for_the_italic_face_before_the_bold_one() {
         let kao = |bold: bool, italic: bool| crate::font::Family {
@@ -6738,6 +6739,29 @@ mod bookmark_edit_tests {
         // docx lists are untouched: 〜 and … may begin a line there
         let docx = KinsokuRules::default();
         assert_eq!(line_lens("あいうえ…お", &docx, true, true), vec![4, 2]);
+    }
+
+    /// A word longer than a line ends each line where it is full, in docx and in ODF text, and
+    /// so does a row of signs that ODF text does not break between
+    #[test]
+    fn a_word_longer_than_a_line_goes_on_to_the_next_lines() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let w = m.advance_for(None, 'a', 10.0);
+        let lines = |text: &str, unit: f32, kin: &KinsokuRules| -> Vec<String> {
+            let mut p = Paragraph::default();
+            p.runs.push(Run { text: text.into(), size_pt: Some(10.0), font: None, fmt: Default::default() });
+            break_para(&p, &m, unit * 4.0 + 0.1, None, false, &mut NoteCount::default(), 10.0, false, 0.0, false, kin)
+                .iter().map(|l| l.iter().map(|c| c.ch).collect()).collect()
+        };
+        for kin in [KinsokuRules::default(), KinsokuRules::odf()] {
+            assert_eq!(lines("aaaaaaaaaa", w, &kin), ["aaaa", "aaaa", "aa"]);
+            assert_eq!(lines("a aaaaaaaaaa a", w, &kin), ["a ", "aaaa", "aaaa", "aa a"]);
+            assert_eq!(lines("(aaaaaa", w, &kin).concat(), "(aaaaaa");
+            assert!(lines("(aaaaaa", w, &kin)[0].len() > 1, "a bracket does not stand alone");
+        }
+        let o = m.advance_for(None, '○', 10.0);
+        assert_eq!(lines("○○○○○○○○○○", o, &KinsokuRules::odf()), ["○○○○", "○○○○", "○○"]);
     }
 }
 

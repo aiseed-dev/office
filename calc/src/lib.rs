@@ -128,6 +128,7 @@ mod objects;
 mod shapetext;
 mod readshape;
 mod shapedraw;
+mod slant;
 mod state;
 /// The sheet as a part of another program's window (Flet's `OfficeworkSheet`)
 mod part;

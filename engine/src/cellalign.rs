@@ -6,52 +6,6 @@
 //! All lengths in this file are in one unit chosen by the caller; the vertical layout takes
 //! points.
 
-/// One line of a cell's text; `last` is true for the last line of a paragraph.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Line {
-    pub text: String,
-    pub last: bool,
-}
-
-/// Break `text` into lines of at most `avail` wide. Paragraphs end at `\n`. A space that
-/// does not fit stays at the end of its line, and a Latin word is moved down whole when a
-/// break before it is possible; this is the rule the paper uses for left-aligned text.
-pub fn break_lines(text: &str, avail: f32, width: impl Fn(char) -> f32) -> Vec<Line> {
-    let mut out = Vec::new();
-    for para in text.split('\n') {
-        let mut cur: Vec<char> = Vec::new();
-        let mut x = 0.0f32;
-        for ch in para.chars() {
-            let w = width(ch);
-            if ch == ' ' && x + w > avail {
-                cur.push(ch);
-                x += w;
-                continue;
-            }
-            if !cur.is_empty() && x + w > avail {
-                let mut tail: Vec<char> = Vec::new();
-                if ch.is_ascii() && !ch.is_whitespace() && cur.last().is_some_and(|c| c.is_ascii() && !c.is_whitespace()) {
-                    // the start of the Latin word that ends the line
-                    let start = cur
-                        .iter()
-                        .rposition(|c| !(c.is_ascii() && !c.is_whitespace() && *c != '-'))
-                        .map_or(0, |i| i + 1);
-                    if start > 0 {
-                        tail = cur.split_off(start);
-                    }
-                }
-                out.push(Line { text: cur.iter().collect(), last: false });
-                x = tail.iter().map(|c| width(*c)).sum();
-                cur = tail;
-            }
-            cur.push(ch);
-            x += w;
-        }
-        out.push(Line { text: cur.iter().collect(), last: true });
-    }
-    out
-}
-
 /// How a line is spread over the width.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spread {
@@ -258,14 +212,6 @@ pub fn tate_layout(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_line_breaks_before_a_latin_word() {
-        let w = |c: char| if c.is_ascii() { 1.0 } else { 2.0 };
-        let l = break_lines("ab cdefgh", 7.0, w);
-        assert_eq!(l.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["ab ", "cdefgh"]);
-        assert!(l[1].last && !l[0].last);
-    }
 
     #[test]
     fn spreading_goes_between_characters_and_words() {

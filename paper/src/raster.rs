@@ -602,11 +602,7 @@ fn moji(
             // rotation turns left (y goes down here, so it is negated)
             let at = Affine::translate((p.x_mm as f64 * mm, (h_mm - p.y_mm) as f64 * mm))
                 * Affine::rotate(-(p.rotation as f64).to_radians());
-            let sh = if p.italic && !face.is_italic() {
-                -(face.italic_angle() as f64).to_radians().tan()
-            } else {
-                0.0
-            };
+            let sh = crate::pdfw::slant(face, p.italic) as f64;
             let per_glyph = Affine::new([th, 0.0, -sh, 1.0, 0.0, 0.0]);
             cx.set_transform(at);
             cx.set_paint(iro((r, g, b), 1.0));

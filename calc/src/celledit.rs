@@ -53,13 +53,12 @@ impl Layout {
                 }
             }
             Some(a) => {
+                let chars: Vec<(char, f32)> = text.chars().map(|c| (c, if c == '\n' { 0.0 } else { width(c) })).collect();
                 let mut at = 0;
-                for ln in typeset::cellalign::break_lines(text, a, |c| width(c)) {
-                    lines.push(at..at + ln.text.len());
-                    at += ln.text.len();
-                    if ln.last {
-                        at += 1; // the line break
-                    }
+                for (r, last) in book::cell_wrap::cell_lines(&chars, a) {
+                    let end = at + chars[r].iter().map(|c| c.0.len_utf8()).sum::<usize>();
+                    lines.push(at..end);
+                    at = end + usize::from(last); // the line break
                 }
             }
         }
@@ -425,6 +424,7 @@ fn draw_lines(
     inner_w: Option<f32>,
     colors: &[(Range<usize>, gpui::Rgba)],
     styles: &[(Range<usize>, book::RichRun)],
+    (italic, font): (bool, Option<&str>),
 ) -> gpui::Div {
     let show_caret = active && caret_on;
     let sel = if active { ed.selection() } else { 0..0 };
@@ -518,7 +518,8 @@ fn draw_lines(
                     d = d.text_size(px(line_h * 0.8 * k)).top(px(y - rise * line_h * 0.8 + line_h * (1.0 - k) * 0.4));
                 }
             }
-            boxx = boxx.child(d.child(SharedString::from(text[a..b].to_string())));
+            let italic = run.and_then(|r| r.italic).unwrap_or(italic);
+            boxx = boxx.child(d.child(crate::slant::text(text[a..b].to_string(), italic, font)));
         }
         if let Some(m) = &marked {
             if let Some((xa, xb)) = span(r, m.start, m.end, i) {
@@ -557,12 +558,18 @@ impl Calc {
                 let base_y = if deg > 0.0 { h_px - pad - size * 0.2 } else { pad + size * 0.85 };
                 let mut d = 0.0f32;
                 let mut body = String::new();
+                // A font without an italic face leans as in print
+                let lean = if crate::slant::leans(f.italic, f.bold, self.eff_font(f).as_deref()) {
+                    format!(" matrix(1 0 {:.4} 1 0 0)", -paper::pdfw::MADE_SLANT)
+                } else {
+                    String::new()
+                };
                 for ch in text.chars().filter(|c| *c != '\n') {
                     let w = self.text_width(window, f, &ch.to_string());
                     if ch != ' ' {
                         let esc = match ch { '<' => "&lt;".to_string(), '>' => "&gt;".to_string(), '&' => "&amp;".to_string(), c => c.to_string() };
                         body.push_str(&format!(
-                            "<text transform=\"translate({:.2} {:.2}) rotate({:.2})\" font-size=\"{size:.2}\" fill=\"#{color}\"{}{}{}>{esc}</text>",
+                            "<text transform=\"translate({:.2} {:.2}) rotate({:.2}){lean}\" font-size=\"{size:.2}\" fill=\"#{color}\"{}{}{}>{esc}</text>",
                             pad + d * cos, base_y - d * sin, -deg,
                             if f.bold { " font-weight=\"bold\"" } else { "" },
                             if f.italic { " font-style=\"italic\"" } else { "" },
@@ -703,13 +710,12 @@ impl Calc {
         };
         let fill = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
         let ink = f.color.as_deref().map(hex).unwrap_or(AUTO_CELL_TEXT);
-        let family = self
-            .eff_font(&f)
-            .and_then(|n| self.screen_family(&n))
-            .unwrap_or_else(|| self.font_name.clone());
         let mut box_ = div().absolute().left(px(x0)).top(px(y0)).w(px(w)).h(px(h)).bg(fill)
             .overflow_hidden()
-            .text_size(px(size)).font_family(family).text_color(ink);
+            .text_size(px(size)).font_family(self.font_name.clone()).text_color(ink);
+        if let Some(n) = self.eff_font(&f) {
+            box_ = self.in_face(box_, &n);
+        }
         if f.bold {
             box_ = box_.font_weight(gpui::FontWeight::BOLD);
         }
@@ -717,7 +723,8 @@ impl Calc {
             box_ = box_.italic();
         }
         let colors = self.ref_text_colors();
-        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit, self.caret_on, al, Some(inner_w), &colors, &styles);
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit, self.caret_on, al, Some(inner_w), &colors, &styles,
+            (f.italic, self.eff_font(&f).as_deref()));
         box_ = box_
             .child(div().absolute().left(px(pad)).top(px(top)).child(lines))
             .child(div().absolute().left(px(0.0)).top(px(0.0)).size_full().border_2().border_color(chrome.accent));
@@ -764,7 +771,7 @@ impl Calc {
         let scroll = if !self.fbar_expand && cx > room { cx - room } else { 0.0 };
         let colors = self.ref_text_colors();
         let styles = self.edit_styles(&text);
-        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit, self.caret_on, Al::Left, None, &colors, &styles);
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit, self.caret_on, Al::Left, None, &colors, &styles, (false, None));
         let el = div().relative().w_full().h(px(line_h * lay.lines.len() as f32))
             .overflow_hidden()
             .child(div().absolute().left(px(-scroll)).top(px(0.0)).child(lines));

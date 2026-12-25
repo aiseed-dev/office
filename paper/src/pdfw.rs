@@ -79,15 +79,8 @@ pub struct Piece {
     /// 縦書き(`textRotation="255"`)は傾きではなく1字ずつ下へ積むので、
     /// この値ではなく呼ぶ側で行を分けて渡します
     pub rotation: f32,
-    /// **斜体。** 字を傾けて作ります(2026-08-31)。
-    ///
-    /// **傾きの角度は書体が決めます** — `post` 表の `italicAngle` を読み、
-    /// その書体が言う角度で倒します。持っていなければ(素の書体は 0 度)
-    /// 倒しません。
-    ///
-    /// 名前1つにつき書体の実体を1本しか埋めていないので、斜体の顔が
-    /// あってもそれを選べません。**顔を持つ書体はそちらを使うべきです** —
-    /// 書体を顔ごとに引ける形にしてから直します
+    /// Italic. The run takes the italic face of its family when there is one;
+    /// otherwise its letters are sheared ([`slant`]).
     pub italic: bool,
     /// **字間**(pt。docx の `w:rPr/w:spacing`)。
     ///
@@ -338,6 +331,28 @@ pub(crate) fn underline_em(face: Option<&ttf_parser::Face>) -> (f32, f32) {
         })
     })
     .unwrap_or((typeset::UNDERLINE_EM, 0.05))
+}
+
+/// How far italic letters lean when their face has no italic form: the shift to
+/// the right for each unit of height.
+///
+/// OOXML gives no angle. Word writes 1/3 (18.4 degrees) into its PDFs, seen for
+/// MS Mincho in Word for Microsoft 365 (checked 2026-12-26). LibreOffice 25.2
+/// writes 0.346.
+pub const MADE_SLANT: f32 = 1.0 / 3.0;
+
+/// The shear of a run drawn in `face`.
+///
+/// A face that is italic already draws its letters slanted, so it gets none. A
+/// face that names an angle in its `post` table without being marked italic is
+/// sheared by that angle. Any other face leans by [`MADE_SLANT`] (decided
+/// 2026-12-26; such text stood upright before).
+pub fn slant(face: &ttf_parser::Face<'_>, italic: bool) -> f32 {
+    if !italic || face.is_italic() {
+        return 0.0;
+    }
+    let own = -face.italic_angle().to_radians().tan();
+    if own.abs() > 0.001 { own } else { MADE_SLANT }
 }
 
 pub(crate) fn face_for(text: &str, want: u8, faces: &[ttf_parser::Face]) -> usize {
@@ -809,22 +824,10 @@ pub fn write_pages_fonts<W: std::io::Write>(
                 c.set_font(Name(f_names[fi].as_bytes()), p.size_pt);
                 // 傾き(度。左回り)。0 のときはいままでと同じ行列です。
                 //
-                // **斜体は書体が持つ角度でだけ倒します**(`post` の
-                // `italicAngle`。右へ倒す書体は負の値)。斜体の顔を持たない
-                // 書体は 0 度なので、倒れません — 斜体にしない、が答えです
-                // (2026-08-31 発注者)。角度をこちらで決めることはしません。
-                //
-                // PDF には「斜体」という指示が無く、読む側は傾けてくれません。
-                // 画面は OS の文字描画に任せられるので、この計算は要りません
+                // PDF has no order for "italic", so the letters are sheared here
+                // when the face does not draw them slanted itself ([`slant`]).
                 let (sin, cos) = p.rotation.to_radians().sin_cos();
-                // A face that is italic already draws its letters slanted, and
-                // is not sheared again; the print picks italic faces since
-                // 2026-09-21, and a bold italic run can now land on one
-                let sh = if p.italic && !faces[fi].is_italic() {
-                    -faces[fi].italic_angle().to_radians().tan()
-                } else {
-                    0.0
-                };
+                let sh = slant(&faces[fi], p.italic);
                 // [a b c d] = 回転 × 剪断。剪断は [1 0; sh 1]
                 //
                 // **名前は `m0`〜`m3` です。** 前は `a b cc d` と書いていて、
@@ -1211,6 +1214,30 @@ pub(crate) fn unpack(pdf: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// Italic text leans by a third of its height in a face that is not italic, as in Word's
+    /// PDFs, and stands upright when it is not italic
+    #[test]
+    fn italic_text_leans_in_a_face_without_an_italic() {
+        let data = font();
+        let face = ttf_parser::Face::parse(&data, 0).expect("face");
+        assert!(!face.is_italic() && face.italic_angle() == 0.0, "the test needs an upright face");
+        assert_eq!(slant(&face, true), MADE_SLANT);
+        assert_eq!(slant(&face, false), 0.0);
+        let matrix = |italic| {
+            let leaf = Leaf {
+                pieces: vec![Piece { text: "A".into(), size_pt: 10.0, italic, ..Default::default() }],
+                ..Default::default()
+            };
+            let mut out = Vec::new();
+            write_pages(&[leaf], 210.0, 297.0, &data, &mut out).expect("a PDF");
+            let body = unpack(&out);
+            let end = body.find(" Tm").expect("a text matrix");
+            body[..end].rsplit('\n').next().unwrap_or_default().to_string()
+        };
+        assert!(matrix(true).starts_with("1 0 0.33"), "{}", matrix(true));
+        assert!(matrix(false).starts_with("1 0 0 1"), "{}", matrix(false));
+    }
 
     /// **A see-through shape after a path does not leave the rules and
     /// letters see-through.** The alpha is set outside the path's `q`/`Q`,
@@ -2091,6 +2118,15 @@ mod tests {
             full.header_h
         );
 
+        // The repeated row is drawn in the face its runs name, as the first one is
+        let mut faced = sheet.clone();
+        for l in faced.lines.iter_mut().filter(|l| matches!(l.cell, Some((_, 0, _)))) {
+            l.cells.iter_mut().for_each(|c| c.font = Some("Head".into()));
+        }
+        let (leaves, _) = sheet_leaves_fonts(&faced, pp, &crate::PageDress::default(), |_| Vec::new(), &|n| u8::from(n == Some("Head")));
+        let again: String = leaves[1].pieces.iter().filter(|p| p.font == 1).map(|p| p.text.as_str()).collect();
+        assert_eq!(again, "品名数量");
+
         // 見出しの字が頁の数だけ出ていること
         let body = unpack(&out);
         let n = body.matches("Tm").count();
@@ -2852,6 +2888,8 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         })
         .collect();
 
+    // The letters of the face named last
+    let mut letters: Option<(String, Option<std::sync::Arc<typeset::font::Letters>>)> = None;
     // 行を頁へ配ります。**y は上からの mm** なので、PDF の下からの mm に直します
     for (i, line) in sheet.lines.iter().enumerate() {
         let k = pages_of.get(i).copied().unwrap_or(1).max(1) - 1;
@@ -2912,7 +2950,18 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         // new stretch at the place the layout gave it, since a stretch is
         // drawn with the face's own advances
         let mut kerned = false;
+        // Whether the named face has the letter, for this letter and the one before
+        let mut had = true;
         for c in &line.cells {
+            let in_named = match c.font.as_deref() {
+                Some(n) => {
+                    if letters.as_ref().is_none_or(|(k, _)| k != n) {
+                        letters = Some((n.to_string(), typeset::font::letters_of(n)));
+                    }
+                    letters.as_ref().and_then(|(_, l)| l.as_ref()).is_none_or(|l| l.has(c.ch))
+                }
+                None => true,
+            };
             // **タブは字ではありません。** 幅だけ持たせて、字形は出しません。
             // 書体はタブの字形を持たないので、描くと豆腐(□)になります
             // (2026-09-01、内閣府の調査票の氏名欄で見つけました)。
@@ -2951,6 +3000,7 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                 (r.size_pt - c.size_pt).abs() < 0.01
                     && r.color == c.fmt.color
                     && r.bold == c.fmt.bold
+                    && r.italic == c.fmt.italic
                     && r.underline == c.fmt.underline
                     && r.strike == c.fmt.strike
                     && r.highlight == c.fmt.highlight
@@ -2968,8 +3018,12 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                     && (r.x_mm + r.w_mm - (mx + c.x_mm)).abs() < 0.05
                     // 書体が変わる所でも切る(run ごとの書体を埋めるため)
                     && r.font == font_of(c.font.as_deref())
+                    // A stretch is drawn in one face (`face_for`). The letters the named face
+                    // lacks are drawn in another one, so they are a stretch of their own
+                    && in_named == had
                     && !kerned
             });
+            had = in_named;
             kerned = c.kern_mm != 0.0;
             match &mut run {
                 Some(r) if same => {
@@ -3206,35 +3260,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
                     ..Default::default()
                 });
             }
+            // As the body draws them: in the faces the runs name, at the same height in the row
             for line in &head {
-                for c in &line.cells {
-                    p.pieces.push(Piece { z: 0,
-                        x_mm: pp.margin_mm + c.x_mm,
-                        // **縦は上の余白から**です(2026-09-01)。左の余白を
-                        // 使っていたので、上下と左右が違う紙では繰り返した
-                        // 見出しが上の余白へ出ていました。
-                        //
-                        // `line.y_mm` はベースラインなので、本文の1行目と
-                        // 同じだけ([`typeset::BASE_UP_MM`])下げます。
-                        // 足さないと、繰り返した見出しが空けた場所の
-                        // 1行ぶん上に出ます(2026-09-03)
-                        y_mm: pp.height_mm - (line.y_mm + dy),
-                        size_pt: c.size_pt,
-                        text: c.ch.to_string(),
-                        color: c.fmt.color.clone(),
-                        w_mm: c.w_mm,
-                        underline: c.fmt.underline,
-                        strike: c.fmt.strike,
-                        bold: c.fmt.bold,
-                        highlight: c.fmt.highlight.clone(),
-                        font: 0,
-                        rotation: 0.0,
-                        italic: c.fmt.italic,
-                        tc_pt: c.fmt.spacing_pt,
-                    tz: c.fmt.w_pct,
-                    clip: None,
-                    });
-                }
+                lines_onto(p, std::slice::from_ref(*line), pp.margin_mm, pp.height_mm - dy, font_of, 0);
             }
         }
     }

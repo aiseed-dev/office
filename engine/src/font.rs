@@ -1470,9 +1470,9 @@ pub fn face_for_weight(name: &str, bold: bool, italic: bool) -> Option<&'static 
 ///
 /// A bold italic run takes the bold italic face. When the family has none,
 /// the italic face comes first and the bold face after it (decided
-/// 2026-09-23): a face that is not italic is never slanted (decided
-/// 2026-08-31), while bold can be made by thickening the outline, so the
-/// italic face keeps more of what the run asks for. Univers has neither a
+/// 2026-09-23). Bold is made by thickening the outline of the italic face;
+/// a bold face is slanted when there is no italic one (`paper::pdfw::slant`).
+/// The drawn italic letters keep more of what the run asks for. Univers has neither a
 /// bold italic nor an italic face, and the bracketed words of a heading in
 /// the business plan e22e6b47 (`w:b` from `Heading2` and `w:i` on the run)
 /// take Univers Bold, the face the rest of the heading is drawn in; they
@@ -2296,6 +2296,44 @@ pub fn covers(f: &Family, mut text: impl Iterator<Item = char>) -> bool {
     // have every letter: on macOS the Japanese of a shape was drawn in Helvetica Neue
     let Ok(face) = ttf_parser::Face::parse(&data, 0) else { return true };
     text.all(|c| c.is_control() || face.glyph_index(c).is_some())
+}
+
+/// The letters a face has, one bit for each code point
+pub struct Letters(Vec<u64>);
+
+impl Letters {
+    pub fn has(&self, c: char) -> bool {
+        self.0.get(c as usize / 64).is_some_and(|w| w >> (c as usize % 64) & 1 == 1)
+    }
+}
+
+/// The letters of the face a laid-out run names (its regular face; the bold and italic faces of
+/// a family have the same ones). `None` when this machine has no such face. Kept per name.
+pub fn letters_of(name: &str) -> Option<std::sync::Arc<Letters>> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    static SEEN: OnceLock<Mutex<HashMap<String, Option<Arc<Letters>>>>> = OnceLock::new();
+    let seen = SEEN.get_or_init(Default::default);
+    if let Some(v) = seen.lock().ok()?.get(name) {
+        return v.clone();
+    }
+    let made = (|| {
+        let data = load_arc(resolve(plain_name(name))?).ok()?;
+        let face = ttf_parser::Face::parse(&data, 0).ok()?;
+        let mut bits = vec![0u64; 0x11_0000 / 64];
+        for t in face.tables().cmap?.subtables.into_iter().filter(|t| t.is_unicode()) {
+            t.codepoints(|c| {
+                if t.glyph_index(c).is_some_and(|g| g.0 != 0) {
+                    if let Some(w) = bits.get_mut(c as usize / 64) {
+                        *w |= 1 << (c % 64);
+                    }
+                }
+            });
+        }
+        Some(Arc::new(Letters(bits)))
+    })();
+    seen.lock().ok()?.insert(name.to_string(), made.clone());
+    made
 }
 
 /// **The advance of one letter (em) in the face a run is drawn in**: the family the run names

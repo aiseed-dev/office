@@ -130,12 +130,7 @@ impl Calc {
             let _ = k;
             for sg in &line.segs {
                 let l = &sg.look;
-                let family = l
-                    .font
-                    .as_deref()
-                    .or(hit.font.as_deref())
-                    .and_then(|n| self.screen_family(n))
-                    .unwrap_or_else(|| self.font_name.clone());
+                let font = l.font.as_deref().or(hit.font.as_deref());
                 let mut d = div()
                     .absolute()
                     .left(px(x + sg.x_mm * MM_PX))
@@ -144,8 +139,11 @@ impl Calc {
                     .line_height(px(line.h_mm * MM_PX))
                     .whitespace_nowrap()
                     .text_size(px(l.size_pt * 96.0 / 72.0 * z))
-                    .font_family(family)
+                    .font_family(self.font_name.clone())
                     .text_color(crate::util::shape_text_color(l.color.as_deref(), ink_default));
+                if let Some(n) = font {
+                    d = self.in_face(d, n);
+                }
                 if l.bold {
                     d = d.font_weight(gpui::FontWeight::BOLD);
                 }
@@ -158,7 +156,7 @@ impl Calc {
                 if l.strike {
                     d = d.line_through();
                 }
-                out.push(d.child(SharedString::from(sg.text.trim_end_matches('\n').to_string())).into_any_element());
+                out.push(d.child(crate::slant::text(sg.text.trim_end_matches('\n').to_string(), l.italic, font)).into_any_element());
             }
         }
         if let Some((_, marked, caret)) = editing {
