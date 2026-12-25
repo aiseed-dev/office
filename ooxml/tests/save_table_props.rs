@@ -164,8 +164,6 @@ fn hide_mark_and_text_direction_of_a_cell_are_written_in_order() {
     assert_eq!(c[2].text_dir, Some(typeset::TextDir::TbRl));
     assert_eq!(c[3].text_dir, None);
     assert!(c[0].hide_mark && c[1].hide_mark && !c[2].hide_mark && !c[3].hide_mark);
-    // Vertical text is stacked top to bottom; a stated horizontal direction is not
-    assert!(!c[0].paragraphs[0].tate && c[1].paragraphs[0].tate && c[2].paragraphs[0].tate);
     assert!(c[0].no_wrap == Some(true) && c[1].no_wrap.is_none());
     assert!(xml.contains(r#"<w:noWrap/><w:textDirection w:val="lrTb"/><w:hideMark/>"#), "{xml}");
     assert!(xml.contains(r#"<w:textDirection w:val="tbRlV"/><w:tcFitText/><w:vAlign w:val="center"/><w:hideMark/>"#), "{xml}");

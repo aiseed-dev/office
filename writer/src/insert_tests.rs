@@ -1967,3 +1967,54 @@ fn the_notes_of_pasted_text_come_along(cx: &mut gpui::TestAppContext) {
         assert_eq!(ids(&this.doc)[0], mark.id);
     });
 }
+
+/// A paragraph copied in a vertical cell is horizontal in the body, and one that is pasted into a
+/// vertical cell is vertical there: the direction is the cell's (ECMA-376 17.4.72)
+#[gpui::test]
+fn the_direction_of_the_text_is_that_of_the_cell_pasted_into(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, cx| {
+        let sect = r#"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:textDirection w:val="tbRlV"/></w:tcPr><w:p><w:r><w:t>たて</w:t></w:r></w:p></w:tc><w:tc><w:tcPr/><w:p><w:r><w:t>よこ</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#;
+        let d = {
+            let mut buf = std::io::Cursor::new(Vec::new());
+            let mut z = zip::ZipWriter::new(&mut buf);
+            let o: zip::write::FileOptions<'_, ()> = Default::default();
+            for (n, x) in [
+                ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>"#.to_string()),
+                ("word/document.xml", format!(r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{sect}<w:p><w:r><w:t>end</w:t></w:r></w:p></w:body></w:document>"#)),
+            ] {
+                std::io::Write::write_all({ z.start_file(n, o).unwrap(); &mut z }, x.as_bytes()).unwrap();
+            }
+            z.finish().unwrap();
+            buf.set_position(0);
+            ooxml::read(buf).expect("docx not read").0
+        };
+        this.native = false;
+        this.view_only = false;
+        this.set_doc(d);
+        this.lay();
+        let lines = |d: &Document| paper::doc_to_sheet(d, None).unwrap().0.lines.iter().map(|l| l.text()).filter(|t| !t.is_empty()).collect::<Vec<_>>();
+        assert_eq!(lines(&this.doc), ["た", "て", "よこ", "end"]);
+        let copy = |this: &mut Writer, col: usize, cx: &mut gpui::Context<Writer>| {
+            this.switch_target(Target::Cell { table: 0, row: 0, col });
+            let end = this.ed.text().len();
+            this.ed.move_to(0, false);
+            this.ed.move_to(end, true);
+            this.copy_now(cx);
+        };
+        // the horizontal words over the vertical ones
+        copy(this, 1, cx);
+        this.switch_target(Target::Cell { table: 0, row: 0, col: 0 });
+        let end = this.ed.text().len();
+        this.ed.move_to(0, false);
+        this.ed.move_to(end, true);
+        this.paste_now(cx);
+        assert_eq!(lines(&this.doc), ["よ", "こ", "よこ", "end"]);
+        // the vertical ones into the body
+        copy(this, 0, cx);
+        this.switch_target(Target::Body);
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert_eq!(lines(&this.doc), ["よ", "こ", "よこ", "よこend"]);
+    });
+}

@@ -1514,7 +1514,6 @@ pub(super) struct SavedCell {
     borders: typeset::CellBorders,
     mar: Option<[f32; 4]>,
     fit: bool,
-    tate: bool,
     grid_before: u8,
     grid_after: u8,
     row_twips: Option<u32>,
@@ -4017,7 +4016,6 @@ pub(super) fn parse_document_rels_num(
     let mut cell_mar: Option<[f32; 4]> = None;
     // セルの幅いっぱいに字を配るか(`w:tcPr/w:tcFitText`)
     let mut cell_fit = false;
-    let mut cell_tate = false; // w:tcPr の w:textDirection(縦書きのセル)
     // 行の高さ(twip)。w:trPr の w:trHeight
     let mut row_twips: Option<u32> = None;
     let mut row_exact = false; // w:trHeight の hRule="exact"
@@ -4266,7 +4264,6 @@ pub(super) fn parse_document_rels_num(
                                 borders: cell_borders,
                                 mar: cell_mar,
                                 fit: cell_fit,
-                                tate: cell_tate,
                                 grid_before: row_grid_before,
                                 grid_after: row_grid_after,
                                 row_twips,
@@ -4294,7 +4291,6 @@ pub(super) fn parse_document_rels_num(
                             cell_borders = typeset::CellBorders::default();
                             cell_mar = None;
                             cell_fit = false;
-                            cell_tate = false;
                         }
                         let mut nb = TblBuild::default();
                         nb.src_start = start_pos;
@@ -4815,10 +4811,6 @@ pub(super) fn parse_document_rels_num(
                     // **セルの幅いっぱいに字を配る**(`w:tcFitText`)
                     b"tcFitText" if in_tcpr => {
                         cell_fit = !matches!(attr(&e, "val").as_deref(), Some("0") | Some("false"));
-                    }
-                    // **セルの縦書き**(`w:textDirection` が tbRl / tbRlV)
-                    b"textDirection" if in_tcpr => {
-                        cell_tate = attr(&e, "val").and_then(|v| typeset::TextDir::from_docx(&v)).is_some_and(|d| d.is_tate());
                     }
                     // **セルの斜線**(`w:tl2br` は左上から右下、`w:tr2bl` は
                     // 左下から右上)。記入しない欄に引きます
@@ -5996,10 +5988,6 @@ pub(super) fn parse_document_rels_num(
                     b"tcFitText" if in_tcpr => {
                         cell_fit = !matches!(attr(&e, "val").as_deref(), Some("0") | Some("false"));
                     }
-                    // **セルの縦書き**(`w:textDirection` が tbRl / tbRlV)
-                    b"textDirection" if in_tcpr => {
-                        cell_tate = attr(&e, "val").and_then(|v| typeset::TextDir::from_docx(&v)).is_some_and(|d| d.is_tate());
-                    }
                     // **セルの斜線**(`w:tl2br` は左上から右下、`w:tr2bl` は
                     // 左下から右上)。記入しない欄に引きます
                     b"tl2br" | b"tr2bl" if in_tc_borders => {
@@ -6447,7 +6435,6 @@ pub(super) fn parse_document_rels_num(
                                 auto_after: std::mem::take(&mut auto_after),
                                 before_itta: std::mem::take(&mut before_itta),
                                 after_itta: std::mem::take(&mut after_itta),
-                                tate: cell_tate,
                                 nested: None,
                                 sdt_open: std::mem::take(&mut pending_sdt_open),
                                 sdt_close: 0,
@@ -6596,7 +6583,6 @@ pub(super) fn parse_document_rels_num(
                         cell_valign = None;
                         cell_borders = typeset::CellBorders::default();
                         cell_fit = false;
-                        cell_tate = false;
                     },
                     b"tblBorders" => in_tbl_borders = false,
                     b"tcPr" => in_tcpr = false,
@@ -6757,7 +6743,6 @@ pub(super) fn parse_document_rels_num(
                                     cell_borders = sv.borders;
                                     cell_mar = sv.mar;
                                     cell_fit = sv.fit;
-                                    cell_tate = sv.tate;
                                     row_grid_before = sv.grid_before;
                                     row_grid_after = sv.grid_after;
                                     row_twips = sv.row_twips;

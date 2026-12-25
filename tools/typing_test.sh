@@ -4,7 +4,7 @@
 #   tools/typing_test.sh build                        build the tests (again after each change)
 #   tools/typing_test.sh short                        the short cases, for the regular check
 #   tools/typing_test.sh run <names>                  other tests of writer, by their names
-#   tools/typing_test.sh long <parts> <places> [text] [tables] [borders] [adoc] [pastes]
+#   tools/typing_test.sh long <parts> <places> [text] [tables] [borders] [adoc] [pastes] [cellpastes]
 #                                                     new places in new documents each time
 #
 # DOCS=<folder of docx files> for `long` (without it, the manuals of this repository).
@@ -27,7 +27,7 @@ build)
 short) cd writer && HOME=$H "$W" input_tests;;
 run) shift; cd writer && HOME=$H "$W" "$@";;
 long)
-  P=$2; N=$3; shift 3; K=${*:-text tables borders adoc pastes}
+  P=$2; N=$3; shift 3; K=${*:-text tables borders adoc pastes cellpastes}
   rm -f "$T"/out.*
   cd writer || exit 1
   export HOME=$H
@@ -39,7 +39,7 @@ long)
     n=$k; [ "$k" = text ] && n=typing
     for i in $(seq 0 $((P-1))); do
       OFFICEWORK_TYPING_PART=$i/$P OFFICEWORK_TYPING_PLACES=$N OFFICEWORK_TYPING_OUT=$T/out.$k.$i \
-        timeout "${LIMIT:-60}" "$W" ${n}_in_long --nocapture > "$T/out.$k.$i.log" 2>&1 &
+        timeout "${LIMIT:-60}" "$W" "_tests::${n}_in_long" --nocapture > "$T/out.$k.$i.log" 2>&1 &
     done
   done
   wait

@@ -5246,7 +5246,7 @@ fn cell_content_mm(cell: &Cellbox, table: &Table, m: &Metrics, doc: &Document, b
     };
     let mut widest = 0.0f32;
     for para in &cell.paragraphs {
-        if para.nested.is_some() || para.tate || cell.text_dir.is_some_and(|d| d.is_tate()) {
+        if para.nested.is_some() || cell.text_dir.is_some_and(|d| d.is_tate()) {
             continue;
         }
         let pbase = doc.style_pt(para.style_id.as_deref()).unwrap_or(base);
@@ -5523,8 +5523,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             // A cell whose text runs in vertical columns (ECMA-376 17.18.93
             // `tbRl` / `tbRlV`). Its measure is the column length, the row
             // height less the cell margins, and a line of the break is a column
-            let cell_tate = cell.text_dir.is_some_and(|d| d.is_tate())
-                || cell.paragraphs.iter().any(|p| p.tate);
+            let cell_tate = cell.text_dir.is_some_and(|d| d.is_tate());
             // The head of a vertical merge is as long as the rows it covers:
             // the stated heights of the rows below that continue it are added
             let mut span_len = iu_row;

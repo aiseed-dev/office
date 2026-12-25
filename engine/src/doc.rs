@@ -1449,12 +1449,6 @@ pub struct Paragraph {
     /// (2026-09-09)
     pub before_itta: bool,
     pub after_itta: bool,
-    /// **縦書きのセルの中**(docx の `w:tcPr/w:textDirection` が `tbRl` / `tbRlV`)。
-    /// The text runs down in columns from the right: a paragraph breaks at the
-    /// row height less the cell margins, each line is a column as wide as its
-    /// line height, and the layout draws the characters upright (see
-    /// `layout_table`)
-    pub tate: bool,
     /// **セルの中の表**(docx の入れ子の表。2026-09-09)。
     ///
     /// 模型のセルは段落の列しか持たないので、入れ子の表は「表を1つ持つ
@@ -1919,7 +1913,7 @@ impl TextDir {
     }
 
     /// Whether the characters run top to bottom in columns from the right,
-    /// the way the layout does it for a vertical cell ([`Paragraph::tate`]).
+    /// the way the layout does it for a vertical cell ([`Cellbox::text_dir`]).
     /// Word draws East Asian text upright for both `tbRl` and `tbRlV`
     /// (ECMA-376 17.18.93 differs only for Latin text, which is upright here
     /// too). `btLr` (bottom to top, columns from the left) is not laid out yet
@@ -2187,8 +2181,10 @@ pub struct Cellbox {
     /// **The direction of the text in the cell** as the file states it
     /// (`w:tcPr/w:textDirection`, ECMA-376 17.4.72). `None` is "not stated".
     /// A stated `lrTb` is kept as well: it stops a vertical direction that
-    /// the table style would give. The layout reads [`TextDir::is_tate`]
-    /// (the paragraphs carry [`Paragraph::tate`] from the reader too)
+    /// the table style would give. The layout reads [`TextDir::is_tate`]: in a
+    /// vertical cell the text runs down in columns from the right, a paragraph
+    /// breaks at the row height less the cell margins, and each line is a
+    /// column as wide as its line height
     pub text_dir: Option<TextDir>,
     /// **Leave the end-of-cell mark out of the row height** (`w:tcPr/w:hideMark`,
     /// ECMA-376 17.4.21). Only the printing characters of this cell decide
