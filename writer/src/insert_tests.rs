@@ -2032,3 +2032,65 @@ fn the_direction_of_the_text_is_that_of_the_cell_pasted_into(cx: &mut gpui::Test
         assert_eq!(lines(&this.doc), ["よ", "こ", "よこ", "よこend"]);
     });
 }
+
+/// On the pages after the first a press picks a shape and a drawing of the file where the page
+/// draws them, and a drag puts them where the pointer is (the places were counted from the pages
+/// of the layout, which stand closer together than the sheets on the screen)
+#[gpui::test]
+fn a_press_picks_a_shape_on_the_second_page(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        let text = (0..110).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+        caret_in(this, &text, 0);
+        let anchor = concat!(
+            r#"<w:drawing><wp:anchor distT="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>"#,
+            r#"<wp:positionH relativeFrom="page"><wp:posOffset>3600000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>5400000</wp:posOffset></wp:positionV>"#,
+            r#"<wp:extent cx="1440000" cy="720000"/><wp:wrapNone/><wp:docPr id="7" name="Shape 7"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">"#,
+            r#"<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1440000" cy="720000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#
+        );
+        this.lay();
+        assert!(this.page_tops.len() >= 3);
+        // The drawing of the file stands on a paragraph of page 2, 100 mm and 150 mm from its corner
+        let on2 = this.page.lines.iter().find(|l| l.y_mm > this.page_tops[1] + 40.0).unwrap().byte0;
+        let k = text[..on2].matches('\n').count();
+        if let Some(typeset::Block::Para(p)) = this.doc.blocks.get_mut(k) {
+            p.anchors.push(anchor.to_string());
+        }
+        this.doc.shapes = vec![shape(1, 100.0, 60.0), shape(2, 100.0, 60.0)];
+        this.lay();
+        let press = |this: &mut Writer, page: usize, x: f32, y: f32| {
+            this.scroll_mm = this.page_tops[page];
+            let pb = this.page_box();
+            this.click_at_ctrl(pb.left + x * pb.pxmm, pb.top + (this.page_tops[page] + y) * pb.pxmm, false, false);
+        };
+        for (page, i) in [(1, 0), (2, 1)] {
+            press(this, page, 120.0, 70.0);
+            assert_eq!(this.shape_sel, Some(i), "the shape of page {page}");
+            assert!(this.shape_text_begin(i));
+            this.replace_text_in_range(None, "typed", window, cx);
+            assert_eq!(this.doc.shapes[i].look.text.as_deref(), Some("typed"));
+            press(this, page, 40.0, 100.0);
+            assert_eq!((this.shape_sel, this.shape_text), (None, None), "a press beside it leaves it");
+        }
+        press(this, 1, 120.0, 160.0);
+        assert_eq!(this.draw_sel, Some((paper::BoxKind::Anchor, 0)), "the drawing of the file");
+        let b = this.box_of((paper::BoxKind::Anchor, 0)).cloned().unwrap();
+        let r = this.drawing_rect(&b);
+        assert!((r[1] - (this.page_tops[1] + 150.0)).abs() < 0.1, "{r:?}");
+        // Dragged from page 2 to page 3
+        press(this, 1, 120.0, 70.0);
+        let (from, to) = (this.page_tops[1] + 70.0, this.page_tops[2] + 170.0);
+        let left = this.left_at(from);
+        this.shape_move(120.0 - left, to);
+        let sp = &this.doc.shapes[0];
+        assert!(sp.page == 2 && (sp.y_mm - 160.0).abs() < 0.1 && (sp.x_mm - 100.0).abs() < 0.1, "{} {} {}", sp.page, sp.x_mm, sp.y_mm);
+        // A shape put at the caret stands on the caret's page
+        this.shape_drag = None;
+        let at = this.page.lines.iter().find(|l| l.y_mm > this.page_tops[1] + 40.0).unwrap().byte0;
+        this.ed.move_to(at, false);
+        this.shape_put("rect", "Rectangle", None, false);
+        let sp = this.doc.shapes.last().unwrap();
+        let (_, y, _) = this.caret_xy();
+        assert!(sp.page == 1 && (this.page_tops[1] + sp.y_mm - y - 6.0).abs() < 1.0, "{} {} {y}", sp.page, sp.y_mm);
+    });
+}

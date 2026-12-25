@@ -2457,6 +2457,43 @@ fn box_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: &'
         }
         (k, i)
     };
+    // A press on it, where the page draws it, picks it (or another one that lies over that point)
+    let missed = w.update(cx, |this, _| {
+        let (page, r) = if is_new {
+            let sp = &this.doc.shapes[i];
+            (sp.page, [sp.x_mm, sp.y_mm, sp.w_mm, sp.h_mm])
+        } else {
+            let b = this.box_of((kind, i)).cloned()?;
+            if b.behind {
+                return None;
+            }
+            // (the box of one in the line is in the roll already)
+            let page = if kind == paper::BoxKind::Inline { this.page_of_roll(b.y_mm).0 } else { b.page };
+            let r = this.drawing_rect(&b);
+            let y = if kind == paper::BoxKind::Inline { r[1] - this.page_tops[page] } else { b.y_mm };
+            (page, [r[0], y, r[2], r[3]])
+        };
+        let paper = *this.page_papers.get(page)?;
+        let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        if this.page_tops.len() != this.page_offsets.len() || x < 0.0 || y < 0.0 || x > paper.width_mm || y > paper.height_mm {
+            return None;
+        }
+        let (was, text, scroll) = ((this.shape_sel, this.draw_sel, this.shape_pick.clone()), (this.shape_text, this.box_text, this.box_kind, this.shape_ed.clone()), this.scroll_mm);
+        this.scroll_mm = this.page_tops[page];
+        let pb = this.page_box();
+        this.click_at_ctrl(pb.left + x * pb.pxmm, pb.top + (this.page_tops[page] + y) * pb.pxmm, false, false);
+        let got = (this.shape_sel, this.draw_sel);
+        this.shape_drag = None;
+        this.draw_drag = None;
+        (this.shape_sel, this.draw_sel, this.shape_pick) = was;
+        (this.shape_text, this.box_text, this.box_kind, this.shape_ed) = text;
+        this.scroll_mm = scroll;
+        (got == (None, None)).then_some(page)
+    });
+    if let Some(page) = missed {
+        let what = if is_new { "new shape" } else { "box of the file" };
+        out.add(format!("press\t{what}\ta press on it does not pick it, page {}", if page == 0 { "1" } else { "2 or later" }), format!("{name} box {i} {kind:?}"));
+    }
     let made = doc(w, cx);
     let xml = |d: &typeset::Document| match kind {
         _ if is_new => String::new(),

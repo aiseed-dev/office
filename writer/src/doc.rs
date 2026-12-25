@@ -1455,6 +1455,14 @@ impl Writer {
         (p, y - self.page_offsets.get(p).copied().unwrap_or(0.0))
     }
 
+    /// The top of the paper of page `k` in the roll (mm): what a place on the page is counted from.
+    /// The pages stand under each other with a gap, at `page_tops`; only a view without separate
+    /// pages has them at the offsets of the layout
+    pub(crate) fn page_top(&self, k: usize) -> f32 {
+        let tops = if self.page_tops.len() == self.page_offsets.len() { &self.page_tops } else { &self.page_offsets };
+        tops.get(k).copied().unwrap_or(k as f32 * self.pg.h_mm)
+    }
+
     /// The left margin of the page a stacked y falls on (mm).
     ///
     /// Stacked pages keep each section's own margin, as print does, so a
@@ -1490,12 +1498,7 @@ impl Writer {
             self.ink_erase(x, y_roll);
             return;
         }
-        let oy = self
-            .ink_cur
-            .as_ref()
-            .and_then(|st| self.page_offsets.get(st.page))
-            .copied()
-            .unwrap_or(0.0);
+        let oy = self.ink_cur.as_ref().map_or(0.0, |st| self.page_top(st.page));
         let Some(st) = self.ink_cur.as_mut() else { return };
         let y = y_roll - oy;
         if let Some((lx, ly)) = st.points.last() {
@@ -3804,7 +3807,7 @@ impl Writer {
             .shapes
             .iter()
             .map(|sp| {
-                let oy = self.page_offsets.get(sp.page).copied().unwrap_or(sp.page as f32 * self.pg.h_mm);
+                let oy = self.page_top(sp.page);
                 para_blocks.get(self.para_at_y(sp.y_mm + oy)).map_or(usize::MAX, |b| b + 1)
             })
             .collect();
@@ -5250,11 +5253,7 @@ impl Writer {
                 .iter()
                 .filter_map(|s| s.bbox().map(|b| b.1))
                 .fold(f32::INFINITY, f32::min);
-            let oy = self
-                .page_offsets
-                .get(*page)
-                .copied()
-                .unwrap_or(*page as f32 * self.pg.h_mm);
+            let oy = self.page_top(*page);
             let pi = self.para_at_y(upper_edge + oy);
             match para_block_idx.get(pi).copied() {
                 Some(bi) if bi < self.doc.blocks.len() => {

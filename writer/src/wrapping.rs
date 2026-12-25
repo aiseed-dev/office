@@ -141,7 +141,7 @@ impl Writer {
         };
         self.lay();
         if let Some(nb) = self.box_of((paper::BoxKind::Anchor, n)).cloned() {
-            let oy = self.page_offsets.get(nb.page).copied().unwrap_or(nb.page as f32 * self.pg.h_mm);
+            let oy = self.page_top(nb.page);
             // (a picture on the first line stands at the paragraph's top: Euro-Office writes 0 there,
             // and the layout's own rounding of the line's top is under half a millimetre)
             let y = rect[1] - (nb.origin_y_mm + oy);

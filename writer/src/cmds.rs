@@ -2239,8 +2239,8 @@ impl Writer {
             Some(r) => r,
             None => {
                 let (x, y, _) = self.caret_xy();
-                let page = self.page_offsets.iter().rposition(|o| y + 0.01 >= *o).unwrap_or(0);
-                let oy = self.page_offsets.get(page).copied().unwrap_or(0.0);
+                let page = self.page_of_roll(y).0;
+                let oy = self.page_top(page);
                 let paper = self.page_papers.get(page).copied().unwrap_or(paper::Paper::from_page(&self.pg));
                 // A line has no height; any other shape is 50 x 30 mm
                 let line = matches!(kind, "line" | "straightConnector1");

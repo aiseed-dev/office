@@ -391,7 +391,7 @@ impl Render for Writer {
             }
             None => (
                 self.page_offsets.len().max(1),
-                self.page_offsets.iter().rposition(|o| self.scroll_mm >= *o - 0.01).unwrap_or(0) + 1,
+                (0..self.page_offsets.len()).rposition(|k| self.scroll_mm >= self.page_top(k) - 0.01).unwrap_or(0) + 1,
             ),
         };
         // A 24 px icon button of the status bar, pressed while `on`
@@ -1442,11 +1442,7 @@ impl Render for Writer {
             }
         }
         for (i, sp) in self.doc.shapes.iter().enumerate() {
-            let oy = self
-                .page_offsets
-                .get(sp.page)
-                .copied()
-                .unwrap_or(sp.page as f32 * self.pg.h_mm);
+            let oy = self.page_top(sp.page);
             // 模型は mm、画面は px。図形の見た目は px で作るので直します
             let mut look = sp.look.clone();
             look.width_px = sp.w_mm * PX_PER_MM;
@@ -1661,11 +1657,7 @@ impl Render for Writer {
             let in_pictures = self.pictures_on() && self.pic_leaves.is_some();
             let made: &[typeset::Stroke] = if in_pictures { &[] } else { &self.doc.ink };
             for st in made.iter().chain(self.ink_cur.iter()) {
-                let oy = self
-                    .page_offsets
-                    .get(st.page)
-                    .copied()
-                    .unwrap_or(st.page as f32 * self.pg.h_mm);
+                let oy = self.page_top(st.page);
                 strokes.push((
                     st.highlighter,
                     st.points.iter().map(|(x, y)| (x * pxmm, (y + oy) * pxmm)).collect(),
@@ -2038,11 +2030,7 @@ impl Writer {
             if has_text != with_text {
                 continue;
             }
-            let oy = self
-                .page_offsets
-                .get(sp.page)
-                .copied()
-                .unwrap_or(sp.page as f32 * self.pg.h_mm);
+            let oy = self.page_top(sp.page);
             let mut look = sp.look.clone();
             look.width_px = sp.w_mm * PX_PER_MM;
             look.height_px = sp.h_mm * PX_PER_MM;

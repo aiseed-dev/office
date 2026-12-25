@@ -66,7 +66,7 @@ impl Writer {
             }
         }
         self.doc.shapes.iter().any(|sp| {
-            let top = sp.y_mm + self.page_offsets.get(sp.page).copied().unwrap_or(sp.page as f32 * self.pg.h_mm);
+            let top = sp.y_mm + self.page_top(sp.page);
             x >= sp.x_mm && x <= sp.x_mm + sp.w_mm && y >= top && y <= top + sp.h_mm
         }) || self.drawing_at(x - self.left_at(y), y).is_some()
     }

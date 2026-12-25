@@ -62,21 +62,13 @@ impl Writer {
             self.shape_text = None;
         }
         let ate = if extend { None } else { self.doc.shapes.iter().enumerate().rev().find(|(_, sp)| {
-            let oy = self
-                .page_offsets
-                .get(sp.page)
-                .copied()
-                .unwrap_or(sp.page as f32 * self.pg.h_mm);
+            let oy = self.page_top(sp.page);
             let (sx, sy) = (sp.x_mm - self.left_at(y_mm), sp.y_mm + oy);
             x_mm >= sx && x_mm <= sx + sp.w_mm && y_mm >= sy && y_mm <= sy + sp.h_mm
         }) };
         match ate {
             Some((i, sp)) => {
-                let oy = self
-                    .page_offsets
-                    .get(sp.page)
-                    .copied()
-                    .unwrap_or(sp.page as f32 * self.pg.h_mm);
+                let oy = self.page_top(sp.page);
                 let (sx, sy) = (sp.x_mm, sp.y_mm + oy);
                 if typing_in == Some(i) && !ctrl && !self.box_text {
                     self.shape_text = typing_in;
@@ -2039,7 +2031,7 @@ impl Writer {
                     return None;
                 }
                 let b = self.box_of((kind, i))?;
-                let oy = self.page_offsets.get(b.page).copied().unwrap_or(b.page as f32 * self.pg.h_mm);
+                let oy = self.page_top(b.page);
                 let f = self
                     .page
                     .float_images
@@ -2585,15 +2577,12 @@ impl Writer {
         let Some((i, (gx, gy), (ox, oy))) = self.shape_drag else { return };
         let (nx, ny) = (ox + (x_mm - gx), oy + (y_mm - gy));
         // 巻物の y から、どのページの中の何 mm かに直します
-        let page = self
-            .page_offsets
-            .iter()
-            .rposition(|o| ny + 0.01 >= *o)
-            .unwrap_or(0);
-        let oy2 = self.page_offsets.get(page).copied().unwrap_or(0.0);
+        let page = self.page_of_roll(ny).0;
+        let oy2 = self.page_top(page);
+        let Some(old_top) = self.doc.shapes.get(i).map(|sp| self.page_top(sp.page)) else { return };
         let Some(sp) = self.doc.shapes.get_mut(i) else { return };
         let mae = (sp.page, sp.x_mm, sp.y_mm);
-        let old_roll_y = sp.y_mm + self.page_offsets.get(sp.page).copied().unwrap_or(0.0);
+        let old_roll_y = sp.y_mm + old_top;
         sp.page = page;
         sp.x_mm = nx.max(0.0);
         sp.y_mm = (ny - oy2).max(0.0);

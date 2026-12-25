@@ -59,7 +59,7 @@ impl Writer {
         if b.kind == paper::BoxKind::Inline {
             return [self.left_at(b.y_mm) + b.x_mm, b.y_mm, b.w_mm, b.h_mm];
         }
-        let oy = self.page_offsets.get(b.page).copied().unwrap_or(b.page as f32 * self.pg.h_mm);
+        let oy = self.page_top(b.page);
         [b.x_mm, b.y_mm + oy, b.w_mm, b.h_mm]
     }
 
@@ -220,7 +220,7 @@ impl Writer {
         }
         let boxes: Vec<&paper::DrawingBox> = self.draw_grp.iter().filter_map(|i| self.box_of((paper::BoxKind::Anchor, *i))).collect();
         let first = *boxes.first()?;
-        let oy = self.page_offsets.get(first.page).copied().unwrap_or(first.page as f32 * self.pg.h_mm);
+        let oy = self.page_top(first.page);
         let rects: Vec<[f32; 4]> = boxes.iter().map(|b| self.drawing_rect(b)).collect();
         let x0 = rects.iter().map(|r| r[0]).fold(f32::MAX, f32::min);
         let y0 = rects.iter().map(|r| r[1]).fold(f32::MAX, f32::min);
@@ -332,7 +332,7 @@ impl Writer {
             self.lay();
             return true;
         };
-        let oy = self.page_offsets.get(b.page).copied().unwrap_or(b.page as f32 * self.pg.h_mm);
+        let oy = self.page_top(b.page);
         let mut e = typeset::DrawingEdit {
             x_mm: Some(rect[0] - b.origin_x_mm),
             y_mm: Some(rect[1] - (b.origin_y_mm + oy)),
@@ -407,7 +407,7 @@ impl Writer {
         let mut edits = Vec::new();
         for (&i, (nx, ny, nw, nh)) in members.iter().zip(goals) {
             let Some(b) = self.box_of((paper::BoxKind::Anchor, i)).cloned() else { continue };
-            let oy = self.page_offsets.get(b.page).copied().unwrap_or(b.page as f32 * self.pg.h_mm);
+            let oy = self.page_top(b.page);
             let mut e = typeset::DrawingEdit {
                 x_mm: Some(nx - b.origin_x_mm),
                 y_mm: Some(ny - (b.origin_y_mm + oy)),
@@ -446,7 +446,7 @@ impl Writer {
     /// would stand with none, on the page it was let go on; every page changes with it
     fn hf_drop(&mut self, d: &DrawDrag, footer: bool, rect: [f32; 4]) -> bool {
         let Some(b) = self.box_of((d.kind, d.index)).cloned() else { return false };
-        let oy = self.page_offsets.get(b.page).copied().unwrap_or(b.page as f32 * self.pg.h_mm);
+        let oy = self.page_top(b.page);
         let mut e = typeset::DrawingEdit {
             x_mm: Some(rect[0] - b.origin_x_mm),
             y_mm: Some(rect[1] - (b.origin_y_mm + oy)),

@@ -520,7 +520,7 @@ impl Writer {
         let text = self.shape_ed.text();
         if !self.box_text {
             let sp = self.doc.shapes.get(i)?;
-            let oy = self.page_offsets.get(sp.page).copied().unwrap_or(sp.page as f32 * self.pg.h_mm);
+            let oy = self.page_top(sp.page);
             let lay = paper::grid::shape_text_layout_with(&sp.look, text, sp.w_mm, sp.h_mm, 1.0, &*self.shape_adv());
             return Some(ShapeTextGeom { rect: [sp.x_mm, sp.y_mm + oy, sp.w_mm, sp.h_mm], lay });
         }
@@ -551,7 +551,7 @@ impl Writer {
         }
         let [x, y, w, _] = self.drawing_rect(self.box_of((self.box_kind, self.shape_text?))?);
         self.yosomono.iter().find(|d| {
-            let top = self.page_offsets.get(d.page).copied().unwrap_or(d.page as f32 * self.pg.h_mm);
+            let top = self.page_top(d.page);
             (d.x_mm - x).abs() < 1.0 && (d.y_mm + top - y).abs() < 1.0 && (d.w_mm - w).abs() < 1.0
         })
     }

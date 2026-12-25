@@ -82,9 +82,7 @@ impl Writer {
             return None;
         }
         let y_mm = self.page_box().mm_y(rel_y);
-        let page = self.page_offsets.iter().rposition(|o| *o <= y_mm).unwrap_or(0);
-        let top = self.page_offsets.get(page).copied().unwrap_or(0.0);
-        let inside = y_mm - top;
+        let (_, inside) = self.page_of_roll(y_mm);
         if inside < 0.0 || inside > self.pg.h_mm {
             return None;
         }
