@@ -260,7 +260,9 @@ impl W<'_> {
         for (k, v) in note.attrs.iter().filter(|(k, _)| !matches!(k.as_str(), "element" | "parent")) {
             match attrs.iter().find(|(e, _)| e == k) {
                 Some((_, nv)) => {
-                    let _ = write!(x, r#" {k}="{}""#, esc(nv));
+                    if !nv.is_empty() {
+                        let _ = write!(x, r#" {k}="{}""#, esc(nv));
+                    }
                     done.push(k);
                 }
                 None => {
@@ -268,7 +270,7 @@ impl W<'_> {
                 }
             }
         }
-        for (k, v) in attrs.iter().filter(|(k, _)| !done.contains(&k.as_str()) && note.attr(k).is_none()) {
+        for (k, v) in attrs.iter().filter(|(k, v)| !done.contains(&k.as_str()) && note.attr(k).is_none() && !v.is_empty()) {
             let _ = write!(x, r#" {k}="{}""#, esc(v));
         }
         x.push('>');
@@ -550,15 +552,9 @@ impl W<'_> {
         // 330 degrees with a flip is stored as 30)
         let rot = if shape.flip_h != shape.flip_v { (360.0 - shape.rot).rem_euclid(360.0) } else { shape.rot };
         let pos = if rot != 0.0 {
-            let (s_, c_) = rot.to_radians().sin_cos();
-            let (hw, hh) = (g.w_mm / 2.0, g.h_mm / 2.0);
-            let (cx, cy) = (g.x_mm + hw, g.y_mm + hh);
-            let (tx, ty) = (cx + (-hw) * c_ - (-hh) * s_, cy + (-hw) * s_ + (-hh) * c_);
             format!(
-                r#" text:anchor-type="paragraph" draw:transform="rotate ({:.6}) translate ({} {})" svg:width="{}" svg:height="{}" draw:z-index="{}""#,
-                -rot.to_radians(),
-                mm(tx),
-                mm(ty),
+                r#" text:anchor-type="paragraph" draw:transform="{}" svg:width="{}" svg:height="{}" draw:z-index="{}""#,
+                anchor::transform_text(rot, g.x_mm, g.y_mm, g.w_mm, g.h_mm),
                 mm(g.w_mm),
                 mm(g.h_mm),
                 g.z
@@ -721,6 +717,21 @@ fn edits(a: &str, note: &Node, element: &str) -> (Vec<(String, String)>, Option<
             attrs.push(("svg:y1".into(), mm(y1)));
             attrs.push(("svg:x2".into(), mm(cur.x_mm + cur.w_mm)));
             attrs.push(("svg:y2".into(), mm(y2)));
+        }
+    } else if shape_now.rot != 0.0 || shape_old.rot != 0.0 {
+        // The place of a turned shape is in its `draw:transform`. (Mirrored once, it is turned the
+        // other way there)
+        let moved = ne(cur.x_mm, old.x_mm) || ne(cur.y_mm, old.y_mm) || ne(cur.w_mm, old.w_mm) || ne(cur.h_mm, old.h_mm);
+        if moved || (shape_now.rot - shape_old.rot).abs() > 0.001 {
+            let mirrored = |k: &str| note.child("draw:enhanced-geometry").and_then(|e| e.attr(k)) == Some("true");
+            let once = mirrored("draw:mirror-horizontal") != mirrored("draw:mirror-vertical");
+            let angle = if once { (360.0 - shape_now.rot).rem_euclid(360.0) } else { shape_now.rot };
+            attrs.push(("draw:transform".into(), anchor::transform_text(angle, cur.x_mm, cur.y_mm, cur.w_mm, cur.h_mm)));
+            // (an empty value takes the attribute away)
+            attrs.push(("svg:x".into(), String::new()));
+            attrs.push(("svg:y".into(), String::new()));
+            attrs.push(("svg:width".into(), mm(cur.w_mm)));
+            attrs.push(("svg:height".into(), mm(cur.h_mm)));
         }
     } else {
         if ne(cur.x_mm, old.x_mm) {

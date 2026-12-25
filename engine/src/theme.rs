@@ -2538,6 +2538,7 @@ impl OdfLayers {
                 para.boxed = b.top && b.bottom && b.left && b.right;
             }
         }
+        let bare = para.runs.iter().all(|r| r.text.is_empty());
         for r in para.runs.iter_mut().chain(para.mark.as_deref_mut()).filter(|r| !r.fmt.itta.whole) {
             let ck = r.fmt.style_id.as_deref().and_then(|c| self.styles.get(c)).map(|(l, _)| l);
             let asian = r.fmt.itta.asian;
@@ -2583,6 +2584,9 @@ impl OdfLayers {
                 } else {
                     ck.and_then(|l| l.font_latin.clone()).or_else(|| lk.font_latin.clone()).or_else(|| dl.font_latin.clone())
                 };
+            }
+            if bare && asian && para.odf_empty_face.is_none() {
+                para.odf_empty_face = lk.font_latin.clone().or_else(|| dl.font_latin.clone()).filter(|f| !f.is_empty());
             }
             // (A face that names no family says no face)
             if r.font.as_deref() == Some("") {

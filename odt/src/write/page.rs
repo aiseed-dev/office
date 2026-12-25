@@ -196,6 +196,25 @@ impl W<'_> {
         }
         let _ = write!(a, r#" style:writing-mode="{}""#, if doc.vertical { "tb-rl" } else { "lr-tb" });
         a.push_str(r#" style:footnote-max-height="0mm""#);
+        if pg.line_pitch_pt > 0.0 {
+            // The East Asian size of the style "Standard", which the space of a character is over
+            let size = doc
+                .style_chain("Standard")
+                .and_then(|(l, _)| l.size_asian_pt.or(l.size_pt))
+                .or_else(|| doc.style_pt(None))
+                .unwrap_or(doc.base_pt());
+            // As LibreOffice writes the grid of a docx: no ruby height, and the characters are
+            // widened, not set in the middle of cells (`snap-to` false)
+            let _ = write!(
+                a,
+                r#" style:layout-grid-mode="{}" style:layout-grid-lines="{}" style:layout-grid-base-height="{}" style:layout-grid-ruby-height="0mm" style:layout-grid-base-width="{}" style:layout-grid-snap-to="{}" style:layout-grid-print="false" style:layout-grid-display="false""#,
+                if pg.char_grid { "both" } else { "line" },
+                (((pg.h_mm - pg.top_mm - pg.bottom_mm) * 72.0 / 25.4 / pg.line_pitch_pt).floor() as i32).max(1),
+                super::pt(pg.line_pitch_pt),
+                super::pt((size + pg.char_space_pt).max(1.0)),
+                !pg.char_grid,
+            );
+        }
         let mut inner = String::new();
         if pg.cols() > 1 {
             let _ = write!(inner, r#"<style:columns fo:column-count="{}" fo:column-gap="{}"/>"#, pg.cols(), mm(typeset::COLUMN_GAP_MM));

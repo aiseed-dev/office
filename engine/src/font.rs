@@ -995,10 +995,14 @@ pub fn okuri_em(name: Option<&str>) -> Option<f32> {
         Some(_) => memo_em("okuri-odf-grid", name, || {
             let name = plain_name(split_hankaku(name?).0);
             let em = face_line_em(name)?;
-            let han = for_document(Some(name)).ok().and_then(|(f, _)| letters_of(&f.name)).is_some_and(|l| l.has('漢'));
-            Some(if han { em * ODF_ASIAN_LINE } else { em })
+            Some(if has_kanji(name) { em * ODF_ASIAN_LINE } else { em })
         }),
     }
+}
+
+/// Whether the face that stands for `name` in a document has kanji
+pub fn has_kanji(name: &str) -> bool {
+    for_document(Some(name)).ok().and_then(|(f, _)| letters_of(&f.name)).is_some_and(|l| l.has('漢'))
 }
 
 /// [`okuri_em`] of a paragraph with nothing in it: LibreOffice leaves the addition of
@@ -1013,11 +1017,26 @@ pub fn empty_okuri_em(name: Option<&str>) -> Option<f32> {
 
 /// How much higher LibreOffice makes a line in an East Asian face when the odt says
 /// `MsWordCompGridMetrics` (every odt it makes from a docx does). MEASURED on the PDFs of
-/// LibreOffice 26.8.3.1 (2026-12-26): Ume Mincho, Ume Gothic and BIZ UDPMincho 1.000 -> 1.267 em,
-/// Noto Sans CJK JP 1.448 -> 1.838 em, Noto Serif CJK JP 1.438 -> 1.824 em. All of it goes above
+/// LibreOffice 26.8.3.1 (2026-12-26): Ume Mincho, Ume Gothic and BIZ UDPMincho 1.000 -> 1.27 em,
+/// Noto Sans CJK JP 1.448 -> 1.838 em, Noto Serif CJK JP 1.437 -> 1.825 em. All of it goes above
 /// the letters. The face decides, not the letters: English in Ume Mincho grows too, a face
 /// without kanji does not
-const ODF_ASIAN_LINE: f32 = 1.267;
+const ODF_ASIAN_LINE: f32 = 1.27;
+
+/// **The height of a line of an odt in a face, in points**, as LibreOffice rounds it: `None` for
+/// other documents and unknown faces. LibreOffice counts in twentieths of a point. MEASURED on
+/// 26.8.3.1 (2026-12-26) with 20 lines each of 7 faces in 17 sizes from 5 to 16pt: the height of
+/// the face to the nearest twentieth (97 of 102 the same with the bound at 0.37, the others one
+/// off), and 0.27 of that, cut to a whole one, for a line in a face with kanji
+/// ([`ODF_ASIAN_LINE`], all 34 the same)
+pub fn odf_line_pt(name: Option<&str>, pt: f32, empty: bool) -> Option<f32> {
+    let rules = ODF_LINES.with(|m| m.get())?;
+    let em = empty_okuri_em(name)?;
+    let plain = (em * pt * 20.0 + 0.63).floor();
+    let grown = rules.grid && !empty && okuri_em(name).is_some_and(|e| e > em);
+    let more = if grown { (plain * (ODF_ASIAN_LINE - 1.0) + 0.001).floor() } else { 0.0 };
+    Some((plain + more) / 20.0)
+}
 
 /// The settings of an odt that change the height of its lines
 #[derive(Clone, Copy)]
@@ -1026,6 +1045,8 @@ struct OdfLines {
     grid: bool,
     /// `IgnoreTabsAndBlanksForLineCalculation`
     skip_blanks: bool,
+    /// The grid is in squared mode ([`crate::Document::odf_grid_squared`])
+    squared: bool,
 }
 
 thread_local! {
@@ -1041,13 +1062,24 @@ pub struct LineRules(Option<OdfLines>);
 /// Asian faces when the file asks for it ([`ODF_ASIAN_LINE`])
 pub fn line_rules(doc: &crate::Document) -> LineRules {
     let on = |name: &str| doc.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == name && v == "true"));
-    let rules = || OdfLines { grid: on("MsWordCompGridMetrics"), skip_blanks: on("IgnoreTabsAndBlanksForLineCalculation") };
+    let rules = || OdfLines { grid: on("MsWordCompGridMetrics"), skip_blanks: on("IgnoreTabsAndBlanksForLineCalculation"), squared: doc.odf_grid_squared };
     LineRules(ODF_LINES.with(|m| m.replace(doc.odf_source.then(rules))))
+}
+
+/// The rules without the addition of [`ODF_ASIAN_LINE`] while the result lives: a line that stands
+/// on the line grid of the page is measured so (MEASURED on LibreOffice 26.8.3.1)
+pub fn plain_line_rules() -> LineRules {
+    LineRules(ODF_LINES.with(|m| m.replace(m.get().map(|r| OdfLines { grid: false, ..r }))))
 }
 
 /// Whether an odt is being laid out on this thread
 pub fn odf_lines() -> bool {
     ODF_LINES.with(|m| m.get()).is_some()
+}
+
+/// Whether the grid of the odt that is laid out is in squared mode
+pub fn odf_grid_squared() -> bool {
+    ODF_LINES.with(|m| m.get()).is_some_and(|r| r.squared)
 }
 
 /// Whether the text gives its line no height: there is none, or the file says that spaces and
@@ -1661,6 +1693,8 @@ enum StandIn {
     Serif,
     Sans,
     Mono,
+    /// The face of the desktop's own screens
+    Ui,
 }
 
 /// Faces LibreOffice (through fontconfig) keeps replacing by the same metric-compatible face
@@ -1676,7 +1710,17 @@ const ODF_METRIC_ALIASES: &[(&str, &[&str])] = &[
     ("couriernew", &["Liberation Mono"]),
     ("palatinolinotype", &["P052"]),
     ("centuryschoolbook", &["C059"]),
+    // (Measured with 26.8.3.1 on 2026-12-26, declared `roman` and `system`)
+    ("century", &["C059"]),
+    ("times", &["Nimbus Roman", "Liberation Serif"]),
+    ("courier", &["Nimbus Mono PS", "Liberation Mono"]),
 ];
+
+/// Faces fontconfig gives the default family `system-ui`, which is Cantarell on a GNOME desktop:
+/// LibreOffice 26.8.3.1 draws Western text in it when the document gives the face the family type
+/// `system` or none. Declared `roman` or `swiss` it is a face like any other (2026-12-26)
+const ODF_UI_ALIASES: &[&str] =
+    &["Meiryo UI", "Yu Gothic UI", "MS UI Gothic", "Segoe UI", "Microsoft YaHei UI", "Microsoft JhengHei UI"];
 
 /// Faces fontconfig (40-nonlatin.conf) gives the default family `serif` when nothing else asks
 /// for a kind. LibreOffice 25.2.3.2 draws one of them in the serif face of the language
@@ -1708,6 +1752,15 @@ fn stand_in_cands(s: Script, k: StandIn) -> Vec<&'static str> {
                 return vec!["DejaVu Sans", "Liberation Sans", "Noto Sans", "Nimbus Sans"];
             }
             default_cands(s).to_vec()
+        }
+        // (The CJK faces of the system are its sans-serif ones)
+        StandIn::Ui if cjk => stand_in_cands(s, StandIn::Sans),
+        StandIn::Ui => {
+            let mut v = Vec::new();
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            v.push("Cantarell");
+            v.extend(stand_in_cands(s, StandIn::Sans));
+            v
         }
         StandIn::Mono => {
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -1766,9 +1819,12 @@ pub fn odf_stand_in(name: &str, generic: &str, pitch: &str, lang: Option<&str>) 
         return aite.iter().find_map(|c| resolve(c));
     }
     let s = script_of(lang.unwrap_or("en-US"));
-    let named_serif = !matches!(generic, "roman" | "swiss" | "modern") && ODF_SERIF_ALIASES.iter().any(|a| norm(a) == key);
-    let kind = if pitch == "fixed" {
+    let stated = matches!(generic, "roman" | "swiss" | "modern");
+    let named_serif = !stated && ODF_SERIF_ALIASES.iter().any(|a| norm(a) == key);
+    let kind = if pitch == "fixed" || (!stated && key == "consolas") {
         StandIn::Mono
+    } else if !stated && ODF_UI_ALIASES.iter().any(|a| norm(a) == key) {
+        StandIn::Ui
     } else if generic == "roman" || named_serif {
         StandIn::Serif
     } else {

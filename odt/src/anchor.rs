@@ -28,6 +28,46 @@ pub struct Place {
     pub dist_mm: [f32; 4],
     pub behind: bool,
     pub z: i32,
+    /// How far the object is turned about its middle, clockwise in degrees (`a:xfrm@rot`). The
+    /// place and the size are those before the turn
+    pub rot: f32,
+}
+
+/// The turn of a `draw:transform` as LibreOffice writes it (`rotate (a) translate (x y)`), the
+/// angle clockwise in degrees, and where the upper left corner of the object goes, in mm
+pub fn turn_of(transform: &str) -> Option<(f32, f32, f32)> {
+    let (mut angle, mut at) = (0.0, (0.0, 0.0));
+    let mut turned = false;
+    for step in transform.split(')').map(str::trim).filter(|s| !s.is_empty()) {
+        let (name, args) = step.split_once('(')?;
+        let args: Vec<&str> = args.split([' ', ',']).filter(|a| !a.is_empty()).collect();
+        match (name.trim(), args.as_slice()) {
+            // (the angle runs counter-clockwise, in radians)
+            ("rotate", [a]) if !turned => {
+                angle = -a.parse::<f32>().ok()?.to_degrees();
+                turned = true;
+            }
+            ("translate", [x]) => at.0 += len_mm(x)?,
+            ("translate", [x, y]) => {
+                at.0 += len_mm(x)?;
+                at.1 += len_mm(y)?;
+            }
+            _ => return None,
+        }
+    }
+    Some((angle.rem_euclid(360.0), at.0, at.1))
+}
+
+/// The upper left corner of a box of `w` by `h` seen from its middle, after a clockwise turn
+pub fn turned_corner(angle: f32, w: f32, h: f32) -> (f32, f32) {
+    let (s, c) = angle.to_radians().sin_cos();
+    (-w / 2.0 * c + h / 2.0 * s, -w / 2.0 * s - h / 2.0 * c)
+}
+
+/// The `draw:transform` of a box that stands at `x`, `y` before a clockwise turn about its middle
+pub fn transform_text(angle: f32, x: f32, y: f32, w: f32, h: f32) -> String {
+    let (dx, dy) = turned_corner(angle, w, h);
+    format!("rotate ({:.6}) translate ({:.4}mm {:.4}mm)", -angle.to_radians(), x + w / 2.0 + dx, y + h / 2.0 + dy)
 }
 
 impl Place {
@@ -37,11 +77,22 @@ impl Place {
         let anchor_type = n.attr("text:anchor-type").unwrap_or("paragraph").to_string();
         let page = anchor_type == "page";
         let get = |k: &str| g.get(k).cloned().unwrap_or_default();
+        let (w_mm, h_mm) = (mm("svg:width"), mm("svg:height"));
+        let (mut x_mm, mut y_mm, mut rot) = (mm("svg:x"), mm("svg:y"), 0.0);
+        if let Some((angle, tx, ty)) = n.attr("draw:transform").and_then(turn_of) {
+            let (dx, dy) = turned_corner(angle, w_mm, h_mm);
+            x_mm += tx - dx - w_mm / 2.0;
+            y_mm += ty - dy - h_mm / 2.0;
+            // A shape that is mirrored once is turned the other way in LibreOffice's model
+            let mirrored = |k: &str| n.child("draw:enhanced-geometry").and_then(|e| e.attr(k)) == Some("true");
+            rot = if mirrored("draw:mirror-horizontal") != mirrored("draw:mirror-vertical") { (360.0 - angle).rem_euclid(360.0) } else { angle };
+        }
         Place {
-            x_mm: mm("svg:x"),
-            y_mm: mm("svg:y"),
-            w_mm: mm("svg:width"),
-            h_mm: mm("svg:height"),
+            x_mm,
+            y_mm,
+            w_mm,
+            h_mm,
+            rot,
             hpos: get("style:horizontal-pos"),
             hrel: if get("style:horizontal-rel").is_empty() && page { "page".into() } else { get("style:horizontal-rel") },
             vpos: get("style:vertical-pos"),
@@ -97,6 +148,11 @@ impl Place {
             _ => "paragraph",
         }
     }
+}
+
+/// `a:xfrm@rot`, in 60,000ths of a degree
+fn rot_attr(degrees: f32) -> String {
+    if degrees.abs() < 0.001 { String::new() } else { format!(r#" rot="{}""#, (degrees * 60_000.0).round() as i64) }
 }
 
 fn emu(mm: f32) -> i64 {
@@ -166,10 +222,11 @@ pub fn picture(p: &Place, rid: &str) -> String {
             r#"<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">"#,
             r#"<pic:nvPicPr><pic:cNvPr id="1" name="picture"/><pic:cNvPicPr/></pic:nvPicPr>"#,
             r#"<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>"#,
-            r#"<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
+            r#"<pic:spPr><a:xfrm{rot}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
             r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>"#
         ),
         rid = rid,
+        rot = rot_attr(p.rot),
         cx = emu(p.w_mm),
         cy = emu(p.h_mm),
     )
@@ -194,6 +251,8 @@ pub struct Look {
     pub inset: [f32; 4],
     /// `t`, `ctr` or `b`
     pub anchor: &'static str,
+    /// The form (`a:prstGeom` with its adjust values, or `a:custGeom`); `prst` alone when None
+    pub form: Option<String>,
     /// Mirrored along the line's direction (a line from the bottom left)
     pub flip_v: bool,
 }
@@ -384,15 +443,19 @@ pub fn shape(p: &Place, l: &Look) -> String {
         concat!(
             r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">"#,
             r#"<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">"#,
-            r#"<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm{flip}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
-            r#"<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>{fill}{line}</wps:spPr>{txbx}"#,
+            r#"<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm{rot}{flip}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
+            r#"{form}{fill}{line}</wps:spPr>{txbx}"#,
             r#"<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="{l}" tIns="{t}" rIns="{r}" bIns="{b}" "#,
             r#"anchor="{anchor}" anchorCtr="0"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic>"#
         ),
+        rot = rot_attr(p.rot),
         flip = if l.flip_v { r#" flipV="1""# } else { "" },
         cx = emu(p.w_mm),
         cy = emu(p.h_mm),
-        prst = if l.prst.is_empty() { "rect" } else { &l.prst },
+        form = match &l.form {
+            Some(f) => f.clone(),
+            None => format!(r#"<a:prstGeom prst="{}"><a:avLst/></a:prstGeom>"#, if l.prst.is_empty() { "rect" } else { &l.prst }),
+        },
         fill = fill,
         line = line,
         txbx = txbx,

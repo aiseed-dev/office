@@ -667,6 +667,10 @@ impl W<'_> {
         for (_, x) in &self.gradients {
             s.push_str(x);
         }
+        // The mode of the line grid (LibreOffice takes a file that says nothing for squared mode)
+        if !doc.odf_grid_squared {
+            s.push_str(r#"<style:default-page-layout><style:page-layout-properties style:layout-grid-standard-mode="true"/></style:default-page-layout>"#);
+        }
         s.push_str("</office:styles><office:automatic-styles>");
         for x in &self.styles.xml {
             s.push_str(x);
@@ -1159,7 +1163,7 @@ const COMPAT: &[(&str, &str)] = &[
 /// on, ...). Made by having LibreOffice 25.2.3.2 (Linux) convert two Word templates
 /// (`6418b60a`, `4329e40b`) and taking `ooo:configuration-settings` of the `settings.xml`, less
 /// the items of the printer, the view, the embedding and the revision ids, which differ per file
-/// (`DoNotJustifyLinesWithManualBreak` is the one that follows the docx's own compatibility
+/// (`DoNotJustifyLinesWithManualBreak` follows the docx's own compatibility
 /// setting; the value here is that of a docx that does not set it). The lines and pages come out
 /// differently with the options of a new document: the empty line after a table, the space
 /// above a paragraph at the top of a page, and the height of a line with only a mark
@@ -1244,6 +1248,10 @@ const DOCX_COMPAT: &[(&str, &str, &str)] = &[
 /// the lists of LibreOffice for Japanese
 fn settings_xml(doc: &Document) -> String {
     let mut s = format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings {NS}><office:settings>"#);
+    let said = |name: &str, v: &'static str| match name {
+        "DoNotJustifyLinesWithManualBreak" if !doc.kinsoku_rules.spread_at_break => "true",
+        _ => v,
+    };
     s.push_str(r#"<config:config-item-set config:name="ooo:configuration-settings">"#);
     match &doc.odf_compat {
         // The file's own options, no more and no fewer: one that is missing means the old
@@ -1256,11 +1264,13 @@ fn settings_xml(doc: &Document) -> String {
         // A model that came from a docx gets the options LibreOffice gives a docx it opens
         None if !doc.odf_source && (doc.sect_raw.is_some() || !doc.styles.is_empty()) => {
             for (name, ty, v) in DOCX_COMPAT {
+                let v = said(name, v);
                 let _ = write!(s, r#"<config:config-item config:name="{name}" config:type="{ty}">{v}</config:config-item>"#);
             }
         }
         None => {
             for (name, v) in COMPAT {
+                let v = said(name, v);
                 let _ = write!(s, r#"<config:config-item config:name="{name}" config:type="boolean">{v}</config:config-item>"#);
             }
             s.push_str(r#"<config:config-item config:name="PrinterIndependentLayout" config:type="string">high-resolution</config:config-item>"#);

@@ -911,6 +911,7 @@ fn plain(p: &mut Paragraph, lists: &mut Vec<u32>, notes: &[Footnote]) {
     p.after_itta = false;
     p.line_itta = false;
     p.line_drawn_pt = None;
+    p.odf_empty_face = None;
     let mut inside: Vec<Footnote> = Vec::new();
     let mut runs: Vec<Run> = Vec::new();
     for mut r in std::mem::take(&mut p.runs) {

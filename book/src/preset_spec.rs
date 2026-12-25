@@ -39,6 +39,11 @@ pub fn spec_has(kind: &str) -> bool {
     find(kind).is_some()
 }
 
+/// The names of the adjust values of a preset, in the order of its definition
+pub fn spec_adj(kind: &str) -> Vec<&'static str> {
+    find(kind).map(|s| s.adj.iter().map(|a| a.0).collect()).unwrap_or_default()
+}
+
 /// 定義データにある名前の一覧(定義順)。一覧画面と確認の絵が使う
 pub fn spec_names() -> Vec<&'static str> {
     SHAPES.iter().map(|s| s.name).collect()

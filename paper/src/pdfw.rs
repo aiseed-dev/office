@@ -440,7 +440,10 @@ pub fn write_pages_fonts<W: std::io::Write>(
         for (c, g) in used {
             new_gid.insert(*c, remap.remap(*g));
         }
-        subsets.push(subsetter::subset(fonts[fi], 0, &remap).map_err(|e| e.to_string())?);
+        // (With no coordinates a variable face is taken at its default weight. `subset` refuses one
+        // with CFF2 outlines, such as Cantarell, the face of the GNOME desktop: a document that
+        // names it could not be printed at all until 2026-12-26)
+        subsets.push(subsetter::subset_with_variations(fonts[fi], 0, &[], &remap).map_err(|e| e.to_string())?);
         new_gid_all.push(new_gid);
     }
 
@@ -1580,6 +1583,17 @@ mod tests {
         );
         // 200KB を超えたら、何かを丸ごと埋めています
         assert!(out.len() < 200_000, "{} バイトある", out.len());
+    }
+
+    /// A variable face is embedded at its default weight. Cantarell, the face of the GNOME desktop,
+    /// has CFF2 outlines: a document that names it could not be printed at all
+    #[test]
+    fn a_variable_face_is_embedded() {
+        let Some(f) = typeset::font::resolve("Cantarell") else { return };
+        let data = typeset::font::load(f).expect("the font file");
+        let page = vec![vec![Piece { x_mm: 20.0, y_mm: 250.0, size_pt: 10.5, text: "Hamburg".into(), ..Default::default() }]];
+        let out = write(&page, 210.0, 297.0, &data).expect("a PDF");
+        assert!(out.starts_with(b"%PDF"));
     }
 
     /// A stretch of a body paragraph is found where the layout set it, and

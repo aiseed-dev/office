@@ -20,6 +20,7 @@ mod changes;
 mod cond;
 mod datefmt;
 pub mod foldertext;
+mod geometry;
 mod layers;
 mod pool;
 pub mod replace;
@@ -351,6 +352,8 @@ fn parse_traced(content: &str, styles: &str, meta: &str, settings: &str, media: 
     }
     c.tabs_relative = tabs_relative_to_indent(&settings);
     c.doc.odf_compat = layout_settings(&settings);
+    c.doc.kinsoku_rules.spread_at_break = !c.doc.odf_compat.as_ref()
+        .is_some_and(|s| s.iter().any(|(n, _, v)| n == "DoNotJustifyLinesWithManualBreak" && v == "true"));
     // LibreOffice adds the space after a paragraph to the space before the next one unless
     // `AddParaTableSpacing` is false (a file that came from a docx says false): the larger of the
     // two then wins. Measured with LibreOffice 25.2.3.2: 2.86pt after and 2.86pt before leave
@@ -370,6 +373,8 @@ fn parse_traced(content: &str, styles: &str, meta: &str, settings: &str, media: 
         .into_iter()
         .map(|((family, asian), (generic, pitch))| typeset::FontDecl { family, asian, generic, pitch })
         .collect();
+    c.doc.box_reader = ooxml::text_box_reader();
+    c.doc.sync_text_boxes();
     (c.doc, c.rep, c.trace.unwrap_or_default())
 }
 
@@ -913,6 +918,7 @@ impl Conv {
             }
         }
         if p.runs.is_empty() {
+            p.odf_empty_face = if asian { self.face(&look, false) } else { None };
             p.runs.push(mark);
         } else if mark_says && word_mark && !(list.is_some() && marker.is_none() && level_formats) {
             // The mark of a paragraph with text gives the height of its last line. A list item
@@ -1075,6 +1081,8 @@ impl Conv {
             Some("simple") => p.flags.overflow_punct = Some(false),
             _ => {}
         }
+        // Whether the lines stand on the page's line grid (yes when left out)
+        p.no_grid = pp.get("style:snap-to-layout-grid").map(|v| v == "false");
         // `style:text-autospace`: "none" turns off the space between East Asian
         // text and Western letters and digits. "ideograph-alpha", which LibreOffice
         // writes into its default style, is what the layout does anyway
@@ -1580,17 +1588,19 @@ impl Conv {
                         .unwrap_or("")
                         .into(),
                 };
-                // A shape drawn by a path of its own (`ooxml-non-primitive`, a ring, an
-                // arc) is not drawn yet: a rectangle in its place filled a whole page
-                // black. Its text is shown
+                let geometry = n.child("draw:enhanced-geometry");
                 // Text art (Fontwork) is shown as plain text, not warped
-                let fontwork = n.child("draw:enhanced-geometry").and_then(|e| e.attr("draw:text-path")) == Some("true");
-                let drawn = !look.prst.is_empty();
-                if !drawn && fontwork {
+                let fontwork = geometry.and_then(|e| e.attr("draw:text-path")) == Some("true");
+                // The other forms: a preset by its name, or the path of the file worked out
+                let form = if look.prst.is_empty() && !fontwork { geometry.and_then(|e| geometry::form(e, place.w_mm, place.h_mm)) } else { None };
+                // (A form that cannot be worked out is not drawn: a rectangle in its place filled a
+                // whole page black. Its text is shown)
+                let drawn = !look.prst.is_empty() || form.is_some();
+                if !drawn {
                     look.prst = "rect".into();
-                } else if !drawn {
-                    look.prst = "rect".into();
-                    self.rep.note("a shape of a free geometry is not drawn yet");
+                    if !fontwork {
+                        self.rep.note("a shape of a free geometry is not drawn yet");
+                    }
                 }
                 if n.name == "draw:line" {
                     let v = |k: &str| n.attr(k).and_then(len_mm).unwrap_or(0.0);
@@ -1601,8 +1611,21 @@ impl Conv {
                     place.h_mm = (y2 - y1).abs();
                     look.flip_v = (x2 - x1) * (y2 - y1) < 0.0;
                 }
-                if drawn {
+                if drawn || !fontwork {
                     self.look_of(&g, &mut look, false);
+                }
+                if !drawn {
+                    (look.fill, look.grad, look.line) = (None, None, None);
+                }
+                if let Some(f) = form {
+                    if f.no_fill {
+                        (look.fill, look.grad) = (None, None);
+                    }
+                    if f.no_line {
+                        look.line = None;
+                    }
+                    look.prst = f.prst;
+                    look.form = Some(f.xml);
                 }
                 let mut text = Vec::new();
                 self.blocks_in_shape(n, &mut text);
@@ -2494,6 +2517,27 @@ impl Conv {
                 self.rep.note("a page in columns of different widths is shown in one column");
             }
         }
+        // The line grid ("Text grid" of the page style): the lines are a multiple of the base
+        // height and the ruby height apart. "both" also sets the characters on a grid
+        let mode = l.props.get("style:layout-grid-mode").map(String::as_str);
+        if matches!(mode, Some("line" | "both")) {
+            let high = mm("style:layout-grid-base-height").unwrap_or(0.0) + mm("style:layout-grid-ruby-height").unwrap_or(0.0);
+            pg.line_pitch_pt = high * 72.0 / 25.4;
+            pg.char_grid = mode == Some("both");
+            self.doc.odf_grid_squared = !self.st.grid_standard;
+            // A cell is as wide as its base width, in squared mode as it is high, and the
+            // characters get what it is over the East Asian size of the style "Standard"
+            // (MEASURED on LibreOffice 26.8.3.1, 2026-12-26)
+            let wide = if self.doc.odf_grid_squared {
+                Some(high)
+            } else {
+                mm("style:layout-grid-base-width")
+            };
+            if let Some(w) = wide.filter(|_| pg.char_grid) {
+                let size = self.style_run("Standard", None, true).size_pt.unwrap_or(self.doc.base_pt());
+                pg.char_space_pt = w * 72.0 / 25.4 - size;
+            }
+        }
         let (mt, mb, ml, mr) = (mm("fo:margin-top"), mm("fo:margin-bottom"), mm("fo:margin-left"), mm("fo:margin-right"));
         // The format of the page numbers of this page style (`style:num-format`)
         pg.page_fmt = match l.props.get("style:num-format").map(String::as_str) {
@@ -3096,14 +3140,9 @@ impl Collector {
 
 /// The DrawingML preset geometry of an ODF enhanced-geometry type
 fn shape_prst(t: &str) -> Option<&'static str> {
-    // LibreOffice names a shape it made from a DrawingML preset `ooxml-<preset>`
+    // `ooxml-<preset>` is read by [`geometry::form`] with its adjust values
     if let Some(prst) = t.strip_prefix("ooxml-") {
-        return [
-            "rect", "ellipse", "roundRect", "diamond", "triangle", "rtTriangle", "parallelogram", "trapezoid", "hexagon", "octagon", "pentagon",
-            "star4", "star5", "heart", "cloud", "can", "cube", "rightArrow", "leftArrow", "upArrow", "downArrow", "chevron",
-        ]
-        .into_iter()
-        .find(|k| *k == prst);
+        return ["rect", "ellipse"].into_iter().find(|k| *k == prst);
     }
     Some(match t {
         "rectangle" => "rect",

@@ -1033,3 +1033,12 @@ fn an_unstyled_paragraph_of_a_cell_takes_the_text_of_the_cell_style() {
     assert_eq!(named.runs[0].size_pt, None);
     assert!(!named.runs[0].fmt.bold);
 }
+
+#[test]
+fn a_face_given_by_its_family_stands_over_the_face_of_the_style() {
+    let auto = r#"<style:style style:name="T1" style:family="text"><style:text-properties fo:font-family="'BIZ UDGothic'" style:font-family-generic="swiss" style:font-family-asian="'BIZ UDMincho'"/></style:style>"#;
+    let d = doc(r#"<text:p>a<text:span text:style-name="T1">b</text:span><text:span text:style-name="T1">漢</text:span></text:p>"#, auto);
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!() };
+    let faces: Vec<_> = p.runs.iter().map(|r| (r.text.as_str(), r.font.as_deref().unwrap_or_default())).collect();
+    assert_eq!(faces, [("a", ""), ("b", "BIZ UDGothic"), ("漢", "BIZ UDMincho")]);
+}

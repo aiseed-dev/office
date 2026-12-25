@@ -82,6 +82,7 @@ impl Conv {
             Some("simple") => l.flags.overflow_punct = Some(false),
             _ => {}
         }
+        l.no_grid = pp.get("style:snap-to-layout-grid").map(|v| v == "false");
         match pp.get("style:text-autospace").map(String::as_str) {
             Some("none") => (l.auto_space_de, l.auto_space_dn) = (Some(false), Some(false)),
             Some(_) => (l.auto_space_de, l.auto_space_dn) = (Some(true), Some(true)),
@@ -194,6 +195,9 @@ impl Conv {
         }
         if !own("style:punctuation-wrap") {
             p.flags.overflow_punct = None;
+        }
+        if !own("style:snap-to-layout-grid") {
+            p.no_grid = None;
         }
         if !own("style:text-autospace") {
             p.auto_space_de = None;

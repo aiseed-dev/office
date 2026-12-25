@@ -1379,6 +1379,10 @@ pub struct Paragraph {
     /// paragraph with no text keeps its mark in its one empty run instead. Only the size and
     /// the face are held; `None` for a paragraph whose mark is not told
     pub mark: Option<Box<Run>>,
+    /// The Western face of a paragraph of an odt that has no text and whose mark is held in the
+    /// East Asian one. LibreOffice does not format such a paragraph when nothing in it asks for
+    /// it, and gives it the height of the Western face (`odf_unformatted` in the layout)
+    pub odf_empty_face: Option<String>,
     /// **1 行だけを頁の境に残さない**(docx の `w:widowControl`、
     /// ECMA-376 17.3.1.44)。Word の既定は入で、`<w:widowControl w:val="0"/>`
     /// と書いたときだけ切れます。`None` は「言っていない」で、入と同じです
@@ -3802,6 +3806,10 @@ pub struct KinsokuRules {
     /// The distance of the default tab stops (`w:defaultTabStop`, ECMA-376 17.15.1.25) in twips,
     /// when the document states one. Breaking a line needs it as it needs the rules above
     pub tab_twips: Option<i32>,
+    /// A line that ends with a line break in a justified paragraph is spread over the width as well.
+    /// Word does so unless the document says `w:doNotExpandShiftReturn` (ECMA-376 17.15.3.5), which
+    /// Japanese documents do; an odt says `DoNotJustifyLinesWithManualBreak`
+    pub spread_at_break: bool,
 }
 
 impl KinsokuRules {
@@ -3827,6 +3835,7 @@ impl KinsokuRules {
             hanging: Some("、。，．".to_string()),
             uax14: true,
             tab_twips: None,
+            spread_at_break: true,
         }
     }
 
@@ -4090,6 +4099,10 @@ pub struct Document {
     /// were; one that the file does not have stays missing (LibreOffice then takes the old
     /// default of that option)
     pub odf_compat: Option<Vec<(String, String, String)>>,
+    /// The line grid of an odt is in LibreOffice's squared mode: `style:layout-grid-standard-mode`
+    /// of the default page layout is not "true". Paragraphs and tables then start on the grid, and
+    /// a character cell is as wide as the grid is high. An odt made from a docx is in standard mode
+    pub odf_grid_squared: bool,
     /// **The document was read from an odt.** What the layout and the writer decide by the
     /// format it came from: contextual spacing follows LibreOffice's rule (the space below a
     /// paragraph that has the property is cut when the next one has the same named style; the

@@ -2412,7 +2412,7 @@ fn a_turned_and_a_flipped_page_shape_keep_their_turn_and_flip() {
     // Clockwise 30 degrees is -0.5236 rad in ODF; the corner of the box goes to
     // (100 - 20 cos30 + 10 sin30, 100 - 20 sin30 - 10 cos30) = (87.68, 81.34)
     assert!(t.starts_with("rotate (-0.523599) translate (87.67"), "{t}");
-    assert!(t.contains("81.33"), "{t}");
+    assert!(t.contains("81.3397"), "{t}");
     // A mirrored shape turns the other way in LibreOffice's model: 30 degrees with a flip is
     // stored as 330
     let mut look = look_of("rightArrow");
@@ -2885,4 +2885,72 @@ fn an_unnumbered_heading_and_the_colour_of_its_lines_come_back() {
     assert_eq!((b[0].outline_num, b[1].outline_num), (true, false));
     assert_eq!(a[1].border, b[1].border);
     assert!(format!("{:?}", a[1].border).contains("Rgb([136, 136, 136])"), "{:?}", a[1].border);
+}
+
+/// The line grid and the character grid of a page: read, and written so that LibreOffice takes
+/// them the same way (the mode of the grid is only read from the default page layout)
+#[test]
+fn the_grids_of_the_page_come_back() {
+    let page = |mode: &str| {
+        format!(
+            r##"<office:document-styles><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt" style:font-size-asian="12pt"/></style:default-style><style:style style:name="Standard" style:family="paragraph"><style:text-properties fo:font-size="10.5pt" style:font-size-asian="10.5pt"/></style:style>{mode}</office:styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="210mm" fo:page-height="297mm" fo:margin-top="20mm" fo:margin-bottom="20mm" fo:margin-left="20mm" fo:margin-right="20mm" style:layout-grid-mode="both" style:layout-grid-base-height="18pt" style:layout-grid-ruby-height="0pt" style:layout-grid-base-width="12pt" style:layout-grid-snap-to="false"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>"##
+        )
+    };
+    let content = r##"<office:document-content><office:automatic-styles><style:style style:name="P1" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties style:snap-to-layout-grid="false"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="Standard">漢字</text:p><text:p text:style-name="P1">漢字</text:p></office:text></office:body></office:document-content>"##;
+    let standard = r##"<style:default-page-layout><style:page-layout-properties style:layout-grid-standard-mode="true"/></style:default-page-layout>"##;
+    for (mode, squared, space) in [(standard, false, 1.5), ("", true, 7.5)] {
+        let d = super::parse(content, &page(mode), "").0;
+        let near = |a: f32, b: f32| (a - b).abs() < 0.03;
+        let check = |d: &Document, what: &str| {
+            let p = d.page.expect("a page");
+            assert_eq!(d.odf_grid_squared, squared, "{what}");
+            assert!(near(p.line_pitch_pt, 18.0) && p.char_grid, "{what}: {} {}", p.line_pitch_pt, p.char_grid);
+            assert!(near(p.char_space_pt, space), "{what}: {} for {space}", p.char_space_pt);
+            let snaps: Vec<bool> = d.blocks.iter().map(|b| matches!(b, typeset::Block::Para(p) if p.no_grid != Some(true))).collect();
+            assert_eq!(snaps, [true, false], "{what}");
+        };
+        check(&d, "read");
+        let (back, bytes) = again(&d);
+        check(&back, "written and read");
+        assert_eq!(part(&bytes, "styles.xml").contains("layout-grid-standard-mode=\"true\""), !squared);
+    }
+}
+
+#[test]
+fn a_turned_shape_is_read_where_it_stands_and_can_be_moved() {
+    let mut look = look_of("wedgeRectCallout");
+    look.rot = 30.0;
+    let mut d = Document::plain("x");
+    let sp = typeset::DocShape { page: 0, x_mm: 80.0, y_mm: 90.0, w_mm: 40.0, h_mm: 20.0, look, z: 0, boxed: None };
+    if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
+        p.anchors.push(ooxml::shape_anchor_run(&sp, 9000));
+    }
+    let place = |d: &Document| -> (f32, f32, String) {
+        let typeset::Block::Para(p) = &d.blocks[0] else { panic!() };
+        let a = &p.anchors[0];
+        let of = |tag: &str| {
+            let i = a.find(tag).unwrap();
+            let v = a[i..].split_once("<wp:posOffset>").unwrap().1.split_once('<').unwrap().0;
+            v.parse::<f32>().unwrap() / 36000.0
+        };
+        let sp = &a[a.find("<wps:spPr>").unwrap()..];
+        (of("<wp:positionH"), of("<wp:positionV"), sp[..sp.find("</a:xfrm>").unwrap()].to_string())
+    };
+    let (mut back, _) = again(&d);
+    let (x, y, turn) = place(&back);
+    assert!((x - 80.0).abs() < 0.01 && (y - 90.0).abs() < 0.01, "{x} {y}");
+    assert!(turn.contains(r#"<a:xfrm rot="1800"#), "{turn}");
+    // Moved by 10 mm: the turn stays and the place is said by `draw:transform` alone
+    let typeset::Block::Para(p) = &mut back.blocks[0] else { panic!() };
+    let a = p.anchors[0].clone();
+    let i = a.find("<wp:posOffset>").unwrap() + "<wp:posOffset>".len();
+    let e = i + a[i..].find('<').unwrap();
+    p.anchors[0] = format!("{}{}{}", &a[..i], 90 * 36000, &a[e..]);
+    let (moved, bytes) = again(&back);
+    let c = part(&bytes, "content.xml");
+    assert!(attr_of_elem(&c, "draw:custom-shape", "draw:transform").starts_with("rotate (-0.5235"), "{c}");
+    assert!(!c.contains("svg:x="), "{c}");
+    let (x, y, turn) = place(&moved);
+    assert!((x - 90.0).abs() < 0.01 && (y - 90.0).abs() < 0.01, "{x} {y}");
+    assert!(turn.contains(r#"<a:xfrm rot="1800"#), "{turn}");
 }

@@ -356,6 +356,9 @@ pub(super) fn with_model(settings: &str, doc: &Document) -> String {
     if doc.balance_sbcs && !st.contains("<w:balanceSingleByteDoubleByteWidth") {
         put_compat(&mut st, "balanceSingleByteDoubleByteWidth");
     }
+    if !doc.kinsoku_rules.spread_at_break && !st.contains("<w:doNotExpandShiftReturn") {
+        put_compat(&mut st, "doNotExpandShiftReturn");
+    }
     if doc.wrap_trail_spaces && !st.contains("<w:wrapTrailSpaces") {
         put_compat(&mut st, "wrapTrailSpaces");
     }

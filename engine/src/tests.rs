@@ -2565,7 +2565,7 @@ mod table_layout_tests {
             }],
             ..Default::default()
         };
-        let mut d = Document { odf_pkg: None, list_defs: Default::default(), keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, note_ids_taken: Vec::new(), template: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), size_pt: None, endnote_fmt: Default::default(), font: None, page: None, sect_raw: None, footnotes: Vec::new(), header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), shapes: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(), blocks: vec![], text_boxes: Default::default(), box_reader: Default::default() };
+        let mut d = Document { odf_grid_squared: false, odf_pkg: None, list_defs: Default::default(), keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, note_ids_taken: Vec::new(), template: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), size_pt: None, endnote_fmt: Default::default(), font: None, page: None, sect_raw: None, footnotes: Vec::new(), header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), shapes: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(), blocks: vec![], text_boxes: Default::default(), box_reader: Default::default() };
         d.blocks.push(Block::Table(Table {
             col_mm: vec![],
             rows: vec![vec![cell(&"あ".repeat(30)), cell("短い")]],
@@ -2605,7 +2605,7 @@ mod merge_layout_tests {
     fn sheet_of(rows: Vec<Vec<Cellbox>>) -> Sheet {
         let data = test_font();
         let m = Metrics::new(&data).unwrap();
-        let d = Document { odf_pkg: None, list_defs: Default::default(), keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, shapes: Vec::new(), note_ids_taken: Vec::new(), template: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), size_pt: None, endnote_fmt: Default::default(),
+        let d = Document { odf_grid_squared: false, odf_pkg: None, list_defs: Default::default(), keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, shapes: Vec::new(), note_ids_taken: Vec::new(), template: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), size_pt: None, endnote_fmt: Default::default(),
             font: None, page: None, sect_raw: None, footnotes: Vec::new(), header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(),
             blocks: vec![Block::Table(Table { col_mm: vec![], rows,
         ..Default::default()
@@ -2714,7 +2714,7 @@ mod gridcol_tests {
     fn rules_of(col_mm: Vec<f32>) -> Vec<crate::doc::Rule> {
         let data = test_font();
         let m = Metrics::new(&data).unwrap();
-        let d = Document { odf_pkg: None, list_defs: Default::default(), keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, shapes: Vec::new(), note_ids_taken: Vec::new(), template: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), size_pt: None, endnote_fmt: Default::default(),
+        let d = Document { odf_grid_squared: false, odf_pkg: None, list_defs: Default::default(), keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, shapes: Vec::new(), note_ids_taken: Vec::new(), template: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), size_pt: None, endnote_fmt: Default::default(),
             font: None,
             page: None,
             sect_raw: None, footnotes: Vec::new(), header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(),
@@ -8210,14 +8210,18 @@ mod floating_picture_copy_tests {
 #[cfg(test)]
 mod odf_line_tests {
     use crate::font::{self, empty_okuri_em, line_rules, no_line_height, okuri_em};
-    use crate::Document;
+    use crate::layout::lh_of;
+    use crate::{layout, Align, Block, Document, Frame, Metrics, PageSetup, Paragraph, Run};
+
+    const MM: f32 = 25.4 / 72.0;
+    const FRAME: Frame = Frame { measure_mm: 150.0, line_height_mm: 6.0, y0_mm: 20.0 };
 
     fn odt(settings: &[&str]) -> Document {
         let on = |n: &&str| (n.to_string(), "boolean".to_string(), "true".to_string());
         Document { odf_source: true, odf_compat: Some(settings.iter().map(on).collect()), ..Default::default() }
     }
 
-    /// `MsWordCompGridMetrics` makes the lines of East Asian faces 1.267 times as high; an empty
+    /// `MsWordCompGridMetrics` makes the lines of East Asian faces 1.27 times as high; an empty
     /// paragraph and a face without kanji keep their height, and so does every other document
     #[test]
     fn the_grid_setting_makes_japanese_lines_higher() {
@@ -8226,7 +8230,7 @@ mod odf_line_tests {
         let plain = { let _r = line_rules(&odt(&[])); okuri_em(name).unwrap() };
         {
             let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
-            assert!((okuri_em(name).unwrap() - plain * 1.267).abs() < 1e-4);
+            assert!((okuri_em(name).unwrap() - plain * 1.27).abs() < 1e-4);
             assert!((empty_okuri_em(name).unwrap() - plain).abs() < 1e-4);
             let latin = font::list().iter().find(|f| f.regular && f.latin && !f.han && font::letters_of(&f.name).is_some_and(|l| !l.has('漢')));
             if let Some(f) = latin {
@@ -8237,6 +8241,151 @@ mod odf_line_tests {
             assert!(!font::odf_lines());
         }
         assert!(!font::odf_lines());
+    }
+
+    /// LibreOffice counts in twentieths of a point: the height of the face goes to the nearest one
+    /// and the 0.27 that is added to it to the one below
+    #[test]
+    fn a_line_is_a_whole_number_of_twentieths_high() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let name = Some(ja.name.as_str());
+        assert_eq!(font::odf_line_pt(name, 10.0, false), None, "a docx has no such rule");
+        let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
+        let em = empty_okuri_em(name).unwrap();
+        for pt in [5.0, 7.5, 9.0, 10.5, 12.0, 16.0] {
+            let plain = font::odf_line_pt(name, pt, true).unwrap() * 20.0;
+            assert!((plain - plain.round()).abs() < 1e-3 && (plain - em * pt * 20.0).abs() < 0.64, "{pt}pt: {plain}");
+            let line = font::odf_line_pt(name, pt, false).unwrap() * 20.0;
+            assert!((line - (plain + (plain * 0.27 + 0.001).floor())).abs() < 1e-2, "{pt}pt: {line} over {plain}");
+        }
+    }
+
+    fn para(text: &str, face: &str, pt: f32) -> Paragraph {
+        Paragraph { runs: vec![Run { text: text.into(), size_pt: Some(pt), font: Some(face.into()), fmt: Default::default() }], ..Default::default() }
+    }
+
+    /// The line grid of an odt (`style:layout-grid-mode`): the height of the face without the
+    /// addition, up to the grid, times a spacing over 100%
+    #[test]
+    fn lines_of_an_odt_go_up_to_the_grid() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
+        let lh = |p: &Paragraph, pitch: f32| lh_of(p, &FRAME, 10.5, None, pitch) / MM;
+        let natural = font::odf_line_pt(Some(&ja.name), 10.5, true).unwrap();
+        let mut p = para("漢字", &ja.name, 10.5);
+        // The addition of 0.27 does not push a line over the grid
+        assert!((lh(&p, natural + 0.5) - (natural + 0.5)).abs() < 0.02);
+        assert!((lh(&p, natural - 0.5) - 2.0 * (natural - 0.5)).abs() < 0.02);
+        p.line_spacing = 1.5;
+        assert!((lh(&p, 18.0) - 27.0).abs() < 0.02, "150%");
+        p.line_spacing = 0.8;
+        assert!((lh(&p, 18.0) - 18.0).abs() < 0.02, "80% changes nothing");
+        p.line_spacing = 0.0;
+        for (at, exact, want) in [(20.0, true, 20.0), (39.0, false, 39.0), (12.0, false, 18.0), (0.0, false, natural)] {
+            p.line_pt = Some((at, exact));
+            assert!((lh(&p, 18.0) - want).abs() < 0.02, "{at} {exact}: {}", lh(&p, 18.0));
+        }
+        p.line_pt = None;
+        p.no_grid = Some(true);
+        assert_eq!(lh(&p, 18.0), lh(&p, 0.0));
+        // An empty paragraph is one step high, whatever its face; justified it is formatted
+        let mut e = para("", &ja.name, 40.0);
+        assert!((lh(&e, 18.0) - 18.0).abs() < 0.02);
+        e.align = Align::Justify;
+        assert!(lh(&e, 18.0) > 18.0 * 1.9);
+    }
+
+    /// An empty paragraph that LibreOffice does not format is as high as the Western face
+    #[test]
+    fn an_empty_paragraph_has_the_height_of_the_western_face() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let Some(latin) = font::list().iter().find(|f| f.regular && f.latin && !f.han) else { return };
+        let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
+        let high = |name: &str| font::odf_line_pt(Some(name), 10.0, true).unwrap();
+        let mut p = para("", &ja.name, 10.0);
+        p.odf_empty_face = Some(latin.name.clone());
+        let lh = |p: &Paragraph| lh_of(p, &FRAME, 10.5, None, 0.0) / MM;
+        assert!((lh(&p) - high(&latin.name)).abs() < 0.02);
+        p.align = Align::Justify;
+        assert!((lh(&p) - high(&ja.name)).abs() < 0.02);
+    }
+
+    fn baselines(paras: Vec<Paragraph>, squared: bool) -> Vec<f32> {
+        let data = font::load(font::for_text(None, "漢字".chars()).expect("a Japanese font").0).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        let mut d = odt(&["MsWordCompGridMetrics"]);
+        d.odf_grid_squared = squared;
+        d.page = Some(PageSetup { line_pitch_pt: 18.0, ..Default::default() });
+        d.blocks = paras.into_iter().map(Block::Para).collect();
+        layout(&d, &m, &FRAME).lines.iter().map(|l| l.y_mm / MM).collect()
+    }
+
+    /// The last line of a paragraph on the grid keeps only the part over 100% of its own height;
+    /// in squared mode the next paragraph starts on the grid again
+    #[test]
+    fn paragraphs_start_on_the_grid_in_squared_mode_only() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let natural = { let _r = line_rules(&odt(&[])); font::odf_line_pt(Some(&ja.name), 10.5, true).unwrap() };
+        let one = || para("漢", &ja.name, 10.5);
+        let mut half = one();
+        half.line_spacing = 1.5;
+        let mut after = one();
+        after.space_before_pt = 5.0;
+        let y = baselines(vec![one(), half.clone(), one(), after.clone(), one()], false);
+        let want = [18.0, 18.0 + 0.5 * natural, 23.0, 18.0];
+        for (k, w) in want.iter().enumerate() {
+            assert!((y[k + 1] - y[k] - w).abs() < 0.05, "line {k}: {} for {w}", y[k + 1] - y[k]);
+        }
+        let y = baselines(vec![one(), half, one(), after, one()], true);
+        for (k, w) in [18.0, 36.0, 36.0, 18.0].iter().enumerate() {
+            assert!((y[k + 1] - y[k] - w).abs() < 0.05, "squared, line {k}: {} for {w}", y[k + 1] - y[k]);
+        }
+    }
+
+    /// A break at the end of a paragraph is followed by an empty line as high as the mark, and each
+    /// line is as high as the faces in it
+    #[test]
+    fn a_break_at_the_end_leaves_an_empty_line() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let one = || para("漢", &ja.name, 10.0);
+        let mut p = para("漢\n", &ja.name, 20.0);
+        p.mark = Some(Box::new(Run { text: String::new(), ..one().runs[0].clone() }));
+        p.line_pt = None;
+        let mut mixed = para("漢\n", &ja.name, 20.0);
+        mixed.runs.push(one().runs[0].clone());
+        let y = |d: &[Paragraph]| {
+            let data = font::load(ja).expect("the font file");
+            let m = Metrics::new(&data).expect("metrics");
+            let mut doc = odt(&["MsWordCompGridMetrics"]);
+            doc.blocks = d.iter().cloned().map(Block::Para).collect();
+            layout(&doc, &m, &FRAME)
+        };
+        let high = { let _r = line_rules(&odt(&["MsWordCompGridMetrics"])); |pt: f32| font::odf_line_pt(Some(&ja.name), pt, false) };
+        let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
+        let mark = font::odf_line_pt(Some(&ja.name), 10.0, true).unwrap();
+        let big = high(20.0).unwrap();
+        for (d, small) in [(vec![p, one()], mark), (vec![mixed, one()], high(10.0).unwrap())] {
+            let s = y(&d);
+            assert_eq!(s.lines.len(), 3);
+            assert!(((s.lines[2].y_mm - s.lines[0].y_mm) / MM - big - small).abs() < 0.05, "{} for {}", (s.lines[2].y_mm - s.lines[0].y_mm) / MM, big + small);
+            assert_eq!(s.lines[1].byte0, "漢\n".len(), "the caret after the break stands in the new line");
+        }
+    }
+
+    /// A line that ends with a break in a justified paragraph is spread only when the document says so
+    #[test]
+    fn a_line_that_ends_with_a_break_is_spread_by_the_setting() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let data = font::load(ja).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        let mut p = para("漢字\n漢", &ja.name, 10.0);
+        p.align = Align::Justify;
+        for (spread, want) in [(false, 10.0 * MM), (true, FRAME.measure_mm - 10.0 * MM)] {
+            let mut d = Document { blocks: vec![Block::Para(p.clone())], ..Default::default() };
+            d.kinsoku_rules.spread_at_break = spread;
+            let s = layout(&d, &m, &FRAME);
+            assert!((s.lines[0].cells[1].x_mm - want).abs() < 0.1, "{} for {want}", s.lines[0].cells[1].x_mm);
+        }
     }
 
     /// Spaces and tabs give a line no height when the file says so

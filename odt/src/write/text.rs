@@ -142,6 +142,7 @@ fn para_reset(key: &str) -> Option<(&'static str, &'static str)> {
         "style:line-break" => ("style:line-break", "strict"),
         "style:punctuation-wrap" => ("style:punctuation-wrap", "hanging"),
         "style:text-autospace" => ("style:text-autospace", "ideograph-alpha"),
+        "style:snap-to-layout-grid" => ("style:snap-to-layout-grid", "true"),
         "fo:word-wrap" => ("fo:word-wrap", "normal"),
         "style:writing-mode" => ("style:writing-mode", "page"),
         "fo:break-before" => ("fo:break-before", "auto"),
@@ -162,7 +163,7 @@ fn para_reset(key: &str) -> Option<(&'static str, &'static str)> {
 fn para_reset_frozen(key: &str) -> Option<(&'static str, &'static str)> {
     match key {
         "fo:text-align" | "fo:margin-left" | "fo:margin-right" | "fo:text-indent" | "fo:margin-top" | "fo:margin-bottom" | "fo:line-height"
-        | "style:line-height-at-least" | "style:line-break" | "style:punctuation-wrap" | "style:text-autospace" => None,
+        | "style:line-height-at-least" | "style:line-break" | "style:punctuation-wrap" | "style:text-autospace" | "style:snap-to-layout-grid" => None,
         _ => para_reset(key),
     }
 }
@@ -382,6 +383,11 @@ impl W<'_> {
         match p.flags.overflow_punct {
             Some(true) => put("style:punctuation-wrap", "hanging".into()),
             Some(false) => put("style:punctuation-wrap", "simple".into()),
+            None => {}
+        }
+        match p.no_grid {
+            Some(true) => put("style:snap-to-layout-grid", "false".into()),
+            Some(false) => put("style:snap-to-layout-grid", "true".into()),
             None => {}
         }
         if p.auto_space_de == Some(false) && p.auto_space_dn == Some(false) {

@@ -3969,13 +3969,11 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             }
             subs
         };
-        // 回転と反転(折れ線もの以外)。紙は y が上向きなので、
-        // いったん画面向きのずれに直してから時計回りに回す
+        // The turn and the flips, as on the screen (`SheetShape::to_svg`): sparklines and ink have
+        // none, a free form has. The paper's y runs up, so the offsets are taken downwards first
+        // and turned clockwise
         let rot = sp.rot.rem_euclid(360.0);
-        let poly = matches!(
-            sp.kind.as_str(),
-            "spark" | "spark-col" | "spark-wl" | "ink" | "marker" | "path"
-        );
+        let poly = matches!(sp.kind.as_str(), "spark" | "spark-col" | "spark-wl" | "ink" | "marker");
         // **A linear gradient runs across the shape's box** at its angle,
         // clockwise from left to right (ECMA-376 20.1.8.41). The two ends
         // sit where the box's corners fall on that line, so the first and

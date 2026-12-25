@@ -104,6 +104,7 @@ fn para_edit(n: &mut Node, was: &StyleParaLook, now: &StyleParaLook) {
     for (a, b, key, yes, no) in [
         (was.flags.kinsoku, now.flags.kinsoku, "style:line-break", "strict", "normal"),
         (was.flags.overflow_punct, now.flags.overflow_punct, "style:punctuation-wrap", "hanging", "simple"),
+        (was.no_grid, now.no_grid, "style:snap-to-layout-grid", "false", "true"),
     ] {
         if a != b {
             drop_keys(n, &[key]);

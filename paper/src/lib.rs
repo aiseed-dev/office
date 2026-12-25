@@ -4662,6 +4662,8 @@ fn odf_stand_ins(d: &mut typeset::Document) {
             let asian = r.fmt.itta.asian;
             swap(&mut r.font, &r.text.clone(), lang.as_ref(), asian);
         }
+        // (The language is not told apart here: the mark's is the East Asian one)
+        swap(&mut p.odf_empty_face, "", None, false);
         if let Some(m) = p.mark.as_mut() {
             let lang = m.fmt.lang.clone();
             let asian = m.fmt.itta.asian;
@@ -4699,6 +4701,10 @@ fn odf_stand_ins(d: &mut typeset::Document) {
     }
     for f in d.footnotes.iter_mut() {
         f.paragraphs.iter_mut().for_each(&mut para);
+    }
+    // (The text of the shapes and frames that are drawn as shapes)
+    for b in d.text_boxes.values_mut() {
+        blocks(std::sync::Arc::make_mut(b), &mut para);
     }
 }
 
@@ -7064,6 +7070,7 @@ pub fn foreign_shapes_pg(
                 let at_least_zero = part.contains("w:line=\"0\" w:lineRule=\"atLeast\"");
                 if f.look.text_fmt.line_pt.is_none()
                     && page.line_pitch_pt > 0.0
+                    && !doc.odf_source
                     && !at_least_zero
                     && !part.contains("<w:snapToGrid w:val=\"0\"")
                     && !part.contains("<w:snapToGrid w:val=\"false\"")

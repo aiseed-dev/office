@@ -107,6 +107,9 @@ pub struct Styles {
     /// `style:font-name` → the family type and the pitch the declaration gives
     pub face_kinds: BTreeMap<String, (String, String)>,
     pub layouts: BTreeMap<String, PageLayout>,
+    /// `style:layout-grid-standard-mode` of the default page layout: the only place LibreOffice
+    /// takes it from
+    pub grid_standard: bool,
     pub masters: Vec<MasterPage>,
     /// `number:date-style` and `number:time-style` by name
     pub data: BTreeMap<String, Node>,
@@ -156,6 +159,9 @@ impl Styles {
                         let mut s = read_style(n);
                         s.auto = part == "office:automatic-styles";
                         s.builtin = builtin;
+                        if let Some(t) = s.groups.get_mut("text") {
+                            self.name_faces(t);
+                        }
                         if !s.auto && !builtin {
                             let key = (s.family.clone(), s.name.clone());
                             if !self.nodes.contains_key(&key) {
@@ -180,7 +186,10 @@ impl Styles {
                         }
                     }
                     "style:default-style" => {
-                        let s = read_style(n);
+                        let mut s = read_style(n);
+                        if let Some(t) = s.groups.get_mut("text") {
+                            self.name_faces(t);
+                        }
                         self.defaults.insert(s.family.clone(), s);
                     }
                     "text:list-style" => {
@@ -199,6 +208,10 @@ impl Styles {
                         if let Some(name) = n.attr("style:name") {
                             self.data.insert(name.to_string(), n.clone());
                         }
+                    }
+                    "style:default-page-layout" => {
+                        let props = n.child("style:page-layout-properties");
+                        self.grid_standard = props.and_then(|p| p.attr("style:layout-grid-standard-mode")) == Some("true");
                     }
                     "style:page-layout" => {
                         if let Some(name) = n.attr("style:name") {
@@ -419,6 +432,25 @@ impl Styles {
     /// The first style up the chain, itself included, for which `f` finds a value
     pub fn find<T>(&self, family: &str, name: &str, f: impl Fn(&Style) -> Option<T>) -> Option<T> {
         self.chain(family, name).into_iter().rev().find_map(f)
+    }
+
+    /// A face given by its family (`fo:font-family`) instead of by a declaration (`style:font-name`)
+    /// gets the name of a declaration, so that it stands over a face that a farther style names.
+    /// LibreOffice writes the family where the text of a paragraph has a face of its own that is
+    /// not declared (146 of 255 files measured, 2026-12-26)
+    fn name_faces(&mut self, t: &mut Props) {
+        for (name, family, generic, pitch) in [
+            ("style:font-name", "fo:font-family", "style:font-family-generic", "style:font-pitch"),
+            ("style:font-name-asian", "style:font-family-asian", "style:font-family-generic-asian", "style:font-pitch-asian"),
+        ] {
+            let Some(fam) = t.get(family).map(|f| unquote(f)).filter(|f| !f.is_empty() && !t.contains_key(name)) else { continue };
+            // (a declaration of that name may stand for another family)
+            let key = if self.faces.get(&fam).is_none_or(|f| *f == fam) { fam.clone() } else { format!("{fam}\u{1}") };
+            let of = |k: &str| t.get(k).cloned().unwrap_or_default();
+            self.face_kinds.entry(key.clone()).or_insert_with(|| (of(generic), of(pitch)));
+            self.faces.entry(key.clone()).or_insert(fam);
+            t.insert(name.to_string(), key);
+        }
     }
 
     pub fn font_family(&self, face: &str) -> String {
