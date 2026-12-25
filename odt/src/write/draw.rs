@@ -94,7 +94,7 @@ impl W<'_> {
             "fr",
             Some("Graphics"),
             "",
-            &format!(r#"<style:graphic-properties style:vertical-pos="{pos}" style:vertical-rel="{rel}"/>"#),
+            &format!(r#"<style:graphic-properties style:vertical-pos="{pos}" style:vertical-rel="{rel}"{}/>"#, clip_attr(img.fill, &img.bytes)),
         );
         self.next_frame += 1;
         let mut x = format!(
@@ -255,7 +255,10 @@ impl W<'_> {
             fill: String::new(),
         };
         let mut leaves = Vec::new();
-        group_leaves(&a[to..], &group_xf(gp, &up), &mut leaves);
+        // (the drawing goes on after the group with a copy for older programs, whose shapes and
+        // pictures are not the group's)
+        let end = ooxml::group::tag_end(a, a.find("<wpg:wgp")?, "wpg:wgp").unwrap_or(a.len()).max(to);
+        group_leaves(&a[to..end], &group_xf(gp, &up), &mut leaves);
         let mut kids = String::new();
         let mut parts = parts.iter();
         for k in &leaves {
@@ -274,17 +277,30 @@ impl W<'_> {
                 k.xml
             );
             let mut q = Paragraph::default();
-            if k.pic {
+            let filled = !k.pic && ooxml::shape_has_picture_fill(&k.xml);
+            // (the pictures in the text of a shape are among the parts, and stay in the text)
+            if in_line && !k.pic && !filled {
+                let inner = k.xml.matches("<pic:pic>").count() + k.xml.matches("<pic:pic ").count();
+                if let Some(last) = inner.checked_sub(1) {
+                    parts.nth(last);
+                }
+            }
+            if k.pic || filled {
                 let rid = attr_of(&k.xml, "<a:blip", "r:embed");
                 let of_rid = || p.images.iter().find(|i| i.shape.as_deref().and_then(|s| attr_of(s, "<a:blip", "r:embed")) == rid && !i.bytes.is_empty()).map(|i| i.bytes.clone());
-                let Some(bytes) = (if in_line { parts.next().cloned() } else { of_rid() }) else {
-                    self.note("図形・枠・画像(odt に書けない種類。保存で失われる)");
-                    continue;
-                };
-                q.images.push(InlineImage {
-                    bytes, shape: Some(x.clone()), w_mm: 0.0, h_mm: 0.0, tex: None, src: None, off: usize::MAX, fill: None,
-                    parts: Vec::new(), valign: Default::default(),
-                });
+                match if in_line { parts.next().cloned() } else { of_rid() } {
+                    Some(bytes) => q.images.push(InlineImage {
+                        bytes, shape: Some(x.clone()), w_mm: 0.0, h_mm: 0.0, tex: None, src: None, off: usize::MAX, fill: None,
+                        parts: Vec::new(), valign: Default::default(),
+                    }),
+                    None => {
+                        self.note("図形・枠・画像(odt に書けない種類。保存で失われる)");
+                        // (a shape without its picture still has its line and its text)
+                        if k.pic {
+                            continue;
+                        }
+                    }
+                }
             }
             match self.anchor_xml(&x, &q, Stand::Group) {
                 Some(x) => kids.push_str(&x),
@@ -411,7 +427,13 @@ impl W<'_> {
         // round is the group's. What a named style gave it is not written, or LibreOffice makes
         // the text go round the shape (the page of c48edb3f got a second page)
         let in_group = note.child("group").is_some();
-        let (attrs, gp) = edits(a, note, element);
+        let (attrs, mut gp) = edits(a, note, element);
+        for (_, v) in gp.iter_mut().flat_map(|g| g.attrs.iter_mut()) {
+            if let Some(d) = v.strip_prefix(NEW_DASH) {
+                let xml = crate::dash::definition(d);
+                *v = self.drawing_def("OwDash", xml.clone(), xml);
+            }
+        }
         let style = self.graphic_style_for(gp.as_ref(), in_group, note.attr("parent"));
         self.next_frame += 1;
         let mut x = format!("<{element} draw:style-name=\"{style}\"");
@@ -564,7 +586,7 @@ impl W<'_> {
         let turned = shape.rot != 0.0 || shape.flip_h || shape.flip_v;
         // (A frame has a colour for its background and no gradient)
         // (in a group it is a shape too: a group of Writer holds no frames with text)
-        let is_box = stand != Stand::Group && a.contains("<wps:txbx>") && shape.prst == "rect" && shape.custom.is_none() && !turned && shape.grad.is_none();
+        let is_box = stand != Stand::Group && a.contains("<wps:txbx>") && shape.prst == "rect" && shape.custom.is_none() && !turned && shape.grad.is_none() && !ooxml::shape_has_picture_fill(&outside);
         if bytes.is_none() {
             if is_box {
                 if let Some(c) = &shape.fill {
@@ -580,7 +602,25 @@ impl W<'_> {
                     None => gp.push_str(r#" fo:border="none""#),
                 }
             } else {
+                // A picture that fills the shape, stretched to its box
+                let photo = if ooxml::shape_has_picture_fill(&outside) {
+                    // (a drawing of a docx is known by its own xml, without the run around it; one in
+                    // the line has its picture as the one part of the drawing)
+                    p.images.iter().filter(|i| i.shape.as_deref().is_some_and(|s| !s.is_empty() && a.contains(s))).find_map(|i| match &i.parts[..] {
+                        _ if !i.bytes.is_empty() => Some(i.bytes.clone()),
+                        [one] => Some(one.0.clone()),
+                        _ => None,
+                    })
+                } else {
+                    None
+                };
                 match (&shape.grad, &shape.fill) {
+                    _ if photo.is_some() => {
+                        let path = self.picture(&photo.unwrap_or_default());
+                        let xml = format!(r#"<draw:fill-image draw:name="OwPicture" xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#);
+                        let name = self.drawing_def("OwPicture", xml.clone(), xml);
+                        let _ = write!(gp, r#" draw:fill="bitmap" draw:fill-image-name="{name}" style:repeat="stretch""#);
+                    }
                     (Some(g), _) => {
                         let (name, opacity) = self.gradient(g);
                         let _ = write!(gp, r#" draw:fill="gradient" draw:fill-gradient-name="{name}""#);
@@ -598,7 +638,14 @@ impl W<'_> {
                 }
                 match &shape.line {
                     Some((c, w)) => {
-                        let _ = write!(gp, r##" draw:stroke="solid" svg:stroke-color="#{c}" svg:stroke-width="{}""##, pt(*w));
+                        match &shape.dash {
+                            Some(d) => {
+                                let xml = crate::dash::definition(d);
+                                let _ = write!(gp, r#" draw:stroke="dash" draw:stroke-dash="{}""#, self.drawing_def("OwDash", xml.clone(), xml));
+                            }
+                            None => gp.push_str(r#" draw:stroke="solid""#),
+                        }
+                        let _ = write!(gp, r##" svg:stroke-color="#{c}" svg:stroke-width="{}""##, pt(*w));
                         if let Some(a) = shape.line_alpha {
                             let _ = write!(gp, r#" svg:stroke-opacity="{}%""#, (a as f32 / 1000.0).round());
                         }
@@ -629,6 +676,15 @@ impl W<'_> {
                 }
             );
         }
+        // The cut of a picture and its turn
+        let turn = if bytes.is_some() { a.find("<pic:spPr").map(|i| ooxml::group::xfrm_turn(&a[i..])).unwrap_or_default() } else { Default::default() };
+        if let Some(b) = &bytes {
+            gp.push_str(&clip_attr(ooxml::shown_of(&outside), b));
+            // (LibreOffice mirrors left to right only; top to bottom is that and half a turn)
+            if turn.flip_h != turn.flip_v {
+                gp.push_str(r#" style:mirror="horizontal""#);
+            }
+        }
         let style = self.auto_style("graphic", "gr", Some("Graphics"), "", &format!("<style:graphic-properties{gp}/>"));
         // (the shapes of a group have no anchor of their own; a shape in the line has no place)
         let (anchored, z) = match stand {
@@ -640,6 +696,13 @@ impl W<'_> {
         let pos = format!(r#"{anchored}{at} svg:width="{}" svg:height="{}"{z}"#, mm(g.w_mm), mm(g.h_mm));
         if let Some(b) = bytes {
             let path = self.picture(&b);
+            let deg = (turn.deg + if turn.flip_v { 180.0 } else { 0.0 }).rem_euclid(360.0);
+            let pos = if deg != 0.0 && stand != Stand::Line {
+                let to = anchor::transform_text(deg, g.x_mm, g.y_mm, g.w_mm, g.h_mm);
+                format!(r#"{anchored} draw:transform="{to}" svg:width="{}" svg:height="{}"{z}"#, mm(g.w_mm), mm(g.h_mm))
+            } else {
+                pos
+            };
             return Some(format!(
                 r#"<draw:frame draw:style-name="{style}" draw:name="{name}"{pos}><draw:image xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
             ));
@@ -746,6 +809,14 @@ impl W<'_> {
             r#"<draw:custom-shape draw:style-name="{style}" draw:name="{name}"{pos}>{body}<draw:enhanced-geometry {geometry}{mirror}/></draw:custom-shape>"#
         ))
     }
+}
+
+/// The `fo:clip` of a picture whose whole lies over its box with these offsets
+/// ([`ooxml::shown_of`]): the lengths are measured on the picture's own size
+fn clip_attr(shown: Option<[f32; 4]>, bytes: &[u8]) -> String {
+    let (Some([l, t, r, b]), Some((w, h))) = (shown, book::form::picture_mm(bytes)) else { return String::new() };
+    let (x, y) = (-w / (1.0 - l - r), -h / (1.0 - t - b));
+    format!(r#" fo:clip="rect({}, {}, {}, {})""#, mm(t * y), mm(r * x), mm(b * y), mm(l * x))
 }
 
 /// The path of a free form, as the commands of `draw:enhanced-path` (ODF 1.3, 19.164) say it
@@ -943,7 +1014,9 @@ fn edits(a: &str, note: &Node, element: &str) -> (Vec<(String, String)>, Option<
             }
             drop_colour_child(&mut gp, "fill-complex-color");
         }
+        let same_dash = shape_now.dash == shape_old.dash;
         let same_line = match (&shape_now.line, &shape_old.line) {
+            _ if !same_dash => false,
             (Some(x), Some(y)) => x.0 == y.0 && !ne(x.1, y.1),
             (None, None) => true,
             _ => false,
@@ -951,7 +1024,16 @@ fn edits(a: &str, note: &Node, element: &str) -> (Vec<(String, String)>, Option<
         if !same_line {
             match &shape_now.line {
                 Some((c, w)) => {
-                    set(&mut gp, "draw:stroke", Some("solid".into()));
+                    // (a dash that was edited is named by its preset here; the caller puts its
+                    // definition in)
+                    match &shape_now.dash {
+                        Some(_) if same_dash => {}
+                        Some(d) => {
+                            set(&mut gp, "draw:stroke", Some("dash".into()));
+                            set(&mut gp, "draw:stroke-dash", Some(format!("{NEW_DASH}{d}")));
+                        }
+                        None => set(&mut gp, "draw:stroke", Some("solid".into())),
+                    }
                     set(&mut gp, "svg:stroke-color", Some(format!("#{c}")));
                     set(&mut gp, "svg:stroke-width", Some(pt(*w)));
                 }
@@ -1135,6 +1217,9 @@ impl Anchor {
     }
 }
 
+/// Stands before the preset of a dash in the graphic style that [`edits`] returns
+const NEW_DASH: &str = "\u{0}dash:";
+
 /// The geometry, fill and line of a `wps:wsp`
 struct Shape {
     prst: String,
@@ -1148,6 +1233,8 @@ struct Shape {
     flip_h: bool,
     fill: Option<String>,
     line: Option<(String, f32)>,
+    /// The preset dash of the line, when it is not solid
+    dash: Option<String>,
     inset: [f32; 4],
     anchor: String,
     flip_v: bool,
@@ -1168,6 +1255,7 @@ impl Shape {
         self.fill = l.fill.as_ref().filter(|_| self.grad.is_none()).map(hex);
         self.fill_alpha = part(l.alpha);
         self.line = l.line.as_ref().map(|c| (hex(c), l.line_w));
+        self.dash = l.dash.clone();
         self.line_alpha = part(l.line_alpha.unwrap_or(l.alpha));
     }
 
@@ -1220,6 +1308,7 @@ impl Shape {
             }
             at += i + 5;
         }
+        let dash = ln_at(sp).and_then(|i| attr_of(&sp[i..], "<a:prstDash", "val")).filter(|d| d != "solid");
         Shape {
             prst,
             adj,
@@ -1228,6 +1317,7 @@ impl Shape {
             flip_h: attr_of(sp, "<a:xfrm", "flipH").as_deref() == Some("1"),
             fill,
             line,
+            dash,
             inset: [ins("lIns"), ins("tIns"), ins("rIns"), ins("bIns")],
             anchor: attr_of(a, "<wps:bodyPr", "anchor").unwrap_or_else(|| "t".into()),
             flip_v: attr_of(sp, "<a:xfrm", "flipV").as_deref() == Some("1"),

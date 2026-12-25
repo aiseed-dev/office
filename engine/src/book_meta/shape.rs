@@ -73,6 +73,7 @@ pub const FIELDS: &[(&str, &str)] = &[
 pub const NOT_CARRIED: &[(&str, &str)] = &[
     ("text_locked", "set by the xlsx reader for a text with a field or a line break in a paragraph; the adoc table writes the text only"),
     ("kept", "display copy of a kept object"),
+    ("photo", "the picture that fills a shape of a docx or an odt, put in when the page is drawn: the file keeps it with the drawing"),
     ("read_chart", "a shape drawn for a chart read from an xlsx: a save writes the chart part of the file (carried, with its values brought up to date), not these shapes; copy and Undo clone it"),
 ];
 

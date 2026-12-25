@@ -2197,7 +2197,8 @@ fn a_picture_in_a_group_in_a_group_stands_where_the_groups_put_it() {
     assert!(got.len() == 2 && got.iter().flatten().zip(want.iter().flatten()).all(|(a, b)| (a - b).abs() < 1e-5), "{got:?}");
 }
 
-/// The pictures (`pic:pic`) of an inline group, each with its box as
+/// The pictures (`pic:pic`, and the ones that fill a shape, ECMA-376
+/// 20.1.8.14) of an inline group, in the order of the file, each with its box as
 /// fractions of the group's box: a child's `a:off` / `a:ext` are in the
 /// group's `a:chOff` / `a:chExt` coordinates (ECMA-376 20.1.7.6), and a group
 /// nested inside has its own
@@ -2220,7 +2221,7 @@ fn inline_group_pictures(
     let mut out = Vec::new();
     let mut at = 0usize;
     loop {
-        let next = ["<wpg:grpSpPr", "</wpg:grpSp>", "<pic:pic"].into_iter().filter_map(|t| raw[at..].find(t).map(|i| (at + i, t))).min_by_key(|n| n.0);
+        let next = ["<wpg:grpSpPr", "</wpg:grpSp>", "<pic:pic", "<wps:wsp"].into_iter().filter_map(|t| raw[at..].find(t).map(|i| (at + i, t))).min_by_key(|n| n.0);
         let Some((s, tag)) = next else { break };
         at = s + tag.len();
         if tag == "</wpg:grpSp>" {
@@ -2254,15 +2255,20 @@ fn inline_group_pictures(
             continue;
         }
         let Some(((ax, bx), (ay, by))) = groups.last().copied() else { return out };
-        let Some(e) = raw[s..].find("</pic:pic>").map(|i| s + i) else { break };
+        let close = if tag == "<wps:wsp" { "</wps:wsp>" } else { "</pic:pic>" };
+        let Some(e) = raw[s..].find(close).map(|i| s + i) else { break };
         let ko = &raw[s..e];
+        // (the pictures in the text of a shape come out as pictures of the group)
+        if tag == "<wps:wsp" && !shape_has_picture_fill(ko) {
+            continue;
+        }
         at = e;
         let bytes = ko
             .find("r:embed=\"")
             .map(|i| i + 9)
             .and_then(|i| ko[i..].find('"').map(|x| &ko[i..i + x]))
             .and_then(|rid| media.get(rid).cloned());
-        let sp = ko.find("<pic:spPr").map_or(ko, |i| &ko[i..]);
+        let sp = ko.find("<pic:spPr").or_else(|| ko.find("<wps:spPr")).map_or(ko, |i| &ko[i..]);
         let (Some(bytes), Some(x), Some(y), Some(w), Some(h)) = (
             bytes,
             num(sp, "<a:off", "x"),
@@ -2423,6 +2429,25 @@ pub(super) fn image_of_in(
             valign: effect_valign(raw),
         });
     }
+    // A shape in the line that a picture fills is a drawn shape too, with the picture over its box
+    if raw.contains("<wp:inline") && raw.contains("<wps:wsp") && !raw.contains("<pic:pic") && shape_has_picture_fill(raw) {
+        if let Some(bytes) = grab("r:embed=\"").and_then(|r| media.get(&r).cloned()) {
+            let cx: f32 = grab("cx=\"")?.parse().ok()?;
+            let cy: f32 = grab("cy=\"")?.parse().ok()?;
+            return Some(typeset::InlineImage {
+                bytes: std::sync::Arc::new(Vec::new()),
+                w_mm: cx / 36000.0,
+                h_mm: cy / 36000.0,
+                tex: None,
+                src: None,
+                off: 0,
+                shape: Some(raw.to_string()),
+                fill: None,
+                parts: vec![(bytes, [0.0, 0.0, 1.0, 1.0])],
+                valign: effect_valign(raw),
+            });
+        }
+    }
     let rid = grab("r:embed=\"").or_else(|| if vml { grab("<v:imagedata r:id=\"") } else { None });
     let bytes = match rid.and_then(|r| media.get(&r).cloned()) {
         Some(b) => b,
@@ -2477,7 +2502,7 @@ pub(super) fn image_of_in(
         .filter(|d| d.starts_with(TEX_SIRUSI))
         .map(|d| unesc(&d[TEX_SIRUSI.len()..]));
     Some(typeset::InlineImage { bytes, w_mm: cx / 36000.0, h_mm: cy / 36000.0, tex, src: None,
-        off: 0, shape: None, fill: fill_rect_of(raw), parts: Vec::new(), valign: effect_valign(raw) })
+        off: 0, shape: None, fill: shown_of(raw), parts: Vec::new(), valign: effect_valign(raw) })
 }
 
 /// The fill rectangle of a stretched picture (`a:stretch/a:fillRect`, ECMA-376
@@ -2494,6 +2519,21 @@ pub fn fill_rect_of(raw: &str) -> Option<[f32; 4]> {
 /// (2026-10-16)
 pub fn src_rect_of(raw: &str) -> Option<[f32; 4]> {
     edge_shares(raw, "<a:srcRect")
+}
+
+/// **Where the whole picture lies over its box**, as offsets of its edges (l, t, r, b) in shares of
+/// the box, negative when it reaches past it: the picture without the parts `a:srcRect` cuts is
+/// stretched to the fill rectangle (`a:stretch`, ECMA-376 20.1.8.56). `None` when it fills the box
+pub fn shown_of(raw: &str) -> Option<[f32; 4]> {
+    let fill = fill_rect_of(raw);
+    let Some(src) = src_rect_of(raw) else { return fill };
+    let [fl, ft, fr, fb] = fill.unwrap_or_default();
+    let (kw, kh) = (1.0 - src[0] - src[2], 1.0 - src[1] - src[3]);
+    if kw <= 0.0 || kh <= 0.0 {
+        return fill;
+    }
+    let (w, h) = ((1.0 - fl - fr) / kw, (1.0 - ft - fb) / kh);
+    Some([fl - src[0] * w, ft - src[1] * h, fr - src[2] * w, fb - src[3] * h])
 }
 
 /// The l, t, r, b of the first `tag` in `raw`, in 1/100000ths

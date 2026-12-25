@@ -661,6 +661,19 @@ impl Render for Writer {
             let bands = self.yosomono_imgs(pxmm, false);
             // (picture, box in px, z, the box to cut it to in px)
             let mut ehon: Vec<(std::sync::Arc<gpui::Image>, [f32; 4], i32, Option<[f32; 4]>)> = Vec::new();
+            // The pictures that fill shapes, in the box of the shape
+            type Photo = (std::sync::Arc<Vec<u8>>, [f32; 4], i32, Option<[f32; 4]>);
+            let photos: Vec<Photo> = self
+                .yosomono
+                .iter()
+                .filter_map(|sp| {
+                    let photo = sp.look.photo.as_ref()?;
+                    let y0 = sp.y_mm + self.page_top(sp.page);
+                    let x0 = sp.x_mm - self.left_at(y0);
+                    let at = |[x, y, w, h]: [f32; 4]| [x0 + x * sp.w_mm, y0 + y * sp.h_mm, w * sp.w_mm, h * sp.h_mm];
+                    Some((photo.bytes.clone(), at(photo.at), sp.z, photo.clip.map(at)))
+                })
+                .collect();
             for (bytes, [x, top, w_mm, h_mm], z, clip) in self
                 .page
                 .images
@@ -680,6 +693,7 @@ impl Render for Writer {
                     }
                 })
                 .chain(self.page.float_images.iter().map(|f| (&f.bytes, f.rect, f.z, f.clip)))
+                .chain(photos.iter().map(|(b, a, z, c)| (b, *a, *z, *c)))
             {
                 let src = self.image_cache.entry(std::sync::Arc::as_ptr(bytes) as usize)
                     .or_insert_with(|| {

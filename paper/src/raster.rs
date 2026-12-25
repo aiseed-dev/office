@@ -717,6 +717,22 @@ fn e_hameru(cx: &mut RenderContext, im: &crate::pdfw::Image, h_mm: f32, mm: f64)
     if !(w > 0.0 && h > 0.0) {
         return;
     }
+    // The turn, then the outline of the shape the picture fills
+    if !im.turn.is_none() {
+        let (px, py) = im.pivot();
+        let (px, py) = (px as f64 * mm, (h_mm - py) as f64 * mm);
+        let flip = |f: bool| if f { -1.0 } else { 1.0 };
+        cx.set_transform(
+            Affine::translate((px, py))
+                * Affine::rotate((im.turn.deg as f64).to_radians())
+                * Affine::scale_non_uniform(flip(im.turn.flip_h), flip(im.turn.flip_v))
+                * Affine::translate((-px, -py)),
+        );
+    }
+    if let Some(w) = &im.within {
+        cx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+        cx.push_clip_layer(&bez(&w.outline, h_mm, mm));
+    }
     // 絵の画素の座標から紙の座標へ。**引き伸ばしは筆の側**で掛けます
     cx.set_paint_transform(
         Affine::translate((x0, y0)) * Affine::scale_non_uniform(w / iw as f64, h / ih as f64),
@@ -736,13 +752,31 @@ fn e_hameru(cx: &mut RenderContext, im: &crate::pdfw::Image, h_mm: f32, mm: f64)
             (h_mm - cy0) as f64 * mm,
         );
         r = r.intersect(c);
-        if r.width() <= 0.0 || r.height() <= 0.0 {
-            cx.reset_paint_transform();
-            return;
+    }
+    if r.width() > 0.0 && r.height() > 0.0 {
+        cx.fill_rect(&r);
+    }
+    cx.reset_paint_transform();
+    if im.within.is_some() {
+        cx.pop_layer();
+    }
+    cx.set_transform(Affine::IDENTITY);
+}
+
+/// The segments of a path in pixels of the picture
+fn bez(suji: &[crate::pdfw::Suji], h_mm: f32, mm: f64) -> BezPath {
+    use crate::pdfw::Suji;
+    let at = |x: f32, y: f32| Point::new(x as f64 * mm, (h_mm - y) as f64 * mm);
+    let mut path = BezPath::new();
+    for s in suji {
+        match *s {
+            Suji::Ugoku(x, y) => path.move_to(at(x, y)),
+            Suji::Hiku(x, y) => path.line_to(at(x, y)),
+            Suji::Mageru(x1, y1, x2, y2, x, y) => path.curve_to(at(x1, y1), at(x2, y2), at(x, y)),
+            Suji::Tojiru => path.close_path(),
         }
     }
-    cx.fill_rect(&r);
-    cx.reset_paint_transform();
+    path
 }
 
 /// A path of lines and curves (`pdfw::Michi`), filled and stroked as
@@ -753,19 +787,7 @@ fn michi(cx: &mut RenderContext, m: &crate::pdfw::Michi, h_mm: f32, mm: f64) {
     if m.suji.is_empty() {
         return;
     }
-    let ten = |x: f32, y: f32| Point::new(x as f64 * mm, (h_mm - y) as f64 * mm);
-    let bez = |suji: &[Suji]| {
-        let mut path = BezPath::new();
-        for s in suji {
-            match *s {
-                Suji::Ugoku(x, y) => path.move_to(ten(x, y)),
-                Suji::Hiku(x, y) => path.line_to(ten(x, y)),
-                Suji::Mageru(x1, y1, x2, y2, x, y) => path.curve_to(ten(x1, y1), ten(x2, y2), ten(x, y)),
-                Suji::Tojiru => path.close_path(),
-            }
-        }
-        path
-    };
+    let bez = |suji: &[Suji]| bez(suji, h_mm, mm);
     let clipped = !m.clip.is_empty();
     if clipped {
         cx.set_fill_rule(Fill::NonZero);
@@ -1006,12 +1028,46 @@ mod tests {
         out
     }
 
+    /// A picture that fills a shape is cut to the outline of the shape and turns with it
+    #[test]
+    fn a_photo_fill_is_cut_to_the_outline_of_its_shape() {
+        let look = book::SheetShape {
+            kind: "ellipse".into(),
+            line: None,
+            rot: 180.0,
+            photo: Some(book::ShapePhoto { bytes: Arc::new(futairo_png(20, 10)), at: [0.0, 0.0, 1.0, 1.0], clip: None, upright: false }),
+            ..Default::default()
+        };
+        let sp = typeset::DocShape { page: 0, x_mm: 10.0, y_mm: 10.0, w_mm: 40.0, h_mm: 20.0, look, z: 0, boxed: None };
+        let mut leaf = Leaf::default();
+        crate::grid::doc_shapes(&mut leaf, std::slice::from_ref(&sp), 40.0, &[]);
+        let e = egaku(&leaf, 80.0, 40.0, 4.0);
+        let at = |x_mm: f32, y_mm: f32| {
+            let i = ((y_mm * 4.0) as usize * 320 + (x_mm * 4.0) as usize) * 4;
+            (e.rgba[i], e.rgba[i + 2])
+        };
+        assert!(at(15.0, 20.0).1 > 200 && at(15.0, 20.0).0 < 100, "the left half is the blue one after the turn: {:?}", at(15.0, 20.0));
+        assert!(at(45.0, 20.0).0 > 200 && at(45.0, 20.0).1 < 100, "{:?}", at(45.0, 20.0));
+        for (x, y) in [(11.0, 11.0), (49.0, 11.0), (11.0, 29.0), (49.0, 29.0)] {
+            assert!(at(x, y).0 > 250 && at(x, y).1 > 250, "the corner {x},{y} is outside the ellipse: {:?}", at(x, y));
+        }
+        // One that stays upright fills the box around the turned shape
+        let mut upright = sp.clone();
+        upright.look.rot = 90.0;
+        upright.look.photo.as_mut().unwrap().upright = true;
+        let mut leaf = Leaf::default();
+        crate::grid::doc_shapes(&mut leaf, &[upright], 40.0, &[]);
+        let im = &leaf.images[0];
+        assert!((im.w_mm - 20.0).abs() < 0.01 && (im.h_mm - 40.0).abs() < 0.01 && im.turn.is_none(), "{} {}", im.w_mm, im.h_mm);
+    }
+
     /// **絵が紙の場所に出る。** 長く描かれておらず、紙には出るのに絵からは
     /// 黙って消えていました(2026-08-29)
     #[test]
     fn an_image_lands_where_the_paper_puts_it() {
         let leaf = Leaf {
             images: vec![crate::pdfw::Image {
+                within: None,
                 x_mm: 10.0,
                 y_mm: 10.0,
                 w_mm: 40.0,
@@ -1048,6 +1104,7 @@ mod tests {
         use crate::pdfw::{Michi, Suji};
         let leaf = Leaf {
             images: vec![crate::pdfw::Image {
+                within: None,
                 x_mm: 10.0,
                 y_mm: 10.0,
                 w_mm: 40.0,
@@ -1239,6 +1296,7 @@ mod tests {
     fn an_unreadable_image_does_not_take_the_page_with_it() {
         let mut leaf = hako();
         leaf.images = vec![crate::pdfw::Image {
+            within: None,
             x_mm: 10.0,
             y_mm: 10.0,
             w_mm: 20.0,

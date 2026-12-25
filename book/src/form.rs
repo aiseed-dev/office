@@ -728,6 +728,37 @@ fn image_size(b: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
+/// The size (mm) a PNG or JPEG picture says it has: its pixels at the density of the file (`pHYs`
+/// of a PNG, the JFIF header of a JPEG), or at 96 dpi when it names none
+pub fn picture_mm(b: &[u8]) -> Option<(f32, f32)> {
+    let (w, h) = image_size(b)?;
+    let u16_at = |i: usize| b.get(i..i + 2).map(|v| u16::from_be_bytes([v[0], v[1]]) as f32);
+    let u32_at = |i: usize| b.get(i..i + 4).map(|v| u32::from_be_bytes([v[0], v[1], v[2], v[3]]) as f32);
+    // Pixels per mm
+    let mut per_mm = None;
+    if b.starts_with(b"\x89PNG") {
+        // The chunks stand one after the other: length, name, data, check sum
+        let mut i = 8;
+        while let (Some(len), Some(name)) = (u32_at(i), b.get(i + 4..i + 8)) {
+            match name {
+                b"pHYs" if b.get(i + 16) == Some(&1) => per_mm = u32_at(i + 8).zip(u32_at(i + 12)).map(|(x, y)| (x / 1000.0, y / 1000.0)),
+                b"IDAT" => break,
+                _ => {}
+            }
+            i += len as usize + 12;
+        }
+    } else if b.get(6..11) == Some(b"JFIF\0") {
+        let unit = match b.get(13) {
+            Some(1) => Some(25.4),
+            Some(2) => Some(10.0),
+            _ => None,
+        };
+        per_mm = unit.zip(u16_at(14).zip(u16_at(16))).map(|(u, (x, y))| (x / u, y / u));
+    }
+    let (x, y) = per_mm.filter(|(x, y)| *x > 0.0 && *y > 0.0).unwrap_or((96.0 / 25.4, 96.0 / 25.4));
+    Some((w as f32 / x, h as f32 / y))
+}
+
 /// What kind of input a field takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

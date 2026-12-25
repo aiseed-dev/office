@@ -757,13 +757,20 @@ pub fn write_pages_fonts<W: std::io::Write>(
                     // 置いた絵
                     _ => {
                         let im = img_ids[i][k].1;
+                        // (a see-through shape before it leaves its opacity set)
+                        usu(&mut c, &mut usu_now, 1.0);
                         c.save_state();
                         // A turned picture turns about the centre of its box
                         // (the clip box when it has one: the picture may be
                         // stretched or cropped past it), clip and all
                         if !im.turn.is_none() {
-                            let [bx, by, bw, bh] = im.clip.unwrap_or([im.x_mm, im.y_mm, im.w_mm, im.h_mm]);
-                            c.transform(turn_matrix(pt(bx + bw / 2.0), pt(by + bh / 2.0), im.turn));
+                            let (cx, cy) = im.pivot();
+                            c.transform(turn_matrix(pt(cx), pt(cy), im.turn));
+                        }
+                        if let Some(w) = &im.within {
+                            outline(&mut c, &w.outline, pt);
+                            c.clip_nonzero();
+                            c.end_path();
                         }
                         if let Some([cx0, cy0, cw, ch]) = im.clip {
                             c.rect(pt(cx0), pt(cy0), pt(cw), pt(ch));
@@ -1726,6 +1733,7 @@ mod tests {
             pieces: vec![],
             rules: vec![],
             images: vec![Image {
+                within: None,
                 x_mm: 20.0, y_mm: 200.0, w_mm: 40.0, h_mm: 30.0,
                 data: std::sync::Arc::new(png.into_inner()),
                 z: 0,
@@ -2365,6 +2373,26 @@ pub struct Spot {
     pub h_mm: f32,
 }
 
+/// The segments of a path as operators of a PDF page
+fn outline(c: &mut pdf_writer::Content, suji: &[Suji], pt: impl Fn(f32) -> f32) {
+    for s in suji {
+        match *s {
+            Suji::Ugoku(x, y) => {
+                c.move_to(pt(x), pt(y));
+            }
+            Suji::Hiku(x, y) => {
+                c.line_to(pt(x), pt(y));
+            }
+            Suji::Mageru(x1, y1, x2, y2, x, y) => {
+                c.cubic_to(pt(x1), pt(y1), pt(x2), pt(y2), pt(x), pt(y));
+            }
+            Suji::Tojiru => {
+                c.close_path();
+            }
+        };
+    }
+}
+
 /// **道を1つ描きます。**
 ///
 /// `q`/`Q` で挟むので、切り抜きも色も次へ持ち越しません。呼ぶ側は色の
@@ -2373,24 +2401,7 @@ fn michi_kaku(c: &mut pdf_writer::Content, m: &Michi, pt: impl Fn(f32) -> f32) {
     if m.suji.is_empty() {
         return;
     }
-    let hiku = |c: &mut pdf_writer::Content, suji: &[Suji]| {
-        for s in suji {
-            match *s {
-                Suji::Ugoku(x, y) => {
-                    c.move_to(pt(x), pt(y));
-                }
-                Suji::Hiku(x, y) => {
-                    c.line_to(pt(x), pt(y));
-                }
-                Suji::Mageru(x1, y1, x2, y2, x, y) => {
-                    c.cubic_to(pt(x1), pt(y1), pt(x2), pt(y2), pt(x), pt(y));
-                }
-                Suji::Tojiru => {
-                    c.close_path();
-                }
-            };
-        }
-    };
+    let hiku = |c: &mut pdf_writer::Content, suji: &[Suji]| outline(c, suji, &pt);
     c.save_state();
     // 切り抜き。**形を引いてから `W n`** で、以降の描きをその中に閉じます
     if !m.clip.is_empty() {
@@ -2474,6 +2485,21 @@ pub struct Michi {
     pub clip: Vec<Suji>,
     /// Where this path sits in the draw order. See [`Leaf::images`]
     pub z: i32,
+}
+
+impl Michi {
+    /// Cut to a box ([x, y, w, h] from the bottom left), unless it has a clip shape already
+    pub(crate) fn cut_to(&mut self, [x, y, w, h]: [f32; 4]) {
+        if self.clip.is_empty() {
+            self.clip = vec![
+                Suji::Ugoku(x, y),
+                Suji::Hiku(x + w, y),
+                Suji::Hiku(x + w, y + h),
+                Suji::Hiku(x, y + h),
+                Suji::Tojiru,
+            ];
+        }
+    }
 }
 
 impl Default for Michi {
@@ -2646,6 +2672,28 @@ pub struct Image {
     pub clip: Option<[f32; 4]>,
     /// How the picture is turned about the centre of its box
     pub turn: typeset::Turn,
+    /// The outline of the shape the picture fills
+    pub within: Option<Within>,
+}
+
+/// The shape a picture is cut to (`a:blipFill` of a shape, ECMA-376 20.1.8.14), before its turn
+#[derive(Debug, Clone, PartialEq)]
+pub struct Within {
+    pub outline: Vec<Suji>,
+    /// The centre of the shape's box, which the shape and its picture turn about
+    pub centre: (f32, f32),
+}
+
+impl Image {
+    /// The point the picture turns about: the centre of its shape, of the box it is cut to, or of
+    /// its own box
+    pub(crate) fn pivot(&self) -> (f32, f32) {
+        if let Some(w) = &self.within {
+            return w.centre;
+        }
+        let [x, y, w, h] = self.clip.unwrap_or([self.x_mm, self.y_mm, self.w_mm, self.h_mm]);
+        (x + w / 2.0, y + h / 2.0)
+    }
 }
 
 /// The matrix that mirrors and then turns the page clockwise by `turn.deg`
@@ -3362,10 +3410,15 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         let (x, y) = (pp.margin_mm + at[0], pp.height_mm - (at[1] - off) - at[3]);
         // **WMF は線と塗りの並びです。** 画素にせず、そのまま道にします
         // (2026-08-31)。内閣府の面談記録の様式が図をこの形で持っています
+        // the clip box in the same page measure as the picture
+        let clip = clip.map(|c: [f32; 4]| [pp.margin_mm + c[0], pp.height_mm - (c[1] - off) - c[3], c[2], c[3]]);
         if crate::wmf::wmf_ka(data) {
             match crate::wmf::michi_ni(data, x, y, at[2], at[3]) {
-                Some((michi, nokoshi)) => {
+                Some((mut michi, nokoshi)) => {
                     wmf_moji += nokoshi;
+                    if let Some(c) = clip {
+                        michi.iter_mut().for_each(|m| m.cut_to(c));
+                    }
                     if let Some(p) = pages.get_mut(k) {
                         p.paths.extend(michi);
                     }
@@ -3380,14 +3433,14 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         }
         if let Some(p) = pages.get_mut(k) {
             p.images.push(Image {
+                within: None,
                 x_mm: x,
                 y_mm: y,
                 w_mm: at[2],
                 h_mm: at[3],
                 data: data.clone(),
                 z,
-                // the clip box in the same page measure as the picture
-                clip: clip.map(|c: [f32; 4]| [pp.margin_mm + c[0], pp.height_mm - (c[1] - off) - c[3], c[2], c[3]]),
+                clip,
                 turn,
             });
         }
@@ -3569,6 +3622,7 @@ pub(crate) fn hf_onto_z(leaf: &mut Leaf, hf: &typeset::Sheet, pg: &typeset::Page
         }
         let (at, clip) = crate::stretch(*a, *f);
         leaf.images.push(Image {
+            within: None,
             x_mm: left + at[0],
             y_mm: h - at[1] - at[3],
             w_mm: at[2],

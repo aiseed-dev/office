@@ -3085,3 +3085,74 @@ fn the_text_of_a_docx_shape_says_the_look_of_its_style_itself() {
     let style = &style[..style.find("</style:style>").unwrap()];
     assert!(style.contains(r#"fo:font-size="40pt""#) && style.contains(r#"fo:font-weight="bold""#), "{style}");
 }
+
+#[test]
+fn photo_fills_and_dashes_of_a_docx_shape_come_back_from_an_odt() {
+    let photo = r#"<a:blipFill><a:blip r:embed="rId7"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>"#;
+    let line = r#"<a:ln w="25400"><a:solidFill><a:srgbClr val="00AA00"/></a:solidFill><a:prstDash val="sysDot"/></a:ln>"#;
+    let shape = wsp("ellipse", 0, 20, photo, "").replace("<a:ln><a:noFill/></a:ln>", line);
+    let graphic = format!(r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">{shape}</a:graphicData></a:graphic>"#);
+    let inline = format!(r#"<w:r><w:drawing><wp:inline><wp:extent cx="720000" cy="360000"/><wp:docPr id="2" name="g"/>{graphic}</wp:inline></w:drawing></w:r>"#);
+    let body = format!(
+        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="wp" xmlns:a="a" xmlns:wps="wps"><w:body><w:p>{inline}<w:r><w:t>a</w:t></w:r></w:p><w:p>{}<w:r><w:t>b</w:t></w:r></w:p></w:body></w:document>"#,
+        floating(1, false, &graphic)
+    );
+    let bytes = std::sync::Arc::new(b"\x89PNG\r\n\x1a\nphoto".to_vec());
+    let media = std::collections::BTreeMap::from([("rId7".to_string(), bytes.clone())]);
+    let d = ooxml::parse_document_with(&body, &media).0;
+    let (out, _) = super::write_bytes(&d).expect("write");
+    let (c, st) = (part(&out, "content.xml"), part(&out, "styles.xml"));
+    // Each is one shape, filled with the picture; no picture stands beside it
+    assert_eq!((c.matches("<draw:custom-shape").count(), c.matches("<draw:image").count()), (2, 0), "{c}");
+    assert!(c.contains(r#"draw:fill="bitmap""#) && c.contains(r#"draw:stroke="dash""#), "{c}");
+    assert_eq!((st.matches("<draw:fill-image").count(), st.matches("<draw:stroke-dash").count()), (1, 1), "{st}");
+    // Read again: the dash and the picture with its bytes
+    let (back, _) = super::read(std::io::Cursor::new(&out)).expect("read");
+    let shapes: Vec<&typeset::Paragraph> = back.paragraphs().collect();
+    for p in &shapes {
+        assert!(p.anchors.iter().any(|a| a.contains(r#"<a:prstDash val="sysDot"/>"#) && ooxml::shape_has_picture_fill(a)), "{:?}", p.anchors);
+        assert!(p.images.iter().any(|i| *i.bytes == *bytes || i.parts.iter().any(|x| *x.0 == *bytes)));
+    }
+    // And saved as a docx the picture is a part that the shape names
+    let mut docx = std::io::Cursor::new(Vec::new());
+    ooxml::write_with_report(&back, None::<std::io::Cursor<Vec<u8>>>, None, &mut docx).expect("docx");
+    let mut z = zip::ZipArchive::new(docx).unwrap();
+    let mut x = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut x).unwrap();
+    assert!(x.matches("<a:blipFill").count() >= 2 && !x.contains(r#"r:embed="rIdodt"#), "{x}");
+}
+
+#[test]
+fn the_cut_the_mirror_and_the_turn_of_a_picture_come_back_from_an_odt() {
+    // 200 x 100 pixels at 96 dpi
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    png.extend([0, 0, 0, 200, 0, 0, 0, 100, 8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    let bytes = std::sync::Arc::new(png);
+    let pic = |xfrm: &str| {
+        format!(
+            r#"<a:graphic><a:graphicData uri="p"><pic:pic><pic:blipFill><a:blip r:embed="rId7"/><a:srcRect l="10000" t="20000" r="30000"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{xfrm}><a:off x="0" y="0"/><a:ext cx="720000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic>"#
+        )
+    };
+    let inline = format!(r#"<w:r><w:drawing><wp:inline><wp:extent cx="720000" cy="360000"/><wp:docPr id="2" name="g"/>{}</wp:inline></w:drawing></w:r>"#, pic(""));
+    let body = format!(
+        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="wp" xmlns:a="a" xmlns:pic="pic"><w:body><w:p>{inline}</w:p><w:p>{}<w:r><w:t>b</w:t></w:r></w:p></w:body></w:document>"#,
+        floating(1, false, &pic(r#" rot="1800000" flipH="1""#))
+    );
+    let media = std::collections::BTreeMap::from([("rId7".to_string(), bytes)]);
+    let d = ooxml::parse_document_with(&body, &media).0;
+    let (out, _) = super::write_bytes(&d).expect("write");
+    let c = part(&out, "content.xml");
+    assert_eq!(c.matches(r#"fo:clip="rect("#).count(), 2, "{c}");
+    assert!(c.contains(r#"style:mirror="horizontal""#) && c.contains("draw:transform="), "{c}");
+    let (back, _) = super::read(std::io::Cursor::new(&out)).expect("read");
+    let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.001);
+    // 60% of the width and 80% of the height fill the box
+    let fill = [-1.0 / 6.0, -0.25, -0.5, 0.0];
+    let p: Vec<&typeset::Paragraph> = back.paragraphs().collect();
+    assert!(near(d.paragraphs().next().unwrap().images[0].fill.unwrap(), fill));
+    assert!(near(p[0].images[0].fill.unwrap(), fill), "{:?}", p[0].images[0].fill);
+    let a = &p[1].anchors[0];
+    assert!(near(ooxml::src_rect_of(a).unwrap(), [0.1, 0.2, 0.3, 0.0]), "{a}");
+    let turn = ooxml::group::xfrm_turn(&a[a.find("<pic:spPr").unwrap()..]);
+    assert!((turn.deg - 30.0).abs() < 0.1 && turn.flip_h && !turn.flip_v, "{turn:?}");
+}

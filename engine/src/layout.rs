@@ -859,12 +859,8 @@ fn odf_spacing_mm(para: &Paragraph, base: f32, line_mm: f32) -> f32 {
 fn oku_gazou(sheet: &mut Sheet, im: &InlineImage, rect: [f32; 4]) {
     match &im.shape {
         Some(xml) => {
-            sheet.inline_shapes.push((xml.clone(), rect));
-            // the pictures in the shape, over its drawn shapes
-            let [x, y, w, h] = rect;
-            for (bytes, [fx, fy, fw, fh]) in &im.parts {
-                sheet.images.push((bytes.clone(), [x + fx * w, y + fy * h, fw * w, fh * h], None));
-            }
+            // (its pictures are drawn with its shapes, in the order of the file)
+            sheet.inline_shapes.push((xml.clone(), rect, im.parts.clone()));
         }
         None => sheet.images.push((im.bytes.clone(), rect, im.fill)),
     }
@@ -877,9 +873,11 @@ fn oku_gazou(sheet: &mut Sheet, im: &InlineImage, rect: [f32; 4]) {
 fn put_in_cell(sheet: &mut Sheet, im: &InlineImage, rect: [f32; 4], right: f32) {
     let [x, top, w, h] = rect;
     let shown = right - x;
-    if x + w > right + 0.01 && shown > 0.01 && im.fill.is_none() && im.shape.is_none() {
+    if x + w > right + 0.01 && shown > 0.01 && im.shape.is_none() {
         let mut cut = im.clone();
-        cut.fill = Some([0.0, 0.0, 1.0 - w / shown, 0.0]);
+        // (a picture that is cut already keeps its own cut)
+        let [l, t, r, b] = im.fill.unwrap_or_default();
+        cut.fill = Some([l * w / shown, t, 1.0 - (1.0 - r) * w / shown, b]);
         oku_gazou(sheet, &cut, [x, top, shown, h]);
     } else {
         oku_gazou(sheet, im, rect);
@@ -1948,7 +1946,7 @@ fn drop_break_over_empty(sheet: &mut Sheet, y: f32) {
     }
     let ari = |ys: f32, h: f32| ys + h > last - 0.01 && ys < y - 0.01;
     if sheet.images.iter().any(|(_, b, _)| ari(b[1], b[3]))
-        || sheet.inline_shapes.iter().any(|(_, b)| ari(b[1], b[3]))
+        || sheet.inline_shapes.iter().any(|(_, b, _)| ari(b[1], b[3]))
         || sheet.float_images.iter().any(|f| ari(f.rect[1], f.rect[3]))
         || sheet.rules.iter().any(|r| ari(r.at[1].min(r.at[3]), (r.at[3] - r.at[1]).abs()))
     {
@@ -4601,7 +4599,7 @@ fn hf_blocks_sheet(
             .map(|l| l.y_mm)
             .chain(odf.then_some(0.0))
             .chain(sheet.images.iter().map(|(_, r, _)| r[1] + BASE_UP_MM))
-            .chain(sheet.inline_shapes.iter().map(|(_, r)| r[1] + BASE_UP_MM))
+            .chain(sheet.inline_shapes.iter().map(|(_, r, _)| r[1] + BASE_UP_MM))
             .fold(f32::INFINITY, f32::min);
         pg.header_mm + BASE_UP_MM - atama
     };
@@ -4994,7 +4992,7 @@ pub fn fold_print(
         im[1] = shift(im[1]);
         im[3] = h;
     }
-    for (_, im) in &mut sheet.inline_shapes {
+    for (_, im, _) in &mut sheet.inline_shapes {
         let h = im[3];
         im[1] = shift(im[1]);
         im[3] = h;
@@ -5067,7 +5065,7 @@ pub fn fold_pages(
         b[0] += dx;
         b[1] = ny;
     }
-    for (_, b) in &mut sheet.inline_shapes {
+    for (_, b, _) in &mut sheet.inline_shapes {
         let (dx, ny) = shift(b[1]);
         b[0] += dx;
         b[1] = ny;
@@ -5261,8 +5259,8 @@ fn utsusu(tmp: Sheet, dx: f32, dy: f32, sheet: &mut Sheet) {
     for (im, b, fill) in tmp.images {
         sheet.images.push((im, [b[0] + dx, b[1] + dy, b[2], b[3]], fill));
     }
-    for (xml, b) in tmp.inline_shapes {
-        sheet.inline_shapes.push((xml, [b[0] + dx, b[1] + dy, b[2], b[3]]));
+    for (xml, b, parts) in tmp.inline_shapes {
+        sheet.inline_shapes.push((xml, [b[0] + dx, b[1] + dy, b[2], b[3]], parts));
     }
     for (a, x, y) in tmp.anchors_at {
         sheet.anchors_at.push((a, x + dx, y + dy));

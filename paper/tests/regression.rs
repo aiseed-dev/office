@@ -277,6 +277,7 @@ NOTE: 単価は税抜きです。
             size_mm: Some((210.0, 297.0)),
             watermark: Some("見本".into()),
             images: vec![paper::pdfw::Image {
+            within: None,
                 x_mm: 30.0,
                 y_mm: 200.0,
                 w_mm: 60.0,

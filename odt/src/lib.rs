@@ -20,6 +20,7 @@ mod changes;
 mod cond;
 mod datefmt;
 pub mod foldertext;
+mod dash;
 mod geometry;
 mod layers;
 mod pool;
@@ -277,11 +278,11 @@ fn bool_setting(settings: &Node, name: &str) -> Option<bool> {
     find(settings, name)
 }
 
-/// The `draw:gradient` and `draw:opacity` of `styles.xml`, which a graphic style names
+/// The gradients, opacities, dashes and fill pictures of `styles.xml`, which a graphic style names
 fn draw_resources(styles: &Node) -> BTreeMap<(String, String), Node> {
     let mut out = BTreeMap::new();
     if let Some(office_styles) = styles.child("office:document-styles").unwrap_or(styles).child("office:styles") {
-        for n in office_styles.nodes().filter(|n| matches!(n.name.as_str(), "draw:gradient" | "draw:opacity")) {
+        for n in office_styles.nodes().filter(|n| matches!(n.name.as_str(), "draw:gradient" | "draw:opacity" | "draw:stroke-dash" | "draw:fill-image")) {
             if let Some(name) = n.attr("draw:name") {
                 out.insert((n.name.clone(), name.to_string()), n.clone());
             }
@@ -1537,14 +1538,15 @@ impl Conv {
                                     }
                                     let off = col.len();
                                     col.images.push((off, InlineImage {
+                                        fill: anchor::Shown::of(&g, &bytes).fill(),
                                         bytes, shape: None, w_mm: place.w_mm, h_mm: place.h_mm, tex: None, src: None, off,
-                                        fill: None, parts: Vec::new(),
+                                        parts: Vec::new(),
                                         valign: place.char_valign(),
                                     }));
                                 } else {
                                     self.next_id += 1;
                                     let rid = format!("rIdodt{}", self.next_id);
-                                    let mut xml = anchor::anchor(&place, &anchor::picture(&place, &rid), "picture", self.next_id);
+                                    let mut xml = anchor::anchor(&place, &anchor::picture(&place, &rid, anchor::Shown::of(&g, &bytes)), "picture", self.next_id);
                                     if !self.group_note.is_empty() {
                                         xml = anchor::attach_shape(&xml, self.shape_note(n, &own_style));
                                     }
@@ -1642,9 +1644,11 @@ impl Conv {
                 if !drawn {
                     (look.fill, look.grad, look.line) = (None, None, None);
                 }
+                let mut filled = if drawn { self.fill_picture(&g) } else { None };
                 if let Some(f) = form {
                     if f.no_fill {
                         (look.fill, look.grad) = (None, None);
+                        filled = None;
                     }
                     if f.no_line {
                         look.line = None;
@@ -1663,6 +1667,10 @@ impl Conv {
                 if !text.is_empty() {
                     look.text = Some(self.body_xml(text, col));
                 }
+                if filled.is_some() {
+                    self.next_id += 1;
+                    look.picture = Some(format!("rIdodt{}", self.next_id));
+                }
                 self.next_id += 1;
                 let xml = anchor::anchor(&place, &anchor::shape(&place, &look), "shape", self.next_id);
                 // The shape as the file has it (its geometry, its style and its group), which the
@@ -1678,6 +1686,13 @@ impl Conv {
                 // A shape anchored to a character stands at the line that holds the character
                 if place.anchor_type == "char" && col.len() > 0 {
                     col.anchor_offs.insert(xml.clone(), col.len());
+                }
+                // (the bytes stand with the drawing, as those of a floating picture)
+                if let Some(bytes) = filled {
+                    col.images.push((usize::MAX, InlineImage {
+                        bytes, shape: Some(xml.clone()), w_mm: place.w_mm, h_mm: place.h_mm, tex: None, src: None,
+                        off: usize::MAX, fill: None, parts: Vec::new(), valign: Default::default(),
+                    }));
                 }
                 col.place(xml, &place);
             }
@@ -1766,6 +1781,16 @@ impl Conv {
         }
     }
 
+    /// The picture that fills a shape (`draw:fill="bitmap"`) when it is stretched to the shape's
+    /// box. One that is repeated is not shown
+    fn fill_picture(&self, g: &Props) -> Option<Arc<Vec<u8>>> {
+        if g.get("draw:fill").map(String::as_str) != Some("bitmap") || g.get("style:repeat").map(String::as_str) != Some("stretch") {
+            return None;
+        }
+        let d = self.draw_res.get(&("draw:fill-image".to_string(), g.get("draw:fill-image-name")?.clone()))?;
+        self.media.get(d.attr("xlink:href")?.trim_start_matches("./")).cloned()
+    }
+
     /// The fill, line and insets of a graphic style
     fn look_of(&self, g: &Props, look: &mut anchor::Look, frame: bool) {
         let colour = |k: &str| g.get(k).and_then(|v| color_of(v));
@@ -1793,6 +1818,9 @@ impl Conv {
             if let Some(c) = colour("svg:stroke-color") {
                 let w = g.get("svg:stroke-width").and_then(|v| len_pt(v)).unwrap_or(0.75).max(0.25);
                 look.line = Some((c, w));
+                if g.get("draw:stroke").map(String::as_str) == Some("dash") {
+                    look.dash = Some(named("draw:stroke-dash", "draw:stroke-dash").map_or("dash", |d| dash::preset_of(d, w)));
+                }
             }
         }
         if look.line.is_none() {

@@ -1937,6 +1937,29 @@ pub struct SheetShape {
     /// values the chart reads change, and a save writes none of them (the chart part of the
     /// file is carried over, with its cached values brought up to date)
     pub read_chart: u32,
+    /// The picture that fills the shape (`a:blipFill` of its `spPr`, ECMA-376 20.1.8.14), cut to
+    /// its outline
+    pub photo: Option<ShapePhoto>,
+}
+
+/// A picture that fills a [`SheetShape`]
+#[derive(Clone, PartialEq)]
+pub struct ShapePhoto {
+    /// The file of the picture (PNG or JPEG)
+    pub bytes: std::sync::Arc<Vec<u8>>,
+    /// The box the whole picture is drawn to, in shares of the shape's box (x, y, w, h, y down)
+    pub at: [f32; 4],
+    /// The part of the shape's box the picture is cut to, when it is not the whole box
+    pub clip: Option<[f32; 4]>,
+    /// The picture does not turn with the shape (`rotWithShape="0"`): the box it is stretched to
+    /// is the one around the turned shape
+    pub upright: bool,
+}
+
+impl std::fmt::Debug for ShapePhoto {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ShapePhoto({} bytes, {:?}, {:?})", self.bytes.len(), self.at, self.clip)
+    }
 }
 
 /// **The repeating pattern of a DrawingML preset dash** (ECMA-376
@@ -2008,6 +2031,7 @@ impl Default for SheetShape {
             z: 0,
             kept: false,
             read_chart: 0,
+            photo: None,
         }
     }
 }

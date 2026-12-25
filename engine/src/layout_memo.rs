@@ -131,7 +131,7 @@ pub(crate) struct Delta {
     keep_rows: Vec<(usize, usize)>,
     cell_boxes: Vec<CellBox>,
     images: Vec<(Arc<Vec<u8>>, [f32; 4], Option<[f32; 4]>)>,
-    inline_shapes: Vec<(String, [f32; 4])>,
+    inline_shapes: Vec<crate::InlineShape>,
 }
 
 impl Delta {
@@ -191,10 +191,10 @@ impl Delta {
             });
             (d.clone(), r, f)
         }));
-        s.inline_shapes.extend(self.inline_shapes.iter().map(|(x, r)| {
+        s.inline_shapes.extend(self.inline_shapes.iter().map(|(x, r, parts)| {
             let mut r = *r;
             r[1] += dy;
-            (x.clone(), r)
+            (x.clone(), r, parts.clone())
         }));
     }
 }

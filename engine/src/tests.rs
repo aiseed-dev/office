@@ -1941,9 +1941,10 @@ mod table_layout_tests {
         assert!((text_y(false, 0.0) - text_y(false, 0.8) - 0.2 * 6.0).abs() < 0.05);
     }
 
-    /// The pictures inside an inline drawn shape are placed in its box
+    /// The pictures inside an inline drawn shape go with the shape: the page draws them with its
+    /// shapes, in the order of the file
     #[test]
-    fn the_pictures_in_an_inline_shape_are_placed_in_its_box() {
+    fn the_pictures_in_an_inline_shape_go_with_the_shape() {
         let data = test_font();
         let m = Metrics::new(&data).unwrap();
         let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
@@ -1955,10 +1956,9 @@ mod table_layout_tests {
         let mut d = Document::default();
         d.push_para(p);
         let s = layout(&d, &m, &frame);
-        let (_, sb) = s.inline_shapes.first().expect("no shape");
-        let (_, r, _) = s.images.first().expect("the picture inside is not placed");
-        assert!((r[0] - (sb[0] + 5.0)).abs() < 0.01 && (r[1] - (sb[1] + 10.0)).abs() < 0.01, "{r:?} in {sb:?}");
-        assert!((r[2] - 10.0).abs() < 0.01 && (r[3] - 5.0).abs() < 0.01);
+        let (_, sb, parts) = s.inline_shapes.first().expect("no shape");
+        assert!((sb[2] - 20.0).abs() < 0.01 && (sb[3] - 20.0).abs() < 0.01, "{sb:?}");
+        assert!(s.images.is_empty() && parts.len() == 1 && parts[0].1 == [0.25, 0.5, 0.5, 0.25], "{parts:?}");
     }
 
     /// A picture wider than its cell keeps its own size, as Word draws it:
@@ -3767,7 +3767,7 @@ mod hf_layout_tests {
         let mut f = hf("");
         f.blocks = vec![Block::Table(Table { col_mm: vec![pg.measure_mm()], rows: vec![vec![Cellbox { paragraphs: vec![p], ..Default::default() }]], ..Default::default() })];
         let s = layout_hf_sheet(&f, &m, &pg, 1, 1, false, DEFAULT_PT, None).expect("not laid out");
-        let (_, r) = s.inline_shapes.first().expect("no shape");
+        let (_, r, _) = s.inline_shapes.first().expect("no shape");
         assert!(r[1] >= -0.01, "the box rises above the paper: {r:?}");
         assert!(r[1] < 3.0, "the box is not at the top: {r:?}");
     }

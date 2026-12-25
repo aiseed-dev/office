@@ -661,17 +661,8 @@ impl LeafCounts {
         for p in l.polys.iter_mut().skip(self.polys) {
             p.points = cut_polygon(&p.points, [x0, y0, x1, y1]);
         }
-        let box_path = vec![
-            pdfw::Suji::Ugoku(x0, y0),
-            pdfw::Suji::Hiku(x1, y0),
-            pdfw::Suji::Hiku(x1, y1),
-            pdfw::Suji::Hiku(x0, y1),
-            pdfw::Suji::Tojiru,
-        ];
         for m in l.paths.iter_mut().skip(self.paths) {
-            if m.clip.is_empty() {
-                m.clip = box_path.clone();
-            }
+            m.cut_to(rect);
         }
         let keep: Vec<pdfw::Rule> = l.rules.drain(self.rules..).filter_map(|mut r| {
             let (a, b) = cut_segment((r.x1_mm, r.y1_mm), (r.x2_mm, r.y2_mm), [x0, y0, x1, y1])?;
@@ -3371,6 +3362,7 @@ fn draw_sheet(
             let (w, h) = (im.width_px * mm * scale, im.height_px * mm * scale);
             // 紙面は上端の y。PDF は左下からなので、高さのぶん下げます
             board.ink(page).leaf.images.push(pdfw::Image {
+                within: None,
                 x_mm: x + im.dx_px * mm * scale,
                 y_mm: y_top - im.dy_px * mm * scale - h,
                 w_mm: w,
@@ -3929,7 +3921,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // (2026-08-27 に折れ線の図を紙で見て気づきました)
             // かっこは閉じません(開いた線の形です)
             "line" | "spark" | "ink" | "marker" | "leftBrace" | "rightBrace" => false,
-            "path" => sp.fill.is_some(),
+            "path" => sp.fill.is_some() || sp.photo.is_some(),
             _ => true,
         };
         let mut subs: Vec<book::Poly> = if pts.is_empty()
@@ -3969,6 +3961,17 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             }
             subs
         };
+        // The outline a picture that fills the shape is cut to; the picture turns with it
+        let outline_of = |subs: &[book::Poly]| {
+            let mut outline = Vec::new();
+            for p in subs.iter().filter(|p| p.closed && p.fill && p.pts.len() >= 3) {
+                outline.push(pdfw::Suji::Ugoku(p.pts[0].0, p.pts[0].1));
+                outline.extend(p.pts[1..].iter().map(|q| pdfw::Suji::Hiku(q.0, q.1)));
+                outline.push(pdfw::Suji::Tojiru);
+            }
+            pdfw::Within { outline, centre: (x + w / 2.0, y_top - h / 2.0) }
+        };
+        let within = sp.photo.as_ref().map(|_| outline_of(&subs));
         // The turn and the flips, as on the screen (`SheetShape::to_svg`): sparklines and ink have
         // none, a free form has. The paper's y runs up, so the offsets are taken downwards first
         // and turned clockwise
@@ -4079,6 +4082,32 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                     suji.push(pdfw::Suji::Tojiru);
                 }
                 l1.michi(pdfw::Michi { suji, fill: Some(c), a: usu, ..Default::default() });
+            }
+        }
+        if let (Some(photo), Some(within)) = (&sp.photo, within.filter(|o| !o.outline.is_empty())) {
+            // A picture that stays upright is stretched to the box around the turned shape, and cut
+            // to the turned outline
+            let (s, c) = if photo.upright { rot.to_radians().sin_cos() } else { (0.0, 1.0) };
+            let (bw, bh) = (w * c.abs() + h * s.abs(), w * s.abs() + h * c.abs());
+            let (bx, by) = (x + (w - bw) / 2.0, y_top - (h - bh) / 2.0);
+            let at = |[fx, fy, fw, fh]: [f32; 4]| [bx + fx * bw, by - (fy + fh) * bh, fw * bw, fh * bh];
+            let (within, turn) = if photo.upright {
+                (outline_of(&subs), typeset::Turn::default())
+            } else {
+                (within, typeset::Turn { deg: rot, flip_h: sp.flip_h, flip_v: sp.flip_v })
+            };
+            let [x_mm, y_mm, w_mm, h_mm] = at(photo.at);
+            if crate::wmf::wmf_ka(&photo.bytes) {
+                for mut m in crate::wmf::michi_ni(&photo.bytes, x_mm, y_mm, w_mm, h_mm).map(|r| r.0).unwrap_or_default() {
+                    if let Some(c) = photo.clip {
+                        m.cut_to(at(c));
+                    }
+                    l1.michi(m);
+                }
+            } else {
+                l1.leaf.images.push(pdfw::Image {
+                    x_mm, y_mm, w_mm, h_mm, data: photo.bytes.clone(), z: l1.z, clip: photo.clip.map(at), turn, within: Some(within),
+                });
             }
         }
         for p in &subs {

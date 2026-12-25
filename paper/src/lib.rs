@@ -684,7 +684,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         .images
         .iter()
         .map(|(_, r, _)| (r[1] + r[3], r[1]))
-        .chain(sheet.inline_shapes.iter().map(|(_, r)| (r[1] + r[3], r[1])))
+        .chain(sheet.inline_shapes.iter().map(|(_, r, _)| (r[1] + r[3], r[1])))
         .collect();
     for (oi, &li) in order.iter().enumerate() {
         let line = &sheet.lines[li];
@@ -1848,7 +1848,7 @@ mod tests {
         let looks: Vec<(Option<String>, Option<String>)> = sheet
             .inline_shapes
             .iter()
-            .flat_map(|(xml, _)| ooxml::foreign_shapes_in(xml, &[], &[]))
+            .flat_map(|(xml, ..)| ooxml::foreign_shapes_in(xml, &[], &[]))
             .map(|f| (f.look.text, f.font_ref))
             .collect();
         let _ = page;
@@ -2236,7 +2236,7 @@ mod tests {
             r#"</wpg:wgp></a:graphicData></a:graphic></wp:inline>"#);
         let d = typeset::Document::plain("x");
         let mut sheet = typeset::Sheet::default();
-        sheet.inline_shapes.push((xml.to_string(), [10.0, 20.0, 10.0, 10.0]));
+        sheet.inline_shapes.push((xml.to_string(), [10.0, 20.0, 10.0, 10.0], Vec::new()));
         let page = typeset::PageSetup::default();
         let v = foreign_shapes(&d, &sheet, page);
         assert_eq!(v.len(), 2, "children drawn: {}", v.len());
@@ -2310,7 +2310,7 @@ mod tests {
         ] {
             let g = graphic(xfrm, body);
             let line = format!(r#"<w:drawing><wp:inline distT="0"><wp:extent cx="720000" cy="720000"/>{g}</wp:inline></w:drawing>"#);
-            let s = &inline_shape_parts(&doc, &line, [0.0, 0.0, 20.0, 20.0], &page, 0, 0.0)[0];
+            let s = &inline_shape_parts(&doc, &(line, [0.0, 0.0, 20.0, 20.0], Vec::new()), &page, 0, 0.0)[0];
             let float = format!(r#"<w:drawing><wp:anchor behindDoc="0"><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="720000" cy="720000"/>{g}</wp:anchor></w:drawing>"#);
             let f = ooxml::foreign_shape_with(&split_anchors(&float, &page)[0], &[], &[]).unwrap();
             for (at, look) in [((s.x_mm, s.y_mm), &s.look), ((f.x_mm, f.y_mm), &f.look)] {
@@ -2318,6 +2318,26 @@ mod tests {
                 assert!((look.rot - rot).abs() < 0.01 && look.flip_h == flip, "{xfrm}: {} {}", look.rot, look.flip_h);
             }
         }
+    }
+
+    /// The pictures of a group in the line are drawn between its shapes, in the order of the file:
+    /// a shape after a photo lies over it
+    #[test]
+    fn the_photos_of_a_group_in_the_line_keep_their_place_among_its_shapes() {
+        let xfrm = r#"<a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm>"#;
+        let photo = r#"<a:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>"#;
+        let sp = |fill: &str| format!(r#"<wps:wsp><wps:spPr>{xfrm}<a:prstGeom prst="ellipse"/>{fill}</wps:spPr></wps:wsp>"#);
+        let pic = format!(r#"<pic:pic><pic:blipFill><a:blip r:embed="rId2"/></pic:blipFill><pic:spPr>{xfrm}</pic:spPr></pic:pic>"#);
+        let plain = sp(r#"<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>"#);
+        let line = format!(
+            r#"<w:drawing><wp:inline distT="0"><wp:extent cx="720000" cy="720000"/><a:graphic><a:graphicData><wpg:wgp><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="720000" cy="720000"/><a:chOff x="0" y="0"/><a:chExt cx="100" cy="100"/></a:xfrm></wpg:grpSpPr>{}{plain}{pic}{plain}</wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing>"#,
+            sp(photo)
+        );
+        let part = |b: u8| (std::sync::Arc::new(vec![b]), [0.0, 0.0, 1.0, 1.0]);
+        let v = inline_shape_parts(&typeset::Document::default(), &(line, [0.0, 0.0, 20.0, 20.0], vec![part(1), part(2)]), &typeset::PageSetup::default(), 0, 0.0);
+        let got: Vec<(i32, &str, Option<u8>)> = v.iter().map(|s| (s.z, s.look.kind.as_str(), s.look.photo.as_ref().map(|p| p.bytes[0]))).collect();
+        assert_eq!(got, [(1, "ellipse", Some(1)), (2, "ellipse", None), (3, "rect", Some(2)), (4, "ellipse", None)]);
+        assert!(v.iter().all(|s| (s.w_mm - 20.0).abs() < 0.01 && (s.h_mm - 20.0).abs() < 0.01));
     }
 
     /// The carrying over to the next page goes by the margins of the two pages
@@ -3800,8 +3820,8 @@ fn leaves_of(
         // (`w:pgNumType w:fmt`, ECMA-376 17.6.12)
         bangou.push((pg.page_fmt.label(printed), total));
         for s in [head, foot].into_iter().flatten() {
-            for (xml, r) in &s.inline_shapes {
-                shapes.extend(inline_shape_parts(d, xml, *r, &pg, k, 0.0));
+            for shape in &s.inline_shapes {
+                shapes.extend(inline_shape_parts(d, shape, &pg, k, 0.0));
             }
             hf_draw.push((k, s, pg));
         }
@@ -3815,6 +3835,7 @@ fn leaves_of(
             let run_fonts = hf_measure_fonts(d);
             let base_pt = d.style_pt(None).unwrap_or(d.base_pt());
             let m = typeset::Metrics::with_fonts(font, &run_fonts)?;
+            let mut in_box: Vec<typeset::DocShape> = Vec::new();
             for sh in shapes.iter_mut() {
                 let Some(blocks) = sh.boxed.clone() else { continue };
                 // The text is drawn from the blocks, not from the plain text of the shape
@@ -3829,8 +3850,13 @@ fn leaves_of(
                 let (s, lines) = text_box_parts(d, &m, base_pt, sh, &blocks, &num, tot, left);
                 let pg = typeset::PageSetup { left_mm: left, h_mm: hp, ..page };
                 // Over the box's own fill (the same `z` draws later what was added later)
+                // The drawings in the lines of the box stand on it
+                for shape in &s.inline_shapes {
+                    in_box.extend(inline_shape_parts(d, shape, &pg, sh.page, 0.0).into_iter().map(|s| typeset::DocShape { z: s.z + sh.z + 1, ..s }));
+                }
                 box_draw.push((sh.page, s, lines, pg, sh.z + 1));
             }
+            shapes.append(&mut in_box);
         }
     }
     // A page number field in a shape's text prints the number of the page
@@ -6193,6 +6219,26 @@ pub fn has_drawn_extras(doc: &typeset::Document, sheet: &typeset::Sheet) -> bool
     })
 }
 
+/// The floating pictures of the body and of its tables, with the drawing each belongs to
+fn floating_pictures(doc: &typeset::Document) -> Vec<&typeset::InlineImage> {
+    let cells = doc.tables().flat_map(|t| t.all_paragraphs());
+    doc.paragraphs().chain(cells).flat_map(|p| p.images.iter()).filter(|im| im.off == usize::MAX && im.shape.is_some()).collect()
+}
+
+/// The picture of a drawing. A lone anchor comes back from `split_anchors` whole, wrapped in its
+/// run, so the match is tried both ways
+fn picture_of<'a>(pictures: &[&'a typeset::InlineImage], part: &str) -> Option<&'a typeset::InlineImage> {
+    pictures.iter().copied().find(|im| im.shape.as_deref().is_some_and(|s| s.contains(part) || part.contains(s)))
+}
+
+/// The picture that fills the shape `part` (`a:blipFill` in `wps:spPr`, ECMA-376 20.1.8.14): it is
+/// stretched to its fill rectangle and cut to the shape's outline
+fn photo_fill(part: &str, bytes: &std::sync::Arc<Vec<u8>>) -> book::ShapePhoto {
+    let whole = [0.0, 0.0, 1.0, 1.0];
+    let (at, clip) = fill_rect(part, whole);
+    book::ShapePhoto { bytes: bytes.clone(), at, clip, upright: part.contains("<a:blipFill rotWithShape=\"0\"") }
+}
+
 /// Place the floating pictures (`wp:anchor` with `wp:wrapNone`, kept by
 /// the reader with `off == usize::MAX` and their anchor XML in `shape`) by
 /// their anchors, into `sheet.float_images` (2026-09-20)
@@ -6215,15 +6261,7 @@ pub fn anchored_pictures_pg(doc: &typeset::Document, sheet: &mut typeset::Sheet,
     // page. The cover of Word's business report anchors its red panel and
     // photo there, and they came out on page 2 (2026-10-16)
     let kami_no = |y: f32| -> (usize, f32) { anchor_page(pg, y) };
-    let mut pictures: Vec<&typeset::InlineImage> = Vec::new();
-    for p in doc.paragraphs() {
-        pictures.extend(p.images.iter().filter(|im| im.off == usize::MAX && im.shape.is_some()));
-    }
-    for t in doc.tables() {
-        for p in t.all_paragraphs() {
-            pictures.extend(p.images.iter().filter(|im| im.off == usize::MAX && im.shape.is_some()));
-        }
-    }
+    let pictures = floating_pictures(doc);
     let mut out = Vec::new();
     let kinds = page_hf_kinds(doc, sheet, &pg.roll, page.page_fmt);
     let setups = page_setups(sheet, page, pg);
@@ -6238,22 +6276,11 @@ pub fn anchored_pictures_pg(doc: &typeset::Document, sheet: &mut typeset::Sheet,
         let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
         let x_moto = page.left_mm + x_para;
         for (part, z) in split_anchors_z(a, &page) {
-            // A shape filled with a picture (`a:blipFill` in `wps:spPr`,
-            // ECMA-376 20.1.8.14) draws that picture over its own box, the
-            // same as a `pic:pic` (Word's restaurant brochure, 2026-09-21)
-            if !part.contains("<wp:anchor")
-                || !(part.contains("<pic:pic") || ooxml::shape_has_picture_fill(&part))
-            {
+            // (a shape filled with a picture is drawn with the shapes, [`photo_fill`])
+            if !part.contains("<wp:anchor") || !part.contains("<pic:pic") {
                 continue;
             }
-            // (a lone anchor comes back from split_anchors whole, wrapped in
-            // its run, so the match is tried both ways)
-            let Some(im) = pictures
-                .iter()
-                .find(|im| im.shape.as_deref().is_some_and(|s| s.contains(&part) || part.contains(s)))
-            else {
-                continue;
-            };
+            let Some(im) = picture_of(&pictures, &part) else { continue };
             let Some(f) = ooxml::foreign_shape_with(&part, &doc.theme_colors, &doc.theme_line_pt) else { continue };
             let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
             let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
@@ -6335,20 +6362,11 @@ fn hf_pictures(
         let page = setups[0];
         for a in hf.anchors.iter().flat_map(|a| split_anchors(a, &page)) {
             for (part, z) in split_anchors_z(&a, &page) {
-                // A shape filled with a picture (`a:blipFill` in `wps:spPr`,
-                // ECMA-376 20.1.8.14) draws that picture over its own box, the
-                // same as a `pic:pic` (Word's restaurant brochure, 2026-09-21)
-                if !part.contains("<wp:anchor")
-                    || !(part.contains("<pic:pic") || ooxml::shape_has_picture_fill(&part))
-                {
+                // (a shape filled with a picture is drawn with the shapes, [`photo_fill`])
+                if !part.contains("<wp:anchor") || !part.contains("<pic:pic") {
                     continue;
                 }
-                let Some(im) = pictures
-                    .iter()
-                    .find(|im| im.shape.as_deref().is_some_and(|s| s.contains(&part) || part.contains(s)))
-                else {
-                    continue;
-                };
+                let Some(im) = picture_of(&pictures, &part) else { continue };
                 let Some(f) = ooxml::foreign_shape_with(&part, &doc.theme_colors, &doc.theme_line_pt) else { continue };
                 for k in 0..kami_kazu {
                     let kind = kinds.get(k).copied().unwrap_or_default();
@@ -6547,6 +6565,7 @@ fn text_box_parts(
         b[3] = b[3].min(bottom - b[1]);
     }
     s.images.retain(|(_, b, _)| b[1] + b[3] <= bottom + 0.01);
+    s.inline_shapes.retain(|(_, b, _)| b[1] + b[3] <= bottom + 0.01);
     let lines: Vec<typeset::Line> = std::mem::take(&mut s.lines)
         .into_iter()
         .map(|mut l| {
@@ -6819,7 +6838,7 @@ pub fn foreign_shapes_pg(
     let kinds = page_hf_kinds(doc, sheet, &pg.roll, page.page_fmt);
     // (the place of its paragraph: below the top of the header, or the foot of the page)
     let setups = page_setups(sheet, page, pg);
-    let mut hf_anchors: Vec<(&String, Option<f32>, Option<usize>, HfPart)> = Vec::new();
+    let mut hf_anchors: Vec<(&String, Option<f32>, Option<usize>, HfPart, &typeset::HeadFoot)> = Vec::new();
     for (hf, footer, part) in [
         (Some(&doc.header), false, HfPart::Default), (Some(&doc.footer), true, HfPart::Default),
         (doc.first_header.as_ref(), false, HfPart::First), (doc.first_footer.as_ref(), true, HfPart::First),
@@ -6827,7 +6846,7 @@ pub fn foreign_shapes_pg(
     ] {
         if let Some(hf) = hf {
             hf_anchors.extend(hf.anchors.iter().enumerate().map(|(k, a)| {
-                (a, (!footer).then(|| hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0))), None, part)
+                (a, (!footer).then(|| hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0))), None, part, hf)
             }));
         }
     }
@@ -6839,16 +6858,16 @@ pub fn foreign_shapes_pg(
         ] {
             if let Some(hf) = hf {
                 hf_anchors.extend(hf.anchors.iter().enumerate().map(|(k, a)| {
-                    (a, (!footer).then(|| hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0))), Some(*key), part)
+                    (a, (!footer).then(|| hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0))), Some(*key), part, hf)
                 }));
             }
         }
     }
     // Each drawing of a header keeps the z of its place in the file (a group's children
     // are drawn in order, so a later fill covers an earlier outline)
-    for (a, z_hf, above, key, part_kind) in hf_anchors
+    for (a, z_hf, above, key, part_kind, hf) in hf_anchors
         .into_iter()
-        .flat_map(|(a, y0, key, part)| split_anchors_z(a, &page).into_iter().map(move |(s, z)| (s, z, y0, key, part)))
+        .flat_map(|(a, y0, key, part, hf)| split_anchors_z(a, &page).into_iter().map(move |(s, z)| (s, z, y0, key, part, hf)))
     {
         // (a drawing in the line of a header is placed by the layout of the header, `leaves_of`)
         if a.contains("<wp:inline") && !a.contains("<wp:anchor") {
@@ -6856,6 +6875,10 @@ pub fn foreign_shapes_pg(
         }
         for mut f in ooxml::foreign_shapes_in(&a, &doc.theme_colors, &doc.theme_line_pt) {
             shape_text_style(doc, &a, f.font_ref.as_deref(), &mut f.look);
+            if ooxml::shape_has_picture_fill(&a) {
+                let pictures: Vec<&typeset::InlineImage> = hf.paragraphs.iter().flat_map(|p| p.images.iter()).filter(|im| im.off == usize::MAX).collect();
+                f.look.photo = picture_of(&pictures, &a).map(|im| photo_fill(&a, &im.bytes));
+            }
             for k in 0..kami_kazu {
                 let kind = kinds.get(k).copied().unwrap_or_default();
                 if !kind.shows(key, part_kind) {
@@ -6888,6 +6911,7 @@ pub fn foreign_shapes_pg(
     // were found (by byte offset), so a band anchored in a table cell,
     // as in Word's resume template, never appeared
     let diagrams = diagram_copies(doc);
+    let pictures = floating_pictures(doc);
     for (a, x_para, y_sheet) in &sheet.anchors_at {
         let (kami0, soko) = kami_no(*y_sheet);
         // (the margins of the page the paragraph is on: a section can have others)
@@ -6908,6 +6932,9 @@ pub fn foreign_shapes_pg(
             }
             for mut f in ooxml::foreign_shapes_in(&part, &doc.theme_colors, &doc.theme_line_pt) {
                 shape_text_style(doc, &part, f.font_ref.as_deref(), &mut f.look);
+                if ooxml::shape_has_picture_fill(&part) {
+                    f.look.photo = picture_of(&pictures, &part).map(|im| photo_fill(&part, &im.bytes));
+                }
                 if f.look.text_fmt.font.is_none() {
                     f.look.text_fmt.font = doc.font.clone();
                 }
@@ -6974,9 +7001,9 @@ pub fn foreign_shapes_pg(
     // the group. Only the first child was drawn before, and the envelope icon
     // of Word's letterhead (a group of two shapes) showed only its flap
     // (2026-09-29)
-    for (xml, r) in &sheet.inline_shapes {
-        let (kami, soko) = kami_no(r[1]);
-        out.extend(inline_shape_parts(doc, xml, *r, &setups[kami], kami, soko));
+    for shape in &sheet.inline_shapes {
+        let (kami, soko) = kami_no(shape.1[1]);
+        out.extend(inline_shape_parts(doc, shape, &setups[kami], kami, soko));
     }
     out
 }
@@ -7138,18 +7165,30 @@ pub fn drawing_boxes_pg(doc: &typeset::Document, sheet: &typeset::Sheet, page: t
 /// `kami` whose sheet y starts at `soko`
 fn inline_shape_parts(
     doc: &typeset::Document,
-    xml: &str,
-    [x, top, w, h]: [f32; 4],
+    (xml, [x, top, w, h], pictures): &typeset::InlineShape,
     page: &typeset::PageSetup,
     kami: usize,
     soko: f32,
 ) -> Vec<typeset::DocShape> {
+    let (x, top, w, h) = (*x, *top, *w, *h);
     let mut out = Vec::new();
-    // A group of pictures only has no shape to draw: its pictures are
-    // in `sheet.images`
-    if xml.contains("<wpg:wgp") && !xml.contains("<wps:wsp") {
-        return out;
-    }
+    // The pictures of the drawing, in the order of the file
+    let mut pictures = pictures.iter();
+    // One of them on its own, in the box the reader gave it
+    let mut plain: Vec<(usize, typeset::DocShape)> = Vec::new();
+    let mut put = |k: usize, (bytes, [fx, fy, fw, fh]): &(std::sync::Arc<Vec<u8>>, [f32; 4]), part: Option<&str>| {
+        let turn = part.map(pic_turn).unwrap_or_default();
+        let photo = match part {
+            Some(part) => photo_fill(part, bytes),
+            None => book::ShapePhoto { bytes: bytes.clone(), at: [0.0, 0.0, 1.0, 1.0], clip: None, upright: false },
+        };
+        let look = book::SheetShape {
+            kind: "rect".into(), photo: Some(photo), rot: turn.deg, flip_h: turn.flip_h, flip_v: turn.flip_v, ..Default::default()
+        };
+        plain.push((k, typeset::DocShape {
+            page: kami, x_mm: page.left_mm + x + fx * w, y_mm: top - soko + fy * h, w_mm: fw * w, h_mm: fh * h, look, z: 0, boxed: None,
+        }));
+    };
     // The shapes of a group are read as those of a floating one, from an anchor at the corner of
     // the box: with the groups in it, their turns and their flips
     let zero = |n: &str| format!(r#"<wp:position{n} relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:position{n}>"#);
@@ -7161,18 +7200,37 @@ fn inline_shape_parts(
     let mut kora = Vec::new();
     match &opened {
         Some(parts) => {
-            for part in parts.iter().filter(|p| p.contains("<wps:wsp")) {
+            for (k, part) in parts.iter().enumerate() {
+                if !part.contains("<wps:wsp") {
+                    if let Some(p) = part.contains("<pic:pic").then(|| pictures.next()).flatten() {
+                        put(k, p, Some(part));
+                    }
+                    continue;
+                }
+                let fill = ooxml::shape_has_picture_fill(part).then(|| pictures.next()).flatten();
+                // (the pictures in the text of a shape come out as pictures of the group in a
+                // docx; the ones of an odt stay in the text)
+                if fill.is_none() {
+                    let inner = part.split("<pic:pic").skip(1).filter(|p| !p.contains("r:embed=\"rIdodt")).count();
+                    pictures.by_ref().take(inner).for_each(|p| put(k, p, None));
+                }
                 let Some(mut f) = ooxml::foreign_shape_with(part, &doc.theme_colors, &doc.theme_line_pt) else { continue };
                 shape_text_style(doc, part, f.font_ref.as_deref(), &mut f.look);
                 (f.dx_mm, f.dy_mm) = (f.x_mm, f.y_mm);
-                kora.push(f);
+                f.look.photo = fill.map(|(bytes, _)| photo_fill(part, bytes));
+                kora.push((k, f));
             }
         }
         None => {
-            kora = ooxml::foreign_shapes_in(xml, &doc.theme_colors, &doc.theme_line_pt);
-            for f in &mut kora {
+            for mut f in ooxml::foreign_shapes_in(xml, &doc.theme_colors, &doc.theme_line_pt) {
                 shape_text_style(doc, xml, f.font_ref.as_deref(), &mut f.look);
+                kora.push((0, f));
             }
+            // One shape in the line that a picture fills
+            if let ([(_, f)], true) = (&mut kora[..], ooxml::shape_has_picture_fill(xml)) {
+                f.look.photo = pictures.next().map(|(bytes, _)| photo_fill(xml, bytes));
+            }
+            pictures.by_ref().for_each(|p| put(1, p, None));
         }
     }
     // The group's own box as read, to fit the children into the layout's box
@@ -7181,10 +7239,10 @@ fn inline_shape_parts(
         .unwrap_or((w, h));
     let (sx, sy) = (if gw > 0.0 { w / gw } else { 1.0 }, if gh > 0.0 { h / gh } else { 1.0 });
     let one = opened.is_none() && kora.len() == 1;
-    for f in kora {
+    for (k, f) in kora {
         let (w_mm, h_mm) = if one { (w, h) } else { (f.w_mm * sx, f.h_mm * sy) };
         let boxed = boxed_of(doc, &f);
-        out.push(typeset::DocShape {
+        out.push((k, typeset::DocShape {
             page: kami,
             x_mm: page.left_mm + x + f.dx_mm * sx,
             y_mm: top - soko + f.dy_mm * sy,
@@ -7193,9 +7251,21 @@ fn inline_shape_parts(
             look: f.look,
             z: 0,
             boxed,
-        });
+        }));
     }
-    out
+    // The children of a group are drawn in the order of the file (ECMA-376 20.1.2.2.x)
+    out.append(&mut plain);
+    out.sort_by_key(|(k, _)| *k);
+    let many = out.len() > 1;
+    out.into_iter()
+        .enumerate()
+        .map(|(z, (_, mut sp))| {
+            if many {
+                sp.z = z as i32 + 1;
+            }
+            sp
+        })
+        .collect()
 }
 
 /// The paragraph a drawing of a page stands on in a docx: for each page a paragraph of the body

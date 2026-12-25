@@ -41,7 +41,7 @@ pub fn picture_alone(sheet: &Sheet, line: &Line) -> bool {
             .images
             .iter()
             .map(|(_, r, _)| r[1] + r[3])
-            .chain(sheet.inline_shapes.iter().map(|(_, r)| r[1] + r[3]))
+            .chain(sheet.inline_shapes.iter().map(|(_, r, _)| r[1] + r[3]))
             .any(|b| (b - line.y_mm).abs() < 0.05)
 }
 
@@ -178,7 +178,7 @@ fn atoms(sheet: &Sheet, rows: &std::collections::BTreeMap<(usize, usize), (f32, 
         by_y[..upto].iter().rev().find(|((bt, _), b)| (t == *bt || t >= usize::MAX / 2) && top < b.1 + 0.05).map(|(k, _)| *k)
             .or_else(|| l.cell.map(|(t, r, _)| (t, r)).filter(|k| rows.contains_key(k)))
     };
-    let pictures: Vec<(f32, f32)> = sheet.images.iter().map(|(_, r, _)| (r[1], r[1] + r[3])).chain(sheet.inline_shapes.iter().map(|(_, r)| (r[1], r[1] + r[3]))).collect();
+    let pictures: Vec<(f32, f32)> = sheet.images.iter().map(|(_, r, _)| (r[1], r[1] + r[3])).chain(sheet.inline_shapes.iter().map(|(_, r, _)| (r[1], r[1] + r[3]))).collect();
     let mut breaks: Vec<f32> = sheet.breaks.clone();
     breaks.sort_by(|a, b| a.total_cmp(b));
     let mut next_break = 0usize;

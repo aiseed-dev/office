@@ -334,20 +334,59 @@ pub fn picture_rid(a: &str) -> Option<&str> {
     Some(a.split_once("<a:blip r:embed=\"")?.1.split_once('"')?.0)
 }
 
+/// How a picture is shown in its box: cut (`fo:clip`, shares of the picture's size from the left,
+/// the top, the right and the bottom) and mirrored left to right (`style:mirror`)
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Shown {
+    pub crop: Option<[f32; 4]>,
+    pub mirrored: bool,
+}
+
+impl Shown {
+    /// Of a graphic style and the file of the picture: the lengths of `fo:clip` are measured on the
+    /// picture's own size. LibreOffice 26.8 does not mirror `vertical` in a text document
+    pub fn of(g: &Props, bytes: &[u8]) -> Shown {
+        let rect = g.get("fo:clip").and_then(|v| v.trim().strip_prefix("rect(")?.strip_suffix(')'));
+        let edges: Vec<f32> = rect
+            .map(|r| r.split([',', ' ']).filter(|x| !x.is_empty()).map(|x| crate::len_mm(x).unwrap_or(0.0)).collect())
+            .unwrap_or_default();
+        let crop = match edges[..] {
+            [t, r, b, l] if edges.iter().any(|e| e.abs() > 0.005) => book::form::picture_mm(bytes).map(|(w, h)| [l / w, t / h, r / w, b / h]),
+            _ => None,
+        };
+        let crop = crop.filter(|[l, t, r, b]| l + r < 1.0 && t + b < 1.0);
+        Shown { crop, mirrored: g.get("style:mirror").is_some_and(|m| m.split_whitespace().any(|x| x == "horizontal")) }
+    }
+
+    /// The same cut as offsets of the whole picture from its box ([`ooxml::shown_of`])
+    pub fn fill(&self) -> Option<[f32; 4]> {
+        self.crop.map(|[l, t, r, b]| {
+            let (w, h) = (1.0 - l - r, 1.0 - t - b);
+            [-l / w, -t / h, -r / w, -b / h]
+        })
+    }
+}
+
 /// A picture
-pub fn picture(p: &Place, rid: &str) -> String {
+pub fn picture(p: &Place, rid: &str, shown: Shown) -> String {
+    let src = shown.crop.map(|c| {
+        let [l, t, r, b] = c.map(|x| (x * 100_000.0).round() as i64);
+        format!(r#"<a:srcRect l="{l}" t="{t}" r="{r}" b="{b}"/>"#)
+    });
     format!(
         concat!(
             r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">"#,
             r#"<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">"#,
             r#"<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">"#,
             r#"<pic:nvPicPr><pic:cNvPr id="1" name="picture"/><pic:cNvPicPr/></pic:nvPicPr>"#,
-            r#"<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>"#,
-            r#"<pic:spPr><a:xfrm{rot}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
+            r#"<pic:blipFill><a:blip r:embed="{rid}"/>{src}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>"#,
+            r#"<pic:spPr><a:xfrm{rot}{flip}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
             r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>"#
         ),
         rid = rid,
+        src = src.unwrap_or_default(),
         rot = rot_attr(p.rot),
+        flip = if shown.mirrored { r#" flipH="1""# } else { "" },
         cx = emu(p.w_mm),
         cy = emu(p.h_mm),
     )
@@ -360,6 +399,10 @@ pub struct Look {
     /// `RRGGBB`, or None for no fill
     pub fill: Option<String>,
     pub line: Option<(String, f32)>,
+    /// The preset dash of the line (`a:prstDash`); None is a solid line
+    pub dash: Option<&'static str>,
+    /// The relationship of the picture that fills the shape, stretched to its box
+    pub picture: Option<String>,
     /// How opaque the fill and the line are (0 to 1; `draw:opacity` and
     /// `svg:stroke-opacity`). None is opaque
     pub fill_alpha: Option<f32>,
@@ -544,14 +587,20 @@ pub fn gradient_fill(gradient: Option<&crate::xml::Node>, opacity: Option<&crate
 pub fn shape(p: &Place, l: &Look) -> String {
     let fill = match &l.fill {
         _ if l.grad.is_some() => l.grad.clone().unwrap_or_default(),
+        // (LibreOffice 26.8 stretches the picture upright to the box around the turned shape)
+        _ if l.picture.is_some() => format!(
+            r#"<a:blipFill rotWithShape="0"><a:blip r:embed="{}"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>"#,
+            l.picture.as_deref().unwrap_or_default()
+        ),
         Some(c) => format!(r#"<a:solidFill>{}</a:solidFill>"#, colour_xml(c, l.fill_alpha)),
         None => "<a:noFill/>".to_string(),
     };
     let line = match &l.line {
         Some((c, w)) => format!(
-            r#"<a:ln w="{}"><a:solidFill>{}</a:solidFill></a:ln>"#,
+            r#"<a:ln w="{}"><a:solidFill>{}</a:solidFill>{}</a:ln>"#,
             (w * 12700.0).round() as i64,
-            colour_xml(c, l.line_alpha)
+            colour_xml(c, l.line_alpha),
+            l.dash.map(|d| format!(r#"<a:prstDash val="{d}"/>"#)).unwrap_or_default()
         ),
         None => "<a:ln><a:noFill/></a:ln>".to_string(),
     };
@@ -675,7 +724,7 @@ mod tests {
             wrap: "run-through".into(),
             ..Default::default()
         };
-        let x = anchor(&p, &picture(&p, "rId1"), "p", 1);
+        let x = anchor(&p, &picture(&p, "rId1", Shown::default()), "p", 1);
         assert!(x.contains(r#"<wp:positionH relativeFrom="page"><wp:posOffset>360000</wp:posOffset>"#), "{x}");
         assert!(x.contains(r#"<wp:positionV relativeFrom="page"><wp:posOffset>720000</wp:posOffset>"#));
         assert!(x.contains(r#"behindDoc="1""#));

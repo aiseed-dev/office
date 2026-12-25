@@ -3124,6 +3124,10 @@ impl Table {
     }
 }
 
+/// A drawn shape or a group that stands in a line: its drawing, its box on the sheet
+/// ([x, top, w, h], mm) and the pictures in it ([`InlineImage::parts`])
+pub type InlineShape = (String, [f32; 4], Vec<(std::sync::Arc<Vec<u8>>, [f32; 4])>);
+
 /// **A floating picture placed by the paper side** ([`Sheet::float_images`])
 #[derive(Debug, Clone)]
 pub struct FloatImage {
@@ -7474,7 +7478,7 @@ pub struct Sheet {
     /// picture is stretched to it and cut to the box
     pub images: Vec<(std::sync::Arc<Vec<u8>>, [f32; 4], Option<[f32; 4]>)>,
     /// Inline shapes placed like images: (raw drawing XML, [x, top, w, h] mm)
-    pub inline_shapes: Vec<(String, [f32; 4])>,
+    pub inline_shapes: Vec<InlineShape>,
     /// Floating pictures (`wp:anchor` + `wp:wrapNone`), placed by the paper
     /// side after pagination; drawn like `images`, never part of a line.
     ///
