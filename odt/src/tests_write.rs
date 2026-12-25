@@ -1331,6 +1331,58 @@ fn the_shapes_of_a_group_stand_where_the_group_says() {
     assert!(a.contains("<wp:posOffset>360000</wp:posOffset>") && a.contains("<wp:posOffset>720000</wp:posOffset>"), "{a}");
 }
 
+/// The offsets of the drawings of the first paragraph, in mm
+fn offsets(d: &Document) -> Vec<(f32, f32)> {
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let off = |a: &str| -> Vec<f32> { a.split("<wp:posOffset>").skip(1).take(2).map(|t| t.split('<').next().unwrap().parse::<f32>().unwrap() / 36000.0).collect() };
+    p.anchors.iter().map(|a| { let o = off(a); (o[0], o[1]) }).collect()
+}
+
+#[test]
+fn a_group_that_is_aligned_is_aligned_as_a_whole() {
+    // A turned shape counts with the box around it: 2 x 6 cm lying down is 6 x 2 cm, from 1 cm
+    let body = r##"<text:p><draw:g text:anchor-type="char" draw:style-name="grp"><draw:custom-shape draw:style-name="sh" svg:width="2cm" svg:height="6cm" draw:transform="rotate (1.5707963) translate (1cm 5cm)"><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape><draw:line draw:style-name="sh" svg:x1="4cm" svg:y1="4cm" svg:x2="11cm" svg:y2="9cm"/></draw:g></text:p>"##;
+    let of = |h: &str, hr: &str, v: &str, vr: &str| {
+        let auto = format!(r##"<style:style style:name="grp" style:family="graphic"><style:graphic-properties style:wrap="run-through" style:horizontal-pos="{h}" style:horizontal-rel="{hr}" style:vertical-pos="{v}" style:vertical-rel="{vr}"/></style:style><style:style style:name="sh" style:family="graphic"><style:graphic-properties draw:stroke="solid"/></style:style>"##);
+        let page = r#"<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="1cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="3cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles>"#;
+        from_parts(body, &auto, page, "")
+    };
+    let near = |d: &Document, want: [(f32, f32); 2]| {
+        for (a, b) in offsets(d).iter().zip(want) {
+            assert!((a.0 - b.0).abs() < 0.02 && (a.1 - b.1).abs() < 0.02, "{a:?} {b:?}");
+        }
+    };
+    // The group is 10 cm wide (1 to 11) and 6 cm high (3 to 9). The turned shape stands at 3, 1
+    // before its turn, the line at 4, 4
+    near(&of("from-left", "page", "from-top", "page"), [(30.0, 10.0), (40.0, 40.0)]);
+    near(&of("left", "page", "top", "page"), [(20.0, -20.0), (30.0, 10.0)]);
+    near(&of("right", "page", "middle", "page"), [(130.0, 98.5), (140.0, 128.5)]);
+    near(&of("center", "page-content", "bottom", "page-content"), [(50.0, 187.0), (60.0, 217.0)]);
+    // Below the paragraph only the top is known
+    near(&of("center", "page", "from-top", "paragraph"), [(75.0, 10.0), (85.0, 40.0)]);
+    // A save writes the group and its shapes as they were; one that is moved is written by the move
+    let mut d = of("right", "page", "top", "page");
+    let (b, bytes) = again(&d);
+    let c = part(&bytes, "content.xml");
+    assert!(c.contains(r#"style:horizontal-pos="right""#) && c.contains(r#"svg:x1="4cm""#) && c.contains("translate (1cm 5cm)"), "{c}");
+    assert_eq!(offsets(&b), offsets(&d));
+    assert!(d.edit_drawing(1, &typeset::DrawingEdit { y_mm: Some(20.0), ..Default::default() }));
+    let c = part(&again(&d).1, "content.xml");
+    assert!(c.contains(r#"svg:x1="40mm""#) && c.contains(r#"svg:y1="50mm""#), "{c}");
+}
+
+#[test]
+fn a_drawing_of_a_header_is_listed_and_written_once() {
+    let header = r#"<draw:custom-shape text:anchor-type="paragraph" draw:style-name="sh" svg:x="1cm" svg:y="2cm" svg:width="3cm" svg:height="1cm"><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape>"#;
+    let styles = format!(r##"<office:automatic-styles><style:style style:name="sh" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000"/></style:style><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p>a</text:p><text:p>{header}b</text:p></style:header><style:header-first><text:p>{header}</text:p></style:header-first></style:master-page></office:master-styles>"##);
+    let d = from_parts("<text:p>x</text:p>", "", &styles, "");
+    assert_eq!((d.header.anchors.len(), d.header.anchor_para.clone()), (1, vec![1]));
+    assert_eq!(d.first_header.as_ref().expect("first header").anchors.len(), 1);
+    let (bytes, rep) = super::write_bytes(&Document { odf_pkg: None, ..d }).expect("write");
+    assert_eq!(part(&bytes, "styles.xml").matches("<draw:custom-shape ").count(), 2);
+    assert!(rep.notes.is_empty(), "{:?}", rep.notes);
+}
+
 #[test]
 fn a_cell_past_the_last_declared_column_is_not_part_of_the_table() {
     // A docx that LibreOffice made can have a row with one cell more than the table has columns;

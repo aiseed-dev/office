@@ -7475,7 +7475,8 @@ fn box_content_of(a: &str, look: &book::SheetShape) -> Option<String> {
     if look.text.is_none() || look.rot != 0.0 {
         return None;
     }
-    if let Some(i) = a.find("<wps:bodyPr") {
+    // (the last one: the text of the box comes before it and can hold boxes of its own)
+    if let Some(i) = a.rfind("<wps:bodyPr") {
         let e = a[i..].find('>').map(|e| i + e).unwrap_or(a.len());
         let v = attr_str(&a[i..e], "vert");
         if !v.is_empty() && v != "horz" {
@@ -7797,7 +7798,62 @@ pub fn shape_has_picture_fill(a: &str) -> bool {
 }
 
 /// 図形の見た目(形・塗り・線・回転・不透明度・影・中の文字)
+///
+/// A text box can hold drawings of its own. Their lines and fills are not the box's
 fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetShape> {
+    let own = without_drawings_inside(a);
+    let mut look = shape_look_of(&own, palette, lines)?;
+    if look.text.is_none() && matches!(own, std::borrow::Cow::Owned(_)) {
+        // (a box that holds nothing but drawings is a box with content all the same)
+        look.text = shape_look_of(a, palette, lines)?.text;
+    }
+    Some(look)
+}
+
+/// The shape without the drawings in its text (`w:drawing` and `w:pict` in `w:txbxContent`)
+fn without_drawings_inside(a: &str) -> std::borrow::Cow<'_, str> {
+    let Some(text) = typeset::text_box_content(a).filter(|t| t.contains("<w:drawing") || t.contains("<w:pict")) else {
+        return std::borrow::Cow::Borrowed(a);
+    };
+    let at = text.as_ptr() as usize - a.as_ptr() as usize;
+    let mut out = a[..at].to_string();
+    let mut rest = text;
+    while let Some((i, close)) = ["<w:drawing", "<w:pict"].iter().zip(["</w:drawing>", "</w:pict>"]).filter_map(|(o, c)| Some((rest.find(o)?, c))).min() {
+        out.push_str(&rest[..i]);
+        // The end of this one, those inside it counted
+        let open = close.replace("</", "<").replace('>', "");
+        let mut depth = 0i32;
+        let mut k = i;
+        loop {
+            let c = rest[k..].find(close).map(|x| x + k);
+            let o = rest[k..].find(&open).map(|x| x + k);
+            match (o, c) {
+                (Some(o), Some(c)) if o < c => {
+                    depth += 1;
+                    k = o + open.len();
+                }
+                (_, Some(c)) => {
+                    depth -= 1;
+                    k = c + close.len();
+                    if depth <= 0 {
+                        break;
+                    }
+                }
+                // (an empty element, or a broken one)
+                _ => {
+                    k = rest[k..].find('>').map_or(rest.len(), |x| x + k + 1);
+                    break;
+                }
+            }
+        }
+        rest = &rest[k..];
+    }
+    out.push_str(rest);
+    out.push_str(&a[at + text.len()..]);
+    std::borrow::Cow::Owned(out)
+}
+
+fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetShape> {
     let mut sp = book::SheetShape { alpha: 1.0, line_w: 1.5, ..Default::default() };
     // 形。prstGeom の名前、無ければ点で作る形
     sp.kind = match a.find("<a:prstGeom prst=\"") {

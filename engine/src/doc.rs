@@ -5105,6 +5105,20 @@ impl Document {
     /// older readers in `mc:Fallback` give one each). [`Document::text_boxes`] has the blocks
     /// of each
     pub fn text_box_sources(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        self.each_anchor(&mut |x| {
+            for c in crate::txbx::text_box_contents(x) {
+                if !out.iter().any(|o| o == c) {
+                    out.push(c.to_string());
+                }
+            }
+        });
+        out
+    }
+
+    /// Every drawing the document's paragraphs hold, as its XML: the body, the cells of its
+    /// tables and its headers and footers
+    pub fn each_anchor(&self, f: &mut dyn FnMut(&str)) {
         let mut xmls: Vec<&str> = Vec::new();
         fn para<'a>(p: &'a Paragraph, xmls: &mut Vec<&'a str>) {
             xmls.extend(p.anchors.iter().map(String::as_str));
@@ -5132,15 +5146,7 @@ impl Document {
             hf.paragraphs.iter().for_each(|p| para(p, &mut xmls));
             blocks(&hf.blocks, &mut xmls);
         }
-        let mut out: Vec<String> = Vec::new();
-        for x in xmls {
-            for c in crate::txbx::text_box_contents(x) {
-                if !out.iter().any(|o| o == c) {
-                    out.push(c.to_string());
-                }
-            }
-        }
-        out
+        xmls.into_iter().for_each(f);
     }
 
     /// 本文を編集用のプレーンテキストにする(表は含めない)。
@@ -7507,6 +7513,9 @@ pub struct Sheet {
     /// For an ODF drawing aligned on its paragraph (by its XML): the height (mm) of the paragraph
     /// after its text wrapped, which the drawing was placed by
     pub anchor_para_h: std::collections::HashMap<String, f32>,
+    /// The sizes of the text boxes that are as big as their text, by the XML of the
+    /// anchor ([`crate::wrap::text_box_sizes`]), headers and footers included
+    pub box_sizes: std::collections::HashMap<String, crate::wrap::BoxSize>,
     /// **紙面の下に出す脚注**。組み上がった行を、印のある本文の行の y と
     /// 一緒に持つ。どのページに載るかは折る側([`paper`] の頁割り)が決める —
     /// **脚注の高さは本文に使える高さを削る**ので、頁割りと切り離せない

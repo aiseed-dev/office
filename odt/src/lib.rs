@@ -408,6 +408,10 @@ struct Conv {
     draw_res: BTreeMap<(String, String), Node>,
     /// The anchor type and the graphic properties of the group whose shapes are being read
     group: Option<(String, Props)>,
+    /// How far the group is moved to its alignment (see [`Conv::group_shift`])
+    group_shift: Option<(f32, f32)>,
+    /// The master page of the page that is being read (the first one when none is named)
+    cur_master: Option<String>,
     /// What the outermost group being read says about itself (see [`anchor::note_node`]), and a
     /// number that the shapes of one group share
     group_note: Vec<(u32, Node)>,
@@ -486,6 +490,8 @@ impl Conv {
             list_by_xml_id: BTreeMap::new(),
             draw_res: BTreeMap::new(),
             group: None,
+            group_shift: None,
+            cur_master: None,
             group_note: Vec::new(),
             doc: Document::default(),
             pending_break: false,
@@ -583,6 +589,7 @@ impl Conv {
                 self.rep.record_changes = self.ch.read(list);
             }
             master = self.first_master(office_text);
+            self.cur_master = master.clone();
             self.blocks(office_text, &Ctx { avail_mm: self.text_width(master.as_deref()), top: true, ..Default::default() }, &mut blocks);
         }
         self.doc.blocks = blocks;
@@ -771,6 +778,7 @@ impl Conv {
         let drawings_only = |b: &Block| matches!(b, Block::Para(p) if p.runs.iter().all(|r| r.text.is_empty()) && (!p.images.is_empty() || !p.anchors.is_empty()));
         let at = if out.iter().all(drawings_only) { 0 } else { out.len() };
         let number = self.st.props(family, style, "para").get("style:page-number").and_then(|v| v.trim().parse::<i32>().ok());
+        self.cur_master = Some(m.clone());
         self.seg_marks.push((at, m, number));
     }
 
@@ -1546,7 +1554,7 @@ impl Conv {
                                     let rid = format!("rIdodt{}", self.next_id);
                                     let mut xml = anchor::anchor(&place, &anchor::picture(&place, &rid, anchor::Shown::of(&g, &bytes)), "picture", self.next_id);
                                     if !self.group_note.is_empty() {
-                                        xml = anchor::attach_shape(&xml, self.shape_note(n, &own_style));
+                                        xml = anchor::attach_shape(&xml, self.shape_note(n, &own_style), place.shift);
                                     }
                                     col.place(xml.clone(), &place);
                                     col.images.push((usize::MAX, InlineImage {
@@ -1574,6 +1582,7 @@ impl Conv {
                 // the text goes round, in front or behind)
                 let saved = self.group.take();
                 let saved_note = self.group_note.clone();
+                let saved_shift = self.group_shift;
                 if n.name == "draw:g" {
                     let own = n.attr("draw:style-name").map(|s| self.st.props("graphic", s, "graphic")).unwrap_or_default();
                     {
@@ -1586,6 +1595,9 @@ impl Conv {
                     let inherited = saved.as_ref();
                     let mut props = inherited.map(|g| g.1.clone()).unwrap_or_default();
                     props.extend(own);
+                    if saved.is_none() {
+                        self.group_shift = self.group_shift(n, &mut props);
+                    }
                     let anchor = n.attr("text:anchor-type").map(str::to_string).or_else(|| inherited.map(|g| g.0.clone()));
                     self.group = Some((anchor.unwrap_or_else(|| "paragraph".into()), props));
                 } else {
@@ -1596,6 +1608,7 @@ impl Conv {
                 }
                 self.group = saved;
                 self.group_note = saved_note;
+                self.group_shift = saved_shift;
             }
             "draw:custom-shape" | "draw:rect" | "draw:ellipse" | "draw:circle" | "draw:line" | "draw:caption" => {
                 let mut g = gstyle(self, n);
@@ -1631,8 +1644,8 @@ impl Conv {
                 if n.name == "draw:line" {
                     let v = |k: &str| n.attr(k).and_then(len_mm).unwrap_or(0.0);
                     let (x1, y1, x2, y2) = (v("svg:x1"), v("svg:y1"), v("svg:x2"), v("svg:y2"));
-                    place.x_mm = x1.min(x2);
-                    place.y_mm = y1.min(y2);
+                    place.x_mm = x1.min(x2) + place.shift.0;
+                    place.y_mm = y1.min(y2) + place.shift.1;
                     place.w_mm = (x2 - x1).abs();
                     place.h_mm = (y2 - y1).abs();
                     look.flip_v = (x2 - x1) * (y2 - y1) < 0.0;
@@ -1694,7 +1707,7 @@ impl Conv {
                 if let (Some(base), Some(shown)) = (fw_base, &look.text) {
                     note.kids.push(Kid::Node(Node { name: "shown".into(), attrs: vec![("xml".into(), shown.clone()), ("base".into(), base)], kids: Vec::new() }));
                 }
-                let xml = anchor::attach_shape(&xml, note);
+                let xml = anchor::attach_shape(&xml, note, place.shift);
                 // A shape anchored to a character stands at the line that holds the character
                 if place.anchor_type == "char" && col.len() > 0 {
                     col.anchor_offs.insert(xml.clone(), col.len());
@@ -1730,6 +1743,45 @@ impl Conv {
         note
     }
 
+    /// A group that is aligned (`right` of the page, say) is aligned as a whole. The objects in it
+    /// are drawings of their own here, so each gets its place in the group and the group's move:
+    /// `props` then says `from-left` and `from-top`. `None` when the group states a place
+    fn group_shift(&self, group: &Node, props: &mut Props) -> Option<(f32, f32)> {
+        let is = |k: &str, set: [&str; 3]| props.get(k).filter(|v| set.contains(&v.as_str())).cloned();
+        let (h, v) = (is("style:horizontal-pos", ["left", "center", "right"]), is("style:vertical-pos", ["top", "middle", "bottom"]));
+        if h.is_none() && v.is_none() || group.attr("text:anchor-type") == Some("as-char") {
+            return None;
+        }
+        let b = anchor::group_box(group)?;
+        let m = self.cur_master.as_deref().and_then(|n| self.st.masters.iter().find(|m| m.name == n)).or_else(|| self.st.masters.first());
+        let l = m.and_then(|m| self.st.layouts.get(&m.layout));
+        let mm = |k: &str, d: f32| l.and_then(|l| l.props.get(k)).and_then(|v| len_mm(v)).unwrap_or(d);
+        let rel = |k: &str| props.get(k).map(String::as_str).unwrap_or_default();
+        let (page_w, page_h) = (mm("fo:page-width", 210.0), mm("fo:page-height", 297.0));
+        // The room it is aligned in, which starts where the offsets count from
+        let wide = if rel("style:horizontal-rel") == "page" { page_w } else { page_w - mm("fo:margin-left", 20.0) - mm("fo:margin-right", 20.0) };
+        let high = match rel("style:vertical-rel") {
+            "page" => Some(page_h),
+            "page-content" => Some(page_h - mm("fo:margin-top", 20.0) - mm("fo:margin-bottom", 20.0)),
+            // (a paragraph or a line: only its top is known here)
+            _ => None,
+        };
+        let at = |pos: &str, room: f32, size: f32| match pos {
+            "left" | "top" => 0.0,
+            "center" | "middle" => (room - size) / 2.0,
+            _ => room - size,
+        };
+        let dx = h.map(|h| at(&h, wide, b[2] - b[0]) - b[0]);
+        let dy = v.and_then(|v| Some(at(&v, high.or((v == "top").then_some(0.0))?, b[3] - b[1]) - b[1]));
+        if dx.is_some() {
+            props.insert("style:horizontal-pos".into(), "from-left".into());
+        }
+        if dy.is_some() {
+            props.insert("style:vertical-pos".into(), "from-top".into());
+        }
+        Some((dx.unwrap_or(0.0), dy.unwrap_or(0.0)))
+    }
+
     /// Where a frame or a shape stands. One in a group has no anchor and no position style of its
     /// own: the group is the object that is anchored, so what the group says (its anchor type, what
     /// the offsets count from, how the text goes round, in front or behind) wins over the defaults
@@ -1745,6 +1797,11 @@ impl Conv {
         let mut place = anchor::Place::of(n, g);
         if let (Some((at, _)), None) = (&self.group, n.attr("text:anchor-type")) {
             place.anchor_type = at.clone();
+        }
+        if let Some((dx, dy)) = self.group_shift.filter(|_| self.group.is_some()) {
+            place.shift = (dx, dy);
+            place.x_mm += dx;
+            place.y_mm += dy;
         }
         place
     }
@@ -1914,9 +1971,14 @@ impl Conv {
         let mut look = anchor::Look::default();
         self.look_of(g, &mut look, true);
         let mut place = place.clone();
-        // A box that grows with its text says no height
+        // A box that grows with its text says the least height, or no height
+        look.grows = place.h_mm <= 0.0 || t.attr("fo:min-height").is_some();
         if place.h_mm <= 0.0 {
             place.h_mm = t.attr("fo:min-height").and_then(len_mm).unwrap_or(10.0);
+        }
+        if let Some(w) = t.attr("fo:min-width").and_then(len_mm).filter(|_| place.w_mm <= 0.0) {
+            look.widens = true;
+            place.w_mm = w;
         }
         look.text = Some(self.body_xml(b, col));
         self.next_id += 1;
@@ -2587,6 +2649,7 @@ impl Conv {
             .or_else(|| self.st.masters.first())
             .cloned();
         let m = master?;
+        self.cur_master = Some(m.name.clone());
         let l = self.st.layouts.get(&m.layout).cloned()?;
         let mut seg = Seg::default();
         let mut pg = PageSetup::default();
@@ -2660,12 +2723,12 @@ impl Conv {
         // The first page's own header and footer
         if let Some(h) = m.header_first.clone() {
             let blocks = self.hf_blocks(&h);
-            seg.first_header = Some(HeadFoot { paragraphs: paras_of(&blocks), blocks, ..Default::default() });
+            seg.first_header = Some(head_foot(blocks));
             seg.title_pg = true;
         }
         if let Some(f) = m.footer_first.clone() {
             let blocks = self.hf_blocks(&f);
-            seg.first_footer = Some(HeadFoot { paragraphs: paras_of(&blocks), blocks, ..Default::default() });
+            seg.first_footer = Some(head_foot(blocks));
             seg.title_pg = true;
         }
         // The left (even) pages' own header and footer. A master page that has only one of them
@@ -2679,7 +2742,7 @@ impl Conv {
                     return Some(HeadFoot { paragraphs: vec![Paragraph::default()], ..Default::default() });
                 }
                 let blocks = this.hf_blocks(n);
-                Some(HeadFoot { paragraphs: paras_of(&blocks), blocks, ..Default::default() })
+                Some(head_foot(blocks))
             };
             seg.even_header = part(self, &m.header_left);
             seg.even_footer = part(self, &m.footer_left);
@@ -2692,7 +2755,7 @@ impl Conv {
             pg.top_mm = top + height;
             pg.header_gap_mm = gap(&l.header, "fo:margin-bottom");
             pg.header_mm = top;
-            seg.header = HeadFoot { paragraphs: paras_of(&blocks), blocks, ..Default::default() };
+            seg.header = head_foot(blocks);
         }
         if let Some(f) = ftr {
             let blocks = self.hf_blocks(&f);
@@ -2700,7 +2763,7 @@ impl Conv {
             pg.bottom_mm = bottom + height;
             pg.footer_gap_mm = gap(&l.footer, "fo:margin-top");
             pg.footer_mm = bottom;
-            seg.footer = HeadFoot { paragraphs: paras_of(&blocks), blocks, ..Default::default() };
+            seg.footer = head_foot(blocks);
         }
         seg.page = pg;
         if seg.even_odd {
@@ -3057,6 +3120,18 @@ fn plain_text(n: &Node) -> String {
         }
     }
     s.trim().to_string()
+}
+
+/// A header or a footer from its blocks. The drawings of its paragraphs are listed with the
+/// paragraph that holds each, as the docx reader does: the page draws them from that list
+fn head_foot(blocks: Vec<Block>) -> HeadFoot {
+    let paragraphs = paras_of(&blocks);
+    let (anchors, anchor_para) = paragraphs
+        .iter()
+        .enumerate()
+        .flat_map(|(k, p)| p.anchors.iter().filter(|a| a.contains("<w:drawing")).map(move |a| (a.clone(), k)))
+        .unzip();
+    HeadFoot { paragraphs, blocks, anchors, anchor_para, ..Default::default() }
 }
 
 fn paras_of(blocks: &[Block]) -> Vec<Paragraph> {

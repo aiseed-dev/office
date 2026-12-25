@@ -1693,6 +1693,89 @@ mod tests {
         assert!(p.leaves[0].fills.iter().any(|f| f.rgb.2 > 0.99 && f.rgb.0 < 0.81), "no cell shading");
     }
 
+    /// An odt with this body, these automatic styles and this footer on an A4 page of 2cm margins
+    fn odt_with(body: &str, auto: &str, footer: &str) -> typeset::Document {
+        use std::io::Write;
+        let ns = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;
+        let content = format!(r#"<office:document-content {ns}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>"#);
+        let styles = format!(r#"<office:document-styles {ns}><office:automatic-styles>{auto}<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"><style:footer><text:p>{footer}</text:p></style:footer></style:master-page></office:master-styles></office:document-styles>"#);
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opt = zip::write::SimpleFileOptions::default();
+        for (n, t) in [("mimetype", "application/vnd.oasis.opendocument.text"), ("content.xml", content.as_str()), ("styles.xml", styles.as_str())] {
+            z.start_file(n, opt).unwrap();
+            z.write_all(t.as_bytes()).unwrap();
+        }
+        let bytes = z.finish().unwrap().into_inner();
+        odt::read(std::io::Cursor::new(bytes)).expect("odt not read").0
+    }
+
+    /// The styles of a frame at the place it states (`fr`), and centred on the page (`mid`)
+    const FRAME_STYLES: &str = r##"<style:style style:name="fr" style:family="graphic"><style:graphic-properties style:wrap="none" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph" fo:padding="0cm" fo:border="0.5pt solid #ff0000"/></style:style><style:style style:name="mid" style:family="graphic"><style:graphic-properties style:wrap="run-through" style:horizontal-pos="center" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" fo:padding="0cm" fo:border="none"/></style:style>"##;
+
+    /// A frame of an odt that states only its least height (`fo:min-height`) is as high as what is
+    /// in it, a table included, and the text goes round it at that height. It was taken as 0 high
+    /// and nothing in it was drawn
+    #[test]
+    fn a_frame_of_an_odt_is_as_high_as_its_text_and_its_table() {
+        let row = |t: &str| format!("<table:table-row><table:table-cell><text:p>{t}</text:p></table:table-cell></table:table-row>");
+        let text: String = (0..6).map(|i| format!("<text:p>P{i}</text:p>")).collect();
+        let table = format!("<table:table><table:table-column/>{}</table:table>", ["Q", "R", "S", "T", "U"].map(row).concat());
+        let of = |inner: &str| {
+            let d = odt_with(&format!(r#"<text:p><draw:frame draw:style-name="fr" text:anchor-type="paragraph" svg:x="0cm" svg:y="0cm" svg:width="8cm"><draw:text-box fo:min-height="0cm">{inner}</draw:text-box></draw:frame>Z</text:p>"#), FRAME_STYLES, "");
+            let p = super::doc_pages(&d, None).expect("no pages");
+            let ys = |t: &str| p.leaves[0].pieces.iter().filter(|x| x.text == t).map(|x| x.y_mm).collect::<Vec<_>>();
+            let after = ys("Z");
+            assert_eq!(after.len(), 1);
+            (ys("P").len(), ys("U").first().copied(), ys("P").iter().copied().fold(f32::MAX, f32::min), after[0])
+        };
+        let (lines, _, lowest, after) = of(&text);
+        assert_eq!(lines, 6);
+        assert!(after < lowest - 2.0, "the text after the frame is at {after}, its last line at {lowest}");
+        let (_, last_row, _, after) = of(&table);
+        let last_row = last_row.expect("the last row of the table is not drawn");
+        assert!(after < last_row - 2.0, "the text after the frame is at {after}, the last row at {last_row}");
+        // A stated height that is more than the text needs stays
+        let d = odt_with(r#"<text:p><draw:frame draw:style-name="fr" text:anchor-type="paragraph" svg:x="0cm" svg:y="0cm" svg:width="8cm"><draw:text-box fo:min-height="5cm"><text:p>a</text:p></draw:text-box></draw:frame>Z</text:p>"#, FRAME_STYLES, "");
+        let sheet = doc_to_sheet(&d, None).expect("not laid out").0;
+        let size = sheet.box_sizes.values().next().expect("no box size");
+        assert!((size.h_mm - 50.0).abs() < 0.01 && size.w_mm.is_none(), "{size:?}");
+    }
+
+    /// A frame in the footer that states only its least width (`fo:min-width`) is as wide as its
+    /// line, on each page with that page's number: LibreOffice writes the page number of a docx so
+    #[test]
+    fn a_frame_in_the_footer_of_an_odt_is_drawn_as_wide_as_its_page_number() {
+        let body: String = (0..12).map(|i| format!(r#"<text:p text:style-name="{}">x</text:p>"#, if i == 0 { "Standard" } else { "Pb" })).collect();
+        let auto = format!(r#"{FRAME_STYLES}<style:style style:name="Pb" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>"#);
+        let footer = r#"<draw:frame draw:style-name="mid" text:anchor-type="paragraph" svg:y="28cm"><draw:text-box fo:min-height="0cm" fo:min-width="0.041cm"><text:p>- <text:page-number text:select-page="current">1</text:page-number> -</text:p></draw:text-box></draw:frame>"#;
+        let d = odt_with(&body, &auto, footer);
+        assert_eq!((d.footer.anchors.len(), d.footer.anchor_para.len()), (1, 1));
+        let p = super::doc_pages(&d, None).expect("no pages");
+        assert_eq!(p.leaves.len(), 12);
+        for (k, leaf) in p.leaves.iter().enumerate() {
+            let foot: Vec<_> = leaf.pieces.iter().filter(|x| x.y_mm < 25.0 && !x.text.trim().is_empty()).collect();
+            let text: String = foot.iter().map(|x| x.text.as_str()).collect();
+            assert_eq!(text.replace(' ', ""), format!("-{}-", k + 1));
+            assert!(foot.iter().all(|x| (x.y_mm - foot[0].y_mm).abs() < 0.01), "page {}: more than one line", k + 1);
+            let left = foot.iter().map(|x| x.x_mm).fold(f32::MAX, f32::min);
+            assert!((95.0..105.0).contains(&left), "page {}: starts at {left}, not in the middle", k + 1);
+        }
+    }
+
+    /// The line of a shape inside a text box is not the border of the box, and a box with a
+    /// picture in its text is a text box, not a picture
+    #[test]
+    fn what_stands_in_a_text_box_does_not_give_the_box_its_look() {
+        let inner = box_anchor("<w:p><w:r><w:t>IN</w:t></w:r></w:p>", "<wps:bodyPr/>", 600_000, 300_000)
+            .replace("</wps:spPr>", r#"<a:ln w="38100"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></wps:spPr>"#);
+        let outer = |content: &str| box_anchor(content, "<wps:bodyPr/>", 2_400_000, 1_500_000);
+        assert!(!super::holds_picture(&outer(r#"<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#)));
+        assert!(super::holds_picture(r#"<w:drawing><wp:anchor><a:graphic><a:graphicData><pic:pic/></a:graphicData></a:graphic></wp:anchor></w:drawing>"#));
+        let look = |x: &str| ooxml::foreign_shape(x).expect("not a shape").look;
+        assert_eq!(look(&outer(&format!("<w:p>{inner}</w:p>"))).line, look(&outer("<w:p/>")).line);
+        assert_ne!(look(&inner).line, look(&outer("<w:p/>")).line);
+    }
+
     /// Superscript and subscript of a text box (`w:vertAlign`, ECMA-376 17.3.2.42) are drawn raised
     /// and lowered, smaller than the letters beside them
     #[test]
@@ -5928,6 +6011,11 @@ fn behind_doc(x: &str) -> bool {
     tag.contains("behindDoc=\"1\"") || tag.contains("behindDoc=\"true\"")
 }
 
+/// Is this drawing a picture? A text box that has a picture in its text is not one
+fn holds_picture(x: &str) -> bool {
+    x.find("<pic:pic").is_some_and(|i| x.find("<wps:wsp").is_none_or(|w| i < w))
+}
+
 fn split_anchors_1(a: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = 0usize;
@@ -6308,7 +6396,7 @@ pub fn anchored_pictures_pg(doc: &typeset::Document, sheet: &mut typeset::Sheet,
         let x_moto = page.left_mm + x_para;
         for (part, z) in split_anchors_z(a, &page).into_iter().map(|(x, z)| (x, z + up)) {
             // (a shape filled with a picture is drawn with the shapes, [`photo_fill`])
-            if !part.contains("<wp:anchor") || !part.contains("<pic:pic") {
+            if !part.contains("<wp:anchor") || !holds_picture(&part) {
                 continue;
             }
             let Some(im) = picture_of(&pictures, &part) else { continue };
@@ -6395,7 +6483,7 @@ fn hf_pictures(
         for (a, up) in hf.anchors.iter().zip(same) {
             for (part, z) in split_anchors_z(a, &page).into_iter().map(|(x, z)| (x, z + up)) {
                 // (a shape filled with a picture is drawn with the shapes, [`photo_fill`])
-                if !part.contains("<wp:anchor") || !part.contains("<pic:pic") {
+                if !part.contains("<wp:anchor") || !holds_picture(&part) {
                     continue;
                 }
                 let Some(im) = picture_of(&pictures, &part) else { continue };
@@ -6439,12 +6527,7 @@ fn text_box_laid(
     let inner_w = (sh.w_mm - il - ir).max(1.0);
     let laid = typeset::layout_text_box(blocks, m, inner_w, base_pt, Some(d), num, &tot.to_string());
     // The room the lines need, from the top of the area to the foot of the lowest line
-    let used = laid
-        .lines
-        .iter()
-        .map(|l| l.y_mm + typeset::foot_mm(&laid, l))
-        .fold(0.0f32, f32::max)
-        + typeset::BASE_UP_MM;
+    let used = typeset::wrap::text_box_used_mm(&laid);
     let room = (sh.h_mm - it - ib).max(0.0);
     let down = match sh.look.text_fmt.anchor {
         book::TextAnchor::Top => 0.0,
@@ -6587,7 +6670,7 @@ fn text_box_parts(
     let mut s = typeset::sheet_moved(laid, dx, dy);
     let bottom = sh.y_mm + sh.h_mm;
     s.lines.retain(|l| l.y_mm + l.dip_mm <= bottom + 0.01);
-    s.rules.retain(|r| r.at[1].min(r.at[3]) <= bottom);
+    s.rules.retain(|r| r.at[1].min(r.at[3]) <= bottom + 0.01);
     for r in &mut s.rules {
         r.at[1] = r.at[1].min(bottom);
         r.at[3] = r.at[3].min(bottom);
@@ -6895,6 +6978,8 @@ pub fn foreign_shapes_pg(
             }
         }
     }
+    // The printed number of the first page (a box with a page number is as wide as the number)
+    let first_number = doc.page_start.map_or(1, |n| n.max(1) as usize);
     // Each drawing of a header keeps the z of its place in the file (a group's children
     // are drawn in order, so a later fill covers an earlier outline)
     let same = same_height_order(hf_anchors.iter().map(|(a, _, _, _, hf)| {
@@ -6924,8 +7009,9 @@ pub fn foreign_shapes_pg(
                 let migi = kind.left_hand();
                 let page = setups[k];
                 let y_para = above.map_or(page.h_mm - page.footer_mm, |a| page.header_mm + a);
-                let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
-                let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
+                let grown = sheet.box_sizes.get(&a);
+                let w_mm = grown.and_then(|g| g.width_on(k + first_number)).unwrap_or_else(|| anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false));
+                let h_mm = grown.map_or_else(|| anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true), |g| g.h_mm);
                 let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(),
                                      w_mm, &page, false, y_para, migi);
                 let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
@@ -6965,7 +7051,7 @@ pub fn foreign_shapes_pg(
         for (part, z) in split_anchors_z(swapped.as_deref().unwrap_or(a), &page).into_iter().map(|(x, z)| (x, z + up)) {
             // an inline drawing is placed by the layout itself (a lone one
             // comes back whole from split_anchors, wrapped in its run)
-            if (part.contains("<wp:inline") && !part.contains("<wp:anchor")) || part.contains("<pic:pic") {
+            if (part.contains("<wp:inline") && !part.contains("<wp:anchor")) || holds_picture(&part) {
                 continue; // a floating picture is placed by `anchored_pictures`
             }
             for mut f in ooxml::foreign_shapes_in(&part, &doc.theme_colors, &doc.theme_line_pt) {
@@ -7003,8 +7089,9 @@ pub fn foreign_shapes_pg(
                     }
                 }
                 let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
-                let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
-                let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
+                let grown = sheet.box_sizes.get(a);
+                let w_mm = grown.and_then(|g| g.width_on(kami0 + first_number)).unwrap_or_else(|| anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false));
+                let h_mm = grown.map_or_else(|| anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true), |g| g.h_mm);
                 let x = anchor_place_x(sheet.vertical, &f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(),
                                        w_mm, &page, y_para, migi, x_moto) + f.dx_mm;
                 let y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
@@ -7178,8 +7265,9 @@ pub fn drawing_boxes_pg(doc: &typeset::Document, sheet: &typeset::Sheet, page: t
         let x_moto = page.left_mm + x_para;
         let Some(f) = ooxml::foreign_shape_with(a, &doc.theme_colors, &doc.theme_line_pt) else { continue };
         let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
-        let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
-        let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
+        let grown = sheet.box_sizes.get(a);
+        let w_mm = grown.and_then(|g| g.width_on(kami0 + 1)).unwrap_or_else(|| anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false));
+        let h_mm = grown.map_or_else(|| anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true), |g| g.h_mm);
         let x_off = anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false);
         let y_off = anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true);
         let x = anchor_place_x(sheet.vertical, &f.h_from, x_off, f.h_align.as_deref(), w_mm, &page, y_para, migi, x_moto);

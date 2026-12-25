@@ -168,7 +168,15 @@ impl W<'_> {
     fn hf(&mut self, tag: &str, h: &HeadFoot) -> String {
         let items = if !h.blocks.is_empty() { items_of_blocks(&h.blocks) } else { items_of_paras(&h.paragraphs) };
         let body = self.items(items, "Header");
-        if !h.anchors.is_empty() {
+        // (`anchors` lists the drawings of the paragraphs, which are written with them)
+        let mut paras: Vec<&typeset::Paragraph> = h.paragraphs.iter().collect();
+        for b in &h.blocks {
+            match b {
+                typeset::Block::Para(p) => paras.push(p),
+                typeset::Block::Table(t) => paras.extend(t.all_paragraphs()),
+            }
+        }
+        if h.anchors.iter().any(|a| !paras.iter().any(|p| p.anchors.contains(a))) {
             self.note("ヘッダー・フッターの図形(odt に書けない。保存で失われる)");
         }
         format!("<{tag}>{body}</{tag}>")

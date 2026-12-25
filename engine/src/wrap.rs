@@ -175,7 +175,7 @@ impl Hints {
 
 /// What the layout knows about the page and the anchor paragraph when a drawing is anchored
 #[derive(Clone, Copy)]
-pub struct Ctx {
+pub struct Ctx<'a> {
     /// Top of the anchor paragraph, space before included
     pub para_top: f32,
     /// Top of the first line of the paragraph
@@ -198,6 +198,82 @@ pub struct Ctx {
     pub odf: bool,
     /// Height of the anchor paragraph after the text wrapped, when an earlier run measured it
     pub para_h: Option<f32>,
+    /// The sizes of the text boxes that are as big as their text ([`text_box_sizes`])
+    pub box_sizes: Option<&'a std::collections::HashMap<String, BoxSize>>,
+}
+
+/// The size of a text box that is as high (and as wide) as its text needs, in mm
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BoxSize {
+    pub h_mm: f32,
+    /// The width of a box whose text does not wrap (`wrap="none"`)
+    pub w_mm: Option<f32>,
+    /// What each digit after the first of a page number in it adds to that width
+    pub digit_mm: f32,
+}
+
+impl BoxSize {
+    /// The width on the page with this printed number
+    pub fn width_on(&self, number: usize) -> Option<f32> {
+        self.w_mm.map(|w| w + self.digit_mm * number.max(1).ilog10() as f32)
+    }
+}
+
+/// **The text boxes that are as high as their text needs** (`a:spAutoFit`, ECMA-376 21.1.2.1.4),
+/// each by the XML of its anchor, with their sizes. Only for a file of LibreOffice, where
+/// the frame says its least height (`fo:min-height`) and the program works out the rest; the
+/// other files hold the height the program that wrote them worked out. A box whose text does not
+/// wrap (`wrap="none"`, 21.1.2.1.1; a frame with `fo:min-width`) is as wide as its longest line
+pub fn text_box_sizes(doc: &crate::Document, m: &crate::Metrics) -> std::collections::HashMap<String, BoxSize> {
+    let mut out = std::collections::HashMap::new();
+    if !doc.odf_source || doc.text_boxes.is_empty() {
+        return out;
+    }
+    let base_pt = doc.style_pt(None).unwrap_or(doc.base_pt());
+    let page = doc.page.unwrap_or_default();
+    doc.each_anchor(&mut |a| {
+        // (the last one: the text of the box comes before it and can hold boxes of its own)
+        let Some(body) = a.rfind("<wps:bodyPr").map(|i| &a[i..]).filter(|b| b.contains("<a:spAutoFit/>")) else { return };
+        if out.contains_key(a) {
+            return;
+        }
+        let Some(blocks) = crate::txbx::text_box_contents(a).first().and_then(|c| doc.text_boxes.get(*c)) else { return };
+        let Some(ext) = open_tag(a, "<wp:extent") else { return };
+        let Some(body) = open_tag(body, "<wps:bodyPr") else { return };
+        let ins = |k: &str| attr_f(body, k) * EMU_MM;
+        let (sides, least) = (ins("lIns") + ins("rIns"), attr_f(ext, "cx") * EMU_MM);
+        let lay = |w: f32, num: &str| crate::layout_text_box(blocks, m, w, base_pt, Some(doc), num, num);
+        let mut size = BoxSize::default();
+        if attr(body, "wrap").as_deref() == Some("none") {
+            let room = page.w_mm - page.left_mm - page.right_mm - sides;
+            // (a hair more than the line, so that it does not wrap in its own width)
+            let wide = |num: &str| (longest_line_mm(&lay(room, num)) + 0.05 + sides).max(least);
+            let w = wide("0");
+            size.w_mm = Some(w);
+            size.digit_mm = wide("00") - w;
+        }
+        let laid = lay((size.w_mm.unwrap_or(least) - sides).max(1.0), "0");
+        size.h_mm = (text_box_used_mm(&laid) + ins("tIns") + ins("bIns")).max(attr_f(ext, "cy") * EMU_MM);
+        out.insert(a.to_string(), size);
+    });
+    out
+}
+
+/// The width of the longest line, from its first letter to its last
+fn longest_line_mm(laid: &crate::Sheet) -> f32 {
+    laid.lines
+        .iter()
+        .filter_map(|l| Some(l.cells.last()?.x_mm + l.cells.last()?.w_mm - l.cells.first()?.x_mm))
+        .fold(0.0f32, f32::max)
+}
+
+/// The room the content of a text box needs, from the top of its text area to the foot of the lowest
+/// line, of the lowest cell of its tables or of the rule under it
+pub fn text_box_used_mm(laid: &crate::Sheet) -> f32 {
+    let lines = laid.lines.iter().map(|l| l.y_mm + crate::foot_mm(laid, l));
+    let cells = laid.cell_boxes.iter().map(|c| c.top_mm + c.h_mm);
+    let rules = laid.rules.iter().map(|r| r.at[1].max(r.at[3]) + if r.at[1] == r.at[3] { r.pt * 25.4 / 72.0 / 2.0 } else { 0.0 });
+    lines.chain(cells).chain(rules).fold(0.0f32, f32::max) + crate::BASE_UP_MM
 }
 
 /// The space above the paragraph (`mae` mm) when the drawing's vertical position counts from the
@@ -282,13 +358,13 @@ pub fn parse_floats(a: &str, c: &Ctx) -> Vec<Float> {
     let mut rest = a;
     while let Some(i) = rest.find("<wp:anchor ") {
         let chunk_end = rest[i + 1..].find("<wp:anchor ").map_or(rest.len(), |e| e + i + 1);
-        out.extend(parse_one(&rest[i..chunk_end], c));
+        out.extend(parse_one(&rest[i..chunk_end], c.box_sizes.and_then(|b| b.get(a)).copied(), c));
         rest = &rest[chunk_end..];
     }
     out
 }
 
-fn parse_one(s: &str, c: &Ctx) -> Option<Float> {
+fn parse_one(s: &str, grown: Option<BoxSize>, c: &Ctx) -> Option<Float> {
     let head = open_tag(s, "<wp:anchor ")?;
     let (wrap_name, kind_is_tb) = if s.contains("<wp:wrapTopAndBottom") {
         ("<wp:wrapTopAndBottom", true)
@@ -309,7 +385,8 @@ fn parse_one(s: &str, c: &Ctx) -> Option<Float> {
         _ => Side::Both,
     };
     let ext = open_tag(s, "<wp:extent")?;
-    let (w, h) = (attr_f(ext, "cx") * EMU_MM, attr_f(ext, "cy") * EMU_MM);
+    let w = grown.and_then(|g| g.w_mm).unwrap_or(attr_f(ext, "cx") * EMU_MM);
+    let h = grown.map_or(attr_f(ext, "cy") * EMU_MM, |g| g.h_mm);
     if w <= 0.0 || h <= 0.0 {
         return None;
     }
@@ -588,11 +665,11 @@ mod tests {
     const LH: f32 = 13.625 * PT;
     const COL: f32 = 451.3 * PT;
 
-    fn ctx() -> Ctx {
+    fn ctx() -> Ctx<'static> {
         Ctx {
             para_top: 13.625 * PT, line_top: 13.625 * PT, indent: 0.0, col_w: COL, page_left: 72.0 * PT, page_w: 595.3 * PT,
             page_h: 841.9 * PT, margin_top: 0.0, top_mm: 72.0 * PT, body_h: 697.9 * PT,
-            line_h: LH, odf: false, para_h: None,
+            line_h: LH, odf: false, para_h: None, box_sizes: None,
         }
     }
 

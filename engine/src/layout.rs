@@ -2360,7 +2360,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     let mut floats: Vec<crate::wrap::Float> = Vec::new();
     let mut floats_from: Option<usize> = None;
     // The context to compute the floats of a drawing that counts from its own line (first run only)
+    let box_sizes = crate::wrap::text_box_sizes(doc, m);
     let mut late_ctx: Option<crate::wrap::Ctx> = None;
+    sheet.box_sizes = box_sizes.clone();
     sheet.odf_source = doc.odf_source;
     sheet.base_font = doc.font.clone();
     sheet.page_start = doc.page_start;
@@ -3051,7 +3053,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                 para_top: top0 - mae_mm, line_top: top0, indent: 0.0, col_w: block_measure,
                                 page_left: pg_f.left_mm, page_w: pg_f.w_mm, page_h: pg_f.h_mm,
                                 margin_top: mt, top_mm: pg_f.top_mm, body_h: body_h_f,
-                                line_h: lh_of(para, frame, base, pfont.as_deref(), pitch), odf: false, para_h: None,
+                                line_h: lh_of(para, frame, base, pfont.as_deref(), pitch), odf: false, para_h: None, box_sizes: None,
                             };
                             let too_low = para.anchors.iter().filter(|a| crate::wrap::counts_from_paragraph(a)).flat_map(|a| crate::wrap::parse_floats(a, &ctx))
                                 .any(|f| f.ext[2] >= top0 - 0.02 && match f.kind {
@@ -3086,6 +3088,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                 margin_top: margin_top_f, top_mm: pg_f.top_mm, body_h: body_h_f,
                                 line_h: lh_of(para, frame, base, pfont.as_deref(), pitch), odf: doc.odf_source,
                                 para_h: hint.para_h.get(&bi).copied(),
+                                box_sizes: Some(&box_sizes),
                             };
                             // In an ODF document a drawing aligned on its paragraph is placed from the paragraph's
                             // height of the run before, every run (the other floats are kept from the first run)

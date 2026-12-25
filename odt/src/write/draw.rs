@@ -964,7 +964,14 @@ fn edits(a: &str, note: &Node, element: &str) -> (Vec<(String, String)>, Option<
     let mut gp = note.child("gp").cloned();
     let mut attrs: Vec<(String, String)> = Vec::new();
     let Some(orig) = note.child("orig").and_then(|o| o.attr("xml")) else { return (attrs, gp) };
-    let (Some(cur), Some(old)) = (Anchor::of(a), Anchor::of(orig)) else { return (attrs, gp) };
+    let (Some(mut cur), Some(mut old)) = (Anchor::of(a), Anchor::of(orig)) else { return (attrs, gp) };
+    // The object of a group that is aligned as a whole: the file says its place without the move
+    // to that alignment
+    let by = |k: &str| note.child("orig").and_then(|o| o.attr(k)).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+    for p in [&mut cur, &mut old] {
+        p.x_mm -= by("dx");
+        p.y_mm -= by("dy");
+    }
     let ne = |x: f32, y: f32| (x - y).abs() > 0.005;
     let set = |gp: &mut Option<Node>, k: &str, v: Option<String>| {
         let g = gp.get_or_insert_with(|| Node { name: "gp".into(), ..Default::default() });

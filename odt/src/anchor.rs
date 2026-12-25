@@ -31,6 +31,9 @@ pub struct Place {
     /// How far the object is turned about its middle, clockwise in degrees (`a:xfrm@rot`). The
     /// place and the size are those before the turn
     pub rot: f32,
+    /// How far the group of the object is moved to its alignment (`from-left` and `from-top` for
+    /// the object); `x_mm` and `y_mm` hold it, the file does not
+    pub shift: (f32, f32),
 }
 
 /// The turn of a `draw:transform` as LibreOffice writes it (`rotate (a) translate (x y)`), the
@@ -106,7 +109,16 @@ impl Place {
             behind: get("style:run-through") == "background",
             z: n.attr("draw:z-index").and_then(|v| v.parse().ok()).unwrap_or(0),
             anchor_type,
+            shift: (0.0, 0.0),
         }
+    }
+
+    /// The box the object takes on the page, after its turn: left, top, right, bottom
+    pub fn around(&self) -> [f32; 4] {
+        let (s, c) = self.rot.to_radians().sin_cos();
+        let (hw, hh) = ((self.w_mm * c.abs() + self.h_mm * s.abs()) / 2.0, (self.w_mm * s.abs() + self.h_mm * c.abs()) / 2.0);
+        let (cx, cy) = (self.x_mm + self.w_mm / 2.0, self.y_mm + self.h_mm / 2.0);
+        [cx - hw, cy - hh, cx + hw, cy + hh]
     }
 
     /// Where a picture anchored as a character stands in the height of its
@@ -214,6 +226,32 @@ pub fn anchor(p: &Place, inner: &str, name: &str, id: u32) -> String {
     )
 }
 
+/// The box around two boxes
+fn both(b: Option<[f32; 4]>, one: [f32; 4]) -> [f32; 4] {
+    match b {
+        Some(b) => [b[0].min(one[0]), b[1].min(one[1]), b[2].max(one[2]), b[3].max(one[3])],
+        None => one,
+    }
+}
+
+/// The box around everything in a group (`draw:g`), as the coordinates in the file say it
+pub fn group_box(group: &crate::xml::Node) -> Option<[f32; 4]> {
+    let none = Props::default();
+    group.nodes().fold(None, |b, c| {
+        let one = match c.name.as_str() {
+            "draw:g" | "draw:a" => group_box(c),
+            "draw:line" => {
+                let v = |k: &str| c.attr(k).and_then(len_mm).unwrap_or(0.0);
+                let (x1, y1, x2, y2) = (v("svg:x1"), v("svg:y1"), v("svg:x2"), v("svg:y2"));
+                Some([x1.min(x2), y1.min(y2), x1.max(x2), y1.max(y2)])
+            }
+            n if n.starts_with("draw:") => Some(Place::of(c, &none).around()),
+            _ => None,
+        };
+        one.map_or(b, |o| Some(both(b, o)))
+    })
+}
+
 /// A drawing that stands in the line (`wp:inline`): one shape, or a group of the shapes and the
 /// pictures `children`, each an anchor as [`anchor`] makes it with the box it stands in. `None`
 /// when there is nothing in it. The second value is the box of the whole (x, y, width, height)
@@ -221,14 +259,7 @@ pub fn inline(children: &[(String, Place)], id: u32) -> Option<(String, [f32; 4]
     let mut b: Option<[f32; 4]> = None;
     for (_, p) in children {
         // A turned object takes the room of the box around it
-        let (s, c) = p.rot.to_radians().sin_cos();
-        let (hw, hh) = ((p.w_mm * c.abs() + p.h_mm * s.abs()) / 2.0, (p.w_mm * s.abs() + p.h_mm * c.abs()) / 2.0);
-        let (cx, cy) = (p.x_mm + p.w_mm / 2.0, p.y_mm + p.h_mm / 2.0);
-        let one = [cx - hw, cy - hh, cx + hw, cy + hh];
-        b = Some(match b {
-            Some(b) => [b[0].min(one[0]), b[1].min(one[1]), b[2].max(one[2]), b[3].max(one[3])],
-            None => one,
-        });
+        b = Some(both(b, p.around()));
     }
     let [x0, y0, x1, y1] = b?;
     let (w, h) = (x1 - x0, y1 - y0);
@@ -395,6 +426,11 @@ pub fn picture(p: &Place, rid: &str, shown: Shown) -> String {
 /// What the box looks like: its geometry, fill, line and the text inside
 #[derive(Debug, Default, Clone)]
 pub struct Look {
+    /// A text box as high as its text needs (`fo:min-height` of `draw:text-box`), which the
+    /// layout works out ([`typeset::Sheet::box_heights`])
+    pub grows: bool,
+    /// A text box as wide as its text needs too (`fo:min-width`, a frame with no `svg:width`)
+    pub widens: bool,
     pub prst: String,
     /// `RRGGBB`, or None for no fill
     pub fill: Option<String>,
@@ -626,9 +662,11 @@ pub fn shape(p: &Place, l: &Look) -> String {
             r#"<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">"#,
             r#"<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm{rot}{flip}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
             r#"{form}{fill}{line}</wps:spPr>{txbx}"#,
-            r#"<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="{l}" tIns="{t}" rIns="{r}" bIns="{b}" "#,
-            r#"anchor="{anchor}" anchorCtr="0"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic>"#
+            r#"<wps:bodyPr rot="0" vert="horz" wrap="{wrap}" lIns="{l}" tIns="{t}" rIns="{r}" bIns="{b}" "#,
+            r#"anchor="{anchor}" anchorCtr="0">{fit}</wps:bodyPr></wps:wsp></a:graphicData></a:graphic>"#
         ),
+        wrap = if l.widens { "none" } else { "square" },
+        fit = if l.grows { "<a:spAutoFit/>" } else { "<a:noAutofit/>" },
         rot = rot_attr(p.rot),
         flip = match (l.flip_h, l.flip_v) {
             (true, true) => r#" flipH="1" flipV="1""#,
@@ -692,12 +730,16 @@ pub fn attach_note(anchor_xml: &str, note: &str) -> String {
 /// Put the note of a shape into its anchor, together with the anchor as the reader made it
 /// (without the text). A save compares the anchor of the model with that copy: what differs was
 /// edited after the file was read and is written from the model; the rest comes from the note
-pub fn attach_shape(anchor_xml: &str, mut note: Node) -> String {
+pub fn attach_shape(anchor_xml: &str, mut note: Node, shift: (f32, f32)) -> String {
     let mut orig = anchor_xml.to_string();
     if let (Some(a), Some(b)) = (orig.find("<w:txbxContent>"), orig.rfind("</w:txbxContent>")) {
         orig.replace_range(a + "<w:txbxContent>".len()..b, "");
     }
-    note.kids.push(Kid::Node(Node { name: "orig".into(), attrs: vec![("xml".into(), orig)], kids: Vec::new() }));
+    let mut attrs = vec![("xml".into(), orig)];
+    if shift != (0.0, 0.0) {
+        attrs.extend([("dx".into(), format!("{:.4}", shift.0)), ("dy".into(), format!("{:.4}", shift.1))]);
+    }
+    note.kids.push(Kid::Node(Node { name: "orig".into(), attrs, kids: Vec::new() }));
     attach_note(anchor_xml, &note.to_xml())
 }
 

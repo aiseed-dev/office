@@ -112,7 +112,7 @@ mod layout;
 mod layout_memo;
 mod list_num;
 mod list_preset;
-mod wrap;
+pub mod wrap;
 pub mod verbatim;
 pub use verbatim::SrcXml;
 pub mod revision;
