@@ -119,6 +119,32 @@ impl Writer {
         self.hf_part(self.hf_slot.0, self.hf_slot.1, self.hf_edit?)
     }
 
+    /// The paragraphs of the header or the footer that are edited: those of a cell, or those
+    /// outside the tables
+    pub(crate) fn hf_paras(&self) -> &[typeset::Paragraph] {
+        self.hf_here().map_or(&[], |h| h.paras_at(self.hf_cell))
+    }
+
+    /// Changes them. What the page is made of and the sections that show the same part follow
+    pub(crate) fn hf_edit_paras(&mut self, footer: bool, at: Option<usize>, f: impl FnOnce(&mut Vec<typeset::Paragraph>)) {
+        let (key, part) = self.hf_slot;
+        let hf = self.doc.hf_part_mut(key, part, footer);
+        hf.edit_paras(self.hf_cell, at, f);
+        // The pages are laid out from the copy `lay` made of the parts, so it takes the edit too
+        let edited = hf.clone();
+        self.doc.share_hf(key, part, footer);
+        *self.hf_moto.hf_part_mut(key, part, footer) = edited;
+        self.hf_moto.share_hf(key, part, footer);
+    }
+
+    /// The keys go to the text of this part, or of this cell of it
+    pub(crate) fn hf_load(&mut self, slot: (Option<usize>, typeset::HfPart), cell: HfCell) {
+        (self.hf_slot, self.hf_cell) = (slot, cell);
+        self.hf_ed = Editor::new(&typeset::paras_text(self.hf_paras()));
+        self.hf_stepped = false;
+        self.pending_fmt = None;
+    }
+
     /// The link the selection or the caret is in, whole: the letters around it with the same target
     pub(crate) fn link_range_here(&self) -> Option<(Range<usize>, CharFormat)> {
         let sel = self.scope_ed().selection();
@@ -152,7 +178,7 @@ impl Writer {
             None
         };
         if self.hf_edit.is_some() {
-            return of(&mut self.hf_here()?.paragraphs.iter());
+            return of(&mut self.hf_paras().iter());
         }
         match self.target {
             Target::Body => of(&mut self.doc.paragraphs()),
@@ -175,15 +201,12 @@ impl Writer {
     /// Changes the paragraphs of the header or the footer that is edited, and lays the pages out
     pub(crate) fn hf_change(&mut self, f: impl FnOnce(&mut [typeset::Paragraph])) {
         let Some(footer) = self.hf_edit else { return };
-        let (key, part) = self.hf_slot;
-        let hf = self.doc.hf_part_mut(key, part, footer);
-        if hf.paragraphs.is_empty() && hf.part.is_none() {
-            hf.paragraphs.push(Default::default());
-        }
-        f(&mut hf.paragraphs);
-        if !hf.blocks.is_empty() {
-            hf.blocks = hf.paragraphs.iter().cloned().map(typeset::Block::Para).collect();
-        }
+        self.hf_edit_paras(footer, None, |paras| {
+            if paras.is_empty() {
+                paras.push(Default::default());
+            }
+            f(paras);
+        });
         self.dirty = true;
         self.relayout_keep();
     }
@@ -266,7 +289,7 @@ impl Writer {
         }
         if self.hf_edit.is_some() {
             // An empty header has no run yet: the plain look
-            return Some(self.hf_here().and_then(|h| typeset::run_at_in(h.paragraphs.iter(), pos)).cloned()
+            return Some(typeset::run_at_in(self.hf_paras().iter(), pos).cloned()
                 .unwrap_or_else(|| Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }));
         }
         match self.target {
@@ -302,9 +325,7 @@ impl Writer {
                 match part {
                     Part::Body(r) => self.doc.visit_runs_p(r.clone(), &mut count),
                     Part::Hf(r) => {
-                        if let Some(h) = self.hf_here() {
-                            typeset::visit_paras_runs_in(h.paragraphs.iter(), r.clone(), &mut count);
-                        }
+                        typeset::visit_paras_runs_in(self.hf_paras().iter(), r.clone(), &mut count);
                     }
                     Part::Cell { t, r, c, range } => {
                         let Some(cell) = self.cell_ref(*t, *r, *c) else { continue };
@@ -636,7 +657,7 @@ impl Writer {
         for part in &parts {
             match part {
                 Part::Body(r) => out.extend(touched(self.doc.paragraphs(), r)),
-                Part::Hf(r) => out.extend(self.hf_here().map(|h| touched(h.paragraphs.iter(), r)).unwrap_or_default()),
+                Part::Hf(r) => out.extend(touched(self.hf_paras().iter(), r)),
                 Part::Cell { t, r, c, range } => {
                     let Some(cell) = self.cell_ref(*t, *r, *c) else { continue };
                     match range {
@@ -850,7 +871,7 @@ impl Writer {
     fn para_here(&self) -> Option<&typeset::Paragraph> {
         if self.hf_edit.is_some() {
             let start = self.hf_ed.selection().start.min(self.hf_ed.text().len());
-            return self.hf_here()?.paragraphs.get(self.hf_ed.text()[..start].matches('\n').count());
+            return self.hf_paras().get(self.hf_ed.text()[..start].matches('\n').count());
         }
         match self.target {
             Target::Body => self.doc.para_at(self.ed.selection()),
@@ -937,7 +958,10 @@ impl Writer {
                     let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
                     let (a, z) = (at.max(h.body.start), (at + len).min(h.body.end));
                     let whole = at >= h.body.start && at + len <= h.body.end && h.body.start < h.body.end;
-                    if a < z || whole {
+                    // (a selection that ends at the start of a paragraph holds the end of the one
+                    // before it, so what it is pasted in front of stays a paragraph of its own)
+                    let end = at == h.body.end && h.body.start < at;
+                    if a < z || whole || end {
                         let f = typeset::fragment_in([p], a.saturating_sub(at)..z.max(a).saturating_sub(at));
                         out.extend(f.paras.into_iter().map(typeset::Block::Para));
                     }
@@ -987,6 +1011,9 @@ impl Writer {
             self.adopt_list(p, from);
             rename_styles(p, &names);
             rename_notes(p, &marks);
+            if from != self.doc_no {
+                p.forget_theme_colours();
+            }
         }
         self.adopt_defs(&lists, from);
         Some(frag)
@@ -1062,6 +1089,7 @@ impl Writer {
                     p.images_new.clear();
                     if from != self.doc_no {
                         self.adopt_list(p, from);
+                        p.forget_theme_colours();
                     }
                     rename_styles(p, names);
                 }
@@ -1154,6 +1182,14 @@ impl Writer {
             rename_styles(p, &names);
             rename_notes(p, &marks);
         });
+        if from != self.doc_no {
+            for b in &mut blocks {
+                match b {
+                    typeset::Block::Para(p) => p.forget_theme_colours(),
+                    typeset::Block::Table(t) => t.forget_theme_colours(),
+                }
+            }
+        }
         self.adopt_defs(&lists, from);
         Some(blocks)
     }

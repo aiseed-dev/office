@@ -715,19 +715,13 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             // ヘッダーに置かれます。段落の控えから集めます
             (hf.anchors, hf.anchor_para) = hf_anchors_of(&hdoc);
             if hdoc.tables().next().is_some() {
-                rep.note(&format!("{which}の表(編集できないが保存では残る)"));
-                // It is printed all the same, laid out from its blocks as the
-                // first-page and section parts are. Word's business report
-                // has its page number box and its black footer band in such
-                // tables, and they were missing from every page but the
-                // first (2026-10-16)
+                // It is laid out from its blocks, as the first-page and section parts are
                 hf.blocks = hdoc.blocks.clone();
-            } else {
-                hf.paragraphs = hdoc.paragraphs().cloned().collect();
-                if hf.paragraphs.is_empty() {
-                    // 段落の無い部品でも、空の段落を1つ置けば編集できる
-                    hf.paragraphs.push(Paragraph::default());
-                }
+            }
+            hf.paragraphs = hdoc.paragraphs().cloned().collect();
+            if hf.paragraphs.is_empty() {
+                // A part with no paragraph can be edited when it has an empty one
+                hf.paragraphs.push(Paragraph::default());
             }
             for (n, k) in hrep.unsupported {
                 for _ in 0..k {
@@ -895,6 +889,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
         }
         // 透かし(ヘッダーの中の VML)。原文控えからモデルへ引き上げる
         // (保存はモデルから作り直すので、控えは外す — 二重になるため)
+        let marks_were = doc.header.paragraphs.iter().map(|p| p.anchors.len()).sum::<usize>();
         for p in &mut doc.header.paragraphs {
             let mut i = 0;
             while i < p.anchors.len() {
@@ -916,6 +911,9 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
                 }
                 i += 1;
             }
+        }
+        if doc.header.paragraphs.iter().map(|p| p.anchors.len()).sum::<usize>() != marks_were {
+            doc.header.sync_blocks(None);
         }
     }
     // 文書の既定書体(styles.xml の docDefaults)。読まないと
@@ -7110,6 +7108,36 @@ pub(super) fn kinsoku_rules_in(settings: &str) -> typeset::KinsokuRules {
 /// 内閣府の調査票がこれで、`w:tblInd` の 108twip はセルの左余白の
 /// 108twip とちょうど打ち消し合い、表は本文の左端から始まります。
 fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
+    let old = old_table_indent(sxml);
+    for b in &mut doc.blocks {
+        let typeset::Block::Table(t) = b else { continue };
+        // From Word 2013 on nothing is taken off. Before it a table without `w:tblInd` hangs out
+        // of the margin by its left cell margin as well (Word's PDF of hyoshojo_tate_a4, mode 14,
+        // 2026-12-15: the cell text of a table of 13776 twips in a 14000 twip text area starts at
+        // the margin less the cell margin)
+        let shift = if old { left_cell_margin(t) } else { 0.0 };
+        t.indent_mm -= shift;
+        t.indent_shift_mm = Some(shift);
+    }
+}
+
+/// The left margin of the first cell of a table (mm), which `w:tblInd` counts in before Word 2013
+pub(super) fn left_cell_margin(t: &typeset::Table) -> f32 {
+    // Word's own left margin of a cell is 108 twips (1.9mm)
+    const KITEI: f32 = 108.0 * 25.4 / 1440.0;
+    t.rows
+        .first()
+        .and_then(|r| r.first())
+        .and_then(|c| c.mar_mm)
+        .map(|m| m[3])
+        .filter(|v| *v != typeset::MARGIN_UNSTATED)
+        .or_else(|| t.cell_mar_mm.map(|m| m[3]))
+        .unwrap_or(KITEI)
+}
+
+/// Whether the settings of a file make `w:tblInd` count from the text of the cells (Word before
+/// 2013, or settings that name no version)
+pub(super) fn old_table_indent(sxml: &str) -> bool {
     let mode = sxml
         .find(r#"w:name="compatibilityMode""#)
         .and_then(|k| {
@@ -7121,34 +7149,7 @@ fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
             tag[k2..e2].parse::<i32>().ok()
         })
         .unwrap_or(-1);
-    if mode >= 15 {
-        // Nothing is taken off, and saving must put nothing back
-        for b in &mut doc.blocks {
-            if let typeset::Block::Table(t) = b {
-                t.indent_shift_mm = Some(0.0);
-            }
-        }
-        return;
-    }
-    // Word の既定のセルの左余白は 108twip(1.9mm)です
-    const KITEI: f32 = 108.0 * 25.4 / 1440.0;
-    for b in &mut doc.blocks {
-        let typeset::Block::Table(t) = b else { continue };
-        // A table without `w:tblInd` hangs out of the margin by its left cell margin as well
-        // (Word's PDF of hyoshojo_tate_a4, mode 14, 2026-12-15: the cell text of a table of
-        // 13776 twips in a 14000 twip text area starts at the margin less the cell margin)
-        let hidari = t
-            .rows
-            .first()
-            .and_then(|r| r.first())
-            .and_then(|c| c.mar_mm)
-            .map(|m| m[3])
-            .filter(|v| *v != typeset::MARGIN_UNSTATED)
-            .or_else(|| t.cell_mar_mm.map(|m| m[3]))
-            .unwrap_or(KITEI);
-        t.indent_mm -= hidari;
-        t.indent_shift_mm = Some(hidari);
-    }
+    mode < 15
 }
 
 /// The borders of tables from their table style.

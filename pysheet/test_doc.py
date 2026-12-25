@@ -974,3 +974,31 @@ def _kinsoku_level():
 
 _kinsoku_level()
 print("kinsoku_level: ok")
+
+
+def _header_with_a_table():
+    """A header that holds a table: its paragraphs are edited, and the table stays where it is"""
+    w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    para = lambda t: f"<w:p><w:r><w:t>{t}</w:t></w:r></w:p>"
+    table = f'<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>{para("cell")}</w:tc></w:tr></w:tbl>'
+    with tempfile.TemporaryDirectory() as t:
+        src, made, out = (os.path.join(t, n) for n in ("a.docx", "b.docx", "c.docx"))
+        d = doc.Doc()
+        d.header = "x"
+        d.save(src)
+        with zipfile.ZipFile(src) as z, zipfile.ZipFile(made, "w") as o:
+            part = next(n for n in z.namelist() if n.startswith("word/") and b"<w:hdr" in z.read(n))
+            for n in z.namelist():
+                o.writestr(n, f'<w:hdr xmlns:w="{w}">{para("one")}{table}{para("two")}</w:hdr>' if n == part else z.read(n))
+        d = doc.Doc.open(made)
+        check(d.header == "one\ntwo", f"the paragraphs beside the table: {d.header!r}")
+        d.header = "one\nchanged"
+        d.save(out)
+        with zipfile.ZipFile(out) as z:
+            x = z.read(part).decode()
+        at = [x.find(s) for s in (">one<", "<w:tbl>", ">cell<", "</w:tbl>", ">changed<")]
+        check(-1 not in at and at == sorted(at), f"the table stays between them: {at}")
+
+
+_header_with_a_table()
+print("header with a table: ok")

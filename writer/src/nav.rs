@@ -538,26 +538,60 @@ impl Writer {
         lines.get(self.hf_page).map_or(&[], |l| l.as_slice())
     }
 
+    /// Tab and Shift+Tab in a table of the header or footer being edited: the next cell or the one
+    /// before, with its text selected. False outside a table; at the ends the caret stays
+    pub(crate) fn hf_next_cell(&mut self, back: bool) -> bool {
+        let (Some(here), Some(hf)) = (self.hf_cell, self.hf_here()) else { return false };
+        let table = hf.blocks.iter().filter_map(|b| match b { typeset::Block::Table(t) => Some(t), _ => None }).nth(here.0);
+        let cells: Vec<(usize, usize, usize)> = table.map_or_else(Vec::new, |t| {
+            let shown = |c: &typeset::Cellbox| c.v_merge != typeset::VMerge::Continue && c.row_pad.is_none();
+            t.rows.iter().enumerate().flat_map(|(r, row)| row.iter().enumerate().filter(|(_, c)| shown(c)).map(move |(c, _)| (here.0, r, c))).collect()
+        });
+        let at = cells.iter().position(|c| *c == here);
+        if let Some(to) = at.and_then(|i| if back { i.checked_sub(1) } else { Some(i + 1) }).and_then(|i| cells.get(i)).copied() {
+            self.hf_load(self.hf_slot, Some(to));
+            self.hf_ed.select_all();
+        }
+        true
+    }
+
     /// Up / Down inside the header or footer being edited
     fn hf_move_line(&mut self, down: bool, extend: bool) {
         let at = self.hf_ed.cursor();
         let lines: Vec<&typeset::Line> = self.hf_lines().iter().collect();
-        let Some(cur) = lines.iter().rposition(|l| l.byte0 <= at) else { return };
-        let next = if down { Some(cur + 1).filter(|&n| n < lines.len()) } else { cur.checked_sub(1) };
+        let Some(cur) = lines.iter().rposition(|l| l.cell == self.hf_cell && l.byte0 <= at) else { return };
         let line = lines[cur];
         let x = line.x_at(at.saturating_sub(line.byte0));
-        let to = match next {
+        // The next line of the same text, else the nearest one above or below: another cell, or the
+        // text outside the table (a selection stays in the text it began in)
+        let same = if down { lines[cur + 1..].iter().position(|l| l.cell == self.hf_cell).map(|i| cur + 1 + i) } else { lines[..cur].iter().rposition(|l| l.cell == self.hf_cell) };
+        let off = |l: &typeset::Line| if down { l.y_mm - line.y_mm } else { line.y_mm - l.y_mm };
+        let away = |l: &typeset::Line| {
+            let (a, b) = (l.x_at(0), l.x_at(l.byte_end().saturating_sub(l.byte0)));
+            off(l) * 4.0 + (a - x).max(x - b).max(0.0)
+        };
+        let near = (0..lines.len()).filter(|&i| off(lines[i]) > 1.0).min_by(|&a, &b| away(lines[a]).total_cmp(&away(lines[b])));
+        // (a line of the text outside the tables can stand on the other side of a table)
+        let next = match (same, near) {
+            (Some(s), Some(n)) if !extend && off(lines[n]) + 0.5 < off(lines[s]) => Some(n),
+            (Some(s), _) => Some(s),
+            (None, n) => n.filter(|_| !extend),
+        };
+        let (to, cell) = match next {
             Some(n) => {
                 let body = lines[n].body_cells();
                 let base = body.iter().map(|c| c.off).min().unwrap_or(0);
-                body.iter()
+                let to = body.iter()
                     .find(|c| x < c.x_mm + c.w_mm / 2.0)
-                    .map_or_else(|| lines[n].byte_end(), |c| lines[n].byte0 + (c.off - base))
+                    .map_or_else(|| lines[n].byte_end(), |c| lines[n].byte0 + (c.off - base));
+                (to, lines[n].cell)
             }
-            None if extend && down => line.byte_end(),
-            None if extend => line.byte0,
+            None if extend => (if down { line.byte_end() } else { line.byte0 }, self.hf_cell),
             None => return,
         };
+        if cell != self.hf_cell {
+            self.hf_load(self.hf_slot, cell);
+        }
         let to = to.min(self.hf_ed.text().len());
         self.hf_ed.move_to(to, extend);
     }
@@ -566,7 +600,7 @@ impl Writer {
     fn hf_line_edge(&mut self, end: bool, extend: bool) {
         let at = self.hf_ed.cursor();
         let lines = self.hf_lines();
-        let Some(line) = lines.iter().rev().find(|l| l.byte0 <= at) else { return };
+        let Some(line) = lines.iter().rfind(|l| l.cell == self.hf_cell && l.byte0 <= at) else { return };
         let to = (if end { line.byte_end() } else { line.byte0 }).min(self.hf_ed.text().len());
         self.hf_ed.move_to(to, extend);
     }

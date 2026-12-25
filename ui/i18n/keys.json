@@ -36,10 +36,6 @@
   "kind": "msg"
  },
  {
-  "key": "contains_table_version_cant",
-  "kind": "msg"
- },
- {
   "key": "editing_shared_all_pages",
   "kind": "msg"
  },
@@ -609,10 +605,6 @@
  },
  {
   "key": "bookmarks_type_name_add",
-  "kind": "msg"
- },
- {
-  "key": "header_contains_table_no",
   "kind": "msg"
  },
  {

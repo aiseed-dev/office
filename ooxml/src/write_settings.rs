@@ -209,7 +209,7 @@ fn place(st: &str, from: usize, to: usize, order: &[&str], name: &str) -> usize 
     best
 }
 
-fn put_setting(st: &mut String, name: &str, xml: &str) {
+pub(super) fn put_setting(st: &mut String, name: &str, xml: &str) {
     let end = st.rfind("</w:settings>").unwrap_or(st.len());
     let at = place(st, 0, end, SETTINGS, name);
     st.insert_str(at, xml);

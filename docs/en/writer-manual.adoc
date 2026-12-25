@@ -356,6 +356,8 @@ A label too long for the left margin goes to the other side of the dashed line, 
 The status bar names the header (footer) being edited in the words of the label; "shared by all pages" appears only when the document has one header for all pages. In a document with a first-page, odd-page, even-page or per-section header, the one of the page in view is edited. Click inside the dashed line of another page to move to the header (footer) of that page.
 There is no panel, and nothing is laid over the page.
 What you type goes into the header (footer) at once and stays after you close it. One Ctrl+Z, also after closing, takes back what was typed. Click a letter inside the dashed line to move the caret there.
+A table in a header or footer is edited there too: click a cell, or press Tab for the next cell and Shift+Tab for the one before.
+Sections that share a header (footer) change together.
 To close it, press Esc, press the pressed *Header* or *Footer* button again, or click the body.
 Page number and page count go in as placeholders and become real numbers on paper (PDF).
 The date is inserted as *fixed text* at insertion time (not a field that changes every time the file is opened, which is a classic source of clerical accidents).

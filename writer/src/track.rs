@@ -24,6 +24,8 @@ pub(crate) enum Key {
     Cell(usize, usize, usize),
     /// A header or footer part: of the section (`None`: of the document) and the number of the part
     Head(Option<usize>, usize),
+    /// A cell of a table of such a part: the table among those of the part, the row, the column
+    HeadCell(Option<usize>, usize, (usize, usize, usize)),
 }
 
 /// The paragraphs of the document as they were when recording began
@@ -87,6 +89,11 @@ impl TrackBase {
             for i in 0..6 {
                 if let Some(h) = head_at(doc, sect, i) {
                     groups.push((Key::Head(sect, i), h.paragraphs.clone()));
+                    for (ti, t) in h.blocks.iter().filter_map(|b| match b { typeset::Block::Table(t) => Some(t), _ => None }).enumerate() {
+                        for (ri, row) in t.rows.iter().enumerate() {
+                            groups.extend(row.iter().enumerate().map(|(ci, c)| (Key::HeadCell(sect, i, (ti, ri, ci)), c.paragraphs.clone())));
+                        }
+                    }
                 }
             }
         }
@@ -411,7 +418,11 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &TrackBase) -> bool {
             }
             Key::Head(sect, i) => {
                 let Some(hf) = head_at_mut(doc, sect, i) else { continue };
-                any |= record_vec(&mut hf.paragraphs, bparas, &who);
+                any |= hf.edit_paras(None, None, |paras| record_vec(paras, bparas, &who));
+            }
+            Key::HeadCell(sect, i, cell) => {
+                let Some(hf) = head_at_mut(doc, sect, i) else { continue };
+                any |= hf.edit_paras(Some(cell), None, |paras| record_vec(paras, bparas, &who));
             }
         }
     }
@@ -427,7 +438,7 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &TrackBase) -> bool {
             if hf.paragraphs.iter().all(|p| p.text_len() == 0) {
                 continue;
             }
-            any |= record_vec(&mut hf.paragraphs, &[], &who);
+            any |= hf.edit_paras(None, None, |paras| record_vec(paras, &[], &who));
         }
     }
     any

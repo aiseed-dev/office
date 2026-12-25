@@ -46,12 +46,23 @@ struct Inner {
     /// The file the document was opened from. The folder of it decides the format that
     /// `save("x.html")` and `save("x.pdf")` use, and the folder of the formats
     source: Option<String>,
+    /// The paragraphs of the header and of the footer were changed: what the pages are made of
+    /// and the sections that show the same part take it at the next [`lock`]
+    hf_edited: [bool; 2],
 }
 
 fn lock(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
-    inner
+    let mut g = inner
         .lock()
-        .map_err(|_| PyValueError::new_err("別の操作が失敗した後で、文書の状態が信用できない"))
+        .map_err(|_| PyValueError::new_err("別の操作が失敗した後で、文書の状態が信用できない"))?;
+    for (footer, edited) in [(false, g.hf_edited[0]), (true, g.hf_edited[1])] {
+        if edited {
+            g.doc.hf_part_mut(None, typeset::HfPart::Default, footer).sync_blocks(None);
+            g.doc.share_hf(None, typeset::HfPart::Default, footer);
+        }
+    }
+    g.hf_edited = [false; 2];
+    Ok(g)
 }
 
 /// 段落の在り処。Python 側の handle は位置だけ持ち、中身は触るたびに引き直す
@@ -138,6 +149,7 @@ impl Inner {
                 _ => None,
             },
             Loc::HeadFoot { header, para } => {
+                self.hf_edited[!*header as usize] = true;
                 let hf = if *header { &mut self.doc.header } else { &mut self.doc.footer };
                 hf.paragraphs.get_mut(*para)
             }
@@ -410,7 +422,7 @@ impl PyDoc {
             // count as unchanged
             typeset::adoc::seal(&mut doc);
             return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner { damaged: None,
+                inner: Arc::new(Mutex::new(Inner { hf_edited: [false; 2], damaged: None,
                     doc,
                     original: None,
                     unsupported: notes.into_iter().map(|n| { let k = ledger_count(&n); (n, k) }).chain(pics.into_iter().chain(tables).map(|n| (n, 1))).collect(),
@@ -430,7 +442,7 @@ impl PyDoc {
             // The pictures were filled in after reading: the blocks as they are now count as unchanged
             typeset::md::seal(&mut doc);
             return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner { damaged: None,
+                inner: Arc::new(Mutex::new(Inner { hf_edited: [false; 2], damaged: None,
                     doc,
                     original: None,
                     unsupported: pics.into_iter().map(|n| (n, 1)).collect(),
@@ -446,7 +458,7 @@ impl PyDoc {
             let (doc, rep) = odt::read(std::io::Cursor::new(&bytes))
                 .map_err(|e| PyIOError::new_err(format!("{path}: odt として読めない: {e}")))?;
             return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner { damaged: None,
+                inner: Arc::new(Mutex::new(Inner { hf_edited: [false; 2], damaged: None,
                     doc,
                     original: None,
                     unsupported: rep.notes.into_iter().map(|n| (n, 1)).collect(),
@@ -462,7 +474,7 @@ impl PyDoc {
             let (doc, rep) = ooxml::word97::read(std::io::Cursor::new(&bytes))
                 .map_err(|e| PyIOError::new_err(format!("{path}: doc として読めない: {e}")))?;
             return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner { damaged: None,
+                inner: Arc::new(Mutex::new(Inner { hf_edited: [false; 2], damaged: None,
                     doc,
                     original: None,
                     unsupported: rep.unsupported,
@@ -476,7 +488,7 @@ impl PyDoc {
             .map_err(|e| PyIOError::new_err(format!("{path}: docx として読めない: {e}")))?;
         let damaged = crate::damaged_file(path, &rep.broken, allow_damaged)?;
         Ok(PyDoc {
-            inner: Arc::new(Mutex::new(Inner { damaged,
+            inner: Arc::new(Mutex::new(Inner { hf_edited: [false; 2], damaged,
                 doc,
                 // The parts carried over by a save come from what was read
                 original: Some(rep.repaired.unwrap_or(bytes)),
@@ -526,7 +538,7 @@ impl PyDoc {
             });
         }
         PyDoc {
-            inner: Arc::new(Mutex::new(Inner { damaged: None,
+            inner: Arc::new(Mutex::new(Inner { hf_edited: [false; 2], damaged: None,
                 doc,
                 original: None,
                 unsupported: Vec::new(),
@@ -602,7 +614,7 @@ impl PyDoc {
         let (doc, missing) = (f.doc, f.missing);
         Ok((
             PyDoc {
-                inner: Arc::new(Mutex::new(Inner { damaged: None,
+                inner: Arc::new(Mutex::new(Inner { hf_edited: [false; 2], damaged: None,
                     doc,
                     original: g.original.clone(),
                     unsupported: g.unsupported.clone(),
@@ -1233,6 +1245,7 @@ impl PyDoc {
         let mut g = lock(&self.inner)?;
         let t = text_to_marks(text);
         typeset::set_paras_text(&mut g.doc.header.paragraphs, &t);
+        g.hf_edited[0] = true;
         Ok(())
     }
 
@@ -1247,6 +1260,7 @@ impl PyDoc {
         let mut g = lock(&self.inner)?;
         let t = text_to_marks(text);
         typeset::set_paras_text(&mut g.doc.footer.paragraphs, &t);
+        g.hf_edited[1] = true;
         Ok(())
     }
 
@@ -2465,6 +2479,7 @@ impl PyParagraph {
                 Ok(PyParagraph { inner: Arc::clone(&self.inner), loc: Loc::Body(b) })
             }
             Loc::HeadFoot { header, para } => {
+                g.hf_edited[!header as usize] = true;
                 let hf = if header { &mut g.doc.header } else { &mut g.doc.footer };
                 if para > hf.paragraphs.len() {
                     return Err(PyIndexError::new_err("この段落はもうヘッダーに無い"));

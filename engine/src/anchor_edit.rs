@@ -951,13 +951,26 @@ impl Paragraph {
                 Place::Remove => drop_at.push(i),
             }
         }
+        // (the number each anchor that is left had before)
+        let mut was: Vec<usize> = (0..self.anchors.len()).collect();
         for i in drop_at.into_iter().rev() {
             let gone = self.anchors.remove(i);
-            self.images.retain(|im| im.shape.as_deref() != Some(gone.as_str()));
+            was.remove(i);
+            self.images.retain(|im| !im.shape.as_deref().is_some_and(|raw| gone.contains(raw)));
+            // The pictures of a drawing that floats have no place in the text: the one of its
+            // size goes with it, and with the last such drawing all that are left
+            let extent = |n: &str| attr(&gone, "<wp:extent", n).and_then(|v| v.parse::<f32>().ok()).map(|v| v / EMU_PER_MM);
+            let size = extent("cx").zip(extent("cy"));
+            let floats = |im: &InlineImage| im.off == usize::MAX;
+            if was.iter().all(|k| inline_anchors.contains(k)) {
+                self.images.retain(|im| !floats(im));
+            } else if let Some(k) = size.and_then(|(w, h)| self.images.iter().position(|im| floats(im) && (im.w_mm - w).abs() < 0.01 && (im.h_mm - h).abs() < 0.01)) {
+                self.images.remove(k);
+            }
         }
         // The places of the drawings in the line are the places of their pictures
-        for (i, a) in self.anchors.iter().enumerate() {
-            if inline_anchors.contains(&i) {
+        for (i, a) in was.iter().zip(&self.anchors) {
+            if inline_anchors.contains(i) {
                 if let Some(k) = offs.get(a) {
                     self.anchor_offs.insert(a.clone(), *k);
                 }

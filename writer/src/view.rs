@@ -1258,8 +1258,9 @@ impl Render for Writer {
                         .unwrap_or(0.0);
                     // The left edge of the page: the right page of a spread stands to the right
                     let dx = self.page_lefts.get(k).copied().unwrap_or(0.0);
-                    let slot = self.hf_kinds.get(k).map(|h| crate::findall::Place::HeadFoot { key: h.key, part: h.part, footer });
+                    let kind = self.hf_kinds.get(k);
                     for line in lines.iter() {
+                        let slot = kind.map(|h| crate::findall::Place::HeadFoot { key: h.key, part: h.part, footer, cell: line.cell });
                         // The matches of the search, and the selection while it is edited
                         let (ls, le) = (line.byte0, line.byte_end());
                         let top = (line.y_mm + line.dip_mm + dy) * pxmm;
@@ -1278,7 +1279,7 @@ impl Render for Writer {
                             paper = paper.child(mark(h.start, h.end, gpui::Rgba { r: 1.0, g: 0.93, b: 0.0, a: 0.55 }));
                         }
                         let sel = self.hf_ed.selection();
-                        if active && k == self.hf_page && sel.start < le && sel.end > ls {
+                        if active && k == self.hf_page && line.cell == self.hf_cell && sel.start < le && sel.end > ls {
                             paper = paper.child(mark(sel.start, sel.end, gpui::Rgba { r: 0.40, g: 0.60, b: 0.85, a: 0.35 }));
                         }
                         // **A line is drawn in pieces, as the body is.** One

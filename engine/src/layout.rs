@@ -3906,17 +3906,36 @@ fn layout_hf_blocks(
     base_pt: f32,
     moto: Option<&Document>,
 ) -> Vec<Line> {
-    let (sheet, zure) = hf_blocks_sheet(hf, m, pg, page_no, total, footer, base_pt, moto);
-    sheet
-        .lines
-        .into_iter()
-        .map(|mut l| {
-            l.from_body = false;
-            l.cell = None;
-            l.y_mm += zure;
-            l
-        })
-        .collect()
+    let (mut lines, _) = hf_lines_and_cells(hf, m, pg, page_no, total, footer, base_pt, moto);
+    lines.iter_mut().for_each(|l| l.cell = None);
+    lines
+}
+
+/// The lines of a header or footer, each with the cell it stands in, and the boxes of the cells, in
+/// the coordinates of [`layout_hf_sheet`]: what a caret in the part is placed by
+#[allow(clippy::too_many_arguments)]
+pub fn hf_lines_and_cells(
+    hf: &HeadFoot,
+    m: &Metrics,
+    pg: &PageSetup,
+    page_no: usize,
+    total: usize,
+    footer: bool,
+    base_pt: f32,
+    moto: Option<&Document>,
+) -> (Vec<Line>, Vec<crate::doc::CellBox>) {
+    if hf.blocks.is_empty() {
+        return (layout_hf_with(hf, m, pg, LINE_MM, page_no, total, footer, base_pt, moto), Vec::new());
+    }
+    let (mut sheet, zure) = hf_blocks_sheet(hf, m, pg, page_no, total, footer, base_pt, moto);
+    for l in &mut sheet.lines {
+        l.from_body = false;
+        l.y_mm += zure;
+    }
+    for b in &mut sheet.cell_boxes {
+        b.top_mm += zure;
+    }
+    (sheet.lines, sheet.cell_boxes)
 }
 
 /// **A header or footer laid out from its blocks, with all it draws**: the

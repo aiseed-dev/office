@@ -320,6 +320,8 @@ impl Writer {
             hf_ed: Editor::new(""),
             hf_page: 0,
             hf_slot: (None, typeset::HfPart::Default),
+            hf_cell: None,
+            hf_cell_boxes: Default::default(),
             pick_sel: 0,
             pick_kbd: false,
             find_replaced: None,
@@ -1702,7 +1704,8 @@ impl Writer {
         }
         // **頁ごとのヘッダー・フッターは、紙と同じ関数から受け取ります。**
         // 折る前の紙面で引きます(折った後は頁の数え方が変わるため)
-        let hf: Vec<(Vec<typeset::Line>, Vec<typeset::Line>)> = {
+        type Part = (Vec<typeset::Line>, Vec<typeset::CellBox>);
+        let hf: Vec<[Part; 2]> = {
             let kazu = pn.offsets.len().max(1);
             // (the header and footer pages are paginated at the paper of the file; the same
             // paper gives the same pages)
@@ -1713,7 +1716,7 @@ impl Writer {
                 own = paper::paginate_full(&self.page, paper::Paper::from_page(&self.pg));
                 &own
             };
-            let pairs = paper::doc_hf_pairs_pn(&self.hf_moto, &self.font_bytes, &self.page, self.pg, hf_pn);
+            let pairs = paper::doc_hf_cells_pn(&self.hf_moto, &self.font_bytes, &self.page, self.pg, hf_pn);
             match pairs {
                 Ok(f) => (1..=kazu).map(f).collect(),
                 Err(_) => Vec::new(),
@@ -1770,8 +1773,10 @@ impl Writer {
                 self.page.rules.push(r);
             }
         }
-        self.header_lines = hf.iter().map(|(h, _)| h.clone()).collect();
-        self.footer_lines = hf.into_iter().map(|(_, f)| f).collect();
+        let (head, foot): (Vec<Part>, Vec<Part>) = hf.into_iter().map(|[h, f]| (h, f)).unzip();
+        let (head, foot): ((Vec<_>, Vec<_>), (Vec<_>, Vec<_>)) = (head.into_iter().unzip(), foot.into_iter().unzip());
+        (self.header_lines, self.footer_lines) = (head.0, foot.0);
+        self.hf_cell_boxes = [head.1, foot.1];
         lap.mark("rest");
         self.fix_view();
     }
@@ -1817,21 +1822,12 @@ impl Writer {
         let page = self.page_in_view();
         let kind = self.hf_kinds.get(page).copied().unwrap_or_default();
         let slot = (kind.key, kind.part);
-        let hf = self.doc.hf_part_mut(slot.0, slot.1, footer);
-        let which = if footer { ui::t!("footer") } else { ui::t!("header") };
-        if hf.paragraphs.is_empty() && hf.part.is_some() {
-            // 読めたが持てなかった部品(表入りなど)。嘘の編集をさせない
-            self.status = ui::tf!("contains_table_version_cant", which).into();
-            return;
-        }
-        let text = typeset::paras_text(&hf.paragraphs);
+        // (a page without a part of its own gets an empty one)
+        self.doc.hf_part_mut(slot.0, slot.1, footer);
         self.find_open = false;
         self.hf_edit = Some(footer);
         self.hirosa = None;
-        self.pending_fmt = None;
-        self.hf_stepped = false;
-        self.hf_slot = slot;
-        self.hf_ed = Editor::new(&text);
+        self.hf_load(slot, None);
         // The page being looked at holds the caret, and its header or footer is brought into view
         self.hf_page = page;
         self.show_hf(self.hf_page, footer);
@@ -1847,10 +1843,8 @@ impl Writer {
         if (kind.key, kind.part) == self.hf_slot {
             return;
         }
-        self.hf_slot = (kind.key, kind.part);
-        self.hf_ed = Editor::new(&typeset::paras_text(&self.doc.hf_part_mut(kind.key, kind.part, footer).paragraphs));
-        self.hf_stepped = false;
-        self.pending_fmt = None;
+        self.doc.hf_part_mut(kind.key, kind.part, footer);
+        self.hf_load((kind.key, kind.part), None);
         self.hf_status(footer);
     }
 
@@ -1944,17 +1938,20 @@ impl Writer {
         // A page that shows another part (the first page's, the even pages', another section's)
         // makes that part the one that is edited
         let kind = self.hf_kinds.get(k).copied().unwrap_or_default();
-        if (kind.key, kind.part) != self.hf_slot {
-            self.hf_slot = (kind.key, kind.part);
-            let text = typeset::paras_text(&self.doc.hf_part_mut(kind.key, kind.part, footer).paragraphs);
-            self.hf_ed = Editor::new(&text);
-            self.hf_stepped = false;
+        // The cell the pointer is in, when it is in a table
+        let boxes = self.hf_cell_boxes[footer as usize].get(k).map_or(&[][..], |b| b.as_slice());
+        let cell = boxes.iter()
+            .find(|b| x_mm >= b.x_mm && x_mm <= b.x_mm + b.w_mm && y_in >= b.top_mm && y_in <= b.top_mm + b.h_mm)
+            .map(|b| (b.table, b.row, b.col));
+        if (kind.key, kind.part) != self.hf_slot || cell != self.hf_cell {
+            self.doc.hf_part_mut(kind.key, kind.part, footer);
+            self.hf_load((kind.key, kind.part), cell);
         }
         self.hf_page = k;
         self.hf_status(footer);
         let lines = if footer { &self.footer_lines } else { &self.header_lines };
         if let Some(lines) = lines.get(k) {
-            let best = lines.iter().min_by(|a, b| {
+            let best = lines.iter().filter(|l| l.cell == cell).min_by(|a, b| {
                 (a.y_mm - y_in).abs().partial_cmp(&(b.y_mm - y_in).abs()).unwrap_or(std::cmp::Ordering::Equal)
             });
             if let Some(l) = best {
@@ -1980,7 +1977,9 @@ impl Writer {
         let lines = if footer { &self.footer_lines } else { &self.header_lines };
         let lines = lines.get(k)?;
         let cur = self.hf_ed.cursor();
-        let line = lines.iter().rev().find(|l| l.byte0 <= cur).or_else(|| lines.first());
+        let mut here = lines.iter().filter(|l| l.cell == self.hf_cell);
+        let first = here.clone().next();
+        let line = here.rfind(|l| l.byte0 <= cur).or(first);
         let base = self.doc.base_pt();
         match line {
             Some(l) => {

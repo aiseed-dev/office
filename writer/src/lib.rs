@@ -476,6 +476,11 @@ pub struct Writer {
     /// The part that `hf_ed` edits: the key of the section in `Document::sect_hf` (none: the
     /// document's own) and which part of it
     hf_slot: (Option<usize>, typeset::HfPart),
+    /// The cell of a table of that part whose text `hf_ed` edits (the table among those of the
+    /// part, the row, the column); none for the text outside its tables
+    hf_cell: HfCell,
+    /// For each page the boxes of the cells of the tables of its header and of its footer
+    hf_cell_boxes: [Vec<Vec<typeset::CellBox>>; 2],
     /// コメントのパネル(開いている間、打鍵はここに入る)と、付け先の段落番号
     /// **名乗りを打っている最中か**(詳細設定の「コメントの名乗り」)。
     /// 器は `settings.toml` の `user_name` で、表と同じ
@@ -1608,7 +1613,6 @@ impl HasEditor for Writer {
         if let Some(footer) = self.hf_edit {
             // パネルの打鍵はその場で文書のヘッダー・フッターに反映する
             let text = self.hf_ed.text().to_string();
-            let (key, part) = self.hf_slot;
             // A run of typing is one step of Undo while the caret stays where the typing left it;
             // a key or a command that took its step already does not take another
             let before = self.hf_ed.last_splice().map_or(0, |s| s.end);
@@ -1620,22 +1624,15 @@ impl HasEditor for Writer {
             }
             self.hf_stepped = true;
             self.hf_typed_to = self.hf_ed.cursor();
-            let hf = self.doc.hf_part_mut(key, part, footer);
-            typeset::set_paras_text_at(&mut hf.paragraphs, &text, self.hf_ed.last_splice());
-            // What is recorded stands in the part at once (the part is looked up again below)
+            let splice = self.hf_ed.last_splice();
+            self.hf_edit_paras(footer, splice.map(|s| s.start), |paras| typeset::set_paras_text_at(paras, &text, splice));
+            // What is recorded stands in the part at once
             self.record_now();
-            let hf = self.doc.hf_part_mut(key, part, footer);
-            // A part laid out from its blocks (a part read from a file keeps them) follows the
-            // paragraphs; a part with a table has no paragraphs and cannot be edited here
-            if !hf.blocks.is_empty() {
-                hf.blocks = hf.paragraphs.iter().cloned().map(typeset::Block::Para).collect();
-            }
-            // The pages are laid out from the copy `lay` made of the parts, so it takes the edit too
-            let edited = hf.clone();
-            *self.hf_moto.hf_part_mut(key, part, footer) = edited;
+            self.hf_edit_paras(footer, None, |_| ());
             self.dirty = true;
             self.apply_pending_fmt();
-            if self.page_src.is_some() {
+            // (the layout keeps the parts of the sections)
+            if self.page_src.is_some() || !self.doc.sect_hf.is_empty() {
                 // The page pictures, the PDF and the print are made from the copy the layout
                 // keeps, faces of the letters included: without a layout the typed letters
                 // showed nowhere
@@ -1784,11 +1781,15 @@ pub(crate) struct Snapshot {
     hf: Option<HfPlace>,
 }
 
+/// A cell of a table in a header or footer: the table, the row and the column
+pub(crate) type HfCell = Option<(usize, usize, usize)>;
+
 /// Where the caret is in the header or the footer that is edited
 #[derive(Clone, Copy)]
 struct HfPlace {
     footer: bool,
     slot: (Option<usize>, typeset::HfPart),
+    cell: HfCell,
     page: usize,
     cursor: usize,
     anchor: usize,
@@ -1803,7 +1804,7 @@ impl Snapshot {
         let hf = w.hf_edit.map(|footer| {
             let (sel, cursor) = (w.hf_ed.selection(), w.hf_ed.cursor());
             let anchor = if cursor == sel.end { sel.start } else { sel.end };
-            HfPlace { footer, slot: w.hf_slot, page: w.hf_page, cursor, anchor }
+            HfPlace { footer, slot: w.hf_slot, cell: w.hf_cell, page: w.hf_page, cursor, anchor }
         });
         Snapshot { doc: w.doc.clone(), text: w.ed.text().to_string(), cursor, anchor, target: w.target, track_base: w.track_base.clone(), hf }
     }
@@ -1940,10 +1941,8 @@ impl Writer {
         self.hf_edit = None;
         if let Some(h) = s.hf.filter(|_| hf_was.is_some()) {
             self.hf_edit = Some(h.footer);
-            self.hf_slot = h.slot;
             self.hf_page = h.page;
-            self.hf_stepped = false;
-            self.hf_ed = Editor::new(&self.hf_here().map_or_else(String::new, |p| typeset::paras_text(&p.paragraphs)));
+            self.hf_load(h.slot, h.cell);
             let len = self.hf_ed.text().len();
             self.hf_ed.move_to(h.anchor.min(len), false);
             self.hf_ed.move_to(h.cursor.min(len), true);

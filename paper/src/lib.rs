@@ -4006,6 +4006,21 @@ pub fn doc_hf_pairs_pn<'a>(
     })
 }
 
+/// The header and the footer of page `k` (from 1) as [`doc_hf_pairs_pn`] gives them, with the cell
+/// each line stands in and the boxes of the cells
+#[allow(clippy::type_complexity)]
+pub fn doc_hf_cells_pn<'a>(
+    doc: &'a typeset::Document,
+    font: &'a [u8],
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+    pn: &Pagination,
+) -> Result<impl Fn(usize) -> [(Vec<typeset::Line>, Vec<typeset::CellBox>); 2] + 'a, String> {
+    doc_hf_with(doc, font, sheet, page, pn, move |head, foot, pg, k, total, m, base_pt| {
+        [(head, false), (foot, true)].map(|(h, footer)| typeset::hf_lines_and_cells(h, m, pg, k, total, footer, base_pt, Some(doc)))
+    })
+}
+
 /// The header and the footer of page `k` (from 1) laid out with all they
 /// draw ([`typeset::layout_hf_sheet`]), with the page's setup, its printed
 /// number and the page count; `None` for a part without blocks, whose

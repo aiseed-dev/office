@@ -3081,15 +3081,12 @@ mod hf_tests {
 
     #[test]
     fn a_header_with_a_table_is_carried_over_untouched() {
-        // まだ持てないもの(表)が入った部品は編集の対象にせず、原文のまま生かす
+        // A part that was not edited goes back as it was written, its table too
         let orig = r#"<w:hdr xmlns:w="x"><w:tbl><w:tr><w:tc><w:p><w:r><w:t>枠</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:hdr>"#.as_bytes();
         let src = docx_with_header(orig);
-        let (doc, rep) = crate::read(Cursor::new(&src)).unwrap();
-        assert!(doc.header.paragraphs.is_empty(), "編集できない部品を編集の対象にした");
-        // It is printed all the same: its table is kept for the layout
+        let (doc, _) = crate::read(Cursor::new(&src)).unwrap();
+        assert_eq!(typeset::paras_text(doc.header.paras_at(Some((0, 0, 0)))), "枠");
         assert!(matches!(doc.header.blocks.first(), Some(typeset::Block::Table(_))), "the header's table is not kept for printing");
-        assert!(rep.unsupported.iter().any(|(n, _)| n.contains("ヘッダーの表")),
-            "黙って隠した: {:?}", rep.unsupported);
         let mut out = Vec::new();
         crate::write_with(&doc, Some(Cursor::new(&src)), Cursor::new(&mut out)).unwrap();
         let mut z = zip::ZipArchive::new(Cursor::new(&out)).unwrap();
@@ -5496,13 +5493,14 @@ mod even_odd_headers {
         assert!(at("<w:wrapTrailSpaces") < at("<w:doNotUseHTMLParagraphAutoSpacing"));
     }
 
-    /// The settings of a package that already say it are not touched, and a document with the
-    /// defaults makes no settings part
+    /// The settings of a package that already say it are not touched, and those of a new document
+    /// with the defaults say only that it is one of Word 2013 or later (17.15.3.4)
     #[test]
     fn settings_that_say_it_already_are_left_as_they_are() {
         let doc = typeset::Document { blocks: vec![typeset::Block::Para(plain_para("本文"))], ..Default::default() };
         let (_, parts, _) = written_parts(&doc);
-        assert!(!parts.contains_key("word/settings.xml"), "settings made for nothing");
+        let st = &parts["word/settings.xml"];
+        assert!(st.ends_with(r#"main"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"#), "{st}");
         let st = r#"<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:characterSpacingControl w:val="compressPunctuation"/><w:compat><w:wrapTrailSpaces/></w:compat></w:settings>"#;
         let d = typeset::Document { compress_punct: true, wrap_trail_spaces: true, ..Default::default() };
         assert_eq!(crate::write_settings::with_model(st, &d), st);

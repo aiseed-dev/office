@@ -3476,6 +3476,43 @@ impl Document {
         crate::layout::section_hf_key_at(self, bi).map_or(HfKey::DOCUMENT, |k| HfKey(Some(k)))
     }
 
+    /// Every header and footer the document holds, the sections' own included
+    pub fn each_hf_mut(&mut self, f: &mut dyn FnMut(&mut HeadFoot)) {
+        f(&mut self.header);
+        f(&mut self.footer);
+        for h in [&mut self.first_header, &mut self.first_footer, &mut self.even_header, &mut self.even_footer].into_iter().flatten() {
+            f(h);
+        }
+        for s in self.sect_hf.values_mut() {
+            f(&mut s.header);
+            f(&mut s.footer);
+            for h in [&mut s.first_header, &mut s.first_footer, &mut s.even_header, &mut s.even_footer].into_iter().flatten() {
+                f(h);
+            }
+        }
+    }
+
+    /// The sections that show the same part of the file (a section without a header of its own has
+    /// the one of the section before it, 17.10.5) show what was changed in this one
+    pub fn share_hf(&mut self, key: Option<usize>, part: HfPart, footer: bool) {
+        let now = self.hf_part_mut(key, part, footer).clone();
+        if now.part.is_none() {
+            return;
+        }
+        self.each_hf_mut(&mut |h| {
+            if h.part != now.part || *h == now {
+                return;
+            }
+            let plain = h.blocks.is_empty() && !now.has_table();
+            *h = now.clone();
+            if plain {
+                h.blocks.clear();
+            } else if h.blocks.is_empty() {
+                h.blocks = h.paragraphs.iter().cloned().map(Block::Para).collect();
+            }
+        });
+    }
+
     /// The header or footer of `part` in the section whose key in [`Document::sect_hf`] is `key`
     /// (`None`: the part the document itself holds), made when the section has none yet
     pub fn hf_part_mut(&mut self, key: Option<usize>, part: HfPart, footer: bool) -> &mut HeadFoot {
@@ -4761,6 +4798,77 @@ pub struct HeadFoot {
     pub blocks: Vec<Block>,
 }
 
+impl HeadFoot {
+    pub fn has_table(&self) -> bool {
+        self.blocks.iter().any(|b| matches!(b, Block::Table(_)))
+    }
+
+    /// The paragraphs of a cell (the table among those of the part, the row and the column), or
+    /// with `None` those that stand outside the tables
+    pub fn paras_at(&self, cell: Option<(usize, usize, usize)>) -> &[Paragraph] {
+        let Some((t, r, c)) = cell else { return &self.paragraphs };
+        let table = self.blocks.iter().filter_map(|b| match b { Block::Table(t) => Some(t), _ => None }).nth(t);
+        table.and_then(|t| t.rows.get(r)?.get(c)).map_or(&[], |c| &c.paragraphs)
+    }
+
+    /// Changes the paragraphs [`HeadFoot::paras_at`] gives; the blocks follow them. `at` is the
+    /// byte of their text where the change begins, when it is known
+    pub fn edit_paras<R: Default>(&mut self, cell: Option<(usize, usize, usize)>, at: Option<usize>, f: impl FnOnce(&mut Vec<Paragraph>) -> R) -> R {
+        let Some((t, r, c)) = cell else {
+            let mut end = 0;
+            let k = at.map(|at| {
+                self.paragraphs.iter().take_while(|p| {
+                    end += p.text_len() + 1;
+                    end <= at
+                }).count()
+            });
+            let out = f(&mut self.paragraphs);
+            self.sync_blocks(k);
+            return out;
+        };
+        let table = self.blocks.iter_mut().filter_map(|b| match b { Block::Table(t) => Some(t), _ => None }).nth(t);
+        table.and_then(|t| t.rows.get_mut(r)?.get_mut(c)).map_or_else(R::default, |c| f(&mut c.paragraphs))
+    }
+
+    /// The blocks take the paragraphs as they are now. The tables stay between the paragraphs they
+    /// stood between: those before the first paragraph that changed (`at`, else found by comparing)
+    /// and those after the last one keep their neighbours
+    pub fn sync_blocks(&mut self, at: Option<usize>) {
+        if self.blocks.is_empty() {
+            return;
+        }
+        let new = &self.paragraphs;
+        let old: Vec<&Paragraph> = self.blocks.iter().filter_map(|b| match b { Block::Para(p) => Some(p), _ => None }).collect();
+        let least = old.len().min(new.len());
+        let head = (0..least).take_while(|&i| *old[i] == new[i]).count();
+        let tail = (0..least - head).take_while(|&i| *old[old.len() - 1 - i] == new[new.len() - 1 - i]).count();
+        if head == old.len() && head == new.len() {
+            return;
+        }
+        let (n_old, n_new) = (old.len(), new.len());
+        let mut out = Vec::with_capacity(self.blocks.len() + n_new - least);
+        let (mut before, mut put) = (0, 0);
+        for b in &self.blocks {
+            match b {
+                Block::Para(_) => before += 1,
+                Block::Table(_) => {
+                    let at = match at {
+                        Some(k) if before <= k => before.min(n_new),
+                        Some(k) => (before + n_new).saturating_sub(n_old).clamp((k + 1).min(n_new), n_new),
+                        None if before >= n_old - tail => before + n_new - n_old,
+                        None => before.min(n_new - tail),
+                    };
+                    out.extend(new[put..at.max(put)].iter().cloned().map(Block::Para));
+                    put = at.max(put);
+                    out.push(b.clone());
+                }
+            }
+        }
+        out.extend(new[put..].iter().cloned().map(Block::Para));
+        self.blocks = out;
+    }
+}
+
 /// ページ番号の印(docx の PAGE フィールド)。ヘッダー・フッターの文中に
 /// この1字で置き、組むとき([`layout_hf`])にそのページの番号の字になる。
 /// 私用領域の字なので普通の本文と衝突しない。
@@ -4866,6 +4974,7 @@ pub fn set_paras_text(paras: &mut Vec<Paragraph>, text: &str) {
                     q.fields = Vec::new();
                     q.rev.deleted = Vec::new();
                     q.rev.mark = Vec::new();
+                    (q.sdt_open, q.sdt_close) = (Vec::new(), 0);
                     q.sect = None;
                     q.nested = None;
                     q
@@ -5293,6 +5402,12 @@ impl Document {
             Run { text: t.to_string(), size_pt: ins_pt, font: ins_font.clone(), fmt }
         };
 
+        let gone: Vec<&Paragraph> = (ps..=pe)
+            .filter_map(|k| match &self.blocks[paras[k].0] {
+                Block::Para(p) => Some(p),
+                _ => None,
+            })
+            .collect();
         // 新しい段落の列を組み立てる
         let segs: Vec<&str> = insert.split('\n').collect();
         let mut out: Vec<Paragraph> = Vec::new();
@@ -5351,6 +5466,9 @@ impl Document {
                 q.runs = p.runs;
                 p = q;
             }
+            if ps != pe {
+                (p.sdt_open, p.sdt_close) = joined_controls(&gone);
+            }
             out.push(p);
         } else {
             let mut first = head_para.clone();
@@ -5364,6 +5482,8 @@ impl Document {
             let (a, b) = (off_s, off_e);
             if ps == pe {
                 first.sect = None;
+                // (a content control around the paragraph is around both halves)
+                first.sdt_close = 0;
             }
             first.attach_retain(&|k, floating| {
                 if k <= a {
@@ -5389,6 +5509,7 @@ impl Document {
                 mid.fields = Vec::new();
                 mid.rev.deleted = Vec::new();
                 mid.rev.mark = Vec::new();
+                (mid.sdt_open, mid.sdt_close) = (Vec::new(), 0);
                 mid.runs = vec![ins_run(seg)];
                 out.push(mid);
             }
@@ -5455,6 +5576,11 @@ impl Document {
                 last.bookmarks = Vec::new();
                 last.fields = Vec::new();
                 last.rev.deleted = Vec::new();
+                last.sdt_open = Vec::new();
+            } else if gone.len() > 2 {
+                let (open, close) = joined_controls(&gone[1..gone.len() - 1]);
+                last.sdt_open.splice(0..0, open);
+                out[0].sdt_close += close;
             }
             out.push(last);
         }
@@ -6391,6 +6517,63 @@ pub fn fragment_in<'a>(paras: impl IntoIterator<Item = &'a Paragraph>, range: st
         out.paras.push(q);
     }
     out
+}
+
+impl Paragraph {
+    /// Text that goes into another document keeps the colours it is shown in: the names of the
+    /// theme colours they came from (ECMA-376 17.18.97) mean other colours under the theme there
+    pub fn forget_theme_colours(&mut self) {
+        self.runs.iter_mut().for_each(|r| [&mut r.fmt.color_kept, &mut r.fmt.u_kept].into_iter().for_each(drop_theme));
+        drop_theme(&mut self.rev.shd_kept);
+        if let Some(t) = &mut self.nested {
+            t.forget_theme_colours();
+        }
+    }
+}
+
+impl Table {
+    /// [`Paragraph::forget_theme_colours`] of the cells and all in them
+    pub fn forget_theme_colours(&mut self) {
+        for c in self.rows.iter_mut().flatten() {
+            drop_theme(&mut c.shade_kept);
+            c.paragraphs.iter_mut().for_each(Paragraph::forget_theme_colours);
+        }
+    }
+}
+
+fn drop_theme(kept: &mut Option<Box<KeptAttrs>>) {
+    if let Some(k) = kept {
+        k.attrs.retain(|(n, _)| !n.starts_with("w:theme"));
+        if k.attrs.is_empty() {
+            *kept = None;
+        }
+    }
+}
+
+/// The content controls around the paragraphs `gone` once these are one: the ones that open
+/// before it and how many end after it. A control that lies wholly inside goes, but one of the
+/// first paragraph stays around it (when nothing opens later that would end in its place)
+fn joined_controls(gone: &[&Paragraph]) -> (Vec<std::sync::Arc<SdtRaw>>, u32) {
+    // (the control, and whether the first paragraph opened it)
+    let mut open: Vec<(std::sync::Arc<SdtRaw>, bool)> = Vec::new();
+    let mut whole: Vec<std::sync::Arc<SdtRaw>> = Vec::new();
+    let mut close = 0;
+    for (i, p) in gone.iter().enumerate() {
+        open.extend(p.sdt_open.iter().map(|r| (r.clone(), i == 0)));
+        for _ in 0..p.sdt_close {
+            match open.pop() {
+                Some((r, true)) => whole.insert(0, r),
+                Some(_) => {}
+                None => close += 1,
+            }
+        }
+    }
+    if open.iter().all(|(_, first)| *first) {
+        close += whole.len() as u32;
+        (open.into_iter().map(|x| x.0).chain(whole).collect(), close)
+    } else {
+        (open.into_iter().map(|x| x.0).collect(), close)
+    }
 }
 
 /// Makes a paragraph that is copied away from its place a paragraph of its own: what belongs to

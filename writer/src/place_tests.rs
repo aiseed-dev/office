@@ -486,3 +486,58 @@ fn a_new_list_looks_the_same_after_saving(cx: &mut gpui::TestAppContext) {
         });
     }
 }
+
+/// The text of a cell of the first table of the header
+fn head_cell(this: &Writer, r: usize, c: usize) -> String {
+    typeset::paras_text(this.doc.header.paras_at(Some((0, r, c))))
+}
+
+#[gpui::test]
+fn the_cells_of_a_table_in_the_header_are_edited(cx: &mut gpui::TestAppContext) {
+    let (w, cx) = open(cx);
+    load(&w, cx, "body here");
+    w.update(cx, |this, _| {
+        let para = |t: &str| typeset::Document::plain(t).blocks.remove(0);
+        let cell = |t: String| typeset::Cellbox { paragraphs: vec![typeset::Document::plain(&t).paragraphs().next().unwrap().clone()], ..Default::default() };
+        let rows = (0..2).map(|r| (0..2).map(|c| cell(format!("c{r}{c}"))).collect()).collect();
+        let t = typeset::Table { col_mm: vec![40.0; 2], rows, ..Default::default() };
+        let h = &mut this.doc.header;
+        h.blocks = vec![para("above"), typeset::Block::Table(t), para("below")];
+        h.paragraphs = h.blocks.iter().filter_map(|b| match b { typeset::Block::Para(p) => Some(p.clone()), _ => None }).collect();
+        this.lay();
+        this.open_hf(false);
+        assert_eq!(this.hf_ed.text(), "above\nbelow");
+        // A press in a cell
+        let b = *this.hf_cell_boxes[0][0].iter().find(|b| (b.row, b.col) == (0, 1)).unwrap();
+        assert!(this.hf_press(b.x_mm + b.w_mm - 1.0, this.page_tops[0] + b.top_mm + b.h_mm / 2.0));
+        assert_eq!((this.hf_cell, this.hf_ed.text()), (Some((0, 0, 1)), "c01"));
+        assert_eq!(this.hf_ed.cursor(), 3);
+    });
+    press(&w, cx, "'!' tab 'new' down");
+    w.update(cx, |this, _| {
+        assert_eq!((head_cell(this, 0, 1), head_cell(this, 1, 0)), ("c01!".into(), "new".into()));
+        assert_eq!(typeset::paras_text(&this.doc.header.paragraphs), "above\nbelow");
+        // Down from the last row goes to the text under the table
+        assert_eq!((this.hf_cell, this.hf_ed.text()), (None, "above\nbelow"));
+        assert!(this.hf_ed.cursor() >= 6, "{}", this.hf_ed.cursor());
+    });
+    press(&w, cx, "up");
+    w.update(cx, |this, _| assert_eq!(this.hf_cell.map(|c| c.1), Some(1)));
+    press(&w, cx, "shift-tab ctrl-b");
+    w.update(cx, |this, _| {
+        // (with its text selected)
+        let c = this.hf_cell.unwrap();
+        assert!(this.doc.header.paras_at(Some(c))[0].runs.iter().all(|r| r.fmt.bold));
+        assert_eq!(state(this, true), "^body here", "the body is as it was");
+        let kinds: Vec<bool> = this.doc.header.blocks.iter().map(|b| matches!(b, typeset::Block::Table(_))).collect();
+        assert_eq!(kinds, [false, true, false]);
+    });
+    // Tab outside a table types a tab character
+    press(&w, cx, "up up up up end tab 'x'");
+    w.update(cx, |this, _| assert_eq!(typeset::paras_text(&this.doc.header.paragraphs), "above\tx\nbelow"));
+    // Undo goes back through the cells
+    for _ in 0..10 {
+        press(&w, cx, "ctrl-z");
+    }
+    w.update(cx, |this, _| assert_eq!((head_cell(this, 0, 1), head_cell(this, 1, 0)), ("c01".into(), "c10".into())));
+}

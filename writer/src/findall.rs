@@ -18,7 +18,7 @@ pub(crate) enum Place {
     Shape(usize),
     /// A footnote or an endnote, by its place among `Document::footnotes`
     Note(usize),
-    HeadFoot { key: Option<usize>, part: typeset::HfPart, footer: bool },
+    HeadFoot { key: Option<usize>, part: typeset::HfPart, footer: bool, cell: HfCell },
 }
 
 /// Where a match or the caret stands in the order of the search: the region (body, headers,
@@ -52,11 +52,11 @@ impl Writer {
                 self.doc.shapes.get(i).and_then(|s| s.look.text.clone()).unwrap_or_default()
             }
             Place::Note(i) => self.doc.footnotes.get(i).map_or_else(String::new, |n| typeset::paras_text(&n.paragraphs)),
-            Place::HeadFoot { key, part, footer } => {
-                if self.hf_edit == Some(footer) && self.hf_slot == (key, part) {
+            Place::HeadFoot { key, part, footer, cell } => {
+                if self.hf_edit == Some(footer) && self.hf_slot == (key, part) && self.hf_cell == cell {
                     return self.hf_ed.text().to_string();
                 }
-                self.hf_part(key, part, footer).map_or_else(String::new, |h| typeset::paras_text(&h.paragraphs))
+                self.hf_part(key, part, footer).map_or_else(String::new, |h| typeset::paras_text(h.paras_at(cell)))
             }
         }
     }
@@ -121,9 +121,16 @@ impl Writer {
         let mut out: Vec<Place> = Vec::new();
         for footer in [false, true] {
             for k in &self.hf_kinds {
-                let p = Place::HeadFoot { key: k.key, part: k.part, footer };
-                if !out.contains(&p) && self.hf_part(k.key, k.part, footer).is_some_and(|h| !h.paragraphs.is_empty()) {
-                    out.push(p);
+                let p = |cell| Place::HeadFoot { key: k.key, part: k.part, footer, cell };
+                let Some(h) = self.hf_part(k.key, k.part, footer).filter(|h| !h.paragraphs.is_empty()) else { continue };
+                if out.contains(&p(None)) {
+                    continue;
+                }
+                out.push(p(None));
+                for (t, table) in h.blocks.iter().filter_map(|b| match b { typeset::Block::Table(t) => Some(t), _ => None }).enumerate() {
+                    for (r, row) in table.rows.iter().enumerate() {
+                        out.extend((0..row.len()).map(|c| p(Some((t, r, c)))));
+                    }
                 }
             }
         }
@@ -171,7 +178,7 @@ impl Writer {
         }
         if let Some(footer) = self.hf_edit {
             let (key, part) = self.hf_slot;
-            return (Place::HeadFoot { key, part, footer }, self.hf_ed.selection());
+            return (Place::HeadFoot { key, part, footer, cell: self.hf_cell }, self.hf_ed.selection());
         }
         if let Some(i) = self.shape_text {
             return (if self.box_text { Place::Box(self.box_kind, i) } else { Place::Shape(i) }, self.shape_ed.selection());
@@ -271,7 +278,7 @@ impl Writer {
                     self.scroll_to_show(top + h * 0.8);
                 }
             }
-            Place::HeadFoot { key, part, footer } => {
+            Place::HeadFoot { key, part, footer, cell } => {
                 let kinds = &self.hf_kinds;
                 let shows = |k: &paper::HfKind| (k.key, k.part) == (key, part);
                 let here = self.hf_page;
@@ -281,13 +288,10 @@ impl Writer {
                     let Some(k) = kinds.iter().position(shows) else { return };
                     k
                 };
-                if self.hf_edit != Some(footer) || self.hf_slot != (key, part) {
-                    let text = self.place_text(&hit.place);
+                if self.hf_edit != Some(footer) || self.hf_slot != (key, part) || self.hf_cell != cell {
                     self.switch_target(Target::Body);
                     self.hf_edit = Some(footer);
-                    self.hf_stepped = false;
-                    self.hf_slot = (key, part);
-                    self.hf_ed = Editor::new(&text);
+                    self.hf_load((key, part), cell);
                 }
                 self.hf_page = page;
                 self.hf_ed.move_to(s, false);
@@ -382,16 +386,14 @@ impl Writer {
                 typeset::set_paras_text(&mut n.paragraphs, &text);
                 self.find_note = None;
             }
-            Place::HeadFoot { key, part, footer } => {
+            Place::HeadFoot { key, part, footer, cell } => {
                 let mut text = self.place_text(&hit.place);
                 text.replace_range(s..e, repl);
-                let hf = self.doc.hf_part_mut(key, part, footer);
-                typeset::set_paras_text(&mut hf.paragraphs, &text);
-                // A part laid out from its blocks follows the paragraphs
-                if !hf.blocks.is_empty() {
-                    hf.blocks = hf.paragraphs.iter().cloned().map(typeset::Block::Para).collect();
-                }
-                if self.hf_edit == Some(footer) && self.hf_slot == (key, part) {
+                let was = (self.hf_slot, self.hf_cell);
+                (self.hf_slot, self.hf_cell) = ((key, part), cell);
+                self.hf_edit_paras(footer, None, |paras| typeset::set_paras_text(paras, &text));
+                (self.hf_slot, self.hf_cell) = was;
+                if self.hf_edit == Some(footer) && self.hf_slot == (key, part) && self.hf_cell == cell {
                     self.hf_ed = Editor::new(&text);
                     self.hf_ed.move_to(s + repl.len(), false);
                 }

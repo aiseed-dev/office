@@ -4,7 +4,7 @@
 #   tools/typing_test.sh build                        build the tests (again after each change)
 #   tools/typing_test.sh short                        the short cases, for the regular check
 #   tools/typing_test.sh run <names>                  other tests of writer, by their names
-#   tools/typing_test.sh long <parts> <places> [text] [tables] [borders] [adoc] [pastes] [cellpastes]
+#   tools/typing_test.sh long <parts> <places> [text] [tables] [borders] [adoc] [pastes] [cellpastes] [headers]
 #                                                     new places in new documents each time
 #
 # DOCS=<folder of docx files> for `long` (without it, the manuals of this repository).

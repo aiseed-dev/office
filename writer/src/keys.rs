@@ -1443,6 +1443,10 @@ impl Writer {
             cx.notify();
             return;
         }
+        if self.hf_tab(false) {
+            cx.notify();
+            return;
+        }
         if self.tab_for_the_front(true) {
             cx.notify();
             return;
@@ -1468,16 +1472,40 @@ impl Writer {
         cx.notify();
     }
 
-    /// Whether Tab types a tab character at the caret (the body, no table cell): a selection that
+    /// Tab and Shift+Tab in a header or footer: the next cell of a table, else as in the body
+    fn hf_tab(&mut self, back: bool) -> bool {
+        if !self.keys_go_to_hf() || self.menu_at.is_some() || self.open_list.is_some() || self.dialog_open() {
+            return false;
+        }
+        if self.hf_next_cell(back) {
+            return true;
+        }
+        if self.tab_types_a_tab() {
+            self.checkpoint(true);
+            self.editor().insert("\t");
+            self.on_edited();
+        } else {
+            self.para(|p| p.indent = if back { p.indent.saturating_sub(1) } else { (p.indent + 1).min(8) });
+        }
+        true
+    }
+
+    /// Whether Tab types a tab character at the caret (the body or a header, no table cell): a selection that
     /// reaches into another paragraph moves the paragraphs; so does a caret (or the start of a
     /// selection) at the start of a list item or of a paragraph that has text and no tab stops
     fn tab_types_a_tab(&self) -> bool {
-        if self.target != Target::Body || !self.keys_go_to_body() || self.view_only {
+        let hf = self.keys_go_to_hf();
+        if !hf && (self.target != Target::Body || !self.keys_go_to_body()) || self.view_only {
             return false;
         }
-        let sel = self.ed.selection();
-        let (pi, b0) = self.cursor_para();
-        let Some(p) = self.doc.paragraphs().nth(pi) else { return false };
+        let sel = self.scope_ed().selection();
+        let (pi, b0) = if hf {
+            let before = &self.hf_ed.text()[..self.hf_ed.cursor()];
+            (before.matches('\n').count(), before.rfind('\n').map_or(0, |i| i + 1))
+        } else {
+            self.cursor_para()
+        };
+        let Some(p) = (if hf { self.hf_paras().get(pi) } else { self.doc.paragraphs().nth(pi) }) else { return false };
         let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
         // The caret stands at either end of the selection, in the last or in the first paragraph
         if sel.end > b0 + len || sel.start < b0 {
@@ -1492,6 +1520,10 @@ impl Writer {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.indent(true);
             }
+            cx.notify();
+            return;
+        }
+        if self.hf_tab(true) {
             cx.notify();
             return;
         }

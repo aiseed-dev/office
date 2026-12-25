@@ -1450,6 +1450,7 @@ fn style_name(d: &typeset::Document, id: &Option<String>) -> Option<String> {
 /// in their own document
 fn brought(d: &typeset::Document, p: &Paragraph) -> Paragraph {
     let mut f = frame(p);
+    f.forget_theme_colours();
     f.style_id = style_name(d, &f.style_id);
     f.list_id = f.list_id.map(|_| 1);
     f
@@ -1621,6 +1622,8 @@ fn paste_pair(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, (an, a): (&str, 
                             let mut t = t.clone();
                             // (bookmarks stay behind: a name stands once in a document)
                             t.marks.clear();
+                            // (nor do the names of the colours of a theme go along)
+                            t.forget_theme_colours();
                             t.for_each_paragraph_mut(&mut |p| {
                                 let runs = std::mem::take(&mut p.runs);
                                 *p = Paragraph { runs, ..brought(d, p) };
@@ -1710,6 +1713,13 @@ fn paste_pair(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, (an, a): (&str, 
                                     fault("saved: the page has other lines".into());
                                     if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
                                         eprintln!("PAGE {an} -> {bn}: {at:?}");
+                                        for (n, (x, y)) in after.tables().zip(back.tables()).enumerate() {
+                                            let (x, y) = (format!("{x:#?}"), format!("{y:#?}"));
+                                            let d: Vec<_> = x.lines().zip(y.lines()).filter(|(a, b)| a != b).take(6).map(|(a, b)| format!("{} / {}", a.trim(), b.trim())).collect();
+                                            if !d.is_empty() {
+                                                eprintln!("TABLE {bn} {n}: {d:?}");
+                                            }
+                                        }
                                         for x in &after.styles_new {
                                             let Some(y) = back.styles.iter().find(|y| y.id == x.id) else { continue };
                                             let (x, y) = (format!("{x:#?}"), format!("{y:#?}"));
@@ -1861,6 +1871,9 @@ fn paste_cell_pair(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, (an, a): (&
                 for (p, q) in ap[k..=k + j - i].iter().zip(&paras_at(&back, to)[k..]) {
                     let look = |d: &typeset::Document, p: &Paragraph| letters(p).into_iter().map(|(c, r)| (c, r.fmt.bold, r.fmt.italic, r.fmt.color.clone(), style_name(d, &r.fmt.style_id))).collect::<Vec<_>>();
                     if look(&after, p) != look(&back, q) {
+                        if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                            eprintln!("LOOK {:?}", look(&after, p).into_iter().zip(look(&back, q)).find(|(a, b)| a != b));
+                        }
                         fault("saved: another look of the letters".into());
                     }
                     let (p, q) = (brought(&after, p), brought(&back, q));
@@ -2069,6 +2082,296 @@ fn pastes_in_long_documents(cx: &mut gpui::TestAppContext) {
             paste_pair(&w, vcx, &mut dice, &mut out, (an, &a), (bn, b), 4);
         }
         eprintln!("{an}: {:.1}s", start.elapsed().as_secs_f32());
+        if let Ok(f) = std::env::var("OFFICEWORK_TYPING_OUT") {
+            std::fs::write(f, format!("{}\tedits\n{}", out.edits, out.report())).unwrap();
+        }
+    }
+    let report = out.report();
+    assert!(report.is_empty(), "{} edits\n{report}", out.edits);
+}
+
+// ---- headers and footers ---------------------------------------------------------------------
+
+const HF_OPS: [&str; 14] = ["tab", "keys about", "type", "ime", "enter", "backspace", "delete", "replace", "bold", "centre", "line break", "word back", "cut paste", "bullets"];
+
+/// The tables of a part, with all they hold
+fn hf_tables(h: &typeset::HeadFoot) -> Vec<Table> {
+    h.blocks.iter().filter_map(|b| match b { Block::Table(t) => Some(t.clone()), _ => None }).collect()
+}
+
+/// The text of a part, that of its tables too
+fn words_of(h: &typeset::HeadFoot) -> String {
+    let cells: String = hf_tables(h).iter().flat_map(|t| t.rows.iter().flatten().map(|c| typeset::paras_text(&c.paragraphs)).collect::<Vec<_>>()).collect();
+    typeset::paras_text(&h.paragraphs) + &cells
+}
+
+/// One edit of the header or the footer of a page: the other parts and the body stay, the part has
+/// the text that was typed, its tables and drawings stay, Undo gives it all back, and the saved
+/// file opens with the same part and every other part of the package as it was
+fn hf_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: &'static str, save: bool) {
+    let before = doc(w, cx);
+    let footer = dice.below(2) == 0;
+    let n = dice.next();
+    let opened = w.update(cx, |this, cx| {
+        this.hf_edit = None;
+        let k = n as usize % this.page_offsets.len().max(1);
+        this.scroll_mm = this.page_offsets.get(k).copied().unwrap_or(0.0);
+        this.open_hf(footer);
+        cx.notify();
+        this.hf_edit.is_some().then_some(this.hf_slot)
+    });
+    let Some(slot) = opened else { return };
+    // (opening a part that is not there makes an empty one)
+    let made = doc(w, cx);
+    let part = |d: &typeset::Document| d.clone().hf_part_mut(slot.0, slot.1, footer).clone();
+    let was = part(&made);
+    // The text outside the tables, or a cell
+    let cells: Vec<(usize, usize, usize)> = hf_tables(&was).iter().enumerate().flat_map(|(t, x)| x.rows.iter().enumerate().flat_map(move |(r, row)| (0..row.len()).map(move |c| (t, r, c)))).collect();
+    let cell = (!cells.is_empty() && dice.below(3) > 0).then(|| cells[dice.below(cells.len())]);
+    if let Some((t, r, c)) = cell {
+        let q = &hf_tables(&was)[t].rows[r][c];
+        if q.v_merge == VMerge::Continue || q.row_pad.is_some() {
+            return;
+        }
+        w.update(cx, |this, _| this.hf_load(slot, cell));
+    }
+    let paras = was.paras_at(cell);
+    let full = typeset::paras_text(paras);
+    let k = dice.below(paras.len().max(1));
+    let Some(p) = paras.get(k) else { return };
+    if p.runs.iter().any(|r| r.fmt.sdt.is_some() || r.fmt.field.is_some() || r.fmt.rev.is_some()) {
+        return;
+    }
+    let t = text(p);
+    let base: usize = paras[..k].iter().map(|p| text(p).len() + 1).sum();
+    let c = match dice.below(4) { 0 => 0, 1 => t.chars().count(), _ => dice.below(t.chars().count() + 1) };
+    let m = dice.below(t.chars().count() + 1);
+    let (a, b) = if matches!(op, "replace" | "bold" | "cut paste") { (c.min(m), c.max(m)) } else { (c, c) };
+    if a == b && matches!(op, "replace" | "bold" | "cut paste") {
+        return;
+    }
+    let (a, b) = (base + char_at(&t, a), base + char_at(&t, b));
+    w.update(cx, |this, cx| {
+        this.hf_ed.move_to(a, false);
+        this.hf_ed.move_to(b, true);
+        cx.notify();
+    });
+    let keys = match op {
+        "type" | "replace" => "'ok'",
+        "ime" => "«庭の花»",
+        "enter" => "enter 'ok'",
+        "backspace" => "backspace",
+        "delete" => "delete",
+        "bold" => "ctrl-b",
+        "centre" => "ctrl-e",
+        "line break" => "shift-enter 'ok'",
+        "word back" => "ctrl-backspace",
+        "cut paste" => "ctrl-x ctrl-v",
+        "tab" => "tab 'ok'",
+        _ => "ctrl-shift-l",
+    };
+    out.edits += 1;
+    let kind = format!("{}{}", match slot.1 { typeset::HfPart::Default => "", typeset::HfPart::First => "first ", typeset::HfPart::Even => "even " }, if footer { "footer" } else { "header" });
+    let spot = format!("{}{}", if was.part.is_some() { kind } else { format!("new {kind}") }, if cell.is_some() { " cell" } else if hf_tables(&was).is_empty() { "" } else { " with a table" });
+    let mut fault = |what: String| out.add(format!("{op}\t{spot}\t{what}"), format!("{name} {slot:?} para {k} {a}..{b}"));
+    if op == "keys about" || op == "tab" && cell.is_some() {
+        // The caret goes about and changes nothing; what is typed then goes in once, where it is
+        let go = ["up", "down", "left", "right", "home", "end", "ctrl-home", "ctrl-end", "ctrl-left", "ctrl-right", "pageup", "pagedown", "shift-up", "shift-down", "shift-end"];
+        for _ in 0..if op == "tab" { 1 } else { 9 } {
+            press(w, cx, if op == "tab" { "tab" } else { go[dice.below(go.len())] });
+        }
+        if doc(w, cx) != made {
+            fault("moving the caret changed the document".into());
+        }
+        let (at, sel, of) = w.update(cx, |this, _| (this.hf_cell, this.hf_ed.selection(), (this.hf_edit, this.hf_slot)));
+        if of != (Some(footer), slot) {
+            fault("the caret left the part".into());
+        } else {
+            let mut t = typeset::paras_text(was.paras_at(at));
+            press(w, cx, "'ok'");
+            let after = doc(w, cx);
+            if sel.end > t.len() {
+                fault("the caret is outside the text".into());
+            } else {
+                t.replace_range(sel, "ok");
+                let now = part(&after);
+                if typeset::paras_text(now.paras_at(at)) != t {
+                    fault("typed at another place".into());
+                }
+                let letters = |h: &typeset::HeadFoot| words_of(h).len();
+                if letters(&now) + typeset::paras_text(was.paras_at(at)).len() != letters(&was) + t.len() {
+                    fault("another cell changed".into());
+                }
+            }
+        }
+        w.update(cx, |this, _| this.set_doc(before.clone()));
+        return;
+    }
+    press(w, cx, keys);
+    let after = doc(w, cx);
+    let now = part(&after);
+    let shown = w.update(cx, |this, _| this.hf_ed.text().to_string());
+    let ps = now.paras_at(cell);
+    if shown != typeset::paras_text(ps) {
+        fault("the text on the screen is not the text of the document".into());
+    }
+    let want = match op {
+        "type" | "replace" => Some(format!("{}ok{}", &full[..a], &full[b..])),
+        "ime" => Some(format!("{}庭の花{}", &full[..a], &full[b..])),
+        "enter" | "line break" => Some(format!("{}\nok{}", &full[..a], &full[b..])),
+        "bold" | "centre" | "cut paste" | "bullets" => Some(full.clone()),
+        "backspace" => Some(format!("{}{}", full[..a].char_indices().next_back().map_or("", |(i, _)| &full[..i]), &full[a..])),
+        "delete" => Some(format!("{}{}", &full[..a], full[a..].char_indices().nth(1).map_or("", |(i, _)| &full[a + i..]))),
+        // (at the start of a paragraph it can move the paragraph)
+        "tab" => Some(format!("{}{}ok{}", &full[..a], if shown.contains("\tok") { "\t" } else { "" }, &full[b..])),
+        _ => None,
+    };
+    // (Enter in an empty list item ends the list, and Backspace at the start of an item takes the mark)
+    let item = p.list != ListKind::None || p.indent > 0 || p.left_twips != 0 || p.first_line_twips != 0 || p.style_id.is_some();
+    if want.as_ref().is_some_and(|w| *w != shown) && !(item && a == base) {
+        fault("another text".into());
+        if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+            eprintln!("HF {name}: WANT {want:?} NOW {shown:?}");
+        }
+    }
+    // The tables stay, and stand between the paragraphs they stood between
+    let bare = |h: &typeset::HeadFoot| {
+        let mut v = hf_tables(h);
+        if let Some((t, r, c)) = cell {
+            v[t].rows[r][c].paragraphs.clear();
+        }
+        v
+    };
+    if bare(&now) != bare(&was) {
+        fault("a table is not as it was".into());
+    }
+    let kinds = |h: &typeset::HeadFoot| h.blocks.iter().map(|b| matches!(b, Block::Table(_))).collect::<Vec<_>>();
+    if now.paragraphs.len() == was.paragraphs.len() && kinds(&now) != kinds(&was) {
+        fault("a table moved".into());
+    }
+    if now.anchors != was.anchors || now.part != was.part {
+        fault("a drawing is not as it was".into());
+    }
+    let (n0, n1) = (paras.len(), ps.len());
+    if n1 + 1 >= n0 && n1 <= n0 + 1 {
+        let head = k.saturating_sub(1).min(n1);
+        let tail = (n0 - k - 1).saturating_sub(1).min(n1);
+        if ps[..head] != paras[..head] || ps[n1 - tail..] != paras[n0 - tail..] {
+            // (the list button works on all the items of the list)
+            if op != "bullets" {
+                fault("another paragraph of the part changed".into());
+            }
+        }
+    }
+    // What the page is made of follows the paragraphs
+    if !now.blocks.is_empty() {
+        let of_blocks: Vec<&Paragraph> = now.blocks.iter().filter_map(|b| match b { Block::Para(p) => Some(p), _ => None }).collect();
+        if of_blocks != now.paragraphs.iter().collect::<Vec<_>>() {
+            fault("the page shows other paragraphs".into());
+        }
+    }
+    // (the sections that show the same part of the file change with it)
+    let rest = |d: &typeset::Document| {
+        let mut d = d.clone();
+        d.hf_part_mut(slot.0, slot.1, footer);
+        d.each_hf_mut(&mut |h| {
+            if was.part.is_some() && h.part == was.part {
+                *h = Default::default();
+            }
+        });
+        *d.hf_part_mut(slot.0, slot.1, footer) = Default::default();
+        d
+    };
+    let mut others = vec![];
+    after.clone().each_hf_mut(&mut |h| {
+        if now.part.is_some() && h.part == now.part {
+            others.push((h.paragraphs.clone(), hf_tables(h)));
+        }
+    });
+    if others.iter().any(|o| *o != (now.paragraphs.clone(), hf_tables(&now))) {
+        fault("a section with the same part shows another one".into());
+    }
+    if rest(&after) != rest(&made) {
+        fault("something outside the part changed".into());
+    }
+    if save {
+        let file = std::env::var("OFFICEWORK_TYPING_DOCS").ok().and_then(|d| std::fs::read(std::path::Path::new(&d).join(name)).ok());
+        let mut buf = std::io::Cursor::new(Vec::new());
+        match ooxml::write_with(&after, file.as_ref().map(std::io::Cursor::new), &mut buf) {
+            Err(e) => fault(format!("it cannot be saved: {e}")),
+            Ok(()) => {
+                if let Ok(d) = std::env::var("OFFICEWORK_TYPING_SAVED") {
+                    std::fs::write(std::path::Path::new(&d).join(name), buf.get_ref()).unwrap();
+                }
+                match ooxml::read(std::io::Cursor::new(buf.get_ref())) {
+                    Err(e) => fault(format!("the saved file cannot be opened: {e}")),
+                    Ok((back, _)) => {
+                        let got = part(&back);
+                        let texts = |h: &typeset::HeadFoot| h.paras_at(cell).iter().map(text).collect::<Vec<_>>();
+                        if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                            let n = |h: &typeset::HeadFoot| (h.anchors.len(), h.anchor_para.clone(), h.paragraphs.iter().map(|p| (p.images.len(), p.anchors.len())).collect::<Vec<_>>());
+                            eprintln!("{op} {name} {slot:?} {a}..{b}\n   was {:?} {:?}\n   now {:?} {:?}\n   got {:?} {:?}", texts(&was), n(&was), texts(&now), n(&now), texts(&got), n(&got));
+                        }
+                        if texts(&got) != texts(&now) {
+                            fault("saved: another text".into());
+                        } else {
+                            let look = |h: &typeset::HeadFoot| h.paras_at(cell).iter().map(|p| (p.align, p.list, p.style_id.clone(), letters(p).iter().map(|(c, r)| (*c, r.fmt.bold)).collect::<Vec<_>>())).collect::<Vec<_>>();
+                            if look(&got) != look(&now) {
+                                fault("saved: another look".into());
+                            }
+                            let cells = |h: &typeset::HeadFoot| hf_tables(h).iter().map(|t| (shape_fault(t), words(t))).collect::<Vec<_>>();
+                            if cells(&got) != cells(&now) {
+                                fault("saved: other tables".into());
+                            }
+                            if got.anchors.len() != now.anchors.len() || got.paragraphs.iter().map(|p| p.images.len()).ne(now.paragraphs.iter().map(|p| p.images.len())) {
+                                fault("saved: other drawings".into());
+                            }
+                        }
+                        if all_text(&back.blocks) != all_text(&after.blocks) {
+                            fault("saved: another text of the body".into());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Undo, step by step, gives back what was there
+    let mut steps = 0;
+    while steps < 6 && doc(w, cx) != made {
+        cx.simulate_keystrokes("ctrl-z");
+        steps += 1;
+    }
+    if doc(w, cx) != made {
+        fault("Undo does not give the document back".into());
+        w.update(cx, |this, _| this.set_doc(before.clone()));
+        return;
+    }
+    for _ in 0..steps {
+        cx.simulate_keystrokes("ctrl-y");
+    }
+    if doc(w, cx) != after {
+        fault("Redo does not give the edit back".into());
+    }
+    w.update(cx, |this, _| this.set_doc(before.clone()));
+}
+
+/// The headers and the footers of long documents, on pages taken at random
+#[gpui::test]
+fn headers_in_long_documents(cx: &mut gpui::TestAppContext) {
+    let places: usize = std::env::var("OFFICEWORK_TYPING_PLACES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
+    let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
+    let ops: Vec<_> = HF_OPS.into_iter().filter(|o| only.as_ref().is_none_or(|l| l.split(',').any(|x| x == *o))).collect();
+    let (w, vcx) = open(cx);
+    let mut out = Faults::default();
+    for (i, (name, d)) in docs().into_iter().enumerate() {
+        let start = std::time::Instant::now();
+        let mut dice = Dice(seed() ^ ((i as u64 + 1) << 20));
+        show(&w, vcx, &d);
+        for n in 0..places {
+            let op = ops[dice.below(ops.len())];
+            hf_edit(&w, vcx, &mut dice, &mut out, &name, op, n % 3 == 0);
+        }
+        eprintln!("{name}: {:.1}s", start.elapsed().as_secs_f32());
         if let Ok(f) = std::env::var("OFFICEWORK_TYPING_OUT") {
             std::fs::write(f, format!("{}\tedits\n{}", out.edits, out.report())).unwrap();
         }

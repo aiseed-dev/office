@@ -1264,11 +1264,6 @@ impl Writer {
                     self.wm_edit = false;
                     return;
                 }
-                if self.doc.header.paragraphs.is_empty() && self.doc.header.part.is_some() {
-                    self.status =
-                        ui::t!("header_contains_table_no").into();
-                    return;
-                }
                 self.find_open = false;
                 self.hf_edit = None;
                 self.cmt_edit = false;

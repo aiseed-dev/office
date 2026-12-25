@@ -515,6 +515,28 @@ impl BmIds {
 /// **表を1つ書く。** 本文の表も、セルの中の表([`Paragraph::nested`])も
 /// これで書きます(2026-09-09)。段落を書く [`write_para`] と互いに呼び合います
 #[allow(clippy::too_many_arguments)]
+/// Settings that say nothing, for a file that had none
+const NO_SETTINGS: &str = concat!(
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
+    "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"></w:settings>"
+);
+
+/// The settings of a new file: it is one of Word 2013 or later (`w:compatSetting`, ECMA-376
+/// 17.15.3.4, the version as Euro-Office writes it). Word opens a file that does not say so in
+/// its compatibility mode
+const NEW_SETTINGS: &str = concat!(
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
+    "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:compat>",
+    "<w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/>",
+    "</w:compat></w:settings>"
+);
+
+thread_local! {
+    /// While a file is written: whether its settings count the place of a table from the text of
+    /// its cells ([`super::read::old_table_indent`])
+    static OLD_INDENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
         imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>,
         cmts: &mut Vec<Comment>, bmn: &mut BmIds,
@@ -638,18 +660,8 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
     // (and one the file stated as 0, which puts away the indent of the table's style); a table
     // that stated none is saved without one while the indent is what it was read as
     if t.indent_mm.abs() > 0.01 || t.indent_shift_mm.is_some_and(|v| v.abs() > 0.01) || t.ind_stated {
-        // What the reader took off, when it took anything or nothing; else the
-        // left margin of the first cell, as the older Word measured it
-        let hidari = t.indent_shift_mm.unwrap_or_else(|| {
-            t.rows
-                .first()
-                .and_then(|r| r.first())
-                .and_then(|c| c.mar_mm)
-                .map(|m| m[3])
-                .filter(|v| *v != typeset::MARGIN_UNSTATED)
-                .or_else(|| t.cell_mar_mm.map(|m| m[3]))
-                .unwrap_or(108.0 * 25.4 / 1440.0)
-        });
+        // What a reader of this file takes off ([`write_body_table`])
+        let hidari = t.indent_shift_mm.unwrap_or(0.0);
         let tw = ((t.indent_mm + hidari) * 1440.0 / 25.4).round() as i64;
         if tw != 0 || t.ind_stated {
             let mut e = BS::new("w:tblInd");
@@ -2911,15 +2923,15 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             for (_, mark, chunk) in chunks {
             if let Some(mk) = mark {
                 let instr = if mk == PAGE_MARK { " PAGE " } else { " NUMPAGES " };
-                let _ = w.get_mut().write_all(format!(
-                    r#"<w:fldSimple w:instr="{instr}"><w:r><w:t>1</w:t></w:r></w:fldSimple>"#
-                ).as_bytes());
+                let _ = w.get_mut().write_all(format!(r#"<w:fldSimple w:instr="{instr}"><w:r>"#).as_bytes());
+                write_rpr(w, run);
+                let _ = w.get_mut().write_all(b"<w:t>1</w:t></w:r></w:fldSimple>");
             }
             if chunk.is_empty() { continue }
             let ttag = "w:t";
             // 記入欄(コンテンツコントロール)。run を w:sdt で包む
             // A control the file wrote around this run (or its paragraphs) is not written again
-            let sdt_kept = run.fmt.sdt_raw.as_ref().is_some_and(|r| run.fmt.sdt.as_deref() == r.snapshot.as_ref());
+            let sdt_kept = sdt_is_kept(run);
             let sdt = run.fmt.sdt.as_deref().filter(|_| !sdt_kept);
             if let Some(sd) = sdt {
                 let pr = sdt_pr_of_field(sd, run.text.contains('☑'));
@@ -3056,12 +3068,11 @@ pub(super) fn hf_xml(hf: &typeset::HeadFoot, footer: bool, base: f32) -> String 
     hf_xml_media(hf, footer, base).0
 }
 
-/// A header or footer that the model holds without a part of the package (made from an odt, or
-/// added here) keeps its tables in `blocks`, and `paragraphs` has only the paragraphs at the top
-/// level. Such a part is written from its blocks. A part read from a docx is written from its
-/// paragraphs, as before (its blocks stand for the table that the part carries as it was read).
+/// `paragraphs` of a header or footer has only the paragraphs outside its tables. A part with a
+/// table, and one that the model holds without a part of the package (made from an odt, or added
+/// here), is written from its blocks; the others from their paragraphs
 pub(super) fn hf_from_blocks(hf: &typeset::HeadFoot) -> bool {
-    hf.part.is_none() && !hf.blocks.is_empty()
+    hf.has_table() || hf.part.is_none() && !hf.blocks.is_empty()
 }
 
 /// [`hf_xml`] and the pictures the part holds (an odt's), numbered `rIdJO1`... in the relationships
@@ -3441,9 +3452,17 @@ fn link_open(url: Option<&str>, attrs: Option<&typeset::LinkAttrs>) -> String {
     o
 }
 
+/// Whether the content control of a run is written as the file had it (around all its runs)
+fn sdt_is_kept(run: &typeset::Run) -> bool {
+    run.fmt.sdt_raw.as_ref().is_some_and(|r| run.fmt.sdt.as_deref() == r.snapshot.as_ref())
+}
+
 /// The runs of a paragraph cut at the given byte offsets of its text. A run
-/// that cannot be cut (a note mark, a field, a content control, ruby) stays
-/// whole, and an offset inside it is left for the next run
+/// that cannot be cut (a note mark, a field, ruby, a content control written for the run
+/// alone) stays whole, and an offset inside it is left for the next run. A control the file
+/// wrote is opened once around all its runs, so those are cut (the page number of a footer from
+/// the gallery stands in one, and its field is only part of the text once something is typed
+/// beside it)
 fn cut_runs(runs: &[typeset::Run], cuts: &[usize]) -> Vec<typeset::Run> {
     if cuts.is_empty() {
         return runs.to_vec();
@@ -3453,7 +3472,7 @@ fn cut_runs(runs: &[typeset::Run], cuts: &[usize]) -> Vec<typeset::Run> {
     for r in runs {
         let len = r.text.len();
         let whole = r.fmt.footnote.is_some() || r.fmt.field.is_some() || r.fmt.merge.is_some()
-            || r.fmt.ruby.is_some() || r.fmt.sdt.is_some() || r.fmt.sdt_raw.is_some();
+            || r.fmt.ruby.is_some() || r.fmt.sdt.is_some() && !sdt_is_kept(r);
         let mut at = 0usize;
         if !whole {
             for &c in cuts {
@@ -3706,7 +3725,13 @@ pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc
                     prev_break = Some(sb.continuous);
                 }
             }
-            Block::Table(t) => write_table(&mut w, t, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, &author, base),
+            Block::Table(t) => {
+                // The place of the table is counted as the settings of this file have it: a table
+                // from another file (or made here) may have been read under the other rule
+                let shift = if OLD_INDENT.with(|c| c.get()) { super::read::left_cell_margin(t) } else { 0.0 };
+                let moved = t.indent_shift_mm.is_none_or(|s| (s - shift).abs() > 0.01).then(|| typeset::Table { indent_shift_mm: Some(shift), ..t.clone() });
+                write_table(&mut w, moved.as_ref().unwrap_or(t), &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, &author, base)
+            }
         }
     }
     sdt_leave(&mut w, sdt_saved);
@@ -3732,10 +3757,7 @@ pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc
             p.as_deref().is_none_or(|n| n.starts_with("word/johdr") || n.starts_with("word/joftr"))
         };
         // A watermark lives in the header, so it needs the header reference
-        // (a header that cannot be edited, one with a table, gets none)
-        let need_hdr = super::write_hf::has_content(&doc.header)
-            || (doc.watermark.as_deref().is_some_and(|t| !t.is_empty())
-                && !(doc.header.paragraphs.is_empty() && doc.header.part.is_some()));
+        let need_hdr = super::write_hf::has_content(&doc.header) || doc.watermark.as_deref().is_some_and(|t| !t.is_empty());
         if need_hdr && own(&doc.header.part) && hf_ref(cur, "headerReference").is_none() {
             refs.push_str(r#"<w:headerReference w:type="default" r:id="rIdJOhdr"/>"#);
         }
@@ -4748,7 +4770,8 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     };
     let even_odd_now = super::write_hf::needs_even_odd(doc);
     // Whether the settings have to say something the model holds (note numbering, kinsoku, …)
-    let model_settings = super::write_settings::needed(doc);
+    let is_new = original.is_none();
+    let model_settings = is_new || super::write_settings::needed(doc);
     // The paragraphs and tables of the file that were not edited are written as they were read,
     // when the package is the one they were read from
     verbatim_end();
@@ -4763,6 +4786,19 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         let _ = r.seek(std::io::SeekFrom::Start(0));
         text
     });
+    // (a new file says that it is of Word 2013 or later, `NEW_SETTINGS`)
+    let old_indent = original.as_mut().is_some_and(|r| {
+        let _ = r.seek(std::io::SeekFrom::Start(0));
+        let text = zip::ZipArchive::new(&mut *r).ok().and_then(|mut z| {
+            let name = z.file_names().find(|n| n.starts_with("word/settings") && n.ends_with(".xml")).map(str::to_string)?;
+            let mut t = String::new();
+            z.by_name(&name).ok()?.read_to_string(&mut t).ok()?;
+            Some(t)
+        });
+        let _ = r.seek(std::io::SeekFrom::Start(0));
+        super::read::old_table_indent(text.as_deref().unwrap_or(""))
+    });
+    OLD_INDENT.with(|c| c.set(old_indent));
     if let Some(xml) = &orig_document {
         verbatim_begin(xml);
     }
@@ -4784,15 +4820,13 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     // 透かしはヘッダーの1段落目に VML として差し込む(Word の作法)
     let mut hdr_src = doc.header.clone();
     if let Some(text) = doc.watermark.as_deref().filter(|t| !t.is_empty()) {
-        if hdr_src.paragraphs.is_empty() && hdr_src.part.is_some() {
-            // 編集できないヘッダー(表入り)には差し込まない(壊すより見送る)
-        } else {
-            if hdr_src.paragraphs.is_empty() {
-                hdr_src.paragraphs.push(Paragraph::default());
-            }
-            if let Some(wrapped) = wrap_with_ns(&watermark_vml(text), &Default::default()) {
-                hdr_src.paragraphs[0].anchors.push(wrapped);
-            }
+        if let Some(wrapped) = wrap_with_ns(&watermark_vml(text), &Default::default()) {
+            hdr_src.edit_paras(None, None, |paras| {
+                if paras.is_empty() {
+                    paras.push(Paragraph::default());
+                }
+                paras[0].anchors.push(wrapped);
+            });
         }
     }
     // The pictures of the parts made here (an odt's): by the part's name
@@ -5492,20 +5526,13 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     if doc.page_color.is_some() || doc.hyphenate || doc.protection.is_some() || even_odd_now || model_settings
         || orig_settings.is_some()
     {
-        let mut st = orig_settings.unwrap_or_else(|| concat!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
-            "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"></w:settings>"
-        ).to_string());
+        let mut st = orig_settings.unwrap_or_else(|| if is_new { NEW_SETTINGS } else { NO_SETTINGS }.to_string());
         if doc.page_color.is_some() && !st.contains("displayBackgroundShape") {
-            if let Some(i) = st.rfind("</w:settings>") {
-                st.insert_str(i, "<w:displayBackgroundShape/>");
-            }
+            super::write_settings::put_setting(&mut st, "displayBackgroundShape", "<w:displayBackgroundShape/>");
         }
         if doc.hyphenate {
             if !st.contains("<w:autoHyphenation") {
-                if let Some(i) = st.rfind("</w:settings>") {
-                    st.insert_str(i, "<w:autoHyphenation/>");
-                }
+                super::write_settings::put_setting(&mut st, "autoHyphenation", "<w:autoHyphenation/>");
             }
         } else if let Some(i) = st.find("<w:autoHyphenation") {
             if let Some(j) = st[i..].find("/>") {
