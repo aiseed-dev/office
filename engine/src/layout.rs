@@ -1037,6 +1037,20 @@ pub(super) fn list_hang_mm(para: &Paragraph, em: f32) -> f32 {
     if para.list != ListKind::None && !jibun && !docx_item(para) { em * 2.0 } else { 0.0 }
 }
 
+/// The characters and the face of a list mark. The code of a symbol face (an odt keeps U+F0B7 with
+/// `Symbol`) is shown as the character it looks like, in the face of the text: a face that is not
+/// there drew an empty box
+pub(crate) fn mark_look<'a>(para: &Paragraph, mk: &'a str) -> (std::borrow::Cow<'a, str>, Option<String>) {
+    let of_text = || para.runs.first().and_then(|r| r.font.clone());
+    match &para.list_font {
+        Some(f) => {
+            let shown = crate::symbol_marks(mk, f);
+            if shown == mk { (mk.into(), Some(f.clone())) } else { (shown.into(), of_text()) }
+        }
+        None => (mk.into(), of_text()),
+    }
+}
+
 /// **The cells a list mark puts in front of the text.**
 ///
 /// The mark itself, and the tab that carries the text on to the left indent
@@ -1046,7 +1060,7 @@ pub(super) fn marker_cells(para: &Paragraph, m: &Metrics, marker: Option<&str>, 
     let Some(mk) = marker else { return 0 };
     let base = base * para_scale(para);
     let size = para.list_size_pt.or_else(|| para.runs.first().and_then(|r| r.size_pt)).unwrap_or(base);
-    let font = para.list_font.clone().or_else(|| para.runs.first().and_then(|r| r.font.clone()));
+    let (mk, font) = mark_look(para, mk);
     let w: f32 = mk.chars().map(|ch| m.advance_for(font.as_deref(), ch, size)).sum();
     let hang = (-first_line_mm(para, base)).max(if para.list_gap_pt > 0.0 { w + para.list_gap_pt * PT_TO_MM } else { 0.0 });
     // The tab after the mark: to the hanging indent, or to the next tab stop when the mark is wider
@@ -1225,7 +1239,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         if para.list_bold {
             fmt.bold = true;
         }
-        let font = para.list_font.clone().or_else(|| para.runs.first().and_then(|r| r.font.clone()));
+        let (mk, font) = mark_look(para, mk);
         for ch in mk.chars() {
             let w = m.advance_for(font.as_deref(), ch, size);
             // 印は本文の一部ではないので off は段落頭(0)のまま

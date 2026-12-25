@@ -413,7 +413,7 @@ impl W<'_> {
             );
             let (d, _) = ooxml::parse_document_with(&xml, &self.box_media);
             let items = super::block::items_of_blocks(&d.blocks);
-            text = self.items(items, "Standard");
+            text = tables_in_shape(self.items(items, "Standard"));
         }
         self.odf_element(a, note, &text, "")
     }
@@ -745,7 +745,7 @@ impl W<'_> {
             let was = std::mem::replace(&mut self.in_shape, !is_box && !self.doc.odf_source);
             let x = self.items(items, "Standard");
             self.in_shape = was;
-            x
+            if is_box { x } else { tables_in_shape(x) }
         });
         // A text box that is only a box with text is a frame with a text box; any other
         // shape is a custom shape (which holds its text itself)
@@ -1249,6 +1249,15 @@ impl Anchor {
             z,
         })
     }
+}
+
+/// The text of a shape with the elements of its tables as LibreOffice writes them there: ODF has
+/// no table in a shape, so they are in its own namespace (`loext:table`)
+fn tables_in_shape(text: String) -> String {
+    if !text.contains("<table:table ") {
+        return text;
+    }
+    text.replace("<table:", "<loext:").replace("</table:", "</loext:")
 }
 
 /// Stands before the preset of a dash in the graphic style that [`edits`] returns

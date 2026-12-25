@@ -3,7 +3,7 @@
 //! A paragraph names a `w:num` and a level (`w:numPr`), the `w:num` names a `w:abstractNum`, which
 //! has the levels. A `w:num` may replace levels of it (`w:lvlOverride`, 17.9.8).
 
-use super::read::{attr_str, symbol_marks, unesc, PRESET_KEY};
+use super::read::{attr_str, unesc, PRESET_KEY};
 use std::collections::BTreeMap;
 use typeset::{ListDef, ListLevelDef, ListNumFmt, Suff};
 
@@ -85,7 +85,7 @@ fn nums(xml: &str) -> Vec<Num<'_>> {
 /// character it looks like: the text is set in the face of the document
 fn text_of(lvl: &str) -> String {
     let face = lvl.find("<w:rFonts ").and_then(|k| value(&lvl[k..], "w:rFonts", "w:ascii")).unwrap_or_default();
-    symbol_marks(&value(lvl, "w:lvlText", "w:val").unwrap_or_default(), &face)
+    typeset::symbol_marks(&value(lvl, "w:lvlText", "w:val").unwrap_or_default(), &face)
 }
 
 /// Without `w:numFmt` the numbers are decimal (17.9.17)

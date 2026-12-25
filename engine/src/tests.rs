@@ -569,6 +569,26 @@ mod list_tests {
         assert!(text(&s, 2).starts_with("3."), "{:?}", text(&s, 2));
     }
 
+    /// A bullet of a symbol face that is kept as the file has it (an odt) is shown as the character
+    /// it looks like, in the face of the text
+    #[test]
+    fn a_bullet_of_a_symbol_face_is_shown_as_a_character_of_the_text() {
+        let marks = |code: char, face: &str| {
+            let mut p = Document::plain("text").paragraphs().next().unwrap().clone();
+            p.list = ListKind::Bullet;
+            p.list_text = Some(code.to_string());
+            p.list_font = Some(face.into());
+            p.runs[0].font = Some("Body Face".into());
+            let (mk, font) = crate::layout::mark_look(&p, p.list_text.as_deref().unwrap());
+            (mk.to_string(), font)
+        };
+        let body = Some("Body Face".to_string());
+        assert_eq!(marks('\u{f0b7}', "Symbol"), ("•".into(), body.clone()));
+        assert_eq!(marks('\u{f0fc}', "Wingdings"), ("✓".into(), body));
+        // A character of its own keeps the face the level names
+        assert_eq!(marks('※', "Mark Face"), ("※".into(), Some("Mark Face".into())));
+    }
+
     #[test]
     fn marker_and_number_shape_change_with_the_level() {
         let mut p = Paragraph { list: ListKind::Bullet, ..Default::default() };

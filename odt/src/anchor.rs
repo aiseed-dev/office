@@ -704,7 +704,7 @@ pub fn note_node(name: &str, n: &Node, own_style: &Props, parent: Option<String>
     let mut kids = vec![Kid::Node(Node { name: "gp".into(), attrs: own_style.iter().map(|(k, v)| (k.clone(), v.clone())).collect(), kids: Vec::new() })];
     for c in n.nodes() {
         // A group keeps its title and description (the shapes in it are notes of their own)
-        let kept = if name == "grp" { matches!(c.name.as_str(), "svg:title" | "svg:desc") } else { !matches!(c.name.as_str(), "text:p" | "text:h" | "text:list" | "draw:text-box" | "draw:image") };
+        let kept = if name == "grp" { matches!(c.name.as_str(), "svg:title" | "svg:desc") } else { !matches!(c.name.as_str(), "text:p" | "text:h" | "text:list" | "draw:text-box" | "draw:image" | "loext:table") };
         if kept {
             kids.push(Kid::Node(c.clone()));
         }

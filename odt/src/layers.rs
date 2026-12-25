@@ -46,6 +46,38 @@ impl Conv {
         }
     }
 
+    /// The paragraph properties of a style with all it stands on. An indent in characters is
+    /// worked out at the size the style gives its text (that of its own East Asian text for `ic`,
+    /// also when the indent comes from a style above with another size; MEASURED on LibreOffice
+    /// 26.8.3.1, 2026-12-26), and is kept as it was under its own name (`loext:`)
+    pub(crate) fn para_pp(&self, name: &str) -> Props {
+        self.lengths_of(self.st.props("paragraph", name, "para"), name)
+    }
+
+    fn lengths_of(&self, mut pp: Props, name: &str) -> Props {
+        for (own, fo) in CHAR_INDENTS {
+            let Some((v, (n, asian))) = pp.get(fo).and_then(|v| Some((v.clone(), in_characters(v)?))) else { continue };
+            let size = self.style_run(name, None, asian).size_pt.unwrap_or(self.doc.base_pt());
+            pp.insert(fo.to_string(), format!("{:.3}pt", n * size));
+            pp.insert(own.to_string(), v);
+        }
+        pp
+    }
+
+    /// What a paragraph style states itself. An indent in characters that it gets from a style with
+    /// text of another size is another length here, so the style states it too
+    fn own_para_pp(&self, name: &str) -> Props {
+        let mut own = self.st.own_props("paragraph", name, "para");
+        let all = self.para_pp(name);
+        let above = self.st.style("paragraph", name).and_then(|s| s.parent.as_deref()).map(|p| self.para_pp(p)).unwrap_or_default();
+        for (chars, fo) in CHAR_INDENTS {
+            if all.contains_key(chars) && !own.contains_key(fo) && above.get(fo) != all.get(fo) {
+                own.insert(fo.to_string(), all[chars].clone());
+            }
+        }
+        self.lengths_of(own, name)
+    }
+
     /// The paragraph look a set of paragraph properties states, for the styles
     pub(crate) fn para_look_of(&self, pp: &Props) -> StyleParaLook {
         let mut l = StyleParaLook {
@@ -96,7 +128,7 @@ impl Conv {
     /// What a named style states, in the terms of the model
     pub(crate) fn style_looks(&self, family: &str, name: &str) -> (StyleLook, StyleParaLook) {
         let look = self.style_look_of(&self.st.own_props(family, name, "text"));
-        let mut para = if family == "paragraph" { self.para_look_of(&self.st.own_props(family, name, "para")) } else { StyleParaLook::default() };
+        let mut para = if family == "paragraph" { self.para_look_of(&self.own_para_pp(name)) } else { StyleParaLook::default() };
         if family == "paragraph" {
             para.tab_stops = self.style_tabs(name);
             para.tabs_stated = self.st.style(family, name).is_some_and(|s| s.tabs.is_some());
@@ -109,7 +141,7 @@ impl Conv {
     /// the file counts them from the indent
     pub(crate) fn style_tabs(&self, name: &str) -> Vec<TabStop> {
         let Some(t) = self.st.tabs("paragraph", name) else { return Vec::new() };
-        let left = if self.tabs_relative { self.st.props("paragraph", name, "para").get("fo:margin-left").and_then(|v| len_twips(v)).unwrap_or(0) } else { 0 };
+        let left = if self.tabs_relative { self.para_pp(name).get("fo:margin-left").and_then(|v| len_twips(v)).unwrap_or(0) } else { 0 };
         let mut v = tab_stops_of(t);
         for s in &mut v {
             s.twips += left;
@@ -155,8 +187,8 @@ impl Conv {
     /// indents, which the paragraph keeps. `line_fixed`: the height of the line was set for a
     /// shape in it
     pub(crate) fn unlayer_para(&self, p: &mut Paragraph, sname: &str, named: &str, in_list: bool, line_fixed: bool) {
-        let eff = self.st.props("paragraph", sname, "para");
-        let base = self.st.props("paragraph", named, "para");
+        let eff = self.para_pp(sname);
+        let base = self.para_pp(named);
         // (A length that is the same in other units, as 0.5cm and 14.17pt, is the same)
         let own = |k: &str| match (eff.get(k), base.get(k)) {
             (Some(a), Some(b)) if a != b => match (len_pt(a), len_pt(b)) {

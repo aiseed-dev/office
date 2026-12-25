@@ -3254,3 +3254,116 @@ fn the_arrow_heads_of_a_line_come_back_from_an_odt() {
         assert!(p.anchors[0].contains(ends), "{}", p.anchors[0]);
     }
 }
+
+// ---- indents in characters (`loext:margin-left="4ic"`) -----------------------------------------
+
+/// Paragraphs on "Standard" (East Asian text of 10pt) and on a style that states its indents in
+/// characters for text of 14pt. The lengths are those of LibreOffice 26.8.3.1's PDF
+fn in_chars() -> Document {
+    let styles = r##"<office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-size="8pt" style:font-size-asian="8pt"/></style:default-style><style:style style:name="Standard" style:family="paragraph"><style:text-properties fo:font-size="12pt" style:font-size-asian="10pt"/></style:style><style:style style:name="Ind" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties loext:margin-left="4ic" loext:text-indent="-2ic" loext:margin-right="3ic"/><style:text-properties style:font-size-asian="14pt"/></style:style><style:style style:name="Ind20" style:family="paragraph" style:parent-style-name="Ind"><style:text-properties style:font-size-asian="20pt"/></style:style></office:styles>"##;
+    let one = |name: &str, parent: &str, para: &str, text: &str| {
+        format!(r#"<style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}"><style:paragraph-properties {para}/><style:text-properties {text}/></style:style>"#)
+    };
+    let auto = [
+        one("A", "Standard", r#"loext:margin-left="1.67ic" loext:text-indent="-1ic""#, ""),
+        one("B", "Standard", r#"loext:margin-left="4ic""#, r#"style:font-size-asian="16pt""#),
+        one("C", "Standard", r#"loext:margin-left="2ic" fo:margin-left="1cm""#, ""),
+        one("D", "Standard", r#"fo:margin-left="1cm" loext:margin-left="2ic""#, ""),
+        one("E", "Ind", r#"fo:margin-left="0cm""#, ""),
+        one("F", "Ind", "", r#"style:font-size-asian="20pt""#),
+        one("G", "Standard", r#"loext:margin-left="2em""#, ""),
+    ]
+    .concat();
+    let names = ["A", "B", "C", "D", "E", "F", "G", "Ind", "Ind20"];
+    from_parts(&names.map(|n| format!(r#"<text:p text:style-name="{n}">x</text:p>"#)).concat(), &auto, styles, "")
+}
+
+/// Left, first line and right of each paragraph as the page has them, in points
+fn indents(d: &Document) -> Vec<(f32, f32, f32)> {
+    let c = typeset::theme::compose(d, &typeset::theme::default_theme());
+    paras_of(&c).iter().map(|p| [p.left_twips, p.first_line_twips, p.right_twips].map(|v| v as f32 / 20.0)).map(|[a, b, c]| (a, b, c)).collect()
+}
+
+#[test]
+fn an_indent_in_characters_is_as_wide_as_the_east_asian_text_of_the_paragraph() {
+    let want = [
+        (16.7, -10.0, 0.0),
+        (64.0, 0.0, 0.0),
+        // (the one that is written last counts)
+        (28.35, 0.0, 0.0),
+        (20.0, 0.0, 0.0),
+        (0.0, -28.0, 42.0),
+        (80.0, -40.0, 60.0),
+        (24.0, 0.0, 0.0),
+        (56.0, -28.0, 42.0),
+        (80.0, -40.0, 60.0),
+    ];
+    let d = in_chars();
+    let check = |d: &Document| {
+        for (k, (a, b)) in indents(d).iter().zip(want).enumerate() {
+            assert!((a.0 - b.0).abs() < 0.06 && (a.1 - b.1).abs() < 0.06 && (a.2 - b.2).abs() < 0.06, "paragraph {k}: {a:?}, not {b:?}");
+        }
+    };
+    check(&d);
+    let (b, bytes) = again(&d);
+    check(&b);
+    // A docx gets the lengths
+    let mut buf = std::io::Cursor::new(Vec::new());
+    ooxml::write(&d, &mut buf).expect("docx");
+    let x = part(buf.get_ref(), "word/document.xml");
+    assert!(x.contains(r#"w:left="334""#) && !x.contains("Chars="), "{x}");
+    // They are written in characters again, and an indent that was edited in a length
+    let c = part(&bytes, "content.xml");
+    assert!(c.contains(r#"loext:margin-left="1.67ic""#) && c.contains(r#"loext:text-indent="-1ic""#), "{c}");
+    let mut e = d.clone();
+    let typeset::Block::Para(p) = &mut e.blocks[0] else { panic!("no paragraph") };
+    p.left_twips = 1000;
+    let c = part(&again(&e).1, "content.xml");
+    assert!(c.contains(r#"fo:margin-left="50pt""#) && !c.contains("1.67ic"), "{c}");
+}
+
+#[test]
+fn an_indent_of_a_style_in_characters_is_replaced_when_the_style_is_edited() {
+    let mut d = in_chars();
+    d.styles.iter_mut().find(|s| s.id == "Ind").expect("Ind").para.left_twips = Some(400);
+    let (b, bytes) = again(&d);
+    let st = part(&bytes, "styles.xml");
+    let i = st.find(r#"style:name="Ind""#).expect("Ind");
+    let def = &st[i..i + st[i..].find("</style:style>").unwrap()];
+    assert!(def.contains(r#"fo:margin-left="20pt""#) && !def.contains("loext:margin-left") && def.contains(r#"loext:text-indent="-2ic""#), "{def}");
+    assert!((indents(&b)[7].0 - 20.0).abs() < 0.06);
+}
+
+#[test]
+fn a_shape_takes_no_border_from_the_frame_style_above_its_own() {
+    let shape = |stroke: &str| {
+        from_parts(
+            r#"<text:p><draw:custom-shape text:anchor-type="char" draw:style-name="s" svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="1cm"><text:p>a</text:p><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape></text:p>"#,
+            &format!(r##"<style:style style:name="s" style:family="graphic" style:parent-style-name="Frame"><style:graphic-properties draw:stroke="{stroke}" svg:stroke-color="#ff0000"/></style:style>"##),
+            r##"<office:styles><style:style style:name="Frame" style:family="graphic"><style:graphic-properties fo:border="0.06pt solid #000000"/></style:style></office:styles>"##,
+            "",
+        )
+    };
+    let line = |d: &Document| ooxml::foreign_shape(&paras_of(d)[0].anchors[0]).expect("shape").look.line;
+    assert_eq!(line(&shape("none")), None);
+    assert!(line(&shape("solid")).is_some_and(|c| c.to_ascii_lowercase().contains("ff0000")));
+}
+
+#[test]
+fn a_table_in_a_shape_is_read_and_written_back_there() {
+    let d = from_parts(
+        r#"<text:p><draw:custom-shape text:anchor-type="char" svg:x="1cm" svg:y="1cm" svg:width="6cm" svg:height="3cm"><loext:table table:name="T"><loext:table-column/><loext:table-row><loext:table-cell office:value-type="string"><text:p>in a cell</text:p></loext:table-cell></loext:table-row></loext:table><text:p>below</text:p><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape></text:p>"#,
+        "",
+        "",
+        "",
+    );
+    let check = |d: &Document| {
+        let b = d.text_boxes.values().next().expect("no text");
+        assert!(matches!(&b[0], typeset::Block::Table(t) if typeset::paras_text(&t.rows[0][0].paragraphs) == "in a cell"));
+    };
+    check(&d);
+    let (b, bytes) = again(&d);
+    check(&b);
+    let c = part(&bytes, "content.xml");
+    assert_eq!((c.matches("<loext:table ").count(), c.matches("in a cell").count(), c.contains("<table:table")), (1, 1, false), "{c}");
+}

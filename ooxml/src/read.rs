@@ -7504,57 +7504,6 @@ pub fn font_ref_colour(xml: &str, palette: &[String]) -> Option<String> {
 }
 
 /// 段落の控え1つを [`ForeignShape`] に。うちの図形と、図形でない物は `None`
-/// **The bullets of a symbol face as the characters they look like.** A bullet is a private-use code
-/// (U+F000 and the code of the face) with its face, and the mark is set in the face of the text.
-///
-/// The characters are ones that Japanese faces have. A code that is not in the table is a
-/// character of the face when that has the letters of Latin (Courier New); the pictures of the
-/// other symbol faces become a round dot, not the letter of the same code
-pub(super) fn symbol_marks(text: &str, face: &str) -> String {
-    let own = |c: char| ('\u{f000}'..='\u{f0ff}').contains(&c);
-    if !text.chars().any(own) {
-        return text.to_string();
-    }
-    let face = face.to_ascii_lowercase();
-    let pictures = face.contains("dings") || face == "monotype sorts";
-    text.chars()
-        .map(|c| {
-            if !own(c) {
-                return c;
-            }
-            let code = (c as u32 - 0xf000) as u8;
-            match (face.as_str(), code) {
-                ("symbol", 0xb7) => '•',
-                ("symbol", 0xa7) => '▪',
-                ("symbol", 0xa8) => '♦',
-                ("symbol", 0xae) => '→',
-                ("symbol", 0xde) => '⇒',
-                ("wingdings", 0x46) => '☞',
-                ("wingdings", 0x6c) => '●',
-                ("wingdings", 0x6d | 0xa1) => '○',
-                ("wingdings", 0x6e) => '■',
-                ("wingdings", 0x6f..=0x72 | 0xa8) => '□',
-                ("wingdings", 0x73..=0x75 | 0x77) => '◆',
-                ("wingdings", 0x76) => '❖',
-                ("wingdings", 0x78 | 0xfd) => '☒',
-                ("wingdings", 0x81..=0x8a) => char::from_u32(0x2460 + (code - 0x81) as u32).unwrap_or('•'),
-                ("wingdings", 0x8c..=0x95) => char::from_u32(0x2776 + (code - 0x8c) as u32).unwrap_or('•'),
-                ("wingdings", 0xa7) => '▪',
-                ("wingdings", 0xab) => '★',
-                // (an arrow head in the face; the faces of Japanese have no U+27A2)
-                ("wingdings", 0xd8) => '▶',
-                ("wingdings", 0xe0 | 0xe8) => '→',
-                ("wingdings", 0xf0) => '⇒',
-                ("wingdings", 0xfb) => '×',
-                ("wingdings", 0xfc) => '✓',
-                ("wingdings", 0xfe) => '☑',
-                _ if code.is_ascii_graphic() && !pictures => code as char,
-                _ => '•',
-            }
-        })
-        .collect()
-}
-
 /// The numbering part with the levels of every definition that only names a numbering style
 /// (`w:numStyleLink`, ECMA-376 17.9.21) put into it: they stand in the definition that says it is
 /// the one of that style (`w:styleLink`, 17.9.27)

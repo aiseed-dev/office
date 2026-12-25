@@ -4489,6 +4489,10 @@ fn without_odt_style_names(doc: &Document) -> Document {
         if p.style_id.as_ref().is_some_and(|i| odt.contains(i)) && p.contextual_spacing != Some(true) {
             p.style_id = None;
         }
+        // The indents in characters: a character of an odt is as wide as the East Asian text of
+        // the paragraph, and ECMA-376 17.3.1.12 does not say how wide one is. `w:left` says the
+        // length, and Word would take the characters over it
+        p.ind_chars = None;
         for r in &mut p.runs {
             if r.fmt.style_id.as_ref().is_some_and(|i| odt.contains(i)) {
                 r.fmt.style_id = None;

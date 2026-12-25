@@ -20,6 +20,17 @@ pub type Props = BTreeMap<String, String>;
 /// `#child:` and the element name, whose value is the element as XML
 pub const CHILD_PREFIX: &str = "#child:";
 
+/// The indents of a paragraph as LibreOffice writes them in characters, and in a length
+pub const CHAR_INDENTS: [(&str, &str); 3] =
+    [("loext:margin-left", "fo:margin-left"), ("loext:margin-right", "fo:margin-right"), ("loext:text-indent", "fo:text-indent")];
+
+/// A length in characters: how many, and whether they are East Asian (`ic`) or Western (`em`)
+pub fn in_characters(v: &str) -> Option<(f32, bool)> {
+    let v = v.trim();
+    let (n, asian) = v.strip_suffix("ic").map(|n| (n, true)).or_else(|| v.strip_suffix("em").map(|n| (n, false)))?;
+    n.parse().ok().map(|n| (n, asian))
+}
+
 /// The property groups an element name opens
 fn group_of(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -493,6 +504,13 @@ fn read_style(n: &Node) -> Style {
             let e = s.groups.entry(g).or_default();
             for (k, v) in &c.attrs {
                 e.insert(k.clone(), v.clone());
+                // An indent in characters (`loext:margin-left="4ic"`, LibreOffice 26.2) is the same
+                // item as the one in a length: the one that is written last counts (MEASURED on
+                // LibreOffice 26.8.3.1, 2026-12-26)
+                if let Some((_, fo)) = CHAR_INDENTS.iter().find(|(x, _)| x == k).filter(|_| g == "para" && in_characters(v).is_some()) {
+                    e.remove(k);
+                    e.insert((*fo).to_string(), v.clone());
+                }
             }
             if g == "graphic" {
                 for k in c.nodes().filter(|k| k.name.starts_with("loext:") && k.name.ends_with("-complex-color")) {

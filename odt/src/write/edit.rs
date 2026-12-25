@@ -148,7 +148,9 @@ fn para_edit(n: &mut Node, was: &StyleParaLook, now: &StyleParaLook) {
         (was.first_line_twips, now.first_line_twips, "fo:text-indent"),
     ] {
         if a != b {
-            drop_keys(n, &[key]);
+            // (an indent in characters is the same item)
+            let in_chars = crate::styles::CHAR_INDENTS.iter().find(|(_, fo)| *fo == key).map_or(key, |c| c.0);
+            drop_keys(n, &[key, in_chars]);
             if let Some(v) = b {
                 put(n, key, twips(v));
             }

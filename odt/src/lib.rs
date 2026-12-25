@@ -38,7 +38,7 @@ use typeset::{
     Align, Block, CharFormat, Cellbox, Document, Footnote, FootnoteRef, HeadFoot, InlineImage, ListKind, ListNumFmt, OutlineLevel, PageSetup, Paragraph,
     ParaStyle, Run, TabKind, TabStop, Table, VMerge, PAGES_MARK, PAGE_MARK,
 };
-use styles::{len_mm, len_pt, len_twips, ListLevel, Props, Styles};
+use styles::{in_characters, len_mm, len_pt, len_twips, ListLevel, Props, Styles, CHAR_INDENTS};
 use xml::{Kid, Node};
 
 #[derive(Debug, Default)]
@@ -788,7 +788,7 @@ impl Conv {
     /// list item
     fn para(&mut self, n: &Node, ctx: &Ctx, list: Option<bool>) -> Vec<Block> {
         let sname = self.style_name(n);
-        let pp = self.st.props("paragraph", &sname, "para");
+        let pp = self.para_pp(&sname);
         // The named style the paragraph stands on, when the file defines it: the paragraph then
         // keeps only what it says over that style (`layers.rs`)
         let layer_named = self.layer_style(&sname);
@@ -1001,7 +1001,7 @@ impl Conv {
     /// of its style
     fn shell(&mut self, n: &Node) -> (Paragraph, Props) {
         let sname = self.style_name(n);
-        let pp = self.st.props("paragraph", &sname, "para");
+        let pp = self.para_pp(&sname);
         let tp = self.st.props("paragraph", &sname, "text");
         let mut p = Paragraph::default();
         // Heading
@@ -1035,6 +1035,19 @@ impl Conv {
             p.first_line_twips = v;
         }
         p.ind_itta = pp.contains_key("fo:margin-left") || pp.contains_key("fo:text-indent");
+        // The indents in characters, for a save (100 = one character)
+        let chars = |k: &str| pp.get(k).and_then(|v| in_characters(v)).filter(|c| c.1).map(|c| (c.0 * 100.0).round() as i32);
+        let (left, right, first) = (chars("loext:margin-left"), chars("loext:margin-right"), chars("loext:text-indent"));
+        if left.or(right).or(first).is_some() {
+            p.ind_chars = Some(Box::new(typeset::IndChars {
+                left,
+                right,
+                first_line: first.filter(|v| *v >= 0),
+                hanging: first.filter(|v| *v < 0).map(|v| -v),
+                at: [p.left_twips, p.right_twips, p.first_line_twips],
+                ..Default::default()
+            }));
+        }
         if let Some(v) = pp.get("fo:margin-top").and_then(|v| len_pt(v)) {
             p.space_before_pt = v;
             p.before_itta = true;
@@ -1923,7 +1936,8 @@ impl Conv {
                 });
             }
         }
-        if look.line.is_none() {
+        // (A shape has no border: the one its style gets from the style "Frame" above it is not drawn)
+        if frame && look.line.is_none() {
             if let Some(v) = g.get("fo:border") {
                 let (on, w, rgb) = border_of(v);
                 if on {
@@ -2027,6 +2041,18 @@ impl Conv {
                     self.blocks(&one, &ctx, out);
                 }
                 "draw:text-box" => self.blocks(c, &ctx, out),
+                // A table in a shape: the elements have LibreOffice's own prefix there
+                "loext:table" => {
+                    fn as_table(n: &mut Node) {
+                        if let Some(own) = n.name.strip_prefix("loext:").filter(|o| o.starts_with("table") || *o == "covered-table-cell") {
+                            n.name = format!("table:{own}");
+                        }
+                        n.kids.iter_mut().for_each(|k| if let Kid::Node(c) = k { as_table(c) });
+                    }
+                    let mut t = c.clone();
+                    as_table(&mut t);
+                    self.blocks(&Node { name: n.name.clone(), attrs: Vec::new(), kids: vec![Kid::Node(t)] }, &ctx, out);
+                }
                 _ => {}
             }
         }
@@ -2901,7 +2927,7 @@ impl Conv {
 
     /// The paragraph a named paragraph style makes: what the style says, in the model's terms
     pub(crate) fn style_para(&mut self, name: &str) -> Paragraph {
-        let pp = self.st.props("paragraph", name, "para");
+        let pp = self.para_pp(name);
         let mut p = Paragraph::default();
         self.para_props(&mut p, &pp, name);
         if pp.get("style:contextual-spacing").map(String::as_str) == Some("true") {
@@ -3029,7 +3055,7 @@ impl Conv {
         n.attrs.retain(|(k, _)| k != "style:master-page-name");
         // The model counts a tab stop from the margin, and the writer says so in `settings.xml`
         let left = if family == "paragraph" && self.tabs_relative {
-            self.st.props("paragraph", name, "para").get("fo:margin-left").and_then(|v| len_twips(v)).unwrap_or(0)
+            self.para_pp(name).get("fo:margin-left").and_then(|v| len_twips(v)).unwrap_or(0)
         } else {
             0
         };

@@ -513,6 +513,21 @@ impl W<'_> {
                 a.push((k, v));
             }
         }
+        // An indent the file gave in characters is written so while it is what it was, and while a
+        // character is as wide there: the size that the paragraph's own style gave its text is
+        // written on the runs, so the named style has the word
+        let first = |c: &typeset::IndChars| c.first_line.or(c.hanging.map(|v| -v));
+        if let Some(c) = p.ind_chars.as_deref().filter(|c| self.doc.odf_source && c.at == [p.left_twips, p.right_twips, p.first_line_twips]) {
+            let look = self.doc.style_chain(p.style_id.as_deref().unwrap_or("Standard")).map(|c| c.0).unwrap_or_default();
+            let below = &self.doc.odf_default.0;
+            let size = look.size_asian_pt.or(look.size_pt).or(below.size_asian_pt).or(below.size_pt).unwrap_or(self.doc.base_pt());
+            for (((own, fo), v), now) in crate::styles::CHAR_INDENTS.into_iter().zip([c.left, c.right, first(c)]).zip(c.at) {
+                let Some(v) = v.map(|v| v as f32 / 100.0).filter(|v| (v * size * 20.0 - now as f32).abs() < 1.0) else { continue };
+                if let Some(at) = a.iter_mut().find(|(k, _)| k == fo) {
+                    *at = (own.to_string(), format!("{v}ic"));
+                }
+            }
+        }
         let inner = format!("{tabs}{drop}");
         if a.is_empty() && inner.is_empty() {
             return String::new();
