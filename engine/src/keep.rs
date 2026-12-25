@@ -24,6 +24,10 @@ pub struct Seg {
     pub defs: String,
     /// The units of a table or a list ([`crate::keep_fine`])
     pub fine: Option<crate::keep_fine::Fine>,
+    /// The text after it that made no block (an anchor at the end of the file, a comment), and
+    /// the reference definitions in that text. It stays when the block is changed
+    pub after: String,
+    pub after_defs: String,
 }
 
 /// What a document read from a text file keeps
@@ -181,14 +185,14 @@ impl SourceKeep {
                 // Text that made no block goes with the block before it
                 match segs.last_mut() {
                     Some(s) => {
-                        s.text.push_str(&text);
-                        s.defs.push_str(&defs);
+                        s.after.push_str(&text);
+                        s.after_defs.push_str(&defs);
                     }
                     None => head.push_str(&text),
                 }
                 continue;
             }
-            segs.push(Seg { first, count, text, defs, fine: None });
+            segs.push(Seg { first, count, text, defs, fine: None, after: String::new(), after_defs: String::new() });
             first += count;
         }
         SourceKeep { head, head_hash, lead, segs, hashes, crlf, from: Some(from), dialect: None }
@@ -512,6 +516,43 @@ impl SourceKeep {
         region
     }
 
+    /// The generator's text for the segment `k`, with as many blank lines after it as there were
+    fn as_written(&self, k: usize, g: String) -> String {
+        let blanks = |t: &str| t.lines().rev().take_while(|l| l.trim_matches([' ', '\t', '\r']).is_empty()).count();
+        let more = blanks(&self.segs[k].text).saturating_sub(blanks(&g));
+        let g = g + &"\n".repeat(more);
+        if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }
+    }
+
+    /// The text of changed blocks with the lines in front of them (anchors, a style name, a page
+    /// break and the blank lines between them) as they were read, when that says the same
+    fn with_old_lead(&self, k: usize, text: String, new: &[Block], verify: &mut dyn FnMut(&str, &str, &[Block]) -> bool) -> String {
+        if self.dialect != Some(crate::keep_fine::Dialect::Adoc) {
+            return text;
+        }
+        let lead = |t: &str| -> usize {
+            t.split_inclusive('\n')
+                .take_while(|l| {
+                    let l = l.trim_end();
+                    l.is_empty() || l == "<<<" || (l.starts_with("[[") && l.ends_with("]]")) || (l.starts_with("[.") && l.ends_with(']'))
+                })
+                .map(str::len)
+                .sum()
+        };
+        let old = &self.segs[k].text;
+        let (a, b) = (lead(old), lead(&text));
+        if old[..a] == text[..b] || b == text.len() || a == old.len() {
+            return text;
+        }
+        let mixed = format!("{}{}", &old[..a], &text[b..]);
+        let flat = |t: &str| format!("{}\n", t.replace("\r\n", "\n").trim_end_matches('\n'));
+        if verify(&flat(&mixed), &flat(&text), new) {
+            mixed
+        } else {
+            text
+        }
+    }
+
     /// Puts the pieces together. `gen` writes the blocks `from..to` and returns their text
     /// (ending in a line end). `blank` is the blank line that separates two blocks.
     pub fn compose(
@@ -526,6 +567,7 @@ impl SourceKeep {
         let mut out = String::from(head);
         let mut prev_kept: Option<usize> = None;
         let mut used = vec![false; self.segs.len()];
+        let mut followed = vec![false; self.segs.len()];
         for (pi, part) in parts.iter().enumerate() {
             let (text, kept) = match part {
                 Part::Kept(k) => {
@@ -554,13 +596,7 @@ impl SourceKeep {
                         Some(t) => (t, None),
                         None => match self.merge_lines(*k, &blocks[*j..*j + 1], &g, verify) {
                             Some(mixed) => (mixed, Some(*k)),
-                            None => {
-                                // The blank lines after it stay as many as they were
-                                let blanks = |t: &str| t.lines().rev().take_while(|l| l.trim_matches([' ', '\t', '\r']).is_empty()).count();
-                                let more = blanks(&self.segs[*k].text).saturating_sub(blanks(&g));
-                                let g = g + &"\n".repeat(more);
-                                (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None)
-                            }
+                            None => (self.as_written(*k, g), None),
                         },
                     }
                 }
@@ -568,16 +604,26 @@ impl SourceKeep {
                     let g = gen(*f, *t);
                     match self.merge_fine(*k, &blocks[*f..*t], &g, verify).or_else(|| self.merge_lines(*k, &blocks[*f..*t], &g, verify)) {
                         Some(mixed) => (mixed, Some(*k)),
-                        None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
+                        None => (self.as_written(*k, g), None),
                     }
                 }
                 Part::Lines(k, f, t) => {
                     let g = gen(*f, *t);
                     match self.merge_lines(*k, &blocks[*f..*t], &g, verify) {
                         Some(mixed) => (mixed, Some(*k)),
-                        None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
+                        None => (self.as_written(*k, g), None),
                     }
                 }
+            };
+            // The segment that this text stands for
+            let seg = match part {
+                Part::Kept(k) | Part::Fine(k, ..) | Part::Reflow(k, _) | Part::Lines(k, ..) => Some(*k),
+                Part::Gen(..) => None,
+            };
+            let text = match (part, seg) {
+                (Part::Reflow(_, f), Some(k)) => self.with_old_lead(k, text, &blocks[*f..*f + 1], verify),
+                (Part::Fine(_, f, t) | Part::Lines(_, f, t), Some(k)) => self.with_old_lead(k, text, &blocks[*f..*t], verify),
+                _ => text,
             };
             if text.is_empty() {
                 continue;
@@ -594,10 +640,17 @@ impl SourceKeep {
                 }
             }
             out.push_str(&text);
+            if let Some(k) = seg.filter(|&k| !self.segs[k].after.is_empty()) {
+                if kept.is_none() && !out.ends_with("\n\n") && !out.ends_with("\r\n\r\n") {
+                    out.push_str(eol);
+                }
+                out.push_str(&self.segs[k].after);
+                followed[k] = true;
+            }
             prev_kept = kept;
         }
         // Reference definitions of segments that were not used
-        let defs: String = self.segs.iter().enumerate().filter(|(k, s)| !used[*k] && !s.defs.is_empty()).map(|(_, s)| s.defs.as_str()).collect();
+        let defs: String = self.segs.iter().enumerate().flat_map(|(k, s)| [if used[k] { "" } else { s.defs.as_str() }, if followed[k] { "" } else { s.after_defs.as_str() }]).collect();
         if !defs.is_empty() {
             if !out.ends_with('\n') && !out.is_empty() {
                 out.push_str(eol);

@@ -956,7 +956,7 @@ impl Walker<'_> {
     }
 
     /// `名前:対象[属性]` の形のマクロと、リンクと、`<<参照>>`
-    fn macro_at(&mut self, t: &[char], i: usize, st: &State) -> Result<Option<(usize, Vec<Run>)>, String> {
+    fn macro_at(&mut self, t: &[char], i: usize, st: &mut State) -> Result<Option<(usize, Vec<Run>)>, String> {
         let m = self.m;
         let base = st.fmt();
         let run = |text: String, fmt: CharFormat| Run { text, size_pt: None, font: None, fmt };
@@ -1043,6 +1043,24 @@ impl Walker<'_> {
             }
             run(text, fmt)
         };
+        // Marks in the text of a link are read as in any text (Asciidoctor puts the quotes in
+        // before the links): the link is one run for each format. With `=` the text is a list
+        // of attributes, and is taken as it is
+        let marked_link = |w: &mut Self, st: &mut State, url: &str, text: &[char]| -> Result<Option<Vec<Run>>, String> {
+            let marks = text.iter().any(|&c| kind_of(c, OPEN0).is_some_and(|k| !matches!(k, Kind::DQuote | Kind::SQuote)) || pass_idx(c).is_some_and(|k| w.m.passes[k].mono));
+            if !marks || text.contains(&'=') || text.iter().any(|&c| attr_idx(c).is_some()) {
+                return Ok(None);
+            }
+            let mut runs = w.walk(text, st)?;
+            if runs.iter().any(|r| r.fmt.link.is_some() || r.fmt.field.is_some() || r.fmt.sdt.is_some() || r.fmt.footnote.is_some() || r.fmt.ruby.is_some()) {
+                return Ok(None);
+            }
+            for r in &mut runs {
+                r.text = r.text.replace("\\]", "]");
+                r.fmt.link = Some(url.to_string());
+            }
+            Ok(Some(runs))
+        };
         // 形1: `link:対象[字]`。対象は空でもよい。`link::` は違います
         if starts_with(t, i, "link:") && !starts_with(t, i, "link::") {
             let c0 = i + 5;
@@ -1054,6 +1072,9 @@ impl Walker<'_> {
             if target_ok && t.get(k) == Some(&'[') {
                 if let Some(j) = close_bracket(k + 1) {
                     let url = plain(&t[c0..k], m);
+                    if let Some(runs) = marked_link(self, st, &url, &t[k + 1..j])? {
+                        return Ok(Some((j + 1, runs)));
+                    }
                     return Ok(Some((j + 1, vec![link_run(url, &remark(&t[k + 1..j], m), &base)])));
                 }
             }
@@ -1082,6 +1103,9 @@ impl Walker<'_> {
                 if t.get(k) == Some(&'[') && k > i + sl {
                     if let Some(j) = close_bracket(k + 1) {
                         let url = plain(&t[i..k], m);
+                        if let Some(runs) = marked_link(self, st, &url, &t[k + 1..j])? {
+                            return Ok(Some((j + 1, runs)));
+                        }
                         return Ok(Some((j + 1, vec![link_run(url, &remark(&t[k + 1..j], m), &base)])));
                     }
                 }

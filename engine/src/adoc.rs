@@ -427,7 +427,7 @@ fn write_body(doc: &Document) -> String {
             write_blocks(&mut run, doc, &geo, lead + from, lead + to, title_para);
             normalise_end(run)
         });
-        return pages_of_now(text, &k.segs.iter().map(|s| s.text.as_str()).collect::<String>(), doc, &geo);
+        return pages_of_now(text, &k.segs.iter().flat_map(|s| [s.text.as_str(), s.after.as_str()]).collect::<String>(), doc, &geo);
     }
     if !head.is_empty() {
         out.push_str(&head);
@@ -707,7 +707,8 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
         _ => String::new(),
     };
     out.push_str(&head);
-    let text = if p.runs.iter().rev().find(|r| !r.text.is_empty()).is_some_and(|r| r.text.ends_with('\n')) {
+    let ends_in_break = |r: &Run| r.text.trim_end_matches([' ', '\t']).ends_with('\n');
+    let text = if p.runs.iter().rev().find(|r| !r.text.trim_matches([' ', '\t']).is_empty()).is_some_and(ends_in_break) {
         runs_text(&without_end_spaces(&p.runs), doc)
     } else {
         runs_text(&p.runs, doc)
@@ -1036,14 +1037,14 @@ fn same_marks_joined(runs: &[Run], spaces_out: bool) -> std::borrow::Cow<'_, [Ru
 /// The marks are single where AsciiDoc can read them, double where they do not read back, and
 /// left out where neither does: the letters come before the format
 fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
-    let (single, score) = marked(runs, doc, false);
+    let (single, score) = marked(runs, doc, false, false);
     if score == (0, 0) {
         return single;
     }
     let (mut best, mut score) = (single, score);
     let out = same_marks_joined(runs, true);
     for (runs, all_double) in [(runs, true), (&out[..], false), (&out[..], true)] {
-        let (text, other) = marked(runs, doc, all_double);
+        let (text, other) = marked(runs, doc, all_double, false);
         if other < score {
             (best, score) = (text, other);
         }
@@ -1051,15 +1052,37 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
             return best;
         }
     }
+    let is_mark = |c: char| "*_`#".contains(c);
+    if out.iter().any(|r| r.text.starts_with(is_mark) || r.text.ends_with(is_mark)) {
+        for all_double in [false, true] {
+            let (text, other) = marked(&out, doc, all_double, true);
+            if other < score {
+                (best, score) = (text, other);
+            }
+            if score == (0, 0) {
+                return best;
+            }
+        }
+    }
     if score.0 == 0 || runs.iter().any(|r| r.fmt.footnote.is_some() || r.fmt.sdt.is_some() || r.fmt.field.is_some() || r.fmt.ruby.is_some() || r.fmt.link.is_some() || internal_anchor(r).is_some()) {
         return best;
     }
     let text: String = runs.iter().map(|r| r.text.as_str()).collect();
-    let (plain, bare) = marked(&[Run { text, size_pt: None, font: None, fmt: CharFormat::default() }], doc, false);
+    let (plain, bare) = marked(&[Run { text, size_pt: None, font: None, fmt: CharFormat::default() }], doc, false, false);
     if bare.0 < score.0 { plain } else { best }
 }
 
-fn marked(runs: &[Run], doc: &Document, all_double: bool) -> (String, (usize, usize)) {
+/// `edges`: letters that are themselves marks at the edge of a run (`Sold*` in bold) are written
+/// as `++*++`, as a mark beside them would take them for its own
+fn marked(runs: &[Run], doc: &Document, all_double: bool, edges: bool) -> (String, (usize, usize)) {
+    // **書いた行を読み直して、意図と違う所だけ `\` を足します。**
+    // 本家の `\` は「次の印は字です」の意味で、印として読まれない所に
+    // 付けると `\` がそのまま読者に見えます(2026-09-02)
+    crate::inline::settle_scored(&marked_src(runs, doc, all_double, edges), runs)
+}
+
+/// The text of [`marked`] before the `\` are put in
+fn marked_src(runs: &[Run], doc: &Document, all_double: bool, edges: bool) -> String {
     #[derive(Clone, Copy, PartialEq, Debug)]
     enum Span {
         Bold,
@@ -1115,7 +1138,30 @@ fn marked(runs: &[Run], doc: &Document, all_double: bool) -> (String, (usize, us
     let mut s = String::new();
     // いま開いている囲み(開いた順。閉じるのは逆順)
     let mut stack: Vec<(Span, bool)> = Vec::new();
+    let mut next = 0;
     for (ri, r) in runs.iter().enumerate() {
+        if ri < next {
+            continue;
+        }
+        // The pieces of one link with their own formats: `URL[text *bold*]`
+        let link_end = runs[ri..].iter().position(|x| r.fmt.link.is_none() || x.fmt.link != r.fmt.link || !in_link_text(x)).map_or(runs.len(), |n| ri + n);
+        if link_end > ri + 1 {
+            while let Some((k, dbl)) = stack.pop() {
+                s.push_str(mark_of(k, dbl));
+            }
+            let inner: Vec<Run> = runs[ri..link_end].iter().map(|x| {
+                let mut x = x.clone();
+                x.fmt.link = None;
+                x.text = x.text.replace(']', "\\]");
+                x
+            }).collect();
+            let url = r.fmt.link.as_deref().unwrap_or_default();
+            let bare = ["https://", "http://", "file://", "ftp://", "irc://"].iter().any(|sc| url.starts_with(sc))
+                && s.chars().last().is_none_or(|c| " \t\n>()[];\"'".contains(c));
+            s.push_str(&format!("{}{url}[{}]", if bare { "" } else { "link:" }, marked_src(&inner, doc, all_double, edges)));
+            next = link_end;
+            continue;
+        }
         let want: Vec<Span> = SPANS.iter().copied().filter(|&k| has(r, k)).collect();
         // **閉じるのは開いた逆順です**(本家と同じ入れ子)。途中の物を
         // 閉じるときは上の物も一度閉じて、続くなら開き直します
@@ -1280,6 +1326,17 @@ fn marked(runs: &[Run], doc: &Document, all_double: bool) -> (String, (usize, us
                     None => s.push_str(&format!("{head}{url}[{text}]")),
                 }
             }
+        } else if edges {
+            let is_mark = |c: char| "*_`#".contains(c);
+            let head = r.text.len() - r.text.trim_start_matches(is_mark).len();
+            let tail = r.text.trim_end_matches(is_mark).len().max(head);
+            for (part, pass) in [(&r.text[..head], true), (&r.text[head..tail], false), (&r.text[tail..], true)] {
+                match (part.is_empty(), pass) {
+                    (true, _) => {}
+                    (_, true) => s.push_str(&format!("++{part}++")),
+                    _ => s.push_str(&esc(part)),
+                }
+            }
         } else {
             s.push_str(&esc(&r.text));
         }
@@ -1289,10 +1346,7 @@ fn marked(runs: &[Run], doc: &Document, all_double: bool) -> (String, (usize, us
     while let Some((k, dbl)) = stack.pop() {
         s.push_str(mark_of(k, dbl));
     }
-    // **書いた行を読み直して、意図と違う所だけ `\` を足します。**
-    // 本家の `\` は「次の印は字です」の意味で、印として読まれない所に
-    // 付けると `\` がそのまま読者に見えます(2026-09-02)
-    crate::inline::settle_scored(&s, runs)
+    s
 }
 
 /// 本文の字の中の、印にもなりうる字に仮の字を付ける。
@@ -1371,7 +1425,7 @@ fn is_blank_field(sdt: &crate::doc::Sdt, raw: Option<&crate::doc::SdtRaw>, text:
 /// The runs as they are written to AsciiDoc and HTML: a form field with nothing filled in is one
 /// run without text (it is written as a field), and one that is filled in is its text, as
 /// ordinary text. The text was left out of the file before
-pub(crate) fn written_fields(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
+pub fn written_fields(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
     if runs.iter().all(|r| r.fmt.sdt.is_none()) {
         return std::borrow::Cow::Borrowed(runs);
     }
@@ -1394,7 +1448,12 @@ pub(crate) fn written_fields(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
             j += 1;
         }
         let text: String = runs[i..j].iter().map(|r| r.text.as_str()).collect();
-        if is_blank_field(sdt, runs[i].fmt.sdt_raw.as_deref(), &text) {
+        // Word's templates put their sentences into controls named after them ("Due date:"). Such a
+        // name is no name of a field: the sentence is written
+        let sentence = matches!(sdt.kind, crate::doc::SdtKind::Text | crate::doc::SdtKind::Complex)
+            && !text.trim().is_empty()
+            && [&sdt.tag, &sdt.alias].iter().any(|n| n.contains([':', ':', '。', '<', '>', '[', ']', '\n']));
+        if !sentence && is_blank_field(sdt, runs[i].fmt.sdt_raw.as_deref(), &text) {
             let mut r = runs[i].clone();
             r.text.clear();
             // The character style of the hint (grey letters) is not the field's
@@ -1412,13 +1471,25 @@ pub(crate) fn written_fields(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
     std::borrow::Cow::Owned(out)
 }
 
+/// Whether a piece of a link can stand in `URL[…]` with marks of its own: `=` there would make
+/// the text a list of attributes, and a role has its own `[…]`
+fn in_link_text(r: &Run) -> bool {
+    !r.text.is_empty() && !r.text.contains('=') && !r.fmt.underline && !r.fmt.strike && !r.fmt.superscript && !r.fmt.subscript
+        && r.fmt.highlight.is_none() && r.fmt.style_id.as_deref().is_none_or(|n| n == MONO)
+        && r.fmt.field.is_none() && r.fmt.footnote.is_none() && r.fmt.ruby.is_none() && r.fmt.sdt.is_none()
+}
+
 /// The runs with the pieces of one link made one run (Word cuts the entry of a table of contents
 /// into the text, a tab and the page number, and each of them was a link of its own)
 fn joined_links(runs: &[Run]) -> std::borrow::Cow<'_, [Run]> {
+    // Pieces of a link to a page that differ in bold, italic or code stay apart
+    // (`marked` writes them into one link)
+    let apart = |a: &Run, b: &Run| a.fmt.link.is_some() && crate::inline::carried(&a.fmt) != crate::inline::carried(&b.fmt)
+        && in_link_text(a) && in_link_text(b);
     let same = |a: &Run, b: &Run| {
         let plain = |r: &Run| !r.text.is_empty() && r.fmt.field.is_none() && r.fmt.footnote.is_none() && r.fmt.ruby.is_none() && r.fmt.sdt.is_none();
         plain(a) && plain(b) && a.fmt.link == b.fmt.link && internal_anchor(a) == internal_anchor(b)
-            && (a.fmt.link.is_some() || internal_anchor(a).is_some())
+            && (a.fmt.link.is_some() || internal_anchor(a).is_some()) && !apart(a, b)
     };
     if !runs.windows(2).any(|w| same(&w[0], &w[1])) {
         return std::borrow::Cow::Borrowed(runs);
@@ -3501,6 +3572,17 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
     parse_part(src, 0)
 }
 
+/// Takes away the last paragraph, a `[cols=…]` line or a title that belongs to the table being
+/// read. A page break that went to it goes to the table
+fn pop_lead(doc: &mut Document, pending: &mut bool, at: &mut usize) {
+    if let Some(Block::Para(p)) = doc.blocks.pop() {
+        if p.page_break_before {
+            *pending = true;
+            *at = doc.blocks.len();
+        }
+    }
+}
+
 /// `<<<` before a table or a block that is kept as it is written: the page break goes to that
 /// block. A table has no break of its own, so an empty paragraph before it takes it
 fn place_break(doc: &mut Document, pending: &mut bool, at: usize) {
@@ -3981,7 +4063,7 @@ fn parse_part(src: &str, notes: usize) -> Result<(Document, Ledger), String> {
                 if prev.style_id.as_deref() == Some("指定の行") {
                     if let Some(ratio) = cols_of(prev.raw_adoc.as_deref().unwrap_or("")) {
                         t.col_ratio = ratio;
-                        doc.blocks.pop();
+                        pop_lead(&mut doc, &mut pending_break, &mut break_at);
                         // **読めたので帳簿から下げます**(2026-08-19、表の題と
                         // 同じ作法)。桁の割合は表に取り込んだので、
                         // 「読み飛ばした」と言うと嘘になります
@@ -4003,7 +4085,7 @@ fn parse_part(src: &str, notes: usize) -> Result<(Document, Ledger), String> {
                     if !title.trim().is_empty() {
                         let name = title.trim();
                         t.title = Some(name.to_string());
-                        doc.blocks.pop();
+                        pop_lead(&mut doc, &mut pending_break, &mut break_at);
                         // **読めたので帳簿から下げます。** 表の題は取り込んだ
                         // ので、「読めなかった」と言うと嘘になります
                         if let Some(n) = ledger.get_mut("ブロックの題(.題)") {
@@ -4037,7 +4119,7 @@ fn parse_part(src: &str, notes: usize) -> Result<(Document, Ledger), String> {
                     let title: String = prev.runs.iter().map(|r| r.text.as_str()).collect();
                     if !title.trim().is_empty() {
                         t.title = Some(title.trim().to_string());
-                        doc.blocks.pop();
+                        pop_lead(&mut doc, &mut pending_break, &mut break_at);
                         if let Some(n) = ledger.get_mut("ブロックの題(.題)") {
                             n.pop();
                             if n.is_empty() {
@@ -5662,6 +5744,65 @@ mod tests {
     }
 
     /// The title has formats too, and a line break at the end of a paragraph leaves no ` +`
+    #[test]
+    fn what_stands_around_an_edited_block_stays_as_it_was_written() {
+        let edit = |src: &str| {
+            let mut d = parse(src).unwrap();
+            keep_source(&mut d, src);
+            assert_eq!(write(&d), src);
+            for b in d.blocks.iter_mut().rev() {
+                match b {
+                    Block::Table(t) => t.rows[0][0].paragraphs[0].runs[0].text = "Z".into(),
+                    Block::Para(p) if p.runs.iter().any(|r| !r.text.is_empty()) && p.raw_adoc.is_none() => p.runs[0].text = "Z".into(),
+                    _ => continue,
+                }
+                break;
+            }
+            write(&d)
+        };
+        // A page break before a table with a `[cols]` line or a title belongs to the table
+        assert_eq!(edit("前\n\n<<<\n\n\n\n[cols=\"1,1\"]\n|===\n|a |b\n|===\n"), "前\n\n<<<\n\n\n\n[cols=\"1,1\"]\n|===\n|Z |b\n|===\n");
+        assert_eq!(edit("前\n\n<<<\n\n.題\n[cols=\"1,1\"]\n|===\n|a |b\n|===\n"), "前\n\n<<<\n\n.題\n[cols=\"1,1\"]\n|===\n|Z |b\n|===\n");
+        // An anchor at the end of the file
+        assert_eq!(edit("|===\n|a |b\n|===\n\n[[z]]\n"), "|===\n|Z |b\n|===\n\n[[z]]\n");
+        assert_eq!(edit("前\n\n== 題\n\n[[z]]\n"), "前\n\n== Z\n\n[[z]]\n");
+        // The lines in front of a block, and the blank lines between them
+        assert_eq!(edit("前\n\n[[a]]\n\n\n<<<\n\n[[b]]\n[.x]\n== 題\n"), "前\n\n[[a]]\n\n\n<<<\n\n[[b]]\n[.x]\n== Z\n");
+        assert_eq!(edit("前\n\n[.x]\n\n\n\n[.y]\n文\n"), "前\n\n[.x]\n\n\n\n[.y]\nZ\n");
+    }
+
+    #[test]
+    fn formats_beside_marks_and_in_links_and_sentences_in_controls() {
+        let run = |t: &str, bold: bool, link: Option<&str>| Run {
+            text: t.into(), size_pt: None, font: None, fmt: CharFormat { bold, link: link.map(str::to_string), ..Default::default() },
+        };
+        let goes = |runs: Vec<Run>, want: &str| {
+            let d = Document { blocks: vec![Block::Para(Paragraph { line_spacing: 1.0, runs: runs.clone(), ..Default::default() })], ..Default::default() };
+            assert_eq!(write(&d), want);
+            let look = |r: &[Run]| r.iter().flat_map(|r| r.text.chars().map(|c| (c, r.fmt.bold, r.fmt.link.clone())).collect::<Vec<_>>()).collect::<Vec<_>>();
+            let Block::Para(p) = &parse(want).unwrap().blocks[0] else { panic!() };
+            assert_eq!(look(&p.runs), look(&runs));
+        };
+        // A `*` at the edge of bold text
+        goes(vec![run("Goods Sold*", true, None)], "*Goods Sold++*++*\n");
+        goes(vec![run("x ", false, None), run("ab**", true, None), run("****, J", false, None)], "x *ab++**++*++****++, J\n");
+        // One link whose text is bold in part
+        let u = Some("https://a.b/c");
+        goes(vec![run("見る ", false, None), run("重要", true, u), run(" な]話", false, u)], "見る https://a.b/c[*重要* な\\]話]\n");
+        round_trip("link:x.adoc[a `b` c]\n");
+        // White space after the last line break of a paragraph
+        let d = Document { blocks: vec![Block::Para(Paragraph { runs: vec![run("a\n ", false, None)], ..Default::default() })], ..Default::default() };
+        assert_eq!(write(&d), "a\n");
+        // A control named after the sentence in it is that sentence; a name is a field
+        let field = |t: &str| {
+            let mut r = run(t, false, None);
+            r.fmt.sdt = Some(Box::new(crate::doc::Sdt { alias: t.into(), tag: t.into(), ..Default::default() }));
+            write(&Document { blocks: vec![Block::Para(Paragraph { runs: vec![r], ..Default::default() })], ..Default::default() })
+        };
+        assert_eq!(field("期限の日付:"), "期限の日付:\n");
+        assert_eq!(field("氏名"), "field:氏名[氏名]\n");
+    }
+
     #[test]
     fn a_title_with_marks_and_a_break_at_the_end() {
         let doc = parse("= *新しい* 本\n\n一。\n").unwrap();

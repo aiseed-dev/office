@@ -1231,7 +1231,7 @@ fn adoc_view(p: &Paragraph, cell: bool) -> String {
     }
     let mut look = String::new();
     // (a field that is not filled in is written as a field, without the hint)
-    for r in p.runs.iter().filter(|r| !r.text.is_empty() && r.fmt.sdt.is_none()) {
+    for r in typeset::adoc::written_fields(&p.runs).iter().filter(|r| !r.text.is_empty() && r.fmt.sdt.is_none()) {
         let f = &r.fmt;
         let now = format!("[{}{}{}]", if f.bold { "b" } else { "" }, if f.italic { "i" } else { "" }, if f.strike { "s" } else { "" });
         for c in r.text.chars() {
@@ -1363,7 +1363,11 @@ fn adoc_edit(d: &typeset::Document, src: &str, dice: &mut Dice, out: &mut Faults
     if want != got {
         let i = want.iter().zip(&got).position(|(a, b)| a != b).unwrap_or(want.len().min(got.len()));
         let part = |v: &Vec<String>| v.get(i).map_or(String::new(), |s| s.chars().take(160).collect());
-        fault(if want.len() != got.len() { "the number of paragraphs changes" } else { "a paragraph is read back another" }.into(), format!("WANT {:?} GOT {:?}", part(&want), part(&got)));
+        fault(if want.len() != got.len() { "the number of paragraphs changes" } else { "a paragraph is read back another" }.into(), {
+            // The first line of the file that is another
+            let new = made.lines().zip(src.lines()).find(|(a, b)| a != b).map_or(String::new(), |(a, _)| a.chars().take(200).collect::<String>());
+            format!("WANT {:?} GOT {:?} LINE {new:?}", part(&want), part(&got))
+        });
         return;
     }
     // Git: the lines of the edited paragraph or row only
@@ -1380,8 +1384,12 @@ fn adoc_edit(d: &typeset::Document, src: &str, dice: &mut Dice, out: &mut Faults
         typeset::adoc::write(&typeset::Document { blocks: vec![block], ..Default::default() }).lines().count()
     };
     let own = alone(d).max(alone(&e)) + 1;
+    // (A paragraph left without text takes the blank lines after it with it)
+    let n = if op == "delete" { old[pre..pre + n].iter().filter(|l| !l.trim().is_empty()).count() } else { n };
     if n > own {
-        fault("other lines of the file change".into(), format!("{n} lines from line {} (the place has {own})", pre + 1));
+        let some = |v: &[&str], end: usize| v[pre..end].iter().map(|l| l.chars().take(60).collect::<String>()).collect::<Vec<_>>().join("⏎").chars().take(900).collect::<String>();
+        let (was, now) = (some(&old, old.len() - suf), some(&new, new.len() - suf));
+        fault("other lines of the file change".into(), format!("{n} lines from line {} (the place has {own}): WAS {was} NOW {now} LAST {:?} {:?}", pre + 1, old[..old.len() - suf].last(), new[..new.len() - suf].last()));
     }
 }
 

@@ -973,7 +973,7 @@ pub fn read(src: &str) -> Document {
         pending.push_str(&body[at..u.a]);
         at = u.b;
         glue.push(std::mem::take(&mut pending));
-        segs.push(Seg { first: blocks.len(), count: made.len(), text: text.to_string(), defs: String::new(), fine: None });
+        segs.push(Seg { first: blocks.len(), count: made.len(), text: text.to_string(), defs: String::new(), fine: None, after: String::new(), after_defs: String::new() });
         let open = matches!(u.kind, UKind::Leaf | UKind::Columns).then(|| {
             let t = tag_at(text, 0).map(|t| text[..t.end].to_string()).unwrap_or_default();
             (u.name.clone(), t)
@@ -1447,7 +1447,10 @@ pub fn write(doc: &Document) -> (String, Vec<String>) {
                     _ => None,
                 };
                 match range {
-                    None => out.push_str(&k.sk.segs[*s].text),
+                    None => {
+                        out.push_str(&k.sk.segs[*s].text);
+                        out.push_str(&k.sk.segs[*s].after);
+                    }
                     Some((f, t)) => {
                         let pieces = Gen { lost: &mut lost }.blocks(&doc.blocks[f..t]);
                         push_pieces(&mut out, pieces, k.opens.get(*s).and_then(|o| o.as_ref()), &indent, eol, &norm);
