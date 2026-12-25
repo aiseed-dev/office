@@ -18,6 +18,11 @@ DST = ROOT / "book/src/preset_gen.rs"
 NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 
+# ST_PathFillMode (ECMA-376 20.1.10.37) names no amounts; these are Euro-Office's
+# (sdkjs common/Drawings/ColorArray.js)
+SHADES = {"darken": -0.4, "darkenLess": -0.2, "lighten": 0.4, "lightenLess": 0.2}
+
+
 def local(tag: str) -> str:
     return tag.split("}")[-1]
 
@@ -77,6 +82,8 @@ def main() -> None:
     out.append("    pub w: f32,")
     out.append("    pub h: f32,")
     out.append("    pub fill: bool,")
+    out.append("    /// How much lighter (over 0) or darker (under 0) than the shape's fill it is")
+    out.append("    pub shade: f32,")
     out.append("    pub stroke: bool,")
     out.append('    /// 命令の字句: "M x y" "L x y" "A wR hR stAng swAng"')
     out.append('    /// "C x1 y1 x2 y2 x y" "Q x1 y1 x y" "Z" を空白でつなぐ')
@@ -107,6 +114,7 @@ def main() -> None:
                     float(p.get("w", 0)),
                     float(p.get("h", 0)),
                     p.get("fill", "norm") != "none",
+                    SHADES.get(p.get("fill", "norm"), 0.0),
                     p.get("stroke", "true") != "false",
                     path_cmds(p),
                 )
@@ -118,10 +126,10 @@ def main() -> None:
         g = ", ".join(f'("{k}", "{v}")' for k, v in gds)
         out.append(f"        gd: &[{g}],")
         out.append("        paths: &[")
-        for w, h, fill, stroke, cmds in paths:
+        for w, h, fill, shade, stroke, cmds in paths:
             out.append(
                 f"            SpecPath {{ w: {w:.1f}, h: {h:.1f}, "
-                f"fill: {str(fill).lower()}, stroke: {str(stroke).lower()}, "
+                f"fill: {str(fill).lower()}, shade: {shade:.1f}, stroke: {str(stroke).lower()}, "
                 f'cmds: "{cmds}" }},'
             )
         out.append("        ],")

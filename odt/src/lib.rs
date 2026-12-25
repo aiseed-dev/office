@@ -20,16 +20,12 @@ mod changes;
 mod cond;
 mod datefmt;
 pub mod foldertext;
-mod dash;
-mod ends;
-mod geometry;
 mod layers;
 mod pool;
 pub mod replace;
 mod styles;
 mod tblcalc;
 mod write;
-mod xml;
 
 pub use write::{write, write_bytes, write_bytes_with, write_with, Options as WriteOptions, WriteReport};
 
@@ -37,6 +33,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek};
 use std::sync::Arc;
 
+use sheet::odf::{dash, ends, geometry, xml};
 use typeset::{
     Align, Block, CharFormat, Cellbox, Document, Footnote, FootnoteRef, HeadFoot, InlineImage, ListKind, ListNumFmt, OutlineLevel, PageSetup, Paragraph,
     ParaStyle, Run, TabKind, TabStop, Table, VMerge, PAGES_MARK, PAGE_MARK,

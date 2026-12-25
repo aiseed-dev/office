@@ -457,6 +457,78 @@ fn header_looks_and_even_and_first_pages_round_trip() {
     assert_eq!((y.hf_diff_first, &y.header_first, &y.footer_first), (true, &None, &x.footer_first));
 }
 
+/// Presets with their adjust values, free forms, dashes, line ends and the looks of the letters
+/// come back from an ods
+#[test]
+fn shapes_of_every_kind_round_trip() {
+    use book::shaperuns::ShapePara;
+    use book::{PathPoint, RichRun, SheetShape};
+    let run = |t: &str| RichRun { text: t.into(), ..Default::default() };
+    let look = SheetShape {
+        width_px: 120.0, height_px: 60.0, fill: Some("FFE699".into()), line: Some("1F4E79".into()), line_w: 2.0, ..Default::default()
+    };
+    let mut plate = SheetShape { kind: "homePlate".into(), adj: vec![("adj".into(), 20000.0)], flip_h: true, rot: 30.0, ..look.clone() };
+    plate.dash = Some("sysDot".into());
+    plate.set_paras(vec![
+        ShapePara { runs: vec![run("H"), RichRun { vert: Some(book::RunPosition::Subscript), ..run("2") }, run("O\u{b}水")], ..Default::default() },
+        ShapePara { runs: vec![RichRun { bold: Some(false), color: Some("000000".into()), ..run("右") }], align: Some(book::HAlign::Right), ..Default::default() },
+    ]);
+    plate.text_fmt = book::TextFmt { bold: true, color: Some("C00000".into()), size_pt: Some(10.0), upright: true, ..Default::default() };
+    let mut end = PathPoint::at(0.0, 1.0);
+    end.c_in = Some((1.0, 1.0));
+    let mut start = PathPoint::at(0.0, 0.0);
+    start.c_out = Some((1.0, 0.0));
+    let hole = vec![start, end, PathPoint::at(0.0, 0.0), PathPoint::start_at(0.2, 0.3), PathPoint::at(0.5, 0.5), PathPoint::at(0.2, 0.7), PathPoint::at(0.2, 0.3)];
+    let free = SheetShape { kind: "path".into(), points: hole, ..look.clone() };
+    let arrow = SheetShape {
+        kind: "bentConnector3".into(), fill: None, ends: book::ends::from_text("oval triangle,lg,sm"), alpha: 0.5, line_alpha: Some(0.25), ..look.clone()
+    };
+    let line = SheetShape { kind: "line".into(), fill: None, flip_h: true, flip_v: true, ends: arrow.ends, ..look };
+    let mut b = book::Book::new();
+    b.sheets[0].shapes = vec![plate, free, arrow, line];
+    let (bytes, rep) = super::write(&b);
+    assert!(rep.left_out.is_empty(), "{:?}", rep.left_out);
+    let (r, _) = read(bytes);
+    assert_eq!(r.sheets[0].shapes.len(), 4);
+    for (x, y) in b.sheets[0].shapes.iter().zip(&r.sheets[0].shapes) {
+        assert_eq!((&x.kind, &x.fill, &x.line, &x.dash, x.ends), (&y.kind, &y.fill, &y.line, &y.dash, y.ends));
+        assert_eq!((x.flip_h, x.flip_v, x.rot, x.alpha, x.line_alpha), (y.flip_h, y.flip_v, y.rot, y.alpha, y.line_alpha), "{}", x.kind);
+        let adj = |s: &SheetShape| book::spec_adj_values(&s.kind, &s.adj);
+        assert_eq!((adj(x), &x.text, &x.paras, &x.text_fmt), (adj(y), &y.text, &y.paras, &y.text_fmt));
+        assert_eq!(x.points.len(), y.points.len());
+        for (p, q) in x.points.iter().zip(&y.points) {
+            assert!((p.at.0 - q.at.0).abs() < 1e-3 && (p.at.1 - q.at.1).abs() < 1e-3 && p.start == q.start, "{p:?} {q:?}");
+            assert_eq!((p.c_in.is_some(), p.c_out.is_some()), (q.c_in.is_some(), q.c_out.is_some()));
+        }
+    }
+}
+
+/// A connector, a polygon and a text box as LibreOffice writes them
+#[test]
+fn connectors_polygons_and_text_boxes_of_libreoffice_are_shown() {
+    let content = r##"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3"><office:automatic-styles><style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:stroke="solid" svg:stroke-color="#000000" draw:fill="solid" draw:fill-color="#ff0000"/></style:style></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="S"><table:table-row><table:table-cell>
+<draw:connector draw:style-name="gr1" svg:x1="1cm" svg:y1="2cm" svg:x2="3cm" svg:y2="1cm" svg:d="M1000 2000h1000v-1000h1000" svg:viewBox="0 0 2001 1001"><text:p/></draw:connector>
+<draw:connector draw:type="line" draw:style-name="gr1" svg:x1="3cm" svg:y1="1cm" svg:x2="1cm" svg:y2="2cm" svg:d="M3000 1000l-2000 1000" svg:viewBox="0 0 2001 1001"><text:p/></draw:connector>
+<draw:polygon draw:style-name="gr1" svg:width="2cm" svg:height="1cm" svg:x="1cm" svg:y="1cm" svg:viewBox="0 0 2000 1000" draw:points="0,0 2000,0 1000,1000"><text:p/></draw:polygon>
+<draw:frame draw:style-name="gr1" svg:width="2cm" svg:height="1cm" svg:x="1cm" svg:y="1cm"><draw:text-box><text:p>箱の中</text:p></draw:text-box></draw:frame></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"##;
+    let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let o = zip::write::SimpleFileOptions::default();
+    for (n, t) in [("mimetype", "application/vnd.oasis.opendocument.spreadsheet"), ("content.xml", content)] {
+        z.start_file(n, o).unwrap();
+        std::io::Write::write_all(&mut z, t.as_bytes()).unwrap();
+    }
+    let (b, _) = read(z.finish().unwrap().into_inner());
+    let s = &b.sheets[0].shapes;
+    assert_eq!(s.iter().map(|s| s.kind.as_str()).collect::<Vec<_>>(), ["path", "line", "path", "rect"]);
+    let at: Vec<(f32, f32)> = s[0].points.iter().map(|p| p.at).collect();
+    assert_eq!((at, s[0].fill.as_deref()), (vec![(0.0, 1.0), (0.5, 1.0), (0.5, 0.0), (1.0, 0.0)], None));
+    assert!((s[0].width_px - 75.6).abs() < 0.1 && (s[0].dx_px - 37.8).abs() < 0.1, "{} {}", s[0].width_px, s[0].dx_px);
+    assert!(s[1].flip_h && !s[1].flip_v);
+    assert_eq!((s[2].points.len(), s[2].fill.as_deref()), (4, Some("FF0000")));
+    assert_eq!(s[3].text.as_deref(), Some("箱の中"));
+}
+
 /// A turned shape is written with a transform and read back with the same
 /// angle and box
 #[test]

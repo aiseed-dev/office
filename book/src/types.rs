@@ -1733,7 +1733,7 @@ pub struct TextFmt {
     pub align: HAlign,
     /// 縦の揃え(`a:bodyPr@anchor`)。**既定は上** — セルの既定(下)とは違う
     pub anchor: TextAnchor,
-    /// 縦書き(`a:bodyPr@vert="eaVert"`)。日本語の縦組み
+    /// The whole text is turned clockwise with its box (`a:bodyPr@vert="vert"`)
     pub vertical: bool,
     /// Vertical text with East Asian characters kept upright and written in columns from right
     /// to left (`a:bodyPr@vert="eaVert"`, ECMA-376 20.1.10.83). Distinct from `vertical`,
@@ -2046,6 +2046,23 @@ impl Default for Pos {
 }
 
 impl SheetShape {
+    /// Whether a shape turned by `rot` degrees lies on its side. The anchor of an xlsx then gives the
+    /// box with its width and height changed over (files of Excel; ECMA-376 does not say it)
+    pub fn lies(rot: f32) -> bool {
+        let r = rot.rem_euclid(360.0);
+        (45.0..135.0).contains(&r) || (225.0..315.0).contains(&r)
+    }
+
+    /// The box the anchor of an xlsx gives for the shape: its offset in the cell `at` and its size
+    pub fn anchor_box(&self) -> (f32, f32, f32, f32) {
+        let (w, h) = (self.width_px, self.height_px);
+        if Self::lies(self.rot) {
+            (self.dx_px + (w - h) / 2.0, self.dy_px + (h - w) / 2.0, h, w)
+        } else {
+            (self.dx_px, self.dy_px, w, h)
+        }
+    }
+
     /// 折れ線もの(スパークライン・ペン)か。回転・反転・影は掛けない
     fn is_poly(&self) -> bool {
         matches!(
@@ -2350,12 +2367,26 @@ impl SheetShape {
             k => match preset_pts_adj(k, x0, y0, x1, y1, &self.adj) {
                 Some(polys) => {
                     let mut s = String::new();
-                    for p in polys {
+                    for path in polys.chunk_by(|_, b| b.joined).filter(|c| c.len() > 1 && c[0].fill) {
+                        let d: String = path
+                            .iter()
+                            .map(|p| {
+                                let d: Vec<String> = p.pts.iter().map(|(x, y)| format!("{x:.1},{y:.1}")).collect();
+                                format!("M{}Z", d.join(" L"))
+                            })
+                            .collect();
+                        let shade = Some(path[0].shade).filter(|s| *s != 0.0).and_then(|s| shaded_hex(fill, s));
+                        s.push_str(&format!(r#"<path d="{d}" fill="{}"{op_attr}/>"#, shade.as_deref().unwrap_or(fill)));
+                    }
+                    let together: Vec<bool> = polys.iter().enumerate().map(|(i, p)| p.joined || polys.get(i + 1).is_some_and(|q| q.joined)).collect();
+                    for (p, together) in polys.into_iter().zip(together) {
                         let (pts, heads) = if p.closed || !p.stroke { (p.pts, String::new()) } else { self.dressed(&p.pts, sw, line, op) };
                         let d: Vec<String> =
                             pts.iter().map(|(x, y)| format!("{x:.1},{y:.1}")).collect();
                         let d = d.join(" ");
-                        let f_ = if p.closed && p.fill { fill } else { "none" };
+                        // (an outline that is not closed is filled as if it were)
+                        let shade = Some(p.shade).filter(|s| *s != 0.0).and_then(|s| shaded_hex(fill, s));
+                        let f_ = if p.fill && !together { shade.as_deref().unwrap_or(fill) } else { "none" };
                         let l_ = if p.stroke { line } else { "none" };
                         let el = if p.closed { "polygon" } else { "polyline" };
                         s.push_str(&format!(
@@ -2374,6 +2405,13 @@ impl SheetShape {
             },
         }
     }
+}
+
+/// `#RRGGBB` made lighter or darker ([`crate::shaded`]). `None` for a fill that is no such colour
+fn shaded_hex(fill: &str, by: f32) -> Option<String> {
+    let v = u32::from_str_radix(fill.strip_prefix('#').filter(|h| h.len() == 6)?, 16).ok()?;
+    let part = |shift: u32| (crate::shaded(((v >> shift) & 255) as f32 / 255.0, by) * 255.0).round() as u32;
+    Some(format!("#{:02X}{:02X}{:02X}", part(16), part(8), part(0)))
 }
 
 /// その形を**その形として描けるか**。
@@ -2651,7 +2689,7 @@ pub fn preset_pts_adj(
     let subs = hand_pts(kind, x0, y0, x1, y1)?;
     Some(
         subs.into_iter()
-            .map(|(pts, closed)| crate::Poly { pts, closed, fill: closed, stroke: true })
+            .map(|(pts, closed)| crate::Poly { pts, closed, fill: closed, shade: 0.0, stroke: true, joined: false })
             .collect(),
     )
 }

@@ -909,6 +909,8 @@ pub(super) fn parse_diagram_drawing(
     parse_drawing_anchors_with(&doc, theme)
         .into_iter()
         .filter_map(|(_, x, y, cx, cy, k)| match k {
+            // (a diagram gives the box before the turn, an anchor the one after it)
+            DrawKind::Shape(sp) if book::SheetShape::lies(sp.rot) => Some((x - (cy - cx) / 2, y - (cx - cy) / 2, cx, cy, *sp)),
             DrawKind::Shape(sp) => Some((x, y, cx, cy, *sp)),
             _ => None,
         })
@@ -1467,9 +1469,11 @@ pub(super) fn text_fmt_attr(e: &BytesStart, tf: &mut book::TextFmt) {
                 Some("b") => book::TextAnchor::Bottom,
                 _ => book::TextAnchor::Top,
             };
-            // 縦組みは vert が横以外のとき。**種類は問わない** —
-            // eaVert も vert270 もこちらは1つの縦組みで見せる
-            tf.vertical = attr(e, "vert").is_some_and(|v| v != "horz");
+            // `eaVert` keeps East Asian letters upright; every other direction is shown as text
+            // turned by 90 degrees (ECMA-376 20.1.10.83)
+            let vert = attr(e, "vert").unwrap_or_default();
+            tf.upright = vert == "eaVert";
+            tf.vertical = !tf.upright && !matches!(vert.as_str(), "" | "horz");
             // **箱の内側の余白**(EMU。2026-08-31 発注者)。書いていなければ
             // DrawingML の既定(左右 0.1in・上下 0.05in)のままです
             let emu = |k: &str| {
@@ -1629,6 +1633,9 @@ pub(super) fn parse_drawing_anchors_spans(
     // ECMA-376 20.1.9.15 and the `default="0"` in dml-main.xsd) is drawn in these units.
     let mut sp_ext: Option<(f32, f32)> = None;
     let mut has_custom = false;
+    // Where the `a:custGeom` being read starts, and the free form it is
+    let mut custom_at = 0usize;
+    let mut free: Option<(Vec<book::PathPoint>, bool)> = None;
     let mut in_from = false;
     // 右下のアンカー(xdr:to)。twoCellAnchor は「セルと一緒に動き、
     // セルと一緒に伸び縮みする」約束なので、大きさは a:ext でなく
@@ -1744,6 +1751,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     pts.clear();
                     sp_name = None;
                     has_custom = false;
+                    free = None;
                     (path_w, path_h) = (1000.0, 1000.0);
                     sp_ext = None;
                     in_sp = false;
@@ -1907,7 +1915,10 @@ pub(super) fn parse_drawing_anchors_spans(
                         prst = attr(&e, "prst");
                     }
                 }
-                b"custGeom" => has_custom = true,
+                b"custGeom" => {
+                    has_custom = true;
+                    custom_at = r.buffer_position() as usize;
+                }
                 // A colour with children (alpha, shade, tint, …) comes as Start:
                 // keep its base and gather the transforms until its End
                 b"srgbClr" | b"sysClr" | b"schemeClr" if in_sp && !in_effect && !in_body => {
@@ -1951,6 +1962,14 @@ pub(super) fn parse_drawing_anchors_spans(
                 _ => cur.clear(),
             },
             Ok(Event::Empty(e)) => match local(e.name().as_ref()) {
+                // No fill and no line said by the shape itself: the references of its style give none
+                b"noFill" if in_sp && !in_effect && !in_body && !in_style => {
+                    if in_ln {
+                        line_kimatta = true;
+                    } else {
+                        fill_kimatta = true;
+                    }
+                }
                 b"graphicData" if attr(&e, "uri").as_deref() == Some(DIAGRAM_URI) => {
                     is_smart = true;
                 }
@@ -2229,6 +2248,19 @@ pub(super) fn parse_drawing_anchors_spans(
                         rp_paras.push(p);
                     }
                 }
+                b"custGeom" => {
+                    let (w, h) = sp_ext.unwrap_or((1000.0, 1000.0));
+                    let form = &xml[custom_at..r.buffer_position() as usize];
+                    let points = book::freeform::points_of(&format!(r#"<a:ext cx="{w}" cy="{h}"/>{form}"#));
+                    // Ink and sparklines saved by this program are lines on a grid of 10000
+                    let own = sp_name.as_deref().is_some_and(|n| n.starts_with("jo:"))
+                        || form.matches("<a:path ").count() == form.matches(OWN_LINE).count();
+                    if !points.is_empty() && !own {
+                        // (a path says for itself that it is not filled: ECMA-376 20.1.9.15)
+                        let filled = form.split("<a:path ").skip(1).any(|p| !p.split('>').next().unwrap_or("").contains("fill=\"none\""));
+                        free = Some((points, filled));
+                    }
+                }
                 b"effectLst" => in_effect = false,
                 b"t" => in_t = false,
                 // **束の子は、その場で1つ押し出します。** 入れ物の終わりまで
@@ -2258,17 +2290,27 @@ pub(super) fn parse_drawing_anchors_spans(
                         adj: std::mem::take(&mut adj_list),
                         ..Default::default()
                     };
-                    if let (Some(c), Some(rr), Some(pr)) = (col, row, prst.take()) {
+                    let shape = match (prst.take(), free.take()) {
+                        (Some(kind), _) => Some(book::SheetShape { kind, ..tpl }),
+                        (None, Some(f)) => Some(free_shape(f, tpl)),
+                        (None, None) => None,
+                    };
+                    if let (Some(c), Some(rr), Some(shape)) = (col, row, shape) {
                         grp_out.push((
                             Pos::new(rr, c),
                             off_x + ko_off.0,
                             off_y + ko_off.1,
                             cx.unwrap_or(300 * 9525),
                             cy.unwrap_or(200 * 9525),
-                            DrawKind::Shape(Box::new(book::SheetShape { kind: pr, ..tpl })),
+                            DrawKind::Shape(Box::new(shape)),
                         ));
                     }
                     // 次の子のために、1つぶんだけ畳みます
+                    pts.clear();
+                    has_custom = false;
+                    sp_ext = None;
+                    (fill_kimatta, line_kimatta) = (false, false);
+                    (fill, line) = (None, None);
                     dash = None;
                     ends = [None, None];
                     font_from_ea = false;
@@ -2326,6 +2368,9 @@ pub(super) fn parse_drawing_anchors_spans(
                         (None, Some(pr), _) => Some(DrawKind::Shape(Box::new(
                             book::SheetShape { kind: pr, ..tpl },
                         ))),
+                        (None, None, true) if free.is_some() => {
+                            free.take().map(|f| DrawKind::Shape(Box::new(free_shape(f, tpl))))
+                        }
                         (None, None, true) if !pts.is_empty() => {
                             // 自作の札(jo:spark-col:底)があれば棒に組み直す。
                             // 棒は4点1組の閉じた小道 — 先頭2点の中点が中心、
@@ -2398,14 +2443,23 @@ pub(super) fn parse_drawing_anchors_spans(
                         _ => None,
                     };
                     if let (Some(c), Some(rr), Some(k)) = (col, row, kind) {
-                        out.push((
-                            Pos::new(rr, c),
-                            off_x,
-                            off_y,
-                            cx.unwrap_or(300 * 9525),
-                            cy.unwrap_or(200 * 9525),
-                            k,
-                        ));
+                        let (mut w, mut h) = (cx.unwrap_or(300 * 9525), cy.unwrap_or(200 * 9525));
+                        // (the size of a oneCellAnchor is that of the turned box too)
+                        if let (DrawKind::Shape(s), Some((ow, oh))) = (&k, sp_ext) {
+                            if book::SheetShape::lies(s.rot) && (w > h) != (ow > oh) && ow != oh {
+                                std::mem::swap(&mut w, &mut h);
+                            }
+                        }
+                        // The anchor of a shape that lies on its side holds its turned box, about
+                        // the same middle. The second cell is not kept: the size rules
+                        let (x, y, k) = match k {
+                            DrawKind::Shape(mut s) if book::SheetShape::lies(s.rot) => {
+                                s.to = None;
+                                (off_x + (h - w) / 2, off_y + (w - h) / 2, DrawKind::Shape(s))
+                            }
+                            k => (off_x, off_y, k),
+                        };
+                        out.push((Pos::new(rr, c), x, y, w, h, k));
                     }
                 }
                 _ => {}
@@ -2418,6 +2472,15 @@ pub(super) fn parse_drawing_anchors_spans(
         spans.push((anchor_start, last_pos.max(anchor_start)));
     }
     (out, spans)
+}
+
+/// The path of ink and sparklines as `write.rs` writes it
+const OWN_LINE: &str = r#"<a:path w="10000" h="10000" fill="none">"#;
+
+/// A shape of the points of an `a:custGeom`, and whether they are filled
+fn free_shape((points, filled): (Vec<book::PathPoint>, bool), tpl: book::SheetShape) -> book::SheetShape {
+    let fill = tpl.fill.clone().filter(|_| filled);
+    book::SheetShape { kind: "path".into(), points, fill, ..tpl }
 }
 
 /// How the anchor at the start of `text` holds its object (ECMA-376 20.5.2.33 `editAs`, 20.5.2.24,
@@ -4752,7 +4815,8 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                 let z = z as u32;
                 if !own && !sh.anchor_kind.contains_key(&z) {
                     if let Some(t) = anchor_spans.get(z as usize).and_then(|&(a, b)| dx.get(a..b)) {
-                        sh.anchor_kind.insert(z, anchor_kind_of(t));
+                        let lies = matches!(&kind, DrawKind::Shape(s) if book::SheetShape::lies(s.rot));
+                        sh.anchor_kind.insert(z, if lies { book::AnchorKind::One } else { anchor_kind_of(t) });
                     }
                 }
                 let (width_px, height_px) =
@@ -5249,6 +5313,9 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
     Ok((book, rep, charts))
 }
 
+/// The last cell of a sheet, XFD1048576
+pub(super) const LAST_CELL: Pos = Pos { row: 1_048_575, col: 16_383 };
+
 /// `_xlnm.Print_Area` の definedName を(シート番号, 範囲の列)に解く。
 /// `,` 区切りの複数の域も受ける。読めなければ None。
 pub(super) fn parse_print_area(raw: &str) -> Option<(usize, Vec<(Pos, Pos)>)> {
@@ -5262,7 +5329,18 @@ pub(super) fn parse_print_area(raw: &str) -> Option<(usize, Vec<(Pos, Pos)>)> {
     for part in body.split(',') {
         let range = part.rsplit('!').next().unwrap_or(part);
         let parsed = match range.split_once(':') {
-            Some((x, y)) => Pos::parse(x).zip(Pos::parse(y)),
+            // Whole columns (`$A:$J`) or whole rows (`$1:$5`) go to the end of the sheet
+            Some((x, y)) => {
+                let of = |v: &str, row: u32, col: u32| -> Option<Pos> {
+                    let v = v.replace('$', "");
+                    match v.as_bytes().first()? {
+                        c if c.is_ascii_digit() => v.parse::<u32>().ok().filter(|r| *r > 0).map(|r| Pos::new(r - 1, col)),
+                        _ if v.bytes().all(|c| c.is_ascii_alphabetic()) => Pos::parse(&format!("{v}1")).map(|p| Pos::new(row, p.col)),
+                        _ => Pos::parse(&v),
+                    }
+                };
+                of(x, 0, 0).zip(of(y, LAST_CELL.row, LAST_CELL.col))
+            }
             None => Pos::parse(range).map(|p| (p, p)),
         };
         out.push(parsed?);

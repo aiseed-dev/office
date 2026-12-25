@@ -25,8 +25,29 @@ pub struct Poly {
     pub closed: bool,
     /// この輪郭を塗ってよいか(定義が `fill="none"` と言う輪郭は塗らない)
     pub fill: bool,
+    /// How much lighter (over 0) or darker (under 0) than the shape's fill this outline is
+    /// ([`shaded`]; ECMA-376 20.1.10.37)
+    pub shade: f32,
     /// この輪郭の線を引くか(`stroke="false"` は塗りだけ)
     pub stroke: bool,
+    /// It belongs to the same `a:path` as the outline before it: the two are filled together, so
+    /// an inner outline that runs the other way is a hole (20.1.9.15)
+    pub joined: bool,
+}
+
+/// A part of a colour (0 to 1) made lighter (`by` over 0) or darker, as Euro-Office does
+pub fn shaded(part: f32, by: f32) -> f32 {
+    if by > 0.0 { part * (1.0 - by) + by } else { part * (1.0 + by) }
+}
+
+/// The parameter of the ellipse with the radii `r` at the angle `a` seen from its centre
+/// (radians). `a:arcTo` (20.1.9.3) gives angles as they are seen
+fn ellipse_param(a: f64, r: (f64, f64)) -> f64 {
+    use std::f64::consts::FRAC_PI_2;
+    let turns = (a / FRAC_PI_2 + 1e-9).floor();
+    let rest = a - turns * FRAC_PI_2;
+    let (p, q) = if (turns as i64).rem_euclid(2) == 0 { r } else { (r.1, r.0) };
+    turns * FRAC_PI_2 + (p * rest.sin()).atan2(q * rest.cos())
 }
 
 fn find(kind: &str) -> Option<&'static SpecShape> {
@@ -42,6 +63,12 @@ pub fn spec_has(kind: &str) -> bool {
 /// The names of the adjust values of a preset, in the order of its definition
 pub fn spec_adj(kind: &str) -> Vec<&'static str> {
     find(kind).map(|s| s.adj.iter().map(|a| a.0).collect()).unwrap_or_default()
+}
+
+/// The adjust values of a preset in the order of its definition, those of `adj` where it has them
+pub fn spec_adj_values(kind: &str, adj: &[(String, f32)]) -> Vec<f32> {
+    let own = |k: &str| adj.iter().find(|(n, _)| n == k).map(|(_, v)| *v);
+    find(kind).map(|s| s.adj.iter().map(|(k, v)| own(k).unwrap_or(*v)).collect()).unwrap_or_default()
 }
 
 /// 定義データにある名前の一覧(定義順)。一覧画面と確認の絵が使う
@@ -184,9 +211,11 @@ pub fn spec_polys(
         let mut acc: Vec<(f32, f32)> = Vec::new();
         let mut start: Option<(f32, f32)> = None;
         let mut i = 0;
+        let first = out.len();
         let mut flush = |acc: &mut Vec<(f32, f32)>, closed: bool| {
             if acc.len() > 1 {
-                out.push(Poly { pts: std::mem::take(acc), closed, fill: p.fill, stroke: p.stroke });
+                let joined = out.len() > first;
+                out.push(Poly { pts: std::mem::take(acc), closed, fill: p.fill, shade: p.shade, stroke: p.stroke, joined });
             } else {
                 acc.clear();
             }
@@ -207,8 +236,11 @@ pub fn spec_polys(
                 "A" => {
                     // 弧: いまの点が (stAng) の位置に乗る楕円を描く
                     let (wr, hr) = (v(t[i + 1], sx) as f64, v(t[i + 2], sy) as f64);
-                    let st = rad(lookup(t[i + 3], &env, w, h));
-                    let sw = rad(lookup(t[i + 4], &env, w, h));
+                    let (from, by) = (rad(lookup(t[i + 3], &env, w, h)), rad(lookup(t[i + 4], &env, w, h)));
+                    // (the angles are those of the path's own space, before it is stretched)
+                    let own = (wr / sx, hr / sy);
+                    let st = ellipse_param(from, own);
+                    let sw = ellipse_param(from + by, own) - st;
                     let cur = *acc.last().unwrap_or(&(0.0, 0.0));
                     let (cx, cy) = (
                         cur.0 as f64 - wr * st.cos(),

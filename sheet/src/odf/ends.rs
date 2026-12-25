@@ -1,6 +1,6 @@
 //! The ends of lines: `draw:marker` of an odt and `a:headEnd`/`a:tailEnd` of DrawingML
 
-use crate::xml::Node;
+use super::xml::Node;
 use book::ends::{EndKind, LineEnd, THINNEST_MM};
 
 /// The names LibreOffice gives the markers of a docx, `msArrowStealthEnd 5`: the number says the
@@ -15,7 +15,7 @@ const NAMES: [(&str, EndKind); 5] = [
 
 /// The end that comes nearest to a marker `width_mm` wide on a line of `line_mm`: the kind from its
 /// name (those of LibreOffice), or from whether it stands with its middle on the end of the line
-pub(crate) fn end_of(marker: &Node, width_mm: f32, centred: bool, line_mm: f32) -> LineEnd {
+pub fn end_of(marker: &Node, width_mm: f32, centred: bool, line_mm: f32) -> LineEnd {
     let name = marker.attr("draw:display-name").or_else(|| marker.attr("draw:name")).unwrap_or_default();
     if let Some((n, kind)) = NAMES.iter().find(|(n, _)| name.starts_with(n)) {
         let number = name[n.len()..].split(|c: char| !c.is_ascii_digit()).find_map(|p| p.parse::<u8>().ok()).filter(|k| (1..=9).contains(k));
@@ -51,7 +51,7 @@ pub(crate) fn end_of(marker: &Node, width_mm: f32, centred: bool, line_mm: f32) 
 
 /// The marker of an end under the bare name `msArrow`, as LibreOffice writes the one of a docx, its
 /// width in mm, and whether its middle stands on the end of the line
-pub(crate) fn definition(end: &LineEnd, line_mm: f32) -> (String, f32, bool) {
+pub fn definition(end: &LineEnd, line_mm: f32) -> (String, f32, bool) {
     let unit = line_mm.max(THINNEST_MM);
     let (fw, fl) = end.factors();
     let (w, h) = ((fw * 100.0) as i32, (fl * 100.0) as i32);
@@ -95,7 +95,7 @@ mod tests {
             for k in 0..9 {
                 let end = LineEnd { kind, w: k / 3, len: k % 3 };
                 let (xml, wide, centred) = definition(&end, 1.0);
-                let tree = crate::xml::parse(&xml);
+                let tree = crate::odf::xml::parse(&xml);
                 assert_eq!(end_of(tree.nodes().next().unwrap(), wide, centred, 1.0), end, "{xml}");
             }
         }
@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn a_marker_of_libreoffice_is_known_by_its_name_and_its_size() {
         let read = |x: &str, w: f32, c: bool| {
-            let tree = crate::xml::parse(x);
+            let tree = crate::odf::xml::parse(x);
             let end = end_of(tree.nodes().next().unwrap(), w, c, 1.0);
             end.names()
         };

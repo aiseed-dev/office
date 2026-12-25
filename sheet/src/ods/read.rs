@@ -210,7 +210,7 @@ impl Styles {
 }
 
 /// An ODF length (`2.258cm`, `0.1665in`, `12pt`, `5mm`) in millimetres
-pub(super) fn length_mm(v: &str) -> Option<f32> {
+pub(crate) fn length_mm(v: &str) -> Option<f32> {
     let v = v.trim();
     let split = v.find(|c: char| c.is_ascii_alphabetic())?;
     let n: f32 = v[..split].parse().ok()?;
@@ -409,7 +409,8 @@ fn parse_body(
                 Err(_) => true,
             };
             if done {
-                let (c, at) = cap.take().expect("capturing");
+                let (mut c, at) = cap.take().expect("capturing");
+                c.read_tree(&xml[c.raw_start..r.buffer_position() as usize]);
                 // An embedded object (a chart) and a Fontwork shape are kept as written
                 if c.object.is_some() || c.fontwork {
                     if let Some(sh) = sheet.as_mut() {
@@ -591,7 +592,9 @@ fn parse_body(
                             } else {
                                 p.cell.fmt = f;
                             }
-                            if p.cell.fmt != plain {
+                            // The last row of the sheet, written on its own after the empty rest,
+                            // only repeats the styles of the columns
+                            if p.cell.fmt != plain && row + row_repeat < MAX_ROW {
                                 p.styled = true;
                             }
                         }
@@ -651,6 +654,7 @@ fn parse_body(
                             c.raw_start = before;
                             let at = (!in_shapes).then(|| Pos::new(row, col));
                             if empty {
+                                c.read_tree(&xml[before..r.buffer_position() as usize]);
                                 match (at, sheet.as_mut()) {
                                     (Some(at), Some(sh)) => drawing.place(c, at, None, sh, &mut z, rep),
                                     _ => on_page.push(c),

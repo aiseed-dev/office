@@ -106,7 +106,23 @@ pub fn egaku_fonts(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, fonts: &[&[u8]])
     let mut fd = |i: usize| -> FontData {
         made[i].get_or_insert_with(|| FontData::new(Blob::new(Arc::new(fonts[i].to_vec())), 0)).clone()
     };
-    egaku_inner(leaf, w_mm, h_mm, bai, fonts, &mut fd, None)
+    egaku_inner(leaf, w_mm, h_mm, bai, fonts, &mut fd, None, true)
+}
+
+/// [`egaku_fonts`] without the paper, for a picture laid over something else: clear where nothing
+/// is drawn, the colours straight (not multiplied by the alpha) as a PNG holds them
+pub fn clear_picture(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, fonts: &[&[u8]]) -> E {
+    let mut fd = |i: usize| FontData::new(Blob::new(Arc::new(fonts[i].to_vec())), 0);
+    let mut e = egaku_inner(leaf, w_mm, h_mm, bai, fonts, &mut fd, None, false);
+    for p in e.rgba.as_chunks_mut::<4>().0 {
+        let a = p[3] as u32;
+        if a > 0 && a < 255 {
+            for c in &mut p[..3] {
+                *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+    }
+    e
 }
 
 /// **Faces made ready to draw once**, for drawing many pages with them
@@ -150,7 +166,7 @@ impl Faces {
 pub fn egaku_faces(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, faces: &Faces) -> E {
     let fonts: Vec<&[u8]> = faces.datas.iter().map(|d| d.data.data()).collect();
     let mut fd = |i: usize| -> FontData { faces.datas[i].clone() };
-    egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd, None)
+    egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd, None, true)
 }
 
 /// What a page draws, item by item: a hash of each and the box it covers (mm from the top
@@ -324,7 +340,7 @@ pub fn egaku_again(
     let region = [x0, y0, x1, y1];
     let fonts: Vec<&[u8]> = faces.datas.iter().map(|d| d.data.data()).collect();
     let mut fd = |i: usize| -> FontData { faces.datas[i].clone() };
-    let e = egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd, Some(region));
+    let e = egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd, Some(region), true);
     if e.w as usize != w || e.h as usize != h {
         return None;
     }
@@ -356,6 +372,8 @@ fn egaku_inner(
     // Only what touches this box (x0, y0, x1, y1 in pixels) is drawn; the pixels outside it are
     // left as the paper
     only: Option<[f64; 4]>,
+    // Whether the paper is laid under the page; without it the page is clear where nothing is drawn
+    laid: bool,
 ) -> E {
     // **四捨五入します。** 切り捨てると A4 の 150 dpi が 1754 でなく 1753
     // 画素になり、1画素足りません(297mm × 150 ÷ 25.4 = 1753.94)
@@ -370,8 +388,10 @@ fn egaku_inner(
     // **紙は必ず敷きます。** 敷かないと透明のままで、開く道具によっては
     // 黒く見えます(2026-08-29 に PDF と並べて気づきました)。
     // `bg` が無ければ白 — 紙は白い物です
-    cx.set_paint(iro(leaf.bg.unwrap_or((1.0, 1.0, 1.0)), 1.0));
-    cx.fill_rect(&Rect::new(0.0, 0.0, w as f64, h as f64));
+    if laid {
+        cx.set_paint(iro(leaf.bg.unwrap_or((1.0, 1.0, 1.0)), 1.0));
+        cx.fill_rect(&Rect::new(0.0, 0.0, w as f64, h as f64));
+    }
 
     // The glyph cache of the resources stays from one page to the next: a letter is turned
     // into an outline once, not once for each page picture that is drawn
@@ -1438,7 +1458,7 @@ mod tests {
             asked.push(i);
             FontData::new(Blob::new(Arc::new(data.to_vec())), 0)
         };
-        let a = egaku_inner(&leaf, 40.0, 20.0, 4.0, &fonts, &mut fd, None);
+        let a = egaku_inner(&leaf, 40.0, 20.0, 4.0, &fonts, &mut fd, None, true);
         asked.sort_unstable();
         asked.dedup();
         assert_eq!(asked, vec![1], "a face no text uses was made ready");

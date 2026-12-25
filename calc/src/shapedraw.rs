@@ -63,6 +63,37 @@ impl Calc {
         Some(sp)
     }
 
+    /// The text of a turned shape, or text that runs down, as a picture the paper's routine draws:
+    /// the picture and its side in pixels at the zoom, its middle on the middle of the shape
+    pub(crate) fn shape_text_picture(&self, sp: &book::SheetShape) -> Option<(std::sync::Arc<gpui::Image>, f32)> {
+        let z = self.zoom.max(0.01);
+        // Where the shape stands does not change the picture
+        let one = book::SheetShape { at: Default::default(), to: None, dx_px: 0.0, dy_px: 0.0, z: 0, photo: None, ..sp.clone() };
+        let key = format!("shape\u{1}{z:.3}\u{1}{:?}\u{1}{:?}\u{1}{}x{}\u{1}{}\u{1}{:?}", one.text, one.text_fmt, one.width_px, one.height_px, one.rot, one.paras);
+        let side_px = |side: f32| side * MM_PX * z;
+        let mm = 1.0 / MM_PX;
+        let side = ((one.width_px * mm).powi(2) + (one.height_px * mm).powi(2)).sqrt() + 2.0;
+        if let Some(img) = self.rot_cache.borrow().get(&key) {
+            return Some((img.clone(), side_px(side)));
+        }
+        let mut b = book::Book::new();
+        b.default_font = self.book.default_font.clone();
+        b.sheets[0].shapes_new.push(one);
+        let faces = ops::pdf::book_faces(&b).ok()?;
+        let names: Vec<String> = faces.iter().map(|(n, _)| n.clone()).collect();
+        let (leaf, side) = paper::grid::shape_text_leaf(&b.sheets[0].shapes_new[0], &names);
+        let data: Vec<&[u8]> = faces.iter().map(|(_, d)| d.as_slice()).collect();
+        // Two pixels of the picture for one of the screen, as for the shapes
+        let png = paper::raster::clear_picture(&leaf, side, side, 2.0 * MM_PX * z, &data).png().ok()?;
+        let img = std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png));
+        let mut cache = self.rot_cache.borrow_mut();
+        if cache.len() > 256 {
+            cache.clear();
+        }
+        cache.insert(key, img.clone());
+        Some((img, side_px(side)))
+    }
+
     /// Draws the text of a shape (not vertical text): `sp` is the shape as the file holds it, `x`
     /// and `y` its top left and `w`, `h` its size in pixels at the zoom. While it is edited the
     /// selection, the marked text and the caret are drawn too.
@@ -130,15 +161,17 @@ impl Calc {
             let _ = k;
             for sg in &line.segs {
                 let l = &sg.look;
+                let (size, rise) = l.drawn();
                 let font = l.font.as_deref().or(hit.font.as_deref());
                 let mut d = div()
                     .absolute()
                     .left(px(x + sg.x_mm * MM_PX))
-                    .top(px(y + line.top_mm * MM_PX))
+                    // (a smaller letter is centred in the line, so it is moved down to the base line)
+                    .top(px(y + line.top_mm * MM_PX + ((l.size_pt - size) * 0.35 - rise) * 96.0 / 72.0 * z))
                     .h(px(line.h_mm * MM_PX))
                     .line_height(px(line.h_mm * MM_PX))
                     .whitespace_nowrap()
-                    .text_size(px(l.size_pt * 96.0 / 72.0 * z))
+                    .text_size(px(size * 96.0 / 72.0 * z))
                     .font_family(self.font_name.clone())
                     .text_color(crate::util::shape_text_color(l.color.as_deref(), ink_default));
                 if let Some(n) = font {

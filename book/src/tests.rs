@@ -1548,6 +1548,21 @@ mod preset_shape_tests {
         assert_eq!(n, 187, "形の数が変わった(生成し直しの漏れ?)");
     }
 
+    /// The angles of an arc are those seen from the middle of its ellipse, in the space of the path:
+    /// the crescent of a moon in a wide box stays in its box and ends at the corners
+    #[test]
+    fn the_arcs_of_a_wide_preset_end_where_they_should() {
+        let moon = preset_pts("moon", 0.0, 0.0, 200.0, 60.0).unwrap();
+        let p = &moon[0].pts;
+        assert!(p.iter().any(|q| (q.0 - 200.0).abs() < 0.5 && (q.1 - 60.0).abs() < 0.5), "{p:?}");
+        assert!(p.iter().all(|q| q.0 > -0.5 && q.0 < 200.5 && q.1 > -0.5 && q.1 < 60.5), "{p:?}");
+        // The outline comes back to where it began
+        let (a, b) = (p[0], p[p.len() - 1]);
+        assert!((a.0 - b.0).abs() < 0.5 && (a.1 - b.1).abs() < 0.5, "{a:?} {b:?}");
+        let ring = preset_pts("donut", 0.0, 0.0, 200.0, 60.0).unwrap();
+        assert_eq!(ring.iter().map(|p| p.joined).collect::<Vec<_>>(), [false, true]);
+    }
+
     #[test]
     fn an_adjust_value_changes_the_brace_curl() {
         // 酒税の様式の大かっこは adj1=43032〜73447 を持つ。調整値が

@@ -317,6 +317,13 @@ fn fit_scale(
     Some(k)
 }
 
+/// A print area as (first row, end row, first column, end column). One of whole columns or whole
+/// rows ends where the content of the sheet ends, as in Excel and LibreOffice
+fn area_within((a, b): &(book::Pos, book::Pos), ext_rows: u32, ext_cols: u32) -> (u32, u32, u32, u32) {
+    let end = |first: u32, last: u32, of_sheet: u32, ext: u32| if last >= of_sheet { ext.max(first + 1) } else { last + 1 };
+    (a.row, end(a.row, b.row, 1_048_575, ext_rows), a.col, end(a.col, b.col, 16_383, ext_cols))
+}
+
 /// **紙の切れ目**(この行/この列から新しい紙になる、の一覧)。
 ///
 /// 画面に破線で見せるために外へ出す。刷る側([`sheet_to_pdf`])と
@@ -328,7 +335,7 @@ fn fit_scale(
 pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, Vec<u32>) {
     let (ext_rows, ext_cols) = grid.print_extent();
     let (r0, r1, c0, c1) = match setup.areas.first() {
-        Some((a, b)) if setup.areas.len() == 1 => (a.row, b.row + 1, a.col, b.col + 1),
+        Some(ab) if setup.areas.len() == 1 => area_within(ab, ext_rows, ext_cols),
         // 域が複数あるときは域ごとに紙が変わる — 画面の線は引かない
         // (どの域の切れ目か画面では言い分けられないため。嘘の線より無い方がよい)
         Some(_) => return (Vec::new(), Vec::new()),
@@ -1159,6 +1166,23 @@ pub fn shapes_leaf(shapes: &[(book::SheetShape, f32, f32)], paper: Paper) -> pdf
     board.leaves.remove(0)
 }
 
+/// The text of one shape alone, as the paper draws it (turned with the shape, or running down),
+/// on a square page with the middle of the shape in its middle: the page and its side in mm.
+/// `fonts` are the names of the faces the page is drawn with
+pub fn shape_text_leaf(sp: &book::SheetShape, fonts: &[String]) -> (pdfw::Leaf, f32) {
+    let mm = 25.4 / 96.0;
+    let (w, h) = (sp.width_px * mm, sp.height_px * mm);
+    let side = (w * w + h * h).sqrt() + 2.0;
+    let mut board = Board::new(Paper { width_mm: side, height_mm: side, ..Paper::default() });
+    {
+        let mut l1 = board.ink(0);
+        let (x, y_top) = ((side - w) / 2.0, (side + h) / 2.0);
+        shape_letters(&mut l1, sp, (x, y_top), (w, h), 1.0, fonts);
+        turn_pieces(&mut l1, 0, (side / 2.0, side / 2.0), sp.rot);
+    }
+    (board.leaves.remove(0), side)
+}
+
 fn leaf(paper: Paper) -> pdfw::Leaf {
     // A spreadsheet's page: its drawings go over the cells' text
     pdfw::Leaf { size_mm: Some((paper.width_mm, paper.height_mm)), over_text: true, ..Default::default() }
@@ -1933,7 +1957,7 @@ fn draw_sheet(
     let areas: Vec<(u32, u32, u32, u32)> = if setup.areas.is_empty() {
         vec![(0, ext_rows, 0, ext_cols)]
     } else {
-        setup.areas.iter().map(|(a, b)| (a.row, b.row + 1, a.col, b.col + 1)).collect()
+        setup.areas.iter().map(|ab| area_within(ab, ext_rows, ext_cols)).collect()
     };
     // 縮尺は**シートに1つ**(Excel も同じ)。域ごとに変えると同じ表が
     // 域によって違う大きさで刷られて帳票にならない。全部の域を覆う枠で測る
@@ -3472,7 +3496,7 @@ pub fn face_advance_in<'a>(base: Option<&'a str>, fonts: Option<&'a [String]>) -
         };
         let em = typeset::font::letter_advance_em(name, b, i, c)
             .unwrap_or(if c.is_ascii() { 0.55 } else { 1.0 });
-        em * l.size_pt * 25.4 / 72.0
+        em * l.drawn().0 * 25.4 / 72.0
     }
 }
 
@@ -3483,7 +3507,7 @@ impl ShapeTextLayout {
             if c == book::LINE_BREAK {
                 return 0.0;
             }
-            (if c.is_ascii() { 0.55 } else { 1.0 }) * l.size_pt * 25.4 / 72.0
+            (if c.is_ascii() { 0.55 } else { 1.0 }) * l.drawn().0 * 25.4 / 72.0
         }
     }
 
@@ -3812,37 +3836,6 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 (x, y_top - h / 2.0),
             ],
             "line" => vec![(x, y_top), (x + w, y_top - h)],
-            // **かっこ**(2026-09-01 発注者)。国税庁の酒税の様式が行の
-            // まとまりに使います。画面([`book::SheetShape::to_svg`])は
-            // 弧4つと縦線2本で描いていて、紙だけが直線1本でした。
-            // 同じ形にします — つまみの位置(`avLst` の adj)は読まず、
-            // 真ん中の既定です
-            "leftBrace" | "rightBrace" => {
-                let r = (w / 2.0).min(h / 4.0);
-                let cx = x + w / 2.0;
-                let cy = y_top - h / 2.0;
-                let (e, tip) = if sp.kind == "leftBrace" { (x + w, x) } else { (x, x + w) };
-                // 弧は四分円。画面と同じ数(12)に刻みます
-                let ko = |from: (f32, f32), c: (f32, f32), to: (f32, f32),
-                          out: &mut Vec<(f32, f32)>| {
-                    for k in 1..=12 {
-                        let t = k as f32 / 12.0;
-                        let u = 1.0 - t;
-                        out.push((
-                            u * u * from.0 + 2.0 * u * t * c.0 + t * t * to.0,
-                            u * u * from.1 + 2.0 * u * t * c.1 + t * t * to.1,
-                        ));
-                    }
-                };
-                let mut v = vec![(e, y_top)];
-                ko((e, y_top), (cx, y_top), (cx, y_top - r), &mut v);
-                v.push((cx, cy + r));
-                ko((cx, cy + r), (cx, cy), (tip, cy), &mut v);
-                ko((tip, cy), (cx, cy), (cx, cy - r), &mut v);
-                v.push((cx, y_top - h + r));
-                ko((cx, y_top - h + r), (cx, y_top - h), (e, y_top - h), &mut v);
-                v
-            }
             // 縦棒・勝ち負け: 棒ごとに閉じた長方形を落とす(紙も棒で)
             "spark-col" | "spark-wl" => {
                 let n = sp.points.len().max(1) as f32;
@@ -3919,8 +3912,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // 閉じるかどうか。**`path` は塗りがあるときだけ閉じます** —
             // 塗らない折れ線を閉じると、終点から始点へ1本余計に引かれます
             // (2026-08-27 に折れ線の図を紙で見て気づきました)
-            // かっこは閉じません(開いた線の形です)
-            "line" | "spark" | "ink" | "marker" | "leftBrace" | "rightBrace" => false,
+            "line" | "spark" | "ink" | "marker" => false,
             "path" => sp.fill.is_some() || sp.photo.is_some(),
             _ => true,
         };
@@ -3949,14 +3941,16 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                         ],
                         closed: true,
                         fill: true,
+                        shade: 0.0,
                         stroke: true,
+                        joined: false,
                     }]
                 })
         } else {
             let mut subs = Vec::new();
             let mut from = 0;
             for end in breaks.into_iter().chain(std::iter::once(pts.len())) {
-                subs.push(book::Poly { pts: pts[from..end].to_vec(), closed, fill: true, stroke: true });
+                subs.push(book::Poly { pts: pts[from..end].to_vec(), closed, fill: closed, shade: 0.0, stroke: true, joined: from > 0 });
                 from = end;
             }
             subs
@@ -3964,7 +3958,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
         // The outline a picture that fills the shape is cut to; the picture turns with it
         let outline_of = |subs: &[book::Poly]| {
             let mut outline = Vec::new();
-            for p in subs.iter().filter(|p| p.closed && p.fill && p.pts.len() >= 3) {
+            for p in subs.iter().filter(|p| p.fill && p.pts.len() >= 3) {
                 outline.push(pdfw::Suji::Ugoku(p.pts[0].0, p.pts[0].1));
                 outline.extend(p.pts[1..].iter().map(|q| pdfw::Suji::Hiku(q.0, q.1)));
                 outline.push(pdfw::Suji::Tojiru);
@@ -4050,7 +4044,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 }
                 let kage: Vec<(f32, f32)> =
                     p.pts.iter().map(|(x, y)| (x + zure, y - zure)).collect();
-                if p.closed && p.fill && sp.fill.is_some() {
+                if p.fill && sp.fill.is_some() {
                     l1.poly_a(kage.clone(), hai, 0.35);
                 }
                 if pen.is_some() && p.stroke {
@@ -4072,16 +4066,19 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
         // way is a hole (ECMA-376 20.1.9.15 path). Filled one by one, the
         // envelope icon of Word's letterhead came out a solid block
         // (2026-09-29)
-        let together = sp.kind == "path" && subs.len() > 1 && grad_ends.is_empty() && path_kind.is_none();
-        if together {
-            if let Some(c) = sp.fill.as_deref().and_then(hex_rgb) {
+        let plain = grad_ends.is_empty() && path_kind.is_none();
+        let fill = sp.fill.as_deref().and_then(hex_rgb);
+        let shade = |c: (f32, f32, f32), by: f32| (book::shaded(c.0, by), book::shaded(c.1, by), book::shaded(c.2, by));
+        let together = |i: usize| plain && (subs[i].joined || subs.get(i + 1).is_some_and(|p| p.joined));
+        for path in subs.chunk_by(|_, b| b.joined).filter(|c| plain && c.len() > 1 && c[0].fill) {
+            if let Some(c) = fill {
                 let mut suji = Vec::new();
-                for p in subs.iter().filter(|p| p.closed && p.fill && p.pts.len() >= 3) {
+                for p in path.iter().filter(|p| p.pts.len() >= 3) {
                     suji.push(pdfw::Suji::Ugoku(p.pts[0].0, p.pts[0].1));
                     suji.extend(p.pts[1..].iter().map(|q| pdfw::Suji::Hiku(q.0, q.1)));
                     suji.push(pdfw::Suji::Tojiru);
                 }
-                l1.michi(pdfw::Michi { suji, fill: Some(c), a: usu, ..Default::default() });
+                l1.michi(pdfw::Michi { suji, fill: Some(shade(c, path[0].shade)), a: usu, ..Default::default() });
             }
         }
         if let (Some(photo), Some(within)) = (&sp.photo, within.filter(|o| !o.outline.is_empty())) {
@@ -4110,9 +4107,9 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 });
             }
         }
-        for p in &subs {
-            if p.closed && p.fill && !together {
-                if let Some(c) = sp.fill.as_deref().and_then(hex_rgb) {
+        for (i, p) in subs.iter().enumerate() {
+            if p.fill && !together(i) {
+                if let Some(c) = fill.map(|c| shade(c, p.shade)) {
                     if let [from, to] = grad_ends[..] {
                         let grad = pdfw::Grad { from, to, stops: grad_stops.clone(), alphas: grad_alphas.clone(), shape: pdfw::GradShape::Linear };
                         l1.poly_grad(p.pts.clone(), c, usu, grad);
@@ -4144,6 +4141,18 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                     }
                 }
                 let ends = if p.closed { line.len() } else { line.len().saturating_sub(1) };
+                // An outline is one path: its corners are closed and its dashes run on from side to
+                // side. (Paths lie under pictures, so the outline around a photo is lines)
+                if ends > 1 && sp.photo.is_none() {
+                    let mut suji = vec![pdfw::Suji::Ugoku(line[0].0, line[0].1)];
+                    suji.extend(line[1..].iter().map(|q| pdfw::Suji::Hiku(q.0, q.1)));
+                    if p.closed {
+                        suji.push(pdfw::Suji::Tojiru);
+                    }
+                    let dash = kizami.clone().unwrap_or_default();
+                    l1.michi(pdfw::Michi { suji, stroke: Some(pen), w_mm: pen_w, dash, a: alpha, ..Default::default() });
+                    continue;
+                }
                 for i in 0..ends {
                     let (x1, y1) = line[i];
                     let (x2, y2) = line[(i + 1) % line.len()];
@@ -4151,6 +4160,26 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 }
             }
         }
+        // The text turns with the shape, about its middle (`a:xfrm@rot`, ECMA-376 20.1.7.6)
+        let from = l1.leaf.pieces.len();
+        shape_letters(l1, sp, (x, y_top), (w, h), scale, fonts);
+        if rot.abs() > 0.01 && !poly {
+            turn_pieces(l1, from, (x + w / 2.0, y_top - h / 2.0), rot);
+        }
+}
+
+/// Turns the pieces of text from number `from` on clockwise by `rot` degrees about a point
+fn turn_pieces(l1: &mut Ink, from: usize, (cx, cy): (f32, f32), rot: f32) {
+    let (s, c) = rot.to_radians().sin_cos();
+    for p in &mut l1.leaf.pieces[from..] {
+        let (dx, dy) = (p.x_mm - cx, p.y_mm - cy);
+        (p.x_mm, p.y_mm) = (cx + dx * c + dy * s, cy - dx * s + dy * c);
+        p.rotation -= rot;
+    }
+}
+
+/// The text of a shape whose box, not turned, has its top left corner at (x, y_top)
+fn shape_letters(l1: &mut Ink, sp: &book::SheetShape, (x, y_top): (f32, f32), (w, h): (f32, f32), scale: f32, fonts: &[String]) {
         // 図形の中の文字(テキストボックス)。揃えの指定があれば従います
         if let Some(t) = &sp.text {
             // **字の大きさは箱が言います。** 言っていなければ文書の既定の
@@ -4185,6 +4214,25 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 // (1.17 em for MS Mincho) put the column 0.27 em low (Word 365, 2026-12-16,
                 // wpst0000: 8.5 pt at 32 pt)
                 let agari = 1.0 - SAGARI_KITEI;
+                // The colour and the weight of each letter, from its run
+                let looks: Vec<((f32, f32, f32), bool)> = match sp.rich() {
+                    Some(paras) if book::paras_text(paras) == *t => paras
+                        .iter()
+                        .flat_map(|p| {
+                            p.runs
+                                .iter()
+                                .flat_map(|r| {
+                                    let l = book::RunLook::of(&sp.text_fmt, r);
+                                    let c = l.color.as_deref().and_then(hex_rgb).unwrap_or(iro);
+                                    r.text.chars().map(move |_| (c, l.bold)).collect::<Vec<_>>()
+                                })
+                                .chain(std::iter::once((iro, false)))
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let look = |k: usize| looks.get(k).copied().unwrap_or((iro, sp.text_fmt.bold));
+                let mut at = 0usize;
                 let mut col = 0usize;
                 for danraku in t.split('\n') {
                     let cs: Vec<char> = danraku.chars().collect();
@@ -4205,49 +4253,48 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                         let mut i = 0;
                         while i < chunk.len() {
                             // A run of ASCII letters and digits is turned as one piece
-                            let j = chunk[i..].iter().position(|c| !(c.is_ascii() && *c != ' '))
-                                .map_or(chunk.len(), |k| i + k);
+                            // (in one look), its middle on the middle of the column
+                            let j = (i..chunk.len())
+                                .find(|&k| !(chunk[k].is_ascii() && chunk[k] != ' ') || look(at + k) != look(at + i))
+                                .unwrap_or(chunk.len());
+                            let (c_of, bold) = look(at + i);
                             if j > i {
                                 let run: String = chunk[i..j].iter().collect();
                                 let haba: f32 = run.chars().map(|_| 0.55 * em_mm).sum();
                                 let ty = y_top - it - start - step * i as f32;
-                                l1.text_kazari(&run, pt, cx + em_mm * 0.3, ty, iro,
-                                               sp.text_fmt.bold, fno, haba, false, false, -90.0, false);
+                                l1.text_kazari(&run, pt, cx - em_mm * (0.5 - SAGARI_KITEI), ty, c_of,
+                                               bold, fno, haba, false, false, -90.0, false);
                                 i = j;
                                 continue;
                             }
                             let c = typeset::vertical_form(chunk[i]);
                             if c != ' ' && c != '\u{3000}' {
                                 let ty = y_top - it - start - step * i as f32 - em_mm * agari;
-                                l1.text_font(&c.to_string(), pt, cx - em_mm / 2.0, ty, iro,
-                                             sp.text_fmt.bold, fno_for(c));
+                                l1.text_font(&c.to_string(), pt, cx - em_mm / 2.0, ty, c_of,
+                                             bold, fno_for(c));
                             }
                             i += 1;
                         }
+                        at += chunk.len();
                     }
+                    // (the end of the paragraph)
+                    at += 1;
                 }
                 let _ = il;
                 return;
             }
-            // **縦組みの箱**(`<a:bodyPr vert="…">`。2026-08-31 発注者)。
-            // 箱が細いので、横に組むと1字ずつ折り返されて「F o r」のように
-            // 落ちます。国税庁の消費税の表の「For the current year」が
-            // これでした。字を 90 度倒して、箱の高さを行の長さに使います
+            // **Text turned with its box** (`<a:bodyPr vert="vert">`, ECMA-376 20.1.10.83): it is set
+            // in a box as wide as the shape is high, and turned clockwise with it; the top of the
+            // lines is at the right of the shape
             if sp.text_fmt.vertical {
-                let hitotsu = |c: char| {
-                    (if c.is_ascii() { 0.55f32 } else { 1.0 }) * pt * 25.4 / 72.0
-                };
-                let haba: f32 = t.chars().filter(|c| *c != '\n').map(hitotsu).sum();
-                // 箱の中ほどから、上から下へ。字は右へ倒します(vert)
-                let tx = x + (w - pt * 25.4 / 72.0) / 2.0 + pt * 25.4 / 72.0 * 0.8;
-                let ty = y_top - (h - haba).max(0.0) / 2.0;
-                let hito: String = t.chars().filter(|c| *c != '\n').collect();
-                let iro =
-                    sp.text_fmt.color.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
-                // One piece, so one face: the one for the letters the shape's face lacks when it lacks any
-                let face = hito.chars().map(&fno_for).find(|f| *f != fno).unwrap_or(fno);
-                l1.text_kazari(&hito, pt, tx, ty, iro, sp.text_fmt.bold, face, haba,
-                               false, false, -90.0, false);
+                let mut flat = sp.clone();
+                flat.text_fmt.vertical = false;
+                let (l, r, tp, b) = sp.text_fmt.ins_mm;
+                flat.text_fmt.ins_mm = (tp, b, r, l);
+                let (cx, cy) = (x + w / 2.0, y_top - h / 2.0);
+                let from = l1.leaf.pieces.len();
+                shape_letters(l1, &flat, (cx - h / 2.0, cy + w / 2.0), (h, w), scale, fonts);
+                turn_pieces(l1, from, (cx, cy), 90.0);
                 return;
             }
             // **改行で折ります**(2026-08-30)。Word のテキストボックスは
@@ -4269,7 +4316,8 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             let iro = sp.text_fmt.color.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
             for g in &lay.lines {
                 for sg in &g.segs {
-                    let (rpt, c) = (sg.look.size_pt * scale, sg.look.color.as_deref().and_then(hex_rgb).unwrap_or(iro));
+                    let (rpt, rise) = sg.look.drawn();
+                    let (rpt, rise, c) = (rpt * scale, rise * scale * 25.4 / 72.0, sg.look.color.as_deref().and_then(hex_rgb).unwrap_or(iro));
                     let name = sg.look.font.as_deref().or(sp.text_fmt.font.as_deref());
                     // The bold or italic face when the list holds it, as `face_advance_in` measures
                     let f = name
@@ -4289,7 +4337,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                     let mut px = x + sg.x_mm;
                     for part in chars.chunk_by(|a, b| has(*a) == has(*b)) {
                         let pw: f32 = part.iter().map(|ch| adv(&sg.look, *ch) * scale).sum();
-                        l1.text_kazari(&part.iter().collect::<String>(), rpt, px, y_top - g.base_mm, c, sg.look.bold,
+                        l1.text_kazari(&part.iter().collect::<String>(), rpt, px, y_top - g.base_mm + rise, c, sg.look.bold,
                                        if has(part[0]) { f } else { other }, pw,
                                        sg.look.underline, sg.look.strike, 0.0, sg.look.italic);
                         px += pw;
@@ -5460,13 +5508,30 @@ mod zukei_tests {
         }
     }
 
+    /// The dashes of a curve go on through its pieces, and the inner outline of a preset is a hole
+    #[test]
+    fn a_ring_has_a_hole_and_dashes_that_go_on() {
+        let mut sp = hako("donut");
+        sp.dash = Some("dash".into());
+        let leaf = shapes_leaf(&[(sp, 20.0, 200.0)], Paper::default());
+        assert!(leaf.polys.is_empty() && leaf.rules.is_empty());
+        let fill = leaf.paths.iter().find(|p| p.fill.is_some()).expect("a fill");
+        assert_eq!(fill.suji.iter().filter(|s| matches!(s, pdfw::Suji::Ugoku(..))).count(), 2);
+        assert_eq!(leaf.paths.iter().filter(|p| p.stroke.is_some() && p.dash.len() == 2 && p.suji.len() > 20).count(), 2);
+        // The sides of a cube are darker and lighter than its front
+        let cube = shapes_leaf(&[(hako("cube"), 20.0, 200.0)], Paper::default());
+        let mut fills: Vec<_> = cube.polys.iter().map(|p| (p.rgb.0 * 255.0).round() as i32).collect();
+        fills.sort();
+        assert_eq!(fills, [177, 221, 228]);
+    }
+
     /// **図形だけの紙面が組める。** シートを通しません
     #[test]
     fn shapes_alone_make_a_page() {
         let leaf = shapes_leaf(&[(hako("rect"), 20.0, 200.0)], Paper::default());
         assert_eq!(leaf.size_mm, Some((210.0, 297.0)));
         assert!(!leaf.polys.is_empty(), "塗りが出ていない");
-        assert!(!leaf.rules.is_empty(), "線が出ていない");
+        assert!(leaf.paths.iter().any(|p| p.stroke.is_some()), "no outline");
     }
 
     /// A gradient from top to bottom (90 degrees) runs from the top edge of
@@ -5549,7 +5614,8 @@ mod zukei_tests {
         ];
         let leaf = shapes_leaf(&[(sp, 20.0, 200.0)], Paper::default());
         assert!(leaf.polys.is_empty(), "outlines filled one by one");
-        assert_eq!(leaf.paths.len(), 1);
+        // (the fill and the line of each outline)
+        assert_eq!(leaf.paths.iter().map(|p| (p.fill.is_some(), p.stroke.is_some())).collect::<Vec<_>>(), [(true, false), (false, true), (false, true)]);
         let starts = leaf.paths[0].suji.iter().filter(|s| matches!(s, pdfw::Suji::Ugoku(..))).count();
         assert_eq!(starts, 2, "outlines joined: {:?}", leaf.paths[0].suji);
         assert!(!leaf.paths[0].fill_gusuu, "a hole comes from the winding (nonzero)");
@@ -5644,7 +5710,7 @@ mod zukei_tests {
         let lines = |l: &pdfw::Leaf| l.rules.len() + l.paths.len() + l.polys.len();
         assert_eq!(lines(&leaves[0]), 0, "the shape went on the first page");
         assert!(lines(&leaves[1]) > 0, "the shape is not on the second page");
-        let x = leaves[1].rules.iter().map(|r| r.x1_mm).fold(f32::MAX, f32::min);
+        let x = leaves[1].paths.iter().flat_map(|p| &p.suji).filter_map(|s| match s { pdfw::Suji::Ugoku(x, _) => Some(*x), _ => None }).fold(f32::MAX, f32::min);
         assert!(x < 60.0, "the shape is not at the left of the second page: {x}");
     }
 
@@ -6294,6 +6360,23 @@ mod zukei_tests {
         let ten = |l: &pdfw::Leaf| l.polys.first().map(|p| p.points.len()).unwrap_or(0);
         assert!(ten(&shikaku) > 0 && ten(&kado) > ten(&shikaku),
             "角丸が四角のまま: 角丸 {} 点 / 四角 {} 点", ten(&kado), ten(&shikaku));
+    }
+
+    /// The text of a turned shape turns with it, about the middle of the shape
+    #[test]
+    fn the_text_of_a_turned_shape_turns_with_it() {
+        let sp = book::SheetShape { kind: "rect".into(), text: Some("ab".into()), width_px: 300.0, height_px: 40.0, ..Default::default() };
+        let at = |rot: f32| {
+            let leaf = shapes_leaf(&[(book::SheetShape { rot, ..sp.clone() }, 0.0, 200.0)], Paper::default());
+            let p = &leaf.pieces[0];
+            (p.x_mm, p.y_mm, p.rotation)
+        };
+        let mm = 25.4 / 96.0;
+        let (cx, cy) = (150.0 * mm, 200.0 - 20.0 * mm);
+        let (flat, up) = (at(0.0), at(270.0));
+        // The start of the text, left of the middle, is below the middle after three quarters
+        assert!((up.0 - (cx - (flat.1 - cy))).abs() < 0.01 && (up.1 - (cy + (flat.0 - cx))).abs() < 0.01, "{flat:?} {up:?}");
+        assert_eq!((flat.2, up.2.rem_euclid(360.0)), (0.0, 90.0));
     }
 
     /// A line shape is printed exactly between its end points, level and upright ones

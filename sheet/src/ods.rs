@@ -12,7 +12,7 @@ mod formula;
 mod numfmt;
 mod numfmt_write;
 mod page;
-mod read;
+pub(crate) mod read;
 mod settings;
 mod styles;
 mod valid;

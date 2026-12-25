@@ -1,7 +1,7 @@
 //! The dashes of lines: `draw:stroke-dash` of an odt and the preset dashes of DrawingML
 //! (`a:prstDash`, ECMA-376 20.1.10.49), in lengths of the line's width
 
-use crate::xml::Node;
+use super::xml::Node;
 
 /// The presets as (name, long, long dashes, short dashes, gap)
 const PRESETS: [(&str, f32, u32, u32, f32); 10] = [
@@ -21,12 +21,12 @@ const PRESETS: [(&str, f32, u32, u32, f32); 10] = [
 /// long and short dashes, then their lengths and the gap. A length is a share of the width
 /// (`400%`) or a measure; one that is not said is a dot. LibreOffice writes round ends
 /// (`draw:style="round"`) with one width taken from the dash and given to the gap
-pub(crate) fn preset_of(n: &Node, width_pt: f32) -> &'static str {
+pub fn preset_of(n: &Node, width_pt: f32) -> &'static str {
     let len = |k: &str| -> Option<f32> {
         let v = n.attr(k)?.trim();
         match v.strip_suffix('%') {
             Some(p) => p.trim().parse::<f32>().ok().map(|p| p / 100.0),
-            None => crate::len_pt(v).map(|p| p / width_pt.max(0.25)),
+            None => crate::ods::read::length_mm(v).map(|mm| mm * 72.0 / 25.4 / width_pt.max(0.25)),
         }
     };
     let count = |k: &str| n.attr(k).and_then(|v| v.parse::<u32>().ok());
@@ -54,7 +54,7 @@ pub(crate) fn preset_of(n: &Node, width_pt: f32) -> &'static str {
 
 /// The definition of a preset dash under the bare name `OwDash`, as LibreOffice writes the one
 /// of a docx. A name that is no preset is a `dash`
-pub(crate) fn definition(name: &str) -> String {
+pub fn definition(name: &str) -> String {
     let p = PRESETS.iter().find(|p| p.0 == name).unwrap_or(&PRESETS[0]);
     let short = if p.3 > 0 { format!(r#" draw:dots2="{}" draw:dots2-length="100%""#, p.3) } else { String::new() };
     format!(
@@ -70,7 +70,7 @@ mod tests {
     use super::*;
 
     fn read(x: &str) -> &'static str {
-        preset_of(crate::xml::parse(x).nodes().next().unwrap(), 2.0)
+        preset_of(crate::odf::xml::parse(x).nodes().next().unwrap(), 2.0)
     }
 
     #[test]

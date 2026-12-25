@@ -346,8 +346,9 @@ with tempfile.TemporaryDirectory() as d:
     check(fc and fc[0]["kind"] == "choice" and fc[0]["options"] == ["男", "女"] and fc[0]["value"] == "女",
           f"選択肢の欄: {fc}")
     plain = office_sheet.Book.fill(office_sheet.Book.open(os.path.join(d, "g.form.adoc")), data).draw_list()
-    lines = lambda x: sum(1 for it in x["pages"][0]["items"] if it["type"] == "line")
-    check(lines(dl) > lines(plain), "選んだ字を囲む丸が無い")
+    # The circle is one outline: a path with a stroke
+    drawn = lambda x: sum(1 for it in x["pages"][0]["items"] if it["type"] == "path" and it["stroke"])
+    check(drawn(dl) == drawn(plain) + 1, "選んだ字を囲む丸が無い")
 
 # A book written as adoc with its look apart, fonts replaced, a shape made a field
 with tempfile.TemporaryDirectory() as d:

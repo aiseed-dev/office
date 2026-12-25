@@ -58,6 +58,14 @@ pub struct RunLook {
 }
 
 impl RunLook {
+    /// The size the letters are drawn at, and how far above the line they stand, both in pt: a
+    /// raised or lowered run is smaller
+    pub fn drawn(&self) -> (f32, f32) {
+        use crate::RunPosition::*;
+        let (k, rise) = (if self.sup { Superscript } else if self.sub { Subscript } else { Baseline }).size_and_rise();
+        (self.size_pt * k, self.size_pt * rise)
+    }
+
     pub fn of(tf: &TextFmt, r: &RichRun) -> RunLook {
         use crate::RunPosition::*;
         let (sup, sub) = match r.vert {

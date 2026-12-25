@@ -875,10 +875,14 @@ impl Calc {
                 // 文字の効果と縦書き
                 let mut row = div().flex().flex_row().items_center().gap_1().flex_wrap()
                     .child(lab(ui::t!("effects").to_string()));
-                row = row.child(chip("shp-tv".into(), ui::t!("vertical_2").to_string(), tf.vertical)
+                row = row.child(chip("shp-tv".into(), ui::t!("vertical_2").to_string(), tf.vertical || tf.upright)
                     .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
-                        this.shape_edit(|sp| sp.text_fmt.vertical = !sp.text_fmt.vertical);
+                        // (Japanese vertical text: the letters stay upright)
+                        this.shape_edit(|sp| {
+                            let on = !(sp.text_fmt.vertical || sp.text_fmt.upright);
+                            (sp.text_fmt.vertical, sp.text_fmt.upright) = (false, on);
+                        });
                         this.status = ui::t!("vertical_writing_toggled").into();
                         cx.notify();
                     })));

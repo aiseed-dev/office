@@ -278,24 +278,6 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_document_nested_too_deep_converts() {
-        on_8mb(|| {
-            for body in [
-                nested("<text:list><text:list-item>", "</text:list-item></text:list>", N / 2),
-                nested("<text:p><text:span>", "</text:span></text:p>", N / 2),
-                nested("<table:table><table:table-row><table:table-cell>", "</table:table-cell></table:table-row></table:table>", N / 3),
-                nested("<draw:frame><draw:text-box>", "</draw:text-box></draw:frame>", N / 2),
-            ] {
-                let content = format!(
-                    r#"<office:document-content xmlns:office="o" xmlns:text="t" xmlns:table="b" xmlns:draw="d"><office:body><office:text>{body}</office:text></office:body></office:document-content>"#
-                );
-                let (doc, _) = crate::parse(&content, "", "");
-                drop(doc);
-            }
-        });
-    }
-
-    #[test]
     fn nesting_at_the_limit_is_kept() {
         let xml = nested("<a>", "</a>", MAX_DEPTH);
         let t = parse(&xml);

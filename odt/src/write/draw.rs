@@ -790,7 +790,7 @@ impl W<'_> {
                 None => {
                     let (w, h) = ((g.w_mm * 100.0).round().max(1.0), (g.h_mm * 100.0).round().max(1.0));
                     let polys = book::spec_polys(&shape.prst, 0.0, 0.0, w, h, &shape.adj)?;
-                    format!(r#"svg:viewBox="0 0 {w} {h}" draw:type="non-primitive" draw:enhanced-path="{}""#, polys_path(&polys))
+                    format!(r#"svg:viewBox="0 0 {w} {h}" draw:type="non-primitive" {}"#, crate::geometry::path_attrs(&polys))
                 }
             },
         };
@@ -954,28 +954,6 @@ impl CustomPath {
         let (w, h) = size.unwrap_or((1.0, 1.0));
         CustomPath { path: path.trim_end().to_string(), w: w.round().max(1.0) as i64, h: h.round().max(1.0) as i64 }
     }
-}
-
-/// The outlines of a preset geometry as `draw:enhanced-path` commands. A line that is not
-/// filled (or not drawn) says so before its first point
-fn polys_path(polys: &[book::Poly]) -> String {
-    let mut out = String::new();
-    for p in polys {
-        if !p.fill {
-            out.push_str("F ");
-        }
-        if !p.stroke {
-            out.push_str("S ");
-        }
-        for (i, (x, y)) in p.pts.iter().enumerate() {
-            let _ = write!(out, "{} {} {} ", if i == 0 { "M" } else { "L" }, x.round() as i64, y.round() as i64);
-        }
-        if p.closed {
-            out.push_str("Z ");
-        }
-        out.push_str("N ");
-    }
-    out.trim_end().to_string()
 }
 
 /// What the model says differently from the note of a shape. The note holds the anchor as the

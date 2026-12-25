@@ -6188,7 +6188,11 @@ impl Render for Calc {
                            };
                            let editing_this = self.shape_text_active()
                                && self.shape_edit.as_ref().is_some_and(|e| e.target == this_ref);
-                           if !sp.text_fmt.vertical && !sp.text_fmt.upright && (sp.text.is_some() || editing_this) {
+                           // Turned text and text that runs down are a picture made by the
+                           // paper's own routine (gpui cannot turn letters)
+                           let down = sp.text_fmt.vertical || sp.text_fmt.upright;
+                           let turned = down || (sp.rot.rem_euclid(360.0) > 0.01 && !editing_this);
+                           if !turned && (sp.text.is_some() || editing_this) {
                                let src = if editing_this { self.live_shape(this_ref) } else { None };
                                let mut shown = src.unwrap_or_else(|| sp.clone());
                                shown.width_px = sp.width_px;
@@ -6200,86 +6204,19 @@ impl Render for Calc {
                                for el in self.shape_text_screen(window, &shown, (x, y, sp.width_px, sp.height_px), editing) {
                                    keyed.push((stack, el));
                                }
-                           } else if let Some(t) = sp.text.as_ref() {
-                               // 組み方(揃え・縦書き・箇条書き・文字効果)。
-                               // **選べる物は描く** — 効かない設定を置かない
-                               let tf = &sp.text_fmt;
-                               // The same box as on paper: the body insets
-                               // (a:bodyPr lIns/rIns/tIns/bIns), the box's
-                               // font size in points, and its font (a
-                               // missing font is replaced within its family,
-                               // as for cells)
-                               let mm_px = 96.0 / 25.4 * z;
-                               let (il, ir, it, ib) = tf.ins_mm;
-                               let (il, ir, it, ib) = (il * mm_px, ir * mm_px, it * mm_px, ib * mm_px);
-                               let family = tf
-                                   .font
-                                   .as_deref()
-                                   .and_then(|n| self.screen_family(n))
-                                   .unwrap_or_else(|| self.font_name.clone());
-                               let mut td = div()
-                                   .absolute()
-                                   .left(px(x + il))
-                                   .top(px(y + it))
-                                   .w(px((sp.width_px - il - ir).max(8.0)))
-                                   .h(px((sp.height_px - it - ib).max(8.0)))
-                                   .overflow_hidden()
-                                   .text_size(px(tf.size_pt.unwrap_or(11.0) * 96.0 / 72.0 * z))
-                                   .font_family(family)
-                                   // The text colour the shape names (paper draws the same colour)
-                                   .text_color(crate::util::shape_text_color(tf.color.as_deref(), AUTO_CELL_TEXT))
-                                   .when(tf.bold, |d| d.font_weight(gpui::FontWeight::BOLD))
-                                   .whitespace_normal()
-                                   // 縦の揃えは flex の縦並びで取る
-                                   .flex()
-                                   .flex_col();
-                               td = match tf.anchor {
-                                   book::TextAnchor::Top => td.justify_start(),
-                                   book::TextAnchor::Middle => td.justify_center(),
-                                   book::TextAnchor::Bottom => td.justify_end(),
-                               };
-                               td = match tf.align {
-                                   book::HAlign::Center => td.text_center(),
-                                   book::HAlign::Right => td.text_right(),
-                                   _ => td,
-                               };
-                               if tf.strike {
-                                   td = td.line_through();
+                           } else if let Some(shown) = self.live_shape(this_ref).filter(|s| s.text.is_some()) {
+                               if let Some((img, side)) = self.shape_text_picture(&shown) {
+                                   keyed.push((
+                                       stack,
+                                       gpui::img(img)
+                                           .absolute()
+                                           .left(px(x + (sp.width_px - side) / 2.0))
+                                           .top(px(y + (sp.height_px - side) / 2.0))
+                                           .w(px(side))
+                                           .h(px(side))
+                                           .into_any_element(),
+                                   ));
                                }
-                               // 上付き・下付きは小さくして寄せる(セルと同じ手)
-                               if tf.sup || tf.sub {
-                                   td = td.text_size(px(us * 8.5 * z));
-                                   td = if tf.sup { td.pb_2() } else { td.pt_2() };
-                               }
-                               // 縦書きは1字ずつ縦に並べる(セルの縦積みと同じ)。
-                               // GPUI に字の回転が無いので、和文はこれが素直
-                               if tf.vertical {
-                                   let mut col = div().flex().flex_col().items_center();
-                                   for ch in t.chars() {
-                                       col = col
-                                           .child(SharedString::from(ch.to_string()));
-                                   }
-                                   td = td.child(col);
-                               } else {
-                                   // 箇条書きは行の頭に印を付ける(実際に付けて見せる)
-                                   let body = match tf.bullet {
-                                       None => t.clone(),
-                                       Some(num) => t
-                                           .lines()
-                                           .enumerate()
-                                           .map(|(i, l)| {
-                                               if num {
-                                                   format!("{}. {l}", i + 1)
-                                               } else {
-                                                   format!("・{l}")
-                                               }
-                                           })
-                                           .collect::<Vec<_>>()
-                                           .join("\n"),
-                                   };
-                                   td = td.child(SharedString::from(body));
-                               }
-                               keyed.push((stack, td.into_any_element()));
                            }
                            let _ = i;
                        }

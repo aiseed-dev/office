@@ -731,6 +731,10 @@ pub fn write_pages_fonts<W: std::io::Write>(
                     // 当てにならなくなります — 書いた後で消しておきます
                     2 => {
                         usu(&mut c, &mut usu_now, page.paths[k].a);
+                        // (the dashes of the rule before do not go on in the path)
+                        if kizami.take().is_some() {
+                            c.set_dash_pattern([], 0.0);
+                        }
                         michi_kaku(&mut c, &page.paths[k], pt);
                         fill_now = None;
                     }

@@ -3689,6 +3689,88 @@ mod shape_roundtrip_tests {
         assert!(back.sheets[0].shapes_new.is_empty());
     }
 
+    /// `<a:noFill/>` of the shape itself holds against the references of its style, for the fill and
+    /// the line, and only for that shape of a group
+    #[test]
+    fn no_line_of_a_shape_holds_against_its_style() {
+        let xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+        let a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        let style = r#"<xdr:style><a:lnRef idx="3"><a:srgbClr val="FFFFFF"/></a:lnRef><a:fillRef idx="1"><a:srgbClr val="4472C4"/></a:fillRef><a:effectRef idx="0"><a:srgbClr val="000000"/></a:effectRef><a:fontRef idx="minor"><a:srgbClr val="FFFFFF"/></a:fontRef></xdr:style>"#;
+        let sp = |n: &str, look: &str| format!(r#"<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="{n}"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{look}</xdr:spPr>{style}</xdr:sp>"#);
+        let three = [sp("a", "<a:ln><a:noFill/></a:ln>"), sp("b", "<a:noFill/>"), sp("c", "")];
+        let from = r#"<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="952500" cy="952500"/>"#;
+        let alone: String = three.iter().map(|s| format!("<xdr:oneCellAnchor>{from}{s}</xdr:oneCellAnchor>")).collect();
+        let group = format!(r#"<xdr:oneCellAnchor>{from}<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="1" name="g"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/><a:chOff x="0" y="0"/><a:chExt cx="952500" cy="952500"/></a:xfrm></xdr:grpSpPr>{}</xdr:grpSp></xdr:oneCellAnchor>"#, three.concat());
+        for body in [alone, group] {
+            let got: Vec<(bool, bool)> = parse_drawing_anchors(&format!(r#"<xdr:wsDr xmlns:xdr="{xdr}" xmlns:a="{a}">{body}</xdr:wsDr>"#))
+                .iter()
+                .map(|g| match &g.5 {
+                    DrawKind::Shape(s) => (s.fill.is_some(), s.line.is_some()),
+                    _ => panic!("not a shape"),
+                })
+                .collect();
+            assert_eq!(got, [(true, false), (false, true), (true, true)]);
+        }
+    }
+
+    /// A print area of whole columns or whole rows is one of the model and stays as it was written
+    #[test]
+    fn a_print_area_of_whole_columns_round_trips() {
+        let area = |v: &str| parse_print_area(&format!(r#"<definedName name="_xlnm.Print_Area" localSheetId="0">{v}</definedName>"#));
+        let last = book::Pos::new(1_048_575, 9);
+        assert_eq!(area("'1 月'!$A:$J"), Some((0, vec![(book::Pos::new(0, 0), last)])));
+        assert_eq!(area("S!$2:$5"), Some((0, vec![(book::Pos::new(1, 0), book::Pos::new(4, 16_383))])));
+        let mut b = Book::new();
+        b.sheets[0].name = "S".into();
+        b.sheets[0].print_areas = vec![(book::Pos::new(0, 0), last)];
+        assert!(crate::xlsx::write::defined_names_xml(&b).contains(">'S'!$A:$J<"), "{}", crate::xlsx::write::defined_names_xml(&b));
+        b.sheets[0].print_areas = vec![(book::Pos::new(1, 0), book::Pos::new(4, 16_383))];
+        assert!(crate::xlsx::write::defined_names_xml(&b).contains(">'S'!$2:$5<"));
+    }
+
+    /// The anchor of a shape turned on its side holds the turned box (as Excel writes it); the shape
+    /// stands about the middle of that box, and a move or a new size is written the same way
+    #[test]
+    fn a_shape_on_its_side_stands_in_the_box_of_its_anchor() {
+        let xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+        let a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        // 600 by 100 px, turned by 270 degrees: 100 px wide and 600 px high from (10, 20)
+        let xml = format!(r#"<xdr:wsDr xmlns:xdr="{xdr}" xmlns:a="{a}"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>190500</xdr:rowOff></xdr:from><xdr:to><xdr:col>1</xdr:col><xdr:colOff>400000</xdr:colOff><xdr:row>30</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="t"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm rot="16200000"><a:off x="0" y="0"/><a:ext cx="5715000" cy="952500"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>"#);
+        let px = |v: i64| v as f32 / 9525.0;
+        let got = parse_drawing_anchors(&xml);
+        assert_eq!((px(got[0].1), px(got[0].2), px(got[0].3), px(got[0].4)), (10.0 - 250.0, 20.0 + 250.0, 600.0, 100.0));
+        let DrawKind::Shape(s) = &got[0].5 else { panic!("not a shape") };
+        let mut b = Book::new();
+        let mut s = book::SheetShape { dx_px: -240.0, dy_px: 270.0, width_px: 600.0, height_px: 100.0, ..(**s).clone() };
+        assert_eq!((s.to, s.anchor_box()), (None, (10.0, 20.0, 100.0, 600.0)));
+        s.line = Some("000000".into());
+        b.sheets[0].shapes_new.push(s);
+        let mut buf = Cursor::new(Vec::new());
+        crate::xlsx::write(&b, &mut buf).unwrap();
+        let (r, _) = crate::xlsx::read(Cursor::new(buf.into_inner())).unwrap();
+        let t = &r.sheets[0].shapes_new[0];
+        assert_eq!((t.at, t.width_px, t.height_px, t.rot), (book::Pos::new(0, 0), 600.0, 100.0, 270.0));
+        assert!((t.dx_px + 240.0).abs() < 0.1 && (t.dy_px - 270.0).abs() < 0.1, "{} {}", t.dx_px, t.dy_px);
+    }
+
+    /// A free form of Excel is filled, alone and in a group, and stays so when it is written
+    #[test]
+    fn a_free_form_is_filled_also_in_a_group() {
+        let xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+        let a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        let form = r#"<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="花"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm><a:custGeom><a:avLst/><a:pathLst><a:path w="100" h="100"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="100" y="0"/></a:lnTo><a:lnTo><a:pt x="50" y="100"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val="BA6ECB"/></a:solidFill><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:sp>"#;
+        let from = r#"<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="952500" cy="952500"/>"#;
+        let group = format!(r#"<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="1" name="g"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/><a:chOff x="0" y="0"/><a:chExt cx="952500" cy="952500"/></a:xfrm></xdr:grpSpPr>{form}{form}</xdr:grpSp>"#);
+        let xml = format!(r#"<xdr:wsDr xmlns:xdr="{xdr}" xmlns:a="{a}"><xdr:oneCellAnchor>{from}{form}</xdr:oneCellAnchor><xdr:oneCellAnchor>{from}{group}</xdr:oneCellAnchor></xdr:wsDr>"#);
+        let got = parse_drawing_anchors(&xml);
+        assert_eq!(got.len(), 3);
+        for d in got {
+            let DrawKind::Shape(s) = d.5 else { panic!("not a shape") };
+            assert_eq!((s.kind.as_str(), s.points.len(), s.fill.as_deref()), ("path", 4, Some("BA6ECB")));
+            assert!(!crate::xlsx::write::shape_xml(&s, 2, None).contains(r#"fill="none""#));
+        }
+    }
+
     /// The arrow heads and the dash of a line come back
     #[test]
     fn the_ends_of_a_line_round_trip() {

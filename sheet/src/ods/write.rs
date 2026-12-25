@@ -40,7 +40,7 @@ impl WriteReport {
     }
 }
 
-const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:css3t="http://www.w3.org/TR/css3-text/" xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" office:version="1.3""#;
+const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:css3t="http://www.w3.org/TR/css3-text/" xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" xmlns:drawooo="http://openoffice.org/2010/draw" office:version="1.3""#;
 
 /// Columns and rows past the last used one are written as one repeated
 /// element up to the sheet's size, as LibreOffice does
@@ -184,8 +184,11 @@ struct Styles {
     fonts: Vec<String>,
     /// Looks of runs inside cells, as the text styles `T1`, `T2`, …
     texts: Vec<String>,
-    /// Looks of shapes and pictures, as the graphic styles `gr1`, …
-    graphics: Vec<String>,
+    /// Looks of shapes and pictures, as the graphic styles `gr1`, …: the graphic properties, and
+    /// the attribute that sets its text vertical
+    graphics: Vec<(String, &'static str)>,
+    /// The dashes and the line ends the graphic styles name
+    defs: super::drawing::Defs,
     /// Looks of conditional formats, as the named cell styles
     /// `ConditionalStyle_1`, … in styles.xml
     conds: Vec<book::CondLook>,
@@ -345,7 +348,8 @@ impl Styles {
         format!("P{}", i + 1)
     }
 
-    fn graphic(&mut self, props: String) -> String {
+    fn graphic(&mut self, props: String, writing: &'static str) -> String {
+        let props = (props, writing);
         let i = self.graphics.iter().position(|x| *x == props).unwrap_or_else(|| {
             self.graphics.push(props);
             self.graphics.len() - 1
@@ -525,7 +529,7 @@ fn sheet_body(sh: &Sheet, book: &Book, st: &mut Styles, out: &mut String, rep: &
             continue;
         }
         let href = st.picture(&i.data);
-        let style = st.graphic(r#"draw:stroke="none" draw:fill="none""#.to_string());
+        let style = st.graphic(r#"draw:stroke="none" draw:fill="none""#.to_string(), "");
         extras.entry(i.at).or_default().1.push_str(&super::drawing::image_xml(i, &href, &style));
     }
     for shp in sh.shapes.iter().chain(&sh.shapes_new) {
@@ -533,19 +537,21 @@ fn sheet_body(sh: &Sheet, book: &Book, st: &mut Styles, out: &mut String, rep: &
         if shp.kept {
             continue;
         }
-        if super::drawing::shape_type(&shp.kind).is_none() {
-            rep.note("shape", 1);
-            continue;
-        }
-        let style = st.graphic(super::drawing::shape_graphic(shp));
-        let para = st.paragraph(super::drawing::shape_paragraph(shp));
+        let props = super::drawing::shape_graphic(shp, &mut st.defs);
+        let style = st.graphic(props, match (shp.text_fmt.vertical, shp.text_fmt.upright) {
+            (_, true) => r#"style:writing-mode="tb-rl""#,
+            (true, _) => r#"loext:writing-mode="tb-rl90""#,
+            _ => "",
+        });
+        let words = shape_text(shp, st);
         if let Some(f) = &shp.text_fmt.font {
             if !st.fonts.contains(f) {
                 st.fonts.push(f.clone());
             }
         }
-        if let Some(x) = super::drawing::shape_xml(shp, &sh.name, &style, &para) {
-            extras.entry(shp.at).or_default().1.push_str(&x);
+        match super::drawing::shape_xml(shp, &sh.name, &style, &words) {
+            Some(x) => extras.entry(shp.at).or_default().1.push_str(&x),
+            None => rep.note("shape", 1),
         }
     }
 
@@ -1170,6 +1176,29 @@ pub(super) fn split_place(loc: &str, sep: char) -> Option<(String, String)> {
     Some((sheet.to_string(), cell))
 }
 
+/// The paragraphs of a shape's text, each with its alignment and the looks of its letters
+fn shape_text(s: &book::SheetShape, st: &mut Styles) -> String {
+    let mut out = String::new();
+    if s.text.is_none() {
+        return out;
+    }
+    for p in s.paras_or_plain() {
+        let style = st.paragraph(super::drawing::shape_paragraph(s, s.para_look(&p).0));
+        let _ = write!(out, r#"<text:p text:style-name="{style}">"#);
+        for r in &p.runs {
+            let words = r.text.split(book::shaperuns::LINE_BREAK).map(para).collect::<Vec<_>>().join("<text:line-break/>");
+            match st.text(r) {
+                Some(t) => {
+                    let _ = write!(out, r#"<text:span text:style-name="{t}">{words}</text:span>"#);
+                }
+                None => out.push_str(&words),
+            }
+        }
+        out.push_str("</text:p>");
+    }
+    out
+}
+
 /// One line of text: runs of spaces after the first, and leading spaces,
 /// become `<text:s/>`, since XML would fold them; tabs become `<text:tab/>`
 pub(super) fn para(line: &str) -> String {
@@ -1601,8 +1630,9 @@ fn content_xml(book: &Book, st: &Styles, body: &str) -> String {
     for (i, p) in st.paras.iter().enumerate() {
         let _ = write!(s, r#"<style:style style:name="P{}" style:family="paragraph">{p}</style:style>"#, i + 1);
     }
-    for (i, g) in st.graphics.iter().enumerate() {
-        let _ = write!(s, r#"<style:style style:name="gr{}" style:family="graphic"><style:graphic-properties {g}/></style:style>"#, i + 1);
+    for (i, (g, writing)) in st.graphics.iter().enumerate() {
+        let v = if writing.is_empty() { String::new() } else { format!("<style:paragraph-properties {writing}/>") };
+        let _ = write!(s, r#"<style:style style:name="gr{}" style:family="graphic"><style:graphic-properties {g}/>{v}</style:style>"#, i + 1);
     }
     for (i, tp) in st.texts.iter().enumerate() {
         let _ = write!(s, r#"<style:style style:name="T{}" style:family="text"><style:text-properties{tp}/></style:style>"#, i + 1);
@@ -1807,6 +1837,7 @@ fn styles_xml(book: &Book, st: &Styles) -> String {
     let _ = write!(s, r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS}>"#);
     s.push_str(&font_decls(book, st));
     s.push_str("<office:styles>");
+    s.push_str(&st.defs.xml());
     let (font, size) = book.default_font.clone().unwrap_or_else(|| (String::new(), book::DEFAULT_CELL_PT));
     let mut tp = String::new();
     if !font.is_empty() {

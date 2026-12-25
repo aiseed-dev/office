@@ -1105,7 +1105,17 @@ pub(super) fn defined_names_xml(book: &Book) -> String {
             .print_areas
             .iter()
             .map(|(a, b)| {
-                format!("'{}'!{}:{}", sh.name.replace('\'', "''"), abs_a1(*a), abs_a1(*b))
+                let name = sh.name.replace('\'', "''");
+                let last = super::read::LAST_CELL;
+                // Whole columns and whole rows are written as such, as Excel does
+                if a.row == 0 && b.row == last.row {
+                    let col = |p: Pos| abs_a1(Pos::new(0, p.col)).trim_end_matches("$1").to_string();
+                    format!("'{name}'!{}:{}", col(*a), col(*b))
+                } else if a.col == 0 && b.col == last.col {
+                    format!("'{name}'!${}:${}", a.row + 1, b.row + 1)
+                } else {
+                    format!("'{name}'!{}:{}", abs_a1(*a), abs_a1(*b))
+                }
             })
             .collect();
         inner.push_str(&format!(
@@ -2809,10 +2819,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         let cells = Cells { sh, basis: &book.col_basis };
         let shape_within = |sp: &book::SheetShape| -> book::SheetShape {
             let mut s2 = sp.clone();
-            (s2.at, s2.dx_px, s2.dy_px) = cells.within(sp.at, sp.dx_px, sp.dy_px);
-            if let Some((to, tx, ty)) = sp.to {
-                s2.to = Some(cells.within(to, tx, ty));
-            }
+            // (the offset of the anchor's box, which `shape_xml` writes as it is)
+            let (dx, dy, _, _) = sp.anchor_box();
+            (s2.at, s2.dx_px, s2.dy_px) = cells.within(sp.at, dx, dy);
+            s2.to = sp.to.filter(|_| !book::SheetShape::lies(sp.rot)).map(|(to, tx, ty)| cells.within(to, tx, ty));
             s2
         };
         // **束ねた図形は1つの `xdr:grpSp` にまとめます**(2026-08-29)。
@@ -4826,6 +4836,14 @@ impl Cells<'_> {
     /// drawn with all hang from one cell); written that way, Excel kept each
     /// offset inside its cell and piled the chart up there (2026-10-12)
     pub fn within(&self, mut at: book::Pos, mut dx: f32, mut dy: f32) -> (book::Pos, f32, f32) {
+        while dx < 0.0 && at.col > 0 {
+            at.col -= 1;
+            dx += self.col_px(at.col);
+        }
+        while dy < 0.0 && at.row > 0 {
+            at.row -= 1;
+            dy += self.row_px(at.row);
+        }
         while at.col < 16_383 {
             let w = self.col_px(at.col);
             if dx < w - 0.001 {
@@ -4997,7 +5015,7 @@ pub(super) fn shape_anchor_xml(sp: &book::SheetShape, id: u32) -> String {
 }
 
 /// 図形1つ。`naka_off` を渡すと**束の子**(`xdr:sp` だけ)を返します
-fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> String {
+pub(super) fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> String {
     let (cx, cy) = ((sp.width_px * 9525.0) as i64, (sp.height_px * 9525.0) as i64);
     // 不透明度は srgbClr の子 a:alpha(10万分率)。1.0 なら書かない
     let alpha = if sp.alpha < 0.999 {
@@ -5089,7 +5107,9 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
     } else if poly && !sp.points.is_empty() {
         let mut path = String::new();
         // 0..1 を 10000 の目盛りへ
-        let g = |p: (f32, f32)| ((p.0 * 10000.0) as i64, (p.1 * 10000.0) as i64);
+        // (a free form on a finer grid, which also tells it from ink and sparklines when read)
+        let size = if sp.kind == "path" { 100_000.0 } else { 10_000.0 };
+        let g = |p: (f32, f32)| ((p.0 * size) as i64, (p.1 * size) as i64);
         for (i, pp) in sp.points.iter().enumerate() {
             let (px_, py_) = g(pp.at);
             // **輪郭の切れ目でも moveTo**(穴のある形は輪郭が2本以上)
@@ -5122,13 +5142,17 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
             concat!(
                 "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>",
                 "<a:rect l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>",
-                "<a:pathLst><a:path w=\"10000\" h=\"10000\" fill=\"none\">{}</a:path></a:pathLst>",
+                "<a:pathLst><a:path w=\"{size}\" h=\"{size}\"{}>{}</a:path></a:pathLst>",
                 "</a:custGeom>"
             ),
-            path
+            // (a free form with a fill is filled: ECMA-376 20.1.9.15 `fill`)
+            if sp.kind == "path" && sp.fill.is_some() { "" } else { " fill=\"none\"" },
+            path,
+            size = size as i64,
         )
     } else {
-        format!("<a:prstGeom prst=\"{}\"><a:avLst/></a:prstGeom>", sp.kind)
+        let adj: String = sp.adj.iter().map(|(n, v)| format!(r#"<a:gd name="{}" fmla="val {}"/>"#, esc(n), v.round() as i64)).collect();
+        format!("<a:prstGeom prst=\"{}\"><a:avLst>{adj}</a:avLst></a:prstGeom>", sp.kind)
     };
     // 中の文字(テキストボックス)。組み方は sp.text_fmt から。
     // **既定のときは属性を書かない** — 書かないことが既定を表す(xlsx の作法)
@@ -5140,8 +5164,11 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
                 book::TextAnchor::Middle => r#" anchor="ctr""#,
                 book::TextAnchor::Bottom => r#" anchor="b""#,
             };
-            // 縦書きは日本語の縦組み(eaVert = 東アジアの縦。字は回さない)
-            let vert = if tf.vertical { r#" vert="eaVert""# } else { "" };
+            let vert = match (tf.upright, tf.vertical) {
+                (true, _) => r#" vert="eaVert""#,
+                (_, true) => r#" vert="vert""#,
+                _ => "",
+            };
             // One a:p for each paragraph (ECMA-376 21.1.2.2.6)
             let paras: String = sp.paras_or_plain().iter().map(|p| shape_para_xml(sp, p, None, None)).collect();
             // The box's inset when it is not DrawingML's default (ECMA-376
@@ -5201,6 +5228,7 @@ fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> St
     if naka_off.is_some() {
         return sp_xml;
     }
+    let (cx, cy) = if book::SheetShape::lies(sp.rot) { (cy, cx) } else { (cx, cy) };
     // A shape held by two cells stretches with them: xdr:twoCellAnchor,
     // from, to, the shape, clientData (ECMA-376 CT_TwoCellAnchor). Written
     // as one cell and a size, it kept the size it had before the rows
@@ -5705,17 +5733,25 @@ fn read_shape_patches(xml: &str, shapes: &[book::SheetShape], cells: &Cells, min
         let mut t = xml[a..b].to_string();
         let mut changed = false;
         if moved || sized {
+            let lies = book::SheetShape::lies(old.rot);
+            let (dx_px, dy_px, width_px, height_px) = book::SheetShape { rot: old.rot, ..sp.clone() }.anchor_box();
+            let (ox, oy, axes) = if lies { (ox + (ow - oh) / 2.0, oy + (oh - ow) / 2.0, (axes.1, axes.0)) } else { (ox, oy, axes) };
             let im = book::SheetImage {
                 file: String::new(),
                 at: sp.at,
-                dx_px: sp.dx_px,
-                dy_px: sp.dy_px,
-                width_px: sp.width_px,
-                height_px: sp.height_px,
+                dx_px,
+                dy_px,
+                width_px,
+                height_px,
                 data: Vec::new(),
                 z: sp.z,
             };
-            if let Some(n) = rewrite_picture_anchor(&t, &im, (*at, ox, oy), axes, cells) {
+            if let Some(mut n) = rewrite_picture_anchor(&t, &im, (*at, ox, oy), axes, cells) {
+                // (the shape's own size is that of the box that is not turned)
+                if lies && sized {
+                    let own = |w: f32, h: f32| format!("<a:ext cx=\"{}\" cy=\"{}\"/>", (w * 9525.0).round() as i64, (h * 9525.0).round() as i64);
+                    n = n.replacen(&own(width_px, height_px), &own(height_px, width_px), 1);
+                }
                 t = n;
                 changed = true;
             }

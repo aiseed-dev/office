@@ -14,6 +14,8 @@
 //! the right to run, so "opening is running" does not exist as a way in
 //! (the same idea as aiseed-migration-kit DESIGN.md §5).
 
+/// Shared by the readers and writers of odt and ods
+pub mod odf;
 pub mod ods;
 pub mod xls;
 pub mod xlsx;

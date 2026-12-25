@@ -422,6 +422,7 @@ fn text_fmt(f: &book::TextFmt) -> String {
     }
     for (k, v, dv) in [
         ("vertical", f.vertical, d.vertical),
+        ("upright", f.upright, d.upright),
         ("strike", f.strike, d.strike),
         ("sup", f.sup, d.sup),
         ("sub", f.sub, d.sub),
@@ -483,6 +484,7 @@ fn read_text_fmt(s: &str) -> book::TextFmt {
             "align" => f.align = find(ALIGNS, v, HAlign::General),
             "anchor" => f.anchor = find(ANCHORS, v, TextAnchor::Top),
             "vertical" => f.vertical = yes,
+            "upright" => f.upright = yes,
             "strike" => f.strike = yes,
             "sup" => f.sup = yes,
             "sub" => f.sub = yes,

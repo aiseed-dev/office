@@ -590,7 +590,7 @@ impl Writer {
                 .entry((l.font.clone(), l.bold, l.italic))
                 .or_insert_with(|| src.map_or(0, |s| s.shape_face(l.font.as_deref(), l.bold, l.italic, &text)));
             let em = faces.and_then(|f| f.advance_em(face, c)).unwrap_or(if c.is_ascii() { 0.55 } else { 1.0 });
-            em * l.size_pt * 25.4 / 72.0
+            em * l.drawn().0 * 25.4 / 72.0
         })
     }
 

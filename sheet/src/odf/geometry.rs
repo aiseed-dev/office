@@ -5,7 +5,7 @@
 //! (`draw:equation`, 19.171) and its path (`draw:enhanced-path`, 19.145) become the points of an
 //! `a:custGeom` in the size of the shape
 
-use crate::xml::Node;
+use super::xml::Node;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -35,7 +35,168 @@ pub fn form(e: &Node, w_mm: f32, h_mm: f32) -> Option<Form> {
     free_form(e, w_mm, h_mm)
 }
 
-fn numbers(s: &str) -> Vec<f64> {
+/// The outlines of a preset geometry as `draw:enhanced-path` commands. A line that is not
+/// filled (or not drawn) says so before its first point. With `shades` the lighter and the darker
+/// parts are marked too, which only LibreOffice's own `drawooo:enhanced-path` can hold
+pub fn polys_path(polys: &[book::Poly], shades: bool) -> String {
+    let mut out = String::new();
+    for (i, p) in polys.iter().enumerate() {
+        // (a path of several outlines says it once and ends once)
+        if !p.fill && !p.joined {
+            out.push_str("F ");
+        }
+        if !p.stroke && !p.joined {
+            out.push_str("S ");
+        }
+        if shades && p.shade != 0.0 && !p.joined {
+            out.push_str(if p.shade < -0.3 { "H " } else if p.shade < 0.0 { "I " } else if p.shade > 0.3 { "J " } else { "K " });
+        }
+        for (i, (x, y)) in p.pts.iter().enumerate() {
+            let _ = write!(out, "{} {} {} ", if i == 0 { "M" } else { "L" }, x.round() as i64, y.round() as i64);
+        }
+        if p.closed {
+            out.push_str("Z ");
+        }
+        if !polys.get(i + 1).is_some_and(|q| q.joined) {
+            out.push_str("N ");
+        }
+    }
+    out.trim_end().to_string()
+}
+
+/// The path attributes of the outlines of a preset, as LibreOffice writes them
+pub fn path_attrs(polys: &[book::Poly]) -> String {
+    let mut out = format!(r#"draw:enhanced-path="{}""#, polys_path(polys, false));
+    if polys.iter().any(|p| p.shade != 0.0) {
+        let _ = write!(out, r#" drawooo:enhanced-path="{}""#, polys_path(polys, true));
+    }
+    out
+}
+
+/// The points of a free form as the commands of `draw:enhanced-path`, in a box of `w` by `h`
+pub fn points_path(points: &[book::PathPoint], w: f32, h: f32, filled: bool) -> String {
+    let at = |p: (f32, f32)| format!("{} {}", (p.0 * w).round() as i64, (p.1 * h).round() as i64);
+    let mut out = String::from(if filled { "" } else { "F " });
+    let mut first = 0;
+    for (i, p) in points.iter().enumerate() {
+        if i == 0 || p.start {
+            first = i;
+            let _ = write!(out, "M {} ", at(p.at));
+            continue;
+        }
+        let q = &points[i - 1];
+        match (q.c_out, p.c_in) {
+            (None, None) => {
+                let _ = write!(out, "L {} ", at(p.at));
+            }
+            (a, b) => {
+                let _ = write!(out, "C {} {} {} ", at(a.unwrap_or(q.at)), at(b.unwrap_or(p.at)), at(p.at));
+            }
+        }
+        // An outline that comes back to its first point is closed
+        if p.at == points[first].at && points.get(i + 1).is_none_or(|n| n.start) {
+            out.push_str("Z ");
+        }
+    }
+    out.push('N');
+    out
+}
+
+/// The points of an `svg:d` (SVG 1.1, 8.3) in its own coordinates. `None` for an arc, or for
+/// something that is no path
+pub fn svg_points(d: &str) -> Option<Vec<book::PathPoint>> {
+    // A number ends where the next begins: at a space, a comma, a letter or a sign
+    let mut words: Vec<String> = Vec::new();
+    for c in d.chars() {
+        let last = words.last().map(String::as_str).unwrap_or("");
+        let in_number = last.starts_with(|c: char| !c.is_ascii_alphabetic());
+        match c {
+            'e' | 'E' if in_number && !last.is_empty() => words.last_mut()?.push(c),
+            'a'..='z' | 'A'..='Z' => words.push(c.to_string()),
+            '0'..='9' | '.' | '-' | '+' => {
+                let joins = in_number
+                    && !last.is_empty()
+                    && match c {
+                        '-' | '+' => last.ends_with(['e', 'E']),
+                        '.' => !last.contains('.'),
+                        _ => true,
+                    };
+                if joins { words.last_mut()?.push(c) } else { words.push(c.to_string()) }
+            }
+            _ => words.push(String::new()),
+        }
+    }
+    words.retain(|w| !w.is_empty());
+    let mut out: Vec<book::PathPoint> = Vec::new();
+    let (mut cur, mut first) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
+    let mut cmd = ' ';
+    let mut k = 0;
+    while k < words.len() {
+        if let Some(c) = words[k].chars().next().filter(|c| c.is_ascii_alphabetic()) {
+            cmd = c;
+            k += 1;
+            if matches!(c, 'z' | 'Z') {
+                if out.last().is_some_and(|p| p.at != first) {
+                    out.push(book::PathPoint::at(first.0, first.1));
+                }
+                cur = first;
+                continue;
+            }
+        }
+        let n = match cmd.to_ascii_lowercase() {
+            'm' | 'l' | 't' => 2,
+            'h' | 'v' => 1,
+            'c' => 6,
+            's' | 'q' => 4,
+            _ => return None,
+        };
+        let v: Vec<f32> = words.get(k..k + n)?.iter().map(|w| w.parse().ok()).collect::<Option<_>>()?;
+        k += n;
+        let (ox, oy) = if cmd.is_ascii_lowercase() { cur } else { (0.0, 0.0) };
+        let p = |i: usize| (v[i] + ox, v[i + 1] + oy);
+        let to = match cmd.to_ascii_lowercase() {
+            'h' => (v[0] + ox, cur.1),
+            'v' => (cur.0, v[0] + oy),
+            _ => p(n - 2),
+        };
+        let mut point = book::PathPoint::at(to.0, to.1);
+        // (a curve goes on in the direction the last one came in with)
+        let on = out.last().and_then(|q| q.c_in).map_or(cur, |c| (2.0 * cur.0 - c.0, 2.0 * cur.1 - c.1));
+        let curve = match cmd.to_ascii_lowercase() {
+            'c' => Some((p(0), p(2))),
+            's' => Some((on, p(0))),
+            'q' => {
+                let (a, b, c) = (cur, p(0), to);
+                Some(((a.0 + (b.0 - a.0) * 2.0 / 3.0, a.1 + (b.1 - a.1) * 2.0 / 3.0), (c.0 + (b.0 - c.0) * 2.0 / 3.0, c.1 + (b.1 - c.1) * 2.0 / 3.0)))
+            }
+            _ => None,
+        };
+        if let (Some((a, b)), Some(q)) = (curve, out.last_mut()) {
+            (q.c_out, point.c_in) = (Some(a), Some(b));
+        }
+        if matches!(cmd, 'm' | 'M') {
+            point.start = !out.is_empty();
+            first = to;
+            // More points after a move are lines
+            cmd = if cmd == 'm' { 'l' } else { 'L' };
+        }
+        cur = to;
+        out.push(point);
+    }
+    (out.len() > 1).then_some(out)
+}
+
+/// The points moved from the box `[x, y, w, h]` to shares of it
+pub fn in_box(points: &mut [book::PathPoint], [x, y, w, h]: [f32; 4]) {
+    let share = |p: (f32, f32)| (if w > 0.0 { (p.0 - x) / w } else { 0.0 }, if h > 0.0 { (p.1 - y) / h } else { 0.0 });
+    for p in points {
+        p.at = share(p.at);
+        p.c_in = p.c_in.map(share);
+        p.c_out = p.c_out.map(share);
+    }
+}
+
+pub fn numbers(s: &str) -> Vec<f64> {
     s.split_whitespace().filter_map(|v| v.parse().ok()).collect()
 }
 
@@ -248,7 +409,7 @@ fn sub_path(words: &[String], ev: &Eval, pen: &mut Pen) -> Option<()> {
                 }
             }
             'Z' => pen.xml.push_str("<a:close/>"),
-            'F' | 'S' => {}
+            'F' | 'S' | 'H' | 'I' | 'J' | 'K' => {}
             _ => return None,
         }
     }
@@ -441,7 +602,28 @@ mod tests {
     use super::*;
 
     fn geometry(xml: &str) -> Node {
-        crate::xml::parse(xml).nodes().next().cloned().unwrap()
+        crate::odf::xml::parse(xml).nodes().next().cloned().unwrap()
+    }
+
+    #[test]
+    fn an_svg_path_gives_its_points() {
+        let p = svg_points("M10 20l5-5h10v.5c1 1 2,2 3-3z m1 1 2 2").unwrap();
+        let at: Vec<(f32, f32)> = p.iter().map(|p| p.at).collect();
+        assert_eq!(at, [(10.0, 20.0), (15.0, 15.0), (25.0, 15.0), (25.0, 15.5), (28.0, 12.5), (10.0, 20.0), (11.0, 21.0), (13.0, 23.0)]);
+        assert_eq!((p[3].c_out, p[4].c_in), (Some((26.0, 16.5)), Some((27.0, 17.5))));
+        assert!(p[6].start && !p[0].start);
+        assert!(svg_points("M0 0a5 5 0 0 1 3 3").is_none() && svg_points("").is_none());
+    }
+
+    #[test]
+    fn the_points_of_a_free_form_come_back_from_their_path() {
+        let mut p = svg_points("M0 0L1 0C1 .5 .5 1 0 1zM.25 .25L.5 .25L.5 .5").unwrap();
+        in_box(&mut p, [0.0, 0.0, 1.0, 1.0]);
+        let path = points_path(&p, 1000.0, 1000.0, true);
+        assert_eq!(path, "M 0 0 L 1000 0 C 1000 500 500 1000 0 1000 L 0 0 Z M 250 250 L 500 250 L 500 500 N");
+        let e = crate::odf::xml::parse(&format!(r#"<g svg:viewBox="0 0 1000 1000" draw:type="non-primitive" draw:enhanced-path="{path}"/>"#));
+        let form = form(e.nodes().next().unwrap(), 10.0, 10.0).unwrap();
+        assert_eq!(book::freeform::points_of(&form.xml), p);
     }
 
     #[test]
