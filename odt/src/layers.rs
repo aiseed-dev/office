@@ -87,8 +87,8 @@ impl Conv {
                 "justify" => justified(pp),
                 _ => Align::Left,
             }),
-            space_before_pt: pp.get("fo:margin-top").and_then(|v| len_pt(v)),
-            space_after_pt: pp.get("fo:margin-bottom").and_then(|v| len_pt(v)),
+            space_before_pt: pp.get("fo:margin-top").and_then(|v| twips_pt(v)),
+            space_after_pt: pp.get("fo:margin-bottom").and_then(|v| twips_pt(v)),
             left_twips: pp.get("fo:margin-left").and_then(|v| len_twips(v)),
             right_twips: pp.get("fo:margin-right").and_then(|v| len_twips(v)),
             first_line_twips: pp.get("fo:text-indent").and_then(|v| len_twips(v)),
@@ -97,10 +97,10 @@ impl Conv {
         if let Some(v) = pp.get("fo:line-height") {
             if let Some(pc) = v.strip_suffix('%') {
                 l.line_spacing = pc.trim().parse::<f32>().ok().map(|x| x / 100.0);
-            } else if let Some(pt) = len_pt(v).filter(|pt| *pt > 0.0) {
+            } else if let Some(pt) = twips_pt(v).filter(|pt| *pt > 0.0) {
                 l.line_pt = Some((pt, true));
             }
-        } else if let Some(pt) = pp.get("style:line-height-at-least").and_then(|v| len_pt(v)) {
+        } else if let Some(pt) = pp.get("style:line-height-at-least").and_then(|v| twips_pt(v)) {
             l.line_pt = Some((pt, false));
         }
         // The line breaking rules (each one is an item of its own in LibreOffice)
@@ -191,7 +191,7 @@ impl Conv {
         let base = self.para_pp(named);
         // (A length that is the same in other units, as 0.5cm and 14.17pt, is the same)
         let own = |k: &str| match (eff.get(k), base.get(k)) {
-            (Some(a), Some(b)) if a != b => match (len_pt(a), len_pt(b)) {
+            (Some(a), Some(b)) if a != b => match (twips_pt(a), twips_pt(b)) {
                 (Some(x), Some(y)) => (x - y).abs() > 0.02,
                 _ => true,
             },

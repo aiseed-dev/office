@@ -3969,7 +3969,7 @@ mod section_layout_tests {
 
     fn paper(w: f32, h: f32) -> PageSetup {
         PageSetup { w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
+                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
     }
 
     fn tab(text: &str, sect: Option<PageSetup>) -> Block {
@@ -4615,7 +4615,7 @@ mod fold_print_tests {
 
     fn paper(w: f32, h: f32) -> PageSetup {
         PageSetup { w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
+                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
     }
     fn line(y: f32) -> Line {
         Line { cells: vec![Cell { kern_mm: 0.0, ch: 'あ', x_mm: 0.0, w_mm: 4.0, size_pt: 10.5,
@@ -7738,7 +7738,7 @@ mod grid_picture_tests {
         let page = PageSetup { w_mm: 210.0, h_mm: 297.0, left_mm: 20.0, right_mm: 20.0, top_mm: 20.0, bottom_mm: 20.0,
             columns: 1, line_pitch_pt: 18.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0,
             top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None,
-            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE };
+            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE };
         for (h, t, b, l_pt, off_pt) in [(100.0f32, 0.0f32, 4.5f32, 108.0f32, 1.75f32), (180.0, 0.0, 4.5, 198.0, 6.75),
                                         (100.0, 4.5, 0.0, 108.0, 6.25), (100.0, 1.5, 4.5, 108.0, 2.5)] {
             let mut d = Document::default();
@@ -7770,7 +7770,7 @@ mod grid_picture_tests {
         let page = PageSetup { w_mm: 210.0, h_mm: 297.0, left_mm: 20.0, right_mm: 20.0, top_mm: 20.0, bottom_mm: 20.0,
             columns: 1, line_pitch_pt: 18.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0,
             top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None,
-            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE };
+            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE };
         for (h_pt, l_pt, off_pt) in [(100.0f32, 108.0f32, 4.0f32), (240.0, 252.0, 6.0), (14.0, 18.0, 2.0)] {
             let mut d = Document::default();
             d.page = Some(page);
@@ -8349,6 +8349,37 @@ mod odf_line_tests {
         }
     }
 
+    /// Heights measured in LibreOffice 26.8.3.1 (2026-12-26), in twentieths of a point: of a line
+    /// of an odt that adds to the lines of kanji faces, and of one in a Western face
+    #[test]
+    fn the_heights_of_lines_are_the_measured_ones() {
+        let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
+        for (name, pt, empty, twips) in [
+            ("Noto Serif CJK JP", 10.0, false, 364.0),
+            ("Noto Serif CJK JP", 10.0, true, 287.0),
+            ("Noto Serif CJK JP", 10.5, false, 383.0),
+            ("Noto Serif CJK JP", 14.0, true, 402.0),
+            ("Noto Sans CJK JP", 15.0, true, 434.0),
+            ("DejaVu Sans", 12.0, false, 280.0),
+            ("Liberation Serif", 10.0, false, 231.0),
+        ] {
+            // (a machine without the face says nothing)
+            if font::resolve(name).is_none_or(|f| f.name != name) {
+                continue;
+            }
+            let got = font::odf_line_pt(Some(name), pt, empty).unwrap() * 20.0;
+            assert!((got - twips).abs() < 0.05, "{name} {pt}pt: {got}, not {twips}");
+        }
+    }
+
+    /// The marks of the page numbers are Western, as the digits that stand for them
+    #[test]
+    fn a_page_number_alone_is_western() {
+        for c in [crate::PAGE_MARK, crate::PAGES_MARK] {
+            assert_eq!(font::odf_script(c), Some(false));
+        }
+    }
+
     fn para(text: &str, face: &str, pt: f32) -> Paragraph {
         Paragraph { runs: vec![Run { text: text.into(), size_pt: Some(pt), font: Some(face.into()), fmt: Default::default() }], ..Default::default() }
     }
@@ -8483,5 +8514,22 @@ mod odf_line_tests {
         assert!(no_line_height("") && !no_line_height("\u{3000}"));
         let _r = line_rules(&odt(&["IgnoreTabsAndBlanksForLineCalculation"]));
         assert!(no_line_height("\u{3000}\t ") && !no_line_height(" a"));
+    }
+}
+
+/// The tables inside cells have a number each, also in different cells of one table and two deep
+#[test]
+fn every_table_inside_cells_has_its_own_number() {
+    let first = usize::MAX / 2;
+    let mut all = std::collections::HashSet::new();
+    for body in 0..40 {
+        for n in 1..=100 {
+            let inside = crate::layout::nested_table_no(body, n);
+            assert!(inside >= first && all.insert(inside), "{body} {n}");
+            for k in 1..=3 {
+                let deeper = crate::layout::nested_table_no(inside, k);
+                assert!(deeper >= first && all.insert(deeper), "{body} {n} {k}");
+            }
+        }
     }
 }

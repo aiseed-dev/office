@@ -29,7 +29,7 @@ mod write;
 
 pub use write::{write, write_bytes, write_bytes_with, write_with, Options as WriteOptions, WriteReport};
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Seek};
 use std::sync::Arc;
 
@@ -38,7 +38,7 @@ use typeset::{
     Align, Block, CharFormat, Cellbox, Document, Footnote, FootnoteRef, HeadFoot, InlineImage, ListKind, ListNumFmt, OutlineLevel, PageSetup, Paragraph,
     ParaStyle, Run, TabKind, TabStop, Table, VMerge, PAGES_MARK, PAGE_MARK,
 };
-use styles::{in_characters, len_mm, len_pt, len_twips, ListLevel, Props, Styles, CHAR_INDENTS};
+use styles::{in_characters, len_mm, len_pt, len_twips, twips_pt, ListLevel, Props, Styles, CHAR_INDENTS};
 use xml::{Kid, Node};
 
 #[derive(Debug, Default)]
@@ -136,6 +136,7 @@ pub(crate) fn read_package(bytes: &[u8], trace: bool) -> Result<(Document, Repor
             }
         }
     }
+    objects_take_their_pictures(&mut media, &zip.file_names().map(str::to_string).collect::<Vec<_>>());
     // Basic and Python macros and the listeners that call them are never run, and a save
     // does not write them: the open says so
     let macro_parts = {
@@ -1048,11 +1049,11 @@ impl Conv {
                 ..Default::default()
             }));
         }
-        if let Some(v) = pp.get("fo:margin-top").and_then(|v| len_pt(v)) {
+        if let Some(v) = pp.get("fo:margin-top").and_then(|v| twips_pt(v)) {
             p.space_before_pt = v;
             p.before_itta = true;
         }
-        if let Some(v) = pp.get("fo:margin-bottom").and_then(|v| len_pt(v)) {
+        if let Some(v) = pp.get("fo:margin-bottom").and_then(|v| twips_pt(v)) {
             p.space_after_pt = v;
             p.after_itta = true;
         }
@@ -1063,12 +1064,12 @@ impl Conv {
                 if (p.line_spacing - 1.0).abs() < 0.001 {
                     p.line_spacing = 0.0;
                 }
-            } else if let Some(pt) = len_pt(v) {
+            } else if let Some(pt) = twips_pt(v) {
                 if pt > 0.0 {
                     p.line_pt = Some((pt, true));
                 }
             }
-        } else if let Some(pt) = pp.get("style:line-height-at-least").and_then(|v| len_pt(v)) {
+        } else if let Some(pt) = pp.get("style:line-height-at-least").and_then(|v| twips_pt(v)) {
             p.line_pt = Some((pt, false));
         }
         // `style:line-break` (LibreOffice's "forbidden
@@ -2290,6 +2291,9 @@ impl Conv {
         // Rows. A cell that a row span covers is a continuing cell
         let ncols = t.col_mm.len();
         let mut open: Vec<usize> = vec![0; ncols.max(1)];
+        // At the first column of a cell that spans rows: its column span and its borders, which
+        // its continuing cells have too (LibreOffice draws them round the whole cell)
+        let mut above: Vec<Option<(u8, typeset::CellBorders)>> = vec![None; ncols.max(1)];
         for (r, header) in rows_src {
             if header {
                 heads += 1;
@@ -2321,6 +2325,7 @@ impl Conv {
                             if rs > 1 {
                                 cb.v_merge = VMerge::Start;
                                 for k in col..(col + span).min(open.len()) {
+                                    above[k] = (k == col).then_some((cb.col_span, cb.borders));
                                     open[k] = rs - 1;
                                 }
                             }
@@ -2339,12 +2344,16 @@ impl Conv {
                             // Covered by a row span from above: a continuing cell
                             // (the first column of a span only; the rest is its span)
                             if col < open.len() && open[col] > 0 {
-                                let mut cb = Cellbox { paragraphs: vec![Paragraph::default()], ..Default::default() };
-                                cb.v_merge = VMerge::Continue;
-                                // The column span of the cell above
-                                cb.col_span = 1;
                                 open[col] -= 1;
-                                cells.push(cb);
+                                if let Some((col_span, borders)) = above[col] {
+                                    cells.push(Cellbox {
+                                        paragraphs: vec![Paragraph::default()],
+                                        v_merge: VMerge::Continue,
+                                        col_span,
+                                        borders: continued_borders(&borders, open[col] == 0),
+                                        ..Default::default()
+                                    });
+                                }
                             }
                             col += 1;
                         }
@@ -2352,10 +2361,6 @@ impl Conv {
                     _ => {}
                 }
             }
-            // A spanning cell above spans several columns: the covered cells
-            // below it count each column, so merge a run of continuing cells
-            // of one span into one cell
-            let cells = merge_continuing(cells);
             for _ in 0..reprow {
                 t.rows.push(cells.clone());
                 t.row_mm.push(h.unwrap_or(0.0));
@@ -2389,18 +2394,19 @@ impl Conv {
         // The columns that a row span from above still covers, and the covered cells of a
         // column span (they have no name)
         let mut open: Vec<usize> = Vec::new();
+        // Whether the span begins at the column
+        let mut head: Vec<bool> = Vec::new();
         for (r, _) in rows_src {
             let reprow = r.attr("table:number-rows-repeated").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).clamp(1, 128);
             let mut row: Vec<tblcalc::TBox> = Vec::new();
             let mut col = 0usize;
             let mut covered_by_span = 0usize;
-            // Whether the last cell was the covered cell below a row span (a run of them is one)
-            let mut below = false;
             for c in cells_of(r) {
                 let rep = c.attr("table:number-columns-repeated").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).clamp(1, 64);
                 for _ in 0..rep {
                     if open.len() <= col {
                         open.resize(col + 1, 0);
+                        head.resize(col + 1, false);
                     }
                     if c.name == "table:covered-table-cell" {
                         if covered_by_span > 0 {
@@ -2410,22 +2416,22 @@ impl Conv {
                         }
                         if open[col] > 0 {
                             open[col] -= 1;
-                            if !below {
+                            if head[col] {
                                 row.push(tblcalc::TBox { covered: true, ..Default::default() });
                             }
-                            below = true;
                         }
                         col += 1;
                         continue;
                     }
-                    below = false;
                     let span = c.attr("table:number-columns-spanned").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).max(1);
                     let rs = c.attr("table:number-rows-spanned").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).max(1);
                     if rs > 1 {
                         if open.len() < col + span {
                             open.resize(col + span, 0);
+                            head.resize(col + span, false);
                         }
                         for k in col..col + span {
+                            head[k] = k == col;
                             open[k] = rs - 1;
                         }
                     }
@@ -2793,7 +2799,7 @@ impl Conv {
         // same place every time). When the header's text is taller than that, the header is as
         // tall as its text plus the space. With `style:dynamic-spacing` the text may take the
         // space too, so there is none
-        let gap = |p: &Props, key: &str| if p.get("style:dynamic-spacing").map(String::as_str) == Some("true") { 0.0 } else { hf(p, key) };
+        let gives = |p: &Props| p.get("style:dynamic-spacing").is_some_and(|v| v == "true");
         let (hdr, ftr) = (m.header.clone(), m.footer.clone());
         let (hdr_present, ftr_present) = (hdr.is_some(), ftr.is_some());
         // The first page's own header and footer
@@ -2829,7 +2835,8 @@ impl Conv {
             let blocks = self.hf_blocks(&h);
             let height = hf(&l.header, "fo:min-height").max(hf(&l.header, "svg:height"));
             pg.top_mm = top + height;
-            pg.header_gap_mm = gap(&l.header, "fo:margin-bottom");
+            pg.header_gap_mm = hf(&l.header, "fo:margin-bottom");
+            pg.gap_gives[0] = gives(&l.header);
             pg.header_mm = top;
             seg.header = head_foot(blocks);
         }
@@ -2837,7 +2844,8 @@ impl Conv {
             let blocks = self.hf_blocks(&f);
             let height = hf(&l.footer, "fo:min-height").max(hf(&l.footer, "svg:height"));
             pg.bottom_mm = bottom + height;
-            pg.footer_gap_mm = gap(&l.footer, "fo:margin-top");
+            pg.footer_gap_mm = hf(&l.footer, "fo:margin-top");
+            pg.gap_gives[1] = gives(&l.footer);
             pg.footer_mm = bottom;
             seg.footer = head_foot(blocks);
         }
@@ -3212,19 +3220,17 @@ fn paras_of(blocks: &[Block]) -> Vec<Paragraph> {
     blocks.iter().filter_map(|b| if let Block::Para(p) = b { Some(p.clone()) } else { None }).collect()
 }
 
-/// A run of continuing cells that belong to one cell above that spans
-/// columns is one cell
-fn merge_continuing(cells: Vec<Cellbox>) -> Vec<Cellbox> {
-    let mut out: Vec<Cellbox> = Vec::new();
-    for c in cells {
-        match out.last_mut() {
-            Some(last) if c.v_merge == VMerge::Continue && last.v_merge == VMerge::Continue => {
-                last.col_span = last.col_span.max(1).saturating_add(1);
-            }
-            _ => out.push(c),
-        }
+/// The borders of a cell that continues the one above, whose borders are `b`: its sides, and in
+/// the `last` row its bottom
+fn continued_borders(b: &typeset::CellBorders, last: bool) -> typeset::CellBorders {
+    let mut c = typeset::CellBorders { left: b.left, left_pt: b.left_pt, left_lines: b.left_lines, left_rgb: b.left_rgb, ..Default::default() };
+    (c.right, c.right_pt, c.right_lines, c.right_rgb) = (b.right, b.right_pt, b.right_lines, b.right_rgb);
+    (c.pens[1], c.pens[3]) = (b.pens[1], b.pens[3]);
+    if last {
+        (c.bottom, c.bottom_pt, c.bottom_lines, c.bottom_rgb) = (b.bottom, b.bottom_pt, b.bottom_lines, b.bottom_rgb);
+        c.pens[2] = b.pens[2];
     }
-    out
+    c
 }
 
 // ---- collecting the text of a paragraph ------------------------------------
@@ -3541,6 +3547,26 @@ pub(crate) const NUM_FORMATS: [(&str, ListNumFmt); 18] = [
 
 fn num_fmt(v: &str) -> ListNumFmt {
     NUM_FORMATS.iter().find(|n| n.0 == v).map_or(ListNumFmt::Decimal, |n| n.1)
+}
+
+/// **The replacement picture of each embedded object under the name of the object.** LibreOffice
+/// 26.8.3.1 writes the charts of a docx as `Object 2`, `Object 3` … and their pictures as
+/// `ObjectReplacements/Object 1`, `Object 2` …: one less each. When all the pictures of a file are
+/// so, each goes to its object; one that does not know its object would show another chart's
+fn objects_take_their_pictures(media: &mut BTreeMap<String, Arc<Vec<u8>>>, names: &[String]) {
+    const PICTURE: &str = "ObjectReplacements/Object ";
+    let no = |s: &str, head: &str| s.strip_prefix(head).and_then(|n| n.parse::<usize>().ok());
+    let objects: BTreeSet<usize> = names.iter().filter_map(|n| n.strip_suffix("/content.xml")).filter_map(|n| no(n, "Object ")).collect();
+    let pictures: BTreeSet<usize> = names.iter().filter_map(|n| no(n, PICTURE)).collect();
+    if pictures.is_empty() || pictures.iter().map(|n| n + 1).ne(objects.iter().copied()) {
+        return;
+    }
+    // (the last first, so that none is written over)
+    for n in pictures.iter().rev() {
+        if let Some(b) = media.remove(&format!("{PICTURE}{n}")) {
+            media.insert(format!("{PICTURE}{}", n + 1), b);
+        }
+    }
 }
 
 #[cfg(test)]

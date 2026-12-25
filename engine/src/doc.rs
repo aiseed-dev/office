@@ -3272,6 +3272,9 @@ pub struct PageSetup {
     pub header_gap_mm: f32,
     /// The same for the footer (`fo:margin-top`)
     pub footer_gap_mm: f32,
+    /// Whether the text of the header and that of the footer may take that space when it is
+    /// higher than its part (`style:dynamic-spacing`)
+    pub gap_gives: [bool; 2],
     /// **The page borders** of the section (docx `w:pgBorders`, ECMA-376 17.6.10)
     pub borders: Option<PageBorders>,
     /// The columns of the section besides their number: the space between them, the line
@@ -3342,7 +3345,7 @@ impl Default for PageSetup {
                     top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0,
                     header_mm: HEADER_MM, footer_mm: FOOTER_MM,
                     char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false,
-                    first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: NoteNumFmt::Decimal, header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
+                    first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: NoteNumFmt::Decimal, header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
     }
 }
 

@@ -1248,7 +1248,16 @@ fn the_space_under_the_header_is_inside_its_height_and_comes_back() {
     };
     let (fixed, dynamic) = (mk("false"), mk("true"));
     assert!((fixed.top_mm - 30.0).abs() < 0.01 && (fixed.header_gap_mm - 15.0).abs() < 0.01, "{} {}", fixed.top_mm, fixed.header_gap_mm);
-    assert!((dynamic.top_mm - 30.0).abs() < 0.01 && dynamic.header_gap_mm == 0.0);
+    assert_eq!((dynamic.top_mm, dynamic.header_gap_mm), (fixed.top_mm, fixed.header_gap_mm));
+    assert_eq!((fixed.gap_gives, dynamic.gap_gives), ([false; 2], [true, false]));
+    // a save says which of the two it is
+    let mut d = built("<text:p>x</text:p>", "", "");
+    let hf = typeset::HeadFoot { blocks: vec![typeset::Block::Para(paras_of(&typeset::Document::plain("H"))[0].clone())], ..Default::default() };
+    d.header = hf;
+    d.page = Some(dynamic);
+    let (b, _) = again(&d);
+    let pg = b.page.expect("page");
+    assert!((pg.header_gap_mm - 15.0).abs() < 0.01 && pg.gap_gives == [true, false], "{} {:?}", pg.header_gap_mm, pg.gap_gives);
 }
 
 #[test]
@@ -2042,7 +2051,7 @@ fn a_line_height_stated_by_the_nearer_style_replaces_the_one_of_the_farther_styl
     let ps = paras_of(&c);
     assert_eq!((ps[0].line_spacing, ps[0].line_pt), (2.0, None));
     assert_eq!(ps[1].line_spacing, 0.0);
-    assert!(matches!(ps[1].line_pt, Some((v, false)) if (v - 14.17).abs() < 0.01), "{:?}", ps[1].line_pt);
+    assert!(matches!(ps[1].line_pt, Some((v, false)) if (v - 14.15).abs() < 0.001), "{:?}", ps[1].line_pt);
     // and the file written says it as it was
     let (b, _) = again(&d);
     let c = typeset::theme::compose(&b, &typeset::theme::default_theme());
@@ -3411,4 +3420,47 @@ fn the_looks_of_lines_are_read_and_written_back() {
     for say in [r#"fo:text-align-last="justify""#, r##"style:text-underline-color="#ff0000""##, "0.5pt dotted", "1pt dashed", "1pt fine-dashed"] {
         assert!(c.contains(say), "{say}: {c}");
     }
+}
+
+#[test]
+fn the_rows_under_merged_cells_keep_their_cells_apart_and_have_their_borders() {
+    let cell = |n: &str, side: &str| format!(r##"<style:style style:name="{n}" style:family="table-cell"><style:table-cell-properties fo:border-{side}="1.5pt solid #000000" fo:border-bottom="0.75pt dashed #ff0000"/></style:style>"##);
+    let auto = format!(r#"<style:style style:name="Co" style:family="table-column"><style:table-column-properties style:column-width="3cm"/></style:style>{}{}"#, cell("A", "left"), cell("B", "right"));
+    let cov = "<table:covered-table-cell/>";
+    let body = format!(
+        r#"<table:table><table:table-column table:style-name="Co" table:number-columns-repeated="4"/><table:table-row><table:table-cell table:style-name="A" table:number-rows-spanned="3"><text:p>a</text:p></table:table-cell><table:table-cell table:style-name="B" table:number-rows-spanned="3" table:number-columns-spanned="2"><text:p>b</text:p></table:table-cell>{cov}<table:table-cell><text:p>1</text:p></table:table-cell></table:table-row><table:table-row>{cov}{cov}{cov}<table:table-cell><text:p>2</text:p></table:table-cell></table:table-row><table:table-row>{cov}{cov}{cov}<table:table-cell><text:p>3</text:p></table:table-cell></table:table-row></table:table>"#
+    );
+    let look = |d: &Document| {
+        let t = d.blocks.iter().find_map(|b| if let typeset::Block::Table(t) = b { Some(t) } else { None }).expect("table");
+        for (ri, row) in t.rows.iter().enumerate().skip(1) {
+            let spans: Vec<_> = row.iter().map(|c| (c.col_span.max(1), c.v_merge == typeset::VMerge::Continue)).collect();
+            assert_eq!(spans, [(1, true), (2, true), (1, false)], "row {ri}");
+            let (a, b) = (&row[0].borders, &row[1].borders);
+            assert_eq!((a.left, a.left_pt, b.right, b.right_pt), (Some(true), 1.5, Some(true), 1.5), "row {ri}");
+            // the bottom is the last row's
+            let bottom = (ri == 2).then_some([255, 0, 0]);
+            assert_eq!((a.bottom == Some(true), a.bottom_rgb, b.bottom_rgb), (ri == 2, bottom, bottom), "row {ri}");
+        }
+    };
+    let d = built(&body, &auto, "");
+    look(&d);
+    look(&again(&d).0);
+}
+
+#[test]
+fn a_chart_gets_its_own_picture_when_the_names_are_one_apart() {
+    let after = |files: &[&str]| {
+        let names: Vec<String> = files.iter().map(|s| s.to_string()).collect();
+        let mut media = names.iter().filter(|n| n.starts_with("ObjectR")).map(|n| (n.clone(), std::sync::Arc::new(n.clone().into_bytes()))).collect();
+        super::objects_take_their_pictures(&mut media, &names);
+        media.into_iter().map(|(k, v)| (k[19..].to_string(), String::from_utf8(v[19..].to_vec()).unwrap())).collect::<Vec<_>>()
+    };
+    let pairs = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
+    // as LibreOffice writes the charts of a docx
+    let charts = ["Object 2/content.xml", "Object 3/content.xml", "ObjectReplacements/Object 1", "ObjectReplacements/Object 2"];
+    assert_eq!(after(&charts), pairs(&[("Object 2", "Object 1"), ("Object 3", "Object 2")]));
+    // names that fit stay, and so do those that are not all one apart
+    let fit = ["Object 1/content.xml", "Object 2/content.xml", "ObjectReplacements/Object 1", "ObjectReplacements/Object 2"];
+    assert_eq!(after(&fit), pairs(&[("Object 1", "Object 1"), ("Object 2", "Object 2")]));
+    assert_eq!(after(&charts[1..]), pairs(&[("Object 1", "Object 1"), ("Object 2", "Object 2")]));
 }

@@ -208,7 +208,8 @@ pub fn split_by_slot(text: &str, hint: bool) -> Vec<(String, bool)> {
 /// Western (the complex scripts too), `None` weak, which goes with the text around it. By Unicode
 /// blocks as its break iterator has them, checked character by character with LibreOffice 26.8.3
 /// (2026-12-25): a tab and a line break are Western, a space, quotation marks, dashes, arrows and
-/// shapes are weak
+/// shapes are weak. The marks of a page number and of the number of pages are Western like the
+/// digits that stand for them
 pub fn odf_script(c: char) -> Option<bool> {
     let u = c as u32;
     match u {
@@ -225,6 +226,8 @@ pub fn odf_script(c: char) -> Option<bool> {
         0x2e80..=0xa4cf | 0xa960..=0xa97f | 0xac00..=0xd7ff => Some(true),
         0xa4d0..=0xabff | 0xfb00..=0xfdff | 0xfe70..=0xfefe => Some(false),
         0xf900..=0xfaff | 0xfe30..=0xfe6f | 0xff00..=0xffef => Some(true),
+        // ([`crate::PAGE_MARK`] and [`crate::PAGES_MARK`])
+        0xe000 | 0xe001 => Some(false),
         0x1b000..=0x1b16f | 0x20000..=0x3ffff => Some(true),
         0x10000..=0x1cfff | 0x1e000..=0x1efff => Some(false),
         _ => None,
@@ -1025,14 +1028,17 @@ const ODF_ASIAN_LINE: f32 = 1.27;
 
 /// **The height of a line of an odt in a face, in points**, as LibreOffice rounds it: `None` for
 /// other documents and unknown faces. LibreOffice counts in twentieths of a point. MEASURED on
-/// 26.8.3.1 (2026-12-26) with 20 lines each of 7 faces in 17 sizes from 5 to 16pt: the height of
-/// the face to the nearest twentieth (97 of 102 the same with the bound at 0.37, the others one
-/// off), and 0.27 of that, cut to a whole one, for a line in a face with kanji
-/// ([`ODF_ASIAN_LINE`], all 34 the same)
+/// 26.8.3.1 (2026-12-26) with 20 lines each of 7 faces in 17 sizes from 5 to 16pt: ascent and
+/// descent, each up to a tenth of a twentieth, together to the nearest twentieth; the line gap in
+/// the same way by itself; and 0.27 of their sum, cut to a whole one, for a line in a face with
+/// kanji ([`ODF_ASIAN_LINE`]). All 102 heights and all 34 in the kanji faces come out so
 pub fn odf_line_pt(name: Option<&str>, pt: f32, empty: bool) -> Option<f32> {
     let rules = ODF_LINES.with(|m| m.get())?;
     let em = empty_okuri_em(name)?;
-    let plain = (em * pt * 20.0 + 0.63).floor();
+    let tenths = |em: f32| (f64::from(em) * f64::from(pt) * 200.0 - 0.005).ceil();
+    let whole = |tenths: f64| (tenths / 10.0 + 0.5).floor() as f32;
+    let (down, gap) = (sagari_em(name).unwrap_or(0.0), line_gap_em(name).unwrap_or(0.0));
+    let plain = whole(tenths(em - down - gap) + tenths(down)) + if gap > 0.0 { whole(tenths(gap)) } else { 0.0 };
     let grown = rules.grid && !empty && okuri_em(name).is_some_and(|e| e > em);
     let more = if grown { (plain * (ODF_ASIAN_LINE - 1.0) + 0.001).floor() } else { 0.0 };
     Some((plain + more) / 20.0)
@@ -1140,6 +1146,16 @@ fn face_line_em(name: &str) -> Option<f32> {
 /// どこまで伸びるかは、原本の書体ではなく**実際に描く書体**が決めます。
 pub fn sagari_em(name: Option<&str>) -> Option<f32> {
     memo_em("sagari", name, || sagari_em_yomu(name))
+}
+
+/// The line gap of the face that is drawn (em)
+fn line_gap_em(name: Option<&str>) -> Option<f32> {
+    memo_em("gap", name, || {
+        let (fam, _) = for_document(Some(line_face(name?))).ok()?;
+        let d = load(fam).ok()?;
+        let face = ttf_parser::Face::parse(&d, 0).ok()?;
+        Some(f32::from(face.line_gap()) / f32::from(face.units_per_em()))
+    })
 }
 
 fn sagari_em_yomu(name: Option<&str>) -> Option<f32> {

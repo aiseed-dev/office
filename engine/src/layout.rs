@@ -3483,7 +3483,16 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         let y_line = y + t_pic.max(0.0);
                         let empty_foot = (e_h <= 0.0).then(|| {
                             let ends = closes_page(doc, bi);
-                            if ends { f32::MIN / 4.0 } else { (hikui - BASE_UP_MM).min(0.28 * base * PT_TO_MM) }
+                            let below = hikui - BASE_UP_MM;
+                            if ends {
+                                f32::MIN / 4.0
+                            } else if doc.odf_source {
+                                // LibreOffice wants room for the whole line (MEASURED on 26.8.3.1,
+                                // 2026-12-26: 17.4pt lines, the last 1 to 2pt too low, made a page)
+                                below
+                            } else {
+                                below.min(0.28 * base * PT_TO_MM)
+                            }
                         });
                         sheet.lines.push(Line {
                             cells: Vec::new().into(), y_mm: y_line, from_body: true,
@@ -4673,7 +4682,18 @@ fn hf_blocks_sheet(
     // place it had before the print started reading `dip_mm` for these
     // lines: the shift is measured against the drawn baseline, not against
     // `y_mm`. The header's own rule is the box, so it stays on `y_mm`.
-    let zure = if footer {
+    let zure = if let (true, true, Some(d)) = (footer, odf, moto) {
+        // LibreOffice starts the text of a footer under the space at the top of the footer, not
+        // at the margin below it, unless the text is higher than that room (MEASURED on
+        // 26.8.3.1, 2026-12-26, with heights of 4 to 30mm and spaces of 3 and 10mm)
+        let last_table = doc.blocks.iter().rposition(|b| matches!(b, Block::Table(_)));
+        let tables = sheet.cell_boxes.iter().map(|c| c.top_mm + c.h_mm).fold(f32::NEG_INFINITY, f32::max);
+        let over = if last_table.is_some() && tables.is_finite() { tables + BASE_UP_MM } else { 0.0 };
+        let rest = HeadFoot { blocks: doc.blocks[last_table.map_or(0, |i| i + 1)..].to_vec(), ..Default::default() };
+        let bare = PageSetup { bottom_mm: 0.0, bottom_fixed: false, footer_mm: 0.0, footer_gap_mm: 0.0, ..*pg };
+        let text = over + hf_push_mm(&rest, &bare, d.font.as_deref(), d.font_latin.as_deref(), base_pt, true, &|_| HfStyle { odf: true, ..Default::default() });
+        pg.h_mm - pg.footer_mm - text.max(pg.bottom_mm - pg.footer_mm - pg.footer_gap_mm) + BASE_UP_MM
+    } else if footer {
         let sita = out
             .iter()
             .map(|l| l.y_mm + l.dip_mm)
@@ -4834,10 +4854,18 @@ pub fn hf_push_mm(
         };
         // **ODF: the space after the last paragraph is not counted**
         let ato = if st.odf && last { 0.0 } else { ato };
-        (mae + gyou + ato) * PT_TO_MM
+        // (Its border and the room inside it are: 1pt each over the footer of a newsletter)
+        let border = if st.odf { p.border.top_pt() + if p.border.bottom { p.border.space_pt + p.border.w_pt } else { 0.0 } } else { 0.0 };
+        (mae + border + gyou + ato) * PT_TO_MM
     };
     let kyori = if footer { pg.footer_mm } else { pg.header_mm };
-    let gap = if footer { pg.footer_gap_mm } else { pg.header_gap_mm };
+    let gap = if pg.gap_gives[usize::from(footer)] {
+        0.0
+    } else if footer {
+        pg.footer_gap_mm
+    } else {
+        pg.header_gap_mm
+    };
     // A part made of a table is measured from its rows' heights. Its
     // paragraphs are measured the same way as a part without a table:
     // measuring them with the East Asian face alone made the header of
@@ -5419,10 +5447,21 @@ fn odf_top_rule(table: &Table, ri: usize, ci: usize) -> f32 {
     own.max(above)
 }
 
+/// **The number of the `n`th (1 based) table inside the cells of table `outer`.** The tables of the
+/// body are numbered from 0 and those inside cells from `usize::MAX / 2`: 12 bits for each table
+/// they are in, so that no two of a document have one number
+pub(crate) fn nested_table_no(outer: usize, n: usize) -> usize {
+    const FIRST: usize = usize::MAX / 2;
+    let up = if outer >= FIRST { outer - FIRST } else { outer + 1 };
+    FIRST + (up.wrapping_mul(4096).wrapping_add(n) & FIRST)
+}
+
 pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32, sheet: &mut Sheet,
                 table_no: usize, hyphenate: bool, notes: &mut NoteCount, base: f32,
                 doc: &Document, pitch: f32, tsume: bool, moji: f32,
                 list_counts: &mut CellCounts) -> f32 {
+    // (how many tables its cells had so far)
+    let mut nested = 0usize;
     // An odt can say that the lines of its tables do not stand on the line grid
     let off_grid = |c: &Vec<(String, String, String)>| c.iter().any(|(n, _, v)| n == "AdjustTableLineHeightsToGridHeight" && v == "false");
     let pitch = if !crate::font::odf_grid_squared() && doc.odf_compat.as_ref().is_some_and(off_grid) { 0.0 } else { pitch };
@@ -5749,13 +5788,8 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                             y0_mm: 0.0,
                         };
                         let mut tmp = Sheet::default();
-                        // 中の表の番号。本文の表と重ならない所から振る
-                        // (wrapping: a table nested twice starts from a number past
-                        // `usize::MAX / 2` already, and a debug build panicked on the
-                        // overflow where a release build wraps)
-                        let no = (usize::MAX / 2)
-                            .wrapping_add(table_no.wrapping_mul(64))
-                            .wrapping_add(hyou_no.len());
+                        nested += 1;
+                        let no = nested_table_no(table_no, nested);
                         let owari = layout_table(naka, m, &fr, BASE_UP_MM, &mut tmp, no, hyphenate, notes,
                                                  base, doc, pitch, tsume, moji, list_counts);
                         hyou_no.push((ls.len(), tmp, (owari - BASE_UP_MM).max(0.0)));

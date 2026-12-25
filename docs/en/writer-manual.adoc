@@ -1267,7 +1267,7 @@ These settings are treated as Word treats them.
 
 Some things still differ from Word.
 
-* *Embedded objects* (an Excel worksheet, for example) are not drawn. Room of the same size is left, so the page breaks match Word, but that area stays blank
+* *Embedded objects* of a docx (an Excel worksheet, for example) are not drawn. Room of the same size is left, so the page breaks match Word, but that area stays blank. Embedded objects of an odt are shown, but their content cannot be edited
 * *A table with text wrapping* is placed in the flow of the body text
 * Some of the conditions under which Word splits a table row across pages are not matched yet
 * *EQ fields*: only the form that spreads a heading (`\o\ad`) is drawn. Other forms (fractions, superscripts) show the result the file holds, or nothing when it holds none. Whether the spacing between the characters is distributed as Word does it has not been checked

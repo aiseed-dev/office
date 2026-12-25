@@ -2591,6 +2591,7 @@ pub(super) fn parse_sect(raw: &str) -> typeset::PageSetup {
         page_fmt: page_fmt_of(raw),
         header_gap_mm: 0.0,
         footer_gap_mm: 0.0,
+        gap_gives: [false; 2],
         borders: page_borders_of(raw),
         col_spec,
         line_num: typeset::LineNum::of(raw),

@@ -624,6 +624,12 @@ pub fn len_twips(s: &str) -> Option<i32> {
     len_pt(s).map(|pt| (pt * 20.0).round() as i32)
 }
 
+/// A length of a paragraph in points, as LibreOffice holds it: a whole number of twentieths
+/// (MEASURED on 26.8.3.1, 2026-12-26: lines of 0.422cm, 11.962pt, stand 11.95pt apart)
+pub fn twips_pt(s: &str) -> Option<f32> {
+    len_twips(s).map(|t| t as f32 / 20.0)
+}
+
 /// The columns a properties element has (`style:columns`): their number as
 /// `officework:columns`, whether they are all as wide as the first as
 /// `officework:columns-equal`, and the gap as `officework:column-gap`

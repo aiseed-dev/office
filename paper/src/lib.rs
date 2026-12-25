@@ -17,6 +17,7 @@ pub mod pgborder;
 pub mod spool;
 /// WMF(Windows メタファイル)の図を、紙の道に直す係
 pub mod svg;
+pub mod svm;
 pub mod wmf;
 /// Text watermarks: Word's VML text path shape, placed and fitted
 pub mod watermark;
@@ -1003,6 +1004,11 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                     mae = sheet.lines[j].before_mm;
                 }
             }
+            // LibreOffice keeps that space only after a break the file states (`HasParaSpaceAtPages`):
+            // a page that was full begins with the text itself
+            if sheet.odf_source && !forced {
+                mae = 0.0;
+            }
             // A page that the fold into columns made starts where the fold put its top, whichever
             // column holds the highest line
             if let (true, true, Some(b)) = (folded, forced, last_break) {
@@ -1085,16 +1091,6 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
     Pagination { pages, offsets, papers, starts, roll, notes, header_h }
 }
 
-/// **The rule that closes a table fragment at the foot of a page.** When a table breaks between
-/// two rows, the horizontal rule between them is the top of the fragment on the next page and
-/// the bottom of the fragment on the page before (Word and LibreOffice draw both). The layout
-/// gives that rule once, at the row boundary, and the pagination puts it on the next page, so
-/// the page before ended with an open edge.
-///
-/// Returns `(page, rule)` for the copy that belongs to the page before, `page` being 0 based and
-/// the rule's y measured from the top of that page's paper (not the scroll). The PDF and the
-/// screen both take their rules from here. A row that is cut between its own lines is no break
-/// between rows and gets none.
 /// **The dash pattern (mm) of a dotted or dashed border**, as [`typeset::Rule::dash`] names it
 /// (ECMA-376 17.18.2); `None` is a solid line. The unit is the width of the line, at least
 /// 0.25 mm, so that a thin dotted line still shows its dots
@@ -1123,6 +1119,64 @@ pub fn dash_pattern(kind: u8, width_mm: f32) -> Option<Vec<f32>> {
     }
 }
 
+/// **The page (0 based) of each rule that closes a table**, by the number of the rule: the page
+/// the last row of the table ends on. A rule is put on a page by its height, and the text after a
+/// table that fills its page begins the next one, so the bottom of such a table was drawn above
+/// that text. A rule another table begins at is left out
+pub fn table_ends(sheet: &Sheet, pn: &Pagination) -> std::collections::HashMap<usize, usize> {
+    use std::collections::HashMap;
+    #[derive(Clone, Copy)]
+    struct Edge {
+        row: usize,
+        bottom: f32,
+        x: (f32, f32),
+    }
+    let mut end: HashMap<usize, Edge> = HashMap::new();
+    for b in &sheet.cell_boxes {
+        let e = end.entry(b.table).or_insert(Edge { row: b.row, bottom: b.top_mm + b.h_mm, x: (b.x_mm, b.x_mm + b.w_mm) });
+        e.row = e.row.max(b.row);
+        e.bottom = e.bottom.max(b.top_mm + b.h_mm);
+        e.x = (e.x.0.min(b.x_mm), e.x.1.max(b.x_mm + b.w_mm));
+    }
+    let mut page: HashMap<usize, usize> = HashMap::new();
+    for (i, line) in sheet.lines.iter().enumerate() {
+        let Some((t, r, _)) = line.cell else { continue };
+        if end.get(&t).is_some_and(|e| e.row == r) {
+            let k = pn.pages.get(i).copied().unwrap_or(1).max(1) - 1;
+            let p = page.entry(t).or_insert(k);
+            *p = (*p).max(k);
+        }
+    }
+    let mut out = HashMap::new();
+    let last = pn.offsets.len().saturating_sub(1);
+    for (t, e) in &end {
+        let Some(&k) = page.get(t).filter(|k| **k < last) else { continue };
+        // 1 mm is more than the lines of a double or triple border spread
+        let near = |y: f32| (y - e.bottom).abs() < 1.0;
+        if sheet.cell_boxes.iter().any(|b| b.table != *t && near(b.top_mm)) {
+            continue;
+        }
+        for (i, r) in sheet.rules.iter().enumerate() {
+            let inside = r.at[0].min(r.at[2]) >= e.x.0 - 0.6 && r.at[0].max(r.at[2]) <= e.x.1 + 0.6;
+            // (a rule under the first line of the next page is on that page)
+            if inside && near(r.at[1]) && near(r.at[3]) && pn.starts.get(k + 1).is_none_or(|y| r.at[1] < y + 1.0) {
+                out.insert(i, k);
+            }
+        }
+    }
+    out
+}
+
+/// **The rule that closes a table fragment at the foot of a page.** When a table breaks between
+/// two rows, the horizontal rule between them is the top of the fragment on the next page and
+/// the bottom of the fragment on the page before (Word and LibreOffice draw both). The layout
+/// gives that rule once, at the row boundary, and the pagination puts it on the next page, so
+/// the page before ended with an open edge.
+///
+/// Returns `(page, rule)` for the copy that belongs to the page before, `page` being 0 based and
+/// the rule's y measured from the top of that page's paper (not the scroll). The PDF and the
+/// screen both take their rules from here. A row that is cut between its own lines is no break
+/// between rows and gets none.
 pub fn split_edges(sheet: &Sheet, pn: &Pagination) -> Vec<(usize, typeset::Rule)> {
     use std::collections::HashMap;
     // (table, row) -> (first page, last page) of the lines of its cells, 0 based
@@ -1795,6 +1849,106 @@ mod tests {
             let left = foot.iter().map(|x| x.x_mm).fold(f32::MAX, f32::min);
             assert!((95.0..105.0).contains(&left), "page {}: starts at {left}, not in the middle", k + 1);
         }
+    }
+
+    /// The styles of the tests of a page's foot: lines of 1cm, 25 of which fill a page of 25.7cm
+    const FOOT_STYLES: &str = r##"<style:style style:name="L" style:family="paragraph"><style:paragraph-properties fo:line-height="1cm"/></style:style><style:style style:name="E" style:family="paragraph"><style:paragraph-properties fo:line-height="0.8cm"/></style:style><style:style style:name="Sp" style:family="paragraph"><style:paragraph-properties fo:line-height="1cm" fo:margin-top="0.5cm"/></style:style><style:style style:name="Pb" style:family="paragraph"><style:paragraph-properties fo:line-height="1cm" fo:margin-top="0.5cm" fo:break-before="page"/></style:style><style:style style:name="Co" style:family="table-column"><style:table-column-properties style:column-width="5cm"/></style:style><style:style style:name="Ro" style:family="table-row"><style:table-row-properties style:row-height="1.4cm"/></style:style><style:style style:name="Ce" style:family="table-cell"><style:table-cell-properties fo:border="1pt solid #000000"/></style:style>"##;
+
+    fn foot_doc(lines: usize, rest: &str) -> typeset::Document {
+        let mut d = odt_with(&format!("{}{rest}", r#"<text:p text:style-name="L">x</text:p>"#.repeat(lines)), FOOT_STYLES, "");
+        d.footer = Default::default();
+        d
+    }
+
+    /// The space above a paragraph counts at the top of a page after a stated break, not where the
+    /// page before was full (LibreOffice 26.8.3.1)
+    #[test]
+    fn a_full_page_of_an_odt_goes_on_without_the_space_above_the_paragraph() {
+        let top = |rest: &str| {
+            let p = super::doc_pages(&foot_doc(25, rest), None).expect("no pages");
+            assert_eq!(p.leaves.len(), 2);
+            p.leaves[0].pieces[0].y_mm - p.leaves[1].pieces[0].y_mm
+        };
+        let full = top(r#"<text:p text:style-name="Sp">y</text:p>"#);
+        assert!(full.abs() < 0.05, "{full}");
+        let stated = top(r#"<text:p text:style-name="Pb">y</text:p>"#);
+        assert!((stated - 5.0).abs() < 0.05, "{stated}");
+    }
+
+    /// An empty paragraph of an odt goes to the next page when its whole line does not fit
+    #[test]
+    fn an_empty_paragraph_of_an_odt_needs_the_room_of_its_line() {
+        let pages = |empty: &str| super::doc_pages(&foot_doc(25, &format!(r#"{empty}<text:p text:style-name="Pb">y</text:p>"#)), None).expect("no pages").leaves.len();
+        assert_eq!((pages(""), pages(r#"<text:p text:style-name="E"/>"#)), (2, 3));
+    }
+
+    /// The bottom rule of a table that fills its page stands on that page
+    #[test]
+    fn the_bottom_rule_of_a_table_stays_on_its_page() {
+        let table = r#"<table:table><table:table-column table:style-name="Co"/><table:table-row table:style-name="Ro"><table:table-cell table:style-name="Ce"><text:p>t</text:p></table:table-cell></table:table-row></table:table><text:p text:style-name="L">y</text:p>"#;
+        let p = super::doc_pages(&foot_doc(24, table), None).expect("no pages");
+        assert_eq!(p.leaves.len(), 2);
+        let flat = |k: usize| p.leaves[k].rules.iter().filter(|r| (r.y1_mm - r.y2_mm).abs() < 0.01).count();
+        assert_eq!((flat(0), flat(1)), (2, 0));
+    }
+
+    /// A cell that goes on over three pages has its upright borders and its fill on each of them,
+    /// inside the margins, and is closed at the foot and at the top of each
+    #[test]
+    fn a_cell_over_pages_has_its_borders_and_its_fill_on_each_page() {
+        let auto = r##"<style:style style:name="Gr" style:family="table-cell"><style:table-cell-properties fo:border="1pt solid #000000" fo:background-color="#dddddd"/></style:style>"##;
+        let lines = r#"<text:p text:style-name="L">x</text:p>"#.repeat(60);
+        let body = format!(r#"<table:table><table:table-column table:style-name="Co"/><table:table-row><table:table-cell table:style-name="Gr">{lines}</table:table-cell></table:table-row></table:table><text:p>y</text:p>"#);
+        let mut d = odt_with(&body, &format!("{FOOT_STYLES}{auto}"), "");
+        d.footer = Default::default();
+        let p = super::doc_pages(&d, None).expect("no pages");
+        assert_eq!(p.leaves.len(), 3);
+        for (k, leaf) in p.leaves.iter().enumerate() {
+            let inside = |y: f32| (19.9..=277.1).contains(&y);
+            let upright: Vec<_> = leaf.rules.iter().filter(|r| (r.x1_mm - r.x2_mm).abs() < 0.01).collect();
+            let flat = leaf.rules.iter().filter(|r| (r.y1_mm - r.y2_mm).abs() < 0.01).count();
+            assert_eq!((upright.len(), flat, leaf.fills.len()), (2, 2, 1), "page {}", k + 1);
+            assert!(leaf.rules.iter().all(|r| inside(r.y1_mm) && inside(r.y2_mm)), "page {}: {:?}", k + 1, leaf.rules.iter().map(|r| (r.y1_mm, r.y2_mm)).collect::<Vec<_>>());
+            let high = (upright[0].y1_mm - upright[0].y2_mm).abs();
+            let f = &leaf.fills[0];
+            assert!(inside(f.y_mm) && inside(f.y_mm + f.h_mm) && (f.h_mm - high).abs() < 0.5, "page {}: {} {high}", k + 1, f.h_mm);
+            assert!(k == 2 || high > 250.0, "page {}: {high}", k + 1);
+        }
+    }
+
+    /// The header row repeated on a page stands above the row that goes on there, not over it
+    #[test]
+    fn a_repeated_header_stands_above_a_row_that_goes_on() {
+        let row = |t: &str, n: usize| format!(r#"<table:table-row><table:table-cell table:style-name="Ce">{}</table:table-cell></table:table-row>"#, format!(r#"<text:p text:style-name="L">{t}</text:p>"#).repeat(n));
+        let body = format!(r#"<table:table><table:table-column table:style-name="Co"/><table:table-header-rows>{}</table:table-header-rows>{}{}</table:table>"#, row("h", 1), row("a", 30), row("b", 2));
+        let mut d = odt_with(&body, FOOT_STYLES, "");
+        d.footer = Default::default();
+        let p = super::doc_pages(&d, None).expect("no pages");
+        let ys = |t: &str| p.leaves[1].pieces.iter().filter(|x| x.text == t).map(|x| x.y_mm).collect::<Vec<_>>();
+        let (h, a, b) = (ys("h"), ys("a"), ys("b"));
+        assert_eq!((h.len(), b.len()), (1, 2));
+        assert!(!a.is_empty() && a.iter().all(|y| *y < h[0] - 4.0) && b.iter().all(|y| *y < h[0] - 4.0), "{h:?} {a:?} {b:?}");
+    }
+
+    /// The text of an odt's footer starts under the space at the footer's top, not at its foot
+    #[test]
+    fn the_text_of_a_footer_starts_at_the_top_of_the_footer() {
+        let foot = |bottom: f32, text: &str| {
+            let mut d = odt_with("<text:p>x</text:p>", FOOT_STYLES, "");
+            d.footer.blocks = odt_with(text, FOOT_STYLES, "").blocks;
+            let pg = d.page.as_mut().expect("page");
+            (pg.footer_mm, pg.bottom_mm, pg.footer_gap_mm) = (20.0, bottom, 3.0);
+            let p = super::doc_pages(&d, None).expect("no pages");
+            297.0 - p.leaves[0].pieces.iter().find(|x| x.text == "f").expect("no footer").y_mm
+        };
+        let one = r#"<text:p text:style-name="L">f</text:p>"#;
+        // a footer of 30mm begins 50mm above the edge; its text 3mm below that, in a line of 10mm
+        let tall = foot(50.0, one);
+        assert!((250.0..260.0).contains(&tall), "{tall}");
+        // a footer no taller than its text ends at the margin
+        let low = foot(20.0, one);
+        assert!((267.0..277.0).contains(&low), "{low}");
+        assert!((foot(20.0, &format!(r#"{one}<text:p text:style-name="L"/>"#)) - (low - 10.0)).abs() < 0.05);
     }
 
     /// The line of a shape inside a text box is not the border of the box, and a box with a
@@ -2753,7 +2907,7 @@ mod tests {
         let m = Metrics::new(&data).unwrap();
         let paper = |w: f32, h: f32| PageSetup {
             w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
+            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
         let tab = |t: &str, sect: Option<PageSetup>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
@@ -2858,7 +3012,7 @@ mod tests {
         let m = Metrics::new(&data).unwrap();
         let page = |fmt: NoteNumFmt| PageSetup {
             w_mm: 210.0, h_mm: 297.0, left_mm: 20.0, right_mm: 20.0,
-            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: fmt, header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
+            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: fmt, header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
         let para = |t: &str, sect: Option<(PageSetup, bool)>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
@@ -3090,7 +3244,7 @@ mod tests {
         let m = Metrics::new(&data).unwrap();
         let paper = |w: f32, h: f32| PageSetup {
             w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
+            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
         let tab = |t: &str, sect: Option<PageSetup>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
@@ -3138,7 +3292,7 @@ mod tests {
         let m = Metrics::new(&data).unwrap();
         let paper = |w: f32, h: f32| PageSetup {
             w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
+            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
         let tab = |t: &str, sect: Option<PageSetup>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
@@ -3183,7 +3337,7 @@ mod tests {
         let pg = typeset::PageSetup {
             w_mm: 210.0, h_mm: 297.0,
             left_mm: 25.0, right_mm: 25.0, top_mm: 30.0, bottom_mm: 30.0,
-            columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
+            columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
         // 助手の `sheet` は固定の枠で組むので、ここは紙の設定に合わせて
         // 自分で組みます(1頁目の頭も `top_mm + BASE_UP_MM` になります)
         let (fam, _) = font::for_text(None, "いろは".chars()).unwrap();
@@ -3234,7 +3388,7 @@ mod tests {
         let m = Metrics::new(&data).unwrap();
         let paper = |w: f32, h: f32| PageSetup {
             w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
+            top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, gap_gives: [false; 2], borders: None, col_spec: typeset::ColumnSpec::NONE, line_num: typeset::LineNum::NONE };
         let tab = |t: &str, sect: Option<PageSetup>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,

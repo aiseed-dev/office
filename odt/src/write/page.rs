@@ -237,9 +237,10 @@ impl W<'_> {
             let gap = pg.header_gap_mm;
             let _ = write!(
                 x,
-                r#"<style:header-style><style:header-footer-properties fo:min-height="{}" fo:margin-left="0mm" fo:margin-right="0mm" fo:margin-bottom="{}" style:dynamic-spacing="false"/></style:header-style>"#,
+                r#"<style:header-style><style:header-footer-properties fo:min-height="{}" fo:margin-left="0mm" fo:margin-right="0mm" fo:margin-bottom="{}" style:dynamic-spacing="{}"/></style:header-style>"#,
                 mm(total),
-                mm(gap)
+                mm(gap),
+                pg.gap_gives[0]
             );
         }
         if has_f {
@@ -247,9 +248,10 @@ impl W<'_> {
             let gap = pg.footer_gap_mm;
             let _ = write!(
                 x,
-                r#"<style:footer-style><style:header-footer-properties fo:min-height="{}" fo:margin-left="0mm" fo:margin-right="0mm" fo:margin-top="{}" style:dynamic-spacing="false"/></style:footer-style>"#,
+                r#"<style:footer-style><style:header-footer-properties fo:min-height="{}" fo:margin-left="0mm" fo:margin-right="0mm" fo:margin-top="{}" style:dynamic-spacing="{}"/></style:footer-style>"#,
                 mm(total),
-                mm(gap)
+                mm(gap),
+                pg.gap_gives[1]
             );
         }
         if pg.line_pitch_pt > 0.0 || pg.char_grid {

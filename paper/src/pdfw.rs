@@ -3308,8 +3308,48 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
     };
     // (a page that is not made has nothing put on it)
     let wanted = |k: usize| dress.only.as_ref().is_none_or(|o| o.contains(&k));
-    for r in &sheet.rules {
-        let k = kubun(r.at[1].min(r.at[3])).min(pages.len().saturating_sub(1));
+    let ends = crate::table_ends(sheet, full);
+    let edges = crate::split_edges(sheet, full);
+    // The upright rules of a cell that goes on over pages stand on each of them. On a page the
+    // cell leaves in the middle of a row they go down to the foot of the body in an odt, as
+    // LibreOffice 26.8.3.1 draws them (2026-12-26), else to where the next page goes on
+    // (page, where the next page goes on, the foot on that page) of each page `a` to `b` leaves
+    let breaks_in = |a: f32, b: f32| -> Vec<(usize, f32, f32)> {
+        // Where the body of a page begins in the scroll (`ues` stands higher, for the rules over
+        // the first line); less than 1mm beyond it is the slack of a row
+        let body = |k: usize| ues.get(k).map(|u| u + typeset::BASE_UP_MM).filter(|top| *top < b - 1.0);
+        let mut k = kubun(a);
+        let mut out = Vec::new();
+        while let Some(next) = body(k + 1) {
+            let pp = paper_of(k);
+            let margin = offsets.get(k).copied().unwrap_or(0.0) + pp.height_mm - pp.bottom_mm;
+            let foot = if edges.iter().any(|e| e.0 == k) {
+                next
+            } else if sheet.odf_source && full.notes.get(k).is_none_or(|n| n.is_empty()) {
+                margin
+            } else {
+                next.min(margin)
+            };
+            out.push((k, next, foot));
+            k += 1;
+        }
+        out
+    };
+    for (i, r) in sheet.rules.iter().enumerate() {
+        let (a, b) = (r.at[1].min(r.at[3]), r.at[1].max(r.at[3]));
+        let breaks = if ues_rise && (r.at[0] - r.at[2]).abs() < 0.01 && b - a > 2.0 { breaks_in(a, b) } else { Vec::new() };
+        if let Some(&(last, next, _)) = breaks.last() {
+            let from = std::iter::once(a).chain(breaks.iter().map(|x| x.1));
+            for ((k, _, to), from) in breaks.iter().copied().chain([(last + 1, next, b)]).zip(from) {
+                let off = offsets.get(k).copied().unwrap_or(0.0);
+                if let Some(p) = pages.get_mut(k).filter(|_| wanted(k)) {
+                    p.rules.push(leaf_rule(paper_of(k), &typeset::Rule { at: [r.at[0], from, r.at[2], to], ..*r }, &|y| y - off));
+                }
+            }
+            continue;
+        }
+        let k = kubun(r.at[1].min(r.at[3]));
+        let k = ends.get(&i).copied().filter(|e| e + 1 == k).unwrap_or(k).min(pages.len().saturating_sub(1));
         if !wanted(k) {
             continue;
         }
@@ -3319,9 +3359,43 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
             p.rules.push(leaf_rule(pp, r, &|y| y - off));
         }
     }
+    // A cell that goes on over pages has its bottom border at the foot of each page it leaves and
+    // its top border at the top of each it comes to (LibreOffice 26.8.3.1, 2026-12-26; a docx is
+    // not measured yet)
+    if ues_rise && sheet.odf_source {
+        for b in &sheet.cell_boxes {
+            let (top, bottom) = (b.top_mm, b.top_mm + b.h_mm);
+            for (k, next, foot) in breaks_in(top, bottom) {
+                // The rules along the edge at `y`, as far as the cell goes. One can run on over the
+                // next cells; those of a table inside the cell do not fill the edge
+                let (x0, x1) = (b.x_mm, b.x_mm + b.w_mm);
+                let edge = |y: f32| -> Vec<typeset::Rule> {
+                    let on: Vec<typeset::Rule> = sheet
+                        .rules
+                        .iter()
+                        .filter(|r| (r.at[1] - r.at[3]).abs() < 0.01 && (r.at[1] - y).abs() < 1.0)
+                        .map(|r| typeset::Rule { at: [r.at[0].min(r.at[2]).max(x0), r.at[1], r.at[0].max(r.at[2]).min(x1), r.at[3]], ..*r })
+                        .filter(|r| r.at[2] - r.at[0] > 0.6)
+                        .collect();
+                    let filled: f32 = on.iter().map(|r| r.at[2] - r.at[0]).sum();
+                    if filled < 0.9 * b.w_mm { Vec::new() } else { on }
+                };
+                for (page, from, to) in [(k, bottom, foot), (k + 1, top, next)] {
+                    // (the header row repeated above it closes it already)
+                    if page > k && full.header_h.get(page).is_some_and(|h| *h > 0.0) {
+                        continue;
+                    }
+                    let off = offsets.get(page).copied().unwrap_or(0.0);
+                    if let Some(p) = pages.get_mut(page).filter(|_| wanted(page)) {
+                        p.rules.extend(edge(from).iter().map(|r| leaf_rule(paper_of(page), &typeset::Rule { at: [r.at[0], to, r.at[2], to], ..*r }, &|y| y - off)));
+                    }
+                }
+            }
+        }
+    }
     // The rule between two rows of a table that breaks there closes the fragment on the page
     // before as well (`split_edges`). One that already landed on that page is not drawn twice
-    for (k, r) in crate::split_edges(sheet, full) {
+    for &(k, r) in &edges {
         if !wanted(k) {
             continue;
         }
@@ -3418,16 +3492,17 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
             // The rules and the fills of the header row go with its text, moved by the same
             // distance, so the repeated row has the borders and the shading of the first one
             // The row is set so that its bottom edge meets the top of the first row of the
-            // table that starts on this page; with no such row (a row that goes on from the page
-            // before) it keeps the distance the space was made for
-            let body_top = (1..)
-                .map_while(|r| {
-                    let mut ks = mine.iter().filter(|&&i| matches!(sheet.lines[i].cell, Some((tn, rn, _)) if tn == t && rn == r)).map(|&i| pages_of.get(i).copied().unwrap_or(1).max(1) - 1);
-                    let first_page = ks.next().map(|a| ks.fold(a, usize::min))?;
-                    Some((r, first_page))
-                })
-                .find(|&(_, fp)| fp == k)
-                .and_then(|(r, _)| sheet.cell_boxes.iter().filter(|b| b.table == t && b.row == r).map(|b| b.top_mm).reduce(f32::min));
+            // table on this page; a row that goes on from the page before has no such edge, and
+            // the header row stands in the space that was made for it
+            let page_of = |i: usize| pages_of.get(i).copied().unwrap_or(1).max(1) - 1;
+            let row_of = |i: usize| sheet.lines[i].cell.map_or(0, |c| c.1);
+            let body_top = mine
+                .iter()
+                .filter(|&&i| page_of(i) == k && row_of(i) > 0)
+                .map(|&i| row_of(i))
+                .min()
+                .filter(|&r| mine.iter().all(|&i| row_of(i) != r || page_of(i) >= k))
+                .and_then(|r| sheet.cell_boxes.iter().filter(|b| b.table == t && b.row == r).map(|b| b.top_mm).reduce(f32::min));
             let off_k = offsets.get(k).copied().unwrap_or(0.0);
             let dy = match body_top {
                 Some(y) => (y - off_k) - bottom,
@@ -3468,38 +3543,41 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
     // 前は `page_of` の範囲の判定で、紙の切れ目にかかったセルの塗りだけが
     // 次の紙へ回り、字と罫線は前の紙に残っていました。表の帯の色が1枚
     // ずれて出ます
+    //
+    // A fill that goes on over pages is laid on each of them, as the rules of its cell are
     for (at, color) in &sheet.fills {
-        let k = kubun(at[1]).min(pages.len().saturating_sub(1));
-        if !wanted(k) {
-            continue;
+        let (top, bottom) = (at[1], at[1] + at[3]);
+        let breaks = if ues_rise { breaks_in(top, bottom) } else { Vec::new() };
+        let mut parts: Vec<(usize, f32, f32)> = Vec::new();
+        let mut from = (kubun(top), top);
+        for (k, next, foot) in breaks {
+            parts.push((k, from.1, foot));
+            from = (k + 1, next);
         }
-        let off = offsets.get(k).copied().unwrap_or(0.0);
-        let pp = paper_of(k);
-        // **上の余白へはみ出させません**(2026-09-03)。
-        //
-        // 表の行が紙の切れ目にかかると、頁割りは行の途中で割ることがあり、
-        // 行の上端は前の紙に残ります。塗りは行の上端から敷くので、その分が
-        // 次の紙の余白に出て、**字も罫線も無い色の帯**になります
-        // (python-docx の見本の2枚目の頭)。上の余白まで切り詰めます
-        let mut ue = at[1] - off;
-        let mut takasa = at[3];
-        if ue < pp.top_mm {
-            takasa -= pp.top_mm - ue;
-            ue = pp.top_mm;
-        }
-        if takasa <= 0.01 {
-            continue;
-        }
-        if let Some(p) = pages.get_mut(k) {
-            p.fills.push(Fill {
-                x_mm: pp.margin_mm + at[0],
-                // 紙面は上端の y。PDF は左下からなので、高さのぶん下げます
-                y_mm: pp.height_mm - ue - takasa,
-                w_mm: at[2],
-                h_mm: takasa,
-                rgb: rgb(color),
-                ..Default::default()
-            });
+        parts.push((from.0.min(pages.len().saturating_sub(1)), from.1, bottom));
+        for (k, from, to) in parts {
+            if !wanted(k) {
+                continue;
+            }
+            let pp = paper_of(k);
+            let off = offsets.get(k).copied().unwrap_or(0.0);
+            // Nothing in the upper margin: the top of a row can stand a little above the page
+            // its lines went to
+            let (from, to) = ((from - off).max(pp.top_mm), to - off);
+            if to - from <= 0.01 {
+                continue;
+            }
+            if let Some(p) = pages.get_mut(k) {
+                p.fills.push(Fill {
+                    x_mm: pp.margin_mm + at[0],
+                    // (a PDF counts from the foot of the paper)
+                    y_mm: pp.height_mm - to,
+                    w_mm: at[2],
+                    h_mm: to - from,
+                    rgb: rgb(color),
+                    ..Default::default()
+                });
+            }
         }
     }
 

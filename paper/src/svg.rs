@@ -75,7 +75,33 @@ pub fn png_of(data: &[u8], w_mm: f32, h_mm: f32) -> Option<Vec<u8>> {
 /// Like [`png_of`], with the text of the picture in `font` (name, bold, italic) where the SVG
 /// names no font of its own
 pub fn png_of_font(data: &[u8], w_mm: f32, h_mm: f32, font: Option<(&str, bool, bool)>) -> Option<Vec<u8>> {
-    let tree = tree_of(data, font)?;
+    png_of_tree(&tree_of(data, font)?, w_mm, h_mm)
+}
+
+/// A png of a StarView metafile ([`crate::svm`]), each text in the font it names
+pub fn png_of_svm(data: &[u8], w_mm: f32, h_mm: f32) -> Option<Vec<u8>> {
+    let mut opt = options_without_files();
+    let mut names = std::collections::HashMap::new();
+    let mut db = usvg::fontdb::Database::new();
+    for face in crate::svm::faces(data) {
+        // The face LibreOffice draws a name this machine lacks in
+        let stand_in = typeset::font::odf_stand_in(&face.name, face.generic, face.pitch, Some("ja-JP"));
+        let name = stand_in.map_or(face.name.as_str(), |f| f.name.as_str());
+        let Some((own, family)) = fonts_of(Some(name).filter(|n| !n.is_empty()), face.bold, face.italic) else { continue };
+        for f in own.faces() {
+            if !db.faces().any(|g| g.post_script_name == f.post_script_name && g.index == f.index) {
+                db.push_face_info(f.clone());
+            }
+        }
+        opt.font_family = family.clone();
+        names.insert(face, family);
+    }
+    opt.fontdb = Arc::new(db);
+    let svg = crate::svm::to_svg(data, &mut |f| names.get(f).cloned().unwrap_or_default())?;
+    png_of_tree(&usvg::Tree::from_data(svg.as_bytes(), &opt).ok()?, w_mm, h_mm)
+}
+
+fn png_of_tree(tree: &usvg::Tree, w_mm: f32, h_mm: f32) -> Option<Vec<u8>> {
     let size = tree.size();
     let (sw, sh) = (size.width(), size.height());
     if !(sw > 0.0 && sh > 0.0) {
@@ -84,7 +110,7 @@ pub fn png_of_font(data: &[u8], w_mm: f32, h_mm: f32, font: Option<(&str, bool, 
     let (mut pw, mut ph) = if w_mm > 0.0 && h_mm > 0.0 { (w_mm * PX_PER_MM, h_mm * PX_PER_MM) } else { (sw * 2.0, sh * 2.0) };
     let over = (pw.max(ph) / MAX_SIDE).max(1.0);
     (pw, ph) = ((pw / over).ceil().max(1.0), (ph / over).ceil().max(1.0));
-    let img = pixels_of(&tree, pw as u32, ph as u32)?;
+    let img = pixels_of(tree, pw as u32, ph as u32)?;
     let mut out = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
     Some(out)
@@ -135,12 +161,16 @@ fn pixels_of(tree: &usvg::Tree, pw: u32, ph: u32) -> Option<image::RgbaImage> {
 
 fn paragraph(p: &mut typeset::Paragraph, done: &mut std::collections::HashMap<(usize, u32, u32), Option<Arc<Vec<u8>>>>) {
     for im in p.images.iter_mut().chain(p.images_new.iter_mut()) {
-        if !book::image_format::is_svg(&im.bytes) {
+        let svm = crate::svm::is_svm(&im.bytes);
+        if !svm && !book::image_format::is_svg(&im.bytes) {
             continue;
         }
         // The same picture at the same size is drawn once
         let key = (Arc::as_ptr(&im.bytes) as usize, im.w_mm.round() as u32, im.h_mm.round() as u32);
-        let png = done.entry(key).or_insert_with(|| png_of(&im.bytes, im.w_mm, im.h_mm).map(Arc::new));
+        let png = done.entry(key).or_insert_with(|| {
+            let png = if svm { png_of_svm(&im.bytes, im.w_mm, im.h_mm) } else { png_of(&im.bytes, im.w_mm, im.h_mm) };
+            png.map(Arc::new)
+        });
         if let Some(png) = png {
             im.bytes = png.clone();
         }
