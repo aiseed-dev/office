@@ -1734,6 +1734,13 @@ mod tests {
         assert!(panel > photo, "the higher one is not above: {panel} {photo}");
         assert!(z(one(251659264, 0)) > panel, "an anchor in front of the text is below one behind it");
         assert!(z(one(3, 0)) > z(one(2, 0)), "small values lost their order");
+        // The drawings of an odt count up by one, below the first step of Word
+        assert!(z(one(251658242, 0)) > z(one(251658241, 0)) && z(one(251659264, 0)) > z(one(251658240 + 1023, 0)));
+        // Those of one height in one paragraph are drawn in the order of the file, each side of
+        // the text on its own
+        let (a, b, c) = (one(7, 1), one(7, 0), one(8, 1));
+        let all = [(0, a.as_str()), (0, a.as_str()), (0, b.as_str()), (0, c.as_str()), (0, a.as_str()), (1, a.as_str())];
+        assert_eq!(same_height_order(all.into_iter()), [0, 1, 0, 0, 2, 0]);
     }
 
     /// A shape anchored to a paragraph near the foot of a page that ends
@@ -5877,7 +5884,7 @@ const BEHIND: i32 = -1_000_000;
 
 /// An anchor's `relativeHeight` as a small rank that keeps its order. Word
 /// counts from 0x0F000000 in steps of 1024; other writers count 1, 2, 3.
-/// The rank stays under 7000, so 128 children of a group at each rank stay
+/// The rank stays at 7700 or under, so 128 children of a group at each rank stay
 /// clear of the side of the text the anchor is on ([`BEHIND`])
 fn relative_height_rank(x: &str) -> i32 {
     let Some(i) = x.find("<wp:anchor") else { return 0 };
@@ -5886,8 +5893,31 @@ fn relative_height_rank(x: &str) -> i32 {
     let Some(j) = tag.find("relativeHeight=\"") else { return 0 };
     let v = &tag[j + 16..];
     let Some(rh) = v.find('"').and_then(|k| v[..k].parse::<u64>().ok()) else { return 0 };
-    let rank = if rh >= 0x0F00_0000 { (rh - 0x0F00_0000) >> 10 } else { rh };
-    rank.min(7000) as i32
+    // (a drawing of an odt counts up by 1 from Word's start, see `odt::anchor`)
+    let rank = match rh.checked_sub(0x0F00_0000) {
+        Some(d) if d < 1024 => d,
+        Some(d) => 1023 + (d >> 10),
+        None => rh,
+    };
+    rank.min(7700) as i32
+}
+
+/// **What each anchor adds to its z when others have the same height**: how many anchors of the
+/// same paragraph, on the same side of the text and of the same `relativeHeight`, come before it.
+/// The children of a group of an odt are such anchors, and are drawn in the order of the file, a
+/// photo and a panel over it alike. `key` tells the paragraph
+fn same_height_order<'a, K: std::hash::Hash + Eq>(anchors: impl Iterator<Item = (K, &'a str)>) -> Vec<i32> {
+    let mut seen: std::collections::HashMap<(K, bool, i32), i32> = Default::default();
+    anchors
+        .map(|(key, a)| {
+            if !a.contains("<wp:anchor") {
+                return 0;
+            }
+            let n = seen.entry((key, behind_doc(a), relative_height_rank(a))).or_insert(0);
+            *n += 1;
+            (*n - 1).min(127)
+        })
+        .collect()
 }
 
 /// Is this anchor behind the text? (`wp:anchor behindDoc`, true or 1)
@@ -6270,12 +6300,13 @@ pub fn anchored_pictures_pg(doc: &typeset::Document, sheet: &mut typeset::Sheet,
         sheet.float_images.extend(out);
         return;
     }
-    for (a, x_para, y_sheet) in &sheet.anchors_at {
+    let same = same_height_order(sheet.anchors_at.iter().map(|(a, x, y)| ((x.to_bits(), y.to_bits()), a.as_str())));
+    for ((a, x_para, y_sheet), up) in sheet.anchors_at.iter().zip(same) {
         let (kami0, soko) = kami_no(*y_sheet);
         let page = setups[kami0];
         let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
         let x_moto = page.left_mm + x_para;
-        for (part, z) in split_anchors_z(a, &page) {
+        for (part, z) in split_anchors_z(a, &page).into_iter().map(|(x, z)| (x, z + up)) {
             // (a shape filled with a picture is drawn with the shapes, [`photo_fill`])
             if !part.contains("<wp:anchor") || !part.contains("<pic:pic") {
                 continue;
@@ -6360,8 +6391,9 @@ fn hf_pictures(
             continue;
         }
         let page = setups[0];
-        for a in hf.anchors.iter().flat_map(|a| split_anchors(a, &page)) {
-            for (part, z) in split_anchors_z(&a, &page) {
+        let same = same_height_order(hf.anchors.iter().enumerate().map(|(k, a)| (hf.anchor_para.get(k).copied(), a.as_str())));
+        for (a, up) in hf.anchors.iter().zip(same) {
+            for (part, z) in split_anchors_z(a, &page).into_iter().map(|(x, z)| (x, z + up)) {
                 // (a shape filled with a picture is drawn with the shapes, [`photo_fill`])
                 if !part.contains("<wp:anchor") || !part.contains("<pic:pic") {
                     continue;
@@ -6865,9 +6897,14 @@ pub fn foreign_shapes_pg(
     }
     // Each drawing of a header keeps the z of its place in the file (a group's children
     // are drawn in order, so a later fill covers an earlier outline)
+    let same = same_height_order(hf_anchors.iter().map(|(a, _, _, _, hf)| {
+        let k = hf.anchors.iter().position(|x| std::ptr::eq(x, *a));
+        ((std::ptr::from_ref(*hf), k.and_then(|k| hf.anchor_para.get(k).copied())), a.as_str())
+    }));
     for (a, z_hf, above, key, part_kind, hf) in hf_anchors
         .into_iter()
-        .flat_map(|(a, y0, key, part, hf)| split_anchors_z(a, &page).into_iter().map(move |(s, z)| (s, z, y0, key, part, hf)))
+        .zip(same)
+        .flat_map(|((a, y0, key, part, hf), up)| split_anchors_z(a, &page).into_iter().map(move |(s, z)| (s, z + up, y0, key, part, hf)))
     {
         // (a drawing in the line of a header is placed by the layout of the header, `leaves_of`)
         if a.contains("<wp:inline") && !a.contains("<wp:anchor") {
@@ -6912,7 +6949,8 @@ pub fn foreign_shapes_pg(
     // as in Word's resume template, never appeared
     let diagrams = diagram_copies(doc);
     let pictures = floating_pictures(doc);
-    for (a, x_para, y_sheet) in &sheet.anchors_at {
+    let same = same_height_order(sheet.anchors_at.iter().map(|(a, x, y)| ((x.to_bits(), y.to_bits()), a.as_str())));
+    for ((a, x_para, y_sheet), up) in sheet.anchors_at.iter().zip(same) {
         let (kami0, soko) = kami_no(*y_sheet);
         // (the margins of the page the paragraph is on: a section can have others)
         let page = setups[kami0];
@@ -6924,7 +6962,7 @@ pub fn foreign_shapes_pg(
         // swapped for the group of shapes the reader made from the drawing part
         // Text art Word saved as a VML `w:pict` is drawn as plain letters from a display copy
         let swapped = ooxml::diagram_swap(a, &diagrams).or_else(|| ooxml::vml_text_art(a));
-        for (part, z) in split_anchors_z(swapped.as_deref().unwrap_or(a), &page) {
+        for (part, z) in split_anchors_z(swapped.as_deref().unwrap_or(a), &page).into_iter().map(|(x, z)| (x, z + up)) {
             // an inline drawing is placed by the layout itself (a lone one
             // comes back whole from split_anchors, wrapped in its run)
             if (part.contains("<wp:inline") && !part.contains("<wp:anchor")) || part.contains("<pic:pic") {
