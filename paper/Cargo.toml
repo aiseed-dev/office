@@ -60,6 +60,7 @@ raster = ["dep:vello_cpu", "dep:png"]
 
 [dev-dependencies]
 ooxml = { path = "../ooxml" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 odt = { path = "../odt" }
 ops = { path = "../ops" }
 sheet = { path = "../sheet" }

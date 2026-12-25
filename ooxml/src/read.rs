@@ -7,6 +7,7 @@ use typeset::{Align, Block, Cellbox, CharFormat, Comment, Document, ListKind, Pa
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 
+use super::read_lists::{list_defs, num_indents, num_markers, Marks};
 use super::write::*;
 
 /// 読み書きで落ちた・触れなかったものの記録。
@@ -544,6 +545,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     }
     let numxml = with_linked_levels(numxml);
     let shirushi = num_markers(&numxml);
+    let list_defs = list_defs(&numxml);
 
     // 設定(settings.xml)。欧文ハイフネーションの旗を読む
     let mut sxml = String::new();
@@ -591,6 +593,8 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
         // 書体の無い run は paper の `resolve_run_fonts` が段落のスタイルの書体を当て、
         // 文字グリッドの升の基準は組む側が `style_pt(None)` を引く
     }
+    // The lists by the number the paragraphs name (a preset of the gallery counts by itself)
+    doc.list_defs = list_defs;
     tblind_wo_naosu(&mut doc, &sxml);
     if !pxml.is_empty() {
         let field = |tag: &str| -> String {
@@ -1743,26 +1747,66 @@ pub(super) fn ns_attrs(
     Some(out)
 }
 
-/// The character-unit indents of a `w:ind` (ECMA-376 17.3.1.12: `leftChars`, `rightChars`,
-/// `firstLineChars`, `hangingChars`, in hundredths of a character) as the file wrote them, with
-/// the twips the reader made of the element, or `None` when the element has none of them
-fn ind_chars_of(e: &quick_xml::events::BytesStart, left: i32, right: i32, first: i32) -> Option<Box<typeset::IndChars>> {
-    let get = |n: &str| attr(e, n).and_then(|v| v.parse::<i32>().ok());
+/// What a `w:ind` of a paragraph gives (ECMA-376 17.3.1.12)
+struct Ind {
+    /// The element has an attribute
+    stated: bool,
+    /// The left indent in steps of two characters (420 twips)
+    steps: u8,
+    /// Left, right and first line (negative for a hanging one)
+    twips: [i32; 3],
+    /// The first line indent in hundredths of a character, when only that is stated
+    first_line_chars: Option<f32>,
+    chars: Option<Box<typeset::IndChars>>,
+}
+
+/// Reads a `w:ind`. `level` is the left and the first line indent of the numbering level, which
+/// stay where the element states none.
+///
+/// The twips count when both twips and characters are there: Word writes the twips it worked out
+/// from the characters with rules of its own (a note table with `leftChars=200` and `left=777`
+/// stands at 777 twips; 2026-09-09). Characters alone (python-docx) are taken at 10.5pt; those of
+/// the first line are kept, and the layout takes them at the size of the text.
+///
+/// Characters of 0 alone say "not in characters", not "no indent": Word writes `leftChars="0"` on a
+/// list item whose style has `leftChars="400"`, and the item stands where its level puts it. To
+/// take the indent of a style away it writes `leftChars="0" left="0"`
+fn read_ind(e: &quick_xml::events::BytesStart, level: Option<(i32, i32)>) -> Ind {
+    let num = |names: [&str; 2]| names.iter().find_map(|n| attr(e, n)).and_then(|v| v.parse::<f32>().ok());
+    let in_chars = |names| num(names).filter(|v| *v != 0.0).map(|v| (v / 100.0 * 210.0) as i32);
+    // (`w:start` and `w:end` are the names of the strict form)
+    let left = num(["left", "start"]).map(|v| v as i32);
+    let right = num(["right", "end"]).map(|v| v as i32);
+    let first = num(["firstLine", ""]).or_else(|| num(["hanging", ""]).map(|v| -v)).map(|v| v as i32);
+    let first_chars = num(["firstLineChars", ""]).or_else(|| num(["hangingChars", ""]).map(|v| -v)).filter(|v| *v != 0.0);
+    let said = [
+        left.or_else(|| in_chars(["leftChars", "startChars"])),
+        right.or_else(|| in_chars(["rightChars", "endChars"])),
+        first.or(first_chars.map(|v| (v / 100.0 * 210.0) as i32)),
+    ];
+    let below = level.unwrap_or((0, 0));
+    let twips = [said[0].unwrap_or(below.0), said[1].unwrap_or(0), said[2].unwrap_or(below.1)];
+    let whole = |n: &str| attr(e, n).and_then(|v| v.parse::<i32>().ok());
+    let zero = |n: &str| attr(e, n).is_some_and(|v| v == "0");
     let c = typeset::IndChars {
-        left: get("leftChars"),
-        right: get("rightChars"),
-        first_line: get("firstLineChars"),
-        hanging: get("hangingChars"),
-        zero: [
-            attr(e, "left").is_some_and(|v| v == "0"),
-            attr(e, "right").is_some_and(|v| v == "0"),
-            attr(e, "firstLine").is_some_and(|v| v == "0") || attr(e, "hanging").is_some_and(|v| v == "0"),
-        ],
+        left: whole("leftChars"),
+        right: whole("rightChars"),
+        first_line: whole("firstLineChars"),
+        hanging: whole("hangingChars"),
+        zero: [zero("left"), zero("right"), zero("firstLine") || zero("hanging")],
+        unsaid: [said[0].is_none() && level.is_none(), said[1].is_none(), said[2].is_none() && level.is_none()],
         bare: e.attributes().next().is_none(),
-        at: [left, right, first],
+        at: twips,
     };
-    (c.left.is_some() || c.right.is_some() || c.first_line.is_some() || c.hanging.is_some() || c.zero.contains(&true) || c.bare)
-        .then(|| Box::new(c))
+    let tell = c.left.is_some() || c.right.is_some() || c.first_line.is_some() || c.hanging.is_some()
+        || c.zero.contains(&true) || c.unsaid.contains(&true);
+    Ind {
+        stated: !c.bare,
+        steps: left.map_or(0, |v| (v as f32 / 420.0).round().clamp(0.0, 20.0) as u8),
+        twips,
+        first_line_chars: if first.is_some() { None } else { first_chars },
+        chars: tell.then_some(Box::new(c)),
+    }
 }
 
 /// An empty element as the file wrote it, `<w:framePr w:x="1"/>`, from its start tag
@@ -1773,20 +1817,6 @@ fn element_as_written(e: &quick_xml::events::BytesStart) -> String {
     }
     out.push_str("/>");
     out
-}
-
-/// The attributes of `e` named in `names` (local names, ECMA-376 17.3.2.6, 17.18.78), with the
-/// colour the element stated (`at`), when there is any to keep
-/// True when a `w:ind` says anything. An empty `<w:ind/>` says nothing (ECMA-376 17.3.1.12: every
-/// attribute is optional and an absent one leaves the style's value), so the paragraph keeps the
-/// indent of its style instead of an explicit zero
-fn ind_states_something(e: &BytesStart) -> bool {
-    e.attributes().flatten().any(|a| {
-        let k = String::from_utf8_lossy(a.key.as_ref()).to_string();
-        matches!(k.rsplit(':').next().unwrap_or(""),
-            "left" | "leftChars" | "start" | "startChars" | "right" | "rightChars" | "end" | "endChars"
-            | "firstLine" | "firstLineChars" | "hanging" | "hangingChars")
-    })
 }
 
 /// Every slot of `w:rFonts` (ECMA-376 17.3.2.26): the four font names, their theme names and the hint
@@ -3211,7 +3241,7 @@ pub(super) fn parse_styles(xml: &str) -> Vec<typeset::StyleInfo> {
 /// 書かないので、これを読まないと箇条書きがただの段落になります(2026-09-03)
 pub(super) fn parse_styles_num(
     xml: &str,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
+    shirushi: &Marks,
     // The indent of every numbering level ([`num_indents`]), for a style that
     // names a `w:numPr` and no `w:ind` of its own
     sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
@@ -3220,7 +3250,10 @@ pub(super) fn parse_styles_num(
 /// スタイルの段落の見た目(`w:pPr` の中)。読めない物は「言わない」のまま
 fn style_para(
     body: &str,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
+    // The list of the style: its own `w:numId`, or the one of a style below it when it states a
+    // level alone
+    num: Option<u32>,
+    shirushi: &Marks,
     sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 ) -> typeset::StyleParaLook {
     let val = |tag: &str| -> Option<String> {
@@ -3266,7 +3299,14 @@ fn style_para(
     // style and `w:ind w:left="432" w:hanging="288"` in the level. The body
     // paragraphs carry neither, so Word draws the bullet 7.2pt in and the text
     // 21.6pt in, and we drew both at the cell's left edge (2026-09-21)
-    let (dan_left, dan_hang, dan_no_tab) = match num_of(body).and_then(|n| sagari.get(&(n, 0))) {
+    let level = body
+        .find("<w:numPr")
+        .and_then(|n| body[n..].find("</w:numPr>").map(|e| &body[n..n + e]))
+        .and_then(|b| b.find("<w:ilvl").map(|k| &b[k..k + b[k..].find('>').unwrap_or(b.len() - k)]))
+        .and_then(|b| attr_of(b, "w:val").parse::<u8>().ok())
+        .unwrap_or(0)
+        .min(8);
+    let (dan_left, dan_hang, dan_no_tab) = match num.and_then(|n| sagari.get(&(n, level))) {
         Some((left, hang, no_tab)) => (Some(*left as f32), Some(-*hang as f32), Some(*no_tab)),
         None => (None, None, None),
     };
@@ -3308,20 +3348,21 @@ fn style_para(
         tab_stops: tabs_of(body),
         tabs_stated: false,
         // **箇条書き。** `w:numPr` の `w:numId` を印の表で引きます
-        list: num_of(body).map(|n| {
-            match shirushi.get(&(n, 0)) {
+        list: num.map(|n| {
+            match shirushi.get(&(n, level)) {
                 Some((_, kazu, _, _)) => if *kazu { typeset::ListKind::Number } else { typeset::ListKind::Bullet },
                 // 表が無い docx は numId の決め打ち(本文の側と同じ約束)
                 None => if n == 2 { typeset::ListKind::Number } else { typeset::ListKind::Bullet },
             }
         }),
-        list_text: num_of(body).and_then(|n| shirushi.get(&(n, 0)).map(|(t, _, _, _)| t.clone())),
+        list_text: num.and_then(|n| shirushi.get(&(n, level)).map(|(t, _, _, _)| t.clone())),
         // The colour of the mark alone (`w:lvl/w:rPr/w:color`)
-        list_color: num_of(body).and_then(|n| shirushi.get(&(n, 0)).and_then(|(_, _, c, _)| c.color.clone())),
-        list_size_pt: num_of(body).and_then(|n| shirushi.get(&(n, 0)).and_then(|(_, _, c, _)| c.size_pt)),
+        list_color: num.and_then(|n| shirushi.get(&(n, level)).and_then(|(_, _, c, _)| c.color.clone())),
+        list_size_pt: num.and_then(|n| shirushi.get(&(n, level)).and_then(|(_, _, c, _)| c.size_pt)),
         // 番号の形(`w:numFmt`)と、どの番号付けか(`w:numId`)
-        list_fmt: num_of(body).and_then(|n| shirushi.get(&(n, 0)).map(|(_, _, _, f)| *f)),
-        list_id: num_of(body).filter(|n| *n > 0),
+        list_fmt: num.and_then(|n| shirushi.get(&(n, level)).map(|(_, _, _, f)| *f)),
+        list_id: num.filter(|n| *n > 0),
+        list_level: num.map(|_| level),
         // What the level puts between the mark and the text (`w:suff`,
         // ECMA-376 17.9.28)
         list_no_tab: dan_no_tab,
@@ -3418,7 +3459,7 @@ fn table_cond(blk: &str) -> typeset::TableCond {
     // 段落の書式。`w:pPr` の中だけを見ます
     if let Some(k) = blk.find("<w:pPr>") {
         let e = blk[k..].find("</w:pPr>").map(|e| k + e).unwrap_or(blk.len());
-        c.para = style_para(&blk[k..e], &Default::default(), &Default::default());
+        c.para = style_para(&blk[k..e], num_of(&blk[k..e]), &Default::default(), &Default::default());
     }
     // 塗りは `w:tcPr` の中の `w:shd w:fill`
     if let Some(k) = blk.find("<w:shd ") {
@@ -3758,6 +3799,31 @@ fn attr_of(hay: &str, key: &str) -> String {
             })
             .unwrap_or_default()
     }
+    // A style that states the level alone (`w:ilvl`) is an item of the list of the style it is
+    // based on (17.7.2), as the second level of a bulleted style is
+    let below: std::collections::HashMap<String, (Option<u32>, String)> = xml
+        .match_indices("<w:style ")
+        .map(|(i, _)| {
+            let one = &xml[i..xml[i..].find("</w:style>").map_or(xml.len(), |e| i + e)];
+            let based = one.find("<w:basedOn ").map(|k| attr_of(&one[k..], "w:val")).unwrap_or_default();
+            (attr_of(one, "w:styleId"), (num_of(one), based))
+        })
+        .collect();
+    let list_below = |body: &str| -> Option<u32> {
+        if !body.contains("<w:numPr") {
+            return None;
+        }
+        let mut id = body.find("<w:basedOn ").map(|k| attr_of(&body[k..], "w:val"))?;
+        // (a circle of styles ends too)
+        for _ in 0..20 {
+            let (num, based) = below.get(&id)?;
+            if num.is_some() {
+                return *num;
+            }
+            id.clone_from(based);
+        }
+        None
+    };
     let mut out = Vec::new();
     let mut from = 0;
     while let Some(i) = xml[from..].find("<w:style ").map(|i| i + from) {
@@ -3816,7 +3882,7 @@ fn attr_of(hay: &str, key: &str) -> String {
                 quick_style: flag("w:qFormat"),
                 default: matches!(attr_of(head, "w:default").as_str(), "1" | "true"),
                 priority: val("w:uiPriority").and_then(|v| v.parse().ok()),
-                para: style_para(body, shirushi, sagari),
+                para: style_para(body, num_of(body).or_else(|| list_below(body)), shirushi, sagari),
                 table: table_style(body),
                 next: val("w:next").filter(|v| !v.is_empty()),
                 outline: val("w:outlineLvl").and_then(|v| v.parse::<u8>().ok()).map(|v| v + 1).filter(|v| *v <= 9),
@@ -3930,7 +3996,7 @@ pub(super) fn parse_document_num(
     xml: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     cmts: &std::collections::BTreeMap<String, Comment>,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
+    shirushi: &Marks,
 ) -> (Document, Report) {
     parse_document_rels_num(xml, media, cmts, &Default::default(), shirushi, &Default::default())
 }
@@ -3968,7 +4034,7 @@ pub(super) fn parse_document_rels_num(
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     cmts: &std::collections::BTreeMap<String, Comment>,
     targets: &std::collections::BTreeMap<String, String>,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
+    shirushi: &Marks,
     sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 ) -> (Document, Report) {
     // **BOM をここで外します。** quick-xml は位置を BOM の後ろから数えるのに、
@@ -4616,83 +4682,15 @@ pub(super) fn parse_document_rels_num(
                         page_break_before = on(&e);
                     }
                     b"ind" if in_ppr => {
-                        ind_itta = ind_states_something(&e);
-                        // twip。1段 = 全角2文字 = 10.5pt×2 ≒ 420twip
-                        indent = attr(&e, "left")
-                            .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| (v / 420.0).round().clamp(0.0, 20.0) as u8)
-                            .unwrap_or(0);
-                        // **段数とは別に、twip をそのまま持ちます**(2026-08-30)。
-                        // 段数は 420 twip きざみなので、1文字(210)の字下げが
-                        // 2文字になり、3文字が4文字になっていました。内閣府の
-                        // 告知書で 123 か所ずれていました。
-                        //
-                        // `w:leftChars` は文字数(100 = 1文字)での指定で、日本語の
-                        // Word がよく使います。**両方あれば twip を採ります**
-                        // (2026-09-09)。Word は文字数から自分の決まり(文字グリッドの
-                        // 送りなど)で解いた twip を書き置くので、そちらが Word の
-                        // 置いた位置そのもの。北陸地方整備局の注記表は leftChars=200
-                        // / left=777 で、Word の位置は 777 twip の方だった。文字数だけ
-                        // の docx(python-docx の出力など)は 10.5pt で解く
-                        left_twips = attr(&e, "left")
-                            .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| v as i32)
-                            .or_else(|| {
-                                attr(&e, "leftChars")
-                                    .and_then(|v| v.parse::<f32>().ok())
-                                    .map(|v| (v / 100.0 * 210.0) as i32)
-                            })
-                            .unwrap_or(0);
-                        // 右のインデント(`w:right` / `w:rightChars`)。行長を縮める
-                        right_twips = attr(&e, "right")
-                            .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| v as i32)
-                            .or_else(|| {
-                                attr(&e, "rightChars")
-                                    .and_then(|v| v.parse::<f32>().ok())
-                                    .map(|v| (v / 100.0 * 210.0) as i32)
-                            })
-                            .unwrap_or(0);
-                        // 1行目の字下げは twip のまま(段落を触っても落とさない —
-                        // 2026-08-13 に「黙って消える」を実測で踏んだ)
-                        // 文字数の指定(`w:firstLineChars` / `w:hangingChars`)を
-                        // 先に見ます。上の `w:leftChars` と同じ理由です
-                        let ji = |na: &str| {
-                            attr(&e, na)
-                                .and_then(|v| v.parse::<f32>().ok())
-                                .map(|v| (v / 100.0 * 210.0) as i32)
-                        };
-                        // 文字数の指定は、そのまま覚えておきます。組むときは
-                        // その段落の字の大きさで解き直します
-                        // twip が書いてあれば文字数は見ない(上の `w:left` と同じ理由)
-                        let twip_ari = attr(&e, "firstLine").is_some() || attr(&e, "hanging").is_some();
-                        first_line_chars = if twip_ari {
-                            None
-                        } else {
-                            attr(&e, "firstLineChars")
-                                .and_then(|v| v.parse::<f32>().ok())
-                                .or_else(|| {
-                                    attr(&e, "hangingChars")
-                                        .and_then(|v| v.parse::<f32>().ok())
-                                        .map(|v| -v)
-                                })
-                        };
-                        // **twip は原文のまま持ちます。** Word が書き置いた
-                        // `w:firstLine` はその段落の字の大きさで解いた値で、
-                        // python-docx が返すのもこれです。組むときは上で
-                        // 覚えた文字数から解き直します
-                        first_line = attr(&e, "firstLine")
-                            .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| v as i32)
-                            .or_else(|| {
-                                attr(&e, "hanging")
-                                    .and_then(|v| v.parse::<f32>().ok())
-                                    .map(|v| -(v as i32))
-                            })
-                            .or_else(|| ji("firstLineChars"))
-                            .or_else(|| ji("hangingChars").map(|v| -v))
-                            .unwrap_or(0);
-                        ind_chars = ind_chars_of(&e, left_twips, right_twips, first_line);
+                        // The level of the paragraph's own list stands under what the element states
+                        // (`w:numPr` comes before `w:ind` in `w:pPr`)
+                        let level = list_id.and_then(|n| sagari.get(&(n, ilvl))).map(|l| (l.0, -l.1));
+                        let ind = read_ind(&e, level);
+                        ind_itta = ind.stated;
+                        indent = ind.steps;
+                        [left_twips, right_twips, first_line] = ind.twips;
+                        first_line_chars = ind.first_line_chars;
+                        ind_chars = ind.chars;
                     }
                     // **行グリッドに合わせない**(`w:pPr` の `w:snapToGrid`。
                     // `w:rPr` の中の同名は字の格子の話なので分ける)
@@ -5795,83 +5793,15 @@ pub(super) fn parse_document_rels_num(
                         page_break_before = on(&e);
                     }
                     b"ind" if in_ppr => {
-                        ind_itta = ind_states_something(&e);
-                        // twip。1段 = 全角2文字 = 10.5pt×2 ≒ 420twip
-                        indent = attr(&e, "left")
-                            .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| (v / 420.0).round().clamp(0.0, 20.0) as u8)
-                            .unwrap_or(0);
-                        // **段数とは別に、twip をそのまま持ちます**(2026-08-30)。
-                        // 段数は 420 twip きざみなので、1文字(210)の字下げが
-                        // 2文字になり、3文字が4文字になっていました。内閣府の
-                        // 告知書で 123 か所ずれていました。
-                        //
-                        // `w:leftChars` は文字数(100 = 1文字)での指定で、日本語の
-                        // Word がよく使います。**両方あれば twip を採ります**
-                        // (2026-09-09)。Word は文字数から自分の決まり(文字グリッドの
-                        // 送りなど)で解いた twip を書き置くので、そちらが Word の
-                        // 置いた位置そのもの。北陸地方整備局の注記表は leftChars=200
-                        // / left=777 で、Word の位置は 777 twip の方だった。文字数だけ
-                        // の docx(python-docx の出力など)は 10.5pt で解く
-                        left_twips = attr(&e, "left")
-                            .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| v as i32)
-                            .or_else(|| {
-                                attr(&e, "leftChars")
-                                    .and_then(|v| v.parse::<f32>().ok())
-                                    .map(|v| (v / 100.0 * 210.0) as i32)
-                            })
-                            .unwrap_or(0);
-                        // 右のインデント(`w:right` / `w:rightChars`)。行長を縮める
-                        right_twips = attr(&e, "right")
-                            .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| v as i32)
-                            .or_else(|| {
-                                attr(&e, "rightChars")
-                                    .and_then(|v| v.parse::<f32>().ok())
-                                    .map(|v| (v / 100.0 * 210.0) as i32)
-                            })
-                            .unwrap_or(0);
-                        // 1行目の字下げは twip のまま(段落を触っても落とさない —
-                        // 2026-08-13 に「黙って消える」を実測で踏んだ)
-                        // 文字数の指定(`w:firstLineChars` / `w:hangingChars`)を
-                        // 先に見ます。上の `w:leftChars` と同じ理由です
-                        let ji = |na: &str| {
-                            attr(&e, na)
-                                .and_then(|v| v.parse::<f32>().ok())
-                                .map(|v| (v / 100.0 * 210.0) as i32)
-                        };
-                        // 文字数の指定は、そのまま覚えておきます。組むときは
-                        // その段落の字の大きさで解き直します
-                        // twip が書いてあれば文字数は見ない(上の `w:left` と同じ理由)
-                        let twip_ari = attr(&e, "firstLine").is_some() || attr(&e, "hanging").is_some();
-                        first_line_chars = if twip_ari {
-                            None
-                        } else {
-                            attr(&e, "firstLineChars")
-                                .and_then(|v| v.parse::<f32>().ok())
-                                .or_else(|| {
-                                    attr(&e, "hangingChars")
-                                        .and_then(|v| v.parse::<f32>().ok())
-                                        .map(|v| -v)
-                                })
-                        };
-                        // **twip は原文のまま持ちます。** Word が書き置いた
-                        // `w:firstLine` はその段落の字の大きさで解いた値で、
-                        // python-docx が返すのもこれです。組むときは上で
-                        // 覚えた文字数から解き直します
-                        first_line = attr(&e, "firstLine")
-                            .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| v as i32)
-                            .or_else(|| {
-                                attr(&e, "hanging")
-                                    .and_then(|v| v.parse::<f32>().ok())
-                                    .map(|v| -(v as i32))
-                            })
-                            .or_else(|| ji("firstLineChars"))
-                            .or_else(|| ji("hangingChars").map(|v| -v))
-                            .unwrap_or(0);
-                        ind_chars = ind_chars_of(&e, left_twips, right_twips, first_line);
+                        // The level of the paragraph's own list stands under what the element states
+                        // (`w:numPr` comes before `w:ind` in `w:pPr`)
+                        let level = list_id.and_then(|n| sagari.get(&(n, ilvl))).map(|l| (l.0, -l.1));
+                        let ind = read_ind(&e, level);
+                        ind_itta = ind.stated;
+                        indent = ind.steps;
+                        [left_twips, right_twips, first_line] = ind.twips;
+                        first_line_chars = ind.first_line_chars;
+                        ind_chars = ind.chars;
                     }
                     b"snapToGrid" if in_ppr && !in_rpr => no_grid = Some(!on(&e)),
                     b"autoSpaceDE" if in_ppr && !in_rpr => auto_space_de = Some(on(&e)),
@@ -7157,6 +7087,7 @@ pub(super) fn kinsoku_rules_in(settings: &str) -> typeset::KinsokuRules {
             .find_map(|t| attr_in(t, "w:val"))
     };
     typeset::KinsokuRules {
+        tab_twips: tags(settings, "defaultTabStop").first().and_then(|t| attr_in(t, "w:val")).and_then(|v| v.parse::<f32>().ok()).map(|v| v as i32),
         strict: tags(settings, "strictFirstAndLastChars").first().is_some_and(|t| {
             !matches!(attr_in(t, "w:val").as_deref(), Some("0" | "false" | "off"))
         }),
@@ -7411,7 +7342,7 @@ pub(super) fn text_box_blocks(
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     cmts: &std::collections::BTreeMap<String, Comment>,
     targets: &std::collections::BTreeMap<String, String>,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
+    shirushi: &Marks,
     sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 ) -> Vec<Block> {
     let wrapped = format!("<w:document{decls}><w:body>{content}</w:body></w:document>");
@@ -7453,119 +7384,55 @@ pub fn font_ref_colour(xml: &str, palette: &[String]) -> Option<String> {
 }
 
 /// 段落の控え1つを [`ForeignShape`] に。うちの図形と、図形でない物は `None`
-/// **記号の書体の私用領域を、見えている字に直す。**
+/// **The bullets of a symbol face as the characters they look like.** A bullet is a private-use code
+/// (U+F000 and the code of the face) with its face, and the mark is set in the face of the text.
 ///
-/// Word の既定の箇条書きは、印を書体と組で書きます。Symbol の U+F0B7 は
-/// 行頭文字(•)、Wingdings の U+F0A7 は小さい四角(▪)、Courier New の `o` は
-/// そのままです。書体を持たない所で出すには、字の側を直すしかありません。
-///
-/// 表に無い組は、私用領域の下位バイトが普通の字ならそれを使い、
-/// そうでなければ行頭文字にします(何も出ないよりは印がある方がよい)。
-fn kigou_wo_naosu(txt: &str, shotai: &str) -> String {
-    let watashi = |c: char| ('\u{f000}'..='\u{f0ff}').contains(&c);
-    if !txt.chars().any(watashi) {
-        return txt.to_string();
+/// The characters are ones that Japanese faces have. A code that is not in the table is a
+/// character of the face when that has the letters of Latin (Courier New); the pictures of the
+/// other symbol faces become a round dot, not the letter of the same code
+pub(super) fn symbol_marks(text: &str, face: &str) -> String {
+    let own = |c: char| ('\u{f000}'..='\u{f0ff}').contains(&c);
+    if !text.chars().any(own) {
+        return text.to_string();
     }
-    let s = shotai.to_ascii_lowercase();
-    txt.chars()
+    let face = face.to_ascii_lowercase();
+    let pictures = face.contains("dings") || face == "monotype sorts";
+    text.chars()
         .map(|c| {
-            if !watashi(c) {
+            if !own(c) {
                 return c;
             }
-            let shita = (c as u32 - 0xf000) as u8;
-            match (s.as_str(), shita) {
-                ("symbol", 0xb7) => '\u{2022}',       // •
-                ("symbol", 0xa7) => '\u{25aa}',       // ▪
-                ("symbol", 0xa8) => '\u{2666}',       // ♦
-                ("wingdings", 0xa7) => '\u{25aa}',    // ▪
-                ("wingdings", 0xfc) => '\u{2713}',    // ✓
-                ("wingdings", 0x76) => '\u{2756}',    // ❖
-                ("wingdings", 0xd8) => '\u{25b6}',    // ▶ (Wingdings draws an arrow head; the face of this program's PDF has no U+27A2)
-                ("wingdings", 0x78) => '\u{2612}',    // ☒
-                ("wingdings", 0x6f) => '\u{25a1}',    // □
-                _ if shita.is_ascii_graphic() => shita as char,
-                _ => '\u{2022}',
+            let code = (c as u32 - 0xf000) as u8;
+            match (face.as_str(), code) {
+                ("symbol", 0xb7) => '•',
+                ("symbol", 0xa7) => '▪',
+                ("symbol", 0xa8) => '♦',
+                ("symbol", 0xae) => '→',
+                ("symbol", 0xde) => '⇒',
+                ("wingdings", 0x46) => '☞',
+                ("wingdings", 0x6c) => '●',
+                ("wingdings", 0x6d | 0xa1) => '○',
+                ("wingdings", 0x6e) => '■',
+                ("wingdings", 0x6f..=0x72 | 0xa8) => '□',
+                ("wingdings", 0x73..=0x75 | 0x77) => '◆',
+                ("wingdings", 0x76) => '❖',
+                ("wingdings", 0x78 | 0xfd) => '☒',
+                ("wingdings", 0x81..=0x8a) => char::from_u32(0x2460 + (code - 0x81) as u32).unwrap_or('•'),
+                ("wingdings", 0x8c..=0x95) => char::from_u32(0x2776 + (code - 0x8c) as u32).unwrap_or('•'),
+                ("wingdings", 0xa7) => '▪',
+                ("wingdings", 0xab) => '★',
+                // (an arrow head in the face; the faces of Japanese have no U+27A2)
+                ("wingdings", 0xd8) => '▶',
+                ("wingdings", 0xe0 | 0xe8) => '→',
+                ("wingdings", 0xf0) => '⇒',
+                ("wingdings", 0xfb) => '×',
+                ("wingdings", 0xfc) => '✓',
+                ("wingdings", 0xfe) => '☑',
+                _ if code.is_ascii_graphic() && !pictures => code as char,
+                _ => '•',
             }
         })
         .collect()
-}
-
-/// **箇条書きの印の表**(docx の `numbering.xml`)。
-///
-/// 返るのは `(numId, 段) → (印, 番号か)` です。印は `w:lvlText` の字で、
-/// `○` や `(%1)` のような書き方をしています。`%1` はその段の番号で、
-/// 置き替えるのは組む所です([`typeset::Paragraph::marker`])。
-///
-/// docx は2段構えで、`w:num` が `numId` を `abstractNumId` に結び付け、
-/// 本体の `w:abstractNum` が段ごとの印を持ちます。**両方引かないと**
-/// 印にたどり着けません。
-/// **箇条書きの段の字下げ**(numbering.xml の `w:lvl/w:pPr/w:ind`)。
-/// (numId, ilvl) → (left, hanging) twip。Word は `w:numPr` の段落に、段の
-/// 字下げを段落自身の `w:ind` が無いときの既定として当てます。読まないと
-/// 番号付きの段落が余白に貼り付く(横浜市の建築の書式で 11pt 左。2026-09-09)
-pub(crate) fn num_indents(xml: &str) -> std::collections::BTreeMap<(u32, u8), (i32, i32, bool)> {
-    let attr1 = |seg: &str, k: &str| -> Option<String> {
-        let pat = format!("{k}=\"");
-        let i = seg.find(&pat)? + pat.len();
-        seg[i..].find('"').map(|e| seg[i..i + e].to_string())
-    };
-    let mut honnin: std::collections::BTreeMap<u32, Vec<(u8, i32, i32, bool)>> = Default::default();
-    let mut rest = xml;
-    while let Some(i) = rest.find("<w:abstractNum ") {
-        let owari = rest[i..].find("</w:abstractNum>").map(|e| i + e).unwrap_or(rest.len());
-        let blk = &rest[i..owari];
-        if let Some(id) = attr1(blk, "w:abstractNumId").and_then(|v| v.parse::<u32>().ok()) {
-            let mut lv = blk;
-            while let Some(j) = lv.find("<w:lvl ") {
-                let le = lv[j..].find("</w:lvl>").map(|e| j + e).unwrap_or(lv.len());
-                let one = &lv[j..le];
-                let ilvl = attr1(one, "w:ilvl").and_then(|v| v.parse::<u8>().ok()).unwrap_or(0);
-                // **What goes between the mark and the text** (`w:suff`,
-                // ECMA-376 17.9.28). Leaving it out means `tab`, and Word
-                // then sends the text on to the level's own tab stop, which
-                // is where `w:ind w:left` puts it. `space` and `nothing` do
-                // not move the text
-                let suff = one
-                    .find("<w:suff ")
-                    .map(|k| attr1(&one[k..], "w:val").unwrap_or_default())
-                    .unwrap_or_default();
-                let no_tab = matches!(suff.as_str(), "space" | "nothing");
-                if let Some(k) = one.find("<w:ind ") {
-                    let seg = &one[k..one[k..].find('>').map(|e| k + e).unwrap_or(one.len())];
-                    let left = attr1(seg, "w:left").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) as i32;
-                    let hang = attr1(seg, "w:hanging").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) as i32;
-                    honnin.entry(id).or_default().push((ilvl, left, hang, no_tab));
-                }
-                lv = &lv[le.max(j + 7)..];
-            }
-        }
-        rest = &rest[owari.max(i + 15)..];
-    }
-    let mut out = std::collections::BTreeMap::new();
-    let mut rest = xml;
-    while let Some(i) = rest.find("<w:num ") {
-        let owari = rest[i..].find("</w:num>").map(|e| i + e).unwrap_or(rest.len());
-        let blk = &rest[i..owari];
-        let num: Option<u32> = attr1(blk, "w:numId").and_then(|v| v.parse().ok());
-        let abs: Option<u32> = blk
-            .find("<w:abstractNumId ")
-            .and_then(|k| attr1(&blk[k..], "w:val"))
-            .and_then(|v| v.parse().ok());
-        if let (Some(n), Some(a)) = (num, abs) {
-            for (ilvl, left, hang, no_tab) in honnin.get(&a).into_iter().flatten() {
-                out.insert((n, *ilvl), (*left, *hang, *no_tab));
-            }
-        }
-        rest = &rest[owari.max(i + 7)..];
-    }
-    out
-}
-
-/// How a level draws its mark: the colour and size its `w:rPr` gives
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct MarkLook {
-    pub color: Option<String>,
-    pub size_pt: Option<f32>,
 }
 
 /// The numbering part with the levels of every definition that only names a numbering style
@@ -7601,112 +7468,9 @@ fn with_linked_levels(xml: String) -> String {
     out
 }
 
-/// The level number under which `num_markers` holds the gallery preset a list of ours came from
+/// The level number under which [`num_markers`] holds the gallery preset a list of ours came from
 /// (the text is the id of the preset)
-const PRESET_KEY: u8 = u8::MAX;
-
-pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)> {
-    let mut out = std::collections::BTreeMap::new();
-    if xml.is_empty() {
-        return out;
-    }
-    let attr1 = |seg: &str, key: &str| -> Option<String> {
-        let pat = format!("{key}=\"");
-        let i = seg.find(&pat)? + pat.len();
-        seg[i..].find('"').map(|e| unesc(&seg[i..i + e]))
-    };
-    // 本体: abstractNumId → 段ごとの (印, 番号か, 印の色)
-    let mut honnin: std::collections::BTreeMap<u32, Vec<(u8, String, bool, MarkLook, typeset::ListNumFmt)>> = Default::default();
-    // abstractNumId → the gallery preset it was written from (`w:name`, 17.9.12)
-    let mut presets: std::collections::BTreeMap<u32, String> = Default::default();
-    let mut rest = xml;
-    while let Some(i) = rest.find("<w:abstractNum ") {
-        let owari = rest[i..].find("</w:abstractNum>").map(|e| i + e).unwrap_or(rest.len());
-        let blk = &rest[i..owari];
-        let id: Option<u32> = attr1(blk, "w:abstractNumId").and_then(|v| v.parse().ok());
-        if let Some(id) = id {
-            let head = blk.split("<w:lvl ").next().unwrap_or("");
-            if let Some(n) = head.find("<w:name ").and_then(|k| attr1(&head[k..], "w:val")).and_then(|v| v.strip_prefix("aiseed-preset-").map(str::to_string)) {
-                presets.insert(id, n);
-            }
-            let mut lv = blk;
-            while let Some(j) = lv.find("<w:lvl ") {
-                let le = lv[j..].find("</w:lvl>").map(|e| j + e).unwrap_or(lv.len());
-                let one = &lv[j..le];
-                let ilvl: u8 = attr1(one, "w:ilvl").and_then(|v| v.parse().ok()).unwrap_or(0);
-                let fmt = one
-                    .find("<w:numFmt ")
-                    .and_then(|k| attr1(&one[k..], "w:val"))
-                    .unwrap_or_default();
-                let txt = one
-                    .find("<w:lvlText ")
-                    .and_then(|k| attr1(&one[k..], "w:val"))
-                    .unwrap_or_default();
-                // **記号の書体の私用領域を、普通の字に直します。**
-                //
-                // Word の既定の箇条書きは、印を Symbol 書体の U+F0B7 と
-                // 書きます。LibreOffice はその書体ごと持つので出せますが
-                // (`NumberingManager.cxx` が `CharFontName` を残します)、
-                // こちらは文書の書体1本で組むので、字が無くて何も出ません。
-                // 見えている物と同じ字に置き替えます(2026-09-03)
-                let shotai = one
-                    .find("<w:rFonts ")
-                    .and_then(|k| one[k..].find('>').map(|e| &one[k..k + e]))
-                    .map(|seg| attr1(seg, "w:ascii").unwrap_or_default())
-                    .unwrap_or_default();
-                let txt = kigou_wo_naosu(&txt, &shotai);
-                // **The colour of the mark** (`w:lvl/w:rPr/w:color`,
-                // ECMA-376 17.3.2.6). It belongs to the mark alone, not to
-                // the text behind it. Word's booklet template paints its
-                // bullets `63A537` and the text black (2026-09-21)
-                let iro = one
-                    .find("<w:color ")
-                    .and_then(|k| one[k..].find('>').map(|e| &one[k..k + e]))
-                    .and_then(|seg| attr1(seg, "w:val"))
-                    .filter(|v| !v.is_empty() && v != "auto");
-                if !txt.is_empty() && fmt != "none" {
-                    // **番号の形**(`w:numFmt`、ECMA-376 17.18.59)。前は
-                    // 「箇条書きか番号か」に潰していたので、Word の事業計画の
-                    // 型紙 e22e6b47 の目次(`upperRoman`)が I. ではなく
-                    // 1. と出ていました(2026-09-21)
-                    let katachi = typeset::ListNumFmt::of(&fmt);
-                    // **The size of the mark** (`w:lvl/w:rPr/w:sz`, half-points)
-                    let ookisa = one
-                        .find("<w:rPr>")
-                        .and_then(|k| one[k..].find("<w:sz ").map(|x| k + x))
-                        .and_then(|k| one[k..].find('>').map(|e| &one[k..k + e]))
-                        .and_then(|seg| attr1(seg, "w:val"))
-                        .and_then(|v| v.parse::<f32>().ok())
-                        .map(|h| h / 2.0);
-                    honnin.entry(id).or_default().push((ilvl, txt, fmt != "bullet", MarkLook { color: iro, size_pt: ookisa }, katachi));
-                }
-                lv = &lv[le.max(j + 7)..];
-            }
-        }
-        rest = &rest[owari.max(i + 15)..];
-    }
-    // 結び付け: numId → abstractNumId
-    let mut rest = xml;
-    while let Some(i) = rest.find("<w:num ") {
-        let owari = rest[i..].find("</w:num>").map(|e| i + e).unwrap_or(rest.len());
-        let blk = &rest[i..owari];
-        let num: Option<u32> = attr1(blk, "w:numId").and_then(|v| v.parse().ok());
-        let abs: Option<u32> = blk
-            .find("<w:abstractNumId ")
-            .and_then(|k| attr1(&blk[k..], "w:val"))
-            .and_then(|v| v.parse().ok());
-        if let (Some(n), Some(a)) = (num, abs) {
-            for (ilvl, txt, kazu, iro, katachi) in honnin.get(&a).into_iter().flatten() {
-                out.insert((n, *ilvl), (txt.clone(), *kazu, iro.clone(), *katachi));
-            }
-            if let Some(pid) = presets.get(&a) {
-                out.insert((n, PRESET_KEY), (pid.clone(), false, MarkLook::default(), typeset::ListNumFmt::Decimal));
-            }
-        }
-        rest = &rest[owari.max(i + 7)..];
-    }
-    out
-}
+pub(crate) const PRESET_KEY: u8 = u8::MAX;
 
 pub fn foreign_shape(a: &str) -> Option<ForeignShape> {
     foreign_shape_with(a, &[], &[])
@@ -8517,7 +8281,7 @@ fn attr_str_opt(tag: &str, key: &str) -> Option<String> {
     Some(tag[i..e].to_string())
 }
 
-fn attr_str(tag: &str, key: &str) -> String {
+pub(super) fn attr_str(tag: &str, key: &str) -> String {
     let pat = format!("{key}=\"");
     match tag.find(&pat) {
         Some(i) => {

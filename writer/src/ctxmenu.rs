@@ -476,6 +476,15 @@ impl Writer {
             Some((p, _)) => typeset::preset_list_id(p.id, self.next_preset_instance()),
             None => typeset::new_list_id(),
         };
+        // The new list has the levels of the one it is taken out of
+        let old = self.doc.paragraphs().nth(pi).and_then(|p| p.list_id);
+        if let Some(mut def) = old.and_then(|id| self.doc.list_defs.get(&id)).cloned() {
+            def.shared = next_id;
+            for l in &mut def.levels {
+                l.start_override = None;
+            }
+            self.doc.list_defs.insert(next_id, def);
+        }
         let mut seen_old: Option<Option<u32>> = None;
         let mut n = 0usize;
         for b in self.doc.blocks.iter_mut() {

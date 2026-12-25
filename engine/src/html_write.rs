@@ -684,6 +684,8 @@ pub fn body_with_assets(doc: &Document) -> BodyAndParts {
 }
 
 fn build(doc: &Document) -> (String, Ctx) {
+    let marked = doc.without_empty_marks();
+    let doc = marked.as_ref().unwrap_or(doc);
     // What the cross references of the document point at
     let linked: std::collections::HashSet<&str> = doc
         .blocks

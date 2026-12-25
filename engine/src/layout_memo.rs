@@ -27,7 +27,7 @@ pub(crate) struct Carry {
     pub last_list_id: Option<u32>,
     pub parked: BTreeMap<u32, (Vec<usize>, Vec<ListKind>)>,
     pub list_interrupted: bool,
-    pub list_counts: BTreeMap<u32, usize>,
+    pub list_counts: crate::layout::CellCounts,
     pub kinds: Vec<ListKind>,
     pub table_no: usize,
     pub note_no: NoteCount,

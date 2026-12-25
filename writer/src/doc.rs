@@ -1077,6 +1077,8 @@ impl Writer {
             size_pt: deco.size_pt,
             styles: deco.styles.clone(),
             styles_new: deco.styles_new.clone(),
+            list_defs: deco.list_defs.clone(),
+            kinsoku_rules: deco.kinsoku_rules.clone(),
             font: deco.font.clone(),
             font_latin: deco.font_latin.clone(),
             color: deco.color.clone(),

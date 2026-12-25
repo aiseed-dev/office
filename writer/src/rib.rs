@@ -926,14 +926,14 @@ impl Writer {
         match id {
             "il" => self.para(move |p| {
                 p.left_twips = (v * CM_TW).round() as i32;
-                p.ind_itta = true;
+                p.state_indent(&[0]);
                 if p.list == ListKind::None {
                     p.indent = 0;
                 }
             }),
             "ir" => self.para(move |p| {
                 p.right_twips = (v * CM_TW).round() as i32;
-                p.ind_itta = true;
+                p.state_indent(&[1]);
             }),
             "sb" => self.para(move |p| {
                 p.space_before_pt = v * CM_PT;

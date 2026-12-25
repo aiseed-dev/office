@@ -3124,14 +3124,31 @@ fn outline_levels(st: &Styles) -> Vec<OutlineLevel> {
         .collect()
 }
 
+/// The formats of numbers and their names in `style:num-format` (ODF 1.3 19.500; the names beyond
+/// the five of the standard are those of LibreOffice)
+pub(crate) const NUM_FORMATS: [(&str, ListNumFmt); 18] = [
+    ("1", ListNumFmt::Decimal),
+    ("a", ListNumFmt::LowerLetter),
+    ("A", ListNumFmt::UpperLetter),
+    ("i", ListNumFmt::LowerRoman),
+    ("I", ListNumFmt::UpperRoman),
+    ("01, 02, 03, ...", ListNumFmt::DecimalZero),
+    ("1, 2, 3, ...", ListNumFmt::DecimalFullWidth),
+    ("①, ②, ③, ...", ListNumFmt::DecimalEnclosedCircle),
+    ("ア, イ, ウ, ...", ListNumFmt::AiueoFullWidth),
+    ("ｱ, ｲ, ｳ, ...", ListNumFmt::Aiueo),
+    ("イ, ロ, ハ, ...", ListNumFmt::IrohaFullWidth),
+    ("ｲ, ﾛ, ﾊ, ...", ListNumFmt::Iroha),
+    ("一, 二, 三, ...", ListNumFmt::JapaneseCounting),
+    ("壱, 弐, 参, ...", ListNumFmt::JapaneseLegal),
+    ("甲, 乙, 丙, ...", ListNumFmt::IdeographTraditional),
+    ("子, 丑, 寅, ...", ListNumFmt::IdeographZodiac),
+    ("a, b, .., aa, bb, ...", ListNumFmt::LowerLetter),
+    ("A, B, .., AA, BB, ...", ListNumFmt::UpperLetter),
+];
+
 fn num_fmt(v: &str) -> ListNumFmt {
-    match v {
-        "a" => ListNumFmt::LowerLetter,
-        "A" => ListNumFmt::UpperLetter,
-        "i" => ListNumFmt::LowerRoman,
-        "I" => ListNumFmt::UpperRoman,
-        _ => ListNumFmt::Decimal,
-    }
+    NUM_FORMATS.iter().find(|n| n.0 == v).map_or(ListNumFmt::Decimal, |n| n.1)
 }
 
 #[cfg(test)]

@@ -283,6 +283,7 @@ impl Writer {
                     q.first_line_twips = 0;
                     q.first_line_chars = None;
                     q.ind_itta = false;
+                    q.ind_chars = None;
                     // The levels of a preset that is tied to the headings follow the heading
                     if p.headings {
                         if let ParaStyle::Heading(n) = q.style {
@@ -355,6 +356,7 @@ pub(crate) fn set_preset_mark(q: &mut typeset::Paragraph, p: &typeset::ListPrese
     // (`Paragraph.ApplyNumPr`)
     if q.list == ListKind::None {
         (q.left_twips, q.first_line_twips, q.first_line_chars, q.ind_itta) = (0, 0, None, false);
+        q.ind_chars = None;
     }
     let l = p.level(0);
     match p.kind {

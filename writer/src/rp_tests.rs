@@ -350,3 +350,33 @@ fn a_strip_icon_opens_its_panel_the_same_icon_collapses_it_and_another_icon_swit
         assert_eq!(this.rp_kind_shown(), RpKind::Paragraph);
     });
 }
+
+/// The indents that come from the style are shown by the panel and the ruler, and changing one of
+/// them leaves the others with the style
+#[gpui::test]
+fn the_panel_and_the_ruler_show_the_indents_of_the_style(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        with_text(this, "One paragraph");
+        this.doc.styles.push(typeset::StyleInfo {
+            id: "hang".into(),
+            name: "Hang".into(),
+            kind: "paragraph".into(),
+            para: typeset::StyleParaLook { left_twips: Some(1134), right_twips: Some(567), first_line_twips: Some(-567), ..Default::default() },
+            ..Default::default()
+        });
+        this.para(|p| p.style_id = Some("hang".into()));
+        this.relayout();
+        assert_eq!(this.rp_current_item("p-sp"), 2, "the special indent is hanging");
+        assert!((this.rp_value_num("p-isp") - 1.0).abs() < 0.01);
+        let r = this.ruler_paragraph().expect("the ruler's paragraph");
+        assert!((r.left_mm - 20.0).abs() < 0.1 && (r.first_line_mm + 10.0).abs() < 0.1 && (r.right_mm - 10.0).abs() < 0.1);
+        // The left indent alone is stated now, 0 included; the rest stays with the style
+        this.rp_apply("p-il", 0.0);
+        let p = para0(this);
+        assert_eq!(this.rp_indent_eff(&p), (0.0, 567.0, -567.0));
+        this.rp_pick("p-sp", 0);
+        let p = para0(this);
+        assert_eq!(this.rp_indent_eff(&p), (0.0, 567.0, 0.0));
+    });
+}

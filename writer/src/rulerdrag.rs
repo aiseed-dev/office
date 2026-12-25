@@ -77,9 +77,12 @@ impl Writer {
         let drag = match hit {
             Hit::Marker(Marker::FirstLine) => Drag::First,
             Hit::Marker(Marker::Hanging) => {
-                Drag::Hanging { first_abs_tw: (crate::rpanel::left_tw(&p) + crate::rpanel::first_line_tw(&p)) as i32 }
+                Drag::Hanging { first_abs_tw: {
+                    let (left, _, first) = self.rp_indent_eff(&p);
+                    (left + first) as i32
+                } }
             }
-            Hit::Marker(Marker::Left) => Drag::Left { first_tw: crate::rpanel::first_line_tw(&p) as i32 },
+            Hit::Marker(Marker::Left) => Drag::Left { first_tw: self.rp_indent_eff(&p).2 as i32 },
             Hit::Marker(Marker::Right) => Drag::Right,
             Hit::MarginLeft => Drag::MarginLeft,
             Hit::MarginRight => Drag::MarginRight,
@@ -114,12 +117,12 @@ impl Writer {
         let Some(p) = self.rp_para() else { return };
         match drag {
             Drag::First => {
-                let left = crate::rpanel::left_tw(&p) as i32;
+                let left = self.rp_indent_eff(&p).0 as i32;
                 let first = (from_margin_tw(x) - left).max(-left);
                 self.para(move |p| {
                     p.first_line_twips = first;
                     p.first_line_chars = None;
-                    p.ind_itta = true;
+                    p.state_indent(&[2]);
                 });
             }
             Drag::Hanging { first_abs_tw } => {
@@ -128,7 +131,7 @@ impl Writer {
                     p.left_twips = left;
                     p.first_line_twips = (first_abs_tw - left).max(-left);
                     p.first_line_chars = None;
-                    p.ind_itta = true;
+                    p.state_indent(&[0, 2]);
                     if p.list == ListKind::None {
                         p.indent = 0;
                     }
@@ -140,7 +143,7 @@ impl Writer {
                     p.left_twips = left;
                     p.first_line_twips = first_tw.max(-left);
                     p.first_line_chars = None;
-                    p.ind_itta = true;
+                    p.state_indent(&[0, 2]);
                     if p.list == ListKind::None {
                         p.indent = 0;
                     }
@@ -150,7 +153,7 @@ impl Writer {
                 let right = (((page.start + (page.length_mm - page.margin_b_mm) * k - x) / k) / TWIP_MM).round().max(0.0) as i32;
                 self.para(move |p| {
                     p.right_twips = right;
-                    p.ind_itta = true;
+                    p.state_indent(&[1]);
                 });
             }
             Drag::MarginLeft => {

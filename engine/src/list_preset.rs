@@ -309,8 +309,10 @@ impl Paragraph {
         if def.hang == 0 && def.suff == S::Tab {
             v.list_gap_pt = 6.0;
         }
-        if !self.ind_itta {
+        if self.ind_open(0) {
             v.left_twips = def.left;
+        }
+        if self.ind_open(2) {
             v.first_line_twips = -def.hang;
         }
         Some(v)

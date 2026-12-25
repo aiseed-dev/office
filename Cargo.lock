@@ -5570,6 +5570,7 @@ dependencies = [
  "vello_cpu 0.2.0",
  "windows-sys 0.61.2",
  "wmf-core",
+ "zip",
 ]
 
 [[package]]

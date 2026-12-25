@@ -538,6 +538,7 @@ impl Writer {
                 (p.list, p.indent, p.list_id, p.list_level) = (q.list, q.indent, q.list_id, q.list_level.clone());
                 (p.list_text, p.list_fmt, p.list_font) = (q.list_text.clone(), q.list_fmt, q.list_font.clone());
                 (p.left_twips, p.first_line_twips, p.ind_itta) = (q.left_twips, q.first_line_twips, q.ind_itta);
+                p.ind_chars = q.ind_chars.clone();
                 p.style_id = q.style_id.clone();
                 return;
             }
@@ -618,7 +619,7 @@ impl Writer {
                 p.left_twips = 0;
                 p.first_line_twips = 0;
                 p.first_line_chars = None;
-                p.ind_itta = true;
+                p.state_indent(&[0, 2]);
             });
             return true;
         }
@@ -1699,7 +1700,7 @@ impl Writer {
                 // Word's TOC 2 and below step in by 240 twips a level
                 if !figures {
                     p.left_twips = 240 * (*n as i32 - 1);
-                    p.ind_itta = true;
+                    p.state_indent(&[0]);
                 }
                 p.toc = true;
                 p

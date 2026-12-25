@@ -17,9 +17,10 @@ fn list_of(pl: &StyleParaLook) -> Option<(u32, u8, ListSpec)> {
         list_size_pt: pl.list_size_pt,
         ..Default::default()
     };
-    // `%1.%2` is the mark of the second level
+    // The level the style states; else `%1.%2` is the mark of the second level
     let text = pl.list_text.as_deref().unwrap_or("").as_bytes();
-    let level = text.windows(2).filter(|w| w[0] == b'%' && (b'1'..=b'9').contains(&w[1])).map(|w| w[1] - b'1').max().unwrap_or(0);
+    let of_text = || text.windows(2).filter(|w| w[0] == b'%' && (b'1'..=b'9').contains(&w[1])).map(|w| w[1] - b'1').max().unwrap_or(0);
+    let level = pl.list_level.unwrap_or_else(of_text).min(8);
     Some((id, level, ListSpec::of(&item, true)?))
 }
 

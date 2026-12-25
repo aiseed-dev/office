@@ -320,14 +320,14 @@ impl Writer {
         let mut right = p.right_twips as f32;
         let mut first = first_line_tw(p);
         if let Some(c) = &chain {
-            if p.left_twips == 0 && p.indent == 0 {
-                left = c.left_twips.unwrap_or(0) as f32;
+            if p.ind_open(0) && p.indent == 0 {
+                left = c.left_twips.or(c.list_left_twips).unwrap_or(0) as f32;
             }
-            if p.right_twips == 0 {
+            if p.ind_open(1) {
                 right = c.right_twips.unwrap_or(0) as f32;
             }
-            if p.first_line_twips == 0 && p.first_line_chars.is_none() {
-                first = c.first_line_twips.unwrap_or(0) as f32;
+            if p.ind_open(2) {
+                first = c.first_line_twips.or(c.list_first_twips).unwrap_or(0) as f32;
             }
         }
         (left, right, first)
@@ -342,8 +342,8 @@ impl Writer {
     }
 
     /// The first line rule of the paragraph: 0 none, 1 first line, 2 hanging
-    pub(crate) fn rp_special_rule(p: &typeset::Paragraph) -> u8 {
-        let tw = first_line_tw(p);
+    pub(crate) fn rp_special_rule(&self, p: &typeset::Paragraph) -> u8 {
+        let tw = self.rp_indent_eff(p).2;
         if tw > 0.5 {
             1
         } else if tw < -0.5 {
@@ -455,23 +455,23 @@ impl Writer {
             }),
             "p-il" => self.para(move |p| {
                 p.left_twips = (v * CM_TW).round() as i32;
-                p.ind_itta = true;
+                p.state_indent(&[0]);
                 if p.list == ListKind::None {
                     p.indent = 0;
                 }
             }),
             "p-ir" => self.para(move |p| {
                 p.right_twips = (v * CM_TW).round() as i32;
-                p.ind_itta = true;
+                p.state_indent(&[1]);
             }),
             "p-isp" => {
-                let rule = self.rp_para().map(|p| Self::rp_special_rule(&p)).unwrap_or(0);
+                let rule = self.rp_para().map(|p| self.rp_special_rule(&p)).unwrap_or(0);
                 if rule != 0 {
                     let tw = (v * CM_TW).round() as i32;
                     self.para(move |p| {
                         p.first_line_twips = if rule == 2 { -tw } else { tw };
                         p.first_line_chars = None;
-                        p.ind_itta = true;
+                        p.state_indent(&[2]);
                     });
                 }
             }
@@ -696,7 +696,7 @@ impl Writer {
                 Some((_, false)) => 1,
                 None => 0,
             },
-            _ => Self::rp_special_rule(&p),
+            _ => self.rp_special_rule(&p),
         }
     }
 
@@ -741,7 +741,7 @@ impl Writer {
                 let tw = (1.25 * CM_TW).round() as i32;
                 self.para(move |p| {
                     p.first_line_chars = None;
-                    p.ind_itta = true;
+                    p.state_indent(&[2]);
                     p.first_line_twips = match item {
                         0 => 0,
                         1 => tw,

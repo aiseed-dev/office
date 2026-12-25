@@ -112,6 +112,7 @@ impl Writer {
                 q.first_line_chars = src.first_line_chars;
                 q.first_line_twips = src.first_line_twips;
                 q.ind_itta = src.ind_itta;
+                q.ind_chars = src.ind_chars.clone();
                 q.line_spacing = src.line_spacing;
                 q.line_itta = src.line_itta;
                 q.line_pt = src.line_pt;

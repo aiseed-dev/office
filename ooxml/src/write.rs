@@ -2401,14 +2401,20 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 // indent the app changed would not show if they were kept
                 let chars = p.ind_chars.as_deref()
                     .filter(|c| c.at == [p.left_twips, p.right_twips, p.first_line_twips]);
-                // A 0 the file stated puts the style's indent away, and stays stated
-                if p.left_twips == 0 && indent_step == 0 && chars.is_some_and(|c| c.zero[0]) {
+                // A 0 that is stated puts the style's indent away, and stays stated. (A 0 the file
+                // gave in characters is written so below)
+                let zero = |side: usize| {
+                    p.ind_itta && !p.ind_open(side) && chars.is_none_or(|c| {
+                        c.zero[side] || ![c.left.is_some(), c.right.is_some(), c.first_line.is_some() || c.hanging.is_some()][side]
+                    })
+                };
+                if p.left_twips == 0 && indent_step == 0 && zero(0) {
                     ind.push_attribute(("w:left", "0"));
                 }
-                if p.right_twips == 0 && chars.is_some_and(|c| c.zero[1]) {
+                if p.right_twips == 0 && zero(1) {
                     ind.push_attribute(("w:right", "0"));
                 }
-                if p.first_line_twips == 0 && p.first_line_chars.is_none() && chars.is_some_and(|c| c.zero[2]) {
+                if p.first_line_twips == 0 && p.first_line_chars.is_none() && zero(2) {
                     ind.push_attribute(("w:firstLine", "0"));
                 }
                 if let Some(v) = chars.and_then(|c| c.left) {
@@ -3829,6 +3835,8 @@ pub(crate) struct ListSpec {
     /// A list made here ([`typeset::is_own_list_id`]): its `list_id` and the mark of each level its
     /// items stand at (the other fields are not used then)
     own: Option<(u32, Vec<(u8, ListSpec)>)>,
+    /// How the levels of such a list count, when it came from a docx
+    def: Option<Box<typeset::ListDef>>,
 }
 
 impl ListSpec {
@@ -3847,6 +3855,7 @@ impl ListSpec {
             bold: p.list_bold,
             preset,
             own: None,
+            def: None,
         };
         let plain = spec.fmt.is_none() && spec.text.is_none() && spec.color.is_none()
             && spec.size.is_none() && spec.font.is_none() && !spec.bold && preset.is_none();
@@ -3871,6 +3880,15 @@ pub(crate) fn own_list_index(id: u32, level: u8, spec: Option<ListSpec>) -> usiz
     })
 }
 
+/// The definitions the paragraphs asked for
+fn list_specs(doc: &Document) -> Vec<ListSpec> {
+    let mut specs = LIST_SPECS.with(|c| c.borrow().clone());
+    for s in &mut specs {
+        s.def = s.own.as_ref().and_then(|o| doc.list_defs.get(&o.0)).cloned().map(Box::new);
+    }
+    specs
+}
+
 fn list_spec_index(spec: ListSpec) -> usize {
     LIST_SPECS.with(|c| {
         let mut v = c.borrow_mut();
@@ -3884,20 +3902,8 @@ fn list_spec_index(spec: ListSpec) -> usize {
     })
 }
 
-fn num_fmt_name(f: typeset::ListNumFmt) -> &'static str {
-    use typeset::ListNumFmt as F;
-    match f {
-        F::Decimal => "decimal",
-        F::DecimalZero => "decimalZero",
-        F::UpperRoman => "upperRoman",
-        F::LowerRoman => "lowerRoman",
-        F::UpperLetter => "upperLetter",
-        F::LowerLetter => "lowerLetter",
-    }
-}
-
 /// The private-use code and the face a bullet that the screen holds as the character it looks
-/// like has in a file (the reverse of `kigou_wo_naosu` of the reader): Symbol and Wingdings
+/// like has in a file (the reverse of `symbol_marks` of the reader): Symbol and Wingdings
 /// bullets are written as U+F000 plus the code of the face (ECMA-376 17.9.11 leaves the text of
 /// the mark to the face, and Word writes them so)
 fn symbol_bullet(text: &str, font: Option<&str>) -> (String, Option<String>) {
@@ -3934,7 +3940,7 @@ fn preset_abstract_xml(aid: u32, preset: &typeset::ListPreset) -> String {
         } else if !d.file_text.contains('%') {
             "bullet"
         } else {
-            num_fmt_name(d.fmt)
+            d.fmt.name()
         };
         let suff = match d.suff {
             typeset::Suff::Tab => "",
@@ -3974,6 +3980,7 @@ fn spec_abstract_xml(aid: u32, spec: &ListSpec) -> String {
     }
     let mut s = format!(r#"<w:abstractNum w:abstractNumId="{aid}">"#);
     let own = spec.own.as_ref().map(|o| &o.1);
+    let def = spec.def.as_deref();
     for lv in 0..9usize {
         // A level of a list made here that no item stands at has the look of the nearest one above
         // it, or of the first there is
@@ -3982,8 +3989,15 @@ fn spec_abstract_xml(aid: u32, spec: &ListSpec) -> String {
             Some(v) => stated.or_else(|| v.iter().filter(|(l, _)| (*l as usize) < lv).max_by_key(|(l, _)| *l)).or(v.first()).map_or(spec, |x| &x.1),
             None => spec,
         };
-        let fmt = if spec.number { num_fmt_name(spec.fmt.unwrap_or_default()) } else { "bullet" };
+        let def = def.map(|d| &d.levels[lv]);
+        let number = def.map_or(spec.number, |d| !d.bullet);
+        let fmt = match def {
+            _ if !number => "bullet",
+            Some(d) => d.fmt.name(),
+            None => spec.fmt.unwrap_or_default().name(),
+        };
         let txt = match &spec.text {
+            _ if def.is_some() => def.map_or(String::new(), |d| d.text.clone()),
             // The mark of a level that has items may name the levels above it as well (`%1.%2`)
             Some(t) if stated.is_some() && t.contains(&format!("%{}", lv + 1)) => t.clone(),
             None if spec.number && own.is_some() => default_number(lv),
@@ -4003,7 +4017,7 @@ fn spec_abstract_xml(aid: u32, spec: &ListSpec) -> String {
             None if spec.number => format!("%{}.", lv + 1),
             None => ["●", "○", "■"][lv % 3].to_string(),
         };
-        let (txt, face) = if spec.number { (txt, spec.font.clone()) } else { symbol_bullet(&txt, spec.font.as_deref()) };
+        let (txt, face) = if number { (txt, spec.font.clone()) } else { symbol_bullet(&txt, spec.font.as_deref()) };
         let mut rpr = String::new();
         if let Some(f) = &face {
             let f = crate::read::esc(f);
@@ -4019,13 +4033,28 @@ fn spec_abstract_xml(aid: u32, spec: &ListSpec) -> String {
             rpr.push_str(&format!(r#"<w:sz w:val="{sz}"/>"#));
         }
         let rpr = if rpr.is_empty() { String::new() } else { format!("<w:rPr>{rpr}</w:rPr>") };
+        let start = def.map_or(1, |d| d.start_override.unwrap_or(d.start));
+        let mut rules = String::new();
+        if let Some(d) = def {
+            if let Some(r) = d.restart {
+                rules.push_str(&format!(r#"<w:lvlRestart w:val="{r}"/>"#));
+            }
+            if d.legal {
+                rules.push_str("<w:isLgl/>");
+            }
+            match d.suff {
+                typeset::Suff::Tab => {}
+                typeset::Suff::Space => rules.push_str(r#"<w:suff w:val="space"/>"#),
+                typeset::Suff::Nothing => rules.push_str(r#"<w:suff w:val="nothing"/>"#),
+            }
+        }
         s.push_str(&format!(
             concat!(
-                r#"<w:lvl w:ilvl="{lv}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>"#,
+                r#"<w:lvl w:ilvl="{lv}"><w:start w:val="{start}"/><w:numFmt w:val="{fmt}"/>{rules}"#,
                 r#"<w:lvlText w:val="{txt}"/><w:lvlJc w:val="left"/>"#,
                 r#"<w:pPr><w:ind w:left="{left}" w:hanging="420"/></w:pPr>{rpr}</w:lvl>"#,
             ),
-            lv = lv, fmt = fmt, txt = crate::read::esc(&txt), left = 420 * (lv + 1), rpr = rpr,
+            lv = lv, start = start, fmt = fmt, rules = rules, txt = crate::read::esc(&txt), left = 420 * (lv + 1), rpr = rpr,
         ));
     }
     s.push_str("</w:abstractNum>");
@@ -4967,7 +4996,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                 // The lists this writer adds (a mark picked in the gallery) go into the numbering part
                 // of the original, after its own definitions
                 if name.starts_with("word/numbering") && name.ends_with(".xml") && orig_num {
-                    let specs = LIST_SPECS.with(|c| c.borrow().clone());
+                    let specs = list_specs(doc);
                     if !specs.is_empty() {
                         let s0 = String::from_utf8_lossy(&buf).to_string();
                         let s = numbering_add_specs(&s0, &specs, ORIG_NEXT.with(|c| c.get()));
@@ -5494,7 +5523,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     // **番号の定義。** 段落が `w:numPr` で指す先です。ヘッダーなどの段落も書き終えた後で、
     // 段落が持つ印ごとの定義を足して書きます
     if iru_ban && !orig_has_num {
-        let specs = LIST_SPECS.with(|c| c.borrow().clone());
+        let specs = list_specs(doc);
         zip.start_file("word/numbering.xml", opts).map_err(|e| e.to_string())?;
         zip.write_all(numbering_xml_with(&specs).as_bytes()).map_err(|e| e.to_string())?;
     }

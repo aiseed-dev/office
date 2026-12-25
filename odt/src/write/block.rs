@@ -148,14 +148,10 @@ fn level_of(p: &Paragraph) -> Level {
     }
 }
 
+/// `style:num-format`. The orders of Japanese are named by their first letters, as LibreOffice
+/// writes them (checked with 25.2)
 fn num_format(f: ListNumFmt) -> &'static str {
-    match f {
-        ListNumFmt::Decimal | ListNumFmt::DecimalZero => "1",
-        ListNumFmt::UpperRoman => "I",
-        ListNumFmt::LowerRoman => "i",
-        ListNumFmt::UpperLetter => "A",
-        ListNumFmt::LowerLetter => "a",
-    }
+    crate::NUM_FORMATS.iter().find(|n| n.1 == f).map_or("1", |n| n.0)
 }
 
 /// Whether a face is a symbol face, whose characters are those of its own code page

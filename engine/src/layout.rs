@@ -956,7 +956,16 @@ pub(super) fn left_mm(para: &Paragraph, em: f32) -> f32 {
     if para.left_twips != 0 {
         return (para.left_twips as f32 / 20.0) * 25.4 / 72.0;
     }
+    if docx_item(para) {
+        return 0.0;
+    }
     para.indent as f32 * em * 2.0 + list_hang_mm(para, em)
+}
+
+/// An item of a list of a docx, at the level the file gives it: its indents are those of the level,
+/// also when they are 0
+fn docx_item(para: &Paragraph) -> bool {
+    para.list_id.is_some() && para.list_level.is_some_and(|l| l.indent_at_read == para.indent)
 }
 
 /// **箇条書き・段落番号の項目のぶら下げ**(mm)。印は左のインデントの位置に
@@ -968,7 +977,7 @@ pub(super) fn left_mm(para: &Paragraph, em: f32) -> f32 {
 /// 含む)そちらに従い、ここは 0 です。
 pub(super) fn list_hang_mm(para: &Paragraph, em: f32) -> f32 {
     let jibun = para.left_twips != 0 || para.first_line_twips != 0 || para.first_line_chars.is_some();
-    if para.list != ListKind::None && !jibun { em * 2.0 } else { 0.0 }
+    if para.list != ListKind::None && !jibun && !docx_item(para) { em * 2.0 } else { 0.0 }
 }
 
 /// **The cells a list mark puts in front of the text.**
@@ -984,7 +993,43 @@ pub(super) fn marker_cells(para: &Paragraph, m: &Metrics, marker: Option<&str>, 
     let w: f32 = mk.chars().map(|ch| m.advance_for(font.as_deref(), ch, size)).sum();
     let hang = (-first_line_mm(para, base)).max(if para.list_gap_pt > 0.0 { w + para.list_gap_pt * PT_TO_MM } else { 0.0 });
     // The tab after the mark: to the hanging indent, or to the next tab stop when the mark is wider
-    mk.chars().count() + usize::from(hang > 0.0 && !para.list_no_tab && (w < hang || para.list_gap_pt <= 0.0))
+    mk.chars().count() + usize::from(tab_after_mark(para, hang) && (w < hang || para.list_gap_pt <= 0.0))
+}
+
+/// The numbers of the lists while a document is laid out
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct CellCounts {
+    /// The lists of a docx, which the document defines ([`Document::list_defs`])
+    docx: crate::ListCounts,
+    /// The items in the cells of tables of the other lists that have a number of their own
+    cells: std::collections::BTreeMap<u32, usize>,
+}
+
+/// The definition of the list of a docx that a paragraph is an item of
+fn list_def<'a>(doc: &'a Document, para: &Paragraph) -> Option<(u32, &'a crate::ListDef)> {
+    let id = para.list_id?;
+    doc.list_defs.get(&id).map(|d| (id, d))
+}
+
+/// The mark of an item of a list of a docx. A bullet starts the numbers of the deeper levels again,
+/// so it is counted too, and shows the mark the paragraph has
+fn docx_mark(counts: &mut CellCounts, para: &Paragraph, id: u32, def: &crate::ListDef) -> Option<String> {
+    // An empty paragraph that only ends a section has no number (Euro-Office
+    // `CDocumentNumberingInfoEngine.CheckParagraph`; LibreOffice does the same)
+    if para.sect.is_some() && !paragraph_prints(para) {
+        return None;
+    }
+    let mark = counts.docx.next(id, def, para.level());
+    if para.list == ListKind::Bullet {
+        return para.marker(0);
+    }
+    mark
+}
+
+/// Whether a tab stands between the mark and the text (`w:suff`, ECMA-376 17.9.28). `hang` is the
+/// hanging indent in mm. A list of a docx without one has the tab too
+fn tab_after_mark(para: &Paragraph, hang: f32) -> bool {
+    !para.list_no_tab && (hang > 0.0 || docx_item(para))
 }
 
 pub(super) fn break_para(para: &Paragraph, m: &Metrics, measure: f32, marker: Option<&str>,
@@ -1113,17 +1158,21 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         // An odt list in the old mode gives a least space after the mark too: the text starts
         // at the larger of the hanging indent and the mark's width plus that space
         let hang = (-first_mm).max(if para.list_gap_pt > 0.0 { w_cur + para.list_gap_pt * PT_TO_MM } else { 0.0 });
-        if hang > 0.0 && w_cur < hang && !para.list_no_tab {
+        let tabbed = tab_after_mark(para, hang);
+        if tabbed && w_cur < hang {
             cur.push(Cell { kern_mm: 0.0, ch: '\t', x_mm: 0.0, w_mm: hang - w_cur, size_pt: size,
                             fmt: fmt.clone(), font: font.clone(), off: 0 });
             w_cur = hang;
-        } else if hang > 0.0 && !para.list_no_tab && para.list_gap_pt <= 0.0 {
+        } else if tabbed && para.list_gap_pt <= 0.0 {
             // A mark wider than the hanging indent (a level of "1.1.1." in a narrow hang): the tab
-            // after it goes on to the next default tab stop, as Word's does (17.9.28, 17.15.1.25)
+            // after it goes on to the next tab stop of the paragraph, or the next default one, as
+            // Word's does (17.9.28, 17.15.1.25)
             let em = base * PT_TO_MM;
             let start = left_mm(para, em) + first_mm;
-            let step = crate::TAB_TWIPS as f32 / 20.0 * PT_TO_MM;
+            let step = kin.tab_step() as f32 / 20.0 * PT_TO_MM;
             let stop = ((start + w_cur) / step).floor() * step + step;
+            let own = para.tab_stops.iter().map(|t| t.twips as f32 / 20.0 * PT_TO_MM).filter(|t| *t > start + w_cur + 0.02);
+            let stop = own.min_by(f32::total_cmp).unwrap_or(stop);
             // (at least a thin space: a mark that ends just short of a stop must not touch the text)
             let gap = (stop - start - w_cur).max(1.0);
             cur.push(Cell { kern_mm: 0.0, ch: '\t', x_mm: 0.0, w_mm: gap, size_pt: size,
@@ -1154,7 +1203,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
             .min_by(|a, b| a.twips.cmp(&b.twips))
             .map(|t| (t.twips as f32, t.kind, t.leader))
             .unwrap_or_else(|| {
-                let k = crate::TAB_TWIPS as f32;
+                let k = kin.tab_step() as f32;
                 (((ima_tw / k).floor() + 1.0) * k, crate::TabKind::Left, None)
             });
         (((tugi.0 - hidari_tw) / 20.0) * 25.4 / 72.0, tugi.1, tugi.2)
@@ -2093,7 +2142,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     let mut parked: std::collections::BTreeMap<u32, (Vec<usize>, Vec<ListKind>)> = Default::default();
     let mut list_interrupted = false;
     // 表の中の番号(numId ごとに文書全体で続く)
-    let mut list_counts: std::collections::BTreeMap<u32, usize> = Default::default();
+    let mut list_counts = CellCounts::default();
     // **段ごとの種類**(箇条書きか番号付きか)。種類が変われば別のリストなので
     // 番号は1から振り直す。前は種類を見ていなかったので、箇条書き2つの後の
     // 番号付きが「3.」から始まっていた(2026-08-18 に実機で見つけた)
@@ -2581,9 +2630,10 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             kinds[l] = para.list;
                         }
                         counters[l] += 1;
-                        match para.list_preset() {
-                            Some((preset, lv)) => preset.mark(&counters, lv),
-                            None => para.marker(counters[l] - 1),
+                        match (para.list_preset(), list_def(doc, para)) {
+                            (Some((preset, lv)), _) => preset.mark(&counters, lv),
+                            (_, Some((id, def))) => docx_mark(&mut list_counts, para, id, def),
+                            _ => para.marker_at(&counters),
                         }
                     }
                 };
@@ -3953,6 +4003,8 @@ fn hf_little_doc(hf: &HeadFoot, base_pt: f32, moto: Option<&Document>, num: &str
             size_pt: d.size_pt.or(Some(base_pt)),
             styles: d.styles.clone(),
             styles_new: d.styles_new.clone(),
+            list_defs: d.list_defs.clone(),
+            kinsoku_rules: d.kinsoku_rules.clone(),
             font: d.font.clone(),
             font_latin: d.font_latin.clone(),
             color: d.color.clone(),
@@ -5266,7 +5318,7 @@ fn cell_content_mm(cell: &Cellbox, table: &Table, m: &Metrics, doc: &Document, b
 pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32, sheet: &mut Sheet,
                 table_no: usize, hyphenate: bool, notes: &mut NoteCount, base: f32,
                 doc: &Document, pitch: f32, tsume: bool, moji: f32,
-                list_counts: &mut std::collections::BTreeMap<u32, usize>) -> f32 {
+                list_counts: &mut CellCounts) -> f32 {
     // 列数は「セルの数」ではなく「セルが占める格子の数」
     let ncols = table
         .rows
@@ -5621,7 +5673,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         _ => {
                             let n = match para.list_id {
                                 Some(id) => {
-                                    let c = list_counts.entry(id).or_insert(0);
+                                    let c = list_counts.cells.entry(id).or_insert(0);
                                     *c += 1;
                                     *c - 1
                                 }
@@ -5630,13 +5682,14 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                                     kazu - 1
                                 }
                             };
-                            match para.list_preset() {
-                                Some((preset, lv)) => {
+                            match (para.list_preset(), list_def(doc, para)) {
+                                (Some((preset, lv)), _) => {
                                     let mut c = vec![0; lv + 1];
                                     c[lv] = n + 1;
                                     preset.mark(&c, lv)
                                 }
-                                None => para.marker(n),
+                                (_, Some((id, def))) => docx_mark(list_counts, para, id, def),
+                                _ => para.marker(n),
                             }
                         }
                     };

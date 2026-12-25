@@ -2333,10 +2333,10 @@ fn hyou_style_wo_ateru(
                         para.align = a;
                     }
                 }
-                if para.left_twips == 0 && !para.ind_itta {
+                if para.ind_open(0) {
                     para.left_twips = pl.left_twips.unwrap_or(0);
                 }
-                if para.right_twips == 0 && !para.ind_itta {
+                if para.ind_open(1) {
                     para.right_twips = pl.right_twips.unwrap_or(0);
                 }
                 // 2. 表スタイルの段落の書式、3. 文書の既定。
@@ -2784,14 +2784,15 @@ fn jibun_wo_ateru(
     let made_here = para.list != crate::ListKind::None && para.list_id.is_none_or(|n| crate::preset_of_list_id(n).is_some());
     // The style's own `w:ind w:left` in twips, which is exact where the
     // step count is not (ECMA-376 17.3.1.12)
-    if para.left_twips == 0 && !para.ind_itta && !made_here {
+    let open = [0, 1, 2].map(|k| para.ind_open(k));
+    if open[0] && !made_here {
         para.left_twips = pl.left_twips.or(pl.list_left_twips.filter(|_| dan)).unwrap_or(0);
     }
     // The style's own `w:ind w:right`, which shortens the line
-    if para.right_twips == 0 && !para.ind_itta {
+    if open[1] {
         para.right_twips = pl.right_twips.unwrap_or(0);
     }
-    if para.first_line_twips == 0 && !para.ind_itta && !made_here {
+    if open[2] && !made_here {
         para.first_line_twips = pl.first_line_twips.or(pl.list_first_twips.filter(|_| dan)).unwrap_or(0);
     }
     // The style's tab stops, when the paragraph lists none of its own
@@ -2851,6 +2852,10 @@ fn jibun_wo_ateru(
         // I. II. III. と続きます
         if para.list_id.is_none() {
             para.list_id = pl.list_id;
+            // (a paragraph may state the level alone)
+            if para.list_level.is_none() && para.list_id.is_some() {
+                para.list_level = Some(crate::ListLevel { level: pl.list_level.unwrap_or(0), indent_at_read: para.indent });
+            }
         }
     }
     for r in &mut para.runs {

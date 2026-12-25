@@ -451,6 +451,10 @@ pub struct IndChars {
     /// The file states the left, the right and the first line indent as 0 (`w:left="0"`), which
     /// puts away what the paragraph's style gives; the twips alone cannot tell it from "not stated"
     pub zero: [bool; 3],
+    /// The element does not state the left, the right and the first line indent: each comes from the
+    /// numbering level or the style (17.3.1.12: an attribute that is left out has the value that
+    /// was set below). See [`Paragraph::ind_open`]
+    pub unsaid: [bool; 3],
     /// The element has no attribute (`<w:ind/>`), which leaves every indent to the style; it is
     /// written again as it was
     pub bare: bool,
@@ -895,8 +899,8 @@ impl Align {
     }
 }
 
-/// **段落番号の形**(docx の `w:numFmt`、ECMA-376 17.18.59
-/// ST_NumberFormat)。知らない名前は算用数字です。
+/// **The format of a list number** (`w:numFmt`, ECMA-376 17.18.59 ST_NumberFormat). A name that is
+/// not here is read as 1, 2, 3
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ListNumFmt {
     /// 1, 2, 3
@@ -912,36 +916,137 @@ pub enum ListNumFmt {
     UpperLetter,
     /// a, b, c
     LowerLetter,
+    /// １, ２, ３
+    DecimalFullWidth,
+    /// ①, ②, ③
+    DecimalEnclosedCircle,
+    /// ⑴, ⑵, ⑶
+    DecimalEnclosedParen,
+    /// ⒈, ⒉, ⒊
+    DecimalEnclosedFullstop,
+    /// ア, イ, ウ
+    AiueoFullWidth,
+    /// ｱ, ｲ, ｳ
+    Aiueo,
+    /// イ, ロ, ハ
+    IrohaFullWidth,
+    /// ｲ, ﾛ, ﾊ
+    Iroha,
+    /// 一, 二, 三, 十一
+    JapaneseCounting,
+    /// 一, 二, 三, 一一
+    IdeographDigital,
+    /// 壱, 弐, 参
+    JapaneseLegal,
+    /// 甲, 乙, 丙
+    IdeographTraditional,
+    /// 子, 丑, 寅
+    IdeographZodiac,
+    /// - 1 -, - 2 -, - 3 -
+    NumberInDash,
+    /// no number: only the letters around it show
+    Nothing,
 }
 
 impl ListNumFmt {
-    /// `w:numFmt w:val` の名前から
+    /// Each format with its name in `w:numFmt w:val`
+    const NAMES: [(Self, &'static str); 21] = [
+        (Self::Decimal, "decimal"),
+        (Self::DecimalZero, "decimalZero"),
+        (Self::UpperRoman, "upperRoman"),
+        (Self::LowerRoman, "lowerRoman"),
+        (Self::UpperLetter, "upperLetter"),
+        (Self::LowerLetter, "lowerLetter"),
+        (Self::DecimalFullWidth, "decimalFullWidth"),
+        (Self::DecimalEnclosedCircle, "decimalEnclosedCircle"),
+        (Self::DecimalEnclosedParen, "decimalEnclosedParen"),
+        (Self::DecimalEnclosedFullstop, "decimalEnclosedFullstop"),
+        (Self::AiueoFullWidth, "aiueoFullWidth"),
+        (Self::Aiueo, "aiueo"),
+        (Self::IrohaFullWidth, "irohaFullWidth"),
+        (Self::Iroha, "iroha"),
+        (Self::JapaneseCounting, "japaneseCounting"),
+        (Self::IdeographDigital, "ideographDigital"),
+        (Self::JapaneseLegal, "japaneseLegal"),
+        (Self::IdeographTraditional, "ideographTraditional"),
+        (Self::IdeographZodiac, "ideographZodiac"),
+        (Self::NumberInDash, "numberInDash"),
+        (Self::Nothing, "none"),
+    ];
+
+    /// The format `w:numFmt w:val` names
     pub fn of(val: &str) -> Self {
         match val {
-            "decimalZero" => Self::DecimalZero,
-            "upperRoman" => Self::UpperRoman,
-            "lowerRoman" => Self::LowerRoman,
-            "upperLetter" => Self::UpperLetter,
-            "lowerLetter" => Self::LowerLetter,
-            _ => Self::Decimal,
+            "decimalFullWidth2" => Self::DecimalFullWidth,
+            "decimalEnclosedCircleChinese" => Self::DecimalEnclosedCircle,
+            "chineseCounting" | "chineseCountingThousand" | "taiwaneseCounting" | "taiwaneseCountingThousand" => Self::JapaneseCounting,
+            "japaneseDigitalTenThousand" => Self::IdeographDigital,
+            _ => Self::NAMES.iter().find(|n| n.1 == val).map_or(Self::Decimal, |n| n.0),
         }
     }
 
-    /// **n 番目(1 から)の字**。
-    ///
-    /// ローマ数字は 1〜3999 を普通の書き方で出します。英字は Word と同じで、
-    /// 26 を超えたら字を重ねます(27 は AA)。
+    /// The name in `w:numFmt w:val`
+    pub fn name(self) -> &'static str {
+        Self::NAMES.iter().find(|n| n.0 == self).map_or("decimal", |n| n.1)
+    }
+
+    /// The letters of the number `n`. Letters go on doubled after 26 (27 is AA); the letters of
+    /// the Japanese orders begin again after the last (Euro-Office `repeatNumberingLvl`); a number
+    /// that has no enclosed character is 1, 2, 3
     pub fn moji(self, n: usize) -> String {
+        let one_of = |set: &str| -> String {
+            let len = set.chars().count();
+            n.checked_sub(1).and_then(|i| set.chars().nth(i % len)).map_or_else(|| n.to_string(), String::from)
+        };
+        let enclosed = |first: u32| (1..=20).contains(&n).then(|| char::from_u32(first + n as u32 - 1)).flatten().map_or_else(|| n.to_string(), String::from);
+        let digits = |set: &str| n.to_string().chars().filter_map(|c| set.chars().nth(c as usize - '0' as usize)).collect::<String>();
         match self {
             Self::Decimal => n.to_string(),
             Self::DecimalZero => format!("{n:02}"),
-            // 脚注の番号と同じ道具を使います
             Self::UpperRoman => roman(n),
             Self::LowerRoman => roman(n).to_lowercase(),
             Self::UpperLetter => letter(n),
             Self::LowerLetter => letter(n).to_lowercase(),
+            Self::DecimalFullWidth => digits("０１２３４５６７８９"),
+            Self::DecimalEnclosedCircle => enclosed(0x2460),
+            Self::DecimalEnclosedParen => enclosed(0x2474),
+            Self::DecimalEnclosedFullstop => enclosed(0x2488),
+            Self::AiueoFullWidth => one_of("アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン"),
+            Self::Aiueo => one_of("ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ"),
+            Self::IrohaFullWidth => one_of("イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセスン"),
+            Self::Iroha => one_of("ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽﾝ"),
+            Self::JapaneseCounting => counted(n, ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"], ["", "十", "百", "千"], "万", false),
+            Self::JapaneseLegal => counted(n, ["零", "壱", "弐", "参", "四", "伍", "六", "七", "八", "九"], ["", "拾", "百", "阡"], "萬", true),
+            Self::IdeographDigital => digits("〇一二三四五六七八九"),
+            Self::IdeographTraditional => one_of("甲乙丙丁戊己庚辛壬癸"),
+            Self::IdeographZodiac => one_of("子丑寅卯辰巳午未申酉戌亥"),
+            Self::NumberInDash => format!("- {n} -"),
+            Self::Nothing => String::new(),
         }
     }
+}
+
+/// A number written with the characters for ten, hundred and thousand. `ones`: a one before them
+/// is written too (壱拾)
+fn counted(n: usize, digits: [&str; 10], tens: [&str; 4], ten_thousand: &str, ones: bool) -> String {
+    if n == 0 {
+        return digits[0].to_string();
+    }
+    if n >= 10_000 {
+        let rest = if n.is_multiple_of(10_000) { String::new() } else { counted(n % 10_000, digits, tens, ten_thousand, ones) };
+        return counted(n / 10_000, digits, tens, ten_thousand, ones) + ten_thousand + &rest;
+    }
+    let mut out = String::new();
+    for k in (0..4).rev() {
+        let d = n / 10usize.pow(k as u32) % 10;
+        if d > 0 {
+            if d > 1 || k == 0 || ones {
+                out.push_str(digits[d]);
+            }
+            out.push_str(tens[k]);
+        }
+    }
+    out
 }
 
 /// One level of the outline numbering of an odt (`text:outline-level-style` of
@@ -1272,9 +1377,8 @@ pub struct Paragraph {
     /// ECMA-376 17.3.1.44)。Word の既定は入で、`<w:widowControl w:val="0"/>`
     /// と書いたときだけ切れます。`None` は「言っていない」で、入と同じです
     pub widow_control: Option<bool>,
-    /// **段落自身が `w:ind` を言った印**(2026-09-09)。「言っていない」と「0 と言った」を
-    /// 分ける。言っていればスタイルの字下げを当てない(`w:ind w:leftChars="0"` の
-    /// 箇条書きが、List Paragraph の 4 字下げを受けて 48pt 右にずれていた)
+    /// **The paragraph has a `w:ind` of its own**, which tells "0" from "not stated". Which of the
+    /// three indents it leaves to the style is in [`IndChars::unsaid`]; see [`Paragraph::ind_open`]
     pub ind_itta: bool,
     /// **An odt paragraph states its tab stops itself** (`tab_stops` then holds the whole list,
     /// an empty one included, and the styles' tab stops are not put under it). `tab_stops` of a
@@ -1583,22 +1687,78 @@ impl Paragraph {
         if self.line_spacing <= 0.0 { 1.0 } else { self.line_spacing.clamp(0.06, 132.0) }
     }
 
+    /// The left (0), the right (1) and the first line (2) indent in twips, as the paragraph has them
+    fn ind_now(&self) -> [i32; 3] {
+        [self.left_twips, self.right_twips, self.first_line_twips]
+    }
+
+    /// Whether the paragraph leaves the left (0), the right (1) or the first line (2) indent to its
+    /// style: it states none of the three, or others of them only
+    pub fn ind_open(&self, side: usize) -> bool {
+        if self.ind_now()[side] != 0 || side == 2 && self.first_line_chars.is_some() {
+            return false;
+        }
+        !self.ind_itta || self.ind_chars.as_deref().is_some_and(|c| c.unsaid[side] && c.at[side] == 0)
+    }
+
+    /// The indents of `sides` (0 left, 1 right, 2 first line) are set by hand: they are what the
+    /// paragraph has now, also when that is 0. The others stay with the style when they were
+    pub fn state_indent(&mut self, sides: &[usize]) {
+        if !self.ind_itta {
+            self.ind_itta = true;
+            let mut c = IndChars { unsaid: [true; 3], ..Default::default() };
+            c.at = self.ind_now();
+            self.ind_chars = Some(Box::new(c));
+        }
+        if let Some(c) = &mut self.ind_chars {
+            for s in sides {
+                c.unsaid[*s] = false;
+            }
+        }
+    }
+
+    /// The level of a list item, from 0: the one the file states while the indent is what it was
+    /// when it was read
+    pub fn level(&self) -> usize {
+        match self.list_level {
+            Some(l) if l.indent_at_read == self.indent => l.level.min(8) as usize,
+            _ => self.indent.min(8) as usize,
+        }
+    }
+
     /// 箇条書きの頭に付く印。組版のときに本文の前へ置く。
     /// **レベル(インデント)で印が変わる**(Word の複数レベルのリストの慣習)。
     pub fn marker(&self, nth: usize) -> Option<String> {
+        self.marker_of(nth, &[])
+    }
+
+    /// [`marker`](Self::marker) when the levels have the numbers `counters`, the last of them the
+    /// one of this paragraph
+    pub fn marker_at(&self, counters: &[usize]) -> Option<String> {
+        self.marker_of(counters.last().copied().unwrap_or(1).max(1) - 1, counters)
+    }
+
+    fn marker_of(&self, nth: usize, counters: &[usize]) -> Option<String> {
         // **文書が印を決めているなら、それを使います**(2026-08-31)。
-        // `%1`〜`%9` はその段の番号です。docx の `w:lvlText` の書き方で、
-        // どの段の番号かまでは見ずに、この段の番号を入れます
-        if let Some(t) = self.list_text.as_deref().filter(|t| !t.is_empty()) {
-            if self.list == ListKind::None {
+        // `%1`〜`%9` はその段の番号です(docx の `w:lvlText` の書き方)
+        if let Some(t) = self.list_text.as_deref() {
+            // (an empty mark is a level that shows none)
+            if self.list == ListKind::None || t.is_empty() {
                 return None;
             }
+            // A mark with the numbers of several levels: the deepest is the one of this paragraph.
+            // The format of the levels above is not known here
+            let own = t.as_bytes().windows(2).filter(|w| w[0] == b'%' && w[1].is_ascii_digit()).map(|w| (w[1] - b'0') as u32).max();
             let mut out = String::with_capacity(t.len() + 2);
             let mut ji = t.chars().peekable();
             while let Some(c) = ji.next() {
-                match (c, ji.peek()) {
-                    ('%', Some(d)) if d.is_ascii_digit() => {
+                match (c, ji.peek().and_then(|d| d.to_digit(10))) {
+                    ('%', Some(d)) => {
                         ji.next();
+                        if Some(d) != own && counters.len() > d as usize {
+                            out.push_str(&counters[(d as usize).max(1) - 1].max(1).to_string());
+                            continue;
+                        }
                         // **番号の形は `w:numFmt` が決めます**(ECMA-376
                         // 17.18.59)。Word の事業計画の型紙 e22e6b47 は目次を
                         // `upperRoman` で数え、I. II. III. と出します
@@ -3593,9 +3753,17 @@ pub struct KinsokuRules {
     /// first character after a line break and as the last before one, agree
     /// with "UAX #14 and the list"). On for text read from ODF, off for docx
     pub uax14: bool,
+    /// The distance of the default tab stops (`w:defaultTabStop`, ECMA-376 17.15.1.25) in twips,
+    /// when the document states one. Breaking a line needs it as it needs the rules above
+    pub tab_twips: Option<i32>,
 }
 
 impl KinsokuRules {
+    /// The distance of the default tab stops in twips
+    pub fn tab_step(&self) -> i32 {
+        self.tab_twips.filter(|t| *t > 0).unwrap_or(TAB_TWIPS)
+    }
+
     /// **LibreOffice's Japanese setting**, which applies to text read from
     /// ODF. The three lists are copied as they are from
     /// `i18npool/source/localedata/data/ja_JP.xml` of the LibreOffice source
@@ -3612,6 +3780,7 @@ impl KinsokuRules {
             no_end: Some("$([¥{£‘“〈《「『【〔＄（［｛｢£￥".to_string()),
             hanging: Some("、。，．".to_string()),
             uax14: true,
+            tab_twips: None,
         }
     }
 
@@ -3891,6 +4060,9 @@ pub struct Document {
     /// 10). Empty for a file that has none, and for a docx. The headings that
     /// [`Paragraph::outline_num`] marks are numbered by it, counted in the layout
     pub outline_num: Vec<OutlineLevel>,
+    /// **The lists of a docx** (`w:num`, ECMA-376 17.9.15) by the number the paragraphs name
+    /// ([`Paragraph::list_id`]), which the layout counts by ([`crate::ListCounts`])
+    pub list_defs: std::collections::BTreeMap<u32, crate::ListDef>,
     /// **The drawing resources an odt defines** in its styles (gradients, hatches, fill images,
     /// line ends, dashes), which the graphic styles of its shapes name. Saving an odt writes
     /// them back, so that a shape keeps its fill and its line
@@ -4225,7 +4397,9 @@ impl StyleParaLook {
         self.list_color = self.list_color.take().or_else(|| oya.list_color.clone());
         self.list_size_pt = self.list_size_pt.or(oya.list_size_pt);
         self.list_fmt = self.list_fmt.or(oya.list_fmt);
-        self.list_id = self.list_id.or(oya.list_id);
+        if self.list_id.is_none() {
+            (self.list_id, self.list_level) = (oya.list_id, self.list_level.or(oya.list_level));
+        }
         self.list_text = self.list_text.take().or_else(|| oya.list_text.clone());
         self.contextual_spacing = self.contextual_spacing.or(oya.contextual_spacing);
         self.keep_next = self.keep_next.or(oya.keep_next);
@@ -4319,6 +4493,8 @@ pub struct StyleParaLook {
     /// **どの番号付け(`w:numPr/w:numId`)か。** 同じ番号の段落は、間に
     /// ほかの段落を挟んでも数が続きます
     pub list_id: Option<u32>,
+    /// The level of the list (`w:numPr/w:ilvl`)
+    pub list_level: Option<u8>,
     /// その印の字(`w:lvlText`。`●` や `1.`)。無ければ種類なりの既定
     pub list_text: Option<String>,
     /// **同じスタイルの段落が続く間は、前後の空きを入れない**
@@ -6673,7 +6849,9 @@ impl Document {
             pl.list_color = pl.list_color.clone().or_else(|| s.para.list_color.clone());
             pl.list_size_pt = pl.list_size_pt.or(s.para.list_size_pt);
             pl.list_fmt = pl.list_fmt.or(s.para.list_fmt);
-            pl.list_id = pl.list_id.or(s.para.list_id);
+            if pl.list_id.is_none() {
+                (pl.list_id, pl.list_level) = (s.para.list_id, pl.list_level.or(s.para.list_level));
+            }
             pl.list_text = pl.list_text.clone().or_else(|| s.para.list_text.clone());
             pl.contextual_spacing = pl.contextual_spacing.or(s.para.contextual_spacing);
             pl.keep_next = pl.keep_next.or(s.para.keep_next);

@@ -361,7 +361,7 @@ impl Writer {
         d.n.insert("d-sub", f.subscript as u8 as f32);
         d.n.insert("d-caps", f.caps as u8 as f32);
         d.n.insert("d-cs", f.spacing_pt);
-        d.n.insert("d-tabdef", typeset::TAB_TWIPS as f32 / CM_TW);
+        d.n.insert("d-tabdef", self.doc.kinsoku_rules.tab_step() as f32 / CM_TW);
         d.n.insert("d-tabpos", 1.25);
         d.tabs = p
             .tab_stops
@@ -636,14 +636,14 @@ impl Writer {
             }
             if c_il {
                 p.left_twips = il;
-                p.ind_itta = true;
+                p.state_indent(&[0]);
                 if p.list == ListKind::None {
                     p.indent = 0;
                 }
             }
             if c_ir {
                 p.right_twips = ir;
-                p.ind_itta = true;
+                p.state_indent(&[1]);
             }
             if c_first {
                 p.first_line_chars = None;
@@ -652,7 +652,7 @@ impl Writer {
                     2 => -isp,
                     _ => 0,
                 };
-                p.ind_itta = true;
+                p.state_indent(&[2]);
             }
             if c_sb {
                 p.space_before_pt = sb;

@@ -210,6 +210,8 @@ thread_local! {
 /// [`write`], and what the save should say: the paragraphs that were written as text only
 /// and the long tables. The text is the same as `write` gives.
 pub fn write_with_notes(doc: &Document) -> (String, WriteNotes) {
+    let marked = doc.without_empty_marks();
+    let doc = marked.as_ref().unwrap_or(doc);
     WRITING.with(|w| *w.borrow_mut() = Default::default());
     let out = write_body(&with_block_lines(doc));
     let notes = WRITING.with(|w| std::mem::take(&mut *w.borrow_mut()).0);

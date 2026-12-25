@@ -392,14 +392,17 @@ impl Writer {
             .styles
             .iter()
             .chain(self.doc.styles_new.iter())
-            .filter_map(|s| Some((s.id.clone(), self.doc.style_chain(&s.id)?.1.left_twips?)))
+            .filter_map(|s| {
+                let c = self.doc.style_chain(&s.id)?.1;
+                Some((s.id.clone(), c.left_twips.or(c.list_left_twips)?))
+            })
             .collect();
         let step = move |p: &typeset::Paragraph| -> i32 {
             let now = if p.left_twips != 0 {
                 p.left_twips
             } else if p.indent > 0 {
                 p.indent as i32 * 420
-            } else if p.ind_itta {
+            } else if !p.ind_open(0) {
                 0
             } else {
                 p.style_id.as_ref().and_then(|i| style_left.get(i)).copied().unwrap_or(0)
@@ -421,7 +424,7 @@ impl Writer {
                 let hang = (-p.first_line_twips).max(0);
                 let new = (now + if up { 709 } else { -709 }).max(hang).max(0);
                 p.left_twips = new;
-                p.ind_itta = true;
+                p.state_indent(&[0, 2]);
             });
             return;
         }
@@ -437,7 +440,7 @@ impl Writer {
             }
             p.left_twips = step(p);
             p.indent = 0;
-            p.ind_itta = true;
+            p.state_indent(&[0]);
         });
     }
 
@@ -606,6 +609,7 @@ impl Writer {
         if own {
             // The 0 is said only where a style could have an indent
             p.ind_itta = p.style_id.is_some();
+            p.ind_chars = None;
         }
     }
 
@@ -964,19 +968,19 @@ impl Writer {
             let blocks = self.hirosa_blocks();
             let styles = self.styles_of(&blocks);
             let (notes, note_styles) = self.notes_of(&blocks);
-            keep_clip(Clip { text: self.hirosa_text(), frag: Default::default(), blocks, from: self.doc_no, styles: [styles, note_styles].concat(), notes });
+            keep_clip(Clip { text: self.hirosa_text(), frag: Default::default(), blocks, from: self.doc_no, styles: [styles, note_styles].concat(), notes, lists: self.doc.list_defs.clone() });
         } else if let Some((text, frag)) = self.selection_fragment() {
             let paras: Vec<_> = frag.paras.iter().cloned().map(typeset::Block::Para).collect();
             let (notes, note_styles) = self.notes_of(&paras);
-            keep_clip(Clip { text, frag, blocks: Vec::new(), from: self.doc_no, styles: [self.styles_of(&paras), note_styles].concat(), notes });
+            keep_clip(Clip { text, frag, blocks: Vec::new(), from: self.doc_no, styles: [self.styles_of(&paras), note_styles].concat(), notes, lists: self.doc.list_defs.clone() });
         }
     }
 
     /// The looks kept for `text` when it was copied in this program. They are used only while
     /// the text on the clipboard is the text that was copied
     pub(crate) fn copied_fragment(&mut self, text: &str) -> Option<typeset::Fragment> {
-        let (mut frag, from, styles, notes) = RICH_CLIP
-            .with(|g| g.borrow().as_ref().filter(|c| c.text == text && !c.frag.paras.is_empty()).map(|c| (c.frag.clone(), c.from, c.styles.clone(), c.notes.clone())))?;
+        let (mut frag, from, styles, notes, lists) = RICH_CLIP
+            .with(|g| g.borrow().as_ref().filter(|c| c.text == text && !c.frag.paras.is_empty()).map(|c| (c.frag.clone(), c.from, c.styles.clone(), c.notes.clone(), c.lists.clone())))?;
         let names = self.adopt_styles(&styles, from);
         let marks = self.adopt_notes(notes, from, &names);
         for p in &mut frag.paras {
@@ -984,6 +988,7 @@ impl Writer {
             rename_styles(p, &names);
             rename_notes(p, &marks);
         }
+        self.adopt_defs(&lists, from);
         Some(frag)
     }
 
@@ -1117,13 +1122,30 @@ impl Writer {
         })
     }
 
+    /// The lists that came along keep the numbers of their levels: how each counts goes with it.
+    /// Lists that counted together there do so here
+    fn adopt_defs(&mut self, lists: &std::collections::BTreeMap<u32, typeset::ListDef>, from: u64) {
+        if from == self.doc_no {
+            return;
+        }
+        // (the numbers of the definitions are other numbers than those of the lists)
+        const SHARED: u32 = 0x1000_0000;
+        for (old, def) in lists {
+            let Some(new) = LISTS_PASTED.with(|m| m.borrow().get(&(from, self.doc_no, *old)).copied()) else { continue };
+            if !self.doc.list_defs.contains_key(&new) {
+                let shared = self.adopted_list(def.shared | SHARED, from);
+                self.doc.list_defs.insert(new, typeset::ListDef { shared, ..def.clone() });
+            }
+        }
+    }
+
     /// The blocks kept for `text` when a selection with a table in it was copied in this program
     pub(crate) fn copied_blocks(&mut self, text: &str) -> Option<Vec<typeset::Block>> {
-        let (mut blocks, from, styles, notes) = RICH_CLIP.with(|g| {
+        let (mut blocks, from, styles, notes, lists) = RICH_CLIP.with(|g| {
             g.borrow()
                 .as_ref()
                 .filter(|c| c.text == text && c.blocks.iter().any(|b| matches!(b, typeset::Block::Table(_))))
-                .map(|c| (c.blocks.clone(), c.from, c.styles.clone(), c.notes.clone()))
+                .map(|c| (c.blocks.clone(), c.from, c.styles.clone(), c.notes.clone(), c.lists.clone()))
         })?;
         let names = self.adopt_styles(&styles, from);
         let marks = self.adopt_notes(notes, from, &names);
@@ -1132,6 +1154,7 @@ impl Writer {
             rename_styles(p, &names);
             rename_notes(p, &marks);
         });
+        self.adopt_defs(&lists, from);
         Some(blocks)
     }
 
@@ -1276,6 +1299,8 @@ struct Clip {
     styles: Vec<typeset::StyleInfo>,
     /// The footnotes and endnotes whose marks are in it
     notes: Vec<typeset::Footnote>,
+    /// The definitions of the lists of that document
+    lists: std::collections::BTreeMap<u32, typeset::ListDef>,
 }
 
 /// The mark that each copied mark of a note becomes; `None` where notes cannot stand

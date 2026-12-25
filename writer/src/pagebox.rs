@@ -152,10 +152,11 @@ impl Writer {
                 (t.twips as f32 * TWIP_MM, kind)
             })
             .collect();
+        let (left, right, first) = self.rp_indent_eff(&p);
         Some(ui::ruler::Paragraph {
-            left_mm: crate::rpanel::left_tw(&p) * TWIP_MM,
-            first_line_mm: crate::rpanel::first_line_tw(&p) * TWIP_MM,
-            right_mm: p.right_twips as f32 * TWIP_MM,
+            left_mm: left * TWIP_MM,
+            first_line_mm: first * TWIP_MM,
+            right_mm: right * TWIP_MM,
             tabs,
         })
     }

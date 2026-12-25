@@ -843,6 +843,8 @@ pub fn write(doc: &Document) -> (String, Vec<String>) {
     if doc.hidden_sections.iter().any(|h| h.is_md_shape()) {
         return write(&crate::md_shape::merged(doc));
     }
+    let marked = doc.without_empty_marks();
+    let doc = marked.as_ref().unwrap_or(doc);
     let mut w = Writer { doc, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: doc.blocks.len() };
     if let Some(k) = doc.keep.clone().filter(|k| k.from == Some(crate::keep_fine::Dialect::Md) && doc.footnotes.is_empty()) {
         // Blocks that did not change since the file was read are written as they were
