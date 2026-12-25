@@ -1487,6 +1487,53 @@ mod tests {
         assert!(rows.iter().any(|(c, _, p)| *c == 0 && *p == 1), "{rows:?}");
     }
 
+    /// A line that holds nothing but a low shape is as high as the shape with its margins; with
+    /// the setting of the documents that come from Word it is at least as high as the text would
+    /// be (LibreOffice 26.8.3.1, 2026-12-26), in the body and in a cell
+    #[test]
+    fn a_low_shape_alone_in_a_line_of_an_odt_keeps_the_height_of_the_text_only_with_the_setting() {
+        let shape = |h: f32| typeset::InlineImage {
+            bytes: Default::default(), shape: Some("<w:r/>".into()), w_mm: 20.0, h_mm: h, tex: None, src: None, off: 0, fill: None,
+            parts: Vec::new(), valign: typeset::ImgVAlign::Margins { top_mm: 1.0, bottom_mm: 1.0 },
+        };
+        let para = |text: &str, images: Vec<typeset::InlineImage>| typeset::Paragraph {
+            runs: vec![typeset::Run { text: text.into(), size_pt: None, font: None, fmt: Default::default() }],
+            images,
+            ..Default::default()
+        };
+        // The distance between the texts around the shape
+        let gap = |h: f32, set: bool, cell: bool| {
+            let mut d = typeset::Document::default();
+            d.odf_source = true;
+            d.font = Some("Liberation Serif".into());
+            d.size_pt = Some(20.0);
+            if set {
+                d.odf_compat = Some(vec![("IgnoreTabsAndBlanksForLineCalculation".into(), "boolean".into(), "true".into())]);
+            }
+            let ps = vec![para("a", Vec::new()), para("", vec![shape(h)]), para("b", Vec::new())];
+            if cell {
+                d.blocks.push(typeset::Block::Table(typeset::Table {
+                    col_mm: vec![100.0],
+                    rows: vec![vec![typeset::Cellbox { paragraphs: ps, ..Default::default() }]],
+                    ..Default::default()
+                }));
+            } else {
+                ps.into_iter().for_each(|p| d.push_para(p));
+            }
+            let (sheet, _, _) = doc_to_sheet(&d, None).expect("not laid out");
+            let y = |c: char| sheet.lines.iter().find(|l| l.cells.iter().any(|x| x.ch == c)).expect("line").y_mm;
+            y('b') - y('a')
+        };
+        for cell in [false, true] {
+            let (low, none) = (gap(3.0, true, cell), gap(3.0, false, cell));
+            // (without the setting a line of 5mm between two of text)
+            assert!((low - none - (gap(3.0, false, cell) - 10.0)).abs() < 1.0 && low > none + 2.0, "cell {cell}: {low} {none}");
+            // A taller one is the same with and without it, and its margins count
+            let (tall, tall_none) = (gap(30.0, true, cell), gap(30.0, false, cell));
+            assert!((tall - tall_none).abs() < 0.01 && (tall_none - none - 27.0).abs() < 0.05, "cell {cell}: {tall} {tall_none} {none}");
+        }
+    }
+
     /// A row with a fixed height is not split: it goes whole to the next page when it does not
     /// fit (LibreOffice 25.2.3.2, SwRowFrame::IsRowSplitAllowed), and a row of the same cells
     /// with a minimum height is split between lines

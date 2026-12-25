@@ -1532,27 +1532,43 @@ fn the_indents_of_a_list_level_win_over_the_indent_a_style_has_further_up() {
 }
 
 #[test]
-fn a_shape_in_the_line_makes_the_line_as_high_as_it_is() {
-    // The shapes of an `as-char` group are anchors the layout places, so the line would stay the
-    // height of the text (an icon of a tip box left the box 6.5pt too low in e22e6b47). A shape
-    // taller than the text line makes the line at least as high. A rule or a small mark does not
-    let styles = r#"<office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-size="10pt"/></style:default-style></office:styles>"#;
-    let shape = |h: &str| format!(r#"<text:p>a<draw:g text:anchor-type="as-char"><draw:custom-shape svg:width="1cm" svg:height="{h}" svg:x="0cm" svg:y="0cm"><draw:enhanced-geometry draw:type="ellipse"/></draw:custom-shape></draw:g></text:p>"#);
-    let line = |body: &str| match &from_parts(body, "", styles, "").blocks[0] {
-        typeset::Block::Para(p) => p.line_pt,
-        _ => None,
-    };
-    let tall = line(&shape("2cm")).expect("a line height");
-    assert!((tall.0 - 56.69).abs() < 0.1 && !tall.1, "{tall:?}");
-    assert_eq!(line(&shape("0.2cm")), None);
-    // In a cell that spans rows the height is shared among the rows, as LibreOffice does
-    let cell = format!(r#"<table:table><table:table-column/><table:table-row><table:table-cell table:number-rows-spanned="2">{}</table:table-cell></table:table-row><table:table-row><table:covered-table-cell/></table:table-row></table:table>"#, shape("2cm"));
-    let d = from_parts(&cell, "", styles, "");
-    let typeset::Block::Table(t) = &d.blocks[0] else { panic!("no table") };
-    assert_eq!(t.rows[0][0].paragraphs[0].line_pt, None);
-    // The line height is written back, so the shape keeps its line when the file is saved
-    let (b, _) = again(&from_parts(&shape("2cm"), "", styles, ""));
-    assert!(matches!(&b.blocks[0], typeset::Block::Para(p) if p.line_pt.is_some_and(|l| l.0 > 50.0)));
+fn a_shape_or_a_group_in_the_line_is_one_drawing_of_the_line() {
+    // They were drawings at the left edge of the paragraph that took no room in the line
+    let shape = |name: &str, x: &str| format!(r#"<draw:custom-shape draw:name="{name}" svg:width="1cm" svg:height="2cm" svg:x="{x}" svg:y="0cm"><draw:enhanced-geometry draw:type="ellipse"/></draw:custom-shape>"#);
+    let body = format!(r#"<text:p>ab<draw:g text:anchor-type="as-char">{}{}</draw:g>c</text:p>"#, shape("one", "0cm"), shape("two", "3cm"));
+    let d = built(&body, MOVABLE_STYLES, "");
+    let ps = paras_of(&d);
+    let p = &ps[0];
+    assert_eq!((p.anchors.len(), p.images.len(), p.line_pt), (1, 1, None), "{:?}", p.anchors);
+    let im = &p.images[0];
+    assert_eq!(im.off, 2);
+    assert!((im.w_mm - 40.0).abs() < 0.1 && (im.h_mm - 20.0).abs() < 0.1, "{} x {}", im.w_mm, im.h_mm);
+    assert!(p.anchors[0].contains("<wp:inline") && p.anchors[0].contains("<wpg:wgp"));
+    // Written, it is the group again, in its place in the text
+    let (b, bytes) = again(&d);
+    let c = part(&bytes, "content.xml");
+    assert_eq!((c.matches("<draw:g ").count(), c.matches("<draw:custom-shape").count()), (1, 2), "{c}");
+    assert!(c.contains(r#"draw:name="one""#) && c.contains(r#"draw:name="two""#), "{c}");
+    assert!(c.find("ab").unwrap() < c.find("<draw:g ").unwrap(), "{c}");
+    assert_eq!(paras_of(&b)[0].images[0].off, 2);
+    // Made twice as wide, its shapes take their share
+    let mut d = d;
+    for blk in d.blocks.iter_mut() {
+        if let typeset::Block::Para(p) = blk {
+            let old = p.anchors[0].clone();
+            let new = old.replacen(r#"<wp:extent cx="1440000""#, r#"<wp:extent cx="2880000""#, 1);
+            assert_ne!(old, new);
+            if let Some(o) = p.anchor_offs.remove(&old) {
+                p.anchor_offs.insert(new.clone(), o);
+            }
+            p.anchors[0] = new.clone();
+            p.images[0].shape = Some(new);
+            p.images[0].w_mm = 80.0;
+        }
+    }
+    let (b, _) = again(&d);
+    let im = &paras_of(&b)[0].images[0];
+    assert!((im.w_mm - 80.0).abs() < 0.2 && (im.h_mm - 20.0).abs() < 0.1, "{} x {}", im.w_mm, im.h_mm);
 }
 
 #[test]
@@ -2300,15 +2316,32 @@ fn the_theme_colours_of_a_graphic_style_come_back() {
 }
 
 #[test]
-fn the_height_a_shape_in_the_line_gives_the_paragraph_is_not_written_as_a_line_height() {
-    // The reader gives the paragraph the height of the shape to show what LibreOffice does; written
-    // too, it made the line higher (6158e9a0: the text below stood 28.8pt lower)
-    let body = r##"<text:p>x<draw:custom-shape draw:name="a" draw:style-name="sh" text:anchor-type="as-char" svg:width="5cm" svg:height="5cm"><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape></text:p>"##;
+fn a_single_shape_in_the_line_keeps_its_edits() {
+    let body = r##"<text:p>x<draw:custom-shape draw:name="a" draw:style-name="sh" text:anchor-type="as-char" svg:width="5cm" svg:height="5cm"><text:p>old</text:p><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape></text:p>"##;
     let d = built(body, MOVABLE_STYLES, "");
-    let ps = paras_of(&d);
-    assert!(matches!(ps[0].line_pt, Some((v, false)) if (v - 141.7).abs() < 0.5), "{:?}", ps[0].line_pt);
+    let im = &paras_of(&d)[0].images[0];
+    assert!((im.h_mm - 50.0).abs() < 0.1 && im.off == 1, "{} {}", im.h_mm, im.off);
     let (_, bytes) = again(&d);
-    assert!(!part(&bytes, "content.xml").contains("line-height-at-least"));
+    let c = part(&bytes, "content.xml");
+    assert!(!c.contains("line-height-at-least") && c.contains(r#"text:anchor-type="as-char""#), "{c}");
+    let mut d = d;
+    for blk in d.blocks.iter_mut() {
+        if let typeset::Block::Para(p) = blk {
+            let old = p.anchors[0].clone();
+            // (the graphic alone: the note keeps the shape as the file had it)
+            let g = old.find("<a:graphic ").unwrap();
+            let new = format!("{}{}", &old[..g], old[g..].replace(">old<", ">new<"));
+            assert_ne!(old, new);
+            if let Some(o) = p.anchor_offs.remove(&old) {
+                p.anchor_offs.insert(new.clone(), o);
+            }
+            p.anchors[0] = new.clone();
+            p.images[0].shape = Some(new);
+        }
+    }
+    let (_, bytes) = again(&d);
+    let c = part(&bytes, "content.xml");
+    assert!(c.contains("new") && !c.contains(">old<"), "{c}");
 }
 
 /// A document whose first paragraph carries the page shape of this look, written as an odt:

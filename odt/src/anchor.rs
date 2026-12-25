@@ -125,6 +125,7 @@ impl Place {
             "bottom" if line => V::LineBottom,
             "bottom" => V::BaselineBottom,
             "top" if line => V::LineTop,
+            _ if self.dist_mm[2] > 0.0 || self.dist_mm[3] > 0.0 => V::Margins { top_mm: self.dist_mm[2].max(0.0), bottom_mm: self.dist_mm[3].max(0.0) },
             _ => V::Baseline,
         }
     }
@@ -211,6 +212,126 @@ pub fn anchor(p: &Place, inner: &str, name: &str, id: u32) -> String {
         name = escape(name),
         inner = inner,
     )
+}
+
+/// A drawing that stands in the line (`wp:inline`): one shape, or a group of the shapes and the
+/// pictures `children`, each an anchor as [`anchor`] makes it with the box it stands in. `None`
+/// when there is nothing in it. The second value is the box of the whole (x, y, width, height)
+pub fn inline(children: &[(String, Place)], id: u32) -> Option<(String, [f32; 4])> {
+    let mut b: Option<[f32; 4]> = None;
+    for (_, p) in children {
+        // A turned object takes the room of the box around it
+        let (s, c) = p.rot.to_radians().sin_cos();
+        let (hw, hh) = ((p.w_mm * c.abs() + p.h_mm * s.abs()) / 2.0, (p.w_mm * s.abs() + p.h_mm * c.abs()) / 2.0);
+        let (cx, cy) = (p.x_mm + p.w_mm / 2.0, p.y_mm + p.h_mm / 2.0);
+        let one = [cx - hw, cy - hh, cx + hw, cy + hh];
+        b = Some(match b {
+            Some(b) => [b[0].min(one[0]), b[1].min(one[1]), b[2].max(one[2]), b[3].max(one[3])],
+            None => one,
+        });
+    }
+    let [x0, y0, x1, y1] = b?;
+    let (w, h) = (x1 - x0, y1 - y0);
+    let cut = |a: &str, open: &str, close: &str| -> Option<String> {
+        // (what stands before the graphic is the note, whose text is escaped)
+        let i = a.find(open)?;
+        let e = a.rfind(close)? + close.len();
+        (i < e).then(|| a[i..e].to_string())
+    };
+    let inner = match children {
+        [(a, p)] if p.rot == 0.0 => cut(a, "<a:graphic ", "</a:graphic>")?,
+        _ => {
+            let mut kids = String::new();
+            for (a, p) in children {
+                let x = cut(a, "<wps:wsp>", "</wps:wsp>").or_else(|| cut(a, "<pic:pic ", "</pic:pic>"))?;
+                kids.push_str(&x.replacen(r#"<a:off x="0" y="0"/>"#, &format!(r#"<a:off x="{}" y="{}"/>"#, emu(p.x_mm - x0), emu(p.y_mm - y0)), 1));
+            }
+            let (cx, cy) = (emu(w), emu(h));
+            format!(
+                concat!(
+                    r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">"#,
+                    r#"<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">"#,
+                    r#"<wpg:wgp xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:cNvGrpSpPr/>"#,
+                    r#"<wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/><a:chOff x="0" y="0"/><a:chExt cx="{cx}" cy="{cy}"/></a:xfrm></wpg:grpSpPr>"#,
+                    r#"{kids}</wpg:wgp></a:graphicData></a:graphic>"#
+                ),
+                cx = cx,
+                cy = cy,
+                kids = kids
+            )
+        }
+    };
+    let mut note = Node { name: "inline".into(), attrs: vec![("w".into(), emu(w).to_string()), ("h".into(), emu(h).to_string())], kids: Vec::new() };
+    for (a, _) in children {
+        note.kids.push(Kid::Node(Node { name: "child".into(), attrs: vec![("xml".into(), a.clone())], kids: Vec::new() }));
+    }
+    let xml = format!(
+        concat!(
+            r#"<w:r xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
+            r#"xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" "#,
+            r#"xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">"#,
+            r#"<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{}" cy="{}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>"#,
+            r#"<wp:docPr id="{}" name="shape"/><wp:cNvGraphicFramePr/>{}</wp:inline></w:drawing></w:r>"#
+        ),
+        emu(w),
+        emu(h),
+        id,
+        inner
+    );
+    Some((attach_note(&xml, &note.to_xml()), [x0, y0, w, h]))
+}
+
+/// The anchors of the objects of an [`inline`] drawing as the model has it now: the text, the
+/// fill and the line of a single shape come from it, and a drawing that got another size gives
+/// its objects their share of it
+pub fn children_of(a: &str, note: &Node) -> Vec<String> {
+    let mut kids: Vec<String> = note.nodes().filter(|k| k.name == "child").filter_map(|k| k.attr("xml").map(str::to_string)).collect();
+    let graphic = |x: &str| Some((x.find("<a:graphic ")?, x.rfind("</a:graphic>")?));
+    let is_group = a.contains("<wpg:wgp");
+    if let ([one], false, Some((i, e))) = (kids.as_mut_slice(), is_group, graphic(a)) {
+        if let Some((from, to)) = graphic(one) {
+            one.replace_range(from..to, &a[i..e]);
+        }
+    }
+    let size = |k: &str| {
+        let i = a.find("<wp:extent ")?;
+        let v = a[i..].split_once(&format!("{k}=\""))?.1.split_once('"')?.0;
+        Some((v.parse::<f64>().ok()?, note.attr(if k == "cx" { "w" } else { "h" })?.parse::<f64>().ok()?))
+    };
+    if let (Some((w, w0)), Some((h, h0))) = (size("cx"), size("cy")) {
+        if (w - w0).abs() > 180.0 || (h - h0).abs() > 180.0 {
+            let (kx, ky) = (if w0 > 0.0 { w / w0 } else { 1.0 }, if h0 > 0.0 { h / h0 } else { 1.0 });
+            for k in &mut kids {
+                scale(k, kx, ky);
+            }
+        }
+    }
+    kids
+}
+
+/// Scales the place and the size an anchor states
+fn scale(a: &mut String, kx: f64, ky: f64) {
+    let end = a.find("<wp:docPr").unwrap_or(a.len());
+    let mut head = a[..end].to_string();
+    for (from, open, close, k) in [
+        ("<wp:positionH", "<wp:posOffset>", "<", kx),
+        ("<wp:positionV", "<wp:posOffset>", "<", ky),
+        ("<wp:extent", "cx=\"", "\"", kx),
+        ("<wp:extent", "cy=\"", "\"", ky),
+    ] {
+        let Some(at) = head.find(from) else { continue };
+        let Some(i) = head[at..].find(open).map(|i| at + i + open.len()) else { continue };
+        let Some(e) = head[i..].find(close).map(|e| i + e) else { continue };
+        if let Ok(v) = head[i..e].parse::<f64>() {
+            head.replace_range(i..e, &((v * k).round() as i64).to_string());
+        }
+    }
+    a.replace_range(..end, &head);
+}
+
+/// The relationship a picture anchor names (`r:embed`)
+pub fn picture_rid(a: &str) -> Option<&str> {
+    Some(a.split_once("<a:blip r:embed=\"")?.1.split_once('"')?.0)
 }
 
 /// A picture

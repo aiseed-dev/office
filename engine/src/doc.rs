@@ -685,6 +685,11 @@ pub enum ImgVAlign {
     /// (mm) counts in the height of the line it stands alone in (Word 16.0 build 20625,
     /// 2026-12-11: a 100pt picture with 4.5pt below it is a 104.5pt line)
     Effect { top_mm: f32, bottom_mm: f32 },
+    /// An object of an odt whose style has margins above and below (`fo:margin-top`,
+    /// `fo:margin-bottom`, mm): the bottom margin stands on the baseline, and both count in the
+    /// height of the line (LibreOffice 26.8.3.1, 2026-12-26: a 28.35pt shape with 1.5pt on each
+    /// side is a 31.4pt line)
+    Margins { top_mm: f32, bottom_mm: f32 },
 }
 
 impl ImgVAlign {
@@ -692,6 +697,14 @@ impl ImgVAlign {
     pub fn effect_mm(self) -> (f32, f32) {
         match self {
             ImgVAlign::Effect { top_mm, bottom_mm } => (top_mm, bottom_mm),
+            _ => (0.0, 0.0),
+        }
+    }
+
+    /// The margins of an odt object above and below it (mm), which are part of its line
+    pub fn margins_mm(self) -> (f32, f32) {
+        match self {
+            ImgVAlign::Margins { top_mm, bottom_mm } => (top_mm, bottom_mm),
             _ => (0.0, 0.0),
         }
     }
@@ -709,6 +722,7 @@ impl ImgVAlign {
             ImgVAlign::LineBottom => desc - h,
             ImgVAlign::FromBaseline(y) => y,
             ImgVAlign::Effect { .. } => -h,
+            ImgVAlign::Margins { bottom_mm, .. } => -h - bottom_mm,
         }
     }
 }

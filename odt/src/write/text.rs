@@ -359,8 +359,6 @@ impl W<'_> {
         // Line height
         let line_pt = match p.line_pt {
             Some((v, _)) if p.line_drawn_pt == Some(v) => None,
-            // (the height the reader gave for a shape in the line: see `in_line_shape_pt`)
-            Some((v, false)) if super::draw::in_line_shape_pt(p).is_some_and(|h| (h - v).abs() < 0.5) => None,
             other => other,
         };
         match line_pt {

@@ -469,9 +469,6 @@ struct Ctx {
     /// The width a table here may take (mm): the text width of the page, or
     /// the width of the cell it stands in
     avail_mm: f32,
-    /// The blocks are in a cell that spans rows: LibreOffice shares the height of its content
-    /// among the rows, the layout adds it to the first row
-    spans_rows: bool,
     /// The text properties of the style of the cell the blocks are in. A paragraph of the cell
     /// that names no style takes them over the default style's (checked with LibreOffice 25.2: a
     /// paragraph that names a style, even Standard, does not)
@@ -824,7 +821,6 @@ impl Conv {
         p.bookmarks = col.marks.iter().map(|(_, m)| m.clone()).collect();
         p.fields = std::mem::take(&mut col.fields);
         p.comments = std::mem::take(&mut col.comments);
-        let in_line_mm = col.shape_in_line_mm;
         let on_top_mm = col.frame_on_top_mm;
         p.runs = col.finish(self, layer_tp.as_ref());
         // (A space at the end of the paragraph is dropped: a mark after it stands at the end)
@@ -836,19 +832,9 @@ impl Conv {
         // line by the tallest thing in it; the shapes themselves are anchors the layout places)
         let only_frame = p.runs.iter().all(|r| r.text.trim().is_empty());
         let mut line_fixed = false;
-        if on_top_mm > 0.0 && only_frame && p.line_pt.is_none() && in_line_mm == 0.0 {
+        if on_top_mm > 0.0 && only_frame && p.line_pt.is_none() {
             p.line_pt = Some((on_top_mm * 72.0 / 25.4, true));
             p.line_drawn_pt = p.line_pt.map(|l| l.0);
-            line_fixed = true;
-        }
-        // (Only a shape that is taller than the text line: the line height of the paragraph is
-        // replaced by this one, and the proportional spacing of its style would be lost for a
-        // rule or a small mark in the line)
-        let text_pt = p.runs.iter().filter_map(|r| r.size_pt).fold(self.doc.size_pt.unwrap_or(10.0), f32::max);
-        let shape_pt = in_line_mm * 72.0 / 25.4;
-        if shape_pt > text_pt * 1.6 && p.line_pt.is_none() && !ctx.spans_rows {
-            p.line_pt = Some((shape_pt, false));
-            p.line_drawn_pt = Some(shape_pt);
             line_fixed = true;
         }
         // `style:contextual-spacing`: no space between paragraphs of one style. The model keeps
@@ -1474,6 +1460,45 @@ impl Conv {
     /// page layout places: it is written as a DrawingML anchor on the
     /// paragraph (see [`anchor`])
     fn draw(&mut self, n: &Node, col: &mut Collector) {
+        // A shape or a group that stands in the line is one drawing of the line
+        let shape = matches!(n.name.as_str(), "draw:g" | "draw:custom-shape" | "draw:rect" | "draw:ellipse" | "draw:circle" | "draw:line" | "draw:caption");
+        if shape && n.attr("text:anchor-type") == Some("as-char") && self.group.is_none() {
+            let mut inner = Collector::default();
+            self.draw_object(n, &mut inner);
+            self.next_id += 1;
+            let children: Vec<(String, anchor::Place)> = inner.anchors.iter().cloned().zip(inner.places).collect();
+            let Some((xml, [x0, y0, w, h])) = anchor::inline(&children, self.next_id) else { return };
+            // The pictures of the group with their boxes in it. The markers name their bytes for
+            // the writers, which look for them on the paragraph
+            let mut parts = Vec::new();
+            for (_, im) in inner.images {
+                let Some((a, p)) = children.iter().find(|(a, _)| im.shape.as_deref() == Some(a.as_str())) else {
+                    col.images.push((usize::MAX, im));
+                    continue;
+                };
+                if w > 0.0 && h > 0.0 {
+                    parts.push((im.bytes.clone(), [(p.x_mm - x0) / w, (p.y_mm - y0) / h, p.w_mm / w, p.h_mm / h]));
+                }
+                if let Some(rid) = anchor::picture_rid(a) {
+                    col.images.push((usize::MAX, InlineImage { shape: Some(format!("{BOX_PICTURE}{rid}-->")), w_mm: 0.0, h_mm: 0.0, ..im }));
+                }
+            }
+            let g = n.attr("draw:style-name").map(|s| self.st.props("graphic", s, "graphic")).unwrap_or_default();
+            let off = col.len();
+            if off > 0 {
+                col.anchor_offs.insert(xml.clone(), off);
+            }
+            col.anchors.push(xml.clone());
+            col.images.push((off, InlineImage {
+                bytes: Default::default(), shape: Some(xml), w_mm: w, h_mm: h, tex: None, src: None, off, fill: None, parts,
+                valign: anchor::Place::of(n, &g).char_valign(),
+            }));
+            return;
+        }
+        self.draw_object(n, col)
+    }
+
+    fn draw_object(&mut self, n: &Node, col: &mut Collector) {
         let gstyle = |c: &Conv, n: &Node| -> Props {
             n.attr("draw:style-name").map(|s| c.st.props("graphic", s, "graphic")).unwrap_or_default()
         };
@@ -1523,7 +1548,7 @@ impl Conv {
                                     if !self.group_note.is_empty() {
                                         xml = anchor::attach_shape(&xml, self.shape_note(n, &own_style));
                                     }
-                                    col.anchors.push(xml.clone());
+                                    col.place(xml.clone(), &place);
                                     col.images.push((usize::MAX, InlineImage {
                                         bytes, shape: Some(xml), w_mm: place.w_mm, h_mm: place.h_mm, tex: None, src: None,
                                         off: usize::MAX, fill: None, parts: Vec::new(), valign: Default::default(),
@@ -1654,12 +1679,7 @@ impl Conv {
                 if place.anchor_type == "char" && col.len() > 0 {
                     col.anchor_offs.insert(xml.clone(), col.len());
                 }
-                col.anchors.push(xml);
-                // A shape in the line makes the line as high as the shape reaches (the group it
-                // is in gives the line, the shape the place in it)
-                if place.anchor_type == "as-char" {
-                    col.shape_in_line_mm = col.shape_in_line_mm.max(place.y_mm.max(0.0) + place.h_mm);
-                }
+                col.place(xml, &place);
             }
             "draw:text-box" => {
                 let place = anchor::Place::of(n, &Props::new());
@@ -1829,7 +1849,7 @@ impl Conv {
         }
         look.text = Some(self.body_xml(b, col));
         self.next_id += 1;
-        col.anchors.push(anchor::anchor(&place, &anchor::shape(&place, &look), "text box", self.next_id));
+        col.place(anchor::anchor(&place, &anchor::shape(&place, &look), "text box", self.next_id), &place);
     }
 
     /// The paragraphs of a box as WordprocessingML, by the docx writer. The pictures in the
@@ -2286,9 +2306,8 @@ impl Conv {
         let cp = n.attr("table:style-name").map(|s| self.st.props("table-cell", s, "cell")).unwrap_or_default();
         let mut cb = Cellbox::default();
         let mut inner: Vec<Block> = Vec::new();
-        let spans = n.attr("table:number-rows-spanned").and_then(|v| v.parse::<u32>().ok()).is_some_and(|v| v > 1);
         let cell_text = n.attr("table:style-name").map(|s| self.st.props("table-cell", s, "text")).filter(|t| !t.is_empty());
-        self.blocks(n, &Ctx { spans_rows: spans, cell_text, ..ctx.clone() }, &mut inner);
+        self.blocks(n, &Ctx { cell_text, ..ctx.clone() }, &mut inner);
         for b in inner {
             match b {
                 Block::Para(p) => cb.paragraphs.push(p),
@@ -3003,6 +3022,8 @@ struct Collector {
     link: Option<String>,
     /// Pictures with the byte offset in the text they stand at
     images: Vec<(usize, InlineImage)>,
+    /// The places of the `anchors`, where [`Collector::place`] put them
+    places: Vec<anchor::Place>,
     /// DrawingML anchors of the boxes and shapes that are placed on a page
     anchors: Vec<String>,
     /// Byte offset in the text of a shape in `anchors` that is anchored to a character (keyed by
@@ -3019,9 +3040,6 @@ struct Collector {
     comments: Vec<typeset::Comment>,
     /// The marks of the fields (a date, a time, an input field)
     fields: Vec<typeset::FieldMark>,
-    /// The height (mm) of the tallest shape that stands in the line (`as-char`): the line is at
-    /// least as high
-    shape_in_line_mm: f32,
     /// The height (mm) of a frame that stands in the line with its top at the top of the line
     /// (its style is relative to the paragraph, not to the baseline): the line is as high as the
     /// frame and has no room under the baseline for it
@@ -3029,6 +3047,12 @@ struct Collector {
 }
 
 impl Collector {
+    /// A drawing the page layout places, with its place
+    fn place(&mut self, xml: String, p: &anchor::Place) {
+        self.anchors.push(xml);
+        self.places.push(p.clone());
+    }
+
     /// The bytes of text so far
     fn len(&self) -> usize {
         self.parts.iter().map(|(_, t, _, _)| t.len()).sum()

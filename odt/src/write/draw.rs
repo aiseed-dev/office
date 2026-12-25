@@ -81,7 +81,7 @@ impl W<'_> {
         use typeset::ImgVAlign as V;
         // The same pairs LibreOffice writes for each place in the line
         let (pos, rel, y_attr) = match img.valign {
-            V::Baseline | V::Effect { .. } => ("top", "baseline", String::new()),
+            V::Baseline | V::Effect { .. } | V::Margins { .. } => ("top", "baseline", String::new()),
             V::BaselineMiddle => ("middle", "baseline", String::new()),
             V::BaselineBottom => ("bottom", "baseline", String::new()),
             V::LineTop => ("top", "line", String::new()),
@@ -127,6 +127,13 @@ impl W<'_> {
         // of it and the shapes (and groups) written in it so far
         let mut open: Vec<(String, Node, Vec<String>)> = Vec::new();
         for a in &p.anchors {
+            if let Some(note) = a.contains("<wp:inline").then(|| anchor::note_of(a)).flatten().filter(|n| n.name == "inline") {
+                self.close_groups(&mut open, 0, &mut out);
+                let at = p.images.iter().find(|i| i.shape.as_deref() == Some(a.as_str())).map(|i| i.off);
+                let at = at.or_else(|| p.anchor_offs.get(a).copied()).unwrap_or(0);
+                out.push((at, self.inline_drawing(a, &note)));
+                continue;
+            }
             if !a.contains("<wp:anchor") {
                 // An inline drawing is a picture in the line, written with the
                 // pictures; anything else is not drawing
@@ -156,6 +163,20 @@ impl W<'_> {
         }
         self.close_groups(&mut open, 0, &mut out);
         out
+    }
+
+    /// A shape or a group that stands in the line, written as the file had it
+    fn inline_drawing(&mut self, a: &str, note: &Node) -> String {
+        let mut q = Paragraph { anchors: anchor::children_of(a, note), ..Default::default() };
+        for k in &q.anchors {
+            if let Some(bytes) = anchor::picture_rid(k).and_then(|r| self.box_media.get(r)) {
+                q.images.push(InlineImage {
+                    bytes: bytes.clone(), shape: Some(k.clone()), w_mm: 0.0, h_mm: 0.0, tex: None, src: None, off: usize::MAX,
+                    fill: None, parts: Vec::new(), valign: Default::default(),
+                });
+            }
+        }
+        self.anchored(&q).into_iter().map(|(_, x)| x).collect()
     }
 
     /// Close the innermost groups until `keep` are left open. A group goes into the group
@@ -676,20 +697,6 @@ fn polys_path(polys: &[book::Poly]) -> String {
         out.push_str("N ");
     }
     out.trim_end().to_string()
-}
-
-/// The height in pt a paragraph gets from the shapes that stand in its line (`as-char`): the
-/// reader gives the paragraph that height as a line height of its own, to show what LibreOffice
-/// sets by itself. The writer leaves it out, or the line becomes higher than the file's
-pub(crate) fn in_line_shape_pt(p: &Paragraph) -> Option<f32> {
-    let mut h: Option<f32> = None;
-    for a in &p.anchors {
-        let in_line = anchor::note_of(a).is_some_and(|n| n.name == "shape" && n.attr("text:anchor-type") == Some("as-char") && n.child("group").is_none());
-        if let (true, Some(g)) = (in_line, Anchor::of(a)) {
-            h = Some(h.unwrap_or(0.0).max((g.y_mm.max(0.0) + g.h_mm) * 72.0 / 25.4));
-        }
-    }
-    h
 }
 
 /// What the model says differently from the note of a shape. The note holds the anchor as the

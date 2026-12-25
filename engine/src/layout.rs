@@ -823,8 +823,36 @@ pub(super) fn atama_no_gazou_takasa(para: &Paragraph) -> f32 {
         .iter()
         .chain(para.images_new.iter())
         .filter(|im| im.off == 0)
-        .map(|im| im.h_mm)
+        .map(room_of)
         .fold(0.0, f32::max)
+}
+
+/// The height an object asks for in its line: its own and the margins of an odt object
+fn room_of(im: &InlineImage) -> f32 {
+    let (t, b) = im.valign.margins_mm();
+    im.h_mm + t + b
+}
+
+/// **The least height (mm) of an ODF line that holds nothing but an object**: the natural height
+/// of the paragraph's mark when the document has the setting Writer gives to files that come from
+/// Word (`IgnoreTabsAndBlanksForLineCalculation`), and none otherwise. MEASURED on LibreOffice
+/// 26.8.3.1 (2026-12-26): a 0.3cm shape in a paragraph of 22pt Noto Serif CJK JP is a line of
+/// 31.5pt with the setting (also at 80% spacing) and of 8.5pt without it
+fn odf_object_floor(doc: &Document, natural_mm: f32) -> f32 {
+    let on = doc.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == "IgnoreTabsAndBlanksForLineCalculation" && v == "true"));
+    if on { natural_mm } else { 0.0 }
+}
+
+/// The line height (mm, with the factor of the paragraph) that a line of an object alone takes
+/// its extra from when the spacing is over 100%: the one of the Western face. MEASURED on
+/// LibreOffice 26.8.3.1 (2026-12-26): 10pt Liberation Serif with 22pt Noto Serif CJK JP beside it
+/// adds 1.7pt at 115% and 5.8pt at 150%
+fn odf_spacing_mm(para: &Paragraph, base: f32, line_mm: f32) -> f32 {
+    let pt = para.runs.first().map_or(base, |r| r.pt(base));
+    para.odf_empty_face
+        .as_deref()
+        .and_then(|f| crate::font::odf_line_pt(Some(f), pt, true))
+        .map_or(line_mm, |l| l * PT_TO_MM * para.spacing())
 }
 
 /// Put an image, or a drawn shape, on the sheet at `rect` ([x, top, w, h])
@@ -919,7 +947,7 @@ pub(super) fn mid_extent(all: &[&InlineImage], mids: &[(usize, usize)], asc: f32
     for &(k, _) in mids {
         let im = all[k];
         let top = im.valign.top_mm(im.h_mm, asc, desc);
-        up = up.max(-top);
+        up = up.max(-top + im.valign.margins_mm().0);
         down = down.max(top + im.h_mm);
     }
     (up, down)
@@ -3390,7 +3418,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                 if im.off != 0 {
                                     continue;
                                 }
-                                oku_gazou(&mut sheet, im, [ix, y_line - BASE_UP_MM + (t_pic - t_pic.max(0.0)), im.w_mm, im.h_mm]);
+                                oku_gazou(&mut sheet, im, [ix, y_line - BASE_UP_MM + (t_pic - t_pic.max(0.0)) + im.valign.margins_mm().0, im.w_mm, im.h_mm]);
                                 ix += im.w_mm;
                             }
                         }
@@ -3410,10 +3438,14 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         // 50% with a 1.0cm picture, and the same ratios with 1.224cm and
                         // 2.0cm pictures; checked in its PDFs on 2026-11-11). Over 100% it adds
                         // a part that depends on the face, which is not done here
-                        let gazou_mm = if doc.odf_source && para.line_pt.is_none() { odf_picture_line_mm(e_h, hikui, para.spacing()) } else { e_h };
+                        let gazou_mm = if doc.odf_source && para.line_pt.is_none() {
+                            odf_picture_line_mm(e_h.max(odf_object_floor(doc, sizen_nat)), odf_spacing_mm(para, base, hikui), para.spacing())
+                        } else {
+                            e_h.max(hikui)
+                        };
                         y += match pic_alone {
                             Some((l, _)) => l,
-                            None if gazou_dake => gazou_mm.max(hikui),
+                            None if gazou_dake => gazou_mm,
                             None => hikui,
                         };
                         continue;
@@ -3467,7 +3499,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             } else {
                                 y
                             };
-                            oku_gazou(&mut sheet, im, [ix, base_y - im.h_mm, im.w_mm, im.h_mm]);
+                            oku_gazou(&mut sheet, im, [ix, base_y - im.h_mm - im.valign.margins_mm().1, im.w_mm, im.h_mm]);
                             ix += im.w_mm;
                         }
                         // Floating drawings hang from this paragraph
@@ -5791,7 +5823,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         // engagement card is 98.2mm wide in a cell 94.6mm
                         // wide inside, and Word draws it at 98.2mm, over the
                         // cell's right edge (2026-10-16). We shrank it to fit
-                        let (iw, ih) = (im.w_mm, im.h_mm);
+                        let (iw, ih) = (im.w_mm, room_of(im));
                         if im.off == 0 {
                             if let Some(l) = ls.get_mut(saisho) {
                                 // The image stands on the baseline: the line's
@@ -5804,17 +5836,22 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                                     .map(|e| e * pt * PT_TO_MM)
                                     .unwrap_or(l.2 * 0.8);
                                 let ue = (ih - moji_agari).max(0.0);
-                                if doc.odf_source && l.0.is_empty() && ih > 0.0 && im.valign == ImgVAlign::Baseline {
+                                if doc.odf_source && l.0.is_empty() && ih > 0.0 && matches!(im.valign, ImgVAlign::Baseline | ImgVAlign::Margins { .. }) {
                                     // A line of a picture alone is the picture's height and no
                                     // more: LibreOffice 25.2.3.2 puts the next paragraph of the
                                     // cell right under a 16.5cm picture, where the line also had
                                     // the descent of its 45pt face (2026-11-11)
                                     let sp = if para.line_pt.is_none() { para.spacing() } else { 1.0 };
-                                    l.2 = odf_picture_line_mm(ih, plh, sp) + l.6.2 + l.6.3;
+                                    let natural = syotai_lh_mm(para, pbase, pfont.as_deref())
+                                        .unwrap_or(frame.line_height_mm * para_scale(para));
+                                    let high = ih.max(odf_object_floor(doc, natural));
+                                    l.2 = odf_picture_line_mm(high, odf_spacing_mm(para, pbase, plh), sp) + l.6.2 + l.6.3;
+                                    // (the object stands at the top of a line that is higher)
+                                    l.6 = (None, high - ih, l.6.2, l.6.3);
                                 } else {
                                     l.2 += ue;
+                                    l.6 = (None, l.6.1 + ue, l.6.2, l.6.3);
                                 }
-                                l.6 = (None, l.6.1 + ue, l.6.2, l.6.3);
                             }
                             gazou.push((saisho, im.clone(), iw, ih, true, None));
                         } else {
@@ -6335,7 +6372,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // baseline took the picture's height on top of the font's ascent, which put the
                 // picture 20mm below its line in a cell of 30mm of picture
                 let agari = if doc.odf_source && cells.is_empty() && gazou.iter().any(|g| g.0 == j && g.4) {
-                    plh - ato
+                    plh - ato - sage
                 } else {
                     agari
                 };
@@ -6371,7 +6408,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 let mut ix = x0 + zure + sagari - atama_haba;
                 for (_, im, iw, ih, atama, _) in gazou.iter().filter(|g| g.0 == j && g.5.is_none()) {
                     let top = if *atama { yy - ih } else { yy - agari };
-                    put_in_cell(sheet, im, [ix, top, *iw, *ih], cell_migi);
+                    put_in_cell(sheet, im, [ix, top + im.valign.margins_mm().0, *iw, im.h_mm], cell_migi);
                     ix += iw;
                 }
                 // **均等割り付け**(段落の `distribute` と `w:tcFitText`)。
