@@ -11,8 +11,9 @@ use crate::*;
 pub(crate) enum Place {
     Body,
     Cell(usize, usize, usize),
-    /// A text box of a file, by its number among the drawings
-    Box(usize),
+    /// A text box of a file: whether it stands on a paragraph or in the line, and its number
+    /// among those drawings
+    Box(paper::BoxKind, usize),
     /// A shape of the page
     Shape(usize),
     /// A footnote or an endnote, by its place among `Document::footnotes`
@@ -38,11 +39,11 @@ impl Writer {
         match *place {
             Place::Body => self.ten_no_text(None),
             Place::Cell(t, r, c) => self.ten_no_text(Some((t, r, c))),
-            Place::Box(i) => {
-                if self.shape_text == Some(i) && self.box_text {
+            Place::Box(kind, i) => {
+                if self.typing_in_box(kind, i) {
                     return self.shape_ed.text().to_string();
                 }
-                self.doc.drawing_anchors().get(i).and_then(|a| typeset::text_box_lines(a)).map_or_else(String::new, |l| l.join("\n"))
+                self.box_xml(kind, i).and_then(|a| typeset::text_box_lines(&a)).map_or_else(String::new, |l| l.join("\n"))
             }
             Place::Shape(i) => {
                 if self.shape_text == Some(i) && !self.box_text {
@@ -104,7 +105,8 @@ impl Writer {
                     .map_or(0, |(i, _)| i);
                 (0, block, r * 1000 + c + 1, at)
             }
-            Place::Box(i) => (0, self.doc.drawing_block(i).unwrap_or(0), 1_000_000 + i, at),
+            Place::Box(paper::BoxKind::Inline, i) => (0, self.doc.inline_block(i).unwrap_or(0), 1_000_000 + i, at),
+            Place::Box(_, i) => (0, self.doc.drawing_block(i).unwrap_or(0), 2_000_000 + i, at),
             Place::Shape(i) => (0, usize::MAX, i, at),
             Place::Note(i) => (if self.doc.footnotes.get(i).is_some_and(|n| n.endnote) { 4 } else { 3 }, i, 0, at),
             Place::HeadFoot { footer, .. } => {
@@ -136,7 +138,8 @@ impl Writer {
                 out.extend((0..row.len()).map(|c| Place::Cell(t, r, c)));
             }
         }
-        out.extend((0..self.doc.drawing_anchors().len()).map(Place::Box));
+        out.extend((0..self.doc.drawing_anchors().len()).map(|i| Place::Box(paper::BoxKind::Anchor, i)));
+        out.extend((0..self.doc.inline_drawings().len()).map(|i| Place::Box(paper::BoxKind::Inline, i)));
         out.extend((0..self.doc.shapes.len()).map(Place::Shape));
         out.extend((0..self.doc.footnotes.len()).map(Place::Note));
         out.extend(self.hf_slots());
@@ -171,7 +174,7 @@ impl Writer {
             return (Place::HeadFoot { key, part, footer }, self.hf_ed.selection());
         }
         if let Some(i) = self.shape_text {
-            return (if self.box_text { Place::Box(i) } else { Place::Shape(i) }, self.shape_ed.selection());
+            return (if self.box_text { Place::Box(self.box_kind, i) } else { Place::Shape(i) }, self.shape_ed.selection());
         }
         let place = match self.target {
             Target::Body => Place::Body,
@@ -212,7 +215,12 @@ impl Writer {
             self.hf_edit = None;
             self.refresh_hf_boxes();
         }
-        if !matches!(hit.place, Place::Box(i) | Place::Shape(i) if self.shape_text == Some(i)) && self.shape_text.take().is_some() {
+        let typing_here = match hit.place {
+            Place::Box(kind, i) => self.typing_in_box(kind, i),
+            Place::Shape(i) => !self.box_text && self.shape_text == Some(i),
+            _ => false,
+        };
+        if !typing_here && self.shape_text.take().is_some() {
             self.shape_sel = None;
             self.shape_pick.clear();
             self.draw_sel = None;
@@ -241,15 +249,15 @@ impl Writer {
                     self.scroll_to_show(top + sp.y_mm);
                 }
             }
-            Place::Box(i) => {
+            Place::Box(kind, i) => {
                 self.switch_target(Target::Body);
-                if !self.box_text_begin(i) {
+                if !self.box_text_begin(kind, i) {
                     return;
                 }
-                self.draw_sel = Some((paper::BoxKind::Anchor, i));
+                self.draw_sel = Some((kind, i));
                 self.shape_ed.move_to(s, false);
                 self.shape_ed.move_to(e, true);
-                if let Some(b) = self.box_of((paper::BoxKind::Anchor, i)).cloned() {
+                if let Some(b) = self.box_of((kind, i)).cloned() {
                     let y = self.drawing_rect(&b)[1];
                     self.scroll_to_show(y);
                 }
@@ -341,13 +349,13 @@ impl Writer {
                 // two matches are not evened out
                 self.flush_target();
             }
-            Place::Box(i) => {
+            Place::Box(kind, i) => {
                 let mut text = self.place_text(&hit.place);
                 text.replace_range(s..e, repl);
-                if !self.doc.edit_drawing(i, &typeset::DrawingEdit { text: Some(text.clone()), ..Default::default() }) {
+                if !self.box_edit(kind, i, &typeset::DrawingEdit { text: Some(text.clone()), ..Default::default() }) {
                     return false;
                 }
-                if self.shape_text == Some(i) && self.box_text {
+                if self.typing_in_box(kind, i) {
                     self.shape_ed = Editor::new(&text);
                     self.shape_ed.move_to(s + repl.len(), false);
                 }

@@ -1413,6 +1413,96 @@ fn input_method_text_goes_into_a_text_box_and_copy_cut_paste_work_in_it(cx: &mut
     });
 }
 
+/// A text box that stands in the line (`wp:inline`) is typed in as one that floats: letters,
+/// a press on its text, bold, search and replace. Its place in the text stays, and the body does
+/// not get the letters
+#[gpui::test]
+fn a_text_box_in_the_line_is_typed_in(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        let boxed = |id: usize, t: &str| {
+            let c = format!(r#"<w:p><w:r><w:t>{t}</w:t></w:r></w:p>"#);
+            format!(
+                concat!(
+                    r#"<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">"#,
+                    r#"<wp:extent cx="1800000" cy="720000"/><wp:docPr id="{id}" name="Text Box {id}"/>"#,
+                    r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="720000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr>"#,
+                    r#"<wps:txbx><w:txbxContent>{c}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice>"#,
+                    r#"<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>{c}</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent>"#
+                ),
+                id = id,
+                c = c
+            )
+        };
+        // a paragraph "ab[BOXONE]cd[BOXTWO]ef" as a file has it
+        let run = |t: &str| format!("<w:r><w:t>{t}</w:t></w:r>");
+        let body = format!("{}<w:r>{}</w:r>{}<w:r>{}</w:r>{}", run("ab"), boxed(7, "BOXONE"), run("cd"), boxed(8, "BOXTWO"), run("ef"));
+        let doc = ooxml::parse_document_xml(&format!("<w:document><w:body><w:p>{body}</w:p></w:body></w:document>")).0;
+        let mut buf = std::io::Cursor::new(Vec::new());
+        ooxml::write(&doc, &mut buf).expect("docx not written");
+        caret_in(this, "x", 0);
+        this.set_doc(ooxml::read(std::io::Cursor::new(buf.into_inner())).expect("docx not read").0);
+        this.lay();
+        let lines = |this: &Writer| -> Vec<Vec<String>> {
+            (0..2).map(|i| typeset::text_box_lines(&this.doc.inline_shape_xml(i).unwrap()).unwrap()).collect()
+        };
+        let offs = |this: &Writer| -> Vec<usize> { this.doc.inline_drawings().iter().map(|d| d.off).collect() };
+        assert_eq!((lines(this), offs(this)), (vec![vec!["BOXONE".to_string()], vec!["BOXTWO".to_string()]], vec![2, 4]));
+
+        // picked, then letters
+        this.draw_sel = Some((paper::BoxKind::Inline, 1));
+        this.replace_text_in_range(None, "!", window, cx);
+        assert_eq!(lines(this), [["BOXONE"], ["BOXTWO!"]]);
+        assert_eq!(this.doc.body_text(), "abcdef", "the letters went into the body");
+        let g = this.shape_text_geom().expect("no place of the text");
+        let b = this.box_of((paper::BoxKind::Inline, 1)).cloned().unwrap();
+        assert_eq!(g.rect, this.drawing_rect(&b));
+        assert!(this.shape_run().is_some(), "the page has no lines for the text");
+
+        // a press on the text of the other one goes on there, and a second press stays in it
+        for t in ["1", "2"] {
+            let b = this.box_of((paper::BoxKind::Inline, 0)).cloned().unwrap();
+            let [x, y, bw, bh] = this.drawing_rect(&b);
+            let pb = this.page_box();
+            this.click_at(pb.px_x(x - this.left_at(y) + bw * 0.8), pb.px_y(y + bh / 2.0), false);
+            assert!(this.typing_in_box(paper::BoxKind::Inline, 0), "the press did not go into the text: {:?}", this.draw_sel);
+            this.shape_ed.move_to(this.shape_ed.text().len(), false);
+            this.replace_text_in_range(None, t, window, cx);
+        }
+        assert_eq!(lines(this), [["BOXONE12"], ["BOXTWO!"]]);
+
+        // bold for a part of it
+        this.shape_ed.move_to(0, false);
+        this.shape_ed.move_to(3, true);
+        this.shape_fmt_apply(&|r| r.fmt.bold = true);
+        assert!(this.shape_run().unwrap().fmt.bold);
+        let xml = this.doc.inline_shape_xml(0).unwrap();
+        assert!(xml.contains("<w:b/>") && xml.contains("BOX</w:t>"), "{xml}");
+
+        // search and replace find it, in the order of the text
+        this.cancel_now(cx);
+        this.find_ed = Editor::new("BOX");
+        let hits = this.find_hits();
+        assert_eq!(hits.len(), 2);
+        this.find_show(&hits[1]);
+        assert!(this.typing_in_box(paper::BoxKind::Inline, 1) && this.shape_ed.selection() == (0..3));
+        this.repl_ed = Editor::new("Crate");
+        this.replace_all();
+        assert_eq!(lines(this), [["CrateONE12"], ["CrateTWO!"]]);
+
+        // saved: the place, the text and both copies of it
+        assert_eq!((this.doc.body_text(), offs(this)), ("abcdef".to_string(), vec![2, 4]));
+        let mut buf = std::io::Cursor::new(Vec::new());
+        ooxml::write(&this.doc, &mut buf).expect("docx not written");
+        this.doc = ooxml::read(std::io::Cursor::new(buf.into_inner())).expect("docx not read").0;
+        assert_eq!((lines(this), offs(this)), (vec![vec!["CrateONE12".to_string()], vec!["CrateTWO!".to_string()]], vec![2, 4]));
+        for a in this.doc.paragraphs().flat_map(|p| p.anchors.iter()) {
+            let c = typeset::text_box_contents(a);
+            assert!(c.len() == 2 && c[0] == c[1], "the copy for older readers differs: {a}");
+        }
+    });
+}
+
 /// A body with a text box of a docx in its first paragraph (two paragraphs, the first bold); the
 /// caret is in the text box
 fn with_text_box(this: &mut Writer, body: &str, window: &mut gpui::Window, cx: &mut gpui::Context<Writer>) {

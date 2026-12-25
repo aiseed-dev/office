@@ -777,9 +777,12 @@ pub struct Writer {
     shape_sel: Option<usize>,
     /// The shape (number in `doc.shapes`) whose text is being typed, and the text as it is typed
     shape_text: Option<usize>,
-    /// `shape_text` is the number of a drawing that stands on a paragraph (a text box of a
-    /// docx, `Document::drawings`), not of a shape of the editor
+    /// `shape_text` is the number of a drawing of the file (a text box of a docx), not of a shape
+    /// of the editor
     box_text: bool,
+    /// Which drawings that number counts: those that stand on a paragraph (`Document::drawings`)
+    /// or those in the line (`Document::inline_drawings`)
+    box_kind: paper::BoxKind,
     shape_ed: Editor,
     /// Insert > Shape waits for the page: the shape (preset, title) a press and drag will draw
     shape_draw: Option<(String, String)>,
@@ -2041,8 +2044,8 @@ impl Writer {
         if self.shape_text.is_none() && !self.overlay_open() && !text.is_empty() {
             if let Some(i) = self.shape_sel.filter(|_| self.shape_pick.len() <= 1) {
                 self.shape_text_begin(i);
-            } else if let Some((paper::BoxKind::Anchor, i)) = self.draw_sel {
-                self.box_text_begin(i);
+            } else if let Some((kind, i)) = self.draw_sel {
+                self.box_text_begin(kind, i);
             }
         }
     }

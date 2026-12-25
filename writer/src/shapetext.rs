@@ -21,14 +21,38 @@ impl Writer {
         true
     }
 
+    /// The XML of a drawing of the file that may hold a text box: the `i`-th one that stands on a
+    /// paragraph, or the `i`-th one in the line
+    pub(crate) fn box_xml(&self, kind: paper::BoxKind, i: usize) -> Option<String> {
+        match kind {
+            paper::BoxKind::Anchor => self.doc.drawing_anchors().get(i).cloned(),
+            paper::BoxKind::Inline => self.doc.inline_shape_xml(i),
+            _ => None,
+        }
+    }
+
+    /// Changes the text or the look of the text of a text box of the file
+    pub(crate) fn box_edit(&mut self, kind: paper::BoxKind, i: usize, e: &typeset::DrawingEdit) -> bool {
+        match kind {
+            paper::BoxKind::Anchor => self.doc.edit_drawing(i, e),
+            paper::BoxKind::Inline => self.doc.edit_inline_text(i, e),
+            _ => false,
+        }
+    }
+
+    /// Whether the text box `i` of this kind is being typed in
+    pub(crate) fn typing_in_box(&self, kind: paper::BoxKind, i: usize) -> bool {
+        self.box_text && self.shape_text == Some(i) && self.box_kind == kind
+    }
+
     /// Starts typing in the text box of the drawing `i` (a text box that a docx has, picked on
-    /// the page); the caret goes to the end of its text. Paragraph and run formats, tables and the
+    /// the page, on a paragraph or in the line); the caret goes to the end of its text. Paragraph and run formats, tables and the
     /// copy for older readers stay as the file has them (`typeset::edited_text_box`)
-    pub(crate) fn box_text_begin(&mut self, i: usize) -> bool {
+    pub(crate) fn box_text_begin(&mut self, kind: paper::BoxKind, i: usize) -> bool {
         if self.view_only || self.code.is_some() || !self.draw_grp.is_empty() {
             return false;
         }
-        let Some(a) = self.doc.drawing_anchors().get(i).cloned() else { return false };
+        let Some(a) = self.box_xml(kind, i) else { return false };
         if a.contains("<wpg:wgp") {
             return false;
         }
@@ -38,6 +62,7 @@ impl Writer {
         self.shape_ed.move_to(end, false);
         self.shape_text = Some(i);
         self.box_text = true;
+        self.box_kind = kind;
         self.draw_drag = None;
         true
     }
@@ -51,7 +76,7 @@ impl Writer {
     pub(crate) fn shape_text_edited(&mut self, i: usize) {
         if self.box_text {
             let t = self.shape_ed.text().to_string();
-            self.doc.edit_drawing(i, &typeset::DrawingEdit { text: Some(t), ..Default::default() });
+            self.box_edit(self.box_kind, i, &typeset::DrawingEdit { text: Some(t), ..Default::default() });
             self.dirty = true;
             self.relayout_keep();
             return;
@@ -348,7 +373,7 @@ impl Writer {
 
     fn box_format_now(&mut self, f: typeset::BoxFormat) {
         let Some(i) = self.shape_text else { return };
-        self.doc.edit_drawing(i, &typeset::DrawingEdit { format: Some(f), ..Default::default() });
+        self.box_edit(self.box_kind, i, &typeset::DrawingEdit { format: Some(f), ..Default::default() });
     }
 }
 
@@ -488,17 +513,10 @@ impl Writer {
             let lay = paper::grid::shape_text_layout_with(&sp.look, text, sp.w_mm, sp.h_mm, 1.0, &*self.shape_adv());
             return Some(ShapeTextGeom { rect: [sp.x_mm, sp.y_mm + oy, sp.w_mm, sp.h_mm], lay });
         }
-        let b = self.box_of((paper::BoxKind::Anchor, i))?;
+        let b = self.box_of((self.box_kind, i))?;
         let rect = self.drawing_rect(b);
-        // The look the paper gives the text of this box: the drawing that stands on its place
-        let look = self
-            .yosomono
-            .iter()
-            .find(|d| {
-                d.page == b.page && (d.x_mm - b.x_mm).abs() < 1.0 && (d.y_mm - b.y_mm).abs() < 1.0 && (d.w_mm - b.w_mm).abs() < 1.0
-            })
-            .map(|d| d.look.clone())
-            .unwrap_or_default();
+        // The look the paper gives the text of this box
+        let look = self.box_drawn().map(|d| d.look.clone()).unwrap_or_default();
         // The text box of a file whose content the document read is laid out as the body is, and
         // the editor takes its lines from that layout
         if let Some((lay, _)) = self.box_layout() {
@@ -511,15 +529,20 @@ impl Writer {
     /// The drawing of the text box being typed in, as the page draws it, and the blocks of its
     /// content
     fn box_shape(&self) -> Option<(&typeset::DocShape, std::sync::Arc<Vec<typeset::Block>>)> {
+        let d = self.box_drawn()?;
+        Some((d, d.boxed.clone()?))
+    }
+
+    /// The drawing the page has where the text box being typed in stands
+    fn box_drawn(&self) -> Option<&typeset::DocShape> {
         if !self.box_text {
             return None;
         }
-        let i = self.shape_text?;
-        let b = self.box_of((paper::BoxKind::Anchor, i))?;
-        let d = self.yosomono.iter().find(|d| {
-            d.page == b.page && (d.x_mm - b.x_mm).abs() < 1.0 && (d.y_mm - b.y_mm).abs() < 1.0 && (d.w_mm - b.w_mm).abs() < 1.0
-        })?;
-        Some((d, d.boxed.clone()?))
+        let [x, y, w, _] = self.drawing_rect(self.box_of((self.box_kind, self.shape_text?))?);
+        self.yosomono.iter().find(|d| {
+            let top = self.page_offsets.get(d.page).copied().unwrap_or(d.page as f32 * self.pg.h_mm);
+            (d.x_mm - x).abs() < 1.0 && (d.y_mm + top - y).abs() < 1.0 && (d.w_mm - w).abs() < 1.0
+        })
     }
 
     /// The lines the page draws for the text box being typed in, when they spell the text the
@@ -537,11 +560,7 @@ impl Writer {
         if !self.box_text {
             return Some(self.doc.shapes.get(i)?.look.clone());
         }
-        let b = self.box_of((paper::BoxKind::Anchor, i))?;
-        self.yosomono
-            .iter()
-            .find(|d| d.page == b.page && (d.x_mm - b.x_mm).abs() < 1.0 && (d.y_mm - b.y_mm).abs() < 1.0 && (d.w_mm - b.w_mm).abs() < 1.0)
-            .map(|d| d.look.clone())
+        self.box_drawn().map(|d| d.look.clone())
     }
 
     /// The width of a letter as the paper draws it: the advance of the face of the page, and the

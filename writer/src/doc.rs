@@ -464,6 +464,7 @@ impl Writer {
             shape_sel: None,
             shape_text: None,
             box_text: false,
+            box_kind: paper::BoxKind::Anchor,
             shape_ed: Editor::new(""),
             shape_draw: None,
             shape_draw_rect: None,

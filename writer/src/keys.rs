@@ -141,16 +141,16 @@ impl Writer {
                     // A press on the text of a text box of the file picks the box and puts the caret
                     // at the letter pressed (Euro-Office); a press on its frame, near the edge, picks
                     // the box to move it
-                    if let Some((paper::BoxKind::Anchor, i)) = self.draw_sel {
+                    if let Some((kind, i)) = self.draw_sel {
                         let on_text = self.draw_drag.as_ref().is_some_and(|d| d.grab == crate::drawing_pick::DrawGrab::Move)
-                            && typing_in != Some(i)
-                            && self.box_of((paper::BoxKind::Anchor, i)).cloned().is_some_and(|b| {
+                            && !(typing_in == Some(i) && self.box_text && self.box_kind == kind)
+                            && self.box_of((kind, i)).cloned().is_some_and(|b| {
                                 let [bx, by, bw, bh] = self.drawing_rect(&b);
                                 let left = self.left_at(y_mm);
                                 let inset = 1.5f32;
                                 x_mm >= bx - left + inset && x_mm <= bx - left + bw - inset && y_mm >= by + inset && y_mm <= by + bh - inset
                             });
-                        if on_text && self.box_text_begin(i) {
+                        if on_text && self.box_text_begin(kind, i) {
                             let abs_x = x_mm + self.left_at(y_mm);
                             self.shape_text_point(abs_x, y_mm, false, false);
                             self.draw_drag = None;
@@ -158,8 +158,8 @@ impl Writer {
                         }
                     }
                     // A press inside the text box that is being typed in goes on typing
-                    if let (Some(i), true, Some((paper::BoxKind::Anchor, j))) = (typing_in, self.box_text, self.draw_sel) {
-                        if i == j {
+                    if let (Some(i), true, Some(now)) = (typing_in, self.box_text, self.draw_sel) {
+                        if (self.box_kind, i) == now {
                             self.shape_text = typing_in;
                             self.draw_drag = None;
                         }
@@ -1895,8 +1895,8 @@ impl Writer {
                     cx.notify();
                     return;
                 }
-            } else if let Some((paper::BoxKind::Anchor, i)) = self.draw_sel {
-                if self.box_text_begin(i) {
+            } else if let Some((kind, i)) = self.draw_sel {
+                if self.box_text_begin(kind, i) {
                     cx.notify();
                     return;
                 }

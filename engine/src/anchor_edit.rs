@@ -828,6 +828,22 @@ impl Paragraph {
         find("<wp:inline").or_else(|| find("<wp:anchor"))
     }
 
+    /// Makes the change `e` on the drawing of an inline image: on its anchor, which is saved, and
+    /// on the copy the layout draws
+    fn edit_slot(&mut self, s: (bool, usize), e: &DrawingEdit) {
+        let at = self.anchor_of_slot(s);
+        // The copy is taken before the anchor changes: `replace_anchor` changes it too when it is
+        // the whole anchor
+        let raw = self.slot(s).shape.clone();
+        if let Some(a) = at {
+            let new = edited_anchor(&self.anchors[a], e);
+            self.replace_anchor(a, new);
+        }
+        if let Some(raw) = raw {
+            self.slot_mut(s).shape = Some(edited_anchor(&raw, e));
+        }
+    }
+
     /// The pictures of the file that stand in the line and that no anchor draws: the pictures an
     /// odt anchors as a character (a docx keeps the drawing of each one in `anchors`). A docx
     /// written from the model has to make their drawings. Indexes into `images`
@@ -1002,6 +1018,11 @@ impl Document {
 
     /// The block of the body the `index`-th inline drawing stands on, when it is a paragraph
     pub fn inline_home(&self, index: usize) -> Option<usize> {
+        self.inline_block(index).filter(|&bi| matches!(self.blocks[bi], Block::Para(_)))
+    }
+
+    /// The block (paragraph or table) of the body that holds the `index`-th inline drawing
+    pub fn inline_block(&self, index: usize) -> Option<usize> {
         let mut n = 0;
         for (bi, b) in self.blocks.iter().enumerate() {
             let k = match b {
@@ -1009,7 +1030,7 @@ impl Document {
                 Block::Table(t) => t.all_paragraphs().into_iter().map(|p| p.inline_slots().len()).sum(),
             };
             if index < n + k {
-                return matches!(b, Block::Para(_)).then_some(bi);
+                return Some(bi);
             }
             n += k;
         }
@@ -1038,20 +1059,31 @@ impl Document {
     /// written from
     pub fn resize_inline(&mut self, index: usize, w_mm: f32, h_mm: f32) -> bool {
         self.with_inline(index, |p, s| {
-            let at = p.anchor_of_slot(s);
-            if let Some(a) = at {
-                p.anchors[a] = edited_anchor(&p.anchors[a], &DrawingEdit { w_mm: Some(w_mm), h_mm: Some(h_mm), ..Default::default() });
-            }
-            let old = p.slot(s).shape.clone();
+            p.edit_slot(s, &DrawingEdit { w_mm: Some(w_mm), h_mm: Some(h_mm), ..Default::default() });
             let im = p.slot_mut(s);
             im.w_mm = w_mm;
             im.h_mm = h_mm;
-            if let Some(raw) = old {
-                im.shape = Some(edited_anchor(&raw, &DrawingEdit { w_mm: Some(w_mm), h_mm: Some(h_mm), ..Default::default() }));
-                // The anchor was found by the shape's text; it was edited as a whole above
-            }
         })
         .is_some()
+    }
+
+    /// The drawing of the `index`-th inline drawing when it is a shape whose own XML is saved. The
+    /// display copy of a SmartArt is not: a change of it would be lost
+    pub fn inline_shape_xml(&self, index: usize) -> Option<String> {
+        self.inline_drawings().into_iter().nth(index)?.shape.filter(|x| !x.contains("name=\"jodiagram:"))
+    }
+
+    /// Change the text of the `index`-th inline drawing, or its look (`text` and `format` of
+    /// [`DrawingEdit`]). False when it is not a shape
+    pub fn edit_inline_text(&mut self, index: usize, e: &DrawingEdit) -> bool {
+        if self.inline_shape_xml(index).is_none() {
+            return false;
+        }
+        let done = self.with_inline(index, |p, s| p.edit_slot(s, e)).is_some();
+        if done {
+            self.sync_text_boxes();
+        }
+        done
     }
 
     /// The picture of the `index`-th inline drawing is another picture (its bytes); the size and the
