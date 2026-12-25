@@ -380,3 +380,38 @@ fn the_panel_and_the_ruler_show_the_indents_of_the_style(cx: &mut gpui::TestAppC
         assert_eq!(this.rp_indent_eff(&p), (0.0, 567.0, 0.0));
     });
 }
+
+/// A paragraph that names no style follows the default paragraph style of the file
+/// (`w:style w:default="1"`): the panel shows its spacing and line height, not `w:docDefaults`,
+/// and the settings show its keepNext and widowControl
+#[gpui::test]
+fn the_panel_shows_the_default_style_of_a_paragraph_that_names_none(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        with_text(this, "One paragraph");
+        this.doc.space_after_pt = Some(10.0);
+        this.doc.line_spacing = Some(1.15);
+        this.doc.styles.retain(|s| !(s.default && s.kind == "paragraph"));
+        this.doc.styles.push(typeset::StyleInfo {
+            id: "Normal".into(),
+            name: "Normal".into(),
+            kind: "paragraph".into(),
+            default: true,
+            para: typeset::StyleParaLook {
+                space_after_pt: Some(0.0),
+                line_pt: Some((18.0, true)),
+                keep_next: Some(true),
+                widow_control: Some(false),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        this.para(|p| p.style_id = None);
+        this.relayout();
+        let p = para0(this);
+        assert_eq!(p.style_id, None);
+        assert_eq!(this.rp_space_eff(&p), (0.0, 0.0));
+        assert_eq!(this.rp_line_eff(&p).0, Some((18.0, true)));
+        assert_eq!(this.rp_flow_eff(&p), (false, true, false, false));
+    });
+}

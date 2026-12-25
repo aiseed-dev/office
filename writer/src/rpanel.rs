@@ -287,7 +287,7 @@ impl Writer {
         if p.line_pt.is_some() || p.line_itta {
             return (p.line_pt, p.spacing());
         }
-        if let Some((_, pl)) = p.style_id.as_deref().and_then(|id| self.doc.style_chain(id)) {
+        if let Some((_, pl)) = self.doc.para_chain(p) {
             if pl.line_pt.is_some() || pl.line_spacing.is_some() {
                 return (pl.line_pt, pl.line_spacing.unwrap_or(1.0));
             }
@@ -298,7 +298,7 @@ impl Writer {
     /// **The spacing before and after that is in effect for the paragraph** (pt): its own, else
     /// its style's (with the styles it is based on), else the document's default after-spacing.
     pub(crate) fn rp_space_eff(&self, p: &typeset::Paragraph) -> (f32, f32) {
-        let chain = p.style_id.as_deref().and_then(|id| self.doc.style_chain(id)).map(|(_, pl)| pl);
+        let chain = self.doc.para_chain(p).map(|(_, pl)| pl);
         let before = if p.space_before_pt > 0.0 || p.before_itta {
             p.space_before_pt
         } else {
@@ -315,7 +315,7 @@ impl Writer {
     /// **The indents in effect** in twips: left, right and the first line (negative: hanging).
     /// What the paragraph does not state comes from its style.
     pub(crate) fn rp_indent_eff(&self, p: &typeset::Paragraph) -> (f32, f32, f32) {
-        let chain = p.style_id.as_deref().and_then(|id| self.doc.style_chain(id)).map(|(_, pl)| pl);
+        let chain = self.doc.para_chain(p).map(|(_, pl)| pl);
         let mut left = left_tw(p);
         let mut right = p.right_twips as f32;
         let mut first = first_line_tw(p);
@@ -331,6 +331,19 @@ impl Writer {
             }
         }
         (left, right, first)
+    }
+
+    /// Whether the spacing between paragraphs of one style is left out, and whether the paragraph
+    /// stays with the next, keeps its lines together, and leaves no single line at a page's end:
+    /// its own word, else its style's
+    pub(crate) fn rp_flow_eff(&self, p: &typeset::Paragraph) -> (bool, bool, bool, bool) {
+        let c = self.doc.para_chain(p).map(|(_, pl)| pl).unwrap_or_default();
+        (
+            p.contextual_spacing.or(c.contextual_spacing) == Some(true),
+            p.keep_next.or(c.keep_next) == Some(true),
+            p.keep_lines.or(c.keep_lines) == Some(true),
+            p.widow_control.or(c.widow_control) != Some(false),
+        )
     }
 
     pub(crate) fn rp_line_rule(p: &typeset::Paragraph) -> u8 {
@@ -620,7 +633,7 @@ impl Writer {
             return self.dlg_checked(id);
         }
         if id == "p-same" {
-            return self.rp_para().is_some_and(|p| p.contextual_spacing == Some(true));
+            return self.rp_para().is_some_and(|p| self.rp_flow_eff(&p).0);
         }
         let Some((t, _, _)) = self.rp_table() else { return false };
         match id {
@@ -654,7 +667,8 @@ impl Writer {
             return;
         }
         if id == "p-same" {
-            self.para(|p| p.contextual_spacing = Some(p.contextual_spacing != Some(true)));
+            let on = self.rp_para().is_some_and(|p| self.rp_flow_eff(&p).0);
+            self.para(|p| p.contextual_spacing = Some(!on));
             return;
         }
         let on = !self.rp_checked(id);

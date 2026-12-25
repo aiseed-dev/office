@@ -7057,6 +7057,18 @@ impl Document {
         atta.then_some((lk, pl))
     }
 
+    /// The definition of the style a paragraph follows: the one it names, else the default
+    /// paragraph style of the file (`w:style w:default="1"`, ECMA-376 17.7.4.17)
+    pub fn para_chain(&self, p: &Paragraph) -> Option<(StyleLook, StyleParaLook)> {
+        match p.style_id.as_deref() {
+            Some(id) => self.style_chain(id),
+            None => {
+                let s = self.styles.iter().chain(self.styles_new.iter()).find(|s| s.default && s.kind == "paragraph")?;
+                self.style_chain(&s.id)
+            }
+        }
+    }
+
     /// スタイルの見た目を、元になるスタイル(`w:basedOn`)をたどって引く。
     /// 輪になっている定義でも止まるよう、たどる回数を限ります。
     fn style_look<T>(&self, id: Option<&str>, toru: impl Fn(&StyleLook) -> Option<T>) -> Option<T> {

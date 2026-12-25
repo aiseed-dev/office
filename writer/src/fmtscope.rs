@@ -899,8 +899,7 @@ impl Writer {
         let style = |get: fn(&typeset::StyleLook) -> Option<bool>| -> bool {
             self.scope_paras()
                 .first()
-                .and_then(|p| p.style_id.as_deref())
-                .and_then(|id| self.doc.style_chain(id))
+                .and_then(|p| self.doc.para_chain(p))
                 .is_some_and(|(lk, _)| get(&lk) == Some(true))
         };
         if self.shape_text.is_some() && id.starts_with("align-") {

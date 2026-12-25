@@ -340,12 +340,13 @@ impl Writer {
                 d.n.insert("d-ls", mult);
             }
         }
-        d.n.insert("d-same", (p.contextual_spacing == Some(true)) as u8 as f32);
+        let (same, keep_next, keep_lines, widow) = self.rp_flow_eff(&p);
+        d.n.insert("d-same", same as u8 as f32);
         d.n.insert("d-dir", (p.flags.bidi == Some(true)) as u8 as f32);
         d.n.insert("d-pbb", p.page_break_before as u8 as f32);
-        d.n.insert("d-widow", (p.widow_control != Some(false)) as u8 as f32);
-        d.n.insert("d-keepnext", (p.keep_next == Some(true)) as u8 as f32);
-        d.n.insert("d-keeplines", (p.keep_lines == Some(true)) as u8 as f32);
+        d.n.insert("d-widow", widow as u8 as f32);
+        d.n.insert("d-keepnext", keep_next as u8 as f32);
+        d.n.insert("d-keeplines", keep_lines as u8 as f32);
         let b = p.border;
         d.n.insert("d-bt", b.top as u8 as f32);
         d.n.insert("d-bb", b.bottom as u8 as f32);
