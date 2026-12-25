@@ -7249,6 +7249,9 @@ pub struct Line {
     /// paginator has to know how much of the height above the line is it
     /// (`w:spacing w:before`, ECMA-376 17.3.1.33)
     pub before_mm: f32,
+    /// How far below [`Line::y_mm`] a line without letters needs room on its page: an empty
+    /// paragraph may be lower than a line of text. `None` goes by the letters
+    pub foot_mm: Option<f32>,
     /// **行の頭にある印のセルの数**(箇条書きの「・」や番号、脚注の番号。
     /// 2026-09-11)。印は本文の字ではなく、`off` は 0 のまま入っている。
     /// キャレットや選択の位置を出すときは、この数だけ飛ばして本文の字を見る。
@@ -7390,6 +7393,9 @@ pub struct Sheet {
     /// ここで新しいページを始める、という y(巻物の座標)。
     /// 紙に写す側([`paper`]相当)がこれを見て強制的に頁を割る
     pub breaks: Vec<f32>,
+    /// The pages (top and bottom, in the coordinate of `breaks`) whose text was cut into columns:
+    /// what stands in them fits, and the pagination cuts them nowhere else (`fold_columns_at`)
+    pub folded_pages: Vec<(f32, f32)>,
     /// 引く線(表の罫線)。画面も紙も、これをそのまま引く
     pub rules: Vec<Rule>,
     /// **塗る四角**(セルの背景・表の帯)。([x, y, 幅, 高さ] mm, RRGGBB)。

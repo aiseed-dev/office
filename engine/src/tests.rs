@@ -1488,7 +1488,7 @@ mod vertical_tests {
         Line {
             cells: Vec::new().into(), y_mm: y, from_body: true, x0_mm: 0.0, para0: 0,
             keep_next: false, keep_lines: false, widow: true, byte0: 0, cell: None,
-            dip_mm: 0.0, before_mm: 0.0, head: 0,
+            dip_mm: 0.0, foot_mm: None, before_mm: 0.0, head: 0,
         }
     }
 
@@ -3298,7 +3298,7 @@ mod column_tests {
             line_height_mm: 6.4,
             y0_mm: 24.0
         });
-        fold_columns(&mut s, &pg, 24.0);
+        crate::fold_columns(&mut s, &pg, 24.0);
         s
     }
 
@@ -3311,8 +3311,68 @@ mod column_tests {
         }
         let pg = PageSetup { columns: cols, ..Default::default() };
         let mut s = layout(&d, &m, &Frame { measure_mm: pg.column_measure_mm(), line_height_mm: 6.4, y0_mm: 24.0 });
-        fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
+        crate::fold_columns_at(&mut s, &pg, 24.0, &crate::column_break_paras(&d));
         s
+    }
+
+    /// A document of `n` one-line paragraphs in two columns; `change` alters the blocks
+    fn two_columns(n: usize, change: impl Fn(&mut Vec<Block>)) -> (Sheet, PageSetup) {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let mut d = Document::plain(&(0..n).map(|i| format!("p{i}")).collect::<Vec<_>>().join("\n"));
+        change(&mut d.blocks);
+        let pg = PageSetup { columns: 2, ..Default::default() };
+        d.page = Some(pg);
+        let mut s = layout(&d, &m, &Frame { measure_mm: pg.column_measure_mm(), line_height_mm: 6.4, y0_mm: 24.0 });
+        crate::fold_columns_at(&mut s, &pg, 24.0, &crate::column_break_paras(&d));
+        (s, pg)
+    }
+
+    fn place_of(s: &Sheet, t: &str) -> (bool, f32) {
+        let l = s.lines.iter().find(|l| l.text().trim_end() == t).unwrap_or_else(|| panic!("no line {t}: {:?}", s.lines.iter().map(|l| l.text()).collect::<Vec<_>>()));
+        (l.cells[0].x_mm > 60.0, l.y_mm)
+    }
+
+    /// The rules of the foot of a page hold at the foot of a column: a heading goes to the next
+    /// column with the paragraph it stays with (`w:keepNext`), and a paragraph leaves no single
+    /// line behind (`w:widowControl`, ECMA-376 17.3.1.15 and 17.3.1.44)
+    #[test]
+    fn a_heading_does_not_stay_alone_at_the_foot_of_a_column() {
+        let (plain, _) = two_columns(70, |_| ());
+        let last = plain.lines.iter().rposition(|l| l.cells[0].x_mm < 60.0 && l.y_mm < 290.0).unwrap();
+        let (s, _) = two_columns(70, |b| {
+            if let Block::Para(p) = &mut b[last] {
+                p.keep_next = Some(true);
+            }
+        });
+        assert!(!place_of(&s, &format!("p{}", last - 1)).0);
+        assert_eq!(place_of(&s, &format!("p{last}")), (true, 24.0), "the heading starts the next column");
+        // Two lines, the first of which would end the column
+        let two = |b: &mut Vec<Block>, widow: bool| {
+            if let Block::Para(p) = &mut b[last] {
+                p.runs[0].text = "one\ntwo".into();
+                p.widow_control = Some(widow);
+            }
+        };
+        assert!(place_of(&two_columns(70, |b| two(b, true)).0, "one").0, "both lines go");
+        assert!(!place_of(&two_columns(70, |b| two(b, false)).0, "one").0, "the first line stays");
+    }
+
+    /// A table row goes to the next column whole, and its rules with it
+    #[test]
+    fn a_table_row_is_not_divided_between_columns() {
+        for before in 24..34 {
+            let (s, pg) = two_columns(before, |b| {
+                let cell = |t: &str| Cellbox { paragraphs: vec![Paragraph { runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }], ..Default::default() }], ..Default::default() };
+                b.push(Block::Table(Table { rows: (0..6).map(|_| vec![cell("a"), cell("b\nc\nd")]).collect(), ..Default::default() }));
+            });
+            for r in 0..6 {
+                let ys: Vec<(bool, f32)> = s.lines.iter().filter(|l| matches!(l.cell, Some((_, row, _)) if row == r)).map(|l| (l.x0_mm > 60.0, l.y_mm)).collect();
+                assert!(ys.iter().all(|y| y.0 == ys[0].0), "row {r} after {before} paragraphs: {ys:?}");
+            }
+            assert!(s.lines.iter().all(|l| l.y_mm < pg.h_mm), "all on one page");
+            assert!(s.rules.iter().all(|r| r.at[1].max(r.at[3]) <= pg.h_mm - pg.bottom_mm + 0.5), "{before}: a rule below the column");
+        }
     }
 
     #[test]
@@ -3370,7 +3430,7 @@ mod column_tests {
         let pg = PageSetup { columns: 2, col_spec: spec, ..Default::default() };
         d.page = Some(pg);
         let mut s = layout(&d, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
-        fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
+        crate::fold_columns_at(&mut s, &pg, 24.0, &crate::column_break_paras(&d));
         let right: Vec<&Line> = s.lines.iter().filter(|l| l.cells[0].x_mm >= 59.0).collect();
         assert!(!right.is_empty(), "no line in the second column");
         assert!(right.iter().all(|l| (l.cells[0].x_mm - 60.0).abs() < 0.01), "the second column starts at 50 + 10 mm");
@@ -3385,7 +3445,7 @@ mod column_tests {
         }
         long.page = Some(pg);
         let mut s2 = layout(&long, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
-        fold_columns_at(&mut s2, &pg, 24.0, &column_break_paras(&long));
+        crate::fold_columns_at(&mut s2, &pg, 24.0, &crate::column_break_paras(&long));
         // The space at a line's end may stand past the margin; how far depends on the font
         let wide = |l: &Line| l.cells.iter().rfind(|c| c.ch != ' ').map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
         let left_max = s2.lines.iter().filter(|l| l.cells[0].x_mm < 59.0).map(wide).fold(0.0f32, f32::max);
@@ -3418,7 +3478,7 @@ mod column_tests {
         d.page = Some(one);
         let frame = Frame { measure_mm: one.measure_mm(), line_height_mm: 6.0, y0_mm: 24.0 };
         let mut s = layout(&d, &m, &frame);
-        fold_columns_at(&mut s, &one, 24.0, &column_break_paras(&d));
+        crate::fold_columns_at(&mut s, &one, 24.0, &crate::column_break_paras(&d));
         let at = |t: &str| s.lines.iter().find(|l| l.text() == t).map(|l| (l.cells[0].x_mm, l.y_mm)).unwrap();
         let col2 = one.column_x(1).max(two.column_x(1));
         assert!(col2 > 50.0);
@@ -3454,7 +3514,7 @@ mod column_tests {
         d.page = Some(one);
         let frame = Frame { measure_mm: one.measure_mm(), line_height_mm: 6.0, y0_mm: 24.0 };
         let mut s = layout(&d, &m, &frame);
-        fold_columns_at(&mut s, &one, 24.0, &column_break_paras(&d));
+        crate::fold_columns_at(&mut s, &one, 24.0, &crate::column_break_paras(&d));
         let y = |t: &str| s.lines.iter().find(|l| l.text() == t).map(|l| l.y_mm).unwrap();
         let sep: Vec<&Rule> = s.rules.iter().filter(|r| r.at[0] == r.at[2]).collect();
         assert_eq!(sep.len(), 1, "{:?}", s.rules);
@@ -3483,7 +3543,7 @@ mod column_tests {
         d.blocks.push(Block::Para(p));
         d.page = Some(pg);
         let mut s = layout(&d, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
-        fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
+        crate::fold_columns_at(&mut s, &pg, 24.0, &crate::column_break_paras(&d));
         // The space at a line's end may stand past the margin; how far depends on the font
         let wide = |l: &Line| l.cells.iter().rfind(|c| c.ch != ' ').map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
         let x0 = |l: &Line| l.cells[0].x_mm;
@@ -3523,7 +3583,7 @@ mod column_tests {
         d.blocks.push(Block::Para(p));
         d.page = Some(two);
         let mut s = layout(&d, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
-        fold_columns_at(&mut s, &two, 24.0, &column_break_paras(&d));
+        crate::fold_columns_at(&mut s, &two, 24.0, &crate::column_break_paras(&d));
         // The space at a line's end may stand past the margin; how far depends on the font
         let wide = |l: &Line| l.cells.iter().rfind(|c| c.ch != ' ').map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
         let body: Vec<&Line> = s.lines.iter().filter(|l| !l.cells.is_empty() && l.text() != "Title").collect();
@@ -3559,7 +3619,7 @@ mod column_tests {
             for b in breaks {
                 s.breaks.push(s.lines[*b].y_mm);
             }
-            fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
+            crate::fold_columns_at(&mut s, &pg, 24.0, &crate::column_break_paras(&d));
             number_lines(&mut s, &d, &m, &pg, &[]);
             s
         };
@@ -4539,7 +4599,7 @@ mod fold_print_tests {
     fn line(y: f32) -> Line {
         Line { cells: vec![Cell { kern_mm: 0.0, ch: 'あ', x_mm: 0.0, w_mm: 4.0, size_pt: 10.5,
                                   off: 0, fmt: Default::default(), font: None }].into(),
-               y_mm: y, from_body: true, x0_mm: 0.0, para0: 0, keep_next: false, keep_lines: false, widow: false, byte0: 0, cell: None, dip_mm: 0.0, before_mm: 0.0, head: 0 }
+               y_mm: y, from_body: true, x0_mm: 0.0, para0: 0, keep_next: false, keep_lines: false, widow: false, byte0: 0, cell: None, dip_mm: 0.0, foot_mm: None, before_mm: 0.0, head: 0 }
     }
 
     #[test]
@@ -6327,10 +6387,10 @@ mod fold_fill_tests {
             s.lines.push(Line {
                 cells: vec![Cell { kern_mm: 0.0, ch: 'a', x_mm: 0.0, w_mm: 2.0, size_pt: 10.5, off: 0, fmt: Default::default(), font: None }].into(),
                 y_mm: y, from_body: true, x0_mm: 0.0, para0: 0, keep_next: false, keep_lines: false, widow: false, byte0: 0,
-                cell: None, dip_mm: 0.0, before_mm: 0.0, head: 0,
+                cell: None, dip_mm: 0.0, foot_mm: None, before_mm: 0.0, head: 0,
             });
         }
-        fold_columns(&mut s, &pg, 24.0);
+        crate::fold_columns(&mut s, &pg, 24.0);
         assert!(s.cell_boxes[0].x_mm > 20.0, "セルが 2 段目へ移っていない(試験の前提が崩れた): {:?}", s.cell_boxes[0]);
         follows(&s);
     }

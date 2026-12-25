@@ -623,6 +623,12 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             .unwrap_or(std::cmp::Ordering::Equal)
             .then(a.cmp(&b))
     });
+    let line_in_columns = |y: f32| -> bool {
+        match sheet.num_sects.iter().rfind(|s| s.at <= y + 0.01) {
+            Some(s) => s.page.cols() > 1,
+            None => !sheet.folded_pages.is_empty(),
+        }
+    };
     let mut header_h = vec![0.0f32];
     // The first page of a section under `w:titlePg` has its own header and
     // footer heights: Word's memo template has none there, and its body runs
@@ -701,8 +707,12 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         // brochure stayed on page 1 while the rest of the row moved, and the
         // `w:keepNext` paragraph before the table stayed with them, taking
         // the page 2 background it anchors to page 1 (2026-10-16)
-        if line.cells.is_empty() && !kaipeji_koko && gazou_hako.is_none() && line.cell.is_none() {
-            // 空行は頁を進めない(描かれないので)。いまの頁に属するとみなす
+        //
+        // An empty paragraph of the body takes a line on its page like any other: many documents
+        // send a text to the next page with empty paragraphs, and those that do not fit stand at
+        // the top of the next page (Word, LibreOffice). Only an empty line that is no paragraph
+        // of the body (in a frame, say) stays where it is
+        if line.cells.is_empty() && !kaipeji_koko && gazou_hako.is_none() && line.cell.is_none() && line.para0 == usize::MAX {
             pages[li] = offsets.len();
             continue;
         }
@@ -715,9 +725,10 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         // 前の紙の字に重なって出ていました。Word は続けて2枚送ります
         // その行までに溜まった改ページの数。**数のぶんだけ紙を送ります**
         let mut kaisu = 0usize;
+        let mut last_break = None;
         while let Some(&b) = breaks.peek() {
             if line.y_mm >= b - 0.01 {
-                breaks.next();
+                last_break = breaks.next();
                 kaisu += 1;
             } else {
                 break;
@@ -746,7 +757,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         // **足は字の大きさなり**(2026-09-09)。前は 2.4mm の決め打ちで、12pt の行
         // (足 3.4pt = 1.2mm)を Word より 1 行早く次の頁へ送っていた(裁判所の
         // 訴状)。字の無い行(表の空のセルなど)は今までどおり
-        let asi = foot_mm(sheet, line);
+        let asi = typeset::foot_mm(sheet, line);
         // **下の余白は下の余白で見ます**(2026-08-30)。前は左の余白を
         // 上下にも使っていました
         let soko = cur.height_mm - cur.bottom_mm - reserve - hh - asi;
@@ -806,7 +817,9 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             Some((_, b)) => b - offsets.last().unwrap() - asi,
             None => y_roll,
         };
-        if forced || tall_top.is_some() || mite > soko {
+        // The pages of columns were cut by the fold (`typeset::fold_columns_at`)
+        let folded = sheet.folded_pages.iter().any(|(a, b)| line.y_mm >= a - 0.01 && line.y_mm < b - 0.01);
+        if forced || (!folded && (tall_top.is_some() || mite > soko)) {
             // 次のページへ。行の紙面上の高さは(余白ぶんを除いて)そのまま続ける
             let si = sect_no(line.y_mm);
             let first_here = si != sect_now;
@@ -815,7 +828,8 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             // **見出しを繰り返す表の途中なら、その高さぶん頭を下げます。**
             // 数えないと、繰り返した見出しが次の行と重なります
             let repeat = match line.cell {
-                Some((t, ri, _)) if ri > 0 && sheet.header_tables.contains(&t) => head_h(t),
+                // (not above a page of columns: the heading would push all of them down)
+                Some((t, ri, _)) if ri > 0 && sheet.header_tables.contains(&t) && !(folded && line_in_columns(line.y_mm)) => head_h(t),
                 _ => 0.0,
             };
             // **次の頁の頭は上の余白**です(同上)。左の余白を使っていたので、
@@ -936,7 +950,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                         // bottom of the picture, which stands on the baseline.)
                         let over = |j: usize| {
                             let l = &sheet.lines[j];
-                            l.y_mm + foot_mm(sheet, l) > cur.height_mm - cur.bottom_mm - reserve - hh + offsets.last().unwrap()
+                            l.y_mm + typeset::foot_mm(sheet, l) > cur.height_mm - cur.bottom_mm - reserve - hh + offsets.last().unwrap()
                         };
                         // The first line of each cell that has none on this page: the one of its first
                         // paragraph (a picture alone in its line is a line like the others, and it
@@ -956,7 +970,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                                 });
                             // A line with no text is known only when it is a picture on its
                             // baseline; any other empty line says nothing about the cell
-                            if let Some(j) = first.filter(|&j| !sheet.lines[j].cells.is_empty() || picture_alone(sheet, &sheet.lines[j])) {
+                            if let Some(j) = first.filter(|&j| !sheet.lines[j].cells.is_empty() || typeset::picture_alone(sheet, &sheet.lines[j])) {
                                 firsts.push((c, j));
                             }
                         }
@@ -987,6 +1001,12 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                     atama = sheet.lines[j].y_mm;
                     mae = sheet.lines[j].before_mm;
                 }
+            }
+            // A page that the fold into columns made starts where the fold put its top, whichever
+            // column holds the highest line
+            if let (true, true, Some(b)) = (folded, forced, last_break) {
+                atama = b;
+                mae = 0.0;
             }
             // **改ページが続いた分は、白い紙を挟みます。** まとめて1回に
             // すると2枚ぶんが1枚に潰れます
@@ -1136,71 +1156,6 @@ pub fn split_edges(sheet: &Sheet, pn: &Pagination) -> Vec<(usize, typeset::Rule)
     out
 }
 
-/// An ODF line that holds a picture and no text, with the picture's bottom on the line's y (the
-/// picture stands on the baseline). Where a picture is placed another way (its top on the baseline,
-/// say) the layout does not give the line's bottom, and this is false
-fn picture_alone(sheet: &Sheet, line: &typeset::Line) -> bool {
-    sheet.odf_source
-        && line.cells.is_empty()
-        && sheet
-            .images
-            .iter()
-            .map(|(_, r, _)| r[1] + r[3])
-            .chain(sheet.inline_shapes.iter().map(|(_, r)| r[1] + r[3]))
-            .any(|b| (b - line.y_mm).abs() < 0.05)
-}
-
-/// How far below `y_mm` a line needs room on the page (mm). A docx line keeps 0.28 em of its
-/// largest size, a line with no glyph the size of a line box. An odt line is measured by the
-/// face (see the body)
-fn foot_mm(sheet: &Sheet, line: &typeset::Line) -> f32 {
-    let ji = line.cells.max_size_pt();
-    let pad_of = |line: &typeset::Line| {
-        line.cell
-            .and_then(|(t, r, c)| sheet.cell_boxes.iter().find(|b| b.table == t && b.row == r && b.col == c))
-            .map_or(0.0, |b| b.pad_below_mm)
-    };
-    // A line of a picture alone ends at the picture's bottom, which stands on the baseline (its
-    // y): LibreOffice 25.2.3.2 gives such a line the height of the picture and no descent, so the
-    // picture fits where its bottom plus the cell's padding is inside the page
-    if picture_alone(sheet, line) {
-        return pad_of(line);
-    }
-    if !sheet.odf_source || ji <= 0.0 {
-        return if ji > 0.0 { ji * 0.28 * 25.4 / 72.0 } else { empty_foot_mm(sheet.odf_source && line.cell.is_some()) };
-    }
-    // An ODF line is judged by the bottom of its box, as LibreOffice does
-    // (sw/source/core/text/widorp.cxx, SwTextFrameBreak::IsInside: the line's top plus its
-    // height must lie inside the space left). The box ends the face's descent below the baseline
-    // (sw/source/core/text/itrform2.cxx: the line height is the largest ascent plus the largest
-    // descent of its portions), and a line in a table cell also leaves the cell's padding below
-    // free, because the print area of a cell excludes it (sw/source/core/layout/tabfrm.cxx,
-    // SwTabFrame::Split cuts the row at the deadline and the cells' lowers end above it)
-    let below = line
-        .cells
-        .iter()
-        .map(|c| {
-            let face = c.font.as_deref().or(sheet.base_font.as_deref());
-            let em = typeset::font::ashi_em(face).unwrap_or(0.28);
-            em * c.size_pt * 25.4 / 72.0
-        })
-        .fold(0.0f32, f32::max);
-    let pad = pad_of(line);
-    line.dip_mm + below + pad
-}
-
-/// How far below its baseline an empty line of a table cell needs room. An empty line of a
-/// table cell of an odt needs only what a 12pt line does below its baseline (LibreOffice 25.2
-/// keeps a row on a page when its text fits, whatever the empty paragraphs of the other cells,
-/// whose baseline stands lower: `tdf103025`)
-fn empty_foot_mm(odf_cell: bool) -> f32 {
-    if odf_cell {
-        12.0 * 0.28 * 25.4 / 72.0
-    } else {
-        typeset::LINE_MM - typeset::BASE_UP_MM
-    }
-}
-
 /// 見出しの行1行ぶんの見当(mm)。**行の高さは紙面が持っていない**ので、
 /// 繰り返す高さを測るときの下駄にします
 const LINE_GUESS_MM: f32 = 7.0;
@@ -1283,8 +1238,8 @@ mod tests {
     /// An empty line of an odt table cell needs less room below its baseline than a docx line box
     #[test]
     fn an_empty_line_of_an_odt_cell_needs_the_foot_of_a_line_of_text() {
-        assert!((super::empty_foot_mm(true) - 1.19).abs() < 0.01);
-        assert!(super::empty_foot_mm(false) > 2.0);
+        assert!((typeset::empty_foot_mm(true) - 1.19).abs() < 0.01);
+        assert!(typeset::empty_foot_mm(false) > 2.0);
     }
 
     /// A table in a document with `n_before` plain lines in front of it, laid out and paginated;
@@ -2638,6 +2593,63 @@ mod tests {
         let mut buf = Vec::new();
         to_pdf(&s, &data, Paper::default(), &mut buf).unwrap();
         assert_eq!(&buf[..5], b"%PDF-");
+    }
+
+    /// A section of one column that goes on below columns is cut at the foot of its pages, and
+    /// the pages of the columns are taken as the fold made them
+    #[test]
+    fn one_column_goes_on_below_two_and_is_cut_at_the_foot_of_the_page() {
+        let one = typeset::PageSetup::default();
+        let two = typeset::PageSetup { columns: 2, ..one };
+        let mut d = typeset::Document::plain(&(0..260).map(|i| format!("p{i}")).collect::<Vec<_>>().join("\n"));
+        let ends = |page| Some(typeset::SectionBreak { raw: String::new(), page, continuous: true, hf: Default::default() });
+        for (i, page) in [(50, one), (170, two)] {
+            if let typeset::Block::Para(p) = &mut d.blocks[i] {
+                p.sect = ends(page);
+            }
+        }
+        d.page = Some(one);
+        let (s, page, _) = doc_to_sheet(&d, None).unwrap();
+        let pn = paginate_full(&s, Paper::from_page(&page));
+        let mut last = (0usize, 0.0f32, 0.0f32);
+        for (l, &p) in s.lines.iter().zip(&pn.pages).filter(|(l, _)| !l.cells.is_empty()) {
+            let (x, y) = (l.cells[0].x_mm, l.y_mm - pn.offsets[p - 1]);
+            assert!(y > page.top_mm && y < page.h_mm - page.bottom_mm, "{} at {y} on page {p}", l.text());
+            assert!((p, x > 60.0) > (last.0, last.1 > 60.0) || (p == last.0 && y > last.2) || (p == last.0 && x < last.1), "{} is out of order", l.text());
+            last = (p, x, y);
+        }
+        // Every page but the last is filled: its text reaches the foot
+        for p in 1..*pn.pages.iter().max().unwrap() {
+            let low = s.lines.iter().zip(&pn.pages).filter(|(_, &q)| q == p).map(|(l, _)| l.y_mm - pn.offsets[p - 1]).fold(0.0f32, f32::max);
+            assert!(low > page.h_mm - page.bottom_mm - 12.0, "page {p} ends at {low}");
+        }
+    }
+
+    /// Empty paragraphs take their lines at the top of the next page too. The empty paragraph that
+    /// only ends a section makes no page
+    #[test]
+    fn empty_paragraphs_go_on_to_the_next_page() {
+        let page = typeset::PageSetup::default();
+        let place = |empty: usize| {
+            let mut d = typeset::Document::plain(&format!("top{}end", "\n".repeat(empty + 1)));
+            d.page = Some(page);
+            let (s, page, _) = doc_to_sheet(&d, None).unwrap();
+            let pn = paginate_full(&s, Paper::from_page(&page));
+            let i = s.lines.iter().position(|l| l.text() == "end").unwrap();
+            (pn.pages[i], s.lines[i].y_mm - pn.offsets[pn.pages[i] - 1])
+        };
+        let first = (1..80).find(|&n| place(n).0 == 2).unwrap();
+        let step = place(1).1 - place(0).1;
+        assert!((place(first + 5).1 - place(first).1 - 5.0 * step).abs() < 0.05, "{:?} {:?}", place(first), place(first + 5));
+        assert_eq!(place(first + 5).0, 2);
+        // a page full of text, and the paragraph that ends the section
+        let mut d = typeset::Document::plain(&format!("{}\nnext", "a\n".repeat(first)));
+        if let typeset::Block::Para(p) = &mut d.blocks[first] {
+            p.sect = Some(typeset::SectionBreak { raw: String::new(), page, continuous: false, hf: Default::default() });
+        }
+        d.page = Some(page);
+        let (s, page, _) = doc_to_sheet(&d, None).unwrap();
+        assert_eq!(paginate_full(&s, Paper::from_page(&page)).offsets.len(), 2);
     }
 
     /// **A continuous section that restarts the numbering** (`w:pgNumType
@@ -6499,7 +6511,7 @@ fn text_box_laid(
     let used = laid
         .lines
         .iter()
-        .map(|l| l.y_mm + foot_mm(&laid, l))
+        .map(|l| l.y_mm + typeset::foot_mm(&laid, l))
         .fold(0.0f32, f32::max)
         + typeset::BASE_UP_MM;
     let room = (sh.h_mm - it - ib).max(0.0);

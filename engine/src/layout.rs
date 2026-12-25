@@ -2,6 +2,7 @@
 //!
 //! 行頭・行末の禁則、欧文の語中で改行しない、段組み、頁割り。
 
+use crate::columns::{foot_mm, mark_lines};
 use ttf_parser::Face;
 
 use super::doc::*;
@@ -1025,6 +1026,24 @@ pub(crate) struct CellCounts {
 fn list_def<'a>(doc: &'a Document, para: &Paragraph) -> Option<(u32, &'a crate::ListDef)> {
     let id = para.list_id?;
     doc.list_defs.get(&id).map(|d| (id, d))
+}
+
+/// Whether the empty paragraph `bi` needs no room at the foot of its page. The paragraph that only
+/// ends a section, and so its page, stands at the foot of a full page (Word 16.0: the templates
+/// whose table fills the page before a section break). Nor does an empty paragraph between a table
+/// and the end of its section, or the one that has to follow a table at the end of a docx, make a
+/// page: a table a hair higher than Word's would be followed by a blank one
+fn closes_page(doc: &Document, bi: usize) -> bool {
+    let ends = |i: usize| matches!(&doc.blocks[i], Block::Para(p) if p.sect.as_ref().is_some_and(|s| !s.continuous));
+    let empty = |i: usize| matches!(&doc.blocks[i], Block::Para(p) if !paragraph_prints(p) && p.anchors.is_empty());
+    let after_table = |i: usize| i > 0 && matches!(doc.blocks[i - 1], Block::Table(_));
+    if ends(bi) {
+        return true;
+    }
+    if doc.odf_source || !after_table(bi) {
+        return false;
+    }
+    bi + 1 == doc.blocks.len() || (empty(bi) && empty(bi + 1) && ends(bi + 1))
 }
 
 /// The mark of an item of a list of a docx. A bullet starts the numbers of the deeper levels again,
@@ -2175,6 +2194,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     let mut uc_done = 0usize;
     let mut uc_key = (0usize, 0usize);
     let mut uc_breaks: Vec<usize> = Vec::new();
+    // The lines (by number) that start a column earlier than its height asks, to leave no single
+    // line of their paragraph behind (`w:widowControl`)
+    let mut uc_cuts: Vec<usize> = Vec::new();
     // The space after the paragraph above (mm), kept so that the next
     // paragraph's space before overlaps it instead of adding to it
     // ([`space_between_mm`])
@@ -2343,21 +2365,29 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // that begins below the text of another one has less of it (`fold_sections`)
                 let top_base = sheet.breaks.last().copied().unwrap_or(frame.y0_mm);
                 let first_cap = |y: f32| span - (y - top_base).rem_euclid(span);
+                let foot = |l: &Line| if l.cells.is_empty() { 0.0 } else { foot_mm(&sheet, l) };
                 for i in uc_done..sheet.lines.len() {
                     let l = &sheet.lines[i];
-                    let forced = l.from_body && uc_breaks.contains(&l.para0) && (i == 0 || sheet.lines[i - 1].para0 != l.para0);
+                    let forced = l.from_body && uc_breaks.contains(&l.para0) && (i == 0 || sheet.lines[i - 1].para0 != l.para0) || uc_cuts.contains(&i);
                     uc_state = Some(match uc_state {
                         None => (0, l.y_mm, first_cap(l.y_mm)),
-                        Some((c, y0, cap)) if (forced && l.y_mm > y0 + 0.01) || l.y_mm - y0 > cap => if c + 1 >= n { (0, l.y_mm, span) } else { (c + 1, l.y_mm, cap) },
+                        Some((c, y0, cap)) if (forced && l.y_mm > y0 + 0.01) || l.y_mm - y0 > cap - foot(l) => if c + 1 >= n { (0, l.y_mm, span) } else { (c + 1, l.y_mm, cap) },
                         st => st.unwrap(),
                     });
                 }
                 uc_done = sheet.lines.len();
                 // the column the paragraph's first line is in
                 let forced = uc_breaks.last() == Some(&para_byte0);
+                let my_foot = match block {
+                    Block::Para(p) if p.runs.iter().any(|r| !r.text.is_empty()) => {
+                        let base = doc.style_pt(p.style_id.as_deref()).unwrap_or(base);
+                        0.28 * PT_TO_MM * p.runs.iter().map(|r| r.size_pt.unwrap_or(base)).fold(0.0, f32::max)
+                    }
+                    _ => 0.0,
+                };
                 let (k, y0, cap) = match uc_state {
                     None => (0, y, first_cap(y)),
-                    Some((c, y0, cap)) if (forced && y > y0 + 0.01) || y - y0 > cap => if c + 1 >= n { (0, y, span) } else { (c + 1, y, cap) },
+                    Some((c, y0, cap)) if (forced && y > y0 + 0.01) || y - y0 > cap - my_foot => if c + 1 >= n { (0, y, span) } else { (c + 1, y, cap) },
                     Some(st) => st,
                 };
                 uneven_cols = Some((pg, k, y0, cap, span));
@@ -2401,7 +2431,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     sheet.lines.push(Line {
                         cells: Vec::new().into(), y_mm: y, from_body: true, x0_mm: 0.0,
                         para0: para_byte0, keep_next: para.keep_next == Some(true), keep_lines: para.keep_lines == Some(true), widow: para.widow_control != Some(false),
-                        byte0: para_byte0, cell: None, dip_mm: 0.0, before_mm: 0.0, head: 0 });
+                        byte0: para_byte0, cell: None, dip_mm: 0.0, foot_mm: None, before_mm: 0.0, head: 0 });
                     para_byte0 += para.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
                     continue;
                 }
@@ -2672,6 +2702,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // (LibreOffice 25.2 does the same: checked with a paragraph of one and of two
                 // lines under a drop cap of three and of four lines)
                 let mut cap_override: Option<u8> = None;
+                let mut col_retried = false;
                 let measure_full = measure;
                 let mut plan: Option<crate::wrap::WrapPlan>;
                 let mut anchor_shift = 0.0f32;
@@ -2753,7 +2784,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             cell: None,
                             // On the baseline of the text beside it
                             dip_mm: if odf.is_some() { dip_of(para, frame, base, pfont.as_deref(), size0, pitch) } else { 0.0 },
-                            before_mm: 0.0,
+                            foot_mm: None, before_mm: 0.0,
                             head: 0,
                         });
                         let mut rest = para.clone();
@@ -2878,7 +2909,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             let per_line = ((narrow - indent_mm - migi_mm) / em_mm.max(0.1)).max(1.0);
                             let (chars, ends) = para.runs.iter().fold((0usize, 0usize), |(c, e), r| (c + r.text.chars().count(), e + r.text.matches('\n').count()));
                             let lines = chars as f32 * 2.0 / per_line + ends as f32 + 1.0;
-                            column_floats(&pg, k, y0, cap, span, y, lh_plan, migi_mm, lh_of(para, frame, base, pfont.as_deref(), 0.0), lines)
+                            // (the last line of a column needs its foot inside it, `foot_mm`)
+                            let foot = 0.28 * em_mm;
+                            column_floats(&pg, k, y0, cap - foot, span - foot, y, lh_plan, migi_mm, lh_of(para, frame, base, pfont.as_deref(), 0.0), lines)
                         }
                         _ => Vec::new(),
                     };
@@ -2891,6 +2924,36 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                           doc.wrap_trail_spaces, &doc.kinsoku_rules,
                                           (cap_lines > 0).then_some((cap_lines, cap_shift)), plan_own.as_mut());
                     plan = plan_own;
+                    // A paragraph that would leave a single line at the end of a column, or take a
+                    // single one to the next, is cut a line earlier or moves whole
+                    // (`w:widowControl`, 17.3.1.44; see `fold_columns_at`), and its lines are
+                    // set again at the width of the column they come to
+                    if let (Some((pg, k, y0, cap, span)), false, true) = (uneven_cols, col_retried, cap_lines == 0 && !doc.vertical) {
+                        col_retried = true;
+                        let em_mm = para.runs.iter().filter_map(|r| r.size_pt).fold(base, f32::max) * PT_TO_MM;
+                        let (n, room) = (gyou.len(), cap - 0.28 * em_mm);
+                        let here = (0..n).take_while(|&i| y + i as f32 * lh_plan - y0 <= room).count();
+                        let stay = match n - here {
+                            0 => here,
+                            _ if para.keep_lines.unwrap_or(false) => 0,
+                            _ if para.widow_control.unwrap_or(true) && here == 1 => 0,
+                            1 if para.widow_control.unwrap_or(true) => if here <= 2 { 0 } else { here - 1 },
+                            _ => here,
+                        };
+                        if stay < here && y > y0 + 0.01 {
+                            uc_cuts.push(sheet.lines.len() + stay);
+                            uneven_cols = Some(if stay > 0 {
+                                (pg, k, y0, y + (stay as f32 - 0.5) * lh_plan - y0 + 0.28 * em_mm, span)
+                            } else if k + 1 >= pg.cols() {
+                                (pg, 0, y, span, span)
+                            } else {
+                                (pg, k + 1, y, cap, span)
+                            });
+                            sheet.lines.truncate(cap_at);
+                            note_no = notes_before;
+                            continue;
+                        }
+                    }
                     if para.dropcap_odf.is_some() && cap_lines > gyou.len() {
                         sheet.lines.truncate(cap_at);
                         note_no = notes_before;
@@ -3093,6 +3156,10 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         // (a drawing above the line, in an `exact` line, stays where it is)
                         let t_pic = pic_alone.map_or(0.0, |(_, t)| t);
                         let y_line = y + t_pic.max(0.0);
+                        let empty_foot = (e_h <= 0.0).then(|| {
+                            let ends = closes_page(doc, bi);
+                            if ends { f32::MIN / 4.0 } else { (hikui - BASE_UP_MM).min(0.28 * base * PT_TO_MM) }
+                        });
                         sheet.lines.push(Line {
                             cells: Vec::new().into(), y_mm: y_line, from_body: true,
                             para0: para_byte0,
@@ -3102,7 +3169,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                 Align::Right => aki0,
                                 _ => 0.0,
                             },
-                            byte0: para_byte0 + cap_len, cell: None, dip_mm: 0.0, before_mm: 0.0, head: 0 });
+                            byte0: para_byte0 + cap_len, cell: None, dip_mm: 0.0, foot_mm: empty_foot, before_mm: 0.0, head: 0 });
                         // 字が無くても絵は置きます(絵だけの段落)
                         if line_no == 0 && e_h > 0.0 {
                             let hiroi: f32 = atama_no_gazou_mm(para_eff);
@@ -3297,7 +3364,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                 byte0: para_byte0 + cells[i].off,
                                 cell: None,
                                 dip_mm: 0.0,
-                                before_mm: 0.0,
+                                foot_mm: None, before_mm: 0.0,
                                 head: 0,
                             });
                             i = j;
@@ -3341,7 +3408,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                             // the page before, and Word puts this paragraph's own
                                             // space on the new page
                                             // (an odt with `AddParaTableSpacingAtStart` false keeps no space at the top of a page)
-                                            before_mm: (if line_no == 0 && doc.space_at_page_start() { space_before_mm(para, base) } else { 0.0 }) + if line_no == 0 { page_push } else { 0.0 },
+                                            foot_mm: None, before_mm: (if line_no == 0 && doc.space_at_page_start() { space_before_mm(para, base) } else { 0.0 }) + if line_no == 0 { page_push } else { 0.0 },
                                             head: if line_no == 0 { marker_len } else { 0 } });
                     if doc.vertical {
                         // the height of this line becomes the width of its column
@@ -3763,7 +3830,7 @@ pub(super) fn layout_notes(doc: &Document, m: &Metrics, frame: &Frame, sheet: &m
                 let head = if li == 0 { marker_len.min(cells.len()) } else { 0 };
                 let byte0 = para_at + cells[head..].iter().map(|c| c.off).min().unwrap_or(0);
                 lines.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: 0.0, byte0, cell: None,
-                                  para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, before_mm: 0.0, head });
+                                  para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, foot_mm: None, before_mm: 0.0, head });
             }
             para_at += para.text_len() + 1;
         }
@@ -3904,7 +3971,7 @@ pub fn layout_hf_with(
                 .collect();
             let byte0 = start + cells.iter().map(|c| c.off).min().unwrap_or(0);
             out.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: hajime, byte0, cell: None,
-                            para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, before_mm: 0.0, head: 0 });
+                            para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, foot_mm: None, before_mm: 0.0, head: 0 });
             y += line_height_mm;
         }
     }
@@ -4746,500 +4813,6 @@ pub fn fold_pages(
     corners
 }
 
-/// The line that holds the mark of each note (the index in `Sheet::lines`), found by its height
-/// before the lines are moved: a fold moves the notes with these lines
-fn mark_lines(sheet: &Sheet) -> Vec<Option<usize>> {
-    sheet
-        .notes
-        .iter()
-        .map(|n| {
-            sheet.lines.iter().position(|l| (l.y_mm - n.at_y).abs() < 0.01 && l.cells.iter().any(|c| c.fmt.footnote.is_some()))
-        })
-        .collect()
-}
-
-/// The room (mm) the notes of each line need at the foot of the text
-fn note_room(sheet: &Sheet, marks: &[Option<usize>]) -> Vec<f32> {
-    let mut out = vec![0.0f32; sheet.lines.len()];
-    for (n, at) in sheet.notes.iter().zip(marks) {
-        if let Some(at) = at {
-            out[*at] += n.h_mm;
-        }
-    }
-    out
-}
-
-/// The room at the foot of a column whose notes are `h` mm high. The last line above them needs
-/// its descent too
-fn foot_room(h: f32) -> f32 {
-    if h > 0.0 { h + NOTE_GAP_MM + 1.5 } else { 0.0 }
-}
-
-pub fn fold_columns(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32) {
-    fold_columns_at(sheet, pg, y0_mm, &[]);
-}
-
-/// The byte positions (as [`Line::para0`] counts them) of the body paragraphs that start in the
-/// next column: those with [`Paragraph::column_break_before`]
-pub fn column_break_paras(doc: &Document) -> Vec<usize> {
-    let mut at = 0usize;
-    let mut out = Vec::new();
-    for b in &doc.blocks {
-        if let Block::Para(p) = b {
-            if p.column_break_before {
-                out.push(at);
-            }
-            at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
-        }
-    }
-    out
-}
-
-/// [`fold_columns`] with column breaks. A paragraph in `col_breaks` starts in the next column
-/// (the next page after the last column); with one column it starts a new page, as in Word
-pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks: &[usize]) {
-    let n = pg.cols();
-    // The first line of each paragraph that starts in a new column
-    let starts_column = |sheet: &Sheet, i: usize| -> bool {
-        let l = &sheet.lines[i];
-        l.from_body
-            && l.para0 != usize::MAX
-            && col_breaks.contains(&l.para0)
-            && (i == 0 || sheet.lines[i - 1].para0 != l.para0)
-    };
-    // A document with sections of its own columns is folded section by section
-    if sheet.num_sects.len() >= 2 && (n > 1 || sheet.num_sects.iter().any(|ns| ns.page.cols() > 1)) {
-        fold_sections(sheet, pg, y0_mm, &starts_column);
-        return;
-    }
-    if n <= 1 {
-        for i in 1..sheet.lines.len() {
-            if starts_column(sheet, i) {
-                let y = sheet.lines[i].y_mm;
-                if !sheet.breaks.iter().any(|b| (y - b).abs() < 0.01) {
-                    sheet.breaks.push(y);
-                }
-            }
-        }
-        sheet.breaks.sort_by(|a, b| a.total_cmp(b));
-        return;
-    }
-    let span = (pg.h_mm - pg.bottom_mm - y0_mm).max(10.0); // 1段に入る高さ
-    // 第1走: 行を順に歩き、どの段(strip)に入るかを決める。
-    // 巻物の y の区間 → 段、の対応も控える(罫線・画像を同じ折り方にするため)
-    let mut strip = 0usize;
-    let mut strip_y0 = y0_mm; // いまの段の頭(巻物の座標)
-    let mut ranges: Vec<(f32, usize)> = vec![(strip_y0, 0)]; // (巻物のy起点, 段)
-    let mut line_strip: Vec<usize> = Vec::with_capacity(sheet.lines.len());
-    let mut breaks = std::mem::take(&mut sheet.breaks).into_iter().peekable();
-    let col_starts: Vec<bool> = (0..sheet.lines.len()).map(|i| starts_column(sheet, i)).collect();
-    let marks = mark_lines(sheet);
-    let room = note_room(sheet, &marks);
-    // The height of the notes of the column so far
-    let mut noted = 0.0f32;
-    for (li, line) in sheet.lines.iter().enumerate() {
-        // 明示の改ページ: 次のページの頭(= n の倍数の段)へ
-        let mut forced = false;
-        while let Some(&b) = breaks.peek() {
-            if line.y_mm >= b - 0.01 {
-                breaks.next();
-                forced = true;
-            } else {
-                break;
-            }
-        }
-        if forced {
-            strip = (strip / n + 1) * n;
-            strip_y0 = line.y_mm;
-            ranges.push((strip_y0, strip));
-            noted = 0.0;
-        } else if (col_starts[li] && li > 0 && line.y_mm > strip_y0 + 0.01)
-            || (line.y_mm - strip_y0 > span - foot_room(noted + room[li]) && line.y_mm > strip_y0 + 0.01)
-        {
-            // (a column break, or the column is full)
-            strip += 1;
-            strip_y0 = line.y_mm;
-            ranges.push((strip_y0, strip));
-            noted = 0.0;
-        }
-        noted += room[li];
-        line_strip.push(strip);
-    }
-    // 巻物の y → 段(罫線・画像・当たり判定に使う)
-    let strip_of = |y: f32| -> usize {
-        let mut s = 0usize;
-        for (y0, k) in &ranges {
-            if y >= *y0 - 0.01 {
-                s = *k;
-            }
-        }
-        s
-    };
-    // その段の起点(巻物の座標)。中身の無い段は最後の起点を使う
-    let strip_start = |k: usize| -> f32 {
-        ranges.iter().filter(|(_, s)| *s <= k).map(|(y0, _)| *y0).next_back().unwrap_or(y0_mm)
-    };
-    // 折る: y はページの積み上げへ、x は段の位置へ
-    let place = |y: f32, k: usize| -> f32 {
-        let page = k / n;
-        page as f32 * pg.h_mm + y0_mm + (y - strip_start(k))
-    };
-    let dx = |k: usize| -> f32 { pg.column_x(k % n) };
-    for (line, k) in sheet.lines.iter_mut().zip(&line_strip) {
-        line.y_mm = place(line.y_mm, *k);
-        for c in &mut line.cells {
-            c.x_mm += dx(*k);
-        }
-    }
-    for (note, at) in sheet.notes.iter_mut().zip(&marks) {
-        let Some(at) = *at else { continue };
-        note.at_y = sheet.lines[at].y_mm;
-        note.col = Some(line_strip[at] % n);
-        note.x_mm = dx(line_strip[at]);
-    }
-    for r in &mut sheet.rules {
-        let k = strip_of(r.at[1].min(r.at[3]));
-        let (y1, y2) = (place(r.at[1], k), place(r.at[3], k));
-        r.at[0] += dx(k);
-        r.at[2] += dx(k);
-        r.at[1] = y1;
-        r.at[3] = y2;
-    }
-    for (_, rect, _) in &mut sheet.images {
-        let k = strip_of(rect[1]);
-        rect[1] = place(rect[1], k);
-        rect[0] += dx(k);
-    }
-    for (_, rect) in &mut sheet.inline_shapes {
-        let k = strip_of(rect[1]);
-        rect[1] = place(rect[1], k);
-        rect[0] += dx(k);
-    }
-    for (_, x, y) in &mut sheet.anchors_at {
-        let k = strip_of(*y);
-        *y = place(*y, k);
-        *x += dx(k);
-    }
-    for b in &mut sheet.cell_boxes {
-        let k = strip_of(b.top_mm);
-        b.top_mm = place(b.top_mm, k);
-        b.x_mm += dx(k);
-    }
-    // The fills go with the cell boxes (see `fold_print`)
-    for (at, _) in &mut sheet.fills {
-        let k = strip_of(at[1]);
-        at[1] = place(at[1], k);
-        at[0] += dx(k);
-    }
-    // 紙に写す側のために、2ページ目からの頭に改ページを置く
-    let pages = line_strip.iter().map(|k| k / n + 1).max().unwrap_or(1);
-    sheet.breaks = (1..pages).map(|p| p as f32 * pg.h_mm + y0_mm).collect();
-    // The line between the columns (`w:sep`, ECMA-376 17.6.4): in the middle of the space
-    // between two columns, as high as the text of the columns of that page
-    if pg.col_spec.sep {
-        for page in 0..pages {
-            let in_page: Vec<(usize, f32)> = sheet.lines.iter().zip(&line_strip).filter(|(_, k)| *k / n == page).map(|(l, k)| (*k % n, l.y_mm)).collect();
-            let top = page as f32 * pg.h_mm + y0_mm - BASE_UP_MM;
-            for j in 0..n - 1 {
-                // The line stands where the column to the right has text
-                let Some(bottom) = in_page.iter().filter(|(c, _)| *c > j).map(|(_, y)| *y).reduce(f32::max) else { continue };
-                let x = pg.column_x(j) + pg.column_measure_at(j) + pg.column_gap_after(j) / 2.0;
-                let full = if page + 1 < pages { top + span + BASE_UP_MM } else { bottom + 2.0 };
-                sheet.rules.push(Rule { at: [x, top, x, full.min(top + span + BASE_UP_MM)], pt: 0.5, rgb: None, dash: 0 });
-            }
-        }
-    }
-}
-
-/// One strip of the folded text: a column of a page, from the scroll's height `y0` on
-struct Strip {
-    page: usize,
-    col: usize,
-    /// The scroll's height where the strip begins
-    y0: f32,
-    /// The page's height (in the page) where the strip begins
-    top: f32,
-    sec: usize,
-}
-
-/// **Folds the scroll into the columns of each section** (`w:cols` of each `w:sectPr`,
-/// ECMA-376 17.6.4). A section that starts a page begins at its top; a continuous section
-/// (17.6.22) begins in the same page below the section before it, and the columns of a section
-/// that a continuous break ends are balanced, each as high as the text needs (the last page of
-/// the section is balanced, the pages before are full). Each section has the number, widths and
-/// gaps of columns of its own, and the line between them (`w:sep`) is drawn for that section only.
-fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: &dyn Fn(&Sheet, usize) -> bool) {
-    let nsec = sheet.num_sects.len();
-    // The geometry of each section; the first one carries the pushes of the header and the footer
-    let raw0 = sheet.num_sects[0].page;
-    let mut pgs: Vec<PageSetup> = sheet.num_sects.iter().map(|s| s.page).collect();
-    pgs[0] = *pg0;
-    let (push_top, push_bot) = (pg0.top_mm - raw0.top_mm, pg0.bottom_mm - raw0.bottom_mm);
-    let y0_of = |s: usize| if s == 0 { y0_mm } else { y0_mm + (pgs[s].top_mm - raw0.top_mm) };
-    let span_of = |s: usize| (pgs[s].h_mm - (pgs[s].bottom_mm + if s == 0 { 0.0 } else { push_bot }) - y0_of(s)).max(10.0);
-    let _ = push_top;
-    let starts: Vec<f32> = sheet.num_sects.iter().map(|s| s.at).collect();
-    let new_page: Vec<bool> = sheet.num_sects.iter().map(|s| s.new_page).collect();
-    let sec_of = |y: f32| -> usize { (0..nsec).rev().find(|&i| starts[i] <= y + 0.01).unwrap_or(0) };
-    let nl = sheet.lines.len();
-    let col_starts: Vec<bool> = (0..nl).map(|i| starts_column(sheet, i)).collect();
-    let line_y: Vec<f32> = sheet.lines.iter().map(|l| l.y_mm).collect();
-    let line_sec: Vec<usize> = line_y.iter().map(|y| sec_of(*y)).collect();
-    let marks = mark_lines(sheet);
-    let room = note_room(sheet, &marks);
-    let mut breaks: Vec<f32> = std::mem::take(&mut sheet.breaks);
-    breaks.sort_by(|a, b| a.total_cmp(b));
-    let mut bi = 0usize;
-    let mut strips: Vec<Strip> = Vec::new();
-    let mut line_strip: Vec<usize> = vec![0; nl];
-    // The height of each page (its paper) and where the body of each starts in it
-    let mut page_h: Vec<f32> = vec![pgs[0].h_mm];
-    let mut page_top: Vec<f32> = vec![y0_of(0)];
-    let mut page = 0usize;
-    let mut top = y0_of(0);
-    let mut li = 0usize;
-    let mut first_section = true;
-    // Where the columns of a section end in their last page (the page's height), when a
-    // continuous break ends the section
-    let mut region_end: Vec<Option<(usize, f32)>> = vec![None; nsec];
-    for s in 0..nsec {
-        let from = li;
-        while li < nl && line_sec[li] == s {
-            li += 1;
-        }
-        let range = from..li;
-        let n = pgs[s].cols();
-        let span = span_of(s);
-        let (y0s, mut cap_page_top) = (y0_of(s), top);
-        if range.is_empty() {
-            // no text: the section only passes on where the next one starts
-            if s > 0 && new_page[s] && !first_section {
-                // an empty section that starts a page makes no page
-            }
-            continue;
-        }
-        // Where the section begins
-        let first_y = if s == 0 { y0_mm } else { starts[s].min(line_y[from]) };
-        if first_section {
-            first_section = false;
-        } else if new_page[s] {
-            page += 1;
-            page_h.push(pgs[s].h_mm);
-            page_top.push(y0s);
-            top = y0s;
-            while bi < breaks.len() && breaks[bi] <= line_y[from] + 0.01 {
-                bi += 1;
-            }
-        } else if bi < breaks.len() && breaks[bi] <= line_y[from] + 0.01 {
-            // a continuous section whose first paragraph starts a page
-            page += 1;
-            page_h.push(pgs[s].h_mm);
-            page_top.push(y0s);
-            top = y0s;
-            while bi < breaks.len() && breaks[bi] <= line_y[from] + 0.01 {
-                bi += 1;
-            }
-        }
-        cap_page_top = cap_page_top.min(top);
-        let _ = cap_page_top;
-        let sec_first_page = page;
-        let first_strip = strips.len();
-        // The height of the notes the sections before this one put on the page it begins in
-        let before: f32 = (0..from).filter(|&i| strips[line_strip[i]].page == page).map(|i| room[i]).sum();
-        // The height of the notes of the column so far
-        let mut noted = 0.0f32;
-        strips.push(Strip { page, col: 0, y0: first_y, top, sec: s });
-        for i in range.clone() {
-            let cur = strips.last().unwrap();
-            let mut forced = false;
-            while bi < breaks.len() && breaks[bi] <= line_y[i] + 0.01 {
-                forced = true;
-                bi += 1;
-            }
-            let shared = if cur.page == sec_first_page { before } else { 0.0 };
-            let cap = span - (cur.top - y0s) - foot_room(shared + noted + room[i]);
-            let full = line_y[i] - cur.y0 > cap && (line_y[i] > cur.y0 + 0.01 || shared > 0.0);
-            let strips_were = strips.len();
-            if i > from && forced {
-                page += 1;
-                page_h.push(pgs[s].h_mm);
-                page_top.push(y0s);
-                top = y0s;
-                strips.push(Strip { page, col: 0, y0: line_y[i], top, sec: s });
-            } else if i > from && ((col_starts[i] && line_y[i] > cur.y0 + 0.01) || full) {
-                let (col, pgn) = (cur.col + 1, cur.page);
-                if col >= n {
-                    page += 1;
-                    page_h.push(pgs[s].h_mm);
-                    page_top.push(y0s);
-                    top = y0s;
-                    strips.push(Strip { page, col: 0, y0: line_y[i], top, sec: s });
-                } else {
-                    let t = cur.top;
-                    strips.push(Strip { page: pgn, col, y0: line_y[i], top: t, sec: s });
-                }
-            }
-            if strips.len() > strips_were {
-                noted = 0.0;
-            }
-            noted += room[i];
-            line_strip[i] = strips.len() - 1;
-        }
-        // Balance the columns of the last page of a section that a continuous break ends
-        let ends = s + 1 < nsec && !new_page[s + 1];
-        let end_y = if s + 1 < nsec { starts[s + 1] } else { f32::MAX };
-        let last_page = strips.last().unwrap().page;
-        let lp_first = (first_strip..strips.len()).find(|&k| strips[k].page == last_page).unwrap_or(first_strip);
-        if ends && n > 1 {
-            let g: Vec<usize> = range.clone().filter(|&i| strips[line_strip[i]].page == last_page).collect();
-            if !g.is_empty() {
-                let (gtop, gy0) = (strips[lp_first].top, strips[lp_first].y0);
-                let total = (end_y - gy0).max(0.0);
-                let end_of = |j: usize| -> f32 { if j + 1 < g.len() { line_y[g[j + 1]] } else { end_y } };
-                let cap_max = span - (gtop - y0s) - foot_room(g.iter().map(|&i| room[i]).sum::<f32>());
-                let mut cap = (total / n as f32).max(1.0);
-                let assign = |cap: f32| -> Vec<(usize, f32)> {
-                    // (column, scroll y where its strip begins) for each line of the group
-                    let mut out: Vec<(usize, f32)> = Vec::with_capacity(g.len());
-                    let (mut col, mut y0) = (0usize, gy0);
-                    for (j, &i) in g.iter().enumerate() {
-                        if j > 0 && ((col_starts[i] && line_y[i] > y0 + 0.01) || end_of(j) - y0 > cap + 0.01) {
-                            col += 1;
-                            y0 = line_y[i];
-                        }
-                        out.push((col, y0));
-                    }
-                    out
-                };
-                let mut got = assign(cap);
-                while got.last().map_or(0, |c| c.0) >= n && cap < cap_max {
-                    cap += 0.25;
-                    got = assign(cap);
-                }
-                if got.last().map_or(0, |c| c.0) < n {
-                    strips.truncate(lp_first);
-                    let mut last = usize::MAX;
-                    for (&i, &(col, y0)) in g.iter().zip(&got) {
-                        if col != last {
-                            strips.push(Strip { page: last_page, col, y0, top: gtop, sec: s });
-                            last = col;
-                        }
-                        line_strip[i] = strips.len() - 1;
-                    }
-                }
-            }
-            // The next section goes on below the tallest column
-            let base_k = (first_strip..strips.len()).filter(|&k| strips[k].page == last_page).collect::<Vec<_>>();
-            let mut region = 0.0f32;
-            for (a, &k) in base_k.iter().enumerate() {
-                let end = base_k.get(a + 1).map(|&k2| strips[k2].y0).unwrap_or(end_y);
-                region = region.max(end - strips[k].y0);
-            }
-            top = strips[base_k[0]].top + region;
-            region_end[s] = Some((last_page, top));
-        } else if ends {
-            // one column: the next section goes on below the text
-            let k = strips.len() - 1;
-            top = strips[k].top + (end_y - strips[k].y0);
-        }
-        let _ = sec_first_page;
-    }
-    // From the scroll's height to the page
-    let mut base = vec![0.0f32; page_h.len()];
-    for p in 1..page_h.len() {
-        base[p] = base[p - 1] + page_h[p - 1];
-    }
-    let strip_of = |y: f32| -> usize {
-        let mut k = 0usize;
-        for (i, st) in strips.iter().enumerate() {
-            if y >= st.y0 - 0.01 {
-                k = i;
-            } else {
-                break;
-            }
-        }
-        k
-    };
-    let place = |y: f32, k: usize| -> f32 { base[strips[k].page] + strips[k].top + (y - strips[k].y0) };
-    let dx = |k: usize| -> f32 { pgs[strips[k].sec].column_x(strips[k].col) };
-    for (line, &k) in sheet.lines.iter_mut().zip(&line_strip) {
-        line.y_mm = place(line.y_mm, k);
-        for c in &mut line.cells {
-            c.x_mm += dx(k);
-        }
-    }
-    for (note, at) in sheet.notes.iter_mut().zip(&marks) {
-        let Some(at) = *at else { continue };
-        let st = &strips[line_strip[at]];
-        note.at_y = sheet.lines[at].y_mm;
-        if pgs[st.sec].cols() > 1 {
-            note.col = Some(st.col);
-            note.x_mm = dx(line_strip[at]);
-        }
-    }
-    for r in &mut sheet.rules {
-        let k = strip_of(r.at[1].min(r.at[3]));
-        let (y1, y2) = (place(r.at[1], k), place(r.at[3], k));
-        r.at[0] += dx(k);
-        r.at[2] += dx(k);
-        r.at[1] = y1;
-        r.at[3] = y2;
-    }
-    for (_, rect, _) in &mut sheet.images {
-        let k = strip_of(rect[1]);
-        rect[1] = place(rect[1], k);
-        rect[0] += dx(k);
-    }
-    for (_, rect) in &mut sheet.inline_shapes {
-        let k = strip_of(rect[1]);
-        rect[1] = place(rect[1], k);
-        rect[0] += dx(k);
-    }
-    for (_, x, y) in &mut sheet.anchors_at {
-        let k = strip_of(*y);
-        *y = place(*y, k);
-        *x += dx(k);
-    }
-    for b in &mut sheet.cell_boxes {
-        let k = strip_of(b.top_mm);
-        b.top_mm = place(b.top_mm, k);
-        b.x_mm += dx(k);
-    }
-    for (at, _) in &mut sheet.fills {
-        let k = strip_of(at[1]);
-        at[1] = place(at[1], k);
-        at[0] += dx(k);
-    }
-    let pages = page_h.len();
-    sheet.breaks = (1..pages).map(|p| base[p] + page_top[p]).collect();
-    // The line between the columns of each section and page (`w:sep`)
-    for s in 0..nsec {
-        if !(pgs[s].col_spec.sep && pgs[s].cols() > 1) {
-            continue;
-        }
-        let n = pgs[s].cols();
-        let span = span_of(s);
-        let mut pages_of: Vec<usize> = strips.iter().filter(|st| st.sec == s).map(|st| st.page).collect();
-        pages_of.dedup();
-        for (pi, &pgn) in pages_of.iter().enumerate() {
-            let in_page: Vec<(usize, f32)> = sheet.lines.iter().zip(&line_strip).filter(|(_, k)| strips[**k].sec == s && strips[**k].page == pgn).map(|(l, k)| (strips[*k].col, l.y_mm)).collect();
-            // (the lines hold the y of their baseline; the line between the columns runs from the top
-            // of the first line to the foot of the last one, `BASE_UP_MM` above and 2 mm below it)
-            let top = strips.iter().find(|st| st.sec == s && st.page == pgn).map(|st| base[pgn] + st.top - BASE_UP_MM).unwrap_or(0.0);
-            for j in 0..n - 1 {
-                let Some(bottom) = in_page.iter().filter(|(c, _)| *c > j).map(|(_, y)| *y).reduce(f32::max) else { continue };
-                let x = pgs[s].column_x(j) + pgs[s].column_measure_at(j) + pgs[s].column_gap_after(j) / 2.0;
-                let full = match region_end[s] {
-                    _ if pi + 1 < pages_of.len() => top + span + BASE_UP_MM,
-                    Some((rp, end)) if rp == pgn => base[pgn] + end - BASE_UP_MM,
-                    _ => bottom + 2.0,
-                };
-                sheet.rules.push(Rule { at: [x, top, x, full.min(top + span + BASE_UP_MM)], pt: 0.5, rgb: None, dash: 0 });
-            }
-        }
-    }
-}
-
 /// **The columns of different widths hold the text of a paragraph back** (`w:equalWidth="0"`,
 /// ECMA-376 17.6.4): the paragraph is set at the widest column, and for each narrower column a
 /// float takes what is right of the column's width, so that the lines after the end of a column
@@ -5362,7 +4935,7 @@ pub fn number_lines(sheet: &mut Sheet, doc: &Document, m: &Metrics, pg: &PageSet
             x += w;
         }
         out.push(Line { cells: cells.into(), y_mm: line.y_mm, from_body: false, x0_mm: pg.column_x(col) - width - ln.distance(n), byte0: 0, cell: None,
-                        para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: line.dip_mm, before_mm: 0.0, head: 0 });
+                        para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: line.dip_mm, foot_mm: None, before_mm: 0.0, head: 0 });
     }
     sheet.lines.extend(out);
 }
@@ -6359,7 +5932,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         sheet.lines.push(Line { cells: vec![c].into(), y_mm: along + em * 0.85, from_body: false,
                                                 x0_mm: mid - em / 2.0, byte0, cell: id,
                                                 para0: dan, keep_next: tsugi, keep_lines: false, widow: true,
-                                                dip_mm: 0.0, before_mm: 0.0, head: 0 });
+                                                dip_mm: 0.0, foot_mm: None, before_mm: 0.0, head: 0 });
                     }
                 }
             }
@@ -6532,7 +6105,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                                         // セルが違えば別の段落なので、見る側は `cell` も
                                         // 突き合わせます
                                         para0: dan, keep_next: tsugi, keep_lines: false, widow: true,
-                                        dip_mm: dip, before_mm: 0.0, head });
+                                        dip_mm: dip, foot_mm: None, before_mm: 0.0, head });
                 yy += plh - agari;
             }
             if let Some((c, ue, sita)) = obi.take() {

@@ -81,7 +81,7 @@ impl Marks {
     pub fn of(s: &Sheet) -> Marks {
         // Every field is named, so that a field added to `Sheet` has to be decided here
         let Sheet {
-            lines, vertical: _, vert_x, vert_w, vert_lh, breaks, rules, fills, header_tables, keep_rows,
+            lines, vertical: _, vert_x, vert_w, vert_lh, breaks, folded_pages: _, rules, fills, header_tables, keep_rows,
             odf_source: _, base_font: _, cell_boxes, images, inline_shapes, float_images, anchors_at,
             anchor_keep, anchor_line_h, anchor_para_h, notes, end_notes: _, sect_pages, sect_hfs, sect_hf_keys,
             num_sects, page_start: _,
