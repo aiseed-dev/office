@@ -984,7 +984,7 @@ pub fn read(src: &str) -> Document {
     glue.push(format!("{pending}{}", &body[at..]));
     let hashes = crate::keep::hashes(&blocks);
     let crlf = src.contains("\r\n");
-    let sk = SourceKeep { head: String::new(), head_hash: 0, lead: 0, segs, hashes, crlf, from: None, dialect: None };
+    let sk = SourceKeep { head: String::new(), head_hash: 0, lead: 0, segs, hashes, crlf, from: None, notes: Vec::new(), dialect: None };
     // The editor needs a paragraph to stand in
     if blocks.is_empty() {
         blocks.push(Block::Para(Paragraph { line_spacing: 1.0, ..Default::default() }));

@@ -86,6 +86,8 @@ mod keep_tests;
 #[cfg(test)]
 mod keep_fine_tests;
 #[cfg(test)]
+mod keep_md_tests;
+#[cfg(test)]
 mod keep_lines_tests;
 #[cfg(test)]
 mod keep_reflow_tests;

@@ -30,6 +30,18 @@ pub struct Seg {
     pub after_defs: String,
 }
 
+/// A footnote of a Markdown file as it was read
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoteKeep {
+    /// The id of the note in the document
+    pub id: String,
+    pub label: String,
+    /// What [`crate::doc::Footnote::paragraphs`] was
+    pub hash: u64,
+    /// The lines of its definition (`[^label]: …`)
+    pub text: String,
+}
+
 /// What a document read from a text file keeps
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SourceKeep {
@@ -48,6 +60,8 @@ pub struct SourceKeep {
     /// The format of the file. The text that was kept is written back only to a file of the same
     /// format: a document read from Markdown and saved as AsciiDoc is written anew
     pub from: Option<crate::keep_fine::Dialect>,
+    /// The footnotes (Markdown)
+    pub notes: Vec<NoteKeep>,
     /// The format the units of the segments were cut for
     pub dialect: Option<crate::keep_fine::Dialect>,
 }
@@ -121,6 +135,31 @@ pub fn line_starts(src: &str) -> Vec<usize> {
     v
 }
 
+/// The generator's text (`\` before a line end is a line break) with the line breaks of the source
+fn with_breaks(old: &str, g: &str) -> String {
+    let tag = old.find("<br").and_then(|i| old[i..].find('>').map(|e| &old[i..=i + e]));
+    let old_lines = || old.lines().map(|l| l.trim_end_matches('\r'));
+    let mark = match tag {
+        _ if !g.contains("\\\n") || old_lines().any(|l| l.ends_with('\\')) => return g.to_string(),
+        Some(t) if t.len() <= 6 => t,
+        _ if old_lines().any(|l| l.ends_with("  ")) => "  ",
+        _ => return g.to_string(),
+    };
+    let mut out = String::new();
+    for l in g.split_inclusive('\n') {
+        let body = l.trim_end_matches('\n');
+        match body.strip_suffix('\\') {
+            Some(b) if l.len() > body.len() && b.bytes().rev().take_while(|c| *c == b'\\').count() % 2 == 0 => {
+                out.push_str(b);
+                out.push_str(mark);
+                out.push('\n');
+            }
+            _ => out.push_str(l),
+        }
+    }
+    out
+}
+
 /// A paragraph of plain text: the text it is written from has no line of markup in front
 fn plain_paragraph(b: &Block) -> bool {
     use crate::doc::{ListKind, ParaStyle};
@@ -148,6 +187,71 @@ impl SourceKeep {
         let body = if self.crlf { body.replace('\n', "\r\n") } else { body };
         let tail = if tail.is_empty() { eol } else { tail };
         Some(format!("{body}{tail}"))
+    }
+
+    /// The reference definitions of the file, as they stand in it
+    pub fn definitions(&self) -> String {
+        self.segs.iter().flat_map(|s| [s.defs.as_str(), s.after_defs.as_str()]).collect()
+    }
+
+    /// The generator's text with its links in the form the source `old` has them: `[text](url)`
+    /// becomes `[text][label]` or `[label]` where `old` has the label of a definition for the url
+    pub(crate) fn with_references(&self, old: &str, g: &str) -> String {
+        if self.from != Some(crate::keep_fine::Dialect::Md) {
+            return g.to_string();
+        }
+        let g = with_breaks(old, g);
+        let g = g.as_str();
+        if !g.contains("](") {
+            return g.to_string();
+        }
+        let defs = self.definitions();
+        let refs: Vec<(String, String)> = defs.lines().filter_map(crate::md::ref_definition).collect();
+        if refs.is_empty() {
+            return g.to_string();
+        }
+        let old = old.to_lowercase();
+        let mut out = String::new();
+        // The places in `out` of the brackets that are open
+        let mut open: Vec<usize> = Vec::new();
+        let mut rest = g;
+        while let Some(c) = rest.chars().next() {
+            let mut n = c.len_utf8();
+            match c {
+                '\\' => n += rest[n..].chars().next().map_or(0, char::len_utf8),
+                '[' => open.push(out.len()),
+                ']' => {
+                    let at = open.pop();
+                    if let (Some(at), Some(dest)) = (at, rest.strip_prefix("](")) {
+                        let end = if dest.starts_with('<') { dest.find(">)").map(|e| e + 1) } else { dest.find(')') };
+                        if let Some(e) = end {
+                            let url = dest[..e].trim_start_matches('<').trim_end_matches('>');
+                            let text = out[at + 1..].to_lowercase();
+                            let mut labels = refs.iter().filter(|(l, u)| u == url && old.contains(&format!("[{l}]"))).map(|(l, _)| l);
+                            let pair = labels.clone().find(|l| **l != text && old.contains(&format!("[{text}][{l}]")));
+                            let own = labels.clone().find(|l| **l == text && pair.is_none());
+                            let next = dest[e + 1..].chars().next();
+                            if own.is_some() && !matches!(next, Some('(' | '[' | ':')) {
+                                out.push_str(if old.contains(&format!("[{text}][]")) { "][]" } else { "]" });
+                                rest = &dest[e + 1..];
+                                continue;
+                            }
+                            if let Some(l) = pair.or(own).or_else(|| labels.next()) {
+                                // The label as the definition writes it
+                                let name = defs.lines().filter_map(|d| d.trim().strip_prefix('[')?.split_once("]:").map(|x| x.0)).find(|n| n.to_lowercase() == *l).unwrap_or(l);
+                                out.push_str(&format!("][{name}]"));
+                                rest = &dest[e + 1..];
+                                continue;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            out.push_str(&rest[..n]);
+            rest = &rest[n..];
+        }
+        out
     }
 
     /// The text of a paragraph of the source near the part `at` that shows how the source breaks
@@ -195,7 +299,7 @@ impl SourceKeep {
             segs.push(Seg { first, count, text, defs, fine: None, after: String::new(), after_defs: String::new() });
             first += count;
         }
-        SourceKeep { head, head_hash, lead, segs, hashes, crlf, from: Some(from), dialect: None }
+        SourceKeep { head, head_hash, lead, segs, hashes, crlf, from: Some(from), notes: Vec::new(), dialect: None }
     }
 
     /// Re-takes the hashes of the blocks: the document was changed on opening (pictures filled in)
@@ -486,14 +590,28 @@ impl SourceKeep {
         let mut claimed = vec![false; m];
         for (k, (first, last, count)) in span {
             let s = &self.segs[k];
-            if count == s.count && last - first + 1 == count {
+            let whole = count == s.count && last - first + 1 == count;
+            let item = |j: Option<usize>| j.is_some_and(|j| j < m && matched[j].is_none() && is_item_block(&blocks[j]));
+            if whole && !item(first.checked_sub(1)) && !item(Some(last + 1)) {
                 continue;
             }
             let (mut a, mut b) = (first, last + 1);
-            while a > 0 && matched[a - 1].is_none() && !claimed[a - 1] && (is_item_block(&blocks[a - 1]) || plain_paragraph(&blocks[a - 1])) {
+            // A stretch of changed blocks as long as the stretch it replaces: only the blocks that
+            // stand for blocks of the segment are its own (the paragraph next to it is another's)
+            let run = |from: usize, step: isize| (0..).map_while(|d: isize| usize::try_from(from as isize + d * step).ok().filter(|&j| j < m && matched[j].is_none())).count();
+            let (oa, ob) = (matched[first].unwrap_or(s.first), matched[last].unwrap_or(s.first));
+            let gone = |from: isize, step: isize| (0..).map(|d: isize| from + d * step).take_while(|&o| o >= 0 && (o as usize) < n && !matched.contains(&Some(o as usize))).count();
+            let (rb, ra) = (if first > 0 { run(first - 1, -1) } else { 0 }, run(last + 1, 1));
+            let (gb, ga) = (gone(oa as isize - 1, -1), gone(ob as isize + 1, 1));
+            // Otherwise the paragraphs that stand for the changed blocks outside the segment
+            let own = |blocks: &mut dyn Iterator<Item = &Block>, len: usize, out: usize| len - blocks.take(out).take_while(|b| !is_item_block(b)).count();
+            let before = if rb == gb { oa - s.first } else { own(&mut blocks[first - rb..first].iter(), rb, gb.saturating_sub(oa - s.first)) };
+            let end = s.first + s.count - 1;
+            let after = if ra == ga { end - ob } else { own(&mut blocks[last + 1..last + 1 + ra].iter().rev(), ra, ga.saturating_sub(end - ob)) };
+            while a > 0 && first - a < before && matched[a - 1].is_none() && !claimed[a - 1] && (is_item_block(&blocks[a - 1]) || !whole && plain_paragraph(&blocks[a - 1])) {
                 a -= 1;
             }
-            while b < m && matched[b].is_none() && (is_item_block(&blocks[b]) || plain_paragraph(&blocks[b])) {
+            while b < m && b - last - 1 < after && matched[b].is_none() && (is_item_block(&blocks[b]) || !whole && plain_paragraph(&blocks[b])) {
                 b += 1;
             }
             let ok = (a..b).all(|j| !claimed[j] && matched[j].is_none_or(|o| seg_of[o] == k));
@@ -586,7 +704,32 @@ impl SourceKeep {
         let mut prev_kept: Option<usize> = None;
         let mut used = vec![false; self.segs.len()];
         let mut followed = vec![false; self.segs.len()];
+        // The definitions after the blocks that were replaced or taken out stay where they were
+        let place = |out: &mut String, from: usize, to: usize, followed: &mut Vec<bool>| {
+            for k in from..to {
+                let s = &self.segs[k];
+                if followed[k] || s.after_defs.is_empty() {
+                    continue;
+                }
+                followed[k] = true;
+                let only = s.after.lines().filter(|l| !l.trim().is_empty()).eq(s.after_defs.lines().filter(|l| !l.trim().is_empty()));
+                if !out.is_empty() {
+                    if !out.ends_with('\n') && !out.ends_with('\r') {
+                        out.push_str(eol);
+                    }
+                    if !out.ends_with("\n\n") && !out.ends_with("\r\n\r\n") {
+                        out.push_str(eol);
+                    }
+                }
+                out.push_str(if only { &s.after } else { &s.after_defs });
+            }
+        };
+        let mut seen = 0;
         for (pi, part) in parts.iter().enumerate() {
+            if let Part::Kept(k) | Part::Fine(k, ..) | Part::Reflow(k, _) | Part::Lines(k, ..) = part {
+                place(&mut out, seen, *k, &mut followed);
+                seen = seen.max(*k + 1);
+            }
             let (text, kept) = match part {
                 Part::Kept(k) => {
                     used[*k] = true;
@@ -609,7 +752,7 @@ impl SourceKeep {
                     (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None)
                 }
                 Part::Reflow(k, j) => {
-                    let g = gen(*j, *j + 1);
+                    let g = self.with_references(&self.segs[*k].text, &gen(*j, *j + 1));
                     match self.reflow_paragraph(*k, &g, &blocks[*j..*j + 1], verify) {
                         Some(t) => (t, None),
                         None => match self.merge_lines(*k, &blocks[*j..*j + 1], &g, verify) {
@@ -620,13 +763,17 @@ impl SourceKeep {
                 }
                 Part::Fine(k, f, t) => {
                     let g = gen(*f, *t);
-                    match self.merge_fine(*k, &blocks[*f..*t], &g, verify).or_else(|| self.merge_lines(*k, &blocks[*f..*t], &g, verify)) {
-                        Some(mixed) => (mixed, Some(*k)),
-                        None => (self.as_written(*k, g), None),
+                    match self.merge_fine(*k, &blocks[*f..*t], &g, verify).or_else(|| self.merge_lines(*k, &blocks[*f..*t], &self.with_references(&self.segs[*k].text, &g), verify)) {
+                        Some(mixed) => {
+                            // (the definitions between its items stand in the text)
+                            used[*k] = true;
+                            (mixed, Some(*k))
+                        }
+                        None => (self.as_written(*k, self.with_references(&self.segs[*k].text, &g)), None),
                     }
                 }
                 Part::Lines(k, f, t) => {
-                    let g = gen(*f, *t);
+                    let g = self.with_references(&self.segs[*k].text, &gen(*f, *t));
                     match self.merge_lines(*k, &blocks[*f..*t], &g, verify) {
                         Some(mixed) => (mixed, Some(*k)),
                         None => (self.as_written(*k, g), None),
@@ -667,6 +814,7 @@ impl SourceKeep {
             }
             prev_kept = kept;
         }
+        place(&mut out, seen, self.segs.len(), &mut followed);
         // Reference definitions of segments that were not used
         let defs: String = self.segs.iter().enumerate().flat_map(|(k, s)| [if used[k] { "" } else { s.defs.as_str() }, if followed[k] { "" } else { s.after_defs.as_str() }]).collect();
         if !defs.is_empty() {

@@ -23,41 +23,41 @@ type Cx<'a> = &'a mut gpui::VisualTestContext;
 type W = gpui::Entity<Writer>;
 
 /// Numbers that are the same at every run
-struct Dice(u64);
+pub(crate) struct Dice(pub(crate) u64);
 impl Dice {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         self.0
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n.max(1) as u64) as usize
     }
 }
 
 /// Faults by kind: how many, and the first few places
 #[derive(Default)]
-struct Faults {
+pub(crate) struct Faults {
     seen: BTreeMap<String, (usize, Vec<String>)>,
-    edits: usize,
+    pub(crate) edits: usize,
 }
 impl Faults {
-    fn add(&mut self, kind: String, at: String) {
+    pub(crate) fn add(&mut self, kind: String, at: String) {
         let e = self.seen.entry(kind).or_default();
         e.0 += 1;
         if e.1.len() < 4 {
             e.1.push(at);
         }
     }
-    fn report(&self) -> String {
+    pub(crate) fn report(&self) -> String {
         let mut rows: Vec<_> = self.seen.iter().collect();
         rows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
         rows.iter().map(|(k, (n, at))| format!("{n}\t{k}\t{}\n", at.join(" ;; "))).collect()
     }
 }
 
-fn text(p: &Paragraph) -> String {
+pub(crate) fn text(p: &Paragraph) -> String {
     p.runs.iter().map(|r| r.text.as_str()).collect()
 }
 
@@ -194,14 +194,14 @@ fn kind_of(paras: &[Paragraph], k: usize, off: usize, t: Target) -> String {
     format!("{what}/{at}")
 }
 
-fn doc(w: &W, cx: Cx) -> typeset::Document {
+pub(crate) fn doc(w: &W, cx: Cx) -> typeset::Document {
     w.update(cx, |this, _| {
         this.flush_target();
         this.doc.clone()
     })
 }
 
-fn put_caret(w: &W, cx: Cx, t: Target, anchor: usize, caret: usize) {
+pub(crate) fn put_caret(w: &W, cx: Cx, t: Target, anchor: usize, caret: usize) {
     w.update(cx, |this, cx| {
         this.hirosa = None;
         this.switch_target(t);
@@ -3029,7 +3029,7 @@ fn drawings_in_long_documents(cx: &mut gpui::TestAppContext) {
 
 // ---- the documents ------------------------------------------------------------------------
 
-fn seed() -> u64 {
+pub(crate) fn seed() -> u64 {
     let n: u64 = std::env::var("OFFICEWORK_TYPING_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     0x9E37_79B9_7F4A_7C15u64.wrapping_mul(2 * n + 1)
 }

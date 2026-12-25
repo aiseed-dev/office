@@ -33,8 +33,7 @@ pub fn read(src: &str) -> Document {
     let whole = src;
     let (front, src) = split_front_matter(src);
     let parsed = crate::md::parse_doc(src, Ext::document());
-    let had_notes = !parsed.notes.is_empty();
-    let mut r = Reader { doc: Document { kinsoku_rules: crate::doc::KinsokuRules::high(), ..Default::default() }, notes: parsed.notes, fresh: 0, lists: 0, office: None };
+    let mut r = Reader { doc: Document { kinsoku_rules: crate::doc::KinsokuRules::high(), ..Default::default() }, notes: parsed.notes, fresh: 0, lists: 0, office: None, labels: Vec::new() };
     if let Some(entries) = front {
         r.doc.attrs.push((FRONT.to_string(), String::new()));
         for e in entries {
@@ -62,8 +61,9 @@ pub fn read(src: &str) -> Document {
         counts.push(out.len() - before);
     }
     r.doc.blocks = out;
+    let labels = r.labels;
     let mut doc = r.doc;
-    if had_notes || !doc.footnotes.is_empty() || parsed.starts.is_empty() {
+    if parsed.starts.is_empty() {
         return doc;
     }
     // The source text of each top-level block: from its first line to the next block's
@@ -81,22 +81,64 @@ pub fn read(src: &str) -> Document {
             .filter(|l| **l >= from_line && **l < end_line)
             .map(|l| &src[at(*l)..at(*l + 1)])
             .collect();
-        spans.push((*n, src[a..b].to_string(), defs));
+        // Definitions after the last line of the block stay where they are when the block is changed
+        let text_at = |l: usize| src[at(l)..at(l + 1)].trim();
+        let last = (from_line..end_line.min(ls.len())).rev().find(|l| !text_at(*l).is_empty() && !parsed.removed.contains(l));
+        let first_def = parsed.removed.iter().copied().find(|l| *l >= from_line && *l < end_line);
+        match (first_def, last) {
+            (Some(d), Some(l)) if d > l => {
+                spans.push((*n, src[a..at(d)].to_string(), String::new()));
+                spans.push((0, src[at(d)..b].to_string(), defs));
+            }
+            _ => spans.push((*n, src[a..b].to_string(), defs)),
+        }
     }
     let head = whole[..whole.len() - src.len()].to_string();
     let hh = head_hash(&doc);
     let crlf = whole.contains("\r\n");
-    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, hh, 0, &doc, spans, crlf, crate::keep_fine::Dialect::Md)));
+    let mut keep = crate::keep::SourceKeep::new(head, hh, 0, &doc, spans, crlf, crate::keep_fine::Dialect::Md);
+    keep.notes = labels
+        .into_iter()
+        .filter_map(|(id, label)| {
+            let k = r.notes.iter().position(|n| n.0 == label)?;
+            let (a, b) = parsed.note_lines[k];
+            let hash = note_hash(doc.footnotes.iter().find(|f| f.id == id)?);
+            Some(crate::keep::NoteKeep { id, label, hash, text: src[at(a)..at(b)].to_string() })
+        })
+        .collect();
+    doc.keep = Some(std::sync::Arc::new(keep));
     build_fine(&mut doc);
     doc
+}
+
+fn note_hash(f: &Footnote) -> u64 {
+    crate::keep::hash_text(&[&format!("{:?}", f.paragraphs)])
+}
+
+/// The labels the footnotes had in the file (the id, the label)
+fn labels_of(k: &crate::keep::SourceKeep) -> Vec<(String, String)> {
+    k.notes.iter().map(|n| (n.id.clone(), n.label.clone())).collect()
+}
+
+/// The hashes of blocks for comparing what two texts say. The ids of the footnotes are given
+/// anew each time a text is read, so they do not count
+fn said(mut blocks: Vec<DBlock>) -> Vec<u64> {
+    crate::anchor_edit::each_paragraph_mut(&mut blocks, &mut |p| {
+        for r in &mut p.runs {
+            if let Some(n) = &mut r.fmt.footnote {
+                n.id.clear();
+            }
+        }
+    });
+    crate::keep_fine::content_hashes(&blocks)
 }
 
 /// Cuts the tables and lists of the kept source into units ([`crate::keep_fine`])
 fn build_fine(doc: &mut Document) {
     let Some(mut keep) = doc.keep.take() else { return };
-    if doc.footnotes.is_empty() {
+    {
         let d: &Document = doc;
-        let mut w = Writer { doc: d, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: d.blocks.len() };
+        let mut w = Writer { doc: d, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: d.blocks.len(), labels: labels_of(&keep) };
         let shift = w.has_title() as u8;
         std::sync::Arc::make_mut(&mut keep).build_fine(&d.blocks, crate::keep_fine::Dialect::Md, |from, to| {
             w.out.clear();
@@ -309,6 +351,8 @@ struct Reader {
     doc: Document,
     /// The footnote definitions of the file
     notes: Vec<(String, Vec<Block>)>,
+    /// The label of each footnote made (the id, the label)
+    labels: Vec<(String, String)>,
     /// The number of footnotes made so far (their ids are `adoc1`, `adoc2`, ...)
     fresh: usize,
     /// The number of lists read so far
@@ -334,7 +378,7 @@ pub(crate) const OFFICE_NUMBERS: u8 = crate::list_preset::PASTED_NUMBERS;
 /// With `office` set, what the readers keep as marked source lines (the fences of a code block, a
 /// task item, a rule) becomes ordinary paragraphs, which any program shows as they look here
 pub(crate) fn blocks_for_paste(blocks: &[Block], office: bool, first: u32) -> Vec<DBlock> {
-    let mut r = Reader { doc: Document::default(), notes: Vec::new(), fresh: 0, lists: first, office: office.then(Office::default) };
+    let mut r = Reader { doc: Document::default(), notes: Vec::new(), fresh: 0, lists: first, office: office.then(Office::default), labels: Vec::new() };
     let mut out = Vec::new();
     r.blocks(blocks, 0, &mut out);
     if office {
@@ -522,6 +566,19 @@ impl Reader {
                         }
                     }
                 }
+                // A code block, a quote and an HTML block of the item: their lines have the indent of
+                // the item's text, so the writer puts them back under it and the numbers go on
+                Block::Code { .. } | Block::Quote(_) | Block::Html(_) if in_item && self.office.is_none() => {
+                    let at = out.len();
+                    self.block(b, 0, out);
+                    let plain = out[at..].iter().all(|b| matches!(b, DBlock::Para(p) if p.list == ListKind::None && p.indent == 0));
+                    in_item = plain;
+                    for b in out[at..].iter_mut().filter(|_| plain) {
+                        if let DBlock::Para(p) = b {
+                            p.indent = depth + 1;
+                        }
+                    }
+                }
                 other => {
                     in_item = false;
                     self.block(other, 0, out)
@@ -660,6 +717,8 @@ impl Reader {
                 // `image:path[alt]` as text, and so does this one
                 Inline::Image { alt, url } => out.push(run(&format!("image:{url}[{alt}]"), fmt_of(f))),
                 Inline::Break => out.push(run("\n", fmt_of(f))),
+                // (`<br>` at the end of a line: the line end after it is no space)
+                Inline::Soft if out.last().is_some_and(|r| r.text.ends_with('\n')) => {}
                 Inline::Soft => out.push(run(SOFT, fmt_of(f))),
                 Inline::FootnoteRef(label) => self.note(label, out),
             }
@@ -674,6 +733,7 @@ impl Reader {
         };
         self.fresh += 1;
         let id = format!("adoc{}", self.fresh);
+        self.labels.push((id.clone(), label.to_string()));
         let mut tmp = Vec::new();
         // A note inside a note has no meaning: the labels of the inner ones stay as text
         let saved = std::mem::take(&mut self.notes);
@@ -845,8 +905,9 @@ pub fn write(doc: &Document) -> (String, Vec<String>) {
     }
     let marked = doc.without_empty_marks();
     let doc = marked.as_ref().unwrap_or(doc);
-    let mut w = Writer { doc, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: doc.blocks.len() };
-    if let Some(k) = doc.keep.clone().filter(|k| k.from == Some(crate::keep_fine::Dialect::Md) && doc.footnotes.is_empty()) {
+    let mut w = Writer { doc, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: doc.blocks.len(), labels: Vec::new() };
+    if let Some(k) = doc.keep.clone().filter(|k| k.from == Some(crate::keep_fine::Dialect::Md)) {
+        w.labels = labels_of(&k);
         // Blocks that did not change since the file was read are written as they were
         w.notices();
         let shift = w.has_title() as u8;
@@ -857,9 +918,12 @@ pub fn write(doc: &Document) -> (String, Vec<String>) {
             std::mem::take(&mut w.out)
         };
         let parts = k.plan(&doc.blocks);
+        // (The text of a part is read with the reference definitions of the whole file)
+        let defs = k.definitions();
+        let read_part = |t: &str| said(if defs.is_empty() { read(t) } else { read(&format!("{t}\n\n{defs}")) }.blocks);
         let mut verify = |mixed: &str, generated: &str, new: &[DBlock]| {
-            let m = crate::keep_fine::content_hashes(&read(mixed).blocks);
-            m == crate::keep_fine::content_hashes(new) || m == crate::keep_fine::content_hashes(&read(generated).blocks)
+            let m = read_part(mixed);
+            m == said(new.to_vec()) || m == read_part(generated)
         };
         let text = k.compose(&head, &parts, &doc.blocks, &mut verify, |from, to| {
             w.out.clear();
@@ -867,6 +931,20 @@ pub fn write(doc: &Document) -> (String, Vec<String>) {
             w.range(from, to, shift);
             std::mem::take(&mut w.out)
         });
+        let mut text = w.notes_as_read(&k, text);
+        if !w.notes.is_empty() {
+            // The notes that are new
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            let mut new = String::new();
+            w.new_notes(&mut new);
+            text.push('\n');
+            text.push_str(&new);
+            if k.crlf {
+                text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+            }
+        }
         return (text, w.lost);
     }
     w.document();
@@ -874,24 +952,7 @@ pub fn write(doc: &Document) -> (String, Vec<String>) {
     if !w.notes.is_empty() {
         text.push('\n');
     }
-    // A note can hold marks of its own: the list grows while it is written
-    let mut k = 0;
-    while k < w.notes.len() {
-        let (id, endnote) = w.notes[k].clone();
-        let body = w.note_text(&id, endnote);
-        let mut lines = body.split('\n');
-        text.push_str(&format!("[^{}]: {}\n", k + 1, lines.next().unwrap_or("")));
-        for l in lines {
-            if l.is_empty() {
-                text.push('\n');
-            } else {
-                text.push_str("    ");
-                text.push_str(l);
-                text.push('\n');
-            }
-        }
-        k += 1;
-    }
+    w.new_notes(&mut text);
     while text.ends_with("\n\n") {
         text.pop();
     }
@@ -907,6 +968,8 @@ struct Writer<'a> {
     /// The footnotes referred to, in the order of the marks: (id, endnote)
     notes: Vec<(String, bool)>,
     out: String,
+    /// The labels that the footnotes of the file have in it (the id, the label)
+    labels: Vec<(String, String)>,
     /// The last thing written is a list item (the next item follows it without a blank line)
     in_list: bool,
     /// The blocks from here on are not written now (the end of the run being written)
@@ -1069,8 +1132,11 @@ impl<'a> Writer<'a> {
         self.paragraph_looks(p);
         // ---- lines AsciiDoc keeps as source: code blocks, rules, task items
         if sid == "指定の行" || sid == "ブロックの区切り" || (crate::adoc::is_block_inner(sid) && crate::adoc::is_mono_block(sid)) {
-            list.reset();
-            return self.code(i);
+            let cont = p.indent.checked_sub(1).and_then(|d| list.continuation(d));
+            if cont.is_none() {
+                list.reset();
+            }
+            return self.code(i, cont.as_deref().unwrap_or(""));
         }
         if sid == "横の区切り線" {
             list.reset();
@@ -1084,7 +1150,7 @@ impl<'a> Writer<'a> {
             let mut fresh = 0usize;
             let runs = crate::inline::parse(&text, &mut scratch, &mut fresh).unwrap_or_else(|_| vec![run(&text, CharFormat::default())]);
             let runs: Vec<Run> = runs.into_iter().filter(|r| r.fmt.footnote.is_none()).collect();
-            let body = self.inline_in(&runs, false).replace("\\\n", " ").replace('\n', " ");
+            let body = one_line(&self.inline_in(&runs, false));
             let line = format!("- [{}] {}", if checked { "x" } else { " " }, escape_line_start(body.trim_start()));
             let new = list.starts_new(depth, ListKind::Bullet, None);
             let pad = list.pad(depth, 2);
@@ -1117,7 +1183,7 @@ impl<'a> Writer<'a> {
             ParaStyle::Heading(n) => {
                 list.reset();
                 let level = (n + shift).clamp(1, 6);
-                let mut text = self.inline_in(&p.runs, false).replace("\\\n", " ").replace('\n', " ");
+                let mut text = one_line(&self.inline_in(&p.runs, false));
                 if text.trim().is_empty() {
                     return i + 1;
                 }
@@ -1130,19 +1196,22 @@ impl<'a> Writer<'a> {
             }
             ParaStyle::Title => {
                 list.reset();
-                let text = self.inline_in(&p.runs, false).replace("\\\n", " ").replace('\n', " ");
+                let text = one_line(&self.inline_in(&p.runs, false));
                 if !text.trim().is_empty() {
                     self.push_block(&format!("# {}", text.trim()));
                 }
                 return i + 1;
             }
             ParaStyle::Quote => {
-                list.reset();
+                let cont = p.indent.checked_sub(1).and_then(|d| list.continuation(d));
+                if cont.is_none() {
+                    list.reset();
+                }
                 // The quote runs on while the paragraphs are quotes
                 let mut parts = Vec::new();
                 let mut j = i;
                 while let Some(DBlock::Para(q)) = blocks.get(j) {
-                    if q.style != ParaStyle::Quote {
+                    if q.style != ParaStyle::Quote || q.indent != p.indent {
                         break;
                     }
                     self.paragraph_looks(q);
@@ -1155,7 +1224,7 @@ impl<'a> Writer<'a> {
                 let body = parts.join("\n\n");
                 let quoted: Vec<String> = body.split('\n').map(|l| if l.is_empty() { ">".to_string() } else { format!("> {l}") }).collect();
                 if !quoted.is_empty() {
-                    self.push_block(&quoted.join("\n"));
+                    self.push_block(&under(cont.as_deref().unwrap_or(""), &quoted.join("\n")));
                 }
                 return j;
             }
@@ -1312,6 +1381,19 @@ fn task_parts(p: &Paragraph) -> (u8, bool, String) {
     (stars.saturating_sub(1) as u8, checked, text.trim_start().to_string())
 }
 
+/// The lines of a block with the indent of the list item it stands in
+fn under(cont: &str, text: &str) -> String {
+    if cont.is_empty() {
+        return text.to_string();
+    }
+    text.split('\n').map(|l| if l.is_empty() { String::new() } else { format!("{cont}{l}") }).collect::<Vec<_>>().join("\n")
+}
+
+/// The text of a line that cannot be divided (a heading): its line breaks are `<br>`
+fn one_line(text: &str) -> String {
+    text.replace("\\\n", "<br>").replace('\n', " ")
+}
+
 /// The description of a picture line kept in the source (`image::path[alt]`)
 fn image_alt(raw: &str) -> Option<String> {
     let rest = raw.trim().strip_prefix("image::")?;
@@ -1413,7 +1495,14 @@ impl<'a> Writer<'a> {
         let text = self.inline(&p.runs);
         let lines: Vec<String> = text.split('\n').map(|l| l.trim_start().to_string()).collect();
         // Every line is a line of Markdown: a character at its start may mean a block
-        lines.iter().map(|l| escape_line_start(l)).collect::<Vec<_>>().join("\n")
+        let mut text = lines.iter().map(|l| escape_line_start(l)).collect::<Vec<_>>().join("\n");
+        // `\` before a line end is no break at the end of a paragraph
+        let mut last = String::new();
+        while text.ends_with("\\\n") {
+            text.truncate(text.len() - 2);
+            last.push_str("<br>");
+        }
+        text + &last
     }
 
     /// The runs as Markdown inline text. A hard line break is `\` and a newline
@@ -1442,7 +1531,11 @@ impl<'a> Writer<'a> {
             for (is_image, piece) in split_images(&r.text) {
                 if let (true, Some((alt, url))) = (is_image, inline_image(&piece)) {
                     let text = format!("![{}]({})", escape_alt(&alt), url_text(&url));
-                    segs.push(Seg { look: Look::default(), text, note: None, raw: true });
+                    // (a badge: the picture keeps the link it stands in)
+                    segs.push(Seg { look: Look { link: look.link.clone(), ..Look::default() }, text, note: None, raw: true });
+                    continue;
+                }
+                if piece.is_empty() {
                     continue;
                 }
                 match segs.last_mut() {
@@ -1504,7 +1597,7 @@ impl<'a> Writer<'a> {
         // neighbours are inside, so a span goes on through it.
         let own: Vec<Vec<Mark>> = segs
             .iter()
-            .map(|s| if s.note.is_some() || s.raw { Vec::new() } else { marks_of(&s.look, &s.text) })
+            .map(|s| if s.note.is_some() { Vec::new() } else { marks_of(&s.look, &s.text) })
             .collect();
         let wanted: Vec<Vec<Mark>> = (0..segs.len())
             .map(|k| {
@@ -1520,24 +1613,30 @@ impl<'a> Writer<'a> {
             .collect();
         let mut out = String::new();
         let mut stack: Vec<Mark> = Vec::new();
+        // Where the emphasis marks stand in `out`, in their order: (place, length, it opens)
+        let mut placed: Vec<(usize, usize, bool)> = Vec::new();
         for (k, s) in segs.iter().enumerate() {
             // What this piece writes, and the character it starts with after the marks
             let (lead, body): (String, String) = if let Some((id, endnote)) = &s.note {
                 if *endnote {
                     self.lose("文末脚注(脚注にしました)");
                 }
-                let n = match self.notes.iter().position(|x| x == &(id.clone(), *endnote)) {
-                    Some(i) => i + 1,
+                let label = match self.labels.iter().find(|l| l.0 == *id) {
+                    Some(l) => l.1.clone(),
                     None => {
-                        self.notes.push((id.clone(), *endnote));
-                        self.notes.len()
+                        let i = self.notes.iter().position(|x| x == &(id.clone(), *endnote)).unwrap_or_else(|| {
+                            self.notes.push((id.clone(), *endnote));
+                            self.notes.len() - 1
+                        });
+                        self.new_label(i)
                     }
                 };
-                (String::new(), format!("[^{n}]"))
+                (String::new(), format!("[^{label}]"))
             } else if s.raw {
                 (String::new(), s.text.clone())
             } else if s.look.mono {
-                (String::new(), code_span(&s.text))
+                // A code span holds no line break: it goes on in another one after the break
+                (String::new(), s.text.split('\n').map(|t| if t.is_empty() { String::new() } else { code_span(t) }).collect::<Vec<_>>().join("\\\n"))
             } else if wanted[k].is_empty() && own[k].is_empty() || s.text.trim_matches([' ', '\t']).is_empty() {
                 // No marks, or blanks: the blanks are written as they are
                 (String::new(), escape_text(&s.text))
@@ -1552,10 +1651,14 @@ impl<'a> Writer<'a> {
             // Close the marks that are not wanted, and the ones above them (they are opened again)
             let keep = stack.iter().zip(&want).take_while(|(a, b)| a == b).count();
             let mut closes = String::new();
+            let mut close_at: Vec<(usize, usize, bool)> = Vec::new();
             let mut closed_emph = false;
             while stack.len() > keep {
                 let m = stack.pop().unwrap_or(Mark::Bold);
-                closed_emph |= !matches!(m, Mark::Link(_));
+                if !matches!(m, Mark::Link(_)) {
+                    closed_emph = true;
+                    close_at.push((closes.len(), m.close().len(), false));
+                }
                 closes.push_str(&m.close());
             }
             if !closes.is_empty() {
@@ -1564,6 +1667,7 @@ impl<'a> Writer<'a> {
                 let blanks = out.split_off(kept);
                 let first = if auto { Some('<') } else { lead.chars().next().or_else(|| body.chars().next()) };
                 let before = out.chars().next_back();
+                placed.extend(close_at.iter().map(|(p, n, o)| (out.len() + p, *n, *o)));
                 out.push_str(&closes);
                 if soft_ok && closed_emph && blanks.is_empty() && lead.is_empty() && before.is_some_and(is_punct) && first.is_some_and(|c| !is_punct(c) && !c.is_whitespace()) && (before.is_some_and(is_wide) || first.is_some_and(is_wide)) {
                     // `**…。**こちら` does not close; a line end between them reads back as the same text
@@ -1573,10 +1677,14 @@ impl<'a> Writer<'a> {
             }
             // Open the marks that are wanted and not yet open
             let mut opens = String::new();
+            let mut open_at: Vec<(usize, usize, bool)> = Vec::new();
             let mut opened_emph = false;
             for m in want.iter() {
                 if !stack.contains(m) {
-                    opened_emph |= !matches!(m, Mark::Link(_));
+                    if !matches!(m, Mark::Link(_)) {
+                        opened_emph = true;
+                        open_at.push((opens.len(), m.open().len(), true));
+                    }
                     opens.push_str(&m.open());
                     stack.push(m.clone());
                 }
@@ -1589,6 +1697,7 @@ impl<'a> Writer<'a> {
                 if soft_ok && opened_emph && lead.is_empty() && first.is_some_and(is_punct) && before.is_some_and(|c| !is_punct(c) && !c.is_whitespace()) && (before.is_some_and(is_wide) || first.is_some_and(is_wide)) {
                     out.push('\n');
                 }
+                placed.extend(open_at.iter().map(|(p, n, o)| (out.len() + p, *n, *o)));
                 out.push_str(&opens);
             }
             out.push_str(&body);
@@ -1598,11 +1707,89 @@ impl<'a> Writer<'a> {
             let kept = out.trim_end_matches([' ', '\t']).len();
             let blanks = out.split_off(kept);
             while let Some(m) = stack.pop() {
+                if !matches!(m, Mark::Link(_)) {
+                    placed.push((out.len(), m.close().len(), false));
+                }
                 out.push_str(&m.close());
             }
             out.push_str(&blanks);
         }
-        out
+        if placed.is_empty() {
+            return out;
+        }
+        // Marks next to punctuation inside a word do not open or close (`**a-**b`): such a pair is
+        // written as tags, and all of them when the text still reads as another
+        let some = with_tags(&out, &placed, false);
+        let want: String = segs.iter().map(|s| s.text.as_str()).filter(|t| !t.contains("](")).collect();
+        let stars = |t: &str| t.matches(['*', '~']).count();
+        let read: String = crate::md::plain(&crate::md::inlines(&some, crate::md::Ext::document()));
+        if stars(&read) > stars(&want) {
+            return with_tags(&out, &placed, true);
+        }
+        some
+    }
+
+    /// The label of the new note `i`: the numbers the file does not use yet, in order
+    fn new_label(&self, i: usize) -> String {
+        (1u32..).map(|n| n.to_string()).filter(|n| self.labels.iter().all(|l| l.1 != *n)).nth(i).unwrap_or_default()
+    }
+
+    /// Writes the definitions of `notes`
+    fn new_notes(&mut self, text: &mut String) {
+        // A note can hold marks of its own: the list grows while it is written
+        let mut k = 0;
+        while k < self.notes.len() {
+            let (id, endnote) = self.notes[k].clone();
+            text.push_str(&self.note_definition(&self.new_label(k), &id, endnote));
+            k += 1;
+        }
+    }
+
+    fn note_definition(&mut self, label: &str, id: &str, endnote: bool) -> String {
+        let body = self.note_text(id, endnote);
+        let mut lines = body.split('\n');
+        let mut text = format!("[^{label}]: {}\n", lines.next().unwrap_or(""));
+        for l in lines {
+            if !l.is_empty() {
+                text.push_str("    ");
+                text.push_str(l);
+            }
+            text.push('\n');
+        }
+        text
+    }
+
+    /// The definitions of the notes that were changed are written anew in their places, and those
+    /// of the notes that were taken out are left out
+    fn notes_as_read(&mut self, k: &crate::keep::SourceKeep, mut text: String) -> String {
+        let doc = self.doc;
+        let mut marks = std::collections::HashSet::new();
+        crate::each_paragraph(&doc.blocks, &mut |p| marks.extend(p.runs.iter().filter_map(|r| r.fmt.footnote.as_ref().map(|n| n.id.clone()))));
+        let mut done: Vec<&str> = Vec::new();
+        for n in &k.notes {
+            if done.contains(&n.label.as_str()) {
+                continue;
+            }
+            // (marks with the same label are notes of their own in the document)
+            let same: Vec<_> = k.notes.iter().filter(|m| m.label == n.label && marks.contains(&m.id)).collect();
+            done.push(&n.label);
+            let changed = same.iter().find(|m| doc.footnotes.iter().find(|f| f.id == m.id).is_some_and(|f| note_hash(f) != m.hash));
+            let new = match (same.is_empty(), changed) {
+                (true, _) => String::new(),
+                (_, Some(m)) => self.note_definition(&n.label, &m.id, false),
+                _ => continue,
+            };
+            let new = if k.crlf { new.replace('\n', "\r\n") } else { new };
+            let mut from = 0;
+            while let Some(i) = text[from..].find(&n.text).map(|i| i + from) {
+                if i == 0 || text[..i].ends_with(['\n', '\r']) {
+                    text.replace_range(i..i + n.text.len(), &new);
+                    break;
+                }
+                from = i + 1;
+            }
+        }
+        text
     }
 
     /// The text of a footnote
@@ -1624,8 +1811,8 @@ impl<'a> Writer<'a> {
     }
 
     /// A code block: the lines the AsciiDoc reader keeps for one, from the paragraph at `i`.
-    /// Returns the index after it.
-    fn code(&mut self, i: usize) -> usize {
+    /// `cont` is the indent of the list item it stands in. Returns the index after it.
+    fn code(&mut self, i: usize, cont: &str) -> usize {
         let blocks = &self.doc.blocks[..self.end];
         let mut lang = String::new();
         let mut j = i;
@@ -1693,7 +1880,7 @@ impl<'a> Writer<'a> {
             return j.max(i + 1);
         }
         if raw_html {
-            self.push_block(&lines.join("\n"));
+            self.push_block(&under(cont, &lines.join("\n")));
             return j.max(i + 1);
         }
         let longest = lines
@@ -1708,7 +1895,7 @@ impl<'a> Writer<'a> {
             text.push('\n');
         }
         text.push_str(&fence);
-        self.push_block(&text);
+        self.push_block(&under(cont, &text));
         j.max(i + 1)
     }
 
@@ -1885,6 +2072,59 @@ impl Mark {
             Mark::Italic => "*".into(),
         }
     }
+}
+
+/// Writes the emphasis marks of `text` that stand at `placed` as HTML tags: all of them, or the
+/// pairs of which one mark cannot open or close where it stands (the flanking rules of CommonMark)
+fn with_tags(text: &str, placed: &[(usize, usize, bool)], all: bool) -> String {
+    let star = |i: usize| text[i..].chars().next();
+    let good = |&(at, _, opens): &(usize, usize, bool)| {
+        let c = star(at);
+        // The whole run of this character, without one that a backslash makes text
+        let mut a = at;
+        while a > 0 && text[..a].ends_with(|x| Some(x) == c) && placed.iter().any(|p| p.0 < a && p.0 + p.1 >= a) {
+            a -= 1;
+        }
+        let b = at + text[at..].chars().take_while(|x| Some(*x) == c).count();
+        let (before, after) = (text[..a].chars().next_back(), text[b..].chars().next());
+        let ws = |x: Option<char>| x.is_none_or(char::is_whitespace);
+        let pu = |x: Option<char>| x.is_some_and(is_punct);
+        if opens {
+            !ws(after) && (!pu(after) || ws(before) || pu(before))
+        } else {
+            !ws(before) && (!pu(before) || ws(after) || pu(after))
+        }
+    };
+    // The marks in pairs
+    let mut open: Vec<usize> = Vec::new();
+    let mut tag = vec![false; placed.len()];
+    for (k, p) in placed.iter().enumerate() {
+        if p.2 {
+            open.push(k);
+        } else if let Some(o) = open.pop() {
+            let t = all || !good(&placed[o]) || !good(p);
+            (tag[o], tag[k]) = (t, t);
+        }
+    }
+    let mut out = String::new();
+    let mut from = 0;
+    for (k, &(at, n, opens)) in placed.iter().enumerate() {
+        out.push_str(&text[from..at]);
+        let mark = &text[at..at + n];
+        from = at + n;
+        if tag[k] {
+            let name = match mark {
+                "**" => "strong",
+                "~~" => "del",
+                _ => "em",
+            };
+            out.push_str(&if opens { format!("<{name}>") } else { format!("</{name}>") });
+        } else {
+            out.push_str(mark);
+        }
+    }
+    out.push_str(&text[from..]);
+    out
 }
 
 /// The marks a piece of text with this look is inside, outermost first

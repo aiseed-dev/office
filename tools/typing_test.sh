@@ -4,10 +4,10 @@
 #   tools/typing_test.sh build                        build the tests (again after each change)
 #   tools/typing_test.sh short                        the short cases, for the regular check
 #   tools/typing_test.sh run <names>                  other tests of writer, by their names
-#   tools/typing_test.sh long <parts> <places> [text] [tables] [borders] [adoc] [pastes] [cellpastes] [headers] [boxes] [notes] [drawings]
+#   tools/typing_test.sh long <parts> <places> [text] [tables] [borders] [adoc] [pastes] [cellpastes] [headers] [boxes] [notes] [drawings] [markdown]
 #                                                     new places in new documents each time
 #
-# DOCS=<folder of docx files> for `long` (without it, the manuals of this repository).
+# DOCS=<folder of docx files, md files for markdown> for `long` (without it, the manuals of this repository).
 # SEED=<n> repeats a run (the seeds are in target/typing/out/seeds.log). ONLY=Delete,Join takes
 # some of the operations, by their names in input_real_tests.rs. LIMIT=<seconds> for each part.
 cd "$(dirname "$0")/.." || exit 1
@@ -51,7 +51,7 @@ for k in sys.argv[2:]:
     for f in glob.glob(f'{T}/out.{k}.*'):
         t=open(f,errors='replace').read()
         if f.endswith('.log'):
-            m=re.findall(r'^\S+\.(?:docx|adoc): ([\d.]+)s',t,re.M); docs+=len(m); sec+=sum(map(float,m))
+            m=re.findall(r'^\S+\.(?:docx|adoc|md): ([\d.]+)s',t,re.M); docs+=len(m); sec+=sum(map(float,m))
             for l in re.findall(r"panicked at .*\n.*",t):
                 if 'edits' not in l: n['PANIC '+l[:200]]+=1
             continue

@@ -498,6 +498,53 @@ fn render_pipe(cells: &[String], s: PipeStyle) -> String {
     format!("{}{}{}", if s.lead { "|" } else { "" }, body.join("|"), if s.trail { "|" } else { "" })
 }
 
+/// The cells of a pipe row with the blanks around them, and what stands before the first pipe
+fn raw_cells(line: &str) -> Option<(&str, Vec<&str>)> {
+    let t = line.trim_end();
+    let lead = t.len() - t.trim_start().len();
+    let body = t[lead..].strip_prefix('|')?.strip_suffix('|')?;
+    let (mut out, mut from, mut prev_bs) = (Vec::new(), 0, false);
+    for (i, c) in body.char_indices() {
+        if c == '|' && !prev_bs {
+            out.push(&body[from..i]);
+            from = i + 1;
+        }
+        prev_bs = c == '\\' && !prev_bs;
+    }
+    out.push(&body[from..]);
+    Some((&t[..lead], out))
+}
+
+/// The width of a text in a monospaced font
+fn mono_width(s: &str) -> usize {
+    s.chars().map(|c| 1 + crate::md_doc::is_wide(c) as usize).sum()
+}
+
+/// The row `new` in the columns of a table whose pipes stand under one another: the cells are
+/// filled up with blanks to the width of the column. `i` is the row it stands for
+fn in_columns(units: &[String], i: usize, new: &str) -> Option<String> {
+    let rows: Vec<_> = units.iter().map(|u| raw_cells(u)).collect::<Option<_>>()?;
+    let (lead, old) = &rows[i];
+    let (_, cells) = raw_cells(new)?;
+    if cells.len() != old.len() || rows.iter().any(|r| r.1.len() != old.len()) {
+        return None;
+    }
+    let mut out = format!("{lead}|");
+    for (c, cell) in cells.iter().enumerate() {
+        let w = mono_width(old[c]);
+        if cell.trim() == old[c].trim() {
+            out.push_str(old[c]);
+        } else {
+            out.push_str(cell);
+            if rows.iter().all(|r| mono_width(r.1[c]) == w) {
+                out.push_str(&" ".repeat(w.saturating_sub(mono_width(cell))));
+            }
+        }
+        out.push('|');
+    }
+    Some(out)
+}
+
 // ---------------------------------------------------------------------------------------------
 // Building and merging
 // ---------------------------------------------------------------------------------------------
@@ -530,7 +577,7 @@ impl SourceKeep {
         for k in 0..self.segs.len() {
             self.segs[k].fine = None;
             let s = &self.segs[k];
-            if !s.defs.is_empty() || s.first + s.count > blocks.len() {
+            if s.first + s.count > blocks.len() {
                 continue;
             }
             let table = match (s.count, blocks.get(s.first)) {
@@ -545,6 +592,10 @@ impl SourceKeep {
                 None => None,
             };
             if table.is_none() && !blocks[s.first..s.first + s.count].iter().all(|b| matches!(b, Block::Para(_))) {
+                continue;
+            }
+            // Reference definitions stand between the items of a list; those before it are not its own
+            if !s.defs.is_empty() && (table.is_some() || d != Dialect::Md) {
                 continue;
             }
             let Some(src) = split(&s.text, d, dims) else { continue };
@@ -573,6 +624,21 @@ impl SourceKeep {
                 .collect();
             self.segs[k].fine = Some(Fine { kind: src.kind, units: src.units, keys, tail: src.tail, styles });
         }
+    }
+
+    /// The text of a unit of the segment `k` without the reference definitions that follow it
+    fn own_text<'a>(&self, k: usize, unit: &'a str) -> &'a str {
+        let defs = &self.segs[k].defs;
+        let mut end = unit.len();
+        for l in lines_of(unit).into_iter().rev() {
+            let def = !blank(l) && defs.lines().any(|d| d.trim() == l.trim());
+            if !def && !blank(l) {
+                break;
+            }
+            end -= l.len();
+        }
+        let has = !defs.is_empty() && lines_of(&unit[end..]).iter().any(|l| !blank(l));
+        if has { unit[..end].trim_end_matches(['\n', '\r']) } else { unit }
     }
 
     /// The text of the segment `k`, with the units that have not changed as they were read.
@@ -610,6 +676,7 @@ impl SourceKeep {
         }
         let eol = if self.crlf { "\r\n" } else { "\n" };
         let mut out = String::new();
+        let mut placed = vec![false; fine.units.len()];
         for (j, u) in sp.units.iter().enumerate() {
             match m[j] {
                 Some(i) => {
@@ -619,7 +686,21 @@ impl SourceKeep {
                     }
                 }
                 None => {
-                    let t = restyle(u, &sp, j, fine, d, paired(&m, j, fine.units.len()), mode);
+                    let old = paired(&m, j, fine.units.len());
+                    let u = &self.with_references(old.map_or("", |i| &fine.units[i]), u);
+                    let mut t = restyle(u, &sp, j, fine, d, old, mode);
+                    if mode == 2 && fine.kind == Kind::List {
+                        let gone = (0..fine.units.len()).filter(|i| !m.contains(&Some(*i))).map(|i| fine.units[i].as_str());
+                        t = old_paragraphs(&t, &gone.collect::<Vec<_>>());
+                    }
+                    // The definitions under the item stay under it
+                    if let Some(i) = old.filter(|&i| !m.contains(&Some(i)) && !std::mem::replace(&mut placed[i], true)) {
+                        let own = &fine.units[i][self.own_text(k, &fine.units[i]).len()..];
+                        if !own.is_empty() {
+                            t.truncate(t.trim_end().len());
+                            t.push_str(own);
+                        }
+                    }
                     let t = if self.crlf { t.replace("\r\n", "\n").replace('\n', "\r\n") } else { t };
                     out.push_str(&t);
                     if !out.ends_with('\n') && !out.ends_with('\r') {
@@ -627,6 +708,12 @@ impl SourceKeep {
                     }
                 }
             }
+        }
+        // The definitions of an item that was taken out
+        let gone: Vec<&str> = lines_of(&self.segs[k].defs).into_iter().filter(|l| !out.contains(l.trim())).collect();
+        if !gone.is_empty() {
+            out.push_str(eol);
+            gone.iter().for_each(|l| out.push_str(l));
         }
         out.push_str(&fine.tail);
         let flat = out.replace("\r\n", "\n");
@@ -636,6 +723,31 @@ impl SourceKeep {
         }
         Some(out)
     }
+}
+
+/// The paragraphs of a unit that say what a paragraph of the units `old` said, as they stood there
+/// (the text under an item goes to the next item when a new one is put between)
+fn old_paragraphs(unit: &str, old: &[&str]) -> String {
+    let chunks = |t: &'_ str| -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut was = None;
+        for l in lines_of(t) {
+            match out.last_mut() {
+                Some(c) if was == Some(blank(l)) => c.push_str(l),
+                _ => out.push(l.to_string()),
+            }
+            was = Some(blank(l));
+        }
+        out
+    };
+    let have: Vec<String> = old.iter().flat_map(|u| chunks(u)).filter(|c| c.lines().count() > 1 && !blank(c)).collect();
+    chunks(unit)
+        .into_iter()
+        .map(|c| match have.iter().find(|h| h.split_whitespace().eq(c.split_whitespace())) {
+            Some(h) if indent_of(h) == indent_of(&c) => h.clone(),
+            _ => c,
+        })
+        .collect()
 }
 
 /// For each new key, the index of the old key it equals, in the order of both
@@ -685,7 +797,23 @@ fn restyle(unit: &str, sp: &Split, j: usize, fine: &Fine, d: Dialect, old: Optio
         // The source unit of the same level that is nearest
         let (g, at) = (indent_of(unit), old.unwrap_or(0) as isize);
         let near = fine.styles.iter().enumerate().filter(|(_, x)| x.g_indent == g).min_by_key(|(i, _)| (*i as isize - at).abs());
-        let t = near.map_or_else(|| unit.to_string(), |(_, st)| reindent(unit, *st));
+        let mut t = near.map_or_else(|| unit.to_string(), |(_, st)| reindent(unit, *st));
+        // The bullet of the source (`*`, `+`): another one would start a new list
+        if let (Dialect::Md, Some((i, _))) = (d, near) {
+            let bullet = fine.units[i].trim_start().chars().next().filter(|c| matches!(c, '*' | '+'));
+            let lead = t.len() - t.trim_start().len();
+            if let (Some(c), true) = (bullet, t[lead..].starts_with("- ")) {
+                t.replace_range(lead..lead + 1, c.encode_utf8(&mut [0; 4]));
+            }
+        }
+        // The blank line after the item is as in the source
+        if let (Dialect::Md, 1.., Some(o)) = (d, mode, old.and_then(|i| fine.units.get(i))) {
+            match (ends_in_blank(o), ends_in_blank(&t)) {
+                (false, true) => t = format!("{}\n", t.trim_end()),
+                (true, false) => t.push('\n'),
+                _ => {}
+            }
+        }
         if mode > 0 {
             if let Some(o) = old.and_then(|i| fine.units.get(i)) {
                 // The whole segment is checked after all its units are put together
@@ -700,7 +828,8 @@ fn restyle(unit: &str, sp: &Split, j: usize, fine: &Fine, d: Dialect, old: Optio
     match d {
         Dialect::Md => {
             let line = unit.trim_end_matches(['\n', '\r']);
-            format!("{}\n", render_pipe(&pipe_cells(line), st.pipe))
+            let new = render_pipe(&pipe_cells(line), st.pipe);
+            format!("{}\n", old.and_then(|i| in_columns(&fine.units, i, &new)).unwrap_or(new))
         }
         Dialect::Adoc => {
             if sp.rows[j].is_none() {

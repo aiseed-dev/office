@@ -114,7 +114,12 @@ pub struct Parsed {
     pub starts: Vec<usize>,
     /// The lines of the source taken out as definitions (link references and footnotes)
     pub removed: Vec<usize>,
+    /// The lines (first, end) of the definition of each footnote in `notes`
+    pub note_lines: Vec<(usize, usize)>,
 }
+
+/// A footnote definition: its label, its lines, and where they stand in the file (first, end)
+type NoteSource = (String, Vec<String>, (usize, usize));
 
 /// How many levels a Markdown file may nest: block quotes and lists inside one another, links
 /// inside links, and emphasis inside emphasis. What lies deeper stays as text of the deepest level.
@@ -137,11 +142,12 @@ pub fn parse_doc(src: &str, ext: Ext) -> Parsed {
     let lines: Vec<String> = src.replace("\r\n", "\n").replace('\r', "\n").split('\n').map(expand_tabs).collect();
     let total = lines.len();
     let (lines, origin, refs, note_src) = take_definitions(lines, ext);
-    NOTES.with(|n| *n.borrow_mut() = note_src.iter().map(|(l, _)| l.clone()).collect());
+    NOTES.with(|n| *n.borrow_mut() = note_src.iter().map(|(l, ..)| l.clone()).collect());
     REFS.with(|r| *r.borrow_mut() = refs);
     let mut starts = Vec::new();
     let blocks = blocks_at(&lines, ext, 0, Some(&mut starts));
-    let notes = note_src.into_iter().map(|(label, body)| (label, self::blocks(&body, Ext { html: false, ..ext }, 0))).collect();
+    let note_lines = note_src.iter().map(|n| n.2).collect();
+    let notes = note_src.into_iter().map(|(label, body, _)| (label, self::blocks(&body, Ext { html: false, ..ext }, 0))).collect();
     REFS.with(|r| r.borrow_mut().clear());
     NOTES.with(|n| n.borrow_mut().clear());
     let starts = starts.into_iter().map(|k| origin[k]).collect();
@@ -150,11 +156,11 @@ pub fn parse_doc(src: &str, ext: Ext) -> Parsed {
         kept[*o] = true;
     }
     let removed = (0..total).filter(|k| !kept[*k]).collect();
-    Parsed { blocks, notes, starts, removed }
+    Parsed { blocks, notes, starts, removed, note_lines }
 }
 
 /// `[label]: destination "title"` at the start of a line: the lower-cased label and the destination
-fn ref_definition(l: &str) -> Option<(String, String)> {
+pub(crate) fn ref_definition(l: &str) -> Option<(String, String)> {
     if indent_of(l) > 3 {
         return None;
     }
@@ -197,12 +203,12 @@ fn note_definition(l: &str) -> Option<(String, String)> {
 /// Takes the definition lines out of the file: reference definitions, and (when the set has
 /// footnotes) footnote definitions with the lines indented under them. Lines in fenced code stay.
 #[allow(clippy::type_complexity)]
-fn take_definitions(lines: Vec<String>, ext: Ext) -> (Vec<String>, Vec<usize>, std::collections::HashMap<String, String>, Vec<(String, Vec<String>)>) {
+fn take_definitions(lines: Vec<String>, ext: Ext) -> (Vec<String>, Vec<usize>, std::collections::HashMap<String, String>, Vec<NoteSource>) {
     let mut out = Vec::new();
     // The index in the file of each line kept
     let mut origin: Vec<usize> = Vec::new();
     let mut refs = std::collections::HashMap::new();
-    let mut notes: Vec<(String, Vec<String>)> = Vec::new();
+    let mut notes: Vec<NoteSource> = Vec::new();
     let mut fence_mark: Option<(char, usize)> = None;
     let mut i = 0;
     while i < lines.len() {
@@ -229,6 +235,7 @@ fn take_definitions(lines: Vec<String>, ext: Ext) -> (Vec<String>, Vec<usize>, s
         if ext.footnotes && !after_text {
             if let Some((label, first)) = note_definition(l) {
                 let mut body = vec![first];
+                let from = i;
                 i += 1;
                 while i < lines.len() {
                     let n = &lines[i];
@@ -247,7 +254,7 @@ fn take_definitions(lines: Vec<String>, ext: Ext) -> (Vec<String>, Vec<usize>, s
                         break;
                     }
                 }
-                notes.push((label, body));
+                notes.push((label, body, (from, i)));
                 continue;
             }
         }
@@ -869,6 +876,41 @@ fn br_len(ch: &[char], i: usize) -> Option<usize> {
     ["<br>", "<br/>", "<br />"].iter().find(|t| rest.starts_with(**t)).map(|t| t.len())
 }
 
+/// The HTML tags that say what Markdown's emphasis marks say
+#[derive(Clone, Copy, PartialEq)]
+enum Tag {
+    Strong,
+    Em,
+    Del,
+}
+
+/// `<b>`, `</strong>` and the like at `i`, with no attributes: the name, whether it closes, the length
+fn emphasis_tag(ch: &[char], i: usize) -> Option<(&'static str, Tag, bool, usize)> {
+    let t: String = ch[i..].iter().take(9).collect::<String>().to_ascii_lowercase();
+    let (closes, rest) = match t.strip_prefix("</") {
+        Some(r) => (true, r),
+        None => (false, t.strip_prefix('<')?),
+    };
+    [("strong", Tag::Strong), ("b", Tag::Strong), ("em", Tag::Em), ("i", Tag::Em), ("del", Tag::Del), ("s", Tag::Del)]
+        .into_iter()
+        .find(|(n, _)| rest.strip_prefix(n).is_some_and(|r| r.starts_with('>')))
+        .map(|(n, tag)| (n, tag, closes, n.len() + 2 + closes as usize))
+}
+
+/// The index of the tag that closes the tag `name` opened before `from`
+fn closing_tag(ch: &[char], from: usize, name: &str) -> Option<usize> {
+    let mut depth = 0;
+    for j in (from..ch.len()).filter(|&j| ch[j] == '<') {
+        match emphasis_tag(ch, j) {
+            Some((n, _, true, _)) if n == name && depth == 0 => return Some(j),
+            Some((n, _, true, _)) if n == name => depth -= 1,
+            Some((n, _, false, _)) if n == name => depth += 1,
+            _ => {}
+        }
+    }
+    None
+}
+
 fn scan(src: &str, ext: Ext, links: bool) -> Vec<Node> {
     let ch: Vec<char> = src.chars().collect();
     let mut out: Vec<Node> = Vec::new();
@@ -880,6 +922,8 @@ fn scan(src: &str, ext: Ext, links: bool) -> Vec<Node> {
     };
     let mut i = 0;
     let mut delims = 0usize;
+    // The tags that nothing closes from here on (each is looked for once)
+    let mut open_tags: Vec<&'static str> = Vec::new();
     while i < ch.len() {
         let c = ch[i];
         match c {
@@ -888,6 +932,28 @@ fn scan(src: &str, ext: Ext, links: bool) -> Vec<Node> {
                 flush(&mut text, &mut out);
                 out.push(Node::Done(Inline::Break));
                 i += br_len(&ch, i).unwrap_or(1);
+            }
+            // `<strong>…</strong>` in a document: what the marks cannot say (`<strong>a,</strong>b`)
+            '<' if ext.footnotes && links && emphasis_tag(&ch, i).is_some_and(|(n, _, closes, len)| {
+                !closes && !open_tags.contains(&n) && {
+                    let found = closing_tag(&ch, i + len, n).is_some();
+                    if !found {
+                        open_tags.push(n);
+                    }
+                    found
+                }
+            }) =>
+            {
+                let Some((name, tag, _, len)) = emphasis_tag(&ch, i) else { unreachable!() };
+                let end = closing_tag(&ch, i + len, name).unwrap_or(ch.len());
+                flush(&mut text, &mut out);
+                let inner = inlines(&ch[i + len..end].iter().collect::<String>(), ext);
+                out.push(Node::Done(match tag {
+                    Tag::Strong => Inline::Strong(inner),
+                    Tag::Em => Inline::Emph(inner),
+                    Tag::Del => Inline::Strike(inner),
+                }));
+                i = (end + len + 1).min(ch.len());
             }
             '\\' if i + 1 < ch.len() && ch[i + 1] == '\n' => {
                 flush(&mut text, &mut out);
@@ -955,10 +1021,11 @@ fn scan(src: &str, ext: Ext, links: bool) -> Vec<Node> {
                     Some((inner, url, end)) => {
                         flush(&mut text, &mut out);
                         let inner_text: String = inner.iter().collect();
+                        // (An address inside the text of a link is not a link of its own)
                         if image {
                             out.push(Node::Done(Inline::Image { alt: plain(&inlines(&inner_text, ext)), url }));
                         } else {
-                            out.push(Node::Done(Inline::Link { text: inlines(&inner_text, ext), url }));
+                            out.push(Node::Done(Inline::Link { text: inlines(&inner_text, Ext { autolink: false, ..ext }), url }));
                         }
                         i = end;
                     }
