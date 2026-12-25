@@ -2373,8 +2373,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
             Block::Para(para) => {
                 // **浮かぶ表の直後の空の段落は場所を取らない**(Word は表の横に置く)。
                 // 行としては持つ(バイトの勘定とカーソルのため)が、y を進めない
+                // (the mark of a note is something to show, though it is no letter)
                 if std::mem::take(&mut ukabu)
-                    && para.runs.iter().all(|r| r.text.trim().is_empty())
+                    && para.runs.iter().all(|r| r.text.trim().is_empty() && r.fmt.footnote.is_none())
                     && para.images.is_empty()
                     && para.images_new.is_empty()
                     && para.anchors.is_empty()
@@ -3711,35 +3712,49 @@ pub(super) fn layout_notes(doc: &Document, m: &Metrics, frame: &Frame, sheet: &m
         // **id だけで引いてはいけない。** docx は footnotes.xml と
         // endnotes.xml を別々に番号付けするので、どちらも 1・2・3… から
         // 始まり **id は必ず衝突する**。脚注か文末脚注かまで見て一意になる
-        let Some(note) = doc.footnotes.iter()
-            .find(|n| n.id == fr.id && n.endnote == fr.endnote)
+        let Some((no, note)) = doc.footnotes.iter().enumerate()
+            .find(|(_, n)| n.id == fr.id && n.endnote == fr.endnote)
         else {
             // 印はあるのに中身が引けない。**作り話をせず、出さない**
             continue;
         };
         let label = count.next(fr.endnote);
+        // The width of the section (or of its columns) that holds the mark; an endnote stands at
+        // the end of the document, in the last section
+        let measure = if doc.vertical || sheet.num_sects.len() < 2 {
+            frame.measure_mm
+        } else {
+            let at = if fr.endnote { f32::MAX } else { *at_y };
+            sheet.num_sects.iter().rfind(|s| s.at <= at + 0.01).map_or(frame.measure_mm, |s| s.page.column_measure_mm())
+        };
         let mut lines: Vec<Line> = Vec::new();
         let mut y = 0.0f32;
+        let mut para_at = 0usize;
         for (pi, para) in note.paragraphs.iter().enumerate() {
             // 番号は注の頭に置く。箇条書きの印と同じ扱いで**本文の字ではない**
             let marker = (pi == 0).then(|| format!("{label} "));
+            let marker_len = marker.as_ref().map_or(0, |k| k.chars().count());
             let mut throwaway = NoteCount::default();
-            for cells in break_para(para, m, frame.measure_mm, marker.as_deref(),
+            for (li, cells) in break_para(para, m, measure, marker.as_deref(),
                                     doc.hyphenate, &mut throwaway, base, doc.compress_punct, 0.0,
-                                    doc.wrap_trail_spaces, &doc.kinsoku_rules) {
+                                    doc.wrap_trail_spaces, &doc.kinsoku_rules).into_iter().enumerate() {
                 let mut x = 0.0f32;
                 let cells: Vec<Cell> = cells.into_iter()
                     .map(|mut c| { c.x_mm = x; x += c.w_mm; c })
                     .collect();
                 y += note_lh;
-                lines.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: 0.0, byte0: 0, cell: None,
-                                  para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, before_mm: 0.0, head: 0 });
+                // (the number at the head of the note is not a letter of its text)
+                let head = if li == 0 { marker_len.min(cells.len()) } else { 0 };
+                let byte0 = para_at + cells[head..].iter().map(|c| c.off).min().unwrap_or(0);
+                lines.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: 0.0, byte0, cell: None,
+                                  para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, before_mm: 0.0, head });
             }
+            para_at += para.text_len() + 1;
         }
         if lines.is_empty() {
             continue;
         }
-        let block = NoteBlock { no: 0, at_y: *at_y, lines, h_mm: y };
+        let block = NoteBlock { no, at_y: *at_y, lines, h_mm: y, col: None, x_mm: 0.0, w_mm: measure };
         if fr.endnote {
             tail.push(block);
         } else {
@@ -3754,8 +3769,8 @@ pub(super) fn layout_notes(doc: &Document, m: &Metrics, frame: &Frame, sheet: &m
         // 本文との間を1行あける(仕切りは引かない — 文末は改まった場所なので)
         y += frame.line_height_mm;
         for b in tail {
+            sheet.end_notes.push((b.no, sheet.lines.len()..sheet.lines.len() + b.lines.len()));
             for l in b.lines {
-                y += 0.0;
                 sheet.lines.push(Line { y_mm: y + l.y_mm, ..l });
             }
             y += b.h_mm;
@@ -4437,6 +4452,7 @@ pub fn fold_vertical(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, line_mm: f32
     let base_of = |y: f32| -> Option<usize> {
         body_ys.iter().find(|(by, _)| *by >= y - 0.01).map(|&(_, i)| i).or(body_ys.last().map(|&(_, i)| i))
     };
+    let marks = mark_lines(sheet);
     for i in 0..sheet.lines.len() {
         // A line of a table cell stays where the layout put it, horizontal and inside its cell
         // (`vert_w` -1): the table itself is not turned into vertical writing, and its text
@@ -4474,6 +4490,11 @@ pub fn fold_vertical(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, line_mm: f32
         line.y_mm = pg_no as f32 * pg.h_mm + pg.top_mm;
         for c in &mut line.cells {
             c.ch = vertical_form(c.ch);
+        }
+    }
+    for (note, at) in sheet.notes.iter_mut().zip(&marks) {
+        if let Some(at) = *at {
+            note.at_y = sheet.lines[at].y_mm;
         }
     }
     // A drawing anchored in a line moves with it: its anchor goes to the top of the page the
@@ -4661,6 +4682,9 @@ pub fn fold_pages(
         // 横は列、縦は段(行送りの巻物ではなく物理ページの高さで積む)
         ((k % n) as f32 * step, (k / n) as f32 * pg.h_mm + inner)
     };
+    for note in &mut sheet.notes {
+        note.at_y = shift(note.at_y).1;
+    }
     for line in &mut sheet.lines {
         let (dx, ny) = shift(line.y_mm);
         line.y_mm = ny;
@@ -4704,6 +4728,35 @@ pub fn fold_pages(
     }
     sheet.breaks.clear();
     corners
+}
+
+/// The line that holds the mark of each note (the index in `Sheet::lines`), found by its height
+/// before the lines are moved: a fold moves the notes with these lines
+fn mark_lines(sheet: &Sheet) -> Vec<Option<usize>> {
+    sheet
+        .notes
+        .iter()
+        .map(|n| {
+            sheet.lines.iter().position(|l| (l.y_mm - n.at_y).abs() < 0.01 && l.cells.iter().any(|c| c.fmt.footnote.is_some()))
+        })
+        .collect()
+}
+
+/// The room (mm) the notes of each line need at the foot of the text
+fn note_room(sheet: &Sheet, marks: &[Option<usize>]) -> Vec<f32> {
+    let mut out = vec![0.0f32; sheet.lines.len()];
+    for (n, at) in sheet.notes.iter().zip(marks) {
+        if let Some(at) = at {
+            out[*at] += n.h_mm;
+        }
+    }
+    out
+}
+
+/// The room at the foot of a column whose notes are `h` mm high. The last line above them needs
+/// its descent too
+fn foot_room(h: f32) -> f32 {
+    if h > 0.0 { h + NOTE_GAP_MM + 1.5 } else { 0.0 }
 }
 
 pub fn fold_columns(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32) {
@@ -4764,6 +4817,10 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
     let mut line_strip: Vec<usize> = Vec::with_capacity(sheet.lines.len());
     let mut breaks = std::mem::take(&mut sheet.breaks).into_iter().peekable();
     let col_starts: Vec<bool> = (0..sheet.lines.len()).map(|i| starts_column(sheet, i)).collect();
+    let marks = mark_lines(sheet);
+    let room = note_room(sheet, &marks);
+    // The height of the notes of the column so far
+    let mut noted = 0.0f32;
     for (li, line) in sheet.lines.iter().enumerate() {
         // 明示の改ページ: 次のページの頭(= n の倍数の段)へ
         let mut forced = false;
@@ -4779,12 +4836,17 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
             strip = (strip / n + 1) * n;
             strip_y0 = line.y_mm;
             ranges.push((strip_y0, strip));
-        } else if (col_starts[li] && li > 0 && line.y_mm > strip_y0 + 0.01) || line.y_mm - strip_y0 > span {
+            noted = 0.0;
+        } else if (col_starts[li] && li > 0 && line.y_mm > strip_y0 + 0.01)
+            || (line.y_mm - strip_y0 > span - foot_room(noted + room[li]) && line.y_mm > strip_y0 + 0.01)
+        {
             // (a column break, or the column is full)
             strip += 1;
             strip_y0 = line.y_mm;
             ranges.push((strip_y0, strip));
+            noted = 0.0;
         }
+        noted += room[li];
         line_strip.push(strip);
     }
     // 巻物の y → 段(罫線・画像・当たり判定に使う)
@@ -4812,6 +4874,12 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
         for c in &mut line.cells {
             c.x_mm += dx(*k);
         }
+    }
+    for (note, at) in sheet.notes.iter_mut().zip(&marks) {
+        let Some(at) = *at else { continue };
+        note.at_y = sheet.lines[at].y_mm;
+        note.col = Some(line_strip[at] % n);
+        note.x_mm = dx(line_strip[at]);
     }
     for r in &mut sheet.rules {
         let k = strip_of(r.at[1].min(r.at[3]));
@@ -4901,6 +4969,8 @@ fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: 
     let col_starts: Vec<bool> = (0..nl).map(|i| starts_column(sheet, i)).collect();
     let line_y: Vec<f32> = sheet.lines.iter().map(|l| l.y_mm).collect();
     let line_sec: Vec<usize> = line_y.iter().map(|y| sec_of(*y)).collect();
+    let marks = mark_lines(sheet);
+    let room = note_room(sheet, &marks);
     let mut breaks: Vec<f32> = std::mem::take(&mut sheet.breaks);
     breaks.sort_by(|a, b| a.total_cmp(b));
     let mut bi = 0usize;
@@ -4958,6 +5028,10 @@ fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: 
         let _ = cap_page_top;
         let sec_first_page = page;
         let first_strip = strips.len();
+        // The height of the notes the sections before this one put on the page it begins in
+        let before: f32 = (0..from).filter(|&i| strips[line_strip[i]].page == page).map(|i| room[i]).sum();
+        // The height of the notes of the column so far
+        let mut noted = 0.0f32;
         strips.push(Strip { page, col: 0, y0: first_y, top, sec: s });
         for i in range.clone() {
             let cur = strips.last().unwrap();
@@ -4966,8 +5040,10 @@ fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: 
                 forced = true;
                 bi += 1;
             }
-            let cap = span - (cur.top - y0s);
-            let full = line_y[i] - cur.y0 > cap;
+            let shared = if cur.page == sec_first_page { before } else { 0.0 };
+            let cap = span - (cur.top - y0s) - foot_room(shared + noted + room[i]);
+            let full = line_y[i] - cur.y0 > cap && (line_y[i] > cur.y0 + 0.01 || shared > 0.0);
+            let strips_were = strips.len();
             if i > from && forced {
                 page += 1;
                 page_h.push(pgs[s].h_mm);
@@ -4987,6 +5063,10 @@ fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: 
                     strips.push(Strip { page: pgn, col, y0: line_y[i], top: t, sec: s });
                 }
             }
+            if strips.len() > strips_were {
+                noted = 0.0;
+            }
+            noted += room[i];
             line_strip[i] = strips.len() - 1;
         }
         // Balance the columns of the last page of a section that a continuous break ends
@@ -5000,7 +5080,7 @@ fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: 
                 let (gtop, gy0) = (strips[lp_first].top, strips[lp_first].y0);
                 let total = (end_y - gy0).max(0.0);
                 let end_of = |j: usize| -> f32 { if j + 1 < g.len() { line_y[g[j + 1]] } else { end_y } };
-                let cap_max = span - (gtop - y0s);
+                let cap_max = span - (gtop - y0s) - foot_room(g.iter().map(|&i| room[i]).sum::<f32>());
                 let mut cap = (total / n as f32).max(1.0);
                 let assign = |cap: f32| -> Vec<(usize, f32)> {
                     // (column, scroll y where its strip begins) for each line of the group
@@ -5070,6 +5150,15 @@ fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: 
         line.y_mm = place(line.y_mm, k);
         for c in &mut line.cells {
             c.x_mm += dx(k);
+        }
+    }
+    for (note, at) in sheet.notes.iter_mut().zip(&marks) {
+        let Some(at) = *at else { continue };
+        let st = &strips[line_strip[at]];
+        note.at_y = sheet.lines[at].y_mm;
+        if pgs[st.sec].cols() > 1 {
+            note.col = Some(st.col);
+            note.x_mm = dx(line_strip[at]);
         }
     }
     for r in &mut sheet.rules {
@@ -5317,10 +5406,10 @@ fn utsusu(tmp: Sheet, dx: f32, dy: f32, sheet: &mut Sheet) {
     sheet.keep_rows.extend(tmp.keep_rows);
 }
 
-/// Whether a paragraph has anything that prints: a character, a picture or a
+/// Whether a paragraph has anything that prints: a character, the mark of a note, a picture or a
 /// drawing. An empty paragraph shows only its paragraph mark
 fn paragraph_prints(p: &Paragraph) -> bool {
-    p.runs.iter().any(|r| !r.text.is_empty())
+    p.runs.iter().any(|r| !r.text.is_empty() || r.fmt.footnote.is_some())
         || !p.images.is_empty()
         || !p.images_new.is_empty()
         || !p.anchors.is_empty()

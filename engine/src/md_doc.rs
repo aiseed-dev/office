@@ -693,7 +693,7 @@ impl Reader {
         if paragraphs.is_empty() {
             paragraphs.push(Paragraph::default());
         }
-        self.doc.footnotes.push(Footnote { id: id.clone(), endnote: false, paragraphs, added: true });
+        self.doc.footnotes.push(Footnote { id: id.clone(), endnote: false, paragraphs, added: true, edited: false });
         out.push(run("", CharFormat { footnote: Some(FootnoteRef { id, endnote: false }), ..Default::default() }));
     }
 }

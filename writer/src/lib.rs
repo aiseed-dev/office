@@ -469,6 +469,8 @@ pub struct Writer {
     /// ヘッダー・フッターの編集のパネル。Some(false)=ヘッダー / Some(true)=フッター。
     /// 開いている間、打鍵はここに入る(検索のパネルと同じ方式)
     hf_edit: Option<bool>,
+    /// The text that is edited is the note with this index, not a header or footer ([`notetext`])
+    note_slot: Option<usize>,
     hf_ed: Editor,
     /// The page whose header or footer holds the caret while one is edited. The text is
     /// edited where it stands on that page, as Euro-Office does, so there is no panel
@@ -1621,6 +1623,10 @@ impl HasEditor for Writer {
                 self.acted = false;
                 self.checkpoint_always();
                 self.acted = false;
+                // The key has changed the text already: Undo puts the caret where it stood before
+                if let Some(h) = self.undo_stack.last_mut().filter(|_| self.hf_ed.last_splice().is_some()).and_then(|s| s.hf.as_mut()) {
+                    (h.cursor, h.anchor) = (before, before);
+                }
             }
             self.hf_stepped = true;
             self.hf_typed_to = self.hf_ed.cursor();
@@ -1632,11 +1638,12 @@ impl HasEditor for Writer {
             self.dirty = true;
             self.apply_pending_fmt();
             // (the layout keeps the parts of the sections)
-            if self.page_src.is_some() || !self.doc.sect_hf.is_empty() {
+            if self.page_src.is_some() || !self.doc.sect_hf.is_empty() || self.note_slot.is_some() {
                 // The page pictures, the PDF and the print are made from the copy the layout
                 // keeps, faces of the letters included: without a layout the typed letters
                 // showed nowhere
                 self.lay();
+                self.note_follow();
             } else {
                 self.refresh_hf();
             }
@@ -1788,6 +1795,7 @@ pub(crate) type HfCell = Option<(usize, usize, usize)>;
 #[derive(Clone, Copy)]
 struct HfPlace {
     footer: bool,
+    note: Option<usize>,
     slot: (Option<usize>, typeset::HfPart),
     cell: HfCell,
     page: usize,
@@ -1804,7 +1812,7 @@ impl Snapshot {
         let hf = w.hf_edit.map(|footer| {
             let (sel, cursor) = (w.hf_ed.selection(), w.hf_ed.cursor());
             let anchor = if cursor == sel.end { sel.start } else { sel.end };
-            HfPlace { footer, slot: w.hf_slot, cell: w.hf_cell, page: w.hf_page, cursor, anchor }
+            HfPlace { footer, note: w.note_slot, slot: w.hf_slot, cell: w.hf_cell, page: w.hf_page, cursor, anchor }
         });
         Snapshot { doc: w.doc.clone(), text: w.ed.text().to_string(), cursor, anchor, target: w.target, track_base: w.track_base.clone(), hf }
     }
@@ -1949,6 +1957,7 @@ impl Writer {
         self.hf_edit = None;
         if let Some(h) = s.hf.filter(|_| hf_was.is_some()) {
             self.hf_edit = Some(h.footer);
+            self.note_slot = h.note;
             self.hf_page = h.page;
             self.hf_load(h.slot, h.cell);
             let len = self.hf_ed.text().len();
@@ -2093,6 +2102,7 @@ mod pagebox;
 mod rulerdrag;
 mod painter;
 mod rib;
+mod notetext;
 mod nav;
 mod findall;
 mod review;
@@ -2173,6 +2183,8 @@ mod picture_tests;
 mod track_tests;
 #[cfg(test)]
 mod nav_tests;
+#[cfg(test)]
+mod notetext_tests;
 #[cfg(test)]
 mod findall_tests;
 #[cfg(test)]

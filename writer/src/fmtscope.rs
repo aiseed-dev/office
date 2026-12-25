@@ -116,17 +116,27 @@ impl Writer {
 
     /// The header or the footer that is edited
     pub(crate) fn hf_here(&self) -> Option<&typeset::HeadFoot> {
-        self.hf_part(self.hf_slot.0, self.hf_slot.1, self.hf_edit?)
+        self.hf_part(self.hf_slot.0, self.hf_slot.1, self.hf_open()?)
     }
 
     /// The paragraphs of the header or the footer that are edited: those of a cell, or those
     /// outside the tables
     pub(crate) fn hf_paras(&self) -> &[typeset::Paragraph] {
+        if let Some(i) = self.note_here() {
+            return self.doc.footnotes.get(i).map_or(&[], |n| &n.paragraphs);
+        }
         self.hf_here().map_or(&[], |h| h.paras_at(self.hf_cell))
     }
 
     /// Changes them. What the page is made of and the sections that show the same part follow
     pub(crate) fn hf_edit_paras(&mut self, footer: bool, at: Option<usize>, f: impl FnOnce(&mut Vec<typeset::Paragraph>)) {
+        if let Some(i) = self.note_here() {
+            if let Some(n) = self.doc.footnotes.get_mut(i) {
+                f(&mut n.paragraphs);
+                n.edited = true;
+            }
+            return;
+        }
         let (key, part) = self.hf_slot;
         let hf = self.doc.hf_part_mut(key, part, footer);
         hf.edit_paras(self.hf_cell, at, f);

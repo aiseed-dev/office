@@ -295,6 +295,29 @@ fn part_media<R: Read + Seek>(
     out
 }
 
+/// The targets of the relationships of a part, by their ids
+fn part_targets<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, part: &str) -> std::collections::BTreeMap<String, String> {
+    let (dir, name) = part.rsplit_once('/').unwrap_or(("", part));
+    let mut rels = String::new();
+    if let Ok(mut f) = zip.by_name(format!("{dir}/_rels/{name}.rels").trim_start_matches('/')) {
+        let _ = f.read_to_string(&mut rels);
+    }
+    let of = |r: &str, k: &str| r.split_once(k).and_then(|(_, r)| r.split('"').next()).map(str::to_string);
+    rels.split("<Relationship ").skip(1).filter_map(|r| {
+        let r = &r[..r.find('>').unwrap_or(r.len())];
+        Some((of(r, "Id=\"")?, unesc(&of(r, "Target=\"")?)))
+    }).collect()
+}
+
+/// A header, a footer or a note: its links are named by the part's own relationships
+fn parse_part(
+    xml: &str,
+    media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
+    targets: &std::collections::BTreeMap<String, String>,
+) -> (Document, Report) {
+    parse_document_rels_num(xml, media, &Default::default(), targets, &Default::default(), &Default::default())
+}
+
 /// The elements of tracked changes (ECMA-376 Part 1, 17.13.5 "Revisions";
 /// `numberingChange` is in the Transitional schema, in `CT_NumPr` and
 /// `CT_FldChar`). All of them are in the WordprocessingML namespace.
@@ -450,7 +473,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             Some(r[i..e].to_string())
         };
         if let (Some(id), Some(t)) = (hiku("Id=\""), hiku("Target=\"")) {
-            targets.insert(id, t);
+            targets.insert(id, unesc(&t));
         }
     }
     // **部品の在り処は関係で引きます。** `word/styles.xml` は慣習で、
@@ -555,18 +578,17 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // Which `<a:font script="…">` of the theme an East Asian reference takes
     let script = theme_script(&sxml);
 
-    // 脚注・文末脚注の中身。**紙面に出すためだけに読む** —
-    // 保存は部品を原本のまま持ち越すので、ここを書き戻しには使わない
+    // The text of the footnotes and endnotes. A save writes back only the paragraphs that were
+    // edited (`write_notes`); the rest of the part stays as it was
     let mut notes: Vec<typeset::Footnote> = Vec::new();
     let mut note_ids: Vec<(String, bool)> = Vec::new();
     for (part, endnote) in [(bui("footnotes", "word/footnotes.xml"), false), (bui("endnotes", "word/endnotes.xml"), true)] {
         let mut nxml = String::new();
-        if let Ok(mut f) = zip.by_name(&part) {
-            if f.read_to_string(&mut nxml).is_ok() && !nxml.is_empty() {
-                let (ns, taken) = parse_notes(&nxml, endnote, &media);
-                notes.extend(ns);
-                note_ids.extend(taken.into_iter().map(|id| (id, endnote)));
-            }
+        if zip.by_name(&part).is_ok_and(|mut f| f.read_to_string(&mut nxml).is_ok()) && !nxml.is_empty() {
+            let nmedia = part_media(&mut zip, &part, &media);
+            let (ns, taken) = parse_notes(&nxml, endnote, &nmedia, &part_targets(&mut zip, &part));
+            notes.extend(ns);
+            note_ids.extend(taken.into_iter().map(|id| (id, endnote)));
         }
     }
     // コメント(comments.xml)。id → 本文。本文の参照より先に読む
@@ -707,7 +729,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
                 Err(_) => continue,
             }
             let hmedia = part_media(&mut zip, &part, &media);
-            let (hdoc, hrep) = parse_document_with(&hxml, &hmedia);
+            let (hdoc, hrep) = parse_part(&hxml, &hmedia, &part_targets(&mut zip, &part));
             let which = if footer { "フッター" } else { "ヘッダー" };
             let hf = if footer { &mut doc.footer } else { &mut doc.header };
             hf.part = Some(part);
@@ -737,7 +759,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             let mut hxml = String::new();
             zip.by_name(&part).ok()?.read_to_string(&mut hxml).ok()?;
             let hmedia = part_media(&mut zip, &part, &media);
-            let (hdoc, hrep) = parse_document_with(&hxml, &hmedia);
+            let (hdoc, hrep) = parse_part(&hxml, &hmedia, &part_targets(&mut zip, &part));
             let mut hf = typeset::HeadFoot { part: Some(part), ..Default::default() };
             (hf.anchors, hf.anchor_para) = hf_anchors_of(&hdoc);
             hf.paragraphs = hdoc.paragraphs().cloned().collect();
@@ -2646,12 +2668,16 @@ pub(super) fn parse_notes(
     xml: &str,
     endnote: bool,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
+    targets: &std::collections::BTreeMap<String, String>,
 ) -> (Vec<typeset::Footnote>, Vec<String>) {
     let mut out = Vec::new();
     let mut taken: Vec<String> = Vec::new();
     // 根の開き札(名前空間の宣言つき)。包み直すときにそのまま使う
-    let Some(head_end) = xml.find('>') else { return (out, taken) };
-    let root = &xml[..head_end + 1];
+    // (after the XML declaration)
+    let tag = if endnote { "endnotes" } else { "footnotes" };
+    let from = xml.find(&format!(":{tag}")).and_then(|i| xml[..i].rfind('<')).unwrap_or(0);
+    let Some(head_end) = xml[from..].find('>').map(|i| from + i) else { return (out, taken) };
+    let root = &xml[from..head_end + 1];
     let decls = root
         .find(char::is_whitespace)
         .map(|i| &root[i..root.len() - 1])
@@ -2691,12 +2717,12 @@ pub(super) fn parse_notes(
                 let inner = &raw[inner0 + 1..inner1];
                 let wrapped = format!(
                     "<w:document{decls}><w:body>{inner}</w:body></w:document>");
-                let (d, _) = parse_document_with(&wrapped, media);
+                let (d, _) = parse_part(&wrapped, media, targets);
                 out.push(typeset::Footnote {
                     id,
                     endnote,
                     paragraphs: d.paragraphs().cloned().collect(),
-                    added: false,
+                    added: false, edited: false,
                 });
             }
             _ => {}

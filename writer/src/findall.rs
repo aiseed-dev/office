@@ -53,7 +53,7 @@ impl Writer {
             }
             Place::Note(i) => self.doc.footnotes.get(i).map_or_else(String::new, |n| typeset::paras_text(&n.paragraphs)),
             Place::HeadFoot { key, part, footer, cell } => {
-                if self.hf_edit == Some(footer) && self.hf_slot == (key, part) && self.hf_cell == cell {
+                if self.hf_open() == Some(footer) && self.hf_slot == (key, part) && self.hf_cell == cell {
                     return self.hf_ed.text().to_string();
                 }
                 self.hf_part(key, part, footer).map_or_else(String::new, |h| typeset::paras_text(h.paras_at(cell)))
@@ -176,6 +176,9 @@ impl Writer {
         if let Some(n) = &self.find_note {
             return (n.0.clone(), n.1..n.2);
         }
+        if let Some(i) = self.note_here() {
+            return (Place::Note(i), self.hf_ed.selection());
+        }
         if let Some(footer) = self.hf_edit {
             let (key, part) = self.hf_slot;
             return (Place::HeadFoot { key, part, footer, cell: self.hf_cell }, self.hf_ed.selection());
@@ -288,9 +291,10 @@ impl Writer {
                     let Some(k) = kinds.iter().position(shows) else { return };
                     k
                 };
-                if self.hf_edit != Some(footer) || self.hf_slot != (key, part) || self.hf_cell != cell {
+                if self.hf_open() != Some(footer) || self.hf_slot != (key, part) || self.hf_cell != cell {
                     self.switch_target(Target::Body);
                     self.hf_edit = Some(footer);
+                    self.note_slot = None;
                     self.hf_load((key, part), cell);
                 }
                 self.hf_page = page;
@@ -304,7 +308,7 @@ impl Writer {
     }
 
     /// Scrolls so that the height `y` of the roll is in the view
-    fn scroll_to_show(&mut self, y: f32) {
+    pub(crate) fn scroll_to_show(&mut self, y: f32) {
         let view = (self.view_h_px / (PX_PER_MM * self.zoom)).max(20.0);
         if y < self.scroll_mm + 5.0 || y > self.scroll_mm + view - 10.0 {
             self.scroll_mm = (y - view * 0.4).max(0.0);
@@ -379,12 +383,16 @@ impl Writer {
                 }
             }
             Place::Note(i) => {
-                // Only the notes made here are written back to the file
-                let Some(n) = self.doc.footnotes.get_mut(i).filter(|n| n.added) else { return false };
+                let Some(n) = self.doc.footnotes.get_mut(i) else { return false };
                 let mut text = typeset::paras_text(&n.paragraphs);
                 text.replace_range(s..e, repl);
                 typeset::set_paras_text(&mut n.paragraphs, &text);
+                n.edited = true;
                 self.find_note = None;
+                if self.note_here() == Some(i) {
+                    self.hf_ed = Editor::new(&text);
+                    self.hf_ed.move_to(s + repl.len(), false);
+                }
             }
             Place::HeadFoot { key, part, footer, cell } => {
                 let mut text = self.place_text(&hit.place);
@@ -393,7 +401,7 @@ impl Writer {
                 (self.hf_slot, self.hf_cell) = ((key, part), cell);
                 self.hf_edit_paras(footer, None, |paras| typeset::set_paras_text(paras, &text));
                 (self.hf_slot, self.hf_cell) = was;
-                if self.hf_edit == Some(footer) && self.hf_slot == (key, part) && self.hf_cell == cell {
+                if self.hf_open() == Some(footer) && self.hf_slot == (key, part) && self.hf_cell == cell {
                     self.hf_ed = Editor::new(&text);
                     self.hf_ed.move_to(s + repl.len(), false);
                 }

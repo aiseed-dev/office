@@ -1222,7 +1222,7 @@ impl Conv {
                             self.extra = saved;
                         }
                         let paragraphs: Vec<Paragraph> = body.into_iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
-                        self.doc.footnotes.push(Footnote { id: id.clone(), endnote, paragraphs, added: false });
+                        self.doc.footnotes.push(Footnote { id: id.clone(), endnote, paragraphs, added: false, edited: false });
                         col.note(&self.look(base, stack), FootnoteRef { id, endnote });
                     }
                     "text:annotation" | "text:annotation-end" => {}

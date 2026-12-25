@@ -861,7 +861,7 @@ impl Writer {
 
     /// The section whose header is edited, by its key in `Document::sect_hf`; `None` is the last one
     fn hf_section(&self) -> Option<usize> {
-        self.hf_edit.and(self.hf_slot.0)
+        self.hf_open().and(self.hf_slot.0)
     }
 
     /// Whether the section has its own first page, and the document its own even pages
@@ -951,10 +951,10 @@ impl Writer {
     /// Removes the header or the footer (Euro-Office's "Remove header" / "Remove footer"): the part is
     /// opened if it is not the one being edited, emptied, and the editing ends
     pub(crate) fn hf_remove_part(&mut self, footer: bool) {
-        if self.hf_edit != Some(footer) {
+        if self.hf_open() != Some(footer) {
             self.open_hf(footer);
         }
-        if self.hf_edit != Some(footer) {
+        if self.hf_open() != Some(footer) {
             return;
         }
         self.checkpoint(false);

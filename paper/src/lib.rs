@@ -367,25 +367,20 @@ pub fn to_pdf_with<W: Write, F: Fn(usize) -> Vec<typeset::Line>>(
             _ => continue,
         };
         let pp = papers.get(k).copied().unwrap_or(paper);
-        let total: f32 = idx.iter().map(|i| sheet.notes[*i].h_mm).sum();
-        // 下余白のすぐ上に積む。PDF の原点は左下なので、ここは上へ数える
-        let top = pp.margin_mm + total;
-        // 仕切り線。紙幅いっぱいには引かない(Word の作法に近い三分の一)
-        let sep_y = top + NOTE_GAP_MM * 0.5;
-        l.add_line(Line {
-            points: vec![
-                (Point::new(Mm(pp.margin_mm), Mm(sep_y)), false),
-                (Point::new(Mm(pp.margin_mm + (pp.width_mm - pp.margin_mm * 2.0) / 3.0),
-                            Mm(sep_y)), false),
-            ],
-            is_closed: false,
-        });
-        let mut up = 0.0f32;
-        for i in idx {
+        // They stand on the bottom margin. The origin of a PDF is the lower left corner
+        let places = sheet.note_places(idx);
+        for (x, up, w) in &places.seps {
+            let (x, y) = (pp.margin_mm + x, pp.bottom_mm + up);
+            l.add_line(Line {
+                points: vec![(Point::new(Mm(x), Mm(y)), false), (Point::new(Mm(x + w / 3.0), Mm(y)), false)],
+                is_closed: false,
+            });
+        }
+        for (i, up) in &places.notes {
             let nb = &sheet.notes[*i];
             for nl in &nb.lines {
                 // nl.y_mm は脚注の中の相対(上から下へ)。紙の上では下から数える
-                let y = top - up - nl.y_mm;
+                let y = pp.bottom_mm + up - nl.y_mm;
                 let mut a = 0usize;
                 while a < nl.cells.len() {
                     let c0 = &nl.cells[a];
@@ -398,7 +393,7 @@ pub fn to_pdf_with<W: Write, F: Fn(usize) -> Vec<typeset::Line>>(
                     }
                     let seg = &nl.cells[a..b];
                     let text: String = seg.iter().map(|c| c.ch).collect();
-                    let x = pp.margin_mm + c0.x_mm;
+                    let x = pp.margin_mm + nb.x_mm + c0.x_mm;
                     l.use_text(&text, c0.size_pt, Mm(x), Mm(y), &font);
                     if c0.fmt.bold {
                         l.use_text(&text, c0.size_pt, Mm(x + 0.12), Mm(y), &font);
@@ -406,7 +401,6 @@ pub fn to_pdf_with<W: Write, F: Fn(usize) -> Vec<typeset::Line>>(
                     a = b;
                 }
             }
-            up += nb.h_mm;
         }
     }
 
@@ -689,7 +683,8 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                 && !notes.last().unwrap().contains(i))
             .map(|(i, _)| i)
             .collect();
-        let add: f32 = mine.iter().map(|i| sheet.notes[*i].h_mm).sum();
+        // (The fold into columns has kept the room of the notes that stand in a column)
+        let add: f32 = mine.iter().map(|i| &sheet.notes[*i]).filter(|n| n.col.is_none()).map(|n| n.h_mm).sum();
 
         // **いま居るページの紙**で高さを測る。縦の節と横の節では
         // 1ページに入る行数がそもそも違う
@@ -993,8 +988,21 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             }
             starts.push(kiri);
             // 行が次の頁へ動けば、**その行に付いた脚注も一緒に動く**
-            notes.push(mine.clone());
-            note_h = add;
+            let mut here = Vec::new();
+            for &j in &hiku {
+                let y = sheet.lines[j].y_mm;
+                notes.last_mut().unwrap().retain(|&i| {
+                    let goes = (sheet.notes[i].at_y - y).abs() < 0.01;
+                    if goes {
+                        here.push(i);
+                    }
+                    !goes
+                });
+            }
+            here.sort_unstable();
+            note_h = add + here.iter().map(|&i| &sheet.notes[i]).filter(|n| n.col.is_none()).map(|n| n.h_mm).sum::<f32>();
+            here.extend(mine.iter().copied());
+            notes.push(here);
             // 引き下ろした行を新しい頁へ移す
             for j in hiku {
                 pages[j] = offsets.len();
@@ -1149,8 +1157,7 @@ fn empty_foot_mm(odf_cell: bool) -> f32 {
 /// 繰り返す高さを測るときの下駄にします
 const LINE_GUESS_MM: f32 = 7.0;
 
-/// 本文と脚注の間の隙間(mm)。仕切り線もこの中に引く
-pub const NOTE_GAP_MM: f32 = 3.0;
+pub use typeset::NOTE_GAP_MM;
 
 /// 下線と取り消し線。フォントが持っていないので線として引く。
 fn rule(l: &PdfLayerReference, f: &CharFormat, x: f32, y: f32, w: f32, pt: f32) {
@@ -3312,7 +3319,7 @@ mod footnote_area_tests {
         Block::Para(Paragraph { runs, line_spacing: 1.0, ..Default::default() })
     }
     fn note(id: &str, t: &str) -> Footnote {
-        Footnote { added: false, id: id.into(), endnote: false,
+        Footnote { added: false, edited: false, id: id.into(), endnote: false,
                    paragraphs: vec![Paragraph { runs: vec![text(t)], line_spacing: 1.0,
                                                 ..Default::default() }] }
     }
@@ -3763,31 +3770,31 @@ fn footnotes_onto(
             continue;
         }
         let pp = pn.papers.get(k).copied().unwrap_or(paper);
-        let notes: Vec<_> = idx.iter().filter_map(|i| sheet.notes.get(*i)).collect();
-        let total: f32 = notes.iter().map(|n| n.h_mm).sum();
-        let from_bottom = pp.margin_mm + total + NOTE_GAP_MM * 0.5;
-        leaf.rules.push(pdfw::Rule {
-            x1_mm: pp.margin_mm,
-            y1_mm: from_bottom,
-            x2_mm: pp.margin_mm + (pp.width_mm - pp.margin_mm * 2.0) / 3.0,
-            y2_mm: from_bottom,
-            w_mm: 0.2,
-            rgb: (0.0, 0.0, 0.0),
-            ..Default::default()
-        });
-        let mut top = pp.height_mm - pp.margin_mm - total;
-        for note in notes {
+        let places = sheet.note_places(idx);
+        for (x, up, w) in &places.seps {
+            let (x, y) = (pp.margin_mm + x, pp.bottom_mm + up);
+            leaf.rules.push(pdfw::Rule {
+                x1_mm: x,
+                y1_mm: y,
+                x2_mm: x + w / 3.0,
+                y2_mm: y,
+                w_mm: 0.2,
+                rgb: (0.0, 0.0, 0.0),
+                ..Default::default()
+            });
+        }
+        for (i, up) in &places.notes {
+            let note = &sheet.notes[*i];
             let mut lines = note.lines.clone();
             for line in &mut lines {
-                line.y_mm += top;
+                line.y_mm += pp.height_mm - pp.bottom_mm - up;
                 for c in &mut line.cells {
                     if let Some(n) = c.font.take() {
                         c.font = Some(named(&n, c.fmt.bold, c.fmt.italic));
                     }
                 }
             }
-            pdfw::lines_onto(leaf, &lines, pp.margin_mm, pp.height_mm, font_of, 0);
-            top += note.h_mm;
+            pdfw::lines_onto(leaf, &lines, pp.margin_mm + note.x_mm, pp.height_mm, font_of, 0);
         }
     }
 }

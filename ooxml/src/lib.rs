@@ -44,6 +44,7 @@ pub mod zipguard;
 mod write;
 mod write_hf;
 mod write_lists;
+mod write_notes;
 mod write_settings;
 mod write_styles;
 

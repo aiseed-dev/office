@@ -3401,7 +3401,7 @@ mod footnote_report_tests {
             r#"<w:footnote w:id="21"><w:p><w:r><w:t>二つ目の脚注。</w:t></w:r></w:p></w:footnote>"#,
             r#"</w:footnotes>"#,
         );
-        let (notes, taken) = parse_notes(xml, false, &Default::default());
+        let (notes, taken) = parse_notes(xml, false, &Default::default(), &Default::default());
         // 仕切りは注に数えないが、**id は取られている**ので控える
         assert!(taken.contains(&"-1".to_string()) && taken.contains(&"0".to_string()),
             "仕切り線の id を控えていない: {taken:?}");

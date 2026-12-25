@@ -99,6 +99,9 @@ pub struct Footnote {
     /// 読み込んだ注(原本の部品が持っている)とは持ち場が違う —
     /// 混ぜると保存で二重になる(`images` と `images_new` と同じ関係)
     pub added: bool,
+    /// The text of a note that was read from the file has been changed since: a save writes it
+    /// again (a docx keeps the notes that were not changed as they were)
+    pub edited: bool,
 }
 
 /// 脚注・文末脚注の印(docx の `w:footnoteReference` / `w:endnoteReference`)。
@@ -6867,7 +6870,7 @@ impl Document {
             id: id.clone(),
             endnote,
             paragraphs,
-            added: true,
+            added: true, edited: false,
         });
         FootnoteRef { id, endnote }
     }
@@ -7450,6 +7453,9 @@ pub struct Sheet {
     /// 一緒に持つ。どのページに載るかは折る側([`paper`] の頁割り)が決める —
     /// **脚注の高さは本文に使える高さを削る**ので、頁割りと切り離せない
     pub notes: Vec<NoteBlock>,
+    /// The endnotes, which stand after the body: the index in [`Document::footnotes`] and the
+    /// lines of [`Sheet::lines`] that are its text
+    pub end_notes: Vec<(usize, std::ops::Range<usize>)>,
     /// **節ごとの用紙**。「この y(巻物の座標)から先はこの用紙」の並びで、
     /// y の昇順。節が1つだけの文書では**空**にしてある — 空なら今までどおり
     /// 呼ぶ側の用紙1つで折ればよい、という約束(既存の道を変えないため)。
@@ -7509,7 +7515,7 @@ impl Sheet {
 /// 紙面の下に出す脚注ひとつぶん(組み上がった形)。
 #[derive(Debug, Clone, Default)]
 pub struct NoteBlock {
-    /// 出てくる順の番号(本文の印と同じ数)
+    /// The note, as its index in [`Document::footnotes`]
     pub no: usize,
     /// **印のある本文の行の y**(巻物)。この行が載るページの下に出す
     pub at_y: f32,
@@ -7517,6 +7523,62 @@ pub struct NoteBlock {
     pub lines: Vec<Line>,
     /// 高さ(mm)
     pub h_mm: f32,
+    /// The column of the page the note stands in, when the text of its mark is in columns: Word
+    /// puts a note under the column that holds its mark. `None` is a note of the full width
+    pub col: Option<usize>,
+    /// Where that column begins, from the left margin (mm)
+    pub x_mm: f32,
+    /// The width the note was laid out for (mm)
+    pub w_mm: f32,
+}
+
+/// The space between the text and the notes at the foot of a page (mm); the line that parts them
+/// stands in its middle
+pub const NOTE_GAP_MM: f32 = 3.0;
+
+/// Where the notes of one page stand, in heights counted from the bottom margin upwards
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NotePlaces {
+    /// The note (its index in [`Sheet::notes`]) and its top above the bottom margin (mm)
+    pub notes: Vec<(usize, f32)>,
+    /// The lines that part the notes from the text: `(x from the left margin, height above the
+    /// bottom margin, the width of the notes under it)`
+    pub seps: Vec<(f32, f32, f32)>,
+}
+
+impl Sheet {
+    /// Where the notes `idx` of a page stand. The notes of the full width are at the very bottom;
+    /// the notes of columns stand above them, each under its own column
+    pub fn note_places(&self, idx: &[usize]) -> NotePlaces {
+        let mut out = NotePlaces::default();
+        let mut cols: Vec<Option<usize>> = Vec::new();
+        for i in idx {
+            if let Some(n) = self.notes.get(*i) {
+                if !cols.contains(&n.col) {
+                    cols.push(n.col);
+                }
+            }
+        }
+        // (`None` sorts before the columns)
+        cols.sort_unstable();
+        let mut foot = 0.0f32;
+        for col in cols {
+            let of = |i: &&usize| self.notes.get(**i).is_some_and(|n| n.col == col);
+            let total: f32 = idx.iter().filter(of).map(|i| self.notes[*i].h_mm).sum();
+            let mut top = foot + total;
+            if let Some(n) = idx.iter().find(of).map(|i| &self.notes[*i]) {
+                out.seps.push((n.x_mm, top + NOTE_GAP_MM * 0.5, n.w_mm));
+            }
+            for i in idx.iter().filter(of) {
+                out.notes.push((*i, top));
+                top -= self.notes[*i].h_mm;
+            }
+            if col.is_none() {
+                foot = total + NOTE_GAP_MM;
+            }
+        }
+        out
+    }
 }
 
 /// 表のセル1つぶんの場所。

@@ -533,9 +533,14 @@ impl Writer {
         std::ptr::eq(self.editor_ref(), &self.hf_ed)
     }
 
-    fn hf_lines(&self) -> &[typeset::Line] {
+    /// The lines of the page's header or footer, or of the note, that is edited (`y_mm` from the
+    /// top of the page `hf_page`)
+    pub(crate) fn hf_lines(&self) -> std::borrow::Cow<'_, [typeset::Line]> {
+        if let Some(i) = self.note_here() {
+            return self.note_lines(i).map_or_else(Vec::new, |(_, l)| l).into();
+        }
         let lines = if self.hf_edit == Some(true) { &self.footer_lines } else { &self.header_lines };
-        lines.get(self.hf_page).map_or(&[], |l| l.as_slice())
+        lines.get(self.hf_page).map_or(&[][..], |l| l.as_slice()).into()
     }
 
     /// Tab and Shift+Tab in a table of the header or footer being edited: the next cell or the one
@@ -556,9 +561,10 @@ impl Writer {
     }
 
     /// Up / Down inside the header or footer being edited
-    fn hf_move_line(&mut self, down: bool, extend: bool) {
+    pub(crate) fn hf_move_line(&mut self, down: bool, extend: bool) {
         let at = self.hf_ed.cursor();
-        let lines: Vec<&typeset::Line> = self.hf_lines().iter().collect();
+        let all = self.hf_lines().into_owned();
+        let lines: Vec<&typeset::Line> = all.iter().collect();
         let Some(cur) = lines.iter().rposition(|l| l.cell == self.hf_cell && l.byte0 <= at) else { return };
         let line = lines[cur];
         let x = line.x_at(at.saturating_sub(line.byte0));
@@ -599,9 +605,9 @@ impl Writer {
     /// Home / End inside the header or footer being edited
     fn hf_line_edge(&mut self, end: bool, extend: bool) {
         let at = self.hf_ed.cursor();
-        let lines = self.hf_lines();
-        let Some(line) = lines.iter().rfind(|l| l.cell == self.hf_cell && l.byte0 <= at) else { return };
-        let to = (if end { line.byte_end() } else { line.byte0 }).min(self.hf_ed.text().len());
+        let edge = self.hf_lines().iter().rfind(|l| l.cell == self.hf_cell && l.byte0 <= at).map(|l| if end { l.byte_end() } else { l.byte0 });
+        let Some(edge) = edge else { return };
+        let to = edge.min(self.hf_ed.text().len());
         self.hf_ed.move_to(to, extend);
     }
 }

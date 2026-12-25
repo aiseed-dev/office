@@ -317,6 +317,7 @@ impl Writer {
             find_ed: Editor::new(""),
             repl_ed: Editor::new(""),
             hf_edit: None,
+            note_slot: None,
             hf_ed: Editor::new(""),
             hf_page: 0,
             hf_slot: (None, typeset::HfPart::Default),
@@ -564,6 +565,10 @@ impl Writer {
         self.review_reset();
         // A new document is edited in its body, not in the cell of the one it replaces
         self.target = Target::Body;
+        (self.hf_edit, self.note_slot) = (None, None);
+        if matches!(self.fl_job, Some(FlJob::Footnote(_))) {
+            self.fl_job = None;
+        }
         self.ed = Editor::new(&doc.body_text());
         // A document opens with the caret at its top, as in Euro-Office
         self.ed.move_to(0, false);
@@ -1442,12 +1447,11 @@ impl Writer {
     /// `page_offsets`(紙の上端)から測る。** 2つの物差しが要るのは、
     /// 巻物が空きを詰めて流れるため — 詳しくは `page_starts` の註。
     pub(crate) fn page_of_roll(&self, y: f32) -> (usize, f32) {
-        // **紙を積んだ表示では、行の y は積んだ後の座標です**(`fold_print` が
-        // 各頁の中身を `page_tops[k]` から置き直す)。だから頁は紙の上端で
-        // 引き、頁の中の位置も紙の上端から測ります。2026-09-02 に紙を積むのが
-        // 普通の表示になって、発表の試験でページの割り当てがずれて見つけた穴
-        // (前の「印刷レイアウト」でも同じでした)
-        if self.sheets() && self.page_tops.len() > 1 && self.page_tops.len() == self.page_offsets.len() {
+        // Where the pages stand as sheets, the lines are at the places of the sheets (`fold_print`
+        // puts what is on page k at `page_tops[k]`), so the page and the place on it are found by
+        // the tops of the sheets. This holds for one page too: its body can be pushed down by a
+        // tall header, and then `page_offsets[0]` is not its top
+        if self.sheets() && !self.page_tops.is_empty() && self.page_tops.len() == self.page_offsets.len() {
             let p = self.page_tops.iter().rposition(|t| y >= *t - 0.01).unwrap_or(0);
             return (p, y - self.page_tops[p]);
         }
@@ -1799,7 +1803,7 @@ impl Writer {
     /// The boxes of the drawings of the header or footer that is being edited (none otherwise)
     pub(crate) fn refresh_hf_boxes(&mut self) {
         self.drawing_boxes.retain(|b| !matches!(b.kind, paper::BoxKind::HeadFoot(..)));
-        if let Some(footer) = self.hf_edit {
+        if let Some(footer) = self.hf_open() {
             let boxes = paper::hf_drawing_boxes(&self.doc, self.pg, &self.hf_kinds, footer);
             self.drawing_boxes.extend(boxes);
         }
@@ -1811,11 +1815,12 @@ impl Writer {
 
     /// ヘッダー・フッターの編集のパネルを開く(もう一度で閉じる)。
     pub(crate) fn open_hf(&mut self, footer: bool) {
-        if self.hf_edit == Some(footer) {
+        if self.hf_open() == Some(footer) {
             self.hf_edit = None;
             self.refresh_hf_boxes();
             return;
         }
+        self.note_slot = None;
         // The part of the page being looked at is the one that is edited: the first page's own,
         // the even pages', or the one of the page's section
         let page = self.page_in_view();
@@ -1837,7 +1842,7 @@ impl Writer {
     /// The page that holds the caret of the header shows another part than before (different first
     /// page or even pages was switched): that part is the one that is edited from now on
     pub(crate) fn hf_follow_page(&mut self) {
-        let Some(footer) = self.hf_edit else { return };
+        let Some(footer) = self.hf_open() else { return };
         let Some(kind) = self.hf_kinds.get(self.hf_page).copied() else { return };
         if (kind.key, kind.part) == self.hf_slot {
             return;
@@ -1928,7 +1933,7 @@ impl Writer {
     /// is edited: when it is in the band of that part, the caret goes to the nearest letter of the
     /// text there and the page becomes the one that holds the caret. Returns whether it was
     pub(crate) fn hf_press(&mut self, x_mm: f32, y_mm: f32) -> bool {
-        let Some(footer) = self.hf_edit else { return false };
+        let Some(footer) = self.hf_open() else { return false };
         let (k, y_in) = self.page_of_roll(y_mm);
         let (ue, sita) = self.hf_band(k);
         if !(if footer { y_in > sita } else { y_in < ue }) {
@@ -1948,20 +1953,7 @@ impl Writer {
         }
         self.hf_page = k;
         self.hf_status(footer);
-        let lines = if footer { &self.footer_lines } else { &self.header_lines };
-        if let Some(lines) = lines.get(k) {
-            let best = lines.iter().filter(|l| l.cell == cell).min_by(|a, b| {
-                (a.y_mm - y_in).abs().partial_cmp(&(b.y_mm - y_in).abs()).unwrap_or(std::cmp::Ordering::Equal)
-            });
-            if let Some(l) = best {
-                let base = l.body_cells().iter().map(|c| c.off).min().unwrap_or(0);
-                // The first letter whose middle is right of the press, else the end of the line
-                let at = l.body_cells().iter().find(|c| c.x_mm + c.w_mm / 2.0 >= x_mm)
-                    .map(|c| l.byte0 + (c.off - base))
-                    .unwrap_or_else(|| l.byte_end());
-                self.hf_ed.move_to(at.min(self.hf_ed.text().len()), false);
-            }
-        }
+        self.hf_point_to(x_mm, y_mm, false);
         true
     }
 
@@ -1973,8 +1965,7 @@ impl Writer {
         let footer = self.hf_edit?;
         let k = self.hf_page.min(self.page_offsets.len().max(1) - 1);
         let top = self.page_tops.get(k).or_else(|| self.page_offsets.get(k)).copied().unwrap_or(0.0);
-        let lines = if footer { &self.footer_lines } else { &self.header_lines };
-        let lines = lines.get(k)?;
+        let lines = self.hf_lines();
         let cur = self.hf_ed.cursor();
         let mut here = lines.iter().filter(|l| l.cell == self.hf_cell);
         let first = here.clone().next();
@@ -3239,8 +3230,8 @@ impl Writer {
             "co-showcomment" => self.nav_open && self.nav_tab == 1 && !self.left_off,
             "prot-doc" => self.doc.protection.is_some(),
             // Pressed while that part is edited on the page; pressing it again closes the editing
-            "edit-header" => self.hf_edit == Some(false),
-            "edit-footer" => self.hf_edit == Some(true),
+            "edit-header" => self.hf_open() == Some(false),
+            "edit-footer" => self.hf_open() == Some(true),
             "bold" | "italic" | "underline" | "strikeout" | "superscript" | "subscript" | "align-left" | "align-center"
             | "align-right" | "align-just" | "align-dist" | "markers" | "numbering" => self.look_pressed(id),
             _ => false,

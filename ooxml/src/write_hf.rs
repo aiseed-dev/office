@@ -19,8 +19,8 @@ pub(super) struct NewPart {
     pub name: String,
     pub xml: String,
     pub footer: bool,
-    /// The pictures of the part, for its own relationships
-    pub media: Vec<std::sync::Arc<Vec<u8>>>,
+    /// The pictures and links of the part, for its own relationships
+    pub needs: crate::write::PartNeeds,
 }
 
 /// Whether the settings need `w:evenAndOddHeaders` (ECMA-376 17.15.1.35): the document or one
@@ -232,8 +232,8 @@ pub(super) fn plan(
                 break (name, rid);
             }
         };
-        let (xml, media) = crate::write::hf_xml_media(h, footer, base);
-        parts.push(NewPart { rid: rid.clone(), name, xml, footer, media });
+        let (xml, needs) = crate::write::hf_xml_media(h, footer, base, "");
+        parts.push(NewPart { rid: rid.clone(), name, xml, footer, needs });
         rid
     };
     let blank = HeadFoot { paragraphs: vec![Paragraph::default()], ..Default::default() };

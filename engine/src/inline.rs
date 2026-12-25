@@ -986,7 +986,7 @@ impl Walker<'_> {
                 id: id.clone(),
                 endnote: false,
                 paragraphs: vec![np],
-                added: true,
+                added: true, edited: false,
             });
             let fmt = CharFormat {
                 footnote: Some(FootnoteRef { id, endnote: false }),

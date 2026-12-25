@@ -520,6 +520,15 @@ fn part_of(path: &std::path::Path, name: &str) -> String {
     s
 }
 
+/// Types in the footnote just made, which has the caret, and goes back to the body
+fn type_note(this: &mut Writer, t: &str) {
+    assert!(this.note_here().is_some(), "the caret is not in the note");
+    this.before_edit(true);
+    this.editor().insert(t);
+    this.on_edited();
+    this.hf_edit = None;
+}
+
 #[gpui::test]
 fn footnote_ids_stay_unique_and_an_undone_note_leaves_nothing_in_the_file(cx: &mut gpui::TestAppContext) {
     let (win, w) = setup(cx);
@@ -534,9 +543,7 @@ fn footnote_ids_stay_unique_and_an_undone_note_leaves_nothing_in_the_file(cx: &m
         this.ed.move_to(4, false);
         this.ed.move_to(10, true); // "garden"
         this.footnote_at_cursor();
-        let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
-        this.footnote_write(&id, "first note");
-        this.fl_job = None;
+        type_note(this, "first note");
         this.save_to_now(path.clone());
         let fx = part_of(&path, "word/footnotes.xml");
         assert!(fx.contains("first note"));
@@ -559,9 +566,7 @@ fn footnote_ids_stay_unique_and_an_undone_note_leaves_nothing_in_the_file(cx: &m
         this.ed.move_to(4, false);
         this.ed.move_to(10, true);
         this.footnote_at_cursor();
-        let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
-        this.footnote_write(&id, "second note");
-        this.fl_job = None;
+        type_note(this, "second note");
         this.save_to_now(path.clone());
         let xml = part_of(&path, "word/footnotes.xml");
         let ids: Vec<&str> = xml.split("<w:footnote ").skip(1).filter_map(|s| s.split("w:id=\"").nth(1)).filter_map(|s| s.split('"').next()).collect();
@@ -575,9 +580,7 @@ fn footnote_ids_stay_unique_and_an_undone_note_leaves_nothing_in_the_file(cx: &m
         this.ed.move_to(0, false);
         this.ed.move_to(3, true);
         this.footnote_at_cursor();
-        let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
-        this.footnote_write(&id, "third note");
-        this.fl_job = None;
+        type_note(this, "third note");
         this.save_to_now(path.clone());
         let xml = part_of(&path, "word/footnotes.xml");
         assert_eq!(xml.matches("second note").count(), 1, "{xml}");
@@ -751,9 +754,7 @@ fn make_files_for_euro_office(cx: &mut gpui::TestAppContext) {
             this.ed.move_to(a, false);
             this.ed.move_to(b, true);
             this.footnote_at_cursor();
-            let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
-            this.footnote_write(&id, t);
-            this.fl_job = None;
+            type_note(this, t);
             this.save_to_now(fp.clone());
         }
         this.undo(&ui::Undo, window, cx);
@@ -761,9 +762,7 @@ fn make_files_for_euro_office(cx: &mut gpui::TestAppContext) {
         this.ed.move_to(0, false);
         this.ed.move_to(3, true);
         this.footnote_at_cursor();
-        let id = match this.fl_job.clone() { Some(FlJob::Footnote(id)) => id, _ => panic!("no footnote box") };
-        this.footnote_write(&id, "third note");
-        this.fl_job = None;
+        type_note(this, "third note");
         this.save_to_now(fp.clone());
     });
 }

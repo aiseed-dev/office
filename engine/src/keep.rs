@@ -214,7 +214,25 @@ impl SourceKeep {
 
     /// Splits the current blocks into kept segments and generated runs
     pub fn plan(&self, blocks: &[Block]) -> Vec<Part> {
-        let cur = hashes(blocks);
+        self.plan_with(blocks, &|_| false)
+    }
+
+    /// [`Self::plan`], where `other` tells of a block that something outside it was changed: the
+    /// text of a footnote, which AsciiDoc writes at its mark. Such a block is written anew
+    pub fn plan_with(&self, blocks: &[Block], other: &dyn Fn(&Block) -> bool) -> Vec<Part> {
+        let other: Vec<bool> = blocks.iter().map(other).collect();
+        let parts = self.plan_of(blocks, &hashes(blocks).into_iter().zip(&other).map(|(h, o)| if *o { !h } else { h }).collect::<Vec<_>>());
+        parts
+            .into_iter()
+            .map(|p| match p {
+                Part::Fine(_, f, t) | Part::Lines(_, f, t) if other[f..t].contains(&true) => Part::Gen(f, t),
+                Part::Reflow(_, j) if other[j] => Part::Gen(j, j + 1),
+                p => p,
+            })
+            .collect()
+    }
+
+    fn plan_of(&self, blocks: &[Block], cur: &[u64]) -> Vec<Part> {
         let old = &self.hashes;
         let (n, m) = (old.len(), cur.len());
         // matched[j] = the old index that current block j equals

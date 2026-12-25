@@ -3063,11 +3063,6 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place == typeset::MarkPlace::After));
 }
 
-/// ヘッダー・フッターの部品(headerN.xml / footerN.xml)の中身を作る。
-pub(super) fn hf_xml(hf: &typeset::HeadFoot, footer: bool, base: f32) -> String {
-    hf_xml_media(hf, footer, base).0
-}
-
 /// `paragraphs` of a header or footer has only the paragraphs outside its tables. A part with a
 /// table, and one that the model holds without a part of the package (made from an odt, or added
 /// here), is written from its blocks; the others from their paragraphs
@@ -3075,9 +3070,84 @@ pub(super) fn hf_from_blocks(hf: &typeset::HeadFoot) -> bool {
     hf.has_table() || hf.part.is_none() && !hf.blocks.is_empty()
 }
 
-/// [`hf_xml`] and the pictures the part holds (an odt's), numbered `rIdJO1`... in the relationships
-/// of the part itself
-pub(super) fn hf_xml_media(hf: &typeset::HeadFoot, footer: bool, base: f32) -> (String, Vec<std::sync::Arc<Vec<u8>>>) {
+/// The pictures and the targets of links that a part other than the body names. Their ids go on
+/// from the ones its relationships already have (an earlier save of this program)
+#[derive(Default, Clone)]
+pub(super) struct PartNeeds {
+    first_img: usize,
+    pub media: Vec<std::sync::Arc<Vec<u8>>>,
+    first_link: usize,
+    links: Vec<String>,
+}
+
+impl PartNeeds {
+    fn new(rels: &str) -> PartNeeds {
+        let highest = super::write_notes::highest;
+        PartNeeds { first_img: highest(rels, "rIdJO"), first_link: highest(rels, "rIdJOlnk"), ..Default::default() }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.media.is_empty() && self.links.is_empty()
+    }
+
+    /// Runs `f` while the links of `paras` are known by their ids in this part
+    fn with_links<'a, T>(&mut self, paras: impl Iterator<Item = &'a Paragraph>, f: impl FnOnce(&mut Self) -> T) -> T {
+        for u in paras.flat_map(|p| p.runs.iter()).filter_map(|r| r.fmt.link.as_ref()) {
+            if !self.links.contains(u) {
+                self.links.push(u.clone());
+            }
+        }
+        let map = self.links.iter().enumerate().map(|(i, u)| (u.clone(), self.first_link + i)).collect();
+        let was = LINKS.with(|m| m.replace(map));
+        let out = f(self);
+        LINKS.with(|m| m.replace(was));
+        out
+    }
+
+    /// The files of the pictures, and the relationships to add to the part's own
+    fn files(&self, part: &str) -> (Vec<(String, Vec<u8>)>, String) {
+        let file = part.rsplit('/').next().unwrap_or(part);
+        let stem = file.strip_suffix(".xml").unwrap_or(file);
+        let mut rels = String::new();
+        let mut out = Vec::new();
+        for (i, m) in self.media.iter().enumerate() {
+            let n = self.first_img + i + 1;
+            let (ext, _) = image_kind(m);
+            rels.push_str(&format!(r#"<Relationship Id="rIdJO{n}" Type="{RNS_DOC}/image" Target="media/{stem}_img{n}.{ext}"/>"#));
+            out.push((format!("word/media/{stem}_img{n}.{ext}"), m.to_vec()));
+        }
+        for (i, u) in self.links.iter().enumerate() {
+            rels.push_str(&link_rel(&link_rid(self.first_link + i), u));
+        }
+        (out, rels)
+    }
+}
+
+/// The path of the relationships of a part of `word/`
+fn rels_path(part: &str) -> String {
+    let (dir, file) = part.rsplit_once('/').unwrap_or(("word", part));
+    format!("{dir}/_rels/{file}.rels")
+}
+
+/// The relationship of an external link
+fn link_rel(rid: &str, url: &str) -> String {
+    format!(r#"<Relationship Id="{rid}" Type="{RNS_DOC}/hyperlink" Target="{}" TargetMode="External"/>"#, esc(url))
+}
+
+/// The xml of a header or footer, and what it needs of relationships. `rels` are those that the
+/// part has in the original
+pub(super) fn hf_xml_media(hf: &typeset::HeadFoot, footer: bool, base: f32, rels: &str) -> (String, PartNeeds) {
+    let paras: Vec<&Paragraph> = if hf_from_blocks(hf) {
+        hf.blocks.iter().flat_map(|b| match b { Block::Para(p) => vec![p], Block::Table(t) => t.all_paragraphs() }).collect()
+    } else {
+        hf.paragraphs.iter().collect()
+    };
+    let mut needs = PartNeeds::new(rels);
+    let xml = needs.with_links(paras.into_iter(), |needs| hf_xml_with(hf, footer, base, needs));
+    (xml, needs)
+}
+
+fn hf_xml_with(hf: &typeset::HeadFoot, footer: bool, base: f32, needs: &mut PartNeeds) -> String {
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     let root_name = if footer { "w:ftr" } else { "w:hdr" };
     let mut w = Writer::new(Cursor::new(Vec::new()));
@@ -3086,7 +3156,7 @@ pub(super) fn hf_xml_media(hf: &typeset::HeadFoot, footer: bool, base: f32) -> (
     root.push_attribute(("xmlns:r", RNS_DOC));
     w.write_event(Event::Start(root)).unwrap();
     // コメントはヘッダーには無い(集め先はここでは増えない)
-    let (mut imgn, mut media, mut cmts, mut trkn) = (0usize, Vec::new(), Vec::new(), 0usize);
+    let (mut imgn, mut media, mut cmts, mut trkn) = (needs.first_img, Vec::new(), Vec::new(), 0usize);
     if hf_from_blocks(hf) {
         let paras: Vec<Paragraph> = hf
             .blocks
@@ -3115,32 +3185,8 @@ pub(super) fn hf_xml_media(hf: &typeset::HeadFoot, footer: bool, base: f32) -> (
     }
     w.write_event(Event::End(BytesEnd::new(root_name))).unwrap();
     let body = String::from_utf8(w.into_inner().into_inner()).unwrap();
-    (strip_odf_marks(format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{body}")), media)
-}
-
-/// The relationships of a header or footer part that holds pictures, and the media files they
-/// name: `(path in the package, bytes)` for the relationships file and for each picture
-pub(super) fn hf_media_files(part: &str, media: &[std::sync::Arc<Vec<u8>>]) -> Vec<(String, Vec<u8>)> {
-    if media.is_empty() {
-        return Vec::new();
-    }
-    let file = part.rsplit('/').next().unwrap_or(part);
-    let stem = file.strip_suffix(".xml").unwrap_or(file);
-    let mut rels = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
-    );
-    let mut out = Vec::new();
-    for (i, m) in media.iter().enumerate() {
-        let n = i + 1;
-        let (ext, _) = image_kind(m);
-        rels.push_str(&format!(
-            r#"<Relationship Id="rIdJO{n}" Type="{RNS_DOC}/image" Target="media/{stem}_img{n}.{ext}"/>"#
-        ));
-        out.push((format!("word/media/{stem}_img{n}.{ext}"), m.to_vec()));
-    }
-    rels.push_str("</Relationships>");
-    out.insert(0, (format!("word/_rels/{file}.rels"), rels.into_bytes()));
-    out
+    needs.media = media;
+    strip_odf_marks(format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{body}"))
 }
 
 /// The marks of the odt reader in a drawing (`odf="radial"` on `a:path`, which names the ODF
@@ -3188,6 +3234,19 @@ fn drop_orphan_notes(part: &str, doc: &typeset::Document, endnote: bool) -> Stri
     out
 }
 
+/// The xml of paragraphs of a note
+fn note_paras(paras: &[Paragraph], needs: &mut PartNeeds, base: f32) -> String {
+    let mut w = Writer::new(Cursor::new(Vec::new()));
+    let (mut imgn, mut cmts, mut trkn) = (needs.first_img + needs.media.len(), Vec::new(), 0usize);
+    let mut bmn = BmIds::for_paras(paras);
+    let saved = sdt_enter();
+    for p in paras {
+        write_para(&mut w, p, &mut imgn, &mut needs.media, &mut cmts, &mut bmn, &mut trkn, "", base);
+    }
+    sdt_leave(&mut w, saved);
+    strip_odf_marks(String::from_utf8(w.into_inner().into_inner()).unwrap())
+}
+
 /// 足した注を `footnotes.xml`(`endnotes.xml`)に織り込む。
 ///
 /// **原本があるときは丸ごと作り直さない。** 仕切り線の定義や、こちらが
@@ -3196,35 +3255,19 @@ fn drop_orphan_notes(part: &str, doc: &typeset::Document, endnote: bool) -> Stri
 ///
 /// 原本が無いときだけ、仕切り線ごと新しく作る — Word は
 /// `separator` と `continuationSeparator` が無いと注を出さない。
-pub(super) fn notes_xml(orig: Option<&str>, add: &[&typeset::Footnote], endnote: bool, base: f32) -> String {
+fn notes_xml(orig: Option<&str>, add: &[&typeset::Footnote], endnote: bool, base: f32, needs: &mut PartNeeds) -> String {
     let tag = if endnote { "endnote" } else { "footnote" };
     let root = format!("w:{tag}s");
     let mut body = String::new();
     for n in add {
-        let mut w = Writer::new(Cursor::new(Vec::new()));
-        let (mut imgn, mut media, mut cmts, mut trkn) = (0usize, Vec::new(), Vec::new(), 0usize);
-        let mut bmn = BmIds::for_paras(&n.paragraphs);
-        let saved = sdt_enter();
-        for p in &n.paragraphs {
-            write_para(&mut w, p, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, "", base);
-        }
-        sdt_leave(&mut w, saved);
-        let mut inner = String::from_utf8(w.into_inner().into_inner()).unwrap();
+        let inner = note_paras(&n.paragraphs, needs, base);
         // The mark that shows the note's own number (footnoteRef, endnoteRef) stands first in the note's first paragraph, after its properties
         let mark = if endnote {
             "<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr><w:endnoteRef/></w:r>"
         } else {
             "<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr><w:footnoteRef/></w:r>"
         };
-        if inner.starts_with("<w:p>") || inner.starts_with("<w:p ") {
-            let open_end = inner.find('>').map(|i| i + 1).unwrap_or(0);
-            let at = if inner[open_end..].starts_with("<w:pPr>") {
-                inner.find("</w:pPr>").map(|i| i + "</w:pPr>".len()).unwrap_or(open_end)
-            } else {
-                open_end
-            };
-            inner.insert_str(at, mark);
-        }
+        let inner = if inner.starts_with("<w:p>") || inner.starts_with("<w:p ") { super::write_notes::at_head(&inner, mark) } else { inner };
         body.push_str(&format!(
             "<w:{tag} w:id=\"{id}\">{inner}</w:{tag}>",
             tag = tag, id = esc(&n.id), inner = inner));
@@ -3232,7 +3275,7 @@ pub(super) fn notes_xml(orig: Option<&str>, add: &[&typeset::Footnote], endnote:
     match orig {
         // 原本の閉じ札の直前へ差し込む(中身は1文字も触らない)
         Some(o) => match o.rfind(&format!("</{root}>")) {
-            Some(at) => format!("{}{}{}", &o[..at], body, &o[at..]),
+            Some(at) => super::write_notes::declare(format!("{}{}{}", &o[..at], body, &o[at..]), &body),
             None => o.to_string(),
         },
         None => {
@@ -3245,10 +3288,10 @@ pub(super) fn notes_xml(orig: Option<&str>, add: &[&typeset::Footnote], endnote:
                     "<w:continuationSeparator/></w:r></w:p></w:{tag}>",
                 ),
                 tag = tag);
-            format!(
+            super::write_notes::declare(format!(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
                  <{root} xmlns:w=\"{W_NS}\">{sep}{body}</{root}>",
-                root = root, sep = sep, body = body)
+                root = root, sep = sep, body = body), &body)
         }
     }
 }
@@ -4701,7 +4744,10 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         d
     });
     let unchanged = |a: &typeset::HeadFoot, b: &typeset::HeadFoot, footer: bool, base: f32| {
-        a.part == b.part && a.anchors == b.anchors && hf_xml(a, footer, base) == hf_xml(b, footer, base)
+        a.part == b.part && a.anchors == b.anchors && {
+            let ((x, p), (y, q)) = (hf_xml_media(a, footer, base, ""), hf_xml_media(b, footer, base, ""));
+            x == y && p.links == q.links
+        }
     };
     let keep_hdr = before.as_ref().is_some_and(|o| {
         o.watermark == doc.watermark && unchanged(&o.header, &doc.header, false, doc.base_pt())
@@ -4741,12 +4787,34 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     ORIG_NEXT.with(|c| c.set(next_ids));
     // The header and footer parts that the model holds without a part of the package, and the
     // section properties of the sections that came from an odt
+    let mut part_rels: std::collections::BTreeMap<String, String> = Default::default();
+    let mut orig_note_parts: std::collections::BTreeMap<&str, String> = Default::default();
     let (used_names, used_ids) = original.as_mut().map_or_else(Default::default, |r| {
         let mut names = std::collections::HashSet::new();
         let mut ids = std::collections::HashSet::new();
         if r.seek(std::io::SeekFrom::Start(0)).is_ok() {
             if let Ok(mut z) = zip::ZipArchive::new(&mut *r) {
                 names = z.file_names().map(str::to_string).collect();
+                // The notes. A part named `footnotes2.xml` is written with the usual name (below)
+                for (usual, stem) in [("word/footnotes.xml", "word/footnotes"), ("word/endnotes.xml", "word/endnotes")] {
+                    let numbered = || names.iter().find(|n| n.strip_prefix(stem).and_then(|n| n.strip_suffix(".xml")).is_some_and(|n| n.chars().all(|c| c.is_ascii_digit())));
+                    let Some(name) = names.get(usual).or_else(numbered) else { continue };
+                    let mut t = Vec::new();
+                    if z.by_name(name).is_ok_and(|mut f| f.read_to_end(&mut t).is_ok()) {
+                        orig_note_parts.insert(usual, String::from_utf8_lossy(&t).into_owned());
+                    }
+                    let mut t = String::new();
+                    if name != usual && z.by_name(&rels_path(name)).is_ok_and(|mut f| f.read_to_string(&mut t).is_ok()) {
+                        part_rels.insert(rels_path(usual), t);
+                    }
+                }
+                // The relationships of the headers, footers and notes
+                for n in names.iter().filter(|n| n.starts_with("word/_rels/") && !n.ends_with("/document.xml.rels")) {
+                    let mut t = String::new();
+                    if z.by_name(n).is_ok_and(|mut f| f.read_to_string(&mut t).is_ok()) {
+                        part_rels.insert(n.clone(), t);
+                    }
+                }
                 if let Ok(mut f) = z.by_name("word/_rels/document.xml.rels") {
                     let mut t = String::new();
                     let _ = f.read_to_string(&mut t);
@@ -4763,6 +4831,10 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     });
     let own_lists = super::write_lists::with_own_lists(doc, orig_num);
     let doc = own_lists.as_ref().unwrap_or(doc);
+    // The notes the original does not have (the document came from an odt, or it is saved to a new
+    // file) are written as added ones
+    let own_notes = super::write_notes::as_added(doc, before.as_ref().map_or(&[], |b| &b.footnotes));
+    let doc = own_notes.as_ref().unwrap_or(doc);
     let planned = super::write_hf::plan(doc, &used_names, &used_ids);
     let (doc_body, new_hf): (&Document, &[super::write_hf::NewPart]) = match &planned {
         Some((d, p)) => (d, p.as_slice()),
@@ -4830,12 +4902,10 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         }
     }
     // The pictures of the parts made here (an odt's): by the part's name
-    let mut hf_media: Vec<(String, Vec<std::sync::Arc<Vec<u8>>>)> = Vec::new();
+    let mut part_needs: Vec<(String, PartNeeds)> = Vec::new();
     let mut part_of = |hf: &typeset::HeadFoot, footer: bool, name: String, base: f32| -> (String, String) {
-        let (xml, media) = hf_xml_media(hf, footer, base);
-        if !media.is_empty() {
-            hf_media.push((name.clone(), media));
-        }
+        let (xml, needs) = hf_xml_media(hf, footer, base, part_rels.get(&rels_path(&name)).map_or("", |s| s.as_str()));
+        part_needs.push((name.clone(), needs));
         (name, xml)
     };
     let hdr: Option<(String, String)> = (!keep_hdr && super::write_hf::has_content(&hdr_src)).then(|| part_of(
@@ -4895,8 +4965,28 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         doc.footnotes.iter().filter(|n| n.added && !n.endnote).collect();
     let ends_add: Vec<&typeset::Footnote> =
         doc.footnotes.iter().filter(|n| n.added && n.endnote).collect();
-    let mut orig_notes: Option<String> = None;
-    let mut orig_ends: Option<String> = None;
+    // The parts of notes that change: a note this program wrote at an earlier save and the
+    // document no longer has goes (it was undone; its number can be given again), the edited notes
+    // are written in their places, and the added ones after the others
+    let mut note_parts: Vec<(String, String)> = Vec::new();
+    for (endnote, add) in [(false, &notes_add), (true, &ends_add)] {
+        let part = if endnote { "word/endnotes.xml" } else { "word/footnotes.xml" };
+        let orig = orig_note_parts.get(part);
+        let mut needs = PartNeeds::new(part_rels.get(&rels_path(part)).map_or("", |s| s.as_str()));
+        let written = doc.footnotes.iter().filter(|n| n.endnote == endnote && (n.added || n.edited)).flat_map(|n| &n.paragraphs);
+        let xml = needs.with_links(written, |needs| {
+            let mut kept = orig.map(|o| drop_orphan_notes(o, doc, endnote));
+            if let (Some(k), Some(b)) = (&mut kept, &before) {
+                let mut write = |p: &Paragraph| note_paras(std::slice::from_ref(p), needs, doc.base_pt());
+                *k = super::write_notes::with_edits(k, doc, &b.footnotes, endnote, &mut write);
+            }
+            if add.is_empty() { kept } else { Some(notes_xml(kept.as_deref(), add, endnote, doc.base_pt(), needs)) }
+        });
+        if let Some(xml) = xml.filter(|x| Some(x) != orig) {
+            note_parts.push((part.to_string(), xml));
+            part_needs.push((part.to_string(), needs));
+        }
+    }
 
     // [Content_Types] と本文の rels は、挿した画像のぶんを織り込んで作り直す
     let mut orig_ct: Option<String> = None;
@@ -5070,25 +5160,9 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                 if name == "word/comments.xml" && !cmts_out.is_empty() {
                     continue;
                 }
-                // 注を足したなら、その部品はこちらが書き直す(原文は控えて
-                // **差し込むだけ** — 仕切り線や持っていない書式を失わないため)
-                // A note that this program wrote at an earlier save and the document no longer
-                // has (the note was undone) is taken out of the part, so that it does not stay
-                // in the file and its number can be given again
-                if name == "word/footnotes.xml" || name == "word/endnotes.xml" {
-                    let end = name == "word/endnotes.xml";
-                    let text = String::from_utf8_lossy(&buf).to_string();
-                    let cleaned = drop_orphan_notes(&text, doc, end);
-                    let adding = if end { !ends_add.is_empty() } else { !notes_add.is_empty() };
-                    if adding {
-                        if end { orig_ends = Some(cleaned) } else { orig_notes = Some(cleaned) }
-                        continue;
-                    }
-                    if cleaned != text {
-                        zip.start_file(name, opts).map_err(|e| e.to_string())?;
-                        zip.write_all(cleaned.as_bytes()).map_err(|e| e.to_string())?;
-                        continue;
-                    }
+                // The notes, and the relationships of the parts written here, are written below
+                if note_parts.iter().any(|(n, _)| *n == name) || part_needs.iter().any(|(n, _)| rels_path(n) == name) {
+                    continue;
                 }
                 // 今回作り直す画像の実体だけは持ち越さない(二重に持たない)。
                 // 開き直した後の joimg は「既存の画像」なので、普通に持ち越す
@@ -5152,7 +5226,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         // an ordinary document otherwise (the project is not written there)
         let mut ct = book::macros::retarget_main_type(&orig_ct.unwrap_or_else(|| CONTENT_TYPES.to_string()));
         let mut add = String::new();
-        let hf_pics = hf_media.iter().map(|(_, m)| m).chain(new_hf.iter().map(|x| &x.media)).flatten();
+        let hf_pics = part_needs.iter().flat_map(|(_, m)| &m.media).chain(new_hf.iter().flat_map(|x| &x.needs.media));
         for m in new_media.iter().chain(hf_pics) {
             let (ext, ty) = image_kind(m);
             let decl = format!(r#"<Default Extension="{ext}" ContentType="{ty}"/>"#);
@@ -5493,13 +5567,19 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         zip.start_file(x.name.clone(), opts).map_err(|e| e.to_string())?;
         zip.write_all(x.xml.as_bytes()).map_err(|e| e.to_string())?;
     }
-    // The relationships and the pictures of the parts that hold pictures
-    let pic_parts = hf_media
-        .iter()
-        .map(|(n, m)| (n.as_str(), m.as_slice()))
-        .chain(new_hf.iter().filter(|x| !x.media.is_empty()).map(|x| (x.name.as_str(), x.media.as_slice())));
-    for (name, media) in pic_parts {
-        for (path, bytes) in hf_media_files(name, media) {
+    // The relationships and the pictures of the parts that were written here
+    let needs = part_needs.iter().map(|(n, m)| (n.as_str(), m)).chain(new_hf.iter().map(|x| (x.name.as_str(), &x.needs)));
+    for (name, needs) in needs {
+        let path = rels_path(name);
+        let orig = part_rels.get(&path).map(|s| s.as_str());
+        if needs.is_empty() && orig.is_none() {
+            continue;
+        }
+        let xml = [&hdr, &ftr].into_iter().flatten().chain(extra.iter()).chain(note_parts.iter()).find(|(n, _)| n == name).map_or("", |(_, x)| x.as_str());
+        let (files, rels) = needs.files(name);
+        zip.start_file(path, opts).map_err(|e| e.to_string())?;
+        zip.write_all(super::write_notes::merge_rels(orig, &rels, xml).as_bytes()).map_err(|e| e.to_string())?;
+        for (path, bytes) in files {
             zip.start_file(path, opts).map_err(|e| e.to_string())?;
             zip.write_all(&bytes).map_err(|e| e.to_string())?;
         }
@@ -5509,17 +5589,9 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         zip.start_file("word/comments.xml", opts).map_err(|e| e.to_string())?;
         zip.write_all(comments_xml(&cmts_out).as_bytes()).map_err(|e| e.to_string())?;
     }
-    // 注の部品。原本があれば差し込み、無ければ仕切り線ごと作る
-    for (add_list, orig, endnote, part) in [
-        (&notes_add, &orig_notes, false, "word/footnotes.xml"),
-        (&ends_add, &orig_ends, true, "word/endnotes.xml"),
-    ] {
-        if add_list.is_empty() {
-            continue;
-        }
-        zip.start_file(part, opts).map_err(|e| e.to_string())?;
-        zip.write_all(notes_xml(orig.as_deref(), add_list, endnote, doc.base_pt()).as_bytes())
-            .map_err(|e| e.to_string())?;
+    for (part, xml) in &note_parts {
+        zip.start_file(part.as_str(), opts).map_err(|e| e.to_string())?;
+        zip.write_all(xml.as_bytes()).map_err(|e| e.to_string())?;
     }
     // 設定(settings.xml)。ページの色を見せる旗と、ハイフネーションの旗を
     // 織り込む。原本の settings は他の設定ごと生かす(丸ごと作り直さない)

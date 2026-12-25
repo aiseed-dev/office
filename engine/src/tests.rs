@@ -4206,7 +4206,7 @@ mod footnote_layout_tests {
                   ..Default::default() } }
     }
     fn note(id: &str, endnote: bool, t: &str) -> Footnote {
-        Footnote { added: false, id: id.into(), endnote,
+        Footnote { added: false, edited: false, id: id.into(), endnote,
                    paragraphs: vec![Paragraph { runs: vec![text(t)], line_spacing: 1.0,
                                                 ..Default::default() }] }
     }
@@ -4344,7 +4344,7 @@ mod endnote_tests {
         Block::Para(Paragraph { runs, line_spacing: 1.0, ..Default::default() })
     }
     fn note(id: &str, endnote: bool, t: &str) -> Footnote {
-        Footnote { added: false, id: id.into(), endnote,
+        Footnote { added: false, edited: false, id: id.into(), endnote,
                    paragraphs: vec![Paragraph { runs: vec![text(t)], line_spacing: 1.0,
                                                 ..Default::default() }] }
     }
@@ -4580,7 +4580,7 @@ mod fold_print_tests {
     fn the_footnote_mark_is_laid_out_with_the_text() {
         let mut s = Sheet {
             lines: vec![line(20.0), line(270.0)],
-            notes: vec![NoteBlock { no: 1, at_y: 270.0, lines: vec![], h_mm: 5.0 }],
+            notes: vec![NoteBlock { no: 1, at_y: 270.0, h_mm: 5.0, ..Default::default() }],
             ..Default::default()
         };
         fold_print(&mut s, &[paper(210.0, 297.0); 2], &[0.0, 260.0],

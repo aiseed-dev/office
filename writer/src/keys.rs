@@ -167,6 +167,14 @@ impl Writer {
         // While a header or a footer is edited on the page, a press in its own band puts the
         // caret there; a press anywhere else in the body ends the editing and goes on as a press
         // in the body (Euro-Office closes the header when the body is pressed)
+        // (A press or a drag that extends the selection stays in the text it began in)
+        if extend && self.hf_edit.is_some() {
+            self.hf_point_to(x_mm, y_mm, true);
+            return;
+        }
+        if !extend && self.hf_open().is_none() && self.note_press(x_mm, y_mm) {
+            return;
+        }
         if !extend && self.hf_edit.is_some() {
             if self.hf_press(x_mm, y_mm) {
                 return;
@@ -329,7 +337,7 @@ impl Writer {
         }
         // The text of a header or of a shape: when the caret lands in what was selected there, the
         // selection comes back
-        let place = |w: &Self| (w.hf_edit, w.hf_slot, w.shape_text);
+        let place = |w: &Self| (w.hf_edit, w.note_slot, w.hf_slot, w.shape_text);
         let here = |w: &Self| if w.shape_text.is_some() { (w.shape_ed.selection(), w.shape_ed.cursor()) } else { (w.hf_ed.selection(), w.hf_ed.cursor()) };
         let was = typing.then(|| (place(self), here(self)));
         self.hirosa = None;

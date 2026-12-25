@@ -36,7 +36,7 @@ pub(crate) fn doc() -> Document {
     ];
     d.header.paragraphs = vec![para("top"), para("head key")];
     d.footer.paragraphs = vec![para("foot key")];
-    d.footnotes = vec![typeset::Footnote { id: "1".into(), endnote: false, paragraphs: vec![para("note key")], added: true }];
+    d.footnotes = vec![typeset::Footnote { id: "1".into(), endnote: false, paragraphs: vec![para("note key")], added: true, edited: false }];
     d
 }
 

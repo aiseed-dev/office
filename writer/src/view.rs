@@ -190,14 +190,14 @@ impl Render for Writer {
             self.tab = 1;
         }
         // The Header & Footer tab comes with the editing of a header or footer
-        if (self.hf_edit.is_some()) != self.hf_seen {
-            self.hf_seen = self.hf_edit.is_some();
+        if (self.hf_open().is_some()) != self.hf_seen {
+            self.hf_seen = self.hf_open().is_some();
             self.hf_ribbon = self.hf_seen;
         }
         // ---- リボンのタブの行(実装は ui::tabrow に1本。統合の段6の後半)----
         // The contextual Header & Footer tab stands right after the last tab while a header or
         // footer is edited (Euro-Office places its contextual tabs there)
-        let hf_chip = (self.hf_edit.is_some() && self.tab != 0).then(|| {
+        let hf_chip = (self.hf_open().is_some() && self.tab != 0).then(|| {
             let on = self.hf_ribbon;
             div().id("hf-tab").flex_none().h(px(us * ui::theme::size::RIBBON_TABS_H)).px(px(us * 12.0))
                 .flex().items_center().text_size(px(us * 12.0)).cursor_pointer()
@@ -988,6 +988,10 @@ impl Render for Writer {
         let note_hit = self.find_note.clone().and_then(|(p, s, e)| match p {
             crate::findall::Place::Note(i) => Some((self.note_block(i)?, s, e)),
             _ => None,
+        }).or_else(|| {
+            // and so is the selection in the note that is edited
+            let sel = self.hf_ed.selection();
+            Some((self.note_block(self.note_here()?)?, sel.start, sel.end)).filter(|(_, s, e)| s < e)
         });
         for (li, line) in self.page.lines.iter().enumerate() {
             // (a line out of the window is not looked at, not even for its characters)
@@ -1047,9 +1051,9 @@ impl Render for Writer {
                         .child(SharedString::from(c.ch.to_string()));
                     d = match &c.fmt.color {
                         Some(cl) => d.text_color(gpui::Rgba {
-                            r: hex(cl, 0), g: hex(cl, 1), b: hex(cl, 2), a: if self.hf_edit.is_some() { 0.4 } else { 1.0 },
+                            r: hex(cl, 0), g: hex(cl, 1), b: hex(cl, 2), a: if self.hf_open().is_some() { 0.4 } else { 1.0 },
                         }),
-                        None => d.text_color({ let mut c: gpui::Rgba = crate::dk::lc(0x1B1B1B).into(); if self.hf_edit.is_some() { c.a = 0.4; } c }),
+                        None => d.text_color({ let mut c: gpui::Rgba = crate::dk::lc(0x1B1B1B).into(); if self.hf_open().is_some() { c.a = 0.4; } c }),
                     };
                     paper = paper.child(d);
                 }
@@ -1189,9 +1193,9 @@ impl Render for Writer {
                     }
                     d = match &f.color {
                         Some(c) => d.text_color(gpui::Rgba {
-                            r: hex(c, 0), g: hex(c, 1), b: hex(c, 2), a: if self.hf_edit.is_some() { 0.4 } else { 1.0 },
+                            r: hex(c, 0), g: hex(c, 1), b: hex(c, 2), a: if self.hf_open().is_some() { 0.4 } else { 1.0 },
                         }),
-                        None => d.text_color({ let mut c: gpui::Rgba = crate::dk::lc(0x1B1B1B).into(); if self.hf_edit.is_some() { c.a = 0.4; } c }),
+                        None => d.text_color({ let mut c: gpui::Rgba = crate::dk::lc(0x1B1B1B).into(); if self.hf_open().is_some() { c.a = 0.4; } c }),
                     };
                     paper = paper.child(d);
                     // 下線・取り消し線は連なりごとに引く(gpui の text に無い)
@@ -1248,7 +1252,7 @@ impl Render for Writer {
             // **頁ごとに、その頁の部品を出します**(2026-09-21 発注者)。行の
             // `y_mm` はその紙の中の位置なので、紙の上端(`page_tops`)を足します
             for (pages, footer) in [(&self.header_lines, false), (&self.footer_lines, true)] {
-                let active = self.hf_edit == Some(footer);
+                let active = self.hf_open() == Some(footer);
                 for (k, lines) in pages.iter().enumerate() {
                     let dy = self
                         .page_tops
@@ -1343,23 +1347,20 @@ impl Render for Writer {
                     continue;
                 }
                 let (dx, off, q) = self.page_corner(k);
-                let total: f32 = idx.iter()
-                    .filter_map(|i| self.page.notes.get(*i))
-                    .map(|n| n.h_mm)
-                    .sum();
-                // ページの上端からの深さ。紙と同じ勘定(下余白のすぐ上に積む)
-                let block_top = q.height_mm - q.margin_mm - total;
-                // 仕切り線。紙と同じく三分の一の長さ
+                let tops = self.note_tops(k);
+                // The line above the notes, a third of their width as on paper
                 if !pics {
-                    paper = paper.child(div().absolute()
-                        .left(px((dx + q.margin_mm) * pxmm))
-                        .top(px((off + block_top - paper::NOTE_GAP_MM * 0.5) * pxmm))
-                        .w(px((q.width_mm - q.margin_mm * 2.0) / 3.0 * pxmm))
-                        .h(px(1.0))
-                        .bg(rgb(0x99A5AE)));
+                    let bottom = off + q.height_mm - q.bottom_mm;
+                    for (x, up, w) in self.page.note_places(idx).seps {
+                        paper = paper.child(div().absolute()
+                            .left(px((dx + q.margin_mm + x) * pxmm))
+                            .top(px((bottom - up) * pxmm))
+                            .w(px(w / 3.0 * pxmm))
+                            .h(px(1.0))
+                            .bg(rgb(0x99A5AE)));
+                    }
                 }
-                let mut up = 0.0f32;
-                for i in idx {
+                for (i, note_top) in &tops {
                     let Some(nb) = self.page.notes.get(*i) else { continue };
                     for nl in &nb.lines {
                         if nl.cells.is_empty() {
@@ -1367,13 +1368,13 @@ impl Render for Writer {
                         }
                         let pt = nl.cells[0].size_pt;
                         let sz = pt * 96.0 / 72.0 * self.zoom;
-                        let y = off + block_top + up + nl.y_mm;
+                        let y = off + note_top + nl.y_mm;
                         // The match of the search in this note
                         let (ls, le) = (nl.byte0, nl.byte_end());
                         if let Some(&(_, s, e)) = note_hit.as_ref().filter(|(n, s, e)| n == i && *s < le && *e > ls) {
                             let (xa, xb) = (nl.x_at(s.max(ls) - ls), nl.x_at(e.min(le) - ls));
                             paper = paper.child(div().absolute()
-                                .left(px((dx + q.margin_mm + xa) * pxmm))
+                                .left(px((dx + q.margin_mm + nb.x_mm + xa) * pxmm))
                                 .top(px(y * pxmm - sz * 0.9))
                                 .w(px((xb - xa).max(0.3) * pxmm))
                                 .h(px(sz * 1.2))
@@ -1381,7 +1382,7 @@ impl Render for Writer {
                         }
                         if !pics {
                             paper = paper.child(div().absolute()
-                                .left(px((dx + q.margin_mm + nl.cells[0].x_mm) * pxmm))
+                                .left(px((dx + q.margin_mm + nb.x_mm + nl.cells[0].x_mm) * pxmm))
                                 .top(px(y * pxmm - sz * 0.88))
                                 .text_size(px(sz))
                                 .font_family(self.font_name.clone())
@@ -1391,7 +1392,6 @@ impl Render for Writer {
                                     nl.cells.iter().map(|c| c.ch).collect::<String>())));
                         }
                     }
-                    up += nb.h_mm;
                 }
             }
         }
@@ -1506,7 +1506,7 @@ impl Render for Writer {
         // The header and the footer of a page are drawn faint while they are not edited, as in
         // Euro-Office. A page picture cannot be drawn faint, so a white veil of 55% goes over
         // each band that holds text
-        if pics && self.hf_edit.is_none() {
+        if pics && self.hf_open().is_none() {
             let pages = if self.sheets() || !self.page_lefts.is_empty() { self.page_tops.len() } else { 1 };
             for k in 0..pages {
                 let (page_left_mm, top, q) = self.page_corner(k);
@@ -1525,8 +1525,7 @@ impl Render for Writer {
                 }
             }
         }
-        if let Some(footer) = self.hf_edit {
-            let blue = crate::dk::lc(0x165E83);
+        if let Some(footer) = self.hf_open() {
             // (The spread is one long sheet, but its pages have corners of their own)
             let pages = if self.sheets() || !self.page_lefts.is_empty() { self.page_tops.len() } else { 1 };
             for k in 0..pages {
@@ -1572,21 +1571,20 @@ impl Render for Writer {
                     .flex().items_center()
                     .child(SharedString::from(label)));
             }
-            if let Some((x, y, pt)) = self.hf_caret() {
-                let sz = pt * 96.0 / 72.0 * self.zoom;
-                let left = self.page_corner(self.hf_page.min(self.page_offsets.len().max(1) - 1)).2.margin_mm;
-                if self.caret_on {
-                    paper = paper.child(div().absolute()
-                        .left(px((left + x) * pxmm))
-                        .top(px(y * pxmm - sz * CARET_TOP))
-                        .w(px(1.5)).h(px(sz * CARET_H))
-                        .bg(blue));
-                }
-            }
+        }
+        // The caret in the header, the footer or the note being edited
+        if let Some((x, y, pt)) = self.hf_caret().filter(|_| self.caret_on) {
+            let sz = pt * 96.0 / 72.0 * self.zoom;
+            let left = self.page_corner(self.hf_page.min(self.page_offsets.len().max(1) - 1)).2.margin_mm;
+            paper = paper.child(div().absolute()
+                .left(px((left + x) * pxmm))
+                .top(px(y * pxmm - sz * CARET_TOP))
+                .w(px(1.5)).h(px(sz * CARET_H))
+                .bg(crate::dk::lc(0x165E83)));
         }
         // The drawing that stands on a paragraph and is selected: a frame with handles. While
         // it is held the frame is where it would be put, and its old place stays as a thin line
-        if let Some(b) = self.selection_box().filter(|b| !matches!(b.kind, paper::BoxKind::HeadFoot(f, _) if self.hf_edit != Some(f))) {
+        if let Some(b) = self.selection_box().filter(|b| !matches!(b.kind, paper::BoxKind::HeadFoot(f, _) if self.hf_open() != Some(f))) {
             let b = &b;
             let here = self.drawing_rect(b);
             let held = self.draw_drag.as_ref().filter(|d| (d.kind, d.index) == (b.kind, b.index));
@@ -2223,7 +2221,7 @@ impl gpui::Element for InputSink {
                         // Euro-Office: a double click in the header or footer band of a page
                         // opens it for editing
                         let band = w.hf_band_at(w.page_box().mm_y(f32::from(rel.y)));
-                        if let Some(footer) = band.filter(|f| w.hf_edit != Some(*f) && w.code.is_none() && !w.view_only) {
+                        if let Some(footer) = band.filter(|f| w.hf_open() != Some(*f) && w.code.is_none() && !w.view_only) {
                             let pb = w.page_box();
                             let (x, y) = (pb.mm_x(f32::from(rel.x)), pb.mm_y(f32::from(rel.y)));
                             w.open_hf(footer);

@@ -1953,10 +1953,10 @@ pub(crate) fn wareki(y: i32, m: i32, d: i32) -> Option<(&'static str, &'static s
 }
 
 impl Writer {
-    /// **カーソルの所に脚注の印を入れ、注の文を打つ欄を開く。**
+    /// Puts the mark of a footnote at the caret, and the caret into the text of the note.
     ///
-    /// 印だけの run を作る道が無いので、仮の字(※)を1字入れてから
-    /// それを注へ移し、注の中身を空にします。欄で打った文が注になります
+    /// A mark cannot be made alone, so a letter (※) goes in, is moved to a note, and is taken
+    /// out of it
     pub(crate) fn footnote_at_cursor(&mut self) {
         self.checkpoint(false); // 脚注(印と文で1手)
         // With a selection the mark stands after it, and the selected text stays (as in Word)
@@ -1981,9 +1981,16 @@ impl Writer {
                 self.ed.move_to(at.min(len), false);
                 self.relayout();
                 self.dirty = true;
-                self.fl_ed = Editor::new("");
-                self.fl_job = Some(FlJob::Footnote(fr.id));
-                self.status = ui::t!("footnote_type_note_press_enter").into();
+                // The caret goes into the note on the page, as in Word and Euro-Office. Where the
+                // notes are not shown, a box takes the text
+                let i = self.doc.footnotes.iter().position(|f| f.id == fr.id && f.endnote == fr.endnote);
+                if i.is_some_and(|i| self.note_open(i)) {
+                    self.status = "".into();
+                } else {
+                    self.fl_ed = Editor::new("");
+                    self.fl_job = Some(FlJob::Footnote(fr.id));
+                    self.status = ui::t!("footnote_type_note_press_enter").into();
+                }
             }
             None => {
                 self.doc.set_body_text(&before);
@@ -2001,6 +2008,7 @@ impl Writer {
             return ui::t!("no_footnote_found").to_string();
         };
         typeset::set_paras_text(&mut f.paragraphs, text);
+        f.edited = true;
         self.dirty = true;
         self.relayout_keep();
         if text.is_empty() {

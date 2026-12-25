@@ -238,7 +238,8 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             let open: Vec<&str> = [
                 ("menu", w.menu_at.is_some()),
                 ("find", w.find_open),
-                ("hf_edit", w.hf_edit.is_some()),
+                ("hf_edit", w.hf_open().is_some()),
+                ("note", w.note_here().is_some()),
                 ("nav", w.nav_open),
                 ("file_field", w.file_field.is_some()),
                 ("pw", w.pw_open),

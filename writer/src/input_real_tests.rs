@@ -2867,3 +2867,297 @@ fn tables_in_long_documents(cx: &mut gpui::TestAppContext) {
 fn borders_in_long_documents(cx: &mut gpui::TestAppContext) {
     run_docs(cx, What::Borders);
 }
+
+// ---- footnotes and endnotes -----------------------------------------------------------------
+
+const NOTE_OPS: [&str; 15] = ["type", "ime", "enter", "enter twice", "backspace", "delete", "replace", "bold", "centre", "line break", "word back", "cut paste", "paste lines", "keys about", "new note"];
+
+/// The parts of a package, by their names
+fn parts_of(b: &[u8]) -> BTreeMap<String, Vec<u8>> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(b)).unwrap();
+    (0..z.len())
+        .map(|i| {
+            let mut f = z.by_index(i).unwrap();
+            let mut v = Vec::new();
+            std::io::Read::read_to_end(&mut f, &mut v).unwrap();
+            (f.name().to_string(), v)
+        })
+        .collect()
+}
+
+/// The notes of a part, each with its id
+fn note_elements(x: &str) -> BTreeMap<String, String> {
+    x.split("<w:footnote ").flat_map(|x| x.split("<w:endnote ")).skip(1)
+        .map(|n| (n.split("w:id=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("").to_string(), n.split("</w:footnotes>").next().unwrap().split("</w:endnotes>").next().unwrap().to_string()))
+        .collect()
+}
+
+/// One edit of a note where the page shows it: a press puts the caret at the letter, the text is
+/// the one that was typed, the body and the other notes stay, the saved file differs in that note
+/// alone, and Undo gives it all back
+fn note_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: &'static str, save: bool) {
+    let before = doc(w, cx);
+    let is_new = op == "new note" || before.footnotes.is_empty();
+    let op = if is_new { ["type", "ime", "enter", "line break", "paste lines"][dice.below(5)] } else { op };
+    if is_new {
+        let n = dice.next() as usize;
+        w.update(cx, |this, cx| {
+            this.hf_edit = None;
+            this.switch_target(Target::Body);
+            let t = this.ed.text().to_string();
+            let at = (0..=n % (t.len() + 1)).rev().find(|i| t.is_char_boundary(*i)).unwrap();
+            this.ed.move_to(at, false);
+            this.run_cmd("footnote", cx);
+            cx.notify();
+        });
+        let made = doc(w, cx);
+        if made.footnotes.len() == before.footnotes.len() {
+            return; // (a place that takes no note says so)
+        }
+        if all_text(&made.blocks) != all_text(&before.blocks) {
+            out.add(format!("{op}\tnew\tthe mark changed the text of the body"), name.to_string());
+        }
+    }
+    let made = doc(w, cx);
+    let i = if is_new { made.footnotes.len() - 1 } else { dice.below(made.footnotes.len()) };
+    let was = made.footnotes[i].clone();
+    let spot = format!("{}{}", if is_new { "new " } else { "" }, if was.endnote { "endnote" } else { "footnote" });
+    let k = dice.below(was.paragraphs.len().max(1));
+    let Some(p) = was.paragraphs.get(k) else { return };
+    if p.runs.iter().any(|r| r.fmt.sdt.is_some() || r.fmt.field.is_some() || r.fmt.rev.is_some()) {
+        return;
+    }
+    let full = typeset::paras_text(&was.paragraphs);
+    let t = text(p);
+    let base: usize = was.paragraphs[..k].iter().map(|p| text(p).len() + 1).sum();
+    let count = t.chars().count();
+    let c = match dice.below(4) { 0 => 0, 1 => count, _ => dice.below(count + 1) };
+    let m = dice.below(count + 1);
+    let ranged = matches!(op, "replace" | "bold" | "cut paste");
+    let (a, b) = if ranged { (c.min(m), c.max(m)) } else { (c, c) };
+    if a == b && ranged {
+        return;
+    }
+    let (a, b) = (base + char_at(&t, a), base + char_at(&t, b));
+    let mut fault = |what: String| out.add(format!("{op}\t{spot}\t{what}"), format!("{name} note {i} para {k} {a}..{b}"));
+    // The press, at the left edge of the letter (the end of a line for the last one)
+    let hit = w.update(cx, |this, cx| {
+        let (page, lines) = this.note_lines(i)?;
+        let l = lines.iter().rfind(|l| l.byte0 <= a)?;
+        let (x, y) = (l.x_at(a - l.byte0), this.page_top(page) + l.y_mm - 1.0);
+        this.scroll_mm = (y - 60.0).max(0.0);
+        let pb = this.page_box();
+        this.click_at(pb.px_x(x + this.left_at(y) + 0.05), pb.px_y(y), false);
+        cx.notify();
+        // (a drawing that lies over the note is picked first, and a text box takes the caret)
+        if this.draw_sel.take().is_some() || this.shape_text.is_some() {
+            this.shape_text_end();
+            this.shape_sel = None;
+            return None;
+        }
+        Some((this.note_here(), this.hf_ed.cursor()))
+    });
+    match hit {
+        // (a note whose mark stands in a table or a box is not printed)
+        None => {
+            w.update(cx, |this, _| this.set_doc(before.clone()));
+            return;
+        }
+        Some((Some(n), at)) if n == i => {
+            // (a letter with no width, or the end of a line that wraps, can be the one beside it)
+            let near = full[at.min(a)..at.max(a)].chars().count();
+            if near > 1 {
+                fault("a press puts the caret at another letter".into());
+            }
+        }
+        Some(_) => {
+            fault("a press does not open the note".into());
+            w.update(cx, |this, _| this.set_doc(before.clone()));
+            return;
+        }
+    }
+    w.update(cx, |this, cx| {
+        this.hf_ed.move_to(a, false);
+        this.hf_ed.move_to(b, true);
+        if op == "paste lines" {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("one\ntwo".into()));
+        }
+        cx.notify();
+    });
+    out_keys(w, cx, dice, op, i, &made, &full);
+    let after = doc(w, cx);
+    out.edits += 1;
+    let mut fault = |what: String| out.add(format!("{op}\t{spot}\t{what}"), format!("{name} note {i} para {k} {a}..{b}"));
+    let now = after.footnotes[i].clone();
+    let got = typeset::paras_text(&now.paragraphs);
+    let shown = w.update(cx, |this, _| (this.note_here(), this.hf_ed.text().to_string()));
+    if shown != (Some(i), got.clone()) {
+        fault("the text on the screen is not the text of the document".into());
+    }
+    let want = match op {
+        "type" | "replace" => Some(format!("{}ok{}", &full[..a], &full[b..])),
+        "ime" => Some(format!("{}庭の花{}", &full[..a], &full[b..])),
+        "enter" | "line break" => Some(format!("{}\nok{}", &full[..a], &full[b..])),
+        "enter twice" => Some(format!("{}\n\nok{}", &full[..a], &full[b..])),
+        "paste lines" => Some(format!("{}one\ntwo{}", &full[..a], &full[b..])),
+        "bold" | "centre" | "cut paste" => Some(full.clone()),
+        "backspace" => Some(format!("{}{}", full[..a].char_indices().next_back().map_or("", |(i, _)| &full[..i]), &full[a..])),
+        "delete" => Some(format!("{}{}", &full[..a], full[a..].char_indices().nth(1).map_or("", |(i, _)| &full[a + i..]))),
+        "keys about" => (got.replacen("ok", "", 1) == full || got.matches("ok").count() == full.matches("ok").count() + 1).then(|| got.clone()).or(Some(full.clone())),
+        _ => None,
+    };
+    // (Backspace at the start of an indented paragraph takes the indent)
+    let indented = p.list != ListKind::None || p.indent > 0 || p.left_twips != 0 || p.first_line_twips != 0 || p.style_id.is_some();
+    if want.as_ref().is_some_and(|x| *x != got) && !(indented && a == base && op == "backspace") {
+        fault("another text".into());
+        if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+            w.update(cx, |this, _| eprintln!("NOTE {name} {op}: WANT {want:?} NOW {got:?} edit {:?} {:?} hf {:?} target {:?} draw {:?} text {:?} body {:?} status {:?}", this.hf_edit, this.note_slot, this.hf_ed.text(), this.target, this.draw_sel, this.shape_text, all_text(&after.blocks) == all_text(&made.blocks), this.status));
+        }
+    }
+    let rest = |d: &typeset::Document| {
+        let mut d = d.clone();
+        d.footnotes[i] = Default::default();
+        d
+    };
+    if rest(&after) != rest(&made) {
+        fault("something outside the note changed".into());
+    }
+    // It is drawn, and the caret stands on the page of the note
+    let drawn = w.update(cx, |this, _| this.note_lines(i).map(|(p, l)| (p == this.hf_page, l.iter().flat_map(|l| l.body_cells().iter().map(|c| c.ch)).filter(|c| !c.is_whitespace()).collect::<String>())));
+    let plain: String = now.paragraphs.iter().flat_map(|p| p.runs.iter()).flat_map(|r| r.text.chars()).filter(|c| !c.is_whitespace()).collect();
+    match drawn {
+        Some((page, l)) => {
+            if !page {
+                fault("the caret is on another page than the note".into());
+            }
+            if l != plain {
+                fault("the page shows another text".into());
+            }
+        }
+        None => fault("the note is gone from the page".into()),
+    }
+    let file = std::env::var("OFFICEWORK_TYPING_DOCS").ok().and_then(|d| std::fs::read(std::path::Path::new(&d).join(name)).ok());
+    if save {
+        let written = |d: &typeset::Document| {
+            let mut buf = std::io::Cursor::new(Vec::new());
+            ooxml::write_with(d, file.as_ref().map(std::io::Cursor::new), &mut buf).map(|_| buf.into_inner())
+        };
+        match (written(&made), written(&after)) {
+            (Ok(x), Ok(y)) => {
+                if let Ok(d) = std::env::var("OFFICEWORK_TYPING_SAVED") {
+                    std::fs::write(std::path::Path::new(&d).join(name), &y).unwrap();
+                }
+                let (x, y) = (parts_of(&x), parts_of(&y));
+                let part = if was.endnote { "word/endnotes.xml" } else { "word/footnotes.xml" };
+                for n in x.keys().chain(y.keys()).filter(|n| x.get(*n) != y.get(*n)) {
+                    if n != part && !n.ends_with("notes.xml.rels") {
+                        fault(format!("saved: {n} changed too"));
+                    }
+                }
+                let of = |p: &BTreeMap<String, Vec<u8>>| note_elements(&String::from_utf8_lossy(p.get(part).map_or(&[][..], |v| v)));
+                let (nx, ny) = (of(&x), of(&y));
+                if nx.keys().ne(ny.keys()) {
+                    fault("saved: other notes".into());
+                }
+                if nx.iter().filter(|(k, v)| ny.get(*k) != Some(*v)).count() > 1 {
+                    fault("saved: another note changed".into());
+                }
+                let refs = |m: &BTreeMap<String, String>| m.values().map(|v| v.matches("<w:footnoteRef").count() + v.matches("<w:endnoteRef").count()).collect::<Vec<_>>();
+                if refs(&nx) != refs(&ny) {
+                    fault("saved: the number at the head of a note".into());
+                }
+            }
+            (_, Err(e)) => fault(format!("it cannot be saved: {e}")),
+            _ => {}
+        }
+        if let Ok(y) = written(&after) {
+            match ooxml::read(std::io::Cursor::new(&y)) {
+                Err(e) => fault(format!("the saved file cannot be opened: {e}")),
+                Ok((back, _)) => {
+                    let look = |n: &typeset::Footnote| n.paragraphs.iter().map(|p| (p.align, p.list, p.style_id.clone(), letters(p).iter().map(|(c, r)| (*c, r.fmt.bold, r.fmt.link.clone(), r.size_pt)).collect::<Vec<_>>())).collect::<Vec<_>>();
+                    // (a note of an adoc gets a number for its id in the docx)
+                    let nth = after.footnotes.iter().filter(|n| n.endnote == was.endnote).position(|n| n.id == was.id).unwrap_or(0);
+                    let numbered = was.id.parse::<i64>().is_ok();
+                    match back.footnotes.iter().filter(|n| n.endnote == was.endnote).enumerate().find(|(k, n)| if numbered { n.id == was.id } else { *k == nth }).map(|(_, n)| n) {
+                        None => fault("saved: the note is gone".into()),
+                        Some(n) if typeset::paras_text(&n.paragraphs) != got => fault("saved: another text".into()),
+                        Some(n) if look(n) != look(&now) => fault("saved: another look".into()),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    let mut steps = 0;
+    while steps < 6 && doc(w, cx) != made {
+        press(w, cx, "ctrl-z");
+        steps += 1;
+    }
+    if doc(w, cx) != made {
+        fault("Undo does not give the document back".into());
+    } else {
+        for _ in 0..steps {
+            press(w, cx, "ctrl-y");
+        }
+        if doc(w, cx) != after {
+            fault("Redo does not give the edit back".into());
+        }
+    }
+    w.update(cx, |this, _| this.set_doc(before.clone()));
+}
+
+/// The keys of an edit of a note
+fn out_keys(w: &W, cx: Cx, dice: &mut Dice, op: &str, i: usize, made: &typeset::Document, full: &str) {
+    let keys = match op {
+        "type" | "replace" => "'ok'",
+        "ime" => "«庭の花»",
+        "enter" => "enter 'ok'",
+        "enter twice" => "enter enter 'ok'",
+        "backspace" => "backspace",
+        "delete" => "delete",
+        "bold" => "ctrl-b",
+        "centre" => "ctrl-e",
+        "line break" => "shift-enter 'ok'",
+        "word back" => "ctrl-backspace",
+        "cut paste" => "ctrl-x ctrl-v",
+        "paste lines" => "ctrl-v",
+        _ => "",
+    };
+    if op == "keys about" {
+        let go = ["up", "down", "left", "right", "home", "end", "ctrl-home", "ctrl-end", "ctrl-left", "ctrl-right", "pageup", "pagedown"];
+        for _ in 0..9 {
+            press(w, cx, go[dice.below(go.len())]);
+        }
+        let at = w.update(cx, |this, _| (this.note_here(), this.hf_ed.selection().is_empty(), this.hf_ed.cursor()));
+        assert!(doc(w, cx) == *made, "moving the caret changed the document");
+        assert!(at.0 == Some(i) && at.1 && at.2 <= full.len(), "the caret left the note: {at:?}");
+        press(w, cx, "'ok'");
+        return;
+    }
+    press(w, cx, keys);
+}
+
+/// The notes of long documents, and new ones at places taken at random
+#[gpui::test]
+fn notes_in_long_documents(cx: &mut gpui::TestAppContext) {
+    let places: usize = std::env::var("OFFICEWORK_TYPING_PLACES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
+    let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
+    let ops: Vec<_> = NOTE_OPS.into_iter().filter(|o| only.as_ref().is_none_or(|l| l.split(',').any(|x| x == *o))).collect();
+    let (w, vcx) = open(cx);
+    let mut out = Faults::default();
+    for (i, (name, d)) in docs().into_iter().enumerate() {
+        let start = std::time::Instant::now();
+        let mut dice = Dice(seed() ^ ((i as u64 + 1) << 22));
+        show(&w, vcx, &d);
+        for n in 0..places {
+            let op = ops[dice.below(ops.len())];
+            note_edit(&w, vcx, &mut dice, &mut out, &name, op, n % 3 == 0);
+        }
+        eprintln!("{name}: {:.1}s", start.elapsed().as_secs_f32());
+        if let Ok(f) = std::env::var("OFFICEWORK_TYPING_OUT") {
+            std::fs::write(f, format!("{}\tedits\n{}", out.edits, out.report())).unwrap();
+        }
+    }
+    let report = out.report();
+    assert!(report.is_empty(), "{} edits\n{report}", out.edits);
+}

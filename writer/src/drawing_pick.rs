@@ -172,7 +172,7 @@ impl Writer {
         // (A header or footer is picked only while it is being edited)
         let plain = |b: &&paper::DrawingBox| match b.kind {
             paper::BoxKind::Anchor => true,
-            paper::BoxKind::HeadFoot(footer, _) => self.hf_edit == Some(footer),
+            paper::BoxKind::HeadFoot(footer, _) => self.hf_open() == Some(footer),
             _ => false,
         };
         if let Some(b) = self.drawing_boxes.iter().rev().filter(|b| plain(b) && !b.behind).find(hit) {

@@ -416,7 +416,14 @@ fn write_body(doc: &Document) -> String {
         } else {
             format!("{head}\n")
         };
-        let parts = k.plan(&doc.blocks[lead..]);
+        let edited: Vec<(&str, bool)> = doc.footnotes.iter().filter(|n| n.edited).map(|n| (n.id.as_str(), n.endnote)).collect();
+        let parts = k.plan_with(&doc.blocks[lead..], &|b| {
+            let marked = |p: &Paragraph| p.runs.iter().filter_map(|r| r.fmt.footnote.as_ref()).any(|f| edited.contains(&(f.id.as_str(), f.endnote)));
+            !edited.is_empty() && match b {
+                Block::Para(p) => marked(p),
+                Block::Table(t) => t.all_paragraphs().into_iter().any(marked),
+            }
+        });
         let mut verify = |mixed: &str, generated: &str, new: &[Block]| match (parse_with_ledger(mixed), parse_with_ledger(generated)) {
             (Ok((a, _)), Ok((b, _))) => {
                 let m = crate::keep_fine::content_hashes(&a.blocks);

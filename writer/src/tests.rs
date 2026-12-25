@@ -1151,7 +1151,7 @@ mod screen_note_tests {
                 runs: vec![text("これは脚注の文章。")],
                 line_spacing: 1.0,
                 ..Default::default() }],
-            added: false,
+            added: false, edited: false,
         }];
         d
     }
@@ -1307,8 +1307,8 @@ mod footnote_undo_tests {
         });
     }
 
-    /// 選択が無ければ、カーソルの所に印を入れて注を打つ欄を開く。
-    /// それも1手で戻り、前の打鍵の履歴は残る
+    /// Without a selection the mark goes in at the caret, and the caret into the note. One step of
+    /// Undo takes it back, and the typing before it stays in the history
     #[gpui::test]
     fn no_selection_puts_a_mark_at_the_caret(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
@@ -1323,8 +1323,7 @@ mod footnote_undo_tests {
             this.run_cmd("footnote", cx);
             assert_eq!(this.doc.footnotes.len(), 1, "カーソルの所に注ができない");
             assert_eq!(this.doc.body_text(), "あいうえおか", "本文が変わった");
-            assert!(matches!(this.fl_job, Some(FlJob::Footnote(_))), "注を打つ欄が開かない");
-            this.fl_job = None; // Esc
+            assert_eq!(this.note_here(), Some(0), "the caret is not in the note");
             this.undo_step();
             assert!(this.doc.footnotes.is_empty(), "注が戻らない");
             assert_eq!(this.doc.body_text(), "あいうえおか");
@@ -5559,25 +5558,28 @@ mod tebiki_ni_awaseta_tests {
         });
     }
 
-    /// 脚注: 選んでいなければ印を入れて欄を開く。Enter で注の文が入る。Ctrl+Z で印ごと消える
+    /// A footnote without a selection: the mark goes in and the text is typed in the note. Undo
+    /// takes the text away, and then the mark
     #[gpui::test]
-    fn a_footnote_at_the_caret_opens_a_field_for_the_note(cx: &mut gpui::TestAppContext) {
+    fn a_footnote_at_the_caret_is_typed_on_the_page(cx: &mut gpui::TestAppContext) {
         let w = open(cx, "あいう");
         w.update(cx, |this, cx| {
             this.ed.move_to(3, false);
             this.run_cmd("footnote", cx);
             assert_eq!(this.doc.footnotes.len(), 1, "印が入っていない");
             assert_eq!(this.doc.body_text(), "あいう", "本文が変わった");
-            assert!(matches!(this.fl_job, Some(FlJob::Footnote(_))), "注を打つ欄が開かない");
+            assert_eq!(this.note_here(), Some(0), "the caret is not in the note");
             let mark_at = this.doc.paragraphs().next().unwrap().runs.iter()
                 .position(|r| r.fmt.footnote.is_some());
             assert_eq!(mark_at, Some(1), "印の位置が違う: {mark_at:?}");
-            this.fl_ed.insert("出典は年報");
-            this.fl_commit(cx);
-            assert!(this.fl_job.is_none(), "Enter で欄が閉じない");
+            this.before_edit(true);
+            this.editor().insert("出典は年報");
+            this.on_edited();
             let note: String = this.doc.footnotes[0].paragraphs.iter()
                 .flat_map(|p| p.runs.iter().map(|r| r.text.clone())).collect();
             assert_eq!(note, "出典は年報", "注の文が入らない");
+            this.undo_step();
+            assert!(typeset::paras_text(&this.doc.footnotes[0].paragraphs).is_empty(), "the text of the note");
             this.undo_step();
             assert!(this.doc.footnotes.is_empty(), "Ctrl+Z で印が消えない");
             assert_eq!(this.doc.body_text(), "あいう");
