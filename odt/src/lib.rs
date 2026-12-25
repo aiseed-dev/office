@@ -350,6 +350,8 @@ fn parse_traced(content: &str, styles: &str, meta: &str, settings: &str, media: 
         c.doc.kinsoku_rules.no_start = Some(begin);
         c.doc.kinsoku_rules.no_end = Some(end);
     }
+    // The distance of the default tab stops is one of the default paragraph style
+    c.doc.kinsoku_rules.tab_twips = c.st.default_props("paragraph", "para").get("style:tab-stop-distance").and_then(|v| styles::len_twips(v));
     c.tabs_relative = tabs_relative_to_indent(&settings);
     c.doc.odf_compat = layout_settings(&settings);
     c.doc.kinsoku_rules.spread_at_break = !c.doc.odf_compat.as_ref()
@@ -3236,9 +3238,9 @@ fn continued_borders(b: &typeset::CellBorders, last: bool) -> typeset::CellBorde
 // ---- collecting the text of a paragraph ------------------------------------
 
 /// The text of a paragraph in runs of one look. White space is collapsed
-/// (ODF 1.3, 6.1.2): a run of white space is one space, and none stands at
-/// the start of the paragraph or after a break; `text:s`, a tab and a line
-/// break are kept as they are.
+/// as LibreOffice 26.8.3.1 does it (tried on 2026-12-26): a run of white space is one space, over
+/// the spans and the marks in the text, and none stands at the start of the paragraph; the one at
+/// the end stays, and so does one after a tab, a line break or a `text:s`
 #[derive(Default)]
 struct Collector {
     parts: Vec<(Props, String, Option<String>, Option<FootnoteRef>)>,
@@ -3257,9 +3259,6 @@ struct Collector {
     anchor_offs: std::collections::HashMap<String, usize>,
     /// The markers of tracked changes with the byte of the text they stand at
     events: Vec<(usize, changes::Ev)>,
-    /// The text is a piece of a paragraph (the text of a deletion): the
-    /// spaces at its start and end are kept
-    fragment: bool,
     /// The bookmarks with the byte of the text they stand at
     marks: Vec<(usize, typeset::BookmarkMark)>,
     /// The comments (`office:annotation`) of the paragraph
@@ -3348,23 +3347,12 @@ impl Collector {
         self.started = true;
         self.push(look, t);
         self.last_space = false;
-        // After a line break or a tab, spaces at the start are dropped again
-        self.at_start = t == "\n" || t == "\t";
+        // (LibreOffice 26.8.3.1 keeps the one space after a tab, a line break or a `text:s`)
+        self.at_start = false;
     }
 
     /// The runs, with the East Asian and the other text apart
-    fn finish(mut self, c: &Conv, layer: Option<&Props>) -> Vec<Run> {
-        // A collapsed space at the end of the paragraph goes
-        // (not when a marker of a change stands there: the space is then in the
-        // middle of the paragraph that was changed)
-        let total = self.len();
-        if self.last_space && !self.fragment && !self.events.iter().any(|(at, _)| *at >= total) {
-            if let Some((_, t, _, None)) = self.parts.last_mut() {
-                if t.ends_with(' ') {
-                    t.pop();
-                }
-            }
-        }
+    fn finish(self, c: &Conv, layer: Option<&Props>) -> Vec<Run> {
         let mut runs = Vec::new();
         // (Which characters are East Asian depends on the text around them, over the spans)
         let hint = |look: &Props| look.get("style:script-type").is_some_and(|v| v == "asian");

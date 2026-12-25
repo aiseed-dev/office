@@ -352,8 +352,13 @@ pub(super) fn with_model(settings: &str, doc: &Document) -> String {
     {
         put_note_fmt(&mut st, "endnotePr", doc.endnote_fmt);
     }
+    // The distance of the default tab stops (17.15.1.25), which an odt states too
+    if let Some(t) = doc.kinsoku_rules.tab_twips.filter(|t| *t > 0 && !st.contains("<w:defaultTabStop")) {
+        put_setting(&mut st, "defaultTabStop", &format!(r#"<w:defaultTabStop w:val="{t}"/>"#));
+    }
     // Compatibility flags (ECMA-376 Part 1 17.15.3.3, Part 4 14.8.3.15 and 14.8.3.58)
-    if doc.balance_sbcs && !st.contains("<w:balanceSingleByteDoubleByteWidth") {
+    let even = doc.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == typeset::font::ODF_EVEN_SPACES && v == "true"));
+    if (doc.balance_sbcs || even) && !st.contains("<w:balanceSingleByteDoubleByteWidth") {
         put_compat(&mut st, "balanceSingleByteDoubleByteWidth");
     }
     if !doc.kinsoku_rules.spread_at_break && !st.contains("<w:doNotExpandShiftReturn") {

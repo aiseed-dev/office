@@ -1053,6 +1053,10 @@ struct OdfLines {
     skip_blanks: bool,
     /// The grid is in squared mode ([`crate::Document::odf_grid_squared`])
     squared: bool,
+    /// `BalanceSpacesAndIdeographicSpaces` ([`odf_even_spaces`])
+    even_spaces: bool,
+    /// `JustifyLinesWithShrinking` ([`odf_shrinks`])
+    shrinks: bool,
 }
 
 thread_local! {
@@ -1068,7 +1072,7 @@ pub struct LineRules(Option<OdfLines>);
 /// Asian faces when the file asks for it ([`ODF_ASIAN_LINE`])
 pub fn line_rules(doc: &crate::Document) -> LineRules {
     let on = |name: &str| doc.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == name && v == "true"));
-    let rules = || OdfLines { grid: on("MsWordCompGridMetrics"), skip_blanks: on("IgnoreTabsAndBlanksForLineCalculation"), squared: doc.odf_grid_squared };
+    let rules = || OdfLines { grid: on("MsWordCompGridMetrics"), skip_blanks: on("IgnoreTabsAndBlanksForLineCalculation"), squared: doc.odf_grid_squared, even_spaces: on(ODF_EVEN_SPACES), shrinks: on("JustifyLinesWithShrinking") };
     LineRules(ODF_LINES.with(|m| m.replace(doc.odf_source.then(rules))))
 }
 
@@ -1081,6 +1085,59 @@ pub fn plain_line_rules() -> LineRules {
 /// Whether an odt is being laid out on this thread
 pub fn odf_lines() -> bool {
     ODF_LINES.with(|m| m.get()).is_some()
+}
+
+/// The setting of an odt that makes its spaces half as wide as a full-width one, which
+/// LibreOffice writes for a docx with `w:balanceSingleByteDoubleByteWidth`
+pub const ODF_EVEN_SPACES: &str = "BalanceSpacesAndIdeographicSpaces";
+
+/// **The spaces of a paragraph of an odt that are half an em wide**, whatever the face says: one
+/// flag per character of each run, or `None` when the document has not the setting
+/// ([`ODF_EVEN_SPACES`]). `pieces` are those of [`odf_pieces`], and `joined[k]` says that run `k`
+/// looks like the one before it.
+///
+/// MEASURED on LibreOffice 26.8.3.1 (2026-12-26), in nine faces and three sizes: a space of East
+/// Asian text is, and one of Western text is unless a character of the same piece that is neither
+/// a space nor a no-break space stands on both its sides. So the one space of "a b" keeps the
+/// width of the face, and both of "a  b", the one at the start of a line, after a tab, before a
+/// change of the format or beside Japanese do not. The width of letters in percent does not
+/// change it, letter spacing and the grid are added
+pub fn odf_even_spaces(pieces: &[Vec<(String, bool)>], joined: &[bool]) -> Option<Vec<Vec<bool>>> {
+    if !ODF_LINES.with(|m| m.get()).is_some_and(|r| r.even_spaces) {
+        return None;
+    }
+    // (character, East Asian, the first of its run)
+    let all: Vec<(char, bool, bool)> = pieces
+        .iter()
+        .enumerate()
+        .flat_map(|(k, run)| {
+            let own = !joined.get(k).copied().unwrap_or(false);
+            run.iter().flat_map(|(t, a)| t.chars().map(move |c| (c, *a))).enumerate().map(move |(i, (c, a))| (c, a, i == 0 && own))
+        })
+        .collect();
+    // (A page number stands in the line as a piece of its own)
+    let solid = |k: usize| matches!(all.get(k), Some((c, false, _)) if !matches!(*c, ' ' | '\u{a0}' | '\t' | '\n' | crate::PAGE_MARK | crate::PAGES_MARK));
+    let wide = |k: usize| {
+        let (c, asian, first) = all[k];
+        c == ' ' && (asian || first || k == 0 || !solid(k - 1) || !solid(k + 1) || all[k + 1].2)
+    };
+    let mut at = 0;
+    Some(
+        pieces
+            .iter()
+            .map(|run| {
+                let n: usize = run.iter().map(|(t, _)| t.chars().count()).sum();
+                at += n;
+                (at - n..at).map(wide).collect()
+            })
+            .collect(),
+    )
+}
+
+/// Whether the odt that is laid out says that the spaces of a justified line may shrink
+/// (`JustifyLinesWithShrinking`)
+pub fn odf_shrinks() -> bool {
+    ODF_LINES.with(|m| m.get()).is_some_and(|r| r.shrinks)
 }
 
 /// Whether the grid of the odt that is laid out is in squared mode

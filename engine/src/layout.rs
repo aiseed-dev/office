@@ -172,6 +172,136 @@ pub(super) fn narabe(cells: &mut [Cell], x0: f32, gap: f32) {
     }
 }
 
+/// **Where a justified line of an odt takes its room from**: how many shares of it each cell has
+/// after it. MEASURED on LibreOffice 26.8.3.1 (2026-12-26, 16 kinds of text): an East Asian
+/// character has one (Hangul too), and so has a space, and the last letter of a Western word that
+/// stands before East Asian text. The letters of a word have none, nothing before the last tab
+/// has, and nothing after the last letter (`end`)
+fn odf_shares(cells: &[Cell], end: usize) -> Vec<u8> {
+    let mut b = [0u8; 4];
+    let each: Vec<(String, bool)> = cells.iter().map(|c| (c.ch.encode_utf8(&mut b).to_string(), c.fmt.hint_ea)).collect();
+    let asian: Vec<bool> = crate::font::odf_pieces(&each.iter().map(|(t, h)| (t.as_str(), *h)).collect::<Vec<_>>())
+        .into_iter()
+        .map(|p| p.first().is_some_and(|(_, a)| *a))
+        .collect();
+    let from = cells.iter().rposition(|c| c.ch == '\t').map_or(0, |i| i + 1);
+    (0..cells.len())
+        .map(|i| {
+            if i < from || i + 1 >= end {
+                0
+            } else if asian[i] {
+                1
+            } else {
+                u8::from(cells[i].ch == ' ') + u8::from(asian[i + 1])
+            }
+        })
+        .collect()
+}
+
+/// **A line of an odt set to its width** ([`odf_shares`]): `room` is what the line lacks in mm,
+/// or what it has too much when its spaces shrink. One last character that hangs past the margin
+/// is not counted
+fn odf_spread(cells: &mut [Cell], x0: f32, avail: f32, may_shrink: bool, kin: &KinsokuRules) {
+    // (Blanks past the margin do not count)
+    let ends = |c: &Cell| matches!(c.ch, ' ' | '\n') || may_shrink && c.ch == '\u{3000}';
+    let mut end = cells.iter().rposition(|c| !ends(c)).map_or(0, |i| i + 1);
+    let mut room = avail - cells[..end].iter().map(|c| c.w_mm).sum::<f32>();
+    if room < 0.0 && end > 1 && kin.hangs(cells[end - 1].ch) {
+        end -= 1;
+        room += cells[end].w_mm;
+    }
+    if !may_shrink {
+        room = room.max(0.0);
+    }
+    let shares = odf_shares(cells, end);
+    let all: f32 = shares.iter().map(|n| f32::from(*n)).sum();
+    let gap = if all > 0.0 { room / all } else { 0.0 };
+    // (In a piece of text of one look the gaps are whole twentieths of a point, and what they
+    // leave stands at its end)
+    let unit = PT_TO_MM / 20.0;
+    let whole = (gap / unit + 0.001).floor() * unit;
+    let (mut x, mut left) = (x0, 0.0);
+    for i in 0..cells.len() {
+        let n = f32::from(shares[i]);
+        cells[i].x_mm += x;
+        x += cells[i].w_mm + whole * n;
+        left += (gap - whole) * n;
+        if cells.get(i + 1).is_none_or(|b| b.fmt != cells[i].fmt || b.font != cells[i].font || b.size_pt != cells[i].size_pt) {
+            x += left;
+            left = 0.0;
+        }
+    }
+}
+
+/// Puts the numbers in the place of the marks of the page number fields. In an odt a number stays
+/// a piece of its own (`own`), so the spaces beside it are half an em wide ([`crate::font::odf_even_spaces`];
+/// LibreOffice 26.8.3.1, 2026-12-26)
+fn put_page_numbers(runs: &mut Vec<Run>, num: &str, tot: &str, own: bool) {
+    let mark = |c: char| c == PAGE_MARK || c == PAGES_MARK;
+    if !runs.iter().any(|r| r.text.contains(mark)) {
+        return;
+    }
+    *runs = std::mem::take(runs)
+        .into_iter()
+        .flat_map(|r| {
+            if !own || !r.text.contains(mark) {
+                return vec![Run { text: r.text.replace(PAGE_MARK, num).replace(PAGES_MARK, tot), ..r }];
+            }
+            // (`split_inclusive` gives "- " + mark, " / " + mark, " -")
+            r.text
+                .split_inclusive(mark)
+                .flat_map(|t| {
+                    let text = t.trim_end_matches(mark);
+                    let digits = t[text.len()..].replace(PAGE_MARK, num).replace(PAGES_MARK, tot);
+                    let mut field = Run { text: digits, ..r.clone() };
+                    // The rise it has anyway makes it differ from the text beside it
+                    if !field.fmt.superscript && !field.fmt.subscript {
+                        field.fmt.rise_pt = Some(0.0);
+                    }
+                    [Run { text: text.to_string(), ..r.clone() }, field]
+                })
+                .filter(|r| !r.text.is_empty())
+                .collect()
+        })
+        .collect();
+}
+
+/// Whether the characters of the paragraph of an odt stand on the character grid. The
+/// spaces of its justified lines do not shrink (LibreOffice 26.8.3.1, 2026-12-26)
+fn on_char_grid(p: &Paragraph, moji: f32) -> bool {
+    moji != 0.0 && crate::font::odf_lines() && p.snaps_to_grid()
+}
+
+/// How much a justified line of an odt may be too long before `next`, its spaces shrinking for it.
+/// MEASURED on LibreOffice 26.8.3.1 (2026-12-26, lines of 1 to 6 spaces in steps of 0.5pt): half
+/// of the spaces that are half an em wide, 0.4 of the ones of a Western face, on the last line of
+/// the paragraph too, as long as they stand in the same piece of text (one look, one script) as
+/// what comes next. When some do not, the others add little to the first: 2.6, 3.1, 3.6, 4.1 and
+/// 5.6pt were still taken with 1, 2, 3, 6 and 15 spaces of 6pt. The limits a style states (`loext:word-spacing-minimum`) change nothing
+fn odf_give(line: &[Cell], next: &Tok) -> f32 {
+    let (Tok::One(ch, _, size, fmt, font, _) | Tok::Space(ch, _, size, fmt, font, _)) = next else {
+        let Tok::Word(cs, size, fmt, font) = next else { return 0.0 };
+        return odf_give_before(line, cs.first().map_or(' ', |c| c.0), *size, fmt, font);
+    };
+    odf_give_before(line, *ch, *size, fmt, font)
+}
+
+fn odf_give_before(line: &[Cell], ch: char, size: f32, fmt: &CharFormat, font: &Option<String>) -> f32 {
+    let share = |c: &Cell| c.w_mm * if c.w_mm > c.size_pt * PT_TO_MM * 0.45 { 0.5 } else { 0.4 };
+    let script = crate::font::odf_script(ch);
+    let same = |c: &&Cell| {
+        let s = crate::font::odf_script(c.ch);
+        c.size_pt == size && c.font == *font && c.fmt == *fmt && (s.is_none() || script.is_none() || s == script)
+    };
+    let own = line.len() - line.iter().rev().take_while(same).count();
+    let spaces = |cells: &[Cell]| cells.iter().filter(|c| c.ch == ' ').map(share).collect::<Vec<f32>>();
+    let all = spaces(line);
+    if all.len() == spaces(&line[own..]).len() {
+        return all.iter().sum();
+    }
+    all[0] * (all.len() as f32).powf(0.27)
+}
+
 // ---------- 行組み ----------
 
 /// 改行の単位。CJKは1字ずつ、欧文は語ごと(語中では折らない)。
@@ -236,9 +366,6 @@ impl NoteCount {
     }
 }
 
-/// `moji` is the space the character grid adds to each character (mm; 0 for none, may be negative)
-/// Also returns the kerning laid into the width of each character, by its
-/// byte offset ([`Cell::kern_mm`])
 /// **The size of a superscript or subscript letter** (pt), from the run's.
 ///
 /// ECMA-376 Part 1, 17.3.2.42 vertAlign says only that the text is made
@@ -252,6 +379,20 @@ pub fn raised_size_pt(size_pt: f32, east_asian: bool) -> f32 {
     ((size_pt * k * 2.0).round() / 2.0).max(1.0)
 }
 
+/// The size of a superscript or subscript letter of an odt against the run's: the 58% that
+/// LibreOffice writes for both (`style:text-position="super 58%"`), the only one the writer knows
+const ODF_RAISED: f32 = 0.58;
+
+/// **How far a raised letter of an odt stands above the baseline** (points, below it for a
+/// subscript), in a face and at the size of the run. MEASURED on LibreOffice 26.8.3.1 (2026-12-26)
+/// in ten faces at 10.5, 12 and 20pt: a superscript keeps the top of the line (what the smaller
+/// size takes off the ascent), a subscript its foot
+fn odf_rise_pt(font: Option<&str>, size_pt: f32, up: bool) -> Option<f32> {
+    let down = crate::font::sagari_em(font)?;
+    let em = if up { crate::font::empty_okuri_em(font)? - down } else { -down };
+    Some(em * (1.0 - ODF_RAISED) * size_pt)
+}
+
 /// **How far a superscript (up) or subscript (down, negative) letter sits
 /// from the baseline** (mm), from its own reduced size.
 ///
@@ -260,7 +401,9 @@ pub fn raised_size_pt(size_pt: f32, east_asian: bool) -> f32 {
 /// move a little more or less (0.33 to 0.42 and 0.04 to 0.21 of the full
 /// size); officework's own default face is followed
 pub fn raised_rise_mm(fmt: &CharFormat, size_pt: f32) -> f32 {
-    if fmt.superscript {
+    if let Some(rise) = fmt.rise_pt {
+        rise * PT_TO_MM
+    } else if fmt.superscript {
         size_pt * 0.6 * PT_TO_MM
     } else if fmt.subscript {
         -size_pt * 0.25 * PT_TO_MM
@@ -364,18 +507,41 @@ pub(super) fn tokenize_odf(
     };
     // The character grid of an odt widens East Asian text only (MEASURED on LibreOffice 26.8.3.1,
     // 2026-12-26: letters, digits and the spaces after them keep their advance)
-    let mut asian = (moji != 0.0 && crate::font::odf_lines()).then(|| {
-        let pieces = crate::font::odf_pieces(&items.iter().map(|(r, _)| (r.text.as_str(), r.fmt.hint_ea)).collect::<Vec<_>>());
+    let pieces = crate::font::odf_lines()
+        .then(|| crate::font::odf_pieces(&items.iter().map(|(r, _)| (r.text.as_str(), r.fmt.hint_ea)).collect::<Vec<_>>()));
+    // The spaces that are half an em wide ([`crate::font::odf_even_spaces`])
+    let mut even = pieces
+        .as_ref()
+        .and_then(|p| {
+            let same = |a: &Run, b: &Run| a.font == b.font && a.size_pt == b.size_pt && a.fmt == b.fmt;
+            let joined: Vec<bool> = (0..items.len()).map(|k| k > 0 && same(items[k - 1].0, items[k].0)).collect();
+            crate::font::odf_even_spaces(p, &joined)
+        })
+        .map(|v| v.into_iter());
+    let mut asian = pieces.filter(|_| moji != 0.0).map(|pieces| {
         pieces.into_iter().map(|v| v.into_iter().flat_map(|(t, a)| vec![a; t.chars().count()]).collect::<Vec<bool>>()).collect::<Vec<_>>().into_iter()
     });
     for (run, gone) in items {
         let asian: Option<Vec<bool>> = asian.as_mut().map(|v| v.next().unwrap_or_default());
+        let even: Option<Vec<bool>> = even.as_mut().map(|v| v.next().unwrap_or_default());
         // 無指定(None)はここで文書の既定に解く — Tok/Cell は紙面の産物なので
         // 解決済みの数を持つ(模型の Option を紙面まで運ばない)
         let rpt = run.pt(base);
+        let raised = run.fmt.superscript || run.fmt.subscript;
+        let odt = crate::font::odf_lines();
+        let mut own;
+        let run = if odt && (raised || run.fmt.footnote.is_some()) {
+            own = run.clone();
+            own.fmt.rise_pt = odf_rise_pt(run.font.as_deref(), rpt, !run.fmt.subscript);
+            &own
+        } else {
+            run
+        };
         // A superscript or subscript run is set smaller ([`raised_size_pt`]);
         // a note mark has its own size below
-        let rpt = if (run.fmt.superscript || run.fmt.subscript) && run.fmt.footnote.is_none() {
+        let rpt = if raised && odt && run.fmt.footnote.is_none() {
+            rpt * ODF_RAISED
+        } else if raised && run.fmt.footnote.is_none() {
             raised_size_pt(rpt, m.covers(run.font.as_deref(), '日'))
         } else {
             rpt
@@ -385,7 +551,7 @@ pub(super) fn tokenize_odf(
         // off は動かさない — 動かすとカーソルが本文とずれる
         if let Some(fr) = &run.fmt.footnote {
             let label = notes.next(fr.endnote);
-            let size = rpt * 0.7;
+            let size = rpt * if odt { ODF_RAISED } else { 0.7 };
             let mut fmt = run.fmt.clone();
             fmt.superscript = true;
             for ch in label.chars() {
@@ -425,6 +591,12 @@ pub(super) fn tokenize_odf(
         let mut nth = 0usize;
         while let Some(moto) = moji_it.next() {
             let masu = if asian.as_ref().is_some_and(|v| v.get(nth) == Some(&false)) { 0.0 } else { masu };
+            // What a space that is half an em wide has over the one of the face
+            let more = if even.as_ref().is_some_and(|v| v.get(nth) == Some(&true)) {
+                rpt * PT_TO_MM / 2.0 - m.advance_for(run.font.as_deref(), ' ', rpt) * bai
+            } else {
+                0.0
+            };
             nth += 1;
             // `w:caps` draws the text in capitals; the model keeps the
             // original case and the byte offsets stay those of the original
@@ -446,7 +618,10 @@ pub(super) fn tokenize_odf(
             if masu != 0.0 && !ch.is_control() && !gone {
                 *kerns.entry(off).or_insert(0.0) += masu;
             }
-            let okuri = |c: char| okuri(c, masu) + kern;
+            if more != 0.0 && !gone {
+                *kerns.entry(off).or_insert(0.0) += more;
+            }
+            let okuri = |c: char| okuri(c, masu) + kern + more;
             // **A slash follows the Unicode line breaking rules** (UAX #14),
             // not Word. It stays with the word before it, since LB13 allows
             // no break before it, and a line may break after it:
@@ -1410,6 +1585,8 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         }
         w
     };
+    // The spaces of a justified line of an odt may shrink ([`odf_give`])
+    let shrinks = para.align == Align::Justify && crate::font::odf_shrinks() && !on_char_grid(para, moji);
     // The room of the line of that number
     let line_width = |n: usize, plan: Option<&mut crate::wrap::WrapPlan>| -> f32 {
         let (line, first) = match plan {
@@ -1560,7 +1737,8 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         // of the line is laid to end exactly there, and float rounding put
         // the page number of a table of contents entry over the end
         // (2026-10-17)
-        let broke = w_cur + w - yoyuu - tail_gap(tok) - uncounted(&cur, tok) > measure + FIT_EPS_MM && !cur.is_empty() && !oikomi;
+        let give = if shrinks { odf_give(&cur, tok) } else { 0.0 };
+        let broke = w_cur + w - give - yoyuu - tail_gap(tok) - uncounted(&cur, tok) > measure + FIT_EPS_MM && !cur.is_empty() && !oikomi;
         if broke {
             if let Tok::Space(..) = tok {
                 // **行末の空白は折らず、右の余白へぶら下げます**(2026-09-09、Word の
@@ -1631,7 +1809,10 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
         // 落とすと字下げが消えて、宛名が余白に貼り付きます
         // 全角の空白は字なので、折り返した行の頭でも落とさない(Word は
         // 空白だけの行を作る)
-        if cur.is_empty() && !done.is_empty() {
+        // (After a line break in the paragraph the spaces were typed there: they stay, as in
+        // Word and in LibreOffice 26.8, 2026-12-26)
+        let after_break = done.last().and_then(|l| l.last()).is_some_and(|c| c.ch == '\n');
+        if cur.is_empty() && !done.is_empty() && !after_break {
             if let Tok::Space(' ', ..) = tok {
                 continue;
             }
@@ -3571,6 +3752,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // 終わっていました。
                     let owari = line_no + 1 == gyou_kazu;
                     let at_break = cells.last().is_some_and(|c| c.ch == '\n');
+                    let grid = on_char_grid(para, moji);
                     let kubaru = para.align == Align::Distribute
                         || (para.align == Align::Justify && !owari && (doc.kinsoku_rules.spread_at_break || !at_break));
                     // **The spaces that end a justified line hang past its edge**: the text before them
@@ -3636,7 +3818,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         sheet.anchors_at.push((a.clone(), if doc.odf_source { x - (indent_mm - indent_para) } else { 0.0 }, ay.unwrap_or(y - crate::wrap::space_above(a, mae_mm))));
                     }
                     // 幅はもう詰めてあるので、ここは並べるだけ
-                    narabe(&mut cells, x, gap);
+                    let blank: f32 = cells.iter().rev().take_while(|c| matches!(c.ch, ' ' | '\u{3000}' | '\n')).map(|c| c.w_mm).sum();
+                    let too_long = para.align == Align::Justify && !grid && crate::font::odf_shrinks() && w - blank > measure - indent_of + FIT_EPS_MM;
+                    if doc.odf_source && (kubaru || too_long) {
+                        odf_spread(&mut cells, x, measure - indent_of, too_long, &doc.kinsoku_rules);
+                    } else {
+                        narabe(&mut cells, x, gap);
+                    }
                     // The pictures that stand in this line, on its baseline
                     // (The text is drawn `dip` below `y`, and the picture stands on that baseline)
                     if !mid_by_line[line_no].is_empty() {
@@ -4285,14 +4473,7 @@ pub fn layout_hf_with(
         let start = para_at;
         para_at += para.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
         let mut para = para.clone();
-        for r in &mut para.runs {
-            if r.text.contains(PAGE_MARK) {
-                r.text = r.text.replace(PAGE_MARK, &num);
-            }
-            if r.text.contains(PAGES_MARK) {
-                r.text = r.text.replace(PAGES_MARK, &tot);
-            }
-        }
+        put_page_numbers(&mut para.runs, &num, &tot, crate::font::odf_lines());
         latin_default(&mut para, moto.and_then(|d| d.font_latin.as_deref()));
         for cells in break_para(&para, m, measure, None, false, &mut NoteCount::default(),
                                 base_pt, false, 0.0, false, kin) {
@@ -4514,16 +4695,7 @@ fn hf_little_doc(hf: &HeadFoot, base_pt: f32, moto: Option<&Document>, num: &str
         None => Document { size_pt: Some(base_pt), ..Default::default() },
     };
     doc.blocks = hf.blocks.clone();
-    let mut ireru = |p: &mut Paragraph| {
-        for r in p.runs.iter_mut() {
-            if r.text.contains(PAGE_MARK) {
-                r.text = r.text.replace(PAGE_MARK, num);
-            }
-            if r.text.contains(PAGES_MARK) {
-                r.text = r.text.replace(PAGES_MARK, tot);
-            }
-        }
-    };
+    let mut ireru = |p: &mut Paragraph| put_page_numbers(&mut p.runs, num, tot, moto.is_some_and(|d| d.odf_source));
     for b in doc.blocks.iter_mut() {
         match b {
             Block::Para(p) => ireru(p),
@@ -6405,6 +6577,8 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     }
                 }
             }
+            // (The last line of each paragraph: it is not spread over the width)
+            let lasts: Vec<bool> = (0..l.lines.len()).map(|j| l.lines.get(j + 1).is_none_or(|n| n.8 != l.lines[j].8)).collect();
             for (j, (cells, b0, plh, (yose, migi), pt, sagari, (soko, sage, mae, ato), head, dan, tsugi)) in l.lines.into_iter().enumerate() {
                 while hyou_no.peek().is_some_and(|(at, _, _)| *at <= j) {
                     let (_, tmp, th) = hyou_no.next().unwrap();
@@ -6526,7 +6700,9 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // right-aligned line in a cell ran up to the cell's edge;
                 // the contact lines of Word's letterhead say `w:right="96"`
                 // and sat 4.8pt right of Word's (2026-09-29)
-                let aki = uti - (sagari - atama_haba) - migi - haba;
+                // (LibreOffice leaves out the spaces that end a line when it places it)
+                let ends: f32 = cells.iter().rev().take_while(|c| doc.odf_source && c.ch == ' ').map(|c| c.w_mm).sum();
+                let aki = uti - (sagari - atama_haba) - migi - (haba - ends);
                 let zure = match yose {
                     Align::Center => (aki / 2.0).max(0.0),
                     Align::Right => aki.max(0.0),
@@ -6549,7 +6725,15 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 };
                 let mut cells = cells;
                 tsumeru(&mut cells, uti, tsume);
-                narabe(&mut cells, x0 + zure + sagari, aki);
+                let avail = uti - sagari - migi;
+                let whole = lasts[j] || cells.last().is_some_and(|c| c.ch == '\n');
+                let blank: f32 = cells.iter().rev().take_while(|c| matches!(c.ch, ' ' | '\u{3000}' | '\n')).map(|c| c.w_mm).sum();
+                let too_long = yose == Align::Justify && crate::font::odf_shrinks() && haba - atama_haba - blank > avail + FIT_EPS_MM;
+                if doc.odf_source && (yose == Align::Distribute || yose == Align::Justify && !whole || too_long) {
+                    odf_spread(&mut cells, x0 + zure + sagari, avail, too_long, &doc.kinsoku_rules);
+                } else {
+                    narabe(&mut cells, x0 + zure + sagari, aki);
+                }
                 // The pictures in this line stand at the right edge of the cell
                 // they follow, on the baseline
                 {

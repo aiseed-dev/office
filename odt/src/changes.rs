@@ -306,7 +306,7 @@ impl Collector {
     /// A collector for a piece of text that is not a whole paragraph (the text
     /// of a deletion): the spaces at its start and end are kept
     pub(crate) fn fragment() -> Collector {
-        Collector { started: true, fragment: true, ..Default::default() }
+        Collector { started: true, ..Default::default() }
     }
 }
 

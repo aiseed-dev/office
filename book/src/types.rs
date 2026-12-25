@@ -2776,9 +2776,9 @@ fn hand_pts(
         } else if el.starts_with("<ellipse") {
             let (cx, cy) = (num(el, "cx").unwrap_or(0.0), num(el, "cy").unwrap_or(0.0));
             let (rx, ry) = (num(el, "rx").unwrap_or(0.0), num(el, "ry").unwrap_or(0.0));
-            let pts: Vec<(f32, f32)> = (0..24)
+            let pts: Vec<(f32, f32)> = (0..96)
                 .map(|i| {
-                    let t = i as f32 / 24.0 * std::f32::consts::TAU;
+                    let t = i as f32 / 96.0 * std::f32::consts::TAU;
                     (cx + rx * t.cos(), cy + ry * t.sin())
                 })
                 .collect();
@@ -2922,8 +2922,10 @@ fn arc_pts(
     if !sf && dt > 0.0 {
         dt -= std::f32::consts::TAU;
     }
-    for k in 1..=24 {
-        let t = t1 + dt * k as f32 / 24.0;
+    // (96 pieces for a whole turn)
+    let n = ((dt.abs() / std::f32::consts::TAU * 96.0).ceil() as usize).max(24);
+    for k in 1..=n {
+        let t = t1 + dt * k as f32 / n as f32;
         cur.push((ccx + rx * t.cos(), ccy + ry * t.sin()));
     }
 }

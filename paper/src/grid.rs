@@ -3810,9 +3810,9 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                     .chain(kado(rr - r, bt + r, std::f32::consts::PI * 1.5)) // 右下
                     .collect()
             }
-            "ellipse" => (0..=24)
+            "ellipse" => (0..=96)
                 .map(|i| {
-                    let t = i as f32 / 24.0 * std::f32::consts::TAU;
+                    let t = i as f32 / 96.0 * std::f32::consts::TAU;
                     (x + w / 2.0 + w / 2.0 * t.cos(), y_top - h / 2.0 + h / 2.0 * t.sin())
                 })
                 .collect(),
@@ -4153,10 +4153,18 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                     l1.michi(pdfw::Michi { suji, stroke: Some(pen), w_mm: pen_w, dash, a: alpha, ..Default::default() });
                     continue;
                 }
+                // (Around a photo the dashes run on over the corners too)
+                let mut run = kizami.as_deref().map(DashRun::new);
                 for i in 0..ends {
-                    let (x1, y1) = line[i];
-                    let (x2, y2) = line[(i + 1) % line.len()];
-                    l1.line_dash(x1, y1, x2, y2, pen_w, pen, alpha, kizami.clone());
+                    let (a, b) = (line[i], line[(i + 1) % line.len()]);
+                    match run.as_mut().filter(|_| ends > 1) {
+                        Some(run) => {
+                            for [p, q] in run.side(a, b) {
+                                l1.line_dash(p.0, p.1, q.0, q.1, pen_w, pen, alpha, None);
+                            }
+                        }
+                        None => l1.line_dash(a.0, a.1, b.0, b.1, pen_w, pen, alpha, kizami.clone()),
+                    }
                 }
             }
         }
@@ -4166,6 +4174,47 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
         if rot.abs() > 0.01 && !poly {
             turn_pieces(l1, from, (x + w / 2.0, y_top - h / 2.0), rot);
         }
+}
+
+/// Dashes that run on from side to side of an outline drawn as separate lines
+struct DashRun<'a> {
+    pattern: &'a [f32],
+    /// The part of the pattern the last side ended in, and what is left of it
+    at: usize,
+    left: f32,
+}
+
+impl<'a> DashRun<'a> {
+    fn new(pattern: &'a [f32]) -> Self {
+        // (A pattern without length would never get to the end of a side)
+        let pattern = if pattern.iter().sum::<f32>() > 0.001 { pattern } else { &[] };
+        DashRun { pattern, at: 0, left: pattern.first().copied().unwrap_or(0.0) }
+    }
+
+    /// The drawn parts of the side from `a` to `b`
+    fn side(&mut self, a: (f32, f32), b: (f32, f32)) -> Vec<[(f32, f32); 2]> {
+        if self.pattern.is_empty() {
+            return vec![[a, b]];
+        }
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let on = |t: f32| (a.0 + (b.0 - a.0) * t / len, a.1 + (b.1 - a.1) * t / len);
+        let mut out = Vec::new();
+        let mut t = 0.0;
+        while t < len {
+            let step = self.left.min(len - t);
+            if self.at.is_multiple_of(2) && step > 0.0 {
+                out.push([on(t), on(t + step)]);
+            }
+            t += step;
+            self.left -= step;
+            if self.left > 1e-5 {
+                break;
+            }
+            self.at = (self.at + 1) % (2 * self.pattern.len());
+            self.left = self.pattern[self.at % self.pattern.len()];
+        }
+        out
+    }
 }
 
 /// Turns the pieces of text from number `from` on clockwise by `rot` degrees about a point
@@ -5523,6 +5572,22 @@ mod zukei_tests {
         let mut fills: Vec<_> = cube.polys.iter().map(|p| (p.rgb.0 * 255.0).round() as i32).collect();
         fills.sort();
         assert_eq!(fills, [177, 221, 228]);
+    }
+
+    /// The dashes around a photo go on over the corners: sides shorter than a dash do not make a
+    /// solid line
+    #[test]
+    fn dashes_go_on_from_side_to_side() {
+        let mut run = DashRun::new(&[1.0, 1.0]);
+        let mut on = 0.0;
+        for i in 0..40 {
+            for [p, q] in run.side((i as f32 * 0.25, 0.0), ((i + 1) as f32 * 0.25, 0.0)) {
+                assert!(((p.0 + 0.01).floor() as u32).is_multiple_of(2), "{p:?}");
+                on += q.0 - p.0;
+            }
+        }
+        assert!((on - 5.0).abs() < 0.01, "{on}");
+        assert_eq!(DashRun::new(&[0.0, 0.0]).side((0.0, 0.0), (1.0, 0.0)).len(), 1);
     }
 
     /// **図形だけの紙面が組める。** シートを通しません

@@ -8415,6 +8415,115 @@ mod odf_line_tests {
         assert!(lh(&e, 18.0) > 18.0 * 1.9);
     }
 
+    /// The cells of each line of one paragraph of an odt, `pt` points wide
+    fn odt_lines(d: &mut Document, p: Paragraph, pt: f32) -> Vec<Vec<crate::Cell>> {
+        let data = font::load(font::for_text(None, "漢字".chars()).expect("a Japanese font").0).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        d.blocks = vec![Block::Para(p)];
+        let frame = Frame { measure_mm: pt * MM, ..FRAME };
+        layout(d, &m, &frame).lines.iter().map(|l| l.cells.to_vec()).collect()
+    }
+
+    fn widths_of_spaces(line: &[crate::Cell]) -> Vec<f32> {
+        line.iter().filter(|c| c.ch == ' ').map(|c| (c.w_mm / MM * 100.0).round() / 100.0).collect()
+    }
+
+    /// `BalanceSpacesAndIdeographicSpaces`: a space of an odt is half an em wide but between two
+    /// characters of one Western word
+    #[test]
+    fn spaces_of_an_odt_are_half_an_em_wide() {
+        let Some(latin) = font::list().iter().find(|f| f.regular && f.latin && !f.han) else { return };
+        let face = latin.name.as_str();
+        let mut on = odt(&["BalanceSpacesAndIdeographicSpaces"]);
+        let natural = widths_of_spaces(&odt_lines(&mut odt(&[]), para("a b", face, 12.0), 400.0)[0])[0];
+        assert!((natural - 6.0).abs() > 0.3, "the face tells the two apart: {natural}");
+        for (text, want) in [("a b", vec![natural]), ("a  b", vec![6.0, 6.0]), ("漢 b", vec![6.0]), ("漢 字", vec![6.0]), ("a b  c", vec![natural, 6.0, 6.0])] {
+            let got = widths_of_spaces(&odt_lines(&mut on, para(text, face, 12.0), 400.0)[0]);
+            assert!(got.len() == want.len() && got.iter().zip(&want).all(|(a, b)| (a - b).abs() < 0.02), "{text:?}: {got:?} {want:?}");
+        }
+        // Two looks: the space at the edge is wide
+        let mut p = para("a ", face, 12.0);
+        let mut r = p.runs[0].clone();
+        r.text = "b".into();
+        r.fmt.bold = true;
+        p.runs.push(r);
+        assert_eq!(widths_of_spaces(&odt_lines(&mut on, p, 400.0)[0]), [6.0]);
+    }
+
+    /// `JustifyLinesWithShrinking`: a justified line takes one more character when its spaces can
+    /// give the room, and the line then ends at the margin
+    #[test]
+    fn the_spaces_of_a_justified_line_of_an_odt_shrink() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let mut p = para("重要 経済 安保護活用法基盤情報国際対策", &ja.name, 12.0);
+        p.align = Align::Justify;
+        let sets = ["BalanceSpacesAndIdeographicSpaces", "JustifyLinesWithShrinking"];
+        let count = |settings: &[&str], p: &Paragraph, pt: f32| odt_lines(&mut odt(settings), p.clone(), pt)[0].iter().filter(|c| c.ch != ' ').count();
+        // Ten characters and two spaces of 6pt are 132pt: half of the spaces (6pt) may go
+        assert_eq!((count(&sets, &p, 132.5), count(&sets, &p, 126.5), count(&sets, &p, 125.0)), (10, 10, 9));
+        assert_eq!(count(&sets[..1], &p, 126.5), 9);
+        let line = &odt_lines(&mut odt(&sets), p.clone(), 126.5)[0];
+        let end = line.last().unwrap();
+        assert!(((end.x_mm + end.w_mm - line[0].x_mm) / MM - 126.5).abs() < 0.1, "{}", (end.x_mm + end.w_mm) / MM);
+        p.align = Align::Left;
+        assert_eq!(count(&sets, &p, 126.5), 9);
+    }
+
+    /// The room of a justified line of an odt goes to the spaces and between East Asian
+    /// characters, not into the Western words
+    #[test]
+    fn western_words_of_a_justified_odt_line_stay_together() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let mut p = para("重要abc経済安保護活用法基盤情報国際対策", &ja.name, 12.0);
+        p.align = Align::Justify;
+        let line = &odt_lines(&mut odt(&[]), p, 130.0)[0];
+        let gap = |i: usize| (line[i + 1].x_mm - line[i].x_mm - line[i].w_mm) / MM;
+        let at = line.iter().position(|c| c.ch == 'a').unwrap();
+        assert!(gap(at).abs() < 0.01 && gap(at + 1).abs() < 0.01, "{} {}", gap(at), gap(at + 1));
+        assert!(gap(0) > 0.1 && (gap(0) - gap(at + 2)).abs() < 0.1, "{} {}", gap(0), gap(at + 2));
+    }
+
+    /// A superscript of an odt is 58% of the size and keeps the top of the line
+    #[test]
+    fn a_superscript_of_an_odt_is_58_percent() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let mut p = para("注", &ja.name, 20.0);
+        let mut r = p.runs[0].clone();
+        r.fmt.superscript = true;
+        p.runs.push(r.clone());
+        r.fmt.superscript = false;
+        r.fmt.subscript = true;
+        p.runs.push(r);
+        let line = &odt_lines(&mut odt(&[]), p, 400.0)[0];
+        assert!((line[1].size_pt - 11.6).abs() < 0.01 && (line[2].size_pt - 11.6).abs() < 0.01);
+        let (up, down) = (line[1].fmt.rise_pt.unwrap(), line[2].fmt.rise_pt.unwrap());
+        assert!(up > 5.0 && down < -0.5 && line[0].fmt.rise_pt.is_none(), "{up} {down}");
+    }
+
+    /// The spaces after a line break in the paragraph were typed there
+    #[test]
+    fn spaces_after_a_line_break_stay() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        for mut d in [odt(&[]), Document::default()] {
+            let lines = odt_lines(&mut d, para("重要\n  経済", &ja.name, 12.0), 400.0);
+            assert_eq!(lines[1].iter().filter(|c| c.ch == ' ').count(), 2);
+        }
+    }
+
+    /// The number of a page number field is a piece of its own: the spaces beside it are wide
+    #[test]
+    fn spaces_beside_a_page_number_of_an_odt_are_wide() {
+        let Some(latin) = font::list().iter().find(|f| f.regular && f.latin && !f.han) else { return };
+        let data = font::load(latin).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        let blocks = [Block::Para(para(&format!("- {} -", crate::PAGE_MARK), &latin.name, 12.0))];
+        let d = odt(&["BalanceSpacesAndIdeographicSpaces"]);
+        let s = crate::layout::layout_text_box(&blocks, &m, 100.0, 12.0, Some(&d), "12", "20");
+        let line = s.lines[0].cells.to_vec();
+        assert_eq!(line.iter().map(|c| c.ch).collect::<String>(), "- 12 -");
+        assert_eq!(widths_of_spaces(&line), [6.0, 6.0]);
+    }
+
     /// An empty paragraph that LibreOffice does not format is as high as the Western face
     #[test]
     fn an_empty_paragraph_has_the_height_of_the_western_face() {

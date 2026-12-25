@@ -24,7 +24,7 @@ fn paragraphs_runs_and_spaces() {
     );
     let Block::Para(p) = &d.blocks[0] else { panic!("not a paragraph") };
     let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
-    assert_eq!(text, "Hello bold world  !");
+    assert_eq!(text, "Hello bold world  ! ");
     assert!(p.runs.iter().any(|r| r.text == "bold" && r.fmt.bold));
     // The size comes from the default style: the run does not say it itself
     assert_eq!(p.runs[0].size_pt, None);

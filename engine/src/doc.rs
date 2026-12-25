@@ -293,6 +293,10 @@ pub struct CharFormat {
     /// 上付き(x²)・下付き(H₂O)。docx の w:vertAlign
     pub superscript: bool,
     pub subscript: bool,
+    /// How far above the baseline a superscript or subscript letter stands (points, below it when
+    /// negative), where the layout has worked it out ([`crate::raised_rise_mm`]). Only the letters
+    /// of a laid out line have it; a run of the document never does
+    pub rise_pt: Option<f32>,
     /// 蛍光ペン。docx の w:highlight(yellow 等の名前で持つ)
     pub highlight: Option<String>,
     /// 文字色。`RRGGBB`(docx の `w:color w:val` と同じ形)

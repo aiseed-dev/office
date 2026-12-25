@@ -74,9 +74,9 @@ impl LineEnd {
             EndKind::Triangle => vec![(0.0, 0.0), (h, len), (-h, len)],
             EndKind::Stealth => vec![(0.0, 0.0), (h, len), (0.0, len * 0.6), (-h, len)],
             EndKind::Diamond => vec![(0.0, -len / 2.0), (h, 0.0), (0.0, len / 2.0), (-h, 0.0)],
-            EndKind::Oval => (0..24)
+            EndKind::Oval => (0..48)
                 .map(|i| {
-                    let t = i as f32 / 24.0 * std::f32::consts::TAU;
+                    let t = i as f32 / 48.0 * std::f32::consts::TAU;
                     (h * t.sin(), -len / 2.0 * t.cos())
                 })
                 .collect(),

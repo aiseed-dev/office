@@ -3464,3 +3464,24 @@ fn a_chart_gets_its_own_picture_when_the_names_are_one_apart() {
     assert_eq!(after(&fit), pairs(&[("Object 1", "Object 1"), ("Object 2", "Object 2")]));
     assert_eq!(after(&charts[1..]), pairs(&[("Object 1", "Object 1"), ("Object 2", "Object 2")]));
 }
+
+/// `style:tab-stop-distance` of the default style is the default tab distance of the document. It
+/// is read, written again and goes into a docx
+#[test]
+fn the_default_tab_distance_is_kept() {
+    let styles = r##"<office:styles><style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="1.482cm"/><style:text-properties fo:font-size="10.5pt"/></style:default-style></office:styles>"##;
+    let d = from_parts("<text:p>a<text:tab/>b</text:p>", "", styles, "");
+    assert_eq!(d.kinsoku_rules.tab_twips, Some(840));
+    let (b, bytes) = again(&d);
+    assert_eq!(b.kinsoku_rules.tab_twips, Some(840));
+    assert!(part(&bytes, "styles.xml").contains("style:tab-stop-distance=\"1.482cm\""));
+}
+
+/// White space as LibreOffice reads it: one space after a tab, a line break or a `text:s` and at
+/// the end of the paragraph stays, the ones at the start go
+#[test]
+fn single_spaces_after_a_tab_and_at_the_end_stay() {
+    let d = built("<text:p>  a<text:tab/>  b<text:line-break/> c<text:s/> d  </text:p>", "", "");
+    let text: String = paras_of(&d)[0].runs.iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(text, "a\t b\n c  d ");
+}

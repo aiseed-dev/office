@@ -846,6 +846,10 @@ impl W<'_> {
         if doc.hyphenate {
             p.push_str(r#" fo:hyphenate="true""#);
         }
+        // (An odt that states no distance of the default tab stops still states none)
+        if doc.kinsoku_rules.tab_twips.is_some() || !doc.odf_source {
+            let _ = write!(p, r#" style:tab-stop-distance="{}""#, twips(doc.kinsoku_rules.tab_step()));
+        }
         if let Some(a) = doc.align {
             let _ = write!(p, r#" fo:text-align="{}""#, text_align(a));
             if a == typeset::Align::Distribute {
@@ -932,7 +936,7 @@ impl W<'_> {
     }
 
     /// The default style of the file with what the model says (`own`) over it. What the model
-    /// does not hold (the distance of the tab stops, the rules of hyphenation) stays
+    /// does not hold (the rules of hyphenation) stays
     fn over_default(&mut self, file: &str, own: &str) -> String {
         use crate::xml::{Kid, Node};
         let style = |x: &str| crate::xml::parse(x).kids.into_iter().find_map(|k| if let Kid::Node(n) = k { Some(n) } else { None });
@@ -960,6 +964,10 @@ impl W<'_> {
                 // (The writer has a value for these also where the model holds none)
                 let fixed = matches!(k.as_str(), "style:text-autospace" | "table:border-model" | "fo:keep-together");
                 if fixed && to.attr(k).is_some() {
+                    continue;
+                }
+                // (The same distance in the unit of the file stays as it is written)
+                if k == "style:tab-stop-distance" && to.attr(k).and_then(crate::styles::len_twips) == crate::styles::len_twips(v) {
                     continue;
                 }
                 if k == "fo:color" {
@@ -1262,6 +1270,7 @@ const DOCX_COMPAT: &[(&str, &str, &str)] = &[
     ("UpdateFromTemplate", "boolean", "true"),
     ("ProtectForm", "boolean", "false"),
     ("MsWordCompMinLineHeightByFly", "boolean", "false"),
+    (typeset::font::ODF_EVEN_SPACES, "boolean", "false"),
 ];
 
 /// `settings.xml`: the compatibility settings of LibreOffice, the position of a tab stop (the model
@@ -1272,6 +1281,7 @@ fn settings_xml(doc: &Document) -> String {
     let mut s = format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings {NS}><office:settings>"#);
     let said = |name: &str, v: &'static str| match name {
         "DoNotJustifyLinesWithManualBreak" if !doc.kinsoku_rules.spread_at_break => "true",
+        typeset::font::ODF_EVEN_SPACES if doc.balance_sbcs => "true",
         _ => v,
     };
     s.push_str(r#"<config:config-item-set config:name="ooo:configuration-settings">"#);
