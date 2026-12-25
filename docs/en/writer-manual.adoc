@@ -13,7 +13,7 @@ The Document editor opens these files, each edited in its own way:
 | |How you edit |What is saved
 
 |*.adoc* |*You edit it on the pages.* The pages are shown as they print, and what you type goes into the text. The View tab button "Text and pages" (or Ctrl+Alt+Shift+P) shows the characters of the file on the left and the pages they make on the right, and you edit the characters there |On the pages: the text, written again from the document. In "Text and pages": the characters as you left them
-|*.odt* |*You edit it on the pages.* The pages are shown as they print; tracked changes work |The odt, written again from the document
+|*.odt* |*You edit it on the pages.* The pages are shown as they print; tracked changes work |The odt, with only the edited parts written again
 |*.md* |*You edit it on the pages.* Headings, lists, tables, code, quotes and rules are shown as what they are, not as marks |The Markdown, written again from the document
 |*.docx* |*You edit it on its pages.* The pages are shown as they print; tracked changes work |A docx (rewritten, with the parts of the original file kept)
 |*.dotx* and *.ott* |*It opens as a new document.* The content is the template's. The document has no path yet, and the title and the tab show the template's name until it is saved. File > New from template opens them too |Save asks for a name; the template is never written over
@@ -570,14 +570,23 @@ A `:template:` that names no `.docx` or `.xlsx` is read as the name of a format 
 An `.odt` (OpenDocument text) opens with its pages shown as they print, and you edit it on those pages.
 Save (`Ctrl+S`) writes an odt back to the file you opened. Save As offers `.odt`, `.docx`, the templates `.dotx` and `.ott`, `.adoc` and `.md`.
 
-The text is moved into the way this app holds a document when it opens. Saving writes the odt again from that, so the file does not come back exactly as it was.
+Saving writes again only the paragraphs and tables you edited; the rest stays as it was in the file. Saving without any edit does not change a single byte.
+
+The whole file is written again, and does not come back exactly as it was, when you change one of these:
+
+* styles, the paper and margins, headers and footers, or the document properties
+* the number of sections, or whether a section is hidden
+
+An odt that contains macros is also written again as a whole when you save it. The macros are not written.
+
+What is written again is written like this:
 
 * The formatting of paragraphs and characters is written for each paragraph and each run of characters. The names of styles (Heading 1 and the like) stay, but the definitions of the styles are not written.
 * Tables, bulleted and numbered lists, pictures, frames and shapes, headers and footers, footnotes and endnotes, bookmarks, links, comments, ruby and tracked changes are written.
 * Fields such as the date, tables of contents and indexes keep only the text they show now. The parts of a form and the page setup of each section are lost.
 * When something could not be written, the status bar says "(what the odt could not hold is listed below)" after saving. The list is in "Skipped by this version" of the right-click menu.
 
-Take a copy of an odt that matters before you open it.
+Take a copy of an odt that matters before you edit it.
 
 === A Markdown file is opened to be edited and saved as Markdown
 

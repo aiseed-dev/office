@@ -99,7 +99,7 @@ struct Region {
 pub(crate) struct Tracked {
     regions: Vec<Region>,
     open: Vec<Open>,
-    next: u32,
+    pub next: u32,
     /// The deletions of the paragraph being written that cover paragraph ends
     pub joined: Vec<Del>,
     /// There is a paragraph after the one being written, in the same flow
@@ -108,6 +108,13 @@ pub(crate) struct Tracked {
     pub suspend: bool,
     /// Recording of changes is on (`text:track-changes`)
     pub record: bool,
+}
+
+impl Tracked {
+    /// No range of a change is open
+    pub(crate) fn is_closed(&self) -> bool {
+        self.open.is_empty()
+    }
 }
 
 fn ins_info(r: &Revision) -> Option<Info> {

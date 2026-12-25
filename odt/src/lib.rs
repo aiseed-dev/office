@@ -58,8 +58,49 @@ impl Report {
 }
 
 /// Read an odt
-pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
-    let mut zip = zip::ZipArchive::new(src).map_err(|e| format!("zip を開けません: {e}"))?;
+pub fn read<R: Read + Seek>(mut src: R) -> Result<(Document, Report), String> {
+    let mut bytes = Vec::new();
+    src.read_to_end(&mut bytes).map_err(|e| format!("zip を開けません: {e}"))?;
+    let bytes = Arc::new(bytes);
+    let (mut doc, rep, _) = read_package(&bytes, false)?;
+    doc.odf_pkg = Some(typeset::verbatim::OdfPackage(bytes));
+    Ok((doc, rep))
+}
+
+/// What the reader can say about where the blocks of the body came from
+#[derive(Default)]
+pub(crate) struct Trace {
+    /// The element being read: its index among the element children at each depth below
+    /// `office:text`
+    path: Vec<usize>,
+    /// The blocks `start..end` that each element of the body gave. Sections and indexes have
+    /// entries for their children too
+    pub spans: HashMap<Vec<usize>, (usize, usize)>,
+    /// The blocks that start a master page: the block, the master page, the page number
+    pub marks: Vec<(usize, String, Option<i32>)>,
+}
+
+impl Trace {
+    /// A block that the file does not have was put in at `at`. It goes with the element before it
+    fn inserted(&mut self, at: usize) {
+        for (a, b) in self.spans.values_mut() {
+            if at < *a || (at == *a && *a < *b) {
+                *a += 1;
+                *b += 1;
+            } else if at <= *b && *a < *b {
+                *b += 1;
+            }
+        }
+        for m in &mut self.marks {
+            if at <= m.0 {
+                m.0 += 1;
+            }
+        }
+    }
+}
+
+pub(crate) fn read_package(bytes: &[u8], trace: bool) -> Result<(Document, Report, Trace), String> {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("zip を開けません: {e}"))?;
     // A file that expands past the limit is refused before any part is read
     sheet::zip_guard(&mut zip)?;
     let mut part = |name: &str| -> String {
@@ -102,12 +143,12 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         book::macros::odf(&names, &[&manifest, &content, &styles])
     };
-    let (mut doc, mut rep) = parse_with(&content, &styles, &meta, &settings, media);
+    let (mut doc, mut rep, trace) = parse_traced(&content, &styles, &meta, &settings, media, trace);
     if !macro_parts.is_empty() {
         rep.note(&format!("マクロ({}。実行しない。保存でも書かない)", book::macros::describe(&macro_parts)));
         doc.macro_parts = macro_parts;
     }
-    Ok((doc, rep))
+    Ok((doc, rep, trace))
 }
 
 /// Read the parts of an odt (`content.xml`, `styles.xml`, `meta.xml`)
@@ -281,6 +322,11 @@ fn draw_defs(styles: &Node, c: &Conv) -> Vec<typeset::OdfDrawDef> {
 }
 
 fn parse_with(content: &str, styles: &str, meta: &str, settings: &str, media: BTreeMap<String, Arc<Vec<u8>>>) -> (Document, Report) {
+    let (doc, rep, _) = parse_traced(content, styles, meta, settings, media, false);
+    (doc, rep)
+}
+
+fn parse_traced(content: &str, styles: &str, meta: &str, settings: &str, media: BTreeMap<String, Arc<Vec<u8>>>, trace: bool) -> (Document, Report, Trace) {
     let (content_src, styles_src) = (content, styles);
     let (content, styles, meta) = (xml::parse(content), xml::parse(styles), xml::parse(meta));
     let mut st = Styles::default();
@@ -289,6 +335,7 @@ fn parse_with(content: &str, styles: &str, meta: &str, settings: &str, media: BT
     st.add(&styles);
     st.add(&content);
     let mut c = Conv::new(st);
+    c.trace = trace.then(Trace::default);
     c.doc.odf_source = true;
     c.doc.outline_num = outline_levels(&c.st);
     for xml in [styles_src, content_src] {
@@ -323,7 +370,7 @@ fn parse_with(content: &str, styles: &str, meta: &str, settings: &str, media: BT
         .into_iter()
         .map(|((family, asian), (generic, pitch))| typeset::FontDecl { family, asian, generic, pitch })
         .collect();
-    (c.doc, c.rep)
+    (c.doc, c.rep, c.trace.unwrap_or_default())
 }
 
 /// What one master page gives to the pages that use it
@@ -395,6 +442,8 @@ struct Conv {
     /// The paragraphs being read go into WordprocessingML (the text of a box or a shape), which
     /// has none of the odt's styles: they hold everything
     frozen: bool,
+    /// Where the blocks of the body came from, when a save asks
+    trace: Option<Trace>,
 }
 
 /// A variable (`text:variable-set`) or a user field (`text:user-field-decl`) with the value it
@@ -453,6 +502,7 @@ impl Conv {
             formula_vals: HashMap::new(),
             pool_used: Default::default(),
             frozen: false,
+            trace: None,
         }
     }
 
@@ -559,95 +609,108 @@ impl Conv {
     }
 
     fn blocks_in(&mut self, n: &Node, ctx: &Ctx, out: &mut Vec<Block>) {
-        for c in n.nodes() {
-            match c.name.as_str() {
-                "text:p" | "text:h" => {
-                    if ctx.top {
-                        let st = self.style_name(c);
-                        self.mark_master("paragraph", &st, out);
-                    }
-                    out.extend(self.para(c, ctx, None))
-                }
-                "text:list" => self.list(c, ctx, out),
-                "table:table" => {
-                    if ctx.top {
-                        if let Some(st) = c.attr("table:style-name") {
-                            self.mark_master("table", st, out);
-                        }
-                    }
-                    if let Some(t) = self.table(c, ctx) {
-                        if std::mem::take(&mut self.table_breaks) && !out.is_empty() {
-                            out.push(Block::Para(break_stub()));
-                        }
-                        out.push(Block::Table(t));
-                    }
-                }
-                // A section, an index or a change-tracked region holds blocks
-                "text:section" => {
-                    // A section with `text:display` "none" is hidden; one with "condition" is
-                    // hidden when its condition is true (LibreOffice hides it too when it cannot
-                    // work the condition out). A hidden section is not shown; it is kept to be
-                    // written back
-                    let display = c.attr("text:display").unwrap_or("true");
-                    let condition = c.attr("text:condition").unwrap_or_default();
-                    let hidden = match display {
-                        "none" => true,
-                        "condition" => cond::eval(condition, &self.vars.iter().map(|(k, v)| (k.clone(), v.1.clone())).collect()).unwrap_or(true),
-                        _ => false,
-                    };
-                    if hidden {
-                        if ctx.top {
-                            let mut inner = Vec::new();
-                            self.blocks(c, &Ctx { top: false, ..ctx.clone() }, &mut inner);
-                            self.doc.hidden_sections.push(typeset::HiddenSection {
-                                at: out.len(),
-                                name: c.attr("text:name").unwrap_or_default().to_string(),
-                                display: display.to_string(),
-                                condition: condition.to_string(),
-                                vars: self.vars.iter().map(|(k, v)| (k.clone(), v.0.clone(), v.1.clone())).collect(),
-                                blocks: inner,
-                            });
-                        } else {
-                            self.rep.note("a hidden section in a table or a frame is not shown, and is lost on saving");
-                        }
-                        continue;
-                    }
-                    if c.attr("text:style-name").is_some_and(|s| self.st.props("section", s, "section").get("officework:columns").and_then(|n| n.parse::<u32>().ok()).unwrap_or(1) > 1) {
-                        self.rep.note("a section in columns is shown in one column");
-                    }
-                    self.blocks_in(c, ctx, out)
-                }
-                "text:table-of-content" | "text:alphabetical-index" | "text:illustration-index" | "text:table-index"
-                | "text:object-index" | "text:user-index" | "text:bibliography" => {
-                    self.rep.note("目次・索引(今の字だけが残る。保存で失われる)");
-                    self.blocks_in(c, ctx, out)
-                }
-                "text:index-body" | "loext:content-control" => self.blocks_in(c, ctx, out),
-                "text:index-title" => self.blocks_in(c, ctx, out),
-                "text:change-start" | "text:change-end" | "text:change" => self.block_marker(c),
-                "text:forms" | "office:forms" => {
-                    if c.child("form:form").is_some() {
-                        self.rep.note("フォームの部品(読み込めない。保存で失われる)");
-                    }
-                }
-                "text:soft-page-break" | "text:sequence-decls" | "text:variable-decls" | "text:user-field-decls"
-                | "text:tracked-changes" | "text:dde-connection-decls"
-                | "text:alphabetical-index-auto-mark-file" | "text:table-of-content-source"
-                | "text:index-source-styles" | "table:content-validations" => {}
-                other if other.starts_with("draw:") => {
-                    let mut col = Collector::default();
-                    self.draw(c, &mut col);
-                    let mut p = Paragraph::default();
-                    p.images = col.images.into_iter().map(|(_, i)| i).collect();
-                    p.anchors = col.anchors;
-                    if !p.images.is_empty() || !p.anchors.is_empty() {
-                        out.push(Block::Para(p));
-                    }
-                    out.append(&mut self.extra);
-                }
-                "table:calculation-settings" | "table:table-source" | "text:section-source" | "text:bibliography-source" => {}
-                other => self.rep.note(&format!("{other} is not read")),
+        for (i, c) in n.nodes().enumerate() {
+            let start = out.len();
+            if let Some(t) = self.trace.as_mut().filter(|_| ctx.top) {
+                t.path.push(i);
             }
+            self.block_in(c, ctx, out);
+            if let Some(t) = self.trace.as_mut().filter(|_| ctx.top) {
+                t.spans.insert(t.path.clone(), (start, out.len()));
+                t.path.pop();
+            }
+        }
+    }
+
+    /// One element of a flow of blocks
+    fn block_in(&mut self, c: &Node, ctx: &Ctx, out: &mut Vec<Block>) {
+        match c.name.as_str() {
+            "text:p" | "text:h" => {
+                if ctx.top {
+                    let st = self.style_name(c);
+                    self.mark_master("paragraph", &st, out);
+                }
+                out.extend(self.para(c, ctx, None))
+            }
+            "text:list" => self.list(c, ctx, out),
+            "table:table" => {
+                if ctx.top {
+                    if let Some(st) = c.attr("table:style-name") {
+                        self.mark_master("table", st, out);
+                    }
+                }
+                if let Some(t) = self.table(c, ctx) {
+                    if std::mem::take(&mut self.table_breaks) && !out.is_empty() {
+                        out.push(Block::Para(break_stub()));
+                    }
+                    out.push(Block::Table(t));
+                }
+            }
+            // A section, an index or a change-tracked region holds blocks
+            "text:section" => {
+                // A section with `text:display` "none" is hidden; one with "condition" is
+                // hidden when its condition is true (LibreOffice hides it too when it cannot
+                // work the condition out). A hidden section is not shown; it is kept to be
+                // written back
+                let display = c.attr("text:display").unwrap_or("true");
+                let condition = c.attr("text:condition").unwrap_or_default();
+                let hidden = match display {
+                    "none" => true,
+                    "condition" => cond::eval(condition, &self.vars.iter().map(|(k, v)| (k.clone(), v.1.clone())).collect()).unwrap_or(true),
+                    _ => false,
+                };
+                if hidden {
+                    if ctx.top {
+                        let mut inner = Vec::new();
+                        self.blocks(c, &Ctx { top: false, ..ctx.clone() }, &mut inner);
+                        self.doc.hidden_sections.push(typeset::HiddenSection {
+                            at: out.len(),
+                            name: c.attr("text:name").unwrap_or_default().to_string(),
+                            display: display.to_string(),
+                            condition: condition.to_string(),
+                            vars: self.vars.iter().map(|(k, v)| (k.clone(), v.0.clone(), v.1.clone())).collect(),
+                            blocks: inner,
+                        });
+                    } else {
+                        self.rep.note("a hidden section in a table or a frame is not shown, and is lost on saving");
+                    }
+                    return;
+                }
+                if c.attr("text:style-name").is_some_and(|s| self.st.props("section", s, "section").get("officework:columns").and_then(|n| n.parse::<u32>().ok()).unwrap_or(1) > 1) {
+                    self.rep.note("a section in columns is shown in one column");
+                }
+                self.blocks_in(c, ctx, out)
+            }
+            "text:table-of-content" | "text:alphabetical-index" | "text:illustration-index" | "text:table-index"
+            | "text:object-index" | "text:user-index" | "text:bibliography" => {
+                self.rep.note("目次・索引(今の字だけが残る。保存で失われる)");
+                self.blocks_in(c, ctx, out)
+            }
+            "text:index-body" | "loext:content-control" => self.blocks_in(c, ctx, out),
+            "text:index-title" => self.blocks_in(c, ctx, out),
+            "text:change-start" | "text:change-end" | "text:change" => self.block_marker(c),
+            "text:forms" | "office:forms" => {
+                if c.child("form:form").is_some() {
+                    self.rep.note("フォームの部品(読み込めない。保存で失われる)");
+                }
+            }
+            "text:soft-page-break" | "text:sequence-decls" | "text:variable-decls" | "text:user-field-decls"
+            | "text:tracked-changes" | "text:dde-connection-decls"
+            | "text:alphabetical-index-auto-mark-file" | "text:table-of-content-source"
+            | "text:index-source-styles" | "table:content-validations" => {}
+            other if other.starts_with("draw:") => {
+                let mut col = Collector::default();
+                self.draw(c, &mut col);
+                let mut p = Paragraph::default();
+                p.images = col.images.into_iter().map(|(_, i)| i).collect();
+                p.anchors = col.anchors;
+                if !p.images.is_empty() || !p.anchors.is_empty() {
+                    out.push(Block::Para(p));
+                }
+                out.append(&mut self.extra);
+            }
+            "table:calculation-settings" | "table:table-source" | "text:section-source" | "text:bibliography-source" => {}
+            other => self.rep.note(&format!("{other} is not read")),
         }
     }
 
@@ -2314,6 +2377,9 @@ impl Conv {
         // A header or a footer shows the variables as they are first set
         self.var_now = self.var_first.clone();
         let marks = std::mem::take(&mut self.seg_marks);
+        if let Some(t) = self.trace.as_mut() {
+            t.marks = marks.clone();
+        }
         let mut starts: Vec<(usize, Option<String>, Option<i32>)> = vec![(0, first, None)];
         for (at, m, n) in marks {
             if at == 0 {
@@ -2350,6 +2416,9 @@ impl Conv {
                         Some(Block::Table(_)) => {
                             self.doc.blocks.insert(end + 1, Block::Para(break_stub()));
                             shift += 1;
+                            if let Some(t) = self.trace.as_mut() {
+                                t.inserted(end + 1);
+                            }
                         }
                         None => {}
                     }
@@ -2360,6 +2429,9 @@ impl Conv {
                 self.doc.blocks.insert(end + 1, Block::Para(Paragraph { runs: vec![run], line_pt: Some((1.0, true)), ..Default::default() }));
                 shift += 1;
                 end += 1;
+                if let Some(t) = self.trace.as_mut() {
+                    t.inserted(end);
+                }
             }
             let seg = &segs[k].1;
             if let Block::Para(p) = &mut self.doc.blocks[end] {
@@ -3177,3 +3249,5 @@ mod tests_write;
 mod tests_macros;
 #[cfg(test)]
 mod tests_fields;
+#[cfg(test)]
+mod keep_tests;

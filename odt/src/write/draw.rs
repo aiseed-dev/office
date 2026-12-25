@@ -38,6 +38,39 @@ impl W<'_> {
         path
     }
 
+    /// The name of a gradient or an opacity. `xml` defines it under the bare `prefix`. A
+    /// definition the document carries with the same content is used again, so that a file saved
+    /// twice has one definition of each name
+    fn drawing_def(&mut self, prefix: &str, key: String, xml: String) -> String {
+        let name_of = |x: &str| x.split("draw:name=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or_default().to_string();
+        if let Some((_, x)) = self.gradients.iter().find(|(k, _)| *k == key) {
+            return name_of(x);
+        }
+        // What a definition says apart from its name
+        let bare = |x: &str| -> Option<String> {
+            let tree = crate::xml::parse(x);
+            let mut n = tree.nodes().next()?.clone();
+            n.attrs.retain(|(k, _)| k != "draw:name" && k != "draw:display-name");
+            n.attrs.sort();
+            Some(n.to_xml())
+        };
+        let want = bare(&xml);
+        if let Some(d) = self.doc.odf_draw_defs.iter().find(|d| name_of(&d.xml).starts_with(prefix) && d.picture.is_none() && bare(&d.xml) == want) {
+            return name_of(&d.xml);
+        }
+        let used: std::collections::HashSet<String> = self.doc.odf_draw_defs.iter().map(|d| name_of(&d.xml)).chain(self.gradients.iter().map(|(_, x)| name_of(x))).collect();
+        let mut k = 0;
+        let name = loop {
+            k += 1;
+            let name = format!("{prefix}{k}");
+            if !used.contains(&name) && !self.taken.contains(&name) {
+                break name;
+            }
+        };
+        self.gradients.push((key, xml.replacen(&format!("draw:name=\"{prefix}\""), &format!("draw:name=\"{name}\""), 1)));
+        name
+    }
+
     /// A picture that stands in the line
     pub(crate) fn inline_image(&mut self, img: &InlineImage) -> Option<String> {
         if img.bytes.is_empty() {
@@ -302,19 +335,12 @@ impl W<'_> {
             let _ = write!(inner, r#"<loext:gradient-stop svg:offset="{}" loext:color-type="rgb" loext:color-value="{}"/>"#, (p * 1000.0).round() / 1000.0, hex(c));
         }
         let key = format!("{attrs}|{inner}|{}|{}", hex(first), hex(last));
-        let name = match self.gradients.iter().position(|(k, _)| *k == key) {
-            Some(i) => format!("OwGradient{}", i + 1),
-            None => {
-                let name = format!("OwGradient{}", self.gradients.iter().filter(|(k, _)| !k.starts_with("opacity|")).count() + 1);
-                let xml = format!(
-                    r#"<draw:gradient draw:name="{name}"{attrs} draw:start-color="{}" draw:end-color="{}" draw:start-intensity="100%" draw:end-intensity="100%" draw:border="0%">{inner}</draw:gradient>"#,
-                    hex(first),
-                    hex(last)
-                );
-                self.gradients.push((key, xml));
-                name
-            }
-        };
+        let xml = format!(
+            r#"<draw:gradient draw:name="OwGradient"{attrs} draw:start-color="{}" draw:end-color="{}" draw:start-intensity="100%" draw:end-intensity="100%" draw:border="0%">{inner}</draw:gradient>"#,
+            hex(first),
+            hex(last)
+        );
+        let name = self.drawing_def("OwGradient", key, xml);
         if alphas.iter().all(|a| (*a - 1.0).abs() < 0.0005) {
             return (name, None);
         }
@@ -324,19 +350,12 @@ impl W<'_> {
             let _ = write!(op, r#"<loext:opacity-stop svg:offset="{}" svg:stop-opacity="{}"/>"#, (p * 1000.0).round() / 1000.0, (a * 1000.0).round() / 1000.0);
         }
         let okey = format!("opacity|{attrs}|{op}|{}|{}", pc(alphas[0]), pc(alphas[alphas.len() - 1]));
-        let oname = match self.gradients.iter().position(|(k, _)| *k == okey) {
-            Some(i) => self.gradients[i].1.split('"').nth(1).unwrap_or_default().to_string(),
-            None => {
-                let oname = format!("OwOpacity{}", self.gradients.iter().filter(|(k, _)| k.starts_with("opacity|")).count() + 1);
-                let xml = format!(
-                    r#"<draw:opacity draw:name="{oname}"{attrs} draw:start="{}" draw:end="{}" draw:border="0%">{op}</draw:opacity>"#,
-                    pc(alphas[0]),
-                    pc(alphas[alphas.len() - 1])
-                );
-                self.gradients.push((okey, xml));
-                oname
-            }
-        };
+        let xml = format!(
+            r#"<draw:opacity draw:name="OwOpacity"{attrs} draw:start="{}" draw:end="{}" draw:border="0%">{op}</draw:opacity>"#,
+            pc(alphas[0]),
+            pc(alphas[alphas.len() - 1])
+        );
+        let oname = self.drawing_def("OwOpacity", okey, xml);
         (name, Some(oname))
     }
 

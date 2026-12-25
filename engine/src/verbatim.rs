@@ -114,3 +114,22 @@ pub fn seal(blocks: &mut [Block]) {
         }
     }
 }
+
+/// The bytes of the odt package a document was read from. A save keeps what was not edited
+/// from them (`odt::write`)
+#[derive(Clone)]
+pub struct OdfPackage(pub Arc<Vec<u8>>);
+
+/// Equality of models does not look at where they came from
+impl PartialEq for OdfPackage {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// The bytes are not printed
+impl std::fmt::Debug for OdfPackage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OdfPackage")
+    }
+}

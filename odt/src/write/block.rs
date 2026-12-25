@@ -1,7 +1,7 @@
 //! The blocks of the body: the order of paragraphs, lists and tables, the list
 //! styles, and the tables with their styles (ODF 1.3, 5.3, 9 and 16.30).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 
 use typeset::{Align, Block, Cellbox, ListKind, ListNumFmt, Paragraph, Table, VMerge};
@@ -78,12 +78,26 @@ struct ListStyle {
     started: bool,
     /// The `xml:id` of the list written last, which the next one goes on from
     last_id: Option<String>,
+    /// The list style is one the file has: it is named and not written again
+    external: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct Lists {
     styles: Vec<ListStyle>,
     anon: u32,
+    /// The lists of the file that are written again, by the list id of the model
+    pub file: std::collections::HashMap<u32, FileList>,
+}
+
+/// A list of the file whose elements are written again
+#[derive(Default)]
+pub(crate) struct FileList {
+    pub style: String,
+    /// The `xml:id` of the last element of the list that stays as it is before the new ones
+    pub last_id: Option<String>,
+    /// The attributes of the elements that are written again, and their `xml:id`
+    pub opens: std::collections::VecDeque<(String, Option<String>)>,
 }
 
 /// The text of a mark of a numbered level cut into prefix, suffix and the
@@ -257,7 +271,7 @@ impl W<'_> {
     /// all the paragraphs are written
     pub(super) fn finish_lists(&mut self) {
         let styles = std::mem::take(&mut self.lists.styles);
-        for s in styles {
+        for s in styles.into_iter().filter(|s| !s.external) {
             let mut x = format!(r#"<text:list-style style:name="{}">"#, s.name);
             for (n, l) in &s.levels {
                 let font = l.font.clone().map(|f| self.font(&f, false));
@@ -270,16 +284,7 @@ impl W<'_> {
                 let style_name = (!props.is_empty()).then(|| {
                     // A named style of the styles part: LibreOffice looks the style a level names
                     // up among the named styles, and an automatic one is not found
-                    let key = format!("label|{props}");
-                    match self.gradients.iter().position(|(k, _)| *k == key) {
-                        Some(i) => self.gradients[i].1.split('"').nth(1).unwrap_or_default().to_string(),
-                        None => {
-                            let name = format!("OwLabel{}", self.gradients.iter().filter(|(k, _)| k.starts_with("label|")).count() + 1);
-                            let xml = format!(r#"<style:style style:name="{name}" style:family="text"><style:text-properties{props}/></style:style>"#);
-                            self.gradients.push((key, xml));
-                            name
-                        }
-                    }
+                    self.label_style(&props)
                 });
                 x.push_str(&level_xml(*n, l, font.as_deref(), style_name.as_deref()));
             }
@@ -292,14 +297,60 @@ impl W<'_> {
         }
     }
 
+    /// The named character style of the mark of a level with these text properties. A file
+    /// that was saved before has `OwLabelN` styles of its own: one with the same properties is
+    /// used again, and no name gets a second definition
+    fn label_style(&mut self, props: &str) -> String {
+        let key = format!("label|{props}");
+        if let Some((_, x)) = self.gradients.iter().find(|(k, _)| *k == key) {
+            return x.split('"').nth(1).unwrap_or_default().to_string();
+        }
+        let wanted = format!("<style:text-properties{props}/>");
+        let attrs = |x: &str| -> Option<BTreeSet<(String, String)>> {
+            fn find(n: &crate::xml::Node) -> Option<&crate::xml::Node> {
+                n.nodes().find_map(|c| if c.name == "style:text-properties" { Some(c) } else { find(c) })
+            }
+            let tree = crate::xml::parse(x);
+            find(&tree).map(|n| n.attrs.iter().cloned().collect())
+        };
+        let want = attrs(&wanted);
+        let named: Vec<&typeset::StyleInfo> = self.doc.styles.iter().filter(|s| s.kind == "character").collect();
+        let same = named.iter().find(|s| s.id.starts_with("OwLabel") && s.odf.as_ref().is_some_and(|d| attrs(&d.xml) == want));
+        if let Some(s) = same {
+            return s.id.clone();
+        }
+        let used: HashSet<&str> = named.iter().map(|s| s.id.as_str()).collect();
+        let mut k = 0;
+        let name = loop {
+            k += 1;
+            let name = format!("OwLabel{k}");
+            if !used.contains(name.as_str()) && !self.taken.contains(&name) && !self.gradients.iter().any(|(_, x)| x.split('"').nth(1) == Some(name.as_str())) {
+                break name;
+            }
+        };
+        let xml = format!(r#"<style:style style:name="{name}" style:family="text">{wanted}</style:style>"#);
+        self.gradients.push((key, xml));
+        name
+    }
+
     /// The list style of a key in this part, made when it is new
     fn list_style(&mut self, key: &ListKey) -> usize {
         let in_styles = self.in_styles;
         if let Some(i) = self.lists.styles.iter().position(|s| s.in_styles == in_styles && &s.key == key) {
             return i;
         }
-        let name = self.fresh("L");
-        self.lists.styles.push(ListStyle { name, in_styles, key: key.clone(), levels: BTreeMap::new(), started: false, last_id: None });
+        let file = match key {
+            ListKey::Id(i) if !in_styles => self.lists.file.get(i),
+            _ => None,
+        };
+        let style = match file {
+            Some(f) => {
+                let (name, last_id) = (f.style.clone(), f.last_id.clone());
+                ListStyle { name, in_styles, key: key.clone(), levels: BTreeMap::new(), started: last_id.is_some(), last_id, external: true }
+            }
+            None => ListStyle { name: self.fresh("L"), in_styles, key: key.clone(), levels: BTreeMap::new(), started: false, last_id: None, external: false },
+        };
+        self.lists.styles.push(style);
         self.lists.styles.len() - 1
     }
 }
@@ -431,16 +482,28 @@ impl W<'_> {
                             // from the last list of the style, which LibreOffice does not do
                             // for a list in a table cell (6418b60a printed "1." for every
                             // numbered heading)
-                            let id = self.fresh("list");
-                            let s = &mut self.lists.styles[si];
-                            let cont = match (&s.last_id, s.started) {
-                                (Some(prev), _) => format!(r#" text:continue-list="{prev}" text:continue-numbering="true""#),
-                                (None, true) => r#" text:continue-numbering="true""#.to_string(),
-                                (None, false) => String::new(),
+                            let written = match &key {
+                                ListKey::Id(i) if self.lists.styles[si].external => self.lists.file.get_mut(i).and_then(|f| f.opens.pop_front()),
+                                _ => None,
                             };
-                            s.started = true;
-                            s.last_id = Some(id.clone());
-                            let _ = write!(out, r#"<text:list xml:id="{id}" text:style-name="{}"{cont}>"#, s.name);
+                            if let Some((attrs, id)) = written {
+                                let s = &mut self.lists.styles[si];
+                                s.started = true;
+                                s.last_id = id.or(s.last_id.take());
+                                let _ = write!(out, "<text:list{attrs}>");
+                            } else {
+                                let id = self.fresh("list");
+                                let s = &mut self.lists.styles[si];
+                                let cont = match (&s.last_id, s.started) {
+                                    (Some(prev), _) => format!(r#" text:continue-list="{prev}" text:continue-numbering="true""#),
+                                    (None, true) => r#" text:continue-numbering="true""#.to_string(),
+                                    (None, false) => String::new(),
+                                };
+                                s.started = true;
+                                s.last_id = Some(id.clone());
+                                let name = if s.name.is_empty() { String::new() } else { format!(r#" text:style-name="{}""#, s.name) };
+                            let _ = write!(out, r#"<text:list xml:id="{id}"{name}{cont}>"#);
+                            }
                         } else {
                             out.push_str("<text:list>");
                         }
@@ -449,7 +512,10 @@ impl W<'_> {
                         st.open.push(new);
                         st.depth += 1;
                     }
-                    let skip = Skip { left: p.left_twips == lv.left_twips, first: p.first_line_twips == lv.first_twips };
+                    // (Under a list style of the file the levels are not the ones worked out
+                    // here: the paragraph says its own indents)
+                    let own = !self.lists.styles[si].external;
+                    let skip = Skip { left: own && p.left_twips == lv.left_twips, first: own && p.first_line_twips == lv.first_twips, say: !own };
                     out.push_str(&self.para(p, parent, skip, true));
                 }
             }
@@ -560,8 +626,13 @@ impl W<'_> {
             return String::new();
         }
         let doc = self.doc;
-        self.tables += 1;
-        let name = format!("Table{}", self.tables);
+        let name = self.table_names.pop_front().unwrap_or_else(|| loop {
+            self.tables += 1;
+            let name = format!("Table{}", self.tables);
+            if !self.taken.contains(&name) {
+                break name;
+            }
+        });
         let ncols = t.rows.iter().map(|r| r.iter().map(span).sum::<usize>()).max().unwrap_or(0).max(t.col_mm.len()).max(1);
         let avail = doc.page.as_ref().map_or(170.0, |p| p.measure_mm());
         // Column widths
@@ -617,7 +688,7 @@ impl W<'_> {
             }
         }
         let tstyle = self.auto_style("table", "Tbl", None, &tattrs, &format!("<style:table-properties{ta}/>"));
-        let mut x = format!(r#"<table:table table:name="{name}" table:style-name="{tstyle}">"#);
+        let mut x = format!(r#"<table:table table:name="{}" table:style-name="{tstyle}">"#, esc(&name));
         // The text for assistive software, first in the table (`table:title`, `table:desc`)
         if let Some(v) = t.alt_title.as_deref().filter(|v| !v.is_empty()) {
             let _ = write!(x, "<table:title>{}</table:title>", esc(v));

@@ -23,6 +23,9 @@ use super::{esc, hex, pt, text_align, trim, twips, W};
 pub(crate) struct Skip {
     pub left: bool,
     pub first: bool,
+    /// Say the indents even where the named style says the same: under a list style of the
+    /// file, the indents of the list come over the named style's
+    pub say: bool,
 }
 
 /// The highlight colours of Word, by name
@@ -472,6 +475,7 @@ impl W<'_> {
     pub(crate) fn para_props(&mut self, p: &Paragraph, skip: Skip, in_list: bool, base: Option<&ParaBase>) -> String {
         let named = base.is_some() || p.style_id.is_some();
         let (mut a, mut tabs, drop) = self.para_attrs(p, skip, in_list, named);
+        let indents: Attrs = a.iter().filter(|(k, _)| skip.say && (k == "fo:margin-left" || k == "fo:text-indent")).cloned().collect();
         if let Some(b) = base {
             // (An indent the list level gives is neither the paragraph's to say nor the style's
             // to take back)
@@ -498,6 +502,11 @@ impl W<'_> {
                 tabs.clear();
             } else if tabs.is_empty() {
                 tabs = "<style:tab-stops/>".to_string();
+            }
+        }
+        for (k, v) in indents {
+            if !a.iter().any(|(x, _)| *x == k) {
+                a.push((k, v));
             }
         }
         let inner = format!("{tabs}{drop}");
@@ -542,7 +551,9 @@ impl W<'_> {
         // (A docx keeps `en-US` of a run, which overrides the default language of the file; the
         // odt written from it leaves American English to its styles, as it always did)
         // (A run of signs written for both scripts has the language of the script it was read in)
-        let west = if latin != asian { Some(latin) } else { (!typeset::font::east_asian_text(&r.text, false)).then_some(!f.itta.asian) };
+        // (A run with letters of both scripts says it for the script the language is of)
+        let cjk = f.lang.as_deref().is_some_and(|l| ["ja", "zh", "ko"].contains(&l.split('-').next().unwrap_or("")));
+        let west = if latin != asian { Some(latin) } else if typeset::font::east_asian_text(&r.text, false) { Some(!cjk) } else { Some(!f.itta.asian) };
         if f.hint_ea {
             put("style:script-type", "asian".to_string());
         }
@@ -673,9 +684,11 @@ impl W<'_> {
                 }
             }
         }
-        if !latin && !asian {
-            latin = !r.fmt.itta.asian;
-            asian = r.fmt.itta.asian;
+        // (Spaces alone may be read in either script, and with the hint of East Asian script
+        // the reader takes the East Asian properties for any sign: both are said)
+        if (!latin && !asian) || r.fmt.hint_ea {
+            latin = true;
+            asian = true;
         }
         self.run_props_for(r, latin, asian, chars, true)
     }
@@ -1176,7 +1189,16 @@ impl W<'_> {
         let no = self.note_count[k];
         let fmt = if f.endnote { self.doc.endnote_fmt } else { self.doc.footnote_fmt };
         let class = if f.endnote { "endnote" } else { "footnote" };
-        let id = format!("{}{}", if f.endnote { "edn" } else { "ftn" }, no);
+        let id = self.note_ids[k].pop_front().unwrap_or_else(|| {
+            let prefix = if f.endnote { "edn" } else { "ftn" };
+            let mut n = no;
+            while self.taken.contains(&format!("{prefix}{n}")) {
+                n += 1;
+            }
+            let id = format!("{prefix}{n}");
+            self.taken.insert(id.clone());
+            id
+        });
         let body = match self.footnote(&f.id, f.endnote) {
             Some(n) if !n.paragraphs.is_empty() => {
                 let items = super::block::items_of_paras(&n.paragraphs);

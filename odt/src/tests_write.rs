@@ -195,7 +195,9 @@ fn round_numbers(s: &str) -> String {
 
 /// Read a file, write it, read the result
 pub(crate) fn round(src: &[u8]) -> (Document, Document, Vec<String>) {
-    let (a, read) = super::read(std::io::Cursor::new(src)).expect("read");
+    let (mut a, read) = super::read(std::io::Cursor::new(src)).expect("read");
+    // (The whole writer is what is tested: the package of the file is not kept)
+    a.odf_pkg = None;
     let (bytes, rep) = super::write_bytes_with(&a, &super::WriteOptions { record_changes: read.record_changes }).expect("write");
     let (b, _) = super::read(std::io::Cursor::new(&bytes)).expect("read again");
     (a, b, rep.notes)
@@ -307,6 +309,8 @@ fn built(body: &str, auto: &str, styles: &str) -> Document {
 
 /// Write a document and read it again
 fn again(d: &Document) -> (Document, Vec<u8>) {
+    // (The whole writer is what is tested)
+    let d = &Document { odf_pkg: None, ..d.clone() };
     let (bytes, _) = super::write_bytes(d).expect("write");
     let (b, _) = super::read(std::io::Cursor::new(&bytes)).expect("read");
     (b, bytes)

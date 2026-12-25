@@ -4099,6 +4099,9 @@ pub struct Document {
     /// same style, whatever the neighbour says); a heading keeps the named style of the file
     /// (`Paragraph::style_id`) when it is not one of Heading 1 to 10
     pub odf_source: bool,
+    /// The package of the odt the document was read from, so that a save leaves what was not
+    /// edited as it was. `None` for every other document
+    pub odf_pkg: Option<crate::verbatim::OdfPackage>,
     /// **The faces an odt declares** (`style:font-face`), for the slots the text uses them in.
     /// Saving an odt writes them back; a face that is not here is declared by its name only
     pub odf_fonts: Vec<FontDecl>,

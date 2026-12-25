@@ -26,11 +26,12 @@ mod block;
 mod changes;
 mod draw;
 mod edit;
+mod keep;
 mod page;
 mod styles;
 mod text;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 use std::io::{Seek, Write};
 use std::rc::Rc;
@@ -44,6 +45,8 @@ pub struct WriteReport {
     /// One line for each kind of thing that the model holds and the odt does
     /// not get (in the words of the notes the readers give: `…(odt に書けない。保存で失われる)`)
     pub notes: Vec<String>,
+    /// What was not edited is as the file had it, with the parts the model does not hold
+    pub kept: bool,
 }
 
 /// The namespaces of the three XML parts
@@ -137,6 +140,13 @@ pub(crate) struct W<'a> {
     pub used_fixed: BTreeSet<String>,
     /// The table to be written next starts a page
     pub break_next_table: bool,
+    // What follows is set when only some blocks of a file are written again (`keep.rs`)
+    /// The names and ids the file has. New ones are not among them
+    pub taken: HashSet<String>,
+    /// The names of the tables that are written again, in order
+    pub table_names: VecDeque<String>,
+    /// The ids of the footnotes and of the endnotes that are written again, in order
+    pub note_ids: [VecDeque<String>; 2],
 }
 
 impl<'a> W<'a> {
@@ -168,6 +178,9 @@ impl<'a> W<'a> {
             cur_para: None,
             used_pool: BTreeSet::new(),
             used_fixed: BTreeSet::new(),
+            taken: HashSet::new(),
+            table_names: VecDeque::new(),
+            note_ids: Default::default(),
         }
     }
 
@@ -205,8 +218,13 @@ impl<'a> W<'a> {
     /// The next name `prefix` + number
     pub fn fresh(&mut self, prefix: &str) -> String {
         let n = self.counters.entry(prefix.to_string()).or_insert(0);
-        *n += 1;
-        format!("{prefix}{n}")
+        loop {
+            *n += 1;
+            let name = format!("{prefix}{n}");
+            if !self.taken.contains(&name) {
+                return name;
+            }
+        }
     }
 
     /// An automatic style, made once for each distinct content. `attrs` are
@@ -527,7 +545,17 @@ pub fn write<D: Write + Seek>(doc: &Document, dst: D) -> Result<WriteReport, Str
 }
 
 /// Write an odt with options
-pub fn write_with<D: Write + Seek>(doc: &Document, dst: D, opts: &Options) -> Result<WriteReport, String> {
+pub fn write_with<D: Write + Seek>(doc: &Document, mut dst: D, opts: &Options) -> Result<WriteReport, String> {
+    // A document read from an odt keeps what was not edited as the file had it
+    if let Some((bytes, rep)) = keep::save(doc, opts) {
+        dst.write_all(&bytes).map_err(|e| e.to_string())?;
+        return Ok(rep);
+    }
+    write_whole(doc, dst, opts)
+}
+
+/// Write the whole package anew from the model
+fn write_whole<D: Write + Seek>(doc: &Document, dst: D, opts: &Options) -> Result<WriteReport, String> {
     let mut w = W::new(doc);
     w.init_styles();
     w.tracked.record = opts.record_changes;
@@ -581,7 +609,7 @@ pub fn write_with<D: Write + Seek>(doc: &Document, dst: D, opts: &Options) -> Re
     m.push_str("</manifest:manifest>");
     put("META-INF/manifest.xml", packed, m.as_bytes())?;
     z.finish().map_err(|e| e.to_string())?;
-    Ok(WriteReport { notes: w.notes })
+    Ok(WriteReport { notes: w.notes, kept: false })
 }
 
 /// Write an odt into memory

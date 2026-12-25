@@ -5731,13 +5731,16 @@ impl Writer {
         drop(target);
         match saved {
             Ok(()) => {
-                for n in report.map(|r| r.notes).unwrap_or_default() {
+                let report = report.unwrap_or_default();
+                // Where the rest of the file was kept, what the reader skipped is still in it
+                let lost = !report.notes.is_empty() || (!report.kept && !self.notes.is_empty());
+                for n in report.notes {
                     let n = SharedString::from(n);
                     if !self.notes.contains(&n) {
                         self.notes.push(n);
                     }
                 }
-                let caveat = if self.notes.is_empty() { "" } else { ui::t!("odt_not_written_listed") };
+                let caveat = if lost { ui::t!("odt_not_written_listed") } else { "" };
                 let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
                 self.status = if self.native {
                     let from = tmpl_at.unwrap_or_else(|| ui::t!("format_use").to_string());
