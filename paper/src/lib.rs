@@ -551,7 +551,27 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             e.0 = e.0.min(cb.top_mm);
             e.1 = e.1.max(cb.top_mm + cb.h_mm);
         }
+        // The box of a merged cell reaches over the rows below. The pages break between those rows
+        // too, so a row ends where the next one begins
+        if !sheet.odf_source {
+            let tops: std::collections::HashMap<(usize, usize), f32> = m.iter().map(|(k, v)| (*k, v.0)).collect();
+            for ((t, r), v) in &mut m {
+                if let Some(&next) = tops.get(&(*t, r + 1)) {
+                    v.1 = v.1.min(next.max(v.0));
+                }
+            }
+        }
         m
+    };
+    // The row a line stands in: a line of a merged cell may stand beside a row further down
+    let row_at = |line: &typeset::Line| -> Option<(usize, usize)> {
+        let (t, ri, _) = line.cell?;
+        let top = line.y_mm - typeset::BASE_UP_MM;
+        let mut r = ri;
+        while !sheet.odf_source && waku.get(&(t, r)).is_some_and(|b| top >= b.1 - 0.01) && waku.contains_key(&(t, r + 1)) {
+            r += 1;
+        }
+        Some((t, r))
     };
     let mut pages = vec![0usize; sheet.lines.len()];
     let mut order: Vec<usize> = (0..sheet.lines.len()).collect();
@@ -694,7 +714,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             // break across pages"), so its lines are judged one by one, unless the row stays
             // whole (`keep_rows`). After a hard page break the row is placed by its box as before
             .filter(|(t, ri, _)| forced || !sheet.odf_source || sheet.keep_rows.contains(&(*t, *ri)))
-            .and_then(|(t, ri, _)| waku.get(&(t, ri)))
+            .and_then(|_| waku.get(&row_at(line)?))
             .copied()
             // A hard page break before a table whose first line to be placed is in a table inside
             // a cell (a cell centred in its row, say): the page starts at the top of the outer row
@@ -1283,6 +1303,39 @@ mod tests {
         assert_eq!(on1(0), on1(1));
         let docx = rows_on_pages(false, n, false, &[(8, None), (8, None)]);
         assert!(docx.iter().all(|(_, _, p)| *p == 2), "{docx:?}");
+    }
+
+    /// Pages break between the rows beside a cell that is merged over them. The rows that fit stay,
+    /// and the lines of the merged cell go with the row they stand beside
+    #[test]
+    fn a_page_breaks_between_the_rows_beside_a_merged_cell() {
+        let para = |t: String| typeset::Paragraph {
+            runs: vec![typeset::Run { text: t, size_pt: None, font: None, fmt: Default::default() }],
+            ..Default::default()
+        };
+        let mut d = typeset::Document { font: Some("Liberation Serif".into()), ..Default::default() };
+        for _ in 0..lines_before(6) {
+            d.push_para(para("body".into()));
+        }
+        // Four rows of two lines beside one cell of eight lines
+        let row = |r: usize| {
+            let merged = typeset::Cellbox {
+                paragraphs: if r == 0 { (0..8).map(|i| para(format!("m{i}"))).collect() } else { vec![para(String::new())] },
+                v_merge: if r == 0 { typeset::VMerge::Start } else { typeset::VMerge::Continue },
+                ..Default::default()
+            };
+            vec![merged, typeset::Cellbox { paragraphs: (0..2).map(|i| para(format!("r{r}l{i}"))).collect(), ..Default::default() }]
+        };
+        d.blocks.push(typeset::Block::Table(typeset::Table { col_mm: vec![40.0; 2], rows: (0..4).map(row).collect(), row_mm: vec![0.0; 4], ..Default::default() }));
+        let (sheet, page, _) = doc_to_sheet(&d, None).expect("not laid out");
+        let pg = paginate_full(&sheet, Paper::from_page(&page));
+        let page_of = |t: &str| sheet.lines.iter().position(|l| l.text() == t).map(|i| pg.pages[i]).unwrap();
+        assert_eq!((page_of("r0l0"), page_of("m0")), (1, 1));
+        assert_eq!((page_of("r3l1"), page_of("m7")), (2, 2));
+        for r in 0..4 {
+            assert_eq!(page_of(&format!("r{r}l0")), page_of(&format!("r{r}l1")), "row {r} is whole");
+            assert_eq!(page_of(&format!("m{}", 2 * r + 1)), page_of(&format!("r{r}l1")), "the merged cell beside row {r}");
+        }
     }
 
     /// `fo:keep-together="always"` keeps an ODF row whole

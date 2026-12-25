@@ -5888,7 +5888,13 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         // that, `w:trHeight` 754 and 3780 twips, and everything below them
         // sat 155pt too high (2026-09-21)
         let takasa = takasa.max(iu);
-        row_hs.push(if kotei { iu } else { takasa } + keisen);
+        // A row with an exact height is that high with its rule: in Word's PDF of the template
+        // c7ca83d5 rows of 374 twips (18.7pt) with a 0.5pt rule are 18.69pt apart
+        row_hs.push(match kotei {
+            true if doc.odf_source => iu + keisen,
+            true => iu,
+            false => takasa + keisen,
+        });
         // **高さの指定で決まる行は、頁の境で割らない**(2026-09-09、Word の PDF で
         // 見た)。省力化の事業計画書の「２.」の行(`w:trHeight` 8637 twip、中身は
         // それより低い)を、Word は前の頁に 400pt 余っていても割らずに次の頁へ
@@ -6028,6 +6034,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             sheet.keep_rows.push((table_no, ri));
         }
     }
+    let first_line = sheet.lines.len();
     // 第2走: 中身と当たり判定(from_body=false。本文の位置合わせに入れない)
     for (ri, laid) in rows_laid.into_iter().enumerate() {
         let row_top = tops[ri];
@@ -6382,6 +6389,23 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         }
                     }),
             });
+        }
+    }
+
+    // A paragraph with a page break before it starts its row on a new page (`w:pageBreakBefore`,
+    // ECMA-376 17.3.1.23). A break that stands alone in the paragraph before the table
+    // (`w:br w:type="page"`) is read as one before the first paragraph of the table. A table inside
+    // a cell makes no page, and LibreOffice does not break a page in a table of an odt
+    if table_no < usize::MAX / 2 && !doc.odf_source && table.float_y_mm.unwrap_or(0.0) >= 0.0 {
+        for (ri, row) in table.rows.iter().enumerate() {
+            if (ri == 0 && first_line == 0) || !row.iter().any(|c| c.v_merge != VMerge::Continue && c.paragraphs.iter().any(|p| p.page_break_before)) {
+                continue;
+            }
+            // The highest line of the row takes the break
+            let at = sheet.lines[first_line..].iter().filter(|l| matches!(l.cell, Some((t, r, _)) if t == table_no && r == ri)).map(|l| l.y_mm).fold(f32::MAX, f32::min);
+            if at < f32::MAX && sheet.breaks.last().is_none_or(|b| *b < at - 0.01) {
+                sheet.breaks.push(at);
+            }
         }
     }
 

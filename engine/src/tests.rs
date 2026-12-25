@@ -1794,6 +1794,53 @@ mod table_layout_tests {
         assert!((body_top - rule.at[1] - 4.5 / 2.0 * 25.4 / 72.0).abs() < 0.5, "rule at {} for body at {body_top}", rule.at[1]);
     }
 
+    /// A rule makes a row taller by its width, but not a row with an exact height
+    #[test]
+    fn a_row_with_an_exact_height_does_not_grow_by_its_rule() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let height = |exact: bool| {
+            let mut d = doc_with_table();
+            if let Block::Table(t) = &mut d.blocks[1] {
+                t.borders = TableBorders::default();
+                t.row_mm = vec![15.0; t.rows.len()];
+                t.row_exact = vec![exact; t.rows.len()];
+            }
+            let s = layout(&d, &m, &frame);
+            let top = |r: usize| s.cell_boxes.iter().find(|b| b.row == r).unwrap().top_mm;
+            top(1) - top(0)
+        };
+        assert!((height(true) - 15.0).abs() < 0.001);
+        assert!((height(false) - 15.0 - 0.5 * 25.4 / 72.0).abs() < 0.001);
+    }
+
+    /// A page break before a paragraph of a table starts its row on a new page: the first row when a
+    /// break stands before the table, and any other row too. A table at the top makes no empty page
+    #[test]
+    fn a_page_break_in_a_table_starts_the_row_on_a_new_page() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let with = |row: usize, alone: bool| {
+            let mut d = doc_with_table();
+            if let Block::Table(t) = &mut d.blocks[1] {
+                t.rows[row][0].paragraphs[0].page_break_before = true;
+            }
+            if alone {
+                d.blocks.remove(0);
+            }
+            let s = layout(&d, &m, &frame);
+            let top = s.lines.iter().filter(|l| l.cell.is_some_and(|c| c.1 == row)).map(|l| l.y_mm).fold(f32::MAX, f32::min);
+            (s.breaks, top)
+        };
+        for row in 0..2 {
+            let (breaks, top) = with(row, false);
+            assert_eq!(breaks, [top]);
+        }
+        assert!(with(0, true).0.is_empty());
+    }
+
     /// When the cell above says "no border" and the cell below says "border", or the other way
     /// round, the line is drawn with the pen of the one that has it (ECMA-376 17.4.66, rule 5)
     #[test]
@@ -2072,9 +2119,9 @@ mod table_layout_tests {
         }));
         let s = layout(&d, &m, &frame);
         let y = |t: &str| s.lines.iter().find(|l| l.text().contains(t)).unwrap().y_mm;
-        // 固定の行は 6mm(+罫線)。結合したセルの中身が先頭の行を伸ばさない
-        assert!((y("二") - y("一") - (6.0 + 0.5 * 25.4 / 72.0)).abs() < 0.05, "固定の行が伸びた: {}", y("二") - y("一"));
-        assert!((y("三") - y("二") - (6.0 + 0.5 * 25.4 / 72.0)).abs() < 0.05, "2 行目も固定のはず");
+        // An exact row is 6mm with its rule, and the words of the merged cell do not make it taller
+        assert!((y("二") - y("一") - 6.0).abs() < 0.05, "the first exact row is {}mm", y("二") - y("一"));
+        assert!((y("三") - y("二") - 6.0).abs() < 0.05, "the second exact row is {}mm", y("三") - y("二"));
         // 結合したセルの中身(3 行以上)は 3 行の合計に入らない分だけ最後の行を伸ばす
         let bottom = s.rules.iter().map(|r| r.at[3].max(r.at[1])).fold(0.0f32, f32::max);
         let top = s.rules.iter().map(|r| r.at[1].min(r.at[3])).fold(f32::MAX, f32::min);

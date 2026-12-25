@@ -264,6 +264,7 @@ fn one_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: Op
                 v.sort_unstable();
                 v
             };
+            out.edits += 1;
             put_caret(w, cx, t, base + s.len(), base + s.len());
             press(w, cx, "delete");
             let after = doc(w, cx);
@@ -310,6 +311,7 @@ fn one_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: Op
     };
     let place = kind_of(&paras, k, off, t);
     let id = format!("{name} {t:?} para {k} char {a}..{b}");
+    out.edits += 1;
     let mut fault = |what: String| out.add(format!("{op:?}\t{place}\t{what}"), id.clone());
     let end = if joined { base + s.len() + 1 + char_at(&text(&paras[k + 1]), tail) } else { base + char_at(&s, b) };
     put_caret(w, cx, t, base + char_at(&s, a), end);
@@ -774,13 +776,14 @@ fn table_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: 
     let merged = t.rows.iter().flatten().any(|c| span(c) > 1 || c.v_merge != VMerge::None);
     let id = format!("{name} table {ti} cells {r},{c} to {r2},{c2}");
     let sort = if merged { "merged table" } else { "plain table" };
-    let mut fault = |what: String| out.add(format!("{op}\t{sort}\t{what}"), id.clone());
     let to = pick(dice);
-    if op.starts_with("drag ") || op.starts_with("press ") {
-        table_mouse(w, cx, dice, &mut fault, (ti, r, c), op);
+    if t.rows[to.0][to.1].v_merge == VMerge::Continue && op.contains(" to ") {
         return;
     }
-    if t.rows[to.0][to.1].v_merge == VMerge::Continue && op.contains(" to ") {
+    out.edits += 1;
+    let mut fault = |what: String| out.add(format!("{op}\t{sort}\t{what}"), id.clone());
+    if op.starts_with("drag ") || op.starts_with("press ") {
+        table_mouse(w, cx, dice, &mut fault, (ti, r, c), op);
         return;
     }
     put_caret(w, cx, Target::Cell { table: ti, row: r, col: c }, 0, 0);
@@ -990,23 +993,25 @@ fn grid(t: &Table) -> Option<Vec<Vec<(usize, usize)>>> {
 }
 
 /// Every line of the table that can be drawn, by its place: (0 a line above or below, 1 one to the
-/// left or right; row; column), and whether it is drawn
+/// left or right; row; column), and whether it is drawn. A line of one of its two cells is drawn
+/// although the other says that it has none, and the word of a cell wins over the table's
+/// (ECMA-376 17.4.66, rules 5 and 6)
 fn lines_of(t: &Table, g: &[Vec<(usize, usize)>]) -> BTreeMap<(u8, usize, usize), bool> {
     let (rows, cols) = (g.len(), g[0].len());
     let e = t.borders;
-    // What the cell at a place says of its side: its own word, else the edge of the table
-    let says = |r: usize, c: usize, side: usize, edge: bool| {
-        // The bottom side of a merged cell is said by its last part
-        let part = &t.rows[r][{
-            let (mut at, mut i) = (0, 0);
-            while at + span(&t.rows[r][i]) <= c {
-                at += span(&t.rows[r][i]);
-                i += 1;
-            }
-            i
-        }];
-        let own = &t.rows[g[r][c].0][g[r][c].1];
-        part.borders.side(side).or(own.borders.side(side)).unwrap_or(edge)
+    // What the cell at a place says of its side
+    let says = |r: usize, c: usize, side: usize| {
+        // Each part of a merged cell speaks for its own row, and the last one for the bottom side
+        let (mut at, mut i) = (0, 0);
+        while at + span(&t.rows[r][i]) <= c {
+            at += span(&t.rows[r][i]);
+            i += 1;
+        }
+        t.rows[r][i].borders.side(side)
+    };
+    let both = |a: Option<bool>, b: Option<bool>, table: bool| match (a, b) {
+        (None, None) => table,
+        _ => a == Some(true) || b == Some(true),
     };
     let mut out = BTreeMap::new();
     for r in 0..=rows {
@@ -1014,9 +1019,9 @@ fn lines_of(t: &Table, g: &[Vec<(usize, usize)>]) -> BTreeMap<(u8, usize, usize)
             if r > 0 && r < rows && g[r][c] == g[r - 1][c] {
                 continue;
             }
-            let up = r > 0 && says(r - 1, c, 2, if r == rows { e.bottom } else { e.inside_h });
-            let down = r < rows && says(r, c, 0, if r == 0 { e.top } else { e.inside_h });
-            out.insert((0, r, c), up || down);
+            let up = (r > 0).then(|| says(r - 1, c, 2)).flatten();
+            let down = (r < rows).then(|| says(r, c, 0)).flatten();
+            out.insert((0, r, c), both(up, down, if r == 0 { e.top } else if r == rows { e.bottom } else { e.inside_h }));
         }
     }
     for r in 0..rows {
@@ -1024,9 +1029,61 @@ fn lines_of(t: &Table, g: &[Vec<(usize, usize)>]) -> BTreeMap<(u8, usize, usize)
             if c > 0 && c < cols && g[r][c] == g[r][c - 1] {
                 continue;
             }
-            let left = c > 0 && says(r, c - 1, 3, if c == cols { e.right } else { e.inside_v });
-            let right = c < cols && says(r, c, 1, if c == 0 { e.left } else { e.inside_v });
-            out.insert((1, r, c), left || right);
+            let left = (c > 0).then(|| says(r, c - 1, 3)).flatten();
+            let right = (c < cols).then(|| says(r, c, 1)).flatten();
+            out.insert((1, r, c), both(left, right, if c == 0 { e.left } else if c == cols { e.right } else { e.inside_v }));
+        }
+    }
+    out
+}
+
+/// The lines of the table that are drawn on the page although no cell has them, or are not drawn
+/// although one has. Only the lines are looked at, so the cells are laid out without their words
+fn drawn_faults(d: &typeset::Document, ti: usize) -> Vec<String> {
+    let Some(t) = d.tables().nth(ti) else { return vec![] };
+    let Some(g) = grid(t) else { return vec![] };
+    let mut t = t.clone();
+    for c in t.rows.iter_mut().flatten() {
+        c.paragraphs = vec![Paragraph::default()];
+    }
+    let want = lines_of(&t, &g);
+    let one = typeset::Document { blocks: vec![Block::Table(t.clone())], ..Default::default() };
+    let sheet = match paper::doc_to_sheet(&one, None) {
+        Ok(x) => x.0,
+        Err(e) => return vec![format!("the table is not laid out: {e}")],
+    };
+    let (rows, cols) = (g.len(), g[0].len());
+    // Where the rows and the grid columns stand
+    let (mut ys, mut xs) = (vec![None; rows + 1], vec![None; cols + 1]);
+    for b in sheet.cell_boxes.iter().filter(|b| b.row < rows && b.col < t.rows[b.row].len()) {
+        let at: usize = t.rows[b.row][..b.col].iter().map(span).sum();
+        xs[at] = Some(b.x_mm);
+        xs[at + span(&t.rows[b.row][b.col])] = Some(b.x_mm + b.w_mm);
+        ys[b.row] = Some(b.top_mm);
+        if t.rows[b.row][b.col].v_merge == VMerge::None {
+            ys[b.row + 1].get_or_insert(b.top_mm + b.h_mm);
+        }
+    }
+    let pad = |r: usize, c: usize| t.rows[g[r][c].0][g[r][c].1].row_pad.is_some();
+    let mut out = vec![];
+    for (&(dir, r, c), &yes) in &want {
+        let near = if dir == 0 { [(r.wrapping_sub(1), c), (r, c)] } else { [(r, c.wrapping_sub(1)), (r, c)] };
+        if near.iter().any(|&(r, c)| r < rows && c < cols && pad(r, c)) {
+            continue;
+        }
+        // The place of the line, and the two ends of this piece of it
+        let (at, ends) = if dir == 0 { (ys[r], (xs[c], xs.get(c + 1).copied().flatten())) } else { (xs[c], (ys[r], ys[r + 1])) };
+        let (Some(at), (Some(e0), Some(e1))) = (at, ends) else { continue };
+        // Two lines closer than this cannot be told apart
+        let others = if dir == 0 { &ys } else { &xs };
+        if e1 - e0 < 0.5 || others.iter().flatten().any(|o| (o - at).abs() > 0.001 && (o - at).abs() < 2.0) {
+            continue;
+        }
+        let (i, j) = if dir == 0 { (1, 0) } else { (0, 1) };
+        let mid = (e0 + e1) / 2.0;
+        let drawn = sheet.rules.iter().any(|l| (l.at[i] - l.at[i + 2]).abs() < 0.01 && (l.at[i] - at).abs() < 1.0 && l.at[j] <= mid && mid <= l.at[j + 2]);
+        if drawn != yes {
+            out.push(format!("{}{dir}:{r}.{c}", if yes { "not drawn " } else { "drawn " }));
         }
     }
     out
@@ -1083,6 +1140,7 @@ fn border_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op:
     if !one && last.0 != r1 {
         return;
     }
+    out.edits += 1;
     put_caret(w, cx, Target::Cell { table: ti, row: first.0, col: first.1 }, 0, 0);
     w.update(cx, |this, _| {
         if !one {
@@ -1155,6 +1213,11 @@ fn border_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op:
     if other > 0 {
         fault("lines that were not asked for changed".into());
     }
+    let page = drawn_faults(&after, ti);
+    if !page.is_empty() {
+        out.add(format!("border {op}\t{what}\tthe page shows other lines"), format!("{id} {:?}", page.iter().take(6).collect::<Vec<_>>()));
+    }
+    let mut fault = |x: String| out.add(format!("border {op}\t{what}\t{x}"), id.clone());
     undo_redo(w, cx, &before, &after, "undo", &mut fault);
 }
 
@@ -1428,6 +1491,14 @@ fn run_docs(cx: &mut gpui::TestAppContext, what: What) {
             }
             continue;
         }
+        if what == What::Borders {
+            for (ti, t) in d.tables().enumerate().filter(|(_, t)| t.external.is_none() && !t.rows.is_empty() && shape_fault(t).is_none()) {
+                let page = drawn_faults(&d, ti);
+                if !page.is_empty() {
+                    out.add("open\tborders\tthe page shows other lines".into(), format!("{name} table {ti} ({} rows) {:?}", t.rows.len(), page.iter().take(6).collect::<Vec<_>>()));
+                }
+            }
+        }
         // Each document starts at another operation, so that a few places try all of them in time.
         // `OFFICEWORK_TYPING_ONLY` looks at some: `Delete,Join`, `drag a row line`
         let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
@@ -1437,19 +1508,25 @@ fn run_docs(cx: &mut gpui::TestAppContext, what: What) {
         let ops: Vec<Op> = OPS.into_iter().filter(|o| wanted(&format!("{o:?}"))).collect();
         let first = dice.below(1000);
         for n in first..first + places {
-            out.edits += 1;
-            if what == What::Borders {
-                border_edit(&w, vcx, &mut dice, &mut out, &name, borders[n % borders.len()]);
-            } else if what == What::Tables {
-                table_edit(&w, vcx, &mut dice, &mut out, &name, table_ops[n % table_ops.len()]);
-            } else {
-                let cells: Vec<Target> = w.read_with(vcx, |this, _| {
-                    this.doc.tables().enumerate().filter(|(_, t)| t.external.is_none()).flat_map(|(ti, t)| {
-                        t.rows.iter().enumerate().flat_map(move |(r, row)| row.iter().enumerate().filter(|(_, c)| c.v_merge != VMerge::Continue).map(move |(c, _)| Target::Cell { table: ti, row: r, col: c }))
-                    }).collect()
-                });
-                let t = if !cells.is_empty() && dice.below(3) == 0 { cells[dice.below(cells.len())] } else { Target::Body };
-                one_edit(&w, vcx, &mut dice, &mut out, &name, ops[n % ops.len()], t);
+            // A place that this edit does not fit is not counted, and another one is tried
+            for _ in 0..8 {
+                let count = out.edits;
+                match what {
+                    What::Borders => border_edit(&w, vcx, &mut dice, &mut out, &name, borders[n % borders.len()]),
+                    What::Tables => table_edit(&w, vcx, &mut dice, &mut out, &name, table_ops[n % table_ops.len()]),
+                    What::Text => {
+                        let cells: Vec<Target> = w.read_with(vcx, |this, _| {
+                            this.doc.tables().enumerate().filter(|(_, t)| t.external.is_none()).flat_map(|(ti, t)| {
+                                t.rows.iter().enumerate().flat_map(move |(r, row)| row.iter().enumerate().filter(|(_, c)| c.v_merge != VMerge::Continue).map(move |(c, _)| Target::Cell { table: ti, row: r, col: c }))
+                            }).collect()
+                        });
+                        let t = if !cells.is_empty() && dice.below(3) == 0 { cells[dice.below(cells.len())] } else { Target::Body };
+                        one_edit(&w, vcx, &mut dice, &mut out, &name, ops[n % ops.len()], t);
+                    }
+                }
+                if out.edits > count {
+                    break;
+                }
             }
         }
         eprintln!("{name}: {:.1}s", start.elapsed().as_secs_f32());
