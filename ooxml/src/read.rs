@@ -3085,8 +3085,7 @@ pub(super) fn extract_ink(doc: &mut Document) {
         s[i..e].parse::<f32>().ok()
     };
     let mut ink: Vec<Stroke> = Vec::new();
-    for b in &mut doc.blocks {
-        let Block::Para(p) = b else { continue };
+    typeset::each_paragraph_mut(&mut doc.blocks, &mut |p| {
         let mut i = 0;
         while i < p.anchors.len() {
             let a = &p.anchors[i];
@@ -3135,7 +3134,7 @@ pub(super) fn extract_ink(doc: &mut Document) {
             ink.push(Stroke { page, highlighter, points });
             p.anchors.remove(i);
         }
-    }
+    });
     doc.ink.extend(ink);
 }
 
@@ -7225,8 +7224,7 @@ fn hyou_no_kei(doc: &mut Document, styxml: &str) {
 pub(super) fn extract_shapes(doc: &mut Document) {
     let mut deta: Vec<typeset::DocShape> = Vec::new();
     let mut group_no = doc.shapes.iter().map(|s| s.look.group).max().unwrap_or(0);
-    for b in &mut doc.blocks {
-        let Block::Para(p) = b else { continue };
+    typeset::each_paragraph_mut(&mut doc.blocks, &mut |p| {
         let mut i = 0;
         while i < p.anchors.len() {
             let a = &p.anchors[i];
@@ -7277,7 +7275,7 @@ pub(super) fn extract_shapes(doc: &mut Document) {
             deta.push(typeset::DocShape { page, x_mm, y_mm, w_mm: w, h_mm: h, look: sp, z: 0, boxed: None });
             p.anchors.remove(i);
         }
-    }
+    });
     doc.shapes.extend(deta);
 }
 
@@ -8389,12 +8387,12 @@ fn txbx_paras(naka: &str, want: &str) -> Option<Vec<book::ShapePara>> {
             }
             para.runs.push(r);
         }
-        if !para.runs.is_empty() {
-            out.push(para);
-        }
+        out.push(para);
     }
+    // (what follows the last paragraph is not one)
+    out.pop();
     // A box whose runs and paragraphs all look alike keeps the look in the shape's own format
-    let first = out.first().and_then(|p| p.runs.first()).map(|r| book::RichRun { text: String::new(), ..r.clone() });
+    let first = out.iter().find_map(|p| p.runs.first()).map(|r| book::RichRun { text: String::new(), ..r.clone() });
     let alike = out.iter().all(|p| p.align == out[0].align)
         && out.iter().flat_map(|p| p.runs.iter()).all(|r| Some(&book::RichRun { text: String::new(), ..r.clone() }) == first.as_ref());
     if alike {
@@ -8493,9 +8491,14 @@ fn txbx_text(naka: &str) -> String {
                 }
             }
         }
-        if !s.is_empty() {
-            gyou.push(s);
-        }
+        gyou.push(s);
+    }
+    // (what follows the last paragraph is not one; a box with no letters has no text)
+    if naka.ends_with("</w:p>") || gyou.last().is_some_and(|s| s.is_empty()) {
+        gyou.pop();
+    }
+    if gyou.iter().all(|s| s.is_empty()) {
+        return String::new();
     }
     gyou.join("\n")
 }

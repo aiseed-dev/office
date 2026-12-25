@@ -1641,14 +1641,10 @@ impl Writer {
         if doc.ink.is_empty() {
             return doc;
         }
-        let (page_para, para_block_idx) = self.page_head_paras(&doc);
+        let homes = paper::PageHomes::of(&doc, &self.page, self.pg);
         let ink = std::mem::take(&mut doc.ink);
         for (i, st) in ink.iter().enumerate() {
-            let pi = page_para.get(&st.page).copied().unwrap_or(0);
-            let Some(bi) = para_block_idx.get(pi).copied() else { continue };
-            if let Some(typeset::Block::Para(p)) = doc.blocks.get_mut(bi) {
-                p.anchors.push(ooxml::ink_anchor_run(st, 9001 + i));
-            }
+            homes.put(&mut doc, st.page, ooxml::ink_anchor_run(st, 9001 + i));
         }
         doc
     }

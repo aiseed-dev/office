@@ -71,6 +71,8 @@ pub struct DrawingEdit {
     pub w_mm: Option<f32>,
     pub h_mm: Option<f32>,
     pub text: Option<String>,
+    /// The letter where the change of `text` begins, when it is known
+    pub at: Option<usize>,
     pub wrap: Option<WrapKind>,
     /// A character or paragraph button pressed on the text of a text box
     pub format: Option<crate::txbx::BoxFormat>,
@@ -164,11 +166,10 @@ fn set_size(a: &mut String, w: Option<f32>, h: Option<f32>) {
     }
 }
 
-fn set_text(a: &mut String, text: &str) {
+fn set_text(a: &mut String, text: &str, at: Option<usize>) {
     // A text box that has paragraphs is edited in place: formats, tables and the copy for older
     // readers (`mc:Fallback`) are kept consistent
-    let lines: Vec<String> = text.split('\n').map(str::to_string).collect();
-    if let Some(new) = crate::txbx::edited_text_box(a, &lines) {
+    if let Some(new) = crate::txbx::edited_text_box(a, text, at) {
         *a = new;
         return;
     }
@@ -208,7 +209,7 @@ pub fn edited_anchor(a: &str, e: &DrawingEdit) -> String {
         set_size(&mut a, e.w_mm, e.h_mm);
     }
     if let Some(t) = &e.text {
-        set_text(&mut a, t);
+        set_text(&mut a, t, e.at);
     }
     if let Some(f) = &e.format {
         if let Some(new) = crate::txbx::formatted_text_box(&a, f) {
@@ -1585,7 +1586,7 @@ mod tests {
         let i = drawing_info(A).expect("info");
         assert_eq!((i.x_mm, i.y_mm, i.w_mm, i.h_mm), (10.0, 0.0, 100.0, 50.0));
         assert_eq!((i.kind, i.text.as_str()), ("text box", "old & text"));
-        let b = edited_anchor(A, &DrawingEdit { x_mm: Some(20.0), y_mm: Some(5.0), w_mm: Some(60.0), h_mm: None, text: Some("new <1>".into()), wrap: None, format: None });
+        let b = edited_anchor(A, &DrawingEdit { x_mm: Some(20.0), y_mm: Some(5.0), w_mm: Some(60.0), h_mm: None, text: Some("new <1>".into()), at: None, wrap: None, format: None });
         let j = drawing_info(&b).expect("info");
         assert_eq!((j.x_mm, j.y_mm, j.w_mm, j.h_mm), (20.0, 5.0, 60.0, 50.0));
         assert_eq!(j.text, "new <1>");

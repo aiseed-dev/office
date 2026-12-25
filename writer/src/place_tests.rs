@@ -540,4 +540,18 @@ fn the_cells_of_a_table_in_the_header_are_edited(cx: &mut gpui::TestAppContext) 
         press(&w, cx, "ctrl-z");
     }
     w.update(cx, |this, _| assert_eq!((head_cell(this, 0, 1), head_cell(this, 1, 0)), ("c01".into(), "c10".into())));
+    // "Remove header" takes the table away too, with the caret in one of its cells, in one step
+    w.update(cx, |this, _| {
+        let b = *this.hf_cell_boxes[0][0].iter().find(|b| (b.row, b.col) == (1, 1)).unwrap();
+        if this.hf_edit.is_none() {
+            this.open_hf(false);
+        }
+        assert!(this.hf_press(b.x_mm + 1.0, this.page_tops[0] + b.top_mm + b.h_mm / 2.0));
+        this.hf_remove_part(false);
+        assert!(!this.doc.header.has_table() && typeset::paras_text(&this.doc.header.paragraphs).is_empty());
+        assert!(this.hf_edit.is_none());
+        this.undo_step();
+        assert!(this.doc.header.has_table());
+        assert_eq!(typeset::paras_text(&this.doc.header.paragraphs), "above\nbelow");
+    });
 }

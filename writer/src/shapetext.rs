@@ -16,6 +16,8 @@ impl Writer {
         let end = self.shape_ed.text().len();
         self.shape_ed.move_to(end, false);
         self.shape_text = Some(i);
+        // (what is typed now is a step of its own)
+        self.typing_run = false;
         self.box_text = false;
         self.shape_drag = None;
         true
@@ -61,6 +63,7 @@ impl Writer {
         let end = self.shape_ed.text().len();
         self.shape_ed.move_to(end, false);
         self.shape_text = Some(i);
+        self.typing_run = false;
         self.box_text = true;
         self.box_kind = kind;
         self.draw_drag = None;
@@ -76,7 +79,14 @@ impl Writer {
     pub(crate) fn shape_text_edited(&mut self, i: usize) {
         if self.box_text {
             let t = self.shape_ed.text().to_string();
-            self.box_edit(self.box_kind, i, &typeset::DrawingEdit { text: Some(t), ..Default::default() });
+            let at = self.shape_ed.last_splice().map(|s| t[..s.start.min(t.len())].chars().count());
+            self.box_edit(self.box_kind, i, &typeset::DrawingEdit { text: Some(t.clone()), at, ..Default::default() });
+            // (the paragraphs of two cells are not joined: the text is the one the box has)
+            if let Some(now) = self.box_xml(self.box_kind, i).and_then(|a| typeset::text_box_lines(&a)).map(|l| l.join("\n")).filter(|n| *n != t) {
+                let to = self.shape_ed.cursor().min(now.len());
+                self.shape_ed = Editor::new(&now);
+                self.shape_ed.move_to((0..=to).rev().find(|k| now.is_char_boundary(*k)).unwrap_or(0), false);
+            }
             self.dirty = true;
             self.relayout_keep();
             return;
@@ -90,7 +100,7 @@ impl Writer {
         if old != t {
             // The runs follow the edit: what is typed takes the look of the letter before it
             let mut flat = Flat::of(&sp.look);
-            flat.edit(&old, &t);
+            flat.edit(&old, &t, self.shape_ed.last_splice().map(|s| t[..s.start.min(t.len())].chars().count()));
             sp.look.set_paras(flat.paras());
             if t.is_empty() {
                 sp.look.text = None;
@@ -441,14 +451,15 @@ impl Flat {
     }
 
     /// Makes the letters spell `new` after `old` was edited into it: the changed middle replaces
-    /// the old middle, and takes the look of the letter before it
-    fn edit(&mut self, old: &str, new: &str) {
+    /// the old middle, and takes the look of the letter before it. `at` is the letter where the
+    /// change begins, when it is known
+    fn edit(&mut self, old: &str, new: &str, at: Option<usize>) {
         if self.text() != old {
             *self = Flat::of(&book::SheetShape { text: Some(new.to_string()), ..Default::default() });
             return;
         }
         let (o, n): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
-        let pre = o.iter().zip(&n).take_while(|(a, b)| a == b).count();
+        let pre = o.iter().zip(&n).take_while(|(a, b)| a == b).count().min(at.unwrap_or(usize::MAX));
         let suf = o[pre..].iter().rev().zip(n[pre..].iter().rev()).take_while(|(a, b)| a == b).count();
         let look = if pre > 0 { self.chars[pre - 1].1.clone() } else { self.chars.first().map(|c| c.1.clone()).unwrap_or_default() };
         let para = self.chars[..pre].iter().filter(|c| c.0 == '\n').count();

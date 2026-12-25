@@ -104,208 +104,283 @@ fn find_open_p(c: &str, from: usize) -> Option<usize> {
     None
 }
 
-/// A run that holds only its properties and text, and its parts
-struct Run {
-    /// `<w:r>` or `<w:r …>`
-    open: String,
-    rpr: String,
+/// The mark of a line break in a paragraph (`w:br`, 17.3.3.1) in the text of a box: a line feed is
+/// the end of a paragraph there (`book::LINE_BREAK`)
+pub const BOX_BREAK: char = '\u{b}';
+
+/// A stretch of the text of a paragraph and the element that holds it: `w:t`, or one of the
+/// elements that stand for a character (`w:tab`, `w:br`, `w:sym`, `w:noBreakHyphen`)
+struct Leaf {
+    span: Range<usize>,
     text: String,
+    words: bool,
 }
 
-/// A paragraph taken apart, or `None` in `runs` when it holds more than plain runs
-struct Para {
-    open: String,
-    ppr: String,
-    runs: Option<Vec<Run>>,
+/// The value of an attribute in a start tag
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let i = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+    tag[i..].find('"').map(|e| &tag[i..i + e])
 }
 
-fn text_of_pieces(s: &str) -> String {
-    let mut out = String::new();
-    let mut rest = s;
-    while let Some(k) = rest.find("<w:t") {
-        let after = &rest[k + 4..];
-        if let Some(tail) = after.strip_prefix("ab") {
-            out.push('\t');
-            rest = tail;
-            continue;
+/// Where the element that opens at `from` ends (`from` is at its `<`), elements of the same name
+/// inside it counted
+fn element_end(x: &str, from: usize, name: &str) -> usize {
+    let (open, close) = (format!("<{name}"), format!("</{name}>"));
+    let mut depth = 0usize;
+    let mut at = from;
+    while let Some(k) = x[at..].find('<').map(|k| k + at) {
+        let gt = x[k..].find('>').map_or(x.len(), |g| g + k + 1);
+        if x[k..].starts_with(&close) {
+            depth -= 1;
+        } else if x[k..].starts_with(&open) && matches!(x.as_bytes().get(k + open.len()), Some(b'>' | b' ' | b'/')) && !x[..gt].ends_with("/>") {
+            depth += 1;
         }
-        if !(after.starts_with('>') || after.starts_with(' ')) {
-            rest = after;
-            continue;
+        at = gt;
+        if depth == 0 {
+            return at;
         }
-        let Some(gt) = after.find('>') else { break };
-        if gt > 0 && after.as_bytes()[gt - 1] == b'/' {
-            rest = &after[gt..];
-            continue;
+    }
+    x.len()
+}
+
+/// The text of a paragraph, or of a part of one, as the page shows it: not that of a box inside it,
+/// of the copy for older readers, or of the reading over ruby
+fn leaves(x: &str) -> Vec<Leaf> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(k) = x[at..].find('<').map(|k| k + at) {
+        let gt = x[k..].find('>').map_or(x.len(), |g| g + k + 1);
+        let tag = &x[k..gt];
+        let name = tag[1..].split(|c: char| c.is_whitespace() || c == '/' || c == '>').next().unwrap_or("");
+        let closed = tag.ends_with("/>");
+        at = gt;
+        let mark = match name {
+            "w:pPr" | "w:rPr" | "w:rt" | "mc:Fallback" | "w:txbxContent" if !closed => {
+                at = element_end(x, k, name);
+                continue;
+            }
+            "w:t" if !closed && !tag.starts_with("</") => {
+                let e = x[gt..].find("</w:t>").map_or(x.len(), |e| e + gt);
+                at = (e + 6).min(x.len());
+                out.push(Leaf { span: k..at, text: unescape(&x[gt..e]), words: true });
+                continue;
+            }
+            "w:tab" => '\t',
+            "w:br" if attr(tag, "w:type").is_none_or(|t| t == "textWrapping") => BOX_BREAK,
+            "w:noBreakHyphen" => '\u{2011}',
+            "w:sym" if attr(tag, "w:font").is_some_and(|f| !f.is_empty()) => {
+                match attr(tag, "w:char").and_then(|h| u32::from_str_radix(h.trim(), 16).ok()).and_then(char::from_u32) {
+                    Some(c) => c,
+                    None => continue,
+                }
+            }
+            _ => continue,
+        };
+        if !tag.starts_with("</") {
+            at = if closed { gt } else { element_end(x, k, name) };
+            out.push(Leaf { span: k..at, text: mark.to_string(), words: false });
         }
-        let Some(lt) = after[gt..].find("</w:t>") else { break };
-        out.push_str(&unescape(&after[gt + 1..gt + lt]));
-        rest = &after[gt + lt..];
     }
     out
 }
 
-fn parse_para(p: &str) -> Para {
-    let gt = p.find('>').unwrap_or(0);
-    if p.as_bytes().get(gt.wrapping_sub(1)) == Some(&b'/') {
-        return Para { open: p[..p.len() - 2].to_string() + ">", ppr: String::new(), runs: Some(Vec::new()) };
-    }
-    let open = p[..gt + 1].to_string();
-    let mut inner = &p[gt + 1..p.len() - "</w:p>".len()];
-    let mut ppr = String::new();
-    if inner.starts_with("<w:pPr>") {
-        if let Some(e) = inner.find("</w:pPr>") {
-            ppr = inner[..e + 8].to_string();
-            inner = &inner[e + 8..];
-        }
-    } else if inner.starts_with("<w:pPr/>") {
-        ppr = "<w:pPr/>".to_string();
-        inner = &inner[8..];
-    }
-    let mut runs = Vec::new();
-    let mut rest = inner;
-    let mut plain = true;
-    while !rest.is_empty() {
-        let is_run = rest.starts_with("<w:r>") || rest.starts_with("<w:r ");
-        if !is_run {
-            plain = false;
-            break;
-        }
-        let Some(e) = rest.find("</w:r>") else {
-            plain = false;
-            break;
-        };
-        let whole = &rest[..e + 6];
-        let gt = whole.find('>').unwrap_or(0);
-        let open = whole[..gt + 1].to_string();
-        let mut body = &whole[gt + 1..whole.len() - 6];
-        let mut rpr = String::new();
-        if body.starts_with("<w:rPr>") {
-            if let Some(k) = body.find("</w:rPr>") {
-                rpr = body[..k + 8].to_string();
-                body = &body[k + 8..];
-            }
-        }
-        // only text and tabs are understood; anything else (a break, a field, a picture) makes
-        // the paragraph one that is rewritten as a whole when its text changes
-        let mut text = String::new();
-        let mut b = body;
-        while !b.is_empty() {
-            if b.starts_with("<w:t>") || b.starts_with("<w:t ") {
-                let Some(g) = b.find('>') else { plain = false; break };
-                let Some(l) = b.find("</w:t>") else { plain = false; break };
-                text.push_str(&unescape(&b[g + 1..l]));
-                b = &b[l + 6..];
-            } else if b.starts_with("<w:tab/>") {
-                text.push('\t');
-                b = &b[8..];
-            } else {
-                plain = false;
-                break;
-            }
-        }
-        if !plain {
-            break;
-        }
-        runs.push(Run { open, rpr, text });
-        rest = &rest[e + 6..];
-    }
-    Para { open, ppr, runs: plain.then_some(runs) }
-}
-
 fn para_line(p: &str) -> String {
-    match parse_para(p) {
-        Para { runs: Some(r), .. } => r.iter().map(|r| r.text.as_str()).collect(),
-        _ => text_of_pieces(p),
-    }
+    leaves(p).into_iter().map(|l| l.text).collect()
 }
 
-fn run_xml(r: &Run) -> String {
-    let mut s = format!("{}{}", r.open, r.rpr);
-    let mut first = true;
-    for part in r.text.split('\t') {
-        if !first {
-            s.push_str("<w:tab/>");
+fn count(s: &str) -> usize {
+    s.chars().count()
+}
+
+/// Text as the children of a run
+fn text_xml(text: &str) -> String {
+    let mut s = String::new();
+    for part in text.split_inclusive(['\t', BOX_BREAK]) {
+        let words = part.trim_end_matches(['\t', BOX_BREAK]);
+        if !words.is_empty() {
+            s.push_str(&format!(r#"<w:t xml:space="preserve">{}</w:t>"#, escape(words)));
         }
-        first = false;
-        if !part.is_empty() {
-            s.push_str(&format!(r#"<w:t xml:space="preserve">{}</w:t>"#, escape(part)));
+        match part.chars().last() {
+            Some('\t') => s.push_str("<w:tab/>"),
+            Some(BOX_BREAK) => s.push_str("<w:br/>"),
+            _ => {}
         }
     }
-    s.push_str("</w:r>");
     s
 }
 
-/// `p` with its text replaced by `new`: the text outside the part that changed keeps its runs
-fn rewrite_para(p: &str, new: &str) -> String {
-    let para = parse_para(p);
-    let tail = "</w:p>";
-    let Some(mut runs) = para.runs else {
-        // not plain runs: one run with the look of the first run found
-        let rpr = p.find("<w:rPr>").and_then(|i| p[i..].find("</w:rPr>").map(|e| p[i..i + e + 8].to_string())).unwrap_or_default();
-        let r = Run { open: "<w:r>".into(), rpr, text: new.to_string() };
-        return format!("{}{}{}{tail}", para.open, para.ppr, run_xml(&r));
+/// A paragraph as its start tag, its properties and the rest of its inside
+fn para_parts(p: &str) -> (String, &str, &str) {
+    let gt = p.find('>').unwrap_or(0);
+    if p[..gt + 1].ends_with("/>") {
+        return (format!("{}>", p[..gt - 1].trim_end()), "", "");
+    }
+    let inner = p[gt + 1..].strip_suffix("</w:p>").unwrap_or(&p[gt + 1..]);
+    let e = if inner.starts_with("<w:pPr>") {
+        element_end(inner, 0, "w:pPr")
+    } else if inner.starts_with("<w:pPr/>") {
+        8
+    } else {
+        0
     };
-    let old: String = runs.iter().map(|r| r.text.as_str()).collect();
-    let (oc, nc): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
-    let pre = oc.iter().zip(&nc).take_while(|(a, b)| a == b).count();
-    let suf = oc[pre..].iter().rev().zip(nc[pre..].iter().rev()).take_while(|(a, b)| a == b).count();
-    let (del_to, ins): (usize, String) = (oc.len() - suf, nc[pre..nc.len() - suf].iter().collect());
-    if runs.is_empty() {
-        // the look of the paragraph mark
-        let rpr = para.ppr.find("<w:rPr>").and_then(|i| para.ppr[i..].find("</w:rPr>").map(|e| para.ppr[i..i + e + 8].to_string())).unwrap_or_default();
-        runs.push(Run { open: "<w:r>".into(), rpr, text: String::new() });
-    }
-    // the run that takes the typed text: the one that holds the character before it, else the first
-    let mut at = 0usize;
-    let mut home = 0usize;
-    for (i, r) in runs.iter().enumerate() {
-        let n = r.text.chars().count();
-        if pre > at || (pre == at && i == 0) {
-            home = i;
-        }
-        at += n;
-    }
-    let mut at = 0usize;
-    for (i, r) in runs.iter_mut().enumerate() {
-        let cs: Vec<char> = r.text.chars().collect();
-        let (s, e) = (at, at + cs.len());
-        at = e;
-        let mut t: String = cs.iter().enumerate().filter(|(k, _)| {
-            let g = s + k;
-            g < pre || g >= del_to
-        }).map(|(_, c)| *c).collect();
-        if i == home {
-            let k = pre.saturating_sub(s).min(cs.len());
-            // chars of this run that stay before the insertion point
-            let keep_before = cs[..k].len();
-            let mut chars: Vec<char> = t.chars().collect();
-            let k2 = keep_before.min(chars.len());
-            chars.splice(k2..k2, ins.chars());
-            t = chars.into_iter().collect();
-        }
-        r.text = t;
-    }
-    let only = runs.len() == 1;
-    let body: String = runs.iter().filter(|r| only || !r.text.is_empty()).map(run_xml).collect();
-    format!("{}{}{body}{tail}", para.open, para.ppr)
+    (p[..gt + 1].to_string(), &inner[..e], &inner[e..])
 }
 
-/// A paragraph with the properties of `like` and the text `text`
+/// The run properties that stand at `at`
+fn rpr_at(x: &str, at: usize) -> &str {
+    if x[at..].starts_with("<w:rPr>") { &x[at..element_end(x, at, "w:rPr")] } else { "" }
+}
+
+/// The look for text typed into a paragraph that has none: that of its first run, else that of the
+/// mark of the paragraph
+fn look_of_empty(ppr: &str, inner: &str) -> String {
+    let run = pieces_of(inner).into_iter().find_map(|p| match p {
+        Piece::Run { rpr, .. } => Some(rpr),
+        _ => None,
+    });
+    run.unwrap_or_else(|| ppr.find("<w:rPr>").map(|i| rpr_at(ppr, i).to_string()).unwrap_or_default())
+}
+
+/// The paragraph `p` with the letters `from..to` of its text replaced by `ins` (no line feed in it).
+/// Only the elements that hold those letters change: what is typed goes into the run of the letter
+/// before it
+fn put(p: &str, from: usize, to: usize, ins: &str) -> String {
+    if from >= to && ins.is_empty() {
+        return p.to_string();
+    }
+    let (open, ppr, inner) = para_parts(p);
+    let ls = leaves(inner);
+    if ls.is_empty() {
+        let run = format!("<w:r>{}{}</w:r>", look_of_empty(ppr, inner), text_xml(ins));
+        return format!("{open}{ppr}{inner}{run}</w:p>");
+    }
+    let mut starts = Vec::new();
+    let mut n = 0;
+    for l in &ls {
+        starts.push(n);
+        n += count(&l.text);
+    }
+    let home = starts.iter().rposition(|s| *s < from).unwrap_or(0);
+    let left = n - (to.min(n) - from.min(n)) + count(ins);
+    let mut out = inner.to_string();
+    for (i, l) in ls.iter().enumerate().rev() {
+        let keep = |g: usize| g < from || g >= to;
+        let cs: Vec<char> = l.text.chars().collect();
+        let at = from.saturating_sub(starts[i]).min(cs.len());
+        if cs.iter().enumerate().all(|(k, _)| keep(starts[i] + k)) && (i != home || ins.is_empty()) {
+            continue;
+        }
+        let part = |r: Range<usize>| r.filter(|k| keep(starts[i] + k)).map(|k| cs[k]).collect::<String>();
+        let ins = if i == home { ins } else { "" };
+        let new = if l.words {
+            text_xml(&format!("{}{ins}{}", part(0..at), part(at..cs.len())))
+        } else {
+            let raw = if part(0..cs.len()).is_empty() { "" } else { &inner[l.span.clone()] };
+            if at == 0 { format!("{}{raw}", text_xml(ins)) } else { format!("{raw}{}", text_xml(ins)) }
+        };
+        let mut span = l.span.clone();
+        // A run that holds nothing more goes, but for the one that keeps the look of an empty
+        // paragraph
+        if new.is_empty() && out[span.end..].starts_with("</w:r>") && (left > 0 || i != home) {
+            let run = out[..span.start].rfind("<w:r>").max(out[..span.start].rfind("<w:r "));
+            if let Some(s) = run {
+                let gt = out[s..].find('>').map_or(s, |g| g + s + 1);
+                if gt + rpr_at(&out, gt).len() == span.start {
+                    span = s..span.end + 6;
+                }
+            }
+        }
+        out.replace_range(span, &new);
+    }
+    format!("{open}{ppr}{out}</w:p>")
+}
+
+/// `x` (the inside of a paragraph) cut after the letter `at` of its text (`at` > 0)
+fn cut(x: &str, at: usize) -> (String, String) {
+    let mut n = 0;
+    for l in leaves(x) {
+        let k = count(&l.text);
+        if at <= n + k {
+            if at == n + k || !l.words {
+                return (x[..l.span.end].to_string(), x[l.span.end..].to_string());
+            }
+            let b = l.text.char_indices().nth(at - n).map_or(l.text.len(), |(i, _)| i);
+            return (format!("{}{}", &x[..l.span.start], text_xml(&l.text[..b])), format!("{}{}", text_xml(&l.text[b..]), &x[l.span.end..]));
+        }
+        n += k;
+    }
+    (x.to_string(), String::new())
+}
+
+/// The elements that are open at the end of `x`: the name and the place of each
+fn open_at_end(x: &str) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    let mut at = 0;
+    while let Some(k) = x[at..].find('<').map(|k| k + at) {
+        let gt = x[k..].find('>').map_or(x.len(), |g| g + k + 1);
+        let tag = &x[k..gt];
+        at = gt;
+        if tag.starts_with("</") {
+            out.pop();
+        } else if !tag.ends_with("/>") {
+            out.push((tag[1..].split(|c: char| c.is_whitespace() || c == '>').next().unwrap_or("").to_string(), k));
+        }
+    }
+    out
+}
+
+/// The paragraph `p` cut in two after the letter `at` of its text: both halves have its properties,
+/// and the runs keep their look and what stands in them. `None` when the place lies in an element
+/// that cannot be in two paragraphs (a content control)
+fn split(p: &str, at: usize) -> Option<(String, String)> {
+    let (open, ppr, inner) = para_parts(p);
+    if at == 0 {
+        let look = look_of_empty(ppr, inner);
+        let run = if look.is_empty() { String::new() } else { format!("<w:r>{look}</w:r>") };
+        return Some((format!("{open}{ppr}{run}</w:p>"), format!("<w:p>{ppr}{inner}</w:p>")));
+    }
+    let (mut a, b) = cut(inner, at);
+    let mut again = String::new();
+    let stack = open_at_end(&a);
+    for (name, i) in &stack {
+        if !matches!(name.as_str(), "w:r" | "w:hyperlink" | "w:smartTag" | "w:ins" | "w:bdo" | "w:dir") {
+            return None;
+        }
+        let gt = a[*i..].find('>')? + i + 1;
+        again.push_str(&a[*i..gt]);
+        if name == "w:r" {
+            again.push_str(rpr_at(&a, gt));
+        }
+    }
+    for (name, _) in stack.iter().rev() {
+        a.push_str(&format!("</{name}>"));
+    }
+    // (a run with nothing left in it stays only as the look of an empty paragraph)
+    let rest = match b.strip_prefix("</w:r>") {
+        Some(rest) if stack.len() == 1 && !para_line(rest).is_empty() => rest.to_string(),
+        _ => format!("{again}{b}"),
+    };
+    Some((format!("{open}{ppr}{a}</w:p>"), format!("<w:p>{ppr}{rest}</w:p>")))
+}
+
+/// A paragraph with the properties of `like`, the look of its last letter and the text `text`
 fn new_para(like: &str, text: &str) -> String {
-    let para = parse_para(like);
-    let rpr = match &para.runs {
-        Some(r) => r.last().map(|r| r.rpr.clone()).unwrap_or_default(),
-        None => String::new(),
-    };
-    let rpr = if rpr.is_empty() {
-        para.ppr.find("<w:rPr>").and_then(|i| para.ppr[i..].find("</w:rPr>").map(|e| para.ppr[i..i + e + 8].to_string())).unwrap_or_default()
-    } else {
-        rpr
-    };
-    let ppr = para.ppr.replace('\u{0}', "");
-    let run = Run { open: "<w:r>".into(), rpr, text: text.to_string() };
-    format!("<w:p>{ppr}{}</w:p>", run_xml(&run))
+    let (_, ppr, inner) = para_parts(like);
+    let look = pieces_of(inner).into_iter().rev().find_map(|p| match p {
+        Piece::Run { rpr, text, .. } if !text.is_empty() => Some(rpr),
+        _ => None,
+    });
+    let look = look.unwrap_or_else(|| look_of_empty(ppr, inner));
+    format!("<w:p>{ppr}<w:r>{look}{}</w:r></w:p>", text_xml(text))
+}
+
+/// What changed between two texts, in letters: the range of the old one and what stands there now.
+/// `at` is where the change begins, when it is known (the same letters can stand beside it)
+fn change(old: &str, new: &str, at: Option<usize>) -> (usize, usize, String) {
+    let (o, n): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
+    let pre = o.iter().zip(&n).take_while(|(a, b)| a == b).count().min(at.unwrap_or(usize::MAX));
+    let suf = o[pre..].iter().rev().zip(n[pre..].iter().rev()).take_while(|(a, b)| a == b).count();
+    (pre, o.len() - suf, n[pre..n.len() - suf].iter().collect())
 }
 
 /// The inside of the first `w:txbxContent` of an anchor (nested ones counted), as the file
@@ -333,58 +408,69 @@ pub fn text_box_lines(a: &str) -> Option<Vec<String>> {
     Some(paragraph_spans(c).into_iter().map(|s| para_line(&c[s])).collect())
 }
 
-/// The content of the text box with its lines made `lines`
-fn edited_content(c: &str, lines: &[String]) -> String {
+/// The content of a text box with the letters `from..to` of its text replaced by `ins`. The
+/// paragraphs on both sides are joined, and cut at each line feed of `ins`, with what stands in
+/// them; paragraphs of two cells are not joined, each keeps what is left of its text
+fn edited_content(c: &str, from: usize, to: usize, ins: &str) -> String {
     let spans = paragraph_spans(c);
-    let old: Vec<String> = spans.iter().map(|s| para_line(&c[s.clone()])).collect();
-    let (n, m) = (old.len(), lines.len());
-    let pre = old.iter().zip(lines).take_while(|(a, b)| a == b).count();
-    let suf = old[pre..].iter().rev().zip(lines[pre..].iter().rev()).take_while(|(a, b)| a == b).count();
-    let (k, j) = (n - pre - suf, m - pre - suf);
-    let t = k.min(j);
-    // (span, replacement), from the last to the first
-    let mut edits: Vec<(Range<usize>, String)> = Vec::new();
-    for i in 0..t {
-        let s = spans[pre + i].clone();
-        edits.push((s.clone(), rewrite_para(&c[s], &lines[pre + i])));
+    if spans.is_empty() {
+        return format!("{c}{}", ins.split('\n').map(|l| new_para("<w:p></w:p>", l)).collect::<String>());
     }
-    if j > t {
-        let extra: Vec<&String> = lines[pre + t..pre + j].iter().collect();
-        // after the last paragraph that was rewritten, else before the first one that follows,
-        // else after the last paragraph
-        let (at, like) = if t > 0 {
-            let s = &spans[pre + t - 1];
-            (s.end, &c[s.clone()])
-        } else if pre < n {
-            let s = &spans[pre];
-            (s.start, &c[s.clone()])
-        } else if let Some(s) = spans.last() {
-            (s.end, &c[s.clone()])
-        } else {
-            (c.len(), "<w:p></w:p>")
-        };
-        let like = like.to_string();
-        let add: String = extra.iter().map(|l| new_para(&like, l)).collect();
-        edits.push((at..at, add));
+    let mut starts = Vec::new();
+    let mut n = 0;
+    for s in &spans {
+        starts.push(n);
+        n += count(&para_line(&c[s.clone()])) + 1;
     }
-    for i in t..k {
-        let s = spans[pre + i].clone();
-        let before = c[..s.start].trim_end();
-        let after = &c[s.end..];
-        let sole = (before.ends_with("<w:tc>") || before.ends_with("</w:tcPr>")) && after.starts_with("</w:tc>");
-        // a cell keeps one paragraph; a text box keeps one at least
-        let last_of_box = n - k + i == 0 && m == 0;
-        if sole || last_of_box {
-            edits.push((s.clone(), rewrite_para(&c[s], "")));
-        } else {
-            edits.push((s, String::new()));
-        }
-    }
-    edits.sort_by(|a, b| b.0.start.cmp(&a.0.start).then(b.0.end.cmp(&a.0.end)));
+    let of = |at: usize| starts.iter().rposition(|s| *s <= at).unwrap_or(0);
+    let (a, b) = (of(from), of(to));
+    let end = |k: usize| starts.get(k + 1).map_or(n, |s| *s) - 1 - starts[k];
+    let para = |k: usize| &c[spans[k].clone()];
+    let (i, k) = (from - starts[a], to - starts[b]);
+    let lines: Vec<&str> = ins.split('\n').collect();
     let mut out = c.to_string();
-    for (r, s) in edits {
-        out.replace_range(r, &s);
+    let joins = (a..b).all(|k| c[spans[k].end..spans[k + 1].start].trim().is_empty());
+    if joins {
+        let whole = if a == b {
+            if lines.len() == 1 {
+                put(para(a), i, k, ins)
+            } else {
+                put(para(a), i, k, "")
+            }
+        } else {
+            let (first, last) = (put(para(a), i, end(a), ""), put(para(b), 0, k, ""));
+            let (open, ppr, x) = para_parts(&first);
+            let one = format!("{open}{ppr}{x}{}</w:p>", para_parts(&last).2);
+            if lines.len() == 1 { put(&one, i, i, ins) } else { one }
+        };
+        let new = if lines.len() == 1 {
+            whole
+        } else {
+            let (x, y) = split(&whole, i).unwrap_or_else(|| {
+                let t = para_line(&whole);
+                let b = t.char_indices().nth(i).map_or(t.len(), |(b, _)| b);
+                (put(&whole, i, count(&t), ""), new_para(&whole, &t[b..]))
+            });
+            let mid: String = lines[1..lines.len() - 1].iter().map(|l| new_para(&whole, l)).collect();
+            format!("{}{mid}{}", put(&x, i, i, lines[0]), put(&y, 0, 0, lines[lines.len() - 1]))
+        };
+        out.replace_range(spans[a].start..spans[b].end, &new);
+        return out;
     }
+    // From the last to the first: the head of the last one goes, those between go or are emptied (a
+    // cell keeps one paragraph, `CT_Tc`), and what is typed stands in the first
+    out.replace_range(spans[b].clone(), &put(para(b), 0, k, ""));
+    for m in (a + 1..b).rev() {
+        let s = spans[m].clone();
+        let before = out[..s.start].trim_end();
+        let sole = (before.ends_with("<w:tc>") || before.ends_with("</w:tcPr>") || before.ends_with("</w:tbl>") || before.ends_with("<w:sdtContent>"))
+            && !out[s.end..].starts_with("<w:p");
+        let new = if sole { put(para(m), 0, end(m), "") } else { String::new() };
+        out.replace_range(s, &new);
+    }
+    let first = put(para(a), i, end(a), lines[0]);
+    let more: String = lines[1..].iter().map(|l| new_para(&first, l)).collect();
+    out.replace_range(spans[a].clone(), &format!("{first}{more}"));
     out
 }
 
@@ -411,8 +497,13 @@ fn edited_copy(old: &str, new: &str, copy: &str) -> Option<String> {
         // a change of the text keeps the markup of the copy's paragraph; a change of the look gives
         // the copy the paragraph of the drawing
         let now = para_line(&new[b.clone()]);
-        let put = if now != line { rewrite_para(&copy[sc[j].clone()], &now) } else { new[b.clone()].to_string() };
-        edits.push((sc[j].clone(), put));
+        let text = if now != line {
+            let (from, to, ins) = change(&line, &now, None);
+            put(&copy[sc[j].clone()], from, to, &ins)
+        } else {
+            new[b.clone()].to_string()
+        };
+        edits.push((sc[j].clone(), text));
     }
     edits.sort_by_key(|x| std::cmp::Reverse(x.0.start));
     let mut out = copy.to_string();
@@ -422,16 +513,31 @@ fn edited_copy(old: &str, new: &str, copy: &str) -> Option<String> {
     Some(out)
 }
 
-/// The anchor with the lines of its text box made `lines`, in the drawing and in the copy for
-/// older readers. `None` when the anchor has no text box
-pub fn edited_text_box(a: &str, lines: &[String]) -> Option<String> {
+/// The text of a content, one line for each paragraph
+fn flat(c: &str) -> String {
+    paragraph_spans(c).into_iter().map(|s| para_line(&c[s])).collect::<Vec<_>>().join("\n")
+}
+
+/// The anchor with the text of its text box made `text` (one line for each paragraph), in the
+/// drawing and in the copy for older readers. `at` is the letter where the change begins, when it
+/// is known. `None` when the anchor has no text box
+pub fn edited_text_box(a: &str, text: &str, at: Option<usize>) -> Option<String> {
     let r = content_range(a, 0)?;
-    let new = edited_content(&a[r.clone()], lines);
+    let was = flat(&a[r.clone()]);
+    let (from, to, ins) = change(&was, text, at);
+    if from == to && ins.is_empty() {
+        return Some(a.to_string());
+    }
+    let new = edited_content(&a[r.clone()], from, to, &ins);
     let mut out = a.to_string();
     // the copy first (it stands behind), so the first range stays where it is
-    if let Some(f) = out[r.end..].find("<mc:Fallback>").map(|k| k + r.end) {
+    if let Some(f) = out[r.end..].find("<mc:Fallback").map(|k| k + r.end) {
         if let Some(fr) = content_range(&out, f) {
-            let copy = edited_copy(&a[r.clone()], &new, &out[fr.clone()]).unwrap_or_else(|| new.clone());
+            let copy = if flat(&out[fr.clone()]) == was {
+                edited_content(&out[fr.clone()], from, to, &ins)
+            } else {
+                edited_copy(&a[r.clone()], &new, &out[fr.clone()]).unwrap_or_else(|| new.clone())
+            };
             out.replace_range(fr, &copy);
         }
     }
@@ -623,7 +729,7 @@ fn paragraph_properties_listed(ppr: &str, list: BoxList) -> String {
 /// A paragraph's pieces: text between runs is kept as it is
 enum Piece {
     Raw(String),
-    Run { open: String, rpr: String, rest: String, text: String, plain: bool },
+    Run { open: String, rpr: String, rest: String, text: String },
 }
 
 /// The paragraph `p` (without its pPr) cut into runs and what lies between them
@@ -684,25 +790,7 @@ fn pieces_of(inner: &str) -> Vec<Piece> {
         } else {
             (String::new(), body)
         };
-        let mut plain = true;
-        let mut b = after;
-        while !b.is_empty() {
-            if b.starts_with("<w:t>") || b.starts_with("<w:t ") {
-                match b.find("</w:t>") {
-                    Some(l) => b = &b[l + 6..],
-                    None => {
-                        plain = false;
-                        break;
-                    }
-                }
-            } else if b.starts_with("<w:tab/>") {
-                b = &b[8..];
-            } else {
-                plain = false;
-                break;
-            }
-        }
-        out.push(Piece::Run { open, rpr, rest: after.to_string(), text: text_of_pieces(after), plain });
+        out.push(Piece::Run { open, rpr, rest: after.to_string(), text: para_line(after) });
         at = end;
         raw_from = end;
     }
@@ -712,61 +800,46 @@ fn pieces_of(inner: &str) -> Vec<Piece> {
     out
 }
 
-/// The paragraph `p` with the letters `from..to` of its text (characters) changed, and its
-/// alignment when `align` is given and the paragraph is touched
-fn format_para(p: &str, from: usize, to: usize, changes: &[RunChange], align: Option<&str>, list: Option<BoxList>, touched: bool) -> String {
-    let gt = p.find('>').unwrap_or(0);
-    if p.as_bytes().get(gt.wrapping_sub(1)) == Some(&b'/') {
-        return p.to_string();
+/// `inner` with the run that holds the letters on both sides of `at` cut in two there
+fn run_cut(inner: &str, at: usize) -> String {
+    if at == 0 || at >= count(&para_line(inner)) {
+        return inner.to_string();
     }
-    let open = &p[..gt + 1];
-    let mut inner = &p[gt + 1..p.len() - "</w:p>".len()];
-    let mut ppr = String::new();
-    if inner.starts_with("<w:pPr>") {
-        if let Some(e) = inner.find("</w:pPr>") {
-            ppr = inner[..e + 8].to_string();
-            inner = &inner[e + 8..];
+    let (a, b) = cut(inner, at);
+    match open_at_end(&a).last() {
+        Some((name, i)) if name == "w:r" && !b.starts_with("</w:r>") => {
+            let gt = a[*i..].find('>').map_or(*i, |g| g + i + 1);
+            format!("{a}</w:r>{}{}{b}", &a[*i..gt], rpr_at(&a, gt))
         }
-    } else if inner.starts_with("<w:pPr/>") {
-        inner = &inner[8..];
+        _ => inner.to_string(),
     }
-    if let (Some(a), true) = (align, touched) {
+}
+
+/// The paragraph `p` with the letters `from..to` of its text (characters) changed, and its
+/// alignment and list when they are given
+fn format_para(p: &str, from: usize, to: usize, changes: &[RunChange], align: Option<&str>, list: Option<BoxList>) -> String {
+    let (open, ppr, inner) = para_parts(p);
+    let mut ppr = ppr.to_string();
+    if let Some(a) = align {
         ppr = paragraph_properties_aligned(&ppr, a);
     }
-    if let (Some(l), true) = (list, touched) {
+    if let Some(l) = list {
         ppr = paragraph_properties_listed(&ppr, l);
+    }
+    if from >= to || changes.is_empty() {
+        return format!("{open}{ppr}{inner}</w:p>");
     }
     let mut out = String::new();
     let mut at = 0usize;
-    for piece in pieces_of(inner) {
+    for piece in pieces_of(&run_cut(&run_cut(inner, to), from)) {
         match piece {
             Piece::Raw(s) => out.push_str(&s),
-            Piece::Run { open, rpr, rest, text, plain } => {
-                let n = text.chars().count();
-                let (a, b) = (at, at + n);
-                at = b;
-                let (s, e) = (from.max(a), to.min(b));
-                let apply = |rpr: &str| changes.iter().fold(rpr.to_string(), |x, c| run_properties_changed(&x, c));
-                let whole = |rpr: &str, rest: &str| format!("{open}{rpr}{rest}</w:r>");
-                if s >= e || changes.is_empty() {
-                    out.push_str(&whole(&rpr, &rest));
-                } else if s == a && e == b {
-                    out.push_str(&whole(&apply(&rpr), &rest));
-                } else if !plain {
-                    out.push_str(&whole(&rpr, &rest));
-                } else {
-                    let cs: Vec<char> = text.chars().collect();
-                    let piece = |t: &[char], rpr: &str| {
-                        if t.is_empty() {
-                            String::new()
-                        } else {
-                            run_xml(&Run { open: open.clone(), rpr: rpr.to_string(), text: t.iter().collect() })
-                        }
-                    };
-                    out.push_str(&piece(&cs[..s - a], &rpr));
-                    out.push_str(&piece(&cs[s - a..e - a], &apply(&rpr)));
-                    out.push_str(&piece(&cs[e - a..], &rpr));
-                }
+            Piece::Run { open, rpr, rest, text } => {
+                let n = count(&text);
+                let inside = n > 0 && at >= from && at + n <= to;
+                at += n;
+                let rpr = if inside { changes.iter().fold(rpr, |x, c| run_properties_changed(&x, c)) } else { rpr };
+                out.push_str(&format!("{open}{rpr}{rest}</w:r>"));
             }
         }
     }
@@ -795,7 +868,6 @@ fn formatted_content(c: &str, f: &BoxFormat) -> String {
             &f.runs,
             f.align,
             f.list,
-            true,
         );
         if new != c[s.clone()] {
             edits.push((s, new));
@@ -814,9 +886,13 @@ pub fn formatted_text_box(a: &str, f: &BoxFormat) -> Option<String> {
     let r = content_range(a, 0)?;
     let new = formatted_content(&a[r.clone()], f);
     let mut out = a.to_string();
-    if let Some(fb) = out[r.end..].find("<mc:Fallback>").map(|k| k + r.end) {
+    if let Some(fb) = out[r.end..].find("<mc:Fallback").map(|k| k + r.end) {
         if let Some(fr) = content_range(&out, fb) {
-            let copy = edited_copy(&a[r.clone()], &new, &out[fr.clone()]).unwrap_or_else(|| new.clone());
+            let copy = if flat(&out[fr.clone()]) == flat(&a[r.clone()]) {
+                formatted_content(&out[fr.clone()], f)
+            } else {
+                edited_copy(&a[r.clone()], &new, &out[fr.clone()]).unwrap_or_else(|| new.clone())
+            };
             out.replace_range(fr, &copy);
         }
     }

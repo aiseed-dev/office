@@ -747,7 +747,7 @@ pub struct Writer {
     /// 1文字ごとに文書を控えると重いし、戻し方も細かすぎて使いにくい
     typing_run: bool,
     /// Where the caret and the target were after the last typing of the run
-    typing_at: Option<(usize, Target)>,
+    typing_at: Option<(usize, Target, Option<(bool, paper::BoxKind, usize)>)>,
     /// The look the next typed text gets ([`fmtscope`])
     pending_fmt: Option<fmtscope::PendingFmt>,
     /// いま走っている命令が、もう控えを取ったか。
@@ -1504,7 +1504,7 @@ impl HasEditor for Writer {
     }
     fn on_edited(&mut self) {
         if self.typing_run {
-            self.typing_at = Some((self.ed.cursor(), self.target));
+            self.typing_at = Some(self.typing_place());
         }
         if self.macro_dlg.is_some() {
             return; // keys in the macros dialog never change the document
@@ -1811,6 +1811,14 @@ impl Snapshot {
 }
 
 impl Writer {
+    /// Where the caret that types stands: in the body or a cell, or in the text of a shape or a box
+    fn typing_place(&self) -> (usize, Target, Option<(bool, paper::BoxKind, usize)>) {
+        match self.shape_text {
+            Some(i) => (self.shape_ed.cursor(), self.target, Some((self.box_text, self.box_kind, i))),
+            None => (self.ed.cursor(), self.target, None),
+        }
+    }
+
     /// Whether the keys go to the search box
     pub(crate) fn find_typing(&self) -> bool {
         self.find_open && self.find_focus
@@ -1863,8 +1871,8 @@ impl Writer {
             return;
         }
         // A run of typing is one step only while the caret stays where the last typing left it
-        // (moving it ends the run)
-        if typing && self.typing_run && self.typing_at == Some((self.ed.cursor(), self.target)) {
+        // (moving it ends the run, and so does a selection, which the key takes away)
+        if typing && self.typing_run && self.typing_at == Some(self.typing_place()) && !self.editor_ref().has_selection() {
             return;
         }
         if self.acted {

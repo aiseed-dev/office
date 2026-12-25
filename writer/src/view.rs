@@ -2236,7 +2236,11 @@ impl gpui::Element for InputSink {
                         // opens it for editing
                         let band = w.hf_band_at(w.page_box().mm_y(f32::from(rel.y)));
                         if let Some(footer) = band.filter(|f| w.hf_edit != Some(*f) && w.code.is_none() && !w.view_only) {
+                            let pb = w.page_box();
+                            let (x, y) = (pb.mm_x(f32::from(rel.x)), pb.mm_y(f32::from(rel.y)));
                             w.open_hf(footer);
+                            // The caret goes to the letter pressed, in a cell of a table too
+                            w.hf_press(x, y);
                             cx.notify();
                             return;
                         }

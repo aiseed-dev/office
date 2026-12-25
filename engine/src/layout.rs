@@ -4231,6 +4231,30 @@ fn hf_blocks_sheet(
     (sheet, if zure.is_finite() { zure } else { 0.0 })
 }
 
+/// A header or footer with the height of its tables, as they are laid out, in `row_mm`: for
+/// [`hf_push_mm`], which adds the heights the rows state (`w:trHeight`, 17.4.80). A row that states
+/// none is as tall as its text. `None` when every row states its height
+pub fn hf_with_table_heights(hf: &HeadFoot, m: &Metrics, pg: &PageSetup, footer: bool, base_pt: f32, moto: &Document) -> Option<HeadFoot> {
+    let open = |t: &Table| (0..t.rows.len()).any(|r| t.row_mm.get(r).is_none_or(|h| *h <= 0.0));
+    if !hf.blocks.iter().any(|b| matches!(b, Block::Table(t) if open(t))) {
+        return None;
+    }
+    let (sheet, _) = hf_blocks_sheet(hf, m, pg, 1, 1, footer, base_pt, Some(moto));
+    let mut out = hf.clone();
+    let mut n = 0;
+    for b in &mut out.blocks {
+        let Block::Table(t) = b else { continue };
+        let boxes = || sheet.cell_boxes.iter().filter(|c| c.table == n);
+        let top = boxes().map(|c| c.top_mm).fold(f32::INFINITY, f32::min);
+        let bottom = boxes().map(|c| c.top_mm + c.h_mm).fold(f32::NEG_INFINITY, f32::max);
+        if open(t) && bottom > top {
+            t.row_mm = vec![bottom - top];
+        }
+        n += 1;
+    }
+    Some(out)
+}
+
 /// **ヘッダー(フッター)が本文を押し下げる(押し上げる)高さ**(mm)。
 ///
 /// Word は本文の頭を「上の余白」と「ヘッダーの距離 + ヘッダーの高さ」の

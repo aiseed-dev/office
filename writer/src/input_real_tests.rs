@@ -2380,6 +2380,334 @@ fn headers_in_long_documents(cx: &mut gpui::TestAppContext) {
     assert!(report.is_empty(), "{} edits\n{report}", out.edits);
 }
 
+const BOX_OPS: [&str; 17] = ["type", "ime", "enter", "enter twice", "backspace", "delete", "replace", "replace all", "bold", "centre", "line break", "word back", "cut paste", "paste lines", "keys about", "bullets", "new shape"];
+
+/// The XML of a drawing without the content of its text boxes
+fn hull(x: &str) -> String {
+    let mut s = x.to_string();
+    for c in typeset::text_box_contents(x) {
+        s = s.replacen(c, "", 1);
+    }
+    s
+}
+
+/// What a text box holds beside its letters: elements that no edit of the text takes away
+fn box_things(x: &str) -> BTreeMap<&'static str, usize> {
+    let c = typeset::text_box_content(x).unwrap_or("");
+    ["<w:drawing", "<w:pict", "<w:br", "<w:hyperlink", "<w:bookmarkStart", "<w:sdt>", "<w:ruby>", "<w:fldChar", "<w:instrText", "<w:tbl>", "<w:sym ", "<w:footnoteReference"]
+        .into_iter()
+        .map(|t| (t, c.matches(t).count()))
+        .collect()
+}
+
+/// The paragraphs of a text box as the reader has them, those of tables too
+fn box_paras(d: &typeset::Document, x: &str) -> Vec<Paragraph> {
+    let Some(bs) = typeset::text_box_content(x).and_then(|c| d.text_boxes.get(c)) else { return vec![] };
+    bs.iter()
+        .flat_map(|b| match b {
+            Block::Para(p) => vec![p.clone()],
+            Block::Table(t) => t.rows.iter().flatten().flat_map(|c| c.paragraphs.clone()).collect(),
+        })
+        .collect()
+}
+
+/// One edit of the text in a text box of the file, or in a shape drawn here
+fn box_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: &'static str, save: bool) {
+    let before = doc(w, cx);
+    let is_new = op == "new shape";
+    let mut op = op;
+    let n = dice.next() as usize;
+    // The place: a shape put on a page, or a box of the file
+    let (kind, i) = if is_new {
+        op = BOX_OPS[dice.below(BOX_OPS.len() - 1)];
+        let k = w.update(cx, |this, cx| {
+            let page = n % this.page_offsets.len().max(1);
+            this.shape_put(["rect", "ellipse", "roundRect", "wedgeRectCallout"][n % 4], "shape", Some((page, 30.0, 40.0, 60.0, 30.0)), false);
+            this.acted = false;
+            cx.notify();
+            this.doc.shapes.len() - 1
+        });
+        press(w, cx, ["'first line' enter 'second'", "'図形の文字'", "'a' enter enter 'b'"][n / 7 % 3]);
+        // (what is typed next is a step of its own)
+        w.update(cx, |this, cx| {
+            this.shape_text_end();
+            this.shape_text_begin(k);
+            cx.notify();
+        });
+        (paper::BoxKind::Anchor, k)
+    } else {
+        let all: Vec<(paper::BoxKind, usize)> = (0..before.drawing_anchors().len())
+            .map(|i| (paper::BoxKind::Anchor, i))
+            .chain((0..before.inline_drawings().len()).map(|i| (paper::BoxKind::Inline, i)))
+            .filter(|(k, i)| w.read_with(cx, |this, _| this.box_xml(*k, *i)).is_some_and(|x| typeset::text_box_lines(&x).is_some() && !x.contains("<wpg:wgp")))
+            .collect();
+        if all.is_empty() {
+            return;
+        }
+        let (k, i) = all[n % all.len()];
+        w.update(cx, |this, cx| {
+            this.shape_text_end();
+            this.shape_sel = None;
+            this.draw_sel = Some((k, i));
+            this.acted = false;
+            cx.notify();
+        });
+        if !w.update(cx, |this, _| this.box_text_begin(k, i)) {
+            return;
+        }
+        (k, i)
+    };
+    let made = doc(w, cx);
+    let xml = |d: &typeset::Document| match kind {
+        _ if is_new => String::new(),
+        paper::BoxKind::Inline => d.inline_shape_xml(i).unwrap_or_default(),
+        _ => d.drawing_anchors().get(i).cloned().unwrap_or_default(),
+    };
+    let words = |d: &typeset::Document| if is_new {
+        d.shapes.get(i).and_then(|s| s.look.text.clone()).unwrap_or_default()
+    } else {
+        typeset::text_box_lines(&xml(d)).unwrap_or_default().join("\n")
+    };
+    let full = words(&made);
+    let c = match dice.below(4) { 0 => 0, 1 => full.chars().count(), _ => dice.below(full.chars().count() + 1) };
+    let m = dice.below(full.chars().count() + 1);
+    let ranged = matches!(op, "replace" | "bold" | "cut paste");
+    let (a, b) = if ranged { (c.min(m), c.max(m)) } else if op == "replace all" { (0, full.chars().count()) } else { (c, c) };
+    if a == b && ranged {
+        w.update(cx, |this, _| { this.shape_text_end(); this.set_doc(before.clone()) });
+        return;
+    }
+    let (a, b) = (char_at(&full, a), char_at(&full, b));
+    w.update(cx, |this, cx| {
+        this.shape_ed.move_to(a, false);
+        this.shape_ed.move_to(b, true);
+        this.acted = false;
+        cx.notify();
+    });
+    if op == "paste lines" {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("one\ntwo".into()));
+    }
+    let keys = match op {
+        "type" | "replace" | "replace all" => "'ok'",
+        "ime" => "«庭の花»",
+        "enter" => "enter 'ok'",
+        "enter twice" => "enter enter 'ok'",
+        "backspace" => "backspace",
+        "delete" => "delete",
+        "bold" => "ctrl-b",
+        "centre" => "ctrl-e",
+        "line break" => "shift-enter 'ok'",
+        "word back" => "ctrl-backspace",
+        "cut paste" => "ctrl-x ctrl-v",
+        "paste lines" => "ctrl-v",
+        _ => "ctrl-shift-l",
+    };
+    out.edits += 1;
+    let x0 = xml(&made);
+    let plain = |x: &str| box_things(x).iter().filter(|(_, n)| **n > 0).map(|(t, _)| t.trim_matches(['<', '>', ' '])).collect::<Vec<_>>().join(" ");
+    let spot = if is_new { "new shape".to_string() } else { format!("{} [{}]", if kind == paper::BoxKind::Inline { "inline" } else { "floating" }, plain(&x0)) };
+    let mut fault = |what: String| out.add(format!("{op}\t{spot}\t{what}"), format!("{name} box {i} {a}..{b}"));
+    let typing = |w: &W, cx: Cx| w.read_with(cx, |this, _| this.shape_text == Some(i) && this.box_text != is_new);
+    if op == "keys about" {
+        let go = ["up", "down", "left", "right", "home", "end", "ctrl-home", "ctrl-end", "ctrl-left", "ctrl-right", "pageup", "pagedown", "shift-up", "shift-down", "shift-end"];
+        for _ in 0..9 {
+            press(w, cx, go[dice.below(go.len())]);
+        }
+        if doc(w, cx) != made {
+            fault("moving the caret changed the document".into());
+        } else if !typing(w, cx) {
+            fault("the caret left the box".into());
+        } else {
+            let sel = w.read_with(cx, |this, _| this.shape_ed.selection());
+            let mut t = full.clone();
+            t.replace_range(sel, "ok");
+            press(w, cx, "'ok'");
+            if words(&doc(w, cx)) != t {
+                fault("typed at another place".into());
+            }
+        }
+        w.update(cx, |this, _| { this.shape_text_end(); this.set_doc(before.clone()) });
+        return;
+    }
+    press(w, cx, keys);
+    let after = doc(w, cx);
+    if !typing(w, cx) {
+        fault("the caret left the box".into());
+    }
+    let shown = w.read_with(cx, |this, _| this.shape_ed.text().to_string());
+    let got = words(&after);
+    if shown != got {
+        fault("the text on the screen is not the text of the document".into());
+    }
+    let cut = |x: &str| x.char_indices().next_back().map_or(0, |(i, _)| i);
+    let want = match op {
+        "type" | "replace" | "replace all" => Some(format!("{}ok{}", &full[..a], &full[b..])),
+        "ime" => Some(format!("{}庭の花{}", &full[..a], &full[b..])),
+        "enter" => Some(format!("{}\nok{}", &full[..a], &full[b..])),
+        "enter twice" => Some(format!("{}\n\nok{}", &full[..a], &full[b..])),
+        "paste lines" => Some(format!("{}one\ntwo{}", &full[..a], &full[b..])),
+        "bold" | "centre" | "cut paste" | "bullets" => Some(full.clone()),
+        "backspace" => Some(format!("{}{}", &full[..cut(&full[..a])], &full[a..])),
+        "delete" => Some(format!("{}{}", &full[..a], full[a..].char_indices().nth(1).map_or("", |(i, _)| &full[a + i..]))),
+        _ => None,
+    };
+    // (the paragraphs of two cells of a table in the box are not joined)
+    let cells = x0.contains("<w:tbl>") && (full[a..b].contains('\n') || op == "backspace" && full[..a].ends_with('\n') || op == "delete" && full[a..].starts_with('\n'));
+    if want.as_ref().is_some_and(|w| *w != got) && !(cells && got.replace('\n', "") == want.as_ref().unwrap().replace('\n', "")) {
+        fault("another text".into());
+        if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+            eprintln!("BOX {name} {op} {a}..{b}: WAS {full:?} WANT {want:?} NOW {got:?}");
+        }
+    }
+    let x1 = xml(&after);
+    if hull(&x1) != hull(&x0) {
+        fault("the drawing is not as it was".into());
+    }
+    // (what is deleted, cut or typed over can go; typing takes nothing)
+    if !matches!(op, "replace" | "replace all" | "backspace" | "delete" | "word back" | "cut paste") {
+        for (t, n) in box_things(&x0) {
+            if box_things(&x1)[t] < n {
+                fault(format!("{t} is gone from the box"));
+            }
+        }
+    }
+    let copies = typeset::text_box_contents(&x1);
+    let text_of = |c: &str| c.split("<w:t").skip(1).filter_map(|t| t.split_once('>')).map(|(_, t)| t.split("</w:t>").next().unwrap_or("").to_string()).collect::<String>();
+    if copies.len() == 2 && text_of(copies[0]) != text_of(copies[1]) && typeset::text_box_contents(&x0).windows(2).all(|c| text_of(c[0]) == text_of(c[1])) {
+        fault("the copy for older readers has another text".into());
+    }
+    // The letters keep their look, and the paragraphs that were not touched stay as they were
+    let (ps, qs) = (box_paras(&made, &x0), box_paras(&after, &x1));
+    let line = |at: usize| full[..at].matches('\n').count();
+    if !is_new && ps.len() == full.split('\n').count() && matches!(op, "type" | "ime" | "enter" | "enter twice" | "backspace" | "delete" | "paste lines" | "line break" | "centre" | "bold") {
+        let (n0, n1, k0, k1) = (ps.len(), qs.len(), line(a).saturating_sub((op == "backspace") as usize), line(b) + (op == "delete") as usize);
+        let tail = n0.saturating_sub(k1 + 1);
+        if n1 < tail || k0 > n1 || qs[..k0.min(n1)] != ps[..k0] || qs[n1 - tail..] != ps[n0 - tail..] {
+            fault("another paragraph of the box changed".into());
+        } else if matches!(op, "type" | "ime") {
+            let old = letters(&ps[k0]);
+            let at = full[..a].rsplit('\n').next().unwrap_or("").chars().count();
+            let new = letters(&qs[k0]);
+            let add = if op == "ime" { 3 } else { 2 };
+            if new.len() == old.len() + add {
+                let kept: Vec<_> = new[..at].iter().chain(&new[at + add..]).map(|(c, r)| (*c, seen_look(r))).collect();
+                if kept != old.iter().map(|(c, r)| (*c, seen_look(r))).collect::<Vec<_>>() {
+                    fault("the letters beside the typed ones look different".into());
+                }
+                let near = if at > 0 { old.get(at - 1) } else { old.first() };
+                if near.is_some_and(|(_, r)| {
+                    // (the reader names the face by the letters: the Japanese one or the Latin one)
+                    let bare = |r: &Run| seen_look(&Run { font: None, ..r.clone() });
+                    r.fmt.sym_font.is_none() && bare(r) != bare(&new[at].1)
+                }) {
+                    fault("the typed letters look different from their neighbour".into());
+                    if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                        eprintln!("BOX {name} {op} LOOK at {at} of {:?}\n  {}\n  {}", text(&ps[k0]), seen_look(&near.unwrap().1), seen_look(&new[at].1));
+                    }
+                }
+            }
+            if !old.is_empty() && frame(&ps[k0]) != frame(&qs[k0]) {
+                fault(format!("the paragraph changed: {}", differs(&ps[k0], &qs[k0])));
+            }
+        }
+    }
+    // Everything else of the document
+    let rest = |d: &typeset::Document| {
+        let mut xs = d.drawing_anchors();
+        let mut ys: Vec<_> = (0..d.inline_drawings().len()).map(|i| d.inline_shape_xml(i)).collect();
+        if !is_new && kind == paper::BoxKind::Inline { ys[i] = None } else if !is_new { xs[i].clear() }
+        let mut sh = d.shapes.clone();
+        if is_new { sh[i].look = Default::default() }
+        (xs, ys, sh, all_text(&d.blocks), d.blocks.len(), d.header.clone(), d.footer.clone(), d.footnotes.clone(), d.styles.len())
+    };
+    if rest(&after) != rest(&made) {
+        fault("something outside the box changed".into());
+    }
+    if save {
+        let file = std::env::var("OFFICEWORK_TYPING_DOCS").ok().and_then(|d| std::fs::read(std::path::Path::new(&d).join(name)).ok());
+        let mut buf = std::io::Cursor::new(Vec::new());
+        match ooxml::write_with(&paper::doc_with_shapes(&after), file.as_ref().map(std::io::Cursor::new), &mut buf) {
+            Err(e) => fault(format!("it cannot be saved: {e}")),
+            Ok(()) => {
+                if let Ok(d) = std::env::var("OFFICEWORK_TYPING_SAVED") {
+                    std::fs::write(std::path::Path::new(&d).join(name), buf.get_ref()).unwrap();
+                }
+                match ooxml::read(std::io::Cursor::new(buf.get_ref())) {
+                    Err(e) => fault(format!("the saved file cannot be opened: {e}")),
+                    Ok((back, _)) => {
+                        // (a shape made here comes back as a drawing of the file)
+                        let boxes = |d: &typeset::Document| {
+                            let mut v: Vec<String> = d.drawing_anchors().iter().filter_map(|x| typeset::text_box_lines(x)).chain((0..d.inline_drawings().len()).filter_map(|i| typeset::text_box_lines(&d.inline_shape_xml(i)?))).map(|l| l.join("\n")).collect();
+                            v.extend(d.shapes.iter().filter_map(|s| s.look.text.clone()).map(|t| t.replace(book::LINE_BREAK, "\n")));
+                            v.retain(|t| !t.is_empty());
+                            v.sort();
+                            v
+                        };
+                        if boxes(&back) != boxes(&after) {
+                            fault("saved: another text in the boxes".into());
+                            if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                                let (g, n) = (boxes(&back), boxes(&after));
+                                eprintln!("BOX {name}: SAVED {:?} FOR {:?}", g.iter().filter(|t| !n.contains(t)).collect::<Vec<_>>(), n.iter().filter(|t| !g.contains(t)).collect::<Vec<_>>());
+                            }
+                        }
+                        if !is_new && box_paras(&back, &xml(&back)) != qs {
+                            fault("saved: another look of the box".into());
+                        }
+                        if all_text(&back.blocks) != all_text(&after.blocks) {
+                            fault("saved: another text of the body".into());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut steps = 0;
+    while steps < 8 && doc(w, cx) != made {
+        cx.simulate_keystrokes("ctrl-z");
+        steps += 1;
+    }
+    if doc(w, cx) != made {
+        fault("Undo does not give the document back".into());
+        if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+            let d = doc(w, cx);
+            eprintln!("BOX {name} {op} UNDO: shapes {} blocks {} header {}\n  {:?}\n  {:?}", d.shapes == made.shapes, d.blocks == made.blocks, d.header == made.header, d.shapes.get(i).map(|s| &s.look), made.shapes.get(i).map(|s| &s.look));
+        }
+    } else {
+        for _ in 0..steps {
+            cx.simulate_keystrokes("ctrl-y");
+        }
+        if doc(w, cx) != after {
+            fault("Redo does not give the edit back".into());
+        }
+    }
+    w.update(cx, |this, _| { this.shape_text_end(); this.set_doc(before.clone()) });
+}
+
+/// The text boxes of long documents and shapes put on their pages
+#[gpui::test]
+fn boxes_in_long_documents(cx: &mut gpui::TestAppContext) {
+    let places: usize = std::env::var("OFFICEWORK_TYPING_PLACES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
+    let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
+    let ops: Vec<_> = BOX_OPS.into_iter().filter(|o| only.as_ref().is_none_or(|l| l.split(',').any(|x| x == *o))).collect();
+    let (w, vcx) = open(cx);
+    let mut out = Faults::default();
+    for (i, (name, d)) in docs().into_iter().enumerate() {
+        let start = std::time::Instant::now();
+        let mut dice = Dice(seed() ^ ((i as u64 + 1) << 20));
+        show(&w, vcx, &d);
+        for n in 0..places {
+            let op = ops[dice.below(ops.len())];
+            box_edit(&w, vcx, &mut dice, &mut out, &name, op, n % 3 == 0);
+        }
+        eprintln!("{name}: {:.1}s", start.elapsed().as_secs_f32());
+        if let Ok(f) = std::env::var("OFFICEWORK_TYPING_OUT") {
+            std::fs::write(f, format!("{}\tedits\n{}", out.edits, out.report())).unwrap();
+        }
+    }
+    let report = out.report();
+    assert!(report.is_empty(), "{} edits\n{report}", out.edits);
+}
+
 // ---- the documents ------------------------------------------------------------------------
 
 fn seed() -> u64 {

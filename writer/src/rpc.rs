@@ -628,6 +628,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 w_mm: o.num("w_mm").map(|v| v as f32),
                 h_mm: o.num("h_mm").map(|v| v as f32),
                 text: o.str("text"),
+                at: None,
                 wrap: None,
                 format: None,
             };

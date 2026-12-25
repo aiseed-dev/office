@@ -224,7 +224,7 @@ Linux と macOS の道(CUPS)は変えていません。
 |`python3 tools/ribbon_sweep.py` / `writer_sweep.py` |実機で全ボタンを押す(下の隔離を守る)
 |`.venv/bin/python tools/screen_regression.py` |writer と calc の決まった画面を撮り、前に認めた絵と比べて、変わった画面だけを出す(手引きは `.claude/skills/app-check/SKILL.md`)
 |`cargo test -p writer -p calc --lib sweep_tests` |全ボタンに加えて、一覧・ギャラリー・右クリックメニューの全項目、全ダイアログ、ファイルのページの操作を、画面なしで押す(writer 約 50 秒、calc 約 30 秒)。項目は画面が描くデータから読むので、足した項目は自動で対象になる。押されない物が出ると `nothing_in_the_*_is_left_out_of_the_sweeps` が落ちる。押さない物は、各ファイルの `*_SKIP` / `*_UNREACHED` の表に理由つきで書く
-|`tools/typing_test.sh build`、`short`、`long` |文書の編集画面に本物のキーを送り、結果を確かめる。`short` は決まった例で、見つけた不具合をここに足し、変更したときに回す。`long 3 24` は長い文書の場所と操作を毎回新しく選ぶ(約 1 分。`DOCS=<docx のフォルダー>` で文書を渡す。`SEED=<数>` で同じ回をやり直す)。本文の入力、表の操作、罫線、adoc の編集、文書の間の貼り付け、表のセルの貼り付け、ヘッダーとフッターの編集の 7 つがある
+|`tools/typing_test.sh build`、`short`、`long` |文書の編集画面に本物のキーを送り、結果を確かめる。`short` は決まった例で、見つけた不具合をここに足し、変更したときに回す。`long 3 24` は長い文書の場所と操作を毎回新しく選ぶ(約 1 分。`DOCS=<docx のフォルダー>` で文書を渡す。`SEED=<数>` で同じ回をやり直す)。本文の入力、表の操作、罫線、adoc の編集、文書の間の貼り付け、表のセルの貼り付け、ヘッダーとフッターの編集、図形とテキストボックスの編集の 8 つがある
 |`.venv/bin/python tools/list_marks_check.py <docx の一覧>` |docx の一覧の番号と印を、Word か LibreOffice が作った PDF(docx と同じ名前)と比べる(266 文書で約 1 分)。一覧の数え方(`engine/src/list_num.rs`)か読み方(`ooxml/src/read_lists.rs`)を変えたときに回す
 |`tools/docx_loss_check.py <docx のフォルダー>` |docx を保存したときに減った要素と属性を数える。読んだまま保存した場合と、すべての段落と表を書き直した場合の 2 つを調べる(160 文書で約 10 秒)。docx の読み書きを変えたときと、定期的に回す
 |`cargo test -p aiseed-office` |ホーム画面の「新規」「最近使ったファイル」「フォルダーの項目」を押す

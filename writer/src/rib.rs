@@ -958,8 +958,18 @@ impl Writer {
             return;
         }
         self.checkpoint(false);
-        self.hf_ed = Editor::new("");
-        self.on_edited();
+        // The whole part goes, its tables and drawings too, whichever cell the caret is in
+        // (Euro-Office: CDocument.RemoveHdrFtr)
+        let (key, which) = self.hf_slot;
+        let old = self.doc.hf_part_mut(key, which, footer);
+        let empty = typeset::HeadFoot { paragraphs: vec![typeset::Paragraph::default()], part: old.part.take(), ..Default::default() };
+        *old = empty.clone();
+        self.doc.share_hf(key, which, footer);
+        *self.hf_moto.hf_part_mut(key, which, footer) = empty;
+        self.hf_moto.share_hf(key, which, footer);
+        self.hf_load((key, which), None);
+        self.dirty = true;
+        self.lay();
         self.hf_close();
     }
 

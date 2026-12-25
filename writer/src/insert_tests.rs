@@ -910,6 +910,20 @@ fn typing_in_a_selected_shape_goes_into_the_shape(cx: &mut gpui::TestAppContext)
         assert_eq!(this.shape_sel, Some(0), "the shape is no longer selected");
         this.undo(&ui::Undo, window, cx);
         assert_eq!(this.doc.shapes[0].look.text, None, "one Undo takes all the typing back");
+        // Typing over the selected text, and typing in it again later, are steps of their own
+        this.shape_text_begin(0);
+        this.replace_text_in_range(None, "first", window, cx);
+        this.shape_ed.select_all();
+        this.replace_text_in_range(None, "second", window, cx);
+        this.cancel_now(cx);
+        this.shape_text_begin(0);
+        this.replace_text_in_range(None, "!", window, cx);
+        let text = this.doc.shapes[0].look.text.clone().unwrap();
+        assert!(text.contains("second") && text.contains('!'), "{text}");
+        for want in [Some("second"), Some("first"), None] {
+            this.undo(&ui::Undo, window, cx);
+            assert_eq!(this.doc.shapes[0].look.text.as_deref(), want);
+        }
     });
 }
 

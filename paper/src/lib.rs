@@ -3048,6 +3048,28 @@ mod hf_tests {
         assert!(p2.iter().any(|t| t.contains("足 2")), "2頁目の番号が違う: {p2:?}");
     }
 
+    /// A table of a header whose rows state no height is as tall as its text, and the body starts
+    /// below it (it started on top of the paragraph under the table)
+    #[test]
+    fn the_body_starts_below_a_table_of_the_header() {
+        let mut d = Document::plain("body");
+        let cell = || typeset::Cellbox { paragraphs: vec![Document::plain("x").paragraphs().next().unwrap().clone()], ..Default::default() };
+        let table = |row_mm: Vec<f32>| typeset::Table { col_mm: vec![60.0], rows: (0..6).map(|_| vec![cell()]).collect(), row_mm, ..Default::default() };
+        let mut top = |t: typeset::Table| {
+            d.header.blocks = vec![typeset::Block::Table(t), Document::plain("under").blocks.remove(0)];
+            d.header.paragraphs = Document::plain("under").paragraphs().cloned().collect();
+            let (dd, laid, _) = doc_laid(&d, None).unwrap();
+            let under = doc_hf_lines(&dd, &laid.font, &laid.sheet, laid.page).unwrap()(1).iter().find(|l| l.text().contains("under")).unwrap().y_mm;
+            let body = laid.sheet.lines.iter().find(|l| l.from_body).unwrap().y_mm;
+            (under, body)
+        };
+        let (under, body) = top(table(Vec::new()));
+        assert!(body > under + 3.0, "the body at {body} is on the line at {under}");
+        // stated heights are counted as before
+        let (_, tall) = top(table(vec![12.0; 6]));
+        assert!(tall > body + 10.0, "{tall} {body}");
+    }
+
     #[test]
     fn page_numbers_on_every_page_without_changing_the_count() {
         let (fam, _) = font::for_document(None).unwrap();
@@ -5025,6 +5047,8 @@ pub fn layout_doc_memo(
         if d.vertical {
             return if footer { pg.bottom_mm } else { pg.top_mm };
         }
+        let tall = typeset::hf_with_table_heights(hf, &m, pg, footer, base_pt, d);
+        let hf = tall.as_ref().unwrap_or(hf);
         if d.odf_source && !hf.blocks.is_empty() {
             typeset::hf_push_mm(&typeset::hf_composed(hf, base_pt, d), pg, d.font.as_deref(), d.font_latin.as_deref(), base_pt, footer, &sty)
         } else {
@@ -6342,7 +6366,8 @@ fn text_box_laid(
 /// draws ([`text_box_parts`]), as a [`grid::ShapeTextLayout`] with a piece for each letter, in mm
 /// from the top left corner of the box, and the text they spell: the paragraphs of the box, the
 /// paragraphs of the cells of its tables included, in the order of the file, one line feed
-/// between two. A line whose place in that text is not found is left out
+/// between two (a line break in a paragraph is `typeset::BOX_BREAK`). A line whose place in that
+/// text is not found is left out
 pub fn text_box_layout(
     d: &typeset::Document,
     font: &[u8],
@@ -6371,7 +6396,7 @@ pub fn text_box_layout(
                 first = false;
                 let at = text.len();
                 for r in &p.runs {
-                    text.push_str(&r.text);
+                    text.push_str(&r.text.replace('\n', "\u{b}"));
                 }
                 body_starts.push((body_at, at));
                 body_at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
@@ -6387,7 +6412,7 @@ pub fn text_box_layout(
                             first = false;
                             start.get_or_insert(text.len());
                             for r in &p.runs {
-                                text.push_str(&r.text);
+                                text.push_str(&r.text.replace('\n', "\u{b}"));
                             }
                         }
                         if let Some(st) = start {
@@ -7111,38 +7136,63 @@ fn inline_shape_parts(
     out
 }
 
-pub fn page_head_paras(
-    doc: &typeset::Document,
-    sheet: &typeset::Sheet,
-    page: typeset::PageSetup,
-) -> (std::collections::BTreeMap<usize, usize>, Vec<usize>) {
-    let (pages, _) = paginate(
-        sheet,
-        Paper::from_page(&page),
-    );
-    // 段落の頭が本文の何バイト目か
-    let mut starts: Vec<usize> = Vec::new();
-    let mut at = 0usize;
-    for p in doc.paragraphs() {
-        starts.push(at);
-        at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
-    }
-    let mut page_para: std::collections::BTreeMap<usize, usize> = Default::default();
-    for (l, pg) in sheet.lines.iter().zip(&pages) {
-        if !l.from_body {
-            continue;
+/// The paragraph a drawing of a page stands on in a docx: for each page a paragraph of the body
+/// that begins there, else the first paragraph of a cell there, else the paragraph that goes on
+/// there. A page with none of them (it is past the end) has the last one before it
+pub struct PageHomes(std::collections::BTreeMap<usize, (u8, PageHome)>);
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PageHome {
+    Block(usize),
+    Cell(usize, usize, usize),
+}
+
+impl PageHomes {
+    pub fn of(doc: &typeset::Document, sheet: &typeset::Sheet, page: typeset::PageSetup) -> PageHomes {
+        let (pages, _) = paginate(sheet, Paper::from_page(&page));
+        let mut starts: Vec<(usize, usize)> = Vec::new();
+        let mut at = 0usize;
+        for (bi, b) in doc.blocks.iter().enumerate() {
+            if let typeset::Block::Para(p) = b {
+                starts.push((at, bi));
+                at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
+            }
         }
-        let pi = starts.iter().rposition(|s| *s <= l.byte0).unwrap_or(0);
-        page_para.entry(pg - 1).or_insert(pi);
+        let tables: Vec<usize> = doc.blocks.iter().enumerate().filter(|(_, b)| matches!(b, typeset::Block::Table(_))).map(|(i, _)| i).collect();
+        let mut out: std::collections::BTreeMap<usize, (u8, PageHome)> = Default::default();
+        for (l, pg) in sheet.lines.iter().zip(&pages) {
+            let home = match l.cell {
+                Some((t, r, c)) => tables.get(t).map(|b| (1, PageHome::Cell(*b, r, c))),
+                None if l.from_body => starts.iter().rev().find(|(s, _)| *s <= l.byte0).map(|(s, b)| (if *s == l.byte0 { 0 } else { 2 }, PageHome::Block(*b))),
+                None => None,
+            };
+            let Some(home) = home else { continue };
+            let e = out.entry(pg - 1).or_insert(home);
+            if home.0 < e.0 {
+                *e = home;
+            }
+        }
+        PageHomes(out)
     }
-    let para_block_idx: Vec<usize> = doc
-        .blocks
-        .iter()
-        .enumerate()
-        .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
-        .map(|(i, _)| i)
-        .collect();
-    (page_para, para_block_idx)
+
+    /// Puts the drawing `xml` (the run around a `wp:anchor` placed on the page) on the paragraph of
+    /// its page. False when the document has no paragraph at all
+    pub fn put(&self, doc: &mut typeset::Document, page: usize, xml: String) -> bool {
+        let Some((_, (_, home))) = self.0.range(..=page).next_back().or_else(|| self.0.iter().next()) else { return false };
+        match *home {
+            PageHome::Block(b) => match doc.blocks.get_mut(b) {
+                Some(typeset::Block::Para(p)) => p.anchors.push(xml),
+                _ => return false,
+            },
+            PageHome::Cell(b, r, c) => {
+                let Some(typeset::Block::Table(t)) = doc.blocks.get_mut(b) else { return false };
+                let Some(p) = t.rows.get_mut(r).and_then(|x| x.get_mut(c)).and_then(|x| x.paragraphs.first_mut()) else { return false };
+                // The place counts from the page, not from the cell (`layoutInCell`, 20.4.2.3)
+                p.anchors.push(xml.replacen(r#"layoutInCell="1""#, r#"layoutInCell="0""#, 1));
+            }
+        }
+        true
+    }
 }
 
 /// **ページに貼り付く図形を、そのページの段落へ結び付ける。**
@@ -7157,7 +7207,7 @@ pub fn doc_with_shapes(doc: &typeset::Document) -> typeset::Document {
         return doc.clone();
     }
     let Ok((sheet, page, _)) = doc_to_sheet(doc, None) else { return doc.clone() };
-    let (page_para, para_block) = page_head_paras(doc, &sheet, page);
+    let homes = PageHomes::of(doc, &sheet, page);
     let mut out = doc.clone();
     let mut nokori: Vec<typeset::DocShape> = Vec::new();
     // Shapes that were grouped (on the same page) are written as one group
@@ -7173,27 +7223,11 @@ pub fn doc_with_shapes(doc: &typeset::Document) -> typeset::Document {
         if in_group(i) && groups.values().any(|v| v[0] != i && v.contains(&i)) {
             continue; // written with the first of its group
         }
-        let saki = page_para
-            .get(&sp.page)
-            .and_then(|pi| para_block.get(*pi))
-            .copied();
-        let Some(bi) = saki else {
-            // そのページが無い(図形が紙より後ろ)— 模型には残します
-            match groups.values().find(|v| v[0] == i) {
-                Some(v) => nokori.extend(v.iter().map(|k| doc.shapes[*k].clone())),
-                None => nokori.push(sp.clone()),
-            }
-            continue;
+        let xml = match groups.values().find(|v| v[0] == i) {
+            Some(v) => ooxml::shape_group_anchor_run(&v.iter().map(|k| &doc.shapes[*k]).collect::<Vec<_>>(), 9000 + i),
+            None => ooxml::shape_anchor_run(sp, 9000 + i),
         };
-        if let Some(typeset::Block::Para(p)) = out.blocks.get_mut(bi) {
-            match groups.values().find(|v| v[0] == i) {
-                Some(v) => {
-                    let all: Vec<&typeset::DocShape> = v.iter().map(|k| &doc.shapes[*k]).collect();
-                    p.anchors.push(ooxml::shape_group_anchor_run(&all, 9000 + i));
-                }
-                None => p.anchors.push(ooxml::shape_anchor_run(sp, 9000 + i)),
-            }
-        } else {
+        if !homes.put(&mut out, sp.page, xml) {
             match groups.values().find(|v| v[0] == i) {
                 Some(v) => nokori.extend(v.iter().map(|k| doc.shapes[*k].clone())),
                 None => nokori.push(sp.clone()),
@@ -7486,5 +7520,30 @@ mod group_save_tests {
         assert_eq!(a.len(), 2, "{a:?}");
         assert_eq!(a.iter().filter(|x| x.contains("<wpg:wgp>")).count(), 1);
         assert_eq!(a.iter().filter(|x| x.contains("name=\"joshape")).count(), 1);
+    }
+
+    /// A page inside a long table has no paragraph of the body: the shape drawn there goes to a
+    /// cell of that page, and comes back at its place with its empty lines
+    #[test]
+    fn a_shape_on_a_page_inside_a_table_is_saved() {
+        let mut d = typeset::Document::plain("before\nafter");
+        let cell = || typeset::Cellbox { paragraphs: vec![typeset::Document::plain("cell").paragraphs().next().unwrap().clone()], ..Default::default() };
+        let t = typeset::Table { col_mm: vec![60.0], rows: (0..140).map(|_| vec![cell()]).collect(), ..Default::default() };
+        d.blocks.insert(1, typeset::Block::Table(t));
+        for page in [1usize, 9] {
+            let look = book::SheetShape { kind: "rect".into(), text: Some("a\n\nb".into()), ..Default::default() };
+            d.shapes = vec![typeset::DocShape { page, x_mm: 30.0, y_mm: 40.0, w_mm: 20.0, h_mm: 10.0, look, z: 0, boxed: None }];
+            let out = crate::doc_with_shapes(&d);
+            assert!(out.shapes.is_empty(), "page {page}: nothing writes these");
+            let mut buf = std::io::Cursor::new(Vec::new());
+            ooxml::write(&out, &mut buf).unwrap();
+            buf.set_position(0);
+            let (back, _) = ooxml::read(buf).unwrap();
+            assert_eq!(back.shapes.len(), 1, "page {page}");
+            let s = &back.shapes[0];
+            assert!((s.x_mm - 30.0).abs() < 0.1 && (s.y_mm - 40.0).abs() < 0.1, "{} {}", s.x_mm, s.y_mm);
+            assert_eq!(s.look.text.as_deref(), Some("a\n\nb"));
+            assert!(matches!(back.blocks[1], typeset::Block::Table(_)));
+        }
     }
 }
