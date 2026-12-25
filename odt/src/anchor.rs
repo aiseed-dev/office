@@ -403,6 +403,9 @@ pub struct Look {
     pub dash: Option<&'static str>,
     /// The relationship of the picture that fills the shape, stretched to its box
     pub picture: Option<String>,
+    /// Where that picture lies when it reaches past the box: the offsets of its edges
+    /// (left, top, right, bottom) in shares of the box (`a:fillRect`)
+    pub picture_at: Option<[f32; 4]>,
     /// How opaque the fill and the line are (0 to 1; `draw:opacity` and
     /// `svg:stroke-opacity`). None is opaque
     pub fill_alpha: Option<f32>,
@@ -589,8 +592,12 @@ pub fn shape(p: &Place, l: &Look) -> String {
         _ if l.grad.is_some() => l.grad.clone().unwrap_or_default(),
         // (LibreOffice 26.8 stretches the picture upright to the box around the turned shape)
         _ if l.picture.is_some() => format!(
-            r#"<a:blipFill rotWithShape="0"><a:blip r:embed="{}"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>"#,
-            l.picture.as_deref().unwrap_or_default()
+            r#"<a:blipFill rotWithShape="0"><a:blip r:embed="{}"/><a:stretch><a:fillRect{}/></a:stretch></a:blipFill>"#,
+            l.picture.as_deref().unwrap_or_default(),
+            l.picture_at.map(|v| {
+                let [l, t, r, b] = v.map(|x| (x * 100_000.0).round() as i64);
+                format!(r#" l="{l}" t="{t}" r="{r}" b="{b}""#)
+            }).unwrap_or_default()
         ),
         Some(c) => format!(r#"<a:solidFill>{}</a:solidFill>"#, colour_xml(c, l.fill_alpha)),
         None => "<a:noFill/>".to_string(),

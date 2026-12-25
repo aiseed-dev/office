@@ -3156,3 +3156,30 @@ fn the_cut_the_mirror_and_the_turn_of_a_picture_come_back_from_an_odt() {
     let turn = ooxml::group::xfrm_turn(&a[a.find("<pic:spPr").unwrap()..]);
     assert!((turn.deg - 30.0).abs() < 0.1 && turn.flip_h && !turn.flip_v, "{turn:?}");
 }
+
+#[test]
+fn the_photos_of_a_group_stay_with_their_shapes_and_keep_their_cut() {
+    let fill = |id: &str, rect: &str| format!(r#"<a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="{id}"/><a:srcRect/><a:stretch><a:fillRect{rect}/></a:stretch></a:blipFill>"#);
+    let two = fill("rId8", r#" l="-30000" t="-1071805" r="-70000" b="2""#);
+    let group = wgp("", &format!("{}{}", wsp("rect", 0, 10, &fill("rId7", ""), ""), wsp("rect", 10, 10, &two, "")));
+    let body = format!(
+        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="wp" xmlns:a="a" xmlns:wps="wps" xmlns:wpg="wpg"><w:body><w:p>{}<w:r><w:t>b</w:t></w:r></w:p></w:body></w:document>"#,
+        floating(1, false, &group)
+    );
+    let photo = |n: &str| std::sync::Arc::new([b"\x89PNG\r\n\x1a\n", n.as_bytes()].concat());
+    let media = std::collections::BTreeMap::from([("rId7".to_string(), photo("one")), ("rId8".to_string(), photo("two"))]);
+    let d = ooxml::parse_document_with(&body, &media).0;
+    let (out, _) = super::write_bytes(&d).expect("write");
+    let (c, st) = (part(&out, "content.xml"), part(&out, "styles.xml"));
+    assert_eq!(st.matches("<draw:fill-image ").count(), 2, "{st}");
+    // 200% wide beginning 30% before the box: 15% of its width; 1171.8% high, all of it above
+    assert!(c.contains(r#"draw:fill-image-ref-point-x="85%""#) && c.contains(r#"draw:fill-image-ref-point-y="9%""#), "{c}");
+    let (back, _) = super::read(std::io::Cursor::new(&out)).expect("read");
+    let p = back.paragraphs().next().unwrap();
+    let fills: Vec<[f32; 4]> = p.anchors.iter().flat_map(|a| a.split("<a:blipFill").skip(1)).map(|x| ooxml::shown_of(x).unwrap_or_default()).collect();
+    assert_eq!(fills.len(), 2, "{:?}", p.anchors);
+    assert_eq!(fills[0], [0.0; 4]);
+    assert!((fills[1][0] + 0.3).abs() < 0.01 && (fills[1][2] + 0.7).abs() < 0.01 && fills[1][1] < -10.5 && fills[1][3] <= 0.001, "{:?}", fills[1]);
+    let found: Vec<&[u8]> = p.images.iter().map(|i| &i.bytes[8..]).collect();
+    assert_eq!(found, [b"one", b"two"]);
+}

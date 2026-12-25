@@ -1644,7 +1644,10 @@ impl Conv {
                 if !drawn {
                     (look.fill, look.grad, look.line) = (None, None, None);
                 }
-                let mut filled = if drawn { self.fill_picture(&g) } else { None };
+                let mut filled = None;
+                if let Some((bytes, at)) = self.fill_picture(&g, place.w_mm, place.h_mm).filter(|_| drawn) {
+                    (filled, look.picture_at) = (Some(bytes), at);
+                }
                 if let Some(f) = form {
                     if f.no_fill {
                         (look.fill, look.grad) = (None, None);
@@ -1781,14 +1784,37 @@ impl Conv {
         }
     }
 
-    /// The picture that fills a shape (`draw:fill="bitmap"`) when it is stretched to the shape's
-    /// box. One that is repeated is not shown
-    fn fill_picture(&self, g: &Props) -> Option<Arc<Vec<u8>>> {
-        if g.get("draw:fill").map(String::as_str) != Some("bitmap") || g.get("style:repeat").map(String::as_str) != Some("stretch") {
+    /// The picture that fills a shape (`draw:fill="bitmap"`) of this size when it is stretched to
+    /// the shape's box, or is so large that one copy covers it (then with the offsets of its edges
+    /// from the box, in shares of it). One that is repeated inside the box is not shown
+    fn fill_picture(&self, g: &Props, w_mm: f32, h_mm: f32) -> Option<(Arc<Vec<u8>>, Option<[f32; 4]>)> {
+        if g.get("draw:fill").map(String::as_str) != Some("bitmap") {
             return None;
         }
+        let at = match g.get("style:repeat").map(String::as_str) {
+            Some("stretch") => None,
+            None | Some("repeat") => {
+                let point = g.get("draw:fill-image-ref-point").map_or("top-left", String::as_str);
+                // The place of the copy that begins at or before the box: (offset from the start,
+                // offset from the end), in shares of the box
+                let axis = |size: &str, off: &str, from: (&str, &str), all: f32| -> Option<(f32, f32)> {
+                    let size = len_mm(g.get(size)?)? / all;
+                    let share = g.get(off).and_then(|v| v.trim().strip_suffix('%')?.parse::<f32>().ok()).unwrap_or(0.0) / 100.0;
+                    let base = if point.contains(from.0) { 0.0 } else if point.contains(from.1) { 1.0 - size } else { (1.0 - size) / 2.0 };
+                    let mut x = base + share * size;
+                    if x > 0.0001 {
+                        x -= size;
+                    }
+                    (size > 0.0 && x + size >= 0.999).then_some((x, 1.0 - x - size))
+                };
+                let (l, r) = axis("draw:fill-image-width", "draw:fill-image-ref-point-x", ("left", "right"), w_mm)?;
+                let (t, b) = axis("draw:fill-image-height", "draw:fill-image-ref-point-y", ("top", "bottom"), h_mm)?;
+                Some([l, t, r, b])
+            }
+            _ => return None,
+        };
         let d = self.draw_res.get(&("draw:fill-image".to_string(), g.get("draw:fill-image-name")?.clone()))?;
-        self.media.get(d.attr("xlink:href")?.trim_start_matches("./")).cloned()
+        Some((self.media.get(d.attr("xlink:href")?.trim_start_matches("./")).cloned()?, at))
     }
 
     /// The fill, line and insets of a graphic style

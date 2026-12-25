@@ -286,8 +286,8 @@ impl W<'_> {
                 }
             }
             if k.pic || filled {
-                let rid = attr_of(&k.xml, "<a:blip", "r:embed");
-                let of_rid = || p.images.iter().find(|i| i.shape.as_deref().and_then(|s| attr_of(s, "<a:blip", "r:embed")) == rid && !i.bytes.is_empty()).map(|i| i.bytes.clone());
+                let rid = attr_of(&k.xml, "<a:blip ", "r:embed");
+                let of_rid = || p.images.iter().find(|i| i.shape.as_deref().and_then(|s| attr_of(s, "<a:blip ", "r:embed")) == rid && !i.bytes.is_empty()).map(|i| i.bytes.clone());
                 match if in_line { parts.next().cloned() } else { of_rid() } {
                     Some(bytes) => q.images.push(InlineImage {
                         bytes, shape: Some(x.clone()), w_mm: 0.0, h_mm: 0.0, tex: None, src: None, off: usize::MAX, fill: None,
@@ -619,7 +619,7 @@ impl W<'_> {
                         let path = self.picture(&photo.unwrap_or_default());
                         let xml = format!(r#"<draw:fill-image draw:name="OwPicture" xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#);
                         let name = self.drawing_def("OwPicture", xml.clone(), xml);
-                        let _ = write!(gp, r#" draw:fill="bitmap" draw:fill-image-name="{name}" style:repeat="stretch""#);
+                        let _ = write!(gp, r#" draw:fill="bitmap" draw:fill-image-name="{name}"{}"#, photo_place(photo_shown(a), shape.rot != 0.0, g.w_mm, g.h_mm));
                     }
                     (Some(g), _) => {
                         let (name, opacity) = self.gradient(g);
@@ -808,6 +808,45 @@ impl W<'_> {
         Some(format!(
             r#"<draw:custom-shape draw:style-name="{style}" draw:name="{name}"{pos}>{body}<draw:enhanced-geometry {geometry}{mirror}/></draw:custom-shape>"#
         ))
+    }
+}
+
+/// Where the photo that fills a shape lies over the shape's box ([`ooxml::shown_of`]); `None` when it
+/// fills the box
+fn photo_shown(a: &str) -> Option<[f32; 4]> {
+    let i = a.find("<a:blipFill")?;
+    ooxml::shown_of(&a[i..i + a[i..].find("</a:blipFill>")?])
+}
+
+/// The attributes that place a photo over the box of the shape it fills. LibreOffice 26.8 has no cut
+/// for it (`fo:clip` does nothing), so a photo that reaches past the box is a repeated one whose
+/// first copy covers the box: its size, and where it begins as a share of that size. LibreOffice
+/// takes whole percents only; the share is rounded so that no second copy comes into the box
+fn photo_place(shown: Option<[f32; 4]>, turned: bool, w_mm: f32, h_mm: f32) -> String {
+    let axis = |lo: f32, hi: f32| {
+        // (a photo that does not reach the edge is stretched to it)
+        let (lo, hi) = ((-lo).max(0.0), (-hi).max(0.0));
+        let size = 1.0 + lo + hi;
+        let near = (lo / size * 100.0).round();
+        let cut = if size * (1.0 - near / 100.0) >= 0.9999 { near } else { (lo / size * 100.0).floor() };
+        (size, (100.0 - cut) % 100.0)
+    };
+    match shown {
+        // (in a turned shape the measures would be those of the box around it)
+        Some([l, t, r, b]) if !turned && [l, t, r, b].iter().any(|v| *v < -0.002) => {
+            let ((w, x), (h, y)) = (axis(l, r), axis(t, b));
+            format!(
+                concat!(
+                    r#" style:repeat="repeat" draw:fill-image-width="{}" draw:fill-image-height="{}" draw:fill-image-ref-point="top-left""#,
+                    r#" draw:fill-image-ref-point-x="{}%" draw:fill-image-ref-point-y="{}%""#
+                ),
+                mm(w * w_mm),
+                mm(h * h_mm),
+                x,
+                y
+            )
+        }
+        _ => r#" style:repeat="stretch""#.to_string(),
     }
 }
 
