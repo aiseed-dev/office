@@ -1207,6 +1207,11 @@ impl Writer {
             cx.notify();
             return;
         }
+        // A picked drawing of the header is let go before the header (Euro-Office)
+        if self.hf_edit.is_some() && self.let_go_of_drawing() {
+            cx.notify();
+            return;
+        }
         if self.hf_edit.take().is_some() {
             self.status = "".into();
             cx.notify();
@@ -1289,7 +1294,27 @@ impl Writer {
             self.pick_sel = 0;
             self.open_list = None;
             cx.notify();
+            return;
         }
+        // Nothing else is open: a picked drawing or shape is let go, and the keys are the text's
+        if self.let_go_of_drawing() {
+            cx.notify();
+        }
+    }
+
+    /// The picked drawing or shape is not picked any more. Returns whether there was one
+    fn let_go_of_drawing(&mut self) -> bool {
+        if self.draw_sel.is_none() && self.shape_sel.is_none() {
+            return false;
+        }
+        self.draw_sel = None;
+        self.shape_sel = None;
+        self.shape_pick.clear();
+        self.draw_grp.clear();
+        self.draw_drag = None;
+        self.shape_drag = None;
+        self.status = "".into();
+        true
     }
 
     /// 文字飾りの割り当て(本家 Ctrl+B / I / U / 5)。リボンのボタンと同じ道。

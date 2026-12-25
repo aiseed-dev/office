@@ -465,6 +465,20 @@ pub struct Pagination {
 }
 
 impl Pagination {
+    /// The same pages for the sheet after [`typeset::fold_print`] has put them under each other at
+    /// `tops`. A folded sheet must not be paginated again: the pages come out at other places (a
+    /// document of 35 pages gave 36, and every drawing after that page was shown one page off)
+    pub fn folded(&self, tops: &[f32]) -> Pagination {
+        let mut out = self.clone();
+        for (k, top) in tops.iter().enumerate().take(self.offsets.len()) {
+            if let (true, Some(st)) = (k > 0, out.starts.get_mut(k)) {
+                *st += top - self.offsets[k];
+            }
+            out.offsets[k] = *top;
+        }
+        out
+    }
+
     /// 巻物の高さ `y` が載る頁(**0始まり** — `layers` の添字と同じ)。
     /// **画像も罫線もこれを使う** — 本文と同じ表を引くので必ず一致する。
     pub fn page_at(&self, y: f32) -> usize {
@@ -1832,6 +1846,28 @@ mod tests {
         // the size is the shared rule for text art: 6 full-width letters, bold, 216 x 36 pt
         let want = book::fontwork_size_pt("ワードアート", 216.0 * 25.4 / 72.0, 36.0 * 25.4 / 72.0, true);
         assert!((v[0].look.text_fmt.size_pt.unwrap_or(0.0) - want).abs() < 0.6, "{v:?} {want}");
+    }
+
+    /// A picture wider than its cell is shown up to the edge of the cell, and its frame has the
+    /// whole width: a corner pulled on the shown part would have changed its proportions
+    #[test]
+    fn the_frame_of_a_picture_cut_at_its_cell_has_the_whole_width() {
+        for text in ["", "ab"] {
+            let mut p = typeset::Paragraph::default();
+            if !text.is_empty() {
+                p.runs = vec![typeset::Run { text: text.into(), size_pt: None, font: None, fmt: Default::default() }];
+            }
+            p.images.push(typeset::InlineImage { bytes: std::sync::Arc::new(vec![1]), w_mm: 80.0, h_mm: 20.0, tex: None, src: None, off: text.len(), shape: None, fill: None, parts: Vec::new(), valign: Default::default() });
+            let mut t = typeset::Table { rows: vec![vec![typeset::Cellbox { paragraphs: vec![p], ..Default::default() }, Default::default()]], ..Default::default() };
+            t.col_mm = vec![50.0, 50.0];
+            let mut d = typeset::Document::default();
+            d.blocks.push(typeset::Block::Table(t));
+            let (sheet, _, _) = doc_to_sheet(&d, None).expect("not laid out");
+            let shown = sheet.images[0].1;
+            assert!(shown[2] < 50.1 && sheet.images[0].2.is_some_and(|f| f[2] < 0.0), "{text:?} {shown:?}");
+            let b = &inline_boxes(&d, &sheet)[0];
+            assert!((b.w_mm - 80.0).abs() < 0.01 && (b.h_mm - 20.0).abs() < 0.01, "{text:?} {b:?}");
+        }
     }
 
     /// A drawing that stands alone in its line is a whole word for the general rule (a word that
@@ -7039,7 +7075,11 @@ pub fn inline_boxes(doc: &typeset::Document, sheet: &typeset::Sheet) -> Vec<Draw
             }),
             None => (0..sheet.images.len()).find(|&k| !used_img[k] && std::sync::Arc::ptr_eq(&sheet.images[k].0, &info.bytes)).map(|k| {
                 used_img[k] = true;
-                sheet.images[k].1
+                let (_, [x, y, w, h], fill) = sheet.images[k];
+                // A picture that is cut at the edge of its cell has its whole width here: the
+                // frame is what a handle changes, and the shown part has other proportions
+                let cut = fill.is_some_and(|f| f[2] < 0.0) && (h - info.h_mm).abs() < 0.01 && w < info.w_mm;
+                [x, y, if cut { info.w_mm } else { w }, h]
             }),
         };
         let Some([x, y, w, h]) = r else { continue };
@@ -7055,7 +7095,11 @@ pub fn drawing_boxes(doc: &typeset::Document, sheet: &typeset::Sheet, page: type
     if sheet.anchors_at.is_empty() {
         return Vec::new();
     }
-    let pg = paginate_full(sheet, Paper::from_page(&page));
+    drawing_boxes_pg(doc, sheet, page, &paginate_full(sheet, Paper::from_page(&page)))
+}
+
+/// [`drawing_boxes`] with the pagination of `sheet` already made
+pub fn drawing_boxes_pg(doc: &typeset::Document, sheet: &typeset::Sheet, page: typeset::PageSetup, pg: &Pagination) -> Vec<DrawingBox> {
     let kinds = page_hf_kinds(doc, sheet, &pg.starts, page.page_fmt);
     let kami_kazu = pg.offsets.len().max(1);
     let mine = doc.drawing_anchors();
@@ -7064,7 +7108,7 @@ pub fn drawing_boxes(doc: &typeset::Document, sheet: &typeset::Sheet, page: type
     for (a, x_para, y_sheet) in &sheet.anchors_at {
         let Some(index) = (0..mine.len()).find(|&i| !taken[i] && mine[i] == *a) else { continue };
         taken[index] = true;
-        let (kami0, soko) = anchor_page(&pg, *y_sheet);
+        let (kami0, soko) = anchor_page(pg, *y_sheet);
         let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
         let x_moto = page.left_mm + x_para;
         let Some(f) = ooxml::foreign_shape_with(a, &doc.theme_colors, &doc.theme_line_pt) else { continue };
@@ -7083,9 +7127,9 @@ pub fn drawing_boxes(doc: &typeset::Document, sheet: &typeset::Sheet, page: type
         let mut nogare = 0;
         while y >= page.h_mm && nogare < 8 {
             if kami + 1 >= kami_kazu {
-                let held = (page.h_mm - page.bottom_mm - h_mm).max(page.top_mm);
-                oy += held - y;
-                y = held;
+                // (only the box is held on the page: the offsets still count from the same place,
+                // or a drawing that was moved would be held where it was)
+                y = (page.h_mm - page.bottom_mm - h_mm).max(page.top_mm);
                 break;
             }
             y -= tsukaeru;
@@ -7156,7 +7200,11 @@ enum PageHome {
 
 impl PageHomes {
     pub fn of(doc: &typeset::Document, sheet: &typeset::Sheet, page: typeset::PageSetup) -> PageHomes {
-        let (pages, _) = paginate(sheet, Paper::from_page(&page));
+        Self::of_pages(doc, sheet, &paginate(sheet, Paper::from_page(&page)).0)
+    }
+
+    /// The same with the page of each line of `sheet` already known (from 1, [`Pagination::pages`])
+    pub fn of_pages(doc: &typeset::Document, sheet: &typeset::Sheet, pages: &[usize]) -> PageHomes {
         let mut starts: Vec<(usize, usize)> = Vec::new();
         let mut at = 0usize;
         for (bi, b) in doc.blocks.iter().enumerate() {
@@ -7167,7 +7215,7 @@ impl PageHomes {
         }
         let tables: Vec<usize> = doc.blocks.iter().enumerate().filter(|(_, b)| matches!(b, typeset::Block::Table(_))).map(|(i, _)| i).collect();
         let mut out: std::collections::BTreeMap<usize, (u8, PageHome)> = Default::default();
-        for (l, pg) in sheet.lines.iter().zip(&pages) {
+        for (l, pg) in sheet.lines.iter().zip(pages) {
             let home = match l.cell {
                 Some((t, r, c)) => tables.get(t).map(|b| (1, PageHome::Cell(*b, r, c))),
                 None if l.from_body => starts.iter().rev().find(|(s, _)| *s <= l.byte0).map(|(s, b)| (if *s == l.byte0 { 0 } else { 2 }, PageHome::Block(*b))),

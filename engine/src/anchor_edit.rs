@@ -64,7 +64,7 @@ impl WrapKind {
 }
 
 /// What to change; a field that is `None` stays
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct DrawingEdit {
     pub x_mm: Option<f32>,
     pub y_mm: Option<f32>,
@@ -147,7 +147,44 @@ fn set_place(a: &mut String, tag: &str, close: &str, mm: f32) {
 }
 
 /// Put a size into `wp:extent` and into the `a:ext` of the first `a:xfrm` (the shape itself)
+/// A picture of the older form that stands in the line: `w:pict`, or the picture of an embedded
+/// object (`w:object`), with `v:imagedata`
+fn vml_inline(a: &str) -> bool {
+    a.contains("<v:imagedata") && !a.contains("<pic:pic") && !a.contains("position:absolute")
+}
+
+/// The width or the height of such a picture as its style gives it: where the number stands and
+/// its value in millimetres. The style is the first of the element, as the reader takes it
+fn vml_length(a: &str, key: &str) -> Option<(std::ops::Range<usize>, f32)> {
+    let i = a.find(" style=\"")? + " style=\"".len();
+    let st = &a[i..i + a[i..].find('"')?];
+    let k = st.find(key)? + key.len();
+    let n = st[k..].chars().take_while(|c| c.is_ascii_digit() || *c == '.').count();
+    let v: f32 = st[k..k + n].parse().ok()?;
+    let rest = &st[k + n..];
+    let (unit, len) = if rest.starts_with("in") { (25.4, 2) } else if rest.starts_with("cm") { (10.0, 2) } else { (25.4 / 72.0, if rest.starts_with("pt") { 2 } else { 0 }) };
+    Some((i + k..i + k + n + len, v * unit))
+}
+
 fn set_size(a: &mut String, w: Option<f32>, h: Option<f32>) {
+    if vml_inline(a) {
+        for (key, v) in [("width:", w), ("height:", h)] {
+            if let (Some((at, _)), Some(v)) = (vml_length(a, key), v) {
+                a.replace_range(at, &format!("{:.2}pt", v * 72.0 / 25.4));
+            }
+        }
+        return;
+    }
+    // A size given as a share of the page or the margins (`wp14:sizeRelH`, `wp14:sizeRelV`) goes
+    // before `wp:extent`: 0 switches it off, as Word writes it
+    for (tag, set) in [("wp14:pctWidth", w.is_some()), ("wp14:pctHeight", h.is_some())] {
+        let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+        if let Some(i) = a.find(&open).filter(|_| set).map(|i| i + open.len()) {
+            if let Some(e) = a[i..].find(&close) {
+                a.replace_range(i..i + e, "0");
+            }
+        }
+    }
     let cur = |a: &str, tag: &str, name: &str| attr(a, tag, name).unwrap_or_default();
     let (cx, cy) = (cur(a, "<wp:extent", "cx"), cur(a, "<wp:extent", "cy"));
     let (ncx, ncy) = (w.map_or(cx.clone(), |v| emu(v).to_string()), h.map_or(cy.clone(), |v| emu(v).to_string()));
@@ -836,7 +873,14 @@ impl Paragraph {
             self.anchors
                 .iter()
                 .enumerate()
-                .filter(|(_, a)| a.contains(tag) && (a.contains("<pic:pic") || a.contains("<a:blip")) && same(a, im.w_mm, im.h_mm))
+                .filter(|(_, a)| {
+                    // A picture of the older form stands in the line too
+                    let old = tag == "<wp:inline" && vml_inline(a) && {
+                        let near = |key: &str, v: f32| vml_length(a, key).is_some_and(|(_, l)| (l - v).abs() < 0.02);
+                        near("width:", im.w_mm) && near("height:", im.h_mm)
+                    };
+                    old || a.contains(tag) && (a.contains("<pic:pic") || a.contains("<a:blip")) && same(a, im.w_mm, im.h_mm)
+                })
                 .nth(rank)
                 .map(|(i, _)| i)
         };
@@ -866,11 +910,14 @@ impl Paragraph {
     pub fn unanchored_inline_pictures(&self) -> Vec<usize> {
         // A picture of a docx that is a VML picture (`w:pict` or `w:object` with `v:imagedata`) has
         // its drawing in `anchors` too, but no `wp:inline` to match by size: one per such anchor
-        // is not unanchored (a save made a second, DrawingML copy of each one)
+        // is not unanchored (a save made a second, DrawingML copy of each one), where its size does
+        // not tell which one it is
+        let known: Vec<usize> = self.inline_slots().into_iter().filter_map(|s| self.anchor_of_slot(s)).collect();
         let vml = self
             .anchors
             .iter()
-            .filter(|a| a.contains("<v:imagedata") && !a.contains("<pic:pic"))
+            .enumerate()
+            .filter(|(i, a)| a.contains("<v:imagedata") && !a.contains("<pic:pic") && !known.contains(i))
             .count();
         self.inline_slots()
             .into_iter()
@@ -1144,7 +1191,8 @@ impl Document {
     pub fn delete_inline(&mut self, index: usize) -> bool {
         self.with_inline(index, |p, s| {
             if let Some(a) = p.anchor_of_slot(s) {
-                p.anchors.remove(a);
+                let gone = p.anchors.remove(a);
+                p.anchor_offs.remove(&gone);
             }
             if s.0 {
                 p.images_new.remove(s.1);
@@ -1173,14 +1221,16 @@ impl Document {
         if !self.inline_dest_ok(&dest) {
             return None;
         }
-        let at = byte;
         let (anchor, mut im, was_new) = self.with_inline(index, |p, s| {
             let a = p.anchor_of_slot(s).map(|a| p.anchors.remove(a));
+            if let Some(a) = &a {
+                p.anchor_offs.remove(a);
+            }
             let im = if s.0 { p.images_new.remove(s.1) } else { p.images.remove(s.1) };
             (a, im, s.0)
         })?;
         let target: *const Paragraph = {
-            let p = self.inline_dest_mut(&dest, byte)?.0;
+            let (p, at) = self.inline_dest_mut(&dest, byte)?;
             im.off = at.min(p.runs.iter().map(|r| r.text.len()).sum());
             // A character boundary of the text
             let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
@@ -1712,6 +1762,46 @@ mod tests {
         assert_eq!(d.inline_drawings().len(), 1);
         let Block::Para(b) = &d.blocks[1] else { panic!() };
         assert!(b.images.is_empty() && b.anchors.is_empty());
+    }
+
+    /// The picture of an embedded object (`w:object`) and one of the older form (`w:pict`) stand in
+    /// the line with their raw run: a deletion and a move take it along, and a new size is written
+    /// in the style. The run was left behind, and the picture came back on opening the saved file
+    #[test]
+    fn the_picture_of_an_embedded_object_is_moved_resized_and_deleted_with_its_run() {
+        let ole = r##"<w:r><w:object w:dxaOrig="100" w:dyaOrig="50"><v:shapetype id="t"><v:stroke joinstyle="miter"/></v:shapetype><v:shape id="s" type="#t" style="width:144pt;height:72pt" o:ole=""><v:imagedata r:id="rId5" o:title=""/></v:shape><o:OLEObject Type="Embed" r:id="rId6"/></w:object></w:r>"##;
+        let mut d = Document::plain("one two\nthree");
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.anchors.push(ole.into());
+            p.images.push(InlineImage {
+                bytes: std::sync::Arc::new(vec![1, 2, 3]), w_mm: 50.8, h_mm: 25.4, tex: None, src: None, off: 3, shape: None, fill: None, parts: Vec::new(), valign: Default::default(),
+            });
+        }
+        let p = |d: &Document, i: usize| -> Paragraph { let Block::Para(p) = &d.blocks[i] else { panic!() }; p.clone() };
+        assert_eq!(p(&d, 0).anchor_offsets(), vec![Some(3)]);
+        assert!(p(&d, 0).unanchored_inline_pictures().is_empty(), "no second drawing is made for it");
+        // moved: the run goes along
+        assert_eq!(d.move_inline(0, 1, 2), Some(0));
+        assert_eq!((p(&d, 0).anchors.len(), p(&d, 0).images.len()), (0, 0));
+        assert_eq!((p(&d, 1).anchors.clone(), p(&d, 1).anchor_offsets()), (vec![ole.to_string()], vec![Some(2)]));
+        // another size
+        assert!(d.resize_inline(0, 25.4, 12.7));
+        assert_eq!(p(&d, 1).anchors[0], ole.replace("width:144pt;height:72pt", "width:72.00pt;height:36.00pt"));
+        assert!(p(&d, 1).unanchored_inline_pictures().is_empty());
+        // deleted
+        assert!(d.delete_inline(0));
+        assert_eq!((p(&d, 1).anchors.len(), p(&d, 1).images.len()), (0, 0));
+    }
+
+    /// A size given as a share of the page (`wp14:sizeRelH`) goes before `wp:extent`: a new size
+    /// switches it off, or the drawing would stay as it was
+    #[test]
+    fn a_new_size_switches_the_share_of_the_page_off() {
+        let a = r#"<wp:anchor><wp:extent cx="360000" cy="720000"/><wp14:sizeRelH relativeFrom="page"><wp14:pctWidth>94100</wp14:pctWidth></wp14:sizeRelH><wp14:sizeRelV relativeFrom="page"><wp14:pctHeight>50000</wp14:pctHeight></wp14:sizeRelV></wp:anchor>"#;
+        let wide = edited_anchor(a, &DrawingEdit { w_mm: Some(20.0), ..Default::default() });
+        assert!(wide.contains(r#"cx="720000" cy="720000""#) && wide.contains("<wp14:pctWidth>0<") && wide.contains("<wp14:pctHeight>50000<"), "{wide}");
+        let moved = edited_anchor(r#"<wp:anchor><wp14:sizeRelH relativeFrom="page"><wp14:pctWidth>94100</wp14:pctWidth></wp14:sizeRelH></wp:anchor>"#, &DrawingEdit::default());
+        assert!(moved.contains(">94100<"), "a move leaves it");
     }
 
     /// A picture in the line leaves it and goes back (20.4.2.8 and 20.4.2.3): the extent, the name

@@ -2745,6 +2745,288 @@ fn boxes_in_long_documents(cx: &mut gpui::TestAppContext) {
     assert!(report.is_empty(), "{} edits\n{report}", out.edits);
 }
 
+// ---- the drawings, with the mouse --------------------------------------------------------
+
+const DRAWING_OPS: [&str; 7] = ["move", "move far", "corner", "side", "delete", "move twice", "move and type"];
+
+/// The drawings of a document, on paragraphs and in the line, without where they stand
+fn drawings_of(d: &typeset::Document) -> (Vec<String>, Vec<String>) {
+    (d.drawing_anchors(), (0..d.inline_drawings().len()).map(|i| d.inline_shape_xml(i).unwrap_or_default()).collect())
+}
+
+/// One drag or deletion of a drawing of the file
+fn drawing_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: &'static str, save: bool) {
+    let before = doc(w, cx);
+    let n = dice.next() as usize;
+    let (dx, dy) = (dice.below(60) as f32 - 30.0, dice.below(60) as f32 - 30.0);
+    let far = (dice.below(150) as f32 + 20.0, dice.below(220) as f32 + 30.0);
+    // A drawing the page shows, and the point of it that is pressed
+    let picked = w.update(cx, |this, _| {
+        let all: Vec<paper::DrawingBox> = this.drawing_boxes.iter().filter(|b| matches!(b.kind, paper::BoxKind::Anchor | paper::BoxKind::Inline) && b.w_mm > 4.0 && b.h_mm > 4.0).cloned().collect();
+        let b = all.get(n % all.len().max(1))?.clone();
+        let r = this.drawing_rect(&b);
+        // (a press on the text of a box puts the caret there; its frame is pressed to move it)
+        let text = this.box_xml(b.kind, b.index).is_some_and(|x| typeset::text_box_lines(&x).is_some());
+        let y = r[1] + if text { 0.7 } else { r[3] / 2.0 };
+        let page = this.page_of_roll(y).0;
+        let q = *this.page_papers.get(page)?;
+        let x = r[0] + r[2] * if text { 0.27 } else { 0.5 };
+        if x < 1.0 || x > q.width_mm - 1.0 || y < this.page_top(page) || y > this.page_top(page) + q.height_mm {
+            return None;
+        }
+        this.scroll_mm = this.page_top(page);
+        this.shape_text_end();
+        this.draw_sel = None;
+        this.draw_grp.clear();
+        let pb = this.page_box();
+        let at = (pb.px_x(x), pb.px_y(y));
+        this.click_at_ctrl(at.0, at.1, false, false);
+        let held = this.draw_drag.take();
+        this.shape_text_end();
+        this.acted = false;
+        // (one that lies over it, or the group it is in, is picked instead)
+        let sel = this.draw_sel?;
+        if held.is_none() {
+            return None;
+        }
+        let b = this.selection_box()?;
+        Some((sel, b.clone(), this.drawing_rect(&b), page, at, q, this.draw_grp.len()))
+    });
+    let Some((sel, b, r0, page, at, q, grouped)) = picked else {
+        w.update(cx, |this, _| { this.shape_text_end(); this.draw_sel = None; this.set_doc(before.clone()) });
+        return;
+    };
+    out.edits += 1;
+    let made = doc(w, cx);
+    let (x0, y0) = drawings_of(&made);
+    let xml = match sel.0 { paper::BoxKind::Inline => y0.get(sel.1), _ => x0.get(sel.1) }.cloned().unwrap_or_default();
+    let wrap = ["wrapNone", "wrapSquare", "wrapTight", "wrapThrough", "wrapTopAndBottom"].into_iter().find(|t| xml.contains(t)).unwrap_or("no wrap");
+    let from = xml.split("<wp:positionV relativeFrom=\"").nth(1).and_then(|t| t.split('"').next()).unwrap_or("-").to_string();
+    let spot = if sel.0 == paper::BoxKind::Inline { "inline".to_string() } else { format!("floating {wrap} {from}{}{}", if grouped > 0 { " group" } else { "" }, if xml.contains("layoutInCell=\"1\"") && made.drawing_dest(sel.1).is_some_and(|d| matches!(d, typeset::InlineDest::Cell { .. })) { " in a cell" } else { "" }) };
+    let mut fault = |what: String| out.add(format!("{op}\t{spot}\t{what}"), format!("{name} {sel:?} page {}", page + 1));
+    let top = w.read_with(cx, |this, _| this.page_top(page));
+    let drag = |w: &W, cx: Cx, from: (f32, f32), to: (f32, f32)| {
+        w.update(cx, |this, cx| {
+            // (a press on a group that is picked picks the shape in it)
+            if !matches!(op, "corner" | "side") {
+                this.draw_sel = None;
+                this.draw_grp.clear();
+            }
+            this.drag_for_check(from, to);
+            this.shape_text_end();
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let pxmm = w.read_with(cx, |this, _| this.page_box().pxmm);
+    // Where it is to stand
+    let mut want = r0;
+    match op {
+        "move" | "move twice" | "move and type" => {
+            // (it stays on its page)
+            want[0] = (r0[0] + dx).clamp(0.0, (q.width_mm - r0[2]).max(0.0));
+            want[1] = (r0[1] + dy).clamp(top, (top + q.height_mm - r0[3]).max(top));
+        }
+        "move far" => {
+            want[0] = (far.0 - r0[2] / 2.0).clamp(0.0, (q.width_mm - r0[2]).max(0.0));
+            want[1] = (top + far.1 - r0[3] / 2.0).clamp(top, (top + q.height_mm - r0[3]).max(top));
+        }
+        "corner" => { want[2] = (r0[2] * 0.7).max(4.0); want[3] = (r0[3] * 0.7).max(4.0); }
+        "side" => want[2] = (r0[2] * 0.8).max(4.0),
+        _ => {}
+    }
+    let moved = [want[0] - r0[0], want[1] - r0[1]];
+    match op {
+        "delete" => press(w, cx, "delete"),
+        "corner" | "side" => {
+            let hy = if op == "corner" { r0[1] + r0[3] } else { r0[1] + r0[3] / 2.0 };
+            let (px, py) = w.update(cx, |this, _| { let pb = this.page_box(); (pb.px_x(r0[0] + r0[2]), pb.px_y(hy)) });
+            drag(w, cx, (px, py), (px + (want[2] - r0[2]) * pxmm, py + if op == "corner" { (want[3] - r0[3]) * pxmm } else { 0.0 }));
+        }
+        _ => drag(w, cx, at, (at.0 + moved[0] * pxmm, at.1 + moved[1] * pxmm)),
+    }
+    let after = doc(w, cx);
+    let (x1, y1) = drawings_of(&after);
+    let small = moved[0].abs() < 0.5 && moved[1].abs() < 0.5 && (want[2] - r0[2]).abs() < 0.5 && (want[3] - r0[3]).abs() < 0.5;
+    if op != "delete" && after == made && !small && sel.0 != paper::BoxKind::Inline {
+        fault("nothing happened".into());
+    }
+    let gone = if op == "delete" { grouped.max(1) } else { 0 };
+    if x1.len() + y1.len() + gone != x0.len() + y0.len() {
+        fault(format!("{} drawings of {}", x1.len() + y1.len(), x0.len() + y0.len()));
+    }
+    if op != "delete" && !small {
+        let now = w.read_with(cx, |this, _| this.selection_box().map(|b| (this.drawing_rect(&b), this.page_top(page))));
+        match now {
+            None => fault("it is not picked any more".into()),
+            Some((r, t)) => {
+                // (a box as tall as its text keeps that height)
+                let fits = op == "corner" && xml.contains("spAutoFit") && (r[3] - r0[3]).abs() < 0.7;
+                if (r[2] - want[2]).abs() > 0.7 || (r[3] - want[3]).abs() > 0.7 && !fits {
+                    // (a picture keeps its proportions)
+                    fault("another size".into());
+                    if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                        eprintln!("DRAW {name} {op} {sel:?} SIZE WAS {r0:?} WANT {want:?} NOW {r:?} fit {} rel {:?}", xml.contains("spAutoFit"), xml.split("<wp14:sizeRelV").nth(1).map(|t| t.chars().take(90).collect::<String>()));
+                    }
+                }
+                let hangs = w.read_with(cx, |this, _| this.selection_box().is_some_and(|b| b.kind == paper::BoxKind::Anchor && b.page != this.page_of_roll(want[1] + 0.5).0));
+                if hangs && op.starts_with("move") {
+                    fault("it hangs from another page".into());
+                    if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                        eprintln!("DRAW {name} {op} {sel:?} HANGS page {} WAS {r0:?} WANT {want:?} NOW {r:?} dest {:?} -> {:?}", page + 1, made.drawing_dest(sel.1), after.drawing_dest(sel.1));
+                        w.update(cx, |this, _| {
+                            let n1 = this.page_tops.len();
+                            let now = this.doc.clone();
+                            this.set_doc(now);
+                            let n2 = this.page_tops.len();
+                            this.set_doc(made.clone());
+                            let n3 = this.page_tops.len();
+                            this.set_doc(after.clone());
+                            eprintln!("DRAW {name} PAGES after {n1} again {n2} before {n3} after {}", this.page_tops.len());
+                        });
+                        w.read_with(cx, |this, _| eprintln!("DRAW {name} WASBOX {b:?} BOX {:?} tops {:?}", this.selection_box(), &this.page_tops[page.saturating_sub(1)..(page + 2).min(this.page_tops.len())]));
+                    }
+                }
+                if sel.0 != paper::BoxKind::Inline {
+                    let off = (r[0] - want[0]).abs().max(((r[1] - t) - (want[1] - top)).abs());
+                    if off > 1.0 {
+                        fault(format!("it stands at another place, {}", if off > 10.0 { "far away" } else { "a little" }));
+                        if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                            eprintln!("DRAW {name} {op} {sel:?} page {} WAS {r0:?} WANT {want:?} NOW {r:?} box {b:?} dest {:?} -> {:?}", page + 1, made.drawing_dest(sel.1), after.drawing_dest(sel.1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Everything else stays: the text, the other drawings, the headers
+    if all_text(&after.blocks) != all_text(&made.blocks) {
+        fault("the text of the body changed".into());
+    }
+    let others = |a: &(Vec<String>, Vec<String>)| { let mut v: Vec<String> = a.0.iter().chain(&a.1).cloned().collect(); v.sort(); v };
+    let (o0, o1) = (others(&(x0.clone(), y0.clone())), others(&(x1.clone(), y1.clone())));
+    let lost = o0.iter().filter(|x| !o1.contains(x)).count();
+    if lost > grouped.max(1) {
+        fault("other drawings changed".into());
+    }
+    if (&after.header, &after.footer, &after.footnotes, after.blocks.len()) != (&made.header, &made.footer, &made.footnotes, made.blocks.len()) {
+        fault("something outside the drawings changed".into());
+    }
+    if op == "move and type" {
+        // The keys after a drag: Escape leaves the drawing, and a letter goes to the text
+        press(w, cx, "escape 'z'");
+        let typed = doc(w, cx);
+        let count = |d: &typeset::Document| all_text(&d.blocks).iter().map(|t| t.chars().count()).sum::<usize>();
+        if count(&typed) != count(&after) + 1 {
+            fault("a letter typed after it does not go to the text".into());
+            if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                w.update(cx, |this, _| eprintln!("DRAW {name} {op} {sel:?} TYPED len {} for {} sel {:?} {:?} text {:?} hf {:?} target {:?} find {} status {:?}", all_text(&typed.blocks).len(), all_text(&after.blocks).len(), this.draw_sel, this.shape_sel, this.shape_text, this.hf_edit, this.target, this.find_open, this.status));
+            }
+        }
+        if drawings_of(&typed) != (x1.clone(), y1.clone()) {
+            fault("a letter typed after it changed a drawing".into());
+        }
+        press(w, cx, "ctrl-z");
+    }
+    if op == "move twice" && sel.0 != paper::BoxKind::Inline {
+        // Back to where it was
+        let back = w.update(cx, |this, _| {
+            let r = this.drawing_rect(&this.selection_box()?);
+            let pb = this.page_box();
+            Some((r, (at.0 + (r[0] - r0[0]) * pb.pxmm, at.1 + (r[1] - r0[1]) * pb.pxmm)))
+        });
+        if let Some((r, p)) = back {
+            drag(w, cx, p, (p.0 + (r0[0] - r[0]) * pxmm, p.1 + (r0[1] - r[1]) * pxmm));
+            let now = w.read_with(cx, |this, _| this.selection_box().map(|b| this.drawing_rect(&b)));
+            // (behind the text, or under another one, also one of the same size, it is not the one
+            // that is pressed)
+            let twin = |n: &[f32; 4]| (n[0] - (2.0 * r0[0] - r[0])).abs() < 0.1;
+            if now.filter(|n| (n[2] - r[2]).abs() < 0.1 && !twin(n)).is_some_and(|r| (r[0] - r0[0]).abs() > 1.0 || (r[1] - r0[1]).abs() > 1.0) {
+                fault("moved back, it stands at another place".into());
+                if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                    eprintln!("DRAW {name} {op} {sel:?} BACK WAS {r0:?} FROM {r:?} NOW {now:?}");
+                }
+            }
+        }
+    }
+    let last = doc(w, cx);
+    if save {
+        let file = std::env::var("OFFICEWORK_TYPING_DOCS").ok().and_then(|d| std::fs::read(std::path::Path::new(&d).join(name)).ok());
+        let mut buf = std::io::Cursor::new(Vec::new());
+        match ooxml::write_with(&last, file.as_ref().map(std::io::Cursor::new), &mut buf) {
+            Err(e) => fault(format!("it cannot be saved: {e}")),
+            Ok(()) => {
+                if let Ok(d) = std::env::var("OFFICEWORK_TYPING_SAVED") {
+                    std::fs::write(std::path::Path::new(&d).join(name), buf.get_ref()).unwrap();
+                }
+                match ooxml::read(std::io::Cursor::new(buf.get_ref())) {
+                    Err(e) => fault(format!("the saved file cannot be opened: {e}")),
+                    Ok((back, _)) => {
+                        if all_text(&back.blocks) != all_text(&last.blocks) {
+                            fault("saved: another text of the body".into());
+                        }
+                        let places = |d: &typeset::Document| {
+                            let mut v: Vec<String> = d.drawings().iter().map(|x| format!("{} {:.1} {:.1}", x.kind, x.w_mm, x.h_mm)).chain(d.inline_drawings().iter().map(|x| format!("in line {}", x.kind))).collect();
+                            v.sort();
+                            v
+                        };
+                        if places(&back) != places(&last) {
+                            fault("saved: other drawings".into());
+                            if let Ok(d) = std::env::var("OFFICEWORK_TYPING_SAVED") {
+                                std::fs::write(std::path::Path::new(&d).join(format!("bad.{name}")), buf.get_ref()).unwrap();
+                            }
+                            if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                                eprintln!("DRAW {name} {op} {sel:?} SAVED {:?} FOR {:?}", places(&back), places(&last));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut steps = 0;
+    while steps < 6 && doc(w, cx) != made {
+        press(w, cx, "ctrl-z");
+        steps += 1;
+    }
+    if doc(w, cx) != made {
+        fault("Undo does not give the document back".into());
+    } else {
+        for _ in 0..steps {
+            press(w, cx, "ctrl-y");
+        }
+        if doc(w, cx) != last {
+            fault("Redo does not give the edit back".into());
+        }
+    }
+    w.update(cx, |this, _| { this.shape_text_end(); this.draw_sel = None; this.draw_grp.clear(); this.set_doc(before.clone()) });
+}
+
+/// The drawings of long documents, moved, resized and deleted with the mouse
+#[gpui::test]
+fn drawings_in_long_documents(cx: &mut gpui::TestAppContext) {
+    let places: usize = std::env::var("OFFICEWORK_TYPING_PLACES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
+    let only = std::env::var("OFFICEWORK_TYPING_ONLY").ok();
+    let ops: Vec<_> = DRAWING_OPS.into_iter().filter(|o| only.as_ref().is_none_or(|l| l.split(',').any(|x| x == *o))).collect();
+    let (w, vcx) = open(cx);
+    let mut out = Faults::default();
+    for (i, (name, d)) in docs().into_iter().enumerate() {
+        let start = std::time::Instant::now();
+        let mut dice = Dice(seed() ^ ((i as u64 + 1) << 24));
+        show(&w, vcx, &d);
+        for n in 0..places {
+            let op = ops[dice.below(ops.len())];
+            drawing_edit(&w, vcx, &mut dice, &mut out, &name, op, n % 3 == 0);
+        }
+        eprintln!("{name}: {:.1}s", start.elapsed().as_secs_f32());
+        if let Ok(f) = std::env::var("OFFICEWORK_TYPING_OUT") {
+            std::fs::write(f, format!("{}\tedits\n{}", out.edits, out.report())).unwrap();
+        }
+    }
+    let report = out.report();
+    assert!(report.is_empty(), "{} edits\n{report}", out.edits);
+}
+
 // ---- the documents ------------------------------------------------------------------------
 
 fn seed() -> u64 {

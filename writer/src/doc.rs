@@ -264,6 +264,7 @@ impl Writer {
             page_flat: None,
             page_nums: None,
             flat_pagination: None,
+            pages_made: None,
             page_src: None,
             lay_cache: None,
             lay_incremental_runs: 0,
@@ -1141,16 +1142,17 @@ impl Writer {
         // come after the last layout, because each layout hands back a new
         // sheet and the pictures live on that sheet
         lap.mark("keep");
-        paper::anchored_pictures(&composed, &mut self.page, self.pg);
+        let pn = self.sheet_pagination();
+        paper::anchored_pictures_pg(&composed, &mut self.page, self.pg, &pn);
         lap.mark("anchored");
-        self.yosomono = paper::foreign_shapes(&composed, &self.page, self.pg);
+        self.yosomono = paper::foreign_shapes_pg(&composed, &self.page, self.pg, &pn);
         lap.mark("foreign_shapes");
         // Where the drawings that stand on paragraphs are, for picking them. Only when the
         // laid-out copy holds the same drawings as the document (the numbers are the same)
         // (a page with no anchored drawing and no inline one has nothing to look through)
         let anchored = !self.page.anchors_at.is_empty();
         self.drawing_boxes = if anchored && composed.drawing_anchors() == self.doc.drawing_anchors() {
-            paper::drawing_boxes(&composed, &self.page, self.pg)
+            paper::drawing_boxes_pg(&composed, &self.page, self.pg, &pn)
         } else {
             Vec::new()
         };
@@ -1459,6 +1461,15 @@ impl Writer {
         (p, y - self.page_offsets.get(p).copied().unwrap_or(0.0))
     }
 
+    /// The pages of the sheet that is shown: the ones the layout was cut into, at the places where
+    /// they stand on the screen
+    pub(crate) fn sheet_pagination(&self) -> paper::Pagination {
+        match &self.pages_made {
+            Some(pn) if self.sheets() && self.page_lefts.is_empty() && self.page_tops.len() == pn.offsets.len() && self.page.lines.len() == pn.pages.len() => pn.folded(&self.page_tops),
+            _ => paper::paginate_full(&self.page, paper::Paper::from_page(&self.pg)),
+        }
+    }
+
     /// The top of the paper of page `k` in the roll (mm): what a place on the page is counted from.
     /// The pages stand under each other with a gap, at `page_tops`; only a view without separate
     /// pages has them at the offsets of the layout
@@ -1572,7 +1583,7 @@ impl Writer {
         &self,
         doc: &Document,
     ) -> (std::collections::BTreeMap<usize, usize>, Vec<usize>) {
-        let (pages, _) = paper::paginate(&self.page, paper::Paper::from_page(&self.pg));
+        let pages = self.sheet_pagination().pages;
         let mut starts: Vec<usize> = Vec::new();
         let mut at = 0usize;
         for p in doc.paragraphs() {
@@ -1648,7 +1659,7 @@ impl Writer {
         if doc.ink.is_empty() {
             return doc;
         }
-        let homes = paper::PageHomes::of(&doc, &self.page, self.pg);
+        let homes = paper::PageHomes::of_pages(&doc, &self.page, &self.sheet_pagination().pages);
         let ink = std::mem::take(&mut doc.ink);
         for (i, st) in ink.iter().enumerate() {
             homes.put(&mut doc, st.page, ooxml::ink_anchor_run(st, 9001 + i));
@@ -1666,6 +1677,7 @@ impl Writer {
         // 数え手だけ折ると、1本のはずの流れが「3ページ」と言われる
         // (2026-08-17 に踏んだ)
         self.flat_pagination = None;
+        self.pages_made = None;
         if self.setting().endless() {
             self.page_offsets = vec![0.0];
             self.page_starts = vec![f32::NEG_INFINITY];
@@ -1734,6 +1746,7 @@ impl Writer {
         lap.mark("split_edges");
         let pn = std::sync::Arc::new(pn);
         self.flat_pagination = Some((pushed_paper, pn.clone()));
+        self.pages_made = Some(pn.clone());
         self.page_offsets = pn.offsets.clone();
         self.page_starts = pn.starts.clone();
         self.page_notes = pn.notes.clone();

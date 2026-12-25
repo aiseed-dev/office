@@ -66,7 +66,9 @@ impl Writer {
     /// The rectangle the held drawing would have where the pointer is
     pub(crate) fn drawing_drag_rect(&self, d: &DrawDrag) -> [f32; 4] {
         let [x, y, w, h] = d.start;
-        let (dx, dy) = (d.now.0 - d.from.0, d.now.1 - d.from.1);
+        // (x counts from the left edge of the text, which is another one on a page of another section)
+        let dx = d.now.0 + self.left_at(d.now.1) - d.from.0 - self.left_at(d.from.1);
+        let dy = d.now.1 - d.from.1;
         let min = 3.0;
         match d.grab {
             DrawGrab::Move => [x + dx, y + dy, w, h],
@@ -346,7 +348,95 @@ impl Writer {
         self.draw_sel = Some((paper::BoxKind::Anchor, index));
         self.dirty = true;
         self.lay();
+        self.drawing_settle(index, rect, &e);
+        if d.grab == DrawGrab::Move {
+            self.drawing_keep_page(index, rect, self.page_of_roll(d.now.1).0, &e);
+        }
         true
+    }
+
+    /// The paragraph a drawing was given can go to another page once the drawing has left its old
+    /// place. It would hang from that page, off its edge, and not be printed: it takes another
+    /// paragraph of the page it was let go on (`page`). When none stays there the drawing goes
+    /// with its paragraph and stands at the same height of that page
+    fn drawing_keep_page(&mut self, mut index: usize, rect: [f32; 4], page: usize, e: &typeset::DrawingEdit) {
+        let on = |w: &Self, i: usize| w.box_of((paper::BoxKind::Anchor, i)).map_or(page, |b| b.page);
+        let mut tried: Vec<typeset::InlineDest> = self.doc.drawing_dest(index).into_iter().collect();
+        for _ in 0..6 {
+            if on(self, index) == page {
+                return;
+            }
+            let Some(dest) = self.page_homes(page, rect[1]).into_iter().find(|h| !tried.contains(h)) else { break };
+            tried.push(dest);
+            let Some(n) = self.doc.move_drawings_to(&[index], dest, 0).and_then(|v| v.first().copied()) else { break };
+            index = n;
+            self.draw_sel = Some((paper::BoxKind::Anchor, index));
+            self.lay();
+            self.drawing_settle(index, rect, e);
+        }
+        let there = on(self, index);
+        if there != page {
+            let y = self.page_top(there) + rect[1] - self.page_top(page);
+            self.drawing_settle(index, [rect[0], y, rect[2], rect[3]], e);
+        }
+    }
+
+    /// The places of a page a drawing can stand on, the best for one whose top is at `y` (on the
+    /// roll) first: the paragraphs of the body that begin on the page above `y`, then the other
+    /// ones and the cells of its tables by their distance
+    fn page_homes(&self, page: usize, y: f32) -> Vec<typeset::InlineDest> {
+        let mut starts: std::collections::HashMap<usize, usize> = Default::default();
+        let mut at = 0usize;
+        for (bi, b) in self.doc.blocks.iter().enumerate() {
+            if let typeset::Block::Para(p) = b {
+                starts.insert(at, bi);
+                at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
+            }
+        }
+        let mut out: Vec<(bool, f32, typeset::InlineDest)> = Vec::new();
+        for l in self.page.lines.iter().filter(|l| l.from_body && self.page_of_roll(l.y_mm).0 == page) {
+            if let Some(bi) = starts.remove(&l.byte0) {
+                out.push((l.y_mm > y, (l.y_mm - y).abs(), typeset::InlineDest::Block(bi)));
+            }
+        }
+        for b in self.page.cell_boxes.iter().filter(|b| self.page_of_roll(b.top_mm + 0.1).0 == page) {
+            let far = (b.top_mm - y).max(y - b.top_mm - b.h_mm).max(0.0);
+            out.push((true, far, typeset::InlineDest::Cell { table: b.table, row: b.row, col: b.col }));
+        }
+        out.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap_or(std::cmp::Ordering::Equal));
+        out.into_iter().map(|o| o.2).collect()
+    }
+
+    /// The text can flow another way round a drawing that was let go, and its paragraph moves with
+    /// the text: the offsets are worked out again until the drawing stands where it was let go.
+    /// The nearest place found is kept
+    fn drawing_settle(&mut self, index: usize, rect: [f32; 4], e: &typeset::DrawingEdit) {
+        let off = |w: &Self| {
+            w.box_of((paper::BoxKind::Anchor, index)).map(|b| {
+                let r = w.drawing_rect(b);
+                (rect[0] - r[0], rect[1] - r[1])
+            })
+        };
+        let far = |o: (f32, f32)| o.0.abs().max(o.1.abs());
+        let Some(mut now) = off(self) else { return };
+        let (mut e, mut best) = (e.clone(), (far(now), e.clone()));
+        for _ in 0..4 {
+            if far(now) < 0.2 {
+                return;
+            }
+            (e.x_mm, e.y_mm) = (e.x_mm.map(|x| x + now.0), e.y_mm.map(|y| y + now.1));
+            self.doc.edit_drawing(index, &e);
+            self.lay();
+            let Some(o) = off(self) else { break };
+            now = o;
+            if far(now) < best.0 {
+                best = (far(now), e.clone());
+            }
+        }
+        if e != best.1 {
+            self.doc.edit_drawing(index, &best.1);
+            self.lay();
+        }
     }
 
     /// The paragraph a drawing that is carried goes to, and the byte in it: the cell under the
@@ -365,8 +455,16 @@ impl Writer {
                 }
             }
         }
-        let (_, para_block) = self.page_head_paras(&self.doc);
-        para_block.get(self.para_at_y(rect[1])).map(|b| (typeset::InlineDest::Block(*b), 0))
+        // A paragraph of the page the pointer is on; on a page that a paragraph of an earlier one
+        // fills, that paragraph
+        self.page_homes(self.page_of_roll(y).0, rect[1])
+            .first()
+            .copied()
+            .or_else(|| {
+                let (_, para_block) = self.page_head_paras(&self.doc);
+                para_block.get(self.para_at_y(rect[1])).map(|b| typeset::InlineDest::Block(*b))
+            })
+            .map(|dest| (dest, 0))
     }
 
     /// A picked odt group is let go: every shape of it moves by what the pointer moved, or, with a

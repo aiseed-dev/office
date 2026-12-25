@@ -267,8 +267,10 @@ mod tests {
             let (_, cy, _) = this.caret_xy();
             let (page, _, o) = this.ruler_h(cy);
             let edge = page.start + page.margin_a_mm * o.px_per_mm;
-            this.ruler_down(edge, 12.0, 1);
-            this.ruler_move(page.start + 40.0 * o.px_per_mm, 12.0);
+            // (above the indent boxes, which stand on the margin edge)
+            let y = 10.0 * o.scale;
+            this.ruler_down(edge, y, 1);
+            this.ruler_move(page.start + 40.0 * o.px_per_mm, y);
             this.ruler_up();
             assert!((this.left_at(cy) - 40.0).abs() < 0.2 || (this.pg.left_mm - 40.0).abs() < 0.2, "{} {}", this.left_at(cy), this.pg.left_mm);
         });

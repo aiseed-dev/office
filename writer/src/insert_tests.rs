@@ -1016,6 +1016,8 @@ fn the_wrapping_list_changes_how_text_goes_round_a_drawing(cx: &mut gpui::TestAp
         let xml = ooxml::write_document_xml(&this.doc_for_save(None));
         assert!(xml.contains(r#"behindDoc="1""#), "the file has it: {xml}");
         this.cancel_now(cx);
+        // (Escape lets the drawing go)
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
         this.wrap_choose("tight");
         assert_eq!(this.wrap_now(), Some("tight"));
         assert!(this.doc.drawing_anchors()[0].contains("<wp:wrapTight wrapText=\"bothSides\"><wp:wrapPolygon"));

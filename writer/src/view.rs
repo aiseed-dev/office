@@ -1578,8 +1578,8 @@ impl Render for Writer {
             let left = self.page_corner(self.hf_page.min(self.page_offsets.len().max(1) - 1)).2.margin_mm;
             paper = paper.child(div().absolute()
                 .left(px((left + x) * pxmm))
-                .top(px(y * pxmm - sz * CARET_TOP))
-                .w(px(1.5)).h(px(sz * CARET_H))
+                .top(px(y * pxmm - sz * if pics { CARET_TOP_PIC } else { CARET_TOP }))
+                .w(px(1.5)).h(px(sz * if pics { CARET_H_PIC } else { CARET_H }))
                 .bg(crate::dk::lc(0x165E83)));
         }
         // The drawing that stands on a paragraph and is selected: a frame with handles. While

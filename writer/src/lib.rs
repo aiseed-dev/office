@@ -328,6 +328,8 @@ pub struct Writer {
     page_nums: Option<(usize, Vec<(usize, typeset::Cells)>)>,
     /// What `refresh_hf` paginated (the paper and the pagination of the unfolded sheet), for the pages made from that sheet
     flat_pagination: Option<(paper::Paper, std::sync::Arc<paper::Pagination>)>,
+    /// The same pagination, kept while the sheet is shown ([`Writer::sheet_pagination`])
+    pages_made: Option<std::sync::Arc<paper::Pagination>>,
     /// What the screen's page pictures and the PDF are made from, kept by the
     /// last layout (`paper::page_leaves`, docs/design/display-as-picture.ja.adoc)
     pub(crate) page_src: Option<paper::PageSource>,

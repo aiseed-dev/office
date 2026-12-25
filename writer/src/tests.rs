@@ -5196,6 +5196,93 @@ mod doc_shape_tests {
         });
     }
 
+    /// The pages of the screen are the pages of the print, also for the drawings: the sheet that
+    /// was put under each other page by page is not cut into pages again (a landscape section
+    /// among upright ones gave one page more, and every drawing after it was one page off)
+    #[gpui::test]
+    fn the_drawings_after_a_landscape_section_are_on_the_page_of_the_print(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let tall = typeset::PageSetup::default();
+            let mut wide = tall;
+            std::mem::swap(&mut wide.w_mm, &mut wide.h_mm);
+            wide.left_mm += 7.0;
+            let mut d = Document::plain(&vec!["line"; 140].join("\n"));
+            let mut n = 0;
+            for b in &mut d.blocks {
+                let typeset::Block::Para(p) = b else { continue };
+                n += 1;
+                let page = match n { 30 | 90 => tall, 60 | 110 => wide, _ => continue };
+                p.sect = Some(typeset::SectionBreak { raw: String::new(), page, continuous: false, hf: Default::default() });
+            }
+            for at in [70, 100, 135] {
+                if let typeset::Block::Para(p) = &mut d.blocks[at] {
+                    p.anchors.push(docx_box(60.0, 5.0, 30.0, 20.0).replace("box7", &format!("box{at}")));
+                }
+            }
+            d.page = Some(tall);
+            this.native = false;
+            this.view_only = false;
+            this.pg = tall;
+            this.set_doc(d);
+            this.lay();
+            let (flat, page, _) = paper::doc_to_sheet(&this.doc, None).expect("not laid out");
+            let print = paper::drawing_boxes(&this.doc, &flat, page);
+            assert_eq!((print.len(), this.drawing_boxes.len()), (3, 3));
+            for (a, b) in print.iter().zip(&this.drawing_boxes) {
+                assert_eq!(a.page, b.page, "{a:?} {b:?}");
+                assert!((a.y_mm - b.y_mm).abs() < 0.1 && (a.x_mm - b.x_mm).abs() < 0.1, "{a:?} {b:?}");
+            }
+            assert_eq!(this.sheet_pagination().offsets, this.page_tops);
+            // Carried down to a page with another left margin, it follows the pointer: x counts
+            // from the left edge of the text of the page the pointer is on
+            let (up, down) = (this.page_top(0) + 50.0, this.page_top(1) + 50.0);
+            assert!((this.left_at(down) - this.left_at(up) - 7.0).abs() < 0.01);
+            let r = this.drawing_drag_rect(&crate::drawing_pick::DrawDrag {
+                kind: paper::BoxKind::Anchor, index: 0, grab: crate::drawing_pick::DrawGrab::Move, from: (10.0, up), now: (3.0, down), start: [40.0, up, 30.0, 20.0],
+            });
+            assert!((r[0] - 40.0).abs() < 0.01, "{r:?}");
+        });
+    }
+
+    /// A drawing let go above the first line of a page stands on that page, not on the last
+    /// paragraph of the page before
+    #[gpui::test]
+    fn a_drawing_dropped_at_the_top_of_a_page_belongs_to_that_page(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            with_drawing(this);
+            let mut d = this.doc.clone();
+            if let typeset::Block::Para(p) = &mut d.blocks[3] {
+                p.page_break_before = true;
+            }
+            this.set_doc(d);
+            this.lay();
+            let r = this.drawing_rect(&this.drawing_boxes[0].clone());
+            let pxmm = PX_PER_MM * this.zoom;
+            let at = ((r[0] + 15.0) * pxmm + 28.0, (r[1] + 10.0 - this.scroll_mm) * pxmm + 14.0);
+            let down = this.page_top(1) + 3.0 - r[1];
+            this.drag_for_check(at, (at.0, at.1 + down * pxmm));
+            assert_eq!(this.doc.drawing_home(0), Some(3));
+            let b = this.drawing_boxes[0].clone();
+            assert!(b.page == 1 && (b.y_mm - 3.0).abs() < 0.2, "{b:?}");
+        });
+    }
+
+    /// Escape lets a picked drawing go
+    #[gpui::test]
+    fn escape_lets_a_picked_drawing_go(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            let (px, py) = with_drawing(this);
+            this.click_at_ctrl(px, py, false, false);
+            this.draw_drag = None;
+            assert!(this.draw_sel.is_some());
+            this.cancel_now(cx);
+            assert_eq!(this.draw_sel, None);
+        });
+    }
+
     #[gpui::test]
     fn a_handle_of_a_picked_drawing_changes_its_size(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));

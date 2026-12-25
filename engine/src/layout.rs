@@ -827,6 +827,22 @@ fn oku_gazou(sheet: &mut Sheet, im: &InlineImage, rect: [f32; 4]) {
     }
 }
 
+/// Put a picture that stands in a line of a table cell on the sheet. A picture wider than the
+/// cell is cut at the cell's right edge (`right`): Word shows 96.7mm of the 101.6mm balloon photo
+/// of its balloon card, up to the edge of the cell (2026-10-16). The cut is a fill rectangle
+/// reaching past the shown box (ECMA-376 20.1.8.30), which the paper side already draws and cuts
+fn put_in_cell(sheet: &mut Sheet, im: &InlineImage, rect: [f32; 4], right: f32) {
+    let [x, top, w, h] = rect;
+    let shown = right - x;
+    if x + w > right + 0.01 && shown > 0.01 && im.fill.is_none() && im.shape.is_none() {
+        let mut cut = im.clone();
+        cut.fill = Some([0.0, 0.0, 1.0 - w / shown, 0.0]);
+        oku_gazou(sheet, &cut, [x, top, shown, h]);
+    } else {
+        oku_gazou(sheet, im, rect);
+    }
+}
+
 /// Whether a picture stands in the middle of the text: it has a place after
 /// the first character of the paragraph (the head ones are laid by
 /// [`atama_no_gazou_mm`], the floating ones by the paper side). Word draws an
@@ -6474,20 +6490,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 let mut ix = x0 + zure + sagari - atama_haba;
                 for (_, im, iw, ih, atama, _) in gazou.iter().filter(|g| g.0 == j && g.5.is_none()) {
                     let top = if *atama { yy - ih } else { yy - agari };
-                    // A picture wider than the cell is cut at the cell's
-                    // right edge: Word shows 96.7mm of the 101.6mm balloon
-                    // photo of its balloon card, up to the edge of the cell
-                    // (2026-10-16). The cut is a fill rectangle reaching past
-                    // the shown box (ECMA-376 20.1.8.30), which the paper
-                    // side already draws and cuts
-                    let mieru = cell_migi - ix;
-                    if ix + iw > cell_migi + 0.01 && mieru > 0.01 && im.fill.is_none() && im.shape.is_none() {
-                        let mut kiru = im.clone();
-                        kiru.fill = Some([0.0, 0.0, 1.0 - iw / mieru, 0.0]);
-                        oku_gazou(sheet, &kiru, [ix, top, mieru, *ih]);
-                    } else {
-                        oku_gazou(sheet, im, [ix, top, *iw, *ih]);
-                    }
+                    put_in_cell(sheet, im, [ix, top, *iw, *ih], cell_migi);
                     ix += iw;
                 }
                 // **均等割り付け**(段落の `distribute` と `w:tcFitText`)。
@@ -6517,7 +6520,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         let end = c.x_mm + c.w_mm;
                         let mut ix = if c.w_mm >= total - 0.01 { end - total } else { end };
                         for (im, top) in ims {
-                            oku_gazou(sheet, im, [ix, yy + dip + top, im.w_mm, im.h_mm]);
+                            put_in_cell(sheet, im, [ix, yy + dip + top, im.w_mm, im.h_mm], cell_migi);
                             ix += im.w_mm;
                         }
                     }
