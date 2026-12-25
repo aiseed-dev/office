@@ -6127,6 +6127,20 @@ mod tests {
         assert_eq!(write(&d), src, "往復していない");
     }
 
+    /// Bold text that begins with `[x]` is no item of a checklist, which has a space after its mark
+    #[test]
+    fn bold_text_that_begins_with_a_box_is_not_a_checklist() {
+        for line in ["* [x] a", "** [ ] b", "- [ ] c", "* [X]"] {
+            assert!(is_task_list(line), "{line}");
+        }
+        for line in ["*[x]a*", "**[ ] a**", "*[x] a*", "* [x]a", "[x] a", "-[ ] a"] {
+            assert!(!is_task_list(line), "{line}");
+        }
+        let d = parse("前\n\n[.a7]\n*[x]書式*\n").unwrap();
+        let p = d.paragraphs().last().unwrap();
+        assert_eq!((p.style_id.as_deref(), p.runs[0].text.as_str(), p.runs[0].fmt.bold), (Some("a7"), "[x]書式", true));
+    }
+
     /// `:書式:` names the format; the old keys `:template:` and `:テンプレート:` read the same,
     /// and a docx or xlsx named there is a file to fill, not a format
     #[test]
@@ -6147,19 +6161,14 @@ mod tests {
     }
 }
 
-/// **作業のリストの行か。**
-///
-/// `*` か `-` を段の数だけ並べ、`[ ]` か `[x]` が続く形です。
-/// `* [ ]` `** [x]` `- [ ]` のどれも作業のリストです。
+/// Whether the line is an item of a checklist: `*` or `-` as many times as the item is deep, a
+/// space, `[ ]` or `[x]`, and a space or the end of the line, as in Asciidoctor. Without the
+/// space, `*[x]words*` is bold text
 pub(crate) fn is_task_list(t: &str) -> bool {
-    let mark = t.chars().next().filter(|c| *c == '*' || *c == '-');
-    let Some(mark) = mark else { return false };
-    let rest = t.trim_start_matches(mark);
-    if rest.len() == t.len() {
-        return false;
-    }
-    let rest = rest.strip_prefix(' ').unwrap_or(rest);
-    rest.starts_with("[ ]") || rest.starts_with("[x]") || rest.starts_with("[X]")
+    let Some(mark) = t.chars().next().filter(|c| *c == '*' || *c == '-') else { return false };
+    let Some(rest) = t.trim_start_matches(mark).strip_prefix([' ', '\t']) else { return false };
+    let rest = rest.trim_start();
+    ["[ ]", "[x]", "[X]"].iter().any(|b| rest.strip_prefix(b).is_some_and(|r| r.is_empty() || r.starts_with([' ', '\t'])))
 }
 
 /// **`-` の箇条書き**(2026-08-27)。AsciiDoc は `*` と `-` の両方を
