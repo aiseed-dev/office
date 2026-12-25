@@ -1950,7 +1950,7 @@ pub fn section_hf_at(doc: &Document, bi: usize) -> Option<crate::doc::SectionHf>
     for (j, b) in doc.blocks.iter().enumerate().skip(bi) {
         if let Block::Para(p) = b {
             if p.sect.is_some() {
-                return doc.sect_hf.get(&j).cloned();
+                return doc.sect_hf_of(j).cloned();
             }
         }
     }
@@ -1962,7 +1962,7 @@ pub fn section_hf_key_at(doc: &Document, bi: usize) -> Option<usize> {
     for (j, b) in doc.blocks.iter().enumerate().skip(bi) {
         if let Block::Para(p) = b {
             if p.sect.is_some() {
-                return doc.sect_hf.contains_key(&j).then_some(j);
+                return doc.sect_key(j);
             }
         }
     }

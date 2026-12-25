@@ -2352,7 +2352,7 @@ impl Conv {
             }
             let seg = &segs[k].1;
             if let Block::Para(p) = &mut self.doc.blocks[end] {
-                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: seg.page, continuous: false });
+                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: seg.page, continuous: false, hf: typeset::HfKey(Some(end)) });
             }
             self.doc.sect_hf.insert(
                 end,

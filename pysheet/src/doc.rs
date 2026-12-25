@@ -1767,7 +1767,7 @@ impl PyDoc {
         // 印を付けます。文書末の sectPr にも w:type を書くのは、Word が
         // 節の始め方をその節の sectPr から読むためです
         let raw = set_sect_continuous(&raw, continuous);
-        let brk = typeset::SectionBreak { raw: raw.clone(), page, continuous };
+        let brk = typeset::SectionBreak { raw: raw.clone(), page, continuous, hf: typeset::HfKey::DOCUMENT };
         g.doc.blocks.push(Block::Para(Paragraph {
             line_spacing: 1.0,
             sect: Some(brk),

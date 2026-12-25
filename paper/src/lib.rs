@@ -2345,7 +2345,7 @@ mod tests {
         let hf = |t: &str| HeadFoot { paragraphs: vec![para(t)], ..Default::default() };
         let owari = |t: &str| {
             let mut p = para(t);
-            p.sect = Some(typeset::SectionBreak { raw: String::new(), page: paper, continuous: false });
+            p.sect = Some(typeset::SectionBreak { raw: String::new(), page: paper, continuous: false, hf: Default::default() });
             Block::Para(p)
         };
         let mut d = Document {
@@ -2493,7 +2493,7 @@ mod tests {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
             sect: sect.map(|page| typeset::SectionBreak {
-                raw: String::new(), page, continuous: false }),
+                raw: String::new(), page, continuous: false, hf: Default::default() }),
             ..Default::default()
         });
         let d = Document {
@@ -2540,7 +2540,7 @@ mod tests {
         let para = |t: &str, sect: Option<(PageSetup, bool)>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
-            sect: sect.map(|(page, continuous)| typeset::SectionBreak { raw: String::new(), page, continuous }),
+            sect: sect.map(|(page, continuous)| typeset::SectionBreak { raw: String::new(), page, continuous, hf: Default::default() }),
             ..Default::default()
         });
         let mut d = Document {
@@ -2773,7 +2773,7 @@ mod tests {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
             sect: sect.map(|page| typeset::SectionBreak {
-                raw: String::new(), page, continuous: false }),
+                raw: String::new(), page, continuous: false, hf: Default::default() }),
             ..Default::default()
         });
         let d = Document {
@@ -2821,7 +2821,7 @@ mod tests {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
             sect: sect.map(|page| typeset::SectionBreak {
-                raw: String::new(), page, continuous: false }),
+                raw: String::new(), page, continuous: false, hf: Default::default() }),
             ..Default::default()
         });
         let d = Document {
@@ -2917,7 +2917,7 @@ mod tests {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
             sect: sect.map(|page| typeset::SectionBreak {
-                raw: String::new(), page, continuous: false }),
+                raw: String::new(), page, continuous: false, hf: Default::default() }),
             ..Default::default()
         });
         let long_text = "いろはにほへとちりぬるを。".repeat(120);

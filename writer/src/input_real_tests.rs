@@ -1439,6 +1439,329 @@ fn adoc_in_long_documents() {
     assert!(report.is_empty(), "{} edits\n{report}", out.edits);
 }
 
+// ---- pastes between documents ---------------------------------------------------------------
+
+fn style_name(d: &typeset::Document, id: &Option<String>) -> Option<String> {
+    let id = id.as_ref()?;
+    d.styles.iter().chain(&d.styles_new).find(|s| &s.id == id).map(|s| s.name.to_lowercase())
+}
+
+/// What a copy brings along: the frame of a paragraph, without the ids that mean something only
+/// in their own document
+fn brought(d: &typeset::Document, p: &Paragraph) -> Paragraph {
+    let mut f = frame(p);
+    f.style_id = style_name(d, &f.style_id);
+    f.list_id = f.list_id.map(|_| 1);
+    f
+}
+
+fn show(w: &W, cx: Cx, d: &typeset::Document) {
+    let d = d.clone();
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.view_only = false;
+        this.set_doc(d);
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
+/// The text of every paragraph and cell, in order
+fn all_text(blocks: &[Block]) -> Vec<String> {
+    let mut v = vec![];
+    typeset::each_paragraph(blocks, &mut |p| v.push(text(p)));
+    v
+}
+
+/// Copies a stretch of `a`, pastes it at `places` places of `b`, and saves the last one
+fn paste_pair(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, (an, a): (&str, &typeset::Document), (bn, b): (&str, &typeset::Document), places: usize) {
+    // The stretch: a few paragraphs, or paragraphs with a table between them
+    let blocks_of: Vec<usize> = (0..a.blocks.len()).filter(|&i| matches!(a.blocks[i], Block::Para(_))).collect();
+    let paras = body_paras(a);
+    let hard = |p: &Paragraph| p.raw_adoc.is_some() || p.toc || p.runs.iter().any(|r| r.fmt.sdt.is_some() || r.fmt.field.is_some() || r.fmt.rev.is_some());
+    let mut pick = None;
+    for _ in 0..40 {
+        if paras.is_empty() {
+            break;
+        }
+        let i = dice.below(paras.len());
+        let j = (i + [0, 0, 1, 2, 5][dice.below(5)]).min(paras.len() - 1);
+        if paras[i..=j].iter().any(|p| hard(p)) || text(paras[i]).is_empty() || (j > i && text(paras[j]).is_empty()) {
+            continue;
+        }
+        pick = Some((i, j));
+        // Tables are few: look for them
+        if blocks_of[j] - blocks_of[i] != j - i || dice.below(3) > 0 {
+            break;
+        }
+    }
+    let Some((i, j)) = pick else { return };
+    let tables = blocks_of[j] - blocks_of[i] != j - i;
+    let starts: Vec<usize> = paras.iter().scan(0, |at, p| { let s = *at; *at += text(p).len() + 1; Some(s) }).collect();
+    let (ti, tj) = (text(paras[i]), text(paras[j]));
+    let head = dice.below(2) == 0;
+    let tail = dice.below(2) == 0;
+    let (mut x, mut y) = (if head { 0 } else { char_at(&ti, dice.below(ti.chars().count())) }, if tail { tj.len() } else { char_at(&tj, dice.below(tj.chars().count())) });
+    if i == j && x >= y {
+        (x, y) = (0, ti.len());
+    }
+    let (from, to) = (starts[i] + x, starts[j] + y);
+    show(w, cx, a);
+    let same = w.update(cx, |this, cx| {
+        this.switch_target(Target::Body);
+        this.hirosa = None;
+        if tables {
+            this.hirosa = Some((Ten { cell: None, byte: from }, Ten { cell: None, byte: to }));
+        } else {
+            this.ed.move_to(from, false);
+            this.ed.move_to(to, true);
+        }
+        this.copy_now(cx);
+        this.hirosa = None;
+        this.doc.blocks == a.blocks
+    });
+    let kind = match (tables, i == j) {
+        (true, _) => "with a table",
+        (_, true) => "in a line",
+        _ => "lines",
+    };
+    if !same {
+        out.add(format!("copy\t{kind}\tCopy changes the document"), format!("{an} {i}-{j}"));
+    }
+    let clip = &a.body_text()[from..to];
+    show(w, cx, b);
+    let before = doc(w, cx);
+    let bp: Vec<Paragraph> = body_paras(&before).into_iter().cloned().collect();
+    let btext = before.body_text();
+    for n in 0..places {
+        // The place: an empty paragraph, or the start, the end or the middle of one
+        let empties: Vec<usize> = (0..bp.len()).filter(|&k| text(&bp[k]).is_empty()).collect();
+        let k = if !empties.is_empty() && dice.below(4) == 0 { empties[dice.below(empties.len())] } else { dice.below(bp.len().max(1)) };
+        let Some(q) = bp.get(k) else { return };
+        if hard(q) {
+            continue;
+        }
+        let t = text(q);
+        let off = match dice.below(3) { 0 => 0, 1 => t.len(), _ => char_at(&t, dice.below(t.chars().count().max(1))) };
+        let at = bp[..k].iter().map(|p| text(p).len() + 1).sum::<usize>() + off;
+        put_caret(w, cx, Target::Body, at, at);
+        w.update(cx, |this, cx| this.paste_now(cx));
+        cx.run_until_parked();
+        out.edits += 1;
+        let after = doc(w, cx);
+        let spot = kind_of(&bp, k, off, Target::Body);
+        let mut fault = |what: String| out.add(format!("paste {kind}\t{spot}\t{what}"), format!("{an} {i}:{x}-{j}:{y} -> {bn} {k}:{off}"));
+        let ap: Vec<Paragraph> = body_paras(&after).into_iter().cloned().collect();
+        let want = format!("{}{clip}{}", &btext[..at], &btext[at..]);
+        let grew = ap.len() as isize - bp.len() as isize;
+        // (a table pasted last at the end of a paragraph leaves no empty paragraph behind it)
+        if tables && y == 0 && off == t.len() && after.body_text() == format!("{}{}{}", &btext[..at], &clip[..clip.len() - 1], &btext[at..]) {
+            show(w, cx, b);
+            continue;
+        }
+        if after.body_text() != want {
+            fault(format!("the text is not the one before with the copied text in it ({grew:+} paragraphs for {})", j - i));
+            if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                let now = after.body_text();
+                let same = now.chars().zip(want.chars()).take_while(|(x, y)| x == y).count();
+                let part = |s: &str| s.chars().skip(same.saturating_sub(30)).take(80).collect::<String>();
+                eprintln!("TEXT {an} -> {bn}: WANT {:?} NOW {:?} at {same}, copied {:?}", part(&want), part(&now), clip.chars().take(60).collect::<String>());
+            }
+        } else {
+            for (m, src) in paras[i..=j].iter().enumerate() {
+                let got = &ap[k + m];
+                let (a0, a1) = (if m == 0 { x } else { 0 }, if m == j - i { y } else { text(src).len() });
+                let shift = if m == 0 { off } else { 0 };
+                let cut = |p: &Paragraph, a: usize, b: usize| -> Vec<(char, Run)> {
+                    let s = text(p);
+                    let (c0, c1) = (s[..a].chars().count(), s[..b].chars().count());
+                    letters(p)[c0..c1].to_vec()
+                };
+                // (the same text can stand in other paragraphs when the ends of the copy are empty)
+                if text(got).len() < shift + a1 - a0 {
+                    fault("the text stands in other paragraphs".into());
+                    if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                        eprintln!("OTHER {an} -> {bn}: {m} {:?} / {:?} copied {:?}", text(src).chars().take(50).collect::<String>(), text(got).chars().take(50).collect::<String>(), clip.chars().take(50).collect::<String>());
+                    }
+                    break;
+                }
+                let look = |d: &typeset::Document, v: Vec<(char, Run)>| v.into_iter().map(|(c, r)| {
+                    let mut r2 = r.clone();
+                    r2.fmt.footnote = None;
+                    (c, seen_look(&r2), style_name(d, &r.fmt.style_id), r.fmt.link.clone())
+                }).collect::<Vec<_>>();
+                let (want, now) = (look(a, cut(src, a0, a1)), look(&after, cut(got, shift, shift + a1 - a0)));
+                if let Some((p, q)) = want.iter().zip(&now).find(|(p, q)| p != q) {
+                    fault(format!("the look of the letters is not the one copied: {}", if p.1 != q.1 { "format" } else if p.2 != q.2 { "style" } else { "link" }));
+                }
+                // The paragraph itself, when all of it was copied
+                let whole = (m > 0 || (x == 0 && (t.is_empty() || (off == 0 && j > i)))) && (m < j - i || y == tj.len());
+                if whole {
+                    let (p, q) = (brought(a, src), brought(&after, got));
+                    if p != q {
+                        fault(format!("the paragraph is not the one copied: {}", differs(&p, &q)));
+                    }
+                }
+            }
+            // All the others are as they were
+            let more = j - i;
+            if ap[..k] != bp[..k] || ap[k + more + 1..] != bp[k + 1..] {
+                fault("another paragraph changed".into());
+            }
+            if tables {
+                let inner: Vec<&Table> = a.blocks[blocks_of[i]..blocks_of[j]].iter().filter_map(|b| match b { Block::Table(t) => Some(t), _ => None }).collect();
+                let (ta, tb) = (after.tables().count(), before.tables().count());
+                if ta != tb + inner.len() {
+                    fault(format!("{} tables for {}", ta as isize - tb as isize, inner.len()));
+                } else {
+                    let first = before.blocks.iter().scan(0, |n, b| { let was = *n; if matches!(b, Block::Para(_)) { *n += 1; } Some((was, b)) }).filter(|(n, b)| *n <= k && matches!(b, Block::Table(_))).count();
+                    for (m, t) in inner.iter().enumerate() {
+                        let Some(got) = after.tables().nth(first + m) else { continue };
+                        let bare = |d: &typeset::Document, t: &Table| {
+                            let mut t = t.clone();
+                            // (bookmarks stay behind: a name stands once in a document)
+                            t.marks.clear();
+                            t.for_each_paragraph_mut(&mut |p| {
+                                let runs = std::mem::take(&mut p.runs);
+                                *p = Paragraph { runs, ..brought(d, p) };
+                                p.runs.iter_mut().for_each(|r| r.fmt.style_id = style_name(d, &r.fmt.style_id));
+                            });
+                            t
+                        };
+                        let (p, q) = (bare(a, t), bare(&after, got));
+                        if p != q {
+                            let (sp, sq) = (format!("{p:#?}"), format!("{q:#?}"));
+                            let line = sp.lines().zip(sq.lines()).find(|(a, b)| a != b).map(|(a, b)| format!("{} / {}", a.trim(), b.trim())).unwrap_or_default();
+                            let line: String = line.chars().filter(|c| !c.is_numeric()).take(70).collect();
+                            fault(format!("the table is not the one copied: {line}"));
+                        }
+                    }
+                }
+            }
+        }
+        // Everything that is named is there
+        let mut lost = BTreeMap::new();
+        typeset::each_paragraph(&after.blocks, &mut |p| {
+            for id in p.style_id.iter().chain(p.runs.iter().filter_map(|r| r.fmt.style_id.as_ref())) {
+                if style_name(&after, &Some(id.clone())).is_none() && style_name(a, &Some(id.clone())).is_some() {
+                    lost.insert("a style that is not defined", ());
+                }
+            }
+            for f in p.runs.iter().filter_map(|r| r.fmt.footnote.as_ref()) {
+                if !after.footnotes.iter().any(|n| n.id == f.id && n.endnote == f.endnote) {
+                    lost.insert("a footnote mark without its note", ());
+                }
+            }
+        });
+        for x in lost.into_keys() {
+            fault(x.into());
+        }
+        let marks = |d: &typeset::Document| {
+            let mut v = vec![];
+            typeset::each_paragraph(&d.blocks, &mut |p| v.extend(p.runs.iter().filter_map(|r| r.fmt.footnote.clone()).map(|f| (f.id, f.endnote))));
+            v.sort();
+            v
+        };
+        let (m0, m1) = (marks(&before), marks(&after));
+        if m1.windows(2).any(|w| w[0] == w[1]) && m0.windows(2).all(|w| w[0] != w[1]) {
+            fault("two footnote marks for one note".into());
+        }
+        if n + 1 == places {
+            // Saved over the file and opened again
+            let orig = std::env::var("OFFICEWORK_TYPING_DOCS").ok().and_then(|d| std::fs::read(std::path::Path::new(&d).join(bn)).ok());
+            let mut buf = std::io::Cursor::new(Vec::new());
+            match ooxml::write_with(&after, orig.map(std::io::Cursor::new), &mut buf) {
+                Err(e) => fault(format!("it cannot be saved: {e}")),
+                // (`OFFICEWORK_TYPING_SAVED=<folder>` keeps the files)
+                Ok(()) => match ooxml::read(std::io::Cursor::new({
+                    if let Ok(d) = std::env::var("OFFICEWORK_TYPING_SAVED") {
+                        std::fs::write(std::path::Path::new(&d).join(format!("{an}-{bn}")), buf.get_ref()).unwrap();
+                    }
+                    buf.into_inner()
+                })) {
+                    Err(e) => fault(format!("the saved file cannot be opened: {e}")),
+                    Ok((back, _)) => {
+                        if all_text(&back.blocks) != all_text(&after.blocks) {
+                            fault("saved: another text".into());
+                        } else {
+                            let rp = body_paras(&back);
+                            for m in k..=(k + j - i).min(rp.len() - 1) {
+                                let (p, q) = (brought(&after, &ap[m]), brought(&back, rp[m]));
+                                if p.style_id != q.style_id {
+                                    fault("saved: another paragraph style".into());
+                                }
+                                if p.list != q.list || p.list_text != q.list_text {
+                                    fault(format!("saved: another list ({:?} {:?} / {:?} {:?})", p.list, p.list_text, q.list, q.list_text));
+                                }
+                                let look = |d: &typeset::Document, p: &Paragraph| letters(p).into_iter().map(|(c, r)| (c, r.fmt.bold, r.fmt.italic, r.fmt.color.clone(), style_name(d, &r.fmt.style_id))).collect::<Vec<_>>();
+                                if look(&after, &ap[m]) != look(&back, rp[m]) {
+                                    fault("saved: another look of the letters".into());
+                                }
+                            }
+                            let page = |d: &typeset::Document| paper::doc_to_sheet(d, None).map(|s| s.0.lines.iter().map(|l| l.text()).collect::<Vec<_>>());
+                            if let (Ok(p), Ok(q)) = (page(&after), page(&back)) {
+                                if p != q {
+                                    let at = p.iter().zip(&q).find(|(a, b)| a != b).map(|(a, b)| {
+                                        // From a little before the first letter that differs
+                                        let same = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count().saturating_sub(12);
+                                        let part = |s: &String| s.chars().skip(same).take(40).collect::<String>();
+                                        format!("{:?} / {:?}", part(a), part(b))
+                                    });
+                                    fault("saved: the page has other lines".into());
+                                    if std::env::var("OFFICEWORK_TYPING_ONLY").is_ok() {
+                                        eprintln!("PAGE {an} -> {bn}: {at:?}");
+                                        for x in &after.styles_new {
+                                            let Some(y) = back.styles.iter().find(|y| y.id == x.id) else { continue };
+                                            let (x, y) = (format!("{x:#?}"), format!("{y:#?}"));
+                                            let (x, y): (Vec<_>, Vec<_>) = (x.lines().map(str::trim).collect(), y.lines().map(str::trim).collect());
+                                            eprintln!("STYLE {bn}: WAS {:?} NOW {:?}", x.iter().filter(|l| !y.contains(l)).collect::<Vec<_>>(), y.iter().filter(|l| !x.contains(l)).collect::<Vec<_>>());
+                                        }
+                                        for m in k..=(k + j - i).min(rp.len() - 1) {
+                                            eprintln!("PARA {bn} {m}: {}", differs(&brought(&after, &ap[m]), &brought(&back, rp[m])));
+                                            let (x, y) = (letters(&ap[m]), letters(rp[m]));
+                                            if let Some((x, y)) = x.iter().zip(&y).find(|(x, y)| x != y) {
+                                                let one = |r: &Run| Paragraph { runs: vec![r.clone()], ..Default::default() };
+                                                eprintln!("RUN {bn} {m} {:?}: {}", x.0, differs(&one(&x.1), &one(&y.1)));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+            }
+        }
+        undo_redo(w, cx, &before, &after, "v", &mut fault);
+    }
+}
+
+/// Text copied in one document and pasted into the next one
+#[gpui::test]
+fn pastes_in_long_documents(cx: &mut gpui::TestAppContext) {
+    let places: usize = std::env::var("OFFICEWORK_TYPING_PLACES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
+    let (w, vcx) = open(cx);
+    let mut out = Faults::default();
+    let docs = docs();
+    for i in 0..docs.len() {
+        let start = std::time::Instant::now();
+        let mut dice = Dice(seed() ^ ((i as u64 + 1) << 20));
+        let ((an, a), (bn, b)) = (&docs[i], &docs[(i + 1) % docs.len()]);
+        // The document as the program holds it
+        show(&w, vcx, a);
+        let a = doc(&w, vcx);
+        for _ in 0..places.div_ceil(4) {
+            paste_pair(&w, vcx, &mut dice, &mut out, (an, &a), (bn, b), 4);
+        }
+        eprintln!("{an}: {:.1}s", start.elapsed().as_secs_f32());
+        if let Ok(f) = std::env::var("OFFICEWORK_TYPING_OUT") {
+            std::fs::write(f, format!("{}\tedits\n{}", out.edits, out.report())).unwrap();
+        }
+    }
+    let report = out.report();
+    assert!(report.is_empty(), "{} edits\n{report}", out.edits);
+}
+
 // ---- the documents ------------------------------------------------------------------------
 
 fn seed() -> u64 {

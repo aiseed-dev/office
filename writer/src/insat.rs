@@ -116,16 +116,16 @@ impl Writer {
                     .nth(table)
                     .map_or(self.doc.blocks.len(), |(i, _)| i + 1);
                 if !matches!(self.doc.blocks.get(at), Some(typeset::Block::Para(_))) {
-                    self.doc.blocks.insert(at, typeset::Block::Para(Default::default()));
+                    self.doc.insert_block(at, typeset::Block::Para(Default::default()));
                 }
                 at
             }
         };
         let is_table = matches!(block, typeset::Block::Table(_));
         let slot = slot.min(self.doc.blocks.len());
-        self.doc.blocks.insert(slot, block);
+        self.doc.insert_block(slot, block);
         if !matches!(self.doc.blocks.get(slot + 1), Some(typeset::Block::Para(_))) {
-            self.doc.blocks.insert(slot + 1, typeset::Block::Para(Default::default()));
+            self.doc.insert_block(slot + 1, typeset::Block::Para(Default::default()));
         }
         let table = is_table.then(|| self.doc.blocks[..slot].iter().filter(|b| matches!(b, typeset::Block::Table(_))).count());
         self.dirty = true;

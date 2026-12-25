@@ -4,7 +4,7 @@
 #   tools/typing_test.sh build                        build the tests (again after each change)
 #   tools/typing_test.sh short                        the short cases, for the regular check
 #   tools/typing_test.sh run <names>                  other tests of writer, by their names
-#   tools/typing_test.sh long <parts> <places> [text] [tables] [borders] [adoc]
+#   tools/typing_test.sh long <parts> <places> [text] [tables] [borders] [adoc] [pastes]
 #                                                     new places in new documents each time
 #
 # DOCS=<folder of docx files> for `long` (without it, the manuals of this repository).
@@ -27,7 +27,7 @@ build)
 short) cd writer && HOME=$H "$W" input_tests;;
 run) shift; cd writer && HOME=$H "$W" "$@";;
 long)
-  P=$2; N=$3; shift 3; K=${*:-text tables borders adoc}
+  P=$2; N=$3; shift 3; K=${*:-text tables borders adoc pastes}
   rm -f "$T"/out.*
   cd writer || exit 1
   export HOME=$H

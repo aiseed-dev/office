@@ -3787,7 +3787,7 @@ fn parse_part(src: &str, notes: usize) -> Result<(Document, Ledger), String> {
                     None => page_from_attrs(&doc.attrs).map_err(|e| format!("頭の属性: {e}"))?.unwrap_or_default(),
                 },
             };
-            let brk = crate::SectionBreak { raw: String::new(), page: base, continuous: true };
+            let brk = crate::SectionBreak { raw: String::new(), page: base, continuous: true, hf: Default::default() };
             match doc.blocks.last_mut() {
                 Some(Block::Para(p)) if p.sect.is_none() => p.sect = Some(brk),
                 _ => doc.blocks.push(Block::Para(Paragraph { line_spacing: 1.0, sect: Some(brk), ..Default::default() })),

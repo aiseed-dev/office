@@ -319,8 +319,9 @@ impl Writer {
         if ib + 1 < self.doc.blocks.len() && !end_has_break {
             let (raw, page) = end_copy.clone();
             let raw = Self::sect_raw_with(Some(&raw), &page);
+            let hf = self.doc.hf_key_for_break(ib);
             if let typeset::Block::Para(p) = &mut self.doc.blocks[ib] {
-                p.sect = Some(typeset::SectionBreak { raw, page, continuous: true });
+                p.sect = Some(typeset::SectionBreak { raw, page, continuous: true, hf });
             }
             self.start_continuous(eb);
         }
@@ -334,8 +335,8 @@ impl Writer {
                 typeset::Block::Para(p) => typeset::Paragraph { align: p.align, line_spacing: p.line_spacing, ..Default::default() },
                 _ => typeset::Paragraph::default(),
             };
-            first.sect = Some(typeset::SectionBreak { raw, page, continuous: true });
-            self.doc.blocks.insert(ia, typeset::Block::Para(first));
+            first.sect = Some(typeset::SectionBreak { raw, page, continuous: true, hf: self.doc.hf_key_for_break(ia) });
+            self.doc.insert_block(ia, typeset::Block::Para(first));
             shift = 1;
             // the section that held the first selected paragraph starts on the same page now
             ea = ea.map(|k| k + 1);

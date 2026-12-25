@@ -962,45 +962,176 @@ impl Writer {
         if self.hirosa.is_some() {
             // A selection across texts: the paragraphs and the tables it covers
             let blocks = self.hirosa_blocks();
-            keep_clip(Clip { text: self.hirosa_text(), frag: Default::default(), blocks, from: self.doc_no });
+            let styles = self.styles_of(&blocks);
+            let (notes, note_styles) = self.notes_of(&blocks);
+            keep_clip(Clip { text: self.hirosa_text(), frag: Default::default(), blocks, from: self.doc_no, styles: [styles, note_styles].concat(), notes });
         } else if let Some((text, frag)) = self.selection_fragment() {
-            keep_clip(Clip { text, frag, blocks: Vec::new(), from: self.doc_no });
+            let paras: Vec<_> = frag.paras.iter().cloned().map(typeset::Block::Para).collect();
+            let (notes, note_styles) = self.notes_of(&paras);
+            keep_clip(Clip { text, frag, blocks: Vec::new(), from: self.doc_no, styles: [self.styles_of(&paras), note_styles].concat(), notes });
         }
     }
 
     /// The looks kept for `text` when it was copied in this program. They are used only while
     /// the text on the clipboard is the text that was copied
-    pub(crate) fn copied_fragment(&self, text: &str) -> Option<typeset::Fragment> {
-        let (mut frag, from) = RICH_CLIP
-            .with(|g| g.borrow().as_ref().filter(|c| c.text == text && !c.frag.paras.is_empty()).map(|c| (c.frag.clone(), c.from)))?;
+    pub(crate) fn copied_fragment(&mut self, text: &str) -> Option<typeset::Fragment> {
+        let (mut frag, from, styles, notes) = RICH_CLIP
+            .with(|g| g.borrow().as_ref().filter(|c| c.text == text && !c.frag.paras.is_empty()).map(|c| (c.frag.clone(), c.from, c.styles.clone(), c.notes.clone())))?;
+        let names = self.adopt_styles(&styles, from);
+        let marks = self.adopt_notes(notes, from, &names);
         for p in &mut frag.paras {
             self.adopt_list(p, from);
+            rename_styles(p, &names);
+            rename_notes(p, &marks);
         }
         Some(frag)
+    }
+
+    /// The styles that `blocks` name, each with the ones it is based on, to go with a copy
+    fn styles_of(&self, blocks: &[typeset::Block]) -> Vec<typeset::StyleInfo> {
+        let mut ids: Vec<String> = Vec::new();
+        typeset::each_paragraph(blocks, &mut |p| {
+            for id in p.style_id.iter().chain(p.runs.iter().filter_map(|r| r.fmt.style_id.as_ref())) {
+                if !ids.contains(id) {
+                    ids.push(id.clone());
+                }
+            }
+        });
+        let mut out: Vec<typeset::StyleInfo> = Vec::new();
+        while let Some(id) = ids.pop() {
+            if out.iter().any(|s| s.id == id) {
+                continue;
+            }
+            if let Some(s) = self.doc.styles.iter().chain(&self.doc.styles_new).find(|s| s.id == id) {
+                ids.extend(s.based_on.clone());
+                let mut s = s.clone();
+                // The faces as they are here: a face of the theme can be another one there, and
+                // a style that names only the East Asian face takes the Latin one from below
+                if s.look.font.is_some() && s.look.font_latin.is_none() {
+                    s.look.font_latin = self.doc.style_font_latin(Some(&id)).or_else(|| self.doc.font_latin.clone());
+                }
+                (s.look.font_theme, s.look.font_theme_ea) = (None, None);
+                out.push(s);
+            }
+        }
+        out
+    }
+
+    /// The footnotes and endnotes whose marks stand in `blocks`, to go with a copy, and the styles
+    /// they name
+    fn notes_of(&self, blocks: &[typeset::Block]) -> (Vec<typeset::Footnote>, Vec<typeset::StyleInfo>) {
+        let mut notes: Vec<typeset::Footnote> = Vec::new();
+        typeset::each_paragraph(blocks, &mut |p| {
+            for f in p.runs.iter().filter_map(|r| r.fmt.footnote.as_ref()) {
+                notes.extend(self.doc.footnotes.iter().find(|n| n.id == f.id && n.endnote == f.endnote).cloned());
+            }
+        });
+        let paras: Vec<typeset::Block> = notes.iter().flat_map(|n| n.paragraphs.iter().cloned().map(typeset::Block::Para)).collect();
+        (notes, self.styles_of(&paras))
+    }
+
+    /// A pasted mark of a footnote has a note of its own with the text of the one copied. A mark
+    /// that was cut out of this document has its note here still and takes it back. A header, a
+    /// footer and a box take no notes (ECMA-376 17.11.14 gives them to the main text), so the
+    /// marks go. What each mark becomes
+    fn adopt_notes(&mut self, notes: Vec<typeset::Footnote>, from: u64, names: &std::collections::HashMap<String, String>) -> NoteMarks {
+        if !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) || !matches!(self.target, Target::Body | Target::Cell { .. }) {
+            return None;
+        }
+        let mut used = std::collections::HashSet::new();
+        typeset::each_paragraph(&self.doc.blocks, &mut |p| {
+            used.extend(p.runs.iter().filter_map(|r| r.fmt.footnote.as_ref()).map(|f| (f.id.clone(), f.endnote)));
+        });
+        let mut marks = std::collections::HashMap::new();
+        for mut n in notes {
+            let old = (n.id, n.endnote);
+            let here = from == self.doc_no && !used.contains(&old) && self.doc.footnotes.iter().any(|f| f.id == old.0 && f.endnote == old.1);
+            let new = if here {
+                typeset::FootnoteRef { id: old.0.clone(), endnote: old.1 }
+            } else {
+                for p in &mut n.paragraphs {
+                    // (the bytes of the file have the number of the note and pictures of that file)
+                    p.src = None;
+                    p.anchors.clear();
+                    p.images.clear();
+                    p.images_new.clear();
+                    if from != self.doc_no {
+                        self.adopt_list(p, from);
+                    }
+                    rename_styles(p, names);
+                }
+                self.doc.add_footnote(n.endnote, n.paragraphs)
+            };
+            marks.insert(old, new);
+        }
+        Some(marks)
+    }
+
+    /// Text copied in another document keeps its styles: a style that this document has by name
+    /// is the one of this document, and one that it does not have is added (Euro-Office
+    /// `tryAddStyle`). The ids that are others here
+    fn adopt_styles(&mut self, styles: &[typeset::StyleInfo], from: u64) -> std::collections::HashMap<String, String> {
+        let mut names = std::collections::HashMap::new();
+        // (a text document has no definitions of styles; its looks are the template's)
+        if from == self.doc_no || self.native {
+            return names;
+        }
+        let mut new = Vec::new();
+        for s in styles {
+            let here = || self.doc.styles.iter().chain(&self.doc.styles_new);
+            if let Some(d) = here().find(|d| d.kind == s.kind && d.name.eq_ignore_ascii_case(&s.name)) {
+                names.insert(s.id.clone(), d.id.clone());
+                continue;
+            }
+            let free = |id: &str| here().all(|d| d.id != id) && new.iter().all(|d: &typeset::StyleInfo| d.id != id);
+            let id = (0..).map(|n| if n == 0 { s.id.clone() } else { format!("{}{n}", s.id) }).find(|id| free(id)).unwrap_or_default();
+            names.insert(s.id.clone(), id.clone());
+            new.push(typeset::StyleInfo { id, default: false, odf: None, ..s.clone() });
+        }
+        for s in &mut new {
+            s.para.list_id = s.para.list_id.map(|old| self.adopted_list(old, from));
+            for id in [&mut s.based_on, &mut s.next] {
+                *id = id.take().and_then(|x| names.get(&x).cloned());
+            }
+        }
+        self.doc.styles_new.extend(new);
+        names
     }
 
     /// The number of a list (`list_id`) means nothing outside its document: an item copied in the
     /// document `from` joins a list of its own here, and the items of one list stay together, also
     /// when they are pasted one after the other
     fn adopt_list(&self, p: &mut typeset::Paragraph, from: u64) {
-        let Some(old) = p.list_id.filter(|_| from != self.doc_no) else { return };
-        p.list_id = Some(LISTS_PASTED.with(|m| {
+        if let Some(old) = p.list_id.filter(|_| from != self.doc_no) {
+            p.list_id = Some(self.adopted_list(old, from));
+        }
+    }
+
+    /// The number here of the list `old` of the document `from`
+    fn adopted_list(&self, old: u32, from: u64) -> u32 {
+        LISTS_PASTED.with(|m| {
             *m.borrow_mut().entry((from, self.doc_no, old)).or_insert_with(|| match typeset::preset_of_list_id(old) {
                 Some((preset, _)) => typeset::preset_list_id(preset.id, self.next_preset_instance()),
                 None => typeset::new_list_id(),
             })
-        }));
+        })
     }
 
     /// The blocks kept for `text` when a selection with a table in it was copied in this program
-    pub(crate) fn copied_blocks(&self, text: &str) -> Option<Vec<typeset::Block>> {
-        let (mut blocks, from) = RICH_CLIP.with(|g| {
+    pub(crate) fn copied_blocks(&mut self, text: &str) -> Option<Vec<typeset::Block>> {
+        let (mut blocks, from, styles, notes) = RICH_CLIP.with(|g| {
             g.borrow()
                 .as_ref()
                 .filter(|c| c.text == text && c.blocks.iter().any(|b| matches!(b, typeset::Block::Table(_))))
-                .map(|c| (c.blocks.clone(), c.from))
+                .map(|c| (c.blocks.clone(), c.from, c.styles.clone(), c.notes.clone()))
         })?;
-        typeset::each_paragraph_mut(&mut blocks, &mut |p| self.adopt_list(p, from));
+        let names = self.adopt_styles(&styles, from);
+        let marks = self.adopt_notes(notes, from, &names);
+        typeset::each_paragraph_mut(&mut blocks, &mut |p| {
+            self.adopt_list(p, from);
+            rename_styles(p, &names);
+            rename_notes(p, &marks);
+        });
         Some(blocks)
     }
 
@@ -1098,6 +1229,14 @@ impl Writer {
             return;
         }
         self.flush_target();
+        match self.target {
+            Target::Body => self.doc.join_line_breaks(at, frag),
+            Target::Cell { table, row, col } => {
+                if let Some(c) = self.table_mut(table).and_then(|t| t.rows.get_mut(row)).and_then(|r| r.get_mut(col)) {
+                    typeset::join_line_breaks(&mut c.paragraphs, at, frag);
+                }
+            }
+        }
         // A text document (.adoc) cannot hold the looks of the paragraphs; the pictures it can
         if self.native {
             if let Target::Body = self.target {
@@ -1133,6 +1272,30 @@ struct Clip {
     blocks: Vec<typeset::Block>,
     /// The document it was copied in (`Writer::doc_no`)
     from: u64,
+    /// The styles it names, from that document
+    styles: Vec<typeset::StyleInfo>,
+    /// The footnotes and endnotes whose marks are in it
+    notes: Vec<typeset::Footnote>,
+}
+
+/// The mark that each copied mark of a note becomes; `None` where notes cannot stand
+type NoteMarks = Option<std::collections::HashMap<(String, bool), typeset::FootnoteRef>>;
+
+/// Gives the marks of notes in `p` their notes; a mark without one goes
+fn rename_notes(p: &mut typeset::Paragraph, marks: &NoteMarks) {
+    for r in &mut p.runs {
+        if let Some(f) = r.fmt.footnote.take() {
+            r.fmt.footnote = marks.as_ref().and_then(|m| m.get(&(f.id, f.endnote)).cloned());
+        }
+    }
+}
+
+fn rename_styles(p: &mut typeset::Paragraph, names: &std::collections::HashMap<String, String>) {
+    for id in p.style_id.iter_mut().chain(p.runs.iter_mut().filter_map(|r| r.fmt.style_id.as_mut())) {
+        if let Some(n) = names.get(id) {
+            id.clone_from(n);
+        }
+    }
 }
 
 /// A number for a document that is opened

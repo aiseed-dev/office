@@ -1824,6 +1824,14 @@ fn strip_mark_face(x: &str) -> String {
     out
 }
 
+/// The bytes of a paragraph that was not edited, with the marks that stand before and after it:
+/// those are beside the `w:p` of the file, not in its bytes
+fn write_kept(w: &mut Writer<Cursor<Vec<u8>>>, raw: &str, p: &Paragraph, bmn: &mut BmIds) {
+    bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place != typeset::MarkPlace::After));
+    let _ = w.get_mut().write_all(raw.as_bytes());
+    bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place == typeset::MarkPlace::After));
+}
+
 pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>,
         cmts: &mut Vec<Comment>, bmn: &mut BmIds,
@@ -1845,7 +1853,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             }
             SDT_DEPTH.with(|d| d.set(d.get() + open.len()));
             match kept {
-                Some(raw) => { let _ = w.get_mut().write_all(raw.as_bytes()); }
+                Some(raw) => write_kept(w, raw, p, bmn),
                 None => write_para(w, &q, imgn, media, cmts, bmn, trkn, author, base),
             }
             let n = close.min(SDT_DEPTH.with(|d| d.get()));
@@ -1856,7 +1864,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             return;
         }
         if let Some(raw) = kept {
-            let _ = w.get_mut().write_all(raw.as_bytes());
+            write_kept(w, raw, p, bmn);
             return;
         }
         // The pictures of an odt have no part in the package yet
@@ -3498,7 +3506,7 @@ thread_local! {
 
 /// The `w:numId` of the list definition number `i` this writer makes: 3 and after in the
 /// numbering part it writes itself, after the ones of the original when it adds to those
-fn spec_num_id(i: usize, orig: bool) -> u32 {
+pub(crate) fn spec_num_id(i: usize, orig: bool) -> u32 {
     if orig { ORIG_NEXT.with(|c| c.get().0) + i as u32 } else { 3 + i as u32 }
 }
 
@@ -3847,7 +3855,7 @@ impl ListSpec {
 }
 
 /// The definition of the list `id` made here, with the mark `spec` at `level`
-fn own_list_index(id: u32, level: u8, spec: Option<ListSpec>) -> usize {
+pub(crate) fn own_list_index(id: u32, level: u8, spec: Option<ListSpec>) -> usize {
     LIST_SPECS.with(|c| {
         let mut v = c.borrow_mut();
         let i = v.iter().position(|s| s.own.as_ref().is_some_and(|o| o.0 == id)).unwrap_or_else(|| {
@@ -4267,10 +4275,13 @@ fn style_look_xml_with(
 /// スタイル定義の性質を XML に。**順は schema のとおり** —
 /// `w:name` の次が `w:basedOn`、その後ろに一覧まわりの旗が並びます。
 /// 順を崩すと Word が開けません。
-fn style_props_xml(s: &typeset::StyleInfo) -> String {
+pub(crate) fn style_props_xml(s: &typeset::StyleInfo) -> String {
     let mut out = String::new();
     if let Some(b) = &s.based_on {
         out.push_str(&format!(r#"<w:basedOn w:val="{}"/>"#, esc(b)));
+    }
+    if let Some(n) = &s.next {
+        out.push_str(&format!(r#"<w:next w:val="{}"/>"#, esc(n)));
     }
     if let Some(p) = s.priority {
         out.push_str(&format!(r#"<w:uiPriority w:val="{p}"/>"#));
@@ -4298,7 +4309,7 @@ const STYLE_ORDER: &[&str] = &[
 
 /// The children of a style's `w:pPr`, in the order of CT_PPrBase followed by
 /// `pPrChange` (CT_PPrGeneral, ECMA-376 17.3.1.26)
-const PPR_ORDER: &[&str] = &[
+pub(crate) const PPR_ORDER: &[&str] = &[
     "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr",
     "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap",
     "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd",
@@ -4355,7 +4366,7 @@ fn split_children(inner: &str) -> Option<Vec<(String, String)>> {
 /// Puts `children` in the order of `order` (by local name). An element the
 /// list does not know stays behind the element before it, so extension
 /// elements keep their place. The sort is stable.
-fn sort_children(children: &mut Vec<(String, String)>, order: &[&str]) {
+pub(crate) fn sort_children(children: &mut Vec<(String, String)>, order: &[&str]) {
     let mut last = 0usize;
     let mut keyed: Vec<(usize, (String, String))> = std::mem::take(children)
         .into_iter()
@@ -4505,25 +4516,6 @@ fn patch_style_props(xml: &str, doc: &Document, before: Option<&[typeset::StyleI
         sort_children(&mut kids, STYLE_ORDER);
         let atarashii: String = kids.into_iter().map(|(_, c)| c).collect();
         out.replace_range(atama..owari, &atarashii);
-    }
-    out
-}
-
-fn styles_new_xml(doc: &Document, existing: &str) -> String {
-    let mut out = String::new();
-    for s in &doc.styles_new {
-        if existing.contains(&format!("w:styleId=\"{}\"", esc(&s.id))) {
-            continue;
-        }
-        out.push_str(&format!(
-            r#"<w:style w:type="{}" w:styleId="{}"><w:name w:val="{}"/>"#,
-            esc(&s.kind),
-            esc(&s.id),
-            esc(&s.name),
-        ));
-        out.push_str(&style_props_xml(s));
-        out.push_str(&style_look_xml_with(&s.look, &s.para));
-        out.push_str("</w:style>");
     }
     out
 }
@@ -4850,7 +4842,8 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     let mut orig_core: Option<String> = None;
     let mut orig_root_rels: Option<String> = None;
     // **箇条書きが1つでもあれば、番号の定義を置きます**(2026-09-01)
-    let iru_ban = body.contains("<w:numId ")
+    let iru_ban = super::write_styles::define_lists(doc)
+        || body.contains("<w:numId ")
         || [&doc.header, &doc.footer].iter().any(|h| h.paragraphs.iter().any(|p| p.list != ListKind::None));
     let mut orig_has_num = false;
     let mut orig_has_styles = false;
@@ -4877,12 +4870,40 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                     drop_cmt_ext = was.iter().any(|i| !now.contains(i.as_str()));
                 }
             }
+            // `word/styles2.xml`, `word/settings2.xml`: some programs number the parts that there is
+            // one of. They get their usual names, and so what was changed is written into them
+            let usual: Vec<(String, String)> = {
+                let names: Vec<&str> = z.file_names().collect();
+                names.iter().filter_map(|n| {
+                    let stem = n.strip_prefix("word/")?.strip_suffix(".xml")?;
+                    let base = stem.trim_end_matches(|c: char| c.is_ascii_digit());
+                    let to = format!("word/{base}.xml");
+                    let one = ["styles", "settings", "numbering", "comments", "footnotes", "endnotes"].contains(&base) && base != stem;
+                    let alone = !names.contains(&to.as_str()) && names.iter().filter(|m| m.strip_prefix("word/").and_then(|m| m.strip_suffix(".xml")).is_some_and(|m| m.trim_end_matches(|c: char| c.is_ascii_digit()) == base)).count() == 1;
+                    (one && alone).then(|| (n.to_string(), to))
+                }).flat_map(|(from, to)| {
+                    let rels = |n: &str| n.replacen("word/", "word/_rels/", 1) + ".rels";
+                    [(rels(&from), rels(&to)), (from, to)]
+                }).collect()
+            };
+            let rename = |mut text: String, rels: bool| {
+                for (from, to) in usual.iter().filter(|(f, _)| f.ends_with(".xml")) {
+                    text = text.replace(&format!("\"/{from}\""), &format!("\"/{to}\""));
+                    if rels {
+                        text = text.replace(&format!("Target=\"{}\"", &from[5..]), &format!("Target=\"{}\"", &to[5..]));
+                    }
+                }
+                text
+            };
             for i in 0..z.len() {
                 let mut f = match z.by_index(i) {
                     Ok(f) => f,
                     Err(_) => continue,
                 };
-                let name = f.name().to_string();
+                let name = match usual.iter().find(|(from, _)| from == f.name()) {
+                    Some((_, to)) => to.clone(),
+                    None => f.name().to_string(),
+                };
                 // 本文だけがこちらの管轄。他の部品は原本のまま
                 if name == "word/document.xml" {
                     continue;
@@ -4931,7 +4952,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                     // 原本のスタイルは据え置きですが、**性質を触った物だけ**は
                     // 書き戻します(2026-08-28)。触っていない物は1字も動きません
                     let mut s = patch_style_props(&s0, doc, before.as_ref().map(|d| d.styles.as_slice()));
-                    let add = styles_new_xml(doc, &s);
+                    let add = super::write_styles::new_styles_xml(doc, &s, orig_num);
                     if !add.is_empty() {
                         if let Some(pnt) = s.rfind("</w:styles>") {
                             s.insert_str(pnt, &add);
@@ -4956,11 +4977,11 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                     }
                 }
                 if name == "[Content_Types].xml" {
-                    orig_ct = Some(String::from_utf8_lossy(&buf).to_string());
+                    orig_ct = Some(rename(String::from_utf8_lossy(&buf).to_string(), false));
                     continue;
                 }
                 if name == "word/_rels/document.xml.rels" {
-                    orig_rels = Some(String::from_utf8_lossy(&buf).to_string());
+                    orig_rels = Some(rename(String::from_utf8_lossy(&buf).to_string(), true));
                     continue;
                 }
                 // 設定(ページの色・ハイフネーション)は織り込んで書き直す
@@ -5204,7 +5225,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
             }
         };
         let mut s = styles_from_theme(t, &doc.lang_default);
-        let add = styles_new_xml(doc, &s);
+        let add = super::write_styles::new_styles_xml(doc, &s, orig_num);
         if let Some(pnt) = s.rfind("</w:styles>") {
             s.insert_str(pnt, &add);
         }

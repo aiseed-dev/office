@@ -3170,6 +3170,31 @@ pub struct SectionBreak {
     /// 段組みを変えるためだけの節が実物には多く、そこで頁を割ると
     /// 見た目が大きく変わる(2026-08-10、pyoffice の指摘)
     pub continuous: bool,
+    /// Which header and footer the section has
+    pub hf: HfKey,
+}
+
+/// The key of a section in [`Document::sect_hf`]. It goes with the section's end when paragraphs
+/// are added, taken out or joined. Not stated: the number of the block that holds the end, as
+/// the document was made. Two sections are compared without it, as a paragraph is
+#[derive(Clone, Copy, Default)]
+pub struct HfKey(pub Option<usize>);
+
+impl HfKey {
+    /// The section shows the header and footer of the document itself (those of the last section)
+    pub const DOCUMENT: HfKey = HfKey(Some(usize::MAX));
+}
+
+impl PartialEq for HfKey {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for HfKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HfKey")
+    }
 }
 
 /// How an odt declares a face (`style:font-face`): the family type and the pitch. LibreOffice
@@ -3275,6 +3300,24 @@ impl Document {
         } else {
             crate::adoc::set_format(self, name);
         }
+    }
+
+    /// The key in [`Document::sect_hf`] of the section that ends at the block `j`, when it has one
+    pub fn sect_key(&self, j: usize) -> Option<usize> {
+        let Some(Block::Para(p)) = self.blocks.get(j) else { return None };
+        let k = p.sect.as_ref()?.hf.0.unwrap_or(j);
+        self.sect_hf.contains_key(&k).then_some(k)
+    }
+
+    /// The header and footer of the section that ends at the block `j`
+    pub fn sect_hf_of(&self, j: usize) -> Option<&SectionHf> {
+        self.sect_key(j).and_then(|k| self.sect_hf.get(&k))
+    }
+
+    /// What a section break put into the section that block `bi` belongs to has for its header and
+    /// footer: those of that section
+    pub fn hf_key_for_break(&self, bi: usize) -> HfKey {
+        crate::layout::section_hf_key_at(self, bi).map_or(HfKey::DOCUMENT, |k| HfKey(Some(k)))
     }
 
     /// The header or footer of `part` in the section whose key in [`Document::sect_hf`] is `key`
@@ -4166,10 +4209,10 @@ impl StyleParaLook {
         self.auto_after = self.auto_after.or(oya.auto_after);
         self.line_spacing = self.line_spacing.or(oya.line_spacing);
         self.line_pt = self.line_pt.or(oya.line_pt);
-        self.indent = self.indent.or(oya.indent);
-        self.left_twips = self.left_twips.or(oya.left_twips);
+        self.indent = self.indent.or(oya.indent.filter(|_| self.list_indent.is_none()));
+        self.left_twips = self.left_twips.or(oya.left_twips.filter(|_| self.list_left_twips.is_none()));
         self.right_twips = self.right_twips.or(oya.right_twips);
-        self.first_line_twips = self.first_line_twips.or(oya.first_line_twips);
+        self.first_line_twips = self.first_line_twips.or(oya.first_line_twips.filter(|_| self.list_first_twips.is_none()));
         self.list_left_twips = self.list_left_twips.or(oya.list_left_twips);
         self.list_first_twips = self.list_first_twips.or(oya.list_first_twips);
         self.list_indent = self.list_indent.or(oya.list_indent);
@@ -4569,6 +4612,13 @@ pub fn paras_text(paras: &[Paragraph]) -> String {
 pub fn insert_line_break(paras: &mut Vec<Paragraph>, at: usize) {
     let mut d = Document { blocks: std::mem::take(paras).into_iter().map(Block::Para).collect(), ..Default::default() };
     d.insert_line_break(at);
+    *paras = d.blocks.into_iter().filter_map(|b| match b { Block::Para(p) => Some(p), Block::Table(_) => None }).collect();
+}
+
+/// [`Document::join_line_breaks`] for the paragraphs of a cell
+pub fn join_line_breaks(paras: &mut Vec<Paragraph>, at: usize, frag: &Fragment) {
+    let mut d = Document { blocks: std::mem::take(paras).into_iter().map(Block::Para).collect(), ..Default::default() };
+    d.join_line_breaks(at, frag);
     *paras = d.blocks.into_iter().filter_map(|b| match b { Block::Para(p) => Some(p), Block::Table(_) => None }).collect();
 }
 
@@ -5284,6 +5334,31 @@ impl Document {
         }
     }
 
+    /// Text pasted at `at` was split into paragraphs at every line feed. The line feeds inside a
+    /// paragraph of `frag` are line breaks (`w:br`) again
+    pub fn join_line_breaks(&mut self, at: usize, frag: &Fragment) {
+        const PLACE: &str = "\u{1}";
+        let mut pos = at;
+        let mut breaks = Vec::new();
+        for p in &frag.paras {
+            for r in &p.runs {
+                breaks.extend(r.text.match_indices('\n').map(|(i, _)| pos + i));
+                pos += r.text.len();
+            }
+            pos += 1;
+        }
+        if breaks.is_empty() || self.body_text().get(at..pos - 1) != Some(frag.text().as_str()) {
+            return;
+        }
+        for b in breaks {
+            // (one byte for one byte: the other places stay)
+            self.splice_text(b, b + 1, PLACE);
+        }
+        for r in self.paragraphs_mut().flat_map(|p| &mut p.runs).filter(|r| r.text.contains(PLACE)) {
+            r.text = r.text.replace(PLACE, "\n");
+        }
+    }
+
     /// The style of the paragraph that Enter at the end of `p` makes, when it is another one than
     /// that of `p`: (the role, the id in the file)
     fn style_after(&self, p: &Paragraph) -> Option<(ParaStyle, Option<String>)> {
@@ -5407,6 +5482,11 @@ impl Document {
             // holds stays; behind a table a paragraph is needed
             let behind = bi + blocks.len();
             let bare = matches!(&self.blocks[behind], Block::Para(p) if p.anchors.is_empty() && p.images.is_empty() && p.images_new.is_empty() && p.nested.is_none());
+            if !bare && is_para(blocks.last()) && matches!(&self.blocks[behind], Block::Para(p) if p.nested.is_none()) {
+                // What hangs on it goes to the end of the last pasted paragraph
+                self.splice_text(caret - 1, caret, "");
+                return Some(caret - 1);
+            }
             if bare && is_para(blocks.last()) {
                 if let Block::Para(mut p) = self.remove_block(behind) {
                     if let Block::Para(q) = &mut self.blocks[behind - 1] {
@@ -6308,6 +6388,7 @@ pub fn paste_fragment_in(paras: &mut [&mut Paragraph], at: usize, frag: &Fragmen
             let mut np = fp.clone();
             np.anchors = std::mem::take(&mut dp.anchors);
             np.images = std::mem::take(&mut dp.images);
+            // The pictures the paragraph had stay; the copied ones are added below
             np.images_new = std::mem::take(&mut dp.images_new);
             np.comments = std::mem::take(&mut dp.comments);
             np.bookmarks = std::mem::take(&mut dp.bookmarks);
@@ -6315,8 +6396,6 @@ pub fn paste_fragment_in(paras: &mut [&mut Paragraph], at: usize, frag: &Fragmen
             np.rev = std::mem::take(&mut dp.rev);
             np.sect = dp.sect.take();
             np.nested = dp.nested.take();
-            // The pictures the paragraph had stay; the copied ones are added below
-            np.images_new = std::mem::take(&mut dp.images_new);
             *dp = np;
         }
         dp.runs = runs;
@@ -6574,10 +6653,12 @@ impl Document {
                 pl.line_spacing = s.para.line_spacing;
                 pl.line_pt = s.para.line_pt;
             }
-            pl.indent = pl.indent.or(s.para.indent);
-            pl.left_twips = pl.left_twips.or(s.para.left_twips);
+            // (The indents of the list a style names come before those of the style it is based on;
+            // the order of 17.7.2 is applied style by style, as Euro-Office does)
+            pl.indent = pl.indent.or(s.para.indent.filter(|_| pl.list_indent.is_none()));
+            pl.left_twips = pl.left_twips.or(s.para.left_twips.filter(|_| pl.list_left_twips.is_none()));
             pl.right_twips = pl.right_twips.or(s.para.right_twips);
-            pl.first_line_twips = pl.first_line_twips.or(s.para.first_line_twips);
+            pl.first_line_twips = pl.first_line_twips.or(s.para.first_line_twips.filter(|_| pl.list_first_twips.is_none()));
             pl.list_left_twips = pl.list_left_twips.or(s.para.list_left_twips);
             pl.list_first_twips = pl.list_first_twips.or(s.para.list_first_twips);
             pl.list_indent = pl.list_indent.or(s.para.list_indent);

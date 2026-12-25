@@ -810,7 +810,7 @@ mod page_setup_tests {
                 p.sect = Some(typeset::SectionBreak {
                     raw: String::new(),
                     page: tate,
-                    continuous: false,
+                    continuous: false, hf: Default::default(),
                 });
             }
             d.page = Some(yoko);
@@ -843,7 +843,7 @@ mod page_setup_tests {
             std::mem::swap(&mut yoko.w_mm, &mut yoko.h_mm);
             let mut d = typeset::Document::plain("一枚目\n二枚目");
             if let Some(typeset::Block::Para(p)) = d.blocks.first_mut() {
-                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: tate, continuous: false });
+                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: tate, continuous: false, hf: Default::default() });
             }
             d.page = Some(yoko);
             this.doc = d;
@@ -877,7 +877,7 @@ mod page_setup_tests {
             for i in [0usize, 1] {
                 if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(i) {
                     p.sect = Some(typeset::SectionBreak {
-                        raw: String::new(), page: tate, continuous: false });
+                        raw: String::new(), page: tate, continuous: false, hf: Default::default() });
                 }
             }
             d.page = Some(tate);
@@ -6671,7 +6671,7 @@ mod shape_pick_tests {
             last.right_mm = 15.0;
             let mut d = typeset::Document::plain("first page\nsecond page");
             if let Some(typeset::Block::Para(p)) = d.blocks.first_mut() {
-                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: first, continuous: false });
+                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: first, continuous: false, hf: Default::default() });
             }
             d.page = Some(last);
             this.pg = last;

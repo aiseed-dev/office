@@ -44,6 +44,7 @@ mod write;
 mod write_hf;
 mod write_lists;
 mod write_settings;
+mod write_styles;
 
 pub use diagram::{diagram_data_id, diagram_display, diagram_swap};
 pub use vml_text::vml_text_art;

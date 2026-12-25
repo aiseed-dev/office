@@ -1862,3 +1862,108 @@ fn three_clicks_select_the_paragraph_in_the_body_and_in_a_text_box(cx: &mut gpui
         assert_eq!(&this.ed.text()[sel], "alpha beta");
     });
 }
+
+/// Text copied in one document brings the styles that the other does not have, and takes the
+/// style of the other when that has one of the same name (Euro-Office, `tryAddStyle`). A line break
+/// in a paragraph stays one
+#[gpui::test]
+fn text_pasted_into_another_document_keeps_its_styles_and_line_breaks(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, cx| {
+        let style = |id: &str, name: &str, base: Option<&str>, color: &str| typeset::StyleInfo {
+            id: id.into(), name: name.into(), kind: "paragraph".into(), based_on: base.map(Into::into),
+            look: typeset::StyleLook { color: Some(color.into()), ..Default::default() },
+            ..Default::default()
+        };
+        let doc = |text: &str, styles: Vec<typeset::StyleInfo>, ids: &[&str]| {
+            let mut d = Document::plain(text);
+            d.styles = styles;
+            for (p, id) in d.paragraphs_mut().zip(ids) {
+                p.style_id = Some(id.to_string());
+            }
+            d
+        };
+        let from = doc("title\nitem\nend", vec![style("S1", "Common", None, "FF0000"), style("S2", "Special", Some("S3"), "00FF00"), style("S3", "Base", None, "0000FF")], &["S1", "S2"]);
+        let to = doc("here\n", vec![style("C", "common", None, "111111"), style("S2", "Another", None, "222222")], &["C"]);
+        this.native = false;
+        this.set_doc(from);
+        this.lay();
+        this.doc.insert_line_break("title\nit".len());
+        this.retarget_fresh(Target::Body);
+        this.ed.move_to(0, false);
+        this.ed.move_to("title\nit\nem\n".len(), true);
+        this.copy_now(cx);
+        this.set_doc(to);
+        this.lay();
+        let end = this.doc.body_text().len();
+        this.ed.move_to(end, false);
+        this.paste_now(cx);
+        let got: Vec<(String, Option<String>)> = this.doc.paragraphs().map(|p| (p.runs.iter().map(|r| r.text.as_str()).collect(), p.style_id.clone())).collect();
+        assert_eq!(got[1], ("title".into(), Some("C".into())));
+        let id = got[2].1.clone().expect("no style");
+        assert_eq!(got[2].0, "it\nem");
+        assert!(id != "S2", "the style of the other document with the same id");
+        let s = this.doc.styles_new.iter().find(|s| s.id == id).expect("the style did not come along");
+        assert_eq!((s.name.as_str(), s.look.color.as_deref()), ("Special", Some("00FF00")));
+        let base = s.based_on.clone().expect("not based on anything");
+        assert!(this.doc.styles_new.iter().any(|s| s.id == base && s.name == "Base"));
+    });
+}
+
+/// The mark of a footnote in pasted text has a note of its own with the same text, in this
+/// document and in another; a mark that was cut and pasted keeps its note; a header takes none
+#[gpui::test]
+fn the_notes_of_pasted_text_come_along(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, cx| {
+        let notes = |d: &Document| {
+            let mut v = Vec::new();
+            typeset::each_paragraph(&d.blocks, &mut |p| v.extend(p.runs.iter().filter_map(|r| r.fmt.footnote.clone())));
+            v.iter().map(|f| d.footnotes.iter().find(|n| n.id == f.id && n.endnote == f.endnote).map(|n| typeset::paras_text(&n.paragraphs)).unwrap_or("(none)".into())).collect::<Vec<_>>()
+        };
+        let ids = |d: &Document| {
+            let mut v = Vec::new();
+            typeset::each_paragraph(&d.blocks, &mut |p| v.extend(p.runs.iter().filter_map(|r| r.fmt.footnote.clone()).map(|f| f.id)));
+            v
+        };
+        fresh(this, "one NOTE two\nend");
+        let mark = this.doc.make_footnote(4..8, false).expect("no footnote");
+        this.retarget_fresh(Target::Body);
+        assert_eq!((this.doc.body_text().as_str(), notes(&this.doc)), ("one  two\nend", vec!["NOTE".to_string()]));
+        // copied and pasted here: a second note
+        this.ed.move_to(2, false);
+        this.ed.move_to(7, true);
+        this.copy_now(cx);
+        let end = this.doc.body_text().len();
+        this.ed.move_to(end, false);
+        this.paste_now(cx);
+        assert_eq!(notes(&this.doc), ["NOTE", "NOTE"]);
+        let now = ids(&this.doc);
+        assert!(now[0] == mark.id && now[1] != now[0], "{now:?}");
+        // into a document that has a note with the same number
+        let from = this.doc.clone();
+        fresh(this, "xx OTHER yy");
+        this.doc.make_footnote(3..8, false).expect("no footnote");
+        this.retarget_fresh(Target::Body);
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert_eq!(notes(&this.doc), ["NOTE", "OTHER"]);
+        // saved and read again
+        let mut buf = std::io::Cursor::new(Vec::new());
+        ooxml::write(&this.doc, &mut buf).expect("docx not written");
+        buf.set_position(0);
+        let back = ooxml::read(buf).expect("docx not read").0;
+        assert_eq!(notes(&back), ["NOTE", "OTHER"]);
+        // cut and pasted in its own document: the note it had
+        this.set_doc(from);
+        this.lay();
+        this.ed.move_to(2, false);
+        this.ed.move_to(7, true);
+        this.cut_now(cx);
+        assert_eq!(notes(&this.doc), ["NOTE"]);
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert_eq!(notes(&this.doc), ["NOTE", "NOTE"]);
+        assert_eq!(ids(&this.doc)[0], mark.id);
+    });
+}

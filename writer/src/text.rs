@@ -1153,7 +1153,8 @@ impl Writer {
             }
         };
         let raw = crate::sectraw::with_page(orig_raw.as_deref(), &page);
-        let brk = typeset::SectionBreak { raw, page, continuous };
+        let hf = self.doc.hf_key_for_break(first_block.unwrap_or(0));
+        let brk = typeset::SectionBreak { raw, page, continuous, hf };
         if let Some(typeset::Block::Para(p)) = first_block.and_then(|i| self.doc.blocks.get_mut(i)) {
             p.sect = Some(brk);
         }
@@ -1562,7 +1563,7 @@ impl Writer {
             next: None,
             quick_style: true,
             priority: Some(9),
-            outline: if let typeset::ParaStyle::Heading(n) = role { Some(n - 1) } else { None },
+            outline: if let typeset::ParaStyle::Heading(n) = role { Some(n) } else { None },
             ..Default::default()
         });
         Some(id)

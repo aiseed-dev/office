@@ -542,6 +542,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     if let Ok(mut f) = zip.by_name(&bui("numbering", "word/numbering.xml")) {
         let _ = f.read_to_string(&mut numxml);
     }
+    let numxml = with_linked_levels(numxml);
     let shirushi = num_markers(&numxml);
 
     // 設定(settings.xml)。欧文ハイフネーションの旗を読む
@@ -556,9 +557,9 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // 保存は部品を原本のまま持ち越すので、ここを書き戻しには使わない
     let mut notes: Vec<typeset::Footnote> = Vec::new();
     let mut note_ids: Vec<(String, bool)> = Vec::new();
-    for (part, endnote) in [("word/footnotes.xml", false), ("word/endnotes.xml", true)] {
+    for (part, endnote) in [(bui("footnotes", "word/footnotes.xml"), false), (bui("endnotes", "word/endnotes.xml"), true)] {
         let mut nxml = String::new();
-        if let Ok(mut f) = zip.by_name(part) {
+        if let Ok(mut f) = zip.by_name(&part) {
             if f.read_to_string(&mut nxml).is_ok() && !nxml.is_empty() {
                 let (ns, taken) = parse_notes(&nxml, endnote, &media);
                 notes.extend(ns);
@@ -568,7 +569,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     }
     // コメント(comments.xml)。id → 本文。本文の参照より先に読む
     let mut cxml = String::new();
-    if let Ok(mut f) = zip.by_name("word/comments.xml") {
+    if let Ok(mut f) = zip.by_name(&bui("comments", "word/comments.xml")) {
         let _ = f.read_to_string(&mut cxml);
     }
     let cmap = parse_comments(&cxml);
@@ -807,6 +808,9 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
                 hf.even_footer = hf_ref_of(&raw, "footerReference", "even").and_then(|r| yomu(&r, &mut rep));
             }
             doc.sect_hf.insert(j, hf);
+            if let Block::Para(typeset::Paragraph { sect: Some(s), .. }) = &mut doc.blocks[j] {
+                s.hf = typeset::HfKey(Some(j));
+            }
         }
         // **A section that names no header or footer uses the one before
         // it** (ECMA-376 17.10.5; Word calls it "Link to Previous"). Word's
@@ -4971,6 +4975,7 @@ pub(super) fn parse_document_rels_num(
                                     raw: raw.to_string(),
                                     page: parse_sect(raw),
                                     continuous: false,
+                                    hf: Default::default(),
                                 });
                                 rep.note("節の区切り(用紙ごと組み直す。保存でも残る)");
                             } else {
@@ -7576,6 +7581,39 @@ pub(crate) fn num_indents(xml: &str) -> std::collections::BTreeMap<(u32, u8), (i
 pub(crate) struct MarkLook {
     pub color: Option<String>,
     pub size_pt: Option<f32>,
+}
+
+/// The numbering part with the levels of every definition that only names a numbering style
+/// (`w:numStyleLink`, ECMA-376 17.9.21) put into it: they stand in the definition that says it is
+/// the one of that style (`w:styleLink`, 17.9.27)
+fn with_linked_levels(xml: String) -> String {
+    if !xml.contains("<w:numStyleLink ") {
+        return xml;
+    }
+    let val = |blk: &str, tag: &str| -> Option<String> {
+        let i = blk.find(tag)?;
+        let seg = &blk[i..i + blk[i..].find('>')?];
+        Some(attr_str(seg, "w:val")).filter(|v| !v.is_empty())
+    };
+    let blocks: Vec<&str> = xml.match_indices("<w:abstractNum ").filter_map(|(i, _)| xml[i..].find("</w:abstractNum>").map(|e| &xml[i..i + e])).collect();
+    let levels: std::collections::HashMap<String, &str> = blocks
+        .iter()
+        .filter_map(|b| Some((val(b, "<w:styleLink ")?, &b[b.find("<w:lvl ")?..])))
+        .collect();
+    let mut out = String::with_capacity(xml.len());
+    let mut at = 0usize;
+    for b in &blocks {
+        let end = b.as_ptr() as usize - xml.as_ptr() as usize + b.len();
+        out.push_str(&xml[at..end]);
+        if !b.contains("<w:lvl ") {
+            if let Some(l) = val(b, "<w:numStyleLink ").and_then(|s| levels.get(&s)) {
+                out.push_str(l);
+            }
+        }
+        at = end;
+    }
+    out.push_str(&xml[at..]);
+    out
 }
 
 /// The level number under which `num_markers` holds the gallery preset a list of ours came from

@@ -205,11 +205,13 @@ pub(super) fn plan(
     // The switch of the first page differs from what the kept properties say
     let turned = |raw: &str, on: bool| !raw.is_empty() && raw.contains("<w:titlePg") != on;
     let any_turned = turned(doc.sect_raw.as_deref().unwrap_or(""), doc.title_pg)
-        || breaks.iter().any(|&j| match (&doc.blocks[j], doc.sect_hf.get(&j)) {
+        || breaks.iter().any(|&j| match (&doc.blocks[j], doc.sect_hf_of(j)) {
             (Block::Para(p), Some(s)) => p.sect.as_ref().is_some_and(|b| turned(&b.raw, s.title_pg)),
             _ => false,
         });
-    if !(any_turned || any_gen || last_gen || doc.sect_hf.values().any(|s| any_new(s, false)) || any_new(&last_view, true)) {
+    // A break put into the last section shows the header and footer of the document
+    let shared = any_new(&last_view, false) && breaks.iter().any(|&j| doc.sect_key(j).is_none());
+    if !(any_turned || any_gen || last_gen || shared || doc.sect_hf.values().any(|s| any_new(s, false)) || any_new(&last_view, true)) {
         return None;
     }
     let global_eo = needs_even_odd(doc);
@@ -292,9 +294,8 @@ pub(super) fn plan(
         let Block::Para(p) = &doc.blocks[j] else { continue };
         let Some(sb) = &p.sect else { continue };
         let gen = sb.raw.is_empty();
-        let fallback = SectionHf::default();
-        let s = doc.sect_hf.get(&j);
-        let (refs, first_new) = section(&mut parts, s.unwrap_or(&fallback), &sb.raw, gen && s.is_some(), false);
+        let s = doc.sect_hf_of(j);
+        let (refs, first_new) = section(&mut parts, s.unwrap_or(&last_view), &sb.raw, gen && s.is_some(), false);
         let off = s.is_some_and(|s| turned(&sb.raw, s.title_pg));
         if !gen && refs.is_empty() && !off {
             continue;

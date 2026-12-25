@@ -81,7 +81,7 @@ pub(super) fn sections(doc: &typeset::Document) -> Vec<Sec> {
         group = None;
         let Some(typeset::Block::Para(pf)) = doc.blocks.get(first) else { continue };
         let page = pf.sect.as_ref().map_or(sb.page, |s| s.page);
-        let hf = doc.sect_hf.get(&first);
+        let hf = doc.sect_hf_of(first);
         out.push(Sec {
             name: if out.is_empty() { "Standard".into() } else { format!("Converted{}", out.len()) },
             start,

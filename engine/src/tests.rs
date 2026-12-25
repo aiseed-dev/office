@@ -913,7 +913,7 @@ mod list_tests {
         let mut d = Document::plain("front\n\nchapter\nmore");
         let pg = PageSetup::default();
         if let Block::Para(p) = &mut d.blocks[1] {
-            p.sect = Some(SectionBreak { raw: String::new(), page: pg, continuous: false });
+            p.sect = Some(SectionBreak { raw: String::new(), page: pg, continuous: false, hf: Default::default() });
         }
         if let Block::Para(p) = &mut d.blocks[2] {
             p.page_break_before = true;
@@ -3408,7 +3408,7 @@ mod column_tests {
         let one = PageSetup::default();
         let two = PageSetup { columns: 2, ..one };
         let mut d = Document::plain("head\nm1\nm2\nm3\nm4\nm5\nm6\ntail");
-        let ends = |pg: PageSetup| Some(SectionBreak { raw: String::new(), page: pg, continuous: true });
+        let ends = |pg: PageSetup| Some(SectionBreak { raw: String::new(), page: pg, continuous: true, hf: Default::default() });
         if let Block::Para(p) = &mut d.blocks[0] {
             p.sect = ends(one);
         }
@@ -3444,7 +3444,7 @@ mod column_tests {
         spec.sep = true;
         let two = PageSetup { columns: 2, col_spec: spec, ..one };
         let mut d = Document::plain("head\nm1\nm2\nm3\nm4\nm5\nm6\ntail");
-        let ends = |pg: PageSetup| Some(SectionBreak { raw: String::new(), page: pg, continuous: true });
+        let ends = |pg: PageSetup| Some(SectionBreak { raw: String::new(), page: pg, continuous: true, hf: Default::default() });
         if let Block::Para(p) = &mut d.blocks[0] {
             p.sect = ends(one);
         }
@@ -3516,7 +3516,7 @@ mod column_tests {
         p.runs.push(Run { text: "Title".into(), size_pt: Some(10.5), font: None, fmt: Default::default() });
         d.blocks.push(Block::Para(p));
         if let Block::Para(p) = &mut d.blocks[0] {
-            p.sect = Some(SectionBreak { raw: String::new(), page: one, continuous: true });
+            p.sect = Some(SectionBreak { raw: String::new(), page: one, continuous: true, hf: Default::default() });
         }
         let mut p = Paragraph::default();
         p.runs.push(Run { text: "the quick brown fox jumps over the lazy dog and then keeps running over the hills ".repeat(60), size_pt: Some(10.5), font: None, fmt: Default::default() });
@@ -3901,7 +3901,7 @@ mod section_layout_tests {
             runs: vec![Run { text: text.into(), size_pt: Some(10.5), font: None,
                              fmt: Default::default() }],
             line_spacing: 1.0,
-            sect: sect.map(|page| SectionBreak { raw: String::new(), page, continuous }),
+            sect: sect.map(|page| SectionBreak { raw: String::new(), page, continuous, hf: Default::default() }),
             ..Default::default()
         })
     }
@@ -8046,6 +8046,44 @@ mod fragment_tests {
         let second = dst.paragraphs().nth(1).unwrap();
         assert_eq!(second.align, Align::Center);
         assert_eq!(second.runs.iter().map(|r| r.text.as_str()).collect::<String>(), "threedef");
+    }
+
+    /// A line break inside a copied paragraph is one again, and the paragraph stays one
+    #[test]
+    fn a_line_break_in_a_copied_paragraph_does_not_split_it() {
+        let mut src = Document::plain("onetwo\nthree");
+        src.insert_line_break(3);
+        src.apply_para(0..3, |p| p.align = Align::Center);
+        let frag = src.fragment(0..13);
+        assert_eq!((frag.text().as_str(), frag.paras.len()), ("one\ntwo\nthree", 2));
+        let mut dst = Document::plain("ab\nend");
+        // (the text goes in first, split at each line feed)
+        dst.set_body_text("one\ntwo\nthreeab\nend");
+        dst.join_line_breaks(0, &frag);
+        dst.paste_fragment(0, &frag, false);
+        let got: Vec<String> = dst.paragraphs().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect();
+        assert_eq!(got, ["one\ntwo", "threeab", "end"]);
+        assert_eq!(dst.paragraphs().next().unwrap().align, Align::Center);
+        // another text there: nothing is joined
+        let mut other = Document::plain("one\nTWO\nthree");
+        other.join_line_breaks(0, &frag);
+        assert_eq!(other.paragraphs().count(), 3);
+        // in a cell
+        let mut cell: Vec<Paragraph> = Document::plain("one\ntwo\nthree").paragraphs().cloned().collect();
+        join_line_breaks(&mut cell, 0, &frag);
+        assert_eq!(cell.len(), 2);
+    }
+
+    /// Paragraphs pasted at a paragraph with a picture and no text leave no empty paragraph, and
+    /// the picture stays
+    #[test]
+    fn a_picture_alone_in_its_paragraph_stays_when_paragraphs_are_pasted_there() {
+        let mut d = Document::plain("a\n\nb");
+        d.paragraphs_mut().nth(1).unwrap().images_new.push(InlineImage { bytes: Default::default(), shape: None, w_mm: 5.0, h_mm: 5.0, tex: None, src: None, off: 0, fill: None, parts: Vec::new(), valign: Default::default() });
+        let blocks: Vec<Block> = Document::plain("x\ny").blocks;
+        d.paste_range(2, &blocks).unwrap();
+        assert_eq!(d.body_text(), "a\nx\ny\nb");
+        assert_eq!(d.paragraphs().map(|p| p.images_new.len()).sum::<usize>(), 1);
     }
 
     #[test]

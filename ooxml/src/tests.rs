@@ -1800,7 +1800,7 @@ mod sect_tests {
         let page = typeset::PageSetup::default();
         let mut first = para("1節");
         first.sect = Some(typeset::SectionBreak {
-            raw: crate::sect_xml(&page), page, continuous: true,
+            raw: crate::sect_xml(&page), page, continuous: true, hf: Default::default(),
         });
         let d = Document {
             blocks: vec![Block::Para(first), Block::Para(para("2節"))],
