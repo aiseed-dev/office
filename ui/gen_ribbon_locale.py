@@ -947,7 +947,13 @@ def i18n_text(target: str) -> dict[str, str]:
 # word is the text of several i18n symbols with different translations, or
 # the vendor word differs from the reviewed one. A word equal to the label
 # stands for "no translation". Review these before removing one.
+#
+# "Italic" (de, es, ru): Euro-Office left the name of its shortcut in English,
+# and that word wins the tie against its own translation for being shorter.
 PINS = {
+    "de": {
+        "Italic": "Kursiv",
+    },
     "ja": {
         "Insert function": "関数の挿入",
         "Text orientation": "文字の向き",
@@ -956,6 +962,7 @@ PINS = {
         "Protect sheet": "Protéger la feuille",
     },
     "es": {
+        "Italic": "Cursiva",
         "Justified": "Justificar",
     },
     "it": {
@@ -975,6 +982,7 @@ PINS = {
     },
     "ru": {
         "Insert function": "Вставка функции",
+        "Italic": "Курсив",
         "Text orientation": "Направление текста",
     },
     "tr": {

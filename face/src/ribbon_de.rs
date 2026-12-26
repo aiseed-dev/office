@@ -145,6 +145,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Insert symbol", "Symbol einfügen"),
     ("Insert table", "Tabelle einfügen"),
     ("Insert text box", "Textfeld einfügen"),
+    ("Italic", "Kursiv"),
     ("Justified", "Blocksatz"),
     ("Large table", "Große Tabelle"),
     ("Last column", "Letzte Spalte"),
