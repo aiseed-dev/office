@@ -366,6 +366,17 @@ impl Writer {
             .collect()
     }
 
+    /// The list (`w:numId`) and the level that each paragraph style gives its paragraphs
+    fn style_numbering(&self) -> std::collections::HashMap<String, (u32, u8)> {
+        let styles = self.doc.styles.iter().chain(self.doc.styles_new.iter());
+        styles
+            .filter_map(|s| {
+                let c = self.doc.style_chain(&s.id)?.1;
+                Some((s.id.clone(), (c.list_id?, c.list_level.unwrap_or(0))))
+            })
+            .collect()
+    }
+
     /// The bytes of the whole list when the caret (nothing selected) is in an item of the body:
     /// the paragraphs around it that are in the same list. Euro-Office changes the numbering of
     /// the whole list when a list button is pressed at the caret
@@ -380,6 +391,7 @@ impl Writer {
         }
         self.flush_target();
         let lists = self.style_lists();
+        let from_style = self.style_numbering();
         let pos = self.ed.selection().start;
         let mut at = 0usize;
         let mut items: Vec<(Range<usize>, typeset::ListKind, (Option<u32>, Option<String>))> = Vec::new();
@@ -391,8 +403,11 @@ impl Writer {
                 here = Some(items.len());
             }
             let k = eff_list(p, &lists);
-            // One list: the same kind, the same numbering and, when it comes from a style, the same style
-            let key = (p.list_id, if p.list_id.is_none() { p.style_id.clone() } else { None });
+            // One list: the same kind, the same numbering (the style's for an item that has none of
+            // its own) and, when nothing names a numbering, the same style
+            let of_style = || p.style_id.as_ref().and_then(|i| from_style.get(i)).map(|(id, _)| *id);
+            let id = if p.list == typeset::ListKind::None { p.list_id.or_else(of_style) } else { p.list_id };
+            let key = (id, if id.is_none() { p.style_id.clone() } else { None });
             items.push((r, k, key));
             at += len + 1;
         }
@@ -440,13 +455,34 @@ impl Writer {
             };
             eo_indent_step(now, up)
         };
+        // The lists of the styles, and what the file says of the lists: an item takes the mark and
+        // the indents of its new level
+        let from_style = self.style_numbering();
+        let level_of = |p: &typeset::Paragraph| match p.style_id.as_ref().and_then(|i| from_style.get(i)) {
+            Some((_, l)) if p.list == typeset::ListKind::None => *l as usize,
+            _ => p.level(),
+        };
         // The caret in the first item of a list at the first level: the whole list moves
         let whole = match self.list_range_info() {
-            Some((r, true)) if self.doc.para_at(self.ed.selection()).is_some_and(|p| p.indent == 0) => Some(r),
+            Some((r, true)) if self.doc.para_at(self.ed.selection()).is_some_and(|p| level_of(p) == 0) => Some(r),
             _ => None,
         };
         if let Some(r) = whole {
+            // What an item has from its style: the left indent and that of the first line
+            let of_style: std::collections::HashMap<String, (i32, i32)> = lists
+                .keys()
+                .filter_map(|i| {
+                    let c = self.doc.style_chain(i)?.1;
+                    let left = c.left_twips.or(c.list_left_twips)?;
+                    Some((i.clone(), (left, c.first_line_twips.or(c.list_first_twips).unwrap_or(0))))
+                })
+                .collect();
             self.para_ranged(Some(r), move |p| {
+                if !p.ind_itta && p.left_twips == 0 && p.first_line_twips == 0 && p.list == typeset::ListKind::None {
+                    if let Some((left, first)) = p.style_id.as_ref().and_then(|i| of_style.get(i)) {
+                        (p.left_twips, p.first_line_twips) = (*left, *first);
+                    }
+                }
                 let now = if p.left_twips != 0 { p.left_twips } else { p.indent as i32 * 420 + 420 };
                 // The hanging of the list item is kept as the first line's, so that the mark stays at the left edge
                 if p.first_line_twips == 0 && p.first_line_chars.is_none() && p.left_twips == 0 {
@@ -459,8 +495,28 @@ impl Writer {
             });
             return;
         }
+        let defs = self.doc.list_defs.clone();
         self.para(move |p| {
             if eff_list_kind(p, &lists) != typeset::ListKind::None {
+                let own = p.list != typeset::ListKind::None;
+                let of_style = p.style_id.as_ref().and_then(|i| from_style.get(i)).copied();
+                let id = if own { p.list_id } else { of_style.map(|(id, _)| id) };
+                if let Some((id, def)) = id.and_then(|id| Some((id, defs.get(&id)?))) {
+                    let now = if own { p.level() } else { of_style.map_or(0, |(_, l)| l as usize) };
+                    let l = if up { (now + 1).min(8) } else { now.saturating_sub(1) };
+                    if l != now && def.levels[l] != typeset::ListLevelDef::default() {
+                        p.set_docx_level(id, def, l);
+                        return;
+                    }
+                    if l == now {
+                        return;
+                    }
+                    // A list that states nothing of that level: the item keeps its mark and moves
+                    // its indent
+                    p.left_twips = (p.left_twips + if up { 420 } else { -420 }).max((-p.first_line_twips).max(0));
+                    p.state_indent(&[0, 2]);
+                    return;
+                }
                 // Another level of the list; an item with an indent of its own moves with it
                 let l = if up { (p.indent + 1).min(8) } else { p.indent.saturating_sub(1) };
                 if p.left_twips != 0 && l != p.indent {
@@ -820,7 +876,8 @@ impl Writer {
         // of one paragraph or at the start of the next, so it is done here, where the caret is known
         if !p.hf && p.target == Target::Body && self.ed.text()[p.pos..cur] == *"\n" {
             let k = self.ed.text()[..cur].matches('\n').count();
-            let look = tpl.clone();
+            let mut look = tpl.clone();
+            self.doc.end_link(&mut look.fmt);
             if let Some(np) = self.doc.paragraphs_mut().nth(k).filter(|np| np.runs.iter().all(|r| r.text.is_empty())) {
                 let mut m = look;
                 m.text.clear();

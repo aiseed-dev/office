@@ -90,6 +90,31 @@ fn text_of(lvl: &str) -> String {
     typeset::symbol_marks(&value(lvl, "w:lvlText", "w:val").unwrap_or_default(), &face)
 }
 
+/// The left indent and that of the first line of a level (`w:lvl/w:pPr/w:ind`), in twips
+fn ind_of(lvl: &str) -> Option<(i32, i32)> {
+    if !lvl.contains("<w:ind ") {
+        return None;
+    }
+    let twips = |key| value(lvl, "w:ind", key).and_then(|v| v.parse::<f32>().ok()).map(|v| v as i32);
+    let left = twips("w:left").or_else(|| twips("w:start")).unwrap_or(0);
+    let first = twips("w:hanging").map(|v| -v).or_else(|| twips("w:firstLine")).unwrap_or(0);
+    Some((left, first))
+}
+
+/// The colour, the size and the place of the mark of a level
+fn look_of(lvl: &str) -> MarkLook {
+    let rpr = lvl.find("<w:rPr>").map_or("", |i| &lvl[i..]);
+    MarkLook {
+        color: value(rpr, "w:color", "w:val").filter(|v| !v.is_empty() && v != "auto"),
+        size_pt: number::<f32>(rpr, "w:sz").map(|h| h / 2.0),
+        jc: match value(lvl, "w:lvlJc", "w:val").as_deref() {
+            Some("right" | "end") => 1.0,
+            Some("center") => 0.5,
+            _ => 0.0,
+        },
+    }
+}
+
 /// Without `w:numFmt` the numbers are decimal (17.9.17)
 fn format_of(lvl: &str) -> String {
     value(lvl, "w:numFmt", "w:val").unwrap_or_else(|| "decimal".into())
@@ -102,12 +127,8 @@ pub(crate) fn num_indents(xml: &str) -> BTreeMap<(u32, u8), (i32, i32, bool)> {
     let mut out = BTreeMap::new();
     for n in nums(xml) {
         for (k, l) in n.levels {
-            if !l.contains("<w:ind ") {
-                continue;
-            }
-            let twips = |key| value(l, "w:ind", key).and_then(|v| v.parse::<f32>().ok()).map(|v| v as i32);
-            let left = twips("w:left").or_else(|| twips("w:start")).unwrap_or(0);
-            let hang = twips("w:hanging").or_else(|| twips("w:firstLine").map(|v| -v)).unwrap_or(0);
+            let Some((left, first)) = ind_of(l) else { continue };
+            let hang = -first;
             let no_tab = matches!(value(l, "w:suff", "w:val").as_deref(), Some("space" | "nothing"));
             out.insert((n.id, k), (left, hang, no_tab));
         }
@@ -121,16 +142,7 @@ pub(crate) fn num_markers(xml: &str) -> Marks {
     for n in nums(xml) {
         for (k, l) in &n.levels {
             let fmt = format_of(l);
-            let rpr = l.find("<w:rPr>").map_or("", |i| &l[i..]);
-            let look = MarkLook {
-                color: value(rpr, "w:color", "w:val").filter(|v| !v.is_empty() && v != "auto"),
-                size_pt: number::<f32>(rpr, "w:sz").map(|h| h / 2.0),
-                jc: match value(l, "w:lvlJc", "w:val").as_deref() {
-                    Some("right" | "end") => 1.0,
-                    Some("center") => 0.5,
-                    _ => 0.0,
-                },
-            };
+            let look = look_of(l);
             out.insert((n.id, *k), (text_of(l), fmt != "bullet", look, ListNumFmt::of(&fmt)));
         }
         // A list of ours that came from the gallery (`preset_abstract_xml` of the writer)
@@ -148,7 +160,7 @@ pub(crate) fn list_defs(xml: &str) -> BTreeMap<u32, ListDef> {
         .map(|n| {
             let mut d = ListDef { shared: n.shared, ..Default::default() };
             for (k, l) in n.levels {
-                let fmt = format_of(l);
+                let (fmt, look) = (format_of(l), look_of(l));
                 d.levels[k as usize] = ListLevelDef {
                     start: number(l, "w:start").unwrap_or(0),
                     fmt: ListNumFmt::of(&fmt),
@@ -162,6 +174,10 @@ pub(crate) fn list_defs(xml: &str) -> BTreeMap<u32, ListDef> {
                         Some("nothing") => Suff::Nothing,
                         _ => Suff::Tab,
                     },
+                    ind: ind_of(l),
+                    color: look.color,
+                    size_pt: look.size_pt,
+                    jc: look.jc,
                 };
             }
             for (k, v) in n.starts {

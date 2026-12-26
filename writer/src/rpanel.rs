@@ -893,6 +893,13 @@ impl Writer {
         self.undo_stack.truncate(steps);
     }
 
+    /// The buttons of the table panel that change the table at once. The app's socket presses them
+    /// too (`press`), while the caret is in a table
+    pub(crate) const TABLE_BUTTONS: [&'static str; 18] = [
+        "t-row-above", "t-row-below", "t-col-left", "t-col-right", "t-del-row", "t-del-col", "t-dist-rows", "t-dist-cols",
+        "t-b-all", "t-b-none", "t-b-outer", "t-b-top", "t-b-left", "t-b-bottom", "t-b-right", "t-b-inner", "t-b-innerv", "t-b-innerh",
+    ];
+
     pub(crate) fn rp_press_pub(&mut self, id: &'static str) {
         self.rp_press(id);
     }

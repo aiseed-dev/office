@@ -1493,7 +1493,7 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.para(|p| p.indent = (p.indent + 1).min(8));
+        self.tab_moves(true);
         cx.notify();
     }
 
@@ -1510,9 +1510,17 @@ impl Writer {
             self.editor().insert("\t");
             self.on_edited();
         } else {
-            self.para(|p| p.indent = if back { p.indent.saturating_sub(1) } else { (p.indent + 1).min(8) });
+            self.tab_moves(!back);
         }
         true
+    }
+
+    /// Whether the paragraph of the caret is a list item, by itself or by its style
+    fn tab_in_list(&self) -> bool {
+        let hf = self.keys_go_to_hf();
+        let pi = if hf { self.hf_ed.text()[..self.hf_ed.cursor()].matches('\n').count() } else { self.cursor_para().0 };
+        let p = if hf { self.hf_paras().get(pi) } else { self.doc.paragraphs().nth(pi) };
+        p.is_some_and(|p| crate::fmtscope::eff_list(p, &self.style_lists()) != typeset::ListKind::None)
     }
 
     /// Whether Tab types a tab character at the caret (the body or a header, no table cell): a selection that
@@ -1537,7 +1545,8 @@ impl Writer {
             return false;
         }
         let at_start = sel.start == b0;
-        let moves = at_start && (p.list != typeset::ListKind::None || (len > 0 && p.tab_stops.is_empty()));
+        let in_list = crate::fmtscope::eff_list(p, &self.style_lists()) != typeset::ListKind::None;
+        let moves = at_start && (in_list || (len > 0 && p.tab_stops.is_empty()));
         !moves
     }
     pub(crate) fn a_shift_tab(&mut self, _: &ui::ShiftTab, _: &mut Window, cx: &mut Context<Self>) {
@@ -1572,8 +1581,18 @@ impl Writer {
             cx.notify();
             return;
         }
-        self.para(|p| p.indent = p.indent.saturating_sub(1));
+        self.tab_moves(false);
         cx.notify();
+    }
+
+    /// Tab where it moves the paragraph. In a list it is the button of the ribbon, as in
+    /// Euro-Office (`Paragraph.Add_Tab`), also when the list comes from the style
+    fn tab_moves(&mut self, deeper: bool) {
+        if self.tab_in_list() {
+            self.indent_button(deeper);
+        } else {
+            self.para(|p| p.indent = if deeper { (p.indent + 1).min(8) } else { p.indent.saturating_sub(1) });
+        }
     }
 
     /// 表の中の Tab(`forward`)と Shift+Tab。隣のセルへ動いたら真。

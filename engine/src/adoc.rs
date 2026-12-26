@@ -610,6 +610,17 @@ fn close_quote(out: &mut String) {
 }
 
 fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
+    let from = out.len();
+    write_para_lines(out, p, doc, in_quote);
+    // A paragraph that shows nothing (a picture that has no file) leaves no line of its style: the
+    // line would give the style to the block that follows
+    let role = p.style_id.as_ref().map(|n| format!("[.{n}]\n"));
+    if let Some(r) = role.filter(|r| out[from..].starts_with(r.as_str()) && out[from + r.len()..].trim().is_empty()) {
+        out.replace_range(from..from + r.len(), "");
+    }
+}
+
+fn write_para_lines(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
     // **原文のまま持ち越した行は、そのまま返します。**
     // 空行を入れないのは、`----` の塊の中で行が離れてしまうからです
     if let Some(raw) = &p.raw_adoc {
@@ -1023,8 +1034,10 @@ fn same_marks_joined(runs: &[Run], spaces_out: bool) -> std::borrow::Cow<'_, [Ru
         .collect();
     for i in 0..cut.len() {
         let (mut r, space) = (cut[i].0.clone(), cut[i].1);
-        let beside = |k: Option<usize>| k.and_then(|k| whole.get(k)).is_some_and(|w| w.0 == whole[i].0);
-        if !spaces_out && whole[i].1 && !beside(i.checked_sub(1)) && !beside(Some(i + 1)) {
+        // (a tab and the spaces around it are runs of their own in a file)
+        let ends = |w: &&(CharFormat, bool)| w.0 != whole[i].0 || !w.1;
+        let same = |w: Option<&(CharFormat, bool)>| w.is_some_and(|w| w.0 == whole[i].0);
+        if !spaces_out && whole[i].1 && !same(whole[..i].iter().rev().find(ends)) && !same(whole[i + 1..].iter().find(ends)) {
             r.fmt.bold = false;
             r.fmt.italic = false;
         }
@@ -1202,7 +1215,8 @@ fn marked_src(runs: &[Run], doc: &Document, all_double: bool, pass: Pass) -> Str
         // character style name, join it with `.`.
         let role_s: Option<String> = {
             let mut names: Vec<&str> = Vec::new();
-            if let Some(n) = r.fmt.style_id.as_deref().filter(|n| *n != MONO) {
+            // (`footnote:[]` says itself what it is)
+            if let Some(n) = r.fmt.style_id.as_deref().filter(|n| *n != MONO && r.fmt.footnote.is_none()) {
                 names.push(n);
             }
             if r.fmt.underline {
@@ -5220,6 +5234,22 @@ fn take_num(s: &str) -> Result<(u8, &str), String> {
 mod tests {
     use super::*;
 
+    /// Bold blanks are written without marks, also where a tab cuts them into runs, as a docx does
+    #[test]
+    fn bold_blanks_cut_at_a_tab_have_no_marks() {
+        let run = |t: &str, bold: bool| Run { text: t.into(), size_pt: None, font: None, fmt: CharFormat { bold, strike: true, ..Default::default() } };
+        let written = |runs: Vec<Run>| {
+            let mut d = Document::plain("");
+            let Block::Para(p) = &mut d.blocks[0] else { panic!() };
+            p.runs = runs;
+            write(&d)
+        };
+        let one = written(vec![run("  ", true), run("字", false)]);
+        assert_eq!(written(vec![run(" ", true), run(" ", true), run("字", false)]), one);
+        assert!(!one.contains('*'), "{one}");
+        assert!(written(vec![run(" ", true), run("太", true)]).contains('*'));
+    }
+
     /// A backslash before a character of more than one byte (`yyyy\\年`, a number format in a cell)
     /// is read; it ended the program before
     #[test]
@@ -6288,6 +6318,13 @@ mod tests {
     #[test]
     fn paragraph_style_names_round_trip() {
         round_trip("[.注意書き]\nここは気をつける。\n\nふつうの段落。\n");
+        // A picture that has no file name leaves no line of its style for the next block
+        let mut d = parse("前。\n\n次。\n").unwrap();
+        let Block::Para(p) = &mut d.blocks[0] else { panic!() };
+        p.runs.clear();
+        p.style_id = Some("絵の段落".into());
+        p.images.push(InlineImage { bytes: std::sync::Arc::new(vec![1]), shape: None, w_mm: 1.0, h_mm: 1.0, tex: None, src: None, off: 0, fill: None, parts: Vec::new(), valign: Default::default() });
+        assert!(!write(&d).contains("[.絵の段落]"), "{}", write(&d));
     }
 
     /// **普通の AsciiDoc の文書が開ける。** 頭の属性(`:author:` など)は

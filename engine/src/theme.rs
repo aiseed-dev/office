@@ -2741,6 +2741,23 @@ fn ind_default_under(pl: &mut crate::doc::StyleParaLook, d: &crate::doc::StylePa
     pl.flags = pl.flags.or(d.flags);
 }
 
+/// A step of the indent and a list made here, as a docx says them: 420 twips a step (`w:ind`,
+/// `w:lvl`). The layout has two characters of the paragraph for a step, which is the same at
+/// 10.5pt only: a title of 72pt stood 60pt further right than in the file
+/// Runs before the styles are put on (a step is an indent of the paragraph's own, and wins over the
+/// one of its style) and for lists after it
+fn steps_in_twips(para: &mut crate::doc::Paragraph) {
+    if para.left_twips != 0 || para.list_preset().is_some() {
+        return;
+    }
+    if para.list == crate::ListKind::None {
+        para.left_twips = para.indent as i32 * 420;
+    } else if para.list_id.is_none_or(crate::is_own_list_id) && para.ind_open(0) && para.ind_open(2) {
+        para.left_twips = (para.indent as i32 + 1) * 420;
+        para.first_line_twips = -420;
+    }
+}
+
 fn jibun_wo_ateru(
     para: &mut crate::doc::Paragraph,
     lk: &crate::doc::StyleLook,
@@ -3085,6 +3102,20 @@ pub fn compose(doc: &Document, theme: &Theme) -> Document {
             ind_default_under(&mut p, &doc.ind_default);
             (l, p)
         });
+    if !doc.styles.is_empty() && !doc.odf_source {
+        let mut own = |p: &mut crate::doc::Paragraph| {
+            if p.list == crate::ListKind::None && p.indent > 0 && p.left_twips == 0 {
+                steps_in_twips(p);
+                p.state_indent(&[0]);
+            }
+        };
+        for b in out.blocks.iter_mut() {
+            match b {
+                Block::Para(p) => own(p),
+                Block::Table(t) => t.for_each_paragraph_mut(&mut own),
+            }
+        }
+    }
     // **Paragraphs of one style next to each other** (`w:contextualSpacing`; a list is closed
     // up by it, 2026-09-03). The styles the paragraphs name and whether each has the property
     // are kept here, and the space is cut after the loop that gives the paragraphs their own
@@ -3339,6 +3370,14 @@ pub fn compose(doc: &Document, theme: &Theme) -> Document {
             }
         }
         nuru(&mut out.blocks, &iro);
+    }
+    if !doc.styles.is_empty() && !doc.odf_source {
+        for b in out.blocks.iter_mut() {
+            match b {
+                Block::Para(p) => steps_in_twips(p),
+                Block::Table(t) => t.for_each_paragraph_mut(&mut steps_in_twips),
+            }
+        }
     }
     // **Font kerning of the document default** (`w:docDefaults`, ECMA-376
     // 17.3.2.19) reaches every run no style or run gave one

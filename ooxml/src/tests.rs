@@ -75,7 +75,7 @@ mod round {
         };
         assert_eq!(steps(r#"<w:ind w:leftChars="0"/>"#), (0, 840));
         assert_eq!(steps(r#"<w:ind w:left="840" w:leftChars="0" w:hanging="420"/>"#), (0, 840), "the level's own indent");
-        assert_eq!(steps(r#"<w:ind w:left="1260" w:hanging="420"/>"#), (3, 1260), "an indent of the paragraph's own");
+        assert_eq!(steps(r#"<w:ind w:left="1260" w:hanging="420"/>"#), (0, 1260), "an indent of the paragraph's own is a place, not a level");
     }
 
     /// **`w:numId w:val="0"` is read as "numbering removed", and written
@@ -3475,6 +3475,27 @@ mod footnote_report_tests {
         assert!(positions("同じ段落にもう一つ") < positions(r#"w:id="21""#), "二つ目の印が前へ出た");
     }
 
+    /// The mark of a note keeps what its run says and the character style of the file, whose id
+    /// is `a6` or the like in a Japanese Word; bold was lost, and the style's id was replaced by
+    /// one the file may not have. A size set for a paragraph that holds only a picture in the
+    /// line goes to the run of the picture, which says how high the line is
+    #[test]
+    fn note_marks_and_picture_runs_keep_what_is_set_for_them() {
+        let (mut doc, _) = parse_document_xml(concat!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>字</w:t></w:r>"#,
+            r#"<w:r><w:rPr><w:rStyle w:val="a6"/><w:b/></w:rPr><w:footnoteReference w:id="2"/></w:r></w:p></w:body></w:document>"#));
+        for p in doc.paragraphs_mut() {
+            p.src = None;
+        }
+        let out = write_document_xml(&doc);
+        assert!(out.contains(r#"<w:rStyle w:val="a6"/><w:b/>"#) && out.contains(r#"<w:footnoteReference w:id="2"/>"#), "{out}");
+        let run = r#"<w:r><w:rPr><w:noProof/><w:lang w:val="ja-JP"/></w:rPr><w:drawing/></w:r>"#;
+        assert_eq!(crate::write::sized_drawing(run, Some(9.0)), run.replace("<w:lang", r#"<w:sz w:val="18"/><w:lang"#));
+        assert_eq!(crate::write::sized_drawing(run, None), run);
+        let own = run.replace("<w:lang", r#"<w:sz w:val="24"/><w:lang"#);
+        assert_eq!(crate::write::sized_drawing(&own, Some(12.0)), own);
+    }
+
     /// **id は振り直さない。** 書き手ごとに番号の付け方が違い
     /// (pandoc は 20 番台、LibreOffice は 2 番台)、
     /// footnotes.xml 側と番号で繋がっているので、振り直すと切れる
@@ -4145,6 +4166,47 @@ mod default_font_tests {
         put("word/document.xml", format!(r#"<w:document xmlns:w="x"><w:body>{body}</w:body></w:document>"#).as_bytes());
         put("word/styles.xml", styles.as_bytes());
         zip.finish().unwrap().into_inner()
+    }
+
+    /// A step of the indent is an indent of the paragraph's own: it wins over the one of its style,
+    /// on the page as in the saved file
+    #[test]
+    fn a_step_of_the_indent_wins_over_the_style() {
+        let styles = r#"<w:style w:type="paragraph" w:styleId="a9"><w:name w:val="List Paragraph"/><w:pPr><w:ind w:left="840"/></w:pPr></w:style>"#;
+        let mut d = crate::read(std::io::Cursor::new(docx_with_body(styles, r#"<w:p><w:pPr><w:pStyle w:val="a9"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>"#))).expect("not read").0;
+        let shown = |d: &typeset::Document| typeset::theme::compose(d, &typeset::theme::default_theme()).paragraphs().next().unwrap().left_twips;
+        assert_eq!(shown(&d), 840);
+        d.paragraphs_mut().next().unwrap().indent = 1;
+        assert_eq!(shown(&d), 420);
+        let mut out = std::io::Cursor::new(Vec::new());
+        crate::write(&d, &mut out).unwrap();
+        assert_eq!(shown(&crate::read(std::io::Cursor::new(out.into_inner())).unwrap().0), 420);
+    }
+
+    /// An empty paragraph has the look of its mark (`w:pPr/w:rPr`): its list number shows it, and what
+    /// is typed goes on in it. After Enter at the end of a heading the line spacing is the one of the
+    /// style, and a link does not go on
+    #[test]
+    fn an_empty_paragraph_has_the_look_of_its_mark() {
+        let styles = r#"<w:style w:type="paragraph" w:default="1" w:styleId="a"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="1"><w:name w:val="heading 1"/><w:next w:val="a"/></w:style><w:style w:type="character" w:styleId="L"><w:name w:val="Hyperlink"/><w:rPr><w:u w:val="single"/></w:rPr></w:style>"#;
+        let body = r#"<w:p><w:pPr><w:rPr><w:b/><w:u w:val="single"/></w:rPr></w:pPr></w:p><w:p><w:pPr><w:pStyle w:val="1"/></w:pPr><w:r><w:t>head</w:t></w:r></w:p>"#;
+        let mut d = crate::read(std::io::Cursor::new(docx_with_body(styles, body))).expect("not read").0;
+        let empty = |d: &typeset::Document, k: usize| d.paragraphs().nth(k).unwrap().clone();
+        let f = &empty(&d, 0).runs[0].fmt;
+        assert!(f.bold && f.underline);
+        // Enter behind the heading
+        d.splice_text(5, 5, "\n");
+        assert_eq!((empty(&d, 2).line_spacing, empty(&d, 2).style), (0.0, typeset::ParaStyle::Body));
+        // Enter behind a link
+        d.splice_text(6, 6, "link");
+        for p in d.paragraphs_mut() {
+            for r in p.runs.iter_mut().filter(|r| r.text == "link") {
+                (r.fmt.link, r.fmt.style_id) = (Some("https://example.com/".into()), Some("L".into()));
+            }
+        }
+        d.splice_text(10, 10, "\n");
+        let f = &empty(&d, 3).runs[0].fmt;
+        assert_eq!((&f.link, &f.style_id), (&None, &None));
     }
 
     /// The text of the first field result of a docx after the fields are updated at a Wednesday

@@ -26,6 +26,13 @@ pub struct ListLevelDef {
     pub start_override: Option<i32>,
     /// `w:suff` (17.9.28)
     pub suff: crate::Suff,
+    /// The indents of the level (`w:lvl/w:pPr/w:ind`, 17.9.23), in twips: the left one and that of
+    /// the first line (negative when it hangs). `None` when the level states none
+    pub ind: Option<(i32, i32)>,
+    /// The colour, the size and the place of the mark (`w:lvl/w:rPr`, 17.9.24, and `w:lvlJc`, 17.9.7)
+    pub color: Option<String>,
+    pub size_pt: Option<f32>,
+    pub jc: f32,
 }
 
 impl Default for ListLevelDef {
@@ -40,6 +47,39 @@ impl Default for ListLevelDef {
             legal: false,
             start_override: None,
             suff: crate::Suff::Tab,
+            ind: None,
+            color: None,
+            size_pt: None,
+            jc: 0.0,
+        }
+    }
+}
+
+impl crate::Paragraph {
+    /// Makes the paragraph an item of `level` of the list `id`, which `def` defines: the mark and
+    /// the indents are those of the level, and an indent of the paragraph's own goes, as in
+    /// Euro-Office (sdkjs `Paragraph.IndDecNumberingLevel`)
+    pub fn set_docx_level(&mut self, id: u32, def: &ListDef, level: usize) {
+        let level = level.min(8);
+        let l = &def.levels[level];
+        self.list = if l.bullet { crate::ListKind::Bullet } else { crate::ListKind::Number };
+        self.list_id = Some(id);
+        self.list_off = false;
+        self.indent = level as u8;
+        self.list_level = Some(crate::ListLevel { level: level as u8, indent_at_read: level as u8 });
+        self.list_text = Some(l.text.clone());
+        self.list_fmt = Some(l.fmt);
+        self.list_color = l.color.clone();
+        self.list_size_pt = l.size_pt;
+        self.list_jc = l.jc;
+        self.list_no_tab = l.suff != crate::Suff::Tab;
+        (self.left_twips, self.first_line_twips) = l.ind.unwrap_or((0, 0));
+        self.first_line_chars = None;
+        // The right indent is the paragraph's own (`w:ind` stays when it says one)
+        self.ind_itta = false;
+        self.ind_chars = None;
+        if self.right_twips != 0 {
+            self.state_indent(&[1]);
         }
     }
 }

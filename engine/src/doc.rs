@@ -5674,7 +5674,9 @@ impl Document {
             let next = if after_end { self.style_after(&head_para) } else { None };
             if let Some((style, style_id)) = &next {
                 last = Paragraph {
-                    line_spacing: 1.0,
+                    // A file with styles of its own: the line spacing is the one of the style
+                    // (the paragraphs of a cell come without the styles)
+                    line_spacing: if self.styles.is_empty() && !head_para.flags.from_file { 1.0 } else { 0.0 },
                     style: *style,
                     style_id: style_id.clone(),
                     flags: ParaFlags { bidi: head_para.flags.bidi, ..Default::default() },
@@ -5735,6 +5737,7 @@ impl Document {
             }
             out.push(last);
         }
+        let had_text = [&head_para, &tail_para].iter().any(|p| p.runs.iter().any(|r| !r.text.is_empty()));
         for p in &mut out {
             // A paragraph left without letters keeps the look of those that were there, so that
             // what is typed next goes on in it
@@ -5742,7 +5745,15 @@ impl Document {
             normalize_runs(&mut p.runs);
             if let Some(mut r) = look {
                 (r.fmt.field, r.fmt.ruby, r.fmt.ruby_kept, r.fmt.rpr_change, r.fmt.merge) = (None, None, None, None, None);
-                (r.fmt.link, r.fmt.link_attrs, r.fmt.sdt, r.fmt.sdt_raw) = (None, None, None, None);
+                for f in std::iter::once(&mut r.fmt).chain(p.mark.as_deref_mut().map(|m| &mut m.fmt)) {
+                    self.end_link(f);
+                    (f.sdt, f.sdt_raw) = (None, None);
+                }
+                // The line is as high as its run says, and what the file said of the mark of the
+                // paragraph that was split is not what this one shows
+                if had_text {
+                    p.rev.mark_rpr = None;
+                }
                 p.runs = vec![r];
             }
         }
@@ -5805,6 +5816,15 @@ impl Document {
         }
         for r in self.paragraphs_mut().flat_map(|p| &mut p.runs).filter(|r| r.text.contains(PLACE)) {
             r.text = r.text.replace(PLACE, "\n");
+        }
+    }
+
+    /// A link ends with its text, and so does the look of a link: takes both out of `f`
+    pub fn end_link(&self, f: &mut CharFormat) {
+        let was = f.link.is_some() || f.link_attrs.is_some();
+        (f.link, f.link_attrs) = (None, None);
+        if was && f.style_id.as_deref().is_some_and(|i| self.styles.iter().any(|s| s.id == i && s.name.eq_ignore_ascii_case("hyperlink"))) {
+            f.style_id = None;
         }
     }
 

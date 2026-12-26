@@ -77,6 +77,17 @@ fn tab_in_the_middle_of_a_paragraph_types_a_tab(cx: &mut gpui::TestAppContext) {
         fresh(this, "");
         this.a_tab(&ui::Tab, window, cx);
         assert_eq!(this.doc.body_text(), "\t");
+        // An item of a list goes to the next level, and back
+        fresh(this, "one\ntwo");
+        for p in this.doc.paragraphs_mut() {
+            p.list = typeset::ListKind::Bullet;
+        }
+        this.ed.move_to(4, false);
+        this.a_tab(&ui::Tab, window, cx);
+        assert_eq!(this.doc.paragraphs().nth(1).map(|p| p.level()), Some(1));
+        this.a_shift_tab(&ui::ShiftTab, window, cx);
+        assert_eq!(this.doc.paragraphs().nth(1).map(|p| p.level()), Some(0));
+        assert_eq!(this.doc.body_text(), "one\ntwo");
     });
 }
 

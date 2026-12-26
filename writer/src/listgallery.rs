@@ -358,6 +358,8 @@ pub(crate) fn set_preset_mark(q: &mut typeset::Paragraph, p: &typeset::ListPrese
     if q.list == ListKind::None {
         (q.left_twips, q.first_line_twips, q.first_line_chars, q.ind_itta) = (0, 0, None, false);
         q.ind_chars = None;
+        // The first level: the steps of a plain paragraph are an indent, not a level
+        q.indent = 0;
     }
     let l = p.level(0);
     match p.kind {

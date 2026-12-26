@@ -93,6 +93,9 @@ impl Writer {
         } else if id == "msg-ok" {
             self.close_msg();
             cx.notify();
+        } else if id == "notice-ok" {
+            self.file_notice = None;
+            cx.notify();
         } else if id == ui::notice::TRUST_ID {
             self.trust_open_folder(cx)
         } else if id == ui::notice::CLOSE_ID {
@@ -204,10 +207,13 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 let aru = face::tabs::TITLEBAR.contains(&id.as_str())
                     || id == "update-field"
                     || id == ui::notice::TRUST_ID
+                    || id == "notice-ok"
                     || id == ui::notice::CLOSE_ID
                     || id.starts_with("md:")
                     // A button of the Markdown panel
                     || id.starts_with("mdp-")
+                    // A button of the table panel, while the caret is in a table
+                    || (Writer::TABLE_BUTTONS.contains(&id.as_str()) && matches!(w.target, Target::Cell { .. }))
                     // A macro button of the Plugins tab
                     || id.starts_with(face::ribbon::USER_PREFIX)
                     // Every button, also the ones the ribbon settings file

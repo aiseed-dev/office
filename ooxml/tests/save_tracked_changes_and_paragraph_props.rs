@@ -524,12 +524,12 @@ fn the_list_level_is_written_as_stated_not_as_the_indent() {
     let numbering = format!(
         r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#
     );
-    // Level 0, but an indent of 2400 twips (5 steps of 480 in this reader) on the paragraph
+    // Level 0, and an indent of 2400 twips on the paragraph: the item stays on the first level
     let body = r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="7"/></w:numPr><w:ind w:left="2400"/></w:pPr><w:r><w:t>item</w:t></w:r></w:p>"#;
     let src = docx(body, vec![("word/numbering.xml", numbering)]);
     let mut doc = read(&src);
     let p = doc.paragraphs().next().unwrap();
-    assert!(p.indent > 0, "the indent is bigger than the level");
+    assert_eq!((p.indent, p.left_twips), (0, 2400));
     assert_eq!(p.list_level.map(|l| l.level), Some(0));
     assert!(doc_xml(&save(&doc, &src)).contains(r#"<w:ilvl w:val="0"/>"#));
     // The indent changed since: the level follows it

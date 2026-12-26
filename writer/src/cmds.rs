@@ -528,6 +528,10 @@ impl Writer {
         }
         // A Markdown document takes what Markdown can write: the buttons and keys of the others
         // say why and do nothing (src/mdpanel.rs)
+        if let Some(t) = Self::TABLE_BUTTONS.iter().find(|t| **t == id) {
+            self.rp_press_pub(t);
+            return;
+        }
         if id.starts_with("mdp-") {
             self.md_press(id, cx);
             return;

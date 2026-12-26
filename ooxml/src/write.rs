@@ -1311,6 +1311,20 @@ fn del_span_xml(d: &typeset::DelSpan) -> String {
     x
 }
 
+/// The run of a drawing with the size `pt` (`w:sz`), which says how high the line is (17.3.2.38).
+/// A run that has the size already stays as it is
+pub(super) fn sized_drawing(run: &str, pt: Option<f32>) -> String {
+    let (Some(pt), Some(end)) = (pt, run.find("</w:rPr>")) else { return run.to_string() };
+    if run.find("<w:drawing").is_some_and(|d| d < end) || run[..end].contains("<w:sz ") || run[..end].contains("<mc:") {
+        return run.to_string();
+    }
+    let size = format!(r#"<w:sz w:val="{}"/>"#, (pt * 2.0).round() as i32);
+    // What follows the size in CT_RPr stays behind it
+    let after = ["<w:szCs", "<w:highlight", "<w:u ", "<w:effect", "<w:bdr", "<w:shd", "<w:fitText", "<w:vertAlign", "<w:rtl", "<w:cs/", "<w:em ", "<w:lang", "<w:eastAsianLayout", "<w:specVanish", "<w:oMath"];
+    let at = after.iter().filter_map(|t| run[..end].find(t)).min().unwrap_or(end);
+    format!("{}{size}{}", &run[..at], &run[at..])
+}
+
 /// One run of deleted content: text goes in `w:delText` in a deletion
 /// (17.3.3.7) and in `w:t` in a move
 fn deleted_run_xml(run: &typeset::Run, deletion: bool) -> String {
@@ -2692,7 +2706,11 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             match m {
                 Mk::Bm(b) => bmn.xml(b),
                 Mk::Del(_) => String::new(),
-                Mk::Draw(a) => a.to_string(),
+                Mk::Draw(a) => match p.runs.as_slice() {
+                    // A paragraph with nothing but the picture: the size set for it is its run's
+                    [r] if r.text.is_empty() && r.fmt.footnote.is_none() => sized_drawing(a, r.size_pt.or(p.mark.as_ref().and_then(|m| m.size_pt))),
+                    _ => a.to_string(),
+                },
                 Mk::Fld(f) => {
                     let eq = (f.part == typeset::FieldPart::Begin)
                         .then(|| eq_spans.iter().find(|e| e.3 == f.id))
@@ -2850,17 +2868,14 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             if let Some(fr) = &run.fmt.footnote {
                 let tag = if fr.endnote { "endnoteReference" } else { "footnoteReference" };
                 let style = if fr.endnote { "EndnoteReference" } else { "FootnoteReference" };
-                // The mark keeps a raise the run states itself (`w:vertAlign`, ECMA-376
-                // 17.3.2.42): a file may have no character style of that name
-                let vert = match (run.fmt.superscript, run.fmt.subscript) {
-                    (true, _) => r#"<w:vertAlign w:val="superscript"/>"#,
-                    (_, true) => r#"<w:vertAlign w:val="subscript"/>"#,
-                    _ => "",
-                };
-                let _ = w.get_mut().write_all(format!(
-                    concat!(r#"<w:r><w:rPr><w:rStyle w:val="{style}"/>{vert}</w:rPr>"#,
-                            r#"<w:{tag} w:id="{id}"/></w:r>"#),
-                    style = style, vert = vert, tag = tag, id = esc(&fr.id)).as_bytes());
+                // The mark keeps what its run says (17.3.2.28), such as bold, and the character
+                // style the file has for it, whose id need not be this one
+                let mut look = run.clone();
+                look.fmt.rev = None;
+                look.fmt.style_id.get_or_insert_with(|| style.to_string());
+                let _ = w.get_mut().write_all(b"<w:r>");
+                write_rpr(w, &look);
+                let _ = w.get_mut().write_all(format!(r#"<w:{tag} w:id="{id}"/></w:r>"#, id = esc(&fr.id)).as_bytes());
                 continue;
             }
             if run.text.is_empty() { continue }

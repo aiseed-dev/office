@@ -1349,11 +1349,6 @@ fn closes_page(doc: &Document, bi: usize) -> bool {
 /// The mark of an item of a list of a docx. A bullet starts the numbers of the deeper levels again,
 /// so it is counted too, and shows the mark the paragraph has
 fn docx_mark(counts: &mut CellCounts, para: &Paragraph, id: u32, def: &crate::ListDef) -> Option<String> {
-    // An empty paragraph that only ends a section has no number (Euro-Office
-    // `CDocumentNumberingInfoEngine.CheckParagraph`; LibreOffice does the same)
-    if para.sect.is_some() && !paragraph_prints(para) {
-        return None;
-    }
     let mark = counts.docx.next(id, def, para.level());
     if para.list == ListKind::Bullet {
         return para.marker(0);
@@ -3423,6 +3418,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         }
                         counters[l] += 1;
                         match (para.list_preset(), list_def(doc, para)) {
+                            // An empty paragraph that only ends a section has no number (Euro-Office
+                            // `CDocumentNumberingInfoEngine.CheckParagraph`; LibreOffice does the same)
+                            _ if para.sect.is_some() && !paragraph_prints(para) => None,
                             (Some((preset, lv)), _) => preset.mark(&counters, lv),
                             (_, Some((id, def))) => docx_mark(&mut list_counts, para, id, def),
                             _ => para.marker_at(&counters),
@@ -4887,6 +4885,10 @@ pub(crate) fn cut_typed_runs(p: &mut Paragraph) {
         let Some((ea, latin)) = faces(r) else { return true };
         let want = r.font.as_deref() == ea;
         debug_assert!(want || r.font.as_deref() == Some(latin));
+        // An empty paragraph is as high as its mark, whose face the hint decides
+        if r.text.is_empty() {
+            return r.fmt.hint_ea == want;
+        }
         r.text.chars().all(|c| c == ' ' || crate::font::east_asian_slot(c, r.fmt.hint_ea) == want)
     };
     if p.runs.iter().all(right) {
@@ -4899,6 +4901,10 @@ pub(crate) fn cut_typed_runs(p: &mut Paragraph) {
             continue;
         }
         let (ea, latin) = faces(&r).map(|(e, l)| (e.map(str::to_string), l.to_string())).expect("a run that is not right has faces");
+        if r.text.is_empty() {
+            cut.push(Run { font: if r.fmt.hint_ea { ea } else { Some(latin) }, ..r });
+            continue;
+        }
         for (text, asian) in crate::font::split_by_slot(&r.text, r.fmt.hint_ea) {
             cut.push(Run { text, font: if asian { ea.clone() } else { Some(latin.clone()) }, ..r.clone() });
         }
@@ -4912,6 +4918,12 @@ pub(crate) fn cut_typed_runs(p: &mut Paragraph) {
 /// layout copy is cut; the document being saved keeps its runs whole.
 pub fn cut_mixed_runs(p: &mut Paragraph) {
     cut_typed_runs(p);
+    // The line of an empty paragraph after a raised letter is as high as when the file is opened
+    if p.runs.iter().all(|r| r.text.is_empty() && r.fmt.footnote.is_none()) {
+        for r in &mut p.runs {
+            (r.fmt.superscript, r.fmt.subscript) = (false, false);
+        }
+    }
     let mut cut: Vec<Run> = Vec::with_capacity(p.runs.len());
     for r in std::mem::take(&mut p.runs) {
         // (A run of an odt that was found to be East Asian is not cut again by Word's rule)

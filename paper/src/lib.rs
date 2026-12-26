@@ -6441,6 +6441,38 @@ mod doc_pdf_tests {
         }
     }
 
+    /// Enter at the end of a paragraph gives an empty one that is as high as when the file is opened
+    /// again: its mark takes the face the hint decides (17.3.2.26), and no raised letter makes it
+    /// lower. A link ends with its paragraph; the empty item after it kept the address
+    #[test]
+    fn an_empty_paragraph_after_enter_is_as_in_the_saved_file() {
+        let kept = |attrs: &[(&str, &str)]| Some(Box::new(typeset::KeptAttrs { attrs: attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), at: None }));
+        for (hint, raised) in [(true, false), (false, false), (true, true)] {
+            let mut doc = typeset::Document::plain("Aa");
+            (doc.font, doc.font_latin) = (Some("ＭＳ 明朝".into()), Some("Century".into()));
+            let Some(typeset::Block::Para(p)) = doc.blocks.first_mut() else { panic!() };
+            p.runs[0].font = Some("Arial".into());
+            p.runs[0].fmt.hint_ea = hint;
+            p.runs[0].fmt.superscript = raised;
+            let faces = [("w:ascii", "Arial"), ("w:hAnsi", "Arial"), ("w:hint", "eastAsia")];
+            p.runs[0].fmt.fonts_kept = kept(&faces[..if hint { 3 } else { 2 }]);
+            p.runs[0].fmt.link = Some("https://example.com/".into());
+            doc.splice_text(2, 2, "\n");
+            assert_eq!(doc.paragraphs().nth(1).unwrap().runs[0].fmt.link, None);
+            let mut buf = std::io::Cursor::new(Vec::new());
+            ooxml::write(&doc, &mut buf).expect("docx not written");
+            let mut again = ooxml::read(std::io::Cursor::new(buf.into_inner())).expect("docx not read").0;
+            (again.font, again.font_latin) = (doc.font.clone(), doc.font_latin.clone());
+            let line = |d: &typeset::Document| {
+                let mut copy = typeset::theme::compose(d, &typeset::theme::default_theme());
+                super::resolve_run_fonts(&mut copy);
+                let r = copy.paragraphs().nth(1).unwrap().runs[0].clone();
+                (r.font, r.size_pt, r.fmt.superscript)
+            };
+            assert_eq!(line(&doc), line(&again), "hint {hint}, raised {raised}");
+        }
+    }
+
     /// **A heading that names a Latin face and an East Asian face takes each
     /// for its own characters** (ECMA-376 17.3.2.26). Word's Heading 1 names
     /// `majorHAnsi` (Calibri) and `majorEastAsia`; "Heading 1 見出し1" was drawn

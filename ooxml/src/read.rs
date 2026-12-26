@@ -4206,6 +4206,9 @@ pub(super) fn parse_document_rels_num(
     let mut mark_pt: Option<f32> = None;
     #[allow(unused_mut, unused_variables)]
     let mut mark_font: Option<String> = None;
+    // The look of the paragraph mark: an empty paragraph has it, for its list number and for what
+    // is typed there
+    let mut mark_fmt = CharFormat::default();
     // **書体は文書の設定**。docx が w:rFonts で持っているものを捨てない
     let mut font: Option<String> = None;
     // 和文の書体・欧文の書体・「半角も和文で」の印(rFonts)
@@ -4522,7 +4525,7 @@ pub(super) fn parse_document_rels_num(
                         cell_span = 0;
                         cell_vmerge = VMerge::None;
                     },
-                    b"p" => { p_src_start = Some(start_pos); para = Some(Vec::new()); para_fields.clear(); size_pt = None; font = None; mark_pt = None; mark_font = None;
+                    b"p" => { p_src_start = Some(start_pos); para = Some(Vec::new()); para_fields.clear(); size_pt = None; font = None; mark_pt = None; mark_font = None; mark_fmt = CharFormat::default();
                               // **The faces a run names are the run's own.**
                               // `w:pPr/w:rPr/w:rFonts` describes the
                               // paragraph mark (ECMA-376 17.3.1.29), so it
@@ -6354,6 +6357,9 @@ pub(super) fn parse_document_rels_num(
                         fr.end(&mut para, &mut para_fields, &look);
                     }
                     b"rPr" => {
+                        if in_ppr && in_rpr {
+                            mark_fmt = CharFormat { sdt: None, sdt_raw: None, rev: None, rpr_change: None, field: None, link: None, link_attrs: None, ..fmt.clone() };
+                        }
                         if !in_ppr && rpr_depth > 0 {
                             rpr_depth -= 1;
                             if rpr_depth == 0 {
@@ -6449,9 +6455,10 @@ pub(super) fn parse_document_rels_num(
                                 },
                                 bookmarks: std::mem::take(&mut para_marks),
                                 page_break_before, column_break_before: std::mem::replace(&mut column_break_before, std::mem::take(&mut column_break_next)), keep_next, keep_lines, contextual_spacing: contextual, mark: None, widow_control, list,
-                                // 深さ: w:ind(直接指定)が無ければ w:ilvl から
-                                indent: indent.max(ilvl),
-                                list_level: ilvl_seen.then(|| typeset::ListLevel { level: ilvl, indent_at_read: indent.max(ilvl) }),
+                                // An item of a list is as deep as its level says (`w:ilvl`, 17.9.3):
+                                // its indent is a place, not a level
+                                indent: if ilvl_seen && list != ListKind::None { ilvl } else { indent.max(ilvl) },
+                                list_level: ilvl_seen.then(|| typeset::ListLevel { level: ilvl, indent_at_read: if list != ListKind::None { ilvl } else { indent.max(ilvl) } }),
                                 left_twips,
                                 right_twips,
                                 list_id: if list == ListKind::None { None } else { list_id },
@@ -6497,7 +6504,7 @@ pub(super) fn parse_document_rels_num(
                                 // (a paragraph whose only run holds an inline
                                 // drawing is not empty: its line is the run's)
                                 if karappo {
-                                    vec![Run { text: String::new(), size_pt: mark_pt.or(size_pt), font: mark_font.clone().or_else(|| font.clone()), fmt: Default::default() }]
+                                    vec![Run { text: String::new(), size_pt: mark_pt.or(size_pt), font: mark_font.clone().or_else(|| font.clone()), fmt: mark_fmt.clone() }]
                                 } else if uku {
                                     // Only a floating drawing (`wp:anchor` with
                                     // `wp:wrapNone`). It sits outside the line
@@ -6507,7 +6514,7 @@ pub(super) fn parse_document_rels_num(
                                     // the ticket template writes the run that
                                     // carries the drawing at 2pt, and the table
                                     // under it started 24pt too high (2026-09-20)
-                                    vec![Run { text: String::new(), size_pt: mark_pt, font: mark_font.clone(), fmt: Default::default() }]
+                                    vec![Run { text: String::new(), size_pt: mark_pt, font: mark_font.clone(), fmt: mark_fmt.clone() }]
                                 } else {
                                     vec![Run { text: String::new(), size_pt, font: font.clone(), fmt: Default::default() }]
                                 }

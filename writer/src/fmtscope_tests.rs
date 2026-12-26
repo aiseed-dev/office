@@ -609,6 +609,105 @@ fn the_indent_buttons_move_by_709_twips_and_keep_the_first_line(cx: &mut gpui::T
     });
 }
 
+/// A docx of four paragraphs in a style that names a list of two levels (840/420 and 1680/420
+/// twips), read as a file is
+fn docx_with_a_style_list() -> typeset::Document {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o: zip::write::FileOptions<'_, ()> = Default::default();
+    let ns = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    let level = |k: usize, mark: &str, left: i32| {
+        format!(r#"<w:lvl w:ilvl="{k}"><w:numFmt w:val="bullet"/><w:lvlText w:val="{mark}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="{left}" w:hanging="420"/></w:pPr></w:lvl>"#)
+    };
+    let p = |t: &str| format!(r#"<w:p><w:pPr><w:pStyle w:val="Items"/></w:pPr><w:r><w:t>{t}</w:t></w:r></w:p>"#);
+    for (name, body) in [
+        ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#.to_string()),
+        ("_rels/.rels", r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#.to_string()),
+        ("word/document.xml", format!("<w:document {ns}><w:body>{}{}{}</w:body></w:document>", p("one"), p("two"), p("three"))),
+        ("word/styles.xml", format!(r#"<w:styles {ns}><w:style w:type="paragraph" w:styleId="Items"><w:name w:val="Items"/><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr></w:style></w:styles>"#)),
+        ("word/numbering.xml", format!(r#"<w:numbering {ns}><w:abstractNum w:abstractNumId="3">{}{}</w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="3"/></w:num></w:numbering>"#, level(0, "●", 840), level(1, "○", 1680))),
+    ] {
+        zip.start_file(name, o).unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+    }
+    ooxml::read(std::io::Cursor::new(zip.finish().unwrap().into_inner())).expect("docx not read").0
+}
+
+/// An item whose list comes from its style goes to the next level of that list with the button and
+/// with Tab (sdkjs `Paragraph.Shift_NumberingLvl`), with the mark and the indents of the level.
+/// It got an indent of 420 twips that the page did not show until the file was opened again
+#[gpui::test]
+fn an_item_of_a_style_list_changes_its_level(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.view_only = false;
+        this.set_doc(docx_with_a_style_list());
+        this.lay();
+        let at = |this: &Writer, n: usize| {
+            let p = this.doc.paragraphs().nth(n).unwrap();
+            (p.level(), p.left_twips, p.first_line_twips, p.list_text.clone())
+        };
+        this.ed.move_to(5, false); // in "two"
+        this.run_cmd("incoffset", cx);
+        assert_eq!(at(this, 1), (1, 1680, -420, Some("○".into())));
+        assert_eq!(at(this, 2).1, 0, "the next item stays with the style");
+        // The file says the level, and a reader finds the same item
+        let mut out = std::io::Cursor::new(Vec::new());
+        ooxml::write(&this.doc, &mut out).unwrap();
+        let again = ooxml::read(std::io::Cursor::new(out.into_inner())).unwrap().0;
+        let p = again.paragraphs().nth(1).unwrap();
+        assert_eq!((p.level(), p.left_twips, p.first_line_twips), (1, 1680, -420));
+        // The list says nothing of a third level: the item keeps its mark and moves
+        this.run_cmd("incoffset", cx);
+        assert_eq!(at(this, 1), (1, 1680 + 420, -420, Some("○".into())));
+        this.run_cmd("decoffset", cx);
+        assert_eq!(at(this, 1), (0, 840, -420, Some("●".into())));
+        // The first item moves the whole list from the indent the style gives it
+        this.ed.move_to(1, false);
+        this.run_cmd("incoffset", cx);
+        assert_eq!((at(this, 0).1, at(this, 0).2), (840 + 709, -420));
+        assert_eq!((at(this, 2).1, at(this, 2).2), (840 + 709, -420));
+    });
+}
+
+/// The indents on the page are those of the saved file, whatever the size of the letters: a step was
+/// two characters of the paragraph on the page and 420 twips in the file. And a paragraph with an
+/// indent becomes an item of the first level, not of the second (sdkjs `Paragraph.ApplyNumPr`)
+#[gpui::test]
+fn the_page_and_the_file_have_the_same_indents(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.view_only = false;
+        let mut doc = docx_with_a_style_list();
+        for (p, pt) in doc.paragraphs_mut().zip([72.0, 11.0, 24.0]) {
+            p.style_id = None;
+            p.runs[0].size_pt = Some(pt);
+        }
+        this.set_doc(doc);
+        this.lay();
+        let mut ps = this.doc.paragraphs_mut();
+        ps.next().unwrap().indent = 1;
+        let second = ps.next().unwrap();
+        (second.left_twips, second.first_line_twips, second.indent, second.ind_itta) = (220, -220, 1, true);
+        drop(ps);
+        this.ed.move_to(5, false);
+        this.run_cmd("markers", cx);
+        assert_eq!(this.doc.paragraphs().nth(1).unwrap().level(), 0);
+        this.ed.move_to(9, false);
+        this.run_cmd("numbering", cx);
+        this.run_cmd("incoffset", cx);
+        let mut out = std::io::Cursor::new(Vec::new());
+        ooxml::write(&this.doc, &mut out).unwrap();
+        let again = ooxml::read(std::io::Cursor::new(out.into_inner())).unwrap().0;
+        let shown = |d: &typeset::Document| {
+            let d = typeset::theme::compose(d, &typeset::theme::default_theme());
+            d.paragraphs().map(|p| (p.left_twips, p.first_line_twips)).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(&this.doc)[..2], [(420, 0), (420, -420)]);
+        assert_eq!(shown(&this.doc), shown(&again));
+    });
+}
+
 #[gpui::test]
 fn clear_formatting_clears_size_too_and_resets_the_paragraph_at_the_caret(cx: &mut gpui::TestAppContext) {
     let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));

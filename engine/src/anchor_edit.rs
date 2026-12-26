@@ -342,6 +342,45 @@ fn each_para(blocks: &mut [Block], f: &mut dyn FnMut(&mut Paragraph)) {
     }
 }
 
+/// Whether the picture `im` is drawn from the anchor `a`. The anchor of a docx is its whole run
+/// (`<w:r>…<w:drawing>…`), and the picture names the `w:drawing` in it
+fn drawn_from(im: &InlineImage, a: &str) -> bool {
+    im.shape.as_deref().is_some_and(|s| !s.is_empty() && a.contains(s))
+}
+
+/// What a picture of the anchor `old` names in `new`, the same anchor edited: all of it, its
+/// `w:drawing`, or a part inside that (a picture in a group). Empty when the part is gone
+fn named_in(name: &str, old: &str, new: &str) -> String {
+    if new.contains(name) {
+        return name.to_string();
+    }
+    if name == old {
+        return new.to_string();
+    }
+    let drawing = |t: &str| {
+        let from = t.find("<w:drawing")?;
+        let to = t.rfind("</w:drawing>")? + "</w:drawing>".len();
+        (from < to).then_some(from..to)
+    };
+    if let (Some(o), Some(n)) = (drawing(old), drawing(new)) {
+        if name == &old[o] {
+            return new[n].to_string();
+        }
+    }
+    // A part that was edited itself: what stands between the same head and the same tail
+    let part = || {
+        let from = old.find(name)?;
+        let behind = old.len() - from - name.len();
+        let same_head = old.bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count();
+        let same_tail = old.bytes().rev().zip(new.bytes().rev()).take_while(|(a, b)| a == b).count();
+        if from > same_head || behind > same_tail {
+            return None;
+        }
+        new.get(from..new.len().checked_sub(behind)?)
+    };
+    part().unwrap_or(name).to_string()
+}
+
 impl Paragraph {
     /// Replace an anchor of the paragraph, and the picture that goes with it
     fn replace_anchor(&mut self, at: usize, new: String) {
@@ -349,9 +388,15 @@ impl Paragraph {
         if let Some(off) = self.anchor_offs.remove(&old) {
             self.anchor_offs.insert(new.clone(), off);
         }
-        for i in self.images.iter_mut().filter(|i: &&mut InlineImage| i.shape.as_deref() == Some(old.as_str())) {
-            i.shape = Some(new.clone());
-        }
+        self.images.retain_mut(|i| {
+            if drawn_from(i, &old) {
+                let name = named_in(i.shape.as_deref().unwrap_or(""), &old, &new);
+                let there = !name.is_empty();
+                i.shape = Some(name);
+                return there;
+            }
+            true
+        });
     }
 }
 
@@ -477,7 +522,7 @@ impl Document {
                 }
                 if want.contains(&n) {
                     let a = p.anchors.remove(at);
-                    let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut p.images).into_iter().partition(|i| i.shape.as_deref() == Some(a.as_str()));
+                    let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut p.images).into_iter().partition(|i| drawn_from(i, &a));
                     p.images = rest;
                     taken.push((a, mine));
                 } else {
@@ -548,7 +593,7 @@ impl Document {
                 }
                 if n == index {
                     let old = p.anchors.remove(at);
-                    p.images.retain(|i| i.shape.as_deref() != Some(old.as_str()));
+                    p.images.retain(|i| !drawn_from(i, &old));
                     done = true;
                 } else {
                     at += 1;
@@ -1657,9 +1702,11 @@ mod tests {
     #[test]
     fn a_drawing_moves_to_another_paragraph_with_its_picture() {
         let mut d = two_paragraphs();
-        // a picture that goes with the first anchor
+        // A picture that goes with the first anchor. It names the drawing in the run of a docx; the
+        // picture stayed behind when the drawing was moved, and was not shown any more
+        let named = |a: &str| a["<w:r>".len()..a.len() - "</w:r>".len()].to_string();
         if let Block::Para(p) = &mut d.blocks[0] {
-            let img = InlineImage { shape: Some(p.anchors[0].clone()), bytes: std::sync::Arc::new(vec![1]), w_mm: 1.0, h_mm: 1.0, tex: None, src: None, off: usize::MAX, fill: None, parts: Vec::new(), valign: Default::default() };
+            let img = InlineImage { shape: Some(named(&p.anchors[0])), bytes: std::sync::Arc::new(vec![1]), w_mm: 1.0, h_mm: 1.0, tex: None, src: None, off: usize::MAX, fill: None, parts: Vec::new(), valign: Default::default() };
             p.images.push(img);
         }
         assert_eq!(d.drawings().len(), 2);
@@ -1675,6 +1722,27 @@ mod tests {
         assert_eq!(d.move_drawing(0, 2), Some(1));
         assert_eq!(d.drawings()[1].w_mm, 100.0);
         assert_eq!(d.drawings()[0].w_mm, 20.0);
+        // A new place: the picture goes with the anchor; deleted: with it as well
+        let picture = |d: &Document| match &d.blocks[2] {
+            Block::Para(p) => p.images.first().and_then(|i| i.shape.clone()),
+            _ => None,
+        };
+        assert!(d.edit_drawing(1, &DrawingEdit { x_mm: Some(12.0), ..Default::default() }));
+        let Block::Para(p) = &d.blocks[2] else { panic!() };
+        assert_eq!(picture(&d), Some(named(&p.anchors[1])));
+        // A picture in a group names its part of the drawing: a move of the group leaves it, a move
+        // of the picture in the group changes it, and with the part the picture goes
+        let group = |x: &str| format!("<w:r><w:drawing>{x}</w:drawing></w:r>");
+        let old = group("1<b x='1'/>");
+        assert_eq!(named_in("<b x='1'/>", &old, &group("2<b x='1'/>")), "<b x='1'/>");
+        assert_eq!(named_in("<b x='1'/>", &old, &group("1<b x='23'/>")), "<b x='23'/>");
+        assert_eq!(named_in("<b x='1'/>", &old, &group("1")), "");
+        // A text edited in two places (the shape and its copy for old programs) keeps the picture
+        let two = |x: &str| format!("<w:r><a>{x}</a>{}</w:r>", format_args!("<w:drawing>{x}</w:drawing>"));
+        assert_eq!(named_in("<w:drawing>1</w:drawing>", &two("1"), &two("22")), "<w:drawing>22</w:drawing>");
+        let mut gone = d.clone();
+        assert!(gone.delete_drawing(1));
+        assert_eq!(picture(&gone), None);
         // nothing there, or not a paragraph
         assert_eq!(d.move_drawing(5, 0), None);
         assert_eq!(d.move_drawing(0, 9), None);
