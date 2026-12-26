@@ -23,6 +23,14 @@ use pdf_writer::types::{FontFlags, FunctionShadingType, SystemInfo, TextRenderin
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str};
 use std::collections::BTreeMap;
 
+mod fonts;
+mod gradient;
+mod page;
+
+/// The soft mask of a gradient piece: the index of the piece, the form, the ExtGState, the gray
+/// shading and its functions
+type SoftMask = (usize, Ref, Ref, Ref, Vec<Ref>);
+
 /// The z from which a drawing stands in front of a document's text
 /// (`wp:anchor behindDoc="0"`, ECMA-376 20.4.2.3). Body fills and drawings
 /// behind the text stay below it, and the page draws what lies at or above
@@ -518,44 +526,8 @@ pub fn write_pages_fonts<W: std::io::Write>(
         // 字が1つも無い紙でも PDF は出します(白紙)
         used_all[0].insert(' ', face.glyph_index(' ').map(|g| g.0).unwrap_or(0));
     }
-    // Only the faces some text is set in are embedded and listed. The first
-    // face is there for characters the named face lacks, and a page whose
-    // text all has its face never uses it (a resume carried a whole unused
-    // Hiragino beside BIZ UD)
-    let mut in_use = vec![false; faces.len()];
-    for page in pages {
-        for p in &page.pieces {
-            in_use[face_for(&p.text, p.font, &faces)] = true;
-        }
-        if page.watermark.is_some() {
-            in_use[0] = true;
-        }
-    }
-    if !in_use.contains(&true) {
-        in_use[0] = true;
-    }
-
-    // ② 番号を詰め直して、使った字形だけの書体にする(書体ごとに)
-    let mut new_gid_all: Vec<BTreeMap<char, u16>> = Vec::with_capacity(faces.len());
-    let mut subsets: Vec<Vec<u8>> = Vec::with_capacity(faces.len());
-    for (fi, used) in used_all.iter().enumerate() {
-        if !in_use[fi] {
-            subsets.push(Vec::new());
-            new_gid_all.push(BTreeMap::new());
-            continue;
-        }
-        let mut remap = subsetter::GlyphRemapper::new();
-        remap.remap(0); // .notdef は必ず 0 番
-        let mut new_gid: BTreeMap<char, u16> = BTreeMap::new();
-        for (c, g) in used {
-            new_gid.insert(*c, remap.remap(*g));
-        }
-        // (With no coordinates a variable face is taken at its default weight. `subset` refuses one
-        // with CFF2 outlines, such as Cantarell, the face of the GNOME desktop: a document that
-        // names it could not be printed at all until 2026-12-26)
-        subsets.push(subsetter::subset_with_variations(fonts[fi], 0, &[], &remap).map_err(|e| e.to_string())?);
-        new_gid_all.push(new_gid);
-    }
+    let in_use = fonts::in_use(pages, &faces);
+    let (new_gid_all, subsets) = fonts::subsets(&fonts, &used_all, &in_use)?;
 
     // ③ PDF を組む
     let mut pdf = Pdf::new();
@@ -567,7 +539,7 @@ pub fn write_pages_fonts<W: std::io::Write>(
     };
     let (catalog, tree) = (id(), id());
     // **書体1本につき5つの部品**(書体・CID・記述・実体・Unicode の対応)
-    let font_ids: Vec<(Ref, Ref, Ref, Ref, Ref)> =
+    let font_ids: Vec<fonts::FontIds> =
         (0..faces.len()).map(|_| (id(), id(), id(), id(), id())).collect();
     let page_ids: Vec<Ref> = pages.iter().map(|_| id()).collect();
     let content_ids: Vec<Ref> = pages.iter().map(|_| id()).collect();
@@ -594,7 +566,6 @@ pub fn write_pages_fonts<W: std::io::Write>(
 
     // 書体の資源の名前(`F1`・`F2`…)。`Piece::font` がどれかを指します
     let f_names: Vec<String> = (1..=faces.len()).map(|k| format!("F{k}")).collect();
-    let f_name = Name(f_names[0].as_bytes());
     // **使う濃さを頁ごとに数え上げます。** PDF の透明度は資源に置いた
     // ExtGState を名前で呼ぶ形なので、先に何が要るか分かっていないと
     // 資源が書けません(資源は中身より先に書き終わります)
@@ -649,7 +620,7 @@ pub fn write_pages_fonts<W: std::io::Write>(
     // opaque, black is clear), set by an ExtGState named `M{k}` after the
     // piece's index. Per piece: the form, the ExtGState, the gray shading and
     // its functions
-    let sm_ids: Vec<Vec<(usize, Ref, Ref, Ref, Vec<Ref>)>> = pages
+    let sm_ids: Vec<Vec<SoftMask>> = pages
         .iter()
         .map(|p| {
             p.polys
@@ -707,354 +678,21 @@ pub fn write_pages_fonts<W: std::io::Write>(
         }
         pg.finish();
 
-        let mut c = Content::new();
-        // **紙の色はいちばん下**。全部の上に敷き直すと字が消えます
-        if let Some((r, g, b)) = page.bg {
-            c.set_fill_rgb(r, g, b);
-            c.rect(0.0, 0.0, pt(pw), pt(ph));
-            c.fill_nonzero();
+        let c = page::PageContent {
+            c: Content::new(),
+            page,
+            faces: &faces,
+            gids: &new_gid_all,
+            f_names: &f_names,
+            images: &img_ids[i],
+            masks: &sm_ids[i],
+            size: (pw, ph),
+            alpha: None,
+            fill: None,
+            pen: None,
+            dash: None,
         }
-        // **The watermark lies on the page colour, under everything the
-        // body draws.** Word draws a header's shapes before the body, also
-        // one whose `z-index` is positive (measured 2026-09-30), so the
-        // letters it crosses stay black ([`crate::watermark`])
-        let mut usu_now: Option<u8> = None;
-        if let Some(w) = &page.watermark {
-            let look = watermark_of(page, pw, ph);
-            if let Some(f) = crate::watermark::fit(&look, w, face) {
-                let mut bytes = Vec::with_capacity(w.chars().count() * 2);
-                for ch in w.chars().filter(|ch| face.glyph_index(*ch).is_some()) {
-                    // The first face draws the watermark (its letters were
-                    // gathered into it above)
-                    bytes.extend_from_slice(&new_gid_all[0].get(&ch).copied().unwrap_or(0).to_be_bytes());
-                }
-                let (sin, cos) = f.angle.to_radians().sin_cos();
-                usu(&mut c, &mut usu_now, look.a);
-                c.begin_text();
-                c.set_fill_rgb(look.rgb.0, look.rgb.1, look.rgb.2);
-                c.set_font(f_name, f.size_pt);
-                c.set_horizontal_scaling(f.tz);
-                c.set_text_matrix([cos, sin, -sin, cos, pt(f.x_mm), pt(f.y_mm)]);
-                c.show(Str(&bytes));
-                c.set_horizontal_scaling(100.0);
-                c.end_text();
-                c.set_fill_rgb(0.0, 0.0, 0.0);
-                usu(&mut c, &mut usu_now, 1.0);
-            }
-        }
-        // **Layers** ([`layers`]): the order the screen draws in as well
-        let layers = layers(page.over_text);
-        for &(z_lo, z_hi) in layers {
-            let inz = |z: i32| (z_lo..=z_hi).contains(&z);
-            // **塗りは絵の下、紙の色の上。** 罫線より先に敷いて線を潰しません
-            // **色と太さは変わったときだけ書きます。** セルごとに書き直すと、
-            // 90 行の表で中身が 10 倍に膨れます(2026-08-27 に実物で測りました)
-            let mut fill_now: Option<(f32, f32, f32)> = None;
-            // **透明度は資源の名前で切り替えます**(PDF は色に透明度を持てず、
-            // ExtGState という別の入れ物に置く決まりです)。使った濃さだけ
-            // 資源に並べ、変わったときだけ名前を書きます
-            //
-            // **The fills go in the same order as the rest** (below), first
-            // at the same `z`. Drawn before everything, they were covered by
-            // the drawings behind the text (`z` below 0): the cell shading of
-            // Word's financial agenda lay under its page-sized background
-            // (2026-10-17)
-            // **Free shapes, paths and pictures, in one order.**
-            //
-            // A group draws its children in the order the file lists them, and
-            // that order is the z order (ECMA-376 20.1.2.2.x). Sorting by
-            // `(z, kind, index)` leaves everything the body makes (`z` 0) in
-            // the order it had — free fills, then paths, then pictures — and
-            // puts a group's children between the pictures of the same group.
-            // Word's ticket template draws three stars after the scroll
-            // picture, and drawing every picture last hid them (2026-09-20)
-            let mut order: Vec<(i32, u8, usize)> = Vec::new();
-            order.extend(page.fills.iter().enumerate().filter(|(_, f)| inz(f.z)).map(|(k, f)| (f.z, 0u8, k)));
-            order.extend(page.polys.iter().enumerate().filter(|(_, g)| inz(g.z)).map(|(k, g)| (g.z, 1u8, k)));
-            order.extend(page.paths.iter().enumerate().filter(|(_, m)| inz(m.z)).map(|(k, m)| (m.z, 2u8, k)));
-            order.extend(img_ids[i].iter().enumerate().filter(|(_, (_, im))| inz(im.z)).map(|(k, (_, im))| (im.z, 3u8, k)));
-            // Rules join the same z order (after the fills and pictures of their z), so
-            // a shape's outline is drawn right after its own fill and a later shape's
-            // fill covers it (Word's manuscript-paper grid hides row lines with white strips)
-            order.extend(page.rules.iter().enumerate().filter(|(_, r)| inz(r.z)).map(|(k, r)| (r.z, 4u8, k)));
-            order.sort_unstable();
-            let mut pen: Option<((f32, f32, f32), f32)> = None;
-            // Dash pattern of the previous rule; reset for solid rules
-            let mut kizami: Option<Vec<f32>> = None;
-            for (_, kind, k) in order {
-                match kind {
-                    // 四角の塗り
-                    0 => {
-                        let f = &page.fills[k];
-                        usu(&mut c, &mut usu_now, f.a);
-                        if fill_now != Some(f.rgb) {
-                            c.set_fill_rgb(f.rgb.0, f.rgb.1, f.rgb.2);
-                            fill_now = Some(f.rgb);
-                        }
-                        c.rect(pt(f.x_mm), pt(f.y_mm), pt(f.w_mm), pt(f.h_mm));
-                        c.fill_nonzero();
-                    }
-                    // 好きな形の塗り。四角の塗りと同じ層です
-                    1 => {
-                        let g = &page.polys[k];
-                        let Some(((x0, y0), rest)) = g.points.split_first() else { continue };
-                        if rest.is_empty() {
-                            continue;
-                        }
-                        usu(&mut c, &mut usu_now, g.a);
-                        // A gradient paints the shading inside the piece's outline.
-                        // `Q` puts the fill colour back, so `fill_now` stays right
-                        if g.grad.is_some() {
-                            c.save_state();
-                            c.move_to(pt(*x0), pt(*y0));
-                            for (x, y) in rest {
-                                c.line_to(pt(*x), pt(*y));
-                            }
-                            c.close_path();
-                            c.clip_nonzero();
-                            c.end_path();
-                            if sm_ids[i].iter().any(|m| m.0 == k) {
-                                c.set_parameters(Name(format!("M{k}").as_bytes()));
-                            }
-                            // A radial gradient is defined on the unit circle, and a matrix
-                            // turns the circle into the ellipse
-                            if let Some(m) = g.grad.as_ref().and_then(grad_matrix) {
-                                c.transform(m);
-                            }
-                            c.shading(Name(format!("S{k}").as_bytes()));
-                            c.restore_state();
-                            continue;
-                        }
-                        if fill_now != Some(g.rgb) {
-                            c.set_fill_rgb(g.rgb.0, g.rgb.1, g.rgb.2);
-                            fill_now = Some(g.rgb);
-                        }
-                        c.move_to(pt(*x0), pt(*y0));
-                        for (x, y) in rest {
-                            c.line_to(pt(*x), pt(*y));
-                        }
-                        c.close_path();
-                        c.fill_nonzero();
-                    }
-                    // **曲がる線と切り抜きのある形**([`Michi`])。塗りと同じ層です。
-                    // 色も太さも道ごとに書き直すので、上の `fill_now`/`pen` の控えは
-                    // 当てにならなくなります — 書いた後で消しておきます
-                    2 => {
-                        usu(&mut c, &mut usu_now, page.paths[k].a);
-                        // (the dashes of the rule before do not go on in the path)
-                        if kizami.take().is_some() {
-                            c.set_dash_pattern([], 0.0);
-                        }
-                        michi_kaku(&mut c, &page.paths[k], pt);
-                        fill_now = None;
-                    }
-                    // A rule (cell border, outline of a shape, underline)
-                    4 => {
-                        let r = &page.rules[k];
-                        usu(&mut c, &mut usu_now, r.a);
-                        if pen != Some((r.rgb, r.w_mm)) {
-                            c.set_stroke_rgb(r.rgb.0, r.rgb.1, r.rgb.2);
-                            c.set_line_width(pt(r.w_mm));
-                            pen = Some((r.rgb, r.w_mm));
-                        }
-                        if kizami != r.dash {
-                            match &r.dash {
-                                Some(d) => { c.set_dash_pattern(d.iter().map(|v| pt(*v)), 0.0); }
-                                None => { c.set_dash_pattern([], 0.0); }
-                            }
-                            kizami = r.dash.clone();
-                        }
-                        c.move_to(pt(r.x1_mm), pt(r.y1_mm));
-                        c.line_to(pt(r.x2_mm), pt(r.y2_mm));
-                        c.stroke();
-                    }
-                    // 置いた絵
-                    _ => {
-                        let im = img_ids[i][k].1;
-                        // (a see-through shape before it leaves its opacity set)
-                        usu(&mut c, &mut usu_now, 1.0);
-                        c.save_state();
-                        // A turned picture turns about the centre of its box
-                        // (the clip box when it has one: the picture may be
-                        // stretched or cropped past it), clip and all
-                        if !im.turn.is_none() {
-                            let (cx, cy) = im.pivot();
-                            c.transform(turn_matrix(pt(cx), pt(cy), im.turn));
-                        }
-                        if let Some(w) = &im.within {
-                            outline(&mut c, &w.outline, pt);
-                            c.clip_nonzero();
-                            c.end_path();
-                        }
-                        if let Some([cx0, cy0, cw, ch]) = im.clip {
-                            c.rect(pt(cx0), pt(cy0), pt(cw), pt(ch));
-                            c.clip_nonzero();
-                            c.end_path();
-                        }
-                        // 置き方の行列。大きさをそのまま使います
-                        c.transform([pt(im.w_mm), 0.0, 0.0, pt(im.h_mm), pt(im.x_mm), pt(im.y_mm)]);
-                        c.x_object(Name(format!("I{k}").as_bytes()));
-                        c.restore_state();
-                    }
-                }
-            }
-            if kizami.is_some() {
-                c.set_dash_pattern([], 0.0);
-            }
-            // A path is drawn inside `q`/`Q`, which puts back the colours it set.
-            // Its alpha is set outside (just before `michi_kaku`), so `Q` keeps
-            // it and the tracked alpha stays right: forgetting it here made the
-            // writer skip putting the page back to opaque, and every rule and
-            // letter after a see-through shape came out see-through (2026-09-29)
-            // Text highlights go under the letters, opaque (Word draws them so)
-            usu(&mut c, &mut usu_now, 1.0);
-            for p in page.pieces.iter().filter(|p| inz(p.z)) {
-                if let Some((r, g, b)) = p.highlight.as_deref().and_then(highlight_rgb) {
-                    c.set_fill_rgb(r, g, b);
-                    // 字の高さのぶん。下に少し出して本家の見え方に寄せます
-                    let h_mm = p.size_pt * 25.4 / 72.0;
-                    c.rect(pt(p.x_mm), pt(p.y_mm - h_mm * 0.22), pt(p.w_mm), pt(h_mm));
-                    c.fill_nonzero();
-                }
-            }
-            // **字を書く前に不透明へ戻します。** 戻さないと、直前に敷いた
-            // 薄い物(蛍光ペン・図形の影)の濃さが字にも掛かります。
-            // 2026-08-29 に PDF を開いて字が灰色なのを見て気づきました —
-            // 絵の側は色ごとに濃さを持つので、そちらには出ません
-            usu(&mut c, &mut usu_now, 1.0);
-            for p in page.pieces.iter().filter(|p| inz(p.z)) {
-                // **字形の番号を2バイトで並べます。** CID フォントなので、
-                // 字そのものではなく番号を書きます
-                // **その字を持っている書体で描きます**(2026-08-31)。
-                // 名指しの書体に無い字は1本目に落とします — 無い書体で描くと
-                // その字だけ消えます
-                let fi = face_for(&p.text, p.font, &faces);
-                let mut bytes = Vec::with_capacity(p.text.chars().count() * 2);
-                for ch in p.text.chars() {
-                    let g = new_gid_all[fi].get(&ch).copied().unwrap_or(0);
-                    bytes.extend_from_slice(&g.to_be_bytes());
-                }
-                let (r, g, b) = p.color.as_deref().map(rgb).unwrap_or((0.0, 0.0, 0.0));
-                // Text cut to a part of the page: its letters and lines are
-                // drawn inside `q`/`Q` with that part as the clip
-                if let Some([cx0, cy0, cw, ch]) = p.clip {
-                    c.save_state();
-                    c.rect(pt(cx0), pt(cy0), pt(cw), pt(ch));
-                    c.clip_nonzero();
-                    c.end_path();
-                }
-                c.begin_text();
-                c.set_fill_rgb(r, g, b);
-                c.set_font(Name(f_names[fi].as_bytes()), p.size_pt);
-                // 傾き(度。左回り)。0 のときはいままでと同じ行列です。
-                //
-                // PDF has no order for "italic", so the letters are sheared here
-                // when the face does not draw them slanted itself ([`slant`]).
-                let (sin, cos) = p.rotation.to_radians().sin_cos();
-                let sh = slant(&faces[fi], p.italic);
-                // [a b c d] = 回転 × 剪断。剪断は [1 0; sh 1]
-                //
-                // **名前は `m0`〜`m3` です。** 前は `a b cc d` と書いていて、
-                // `b` が**色の青**を隠していました(上の `let (r, g, b)`)。
-                // 塗りは隠れる前に済んでいたので気づきにくく、太字のときだけ
-                // 輪郭が青 0 の色で描かれていました。`#17365D` の題が
-                // `#173600` で出ます(2026-09-03、python-docx の見本で発見)
-                let (m0, m1) = (cos, sin);
-                let (m2, m3) = (-sin + cos * sh, cos + sin * sh);
-                // **太字は輪郭を重ねて作ります。**
-                //
-                // 前は同じ字を 0.12mm ずらして2度打っていました。見た目は太く
-                // なりますが、**PDF の中には字が2つ並びます** — 選んで写すと
-                // 「TotalTotal」になり、語をまたぐ検索も当たりません。読み上げも
-                // 2度読みます(2026-09-01、国税庁の課税状況の PDF で気づきました)。
-                //
-                // PDF には塗りと線の両方で字を描く指示(`Tr 2`)があります。
-                // 線の太さのぶんだけ字が太り、字は1つのままです。
-                // **A face that is already bold is not stroked.** The run
-                // resolves to the family's bold face when the machine has one
-                // (see `paper::resolve_run_fonts`), and stroking it again made
-                // it heavier than Word's (2026-09-20)
-                let futoraseru = p.bold && !faces[fi].is_bold();
-                if futoraseru {
-                    c.set_text_rendering_mode(TextRenderingMode::FillStroke);
-                    c.set_stroke_rgb(r, g, b);
-                    // **太さは字の高さの 30 分の1**(2026-09-03)。
-                    // LibreOffice の PDF の書き手と同じ数です
-                    // (`vcl/source/pdf/pdfwriter_impl.cxx`、artificial bold:
-                    // `double fW = GetFontHeight() / 30.0;`)。
-                    // 前は 0.12mm の決め打ちで、16pt の見出しでは 0.34pt にしか
-                    // ならず、太字に見えていませんでした(内閣府の面談の記録の
-                    // 「議論項目」)。大きい字ほど太らせる量も要ります
-                    c.set_line_width(p.size_pt / 30.0);
-                }
-                // **字間**(`Tc`)。組む側が詰めた分を紙にも伝えます。
-                // 単位は字送りと同じ text space(ここでは pt)です
-                if p.tc_pt.abs() > 0.001 {
-                    c.set_char_spacing(p.tc_pt);
-                }
-                // **文字の横倍率**(`Tz`)。組む側の字送りと同じ倍率で字形も伸縮する
-                let nobasu = p.tz > 0.0 && (p.tz - 100.0).abs() > 0.001;
-                if nobasu {
-                    c.set_horizontal_scaling(p.tz);
-                }
-                c.set_text_matrix([m0, m1, m2, m3, pt(p.x_mm), pt(p.y_mm)]);
-                c.show(Str(&bytes));
-                if nobasu {
-                    c.set_horizontal_scaling(100.0);
-                }
-                if p.tc_pt.abs() > 0.001 {
-                    c.set_char_spacing(0.0);
-                }
-                if futoraseru {
-                    c.set_text_rendering_mode(TextRenderingMode::Fill);
-                }
-                c.end_text();
-                // 下線と取り消し線。**字の下に引く線**なので、字を書いた後に
-                let face = faces.get(fi);
-                for l in text_lines(p, underline_em(face)) {
-                    let (r, g, b) = l.rgb.unwrap_or((r, g, b));
-                    c.set_stroke_rgb(r, g, b);
-                    c.set_line_width(pt(l.w_mm));
-                    if !l.dash.is_empty() {
-                        c.set_dash_pattern(l.dash.iter().map(|d| pt(*d)), 0.0);
-                    }
-                    for (k, at) in l.points.iter().enumerate() {
-                        if k == 0 {
-                            c.move_to(pt(at[0].0), pt(at[0].1));
-                        } else {
-                            c.cubic_to(pt(at[0].0), pt(at[0].1), pt(at[1].0), pt(at[1].1), pt(at[2].0), pt(at[2].1));
-                        }
-                    }
-                    if let [from, ..] = l.points.as_slice() {
-                        if l.points.len() == 1 {
-                            c.line_to(pt(from[1].0), pt(from[1].1));
-                        }
-                    }
-                    c.stroke();
-                    if !l.dash.is_empty() {
-                        c.set_dash_pattern([], 0.0);
-                    }
-                }
-                if p.clip.is_some() {
-                    c.restore_state();
-                }
-            }
-        }
-        // **字の上の線**(手描きのペン)。字を書いた後に引きます
-        if !page.rules_top.is_empty() {
-            let mut pen2: Option<((f32, f32, f32), f32)> = None;
-            for r in &page.rules_top {
-                usu(&mut c, &mut usu_now, r.a);
-                if pen2 != Some((r.rgb, r.w_mm)) {
-                    c.set_stroke_rgb(r.rgb.0, r.rgb.1, r.rgb.2);
-                    c.set_line_width(pt(r.w_mm));
-                    pen2 = Some((r.rgb, r.w_mm));
-                }
-                c.move_to(pt(r.x1_mm), pt(r.y1_mm));
-                c.line_to(pt(r.x2_mm), pt(r.y2_mm));
-                c.stroke();
-            }
-        }
+        .draw();
         // 頁の中身も縮めます。**字も罫線も同じ形の繰り返し**なので、
         // よく縮みます
         let body = deflate(&c.finish());
@@ -1067,192 +705,18 @@ pub fn write_pages_fonts<W: std::io::Write>(
         }
         for (k, r, funcs) in &sh_ids[i] {
             let Some(g) = page.polys[*k].grad.as_ref() else { continue };
-            let st = grad_stops(g);
-            let rgb = |c: (f32, f32, f32)| [c.0, c.1, c.2];
-            if st.len() <= 2 {
-                pdf.exponential_function(funcs[0])
-                    .domain([0.0, 1.0])
-                    .c0(rgb(st[0].1))
-                    .c1(rgb(st[st.len() - 1].1))
-                    .n(1.0);
-            } else {
-                for j in 0..st.len() - 1 {
-                    pdf.exponential_function(funcs[j + 1])
-                        .domain([0.0, 1.0])
-                        .c0(rgb(st[j].1))
-                        .c1(rgb(st[j + 1].1))
-                        .n(1.0);
-                }
-                pdf.stitching_function(funcs[0])
-                    .domain([0.0, 1.0])
-                    .functions(funcs[1..].iter().copied())
-                    .bounds(st[1..st.len() - 1].iter().map(|s| s.0))
-                    .encode((0..st.len() - 1).flat_map(|_| [0.0, 1.0]));
-            }
-            let mut sh = pdf.function_shading(*r);
-            sh.color_space().device_rgb();
-            sh.function(funcs[0]);
-            grad_coords(&mut sh, g);
-            sh.finish();
+            gradient::shading(&mut pdf, g, *r, funcs);
         }
-        for (k, form, gs, gsh, funcs) in &sm_ids[i] {
-            let Some(g) = page.polys[*k].grad.as_ref() else { continue };
-            let st = grad_stops_a(g);
-            if st.len() <= 2 {
-                pdf.exponential_function(funcs[0])
-                    .domain([0.0, 1.0])
-                    .c0([st[0].2])
-                    .c1([st[st.len() - 1].2])
-                    .n(1.0);
-            } else {
-                for j in 0..st.len() - 1 {
-                    pdf.exponential_function(funcs[j + 1])
-                        .domain([0.0, 1.0])
-                        .c0([st[j].2])
-                        .c1([st[j + 1].2])
-                        .n(1.0);
-                }
-                pdf.stitching_function(funcs[0])
-                    .domain([0.0, 1.0])
-                    .functions(funcs[1..].iter().copied())
-                    .bounds(st[1..st.len() - 1].iter().map(|s| s.0))
-                    .encode((0..st.len() - 1).flat_map(|_| [0.0, 1.0]));
-            }
-            {
-                let mut sh = pdf.function_shading(*gsh);
-                sh.color_space().device_gray();
-                sh.function(funcs[0]);
-                grad_coords(&mut sh, g);
-                sh.finish();
-            }
-            let mut mc = Content::new();
-            if let Some(m) = grad_matrix(g) {
-                mc.save_state();
-                mc.transform(m);
-                mc.shading(Name(b"Sh"));
-                mc.restore_state();
-            } else {
-                mc.shading(Name(b"Sh"));
-            }
-            let mbytes = mc.finish();
-            {
-                let mut f = pdf.form_xobject(*form, &mbytes);
-                f.bbox(Rect::new(0.0, 0.0, pt(pw), pt(ph)));
-                f.group().transparency().isolated(true).color_space().device_gray();
-                f.resources().shadings().pair(Name(b"Sh"), *gsh);
-                f.finish();
-            }
-            pdf.ext_graphics(*gs)
-                .soft_mask()
-                .subtype(pdf_writer::types::MaskType::Luminosity)
-                .group(*form);
+        for mask in &sm_ids[i] {
+            let Some(g) = page.polys[mask.0].grad.as_ref() else { continue };
+            gradient::soft_mask(&mut pdf, g, mask, (pw, ph));
         }
     }
 
-    // ④ 書体。Type0(CID)— 字の対応は PDF の側が持ちます
-    //
-    // **名前は元の書体の物にします。** 前は全部 `Subset` と名乗っていて、
-    // 出来た PDF を見ても何の書体で組んだのか分かりませんでした
-    // (2026-08-28、Noto と BIZ UD を見比べようとして気づきました)。
-    // 頭の6文字は「一部だけ埋めた」印で、PDF の決まりです
-    // **書体ごとに部品を書きます**(2026-08-31)。前は1本しか埋められず、
+    // ④ 書体ごとに部品を書きます(2026-08-31)。前は1本しか埋められず、
     // 明朝のセルもゴシックのセルも同じ書体で出ていました
-    for (fi, kono) in faces.iter().enumerate() {
-        if !in_use[fi] {
-            continue;
-        }
-        let (font, cid, desc, file, to_uni) = font_ids[fi];
-        let face = kono;
-        let new_gid = &new_gid_all[fi];
-        let subset = &subsets[fi];
-        let ps_name = base_font_name(face);
-        let ps = ps_name.as_bytes();
-        pdf.type0_font(font)
-            .base_font(Name(ps))
-            .encoding_predefined(Name(b"Identity-H"))
-            .descendant_font(cid)
-            .to_unicode(to_uni);
-
-        // **字形の持ち方で名乗りが変わります。** 日本語の書体は CFF(OpenType)の
-        // ことが多く、TrueType と名乗ると読む側が「型と中身が食い違う」と言います
-        // (2026-08-27 に pdftotext で見つけた)
-        let is_cff = face.tables().cff.is_some();
-        let upem = face.units_per_em() as f32;
-        let mut cf = pdf.cid_font(cid);
-        // **TrueType の字形だと名乗ります。** 名乗らないと読む側が
-        // 「書体の型と中身が食い違う」と言います(2026-08-27 に見つけた)
-        let kind = if is_cff {
-            pdf_writer::types::CidFontType::Type0
-        } else {
-            pdf_writer::types::CidFontType::Type2
-        };
-        cf.subtype(kind)
-            .base_font(Name(ps))
-            .system_info(SystemInfo { registry: Str(b"Adobe"), ordering: Str(b"Identity"), supplement: 0 })
-            .font_descriptor(desc)
-            .cid_to_gid_map_predefined(Name(b"Identity"))
-            .default_width(0.0);
-        {
-            // 字幅。**1000 を 1em とする PDF の単位**に直します
-            let mut w = cf.widths();
-            for (c, g) in new_gid.iter() {
-                let adv = face
-                    .glyph_index(*c)
-                    .and_then(|i| face.glyph_hor_advance(i))
-                    .unwrap_or(0) as f32;
-                w.same(*g, *g, adv / upem * 1000.0);
-            }
-            w.finish();
-        }
-        cf.finish();
-
-        let bbox = face.global_bounding_box();
-        let scale = |v: i16| v as f32 / upem * 1000.0;
-        let mut fd = pdf.font_descriptor(desc);
-        fd.name(Name(ps))
-            .flags(FontFlags::SYMBOLIC)
-            .bbox(Rect::new(scale(bbox.x_min), scale(bbox.y_min), scale(bbox.x_max), scale(bbox.y_max)))
-            .italic_angle(0.0)
-            .ascent(scale(face.ascender()))
-            .descent(scale(face.descender()))
-            .cap_height(face.capital_height().map(scale).unwrap_or(scale(face.ascender())))
-            .stem_v(80.0);
-        // **書体の埋め込みの許可(OS/2 の fsType)を守ります**(2026-09-09)。
-        // 「埋め込み禁止」(Restricted)の書体は PDF に入れず、名前だけ書きます
-        // (読む側が代わりの書体で出す)。Office の同梱書体を使うようになったので、
-        // 権利者の指定を見てから埋める。ＭＳ 明朝・游・メイリオは「編集可能な
-        // 埋め込み」(fsType=8)、Century は制限なし(0)で、どれも埋め込める
-        let umeru = face
-            .tables()
-            .os2
-            .and_then(|o| o.permissions())
-            .map(|p| p != ttf_parser::Permissions::Restricted)
-            .unwrap_or(true);
-        // 埋める所も型で分かれます。CFF は FontFile3(OpenType)。
-        // **同じ番号の物を2度書かない** — 1つの記述に足します
-        if umeru {
-            if is_cff {
-                fd.font_file3(file);
-            } else {
-                fd.font_file2(file);
-            }
-        }
-        fd.finish();
-        if !umeru {
-            continue;
-        }
-        // **圧縮は自分で掛けます。** `filter` は「掛けた」と名乗るだけで、
-        // 中身は触りません。名乗りだけ書いて圧縮しないと、読む側が
-        // 「壊れた書体」と言います(2026-08-27 に pdftotext で見つけた)
-        let packed = deflate(subset);
-        let mut st = pdf.stream(file, &packed);
-        st.filter(Filter::FlateDecode);
-        if is_cff {
-            // **CFF の実体は「何の形か」を流れの側で名乗ります。**
-            // 名乗らないと読む側が「知らない書体の型」と言います
-            st.pair(Name(b"Subtype"), Name(b"OpenType"));
-        }
-        st.finish();
+    for (fi, face) in faces.iter().enumerate().filter(|(fi, _)| in_use[*fi]) {
+        fonts::embed(&mut pdf, face, font_ids[fi], &new_gid_all[fi], &subsets[fi]);
     }
 
     // 画像の実体
