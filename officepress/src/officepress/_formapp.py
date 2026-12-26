@@ -8,6 +8,7 @@ from urllib.parse import unquote
 
 from . import _forms as forms
 from . import _inquiries as inquiries
+from . import _mailcheck as mailcheck
 from . import _sitecontent as content
 from . import _siteapp as app
 from . import _siteops as ops
@@ -43,7 +44,10 @@ T = {
     # the messages
     "inq_help": "サーバーに届いたお問い合わせです。氏名や連絡先が入っているので、サイトのフォルダーと履歴には入りません。",
     "inq_personal": "お問い合わせを受け取るには、自社のサーバーが必要です。「チームで使う」サイトで、サーバーに届いたメッセージをここで読めます。",
-    "inq_inbox": "受信トレイ", "inq_spam": "スパム", "inq_trash": "ゴミ箱", "col_subject": "件名", "col_from": "送信者", "col_channel": "経路",
+    "inq_inbox": "受信トレイ", "inq_spam": "スパム", "inq_trash": "ゴミ箱", "inq_waiting": "確認待ち", "inq_to_inbox": "受信トレイへ移動",
+    "waiting_help": "メールアドレスの本人確認が、まだ済んでいないメッセージです。フォームのメールは、まだ送っていません。{days} 日たつと消えます。",
+    "meta_check": "メールアドレス", "check_yes": "本人の物と確認しました({by}、{date})", "check_no": "本人の物か、確認していません",
+    "col_subject": "件名", "col_from": "送信者", "col_channel": "経路",
     "no_inquiries": "メッセージはありません。", "reload": "読み込み直す", "p_inquiries": "サーバーから読んでいます…",
     "inq_fields": "項目", "inq_meta": "メタ情報", "to_inquiries": "‹ 受信メッセージ",
     "to_spam": "スパム", "not_spam": "非スパム", "inq_to_trash": "ゴミ箱へ移動", "inq_restore": "復元", "inq_delete": "完全に削除する",
@@ -68,6 +72,11 @@ WHEN = {
     "date_too_early": "日付が早すぎるとき", "date_too_late": "日付が遅すぎるとき", "invalid_choice": "選択肢に無い値のとき",
     "too_many_choices": "1 つだけの項目で、2 つ以上選んだとき",
 }
+
+
+# What can be done with a message in each view of 受信メッセージ: (the new state, the label)
+ACTIONS = {"inbox": [("spam", "to_spam"), ("trash", "inq_to_trash")], "waiting": [("inbox", "inq_to_inbox"), ("trash", "inq_to_trash")],
+           "spam": [("inbox", "not_spam"), ("delete", "inq_delete")], "trash": [("inbox", "inq_restore"), ("delete", "inq_delete")]}
 
 
 def new_item(f, kind: str, label: str, required: bool = False, choices: list = ()) -> str:
@@ -383,15 +392,17 @@ class FormScreens:
 
     def fill_inquiries(self):
         ft, t = app.ft, app.t
-        counts = {s: sum(1 for i in self.inq_items if i["state"] == s) for s in inquiries.STATES}
+        states = ["inbox", inquiries.WAITING, "spam", "trash"]
+        counts = {s: sum(1 for i in self.inq_items if i["state"] == s) for s in states}
+        if not counts[inquiries.WAITING] and self.inq_view != inquiries.WAITING:
+            states.remove(inquiries.WAITING)        # only the sites with the plugin have such messages
         views = [self.link(f"{t('inq_' + s)}({counts[s]})", self.later(self.do_inq_view, s), app.PAGE_INK if s == self.inq_view else app.LINK,
-                           bold=s == self.inq_view) for s in inquiries.STATES]
+                           bold=s == self.inq_view) for s in states]
         shown, page, last = app.list_page([i for i in self.inq_items if i["state"] == self.inq_view], self.inq_page)
         self.inq_page = page
         ids = {i["id"] for i in shown}
         self.inq_picks &= ids
-        actions = {"inbox": [("spam", "to_spam"), ("trash", "inq_to_trash")], "spam": [("inbox", "not_spam"), ("delete", "inq_delete")],
-                   "trash": [("inbox", "inq_restore"), ("delete", "inq_delete")]}[self.inq_view]
+        actions = ACTIONS[self.inq_view]
         self.inq_bulk = ft.Dropdown(width=180, height=40, text_size=13, dense=True, value="", on_select=lambda e: None, options=[
             ft.DropdownOption(key="", text=t("bulk")), *[ft.DropdownOption(key=k, text=t(label)) for k, label in actions]])
         bar = [self.inq_bulk, self.small_button(t("apply"), self.do_inq_bulk), ft.Text(t("n_items", n=counts[self.inq_view]), size=13)]
@@ -414,7 +425,8 @@ class FormScreens:
                                    [(w, ft.Text(text[k], size=13, color=app.PAGE_INK)) for w, k in cells],
                                    bgcolor=app.STRIPE if n % 2 == 0 else "#ffffff"))
         table = ft.Container(bgcolor="#ffffff", border=ft.Border.all(1, app.LINE), content=ft.Column(rows, spacing=0))
-        self.body.controls = [ft.Container(height=1), ft.Text(t("inq_help"), size=12, color=app.QUIET), ft.Row(views, spacing=14),
+        self.body.controls = [ft.Container(height=1), ft.Text(t("waiting_help", days=mailcheck.KEEP_DAYS) if self.inq_view == inquiries.WAITING
+                                                               else t("inq_help"), size=12, color=app.QUIET), ft.Row(views, spacing=14),
                               ft.Row(bar, spacing=10), table if shown else ft.Text(t("no_inquiries"))]
 
     def inq_box(self, id: str):
@@ -471,8 +483,9 @@ class FormScreens:
         mail = "\n".join(f"{k}: {mail_state(v)}" for k, v in i.get("mail", {}).items()) or t("mail_never")
         meta = [(t("meta_form"), i["form"]), (t("meta_page"), unquote(i.get("url", ""))), (t("meta_date"), i["date"]), (t("meta_mail"), mail),
                 (t("meta_ip"), i.get("ip", "")), (t("meta_agent"), i.get("agent", ""))]
-        acts = {"inbox": [("spam", "to_spam"), ("trash", "inq_to_trash")], "spam": [("inbox", "not_spam"), ("delete", "inq_delete")],
-                "trash": [("inbox", "inq_restore"), ("delete", "inq_delete")]}[i["state"]]
+        if "verified" in i:
+            meta.insert(3, (t("meta_check"), t("check_yes", by=i["verified_by"], date=i["verified"][:16]) if i["verified"] else t("check_no")))
+        acts = ACTIONS[i["state"]]
         self.set_body(ft.Text(t("inq_fields"), size=14, weight=ft.FontWeight.W_600), table(fields),
                       ft.Text(t("inq_meta"), size=14, weight=ft.FontWeight.W_600), table(meta),
                       ft.Row([self.small_button(t(label), self.later(self.do_inq, a, [id])) for a, label in acts], spacing=8))

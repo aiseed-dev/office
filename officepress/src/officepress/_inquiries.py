@@ -8,6 +8,10 @@ on to it. A form that is accepted is written as one file into the folder
 addresses, so it is never in git, in the site folder or on the site. Then the mails of the form
 are sent. The app reads the folder over ssh (`officepress-inquiries`, `_siteserver`).
 
+With the plugin メールアドレスの本人確認 (`_mailcheck`) a message first waits (state "waiting") until
+the visitor has shown that the address is theirs; the mails of the form go out after that. The same
+address of this program takes the link of the mail and the answers of Google and Apple.
+
 The answer needs no JavaScript: after a form is accepted the browser goes back to the page, which
 shows the words of thanks (`:target`); otherwise it gets the page again with what was typed and
 what is wrong with it.
@@ -25,19 +29,26 @@ import sys
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass
 from urllib.parse import parse_qs, quote, urlsplit
 
 from . import _forms as forms
+from . import _mailcheck as check
+from . import _openid as openid
 from . import _siteops as ops
 from . import site as _site
 
 SiteError = ops.SiteError
 
-STATES = ("inbox", "spam", "trash")
+STATES = ("inbox", "spam", "trash")         # where a message can be put
+WAITING = "waiting"                         # its address is not confirmed yet
 _ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{8}$")
 MAX_BODY = 64 * 1024
 # how many forms are taken: (number, seconds), from one address and in all
 PER_ADDRESS, PER_SITE = (5, 600), (300, 3600)
+# and how many mails to confirm an address go to one address
+PER_MAILBOX = (3, 3600)
+COOKIE = "__Host-officepress-check"         # the browser that sent the form, for Google and Apple
 MAX_LIST = 1000
 
 
@@ -108,6 +119,41 @@ def remove(repo: str, ids: list) -> int:
     return len(paths)
 
 
+def clean(repo: str, now: float | None = None) -> int:
+    """Deletes the messages whose address was not confirmed in time (`_mailcheck.KEEP_DAYS`)."""
+    now = time.time() if now is None else now
+    d = store_path(repo)
+    # the name begins with the date: only the old files are read
+    old = _dt.datetime.fromtimestamp(now - (check.KEEP_DAYS - 1) * 86400).strftime("%Y%m%d")
+    n = 0
+    for name in os.listdir(d) if os.path.isdir(d) else []:
+        if not name.endswith(".json") or not _ID.match(name[:-5]) or name[:8] > old:
+            continue
+        path = os.path.join(d, name)
+        try:
+            i = _read(path)
+            if i.get("state") == WAITING and i["confirm"]["made"] < now - check.KEEP_DAYS * 86400:
+                os.remove(path)
+                n += 1
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return n
+
+
+def not_ready(folder: str) -> list:
+    """What this server still needs to confirm addresses, for the report of a publish."""
+    try:
+        c = check.load(folder)
+        if not c.on:
+            return []
+        out = [] if mail_settings() else ["確認のメールを送る設定が、サーバーにありません。フォームから送っても、メッセージは届きません"]
+        ready = check.ways(c)
+    except SiteError as e:
+        return [str(e)]
+    return out + [f"{openid.WAYS[w].title} での確認の設定が、サーバーにありません({openid.settings_file()})。ボタンは出ません"
+                  for w, on in (("google", c.google), ("apple", c.apple)) if on and w not in ready]
+
+
 # ---------------------------------------------------------------- from the writer's PC
 
 
@@ -133,7 +179,9 @@ def command(repo: str, args: list) -> object:
     """What the app asks for: `list`, `state <state> <id>...`, `delete <id>...`."""
     word, rest = (args[0], args[1:]) if args else ("", [])
     if word == "list" and not rest:
-        return stored(repo)
+        clean(repo)
+        # what is kept of the secrets of the links is of no use to a reader
+        return [{k: v for k, v in i.items() if k != "confirm"} for i in stored(repo)]
     if word == "state" and len(rest) > 1:
         return {"done": set_state(repo, rest[1:], rest[0])}
     if word == "delete" and rest:
@@ -143,8 +191,9 @@ def command(repo: str, args: list) -> object:
 
 def list_inquiries(folder: str) -> list:
     """受信メッセージ: the messages on the server, the newest first. Each has `id`, `date`, `state`
-    ("inbox" | "spam" | "trash"), `form`, `page`, `subject`, `name`, `email`, `fields`
-    ([[name, value or list of values]]), `ip`, `agent` and `mail` (what became of the mails)."""
+    ("inbox" | "spam" | "trash" | "waiting"), `form`, `page`, `subject`, `name`, `email`, `fields`
+    ([[name, value or list of values]]), `ip`, `agent` and `mail` (what became of the mails). A message
+    whose address is checked (`_mailcheck`) also has `verified` (when, or "") and `verified_by`."""
     return _ask(folder, "list")
 
 
@@ -297,6 +346,16 @@ class Refused(Exception):
     """An answer without a page: (status, words)."""
 
 
+@dataclass
+class Answer:
+    """What the browser gets: another address, or a page."""
+    to: str = ""
+    page: str = ""
+    rest: object = None         # what is done after the answer
+    cookie: str = ""
+    status: int = 200
+
+
 class Receiver:
     """What to do with a form that was sent. `work` is the server's working copy: the forms and the
     pages in it are those of the last publish."""
@@ -312,25 +371,26 @@ class Receiver:
         os.chmod(self.store, 0o700)
         self.lock = threading.Lock()
         self.times: dict = {}
+        self.cleaned = 0.0
 
-    def too_many(self, ip: str, clock: float) -> bool:
+    def too_many(self, ip: str, clock: float, mailbox: str = "") -> bool:
         with self.lock:
             for key in [k for k, q in self.times.items() if not q or q[-1] < clock - PER_SITE[1]]:
                 del self.times[key]
             full = False
-            for key, (n, seconds) in ((ip, PER_ADDRESS), ("", PER_SITE)):
+            limits = [(ip, PER_ADDRESS), ("", PER_SITE)] + ([("to:" + mailbox.lower(), PER_MAILBOX)] if mailbox else [])
+            for key, (n, seconds) in limits:
                 q = self.times.setdefault(key, deque())
                 while q and q[0] <= clock - seconds:
                     q.popleft()
                 full = full or len(q) >= n
             if not full:
-                self.times[ip].append(clock)
-                self.times[""].append(clock)
+                for key, _limit in limits:
+                    self.times[key].append(clock)
             return full
 
-    def take(self, sent: dict, ip: str = "", agent: str = "", now=None, clock: float | None = None) -> tuple:
-        """Handles what a browser sent (name -> list of texts). Returns (the address to go to, "",
-        what is left to do) or ("", the page to show, None); raises `Refused`."""
+    def take(self, sent: dict, ip: str = "", agent: str = "", now=None, clock: float | None = None) -> Answer:
+        """Handles a form that a browser sent (name -> list of texts); raises `Refused`."""
         def said(key):
             return (sent.get(key) or [""])[0]
         s = _site.load_settings(self.work)
@@ -349,36 +409,219 @@ class Receiver:
         action = re.search(r'<form action="([^"]*)"', there.group(0)).group(1)
         given = forms.read_sent(f, sent)
         codes = forms.validate(f, given)
+        c = check.load(self.work)
+        mailbox = check.address_in(f, given) if check.applies(c, s, f) else ""
 
         def again(errors: dict, words: str):
             text = forms.render(f, _site._html.unescape(action), page, given, errors, words)
-            full = html[:there.start()] + text + html[there.end():]
-            # the links of the page are written from its own address
-            base = f'<base href="{_site._esc(address)}">'
-            full = re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + base, full, count=1)
-            return "", full, None
+            return Answer(page=self.with_address(html[:there.start()] + text + html[there.end():], address))
         if codes:
             words = "accept_terms" if set(codes.values()) == {"accept_terms"} else "validation_error"
             return again({n: f.message(c) for n, c in codes.items()}, f.message(words))
-        if self.too_many(ip, time.monotonic() if clock is None else clock):
+        if self.too_many(ip, time.monotonic() if clock is None else clock, mailbox):
             return again({}, f.message("mail_sent_ng"))
         when = _site.site_now(s, now)
         item = self.item(f, s, given, page, address, ip, agent, when)
         words = "\n".join([ip, agent] + [x for _n, v in item["fields"] for x in ([v] if isinstance(v, str) else v)]).casefold()
         if said(forms.TRAP).strip() or any(w.strip() and w.strip().casefold() in words for w in s.disallowed_words):
             item["state"] = "spam"
-        path = os.path.join(self.store, item["id"] + ".json")
-        _write(path, item)
+        elif mailbox:
+            return self.ask(c, s, f, item, mailbox) or again({}, f.message("mail_sent_ng"))
+        _write(os.path.join(self.store, item["id"] + ".json"), item)
         if item["state"] == "spam":
             return again({}, f.message("spam"))
-        values = self.values(f, s, given, item)
+        return Answer(to=f"{address}#{forms.anchor(f)}-sent", rest=lambda: self.send(f, s, given, item))
 
-        def mails():
-            item["mail"] = send_mails(f, values)
-            with self.lock:
-                if os.path.isfile(path):         # not deleted meanwhile
-                    _write(path, dict(_read(path), mail=item["mail"]))
-        return f"{address}#{forms.anchor(f)}-sent", "", mails
+    @staticmethod
+    def with_address(html: str, address: str) -> str:
+        # the links of the page are written from its own address
+        base = f'<base href="{_site._esc(address)}">'
+        return re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + base, html, count=1)
+
+    def send(self, f, s, given: dict, item: dict):
+        """Sends the mails of the form, and keeps what became of them."""
+        sent = send_mails(f, self.values(f, s, given, item))
+        self.change(item["id"], lambda i: i.update(mail={**i.get("mail", {}), **sent}))
+
+    def change(self, id: str, fn):
+        """Changes a stored message with `fn(item)`. Returns it, or None if it is not there any more."""
+        path = os.path.join(self.store, id + ".json")
+        with self.lock:
+            if not _ID.match(id) or not os.path.isfile(path):
+                return None
+            item = _read(path)
+            fn(item)
+            _write(path, item)
+            return item
+
+    # -- is the address the visitor's own? (`_mailcheck`)
+
+    def ask(self, c, s, f, item: dict, mailbox: str):
+        """Keeps the message until its address is confirmed, and sends the mail with the link.
+        Returns the answer, or None if there is no way to confirm it."""
+        now = time.time()
+        if self.cleaned < now - 3600:
+            self.cleaned = now
+            clean(self.repo, now)
+        link, kept = check.new_secret()
+        browser, kept_browser = check.new_secret()
+        item.update(state=WAITING, verified="", verified_by="", confirm={
+            "address": mailbox, "made": int(now), "until": int(now) + c.hours * 3600, "link": kept, "browser": kept_browser})
+        _write(os.path.join(self.store, item["id"] + ".json"), item)
+        try:
+            config = mail_settings()
+            if config is None:
+                raise SiteError("サーバーに、メールを送る設定がありません")
+            m, values = check.mail(c, s, f.title, mailbox, f"{check.receiver_address(s)}?confirm={item['id']}.{link}", item["date"][:10])
+            send_mail(config, *make_mail(m, values, config["差出人"]))
+            state = "sent"
+        except Exception as e:                  # the reason is for the people of the site
+            state = (str(e) or type(e).__name__)[:300]
+        self.change(item["id"], lambda i: i.update(mail={"確認のメール": state}))
+        try:
+            ways = check.ways(c)
+        except SiteError as e:
+            print(f"officepress receive: {e}", file=sys.stderr, flush=True)
+            ways = []
+        if not ways:
+            return Answer(to=f"{item['url']}#{forms.anchor(f)}-check") if state == "sent" else None
+        # `None`: Apple's page posts its answer back, which is a request from another site
+        cookie = f"{COOKIE}={item['id']}.{browser}; Path=/; Max-Age=3600; Secure; HttpOnly; SameSite=None"
+        return Answer(to=f"{check.receiver_address(s)}?wait={item['id']}", cookie=cookie)
+
+    def find(self, token: str, key: str) -> dict | None:
+        """The message of `<id>.<secret>`, if the secret is the one kept as `confirm[key]`."""
+        id, _dot, secret = token.partition(".")
+        path = os.path.join(self.store, id + ".json")
+        if not _ID.match(id) or not os.path.isfile(path):
+            return None
+        item = _read(path)
+        return item if check.matches(secret, item.get("confirm", {}).get(key, "")) else None
+
+    def box(self, inner: str, item: dict | None = None, status: int = 200) -> Answer:
+        """A page of the site with `inner` in the place of the form."""
+        s = _site.load_settings(self.work)
+        out = os.path.abspath(os.path.join(self.work, s.output))
+        if item and item["page"] in ops._manifest(out):
+            with open(os.path.join(out, *item["page"].split("/")), encoding="utf-8") as fh:
+                html = fh.read()
+            text = forms.render_box(item["form_id"], inner)
+            new, n = re.subn(rf"(?s)<!--officepress-form {re.escape(item['form_id'])}-->.*?<!--/officepress-form-->", lambda m: text, html, count=1)
+            if n:
+                return Answer(page=self.with_address(new, item["url"]), status=status)
+        link = f'<p><a href="{_site._esc(s.url)}">{_site._esc(s.title or s.url)}</a></p>' if s.url else ""
+        return Answer(status=status, page=f'<!DOCTYPE html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+                      f"<title>{_site._esc(s.title or 'メールアドレスの確認')}</title></head><body>{forms.render_box('', inner)}{link}</body></html>")
+
+    @staticmethod
+    def words(text: str, bad: bool = False) -> str:
+        return f'<div class="wpcf7-response-output{" wpcf7-failed" if bad else ""}" role="{"alert" if bad else "status"}">{_site._esc(text)}</div>'
+
+    def button(self, name: str, value: str, label: str) -> str:
+        e = _site._esc
+        action = check.receiver_address(_site.load_settings(self.work))
+        return (f'<form action="{e(action)}" method="post" class="wpcf7-form"><input type="hidden" name="{e(name)}" value="{e(value)}">'
+                f'<p><input type="submit" class="wpcf7-form-control wpcf7-submit" value="{e(label)}"></p></form>')
+
+    def gone(self) -> Answer:
+        return self.box(self.words("この確認のアドレスは使えません。期限が切れたか、アドレスの一部が欠けています。お手数ですが、フォームからもう一度送ってください。", True),
+                        status=404)
+
+    def show_link(self, token: str) -> Answer:
+        """The page of the link in the mail. It confirms nothing yet: programs that check mails open
+        every link, but press no button."""
+        item = self.find(token, "link")
+        if item is None or not item["verified"] and item["confirm"]["until"] < time.time():
+            return self.gone()
+        if item["verified"]:
+            return self.box(self.words("メールアドレスは、確認が済んでいます。"), item)
+        return self.box(f"<p>フォーム「{_site._esc(item['form'])}」に書いたメールアドレスを確認します。「確認する」を押すと、メッセージを送ります。</p>\n"
+                        + self.button("_confirm", token, "確認する"), item)
+
+    def take_link(self, token: str) -> Answer:
+        item = self.find(token, "link")
+        if item is None or not item["verified"] and item["confirm"]["until"] < time.time():
+            return self.gone()
+        return self.accept(item["id"], "メール")
+
+    def accept(self, id: str, by: str) -> Answer:
+        """The address is the visitor's own: the message goes to the inbox, and its mails are sent once."""
+        s = _site.load_settings(self.work)
+        first = []
+
+        def confirmed(i):
+            if not i["verified"]:
+                i.update(verified=f"{_site.site_now(s, None):%Y-%m-%d %H:%M:%S}", verified_by=by)
+                if i["state"] == WAITING:       # not put into the trash meanwhile
+                    i["state"] = "inbox"
+                    first.append(True)
+        item = self.change(id, confirmed)
+        if item is None:
+            return self.gone()
+        f = forms.find_form(forms.list_forms(self.work, []), item["form_id"])
+        rest = (lambda: self.send(f, s, dict(item["fields"]), item)) if first and f else None
+        return Answer(to=f"{item['url']}#wpcf7-{item['form_id']}-sent", rest=rest)
+
+    def show_ways(self, id: str, cookie: str, words: str = "") -> Answer:
+        """After the form: the mail is on its way, or the visitor uses an account of Google or Apple."""
+        item = self.find(cookie, "browser")
+        c = check.load(self.work)
+        if item is None or item["id"] != id:            # the browser keeps no cookies
+            path = os.path.join(self.store, id + ".json")
+            if not _ID.match(id) or not os.path.isfile(path):
+                return self.gone()
+            sent = _read(path).get("mail", {}).get("確認のメール") == "sent"
+            return self.box(self.words(c.words if sent else forms.MESSAGES["mail_sent_ng"], not sent))
+        if item["verified"]:
+            return Answer(to=f"{item['url']}#wpcf7-{item['form_id']}-sent")
+        sent = item["mail"].get("確認のメール") == "sent"
+        head = (self.words(words, True) if words else "") + (self.words(c.words) if sent else "")
+        ways = [openid.WAYS[w].title for w in check.ways(c)]
+        asks = "".join(self.button("_with", t.lower(), f"{t} で確認する") for t in ways)
+        if asks:
+            head += (f"<p>{'メールの代わりに、' if sent else ''}{' か '.join(ways)} のアカウントでも確認できます。"
+                     "アカウントのメールアドレスが、フォームに書いたアドレスと同じかだけを確かめます。</p>\n")
+        return self.box(head + asks, item)
+
+    def start(self, way: str, cookie: str) -> Answer:
+        """Sends the visitor to Google or Apple."""
+        item = self.find(cookie, "browser")
+        s = _site.load_settings(self.work)
+        if item is None or way not in check.ways(check.load(self.work)):
+            return self.gone()
+        state, kept = check.new_secret()
+        nonce = secrets.token_urlsafe(24)
+        self.change(item["id"], lambda i: i["confirm"].update(asked={"way": way, "state": kept, "nonce": nonce, "until": int(time.time()) + 900}))
+        return Answer(to=openid.ask_address(way, check.receiver_address(s), f"{item['id']}.{state}", nonce))
+
+    def come_back(self, got, cookie: str) -> Answer:
+        """The visitor comes back from Google or Apple. Only the browser that sent the form can
+        confirm it: a link with a state of somebody else does nothing."""
+        item = self.find(cookie, "browser")
+        id, _dot, state = got("state").partition(".")
+        if item is None or item["id"] != id:
+            return self.gone()
+        asked: dict = {}
+
+        def once(i):                            # a state is used one time
+            a = i["confirm"].get("asked") or {}
+            if check.matches(state, a.get("state", "")):
+                asked.update(i["confirm"].pop("asked"))
+        self.change(id, once)
+        if not asked or asked["until"] < time.time():
+            return self.show_ways(id, cookie, "時間が経ったので、確認できませんでした。もう一度押してください。")
+        title = openid.WAYS[asked["way"]].title
+        if got("error") or not got("code"):
+            return self.show_ways(id, cookie, f"{title} での確認を取りやめました。")
+        try:
+            claims = openid.account(asked["way"], got("code"), check.receiver_address(_site.load_settings(self.work)), asked["nonce"])
+            openid.confirm(asked["way"], claims, item["confirm"]["address"])
+        except openid.NotConfirmed as e:
+            return self.show_ways(id, cookie, str(e))
+        except SiteError as e:
+            print(f"officepress receive: {e}", file=sys.stderr, flush=True)
+            return self.show_ways(id, cookie, f"{title} では、いま確認できません。")
+        return self.accept(id, title)
 
     def item(self, f, s, given, page, address, ip, agent, when) -> dict:
         kinds = {t.name: t.type for t in forms.form_tags(f)}
@@ -414,15 +657,18 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
         server_version, sys_version = "officepress", ""
         timeout = 30
 
-        def answer(self, status: int, text: str, kind: str = "text/plain", to: str = ""):
+        def answer(self, status: int, text: str, kind: str = "text/plain", to: str = "", cookie: str = ""):
             data = text.encode("utf-8")
             self.send_response(status)
             if to:
                 self.send_header("Location", to)
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")      # an address of ours can hold a secret
             self.send_header("Connection", "close")
             self.end_headers()
             if self.command != "HEAD":
@@ -430,8 +676,44 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
             self.wfile.flush()
             self.close_connection = True
 
+        def cookie(self) -> str:
+            m = re.search(rf"(?:^|;\s*){COOKIE}=([A-Za-z0-9_.-]+)", self.headers.get("Cookie", ""))
+            return m.group(1) if m else ""
+
+        def reply(self, work):
+            try:
+                a = work()
+            except Refused as e:
+                self.answer(e.args[0], e.args[1] + "\n")
+                return
+            except Exception as e:
+                # the log has the kind of the fault, not what the visitor wrote
+                print(f"officepress receive: {type(e).__name__}", file=sys.stderr, flush=True)
+                self.answer(500, forms.MESSAGES["mail_sent_ng"] + "\n")
+                return
+            if a.to:
+                self.answer(303, "", to=a.to, cookie=a.cookie)
+            else:
+                self.answer(a.status, a.page, "text/html")
+            if a.rest:
+                a.rest()                # the visitor does not wait for the mails
+
         def do_GET(self):
-            self.answer(405, "お問い合わせフォームを受け取る所です。サイトのページのフォームから送ってください。\n")
+            try:
+                q = parse_qs(urlsplit(self.path).query, encoding="utf-8", errors="replace", max_num_fields=50)
+            except ValueError:
+                q = {}
+
+            def got(key):
+                return (q.get(key) or [""])[0]
+            if got("confirm"):
+                self.reply(lambda: receiver.show_link(got("confirm")))
+            elif got("wait"):
+                self.reply(lambda: receiver.show_ways(got("wait"), self.cookie()))
+            elif got("state") and self.command == "GET":
+                self.reply(lambda: receiver.come_back(got, self.cookie()))
+            else:
+                self.answer(405, "お問い合わせフォームを受け取る所です。サイトのページのフォームから送ってください。\n")
 
         do_HEAD = do_GET
 
@@ -449,25 +731,21 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
             except ValueError:
                 self.answer(400, "この形では受け取れません。\n")
                 return
-            try:
+
+            def got(key):
+                return (sent.get(key) or [""])[0]
+            if got("_confirm"):
+                self.reply(lambda: receiver.take_link(got("_confirm")))
+            elif got("_with"):
+                self.reply(lambda: receiver.start(got("_with"), self.cookie()))
+            elif got("state") and "_form" not in sent:
+                self.reply(lambda: receiver.come_back(got, self.cookie()))
+            else:
                 ip = self.client_address[0]
                 if ip in ("127.0.0.1", "::1"):
                     # the web server in front adds the address it saw at the end
                     ip = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()[:64] or ip
-                to, page, rest = receiver.take(sent, ip, self.headers.get("User-Agent", ""))
-            except Refused as e:
-                self.answer(e.args[0], e.args[1] + "\n")
-                return
-            except Exception as e:
-                # the log has the kind of the fault, not what the visitor wrote
-                print(f"officepress receive: {type(e).__name__}", file=sys.stderr, flush=True)
-                self.answer(500, forms.MESSAGES["mail_sent_ng"] + "\n")
-                return
-            if to:
-                self.answer(303, "", to=to)
-                rest()                  # the visitor does not wait for the mails
-            else:
-                self.answer(200, page, "text/html")
+                self.reply(lambda: receiver.take(sent, ip, self.headers.get("User-Agent", "")))
 
         def log_message(self, format, *args):
             pass                        # the log of the web server in front has the addresses
@@ -518,7 +796,7 @@ def add_commands(cmd):
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--test-mail", metavar="ADDRESS", help="only send one mail to this address, to check the settings")
     p = cmd("inquiries", "the messages that the contact forms received")
-    p.add_argument("--state", choices=STATES, help="only these")
+    p.add_argument("--state", choices=STATES + (WAITING,), help="only these")
     p = cmd("inquiry", "put messages into the inbox, the spam or the trash, or delete them for good")
     p.add_argument("state", choices=STATES + ("delete",))
     p.add_argument("id", nargs="+")

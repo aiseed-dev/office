@@ -34,6 +34,7 @@ except ImportError:
 from officework import flet as ow  # noqa: E402
 from officepress import _forms as forms  # noqa: E402
 from officepress import _inquiries as inq  # noqa: E402
+from officepress import _mailcheck as mailcheck  # noqa: E402
 from officepress import _siteapp as app  # noqa: E402
 from officepress import _siteops as ops  # noqa: E402
 from officepress import site  # noqa: E402
@@ -255,6 +256,31 @@ async def drive(page):
     await a.do_form_delete(twin.id, twin.title)
     check(len(site.list_forms(S)) == 1, "the second press deletes")
 
+    # プラグイン: off, on, its settings, and leaving without saving
+    await call(a.go("plugins"))
+    check(t("activate") in words(a.body) and t("deactivate") not in words(a.body), words(a.body))
+    await click(a.body, t("activate"))
+    check(site.list_plugins(S)[0].on and any("URL" in w for w in words(a.body)) and not a.error.value, (a.error.value, words(a.body)))
+    await click(a.body, t("plugin_settings"))
+    box = next(x for x in parts(a.body) if getattr(x, "label", None) == "お問い合わせ")
+    box.value = False
+    await call(box.on_change, box)
+    hours = next(x for x in parts(a.body) if getattr(x, "label", None) == t("mc_hours", max=168))
+    hours.value = "500"
+    await call(hours.on_change, hours)
+    await click(a.body, t("save_form"))
+    check(a.error.value == t("mc_err_hours", max=168), a.error.value)
+    hours.value = "48"
+    await call(hours.on_change, hours)
+    await call(a.go("posts"))
+    check(a.error.value == t("plugin_unsaved") and a.screen == "plugins", a.error.value)
+    await click(a.body, t("save_form"))
+    c = mailcheck.load(S)
+    check((c.on, c.hours, c.skip) == (True, 48, [site.list_forms(S)[0].id]) and a.status.value == t("plugin_saved"), (c, a.error.value))
+    await call(a.go("plugins"))
+    await click(a.body, t("deactivate"))
+    check(not site.list_plugins(S)[0].on and mailcheck.load(S).hours == 48, "off, and the settings stay")
+
     # 受信メッセージ
     if os.name != "nt":
         store = inq.store_path(bare)
@@ -279,6 +305,18 @@ async def drive(page):
         a.inq_bulk.value = "delete"
         await click(a.body, t("apply"))
         check(len(inq.stored(bare)) == 24 and not a.error.value, a.error.value)
+        # a message whose address is not confirmed yet has a view of its own
+        check(t("inq_waiting") not in " ".join(words(a.body)), words(a.body))
+        i = "20261226-110000-0000000a"
+        inq._write(os.path.join(store, i + ".json"), {
+            "id": i, "date": "2026-12-26 11:00:00", "state": "waiting", "form": "お問い合わせ", "subject": "待つ", "name": "人", "email": "a@example.jp",
+            "fields": [["your-name", "人"]], "mail": {"確認のメール": "sent"}, "verified": "", "verified_by": "", "confirm": {"made": 9e9, "link": "x"}})
+        await call(a.go("inquiries"))
+        await click(a.body, t("inq_waiting") + "(1)")
+        await click(a.body, "待つ")
+        check(t("check_no") in words(a.body) and "確認のメール: " + t("mail_sent") in words(a.body), words(a.body))
+        await click(a.body, t("inq_to_inbox"))
+        check(inq.stored(bare)[0]["state"] == "inbox" and not a.error.value, a.error.value)
         page.width = 500
         await call(a.go("inquiries"))
         await a.on_resize()

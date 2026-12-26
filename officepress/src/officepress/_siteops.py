@@ -1514,6 +1514,7 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
         if origin and not os.path.isdir(_inquiries.store_path(parse_remote(origin).path)):
             out["warnings"].append("フォームを受け取るプログラム(officepress receive)が、サーバーでまだ動いていません。"
                                    "ページのフォームから送っても届きません")
+        out["warnings"] += _inquiries.not_ready(w)
     out["broken_links"] = [f"{p} -> {l}" for p, l in report.broken_links]
     if kind == "folder":
         dest = os.path.abspath(os.path.expanduser(s.target_folder.strip()))
@@ -2220,13 +2221,14 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--language", default="ja")
     p.add_argument("--accept-new-host-key", action="store_true")
 
-    from . import _comments, _design, _forms, _inquiries, _menus, _sitecontent
+    from . import _comments, _design, _forms, _inquiries, _menus, _plugins, _sitecontent
     _sitecontent.add_commands(cmd)
     _menus.add_commands(cmd)
     _comments.add_commands(cmd)
     _design.add_commands(cmd)
     _forms.add_commands(cmd)
     _inquiries.add_commands(cmd)
+    _plugins.add_commands(cmd)
 
     a = ap.parse_args(argv)
     js = getattr(a, "json", False)
@@ -2246,6 +2248,8 @@ def main(argv: list | None = None) -> int:
             rc = _forms.run(a, _emit)
         if rc is None:
             rc = _inquiries.run(a, _emit)
+        if rc is None:
+            rc = _plugins.run(a, _emit)
         if rc is not None:
             return rc
         if a.cmd == "add-writer":

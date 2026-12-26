@@ -38,8 +38,9 @@ __all__ = ["Settings", "Page", "Report", "load_settings", "scan", "build"]
 SETTINGS_NAMES = ("サイト.toml", "site.toml")
 DEFAULT_OUT = "公開"
 # Folders that hold no pages: the formats, the templates and the output.
-# ごみ箱 holds deleted articles, コメント the comment files and フォーム the contact forms: none is a page.
-SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ほかのデザイン", "ごみ箱", "コメント", "フォーム", "__pycache__"}
+# ごみ箱 holds deleted articles, コメント the comment files, フォーム the contact forms and プラグイン the
+# settings of the plugins: none is a page.
+SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ほかのデザイン", "ごみ箱", "コメント", "フォーム", "プラグイン", "__pycache__"}
 DESIGN_DIR = "デザイン"
 # The designs that are not in use, one folder each (`_design.switch_design`)
 OTHER_DESIGNS_DIR = "ほかのデザイン"
@@ -1020,6 +1021,7 @@ class _Builder:
         self.css_base = "style"
         self.unknown: set = set()
         self.forms = None              # the contact forms (フォーム/), read when a page has one
+        self.mail_check = None         # the plugin メールアドレスの本人確認, read with the forms
         self.form_pages: dict = {}     # id of a form -> the pages (their paths under the output) with it
 
     # --- shared parts
@@ -1289,9 +1291,16 @@ class _Builder:
         the feed)."""
         if "[contact-form-7" not in body:
             return body
-        from . import _forms
+        from . import _forms, _mailcheck
         if self.forms is None:
             self.forms = _forms.list_forms(self.folder, self.r.warnings)
+            try:
+                self.mail_check = _mailcheck.load(self.folder)
+                if self.mail_check.on:
+                    self.r.warnings += [f"{_mailcheck.FILE}: {n}" for n in _mailcheck.notes(self.folder)]
+            except _forms.SiteError as e:
+                self.r.warnings.append(str(e))
+                self.mail_check = _mailcheck.MailCheck()
         action = self.form_target()
 
         def put(id, title):
@@ -1311,7 +1320,8 @@ class _Builder:
                 self.r.warnings.append(f"{page.rel}: フォーム「{f.title}」が 2 つあります。1 つだけ出します")
                 return ""
             self.form_pages[f.id].append(page.url)
-            return _forms.render(f, action, page.url)
+            check = self.mail_check.words if _mailcheck.applies(self.mail_check, self.s, f) else ""
+            return _forms.render(f, action, page.url, check=check)
         return _forms.fill_shortcodes(body, put)
 
     def build_page(self, page: Page):
@@ -1768,6 +1778,7 @@ _CONTENT_OPS = ("trash", "trash_list", "restore", "empty_trash", "rename_page", 
 _FORM_OPS = ("Form", "Mail", "list_forms", "get_form", "save_form", "copy_form", "delete_form", "add_form_page",
              "check_form")
 _INQUIRY_OPS = ("list_inquiries", "set_inquiries", "delete_inquiries")
+_PLUGIN_OPS = ("Plugin", "list_plugins", "set_plugin")
 _COMMENT_OPS = ("check_submission", "judge", "read_comments", "review_comments", "moderate_comment")
 
 
@@ -1788,6 +1799,9 @@ def __getattr__(name):
     if name in _INQUIRY_OPS:
         from . import _inquiries
         return getattr(_inquiries, name)
+    if name in _PLUGIN_OPS:
+        from . import _plugins
+        return getattr(_plugins, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

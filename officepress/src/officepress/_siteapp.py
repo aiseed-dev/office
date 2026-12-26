@@ -260,8 +260,10 @@ T = {
 }
 
 
-from . import _formapp as formapp  # noqa: E402  (it uses the names of this module when a screen opens)
+from . import _formapp as formapp  # noqa: E402  (they use the names of this module when a screen opens)
+from . import _pluginapp as pluginapp  # noqa: E402
 T.update(formapp.T)
+T.update(pluginapp.T)
 
 
 def t(key: str, **kw) -> str:
@@ -361,7 +363,7 @@ def list_columns(width: float, pages: bool = False) -> list:
 
 
 # The menu at the left, in the order of WordPress: (section, icon, [(screen, label)]). What
-# OfficePress does not have (the appearance, the plugins) is not shown.
+# OfficePress does not have is not shown.
 MENU = [
     ("dashboard", "DASHBOARD", [("dashboard", "m_home")]),
     ("posts", "PUSH_PIN", [("posts", "m_all_posts"), ("new_post", "m_add_post"),
@@ -371,6 +373,7 @@ MENU = [
     ("comments", "MODE_COMMENT", [("comments", "m_comments")]),
     ("contact", "MAIL", [("forms", "m_forms"), ("new_form", "menu_new_form"), ("inquiries", "m_inquiries")]),
     ("appearance", "BRUSH", [("themes", "m_themes"), ("menus", "m_menus")]),
+    ("plugins", "EXTENSION", [("plugins", "m_installed")]),
     ("users", "PERSON", [("profile", "m_profile")]),
     ("tools", "BUILD", [("history", "m_history")]),
     ("settings", "SETTINGS", [("setup", "m_setup")]),
@@ -990,7 +993,7 @@ ADD_WIDTH = 270         # メニュー項目を追加
 PANEL_WIDTH = 280       # the settings beside the document, as in the block editor of WordPress
 
 
-class SiteApp(formapp.FormScreens):
+class SiteApp(formapp.FormScreens, pluginapp.PluginScreens):
     """The screens. One page; the body is replaced when the screen changes."""
 
     def __init__(self, page, folder: str | None):
@@ -1024,6 +1027,7 @@ class SiteApp(formapp.FormScreens):
         self.menu_dirty = False            # メニュー has changes that are not in サイト.toml
         self.menu_warned = False
         self.init_forms()
+        self.init_plugins()
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments
@@ -1148,16 +1152,17 @@ class SiteApp(formapp.FormScreens):
               "tags": self.go_tags, "library": self.go_images, "pages": self.go_pages,
               "new_page": self.show_new_page, "comments": self.go_comments,
               "forms": self.go_forms, "new_form": self.go_new_form, "inquiries": self.go_inquiries,
-              "themes": self.go_themes, "menus": self.go_menus, "profile": self.go_profile,
+              "themes": self.go_themes, "menus": self.go_menus, "plugins": self.go_plugins, "profile": self.go_profile,
               "history": self.go_history, "setup": self.go_setup}[screen]
 
         async def handler(_e=None):
-            if self.stay_for_menu() or self.stay_for_form():
+            if self.stay_for_menu() or self.stay_for_form() or self.stay_for_plugin():
                 return
             if self.limited and screen not in LIMITED_SCREENS:
                 self.say("", t("limited_screen"))
                 return
             self.form, self.form_dirty, self.form_delete = None, False, ""
+            self.leave_plugin()
             self.say("")
             await fn()
         return handler
@@ -2746,7 +2751,7 @@ class SiteApp(formapp.FormScreens):
 
     async def do_save(self, _e=None):
         """The save button of the bar at the top."""
-        if not await self.keep_menu() or not await self.keep_form():
+        if not await self.keep_menu() or not await self.keep_form() or not await self.keep_plugin():
             return
         if not await self.ensure_name(self.do_save):
             return
@@ -2783,7 +2788,7 @@ class SiteApp(formapp.FormScreens):
         await self.show_preview(self.current, publish_after=True)
 
     async def do_publish_site(self, _e=None):
-        if not await self.keep_menu() or not await self.keep_form():
+        if not await self.keep_menu() or not await self.keep_form() or not await self.keep_plugin():
             return
         if not await self.ensure_name(self.do_publish_site):
             return

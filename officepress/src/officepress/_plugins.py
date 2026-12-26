@@ -1,0 +1,66 @@
+"""The plugins that come with OfficePress. Each is a module of its own, is off until it is turned on,
+and keeps its settings in one file of `プラグイン/`, which is in git with the site."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from . import _siteops as ops
+
+PLUGIN_DIR = "プラグイン"
+
+
+@dataclass
+class Plugin:
+    id: str
+    title: str
+    about: str
+    on: bool = False
+
+
+_KNOWN = (
+    ("mail-check", "メールアドレスの本人確認",
+     "お問い合わせのフォームに書かれたメールアドレスが、本人の物かを確かめます。確かめるまで、メッセージは担当者に送りません。"),
+)
+
+
+def _module(id: str):
+    if id == "mail-check":
+        from . import _mailcheck
+        return _mailcheck
+    raise ops.SiteError(f"プラグインがありません: {id}")
+
+
+def list_plugins(folder: str) -> list:
+    return [Plugin(id, title, about, _module(id).load(folder).on) for id, title, about in _KNOWN]
+
+
+def set_plugin(folder: str, id: str, on: bool) -> None:
+    """Turns a plugin on or off. The site changes with the next publish."""
+    m = _module(id)
+    c = m.load(folder)
+    c.on = bool(on)
+    m.save(folder, c)
+
+
+# ---------------------------------------------------------------- the command line
+
+
+def add_commands(cmd):
+    cmd("plugins", "the plugins, and what to look at")
+    p = cmd("plugin", "turn a plugin on or off (the site changes with the next publish)")
+    p.add_argument("id", choices=[k[0] for k in _KNOWN])
+    p.add_argument("state", choices=("on", "off"))
+
+
+def run(a, emit):
+    js = getattr(a, "json", False)
+    if a.cmd == "plugin":
+        set_plugin(a.folder, a.id, a.state == "on")
+    elif a.cmd != "plugins":
+        return None
+    found = [{"id": p.id, "title": p.title, "on": p.on, "notes": _module(p.id).notes(a.folder) if p.on else []}
+             for p in list_plugins(a.folder)]
+    emit(found, js, "\n".join(f"{p['id']}  {'on ' if p['on'] else 'off'}  {p['title']}" + "".join(f"\n  {n}" for n in p["notes"])
+                              for p in found))
+    return 0

@@ -639,10 +639,12 @@ def anchor(f: Form) -> str:
     return f"wpcf7-{f.id}"
 
 
-def render(f: Form, action: str, page: str, given: dict | None = None, errors: dict | None = None, said: str = "") -> str:
+def render(f: Form, action: str, page: str, given: dict | None = None, errors: dict | None = None, said: str = "",
+           check: str = "") -> str:
     """The form as HTML. `page`: the page it is on (its path under the output). With `given`
     (name -> what was sent), `errors` (name -> words) and `said` (the words under the form) it is
-    the answer to a form that was not accepted."""
+    the answer to a form that was not accepted. `check`: the words for a visitor who has to confirm
+    the mail address (`_mailcheck`)."""
     from ._wpbody import wpautop
     text, tags = _scan(f.form)
     text = wpautop(text)
@@ -654,13 +656,19 @@ def render(f: Form, action: str, page: str, given: dict | None = None, errors: d
     text = re.sub("\ue000(\\d+)\ue001", one, text)
     a = anchor(f)
     failed = f'<div class="wpcf7-response-output wpcf7-failed" role="alert">{_e(said)}</div>\n' if said else ""
+    wait = f'<div class="wpcf7-response-output wpcf7-sent" id="{a}-check" role="status">{_e(check)}</div>\n' if check else ""
     return (f'<!--officepress-form {f.id}--><div class="wpcf7" id="{a}">\n{_STYLE}\n'
-            f'<div class="wpcf7-response-output wpcf7-sent" id="{a}-sent" role="status">{_e(f.message("mail_sent_ok"))}</div>\n'
+            f'<div class="wpcf7-response-output wpcf7-sent" id="{a}-sent" role="status">{_e(f.message("mail_sent_ok"))}</div>\n{wait}'
             f'<form action="{_e(action)}" method="post" class="wpcf7-form{" invalid" if said else ""}" accept-charset="utf-8">\n'
             f'<div style="display:none"><input type="hidden" name="_form" value="{f.id}">'
             f'<input type="hidden" name="_page" value="{_e(page)}">'
             f'<label>この欄は空のままにしてください <input type="text" name="{TRAP}" tabindex="-1" autocomplete="off"></label></div>\n'
             f"{text.strip()}\n{failed}</form>\n</div><!--/officepress-form-->")
+
+
+def render_box(id: str, inner: str) -> str:
+    """Something else in the place of a form, with the classes of a form for the CSS of the design."""
+    return f'<div class="wpcf7" id="wpcf7-{_e(id)}">\n{_STYLE}\n{inner}\n</div>'
 
 
 # the engine writes the shortcode of a page as text: the quotes are `&quot;`

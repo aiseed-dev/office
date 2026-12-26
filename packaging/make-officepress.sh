@@ -144,7 +144,7 @@ Section: web
 Priority: optional
 Architecture: amd64
 Installed-Size: ${SIZE}
-Depends: libc6 (>= 2.35), git, openssh-client
+Depends: libc6 (>= 2.35), git, openssh-client, ca-certificates, openssl
 Recommends: aiseed-office (>= 0.1.0~alpha.19)
 Suggests: openssh-server
 Maintainer: aiseed-dev <https://github.com/aiseed-dev/office>

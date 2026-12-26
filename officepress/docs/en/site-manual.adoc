@@ -74,12 +74,13 @@ The screen has the same order and the same names as the management screens of Wo
 |コメント (comments) |コメント |Approving comments
 |お問い合わせ (contact) |コンタクトフォーム, フォームを追加, 受信メッセージ |Contact forms, and the messages they received
 |外観 (appearance) |テーマ, メニュー |The look of the site and its menus
+|プラグイン (plugins) |インストール済みプラグイン |Functions that you turn on when you need them
 |ユーザー (users) |プロフィール |Your name in the history
 |ツール (tools) |履歴 |Who changed what and when, for the whole site
 |設定 (settings) |最初の準備 |The first setup again
 |===
 
-お問い合わせ does what the plugins Contact Form 7 and Flamingo do in WordPress. There is no screen for adding plugins. The editor and the screen before publishing use the whole window, without the menu.
+お問い合わせ does what the plugins Contact Form 7 and Flamingo do in WordPress. プラグイン lists the plugins that come with OfficePress. Plugins of WordPress cannot be added. The editor and the screen before publishing use the whole window, without the menu.
 
 === The dashboard
 
@@ -459,6 +460,49 @@ These checks use no service outside your server.
 * `禁止の語` in サイト.toml. A message with such a word goes to スパム and no mail is sent
 * At most 5 messages in 10 minutes from one address, and 300 in one hour for the whole site. More are not accepted
 
+To accept messages only from people who own the mail address they wrote, use the plugin in "Confirming mail addresses".
+
+=== Plugins
+
+プラグイン lists the plugins that come with OfficePress. All are off at first. 有効化 turns one on, 無効化 turns it off, and 設定 opens its settings. The settings are kept when you turn it off. The site changes the next time you publish.
+
+==== Confirming mail addresses
+
+The plugin メールアドレスの本人確認 checks that the mail address in a contact form belongs to the visitor. Like the forms, it needs a server of your own.
+
+image::../images/mail-check.png[The settings of the plugin,720]
+
+. The visitor sends the form. The page says that a mail is on its way.
+. The visitor opens the address in that mail and presses 確認する. Opening the address alone confirms nothing, because some mail programs open every link.
+. The message goes to 受信トレイ, and the mails of the form are sent. Until then nobody gets a mail, not even the automatic reply of メール (2).
+
+Until it is confirmed, the message is in 確認待ち of 受信メッセージ. You can read it there and move it to 受信トレイ yourself. In that case the mails of the form are not sent. A message that is not confirmed is deleted after 7 days. An opened message shows whether the address was confirmed, when, and how.
+
+[cols="1,3"]
+|===
+|Setting |Meaning
+
+|確認するフォーム |The forms that are checked. All forms with a field for a mail address are chosen at first. A form without such a field is not checked. When the field is not required and is left empty, the message arrives without a check
+|フォームを送った人に出す案内 |What the page says after the form is sent
+|確認のアドレスを使える時間 |How long the address in the mail works, from 1 to 168 hours. 24 at first
+|確認のメール |The sender, the subject and the text. `[_confirm_url]` is the address to open, and the text must have it. `[_confirm_hours]`, `[_contact_form_title]`, `[_site_title]`, `[_site_url]` and `[_date]` can be used too
+|Google と Apple での確認 |Also offers the visitor's Google or Apple account. See below
+|===
+
+What the visitor wrote cannot be put into this mail, because anybody can type the address of somebody else. For the same reason, one address gets at most 3 of these mails in an hour.
+The key `URL` of サイト.toml must be set. Without it, messages arrive without a check, and the screen says so.
+
+===== With a Google or Apple account
+
+When you choose Google or Apple, the page after the form also has the buttons Google で確認する and Apple で確認する. The address is confirmed when the account has the same mail address as the form. Nothing else of the account is kept. The mail is sent as well, so the visitor can use either.
+The buttons cannot confirm these addresses. The page says so, and the visitor uses the mail.
+
+* The address of the account is not the one in the form
+* The visitor hides the address at Apple (Hide My Email)
+* The Google account uses an address that Google does not manage, which is an address other than `@gmail.com` and Google Workspace
+
+The administrator of the server prepares this first ("Registering at Google and Apple" in part 2).
+
 === The theme
 
 テーマ (under 外観) shows the looks that the site can have. A theme is a design folder (see "The design folder" in Part 2).
@@ -706,6 +750,35 @@ The mail goes through the server in `~/.config/officepress/メール.toml` of th
 `暗号化` is `starttls`, `ssl` or `なし` (none). Run `chmod 600` on the file: a file with a password that others can read is refused.
 `officepress receive <working copy> --test-mail <address>` sends one mail, to check the settings.
 
+If the plugin メールアドレスの本人確認 is on, this program also sends the mail with the address to open, and that address is `/officepress-form` too. nginx needs no other setting. The mail settings above are required.
+
+==== Registering at Google and Apple
+
+Do this only when visitors may confirm their address with a Google or Apple account. The site must use HTTPS. The server connects to Google or Apple only when a visitor presses the button.
+In both places, register the address that the settings of the plugin show, such as `https://www.example.jp/officepress-form`, as the address to return to.
+
+* Google: in the Google Cloud Console, fill in Branding, and make a client for a web application in Clients. Add the address to the authorized redirect URIs. You get a client ID and a client secret
+* Apple: in the Apple Developer account, make a Services ID for Sign in with Apple, with the domain of the site and the return URL, and a key for Sign in with Apple. You need the Services ID, the Team ID, the Key ID and the file of the key
+
+Write them into `~/.config/officepress/外部のID.toml` of the shared account. Leave out the table of the one that you do not use.
+
+[source,toml]
+----
+[Google]
+クライアントID = "1234567890-abc.apps.googleusercontent.com"
+シークレット = "..."
+
+[Apple]
+サービスID = "jp.example.web"
+チームID = "ABCDE12345"
+キーID = "FGHIJ67890"
+キーのファイル = "/home/site/.config/officepress/AuthKey_FGHIJ67890.p8"
+----
+
+Run `chmod 600` on this file and on the key file. Files that others can read are refused. The report of a publish says when something is missing.
+
+==== Where the messages are
+
 The messages are files in the folder next to the repository (`/srv/blog.問い合わせ` for `/srv/blog.git`), which only the shared account can read. Include this folder in your backup.
 When the site is published to Cloudflare and you have a server for the forms, write the address of the server in `フォームの送り先` of サイト.toml. Without it, the forms do not appear on the pages.
 
@@ -900,7 +973,8 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |コンタクトフォーム |`officepress forms <folder>`
 |フォームを追加 |`officepress form-new <folder> <title> --kind contact --to <address>` (`--page` also makes the fixed page. Kinds: `contact`, `department`, `brochure`, `booking`, `event`, `survey`)
 |Copy or remove a form |`officepress form-copy <folder> <id>`, `officepress form-delete <folder> <id>`
-|受信メッセージ |`officepress inquiries <folder>` (`--state inbox`, `spam` or `trash`)
+|受信メッセージ |`officepress inquiries <folder>` (`--state inbox`, `waiting`, `spam` or `trash`)
+|The plugins, 有効化 and 無効化 |`officepress plugins <folder>`, `officepress plugin <folder> mail-check on` (or `off`)
 |Move or delete messages |`officepress inquiry <folder> trash <id>` (also `inbox`, `spam`, `delete`)
 |Receive the forms (on the server) |`officepress receive <working copy>`
 |Read a WordPress export into the site folder |`officepress import-wxr <export file> <folder> --uploads <uploads folder>`
