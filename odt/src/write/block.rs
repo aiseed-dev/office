@@ -797,7 +797,19 @@ impl W<'_> {
     fn cell(&mut self, t: &Table, c: &Cellbox, ri: usize, col: usize, rows_spanned: usize, keep_formulas: bool) -> String {
         let cols = span(c);
         if c.v_merge == VMerge::Continue {
-            return "<table:covered-table-cell/>".repeat(cols);
+            // Its lines are not drawn, but LibreOffice makes room for them between the rows
+            let b = &c.borders;
+            let stated = |on: Option<bool>, w: f32| if on == Some(true) { if w > 0.0 { w } else { 0.5 } } else { 0.0 };
+            let [top, bottom] = c.covered_rules_pt.unwrap_or_else(|| {
+                if self.doc.odf_source { [0.0; 2] } else { [stated(b.top, b.top_pt), stated(b.bottom, b.bottom_pt)] }
+            });
+            if top <= 0.0 && bottom <= 0.0 {
+                return "<table:covered-table-cell/>".repeat(cols);
+            }
+            let line = |w: f32| if w > 0.0 { format!("{}pt solid #000000", trim(w, 2)) } else { "none".to_string() };
+            let a = format!(r#" fo:border-top="{}" fo:border-bottom="{}""#, line(top), line(bottom));
+            let style = self.auto_style("table-cell", "Tcl", None, "", &format!("<style:table-cell-properties{a}/>"));
+            return format!(r#"<table:covered-table-cell table:style-name="{style}"/>{}"#, "<table:covered-table-cell/>".repeat(cols - 1));
         }
         let ncols = t.col_mm.len().max(col + cols);
         let last_row = ri + rows_spanned == t.rows.len();

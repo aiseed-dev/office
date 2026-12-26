@@ -2001,6 +2001,20 @@ pub(super) fn space_after_mm(para: &Paragraph, base: f32) -> f32 {
     }
 }
 
+/// The size and the face of the characters of a line whose ascent is the largest
+fn tallest_face(cells: &[Cell], own: &Option<String>) -> Option<(f32, Option<String>)> {
+    cells
+        .iter()
+        .filter(|c| c.size_pt > 0.0 && !c.ch.is_control())
+        .filter_map(|c| {
+            let f = c.font.clone().or_else(|| own.clone());
+            let up = crate::font::agari_em(f.as_deref())? * c.size_pt;
+            Some((up, c.size_pt, f))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, size, f)| (size, f))
+}
+
 /// **1行の高さ(mm)。**
 ///
 /// 決め方は Word と LibreOffice に合わせて2段です。まず書体と字の大きさから
@@ -2242,7 +2256,7 @@ fn on_odf_grid(para: &Paragraph, pitch: f32) -> bool {
 fn odf_grid_line(para: &Paragraph, frame: &Frame, base: f32, font: Option<&str>, pitch: f32) -> f32 {
     let _plain = crate::font::plain_line_rules();
     let natural = syotai_lh_mm(para, base, font).unwrap_or(frame.line_height_mm * para_scale(para));
-    let empty = odf_unformatted(para) && para.spacing() >= 1.0;
+    let empty = odf_unformatted(para) && para.odf_empty_span.is_none() && para.spacing() >= 1.0;
     match para.line_pt {
         // (a minimum of 0 leaves the height of the face, as Word does)
         Some((0.0, false)) => natural,
@@ -2253,6 +2267,19 @@ fn odf_grid_line(para: &Paragraph, frame: &Frame, base: f32, font: Option<&str>,
             up * para.spacing().max(1.0)
         }
     }
+}
+
+/// Whether the paragraph of an odt has no text and a spacing over 100%. What the spacing adds goes by
+/// the Western face at the size of the paragraph ([`odf_spacing_mm`]), not by the height of the
+/// line. MEASURED on LibreOffice 26.8.3.1 (2026-12-26) at 108%, 115%, 150% and 200%, on a line grid
+/// and off it: 12pt in MS Gothic over Liberation Serif is 17.4pt high at 100% and 24.3pt at 150%
+fn odf_empty_over(para: &Paragraph) -> bool {
+    crate::font::odf_lines()
+        && para.spacing() > 1.0
+        && para.line_pt.is_none()
+        && para.images.is_empty()
+        && para.list == ListKind::None
+        && para.runs.iter().all(|r| r.text.is_empty() && r.fmt.field.is_none() && r.fmt.footnote.is_none())
 }
 
 /// **How much lower the last line of a paragraph of an odt is than its others** when the spacing
@@ -2267,7 +2294,7 @@ fn odf_last_line_less(para: &Paragraph, frame: &Frame, base: f32, font: Option<&
     const WESTERN_EM: f32 = 1.149;
     let over = para.spacing() - 1.0;
     let grid = on_odf_grid(para, pitch);
-    if over <= 0.0 || para.line_pt.is_some() || !crate::font::odf_lines() || !(grid || cell_end) {
+    if over <= 0.0 || odf_empty_over(para) || para.line_pt.is_some() || !crate::font::odf_lines() || !(grid || cell_end) {
         return 0.0;
     }
     let line = lh_of(para, frame, base, font, pitch) / para.spacing();
@@ -2351,6 +2378,11 @@ pub(super) fn odf_picture_line_mm(pic_mm: f32, line_mm: f32, factor: f32) -> f32
 /// 3枚確かめた: 12pt の字が 18pt の升でなく自然な 15.6pt で送られていた。
 /// 値が 240 の atLeast は升に合っていた)
 pub(super) fn lh_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&str>, pitch: f32) -> f32 {
+    if odf_empty_over(para) {
+        let one = Paragraph { line_spacing: 1.0, ..para.clone() };
+        let line = lh_of(&one, frame, base, font, pitch);
+        return line + odf_spacing_mm(&one, base * para_scale(para), line) * (para.spacing() - 1.0);
+    }
     if on_odf_grid(para, pitch) {
         return odf_grid_line(para, frame, base, font, pitch);
     }
@@ -2415,7 +2447,7 @@ fn line_alone(doc: &Document, para: &Paragraph, cells: &[Cell], line_no: usize) 
     if cells.is_empty() {
         let r = para.mark.as_deref().or(para.runs.last()).filter(|_| line_no > 0)?;
         let r = Run { text: String::new(), ..r.clone() };
-        return Some(Paragraph { runs: vec![r], odf_empty_face: None, ..para.clone() });
+        return Some(Paragraph { runs: vec![r], odf_empty_face: None, odf_empty_span: None, ..para.clone() });
     }
     let one = |a: &Run, b: &Run| a.size_pt == b.size_pt && a.font == b.font;
     if !doc.odf_source || para.runs.windows(2).all(|w| one(&w[0], &w[1])) {
@@ -2483,6 +2515,11 @@ fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> 
     let height = |name: Option<&str>, pt: f32| {
         crate::font::odf_line_pt(name, pt, empty).or_else(|| crate::font::okuri_em(name).map(|em| pt * em)).map(|pt| pt * PT_TO_MM)
     };
+    if let Some((face, pt)) = para.odf_empty_span.as_ref().filter(|_| odf_unformatted(para)) {
+        if let Some(mm) = height(face.as_deref().or(font), *pt) {
+            return Some(mm);
+        }
+    }
     let western = para.odf_empty_face.as_deref().filter(|_| odf_unformatted(para));
     if let Some(mm) = western.and_then(|f| height(Some(f), para.runs.first().map_or(base, |r| r.pt(base)))) {
         return Some(mm);
@@ -2498,18 +2535,19 @@ fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> 
 }
 
 /// Whether LibreOffice lays the paragraph out without formatting it: it has no text, is aligned
-/// left and has neither a line height of its own, a number, a bookmark nor a drawing. Its height is
-/// the Western face's then, one step on a line grid; every other empty paragraph is as high as its
-/// mark. MEASURED on 26.8.3.1 (2026-12-26) with 10pt in Noto Serif CJK JP over Liberation Serif:
-/// 11.5pt aligned left, 14.4pt justified
+/// left or holds an empty span ([`Paragraph::odf_empty_span`]), and has neither a line height of
+/// its own, a number, a bookmark nor a drawing. Its height is the Western face's then, one step on
+/// a line grid; every other empty paragraph is as high as its mark. MEASURED on 26.8.3.1
+/// (2026-12-26) with 10pt in Noto Serif CJK JP over Liberation Serif: 11.5pt aligned left, 14.4pt
+/// justified
 fn odf_unformatted(para: &Paragraph) -> bool {
     crate::font::odf_lines()
         && para.runs.iter().all(|r| r.text.is_empty() && r.fmt.field.is_none() && r.fmt.footnote.is_none())
-        && para.align == Align::Left
+        && (para.align == Align::Left || para.odf_empty_span.is_some())
         && para.line_pt.is_none()
         && para.anchors.is_empty()
         && para.images.is_empty()
-        && para.bookmarks.is_empty()
+        && (para.bookmarks.is_empty() || para.odf_empty_span.is_some())
         && para.list == ListKind::None
 }
 
@@ -3912,16 +3950,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // name finds here gave 1.16em and a baseline 10.7pt lower (checked in its PDFs
                     // on 2026-11-11)
                     let (dip_size, dip_font) = if doc.odf_source {
-                        cells
-                            .iter()
-                            .filter(|c| c.size_pt > 0.0 && !c.ch.is_control())
-                            .filter_map(|c| {
-                                let f = c.font.clone().or_else(|| pfont.clone());
-                                let up = crate::font::agari_em(f.as_deref())? * c.size_pt;
-                                Some((up, c.size_pt, f))
-                            })
-                            .max_by(|a, b| a.0.total_cmp(&b.0))
-                            .map_or((size_pt, pfont.clone()), |(_, sz, f)| (sz, f))
+                        tallest_face(&cells, &pfont).unwrap_or((size_pt, pfont.clone()))
                     } else {
                         (size_pt, pfont.clone())
                     };
@@ -5608,15 +5637,34 @@ fn cell_content_mm(cell: &Cellbox, table: &Table, m: &Metrics, doc: &Document, b
     widest + pad[1] + pad[3] + 0.1
 }
 
-/// How far the rule above the cell moves the text of an ODF cell down (mm)
-fn odf_top_rule(table: &Table, ri: usize, ci: usize) -> f32 {
-    let on = |c: &Cellbox, below: bool| {
-        let (side, pt) = if below { (c.borders.bottom, c.borders.bottom_pt) } else { (c.borders.top, c.borders.top_pt) };
-        if side == Some(true) { (if pt > 0.0 { pt } else { KEISEN_PT }) * PT_TO_MM } else { 0.0 }
+/// **The room of the line above row `ri` of a table of an odt** (mm); `ri` = the number of rows is
+/// the line under the last one. It is the widest line that a cell states at that edge, and all the
+/// cells of the row stand under it. MEASURED on LibreOffice 26.8.3.1 (2026-12-26): a 3pt line above
+/// one cell of three moves the text of all three by 3pt. The covered cells under a merged cell
+/// count with the lines of their own style, and the line below a merged cell counts at the end of
+/// its FIRST row, not of its last
+fn odf_row_rule(table: &Table, ri: usize) -> f32 {
+    let above = ri.checked_sub(1).map_or(0.0, |r| odf_row_edge(table, r, true));
+    odf_row_edge(table, ri, false).max(above)
+}
+
+/// The widest line (mm) that the cells of row `ri` state above themselves, or `below`
+fn odf_row_edge(table: &Table, ri: usize, below: bool) -> f32 {
+    let tb = &table.borders;
+    let (on, k) = match below {
+        true if ri + 1 >= table.rows.len() => (tb.bottom, 2),
+        false if ri == 0 => (tb.top, 0),
+        _ => (tb.inside_h, 4),
     };
-    let own = table.rows.get(ri).and_then(|r| r.get(ci)).map_or(0.0, |c| on(c, false));
-    let above = ri.checked_sub(1).and_then(|r| table.rows.get(r)).and_then(|r| r.get(ci)).map_or(0.0, |c| on(c, true));
-    own.max(above)
+    let width = |c: &Cellbox| -> f32 {
+        if c.v_merge == VMerge::Continue {
+            return c.covered_rules_pt.map_or(0.0, |r| r[below as usize]);
+        }
+        let (side, own) = if below { (c.borders.bottom, c.borders.bottom_pt) } else { (c.borders.top, c.borders.top_pt) };
+        let (on, w) = side.map_or((on, tb.pt[k]), |s| (s, own));
+        if !on { 0.0 } else if w > 0.0 { w } else { KEISEN_PT }
+    };
+    table.rows.get(ri).into_iter().flatten().map(width).fold(0.0, f32::max) * PT_TO_MM
 }
 
 /// **The number of the `n`th (1 based) table inside the cells of table `outer`.** The tables of the
@@ -5831,7 +5879,9 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         /// ECMA-376 17.3.1.31), one entry per line
         line_shade: Vec<Option<String>>,
         /// On the line grid of an odt: the baseline of each line below the top of the line (mm)
-        on_grid: Vec<Option<f32>>,
+        /// Whether the line stands on the grid of an odt, and how far below the top of the line
+        /// the baseline of an odt's line is
+        on_grid: Vec<(bool, Option<f32>)>,
         /// セルの中の縦の揃え(docx の `w:tcPr/w:vAlign`)
         valign: book::VAlign,
         /// The cell's text runs top to bottom in columns (`w:textDirection`
@@ -5886,7 +5936,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             let mut ls: Vec<(Vec<Cell>, usize, f32, (Align, f32), f32, f32, (Option<bool>, f32, f32, f32), usize, usize, bool)> = Vec::new();
             // The band of each line above (docx `w:pPr/w:shd`), same order
             let mut line_shade: Vec<Option<String>> = Vec::new();
-            let mut on_grid: Vec<Option<f32>> = Vec::new();
+            let mut on_grid: Vec<(bool, Option<f32>)> = Vec::new();
             let mut hyou_no: Vec<(usize, Sheet, f32)> = Vec::new();
             // Images of the cell: (line they belong to, image, w, h, at the head)
             let mut gazou: Vec<(usize, InlineImage, f32, f32, bool, Option<(usize, f32)>)> = Vec::new();
@@ -6102,8 +6152,12 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         line_shade.push(para.shade.clone());
                         let grid = !tate && !hide_mark && on_odf_grid(para, pitch);
                         let sage = if grid { 0.0 } else { sage };
-                        let face = cs.first().and_then(|c: &Cell| c.font.clone()).or_else(|| pfont.clone());
-                        on_grid.push(grid.then(|| dip_of(para, frame, pbase, face.as_deref(), pt, pitch) + BASE_UP_MM));
+                        // (the same rule as for a line of the body)
+                        on_grid.push((grid, (doc.odf_source && !tate && !hide_mark).then(|| {
+                            let (size, face) = tallest_face(&cs, &pfont)
+                                .unwrap_or_else(|| (pt, cs.first().and_then(|c: &Cell| c.font.clone()).or_else(|| pfont.clone())));
+                            dip_of(para, frame, pbase, face.as_deref(), size, pitch) + BASE_UP_MM
+                        })));
                         ls.push((cs, b0, h, (yose, migi), pt, hidari + if k == 0 { sagari } else { 0.0 },
                                  (soko, sage, if k == 0 { mae } else { 0.0 }, if k == saigo { ato } else { 0.0 }),
                                  if k == 0 { mk_len } else { 0 }, para0, para.keep_next == Some(true)));
@@ -6156,7 +6210,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         } else {
                             gazou.push((ls.len(), im.clone(), iw, ih, false, None));
                             line_shade.push(para.shade.clone());
-                            on_grid.push(None);
+                            on_grid.push((false, None));
                             ls.push((Vec::new(), para0, ih, (para.align, migi), pbase, hidari, (None, 0.0, 0.0, 0.0), 0, para0, para.keep_next == Some(true)));
                         }
                     }
@@ -6242,10 +6296,10 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         if let Some(top) = grid_top {
             let row_top = table_top + row_hs.iter().sum::<f32>();
             for l in laid.iter_mut().filter(|l| l.v != VMerge::Continue && !l.tate && l.naka_hyou.is_empty()) {
-                let mut y = row_top + l.pad[0] + odf_top_rule(table, ri_now, l.ci) - top;
+                let mut y = row_top + l.pad[0] + odf_row_rule(table, ri_now) - top;
                 let mut last = usize::MAX;
                 for (line, grid) in l.lines.iter_mut().zip(&l.on_grid) {
-                    if grid.is_some() && line.8 != last {
+                    if grid.0 && line.8 != last {
                         let more = odf_grid_start(y + line.6.2, pitch) - (y + line.6.2);
                         line.6.2 += more;
                         line.2 += more;
@@ -6294,7 +6348,9 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         let hyou = if ri_now == 0 { table.borders.top } else { table.borders.inside_h };
         // The table's own width for that edge (`w:tblBorders`), else 0.5pt
         let hyou_pt = table.borders.pt[if ri_now == 0 { 0 } else { 4 }];
-        let keisen = if jibun > 0.0 {
+        let keisen = if doc.odf_source {
+            odf_row_rule(table, ri_now)
+        } else if jibun > 0.0 {
             jibun * PT_TO_MM
         } else if hyou && cells.iter().any(|c| c.borders.top.is_none()) {
             (if hyou_pt > 0.0 { hyou_pt } else { KEISEN_PT }) * PT_TO_MM
@@ -6355,8 +6411,23 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     + l.naka_hyou.iter().map(|(_, _, h)| *h).sum::<f32>()
                     + l.pad[0]
                     + l.pad[2];
+                if doc.odf_source {
+                    // (here the height the rows have to reach)
+                    nobasu.push((ri, k, need + odf_row_rule(table, ri)));
+                    continue;
+                }
                 let have: f32 = row_hs[ri..=k].iter().sum();
                 nobasu.push((ri, k, (need - have).max(0.0)));
+            }
+        }
+        // In an odt the last row of the merged cell takes all that is missing, and none does when
+        // the height of that row is fixed (MEASURED on LibreOffice 26.8.3.1, 2026-12-26)
+        if doc.odf_source {
+            nobasu.sort_by_key(|n| n.1);
+            for (ri, k, need) in nobasu.drain(..) {
+                if !table.row_exact.get(k).copied().unwrap_or(false) {
+                    row_hs[k] += (need - row_hs[ri..=k].iter().sum::<f32>()).max(0.0);
+                }
             }
         }
         // Two merged cells over the same rows both ask for the same room:
@@ -6409,7 +6480,9 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         };
         let last = table.rows.last().map(|r| r.as_slice()).unwrap_or(&[]);
         let jibun = last.iter().map(|c| haba(c.borders.bottom, c.borders.bottom_pt)).fold(0.0f32, f32::max);
-        if jibun > 0.0 {
+        if doc.odf_source {
+            odf_row_rule(table, table.rows.len())
+        } else if jibun > 0.0 {
             jibun * PT_TO_MM
         } else if table.borders.bottom && last.iter().any(|c| c.borders.bottom.is_none()) {
             (if table.borders.pt[2] > 0.0 { table.borders.pt[2] } else { KEISEN_PT }) * PT_TO_MM
@@ -6473,7 +6546,10 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             let pfont2 = doc.font.clone();
             let naka: f32 = l.lines.iter().map(|(_, _, h, _, _, _, _, _, _, _)| *h).sum::<f32>()
                 + l.naka_hyou.iter().map(|(_, _, h)| *h).sum::<f32>();
-            let aki = (h - l.pad[0] - l.pad[2] - naka).max(0.0);
+            // An ODF cell (LibreOffice) holds its text below the line above its row and its padding.
+            // A docx cell keeps its text at the row's top
+            let top_rule = if doc.odf_source { odf_row_rule(table, ri) } else { 0.0 };
+            let aki = (h - l.pad[0] - l.pad[2] - naka - top_rule).max(0.0);
             // In a vertical cell the vertical alignment acts across the columns
             let ue = match l.valign {
                 _ if l.tate => 0.0,
@@ -6490,10 +6566,6 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             if let Some(c) = l.shade.as_deref() {
                 sheet.fills.push(([l.x, row_top, l.w, h], c.to_string()));
             }
-            // An ODF cell (LibreOffice) holds its text below its top rule and its padding: the
-            // rule is part of the cell's print area margin (the 0.5pt rule of a table cell moves
-            // the text down by 0.5pt). A docx cell keeps its text at the row's top
-            let top_rule = if doc.odf_source { odf_top_rule(table, ri, l.ci) } else { 0.0 };
             let mut yy = row_top + l.pad[0] + ue + top_rule;
             let id = Some((table_no, ri, l.ci));
             let uti = (l.w - l.pad[1] - l.pad[3]).max(0.0);
@@ -6629,7 +6701,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // 見る `y_mm` はそのままにして、字の下がり(`dip_mm`)だけで
                 // 動かします。本文の段落も同じ形です
                 let mut dip = 0.0f32;
-                let agari = if let Some(up) = on_grid.get(j).copied().flatten() {
+                let agari = if let Some(up) = on_grid.get(j).and_then(|g| g.1) {
                     // (`sage`: how much the pictures of the line pushed the text down)
                     mae + up + sage
                 } else if soko.is_some() {
@@ -6756,14 +6828,22 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         }
                     }
                 }
-                sheet.lines.push(Line { cells: cells.into(), y_mm: yy, from_body: false,
+                // A line of an odt without a picture keeps its place as a line of the body does: `y_mm`
+                // stands `BASE_UP_MM` below its top, whatever its letters
+                let (line_y, dip, foot) = if doc.odf_source && gazou.iter().all(|g| g.0 != j) {
+                    let y = hako_ue + mae + BASE_UP_MM;
+                    (y, yy + dip - y, cells.is_empty().then(|| yy + dip - y + crate::empty_foot_mm(true)))
+                } else {
+                    (yy, dip, None)
+                };
+                sheet.lines.push(Line { cells: cells.into(), y_mm: line_y, from_body: false,
                                         x0_mm: x0 + zure + sagari, byte0: b0, cell: id,
                                         // **セルの中の段落も、頁の割り方の決めに乗ります**
                                         // (`w:keepNext`、`w:widowControl`)。同じ番号でも
                                         // セルが違えば別の段落なので、見る側は `cell` も
                                         // 突き合わせます
                                         para0: dan, keep_next: tsugi, keep_lines: false, widow: true,
-                                        dip_mm: dip, foot_mm: None, before_mm: 0.0, head });
+                                        dip_mm: dip, foot_mm: foot, before_mm: 0.0, head });
                 yy += plh - agari;
             }
             if let Some((c, ue, sita)) = obi.take() {
@@ -6799,13 +6879,18 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // takes room inside the cell as well (a cell of an odt is 1mm of padding and
                 // 0.5pt of rule below its last line)
                 pad_below_mm: l.pad[2]
-                    + table.rows.get(ri).and_then(|r| r.get(l.ci)).map_or(0.0, |c| {
-                        if c.borders.bottom == Some(true) {
-                            (if c.borders.bottom_pt > 0.0 { c.borders.bottom_pt } else { KEISEN_PT }) * PT_TO_MM
-                        } else {
-                            0.0
-                        }
-                    }),
+                    + if doc.odf_source {
+                        odf_row_edge(table, ri, true)
+                    } else {
+                        table.rows.get(ri).and_then(|r| r.get(l.ci)).map_or(0.0, |c| {
+                            if c.borders.bottom == Some(true) {
+                                (if c.borders.bottom_pt > 0.0 { c.borders.bottom_pt } else { KEISEN_PT }) * PT_TO_MM
+                            } else {
+                                0.0
+                            }
+                        })
+                    },
+                pad_above_mm: l.pad[0] + top_rule,
             });
         }
     }

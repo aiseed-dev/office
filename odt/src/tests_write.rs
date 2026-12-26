@@ -1046,6 +1046,46 @@ fn the_built_in_styles_an_odt_does_not_define_are_defined_from_the_built_in_ones
     assert!(c.contains(r#"<text:h text:style-name="Heading_20_1""#), "{c}");
 }
 
+/// An empty span gives an empty paragraph its height, so its size is read and written: the inner
+/// one of nested spans, the last one of several, none without a style
+#[test]
+fn an_empty_span_of_an_empty_paragraph_is_kept() {
+    let t = |n: &str, pt: u32| format!(r#"<style:style style:name="{n}" style:family="text"><style:text-properties fo:font-size="{pt}pt"/></style:style>"#);
+    let auto = format!("{}{}", t("T1", 20), t("T2", 7));
+    let body = concat!(
+        r#"<text:p><text:span text:style-name="T1"/></text:p>"#,
+        r#"<text:p><text:span text:style-name="T1"><text:span text:style-name="T2"/></text:span></text:p>"#,
+        r#"<text:p><text:span text:style-name="T1"/><text:span text:style-name="T2"/></text:p>"#,
+        r#"<text:p><text:span/></text:p>"#,
+        r#"<text:p>x<text:span text:style-name="T1"/></text:p>"#
+    );
+    let sizes = |d: &Document| -> Vec<Option<f32>> { paras_of(d).iter().map(|p| p.odf_empty_span.as_ref().map(|s| s.1)).collect() };
+    let d = built(body, &auto, "");
+    assert_eq!(sizes(&d), [Some(20.0), Some(7.0), Some(7.0), None, None]);
+    assert_eq!(sizes(&again(&d).0), [Some(20.0), Some(7.0), Some(7.0), None, None]);
+}
+
+/// The lines that the covered cells under a merged cell state take room between the rows
+#[test]
+fn the_lines_of_covered_cells_are_kept() {
+    let c = |n: &str, top: &str, bottom: &str| format!(r##"<style:style style:name="{n}" style:family="table-cell"><style:table-cell-properties fo:border-top="{top}" fo:border-bottom="{bottom}"/></style:style>"##);
+    let auto = format!("{}{}", c("A", "1.5pt solid #000000", "none"), c("B", "none", "none"));
+    let row = |a: &str| format!(r#"<table:table-row>{a}<table:table-cell office:value-type="string"><text:p>y</text:p></table:table-cell></table:table-row>"#);
+    let body = format!(
+        r#"<table:table><table:table-column table:number-columns-repeated="2"/>{}{}{}</table:table>"#,
+        row(r#"<table:table-cell table:number-rows-spanned="3" office:value-type="string"><text:p>x</text:p></table:table-cell>"#),
+        row(r#"<table:covered-table-cell table:style-name="A"/>"#),
+        row(r#"<table:covered-table-cell table:style-name="B"/>"#)
+    );
+    let rules = |d: &Document| -> Vec<Option<[f32; 2]>> {
+        let Some(typeset::Block::Table(t)) = d.blocks.iter().find(|b| matches!(b, typeset::Block::Table(_))) else { panic!("no table") };
+        t.rows.iter().map(|r| r[0].covered_rules_pt).collect()
+    };
+    let d = built(&body, &auto, "");
+    assert_eq!(rules(&d), [None, Some([1.5, 0.0]), None]);
+    assert_eq!(rules(&again(&d).0), [None, Some([1.5, 0.0]), None]);
+}
+
 fn paras_of(d: &Document) -> Vec<&typeset::Paragraph> {
     d.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p) } else { None }).collect()
 }

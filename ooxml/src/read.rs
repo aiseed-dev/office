@@ -6430,7 +6430,7 @@ pub(super) fn parse_document_rels_num(
                             }
                             br_kara = false;
                             fr.paragraph_closed();
-                            let mut p = Paragraph { hidden_head: 0, line_drawn_pt: None, odf_empty_face: None, src: p_src_start.take().and_then(|a| verbatim_src(xml, a, last_pos, "w:p", pkg)), toc: fr.toc_paragraph(runs.iter().any(|r| !r.text.trim().is_empty())), fields: std::mem::take(&mut para_fields), rev: std::mem::take(&mut para_rev), align, raw_adoc: None, list_text: list_text.take(), list_fmt: list_fmt.take(),
+                            let mut p = Paragraph { hidden_head: 0, line_drawn_pt: None, odf_empty_face: None, odf_empty_span: None, src: p_src_start.take().and_then(|a| verbatim_src(xml, a, last_pos, "w:p", pkg)), toc: fr.toc_paragraph(runs.iter().any(|r| !r.text.trim().is_empty())), fields: std::mem::take(&mut para_fields), rev: std::mem::take(&mut para_rev), align, raw_adoc: None, list_text: list_text.take(), list_fmt: list_fmt.take(),
                                             anchors: std::mem::take(&mut anchors), anchor_offs: std::mem::take(&mut anchor_offs),
                                 sect: para_sect.take(),
                                 images: std::mem::take(&mut images),
@@ -6602,6 +6602,7 @@ pub(super) fn parse_document_rels_num(
                             row_pad: None,
                             odf_formula: None,
                             odf_valued: false,
+                            covered_rules_pt: None,
                             sdt: typeset::CellSdt { open: std::mem::take(&mut pending_cell_sdt), ..Default::default() },
                         });
                         // The controls of cells and rows that start at this cell have a cell now
@@ -6654,6 +6655,7 @@ pub(super) fn parse_document_rels_num(
                             row_pad: Some(typeset::RowPad { after, w }),
                             odf_formula: None,
                             odf_valued: false,
+                            covered_rules_pt: None,
                             ..Default::default()
                         };
                         if row_grid_before > 0 {

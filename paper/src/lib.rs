@@ -616,6 +616,10 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         }
         Some((t, r))
     };
+    // The room above the text of a cell (its padding, and in an odt the line above its row)
+    let cell_above = |c: Option<(usize, usize, usize)>| -> f32 {
+        sheet.cell_boxes.iter().find(|b| Some((b.table, b.row, b.col)) == c).map_or(0.0, |b| b.pad_above_mm)
+    };
     let mut pages = vec![0usize; sheet.lines.len()];
     let mut order: Vec<usize> = (0..sheet.lines.len()).collect();
     order.sort_by(|&a, &b| {
@@ -1009,6 +1013,23 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             if sheet.odf_source && !forced {
                 mae = 0.0;
             }
+            // The page begins with the top of the row when the row begins there, and with the line
+            // above the row and the padding of the cell when the row goes on from the page before
+            // (MEASURED on LibreOffice 26.8.3.1, 2026-12-26, with lines of 0.5pt to 3pt and
+            // paddings of 0pt and 1.5pt)
+            let mut row_top = None;
+            if sheet.odf_source && !forced && hako.is_none() && tall_top.is_none() {
+                let head = hiku.iter().copied().fold(li, |a, j| if sheet.lines[j].y_mm < sheet.lines[a].y_mm { j } else { a });
+                if let Some((t, ri, _)) = sheet.lines[head].cell.filter(|c| c.0 < usize::MAX / 2) {
+                    let in_row = |j: usize| matches!(sheet.lines[j].cell, Some((tt, rr, _)) if tt == t && rr == ri);
+                    if order[..oi].iter().any(|&j| in_row(j) && !hiku.contains(&j)) {
+                        atama -= cell_above(sheet.lines[head].cell);
+                    } else if let Some(&(a, _)) = waku.get(&(t, ri)) {
+                        row_top = Some(a);
+                        atama = a + typeset::BASE_UP_MM;
+                    }
+                }
+            }
             // A page that the fold into columns made starts where the fold put its top, whichever
             // column holds the highest line
             if let (true, true, Some(b)) = (folded, forced, last_break) {
@@ -1054,7 +1075,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             // the row under it below the footer of the page before
             // (2026-09-23)
             let mut kiri = line.y_mm;
-            if let Some(a) = hako.map(|(a, _)| a).or(tall_top) {
+            if let Some(a) = hako.map(|(a, _)| a).or(tall_top).or(row_top) {
                 kiri = kiri.min(a);
             }
             for &j in &hiku {
@@ -1858,6 +1879,31 @@ mod tests {
         let mut d = odt_with(&format!("{}{rest}", r#"<text:p text:style-name="L">x</text:p>"#.repeat(lines)), FOOT_STYLES, "");
         d.footer = Default::default();
         d
+    }
+
+    /// The row at the top of a page keeps the line above it and the padding of its cells, also when
+    /// it goes on from the page before (LibreOffice 26.8.3.1)
+    #[test]
+    fn a_row_at_the_top_of_a_page_of_an_odt_keeps_its_line_and_padding() {
+        // The height above the page's foot of the first text of the second page, with the cell style `cell`
+        let top = |cell: &str, rows: usize, lines: usize| {
+            let auto = format!(r##"{FOOT_STYLES}<style:style style:name="C" style:family="table-cell"><style:table-cell-properties {cell}/></style:style>"##);
+            let text = r#"<text:p text:style-name="L">x</text:p>"#.repeat(lines);
+            let row = format!(r#"<table:table-row><table:table-cell table:style-name="C" office:value-type="string">{text}</table:table-cell></table:table-row>"#);
+            let mut d = odt_with(&format!("<table:table><table:table-column/>{}</table:table>", row.repeat(rows)), &auto, "");
+            d.footer = Default::default();
+            let p = super::doc_pages(&d, None).expect("no pages");
+            assert!(p.leaves.len() > 1);
+            p.leaves[1].pieces[0].y_mm
+        };
+        let plain = |rows, lines| top(r#"fo:padding="0cm" fo:border="none""#, rows, lines);
+        for (rows, lines) in [(40, 1), (1, 40), (8, 5)] {
+            let was = plain(rows, lines);
+            let pad = was - top(r#"fo:padding="0.2cm" fo:border="none""#, rows, lines);
+            assert!((pad - 2.0).abs() < 0.03, "{rows} rows of {lines}: {pad}");
+            let line = was - top(r##"fo:padding="0cm" fo:border="3pt solid #000000""##, rows, lines);
+            assert!((line - 3.0 * 25.4 / 72.0).abs() < 0.03, "{rows} rows of {lines}: {line}");
+        }
     }
 
     /// The space above a paragraph counts at the top of a page after a stated break, not where the
@@ -5050,7 +5096,10 @@ fn odf_stand_ins(d: &mut typeset::Document) {
         let mut runs = Vec::with_capacity(p.runs.len());
         for mut r in std::mem::take(&mut p.runs) {
             let lang = r.fmt.lang.clone();
-            let asian = r.fmt.itta.asian;
+            // (The text of a shape comes by way of WordprocessingML, whose slots leave a no-break
+            // space to the Western face even in East Asian text)
+            let weak = !r.text.is_empty() && r.text.chars().all(|c| typeset::font::odf_script(c).is_none());
+            let asian = r.fmt.itta.asian || r.fmt.hint_ea && weak;
             let named = r.font.clone();
             // LibreOffice closes letters up by a sixth of their size at most (MEASURED on
             // 26.8.3.1, 2026-12-26: -3pt at 10pt and 12pt gave -1.6pt and -2pt)
@@ -5061,6 +5110,9 @@ fn odf_stand_ins(d: &mut typeset::Document) {
         p.runs = runs;
         // (The language is not told apart here: the mark's is the East Asian one)
         swap(&mut p.odf_empty_face, "", None, false);
+        if let Some((face, _)) = p.odf_empty_span.as_mut() {
+            swap(face, "", None, false);
+        }
         if let Some(m) = p.mark.as_mut() {
             let lang = m.fmt.lang.clone();
             let asian = m.fmt.itta.asian;

@@ -979,6 +979,14 @@ impl W<'_> {
         let (open, close) = self.change_wrap(p);
         x.push_str(&open);
         x.push_str(&self.inline(p));
+        // The span of a paragraph with no text gives it its height
+        if let (Some((face, pt)), false) = (&p.odf_empty_span, has_text) {
+            let run = Run { text: "a".into(), size_pt: Some(*pt), font: face.clone(), fmt: Default::default() };
+            let props = self.run_attrs_over(&run, true, false, None, false);
+            let props = self.text_props_xml(&props);
+            let style = self.auto_style("text", "T", None, "", &props);
+            let _ = write!(x, r#"<text:span text:style-name="{}"/>"#, esc(&style));
+        }
         x.push_str(&close);
         let _ = write!(x, "</{tag}>");
         self.cur_para = saved;

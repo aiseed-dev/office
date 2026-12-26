@@ -6358,7 +6358,7 @@ mod fold_fill_tests {
 
     fn sheet_with_a_shaded_cell(top: f32) -> Sheet {
         let mut s = Sheet::default();
-        s.cell_boxes.push(CellBox { table: 0, row: 0, col: 0, x_mm: 10.0, top_mm: top, w_mm: 50.0, h_mm: 8.0, pad_below_mm: 0.0 });
+        s.cell_boxes.push(CellBox { table: 0, row: 0, col: 0, x_mm: 10.0, top_mm: top, w_mm: 50.0, h_mm: 8.0, pad_below_mm: 0.0, pad_above_mm: 0.0 });
         s.fills.push(([10.0, top, 50.0, 8.0], "D1D1D1".into()));
         s
     }
@@ -8416,6 +8416,133 @@ mod odf_line_tests {
     }
 
     /// The cells of each line of one paragraph of an odt, `pt` points wide
+    /// An empty paragraph with an empty span is as high as a line of the span's Western face and
+    /// size, however it is aligned, and a spacing over 100% adds its share of the paragraph's own
+    /// Western line, not of the height (LibreOffice 26.8.3.1)
+    #[test]
+    fn an_empty_span_and_a_spacing_give_an_empty_paragraph_its_height() {
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let (latin, _) = font::for_text(None, "abc".chars()).expect("a font");
+        let _r = line_rules(&odt(&[]));
+        let lh = |p: &Paragraph, pitch: f32| lh_of(p, &FRAME, 10.5, None, pitch) / MM;
+        let line = |pt: f32| font::odf_line_pt(Some(&latin.name), pt, true).unwrap();
+        let mut p = para("", &ja.name, 12.0);
+        p.odf_empty_face = Some(latin.name.clone());
+        let own = lh(&p, 0.0);
+        for align in [Align::Left, Align::Center, Align::Justify] {
+            p.align = align;
+            p.odf_empty_span = Some((Some(latin.name.clone()), 20.0));
+            assert!((lh(&p, 0.0) - line(20.0)).abs() < 0.03, "{align:?}: {} {}", lh(&p, 0.0), line(20.0));
+            // (on the line grid it goes up to the next step)
+            assert!((lh(&p, 18.0) - (line(20.0) / 18.0).ceil() * 18.0).abs() < 0.03, "{align:?}");
+        }
+        p.line_spacing = 1.5;
+        assert!((lh(&p, 0.0) - line(20.0) - line(12.0) / 2.0).abs() < 0.03, "{}", lh(&p, 0.0));
+        p.odf_empty_span = None;
+        p.align = Align::Left;
+        p.line_spacing = 1.0;
+        let left = lh(&p, 0.0);
+        p.line_spacing = 2.0;
+        assert!((lh(&p, 0.0) - left - line(12.0)).abs() < 0.03, "{} {left} {own}", lh(&p, 0.0));
+        // A paragraph with a space in it is a line of text: its whole height is spread
+        let mut p = para(" ", &latin.name, 12.0);
+        let one = lh(&p, 0.0);
+        p.line_spacing = 2.0;
+        assert!((lh(&p, 0.0) - one * 2.0).abs() < 0.1);
+    }
+
+    /// The widest line at the edge of a row moves the text of every cell of the row, the covered
+    /// cells count with the lines of their own, and the line below a merged cell counts at the end
+    /// of its first row (LibreOffice 26.8.3.1)
+    #[test]
+    fn the_lines_of_a_row_move_all_its_cells() {
+        use crate::{CellBorders, Cellbox, Table, TableBorders, VMerge};
+        let line = |pt: f32| (pt > 0.0).then_some(true);
+        let cell = |top: f32, bottom: f32| Cellbox {
+            paragraphs: vec![Paragraph { line_pt: Some((15.0, true)), ..para("a", "x", 10.0) }],
+            borders: CellBorders { top: line(top), top_pt: top, bottom: line(bottom), bottom_pt: bottom, ..Default::default() },
+            mar_mm: Some([0.0; 4]),
+            ..Default::default()
+        };
+        let merged = |c: Cellbox| Cellbox { v_merge: VMerge::Start, ..c };
+        let covered = |r: Option<[f32; 2]>| Cellbox { v_merge: VMerge::Continue, covered_rules_pt: r, ..cell(0.0, 0.0) };
+        // The tops of the text of the second column, from the first line on, in points, and where
+        // the table ends
+        let tops = |left: [Cellbox; 3], valign: book::VAlign| -> Vec<i32> {
+            let rows = left.into_iter().map(|c| vec![c, Cellbox { valign, ..cell(0.0, 0.0) }]).collect();
+            let table = Table { rows, borders: TableBorders::nashi(), ..Default::default() };
+            let mut d = odt(&[]);
+            d.blocks = vec![Block::Table(table), Block::Para(Paragraph { line_pt: Some((15.0, true)), ..para("b", "x", 10.0) })];
+            let data = font::load(font::for_text(None, "abc".chars()).expect("a font").0).expect("the font file");
+            let s = layout(&d, &Metrics::new(&data).expect("metrics"), &FRAME);
+            let at = |l: &crate::Line| (l.y_mm / MM).round() as i32;
+            let first = s.lines.iter().map(at).min().unwrap();
+            s.lines.iter().filter(|l| l.cell.is_none_or(|c| c.2 == 1)).map(|l| at(l) - first).collect()
+        };
+        let top = book::VAlign::Top;
+        assert_eq!(tops([cell(0.0, 0.0), cell(3.0, 0.0), cell(0.0, 0.0)], top), [0, 18, 33, 48]);
+        assert_eq!(tops([cell(0.0, 0.0), cell(3.0, 0.0), cell(0.0, 0.0)], book::VAlign::Middle), [0, 18, 33, 48]);
+        assert_eq!(tops([cell(0.0, 1.0), cell(3.0, 0.0), cell(0.0, 3.0)], top), [0, 18, 33, 51]);
+        assert_eq!(tops([merged(cell(0.0, 3.0)), covered(None), covered(None)], top), [0, 18, 33, 48]);
+        assert_eq!(tops([merged(cell(0.0, 0.0)), covered(Some([3.0, 0.0])), covered(None)], top), [0, 18, 33, 48]);
+        assert_eq!(tops([merged(cell(0.0, 0.0)), covered(None), covered(Some([0.0, 3.0]))], top), [0, 15, 30, 48]);
+    }
+
+    /// The last row of a merged cell takes the height its text lacks, and none does when the height
+    /// of that row is fixed (LibreOffice 26.8.3.1; Word spreads it over the rows)
+    #[test]
+    fn the_last_row_of_a_merged_cell_of_an_odt_grows() {
+        use crate::{Cellbox, Table, TableBorders, VMerge};
+        let line = || Paragraph { line_pt: Some((15.0, true)), ..para("a", "x", 10.0) };
+        let cell = |lines: usize, v_merge: VMerge| Cellbox { paragraphs: vec![line(); lines], mar_mm: Some([0.0; 4]), v_merge, ..Default::default() };
+        let data = font::load(font::for_text(None, "abc".chars()).expect("a font").0).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        // The heights of three rows; a cell of `lines` lines spans them, a second one the last two
+        let rows = |odf: bool, lines: usize, second: usize, fixed: bool| -> Vec<i32> {
+            let v = |k: usize| if k == 0 { VMerge::Start } else { VMerge::Continue };
+            let rows = (0..3)
+                .map(|k| {
+                    let two = if k == 0 { cell(1, VMerge::None) } else { cell(if k == 1 { second } else { 1 }, v(k - 1)) };
+                    vec![cell(if k == 0 { lines } else { 1 }, v(k)), two, cell(1, VMerge::None)]
+                })
+                .collect();
+            let table = Table { rows, borders: TableBorders::nashi(), row_mm: vec![0.0, 0.0, 15.0 * MM], row_exact: vec![false, false, fixed], ..Default::default() };
+            let d = Document { odf_source: odf, blocks: vec![Block::Table(table)], ..Default::default() };
+            let s = layout(&d, &m, &FRAME);
+            (0..3).map(|k| (s.cell_boxes.iter().find(|b| b.row == k && b.col == 2).unwrap().h_mm / MM).round() as i32).collect()
+        };
+        assert_eq!(rows(true, 6, 1, false), [15, 15, 60]);
+        assert_eq!(rows(true, 6, 5, false), [15, 15, 60]);
+        assert_eq!(rows(true, 6, 1, true), [15, 15, 15]);
+        assert_eq!(rows(false, 6, 1, false), [30, 30, 30]);
+    }
+
+    /// The letters of a table cell of an odt stand as far below the top of their line as those of
+    /// the body do: under a spacing of 75% at 80% of the line, with several faces at the largest
+    /// ascent of the line
+    #[test]
+    fn the_letters_of_a_cell_stand_as_in_the_body() {
+        use crate::{Cellbox, Table, TableBorders};
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let data = font::load(ja).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        for spacing in [0.75, 1.0, 1.5] {
+            let mut p = para("a", &ja.name, 8.0);
+            p.runs.push(para("漢", &ja.name, 16.0).runs.remove(0));
+            p.line_spacing = spacing;
+            let cell = Cellbox { paragraphs: vec![p.clone()], mar_mm: Some([0.0; 4]), ..Default::default() };
+            let table = Table { rows: vec![vec![cell]], borders: TableBorders::nashi(), ..Default::default() };
+            let at = |b: Block| {
+                let mut d = odt(&[]);
+                d.blocks = vec![b];
+                let s = layout(&d, &m, &FRAME);
+                (s.lines[0].y_mm, s.lines[0].dip_mm)
+            };
+            let (body, cell) = (at(Block::Para(p)), at(Block::Table(table)));
+            assert!((body.0 - cell.0).abs() < 0.01 && (body.1 - cell.1).abs() < 0.01, "{spacing}: {body:?} {cell:?}");
+        }
+    }
+
     fn odt_lines(d: &mut Document, p: Paragraph, pt: f32) -> Vec<Vec<crate::Cell>> {
         let data = font::load(font::for_text(None, "漢字".chars()).expect("a Japanese font").0).expect("the font file");
         let m = Metrics::new(&data).expect("metrics");

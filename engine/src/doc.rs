@@ -1401,6 +1401,10 @@ pub struct Paragraph {
     /// East Asian one. LibreOffice does not format such a paragraph when nothing in it asks for
     /// it, and gives it the height of the Western face (`odf_unformatted` in the layout)
     pub odf_empty_face: Option<String>,
+    /// The Western face and the size (pt) of the last span of a paragraph of an odt that has no
+    /// text but an empty `text:span` with a style. LibreOffice does not format such a paragraph
+    /// however it is aligned, and gives it the height of these (26.8.3.1, 2026-12-26)
+    pub odf_empty_span: Option<(Option<String>, f32)>,
     /// **1 行だけを頁の境に残さない**(docx の `w:widowControl`、
     /// ECMA-376 17.3.1.44)。Word の既定は入で、`<w:widowControl w:val="0"/>`
     /// と書いたときだけ切れます。`None` は「言っていない」で、入と同じです
@@ -2404,6 +2408,10 @@ pub struct Cellbox {
     /// amount, a date or the like), which the file writes back only as the text it shows, with no
     /// number format; the formulas of its table keep working only when no cell is like that
     pub odf_valued: bool,
+    /// The widths (pt) of the lines above and below a covered cell of an odt, for the cell of its
+    /// own that the file states under a merged cell ([`VMerge::Continue`]). They are not drawn, but
+    /// LibreOffice makes room for them between the rows
+    pub covered_rules_pt: Option<[f32; 2]>,
     /// The content controls the file wrote around this cell or its row
     pub sdt: CellSdt,
     /// The theme fill and the pattern of the cell's `w:shd` (ECMA-376 17.4.33, 17.18.78), kept as
@@ -2794,6 +2802,7 @@ impl Default for Cellbox {
             row_pad: None,
             odf_formula: None,
             odf_valued: false,
+            covered_rules_pt: None,
             sdt: CellSdt::default(),
             shade_kept: None,
             tcw: None,
@@ -7702,6 +7711,8 @@ pub struct CellBox {
     /// padding below, which a line of the cell has to leave free at the foot of a page when the
     /// row breaks there (LibreOffice: the print area of a cell excludes its padding)
     pub pad_below_mm: f32,
+    /// The room above the text of the cell: its padding, and in an odt the line above its row
+    pub pad_above_mm: f32,
 }
 
 /// 番号をカタカナにする(ア・イ・ウ…)。**事務の様式の3段目**です。

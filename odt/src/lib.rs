@@ -832,6 +832,7 @@ impl Conv {
         p.fields = std::mem::take(&mut col.fields);
         p.comments = std::mem::take(&mut col.comments);
         let on_top_mm = col.frame_on_top_mm;
+        let empty_span = col.empty_span.take();
         p.runs = col.finish(self, layer_tp.as_ref());
         // (A space at the end of the paragraph is dropped: a mark after it stands at the end)
         let end: usize = p.runs.iter().map(|r| r.text.len()).sum();
@@ -915,6 +916,7 @@ impl Conv {
         }
         if p.runs.is_empty() {
             p.odf_empty_face = if asian { self.face(&look, false) } else { None };
+            p.odf_empty_span = empty_span.and_then(|s| Some((self.face(&s, false), self.size_of(&s, false)?)));
             p.runs.push(mark);
         } else if mark_says && word_mark && !(list.is_some() && marker.is_none() && level_formats) {
             // The mark of a paragraph with text gives the height of its last line. A list item
@@ -1259,8 +1261,15 @@ impl Conv {
                 Kid::Node(c) => match c.name.as_str() {
                     "text:span" => {
                         let p = c.attr("text:style-name").map(|s| self.span_props(s)).unwrap_or_default();
+                        let says = !p.is_empty();
                         stack.push(p);
+                        let had = col.parts.len();
                         self.inline(c, base, col, stack);
+                        // (Of nested spans the inner one alone counts)
+                        let inner = c.kids.iter().any(|k| matches!(k, Kid::Node(n) if n.name == "text:span"));
+                        if says && !inner && col.parts.len() == had {
+                            col.empty_span = stack.last().map(|own| self.look(base, std::slice::from_ref(own)));
+                        }
                         stack.pop();
                     }
                     "text:a" => {
@@ -2351,6 +2360,7 @@ impl Conv {
                                     cells.push(Cellbox {
                                         paragraphs: vec![Paragraph::default()],
                                         v_merge: VMerge::Continue,
+                                        covered_rules_pt: self.covered_rules(c),
                                         col_span,
                                         borders: continued_borders(&borders, open[col] == 0),
                                         ..Default::default()
@@ -2508,6 +2518,17 @@ impl Conv {
             Some(l) => book::locale_fmt::localize_number(&text, &l),
             None => text,
         }
+    }
+
+    /// The widths of the lines that a covered cell states above and below itself
+    fn covered_rules(&self, n: &Node) -> Option<[f32; 2]> {
+        let cp = self.st.props("table-cell", n.attr("table:style-name")?, "cell");
+        let side = |k: &str| {
+            let v = cp.get(&format!("fo:border-{k}")).or_else(|| cp.get("fo:border"));
+            let w = cp.get(&format!("style:border-line-width-{k}")).or_else(|| cp.get("style:border-line-width"));
+            v.map(|v| border_edge(v, w.map(String::as_str))).filter(|e| e.on).map_or(0.0, |e| e.pt)
+        };
+        Some([side("top"), side("bottom")]).filter(|r| *r != [0.0, 0.0])
     }
 
     fn cell(&mut self, n: &Node, ctx: &Ctx) -> Cellbox {
@@ -3259,6 +3280,8 @@ struct Collector {
     anchor_offs: std::collections::HashMap<String, usize>,
     /// The markers of tracked changes with the byte of the text they stand at
     events: Vec<(usize, changes::Ev)>,
+    /// The look of the last span with a style and nothing in it
+    empty_span: Option<Props>,
     /// The bookmarks with the byte of the text they stand at
     marks: Vec<(usize, typeset::BookmarkMark)>,
     /// The comments (`office:annotation`) of the paragraph
