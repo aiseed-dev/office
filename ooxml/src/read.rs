@@ -1822,7 +1822,9 @@ fn read_ind(e: &quick_xml::events::BytesStart, level: Option<(i32, i32)>) -> Ind
         || c.zero.contains(&true) || c.unsaid.contains(&true);
     Ind {
         stated: !c.bare,
-        steps: left.map_or(0, |v| (v as f32 / 420.0).round().clamp(0.0, 20.0) as u8),
+        // (the indent of the paragraph's own list level is not a step deeper: the save states it
+        // when the paragraph said a part of its indent only)
+        steps: left.filter(|v| level.is_none_or(|l| l.0 != *v)).map_or(0, |v| (v as f32 / 420.0).round().clamp(0.0, 20.0) as u8),
         twips,
         first_line_chars: if first.is_some() { None } else { first_chars },
         chars: tell.then_some(Box::new(c)),

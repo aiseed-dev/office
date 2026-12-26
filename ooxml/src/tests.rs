@@ -60,6 +60,24 @@ mod round {
         assert_eq!((ps[1].left_twips, ps[1].first_line_twips), (840, -210), "段落自身の w:ind が負けた");
     }
 
+    /// **The indent of the paragraph's own list level is not a deeper level.** A paragraph that says
+    /// a part of its indent only (`w:ind w:leftChars="0"`) is saved with the level's indent in
+    /// twips, and an item of the first level was `**` in AsciiDoc when the file was opened again
+    #[test]
+    fn the_indent_of_the_list_level_is_not_a_step_deeper() {
+        let num = r#"<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="・"/><w:pPr><w:ind w:left="840" w:hanging="420"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#;
+        let hyou = crate::read_lists::num_indents(num);
+        let steps = |ind: &str| {
+            let xml = format!(r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>{ind}</w:pPr><w:r><w:t>項目</w:t></w:r></w:p></w:body></w:document>"#);
+            let (d, _) = crate::read::parse_document_rels_num(&xml, &Default::default(), &Default::default(), &Default::default(), &crate::read_lists::num_markers(num), &hyou);
+            let p = d.paragraphs().next().unwrap().clone();
+            (p.indent, p.left_twips)
+        };
+        assert_eq!(steps(r#"<w:ind w:leftChars="0"/>"#), (0, 840));
+        assert_eq!(steps(r#"<w:ind w:left="840" w:leftChars="0" w:hanging="420"/>"#), (0, 840), "the level's own indent");
+        assert_eq!(steps(r#"<w:ind w:left="1260" w:hanging="420"/>"#), (3, 1260), "an indent of the paragraph's own");
+    }
+
     /// **`w:numId w:val="0"` is read as "numbering removed", and written
     /// back** (ECMA-376 17.9.19). Read as "no numbering" alone, the style's
     /// bullet came back, and a saved file lost the removal (2026-09-23)
