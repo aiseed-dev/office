@@ -195,6 +195,11 @@ different_job = {
         "文章はヘッダーとフッターの一覧(編集・削除・位置)を開く、表はヘッダーとフッターの"
         "設定のウィンドウを開く(Euro-Office も文章と表で別の画面)",
     ),
+    "Select": (
+        {"draw-select"}, {"draw-select", "pivot-select"},
+        "描画タブの draw-select は両方にある(ペンを置く)。表にはもう1つ、"
+        "ピボットテーブルの範囲を選ぶ pivot-select がある",
+    ),
     "Headings": (
         {"nav"}, {"show-headings"},
         "文章は見出しの一覧のパネルを開く、表は行と列の見出しを表示するかを切り替える",

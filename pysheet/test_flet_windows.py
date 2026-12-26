@@ -102,8 +102,22 @@ with tempfile.TemporaryDirectory() as d:
         check(i.src == xlsx and i.sheet == "Sheet1" and i.watch == "A1:B2" and i.read_only
               and i.ribbon and i.history is False and i.zoom == 1.5 and i.expand is True, "Sheet arguments pass on")
 
+        # A value given later goes on to the window, which opens the file again
+        other = os.path.join(d, "b.xlsx")
+        sheet.Book().save(other)
+        s.src, s.sheet, s.read_only, s.zoom = other, "Sheet2", False, 2.0
+        check(i.src == other and i.sheet == "Sheet2" and i.read_only is False and i.zoom == 2.0,
+              "src, sheet, read_only and zoom given later pass on")
+        check((s.src, s.sheet, s.read_only, s.zoom) == (other, "Sheet2", False, 2.0), "and can be read back")
+        s.on_change = lambda e: got.append(("later", e.control))
+        s.src, s.sheet = xlsx, "Sheet1"
+
         class E:
             control = i
+        i.on_change(E())
+        check(got == [("later", s)], "a handler given later is the one that is called")
+        got.clear()
+        s.on_change = lambda e: got.append(("change", e.control))
         i.on_change(E())
         asyncio.run(i.on_select(E()))
         check(got == [("change", s), ("select", s)], "e.control is the control the program made")
@@ -127,6 +141,8 @@ with tempfile.TemporaryDirectory() as d:
         dd = build(ow.Doc(src=docx, pages=False, ribbon=True, width=300, spacing=4))
         check(isinstance(dd._inner, ow._EmbeddedDoc) and dd._inner.src == docx and dd._inner.pages is False
               and dd._inner.ribbon and dd._inner.width == 300, "embedded Doc and its arguments")
+        dd.pages, dd.src = True, None
+        check(dd._inner.pages is True and dd._inner.src is None and dd.zoom == 1.0, "a Doc passes them on too")
         # an opened engine object is saved to a file the window can open
         s2 = build(ow.Sheet(sheet.Book()))
         check(s2._inner.src.endswith(".xlsx") and os.path.exists(s2._inner.src), "an engine object is saved for the window")

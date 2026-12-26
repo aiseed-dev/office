@@ -972,7 +972,7 @@
  "macros_plugins": "Macros (plugins) {}",
  "old_code_carried_book": " * The old code carried in this book ({}) is not run — take it out with @export name; saving drops it",
  "books_not_carry_code": "Books do not carry code here (data and programs are separate files). Put your functions and macros in {}",
- "net_no_longer_needed": "\"net\" is no longer needed (plugins is code you installed yourself, so it can reach the network as it is). Type @{}",
+ "net_no_longer_needed": "\"net\" is no longer needed. Type @{}",
  "code_carried_book_not": "\"{}\" is code carried in the book — it is not run (@export {} takes it out; check it, then add it to {})",
  "there_no_py_files": "There is no \"{}\" (the macros of {} run as @name. @list shows them)",
  "removed_line": "Removed the line",

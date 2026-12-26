@@ -71,12 +71,12 @@ mcp = _Server("officework")
 
 
 def _book():
-    """いま calc に出ているブック。**動いていなければそう言う**"""
+    """いま aiseed office に出ているブック。**動いていなければそう言う**"""
     try:
         return xw.Book.attach()
     except Exception as e:
         raise RuntimeError(
-            f"calc に繋がりません({e})。calc を起動してから使ってください"
+            f"aiseed office に繋がりません({e})。aiseed office でブックを開いてから使ってください"
         ) from e
 
 

@@ -393,9 +393,14 @@ pub fn css(th: &Theme, has_title: bool) -> String {
         o.push_str(&format!("body {{ {} }}\n", body.join("; ")));
     }
 
-    // 節ごとに1枚(発表の組み方)は、印刷のときだけ効かせます
+    // One page for each section (slides) works in print only. With a title the headings
+    // are one level down (see the headings below), and the title stays with the first section
     if th.setting.per_section() {
-        o.push_str("@media print { h1 { break-before: page } }\n");
+        o.push_str(if has_title {
+            "@media print { h2 { break-before: page } h1 + h2 { break-before: auto } }\n"
+        } else {
+            "@media print { h1 { break-before: page } }\n"
+        });
     }
     if th.setting.keep {
         o.push_str("p, blockquote, li { break-inside: avoid }\n");
@@ -1150,4 +1155,17 @@ fn wrap_form(inner: String, doc: &Document, th: &Theme) -> String {
         esc(&sub.method),
         esc(&sub.label)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    /// One page for each section: with a title the section headings are `h2`. Before, the rule
+    /// named `h1` only, so a document with a title printed as one run of pages.
+    #[test]
+    fn a_section_starts_a_page_at_its_own_heading_level() {
+        let th = crate::theme::parse("[組み方]\n区切り = \"節\"\n").unwrap();
+        assert!(super::css(&th, false).contains("h1 { break-before: page }"));
+        let with_title = super::css(&th, true);
+        assert!(with_title.contains("h2 { break-before: page }") && with_title.contains("h1 + h2 { break-before: auto }"));
+    }
 }

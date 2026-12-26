@@ -4546,15 +4546,20 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                 )
             };
             let push = |sh: &mut book::Sheet, v: book::Validation, sq: &str, extra: &[(String, String)]| {
-                // sqref can hold several ranges, separated by spaces
-                for part in sq.split_whitespace() {
-                    let range = match part.split_once(':') {
+                // sqref can hold several ranges, separated by spaces. The formulas are written
+                // for the first cell of them all (LibreOffice: ScRangeList::GetTopLeftCorner)
+                let ranges: Vec<(Pos, Pos)> = sq
+                    .split_whitespace()
+                    .filter_map(|part| match part.split_once(':') {
                         Some((a, b)) => Pos::parse(a).zip(Pos::parse(b)),
                         None => Pos::parse(part).map(|p| (p, p)),
-                    };
-                    if let Some(range) = range {
-                        let mut v = v.clone();
-                        v.range = range;
+                    })
+                    .collect();
+                let base = ranges.iter().map(|r| r.0).min_by_key(|p| (p.col, p.row)).unwrap_or_default();
+                let v = book::Validation { range: (base, base), ..v };
+                {
+                    for range in ranges {
+                        let v = v.at(range);
                         if !extra.is_empty() {
                             sh.dv_extra.insert(range, extra.to_vec());
                         }

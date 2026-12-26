@@ -2504,7 +2504,7 @@ mod validation_roundtrip_tests {
         b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
         let mut buf = Cursor::new(Vec::new());
         write(&b, &mut buf).expect("writes");
-        let ext = r#"<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:dataValidations count="2" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="t" error="e"><x14:formula1><xm:f>Sheet2!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B2:B20 D2</xm:sqref></x14:dataValidation><x14:dataValidation type="whole" operator="between" allowBlank="0"><x14:formula1><xm:f>1</xm:f></x14:formula1><x14:formula2><xm:f>9</xm:f></x14:formula2><xm:sqref>C2:C20</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>"#;
+        let ext = r#"<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:dataValidations count="2" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="t" error="e"><x14:formula1><xm:f>Sheet2!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B2:B20 D2</xm:sqref></x14:dataValidation><x14:dataValidation type="whole" operator="between" allowBlank="0"><x14:formula1><xm:f>1</xm:f></x14:formula1><x14:formula2><xm:f>E2+$E$1</xm:f></x14:formula2><xm:sqref>C5 C2:C4</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>"#;
         let mut z = zip::ZipArchive::new(Cursor::new(buf.get_ref().clone())).unwrap();
         let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
         use std::io::{Read as _, Write as _};
@@ -2528,7 +2528,9 @@ mod validation_roundtrip_tests {
             vec![
                 ("B2".to_string(), "B20".to_string(), "list", "Sheet2!$A$1:$A$3", "", true),
                 ("D2".to_string(), "D2".to_string(), "list", "Sheet2!$A$1:$A$3", "", true),
-                ("C2".to_string(), "C20".to_string(), "whole", "1", "9", false),
+                // The formula is written for C2, the first cell of both ranges
+                ("C5".to_string(), "C5".to_string(), "whole", "1", "E5+$E$1", false),
+                ("C2".to_string(), "C4".to_string(), "whole", "1", "E2+$E$1", false),
             ]
         );
         assert_eq!(v[0].error_msg, Some(("stop".into(), "t".into(), "e".into())));

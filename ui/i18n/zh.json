@@ -972,7 +972,7 @@
  "macros_plugins": "宏(plugins) {}",
  "old_code_carried_book": " ※这个工作簿里带着的旧代码（{}）不会运行 — 用 @export 名称 取出来，保存的时候就没了",
  "books_not_carry_code": "工作簿不带代码(数据和程序是分开的文件)。函数和宏都请放到 {} 里",
- "net_no_longer_needed": "「net」已经不需要了（plugins 是你自己放进去的代码，本来就能上网）。请输入 @{}",
+ "net_no_longer_needed": "「net」已经不需要了。请输入 @{}",
  "code_carried_book_not": "「{}」是工作簿里带来的代码 — 不会运行(用 @export {} 取出来,看清楚以后再加入 {})",
  "there_no_py_files": "没有「{}」({} 里的宏用 @名称 就能运行。@list 可以看一览)",
  "removed_line": "已去掉线条",

@@ -376,7 +376,8 @@ fn data_validation_round_trips() {
     list.error_msg = Some(("warning".into(), "確認".into(), "一覧に無い値です\n入れ直してください".into()));
     let mut whole = rule((Pos::new(1, 2), Pos::new(5000, 3)), "whole", "between", "1", "100");
     whole.allow_blank = false;
-    let length = rule((Pos::new(2, 5), Pos::new(2, 5)), "textLength", "lessThanOrEqual", "8", "");
+    // A relative reference is written for the first cell of the rule
+    let length = rule((Pos::new(2, 5), Pos::new(2, 5)), "textLength", "lessThanOrEqual", "H3", "");
     // Any value, with only a message to show
     let mut any = rule((Pos::new(4, 6), Pos::new(9, 6)), "", "", "", "");
     any.input_msg = Some(("メモ".into(), "自由に書きます".into()));

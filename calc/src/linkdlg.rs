@@ -110,22 +110,6 @@ impl Calc {
             }
             internal_target(&self.book.sheets[d.sheet].name, r.trim())
         } else {
-            if url.is_empty() {
-                // Nothing to link to: an empty address takes the link away, from every cell
-                self.checkpoint();
-                let mut n = 0;
-                for p in rect_cells(d.rect) {
-                    self.book.sheets[self.active].link_tips.remove(&p);
-                    if self.book.sheets[self.active].links.remove(&p).is_some() {
-                        n += 1;
-                    }
-                }
-                if n > 0 {
-                    self.dirty = true;
-                    self.status = ui::tf!("unlinked", d.cell.a1()).into();
-                }
-                return;
-            }
             url
         };
         self.checkpoint();

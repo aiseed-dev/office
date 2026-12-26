@@ -972,7 +972,7 @@
  "macros_plugins": "マクロ(plugins) {}",
  "old_code_carried_book": " ※このブックに載っている古いコード({})は実行しません — @export 名前 で取り出し、保存で消えます",
  "books_not_carry_code": "ブックにコードは載せません(データとプログラムは別のファイル)。関数もマクロも {} に置いてください",
- "net_no_longer_needed": "「net」は要らなくなりました(plugins は自分で据えたコードなので、そのまま網に出られます)。@{} と打ってください",
+ "net_no_longer_needed": "「net」は要らなくなりました。@{} と打ってください",
  "code_carried_book_not": "「{}」はブックに載っているコードです。実行しません(@export {} で取り出し、確かめてから {} に入れてください)",
  "there_no_py_files": "「{}」はありません({} のマクロが @名前 で動きます。@list で一覧)",
  "removed_line": "線を消しました",

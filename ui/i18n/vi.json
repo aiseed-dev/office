@@ -972,7 +972,7 @@
  "macros_plugins": "Macro (plugins) {}",
  "old_code_carried_book": " * Mã cũ nằm trong sổ tính này ({}) sẽ không chạy — dùng @export tên để lấy ra; lưu lại thì nó mất",
  "books_not_carry_code": "Sổ làm việc không mang mã (dữ liệu và chương trình là các tệp riêng). Hãy đặt hàm và macro của bạn trong {}",
- "net_no_longer_needed": "\"net\" không cần nữa (plugins là mã do chính bạn đặt vào, nên nó ra mạng được luôn). Hãy gõ @{}",
+ "net_no_longer_needed": "\"net\" không cần nữa. Hãy gõ @{}",
  "code_carried_book_not": "\"{}\" là mã đi kèm sổ làm việc — sẽ không được chạy (@export {} lấy nó ra; hãy kiểm tra rồi thêm vào {})",
  "there_no_py_files": "Không có \"{}\" (các macro của {} chạy bằng @tên. @list để xem danh sách)",
  "removed_line": "Đã bỏ đường viền",

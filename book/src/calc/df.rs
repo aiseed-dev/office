@@ -122,7 +122,7 @@ fn collect_refs(
             let tb = table.as_deref().unwrap_or(own);
             if tb != own && !in_lookup {
                 return Err(format!(
-                    "別の表の列は、.replace_strict(...) か .is_in(...) の中でだけ使えます({tb}[{col}])"
+                    "別の表の列は、.replace_strict(...)、.replace(...)、.is_in(...) の中でだけ使えます({tb}[{col}])"
                 ));
             }
             refs.push((tb.to_string(), col.clone()));
@@ -295,12 +295,14 @@ fn fill(
                 continue;
             }
         };
-        let own = match &d.lhs {
-            Lhs::Column { table, .. } => table.as_str(),
-            Lhs::Name(_) => "",
+        // The right side of a name takes no column at all. All of them are collected here,
+        // so that the message below says that, and not where another table may stand
+        let (own, any_table) = match &d.lhs {
+            Lhs::Column { table, .. } => (table.as_str(), false),
+            Lhs::Name(_) => ("", true),
         };
         let (mut refs, mut idents) = (Vec::new(), Vec::new());
-        if let Err(e) = collect_refs(rhs, own, false, &mut refs, &mut idents) {
+        if let Err(e) = collect_refs(rhs, own, any_table, &mut refs, &mut idents) {
             fail(e);
             continue;
         }

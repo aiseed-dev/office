@@ -972,7 +972,7 @@
  "macros_plugins": "매크로(plugins) {}",
  "old_code_carried_book": " ※이 문서에 실려 있는 옛 코드({})는 실행하지 않습니다 — @export 이름 으로 꺼내고, 저장하면 사라집니다",
  "books_not_carry_code": "통합 문서에는 코드를 싣지 않습니다(데이터와 프로그램은 별개의 파일입니다). 함수와 매크로는 {}에 두세요",
- "net_no_longer_needed": "'net'은 이제 필요 없습니다(plugins는 스스로 놓아 둔 코드이므로 그대로 네트워크에 나갈 수 있습니다). @{}이라고 입력해 주세요",
+ "net_no_longer_needed": "'net'은 이제 필요 없습니다. @{}이라고 입력해 주세요",
  "code_carried_book_not": "'{}'은(는) 통합 문서에 실려 온 코드입니다 — 실행하지 않습니다(@export {}로 꺼내 확인한 뒤 {}에 넣으세요)",
  "there_no_py_files": "'{}'은(는) 없습니다({}의 매크로가 @이름으로 돕니다. @list로 목록)",
  "removed_line": "선을 지웠습니다",

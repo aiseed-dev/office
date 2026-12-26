@@ -203,6 +203,19 @@ class _Watch:
             pass
 
 
+def _window_arg(name):
+    """An argument that only the aiseed office window uses, as a property: a value
+    given later goes on to the embedded control"""
+    def get(self):
+        return self._ext[name]
+
+    def put(self, value):
+        self._ext[name] = value
+        if self._inner is not None:
+            setattr(self._inner, name, _event_of(self, value) if name.startswith("on_") else value)
+    return property(get, put)
+
+
 class _Pages(ft.Column):
     """Common base: the pages of an engine object, one Stack each.
 
@@ -228,6 +241,34 @@ class _Pages(ft.Column):
     # The arguments that only the aiseed office window uses, with their defaults.
     # In Flet's own window they are accepted and ignored.
     _WINDOW_ARGS = {}
+
+    # Set by build(); a property may be read or given before that
+    _inner = None
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        for name in cls._WINDOW_ARGS:
+            setattr(cls, name, _window_arg(name))
+
+    @property
+    def src(self):
+        return self._src
+
+    @src.setter
+    def src(self, value):
+        self._src = value
+        if self._inner is not None:
+            self._inner.src = self._embedded_src()
+
+    @property
+    def zoom(self):
+        return self._zoom
+
+    @zoom.setter
+    def zoom(self, value):
+        self._zoom = value
+        if self._inner is not None and hasattr(self._inner, "zoom"):
+            self._inner.zoom = value
 
     def __init__(self, src=None, zoom=1.0, spacing=16, _open_now=True, **kwargs):
         self._ext = {k: kwargs.pop(k, d) for k, d in self._WINDOW_ARGS.items()}

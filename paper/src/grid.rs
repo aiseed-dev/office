@@ -2520,7 +2520,15 @@ fn draw_sheet(
             } else {
                 0.0
             };
-            let naka = (ma_w - 2.0 * MASU_PAD_MM - ind - icon_mm).max(pt * 25.4 / 72.0);
+            // Upright text (90 degrees) runs along the height of the cell, and a slanted one has
+            // no edge to stop at
+            let turned = book::turned::angle(cell.fmt.rotation);
+            let naka = match turned {
+                Some(d) if d.abs() > 89.9 => ma_h - 2.0 * MASU_PAD_MM,
+                Some(_) => f32::INFINITY,
+                None => ma_w - 2.0 * MASU_PAD_MM - ind - icon_mm,
+            }
+            .max(pt * 25.4 / 72.0);
             // セルの書体で、字ごとに測ります(半角は相手の書体で)
             let haba_cell = |t: &str, p: f32| -> f32 {
                 t.chars().map(|c| haba.ji_mm(draw_fno(fno_cell, c) as usize, c, p)).sum()
@@ -2656,16 +2664,6 @@ fn draw_sheet(
                 }
                 continue;
             }
-            // 傾き。ISO/IEC 29500 の `textRotation`:
-            // 「For 0-90, the value represents degrees above horizon.
-            //   For 91-180 the degrees below the horizon is calculated as:
-            //   [degrees below horizon] = 90 - textRotation」
-            let katamuki = match cell.fmt.rotation {
-                Some(v) if (1..=90).contains(&v) => v as f32,
-                Some(v) if (91..=180).contains(&v) => 90.0 - v as f32,
-                _ => 0.0,
-            };
-            let (sa, ca) = katamuki.to_radians().sin_cos();
             // **セルの中で飾りが変わる所は、run ごとに描きます**
             // (2026-08-31 発注者。`Sheet::rich_runs`)。国税庁の酒税の表は
             // 8pt のセルの中で英文だけ 6pt・Century です。セル1つに大きさ
@@ -2958,6 +2956,36 @@ fn draw_sheet(
                 let c0 = ink.clip.unwrap_or(page_clip);
                 ink.clip = Some([c0[0], soko, c0[2], ma_h]);
             }
+            // A turned text is one block, aligned in the cell as a whole
+            if let Some(deg) = turned {
+                let (sa, ca) = deg.to_radians().sin_cos();
+                let descent = |g: &[Kata]| g.iter().map(|(_, rp, rf, _, _)| haba.sagari_mm(ji_fno(fno_of(rf), 'あ') as usize, *rp)).fold(0.0f32, f32::max);
+                let mut top = 0.0f32;
+                let lines: Vec<(f32, f32)> = gyou
+                    .iter()
+                    .map(|g| {
+                        let base = top + okuri_of(g) - descent(g);
+                        top += hiraki_of(g);
+                        (gyou_haba(g), base)
+                    })
+                    .collect();
+                let place = book::turned::Cell { x, y: soko, w: ma_w, h: ma_h, pad: MASU_PAD_MM, align: if right { HAlign::Right } else { cell.fmt.align }, valign: cell.fmt.valign };
+                for (g, (x0, y0)) in gyou.iter().zip(book::turned::places(place, deg, &lines, takasa)) {
+                    let mut d = 0.0f32;
+                    for (t, rp, rf, rz, lk) in g {
+                        for (f1, part) in wakeru(t, |ch| draw_fno(fno_of(rf), ch)) {
+                            let w1 = haba.mm(f1 as usize, &part, *rp);
+                            // A raised letter moves away from its own, turned, baseline
+                            let (px, py) = (x0 + d * ca - *rz * sa, y0 + d * sa + *rz * ca);
+                            ink.text_kazari(&part, *rp, px, py, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
+                                            lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), deg,
+                                            lk.2.unwrap_or(cell.fmt.italic));
+                            d += w1;
+                        }
+                    }
+                }
+                gyou.clear();
+            }
             for (gi_line, g) in gyou.iter().enumerate() {
                 let w = gyou_haba(g);
                 let mut gx = match cell.fmt.align {
@@ -3004,14 +3032,11 @@ fn draw_sheet(
                         let wx = tx + xs[i];
                         hakaru(wx, widths[i], ty + *rz, *rp, ci);
                         ci += 1;
-                        // A rotated line runs along its slant: the offset is taken along it
-                        let (wx, wy) = (tx + (wx - tx) * ca, ty + (wx - tx) * sa);
-                        ink.text_kazari(&ch.to_string(), *rp, wx, wy + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), *f1, widths[i],
-                                        lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), katamuki,
+                        ink.text_kazari(&ch.to_string(), *rp, wx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), *f1, widths[i],
+                                        lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), 0.0,
                                         lk.2.unwrap_or(cell.fmt.italic));
                     }
                 } else {
-                    let gx0 = gx;
                     for (t, rp, rf, rz, lk) in g {
                         let fno = fno_of(rf);
                         // **半角と全角で書体が変わるなら、そこで切ります**
@@ -3025,11 +3050,8 @@ fn draw_sheet(
                                 cx += wc;
                                 ci += 1;
                             }
-                            // Runs of a rotated line continue along the slant (the
-                            // offset from the line's start is turned by the angle)
-                            let (px, py) = (gx0 + (gx - gx0) * ca, ty + (gx - gx0) * sa);
-                            ink.text_kazari(&kata, *rp, px, py + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
-                                            lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), katamuki,
+                            ink.text_kazari(&kata, *rp, gx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
+                                            lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), 0.0,
                                             lk.2.unwrap_or(cell.fmt.italic));
                             gx += w1;
                         }

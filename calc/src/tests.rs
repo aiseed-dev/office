@@ -400,6 +400,17 @@ mod size_grip_tests {
 mod validation_tests {
     use crate::*;
 
+    /// The kind of a property and a yes/no value are taken in the words the prompt shows
+    #[test]
+    fn a_property_kind_is_read_in_the_words_of_the_screen_and_in_english() {
+        for (t, k) in [("Number", PropKind::Number), ("date", PropKind::Date), ("yes-no", PropKind::Bool), ("はい・いいえ", PropKind::Bool), ("数", PropKind::Number), ("", PropKind::Text)] {
+            assert!(PropKind::parse(t) == k, "{t}");
+            assert!(PropKind::parse(k.label()) == k);
+        }
+        assert!(PropKind::is_yes("はい") && PropKind::is_yes("Yes") && PropKind::is_yes("○"));
+        assert!(!PropKind::is_yes("いいえ") && !PropKind::is_yes("no") && !PropKind::is_yes(""));
+    }
+
     #[gpui::test]
     fn the_panel_applies_a_whole_number_rule_and_blocks_bad_input(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
@@ -518,6 +529,21 @@ mod validation_tests {
             this.input.select_all();
             this.input.insert("1999/1/1");
             assert!(!this.commit(), "a date before the limit went in");
+            // A date typed as the limit is kept as its serial number, not as a division
+            this.anchor = None;
+            this.cursor = Pos::parse("D4").unwrap();
+            this.run_cmd("data-validation", cx);
+            {
+                let d = this.dv_dlg.as_mut().unwrap();
+                d.kind = 4;
+                d.op = crate::util::dv_ops().iter().position(|(k, _)| *k == "between").unwrap();
+                d.eds[0] = Editor::new("2026/4/1");
+                d.eds[1] = Editor::new("=DATE(2026,4,30)");
+            }
+            this.dv_ok(cx);
+            let v = this.sheet().validation_at(Pos::parse("D4").unwrap()).unwrap();
+            assert_eq!((v.formula.as_str(), v.formula2.as_str()), ("46113", "DATE(2026,4,30)"));
+            assert!(v.passes_in(&this.book, 0, "2026/4/30") && !v.passes_in(&this.book, 0, "2026/5/1"));
             // A custom rule, made in the panel
             let c3 = Pos::parse("C3").unwrap();
             this.cursor = c3;

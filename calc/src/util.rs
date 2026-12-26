@@ -698,9 +698,8 @@ impl DvDlg {
     }
 }
 
-/// 許可の一覧(判定できる種類だけ。日付・時刻・カスタムは保持のみ)。
-/// **見出しだけの表** — 引き当ては添字で、`DV_KIND_XLSX` と並びが対。
-/// 並びを変えるときは必ず両方いっしょに
+/// The kinds of the Allow list. Only the labels: `DV_KIND_XLSX` has the names of the file in
+/// the same order, so change both together
 pub(crate) fn dv_kinds() -> [&'static str; 8] {
     [
         ui::t!("any_value"),

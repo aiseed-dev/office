@@ -1081,14 +1081,30 @@ enum PropKind {
 }
 
 impl PropKind {
-    /// 画面の言葉から選ぶ。空欄と読めない綴りは文字に落とす
+    /// The kind from what was typed: its name in the language of the screen, in English or in
+    /// Japanese. Anything else, and nothing, is text.
     fn parse(t: &str) -> Self {
-        match t.trim() {
-            "数" | "数値" => Self::Number,
-            "日付" => Self::Date,
-            "はい・いいえ" | "はい/いいえ" | "真偽" => Self::Bool,
+        let t = t.trim().to_lowercase();
+        for k in [Self::Number, Self::Date, Self::Bool] {
+            if t == k.label().to_lowercase() {
+                return k;
+            }
+        }
+        match t.as_str() {
+            "数" | "数値" | "number" => Self::Number,
+            "日付" | "date" => Self::Date,
+            "はい・いいえ" | "はい/いいえ" | "はい" | "真偽" | "yes/no" | "yes-no" | "yes" => Self::Bool,
             _ => Self::Text,
         }
+    }
+
+    /// Whether a typed value of a yes/no property means yes. The words of the screen's label
+    /// ("Ja/Nein") count too.
+    fn is_yes(t: &str) -> bool {
+        let t = t.trim().to_lowercase();
+        let own = Self::Bool.label().to_lowercase();
+        let own = own.split(['/', '・', '-']).next().unwrap_or_default().trim().to_string();
+        t == own || matches!(t.as_str(), "はい" | "yes" | "true" | "1" | "○")
     }
 
     /// 画面に出す言葉。**印は literal に付ける** — `ui::t!` は文言の門番が

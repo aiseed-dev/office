@@ -2851,22 +2851,13 @@ impl Render for Calc {
                 if f.rotation == Some(255) {
                     let kids = self.tate_block(&f, &shown, self.col_px(c) - 4.0 * self.zoom, rh);
                     row = row.child(d.relative().children(kids));
-                } else if let Some(deg) = f.rotation
-                    .map(|r| if (91..=180).contains(&r) { 90.0 - r as f32 } else { r as f32 })
-                    .filter(|a| *a != 0.0 && a.abs() != 90.0 && a.abs() < 90.0)
-                {
+                } else if let Some(deg) = book::turned::angle(f.rotation) {
                     let cw = self.col_px(c);
-                    let kids = match (!shown.is_empty()).then(|| self.rot_image(window, &f, &shown, cw, rh, deg)).flatten() {
+                    let kids = match (!shown.is_empty()).then(|| self.rot_image(window, &f, &shown, cw, rh, deg, f.align == HAlign::General && is_num)).flatten() {
                         Some(img) => vec![img],
                         None => self.rot_block(window, &f, &shown, rh, deg),
                     };
                     row = row.child(d.relative().children(kids));
-                } else if f.rotation.is_some_and(|r| r != 0) {
-                    let mut stack = d;
-                    for ch in shown.chars() {
-                        stack = stack.child(SharedString::from(ch.to_string()));
-                    }
-                    row = row.child(stack);
                 } else if f.rtl_text {
                     // 右横書き: 1字ずつ右から並べる(昔の看板の書き方)。
                     // ラテン文字の bidi は扱わない — 日本語の右横書きのため
@@ -4410,6 +4401,13 @@ impl Render for Calc {
                 if f.rotation == Some(255) {
                     let kids = self.tate_block(&f, &shown, x1 - x0, y1 - y0);
                     out.push(d.children(kids).into_any_element());
+                } else if let Some(deg) = book::turned::angle(f.rotation).filter(|_| !shown.is_empty()) {
+                    let (w, h) = (x1 - x0, y1 - y0);
+                    let kids = match self.rot_image(window, &f, &shown, w, h, deg, f.align == HAlign::General && is_num) {
+                        Some(img) => vec![img],
+                        None => self.rot_block(window, &f, &shown, h, deg),
+                    };
+                    out.push(d.children(kids).into_any_element());
                 } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
                     let blk = self.spread_block(window, &f, f.italic, &shown, x1 - x0 - 4.0 * self.zoom);
                     out.push(d.justify_start().child(blk).into_any_element());
@@ -4562,6 +4560,10 @@ impl Render for Calc {
         // ---- カーソルのセルの付記(コメント・リンク) ----
         let mut tip_lines: Vec<String> = Vec::new();
         if let Some(u) = self.sheet().links.get(&self.cursor) {
+            // The ScreenTip written for the link stands in front, as in Excel
+            if let Some(t) = self.sheet().link_tips.get(&self.cursor).filter(|t| !t.is_empty()) {
+                tip_lines.push(t.clone());
+            }
             tip_lines.push(ui::tf!("link_ctrl_click_opens", u));
         }
         let tip = if tip_lines.is_empty() {

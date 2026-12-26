@@ -644,7 +644,11 @@ impl Calc {
                 Eff::Saved => {
                     // The lists of the ribbon and of the cells read the folder again
                     ribbon::refresh_user_cmds();
-                    refresh_udfs_if_changed();
+                    // This look takes the change away from the watcher (`start_udf_watch`), so
+                    // the cells that call the functions are calculated again here
+                    if refresh_udfs_if_changed() {
+                        self.after_udfs_changed();
+                    }
                 }
                 Eff::Run { entry, debug } => {
                     self.run_entry(&entry.module, &entry.attr, &entry.name, Some(debug), cx)

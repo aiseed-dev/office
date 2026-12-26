@@ -342,7 +342,7 @@ fn resolve(i: isize, len: usize, what: &str) -> PyResult<usize> {
     let n = len as isize;
     let k = if i < 0 { i + n } else { i };
     if k < 0 || k >= n {
-        return Err(PyIndexError::new_err(format!("{what}は {len} しかない: {i}")));
+        return Err(PyIndexError::new_err(format!("{what} {len} しかない: {i}")));
     }
     Ok(k as usize)
 }

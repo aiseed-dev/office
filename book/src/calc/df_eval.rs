@@ -506,7 +506,7 @@ struct Builder<'a> {
     own: &'a str,
 }
 
-const LOOKUP_ONLY: &str = "別の表の列は、.replace_strict(...) か .is_in(...) の中でだけ使えます";
+const LOOKUP_ONLY: &str = "別の表の列は、.replace_strict(...)、.replace(...)、.is_in(...) の中でだけ使えます";
 
 impl Builder<'_> {
     /// `in_lookup`: inside the arguments of `.replace_strict(...)`, `.replace(...)`

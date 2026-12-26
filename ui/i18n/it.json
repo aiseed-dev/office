@@ -972,7 +972,7 @@
  "macros_plugins": "Macro (plugins) {}",
  "old_code_carried_book": " * Il vecchio codice contenuto in questa cartella di lavoro ({}) non viene eseguito — estrarlo con @export nome; al salvataggio sparisce",
  "books_not_carry_code": "Le cartelle di lavoro non portano codice (dati e programmi sono file separati). Metti funzioni e macro in {}",
- "net_no_longer_needed": "\"net\" non serve più (plugins è codice installato da te, quindi può già uscire in rete). Digitare @{}",
+ "net_no_longer_needed": "\"net\" non serve più. Digitare @{}",
  "code_carried_book_not": "\"{}\" è codice portato dalla cartella di lavoro — non viene eseguito (@export {} lo estrae; controllalo, poi aggiungilo a {})",
  "there_no_py_files": "\"{}\" non esiste (le macro di {} si eseguono come @nome; @list le elenca)",
  "removed_line": "Linea rimossa",

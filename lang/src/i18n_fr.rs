@@ -978,7 +978,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("macros_plugins", "Macros (plugins) {}"),
     ("old_code_carried_book", " * L'ancien code transporté dans ce classeur ({}) n'est pas exécuté — sortez-le avec @export nom ; l'enregistrement le fait disparaître"),
     ("books_not_carry_code", "Les classeurs ne portent pas de code (données et programmes sont des fichiers distincts). Placez vos fonctions et macros dans {}"),
-    ("net_no_longer_needed", "« net » n'est plus nécessaire (plugins, c'est du code que vous avez installé vous-même : il peut sortir sur le réseau tel quel). Tapez @{}"),
+    ("net_no_longer_needed", "« net » n'est plus nécessaire. Tapez @{}"),
     ("code_carried_book_not", "« {} » est du code porté par le classeur — il n'est pas exécuté (@export {} l'extrait ; vérifiez-le, puis ajoutez-le à {})"),
     ("there_no_py_files", "« {} » n'existe pas (les macros de {} s'exécutent avec @nom. @list en donne la liste)"),
     ("removed_line", "Trait enlevé"),

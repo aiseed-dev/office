@@ -978,7 +978,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("macros_plugins", "Makro (plugins) {}"),
     ("old_code_carried_book", " ※Kode lama yang terbawa dalam buku kerja ini ({}) tidak dijalankan — keluarkan dengan @export nama, dan saat disimpan kode itu hilang"),
     ("books_not_carry_code", "Buku kerja tidak membawa kode (data dan program adalah berkas terpisah). Taruh fungsi dan makro Anda di {}"),
-    ("net_no_longer_needed", "\"net\" sudah tidak diperlukan (plugins adalah kode yang Anda pasang sendiri, jadi apa adanya pun bisa keluar ke jaringan). Ketik @{}"),
+    ("net_no_longer_needed", "\"net\" sudah tidak diperlukan. Ketik @{}"),
     ("code_carried_book_not", "\"{}\" adalah kode yang dibawa buku kerja — tidak dijalankan (@export {} mengeluarkannya; periksa, lalu tambahkan ke {})"),
     ("there_no_py_files", "\"{}\" tidak ada (makro dari {} berjalan sebagai @nama. @list menampilkan daftarnya)"),
     ("removed_line", "Garis dihapus"),

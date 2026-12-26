@@ -377,6 +377,7 @@ fn parse_body(
     // being read in it (help?, shown, title, type, text, paragraphs), and
     // the blocks of cells of this sheet that name a rule
     let mut rules: HashMap<String, book::Validation> = HashMap::new();
+    let mut rule_base: HashMap<String, book::Pos> = HashMap::new();
     let mut rule_now: Option<(String, book::Validation)> = None;
     let mut msg: Option<(bool, bool, String, String, String, usize)> = None;
     let mut val_cells: Vec<(String, (Pos, Pos))> = Vec::new();
@@ -691,6 +692,14 @@ fn parse_body(
                             rep_note(rep, "table:content-validation");
                         }
                         let (kind, op, f1, f2) = parsed.unwrap_or_default();
+                        // The cell the relative references of the condition are written for
+                        let base = attr(e, "table:base-cell-address").and_then(|a| {
+                            let cell = a.rsplit('.').next().unwrap_or_default().replace('$', "");
+                            book::Pos::parse(&cell)
+                        });
+                        if let Some(p) = base {
+                            rule_base.insert(name.clone(), p);
+                        }
                         let rule = book::Validation {
                             range: Default::default(),
                             formula: f1,
@@ -1067,7 +1076,11 @@ fn parse_body(
                         if let Some(sh) = sheet.as_mut() {
                             for (name, range) in merge_blocks(std::mem::take(&mut val_cells)) {
                                 match rules.get(&name) {
-                                    Some(rule) => sh.validations.push(book::Validation { range, ..rule.clone() }),
+                                    Some(rule) => {
+                                        // Without a base cell the references are left as they are
+                                        let p = rule_base.get(&name).copied().unwrap_or(range.0);
+                                        sh.validations.push(book::Validation { range: (p, p), ..rule.clone() }.at(range))
+                                    }
                                     None => rep_note(rep, "table:content-validation-name"),
                                 }
                             }

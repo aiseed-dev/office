@@ -3051,6 +3051,17 @@ mod df_tests {
     }
 
     #[test]
+    fn a_column_written_for_a_name_says_so() {
+        let mut s = quotation();
+        put(&mut s, "F2", "=df(税率 = 売上[単価])");
+        recalc(&mut s);
+        assert_eq!(
+            v(&s, "F2"),
+            Value::Error("名前 税率 の右辺には列を書けません(列の定義は 表[列] = 数式 と書きます)".into())
+        );
+    }
+
+    #[test]
     fn a_column_of_another_table_is_only_for_lookups() {
         let mut s = quotation();
         s.tables.push(TableDef { name: "科目表".into(), a: Pos::parse("H1").unwrap(), b: Pos::parse("H3").unwrap(), header: true, ..Default::default() });
@@ -3059,7 +3070,7 @@ mod df_tests {
         recalc(&mut s);
         assert_eq!(
             v(&s, "F2"),
-            Value::Error("別の表の列は、.replace_strict(...) か .is_in(...) の中でだけ使えます(科目表[名前])".into())
+            Value::Error("別の表の列は、.replace_strict(...)、.replace(...)、.is_in(...) の中でだけ使えます(科目表[名前])".into())
         );
     }
 

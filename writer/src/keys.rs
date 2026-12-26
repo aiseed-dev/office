@@ -571,7 +571,7 @@ impl Writer {
         "insshape", "inschart",
         "insequation", "instext", "pagecolor", "comment", "watermark", "bookmarks",
         "caption", "tof", "tof-update", "columns",
-        "pen", "highlighter", "eraser", "track-changes", "dropcap", "hyphenation",
+        "draw-select", "pen", "highlighter", "eraser", "track-changes", "dropcap", "hyphenation",
         "review-view", "review-prev", "review-next", "review-accept", "review-reject",
         "crossref", "co-addcomment", "co-delcomment", "co-showcomment",
         "prot-doc", "coauth-mode", "co-history", "co-chat",
@@ -3179,9 +3179,8 @@ impl Writer {
         }
     }
 
-    /// **図形の一覧で項を選んだ。** 1段目(分類)なら2段目を
-    /// 同じ場所に開きます。2段目(形)なら Python が描いて画像として入れます。
-    /// 一覧はもう閉じてあります(`choose_list` が先に閉じます)
+    /// An entry of the lists of shapes was chosen: a category opens the second list in the
+    /// same place, a shape is drawn by dragging on the page. The list is closed already.
     pub(crate) fn choose_shape_list(&mut self, kind: &str, key: &str, cx: &mut Context<Self>) {
         match kind {
             "insshape" => {
@@ -3409,10 +3408,8 @@ pub(crate) fn shape_cat_label(cat: &str) -> &'static str {
 
 /// 分類の中の形の一覧 `(鍵, 見出し)`。
 ///
-/// **表の画面の `calc::shape_gallery` の写し**です(2026-09-02)。表と
-/// 文章で並びが食い違わないように、直すときは両方を直してください。
-/// 文章の側は Python(matplotlib)が描くので、描けるかどうかは
-/// `pyrun::SHAPE_PY` の側で決まります
+/// A copy of `calc::shape_gallery`: repair both together, so that the two screens offer the
+/// same shapes in the same order.
 pub(crate) fn shape_gallery(cat: &str) -> Vec<(&'static str, &'static str)> {
     match cat {
         "basic_shapes" => vec![

@@ -13,8 +13,8 @@ To move a script of xlwings, change its import line:
     wb.sheets['Sheet1'].range('B2').value = [[1, 2], [3, 4]]
     wb.save('集計.xlsx')
 
-未対応(正直に): @xw.func / @xw.sub / Book.caller() — Excel のアドイン機構の
-話なので、このアプリではフォルダーのマクロ(macros/*.py)が同じ役目。
+@xw.func と @xw.sub はありません(Excel のアドインの仕組みのため)。
+このアプリでは、フォルダーのマクロ(macros/*.py)が同じ役目をします。
 """
 
 import os
@@ -1437,7 +1437,7 @@ class Book:
     xlwings は Excel(と Windows)が要った — officework は自前の画面を
     持っているので、Python から呼べば画面が出て、そこを操れる。
 
-    既に動いている calc に付きたいときは `Book.attach()`。
+    既に動いている aiseed office に付きたいときは `Book.attach()`。
     起こしたくないときは `xw.Book(launch=False)`。
     """
 
@@ -1466,7 +1466,7 @@ class Book:
 
     @staticmethod
     def attach():
-        """新規も開くもせず、いま calc に出ているブックにそのまま付く。"""
+        """新規も開くもせず、いま aiseed office に出ているブックにそのまま付く。"""
         b = Book.__new__(Book)
         _call("ping")
         b.sheets = _Sheets()

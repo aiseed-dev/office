@@ -766,23 +766,28 @@ impl Sr<'_> {
         let input_msg = (show_in && (!ptitle.is_empty() || !ptext.is_empty())).then_some((ptitle, ptext));
         let error_msg = (show_err && (!etitle.is_empty() || !etext.is_empty()))
             .then(|| (["stop", "warning", "information"].get(style as usize).copied().unwrap_or("stop").to_string(), etitle, etext));
+        let mut ranges = Vec::new();
         for _ in 0..n {
             if r.rem() < 8 {
                 break;
             }
             let (r1, r2, c1, c2) = ref8(r);
-            self.sh.validations.push(Validation {
-                range: (pos(r1, c1), pos(r2, c2)),
-                formula: f1.clone(),
-                kind: kind.to_string(),
-                op: op.to_string(),
-                formula2: fm[1].clone(),
-                input_msg: input_msg.clone(),
-                error_msg: error_msg.clone(),
-                allow_blank,
-                hide_arrow: suppress,
-            });
+            ranges.push((pos(r1, c1), pos(r2, c2)));
         }
+        // The formulas are written for the first cell of all the ranges
+        let base = ranges.iter().map(|r| r.0).min_by_key(|p| (p.col, p.row)).unwrap_or_default();
+        let rule = Validation {
+            range: (base, base),
+            formula: f1,
+            kind: kind.to_string(),
+            op: op.to_string(),
+            formula2: fm[1].clone(),
+            input_msg,
+            error_msg,
+            allow_blank,
+            hide_arrow: suppress,
+        };
+        self.sh.validations.extend(ranges.into_iter().map(|q| rule.at(q)));
     }
 
     fn cf_rule(&mut self, r: &mut R) {

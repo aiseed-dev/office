@@ -972,7 +972,7 @@
  "macros_plugins": "Makrolar (plugins) {}",
  "old_code_carried_book": " * Bu kitabın taşıdığı eski kod ({}) çalıştırılmaz — @export ad ile dışarı alın, kaydedince silinir",
  "books_not_carry_code": "Çalışma kitapları kod taşımaz (veri ve programlar ayrı dosyalardır). İşlevlerinizi ve makrolarınızı {} içine koyun",
- "net_no_longer_needed": "\"net\" artık gerekmiyor (plugins kendi kurduğunuz koddur, olduğu gibi ağa çıkabilir). @{} yazın",
+ "net_no_longer_needed": "\"net\" artık gerekmiyor. @{} yazın",
  "code_carried_book_not": "\"{}\", kitapla gelen koddur — çalıştırılmaz (@export {} onu çıkarır; kontrol edin, sonra {} içine ekleyin)",
  "there_no_py_files": "\"{}\" diye bir şey yok ({} içindeki makrolar @ad ile çalışır. @list hepsini gösterir)",
  "removed_line": "Çizgi kaldırıldı",

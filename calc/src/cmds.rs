@@ -3866,7 +3866,11 @@ impl Calc {
                             // ワーニングが基本」)。堰き止めはしませんが、
                             // 見えるようにはします — 再計算で範囲を外れた
                             // ことに気づく道がここしかありません
-                            let text = sh.get(p).map(|x| x.value.display()).unwrap_or_default();
+                            // (A number is judged by its value, not by how it is shown)
+                            let text = sh.get(p).map(|x| match &x.value {
+                                Value::Number(n) => n.to_string(),
+                                v => v.display(),
+                            }).unwrap_or_default();
                             // 空欄は規則の `allow_blank` に従う(打つときと同じ)
                             if text.is_empty() {
                                 if !v.allow_blank {
@@ -3874,7 +3878,7 @@ impl Calc {
                                 }
                                 continue;
                             }
-                            if !v.passes_in(&self.book, si, &text) {
+                            if !v.for_cell(p).passes_in(&self.book, si, &text) {
                                 found.push((si, p));
                             }
                         }

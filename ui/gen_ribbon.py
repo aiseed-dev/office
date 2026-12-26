@@ -741,8 +741,14 @@ DYN_ICONS = {}
 # この一覧は手で書いていません。素の出力と実物を突き合わせて機械に出させました。
 EXTRA_CMDS = {
     "writer": [
+        # Shown on the screen (writer/src/rib.rs) as in Euro-Office, and missing from its table
+        ("Home", 'paste', "copystyle", "Format painter", "copystyle", "c"),
+        ("Insert", 'inschart', "co-addcomment", "Comment", "ins-comment", "c"),
+        ("Insert", 'co-addcomment', "inshyperlink", "Add link", "inshyperlink", "c"),
+        ("Draw", None, "draw-select", "Select", "select-tool", "c"),
         ("Home", 'ruby', "ai-furigana", "Furigana", "ai-furigana", "c"),
         ("References", 'crossref', "footnote", "Footnote", "footnote", "c"),
+        ("References", 'footnote', "inshyperlink", "Add link", "inshyperlink", "c"),
         ("View", None, "nav", "Headings", "nav", "t"),
         ("View", 'nav', "fit-page", "Fit to page", "fit-page", "c"),
         ("View", 'fit-page', "fit-width", "Fit to width", "fit-width", "c"),

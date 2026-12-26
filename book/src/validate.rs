@@ -29,8 +29,7 @@ impl Sheet {
             ];
             let extra = self.dv_extra.get(&v.range).cloned();
             for p in parts.into_iter().flatten() {
-                let mut n = v.clone();
-                n.range = p;
+                let n = v.at(p);
                 if let Some(e) = &extra {
                     self.dv_extra.insert(p, e.clone());
                 }
@@ -43,6 +42,25 @@ impl Sheet {
 }
 
 impl Validation {
+    /// The same rule for the cells `range`. The relative references of its formulas are written
+    /// for the top-left cell of the rule, so they move with that cell.
+    pub fn at(&self, range: (Pos, Pos)) -> Validation {
+        let mut v = self.clone();
+        let (dr, dc) = (range.0.row as i64 - self.range.0.row as i64, range.0.col as i64 - self.range.0.col as i64);
+        if (dr, dc) != (0, 0) {
+            v.formula = crate::refs::offset_refs(&v.formula, dr, dc);
+            v.formula2 = crate::refs::offset_refs(&v.formula2, dr, dc);
+        }
+        v.range = range;
+        v
+    }
+
+    /// The rule as one of its cells sees it: [`Validation::options_in`] and
+    /// [`Validation::passes_in`] read the formulas for the top-left cell.
+    pub fn for_cell(&self, p: Pos) -> Validation {
+        self.at((p, p))
+    }
+
     /// The cells a list takes its choices from: `[Sheet!]A1:B5`, with a name or `$` allowed.
     /// None when the text is not a plain reference.
     fn list_cells(&self, book: &Book, si: usize) -> Option<(usize, Pos, Pos)> {
@@ -143,9 +161,10 @@ impl Validation {
                         Some(t) => t.value,
                         None => return false,
                     },
-                    _ => match text.replace(',', "").parse::<f64>() {
-                        Ok(x) => x,
-                        Err(_) => return false,
+                    // As typing reads it: full-width digits, 1,200 and 50% are numbers
+                    _ => match super::calc::typed::interpret(text, book.date1904) {
+                        Some(t) => t.value,
+                        None => return false,
                     },
                 };
                 if self.kind == "whole" && x.fract() != 0.0 {

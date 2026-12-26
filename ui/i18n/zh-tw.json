@@ -972,7 +972,7 @@
  "macros_plugins": "巨集(plugins) {}",
  "old_code_carried_book": " ※這個活頁簿裡帶著的舊程式碼({})不會執行 — 用 @export 名稱 取出來，儲存之後就會消失",
  "books_not_carry_code": "活頁簿不帶程式碼(資料和程式是分開的檔案)。函式和巨集都請放到 {} 裡",
- "net_no_longer_needed": "「net」已經不需要了(plugins 是您自己裝進來的程式碼，本來就能連上網路)。請輸入 @{}",
+ "net_no_longer_needed": "「net」已經不需要了。請輸入 @{}",
  "code_carried_book_not": "「{}」是活頁簿裡帶來的程式碼 — 不會執行(用 @export {} 取出來,確認後再加入 {})",
  "there_no_py_files": "沒有「{}」({} 裡的巨集用 @名稱 就會執行。@list 可以列出清單)",
  "removed_line": "已移除線條",

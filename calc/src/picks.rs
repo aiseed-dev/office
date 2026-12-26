@@ -3882,7 +3882,15 @@ impl Calc {
                         })
                         .collect()
                 };
-                let (f1, f2) = (norm(f(0)), norm(f(1)));
+                // A date or a time is kept as its serial number: read as a formula, 2026/4/1
+                // would be a division
+                let limit = |t: String| -> String {
+                    if !matches!(DV_KIND_XLSX[k], "date" | "time") || t.starts_with('=') || t.parse::<f64>().is_ok() {
+                        return t.strip_prefix('=').map(str::to_string).unwrap_or(t);
+                    }
+                    book::calc::typed::interpret(&t, self.book.date1904).map(|x| x.value.to_string()).unwrap_or(t)
+                };
+                let (f1, f2) = (limit(norm(f(0))), limit(norm(f(1))));
                 if f1.is_empty() || (need2 && f2.is_empty()) {
                     self.status = ui::t!("write_condition_value_ascii").into();
                     self.dv_dlg = Some(d);
@@ -5472,10 +5480,7 @@ impl Calc {
                         }
                     },
                     PropKind::Date => CustomVal::Date(text.trim().to_string()),
-                    PropKind::Bool => CustomVal::Bool(matches!(
-                        text.trim(),
-                        "yes" | "true" | "TRUE" | "1" | "○"
-                    )),
+                    PropKind::Bool => CustomVal::Bool(PropKind::is_yes(&text)),
                 };
                 // 名前はブックの中で一意。同じ名前があれば差し替える
                 let props = &mut self.book.props.custom;
@@ -5673,7 +5678,7 @@ impl Calc {
         let from_rule = self
             .sheet()
             .validation_at(self.cursor)
-            .map(|v| v.options_in(&self.book, self.active))
+            .map(|v| v.for_cell(self.cursor).options_in(&self.book, self.active))
             .filter(|o| !o.is_empty());
         let mut vals: Vec<String> = from_rule.clone().unwrap_or_default();
         if vals.is_empty() {

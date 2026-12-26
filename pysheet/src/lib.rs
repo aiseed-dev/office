@@ -2744,6 +2744,25 @@ impl PySheet {
         })
     }
 
+    /// The zoom of the sheet on the screen in percent (`zoomScale` of the sheetView).
+    /// None when the file states none (100).
+    #[getter]
+    fn zoom_scale(&self) -> PyResult<Option<u32>> {
+        self.with(|s| Ok(s.zoom_scale))
+    }
+
+    #[setter]
+    fn set_zoom_scale(&self, value: Option<u32>) -> PyResult<()> {
+        // ECMA-376 18.3.1.87: 10 to 400
+        if let Some(v) = value.filter(|v| !(10..=400).contains(v)) {
+            return Err(PyValueError::new_err(format!("拡大率は 10〜400 です: {v}")));
+        }
+        self.with(|s| {
+            s.zoom_scale = value;
+            Ok(())
+        })
+    }
+
     /// **印刷**の枠線を出すか(xlsx の printOptions gridLines)。
     /// 画面の枠線(show_gridlines)とは別の設定。
     #[getter]

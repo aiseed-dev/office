@@ -2363,6 +2363,27 @@ mod validation_book_tests {
         }
     }
 
+    /// The relative references of a rule belong to its top-left cell: another cell of the rule
+    /// reads the cells beside itself, and a part cut out of the rule keeps doing so
+    #[test]
+    fn a_rule_reads_the_cells_beside_the_cell_it_checks() {
+        let mut b = book();
+        for (r, v) in ["10", "20", "30"].iter().enumerate() {
+            b.sheets[0].set(Pos::new(r as u32, 1), Cell::input(v));
+        }
+        let mut v = rule("whole", "lessThanOrEqual", "B1", "");
+        v.range = (Pos::new(0, 0), Pos::new(2, 0));
+        let ok = |b: &Book, r: u32, t: &str| b.sheets[0].validation_at(Pos::new(r, 0)).unwrap().for_cell(Pos::new(r, 0)).passes_in(b, 0, t);
+        b.sheets[0].validations = vec![v];
+        assert!(ok(&b, 0, "10") && !ok(&b, 0, "11") && ok(&b, 2, "30") && !ok(&b, 2, "31"));
+        b.sheets[0].clear_validations_in(Pos::new(0, 0), Pos::new(1, 0));
+        assert_eq!(b.sheets[0].validations.len(), 1);
+        assert_eq!(b.sheets[0].validations[0].formula, "B3");
+        assert!(ok(&b, 2, "30") && !ok(&b, 2, "31"));
+        // A number typed in full-width digits is that number
+        assert!(ok(&b, 2, "３０") && !ok(&b, 2, "３１"));
+    }
+
     /// Before: a list on another sheet, or a name, had no choices (so nothing was checked and
     /// the arrow was empty), and a limit that is a cell, a name, a date or a formula was not judged.
     #[test]

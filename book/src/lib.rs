@@ -65,6 +65,7 @@ pub mod row_fit;
 pub mod kinsoku;
 /// Line breaking of a wrapped cell, shared by the drawing and the row fit
 pub mod cell_wrap;
+pub mod turned;
 /// How many pixels wide Excel counts a digit of a font
 mod phonetic;
 pub mod kana_order;

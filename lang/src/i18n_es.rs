@@ -978,7 +978,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("macros_plugins", "Macros (plugins) {}"),
     ("old_code_carried_book", " * El código antiguo que trae este libro ({}) no se ejecuta — sáquelo con @export nombre; al guardar desaparece"),
     ("books_not_carry_code", "Los libros no llevan código (los datos y los programas son archivos distintos). Ponga sus funciones y macros en {}"),
-    ("net_no_longer_needed", "«net» ya no hace falta (plugins es código que ha puesto usted, así que sale a la red tal cual). Escriba @{}"),
+    ("net_no_longer_needed", "«net» ya no hace falta. Escriba @{}"),
     ("code_carried_book_not", "«{}» es código que viaja en el libro: no se ejecuta (@export {} lo extrae; revíselo y añádalo a {})"),
     ("there_no_py_files", "No existe «{}» (las macros de {} se ejecutan como @nombre. @list las lista)"),
     ("removed_line", "Se quitó la línea"),

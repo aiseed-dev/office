@@ -536,27 +536,26 @@ fn draw_lines(
 
 impl Calc {
     /// Rotated cell text as a picture, drawn by the routine the paper uses for pictures
-    /// (`paper::svg`, resvg): each character stands where `paper::grid` puts it (the offset
-    /// along the slant turned by the angle) and is turned with the line, so that the screen
-    /// looks like the print, in the cell's own font (resolved as the paper does, with its bold and
-/// italic face). Cached per cell text, format and size. None when it cannot be
-    /// drawn (the caller falls back to upright characters on the slant).
-    pub(crate) fn rot_image(&self, window: &Window, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32, deg: f32)
+    /// (`paper::svg`, resvg): the lines stand where the page has them (`book::turned`) and each
+    /// character is turned with its line, in the cell's own font (resolved as the paper does,
+    /// with its bold and italic face). `right` is a number without an alignment of its own.
+    /// Cached per cell text, format and size. None when it cannot be drawn (the caller falls
+    /// back to upright characters on the slant).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn rot_image(&self, window: &Window, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32, deg: f32, right: bool)
         -> Option<gpui::AnyElement>
     {
         let size = cell_font_px(f.size_c, self.zoom);
         let pad = 2.0 * self.zoom;
         let color = f.color.clone().unwrap_or_else(|| "000000".to_string());
-        let key = format!("{text}\u{1}{}\u{1}{size:.1}\u{1}{deg}\u{1}{w_px:.0}x{h_px:.0}\u{1}{color}\u{1}{}{}{}",
-            self.eff_font(f).unwrap_or_default(), f.bold, f.italic, f.underline);
+        let align = if right { book::HAlign::Right } else { f.align };
+        let key = format!("{text}\u{1}{}\u{1}{size:.1}\u{1}{deg}\u{1}{w_px:.0}x{h_px:.0}\u{1}{color}\u{1}{}{}{}\u{1}{align:?}{:?}{}",
+            self.eff_font(f).unwrap_or_default(), f.bold, f.italic, f.underline, f.valign, f.wrap);
         let cached = self.rot_cache.borrow().get(&key).cloned();
         let img = match cached {
             Some(i) => i,
             None => {
                 let (sin, cos) = deg.to_radians().sin_cos();
-                // Up-slanting text starts at the cell's lower left, down-slanting at its upper left
-                let base_y = if deg > 0.0 { h_px - pad - size * 0.2 } else { pad + size * 0.85 };
-                let mut d = 0.0f32;
                 let mut body = String::new();
                 // A font without an italic face leans as in print
                 let lean = if crate::slant::leans(f.italic, f.bold, self.eff_font(f).as_deref()) {
@@ -564,19 +563,35 @@ impl Calc {
                 } else {
                     String::new()
                 };
-                for ch in text.chars().filter(|c| *c != '\n') {
-                    let w = self.text_width(window, f, &ch.to_string());
-                    if ch != ' ' {
-                        let esc = match ch { '<' => "&lt;".to_string(), '>' => "&gt;".to_string(), '&' => "&amp;".to_string(), c => c.to_string() };
-                        body.push_str(&format!(
-                            "<text transform=\"translate({:.2} {:.2}) rotate({:.2}){lean}\" font-size=\"{size:.2}\" fill=\"#{color}\"{}{}{}>{esc}</text>",
-                            pad + d * cos, base_y - d * sin, -deg,
-                            if f.bold { " font-weight=\"bold\"" } else { "" },
-                            if f.italic { " font-style=\"italic\"" } else { "" },
-                            if f.underline { " text-decoration=\"underline\"" } else { "" },
-                        ));
+                let chars: Vec<(char, f32)> = text
+                    .chars()
+                    .map(|c| (c, if c == '\n' { 0.0 } else { self.text_width(window, f, &c.to_string()) }))
+                    .collect();
+                // Upright text wraps at the height of the cell; a slanted one has no edge
+                let room = if f.wrap && deg.abs() > 89.9 { (h_px - 2.0 * pad).max(size) } else { f32::INFINITY };
+                let pitch = self.cell_line_px(f);
+                let lines: Vec<&[(char, f32)]> = book::cell_wrap::cell_lines(&chars, room).into_iter().map(|(r, _)| &chars[r]).collect();
+                let sizes: Vec<(f32, f32)> = lines
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| (l.iter().map(|c| c.1).sum(), pitch * i as f32 + pitch - size * 0.2))
+                    .collect();
+                let cell = book::turned::Cell { x: 0.0, y: 0.0, w: w_px, h: h_px, pad, align, valign: f.valign };
+                for (l, (x0, y0)) in lines.iter().zip(book::turned::places(cell, deg, &sizes, pitch * lines.len() as f32)) {
+                    let mut d = 0.0f32;
+                    for &(ch, w) in l.iter().filter(|c| c.0 != '\n') {
+                        if ch != ' ' {
+                            let esc = match ch { '<' => "&lt;".to_string(), '>' => "&gt;".to_string(), '&' => "&amp;".to_string(), c => c.to_string() };
+                            body.push_str(&format!(
+                                "<text transform=\"translate({:.2} {:.2}) rotate({:.2}){lean}\" font-size=\"{size:.2}\" fill=\"#{color}\"{}{}{}>{esc}</text>",
+                                x0 + d * cos, h_px - (y0 + d * sin), -deg,
+                                if f.bold { " font-weight=\"bold\"" } else { "" },
+                                if f.italic { " font-style=\"italic\"" } else { "" },
+                                if f.underline { " text-decoration=\"underline\"" } else { "" },
+                            ));
+                        }
+                        d += w;
                     }
-                    d += w;
                 }
                 let svg = format!(
                     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w_px:.2}\" height=\"{h_px:.2}\" viewBox=\"0 0 {w_px:.2} {h_px:.2}\">{body}</svg>");

@@ -3651,7 +3651,7 @@ impl Calc {
         if !text.starts_with('=') {
             // 判定は Validation::passes(判定できない規則は堰き止めない)。
             // 文言は規則に付いたエラーの文言が正、無ければ規則の言い直し
-            let verdict = self.sheet().validation_at(cur).and_then(|v| {
+            let verdict = self.sheet().validation_at(cur).map(|v| v.for_cell(cur)).and_then(|v| {
                 let ok = if text.trim().is_empty() {
                     v.allow_blank
                 } else {

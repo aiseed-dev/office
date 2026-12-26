@@ -798,9 +798,9 @@ impl Writer {
                     ui::t!("drop_cap_toggled_becomes").into();
             }
             // Image insert: the picture goes below the paragraph (the file
-            // dialog runs on a separate thread). Shapes and charts follow
-            // the same path: Python (matplotlib) draws them and they are
-            // pasted as images. Equations take LaTeX and are typeset by the
+            // dialog runs on a separate thread). A chart takes the same path:
+            // Python (matplotlib) draws it and it is pasted as an image.
+            // Equations take LaTeX and are typeset by the
             // engine (typst + mitex), not by Python.
             // 打った原文は絵と一緒に持ち越すので、開き直しても直せる
             // **図形の並べ替え・整列・束ね・結合**(2026-08-30)。
@@ -874,8 +874,7 @@ impl Writer {
             // グラフ: カーソルが表の中なら、その表から Python(matplotlib)が
             // 描いて画像として入れる。表の外なら画像ファイルを選ぶ
             "inschart" if self.cursor_table().is_some() => self.chart_from_table(cx),
-            // 図形: 分類の一覧 → 形の一覧の2段(表の画面と同じ)。
-            // 選んだ形は Python(matplotlib)が描いて、画像として入れます
+            // The gallery of shapes. The chosen shape is drawn on the page by dragging
             "insshape" => {
                 let opens = self.open_list != Some("insshape");
                 self.open_list = opens.then_some("insshape");
@@ -1186,6 +1185,12 @@ impl Writer {
             }
             // 描画。ペン・蛍光ペン・消しゴム(もう一度押すか Esc で戻る)。
             // 筆は文書に入り、docx では自由曲線の図形になる(ページに固定)
+            // Select at the head of the Draw tab: puts the tool down
+            "draw-select" => {
+                self.tool = None;
+                self.ink_cur = None;
+                self.status = ui::t!("back_text_editing").into();
+            }
             "pen" | "highlighter" | "eraser" => {
                 let t = match id { "pen" => 0u8, "highlighter" => 1, _ => 2 };
                 self.tool = if self.tool == Some(t) { None } else { Some(t) };

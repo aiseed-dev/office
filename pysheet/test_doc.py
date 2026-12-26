@@ -270,6 +270,11 @@ check(d.unsupported == [], f"読めなかった部品がある: {d.unsupported}"
 check(len(d) > 0, "実物の段落が読めない")
 check(len(d.paragraphs) == len(d), "paragraphs と len が食い違う")
 check(d[0].text != "", "1段落目が空")
+try:
+    d[9999]
+    check(False, "a paragraph that is not there")
+except IndexError as e:
+    check("段落はは" not in str(e) and ": 9999" in str(e), f"message: {e}")
 check(d[-1] is not None and d[-1].text == d.paragraphs[-1].text, "負の添字が効かない")
 check(d.text.count("\n") == len(d) - 1, "本文が段落の数だけ改行で繋がっていない")
 
