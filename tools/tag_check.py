@@ -30,6 +30,8 @@ YOMITE = [
     "sheet/src/xlsx/write.rs", "engine/src/doc.rs", "engine/src/layout.rs",
     "engine/src/theme.rs", "paper/src/lib.rs", "paper/src/grid.rs",
 ]
+# The parts of a reader that stand in a folder of its name
+YOMITE += sorted(str(p.relative_to(NE)) for y in YOMITE for p in (NE / y).with_suffix("").glob("*.rs"))
 
 # **わざと見ない札**と、その理由。ここに書いた物は数から外します。
 # 理由を書けない物は外しません — 黙って落とす所を作らないためです
