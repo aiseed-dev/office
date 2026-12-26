@@ -177,25 +177,25 @@ pub(super) struct Added {
 
 impl Added {
     pub fn objects(book: &Book, orig_sheet_rels: &[Option<String>], drawing_no: &[usize], carried: &mut [(String, Vec<u8>)]) -> Self {
-    // 連番は原本にある imageC の続きから(前の保存で足した分と衝突しない)
-    let mut media_n = 0usize;
-    for (name, _) in carried.iter() {
-        if let Some(rest) = name.strip_prefix("xl/media/imageC") {
-            if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
-                media_n = media_n.max(num);
-   }
-   }
-   }
-    // Charts: `xl/charts/chartC{n}.xml`, numbered after the ones an earlier save of this
-    // library left in the carried parts
-    let mut chart_n = 0usize;
-    for (name, _) in carried.iter() {
-        if let Some(rest) = name.strip_prefix("xl/charts/chartC") {
-            if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
-                chart_n = chart_n.max(num);
-   }
-   }
-   }
+        // 連番は原本にある imageC の続きから(前の保存で足した分と衝突しない)
+        let mut media_n = 0usize;
+        for (name, _) in carried.iter() {
+            if let Some(rest) = name.strip_prefix("xl/media/imageC") {
+                if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
+                    media_n = media_n.max(num);
+                }
+            }
+        }
+        // Charts: `xl/charts/chartC{n}.xml`, numbered after the ones an earlier save of this
+        // library left in the carried parts
+        let mut chart_n = 0usize;
+        for (name, _) in carried.iter() {
+            if let Some(rest) = name.strip_prefix("xl/charts/chartC") {
+                if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
+                    chart_n = chart_n.max(num);
+                }
+            }
+        }
         let mut a = Added { media: Vec::new(), parts: Vec::new(), media_n, chart_n };
         for (i, sh) in book.sheets.iter().enumerate() {
             if !has_own_objects(sh) {
