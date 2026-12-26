@@ -290,6 +290,8 @@ jobs:
         # HTML を1行に並べた表なので、ボタンの札が変わると押しても見つからない
         # 案内になる。日英で行数が違えば、片方だけ足した印
         run: python3 tools/manual_table_check.py
+      - name: The English and the Japanese manuals have the same headings, listings and tables
+        run: python3 tools/manual_pair_check.py
       - name: Windows に無い物を旗の外から呼んでいないか
         # **この機械では calc を Windows の的で組めない**(ring と stacker が
         # Windows の C の道具を要る)。だから手元で確かめる道が無く、

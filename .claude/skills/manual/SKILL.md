@@ -77,6 +77,7 @@ Excel のヘルプからは、使う人が知っている仕事の一覧とし�
 ```
 python3 tools/wording_list.py           # 言葉づかい(一覧。読んで決める)
 python3 tools/manual_internal_note_check.py   # 内輪の注記(見る対象に入っているかも確かめる)
+python3 tools/manual_pair_check.py     # 日本語版と英語版の見出し、例、表の数
 python3 tools/command_docs.py          # コマンドの手引きの枚数と状態
 python3 tools/api_coverage.py             # 対応表と実物のずれ
 python3 tools/sunset_check.py          # 廃止語

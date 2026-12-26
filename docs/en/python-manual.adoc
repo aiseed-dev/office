@@ -577,99 +577,6 @@ s.read_array("A1:E2")      # a mix: array of objects ([[1.5, 2, None, 0, '甲'],
 * Without numpy, numbers and logical values come back as a `memoryview` with the
   shape, and the rest as a list of lists.
 
-=== Filling a form book (a resume, say)
-
-A fixed form such as a resume is written as two books: the form, whose cells hold marks such as `{氏名}` where values go, and the data, with two-column (name, value) tables and tables with a header row. The aiai repository's `rirekisho` folder has an example, with two forms: the Ministry's (`履歴書-厚労省.form.adoc`) and the JIS layout (`履歴書-JIS.form.adoc`). The link:forms-manual.adoc[forms manual] has every mark and the data's shape.
-
-[source,python]
-----
-from officework import sheet
-
-form = sheet.Book.open("履歴書-厚労省.form.adoc")
-data = sheet.Book.open("履歴書.sheet.adoc")
-b = sheet.Book.fill(form, data)
-b.save("resume.pdf")        # .xlsx and .png work too
-----
-
-[cols="1,2"]
-|===
-|Mark |Value
-
-|`{氏名}` |the value on the 氏名 row of a (name, value) table
-|`{日付.年}` `{日付.月}` `{日付.日}` |year, month, day of a date written `2026-09-24`
-|`{日付.元号}` `{日付.和暦年}` |the Japanese era of a date and its year in it (令和, 8); an era's first year is 元
-|`{通勤時間.時間}` `{通勤時間.分}` |the hours and the minutes of a time written `1時間10分`
-|`{年齢}` |the age worked out from 生年月日 and 日付
-|`{学歴・職歴.3.内容}` |row 3 (counted after the header) of the table 学歴・職歴, column 内容
-|`{本人希望.2}` |line 2 of a value written on several lines
-|`{性別:男 ・ 女}` |a choice: the options are written as given, and the one the data names is circled
-|`{送達場所=住所}` |a box to tick: ■ when the data's 送達場所 is 住所, □ otherwise
-|===
-
-In a sheet form the row number is part of the mark (`{明細.1.品名}`, `{明細.2.品名}`), and rows beyond the form's go on to a 別紙 sheet; a mark such as `{明細.品名}` without a number is reported in `b.missing`. Only a document template (`render`) repeats a table row to follow the number of rows in the data.
-
-A cell may hold several marks; text around them stays. *A mark the data does not answer becomes empty*, so rows prepared beyond the data (the rest of the history, for one) stay blank. The other way round, rows of the data beyond the form's go on to a 別紙 sheet in the same columns, with the widths and formats of the form's cells; `b.bessi` names the tables carried. A document form (`doc.Doc.fill_form`) gets its 別紙 after a page break.
-
-A name the data does not hold at all is also filled with nothing, but `fill` warns about it and lists it in `b.missing`, so a slip such as 電話番号 written for 電話 is noticed. Rows past the end of a table and names given an empty value (`|性別 |`) are left blank without a word.
-
-=== Filling an Excel template in place
-
-A template made in Excel can be filled as it stands, with no marks: in the data's two-column table, name the cell with its address (`B5`, `履歴書!D9`) or with a name the template defines (Formulas > Name Manager). Marks such as `{氏名}` in the template's cells are filled as well.
-
-[source,python]
-----
-notes = sheet.Book.fill_template("履歴書.xlsx", data, "山田.xlsx")
-----
-
-Only the cells that change are written into the template's sheets; every other part of the file (formats, theme, shapes, document properties) is copied as it was. A text value goes into the cell as text and a number as a number, and the cell keeps its format. A shape named in Excel's name box after a data item (`写真`) takes the picture file the data gives, looked for in the data file's folder: inside the shape, keeping its proportions, centred, and the shape's own text gives way. PNG and JPEG pictures can be put in. `notes` lists what cannot be put in this way (rows that would need a 別紙, a picture of another kind, a file not found). Names the data lacks are warned about, as with `fill`.
-
-=== Placing a shape (a seal box, say)
-
-`add_shape(kind, at, width, height, ...)` of a worksheet places a shape. `kind` is `rect`, `roundRect`, `ellipse`, `line`, `diamond`, `rightArrow` or `path` (a shape of your own, drawn through `points`, which are (x, y) pairs from 0 to 1). `at` is the cell where the top left corner is fixed, `dx` and `dy` move it from there, and `width` and `height` are in pixels. `fill` and `line` are colours such as `"C00000"`, `line_w` is the width of the line, `text` is the text inside, `font_pt` its size, `align` its alignment (`left`, `center` or `right`), `inset` the space between the box and the text (pixels), and `name` the name of the shape. A shape named after a data item (`角印`, `写真`) takes the picture the data gives, as in the two sections above.
-
-[source,python]
-----
-b = sheet.Book()
-ws = b[0]
-ws.add_shape("rect", "E1", 80, 80, line="C00000", text="角印", name="角印")
-b.save("form.xlsx")
-----
-
-`ws.shapes` lists the shapes of the sheet, each with its `name`.
-
-=== Filling a Word template in place
-
-A template made in Word takes the same data. Where a value goes, write a mark such as `{氏名}` in the text, or insert a mail merge field (Mailings > Insert Merge Field) named after the data item.
-
-[source,python]
-----
-from officework import doc
-
-missing = doc.Doc.fill_template("letter.docx", data, "yamada.docx")
-----
-
-Only the text of the marks and of the mail merge fields changes, in the body, the headers and the footers; every other part of the file, and everything else in those parts, is copied as it was. A mark is found even when Word keeps parts of it in differently formatted runs, and the value takes the format of the place the mark starts. A mail merge field becomes its value as plain text, as in the document Word's mail merge makes. The marks are those of `fill_form`. A mark or field the data does not answer becomes empty; names the data lacks altogether are warned about and returned.
-
-A shape given a field name with the `field` item (`写真`) takes the picture file the data names under that name, looked for in the data file's folder.
-
-To show the form and edit it, take the draw list with `draw_list()`. Each page's `fields` gives each field's name, kind, rectangle (points from the page's top left) and value. Put an edit into the data with `data.set_field(name, value)` and fill again.
-
-=== Filling a document form (a notification, say)
-
-Word applications and notifications are filled with the same marks: the form is a document with marks where the values go, and the data is a table book (`name.sheet.adoc`).
-
-[source,python]
-----
-from officework import doc, sheet
-
-form = doc.Doc.open("送達場所等の届出.docx")
-data = sheet.Book.open("届出データ.sheet.adoc")
-d = doc.Doc.fill_form(form, data)
-d.save("notification.pdf")   # .docx works too
-----
-
-The marks are those of sheet forms (`{届出日.和暦年}`, `{送達場所=住所}`, `{性別:男・女}` and the rest), and a mark Word split across formatting runs is still read. For a blank of underlined spaces (氏名＿＿＿＿), type the mark at its head and keep the spaces (`{氏名}＿＿＿＿`): filling takes away as many spaces as the answer is wide, so the underline keeps its length. Unlike `render`, an unanswered mark becomes empty; a name the data lacks altogether is warned about and listed in `d.missing`. Chosen options are circled as on sheet forms, and `d.draw_list()` gives the draw list with each page's `fields` (name, kind, rectangle, value).
-
 == The `officework.doc` API
 
 Same wheel, same promise, for docx: the `doc` submodule. `Doc.open` keeps the original bytes and `save` writes back only what changed, so styles, headers, footers and shapes come through untouched — the thing `python-docx` cannot promise.
@@ -1180,6 +1087,15 @@ The names `ribbon`, `label`, `icon` and `tab` can also be written in Japanese (`
 === Take care — the file runs from top to bottom
 
 A `.py` that you put there *runs from top to bottom when it is loaded*.
+
+[source,python]
+----
+# this does nothing: main is never called
+def main():
+    for cell in xw.selection():
+        cell.value = "done"
+----
+
 Wrapping the body in a `def` means it is never called: pressing the button does nothing and only "executed" appears.
 Write the statements directly, as above.
 To group them, call the function yourself after defining it.
@@ -1256,18 +1172,130 @@ This is not `fill(name, value)`, which fills one named field.
 
 The sections "Filling a form book", "Filling an Excel template in place", "Filling a Word template in place" and "Filling a document form" above are the way for forms with fixed layouts such as a resume.
 
+=== Filling a form book (a resume, say)
+
+A fixed form such as a resume is written as two books: the form, whose cells hold marks such as `{氏名}` where values go, and the data, with two-column (name, value) tables and tables with a header row. The aiai repository's `rirekisho` folder has an example, with two forms: the Ministry's (`履歴書-厚労省.form.adoc`) and the JIS layout (`履歴書-JIS.form.adoc`). The link:forms-manual.adoc[forms manual] has every mark and the data's shape.
+
+[source,python]
+----
+from officework import sheet
+
+form = sheet.Book.open("履歴書-厚労省.form.adoc")
+data = sheet.Book.open("履歴書.sheet.adoc")
+b = sheet.Book.fill(form, data)
+b.save("resume.pdf")        # .xlsx and .png work too
+----
+
+[cols="1,2"]
+|===
+|Mark |Value
+
+|`{氏名}` |the value on the 氏名 row of a (name, value) table
+|`{日付.年}` `{日付.月}` `{日付.日}` |year, month, day of a date written `2026-09-24`
+|`{日付.元号}` `{日付.和暦年}` |the Japanese era of a date and its year in it (令和, 8); an era's first year is 元
+|`{通勤時間.時間}` `{通勤時間.分}` |the hours and the minutes of a time written `1時間10分`
+|`{年齢}` |the age worked out from 生年月日 and 日付
+|`{学歴・職歴.3.内容}` |row 3 (counted after the header) of the table 学歴・職歴, column 内容
+|`{本人希望.2}` |line 2 of a value written on several lines
+|`{性別:男 ・ 女}` |a choice: the options are written as given, and the one the data names is circled
+|`{送達場所=住所}` |a box to tick: ■ when the data's 送達場所 is 住所, □ otherwise
+|===
+
+In a sheet form the row number is part of the mark (`{明細.1.品名}`, `{明細.2.品名}`), and rows beyond the form's go on to a 別紙 sheet; a mark such as `{明細.品名}` without a number is reported in `b.missing`. Only a document template (`render`) repeats a table row to follow the number of rows in the data.
+
+A cell may hold several marks; text around them stays. *A mark the data does not answer becomes empty*, so rows prepared beyond the data (the rest of the history, for one) stay blank. The other way round, rows of the data beyond the form's go on to a 別紙 sheet in the same columns, with the widths and formats of the form's cells; `b.bessi` names the tables carried. A document form (`doc.Doc.fill_form`) gets its 別紙 after a page break.
+
+A name the data does not hold at all is also filled with nothing, but `fill` warns about it and lists it in `b.missing`, so a slip such as 電話番号 written for 電話 is noticed. Rows past the end of a table and names given an empty value (`|性別 |`) are left blank without a word.
+
+=== Filling an Excel template in place
+
+A template made in Excel can be filled as it stands, with no marks: in the data's two-column table, name the cell with its address (`B5`, `履歴書!D9`) or with a name the template defines (Formulas > Name Manager). Marks such as `{氏名}` in the template's cells are filled as well.
+
+[source,python]
+----
+notes = sheet.Book.fill_template("履歴書.xlsx", data, "山田.xlsx")
+----
+
+Only the cells that change are written into the template's sheets; every other part of the file (formats, theme, shapes, document properties) is copied as it was. A text value goes into the cell as text and a number as a number, and the cell keeps its format. A shape named in Excel's name box after a data item (`写真`) takes the picture file the data gives, looked for in the data file's folder: inside the shape, keeping its proportions, centred, and the shape's own text gives way. PNG and JPEG pictures can be put in. `notes` lists what cannot be put in this way (rows that would need a 別紙, a picture of another kind, a file not found). Names the data lacks are warned about, as with `fill`.
+
+=== Placing a shape (a seal box, say)
+
+`add_shape(kind, at, width, height, ...)` of a worksheet places a shape. `kind` is `rect`, `roundRect`, `ellipse`, `line`, `diamond`, `rightArrow` or `path` (a shape of your own, drawn through `points`, which are (x, y) pairs from 0 to 1). `at` is the cell where the top left corner is fixed, `dx` and `dy` move it from there, and `width` and `height` are in pixels. `fill` and `line` are colours such as `"C00000"`, `line_w` is the width of the line, `text` is the text inside, `font_pt` its size, `align` its alignment (`left`, `center` or `right`), `inset` the space between the box and the text (pixels), and `name` the name of the shape. A shape named after a data item (`角印`, `写真`) takes the picture the data gives, as in the two sections above.
+
+[source,python]
+----
+b = sheet.Book()
+ws = b[0]
+ws.add_shape("rect", "E1", 80, 80, line="C00000", text="角印", name="角印")
+b.save("form.xlsx")
+----
+
+`ws.shapes` lists the shapes of the sheet, each with its `name`.
+
+=== Filling a Word template in place
+
+A template made in Word takes the same data. Where a value goes, write a mark such as `{氏名}` in the text, or insert a mail merge field (Mailings > Insert Merge Field) named after the data item.
+
+[source,python]
+----
+from officework import doc
+
+missing = doc.Doc.fill_template("letter.docx", data, "yamada.docx")
+----
+
+Only the text of the marks and of the mail merge fields changes, in the body, the headers and the footers; every other part of the file, and everything else in those parts, is copied as it was. A mark is found even when Word keeps parts of it in differently formatted runs, and the value takes the format of the place the mark starts. A mail merge field becomes its value as plain text, as in the document Word's mail merge makes. The marks are those of `fill_form`. A mark or field the data does not answer becomes empty; names the data lacks altogether are warned about and returned.
+
+A shape given a field name with the `field` item (`写真`) takes the picture file the data names under that name, looked for in the data file's folder.
+
+To show the form and edit it, take the draw list with `draw_list()`. Each page's `fields` gives each field's name, kind, rectangle (points from the page's top left) and value. Put an edit into the data with `data.set_field(name, value)` and fill again.
+
+[source,python]
+----
+pages = sheet.Book.fill(form, data).draw_list()["pages"]
+for f in pages[0]["fields"]:
+    print(f["name"], f["kind"], f["rect"], f["value"])
+data.set_field("氏名", "Hanako Yamada")
+----
+
+=== Filling a document form (a notification, say)
+
+Word applications and notifications are filled with the same marks: the form is a document with marks where the values go, and the data is a table book (`name.sheet.adoc`).
+
+[source,python]
+----
+from officework import doc, sheet
+
+form = doc.Doc.open("送達場所等の届出.docx")
+data = sheet.Book.open("届出データ.sheet.adoc")
+d = doc.Doc.fill_form(form, data)
+d.save("notification.pdf")   # .docx works too
+----
+
+The marks are those of sheet forms (`{届出日.和暦年}`, `{送達場所=住所}`, `{性別:男・女}` and the rest), and a mark Word split across formatting runs is still read. For a blank of underlined spaces (氏名＿＿＿＿), type the mark at its head and keep the spaces (`{氏名}＿＿＿＿`): filling takes away as many spaces as the answer is wide, so the underline keeps its length. Unlike `render`, an unanswered mark becomes empty; a name the data lacks altogether is warned about and listed in `d.missing`. Chosen options are circled as on sheet forms, and `d.draw_list()` gives the draw list with each page's `fields` (name, kind, rectangle, value).
+
 === Fancier merging with jinja2
 
 `{名前}` and `{群.項目}` are not always enough: showing rows by a condition, adding thousands separators, or repeating inside a repeat.
 For these, *use jinja2 as it is*.
 jinja2 is not part of officework; install it into the package folder (see "Adding packages").
 Render the template text with jinja2 in your own program, write the result to an `.adoc` file, and open that file with officework.
+
+[source,python]
+----
+import jinja2
+
+template = open("invoice.adoc", encoding="utf-8").read()
+text = jinja2.Template(template).render(to="Sample Trading Co.", items=rows)
+open("invoice-sample.adoc", "w", encoding="utf-8").write(text)
+----
+
 From there it can be exported as docx, HTML or PDF.
 Loops, conditions and filters are written in jinja2's own syntax, so there is nothing new to learn.
 
 The screen's Merge data (CSV) handles `{名前}` templates only.
 A jinja2 template looks like plain text on the screen, and the program does the merging.
 For a docx template, `docxtpl` can be used as it is.
+
 == Searching the files of a folder (officework.search)
 
 `officework.search` is the search of the dialog "Search a folder" in aiseed office, for macros.
