@@ -7664,15 +7664,13 @@ fn floats_in_box(d: &typeset::Document, s: &typeset::Sheet, blocks: &[typeset::B
 
 /// The faces the text boxes of a file are laid out in, as (name, bold, italic)
 fn text_box_faces(d: &typeset::Document) -> Vec<(String, bool, bool)> {
-    let mut out: Vec<(String, bool, bool)> = Vec::new();
-    for blocks in d.text_boxes.values() {
-        for k in typeset::blocks_faces(d, blocks) {
-            if !out.contains(&k) {
-                out.push(k);
-            }
-        }
+    // The boxes are composed together: each little document copies the styles of the whole one,
+    // and a drawing of hundreds of boxes took 130 ms, three times for every key
+    let blocks: Vec<typeset::Block> = d.text_boxes.values().flat_map(|b| b.iter().cloned()).collect();
+    if blocks.is_empty() {
+        return Vec::new();
     }
-    out
+    typeset::blocks_faces(d, &blocks)
 }
 
 /// The blocks a text box of a file draws, when the document read them
