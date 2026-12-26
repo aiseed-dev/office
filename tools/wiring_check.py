@@ -103,7 +103,7 @@ def main() -> int:
 def bare_keys() -> int:
     """**鍵が画面に出ていないか**(2026-09-05。Fable の指摘)。
 
-    リボンの大ボタンの名札は `writer/src/view.rs` の表に直に書きます。
+    リボンの大ボタンの名札は `writer/src/rib.rs` の表に直に書きます。
     日本語の短い字を書く所ですが、**鍵を書いた物が混ざる**ことがあります
     (`("zoom100", Some("zoom_100"))`)。引けない鍵は `ui::tr` がそのまま
     返すので、**画面に `zoom_100` と出ます**。
@@ -114,7 +114,7 @@ def bare_keys() -> int:
     """
     import json
 
-    view = (ROOT / "writer/src/view.rs").read_text(encoding="utf-8")
+    rib = (ROOT / "writer/src/rib.rs").read_text(encoding="utf-8")
     # **見るのは生成された表**(`lang/src/i18n_ja.rs`)です。材料の
     # `ui/i18n/ja.json` にあっても、`keys.json` の `kind` が `ribbon` だと
     # 文言の表には入らず、`ui::tr` は鍵をそのまま返します — これが
@@ -123,7 +123,12 @@ def bare_keys() -> int:
     # (id, Some("札")) の形。札が ASCII の小文字と _ と - だけなら鍵の疑い
     pat = re.compile(r'\("([a-z0-9-]+)",\s*Some\("([a-z0-9_]+)"\)\)')
     bad = []
-    for cid, label in pat.findall(view):
+    found = pat.findall(rib)
+    if not found:
+        # The table has moved to another file: a check that reads nothing must not pass
+        print("::error::no caption written as a key was found in writer/src/rib.rs")
+        return 1
+    for cid, label in found:
         if f'("{label}",' not in table:
             bad.append((cid, label))
     for cid, label in bad:
