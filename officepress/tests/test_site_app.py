@@ -103,6 +103,36 @@ check([s for s, _i, _subs in app.MENU] == ["dashboard", "posts", "media", "pages
       "the order of the menu of WordPress")
 check(all("m_" + s in app.T and all(label in app.T for _k, label in subs) for s, _i, subs in app.MENU), "labels")
 check(app.menu_section("tags") == "posts" and app.menu_section("") == "", "menu_section")
+# the start of the app: `main` without a window
+import contextlib
+import io
+from officework import app as window
+said, ran, real = [], [], (window._exe, app.run_app, app.show_problem, app.start_folder)
+app.show_problem, app.start_folder = said.append, lambda: "/a site"
+window._exe, app.run_app = lambda: None, ran.append
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    check(app.main(["--help"]) == 0 and "usage: officepress app" in out.getvalue(), out.getvalue())
+check(app.main(["x"]) == 1 and not ran and said == [app.no_window()], "aiseed office is not installed")
+window._exe = lambda: "/usr/bin/aiseed-office"
+check(app.main(["x"]) == 0 and app.main([]) == 0 and ran == ["x", "/a site"], ran)
+
+
+def stops(code):
+    def run(_folder):
+        raise SystemExit(code)
+    return run
+
+
+app.run_app = stops("flet is missing")
+check(app.main(["x"]) == 1 and said[-1] == "flet is missing", said)
+app.run_app = stops(3)
+try:
+    app.main(["x"])
+    check(False, "another exit code goes on")
+except SystemExit as e:
+    check(e.code == 3, e.code)
+window._exe, app.run_app, app.show_problem, app.start_folder = real
+
 # 外観
 from officepress import _design, _menus
 rep = _design.DesignReport(missing=["デザイン/ページ.html"], unknown_marks=["デザイン/トップ.html: {x}"], broken_links=[["a.css", "b.png"]],

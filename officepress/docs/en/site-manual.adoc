@@ -222,7 +222,7 @@ In a file that is not Markdown (`.adoc`, `.html`), the title and the panel canno
 
 A post that is not a draft and has a date 60 seconds or more from now is scheduled. It is not published until its date. Dates are compared in the local time of the site (`時差` in `サイト.toml`).
 
-If you change the title, the date or the categories, the editor is read again after the save, so that it shows the file as it is now. You cannot undo the typing from before the save.
+If you change the title, the status, the date, the categories or the tags, the editor is read again after the save, so that it shows the file as it is now. You cannot undo the typing from before the save.
 
 === Pictures
 

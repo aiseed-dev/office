@@ -194,9 +194,12 @@ jobs:
         shell: bash
         env:
           PYTHONUTF8: "1"
+          # The test through a scratch sshd (127.0.0.1, no root) runs where the runner has one
+          OFFICEWORK_SSH_TEST: ${{ runner.os == 'Linux' && '1' || '' }}
         run: |
-          # Pillow makes large pictures smaller. It is optional, and a test covers it
-          pip install --quiet ./pysheet pillow
+          # Pillow makes large pictures smaller. It is optional, and a test covers it.
+          # flet is for the test of the screens
+          pip install --quiet ./pysheet pillow "flet>=1.0,<2"
           bash tools/ci-officepress.sh
 
   # アプリと、アプリについて書いた文書が食い違っていないか。

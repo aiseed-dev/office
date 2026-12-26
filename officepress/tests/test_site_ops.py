@@ -225,7 +225,8 @@ check(h[0]["message"] and {e["author"] for e in h} == {"山田 花子", "佐藤 
 check(all(e["files"] and e["date"] and e["commit"] for e in h), "each entry has files and a date")
 hf = site.history(pcA, rel)
 check(len(hf) >= 5 and all(rel in e["files"] for e in hf), "history of one file")
-check(site.history(pcA, "サイト.toml")[-1]["author"] == "山田 花子" or True, "settings file history runs")
+hs = site.history(pcA, "サイト.toml")
+check(hs and all("サイト.toml" in e["files"] for e in hs) and hs[-1]["author"] == "山田 花子", hs)
 check(len(site.history(pcA, limit=2)) == 2, "limit")
 
 # ---------------------------------------------------------------- 4. publish to a folder
@@ -440,8 +441,12 @@ before = read(key + ".pub")
 k2 = site.setup_key(key)
 check(not k2["created"] and k2["public_key"] == k["public_key"] and read(key + ".pub") == before, "key: run again")
 priv = open(key, "rb").read()
-check(k["public_key"].encode() not in priv or True, "")
+check(b"PRIVATE KEY" in priv and "PRIVATE KEY" not in before, "which file holds the private key")
 ins = site.admin_instructions(k["public_key"], "site@example.com:/srv/blog.git", "ja")
+# no line of the private key is in what the setup returns or in the text for the administrator
+secret = [x for x in priv.decode("ascii").splitlines() if x and not x.startswith("-----")]
+shown = json.dumps([k, k2], ensure_ascii=False) + ins + before
+check(len(secret) >= 3 and not [x for x in secret if x in shown], "the private key is shown")
 check(" ".join(k["public_key"].split()[:2]) in ins and "authorized_keys" in ins and "restrict,command=" in ins and "PasswordAuthentication no" in ins, ins)
 check("PasswordAuthentication no" in site.admin_instructions(k["public_key"], None, "en"), "en")
 check(site.parse_remote("site@host:/srv/blog.git").host == "host", "scp-like address")
