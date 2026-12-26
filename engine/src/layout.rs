@@ -5986,7 +5986,7 @@ fn odf_cell_edge(table: &Table, ri: usize, c: &Cellbox, below: bool) -> f32 {
 /// **The number of the `n`th (1 based) table inside the cells of table `outer`.** The tables of the
 /// body are numbered from 0 and those inside cells from `usize::MAX / 2`: 12 bits for each table
 /// they are in, so that no two of a document have one number
-pub(crate) fn nested_table_no(outer: usize, n: usize) -> usize {
+pub fn nested_table_no(outer: usize, n: usize) -> usize {
     const FIRST: usize = usize::MAX / 2;
     let up = if outer >= FIRST { outer - FIRST } else { outer + 1 };
     FIRST + (up.wrapping_mul(4096).wrapping_add(n) & FIRST)

@@ -17,6 +17,7 @@ pivot = { path = "../pivot", optional = true }
 book = { path = "../book" }
 lang = { path = "../lang" }
 paper = { path = "../paper", features = ["raster"] }
+ooxml = { path = "../ooxml" }
 # 設定の置き場は pyrun が正本(2026-08-16)。依存ゼロの std だけの機構
 pyrun = { path = "../pyrun" }
 typeset = { path = "../engine" }

@@ -1271,7 +1271,7 @@ For a docx template, `docxtpl` can be used as it is.
 == Searching the files of a folder (officework.search)
 
 `officework.search` is the search of the dialog "Search a folder" in aiseed office, for macros.
-It reads the text of docx, doc, odt, xlsx, xls and ods files as well as plain text files, and returns the files in the order the dialog lists them.
+It reads the text of docx, doc, odt, xlsx, xls and ods files as well as plain text files, also templates and files with macros, and returns the files in the order the dialog lists them.
 
 [source,python]
 ----
@@ -1394,7 +1394,8 @@ s["B1"].value                 # 10 — recalculated like any formula
   / `False`, `None` for an empty cell. A range is flattened into one argument per
   cell, left to right and top to bottom (`=連結(A2:A3, "!")` calls `連結("甲", "乙", "!")`).
 * The function returns one value: a number, text, a logical value, a date or
-  date-time, or `None` for an empty cell. A list does not spill here.
+  date-time, or `None` for an empty value, which the cell shows as 0. A list does not spill here:
+  the cell shows `#VALUE!`.
 * An exception shows in the cell as `#PY!` followed by the message
   (`#PY! ZeroDivisionError: division by zero`).
 * Do not read or write the workbook inside the function; it is being recalculated.

@@ -198,11 +198,35 @@ fn text_at(doc: &typeset::Document, at: &typeset::fill::DocAt) -> Option<paper::
             Some(paper::pdfw::TextAt::Body { para0, from: at.from, to: at.to })
         }
         Some((row, col, pi)) => {
-            let table = doc.blocks[..at.block].iter().filter(|b| matches!(b, Block::Table(_))).count();
+            let mut table = doc.blocks[..at.block].iter().filter(|b| matches!(b, Block::Table(_))).count();
             let Block::Table(t) = &doc.blocks[at.block] else { return None };
+            let mut t: &typeset::Table = t;
+            for &n in &at.inner {
+                let mut inside = t.rows.iter().flatten().flat_map(|c| &c.paragraphs).filter_map(|p| p.nested.as_deref());
+                t = inside.nth(n - 1)?;
+                table = typeset::nested_table_no(table, n);
+            }
             let cell = t.rows.get(row)?.get(col)?;
             let before: usize = cell.paragraphs[..pi].iter().map(|p| para_len(p) + 1).sum();
             Some(paper::pdfw::TextAt::Cell { table, row, col, from: before + at.from, to: before + at.to })
+        }
+    }
+}
+
+/// Fills the marks in the text boxes and shapes of the body (they are kept as the XML of the file)
+fn fill_text_boxes(f: &mut typeset::fill::FormFill, data: &book::Book) {
+    let answers = book::form::Data::new(data);
+    let mut asked: Vec<String> = Vec::new();
+    f.doc.rewrite_drawings(&mut |xml| {
+        if !xml.contains("txbxContent") {
+            return None;
+        }
+        let new = ooxml::patch::fill_part(xml, &answers, &mut asked);
+        (new != xml).then_some(new)
+    });
+    for name in book::form::missing_of(asked, data) {
+        if !f.missing.contains(&name) {
+            f.missing.push(name);
         }
     }
 }
@@ -212,6 +236,7 @@ fn text_at(doc: &typeset::Document, at: &typeset::fill::DocAt) -> Option<paper::
 /// to their page, placed where the layout set the chosen chars.
 pub fn fill_doc_form(form: &typeset::Document, data: &book::Book) -> Result<typeset::fill::FormFill, String> {
     let mut f = typeset::fill::fill_form(form, data);
+    fill_text_boxes(&mut f, data);
     if f.chosen.is_empty() {
         return Ok(f);
     }
@@ -300,7 +325,8 @@ pub fn doc(d: &typeset::Document) -> Result<Value, String> {
 /// empty answer, the char after it). `filled` is what [`fill_doc_form`]
 /// made from `form` and `data`.
 pub fn doc_form(form: &typeset::Document, data: &book::Book, filled: &typeset::Document) -> Result<Value, String> {
-    let f = typeset::fill::fill_form(form, data);
+    let mut f = typeset::fill::fill_form(form, data);
+    fill_text_boxes(&mut f, data);
     let answers = book::form::Data::new(data);
     // The data items, in the order the form first names them
     let mut items: Vec<(String, book::form::Kind, Vec<String>)> = Vec::new();

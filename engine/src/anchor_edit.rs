@@ -745,6 +745,24 @@ impl Document {
 }
 
 impl Document {
+    /// Rewrites the XML of the drawings of the body and of its tables (`f` gives `None` for a drawing
+    /// that stays as it is), and reads the text boxes again
+    pub fn rewrite_drawings(&mut self, f: &mut dyn FnMut(&str) -> Option<String>) {
+        each_para(&mut self.blocks, &mut |p| {
+            for at in 0..p.anchors.len() {
+                if let Some(new) = f(&p.anchors[at]) {
+                    p.replace_anchor(at, new);
+                }
+            }
+            for i in &mut p.images_new {
+                if let Some(new) = i.shape.as_deref().and_then(&mut *f) {
+                    i.shape = Some(new);
+                }
+            }
+        });
+        self.sync_text_boxes();
+    }
+
     /// Run `f` on the anchor of the `index`-th drawing
     fn with_anchor(&mut self, index: usize, f: impl FnOnce(&str) -> String) -> bool {
         let mut n = 0;

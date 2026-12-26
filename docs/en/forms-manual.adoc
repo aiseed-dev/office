@@ -123,7 +123,8 @@ Write dates as `2026-10-01`. Write a value on several lines with ` +` at the end
   Filling takes away as many spaces as the answer is wide — a full-width character counts 2, a half-width one 1 — going on through the following runs while they are underlined.
   If the spaces are not enough, the underline grows by the rest.
   In a run without an underline no spaces are taken (`{宛名}　様` keeps its space)
-* Marks are filled in paragraphs, table cells and text boxes. Headers and footers are not filled
+* Marks are filled in paragraphs, in table cells (also in a table inside a cell) and in text boxes. Headers and footers are not filled; `doc.Doc.fill_template` fills them.
+  In a text box the options of `{性別:男・女}` are written, but the chosen one gets no ellipse: use boxes to tick (`{性別=男}`) there
 
 == From Python
 

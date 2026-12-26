@@ -459,13 +459,11 @@ fn docx_pick(name: &str) -> Option<&'static dyn Rules> {
         return None;
     }
     let stem = &rest[..rest.len() - 4];
-    let numbered = |p: &str| stem.strip_prefix(p).is_some_and(|d| d.chars().all(|c| c.is_ascii_digit()));
     (stem == "document"
         || stem == "footnotes"
         || stem == "endnotes"
         || stem == "comments"
-        || numbered("header")
-        || numbered("footer"))
+        || crate::patch::is_header_or_footer(stem))
     .then_some(&DocxRules as &dyn Rules)
 }
 
@@ -494,14 +492,26 @@ pub fn patch_xlsx(bytes: &[u8], term: &str, repl: &str, case: bool) -> Result<Pa
     patch_zip(bytes, &xlsx_pick, term, repl, case)
 }
 
+enum Kind {
+    Word,
+    Excel,
+}
+
+/// A template and a file with macros hold their text in the same parts as a docx and an xlsx
+fn kind(path: &std::path::Path) -> Option<Kind> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "docx" | "docm" | "dotx" | "dotm" => Some(Kind::Word),
+        "xlsx" | "xlsm" | "xltx" | "xltm" => Some(Kind::Excel),
+        _ => None,
+    }
+}
+
 /// The text of a docx or an xlsx, as the replace sees it. `None` for other files, for a file
 /// with a password and for a file that cannot be read.
 pub fn text_of(path: &std::path::Path) -> Option<String> {
-    let e = path.extension()?.to_str()?.to_ascii_lowercase();
-    let pick: &dyn Fn(&str) -> Option<&'static dyn Rules> = match e.as_str() {
-        "docx" => &docx_pick,
-        "xlsx" => &xlsx_pick,
-        _ => return None,
+    let pick: &dyn Fn(&str) -> Option<&'static dyn Rules> = match kind(path)? {
+        Kind::Word => &docx_pick,
+        Kind::Excel => &xlsx_pick,
     };
     let bytes = std::fs::read(path).ok()?;
     if crate::crypt::is_encrypted(&bytes) {
@@ -512,15 +522,15 @@ pub fn text_of(path: &std::path::Path) -> Option<String> {
 
 /// Replaces in the file at `path` if it is a docx or an xlsx. `None` for other files.
 pub fn patch_file(path: &std::path::Path, term: &str, repl: &str, case: bool) -> Option<Result<Patched, Skip>> {
-    let e = path.extension()?.to_str()?.to_ascii_lowercase();
-    if e != "docx" && e != "xlsx" {
-        return None;
-    }
+    let kind = kind(path)?;
     let bytes = match std::fs::read(path) {
         Ok(b) => b,
         Err(_) => return Some(Err(Skip::Unreadable)),
     };
-    Some(if e == "docx" { patch_docx(&bytes, term, repl, case) } else { patch_xlsx(&bytes, term, repl, case) })
+    Some(match kind {
+        Kind::Word => patch_docx(&bytes, term, repl, case),
+        Kind::Excel => patch_xlsx(&bytes, term, repl, case),
+    })
 }
 
 #[cfg(test)]

@@ -5475,6 +5475,7 @@ dependencies = [
  "getrandom 0.3.4",
  "lang",
  "libc",
+ "ooxml",
  "paper",
  "pivot",
  "pyrun",

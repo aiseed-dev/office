@@ -8,7 +8,7 @@ It is in the File tab, and in the list at the left of the Home page, right below
 
 It searches for words in all the files in a folder, like a web search.
 
-Besides text files, it also searches the contents of docx, odt, xlsx and ods files (body text and cell text).
+Besides text files, it also searches the contents of docx, doc, odt, xlsx, xls and ods files (body text and cell text), and of templates (.dotx, .xltx, .ott, .ots) and files with macros (.docm, .xlsm).
 
 A large dialog opens over the window. It is laid out like a page of search results:
 

@@ -124,17 +124,16 @@ pub fn patch_ods(bytes: &[u8], term: &str, repl: &str, case: bool) -> Result<Pat
 pub fn text_of(path: &std::path::Path) -> Option<String> {
     let e = path.extension()?.to_str()?.to_ascii_lowercase();
     match e.as_str() {
-        "docx" | "xlsx" => ooxml::replace::text_of(path),
-        "odt" | "ods" => {
+        "odt" | "ott" | "ods" | "ots" => {
             let bytes = std::fs::read(path).ok()?;
             if is_encrypted(&bytes) {
                 return None;
             }
             let pick: &dyn Fn(&str) -> Option<&'static dyn Rules> =
-                if e == "odt" { &pick_text } else { &pick_sheet };
+                if e == "odt" || e == "ott" { &pick_text } else { &pick_sheet };
             ooxml::replace::text_zip(&bytes, pick)
         }
-        _ => None,
+        _ => ooxml::replace::text_of(path),
     }
 }
 
@@ -179,19 +178,18 @@ pub fn patch_file(
 ) -> Option<Result<Patched, Skip>> {
     let e = path.extension()?.to_str()?.to_ascii_lowercase();
     match e.as_str() {
-        "docx" | "xlsx" => ooxml::replace::patch_file(path, term, repl, case),
-        "odt" | "ods" => {
+        "odt" | "ott" | "ods" | "ots" => {
             let bytes = match std::fs::read(path) {
                 Ok(b) => b,
                 Err(_) => return Some(Err(Skip::Unreadable)),
             };
-            Some(if e == "odt" {
+            Some(if e == "odt" || e == "ott" {
                 patch_odt(&bytes, term, repl, case)
             } else {
                 patch_ods(&bytes, term, repl, case)
             })
         }
-        _ => None,
+        _ => ooxml::replace::patch_file(path, term, repl, case),
     }
 }
 
@@ -425,6 +423,26 @@ mod tests {
         assert_eq!(std::fs::read(d.join("broken.xlsx")).unwrap(), b"not a zip at all");
         let out = std::fs::read(d.join("open.docx")).unwrap();
         assert!(String::from_utf8_lossy(&ooxml::replace::text_of(&d.join("open.docx")).unwrap().into_bytes()).contains("bye"), "{}", out.len());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A template and a workbook with macros are changed too, and their other parts stay
+    #[test]
+    fn templates_and_files_with_macros_are_replaced() {
+        let d = dir("templates");
+        let word = br#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>hello</w:t></w:r></w:p></w:body></w:document>"#;
+        let docm = make_zip("x", &[("word/document.xml", word), ("word/vbaProject.bin", b"\xD0\xCF\x11\xE0")]);
+        for name in ["a.docm", "a.dotx"] {
+            std::fs::write(d.join(name), &docm).unwrap();
+        }
+        std::fs::write(d.join("a.ott"), odt()).unwrap();
+        std::fs::write(d.join("a.ots"), ods()).unwrap();
+        for name in ["a.docm", "a.dotx", "a.ott"] {
+            assert!(text_of(&d.join(name)).unwrap().contains("hello"), "{name}");
+            let done = patch_file(&d.join(name), "hello", "bye", true).unwrap().unwrap();
+            assert!(done.count > 0, "{name}");
+        }
+        assert!(patch_file(&d.join("a.ots"), "apple", "pear", true).unwrap().unwrap().count > 0);
         let _ = std::fs::remove_dir_all(&d);
     }
 

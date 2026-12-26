@@ -284,6 +284,9 @@ fn fill_table(t: &Table, d: &Data, rep: &mut Report) -> Table {
                         let mut c2 = c.clone();
                         for p in &mut c2.paragraphs {
                             fill_paragraph(p, &look, &mut rep.unknown);
+                            if let Some(n) = p.nested.as_deref_mut() {
+                                *n = fill_table(n, d, rep);
+                            }
                         }
                         c2
                     })
@@ -307,6 +310,9 @@ fn fill_table(t: &Table, d: &Data, rep: &mut Report) -> Table {
                         let mut c2 = c.clone();
                         for p in &mut c2.paragraphs {
                             fill_paragraph(p, &look, &mut rep.unknown);
+                            if let Some(n) = p.nested.as_deref_mut() {
+                                *n = fill_table(n, d, rep);
+                            }
                         }
                         c2
                     })
@@ -338,7 +344,7 @@ fn fields_as_marks(doc: &Document) -> std::borrow::Cow<'_, Document> {
     let has = |p: &Paragraph| p.runs.iter().any(|r| r.fmt.merge.is_some());
     let any = doc.blocks.iter().any(|b| match b {
         Block::Para(p) => has(p),
-        Block::Table(t) => t.rows.iter().flatten().any(|c| c.paragraphs.iter().any(has)),
+        Block::Table(t) => t.all_paragraphs().into_iter().any(has),
     });
     if !any {
         return std::borrow::Cow::Borrowed(doc);
@@ -347,13 +353,7 @@ fn fields_as_marks(doc: &Document) -> std::borrow::Cow<'_, Document> {
     for b in &mut out.blocks {
         match b {
             Block::Para(p) => runs(p),
-            Block::Table(t) => {
-                for c in t.rows.iter_mut().flatten() {
-                    for p in &mut c.paragraphs {
-                        runs(p);
-                    }
-                }
-            }
+            Block::Table(t) => t.for_each_paragraph_mut(&mut runs),
         }
     }
     std::borrow::Cow::Owned(out)
@@ -378,8 +378,11 @@ pub fn fill(doc: &Document, d: &Data) -> (Document, Report) {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocAt {
     pub block: usize,
-    /// (row, cell, paragraph) inside a table block
+    /// (row, cell, paragraph) inside a table block, or inside the table `inner` names
     pub cell: Option<(usize, usize, usize)>,
+    /// For a cell of a table inside a cell: which table of the outer one it is (from 1, in the
+    /// order of the cells), from the outside in. Empty for a cell of the table block itself
+    pub inner: Vec<usize>,
     pub from: usize,
     pub to: usize,
 }
@@ -487,10 +490,30 @@ fn take_spaces(runs: &mut [Run], ri: usize, at: usize, need: usize) {
 pub fn with_bessi(doc: &Document, data: &book::Book) -> (Document, Vec<book::form::Overflow>) {
     use crate::doc::{Align, Cellbox};
     let mut joined = doc.clone();
-    // Where each mark is: the table cell (block, row, col) if in one, and
-    // the paragraph holding it
-    let mut found: Vec<(String, Option<(usize, usize, usize)>, Paragraph)> = Vec::new();
-    for (bi, b) in joined.blocks.iter_mut().enumerate() {
+    // Each mark, the width of its table cell if it is in one, and the paragraph holding it
+    let mut found: Vec<(String, Option<f32>, Paragraph)> = Vec::new();
+    // The marks of a table and of the tables inside its cells, with the width of their columns
+    fn gather(t: &mut Table, found: &mut Vec<(String, Option<f32>, Paragraph)>) {
+        let col_mm = t.col_mm.clone();
+        for row in &mut t.rows {
+            let mut start = 0usize;
+            for c in row {
+                let span = c.span();
+                let w = (col_mm.len() >= start + span).then(|| col_mm[start..start + span].iter().sum());
+                start += span;
+                for p in &mut c.paragraphs {
+                    join_marks(&mut p.runs);
+                    for r in &p.runs {
+                        found.extend(book::form::marks(&r.text).into_iter().map(|m| (m, w, p.clone())));
+                    }
+                    if let Some(n) = p.nested.as_deref_mut() {
+                        gather(n, found);
+                    }
+                }
+            }
+        }
+    }
+    for b in joined.blocks.iter_mut() {
         match b {
             Block::Para(p) => {
                 join_marks(&mut p.runs);
@@ -498,18 +521,7 @@ pub fn with_bessi(doc: &Document, data: &book::Book) -> (Document, Vec<book::for
                     found.extend(book::form::marks(&r.text).into_iter().map(|m| (m, None, p.clone())));
                 }
             }
-            Block::Table(t) => {
-                for (ri, row) in t.rows.iter_mut().enumerate() {
-                    for (ci, c) in row.iter_mut().enumerate() {
-                        for p in &mut c.paragraphs {
-                            join_marks(&mut p.runs);
-                            for r in &p.runs {
-                                found.extend(book::form::marks(&r.text).into_iter().map(|m| (m, Some((bi, ri, ci)), p.clone())));
-                            }
-                        }
-                    }
-                }
-            }
+            Block::Table(t) => gather(t, &mut found),
         }
     }
     let over = book::form::overflow(found.iter().map(|(m, _, _)| m.as_str()), data);
@@ -543,17 +555,8 @@ pub fn with_bessi(doc: &Document, data: &book::Book) -> (Document, Vec<book::for
                     let p: Vec<&str> = m.split('.').collect();
                     p.len() == 3 && p[0] == o.table && p[2] == col
                 });
-                let Some((_, at, para)) = hit else { return (None, None) };
-                let w = at.and_then(|(bi, ri, ci)| match &doc.blocks[bi] {
-                    Block::Table(t) => {
-                        let row = t.rows.get(ri)?;
-                        let start: usize = row[..ci].iter().map(|c| c.span()).sum();
-                        let span = row.get(ci)?.span();
-                        (t.col_mm.len() >= start + span).then(|| t.col_mm[start..start + span].iter().sum())
-                    }
-                    _ => None,
-                });
-                (w, Some(para.clone()))
+                let Some((_, w, para)) = hit else { return (None, None) };
+                (*w, Some(para.clone()))
             })
             .collect();
         let mut t = Table::default();
@@ -580,6 +583,29 @@ pub fn with_bessi(doc: &Document, data: &book::Book) -> (Document, Vec<book::for
     (out, over)
 }
 
+/// Fills the paragraphs of a table and of the tables inside its cells (`inner` is where `t` is)
+fn fill_cells(
+    t: &mut Table,
+    block: usize,
+    inner: &mut Vec<usize>,
+    para: &mut dyn FnMut(&mut Paragraph, usize, Option<(usize, usize, usize)>, &[usize]),
+) {
+    let mut n = 0;
+    for (ri, row) in t.rows.iter_mut().enumerate() {
+        for (ci, c) in row.iter_mut().enumerate() {
+            for (pi, p) in c.paragraphs.iter_mut().enumerate() {
+                para(p, block, Some((ri, ci, pi)), inner);
+                if let Some(t) = p.nested.as_deref_mut() {
+                    n += 1;
+                    inner.push(n);
+                    fill_cells(t, block, inner, para);
+                    inner.pop();
+                }
+            }
+        }
+    }
+}
+
 /// **A document form filled from a data book**, with the marks of a sheet
 /// form ([`book::form`]): `{氏名}`, `{日付.和暦年}`, `{送達場所=住所}`,
 /// `{性別:男・女}` and the rest. Unlike [`fill`], an unanswered mark
@@ -594,7 +620,7 @@ pub fn fill_form(doc: &Document, data: &book::Book) -> FormFill {
     let mut names: Vec<String> = Vec::new();
     let mut marks: Vec<(String, DocAt)> = Vec::new();
     let mut chosen: Vec<DocAt> = Vec::new();
-    let mut para = |p: &mut Paragraph, block: usize, cell: Option<(usize, usize, usize)>| {
+    let mut para = |p: &mut Paragraph, block: usize, cell: Option<(usize, usize, usize)>, inner: &[usize]| {
         join_marks(&mut p.runs);
         // 1. Answer the marks, keeping where each answer went in its run
         let mut found_marks: Vec<(String, usize, usize, usize)> = Vec::new();
@@ -630,7 +656,7 @@ pub fn fill_form(doc: &Document, data: &book::Book) -> FormFill {
             .collect();
         let at = |ri: usize, a: usize, b: usize| {
             let t = &p.runs[ri].text;
-            DocAt { block, cell, from: starts[ri] + a - gone(t, a), to: starts[ri] + b - gone(t, b) }
+            DocAt { block, cell, inner: inner.to_vec(), from: starts[ri] + a - gone(t, a), to: starts[ri] + b - gone(t, b) }
         };
         marks.extend(found_marks.iter().map(|(m, ri, a, b)| (m.clone(), at(*ri, *a, *b))));
         chosen.extend(found_chosen.iter().map(|(ri, a, b)| at(*ri, *a, *b)));
@@ -642,16 +668,8 @@ pub fn fill_form(doc: &Document, data: &book::Book) -> FormFill {
     };
     for (bi, b) in out.blocks.iter_mut().enumerate() {
         match b {
-            Block::Para(p) => para(p, bi, None),
-            Block::Table(t) => {
-                for (ri, row) in t.rows.iter_mut().enumerate() {
-                    for (ci, c) in row.iter_mut().enumerate() {
-                        for (pi, p) in c.paragraphs.iter_mut().enumerate() {
-                            para(p, bi, Some((ri, ci, pi)));
-                        }
-                    }
-                }
-            }
+            Block::Para(p) => para(p, bi, None, &[]),
+            Block::Table(t) => fill_cells(t, bi, &mut Vec::new(), &mut para),
         }
     }
     // Text boxes carry their text as one string

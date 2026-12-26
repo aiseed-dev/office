@@ -524,6 +524,18 @@ fn choice_of(mark: &str) -> Option<(&str, Vec<&str>)> {
     (!opts.is_empty()).then_some((name.trim(), opts))
 }
 
+/// The data item whose picture a shape takes: its `field`, or its name when the data gives a
+/// picture file under that name (a template made in Excel has names only)
+fn picture_name(sp: &crate::SheetShape, data: &Data) -> Option<String> {
+    let named = || {
+        let name = sp.name.clone()?;
+        let file = data.pair(&name)?.trim().to_ascii_lowercase();
+        let (_, ext) = file.rsplit_once('.')?;
+        ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "svg", "emf", "wmf", "webp"].contains(&ext).then_some(name)
+    };
+    sp.field.clone().or_else(named)
+}
+
 /// [`fill_in`], also saying which options of the choice marks are chosen.
 pub fn fill_choices(
     form: &Book,
@@ -542,7 +554,7 @@ pub fn fill_choices(
         let mut images = Vec::new();
         for list in [&mut s.shapes, &mut s.shapes_new] {
             for sp in list.iter_mut() {
-                let Some(name) = sp.field.clone() else { continue };
+                let Some(name) = picture_name(sp, &data) else { continue };
                 let Some(file) = data.pair(&name).filter(|f| !f.trim().is_empty()) else { continue };
                 let path = match dir {
                     Some(d) => d.join(file.trim()),
@@ -855,8 +867,8 @@ pub fn groups(form: &Book, data_book: &Book) -> Vec<Group> {
     }
     for (si, s) in form.sheets.iter().enumerate() {
         for (k, sp) in s.shapes.iter().chain(s.shapes_new.iter()).enumerate() {
-            if let Some(name) = &sp.field {
-                out.push(Group { name: name.clone(), kind: Kind::Image, value: String::new(),
+            if let Some(name) = picture_name(sp, &data) {
+                out.push(Group { name, kind: Kind::Image, value: String::new(),
                                  cells: Vec::new(), shape: Some((si, k)), options: Vec::new() });
             }
         }

@@ -79,4 +79,34 @@ try:
 except NotADirectoryError:
     pass
 check(officework.search(d, "   ") == [], "empty query")
+
+# "a phrase", also after "-"; several patterns; what a result carries
+put("旅費.md", "交通費 の精算\n")
+put("旅費.txt", "精算 交通費\n")
+name = lambda q, **k: sorted(rel(x) for x in officework.search(d, q, **k))
+check(name("交通費 精算") == ["旅費.md", "旅費.txt"], "both words, in any order")
+check(name('"精算 交通費"') == ["旅費.txt"], "phrase")
+check(name('"精算 交通費"', fuzzy=False) == ["旅費.txt"], "phrase, exact")
+check(name('精算 -"精算 交通費"') == ["旅費.md"], "-phrase")
+check(name("精算", files="*.md; *.docx") == ["旅費.md"], "several patterns")
+one = officework.search(d, "精算", files="*.txt")[0]
+check(one.size == os.path.getsize(one.path) and abs(one.modified - os.path.getmtime(one.path)) < 1, "size, modified")
+
+# Every document the app opens is read, templates and workbooks with macros too; one that
+# cannot be read is counted
+wb = Workbook()
+wb.active["A1"] = "稟議"
+wb.save(os.path.join(d, "稟議.xlsx"))
+wb.save(os.path.join(d, "稟議.ods"))
+os.rename(os.path.join(d, "稟議.xlsx"), os.path.join(d, "稟議.xlsm"))
+doc = Document()
+doc.add_paragraph("稟議")
+doc.save(os.path.join(d, "稟議.odt"))
+doc.save(os.path.join(d, "稟議.dotx"))
+doc.save(os.path.join(d, "稟議.ott"))
+check(name("稟議") == ["稟議.dotx", "稟議.ods", "稟議.odt", "稟議.ott", "稟議.xlsm"], f"formats: {name('稟議')}")
+check(officework.search(d, "稟議").unread == 0, "all read")
+with open(os.path.join(d, "壊れた.docx"), "wb") as f:
+    f.write(b"PK")
+check(officework.search(d, "稟議").unread == 1, "a damaged document is counted")
 print("ok")

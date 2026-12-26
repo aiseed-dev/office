@@ -37,7 +37,7 @@ pub fn fill_template(template: &[u8], data: &book::Book) -> Result<(Vec<u8>, Vec
         .iter()
         .filter(|n| {
             *n == "word/document.xml"
-                || (n.starts_with("word/header") || n.starts_with("word/footer")) && n.ends_with(".xml")
+                || n.strip_prefix("word/").and_then(|n| n.strip_suffix(".xml")).is_some_and(is_header_or_footer)
         })
         .cloned()
         .collect();
@@ -76,9 +76,17 @@ pub fn fill_template(template: &[u8], data: &book::Book) -> Result<(Vec<u8>, Vec
     Ok((out.into_inner(), missing))
 }
 
+/// Whether a part of the `word` folder (its name without the folder and `.xml`) is a header or a
+/// footer. Word names them `header1`; this app names its own `johdr1` and `joftr1`
+pub(crate) fn is_header_or_footer(stem: &str) -> bool {
+    ["header", "footer", "johdr", "joftr"]
+        .iter()
+        .any(|p| stem.strip_prefix(p).is_some_and(|n| n.chars().all(|c| c.is_ascii_digit())))
+}
+
 /// One part (body, header or footer) with its fields and marks filled.
 /// The names asked for are added to `asked`.
-pub(crate) fn fill_part(xml: &str, answers: &Data, asked: &mut Vec<String>) -> String {
+pub fn fill_part(xml: &str, answers: &Data, asked: &mut Vec<String>) -> String {
     let xml = fill_simple_fields(xml, answers, asked);
     let xml = fill_complex_fields(&xml, answers, asked);
     fill_marks(&xml, answers, asked)
@@ -479,5 +487,13 @@ mod tests {
         }
         let (back, _) = crate::read(Cursor::new(&out)).unwrap();
         assert_eq!(back.body_text(), "氏名: 山田 花子\n電話: ");
+        // The header of a file this app wrote is filled, and the replace of a folder reads it
+        d.header.paragraphs[0].runs[0].text = "{氏名} 様".into();
+        let mut src = Cursor::new(Vec::new());
+        crate::write(&d, &mut src).unwrap();
+        let src = src.into_inner();
+        let (back, _) = crate::read(Cursor::new(&fill_template(&src, &data()).unwrap().0)).unwrap();
+        assert_eq!(back.header.paragraphs[0].runs.iter().map(|r| r.text.as_str()).collect::<String>(), "山田 花子 様");
+        assert_eq!(crate::replace::patch_docx(&src, "} 様", "} 殿", true).unwrap().count, 1);
     }
 }

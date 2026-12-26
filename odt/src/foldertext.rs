@@ -8,7 +8,11 @@ use std::path::Path;
 /// replace reads them, so that the search finds every file the replace changes.
 pub fn extract_doc(p: &Path) -> Option<String> {
     let e = p.extension().and_then(|x| x.to_str())?.to_ascii_lowercase();
-    if e != "docx" && e != "doc" {
+    if e == "ott" {
+        return Some(crate::read(std::io::Cursor::new(std::fs::read(p).ok()?)).ok()?.0.body_text());
+    }
+    // A template and a document with macros hold their text in the same way
+    if !matches!(e.as_str(), "docx" | "docm" | "dotx" | "dotm" | "doc") {
         return crate::replace::text_of(p);
     }
     let bytes = std::fs::read(p).ok()?;
@@ -28,9 +32,9 @@ pub fn extract_sheet(p: &Path) -> Option<String> {
     let f = std::fs::File::open(p).ok()?;
     let f = std::io::BufReader::new(f);
     let book = match e.as_str() {
-        "xlsx" => sheet::xlsx::read_damaged(f).ok()?.0,
+        "xlsx" | "xlsm" | "xltx" | "xltm" => sheet::xlsx::read_damaged(f).ok()?.0,
         "xls" => sheet::xls::read(f).ok()?.0,
-        "ods" => sheet::ods::read(f).ok()?.0,
+        "ods" | "ots" => sheet::ods::read(f).ok()?.0,
         _ => return crate::replace::text_of(p),
     };
     let mut out = String::new();
@@ -57,7 +61,7 @@ pub fn extract_sheet(p: &Path) -> Option<String> {
 pub fn extract_any(p: &Path) -> Option<String> {
     let e = p.extension().and_then(|x| x.to_str()).map(|x| x.to_ascii_lowercase());
     match e.as_deref() {
-        Some("xlsx" | "xls" | "ods") => extract_sheet(p),
+        Some("xlsx" | "xlsm" | "xltx" | "xltm" | "xls" | "ods" | "ots") => extract_sheet(p),
         _ => extract_doc(p),
     }
 }

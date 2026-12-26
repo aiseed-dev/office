@@ -161,6 +161,14 @@ pub(crate) fn plain_ext(p: &Path) -> bool {
         .is_some_and(|e| OK.iter().any(|k| e.eq_ignore_ascii_case(k)))
 }
 
+/// The documents and workbooks whose text the caller takes out
+fn document_ext(p: &Path) -> bool {
+    const OK: &[&str] = &[
+        "docx", "docm", "dotx", "dotm", "doc", "odt", "ott", "xlsx", "xlsm", "xltx", "xltm", "xls", "ods", "ots",
+    ];
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| OK.iter().any(|k| e.eq_ignore_ascii_case(k)))
+}
+
 /// 辿らないフォルダ(控えや版管理の中を探しても仕方がない)
 fn skip_dir(name: &str) -> bool {
     name.starts_with('.') || name == "node_modules" || name == "target"
@@ -258,7 +266,9 @@ pub fn walk(root: &Path, q: &Query) -> (Vec<FileHits>, Tally) {
         let body = match (q.extract)(&p) {
             Some(s) => Some(s),
             None if plain_ext(&p) => std::fs::read_to_string(&p).ok(),
-            None => continue, // 形式を知らない(画像・実行ファイル…)
+            // A document that cannot be read (damaged, with a password) is counted, not passed over
+            None if document_ext(&p) => None,
+            None => continue, // a picture, a program and so on
         };
         let Some(body) = body else {
             t.unread += 1;
@@ -475,6 +485,16 @@ mod tests {
         q.mode = Match::Exact;
         let (v, _) = walk(&d, &q);
         assert_eq!(v.len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_document_that_cannot_be_read_is_counted() {
+        let d = sample_dir("unread");
+        std::fs::write(d.join("locked.docx"), b"PK").unwrap();
+        std::fs::write(d.join("photo.png"), b"x").unwrap();
+        let (_, t) = walk(&d, &Query::plain("unstructured"));
+        assert_eq!(t.unread, 1);
         let _ = std::fs::remove_dir_all(&d);
     }
 
