@@ -1402,7 +1402,7 @@ mod preserve_tests {
         let doc = Document::plain("新規");
         let mut out = Vec::new();
         crate::write_with(&doc, None::<Cursor<Vec<u8>>>, Cursor::new(&mut out)).unwrap();
-        assert!(crate::read(Cursor::new(&out)).is_ok());
+        assert_eq!(crate::read(Cursor::new(&out)).unwrap().0.body_text(), "新規");
     }
 }
 

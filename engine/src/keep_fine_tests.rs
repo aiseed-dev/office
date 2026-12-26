@@ -235,9 +235,10 @@ fn an_edit_in_a_real_file_changes_only_the_edited_unit() {
     }
 }
 
-/// A check on any file: `KEEP_FINE_FILE=<path> cargo test -p typeset a_file_named -- --nocapture`
+/// A check on any file: `KEEP_FINE_FILE=<path> cargo test -p typeset a_file_named -- --ignored --nocapture`
 /// prints how many lines one typed character changes in each table and list (counts only)
 #[test]
+#[ignore = "a tool for a person: needs KEEP_FINE_FILE"]
 fn a_file_named_by_the_environment_changes_only_the_edited_unit() {
     let Ok(path) = std::env::var("KEEP_FINE_FILE") else { return };
     let text = std::fs::read_to_string(&path).unwrap();
@@ -356,9 +357,10 @@ pub(crate) fn probe_file(path: &str) -> Vec<(String, usize, usize, String)> {
     out
 }
 
-/// `KEEP_PROBE_FILES=a.adoc,b.md cargo test -p typeset the_probe -- --nocapture` lists, by kind,
+/// `KEEP_PROBE_FILES=a.adoc,b.md cargo test -p typeset the_probe -- --ignored --nocapture` lists, by kind,
 /// how many blocks change more than one line when one character is typed in them
 #[test]
+#[ignore = "a tool for a person: needs KEEP_PROBE_FILES"]
 fn the_probe_counts_the_lines_one_character_changes() {
     let Ok(files) = std::env::var("KEEP_PROBE_FILES") else { return };
     for path in files.split(',').filter(|f| !f.is_empty()) {

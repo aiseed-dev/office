@@ -4925,6 +4925,8 @@ mod one_value_and_array_tests {
             ("T1", "=FLOOR.MATH(-7.3,,1)&CEILING.MATH(7.3,,1)", "-78"),
             ("T1", "=WORKDAY.INTL(45000,1,\"3\")", "#VALUE!"),
             ("T1", "=CONVERT(1,\"K\",\"Rank\")&\"/\"&CONVERT(80,\"Reau\",\"C\")", "1.8/100"),
+            // The most frequent number; of several, the one that comes first
+            ("T1", "=MODE({5,4,4,3,5,3})&MODE.SNGL({3,4,4})", "54"),
             ("T1", "=COUNTIF(T2:T3,\">2\")", "0"),
             ("T1", "=DBCS(\"ab1\")", "ａｂ１"),
             ("T1", "=DOLLAR(1234.567,1)", "$1,234.6"),

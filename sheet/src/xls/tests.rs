@@ -264,6 +264,7 @@ fn encrypted_and_non_xls_files_are_refused() {
 /// Development helper: compares every pair of a folder (`XLS_COMPARE_DIR`, with
 /// `ref/NAME.xlsx` and `out/NAME.xls`), and prints the differences
 #[test]
+#[ignore = "a tool for a person: needs XLS_COMPARE_DIR"]
 fn compare_a_folder_when_asked() {
     let Ok(dir) = std::env::var("XLS_COMPARE_DIR") else { return };
     let dir = PathBuf::from(dir);
@@ -301,6 +302,7 @@ fn compare_a_folder_when_asked() {
 
 /// Development helper: prints the records of a file (`XLS_DUMP=path`)
 #[test]
+#[ignore = "a tool for a person: needs XLS_DUMP"]
 fn dump_records_when_asked() {
     let Ok(path) = std::env::var("XLS_DUMP") else { return };
     let bytes = std::fs::read(path).unwrap();
@@ -316,6 +318,7 @@ fn dump_records_when_asked() {
 /// Development helper: writes a workbook with many features as xlsx
 /// (`XLS_MAKE=folder`), to be converted by LibreOffice into a test input
 #[test]
+#[ignore = "a tool for a person: needs XLS_MAKE"]
 fn make_feature_workbook_when_asked() {
     use book::*;
     let Ok(dir) = std::env::var("XLS_MAKE") else { return };

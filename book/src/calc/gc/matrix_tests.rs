@@ -31,13 +31,6 @@ fn matrices() {
     assert_eq!(rows_of(&ev("MMULT", vec![av(a.clone()), av(b2)])), vec![vec![nv(19.0), nv(22.0)], vec![nv(43.0), nv(50.0)]]);
     is_err(ev("MMULT", vec![av(a.clone()), av(row(&[1.0, 2.0]))]), CellError::Value);
     is_err(ev("MMULT", vec![av(arr(vec![vec![tv("x")]])), av(row(&[1.0]))]), CellError::Value);
-    let _m3 = arr(vec![vec![nv(3.0), nv(6.0), nv(1.0)], vec![nv(1.0), nv(1.0), nv(0.0)], vec![nv(3.0), nv(10.0), nv(2.0)]]);
-    let _m4 = arr(vec![
-        vec![nv(1.0), nv(3.0), nv(8.0), nv(5.0)],
-        vec![nv(1.0), nv(3.0), nv(6.0), nv(1.0)],
-        vec![nv(1.0), nv(1.0), nv(1.0), nv(0.0)],
-        vec![nv(7.0), nv(3.0), nv(10.0), nv(2.0)],
-    ]);
     let inv = ev("MINVERSE", vec![av(arr(vec![vec![nv(4.0), nv(-1.0)], vec![nv(2.0), nv(0.0)]]))]);
     let r = rows_of(&inv);
     close(r[0][0].clone(), 0.0);
@@ -48,7 +41,6 @@ fn matrices() {
     assert_eq!(rows_of(&ev1("MUNIT", 2.0)), vec![vec![nv(1.0), nv(0.0)], vec![nv(0.0), nv(1.0)]]);
     is_err(ev1("MUNIT", 0.0), CellError::Value);
     is_err(ev1("MUNIT", 1e6), Num);
-    let _coeffs = row(&[1.0, -0.5, 1.0 / 24.0, -1.0 / 720.0]);
 }
 
 fn data() -> (Value, Value) {

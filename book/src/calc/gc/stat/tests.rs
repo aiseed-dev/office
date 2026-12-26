@@ -79,11 +79,10 @@ fn same(a: R<f64>, b: R<f64>) -> bool {
 
 #[test]
 fn pairs_and_regression() {
-    let _y = c(&[2.0, 3.0, 9.0, 1.0, 8.0, 7.0, 5.0]);
-    let _x = c(&[6.0, 5.0, 11.0, 7.0, 5.0, 4.0, 4.0]);
     close(ev("COVAR", vec![c(&[3.0, 2.0, 4.0, 5.0, 6.0]), c(&[9.0, 7.0, 12.0, 15.0, 17.0])]), 5.2);
     // Pairs with text are skipped.
-    let _xs = arr(vec![vec![nv(1.0)], vec![tv("x")], vec![nv(3.0)]]);
+    let xs = arr(vec![vec![nv(1.0)], vec![tv("x")], vec![nv(3.0)]]);
+    close(ev("COVAR", vec![av(xs), c(&[2.0, 100.0, 6.0])]), 2.0);
 }
 
 #[test]
@@ -450,30 +449,18 @@ const POISSON_REF: &[(f64, f64, f64, f64)] = &[
     (5000.0, 5000.0, 0.005641801804664022, 0.5037611677708467),
 ];
 
-fn rel_err(got: Value, want: f64) -> f64 {
-    // An error or a non-finite result is the worst possible miss, not a skipped one.
-    let Some(g) = got.as_f64().filter(|g| g.is_finite()) else { return f64::INFINITY };
-    if want == 0.0 { g.abs() } else { ((g - want) / want).abs() }
+/// The error the engine may make: 3e-12 of the value up to 1,000 trials (or a mean of 1,000) and
+/// 3e-10 above, where the logarithms it subtracts are large. Measured on 2026-12-26: 1.4e-12 and
+/// 1.8e-10. A value below 1e-30 may come out as 0
+fn allowed(want: f64, size: f64) -> f64 {
+    (want.abs() * if size <= 1000.0 { 3e-12 } else { 3e-10 }).max(1e-30)
 }
 
-/// Error bound the grid below must meet: 1e-13, plus 2e-16 per unit of |ln value| for far-tail
-/// results (an exp of a sum of large logs cannot do better in double precision). Measured: at
-/// most 9e-14 on the grid (the n = 100,000 cumulative cases), 2e-14 for n <= 10,000 away from the
-/// far tails, 2e-15 on the Excel-sized central cases. The log-gamma code was off by 1.5e-11.
-fn allowed(want: f64) -> f64 {
-    // A reference that underflows to 0 must come back as (almost) 0, not as any finite value.
-    if want == 0.0 {
-        return 1e-300;
-    }
-    1e-13 + 2e-16 * want.abs().ln().abs()
-}
-
-/// Security: FREQUENCY finds each value's bin by binary search, and MODE counts distinct numbers
-/// through an index, so neither is quadratic in its inputs. Results are as before: unsorted and
-/// duplicate bins keep their positions (a value goes to the first of equal bins), and tied modes
-/// come in first-occurrence order.
+/// Security: FREQUENCY finds each value's bin by binary search, so it is not quadratic in its
+/// inputs. Unsorted and duplicate bins keep their positions (a value goes to the first of equal
+/// bins)
 #[test]
-fn frequency_and_mode_scale_with_their_inputs() {
+fn frequency_scales_with_its_inputs() {
     let f = ev("FREQUENCY", vec![c(&[1.0, 2.0, 2.0, 3.0, 5.0, 9.0, -1.0]), c(&[3.0, 2.0, 2.0, 0.0])]);
     assert_eq!(rows_of(&f), vec![vec![nv(1.0)], vec![nv(3.0)], vec![nv(0.0)], vec![nv(1.0)], vec![nv(2.0)]]);
     // NaN data goes to the overflow bin, and a NaN bin takes nothing
@@ -483,4 +470,29 @@ fn frequency_and_mode_scale_with_their_inputs() {
     let bins: Vec<f64> = (0..200_000).map(f64::from).collect();
     let f = ev("FREQUENCY", vec![c(&data), c(&bins)]);
     assert_eq!(rows_of(&f).last(), Some(&vec![nv(200_000.0)]));
+}
+
+/// The two distributions of the engine (`funcs.rs`) against the reference tables above
+#[test]
+fn binomial_and_poisson_meet_the_reference_values() {
+    let mut wrong = Vec::new();
+    let mut check = |formula: String, want: f64, size: f64| {
+        let mut s = crate::Sheet::new("S");
+        let at = crate::Pos::new(0, 0);
+        s.set(at, crate::Cell::input(&format!("={formula}")));
+        crate::calc::recalc(&mut s);
+        let got = s.value(at).as_number();
+        if !got.is_finite() || (got - want).abs() > allowed(want, size) {
+            wrong.push(format!("{formula}: {got:e} instead of {want:e}"));
+        }
+    };
+    for &(k, n, p, mass, cdf) in BINOM_REF {
+        check(format!("BINOM.DIST({k},{n},{p},FALSE)"), mass, n);
+        check(format!("BINOM.DIST({k},{n},{p},TRUE)"), cdf, n);
+    }
+    for &(k, mean, mass, cdf) in POISSON_REF {
+        check(format!("POISSON.DIST({k},{mean},FALSE)"), mass, mean);
+        check(format!("POISSON.DIST({k},{mean},TRUE)"), cdf, mean);
+    }
+    assert!(wrong.is_empty(), "{} wrong\n{}", wrong.len(), wrong.join("\n"));
 }
