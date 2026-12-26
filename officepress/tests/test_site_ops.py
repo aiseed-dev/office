@@ -453,6 +453,17 @@ check(site.parse_remote("site@host:/srv/blog.git").host == "host", "scp-like add
 rr = site.parse_remote("ssh://site@host:2222/srv/blog.git")
 check((rr.host, rr.port, rr.path, rr.user) == ("host", 2222, "/srv/blog.git", "site"), rr)
 check(site.parse_remote("/srv/blog.git").host is None, "plain path")
+# a host or a user is never an option of ssh
+for bad in ("-oProxyCommand=x:/srv/blog.git", "-oX=y@host:/srv/blog.git", "ssh://-oX=y/srv/blog.git", "ssh://-l@host/srv/blog.git",
+            "site@ho st:/srv/blog.git", "site@host\x07:/srv/blog.git"):
+    for fn in (site.parse_remote, lambda b: site.setup_clone(b, os.path.join(root, "never"))):
+        try:
+            fn(bad)
+            check(False, f"{bad!r} was accepted")
+        except site.SiteError as e:
+            check("site@example.com:" in str(e), str(e))
+from officepress import _siteops  # noqa: E402
+check(_siteops._ssh_base(rr)[-4:] == ["-p", "2222", "--", "site@host"], _siteops._ssh_base(rr))
 # without a path: an Ed25519 key that is there is used, else a new P-384 key gets ssh's own name
 home_was = {n: os.environ.get(n) for n in ("HOME", "USERPROFILE")}
 try:

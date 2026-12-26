@@ -217,5 +217,33 @@ stage.close()
 check(names(src3) == before, "removing the temporary folder removed source files")
 shutil.rmtree(root3, ignore_errors=True)
 
+# a build writes and removes only in its own folder: no "..", no folder whose name starts the same,
+# nothing through a link
+root4 = os.path.realpath(tempfile.mkdtemp(prefix="ow-site-w-"))
+out4 = os.path.join(root4, "pub")
+for d in ("pub", "pub-backup"):
+    os.makedirs(os.path.join(root4, d))
+for p in ("pub-backup/a.html", "b.html", "pub/old.html"):
+    with open(os.path.join(root4, *p.split("/")), "w") as fh:
+        fh.write("keep")
+with open(os.path.join(out4, site.MANIFEST), "w", encoding="utf-8") as fh:
+    fh.write("../pub-backup/a.html\n../b.html\nlink/a.html\nold.html\n")
+try:
+    os.symlink(os.path.join(root4, "pub-backup"), os.path.join(out4, "link"))
+    linked = True
+except OSError:          # Windows without the right
+    linked = False
+rep4 = site.Report()
+files4 = {"../b.html": b"x", "/c.html": b"x", "d/../../e.html": b"x", "d/f.html": b"x"}
+if linked:
+    files4["link/new.html"] = b"x"
+site._write(out4, files4, rep4)
+with open(os.path.join(root4, "b.html")) as fh:
+    check(fh.read() == "keep", "a file outside was written")
+check(os.path.isfile(os.path.join(root4, "pub-backup", "a.html")), "a file outside was removed")
+check(sorted(os.listdir(os.path.join(root4, "pub-backup"))) == ["a.html"] and not os.path.exists(os.path.join(root4, "e.html")), "outside")
+check(list(files4) == ["d/f.html"] and len(rep4.warnings) == (4 if linked else 3) and rep4.removed == ["old.html"], (files4, rep4))
+shutil.rmtree(root4, ignore_errors=True)
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

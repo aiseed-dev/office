@@ -1713,6 +1713,15 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     return r
 
 
+def _inside(folder: str, rel: str) -> str | None:
+    """The path of `rel` (with "/") under the folder, or None if it is not in it, also through a link."""
+    parts = rel.split("/")
+    if any(p in ("", ".", "..") or "\x00" in p or (os.name == "nt" and re.search(r"[\\:]", p)) for p in parts):
+        return None
+    path, top = os.path.join(folder, *parts), os.path.realpath(folder)
+    return path if os.path.realpath(path).startswith(top.rstrip(os.sep) + os.sep) else None
+
+
 def _write(out_dir: str, files: dict, report: Report):
     """Writes the files; removes the files of the earlier build that this one did not
     write. Files that the build never wrote are left alone."""
@@ -1723,7 +1732,11 @@ def _write(out_dir: str, files: dict, report: Report):
         with open(manifest, "r", encoding="utf-8") as f:
             old = [l for l in f.read().split("\n") if l]
     for rel in sorted(files):
-        path = os.path.join(out_dir, *rel.split("/"))
+        path = _inside(out_dir, rel)
+        if path is None:
+            report.warnings.append(f"{rel}: 出力のフォルダーの外になるので、書きませんでした")
+            del files[rel]          # not a file of the site: not in the list of it either
+            continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.isfile(path):
             with open(path, "rb") as f:
@@ -1733,11 +1746,11 @@ def _write(out_dir: str, files: dict, report: Report):
             f.write(files[rel])
     for rel in old:
         if rel not in files:
-            path = os.path.join(out_dir, *rel.split("/"))
-            if os.path.isfile(path) and os.path.abspath(path).startswith(os.path.abspath(out_dir)):
+            path = _inside(out_dir, rel)
+            if path and os.path.isfile(path):
                 os.remove(path)
                 report.removed.append(rel)
-                d = os.path.dirname(path)
+                d = os.path.abspath(os.path.dirname(path))
                 while d != os.path.abspath(out_dir) and os.path.isdir(d) and not os.listdir(d):
                     os.rmdir(d)
                     d = os.path.dirname(d)

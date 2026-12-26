@@ -135,6 +135,14 @@ check("wxr_version" in refused("missing-version-tag.xml", "r3"), "a file without
 check("'abc'" in refused("invalid-version-tag.xml", "r4"), "an unknown version is refused")
 write(os.path.join(root, "x.xml"), '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY a "b">]><rss><channel/></rss>')
 check("DOCTYPE" in refused(os.path.join(root, "x.xml"), "r5"), "an entity declaration is refused")
+with open(os.path.join(root, "x.xml"), "wb") as fh:         # after a long comment
+    fh.write(b'<?xml version="1.0"?><!--' + b"x" * 300000 + b'--><!DOCTYPE rss [<!ENTITY a "b">]><rss><channel/></rss>')
+check("DOCTYPE" in refused(os.path.join(root, "x.xml"), "r5"), "an entity declaration after a long comment is refused")
+with open(os.path.join(root, "x.xml"), "wb") as fh:         # in another encoding
+    fh.write('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE rss [<!ENTITY a "b">]><rss><channel/></rss>'.encode("utf-16"))
+check("DOCTYPE" in refused(os.path.join(root, "x.xml"), "r5"), "an entity declaration in UTF-16 is refused")
+write(os.path.join(root, "x.xml"), '<?xml version="1.0"?><rss><channel><title><![CDATA[<!DOCTYPE html>]]></title></channel></rss>')
+check("wxr_version" in refused(os.path.join(root, "x.xml"), "r5"), "the words in the text of a post are not a DOCTYPE")
 write(os.path.join(root, "y.xml"), "<html/>")
 check("rss" in refused(os.path.join(root, "y.xml"), "r6"), "a file that is not an export is refused")
 check(refused(os.path.join(root, "nothere.xml"), "r7"), "a missing file is refused")

@@ -217,16 +217,23 @@ class Remote:
 
 
 def parse_remote(url: str) -> Remote:
-    """`ssh://user@host:port/path`, `user@host:path` or a plain path (a repository on this PC)."""
+    """`ssh://user@host:port/path`, `user@host:path` or a plain path (a repository on this PC).
+    A host or user that ssh would read as an option is refused."""
     u = url.strip()
+
+    def named(r: Remote) -> Remote:
+        for name in (r.host, r.user):
+            if name.startswith("-") or re.search(r"[\s\x00-\x1f\x7f]", name):
+                raise SiteError(f"サーバーのアドレスが正しくありません: {u[:80]!r}(site@example.com:/srv/blog.git の形で書きます)")
+        return r
     m = re.match(r"^ssh://(?:([^@/]+)@)?([^:/]+)(?::(\d+))?(/.*)$", u)
     if m:
-        return Remote(u, m.group(2), m.group(1) or "", int(m.group(3)) if m.group(3) else None, m.group(4))
+        return named(Remote(u, m.group(2), m.group(1) or "", int(m.group(3)) if m.group(3) else None, m.group(4)))
     if u.startswith("file://"):
         return Remote(u, None, path=u[7:])
     m = re.match(r"^(?:([^@/:]+)@)?([^/:@]+):(.+)$", u)
     if m and not re.match(r"^[A-Za-z]:[\\/]", u):
-        return Remote(u, m.group(2), m.group(1) or "", None, m.group(3))
+        return named(Remote(u, m.group(2), m.group(1) or "", None, m.group(3)))
     return Remote(u, None, path=os.path.expanduser(u))
 
 
@@ -257,7 +264,7 @@ def _ssh_base(remote: Remote, accept_new_host_key: bool = False) -> list:
         cmd += ["-o", "StrictHostKeyChecking=accept-new"]
     if remote.port:
         cmd += ["-p", str(remote.port)]
-    return cmd + [remote.target]
+    return cmd + ["--", remote.target]       # what follows is the command: ssh reads no more options
 
 
 def _on_server(remote: Remote, argv: list, *, input: bytes | None = None, timeout: float = 600,
@@ -268,7 +275,7 @@ def _on_server(remote: Remote, argv: list, *, input: bytes | None = None, timeou
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         return _run(argv, input=input, env=env, timeout=timeout)
-    cmd = _ssh_base(remote, accept_new_host_key) + ["--", " ".join(shlex.quote(a) for a in argv)]
+    cmd = _ssh_base(remote, accept_new_host_key) + [" ".join(shlex.quote(a) for a in argv)]
     return _run(cmd, input=input, timeout=timeout)
 
 
@@ -1312,6 +1319,13 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
         ref = f"refs/remotes/origin/{branch}"
         if not _git(w, "rev-parse", "--verify", "-q", ref, check=False).ok:
             raise SiteError("nothing has been saved to the server yet")
+        if _git(w, "config", "core.symlinks", check=False).out.strip() != "false":
+            # a copy made before server_init set this: the links in it become files with the reset below
+            _git(w, "config", "core.symlinks", "false")
+            for line in _git(w, "ls-files", "-s", "-z").out.split("\0"):
+                p = os.path.join(w, line.partition("\t")[2])
+                if line.startswith("120000 ") and os.path.islink(p):
+                    os.remove(p)
         _git(w, "reset", "-q", "--hard", ref)
         _git(w, "clean", "-q", "-fd")
     out["commit"] = _git(w, "rev-parse", "HEAD", check=False).out.strip()
@@ -1368,7 +1382,9 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
             if os.path.isfile(p):
                 with open(p, "rb") as fh:
                     files[rel] = fh.read()
-        _site._write(dest, files, _site.Report())
+        written = _site.Report()
+        _site._write(dest, files, written)
+        out["warnings"] += written.warnings
         out["url"] = ""
     else:
         r = cf_publish.deploy(out_dir, s.cloudflare_project.strip(), branch="main", create=True,
@@ -1462,6 +1478,8 @@ def _keygen(args: list, passphrase: str | None = None) -> _R:
         return _run(["ssh-keygen", *args])
     if os.name == "nt":
         raise SiteError("a passphrase is not supported on Windows yet: make the key without one")
+    if re.search(r"[\r\n\x00]", passphrase):
+        raise SiteError("パスフレーズに改行は使えません")
     r_fd, w_fd = os.pipe()
     askpass = None
     try:
@@ -1470,11 +1488,13 @@ def _keygen(args: list, passphrase: str | None = None) -> _R:
         w_fd = -1
         d = tempfile.mkdtemp(prefix="ow-askpass-")
         askpass = os.path.join(d, "askpass")
-        with open(askpass, "w", encoding="utf-8") as fh:
-            fh.write(f"#!{sys.executable}\nimport os, sys\nb = b''\n"
+        with open(askpass + ".py", "w", encoding="utf-8") as fh:
+            fh.write("import os, sys\nb = b''\n"
                      f"while True:\n    c = os.read({r_fd}, 1)\n"
                      "    if not c or c == b'\\n':\n        break\n    b += c\n"
                      "sys.stdout.buffer.write(b + b'\\n')\n")
+        with open(askpass, "w", encoding="utf-8") as fh:       # a `#!` line cannot name a path with a blank
+            fh.write(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -I {shlex.quote(askpass + '.py')}\n")
         os.chmod(askpass, 0o700)
         env = _env({"SSH_ASKPASS": askpass, "SSH_ASKPASS_REQUIRE": "force"})
         env.setdefault("DISPLAY", "none:0")          # older ssh-keygen wants a DISPLAY
@@ -1517,6 +1537,12 @@ def setup_key(key_path: str | None = None, passphrase: str | None = None,
                     passphrase)
         if not r.ok:
             raise SiteError("ssh-keygen: " + (r.err or r.out).strip())
+        # ssh-keygen makes a key without a passphrase, and says nothing, when it could not read one
+        if passphrase and _run(["ssh-keygen", "-y", "-P", "", "-f", key]).ok:
+            for p in (key, pub):
+                if os.path.exists(p):
+                    os.remove(p)
+            raise SiteError("パスフレーズを付けて鍵を作れませんでした。鍵は残していません")
         created = True
     if not os.path.exists(pub):
         r = _keygen(["-y", "-f", key], passphrase)
@@ -1699,10 +1725,11 @@ def setup_clone(server: str, folder: str, title: str | None = None, branch: str 
         return {"folder": f, "status": "exists", "empty": not _born(f)}
     if os.path.exists(f) and os.listdir(f):
         raise SiteError(f"{f} is not empty")
+    parse_remote(server)
     os.makedirs(os.path.dirname(f), exist_ok=True)
     # Git for Windows changes the line ends of a checkout by default. The files would then be
     # saved with every line changed, and clash with the other writers' changes
-    r = _run(["git", "clone", "-q", "-c", "core.autocrlf=false", server, f])
+    r = _run(["git", "clone", "-q", "-c", "core.autocrlf=false", "--", server, f])
     if not r.ok:
         raise SiteError("git clone: " + r.err.strip())
     empty = not _born(f)

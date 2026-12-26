@@ -99,6 +99,20 @@ c = site.add_writer(keygen("kh"), "jiro", "/srv/my blog.git", "次郎", "jiro@ex
 check(not c["recorded"] and "'/srv/my blog.git'" in c["line"] and "--work /srv/w" in c["line"]
       and "env A=1 /opt/py -m officepress shell jiro" in c["line"], c)
 check(len(srv.load_writers(repo)) == 2, "no record")
+# one line is one key: a line break in a path is refused, and nothing is written
+before = (open(authkeys).read(), open(srv.writers_path(repo), encoding="utf-8").read())
+for bad in (dict(repo=repo + "\nssh-ed25519 AAAA x"), dict(work="/srv/w\r\nx"), dict(python="py\n#"), dict(name="次\x1b郎")):
+    kw = dict(public_key=keygen("kj" + str(len(str(bad)))), writer_id="jiro", repo=repo, name="次郎", email="jiro@example.com", record=True, append_to=authkeys)
+    kw.update(bad)
+    try:
+        site.add_writer(**kw)
+        check(False, f"{bad} was accepted")
+    except site.SiteError:
+        pass
+check(before == (open(authkeys).read(), open(srv.writers_path(repo), encoding="utf-8").read()), "a refused writer is written")
+fresh = os.path.join(root, "new", "authorized_keys")
+site.add_writer(keygen("kk"), "jiro", repo, "次郎", "jiro@example.com", append_to=fresh)
+check(os.name == "nt" or os.stat(fresh).st_mode & 0o777 == 0o600, "only the account reads authorized_keys")
 j = json.loads(run([sys.executable, "-m", "officepress", "add-writer", "jiro", "--repo", repo, "--name", "次郎",
                     "--email", "jiro@example.com", "--key", keygen("ki"), "--json"]).stdout)
 check(j["line"].startswith("restrict,command=") and not j["recorded"], j)
@@ -231,6 +245,31 @@ r = shell("taro", repo, "officepress-whoami")
 check(json.loads(r.stdout)["role"] == "投稿者", r)
 r = shell("hanako", repo, "officepress-setup-server main", work)
 check(r.returncode == 0 and "bare: exists" in r.stdout and "hook: " in r.stdout, r)
+
+# a link that was pushed does not put a file of the server on a page, also in a copy made before
+secret = os.path.join(root, "secret.md")
+with open(secret, "w") as f:
+    f.write("# SECRET-DATA\n")
+run(["git", "-C", d, "config", "user.name", "山田 花子"])
+run(["git", "-C", d, "reset", "-q", "--hard", "origin/main"])
+os.symlink(secret, os.path.join(d, "link.md"))
+with open(os.path.join(d, "サイト.toml"), "w", encoding="utf-8") as f:
+    f.write(f"タイトル = \"x\"\n公開先 = \"folder\"\n公開フォルダー = '{root}/www'\n")
+run(["git", "-C", d, "add", "-A"])
+run(["git", "-C", d, "commit", "-q", "-m", "link"])
+r = run(["git", "-C", d, "push", "-q", "origin", "HEAD:refs/heads/main"], env=e)
+check(r.returncode == 0, r.stderr)
+for old in (False, True):
+    if old:
+        run(["git", "-C", work, "config", "--unset-all", "core.symlinks"])
+        os.remove(os.path.join(work, "link.md"))
+        run(["git", "-C", work, "checkout", "-q", "--", "link.md"])
+        check(os.path.islink(os.path.join(work, "link.md")), "the old state")
+    r = shell("hanako", repo, "officepress-publish", work)
+    check(json.loads(r.stdout)["status"] == "published", r)
+    check(not os.path.islink(os.path.join(work, "link.md")), "a link in the working copy")
+    with open(os.path.join(root, "www", "link.html"), encoding="utf-8") as f:
+        check("SECRET-DATA" not in f.read(), "a file of the server is on a page")
 
 shutil.rmtree(root, ignore_errors=True)
 print("site server: ok")

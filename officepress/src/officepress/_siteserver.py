@@ -122,6 +122,8 @@ def authorized_line(public_key: str, writer_id: str, repo: str, python: str | No
     """The `authorized_keys` line of a writer. `python` is the server's Python (it may be
     `env NAME=value /path/python`); it is written as it is. The default is `default_python()`."""
     python = python or default_python()
+    if any(re.search(r"[\x00-\x1f\x7f]", x) for x in (python, writer_id, repo, work or "")):
+        raise ServerError("パスに、改行などの制御文字は使えません")       # one line is one key
     parts = public_key.strip().split()
     key = " ".join(parts[:2])
     cmd = f"{python} -m officepress shell {writer_id} --repo {shlex.quote(repo)}"
@@ -140,7 +142,7 @@ def add_writer(public_key: str, writer_id: str, repo: str, name: str, email: str
     if not _ID.match(writer_id or ""):
         raise ServerError("書く人の ID は、英小文字・数字・- と _ だけで、32 字までにしてください")
     name = " ".join((name or "").split())
-    if not name or '"' in name:
+    if not name or re.search(r'["\x00-\x1f\x7f]', name):
         raise ServerError("書く人の名前を書いてください(\" は使えません)")
     email = (email or "").strip()
     if not re.match(r"^[^\s@\"]+@[^\s@\"]+$", email):
@@ -150,6 +152,7 @@ def add_writer(public_key: str, writer_id: str, repo: str, name: str, email: str
     if not os.path.isabs(repo):
         raise ServerError("リポジトリーは絶対パスで書いてください")
     fp = fingerprint(public_key)
+    line = authorized_line(public_key, writer_id, repo, python, work)      # refuses before anything is written
     writers = load_writers(repo)
     if record:
         if writer_id in writers:
@@ -162,13 +165,12 @@ def add_writer(public_key: str, writer_id: str, repo: str, name: str, email: str
         writers[writer_id] = {"名前": name, "メール": email, "役割": role, "鍵": fp}
         _save_writers(repo, writers)
     role = role or ("投稿者" if writers else "管理者")
-    line = authorized_line(public_key, writer_id, repo, python, work)
     if append_to:
         path = os.path.expanduser(append_to)
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        with open(path, "a", encoding="utf-8", newline="\n") as f:
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8", newline="\n") as f:
             f.write(line + "\n")
-        os.chmod(path, 0o600)
+        os.chmod(path, 0o600)        # a file that was there
     return {"id": writer_id, "fingerprint": fp, "role": role, "line": line, "recorded": record,
             "writers_file": writers_path(repo) if record else ""}
 
@@ -305,7 +307,9 @@ def server_init(repo: str, work: str, branch: str = "main", python: str | None =
     if os.path.isdir(os.path.join(work, ".git")):
         out["work"] = "exists"
     else:
-        r = _git("clone", "-q", repo, work, check=False)
+        # A link that was pushed must not put a file of the server on a page: git writes the text of a
+        # link instead of making it
+        r = _git("clone", "-q", "-c", "core.symlinks=false", "--", repo, work, check=False)
         if r.returncode != 0:
             raise ServerError("git clone: " + (r.stderr or r.stdout).strip())
         out["work"] = "created"

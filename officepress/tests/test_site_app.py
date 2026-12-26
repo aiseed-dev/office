@@ -404,7 +404,7 @@ elif shutil.which("ssh-keygen"):
         check(not any(secret in a for a in argv), f"the passphrase is in an argument: {argv}")
         check(not any(secret in v for v in env.values()), "the passphrase is in the environment")
         check("-N" not in argv or argv[argv.index("-N") + 1] == "", f"-N carries a passphrase: {argv}")
-        check("-P" not in argv, f"-P carries a passphrase: {argv}")
+        check("-P" not in argv or argv[argv.index("-P") + 1] == "", f"-P carries a passphrase: {argv}")
     check(any(e.get("SSH_ASKPASS_REQUIRE") == "force" for _a, e in calls), "askpass was used")
     # the key is really protected by it
     bad = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", key], capture_output=True)
@@ -412,6 +412,32 @@ elif shutil.which("ssh-keygen"):
     good = subprocess.run(["ssh-keygen", "-y", "-P", secret, "-f", key], capture_output=True, text=True)
     check(good.returncode == 0 and good.stdout.strip() == k["public_key"], "the passphrase opens the key")
     check(not os.listdir(os.path.dirname(key)) == [], "key files exist")
+    # a passphrase that ssh-keygen could not read never leaves a key without one
+    python = sys.executable
+    for n, (no, program) in enumerate((("first line\nsecond line", python), (secret, os.path.join(root, "nowhere")))):
+        where = os.path.join(root, "k4", f"id_{n}")
+        try:
+            sys.executable = program
+            ops.setup_key(where, no)
+            check(False, f"{n} was accepted")
+        except ops.SiteError as e:
+            check("パスフレーズ" in str(e), str(e))
+        finally:
+            sys.executable = python
+        check(not os.path.exists(where) and not os.path.exists(where + ".pub"), "a key without a passphrase is left")
+    # the Python is in a folder with a blank in its name
+    os.makedirs(os.path.join(root, "my python"))
+    link = os.path.join(root, "my python", "python3")
+    with open(link, "w") as fh:
+        fh.write(f'#!/bin/sh\nexec "{python}" "$@"\n')
+    os.chmod(link, 0o755)
+    try:
+        sys.executable = link
+        k4 = ops.setup_key(os.path.join(root, "k5", "id_test"), secret)
+    finally:
+        sys.executable = python
+    good = subprocess.run(["ssh-keygen", "-y", "-P", secret, "-f", k4["path"]], capture_output=True)
+    check(good.returncode == 0, "the passphrase opens the key")
     # no passphrase: a key without one, and the empty -N
     k3 = ops.setup_key(os.path.join(root, "k2", "id_plain"))
     free = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", k3["path"]], capture_output=True, text=True)

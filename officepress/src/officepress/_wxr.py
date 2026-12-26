@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from xml.parsers import expat
 
 KNOWN_VERSIONS = ("1.0", "1.1", "1.2")
 _WP_NS = "http://wordpress.org/export/"
@@ -97,11 +98,34 @@ def _text(e) -> str:
     return e.text or ""
 
 
+class _Stop(Exception):
+    pass
+
+
+def _has_doctype(raw: bytes) -> bool:
+    """Asks the XML parser, so that the encoding and what stands before the DOCTYPE do not matter. An
+    entity can be declared only in a DOCTYPE, and that only before the first element: it stops there."""
+    found = []
+
+    def doctype(*_a):
+        found.append(True)
+        raise _Stop
+
+    def element(*_a):
+        raise _Stop
+    p = expat.ParserCreate()
+    p.StartDoctypeDeclHandler, p.StartElementHandler = doctype, element
+    try:
+        p.Parse(raw, True)
+    except (_Stop, expat.ExpatError):        # what is not XML is reported by the parser below
+        pass
+    return bool(found)
+
+
 def parse(data) -> Wxr:
     """Reads the bytes (or text) of a WXR file."""
     raw = data.encode("utf-8") if isinstance(data, str) else bytes(data)
-    head = raw[:200000].lower()
-    if b"<!doctype" in head or b"<!entity" in head:
+    if _has_doctype(raw):
         raise WxrError("the file has a DOCTYPE or an entity declaration, which an export never has")
     try:
         root = ET.fromstring(raw)
