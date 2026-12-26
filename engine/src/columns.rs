@@ -49,15 +49,15 @@ pub fn picture_alone(sheet: &Sheet, line: &Line) -> bool {
 /// largest size, a line with no glyph the size of a line box. An odt line is measured by the
 /// face (see the body)
 pub fn foot_mm(sheet: &Sheet, line: &Line) -> f32 {
-    if let (Some(foot), true) = (line.foot_mm, line.cells.is_empty()) {
-        return foot;
-    }
-    let ji = line.cells.max_size_pt();
     let pad_of = |line: &Line| {
         line.cell
             .and_then(|(t, r, c)| sheet.cell_boxes.iter().find(|b| b.table == t && b.row == r && b.col == c))
             .map_or(0.0, |b| b.pad_below_mm)
     };
+    if let Some(foot) = line.foot_mm {
+        return if line.cells.is_empty() { foot } else { foot + pad_of(line) };
+    }
+    let ji = line.cells.max_size_pt();
     // A line of a picture alone ends at the picture's bottom, which stands on the baseline (its
     // y): LibreOffice 25.2.3.2 gives such a line the height of the picture and no descent, so the
     // picture fits where its bottom plus the cell's padding is inside the page
@@ -202,7 +202,7 @@ fn atoms(sheet: &Sheet, rows: &std::collections::BTreeMap<(usize, usize), (f32, 
         let foot = foot_mm(sheet, l);
         let mut atom = Atom {
             lines: vec![li],
-            head: l.y_mm - l.before_mm,
+            head: l.y_mm - if l.cell.is_some() { 0.0 } else { l.before_mm },
             bottom: l.y_mm + foot,
             room: room[li],
             para: (l.para0 != usize::MAX && l.cell.is_none()).then_some(l.para0),
@@ -216,7 +216,7 @@ fn atoms(sheet: &Sheet, rows: &std::collections::BTreeMap<(usize, usize), (f32, 
         if let Some(key) = row {
             let (top, bottom) = rows[&key];
             // (a row of an odt breaks between its lines, unless it is told to stay whole)
-            if bottom - top < tall && (!sheet.odf_source || sheet.keep_rows.contains(&key)) {
+            if bottom - top < tall && (!sheet.odf_source || sheet.keep_rows.contains(&key) || sheet.roomy_rows.contains(&key)) {
                 atom.head = top + BASE_UP_MM;
                 atom.bottom = bottom;
                 atom.para = None;

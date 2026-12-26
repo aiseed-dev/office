@@ -755,6 +755,10 @@ impl Conv {
                         match c.name.as_str() {
                             "text:p" | "text:h" => {
                                 let mark = first && numbered;
+                                if ctx.top {
+                                    let st = self.style_name(c);
+                                    self.mark_master("paragraph", &st, out);
+                                }
                                 out.extend(self.para(c, &inner, Some(mark)));
                                 first = false;
                             }

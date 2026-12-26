@@ -7351,13 +7351,15 @@ pub struct Line {
     pub dip_mm: f32,
     /// **The space this line's paragraph asked for above it** (mm).
     ///
-    /// Only a paragraph's first line carries it; every other line is 0.
+    /// Only a paragraph's first line carries it; every other line is 0. In the table cells of an
+    /// odt every line has the one of its paragraph (see `paginate_full` in the paper crate).
     /// A page that starts at an explicit break keeps this space, so the
     /// paginator has to know how much of the height above the line is it
     /// (`w:spacing w:before`, ECMA-376 17.3.1.33)
     pub before_mm: f32,
     /// How far below [`Line::y_mm`] a line without letters needs room on its page: an empty
-    /// paragraph may be lower than a line of text. `None` goes by the letters
+    /// paragraph may be lower than a line of text. `None` goes by the letters. A line of an odt
+    /// whose height does not go by its letters has it too, without the padding of its cell
     pub foot_mm: Option<f32>,
     /// **行の頭にある印のセルの数**(箇条書きの「・」や番号、脚注の番号。
     /// 2026-09-11)。印は本文の字ではなく、`off` は 0 のまま入っている。
@@ -7519,6 +7521,10 @@ pub struct Sheet {
     /// **頁の境で割らない表の行**((表の番号, 行)。docx の `w:cantSplit`)。
     /// 頁割りがこれを見て、入り切らない行を丸ごと次の紙へ送る(2026-09-09)
     pub keep_rows: Vec<(usize, usize)>,
+    /// Rows of an odt that are higher than their text (`style:min-row-height`). One goes to the next
+    /// page whole when its text would fit on this page and its height would not; when the text does
+    /// not fit either, it breaks between its lines (MEASURED on LibreOffice 26.8.3.1, 2026-12-26)
+    pub roomy_rows: Vec<(usize, usize)>,
     /// The sheet is laid out from an ODF file: a table row breaks across pages between the
     /// lines of its cells (and between the rows of a table inside it), as LibreOffice does,
     /// unless it is in `keep_rows`; a docx row that fits a page goes to the next one whole
@@ -7615,6 +7621,39 @@ pub struct NumSect {
 }
 
 impl Sheet {
+    /// Moves what stands at `y` (mm) and below it by `by`; a box or a line that reaches over `y`
+    /// becomes that much longer or shorter. Going up, it takes the room above `y`, which holds
+    /// nothing but such boxes and lines
+    pub fn stretch(&mut self, y: f32, by: f32) {
+        let at = |v: f32| match v >= y - 0.01 {
+            true => v + by,
+            false => v.min(y + by.min(0.0)),
+        };
+        let span = |r: &mut [f32; 4]| (r[1], r[3]) = (at(r[1]), at(r[1] + r[3]) - at(r[1]));
+        let top = |r: &mut [f32; 4]| r[1] = at(r[1]);
+        self.lines.iter_mut().for_each(|l| l.y_mm = at(l.y_mm));
+        self.breaks.iter_mut().for_each(|b| *b = at(*b));
+        self.folded_pages.iter_mut().for_each(|(a, b)| (*a, *b) = (at(*a), at(*b)));
+        self.rules.iter_mut().for_each(|r| (r.at[1], r.at[3]) = (at(r.at[1]), at(r.at[3])));
+        self.fills.iter_mut().for_each(|(r, _)| span(r));
+        for b in &mut self.cell_boxes {
+            (b.top_mm, b.h_mm) = (at(b.top_mm), at(b.top_mm + b.h_mm) - at(b.top_mm));
+        }
+        for (_, r, clip) in &mut self.images {
+            top(r);
+            clip.iter_mut().for_each(top);
+        }
+        self.inline_shapes.iter_mut().for_each(|(_, r, _)| top(r));
+        for f in &mut self.float_images {
+            top(&mut f.rect);
+            f.clip.iter_mut().for_each(top);
+        }
+        self.anchors_at.iter_mut().for_each(|(_, _, y)| *y = at(*y));
+        self.notes.iter_mut().for_each(|n| n.at_y = at(n.at_y));
+        self.sect_pages.iter_mut().for_each(|(y, _)| *y = at(*y));
+        self.num_sects.iter_mut().for_each(|n| n.at = at(n.at));
+    }
+
     /// 巻物の高さ `y` に効いている用紙。`sect_pages` が空なら None
     /// (節が1つ = 呼ぶ側の用紙をそのまま使う)。
     pub fn setup_at(&self, y: f32) -> Option<PageSetup> {

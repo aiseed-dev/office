@@ -3506,6 +3506,7 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
             let off_k = offsets.get(k).copied().unwrap_or(0.0);
             let dy = match body_top {
                 Some(y) => (y - off_k) - bottom,
+                None if sheet.odf_source && top < bottom => pp.top_mm - top,
                 None => pp.top_mm + typeset::BASE_UP_MM - base,
             };
             for r in &head_rules {

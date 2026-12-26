@@ -563,6 +563,15 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             .filter(|l| matches!(l.cell, Some((tn, 0, _)) if tn == t))
             .map(|l| l.y_mm)
             .collect();
+        // LibreOffice repeats the row as it is, so it takes the height of its box
+        if sheet.odf_source {
+            let edges = |row: usize| sheet.cell_boxes.iter().filter(move |b| b.table == t && b.row == row);
+            let top = edges(0).map(|b| b.top_mm).reduce(f32::min);
+            let next = edges(1).map(|b| b.top_mm).reduce(f32::min).or_else(|| edges(0).map(|b| b.top_mm + b.h_mm).reduce(f32::max));
+            if let (Some(a), Some(b)) = (top, next) {
+                return b - a;
+            }
+        }
         match (ys.iter().cloned().fold(f32::MAX, f32::min), ys.iter().cloned().fold(0.0, f32::max)) {
             (lo, hi) if lo <= hi => hi - lo + LINE_GUESS_MM,
             _ => 0.0,
@@ -596,12 +605,10 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         }
         // The box of a merged cell reaches over the rows below. The pages break between those rows
         // too, so a row ends where the next one begins
-        if !sheet.odf_source {
-            let tops: std::collections::HashMap<(usize, usize), f32> = m.iter().map(|(k, v)| (*k, v.0)).collect();
-            for ((t, r), v) in &mut m {
-                if let Some(&next) = tops.get(&(*t, r + 1)) {
-                    v.1 = v.1.min(next.max(v.0));
-                }
+        let tops: std::collections::HashMap<(usize, usize), f32> = m.iter().map(|(k, v)| (*k, v.0)).collect();
+        for ((t, r), v) in &mut m {
+            if let Some(&next) = tops.get(&(*t, r + 1)) {
+                v.1 = v.1.min(next.max(v.0));
             }
         }
         m
@@ -611,7 +618,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         let (t, ri, _) = line.cell?;
         let top = line.y_mm - typeset::BASE_UP_MM;
         let mut r = ri;
-        while !sheet.odf_source && waku.get(&(t, r)).is_some_and(|b| top >= b.1 - 0.01) && waku.contains_key(&(t, r + 1)) {
+        while waku.get(&(t, r)).is_some_and(|b| top >= b.1 - 0.01) && waku.contains_key(&(t, r + 1)) {
             r += 1;
         }
         Some((t, r))
@@ -620,6 +627,18 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
     let cell_above = |c: Option<(usize, usize, usize)>| -> f32 {
         sheet.cell_boxes.iter().find(|b| Some((b.table, b.row, b.col)) == c).map_or(0.0, |b| b.pad_above_mm)
     };
+    // How far down the text of the rows of [`typeset::Sheet::roomy_rows`] reaches, tables inside
+    // them too
+    let text_foot: std::collections::HashMap<(usize, usize), f32> = sheet
+        .roomy_rows
+        .iter()
+        .filter_map(|k| {
+            let (a, b) = *waku.get(k)?;
+            let inside = |l: &&typeset::Line| l.cell.is_some_and(|c| (c.0, c.1) == *k || c.0 >= usize::MAX / 2 && l.y_mm > a && l.y_mm < b);
+            Some((*k, sheet.lines.iter().filter(inside).map(|l| l.y_mm + typeset::foot_mm(sheet, l)).fold(a, f32::max)))
+        })
+        .collect();
+    let break_line = |j: usize| sheet.odf_source && sheet.lines[j].cells.is_empty() && sheet.lines[j].foot_mm.is_some_and(|f| f < 0.0);
     let mut pages = vec![0usize; sheet.lines.len()];
     let mut order: Vec<usize> = (0..sheet.lines.len()).collect();
     order.sort_by(|&a, &b| {
@@ -772,8 +791,11 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             // An ODF row breaks between the lines of its cells (LibreOffice's "allow row to
             // break across pages"), so its lines are judged one by one, unless the row stays
             // whole (`keep_rows`). After a hard page break the row is placed by its box as before
-            .filter(|(t, ri, _)| forced || !sheet.odf_source || sheet.keep_rows.contains(&(*t, *ri)))
-            .and_then(|_| waku.get(&row_at(line)?))
+            .and_then(|_| row_at(line))
+            .filter(|k| {
+                forced || !sheet.odf_source || sheet.keep_rows.contains(k) || text_foot.get(k).is_some_and(|f| f - offsets.last().unwrap() <= soko + asi)
+            })
+            .and_then(|k| waku.get(&k))
             .copied()
             // A hard page break before a table whose first line to be placed is in a table inside
             // a cell (a cell centred in its row, say): the page starts at the top of the outer row
@@ -809,7 +831,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                             && !order[..oi].iter().any(|&j| in_row(j))
                             // A row with a table inside it breaks between that table's rows
                             && !sheet.lines.iter().any(|k| k.cell.is_some_and(|c| c.0 >= usize::MAX / 2) && k.y_mm > a && k.y_mm < b)
-                            && order[..oi].iter().any(|&j| pages[j] == offsets.len() && sheet.lines[j].y_mm < a) =>
+                            && order[..oi].iter().any(|&j| pages[j] == offsets.len() && sheet.lines[j].y_mm < a && !break_line(j)) =>
                     {
                         Some(a)
                     }
@@ -919,18 +941,30 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                 }
                 // `w:keepNext` — 境の手前の段落が次と離れない
                 for _ in 0..8 {
+                    // (the line that stands for a page break of an odt is nothing on the page)
                     let nokori: Vec<usize> =
-                        mae.iter().copied().filter(|j| !hiku.contains(j)).collect();
+                        mae.iter().copied().filter(|&j| !hiku.contains(&j) && !break_line(j)).collect();
                     let Some(&sue) = nokori.first() else { break };
+                    // In a table of an odt it is the last row that keeps with the next one, not the
+                    // lowest line: a merged cell of an earlier row may reach further down
+                    let row_of = |j: usize| sheet.lines[j].cell.filter(|c| sheet.odf_source && c.0 < usize::MAX / 2).map(|c| (c.0, c.1));
+                    let sue = match row_of(sue) {
+                        Some((t, _)) => nokori.iter().copied().filter(|&j| row_of(j).is_some_and(|r| r.0 == t)).max_by_key(|&j| row_of(j)).unwrap_or(sue),
+                        None => sue,
+                    };
                     if !sheet.lines[sue].keep_next {
                         break;
                     }
                     let (p0, ce) = (sheet.lines[sue].para0, sheet.lines[sue].cell);
-                    let kumi: Vec<usize> = nokori
-                        .iter()
-                        .copied()
-                        .take_while(|&j| sheet.lines[j].para0 == p0 && sheet.lines[j].cell == ce)
-                        .collect();
+                    let kumi: Vec<usize> = match ce.filter(|_| sheet.odf_source) {
+                        // (a row of an odt goes with all its cells)
+                        Some((t, r, _)) => nokori.iter().copied().filter(|&j| sheet.lines[j].cell.is_some_and(|c| (c.0, c.1) == (t, r))).collect(),
+                        None => nokori
+                            .iter()
+                            .copied()
+                            .take_while(|&j| sheet.lines[j].para0 == p0 && sheet.lines[j].cell == ce)
+                            .collect(),
+                    };
                     // 頁が空になるまでは引かない
                     if kumi.len() >= nokori.len() {
                         break;
@@ -974,9 +1008,9 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                                     let (a, b) = (&sheet.lines[x], &sheet.lines[y]);
                                     (a.para0, a.byte0).cmp(&(b.para0, b.byte0)).then(a.y_mm.total_cmp(&b.y_mm))
                                 });
-                            // A line with no text is known only when it is a picture on its
-                            // baseline; any other empty line says nothing about the cell
-                            if let Some(j) = first.filter(|&j| !sheet.lines[j].cells.is_empty() || typeset::picture_alone(sheet, &sheet.lines[j])) {
+                            // (An empty paragraph has to fit too: MEASURED on LibreOffice 26.8.3.1,
+                            // 2026-12-26, with one of 70pt beside eight lines of text)
+                            if let Some(j) = first.filter(|&j| !sheet.lines[j].cells.is_empty() || sheet.lines[j].para0 != usize::MAX || typeset::picture_alone(sheet, &sheet.lines[j])) {
                                 firsts.push((c, j));
                             }
                         }
@@ -1001,11 +1035,13 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             // **The space belongs to the paragraph that starts the page**,
             // which is the line pulled down to keep a paragraph whole when
             // there is one, not the line whose overflow broke the page
-            let mut mae = line.before_mm;
+            // (the lines of table cells carry it for a row that goes on, below)
+            let before = |l: &typeset::Line| if l.cell.is_some() { 0.0 } else { l.before_mm };
+            let mut mae = before(line);
             for &j in &hiku {
                 if sheet.lines[j].y_mm < atama {
                     atama = sheet.lines[j].y_mm;
-                    mae = sheet.lines[j].before_mm;
+                    mae = before(&sheet.lines[j]);
                 }
             }
             // LibreOffice keeps that space only after a break the file states (`HasParaSpaceAtPages`):
@@ -1024,6 +1060,9 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                     let in_row = |j: usize| matches!(sheet.lines[j].cell, Some((tt, rr, _)) if tt == t && rr == ri);
                     if order[..oi].iter().any(|&j| in_row(j) && !hiku.contains(&j)) {
                         atama -= cell_above(sheet.lines[head].cell);
+                        // (and with the space above the paragraph, also when the paragraph itself
+                        // goes on from the page before)
+                        mae = sheet.lines[head].before_mm;
                     } else if let Some(&(a, _)) = waku.get(&(t, ri)) {
                         row_top = Some(a);
                         atama = a + typeset::BASE_UP_MM;
@@ -1110,6 +1149,54 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
     }
     let roll = starts.clone();
     Pagination { pages, offsets, papers, starts, roll, notes, header_h }
+}
+
+/// **A row of an odt that is higher than its text and breaks over pages ends where LibreOffice ends
+/// it.** The whole foot of the page before counts as height of the row, so the rest of the row is
+/// its height less that, and at least as high as the text that is left (MEASURED on LibreOffice
+/// 26.8.3.1, 2026-12-26). The continuous sheet has the row in one piece, so its foot is moved
+fn close_split_rows(sheet: &mut Sheet, page: &typeset::PageSetup) {
+    if !sheet.odf_source || !sheet.folded_pages.is_empty() {
+        return;
+    }
+    for (t, r) in sheet.roomy_rows.clone() {
+        // (A table inside a cell breaks with the row that holds it)
+        if t >= usize::MAX / 2 {
+            continue;
+        }
+        let boxes = |row: usize| sheet.cell_boxes.iter().filter(move |b| b.table == t && b.row == row);
+        let Some(top) = boxes(r).map(|b| b.top_mm).reduce(f32::min) else { continue };
+        let Some(bottom) = boxes(r + 1).map(|b| b.top_mm).reduce(f32::min).or(boxes(r).map(|b| b.top_mm + b.h_mm).reduce(f32::max)) else { continue };
+        let pg = paginate_full(sheet, Paper::from_page(page));
+        // (A cell merged downwards has lines beside the rows below, and those of the rows above
+        // may reach into this one)
+        let inside = |l: &typeset::Line| l.cell.is_some_and(|c| c.0 == t || c.0 >= usize::MAX / 2) && l.y_mm > top && l.y_mm < bottom;
+        let mine: Vec<usize> = (0..sheet.lines.len()).filter(|&i| inside(&sheet.lines[i])).collect();
+        let on = |i: &usize| pg.pages[*i].max(1) - 1;
+        let (Some(first), Some(last)) = (mine.iter().map(on).min(), mine.iter().map(on).max()) else { continue };
+        if first == last {
+            continue;
+        }
+        let body = |k: usize| pg.papers[k].top_mm + pg.header_h[k];
+        // (A row that went to the next page whole begins at the top of that page)
+        if top > pg.offsets[last] + body(last) - 0.05 {
+            continue;
+        }
+        let foot = |k: usize| {
+            let notes: f32 = pg.notes[k].iter().map(|&i| sheet.notes[i].h_mm).sum();
+            pg.papers[k].height_mm - pg.papers[k].bottom_mm - if notes > 0.0 { notes + NOTE_GAP_MM } else { 0.0 }
+        };
+        let used: f32 = (first..last).map(|k| foot(k) - if k == first { top - pg.offsets[k] } else { body(k) }).sum();
+        let text = mine.iter().map(|&i| sheet.lines[i].y_mm + typeset::foot_mm(sheet, &sheet.lines[i])).fold(top, f32::max);
+        let rest = bottom - top - used;
+        if rest <= 0.0 {
+            continue;
+        }
+        let by = (rest - (bottom - pg.offsets[last] - body(last))).max(text - bottom);
+        if by.abs() > 0.02 {
+            sheet.stretch(bottom, by);
+        }
+    }
 }
 
 /// **The dash pattern (mm) of a dotted or dashed border**, as [`typeset::Rule::dash`] names it
@@ -1973,7 +2060,89 @@ mod tests {
         let ys = |t: &str| p.leaves[1].pieces.iter().filter(|x| x.text == t).map(|x| x.y_mm).collect::<Vec<_>>();
         let (h, a, b) = (ys("h"), ys("a"), ys("b"));
         assert_eq!((h.len(), b.len()), (1, 2));
+        // (it is as high as on the first page, 10mm and its line of 1pt)
+        let gap = h[0] - a.iter().copied().fold(0.0, f32::max);
+        assert!((gap - 10.35).abs() < 0.1, "{gap}");
         assert!(!a.is_empty() && a.iter().all(|y| *y < h[0] - 4.0) && b.iter().all(|y| *y < h[0] - 4.0), "{h:?} {a:?} {b:?}");
+    }
+
+    /// The text of the pages of an odt with `before` lines of 1cm and then a table of `rows`, each
+    /// a row style and its cells; the page holds 25.7cm. Each is (page, text, mm below the page's top)
+    fn table_on_pages(before: usize, rows: &[(&str, &[&str])], keeps: bool) -> Vec<(usize, String, f32)> {
+        let auto = r##"<style:style style:name="Rh" style:family="table-row"><style:table-row-properties style:min-row-height="5cm"/></style:style><style:style style:name="Cn" style:family="table-cell"><style:table-cell-properties fo:padding="0cm" fo:border="none"/></style:style><style:style style:name="K" style:family="paragraph"><style:paragraph-properties fo:line-height="1cm" fo:keep-with-next="always"/></style:style><style:style style:name="B" style:family="paragraph"><style:paragraph-properties fo:line-height="2cm"/></style:style><style:style style:name="W" style:family="paragraph"><style:paragraph-properties fo:line-height="1cm" fo:widows="2" fo:orphans="2"/></style:style>"##;
+        let row = |(st, cells): &(&str, &[&str])| {
+            let cells: String = cells.iter().map(|c| format!(r#"<table:table-cell table:style-name="Cn">{c}</table:table-cell>"#)).collect();
+            format!(r#"<table:table-row table:style-name="{st}">{cells}</table:table-row>"#)
+        };
+        let body = format!(
+            r#"{}<table:table><table:table-column table:style-name="Co" table:number-columns-repeated="{}"/>{}</table:table><text:p text:style-name="L">after</text:p>"#,
+            r#"<text:p text:style-name="L">x</text:p>"#.repeat(before),
+            rows[0].1.len(),
+            rows.iter().map(row).collect::<String>()
+        );
+        let mut d = odt_with(&body, &format!("{FOOT_STYLES}{auto}"), "");
+        d.footer = Default::default();
+        d.odf_compat = keeps.then(|| vec![("TableRowKeep".into(), "boolean".into(), "true".into())]);
+        let p = super::doc_pages(&d, None).expect("no pages");
+        let all = p.leaves.iter().enumerate();
+        all.flat_map(|(k, l)| l.pieces.iter().filter(|x| x.text != "x").map(move |x| (k, x.text.to_string(), 297.0 - x.y_mm))).collect()
+    }
+
+    const ROW_LINES: &str = r#"<text:p text:style-name="L">a</text:p><text:p text:style-name="L">b</text:p>"#;
+
+    /// A row of an odt with a least height goes to the next page whole when only its text would
+    /// fit, and breaks between its lines when the text does not fit either; its rest is then as
+    /// high as the height leaves (LibreOffice 26.8.3.1)
+    #[test]
+    fn a_row_of_an_odt_with_a_least_height_moves_or_breaks() {
+        let at = |before: usize| {
+            let t = table_on_pages(before, &[("Rh", &[ROW_LINES])], false);
+            let find = |s: &str| t.iter().find(|x| x.1 == s).map(|x| (x.0, x.2)).unwrap();
+            (find("a"), find("b"), find("after"))
+        };
+        let (a, b, after) = at(22);
+        assert_eq!((a.0, b.0, after.0), (1, 1, 1));
+        assert!((after.1 - a.1 - 50.0).abs() < 0.1, "{a:?} {after:?}");
+        let (a, b, after) = at(24);
+        assert_eq!((a.0, b.0, after.0), (0, 1, 1));
+        // 17mm of the 50mm stand on the first page
+        assert!((after.1 - b.1 - 33.0).abs() < 0.1, "{b:?} {after:?}");
+    }
+
+    /// A row of an odt breaks only where the first line of each cell fits, an empty one too
+    #[test]
+    fn a_high_empty_first_line_takes_the_row_of_an_odt_to_the_next_page() {
+        let page = |first: &str| table_on_pages(24, &[("", &[first, ROW_LINES])], false).iter().find(|x| x.1 == "a").unwrap().0;
+        assert_eq!((page(r#"<text:p text:style-name="L"/>"#), page(r#"<text:p text:style-name="B"/>"#)), (0, 1));
+    }
+
+    /// The cells of an odt have no widow and orphan control: one line stays alone on the page
+    #[test]
+    fn a_paragraph_in_a_cell_of_an_odt_leaves_a_single_line() {
+        let text = format!(r#"<text:p text:style-name="W">{}</text:p>"#, "あ".repeat(30));
+        let t = table_on_pages(24, &[("", &[&text])], false);
+        assert_eq!(t.iter().filter(|x| x.0 == 0).count(), 1, "{t:?}");
+    }
+
+    /// Under `TableRowKeep` a row whose first paragraph keeps with the next one goes to the next
+    /// page with the next row
+    #[test]
+    fn a_row_of_an_odt_that_keeps_with_the_next_goes_with_it() {
+        let k = r#"<text:p text:style-name="K">k</text:p>"#;
+        let l = r#"<text:p text:style-name="L">l</text:p>"#;
+        let page = |keeps: bool| table_on_pages(24, &[("", &[k, l]), ("", &[l, l])], keeps).iter().filter(|x| x.0 == 0).count();
+        assert_eq!((page(false), page(true)), (2, 0));
+    }
+
+    /// Inside a cell a paragraph keeps the space above it at the head of a page
+    #[test]
+    fn a_row_that_goes_on_keeps_the_space_above_its_paragraph() {
+        let head = |style: &str| {
+            let text = format!(r#"<text:p text:style-name="{style}">t</text:p>"#).repeat(30);
+            table_on_pages(0, &[("", &[&text])], false).iter().find(|x| x.0 == 1).unwrap().2
+        };
+        let more = head("Sp") - head("L");
+        assert!((more - 5.0).abs() < 0.05, "{more}");
     }
 
     /// The text of an odt's footer starts under the space at the footer's top, not at its foot
@@ -5704,8 +5873,42 @@ pub fn layout_doc_memo(
         }
         (sheet, memo)
     };
+    // The papers of the sections are pushed by the headers and footers of the section too: the
+    // pagination takes the top and the foot of the body from them
+    let finish = |sheet: &mut typeset::Sheet| {
+        let hfs = sheet.sect_hfs.clone();
+        for (i, (_, pg)) in sheet.sect_pages.iter_mut().enumerate() {
+            let (h, f) = match hfs.get(i).and_then(|x| x.as_ref()) {
+                Some(s) => (&s.header, &s.footer),
+                None => (&d.header, &d.footer),
+            };
+            let raw = *pg;
+            pg.top_mm = push(h, &raw, false);
+            pg.bottom_mm = push(f, &raw, true);
+            let (title_pg, fh, ff) = match hfs.get(i).and_then(|x| x.as_ref()) {
+                Some(s) => (s.title_pg, s.first_header.as_ref(), s.first_footer.as_ref()),
+                None => (d.title_pg, d.first_header.as_ref(), d.first_footer.as_ref()),
+            };
+            if title_pg {
+                pg.first_top_mm = Some(push(fh.unwrap_or(&kara), &raw, false));
+                pg.first_bottom_mm = Some(push(ff.unwrap_or(&kara), &raw, true));
+            }
+            let (even_odd, eh, ef) = match hfs.get(i).and_then(|x| x.as_ref()) {
+                Some(s) => (s.even_odd, s.even_header.as_ref(), s.even_footer.as_ref()),
+                None => (d.even_odd, d.even_header.as_ref(), d.even_footer.as_ref()),
+            };
+            if even_odd {
+                pg.even_top_mm = Some(push(eh.unwrap_or(&kara), &raw, false));
+                pg.even_bottom_mm = Some(push(ef.unwrap_or(&kara), &raw, true));
+            }
+        }
+        if !opts.endless && !d.vertical {
+            close_split_rows(sheet, &page);
+        }
+    };
     let (mut sheet, mut memo) = kumu(d, reuse);
     lap.mark("layout+fold");
+    finish(&mut sheet);
     // **A cross reference to a page is worked out again here** (`PAGEREF`,
     // ECMA-376 17.16.5.45), the way Word does when it prints. The contents
     // of a document is a list of them, and the numbers the file holds are
@@ -5726,37 +5929,9 @@ pub fn layout_doc_memo(
         let mut d2 = d.clone();
         if page_ref && fill_page_refs(&mut d2, &sheet, &pn, &printed) {
             sheet = kumu(&d2, None).0;
+            finish(&mut sheet);
             // The lines are not the ones the records were made from
             memo = typeset::LayoutMemo::default();
-        }
-    }
-    // **節ごとの用紙にも、その節のヘッダー・フッターの押し下げを掛ける。**
-    // 頁割りは節の用紙で本文の頭と底を見るので、ここで直さないと 2 節目
-    // からは押されない
-    let hfs = sheet.sect_hfs.clone();
-    for (i, (_, pg)) in sheet.sect_pages.iter_mut().enumerate() {
-        let (h, f) = match hfs.get(i).and_then(|x| x.as_ref()) {
-            Some(s) => (&s.header, &s.footer),
-            None => (&d.header, &d.footer),
-        };
-        let raw = *pg;
-        pg.top_mm = push(h, &raw, false);
-        pg.bottom_mm = push(f, &raw, true);
-        let (title_pg, fh, ff) = match hfs.get(i).and_then(|x| x.as_ref()) {
-            Some(s) => (s.title_pg, s.first_header.as_ref(), s.first_footer.as_ref()),
-            None => (d.title_pg, d.first_header.as_ref(), d.first_footer.as_ref()),
-        };
-        if title_pg {
-            pg.first_top_mm = Some(push(fh.unwrap_or(&kara), &raw, false));
-            pg.first_bottom_mm = Some(push(ff.unwrap_or(&kara), &raw, true));
-        }
-        let (even_odd, eh, ef) = match hfs.get(i).and_then(|x| x.as_ref()) {
-            Some(s) => (s.even_odd, s.even_header.as_ref(), s.even_footer.as_ref()),
-            None => (d.even_odd, d.even_header.as_ref(), d.even_footer.as_ref()),
-        };
-        if even_odd {
-            pg.even_top_mm = Some(push(eh.unwrap_or(&kara), &raw, false));
-            pg.even_bottom_mm = Some(push(ef.unwrap_or(&kara), &raw, true));
         }
     }
     // The line numbers (`w:lnNumType`) restart on pages, so they are put in once the pages are

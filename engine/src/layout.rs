@@ -4011,7 +4011,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                             // the page before, and Word puts this paragraph's own
                                             // space on the new page
                                             // (an odt with `AddParaTableSpacingAtStart` false keeps no space at the top of a page)
-                                            foot_mm: None, before_mm: (if line_no == 0 && doc.space_at_page_start() { space_before_mm(para, base) } else { 0.0 }) + if line_no == 0 { page_push } else { 0.0 },
+                                            // (An empty line of 1pt stands for the page break before a table of an odt)
+                                            foot_mm: para.line_pt.filter(|l| doc.odf_source && *l == (1.0, true)).map(|_| PT_TO_MM - BASE_UP_MM),
+                                            before_mm: (if line_no == 0 && doc.space_at_page_start() { space_before_mm(para, base) } else { 0.0 }) + if line_no == 0 { page_push } else { 0.0 },
                                             head: if line_no == 0 { marker_len } else { 0 } });
                     if doc.vertical {
                         // the height of this line becomes the width of its column
@@ -5638,6 +5640,7 @@ fn utsusu(tmp: Sheet, dx: f32, dy: f32, sheet: &mut Sheet) {
         sheet.notes.push(n);
     }
     sheet.keep_rows.extend(tmp.keep_rows);
+    sheet.roomy_rows.extend(tmp.roomy_rows);
 }
 
 /// Whether a paragraph has anything that prints: a character, the mark of a note, a picture or a
@@ -5690,6 +5693,15 @@ fn cell_content_mm(cell: &Cellbox, table: &Table, m: &Metrics, doc: &Document, b
 fn odf_row_rule(table: &Table, ri: usize) -> f32 {
     let above = ri.checked_sub(1).map_or(0.0, |r| odf_row_edge(table, r, true));
     odf_row_edge(table, ri, false).max(above)
+}
+
+/// Whether a row of an odt keeps with the next one: under `TableRowKeep` LibreOffice takes "keep
+/// with next" of the first paragraph of the first cell for the row, which is then not divided
+/// either (MEASURED on 26.8.3.1, 2026-12-26; not for a table inside a cell)
+fn odf_row_keeps(doc: &Document, table: &Table, no: usize, ri: usize) -> bool {
+    let on = doc.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == "TableRowKeep" && v == "true"));
+    let first = || table.rows.get(ri)?.first()?.paragraphs.first();
+    on && no < usize::MAX / 2 && table.float_y_mm.is_none() && first().is_some_and(|p| p.keep_next == Some(true))
 }
 
 /// **How high the stated height of row `ri` makes the row of an odt** (mm). MEASURED on LibreOffice
@@ -5947,7 +5959,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         /// On the line grid of an odt: the baseline of each line below the top of the line (mm)
         /// Whether the line stands on the grid of an odt, and how far below the top of the line
         /// the baseline of an odt's line is
-        on_grid: Vec<(bool, Option<f32>)>,
+        on_grid: Vec<(bool, Option<(f32, f32, bool)>)>,
         /// セルの中の縦の揃え(docx の `w:tcPr/w:vAlign`)
         valign: book::VAlign,
         /// The cell's text runs top to bottom in columns (`w:textDirection`
@@ -6002,7 +6014,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             let mut ls: Vec<(Vec<Cell>, usize, f32, (Align, f32), f32, f32, (Option<bool>, f32, f32, f32), usize, usize, bool)> = Vec::new();
             // The band of each line above (docx `w:pPr/w:shd`), same order
             let mut line_shade: Vec<Option<String>> = Vec::new();
-            let mut on_grid: Vec<(bool, Option<f32>)> = Vec::new();
+            let mut on_grid: Vec<(bool, Option<(f32, f32, bool)>)> = Vec::new();
             let mut hyou_no: Vec<(usize, Sheet, f32)> = Vec::new();
             // Images of the cell: (line they belong to, image, w, h, at the head)
             let mut gazou: Vec<(usize, InlineImage, f32, f32, bool, Option<(usize, f32)>)> = Vec::new();
@@ -6230,7 +6242,12 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         on_grid.push((grid, (doc.odf_source && !tate && !hide_mark).then(|| {
                             let (size, face) = tallest_face(&cs, &pfont)
                                 .unwrap_or_else(|| (pt, cs.first().and_then(|c: &Cell| c.font.clone()).or_else(|| pfont.clone())));
-                            dip_of(para, frame, pbase, face.as_deref(), size, pitch) + BASE_UP_MM
+                            // (with it the space LibreOffice keeps above the paragraph wherever it
+                            // begins or goes on at the head of a page inside a cell, and whether
+                            // the line is as high as stated, whatever its letters)
+                            let head = if doc.space_at_page_start() { space_before_mm(para, pbase) } else { 0.0 };
+                            let stated = para.line_pt.is_some_and(|l| l.1) || para.line_pt.is_none() && para.spacing() < 1.0;
+                            (dip_of(para, frame, pbase, face.as_deref(), size, pitch) + BASE_UP_MM, head, stated)
                         })));
                         ls.push((cs, b0, h, (yose, migi), pt, hidari + if k == 0 { sagari } else { 0.0 },
                                  (soko, sage, if k == 0 { mae } else { 0.0 }, if k == saigo { ato } else { 0.0 }),
@@ -6453,13 +6470,13 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         // 送った。中身の方が高い行(指定は下限でしかない)は割る。cantSplit と
         // 同じ印を付けて、頁割りに任せる
         if !kotei && iu > 0.0 && naka_max <= iu {
-            sheet.keep_rows.push((table_no, ri_now));
+            if doc.odf_source { &mut sheet.roomy_rows } else { &mut sheet.keep_rows }.push((table_no, ri_now));
         }
         // A row of an odt with a fixed height (`style:row-height`) is never split: LibreOffice
         // (sw/source/core/layout/tabfrm.cxx, SwRowFrame::IsRowSplitAllowed: "Fixed size rows are
         // never allowed to split") sends it whole to the next page, and splits it only when it
         // is taller than the page's print area (SwTabFrame::Split, SetForceRowSplitAllowed)
-        if kotei && doc.odf_source {
+        if doc.odf_source && (kotei || odf_row_keeps(doc, table, table_no, ri_now)) {
             sheet.keep_rows.push((table_no, ri_now));
         }
     }
@@ -6724,7 +6741,13 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             }
             // (The last line of each paragraph: it is not spread over the width)
             let lasts: Vec<bool> = (0..l.lines.len()).map(|j| l.lines.get(j + 1).is_none_or(|n| n.8 != l.lines[j].8)).collect();
+            // **LibreOffice has no widow and orphan control, and no "keep with next", inside the rows
+            // of a table that may break** (MEASURED on 26.8.3.1, 2026-12-26); see `odf_row_keeps`.
+            // A frame that breaks between pages has the control and does not keep rows
+            // (sw/source/core/text/widorp.cxx, WidowsAndOrphans::WidowsAndOrphans)
+            let row_keeps = doc.odf_source && odf_row_keeps(doc, table, table_no, ri);
             for (j, (cells, b0, plh, (yose, migi), pt, sagari, (soko, sage, mae, ato), head, dan, tsugi)) in l.lines.into_iter().enumerate() {
+                let tsugi = if doc.odf_source { row_keeps } else { tsugi };
                 while hyou_no.peek().is_some_and(|(at, _, _)| *at <= j) {
                     let (_, tmp, th) = hyou_no.next().unwrap();
                     utsusu(tmp, x0, yy, sheet);
@@ -6774,7 +6797,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // 見る `y_mm` はそのままにして、字の下がり(`dip_mm`)だけで
                 // 動かします。本文の段落も同じ形です
                 let mut dip = 0.0f32;
-                let agari = if let Some(up) = on_grid.get(j).and_then(|g| g.1) {
+                let agari = if let Some(up) = on_grid.get(j).and_then(|g| g.1.map(|d| d.0)) {
                     // (`sage`: how much the pictures of the line pushed the text down)
                     mae + up + sage
                 } else if soko.is_some() {
@@ -6903,9 +6926,14 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 }
                 // A line of an odt without a picture keeps its place as a line of the body does: `y_mm`
                 // stands `BASE_UP_MM` below its top, whatever its letters
+                let (page_head, stated) = on_grid.get(j).and_then(|g| g.1).map_or((0.0, false), |d| (d.1, d.2));
                 let (line_y, dip, foot) = if doc.odf_source && gazou.iter().all(|g| g.0 != j) {
                     let y = hako_ue + mae + BASE_UP_MM;
-                    (y, yy + dip - y, cells.is_empty().then(|| yy + dip - y + crate::empty_foot_mm(true)))
+                    (y, yy + dip - y, (stated || cells.is_empty()).then(|| match j {
+                        // The first line of a cell has to fit whole for the row to break
+                        _ if j == 0 || !cells.is_empty() => hako_ue + plh - ato - y,
+                        _ => yy + dip - y + crate::empty_foot_mm(true),
+                    }))
                 } else {
                     (yy, dip, None)
                 };
@@ -6915,8 +6943,8 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                                         // (`w:keepNext`、`w:widowControl`)。同じ番号でも
                                         // セルが違えば別の段落なので、見る側は `cell` も
                                         // 突き合わせます
-                                        para0: dan, keep_next: tsugi, keep_lines: false, widow: true,
-                                        dip_mm: dip, foot_mm: foot, before_mm: 0.0, head });
+                                        para0: dan, keep_next: tsugi, keep_lines: false, widow: !doc.odf_source || table.float_y_mm.is_some(),
+                                        dip_mm: dip, foot_mm: foot, before_mm: page_head, head });
                 yy += plh - agari;
             }
             if let Some((c, ue, sita)) = obi.take() {

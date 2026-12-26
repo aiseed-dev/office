@@ -708,6 +708,20 @@ fn master_pages_are_sections_with_their_own_page_header_and_footer_and_come_back
     assert_same(&d, &back);
 }
 
+/// A heading inside a list starts its master page like one outside
+#[test]
+fn a_heading_in_a_list_starts_its_master_page() {
+    let content = r##"<office:document-content><office:automatic-styles><style:style style:name="H" style:family="paragraph" style:master-page-name="Two"/></office:automatic-styles><office:body><office:text><text:p>A</text:p><text:list><text:list-item><text:h text:style-name="H" text:outline-level="1">B</text:h></text:list-item></text:list></office:text></office:body></office:document-content>"##;
+    let styles = r##"<office:document-styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm"/></style:page-layout><style:page-layout style:name="pm2"><style:page-layout-properties fo:page-width="29.7cm" fo:page-height="21cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/><style:master-page style:name="Two" style:page-layout-name="pm2"/></office:master-styles></office:document-styles>"##;
+    let (d, _) = super::parse(content, styles, "");
+    let typeset::Block::Para(a) = &d.blocks[0] else { panic!("no paragraph") };
+    assert_eq!(a.sect.as_ref().map(|s| s.page.w_mm), Some(210.0));
+    assert_eq!(d.page.map(|p| p.w_mm), Some(297.0));
+    let (back, _) = again(&d);
+    let typeset::Block::Para(a) = &back.blocks[0] else { panic!("no paragraph") };
+    assert_eq!((a.sect.as_ref().map(|s| s.page.w_mm), back.page.map(|p| p.w_mm)), (Some(210.0), Some(297.0)));
+}
+
 #[test]
 fn the_empty_paragraph_that_ends_a_section_after_a_table_is_not_written() {
     // The file has a table and then the paragraph that starts the next master page. The model
