@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # Written by a program from a table of each language: other checks compare them
-MADE = {"functions.adoc", "README.adoc"}
+MADE = {"functions.adoc"}
 
 
 def shape(path):

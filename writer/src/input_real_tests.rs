@@ -1292,7 +1292,9 @@ fn adoc_edit(d: &typeset::Document, src: &str, dice: &mut Dice, out: &mut Faults
     // The paragraphs that can be edited: (in a cell, block, row, column, paragraph)
     let mut at = vec![];
     let good = |p: &Paragraph| p.raw_adoc.as_deref().is_none_or(|r| r.contains('\u{0}')) && p.nested.is_none() && p.images.is_empty() && p.images_new.is_empty()
-        && !p.style_id.as_deref().is_some_and(typeset::adoc::is_mono_block)
+        // The lines of a block (`====`, `[NOTE]`) are kept as they are written and hold no formats
+        // (docs/design/open-differences.ja.adoc)
+        && !p.style_id.as_deref().is_some_and(typeset::adoc::is_block_inner)
         && p.runs.iter().any(|r| !r.text.trim().is_empty())
         && p.runs.iter().all(|r| r.fmt.footnote.is_none() && r.fmt.field.is_none() && r.fmt.ruby.is_none() && r.fmt.sdt.is_none() && r.fmt.link.is_none() && r.fmt.style_id.is_none());
     for (b, block) in e.blocks.iter().enumerate() {

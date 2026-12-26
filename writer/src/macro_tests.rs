@@ -199,6 +199,13 @@ fn a_macro_edits_the_open_odt_in_one_undo_step(cx: &mut gpui::TestAppContext) {
 #[gpui::test]
 fn a_macro_of_the_blocks_runs_unchanged_on_a_file_and_on_the_open_document(cx: &mut gpui::TestAppContext) {
     let Some(py) = python("a_macro_of_the_blocks_runs_unchanged") else { return };
+    // The file is edited by the engine; the screens job on GitHub has only the Python part of officework
+    let engine = std::process::Command::new(&py).args(["-c", "import officework._sheet"]).output().unwrap();
+    if !engine.status.success() {
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), "NOT RUN: a_macro_of_the_blocks_runs_unchanged needs the engine of officework (officework._sheet)");
+        return;
+    }
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     const BODY: &str = "    i = d.find_blocks(\"受注は3件\")[0][0]\n    d.replace_blocks(i, i, \"受注は4件。\\n\\n* 外壁\\n* 屋根\")\n    d.insert_blocks(d.block_count, \"|===\\n|品目|数\\n|外壁|3\\n|===\\n\")\n    d.delete_blocks(0)\n";
     let live = format!("from officework.app import doc\n\ndef main():\n    d = doc.Doc.attach()\n{BODY}");

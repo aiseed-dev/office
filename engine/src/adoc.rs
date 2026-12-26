@@ -6492,8 +6492,10 @@ mod deep_nesting {
                 let _ = write(&d);
                 n
             });
-            // all of this takes a fraction of a second; 20 seconds means it hangs
-            assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+            // The time grows with the number of lines: 1 to 6 seconds in a debug build here, and
+            // over 20 on the machines of GitHub. A reader whose time grows with the square of
+            // them would need far more than two minutes
+            assert!(started.elapsed().as_secs() < 120, "{:?}", started.elapsed());
             r
         })
     }

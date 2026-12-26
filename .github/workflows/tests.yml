@@ -87,6 +87,52 @@ jobs:
             -A clippy::field_reassign_with_default \
             -A clippy::needless_range_loop
 
+  # The screens of the document app and the sheet app: typing, commands, dialogs,
+  # undo and saving, with the test window of gpui (no display is needed). A job of
+  # its own, beside `core`: the test programs hold the whole of gpui, and one
+  # machine would need the disk and the time for both.
+  screens:
+    name: cargo test, document and sheet screens (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # A debug build draws the screens with deep calls; the 2 MB of a test
+      # thread are not enough
+      RUST_MIN_STACK: "268435456"
+    steps:
+      - name: Room on the disk
+        # Large tools that come with the machine and are not used here
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: "true"
+      - name: Libraries for gpui, and the Japanese fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-xkb-dev \
+            libfontconfig1-dev cmake clang pkg-config fonts-noto-cjk bubblewrap python3-venv
+      - name: A Python for the macros of the tests
+        # The macros run in a sandbox (bubblewrap); Ubuntu lets it make user namespaces
+        # only with this setting. The apps are driven by the Python part of officework
+        # alone, so the engine is not built for it here: the one test that needs it
+        # says NOT RUN, and runs on the developer's machine
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          python3 -m venv .venv
+          # For the forecast sheet and the charts drawn again with their pivot table
+          .venv/bin/pip install --quiet matplotlib scipy
+          cp -r pysheet/officework "$(.venv/bin/python -c 'import site; print(site.getsitepackages()[0])')/"
+      - name: Tests
+        # `in_long`: the tests that type into long real documents. The documents
+        # are not in the repository; these run on the developer's machine
+        run: bash tools/ci-test.sh --no-fail-fast -p writer -p calc -- --skip in_long
+
   core-mac:
     name: cargo test (macOS)
     runs-on: macos-latest
@@ -176,11 +222,9 @@ jobs:
           # polars, numpy and sympy: test.py, test_tex.py and test_flet.py leave out
           # the parts that need them when they are missing
           pip install --quiet "flet>=1.0,<2" polars numpy sympy ./pysheet
-          cd pysheet
-          for t in test_flet_draw test_flet_windows test_flet; do python -P $t.py; done
-          if [ "$RUNNER_OS" = Linux ]; then
-            for t in test_flet_run test test_tex; do python -P $t.py; done
-          fi
+          tests="test_flet_draw test_flet_windows test_flet"
+          if [ "$RUNNER_OS" = Linux ]; then tests="$tests test_flet_run test test_tex"; fi
+          bash tools/ci-python.sh $(printf 'pysheet/%s.py ' $tests)
 
   # OfficePress(サイトを作って管理するアプリ)の、窓を開かない試験。
   #

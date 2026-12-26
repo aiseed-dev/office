@@ -38,6 +38,9 @@ def main() -> int:
             if code:
                 bad += 1
                 print("\n".join("    " + x for x in out.splitlines()[-25:]))
+                if os.environ.get("GITHUB_ACTIONS"):
+                    # The log needs a sign-in; the annotations of a run do not
+                    print(f"::error title={p.name}::{' '.join(out.splitlines()[-6:])[:900]}")
     print(f"{len(SCRIPTS)} scripts, {bad} failed")
     return 1 if bad else 0
 
