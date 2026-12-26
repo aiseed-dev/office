@@ -825,7 +825,9 @@ fn pick_kind_literals() -> BTreeSet<String> {
     for src in [
         include_str!("cmds.rs"), include_str!("picks.rs"), include_str!("state.rs"), include_str!("chartgal.rs"),
         include_str!("cmd_cells.rs"), include_str!("cmd_data.rs"), include_str!("cmd_page.rs"), include_str!("cmd_pivot.rs"),
-        include_str!("cmd_review.rs"),
+        include_str!("cmd_review.rs"), include_str!("picked_data.rs"), include_str!("picked_look.rs"), include_str!("prompt_data.rs"),
+        include_str!("prompt_look.rs"), include_str!("view_dialogs.rs"), include_str!("view_grid.rs"), include_str!("view_lists.rs"),
+        include_str!("view_marks.rs"), include_str!("view_ribbon.rs"), include_str!("view_status.rs"),
         include_str!("rib.rs"), include_str!("input.rs"), include_str!("view.rs"),
     ] {
         for line in src.lines() {

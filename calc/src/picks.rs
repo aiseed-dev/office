@@ -149,137 +149,24 @@ impl Calc {
                 self.recent_fonts.truncate(12);
                 self.status = ui::tf!("font_set", v).into();
             }
-            "size" => {
-                if let Ok(pt) = v.parse::<f32>() {
-                    // 自由入力(打った数)は 4〜409pt・0.5 刻みに黙って丸める。
-                    // **丸めは画面の入力だけ** — 模型と Python の口には掛けない
-                    // (round_size を通すのはここ=画面から入る道の1箇所)
-                    let pt = ui::combo::parse_size_text(&pt.to_string()).unwrap_or(pt);
-                    self.fmt(move |f| f.size_c = Some((pt * 100.0) as u32));
-                    self.status =
-                        ui::tf!("font_size_set_pt", ui::combo::size_label(pt)).into();
-                }
-            }
+            "size" => self.picked_size(v),
             // 名前の適用範囲(2段目)。**ここで初めて名前を入れる** —
             // 途中でやめたら何も残らない
             "name-scope" => {
-                let Some((name, range)) = self.name_new.take() else { return };
-                let scoped = v == "sheet_only";
-                let s = &mut self.book.sheets[self.active];
-                s.names.retain(|d| d.name != name);
-                s.names.push(book::DefinedName {
-                    name: name.clone(),
-                    range: range.clone(),
-                    scoped,
-                });
-                recalc_book(&mut self.book, self.active);
-                self.dirty = true;
-                self.status = if scoped {
-                    ui::tf!("name_usable_sheet_only", name, range).into()
-                } else {
-                    ui::tf!("name_usable_any_sheet", name, range).into()
-                };
+                if !self.picked_name_scope(v) {
+                    return;
+                }
             }
             // 分類を選んだ段。**2段目は1段目と同じ場所に重ねる**(目が飛ばない)
             "shape-cat" => {
-                let items = shape_gallery(v);
-                if items.is_empty() {
+                if !self.picked_shape_cat(v) {
                     return;
                 }
-                let at = self
-                    .pick
-                    .as_ref()
-                    .map(|(_, at)| *at)
-                    .unwrap_or_else(|| self.pop_anchor());
-                self.pick_kind = "shape";
-                self.pick_note = Some(SharedString::from(shape_cat_label(v).to_string()));
-                self.pick = Some((menu(&items), at));
-                return; // pick_kind を戻さない(2段目へ)
             }
-            "shape" => {
-                // **鍵をそのまま文に差し込まない。** v は日本語の鍵なので、
-                // 訳した文の中に日本語が残ってしまう(一覧は ui::item! で組んである)
-                let (kind, name) = shape_kind(v);
-                // 自由な形は**点を持って生まれる**(点が無いと何も描けない)。
-                // 三角に置いて、そこからポイント編集で好きな形にする
-                let pts = if kind == "path" {
-                    vec![
-                        book::PathPoint::at(0.05, 0.9),
-                        book::PathPoint::at(0.5, 0.1),
-                        book::PathPoint::at(0.95, 0.9),
-                    ]
-                } else {
-                    Vec::new()
-                };
-                // Euro-Office: the gallery keeps the shape and the pointer draws it on the sheet
-                self.shape_pending = Some((kind, pts, name));
-                self.status = ui::t!("shape_draw_hint").into();
-            }
-            "scheme" => {
-                if let Some((_, cols)) = book::theme::SCHEMES.iter().find(|(n, _)| *n == v) {
-                    self.checkpoint_book();
-                    // The theme belongs to the book: the step holds it too
-                    let old = crate::Hikae::Theme(self.active, self.book.theme.clone());
-                    if let Some(step) = self.undo_stack.last_mut() {
-                        step.push(old);
-                    }
-                    self.book.theme = cols.iter().map(|c| c.to_string()).collect();
-                    // Every colour that was chosen from the theme is worked out again (the cells,
-                    // the formats of whole columns and rows, the styles of the book and the sheet
-                    // tabs), so that they follow the theme
-                    let theme = self.book.theme.clone();
-                    let mut n = 0usize;
-                    for sh in &mut self.book.sheets {
-                        for cell in sh.cells.values_mut() {
-                            n += book::theme::follow(&mut cell.fmt, &theme);
-                        }
-                        for f in sh.col_fmt.values_mut().chain(sh.row_fmt.values_mut()) {
-                            n += book::theme::follow(f, &theme);
-                        }
-                        if let Some(old) = sh.tab_color.clone() {
-                            let th = sh.theme_colors.get(&old).and_then(|t| t.strip_prefix("theme:")).and_then(|t| t.split_once(':')).map(|(i, tint)| (i.parse::<u8>().ok(), tint.parse::<f32>().unwrap_or(0.0)));
-                            if let Some((Some(i), tint)) = th {
-                                let new = format!("FF{}", book::theme::resolve(&theme, i, tint));
-                                if new != old {
-                                    if let Some(v) = sh.theme_colors.remove(&old) {
-                                        sh.theme_colors.insert(new.clone(), v);
-                                    }
-                                    sh.tab_color = Some(new);
-                                    n += 1;
-                                }
-                            }
-                        }
-                    }
-                    for (_, _, f) in &mut self.book.named_styles {
-                        n += book::theme::follow(f, &theme);
-                    }
-                    for (_, f) in &mut self.book.named_styles_new {
-                        n += book::theme::follow(f, &theme);
-                    }
-                    self.dirty = true;
-                    let label = crate::util::color_scheme_label(v);
-                    self.status = ui::tf!("colour_scheme_applied_colours", label, n)
-                    .into();
-                }
-            }
+            "shape" => self.picked_shape(v),
+            "scheme" => self.picked_scheme(v),
             // 直入力の補完: 打ちかけの名前を選んだ関数に置き換えて ( まで入れる
-            "fn-complete" => {
-                let t = self.input.text().to_string();
-                let cur = self.input.cursor().min(t.len());
-                let tok_len: usize = t[..cur]
-                    .chars()
-                    .rev()
-                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '.')
-                    .map(|c| c.len_utf8())
-                    .sum();
-                let start = cur - tok_len;
-                let mut t2 = t.clone();
-                t2.replace_range(start..cur, &format!("{v}("));
-                self.input = Editor::new(&t2);
-                self.input.move_to(start + v.len() + 1, false);
-                self.edit_armed = true;
-                self.formula_assist();
-            }
+            "fn-complete" => self.picked_fn_complete(v),
             "func-cat" => {
                 let id = util::fn_group_cmd(v);
                 self.run_cmd(id, cx);
@@ -287,51 +174,13 @@ impl Calc {
             // 保護中に許す操作。押すたびに入切して、一覧をその場で描き直す
             // (閉じない — 何個も入切したいので)
             "prot-allow" => {
-                let name = v.trim_start_matches(['☑', '☐']).trim().to_string();
-                self.commit();
-                if self.password_holds_protection() {
-                    self.close_pick();
+                if !self.picked_prot_allow(v) {
                     return;
                 }
-                self.dirty = true;
-                self.sheet_mut().protect_allow.toggle(&name);
-                let a = self.sheet().protect_allow.clone();
-                // 印は見出しだけに付ける(鍵は名前そのまま — sheet 側の照合に渡る)
-                let items: Vec<(String, String)> = a
-                    .items()
-                    .iter()
-                    .map(|(n, on)| {
-                        let l = crate::util::protect_allow_label(n);
-                        (n.to_string(), format!("{} {}", if *on { "☑" } else { "☐" }, l))
-                    })
-                    .collect();
-                let at = self.pick.as_ref().map(|(_, at)| *at).unwrap_or_else(|| self.pop_anchor());
-                self.pick_kind = "prot-allow";
-                self.pick = Some((items, at));
-                let on = a.items().iter().find(|(n, _)| *n == name).map(|(_, o)| *o);
-                let label = crate::util::protect_allow_label(&name);
-                self.status = match on {
-                    Some(true) => ui::tf!("allowed", label).into(),
-                    _ => ui::tf!("forbade", label).into(),
-                };
-                return; // pick_kind を "value" に戻さない(続けて入切する)
             }
             // 名前を式へ差し込む。**打っている所に入れる**(末尾ではない)。
             // まだ式を始めていなければ「=」から始めてあげる
-            "paste-name" => {
-                // 鍵は `name:名前` か `table:名前` — 名前は鍵から取り出す
-                let name = v
-                    .strip_prefix("name:")
-                    .or_else(|| v.strip_prefix("table:"))
-                    .unwrap_or(v)
-                    .to_string();
-                if self.input.text().is_empty() {
-                    self.input = Editor::new("=");
-                }
-                self.input.insert(&name);
-                self.edit_armed = true;
-                self.status = ui::tf!("put_formula", name).into();
-            }
+            "paste-name" => self.picked_paste_name(v),
             // **書き出す形を選ぶ**(手引き
             // `docs/ja/commands/ファイル/名前を付けてダウンロード.adoc`)。
             // 形ごとに、もとからある書き出しの道へ渡します
@@ -360,87 +209,15 @@ impl Calc {
                 };
                 self.open_recover(path, name);
             }
-            "recover-every" => {
-                // **鍵をそのまま文に差し込まない。** v は日本語の鍵なので、
-                // 訳した文の中に日本語が残ってしまう(zh-tw の訳者が見つけた)
-                let (secs, every) = match v {
-                    "every_minute" => (60, ui::t!("every_minute")),
-                    "every_5_minutes" => (300, ui::t!("every_5_minutes")),
-                    "every_10_minutes" => (600, ui::t!("every_10_minutes")),
-                    _ => (0, ""),
-                };
-                self.recover_secs = secs;
-                self.status = if self.recover_secs == 0 {
-                    ui::t!("not_keeping_auto_recovery").into()
-                } else {
-                    ui::tf!("backing_up_every_original", every).into()
-                };
-            }
+            "recover-every" => self.picked_recover_every(v),
             // 改ページの3択(横 / 縦 / すべて外す)
             "pagebreak" => {
-                self.commit();
-                self.checkpoint();
-                let (r, c) = (self.cursor.row, self.cursor.col);
-                let cn = col_name(c);
-                let sh = self.sheet_mut();
-                if v == "pagebreak:all" {
-                    let n = sh.row_breaks.len() + sh.col_breaks.len();
-                    sh.row_breaks.clear();
-                    sh.col_breaks.clear();
-                    self.status = ui::tf!("removed_all_page_breaks", n).into();
-                } else if v == "pagebreak:col" {
-                    if let Some(i) = sh.col_breaks.iter().position(|b| *b == c) {
-                        sh.col_breaks.remove(i);
-                        self.status = ui::tf!("removed_page_break_column", cn).into();
-                    } else if c == 0 {
-                        self.undo_stack.pop();
-                        self.status = ui::t!("nothing_break_before_column").into();
-                        return;
-                    } else {
-                        sh.col_breaks.push(c);
-                        self.status = ui::tf!("new_sheet_paper_column", cn).into();
-                    }
-                } else if let Some(i) = sh.row_breaks.iter().position(|b| *b == r) {
-                    sh.row_breaks.remove(i);
-                    self.status = ui::tf!("removed_page_break_row", r + 1).into();
-                } else if r == 0 {
-                    self.undo_stack.pop();
-                    self.status = ui::t!("no_page_break_before").into();
+                if !self.picked_pagebreak(v) {
                     return;
-                } else {
-                    sh.row_breaks.push(r);
-                    self.status = ui::tf!("new_sheet_paper_row", r + 1).into();
                 }
-                self.dirty = true;
             }
             // 紙 N 枚に収める
-            "fit-pages" => {
-                self.commit();
-                self.checkpoint();
-                let sh = self.sheet_mut();
-                // **鍵をそのまま文に差し込まない。** 見出しを一緒に持って回る
-                let (w, h, label) = match v {
-                    "fit_all_columns_one" => {
-                        (Some(1), None, ui::t!("fit_all_columns_one"))
-                    }
-                    "fit_all_rows_one" => {
-                        (None, Some(1), ui::t!("fit_all_rows_one"))
-                    }
-                    "fit_sheet_one_page" => (Some(1), Some(1), ui::t!("fit_sheet_one_page")),
-                    "2_pages_wide_1" => {
-                        (Some(2), Some(1), ui::t!("2_pages_wide_1"))
-                    }
-                    _ => (None, None, ""),
-                };
-                sh.fit_to_w = w;
-                sh.fit_to_h = h;
-                self.dirty = true;
-                self.status = if w.is_none() && h.is_none() {
-                    ui::t!("no_longer_fitting_paper").into()
-                } else {
-                    ui::tf!("set_applies_pdf_saving", label).into()
-                };
-            }
+            "fit-pages" => self.picked_fit_pages(v),
             // コメントの見せ方を選んだ(2026-08-13)。一覧の板と、セルに出る
             // 付記は別の物 — 片方だけ切っても、もう片方は残る
             "comment-show" => match v {
@@ -473,39 +250,13 @@ impl Calc {
             // 表のスタイルを選んだ(2026-08-12、台帳「テンプレート選択ギャラリー」)
             // スライサーにする列を選んだ(2026-08-13)
             "slicer-col" => {
-                let Some(col) = (0..256).find(|c| crate::col_name(*c) == v) else { return };
-                // 同じ列をもう一度選んだら**その板を閉じる**(☑ を外す)
-                if let Some(i) = self.slicers.iter().position(|s| s.col == col) {
-                    self.slicers.remove(i);
-                    self.slicer_sel = self.slicer_sel.min(self.slicers.len().saturating_sub(1));
-                    self.slicer_cfg &= !self.slicers.is_empty();
-                    self.status = ui::tf!("closed_slicer_column", crate::col_name(col)).into();
+                if !self.picked_slicer_col(v) {
                     return;
                 }
-                self.slicers.push(Slicer { col, ..Default::default() });
-                self.slicer_sel = self.slicers.len() - 1;
-                self.status = ui::tf!(
-                    "slicer_tap_value_column",
-                    crate::col_name(col)
-                )
-                .into();
             }
             "table-style" => self.table_style_chosen(v),
             "cell-style" => self.apply_style(v),
-            "unhide" => {
-                if let Some((_, path)) = self.pick_paths.iter().find(|(n, _)| n == v).cloned() {
-                    if let Ok(i) = path.to_string_lossy().parse::<usize>() {
-                        if i < self.book.sheets.len() {
-                            self.checkpoint_book();
-                            self.book.sheets[i].hidden = false;
-                            self.switch_sheet(i);
-                            self.dirty = true;
-                            self.status = ui::tf!("sheet_unhidden", v).into();
-                        }
-                    }
-                }
-                self.pick_paths.clear();
-            }
+            "unhide" => self.picked_unhide(v),
             "zoom-pick" => {
                 self.close_pick();
                 if let Ok(p) = v.parse::<u32>() {
@@ -518,38 +269,8 @@ impl Calc {
                     self.open_fn_args(f);
                 }
             }
-            "arrows-pick" => {
-                self.close_pick();
-                let removed = match v {
-                    "prec" => self.trace_prec,
-                    "dep" => !self.trace_prec,
-                    _ => true,
-                };
-                if removed {
-                    self.trace.clear();
-                    self.status = ui::t!("trace_cleared").into();
-                } else {
-                    self.status = ui::t!("no_trace_arrows_showing").into();
-                }
-            }
-            "calc-pick" => {
-                self.close_pick();
-                match v {
-                    "book" => {
-                        // The same as F9
-                        crate::recalc_full(&mut self.book);
-                        self.status = ui::t!("recalculated_whole_workbook").into();
-                    }
-                    "sheet" => {
-                        // The same as Shift+F9
-                        // Worked out inside the book: another sheet that a formula reads stays visible
-                        self.book.sheets[self.active].forget_file_values();
-                        recalc_book(&mut self.book, self.active);
-                        self.status = ui::t!("recalculated_sheet_only").into();
-                    }
-                    _ => self.run_cmd("calc-mode-toggle", cx),
-                }
-            }
+            "arrows-pick" => self.picked_arrows_pick(v),
+            "calc-pick" => self.picked_calc_pick(v, cx),
             "names-pick" => {
                 self.close_pick();
                 match v {
@@ -559,165 +280,21 @@ impl Calc {
                 }
             }
             // The Layout tab's lists
-            "lay-margins" | "lay-orient" | "lay-size" | "lay-area" => {
-                let kind = self.pick_kind;
-                self.close_pick();
-                if v == "custom" && kind == "lay-margins" {
-                    self.open_margins_dlg();
-                } else if v == "custom" {
-                    // Euro-Office's spreadsheet editor has no page size window: Page Setup has it
-                    self.open_page_setup();
-                } else if kind == "lay-area" {
-                    match v {
-                        "set" if self.anchor.is_some() => self.run_cmd("printarea", cx),
-                        "set" => self.status = ui::t!("select_print_area_shift").into(),
-                        "add" => self.run_cmd("printarea-add", cx),
-                        _ => {
-                            self.checkpoint();
-                            self.sheet_mut().print_areas.clear();
-                            self.dirty = true;
-                            self.status = ui::t!("print_area_cleared_everything").into();
-                        }
-                    }
-                } else if let Some((k, n)) = v.split_once(':').and_then(|(k, n)| Some((k, n.parse::<u32>().ok()?))) {
-                    self.checkpoint();
-                    let sh = self.sheet_mut();
-                    match k {
-                        "m" => {
-                            if let Some(m) = Self::MARGIN_SETS.get(n as usize) {
-                                sh.margins_mm = Some(*m);
-                            }
-                        }
-                        "o" => sh.landscape = n == 1,
-                        _ => sh.paper_size = (n != 9).then_some(n),
-                    }
-                    self.dirty = true;
-                }
-            }
-            "freeze" => {
-                if v != "shadow_frozen_edge" {
-                    self.checkpoint();
-                }
-                match v {
-                    "unfreeze" => {
-                        self.frozen = None;
-                        self.status = ui::t!("panes_unfrozen").into();
-                    }
-                    "freeze_top_row" => {
-                        self.split = None;
-                        self.frozen = Some(Pos::new(1, 0));
-                        self.status = ui::t!("top_row_frozen").into();
-                    }
-                    "freeze_first_column" => {
-                        self.split = None;
-                        self.frozen = Some(Pos::new(0, 1));
-                        self.status = ui::t!("first_column_frozen").into();
-                    }
-                    "shadow_frozen_edge" => {
-                        self.freeze_shadow = !self.freeze_shadow;
-                        self.status = if self.freeze_shadow {
-                            ui::t!("frozen_panes_get_shadow").into()
-                        } else {
-                            ui::t!("frozen_pane_shadow_removed").into()
-                        };
-                    }
-                    _ => {
-                        // いまの位置で固定(その上と左が留まる)
-                        if self.cursor.row == 0 && self.cursor.col == 0 {
-                            self.status = ui::t!("put_cursor_where_panes").into();
-                        } else {
-                            // 固定と分割は同時に立てません(帯が二重になります)
-                            self.split = None;
-                            self.frozen = Some(self.cursor);
-                            self.status = ui::tf!("frozen_row_column", self.cursor.row, self.cursor.col).into();
-                        }
-                    }
-                }
-                self.mirror_frozen();
-                if v != "shadow_frozen_edge" {
-                    self.dirty = true;
-                }
-            }
+            "lay-margins" | "lay-orient" | "lay-size" | "lay-area" => self.picked_lay_margins(v, cx),
+            "freeze" => self.picked_freeze(v),
             // ピボットの聞き取り(クリックで入切 → 決定で次へ)。
             // 行 → 列 → 値 → 集計の4段。Esc でいつでもやめられる
             // 罫線: 辺の選択(ペンの線種・色で掛ける)
             // ヘッダー/フッター: 6つの区分から選んでパネルで打つ
             "hf-pick" => {
-                if v == "clear_all" {
-                    self.checkpoint();
-                    self.sheet_mut().header = None;
-                    self.sheet_mut().footer = None;
-                    self.dirty = true;
-                    self.status = ui::t!("header_footer_removed").into();
-                } else {
-                    let name = v.split(':').next().unwrap_or(v).trim();
-                    let (footer, slot) = match name {
-                        "header_left" => (false, 0u8),
-                        "header_centre" => (false, 1),
-                        "header_right" => (false, 2),
-                        "footer_left" => (true, 0),
-                        "footer_centre" => (true, 1),
-                        _ => (true, 2),
-                    };
-                    let raw = if footer {
-                        self.sheet().footer.clone()
-                    } else {
-                        self.sheet().header.clone()
-                    };
-                    let (l, c, r) = book::hf_split(raw.as_deref().unwrap_or(""));
-                    let cur = match slot { 0 => l, 1 => c, _ => r };
-                    self.hf_pend = Some((footer, slot));
-                    self.prompt = Some(("hf-edit", Editor::new(&cur)));
-                    return; // パネルの確定まで
+                if !self.picked_hf_pick(v) {
+                    return;
                 }
             }
             // The lists and colour grids of the shape settings in the right panel
-            "shape-fill-type" => {
-                let keep = self.shape_sel.and_then(|i| self.sheet().shapes_new.get(i)).and_then(|sp| sp.fill.clone());
-                if v == "none" {
-                    self.shape_edit(|sp| { sp.fill = None; sp.fill_grad = None; });
-                    self.status = ui::t!("fill_removed").into();
-                } else {
-                    let c = keep.unwrap_or_else(|| "4472C4".to_string());
-                    self.shape_edit(move |sp| sp.fill = Some(c));
-                    self.status = ui::tf!("fill_set", "").into();
-                }
-            }
-            "shape-fill-color" | "shape-line-color" => {
-                let fill = self.pick_kind == "shape-fill-color";
-                if v.starts_with("other") {
-                    let cur = self.shape_sel.and_then(|i| self.sheet().shapes_new.get(i)).and_then(|sp| {
-                        if fill { sp.fill.clone() } else { sp.line.clone() }
-                    }).unwrap_or_default();
-                    self.prompt = Some((if fill { "shape-fill-rgb" } else { "shape-line-rgb" }, Editor::new(&cur)));
-                } else {
-                    let c = v.strip_prefix('#').map(|h| h.to_uppercase());
-                    // The first row: no fill for the fill, "automatic" (black) for the line
-                    let c = c.or_else(|| (!fill).then(|| "000000".to_string()));
-                    let tag = c.clone().unwrap_or_default();
-                    self.shape_edit(move |sp| {
-                        if fill { sp.fill = c; sp.fill_grad = None; } else { sp.line = c; }
-                    });
-                    if !tag.is_empty() { self.add_recent_color(&tag); }
-                    self.status = if fill {
-                        if tag.is_empty() { ui::t!("fill_removed").into() } else { ui::tf!("fill_set", format!("#{tag}")).into() }
-                    } else {
-                        ui::tf!("made_line", format!("#{tag}")).into()
-                    };
-                }
-            }
-            "shape-line-size" => {
-                if v == "none" {
-                    self.shape_edit(|sp| sp.line = None);
-                    self.status = ui::t!("removed_line").into();
-                } else if let Ok(w) = v.parse::<f32>() {
-                    self.shape_edit(move |sp| {
-                        sp.line_w = w;
-                        if sp.line.is_none() { sp.line = Some("000000".into()); }
-                    });
-                    self.status = ui::tf!("line_width_pt", format!("{w}")).into();
-                }
-            }
+            "shape-fill-type" => self.picked_shape_fill_type(v),
+            "shape-fill-color" | "shape-line-color" => self.picked_shape_fill_color(v),
+            "shape-line-size" => self.picked_shape_line_size(v),
             "shape-line-type" => {
                 let d = (v != "solid").then(|| v.to_string());
                 self.shape_edit(move |sp| {
@@ -734,274 +311,32 @@ impl Calc {
             // 変更履歴の一覧。選んだらその場所へ跳ぶ(戻す機能ではない)。
             // 先頭の「記録を始める」だけは新しい記録を始める
             "changes-pick" => {
-                if v == "track-start" {
-                    self.track_changes();
+                if !self.picked_changes_pick(v) {
                     return;
                 }
-                // 「日時 シート!A1 …」の形からシート名と番地を取る
-                if let Some(tok) = v.split_whitespace().nth(2) {
-                    if let Some((sh, a1)) = tok.rsplit_once('!') {
-                        if let Some(i) = self.book.sheets.iter().position(|s| s.name == sh) {
-                            self.active = i;
-                        }
-                        if let Some(p) = Pos::parse(a1) {
-                            self.anchor = None;
-                            self.cursor = p;
-                            self.follow();
-                            self.sync_input();
-                            self.status = ui::tf!("jumped_2", tok).into();
-                        }
-                    }
-                }
             }
-            "pivot-sort-pick" => {
-                if let Some(i) = self.pivot_at(self.cursor).or_else(|| self.pivot_flt.as_ref().map(|(p, _, _)| *p)) {
-                    let so = match v {
-                        "labels_z" | "labels_z_2" | "largest_value_first" | "smallest_value_first" => {
-                            v.to_string()
-                        }
-                        _ => String::new(), // そのまま
-                    };
-                    if let Some(mut d) = self.book.pivots.get(i).cloned() {
-                        d.sort = so;
-                        self.spawn_pivot(d, Some(i), cx);
-                    }
-                }
-            }
-            "pivot-showas-pick" => {
-                if let Some(i) = self.pivot_at(self.cursor) {
-                    let sa = match v {
-                        "total" | "running_total" | "difference" => v.to_string(),
-                        _ => String::new(), // そのまま
-                    };
-                    if let Some(mut d) = self.book.pivots.get(i).cloned() {
-                        d.show_as = sa.clone();
-                        // 累計と差は積み上げなので、小計・総計を落とす
-                        // (途中に総計が挟まると読み違えるため)
-                        if sa == "running_total" || sa == "difference" {
-                            d.totals = false;
-                            d.subtotals = false;
-                        }
-                        self.spawn_pivot(d, Some(i), cx);
-                    }
-                }
-            }
-            "pivot-style-pick" => {
-                if let Some(i) = self.pivot_at(self.cursor) {
-                    let style = match v {
-                        "green" | "orange" | "grey" => v.to_string(),
-                        _ => String::new(), // 青(既定)
-                    };
-                    if let Some(mut d) = self.book.pivots.get(i).cloned() {
-                        d.style = style;
-                        self.spawn_pivot(d, Some(i), cx);
-                    }
-                }
-            }
+            "pivot-sort-pick" => self.picked_pivot_sort_pick(v, cx),
+            "pivot-showas-pick" => self.picked_pivot_showas_pick(v, cx),
+            "pivot-style-pick" => self.picked_pivot_style_pick(v, cx),
             "pivot-filter-pick" => {
-                if v == "show_everything_again" {
-                    if let Some((pi, field, _)) = self.pivot_flt.take() {
-                        if let Some(mut d) = self.book.pivots.get(pi).cloned() {
-                            d.hide.retain(|(f, _)| *f != field);
-                            self.spawn_pivot(d, Some(pi), cx);
-                        }
-                    }
+                if !self.picked_pivot_filter_pick(v, cx) {
                     return;
                 }
-                if v == "filter_label" {
-                    // 含む/で始まる/で終わる 語 — 合う値以外を hide に落とす
-                    self.prompt = Some(("pivot-label", Editor::new("")));
-                    return; // pivot_flt はパネルの確定まで持つ
-                }
-                if v == "filter_value" {
-                    let cur = self
-                        .pivot_flt
-                        .as_ref()
-                        .and_then(|(pi, _, _)| self.book.pivots.get(*pi))
-                        .and_then(|d| d.vfilter.as_ref())
-                        .map(|(op, th)| format!("{op} {th}"))
-                        .unwrap_or_default();
-                    self.prompt = Some(("pivot-vfilter", Editor::new(&cur)));
-                    return;
-                }
-                if v == "sort" {
-                    let at = self.pop_anchor();
-                    let Some(pi) = self.pivot_flt.as_ref().map(|(p, _, _)| *p) else { return };
-                    let cur = self.book.pivots.get(pi).map(|d| d.sort.clone()).unwrap_or_default();
-                    let items: Vec<(String, String)> = [
-                        // **「そのまま」を流用しない。** あちらは計算の種類の
-                        // 選択肢で、全言語で「計算しない」と訳されている —
-                        // 並べ替えの一覧に置くと意味が変わる(2026-08-13、
-                        // 訳す人が気づいた)
-                        ui::item!("not_sort"),
-                        ui::item!("labels_z"),
-                        ui::item!("labels_z_2"),
-                        ui::item!("largest_value_first"),
-                        ui::item!("smallest_value_first"),
-                    ]
-                    .iter()
-                    .map(|(k, l)| {
-                        let key = if *k == "not_sort" { "" } else { *k };
-                        (k.to_string(), if key == cur { format!("✓ {l}") } else { l.to_string() })
-                    })
-                    .collect();
-                    self.pick_note = Some(ui::t!("sort_value_means_leftmost").into());
-                    self.pick_kind = "pivot-sort-pick";
-                    self.pick = Some((items, at));
-                    return;
-                }
-                if v == "group" {
-                    let at = self.pop_anchor();
-                    let field = self.pivot_flt.as_ref().map(|(_, f, _)| f.clone()).unwrap_or_default();
-                    self.pick_note =
-                        Some(ui::tf!("group_pick_unit", field).into());
-                    self.pick_kind = "pivot-group-pick";
-                    self.pick = Some((
-                        menu(&[
-                            ui::item!("months"),
-                            ui::item!("quarters"),
-                            ui::item!("years"),
-                            ui::item!("number_range"),
-                            ui::item!("ungroup"),
-                        ]),
-                        at,
-                    ));
-                    return;
-                }
-                if v == "apply_filter" {
-                    let Some((pi, field, hidden)) = self.pivot_flt.take() else { return };
-                    if let Some(mut d) = self.book.pivots.get(pi).cloned() {
-                        d.hide.retain(|(f, _)| *f != field);
-                        if !hidden.is_empty() {
-                            d.hide.push((field, hidden.into_iter().collect()));
-                        }
-                        self.spawn_pivot(d, Some(pi), cx);
-                    }
-                    return;
-                }
-                if let Some((_, _, hidden)) = &mut self.pivot_flt {
-                    let v = v.to_string();
-                    if !hidden.remove(&v) {
-                        hidden.insert(v);
-                    }
-                }
-                self.pivot_filter_pick();
-                return;
             }
             "cond-manage-pick" => {
-                let Some(i) = v.split(')').next().and_then(|n| n.trim().parse::<usize>().ok())
-                else { return };
-                let i = i - 1;
-                if i >= self.book.sheets[self.active].cond.len() { return }
-                self.cond_pend = Some(i);
-                let at = self.pop_anchor();
-                self.pick_note = Some(ui::tf!("what_rule", i + 1).into());
-                self.pick_kind = "cond-act-pick";
-                self.pick = Some((
-                    menu(&[ui::item!("go_there"), ui::item!("delete_rule")]),
-                    at,
-                ));
-                return;
+                if !self.picked_cond_manage_pick(v) {
+                    return;
+                }
             }
             "cond-act-pick" => {
-                let Some(i) = self.cond_pend.take() else { return };
-                let Some(rule) = self.book.sheets[self.active].cond.get(i).cloned() else {
+                if !self.picked_cond_act_pick(v) {
                     return;
-                };
-                if v == "go_there" {
-                    let (a, b) = rule.range;
-                    self.anchor = Some(b);
-                    self.cursor = a;
-                    self.sync_input();
-                    self.status = ui::tf!("jumped", a.a1(), b.a1()).into();
-                } else {
-                    self.checkpoint();
-                    self.book.sheets[self.active].cond.remove(i);
-                    self.dirty = true;
-                    self.status = ui::tf!(
-                        "removed_rule",
-                        rule.range.0.a1(), rule.range.1.a1(), cond_kind_name(&rule.kind)
-                    )
-                    .into();
                 }
             }
             "csv-import-pick" => {
-                if v.starts_with("→ ") {
-                    // 取り込む(下ごしらえ済みの grid を流し込む)
-                    let Some(pend) = self.import_pend.take() else { return };
-                    if pend.grid.is_empty() {
-                        self.status = ui::t!("no_rows_read_check").into();
-                        self.import_pend = Some(pend);
-                        self.import_pick();
-                        return;
-                    }
-                    self.checkpoint();
-                    let n_rows = pend.grid.len();
-                    let n = crate::util::paste_typed_text(
-                        &mut self.book.sheets[self.active],
-                        pend.dest,
-                        &pend.grid,
-                        self.book.date1904,
-                    );
-                    recalc_book(&mut self.book, self.active);
-                    self.dirty = true;
-                    self.sync_input();
-                    self.status = ui::tf!(
-                        "imported_rows_fields_values",
-                        n_rows, n, pend.dest.a1()
-                    )
-                    .into();
+                if !self.picked_csv_import_pick(v, cx) {
                     return;
                 }
-                // PDF: 表を次のものへ回す
-                let table_head = format!("{}: ", ui::t!("table_2"));
-                if v.starts_with(&table_head) {
-                    if let Some(p) = &mut self.import_pend {
-                        if !p.pdf.is_empty() {
-                            p.pdf_at = (p.pdf_at + 1) % p.pdf.len();
-                            p.grid = p.pdf[p.pdf_at].2.clone();
-                        }
-                    }
-                    self.import_pick();
-                    return;
-                }
-                let enc_head = format!("{}: ", ui::t!("encoding"));
-                let delim_head = format!("{}: ", ui::t!("delimiter"));
-                let dest_head = format!("{}: ", ui::t!("destination"));
-                if v.starts_with(&enc_head) {
-                    if let Some(pend) = &mut self.import_pend {
-                        pend.enc = (pend.enc + 1) % crate::py::import_encs().len();
-                    }
-                    self.import_reparse(cx);
-                    return;
-                }
-                if v.starts_with(&delim_head) {
-                    let mut ask_custom = false;
-                    if let Some(pend) = &mut self.import_pend {
-                        pend.delim = (pend.delim + 1) % crate::py::import_delims().len();
-                        // 実体は3つ目へ移った(1つ目=鍵, 2つ目=見出し)
-                        ask_custom =
-                            crate::py::import_delims()[pend.delim].2 == "other_2";
-                    }
-                    if ask_custom {
-                        self.prompt = Some(("csv-delim", Editor::new("")));
-                    } else {
-                        self.import_reparse(cx);
-                    }
-                    return;
-                }
-                if v.starts_with(&dest_head) {
-                    let cur = self
-                        .import_pend
-                        .as_ref()
-                        .map(|p| p.dest.a1())
-                        .unwrap_or_default();
-                    self.prompt = Some(("csv-dest", Editor::new(&cur)));
-                    return;
-                }
-                // プレビューの行は何もしない(パネルは開いたまま)
-                self.import_pick();
-                return;
             }
             "spark-kind-pick" => {
                 let kind = match v {
@@ -1019,157 +354,26 @@ impl Calc {
                 self.apply_pick_inner(v, cx);
             }
             "dedup-pick" => {
-                let header_label = ui::t!("first_row_header_keep").to_string();
-                if v == format!("→ {}", ui::t!("delete")) {
-                    let Some((list, header)) = self.dedup_pend.take() else { return };
-                    let cols: Vec<u32> =
-                        list.iter().filter(|(_, _, on)| *on).map(|(c, _, _)| *c).collect();
-                    if cols.is_empty() {
-                        self.status = ui::t!("pick_least_one_column").into();
-                        self.dedup_pend = Some((list, header));
-                        self.dedup_pick();
-                        return;
-                    }
-                    self.checkpoint();
-                    let all = cols.len() == list.len();
-                    let n = self.book.sheets[self.active]
-                        .remove_duplicate_rows_in(header, if all { &[] } else { &cols });
-                    self.dirty = true;
-                    recalc_book(&mut self.book, self.active);
-                    self.sync_input();
-                    // 何件消したかを黙らない
-                    self.status = ui::tf!("duplicate_rows_removed", n).into();
-                } else if let Some((list, header)) = &mut self.dedup_pend {
-                    if v == header_label {
-                        *header = !*header;
-                    } else if let Some(item) = list.iter_mut().find(|(_, n, _)| *n == v) {
-                        item.2 = !item.2;
-                    }
-                    self.dedup_pick();
+                if !self.picked_dedup_pick(v) {
                     return;
                 }
             }
             "pivot-group-pick" => {
-                let Some((pi, field, _)) = self.pivot_flt.clone() else { return };
-                if v == "number_range" {
-                    self.prompt = Some(("pivot-group-width", Editor::new("")));
+                if !self.picked_pivot_group_pick(v, cx) {
                     return;
                 }
-                let Some(mut d) = self.book.pivots.get(pi).cloned() else { return };
-                d.group_by.retain(|(f, _)| *f != field);
-                if v != "ungroup" {
-                    d.group_by.push((field, v.to_string()));
-                }
-                self.pivot_flt = None;
-                self.spawn_pivot(d, Some(pi), cx);
             }
             // **壊れたブックの逃げ道**(開いて修復。2026-08-22)
             "repair" => {
-                let Some((path, bytes)) = self.repair_pend.take() else { return };
-                // **矢印では分けられません**(2026-08-26)。鍵が記号に
-                // なったので、拾う操作の鍵と名指しで比べます。控えの名前は
-                // ファイル名なので、この鍵と重なりません
-                if v != "salvage_what_can_read" {
-                    // 控えから開く。**元のファイルは触りません**
-                    let record = ops::history::list(Some(&path));
-                    if let Some((_, q)) = record.into_iter().find(|(n, _)| *n == v) {
-                        self.open_version(&q);
-                    }
+                if !self.picked_repair(v) {
                     return;
-                }
-                let s = sheet::xlsx::salvage(&bytes);
-                if !s.any() {
-                    self.status =
-                        ui::t!("nothing_salvaged_no_part").into();
-                    return;
-                }
-                match sheet::xlsx::read_damaged(std::io::Cursor::new(s.bytes)) {
-                    Ok((mut book, rep)) => {
-                        crate::recalc_opened(&mut book);
-                        // **読めなかった部品を一件ずつ並べます。**
-                        // 「修復しました」だけでは、どこに穴が空いたか分かりません
-                        let mut notes: Vec<gpui::SharedString> = s
-                            .lost
-                            .iter()
-                            .map(|(n, why)| {
-                                gpui::SharedString::from(
-                                    ui::tf!("not_read_3", n.clone(), why.clone())
-                                        .to_string(),
-                                )
-                            })
-                            .collect();
-                        if notes.is_empty() {
-                            notes.push(gpui::SharedString::from(
-                                ui::t!("every_part_salvaged_only")
-                                    .to_string(),
-                            ));
-                        }
-                        let status = ui::tf!(
-                            "opened_salvaged_parts_not",
-                            s.kept.len(),
-                            s.lost.len()
-                        )
-                        .to_string();
-                        // Parts that are not in the zip, and parts that are cut off
-                        notes.extend(ui::damaged::part_lines(&rep.broken).into_iter().map(gpui::SharedString::from));
-                        let mut parts: Vec<String> = s.lost.iter().map(|(n, _)| n.clone()).chain(rep.broken).collect();
-                        if parts.is_empty() {
-                            // Only the directory of the zip was broken
-                            parts.push("zip".to_string());
-                        }
-                        self.adopt_salvaged(path, book, notes, status, parts);
-                    }
-                    Err(e) => {
-                        self.status =
-                            ui::tf!("not_open_even_salvaged", e).into()
-                    }
                 }
             }
             // シナリオ。名前を押すとその値を書き戻す
             "scenario" => {
-                if v.starts_with("new_scenario_current_values") {
-                    let (a, b) = self.sel_rect();
-                    let n = (b.row - a.row + 1) as usize * (b.col - a.col + 1) as usize;
-                    if n > 64 {
-                        self.status = ui::t!(
-                            "too_many_cells_selected"
-                        )
-                        .into();
-                        return;
-                    }
-                    self.prompt = Some(("scenario-name", Editor::new("")));
-                    self.status =
-                        ui::tf!("type_name_scenario_press", n)
-                            .into();
+                if !self.picked_scenario(v) {
                     return;
                 }
-                if v.starts_with("delete_scenario") {
-                    let at = self.pop_anchor();
-                    let items: Vec<(String, String)> = self
-                        .sheet()
-                        .scenarios
-                        .iter()
-                        .map(|s| (s.name.clone(), s.name.clone()))
-                        .collect();
-                    self.pick_note = Some(ui::t!("choose_scenario_delete").into());
-                    self.pick_kind = "scenario-del";
-                    self.pick = Some((items, at));
-                    return;
-                }
-                let name = v.to_string();
-                let Some(sc) = self.sheet().scenarios.iter().find(|s| s.name == name).cloned()
-                else {
-                    return;
-                };
-                self.checkpoint();
-                for (p, val) in &sc.cells {
-                    self.sheet_mut().set(*p, book::Cell::input(val));
-                }
-                crate::recalc_book(&mut self.book, self.active);
-                self.dirty = true;
-                self.status =
-                    ui::tf!("applied_scenario_cells_ctrl", name, sc.cells.len())
-                        .into();
             }
             "scenario-del" => {
                 let name = v.to_string();
@@ -1182,95 +386,28 @@ impl Calc {
             }
             // レポートの接続。押すたびに入切して、一覧は開いたまま
             "slicer-refs" => {
-                let name = v.to_string();
-                let existed = self.book.pivots.iter().any(|d| d.name == name);
-                if existed {
-                    if let Some(sl) = self.slicers.get_mut(self.slicer_sel) {
-                        if let Some(i) = sl.pivots.iter().position(|x| *x == name) {
-                            sl.pivots.remove(i);
-                        } else {
-                            sl.pivots.push(name);
-                        }
-                    }
-                    // 繋いだ(外した)その場で、いまの絞りを合わせる
-                    self.slicer_push_to_pivots(self.slicer_sel, cx);
+                if !self.picked_slicer_refs(v, cx) {
+                    return;
                 }
-                self.slicer_refs_pick();
-                return;
             }
             // おすすめを1つ選んだ。**ここで初めて作ります**
             "pivot-suggest" => {
-                if v.starts_with("choose_fields_myself_rows") {
-                    self.status =
-                        ui::t!("click_headers_lay_out").into();
-                    self.pivot_pick("pivot-rows-pick");
+                if !self.picked_pivot_suggest(v, cx) {
                     return;
                 }
-                let Some(i) = v.strip_prefix('#').and_then(|x| x.parse::<usize>().ok()) else {
-                    return;
-                };
-                let Some(sg) = self.pivot_suggests.get(i).cloned() else { return };
-                let Some(mut pend) = self.pivot_pend.take() else { return };
-                pend.rows_sel = sg.rows_sel;
-                pend.cols_sel = sg.cols_sel;
-                let value = sg.value;
-                self.insert_pivot(pend, value, sg.agg, cx);
             }
             "pivot-rows-pick" => {
-                if v == "next_choose_columns" {
-                    let ok = self
-                        .pivot_pend
-                        .as_ref()
-                        .map(|p| !p.rows_sel.is_empty())
-                        .unwrap_or(false);
-                    if !ok {
-                        self.status =
-                            ui::t!("pick_least_one_header").into();
-                    } else {
-                        self.status = ui::t!("headers_spread_columns_optional").into();
-                        self.pivot_pick("pivot-cols-pick");
-                        return;
-                    }
-                } else if let Some(p) = &mut self.pivot_pend {
-                    let h = v.to_string();
-                    if let Some(i) = p.rows_sel.iter().position(|x| *x == h) {
-                        p.rows_sel.remove(i);
-                    } else if p.headers.contains(&h) {
-                        p.rows_sel.push(h);
-                    }
-                }
-                self.pivot_pick("pivot-rows-pick");
-                return;
-            }
-            "pivot-cols-pick" => {
-                if v == "done_columns_optional" {
-                    self.status = ui::t!("click_header_use_values").into();
-                    self.pivot_pick("pivot-val-pick");
+                if !self.picked_pivot_rows_pick(v) {
                     return;
                 }
-                if let Some(p) = &mut self.pivot_pend {
-                    let h = v.to_string();
-                    if let Some(i) = p.cols_sel.iter().position(|x| *x == h) {
-                        p.cols_sel.remove(i);
-                    } else if p.headers.contains(&h) {
-                        p.cols_sel.push(h);
-                    }
+            }
+            "pivot-cols-pick" => {
+                if !self.picked_pivot_cols_pick(v) {
+                    return;
                 }
-                self.pivot_pick("pivot-cols-pick");
-                return;
             }
             "pivot-val-pick" => {
-                let known = self
-                    .pivot_pend
-                    .as_ref()
-                    .map(|p| p.headers.contains(&v.to_string()))
-                    .unwrap_or(false);
-                if known {
-                    if let Some(p) = &mut self.pivot_pend {
-                        p.val_sel = v.to_string();
-                    }
-                    self.status = ui::tf!("how_should_aggregated", v).into();
-                    self.pivot_pick("pivot-agg-pick");
+                if !self.picked_pivot_val_pick(v) {
                     return;
                 }
             }
@@ -1282,17 +419,7 @@ impl Calc {
                 self.insert_pivot(pend, value, agg, cx);
             }
             // 並べ替えの「拡張しますか」(選択の横にデータが続いているとき)
-            "sort-expand" => {
-                let asc = self.sort_pend.take().unwrap_or(true);
-                if v.starts_with("expand_selection_neighbouring_columns") {
-                    self.sort_expanded(asc);
-                } else if v.starts_with("sort_selection_only_fall") {
-                    let (a, b) = self.sel_rect();
-                    self.sort_range_now(a, b, asc);
-                } else {
-                    self.status = ui::t!("sort_cancelled").into();
-                }
-            }
+            "sort-expand" => self.picked_sort_expand(v),
             // 消去の4択(すべて/書式/数式と値/コメント)
             // run_cmd を通すので操作の記録に残る
             "clear-pick" => {
@@ -1305,19 +432,9 @@ impl Calc {
             // セルの挿入・削除の4択。右へ/下へは選んだ範囲の形でずらし、
             // 行全体・列全体は範囲の行数(列数)ぶん出し入れする
             "cell-ins-pick" | "cell-del-pick" => {
-                let ins = self.pick_kind == "cell-ins-pick";
-                let id = match (v, ins) {
-                    ("shift_cells_right", _) => "inscell-right",
-                    ("shift_cells_down", _) => "inscell-down",
-                    ("shift_cells_left", _) => "delcell-left",
-                    ("shift_cells_up", _) => "delcell-up",
-                    ("entire_row", true) => "insrows",
-                    ("entire_row", false) => "delrows",
-                    ("entire_column", true) => "inscols",
-                    ("entire_column", false) => "delcols",
-                    _ => return,
-                };
-                self.run_cmd(id, cx);
+                if !self.picked_cell_ins_pick(v, cx) {
+                    return;
+                }
             }
             // 結合の4択(本家のドロップダウン)
             "vert-pick" => {
@@ -1326,298 +443,58 @@ impl Calc {
                 self.set_vert(w);
             }
             "merge-pick" => {
-                let kind = match v {
-                    "merge_across_row_row" => "横方向",
-                    "merge_cells_leave_alignment" => "結合だけ",
-                    "unmerge" => "解除",
-                    _ => "centre",
-                };
-                self.merge_selection(kind);
-                if self.pick.is_some() {
-                    return; // 値の確認へ(pick_kind を戻さない)
+                if !self.picked_merge_pick(v) {
+                    return;
                 }
             }
             // 通貨を選んだ。**記号は選んだもの、並びは画面の言語**
             "currency" => {
-                // More formats: the Number Format dialog, as in Euro-Office
-                if v == "currency_more" {
-                    self.open_numfmt();
+                if !self.picked_currency(v) {
                     return;
                 }
-                let Some((_, label, sym, dec)) =
-                    currencies().iter().find(|(k, _, _, _)| *k == v).cloned()
-                else {
-                    return;
-                };
-                let pattern = book::datetime_names::names(ui::language()).currency_pattern;
-                let code = currency_code(sym, dec, pattern);
-                let c = code.clone();
-                self.fmt(move |f| f.number_format = Some(c.clone()));
-                self.status =
-                    ui::tf!("currency_set_code", label, code).into();
             }
             // 日付の形を選んだ
             "datefmt" => {
-                let Some((_, label, code)) =
-                    date_formats().into_iter().find(|(k, _, _)| *k == v)
-                else {
-                    return;
-                };
-                let c = code.clone();
-                self.fmt(move |f| f.number_format = Some(c.clone()));
-                self.status = ui::tf!("date_style_set_code", label, code).into();
-            }
-            "numfmt-pick" => {
-                if v.starts_with("other") {
-                    // More formats: the Number Format dialog
-                    self.open_numfmt();
+                if !self.picked_datefmt(v) {
                     return;
                 }
-                if let Some((_, label, code)) = Calc::eo_numfmts().into_iter().find(|(k, _, _)| *k == v) {
-                    let c = code.clone();
-                    self.fmt(move |f| f.number_format = c.clone());
-                    // The label, not the key (the code is the format code itself, untranslated)
-                    self.status = match &code {
-                        Some(c) => ui::tf!("number_format_set_code", label, c).into(),
-                        None => ui::t!("number_format_reset_general").into(),
-                    };
+            }
+            "numfmt-pick" => {
+                if !self.picked_numfmt_pick(v) {
+                    return;
                 }
             }
             "changecase" => {
-                let large = self.is_large();
-                let (a, b) = if large {
-                    match self.large_sel() {
-                        Ok(r) => r,
-                        Err(why) => {
-                            self.status = why.into();
-                            return;
-                        }
-                    }
-                } else {
-                    self.sel_rect()
-                };
-                // A large table takes the new texts together or not at all
-                let mut put: Vec<(Pos, Cell)> = Vec::new();
-                if !large {
-                    self.checkpoint();
-                }
-                let mut n = 0usize;
-                for r in a.row..=b.row {
-                    for c in a.col..=b.col {
-                        let p = Pos::new(r, c);
-                        let Some(cell) = self.shown_cell(p).map(|x| x.into_owned()) else { continue };
-                        if cell.formula.is_some() {
-                            continue; // 式の結果は触らない(次の計算で戻ってしまう)
-                        }
-                        let book::Value::Text(t) = &cell.value else { continue };
-                        let new_t = change_case(t, v);
-                        if new_t != *t {
-                            let mut cell = cell;
-                            cell.value = book::Value::Text(new_t);
-                            if large {
-                                put.push((p, cell));
-                            } else {
-                                self.sheet_mut().set(p, cell);
-                            }
-                            n += 1;
-                        }
-                    }
-                }
-                if large && n > 0 {
-                    if let Err(why) = self.large_apply(put) {
-                        self.status = why.into();
-                        return;
-                    }
-                }
-                if n == 0 {
-                    if !large {
-                        self.undo_stack.pop();
-                    }
-                    self.status = ui::t!("nothing_selection_changes_case").into();
-                } else {
-                    self.dirty = true;
-                    self.sync_input();
-                    self.status = ui::tf!("changed_case_cells", n).into();
+                if !self.picked_changecase(v) {
+                    return;
                 }
             }
             "orient-pick" => {
-                // **鍵をそのまま文に差し込まない。** 見出しを一緒に持って回る
-                let (deg, label): (Option<i32>, &'static str) = match v {
-                    "no_rotation" => (Some(0), ui::t!("no_rotation")),
-                    "rotate_up_45" => (Some(45), ui::t!("rotate_up_45")),
-                    "rotate_down_45" => (Some(135), ui::t!("rotate_down_45")),
-                    "rotate_up_90" => (Some(90), ui::t!("rotate_up_90")),
-                    "rotate_down_90" => (Some(180), ui::t!("rotate_down_90")),
-                    "vertical_stack_one_character" => (Some(255), ui::t!("vertical_stack_one_character")),
-                    "cell_align_format" => {
-                        // Euro-Office opens its Format Cells dialog on the alignment tab; the
-                        // cell settings panel on the right has the angle and the text control
-                        self.right_open = true;
-                        self.right_face = 0;
-                        return;
-                    }
-                    _ => (None, ""),
-                };
-                match deg {
-                    Some(0) => {
-                        self.fmt(|f| f.rotation = None);
-                        self.status = ui::t!("text_orientation_reset").into();
-                    }
-                    Some(d) => {
-                        self.fmt(move |f| f.rotation = Some(d));
-                        self.status = if d == 255 {
-                            ui::t!("text_stacked_vertically").into()
-                        } else {
-                            ui::tf!("text_set", label).into()
-                        };
-                    }
-                    None => {
-                        // その他 = 任意の角度(-90〜90)
-                        self.prompt = Some(("text-angle", Editor::new("")));
-                        return; // パネルの確定まで
-                    }
+                if !self.picked_orient_pick(v) {
+                    return;
                 }
             }
             "font-color" => {
-                if v.starts_with("other") {
-                    let cur = self.last_font_color.clone().or_else(|| self.sheet().get(self.cursor).and_then(|x| x.fmt.color.clone()));
-                    self.open_color_dlg("font-color-rgb", cur);
-                    return; // パネルの確定まで
-                }
-                // A colour of the palette
-                if let Some(hx) = v.strip_prefix('#') {
-                    // A colour of the theme is kept as the theme colour (number and tint)
-                    let th = ui::palette::take_theme();
-                    let hx = th.map_or_else(|| hx.to_string(), |(i, t)| book::theme::resolve(&self.book.theme, i, t as f32 / 1000.0));
-                    let c = Some(hx.clone());
-                    self.last_font_color = c.clone();
-                    self.fmt(move |f| {
-                        f.color = c.clone();
-                        f.color_theme = th;
-                    });
-                    self.status = ui::tf!("font_colour_set", format!("#{hx}")).into();
+                if !self.picked_font_color(v) {
                     return;
-                }
-                if let Some((_, label, hx)) = font_colors().iter().find(|(k, _, _)| *k == v) {
-                    let c = hx.map(|h| h.to_string());
-                    self.last_font_color = c.clone();
-                    self.fmt(move |f| f.color = c.clone());
-                    // 鍵ではなく見出し(訳した文に日本語を混ぜない)
-                    self.status = if hx.is_some() {
-                        ui::tf!("font_colour_set", label).into()
-                    } else {
-                        ui::t!("font_colour_reset_automatic").into()
-                    };
                 }
             }
             "fill-color" => {
-                if v.starts_with("other") {
-                    let cur = self.last_fill_color.clone().or_else(|| self.sheet().get(self.cursor).and_then(|x| x.fmt.fill.clone()));
-                    self.open_color_dlg("fill-color-rgb", cur);
-                    return; // パネルの確定まで
-                }
-                // A colour of the palette: a solid fill (a pattern or a gradient goes away)
-                if let Some(hx) = v.strip_prefix('#') {
-                    let th = ui::palette::take_theme();
-                    let hx = th.map_or_else(|| hx.to_string(), |(i, t)| book::theme::resolve(&self.book.theme, i, t as f32 / 1000.0));
-                    let c = Some(hx.clone());
-                    self.last_fill_color = c.clone();
-                    self.fmt(move |f| {
-                        f.fill = c.clone();
-                        f.fill_theme = th;
-                        f.fill_pattern = None;
-                        f.fill_bg = None;
-                        f.fill_grad = None;
-                    });
-                    self.status = ui::tf!("fill_set", format!("#{hx}")).into();
+                if !self.picked_fill_color(v) {
                     return;
-                }
-                // 2段目へ(柄・グラデーション)。1段目と同じ場所に重ねる
-                if v == "apply_pattern" || v == "gradient" {
-                    let at = self
-                        .pick
-                        .as_ref()
-                        .map(|(_, at)| *at)
-                        .unwrap_or_else(|| self.pop_anchor());
-                    let grad = v.starts_with("gradient_2");
-                    self.pick_kind = if grad { "fill-grad" } else { "fill-pattern" };
-                    self.pick_note = Some(
-                        if grad { ui::t!("gradient_2") } else { ui::t!("pattern") }.into(),
-                    );
-                    self.pick = Some((menu(&if grad { grad_dirs() } else { fill_patterns() }), at));
-                    return;
-                }
-                if v == "pattern_background_colour" {
-                    // **柄が無いときは効かない。そう言う** — 押して何も
-                    // 起きないと、鍵が効かないのか柄が無いのか分からない
-                    let has = self
-                        .sheet()
-                        .get(self.cursor)
-                        .map(|c| c.fmt.fill_pattern.is_some())
-                        .unwrap_or(false);
-                    if !has {
-                        self.status =
-                            ui::t!("cell_no_pattern_pick").into();
-                        return;
-                    }
-                    let cur = self.sheet().get(self.cursor).and_then(|x| x.fmt.fill_bg.clone());
-                    self.open_color_dlg("fill-bg-rgb", cur);
-                    return;
-                }
-                if let Some((_, label, hx)) = fill_colors().iter().find(|(k, _, _)| *k == v) {
-                    let c = hx.map(|h| h.to_string());
-                    self.last_fill_color = c.clone();
-                    // **色を選ぶ = べた塗り。** 柄と虹は外す — 単色を選んだのに
-                    // 前の網目が残っていたら、選んだ物と見える物が食い違う
-                    self.fmt(move |f| {
-                        f.fill = c.clone();
-                        f.fill_pattern = None;
-                        f.fill_bg = None;
-                        f.fill_grad = None;
-                    });
-                    // 鍵ではなく見出し(訳した文に日本語を混ぜない)
-                    self.status = if hx.is_some() {
-                        ui::tf!("fill_set", label).into()
-                    } else {
-                        ui::t!("fill_removed").into()
-                    };
                 }
             }
             // 柄を掛ける。**いまの塗りの色を前景に**、地は白から始める
             // (地は「柄の地の色…」で後から変えられる)
             "fill-pattern" => {
-                let Some(p) = pattern_kind(v) else { return };
-                let now = self.sheet().get(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
-                // 色が無いまま柄だけ掛けると、白地に白の柄=何も見えない
-                let fg = now.fill.clone().unwrap_or_else(|| "808080".into());
-                let bg = now.fill_bg.clone().unwrap_or_else(|| "FFFFFF".into());
-                self.fmt(move |f| {
-                    f.fill = Some(fg.clone());
-                    f.fill_pattern = Some(p.to_string());
-                    f.fill_bg = Some(bg.clone());
-                    f.fill_grad = None; // 柄と虹は排他(xlsx も塗りの要素は一つ)
-                });
-                let label = fill_patterns().iter().find(|(k, _)| *k == v).map(|(_, l)| *l).unwrap_or("");
-                self.status =
-                    ui::tf!("pattern_set_foreground_current", label).into();
+                if !self.picked_fill_pattern(v) {
+                    return;
+                }
             }
             "fill-grad" => {
-                let Some((deg, path)) = grad_dir_of(v) else { return };
-                let now = self.sheet().get(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
-                // いまの塗りの色から白へ。色が無ければ薄い青から白へ
-                let from = now.fill.clone().unwrap_or_else(|| "DEEAF6".into());
-                self.fmt(move |f| {
-                    f.fill_grad = Some(book::Gradient { center: None, alphas: Vec::new(),
-                        degree_c: deg,
-                        stops: vec![(0, from.clone()), (1000, "FFFFFF".into())],
-                        path: path.then(|| "path".to_string()),
-                    });
-                    f.fill_pattern = None;
-                    f.fill_bg = None;
-                });
-                let label = grad_dirs().iter().find(|(k, _)| *k == v).map(|(_, l)| *l).unwrap_or("");
-                self.status =
-                    ui::tf!("gradient_set_current_fill", label).into();
+                if !self.picked_fill_grad(v) {
+                    return;
+                }
             }
             "sheet-list" => {
                 if let Ok(i) = v.parse::<usize>() {
@@ -1643,18 +520,7 @@ impl Calc {
                     self.sb_show[i] = !self.sb_show[i];
                 }
             }
-            "sheet-move-copy" => {
-                // The sheet the tab menu was opened on is the one to move or copy.
-                if let Some(t) = self.sheet_menu_at {
-                    match v {
-                        "duplicate" | "move_left" | "move_right" => {
-                            self.sheet_menu_at = Some(t);
-                            self.sheet_menu_action(v);
-                        }
-                        _ => self.sheet_menu_at = None,
-                    }
-                }
-            }
+            "sheet-move-copy" => self.picked_sheet_move_copy(v),
             "sheet-menu" => {
                 self.sheet_menu_action(v);
                 if self.pick.is_some() || self.prompt.is_some() {
@@ -1662,30 +528,11 @@ impl Calc {
                 }
             }
             "tab-color" => {
-                if v.starts_with("other") {
-                    let cur = self.book.sheets.get(self.sheet_menu_at.unwrap_or(self.active))
-                        .and_then(|s| s.tab_color.clone())
-                        .map(|h| h.trim_start_matches("FF").to_string());
-                    self.open_color_dlg("tab-color-rgb", cur);
-                    return; // the sheet stays chosen until the colour is typed
+                if !self.picked_tab_color(v) {
+                    return;
                 }
-                self.set_tab_color(v)
             }
-            "history" | "plugin" => {
-                let plugin = self.pick_kind == "plugin";
-                let hit = self.pick_paths.iter().find(|(n, _)| n == v).cloned();
-                if let Some((_, path)) = hit {
-                    if plugin {
-                        match std::fs::read_to_string(&path) {
-                            Ok(code) => self.run_python(code, cx),
-                            Err(e) => self.status = ui::tf!("cant_read", e).into(),
-                        }
-                    } else {
-                        self.open_version(&path);
-                    }
-                }
-                self.pick_paths.clear();
-            }
+            "history" | "plugin" => self.picked_history(v, cx),
             // The lists of Align and Merge Shapes of the ribbon: the id of the item is the command
             "sh-align" | "sh-bool" => match v {
                 "sh-b-union" => self.shapes_boolean(book::BoolOp::Union),
@@ -4153,267 +3000,29 @@ impl Calc {
         let text = ed.text().trim().to_string();
         match kind {
             // テキスト取り込み: その他の区切り(1文字)
-            "csv-delim" => {
-                let t = text.trim();
-                let Some(c0) = t.chars().next() else {
-                    self.status = ui::t!("type_one_delimiter_character").into();
-                    self.prompt = Some((kind, Editor::new("")));
-                    return;
-                };
-                if let Some(pend) = &mut self.import_pend {
-                    pend.custom = c0.to_string();
-                }
-                self.import_reparse(cx);
-            }
+            "csv-delim" => self.prompt_csv_delim(kind, text, cx),
             // テキスト取り込み: 置き場所(A1 の形)
-            "csv-dest" => {
-                let Some(p2) = Pos::parse(text.trim()) else {
-                    self.status = ui::t!("not_valid_cell_use").into();
-                    self.prompt = Some((kind, Editor::new(text.trim())));
-                    return;
-                };
-                if let Some(pend) = &mut self.import_pend {
-                    pend.dest = p2;
-                }
-                self.import_pick();
-            }
+            "csv-dest" => self.prompt_csv_dest(kind, text),
             // 反復計算の入切(回数 変化量。空 Enter = 切)
-            "calc-iter" => {
-                let t = text.trim();
-                if t.is_empty() {
-                    self.book.calc_iter = None;
-                    self.dirty = true;
-                    self.status = ui::t!("iterative_calculation_off_circular").into();
-                    return;
-                }
-                let mut it = t.split_whitespace();
-                let n: Option<u32> = it.next().and_then(|v| v.parse().ok());
-                let d: Option<f64> = match it.next() {
-                    Some(v) => v.parse().ok(),
-                    None => Some(0.001),
-                };
-                match (n, d) {
-                    (Some(n), Some(d)) if n >= 1 && d >= 0.0 => {
-                        self.book.calc_iter = Some((n, d));
-                        self.dirty = true;
-                        recalc_book(&mut self.book, self.active);
-                        self.sync_input();
-                        self.status = ui::tf!(
-                            "iterative_calculation_max_passes",
-                            n, d
-                        )
-                        .into();
-                    }
-                    _ => {
-                        self.status = ui::t!("use_form_100_0").into();
-                        self.prompt = Some((kind, Editor::new(t)));
-                    }
-                }
-            }
+            "calc-iter" => self.prompt_calc_iter(kind, text),
             // ピボット: ラベルで絞る(含む/で始まる/で終わる 語)。
             // 合う値**以外**を hide に落とす — 既存の絞り込み機構に乗せる
-            "pivot-label" => {
-                let Some((pi, field, _)) = self.pivot_flt.take() else { return };
-                let t = text.trim();
-                if t.is_empty() {
-                    self.status = ui::t!("condition_empty_e_g").into();
-                    return;
-                }
-                let (op, word) = match t.split_once(char::is_whitespace) {
-                    Some((a, b)) if ["含む", "で始まる", "で終わる"].contains(&a) => {
-                        (a.to_string(), b.trim().to_string())
-                    }
-                    _ => ("含む".into(), t.to_string()),
-                };
-                let ok = |v: &str| match op.as_str() {
-                    "で始まる" => v.starts_with(&word),
-                    "で終わる" => v.ends_with(&word),
-                    _ => v.contains(&word),
-                };
-                let vals = self.pivot_field_values(pi, &field);
-                let hidden: Vec<String> = vals.into_iter().filter(|v| !ok(v)).collect();
-                if let Some(mut d) = self.book.pivots.get(pi).cloned() {
-                    d.hide.retain(|(f, _)| *f != field);
-                    if !hidden.is_empty() {
-                        d.hide.push((field, hidden));
-                    }
-                    self.spawn_pivot(d, Some(pi), cx);
-                }
-            }
+            "pivot-label" => self.prompt_pivot_label(text, cx),
             // ピボット: 値で絞る(> 1000 の形。空 Enter = 解除)
-            "pivot-vfilter" => {
-                let Some((pi, _, _)) = self.pivot_flt.take() else { return };
-                let t = text.trim();
-                let Some(mut d) = self.book.pivots.get(pi).cloned() else { return };
-                if t.is_empty() {
-                    d.vfilter = None;
-                } else {
-                    let (op, num) = match t.split_once(char::is_whitespace) {
-                        Some((a, b)) if [">", ">=", "<", "<=", "="].contains(&a) => {
-                            (a.to_string(), b.trim())
-                        }
-                        _ => {
-                            self.status =
-                                ui::t!("use_form_1000_operators").into();
-                            self.prompt = Some((kind, Editor::new(t)));
-                            self.pivot_flt = Some((pi, String::new(), Default::default()));
-                            return;
-                        }
-                    };
-                    let Ok(th) = num.parse::<f64>() else {
-                        self.status = ui::t!("threshold_not_number").into();
-                        self.prompt = Some((kind, Editor::new(t)));
-                        self.pivot_flt = Some((pi, String::new(), Default::default()));
-                        return;
-                    };
-                    d.vfilter = Some((op, th));
-                }
-                self.spawn_pivot(d, Some(pi), cx);
-            }
+            "pivot-vfilter" => self.prompt_pivot_vfilter(kind, text, cx),
             // ピボット: 数の幅でグループ化(例: 100)
-            "pivot-group-width" => {
-                let Some((pi, field, _)) = self.pivot_flt.take() else { return };
-                let Ok(w) = text.trim().parse::<f64>() else {
-                    self.status = ui::t!("width_not_number_e").into();
-                    self.prompt = Some((kind, Editor::new(text.trim())));
-                    self.pivot_flt = Some((pi, field, Default::default()));
-                    return;
-                };
-                if w <= 0.0 {
-                    self.status = ui::t!("width_must_greater_than").into();
-                    self.prompt = Some((kind, Editor::new(text.trim())));
-                    self.pivot_flt = Some((pi, field, Default::default()));
-                    return;
-                }
-                let Some(mut d) = self.book.pivots.get(pi).cloned() else { return };
-                d.group_by.retain(|(f, _)| *f != field);
-                d.group_by.push((field, format!("幅:{w}")));
-                self.spawn_pivot(d, Some(pi), cx);
-            }
+            "pivot-group-width" => self.prompt_pivot_group_width(kind, text, cx),
             // 列の幅・行の高さの数値指定(選んだ列・行ぶん。空 = 既定に戻す)
-            "col-width" | "row-height" => {
-                let is_col = kind == "col-width";
-                let (a, b) = self.sel_rect();
-                let t = text.trim();
-                if t.is_empty() {
-                    self.checkpoint();
-                    if is_col {
-                        for c in a.col..=b.col {
-                            self.sheet_mut().col_mm.remove(&c);
-                            self.sheet_mut().col_xlsx.remove(&c);
-                        }
-                    } else {
-                        for r in a.row..=b.row {
-                            self.sheet_mut().row_height.remove(&r);
-                        }
-                    }
-                    self.dirty = true;
-                    self.status = ui::t!("reset_default_size").into();
-                    return;
-                }
-                let Ok(v) = t.parse::<f32>() else {
-                    self.status = ui::t!("use_ascii_digits_e").into();
-                    self.prompt = Some((kind, Editor::new(t)));
-                    return;
-                };
-                let ok = if is_col { (0.0..=255.0).contains(&v) } else { (0.0..=409.0).contains(&v) };
-                if !ok {
-                    self.status = if is_col {
-                        ui::t!("column_width_must_0").into()
-                    } else {
-                        ui::t!("row_height_must_0").into()
-                    };
-                    self.prompt = Some((kind, Editor::new(t)));
-                    return;
-                }
-                self.checkpoint();
-                if is_col {
-                    let basis = self.book.col_basis;
-                    for c in a.col..=b.col {
-                        self.sheet_mut().set_col_xlsx(c, v, &basis);
-                    }
-                    self.status = ui::tf!("column_width_set_columns", v, b.col - a.col + 1).into();
-                } else {
-                    for r in a.row..=b.row {
-                        self.sheet_mut().row_height.insert(r, v);
-                    }
-                    self.status = ui::tf!("row_height_set_pt", v, b.row - a.row + 1).into();
-                }
-                self.dirty = true;
-            }
+            "col-width" | "row-height" => self.prompt_col_width(kind, text),
             // ヘッダー/フッターの1区分(空 Enter = その区分を消す)
-            "hf-edit" => {
-                let Some((footer, slot)) = self.hf_pend.take() else { return };
-                self.checkpoint();
-                let raw = if footer {
-                    self.sheet().footer.clone()
-                } else {
-                    self.sheet().header.clone()
-                };
-                let (mut l, mut c, mut r) =
-                    book::hf_split(raw.as_deref().unwrap_or(""));
-                match slot { 0 => l = text.clone(), 1 => c = text.clone(), _ => r = text.clone() }
-                let joined = book::hf_join(&l, &c, &r);
-                let val = if joined.is_empty() { None } else { Some(joined) };
-                if footer {
-                    self.sheet_mut().footer = val;
-                } else {
-                    self.sheet_mut().header = val;
-                }
-                self.dirty = true;
-                self.status = if text.is_empty() {
-                    ui::t!("section_removed").into()
-                } else {
-                    ui::t!("added_header_footer_visible").into()
-                };
-            }
+            "hf-edit" => self.prompt_hf_edit(text),
             // 文字の色・塗りの直指定(RRGGBB)。空 Enter = 自動/塗りなし
-            "font-color-rgb" | "fill-color-rgb" => {
-                let is_font = kind == "font-color-rgb";
-                let t = text.trim().trim_start_matches('#').to_uppercase();
-                if t.is_empty() {
-                    if is_font {
-                        self.fmt(|f| f.color = None);
-                        self.status = ui::t!("font_colour_reset_automatic").into();
-                    } else {
-                        self.fmt(|f| f.fill = None);
-                        self.status = ui::t!("fill_removed").into();
-                    }
-                } else if t.len() == 6 && u32::from_str_radix(&t, 16).is_ok() {
-                    self.add_recent_color(&t);
-                    let c = Some(t.clone());
-                    if is_font {
-                        self.last_font_color = c.clone();
-                        self.fmt(move |f| f.color = c.clone());
-                        self.status = ui::tf!("font_colour_set", format!("#{t}")).into();
-                    } else {
-                        self.last_fill_color = c.clone();
-                        self.fmt(move |f| f.fill = c.clone());
-                        self.status = ui::tf!("fill_set", format!("#{t}")).into();
-                    }
-                } else {
-                    self.status = ui::t!("cant_read_colour_6").into();
-                    self.prompt = Some((kind, Editor::new(&t)));
-                }
-            }
+            "font-color-rgb" | "fill-color-rgb" => self.prompt_font_color_rgb(kind, text),
             // コメントに書き残す名乗り。器は settings.toml(言語と同じ所)
             // The time zone for the next xlsx that is opened. Empty = the
             // computer's zone. A name that is not in the IANA database is
             // refused rather than kept
-            "time-zone" => {
-                let t = text.trim();
-                if t.is_empty() || book::tz::is_zone(t) {
-                    ui::settings::set("time_zone", t);
-                    let shown = if t.is_empty() {
-                        ui::tf!("this_computer_zone", book::tz::machine_zone()).to_string()
-                    } else {
-                        t.to_string()
-                    };
-                    self.status = ui::tf!("used_next_xlsx_open", shown).into();
-                } else {
-                    self.status = ui::tf!("unknown_time_zone", t).into();
-                }
-            }
+            "time-zone" => self.prompt_time_zone(text),
             "user-name" => {
                 let t = text.trim();
                 ui::settings::set("user_name", t);
@@ -4424,661 +3033,37 @@ impl Calc {
                 };
             }
             // コメントへの返信。**筋の後ろに足す**(頭の文は書き換えない)
-            "comment-reply" => {
-                let t = text.trim().to_string();
-                if t.is_empty() {
-                    self.status = ui::t!("reply_empty_nothing_added").into();
-                    return;
-                }
-                let p = self.cursor;
-                if !self.book.sheets[self.active].comments.contains_key(&p) {
-                    self.status = ui::t!("cell_no_comment").into();
-                    return;
-                }
-                self.checkpoint();
-                let Some(th) = self.book.sheets[self.active].comments.get_mut(&p) else { return };
-                // 名乗りは共同編集の名前を使う。無ければ空のまま —
-                // **「不明」のような名前を作らない**
-                let who = ui::comment_author();
-                th.entries.push(book::CommentEntry { who, when: crate::util::comment_when(), text: t });
-                self.dirty = true;
-                self.status =
-                    ui::tf!("replied_comment_kept_save", p.a1()).into();
-            }
+            "comment-reply" => self.prompt_comment_reply(text),
             // 柄の地の色(patternFill の bgColor)。柄が掛かっているときだけ意味を持つ
-            "fill-bg-rgb" => {
-                let t = text.trim().trim_start_matches('#').to_uppercase();
-                if t.is_empty() {
-                    self.fmt(|f| f.fill_bg = Some("FFFFFF".into()));
-                    self.status = ui::t!("pattern_background_back_white").into();
-                } else if t.len() == 6 && u32::from_str_radix(&t, 16).is_ok() {
-                    let c = Some(t.clone());
-                    self.fmt(move |f| f.fill_bg = c.clone());
-                    self.status = ui::tf!("pattern_background_set", format!("#{t}")).into();
-                } else {
-                    self.status = ui::t!("cant_read_colour_6").into();
-                    self.prompt = Some((kind, Editor::new(&t)));
-                }
-            }
+            "fill-bg-rgb" => self.prompt_fill_bg_rgb(kind, text),
             // 文字の角度の直指定(-90〜90。xlsx の encode は負を 90+|d| で)
-            "text-angle" => {
-                let t = text.trim().replace('°', "");
-                match t.parse::<i32>() {
-                    Ok(d) if (-90..=90).contains(&d) => {
-                        let enc: Option<i32> = if d == 0 {
-                            None
-                        } else if d > 0 {
-                            Some(d)
-                        } else {
-                            Some(90 - d) // -30 → 120(xlsx の encode)
-                        };
-                        self.fmt(move |f| f.rotation = enc);
-                        self.status = if d == 0 {
-                            ui::t!("text_orientation_reset").into()
-                        } else {
-                            ui::tf!("text_rotated_degrees_positive", d).into()
-                        };
-                    }
-                    _ => {
-                        self.status =
-                            ui::t!("cant_read_angle_number").into();
-                        self.prompt = Some(("text-angle", Editor::new(&t)));
-                    }
-                }
-            }
+            "text-angle" => self.prompt_text_angle(text),
             // The colour of a sheet tab typed as RRGGBB. Empty = no colour
-            "tab-color-rgb" => {
-                let t = text.trim().trim_start_matches('#').to_uppercase();
-                if t.is_empty() {
-                    self.set_tab_color("no_colour");
-                } else if t.len() == 6 && u32::from_str_radix(&t, 16).is_ok() {
-                    self.add_recent_color(&t);
-                    self.set_tab_color(&format!("#{t}"));
-                } else {
-                    self.status = ui::t!("cant_read_colour_6").into();
-                    self.prompt = Some((kind, Editor::new(&t)));
-                }
-            }
+            "tab-color-rgb" => self.prompt_tab_color_rgb(kind, text),
             // 罫線の色の直指定(RRGGBB)。空 Enter = 自動(黒)
-            "border-color-rgb" => {
-                let t = text.trim().trim_start_matches('#').to_string();
-                self.pen_theme = None;
-                if t.is_empty() {
-                    self.pen_color = None;
-                    self.status = ui::t!("line_colour_automatic_black").into();
-                } else if t.len() == 6 {
-                    if let Ok(v) = u32::from_str_radix(&t, 16) {
-                        self.add_recent_color(&t.to_uppercase());
-                        self.pen_color = Some(v);
-                        self.status = ui::tf!("line_colour_applies_when_draw", t.to_uppercase()).into();
-                    } else {
-                        self.status = ui::t!("cant_read_colour_6").into();
-                        self.prompt = Some(("border-color-rgb", Editor::new(&t)));
-                    }
-                } else {
-                    self.status = ui::t!("cant_read_colour_6").into();
-                    self.prompt = Some(("border-color-rgb", Editor::new(&t)));
-                }
-            }
+            "border-color-rgb" => self.prompt_border_color_rgb(text),
             // カスタムの数値書式(xlsx のコードをそのまま)。空 Enter = 一般に戻す
-            "numfmt-custom" => {
-                if text.is_empty() {
-                    self.fmt(|f| f.number_format = None);
-                    self.status = ui::t!("number_format_reset_general").into();
-                } else {
-                    let code = text.clone();
-                    self.fmt(move |f| f.number_format = Some(code.clone()));
-                    self.status = ui::tf!(
-                        "number_format_code_set",
-                        text
-                    )
-                    .into();
-                }
-            }
+            "numfmt-custom" => self.prompt_numfmt_custom(text),
             // 並べ替えの基準(複数可)。「見出し名か列の字 [昇順|降順]」を
             // カンマ区切りで。向きを省けば昇順
-            "sort-by" => {
-                if text.is_empty() {
-                    self.status = ui::t!("sort_cancelled").into();
-                    return;
-                }
-                self.commit();
-                let (ta, tb, theader) = self.sort_target();
-                let cols = tb.col + 1;
-                let heads: Vec<String> = (0..cols)
-                    .map(|c| {
-                        self.sheet()
-                            .get(Pos::new(ta.row, c))
-                            .map(|x| x.value.display())
-                            .unwrap_or_default()
-                    })
-                    .collect();
-                let mut keys: Vec<(u32, bool)> = Vec::new();
-                let mut names: Vec<String> = Vec::new();
-                for raw in text.split([',', '、']) {
-                    let t = raw.trim();
-                    if t.is_empty() {
-                        continue;
-                    }
-                    let low = t.to_lowercase();
-                    // **打つのは利用者なので、鍵ではなく訳と比べます**
-                    // (2026-08-26)。日本語の画面では「区分 降順」と打ちます
-                    let (name, asc) = if let Some(n) = t.strip_suffix(ui::t!("descending")) {
-                        (n.trim(), false)
-                    } else if let Some(n) = t.strip_suffix(ui::t!("ascending")) {
-                        (n.trim(), true)
-                    } else if low.ends_with("desc") {
-                        (t[..t.len() - 4].trim_end(), false)
-                    } else if low.ends_with("asc") {
-                        (t[..t.len() - 3].trim_end(), true)
-                    } else {
-                        (t, true)
-                    };
-                    let col = heads
-                        .iter()
-                        .position(|h| h == name)
-                        .map(|i| i as u32)
-                        .or_else(|| {
-                            // 列の字(A・B・AA…)でも指せる
-                            if !name.is_empty()
-                                && name.chars().all(|c| c.is_ascii_alphabetic())
-                            {
-                                Pos::parse(&format!("{}1", name.to_uppercase())).map(|p| p.col)
-                            } else {
-                                None
-                            }
-                        });
-                    let Some(col) = col else {
-                        // 打ち直せるようにパネルを開いたまま返す
-                        self.prompt = Some(("sort-by", ed));
-                        self.status = ui::tf!(
-                            "no_header_named_available",
-                            name,
-                            heads.iter().filter(|h| !h.is_empty()).cloned()
-                                .collect::<Vec<_>>().join(" / ")
-                        )
-                        .into();
-                        return;
-                    };
-                    keys.push((col, asc));
-                    names.push(format!(
-                        "{} {}",
-                        if heads.get(col as usize).map(|h| !h.is_empty()).unwrap_or(false) {
-                            heads[col as usize].clone()
-                        } else {
-                            Pos::new(0, col).a1().trim_end_matches('1').to_string()
-                        },
-                        if asc { ui::t!("ascending") } else { ui::t!("descending") }
-                    ));
-                }
-                if keys.is_empty() {
-                    self.status = ui::t!("sort_cancelled").into();
-                    return;
-                }
-                if self.sort_blocked_by_merge(ta, tb) {
-                    return;
-                }
-                self.checkpoint();
-                self.book.sheets[self.active].sort_region(ta, tb, &keys, theader, false, false, true);
-                recalc_book(&mut self.book, self.active);
-                self.dirty = true;
-                self.sync_input();
-                self.status = ui::tf!(
-                    "sorted_header_row_kept",
-                    names.join(" → ")
-                )
-                .into();
-            }
-            "sheet-rename" => {
-                let Some(t) = self.sheet_menu_at.take() else { return };
-                if t >= self.book.sheets.len() {
-                    return;
-                }
-                // タブのダブルクリックからも来るので、ここでも構造の保護を見る
-                if self.structure_locked() {
-                    return;
-                }
-                let old = self.book.sheets[t].name.clone();
-                if text.is_empty() || text == old {
-                    self.status = ui::t!("name_unchanged").into();
-                    return;
-                }
-                // xlsx のシート名の決まり: 31字まで・: \\ / ? * [ ] は使えない
-                if !sheet_name_valid(&text) {
-                    self.status = ui::tf!("cannot_sheet_name_up", text)
-                    .into();
-                    return;
-                }
-                if sheet_name_taken(&self.book, &text, Some(t)) {
-                    self.status = ui::tf!("already_exists", text).into();
-                    return;
-                }
-                self.checkpoint_book(); // 名前と式の書き換えを1手で戻せる
-                // 文字列の中(INDIRECT("古!A1") 等)は**書き換えない** —
-                // Excel も追随させないし、文字列は data であって参照ではない。
-                // ただし黙って壊さない: 残る数を数えて言う
-                let stale = stale_in_strings(&self.book, &old);
-                let n = rename_sheet_refs(&mut self.book, &old, &text);
-                self.book.sheets[t].rename(&text);
-                recalc_book(&mut self.book, t);
-                self.dirty = true;
-                let head = if n > 0 {
-                    ui::tf!("renamed_formula_references_updated", old, text, n)
-                        .to_string()
-                } else {
-                    ui::tf!("renamed_2", old, text).to_string()
-                };
-                self.status = if stale > 0 {
-                    ui::tf!(
-                        "but_inside_strings_indirect",
-                        head, old, stale
-                    )
-                    .into()
-                } else {
-                    head.into()
-                };
-            }
-            "name" => {
-                if text.is_empty() {
-                    self.status = ui::t!("no_name_given").into();
-                    return;
-                }
-                let ok = text.chars().all(|c| c.is_alphanumeric() || c == '_')
-                    && !text.chars().next().unwrap().is_ascii_digit()
-                    && Pos::parse(&text).is_none();
-                if !ok {
-                    self.status = ui::tf!("cant_name_letters_digits", text)
-                    .into();
-                    return;
-                }
-                let (a, b) = self.sel_rect();
-                let range = if self.anchor.is_some() {
-                    format!("{}:{}", a.a1(), b.a1())
-                } else {
-                    a.a1()
-                };
-                // 適用範囲を訊く2段目へ(本家の「新しい名前」も範囲を選ばせる)
-                self.name_new = Some((text.clone(), range.clone()));
-                self.pick_kind = "name-scope";
-                self.pick_note = Some(ui::tf!("scope_name", text, range).into());
-                let at = self.pop_anchor();
-                self.pick = Some((
-                    menu(&[
-                        ui::item!("whole_workbook_use_any"),
-                        ui::item!("sheet_only"),
-                    ]),
-                    at,
-                ));
-            }
+            "sort-by" => self.prompt_sort_by(text, ed),
+            "sheet-rename" => self.prompt_sheet_rename(text),
+            "name" => self.prompt_name(text),
             // **ピボットの元の表の差し替え**(2026-08-21 の D群)
-            "pivot-src" => {
-                let Some(i) = self.pivot_at(self.cursor) else {
-                    self.status = ui::t!("put_cursor_pivot").into();
-                    return;
-                };
-                // `Sheet1!A1:C20` か `A1:C20`(いまのシート)
-                let (name, range_of) = match text.rsplit_once('!') {
-                    Some((s0, r)) => (s0.trim().to_string(), r.trim().to_string()),
-                    None => (self.sheet().name.clone(), text.trim().to_string()),
-                };
-                let Some((a0, b0)) = range_of.split_once(':') else {
-                    self.status = ui::t!("write_range_like_a1_c20").into();
-                    return;
-                };
-                let (Some(a0), Some(b0)) = (
-                    Pos::parse(&a0.replace('$', "").to_uppercase()),
-                    Pos::parse(&b0.replace('$', "").to_uppercase()),
-                ) else {
-                    self.status = ui::tf!("cant_read_range", range_of).into();
-                    return;
-                };
-                let Some(si) = self.book.sheets.iter().position(|s| s.name == name) else {
-                    self.status = ui::tf!("there_no_sheet", name).into();
-                    return;
-                };
-                if b0.row <= a0.row {
-                    self.status = ui::t!("data_rows_needed_below").into();
-                    return;
-                }
-                // **いま使っている見出しが新しい範囲にあるか。** 無ければ
-                // 作り直しても空になります — 黙って空にせず、先に言います
-                let heading: Vec<String> = (a0.col..=b0.col)
-                    .map(|c| {
-                        self.book.sheets[si]
-                            .get(Pos::new(a0.row, c))
-                            .map(|x| x.value.display())
-                            .unwrap_or_default()
-                    })
-                    .collect();
-                let d = self.book.pivots[i].clone();
-                let needed: Vec<&String> = d
-                    .rows_sel
-                    .iter()
-                    .chain(d.cols_sel.iter())
-                    .chain(std::iter::once(&d.value))
-                    .filter(|h| !h.is_empty())
-                    .collect();
-                let missing: Vec<String> =
-                    needed.iter().filter(|h| !heading.contains(h)).map(|h| h.to_string()).collect();
-                if !missing.is_empty() {
-                    self.status = ui::tf!(
-                        "new_range_no_such",
-                        missing.join("・")
-                    )
-                    .into();
-                    return;
-                }
-                // The table stays on its sheet; only what it reads changes
-                let mut d = d;
-                d.source = if name == d.sheet { String::new() } else { name.clone() };
-                d.source_name = String::new();
-                d.src = (a0, b0);
-                self.status = ui::tf!(
-                    "source_table_repointed_rebuilding",
-                    name,
-                    a0.a1(),
-                    b0.a1()
-                )
-                .into();
-                self.spawn_pivot(d, Some(i), cx);
-            }
-            "comment" => {
-                let p = self.cursor;
-                // One step of Undo for the comment, its reply, its change and its removal
-                if !text.is_empty() || self.book.sheets[self.active].comments.contains_key(&p) {
-                    self.checkpoint();
-                }
-                if text.is_empty() {
-                    if self.book.sheets[self.active].comments.remove(&p).is_some() {
-                        self.dirty = true;
-                        self.status = ui::tf!("comment_removed", p.a1()).into();
-                    }
-                } else {
-                    // 頭の文だけ差し替える(返信と解決の印は残す)
-                    let sh = &mut self.book.sheets[self.active];
-                    match sh.comments.get_mut(&p) {
-                        Some(th) if !th.entries.is_empty() => th.entries[0].text = text,
-                        _ => {
-                            // The author and the time shown on the typing card stay with it
-                            let first = book::CommentEntry {
-                                who: ui::comment_author(),
-                                when: crate::util::comment_when(),
-                                text,
-                            };
-                            sh.comments.insert(p, book::CommentThread { done: false, entries: vec![first] });
-                        }
-                    }
-                    self.dirty = true;
-                    self.status = ui::tf!("comment_added_kept_save", p.a1()).into();
-                }
-            }
-            "cond-gt" | "cond-lt" => {
-                let Ok(value) = text.parse::<f64>() else {
-                    self.status = ui::tf!("not_number", text).into();
-                    return;
-                };
-                self.checkpoint();
-                let range = self.sel_rect();
-                let gt = kind == "cond-gt";
-                self.book.sheets[self.active].cond.push(book::CondRule {
-                    range,
-                    kind: book::CondKind::Cmp(
-                        if gt { book::CondOp::Gt } else { book::CondOp::Lt },
-                        value,
-                    ),
-                    look: book::CondLook {
-                        fill: Some(if gt { "E2EFDA".into() } else { "FCE4D6".into() }),
-                        ..Default::default()
-                    },
-                });
-                self.dirty = true;
-                // 比べ方は**先に1つの句に組んで**から差し込む。trf の {} は
-                // 左から順に埋まるだけなので、「100 より大きい値」を数と語に
-                // 割ると語順を変えられない言語(独・西・伊・葡・尼)が壊れる
-                let what = if gt {
-                    ui::tf!("values_greater_than", value)
-                } else {
-                    ui::tf!("values_less_than", value)
-                };
-                self.status = ui::tf!("coloring", range.0.a1(), range.1.a1(), what).into();
-            }
+            "pivot-src" => self.prompt_pivot_src(text, cx),
+            "comment" => self.prompt_comment(text),
+            "cond-gt" | "cond-lt" => self.prompt_cond_gt(kind, text),
             // 条件付き書式のパネル(間・文字・上位/下位N)
-            "cond-between" => {
-                let t = text.replace('~', "〜");
-                let Some((a1, b1)) = t.split_once('〜') else {
-                    self.status = ui::t!("use_form_8_15").into();
-                    self.prompt = Some(("cond-between", Editor::new(&text)));
-                    return;
-                };
-                let (Ok(lo), Ok(hi)) = (a1.trim().parse::<f64>(), b1.trim().parse::<f64>())
-                else {
-                    self.status = ui::t!("use_form_8_15").into();
-                    self.prompt = Some(("cond-between", Editor::new(&text)));
-                    return;
-                };
-                self.checkpoint();
-                let range = self.sel_rect();
-                self.book.sheets[self.active].cond.push(book::CondRule {
-                    range,
-                    kind: book::CondKind::Between(lo.min(hi), lo.max(hi), false),
-                    look: book::CondLook {
-                        fill: Some("FFF2CC".into()),
-                        ..Default::default()
-                    },
-                });
-                self.dirty = true;
-                self.status = ui::tf!("filling_values_between", range.0.a1(), range.1.a1(), lo.min(hi), lo.max(hi)).into();
-            }
-            "cond-text" => {
-                if text.is_empty() {
-                    self.status = ui::t!("enter_text_look").into();
-                    return;
-                }
-                self.checkpoint();
-                let range = self.sel_rect();
-                self.book.sheets[self.active].cond.push(book::CondRule {
-                    range,
-                    kind: book::CondKind::Text(text.clone()),
-                    look: book::CondLook {
-                        fill: Some("FFF2CC".into()),
-                        ..Default::default()
-                    },
-                });
-                self.dirty = true;
-                self.status = ui::tf!("filling_cells_containing", range.0.a1(), range.1.a1(), text).into();
-            }
-            "cond-top" | "cond-bottom" => {
-                let Ok(n) = text.trim().parse::<u32>() else {
-                    self.status = ui::t!("enter_count_ascii_digits").into();
-                    self.prompt = Some((kind, Editor::new(&text)));
-                    return;
-                };
-                let bottom = kind == "cond-bottom";
-                self.checkpoint();
-                let range = self.sel_rect();
-                self.book.sheets[self.active].cond.push(book::CondRule {
-                    range,
-                    kind: book::CondKind::Top(n.max(1), bottom),
-                    look: book::CondLook {
-                        fill: Some(if bottom { "FCE4D6".into() } else { "D9E1F2".into() }),
-                        ..Default::default()
-                    },
-                });
-                self.dirty = true;
-                // ここも句ごと1つの引数にする。区切りは**日本語の型の中**に
-                // 入れた(「上位 10 件」)— 訳の末尾に空白を仕込ませない
-                let what = if bottom {
-                    ui::tf!("bottom_3", n.max(1))
-                } else {
-                    ui::tf!("top_3", n.max(1))
-                };
-                self.status = ui::tf!("coloring", range.0.a1(), range.1.a1(), what).into();
-            }
-            "py" => {
-                let t = text.trim().to_string();
-                if t.is_empty() {
-                    // **空 Enter = 置き場の一覧。** 前はここからファイル選択が
-                    // 出て、どこの .py でも走らせられた(2026-08-16 に閉じた —
-                    // 発注者「calc, writer から起動できるのは、置き場を固定する
-                    // のがいい」)。外から来た物は置き場に置いてから選ぶ
-                    self.open_macros(None, cx);
-                } else if t == "@計算" || t == "@calc" {
-                    self.run_py_calc(cx);
-                } else if t == "@" || t == "@list" {
-                    // The code is only in the binder's .py files (the book does not
-                    // carry it). **Two kinds** — funcs = called from a formula,
-                    // plugins = a macro a person runs; showing only one makes the
-                    // other look gone
-                    let old: Vec<&str> =
-                        self.book.scripts.iter().map(|(n, _)| n.as_str()).collect();
-                    let found = pyrun::entry::discover_here();
-                    let line = |g: &str| {
-                        found.group(g).map(|e| e.name.clone()).collect::<Vec<_>>().join(" / ")
-                    };
-                    let funcs = line(pyrun::entry::FUNCS);
-                    let plugs = [line(pyrun::entry::PLUGINS), line(pyrun::entry::RIBBON)]
-                        .into_iter()
-                        .filter(|l| !l.is_empty())
-                        .collect::<Vec<_>>()
-                        .join(" / ");
-                    let mut msg = if funcs.is_empty() && plugs.is_empty() {
-                        match (crate::py::binder(), found.errors.first()) {
-                            (_, Some(e)) => e.clone(),
-                            (Some(b), None) => {
-                                ui::tf!("no_py_files_yet", b.display().to_string()).to_string()
-                            }
-                            (None, None) => crate::py::no_binder_message(),
-                        }
-                    } else {
-                        let mut s = String::new();
-                        if !funcs.is_empty() {
-                            s.push_str(&ui::tf!("functions_funcs", funcs));
-                        }
-                        if !plugs.is_empty() {
-                            if !s.is_empty() {
-                                s.push_str("  ");
-                            }
-                            s.push_str(&ui::tf!("macros_plugins", plugs));
-                        }
-                        s
-                    };
-                    if !old.is_empty() {
-                        msg.push_str(&ui::tf!(
-                            "old_code_carried_book",
-                            old.join(" ")
-                        ));
-                    }
-                    self.status = msg.into();
-                } else if t.starts_with("@save") {
-                    // Decided 2026-08-09: data and programs are not in one file.
-                    // Functions are not carried in the book either; they live in
-                    // the binder
-                    self.status = ui::tf!(
-                        "books_not_carry_code",
-                        crate::py::binder().map(|b| b.display().to_string()).unwrap_or_default()
-                    )
-                    .into();
-                } else if let Some(name) = t.strip_prefix("@del ") {
-                    // 古いブックに載っていたコードを、保存を待たずに外す
-                    let name = name.trim();
-                    let before = self.book.scripts.len();
-                    self.book.scripts.retain(|(n, _)| n != name);
-                    if self.book.scripts.len() < before {
-                        self.dirty = true;
-                        self.status = ui::tf!("removed_workbook", name).into();
-                    } else {
-                        self.status = ui::tf!("not_exist", name).into();
-                    }
-                } else if let Some(name) = t.strip_prefix("@edit") {
-                    // `@edit name` opens the macros dialog on that macro
-                    self.open_macros(Some(name.trim()), cx);
-                } else if let Some(name) = t.strip_prefix("@export ") {
-                    // 古いブックに載っていたコードの取り出し口(実行はしない。
-                    // 中身を見て、良ければ自分で plugins へ置く — それが取り込みの門)
-                    self.export_python_dialog(name.trim().to_string(), cx);
-                } else if let Some(rest) = t.strip_prefix('@') {
-                    // 実行するのは**手元(plugins)の .py だけ**(発注者確定
-                    // 2026-08-08 → 2026-08-09 に関数まで拡張)。ブックに載って
-                    // 旅してきたコードは実行しない — ファイルは実行の起点になれない。
-                    // サンドボックスは従来どおり必須、網は既定で閉じ
-                    // 「@名前 net」とその場で打ったときだけ開く
-                    // サンドボックスを着せなくなったので網の区別は無くなった。
-                    // 黙って受けると「網ありで動いた」と誤解されるので、断って言う
-                    if let Some(n) = rest.trim().strip_suffix(" net") {
-                        self.status = ui::tf!(
-                            "net_no_longer_needed",
-                            n.trim()
-                        )
-                        .into();
-                        return;
-                    }
-                    let name = rest.trim();
-                    let found = pyrun::entry::discover_here();
-                    if found.get(pyrun::entry::PLUGINS, name).is_some()
-                        || found.get(pyrun::entry::RIBBON, name).is_some()
-                    {
-                        self.run_macro_named(None, name, cx);
-                    } else if self.book.scripts.iter().any(|(n, _)| n == name) {
-                        // Code carried in an old book is run neither as a function nor as a procedure
-                        self.status = ui::tf!(
-                            "code_carried_book_not",
-                            name,
-                            name,
-                            crate::py::binder().map(|b| b.display().to_string()).unwrap_or_default()
-                        )
-                        .into();
-                    } else {
-                        self.status = match crate::py::binder() {
-                            Some(b) => {
-                                ui::tf!("there_no_py_files", name, b.display().to_string()).into()
-                            }
-                            None => crate::py::no_binder_message().into(),
-                        };
-                    }
-                } else {
-                    self.run_python(t, cx);
-                }
-            }
+            "cond-between" => self.prompt_cond_between(text),
+            "cond-text" => self.prompt_cond_text(text),
+            "cond-top" | "cond-bottom" => self.prompt_cond_top(kind, text),
+            "py" => self.prompt_py(text, cx),
             "shape-text" => {
                 self.prompt = Some((kind, ed));
                 self.finish_shape_text();
             }
             // 図形の塗り・線の色の直指定(RRGGBB)。空 Enter = なし
-            "shape-fill-rgb" | "shape-line-rgb" => {
-                let is_fill = kind == "shape-fill-rgb";
-                let t = text.trim().trim_start_matches('#').to_uppercase();
-                if t.is_empty() {
-                    self.shape_edit(|sp| {
-                        if is_fill {
-                            sp.fill = None;
-                        } else {
-                            sp.line = None;
-                        }
-                    });
-                    self.status = if is_fill {
-                        ui::t!("fill_removed").into()
-                    } else {
-                        ui::t!("removed_line").into()
-                    };
-                } else if t.len() == 6 && u32::from_str_radix(&t, 16).is_ok() {
-                    let c = t.clone();
-                    self.shape_edit(move |sp| {
-                        if is_fill {
-                            sp.fill = Some(c);
-                        } else {
-                            sp.line = Some(c);
-                        }
-                    });
-                    self.status = if is_fill {
-                        ui::tf!("fill_set", format!("#{t}")).into()
-                    } else {
-                        ui::tf!("made_line", format!("#{t}")).into()
-                    };
-                } else {
-                    self.status = ui::t!("cant_read_colour_6").into();
-                    self.prompt = Some((kind, Editor::new(&t)));
-                }
-            }
+            "shape-fill-rgb" | "shape-line-rgb" => self.prompt_shape_fill_rgb(kind, text),
             // The size of the selected picture typed into its spin box (centimetres)
             "img-w" | "img-h" => match text.trim().replace(',', ".").parse::<f32>() {
                 Ok(v) if v.is_finite() && v > 0.0 => self.image_resize(kind == "img-w", v),
@@ -5100,99 +3085,18 @@ impl Calc {
                 }
             },
             // 図形の回転の直指定(度・時計回り)。空 Enter = 0 に戻す
-            "shape-rot" => {
-                let t = text.trim().replace('°', "");
-                if t.is_empty() {
-                    self.shape_edit(|sp| sp.rot = 0.0);
-                    self.status = ui::t!("rotation_reset").into();
-                } else {
-                    match t.parse::<f32>() {
-                        Ok(d) if d.is_finite() => {
-                            let d = d.rem_euclid(360.0);
-                            self.shape_edit(move |sp| sp.rot = d);
-                            self.status =
-                                ui::tf!("rotated_clockwise", format!("{d:.0}")).into();
-                        }
-                        _ => {
-                            self.status =
-                                ui::t!("cant_read_angle_one").into();
-                            self.prompt = Some(("shape-rot", Editor::new(&t)));
-                        }
-                    }
-                }
-            }
+            "shape-rot" => self.prompt_shape_rot(text),
             // **一覧の仕事**(作る・名前を変える・消す。2026-08-26)
             "fl-name" => {
                 self.fl_commit(text);
                 recalc_book(&mut self.book, self.active);
             }
-            "split-delim" => {
-                let delim = if text.is_empty() { ",".to_string() } else { text };
-                // Cells to the right that hold data are replaced only after the question
-                // (Euro-Office asks "The destination cell range can contain data")
-                let (a, b) = self.sel_rect();
-                let hit = (a.row..=b.row).any(|r| {
-                    let p = Pos::new(r, a.col);
-                    match self.sheet().get(p).map(|c| &c.value) {
-                        Some(book::Value::Text(t)) if t.contains(&delim) => {
-                            (1..t.split(&delim).count() as u32).any(|k| {
-                                self.sheet().get(Pos::new(r, a.col + k)).is_some_and(|c| c.formula.is_some() || c.value != book::Value::Empty)
-                            })
-                        }
-                        _ => false,
-                    }
-                });
-                if hit {
-                    self.ask(ui::t!("confirm_move_cell_range"), crate::MsgYes::Split(delim));
-                    return;
-                }
-                self.split_text_do(&delim);
-            }
-            "goal-target" => {
-                // 「D6=765600」の形
-                let Some((cell_s, val_s)) = text.split_once('=') else {
-                    self.status = ui::t!("use_form_cell_target").into();
-                    return;
-                };
-                let (Some(p), Ok(v)) = (Pos::parse(cell_s), val_s.trim().parse::<f64>()) else {
-                    self.status = ui::t!("cant_parse_e_g").into();
-                    return;
-                };
-                self.goal = Some((p, v));
-                self.prompt = Some(("goal-var", Editor::new("")));
-            }
+            "split-delim" => self.prompt_split_delim(text),
+            "goal-target" => self.prompt_goal_target(text),
             // データテーブル 1/2 — 列の入力セル(空 Enter = やめる)
-            "dt-col" => {
-                let t = text.trim().to_string();
-                if t.is_empty() {
-                    self.status = ui::t!("data_table_cancelled").into();
-                    return;
-                }
-                let Some(p) = Pos::parse(&t) else {
-                    self.status = ui::t!("cant_read_input_cell").into();
-                    self.prompt = Some(("dt-col", Editor::new(&t)));
-                    return;
-                };
-                self.dt_col = Some(p);
-                self.prompt = Some(("dt-row", Editor::new("")));
-            }
+            "dt-col" => self.prompt_dt_col(text),
             // データテーブル 2/2 — 行の入力セル(空 Enter = 1変数)
-            "dt-row" => {
-                let Some(ci) = self.dt_col.take() else { return };
-                let t = text.trim().to_string();
-                if t.is_empty() {
-                    self.data_table(Some(ci), None);
-                    return;
-                }
-                match Pos::parse(&t) {
-                    Some(ri) => self.data_table(Some(ci), Some(ri)),
-                    None => {
-                        self.status = ui::t!("cant_read_row_input").into();
-                        self.dt_col = Some(ci);
-                        self.prompt = Some(("dt-row", Editor::new(&t)));
-                    }
-                }
-            }
+            "dt-row" => self.prompt_dt_row(text),
             "goal-var" => {
                 let Some((target, goal)) = self.goal.take() else { return };
                 let Some(var) = Pos::parse(&text) else {
@@ -5203,124 +3107,18 @@ impl Calc {
             }
             // パスワードのパネル。開き待ちがあれば解いて開き、
             // 無ければ「次の保存から暗号化」を決める(空なら解除)
-            "pw-open" => {
-                let Some(p) = self.pw_pending.take() else { return };
-                let bytes = match std::fs::read(&p) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        self.status = ui::tf!("cant_open", e).into();
-                        return;
-                    }
-                };
-                match ooxml::crypt::decrypt(&bytes, &text) {
-                    Ok(plain) => {
-                        // The copy of a recovery is opened as an unnamed workbook that
-                        // keeps the password, so that the next save is encrypted too
-                        let recover = self.pw_recover.take().filter(|(rp, _)| *rp == p);
-                        self.open_plain(p.clone(), plain);
-                        if self.path.as_deref() == Some(p.as_path()) {
-                            if let Some((_, name)) = recover {
-                                self.set_path(None);
-                                self.dirty = true;
-                                self.recovered_from = Some(p.clone());
-                                self.encrypt_pw = Some(text);
-                                self.status = ui::tf!("opened_backup_original_check", name).into();
-                            } else {
-                                self.encrypt_pw = Some(text);
-                                self.status =
-                                    ui::tf!("saving_keeps_same_password", self.status).into();
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        // パネルは開いたまま。打ち直せる
-                        self.pw_pending = Some(p);
-                        self.pw_show = false;
-                        self.prompt = Some(("pw-open", Editor::new("")));
-                        self.status = e.into();
-                    }
-                }
-            }
+            "pw-open" => self.prompt_pw_open(text),
             // **2回聞きます**(2026-08-21 の D群)。打ち間違えたパスワードで
             // 包むと、そのファイルは誰にも開けません。元に戻す手がありません
-            "pw-set" => {
-                if text.is_empty() {
-                    self.pw_first = None;
-                    self.encrypt_pw = None;
-                    self.status = ui::t!("encryption_off_next_save").into();
-                } else {
-                    self.pw_first = Some(text);
-                    self.pw_show = false;
-                    self.prompt = Some(("pw-set2", Editor::new("")));
-                    self.status = ui::t!("lets_check_type_same").into();
-                }
-            }
-            "pw-set2" => {
-                let first_time = self.pw_first.take();
-                if first_time.as_deref() == Some(text.as_str()) {
-                    self.encrypt_pw = first_time;
-                    self.dirty = true;
-                    self.status =
-                        ui::t!("next_save_encrypted_password").into();
-                } else {
-                    // **前の設定は触りません。** 半端に掛かった状態を作らない
-                    self.status =
-                        ui::t!("two_passwords_differ_encryption").into();
-                }
-            }
+            "pw-set" => self.prompt_pw_set(text),
+            "pw-set2" => self.prompt_pw_set2(text),
             // 予測シート — 何期先まで
             "forecast-h" => {
                 let h = text.trim().parse::<usize>().unwrap_or(6).clamp(1, 60);
                 self.forecast_run(h, cx);
             }
             // シナリオの名前。**いま選んでいるセルの値をそのまま控えます**
-            "scenario-name" => {
-                let name = text.trim().to_string();
-                if name.is_empty() {
-                    self.status = ui::t!("name_empty_nothing_made").into();
-                    return;
-                }
-                let (a, b) = self.sel_rect();
-                let mut cells: Vec<(Pos, String)> = Vec::new();
-                for r in a.row..=b.row {
-                    for c in a.col..=b.col {
-                        let p = Pos::new(r, c);
-                        // **式のセルは入れません。** 式を字で書き戻すと、
-                        // 当てた瞬間に式が消えます(比べる先が壊れる)
-                        let cell = self.sheet().get(p);
-                        if cell.is_some_and(|x| x.formula.is_some()) {
-                            continue;
-                        }
-                        let v = cell.map(|x| x.value.display()).unwrap_or_default();
-                        if !v.is_empty() {
-                            cells.push((p, v));
-                        }
-                    }
-                }
-                if cells.is_empty() {
-                    self.status = ui::t!(
-                        "there_no_values_keep"
-                    )
-                    .into();
-                    return;
-                }
-                let n_cells = cells.len();
-                let before = self.sheet().scenarios.len();
-                self.sheet_mut().scenarios.retain(|s| s.name != name);
-                let overwrite = self.sheet().scenarios.len() < before;
-                self.sheet_mut().scenarios.push(book::Scenario {
-                    name: name.clone(),
-                    cells,
-                    comment: String::new(),
-                });
-                self.dirty = true;
-                self.status = if overwrite {
-                    ui::tf!("scenario_kept_again_cells", name, n_cells).into()
-                } else {
-                    ui::tf!("scenario_kept_cells_saving", name, n_cells)
-                        .into()
-                };
-            }
+            "scenario-name" => self.prompt_scenario_name(text),
             "equation" => {
                 if text.is_empty() {
                     self.status = ui::t!("formula_empty_nothing_placed").into();
@@ -5329,20 +3127,7 @@ impl Calc {
                 }
             }
             // 著者を1人足す(dc:creator は `;` 区切りで何人でも入る)
-            "prop-author-add" => {
-                let name = text.trim().to_string();
-                if name.is_empty() {
-                    return;
-                }
-                if self.book.props.creators.contains(&name) {
-                    self.status = ui::tf!("already_one_authors", name).into();
-                    return;
-                }
-                self.book.props.creators.push(name);
-                self.dirty = true;
-                self.status =
-                    ui::t!("author_added_goes_into").into();
-            }
+            "prop-author-add" => self.prompt_prop_author_add(text),
             // カスタムプロパティ 1/3 — 名前。2段目(型)へ送る
             "prop-add-name" => {
                 let name = text.trim().to_string();
@@ -5360,147 +3145,16 @@ impl Calc {
                 self.prompt = Some(("prop-add-value", Editor::new("")));
             }
             // カスタムプロパティ 3/3 — 値。**ここで初めて足す**
-            "prop-add-value" => {
-                let Some((name, kind)) = self.prop_add.take() else { return };
-                use book::{CustomProp, CustomVal};
-                let value = match kind {
-                    PropKind::Text => CustomVal::Text(text),
-                    PropKind::Number => match text.trim().parse::<f64>() {
-                        Ok(n) => CustomVal::Number(n),
-                        Err(_) => {
-                            self.status =
-                                ui::tf!("not_read_number_nothing", text)
-                                    .into();
-                            return;
-                        }
-                    },
-                    PropKind::Date => CustomVal::Date(text.trim().to_string()),
-                    PropKind::Bool => CustomVal::Bool(PropKind::is_yes(&text)),
-                };
-                // 名前はブックの中で一意。同じ名前があれば差し替える
-                let props = &mut self.book.props.custom;
-                match props.iter().position(|p| p.name == name) {
-                    Some(i) => props[i].value = value,
-                    None => props.push(CustomProp { name: name.clone(), value, link: None }),
-                }
-                self.dirty = true;
-                self.status =
-                    ui::tf!("property_recorded_goes_into", name).into();
-            }
+            "prop-add-value" => self.prompt_prop_add_value(text),
             // ブックの情報(保存で docProps/core.xml へ)
-            "prop-title" | "prop-keywords" | "prop-subject" | "prop-desc" => {
-                let f = match kind {
-                    "prop-title" => &mut self.book.props.title,
-                    "prop-keywords" => &mut self.book.props.keywords,
-                    "prop-subject" => &mut self.book.props.subject,
-                    _ => &mut self.book.props.description,
-                };
-                *f = text;
-                self.dirty = true;
-                self.status =
-                    ui::t!("workbook_info_recorded_goes").into();
-            }
+            "prop-title" | "prop-keywords" | "prop-subject" | "prop-desc" => self.prompt_prop_title(kind, text),
             "large-table" => self.finish_large_dialog(&text),
             "phonetic-edit" => self.finish_phonetic_edit(&text),
-            "table-resize" => {
-                let p = self.cursor;
-                let Some(i) = self.sheet().tables.iter().position(|t| t.contains(p)) else {
-                    return;
-                };
-                let parse = |t: &str| -> Option<(Pos, Pos)> {
-                    let (x, y) = t.split_once(':')?;
-                    Some((Pos::parse(x.trim())?, Pos::parse(y.trim())?))
-                };
-                match parse(&text) {
-                    None => {
-                        self.status = ui::t!("write_range_like_a1").into();
-                        self.prompt = Some(("table-resize", Editor::new(&text)));
-                    }
-                    Some((a, b)) if b.row < a.row || b.col < a.col => {
-                        self.status = ui::t!("top_left_bottom_right").into();
-                        self.prompt = Some(("table-resize", Editor::new(&text)));
-                    }
-                    Some((a, b)) => {
-                        self.checkpoint();
-                        self.store_filter();
-                        {
-                            let sh = &mut self.book.sheets[self.active];
-                            let t = &mut sh.tables[i];
-                            t.a = a;
-                            t.b = b;
-                            // The filter of the table follows its range (header and data, not
-                            // the totals row); a column that is no longer in the table loses its
-                            // criterion (18.5.1.2 autoFilter@ref lies inside the table)
-                            let (name, last) = (t.name.clone(), if t.totals { b.row.saturating_sub(1) } else { b.row });
-                            if let Some(f) = sh.table_filters.get_mut(&name) {
-                                f.a = a;
-                                f.b = Pos::new(last.max(a.row), b.col);
-                                f.cols.retain(|c| c.col >= a.col && c.col <= b.col);
-                            }
-                        }
-                        // Formulas that use the table (`Tbl1[qty]`) read the new range
-                        recalc_book(&mut self.book, self.active);
-                        self.load_filter();
-                        self.dirty = true;
-                        self.status = ui::tf!("table_resized", a.a1(), b.a1())
-                        .into();
-                    }
-                }
-            }
-            "chat" => {
-                if text.is_empty() {
-                    self.status = ui::t!("no_message_left").into();
-                } else if let Some(cp) = self.chat_path() {
-                    let stamp = ui::now_stamp();
-                    let line = format!("[{stamp}] {}: {text}\n", lock_identity());
-                    use std::io::Write as _;
-                    let r = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(&cp)
-                        .and_then(|mut f| f.write_all(line.as_bytes()));
-                    self.status = match r {
-                        Ok(_) => ui::tf!("message_left", cp.file_name().unwrap_or_default().to_string_lossy())
-                        .into(),
-                        Err(e) => ui::tf!("cant_write", e).into(),
-                    };
-                }
-            }
-            "link" => {
-                let p = self.cursor;
-                if text.is_empty() {
-                    if self.book.sheets[self.active].links.remove(&p).is_some() {
-                        self.dirty = true;
-                        self.status = ui::tf!("unlinked", p.a1()).into();
-                    }
-                } else {
-                    self.book.sheets[self.active].links.insert(p, text);
-                    self.dirty = true;
-                    self.status =
-                        ui::tf!("added_link_ctrl_click", p.a1()).into();
-                    // 続けて表示テキスト(セルに見せる文字)。本家のリンク設定の欄と同じ
-                    let cur = self.sheet().get(p).map(|c| c.value.display()).unwrap_or_default();
-                    self.prompt = Some(("link-text", Editor::new(&cur)));
-                }
-            }
+            "table-resize" => self.prompt_table_resize(text),
+            "chat" => self.prompt_chat(text),
+            "link" => self.prompt_link(text),
             // リンクの表示テキスト。空 Enter = セルはそのまま
-            "link-text" => {
-                let p = self.cursor;
-                if !text.is_empty() {
-                    let cur = self.sheet().get(p).map(|c| c.value.display()).unwrap_or_default();
-                    if text != cur {
-                        self.checkpoint();
-                        let mut cell = self.sheet().cell_or_line(p);
-                        let v = book::Cell::input(&text);
-                        cell.formula = v.formula;
-                        cell.value = v.value;
-                        self.book.sheets[self.active].set(p, cell);
-                        recalc_book(&mut self.book, self.active);
-                        self.dirty = true;
-                        self.sync_input();
-                    }
-                }
-            }
+            "link-text" => self.prompt_link_text(text),
             _ => {}
         }
     }
