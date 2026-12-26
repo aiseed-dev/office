@@ -194,6 +194,13 @@ async def drive(page):
     await click(a.bar, t("publish"))
     check(a.head.value == t("preview_title") and any("年末は 30 日まで" in w for w in words(a.body)), words(a.body))
     check("draft: true" in read(f) and not os.path.isdir(OUT), "nothing is published yet")
+    # a writer whose role may not publish: the draft stays a draft, and nothing is saved
+    real, ops.publish_refusal = ops.publish_refusal, lambda _f: "公開できるのは、管理者だけです"
+    before = len(site.history(S, rel))
+    await click(a.body, t("do_publish"))
+    ops.publish_refusal = real
+    check("管理者だけ" in a.error.value and t("save_draft") in a.error.value and "draft: true" in read(f)
+          and len(site.history(S, rel)) == before and not os.path.isdir(OUT), a.error.value)
     await click(a.body, t("do_publish"))
     page_file = os.path.join(OUT, *rel[:-3].split("/")) + ".html"
     check(not a.error.value and os.path.isfile(page_file) and "draft: true" not in read(f), a.error.value)

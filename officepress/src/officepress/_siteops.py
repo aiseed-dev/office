@@ -35,7 +35,7 @@ __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "n
            "article_path", "new_page", "list_articles", "save_draft", "resolve_conflicts", "publish",
            "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
            "setup_check", "setup_server", "setup_clone", "admin_instructions", "add_writer", "parse_remote",
-           "setup_personal", "save_cloudflare", "check_cloudflare", "is_personal", "scheduled_due",
+           "setup_personal", "save_cloudflare", "check_cloudflare", "is_personal", "scheduled_due", "publish_refusal",
            "host_fingerprint", "set_article_meta", "preview", "add_image", "image_path", "IMAGE_TYPES", "IMAGE_MAX_SIDE", "import_wxr", "ImportReport"]
 
 CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
@@ -124,8 +124,9 @@ class SaveResult(_Result):
 
 @dataclass
 class PublishResult(_Result):
-    """What `publish` did. status: "published" | "failed", or the status of the save that
-    stopped it ("needs_name", "conflict", "offline", "error")."""
+    """What `publish` did. status: "published" | "failed", "refused" (the writer's role may not
+    publish; what was saved is on the server), or the status of the save that stopped it
+    ("needs_name", "conflict", "offline", "refused", "error")."""
     status: str = ""
     target: str = ""              # "folder" | "cloudflare"
     url: str = ""                 # Cloudflare: the address of the deployment
@@ -277,6 +278,13 @@ def _on_server(remote: Remote, argv: list, *, input: bytes | None = None, timeou
         return _run(argv, input=input, env=env, timeout=timeout)
     cmd = _ssh_base(remote, accept_new_host_key) + [" ".join(shlex.quote(a) for a in argv)]
     return _run(cmd, input=input, timeout=timeout)
+
+
+def _refusal(r: _R) -> str:
+    """The sentence with which the forced command refused ("" if the failure is another one)."""
+    if r.rc != 126:
+        return ""
+    return next((l[len("officepress: "):] for l in r.err.splitlines() if l.startswith("officepress: ")), "")
 
 
 # ---------------------------------------------------------------- the site folder
@@ -1187,6 +1195,10 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
     except SiteError as e:
         res.status, res.error, res.message = "failed", str(e), str(e)
         return res
+    if _refusal(r):
+        res.status, res.error = "refused", _refusal(r)
+        res.message = "The server does not let this writer publish. The changes are saved: " + res.error
+        return res
     data = None
     for line in reversed(r.out.strip().splitlines()):
         if line.startswith("{"):
@@ -1203,6 +1215,25 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
     _take(res, data)
     res.message = "Published" if res.status == "published" else "The server could not publish: " + res.error
     return res
+
+
+def publish_refusal(folder: str) -> str:
+    """Asks the server for the role of this PC's writer. Returns why the writer may not publish,
+    or "" (also when the server could not be asked: `publish` then says what is wrong)."""
+    f = _repo_folder(folder)
+    s = _site.load_settings(f)
+    url = _origin(f) or s.repo
+    if _personal(s) or not url:
+        return ""
+    remote = parse_remote(url)
+    if remote.host is None:
+        return ""
+    try:
+        r = _on_server(remote, ["officepress-whoami"], timeout=60)
+        me = json.loads(r.out) if r.ok else {}
+    except (SiteError, ValueError):
+        return ""
+    return _server.publish_refusal(me["role"]) if me.get("role") else ""
 
 
 def _take(res: PublishResult, data: dict):
@@ -1572,17 +1603,21 @@ def add_writer(public_key: str, writer_id: str, repo: str, name: str, email: str
 def host_fingerprint(server: str) -> str:
     """The fingerprint of the server's host key (for example `256 SHA256:... host (ED25519)`),
     so that the writer can compare it with what the administrator says before accepting a new
-    host key. "" if it cannot be read. Nothing is remembered."""
+    host key. Of several keys it is the one that ssh takes (Ed25519, then ECDSA, then RSA). ""
+    if it cannot be read. Nothing is remembered."""
     remote = parse_remote(server)
     if remote.host is None:
         return ""
-    cmd = ["ssh-keyscan", "-T", "10", "-t", "ed25519"] + (["-p", str(remote.port)] if remote.port else []) \
+    cmd = ["ssh-keyscan", "-T", "10", "-t", "ed25519,ecdsa,rsa"] + (["-p", str(remote.port)] if remote.port else []) \
         + [remote.host]
     try:
         scan = _run(cmd, timeout=30)
-        if not scan.out.strip():
+        keys = [l for l in scan.out.splitlines() if len(l.split()) == 3 and not l.startswith("#")]
+        if not keys:
             return ""
-        return _run(["ssh-keygen", "-l", "-f", "-"], input=scan.raw, timeout=30).out.strip()
+        order = ("ssh-ed25519", "ecdsa-", "ssh-rsa")
+        key = min(keys, key=lambda l: next((i for i, k in enumerate(order) if l.split()[1].startswith(k)), 9))
+        return _run(["ssh-keygen", "-l", "-f", "-"], input=(key + "\n").encode(), timeout=30).out.strip()
     except SiteError:
         return ""
 
@@ -1622,7 +1657,8 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
             "authorized_keys に次の形の 1 行を足します。ssh は、この鍵では、サイトの git とアプリの決まった操作だけを動かします。"
             "送られた記録の名前は、この一覧と同じかを確かめます。\n\n"
             f"   {line}\n\n"
-            "   最初の 1 人は管理者になります。役割は --role で変えられます。受信メッセージを読めるのは、管理者と編集者だけです。\n"
+            "   最初の 1 人は管理者になります。役割は --role で変えられます。サーバーにサイトを作れるのは管理者だけ、"
+            "受信メッセージを読めるのは管理者と編集者だけです。寄稿者は公開できません。\n"
             "3. パスワードでの ssh ログインを止めます。/etc/ssh/sshd_config.d/50-officepress.conf に次の 2 行を書き、"
             "`sshd -t` で確かめてから、ssh を再読み込みします。\n\n"
             "   PasswordAuthentication no\n"
@@ -1640,7 +1676,8 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
         "and adds a line of this form to authorized_keys. With this key, ssh runs only the site's git and the "
         "few operations of the app. Each pushed record must carry the same name and e-mail as the list.\n\n"
         f"   {line}\n\n"
-        "   The first writer becomes an administrator. --role changes the role. Only 管理者 and 編集者 can read the messages of the contact forms.\n"
+        "   The first writer becomes an administrator. --role changes the role. Only 管理者 can make the site on the "
+        "server, only 管理者 and 編集者 can read the messages of the contact forms, and 寄稿者 cannot publish.\n"
         "3. Turn off password login for ssh. Put these two lines in /etc/ssh/sshd_config.d/50-officepress.conf, "
         "check with `sshd -t`, then reload ssh:\n\n"
         "   PasswordAuthentication no\n"
@@ -1688,7 +1725,8 @@ def setup_check(server: str, accept_new_host_key: bool = False) -> dict:
 def setup_server(server: str, work_copy: str | None = None, branch: str = DEFAULT_BRANCH,
                  accept_new_host_key: bool = False) -> dict:
     """Makes the site's bare git repository on the server and the server's working copy that
-    the build uses. Safe to run again: what is there is left as it is. `server` is the address
+    the build uses. Safe to run again: what is there is left as it is. Only an administrator can
+    make them; for the other writers, a site that is there is reported and nothing is changed. `server` is the address
     of the bare repository (`site@host:/srv/blog.git`). Returns `bare` and `work`
     ("created" or "exists"), and `work_copy`."""
     remote = parse_remote(server)
@@ -1704,6 +1742,8 @@ def setup_server(server: str, work_copy: str | None = None, branch: str = DEFAUL
         # the forced command knows the repository and the working copy; they are checked, not chosen
         argv = ["officepress-setup-server", branch] + ([work_copy] if work_copy else [])
         r = _on_server(remote, argv, timeout=120, accept_new_host_key=accept_new_host_key)
+        if _refusal(r):
+            raise SiteError(_refusal(r))
         if not r.ok:
             raise SiteError("the server could not make the repository: " + (r.err or r.out).strip()[-400:])
         st = dict(l.split(": ", 1) for l in r.out.splitlines() if ": " in l)

@@ -246,6 +246,42 @@ check(json.loads(r.stdout)["role"] == "投稿者", r)
 r = shell("hanako", repo, "officepress-setup-server main", work)
 check(r.returncode == 0 and "bare: exists" in r.stdout and "hook: " in r.stdout, r)
 
+# the role: who makes the site, who publishes, who only saves
+for i, role in enumerate(srv.ROLES):
+    site.add_writer(keygen(f"role{i}"), f"w{i}", repo, f"人{i}", f"w{i}@example.com", role=role, record=True)
+nosite = os.path.join(srvdir, "new.git")
+for i, role in enumerate(srv.ROLES):
+    # a site that is there: nobody is stopped in the first setup, and only an administrator changes it
+    os.remove(hook)
+    r = shell(f"w{i}", repo, "officepress-setup-server main", work)
+    check(r.returncode == 0 and "bare: exists" in r.stdout and f"work_copy: {work}" in r.stdout, (role, r))
+    check(os.path.isfile(hook) == (role == "管理者"), (role, "the hook"))
+    with open(hook, "w") as f:
+        f.write(hook_text)
+    os.chmod(hook, 0o755)
+    site.add_writer(keygen(f"new{i}"), f"w{i}", nosite, f"人{i}", f"w{i}@example.com", role=role, record=True)
+    if role != "管理者":
+        # half of a site is not a site
+        for half in (False, True):
+            if half:
+                run(["git", "init", "-q", "--bare", nosite])
+            r = shell(f"w{i}", nosite, "officepress-setup-server main")
+            check(r.returncode == 126 and "管理者だけ" in r.stderr and role in r.stderr and not r.stdout, (role, r))
+        check(not os.path.exists(nosite[:-4]), "nothing is made")
+        shutil.rmtree(nosite)
+    r = shell(f"w{i}", repo, "officepress-publish", work)
+    if role == "寄稿者":
+        check(r.returncode == 126 and "公開できるのは" in r.stderr and "寄稿者" in r.stderr and not r.stdout, r)
+    else:
+        check(r.returncode != 126 and json.loads(r.stdout)["status"], (role, r))
+    r = shell(f"w{i}", repo, "officepress-inquiries list")
+    check((r.returncode == 0) == (role in srv.INQUIRY_ROLES), (role, r))
+    d2 = clone(f"role-{i}", f"人{i}", f"w{i}@example.com")
+    r = commit_push(d2, f"{role}\n", f"w{i}")
+    check(r.returncode == 0, "every writer can save: " + r.stderr)
+check(srv.publish_refusal("王様") and not srv.publish_refusal("投稿者"), "a role that is not known may not publish")
+run(["git", "-C", d, "pull", "-q", "--no-rebase"], env=e)
+
 # a link that was pushed does not put a file of the server on a page, also in a copy made before
 secret = os.path.join(root, "secret.md")
 with open(secret, "w") as f:

@@ -578,6 +578,50 @@ else:
             check(r.status in ("saved", "nothing"), r)
             r = site.publish(pc)
             check(r.status == "published", r)
+            # the same key with other roles. 寄稿者 saves and cannot publish; the answer comes before
+            check(site.publish_refusal(pc) == "", "an administrator")
+            wf = f"{base}/blog.書く人.toml"
+            listed = open(wf, encoding="utf-8").read()
+            write(wf, listed.replace("管理者", "寄稿者"))
+            check("寄稿者" in site.publish_refusal(pc), site.publish_refusal(pc))
+            site.new_article(pc, "寄稿", date="2026-12-23")
+            r = site.publish(pc)
+            check(r.status == "refused" and r.error.startswith("公開できるのは") and r.save.pushed, r)
+            check(not [n for _d, _s, ns in os.walk(published2) for n in ns if "寄稿" in n], "it is not published")
+            # the first setup goes through for a writer who is no administrator, when the site is there
+            pc2 = os.path.join(sr, "pc2")
+            res = site.setup(url, pc2, key_path=wkey)
+            check(res["status"] == "done" and os.path.isdir(os.path.join(pc2, "記事")), res)
+            shutil.move(f"{base}/blog", f"{base}/off")
+            res = site.setup(url, os.path.join(sr, "pc3"), key_path=wkey)
+            check(res["status"] == "failed" and res["steps"][-1]["detail"].startswith("サーバーにサイトを作れるのは、管理者だけです"), res)
+            shutil.move(f"{base}/off", f"{base}/blog")
+            write(wf, listed.replace("管理者", "投稿者"))
+            check(site.publish_refusal(pc) == "" and site.publish(pc).status == "published", "投稿者 publishes")
+            # the fingerprint of a server's key: of several kinds the one that ssh takes, and never nothing
+            check("(ED25519)" in site.host_fingerprint(url), site.host_fingerprint(url))
+            for kind in ("rsa", "ecdsa"):       # a server with RSA only, then with RSA and ECDSA
+                subprocess.run(["ssh-keygen", "-q", "-t", kind, "-N", "", "-f", f"{sr}/host-{kind}"], check=True)
+                have = [k for k in ("rsa", "ecdsa") if os.path.isfile(f"{sr}/host-{k}")]
+                with socket.socket() as so:
+                    so.bind(("127.0.0.1", 0))
+                    p2 = so.getsockname()[1]
+                write(f"{sr}/conf2", "ListenAddress 127.0.0.1\nUsePAM no\nStrictModes no\n" + f"PidFile {sr}/pid2\n"
+                      + "".join(f"HostKey {sr}/host-{k}\n" for k in have))
+                other = subprocess.Popen([sshd, "-D", "-f", f"{sr}/conf2", "-p", str(p2)],
+                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    for _ in range(100):
+                        try:
+                            socket.create_connection(("127.0.0.1", p2), timeout=0.2).close()
+                            break
+                        except OSError:
+                            time.sleep(0.05)
+                    fp = site.host_fingerprint(f"ssh://{me}@127.0.0.1:{p2}/srv/x.git")
+                    check(f"({kind.upper()})" in fp and len(fp.splitlines()) == 1, (kind, fp))
+                finally:
+                    other.kill()
+                    other.wait()
             print("ssh test ran")
         finally:
             child.kill()

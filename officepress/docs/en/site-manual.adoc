@@ -276,6 +276,7 @@ Nothing is published and the network is not used while you look.
 image::../images/preview.png[The screen before publishing,720]
 
 Press この内容で公開する to publish. The app saves, asks the server to build the site, and writes the result where the site is served. On a site of one person, the app builds the site on this PC and sends it to Cloudflare Pages.
+In a team, a 寄稿者 cannot publish. The app says so, a draft stays a draft, and nothing is sent. Press 下書きで保存 to send the changes, and ask another writer to publish.
 The line at the top of the list tells the result: 公開しました, with the number of posts and pages. If the server cannot publish, the line says why, and publishing again is safe.
 
 === When two people changed the same line
@@ -541,7 +542,7 @@ At the top are three fields: the address of the repository on the server (for ex
 . 自分の鍵を作る (make my key). The key is made on this PC and the private key never leaves it. A new key is ECDSA P-384. A key that is there is used as it is, an Ed25519 key too. With a passphrase, the key is protected by it. The app gives the passphrase to `ssh-keygen` through a pipe, never as an argument of a program, and does not keep it. A key with a passphrase must be put in `ssh-agent` (`ssh-add`) before the app can use it, because the app never asks questions
 . サーバーの管理者に公開鍵を渡す (give the public key to the administrator). The app shows the public key and the steps for the administrator. 公開鍵をコピー and 管理者の手順をコピー put them on the clipboard. If the PC has no tool for the clipboard, the app says so, and you select the text and copy it yourself
 . 接続を確かめる (check the connection). See below for what the app says
-. サーバーにサイトを作る (make the site on the server). It makes the bare repository and the working copy, if they are not there
+. サーバーにサイトを作る (make the site on the server). It makes the bare repository and the working copy, if they are not there. Only a 管理者 can make them. For the other writers, the button checks that the site is there
 . この PC に写す (copy it to this PC). It makes the copy in the folder you gave. For a new site it adds `サイト.toml` and `.gitignore`
 . ユーザーの名前を決める (set the writer's name). The name goes into the history
 
@@ -566,7 +567,20 @@ officepress add-writer hanako --repo /srv/blog.git \
 . Turn off password login: put `PasswordAuthentication no` and `KbdInteractiveAuthentication no` in `/etc/ssh/sshd_config.d/50-officepress.conf`, check with `sshd -t`, and reload ssh.
 . For each new writer, repeat step 3. One key for one person. A private key is never handed to anyone.
 
-`--record` writes the writer in the list of writers. The list is the file next to the repository (`/srv/blog.書く人.toml` for `/srv/blog.git`). It is not in the repository, so a push cannot change it. It has one section for each ID, with the name, the e-mail, the role and the fingerprint of the key. The first writer becomes an administrator and the next ones become 投稿者. `--role` sets the role (管理者, 編集者, 投稿者 or 寄稿者). The role decides one thing: only 管理者 and 編集者 can read 受信メッセージ.
+`--record` writes the writer in the list of writers. The list is the file next to the repository (`/srv/blog.書く人.toml` for `/srv/blog.git`). It is not in the repository, so a push cannot change it. It has one section for each ID, with the name, the e-mail, the role and the fingerprint of the key. The first writer becomes an administrator and the next ones become 投稿者. `--role` sets the role (管理者, 編集者, 投稿者 or 寄稿者). The role decides what a writer can do on the server:
+
+[cols="2,1,1,1,1"]
+|===
+|What |管理者 |編集者 |投稿者 |寄稿者
+
+|Make the site on the server (`officepress-setup-server`) |yes |no |no |no
+|Publish (`officepress-publish`) |yes |yes |yes |no
+|Read, move and delete 受信メッセージ (`officepress-inquiries`) |yes |yes |no |no
+|Save changes and take in the changes of others |yes |yes |yes |yes
+|===
+
+The server checks the role each time. A role does not limit which files a writer can save. When a 寄稿者 saves a post as 公開済み, it goes on the site the next time another writer publishes.
+
 `--append-to` adds a line of this form to `authorized_keys`. With neither option, the command only prints the line. The Python in the line is the one that ran `add-writer`; with OfficePress from a wheel it is `python3`. `--python` sets another one.
 
 [source]
@@ -577,9 +591,9 @@ restrict,command="/opt/officepress/python/bin/python3 -m officepress shell hanak
 With this key, the server runs only these commands. It refuses everything else with a message.
 
 * `git-receive-pack` and `git-upload-pack`, for the site's repository (`--repo`) only. A path to anywhere else is refused
-* `officepress-check` and `officepress-whoami`: the connection check, and the name that the list has for this key's writer
-* `officepress-setup-server`: makes the repository and the working copy. The places are fixed by `--repo` and `--work`; the writer cannot choose them
-* `officepress-publish`: builds and publishes the site
+* `officepress-check` and `officepress-whoami`: the connection check, and the name and the role that the list has for this key's writer
+* `officepress-setup-server`: makes the repository and the working copy. The places are fixed by `--repo` and `--work`; the writer cannot choose them. For a writer who is not a 管理者, it changes nothing: it says that the site is there, or refuses
+* `officepress-publish`: builds and publishes the site, for 管理者, 編集者 and 投稿者
 * `officepress-inquiries`: lists, moves and deletes the messages of the contact forms, for 管理者 and 編集者
 
 The server's repository gets a hook that checks what is pushed (`setup-server` installs it). For every new commit, the hook checks that the author and the committer have the name and the e-mail of this key's writer. If not, it refuses the push with a reason in Japanese, so nobody can send a change in another writer's name. A repository without a list of writers is not checked. A forced push and the removal of a branch are refused too.

@@ -15,9 +15,9 @@ writer's name.
 The list of writers is the file `<repository without .git>.書く人.toml`, next to the bare
 repository. It is outside the working tree and outside the git directory, so a push cannot
 change it, and it exists before the repository does. Only the account's owner (the
-administrator) can write it, with `officepress add-writer --record`. The role decides
-one thing: only `INQUIRY_ROLES` can read the messages of the contact forms. The
-hook is built from a list of checks (`CHECKS`), so that per-path checks can be added.
+administrator) can write it, with `officepress add-writer --record`. The role decides who
+makes the site on the server (`SETUP_ROLES`), who publishes (`PUBLISH_ROLES`) and who reads
+the messages of the contact forms (`INQUIRY_ROLES`). Every writer can save. The hook is built from a list of checks (`CHECKS`), so that per-path checks can be added.
 """
 
 from __future__ import annotations
@@ -47,6 +47,8 @@ ALLOWED = ("git-receive-pack", "git-upload-pack", "officepress-check", "officepr
 # The messages of the contact forms hold names and addresses (in WordPress, Flamingo shows them to
 # the administrators only)
 INQUIRY_ROLES = ("管理者", "編集者")
+SETUP_ROLES = ("管理者",)
+PUBLISH_ROLES = ("管理者", "編集者", "投稿者")      # who has `publish_posts` in WordPress
 
 
 class ServerError(Exception):
@@ -183,6 +185,15 @@ def _refuse(msg: str, code: int = 126) -> int:
     return code
 
 
+def role_refusal(what: str, roles: tuple, role: str) -> str:
+    """Why a writer with this role may not do `what` ("" if the role may)."""
+    return "" if role in roles else f"{what}のは、{'、'.join(roles)}だけです。あなたの役割は「{role}」です"
+
+
+def publish_refusal(role: str) -> str:
+    return role_refusal("公開できる", PUBLISH_ROLES, role)
+
+
 def _git_path(repo: str, given: str) -> bool:
     """True if `given` (the path in a git command) is the repository itself."""
     g = given
@@ -236,6 +247,13 @@ def shell(writer_id: str, repo: str, work: str | None = None, command: str | Non
     if word == "officepress-setup-server":
         if len(args) not in (1, 2) or not _BRANCH.match(args[0]) or (len(args) == 2 and args[1] != work):
             return _refuse("officepress-setup-server は、ブランチ名と(あれば)設定のとおりの作業コピーだけを受け付けます")
+        no = role_refusal("サーバーにサイトを作れる", SETUP_ROLES, w["役割"])
+        if no:
+            # every writer does this step of the first setup: a site that is there is only reported
+            if not (_is_bare(repo) and os.path.isdir(os.path.join(work, ".git"))):
+                return _refuse(no + "。管理者がサイトを作った後に、もう一度試してください")
+            print(f"bare: exists\nwork: exists\nwork_copy: {work}\nrepository: {repo}")
+            return 0
         try:
             for k, v in server_init(repo, work, args[0], python).items():
                 print(f"{k}: {v}")
@@ -245,13 +263,17 @@ def shell(writer_id: str, repo: str, work: str | None = None, command: str | Non
     if word == "officepress-publish":
         if any(a not in ("--no-update",) for a in args):
             return _refuse("officepress-publish は --no-update だけを受け付けます")
+        no = publish_refusal(w["役割"])
+        if no:
+            return _refuse(no)
         os.environ[WRITER_ENV] = writer_id
         r = _siteops.serve_publish(work, update="--no-update" not in args)
         print(json.dumps(r, ensure_ascii=False))
         return 0 if r["status"] == "published" else 1
     if word == "officepress-inquiries":
-        if w["役割"] not in INQUIRY_ROLES:
-            return _refuse("受信メッセージを見られるのは、" + "と".join(INQUIRY_ROLES) + "だけです。あなたの役割は「" + w["役割"] + "」です")
+        no = role_refusal("受信メッセージを見られる", INQUIRY_ROLES, w["役割"])
+        if no:
+            return _refuse(no)
         from . import _inquiries
         try:
             print(json.dumps(_inquiries.command(repo, args), ensure_ascii=False))
@@ -272,6 +294,10 @@ def _git(*args, cwd=None, check=True):
     return r
 
 
+def _is_bare(repo: str) -> bool:
+    return _git("-C", repo, "rev-parse", "--is-bare-repository", check=False).returncode == 0
+
+
 def server_init(repo: str, work: str, branch: str = "main", python: str | None = None) -> dict:
     """Makes the bare repository (with the `pre-receive` hook) and the working copy for builds.
     Safe to run again. Returns `bare` and `work` ("created" | "exists") and `hook`
@@ -280,7 +306,7 @@ def server_init(repo: str, work: str, branch: str = "main", python: str | None =
     if not shutil.which("git"):
         raise ServerError("サーバーに git が入っていません")
     out = {}
-    if _git("-C", repo, "rev-parse", "--is-bare-repository", check=False).returncode == 0:
+    if _is_bare(repo):
         out["bare"] = "exists"
     else:
         os.makedirs(os.path.dirname(os.path.abspath(repo)), exist_ok=True)

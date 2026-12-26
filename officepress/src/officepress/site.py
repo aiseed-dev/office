@@ -1761,7 +1761,7 @@ def _write(out_dir: str, files: dict, report: Report):
 _OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article", "list_articles",
         "save_draft", "resolve_conflicts", "publish", "serve_publish", "history", "status", "writer",
         "set_writer", "set_article_meta", "preview", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
-        "setup_personal", "save_cloudflare", "check_cloudflare", "is_personal", "scheduled_due", "admin_instructions", "add_writer", "parse_remote", "article_path", "new_page", "host_fingerprint", "add_image", "image_path",
+        "setup_personal", "save_cloudflare", "check_cloudflare", "is_personal", "scheduled_due", "publish_refusal", "admin_instructions", "add_writer", "parse_remote", "article_path", "new_page", "host_fingerprint", "add_image", "image_path",
         "import_wxr", "ImportReport")
 _CONTENT_OPS = ("trash", "trash_list", "restore", "empty_trash", "rename_page", "list_terms", "rename_term",
                 "diff", "restore_version", "list_images")

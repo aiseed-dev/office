@@ -191,6 +191,7 @@ T = {
     "s3": "3. 接続を確かめる", "s3_btn": "接続を確かめる",
     "s3_accept": "新しいサーバーの鍵を受け入れる",
     "s4": "4. サーバーにサイトを作る", "s4_btn": "サイトを作る",
+    "s4_help": "サイトを作れるのは、管理者だけです。ほかの人が押すと、もうサイトがあるかを確かめます。",
     "s5": "5. この PC に写す", "s5_btn": "写す",
     "s6": "6. ユーザーの名前を決める", "s6_btn": "名前を決める",
     "s_done": "準備ができました。", "go_list": "投稿一覧へ",
@@ -233,6 +234,7 @@ T = {
     "trashed_ok_personal": "ゴミ箱に移しました。一覧の上の「ゴミ箱」から戻せます。サイトからは、次に公開したときに消えます。",
     "name_help_personal": "履歴に出る名前です。この PC のこのサイトだけに記録します。",
     # progress
+    "no_publish": "{why}。変更をサーバーに送るときは、「戻る」を押してから、「下書きで保存」を押してください。",
     "p_save": "保存して、サーバーに送っています…", "p_publish": "公開しています…",
     "p_preview": "公開の前のページを作っています…", "p_load": "読み込んでいます…",
     "p_key": "鍵を作っています…", "p_check": "サーバーにつないでいます…",
@@ -765,6 +767,8 @@ def explain_publish(r) -> str:
                 return "この PC に Cloudflare のトークンがありません。「最初の準備」で、Cloudflare につないでください。"
             return "公開できませんでした。変更は、この PC に保存してあります。" + (f" ({r.error})" if r.error else "")
         return "サーバーで公開できませんでした。" + (f" ({r.error})" if r.error else "")
+    if r.status == "refused" and (r.save is None or r.save.status != "refused"):
+        return r.error + "。変更は、サーバーに送ってあります。"
     if r.save is not None:
         return explain_save(r.save)
     return r.message or r.error or "公開できませんでした。"
@@ -1414,7 +1418,7 @@ class SiteApp(formapp.FormScreens):
         self.finger = ft.Text("", size=12, selectable=True)
         cards.append(card(3, t("s3"), [ft.Row([self.btn(t("s3_btn"), self.do_check), self.accept_btn]),
                                        self.setup_msg[3], self.finger]))
-        cards.append(card(4, t("s4"), [ft.Row([self.btn(t("s4_btn"), self.do_server)]), self.setup_msg[4]]))
+        cards.append(card(4, t("s4"), [ft.Text(t("s4_help"), size=12), ft.Row([self.btn(t("s4_btn"), self.do_server)]), self.setup_msg[4]]))
         cards.append(card(5, t("s5"), [ft.Row([self.btn(t("s5_btn"), self.do_clone)]), self.setup_msg[5]]))
         self.name_field = self.field(t("name_label"), "", width=320)
         cards.append(card(6, t("s6"), [ft.Text(t("name_help"), size=12), self.name_field,
@@ -2790,6 +2794,13 @@ class SiteApp(formapp.FormScreens):
         self.preview_out = self.sample_out = None
 
     async def do_publish_now(self, rel):
+        # asked first: the draft mark below must stay when the server is going to refuse
+        ok, why = await self.work(t("p_publish"), ops.publish_refusal, self.folder)
+        if not ok:
+            return
+        if why:
+            self.say("", t("no_publish", why=why))
+            return
         # publishing a draft makes it a published post, as the button of WordPress does
         if rel and rel == self.current and self.article.draft and self.can_set():
             ok, art = await self.work(t("p_publish"), ops.set_article_meta, self.folder, rel, draft=False)
