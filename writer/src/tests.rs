@@ -3157,7 +3157,7 @@ mod marker_tests {
                 assert!(b.join("x.adoc").is_file(), "{}", this.status);
 
                 // Another look: the save waits and nothing is written
-                let (a, b, name) = format_fixture(this, "diff", code, Some(40.0));
+                let (_, b, name) = format_fixture(this, "diff", code, Some(40.0));
                 let theirs = fdir(&b).join(format!("{name}.toml"));
                 let before = std::fs::read_to_string(&theirs).unwrap();
                 this.save_to(b.join("x.adoc"));
@@ -9075,7 +9075,6 @@ mod external_table_tests {
 #[cfg(test)]
 mod incremental_layout_tests {
     use crate::*;
-    use gpui::AppContext as _;
 
     fn long_adoc(chapters: usize) -> String {
         let mut s = String::from("= 長い文書\n\n");
@@ -9317,12 +9316,6 @@ mod incremental_layout_tests {
         for y in 100..160usize {
             assert!(rows_pic[y * row_len..(y + 1) * row_len] == want[y * row_len..(y + 1) * row_len], "row {y} in view differs");
         }
-    }
-
-    fn a_doc(text: &str, like: &typeset::Document) -> typeset::Document {
-        let mut d = like.clone();
-        d.set_body_text(text);
-        d
     }
 }
 

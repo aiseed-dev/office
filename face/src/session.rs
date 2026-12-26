@@ -72,7 +72,7 @@ pub fn save(s: &Session) {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let _ = std::fs::write(p, to_text(s));
+    let _ = crate::settings::write_whole(&p, &to_text(s));
 }
 
 /// 読み出す。無ければ空。

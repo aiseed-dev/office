@@ -7,7 +7,7 @@
 use crate::form::{header, list_box, Form, FormData};
 use crate::*;
 use book::{GuideAlign, GuideFont, PhoneticLook, PhoneticType};
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 /// Rows of the three lists of the Font page

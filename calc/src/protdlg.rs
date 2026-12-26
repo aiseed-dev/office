@@ -6,7 +6,7 @@
 
 use crate::form::{with_caret, Form, FormData};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 #[derive(Clone, Copy, PartialEq)]

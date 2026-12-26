@@ -297,7 +297,7 @@ fn the_link_window_takes_every_selected_cell_and_draws_and_selects_its_text(cx: 
             e.backspace();
         }
     });
-    cx.update(|w, app| w.draw(app));
+    cx.update(|w, app| { let _ = w.draw(app); });
     c.update_in(cx, |this, _, cx| {
         if let Some(e) = this.form_editor() {
             e.insert("https://example.com/a");

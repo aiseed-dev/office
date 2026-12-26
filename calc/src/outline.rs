@@ -9,7 +9,7 @@
 //! (18.3.1.73 row@collapsed); the rows of the group have `hidden` then.
 
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, Div, SharedString};
+use gpui::{div, px, AnyElement, Context, Div, SharedString};
 use std::collections::BTreeMap;
 
 /// The groups of one direction by level: `[0]` is level 1. Each group is `(first, last)`.

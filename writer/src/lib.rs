@@ -21,7 +21,7 @@ pub(crate) use gpui::{
     WindowBounds, WindowOptions,
 };
 pub(crate) use gpui_platform::application;
-pub(crate) use typeset::{Align, Document, Editor, ListKind, Metrics, Sheet as Page};
+pub(crate) use typeset::{Align, Document, Editor, ListKind, Sheet as Page};
 pub(crate) use ui::{handler, ribbon, HasEditor};
 
 /// 画面の 1mm。**96dpi 固定**(機械の実 dpi は読まない — 発注者確定
@@ -2209,6 +2209,8 @@ mod rp_tests;
 mod sweep_tests;
 #[cfg(test)]
 mod saved_tests;
+#[cfg(test)]
+mod web_tests;
 #[cfg(test)]
 mod input_tests;
 #[cfg(test)]

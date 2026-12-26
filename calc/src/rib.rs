@@ -3,7 +3,7 @@
 
 use crate::*;
 use book::{CellFormat, HAlign, VAlign};
-use gpui::{div, prelude::*, AnyElement, Context};
+use gpui::{div, AnyElement, Context};
 
 /// One style of the gallery: the key that `cell-style` picks by, the name shown, and the
 /// format that applying it gives.

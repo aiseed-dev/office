@@ -99,7 +99,7 @@ impl Calc {
     /// selection, the marked text and the caret are drawn too.
     pub(crate) fn shape_text_screen(
         &self,
-        window: &Window,
+        _window: &Window,
         sp: &book::SheetShape,
         (x, y, w, h): (f32, f32, f32, f32),
         editing: Option<(std::ops::Range<usize>, Option<std::ops::Range<usize>>, usize)>,

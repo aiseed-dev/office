@@ -203,7 +203,7 @@ fn text_at(doc: &typeset::Document, at: &typeset::fill::DocAt) -> Option<paper::
             let mut t: &typeset::Table = t;
             for &n in &at.inner {
                 let mut inside = t.rows.iter().flatten().flat_map(|c| &c.paragraphs).filter_map(|p| p.nested.as_deref());
-                t = inside.nth(n - 1)?;
+                t = inside.nth(n.checked_sub(1)?)?;
                 table = typeset::nested_table_no(table, n);
             }
             let cell = t.rows.get(row)?.get(col)?;

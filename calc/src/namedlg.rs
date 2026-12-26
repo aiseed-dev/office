@@ -6,7 +6,7 @@
 use crate::form::{header, keep_in_view, list_box, with_caret, Form, FormData};
 use crate::*;
 use book::DefinedName;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 const ROWS: usize = 8;

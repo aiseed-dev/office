@@ -915,7 +915,6 @@ impl Render for Calc {
         let th_band = chrome.toolbar;
         let th_fg = chrome.text;
         let th_gray = chrome.text3;
-        let th_hover = chrome.hover;
         let th_line = chrome.divider;
         let th_head = chrome.cell_title_bg;
         let title = self
@@ -1152,7 +1151,6 @@ impl Render for Calc {
                 "§", "[", "+split", "]", "[", "ui-bigger", "ui-smaller", "]", "terminal",
             ]),
         ];
-        let th_cmd_border = th_line;
         let mut cmds = div().flex().flex_col().gap_0p5()
             .px_3().py_1().bg(th_band);
         // 静的な表のボタン + **利用者が置いたマクロ**(~/.config/aiseed-office/ribbon)。
@@ -1367,7 +1365,6 @@ impl Render for Calc {
                 || Calc::fmt_is_on(cmd.id, &cur_fmt);
             let menu = marker_of(cmd.id) == Some("▾");
             let st = ui::ribbonw::State { on: on_of, disabled: !usable };
-            let press = move |this: &mut Calc, cx: &mut Context<Calc>| this.run_from_ribbon(cid, 0.0, cx);
             // Paste and AutoSum are split buttons: the icon acts, the arrow opens the list
             let split_menu = match cmd.id {
                 "paste" => Some("paste-menu"),
@@ -1794,7 +1791,6 @@ impl Render for Calc {
                 g.splice(0..0, clip_group(cx));
                 g
             });
-            let n_main = groups.len();
             let mut extra = run(extra_toks, cx);
             // Buttons the table does not name (the user's own buttons too) stand last
             // (the buttons of the document screen that this screen does not handle are left out)
@@ -2299,7 +2295,7 @@ impl Render for Calc {
         let mut head = div().flex().flex_row().flex_none()
             .children((og_w > 0.0).then(|| self.outline_row_menu(th_head, chrome.cell_title_border, og_line, us, cx)))
             .child(div().flex_none().w(px(self.head_w_full())).h(px(self.head_row_h()))
-                   .bg(if all_on { (if dk { rgb(0x585858) } else { rgb(0xCFCFCF) }) } else { th_head })
+                   .bg(if all_on { if dk { rgb(0x585858) } else { rgb(0xCFCFCF) } } else { th_head })
                    .border_r_1().border_b_1().border_color(chrome.cell_title_border)
                    .cursor_pointer()
                    // 隅に小さな三角(本家と同じ印 — 押せると分かる)
@@ -2311,7 +2307,7 @@ impl Render for Calc {
             // 選択に入っている列の見出しは色を変える(いまどこを選んでいるかの道標)
             let on = (hl_a.col..=hl_b.col).contains(&c) || c == self.cursor.col;
             head = head.child(div().flex_none().w(px(self.col_px(c))).h(px(self.head_row_h()))
-                .bg(if on { (if dk { rgb(0x585858) } else { rgb(0xCFCFCF) }) } else { th_head })
+                .bg(if on { if dk { rgb(0x585858) } else { rgb(0xCFCFCF) } } else { th_head })
                 .border_r_1().border_b_1()
                 .border_color(chrome.cell_title_border)
                 .flex().items_center().justify_center()
@@ -2353,7 +2349,7 @@ impl Render for Calc {
             let mut row = div().flex().flex_row().flex_none()
                 .children((og_w > 0.0).then(|| self.outline_row_cell(r, rh, &og_rows, th_head, chrome.cell_title_border, og_line, cx)))
                 .children(self.show_headers.then(|| div().flex_none().w(px(self.head_w_full())).h(px(rh))
-                    .bg(if row_on { (if dk { rgb(0x585858) } else { rgb(0xCFCFCF) }) } else { th_head })
+                    .bg(if row_on { if dk { rgb(0x585858) } else { rgb(0xCFCFCF) } } else { th_head })
                     .border_r_1().border_b_1()
                     .border_color(chrome.cell_title_border)
                     .flex().items_center().justify_center()
@@ -4109,7 +4105,7 @@ impl Render for Calc {
         // folder: a card at the lower right of the grid area (the notice box of
         // Euro-Office), shown while the open folder is stopped and the user did
         // not close the card for this folder
-        let folder_notice = self.folder_notice().map(|d| {
+        let folder_notice = self.folder_notice().map(|_d| {
             div().absolute().left(px(us * 24.0)).right(px(us * 24.0)).bottom(px(us * 12.0))
                 .flex().flex_col().child(ui::notice::notice_card(
                 us,
@@ -4645,7 +4641,6 @@ impl Render for Calc {
                 "time-zone" => ui::t!("time_zone_prompt").to_string(),
                 "text-angle" => ui::t!("text_angle_number_90").to_string(),
                 "hf-edit" => ui::t!("header_footer_text_section").to_string(),
-                "name-range" => ui::t!("name_content_location_b12").to_string(),
                 "csv-delim" => ui::t!("one_delimiter_character_e").to_string(),
                 "csv-dest" => ui::t!("destination_top_left_cell").to_string(),
                 "calc-iter" => ui::t!("iterative_calculation_max_passes_max").to_string(),
@@ -4688,7 +4683,7 @@ impl Render for Calc {
                 "sheet-rename" => ui::t!("tabm_rename").into(),
                 "large-table" => ui::t!("large_table").into(),
                 "phonetic-edit" => ui::t!("phonetic_edit").into(),
-                "name" | "name-range" => ui::t!("define_name").into(),
+                "name" => ui::t!("define_name").into(),
                 "link" | "link-text" => ui::t!("hyperlink_menu").into(),
                 _ => SharedString::from(title.clone()),
             };
@@ -6618,7 +6613,6 @@ impl Calc {
         let cl = self.comment_list.as_ref()?;
             let (sort, desc) = (cl.sort, cl.desc);
             let rows = self.comment_rows();
-            let n = rows.len();
             // Title and close button on the first line, the sort chips under them
             let head = div().flex().flex_row().items_center().gap_1()
                 .child(div().text_size(px(us * 14.0)).font_weight(gpui::FontWeight::BOLD)
@@ -7183,6 +7177,7 @@ impl Calc {
 
     /// The pressable rows of the Borders menu as `(key, label)`, the submenu rows flattened (the
     /// colour grid by its first row). The sweep of the lists in the tests walks these.
+    #[cfg(test)]
     pub(crate) fn border_palette_items(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for it in self.border_menu_items() {

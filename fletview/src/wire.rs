@@ -29,8 +29,12 @@ pub fn read_packet<R: Read>(rd: &mut R) -> io::Result<Packet> {
     if len == 0 {
         return Ok(Packet::Unknown(0xff));
     }
-    let mut body = vec![0u8; len];
-    rd.read_exact(&mut body)?;
+    // Room is taken as the bytes come, not by what the length says
+    let mut body = Vec::new();
+    rd.take(len as u64).read_to_end(&mut body)?;
+    if body.len() < len {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
     Ok(match body[0] {
         KIND_MESSAGE => Packet::Message(msgpack::decode(&body[1..]).map_err(|e| io::Error::other(e.0))?),
         KIND_DATA if len >= 5 => Packet::Data {

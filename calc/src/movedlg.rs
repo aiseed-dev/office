@@ -3,7 +3,7 @@
 
 use crate::form::{keep_in_view, list_box, Form, FormData};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 const ROWS: usize = 7;
@@ -61,7 +61,7 @@ impl Calc {
 
     pub(crate) fn open_move_copy(&mut self, sheet: usize) {
         self.close_menus();
-        let n = self.book.sheets.len();
+        let _n = self.book.sheets.len();
         self.form = Some(Form {
             eds: vec![Editor::new("")],
             focus: 0,

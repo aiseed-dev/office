@@ -9,7 +9,7 @@
 
 use crate::form::{header, with_caret, Form, FormData};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use typeset::booktmpl as bt;
 use ui::theme::Chrome;
 

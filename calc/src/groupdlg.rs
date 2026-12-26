@@ -5,7 +5,7 @@
 use crate::form::{Form, FormData};
 use crate::util::{LAST_COL, LAST_ROW};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context};
+use gpui::{div, px, AnyElement, Context};
 use ui::theme::Chrome;
 
 pub(crate) struct GroupDlg {

@@ -985,10 +985,6 @@ impl Writer {
         look.dheader(t).mt(px(look.us * 8.0)).mb(px(look.us * -5.0))
     }
 
-    pub(crate) fn dlg_labeled_pub(&self, look: &Look, label: &str, w: gpui::Div) -> gpui::Div {
-        self.dlg_labeled(look, label, w)
-    }
-
     pub(crate) fn dlg_window_pub(&self, cx: &mut Context<Self>, look: &Look, title: &str, w: f32, h: f32, body: gpui::Div) -> gpui::Div {
         self.dlg_window(cx, look, title, w, h, &[""], 0, body)
     }

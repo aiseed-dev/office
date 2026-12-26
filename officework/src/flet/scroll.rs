@@ -161,7 +161,7 @@ impl FletView {
             st.active.set(Some(Instant::now()));
             if c.has_event("scroll") {
                 let interval = Duration::from_millis(c.get_f64("scroll_interval").map_or(10, |v| v.max(0.0) as u64));
-                let mut sent = |kind: &'static str, at: f32, extra: Vec<(&str, Value)>, st: &mut Scroller| {
+                let sent = |kind: &'static str, at: f32, extra: Vec<(&str, Value)>, st: &mut Scroller| {
                     let now = Instant::now();
                     if st.last_sent.get(kind).is_some_and(|t| now.duration_since(*t) <= interval) {
                         return;

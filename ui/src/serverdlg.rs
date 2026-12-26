@@ -189,6 +189,11 @@ impl ServerDialog {
         self.input.text()
     }
 
+    /// The line under the box: what is going on, or why it failed.
+    pub fn status_line(&self) -> &str {
+        &self.status
+    }
+
     /// Says what is going on (`busy`: a connection is being made) or why it failed.
     pub fn set_status(&mut self, text: String, busy: bool) {
         self.status = text;

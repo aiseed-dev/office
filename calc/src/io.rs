@@ -1072,7 +1072,7 @@ impl Calc {
             .unwrap_or_else(|| self.csv_kind.to_string())
     }
 
-    pub(crate) fn write_csv(&mut self, p: &std::path::Path) {
+    pub(crate) fn write_csv(&mut self, p: &std::path::Path) -> bool {
         let (enc, delim) = Self::csv_kinds()
             .iter()
             .find(|(k, _, _)| *k == self.csv_kind)
@@ -1117,7 +1117,8 @@ impl Calc {
         } else {
             (out.into_bytes(), 0)
         };
-        match std::fs::write(p, bytes) {
+        // Beside and then renamed: a failure leaves the old file whole
+        match typeset::atomic::write(p, &bytes) {
             Ok(()) => {
                 // Like Euro-Office, a part is told when a workbook with more than one
                 // sheet was saved as csv: only the current sheet was written
@@ -1138,8 +1139,10 @@ impl Calc {
             }
             Err(e) => {
                 self.status = ui::tf!("not_export_csv", e).into();
+                return false;
             }
         }
+        true
     }
 
     /// **Write the current sheet out as a web page (HTML).** The owner decided on
@@ -1557,19 +1560,20 @@ impl Calc {
         ))
     }
 
-    pub(crate) fn write_pdf(&mut self, p: &std::path::Path) {
+    /// Whether the file was written; the status says what went wrong
+    pub(crate) fn write_pdf(&mut self, p: &std::path::Path) -> bool {
         let (_, exact) = match typeset::font::for_document(None) {
             Ok(x) => x,
             Err(e) => {
                 self.status = ui::tf!("cant_write_pdf", e).into();
-                return;
+                return false;
             }
         };
         let fonts = match ops::pdf::book_faces(&self.book) {
             Ok(d) => d,
             Err(e) => {
                 self.status = ui::tf!("cant_write_pdf", e).into();
-                return;
+                return false;
             }
         };
         // 帳票の印刷設定(pageSetup / pageMargins / Print_Area)に従う。
@@ -1628,6 +1632,7 @@ impl Calc {
             )
             .map(|n| clipped = n)
         });
+        let written = r.is_ok();
         self.status = match r {
             // 紙に入り切らなかった列は黙らない
             Ok(_) => format!(
@@ -1648,6 +1653,7 @@ impl Calc {
             .into(),
             Err(e) => format!("PDF にできません: {e}").into(),
         };
+        written
     }
 
     /// The numbers of the anchors of the drawings follow the file that was written: in the
@@ -1736,27 +1742,27 @@ impl Calc {
     }
 
     /// 決まった場所へ書く。成功すると dirty が消える。
-    pub(crate) fn save_to(&mut self, p: PathBuf) {
+    /// Whether the file was written; the status says what went wrong
+    pub(crate) fn save_to(&mut self, p: PathBuf) -> bool {
         // A csv holds the values of one sheet: it is written as csv, not as an
         // xlsx under a csv name, and it does not become the file being edited
         if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) {
             self.commit();
-            self.write_csv(&p);
-            return;
+            return self.write_csv(&p);
         }
         let as_ods = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ods") || e.eq_ignore_ascii_case("ots"));
         // An ods is not encrypted by this writer; saving it in the clear
         // would quietly drop the password
         if as_ods && self.encrypt_pw.is_some() {
             self.status = ui::t!("ods_cannot_save_yet").into();
-            return;
+            return false;
         }
         // Every way of writing a workbook ends here (Save As, the socket, a program that
         // holds the view): the file a damaged workbook was read from stays as it is
         if ops::guards(&self.damaged, &p) {
             self.status = ui::t!("damaged_no_overwrite").into();
             self.warn(ui::t!("damaged_no_overwrite"));
-            return;
+            return false;
         }
         let was_damaged = self.damaged_now().is_some();
         // Save As and the other ways that name the file come here without the commit of Save
@@ -1849,6 +1855,7 @@ impl Calc {
             })
         };
         drop(target);
+        let written = saved.is_ok();
         match saved {
             Ok(_) => {
                 // The new file holds what is on screen: the notes of the damaged one go
@@ -1951,6 +1958,7 @@ impl Calc {
             }
             Err(e) => self.status = ui::tf!("cant_save", e).into(),
         }
+        written
     }
 }
 

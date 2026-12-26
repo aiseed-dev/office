@@ -7,7 +7,7 @@
 use crate::form::{with_caret, Form, FormData};
 use crate::*;
 use book::series::{round_result, series_line, trend_line, ymd_of, DateUnit, SeriesKind};
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 const S_STEP: usize = 0;

@@ -48,20 +48,39 @@ impl Ctx {
     /// have no path, so they are named here.
     fn asset(&mut self, im: &InlineImage) -> String {
         if let Some(s) = &im.src {
-            if !im.bytes.is_empty() && !self.assets.iter().any(|(p, _)| p == s) {
+            // A picture of the web stays there
+            if !im.bytes.is_empty() && !s.contains("://") && !self.assets.iter().any(|(p, _)| p == s) {
                 self.assets.push((s.clone(), im.bytes.clone()));
             }
             return s.clone();
         }
         // 名前の付け方は adoc の書き出しと同じ物を使います
-        let path = format!(
-            "images/図{}.{}",
-            self.assets.len() + 1,
-            crate::adoc::image_ext(&im.bytes)
-        );
+        let ext = crate::adoc::image_ext(&im.bytes);
+        let path = (self.assets.len() + 1..)
+            .map(|n| format!("images/図{n}.{ext}"))
+            .find(|p| !self.assets.iter().any(|(q, _)| p == q))
+            .unwrap_or_default();
         self.assets.push((path.clone(), im.bytes.clone()));
         path
     }
+}
+
+/// Where a picture of [`Page::assets`] is written, for a page in the folder `dir`. `None` for a
+/// path that leaves the folder (`../img/a.png`, `/img/a.png`): such a file is another one's, the
+/// page only names it.
+pub fn asset_place(dir: &std::path::Path, rel: &str) -> Option<std::path::PathBuf> {
+    use std::path::Component;
+    let p = std::path::Path::new(rel);
+    let inside = p.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+    (inside && p.file_name().is_some()).then(|| dir.join(p))
+}
+
+/// Whether a link may stand in a page: not one that runs a script when it is clicked. A browser
+/// passes over blanks and control characters in the name of the scheme.
+fn link_is_safe(href: &str) -> bool {
+    let plain: String = href.chars().filter(|c| !c.is_whitespace() && !c.is_control()).collect();
+    let scheme = plain.split(':').next().unwrap_or("").to_ascii_lowercase();
+    plain.len() == scheme.len() || !["javascript", "vbscript", "data"].contains(&scheme.as_str())
 }
 
 /// HTML の特殊文字を逃がします。**属性にも本文にも同じ物を使います**
@@ -164,7 +183,7 @@ fn run_html(r: &Run, doc: &Document, ctx: &mut Ctx) -> String {
         (None, Some(a)) => Some(format!("#{a}")),
         (None, None) => None,
     };
-    if let Some(href) = href {
+    if let Some(href) = href.filter(|h| link_is_safe(h)) {
         let title = r.fmt.link_attrs.as_deref().and_then(|a| a.tooltip.as_deref())
             .map(|t| format!(" title=\"{}\"", esc(t))).unwrap_or_default();
         s = format!("<a href=\"{}\"{title}>{s}</a>", esc(&href));

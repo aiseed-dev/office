@@ -146,6 +146,14 @@ with tempfile.TemporaryDirectory() as d:
         # an opened engine object is saved to a file the window can open
         s2 = build(ow.Sheet(sheet.Book()))
         check(s2._inner.src.endswith(".xlsx") and os.path.exists(s2._inner.src), "an engine object is saved for the window")
+        # reload(): the window opens the file again, a changed object from a new copy
+        old = s2._inner.src
+        s2.src.active["A1"] = 5
+        s2.reload()
+        check(s2._inner.src != old and os.path.exists(s2._inner.src) and s2._inner.reloads == 1, "reload of an object")
+        dd.src = docx
+        dd.reload()
+        check(dd._inner.src == docx and dd._inner.reloads == 1, "reload of a file")
         check(ow.Sheet()._inner is None and build(ow.Sheet())._inner.src is None, "no src: an empty sheet")
         # a form is drawn as pages in the aiseed office window too, and its fields can be written
         fm = build(ow.Form(fp, dp))

@@ -71,6 +71,7 @@ mod msgbox;
 pub(crate) use msgbox::MsgYes;
 pub(crate) use util::*;
 mod py;
+#[cfg(test)]
 pub(crate) use py::*;
 mod io;
 pub(crate) use io::*;
@@ -427,8 +428,6 @@ pub struct Calc {
     pen_theme: Option<(u8, i32)>,
     /// ヘッダー/フッターの聞き取り中: (フッターか, 0=左 1=中 2=右)
     hf_pend: Option<(bool, u8)>,
-    /// 名前マネージャーで選んだ名前(移動/打ち直し/削除の相手)
-    name_pend: Option<String>,
     /// 名前を定義する途中(名前, 参照)。**適用範囲を訊く2段目まで持つ** —
     /// 範囲まで選んで初めて名前が入る(途中でやめたら何も残らない)
     name_new: Option<(String, String)>,

@@ -9,7 +9,7 @@
 
 use crate::form::{header, Form, FormData};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 /// What the window asks for

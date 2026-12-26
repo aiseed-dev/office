@@ -207,6 +207,31 @@ fn files_and_folders_go_down_and_up_and_a_change_behind_is_refused() {
     assert_eq!(std::fs::read_to_string(docs.join("書式/deep/new.txt")).unwrap(), "new");
     assert_eq!(std::fs::read_to_string(docs.join("書式/deep/b.txt")).unwrap(), "DEEP");
 
+    // names with the signs of patterns, quotes and backslashes, on both sides and in the folders
+    let odd = ["a[1]*?.adoc", "b \"c\" 'd'.adoc", "e\\f\\*g.adoc", "-h.adoc", "#i%20.adoc"];
+    let (there, here) = (docs.join("x[1]\\*"), root.join("y[2]\\?* \"z\""));
+    std::fs::create_dir_all(&there).unwrap();
+    for n in odd {
+        std::fs::write(there.join(n), n).unwrap();
+    }
+    let far = dir.join("x[1]\\*");
+    let seen: std::collections::BTreeSet<String> = sftp::list(&far).unwrap().1.into_iter().map(|i| i.name).collect();
+    assert_eq!(seen, odd.iter().map(|n| n.to_string()).collect());
+    for n in odd {
+        let (at, to) = (here.join(n), far.join(n));
+        sftp::download(&to, &at).unwrap_or_else(|e| panic!("{n}: {e:?}"));
+        assert_eq!(std::fs::read_to_string(&at).unwrap(), n);
+        std::fs::write(&at, "new").unwrap();
+        let t = sftp::upload_plan(&sftp::plan_upload(&at, &to).unwrap());
+        assert_eq!((t.done, t.failed.len()), (1, 0), "{n}: {t:?}");
+        assert_eq!(std::fs::read_to_string(there.join(n)).unwrap(), "new");
+    }
+    assert_eq!((std::fs::read_dir(&here).unwrap().count(), std::fs::read_dir(&there).unwrap().count()), (odd.len(), odd.len()));
+    // a new folder of such a name
+    let t = sftp::upload_plan(&sftp::plan_upload(&here, &dir.join("k[3]\\*")).unwrap());
+    assert_eq!((t.done, t.failed.len()), (odd.len(), 0), "{t:?}");
+    assert_eq!(std::fs::read_dir(docs.join("k[3]\\*")).unwrap().count(), odd.len());
+
     // the server goes away: a reason, not a hang
     drop(server);
     let e = sftp::list(&dir).unwrap_err();

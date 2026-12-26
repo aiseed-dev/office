@@ -4,7 +4,6 @@
 //! The document editor draws the same panel (`writer/src/shapegallery.rs`).
 
 use crate::*;
-use gpui::prelude::*;
 
 const COLS: usize = 12;
 const CELL_W: f32 = 28.0;

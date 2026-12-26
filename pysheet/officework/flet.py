@@ -190,6 +190,9 @@ class _EmbeddedSheet(ft.LayoutControl):
     src: Optional[str] = None
     """The file to open (xlsx, ods, csv). Made absolute here. Empty: an empty sheet."""
 
+    reloads: int = 0
+    """Counted up to open the file of `src` again."""
+
     sheet: Optional[str] = None
     """The name of the sheet to show. Default: the first sheet."""
 
@@ -341,6 +344,9 @@ class _EmbeddedDoc(ft.LayoutControl):
 
     src: Optional[str] = None
     """The file to open (docx, odt, adoc). Made absolute here. Empty: an empty document."""
+
+    reloads: int = 0
+    """Counted up to open the file of `src` again."""
 
     read_only: bool = False
     """Typing is refused."""

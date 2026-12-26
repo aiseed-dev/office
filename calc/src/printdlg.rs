@@ -7,7 +7,7 @@
 use crate::form::{header, with_caret, Form, FormData};
 use crate::util::paper_mm;
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 // ---- page setup ----
@@ -20,7 +20,7 @@ const P_TOP: usize = 4;
 const P_LEFT: usize = 5;
 const P_BOTTOM: usize = 6;
 const P_RIGHT: usize = 7;
-const P_GRID: usize = 8;
+// 8 is the check box of the gridlines
 const P_HEAD: usize = 9;
 
 pub(crate) struct PageSetup {

@@ -8,7 +8,7 @@
 
 use crate::form::{Form, FormData};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use std::rc::Rc;
 use ui::colordlg::{Hsb, PickerState};
 use ui::theme::Chrome;

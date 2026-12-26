@@ -38,48 +38,90 @@ pub(crate) fn key_err_msg(e: ops::KeyErr) -> String {
     }
 }
 
-/// 小さな HTTP(http と https。公開 Web も見える — 発注者 2026-08-04)。
-/// HTTP/1.0 で頼む(chunked を受けない素直な形)。転送(3xx)は5回まで
-/// 追いかける。GET は body=None、POST は form の urlencoded。
-/// 返り値は (中身, 最終 URL)
+/// The parts of an `http://` or `https://` address: whether it is https, the host, the port,
+/// the host as it is written in the address, and the path with its query (no fragment). `None`
+/// for any other text, and for one with a line break or another control character in it.
+fn url_parts(url: &str) -> Option<(bool, String, u16, String, String)> {
+    let cut = |scheme: &str| url.get(..scheme.len()).filter(|s| s.eq_ignore_ascii_case(scheme)).map(|_| &url[scheme.len()..]);
+    let (https, rest) = match (cut("https://"), cut("http://")) {
+        (Some(r), _) => (true, r),
+        (_, Some(r)) => (false, r),
+        _ => return None,
+    };
+    if rest.chars().any(char::is_control) {
+        return None;
+    }
+    let rest = rest.split('#').next().unwrap_or("");
+    let end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let (shown, path) = (&rest[..end], rest[end..].replace(' ', "%20"));
+    let (host, port) = match shown.strip_prefix('[') {
+        Some(r) => r.split_once(']').map(|(h, p)| (h, p.strip_prefix(':')))?,
+        None => shown.split_once(':').map_or((shown, None), |(h, p)| (h, Some(p))),
+    };
+    let port = match port {
+        Some(p) => p.parse().ok()?,
+        None if https => 443,
+        None => 80,
+    };
+    if host.is_empty() || host.contains(['@', ' ', '\\']) {
+        return None;
+    }
+    let path = if path.starts_with('/') { path } else { format!("/{path}") };
+    Some((https, host.to_ascii_lowercase(), port, shown.to_string(), path))
+}
+
+/// Whether two addresses are of the same scheme, host and port.
+pub(crate) fn same_origin(a: &str, b: &str) -> bool {
+    match (url_parts(a), url_parts(b)) {
+        (Some(a), Some(b)) => (a.0, a.1, a.2) == (b.0, b.1, b.2),
+        _ => false,
+    }
+}
+
+/// The largest answer that is taken from a server.
+const LARGEST_ANSWER: u64 = 64 << 20;
+
+/// A small HTTP client (http and https, 2026-08-04). It asks with HTTP/1.0, so that no answer
+/// comes in chunks. Redirects are followed up to five times: a form goes on only to the origin
+/// it was sent to (307 and 308), and becomes a GET otherwise, as in a browser. GET has no body;
+/// POST has an urlencoded form. Returns the content and the last address
 pub(crate) fn http_fetch(url: &str, body: Option<&str>) -> Result<(Vec<u8>, String), String> {
     use std::io::{BufRead as _, Read as _, Write as _};
-    let mut url = url.to_string();
+    use std::net::ToSocketAddrs as _;
+    let wait = std::time::Duration::from_secs(15);
+    let (mut url, mut body) = (url.to_string(), body);
     for _ in 0..5 {
-        let (https, rest) = if let Some(r) = url.strip_prefix("https://") {
-            (true, r)
-        } else if let Some(r) = url.strip_prefix("http://") {
-            (false, r)
-        } else {
+        let Some((https, host, port, shown, path)) = url_parts(&url) else {
             return Err(ui::t!("use_http_https_url").into());
         };
-        let (hostport, path) = match rest.split_once('/') {
-            Some((h, p)) => (h.to_string(), format!("/{p}")),
-            None => (rest.to_string(), "/".to_string()),
-        };
-        let host = hostport.split(':').next().unwrap_or(&hostport).to_string();
-        let addr = if hostport.contains(':') {
-            hostport.clone()
-        } else {
-            format!("{hostport}:{}", if https { 443 } else { 80 })
-        };
-        let sock = std::net::TcpStream::connect(&addr)
-            .map_err(|e| ui::tf!("cant_connect", addr, e))?;
-        sock.set_read_timeout(Some(std::time::Duration::from_secs(15))).ok();
+        let cant = |e: std::io::Error| ui::tf!("cant_connect", shown, e).to_string();
+        let mut sock = Err(std::io::ErrorKind::NotFound.into());
+        for a in (host.as_str(), port).to_socket_addrs().map_err(cant)? {
+            sock = std::net::TcpStream::connect_timeout(&a, wait);
+            if sock.is_ok() {
+                break;
+            }
+        }
+        let sock = sock.map_err(cant)?;
+        sock.set_read_timeout(Some(wait)).ok();
+        sock.set_write_timeout(Some(wait)).ok();
+        let head = format!("Host: {shown}\r\nUser-Agent: aiseed-writer\r\nConnection: close\r\n");
         let req = match body {
             Some(b) => format!(
-                "POST {path} HTTP/1.0\r\nHost: {hostport}\r\n                 User-Agent: aiseed-writer\r\n                 Content-Type: application/x-www-form-urlencoded\r\n                 Content-Length: {}\r\nConnection: close\r\n\r\n{b}",
+                "POST {path} HTTP/1.0\r\n{head}Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{b}",
                 b.len()
             ),
-            None => format!(
-                "GET {path} HTTP/1.0\r\nHost: {hostport}\r\n                 User-Agent: aiseed-writer\r\nConnection: close\r\n\r\n"
-            ),
+            None => format!("GET {path} HTTP/1.0\r\n{head}\r\n"),
         };
-        // http と https を同じ道で読むための入れ物
+        // http and https are read in the same way
         let mut stream: Box<dyn ReadWrite> = if https {
             let mut roots = rustls::RootCertStore::empty();
             roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-            let cfg = rustls::ClientConfig::builder()
+            // Deprecated only because it has no post-quantum key exchange (see webget)
+            #[allow(deprecated)]
+            let cfg = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+                .with_safe_default_protocol_versions()
+                .map_err(|e| e.to_string())?
                 .with_root_certificates(roots)
                 .with_no_client_auth();
             let name = rustls::pki_types::ServerName::try_from(host.clone())
@@ -91,32 +133,41 @@ pub(crate) fn http_fetch(url: &str, body: Option<&str>) -> Result<(Vec<u8>, Stri
             Box::new(sock)
         };
         stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-        let mut r = std::io::BufReader::new(stream);
+        let mut r = std::io::BufReader::new(stream.take(LARGEST_ANSWER));
         let mut status = String::new();
         r.read_line(&mut status).map_err(|e| e.to_string())?;
+        let code = status.split_whitespace().nth(1).unwrap_or("").to_string();
         let mut location: Option<String> = None;
-        let mut line = String::new();
+        let mut line = Vec::new();
         loop {
             line.clear();
-            if r.read_line(&mut line).map_err(|e| e.to_string())? == 0
-                || line.trim().is_empty()
-            {
+            if r.read_until(b'\n', &mut line).map_err(|e| e.to_string())? == 0 || line.trim_ascii().is_empty() {
                 break;
             }
-            if line.to_ascii_lowercase().starts_with("location:") {
-                location = Some(line[9..].trim().to_string());
+            let l = String::from_utf8_lossy(&line);
+            if let Some((_, v)) = l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("location")) {
+                location = Some(v.trim().to_string());
             }
         }
-        if status.contains(" 30") {
-            if let Some(loc) = location {
-                url = resolve_url(&url, &loc);
-                continue;
+        if let (Some(loc), "301" | "302" | "303" | "307" | "308") = (&location, code.as_str()) {
+            let next = resolve_url(&url, loc);
+            if body.is_some() && matches!(code.as_str(), "307" | "308") {
+                if !same_origin(&url, &next) {
+                    return Err(ui::t!("target_differs_origin_not").into());
+                }
+            } else {
+                body = None;
             }
+            url = next;
+            continue;
+        }
+        if code != "200" {
+            return Err(ui::tf!("server_response", status.trim()));
         }
         let mut out = Vec::new();
         r.read_to_end(&mut out).map_err(|e| e.to_string())?;
-        if !status.contains(" 200") {
-            return Err(ui::tf!("server_response", status.trim()));
+        if r.get_ref().limit() == 0 {
+            return Err(ui::tf!("server_response", format!("> {} MB", LARGEST_ANSWER >> 20)));
         }
         return Ok((out, url));
     }

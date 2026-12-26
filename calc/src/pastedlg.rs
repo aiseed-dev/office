@@ -8,7 +8,7 @@
 
 use crate::form::{header, Form, FormData};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context};
+use gpui::{div, px, AnyElement, Context};
 use ui::theme::Chrome;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

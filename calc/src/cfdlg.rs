@@ -8,14 +8,9 @@
 use crate::form::{header, with_caret, Form, FormData};
 use crate::*;
 use book::{CondKind, CondLook, CondMore, CondOp, CondPeriod, CondRule, CondVo, CondVoKind};
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
-/// The colours the editor offers for fonts, fills and scales.
-const PALETTE: [&str; 14] = [
-    "FF0000", "FFC7CE", "FFEB9C", "FFFF00", "C6EFCE", "00B050", "9BC2E6", "0070C0",
-    "F4B084", "7030A0", "BFBFBF", "000000", "FFFFFF", "63BE7B",
-];
 /// The icon sets of ECMA-376 18.18.42 (ST_IconSetType), in Euro-Office's order of the styles
 pub(crate) const ICON_SETS: [&str; 20] = [
     "3Arrows", "3ArrowsGray", "3Flags", "3TrafficLights1", "3TrafficLights2", "3Signs", "3Symbols",
@@ -481,10 +476,6 @@ impl CfEdit {
             E_V2 => 4,
             _ => EDS - 1,
         }
-    }
-
-    fn three(&self) -> bool {
-        self.cat() == Cat::Scale3
     }
 
     /// The places of the points the window shows: 0 and 2, and 1 for a three colour scale.

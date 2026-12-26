@@ -342,7 +342,7 @@ fn resolve(i: isize, len: usize, what: &str) -> PyResult<usize> {
     let n = len as isize;
     let k = if i < 0 { i + n } else { i };
     if k < 0 || k >= n {
-        return Err(PyIndexError::new_err(format!("{what} {len} しかない: {i}")));
+        return Err(PyIndexError::new_err(format!("{what}は {len} しかない: {i}")));
     }
     Ok(k as usize)
 }
@@ -779,7 +779,8 @@ impl PyDoc {
             std::fs::write(path, &page.html).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
             let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
             for (rel, bytes) in &page.assets {
-                let to = dir.join(rel);
+                // Nothing is written outside the folder of the page
+                let Some(to) = typeset::html_write::asset_place(dir, rel) else { continue };
                 if let Some(d) = to.parent() {
                     std::fs::create_dir_all(d).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
                 }
@@ -1127,7 +1128,7 @@ impl PyDoc {
     fn __getitem__(&self, i: isize) -> PyResult<PyParagraph> {
         let g = lock(&self.inner)?;
         let blocks = g.body_blocks();
-        let k = resolve(i, blocks.len(), "本文の段落は")?;
+        let k = resolve(i, blocks.len(), "本文の段落")?;
         Ok(PyParagraph { inner: Arc::clone(&self.inner), loc: Loc::Body(blocks[k]) })
     }
 
@@ -3384,7 +3385,7 @@ impl PyTable {
         let t = g
             .table(self.block)
             .ok_or_else(|| PyIndexError::new_err("この表はもう文書に無い"))?;
-        let k = resolve(i, t.rows.len(), "行は")?;
+        let k = resolve(i, t.rows.len(), "行")?;
         Ok(PyRow { inner: Arc::clone(&self.inner), block: self.block, row: k })
     }
 
@@ -3609,7 +3610,7 @@ impl PyRow {
     /// セルを番号で。`t[1][2]` / `row[-1]`。
     fn __getitem__(&self, i: isize) -> PyResult<PyCell> {
         let g = lock(&self.inner)?;
-        let k = resolve(i, self.len_of(&g), "列は")?;
+        let k = resolve(i, self.len_of(&g), "列")?;
         Ok(PyCell {
             inner: Arc::clone(&self.inner),
             block: self.block,
@@ -4088,10 +4089,10 @@ mod tests {
 
     #[test]
     fn negative_indexes_work() {
-        assert_eq!(resolve(-1, 3, "行は").unwrap(), 2);
-        assert_eq!(resolve(0, 3, "行は").unwrap(), 0);
-        assert!(resolve(3, 3, "行は").is_err());
-        assert!(resolve(-4, 3, "行は").is_err());
+        assert_eq!(resolve(-1, 3, "行").unwrap(), 2);
+        assert_eq!(resolve(0, 3, "行").unwrap(), 0);
+        assert!(resolve(3, 3, "行").is_err());
+        assert!(resolve(-4, 3, "行").is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! [`Writer::home_groups`] because the gallery and the combo boxes need the document's state.
 
 use crate::*;
-use gpui::{div, prelude::*, AnyElement, Context};
+use gpui::{div, AnyElement, Context};
 use crate::view::Tip;
 use ui::ribbonw as rw;
 

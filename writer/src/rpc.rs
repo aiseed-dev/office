@@ -167,7 +167,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
     if w.view_only
         && matches!(
             cmd.as_str(),
-            "set_text" | "set_format" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
+            "set_text" | "set_format" | "set_style" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
                 | "delete_blocks" | "save" | "edit_drawing" | "delete_drawing" | "drag"
                 | "delete_picked"
         )
@@ -178,7 +178,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
     if w.review_locked()
         && matches!(
             cmd.as_str(),
-            "set_text" | "set_format" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
+            "set_text" | "set_format" | "set_style" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
                 | "delete_blocks" | "edit_drawing" | "delete_drawing" | "drag"
                 | "delete_picked"
         )
@@ -481,8 +481,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
         }
         "to_pdf" => {
             let Some(p) = o.str("path") else { return ops::err("path がありません") };
-            w.write_pdf(std::path::Path::new(&p));
-            ok("")
+            if w.write_pdf(std::path::Path::new(&p)) { ok("") } else { ops::err(&w.status) }
         }
         // Print the document on a printer of the operating system: the PDF of the app, sent
         // with lp. `printer` is left out for the system default; `copies` is 1 or more.
@@ -491,8 +490,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             let printer = o.str("printer").filter(|s| !s.is_empty());
             let copies = o.num("copies").map(|n| n.max(1.0) as u32).unwrap_or(1);
             let sent = paper::spool::print_with(&pyrun::private_tmp(), |tmp| {
-                w.write_pdf(tmp);
-                if tmp.exists() { Ok(()) } else { Err(w.status.to_string()) }
+                if w.write_pdf(tmp) { Ok(()) } else { Err(w.status.to_string()) }
             }, printer.as_deref(), copies, None);
             match sent {
                 Ok(note) => ok(&format!("\"note\":{}", q(&note))),

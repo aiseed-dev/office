@@ -8,7 +8,7 @@
 //! printOptions, pageMargins, headerFooter; ods page styles).
 
 use crate::*;
-use gpui::{div, prelude::*, px, Context, SharedString};
+use gpui::{div, px, Context, SharedString};
 use typeset::Editor;
 
 /// What the Print button prints.
@@ -307,22 +307,23 @@ impl Calc {
             .clamp(1, 32767);
         let sent = paper::spool::print_with(&pyrun::private_tmp(), |tmp| {
             self.pdf_opts = Some(opts);
-            match range {
+            let written = match range {
                 Range::AllSheets => {
-                    self.write_book_pdf(tmp).map(|_| ())?;
+                    self.write_book_pdf(tmp).map(|_| true)?
                 }
                 Range::Selection if self.anchor.is_some() => {
                     // The selection is printed as the print area, which is put back afterwards
                     let old = self.book.sheets[self.active].print_areas.clone();
                     let (a, b) = self.sel_rect();
                     self.book.sheets[self.active].print_areas = vec![(a, b)];
-                    self.write_pdf(tmp);
+                    let written = self.write_pdf(tmp);
                     self.book.sheets[self.active].print_areas = old;
+                    written
                 }
                 _ => self.write_pdf(tmp),
-            }
+            };
             self.pdf_opts = None;
-            if tmp.exists() { Ok(()) } else { Err(self.status.to_string()) }
+            if written { Ok(()) } else { Err(self.status.to_string()) }
         }, Some(printer), copies, None);
         self.status = match sent {
             Ok(note) => ui::tf!("pp_sent", printer, note).into(),

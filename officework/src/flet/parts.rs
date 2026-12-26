@@ -30,6 +30,8 @@ use writer::Writer;
 #[derive(Clone, PartialEq, Debug)]
 struct SheetProps {
     src: Option<String>,
+    /// Counted up by the program to open the file again
+    reloads: i64,
     sheet: Option<String>,
     read_only: bool,
     watch: Option<String>,
@@ -44,6 +46,7 @@ impl SheetProps {
     fn of(c: &Control) -> SheetProps {
         SheetProps {
             src: c.get_str("src").filter(|s| !s.is_empty()).map(str::to_string),
+            reloads: c.get_i64("reloads").unwrap_or(0),
             sheet: c.get_str("sheet").filter(|s| !s.is_empty()).map(str::to_string),
             read_only: c.get_bool("read_only").unwrap_or(false),
             watch: c.get_str("watch").filter(|s| !s.is_empty()).map(str::to_string),
@@ -60,6 +63,8 @@ impl SheetProps {
 #[derive(Clone, PartialEq, Debug)]
 struct DocProps {
     src: Option<String>,
+    /// Counted up by the program to open the file again
+    reloads: i64,
     read_only: bool,
     pages: bool,
     history: bool,
@@ -70,6 +75,7 @@ impl DocProps {
     fn of(c: &Control) -> DocProps {
         DocProps {
             src: c.get_str("src").filter(|s| !s.is_empty()).map(str::to_string),
+            reloads: c.get_i64("reloads").unwrap_or(0),
             read_only: c.get_bool("read_only").unwrap_or(false),
             pages: c.get_bool("pages").unwrap_or(true),
             history: c.get_bool("history").unwrap_or(true),
@@ -219,8 +225,8 @@ impl FletView {
                 history: now.history,
                 ribbon: now.ribbon,
             };
-            let reopen = before.as_ref().map(|b| (&b.src, &b.sheet)) != Some((&now.src, &now.sheet));
-            let sheet_only = reopen && before.as_ref().is_some_and(|b| b.src == now.src);
+            let reopen = before.as_ref().map(|b| (&b.src, &b.sheet, b.reloads)) != Some((&now.src, &now.sheet, now.reloads));
+            let sheet_only = reopen && before.as_ref().is_some_and(|b| b.src == now.src && b.reloads == now.reloads);
             let result = calc.update(cx, |c, cx| {
                 let r = if sheet_only {
                     c.part_show_sheet(now.sheet.as_deref()).map(|_| c.part_rebase())
@@ -257,7 +263,7 @@ impl FletView {
             return;
         }
         let opts = writer::PartOptions { read_only: now.read_only, pages: now.pages, history: now.history, ribbon: now.ribbon };
-        let reopen = before.as_ref().map(|b| &b.src) != Some(&now.src);
+        let reopen = before.as_ref().map(|b| (&b.src, b.reloads)) != Some((&now.src, now.reloads));
         let result = writer.update(cx, |w, cx| {
             let r = if reopen { w.part_open(now.src.as_deref().map(Path::new)) } else { Ok(()) };
             w.part_options(&opts);

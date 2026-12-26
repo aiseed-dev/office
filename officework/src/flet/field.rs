@@ -706,7 +706,7 @@ impl FletView {
         let Some(f) = self.fields.get_mut(&id) else { return };
         let before = f.ed.clone();
         let mut text = text.to_string();
-        if setup.max_lines == Some(1) || !setup.multiline && setup.max_lines != Some(1) && false {
+        if setup.max_lines == Some(1) {
             text = text.replace(['\n', '\r'], "");
         }
         if let Some(max) = setup.max_length {
@@ -726,10 +726,9 @@ impl FletView {
             if let Some(cp) = caps.as_deref() {
                 let t = capitalize(f.ed.text(), cp);
                 if t != f.ed.text() {
-                    let at = f.ed.cursor().min(t.len());
+                    let at = same_place(f.ed.text(), f.ed.cursor(), &t);
                     let mut e = Editor::new(&t);
-                    e.move_to(f.ed.byte_to_utf16(f.ed.cursor()).min(t.chars().map(char::len_utf16).sum()), false);
-                    let _ = at;
+                    e.move_to(at, false);
                     f.ed = e;
                 }
             }
@@ -1106,6 +1105,12 @@ fn input_filter(c: &Control) -> Option<regex::Regex> {
         .case_insensitive(f.get("case_sensitive").and_then(Prop::as_value).and_then(Value::as_bool) == Some(false))
         .build()
         .ok()
+}
+
+/// The byte in `new` behind as many characters as stand before the byte `at` of `old`
+fn same_place(old: &str, at: usize, new: &str) -> usize {
+    let n = old[..at].chars().count();
+    new.char_indices().nth(n).map_or(new.len(), |(i, _)| i)
 }
 
 /// `capitalization` (`TextCapitalizationFormatter`)
@@ -1715,5 +1720,23 @@ fn paint_border(window: &mut Window, b: Bounds<Pixels>, kind: Bk, radius: [f32; 
 fn f_press(this: &mut FletView, id: ControlId, ev: &gpui::MouseDownEvent) {
     if let Some(f) = this.fields.get_mut(&id) {
         f.press = Some((ev.position, ev.click_count));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_caret_stays_where_it_was_when_letters_become_capitals() {
+        let old = "日本 tokyo駅";
+        let new = capitalize(old, "words");
+        assert_eq!(new, "日本 Tokyo駅");
+        for (at, _) in old.char_indices().chain([(old.len(), ' ')]) {
+            assert_eq!(same_place(old, at, &new), at);
+        }
+        // A letter whose capital is two letters
+        assert_eq!(same_place("aßb", 3, "ASSB"), 2);
+        assert_eq!(same_place("aé", 3, "A"), 1);
     }
 }

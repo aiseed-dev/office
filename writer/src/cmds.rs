@@ -119,6 +119,7 @@ impl Writer {
     /// 印と「小窓中はリボン無効」が同じ一覧を見る(ずれると嘘になる)。
     /// 常駐パネルの表示切替(nav / show-left / show-right / edit-header / replace)は
     /// 「すぐ効く」— 無印で、ここにも入れない
+    #[cfg(test)]
     pub(crate) const DIALOG_IDS: &'static [&'static str] = &[
         "watermark", "bookmarks", "co-addcomment", "co-history",
         "form-combo",
@@ -2193,6 +2194,7 @@ impl Writer {
     /// standing on the page at the caret, which Word, LibreOffice and Euro-Office open as a shape
     /// they can edit (docx `wps:wsp` with `a:prstGeom`, odt `draw:custom-shape`). `name` is the
     /// title shown in the status bar. It is picked after it is put, so it can be moved at once.
+    #[cfg(test)]
     pub(crate) fn shape_image(&mut self, kind: &str, name: &str, _cx: &mut Context<Self>) {
         self.shape_put(kind, name, None, false);
     }

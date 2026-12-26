@@ -35,7 +35,7 @@ pub fn get(key: &str) -> Option<String> {
         }
         if let Some((k, v)) = line.split_once('=') {
             if k.trim() == key {
-                return Some(v.trim().trim_matches('"').to_string());
+                return Some(unquoted(v));
             }
         }
     }
@@ -54,7 +54,7 @@ pub fn get_prefixed(prefix: &str) -> Vec<(String, String)> {
         }
         if let Some((k, v)) = line.split_once('=') {
             if let Some(name) = k.trim().strip_prefix(prefix) {
-                out.push((name.to_string(), v.trim().trim_matches('"').to_string()));
+                out.push((name.to_string(), unquoted(v)));
             }
         }
     }
@@ -67,7 +67,13 @@ pub fn set(key: &str, value: &str) {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let cur = std::fs::read_to_string(&p).unwrap_or_default();
+    let entry = format!("{key} = {}", quoted(value));
+    let cur = match std::fs::read_to_string(&p) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        // A file that is there and cannot be read is not replaced by one line
+        Err(e) => return eprintln!("{}: {e}", p.display()),
+    };
     let mut lines: Vec<String> = Vec::new();
     let mut done = false;
     for line in cur.lines() {
@@ -75,7 +81,7 @@ pub fn set(key: &str, value: &str) {
         if !done && !t.starts_with('#') && !t.starts_with('[') {
             if let Some((k, _)) = t.split_once('=') {
                 if k.trim() == key {
-                    lines.push(format!("{key} = \"{value}\""));
+                    lines.push(entry.clone());
                     done = true;
                     continue;
                 }
@@ -90,9 +96,55 @@ pub fn set(key: &str, value: &str) {
             .iter()
             .position(|l| l.trim_start().starts_with('['))
             .unwrap_or(lines.len());
-        lines.insert(at, format!("{key} = \"{value}\""));
+        lines.insert(at, entry);
     }
-    let _ = std::fs::write(&p, lines.join("\n") + "\n");
+    if let Err(e) = write_whole(&p, &(lines.join("\n") + "\n")) {
+        eprintln!("{}: {e}", p.display());
+    }
+}
+
+/// A value as it stands in the file. A name with `"` in it is written in the quotes of TOML
+/// that take every letter as it is; a line break, which one line cannot hold, becomes a blank.
+/// Everything else is written in `"`, also with a backslash in it (the path of a folder on
+/// Windows), as every version of the app has read it.
+fn quoted(value: &str) -> String {
+    let v: String = value.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    match (v.contains('"'), v.contains('\'')) {
+        (false, _) => format!("\"{v}\""),
+        (true, false) => format!("'{v}'"),
+        (true, true) => format!("'''{v}'''"),
+    }
+}
+
+/// The value of a line, without the quotes of [`quoted`].
+fn unquoted(v: &str) -> String {
+    let v = v.trim();
+    for q in ["'''", "'"] {
+        if let Some(x) = v.strip_prefix(q).and_then(|x| x.strip_suffix(q)) {
+            return x.to_string();
+        }
+    }
+    v.trim_matches('"').to_string()
+}
+
+/// Writes a small file of the settings folder beside its place and renames it, so that a full
+/// disk or a crash leaves the old one whole. A link in the place stays a link.
+pub fn write_whole(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let to = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let name = to.file_name().unwrap_or_default().to_string_lossy();
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = to.with_file_name(format!(".{name}.{}.{n}.saving", std::process::id()));
+    let r = std::fs::write(&tmp, text).and_then(|()| {
+        if let Ok(m) = std::fs::metadata(&to) {
+            std::fs::set_permissions(&tmp, m.permissions())?;
+        }
+        std::fs::rename(&tmp, &to)
+    });
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    r
 }
 
 /// リボンと文言の言語。実体は lang::i18n(1本道 — 表計算の関数や
@@ -103,6 +155,41 @@ pub fn language() -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_value_comes_back_as_it_was_written() {
+        for v in ["", "ja", "C:\\new\\table", "花子 \"H\"", "it's", "a \"b\" 'c'", "/home/a b/[x]=#1"] {
+            assert_eq!(super::unquoted(&super::quoted(v)), v);
+        }
+        // One line stays one line, so that a value cannot add a setting
+        assert_eq!(super::quoted("a\nlanguage = \"en\""), "'a language = \"en\"'");
+        // As older versions wrote it
+        assert_eq!(super::unquoted(" \"C:\\new\" "), "C:\\new");
+    }
+
+    #[test]
+    fn a_small_file_is_replaced_whole_and_a_link_stays() {
+        let d = std::env::temp_dir().join(format!("face-whole-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("a.txt");
+        super::write_whole(&f, "1").unwrap();
+        super::write_whole(&f, "2").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "2");
+        #[cfg(unix)]
+        {
+            let l = d.join("link.txt");
+            std::os::unix::fs::symlink(&f, &l).unwrap();
+            super::write_whole(&l, "3").unwrap();
+            assert!(std::fs::symlink_metadata(&l).unwrap().file_type().is_symlink());
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), "3");
+            std::fs::remove_file(&l).unwrap();
+        }
+        // Nothing is left beside it, also when the place cannot be written
+        assert!(super::write_whole(&d.join("no/b.txt"), "x").is_err());
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     /// **言語を替えると、リボンの表も替わる。**
     ///
     /// 前はここで `OFFICE_LANG` を立てて `language()` を呼び、*この試験

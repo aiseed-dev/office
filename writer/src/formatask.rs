@@ -24,8 +24,6 @@ pub(crate) struct FormatAsk {
     pub(crate) name: String,
     /// The file of the format the document sees now (what a copy is made from)
     pub(crate) source: PathBuf,
-    /// The format of that name that the folder has
-    pub(crate) at: PathBuf,
 }
 
 /// The byte range of the value of the `:書式:` line (or the old `:template:` and `:テンプレート:`)
@@ -81,7 +79,7 @@ impl Writer {
         if at == source || typeset::theme::same_look(&source, &at, &ui::settings::dir()) {
             return None;
         }
-        Some(FormatAsk { path: p.to_path_buf(), name, source, at })
+        Some(FormatAsk { path: p.to_path_buf(), name, source })
     }
 
     /// Saves to `p`, after asking about the format when it is due

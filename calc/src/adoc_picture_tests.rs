@@ -1,7 +1,6 @@
 //! Pictures of a `.sheet.adoc` in the app: read on opening, kept under their names on saving.
 
 use super::*;
-use gpui::AppContext as _;
 
 /// The first bytes of a JPEG: what tells the format
 const JPG: &[u8] = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9";

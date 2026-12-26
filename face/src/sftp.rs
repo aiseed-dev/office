@@ -48,12 +48,23 @@ pub enum AddrErr {
     Empty,
     NoHost,
     BadPort,
+    /// A character or a beginning that no server, user or file name of an address has
+    BadName,
 }
 
 impl Addr {
     /// Reads either form. The ssh form needs a `:` (`host:` alone is the home folder); a
     /// plain word is not an address.
     pub fn parse(text: &str) -> Result<Addr, AddrErr> {
+        let a = Addr::parts(text)?;
+        let user = a.user.as_deref().unwrap_or("u");
+        if !plain_name(&a.host, &['\\']) || !plain_name(user, &[]) || a.path.chars().any(char::is_control) {
+            return Err(AddrErr::BadName);
+        }
+        Ok(a)
+    }
+
+    fn parts(text: &str) -> Result<Addr, AddrErr> {
         let t = text.trim();
         if t.is_empty() {
             return Err(AddrErr::Empty);
@@ -157,6 +168,13 @@ impl Addr {
     }
 }
 
+/// Whether `s` can be the name of a server or a user on the command line of `sftp` and `ssh`:
+/// it does not begin like an option, and has no blank and no sign that a shell reads.
+fn plain_name(s: &str, also: &[char]) -> bool {
+    const SIGNS: &str = "'`\"$;&<>|(){}";
+    !s.is_empty() && !s.starts_with('-') && !s.chars().any(|c| c.is_control() || c.is_whitespace() || SIGNS.contains(c) || also.contains(&c))
+}
+
 fn strip_scheme(t: &str) -> Option<&str> {
     let l = t.get(..7)?;
     l.eq_ignore_ascii_case("sftp://").then(|| &t[7..])
@@ -189,9 +207,9 @@ fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+        if let (b'%', Some(&[h, l])) = (b[i], b.get(i + 1..i + 3)) {
+            if let (Some(h), Some(l)) = ((h as char).to_digit(16), (l as char).to_digit(16)) {
+                out.push((h * 16 + l) as u8);
                 i += 3;
                 continue;
             }
@@ -343,6 +361,9 @@ pub struct Run {
 /// Runs `sftp` against `addr` with the commands in `batch` (one per line). The run is cut
 /// after `limit`.
 pub fn run(addr: &Addr, batch: &str, limit: Duration) -> Result<Run, SftpErr> {
+    if batch.contains(UNSENDABLE) {
+        return Err(SftpErr::Failed("a name with a line break cannot be used".into()));
+    }
     let prog = find_sftp().ok_or(SftpErr::NoSftp)?;
     let mut cmd = Command::new(prog);
     cmd.arg("-b").arg("-").arg("-o").arg("BatchMode=yes");
@@ -354,7 +375,7 @@ pub fn run(addr: &Addr, batch: &str, limit: Duration) -> Result<Run, SftpErr> {
     if let Some(p) = addr.port {
         cmd.arg("-P").arg(p.to_string());
     }
-    cmd.arg(addr.target());
+    cmd.arg("--").arg(addr.target());
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
@@ -389,9 +410,8 @@ pub fn run(addr: &Addr, batch: &str, limit: Duration) -> Result<Run, SftpErr> {
         if start.elapsed() > limit {
             let _ = child.kill();
             let _ = child.wait();
-            let _ = writer.join();
-            let _ = rd_out.join();
-            let _ = rd_err.join();
+            // The threads are not waited for: the `ssh` that `sftp` started may live on for a
+            // while with the other end of the pipes in its hands
             return Err(SftpErr::Timeout);
         }
         std::thread::sleep(Duration::from_millis(15));
@@ -420,22 +440,20 @@ fn run_ok(addr: &Addr, batch: &str, limit: Duration) -> Result<Run, SftpErr> {
     }
 }
 
-/// A name for `sftp` in double quotes. `glob` also escapes `* ? [ ]`, for the commands that
-/// expand patterns (`ls`, `get`, `rm`, and the source of `put`).
-fn quote(s: &str, glob: bool) -> String {
-    let mut g = String::new();
-    for c in s.chars() {
-        if glob && matches!(c, '\\' | '*' | '?' | '[' | ']') {
-            g.push('\\');
-        }
-        g.push(c);
-    }
+/// Stands in a batch where a name has a line break: a batch has one command per line, so
+/// [`run`] refuses the whole of it.
+const UNSENDABLE: char = '\0';
+
+/// A name for `sftp` in double quotes. In them `* ? [ ]` are plain letters for every command
+/// (tried with OpenSSH 10.0 for `ls`, `cd`, `get`, `put`, `rename`, `mkdir` and `rm`): with a
+/// backslash of their own the file is not found.
+fn quote(s: &str) -> String {
     let mut q = String::from("\"");
-    for c in g.chars() {
+    for c in s.chars() {
         if matches!(c, '"' | '\\') {
             q.push('\\');
         }
-        q.push(c);
+        q.push(if matches!(c, '\n' | '\r') { UNSENDABLE } else { c });
     }
     q.push('"');
     q
@@ -451,7 +469,7 @@ fn local_str(p: &Path) -> String {
 /// home folder) and the entries, folders first by name.
 pub fn list(addr: &Addr) -> Result<(Addr, Vec<Item>), SftpErr> {
     let dir = if addr.path.is_empty() { ".".to_string() } else { addr.path.clone() };
-    let batch = format!("cd {}\npwd\nls -l\n", quote(&dir, false));
+    let batch = format!("cd {}\npwd\nls -l\n", quote(&dir));
     let r = run_ok(addr, &batch, SHORT)?;
     let real = r
         .stdout
@@ -473,7 +491,7 @@ pub struct Seen {
 
 /// Size and date of one file, or none when there is no such file.
 pub fn stat(file: &Addr) -> Result<Option<Seen>, SftpErr> {
-    let batch = format!("-ls -l {}\n", quote(&file.path, true));
+    let batch = format!("-ls -l {}\n", quote(&file.path));
     let r = run(file, &batch, SHORT)?;
     let name = file.name();
     Ok(parse_ls(&r.stdout).into_iter().find(|i| i.name == name || file.path.ends_with(&i.name)).map(|i| Seen { size: i.size, date: i.date }))
@@ -581,7 +599,7 @@ pub fn set_origin_in(file: &Path, local: &Path, o: &Origin) {
     if let Some(d) = file.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let _ = std::fs::write(file, text);
+    let _ = crate::settings::write_whole(file, &text);
 }
 
 // ---- Folders and many files (the folder panel) --------------------------------
@@ -729,7 +747,7 @@ pub fn upload_plan(plan: &[UpEntry]) -> Transfer {
     let mut t = Transfer::default();
     for e in plan {
         if e.is_dir {
-            let _ = run(&e.remote, &format!("-mkdir {}\n", quote(&e.remote.path, false)), SHORT);
+            let _ = run(&e.remote, &format!("-mkdir {}\n", quote(&e.remote.path)), SHORT);
             continue;
         }
         let origin = origin_of(&e.local).filter(|o| o.url == e.remote.url());
@@ -749,11 +767,12 @@ pub fn ssh_args(addr: &Addr) -> String {
     }
 }
 
-/// The names that a download of one file may not be given on this computer: the name of the
-/// file on the server is used as it is, but never as a path.
+/// The name a downloaded file or folder gets on this computer: its name on the server, but
+/// never a path, and never the folder itself or the one above it.
 pub fn local_name(file: &Addr) -> String {
-    let n = file.name();
-    n.chars().map(|c| if matches!(c, '/' | '\\' | '\0') { '_' } else { c }).collect()
+    let bad = |c: char| c.is_control() || matches!(c, '/' | '\\') || cfg!(windows) && matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|');
+    let n: String = file.name().chars().map(|c| if bad(c) { '_' } else { c }).collect();
+    if matches!(n.as_str(), "" | "." | "..") { "_".to_string() } else { n }
 }
 
 /// Downloads one file to `dest` (a name that is already free or that the caller has asked
@@ -764,7 +783,7 @@ pub fn download(file: &Addr, dest: &Path) -> Result<Origin, SftpErr> {
     std::fs::create_dir_all(&dir).map_err(|e| SftpErr::Failed(e.to_string()))?;
     let tmp = dir.join(format!(".{}.{}.downloading", local_name(file), std::process::id()));
     let _ = std::fs::remove_file(&tmp);
-    let batch = format!("get {} {}\n-ls -l {}\n", quote(&file.path, true), quote(&local_str(&tmp), true), quote(&file.path, true));
+    let batch = format!("get {} {}\n-ls -l {}\n", quote(&file.path), quote(&local_str(&tmp)), quote(&file.path));
     let r = run(file, &batch, LONG)?;
     if !tmp.is_file() {
         // The first command failed: its reason is the last line of what the server said
@@ -814,9 +833,9 @@ pub fn upload(file: &Addr, local: &Path, origin: Option<&Origin>) -> Result<Orig
     // The date is only to the minute, so a small file is also read again and compared with
     // the content that was downloaded
     if let Some(o) = origin.filter(|o| o.seen.size <= COMPARE_BYTES) {
-        let probe = std::env::temp_dir().join(format!("aiseed-office-probe-{}-{}", std::process::id(), hash_bytes(file.url().as_bytes())));
+        let probe = pyrun::private_tmp().join(format!("probe-{:x}", hash_bytes(file.url().as_bytes())));
         let _ = std::fs::remove_file(&probe);
-        let got = run(file, &format!("-get {} {}\n", quote(&file.path, true), quote(&local_str(&probe), true)), LONG);
+        let got = run(file, &format!("-get {} {}\n", quote(&file.path), quote(&local_str(&probe))), LONG);
         let same = got.is_ok() && std::fs::read(&probe).map(|b| hash_bytes(&b) == o.hash).unwrap_or(false);
         let _ = std::fs::remove_file(&probe);
         got?;
@@ -830,14 +849,14 @@ pub fn upload(file: &Addr, local: &Path, origin: Option<&Origin>) -> Result<Orig
     let tmp = file.parent().map(|d| d.join(&tmp_name)).unwrap_or_else(|| file.with_path(&tmp_name));
     let batch = format!(
         "put {} {}\nrename {} {}\n",
-        quote(&local_str(local), true),
-        quote(&tmp.path, false),
-        quote(&tmp.path, false),
-        quote(&file.path, false)
+        quote(&local_str(local)),
+        quote(&tmp.path),
+        quote(&tmp.path),
+        quote(&file.path)
     );
     if let Err(e) = run_ok(file, &batch, LONG) {
         // The upload under the temporary name may be left: remove it, whatever the reason
-        let _ = run(file, &format!("-rm {}\n", quote(&tmp.path, true)), SHORT);
+        let _ = run(file, &format!("-rm {}\n", quote(&tmp.path)), SHORT);
         return Err(e);
     }
     let seen = stat(file)?.ok_or_else(|| SftpErr::Failed("stat".into()))?;
@@ -880,6 +899,18 @@ mod tests {
         assert_eq!(Addr::parse("sftp:///x"), Err(AddrErr::NoHost));
         assert_eq!(Addr::parse("sftp://h:99999/x"), Err(AddrErr::BadPort));
         assert_eq!(Addr::parse("/local/path"), Err(AddrErr::NoHost));
+        // Names that `sftp`, `ssh` or a shell would read as something else
+        for t in ["sftp://-oX=y/x", "-oX=y:x", "sftp://-l@h/x", "sftp://a b/x", "h;x:y", "$(x)@h:y", "sftp://h/a%0Ab", "h:a\nb"] {
+            assert_eq!(Addr::parse(t), Err(AddrErr::BadName), "{t}");
+        }
+        assert_eq!(Addr::parse("dom\\hana@my_host-1:x").unwrap().target(), "dom\\hana@my_host-1");
+    }
+
+    #[test]
+    fn a_percent_sign_that_is_no_code_stays() {
+        for (t, want) in [("%あ", "%あ"), ("%+1", "%+1"), ("100%", "100%"), ("%4", "%4"), ("a%20b%E3%81%82", "a bあ")] {
+            assert_eq!(percent_decode(t), want);
+        }
     }
 
     #[test]
@@ -923,8 +954,11 @@ drwxr-xr-x    2 hana     hana         4096 Dec 20 12:34 ..\n";
 
     #[test]
     fn names_are_quoted_for_sftp() {
-        assert_eq!(quote("a \"b\".adoc", false), "\"a \\\"b\\\".adoc\"");
-        assert_eq!(quote("x[1].adoc", true), "\"x\\\\[1\\\\].adoc\"");
+        assert_eq!(quote("a \"b\".adoc"), "\"a \\\"b\\\".adoc\"");
+        assert_eq!(quote("x[1].adoc"), "\"x[1].adoc\"");
+        // A batch has one command per line: a name with a line break is refused before a start
+        let a = Addr::parse("sftp://h.invalid/x").unwrap();
+        assert!(matches!(run(&a, &format!("ls {}\n", quote("a\nb")), SHORT), Err(SftpErr::Failed(_))));
     }
 
     #[test]
@@ -961,6 +995,9 @@ drwxr-xr-x    2 hana     hana         4096 Dec 20 12:34 ..\n";
         assert_eq!(local_name(&a), "報告 1.adoc");
         let weird = Addr { user: None, host: "h".into(), port: None, path: "/srv/a\\b.adoc".into() };
         assert!(!local_name(&weird).contains('\\'));
+        for p in ["/srv/..", "/srv/.", "/", "", ".."] {
+            assert_eq!(local_name(&a.with_path(p)), "_", "{p}");
+        }
     }
 
     #[test]

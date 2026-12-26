@@ -1721,7 +1721,7 @@ fn copy_from_a_text_box_into_the_body_keeps_the_looks(cx: &mut gpui::TestAppCont
 #[gpui::test]
 fn copy_and_paste_carry_the_looks_between_the_body_and_a_shape(cx: &mut gpui::TestAppContext) {
     let (win, w) = setup(cx);
-    with(&win, &w, cx, |this, window, cx| {
+    with(&win, &w, cx, |this, _, cx| {
         caret_in(this, "one garden gate", 4);
         this.ed.move_to(4, false);
         this.ed.move_to(10, true);

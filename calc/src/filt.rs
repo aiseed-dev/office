@@ -7,7 +7,7 @@
 
 use crate::form::{header, with_caret, Form, FormData};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 /// What a custom filter condition compares the cell with.

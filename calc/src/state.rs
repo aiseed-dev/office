@@ -421,7 +421,6 @@ impl Calc {
             pen_color: None,
             pen_theme: None,
             hf_pend: None,
-            name_pend: None,
             name_new: None,
             brush: None,
             brush_paint: None,
@@ -3858,6 +3857,7 @@ pub(crate) fn sheet_var(name: &str) -> String {
 impl Calc {
     /// 塗りを選択に掛ける。**色を選ぶ = べた塗り** — 柄と虹は外す
     /// (選んだ物と見える物が食い違わないように。picks.rs の一覧と同じ決め)
+    #[cfg(test)]
     pub(crate) fn set_fill(&mut self, hex: Option<&str>, label: &str) {
         let c = hex.map(|h| h.to_string());
         self.fmt(move |f| {
@@ -3901,6 +3901,7 @@ impl Calc {
     }
 
     /// 表示形式を選択に掛ける。**空なら外す**(標準に戻す)
+    #[cfg(test)]
     pub(crate) fn set_number_format(&mut self, code: &str) {
         // A large table has one number format for each column
         if self.is_large() {

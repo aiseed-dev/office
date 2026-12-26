@@ -86,6 +86,21 @@ fn epoch_offset(date1904: bool) -> f64 {
     if date1904 { 24107.0 } else { 25569.0 }
 }
 
+/// Whether a number format shows a day: a year, a day or an era outside `"…"` and `[…]`
+fn shows_a_day(format: &str) -> bool {
+    let (mut end, mut plain) = (None, String::new());
+    for c in format.chars() {
+        match (end, c) {
+            (Some(e), _) if c == e => end = None,
+            (Some(_), _) => {}
+            (None, '"') => end = Some('"'),
+            (None, '[') => end = Some(']'),
+            _ => plain.push(c),
+        }
+    }
+    plain != "General" && plain.contains(['y', 'd', 'e'])
+}
+
 /// An expression as dates. The number of a cell (Float64) is a serial number. A whole number
 /// that polars made counts the days since 1970 in `.cast(pl.Date)`; the `.dt` methods read it
 /// as a serial number too (`whole`).
@@ -93,7 +108,11 @@ fn as_dates(e: Expr, date1904: bool, whole: bool) -> Expr {
     let read = move |c: Column| {
         // Text is read as if it was typed into a cell (`2026/1/5`)
         if let Ok(t) = c.str() {
-            let day = |t: &str| super::typed::interpret(t, date1904).map(|t| (t.value - epoch_offset(date1904)).floor() as i32);
+            // A number, an amount, a percentage or a time is not a date
+            let day = |t: &str| {
+                let t = super::typed::interpret(t, date1904)?;
+                shows_a_day(t.format.as_deref()?).then(|| (t.value - epoch_offset(date1904)).floor() as i32)
+            };
             let days: Int32Chunked = t.iter().map(|t| t.and_then(day)).collect();
             return days.into_series().with_name(c.name().clone()).cast(&DataType::Date).map(Column::from);
         }

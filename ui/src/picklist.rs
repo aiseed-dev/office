@@ -18,12 +18,8 @@ use gpui::{div, prelude::*, px, Div, Rgba, SharedString, Stateful};
 /// `RRGGBB` を色に。**ここだけで使います** — `ui` は `ops` に依らない決めなので、
 /// `ops::hex` は借りずに自分で読みます
 fn colour(s: &str) -> Rgba {
-    let b = s.as_bytes();
     let n = |i: usize| -> f32 {
-        if b.len() < i * 2 + 2 {
-            return 0.0;
-        }
-        u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap_or(0) as f32 / 255.0
+        s.get(i * 2..i * 2 + 2).and_then(|x| u8::from_str_radix(x, 16).ok()).unwrap_or(0) as f32 / 255.0
     };
     Rgba { r: n(0), g: n(1), b: n(2), a: 1.0 }
 }

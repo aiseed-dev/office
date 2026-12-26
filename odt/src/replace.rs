@@ -93,9 +93,11 @@ fn pick_sheet(name: &str) -> Option<&'static dyn Rules> {
 /// A file protected with a password has `manifest:encryption-data` in its manifest.
 fn is_encrypted(bytes: &[u8]) -> bool {
     let Ok(mut z) = zip::ZipArchive::new(Cursor::new(bytes)) else { return false };
-    let mut xml = String::new();
+    let mut xml = Vec::new();
+    // `patch_zip` looks at the sizes of the parts only after this: no more is read than a
+    // manifest of tens of thousands of parts needs
     let found = match z.by_name("META-INF/manifest.xml") {
-        Ok(mut f) => f.read_to_string(&mut xml).is_ok() && xml.contains("encryption-data"),
+        Ok(f) => f.take(16 << 20).read_to_end(&mut xml).is_ok() && String::from_utf8_lossy(&xml).contains("encryption-data"),
         Err(_) => false,
     };
     found

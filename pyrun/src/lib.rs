@@ -215,34 +215,46 @@ pub fn ribbon_decls(found: &entry::Found) -> Vec<RibbonDecl> {
 /// 依存を増やさない)。見つからなければ `None`
 fn decl_dict(src: &str) -> Option<Vec<(String, String)>> {
     let head = src.match_indices('{').find(|(i, _)| {
+        // Not in a comment
+        if src[..*i].rsplit('\n').next().unwrap_or("").trim_start().starts_with('#') {
+            return false;
+        }
         let before = src[..*i].trim_end();
         before.strip_suffix('=').is_some_and(|b| {
             let b = b.trim_end();
             b.ends_with("リボン") || b.ends_with("ribbon")
         })
     })?;
-    let rest = &src[head.0 + 1..];
-    let end = rest.find('}')?;
-    let body = &rest[..end];
     let mut out = Vec::new();
-    let mut it = body.char_indices().peekable();
-    let mut cur: Vec<String> = Vec::new();
-    while let Some((i, ch)) = it.next() {
-        if ch != '"' && ch != '\'' {
-            continue;
-        }
-        let close = body[i + 1..].find(ch)?;
-        cur.push(body[i + 1..i + 1 + close].to_string());
-        // 閉じの引用符まで読み飛ばす(**+1 を忘れると閉じが次の開きになる**)
-        while it.peek().is_some_and(|(j, _)| *j <= i + close + 1) {
-            it.next();
-        }
-        if cur.len() == 2 {
-            let v = cur.pop().unwrap();
-            out.push((cur.pop().unwrap(), v));
+    let mut key: Option<String> = None;
+    let mut it = src[head.0 + 1..].chars();
+    while let Some(ch) = it.next() {
+        match ch {
+            '}' => return Some(out),
+            '#' => {
+                it.by_ref().find(|c| *c == '\n');
+            }
+            '"' | '\'' => {
+                let mut text = String::new();
+                loop {
+                    match it.next()? {
+                        c if c == ch => break,
+                        '\\' => match it.next()? {
+                            c @ ('"' | '\'' | '\\') => text.push(c),
+                            c => text.extend(['\\', c]),
+                        },
+                        c => text.push(c),
+                    }
+                }
+                match key.take() {
+                    Some(k) => out.push((k, text)),
+                    None => key = Some(text),
+                }
+            }
+            _ => {}
         }
     }
-    Some(out)
+    None
 }
 
 /// .py の中の `def 名前(` を並べる(先頭の桁のものだけ = 入れ子の def は数えない)。
@@ -421,13 +433,9 @@ pub fn binder_binds(
     let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let mut ro: Vec<PathBuf> = Vec::new();
     let mut rw: Vec<PathBuf> = Vec::new();
-    // The binder's own .venv: its `.pth` targets are shown only when they are
-    // inside the binder (the user did not install that venv himself)
-    let own_venv: Option<PathBuf> = binder
-        .filter(|b| trust::is_trusted(b))
-        .map(|b| b.join(".venv"))
-        .filter(|v| v.is_dir())
-        .map(|v| canon(&v));
+    // A venv inside the binder (`.venv`, `venv`, `.env`): its `.pth` targets are shown only
+    // when they are inside the binder too (the user did not install that venv himself)
+    let user_venv = canon(&venv_dir());
     let binder_canon: Option<PathBuf> = binder.map(canon);
     let mut venvs: Vec<PathBuf> = Vec::new();
     if let Some(b) = binder.filter(|b| trust::is_trusted(b)) {
@@ -444,11 +452,8 @@ pub fn binder_binds(
         if v.is_dir() {
             let v = canon(&v);
             let mut targets = editable_paths(&v);
-            if own_venv.as_ref() == Some(&v) {
-                match &binder_canon {
-                    Some(b) => targets.retain(|t| canon(t).starts_with(b)),
-                    None => targets.clear(),
-                }
+            if let Some(b) = binder_canon.as_ref().filter(|b| v.starts_with(b) && v != user_venv) {
+                targets.retain(|t| canon(t).starts_with(b));
             }
             ro.extend(targets);
             ro.push(v);
@@ -654,6 +659,16 @@ pub fn caged_python_open(
             if !allow_net {
                 c.arg("--no-network");
             }
+            // The sandbox starts with the environment of the app and not with that of this
+            // command, so it is made here: the allow-list, and what the callers add with
+            // `.env(..)` ([`with_env_inside`])
+            c.args(["--", "/usr/bin/env", "-i"]);
+            for (k, v) in std::env::vars() {
+                if CAGE_ENV.contains(&k.as_str()) || k.starts_with("LC_") {
+                    c.arg(format!("{k}={v}"));
+                }
+            }
+            c.arg("HOME=/tmp");
             c.arg(py);
             Some(c)
         }
@@ -707,14 +722,85 @@ pub enum RunErr {
     Wait(String),
 }
 
-/// 子プロセスを時間制限つきで回す → (成功か, stdout, stderr)。
-/// 出力は別スレッドで吸い出す(パイプが詰まっても try_wait が止まらない)。
-/// 時間切れは殺して Err — サンドボックスの中の無限ループでアプリの手が塞がらない
+/// The variables set on a command of the Flatpak sandbox, put into its arguments: the sandbox
+/// does not get them from the command. Any other command stays as it is.
+fn with_env_inside(cmd: &std::process::Command) -> Option<std::process::Command> {
+    let args: Vec<&std::ffi::OsStr> = cmd.get_args().collect();
+    let at = args.iter().position(|a| *a == "-i")? + 1;
+    if cmd.get_program() != "flatpak-spawn" {
+        return None;
+    }
+    // Behind the allow-list, so that a value of the caller wins
+    let at = at + args[at..].iter().take_while(|a| a.to_string_lossy().contains('=')).count();
+    let mut c = std::process::Command::new(cmd.get_program());
+    c.args(&args[..at]);
+    for (k, v) in cmd.get_envs() {
+        if let Some(v) = v {
+            let mut kv = k.to_os_string();
+            kv.push("=");
+            kv.push(v);
+            c.arg(kv);
+        }
+    }
+    c.args(&args[at..]);
+    if let Some(d) = cmd.get_current_dir() {
+        c.current_dir(d);
+    }
+    Some(c)
+}
+
+/// The most that is kept of each output of a run; the rest is read and thrown away
+const LARGEST_OUTPUT: usize = 64 << 20;
+
+/// Reads a pipe on a thread of its own into a buffer that can be looked at any time, and says
+/// when the pipe is closed
+struct Drain {
+    kept: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    closed: std::sync::mpsc::Receiver<()>,
+}
+
+impl Drain {
+    fn of(pipe: Option<impl std::io::Read + Send + 'static>) -> Drain {
+        let kept = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (tx, closed) = std::sync::mpsc::channel();
+        let into = kept.clone();
+        std::thread::spawn(move || {
+            let mut buf = vec![0u8; 1 << 16];
+            if let Some(mut p) = pipe {
+                loop {
+                    match p.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            let mut k = into.lock().unwrap_or_else(|e| e.into_inner());
+                            let n = n.min(LARGEST_OUTPUT.saturating_sub(k.len()));
+                            k.extend_from_slice(&buf[..n]);
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                        Err(_) => break,
+                    }
+                }
+            }
+            let _ = tx.send(());
+        });
+        Drain { kept, closed }
+    }
+
+    /// What was read. A program that the run started and left behind keeps the pipe open: it is
+    /// waited for a moment only
+    fn text(self) -> String {
+        let _ = self.closed.recv_timeout(std::time::Duration::from_secs(2));
+        let b = std::mem::take(&mut *self.kept.lock().unwrap_or_else(|e| e.into_inner()));
+        String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+    }
+}
+
+/// Runs a child process with a time limit → (whether it succeeded, stdout, stderr). The
+/// outputs are read on threads of their own, so that a full pipe does not stop the child. When
+/// the time is up the child is killed: an endless loop in the sandbox does not hold the app.
 pub fn run_with_timeout(
     cmd: &mut std::process::Command,
     secs: u64,
 ) -> Result<(bool, String, String), RunErr> {
-    use std::io::Read;
     use std::process::Stdio;
     // Pass the certificate location (py_env). **Every run goes through here.**
     // The bundled Python bakes in the path of the machine it was built on, and
@@ -723,38 +809,19 @@ pub fn run_with_timeout(
     for (k, v) in py_env() {
         cmd.env(k, v);
     }
+    let mut inside = with_env_inside(cmd);
+    let cmd = inside.as_mut().unwrap_or(cmd);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(RunErr::Spawn)?;
-    let mut so = child.stdout.take();
-    let mut se = child.stderr.take();
-    let th_o = std::thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(r) = so.as_mut() {
-            let _ = r.read_to_string(&mut s);
-        }
-        s
-    });
-    let th_e = std::thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(r) = se.as_mut() {
-            let _ = r.read_to_string(&mut s);
-        }
-        s
-    });
+    let (out, err) = (Drain::of(child.stdout.take()), Drain::of(child.stderr.take()));
     let start = std::time::Instant::now();
     loop {
         match child.try_wait() {
-            Ok(Some(st)) => {
-                let out = th_o.join().unwrap_or_default();
-                let err = th_e.join().unwrap_or_default();
-                return Ok((st.success(), out, err));
-            }
+            Ok(Some(st)) => return Ok((st.success(), out.text(), err.text())),
             Ok(None) => {
                 if start.elapsed().as_secs() >= secs {
                     let _ = child.kill();
                     let _ = child.wait();
-                    let _ = th_o.join();
-                    let _ = th_e.join();
                     return Err(RunErr::Timeout(secs));
                 }
                 std::thread::sleep(std::time::Duration::from_millis(100));
@@ -2138,6 +2205,19 @@ mod cage_tests {
         assert!(a.contains(&"--no-network".into()), "網が切れていない: {a:?}");
         assert!(!args_of(&caged_python_with(Cage::Flatpak, py, &d, &[], true).unwrap())
             .contains(&"--no-network".into()));
+        // Only the allow-list and what the caller adds are in the environment of the sandbox
+        let env = a.iter().position(|x| x == "/usr/bin/env").unwrap();
+        assert_eq!((&a[env - 1], &a[env + 1]), (&"--".to_string(), &"-i".to_string()));
+        assert_eq!(a.last().unwrap(), "python3");
+        for kv in &a[env + 2..a.len() - 1] {
+            let k = kv.split('=').next().unwrap();
+            assert!(CAGE_ENV.contains(&k) || k.starts_with("LC_") || k == "HOME", "{k}");
+        }
+        let mut c = c;
+        c.env("OFFICEWORK_BINDER", "/x/a b").arg("m.py");
+        let a = args_of(&with_env_inside(&c).unwrap());
+        assert_eq!(a[a.len() - 3..], ["OFFICEWORK_BINDER=/x/a b", "python3", "m.py"]);
+        assert!(with_env_inside(std::process::Command::new("python3").arg("-i")).is_none());
         // サンドボックスが組めなければ None(「実行しない」と言うのは呼ぶ側)
         assert!(caged_python_with(Cage::None, py, &d, &[], false).is_none());
     }
@@ -2159,6 +2239,10 @@ mod cage_tests {
             decl_dict(en).unwrap(),
             vec![("label".into(), "Month end".into()), ("tab".into(), "マクロ".into())]
         );
+        // Not the one in a comment; a `}`, a `#` and a quote may stand in a value
+        let odd = "# リボン = {\"札\": \"古い\"}\nリボン = {\n  # \"札\": \"x\",\n  \"札\": \"a}b#\\\"c\\\"\",\n  'タブ': 'it\\'s',\n}\n";
+        assert_eq!(decl_dict(odd).unwrap(), vec![("札".into(), "a}b#\"c\"".into()), ("タブ".into(), "it's".into())]);
+        assert!(decl_dict("リボン = {\"札\": \"x\"").is_none(), "no end");
         // 名乗りが無ければ None(置き忘れをボタンにしない)
         assert!(decl_dict("def 走る():\n    pass\n").is_none());
         // 名前の一部が「リボン」で終わるだけの変数は拾わない
@@ -2267,7 +2351,39 @@ mod cage_tests {
         super::trust::trust_in_memory(&d);
         let (ro, _) = super::binder_binds(py, Some(&d), true);
         assert!(ro.contains(&venv), "a trusted .venv is not shown");
+        // The places a `.pth` names outside the folder are not shown, whatever the venv is called
+        #[cfg(unix)]
+        for name in [".venv", "venv", ".env"] {
+            let site = d.join(name).join("lib/python3.14/site-packages");
+            std::fs::create_dir_all(&site).unwrap();
+            std::fs::create_dir_all(d.join("inside")).unwrap();
+            let inside = std::fs::canonicalize(d.join("inside")).unwrap();
+            std::fs::write(site.join("a.pth"), format!("/usr/share\n{}\n", inside.display())).unwrap();
+            let (ro, _) = super::binder_binds(&d.join(name).join("bin/python"), Some(&d), true);
+            assert!(ro.contains(&inside), "{name}: {ro:?}");
+            assert!(!ro.contains(&PathBuf::from("/usr/share")), "{name}: {ro:?}");
+        }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A program left behind keeps the pipes of the run open: the run ends all the same. An
+    /// endless output does not fill the memory.
+    #[cfg(unix)]
+    #[test]
+    fn a_run_ends_when_a_program_is_left_behind() {
+        let sh = |script: &str, secs| {
+            let t = std::time::Instant::now();
+            let r = super::run_with_timeout(std::process::Command::new("/bin/sh").args(["-c", script]), secs);
+            (r, t.elapsed().as_secs())
+        };
+        let (r, took) = sh("sleep 30 & echo done", 20);
+        assert_eq!(r.unwrap().1, "done\n");
+        assert!(took < 15, "{took}");
+        let (r, took) = sh("sleep 30 & sleep 30", 1);
+        assert!(matches!(r, Err(super::RunErr::Timeout(1))) && took < 15, "{took}");
+        let (r, _) = sh("head -c 70000000 /dev/zero; echo x >&2", 60);
+        let (ok, out, err) = r.unwrap();
+        assert!(ok && out.len() == super::LARGEST_OUTPUT && err == "x\n");
     }
 
     #[test]

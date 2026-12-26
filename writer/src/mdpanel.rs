@@ -350,6 +350,7 @@ impl Writer {
     }
 
     /// Whether the panel of the paragraph is the Markdown panel now
+    #[cfg(test)]
     pub(crate) fn rp_is_markdown(&mut self) -> bool {
         self.rp_kind_shown() == crate::rpanel::RpKind::Paragraph && self.is_marked_doc()
     }

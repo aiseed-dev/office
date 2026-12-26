@@ -67,6 +67,7 @@ enum Start {
     /// 2つ目は開けなくなっていた数 — 黙って減らさないので画面で言います
     Before(face::session::Session, usize),
     /// Nothing to open and no remembered folder: the home page alone
+    #[cfg(test)]
     Empty,
     /// No remembered folder at an ordinary launch: the home page, and the folder dialog
     /// once the window is up. Working on a folder is one of the app's main traits, so
@@ -303,6 +304,9 @@ struct Office {
     /// The things of the server that a Get waits to download once the names that exist are
     /// agreed to be replaced, and the folder they go into
     server_plan: Option<(Vec<face::sftp::Entry>, std::path::PathBuf)>,
+    /// Counts the openings and closings of the server dialog: an answer that comes after the
+    /// dialog was closed or opened for something else is not for it
+    server_turn: u64,
     /// The menu of a right click in the folder panel: what it is for and where it opens
     server_menu: Option<(std::path::PathBuf, gpui::Point<gpui::Pixels>)>,
     /// What the right side of the home page shows
@@ -336,6 +340,7 @@ impl Office {
             server_dlg_open: false,
             server_job: None,
             server_plan: None,
+            server_turn: 0,
             server_menu: None,
             home_view: Default::default(),
             recover: Vec::new(),
@@ -381,7 +386,9 @@ impl Office {
                 o.folder = face::session::load().folder;
             }
             Start::Folder(d) => o.choose_folder(d),
-            Start::Empty | Start::AskFolder => {}
+            #[cfg(test)]
+            Start::Empty => {}
+            Start::AskFolder => {}
         }
         o.refresh_home();
         o
@@ -1342,12 +1349,15 @@ impl Office {
             }
         };
         dlg.update(cx, |d, _| d.reopen(mode));
+        self.server_plan = None;
+        self.server_turn += 1;
         self.server_dlg_open = true;
         cx.notify();
     }
 
     fn server_close(&mut self, cx: &mut Context<Self>) {
         self.server_dlg_open = false;
+        self.server_turn += 1;
         self.server_job = None;
         self.server_plan = None;
         self.move_focus = true;
@@ -1486,10 +1496,14 @@ impl Office {
     fn list_server(&mut self, at: face::sftp::Addr, cx: &mut Context<Self>) {
         self.server_say(ui::tf!("server_connecting", at.server_id()).to_string(), true, cx);
         let ask = at.clone();
+        let turn = self.server_turn;
         let task = cx.background_executor().spawn(async move { face::sftp::list(&ask) });
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |this, cx| {
+                if this.server_turn != turn {
+                    return;
+                }
                 match r {
                     Ok((real, items)) => {
                         ui::serverdlg::remember(&real.url());
@@ -1521,10 +1535,11 @@ impl Office {
             }
             d.save_file()
         });
+        let turn = self.server_turn;
         cx.spawn(async move |this, cx| {
             let r = ask.await;
             let _ = this.update(cx, |this, cx| {
-                if let (Some(p), Some(d)) = (r, this.server_dlg.clone()) {
+                if let (Some(p), Some(d), true) = (r, this.server_dlg.clone(), this.server_turn == turn) {
                     d.update(cx, |d, cx| {
                         d.set_place(&p);
                         cx.notify();
@@ -1550,16 +1565,21 @@ impl Office {
         }
         self.server_say(ui::tf!("server_downloading", from.name()).to_string(), true, cx);
         let (a, t) = (from.clone(), to.clone());
+        let turn = self.server_turn;
         let task = cx.background_executor().spawn(async move { face::sftp::download(&a, &t) });
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |this, cx| {
                 match r {
                     Ok(_) => {
-                        this.server_close(cx);
-                        this.open_in_tab(to.clone(), cx);
+                        // Closed meanwhile: the file is there, and is not opened over other work
+                        if this.server_turn == turn {
+                            this.server_close(cx);
+                            this.open_in_tab(to.clone(), cx);
+                        }
                         this.told(&ui::tf!("server_downloaded", name, to.display()).to_string(), cx);
                     }
+                    Err(e) if this.server_turn != turn => this.told(&server_reason(&from, &e), cx),
                     Err(e) => this.server_say(server_reason(&from, &e), false, cx),
                 }
                 cx.notify();
@@ -1574,10 +1594,15 @@ impl Office {
         let at = sources.first().map(|s| s.0.clone());
         let Some(at) = at else { return };
         self.server_say(ui::tf!("server_connecting", at.server_id()).to_string(), true, cx);
+        let turn = self.server_turn;
         let task = cx.background_executor().spawn(async move { face::sftp::plan_download(&sources) });
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |this, cx| {
+                // Cancelled while the tree was read: nothing is written
+                if this.server_turn != turn {
+                    return;
+                }
                 match r {
                     Err(e) => this.server_say(server_reason(&at, &e), false, cx),
                     Ok(plan) => {
@@ -1616,12 +1641,15 @@ impl Office {
         let Some(at) = at else { return };
         self.server_say(ui::tf!("server_downloading", at.name()).to_string(), true, cx);
         let dest = into.clone();
+        let turn = self.server_turn;
         let task = cx.background_executor().spawn(async move { face::sftp::download_plan(&plan, &dest) });
         cx.spawn(async move |this, cx| {
             let t = task.await;
             let _ = this.update(cx, |this, cx| {
                 let line = transfer_line(ui::tf!("server_got", t.done).to_string(), &at, &t);
-                if t.failed.is_empty() {
+                if this.server_turn != turn {
+                    this.told(&line, cx);
+                } else if t.failed.is_empty() {
                     this.server_close(cx);
                     this.told(&line, cx);
                 } else {
@@ -1645,6 +1673,7 @@ impl Office {
             }
         };
         self.server_say(ui::tf!("server_uploading", name.clone()).to_string(), true, cx);
+        let turn = self.server_turn;
         let task = cx.background_executor().spawn(async move { face::sftp::upload_plan(&plan) });
         cx.spawn(async move |this, cx| {
             let t = task.await;
@@ -1655,7 +1684,9 @@ impl Office {
                     ui::tf!("server_sent", t.done).to_string()
                 };
                 let line = transfer_line(head, &to, &t);
-                if t.failed.is_empty() {
+                if this.server_turn != turn {
+                    this.told(&line, cx);
+                } else if t.failed.is_empty() {
                     this.server_close(cx);
                     this.told(&line, cx);
                 } else {
@@ -2252,6 +2283,39 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// The answer of a server that comes after Cancel belongs to a dialog that is gone: it says
+    /// nothing in the dialog opened since, and does not open one again.
+    #[gpui::test]
+    fn a_late_answer_of_a_server_does_not_reach_another_dialog(cx: &mut gpui::TestAppContext) {
+        use ui::serverdlg::{Ask, ServerEvent};
+        cx.executor().allow_parking();
+        // Nobody listens at this address, so the answer is a refusal
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let url = format!("sftp://nobody@127.0.0.1:{port}/x");
+        let office = cx.update(|cx| cx.new(|cx| Office::new(Start::Empty, cx)));
+        let said = |cx: &mut gpui::TestAppContext| office.update(cx, |o, cx| o.server_dlg.as_ref().unwrap().read(cx).status_line().to_string());
+        for cancel in [false, true] {
+            office.update(cx, |o, cx| {
+                o.server_asked(Ask::Download(None), cx);
+                o.server_event(&ServerEvent::List(url.clone()), cx);
+                if cancel {
+                    o.server_close(cx);
+                    o.server_asked(Ask::Get(std::env::temp_dir()), cx);
+                }
+            });
+            let before = said(cx);
+            cx.run_until_parked();
+            let after = said(cx);
+            assert_eq!(before == after, cancel, "cancelled: {cancel}: {before:?} -> {after:?}");
+            office.update(cx, |o, cx| {
+                o.server_event(&ServerEvent::List(url.clone()), cx);
+                o.server_close(cx);
+            });
+            cx.run_until_parked();
+            office.update(cx, |o, _| assert!(!o.server_dlg_open && o.tabs.is_empty()));
+        }
+    }
+
     /// The settings of the home page: the rows of the workbooks are there, the rows of one
     /// document are not, and leaving them drops nothing that was open.
     #[gpui::test]
@@ -2545,6 +2609,7 @@ mod tests {
                 server_dlg_open: false,
                 server_job: None,
                 server_plan: None,
+                server_turn: 0,
                 server_menu: None,
                 search_open: false,
             home_view: Default::default(),
@@ -2598,6 +2663,7 @@ mod tests {
                 server_dlg_open: false,
                 server_job: None,
                 server_plan: None,
+                server_turn: 0,
                 server_menu: None,
                 search_open: false,
             home_view: Default::default(),

@@ -282,7 +282,7 @@ impl PyEdit {
     /// Triple click: select the whole line with its line break.
     pub fn select_line(&mut self, off: usize) {
         let t = self.ed.text();
-        let row = t[..off.min(t.len())].matches('\n').count();
+        let row = t.bytes().take(off).filter(|b| *b == b'\n').count();
         let st = self.line_start(row);
         let en = (st + self.line_len(row) + 1).min(self.ed.text().len());
         self.ed.move_to(st, false);
@@ -637,6 +637,15 @@ mod tests {
         e.ed.insert("return x");
         e.newline();
         assert_eq!(e.ed.text(), "def f(x):\n    return x\n    ", "字下げを引き継ぐ");
+        // In the middle of a line with Japanese text, at every place of the caret
+        let text = "    売上 = 合計(\"東京\")";
+        for (at, _) in text.char_indices() {
+            let mut e = p(text);
+            e.ed.move_to(at, false);
+            e.newline();
+            let want = format!("{}\n{}{}", &text[..at], " ".repeat(at.min(4)), &text[at..]);
+            assert_eq!(e.ed.text(), want, "caret at byte {at}");
+        }
     }
 
     #[test]

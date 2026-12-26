@@ -582,6 +582,7 @@ impl Writer {
 
     /// 画像を読んで、カーソルの段落の下に挿す。
     /// SVG(matplotlib の savefig("図.svg") など)は高精細の PNG に直して貼る。
+    #[cfg(test)]
     pub(crate) fn insert_image(&mut self, path: &std::path::Path) {
         self.insert_image_with(path, None);
     }
@@ -3509,11 +3510,13 @@ pub(crate) fn shape_kind(v: &str) -> (&'static str, &'static str) {
 }
 
 /// JSON の文字列の中に入れられる形にします(`\` と `"` を逃がします)。
+#[cfg(test)]
 fn json_str(t: &str) -> String {
     t.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " ")
 }
 
 /// 図形を描く指図(JSON)。`kind` は prstGeom の名前です。
+#[cfg(test)]
 pub(crate) fn shape_spec(kind: &str, out: &str) -> String {
     format!("{{\"kind\":\"{}\",\"out\":\"{}\"}}", json_str(kind), json_str(out))
 }

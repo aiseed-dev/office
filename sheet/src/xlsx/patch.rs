@@ -170,6 +170,7 @@ fn rels_of(part: &str) -> String {
 /// else as it was.
 fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize, u32, f32)]) -> Result<Vec<u8>, String> {
     let mut zin = zip::ZipArchive::new(Cursor::new(package)).map_err(|e| e.to_string())?;
+    crate::zip_guard(&mut zin)?;
     let text = |zin: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str| -> Result<String, String> {
         let mut s = String::new();
         zin.by_name(name).map_err(|e| format!("{name}: {e}"))?.read_to_string(&mut s).map_err(|e| e.to_string())?;

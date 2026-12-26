@@ -5432,6 +5432,33 @@ mod html_write_tests {
         assert!(!page.html.contains("base64"), "画像を埋め込んだ");
     }
 
+    /// A picture is written only into the folder of the page, and a link that runs a script is
+    /// left out
+    #[test]
+    fn a_page_writes_nothing_outside_its_folder_and_runs_no_script() {
+        let dir = std::path::Path::new("/site");
+        let at = |rel: &str| html_write::asset_place(dir, rel);
+        assert_eq!(at("images/図1.png"), Some(dir.join("images/図1.png")));
+        assert_eq!(at("./a.png"), Some(dir.join("a.png")));
+        for rel in ["", ".", "..", "../a.png", "a/../../b.png", "/tmp/a.png"] {
+            assert_eq!(at(rel), None, "{rel}");
+        }
+        let html = |href: &str| {
+            let mut d = crate::doc::Document::plain("押す");
+            if let crate::doc::Block::Para(p) = &mut d.blocks[0] {
+                p.runs[0].fmt.link = Some(href.into());
+            }
+            html_write::body(&d)
+        };
+        for href in ["https://example.com/a?b=javascript:c", "mailto:a@example.com", "../a.html", "#章", "a/b:c.html", "slack://x", "data.html"] {
+            assert!(html(href).contains("<a href="), "{href}");
+        }
+        for href in ["javascript:alert(1)", " JavaScript:alert(1)", "java\nscript:alert(1)", "\u{1}vbscript:x", "data:text/html,<script>"] {
+            let h = html(href);
+            assert!(!h.contains("<a ") && h.contains("押す"), "{href}: {h}");
+        }
+    }
+
     /// **目次は nav にまとめます**(2026-08-18)。前は普通の段落として並び、
     /// Web では本文と見分けが付きませんでした。
     #[test]

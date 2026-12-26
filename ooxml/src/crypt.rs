@@ -223,20 +223,23 @@ pub fn decrypt(bytes: &[u8], password: &str) -> Result<Vec<u8>, String> {
     if flags & 0x20 == 0 {
         return Err("古い暗号方式(RC4)はまだ解けません".into());
     }
-    let hsize = le32(&info, 8) as usize;
-    let h0 = 12; // ヘッダーの頭
-    if info.len() < h0 + hsize + 4 {
-        return Err("EncryptionInfo が壊れています".into());
-    }
-    let key_bits = le32(&info, h0 + 16) as usize;
+    // The sizes in the header are those of the file: none is used before it is known to fit
+    let part = |at: usize, n: usize| info.get(at..at.checked_add(n)?);
+    let size = |at: usize| part(at, 4).map(|b| le32(b, 0) as usize);
+    let read = || {
+        let h0 = 12; // ヘッダーの頭
+        let hsize = size(8).filter(|n| *n >= 20)?;
+        let key_bits = size(h0 + 16)?;
+        let v0 = h0 + hsize; // 照合部の頭
+        let salt_size = size(v0)?;
+        let salt = part(v0 + 4, salt_size)?;
+        let ev0 = v0 + 4 + salt_size;
+        // The verifier, the size of its hash (SHA-1, 20 bytes) and the hash in two AES blocks
+        size(ev0 + 16).filter(|n| *n == 20)?;
+        Some((key_bits, salt, part(ev0, 16)?, part(ev0 + 20, 32)?))
+    };
+    let (key_bits, salt, enc_verifier, enc_vh) = read().ok_or("EncryptionInfo が壊れています")?;
     let key_len = if key_bits == 0 { 16 } else { key_bits / 8 };
-    let v0 = h0 + hsize; // 照合部の頭
-    let salt_size = le32(&info, v0) as usize;
-    let salt = &info[v0 + 4..v0 + 4 + salt_size];
-    let ev0 = v0 + 4 + salt_size;
-    let enc_verifier = &info[ev0..ev0 + 16];
-    let vh_size = le32(&info, ev0 + 16) as usize;
-    let enc_vh = &info[ev0 + 20..(ev0 + 20 + 32).min(info.len())];
 
     let key = derive_key(salt, password, key_len);
     let ecb = Ecb::new(&key)?;
@@ -244,7 +247,7 @@ pub fn decrypt(bytes: &[u8], password: &str) -> Result<Vec<u8>, String> {
     ecb.dec(&mut v);
     let mut vh = enc_vh.to_vec();
     ecb.dec(&mut vh);
-    if sha1(&[&v])[..vh_size.min(20)] != vh[..vh_size.min(20)] {
+    if sha1(&[&v])[..] != vh[..20] {
         return Err("パスワードが違います".into());
     }
 
@@ -506,6 +509,10 @@ fn agile_decrypt(xml: &str, package: &[u8], password: &str) -> Result<Vec<u8>, S
     let ek_bits = xattr(ek, "encryptedKey", "keyBits")
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(256);
+    // AES has blocks of 16 bytes and keys of 128, 192 or 256 bits
+    if (ek_block, kd_block) != (16, 16) || [ek_bits, kd_bits].iter().any(|b| ![128, 192, 256].contains(b)) {
+        return Err(format!("知らない暗号の大きさです(ブロック {ek_block}・{kd_block} バイト、鍵 {ek_bits}・{kd_bits} ビット)"));
+    }
     let spin = agile_spin_count(ek)?;
     let enc_ver_input =
         b64_decode(&xattr(ek, "encryptedKey", "encryptedVerifierHashInput").ok_or("照合がありません")?)?;
@@ -523,7 +530,7 @@ fn agile_decrypt(xml: &str, package: &[u8], password: &str) -> Result<Vec<u8>, S
     let mut vval = enc_ver_value.clone();
     cbc_dec(&Ecb::new(&agile_block_key(ek_hash, &spun, &BK_VER_VALUE, ek_bits / 8))?, &iv, &mut vval);
     let want = ek_hash.digest(&[&vin]);
-    if vval[..want.len().min(vval.len())] != want[..want.len().min(vval.len())] {
+    if !vval.starts_with(&want) {
         return Err("パスワードが違います".into());
     }
     // 中身の鍵(intermediate key)
@@ -554,16 +561,16 @@ fn agile_decrypt(xml: &str, package: &[u8], password: &str) -> Result<Vec<u8>, S
         return Err("EncryptedPackage が短すぎます".into());
     }
     let total = u64::from_le_bytes(package[..8].try_into().unwrap()) as usize;
-    let mut out = Vec::with_capacity(total);
+    if total > package.len() - 8 {
+        return Err("大きさが合いません(壊れているようです)".into());
+    }
+    let mut out = Vec::with_capacity(package.len() - 8);
     for (i, seg) in package[8..].chunks(4096).enumerate() {
         let iv = agile_iv(kd_hash, &kd_salt, Some(&(i as u32).to_le_bytes()), kd_block);
         let mut d = seg.to_vec();
         let whole = d.len() - d.len() % 16;
         cbc_dec(&ecb, &iv, &mut d[..whole]);
         out.extend_from_slice(&d);
-    }
-    if total > out.len() {
-        return Err("大きさが合いません(壊れているようです)".into());
     }
     out.truncate(total);
     Ok(out)
@@ -740,5 +747,72 @@ mod tests {
         }
         assert_eq!(agile_spin_count(r#"<p:encryptedKey spinCount="10000000"/>"#), Ok(10_000_000));
         assert_eq!(agile_spin_count(r#"<p:encryptedKey saltSize="16"/>"#), Ok(100_000));
+    }
+
+    /// Every size and every byte of the descriptions may be wrong: an error, never a panic, and
+    /// no wrong password is taken for the right one
+    #[test]
+    fn a_broken_description_is_an_error() {
+        let stream = |file: &[u8], name: &str| {
+            let mut b = Vec::new();
+            cfb::CompoundFile::open(std::io::Cursor::new(file)).unwrap().open_stream(name).unwrap().read_to_end(&mut b).unwrap();
+            b
+        };
+        let with = |file: &[u8], name: &str, bytes: &[u8]| {
+            let mut out = file.to_vec();
+            let mut c = cfb::CompoundFile::open(std::io::Cursor::new(&mut out)).unwrap();
+            c.create_stream(name).unwrap().write_all(bytes).unwrap();
+            c.flush().unwrap();
+            drop(c);
+            out
+        };
+        let file = encrypt(b"PK plain", "right").unwrap();
+        let info = stream(&file, "/EncryptionInfo");
+        for n in 0..info.len() {
+            assert!(decrypt(&with(&file, "/EncryptionInfo", &info[..n]), "right").is_err(), "cut at {n}");
+        }
+        for at in (8..info.len().min(200)).step_by(4).filter(|at| at + 4 <= info.len()) {
+            for v in [0u32, 1, 19, 0x7fff_ffff, u32::MAX] {
+                let mut b = info.clone();
+                b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+                let r = decrypt(&with(&file, "/EncryptionInfo", &b), "wrong");
+                assert!(r.is_err(), "{v} at {at}");
+            }
+        }
+        let xml = |name: &str, value: &str| {
+            let file = encrypt_agile(b"PK plain", "right").unwrap();
+            let info = stream(&file, "/EncryptionInfo");
+            let text = String::from_utf8(info[8..].to_vec()).unwrap();
+            let mut out = String::new();
+            let mut rest = text.as_str();
+            let key = format!(" {name}=\"");
+            while let Some(i) = rest.find(&key) {
+                out.push_str(&rest[..i + key.len()]);
+                out.push_str(value);
+                rest = &rest[i + key.len()..];
+                rest = &rest[rest.find('"').unwrap()..];
+            }
+            out.push_str(rest);
+            assert_ne!(out, text, "{name}");
+            with(&file, "/EncryptionInfo", &[&info[..8], out.as_bytes()].concat())
+        };
+        for (name, value) in [
+            ("blockSize", "0"),
+            ("blockSize", "8"),
+            ("keyBits", "0"),
+            ("keyBits", "99999999999999"),
+            ("encryptedVerifierHashValue", ""),
+            ("encryptedVerifierHashInput", ""),
+            ("encryptedKeyValue", ""),
+            ("saltValue", ""),
+        ] {
+            assert!(decrypt(&xml(name, value), "wrong").is_err(), "{name}={value}");
+        }
+        // The size of the whole says more than there is
+        for (file, pw) in [(encrypt(b"PK plain", "p").unwrap(), "p"), (encrypt_agile(b"PK plain", "p").unwrap(), "p")] {
+            let mut b = stream(&file, "/EncryptedPackage");
+            b[..8].copy_from_slice(&(u64::MAX >> 1).to_le_bytes());
+            assert!(decrypt(&with(&file, "/EncryptedPackage", &b), pw).is_err());
+        }
     }
 }

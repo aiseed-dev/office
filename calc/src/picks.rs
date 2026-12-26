@@ -641,84 +641,6 @@ impl Calc {
             // ピボットの聞き取り(クリックで入切 → 決定で次へ)。
             // 行 → 列 → 値 → 集計の4段。Esc でいつでもやめられる
             // 罫線: 辺の選択(ペンの線種・色で掛ける)
-            // 名前マネージャー: 名前を選ぶ → 移動/打ち直し/削除
-            "names-pick" => {
-                if v.starts_with("new_name_current_selection") {
-                    self.prompt = Some(("name", Editor::new("")));
-                    return; // パネルの確定まで
-                }
-                // 鍵は `name:名前` か `table:名前` — どちらかは鍵の頭で分かる
-                if let Some(name) = v.strip_prefix("table:") {
-                    // テーブル名は表オブジェクトの持ち物 — ここでは消さない
-                    let hit = self
-                        .sheet()
-                        .tables
-                        .iter()
-                        .find(|t| t.name == name)
-                        .map(|t| (t.a, t.b));
-                    if let Some((a, b)) = hit {
-                        self.anchor = Some(b);
-                        self.cursor = a;
-                        self.sync_input();
-                        self.status = ui::t!("moved_table_rename_delete").into();
-                    }
-                    return;
-                }
-                let name = v.strip_prefix("name:").unwrap_or(v).to_string();
-                if self.sheet().names.iter().any(|d| d.name == name) {
-                    let at = self.pop_anchor();
-                    self.name_pend = Some(name.clone());
-                    self.pick_note = Some(ui::tf!("what", name).into());
-                    self.pick_kind = "name-act-pick";
-                    self.pick = Some((
-                        menu(&[
-                            ui::item!("go_there"),
-                            ui::item!("retype_contents"),
-                            ui::item!("delete_name"),
-                        ]),
-                        at,
-                    ));
-                    return;
-                }
-            }
-            "name-act-pick" => {
-                let Some(name) = self.name_pend.take() else { return };
-                let range = self
-                    .sheet()
-                    .names
-                    .iter()
-                    .find(|d| d.name == name)
-                    .map(|d| d.range.clone())
-                    .unwrap_or_default();
-                match v {
-                    "go_there" => {
-                        let mut it = range.split(':');
-                        let a = it.next().and_then(Pos::parse);
-                        let b = it.next().and_then(Pos::parse);
-                        if let Some(a) = a {
-                            self.anchor = b;
-                            self.cursor = a;
-                            self.sync_input();
-                            self.status = ui::tf!("moved_2", name, range).into();
-                        } else {
-                            self.status = ui::tf!("content_not_readable_location", name, range).into();
-                        }
-                    }
-                    "retype_contents" => {
-                        self.name_pend = Some(name);
-                        self.prompt = Some(("name-range", Editor::new(&range)));
-                        return; // パネルの確定まで
-                    }
-                    _ => {
-                        // 名前を消す
-                        self.checkpoint();
-                        self.book.sheets[self.active].names.retain(|d| d.name != name);
-                        recalc_book(&mut self.book, self.active);
-                        self.dirty = true;
-                        self.status = ui::tf!("name_deleted_formulas_becomes", name, name).into();
-                    }
-                }
-            }
             // ヘッダー/フッター: 6つの区分から選んでパネルで打つ
             "hf-pick" => {
                 if v == "clear_all" {
@@ -2513,11 +2435,6 @@ impl Calc {
                 self.pick_kind = "freeze";
                 self.apply_pick(if self.frozen.is_some() { "unfreeze" } else { "freeze_cursor_rows_above" }, cx);
             }
-            // The new rule window of Euro-Office's menu entry
-            "cond-new" => {
-                self.commit();
-                self.open_cf_edit(None, None);
-            }
             // Select in a table: row, entire column (header to total), column data, table
             "tsel-row" | "tsel-col" | "tsel-data" | "tsel-all" => self.table_select(id),
             // 数値の書式・関数はリボンと同じ配線を通す
@@ -4148,7 +4065,6 @@ impl Calc {
         self.sort_pend = None; // 並べ替えの「拡張しますか」も
         self.pivot_flt = None; // ピボットの絞り込みの聞き取りも
         self.hf_pend = None; // ヘッダー/フッターの聞き取りも
-        self.name_pend = None; // 名前マネージャーの選択も
         if self.brush.take().is_some() {
             self.status = ui::t!("format_painting_cancelled").into();
         }
@@ -4424,29 +4340,6 @@ impl Calc {
                     self.status = ui::tf!("row_height_set_pt", v, b.row - a.row + 1).into();
                 }
                 self.dirty = true;
-            }
-            // 名前の中身の打ち直し(A1 か A1:C9 の形)
-            "name-range" => {
-                let Some(name) = self.name_pend.take() else { return };
-                let t = text.trim().to_uppercase();
-                let ok = match t.split_once(':') {
-                    Some((a, b)) => Pos::parse(a).is_some() && Pos::parse(b).is_some(),
-                    None => Pos::parse(&t).is_some(),
-                };
-                if !ok {
-                    self.status = ui::t!("cant_read_location_b12").into();
-                    self.name_pend = Some(name);
-                    self.prompt = Some(("name-range", Editor::new(&t)));
-                    return;
-                }
-                self.checkpoint();
-                let s = &mut self.book.sheets[self.active];
-                if let Some(e) = s.names.iter_mut().find(|d| d.name == name) {
-                    e.range = t.clone();
-                }
-                recalc_book(&mut self.book, self.active);
-                self.dirty = true;
-                self.status = ui::tf!("name_set", name, t).into();
             }
             // ヘッダー/フッターの1区分(空 Enter = その区分を消す)
             "hf-edit" => {
@@ -5896,16 +5789,6 @@ impl Calc {
                 .collect(),
             at,
         ));
-    }
-
-    /// シートの構成が変わった(挿入・削除・移動・複製)。**表の控えの束は
-    /// シートの番号で結ばれている**ので、番号が振り直されると意味を失う —
-    /// 黙って別のシートへ書き戻すより「元に戻せない」と言う(Excel と同じ)
-    pub(crate) fn sheets_restructured(&mut self) {
-        self.undo_stack.clear();
-        self.redo_stack.clear();
-        self.clip_range = None;
-        self.dirty = true;
     }
 
     /// The list of sheets changed by a step that `checkpoint_layout` took first: the older

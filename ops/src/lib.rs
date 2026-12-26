@@ -2703,7 +2703,9 @@ pub const MACRO_VERBS: &[&str] = &[
     "set_style", "adoc", "macro_begin", "macro_end", "export", "outline",
     "read_blocks", "replace_blocks", "format_blocks", "insert_blocks",
     "delete_blocks", "drawings", "edit_drawing", "drawing_boxes", "delete_drawing",
-    "find", "fill_fields",
+    "find", "fill_fields", "cursor_block",
+    // the format of a document or a workbook
+    "format", "set_format", "formats",
 ];
 
 /// Decides whether a request from a macro socket may be handled. `Err` is the
@@ -2845,13 +2847,22 @@ pub fn listen(app: &'static str, queue: Queue) -> bool {
         }
     };
     std::thread::spawn(move || {
+        let open = std::sync::Arc::new(());
         for conn in listener.incoming() {
             let Ok(conn) = conn else { continue };
-            serve_connection(conn, queue.clone(), app, None, None);
+            serve_connection(conn, queue.clone(), app, None, None, &open);
         }
     });
     true
 }
+
+/// The longest request that is read: far more than the values of a large table need
+#[cfg(unix)]
+const LONGEST_LINE: u64 = 256 << 20;
+
+/// How many connections one socket serves at a time
+#[cfg(unix)]
+const MOST_CONNECTIONS: usize = 128;
 
 /// Serves one connection on its own thread: every line becomes a [`Req`] in the
 /// queue, and the answer of the main thread goes back to the client. The app
@@ -2863,13 +2874,31 @@ fn serve_connection(
     app: &'static str,
     scope: Option<std::sync::Arc<Scope>>,
     stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    open: &std::sync::Arc<()>,
 ) {
-    use std::io::{BufRead as _, Write as _};
+    use std::io::{BufRead as _, Read as _, Write as _};
+    // Each connection holds one count of `open` until its thread ends
+    if std::sync::Arc::strong_count(open) > MOST_CONNECTIONS {
+        return;
+    }
+    let held = open.clone();
     std::thread::spawn(move || {
+        let _held = held;
         let Ok(mut w) = conn.try_clone() else { return };
-        let r = std::io::BufReader::new(conn);
-        for line in r.lines() {
-            let Ok(line) = line else { break };
+        let mut r = std::io::BufReader::new(conn);
+        let mut bytes = Vec::new();
+        loop {
+            bytes.clear();
+            match r.by_ref().take(LONGEST_LINE).read_until(b'\n', &mut bytes) {
+                Ok(n) if n > 0 => {}
+                _ => break,
+            }
+            if bytes.len() as u64 == LONGEST_LINE {
+                let _ = w.write_all(b"{\"err\":\"the request is too long\"}\n");
+                break;
+            }
+            let Ok(line) = std::str::from_utf8(&bytes) else { break };
+            let line = line.trim_end_matches(['\n', '\r']).to_string();
             if line.trim().is_empty() {
                 continue;
             }
@@ -2935,11 +2964,12 @@ impl MacroSock {
         let scope = std::sync::Arc::new(scope);
         let flag = stop.clone();
         std::thread::spawn(move || {
+            let open = std::sync::Arc::new(());
             while !flag.load(Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((conn, _)) => {
                         let _ = conn.set_nonblocking(false);
-                        serve_connection(conn, queue(), "aiseed-office", Some(scope.clone()), Some(flag.clone()));
+                        serve_connection(conn, queue(), "aiseed-office", Some(scope.clone()), Some(flag.clone()), &open);
                     }
                     Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
                 }
@@ -3391,6 +3421,10 @@ mod macro_sock_tests {
         let s = scope(None);
         assert!(macro_gate(&s, r#"{"cmd":"get","a1":"A1"}"#).is_ok());
         assert!(macro_gate(&s, r#"{"cmd":"set","a1":"A1","value":"1"}"#).is_ok());
+        // What the macro manual gives a document and a workbook
+        for c in ["cursor_block", "format", "set_format", "formats"] {
+            assert!(macro_gate(&s, &format!("{{\"cmd\":\"{c}\"}}")).is_ok(), "{c}");
+        }
         for c in ["open", "press", "option", "new", "close", "ribbon", "bogus"] {
             let r = macro_gate(&s, &format!("{{\"cmd\":\"{c}\"}}")).unwrap_err();
             assert!(r.contains("not available to a macro"), "{c}: {r}");
@@ -3471,6 +3505,28 @@ mod macro_sock_tests {
         let n = std::io::BufReader::new(held).read_line(&mut late).unwrap_or(0);
         assert_eq!(n, 0, "a request after the end of the run was answered: {late}");
         assert!(queue().lock().unwrap().is_empty());
+    }
+
+    /// A socket serves a limited number of connections, and one that ended makes room again
+    #[cfg(unix)]
+    #[test]
+    fn a_socket_serves_a_limited_number_of_connections() {
+        let open = std::sync::Arc::new(());
+        let own: Queue = Default::default();
+        let connect = || {
+            let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
+            serve_connection(b, own.clone(), "test", None, None, &open);
+            a
+        };
+        let mut held: Vec<_> = (0..MOST_CONNECTIONS).map(|_| connect()).collect();
+        let mut over = connect();
+        assert_eq!(std::io::Read::read(&mut over, &mut [0u8; 1]).unwrap(), 0, "closed at once");
+        held.clear();
+        let t = std::time::Instant::now();
+        while std::sync::Arc::strong_count(&open) > 1 {
+            assert!(t.elapsed().as_secs() < 20, "the threads did not end");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     /// `table_query` is on the allow-list and runs SQL. The SQL functions that

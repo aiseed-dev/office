@@ -409,7 +409,7 @@ fn type_text(this: &mut Writer, s: &str) {
 #[gpui::test]
 fn a_click_on_a_tab_shows_a_collapsed_ribbon_for_the_moment(cx: &mut gpui::TestAppContext) {
     let (win, w) = setup(cx);
-    with(&win, &w, cx, |this, window, cx| {
+    with(&win, &w, cx, |this, _, cx| {
         fresh(this, Document::plain("text"));
         this.run_cmd("show-toolbar", cx);
         assert!(!this.show_toolbar && !this.tb_peek);

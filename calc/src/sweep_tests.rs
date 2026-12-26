@@ -116,10 +116,6 @@ fn no_unwired(this: &Calc, what: &str) {
     assert!(!st.contains("未配線"), "{what}: unwired: {st}");
 }
 
-fn leak(s: &str) -> &'static str {
-    Box::leak(s.to_string().into_boxed_str())
-}
-
 /// At most this many entries of a long list are pressed (fonts, functions ...): the first, the
 /// last and evenly spaced ones between.
 const LONG_LIST: usize = 30;
@@ -338,7 +334,7 @@ fn skipped(kind: &str, key: &str) -> Option<&'static str> {
 fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
     let _g = crate::tests::BINDER_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     pyrun::set_work_dir(None);
-    let (win, c) = setup(cx);
+    let (win, _) = setup(cx);
     let mut seen = ListSeen::default();
     let mut work: Vec<(&'static str, Vec<Step>)> = list_openers().into_iter().map(|o| (o, Vec::new())).collect();
     let mut guard = 0;
@@ -605,7 +601,7 @@ const DIALOG_NEEDS: &[(&str, &str)] = &[
 fn run_dialog_sweep_once(cx: &mut gpui::TestAppContext) -> Dialogs {
     let _g = crate::tests::BINDER_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     pyrun::set_work_dir(None);
-    let (win, c) = setup(cx);
+    let (win, _) = setup(cx);
     let mut dialogs = Dialogs::new();
     let mut plain = 0usize;
     for id in list_openers() {
@@ -781,7 +777,6 @@ const PICK_KIND_UNREACHED: &[(&str, &str)] = &[
     ("dedup-pick", "asked while removing duplicates from a range that has them"),
     ("fn-complete", "opens while a formula is typed in the cell"),
     ("history", "needs a saved workbook that has backup copies"),
-    ("name-act-pick", "needs a defined name"),
     ("name-scope", "asked while defining a name"),
     ("pagebreak", "needs the cursor on a row below the first one"),
     ("shape", "only set while a shape of the gallery is applied (the gallery itself is the kind shape-all)"),

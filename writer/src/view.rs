@@ -125,7 +125,6 @@ impl Render for Writer {
         let th_cmd_border = chrome.divider;
         let th_btn = chrome.accent;
         let th_btn_hover = chrome.hover;
-        let th_gray_border = chrome.divider;
         let th_gray_fg = chrome.text3;
         let th_status = chrome.text2;
         let th_desk = chrome.canvas;
@@ -169,17 +168,6 @@ impl Render for Writer {
         // 小窓(…)が開いている間はリボン全体 — タブの切替も — を無効にする。
         // 一覧(▾)は他を押せば閉じる作りなので対象外
         let dlg_open = self.dialog_open();
-        // ボタンの印は3値: ▾=一覧が開く / …=小窓が開く / 無印=すぐ効く。
-        // id からの導出(リボンの表は触らない)
-        let marker_of = |id: &'static str| -> Option<&'static str> {
-            if Writer::MENU_IDS.contains(&id) {
-                Some("▾")
-            } else if Writer::DIALOG_IDS.contains(&id) {
-                Some("…")
-            } else {
-                None
-            }
-        };
         // A tab with no button that can be pressed (a contextual tab too) is hidden. When the
         // open tab goes away, Home is shown.
         // A part with a ribbon has no File tab: it is left out of the row
@@ -1822,7 +1810,7 @@ impl Render for Writer {
                     // notice (macros stopped, with the button that trusts the folder) above
                     // the file notice
                     .children({
-                        let folder_card = self.folder_notice().map(|d| {
+                        let folder_card = self.folder_notice().map(|_d| {
                             ui::notice::notice_card(
                                 us,
                                 &chrome,
@@ -2131,7 +2119,7 @@ impl gpui::Element for InputSink {
         bounds: Bounds<gpui::Pixels>,
         _: &mut (),
         window: &mut Window,
-        cx: &mut App,
+        _cx: &mut App,
     ) -> Option<gpui::Hitbox> {
         // A shape waits to be drawn: the pointer is a cross over the page
         // The pane has a hitbox always: a card or panel that stands over the page

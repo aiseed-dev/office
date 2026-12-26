@@ -7,7 +7,7 @@
 //! a row goes to the cell.
 
 use crate::*;
-use gpui::{div, prelude::*, px, SharedString};
+use gpui::{div, px, SharedString};
 
 /// One place found.
 #[derive(Clone, Debug, PartialEq)]
@@ -99,12 +99,8 @@ fn matches(hay: &str, term: &str, case: bool, entire: bool) -> bool {
     }
 }
 
-/// `src` with `term` replaced by `with` (all of it for "entire cell contents").
-fn replaced(src: &str, term: &str, with: &str, case: bool, entire: bool) -> String {
-    replaced_n(src, term, with, case, entire).0
-}
-
-/// [`replaced`] and the number of places that were replaced (Euro-Office counts every
+/// `src` with `term` replaced by `with` (all of it for "entire cell contents"), and the number of
+/// places that were replaced (Euro-Office counts every
 /// occurrence inside a cell, not the cells)
 fn replaced_n(src: &str, term: &str, with: &str, case: bool, entire: bool) -> (String, usize) {
     if entire {

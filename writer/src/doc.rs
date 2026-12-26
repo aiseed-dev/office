@@ -646,22 +646,6 @@ impl Writer {
         }
     }
 
-    /// 表の中の空のセル1つ(行や列を足すときの中身)
-    fn empty_cell() -> typeset::Cellbox {
-        typeset::Cellbox {
-            paragraphs: vec![typeset::Paragraph {
-                runs: vec![typeset::Run {
-                    text: String::new(),
-                    size_pt: None,
-                    font: None,
-                    fmt: Default::default(),
-                }],
-                ..Default::default()
-            }],
-            ..Default::default()
-        }
-    }
-
     /// 行を足す(`below` なら下、でなければ上)。
     ///
     /// **表の操作はここが最初**(2026-08-15)。それまで writer には
@@ -3334,17 +3318,14 @@ impl Writer {
                 ui::t!("cant_submit_local_html").into();
             return;
         };
-        let url = if fm.action.starts_with("http://") {
-            if !fm.action.starts_with(&origin) {
-                self.status = ui::t!("target_differs_origin_not").into();
-                return;
-            }
-            fm.action.clone()
-        } else if fm.action.starts_with('/') {
-            format!("{origin}{}", fm.action)
-        } else {
-            format!("{origin}/{}", fm.action)
-        };
+        // An action is read from the address of the page, as a link is; without one the form
+        // goes to the page itself
+        let page = self.html_base.clone().unwrap_or_else(|| origin.clone());
+        let url = if fm.action.is_empty() { page } else { resolve_url(&page, &fm.action) };
+        if !crate::io::same_origin(&url, &origin) {
+            self.status = ui::t!("target_differs_origin_not").into();
+            return;
+        }
         let q: String = fm
             .fields
             .iter()
@@ -3357,7 +3338,8 @@ impl Writer {
             if post {
                 http_fetch(&url, Some(&q))
             } else {
-                http_fetch(&format!("{url}?{q}"), None)
+                // The fields take the place of a query the action has, as in a browser
+                http_fetch(&format!("{}?{q}", url.split(['?', '#']).next().unwrap_or("")), None)
             }
         });
         cx.spawn(async move |this, cx| {

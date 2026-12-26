@@ -116,7 +116,7 @@ impl Writer {
         let len = self.doc.body_text().len();
         match self.hirosa {
             Some((a, b)) => {
-                let (s, e) = if (a.cell.is_none() && a.byte == 0) { (a, b) } else { (b, a) };
+                let (s, e) = if a.cell.is_none() && a.byte == 0 { (a, b) } else { (b, a) };
                 s.cell.is_none() && s.byte == 0 && e.cell.is_none() && e.byte == len
             }
             None => self.target == Target::Body && self.hf_edit.is_none() && self.keys_go_to_body() && self.ed.selection() == (0..len),
@@ -851,7 +851,11 @@ impl Writer {
         let dir = path.parent().unwrap_or(std::path::Path::new("."));
         let mut cannot_write = 0usize;
         for (rel, bytes) in &page.assets {
-            let to = dir.join(rel);
+            let Some(to) = typeset::html_write::asset_place(dir, rel) else {
+                // Outside the folder of the page: nothing is written there
+                cannot_write += usize::from(!dir.join(rel).is_file());
+                continue;
+            };
             let ok = to
                 .parent()
                 .map(std::fs::create_dir_all)
@@ -916,7 +920,8 @@ impl Writer {
     /// an .adoc on its pages are laid out as the engine lays them out, with
     /// the print format (`書式/標準-印刷.toml`) when the folder has one; a
     /// docx is written from its screen pages
-    pub(crate) fn write_pdf(&mut self, p: &std::path::Path) {
+    /// Whether the file was written; the status says what went wrong
+    pub(crate) fn write_pdf(&mut self, p: &std::path::Path) -> bool {
         let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
         let r = if self.code.is_some() {
             self.code_pdf(p)
@@ -927,11 +932,13 @@ impl Writer {
         } else {
             self.docx_pdf(p).map(|_| None)
         };
+        let written = r.is_ok();
         self.status = match r {
             Ok(Some(t)) => ui::tf!("made_pdf_using_print", name, t).into(),
             Ok(None) => ui::tf!("pdf_written", name).into(),
             Err(e) => ui::tf!("cant_write_pdf", e).into(),
         };
+        written
     }
 
     /// 用紙の設定を変える。**文書に書き戻す**(sect_raw を作り替える)ので

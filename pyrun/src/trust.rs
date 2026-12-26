@@ -89,6 +89,10 @@ fn canonical_dir(dir: &Path) -> Result<PathBuf, String> {
     if c.to_str().is_none() {
         return Err(format!("{}: the path is not valid UTF-8", c.display()));
     }
+    // The list has one folder a line
+    if c.to_str().is_some_and(|s| s.contains(['\n', '\r'])) {
+        return Err(format!("{:?}: the path has a line break in it", c));
+    }
     Ok(c)
 }
 
@@ -96,8 +100,13 @@ fn canonical_dir(dir: &Path) -> Result<PathBuf, String> {
 pub fn trust(dir: &Path) -> Result<(), String> {
     let c = canonical_dir(dir)?;
     with_store(|s| {
-        s.insert(c);
-        write_file(s)
+        let new = s.insert(c.clone());
+        // What could not be written is not trusted for the rest of the session either
+        write_file(s).inspect_err(|_| {
+            if new {
+                s.remove(&c);
+            }
+        })
     })
 }
 
@@ -135,31 +144,28 @@ pub fn has_code(dir: &Path) -> bool {
 }
 
 /// Whether the folder can be trusted without asking: it has no code
-/// ([`has_code`]), no top-level file that Python would import or load
-/// (`.py`, `.pyc`, `.so`, `.pyd`, `.pth`) and no sub-folder with an
-/// `__init__.py`. A folder that cannot be read is not clean.
+/// ([`has_code`]) and no file that Python would import or load ([`CODE`]), neither
+/// at the top nor directly in a sub-folder: `import sub.name` finds it there with
+/// and without an `__init__.py`. A folder that cannot be read is not clean.
 pub fn clean_for_auto_trust(dir: &Path) -> bool {
     if has_code(dir) {
         return false;
     }
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    for e in rd {
-        let Ok(e) = e else { return false };
-        let p = e.path();
-        if p.is_dir() {
-            if p.join("__init__.py").exists() {
-                return false;
-            }
-        } else if let Some(ext) = p.extension().and_then(|x| x.to_str()) {
-            let ext = ext.to_ascii_lowercase();
-            if ["py", "pyc", "so", "pyd", "pth"].contains(&ext.as_str()) {
-                return false;
-            }
-        }
-    }
-    true
+    let Some(all) = entries(dir) else { return false };
+    all.iter().all(|p| {
+        if p.is_dir() { entries(p).is_some_and(|sub| !sub.iter().any(|q| is_code(q))) } else { !is_code(p) }
+    })
+}
+
+/// The endings of the files Python imports or loads
+const CODE: [&str; 8] = ["py", "pyw", "pyc", "pyo", "so", "pyd", "dylib", "pth"];
+
+fn is_code(p: &Path) -> bool {
+    p.extension().and_then(|x| x.to_str()).is_some_and(|x| CODE.contains(&x.to_ascii_lowercase().as_str())) && !p.is_dir()
+}
+
+fn entries(dir: &Path) -> Option<Vec<PathBuf>> {
+    std::fs::read_dir(dir).ok()?.map(|e| e.ok().map(|e| e.path())).collect()
 }
 
 #[cfg(test)]
@@ -195,6 +201,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_with_a_line_break_in_its_name_is_not_trusted() {
+        let d = scratch("line").join("a\n");
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(trust(&d).unwrap_err().contains("line break"));
+        assert!(!is_trusted(&d));
+        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+    }
+
     #[test]
     fn has_code_sees_pyproject_and_venvs() {
         let d = scratch("hascode");
@@ -223,6 +239,11 @@ mod tests {
         assert!(!clean_for_auto_trust(&d), "a package at the top level");
         std::fs::remove_file(d.join("sub/__init__.py")).unwrap();
         assert!(clean_for_auto_trust(&d));
+        for name in ["sub/tool.py", "sub/tool.so", "tool.pyw", "tool.dylib"] {
+            std::fs::write(d.join(name), "").unwrap();
+            assert!(!clean_for_auto_trust(&d), "{name}");
+            std::fs::remove_file(d.join(name)).unwrap();
+        }
         std::fs::write(d.join("json.py"), "").unwrap();
         assert!(!clean_for_auto_trust(&d), "a top-level .py file");
         std::fs::remove_file(d.join("json.py")).unwrap();

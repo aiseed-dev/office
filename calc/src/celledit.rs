@@ -36,6 +36,7 @@ pub(crate) struct Layout {
 
 impl Layout {
     /// `avail` is the width the lines may fill; None keeps a line until a line break
+    #[cfg(test)]
     pub(crate) fn new(text: &str, avail: Option<f32>, width: &dyn Fn(char) -> f32) -> Layout {
         Layout::new_at(text, avail, width, &|_, c| width(c))
     }
@@ -171,7 +172,6 @@ pub(crate) struct EditHit {
 pub(crate) struct BarHit {
     pub x0: f32,
     pub y0: f32,
-    pub w: f32,
     pub pad: f32,
     pub line_h: f32,
     pub scroll: f32,
@@ -791,7 +791,7 @@ impl Calc {
             .overflow_hidden()
             .child(div().absolute().left(px(-scroll)).top(px(0.0)).child(lines));
         let (ox, oy, _, _) = self.bar_box.get();
-        *self.bar_hit.borrow_mut() = Some(BarHit { x0: ox, y0: oy + self.ui_scale * 2.0, w: inner_w, pad, line_h, scroll, layout: lay });
+        *self.bar_hit.borrow_mut() = Some(BarHit { x0: ox, y0: oy + self.ui_scale * 2.0, pad, line_h, scroll, layout: lay });
         el.into_any_element()
     }
 

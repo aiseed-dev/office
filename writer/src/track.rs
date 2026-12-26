@@ -101,6 +101,7 @@ impl TrackBase {
     }
 
     /// The texts of the paragraphs of the body
+    #[cfg(test)]
     pub(crate) fn body_texts(&self) -> Vec<String> {
         self.groups.first().map(|(_, v)| v.iter().map(para_text).collect()).unwrap_or_default()
     }

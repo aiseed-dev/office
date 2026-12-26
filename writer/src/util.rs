@@ -107,6 +107,7 @@ pub(crate) fn track_diff(base: &[String], cur: &[String]) -> (Vec<PMark>, Vec<(u
 }
 
 /// 文字の差分(共通の頭・消えた中身・増えた中身・共通の尻尾)。
+#[cfg(test)]
 pub(crate) fn split_diff(old: &str, new: &str) -> (String, String, String, String) {
     let oc: Vec<char> = old.chars().collect();
     let nc: Vec<char> = new.chars().collect();

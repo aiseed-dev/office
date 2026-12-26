@@ -32,10 +32,13 @@ other scrolling control (a ListView, for example) every page is drawn.
 """
 
 import asyncio
+import atexit
 import datetime
+import functools
 import inspect
 import os
 import pathlib
+import shutil
 import tempfile
 import weakref
 
@@ -216,6 +219,14 @@ def _window_arg(name):
     return property(get, put)
 
 
+@functools.lru_cache(maxsize=None)
+def _copies():
+    """The folder of the copies that the window opens; it goes when the program ends"""
+    folder = tempfile.mkdtemp(prefix="ow-flet-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return folder
+
+
 class _Pages(ft.Column):
     """Common base: the pages of an engine object, one Stack each.
 
@@ -336,7 +347,7 @@ class _Pages(ft.Column):
     def _saved_copy(self, obj):
         from officework import doc
         ext = ".docx" if isinstance(obj, doc.Doc) else ".xlsx"
-        path = os.path.join(tempfile.mkdtemp(prefix="ow-flet-"), "content" + ext)
+        path = os.path.join(tempfile.mkdtemp(dir=_copies()), "content" + ext)
         obj.save(path)
         return path
 
@@ -385,9 +396,16 @@ class _Pages(ft.Column):
     def reload(self):
         """Gets the draw list again and draws the pages again.
 
-        Call it after the content of `src` was changed in Python.
+        Call it after the content of `src` was changed in Python. In the aiseed
+        office window the file is opened again.
         """
         self._reset()
+        if self._inner is not None:
+            self._inner.src = self._embedded_src()
+            self._inner.reloads += 1
+            if self._mounted_page() is not None:
+                self.update()
+            return
         self._refresh()
 
     # --- drawing ---

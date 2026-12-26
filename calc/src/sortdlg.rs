@@ -5,7 +5,7 @@
 //! sort keeps the order of rows that are equal, so the first level ends up the strongest.
 
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 
 /// What a level sorts on
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

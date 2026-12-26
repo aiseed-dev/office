@@ -107,10 +107,6 @@ impl Writer {
         });
     }
 
-    pub(crate) fn close_symbol_window(&mut self) {
-        self.sym = None;
-    }
-
     /// The ribbon button: the quick menu under it
     pub(crate) fn open_symbol_menu(&mut self) {
         self.sym_quick = symbols::load(symbols::Kind::Quick, "writer", &ui::language());

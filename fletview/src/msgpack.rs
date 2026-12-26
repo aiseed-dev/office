@@ -126,8 +126,11 @@ impl From<io::Error> for Error {
 }
 
 fn read_exact<R: Read>(rd: &mut R, n: usize) -> Result<Vec<u8>, Error> {
-    let mut buf = vec![0u8; n];
-    rd.read_exact(&mut buf)?;
+    let mut buf = Vec::with_capacity(n.min(1 << 16));
+    rd.take(n as u64).read_to_end(&mut buf)?;
+    if buf.len() < n {
+        return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
+    }
     Ok(buf)
 }
 
@@ -157,8 +160,19 @@ fn read_ext<R: Read>(rd: &mut R, n: usize) -> Result<Value, Error> {
     Ok(Value::Ext(t, read_exact(rd, n)?))
 }
 
+/// The deepest arrays and maps in each other that are read. The controls of a page are a few
+/// levels of it each.
+const DEEPEST: usize = 1_000;
+
 /// Reads one value
 pub fn read_value<R: Read>(rd: &mut R) -> Result<Value, Error> {
+    read_at(rd, 0)
+}
+
+fn read_at<R: Read>(rd: &mut R, depth: usize) -> Result<Value, Error> {
+    if depth > DEEPEST {
+        return Err(Error(format!("the values are more than {DEEPEST} deep in each other")));
+    }
     let m = Marker::from_u8(read_u8(rd)?);
     Ok(match m {
         Marker::Null => Value::Nil,
@@ -201,23 +215,23 @@ pub fn read_value<R: Read>(rd: &mut R) -> Result<Value, Error> {
             let n = read_u32(rd)? as usize;
             Value::Bin(read_exact(rd, n)?)
         }
-        Marker::FixArray(n) => read_array(rd, n as usize)?,
+        Marker::FixArray(n) => read_array(rd, n as usize, depth)?,
         Marker::Array16 => {
             let n = read_u16(rd)? as usize;
-            read_array(rd, n)?
+            read_array(rd, n, depth)?
         }
         Marker::Array32 => {
             let n = read_u32(rd)? as usize;
-            read_array(rd, n)?
+            read_array(rd, n, depth)?
         }
-        Marker::FixMap(n) => read_map(rd, n as usize)?,
+        Marker::FixMap(n) => read_map(rd, n as usize, depth)?,
         Marker::Map16 => {
             let n = read_u16(rd)? as usize;
-            read_map(rd, n)?
+            read_map(rd, n, depth)?
         }
         Marker::Map32 => {
             let n = read_u32(rd)? as usize;
-            read_map(rd, n)?
+            read_map(rd, n, depth)?
         }
         Marker::FixExt1 => read_ext(rd, 1)?,
         Marker::FixExt2 => read_ext(rd, 2)?,
@@ -240,19 +254,19 @@ pub fn read_value<R: Read>(rd: &mut R) -> Result<Value, Error> {
     })
 }
 
-fn read_array<R: Read>(rd: &mut R, n: usize) -> Result<Value, Error> {
+fn read_array<R: Read>(rd: &mut R, n: usize, depth: usize) -> Result<Value, Error> {
     let mut out = Vec::with_capacity(n.min(1 << 16));
     for _ in 0..n {
-        out.push(read_value(rd)?);
+        out.push(read_at(rd, depth + 1)?);
     }
     Ok(Value::Array(out))
 }
 
-fn read_map<R: Read>(rd: &mut R, n: usize) -> Result<Value, Error> {
+fn read_map<R: Read>(rd: &mut R, n: usize, depth: usize) -> Result<Value, Error> {
     let mut out = Vec::with_capacity(n.min(1 << 16));
     for _ in 0..n {
-        let k = read_value(rd)?;
-        let v = read_value(rd)?;
+        let k = read_at(rd, depth + 1)?;
+        let v = read_at(rd, depth + 1)?;
         out.push((k, v));
     }
     Ok(Value::Map(out))
@@ -313,6 +327,21 @@ pub fn encode(v: &Value) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_broken_message_is_an_error_and_takes_no_room() {
+        // Deep in each other: 0x91 is an array of one value, 0x81 a map of one pair
+        assert!(decode(&[0x91; 5_000_000]).is_err());
+        assert!(decode(&[0x81; 5_000_000]).is_err());
+        let mut deep = vec![0x91; DEEPEST];
+        deep.push(0xc0);
+        assert!(decode(&deep).is_ok());
+        // A length that is not there: a text, bytes and a packet of 4 GB
+        assert!(decode(&[0xdb, 0xff, 0xff, 0xff, 0xff, b'a']).is_err());
+        assert!(decode(&[0xc6, 0xff, 0xff, 0xff, 0xff, 1]).is_err());
+        let mut packet: &[u8] = &[0xff, 0xff, 0xff, 0xff, 0, 0xc0];
+        assert_eq!(crate::wire::read_packet(&mut packet).unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+    }
 
     #[test]
     fn values_round_trip() {

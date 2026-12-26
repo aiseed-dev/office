@@ -3298,6 +3298,21 @@ mod df_tests {
         );
     }
 
+    /// A text is a date when it would be one typed into a cell; an amount or a time is not
+    #[test]
+    fn only_a_text_that_is_a_date_becomes_a_date() {
+        for (text, want) in [("2026/1/5", Some(46027.0)), ("令和8年1月5日", Some(46027.0)), ("¥500", None), ("42", None), ("12.5%", None), ("12:30", None), ("1E3", None), ("甲", None)] {
+            let mut s = quotation();
+            put(&mut s, "F1", &format!("=df(売上[日付] = pl.lit(\"{text}\").cast(pl.Date))"));
+            recalc(&mut s);
+            let got = v(&s, "D2");
+            match want {
+                Some(x) => assert_eq!(got, n(x), "{text}"),
+                None => assert!(!matches!(got, Value::Number(_)), "{text}: {got:?}"),
+            }
+        }
+    }
+
     #[test]
     fn replace_strict_reads_another_table_of_the_sheet() {
         let mut s = quotation();

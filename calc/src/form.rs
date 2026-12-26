@@ -4,7 +4,7 @@
 //! dialog only draws itself and says what OK does.
 
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 /// What kind of dialog is open and its state.

@@ -318,6 +318,23 @@ def 径路はPathでも受ける():
     print("  径路はPathでも受ける: ok")
 
 
+def numbers_of_the_other_byte_order_are_read():
+    """An array of a file made for another machine (numpy `>f8`) keeps its values"""
+    import ctypes
+
+    from officework import sheet
+
+    ws = sheet.Book().active
+    for i, kind in enumerate((ctypes.c_double, ctypes.c_int32, ctypes.c_uint16)):
+        for j, order in enumerate((kind.__ctype_be__, kind.__ctype_le__)):
+            at = "ABCDEF"[2 * i + j]
+            ws.write_array((order * 3)(1, 2, 300), at + "1")
+            got = [ws[f"{at}{r}"].value for r in (1, 2, 3)]
+            assert got == [1, 2, 300], (kind, order, got)
+    print("  numbers_of_the_other_byte_order_are_read: ok")
+
+
+numbers_of_the_other_byte_order_are_read()
 文字は文字のまま置かれる()
 整数はintで返る()
 appendは空の行も進める()

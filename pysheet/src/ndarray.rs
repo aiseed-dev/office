@@ -39,7 +39,16 @@ fn numeric(arr: &Bound<'_, PyAny>) -> PyResult<Option<(Vec<Value>, (u32, u32))>>
     // struct syntax: an optional byte order, then one code
     let code = fmt.trim_start_matches(['<', '>', '=', '@', '!']).chars().next().unwrap_or(' ');
     let shape = shape_of(&shape)?;
-    let bytes: Vec<u8> = mv.call_method0("tobytes")?.extract()?;
+    let mut bytes: Vec<u8> = mv.call_method0("tobytes")?.extract()?;
+    // The numbers of the other byte order (`>f8` of a file made for another machine)
+    let big = match fmt.chars().next() {
+        Some('>' | '!') => true,
+        Some('<') => false,
+        _ => cfg!(target_endian = "big"),
+    };
+    if big != cfg!(target_endian = "big") && itemsize > 1 {
+        bytes.chunks_exact_mut(itemsize).for_each(<[u8]>::reverse);
+    }
     let n = bytes.len().checked_div(itemsize).unwrap_or(0);
     macro_rules! read_as {
         ($t:ty, $f:expr) => {{

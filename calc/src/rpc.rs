@@ -170,9 +170,9 @@ impl Host for Calc {
         // (画面の場所は動かさない。結果は status の文言で返す)
         let prev = self.active;
         self.active = si;
-        self.write_pdf(p);
+        let written = self.write_pdf(p);
         self.active = prev;
-        if p.exists() {
+        if written {
             Ok(format!("{}", self.status))
         } else {
             Err(format!("{}", self.status))
@@ -273,8 +273,7 @@ impl Host for Calc {
         if ops::guards(&self.damaged, &p) {
             return Err(ui::t!("damaged_no_overwrite").to_string());
         }
-        self.save_to(p);
-        Ok(())
+        if self.save_to(p) { Ok(()) } else { Err(self.status.to_string()) }
     }
 
     fn close_book(&mut self) -> Result<(), String> {

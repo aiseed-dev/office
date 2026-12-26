@@ -5,7 +5,7 @@
 use crate::form::{header, keep_in_view, list_box, with_caret, Form};
 use crate::numfmt::{self, Cat, Opts, CATS};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 /// The keys that go to the dialog's elements, in the order of Tab

@@ -810,7 +810,7 @@ pub fn now_stamp() -> String {
         .unwrap_or(0);
     // 地方時のずれ(TZ の秒)。取れなければ UTC のまま出す
     let off = std::env::var("TZ_OFFSET_SECS").ok().and_then(|v| v.parse::<i64>().ok());
-    let secs = secs + off.unwrap_or_else(local_offset_secs);
+    let secs = secs + off.unwrap_or_else(|| book::tz::offset_secs("", secs));
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let (y, m, d) = civil_from_days(days);
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 3600, (rem % 3600) / 60)
@@ -844,29 +844,12 @@ pub fn comment_time_shown(when: &str) -> String {
     let yoe = yy - era * 400;
     let doy = (153 * mm + 2) / 5 + d - 1;
     let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    let off = std::env::var("TZ_OFFSET_SECS").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or_else(local_offset_secs);
-    let secs = days * 86_400 + h * 3600 + mi * 60 + off;
+    let secs = days * 86_400 + h * 3600 + mi * 60;
+    let off = std::env::var("TZ_OFFSET_SECS").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or_else(|| book::tz::offset_secs("", secs));
+    let secs = secs + off;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let (y, m, d) = civil_from_days(days);
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 3600, (rem % 3600) / 60)
-}
-
-/// 地方時のずれ(秒)。/etc/localtime を読む気は無いので、
-/// date が居れば1回だけ聞き、居なければ 0(UTC)— 表示だけの用途
-fn local_offset_secs() -> i64 {
-    std::process::Command::new("date")
-        .arg("+%z")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| {
-            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            let sign = if s.starts_with('-') { -1 } else { 1 };
-            let h: i64 = s.get(1..3)?.parse().ok()?;
-            let mi: i64 = s.get(3..5)?.parse().ok()?;
-            Some(sign * (h * 3600 + mi * 60))
-        })
-        .unwrap_or(0)
 }
 
 /// 1970-01-01 からの日数 → (年, 月, 日)。Howard Hinnant の civil_from_days

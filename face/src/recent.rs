@@ -41,7 +41,7 @@ pub fn note_at(dir: &Path, p: &Path) {
     list.retain(|x| clean(Path::new(x)) != Path::new(&me));
     list.insert(0, me);
     list.truncate(CAP);
-    let _ = std::fs::write(&rf, list.join("\n"));
+    let _ = crate::settings::write_whole(&rf, &list.join("\n"));
 }
 
 /// 一覧(新しい順)。**いま在る物だけ**を返します — 消えたファイルを
@@ -131,7 +131,7 @@ fn inherit(dir: &Path) {
     if let Some(dir) = rf.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(&rf, mixed.join("\n"));
+    let _ = crate::settings::write_whole(&rf, &mixed.join("\n"));
 }
 
 #[cfg(test)]

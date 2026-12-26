@@ -46,9 +46,9 @@ pub fn save(app: &str, st: WinState) {
     if let Some(d) = f.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let _ = std::fs::write(
+    let _ = crate::settings::write_whole(
         &f,
-        format!(
+        &format!(
             "{:.0} {:.0} {:.0} {:.0}{}\n",
             st.x, st.y, st.w, st.h,
             if st.maximized { " max" } else { "" }

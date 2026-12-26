@@ -62,7 +62,7 @@ Trust applies to that exact folder. The folders inside it are not trusted. The t
 
 * it has no `pyproject.toml`
 * it has no `.venv`, `venv` or `.env` folder
-* it has no `.py`, `.pyc`, `.so`, `.pyd` or `.pth` file directly in it, and no folder with an `__init__.py` directly in it
+* it has no file that Python loads (`.py`, `.pyw`, `.pyc`, `.pyo`, `.so`, `.pyd`, `.dylib`, `.pth`), neither directly in it nor directly in one of its folders
 
 In any other folder that is not trusted, the two commands add nothing. The status bar says "The macros of this folder are stopped." and the notice appears.
 

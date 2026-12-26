@@ -4,7 +4,7 @@
 
 use crate::form::{header, keep_in_view, with_caret, Form, FormData};
 use crate::*;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 // ---- the link window ----
@@ -353,7 +353,7 @@ impl Calc {
 
     pub(crate) fn dedup_view(&self, d: &DedupDlg, ch: &Chrome, us: f32, cx: &mut Context<Self>) -> AnyElement {
         let ch = *ch;
-        let items: Vec<String> = d.cols.iter().map(|c| format!("{} {}", if c.2 { "☑" } else { "☐" }, c.1)).collect();
+        let _items: Vec<String> = d.cols.iter().map(|c| format!("{} {}", if c.2 { "☑" } else { "☐" }, c.1)).collect();
         let body = div().p(px(us * 16.0)).min_h(px(us * 280.0)).flex().flex_col().gap(px(us * 8.0))
             .child(div().text_size(px(us * 11.0)).text_color(ch.text).child(ui::t!("dd_description")))
             .child(ui::ribbonw::check_box("dd-head", ui::t!("dd_headers"), d.header, false, &ch, us, cx, |this, on, _| {

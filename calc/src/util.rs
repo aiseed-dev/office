@@ -63,8 +63,6 @@ mod shape_text_color_tests {
     }
 }
 
-pub(crate) const COL_W: f32 = 108.0;
-
 /// 定数表の1行 — [`ui::item!`] の組に中身をくっつけて平らな3つ組にする。
 ///
 /// 表は `(鍵, 見出し, 中身)`。**引き当ては鍵**(日本語のまま)、画面は見出し。
@@ -199,6 +197,7 @@ pub(crate) fn grid_cols(top: Option<(u32, u32)>, view: Pos, n: u32) -> Vec<u32> 
 
 /// Width of the row header column for up to three digits (Euro-Office: 3 digits of 7 px and 5 px
 /// of padding). `head_width` gives the width for more digits.
+#[cfg(test)]
 pub(crate) const HEAD_W: f32 = 26.0;
 
 /// The width of the row header column when the last visible row is `last_row` (1-based): as
@@ -754,6 +753,7 @@ pub(crate) struct PivotPend {
 
 /// 見出しの列挙を割る(カンマ・読点・セミコロン・空白のどれでも。
 /// ; も受けるのは日本語配列で : が ; に化けやすいため)。
+#[cfg(test)]
 pub(crate) fn split_fields(text: &str) -> Vec<String> {
     text.split(|c: char| matches!(c, ',' | '、' | ';' | '；') || c.is_whitespace())
         .map(|s| s.trim())

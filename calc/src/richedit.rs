@@ -142,6 +142,7 @@ impl RichEdit {
     }
 
     /// True when no run differs from the cell's own format
+    #[cfg(test)]
     pub fn is_plain(&self) -> bool {
         self.runs.is_empty()
     }

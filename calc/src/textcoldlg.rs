@@ -7,7 +7,7 @@
 use crate::form::{header, with_caret, Form, FormData};
 use crate::*;
 use book::textcols::split_fields;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
+use gpui::{div, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
 
 /// How many lines of the selection the preview shows

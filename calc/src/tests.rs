@@ -3750,7 +3750,7 @@ mod recalc_tests {
         let path = dir.join("cut.xlsx");
         std::fs::write(&path, &broken).unwrap();
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        c.update(cx, |this, cx| {
+        c.update(cx, |this, _cx| {
             this.open(path.clone());
             assert_eq!(this.sheet().get(Pos::parse("A6").unwrap()).map(|c| c.value.display()), Some("6".to_string()), "{}", this.status);
             assert_eq!(this.damaged_parts(), ["xl/worksheets/sheet1.xml"]);
@@ -4557,7 +4557,7 @@ mod recalc_tests {
     fn a_typed_line_break_makes_the_row_higher(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, _cx| {
-            let mut put = |this: &mut Calc, t: &str| {
+            let put = |this: &mut Calc, t: &str| {
                 this.cursor = Pos::parse("A3").unwrap();
                 this.sync_input();
                 this.input.select_all();
@@ -11958,20 +11958,6 @@ mod chart_gallery_tests {
     }
 }
 
-#[cfg(test)]
-mod file_page_keys_tests {
-    use crate::*;
-    use gpui::EntityInputHandler;
-
-    struct Blank;
-    impl gpui::Render for Blank {
-        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
-            gpui::div()
-        }
-    }
-
-}
-
 /// Keystrokes go through the window's key dispatch: the same path as the socket verbs `keys`
 /// and `type` use, so what is checked is what the user gets.
 #[cfg(test)]
@@ -13986,7 +13972,7 @@ mod home_fix_tests {
     #[gpui::test]
     fn a_bigger_font_or_a_wrap_makes_the_row_taller(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        c.update(cx, |this, cx| {
+        c.update(cx, |this, _cx| {
             this.book.default_font = Some(("Calibri".into(), 11.0));
             put(this, "A1", "x");
             put(this, "A3", "y");
@@ -15088,5 +15074,36 @@ mod insert_line_format_tests {
             assert!(name.ends_with('1') && name.len() > 1, "{name}");
             assert_eq!(s.get(Pos::new(3, 2)).unwrap().value.display(), "b");
         });
+    }
+}
+
+#[cfg(test)]
+mod socket_failure_tests {
+    use crate::*;
+
+    /// A save or a PDF that could not be written is an error for the program that asked, also
+    /// when an older file of the name is there
+    #[gpui::test]
+    fn a_file_that_was_not_written_is_an_error_on_the_socket(cx: &mut gpui::TestAppContext) {
+        let d = std::env::temp_dir().join(format!("calc-sockfail-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let mut ask = |cmd: &str, name: &str| {
+                let p = d.join(name).display().to_string().replace('\\', "/");
+                crate::rpc::handle(this, &format!("{{\"cmd\":\"{cmd}\",\"path\":\"{p}\"}}"), cx)
+            };
+            for (cmd, ext) in [("save", "xlsx"), ("save", "csv"), ("save", "ods"), ("to_pdf", "pdf")] {
+                let r = ask(cmd, &format!("a.{ext}"));
+                assert!(r.contains("\"ok\":true") && d.join(format!("a.{ext}")).is_file(), "{cmd} {ext}: {r}");
+                let r = ask(cmd, &format!("no/a.{ext}"));
+                assert!(r.contains("\"err\""), "{cmd} {ext}: {r}");
+                // A folder of the name is there, and no file can be put in its place
+                std::fs::create_dir_all(d.join(format!("dir.{ext}"))).unwrap();
+                let r = ask(cmd, &format!("dir.{ext}"));
+                assert!(r.contains("\"err\""), "{cmd} {ext}: {r}");
+            }
+        });
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
