@@ -112,6 +112,21 @@ q = app.quick_changes(items[0], " ", "", "", "いつか", "publish")
 check(set(q.errors) == {"title", "date"}, q)
 q = app.quick_changes(art("p.md", "会社案内"), "会社", "", "", "", "publish", page=True)
 check(q.values == {"title": "会社"} and not q.errors, q)
+# the panel of the editor: lists of names, a date with a time, and what is no change
+timed = art("t.md", "朝の  お知らせ", ["A, B"], D(2026, 12, 25, 9, 0))
+timed.tags = ["x"]
+check(app.date_input(timed.date) == "2026-12-25 09:00" and app.date_input(D(2026, 12, 25)) == "2026-12-25"
+      and app.date_input(None) == "", "date_input")
+q = app.quick_changes(timed, "朝の お知らせ", ["A, B"], "x", "2026-12-25 09:00", "publish")
+check(not q.values and not q.errors, q)
+q = app.quick_changes(timed, "朝の お知らせ", "A, B", "x", "2026-12-25 09:00", "publish")
+check(not q.values and not q.errors, q)
+q = app.quick_changes(timed, "朝の お知らせ", ["A, B", "C"], "", "2026-12-25", "publish")
+check(q.values == {"date": "2026-12-25", "categories": ["A, B", "C"], "tags": []}, q)
+now = D(2026, 12, 21, 12, 0)
+check([app.panel_state("draft", "2027-01-01", now), app.panel_state("publish", "2026-12-21 12:01", now),
+       app.panel_state("publish", "2026-12-21 12:00", now), app.panel_state("publish", "いつか", now),
+       app.panel_state("publish", "", now, page=True)] == ["draft", "future", "publish", "", "publish"], "panel_state")
 check(app.state_marks(items[0]) == "", "no marks")
 check(app.state_marks(items[1]) == "下書き 新規", app.state_marks(items[1]))
 check(app.state_marks(items[2]) == "未保存", app.state_marks(items[2]))
@@ -275,7 +290,8 @@ check(not os.path.exists(os.path.join(solo, "公開")), "the preview does not wr
 shutil.rmtree(pv["out"])
 ops.set_article_meta(solo, rel, draft=True)
 pv = ops.preview(solo, rel)
-check(pv["draft"], "a draft is left out of the build")
+check(pv["draft"] and os.path.basename(pv["page"]) != "index.html" and os.path.isfile(pv["page"]), pv)
+check(rel in site.build(solo, os.path.join(root, "draft-out")).skipped_drafts, "a draft is left out of the site")
 shutil.rmtree(pv["out"])
 
 # ---------------------------------------------------------------- lock files and old versions are not recorded

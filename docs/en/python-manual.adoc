@@ -1304,7 +1304,7 @@ The replace in all files does not have this search: it always takes the characte
 
 == Building a website
 
-Building a website, the site app, sharing through a server and publishing are not in officework. They are the separate product OfficePress (`pip install officepress`, `python -m officepress`). See its site manual in the folder `officepress/docs/en` of the source.
+Building a website, the site app, sharing through a server and publishing are not in officework. They are the separate product OfficePress (the command `officepress`). See its site manual in the folder `officepress/docs/en` of the source.
 
 == Typesetting equations (officework.tex)
 

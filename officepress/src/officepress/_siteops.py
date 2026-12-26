@@ -812,24 +812,24 @@ def preview(folder: str, path: str | None = None, out: str | None = None, now=No
     """Builds the site into a temporary folder (no network, nothing is published) so that the
     writer can look at the pages with the design. Returns `out` (the folder, which the caller
     removes with `shutil.rmtree`), `page` (the built page of `path`, as a file path, or the
-    top page), `draft` (the article is a draft, so the build leaves it out), `built`,
-    `warnings` and `broken_links`. An article that is scheduled is shown as it will look at its
-    date (`scheduled` is true), so the build is made for that time."""
+    top page), `draft` (the article is a draft: this build has it, a published site does not),
+    `built`, `warnings` and `broken_links`. An article that is dated later is shown as it will
+    look at its date (`scheduled` is true), so the build is made for that time."""
     f = _site_folder(folder)
     out_dir = out or tempfile.mkdtemp(prefix="ow-preview-")
-    scheduled = False
-    if path:
-        art = _read_info(f, path.replace(os.sep, "/"))
-        if not art.draft and _site.is_scheduled(art.date, _site.site_now(_site.load_settings(f), now)):
+    scheduled = draft = False
+    rel = path.replace(os.sep, "/") if path else None
+    if rel:
+        art = _read_info(f, rel)
+        draft = bool(art.draft)
+        if _site.is_scheduled(art.date, _site.site_now(_site.load_settings(f), now)):
             scheduled, now = True, art.date
     try:
-        rep = _site.build(f, out_dir, now)
+        rep = _site.build(f, out_dir, now, rel)
     except (OSError, ValueError) as e:
         raise SiteError(str(e))
-    rel = path.replace(os.sep, "/") if path else None
-    page, draft = None, False
+    page = None
     if rel:
-        draft = rel in rep.skipped_drafts
         cand = os.path.join(out_dir, *(_site.posixpath.splitext(rel)[0] + ".html").split("/"))
         if os.path.isfile(cand):
             page = cand

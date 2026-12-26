@@ -64,7 +64,7 @@ T = {
     "trashed_n": "{n} 件をゴミ箱に移しました。", "restored_n": "{n} 件を下書きとして戻しました。",
     "updated": "更新しました。「下書きで保存」を押すと記録します。", "profile_ok": "名前を変えました。",
     "new_page": "固定ページを追加", "f_parent": "親のフォルダー(省略できます)",
-    "save_draft": "下書きで保存", "preview": "ページを見る",
+    "save_draft": "下書きで保存", "preview": "プレビュー",
     "col_title": "タイトル", "col_date": "日付",
     "mark_draft": "下書き", "mark_scheduled": "予約済み", "mark_changed": "未保存", "mark_new": "新規", "mark_deleted": "削除",
         # new article
@@ -74,17 +74,23 @@ T = {
     "err_title": "タイトルを入れてください。",
     "err_date": "日付が読めません。2026-12-21 のように書いてください。",
     # editor
-    "f_draft": "下書き", "f_tags": "タグ(「,」で区切って入力)",
+    "f_tags": "タグ(「,」で区切って入力)",
+    "to_posts": "‹ 投稿一覧", "to_pages": "‹ 固定ページ一覧", "panel": "設定", "panel_post": "投稿", "panel_page": "固定ページ",
+    "f_new_category": "新しいカテゴリー", "add": "追加", "no_cats": "カテゴリーはまだありません。",
+    "note_draft": "下書きです。サイトには載りません。", "note_future": "予約済みです。この日付になるまで、サイトには載りません。",
+    "note_publish": "次に「公開」を押したときに、サイトに載ります。",
+    "panel_help": "ここの内容は、保存のときに投稿の先頭に書き込みます。",
+    "meta_md_only": "タイトルとこのパネルの内容は、Markdown のファイルだけで変えられます。このファイルでは、本文に書いてください。",
     "f_new_name": "新しい名前", "rename": "名前を変える",
     "terms_help": "名前を変えると、その名前を持つ投稿をすべて書き換えて記録します。使っている名前に変えると、2 つが 1 つになります。",
     "no_terms": "まだありません。", "term_row": "{name}({n} 件)",
-    "renamed_ok": "{n} 個のファイルを書き換えました。", "p_rename": "書き換えています…", "editor_hint": "タイトル・日付・カテゴリー・下書きは、保存のときに投稿の先頭に書き込みます。下書きの投稿は、公開しても載りません。",
-    "unsaved": "本文を直しました。まだ保存していません。",
-    "to_list": "一覧へ",
+    "renamed_ok": "{n} 個のファイルを書き換えました。", "p_rename": "書き換えています…",
+    "unsaved": "まだ保存していない変更があります。",
     # preview
     "preview_title": "公開の前に確かめる", "open_browser": "ブラウザーで開く",
     "do_publish": "この内容で公開する", "preview_pages": "作ったページ: {n} 枚",
-    "preview_draft": "この投稿は下書きなので、公開しても載りません。下書きの印を外すと、ページに出ます。",
+    "preview_draft": "この投稿は下書きです。サイトには載りません。ここには、公開したときの見た目を出しています。",
+    "publish_draft": "この投稿は下書きです。「この内容で公開する」を押すと、公開済みに変えて、サイトに載せます。",
     "preview_scheduled": "この投稿は予約済みです。日付が来るまでは、公開しても載りません。ここには、日付になったときの見た目を出しています。",
     "preview_broken": "つながらないリンクが {n} 件あります。",
     "preview_text": "ページの文字(デザインを当てた見た目は、ブラウザーで開くと見られます)",
@@ -336,6 +342,24 @@ def date_text(d) -> str:
     return d.strftime("%Y-%m-%d") if d else ""
 
 
+def date_input(d) -> str:
+    """A date as it is shown in a field: with the time, if the article has one."""
+    return d.strftime("%Y-%m-%d %H:%M") if d and (d.hour or d.minute) else date_text(d)
+
+
+def panel_state(status: str, date: str, now: _dt.datetime, page: bool = False) -> str:
+    """What the fields of the panel make of the article: "draft", "future", "publish", or ""
+    for a date that cannot be read. `now` is the local time of the site."""
+    if status == "draft":
+        return "draft"
+    if page:
+        return "publish"
+    d = _site._parse_date((date or "").strip())
+    if d is None:
+        return ""
+    return "future" if _site.is_scheduled(d, now) else "publish"
+
+
 # ---------------------------------------------------------------- the new-article form
 
 
@@ -354,14 +378,15 @@ class QuickChanges:
     errors: dict = field(default_factory=dict)      # field -> words
 
 
-def quick_changes(a, title: str, categories: str, tags: str, date: str, status: str, page: bool = False) -> QuickChanges:
-    """What quick edit changes: only the fields that differ from the article. A fixed page has
-    the title and the status only."""
+def quick_changes(a, title: str, categories, tags, date: str, status: str, page: bool = False) -> QuickChanges:
+    """What quick edit and the panel of the editor change: only the fields that differ from the
+    article. `categories` and `tags` are a list, or text with "," between the names. A fixed page
+    has the title and the status only."""
     out = QuickChanges()
     title = " ".join((title or "").split())
     if not title:
         out.errors["title"] = t("err_title")
-    elif title != a.title:
+    elif title != " ".join(a.title.split()):
         out.values["title"] = title
     if (status == "draft") != bool(a.draft):
         out.values["draft"] = status == "draft"
@@ -370,11 +395,15 @@ def quick_changes(a, title: str, categories: str, tags: str, date: str, status: 
     date = (date or "").strip()
     if _site._parse_date(date) is None:
         out.errors["date"] = t("err_date")
-    elif date != date_text(a.date):
+    elif date != date_input(a.date):
         out.values["date"] = date
     for key, typed, now in (("categories", categories, a.categories), ("tags", tags, a.tags)):
-        if split_categories(typed or "") != list(now):
-            out.values[key] = split_categories(typed or "")
+        if isinstance(typed, list):
+            new, old = typed, list(now)
+        else:       # a name with a comma in it is not a change
+            new, old = split_categories(typed), split_categories(", ".join(now))
+        if new != old:
+            out.values[key] = new
     return out
 
 
@@ -783,6 +812,7 @@ MENU_BG, MENU_INK, SUB_BG, SUB_INK, MENU_NOW = "#1d2327", "#f0f0f1", "#2c3338", 
 PAGE_BG, PAGE_INK, LINE, STRIPE, LINK, TRASH_INK, QUIET = \
     "#f0f0f1", "#1d2327", "#c3c4c7", "#f6f7f7", "#2271b1", "#b32d2e", "#646970"
 MENU_WIDTH, MENU_FOLDED = 160, 36
+PANEL_WIDTH = 280       # the settings beside the document, as in the block editor of WordPress
 
 
 class SiteApp:
@@ -804,7 +834,8 @@ class SiteApp:
         self.pages = False                 # the list shows the fixed pages, not the posts
         self.reset_filter()
         self.current: str | None = None    # the article in the editor (path under the folder)
-        self.applied: dict = {}            # title/date/categories/draft as written in the file
+        self.article = None                # the same as an `Article`: what is written in the file
+        self.panel_open = None             # the panel of the editor: None until the button is used
         self.doc = None
         self.holder = None
         self.fields: dict = {}
@@ -835,12 +866,13 @@ class SiteApp:
         p.on_resize = self.on_resize
         self.head = ft.Text(t("title"), size=20, weight=ft.FontWeight.W_600, color=PAGE_INK)
         self.head_buttons = ft.Row([], spacing=6)
+        self.title_row = ft.Row([self.head, self.head_buttons], spacing=12)
         self.links = ft.Row([], spacing=16, visible=False)     # the screens of the section, when the menu is folded
         self.bar = ft.Container(height=34, bgcolor=MENU_BG, padding=ft.Padding(left=10, right=10, top=4, bottom=0),
                                 visible=False)
         self.menu = ft.Container(width=MENU_WIDTH, bgcolor=MENU_BG, visible=False)
         main = ft.Container(expand=True, padding=12, bgcolor=PAGE_BG, content=ft.Column(
-            [ft.Row([self.head, self.head_buttons], spacing=12), self.links, self.nav, self.status, self.error, self.body],
+            [self.title_row, self.links, self.nav, self.status, self.error, self.body],
             spacing=6, expand=True))
         p.add(ft.Column([self.bar, ft.Row([self.menu, main], spacing=0, expand=True,
                                           vertical_alignment=ft.CrossAxisAlignment.STRETCH)],
@@ -896,6 +928,7 @@ class SiteApp:
         """Starts a screen: its title, the buttons beside the title and the row under it. `screen`
         is a screen of the menu; "" is one without the menu (the editor, the first setup)."""
         self.screen = screen
+        self.title_row.visible = True
         self.head.value = title
         self.head_buttons.controls = [self.small_button(label, fn) for label, fn in buttons or []]
         self.fill_menu()
@@ -909,6 +942,11 @@ class SiteApp:
         return ft.Container(padding=ft.Padding(left=8, right=8, top=4, bottom=4), border_radius=3, bgcolor=STRIPE,
                             border=ft.Border.all(1, LINK), on_click=on_click,
                             content=ft.Text(label, size=13, color=LINK))
+
+    def blue_button(self, label, on_click):
+        return ft.Container(on_click=on_click, bgcolor=MENU_NOW, border_radius=3,
+                            content=ft.Text(label, size=13, color="#ffffff"),
+                            padding=ft.Padding(left=10, right=10, top=3, bottom=3))
 
     def link(self, label, on_click, color=LINK, size=13, bold=False):
         return ft.Container(on_click=on_click, content=ft.Text(
@@ -1005,9 +1043,9 @@ class SiteApp:
         except SiteError:
             pass
 
-        def button(label, fn):
-            return ft.Container(on_click=fn, bgcolor=MENU_NOW, border_radius=3, content=ft.Text(label, size=13, color="#ffffff"),
-                                padding=ft.Padding(left=10, right=10, top=3, bottom=3))
+        button = self.blue_button
+        self.bar.height, self.bar.bgcolor, self.bar.border = 34, MENU_BG, None
+        self.bar.padding = ft.Padding(left=10, right=10, top=4, bottom=0)
         self.bar.content = ft.Row([
             ft.Icon(ft.Icons.HOME, size=18, color=SUB_INK),
             ft.Container(expand=True, content=ft.Text(title or os.path.basename(self.folder), size=13, color=MENU_INK,
@@ -1553,7 +1591,7 @@ class SiteApp:
             "title": self.field(t("f_title"), a.title, width=2 * w + 10),
             "categories": self.field(t("f_categories"), ", ".join(a.categories), width=w),
             "tags": self.field(t("f_tags"), ", ".join(a.tags), width=w),
-            "date": self.field(t("f_date"), date_text(a.date), width=w),
+            "date": self.field(t("f_date"), date_input(a.date), width=w),
             "status": ft.Dropdown(label=t("f_status"), width=w, dense=True, value="draft" if a.draft else "publish",
                                   on_select=lambda e: None, options=[
                                       ft.DropdownOption(key="publish", text=t("v_publish")),
@@ -1576,7 +1614,7 @@ class SiteApp:
                              f["status"].value, self.pages)
         if meta.errors:
             for k in ("title", "date"):
-                f[k].error_text = meta.errors.get(k)
+                f[k].error = meta.errors.get(k)
             self.say("", " ".join(meta.errors.values()))
             return
         if meta.values:
@@ -1803,7 +1841,7 @@ class SiteApp:
     async def do_create_page(self, _e=None):
         f = self.fields
         title = " ".join((f["title"].value or "").split())
-        f["title"].error_text = None if title else t("err_title")
+        f["title"].error = None if title else t("err_title")
         self.page.update()
         if not title:
             return
@@ -1821,8 +1859,8 @@ class SiteApp:
     async def do_create(self, _e=None):
         f = self.fields
         r = validate_new_article(f["title"].value, f["typed"].value, self.picked, f["date"].value)
-        f["title"].error_text = r.errors.get("title")
-        f["date"].error_text = r.errors.get("date")
+        f["title"].error = r.errors.get("title")
+        f["date"].error = r.errors.get("date")
         self.page.update()
         if not r.ok:
             return
@@ -1841,28 +1879,127 @@ class SiteApp:
             return
         self.current = rel
         self.pages = art.kind == "page"
-        self.applied = {"title": art.title, "date": date_text(art.date), "categories": ", ".join(art.categories),
-                        "tags": ", ".join(art.tags), "draft": art.draft}
+        self.article = art
         self.dirty = False
-        self.open_screen("", art.title, nav=[(t("save_draft"), self.do_save_article), (t("add_image"), self.do_add_image),
-                      (t("preview"), self.do_preview_article),
-                      (t("publish"), self.do_publish_article), (t("history"), self.go_history_article),
-                      (t("to_trash"), self.do_trash_current), (t("to_list"), self.back_to_list)])
+        self.open_screen("", art.title)
+        self.title_row.visible = False       # the title is a field here
         self.say("")
-        f = self.fields = {}
-        f["title"] = self.field(t("f_title"), self.applied["title"], width=360)
-        f["date"] = self.field(t("f_date"), self.applied["date"], width=200)
-        f["categories"] = self.field(t("f_categories"), self.applied["categories"], width=360)
-        f["tags"] = self.field(t("f_tags"), self.applied["tags"], width=360)
-        f["draft"] = ft.Switch(label=t("f_draft"), value=art.draft)
-        self.hint = ft.Text(t("editor_hint"), size=12, color=ft.Colors.GREY_700)
-        self.holder = ft.Container(expand=True, border=ft.Border.all(1, ft.Colors.GREY_400))
+        self.hint = ft.Text("", size=12, color=QUIET, no_wrap=True)
+        self.editor_bar()
+        self.fields = {"title": ft.TextField(value=art.title, hint_text=t("f_title"), text_size=22, expand=True,
+                                             border=ft.InputBorder.NONE, on_change=self.on_field, read_only=not self.can_set())}
+        self.holder = ft.Container(expand=True, border=ft.Border.all(1, LINE))
         self.make_doc()
+        self.panel = ft.Container(width=PANEL_WIDTH, bgcolor="#ffffff", border=ft.Border.all(1, LINE), padding=12,
+                                  visible=self.panel_open if self.panel_open is not None else (self.page.width or 800) >= 1000,
+                                  content=ft.Column(self.panel_controls(art), spacing=10, scroll=ft.ScrollMode.AUTO))
         self.body.scroll = None
-        head = ft.Column(spacing=10)
-        self.fill_lines(head, [f["title"], f["date"], f["draft"], f["categories"], f["tags"]],
-                        [360, 200, 110, 360, 360], 10)
-        self.body.controls = [ft.Container(height=1), head, self.hint, self.holder]
+        self.body.controls = [ft.Row([ft.Column([ft.Row([self.fields["title"]]), self.holder], spacing=6, expand=True), self.panel],
+                                     spacing=10, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH)]
+        self.page.update()
+
+    def can_set(self) -> bool:
+        """The fields of the panel are lines of the front matter, which Markdown files have."""
+        return bool(self.current) and self.current.lower().endswith(".md")
+
+    def editor_bar(self):
+        """The bar over the editor: back to the list at the left, saving and publishing at the right."""
+        self.bar.visible = True
+        self.bar.height, self.bar.bgcolor, self.bar.border = 40, "#ffffff", ft.Border(bottom=ft.BorderSide(1, LINE))
+        self.bar.padding = ft.Padding(left=12, right=12, top=7, bottom=0)
+        self.bar.content = ft.Row([
+            self.link(t("to_pages" if self.pages else "to_posts"), self.back_to_list),
+            self.small_button(t("add_image"), self.do_add_image),
+            ft.Container(expand=True, content=self.hint),
+            self.small_button(t("save_draft"), self.do_save_article),
+            self.small_button(t("preview"), self.do_preview_article),
+            self.blue_button(t("publish"), self.do_publish_article),
+            self.small_button(t("panel"), self.do_panel)], spacing=8)
+
+    async def do_panel(self, _e=None):
+        self.panel_open = self.panel.visible = not self.panel.visible
+        self.page.update()
+
+    def panel_controls(self, art) -> list:
+        """The panel at the right: the status, the date, the categories and the tags, in the order
+        of WordPress."""
+        w = PANEL_WIDTH - 26
+
+        def head(key):
+            return ft.Text(t(key), size=13, weight=ft.FontWeight.W_600, color=PAGE_INK)
+        line = ft.Container(height=1, bgcolor=LINE, width=w)
+        end = [line, self.link(t("history"), self.go_history_article),
+               self.link(t("to_trash"), self.do_trash_current, TRASH_INK)]
+        top = [head("panel_page" if self.pages else "panel_post")]
+        if not self.can_set():
+            return top + [ft.Text(t("meta_md_only"), size=12, color=QUIET)] + end
+        f = self.fields
+        f["status"] = ft.Dropdown(label=t("f_status"), width=w, dense=True, value="draft" if art.draft else "publish",
+                                  on_select=self.on_field)
+        self.note = ft.Text("", size=12, color=QUIET)
+        out = top + [f["status"]]
+        if not self.pages:
+            f["date"] = self.field(t("f_date"), date_input(art.date), width=w, on_change=self.on_field)
+            out.append(f["date"])
+        out.append(self.note)
+        if not self.pages:
+            if art.author:
+                out.append(ft.Text(f"{t('col_author')}: {art.author}", size=13))
+            self.chosen = list(art.categories)
+            # as in WordPress: the ones of this post first, and a new one at the top
+            self.cat_names = self.chosen + [c for c in all_categories(ops.list_articles(self.folder, include_pages=False))
+                                            if c not in self.chosen]
+            self.cat_box = ft.Container(width=w)
+            f["new_category"] = self.field(t("f_new_category"), "", width=w - 60, on_submit=self.do_add_category)
+            f["tags"] = self.field(t("f_tags"), ", ".join(art.tags), width=w, on_change=self.on_field)
+            self.fill_categories()
+            out += [line, head("m_categories"), self.cat_box,
+                    ft.Row([f["new_category"], self.small_button(t("add"), self.do_add_category)], spacing=6),
+                    line, head("m_tags"), f["tags"]]
+        self.fill_note()
+        return out + [ft.Text(t("panel_help"), size=12, color=QUIET)] + end
+
+    def fill_categories(self):
+        def box(name):
+            async def changed(e):
+                if e.control.value and name not in self.chosen:
+                    self.chosen.append(name)
+                elif not e.control.value and name in self.chosen:
+                    self.chosen.remove(name)
+                await self.on_field()
+            return ft.Checkbox(label=name, value=name in self.chosen, on_change=changed)
+        names = self.cat_names
+        self.cat_box.height = (40 * len(names) if len(names) <= 4 else 180) if names else 24     # 4 and a half: there is more
+        self.cat_box.content = ft.Column([box(c) for c in names], spacing=0, scroll=ft.ScrollMode.AUTO) if names \
+            else ft.Text(t("no_cats"), size=12, color=QUIET)
+
+    async def do_add_category(self, _e=None):
+        field = self.fields["new_category"]
+        for c in split_categories(field.value):
+            if c not in self.cat_names:
+                self.cat_names.insert(0, c)
+            if c not in self.chosen:
+                self.chosen.append(c)
+        field.value = ""
+        self.fill_categories()
+        await self.on_field()
+
+    def fill_note(self):
+        """What the status and the date mean now, and the name of the status: 予約済み for a date to come."""
+        f = self.fields
+        state = panel_state(f["status"].value, "" if self.pages else f["date"].value,
+                            _site.site_now(_site.load_settings(self.folder)), self.pages)
+        f["status"].options = [ft.DropdownOption(key="publish", text=t("v_future" if state == "future" else "v_publish")),
+                               ft.DropdownOption(key="draft", text=t("v_draft"))]
+        self.note.value = t("note_" + state) if state else ""
+        if not self.pages:
+            f["date"].error = None if state or f["status"].value == "draft" else t("err_date")
+
+    async def on_field(self, _e=None):
+        if "status" in self.fields:
+            self.fill_note()
+        self.dirty = True
+        self.hint.value = t("unsaved")
         self.page.update()
 
     def make_doc(self):
@@ -1917,21 +2054,15 @@ class SiteApp:
         self.doc = None
         self.show_list()
 
-    def changed_meta(self) -> dict:
-        """The fields of the form that differ from what is in the file."""
-        f, a = self.fields, self.applied
-        out = {}
-        if f["title"].value.strip() != a["title"]:
-            out["title"] = f["title"].value
-        if f["date"].value.strip() != a["date"]:
-            out["date"] = f["date"].value.strip()
-        if split_categories(f["categories"].value) != split_categories(a["categories"]):
-            out["categories"] = split_categories(f["categories"].value)
-        if split_categories(f["tags"].value) != split_categories(a.get("tags", "")):
-            out["tags"] = split_categories(f["tags"].value)
-        if bool(f["draft"].value) != bool(a["draft"]):
-            out["draft"] = bool(f["draft"].value)
-        return out
+    def panel_changes(self) -> QuickChanges:
+        """The fields of the editor that differ from what is in the file."""
+        f = self.fields
+        if not self.can_set():
+            return QuickChanges()
+        if self.pages:
+            return quick_changes(self.article, f["title"].value, [], [], "", f["status"].value, True)
+        return quick_changes(self.article, f["title"].value, self.chosen, f["tags"].value, f["date"].value,
+                             f["status"].value)
 
     async def write_article(self) -> bool:
         """Writes the body (the document) and then the fields of the form into the file."""
@@ -1941,29 +2072,26 @@ class SiteApp:
             except Exception as e:  # the window reports its own failures
                 self.say("", t("e_prefix") + str(e))
                 return False
-            self.dirty = False
-            self.hint.value = t("editor_hint")
-        meta = self.changed_meta()
-        if meta:
-            if "date" in meta and _site._parse_date(meta["date"]) is None:
-                self.fields["date"].error_text = t("err_date")
-                self.say("", t("err_date"))
+        if self.current:
+            meta = self.panel_changes()
+            for k in ("title", "date"):
+                if k in self.fields:
+                    self.fields[k].error = meta.errors.get(k)
+            if meta.errors:
+                if "date" in meta.errors:
+                    self.panel.visible = True
+                self.say("", " ".join(meta.errors.values()))
                 return False
-            if "title" in meta and not " ".join(meta["title"].split()):
-                self.fields["title"].error_text = t("err_title")
-                self.say("", t("err_title"))
-                return False
-            ok, art = await self.work(self.words("p_save"), ops.set_article_meta, self.folder, self.current, **meta)
-            if not ok:
-                return False
-            for k in ("title", "date", "categories", "tags", "draft"):
-                self.fields[k].error_text = None
-            self.applied = {"title": art.title, "date": date_text(art.date),
-                            "categories": ", ".join(art.categories), "tags": ", ".join(art.tags),
-                            "draft": art.draft}
-            self.head.value = art.title
-            self.make_doc()          # the document held the old front matter: read the file again
-            self.page.update()
+            if meta.values:
+                ok, art = await self.work(self.words("p_save"), ops.set_article_meta, self.folder, self.current, **meta.values)
+                if not ok:
+                    return False
+                self.article = art
+                self.fields["title"].value = art.title
+                self.make_doc()          # the document held the old front matter: read the file again
+        self.dirty = False
+        self.hint.value = ""
+        self.page.update()
         return True
 
     async def ensure_name(self, then) -> bool:
@@ -1973,6 +2101,9 @@ class SiteApp:
                 return True
         except SiteError:
             pass
+        # the question takes the place of the editor: keep what was typed
+        if self.current and self.doc is not None and not await self.write_article():
+            return False
         self.pending = then
         self.show_name()
         return False
@@ -2086,7 +2217,8 @@ class SiteApp:
                 text = page_text(fh.read())
         items = [ft.Text(t("preview_pages", n=len(r["built"])))]
         if r["draft"]:
-            items.append(ft.Text(t("preview_draft"), color=ft.Colors.ORANGE_800))
+            items.append(ft.Text(t("publish_draft" if publish_after and rel and rel.lower().endswith(".md") else "preview_draft"),
+                                 color=ft.Colors.ORANGE_800))
         if r.get("scheduled"):
             items.append(ft.Text(t("preview_scheduled"), color=ft.Colors.ORANGE_800))
         if r["broken_links"]:
@@ -2120,6 +2252,12 @@ class SiteApp:
             self.preview_out = None
 
     async def do_publish_now(self, rel):
+        # publishing a draft makes it a published post, as the button of WordPress does
+        if rel and rel == self.current and self.article.draft and self.can_set():
+            ok, art = await self.work(t("p_publish"), ops.set_article_meta, self.folder, rel, draft=False)
+            if not ok:
+                return
+            self.article = art
         ok, r = await self.work(t("p_publish"), ops.publish, self.folder)
         if not ok:
             return

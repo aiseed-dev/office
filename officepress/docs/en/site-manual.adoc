@@ -11,7 +11,7 @@ Part 1 is for the people who write: how to write a post, save it, publish it, an
 Part 2 is for the person who sets it up: the site of one person, the server and the keys of a team, the design folder and Cloudflare.
 Writers never see git, and nobody types a password: in a team, the PCs connect to the server with ssh and a key.
 
-Everything that the app does is also a function and a command of `officepress` (link:python-manual.adoc[Python manual]), so a program can do the same work.
+Everything that the app does is also a function and a command of `officepress` (the commands are listed at the end of this booklet), so a program can do the same work.
 
 == What you need
 
@@ -149,28 +149,46 @@ A name changed in a file manager and then saved is treated the same way, if most
 === Writing in the editor
 
 The body of the post is in the editor of aiseed office, with its ribbon.
-Above it are the fields タイトル, 日付, カテゴリー and the switch 下書き.
-These four are not part of the body. The app writes them into the top of the file when you save.
-Switch on 下書き to keep the post from being published.
-If a post that is not a draft has a 日付 that is 60 seconds or more from now (for example `2026-12-25 09:00`), it is scheduled: it is not published until its date, and the list shows 予約済み. A date without a time is midnight of that day. Dates are compared in the local time of the site (`時差` in `サイト.toml`).
+The layout is the one of the editor of WordPress: the buttons in the bar at the top, the title and the body under it, and a panel with the settings at the right.
 
-When you change the body, the line "本文を直しました。まだ保存していません。" appears. It goes away when you save.
+image::../images/editor.png[The editor with the panel at the right,720]
 
-image::../images/editor.png[The editor with the fields above the body,720]
-
-The buttons above the fields:
+The buttons of the bar:
 
 [cols="1,3"]
 |===
 |Button |What it does
 
-|下書きで保存 |Writes the body and the fields into the file and records them. In a team, they are sent to the server (see the next section)
+|‹ 投稿一覧 |Goes back to the list (‹ 固定ページ一覧 for a fixed page). The body and the panel are written into the file first, but they are sent to the server only when you press 下書きで保存
 |画像を入れる |Puts a picture after the paragraph where the cursor is (see "Pictures")
-|ページを見る |Shows the site as it will be published (see "Look before you publish")
-|公開 |Saves, shows the site as it will be published, and publishes if you press 「この内容で公開する」
-|履歴 |Writes the body and the fields into the file, then shows the history of this post (and, with サイト全体, of the whole site)
-|一覧へ |Goes back to the list. The body and the fields are written into the file first, but they are sent to the server only when you press 下書きで保存
+|下書きで保存 |Writes the body and the panel into the file and records them. In a team, they are sent to the server (see the next section). The status does not change
+|プレビュー |Shows the site as it will be published (see "Look before you publish")
+|公開 |Saves, shows the site as it will be published, and publishes if you press 「この内容で公開する」. A draft becomes 公開済み (published) at that moment
+|設定 |Shows or hides the panel at the right
 |===
+
+In a window narrower than 1000 pixels the panel is hidden at first.
+When you change the body or the panel, "まだ保存していない変更があります。" appears in the bar. It goes away when you save.
+
+The panel has these fields. They are not part of the body. The app writes them into the top of the file when you save.
+
+[cols="1,3"]
+|===
+|Field |Content
+
+|ステータス |公開済み (published) or 下書き (draft). A draft does not appear in the site. When the date is later than now, 公開済み becomes 予約済み (scheduled)
+|日付 |Written like `2026-12-25`, or with a time, `2026-12-25 09:00`. A date without a time is midnight of that day
+|投稿者 |The `author` at the top of the file. It cannot be changed here
+|カテゴリー |Put check marks. A new name is typed into 新しいカテゴリー and added with 追加
+|タグ |Typed with `,` between them
+|履歴 |Writes the body and the panel into the file, then shows the history of this post (and, with サイト全体, of the whole site)
+|ゴミ箱へ移動 |Moves the post to the trash
+|===
+
+The panel of a fixed page has ステータス, 履歴 and ゴミ箱へ移動.
+In a file that is not Markdown (`.adoc`, `.html`), the title and the panel cannot be changed.
+
+A post that is not a draft and has a date 60 seconds or more from now is scheduled. It is not published until its date. Dates are compared in the local time of the site (`時差` in `サイト.toml`).
 
 If you change the title, the date or the categories, the editor is read again after the save, so that it shows the file as it is now. You cannot undo the typing from before the save.
 
@@ -211,10 +229,10 @@ On a site of one person there is no server. Steps 2 and 3 are left out, and the 
 
 === Look before you publish
 
-Press ページを見る in the editor, 公開 in the bar at the top or in the editor, or プレビュー in the list. The app builds the whole site in a temporary folder and shows:
+Press プレビュー in the editor or the list, or 公開. The app builds the whole site in a temporary folder and shows:
 
 * the number of pages that were made
-* a note when the post is a draft: a draft does not appear in the site
+* a note when the post is a draft. The preview shows it as it will look when it is published
 * a note when the post is scheduled: it does not appear in the site until its date. The preview shows it as it will look at its date
 * the number of links that do not lead anywhere, and the warnings of the build
 * the words of the page, so that you can check the text
@@ -542,7 +560,7 @@ For a site of a team, the app never asks for the token and never shows it. If th
 
 The look of the pages is made as HTML and CSS by an AI or a web designer. Put it in the folder `デザイン/` at the top of the site folder.
 Writers do not change it. Without the folder, the site is built with a common header, a menu and a plain CSS.
-The marks that the HTML can use (`{本文}`, `{メニュー}`, `{題名}`, `{日付}` and others), the page templates and the rules for links are in the link:python-manual.adoc[Python manual].
+The marks that the HTML can use (`{本文}`, `{メニュー}`, `{題名}`, `{日付}` and others), the page templates and the rules for links are all in `デザイン/AI向けの説明.md`, a file that `design-use` (below) writes. It is in Japanese, for people as well as for AI.
 The designer puts the folder in through the same save as a writer. The preview before publishing shows the site with the design.
 
 ==== Starting from a base design
@@ -618,7 +636,7 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |固定ページを追加 |`officepress new-page <folder> <title>`
 |Change a file name |`officepress rename <folder> <path> <new name>`
 |下書きで保存 |`officepress save <folder>`
-|ページを見る |`officepress preview <folder> --path <path>`
+|プレビュー |`officepress preview <folder> --path <path>`
 |公開 |`officepress publish <folder>`
 |The choices for a conflict |`officepress resolve <folder> --ours <path>` (or `--theirs`, `--both`)
 |画像を入れる |`officepress image <folder> <path> <picture file> --alt ...`
@@ -636,4 +654,4 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |Publish scheduled posts on time (on the server) |`officepress serve-publish <working copy> --if-due`
 |===
 
-The full list, with the options and the results, is in the link:python-manual.adoc[Python manual].
+`officepress <command> --help` shows the options. Every command writes its result as JSON with `--json`.

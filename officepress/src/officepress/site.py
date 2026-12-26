@@ -637,7 +637,8 @@ class _Stage:
 
 
 def scan(folder: str, settings: Settings | None = None, out: str | None = None,
-         problems: list | None = None, _stage: _Stage | None = None, now=None) -> list:
+         problems: list | None = None, _stage: _Stage | None = None, now=None,
+         _show: str | None = None) -> list:
     """Reads every page under the folder. Returns the list of `Page` (drafts and scheduled
     articles included; `Page.draft` and `Page.scheduled` tell them, and their bodies are not
     made). `now` is the time of the build (see `site_now`; default the present time). Pages
@@ -659,6 +660,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                 continue
             kind = suffix[1:]
             page = Page(rel=rel, kind=kind)
+            shown = rel == _show      # the preview shows this page although it is a draft
             try:
                 with open(os.path.join(folder, *rel.split("/")), "rb") as f:
                     text = f.read().decode("utf-8", errors="replace")
@@ -668,6 +670,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                     meta = dict(head.meta)
                     meta["title"] = head.title.strip()
                     _apply_meta(page, meta, problems)
+                    page.draft = page.draft and not shown
                     if not page.categories:
                         page.categories = _as_list(head.meta.get("keywords"))
                     page.scheduled = not page.draft and is_scheduled(page.date, now_local)
@@ -675,6 +678,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                 else:
                     meta = _front_matter(text)[0] if kind == "md" else _adoc_attributes(text)
                     _apply_meta(page, meta, problems)
+                    page.draft = page.draft and not shown
                     page.scheduled = not page.draft and is_scheduled(page.date, now_local)
                     if page.draft or page.scheduled:
                         pages.append(page)
@@ -1566,7 +1570,7 @@ def _former_names(folder: str) -> tuple:
     return out, drafts
 
 
-def build(folder: str, out: str | None = None, now=None) -> Report:
+def build(folder: str, out: str | None = None, now=None, _show: str | None = None) -> Report:
     """Builds the site in `folder` into `out` (default: the `出力` setting, `公開` under the
     folder). Returns a `Report`. The build reads and writes files only; it never uses
     the network, and building twice without a change gives the same bytes for the same `now`.
@@ -1587,7 +1591,7 @@ def build(folder: str, out: str | None = None, now=None) -> Report:
     r.warnings += s.problems
     stage = _Stage(folder)
     try:
-        pages = scan(folder, s, out_dir, r.warnings, stage, now)
+        pages = scan(folder, s, out_dir, r.warnings, stage, now, _show)
         default_css = _default_css(stage)
     finally:
         stage.close()

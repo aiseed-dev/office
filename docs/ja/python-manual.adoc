@@ -1390,7 +1390,7 @@ print(found.looked, found.hits, found.cut)     # 読んだファイル数、見�
 
 == Web サイトを作る
 
-Web サイトを作る機能、サイトを管理するアプリ、サーバーでの共有と公開は、officework には入っていません。別のアプリ OfficePress(`pip install officepress`、`python -m officepress`)にあります。手引きは、ソースの `officepress/docs/ja` フォルダーにあるサイトの手引きです。
+Web サイトを作る機能、サイトを管理するアプリ、サーバーでの共有と公開は、officework には入っていません。別のアプリ OfficePress(コマンドは `officepress`)にあります。手引きは、ソースの `officepress/docs/ja` フォルダーにあるサイトの手引きです。
 
 == 数式を組む(officework.tex)
 
