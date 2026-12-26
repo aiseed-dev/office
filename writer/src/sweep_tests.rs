@@ -904,6 +904,7 @@ fn open_list_literals() -> BTreeSet<String> {
         include_str!("cmd_insert.rs"), include_str!("cmd_review.rs"),
         include_str!("keys.rs"), include_str!("review.rs"),
         include_str!("filepage.rs"), include_str!("panels.rs"), include_str!("colours.rs"),
+        include_str!("panel_boxes.rs"), include_str!("panel_sides.rs"), include_str!("panel_small.rs"),
     ] {
         for line in src.lines() {
             if !line.contains("open_list") || line.trim_start().starts_with("//") {
