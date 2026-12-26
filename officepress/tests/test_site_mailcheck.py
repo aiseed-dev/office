@@ -84,7 +84,7 @@ f = forms.new_form()
 f.mail.to, f.mail2.on = "boss@example.jp", True
 f = site.save_form(S, f)
 page = site.add_form_page(S, f.id)
-check([(p.id, p.on) for p in site.list_plugins(S)] == [("mail-check", False)] and not os.path.exists(os.path.join(S, "プラグイン")), "off at first")
+check([(p.id, p.on) for p in site.list_plugins(S)] == [("mail-check", False), ("members", False)] and not os.path.exists(os.path.join(S, "プラグイン")), "off at first")
 r = site.build(S, os.path.join(root, "o"))
 check("-check" not in read(os.path.join(root, "o", "お問い合わせ.html")), "off: nothing on the page")
 r = command("plugin", S, "mail-check", "on", "--json")

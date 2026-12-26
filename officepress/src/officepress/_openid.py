@@ -2,7 +2,7 @@
 
 The server talks to them only after a visitor has pressed their button, and only if the
 administrator has written `~/.config/officepress/外部のID.toml` on the server. Nothing of the account
-is kept but whether its address is the one in the form.
+is kept but whether its address is the one in the form, or the one of a member (`_members`).
 
 The ID token is taken straight from the token endpoint over HTTPS, so its signature is not checked
 again (OpenID Connect Core 3.1.3.7).
@@ -156,6 +156,15 @@ def _yes(v) -> bool:
     return v is True or v == "true"         # both providers write it as text or as true
 
 
+def vouched(way: str, claims: dict) -> str:
+    """The address of the account, if the provider vouches for it. Raises `NotConfirmed`."""
+    mail = str(claims.get("email") or "").strip().lower()
+    # Google vouches for its own addresses only: Gmail and the domains that it hosts (`hd`)
+    if not mail or not _yes(claims.get("email_verified")) or way == "google" and not (mail.endswith("@gmail.com") or claims.get("hd")):
+        raise NotConfirmed(f"このアカウントのメールアドレスは、{WAYS[way].title} では確かめられません。")
+    return mail
+
+
 def confirm(way: str, claims: dict, address: str) -> None:
     """Raises `NotConfirmed` unless the provider vouches for `address`."""
     title = WAYS[way].title
@@ -165,6 +174,7 @@ def confirm(way: str, claims: dict, address: str) -> None:
         raise NotConfirmed("Apple でメールを非公開にしたので、アドレスを確かめられませんでした。届いたメールのアドレスを開いて、確認してください。")
     if not same:
         raise NotConfirmed(f"{title} のアカウントのメールアドレスが、フォームに書いたアドレスと違います。届いたメールのアドレスを開いて、確認してください。")
-    # Google vouches for its own addresses only: Gmail and the domains that it hosts (`hd`)
-    if not _yes(claims.get("email_verified")) or way == "google" and not (mail.endswith("@gmail.com") or claims.get("hd")):
+    try:
+        vouched(way, claims)
+    except NotConfirmed:
         raise NotConfirmed(f"このメールアドレスは、{title} では確かめられません。届いたメールのアドレスを開いて、確認してください。")

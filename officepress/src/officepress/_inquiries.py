@@ -15,6 +15,8 @@ address of this program takes the link of the mail and the answers of Google and
 The answer needs no JavaScript: after a form is accepted the browser goes back to the page, which
 shows the words of thanks (`:target`); otherwise it gets the page again with what was typed and
 what is wrong with it.
+
+The same program answers under `/officepress-member/` for the plugin 会員のログイン (`_members`).
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ PER_ADDRESS, PER_SITE = (5, 600), (300, 3600)
 # and how many mails to confirm an address go to one address
 PER_MAILBOX = (3, 3600)
 COOKIE = "__Host-officepress-check"         # the browser that sent the form, for Google and Apple
+LOGIN = "login."                            # a state of Google or Apple that begins so is one of `_members`
 MAX_LIST = 1000
 
 
@@ -162,16 +165,22 @@ def _ask(folder: str, *args: str) -> object:
     s = _site.load_settings(f)
     if ops._personal(s):
         raise SiteError("個人のサイトには、フォームを受け取るサーバーがありません")
+    return ask_server(f, s, "officepress-inquiries", lambda repo, _work, args, _data: command(repo, args), args)
+
+
+def ask_server(f: str, s, word: str, fn, args, data=None) -> object:
+    """Asks the server for `word args`, with `data` as JSON in the standard input. If the repository is on
+    this machine: `fn(repository, working copy, args, data)`."""
     url = ops._origin(f) or s.repo
     if not url:
         raise SiteError("no server: the site folder has no origin")
     remote = ops.parse_remote(url)
     if remote.host is None:
-        return command(remote.path, list(args))
-    r = ops._on_server(remote, ["officepress-inquiries", *args], timeout=60)
+        return fn(remote.path, s.work_copy or ops._default_work_copy(remote.path), list(args), data)
+    r = ops._on_server(remote, [word, *args], input=json.dumps(data).encode() if data is not None else None, timeout=60 if data is None else 600)
     line = next((x for x in reversed(r.out.strip().splitlines()) if x[:1] in "[{"), "")
     if not r.ok or not line:
-        raise SiteError((r.err.strip() or r.out.strip() or f"the server returned {r.rc}")[-400:])
+        raise SiteError(ops._refusal(r) or (r.err.strip() or r.out.strip() or f"the server returned {r.rc}")[-400:])
     return json.loads(line)
 
 
@@ -354,6 +363,8 @@ class Answer:
     rest: object = None         # what is done after the answer
     cookie: str = ""
     status: int = 200
+    file: str = ""              # a file to send instead of a page, and what it is
+    kind: str = "text/html"
 
 
 class Receiver:
@@ -374,11 +385,15 @@ class Receiver:
         self.cleaned = 0.0
 
     def too_many(self, ip: str, clock: float, mailbox: str = "") -> bool:
+        return self.over([(ip, PER_ADDRESS), ("", PER_SITE)] + ([("to:" + mailbox.lower(), PER_MAILBOX)] if mailbox else []), clock)
+
+    def over(self, limits: list, clock: float | None = None) -> bool:
+        """Counts one more for each key of `limits` ([(key, (number, seconds))]); True if one is full."""
+        clock = time.monotonic() if clock is None else clock
         with self.lock:
             for key in [k for k, q in self.times.items() if not q or q[-1] < clock - PER_SITE[1]]:
                 del self.times[key]
             full = False
-            limits = [(ip, PER_ADDRESS), ("", PER_SITE)] + ([("to:" + mailbox.lower(), PER_MAILBOX)] if mailbox else [])
             for key, (n, seconds) in limits:
                 q = self.times.setdefault(key, deque())
                 while q and q[0] <= clock - seconds:
@@ -650,35 +665,63 @@ class Receiver:
 # ---------------------------------------------------------------- the web program
 
 
+def cookie_of(headers, name: str) -> str:
+    m = re.search(rf"(?:^|;\s*){re.escape(name)}=([A-Za-z0-9_.-]+)", headers.get("Cookie") or "")
+    return m.group(1) if m else ""
+
+
 def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from . import _members
+    members = _members.Members(receiver)
 
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version = "officepress", ""
         timeout = 30
 
-        def answer(self, status: int, text: str, kind: str = "text/plain", to: str = "", cookie: str = ""):
+        def answer(self, status: int, text: str, kind: str = "text/plain", to: str = "", cookie: str = "", file: str = ""):
             data = text.encode("utf-8")
+            member = self.path.startswith(_members.PREFIX)
             self.send_response(status)
             if to:
                 self.send_header("Location", to)
             if cookie:
                 self.send_header("Set-Cookie", cookie)
-            self.send_header("Content-Type", kind + "; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Type", kind if file else kind + "; charset=utf-8")
+            self.send_header("Content-Length", str(os.path.getsize(file) if file else len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")      # an address of ours can hold a secret
+            # an address of ours can hold a secret. With `no-referrer` a browser does not say either from
+            # which site a form comes, and the login wants to know that
+            self.send_header("Referrer-Policy", "same-origin" if member else "no-referrer")
+            if member:
+                self.send_header("X-Robots-Tag", "noindex")
+                self.send_header("X-Frame-Options", "SAMEORIGIN")
             self.send_header("Connection", "close")
             self.end_headers()
-            if self.command != "HEAD":
+            if self.command != "HEAD" and file:
+                with open(file, "rb") as fh:
+                    shutil.copyfileobj(fh, self.wfile)
+            elif self.command != "HEAD":
                 self.wfile.write(data)
             self.wfile.flush()
             self.close_connection = True
 
         def cookie(self) -> str:
-            m = re.search(rf"(?:^|;\s*){COOKIE}=([A-Za-z0-9_.-]+)", self.headers.get("Cookie", ""))
-            return m.group(1) if m else ""
+            return cookie_of(self.headers, COOKIE)
+
+        def ip(self) -> str:
+            ip = self.client_address[0]
+            if ip in ("127.0.0.1", "::1"):
+                # the web server in front adds the address it saw at the end
+                ip = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()[:64] or ip
+            return ip
+
+        def back(self, got):
+            """From Google or Apple: to the login of a member, or to the check of a form."""
+            if got("state").startswith(LOGIN):
+                return members.come_back(got, cookie_of(self.headers, _members.COOKIE_ASK))
+            return receiver.come_back(got, self.cookie())
 
         def reply(self, work):
             try:
@@ -694,11 +737,17 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
             if a.to:
                 self.answer(303, "", to=a.to, cookie=a.cookie)
             else:
-                self.answer(a.status, a.page, "text/html")
+                self.answer(a.status, a.page, a.kind, cookie=a.cookie, file=a.file)
             if a.rest:
-                a.rest()                # the visitor does not wait for the mails
+                try:
+                    a.rest()            # the visitor does not wait for the mails
+                except Exception as e:
+                    print(f"officepress receive: {type(e).__name__}", file=sys.stderr, flush=True)
 
         def do_GET(self):
+            if self.path.startswith(_members.PREFIX):
+                self.reply(lambda: members.handle("GET", self.path[len(_members.PREFIX):], dict, self.headers, self.ip()))
+                return
             try:
                 q = parse_qs(urlsplit(self.path).query, encoding="utf-8", errors="replace", max_num_fields=50)
             except ValueError:
@@ -711,7 +760,7 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
             elif got("wait"):
                 self.reply(lambda: receiver.show_ways(got("wait"), self.cookie()))
             elif got("state") and self.command == "GET":
-                self.reply(lambda: receiver.come_back(got, self.cookie()))
+                self.reply(lambda: self.back(got))
             else:
                 self.answer(405, "お問い合わせフォームを受け取る所です。サイトのページのフォームから送ってください。\n")
 
@@ -734,18 +783,16 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
 
             def got(key):
                 return (sent.get(key) or [""])[0]
-            if got("_confirm"):
+            if self.path.startswith(_members.PREFIX):
+                self.reply(lambda: members.handle("POST", self.path[len(_members.PREFIX):], lambda: sent, self.headers, self.ip()))
+            elif got("_confirm"):
                 self.reply(lambda: receiver.take_link(got("_confirm")))
             elif got("_with"):
                 self.reply(lambda: receiver.start(got("_with"), self.cookie()))
             elif got("state") and "_form" not in sent:
-                self.reply(lambda: receiver.come_back(got, self.cookie()))
+                self.reply(lambda: self.back(got))
             else:
-                ip = self.client_address[0]
-                if ip in ("127.0.0.1", "::1"):
-                    # the web server in front adds the address it saw at the end
-                    ip = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()[:64] or ip
-                self.reply(lambda: receiver.take(sent, ip, self.headers.get("User-Agent", "")))
+                self.reply(lambda: receiver.take(sent, self.ip(), self.headers.get("User-Agent", "")))
 
         def log_message(self, format, *args):
             pass                        # the log of the web server in front has the addresses

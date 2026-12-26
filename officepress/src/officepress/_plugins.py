@@ -21,6 +21,8 @@ class Plugin:
 _KNOWN = (
     ("mail-check", "メールアドレスの本人確認",
      "お問い合わせのフォームに書かれたメールアドレスが、本人の物かを確かめます。確かめるまで、メッセージは担当者に送りません。"),
+    ("members", "会員のログイン",
+     "会員だけが読めるページを作れます。会員は、パスワードを使わず、メールに届くアドレスでログインします。"),
 )
 
 
@@ -28,6 +30,9 @@ def _module(id: str):
     if id == "mail-check":
         from . import _mailcheck
         return _mailcheck
+    if id == "members":
+        from . import _members
+        return _members
     raise ops.SiteError(f"プラグインがありません: {id}")
 
 

@@ -79,7 +79,7 @@ T = {
     "new_page": "固定ページを追加", "f_parent": "親のフォルダー(省略できます)",
     "save_draft": "下書きで保存", "preview": "プレビュー",
     "col_title": "タイトル", "col_date": "日付",
-    "mark_draft": "下書き", "mark_scheduled": "予約済み", "mark_changed": "未保存", "mark_new": "新規", "mark_deleted": "削除",
+    "mark_draft": "下書き", "mark_scheduled": "予約済み", "mark_members": "会員だけ", "mark_changed": "未保存", "mark_new": "新規", "mark_deleted": "削除",
         # new article
     "new_title": "投稿を追加", "f_title": "タイトル", "f_date": "日付(例: 2026-12-21)",
     "f_categories": "カテゴリー(「,」で区切って入力)", "f_pick": "いまあるカテゴリーから選ぶ",
@@ -90,6 +90,8 @@ T = {
     "f_tags": "タグ(「,」で区切って入力)",
     "to_posts": "‹ 投稿一覧", "to_pages": "‹ 固定ページ一覧", "panel": "設定", "panel_post": "投稿", "panel_page": "固定ページ",
     "f_new_category": "新しいカテゴリー", "add": "追加", "no_cats": "カテゴリーはまだありません。",
+    "f_members": "会員だけに見せる", "members_off": "「会員のログイン」のプラグインを有効化するまで、このページは公開されません。",
+    "preview_members": "会員だけのページです。会員でない人には、タイトルとログインのリンクだけが見えます。",
     "note_draft": "下書きです。サイトには載りません。", "note_future": "予約済みです。この日付になるまで、サイトには載りません。",
     "note_publish": "次に「公開」を押したときに、サイトに載ります。",
     "panel_help": "ここの内容は、保存のときに投稿の先頭に書き込みます。",
@@ -261,9 +263,11 @@ T = {
 
 
 from . import _formapp as formapp  # noqa: E402  (they use the names of this module when a screen opens)
+from . import _memberapp as memberapp  # noqa: E402
 from . import _pluginapp as pluginapp  # noqa: E402
 T.update(formapp.T)
 T.update(pluginapp.T)
+T.update(memberapp.T)
 
 
 def t(key: str, **kw) -> str:
@@ -374,7 +378,7 @@ MENU = [
     ("contact", "MAIL", [("forms", "m_forms"), ("new_form", "menu_new_form"), ("inquiries", "m_inquiries")]),
     ("appearance", "BRUSH", [("themes", "m_themes"), ("menus", "m_menus")]),
     ("plugins", "EXTENSION", [("plugins", "m_installed")]),
-    ("users", "PERSON", [("profile", "m_profile")]),
+    ("users", "PERSON", [("profile", "m_profile"), ("members", "m_members")]),
     ("tools", "BUILD", [("history", "m_history")]),
     ("settings", "SETTINGS", [("setup", "m_setup")]),
 ]
@@ -473,6 +477,8 @@ def state_marks(a) -> str:
         marks.append(t("mark_draft"))
     if getattr(a, "scheduled", False):
         marks.append(t("mark_scheduled"))
+    if getattr(a, "members", False):
+        marks.append(t("mark_members"))
     if a.changed:
         marks.append({"new": t("mark_new"), "deleted": t("mark_deleted")}.get(a.state, t("mark_changed")))
     return " ".join(marks)
@@ -518,7 +524,8 @@ class QuickChanges:
     errors: dict = field(default_factory=dict)      # field -> words
 
 
-def quick_changes(a, title: str, categories, tags, date: str, status: str, page: bool = False) -> QuickChanges:
+def quick_changes(a, title: str, categories, tags, date: str, status: str, page: bool = False,
+                  members: bool | None = None) -> QuickChanges:
     """What quick edit and the panel of the editor change: only the fields that differ from the
     article. `categories` and `tags` are a list, or text with "," between the names. A fixed page
     has the title and the status only."""
@@ -530,6 +537,8 @@ def quick_changes(a, title: str, categories, tags, date: str, status: str, page:
         out.values["title"] = title
     if (status == "draft") != bool(a.draft):
         out.values["draft"] = status == "draft"
+    if members is not None and members != a.members:
+        out.values["members"] = members
     if page:
         return out
     date = (date or "").strip()
@@ -993,7 +1002,7 @@ ADD_WIDTH = 270         # メニュー項目を追加
 PANEL_WIDTH = 280       # the settings beside the document, as in the block editor of WordPress
 
 
-class SiteApp(formapp.FormScreens, pluginapp.PluginScreens):
+class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScreens):
     """The screens. One page; the body is replaced when the screen changes."""
 
     def __init__(self, page, folder: str | None):
@@ -1028,6 +1037,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens):
         self.menu_warned = False
         self.init_forms()
         self.init_plugins()
+        self.init_members()
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments
@@ -1106,6 +1116,9 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens):
         if self.screen == "inquiries" and self.inq_table and self.inq_wide != (self.room() >= INQ_WIDE):
             self.fill_inquiries()
             changed = True
+        if self.screen == "members" and self.mem_table and self.mem_wide != (self.room() >= INQ_WIDE):
+            self.fill_members()
+            changed = True
         if self.screen in ("posts", "pages") and list_columns(self.room() - 18, self.pages) != self.columns:
             self.fill_list()
             changed = True
@@ -1152,7 +1165,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens):
               "tags": self.go_tags, "library": self.go_images, "pages": self.go_pages,
               "new_page": self.show_new_page, "comments": self.go_comments,
               "forms": self.go_forms, "new_form": self.go_new_form, "inquiries": self.go_inquiries,
-              "themes": self.go_themes, "menus": self.go_menus, "plugins": self.go_plugins, "profile": self.go_profile,
+              "themes": self.go_themes, "menus": self.go_menus, "plugins": self.go_plugins, "profile": self.go_profile, "members": self.go_members,
               "history": self.go_history, "setup": self.go_setup}[screen]
 
         async def handler(_e=None):
@@ -2525,6 +2538,12 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens):
             f["date"] = self.field(t("f_date"), date_input(art.date), width=w, on_change=self.on_field)
             out.append(f["date"])
         out.append(self.note)
+        works = memberapp.is_on(self.folder)
+        if art.members or works:
+            f["members"] = ft.Checkbox(label=t("f_members"), value=art.members, on_change=self.on_field)
+            out.append(f["members"])
+            if not works:
+                out.append(ft.Text(t("members_off"), size=12, color=ft.Colors.ORANGE_800))
         if not self.pages:
             if art.author:
                 out.append(ft.Text(f"{t('col_author')}: {art.author}", size=13))
@@ -2643,10 +2662,11 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens):
         f = self.fields
         if not self.can_set():
             return QuickChanges()
+        only = f["members"].value if "members" in f else None
         if self.pages:
-            return quick_changes(self.article, f["title"].value, [], [], "", f["status"].value, True)
+            return quick_changes(self.article, f["title"].value, [], [], "", f["status"].value, True, only)
         return quick_changes(self.article, f["title"].value, self.chosen, f["tags"].value, f["date"].value,
-                             f["status"].value)
+                             f["status"].value, members=only)
 
     async def write_article(self) -> bool:
         """Writes the body (the document) and then the fields of the form into the file."""
@@ -2810,6 +2830,8 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens):
         if r["draft"]:
             items.append(ft.Text(t("publish_draft" if publish_after and rel and rel.lower().endswith(".md") else "preview_draft"),
                                  color=ft.Colors.ORANGE_800))
+        if r["members"]:
+            items.append(ft.Text(t("preview_members"), size=12, color=QUIET))
         if r.get("scheduled"):
             items.append(ft.Text(t("preview_scheduled"), color=ft.Colors.ORANGE_800))
         if r["broken_links"]:

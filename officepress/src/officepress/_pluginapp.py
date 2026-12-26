@@ -1,5 +1,5 @@
 """The screens of the plugins in the site app: インストール済みプラグイン (the list, as in WordPress) and
-the settings of メールアドレスの本人確認."""
+the settings of メールアドレスの本人確認. Those of 会員のログイン are in `_memberapp`."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ T = {
     "mc_mail": "確認のメール", "mc_tags": "[ ] で囲んだ名前の所に、次の内容が入ります。フォームに書かれた内容は入れられません。",
     "mc_ids": "Google と Apple での確認",
     "mc_ids_help": "選ぶと、フォームを送った後の画面にボタンが出ます。アカウントのメールアドレスが、フォームに書いたアドレスと同じときに、確認が済みます。"
-                   "メールでの確認も、これまでどおり使えます。",
+                   "メールでの確認も使えます。",
     "mc_ids_setup": "使うには、Google と Apple にサイトを登録し、受け取った ID をサーバーのファイル ~/.config/officepress/外部のID.toml に書きます。"
                     "登録するときに、戻り先のアドレスとして次を写します。",
     "mc_no_url": "サイト.toml の「URL」を書くと、ここに戻り先のアドレスが出ます。",
@@ -43,7 +43,8 @@ class PluginScreens:
         self.plugin_dirty = self.plugin_warned = False
 
     def leave_plugin(self):
-        self.mcheck, self.plugin_dirty, self.plugin_warned = None, False, False
+        self.mcheck = self.mlogin = None
+        self.plugin_dirty = self.plugin_warned = False
 
     async def go_plugins(self, _e=None):
         def load():
@@ -74,14 +75,17 @@ class PluginScreens:
 
     # -- メールアドレスの本人確認 --------------------------------------------------------
 
-    async def open_plugin(self, _id: str):
+    async def open_plugin(self, id: str):
+        if id == "members":
+            await self.open_login()
+            return
         ok, r = await self.work(app.t("p_load"), lambda: (mailcheck.load(self.folder), forms.list_forms(self.folder, [])))
         if not ok:
             return
         self.mcheck, self.mc_all = r
         self.mc_hours = str(self.mcheck.hours)
         self.plugin_dirty = self.plugin_warned = False
-        self.open_screen("plugins", next(p.title for p in plugins.list_plugins(self.folder)), nav=[(app.t("to_plugins"), self.go("plugins"))])
+        self.open_screen("plugins", next(p.title for p in plugins.list_plugins(self.folder) if p.id == id), nav=[(app.t("to_plugins"), self.go("plugins"))])
         self.fill_plugin()
         self.page.update()
 
@@ -133,13 +137,15 @@ class PluginScreens:
 
     def stay_for_plugin(self) -> bool:
         """True the first time the writer leaves the settings with changes that are not saved."""
-        if self.mcheck is None or not self.plugin_dirty or self.plugin_warned:
+        if not self.plugin_dirty or self.plugin_warned:
             return False
         self.plugin_warned = True
         self.say("", app.t("plugin_unsaved"))
         return True
 
     async def write_plugin(self) -> bool:
+        if self.mlogin is not None:
+            return await self.write_login()
         hours = self.mc_hours.strip()
         if not (hours.isascii() and hours.isdigit() and 1 <= int(hours) <= mailcheck.MAX_HOURS):
             self.say("", app.t("mc_err_hours", max=mailcheck.MAX_HOURS))
@@ -152,9 +158,9 @@ class PluginScreens:
 
     async def keep_plugin(self) -> bool:
         """Before the site is saved or published from the bar: writes the settings if they were changed."""
-        return self.mcheck is None or not self.plugin_dirty or await self.write_plugin()
+        return not self.plugin_dirty or await self.write_plugin()
 
     async def do_plugin_save(self, _e=None):
         if await self.write_plugin():
-            self.fill_plugin()
-            self.say(app.t("plugin_saved" if self.mcheck.on else "plugin_saved_off"))
+            (self.fill_login if self.mlogin is not None else self.fill_plugin)()
+            self.say(app.t("plugin_saved" if (self.mlogin or self.mcheck).on else "plugin_saved_off"))

@@ -45,10 +45,13 @@ _ZERO = "0" * 40
 
 # What a key may ask for over ssh (the first word of the command)
 ALLOWED = ("git-receive-pack", "git-upload-pack", "officepress-check", "officepress-whoami",
-           "officepress-setup-server", "officepress-publish", "officepress-inquiries")
+           "officepress-setup-server", "officepress-publish", "officepress-inquiries",
+           "officepress-members")
 # The messages of the contact forms hold names and addresses (in WordPress, Flamingo shows them to
 # the administrators only)
 INQUIRY_ROLES = ("管理者", "編集者")
+MEMBER_ROLES = ("管理者",)       # who has `list_users` in WordPress
+MAX_INPUT = 1024 * 1024
 SETUP_ROLES = ("管理者",)
 PUBLISH_ROLES = ("管理者", "編集者", "投稿者")      # who has `publish_posts` in WordPress
 DRAFT_ROLES = ("寄稿者",)       # who can change only their own drafts
@@ -280,6 +283,17 @@ def shell(writer_id: str, repo: str, work: str | None = None, command: str | Non
         from . import _inquiries
         try:
             print(json.dumps(_inquiries.command(repo, args), ensure_ascii=False))
+        except (_siteops.SiteError, OSError, ValueError) as e:
+            return _refuse(str(e), 1)
+        return 0
+    if word == "officepress-members":
+        no = role_refusal("会員を見られる", MEMBER_ROLES, w["役割"])
+        if no:
+            return _refuse(no)
+        from . import _members
+        try:
+            data = json.loads(sys.stdin.buffer.read(MAX_INPUT)) if args == ["add"] else None
+            print(json.dumps(_members.command(repo, work, args, data), ensure_ascii=False))
         except (_siteops.SiteError, OSError, ValueError) as e:
             return _refuse(str(e), 1)
         return 0

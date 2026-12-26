@@ -34,6 +34,7 @@ except ImportError:
 from officework import flet as ow  # noqa: E402
 from officepress import _forms as forms  # noqa: E402
 from officepress import _inquiries as inq  # noqa: E402
+from officepress import _members as members  # noqa: E402
 from officepress import _mailcheck as mailcheck  # noqa: E402
 from officepress import _siteapp as app  # noqa: E402
 from officepress import _siteops as ops  # noqa: E402
@@ -259,9 +260,12 @@ async def drive(page):
     # プラグイン: off, on, its settings, and leaving without saving
     await call(a.go("plugins"))
     check(t("activate") in words(a.body) and t("deactivate") not in words(a.body), words(a.body))
-    await click(a.body, t("activate"))
+    def card():
+        """The box of メールアドレスの本人確認."""
+        return next(c for c in a.body.controls if "メールアドレスの本人確認" in words(c))
+    await click(card(), t("activate"))
     check(site.list_plugins(S)[0].on and any("URL" in w for w in words(a.body)) and not a.error.value, (a.error.value, words(a.body)))
-    await click(a.body, t("plugin_settings"))
+    await click(card(), t("plugin_settings"))
     box = next(x for x in parts(a.body) if getattr(x, "label", None) == "お問い合わせ")
     box.value = False
     await call(box.on_change, box)
@@ -280,6 +284,79 @@ async def drive(page):
     await call(a.go("plugins"))
     await click(a.body, t("deactivate"))
     check(not site.list_plugins(S)[0].on and mailcheck.load(S).hours == 48, "off, and the settings stay")
+
+    # 会員のログイン: its settings, the mark of a page, and 会員
+    await a.open_plugin("members")
+    check(t("ml_approve") in words(a.body) and t("mc_no_url") in words(a.body), words(a.body))
+    days = next(x for x in parts(a.body) if getattr(x, "label", None) == t("ml_days", max=365))
+    days.value = "0"
+    await call(days.on_change, days)
+    await click(a.body, t("save_form"))
+    check(a.error.value == t("ml_err_days", max=365), a.error.value)
+    days.value = "30"
+    await call(days.on_change, days)
+    join = next(x for x in parts(a.body) if isinstance(x, ft.RadioGroup))
+    join.value = "closed"
+    await call(join.on_change, join)
+    await call(a.go("posts"))
+    check(a.error.value == t("plugin_unsaved") and a.screen == "plugins", a.error.value)
+    await click(a.body, t("save_form"))
+    c = members.load(S)
+    check((c.on, c.days, c.join) == (False, 30, "closed") and a.status.value == t("plugin_saved_off"), (c, a.error.value))
+    await call(a.go("pages"))
+    await a.open_article("会社案内.md")
+    check("members" not in a.fields, "off: nothing in the panel")
+    site.set_plugin(S, "members", True)
+    await a.open_article("会社案内.md")
+    check(a.fields["members"].value is False, "the panel")
+    a.fields["members"].value = True
+    await call(a.fields["members"].on_change, a.fields["members"])
+    await a.do_save_article()
+    check("members: true" in read(os.path.join(S, "会社案内.md")), a.error.value)
+    site.set_plugin(S, "members", False)
+    await a.open_article("会社案内.md")
+    check(a.fields["members"].value is True and t("members_off") in words(a.panel_controls(a.article)), "the plugin is off")
+    a.fields["members"].value = False
+    await call(a.fields["members"].on_change, a.fields["members"])
+    a.article.members = True
+    check(app.quick_changes(a.article, "会社案内", [], [], "", "publish", True, False).values == {"members": False}
+          and app.quick_changes(a.article, "会社案内", [], [], "", "publish", True).values == {} and t("mark_members") in app.state_marks(a.article), "changes")
+    check(await a.write_article(), a.error.value)
+    check("members" not in read(os.path.join(S, "会社案内.md")), "taken away")
+    if os.name != "nt":
+        await call(a.go("members"))
+        check(t("no_members") in words(a.body) and t("mem_off") in words(a.body), words(a.body))
+        await a.show_add_members()
+        for text, error in (("", t("mem_none")), ("名前だけ", t("mem_bad", line="名前だけ")), ("a, a@example.net\n" * 2001, t("mem_too_many", n=2000))):
+            a.mem_lines.value = text
+            await click(a.body, t("mem_do_add"))
+            check(a.error.value == error, (a.error.value, error))
+        a.mem_lines.value = "".join(f"人{n}, m{n}@example.net\n" for n in range(25))
+        await click(a.body, t("mem_do_add"))
+        check(a.status.value == t("mem_added", n=25) and t("n_items", n=25) in words(a.body) and t("mem_active") + "(25)" in words(a.body), (a.error.value, words(a.body)))
+        await a.show_add_members()
+        a.mem_lines.value = "人, M1@example.net\n新しい人\tnew@example.net"
+        await click(a.body, t("mem_do_add"))
+        check(a.status.value == t("mem_added", n=1) + " " + t("mem_there", who="m1@example.net"), a.status.value)
+        await click(a.body, "›")
+        check(t("page_of", i=2, n=2) in words(a.body), words(a.body))
+        one = members.stored(bare)[0]
+        members._change(bare, one["id"], lambda m: m.update(state="pending", sent="だめ"))
+        await call(a.go("members"))
+        check(a.mem_view == "pending" and one["name"] in words(a.body) and t("mem_mail_bad", why="だめ") in words(a.body), "who waits comes first")
+        a.mem_picks, a.mem_bulk.value = {one["id"]}, "stopped"
+        await click(a.body, t("apply"))
+        check(a.status.value == t("mem_done", n=1) and t("mem_stopped") + "(1)" in words(a.body), (a.error.value, words(a.body)))
+        await a.do_mem_view("stopped")
+        for press in (1, 0):
+            a.mem_picks, a.mem_bulk.value = {one["id"]}, "delete"
+            await click(a.body, t("apply"))
+            check(len(members.stored(bare)) == 25 + press, "the second press deletes")
+        page.width = 500
+        await a.on_resize()
+        check(t("col_last") not in words(a.body), "a narrow window has fewer columns")
+        page.width = 1100
+        await a.on_resize()
 
     # 受信メッセージ
     if os.name != "nt":

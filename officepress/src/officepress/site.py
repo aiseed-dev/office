@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import html as _html
+import json
 import os
 import posixpath
 import re
@@ -191,7 +192,7 @@ def _toml_entries(text: str):
                     raise ValueError(f"line {n}: the list is not closed")
                 v, i = _strip_comment(v) + " " + lines[i].strip(), i + 1
             value = [_unquote_yaml(x) for x in _split_list(_strip_comment(v).strip()[1:-1])]
-        elif v[:1] in "\"'":
+        elif v[:1] in ('"', "'"):
             q = v[0]
             end = v.find(q, 1)
             if end < 0:
@@ -301,6 +302,7 @@ class Page:
     tags: list = field(default_factory=list)
     author: str = ""
     draft: bool = False
+    members: bool = False     # only the members of the site can read it (`_members`)
     order: int = 0            # the place of a fixed page in the default menu
     scheduled: bool = False   # not a draft, but dated after the time of the build (`is_scheduled`)
     body: str = ""            # HTML of the body (title heading included)
@@ -519,6 +521,7 @@ def _apply_meta(page: Page, meta: dict, problems: list):
     author = _meta_value(meta, "author", "著者")
     page.author = ", ".join(_as_list(author)) if isinstance(author, list) else str(author or "").strip()
     page.draft = _truthy(_meta_value(meta, "draft", "下書き") or "")
+    page.members = _truthy(_meta_value(meta, "members", "会員だけ") or "")
     order = _meta_value(meta, "order", "順番")
     if order not in (None, ""):
         try:
@@ -760,6 +763,8 @@ class Report:
     redirects: list = field(default_factory=list)   # (old address, new address) of renamed pages
     forms: dict = field(default_factory=dict)       # id of a contact form -> the pages with it
     no_alt: list = field(default_factory=list)      # (page, picture) without words for the picture
+    members: list = field(default_factory=list)     # pages for members: the site has their title only
+    private: dict = field(default_factory=dict, repr=False)     # what only members get: path -> bytes. Not written by `build`
 
     def __str__(self) -> str:
         lines = [
@@ -768,6 +773,7 @@ class Report:
             f"categories {len(self.categories)}, tags {len(self.tags)}, files copied {len(self.copied)}",
         ]
         for label, items in (("draft skipped", self.skipped_drafts), ("scheduled", self.scheduled),
+                             ("members only", self.members),
                              ("no title", self.untitled),
                              ("removed", self.removed), ("warning", self.warnings),
                              ("unknown mark", self.unknown_marks),
@@ -783,9 +789,9 @@ class Report:
 
 _TEXT = {
     "ja": {"home": "ホーム", "archive": "記事一覧", "categories": "カテゴリー", "tags": "タグ", "tag": "タグ: {}", "comments": "コメント", "latest": "新着記事",
-           "more": "すべての記事", "category": "カテゴリー: {}", "articles": "{} 件", "powered": ""},
+           "more": "すべての記事", "category": "カテゴリー: {}", "articles": "{} 件", "login": "ログインして読む", "powered": ""},
     "en": {"home": "Home", "archive": "Archive", "categories": "Categories", "tags": "Tags", "tag": "Tag: {}", "comments": "Comments", "latest": "Latest articles",
-           "more": "All articles", "category": "Category: {}", "articles": "{}", "powered": ""},
+           "more": "All articles", "category": "Category: {}", "articles": "{}", "login": "Log in to read", "powered": ""},
 }
 
 SITE_CSS = """
@@ -1022,6 +1028,10 @@ class _Builder:
         self.unknown: set = set()
         self.forms = None              # the contact forms (フォーム/), read when a page has one
         self.mail_check = None         # the plugin メールアドレスの本人確認, read with the forms
+        self.login = None              # the plugin 会員のログイン, if it works on this site
+        self.login_address = ""
+        self.private: dict = {}        # path of a page or file for members -> bytes
+        self.private_copies: dict = {} # like `copies`, for the files that a page for members names
         self.form_pages: dict = {}     # id of a form -> the pages (their paths under the output) with it
 
     # --- shared parts
@@ -1237,7 +1247,7 @@ class _Builder:
                 return m.group(0)
             src = os.path.join(self.folder, *target.split("/"))
             if os.path.isfile(src):
-                self.copies[target] = src
+                (self.private_copies if page.members else self.copies)[target] = src
             elif attr.lower() == "src" or "." in posixpath.basename(target):
                 self.r.broken_links.append((page.rel, raw))
             return m.group(0)
@@ -1310,6 +1320,9 @@ class _Builder:
             if f is None:
                 self.r.warnings.append(f"{page.rel}: フォーム「{title or id}」がありません。ページには何も出しません")
                 return ""
+            if page.members:
+                self.r.warnings.append(f"{page.rel}: 会員だけのページには、フォームを置けません。ページには出しません")
+                return ""
             if not action:
                 self.r.warnings.append(f"{page.rel}: フォーム「{f.title}」を受け取る所がないので、ページには出しません"
                                        "(サイト.toml の「フォームの送り先」)")
@@ -1340,10 +1353,61 @@ class _Builder:
         said = self._comments(page)
         inner = f'<article class="{"post" if page.is_article else "page"}">\n{body}</article>\n{said}'
         css = page.css or self.default_css
-        self.files[url] = self.wrap(url, page.title, inner, css, page.excerpt, "page",
-                                    plain + said, page).encode("utf-8")
+        html = self.wrap(url, page.title, inner, css, "" if page.members else page.excerpt, "page", plain + said, page)
+        if page.members:
+            self.private[url] = html
+            self.private.update(page.assets)
+            self.files[url] = self.stub(page).encode("utf-8")
+            return
+        self.files[url] = html.encode("utf-8")
         for rel, data in page.assets:
             self.files.setdefault(rel, data)
+
+    # --- pages for members
+
+    def stub(self, page: Page) -> str:
+        """What everybody sees in the place of a page for members: its title, and the way in."""
+        url = page.url
+        to = self.login_address + "page/" + quote(url, safe="/-_.~")
+        head = f"<h1>{_esc(page.title)}</h1>\n"
+        body = f'<p>{_esc(self.login.words)}</p>\n<p><a href="{_esc(to)}">{_esc(self.words["login"])}</a></p>\n'
+        meta = self.meta_line(page, url) if page.is_article else ""     # a design writes the date itself
+        inner = f'<article class="{"post" if page.is_article else "page"}">\n{head}{meta}{body}</article>\n'
+        return self.wrap(url, page.title, inner, self.default_css, self.login.words, "page", head + body, page)
+
+    def private_links(self, url: str, html: str) -> str:
+        """A page for members has another address than its place in the site: every link is written out."""
+        def fix(m):
+            attr, q, link = m.group(1), m.group(2), _html.unescape(m.group(3))
+            sp = urlsplit(link)
+            if not link or sp.scheme or sp.netloc or link.startswith("/"):
+                return m.group(0)
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(url), unquote(sp.path))) if sp.path else url
+            base = self.login_address + "page/" if path in self.private else self.s.url
+            frag = "#" + sp.fragment if sp.fragment else ""
+            return f"{attr}={q}{_esc(base + quote(path, safe='/-_.~') + frag)}{q}"
+        html = re.sub(r'\b(href|src)=(["\'])(.*?)\2', fix, html, flags=re.S | re.I)
+        base = f'<base href="{_esc(self.s.url + quote(url, safe="/-_.~"))}">'       # for what the design writes in other ways
+        return re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + base, html, count=1)
+
+    def finish_private(self) -> dict:
+        """The files for `_members`: the pages, the files that no public page has, the look of the
+        screens of the login, and the list of all this."""
+        from . import _members
+        for rel, src in sorted(self.private_copies.items()):
+            if rel in self.files:
+                self.r.warnings.append(f"{rel}: 会員だけのページのファイルですが、公開のページかデザインにもあるので、だれでも読めます")
+                continue
+            with open(src, "rb") as f:
+                self.private[rel] = f.read()
+        pages = [p for p in self.articles + sorted(self.fixed, key=lambda p: (p.order, p.title, p.rel)) if p.members]
+        out = {"page/" + rel: self.private_links(rel, data).encode("utf-8") if isinstance(data, str) else data for rel, data in self.private.items()}
+        frame = self.wrap("index.html", _members.FRAME_TITLE, _members.FRAME_BODY + "\n", self.default_css, content=_members.FRAME_BODY)
+        out[_members.FRAME] = self.private_links("index.html", frame).encode("utf-8")
+        out[_members.LIST] = json.dumps({
+            "pages": [{"url": p.url, "title": p.title, "date": p.date.strftime(self.s.date_format) if p.date else ""} for p in pages],
+            "files": sorted(self.private)}, ensure_ascii=False).encode("utf-8")
+        return out
 
     def build_lists(self):
         w = self.words
@@ -1437,6 +1501,8 @@ class _Builder:
 
     def _feed_body(self, p: Page) -> str:
         """The body of an article for the feed: without its title, every link from the top."""
+        if p.members:
+            return f"<p>{_esc(p.excerpt)}</p>"
         body = self.fill_forms(p, self.rewrite(p, p.body), show=False)
         h1 = re.search(r"<h1[^>]*>(.*?)</h1>\s*", body, re.S)
         if h1 and _html.unescape(re.sub(r"<[^>]+>", "", h1.group(1))).strip() == p.title:
@@ -1642,6 +1708,25 @@ def _former_names(folder: str) -> tuple:
     return out, drafts
 
 
+def _login_of(folder: str, s: Settings, pages: list, r: Report, show: str | None):
+    """The settings of the plugin 会員のログイン if it works on this site, or None: then the pages for
+    members are left out. The preview (`show`) has the page itself."""
+    from . import _members
+    try:
+        c = _members.load(folder)
+        no = _members.why_not(s) if c.on else "「会員のログイン」のプラグインが無効なので、会員だけのページは公開しません。"
+    except _members.SiteError as e:
+        c, no = None, str(e)
+    ours = [p for p in pages if p.members]
+    for p in ours:
+        p.members = p.rel != show
+        if p.members and c:
+            p.excerpt = c.words
+    if no and (ours or c is None or c.on):
+        r.warnings.append(no + (" " + "、".join(p.rel for p in ours if p.members)).rstrip())
+    return None if no else c
+
+
 def build(folder: str, out: str | None = None, now=None, _show: str | None = None,
           _design: str | None = None) -> Report:
     """Builds the site in `folder` into `out` (default: the `出力` setting, `公開` under the
@@ -1673,6 +1758,9 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     r.scheduled = [p.rel for p in waiting]
     r.next_scheduled = waiting[0].date.strftime("%Y-%m-%d %H:%M:%S") if waiting else ""
     pages = [p for p in pages if not p.draft and not p.scheduled]
+    login = _login_of(folder, s, pages, r, _show)
+    pages = [p for p in pages if not p.members or login]
+    r.members = [p.rel for p in pages if p.members]
     r.untitled = [p.rel for p in pages if p.untitled]
     r.articles = sum(1 for p in pages if p.is_article)
     r.fixed_pages = len(pages) - r.articles
@@ -1680,6 +1768,9 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     b = _Builder(folder, s, pages, r)
     b.renamed, b.never_public = _former_names(folder)
     b.default_css = default_css
+    if login:
+        from . import _members
+        b.login, b.login_address = login, _members.address(s)
     # another design folder for a preview ("" for the built-in layout)
     design_files = _load_design(os.path.join(folder, DESIGN_DIR) if _design is None else _design, b, r)
     # build the pages in a fixed order: all css names are decided by it
@@ -1715,6 +1806,8 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
             if rel.endswith(".html") and noindex not in data:
                 b.files[rel] = re.sub(rb"(?i)</head>", lambda m: noindex + m.group(0), data, count=1)
         b.files.setdefault("robots.txt", b"User-agent: *\nDisallow: /\n")
+    if login:
+        r.private = b.finish_private()
     r.broken_links = sorted(set(r.broken_links))
     r.unknown_marks = sorted(b.unknown)
     r.forms = b.form_pages
@@ -1779,6 +1872,7 @@ _FORM_OPS = ("Form", "Mail", "list_forms", "get_form", "save_form", "copy_form",
              "check_form")
 _INQUIRY_OPS = ("list_inquiries", "set_inquiries", "delete_inquiries")
 _PLUGIN_OPS = ("Plugin", "list_plugins", "set_plugin")
+_MEMBER_OPS = ("list_members", "add_members", "set_members", "delete_members")
 _COMMENT_OPS = ("check_submission", "judge", "read_comments", "review_comments", "moderate_comment")
 
 
@@ -1802,6 +1896,9 @@ def __getattr__(name):
     if name in _PLUGIN_OPS:
         from . import _plugins
         return getattr(_plugins, name)
+    if name in _MEMBER_OPS:
+        from . import _members
+        return getattr(_members, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

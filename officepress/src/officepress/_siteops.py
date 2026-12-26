@@ -87,6 +87,7 @@ class Article(_Result):
     author: str = ""
     order: int = 0            # the place of a fixed page in the default menu
     draft: bool = False
+    members: bool = False     # only the members of the site can read it (`_members`)
     scheduled: bool = False   # not a draft, but dated later than now: the build leaves it out until then
     changed: bool = False     # not saved yet (new, edited or deleted since the last save)
     state: str = ""           # "" | "new" | "modified" | "deleted"
@@ -667,7 +668,7 @@ def _info_of(rel: str, text: str) -> Article:
                 page.title = h.group(1).strip()
     a.title = page.title or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     a.date, a.categories, a.draft, a.tags = page.date, page.categories, page.draft, page.tags
-    a.author, a.order = page.author, page.order
+    a.author, a.order, a.members = page.author, page.order, page.members
     a.kind = "article" if page.date else "page"
     return a
 
@@ -703,13 +704,13 @@ def list_articles(folder: str, include_pages: bool = True, now=None) -> list:
 _FM_KEYS = {"title": ("title", "タイトル", "題名"), "date": ("date", "日付"),
             "category": ("category", "categories", "カテゴリー", "カテゴリ", "分類"),
             "tags": ("tags", "tag", "タグ"),
-            "draft": ("draft", "下書き")}
+            "draft": ("draft", "下書き"), "members": ("members", "会員だけ")}
 
 
 def set_article_meta(folder: str, path: str, title: str | None = None, categories=None,
-                     date=None, draft: bool | None = None, tags=None) -> Article:
-    """Writes the title, categories, tags, date and draft mark of a Markdown article into its front
-    matter. An argument that is None is left as it is. Only the lines of those keys change; the
+                     date=None, draft: bool | None = None, tags=None, members: bool | None = None) -> Article:
+    """Writes the title, categories, tags, date, draft mark and mark for members of a Markdown article
+    into its front matter. An argument that is None is left as it is. Only the lines of those keys change; the
     other lines of the file are kept byte for byte, and a file without front matter gets one.
     `path` is under the site folder (as `Article.path`). Returns the article as listed."""
     f = _site_folder(folder)
@@ -744,6 +745,8 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
         new["tags"] = ("tags: " + _fm_list(names)) if names else ""
     if draft is not None:
         new["draft"] = "draft: true" if draft else ""
+    if members is not None:
+        new["members"] = "members: true" if members else ""
     head = lines[1:end] if has_fm else []
     rest = lines[end + 1:] if has_fm else lines
     out: list = []
@@ -774,7 +777,7 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
         else:
             skip_items = False
         out.append(line)
-    for name in ("title", "date", "category", "tags", "draft"):
+    for name in ("title", "date", "category", "tags", "draft", "members"):
         if name in new and name not in done and new[name]:
             out.append(new[name] + cr)
     if has_fm or out:
@@ -907,6 +910,7 @@ def preview(folder: str, path: str | None = None, out: str | None = None, now=No
     writer can look at the pages with the design. Returns `out` (the folder, which the caller
     removes with `shutil.rmtree`), `page` (the built page of `path`, as a file path, or the
     top page), `draft` (the article is a draft: this build has it, a published site does not),
+    `members` (only members will be able to read it: this build shows it),
     `built`, `warnings` and `broken_links`. An article that is dated later is shown as it will
     look at its date (`scheduled` is true), so the build is made for that time. `design` is the
     `id` of a design of `site_designs`: the site is shown with it, without changing to it."""
@@ -919,11 +923,11 @@ def preview(folder: str, path: str | None = None, out: str | None = None, now=No
         except ValueError as e:
             raise SiteError(str(e))
     out_dir = out or tempfile.mkdtemp(prefix="ow-preview-")
-    scheduled = draft = False
+    scheduled = draft = members = False
     rel = path.replace(os.sep, "/") if path else None
     if rel:
         art = _read_info(f, rel)
-        draft = bool(art.draft)
+        draft, members = bool(art.draft), art.members
         if _site.is_scheduled(art.date, _site.site_now(_site.load_settings(f), now)):
             scheduled, now = True, art.date
     try:
@@ -938,7 +942,7 @@ def preview(folder: str, path: str | None = None, out: str | None = None, now=No
     if page is None:
         top = os.path.join(out_dir, "index.html")
         page = top if os.path.isfile(top) else (os.path.join(out_dir, *rep.built[0].split("/")) if rep.built else None)
-    return {"out": out_dir, "page": page, "draft": draft, "scheduled": scheduled, "built": list(rep.built),
+    return {"out": out_dir, "page": page, "draft": draft, "members": members, "scheduled": scheduled, "built": list(rep.built),
             "warnings": list(rep.warnings), "broken_links": [list(b) for b in rep.broken_links]}
 
 
@@ -1515,6 +1519,10 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
             out["warnings"].append("フォームを受け取るプログラム(officepress receive)が、サーバーでまだ動いていません。"
                                    "ページのフォームから送っても届きません")
         out["warnings"] += _inquiries.not_ready(w)
+    if not _personal(s):
+        from . import _members
+        _members.keep(w, report.private)
+        out["warnings"] += _members.not_ready(w)
     out["broken_links"] = [f"{p} -> {l}" for p, l in report.broken_links]
     if kind == "folder":
         dest = os.path.abspath(os.path.expanduser(s.target_folder.strip()))
@@ -2221,7 +2229,7 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--language", default="ja")
     p.add_argument("--accept-new-host-key", action="store_true")
 
-    from . import _comments, _design, _forms, _inquiries, _menus, _plugins, _sitecontent
+    from . import _comments, _design, _forms, _inquiries, _members, _menus, _plugins, _sitecontent
     _sitecontent.add_commands(cmd)
     _menus.add_commands(cmd)
     _comments.add_commands(cmd)
@@ -2229,6 +2237,7 @@ def main(argv: list | None = None) -> int:
     _forms.add_commands(cmd)
     _inquiries.add_commands(cmd)
     _plugins.add_commands(cmd)
+    _members.add_commands(cmd)
 
     a = ap.parse_args(argv)
     js = getattr(a, "json", False)
@@ -2250,6 +2259,8 @@ def main(argv: list | None = None) -> int:
             rc = _inquiries.run(a, _emit)
         if rc is None:
             rc = _plugins.run(a, _emit)
+        if rc is None:
+            rc = _members.run(a, _emit)
         if rc is not None:
             return rc
         if a.cmd == "add-writer":

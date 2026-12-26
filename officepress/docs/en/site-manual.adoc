@@ -75,7 +75,7 @@ The screen has the same order and the same names as the management screens of Wo
 |お問い合わせ (contact) |コンタクトフォーム, フォームを追加, 受信メッセージ |Contact forms, and the messages they received
 |外観 (appearance) |テーマ, メニュー |The look of the site and its menus
 |プラグイン (plugins) |インストール済みプラグイン |Functions that you turn on when you need them
-|ユーザー (users) |プロフィール |Your name in the history
+|ユーザー (users) |プロフィール, 会員 |Your name in the history, and the members who can read the pages for members
 |ツール (tools) |履歴 |Who changed what and when, for the whole site
 |設定 (settings) |最初の準備 |The first setup again
 |===
@@ -118,6 +118,7 @@ After the title there can be marks:
 
 |下書き |The post is a draft. A draft is not published
 |予約済み |The post is scheduled: its date is later than now. It is not published until then
+|会員だけ |Only members who are logged in can read the post (see "Pages for members")
 |未保存 |You changed the post and have not saved it yet
 |新規 |The post is new and has not been saved yet
 |===
@@ -211,6 +212,7 @@ The panel has these fields. They are not part of the body. The app writes them i
 |Field |Content
 
 |ステータス |公開済み (published) or 下書き (draft). A draft does not appear in the site. When the date is later than now, 公開済み becomes 予約済み (scheduled)
+|会員だけに見せる |Only members who are logged in can read it. It appears when the plugin 会員のログイン is on
 |日付 |Written like `2026-12-25`, or with a time, `2026-12-25 09:00`. A date without a time is midnight of that day
 |投稿者 |The `author` at the top of the file. It cannot be changed here
 |カテゴリー |Put check marks. A new name is typed into 新しいカテゴリー and added with 追加
@@ -219,12 +221,12 @@ The panel has these fields. They are not part of the body. The app writes them i
 |ゴミ箱へ移動 |Moves the post to the trash
 |===
 
-The panel of a fixed page has ステータス, 履歴 and ゴミ箱へ移動.
+The panel of a fixed page has ステータス, 会員だけに見せる, 履歴 and ゴミ箱へ移動.
 In a file that is not Markdown (`.adoc`, `.html`), the title and the panel cannot be changed.
 
 A post that is not a draft and has a date 60 seconds or more from now is scheduled. It is not published until its date. Dates are compared in the local time of the site (`時差` in `サイト.toml`).
 
-If you change the title, the status, the date, the categories or the tags, the editor is read again after the save, so that it shows the file as it is now. You cannot undo the typing from before the save.
+If you change the title, the status, 会員だけに見せる, the date, the categories or the tags, the editor is read again after the save, so that it shows the file as it is now. You cannot undo the typing from before the save.
 
 === Pictures
 
@@ -503,6 +505,79 @@ The buttons cannot confirm these addresses. The page says so, and the visitor us
 
 The administrator of the server prepares this first ("Registering at Google and Apple" in part 2).
 
+==== Pages for members
+
+The plugin 会員のログイン makes pages that only members can read. Like the forms, it needs a server of your own, so a personal site cannot use it. There are no passwords: a member logs in with an address that arrives by mail.
+
+===== Making a page for members
+
+Open a post or a fixed page in the editor, put a check mark at 会員だけに見せる in the panel at the right, and publish. `members: true` (or `会員だけ: はい`) at the top of the file does the same. In an `.adoc` file, write `:members: true` at the top.
+
+* Everybody can see the title, the date, the categories, the tags, the text of 会員でない人に出す案内 and the link ログインして読む. The body does not appear in the lists, the feed or the description for search engines either. Do not write anything secret into the title
+* Pictures that only pages for members use, and files that these pages link to, such as a PDF, are for members as well. A file that another page uses too can be seen by everybody, and the report of the publish names it
+* A page for members cannot have a contact form. The report of the publish says so
+* When a page was public before, its body leaves the site with the next publish. Copies at search engines and on the PCs of readers cannot be taken back
+
+While the plugin is off, pages for members are not in the site at all, not even their titles.
+
+===== Becoming a member
+
+会員登録 in the settings of the plugin has three choices.
+
+[cols="1,3"]
+|===
+|Setting |What happens
+
+|だれでも登録できる |Anybody becomes a member when the mail address is confirmed
+|登録の後に、管理者が承認する |After the address is confirmed, the person waits in 承認待ち. When the administrator approves, the person becomes a member and gets a mail. This is chosen at first
+|サイトからは受け付けない |Only people whom the administrator adds in the screen 会員 are members
+|===
+
+To register, a visitor writes a name and a mail address into the registration page, opens the address in the mail that arrives, and presses 登録する. The address works once, for 24 hours.
+
+These are the other settings.
+
+[cols="1,3"]
+|===
+|Setting |Meaning
+
+|会員登録の画面に出す案内 |A text for the registration page, for example what the name and the address are used for
+|会員登録を知らせる宛先 |This address gets a mail when somebody registers. No mail when it is empty
+|会員でない人に出す案内 |The text in the place of the body of a page for members
+|ログインしたままにする日数 |How long a member stays logged in, from 1 to 365 days. 14 at first
+|送信元 |The sender of the mails. When it is empty, the sender in the settings of the server is used
+|Google と Apple でのログイン |Adds the buttons Google でログイン and Apple でログイン to the login page. They work when the account has the same mail address as the member. They cannot be used to register. The button of Google works for addresses of `@gmail.com` and Google Workspace only. The administrator prepares this first ("Registering at Google and Apple" in part 2)
+|===
+
+Under the settings are the addresses of the login and the registration. Add them with カスタムリンク in メニュー of 外観 to open them from the menu of the site.
+
+===== What a member does
+
+* Log in: type the mail address, open the address in the mail with the same browser, and press ログインする. The address works once, for 1 hour. The page says the same for an address that is not a member's, so that nobody can find out who is a member
+* The page of the member: it lists the pages for members. The member can change the name, log out and leave there. Leaving deletes the name and the mail address from the server
+
+One address gets at most 5 mails for login and registration in an hour. A member can be logged in with 10 browsers at the same time. With one more, the oldest is logged out.
+
+===== The list of members
+
+会員 under ユーザー lists the members. Only the 管理者 (administrator) of the server can use it. Names and mail addresses are personal, so they are on the server only. They are not in the site folder and not in the history.
+
+image::../images/members.png[The list of members,720]
+
+The links above the table choose 会員 (members), 承認待ち (waiting for approval), 確認待ち (the address is not confirmed yet) and 停止中 (stopped). One without anybody does not appear. Somebody in 確認待ち is removed after 1 day.
+Put check marks at the left of the rows, choose from 一括操作 and press 適用.
+
+[cols="1,3"]
+|===
+|Action |What it does
+
+|承認する |Makes the person a member and sends a mail
+|承認しない, 停止する |Moves the person to 停止中. Pages for members can no longer be read, at once. 停止をやめる takes it back
+|完全に削除する |Deletes the name and the mail address. It cannot be undone. Nothing is deleted until you press 適用 a second time
+|===
+
+In 会員を追加, write one person per line, like `佐藤 太郎, taro@example.com`. You can also paste two columns from Excel, the name and the mail address. Up to 2000 people at a time, or 50 when you choose 登録したことをメールで知らせる, which sends each of them a mail.
+
 === The theme
 
 テーマ (under 外観) shows the looks that the site can have. A theme is a design folder (see "The design folder" in Part 2).
@@ -643,6 +718,7 @@ officepress add-writer hanako --repo /srv/blog.git \
 |Make the site on the server (`officepress-setup-server`) |yes |no |no |no
 |Publish (`officepress-publish`) |yes |yes |yes |no
 |Read, move and delete 受信メッセージ (`officepress-inquiries`) |yes |yes |no |no
+|List, add, approve and delete members (`officepress-members`) |yes |no |no |no
 |Take in the changes of others |yes |yes |yes |yes
 |Save changes |yes |yes |yes |own drafts only
 |===
@@ -664,6 +740,7 @@ With this key, the server runs only these commands. It refuses everything else w
 * `officepress-setup-server`: makes the repository and the working copy. The places are fixed by `--repo` and `--work`; the writer cannot choose them. For a writer who is not a 管理者, it changes nothing: it says that the site is there, or refuses
 * `officepress-publish`: builds and publishes the site, for 管理者, 編集者 and 投稿者
 * `officepress-inquiries`: lists, moves and deletes the messages of the contact forms, for 管理者 and 編集者
+* `officepress-members`: lists, adds, approves, stops and deletes members, for 管理者 only
 
 The server's repository gets a hook that checks what is pushed (`setup-server` installs it). For every new commit, the hook checks that the author and the committer have the name and the e-mail of this key's writer. If not, it refuses the push with a reason in Japanese, so nobody can send a change in another writer's name. For a 寄稿者 it also checks the changed files, as described above. A repository without a list of writers is not checked. A forced push and the removal of a branch are refused too.
 In the first setup, the app sets the name and the e-mail of the server's list as the writer of the site folder on this PC.
@@ -752,9 +829,28 @@ The mail goes through the server in `~/.config/officepress/メール.toml` of th
 
 If the plugin メールアドレスの本人確認 is on, this program also sends the mail with the address to open, and that address is `/officepress-form` too. nginx needs no other setting. The mail settings above are required.
 
+==== The login of members on the server
+
+`officepress receive` also does the work of the plugin 会員のログイン. `URL` in サイト.toml must have the address of the site, starting with `https://`. In nginx, add this to the `server` of the site as well:
+
+[source,nginx]
+----
+location /officepress-member/ {
+    proxy_pass http://127.0.0.1:8765;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+----
+
+After an update of OfficePress, restart the program with `systemctl --user restart officepress-receive.service`.
+
+* Pages and pictures for members are not written into the published folder. They are in `.git/officepress-members/` of the working copy on the server, and this program hands them only to people who are logged in. When the setting of nginx is missing, the bodies still do not get out. The link ログインして読む then leads nowhere
+* The members are files in the folder next to the repository (`/srv/blog.会員` for `/srv/blog.git`), one per person, which only the shared account can read. They are not in git, so include this folder in your backup
+* The source of a page for members is in the repository, like every other page. All writers can read it
+* When the site is published to Cloudflare and you have a server, the login of members uses the server in `フォームの送り先` too
+
 ==== Registering at Google and Apple
 
-Do this only when visitors may confirm their address with a Google or Apple account. The site must use HTTPS. The server connects to Google or Apple only when a visitor presses the button.
+Do this only when visitors may confirm their address, or members may log in, with a Google or Apple account. One registration is enough for both plugins. The site must use HTTPS. The server connects to Google or Apple only when a visitor presses the button.
 In both places, register the address that the settings of the plugin show, such as `https://www.example.jp/officepress-form`, as the address to return to.
 
 * Google: in the Google Cloud Console, fill in Branding, and make a client for a web application in Clients. Add the address to the authorized redirect URIs. You get a client ID and a client secret
@@ -809,7 +905,7 @@ These keys are for the pages and the feed.
 |`前に承認した人は承認` |A comment is proposed for approval when its name and e-mail address were approved before (default `true`)
 |`コメントのリンクの上限` |A comment with this many links or more waits (default 2; 0 turns the check off)
 |`保留の語`, `禁止の語` |One word per line (inside `"""`, or as `["word", "word"]`). A word of the first list makes the comment wait, one of the second puts it in the trash. A message of a contact form with a word of the second list goes to スパム
-|`フォームの送り先` |The address that receives the contact forms (default `/officepress-form` when the site is published to a folder of the server)
+|`フォームの送り先` |The address that receives the contact forms (default `/officepress-form` when the site is published to a folder of the server). The login of members uses the same server
 |`コメントを閉じる日数` |No comments this many days after the date of the post (default 0: never closes)
 |`返信の深さ` |How deep replies are indented (default 5)
 |===
@@ -918,7 +1014,7 @@ After every change, run `design-check`. It reports marks the build does not know
 |A page |`<names of the parents>/<name>.md`, with `order` if the page has a number in the list. A page has no date
 |The status draft or pending |`draft: true`
 |The status future |The date is kept, so the post waits for its date
-|Private, or protected by a password |`draft: true`, and listed in the report. A static site cannot ask for a login or a password
+|Private, or protected by a password |`draft: true`, and listed in the report. This keeps it from being published. For a page that members may read, remove `draft: true` and write `members: true` (see "Pages for members")
 |The trash |The same path under `ごみ箱/`
 |A name made of marks the site does not use |The name of the file follows the rule of a new post. A second post with the same day and name gets `-2`
 |A body with blocks |Markdown for paragraph, heading, list, quote, code, image, table and separator. Galleries and columns become HTML with the same classes as the HTML editor (`gallery`, `columns columns-<n>`). An embed becomes an `<iframe>`. A group becomes a `<div class="group">`. A block without a Markdown form stays HTML. A block that has no saved HTML (a dynamic block such as the latest posts) is left out and listed
@@ -974,9 +1070,12 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |フォームを追加 |`officepress form-new <folder> <title> --kind contact --to <address>` (`--page` also makes the fixed page. Kinds: `contact`, `department`, `brochure`, `booking`, `event`, `survey`)
 |Copy or remove a form |`officepress form-copy <folder> <id>`, `officepress form-delete <folder> <id>`
 |受信メッセージ |`officepress inquiries <folder>` (`--state inbox`, `waiting`, `spam` or `trash`)
-|The plugins, 有効化 and 無効化 |`officepress plugins <folder>`, `officepress plugin <folder> mail-check on` (or `off`)
+|The plugins, 有効化 and 無効化 |`officepress plugins <folder>`, `officepress plugin <folder> mail-check on` (or `off`; the login of members is `members`)
+|会員 |`officepress members <folder>` (`--state active`, `pending`, `new` or `stopped`)
+|会員を追加 |`officepress add-members <folder>` (one person per line on the standard input; `--mail` tells them)
+|Approve, stop or delete members |`officepress member <folder> active <id>` (also `stopped`, `delete`)
 |Move or delete messages |`officepress inquiry <folder> trash <id>` (also `inbox`, `spam`, `delete`)
-|Receive the forms (on the server) |`officepress receive <working copy>`
+|Receive the forms and the logins (on the server) |`officepress receive <working copy>`
 |Read a WordPress export into the site folder |`officepress import-wxr <export file> <folder> --uploads <uploads folder>`
 |A base design into `デザイン/` |`officepress design-use <folder> <name>` (list: `design-list`)
 |The designs of the site, change to one |`officepress design-list <folder>`, `officepress design-switch <folder> <name>` (`""` is the plain look)
