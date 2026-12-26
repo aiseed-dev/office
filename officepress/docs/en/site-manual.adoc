@@ -67,6 +67,7 @@ The screen has the same order and the same names as the management screens of Wo
 |===
 |Menu |Screens |What they are for
 
+|ダッシュボード (dashboard) |ホーム |The state of the site, and a place to note a draft
 |投稿 (posts) |投稿一覧, 投稿を追加, カテゴリー, タグ |Posts: the pages with a date, such as news
 |メディア (media) |ライブラリ |The pictures of the site
 |固定ページ (pages) |固定ページ一覧, 固定ページを追加 |Pages without a date, such as "About us"
@@ -76,7 +77,26 @@ The screen has the same order and the same names as the management screens of Wo
 |設定 (settings) |最初の準備 |The first setup again
 |===
 
-The dashboard, the appearance and the plugins of WordPress are not in the menu. The editor and the screen before publishing use the whole window, without the menu.
+The appearance and the plugins of WordPress are not in the menu. The editor and the screen before publishing use the whole window, without the menu.
+
+=== The dashboard
+
+ダッシュボード shows the state of the site on one screen.
+
+image::../images/dashboard.png[The dashboard,720]
+
+[cols="1,3"]
+|===
+|Part |Content
+
+|概要 (at a glance) |The number of published posts, of published fixed pages and of approved comments. Click one to open its list or the screen コメント. Without comments that line is not shown
+|アクティビティ (activity) |公開間近: up to 5 scheduled posts, the next one first. 最近公開: up to 5 published posts, the newest first. 最近のコメント: up to 5 approved comments, the newest first. Click a title to open it in the editor
+|クイックドラフト (quick draft) |Type タイトル and 内容 and press 下書き保存 to make a draft with the date of today. 内容 is Markdown. The draft has no category
+|最新の下書き (your recent drafts) |Up to 3 of your drafts, the newest first. Drafts without an author are shown too. When there are more, すべての下書きを表示 opens the list of all drafts of the site
+|===
+
+公開済み means that the post is neither a draft nor scheduled. It is on the site after the next 公開.
+A quick draft is a file already. Press 下書きで保存 to record it.
 
 === The list of posts
 

@@ -99,10 +99,37 @@ check(app.list_page(many, 9)[1] == 3 and app.list_page([], 1) == ([], 1, 1), "a 
 check(app.list_columns(1100) == ["author", "categories", "tags", "comments", "date"], app.list_columns(1100))
 check("tags" not in app.list_columns(700) and app.list_columns(100) == ["date"], "narrow: the date stays")
 check(app.list_columns(1100, True) == ["author", "comments", "date"], "fixed pages")
-check([s for s, _i, _subs in app.MENU] == ["posts", "media", "pages", "comments", "users", "tools", "settings"],
+check([s for s, _i, _subs in app.MENU] == ["dashboard", "posts", "media", "pages", "comments", "users", "tools", "settings"],
       "the order of the menu of WordPress")
 check(all("m_" + s in app.T and all(label in app.T for _k, label in subs) for s, _i, subs in app.MENU), "labels")
 check(app.menu_section("tags") == "posts" and app.menu_section("") == "", "menu_section")
+# the dashboard
+now = datetime.datetime(2026, 12, 26, 10, 0)
+
+
+def dated(path, day, author="花子", **kw):
+    a = types.SimpleNamespace(path=path, title=path, kind="article", date=day, draft=False, scheduled=False,
+                              author=author)
+    a.__dict__.update(kw)
+    return a
+
+
+D = datetime.datetime
+dash_items = [dated(f"p{i}", D(2026, 12, i)) for i in range(1, 8)] \
+    + [dated(f"f{i}", D(2027, 1, i), scheduled=True) for i in range(1, 7)] \
+    + [dated(f"d{i}", D(2026, 11, i), draft=True) for i in range(1, 6)] \
+    + [dated("other", D(2026, 12, 25), draft=True, author="太郎"), dated("anon", D(2026, 12, 24), draft=True, author=""),
+       dated("会社", None, kind="page"), dated("準備中", None, kind="page", draft=True)]
+said = [(dash_items[0], {"id": str(i), "date": f"2026-12-{i:02d}", "name": "客", "content": "x"}) for i in range(1, 8)]
+d = app.dashboard(dash_items, said, "花子")
+check((d.posts, d.pages, d.comments) == (7, 1, 7), d)
+check([a.path for a in d.soon] == ["f1", "f2", "f3", "f4", "f5"], "the next one first")
+check([a.path for a in d.recent] == ["p7", "p6", "p5", "p4", "p3"], "the newest first")
+check([a.path for a in d.drafts] == ["anon", "d5", "d4"] and d.more_drafts, "the drafts of the writer")
+check([c["id"] for _a, c in d.comments_new] == ["7", "6", "5", "4", "3"], "the newest comments")
+check(app.dashboard([]) == app.Dashboard(), "an empty site")
+check([app.day_text(x, now) for x in (D(2026, 12, 26, 9, 5), D(2026, 12, 27), D(2026, 1, 3), D(2027, 1, 3), None)]
+      == ["今日 09:05", "明日", "1月3日", "2027年1月3日", ""], "the dates of the dashboard")
 # quick edit: only what differs
 q = app.quick_changes(items[0], "新製品のお知らせ", "お知らせ、製品", "", "2026-12-20", "publish")
 check(not q.values and not q.errors, q)

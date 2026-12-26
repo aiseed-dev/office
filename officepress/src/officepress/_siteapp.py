@@ -45,12 +45,21 @@ T = {
     "title": "サイトの管理",
     "no_writer": "(名前が未設定)", "history": "履歴", "publish": "公開",
     # the menu at the left: the names and the order of WordPress
+    "m_dashboard": "ダッシュボード", "m_home": "ホーム",
     "m_posts": "投稿", "m_all_posts": "投稿一覧", "m_add_post": "投稿を追加", "m_categories": "カテゴリー", "m_tags": "タグ",
     "m_media": "メディア", "m_library": "ライブラリ",
     "m_pages": "固定ページ", "m_all_pages": "固定ページ一覧", "m_add_page": "固定ページを追加",
     "m_comments": "コメント", "m_users": "ユーザー", "m_profile": "プロフィール",
     "m_tools": "ツール", "m_history": "履歴", "m_settings": "設定", "m_setup": "最初の準備",
     "m_collapse": "メニューを閉じる", "hello": "こんにちは、{name} さん",
+    # the dashboard
+    "glance": "概要", "n_posts": "{n}件の公開済みの投稿", "n_pages": "{n}件の公開済みページ", "n_comments": "{n}件のコメント",
+    "activity": "アクティビティ", "soon": "公開間近", "recent": "最近公開", "recent_comments": "最近のコメント",
+    "no_activity": "アクティビティがありません。", "comment_on": "{name} さんから「{title}」へ",
+    "today": "今日", "tomorrow": "明日", "day": "{m}月{d}日", "day_year": "{y}年{m}月{d}日",
+    "quick_draft": "クイックドラフト", "f_content": "内容", "quick_hint": "アイデアを書き留めてみましょう。",
+    "save_quick": "下書き保存", "quick_ok": "下書きを作成しました。「下書きで保存」を押すと記録します。",
+    "my_drafts": "最新の下書き", "all_drafts": "すべての下書きを表示", "no_drafts": "最近の下書きはありません。",
     # the list of posts and pages
     "v_all": "すべて", "v_publish": "公開済み", "v_future": "予約済み", "v_draft": "下書き", "v_changed": "未保存",
     "v_trash": "ゴミ箱", "col_author": "投稿者", "col_categories": "カテゴリー", "col_tags": "タグ", "col_comments": "コメント",
@@ -301,8 +310,9 @@ def list_columns(width: float, pages: bool = False) -> list:
 
 
 # The menu at the left, in the order of WordPress: (section, icon, [(screen, label)]). What
-# OfficePress does not have (the dashboard, the appearance, the plugins) is not shown.
+# OfficePress does not have (the appearance, the plugins) is not shown.
 MENU = [
+    ("dashboard", "DASHBOARD", [("dashboard", "m_home")]),
     ("posts", "PUSH_PIN", [("posts", "m_all_posts"), ("new_post", "m_add_post"),
                            ("categories", "m_categories"), ("tags", "m_tags")]),
     ("media", "PERM_MEDIA", [("library", "m_library")]),
@@ -317,6 +327,43 @@ MENU = [
 def menu_section(screen: str) -> str:
     """The section of the menu that a screen belongs to ("" for a screen outside of the menu)."""
     return next((sec for sec, _icon, subs in MENU if any(k == screen for k, _l in subs)), "")
+
+
+@dataclass
+class Dashboard:
+    """What the dashboard shows, with the numbers of WordPress (wp-admin/includes/dashboard.php)."""
+    posts: int = 0
+    pages: int = 0
+    comments: int = 0
+    soon: list = field(default_factory=list)       # the next 5 scheduled posts, the first to come first
+    recent: list = field(default_factory=list)     # the last 5 published posts
+    comments_new: list = field(default_factory=list)    # the last 5 comments: (article, comment)
+    drafts: list = field(default_factory=list)     # the last 3 drafts of the writer
+    more_drafts: bool = False                      # there are more than those
+
+
+def dashboard(articles: list, found: list = (), writer: str = "") -> Dashboard:
+    """The dashboard of a site. `articles` is the result of `list_articles` and `found` the
+    approved comments as (article, comment). A draft without an author counts as the writer's."""
+    posts = sorted((a for a in articles if a.kind == "article"), key=lambda a: (a.date, a.path), reverse=True)
+    of = {k: [a for a in posts if post_status(a) == k] for k in ("publish", "future", "draft")}
+    mine = [a for a in of["draft"] if not writer or a.author in ("", writer)]
+    news = sorted(found, key=lambda x: (str(_site._parse_date(x[1]["date"]) or ""), x[1]["id"]), reverse=True)
+    return Dashboard(posts=len(of["publish"]),
+                     pages=sum(a.kind == "page" and post_status(a) == "publish" for a in articles),
+                     comments=len(found), soon=of["future"][::-1][:5], recent=of["publish"][:5],
+                     comments_new=news[:5], drafts=mine[:3], more_drafts=len(mine) > 3)
+
+
+def day_text(d, now: _dt.datetime) -> str:
+    """A date as the dashboard of WordPress writes it: 今日, 明日, without the year in this year;
+    the time if the article has one."""
+    if d is None:
+        return ""
+    days = (d.date() - now.date()).days
+    text = t("today") if days == 0 else t("tomorrow") if days == 1 else \
+        t("day" if d.year == now.year else "day_year", y=d.year, m=d.month, d=d.day)
+    return f"{text} {d:%H:%M}" if d.hour or d.minute else text
 
 
 def comment_state(item: dict) -> str:
@@ -833,6 +880,7 @@ MENU_BG, MENU_INK, SUB_BG, SUB_INK, MENU_NOW = "#1d2327", "#f0f0f1", "#2c3338", 
 PAGE_BG, PAGE_INK, LINE, STRIPE, LINK, TRASH_INK, QUIET = \
     "#f0f0f1", "#1d2327", "#c3c4c7", "#f6f7f7", "#2271b1", "#b32d2e", "#646970"
 MENU_WIDTH, MENU_FOLDED = 160, 36
+DASH_WIDE = 620         # from this width the dashboard has two columns
 PANEL_WIDTH = 280       # the settings beside the document, as in the block editor of WordPress
 
 
@@ -933,6 +981,9 @@ class SiteApp:
             if flow(widths, self.room(), gap) != lines:
                 self.fill_lines(column, controls, widths, gap)
                 changed = True
+        if self.screen == "dashboard" and self.dash_wide != (self.room() >= DASH_WIDE):
+            self.fill_dashboard()
+            changed = True
         if self.screen in ("posts", "pages") and list_columns(self.room() - 18, self.pages) != self.columns:
             self.fill_list()
             changed = True
@@ -974,7 +1025,7 @@ class SiteApp:
             label, size=size, color=color, weight=ft.FontWeight.W_600 if bold else None))
 
     def go(self, screen: str):
-        fn = {"posts": self.go_posts, "new_post": self.show_new, "categories": self.go_categories,
+        fn = {"dashboard": self.go_dashboard, "posts": self.go_posts, "new_post": self.show_new, "categories": self.go_categories,
               "tags": self.go_tags, "library": self.go_images, "pages": self.go_pages,
               "new_page": self.show_new_page, "comments": self.go_comments, "profile": self.go_profile,
               "history": self.go_history, "setup": self.go_setup}[screen]
@@ -1407,6 +1458,105 @@ class SiteApp:
             self.show_setup()
 
     # -- the list -----------------------------------------------------------
+
+    # -- the dashboard ----------------------------------------------------------
+
+    async def go_dashboard(self, _e=None):
+        self.current = None
+        self.fields = {}
+        self.open_screen("dashboard", t("m_dashboard"))
+        self.quick_title = self.field(t("col_title"), expand=True)     # in a row it takes the whole width
+        self.quick_text = self.field(t("f_content"), hint_text=t("quick_hint"), multiline=True, min_lines=3, max_lines=8,
+                                     expand=True)
+        await self.load_dashboard()
+
+    async def load_dashboard(self):
+        def load():
+            items = ops.list_articles(self.folder)
+            found = [(a, c) for a in items for c in comments.read_comments(self.folder, a.path)]
+            now = _site.site_now(_site.load_settings(self.folder))
+            return dashboard(items, found, ops.writer(self.folder)["name"]), now
+        ok, r = await self.work(t("p_load"), load)
+        self.dash, self.dash_now = r if ok else (Dashboard(), _dt.datetime.now())
+        self.fill_dashboard()
+        self.page.update()
+
+    def fill_dashboard(self):
+        """概要 and アクティビティ, and クイックドラフト beside them (under them in a narrow window)."""
+        d = self.dash
+        self.dash_wide = self.room() >= DASH_WIDE
+
+        def box(title, controls):
+            return ft.Container(bgcolor="#ffffff", border=ft.Border.all(1, LINE), border_radius=8, content=ft.Column([
+                ft.Container(padding=ft.Padding(left=14, right=14, top=10, bottom=10), content=ft.Text(
+                    title, size=14, weight=ft.FontWeight.W_600, color=PAGE_INK)),
+                ft.Divider(height=1, color=LINE),
+                ft.Container(padding=14, content=ft.Column(controls, spacing=8))], spacing=0))
+
+        def count(icon, key, n, fn):
+            return ft.Row([ft.Icon(getattr(ft.Icons, icon), size=18, color=QUIET), self.link(t(key, n=n), fn)], spacing=6)
+
+        def head(key):
+            return ft.Text(t(key), size=13, weight=ft.FontWeight.W_600, color=PAGE_INK)
+
+        def line(left, title, fn):
+            return ft.Row([ft.Container(width=120, content=ft.Text(left, size=13, color=QUIET)),
+                           ft.Container(expand=True, content=self.link(title, fn))], spacing=8)
+
+        def posts(items):
+            return [line(day_text(a.date, self.dash_now), a.title, self.later(self.open_article, a.path)) for a in items]
+
+        glance = [count("PUSH_PIN", "n_posts", d.posts, self.later(self.show_status, False, "publish")),
+                  count("DESCRIPTION", "n_pages", d.pages, self.later(self.show_status, True, "publish"))]
+        if d.comments:
+            glance.append(count("MODE_COMMENT", "n_comments", d.comments, self.go("comments")))
+        act = []
+        for key, items in (("soon", d.soon), ("recent", d.recent)):
+            if items:
+                act += [head(key), *posts(items)]
+        if d.comments_new:
+            act.append(head("recent_comments"))
+            for a, c in d.comments_new:
+                text = " ".join(c["content"].split())
+                act += [self.link(t("comment_on", name=c["name"], title=a.title), self.later(self.open_article, a.path)),
+                        ft.Text(text[:80] + ("…" if len(text) > 80 else ""), size=13, color=PAGE_INK)]
+        if not act:
+            act = [ft.Text(t("no_activity"), size=13, color=QUIET)]
+        drafts = [head("my_drafts")]
+        if d.drafts:
+            drafts += posts(d.drafts)
+            if d.more_drafts:
+                drafts.append(self.link(t("all_drafts"), self.later(self.show_status, False, "draft")))
+        else:
+            drafts.append(ft.Text(t("no_drafts"), size=13, color=QUIET))
+        quick = [ft.Row([self.quick_title]), ft.Row([self.quick_text]), ft.Row([self.blue_button(t("save_quick"), self.do_quick_draft)]),
+                 ft.Divider(height=1, color=LINE), *drafts]
+        left = [box(t("glance"), glance), box(t("activity"), act)]
+        right = [box(t("quick_draft"), quick)]
+        self.body.controls = [ft.Row([ft.Column(left, spacing=12, expand=True), ft.Column(right, spacing=12, expand=True)],
+                                     spacing=12, vertical_alignment=ft.CrossAxisAlignment.START)] \
+            if self.dash_wide else left + right
+
+    async def show_status(self, pages: bool, status: str):
+        """The list with the pages of one status, from a number of the dashboard."""
+        self.pages = pages
+        self.reset_filter()
+        self.view = status
+        self.show_list()
+
+    async def do_quick_draft(self, _e=None):
+        title = (self.quick_title.value or "").strip()
+        self.quick_title.error = None if title else t("err_title")
+        self.page.update()
+        if not title:
+            return
+        ok, _path = await self.work(t("p_create"), ops.new_article, self.folder, title, None, None, True, None,
+                                    self.quick_text.value or "")
+        if not ok:
+            return
+        self.quick_title.value = self.quick_text.value = ""
+        await self.load_dashboard()
+        self.say(t("quick_ok"))
 
     async def go_list(self, _e=None):
         self.show_list()

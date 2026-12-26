@@ -57,6 +57,9 @@ p = site.new_article(solo, "新製品のお知らせ", categories=["お知らせ
 check(p == os.path.join(solo, "記事", "2026", "2026-12-21-新製品のお知らせ.md"), p)
 t = read(p)
 check(t == '---\ntitle: "新製品のお知らせ"\ndate: 2026-12-21\ncategory: [お知らせ, 技術]\n---\n\n', repr(t))
+pb = site.new_article(solo, "本文つき", date="2026-12-21", draft=True, body="\r\n1 行目\r\n\r\n- 項目\n\n")
+check(read(pb).endswith("draft: true\n---\n\n1 行目\n\n- 項目\n"), read(pb))
+os.remove(pb)
 p2 = site.new_article(solo, "新製品のお知らせ", date="2026-12-21")          # the same name: -2
 check(p2.endswith("2026-12-21-新製品のお知らせ-2.md"), p2)
 p3 = site.new_article(solo, "新製品のお知らせ", date="2026-12-21")

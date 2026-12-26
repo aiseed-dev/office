@@ -466,12 +466,13 @@ def article_path(folder: str, title: str, date=None) -> str:
     return f"{sub}/{name}"
 
 
-def new_article(folder: str, title: str, categories=None, date=None, draft: bool = False, tags=None) -> str:
+def new_article(folder: str, title: str, categories=None, date=None, draft: bool = False, tags=None,
+                body: str = "") -> str:
     """Makes a new Markdown article with its front matter. Returns the absolute path.
 
     The file is `<article folder>/<YYYY>/<YYYY-MM-DD>-<title>.md` (see `article_path`). The
     front matter has `title`, `date`, `author` (the writer's name, if this site folder has one),
-    `category` and `tags` (if any) and `draft: true` (if asked)."""
+    `category` and `tags` (if any) and `draft: true` (if asked). `body` is Markdown."""
     title = " ".join(str(title).split())
     if not title:
         raise SiteError("the title is empty")
@@ -493,10 +494,11 @@ def new_article(folder: str, title: str, categories=None, date=None, draft: bool
     if draft:
         lines.append("draft: true")
     lines += ["---", "", ""]
+    text = str(body).replace("\r\n", "\n").strip("\n")
     path = os.path.join(f, *rel.split("/"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "x", encoding="utf-8", newline="\n") as fh:
-        fh.write("\n".join(lines))
+        fh.write("\n".join(lines) + (text + "\n" if text.strip() else ""))
     return path
 
 
