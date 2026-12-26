@@ -91,6 +91,16 @@ pub trait Grid {
     fn data(&self) -> Option<&crate::DataTable> {
         None
     }
+
+    /// How many cells were read before their formula was calculated. During a recalculation the
+    /// sheet notes them, and a formula that read one is calculated again after it
+    fn unready(&self) -> usize {
+        0
+    }
+
+    /// Drops the notes of [`Grid::unready`] after the first `n`: what a branch of `IF` that is
+    /// not taken has read
+    fn forget_unready(&self, _n: usize) {}
 }
 
 impl Grid for Sheet {

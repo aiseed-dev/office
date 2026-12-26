@@ -350,6 +350,9 @@ impl AP<'_, '_> {
                 } else if n == "INDEX" {
                     self.p.next();
                     self.p.next();
+                    if let Some(v) = self.p.index_one()? {
+                        return Ok(AVal::One(v));
+                    }
                     let args = self.p.args()?;
                     match whole_of_array(&args) {
                         Some(v) => Ok(v),

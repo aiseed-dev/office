@@ -1881,6 +1881,58 @@ mod table_ref_tests {
         s
     }
 
+    /// Every row reads the row above through the whole table, as the loan calculators of Excel
+    /// do. The rows are calculated in one go, far more of them than the sheet is calculated over
+    #[test]
+    fn rows_that_read_the_row_above_with_index() {
+        let mut s = Sheet::new("S");
+        let last = 401;
+        for (c, t) in ["no", "start", "paid", "rest"].iter().enumerate() {
+            s.set(Pos::new(0, c as u32), Cell::input(t));
+        }
+        s.tables.push(TableDef { name: "L".into(), a: Pos::new(0, 0), b: Pos::new(last - 1, 3), header: true, ..Default::default() });
+        for r in 1..last {
+            let f = [
+                "=ROW()-1",
+                "=IF(ROW()-ROW(L[[#Headers],[start]])=1,1000,IF(L[[#This Row],[no]]=\"\",0,INDEX(L[],ROW()-2,4)))",
+                "=IF(L[[#This Row],[start]]>0,2,0)",
+                "=L[[#This Row],[start]]-L[[#This Row],[paid]]",
+            ];
+            for (c, f) in f.iter().enumerate() {
+                s.set(Pos::new(r, c as u32), Cell::input(f));
+            }
+        }
+        recalc(&mut s);
+        for r in 1..last {
+            assert_eq!(s.value(Pos::new(r, 3)), Value::Number(1000.0 - 2.0 * f64::from(r)), "row {}", r + 1);
+        }
+        s.set(Pos::parse("C3").unwrap(), Cell::input("100"));
+        recalc(&mut s);
+        assert_eq!(s.value(Pos::new(last - 1, 3)), Value::Number(1000.0 - 98.0 - 2.0 * f64::from(last - 1)));
+    }
+
+    /// INDEX reads one cell of its range: only that one can make a circle
+    #[test]
+    fn index_over_a_range_with_its_own_cell() {
+        let mut s = Sheet::new("S");
+        for (a, v) in [
+            ("A1", "5"), ("A2", "=INDEX(A1:A3,1)+1"), ("A3", "=SUM(INDEX(A:A,1):INDEX(A:A,ROW()-1))"),
+            ("B1", "1"), ("B2", "=INDEX(B1:B3,2)"),
+            ("C1", "=INDEX(C1:C3,2)"), ("C2", "=INDEX(C1:C3,3)"), ("C3", "7"),
+            ("D1", "=IF(TRUE,3,INDEX(D1:D3,1))"), ("D2", "=INDEX(D1:D3,ROW()-1)"),
+            ("E1", "=INDEX(E1:E3,2)"), ("E2", "=INDEX(E1:E3,1)"),
+        ] {
+            s.set(Pos::parse(a).unwrap(), Cell::input(v));
+        }
+        recalc(&mut s);
+        let v = |a: &str| s.value(Pos::parse(a).unwrap()).display();
+        assert_eq!((v("A2"), v("A3")), ("6".into(), "11".into()));
+        assert_eq!(v("B2"), "#CIRC!");
+        assert_eq!((v("C1"), v("C2")), ("7".into(), "7".into()));
+        assert_eq!((v("D1"), v("D2")), ("3".into(), "3".into()));
+        assert!(v("E1") == "#CIRC!" && v("E2") == "#CIRC!", "{} {}", v("E1"), v("E2"));
+    }
+
     fn at(s: &mut Sheet, cell: &str, f: &str) -> Value {
         s.set(Pos::parse(cell).unwrap(), Cell::input(f));
         recalc(s);

@@ -818,6 +818,48 @@ pub(super) fn arith2(a: &Value, b: &Value) -> Result<(f64, f64), Value> {
     Ok((arith(a)?, arith(b)?))
 }
 
+/// Whether argument `k` (1 or 2) of `IF`, or argument 1 of `IFERROR`, is the answer
+fn branch_taken(is_if: bool, first: &Arg, k: usize) -> bool {
+    let v = match first {
+        Arg::One(v) | Arg::Cell(v) => v,
+        _ => return true,
+    };
+    if !is_if {
+        return matches!(v, Value::Error(_));
+    }
+    match v {
+        Value::Bool(b) => *b == (k == 1),
+        Value::Number(n) => (*n != 0.0) == (k == 1),
+        Value::Empty => k == 2,
+        Value::Error(_) => false,
+        _ => true,
+    }
+}
+
+/// Whether the arguments of `INDEX` that begin at `t[i]` are a reference and one or two numbers:
+/// it then reads one cell of the reference, not all of them
+pub(super) fn index_reads_one(t: &[Tok], i: usize) -> bool {
+    if !matches!(t.get(i), Some(Tok::Range(..) | Tok::Sheet(..) | Tok::Table(..) | Tok::TableX(..))) || t.get(i + 1) != Some(&Tok::Comma) {
+        return false;
+    }
+    let (mut depth, mut commas) = (0, 1);
+    for k in i + 2..t.len() {
+        match &t[k] {
+            Tok::LParen | Tok::LBrace => depth += 1,
+            Tok::RParen | Tok::RBrace if depth > 0 => depth -= 1,
+            Tok::RParen => return commas <= 2 && t[k - 1] != Tok::Comma,
+            Tok::Comma if depth == 0 => {
+                if t[k - 1] == Tok::Comma {
+                    return false;
+                }
+                commas += 1;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 impl<'a> P<'a> {
     pub(super) fn peek(&self) -> Option<&Tok> {
         self.t.get(self.i)
@@ -1009,12 +1051,29 @@ impl<'a> P<'a> {
         // あふれる関数(FILTER 等)や要素ごとの演算(C1:C9>100、
         // SEQUENCE(3)*2)もそのまま並びとして渡る。
         // 1つの値に落ちるものは従来どおり1つの値
-        let mut out = Vec::new();
+        let mut out: Vec<Arg> = Vec::new();
         if let Some(Tok::RParen) = self.peek() {
             self.next();
             return Ok(out);
         }
+        // Every argument is read, but only the branch that IF or IFERROR answers counts for the
+        // order of the calculation. A condition that is not ready itself chooses no branch
+        let branches = match self.i.checked_sub(2).and_then(|k| self.t.get(k)) {
+            Some(Tok::Name(n)) if n == "IF" || n == "IFERROR" => Some(n == "IF"),
+            _ => None,
+        };
+        let before = self.sheet.unready();
+        let mut held = before;
         loop {
+            if branches.is_some() && !out.is_empty() {
+                if out.len() == 1 {
+                    held = self.sheet.unready();
+                } else if held > before || !branch_taken(branches == Some(true), &out[0], out.len() - 1) {
+                    self.sheet.forget_unready(held);
+                } else {
+                    held = self.sheet.unready();
+                }
+            }
             let one = single.is_some_and(|at| at.is_empty() || at.contains(&out.len()));
             // A range of another sheet that is a whole argument (`Raw!A:A`) becomes the argument
             // as it is: going through rows would copy every value twice more, and a criteria
@@ -1085,7 +1144,59 @@ impl<'a> P<'a> {
                 _ => return Err("引数の括弧が閉じていません".into()),
             }
         }
+        if branches.is_some() && out.len() > 1 && (held > before || !branch_taken(branches == Some(true), &out[0], out.len() - 1)) {
+            self.sheet.forget_unready(held);
+        }
         Ok(out)
+    }
+
+    /// `INDEX(reference, row, [column])` that answers one cell: only that cell is read. Stands
+    /// behind the opening bracket. None, with nothing taken, for the other forms (a whole row or
+    /// column, an array, an area number, an error among the numbers)
+    pub(super) fn index_one(&mut self) -> Result<Option<Value>, String> {
+        let start = self.i;
+        if !index_reads_one(self.t, start) || self.skip_hidden.get() != 0 || self.skip_nested.get() {
+            return Ok(None);
+        }
+        let Some(Ok((sheet, a, z))) = self.t.get(start).and_then(|t| self.token_place(t)) else { return Ok(None) };
+        let noted = self.sheet.unready();
+        self.i = start + 1;
+        let mut given = Vec::new();
+        while self.peek() == Some(&Tok::Comma) {
+            self.next();
+            match (AP { p: self }).expr()? {
+                AVal::One(Value::Number(n)) => given.push(n),
+                _ => break,
+            }
+        }
+        let (rows, cols) = (a.row.abs_diff(z.row) as usize + 1, a.col.abs_diff(z.col) as usize + 1);
+        let place = match given.as_slice() {
+            [n] if rows == 1 => Some((1, *n as usize)),
+            [n] if cols == 1 => Some((*n as usize, 1)),
+            [r, c] => Some((*r as usize, *c as usize)),
+            _ => None,
+        };
+        let value = match place {
+            Some((r, c)) if self.peek() == Some(&Tok::RParen) && r > 0 && c > 0 => {
+                if r > rows || c > cols {
+                    Some(Value::Error("#REF!".into()))
+                } else {
+                    let p = Pos::new(a.row.min(z.row) + r as u32 - 1, a.col.min(z.col) + c as u32 - 1);
+                    match &sheet {
+                        None => Some(self.cell(p)),
+                        Some(n) => self.others.iter().find(|g| g.name() == n).map(|g| g.value(p)),
+                    }
+                }
+            }
+            _ => None,
+        };
+        if value.is_some() {
+            self.next();
+        } else {
+            self.i = start;
+            self.sheet.forget_unready(noted);
+        }
+        Ok(value)
     }
 
     /// 配列定数 `{1,2;3,4}` の中身を読む(`{` は読んだ後に呼ぶ)。
@@ -2008,6 +2119,11 @@ impl<'a> P<'a> {
                                 return call(&name, again?, self.date1904);
                             }
                             return call(&name, args, self.date1904);
+                        }
+                        if name == "INDEX" {
+                            if let Some(v) = self.index_one()? {
+                                return Ok(v);
+                            }
                         }
                         // N and T read the first cell of a reference
                         let single = super::funcs::one_value_args(&name).filter(|_| !matches!(name.as_str(), "N" | "T"));

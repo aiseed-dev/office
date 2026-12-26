@@ -148,11 +148,29 @@ pub fn deps_within(formula: &str, extent: (u32, u32)) -> Vec<Pos> {
     }
 }
 
+/// The places in `toks` of the ranges of which `INDEX` reads one cell
+fn index_ranges(toks: &[Tok]) -> Vec<usize> {
+    let at = |k: &usize| toks[*k + 1] == Tok::LParen && super::parse::index_reads_one(toks, k + 2);
+    (0..toks.len().saturating_sub(3))
+        .filter(|k| matches!(&toks[*k], Tok::Name(n) if n == "INDEX"))
+        .filter(at)
+        .map(|k| k + 2)
+        .collect()
+}
+
 /// [`deps_within`] for a formula that is already lexed.
 fn deps_of_tokens(toks: &[Tok], extent: (u32, u32)) -> Vec<Pos> {
+    deps_without(toks, extent, &[])
+}
+
+/// [`deps_of_tokens`] without the references at the places `skip`
+fn deps_without(toks: &[Tok], extent: (u32, u32), skip: &[usize]) -> Vec<Pos> {
     let mut out = Vec::new();
     {
-        for t in toks {
+        for (k, t) in toks.iter().enumerate() {
+            if skip.contains(&k) {
+                continue;
+            }
             match t {
                 Tok::Ref(p) => out.push(*p),
                 Tok::Range(a, z) => {
@@ -688,11 +706,15 @@ struct WithExtent<'a> {
     extent: (u32, u32),
     /// The ranges of this sheet that formulas of another sheet have asked for, read once
     ranges: std::cell::RefCell<HashMap<(u32, u32, u32, u32), std::rc::Rc<Vec<Value>>>>,
+    /// The cells of this sheet with a formula to calculate, during its own recalculation
+    waiting: Option<&'a HashSet<Pos>>,
+    /// Those that were read from here, so before they were calculated ([`Grid::unready`])
+    unready: std::cell::RefCell<Vec<Pos>>,
 }
 
 impl<'a> WithExtent<'a> {
     fn new(sheet: &'a Sheet) -> Self {
-        WithExtent { sheet, extent: sheet.extent(), ranges: Default::default() }
+        WithExtent { sheet, extent: sheet.extent(), ranges: Default::default(), waiting: None, unready: Default::default() }
     }
 }
 
@@ -701,7 +723,16 @@ impl Grid for WithExtent<'_> {
         Grid::name(self.sheet)
     }
     fn value(&self, p: Pos) -> Value {
+        if self.waiting.is_some_and(|w| w.contains(&p)) {
+            self.unready.borrow_mut().push(p);
+        }
         Grid::value(self.sheet, p)
+    }
+    fn unready(&self) -> usize {
+        self.unready.borrow().len()
+    }
+    fn forget_unready(&self, n: usize) {
+        self.unready.borrow_mut().truncate(n);
     }
     fn row_hidden(&self, row: u32) -> bool {
         Grid::row_hidden(self.sheet, row)
@@ -1179,6 +1210,8 @@ pub(super) fn recalc_pass_iter(
         // The sheet's extent, taken once: it scans every cell, so asking for it
         // per formula would make a recalculation quadratic.
         extent: (u32, u32),
+        // The cells of `map`
+        waiting: &HashSet<Pos>,
     ) -> Value {
         // The value a cell gets when it is asked for while it is still being
         // calculated (a cycle). Iterative calculation fills it with the
@@ -1211,17 +1244,20 @@ pub(super) fn recalc_pass_iter(
             code: Code,
             deps: Vec<Pos>,
             next: usize,
+            // The ranges of which INDEX reads one cell: not among `deps`
+            index: Vec<usize>,
         }
         let frame = |at: Pos, map: &mut HashMap<Pos, Code>| {
             let c = map.get_mut(&at).expect("checked by the caller");
             let code = Code { toks: c.toks.take(), named: c.named };
-            let deps = code.toks.as_deref().map(|t| deps_of_tokens(t, extent)).unwrap_or_default();
-            Frame { at, code, deps, next: 0 }
+            let index = code.toks.as_deref().map(index_ranges).unwrap_or_default();
+            let deps = code.toks.as_deref().map(|t| deps_without(t, extent, &index)).unwrap_or_default();
+            Frame { at, code, deps, next: 0, index }
         };
         let mut stack: Vec<Frame> = Vec::new();
         // The sheet's extent is known: a formula that reads a range of its own sheet must not
         // scan every cell of the sheet to learn it
-        let own = WithExtent { sheet, extent, ranges: Default::default() };
+        let own = WithExtent { sheet, extent, ranges: Default::default(), waiting: Some(waiting), unready: Default::default() };
         stack.push(frame(p, map));
         loop {
             let top = stack.last_mut().expect("the stack holds the cell being calculated");
@@ -1238,11 +1274,12 @@ pub(super) fn recalc_pass_iter(
                 }
                 continue;
             }
-            let Frame { at: cell, code: Code { toks, .. }, .. } = stack.pop().expect("just looked at it");
+            let Frame { at: cell, code: Code { toks, named }, index, .. } = stack.pop().expect("just looked at it");
+            own.forget_unready(0);
             let shape = sheet.file_values.get(&cell).and(toks.as_deref()).map(shape_of);
-            let mut v = match toks {
+            let mut v = match &toks {
                 Some(toks) => {
-                    let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), names: Some(names), book_path, date1904 };
+                    let mut p2 = P { t: toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), names: Some(names), book_path, date1904 };
                     match p2.expr() {
                         Ok(v) if p2.i == toks.len() => v,
                         Ok(_) => Value::Error("#ERROR!".into()),
@@ -1251,6 +1288,33 @@ pub(super) fn recalc_pass_iter(
                 }
                 None => Value::Error("#ERROR!".into()),
             };
+            // Cells read before their formula was calculated: which cells a structured reference,
+            // INDEX, OFFSET or INDIRECT reads is only known here. They are calculated first, and
+            // then this cell again. One that waits for this cell is a circle when INDEX reads it;
+            // of the other references the value it had stands, and the passes go on
+            let mut first: Vec<Pos> = own.unready.take();
+            first.sort_unstable();
+            first.dedup();
+            first.retain(|d| !resolved.contains_key(d));
+            if !first.is_empty() {
+                let (circle, ready): (Vec<Pos>, Vec<Pos>) = first.into_iter().partition(|d| visiting.contains(d));
+                let of_index = |d: &Pos| {
+                    index.iter().any(|k| match toks.as_deref().map(|t| &t[*k]) {
+                        Some(Tok::Range(a, z)) => {
+                            (a.row.min(z.row)..=a.row.max(z.row)).contains(&d.row) && (a.col.min(z.col)..=a.col.max(z.col)).contains(&d.col)
+                        }
+                        _ => false,
+                    })
+                };
+                let hard: Vec<Pos> = circle.into_iter().filter(of_index).collect();
+                for d in &hard {
+                    resolved.insert(*d, cycle_value(*d));
+                }
+                if !ready.is_empty() || !hard.is_empty() {
+                    stack.push(Frame { at: cell, code: Code { toks, named }, deps: ready, next: 0, index });
+                    continue;
+                }
+            }
             // `=A9` with an empty A9 is the number 0 for the formulas that read this cell too:
             // COUNT and AVERAGE count it, ISBLANK is FALSE
             v = shown(v);
@@ -1277,8 +1341,9 @@ pub(super) fn recalc_pass_iter(
     let order: Vec<Pos> = formulas.iter().map(|(p, _)| *p).collect();
     let mut map: HashMap<Pos, Code> = formulas.into_iter().collect();
     let extent = sheet.extent();
+    let waiting: HashSet<Pos> = order.iter().copied().collect();
     for p in &order {
-        let v = eval_at(*p, &mut map, sheet, others, at, names, book_path, date1904, &mut resolved, &mut visiting, iter_mode, extent);
+        let v = eval_at(*p, &mut map, sheet, others, at, names, book_path, date1904, &mut resolved, &mut visiting, iter_mode, extent, &waiting);
         resolved.insert(*p, v);
     }
     let mut max_delta = 0.0f64;
