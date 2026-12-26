@@ -32,6 +32,8 @@ except ImportError:
     sys.exit(0)
 
 from officework import flet as ow  # noqa: E402
+from officepress import _forms as forms  # noqa: E402
+from officepress import _inquiries as inq  # noqa: E402
 from officepress import _siteapp as app  # noqa: E402
 from officepress import _siteops as ops  # noqa: E402
 from officepress import site  # noqa: E402
@@ -211,6 +213,70 @@ async def drive(page):
     await a.do_activate("blog")
     check(os.path.isfile(os.path.join(S, "デザイン", "style.css")) and not a.error.value, a.error.value)
     a.clear_preview()
+
+    # お問い合わせ: a form from a kind, a field, the mail, and leaving without saving
+    await call(a.go("new_form"))
+    made = [x for x in parts(a.body) if getattr(x, "on_click", None)]
+    check(len(made) == len(forms.KINDS), words(a.body))
+    await call(made[0].on_click)
+    check(a.form is not None and t("tab_mail") in words(a.body), words(a.body))
+    await click(a.body, t("add"))
+    check(a.error.value == t("err_label"), "a field needs a label")
+    a.item_label.value, a.item_kind.value = "会社名", "text"
+    await click(a.body, t("add"))
+    check("[text text-1]" in a.form.form and a.form.form.index("text-1") < a.form.form.index("[submit")
+          and "会社名: [text-1]\n\nメッセージ本文:" in a.form.mail.body, (a.form.form, a.form.mail.body))
+    await click(a.body, t("tab_mail"))
+    to = next(x for x in parts(a.body) if getattr(x, "label", None) == t("f_to"))
+    to.value = "boss@example.jp"
+    await call(to.on_change, to)
+    await call(a.go("forms"))
+    check(a.error.value == t("form_unsaved") and a.form is not None, a.error.value)
+    await click(a.body, t("tab_messages"))
+    await click(a.body, t("save_form"))
+    check(not a.error.value and not a.form_dirty and site.get_form(S, "お問い合わせ").mail.to == "boss@example.jp", a.error.value)
+    check(t("form_notes") not in words(a.body), words(a.body))
+    await call(a.go("forms"))
+    check(a.form is None and "お問い合わせ" in words(a.body), words(a.body))
+    await click(a.body, t("make_page"))
+    check(os.path.isfile(os.path.join(S, "お問い合わせ.md")) and t("make_page") not in words(a.body), a.error.value)
+    await click(a.body, t("duplicate"))
+    check(len(site.list_forms(S)) == 2, "copied")
+    twin = next(f for f in site.list_forms(S) if "コピー" in f.title)
+    await a.do_form_delete(twin.id, twin.title)
+    check(len(site.list_forms(S)) == 2 and a.status.value, "the first press asks")
+    await a.do_form_delete(twin.id, twin.title)
+    check(len(site.list_forms(S)) == 1, "the second press deletes")
+
+    # 受信メッセージ
+    if os.name != "nt":
+        store = inq.store_path(bare)
+        os.makedirs(store)
+        for n in range(25):
+            i = f"20261226-1000{n:02}-0000000{n % 10}"
+            inq._write(os.path.join(store, i + ".json"), {
+                "id": i, "date": f"2026-12-26 10:00:{n:02}", "state": "inbox", "form": "お問い合わせ", "subject": "" if n else "最初", "name": f"人{n}",
+                "email": "a@example.jp", "fields": [["your-name", f"人{n}"], ["your-message", "長い文" * 30], ["c", ["一", "二"]]], "mail": {"メール": "sent"}})
+        await call(a.go("inquiries"))
+        check("人24" in words(a.body) and "人4" not in words(a.body) and t("n_items", n=25) in words(a.body), words(a.body))
+        await click(a.body, "›")
+        check("最初" in words(a.body), words(a.body))
+        await click(a.body, "最初")
+        check("一、二" in words(a.body) and "メール: " + t("mail_sent") in words(a.body), words(a.body))
+        await click(a.body, t("inq_to_trash"))
+        check(t("inq_trash") + "(1)" in words(a.body) and a.status.value == t("inq_moved", n=1), (a.error.value, words(a.body)))
+        await a.do_inq_view("trash")
+        a.inq_picks, a.inq_bulk.value = {"20261226-100000-00000000"}, "delete"
+        await click(a.body, t("apply"))
+        check(len(inq.stored(bare)) == 25, "the first press asks")
+        a.inq_bulk.value = "delete"
+        await click(a.body, t("apply"))
+        check(len(inq.stored(bare)) == 24 and not a.error.value, a.error.value)
+        page.width = 500
+        await call(a.go("inquiries"))
+        await a.on_resize()
+        check(t("col_date") not in words(a.body), "a narrow window has fewer columns")
+        page.width = 1100
 
 
 S, OUT = os.path.join(root, "site"), os.path.join(root, "www")

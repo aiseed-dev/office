@@ -15,8 +15,9 @@ writer's name.
 The list of writers is the file `<repository without .git>.書く人.toml`, next to the bare
 repository. It is outside the working tree and outside the git directory, so a push cannot
 change it, and it exists before the repository does. Only the account's owner (the
-administrator) can write it, with `officepress add-writer --record`. The role is recorded only;
-the hook is built from a list of checks (`CHECKS`), so that per-path checks can be added.
+administrator) can write it, with `officepress add-writer --record`. The role decides
+one thing: only `INQUIRY_ROLES` can read the messages of the contact forms. The
+hook is built from a list of checks (`CHECKS`), so that per-path checks can be added.
 """
 
 from __future__ import annotations
@@ -42,7 +43,10 @@ _ZERO = "0" * 40
 
 # What a key may ask for over ssh (the first word of the command)
 ALLOWED = ("git-receive-pack", "git-upload-pack", "officepress-check", "officepress-whoami",
-           "officepress-setup-server", "officepress-publish")
+           "officepress-setup-server", "officepress-publish", "officepress-inquiries")
+# The messages of the contact forms hold names and addresses (in WordPress, Flamingo shows them to
+# the administrators only)
+INQUIRY_ROLES = ("管理者", "編集者")
 
 
 class ServerError(Exception):
@@ -243,6 +247,15 @@ def shell(writer_id: str, repo: str, work: str | None = None, command: str | Non
         r = _siteops.serve_publish(work, update="--no-update" not in args)
         print(json.dumps(r, ensure_ascii=False))
         return 0 if r["status"] == "published" else 1
+    if word == "officepress-inquiries":
+        if w["役割"] not in INQUIRY_ROLES:
+            return _refuse("受信メッセージを見られるのは、" + "と".join(INQUIRY_ROLES) + "だけです。あなたの役割は「" + w["役割"] + "」です")
+        from . import _inquiries
+        try:
+            print(json.dumps(_inquiries.command(repo, args), ensure_ascii=False))
+        except (_siteops.SiteError, OSError, ValueError) as e:
+            return _refuse(str(e), 1)
+        return 0
     return _refuse("このコマンドは使えません")
 
 

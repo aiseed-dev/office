@@ -38,8 +38,8 @@ __all__ = ["Settings", "Page", "Report", "load_settings", "scan", "build"]
 SETTINGS_NAMES = ("サイト.toml", "site.toml")
 DEFAULT_OUT = "公開"
 # Folders that hold no pages: the formats, the templates and the output.
-# ごみ箱 holds deleted articles and コメント holds the comment files: neither is a page of the site.
-SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ほかのデザイン", "ごみ箱", "コメント", "__pycache__"}
+# ごみ箱 holds deleted articles, コメント the comment files and フォーム the contact forms: none is a page.
+SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ほかのデザイン", "ごみ箱", "コメント", "フォーム", "__pycache__"}
 DESIGN_DIR = "デザイン"
 # The designs that are not in use, one folder each (`_design.switch_design`)
 OTHER_DESIGNS_DIR = "ほかのデザイン"
@@ -91,6 +91,8 @@ _KEYS = {
     "禁止の語": ("disallowed_words", (), list),
     "コメントを閉じる日数": ("close_days", 0, int),
     "返信の深さ": ("reply_depth", 5, int),
+    # the address that the contact forms are sent to (`_inquiries`); empty: DEFAULT_ACTION on the site's own server
+    "フォームの送り先": ("form_action", "", str),
 }
 _ALIASES = {en: ja for ja, (en, _d, _t) in _KEYS.items()}
 _ALIASES.update({"menu": "メニュー", "categories": "カテゴリー", "menu2": "メニュー2"})
@@ -128,6 +130,7 @@ class Settings:
     disallowed_words: list = field(default_factory=list)
     close_days: int = 0
     reply_depth: int = 5
+    form_action: str = ""
     submenus: dict = field(default_factory=dict)   # label of an entry of the menu -> [(label, link)]
     menu2: list = field(default_factory=list)      # a second menu ({メニュー2})
     # name of a category -> its description (the table [カテゴリー])
@@ -754,6 +757,7 @@ class Report:
     warnings: list = field(default_factory=list)
     unknown_marks: list = field(default_factory=list)  # "template: {name}" left as written
     redirects: list = field(default_factory=list)   # (old address, new address) of renamed pages
+    forms: dict = field(default_factory=dict)       # id of a contact form -> the pages with it
     no_alt: list = field(default_factory=list)      # (page, picture) without words for the picture
 
     def __str__(self) -> str:
@@ -1015,6 +1019,8 @@ class _Builder:
         self.design: dict = {}         # kind -> template text (the folder デザイン/)
         self.css_base = "style"
         self.unknown: set = set()
+        self.forms = None              # the contact forms (フォーム/), read when a page has one
+        self.form_pages: dict = {}     # id of a form -> the pages (their paths under the output) with it
 
     # --- shared parts
 
@@ -1269,12 +1275,52 @@ class _Builder:
         return (f'<section class="comments">\n<h2>{_esc(self.words["comments"])}</h2>\n'
                 f'<ol class="comment-list">\n{items}</ol>\n</section>\n')
 
+    def form_target(self) -> str:
+        """Where the browser sends a form, or "" if nothing on this site can receive it."""
+        from . import _forms, _siteops
+        if self.s.form_action.strip():
+            return self.s.form_action.strip()
+        if _siteops._personal(self.s) or _siteops._target_kind(self.s) != "folder":
+            return ""
+        return _forms.DEFAULT_ACTION
+
+    def fill_forms(self, page: Page, body: str, show: bool = True) -> str:
+        """Puts the contact forms in the place of their shortcodes (`show` False: takes them out, for
+        the feed)."""
+        if "[contact-form-7" not in body:
+            return body
+        from . import _forms
+        if self.forms is None:
+            self.forms = _forms.list_forms(self.folder, self.r.warnings)
+        action = self.form_target()
+
+        def put(id, title):
+            if not show:
+                return ""
+            f = _forms.find_form(self.forms, id, title)
+            if f is None:
+                self.r.warnings.append(f"{page.rel}: フォーム「{title or id}」がありません。ページには何も出しません")
+                return ""
+            if not action:
+                self.r.warnings.append(f"{page.rel}: フォーム「{f.title}」を受け取る所がないので、ページには出しません"
+                                       "(サイト.toml の「フォームの送り先」)")
+                return ""
+            if f.id not in self.form_pages:
+                self.r.warnings += [f"{f.path}: {n}" for n in _forms.check_form(f)]
+            if page.url in self.form_pages.setdefault(f.id, []):
+                self.r.warnings.append(f"{page.rel}: フォーム「{f.title}」が 2 つあります。1 つだけ出します")
+                return ""
+            self.form_pages[f.id].append(page.url)
+            return _forms.render(f, action, page.url)
+        return _forms.fill_shortcodes(body, put)
+
     def build_page(self, page: Page):
         url = page.url
         with open(os.path.join(self.folder, *page.rel.split("/")), "rb") as f:
             source = f.read().decode("utf-8", "replace")
         self.r.no_alt += [(page.rel, src) for src in pictures_without_words(source, page.kind)]
-        body = self.rewrite(page, page.body)
+        plain = self.fill_forms(page, self.rewrite(page, page.body))
+        body = plain
         if page.is_article:
             meta = self.meta_line(page, url)
             if "</h1>" in body:
@@ -1285,7 +1331,7 @@ class _Builder:
         inner = f'<article class="{"post" if page.is_article else "page"}">\n{body}</article>\n{said}'
         css = page.css or self.default_css
         self.files[url] = self.wrap(url, page.title, inner, css, page.excerpt, "page",
-                                    self.rewrite(page, page.body) + said, page).encode("utf-8")
+                                    plain + said, page).encode("utf-8")
         for rel, data in page.assets:
             self.files.setdefault(rel, data)
 
@@ -1381,7 +1427,7 @@ class _Builder:
 
     def _feed_body(self, p: Page) -> str:
         """The body of an article for the feed: without its title, every link from the top."""
-        body = self.rewrite(p, p.body)
+        body = self.fill_forms(p, self.rewrite(p, p.body), show=False)
         h1 = re.search(r"<h1[^>]*>(.*?)</h1>\s*", body, re.S)
         if h1 and _html.unescape(re.sub(r"<[^>]+>", "", h1.group(1))).strip() == p.title:
             body = body[:h1.start()] + body[h1.end():]
@@ -1661,6 +1707,7 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
         b.files.setdefault("robots.txt", b"User-agent: *\nDisallow: /\n")
     r.broken_links = sorted(set(r.broken_links))
     r.unknown_marks = sorted(b.unknown)
+    r.forms = b.form_pages
     _write(out_dir, b.files, r)
     r.built = sorted(k for k in b.files if k.endswith(".html"))
     return r
@@ -1705,6 +1752,9 @@ _OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_
         "import_wxr", "ImportReport")
 _CONTENT_OPS = ("trash", "trash_list", "restore", "empty_trash", "rename_page", "list_terms", "rename_term",
                 "diff", "restore_version", "list_images")
+_FORM_OPS = ("Form", "Mail", "list_forms", "get_form", "save_form", "copy_form", "delete_form", "add_form_page",
+             "check_form")
+_INQUIRY_OPS = ("list_inquiries", "set_inquiries", "delete_inquiries")
 _COMMENT_OPS = ("check_submission", "judge", "read_comments", "review_comments", "moderate_comment")
 
 
@@ -1719,6 +1769,12 @@ def __getattr__(name):
     if name in _COMMENT_OPS:
         from . import _comments
         return getattr(_comments, name)
+    if name in _FORM_OPS:
+        from . import _forms
+        return getattr(_forms, name)
+    if name in _INQUIRY_OPS:
+        from . import _inquiries
+        return getattr(_inquiries, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

@@ -1350,6 +1350,12 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
     out["pages"], out["articles"] = len(report.built), report.articles
     out["scheduled"], out["next_scheduled"] = list(report.scheduled), report.next_scheduled
     out["warnings"] = list(report.warnings)
+    if report.forms and not _personal(s) and not s.form_action.strip():
+        from . import _inquiries
+        origin = _origin(w)
+        if origin and not os.path.isdir(_inquiries.store_path(parse_remote(origin).path)):
+            out["warnings"].append("フォームを受け取るプログラム(officepress receive)が、サーバーでまだ動いていません。"
+                                   "ページのフォームから送っても届きません")
     out["broken_links"] = [f"{p} -> {l}" for p, l in report.broken_links]
     if kind == "folder":
         dest = os.path.abspath(os.path.expanduser(s.target_folder.strip()))
@@ -1590,7 +1596,7 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
             "authorized_keys に次の形の 1 行を足します。ssh は、この鍵では、サイトの git とアプリの決まった操作だけを動かします。"
             "送られた記録の名前は、この一覧と同じかを確かめます。\n\n"
             f"   {line}\n\n"
-            "   最初の 1 人は管理者になります。役割は --role で変えられます(いまは記録するだけです)。\n"
+            "   最初の 1 人は管理者になります。役割は --role で変えられます。受信メッセージを読めるのは、管理者と編集者だけです。\n"
             "3. パスワードでの ssh ログインを止めます。/etc/ssh/sshd_config.d/50-officepress.conf に次の 2 行を書き、"
             "`sshd -t` で確かめてから、ssh を再読み込みします。\n\n"
             "   PasswordAuthentication no\n"
@@ -1608,7 +1614,7 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
         "and adds a line of this form to authorized_keys. With this key, ssh runs only the site's git and the "
         "few operations of the app. Each pushed record must carry the same name and e-mail as the list.\n\n"
         f"   {line}\n\n"
-        "   The first writer becomes an administrator. --role changes the role (it is only recorded for now).\n"
+        "   The first writer becomes an administrator. --role changes the role. Only 管理者 and 編集者 can read the messages of the contact forms.\n"
         "3. Turn off password login for ssh. Put these two lines in /etc/ssh/sshd_config.d/50-officepress.conf, "
         "check with `sshd -t`, then reload ssh:\n\n"
         "   PasswordAuthentication no\n"
@@ -2033,11 +2039,13 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--language", default="ja")
     p.add_argument("--accept-new-host-key", action="store_true")
 
-    from . import _comments, _design, _menus, _sitecontent
+    from . import _comments, _design, _forms, _inquiries, _menus, _sitecontent
     _sitecontent.add_commands(cmd)
     _menus.add_commands(cmd)
     _comments.add_commands(cmd)
     _design.add_commands(cmd)
+    _forms.add_commands(cmd)
+    _inquiries.add_commands(cmd)
 
     a = ap.parse_args(argv)
     js = getattr(a, "json", False)
@@ -2053,6 +2061,10 @@ def main(argv: list | None = None) -> int:
             rc = _sitecontent.run(a, _emit)
         if rc is None:
             rc = _comments.run(a, _emit)
+        if rc is None:
+            rc = _forms.run(a, _emit)
+        if rc is None:
+            rc = _inquiries.run(a, _emit)
         if rc is not None:
             return rc
         if a.cmd == "add-writer":

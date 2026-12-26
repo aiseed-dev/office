@@ -72,13 +72,14 @@ The screen has the same order and the same names as the management screens of Wo
 |メディア (media) |ライブラリ |The pictures of the site
 |固定ページ (pages) |固定ページ一覧, 固定ページを追加 |Pages without a date, such as "About us"
 |コメント (comments) |コメント |Approving comments
+|お問い合わせ (contact) |コンタクトフォーム, フォームを追加, 受信メッセージ |Contact forms, and the messages they received
 |外観 (appearance) |テーマ, メニュー |The look of the site and its menus
 |ユーザー (users) |プロフィール |Your name in the history
 |ツール (tools) |履歴 |Who changed what and when, for the whole site
 |設定 (settings) |最初の準備 |The first setup again
 |===
 
-The plugins of WordPress are not in the menu. The editor and the screen before publishing use the whole window, without the menu.
+お問い合わせ does what the plugins Contact Form 7 and Flamingo do in WordPress. There is no screen for adding plugins. The editor and the screen before publishing use the whole window, without the menu.
 
 === The dashboard
 
@@ -365,6 +366,75 @@ An approved comment becomes one file, `コメント/<path of the page without th
 No comment reaches the site before somebody approves it in the app.
 `comments: closed` in the front matter closes a post. A fixed page accepts comments only with `comments: open`.
 
+=== Contact forms
+
+A contact form is written in the same way as in the WordPress plugin Contact Form 7.
+
+IMPORTANT: Receiving a form needs a server of your own. The published pages are only files, so a program on your server receives what visitors send. A site of one person (Cloudflare Pages only) cannot receive forms: you can make them there, but they do not appear on the published pages, and the build report says so.
+
+image::../images/forms.png[The list of contact forms,720]
+
+. Choose フォームを追加, and choose the form to start from: お問い合わせ (contact), お問い合わせ(担当を選ぶ) (the chosen subject decides who gets the mail), 資料請求 (request for a brochure), 予約 (booking), イベントの申し込み (event) or アンケート (survey).
+. On the tab フォーム, change the fields. 項目を追加 puts a field before the submit button, and also into the text of the mail.
+. On the tab メール, enter the address that gets the mail in 送信先. With メール (2) を使用, a second mail is sent, for example a reply to the visitor.
+. Choose 保存. 確かめること lists what still needs a look, such as an empty 送信先 or an address of the example.
+. In the list, choose ページを作る. It makes a fixed page with the form. To put the form into another page, copy the shortcode into it.
+. Publish the site.
+
+When you leave the editor with changes that are not saved, the app tells you once. The second press leaves without them.
+
+==== Where the shortcode goes
+
+A shortcode such as `[contact-form-7 id="1a2b3c4" title="お問い合わせ"]` stands on a line of its own in a Markdown or HTML page. A shortcode in a code block stays as text. In an AsciiDoc page, put it between two lines of `++++`:
+
+[source]
+-----
+++++
+[contact-form-7 id="1a2b3c4" title="お問い合わせ"]
+++++
+-----
+
+==== The fields
+
+A field is a form-tag in `[ ]`: the type, the name and the options. `*` after the type makes the field required. HTML can stand around it.
+
+[cols="2,3"]
+|===
+|Type |What it is
+
+|`text`, `email`, `url`, `tel`, `textarea` |Text. Options such as `minlength:2`, `maxlength:80`, `placeholder "..."`, `autocomplete:name`
+|`number`, `date` |A number or a date, with `min:` and `max:`
+|`select`, `checkbox`, `radio` |Choices, each in `" "`. `include_blank` and `multiple` for `select`, `exclusive` for `checkbox`, `default:2` for the second choice
+|`acceptance` |A box to agree, with the text up to `[/acceptance]`. The form is sent only when it is checked, unless it has `optional`
+|`hidden` |A value the visitor does not see
+|`submit` |The button
+|===
+
+`"商品について|sales@example.com"` shows only the part before the `|`. In the mail, `[name]` is the part after it, and `[_raw_name]` the part before it. With `[name]` in 送信先, the mail goes to the address of the choice.
+Sending files is not possible.
+
+==== The mail
+
+In every field of the mail, `[name]` becomes what the visitor sent. These names can be used in every form: `[_date]`, `[_time]`, `[_url]`, `[_remote_ip]`, `[_user_agent]`, `[_contact_form_title]`, `[_post_title]`, `[_post_url]`, `[_site_title]`, `[_site_description]`, `[_site_url]`, `[_site_domain]`.
+送信先 takes several addresses with `,` between them. 追加ヘッダー takes headers such as `Reply-To`, `Cc` and `Bcc`, one per line. What a visitor writes cannot add another address or header.
+On the tab メッセージ, you change what the visitor reads after sending, and the text for each wrong value.
+
+==== The messages that arrived
+
+image::../images/inquiries.png[The messages that arrived,720]
+
+受信メッセージ reads the messages from the server over ssh. Only 管理者 and 編集者 can read them. A message shows what was written, the page, the time and whether the mail went out. When a mail fails, the message is still there, with the reason.
+Move a message to スパム or ゴミ箱, or back to 受信トレイ. 完全に削除する works in スパム and ゴミ箱 only, and it cannot be undone.
+The messages hold names and addresses, so they are kept on the server only. They are never in the site folder, in its history or on a page.
+
+==== Unwanted messages
+
+These checks use no service outside your server.
+
+* A field that people do not see. When it is filled in, the message goes to スパム and no mail is sent
+* `禁止の語` in サイト.toml. A message with such a word goes to スパム and no mail is sent
+* At most 5 messages in 10 minutes from one address, and 300 in one hour for the whole site. More are not accepted
+
 === The theme
 
 テーマ (under 外観) shows the looks that the site can have. A theme is a design folder (see "The design folder" in Part 2).
@@ -419,6 +489,7 @@ image::../images/setup-mode.png[The question at the first start,640]
 
 === A site of one person
 
+No server is needed. Features that receive something from visitors, such as the contact forms, need a server of your own and cannot be used here.
 There are two steps, from the top.
 
 . サイトを作る (make the site). Give the title of the site, your name, the name of the site on the web and the folder. The name on the web is made of lowercase letters, digits and `-`, up to 58 characters, and `-` cannot be the first or the last. The address of the site is `https://<name>.pages.dev/`. The folder must be new or empty. The app makes `サイト.toml` in it, and keeps the history there with git. Your name goes into the history
@@ -495,7 +566,7 @@ officepress add-writer hanako --repo /srv/blog.git \
 . Turn off password login: put `PasswordAuthentication no` and `KbdInteractiveAuthentication no` in `/etc/ssh/sshd_config.d/50-officepress.conf`, check with `sshd -t`, and reload ssh.
 . For each new writer, repeat step 3. One key for one person. A private key is never handed to anyone.
 
-`--record` writes the writer in the list of writers. The list is the file next to the repository (`/srv/blog.書く人.toml` for `/srv/blog.git`). It is not in the repository, so a push cannot change it. It has one section for each ID, with the name, the e-mail, the role and the fingerprint of the key. The first writer becomes an administrator and the next ones become 投稿者. `--role` sets the role (管理者, 編集者, 投稿者 or 寄稿者). A role is only recorded for now.
+`--record` writes the writer in the list of writers. The list is the file next to the repository (`/srv/blog.書く人.toml` for `/srv/blog.git`). It is not in the repository, so a push cannot change it. It has one section for each ID, with the name, the e-mail, the role and the fingerprint of the key. The first writer becomes an administrator and the next ones become 投稿者. `--role` sets the role (管理者, 編集者, 投稿者 or 寄稿者). The role decides one thing: only 管理者 and 編集者 can read 受信メッセージ.
 `--append-to` adds a line of this form to `authorized_keys`. With neither option, the command only prints the line. The Python in the line is the one that ran `add-writer`; with OfficePress from a wheel it is `python3`. `--python` sets another one.
 
 [source]
@@ -509,6 +580,7 @@ With this key, the server runs only these commands. It refuses everything else w
 * `officepress-check` and `officepress-whoami`: the connection check, and the name that the list has for this key's writer
 * `officepress-setup-server`: makes the repository and the working copy. The places are fixed by `--repo` and `--work`; the writer cannot choose them
 * `officepress-publish`: builds and publishes the site
+* `officepress-inquiries`: lists, moves and deletes the messages of the contact forms, for 管理者 and 編集者
 
 The server's repository gets a hook that checks what is pushed (`setup-server` installs it). For every new commit, the hook checks that the author and the committer have the name and the e-mail of this key's writer. If not, it refuses the push with a reason in Japanese, so nobody can send a change in another writer's name. A repository without a list of writers is not checked. A forced push and the removal of a branch are refused too.
 In the first setup, the app sets the name and the e-mail of the server's list as the writer of the site folder on this PC.
@@ -553,6 +625,51 @@ WantedBy=timers.target
 
 Start it with `systemctl --user enable --now officepress-due.timer`. To run it while the account is not logged in, run `loginctl enable-linger <account>` once. Unlike WP-Cron, it does not wait for a visit to the site: the post is published within 5 minutes of its date.
 
+=== Receiving contact forms on the server
+
+`officepress receive <working copy>` receives the forms. It listens on `127.0.0.1:8765` only (`--host` and `--port` change this), and the web server hands `/officepress-form` to it. It takes the forms and the pages of the last publish, so publish once before you start it.
+Run it as the shared account. This is an example of a user unit of systemd (`~/.config/systemd/user/officepress-receive.service`):
+
+[source,ini]
+----
+[Service]
+ExecStart=/usr/bin/officepress receive /srv/blog
+Restart=on-failure
+[Install]
+WantedBy=default.target
+----
+
+Start it with `systemctl --user enable --now officepress-receive.service`, and run `loginctl enable-linger <account>` once, so that it runs while the account is not logged in.
+In nginx, add this to the `server` of the site:
+
+[source,nginx]
+----
+location = /officepress-form {
+    proxy_pass http://127.0.0.1:8765;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+----
+
+The limit for one address uses the last address in `X-Forwarded-For`. Use HTTPS for the site, because the forms carry names and addresses.
+
+The mail goes through the server in `~/.config/officepress/メール.toml` of the shared account. Without this file, `sendmail` of the machine is used.
+
+[source,toml]
+----
+サーバー = "smtp.example.com"
+ポート = 587
+暗号化 = "starttls"
+ユーザー = "site@example.com"
+パスワード = "..."
+差出人 = "Sample Shop <site@example.com>"
+----
+
+`暗号化` is `starttls`, `ssl` or `なし` (none). Run `chmod 600` on the file: a file with a password that others can read is refused.
+`officepress receive <working copy> --test-mail <address>` sends one mail, to check the settings.
+
+The messages are files in the folder next to the repository (`/srv/blog.問い合わせ` for `/srv/blog.git`), which only the shared account can read. Include this folder in your backup.
+When the site is published to Cloudflare and you have a server for the forms, write the address of the server in `フォームの送り先` of サイト.toml. Without it, the forms do not appear on the pages.
+
 === The settings file (サイト.toml)
 
 `サイト.toml` is directly in the site folder and is shared by all writers, because it is kept in the repository.
@@ -579,7 +696,8 @@ These keys are for the pages and the feed.
 |`コメントは全部承認する` |Every comment waits for approval (default `false`)
 |`前に承認した人は承認` |A comment is proposed for approval when its name and e-mail address were approved before (default `true`)
 |`コメントのリンクの上限` |A comment with this many links or more waits (default 2; 0 turns the check off)
-|`保留の語`, `禁止の語` |One word per line (inside `"""`, or as `["word", "word"]`). A word of the first list makes the comment wait, one of the second puts it in the trash
+|`保留の語`, `禁止の語` |One word per line (inside `"""`, or as `["word", "word"]`). A word of the first list makes the comment wait, one of the second puts it in the trash. A message of a contact form with a word of the second list goes to スパム
+|`フォームの送り先` |The address that receives the contact forms (default `/officepress-form` when the site is published to a folder of the server)
 |`コメントを閉じる日数` |No comments this many days after the date of the post (default 0: never closes)
 |`返信の深さ` |How deep replies are indented (default 5)
 |===
@@ -739,6 +857,12 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |List the trash, put a page back as a draft |`officepress trash-list <folder>`, `officepress restore <folder> <path>`
 |Empty the trash |`officepress trash-empty <folder>` (only shows the number; add `--yes` to remove)
 |Look at comments and decide |`officepress comments <folder> <file>`, `officepress comment <folder> <file> <id> approved` (also `pending`, `spam`, `trash`)
+|コンタクトフォーム |`officepress forms <folder>`
+|フォームを追加 |`officepress form-new <folder> <title> --kind contact --to <address>` (`--page` also makes the fixed page. Kinds: `contact`, `department`, `brochure`, `booking`, `event`, `survey`)
+|Copy or remove a form |`officepress form-copy <folder> <id>`, `officepress form-delete <folder> <id>`
+|受信メッセージ |`officepress inquiries <folder>` (`--state inbox`, `spam` or `trash`)
+|Move or delete messages |`officepress inquiry <folder> trash <id>` (also `inbox`, `spam`, `delete`)
+|Receive the forms (on the server) |`officepress receive <working copy>`
 |Read a WordPress export into the site folder |`officepress import-wxr <export file> <folder> --uploads <uploads folder>`
 |A base design into `デザイン/` |`officepress design-use <folder> <name>` (list: `design-list`)
 |The designs of the site, change to one |`officepress design-list <folder>`, `officepress design-switch <folder> <name>` (`""` is the plain look)

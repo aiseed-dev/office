@@ -204,8 +204,10 @@ T = {
     # how the site is kept: one person, or a team with a server
     "mode_help": "このサイトの使い方を選びます。",
     "mode_personal": "個人で使う", "mode_team": "チームで使う",
-    "mode_personal_help": "1 人で、この PC で書きます。サーバーは要りません。この PC から Cloudflare Pages に公開します。",
-    "mode_team_help": "何人かで書きます。自分たちの Web サーバーにサイトを置いて共有し、サーバーが公開します。",
+    "mode_personal_help": "1 人で、この PC で書きます。サーバーは要りません。この PC から Cloudflare Pages に公開します。"
+                          "お問い合わせフォームのように、サイトを見る人から受け取る機能は使えません。",
+    "mode_team_help": "何人かで書きます。自社の Web サーバーで共有し、サーバーが公開します。"
+                      "お問い合わせフォームも使えます。",
     "mode_again": "使い方を選び直す",
     "p_intro": "上から順に進めます。済んだ所は、やり直しても安全です。",
     "p1": "1. サイトを作る", "p1_btn": "サイトを作る",
@@ -245,6 +247,10 @@ T = {
     "e_prefix": "うまくいきませんでした: ",
     "not_a_site": "このフォルダーは、サイトの写しではありません。最初の準備を進めてください。",
 }
+
+
+from . import _formapp as formapp  # noqa: E402  (it uses the names of this module when a screen opens)
+T.update(formapp.T)
 
 
 def t(key: str, **kw) -> str:
@@ -352,6 +358,7 @@ MENU = [
     ("media", "PERM_MEDIA", [("library", "m_library")]),
     ("pages", "DESCRIPTION", [("pages", "m_all_pages"), ("new_page", "m_add_page")]),
     ("comments", "MODE_COMMENT", [("comments", "m_comments")]),
+    ("contact", "MAIL", [("forms", "m_forms"), ("new_form", "menu_new_form"), ("inquiries", "m_inquiries")]),
     ("appearance", "BRUSH", [("themes", "m_themes"), ("menus", "m_menus")]),
     ("users", "PERSON", [("profile", "m_profile")]),
     ("tools", "BUILD", [("history", "m_history")]),
@@ -749,7 +756,9 @@ def explain_publish(r) -> str:
     if r.status == "published":
         where = "Cloudflare Pages" if r.target == "cloudflare" else "サーバー"
         s = f"公開しました({where}に投稿 {r.articles} 件、ページ {r.pages} 枚)。"
-        return s + (f" {r.url}" if r.url else "")
+        s += f" {r.url}" if r.url else ""
+        # a form that nobody receives is worse than no form: said here, not only in the preview
+        return s + "".join(" " + w + "。" for w in r.warnings if "officepress receive" in w)
     if r.status == "failed":
         if r.personal:
             if r.token_present is False:
@@ -950,12 +959,13 @@ PAGE_BG, PAGE_INK, LINE, STRIPE, LINK, TRASH_INK, QUIET = \
     "#f0f0f1", "#1d2327", "#c3c4c7", "#f6f7f7", "#2271b1", "#b32d2e", "#646970"
 MENU_WIDTH, MENU_FOLDED = 160, 36
 DASH_WIDE = 620         # from this width the dashboard and the menus have two columns
+INQ_WIDE = 700          # from this width the messages show where they came from, and the date
 THEME_WIDTH = 290       # a card of a theme; its picture is 4:3, as `screenshot.png` of WordPress
 ADD_WIDTH = 270         # メニュー項目を追加
 PANEL_WIDTH = 280       # the settings beside the document, as in the block editor of WordPress
 
 
-class SiteApp:
+class SiteApp(formapp.FormScreens):
     """The screens. One page; the body is replaced when the screen changes."""
 
     def __init__(self, page, folder: str | None):
@@ -986,6 +996,7 @@ class SiteApp:
         self.sample_out = None             # the sample site of the preview of a theme
         self.menu_dirty = False            # メニュー has changes that are not in サイト.toml
         self.menu_warned = False
+        self.init_forms()
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments
@@ -1061,6 +1072,9 @@ class SiteApp:
         if self.screen == "menus" and self.menu_wide != (self.room() >= DASH_WIDE):
             self.fill_menus()
             changed = True
+        if self.screen == "inquiries" and self.inq_table and self.inq_wide != (self.room() >= INQ_WIDE):
+            self.fill_inquiries()
+            changed = True
         if self.screen in ("posts", "pages") and list_columns(self.room() - 18, self.pages) != self.columns:
             self.fill_list()
             changed = True
@@ -1105,12 +1119,14 @@ class SiteApp:
         fn = {"dashboard": self.go_dashboard, "posts": self.go_posts, "new_post": self.show_new, "categories": self.go_categories,
               "tags": self.go_tags, "library": self.go_images, "pages": self.go_pages,
               "new_page": self.show_new_page, "comments": self.go_comments,
+              "forms": self.go_forms, "new_form": self.go_new_form, "inquiries": self.go_inquiries,
               "themes": self.go_themes, "menus": self.go_menus, "profile": self.go_profile,
               "history": self.go_history, "setup": self.go_setup}[screen]
 
         async def handler(_e=None):
-            if self.stay_for_menu():
+            if self.stay_for_menu() or self.stay_for_form():
                 return
+            self.form, self.form_dirty, self.form_delete = None, False, ""
             self.say("")
             await fn()
         return handler
@@ -2683,7 +2699,7 @@ class SiteApp:
 
     async def do_save(self, _e=None):
         """The save button of the bar at the top."""
-        if not await self.keep_menu():
+        if not await self.keep_menu() or not await self.keep_form():
             return
         if not await self.ensure_name(self.do_save):
             return
@@ -2717,7 +2733,7 @@ class SiteApp:
         await self.show_preview(self.current, publish_after=True)
 
     async def do_publish_site(self, _e=None):
-        if not await self.keep_menu():
+        if not await self.keep_menu() or not await self.keep_form():
             return
         if not await self.ensure_name(self.do_publish_site):
             return
