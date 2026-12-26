@@ -2824,38 +2824,6 @@
   "kind": "msg"
  },
  {
-  "key": "moved_table_rename_delete",
-  "kind": "msg"
- },
- {
-  "key": "what",
-  "kind": "msg"
- },
- {
-  "key": "moved_2",
-  "kind": "msg"
- },
- {
-  "key": "content_not_readable_location",
-  "kind": "msg"
- },
- {
-  "key": "name_deleted_formulas_becomes",
-  "kind": "msg"
- },
- {
-  "key": "cant_read_location_b12",
-  "kind": "msg"
- },
- {
-  "key": "name_set",
-  "kind": "msg"
- },
- {
-  "key": "name_content_location_b12",
-  "kind": "msg"
- },
- {
   "key": "duplicate_values_shown_red",
   "kind": "msg"
  },
@@ -4413,14 +4381,6 @@
  },
  {
   "key": "go_there",
-  "kind": "msg"
- },
- {
-  "key": "retype_contents",
-  "kind": "msg"
- },
- {
-  "key": "delete_name",
   "kind": "msg"
  },
  {
@@ -6033,10 +5993,6 @@
  },
  {
   "key": "erase",
-  "kind": "msg"
- },
- {
-  "key": "number_format_set",
   "kind": "msg"
  },
  {

@@ -100,6 +100,8 @@ jobs:
       # A debug build draws the screens with deep calls; the 2 MB of a test
       # thread are not enough
       RUST_MIN_STACK: "268435456"
+      # The tests read the words of the screen in Japanese
+      OFFICE_LANG: ja
     steps:
       - name: Room on the disk
         # Large tools that come with the machine and are not used here
@@ -445,6 +447,7 @@ jobs:
         run: PYTHONPATH=$PWD/pysheet python3 tools/python_checks.py
       - name: The links of the documents, the workflows and the screen's words
         run: |
+          python3 -c 'import yaml' || pip install --quiet pyyaml
           python3 tools/link_check.py
           python3 tools/workflow_check.py
           python3 ui/gen_lang.py --check

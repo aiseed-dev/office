@@ -3900,7 +3900,7 @@ impl Calc {
         self.status = ui::tf!("indent_set", next).into();
     }
 
-    /// 表示形式を選択に掛ける。**空なら外す**(標準に戻す)
+    /// Puts a number format on the selection; an empty one takes it off
     #[cfg(test)]
     pub(crate) fn set_number_format(&mut self, code: &str) {
         // A large table has one number format for each column
@@ -3912,11 +3912,6 @@ impl Calc {
         let c = code.to_string();
         self.fmt(move |f| f.number_format = if c.is_empty() { None } else { Some(c.clone()) });
         self.dirty = true;
-        self.status = if code.is_empty() {
-            ui::t!("number_format_reset_general").into()
-        } else {
-            ui::tf!("number_format_set", code).into()
-        };
     }
 }
 

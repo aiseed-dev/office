@@ -171,9 +171,34 @@ pub fn read_value<R: Read>(rd: &mut R) -> Result<Value, Error> {
 
 fn read_at<R: Read>(rd: &mut R, depth: usize) -> Result<Value, Error> {
     if depth > DEEPEST {
-        return Err(Error(format!("the values are more than {DEEPEST} deep in each other")));
+        return Err(too_deep());
     }
-    let m = Marker::from_u8(read_u8(rd)?);
+    let (n, map) = match Marker::from_u8(read_u8(rd)?) {
+        Marker::FixArray(n) => (n as usize, false),
+        Marker::Array16 => (read_u16(rd)? as usize, false),
+        Marker::Array32 => (read_u32(rd)? as usize, false),
+        Marker::FixMap(n) => (n as usize, true),
+        Marker::Map16 => (read_u16(rd)? as usize, true),
+        Marker::Map32 => (read_u32(rd)? as usize, true),
+        m => return read_flat(rd, m),
+    };
+    if map {
+        read_map(rd, n, depth)
+    } else {
+        read_array(rd, n, depth)
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn too_deep() -> Error {
+    Error(format!("the values are more than {DEEPEST} deep in each other"))
+}
+
+/// A value that holds no others. A function of its own, so that its variables take no room on
+/// the stack for every array and map that is open
+#[inline(never)]
+fn read_flat<R: Read>(rd: &mut R, m: Marker) -> Result<Value, Error> {
     Ok(match m {
         Marker::Null => Value::Nil,
         Marker::True => Value::Bool(true),
@@ -215,23 +240,8 @@ fn read_at<R: Read>(rd: &mut R, depth: usize) -> Result<Value, Error> {
             let n = read_u32(rd)? as usize;
             Value::Bin(read_exact(rd, n)?)
         }
-        Marker::FixArray(n) => read_array(rd, n as usize, depth)?,
-        Marker::Array16 => {
-            let n = read_u16(rd)? as usize;
-            read_array(rd, n, depth)?
-        }
-        Marker::Array32 => {
-            let n = read_u32(rd)? as usize;
-            read_array(rd, n, depth)?
-        }
-        Marker::FixMap(n) => read_map(rd, n as usize, depth)?,
-        Marker::Map16 => {
-            let n = read_u16(rd)? as usize;
-            read_map(rd, n, depth)?
-        }
-        Marker::Map32 => {
-            let n = read_u32(rd)? as usize;
-            read_map(rd, n, depth)?
+        Marker::FixArray(_) | Marker::Array16 | Marker::Array32 | Marker::FixMap(_) | Marker::Map16 | Marker::Map32 => {
+            unreachable!("read_at reads them")
         }
         Marker::FixExt1 => read_ext(rd, 1)?,
         Marker::FixExt2 => read_ext(rd, 2)?,
@@ -336,6 +346,9 @@ mod tests {
         let mut deep = vec![0x91; DEEPEST];
         deep.push(0xc0);
         assert!(decode(&deep).is_ok());
+        // Also in a thread with half of the stack that a thread has by default
+        let small = std::thread::Builder::new().stack_size(1 << 20);
+        small.spawn(move || assert!(decode(&deep).is_ok())).unwrap().join().unwrap();
         // A length that is not there: a text, bytes and a packet of 4 GB
         assert!(decode(&[0xdb, 0xff, 0xff, 0xff, 0xff, b'a']).is_err());
         assert!(decode(&[0xc6, 0xff, 0xff, 0xff, 0xff, 1]).is_err());

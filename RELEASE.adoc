@@ -20,6 +20,7 @@ This version was tested with long real documents: random edits by keyboard and m
 * Pasting from web pages and Word brings headings, tables and lists as formatted text (Linux only).
 * Italic is shown and printed slanted in fonts that have no italic letters, as Word does.
 * A link ends at Enter. The look of an empty paragraph, a footnote mark and a list mark stays after saving.
+* Typing in a document with very many text boxes is quicker: 0.13 seconds a key in the slowest document tested, 0.48 before.
 
 *odt and ods*
 
@@ -33,6 +34,7 @@ This version was tested with long real documents: random edits by keyboard and m
 * Criteria with dates, percents and amounts work (`COUNTIF(A:A,">=2025/1/1")` gave 0).
 * Functions calculate every element of a range inside `SUMPRODUCT`, `SUM(IF(...))`, `MAX(IF(...))` and in array formulas.
 * `INDIRECT` takes a name, a table column or a quoted sheet name, so dependent drop-down lists work. Names such as `date1` are no longer read as cells.
+* A table whose rows read the row above with `INDEX(Table[],ROW()-4,8)`, as in some loan calculators, is calculated. Before, its cells showed `#CIRC!` after an edit or F9, and one workbook took 18 seconds; it takes 0.2 seconds now.
 * `LOOKUP`, `AGGREGATE`, `CONVERT`, `TDIST`, `BETADIST`, `TEXTJOIN`, `WORKDAY.INTL`, `DSUM` and the other database functions were corrected.
 * `=df()`: conversions to text and dates give the results of polars.
 
@@ -50,11 +52,6 @@ This version was tested with long real documents: random edits by keyboard and m
 * Settings files are replaced whole, so a crash or a full disk does not leave half a file.
 * Python: a save, a CSV file or a PDF that could not be written gives an error. New: `officework.styles.NamedStyle` and `ws.sheet_view.zoomScale`. `src`, `zoom` and the handlers of a Flet `Sheet` or `Doc` can be changed later, and `reload()` works in the window of aiseed office.
 * Reading files, talking to servers and running macros have stricter checks and limits.
-
-Not repaired yet:
-
-* A table whose rows read the row above with `INDEX(Table[],ROW()-4,8)`, as in some loan calculators: after an edit or F9 the cells show `#CIRC!`, and the calculation takes many seconds. Opening and saving keeps the values of the file.
-* Typing in a document with very many shapes and drawings can lag: about 0.4 seconds a key in the slowest document tested.
 
 Known differences from Word, Excel and LibreOffice that are not repaired yet are listed in link:docs/design/open-differences.ja.adoc[docs/design/open-differences.ja.adoc] (in Japanese).
 

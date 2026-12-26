@@ -385,9 +385,15 @@ def main():
             print(f"{loc}: 訳は完全です(生成は gen_lang.py {loc} で)")
         return
     if "--check" in sys.argv:
+        # The ribbon takes the words of Euro-Office, whose source is not in the repository
+        # (GitHub does not have it): the tables of the messages are checked there all the same
+        ribbon = (grl.ROOT / "documenteditor/main/locale").is_dir()
+        if not ribbon:
+            print("NOT RUN: the ribbon tables are not compared, vendor/web-apps is not here")
         for l in ["en"] + [l for l in registered() if l != "en"]:
             n = check_table(l)
-            check_ribbon(l)
+            if ribbon:
+                check_ribbon(l)
             print(f"{l}: OK({n} 句)")
         return
     locs = [locales.canonical(a) for a in sys.argv[1:] if not a.startswith("-")]
