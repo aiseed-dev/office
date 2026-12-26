@@ -112,9 +112,18 @@ impl Validation {
         if f.starts_with('"') {
             return self.options(&book.sheets[si.min(book.sheets.len().saturating_sub(1))]);
         }
-        let Some((t, a, b)) = self.list_cells(book, si) else { return Vec::new() };
-        let sheet = &book.sheets[t];
         let mut out = Vec::new();
+        let Some((t, a, b)) = self.list_cells(book, si) else {
+            // A formula that answers a range (`=INDIRECT(A2)`, `=OFFSET(…)`)
+            for v in crate::calc::eval_rows_in_book(book, si, self.range.0, f).into_iter().flatten().flatten() {
+                let v = if matches!(v, Value::Error(_)) { continue } else { v.display() };
+                if !v.is_empty() && !out.contains(&v) {
+                    out.push(v);
+                }
+            }
+            return out;
+        };
+        let sheet = &book.sheets[t];
         for r in a.row.min(b.row)..=a.row.max(b.row) {
             for c in a.col.min(b.col)..=a.col.max(b.col) {
                 let v = sheet.value(Pos::new(r, c)).display();

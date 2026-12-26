@@ -5,10 +5,56 @@
 //! `|` between the rows of an inline array. The engine keeps formulas the way
 //! an xlsx does, without the leading `=`: `SUM(A1:B2,Sheet2!C3)`.
 //!
-//! Function names that LibreOffice writes with a vendor prefix for an Excel
-//! function (`COM.MICROSOFT.TEXTJOIN`) lose the prefix. Other prefixed names
-//! are left as they are, so the engine says #NAME? for them instead of
-//! calculating something else.
+//! Some functions have another name in an ods than in Excel: a vendor prefix
+//! (`COM.MICROSOFT.TEXTJOIN`, `LEGACY.CHIDIST`) or a word of its own (`FDIST` is
+//! the F.DIST of Excel). [`PREFIXED`] and [`RENAMED`] are the names LibreOffice
+//! 26.8 writes when it saves a workbook with every function as an ods; without
+//! them it shows #NAME?. Other prefixed names are left as they are, so the engine
+//! says #NAME? for them instead of calculating something else.
+
+/// Functions written as `COM.MICROSOFT.<name>`
+const PREFIXED: &[&str] = &[
+    "AGGREGATE", "BETA.DIST", "BETA.INV", "BINOM.DIST", "BINOM.INV", "CEILING", "CEILING.MATH",
+    "CEILING.PRECISE", "CHISQ.DIST", "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "CHISQ.TEST", "CONCAT",
+    "CONFIDENCE.NORM", "CONFIDENCE.T", "COVARIANCE.P", "COVARIANCE.S", "DROP", "ERF.PRECISE", "ERFC.PRECISE",
+    "EXPON.DIST", "F.DIST.RT", "F.INV.RT", "F.TEST", "FILTER", "FLOOR", "FLOOR.MATH", "FLOOR.PRECISE",
+    "FORECAST.ETS", "FORECAST.ETS.CONFINT", "FORECAST.ETS.SEASONALITY", "FORECAST.ETS.STAT",
+    "FORECAST.LINEAR", "GAMMA.DIST", "GAMMA.INV", "GAMMALN.PRECISE", "HSTACK", "HYPGEOM.DIST", "IFS",
+    "ISO.CEILING", "LET", "LOGNORM.DIST", "LOGNORM.INV", "MAXIFS", "MINIFS", "MODE.MULT", "MODE.SNGL",
+    "NEGBINOM.DIST", "NETWORKDAYS.INTL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV",
+    "PERCENTILE.EXC", "PERCENTILE.INC", "PERCENTRANK.EXC", "PERCENTRANK.INC", "POISSON.DIST", "QUARTILE.EXC",
+    "QUARTILE.INC", "RANDARRAY", "RANK.AVG", "RANK.EQ", "SEQUENCE", "SORT", "SORTBY", "STDEV.P", "STDEV.S",
+    "SWITCH", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "T.TEST", "TAKE", "TEXTAFTER",
+    "TEXTBEFORE", "TEXTJOIN", "TEXTSPLIT", "TOCOL", "TOROW", "UNIQUE", "VAR.P", "VAR.S", "VSTACK",
+    "WEIBULL.DIST", "WORKDAY.INTL", "XLOOKUP", "XMATCH", "Z.TEST",
+];
+
+/// (Excel, ods) for the functions with another name in an ods
+const RENAMED: &[(&str, &str)] = &[
+    ("BINOM.DIST.RANGE", "B"),
+    ("CHIDIST", "LEGACY.CHIDIST"),
+    ("CHIINV", "LEGACY.CHIINV"),
+    ("CHITEST", "LEGACY.CHITEST"),
+    ("DBCS", "JIS"),
+    ("F.DIST", "FDIST"),
+    ("F.INV", "FINV"),
+    ("FDIST", "LEGACY.FDIST"),
+    ("FINV", "LEGACY.FINV"),
+    ("FORMULATEXT", "FORMULA"),
+    ("NORMSDIST", "LEGACY.NORMSDIST"),
+    ("NORMSINV", "LEGACY.NORMSINV"),
+    ("SKEW.P", "SKEWP"),
+    ("TDIST", "LEGACY.TDIST"),
+];
+
+/// (ods, Excel) for the names that are only read. CEILING and FLOOR of an ods round a negative
+/// number as CEILING.MATH and FLOOR.MATH do; the CEILING of Excel is `COM.MICROSOFT.CEILING`
+const READ_AS: &[(&str, &str)] =
+    &[("CEILING", "CEILING.MATH"), ("FLOOR", "FLOOR.MATH"), ("CHISQDIST", "CHISQ.DIST"), ("CHISQINV", "CHISQ.INV")];
+
+/// The functions of an ods whose last argument, "cumulative", may be left out (TRUE), and the
+/// number of arguments then. In Excel the argument is required
+const CUMULATIVE: &[(&str, usize)] = &[("FDIST", 3), ("CHISQDIST", 2)];
 
 /// Turn an ods `table:formula` into an engine formula (no leading `=`).
 /// None when the text is not a formula this reader understands (an unknown
@@ -21,6 +67,9 @@ pub fn to_a1(src: &str) -> Option<String> {
     let mut i = 0;
     // Depth of `{…}`: inside an inline array `;` separates columns and `|` rows
     let mut brace = 0usize;
+    // The open brackets: the number of arguments so far, and how many leave "cumulative" out
+    let mut open: Vec<(usize, Option<usize>)> = Vec::new();
+    let mut pending = None;
     while i < chars.len() {
         let c = chars[i];
         match c {
@@ -70,6 +119,32 @@ pub fn to_a1(src: &str) -> Option<String> {
             }
             ';' => {
                 out.push(',');
+                if let (Some(o), 0) = (open.last_mut(), brace) {
+                    o.0 += 1;
+                }
+                i += 1;
+            }
+            '(' => {
+                open.push((1, pending.take()));
+                out.push('(');
+                i += 1;
+            }
+            ')' => {
+                if let Some((n, Some(short))) = open.pop() {
+                    if n == short {
+                        out.push_str(",TRUE");
+                    }
+                }
+                out.push(')');
+                i += 1;
+            }
+            // The union and the intersection of references
+            '~' => {
+                out.push(',');
+                i += 1;
+            }
+            '!' => {
+                out.push(' ');
                 i += 1;
             }
             '|' if brace > 0 => {
@@ -83,7 +158,13 @@ pub fn to_a1(src: &str) -> Option<String> {
                     j += 1;
                 }
                 let name: String = chars[i..j].iter().collect();
-                out.push_str(function_name(&name));
+                // Only a call has another name: `B` alone is a defined name
+                if chars.get(j) == Some(&'(') {
+                    out.push_str(function_name(&name));
+                    pending = CUMULATIVE.iter().find(|(f, _)| *f == name).map(|(_, n)| *n);
+                } else {
+                    out.push_str(&name);
+                }
                 i = j;
             }
             _ => {
@@ -110,7 +191,25 @@ fn strip_namespace(src: &str) -> Option<&str> {
 }
 
 fn function_name(name: &str) -> &str {
-    name.strip_prefix("COM.MICROSOFT.").unwrap_or(name)
+    if let Some(n) = name.strip_prefix("COM.MICROSOFT.") {
+        return n;
+    }
+    if name == "JIS" {
+        return name;
+    }
+    RENAMED
+        .iter()
+        .find(|(_, of)| *of == name)
+        .map(|(x, _)| *x)
+        .or_else(|| READ_AS.iter().find(|(of, _)| *of == name).map(|(_, x)| *x))
+        .unwrap_or(name)
+}
+
+fn ods_name(name: &str) -> String {
+    if PREFIXED.contains(&name) {
+        return format!("COM.MICROSOFT.{name}");
+    }
+    RENAMED.iter().find(|(x, _)| *x == name).map_or(name, |(_, of)| *of).to_string()
 }
 
 /// The inside of `[…]`: one cell `.A1`, a range `.A1:.B2`, with an optional
@@ -214,6 +313,8 @@ pub fn to_of(a1: &str) -> String {
     let mut out = String::from("of:=");
     let mut i = 0;
     let mut brace = 0usize;
+    // For each open bracket whether it holds the arguments of a function
+    let mut calls: Vec<bool> = Vec::new();
     while i < ch.len() {
         let c = ch[i];
         if c == '"' {
@@ -233,6 +334,34 @@ pub fn to_of(a1: &str) -> String {
                 brace = brace.saturating_sub(1);
                 out.push('}');
                 i += 1;
+                continue;
+            }
+            '(' => {
+                calls.push(i > 0 && (is_word(ch[i - 1]) || ch[i - 1] == '.'));
+                out.push('(');
+                i += 1;
+                continue;
+            }
+            ')' => {
+                calls.pop();
+                out.push(')');
+                i += 1;
+                continue;
+            }
+            // In brackets of its own a comma joins references: `SUM((A1:A2,B1:B2))`
+            ',' if brace == 0 && calls.last() == Some(&false) => {
+                out.push('~');
+                i += 1;
+                continue;
+            }
+            // A space between two references is their intersection
+            ' ' if i > 0 && (is_word(ch[i - 1]) || ch[i - 1] == ')') => {
+                let next = ch[i..].iter().find(|c| **c != ' ').copied().unwrap_or(' ');
+                out.push(if is_word(next) || matches!(next, '$' | '\'') { '!' } else { ' ' });
+                i += 1;
+                while ch.get(i) == Some(&' ') {
+                    i += 1;
+                }
                 continue;
             }
             ',' => {
@@ -307,6 +436,8 @@ pub fn to_of(a1: &str) -> String {
             }
             if ch.get(j) != Some(&'(') && is_cell(&word) {
                 out.push_str(&format!("[.{word}]"));
+            } else if ch.get(j) == Some(&'(') {
+                out.push_str(&ods_name(&word));
             } else {
                 out.push_str(&word);
             }
@@ -365,11 +496,11 @@ fn after_sheet(ch: &[char], at: usize, sheets: &[String]) -> Option<(String, usi
     })
 }
 
-/// `A1:B2`, `A:C` or (after a sheet) `1:3`
+/// `A1:B2`, `A:C` or `1:3`
 fn range(a: &str, b: &str, sheet: Option<&str>) -> Option<String> {
     let cells = is_cell(a) && is_cell(b);
     let cols = is_col(a) && is_col(b);
-    let rows = sheet.is_some() && is_row(a) && is_row(b);
+    let rows = is_row(a) && is_row(b);
     if !(cells || cols || rows) {
         return None;
     }
@@ -416,7 +547,31 @@ fn col_number(letters: &str) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::to_a1;
+    use super::{to_a1, to_of};
+
+    /// The names LibreOffice 26.8 reads and writes
+    #[test]
+    fn functions_have_their_ods_names() {
+        for (a1, of) in [
+            ("STDEV.S(A1:A5)", "of:=COM.MICROSOFT.STDEV.S([.A1:.A5])"),
+            ("XLOOKUP(2,A1:A5,B1:B5)", "of:=COM.MICROSOFT.XLOOKUP(2;[.A1:.A5];[.B1:.B5])"),
+            ("CEILING(-2.5,-2)", "of:=COM.MICROSOFT.CEILING(-2.5;-2)"),
+            ("CHIDIST(1,2)+F.DIST(1,2,3,TRUE)", "of:=LEGACY.CHIDIST(1;2)+FDIST(1;2;3;TRUE)"),
+            ("FDIST(1,2,3)", "of:=LEGACY.FDIST(1;2;3)"),
+            ("SUM(1:3)+SUM($2:$4)", "of:=SUM([.1:.3])+SUM([.$2:.$4])"),
+            ("SUM((A1:A2,B4:B5))", "of:=SUM(([.A1:.A2]~[.B4:.B5]))"),
+            ("SUM(A1:D5 C2:D3)", "of:=SUM([.A1:.D5]![.C2:.D3])"),
+            ("SUM(A1, B1) + 2", "of:=SUM([.A1]; [.B1]) + 2"),
+            ("(A1+B1)*IF(C1>1,2,3)", "of:=([.A1]+[.B1])*IF([.C1]>1;2;3)"),
+        ] {
+            assert_eq!(to_of(a1), of);
+            assert_eq!(to_a1(of).as_deref(), Some(a1));
+        }
+        // Read only: rounding of negative numbers, and "cumulative" left out
+        assert_eq!(to_a1("of:=CEILING([.A1];2)").as_deref(), Some("CEILING.MATH(A1,2)"));
+        assert_eq!(to_a1("of:=FDIST([.A1];MAX(1;2);3)").as_deref(), Some("F.DIST(A1,MAX(1,2),3,TRUE)"));
+        assert_eq!(to_a1("of:=B*2").as_deref(), Some("B*2"));
+    }
 
     #[test]
     fn cells_and_ranges_on_the_same_sheet() {

@@ -48,11 +48,20 @@ impl AVal {
     }
 }
 
+/// A number too large for a cell is #NUM!, not an infinity
+pub(super) fn finite(n: f64) -> Value {
+    if n.is_finite() { Value::Number(n) } else { Value::Error("#NUM!".into()) }
+}
+
 /// 要素ごとの2項演算。両方が1つの値なら普通の計算、
 /// 並びが混ざれば大きい方の形に広げて1要素ずつ
 pub(super) fn zip_aval(a: &AVal, b: &AVal, f: impl Fn(&Value, &Value) -> Value) -> AVal {
     if let (AVal::One(x), AVal::One(y)) = (a, b) {
-        return AVal::One(f(x, y));
+        // An error on either side is the answer (`IF(A1>5, …)` with #N/A in A1)
+        return AVal::One(match (x, y) {
+            (e @ Value::Error(_), _) | (_, e @ Value::Error(_)) => e.clone(),
+            _ => f(x, y),
+        });
     }
     let (ha, wa) = a.dims();
     let (hb, wb) = b.dims();
@@ -130,7 +139,7 @@ impl AP<'_, '_> {
             v = zip_aval(&v, &r, |x, y| match super::parse::arith2(x, y) {
                 Err(e) => e,
                 Ok((_, y)) if o == '/' && y == 0.0 => Value::Error("#DIV/0!".into()),
-                Ok((x, y)) => Value::Number(if o == '*' { x * y } else { x / y }),
+                Ok((x, y)) => finite(if o == '*' { x * y } else { x / y }),
             });
         }
         Ok(v)
@@ -321,8 +330,33 @@ impl AP<'_, '_> {
                             vals.chunks((cols as usize).max(1)).map(|r| r.to_vec()).collect()),
                         RefAns::Bad(v) => AVal::One(v),
                     })
+                } else if let Some(which) = one_value_args(&n) {
+                    // `N(A1:A3)` and `T(A1:A3)` read the first cell of a reference; an array
+                    // that was calculated gives one answer per element
+                    let bare = matches!(n.as_str(), "N" | "T")
+                        && matches!(self.p.t.get(self.p.i + 2), Some(Tok::Range(..) | Tok::Sheet(..)))
+                        && self.p.t.get(self.p.i + 3) == Some(&Tok::RParen);
+                    self.p.next();
+                    self.p.next();
+                    let args = self.p.args()?;
+                    if bare {
+                        return Ok(AVal::One(call(&n, args, self.p.date1904)?));
+                    }
+                    call_each(&n, which, args, self.p.date1904)
+                } else if matches!(n.as_str(), "ROW" | "COLUMN") {
+                    self.p.next();
+                    self.p.next();
+                    self.p.row_numbers(&n)
+                } else if n == "INDEX" {
+                    self.p.next();
+                    self.p.next();
+                    let args = self.p.args()?;
+                    match whole_of_array(&args) {
+                        Some(v) => Ok(v),
+                        None => call_each(&n, &[1, 2], args, self.p.date1904),
+                    }
                 } else {
-                    // 普通の関数は1つの値(集計は中で並びを受けている)
+                    // The other functions take a range or an array as a whole and give one value
                     Ok(AVal::One(self.p.atom()?))
                 }
             }
@@ -450,8 +484,8 @@ pub(super) fn has_wildcard(s: &str) -> bool {
 /// 文字の条件は Excel と同じ書き方を受けます。`">100"` のような比較、
 /// `"<>りんご"` のような否定、`"り*"` のようなワイルドカードです。
 /// 大文字と小文字は区別しません。
-pub(super) fn matches_cond(v: &Value, cond: &Value) -> bool {
-    Cond::new(cond).matches(v)
+pub(super) fn matches_cond(v: &Value, cond: &Value, date1904: bool) -> bool {
+    Cond::new(cond, date1904).matches(v)
 }
 
 /// Ranges shorter than this are scanned; longer ones get an index for equality criteria
@@ -548,27 +582,51 @@ fn range_index_rows(rc: &std::rc::Rc<Vec<Value>>, cond: &Cond) -> Option<Vec<usi
     })
 }
 
+/// The mean, with what the rounding of the sum left out put back: the deviations of equal
+/// numbers are 0, also when the numbers are large
+fn mean_of(ns: &[f64]) -> f64 {
+    let n = ns.len() as f64;
+    let mean = ns.iter().sum::<f64>() / n;
+    let missed = ns.iter().map(|x| x - mean).sum::<f64>() / n;
+    if missed.is_finite() { mean + missed } else { mean }
+}
+
+/// The numbers among the cells `at` of `vals`. Text and empty cells are left out; an error in one
+/// of them is the answer of the function
+fn numbers_picked(vals: &[Value], at: impl Iterator<Item = usize>) -> Result<Vec<f64>, Value> {
+    let mut out = Vec::new();
+    for i in at {
+        match &vals[i] {
+            Value::Number(n) => out.push(*n),
+            Value::Zoned { serial, .. } => out.push(*serial),
+            e @ Value::Error(_) => return Err(e.clone()),
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
 /// A criterion of SUMIF and COUNTIF read once, so that testing the cells of a range does not
-/// read it again for every cell ([`matches_cond`] is `Cond::new(cond).matches(v)`)
+/// read it again for every cell ([`matches_cond`] is `Cond::new(cond, …).matches(v)`)
 pub(super) enum Cond {
     Number(f64),
     Bool(bool),
-    /// An empty criterion: matches the cells that show nothing
-    Blank,
-    Error,
+    /// The cells that hold this error
+    Error(String),
     /// A criterion of text: the operator, what follows it, and what that is as a number or a
     /// logical value when it reads as one
     Text { op: &'static str, rest: String, num: Option<f64>, flag: Option<bool> },
 }
 
 impl Cond {
-    pub(super) fn new(cond: &Value) -> Cond {
+    pub(super) fn new(cond: &Value, date1904: bool) -> Cond {
         match cond {
             Value::Number(n) => Cond::Number(*n),
             Value::Zoned { serial, .. } => Cond::Number(*serial),
             Value::Bool(b) => Cond::Bool(*b),
-            Value::Empty => Cond::Blank,
-            Value::Error(_) => Cond::Error,
+            // An empty cell as the criterion is the number 0, as in Excel
+            Value::Empty => Cond::Number(0.0),
+            Value::Error(e) => Cond::Error(e.clone()),
             Value::Text(s) => {
                 let t = s.trim();
                 // **記号の長い順に見る**(">=" を ">" と読み違えない)
@@ -583,7 +641,10 @@ impl Cond {
                 } else {
                     None
                 };
-                Cond::Text { op, rest: rest.to_string(), num: rest.parse::<f64>().ok(), flag }
+                // What follows the operator is read as if it was typed into a cell: a date, a
+                // percent, an amount (`">=2025/1/1"`, `"10%"`, `"1,000"`)
+                let num = rest.parse::<f64>().ok().or_else(|| super::typed::interpret(rest, date1904).map(|t| t.value));
+                Cond::Text { op, rest: rest.to_string(), num, flag }
             }
         }
     }
@@ -601,20 +662,17 @@ impl Cond {
         match self {
             Cond::Number(n) => cell_num(v).is_some_and(|x| cmp_num(x, *n) == std::cmp::Ordering::Equal),
             Cond::Bool(b) => matches!(v, Value::Bool(x) if x == b),
-            Cond::Blank => match v {
-                Value::Empty => true,
-                Value::Text(t) => t.is_empty(),
-                other => other.display().is_empty(),
-            },
-            Cond::Error => false,
+            Cond::Error(e) => matches!(v, Value::Error(x) if x == e),
             Cond::Text { op, rest, num, flag } => {
                 let op = *op;
                 if let Some(n) = num {
                     // 数との比較。比べ方は式の中と同じ1本(cmp_num)。
                     // `<>` は数でないセル(文字・空)も「違う」ので数えます
-                    return match cell_num(v) {
-                        Some(x) => ord_holds(op, cmp_num(x, *n)),
-                        None => op == "<>",
+                    // A text cell written like the criterion (`1-2`, `10%`) is equal to it too
+                    return match (cell_num(v), v) {
+                        (Some(x), _) => ord_holds(op, cmp_num(x, *n)),
+                        (None, Value::Text(t)) if t.eq_ignore_ascii_case(rest) => op.contains('=') ,
+                        (None, _) => op == "<>",
                     };
                 }
                 if let Some(want) = flag {
@@ -673,33 +731,35 @@ pub(super) fn lookup_cmp(v: &Value, key: &Value) -> Option<std::cmp::Ordering> {
     }
 }
 
-/// 近似一致。`largest_le` が true なら「探す値を超えない最大」(昇順の
-/// 並びが前提。VLOOKUP・MATCH の 1)、false なら「探す値を下回らない
-/// 最小」(降順の並びが前提。MATCH の -1)。見つかった位置を返します。
+/// The approximate match of VLOOKUP, HLOOKUP, MATCH and LOOKUP: the position of the largest value
+/// not above `key` in ascending values (`largest_le`), or of the smallest not below it in
+/// descending values (MATCH with -1). Values of another type and errors are passed over.
+///
+/// Ascending values are halved as Excel does it: of several equal values the last is taken, and
+/// a key above every value finds the last value (`MATCH(9E9,A:A)`, `LOOKUP(2,1/(A1:A9<>""),…)`).
 pub(super) fn lookup_approx(hay: &[Value], key: &Value, largest_le: bool) -> Option<usize> {
     use std::cmp::Ordering::*;
-    let mut best: Option<usize> = None;
-    for (i, v) in hay.iter().enumerate() {
-        let Some(o) = lookup_cmp(v, key) else { continue };
-        if o == Equal {
-            return Some(i);
+    let same_type: Vec<(usize, std::cmp::Ordering)> =
+        hay.iter().enumerate().filter_map(|(i, v)| lookup_cmp(v, key).map(|o| (i, o))).collect();
+    // The order of Japanese text in Excel is not the order of the character codes here, so text
+    // is not halved: the value itself is looked for first, then the largest one below it
+    if largest_le && matches!(key, Value::Text(_)) {
+        if let Some(k) = same_type.iter().position(|(_, o)| *o == Equal) {
+            let run = same_type[k..].iter().take_while(|(_, o)| *o == Equal).count();
+            return Some(same_type[k + run - 1].0);
         }
-        let ok = if largest_le { o == Less } else { o == Greater };
-        if !ok {
-            continue;
-        }
-        // 前の候補よりも探す値に近ければ取り替える
-        match best {
-            None => best = Some(i),
-            Some(b) => {
-                let closer = lookup_cmp(v, &hay[b]);
-                if closer == Some(if largest_le { Greater } else { Less }) {
-                    best = Some(i);
-                }
-            }
-        }
+        let below = same_type.iter().filter(|(_, o)| *o == Less).map(|(i, _)| *i);
+        return below.reduce(|b, i| if lookup_cmp(&hay[i], &hay[b]) == Some(Less) { b } else { i });
     }
-    best
+    if largest_le {
+        let k = same_type.partition_point(|(_, o)| *o != Greater);
+        return k.checked_sub(1).map(|k| same_type[k].0);
+    }
+    if let Some((i, _)) = same_type.iter().find(|(_, o)| *o == Equal) {
+        return Some(*i);
+    }
+    let k = same_type.partition_point(|(_, o)| *o != Less);
+    k.checked_sub(1).map(|k| same_type[k].0)
 }
 
 /// XLOOKUP / XMATCH の探し方。一致モードは 0 = 完全一致、-1 = 完全一致か
@@ -1081,8 +1141,8 @@ pub(super) fn t_cdf(x: f64, df: f64) -> f64 {
 pub(super) fn weekend_days(v: Option<&Value>) -> Option<[bool; 7]> {
     let mut w = [false; 7];
     match v {
-        // 引数を省いたら 1(土日)と同じ
-        None => {
+        // Left out (also `WORKDAY.INTL(a,b,,holidays)`): 1, Saturday and Sunday
+        None | Some(Value::Empty) => {
             w[0] = true;
             w[6] = true;
         }
@@ -1513,6 +1573,12 @@ pub(super) const CONVERT_UNITS: &[(&str, &str, f64, bool)] = &[
     ("ozm", "mass", 28.349515207973, false),
     ("grain", "mass", 0.06479891, false),
     ("cwt", "mass", 45359.230974881148, false),
+    ("shweight", "mass", 45359.230974881148, false),
+    ("uk_cwt", "mass", 50802.34544, false),
+    ("lcwt", "mass", 50802.34544, false),
+    ("hweight", "mass", 50802.34544, false),
+    ("uk_ton", "mass", 1016046.9088, false),
+    ("LTON", "mass", 1016046.9088, false),
     ("stone", "mass", 6350.29233648336, false),
     ("ton", "mass", 907184.619497623, false),
     ("brton", "mass", 1016046.9088, false),
@@ -1525,6 +1591,11 @@ pub(super) const CONVERT_UNITS: &[(&str, &str, f64, bool)] = &[
     ("yd", "length", 0.9144, false),
     ("ang", "length", 1e-10, true),
     ("Pica", "length", 0.00035277777777778, false),
+    ("Picapt", "length", 0.0254 / 72.0, false),
+    ("pica", "length", 0.0254 / 6.0, false),
+    ("survey_mi", "length", 6336.0 / 3.937, false),
+    ("pc", "length", 3.0856775814671915e16, true),
+    ("ly", "length", 9.46073047258080e15, true),
     ("ell", "length", 1.143, false),
     ("parsec", "length", 3.0856775814671915e16, true),
     ("lightyear", "length", 9.46073047258080e15, true),
@@ -1571,6 +1642,17 @@ pub(super) const CONVERT_UNITS: &[(&str, &str, f64, bool)] = &[
     ("HP", "power", 745.6998715822702, false),
     ("h", "power", 745.6998715822702, false),
     ("PS", "power", 735.49875, false),
+    // Speed (base m/s)
+    ("m/s", "speed", 1.0, true),
+    ("m/sec", "speed", 1.0, true),
+    ("m/h", "speed", 1.0 / 3600.0, true),
+    ("m/hr", "speed", 1.0 / 3600.0, true),
+    ("mph", "speed", 0.44704, false),
+    ("kn", "speed", 1852.0 / 3600.0, false),
+    ("admkn", "speed", 1853.184 / 3600.0, false),
+    // Information (base bit)
+    ("bit", "information", 1.0, true),
+    ("byte", "information", 8.0, true),
     // 磁力(基準 T)
     ("T", "magnetism", 1.0, true),
     ("ga", "magnetism", 1e-4, true),
@@ -1587,6 +1669,35 @@ pub(super) const CONVERT_UNITS: &[(&str, &str, f64, bool)] = &[
     ("uk_pt", "volume", 0.568261250, false),
     ("qt", "volume", 0.946352946000, false),
     ("gal", "volume", 3.785411784000, false),
+    ("us_gal", "volume", 3.785411784000, false),
+    ("uk_qt", "volume", 1.1365225, false),
+    ("uk_gal", "volume", 4.54609, false),
+    ("tspm", "volume", 0.005, false),
+    ("barrel", "volume", 158.987294928, false),
+    ("bushel", "volume", 35.23907016688, false),
+    ("regton", "volume", 2831.6846592, false),
+    ("GRT", "volume", 2831.6846592, false),
+    ("MTON", "volume", 1132.67386368, false),
+    // Area (base m2)
+    ("ha", "area", 10_000.0, false),
+    ("ar", "area", 100.0, true),
+    ("uk_acre", "area", 4046.8564224, false),
+    ("us_acre", "area", 4046.0 + 13_525_426.0 / 15_499_969.0, false),
+    ("Morgen", "area", 2500.0, false),
+];
+
+/// Units of length that also make an area and a volume (`ft2` or `ft^2`, `ft3` or `ft^3`)
+const POWER_UNITS: &[(&str, f64)] = &[
+    ("m", 1.0),
+    ("mi", 1609.344),
+    ("Nmi", 1852.0),
+    ("in", 0.0254),
+    ("ft", 0.3048),
+    ("yd", 0.9144),
+    ("ang", 1e-10),
+    ("Pica", 0.0254 / 72.0),
+    ("Picapt", 0.0254 / 72.0),
+    ("ly", 9.460_730_472_580_8e15),
 ];
 
 /// CONVERT の接頭辞(記号, 倍率)
@@ -1602,6 +1713,32 @@ pub(super) const CONVERT_PREFIXES: &[(&str, f64)] = &[
 pub(super) fn convert_unit(u: &str) -> Option<(&'static str, f64)> {
     if let Some((_, cat, f, _)) = CONVERT_UNITS.iter().find(|(n, _, _, _)| *n == u) {
         return Some((cat, *f));
+    }
+    // m2, ft^3: the unit of length to that power. A prefix counts as many times (km2 = 1e6 m2)
+    let (base, power) = match (u.strip_suffix('2'), u.strip_suffix('3')) {
+        (Some(b), _) => (b, 2),
+        (_, Some(b)) => (b, 3),
+        _ => ("", 0),
+    };
+    let base = base.strip_suffix('^').unwrap_or(base);
+    if !base.is_empty() {
+        let known = |b: &str| POWER_UNITS.iter().find(|(n, _)| *n == b).map(|(_, f)| *f);
+        let len = known(base).or_else(|| {
+            CONVERT_PREFIXES.iter().find_map(|(p, pf)| {
+                let rest = base.strip_prefix(p).filter(|r| matches!(*r, "m" | "ang"))?;
+                Some(pf * known(rest)?)
+            })
+        });
+        // A volume is counted in litres here, 1000 to the cubic metre
+        return len.map(|l| if power == 2 { ("area", l * l) } else { ("volume", l * l * l * 1000.0) });
+    }
+    // Bits and bytes also have the prefixes of 1024
+    for (k, p) in ["ki", "Mi", "Gi", "Ti", "Pi", "Ei", "Zi", "Yi"].iter().enumerate() {
+        match u.strip_prefix(p) {
+            Some("bit") => return Some(("information", 1024f64.powi(k as i32 + 1))),
+            Some("byte") => return Some(("information", 8.0 * 1024f64.powi(k as i32 + 1))),
+            _ => {}
+        }
     }
     for (p, pf) in CONVERT_PREFIXES {
         if let Some(rest) = u.strip_prefix(p) {
@@ -1745,7 +1882,7 @@ pub(super) fn crit_arg_indices(name: &str, n: usize) -> Option<Vec<usize>> {
 /// Calls a COUNTIF-family function. When a criteria argument is a range or an
 /// array (more than one value), the call is made once per element and the
 /// answers keep the shape of that argument, as Excel 365 does.
-fn crit_broadcast(name: &str, args: Vec<Arg>, date1904: bool) -> AVal {
+fn crit_broadcast(name: &str, mut args: Vec<Arg>, date1904: bool) -> AVal {
     let idx = crit_arg_indices(name, args.len()).unwrap_or_default();
     let arrays: Vec<usize> = idx
         .into_iter()
@@ -1755,6 +1892,7 @@ fn crit_broadcast(name: &str, args: Vec<Arg>, date1904: bool) -> AVal {
     let Some(&lead) = arrays.first() else {
         return AVal::One(one(call(name, args, date1904)));
     };
+    share(&mut args);
     let Arg::Rect(w, vals) = &args[lead] else { unreachable!() };
     let (w, n) = (*w as usize, vals.len());
     // Arrays of different sizes are not broadcast against each other
@@ -1771,6 +1909,142 @@ fn crit_broadcast(name: &str, args: Vec<Arg>, date1904: bool) -> AVal {
         })
         .collect();
     AVal::Arr(answers.chunks(w.max(1)).map(|r| r.to_vec()).collect())
+}
+
+/// The arguments of a function that take one value each. An array there gives one answer per
+/// element when the formula calculates with arrays: inside another function
+/// (`SUMPRODUCT((MONTH(A1:A9)=5)*B1:B9)`), in an array formula and in a formula that spills.
+/// An empty list means every argument; None: the function takes arrays as a whole.
+pub(super) fn one_value_args(name: &str) -> Option<&'static [usize]> {
+    if let Some(at) = number_args(name) {
+        // The holidays of these are a list; the other functions with a list of number
+        // arguments take one text beside them
+        return Some(match name {
+            "WORKDAY" | "NETWORKDAYS" => at,
+            "WORKDAY.INTL" | "NETWORKDAYS.INTL" => &[0, 1, 2],
+            _ => &[],
+        });
+    }
+    Some(match name {
+        "IF" | "IFERROR" | "IFNA" | "IFS" | "SWITCH" | "CHOOSE" | "NOT" | "ISNUMBER" | "ISTEXT" | "ISBLANK"
+        | "ISERROR" | "ISERR" | "ISNA" | "ISLOGICAL" | "ISNONTEXT" | "ERROR.TYPE" | "N" | "T" | "LEN" | "LENB"
+        | "UPPER" | "LOWER" | "PROPER" | "TRIM" | "CLEAN" | "VALUE" | "NUMBERVALUE" | "TEXT" | "CODE" | "UNICODE"
+        | "EXACT" | "ASC" | "JIS" | "DBCS" | "CONCATENATE" | "DATEVALUE" | "TIMEVALUE" | "ADDRESS" | "BASE"
+        | "DECIMAL" | "TEXTBEFORE" | "TEXTAFTER" | "BIN2DEC" | "BIN2HEX" | "BIN2OCT" | "DEC2BIN" | "DEC2HEX"
+        | "DEC2OCT" | "HEX2BIN" | "HEX2DEC" | "HEX2OCT" | "OCT2BIN" | "OCT2DEC" | "OCT2HEX" | "COMPLEX" | "IMABS"
+        | "IMREAL" | "IMAGINARY" | "IMARGUMENT" | "IMCONJUGATE" | "CONVERT" | "ERF" | "ERFC" | "ERF.PRECISE"
+        | "ERFC.PRECISE" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE" | "GAUSS" | "PHI" | "FISHER" | "FISHERINV"
+        | "STANDARDIZE" | "NORMSDIST" | "NORM.S.DIST" | "NORMSINV" | "NORM.S.INV" | "NORMDIST" | "NORM.DIST"
+        | "NORMINV" | "NORM.INV" | "LOGNORMDIST" | "LOGNORM.DIST" | "LOGINV" | "LOGNORM.INV" | "EXPONDIST"
+        | "EXPON.DIST" | "WEIBULL" | "WEIBULL.DIST" | "POISSON" | "POISSON.DIST" | "BINOMDIST" | "BINOM.DIST"
+        | "BINOM.DIST.RANGE" | "CRITBINOM" | "BINOM.INV" | "NEGBINOMDIST" | "NEGBINOM.DIST" | "HYPGEOMDIST"
+        | "HYPGEOM.DIST" | "BETADIST" | "BETA.DIST" | "BETAINV" | "BETA.INV" | "GAMMADIST" | "GAMMA.DIST"
+        | "GAMMAINV" | "GAMMA.INV" | "CHIDIST" | "CHISQ.DIST" | "CHISQ.DIST.RT" | "CHIINV" | "CHISQ.INV"
+        | "CHISQ.INV.RT" | "FDIST" | "F.DIST" | "F.DIST.RT" | "FINV" | "F.INV" | "F.INV.RT" | "TDIST" | "T.DIST"
+        | "T.DIST.RT" | "T.DIST.2T" | "TINV" | "T.INV" | "T.INV.2T" | "CONFIDENCE" | "CONFIDENCE.NORM"
+        | "CONFIDENCE.T" => &[],
+        "VLOOKUP" | "HLOOKUP" => &[0, 2, 3],
+        "MATCH" | "XMATCH" | "LOOKUP" | "RANK" | "RANK.EQ" | "RANK.AVG" => &[0],
+        "LARGE" | "SMALL" | "PERCENTILE" | "PERCENTILE.INC" | "PERCENTILE.EXC" | "QUARTILE" | "QUARTILE.INC"
+        | "QUARTILE.EXC" | "PERCENTRANK" | "PERCENTRANK.INC" | "PERCENTRANK.EXC" => &[1],
+        _ => return None,
+    })
+}
+
+/// The values of the ranges become shared, so that a call per element does not copy them
+fn share(args: &mut [Arg]) {
+    for g in args.iter_mut() {
+        if let Arg::Rect(_, v @ Cells::Own(_)) = g {
+            let own = std::mem::replace(v, Cells::Own(Vec::new())).into_vec();
+            *v = Cells::Shared(std::rc::Rc::new(own));
+        }
+    }
+}
+
+/// Calls a function once for each element of the arrays among its one-value arguments
+/// ([`one_value_args`]). Rows and columns are stretched as between the sides of an operator.
+fn call_each(name: &str, which: &[usize], mut args: Vec<Arg>, date1904: bool) -> Result<AVal, String> {
+    let one = |i: usize| which.is_empty() || which.contains(&i);
+    let size = |g: &Arg| match g {
+        Arg::Rect(w, v) if v.len() > 1 => {
+            let w = (*w as usize).max(1);
+            Some((v.len().div_ceil(w), w))
+        }
+        _ => None,
+    };
+    // One condition or number chooses a whole argument, whose size it keeps
+    let whole = match name {
+        "IF" if size(args.first().unwrap_or(&Arg::One(Value::Empty))).is_none() => match args.first().map(|g| g.first()) {
+            Some(Value::Error(_) | Value::Text(_)) | None => None,
+            Some(v) if v.as_number() != 0.0 => Some(1),
+            Some(_) => Some(2),
+        },
+        "CHOOSE" if args.first().is_some_and(|g| size(g).is_none()) => match args[0].first() {
+            Value::Number(n) if n >= 1.0 => Some(n as usize),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(k) = whole.filter(|&k| args.get(k).is_some_and(|g| size(g).is_some())) {
+        let Arg::Rect(w, v) = args.swap_remove(k) else { unreachable!("size() saw a Rect") };
+        return Ok(AVal::Arr(v.chunks((w as usize).max(1)).map(|r| r.to_vec()).collect()));
+    }
+    let (mut h, mut w) = (1, 1);
+    for (i, g) in args.iter().enumerate() {
+        if let Some((gh, gw)) = size(g).filter(|_| one(i)) {
+            h = h.max(gh);
+            w = w.max(gw);
+        }
+    }
+    if h * w == 1 {
+        return Ok(AVal::One(call(name, args, date1904)?));
+    }
+    share(&mut args);
+    let mut rows = Vec::with_capacity(h);
+    for r in 0..h {
+        let mut row = Vec::with_capacity(w);
+        for c in 0..w {
+            let a = args.iter().enumerate().map(|(i, g)| match (g, size(g)) {
+                (Arg::Rect(_, v), Some((gh, gw))) if one(i) => {
+                    let (rr, cc) = (if gh == 1 { 0 } else { r }, if gw == 1 { 0 } else { c });
+                    let x = if rr < gh && cc < gw { v.get(rr * gw + cc).cloned() } else { Some(Value::Error("#N/A".into())) };
+                    Arg::Cell(x.unwrap_or(Value::Empty))
+                }
+                _ => g.clone(),
+            });
+            let v = call(name, a.collect(), date1904)?;
+            // An empty cell that IF or CHOOSE takes is 0 in an array
+            row.push(if v.is_empty() { Value::Number(0.0) } else { v });
+        }
+        rows.push(row);
+    }
+    Ok(AVal::Arr(rows))
+}
+
+/// `INDEX(array, 0, 2)`: a row or column number of 0 takes the whole column or row
+fn whole_of_array(args: &[Arg]) -> Option<AVal> {
+    let (Some(first), true) = (args.first(), args.len() >= 2) else { return None };
+    if args[1..].iter().any(|g| matches!(g, Arg::Rect(_, v) if v.len() > 1)) {
+        return None;
+    }
+    let num = |i: usize| args.get(i).map(|g| g.first());
+    if num(1).iter().chain(num(2).iter()).any(|v| matches!(v, Value::Error(_) | Value::Text(_))) {
+        return None;
+    }
+    let (w, vals) = first.area(num(3).map_or(1, |v| v.as_number() as usize))?;
+    let w = (w as usize).max(1);
+    let h = vals.len() / w;
+    let (r, c) = (num(1)?.as_number() as usize, num(2).map(|v| v.as_number() as usize));
+    let grid = |rows: std::ops::Range<usize>, cols: std::ops::Range<usize>| {
+        AVal::Arr(rows.map(|r| cols.clone().map(|c| vals[r * w + c].clone()).collect()).collect())
+    };
+    match (r, c) {
+        (0, Some(0)) => Some(grid(0..h, 0..w)),
+        (0, Some(c)) if c <= w && h > 1 => Some(grid(0..h, c - 1..c)),
+        (r, Some(0)) if r >= 1 && r <= h && w > 1 => Some(grid(r - 1..r, 0..w)),
+        (r, None) if r >= 1 && r <= h && h > 1 && w > 1 => Some(grid(r - 1..r, 0..w)),
+        _ => None,
+    }
 }
 
 /// The numbers a function that adds up takes from its arguments. A range, an array and a cell
@@ -1878,7 +2152,14 @@ fn logical_text(t: &str) -> Option<bool> {
     }
 }
 
-pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value, String> {
+pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, String> {
+    Ok(match call_function(name, args, date1904)? {
+        Value::Number(n) => finite(n),
+        v => v,
+    })
+}
+
+fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value, String> {
     if let Some(e) = args.iter().filter(|g| !matches!(g, Arg::Rect(..) | Arg::Union(..))).map(|g| g.first()).find(|v| matches!(v, Value::Error(_))) {
         if number_args(name).is_some() {
             return Ok(e);
@@ -2047,7 +2328,7 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                             break;
                         };
                         let cell = row.get(ci).cloned().unwrap_or(Value::Empty);
-                        if !matches_cond(&cell, &Value::Text(c.clone())) {
+                        if !matches_cond(&cell, &Value::Text(c.clone()), date1904) {
                             all = false;
                             break;
                         }
@@ -2140,7 +2421,7 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             {
                 return Ok(Value::Error("#VALUE!".into()));
             }
-            let conds: Vec<Cond> = pairs.chunks(2).map(|c| Cond::new(&c[1].first())).collect();
+            let conds: Vec<Cond> = pairs.chunks(2).map(|c| Cond::new(&c[1].first(), date1904)).collect();
             let hit = |i: usize| {
                 pairs.chunks(2).zip(&conds).all(|(c, cond)| cond.matches(&c[0].values()[i]))
             };
@@ -2152,13 +2433,16 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                     _ => None,
                 })
             });
-            let value_at = |i: usize| vals.map(|v| v.values()[i].as_number()).unwrap_or(0.0);
-            let picked: Vec<f64> = match candidates.flatten() {
-                Some(rows) => rows.into_iter().filter(|i| hit(*i)).map(value_at).collect(),
-                None => (0..n).filter(|i| hit(*i)).map(value_at).collect(),
+            let rows: Vec<usize> = match candidates.flatten() {
+                Some(rows) => rows.into_iter().filter(|i| hit(*i)).collect(),
+                None => (0..n).filter(|i| hit(*i)).collect(),
+            };
+            let Some(vals) = vals else { return Ok(Value::Number(rows.len() as f64)) };
+            let picked = match numbers_picked(vals.values(), rows.into_iter()) {
+                Ok(p) => p,
+                Err(e) => return Ok(e),
             };
             return Ok(match name {
-                "COUNTIFS" => Value::Number(picked.len() as f64),
                 "SUMIFS" => Value::Number(picked.iter().sum()),
                 "AVERAGEIFS" => {
                     if picked.is_empty() {
@@ -2182,17 +2466,11 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             if tgt.len() != rng.len() {
                 return Ok(Value::Error("#VALUE!".into()));
             }
-            // 範囲にエラーがあればそれを返す(黙って0として数えない)
-            if let Some(e) =
-                rng.iter().chain(tgt).chain([&cond]).find(|v| matches!(v, Value::Error(_)))
-            {
-                return Ok(e.clone());
-            }
-            let cond_m = Cond::new(&cond);
-            let picked: Vec<f64> = (0..rng.len())
-                .filter(|i| cond_m.matches(&rng[*i]))
-                .filter_map(|i| if let Value::Number(n) = &tgt[i] { Some(*n) } else { None })
-                .collect();
+            let cond_m = Cond::new(&cond, date1904);
+            let picked = match numbers_picked(tgt, (0..rng.len()).filter(|i| cond_m.matches(&rng[*i]))) {
+                Ok(p) => p,
+                Err(e) => return Ok(e),
+            };
             return Ok(if name == "SUMIF" {
                 Value::Number(picked.iter().sum())
             } else if picked.is_empty() {
@@ -2206,6 +2484,9 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             let n = args.first().map(|g| g.values().len()).unwrap_or(0);
             if n == 0 || args.iter().any(|g| g.values().len() != n) {
                 return Ok(Value::Error("#VALUE!".into()));
+            }
+            if let Some(e) = args.iter().flat_map(|g| g.values()).find(|v| matches!(v, Value::Error(_))) {
+                return Ok(e.clone());
             }
             let mut total = 0.0;
             for i in 0..n {
@@ -2482,28 +2763,35 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             });
         }
         "LOOKUP" => {
-            // LOOKUP(値, 探す並び, [結果の並び]) — 昇順前提の古典。
-            // 「値以下でいちばん大きいもの」を選ぶ(Excel と同じ)
+            // LOOKUP(value, vector, [result vector]) or LOOKUP(value, array): in an array wider
+            // than high the first row is searched and the last row answers, otherwise the first
+            // and the last column (18.17.7.196)
             let key = args.first().map(|g| g.first()).unwrap_or(Value::Empty);
+            if matches!(key, Value::Error(_)) {
+                return Ok(key);
+            }
+            let key = if key.is_empty() { Value::Number(0.0) } else { key };
+            let none = Value::Error("#N/A".into());
             let hay = args.get(1).map(|g| g.values()).unwrap_or(&[]);
-            let ret = args.get(2).map(|g| g.values()).unwrap_or(hay);
-            if hay.is_empty() || hay.len() != ret.len() {
-                return Ok(Value::Error("#N/A".into()));
+            if let Some(g) = args.get(2) {
+                let hit = lookup_approx(hay, &key, true);
+                return Ok(hit.and_then(|i| g.values().get(i).cloned()).unwrap_or(none));
             }
-            let mut hit: Option<usize> = None;
-            for (i, v) in hay.iter().enumerate() {
-                let le = match (v, &key) {
-                    (Value::Number(a), Value::Number(b)) => a <= b,
-                    (Value::Text(a), Value::Text(b)) => a.as_str() <= b.as_str(),
-                    _ => false,
-                };
-                if le {
-                    hit = Some(i);
-                }
+            let w = match args.get(1) {
+                Some(Arg::Rect(w, _)) => (*w as usize).max(1),
+                _ => 1,
+            };
+            let h = hay.len() / w;
+            if h == 0 {
+                return Ok(none);
             }
-            return Ok(hit
-                .and_then(|i| ret.get(i).cloned())
-                .unwrap_or(Value::Error("#N/A".into())));
+            let hit = if w > h {
+                lookup_approx(&hay[..w], &key, true).map(|c| (h - 1) * w + c)
+            } else {
+                let first: Vec<Value> = hay.iter().step_by(w).cloned().collect();
+                lookup_approx(&first, &key, true).map(|r| r * w + w - 1)
+            };
+            return Ok(hit.and_then(|i| hay.get(i).cloned()).unwrap_or(none));
         }
         "SUBTOTAL" | "AGGREGATE" => {
             // SUBTOTAL(集計番号, 範囲…) — オートフィルターと「小計」が
@@ -2511,43 +2799,48 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             // **隠れた行は呼ぶ側で範囲から抜いてある**(P::atom の二度読み。
             // ここへ来る値は既に飛ばした後)。絞り込みで隠れた行は 1〜11 でも
             // 飛ばし、101〜111 は手で隠した行も飛ばす(Excel と同じ)
+            // The work itself is that of the function the number stands for
             let f = args.first().map(|g| g.first().as_number()).unwrap_or(0.0) as i64;
-            let f = if f > 100 { f - 100 } else { f };
-            // AGGREGATE は第2引数が「無視の指定」— 読み飛ばす
-            let skip = if name == "AGGREGATE" { 2 } else { 1 };
-            let ns: Vec<f64> = args
-                .get(skip..)
-                .unwrap_or(&[])
-                .iter()
-                .flat_map(|g| g.values())
-                .filter(|v| matches!(v, Value::Number(_)))
-                .map(|v| v.as_number())
-                .collect();
-            let cnt_a = args
-                .get(skip..)
-                .unwrap_or(&[])
-                .iter()
-                .flat_map(|g| g.values())
-                .filter(|v| !v.is_empty())
-                .count();
-            let n = ns.len() as f64;
-            let mean = if ns.is_empty() { 0.0 } else { ns.iter().sum::<f64>() / n };
-            let ss: f64 = ns.iter().map(|x| (x - mean) * (x - mean)).sum();
-            return Ok(match f {
-                1 if !ns.is_empty() => Value::Number(mean),
-                2 => Value::Number(n),
-                3 => Value::Number(cnt_a as f64),
-                4 => Value::Number(ns.iter().cloned().reduce(f64::max).unwrap_or(0.0)),
-                5 => Value::Number(ns.iter().cloned().reduce(f64::min).unwrap_or(0.0)),
-                6 => Value::Number(ns.iter().product()),
-                7 if ns.len() >= 2 => Value::Number((ss / (n - 1.0)).sqrt()),
-                8 if !ns.is_empty() => Value::Number((ss / n).sqrt()),
-                9 => Value::Number(ns.iter().sum()),
-                10 if ns.len() >= 2 => Value::Number(ss / (n - 1.0)),
-                11 if !ns.is_empty() => Value::Number(ss / n),
-                1 | 7 | 8 | 10 | 11 => Value::Error("#DIV/0!".into()),
-                _ => Value::Error("#VALUE!".into()),
-            });
+            let aggregate = name == "AGGREGATE";
+            let f = if !aggregate && f > 100 { f - 100 } else { f };
+            let bad = Value::Error("#VALUE!".into());
+            let of = match f {
+                1 => "AVERAGE",
+                2 => "COUNT",
+                3 => "COUNTA",
+                4 => "MAX",
+                5 => "MIN",
+                6 => "PRODUCT",
+                7 => "STDEV.S",
+                8 => "STDEV.P",
+                9 => "SUM",
+                10 => "VAR.S",
+                11 => "VAR.P",
+                12 if aggregate => "MEDIAN",
+                13 if aggregate => "MODE.SNGL",
+                14 if aggregate => "LARGE",
+                15 if aggregate => "SMALL",
+                16 if aggregate => "PERCENTILE.INC",
+                17 if aggregate => "QUARTILE.INC",
+                18 if aggregate => "PERCENTILE.EXC",
+                19 if aggregate => "QUARTILE.EXC",
+                _ => return Ok(bad),
+            };
+            let mut args = args;
+            // The second argument of AGGREGATE says what is left out; 2, 3, 6 and 7: errors
+            let option = if aggregate { args.get(1).map(|g| g.first().as_number()).unwrap_or(0.0) as i64 } else { 0 };
+            let mut rest = args.split_off(args.len().min(if aggregate { 2 } else { 1 }));
+            if !(0..=7).contains(&option) || rest.is_empty() || (f >= 14 && rest.len() != 2) {
+                return Ok(bad);
+            }
+            if matches!(option, 2 | 3 | 6 | 7) {
+                let data = if f >= 14 { 1 } else { rest.len() };
+                for g in &mut rest[..data] {
+                    let kept: Vec<Value> = g.values().iter().filter(|v| !matches!(v, Value::Error(_))).cloned().collect();
+                    *g = Arg::Rect(1, Cells::Own(kept));
+                }
+            }
+            return call(of, rest, date1904);
         }
         "ARRAYTOTEXT" => {
             // ARRAYTOTEXT(配列, [形式]) — 0=簡潔(区切りだけ)・1=厳密({} つき、
@@ -2746,6 +3039,7 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             | "ISNUMBER" | "ISTEXT" // エラーは数でも文字でもない → FALSE と答える
             | "IFNA" | "ISNA" | "ISERR" | "ISLOGICAL" | "ISNONTEXT" | "TYPE" | "N" | "T"
             | "ERROR.TYPE" // エラーの種類を数で答える関数 — エラーが材料
+            | "COUNT" | "COUNTA" | "COUNTBLANK" | "COUNTIF" | "AREAS" // an error is one more cell
     ) {
         if let Some(e) = a.iter().find(|v| matches!(v, Value::Error(_))) {
             return Ok(e.clone());
@@ -2784,9 +3078,28 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                 Value::Number(n.iter().sum::<f64>() / n.len() as f64)
             }
         }
+        // In a reference only numbers count; a logical value or text that reads as a number counts
+        // when it is written in the formula (18.17.7.50)
         "COUNT" => Value::Number(
-            a.iter().filter(|v| matches!(v, Value::Number(_))).count() as f64),
-        "COUNTA" => Value::Number(a.iter().filter(|v| !v.is_empty()).count() as f64),
+            args.iter()
+                .flat_map(|g| {
+                    let written = matches!(g, Arg::One(_));
+                    g.values().iter().filter(move |v| match v {
+                        Value::Number(_) | Value::Zoned { .. } => true,
+                        // `COUNT(1,,2)`: an argument left empty is 0
+                        Value::Bool(_) | Value::Empty => written,
+                        Value::Text(t) => written && super::parse::typed_number(t, date1904).is_some(),
+                        _ => false,
+                    })
+                })
+                .count() as f64),
+        "COUNTA" => Value::Number(
+            args.iter()
+                .map(|g| match g {
+                    Arg::One(_) => 1,
+                    g => g.values().iter().filter(|v| !v.is_empty()).count(),
+                })
+                .sum::<usize>() as f64),
         "MIN" => nums(&a).into_iter().reduce(f64::min).map(Value::Number)
             .unwrap_or(Value::Number(0.0)),
         "MAX" => nums(&a).into_iter().reduce(f64::max).map(Value::Number)
@@ -2807,11 +3120,14 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             // arguments would take the last value of a criteria range
             let cond = args.get(1).map(|g| g.first()).unwrap_or(Value::Empty);
             let rng = args.first().map(|g| g.values()).unwrap_or(&[]);
-            let cond_m = Cond::new(&cond);
+            let cond_m = Cond::new(&cond, date1904);
             let n = rng.iter().filter(|v| cond_m.matches(v)).count();
             Value::Number(n as f64)
         }
-        "PRODUCT" => Value::Number(nums(&a).iter().product()),
+        "PRODUCT" => {
+            let n = nums(&a);
+            Value::Number(if n.is_empty() { 0.0 } else { n.iter().product() })
+        }
         "MOD" => {
             let n = nums(&a);
             let (x, y) = (n.first().copied().unwrap_or(0.0), n.get(1).copied().unwrap_or(0.0));
@@ -2979,11 +3295,11 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             // "13:30"・"13:30:00" を日の割合に。24時を超えた分は日に
             // 繰り上がるので、割合だけを残す(Excel と同じ)
             let s = a.first().map(|v| v.display()).unwrap_or_default();
-            if let Some(t) = super::typed::interpret(&s, date1904) {
+            if let Some(t) = super::typed::interpret(s.trim(), date1904) {
                 return Ok(Value::Number(t.value.rem_euclid(1.0)));
             }
             let parts: Vec<f64> =
-                s.trim().split(':').filter_map(|p| p.trim().parse().ok()).collect();
+                s.trim().split(':').map(|p| p.trim().parse()).collect::<Result<_, _>>().unwrap_or_default();
             match parts.as_slice() {
                 [h, m] => Value::Number(((h * 3600.0 + m * 60.0) / 86400.0).rem_euclid(1.0)),
                 [h, m, sec] => {
@@ -3407,6 +3723,8 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                 return Ok(key);
             }
             let rest = a.get(1..).unwrap_or(&[]);
+            // Text is compared as `=` does it, without capitals
+            let wanted = key.display().to_lowercase();
             let mut out = if rest.len() % 2 == 1 {
                 rest.last().cloned().unwrap_or(Value::Empty)
             } else {
@@ -3414,7 +3732,7 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             };
             let mut i = 0;
             while i + 1 < rest.len() {
-                if !matches!(rest[i], Value::Error(_)) && rest[i].display() == key.display() {
+                if !matches!(rest[i], Value::Error(_)) && rest[i].display().to_lowercase() == wanted {
                     out = rest[i + 1].clone();
                     break;
                 }
@@ -3440,6 +3758,8 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             // TEXT(値, 表示形式) — セルの表示と同じ描き方で文字列にする
             let v = a.first().cloned().unwrap_or(Value::Empty);
             let code = a.get(1).map(|v| v.display()).unwrap_or_default();
+            // An empty cell is the number 0 (`TEXT(A1,"0")` is "0")
+            let v = if v.is_empty() && !code.is_empty() && code != "@" { Value::Number(0.0) } else { v };
             Value::Text(format_value(&v, Some(&code), date1904))
         }
         "REPLACE" => {
@@ -3518,6 +3838,9 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
         }
         "VALUE" => {
             // 「¥1,234」のような表示も数に戻す(記号と桁区切りを外して読む)
+            if matches!(a.first(), Some(Value::Empty)) {
+                return Ok(Value::Number(0.0));
+            }
             let s = a.first().map(|v| v.display()).unwrap_or_default();
             if let Some(t) = super::typed::interpret(&s, date1904) {
                 return Ok(Value::Number(t.value));
@@ -3532,16 +3855,25 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
         }
         "TEXTJOIN" => {
             // TEXTJOIN(区切り, 空を飛ばすか, 値…)
-            let delim = a.first().map(|v| v.display()).unwrap_or_default();
-            let skip_empty = a.get(1).map(|v| v.as_number() != 0.0).unwrap_or(true);
-            let parts: Vec<String> = a
+            // The separators of an array or a range are used in turn
+            let delims: Vec<String> = args.first().map(|g| g.values().iter().map(|v| v.display()).collect()).unwrap_or_default();
+            let skip_empty = args.get(1).map(|g| g.first().as_number() != 0.0).unwrap_or(true);
+            let parts: Vec<String> = args
                 .get(2..)
                 .unwrap_or(&[])
                 .iter()
+                .flat_map(|g| g.values())
                 .map(|v| v.display())
                 .filter(|s| !(skip_empty && s.is_empty())) // 空文字も「空」と見る
                 .collect();
-            Value::Text(parts.join(&delim))
+            let mut out = String::new();
+            for (i, p) in parts.iter().enumerate() {
+                if i > 0 && !delims.is_empty() {
+                    out.push_str(&delims[(i - 1) % delims.len()]);
+                }
+                out.push_str(p);
+            }
+            Value::Text(out)
         }
         "TEXTBEFORE" | "TEXTAFTER" => {
             // TEXTBEFORE(文字, 区切り, [何番目], [見つからない時の値])
@@ -3624,7 +3956,7 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                 Value::Error("#DIV/0!".into())
             } else {
                 let n = ns.len() as f64;
-                let mean = ns.iter().sum::<f64>() / n;
+                let mean = mean_of(&ns);
                 let ss: f64 = ns.iter().map(|x| (x - mean) * (x - mean)).sum();
                 let var = ss / if sample { n - 1.0 } else { n };
                 Value::Number(if name.starts_with("STDEV") { var.sqrt() } else { var })
@@ -3646,7 +3978,7 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                 Value::Error("#DIV/0!".into())
             } else {
                 let n = ns.len() as f64;
-                let mean = ns.iter().sum::<f64>() / n;
+                let mean = mean_of(&ns);
                 let ss: f64 = ns.iter().map(|x| (x - mean) * (x - mean)).sum();
                 let var = ss / if sample { n - 1.0 } else { n };
                 Value::Number(if name.starts_with("STDEV") { var.sqrt() } else { var })
@@ -4235,7 +4567,9 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                 None => Value::Error("#NUM!".into()),
             }
         }
-        "COUNTBLANK" => Value::Number(a.iter().filter(|v| v.is_empty()).count() as f64),
+        // The empty text that a formula answers counts too (18.17.7.52)
+        "COUNTBLANK" => Value::Number(
+            a.iter().filter(|v| v.is_empty() || matches!(v, Value::Text(t) if t.is_empty())).count() as f64),
         "SUMSQ" => Value::Number(nums(&a).iter().map(|x| x * x).sum()),
         // ---- 数学(第2段)----
         "FACT" => {
@@ -4798,6 +5132,7 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
             _ => Value::Number(0.0),
         },
         "TYPE" => Value::Number(match a.first() {
+            _ if matches!(args.first(), Some(Arg::Rect(..))) => 64.0,
             Some(Value::Text(_)) => 2.0,
             Some(Value::Bool(_)) => 4.0,
             Some(Value::Error(_)) => 16.0,
@@ -4872,8 +5207,11 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
                 .filter(|c| !grp.contains(*c) && !c.is_whitespace())
                 .map(|c| if dec.contains(c) { '.' } else { c })
                 .collect();
-            match t.parse::<f64>() {
-                Ok(n) => Value::Number(n),
+            // Nothing at all is 0, and every percent sign at the end divides by 100 (18.17.7.224)
+            let bare = t.trim_end_matches('%');
+            match bare.parse::<f64>() {
+                _ if t.is_empty() => Value::Number(0.0),
+                Ok(n) => Value::Number(n / 100f64.powi((t.len() - bare.len()) as i32)),
                 Err(_) => Value::Error("#VALUE!".into()),
             }
         }
@@ -4885,7 +5223,8 @@ pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Val
         "LEFTB" | "RIGHTB" | "MIDB" => {
             let s = a.first().map(|v| v.display()).unwrap_or_default();
             let ch: Vec<char> = s.chars().collect();
-            let n = |i: usize| a.get(i).map(|v| v.as_number() as usize).unwrap_or(0);
+            // LEFTB and RIGHTB take one byte when no number is given
+            let n = |i: usize| a.get(i).map(|v| v.as_number() as usize).unwrap_or(usize::from(name != "MIDB"));
             let take_bytes = |it: &mut dyn Iterator<Item = &char>, budget: usize| -> String {
                 let mut used = 0;
                 let mut out = String::new();

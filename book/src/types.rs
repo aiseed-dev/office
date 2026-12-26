@@ -30,7 +30,8 @@ impl Pos {
         let s: String = s.trim().chars().filter(|c| *c != '$').collect();
         let split = s.find(|c: char| c.is_ascii_digit())?;
         let (col_s, row_s) = s.split_at(split);
-        if col_s.is_empty() || !col_s.chars().all(|c| c.is_ascii_alphabetic()) {
+        // The last column is XFD: a longer word (`date1`, `year2024`) is a name
+        if col_s.is_empty() || col_s.len() > 3 || !col_s.chars().all(|c| c.is_ascii_alphabetic()) {
             return None;
         }
         let mut col = 0u32;
@@ -38,7 +39,7 @@ impl Pos {
             col = col * 26 + (c.to_ascii_uppercase() as u32 - 'A' as u32 + 1);
         }
         let row: u32 = row_s.parse().ok()?;
-        if row == 0 {
+        if row == 0 || col > 16_384 {
             return None;
         }
         Some(Pos { row: row - 1, col: col - 1 })

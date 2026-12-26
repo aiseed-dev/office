@@ -3828,8 +3828,10 @@ impl Calc {
                     None => format!("\"{}\"", text.replace('"', "")),
                 };
                 let mut v = book::Validation::list((a, b), formula);
-                if v.options_in(&self.book, self.active).is_empty() {
-                    // 読めない規則を作らない(できないものを、できるように見せない)
+                // The choices of `=INDIRECT(A2)` are known once A2 is filled in
+                let later = v.formula.contains('(') && !v.formula.starts_with('"');
+                if !later && v.options_in(&self.book, self.active).is_empty() {
+                    // A rule whose choices cannot be read is not made
                     self.status =
                         ui::t!("cant_read_choices_e").into();
                     self.dv_dlg = Some(d);

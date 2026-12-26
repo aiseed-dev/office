@@ -47,11 +47,12 @@ pub fn eval_py_call(sheet: &Sheet, formula: &str) -> Option<(String, Vec<PyArg>)
     if !is_py_formula(formula) {
         return None;
     }
-    let toks = Names::of_sheet(sheet).expand(formula, 0, Pos::new(0, 0)).ok()?.toks;
+    let names = Names::of_sheet(sheet);
+    let toks = names.expand(formula, 0, Pos::new(0, 0)).ok()?.toks;
     // PY ( の中の引数を、通常の引数解析(範囲は形つき)で読む
     let resolved = HashMap::new();
     // PY セルの引数評価では ROW()/COLUMN() の「いまのセル」は分からない — 原点で代える
-    let mut p = P { t: &toks, i: 0, sheet, resolved: &resolved, at: Pos::new(0, 0), others: &[], sheet_at: 0, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path: "", date1904: false };
+    let mut p = P { t: &toks, i: 0, sheet, resolved: &resolved, at: Pos::new(0, 0), others: &[], sheet_at: 0, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), names: Some(&names), book_path: "", date1904: false };
     // 素直な書き方 `=集計(A1:B9)` と、古い書き方 `=PY("集計", A1:B9)` の両方
     let bare = match (p.next(), p.next()) {
         (Some(Tok::Name(n)), Some(Tok::LParen)) if n == "PY" => None,
@@ -223,8 +224,9 @@ pub fn is_py_formula(f: &str) -> bool {
 pub fn eval_once(sheet: &Sheet, at: Pos, formula: &str) -> Value {
     let f = formula.trim();
     // Only the names that the sheet holds are known here
-    match Names::of_sheet(sheet).expand(f.strip_prefix('=').unwrap_or(f), 0, at) {
-        Ok(e) => eval_tokens(sheet, at, &e.toks),
+    let names = Names::of_sheet(sheet);
+    match names.expand(f.strip_prefix('=').unwrap_or(f), 0, at) {
+        Ok(e) => eval_tokens(sheet, at, &e.toks, Some(&names)),
         Err(_) => Value::Error("#ERROR!".into()),
     }
 }
@@ -241,10 +243,10 @@ pub fn eval_in(grid: &dyn Grid, at: Pos, formula: &str) -> Value {
     let f = formula.trim();
     let f = f.strip_prefix('=').unwrap_or(f);
     let Ok(toks) = lex(f) else { return Value::Error("#ERROR!".into()) };
-    eval_tokens(grid, at, &toks)
+    eval_tokens(grid, at, &toks, None)
 }
 
-fn eval_tokens(grid: &dyn Grid, at: Pos, toks: &[Tok]) -> Value {
+fn eval_tokens(grid: &dyn Grid, at: Pos, toks: &[Tok], names: Option<&Names>) -> Value {
     // 途中結果の控えは無い(この式は表の依存の輪に入っていない)。
     // セルの値は表に入っている確定値をそのまま読む
     let resolved: HashMap<Pos, Value> = HashMap::new();
@@ -258,6 +260,7 @@ fn eval_tokens(grid: &dyn Grid, at: Pos, toks: &[Tok]) -> Value {
         sheet_at: 0,
         skip_hidden: Default::default(), skip_nested: Default::default(),
         lets: Vec::new(),
+        names,
         book_path: "",
         date1904: false,
     };
@@ -272,6 +275,19 @@ fn eval_tokens(grid: &dyn Grid, at: Pos, toks: &[Tok]) -> Value {
 /// (the formulas of a data validation). The sheet itself is not changed.
 pub fn eval_in_book(book: &crate::Book, si: usize, at: Pos, formula: &str) -> Value {
     eval_in_book_with(book, si, at, formula, None)
+}
+
+/// The values of a formula that answers a range or an array, row by row, worked out as in
+/// [`eval_in_book`]: the choices of a list rule such as `=INDIRECT(A2)`
+pub fn eval_rows_in_book(book: &crate::Book, si: usize, at: Pos, formula: &str) -> Result<Vec<Vec<Value>>, Value> {
+    let bad = || Value::Error("#ERROR!".into());
+    let sheet = book.sheets.get(si).ok_or_else(bad)?;
+    let f = formula.trim();
+    let names = Names::of_book(book);
+    let toks = names.expand(f.strip_prefix('=').unwrap_or(f), si, at).map_err(|_| bad())?.toks;
+    let held: Vec<WithExtent> = book.sheets.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, s)| WithExtent::new(s)).collect();
+    let others: Vec<&dyn Grid> = held.iter().map(|s| s as &dyn Grid).collect();
+    eval_array(sheet, &others, si, &toks, at, "", book.date1904, Some(&names))
 }
 
 /// A sheet that shows `typed` in one cell instead of what the cell holds: what the formula of a
@@ -304,7 +320,8 @@ pub fn eval_in_book_with(book: &crate::Book, si: usize, at: Pos, formula: &str, 
     let Some(sheet) = book.sheets.get(si) else { return Value::Error("#REF!".into()) };
     let f = formula.trim();
     let f = f.strip_prefix('=').unwrap_or(f);
-    let Ok(expanded) = Names::of_book(book).expand(f, si, at) else { return Value::Error("#ERROR!".into()) };
+    let names = Names::of_book(book);
+    let Ok(expanded) = names.expand(f, si, at) else { return Value::Error("#ERROR!".into()) };
     let toks = expanded.toks;
     let held: Vec<WithExtent> = book.sheets.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, s)| WithExtent::new(s)).collect();
     let others: Vec<&dyn Grid> = held.iter().map(|s| s as &dyn Grid).collect();
@@ -320,6 +337,7 @@ pub fn eval_in_book_with(book: &crate::Book, si: usize, at: Pos, formula: &str, 
         sheet_at: si,
         skip_hidden: Default::default(), skip_nested: Default::default(),
         lets: Vec::new(),
+        names: Some(&names),
         book_path: "",
         date1904: book.date1904,
     };
@@ -849,7 +867,7 @@ fn note_file_values(book: &mut crate::Book) -> bool {
                 }
                 let cse = sheet.cse.get(p).copied();
                 let ours = if cse.is_some() || is_array_tokens(&e.toks) {
-                    let Ok(rows) = eval_array(sheet, &others, at, &e.toks, *p, &path, date1904) else { continue };
+                    let Ok(rows) = eval_array(sheet, &others, at, &e.toks, *p, &path, date1904, Some(&names)) else { continue };
                     let (h, w) = cse.unwrap_or((rows.len() as u32, rows.iter().map(|r| r.len()).max().unwrap_or(0) as u32));
                     let one = if rows.len() == 1 && rows[0].len() == 1 { rows[0].first() } else { None };
                     let same = (0..h).all(|r| {
@@ -864,7 +882,7 @@ fn note_file_values(book: &mut crate::Book) -> bool {
                     }
                     crate::Ours::Many(rows_print(&rows))
                 } else {
-                    let mut pp = P { t: &e.toks, i: 0, sheet: &own, resolved: &none, at: *p, others: &others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path: &path, date1904 };
+                    let mut pp = P { t: &e.toks, i: 0, sheet: &own, resolved: &none, at: *p, others: &others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), names: Some(&names), book_path: &path, date1904 };
                     let v = match pp.expr() {
                         Ok(v) if pp.i == e.toks.len() => shown(v),
                         _ => Value::Error("#ERROR!".into()),
@@ -1152,6 +1170,7 @@ pub(super) fn recalc_pass_iter(
         sheet: &Sheet,
         others: &[&dyn Grid],
         at: usize,
+        names: &Names,
         book_path: &str,
     date1904: bool,
         resolved: &mut HashMap<Pos, Value>,
@@ -1223,7 +1242,7 @@ pub(super) fn recalc_pass_iter(
             let shape = sheet.file_values.get(&cell).and(toks.as_deref()).map(shape_of);
             let mut v = match toks {
                 Some(toks) => {
-                    let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path, date1904 };
+                    let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), names: Some(names), book_path, date1904 };
                     match p2.expr() {
                         Ok(v) if p2.i == toks.len() => v,
                         Ok(_) => Value::Error("#ERROR!".into()),
@@ -1256,7 +1275,7 @@ pub(super) fn recalc_pass_iter(
     let mut map: HashMap<Pos, Code> = formulas.into_iter().collect();
     let extent = sheet.extent();
     for p in &order {
-        let v = eval_at(*p, &mut map, sheet, others, at, book_path, date1904, &mut resolved, &mut visiting, iter_mode, extent);
+        let v = eval_at(*p, &mut map, sheet, others, at, names, book_path, date1904, &mut resolved, &mut visiting, iter_mode, extent);
         resolved.insert(*p, v);
     }
     let mut max_delta = 0.0f64;
@@ -1298,7 +1317,7 @@ pub(super) fn recalc_pass_iter(
                 c.value = v;
             }
         };
-        let rows = match eval_array(sheet, others, at, f, *origin, book_path, date1904) {
+        let rows = match eval_array(sheet, others, at, f, *origin, book_path, date1904, Some(names)) {
             Err(e) => {
                 put_origin(sheet, e, &mut changed);
                 continue;
@@ -1374,7 +1393,7 @@ pub(super) fn recalc_pass_iter(
     // 小さければ足りない席は #N/A(Excel と同じ)、大きければ切る。
     // 1つの値しか返らない式は範囲いっぱいに配る(これも Excel と同じ)
     for (origin, f, (h, w)) in &cse_list {
-        let rows = match eval_array(sheet, others, at, f, *origin, book_path, date1904) {
+        let rows = match eval_array(sheet, others, at, f, *origin, book_path, date1904, Some(names)) {
             Err(e) => {
                 if let Some(c) = sheet.cells.get_mut(origin) {
                     if c.value != e && !volatile.contains(origin) {
@@ -1393,16 +1412,16 @@ pub(super) fn recalc_pass_iter(
             continue;
         }
         let one = if rows.len() == 1 && rows[0].len() == 1 { rows[0].first().cloned() } else { None };
+        let narrow = rows.iter().all(|r| r.len() == 1);
         for r in 0..*h {
             for c in 0..*w {
                 let p = Pos::new(origin.row + r, origin.col + c);
-                let v = match &one {
-                    Some(v) => v.clone(),
-                    None => rows
-                        .get(r as usize)
-                        .and_then(|row| row.get(c as usize))
-                        .cloned()
-                        .unwrap_or_else(|| Value::Error("#N/A".into())),
+                // One row or one column of answers fills every row or column of the range
+                let row = rows.get(if rows.len() == 1 { 0 } else { r as usize });
+                let v = match (&one, row) {
+                    (Some(v), _) => v.clone(),
+                    (None, Some(row)) => row.get(if narrow { 0 } else { c as usize }).cloned().unwrap_or_else(|| Value::Error("#N/A".into())),
+                    _ => Value::Error("#N/A".into()),
                 };
                 // 配列の式でも、答えの「空」は 0 です(上の普通の式と同じ)
                 let v = if v.is_empty() { Value::Number(0.0) } else { v };
@@ -1585,10 +1604,11 @@ pub(super) fn eval_array(
     at: Pos,
     book_path: &str,
     date1904: bool,
+    names: Option<&Names>,
 ) -> Result<Vec<Vec<Value>>, Value> {
     let err = |s: &str| Value::Error(s.into());
     let resolved = HashMap::new();
-    let mut p = P { t: toks, i: 0, sheet, resolved: &resolved, at, others, sheet_at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), book_path, date1904 };
+    let mut p = P { t: toks, i: 0, sheet, resolved: &resolved, at, others, sheet_at, skip_hidden: Default::default(), skip_nested: Default::default(), lets: Vec::new(), names, book_path, date1904 };
     let v = {
         let mut ap = AP { p: &mut p };
         ap.expr().map_err(|_| err("#ERROR!"))?

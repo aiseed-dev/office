@@ -1893,8 +1893,9 @@ mod table_ref_tests {
         assert_eq!(at(&mut s, "E1", "=SUM(売上表[金額])"), Value::Number(1200.0));
         assert_eq!(at(&mut s, "E2", "=AVERAGE(売上表[数量])"), Value::Number(2.0));
         assert_eq!(at(&mut s, "E3", "=COUNTA(売上表[品名])"), Value::Number(3.0));
-        // 単独なら先頭の値
-        assert_eq!(at(&mut s, "E4", "=売上表[金額]"), Value::Number(100.0));
+        // Where one value is wanted: the cell in the row of the formula (18.17.2.7)
+        assert_eq!(at(&mut s, "E4", "=売上表[金額]"), s.value(Pos::parse("C4").unwrap()));
+        assert_eq!(at(&mut s, "E9", "=売上表[金額]"), Value::Error("#VALUE!".into()));
         // 知らない列・知らない表は #REF!(黙って違う所を読まない)
         assert_eq!(at(&mut s, "E5", "=SUM(売上表[無い列])"), Value::Error("#REF!".into()));
         assert_eq!(at(&mut s, "E6", "=SUM(無い表[金額])"), Value::Error("#REF!".into()));
@@ -2315,17 +2316,16 @@ mod cell_filename_tests {
         assert_eq!(g("A2"), "四月", "シート名が取り出せない");
     }
 
-    /// 種別が違えば今までどおり `#NAME?`。**できない物をできる顔で
-    /// 答えない** — "address" に 0 を返すほうが黙って壊れる
+    /// The kinds about the look of a cell are not known: an error, not a value that looks right
     #[test]
-    fn nothing_but_the_file_name_answers_yet() {
+    fn the_kinds_about_the_look_of_a_cell_are_errors() {
         let mut b = Book::new();
         b.path = "/tmp/x.xlsx".into();
-        b.sheets[0].set(Pos::parse("A1").unwrap(), crate::Cell::input("=CELL(\"address\",A1)"));
+        b.sheets[0].set(Pos::parse("A1").unwrap(), crate::Cell::input("=CELL(\"format\",A2)"));
         recalc_book(&mut b, 0);
         assert_eq!(
             b.sheets[0].get(Pos::parse("A1").unwrap()).map(|c| c.value.display()).unwrap_or_default(),
-            "#NAME?"
+            "#N/A"
         );
     }
 
@@ -3427,7 +3427,7 @@ mod deep_nesting {
             let mut p = P {
                 t: &toks, i: 0, sheet: &sh, resolved: &resolved, at: Pos::new(0, 0),
                 others: &[], sheet_at: 0, skip_hidden: Default::default(), skip_nested: Default::default(),
-                lets: Vec::new(), book_path: "", date1904: false,
+                lets: Vec::new(), names: None, book_path: "", date1904: false,
             };
             p.expr().map(|_| ())
         })
@@ -3442,7 +3442,7 @@ mod deep_nesting {
             let mut p = P {
                 t: &toks, i: 0, sheet: &sh, resolved: &resolved, at: Pos::new(0, 0),
                 others: &[], sheet_at: 0, skip_hidden: Default::default(), skip_nested: Default::default(),
-                lets: Vec::new(), book_path: "", date1904: false,
+                lets: Vec::new(), names: None, book_path: "", date1904: false,
             };
             AP { p: &mut p }.expr().map(|_| ())
         })
@@ -4612,5 +4612,235 @@ mod opened_file_tests {
         assert_eq!(b.sheets[0].spills.get(&p("G1")), Some(&(2, 1)));
         typed(&mut b, "H1", "0");
         assert_eq!((get(&b, "G1"), get(&b, "G2")), (n(0.0), n(1.0)));
+    }
+}
+
+/// Errors in comparisons, arrays inside functions, and ranges where one value is wanted
+mod one_value_and_array_tests {
+    use super::*;
+    use crate::Cell;
+
+    /// A1:A4 = 1 2 3 4, B1:B4 = dates of March, May, May, June 2023, C1 = #N/A, D1:D3 = a, (empty), b
+    fn sheet() -> Sheet {
+        let mut s = Sheet::new("S");
+        for (p, v) in [("A1", "1"), ("A2", "2"), ("A3", "3"), ("A4", "4"), ("B1", "45000"), ("B2", "45050"), ("B3", "45060"),
+            ("B4", "45090"), ("C1", "=NA()"), ("D1", "a"), ("D3", "b")] {
+            s.set(Pos::parse(p).unwrap(), Cell::input(v));
+        }
+        s
+    }
+
+    fn answers(cases: &[(&str, &str, &str)]) {
+        for (at, f, want) in cases {
+            let mut s = sheet();
+            let p = Pos::parse(at).unwrap();
+            s.set(p, Cell::input(f));
+            recalc(&mut s);
+            assert_eq!(s.value(p).display(), *want, "{f} in {at}");
+        }
+    }
+
+    #[test]
+    fn an_error_beside_a_comparison_or_an_ampersand_is_the_answer() {
+        answers(&[
+            ("H1", r#"=IF(C1>5,"a","b")"#, "#N/A"),
+            ("H1", r#"=IF(C1="","a","b")"#, "#N/A"),
+            ("H1", "=ISERROR(C1>1)", "TRUE"),
+            ("H1", r#"=ISNA(C1&"x")"#, "TRUE"),
+            ("H1", r#"=IFERROR(IF(1/0>1,1,2),"e")"#, "e"),
+            ("H1", "=AND(C1>1,TRUE)", "#N/A"),
+            ("H1", "=IFNA(C1=1,0)", "0"),
+        ]);
+    }
+
+    /// 18.17.2.7: `SUM(SQRT({1,2,3,4}))` returns 6.14 when entered normally
+    #[test]
+    fn a_function_of_one_value_answers_for_each_element_inside_another_function() {
+        answers(&[
+            ("H1", "=ROUND(SUM(SQRT({1,2,3,4})),2)", "6.15"),
+            ("H1", "=SUMPRODUCT((MONTH(B1:B4)=5)*A1:A4)", "5"),
+            ("H1", "=SUMPRODUCT(LEN(D1:D3))", "2"),
+            ("H1", "=SUMPRODUCT(--ISNUMBER(A1:D1))", "2"),
+            ("H1", "=SUM(IF(A1:A4>2,A1:A4,0))", "7"),
+            ("H1", "=MIN(IF(A1:A4>2,B1:B4))", "45060"),
+            ("H1", "=SUM(IFERROR(A1:A4/(A1:A4-2),0))", "4"),
+            ("H1", "=SUMPRODUCT((MOD(ROW(A1:A4),2)=0)*A1:A4)", "6"),
+            ("H1", "=SUM(LARGE(A1:A4,{1,2}))", "7"),
+            ("H1", "=SUM(LARGE(A1:A4,ROW(INDIRECT(\"1:3\"))))", "9"),
+            ("H1", r#"=TEXTJOIN(",",TRUE,IF(A1:A4>2,A1:A4&"x",""))"#, "3x,4x"),
+            ("H1", "=VLOOKUP(3,CHOOSE({1,2},A1:A4,B1:B4),2,FALSE)", "45060"),
+            ("H1", "=SUM(INDEX({1,2;3,4},0,2))", "6"),
+            ("H1", "=SUM(IF(TRUE,A1:A4,0))", "10"),
+            ("H1", "=SUM(CHOOSE(2,A1:A2,A1:A4))", "10"),
+            // The holidays are a list, not one value
+            ("H1", "=NETWORKDAYS(45047,45051,B1:B4)", "4"),
+        ]);
+    }
+
+    /// 18.17.2.7: `ABS(B1:B3)` in A2 takes B2
+    #[test]
+    fn a_range_where_one_value_is_wanted_is_the_cell_in_the_row_or_column_of_the_formula() {
+        answers(&[
+            ("H3", "=ABS(A1:A4)", "3"),
+            ("H3", "=A1:A4*10", "30"),
+            ("H9", "=A1:A4*10", "#VALUE!"),
+            ("H3", "=VLOOKUP(A:A,A1:B4,2,FALSE)", "45060"),
+            ("B9", "=A2:C2+0", "45050"),
+            ("H2", r#"=IF(A1:A4=2,"two","no")"#, "two"),
+            ("H2", "=IF(TRUE,A1:A4,0)", "2"),
+            ("H2", "=A1:B4", "#VALUE!"),
+            ("H9", "=SUM(A1:A4)", "10"),
+        ]);
+    }
+
+    #[test]
+    fn a_number_too_large_is_an_error() {
+        answers(&[
+            ("H1", "=EXP(1000)", "#NUM!"),
+            ("H1", "=POWER(0,-1)", "#NUM!"),
+            ("H1", "=1E300*1E300", "#NUM!"),
+            ("H1", "=IFERROR(COSH(1000),1)", "1"),
+        ]);
+    }
+
+    /// E1:E6 = 1, #DIV/0!, x, (empty), "", 0
+    fn with_errors(cases: &[(&str, &str)]) {
+        for (f, want) in cases {
+            let mut s = sheet();
+            for (p, v) in [("E1", "1"), ("E2", "=1/0"), ("E3", "x"), ("E5", r#"="""#), ("E6", "0"), ("H1", *f)] {
+                s.set(Pos::parse(p).unwrap(), Cell::input(v));
+            }
+            recalc(&mut s);
+            assert_eq!(s.value(Pos::parse("H1").unwrap()).display(), *want, "{f}");
+        }
+    }
+
+    #[test]
+    fn functions_that_count_go_on_past_an_error_in_the_range() {
+        with_errors(&[
+            ("=COUNT(E1:E6)", "2"),
+            ("=COUNTA(E1:E6)", "5"),
+            ("=COUNTBLANK(E1:E6)", "2"),
+            ("=COUNTIF(E1:E6,1)", "1"),
+            ("=COUNTIF(E1:E6,\"x\")", "1"),
+            ("=COUNTIF(E1:E6,E2)", "1"),
+            ("=COUNTIF(E1:E6,\"#DIV/0!\")", "1"),
+            ("=SUMIF(E1:E6,\">0\")", "1"),
+            ("=SUMIF(E1:E6,\"x\",A1:A6)", "3"),
+            ("=SUMIF(A1:A6,2,E1:E6)", "#DIV/0!"),
+            ("=SUMIFS(E1:E6,A1:A6,2)", "#DIV/0!"),
+            ("=AVERAGEIF(A1:A6,\"<>2\",E1:E6)", "0.5"),
+            // Text and empty cells are no 0 in an average
+            ("=AVERAGEIFS(E1:E6,A1:A6,\"<>2\")", "0.5"),
+            ("=MINIFS(E1:E4,A1:A4,\"<>2\")", "1"),
+            ("=SUMPRODUCT(E1:E6)", "#DIV/0!"),
+            ("=SUM(E1:E6)", "#DIV/0!"),
+            ("=COUNT(\"4\",TRUE,\"x\")", "2"),
+            ("=SUBTOTAL(9,E1:E6)", "#DIV/0!"),
+            ("=SUBTOTAL(3,E1:E6)", "5"),
+            ("=AGGREGATE(9,6,E1:E6)", "1"),
+            ("=AGGREGATE(9,4,E1:E6)", "#DIV/0!"),
+            ("=AGGREGATE(14,6,A1:A4/(A1:A4<>2),1)", "4"),
+            ("=AGGREGATE(12,6,A1:A4)", "2.5"),
+        ]);
+    }
+
+    #[test]
+    fn a_criterion_is_read_as_if_typed_into_a_cell() {
+        answers(&[
+            ("H1", "=COUNTIF(B1:B4,\">=2023/5/1\")", "3"),
+            ("H1", "=SUMIFS(A1:A4,B1:B4,\">=2023/5/1\",B1:B4,\"<2023/6/1\")", "5"),
+            ("H1", "=COUNTIF(B1:B4,\"2023/5/4\")", "1"),
+            ("H1", "=COUNTIF({0.1,1000},\"10%\")", "1"),
+            ("H1", "=COUNTIF({0.1,1000},\">=1,000\")", "1"),
+            ("H1", "=COUNTIF({\"1-2\",\"a\"},\"1-2\")", "1"),
+            // An empty cell as the criterion is 0; the empty text matches empty cells
+            ("H1", "=COUNTIF(D1:D3,G1)", "0"),
+            ("H1", "=COUNTIF(D1:D3,\"\")", "1"),
+        ]);
+    }
+
+    #[test]
+    fn an_approximate_search_takes_the_last_of_equal_values() {
+        answers(&[
+            ("H1", "=VLOOKUP(2,{1,10;2,20;2,30;3,40},2)", "30"),
+            ("H1", "=MATCH(9E9,{5,9,3})", "3"),
+            ("H1", "=MATCH(\"B\",{\"a\",\"b\",\"c\"})", "2"),
+            ("H1", "=MATCH(4,{5,4,3},-1)", "2"),
+            ("H1", "=MATCH(4.5,{5,4,3},-1)", "1"),
+            ("H1", "=MATCH(0,{1,2})", "#N/A"),
+            ("H1", "=LOOKUP(2,1/(D1:D3<>\"\"),D1:D3)", "b"),
+            ("H1", "=LOOKUP(\"B\",{\"a\",\"b\",\"c\"},{1,2,3})", "2"),
+            ("H1", "=LOOKUP(2,{1,10;2,20;3,30})", "20"),
+            ("H1", "=LOOKUP(2,{1,2,3;4,5,6})", "5"),
+        ]);
+    }
+
+    #[test]
+    fn small_differences_from_the_other_programs() {
+        answers(&[
+            ("H1", "=NUMBERVALUE(\"3.5%\")", "0.035"),
+            ("H1", "=NUMBERVALUE(\"\")", "0"),
+            ("H1", "=LEFTB(\"Calc\")&RIGHTB(\"Calc\")", "Cc"),
+            ("H1", "=WORKDAY.INTL(45000,5,,45001)", "45008"),
+            ("H1", "=TEXTJOIN({\",\",\";\"},TRUE,{\"a\",\"b\",\"c\"})", "a,b;c"),
+            ("H1", "=TEXT(G1,\"0.0\")", "0.0"),
+            ("H1", "=STDEV(1E30,1E30,1E30)", "0"),
+            ("H1", "=TYPE({1,2})", "64"),
+            ("H1", "=SWITCH(\"A\",\"a\",\"yes\",\"no\")", "yes"),
+            ("H1", "=VALUE(G1)&COUNTA(1,,2)&COUNT(1,,2)", "033"),
+            ("H1", "=ROUND(TIMEVALUE(\" 2019/1/9 8:30\"),4)", "0.3542"),
+            ("H1", "=TIMEVALUE(\"x:30:00\")", "#VALUE!"),
+            ("H1", "=CONVERT(1,\"ha\",\"m^2\")", "10000"),
+            ("H1", "=CONVERT(1,\"km2\",\"ha\")", "100"),
+            ("H1", "=CONVERT(1,\"m3\",\"l\")", "1000"),
+            ("H1", "=CONVERT(1,\"kibyte\",\"bit\")", "8192"),
+            ("H1", "=CELL(\"row\",B3)&CELL(\"col\",B3)&CELL(\"address\",B3)&CELL(\"type\",D1)", "32$B$3l"),
+        ]);
+    }
+
+    /// INDIRECT with a sheet name written in another case or with `!` in it, and SUBTOTAL over
+    /// another sheet, where hidden rows and nested subtotals are left out too
+    #[test]
+    fn references_to_another_sheet() {
+        let p = |a: &str| Pos::parse(a).unwrap();
+        let mut b = crate::Book::new();
+        let mut o = Sheet::new("My!Data");
+        for (a, v) in [("A1", "1"), ("A2", "2"), ("A3", "4"), ("A4", "=SUBTOTAL(9,A1:A3)")] {
+            o.set(p(a), Cell::input(v));
+        }
+        o.filter_hidden.insert(1);
+        b.sheets.push(o);
+        for (a, f) in [("A1", "=INDIRECT(\"'my!data'!A3\")"), ("A2", "=SUBTOTAL(9,'My!Data'!A1:A4)"), ("A3", "=SUM('My!Data'!A1:A4)")] {
+            b.sheets[0].set(p(a), Cell::input(f));
+        }
+        recalc_all(&mut b);
+        assert_eq!(["A1", "A2", "A3"].map(|a| b.sheets[0].value(p(a)).display()), ["4", "5", "12"]);
+    }
+
+    /// `date1` is a name: the last column is XFD
+    #[test]
+    fn a_name_longer_than_a_column_is_no_cell() {
+        let mut s = sheet();
+        s.names.push(crate::DefinedName { name: "date1".into(), range: "$A$3".into(), ..Default::default() });
+        s.names.push(crate::DefinedName { name: "並び".into(), range: "$A$1:$A$4".into(), ..Default::default() });
+        let p = |a: &str| Pos::parse(a).unwrap();
+        for (a, f) in [("H1", "=date1*2"), ("H2", "=SUM(INDIRECT(\"並び\"))"), ("H3", "=INDIRECT(\"無い\")")] {
+            s.set(p(a), Cell::input(f));
+        }
+        recalc(&mut s);
+        assert_eq!(["H1", "H2", "H3"].map(|a| s.value(p(a)).display()), ["6", "10", "#REF!"]);
+        assert_eq!((Pos::parse("XFD1").is_some(), Pos::parse("XFE1"), Pos::parse("DATE1")), (true, None, None));
+    }
+
+    /// An array formula over a range wider than its answer: one row fills every row
+    #[test]
+    fn one_row_of_answers_fills_every_row_of_an_array_formula() {
+        let mut s = sheet();
+        let p = |a: &str| Pos::parse(a).unwrap();
+        s.set(p("F1"), Cell::input("=TRANSPOSE(A1:A2)"));
+        s.cse.insert(p("F1"), (2, 3));
+        recalc(&mut s);
+        assert_eq!(["F1", "G1", "F2", "G2", "H2"].map(|a| s.value(p(a)).display()), ["1", "2", "1", "2", "#N/A"]);
     }
 }

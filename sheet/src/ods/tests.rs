@@ -871,3 +871,23 @@ fn partial_bold_goes_through_a_saved_ods() {
     let runs = back.sheets[0].rich_runs.get(&Pos::new(0, 0)).expect("the runs are kept");
     assert_eq!(runs.iter().map(|r| (r.text.as_str(), r.bold)).collect::<Vec<_>>(), [("abcd", None), ("ef", Some(true))]);
 }
+
+/// An array formula fills its cells, and a function of Excel has the name LibreOffice knows
+#[test]
+fn array_formulas_and_function_names_round_trip() {
+    let body = r#"<table:table table:name="S"><table:table-row>
+<table:table-cell office:value-type="float" office:value="1"/>
+<table:table-cell table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="2" table:formula="of:=[.A1:.A2]*2" office:value-type="float" office:value="2"/>
+<table:table-cell table:formula="of:=COM.MICROSOFT.STDEV.S([.A1:.A2])" office:value-type="float" office:value="1"/>
+</table:table-row><table:table-row>
+<table:table-cell office:value-type="float" office:value="3"/><table:table-cell office:value-type="float" office:value="6"/>
+</table:table-row></table:table>"#;
+    let (first, _) = read(ods(body, ""));
+    let (again, _) = read(super::write(&first).0);
+    for b in [&first, &again] {
+        let s = &b.sheets[0];
+        assert_eq!(s.cse.get(&Pos::new(0, 1)), Some(&(2, 1)));
+        assert_eq!(s.get(Pos::new(0, 1)).unwrap().formula.as_deref(), Some("A1:A2*2"));
+        assert_eq!(s.get(Pos::new(0, 2)).unwrap().formula.as_deref(), Some("STDEV.S(A1:A2)"));
+    }
+}

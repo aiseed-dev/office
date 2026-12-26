@@ -2397,6 +2397,12 @@ mod validation_book_tests {
         assert_eq!(named.options_in(&b, 0).len(), 3, "a name of the workbook, held on another sheet");
         let quoted = rule("list", "", "'Lists'!A1:A2", "");
         assert_eq!(quoted.options_in(&b, 0), ["red", "green"]);
+        // A list that depends on another cell: the name, or the cells, written there
+        let mut c = book();
+        c.sheets[0].set(at(4, 5), Cell::input("colours"));
+        assert_eq!(rule("list", "", "INDIRECT($F$5)", "").options_in(&c, 0), ["red", "green", "Blue"]);
+        assert_eq!(rule("list", "", "INDIRECT(\"Lists!A\"&2)", "").options_in(&c, 0), ["green"]);
+        assert!(rule("list", "", "INDIRECT($F$6)", "").options_in(&c, 0).is_empty());
         // A limit in a cell of another sheet, and a formula
         let cell = rule("whole", "between", "Lists!C1", "Lists!C2");
         assert!(cell.passes_in(&b, 0, "15") && !cell.passes_in(&b, 0, "25") && !cell.passes_in(&b, 0, "1.5"));

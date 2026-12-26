@@ -52,8 +52,8 @@
     },
     "CELL": {
       "a": "(info_type; [reference])",
-      "d": "Returns information about a cell. Only \"filename\" is supported: the path, the file name in brackets, and the sheet name",
-      "ad": "is the kind of information. Only \"filename\" is supported!is a cell. It is accepted and ignored, because the answer is the same for every cell in the book"
+      "d": "Returns information about a cell. The kinds are \"address\", \"col\", \"contents\", \"filename\", \"row\" and \"type\". The kinds about the format return #N/A",
+      "ad": "is the kind of information: \"address\", \"col\", \"contents\", \"filename\", \"row\" or \"type\"!is the cell to look at. If omitted, the cell with the formula is used"
     },
     "DF": {
       "a": "(definition1; [definition2]; ...)",

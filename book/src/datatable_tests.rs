@@ -535,7 +535,8 @@ fn another_sheet_reads_the_table() {
     assert_eq!(got(&b, "A7"), "TRUE");
     assert_eq!(got(&b, "A8"), "TRUE");
     assert_eq!(got(&b, "A9"), "3");
-    assert_eq!(got(&b, "A10"), "100");
+    // Row 10 is below the table: no cell of the column stands in the row of the formula
+    assert_eq!(got(&b, "A10"), "#VALUE!");
     // [@列] means the own sheet's table only
     assert_eq!(got(&b, "A11"), "#REF!");
     assert_eq!(got(&b, "A12"), "#REF!");

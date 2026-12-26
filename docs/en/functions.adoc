@@ -471,7 +471,7 @@ Arguments in `[ ]` can be omitted.
 |===
 |Function |Description
 
-|`CELL(info_type, [reference])` |Returns information about a cell. Only "filename" is supported: the path, the file name in brackets, and the sheet name.
+|`CELL(info_type, [reference])` |Returns information about a cell. The kinds are "address", "col", "contents", "filename", "row" and "type". The kinds about the format return #N/A.
 |`ERROR.TYPE(error_val)` |Returns a number matching an error value.
 |`ISBLANK(value)` |Checks whether a reference is to an empty cell, and returns TRUE or FALSE.
 |`ISERR(value)` |Checks whether a value is an error other than #N/A, and returns TRUE or FALSE.

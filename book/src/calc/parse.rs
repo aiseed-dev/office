@@ -756,6 +756,8 @@ pub(super) struct P<'a> {
     /// LET が束ねた名前(大文字で持つ)。**後ろが勝ち**= 入れ子や
     /// 同じ名前の付け直しで内側が外側を隠す
     pub(super) lets: Vec<(String, Value)>,
+    /// The names of the workbook, for INDIRECT. In the formula itself they are replaced already
+    pub(super) names: Option<&'a super::names::Names>,
     /// Where the workbook came from (an absolute path). Only `CELL("filename")`
     /// uses it. **Empty = it has not been saved yet** (Excel also returns an
     /// empty string)
@@ -932,7 +934,7 @@ impl<'a> P<'a> {
             if o == '/' && y == 0.0 {
                 return Ok(Value::Error("#DIV/0!".into()));
             }
-            v = Value::Number(if o == '*' { x * y } else { x / y });
+            v = super::funcs::finite(if o == '*' { x * y } else { x / y });
         }
         Ok(v)
     }
@@ -996,6 +998,13 @@ impl<'a> P<'a> {
     }
 
     pub(super) fn args(&mut self) -> Result<Vec<Arg>, String> {
+        self.args_with(None)
+    }
+
+    /// The arguments of a call. `single` names the arguments that take one value each (an empty
+    /// list: all of them): a range there is the cell in the row or column of the formula, as
+    /// everywhere outside an array formula
+    pub(super) fn args_with(&mut self, single: Option<&[usize]>) -> Result<Vec<Arg>, String> {
         // 関数の引数は**配列数式として**読む — 範囲は形(列数)を保ち、
         // あふれる関数(FILTER 等)や要素ごとの演算(C1:C9>100、
         // SEQUENCE(3)*2)もそのまま並びとして渡る。
@@ -1006,10 +1015,11 @@ impl<'a> P<'a> {
             return Ok(out);
         }
         loop {
+            let one = single.is_some_and(|at| at.is_empty() || at.contains(&out.len()));
             // A range of another sheet that is a whole argument (`Raw!A:A`) becomes the argument
             // as it is: going through rows would copy every value twice more, and a criteria
             // function over tens of thousands of such calls spends its time there
-            if let (Some(Tok::Sheet(name, a, z)), Some(Tok::Comma | Tok::RParen)) = (self.t.get(self.i), self.t.get(self.i + 1)) {
+            if let (false, Some(Tok::Sheet(name, a, z)), Some(Tok::Comma | Tok::RParen)) = (one, self.t.get(self.i), self.t.get(self.i + 1)) {
                 if let Some((cols, vals)) = self.sheet_shared(name, *a, *z) {
                     self.i += 1;
                     out.push(Arg::Rect(cols, Cells::Shared(vals)));
@@ -1034,9 +1044,10 @@ impl<'a> P<'a> {
                 (Some(Tok::Sheet(_, a, z)), Some(Tok::Comma | Tok::RParen)) => a == z,
                 _ => false,
             };
-            let v = {
-                let mut ap = AP { p: self };
-                ap.expr()?
+            let v = if one {
+                AVal::One(self.expr()?)
+            } else {
+                AP { p: self }.expr()?
             };
             // 2次元の並びを(列数, 行優先の値)に直す
             let flat = |rows: Vec<Vec<Value>>| -> (u32, Vec<Value>) {
@@ -1107,7 +1118,7 @@ impl<'a> P<'a> {
 
     /// The range of another sheet as shared values, when that sheet keeps them ready
     pub(super) fn sheet_shared(&self, name: &str, a: Pos, z: Pos) -> Option<(u32, std::rc::Rc<Vec<Value>>)> {
-        if name == self.sheet.name() {
+        if name == self.sheet.name() || self.skip_hidden.get() > 0 || self.skip_nested.get() {
             return None;
         }
         let other = self.others.iter().find(|s| s.name() == name)?;
@@ -1120,21 +1131,29 @@ impl<'a> P<'a> {
     /// `INDIRECT("Sheet2!A1")` の両方がここを通る(道を1本にする)。
     /// 自分のシート名なら普通の範囲、知らない名前と1枚だけの計算では #REF!
     pub(super) fn sheet_ans(&self, name: &str, a: Pos, z: Pos) -> RefAns {
-        if name == self.sheet.name() {
+        if name.eq_ignore_ascii_case(self.sheet.name()) {
             return RefAns::At(a, z);
         }
-        match self.others.iter().find(|s| s.name() == name) {
+        match self.others.iter().find(|s| s.name().eq_ignore_ascii_case(name)) {
             // 別のシートの値は**その時の値**を写す(位置では持ち帰れない)
             Some(other) => {
                 let (a, z) = clamp_span(other.extent(), a, z);
                 let cols = a.col.abs_diff(z.col) + 1;
-                if let Some(vals) = other.range_ready(a, z) {
-                    return RefAns::Rect(cols, vals);
+                let (skip, nested) = (self.skip_hidden.get(), self.skip_nested.get());
+                if skip == 0 && !nested {
+                    if let Some(vals) = other.range_ready(a, z) {
+                        return RefAns::Rect(cols, vals);
+                    }
                 }
                 let mut vals = Vec::new();
                 for r in a.row.min(z.row)..=a.row.max(z.row) {
+                    // SUBTOTAL leaves the hidden rows of another sheet out too
+                    if (skip >= 1 && other.row_filtered(r)) || (skip >= 2 && other.row_hidden(r)) {
+                        continue;
+                    }
                     for c in a.col.min(z.col)..=a.col.max(z.col) {
-                        vals.push(other.value(Pos::new(r, c)));
+                        let p = Pos::new(r, c);
+                        vals.push(if nested && other.is_subtotal(p) { Value::Empty } else { other.value(p) });
                     }
                 }
                 RefAns::Rect(cols, vals)
@@ -1571,6 +1590,59 @@ impl<'a> P<'a> {
         RefAns::Rect(cols, vals)
     }
 
+    /// `CELL(kind, [reference])` after its opening bracket: what is known of the first cell of the
+    /// reference, or of the cell of the formula (18.17.7.29). The kinds about the look of a cell
+    /// (format, color, width, …) are not answered: #N/A
+    fn cell_info(&mut self) -> Result<Value, String> {
+        let kind = self.expr()?.display().to_ascii_lowercase();
+        let (sheet, p) = match self.next() {
+            Some(Tok::RParen) => (None, self.at),
+            Some(Tok::Comma) => {
+                let place = self.reference()?;
+                if self.next() != Some(Tok::RParen) {
+                    return Err("引数の括弧が閉じていません".into());
+                }
+                match place {
+                    Ok((n, a, z)) => (n, Pos::new(a.row.min(z.row), a.col.min(z.col))),
+                    Err(e) => return Ok(e),
+                }
+            }
+            _ => return Err("引数の括弧が閉じていません".into()),
+        };
+        let value = |me: &Self| match &sheet {
+            None => me.cell(p),
+            Some(n) => me.others.iter().find(|s| s.name() == n).map(|s| s.value(p)).unwrap_or(Value::Error("#REF!".into())),
+        };
+        Ok(match kind.as_str() {
+            "filename" => Value::Text(cell_filename(self.book_path, sheet.as_deref().unwrap_or(self.sheet.name()))),
+            "row" => Value::Number(f64::from(p.row + 1)),
+            "col" => Value::Number(f64::from(p.col + 1)),
+            "address" => {
+                let a1 = p.a1();
+                let k = a1.find(|c: char| c.is_ascii_digit()).unwrap_or(0);
+                let a1 = format!("${}${}", &a1[..k], &a1[k..]);
+                Value::Text(match &sheet {
+                    None => a1,
+                    Some(n) => format!("{}!{a1}", crate::refs::quote_sheet(n)),
+                })
+            }
+            "contents" => match value(self) {
+                Value::Empty => Value::Number(0.0),
+                v => v,
+            },
+            "type" => Value::Text(
+                match value(self) {
+                    Value::Empty => "b",
+                    Value::Text(_) => "l",
+                    _ => "v",
+                }
+                .into(),
+            ),
+            "color" | "format" | "parentheses" | "prefix" | "protect" | "width" => Value::Error("#N/A".into()),
+            _ => Value::Error("#VALUE!".into()),
+        })
+    }
+
     /// OFFSET / INDIRECT — **計算して決まる参照**。
     /// Ok(RefAns) / Err(構文エラー) の2層
     pub(super) fn ref_call(&mut self, name: &str) -> Result<RefAns, String> {
@@ -1594,18 +1666,41 @@ impl<'a> P<'a> {
                 return Ok(RefAns::Bad(v));
             }
             let s = v.display();
-            let (sheet_name, rest) = match s.split_once('!') {
-                Some((n, r)) => (Some(n.trim_matches('\'').to_string()), r.to_string()),
+            let (sheet_name, rest) = match s.rsplit_once('!') {
+                Some((n, r)) => {
+                    let bare = n.strip_prefix('\'').and_then(|x| x.strip_suffix('\'')).map(|x| x.replace("''", "'"));
+                    (Some(bare.unwrap_or_else(|| n.to_string())), r.to_string())
+                }
                 None => (None, s),
             };
             // R1C1 は A1 に直してから同じ道を通す(R[1] はいまのセルから数える)
             let rest = if a1 { rest } else { crate::refs::formula_from_r1c1(&rest, self.at) };
             let range = match rest.split_once(':') {
-                Some((a, z)) => Pos::parse(a).zip(Pos::parse(z)),
+                Some((a, z)) => Pos::parse(a).zip(Pos::parse(z)).or_else(|| match lex(&rest).as_deref() {
+                    // Whole rows or columns: "1:4", "A:B"
+                    Ok([Tok::Range(a, z)]) => Some((*a, *z)),
+                    _ => None,
+                }),
                 None => Pos::parse(&rest).map(|p| (p, p)),
             };
             let Some((a, z)) = range else {
-                return Ok(RefAns::Bad(Value::Error("#REF!".into())));
+                // A defined name, or a column of a table (`"表1[品名]"`)
+                let place = (a1 && sheet_name.is_none()).then(|| {
+                    let toks = match self.names {
+                        Some(n) => n.expand(&rest, self.sheet_at, self.at).ok()?.toks,
+                        None => lex(&rest).ok()?,
+                    };
+                    match toks.as_slice() {
+                        [t] => self.token_place(t),
+                        _ => None,
+                    }
+                });
+                return Ok(match place.flatten() {
+                    Some(Ok((None, a, z))) => RefAns::At(a, z),
+                    Some(Ok((Some(n), a, z))) => self.sheet_ans(&n, a, z),
+                    Some(Err(e)) => RefAns::Bad(e),
+                    None => RefAns::Bad(Value::Error("#REF!".into())),
+                });
             };
             return Ok(match sheet_name {
                 None => RefAns::At(a, z),
@@ -1711,11 +1806,58 @@ impl<'a> P<'a> {
         }))
     }
 
+    /// `ROW(A1:A9)` and `COLUMN(A1:C1)` among arrays: the number of every row or column.
+    /// Stands behind the opening bracket
+    pub(super) fn row_numbers(&mut self, name: &str) -> Result<super::funcs::AVal, String> {
+        use super::funcs::AVal;
+        let refers = self.at_range()
+            || matches!(self.peek(), Some(Tok::Range(..) | Tok::Sheet(..) | Tok::Table(..) | Tok::TableX(..)))
+            || matches!(self.peek(), Some(Tok::Name(n)) if matches!(n.as_str(), "OFFSET" | "INDIRECT"));
+        if refers {
+            let place = self.reference()?;
+            if self.next() != Some(Tok::RParen) {
+                return Err("引数の括弧が閉じていません".into());
+            }
+            let (n, a, z) = match place {
+                Ok(p) => p,
+                Err(e) => return Ok(AVal::One(e)),
+            };
+            // A whole column or row has the size its values have
+            let grid = n.and_then(|n| self.others.iter().find(|g| g.name() == n));
+            let (a, z) = clamp_span(grid.map_or(self.sheet.extent(), |g| g.extent()), a, z);
+            let number = |n: u32| Value::Number(n as f64 + 1.0);
+            return Ok(if name == "ROW" {
+                AVal::Arr((a.row.min(z.row)..=a.row.max(z.row)).map(|r| vec![number(r)]).collect())
+            } else {
+                AVal::Arr(vec![(a.col.min(z.col)..=a.col.max(z.col)).map(number).collect()])
+            });
+        }
+        Ok(AVal::One(self.pos_fn(name)?))
+    }
+
+    /// The one cell a range stands for where one value is wanted: the cell of a column in the
+    /// row of the formula, or of a row in its column (ECMA-376 18.17.2.7, implicit intersection).
+    /// In a block of rows and columns it is the cell at the place of the formula (a block of
+    /// another sheet, such as a merged cell). A formula outside gives #VALUE!
+    fn crossing(&self, sheet: Option<&str>, a: Pos, z: Pos) -> Value {
+        let (lo, hi) = (Pos::new(a.row.min(z.row), a.col.min(z.col)), Pos::new(a.row.max(z.row), a.col.max(z.col)));
+        let pick = |lo: u32, hi: u32, at: u32| if lo == hi { Some(lo) } else { (lo..=hi).contains(&at).then_some(at) };
+        let (Some(row), Some(col)) = (pick(lo.row, hi.row, self.at.row), pick(lo.col, hi.col, self.at.col)) else {
+            return Value::Error("#VALUE!".into());
+        };
+        let p = Pos::new(row, col);
+        match sheet.map(|n| self.sheet_ans(n, p, p)) {
+            None | Some(RefAns::At(..)) => self.cell(p),
+            Some(RefAns::Rect(_, vals)) => vals.into_iter().next().unwrap_or(Value::Empty),
+            Some(RefAns::Bad(e)) => e,
+        }
+    }
+
     pub(super) fn atom(&mut self) -> Result<Value, String> {
-        if self.at_range() {
-            // Where one value is wanted: the first, as for a range written as one
-            return Ok(match self.place_values()? {
-                Ok((_, vals)) => vals.into_iter().next().unwrap_or(Value::Empty),
+        let place = matches!(self.peek(), Some(Tok::Range(..) | Tok::Sheet(..) | Tok::Table(..) | Tok::TableX(..)));
+        if place || self.at_range() || self.at_whole_index() {
+            return Ok(match self.reference()? {
+                Ok((n, a, z)) => self.crossing(n.as_deref(), a, z),
                 Err(e) => e,
             });
         }
@@ -1724,17 +1866,6 @@ impl<'a> P<'a> {
             Some(Tok::Str(s)) => Ok(Value::Text(s)),
             Some(Tok::Err(e)) => Ok(Value::Error(e.into())),
             Some(Tok::Ref(p)) => Ok(self.cell(p)),
-            Some(Tok::Range(a, z)) => {
-                // 単独の範囲は先頭セルの値(関数の外では範囲は使えない)
-                Ok(self.range_values(a, z).into_iter().next().unwrap_or(Value::Empty))
-            }
-            Some(Tok::Sheet(name, a, z)) => Ok(match self.sheet_ans(&name, a, z) {
-                RefAns::At(a, z) => {
-                    self.range_values(a, z).into_iter().next().unwrap_or(Value::Empty)
-                }
-                RefAns::Rect(_, vals) => vals.into_iter().next().unwrap_or(Value::Empty),
-                RefAns::Bad(v) => v,
-            }),
             Some(Tok::Sheet3(from, to, a, z)) => {
                 Ok(match self.sheet3_ans(&from, &to, a, z) {
                     RefAns::Rect(_, vals) => vals.into_iter().next().unwrap_or(Value::Empty),
@@ -1742,20 +1873,6 @@ impl<'a> P<'a> {
                     RefAns::At(a, z) => {
                         self.range_values(a, z).into_iter().next().unwrap_or(Value::Empty)
                     }
-                })
-            }
-            Some(Tok::Table(tbl, col, this_row)) => {
-                Ok(match self.table_values(tbl.as_deref(), &col, this_row) {
-                    // 単独なら先頭の値([@列] は1セルなのでその値)
-                    Some((_, vals)) => vals.into_iter().next().unwrap_or(Value::Empty),
-                    None => Value::Error("#REF!".into()),
-                })
-            }
-            Some(Tok::TableX(tbl, rows, first, last)) => {
-                Ok(match self.table_area_values(tbl.as_deref(), rows, first.as_deref(), last.as_deref()) {
-                    // As for a range used where one value is wanted: the first
-                    Some((_, vals)) => vals.into_iter().next().unwrap_or(Value::Empty),
-                    None => Value::Error("#REF!".into()),
                 })
             }
             Some(Tok::LParen) => {
@@ -1799,7 +1916,7 @@ impl<'a> P<'a> {
                         // 計算して決まる参照。式の中では1セルの値として使う
                         if matches!(name.as_str(), "OFFSET" | "INDIRECT") {
                             return Ok(match self.ref_call(&name)? {
-                                RefAns::At(a, z) if a == z => self.cell(a),
+                                RefAns::At(a, z) => self.crossing(None, a, z),
                                 RefAns::Rect(_, vals) if vals.len() == 1 => {
                                     vals.into_iter().next().unwrap()
                                 }
@@ -1847,15 +1964,7 @@ impl<'a> P<'a> {
                         // as #NAME?, because something we can implement should
                         // not be an error people have to work around)
                         if name == "CELL" {
-                            let args = self.args()?;
-                            let kind = args
-                                .first()
-                                .map(|g| g.first().display().to_ascii_lowercase())
-                                .unwrap_or_default();
-                            if kind != "filename" {
-                                return Ok(Value::Error("#NAME?".into()));
-                            }
-                            return Ok(Value::Text(cell_filename(self.book_path, self.sheet.name())));
+                            return self.cell_info();
                         }
                         // LET(名前, 値, [名前, 値]…, 式) — 名前を束ねてから
                         // 最後の式を計算する。値は**先に計算して**束ねるので、
@@ -1876,17 +1985,19 @@ impl<'a> P<'a> {
                             let save = self.i;
                             let args = self.args()?;
                             let n = args.first().map(|g| g.first().as_number()).unwrap_or(0.0);
+                            let opt = args.get(1).map(|g| g.first().as_number()).unwrap_or(0.0) as i64;
                             let mode: u8 = if name == "SUBTOTAL" {
                                 if n > 100.0 { 2 } else { 1 }
+                            } else if matches!(opt, 1 | 3 | 5 | 7) {
+                                2
                             } else {
-                                let opt = args.get(1).map(|g| g.first().as_number()).unwrap_or(0.0);
-                                if matches!(opt as i64, 1 | 3 | 5 | 7) { 2 } else { 0 }
+                                0
                             };
                             // SUBTOTAL leaves the cells that hold a SUBTOTAL out of what it adds
-                            let nested = name == "SUBTOTAL";
-                            let again = (mode >= 1 && self.sheet.any_row_filtered())
-                                || (mode >= 2 && self.sheet.any_row_hidden())
-                                || nested;
+                            // (AGGREGATE with the options 0 to 3)
+                            let nested = name == "SUBTOTAL" || opt < 4;
+                            let hides = |g: &dyn Grid| (mode >= 1 && g.any_row_filtered()) || (mode >= 2 && g.any_row_hidden());
+                            let again = nested || hides(self.sheet) || self.others.iter().any(|g| hides(*g));
                             if again {
                                 self.i = save;
                                 self.skip_hidden.set(mode);
@@ -1898,7 +2009,9 @@ impl<'a> P<'a> {
                             }
                             return call(&name, args, self.date1904);
                         }
-                        let args = self.args()?;
+                        // N and T read the first cell of a reference
+                        let single = super::funcs::one_value_args(&name).filter(|_| !matches!(name.as_str(), "N" | "T"));
+                        let args = self.args_with(single)?;
                         call(&name, args, self.date1904)
                     }
                     _ => match name.as_str() {

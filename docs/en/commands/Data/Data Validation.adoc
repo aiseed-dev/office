@@ -39,7 +39,8 @@ If you choose anything other than "Any value", "List" or "Custom", choose how to
 There is an *Ignore blank* check box. It is on by default.
 
 If you choose "List", write the choices directly in *Source* (`甲,乙,丙`)
-or refer to a range (`=D2:D5`). A range on another sheet (`=Lists!$A$1:$A$5`) and a defined name also work. You can also choose the check box that hides the ▾ in the cell.
+or refer to a range (`=D2:D5`). A range on another sheet (`=Lists!$A$1:$A$5`) and a defined name also work.
+A formula that returns a range works too: with `=INDIRECT(A2)` the choices are the cells of the defined name written in A2, so one list can depend on another. You can also choose the check box that hides the ▾ in the cell.
 
 For "Whole number", "Decimal", "Date", "Time" and "Text length", a limit can be a number, and also a cell reference, a name or a formula (`=DATE(2026,1,1)`).
 For "Custom", write a formula that is TRUE for the value that is entered.

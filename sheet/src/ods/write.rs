@@ -989,7 +989,7 @@ fn row_cells(
                     Some(t) if !t.is_empty() => format!("{}\u{1}{t}", link_href(l)),
                     _ => link_href(l),
                 });
-                cell_xml(&mut out, cl, starts.get(&p).copied(), sh.rich_runs.get(&p), extra, v, link.as_deref(), st);
+                cell_xml(&mut out, cl, starts.get(&p).copied(), sh.cse.get(&p).copied(), sh.rich_runs.get(&p), extra, v, link.as_deref(), st);
             }
             None => {
                 if blank > 0 && blank_val != v {
@@ -1021,6 +1021,7 @@ fn cell_xml(
     out: &mut String,
     cl: &Cell,
     span: Option<(u32, u32)>,
+    matrix: Option<(u32, u32)>,
     runs: Option<&Vec<book::RichRun>>,
     extra: Option<&(String, String)>,
     validation: Option<&str>,
@@ -1036,6 +1037,10 @@ fn cell_xml(
     }
     if let Some(f) = &cl.formula {
         let _ = write!(out, r#" table:formula="{}""#, esc(&super::formula::to_of(f)));
+        // An array formula names the cells it fills (ODF 19.683, 19.684)
+        if let Some((h, w)) = matrix {
+            let _ = write!(out, r#" table:number-matrix-columns-spanned="{w}" table:number-matrix-rows-spanned="{h}""#);
+        }
     }
     let text = match &cl.value {
         Value::Empty => None,
