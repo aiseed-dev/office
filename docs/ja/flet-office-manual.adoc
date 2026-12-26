@@ -44,7 +44,7 @@ aiseed office を入れておく必要はありません。
 |`pip install officework flet` と aiseed office
 
 |このウィンドウでだけ効く引数
-|ページの `zoom` と `spacing`、`scroll`、`Form` の `on_change(name, value)` と `show_fields`
+|`Doc` と `Sheet` の `spacing` と `scroll`、`Doc` の `zoom`
 |`sheet`、`read_only`、`watch`、`pages`、`history`、`ribbon`、`show_headers`、`show_grid`、`on_change`、`on_select`、`on_warning`
 |===
 
@@ -152,7 +152,7 @@ page.add(Sheet("customers.xlsx", zoom=1.2))
 |引数 |既定 |意味
 
 |`src`
-|(必ず渡す)
+|なし(空の文書、空のブック)
 |ファイルの場所(`str` か `os.PathLike`)。または、officework で開いてあるオブジェクト。`Doc` には `officework.doc.Doc` を、`Sheet` には `officework.sheet.Book` を渡します
 
 |`zoom`

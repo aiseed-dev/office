@@ -55,6 +55,6 @@ Other libraries write it like this.
 |===
 |Library |How to write it
 
-|python-docx |`p.text = 値`
-|openpyxl |`ws['A1'] = 値`
+|python-docx |`p.text = value`
+|openpyxl |`ws['A1'] = value`
 |===

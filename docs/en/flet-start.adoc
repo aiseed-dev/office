@@ -149,12 +149,7 @@ run(main)                                  # in place of ft.run(main)
 A document is placed in the same way, with `Doc`.
 The program reads its text with `get_adoc`.
 
-`run` needs officework 0.13.1 or later.
-An older version can take the command `aiseed-office` that pip installs for the app, when a virtual environment is activated.
-
-On Windows, officework 0.13.2 or later finds the app that setup.exe installed.
-With 0.13.1, set the environment variable `OFFICEWORK_AISEED_OFFICE` to the path of `aiseed-office.exe` before you start the program.
-After an install for the current user, the path is `%LOCALAPPDATA%\Programs\aiseed office\aiseed-office.exe`.
+`run` and the controls of this page need officework 0.17 or later.
 
 == Where it was checked
 

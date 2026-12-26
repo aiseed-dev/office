@@ -1,14 +1,13 @@
 = Skipped by this version
 
-It is in the right-click menu.
+It is near the bottom of File > Info. A document of which nothing was skipped does not show it.
 
 *State: Implemented* — You can use it now.
 
 == What it does
 
-It lists, in the status bar at the bottom of the window, the parts of the opened docx that this app could not read,
-separated by " / ". This means the original file holds things that are not shown on the screen.
-If nothing could not be read, "Nothing was skipped" appears.
+It lists the parts of the opened docx that this app could not read.
+This means the original file holds things that are not shown on the screen.
 
 For most parts, the parentheses after the name tell you what happens when you save.
 
@@ -27,7 +26,7 @@ Parts inside headers and footers, and XML read errors, have no note about saving
 Fields (table of contents, page numbers, dates, cross-references, EQ and so on) do not appear here. They hold
 their instruction and result, and they are written back as they are on save.
 
-Read link:../File/Save.adoc[Save] as well.
+Read link:Save.adoc[Save] as well.
 
 == Dialog
 

@@ -1,35 +1,42 @@
-# writer のマクロの見本 — 文書の末尾に検印欄(承認・確認・担当)を足す。
+# 文書のマクロの見本 — 文書の末尾に検印欄(承認・確認・担当)を足します。
 #
-# 使い方: writer で文書を開き、プラグイン > マクロ でこの .py を選ぶ。
-# 台本には d(python-docx の Document)が束縛されていて、d への変更が
-# 1手として文書に入る(Ctrl+Z で戻る)。保存はしない — writer 側の仕事。
-# 実行はサンドボックス(bubblewrap)の中。コードは文書には載らない(docx に実行
-# コードを入れない — 詳しくは docs/en/python-manual.adoc)。
+# 使い方: 文書のフォルダーの macros/ に置き、pyproject.toml の officework.plugins に
+# 書きます(templates/ が同じ形の見本)。フォルダーを信用してから、表示タブ > マクロの
+# ダイアログで実行します。Ctrl+Z の 1 回で戻ります。保存は利用者がします。
 #
-# 単体でも試せる: .venv/bin/python sample/writer/検印欄マクロ.py 文書.docx
+# 単体でも試せます: python sample/writer/検印欄マクロ.py 文書.docx
+
+検印欄 = """|===
+|承認 |確認 |担当
+
+|　 |　 |　
+|===
+"""
 
 
-def 検印欄を足す(doc):
-    doc.add_paragraph("")
-    t = doc.add_table(rows=2, cols=3)
-    for j, h in enumerate(["承認", "確認", "担当"]):
-        t.rows[0].cells[j].text = h
-        t.rows[1].cells[j].text = "　"  # 印を押す空き(全角空白で高さを確保)
+def 検印欄を足す(d):
+    d.insert_blocks(d.block_count, 検印欄)
 
 
-if "d" in globals():                     # writer のマクロとして
-    検印欄を足す(d)
+def main():
+    """マクロとして: 開いている文書に足す"""
+    from officework.app import doc
+    検印欄を足す(doc.Doc.attach())
     print("検印欄を末尾に足しました(Ctrl+Z で戻せます)")
-else:                                    # 単体で(検証にも使う)
-    import pathlib
+
+
+if __name__ == "__main__":
     import sys
+    from pathlib import Path
 
-    import docx
+    from officework import doc
 
-    src = sys.argv[1] if len(sys.argv) > 1 else str(
-        pathlib.Path(__file__).resolve().parent.parent / "報告書.docx")
-    doc = docx.Document(src)
-    検印欄を足す(doc)
-    out = src.replace(".docx", "_検印.docx")
-    doc.save(out)
-    print("書いた:", out)
+    if len(sys.argv) < 2:
+        main()
+    else:
+        元 = Path(sys.argv[1])
+        d = doc.Doc.open(str(元))
+        検印欄を足す(d)
+        先 = 元.with_name(元.stem + "_検印欄つき.docx")
+        d.save(str(先))
+        print(f"{先} に書きました")

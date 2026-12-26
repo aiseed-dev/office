@@ -11,7 +11,7 @@ The content is written in the form of the document itself: an adoc document as a
 The name of the format the document uses (`:書式:` for an adoc, `書式:` in the front matter for Markdown) goes in with it.
 The open file does not change.
 
-The saved template is listed in link:New from template.adoc[New from template].
+The saved template is listed in link:New%20from%20template.adoc[New from template].
 
 == Dialog
 
@@ -47,7 +47,7 @@ It is a plain adoc file, so `save` is enough.
 ----
 from officework import doc
 
-d = doc.Doc.open("通知.adoc")
-d.format = "通知文"
-d.save("報告/テンプレート/お知らせ.adoc")
+d = doc.Doc.open("letter.adoc")
+d.format = "notice"
+d.save("reports/テンプレート/announcement.adoc")
 ----

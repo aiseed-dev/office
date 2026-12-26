@@ -500,8 +500,9 @@ def manual_link(label: str) -> str:
     if not tos:
         return label
     # 1つ目はボタンの名前で、2つ目からはタブの名前で(オートSUM・数式)
+    tos = [t.replace(" ", "%20") for t in tos]
     out = [f"link:{tos[0]}[{label}]"]
-    out += [f"link:{t}[{t.split('/')[-2]}]" for t in tos[1:]]
+    out += [f"link:{t}[{t.split('/')[-2].replace('%20', ' ')}]" for t in tos[1:]]
     return "・".join(out)
 
 
@@ -629,7 +630,7 @@ HOKA = [
     ("右クリック", "update_field", "d.update_fields()", "", ""),
     # 読み飛ばした部品の一覧は officework だけの物です。
     # 本家の2つには同じ物がありません(2026-08-25 api_param_check が見つけた)
-    ("右クリック", "skipped_version", "d.unsupported", "", ""),
+    ("ファイル", "skipped_version", "d.unsupported", "", ""),
     # 下の4つは `calc/src/view.rs` に日本語を直に書いてあるメニューです。
     # 英語の画面でも日本語のまま出るので、英語の名前がありません
     ("右クリック", ("", "形式を選択して貼り付け"), "", "", ""),

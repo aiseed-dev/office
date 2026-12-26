@@ -27,8 +27,8 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:ファイル/URLを開く.adoc[URLを開く]
 * link:ファイル/復旧.adoc[復旧]
 * link:ファイル/データを差し込む.adoc[データを差し込む]
-* link:ファイル/Web の形で書き出す.adoc[Web の形で書き出す]
-* link:ファイル/adoc 形式にする.adoc[adoc 形式にする]
+* link:ファイル/Web%20の形で書き出す.adoc[Web の形で書き出す]
+* link:ファイル/adoc%20形式にする.adoc[adoc 形式にする]
 * link:ファイル/書式.adoc[書式]
 * link:ファイル/テンプレートとして保存.adoc[テンプレートとして保存]
 * link:ファイル/ファイルの場所を開く.adoc[ファイルの場所を開く]
@@ -36,12 +36,14 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:ファイル/バージョン情報.adoc[バージョン情報]
 * link:ファイル/ヘルプ.adoc[ヘルプ]
 * link:ファイル/機能のリクエスト.adoc[機能のリクエスト]
+* link:ファイル/この版で読み飛ばしたもの.adoc[この版で読み飛ばしたもの]
 
 == ホーム
 
 * link:ホーム/コピー.adoc[コピー]
 * link:ホーム/切り取り.adoc[切り取り]
 * link:ホーム/貼り付け.adoc[貼り付け]
+* link:ホーム/書式のコピー.adoc[書式のコピー]
 * link:ホーム/フォント.adoc[フォント]
 * link:ホーム/フォントのサイズ.adoc[フォントのサイズ]
 * link:ホーム/フォントサイズの拡大.adoc[フォントサイズの拡大]
@@ -75,7 +77,6 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:ホーム/段落のスタイル.adoc[段落のスタイル]
 * link:ホーム/置き換え.adoc[置き換え]
 * link:ホーム/すべて選択.adoc[すべて選択]
-* link:ホーム/書式のコピー.adoc[書式のコピー]
 * link:ホーム/ふりがなの表示_非表示.adoc[ふりがなの表示/非表示]
 * link:ホーム/ふりがなの編集.adoc[ふりがなの編集]
 * link:ホーム/塗りつぶしの色.adoc[塗りつぶしの色]
@@ -89,8 +90,8 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:ホーム/フィル.adoc[フィル]
 * link:ホーム/名前の管理.adoc[名前の管理]
 * link:ホーム/消去.adoc[消去]
-* link:ホーム/降順並べ替え.adoc[降順並べ替え]
 * link:ホーム/昇順並べ替え.adoc[昇順並べ替え]
+* link:ホーム/降順並べ替え.adoc[降順並べ替え]
 * link:ホーム/フィルター.adoc[フィルター]
 * link:ホーム/フィルターを解除.adoc[フィルターを解除]
 * link:ホーム/数値の書式.adoc[数値の書式]
@@ -119,8 +120,8 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 
 == データ
 
-* link:ホーム/降順並べ替え.adoc[降順並べ替え]
 * link:ホーム/昇順並べ替え.adoc[昇順並べ替え]
+* link:ホーム/降順並べ替え.adoc[降順並べ替え]
 * link:ホーム/フィルター.adoc[フィルター]
 * link:ホーム/フィルターを解除.adoc[フィルターを解除]
 * link:データ/テキストからデータ.adoc[テキストからデータ]
@@ -140,7 +141,7 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:データ/小計.adoc[小計]
 * link:データ/データテーブル.adoc[データテーブル]
 * link:データ/Python.adoc[Python]
-* link:データ/CSV の形.adoc[CSV の形]
+* link:データ/CSV%20の形.adoc[CSV の形]
 * link:データ/フラッシュフィル.adoc[フラッシュフィル]
 
 == 挿入
@@ -151,6 +152,8 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:挿入/画像を挿入.adoc[画像を挿入]
 * link:挿入/図形を挿入.adoc[図形を挿入]
 * link:挿入/グラフを挿入.adoc[グラフを挿入]
+* link:挿入/コメント.adoc[コメント]
+* link:挿入/ハイパーリンクを追加.adoc[ハイパーリンクを追加]
 * link:挿入/テキストボックスの挿入.adoc[テキストボックスの挿入]
 * link:挿入/ドロップキャップの挿入.adoc[ドロップキャップの挿入]
 * link:挿入/ファイルからのテキスト.adoc[ファイルからのテキスト]
@@ -167,8 +170,6 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:挿入/チェックボックス.adoc[チェックボックス]
 * link:挿入/推奨チャートを挿入.adoc[推奨チャートを挿入]
 * link:挿入/スパークラインを挿入する.adoc[スパークラインを挿入する]
-* link:挿入/コメント.adoc[コメント]
-* link:挿入/ハイパーリンクを追加.adoc[ハイパーリンクを追加]
 * link:挿入/スライサーを挿入.adoc[スライサーを挿入]
 
 == レイアウト
@@ -197,6 +198,31 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:レイアウト/枠線も印刷.adoc[枠線も印刷]
 * link:レイアウト/見出しも印刷.adoc[見出しも印刷]
 
+== 共同編集
+
+* link:挿入/コメント.adoc[コメント]
+* link:共同編集/コメントを削除.adoc[コメントを削除]
+* link:共同編集/コメントの表示.adoc[コメントの表示]
+* link:共同編集/変更履歴.adoc[変更履歴]
+* link:共同編集/表示モード.adoc[表示モード]
+* link:共同編集/前へ.adoc[前へ]
+* link:共同編集/次へ.adoc[次へ]
+* link:共同編集/承諾.adoc[承諾]
+* link:共同編集/拒否する.adoc[拒否する]
+* link:共同編集/バージョン履歴.adoc[バージョン履歴]
+
+== 参考資料
+
+* link:挿入/ハイパーリンクを追加.adoc[ハイパーリンクを追加]
+* link:参考資料/目次.adoc[目次]
+* link:参考資料/テキストの追加.adoc[テキストの追加]
+* link:参考資料/テーブルの更新.adoc[テーブルの更新]
+* link:参考資料/ブックマーク.adoc[ブックマーク]
+* link:参考資料/図表番号.adoc[図表番号]
+* link:参考資料/相互参照.adoc[相互参照]
+* link:参考資料/脚注.adoc[脚注]
+* link:参考資料/図表.adoc[図表]
+
 == ピボットテーブル
 
 * link:挿入/ピボットテーブルを挿入.adoc[ピボットテーブルを挿入]
@@ -211,25 +237,12 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:ピボットテーブル/レポートのレイアウト.adoc[レポートのレイアウト]
 * link:ピボットテーブル/スタイル.adoc[スタイル]
 
-== 共同編集
-
-* link:挿入/コメント.adoc[コメント]
-* link:共同編集/コメントを削除.adoc[コメントを削除]
-* link:共同編集/コメントの表示.adoc[コメントの表示]
-* link:共同編集/変更履歴.adoc[変更履歴]
-* link:共同編集/表示モード.adoc[表示モード]
-* link:共同編集/前へ.adoc[前へ]
-* link:共同編集/次へ.adoc[次へ]
-* link:共同編集/承諾.adoc[承諾]
-* link:共同編集/拒否する.adoc[拒否する]
-* link:共同編集/バージョン履歴.adoc[バージョン履歴]
-
 == 描画
 
+* link:描画/選択.adoc[選択]
 * link:描画/ペン.adoc[ペン]
 * link:描画/蛍光ペン.adoc[蛍光ペン]
 * link:描画/消しゴム.adoc[消しゴム]
-* link:描画/選択.adoc[選択]
 
 == 表のデザイン
 
@@ -243,18 +256,6 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:表のデザイン/フィルタのボタン.adoc[フィルタのボタン]
 * link:表のデザイン/範囲に変換する.adoc[範囲に変換する]
 * link:表のデザイン/テーブルのサイズ変更.adoc[テーブルのサイズ変更]
-
-== 参考資料
-
-* link:参考資料/目次.adoc[目次]
-* link:参考資料/テキストの追加.adoc[テキストの追加]
-* link:参考資料/テーブルの更新.adoc[テーブルの更新]
-* link:参考資料/ブックマーク.adoc[ブックマーク]
-* link:参考資料/図表番号.adoc[図表番号]
-* link:参考資料/相互参照.adoc[相互参照]
-* link:参考資料/脚注.adoc[脚注]
-* link:参考資料/図表.adoc[図表]
-* link:参考資料/テーブルの更新.adoc[テーブルの更新]
 
 == フォーム
 
@@ -321,7 +322,6 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 == 右クリック
 
 * link:右クリック/フィールドの更新.adoc[フィールドの更新]
-* link:右クリック/この版で読み飛ばしたもの.adoc[この版で読み飛ばしたもの]
 * link:右クリック/返信を追加.adoc[返信を追加]
 * link:右クリック/マクロの割り当て.adoc[マクロの割り当て]
 * link:右クリック/画像として保存.adoc[画像として保存]

@@ -7,4 +7,4 @@ It is in the Layout tab.
 *It does the same as the same button in the Insert tab.*
 The description is on one page.
 
-link:../Insert/Edit header.adoc[See "Edit header" in the Insert tab]
+link:../Insert/Edit%20header.adoc[See "Edit header" in the Insert tab]

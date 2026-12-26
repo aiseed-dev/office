@@ -13,7 +13,7 @@ When you press it, the pivot table is rebuilt, and the status bar shows "Subtota
 *It works only on a pivot table with two or more row headings.*
 If there is only one, the message "Works on pivots with 2+ row headings (pick several at insert)" appears.
 
-The grand total at the edge of the table is link:Grand Total.adoc[Grand Total].
+The grand total at the edge of the table is link:Grand%20Total.adoc[Grand Total].
 
 This is not the same as link:../Data/Subtotals.adoc[Subtotals] in the Data tab.
 That one inserts rows with =SUM into an ordinary table.

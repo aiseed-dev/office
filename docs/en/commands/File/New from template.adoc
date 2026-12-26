@@ -19,7 +19,7 @@ The new document inherits the format name as well.
 Until you save, the document looks as the format in the `書式` folder of the folder you save to (the folder you are working in) says.
 If it is not there, the app looks in the `書式` folder next to the template, and then in the `書式` folder of the settings folder (`~/.config/aiseed-office/書式` on Linux and Mac).
 If the folder you saved to does not have that format, a copy is placed in its `書式` folder.
-If the folder you saved to has a format with the same name but a different look, the app asks whether to "Use this folder's format" or "Copy under another name" (link:Save As.adoc[Save As]).
+If the folder you saved to has a format with the same name but a different look, the app asks whether to "Use this folder's format" or "Copy under another name" (link:Save%20As.adoc[Save As]).
 
 The template list shows the files in the following places. Files in the upper places come first, and they are sorted by name.
 
@@ -47,7 +47,7 @@ No dialog opens. The templates appear on the right side of the File page as tile
 == Opening and making templates
 
 * If you choose a template in link:Open.adoc[Open], it also becomes a new unnamed document.
-* To make a template for a document, put an adoc file in the `テンプレート` folder. To make it in a Word or ODF format, choose `DOTX` or `OTT` in link:Save As.adoc[Save As]. For a sheet, choose `XLTX` or `OTS`. The contents are the same as `.docx`, `.odt`, `.xlsx` and `.ods`. Only the declared file type differs.
+* To make a template for a document, put an adoc file in the `テンプレート` folder. To make it in a Word or ODF format, choose `DOTX` or `OTT` in link:Save%20As.adoc[Save As]. For a sheet, choose `XLTX` or `OTS`. The contents are the same as `.docx`, `.odt`, `.xlsx` and `.ods`. Only the declared file type differs.
 * The same formats are listed under "Download As" on the File page.
 
 == From a program

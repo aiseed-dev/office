@@ -171,7 +171,7 @@ The messages are in Japanese. These are the forms they take:
 |`^` in the formula |`べき乗は ** と書きます`
 |An operation df does not have |`df で使えない操作です(.rolling_mean)`
 |A name that is not defined |`名前 単価 が見つかりません`
-|Another table's column outside a lookup |`別の表の列は、.replace_strict(...) か .is_in(...) の中でだけ使えます(科目表[名前])`
+|Another table's column outside a lookup |`別の表の列は、.replace_strict(...)、.replace(...)、.is_in(...) の中でだけ使えます(科目表[名前])`
 |polars stopped with an error |`売上[金額] の計算でエラーになりました: <the polars message>`
 |More than 32 levels of brackets, calls or signs, or a chain of more than 100 operations |`式の入れ子が深すぎます`
 |More than 2,000 words in one formula |`式が長すぎます(2,000 語までです)`
@@ -270,12 +270,12 @@ A definition becomes one `with_columns` call, one for one.
 ----
 import polars as pl
 
-売上 = pl.DataFrame({
+Sales = pl.DataFrame({
     "Item": ["A4 copier paper", "Toner", "Folder"],
     "Price": [420, 8900, 180],
     "Quantity": [30, 2, 50],
 })
-売上 = 売上.with_columns((pl.col("Price") * pl.col("Quantity")).alias("Amount"))
+Sales = Sales.with_columns((pl.col("Price") * pl.col("Quantity")).alias("Amount"))
 ----
 
 A defined name becomes an ordinary Python variable.
@@ -283,7 +283,7 @@ A defined name becomes an ordinary Python variable.
 [source,python]
 ----
 TaxRate = 0.1
-売上 = 売上.with_columns((pl.col("Amount") * TaxRate).alias("Tax"))
+Sales = Sales.with_columns((pl.col("Amount") * TaxRate).alias("Tax"))
 ----
 
 The whole sheet is a set of "name = formula" and "table[column] = formula"

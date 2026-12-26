@@ -12,7 +12,7 @@ It inserts the total number of pages.
 
 There is nothing to choose. A total page count mark is inserted where you click.
 
-It works like link:Page number.adoc[Page number]. You decide the position with the cursor.
+It works like link:Page%20number.adoc[Page number]. You decide the position with the cursor.
 
 == From a program
 

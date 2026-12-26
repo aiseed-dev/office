@@ -13,14 +13,14 @@ You use it for documents such as invoices and delivery notes, where *the head an
 You write the template like this.
 
 ....
-{宛名} 御中
+To {recipient}
 
 |===
-| 品名 | 数量 | 金額
-| {明細.品名} | {明細.数量} | {明細.金額}
+| Item | Quantity | Amount
+| {items.name} | {items.quantity} | {items.amount}
 |===
 
-合計 {合計} 円
+Total {total} yen
 ....
 
 `{name}` is replaced as it is, and *a table row that contains `{group.item}` is repeated as many times as there are data rows*.
@@ -46,20 +46,20 @@ First, look up which names the template has.
 ----
 from officework import mcp
 
-mcp.doc_merge_fields()      # ['宛名', '合計', '明細.品名', …]
+mcp.doc_merge_fields()      # ['recipient', 'total', 'items.name', …]
 ----
 
 If you pass pairs of names and values, they go into the open document.
 
 [source,python]
 ----
-mcp.doc_fill({"宛名": "サンプル商事株式会社", "合計": "1,440"})
+mcp.doc_fill({"recipient": "Sample Trading Co.", "total": "1,440"})
 ----
 
 If you want to make one document per row, write the repetition in your program.
 
 [source,python]
 ----
-for 行 in 明細:
-    mcp.doc_fill(行, path="テンプレート.docx")
+for row in rows:
+    mcp.doc_fill(row, path="template.docx")
 ----

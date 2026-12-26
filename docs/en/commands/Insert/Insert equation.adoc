@@ -18,7 +18,7 @@ A single box for writing LaTeX opens.
 
 **It accepts LaTeX.** It skips Word equations (OMML),
 so when you open a docx they are listed in
-link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+link:../File/Skipped%20by%20this%20version.adoc[Skipped by this version].
 
 == From a program
 

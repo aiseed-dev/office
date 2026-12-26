@@ -113,6 +113,7 @@ package" in link:python-manual.adoc[the Python manual].
 |Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
 
 |image:../../face/icons/copy.svg[,16,16] Copy / image:../../face/icons/cut.svg[,16,16] Cut / image:../../face/icons/paste.svg[,16,16] Paste |コピー / 切り取り / 貼り付け |✅ |p.text = 値 / s['A1'] = 値 / c.text = 値 |p.text = 値 |ws['A1'] = 値
+|image:../../face/icons/copystyle.svg[,16,16] Format painter |書式のコピー | |— |— |—
 |image:../../face/icons/fontname.svg[,16,16] Font |フォント |✅ |r.font / c.font |r.font.name |c.font = Font(name=…)
 |image:../../face/icons/fontsize.svg[,16,16] Font size / image:../../face/icons/incfont.svg[,16,16] Increment font size / image:../../face/icons/decfont.svg[,16,16] Decrement font size |フォントのサイズ / フォントサイズの拡大 / フォントサイズの縮小 |✅ |r.size_pt / c.font |r.font.size |c.font = Font(size=…)
 |image:../../face/icons/changecase.svg[,16,16] Change case |大文字小文字を変更 |✍ |r.text = r.text.upper() |— |—
@@ -139,7 +140,6 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/styles.svg[,16,16] Paragraph style |段落のスタイル |✅ |p.style |p.style |—
 |image:../../face/icons/replace.svg[,16,16] Replace |置き換え |✅ |d.replace(前, 後) |— |—
 |image:../../face/icons/select-all.svg[,16,16] Select all |すべて選択 |✍ |for p in d.paragraphs: … |— |—
-|image:../../face/icons/copystyle.svg[,16,16] Format painter |書式のコピー | |— |— |—
 |image:../../face/icons/ruby.svg[,16,16] Show phonetic guide |ふりがなの表示/非表示 |✅ |c.phonetic.visible / c.set_phonetic(show=True) |— |—
 |image:../../face/icons/ruby.svg[,16,16] Edit phonetic guide |ふりがなの編集 |✅ |c.phonetic.text |— |—
 |image:../../face/icons/fillparag.svg[,16,16] Fill colour |塗りつぶしの色 |✅ |c.fill |— |c.fill = PatternFill(…)
@@ -175,6 +175,8 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/insimage.svg[,16,16] Insert image |画像を挿入 |✅ |d.add_picture(パス) |d.add_picture(パス) |ws.add_image(…)
 |image:../../face/icons/insshape.svg[,16,16] Insert shape |図形を挿入 | |— |— |—
 |image:../../face/icons/inschart.svg[,16,16] Insert chart |グラフを挿入 | |— |— |ws.add_chart(…)
+|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |コメント |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
+|image:../../face/icons/inshyperlink.svg[,16,16] Add link |ハイパーリンクを追加 |✅ |c.hyperlink |— |c.hyperlink
 |image:../../face/icons/instext.svg[,16,16] Insert text box |テキストボックスの挿入 | |— |— |—
 |image:../../face/icons/dropcap.svg[,16,16] Insert drop cap |ドロップキャップの挿入 | |— |— |—
 |image:../../face/icons/text-from-file.svg[,16,16] Text from File |ファイルからのテキスト |✍ |d.add_paragraph(open('メモ.txt').read()) |— |—
@@ -190,8 +192,6 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/inscheckbox.svg[,16,16] Checkbox |チェックボックス | |— |— |—
 |image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |推奨チャートを挿入 |✍ |s.values を polars に渡して選ぶ |— |—
 |image:../../face/icons/inssparkline.svg[,16,16] Insert sparkline |スパークラインを挿入する | |— |— |—
-|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |コメント |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
-|image:../../face/icons/inshyperlink.svg[,16,16] Add link |ハイパーリンクを追加 |✅ |c.hyperlink |— |c.hyperlink
 |image:../../face/icons/insslicer.svg[,16,16] Insert slicer |スライサーを挿入 | |— |— |—
 |===
 
@@ -201,7 +201,7 @@ package" in link:python-manual.adoc[the Python manual].
 |===
 |Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
 
-|image:../../face/icons/pen.svg[,16,16] Pen / image:../../face/icons/highlighter.svg[,16,16] Highlighter / image:../../face/icons/eraser.svg[,16,16] Eraser / image:../../face/icons/select-tool.svg[,16,16] Select |ペン / 蛍光ペン / 消しゴム / 選択 | |— |— |—
+|image:../../face/icons/select-tool.svg[,16,16] Select / image:../../face/icons/pen.svg[,16,16] Pen / image:../../face/icons/highlighter.svg[,16,16] Highlighter / image:../../face/icons/eraser.svg[,16,16] Eraser |選択 / ペン / 蛍光ペン / 消しゴム | |— |— |—
 |===
 
 == Layout
@@ -340,6 +340,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/caption.svg[,16,16] Caption |図表番号 | |— |— |—
 |image:../../face/icons/btn-cross-reference.svg[,16,16] Cross-reference |相互参照 | |— |— |—
 |image:../../face/icons/footnote.svg[,16,16] Footnote |脚注 | |— |— |—
+|image:../../face/icons/inshyperlink.svg[,16,16] Add link |ハイパーリンクを追加 |✅ |*Same as Insert* — c.hyperlink |— |c.hyperlink
 |image:../../face/icons/contents.svg[,16,16] Table of figures |図表 | |— |— |—
 |image:../../face/icons/tof-update.svg[,16,16] Update table of figures |テーブルの更新 | |*Same as References* |— |—
 |===
@@ -497,7 +498,23 @@ package" in link:python-manual.adoc[the Python manual].
 |Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
 
 |Update field |フィールドの更新 |✅ |d.update_fields() |— |—
+|===
+
+== File
+
+[cols="2,2,^1,3,3,3"]
+|===
+|Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
+
 |Skipped by this version |この版で読み飛ばしたもの |✅ |d.unsupported |— |—
+|===
+
+== Right-click
+
+[cols="2,2,^1,3,3,3"]
+|===
+|Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
+
 |— |形式を選択して貼り付け |❌ |画面の貼り付けです。プログラムは入れる値を自分で選べます |— |—
 |— |返信を追加 | |— |— |—
 |— |マクロの割り当て | |— |— |—

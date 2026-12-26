@@ -10,7 +10,7 @@ It changes the scale used for printing. Each time you press it, the scale goes r
 
 *How the screen looks does not change.* Only the printed page changes.
 
-To fit a number of pages, use link:Fit to paper.adoc[Fit to paper].
+To fit a number of pages, use link:Fit%20to%20paper.adoc[Fit to paper].
 
 == Dialog
 

@@ -12,7 +12,7 @@ When the shape is at the very back, it does not move any further.
 
 If no shape is selected, the message "Select 1 or more shapes first (Ctrl+click adds to the selection)" appears.
 
-The opposite is link:Bring forward.adoc[Bring forward].
+The opposite is link:Bring%20forward.adoc[Bring forward].
 
 == Dialog
 

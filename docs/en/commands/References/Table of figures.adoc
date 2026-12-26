@@ -10,7 +10,7 @@ It collects the captions and makes a list of figures and tables.
 
 It picks up the numbers added with link:Caption.adoc[Caption].
 
-To rebuild it, press link:Update table of contents.adoc[Update table of contents].
+To rebuild it, press link:Update%20table%20of%20contents.adoc[Update table of contents].
 
 == Dialog
 

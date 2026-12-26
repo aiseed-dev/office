@@ -9,7 +9,7 @@ It is in the File tab. The key is `Ctrl+P`.
 It opens the Print page: the settings on the left and a preview of the pages on the right.
 The Print button sends the pages to the printer you chose. The Print to PDF button always writes a PDF file.
 
-The "Format" row of the settings shows the format file used for printing (for example `書式/通知文-印刷.toml`). When there is no print format, it shows the file of the format itself as in "書式/name.toml(印刷用はありません)", which says there is no print variant. You cannot choose it here. To change it, switch the format of the document with "Format" in link:../Right panel/Styles.adoc[Styles] of the right panel.
+The "Format" row of the settings shows the format file used for printing (for example `書式/notice-印刷.toml`). When there is no print format, it shows the file of the format itself as in "書式/name.toml(印刷用はありません)", which says there is no print variant. You cannot choose it here. To change it, switch the format of the document with "Format" in link:../Right%20panel/Styles.adoc[Styles] of the right panel.
 
 == The Printer list
 
@@ -58,7 +58,7 @@ from officework.app import doc              # the open document
 doc.Doc.attach().print_out()
 
 from officework import doc                 # a file; the app is not needed
-d = doc.Doc.open("報告書.docx")
+d = doc.Doc.open("report.docx")
 d.print_out(printer="HL-L3240CDW")         # printer=None is the system default printer
 ----
 

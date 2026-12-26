@@ -9,7 +9,7 @@ It is in the Forms tab.
 It places a field that you can only pick from. You cannot type your own text.
 If you type in the field, the text is not entered, and the status bar says so.
 
-That is the only difference from link:Combo box.adoc[Combo box].
+That is the only difference from link:Combo%20box.adoc[Combo box].
 The way you set the choices and the way each press moves to the next choice are the same.
 
 If you choose "Filling in form fields only" in Protection in the Protection tab, the body text cannot be changed, and you can only cycle through the choices.

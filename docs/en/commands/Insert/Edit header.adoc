@@ -16,8 +16,8 @@ It sets the text that appears at the top of every page.
 
 [source,python]
 ----
-d.header.text = "社外秘"           # a document
-s.oddHeader.center.text = "社外秘" # a sheet
+d.header.text = "Confidential"           # a document
+s.oddHeader.center.text = "Confidential" # a sheet
 ----
 
 Other libraries write it like this.

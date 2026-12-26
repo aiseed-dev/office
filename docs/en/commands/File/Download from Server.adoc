@@ -1,12 +1,12 @@
 = Download from Server
 
-It is in the File page and in the list at the left of the Home page, below "Search a folder". The folder panel has a button for several files at once; see link:../Right panel/Folder panel.adoc[Folder panel].
+It is in the File page and in the list at the left of the Home page, below "Search a folder". The folder panel has a button for several files at once; see link:../Right%20panel/Folder%20panel.adoc[Folder panel].
 
 *State: Implemented* — You can use it now.
 
 == What it does
 
-It takes one file from a folder on a server, saves it on this computer, and opens it in a tab. Edit it as any file of this computer. Saving writes only the file on this computer. To send it back, use link:Upload to Server.adoc[Upload to Server].
+It takes one file from a folder on a server, saves it on this computer, and opens it in a tab. Edit it as any file of this computer. Saving writes only the file on this computer. To send it back, use link:Upload%20to%20Server.adoc[Upload to Server].
 
 The connection is made by the `sftp` command of OpenSSH that is already on this computer. It is in Windows 10 and 11, macOS and Linux from the start, so there is nothing new to download. The settings you use for `ssh` are used as they are: `~/.ssh/config`, the keys, ssh-agent and `known_hosts`. *The app does not ask for a password or a key, does not hold one and does not store one.*
 

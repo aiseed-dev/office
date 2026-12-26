@@ -37,6 +37,6 @@ A program does not need to open a folder. It can write the path directly.
 [source,python]
 ----
 from pathlib import Path
-for p in Path("仕事のフォルダー").glob("*.adoc"):
+for p in Path("work").glob("*.adoc"):
     ...
 ----

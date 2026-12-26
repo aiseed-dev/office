@@ -1,6 +1,6 @@
 = Python manual — arrays and the API
 
-_日本語版(secondary): link:../ja/python-manual.adoc[python-manual.ja.adoc]_
+_日本語版(secondary): link:../ja/python-manual.adoc[python-manual.adoc]_
 
 For the buttons, see the link:calc-manual.adoc[Sheet] / link:writer-manual.adoc[Document] manuals.
 This is *the one document for people writing code* — in particular the range ⇄ array exchange, which is invisible from the UI, is specified here.
@@ -182,13 +182,13 @@ Formatting and print setup also speak openpyxl:
 
 [source,python]
 ----
-from officework.sheet import Font, Border, Side, PatternFill, Alignment
+from officework.sheet import Font, Border, Side, PatternFill, Alignment, NamedStyle, Table
 ws.cell(1, 1).font = Font(bold=True, size=14) # openpyxl's own objects work too
 ws.column_dimensions["A"].width = 20          # width (chars), height, hidden
 ws.print_title_rows = "1:1"                   # repeat headings on every page ("A:A" for columns)
 ws.freeze_panes = "B2"
-ws.add_table(...)                             # tables — =SUM(Items[Amount]) computes
-wb.add_named_style(...)                       # named cell styles are carried too
+ws.add_table(Table(displayName="Items", ref="A1:C9"))  # tables: =SUM(Items[Amount]) computes
+wb.add_named_style(NamedStyle(name="Head", font=Font(bold=True)))  # named cell styles
 ----
 
 Data validation, defined names, outline groups, pictures (`add_image`), headers/footers (down to odd/even/first pages), the 1904 date system, and `move_range` (references follow the move) all work the same way. *The canonical list of what exists* is link:../pysheet-compat.ja.adoc[pysheet-compat.ja.adoc], a working record kept in Japanese (every item with a verdict and a reason).
@@ -235,13 +235,13 @@ Short, runnable openpyxl programs, one task each (values and formulas, number fo
 [source,python]
 ----
 from officework import doc
-d = doc.Doc.open("報告書.docx")
+d = doc.Doc.open("report.docx")
 t = d.tables[0]
-t.cell(0, 1).text                    # '件名'
-[c.text for c in t.row_cells(1)]     # ['7月3日', '外壁塗装工事', '株式会社みほん商事', '640,200円']
+t.cell(0, 1).text                    # 'Subject'
+[c.text for c in t.row_cells(1)]     # ['3 July', 'Wall painting', 'Sample Trading Co.', '640,200 yen']
 len(t.columns)                       # 4
 p = d[3]
-p.runs[0].font == "MS明朝"           # font compares as a string, and
+p.runs[0].font == "Times New Roman"           # font compares as a string, and
 p.runs[0].font.name                  # answers .name too (None when the run names no font)
 ----
 
@@ -288,11 +288,11 @@ b.fonts_used()                          # font names used: cells, shapes, styles
 b.replace_fonts({"ＭＳ 明朝": "BIZ UD明朝"})   # replaced everywhere; returns how many
 b.set_default_font("BIZ UD明朝", 11.0)  # the default font (also the unit of column widths)
 s = b[0]
-s._s.margins_mm                         # margins in mm (left, right, top, bottom); assignable
-s._s.print_scale                        # print scale in percent; assignable
-s._s.default_row_height                 # the height (pt) of rows that state none
-s._s.shapes                             # the shapes (kind, place, size, text, font, field)
-s._s.set_shape(0, field="写真", text="…", font="BIZ UD明朝")   # change a shape
+s.margins_mm                            # margins in mm (left, right, top, bottom); assignable
+s.print_scale                           # print scale in percent; assignable
+s.default_row_height                    # the height (pt) of rows that state none
+s.shapes                                # the shapes (kind, place, size, text, font, field)
+s.set_shape(0, field="写真", text="…", font="BIZ UD明朝")      # change a shape
 ----
 
 Saving a book with pictures as adoc writes the pictures as files in `images/` next to it.
@@ -690,7 +690,7 @@ d.paragraphs           # body paragraphs (paragraphs inside tables are not in th
 d[3]                   # the 4th body paragraph; d[-1] works too
 len(d)                 # how many body paragraphs
 d.text                 # the body as one string, paragraphs joined with "\n"
-d.header, d.footer     # read-only. Page numbers read as "#", page counts as "##"
+d.header, d.footer     # the text; can be assigned. Page numbers are "#", page counts "##"
 d.tables               # tables, in document order
 d.add_paragraph("...") # append to the body
 d.save("out.docx")
@@ -732,7 +732,8 @@ d.outline()                           # [(0, 0, "Report"), (1, 1, "Overview"), (
                                       #   (index, level, text): the title is level 0, "==" is 1
 d.blocks(2, 3)                        # [(2, "a1b2c3d4", "Orders: 3.\n"), (3, "9f0e…", "|===\n…\n|===\n")]
                                       #   (index, stamp, AsciiDoc)
-d.replace_blocks(2, 2, "Orders: 4.\n\n* wall\n", stamps=["a1b2c3d4"])   # → 2 (blocks put in)
+read = [b[1] for b in d.blocks(2, 2)]  # ["a1b2c3d4"]
+d.replace_blocks(2, 2, "Orders: 4.\n\n* wall\n", stamps=read)   # → 2 (blocks put in)
 d.insert_blocks(d.block_count, "The end.\n")                        # before index; the count means "append"
 d.delete_blocks(1, 3)
 d.find_blocks("640,200")              # [(3, "…the text around it…")]
@@ -1161,7 +1162,7 @@ Declare it at the top of the file.
 
 [source,python]
 ----
-ribbon = {"label": "Mark the selection done", "tab": "Macros"}
+ribbon = {"label": "Mark the selection done", "tab": "Plugins"}
 
 from officework.app import sheet as xw
 
@@ -1414,7 +1415,7 @@ Assigning to a name that `Doc`, `Book` or `Sheet` does not have is refused.
 ----
 s.protectedd = True
 # AttributeError: Sheet に 'protectedd' という項目はありません。
-#                 protection の打ち間違いではありませんか
+#                 protected の打ち間違いではありませんか
 ----
 
 It used to add one more attribute and leave the sheet untouched, which
@@ -1472,15 +1473,15 @@ Paste the block below as-is.
 Write Python for the following environment.
 
 [sheet macro] b (workbook) and s (current sheet) are pre-bound.
-- read: s["A1"] (number=float, text=str, checkbox=bool; formula cells give
+- read: s["A1"].value (number=int or float, text=str, checkbox=bool; formula cells give
   the computed value. Empty is None or "". For the formula use
   s.formula("A1"), for the display string s.display("A1"))
 - bulk read: s.values() (2-D list, rows × columns, 0-based); size is
   s.shape (a property — no parentheses)
 - write: s["A1"] = value. Formulas are strings like "=B1*C1". None clears
-- IMPORTANT: there is no range subscript (s["A2:C3"]) and no 2-D bulk
-  assignment — write in a loop, one cell at a time. Row numbers in A1
-  notation are 1-based
+- IMPORTANT: there is no 2-D bulk assignment (s["A2:C3"] = ...). Write in a
+  loop, one cell at a time. Reading s["A2:C3"] gives rows of cells. Row
+  numbers are 1-based
 - after writing formulas call b.recalc() before reading values
 - don't call b.save() (applying is the app's job). print goes to the app's
   status bar

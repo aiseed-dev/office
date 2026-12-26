@@ -31,7 +31,7 @@ Euro-Office・LibreOffice・ONLYOFFICE・Zed・Polars・openpyxl・python-docx �
 Mac と Windows では、ほかに入れる物はありません。エンジンだけならどの機械でも要りません。
 ====
 
-どのファイルにも Python 3.14 が入っています。
+ファイルは次のとおりです。Python は入っていません。マクロは、パソコンの Python で動きます。
 
 [cols="1,1,1"]
 |===
@@ -107,14 +107,14 @@ $ pip install flet-office      # officework 0.17 以降が要ります。officew
 [source,python]
 ----
 # macros/mark_done.py
-リボン = {"ラベル": "Mark done", "タブ": "マクロ"}
+リボン = {"ラベル": "Mark done", "タブ": "プラグイン"}
 from officework.app import sheet as xw
 
 r = xw.selection()          # 画面で選んでいる範囲
 for c in r:                 # セルごとに
     if c.value:
         c.value = f"{c.value} (done)"
-print(f"marked {len(r.value)} rows")
+print(f"marked {len(r.rows)} rows")
 ----
 
 `リボン` の行は、このマクロをリボンのボタンにします。
@@ -187,7 +187,7 @@ aiseed office は、これらをできるようにするアプリです。
 * 表示と印刷は、Word・Excel と同じになるように作っています。odt と ods は LibreOffice と同じにします。最初に取り組んでいるのは ODF の対応で、docx と xlsx はその次です
 * 画面の見た目と編集の動きは、Euro-Office と同じにします。日本語に対応します
 * Euro-Office との違いは役割です。aiseed office は、それぞれのパソコンで動き、インターネットに繋がなくても使えます。ファイルを共有するには、ssh が使える普通の Linux サーバーがあれば足ります。編集のためのサーバーや文書の置き場を用意する必要はありません。サーバーのファイルは AI が書き、人は Windows・Mac・Linux のどれからでも、アプリで SFTP を使ってダウンロードし、仕上げてアップロードします
-* Linux・Mac・Windows で動きます。ただし、Windows では、アプリの中から動かす文書のマクロは、まだ動きません
+* Linux・Mac・Windows で動きます。ただし、Windows では、開いているシートや文書を操作するマクロは、まだ動きません
 * マクロ付きのファイル(.docm・.xlsm など)の VBA は、走らせません。同じ種類の拡張子で保存したときだけ、中身を変えずに残します
 * コードは全部公開しています(AGPL)。人も AI も読めて、自由に直せます
 

@@ -34,7 +34,7 @@ When something is stopped, the status bar says which protection is on.
 
 It makes the sheet read-only.
 You choose a password (optional) and the operations to allow while the sheet is protected.
-The operations you can allow are the same list of 14 as in link:Allowed actions.adoc[Allowed actions].
+The operations you can allow are the same list of 14 as in link:Allowed%20actions.adoc[Allowed actions].
 For a sheet with a password, it asks for the password when you remove the protection. If you forget it, you cannot remove the protection.
 It round-trips with `sheetProtection` in an xlsx, so Excel also shows a protected sheet.
 

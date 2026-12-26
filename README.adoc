@@ -100,14 +100,14 @@ A macro is a `.py` file in the `macros/` folder of the document's folder. Choose
 [source,python]
 ----
 # macros/mark_done.py
-ribbon = {"label": "Mark done", "tab": "Macros"}
+ribbon = {"label": "Mark done", "tab": "Plugins"}
 from officework.app import sheet as xw
 
 r = xw.selection()          # the range selected on screen
 for c in r:                 # cell by cell
     if c.value:
         c.value = f"{c.value} (done)"
-print(f"marked {len(r.value)} rows")
+print(f"marked {len(r.rows)} rows")
 ----
 
 The `ribbon` line makes it a ribbon button. The keys may also be written in Japanese (`リボン`, `ラベル`, `タブ`, `アイコン`). The other ways to run a macro, the macros for documents, and the sandbox are in the link:docs/en/macro-manual.adoc[macro manual]. The Python API is in the link:docs/en/python-manual.adoc[Python manual].
@@ -176,7 +176,7 @@ aiseed office makes these things possible. Its first value is Python macros: doc
 * Display and print are built to match Word and Excel, and odt and ods to match LibreOffice. The ODF formats come first; docx and xlsx come next.
 * The look of the screens and the way editing works follow Euro-Office. Japanese is supported.
 * Its role is what differs from Euro-Office. It runs on each PC and works without the internet. To share files, a plain Linux server with ssh is enough: no editing server or document store has to be set up. An AI can write the files on the server, and people download them in the app over SFTP from Windows, Mac or Linux, finish them and upload them back.
-* It runs on Linux, Mac and Windows. On Windows, the document macros that run from inside the app do not run yet.
+* It runs on Linux, Mac and Windows. On Windows, the macros that drive the open sheet or document do not run yet.
 * The VBA of a macro-enabled file (.docm, .xlsm and so on) is never run. It is kept unchanged only when you save to the same kind of extension.
 * All of its code is public (AGPL). People and AI alike can read it and change it freely.
 

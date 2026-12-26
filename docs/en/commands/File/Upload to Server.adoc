@@ -1,6 +1,6 @@
 = Upload to Server
 
-It is in the File page, right below "Download from Server". The folder panel has an item for files and folders; see link:../Right panel/Folder panel.adoc[Folder panel].
+It is in the File page, right below "Download from Server". The folder panel has an item for files and folders; see link:../Right%20panel/Folder%20panel.adoc[Folder panel].
 
 *State: Implemented* — You can use it now.
 
@@ -8,11 +8,11 @@ It is in the File page, right below "Download from Server". The folder panel has
 
 It saves the document that is open now, then sends that file to a server. Saving never sends anything: it writes only the file on this computer. The file goes to the server only when you press this item (or the item of the folder panel). You can edit and save without a network.
 
-The connection is made by the `sftp` command of OpenSSH, with the settings you use for `ssh`, as in link:Download from Server.adoc[Download from Server]. *The app does not ask for a password or a key, does not hold one and does not store one.*
+The connection is made by the `sftp` command of OpenSSH, with the settings you use for `ssh`, as in link:Download%20from%20Server.adoc[Download from Server]. *The app does not ask for a password or a key, does not hold one and does not store one.*
 
 == Where it goes
 
-* A file that was downloaded with link:Download from Server.adoc[Download from Server] (or the folder panel) goes back to the place it came from. Nothing is asked.
+* A file that was downloaded with link:Download%20from%20Server.adoc[Download from Server] (or the folder panel) goes back to the place it came from. Nothing is asked.
 * Any other file asks for the address of a folder on the server (see below). The file goes into that folder under its own name.
 
 A document that has no name yet cannot be sent. The status bar says "Save the document first (File > Save As), so that it has a name. Then upload it."
@@ -21,7 +21,7 @@ If the save did not happen (for example the file is locked by someone else), the
 
 == Dialog
 
-Only a file that was not downloaded asks for an address. The title is "Send {name} to which folder on the server?". The box, the remembered addresses, the two ways of writing the address and the messages are as in link:Download from Server.adoc[Download from Server]. The buttons are "Upload" and "Cancel"; Enter and Esc do the same. The address that you type is the folder; the file is put into it.
+Only a file that was not downloaded asks for an address. The title is "Send {name} to which folder on the server?". The box, the remembered addresses, the two ways of writing the address and the messages are as in link:Download%20from%20Server.adoc[Download from Server]. The buttons are "Upload" and "Cancel"; Enter and Esc do the same. The address that you type is the folder; the file is put into it.
 
 The address of the folder is remembered, as for the download.
 
@@ -56,7 +56,7 @@ When a `.adoc` or `.md` is saved, only the edited lines change, so the differenc
 |When the document has no name.
 |===
 
-The messages of the connection ("Connecting to {server}…", the key, `known_hosts`, the answer of the server and the time limit) are those of link:Download from Server.adoc[Download from Server]. An upload is cut after 5 minutes.
+The messages of the connection ("Connecting to {server}…", the key, `known_hosts`, the answer of the server and the time limit) are those of link:Download%20from%20Server.adoc[Download from Server]. An upload is cut after 5 minutes.
 
 == From a program
 

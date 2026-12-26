@@ -23,7 +23,7 @@ When it is saved to docx, the marks and their fonts (Symbol, Wingdings, Courier 
 
 [source,python]
 ----
-p.style = '箇条書き'
+p.style = 'List Bullet'
 ----
 
 Other libraries write it like this.

@@ -1,6 +1,6 @@
 = Sheet manual (xlsx, ods, adoc)
 
-_日本語版(secondary): link:../ja/calc-manual.adoc[calc-manual.ja.adoc]_
+_日本語版(secondary): link:../ja/calc-manual.adoc[calc-manual.adoc]_
 
 The manual for aiseed office's spreadsheet editor.
 It opens, edits, and saves workbooks (.sheet.adoc), xlsx and ods. It also calculates formulas.
@@ -10,7 +10,7 @@ In aiseed office, an xlsx, an xlsm or an xls opens here for editing. To open the
 
 This manual describes *only what works today*.
 Commands shown grayed out on the ribbon are unimplemented and cannot be pressed (we never make something look usable when it isn't).
-Grayed-out items and their Python alternatives are listed link:#not-implemented-gray-and-alternatives[at the end].
+Grayed-out items and their Python alternatives are listed <<grayed-out,at the end>>.
 
 Three promises:
 
@@ -23,7 +23,7 @@ Three promises:
 [source,bash]
 ----
 ./target/release/aiseed-office            # shows the Home page (the tabs of the last run are there too)
-./target/release/aiseed-office 帳票.xlsx  # open a file
+./target/release/aiseed-office form.xlsx  # open a file
 ----
 
 When it starts, the Home page is shown. "Document" and "Sheet" open a new document or
@@ -33,7 +33,7 @@ page too. "Open folder" chooses a folder, and the next start shows that folder. 
 remembered, the app asks for one when it starts. When you start it
 with a file name, that file opens in a tab. Closing the last tab brings back the Home page. The
 Home page is always one click away at the left end of the tab bar ("aiseed office").
-"Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New from template.adoc[New from template]). File > New from template shows the same tiles.
+"Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New%20from%20template.adoc[New from template]). File > New from template shows the same tiles.
 
 Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page.
 "Search a folder" in the list at the left, right below "Open folder", opens the large search dialog of File > Search a folder.
@@ -42,9 +42,9 @@ Pressing a file name in the results opens the file in a new tab. The Find button
 
 The list at the left also has these items.
 
-* *Download from Server*: takes one file from a folder on a server and opens it in a new tab (link:commands/File/Download from Server.adoc[Download from Server]).
+* *Download from Server*: takes one file from a folder on a server and opens it in a new tab (link:commands/File/Download%20from%20Server.adoc[Download from Server]).
 * *Recover*: lists the backups of documents and workbooks that ended without being saved. Pressing one opens it in a new tab. The item is not shown when there is no backup (link:commands/File/Recover.adoc[Recover]).
-* *Advanced settings*: the settings of the whole app, such as the language, the colours of the screen, the text size and the name of the author. "Apply" also changes the tabs that are open (link:commands/File/Advanced settings.adoc[Advanced settings]).
+* *Advanced settings*: the settings of the whole app, such as the language, the colours of the screen, the text size and the name of the author. "Apply" also changes the tabs that are open (link:commands/File/Advanced%20settings.adoc[Advanced settings]).
 * *About*: the versions of the app and of the engine, and the license (link:commands/File/About.adoc[About]).
 
 A file the app cannot open itself is handed to the program the system has chosen for it when you click it in the files of the folder. This is done only for a PDF, a picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`; not `svg`), a text file (`txt`, `md`, `log`) and a CSV or TSV file (`csv`, `tsv`). The extension is compared without regard to case. Any other file (for example `.sh`, `.desktop`, `.deb`, `.AppImage`, `.exe`, `.py`, `.html`, `.svg`, or a file without an extension) is not opened: the status bar says that the file is not opened, with its extension, and the folder that holds the file is opened instead.
@@ -56,18 +56,31 @@ A file that would use up the memory of the machine is not opened. An `.xlsx` or 
 == The screen
 
 The window frame follows the desktop-app convention. *Row 1*: save, print, undo, redo, and the workbook name (unsaved changes show `*`; drag this row to move the window). *Row 2*: tabs on a white strip (current tab has a green underline; 🔍 at the right edge is find & replace).
-The button band is a single row of icon buttons like the original (major buttons are labeled; hovering shows the name in the status bar; only Home has two rows). *The File tab is a full-page view* — a menu on the left (New, Open, Recent, Save, Save As, Print, Protect, Properties, Open file location, Quit) and "Workbook info" on the right (statistics plus xlsx properties = author, title, etc. *Click a field, type, Enter to record* — saved into docProps, visible in Excel). "Recent" keeps 12 entries.
+The button band is a single row of icon buttons like the original (major buttons are labeled; hovering shows the name in the status bar; only Home has two rows). *The File tab is a full-page view* — a menu on the left (Back, New, New from template, Open, Open Folder, Search a folder, Download from Server, Upload to Server, Recent, Save, Save As, Print, Export to CSV, Export to Web, Export, Protect, Info, Open file location, Quit, Advanced settings, About; a `.sheet.adoc` workbook also has Format) and "Workbook info" on the right (statistics plus xlsx properties = author, title, etc. *Click a field, type, Enter to record* — saved into docProps, visible in Excel). "Recent" keeps 12 entries.
 
 *File > About* shows the name and version of the app and of the engine, the copyright notice, that the program is free software under the AGPL-3.0-or-later and comes without warranty, and where the source code is. Three buttons open the full license text, the components included with the program and their licenses, and the Rust crates and their licenses. All three texts are inside the app, so they open without a network.
 
 *Any number of authors can be written.*
 Add them one at a time with "+ Add an author" and remove one with the × to the right of its name.
 In the xlsx they become one field joined with `;`, as Excel writes it.
-Tab order matches Euro-Office: *File / Home / Insert / Draw / Layout / Formulas / Data / Pivot Table / Table Design / Collaboration / Protection / View / Plugins* (all the original tabs). Where the menus and buttons differ from Euro-Office is collected in link:euro-office-differences.adoc[How this differs from Euro-Office]. *Interface theme* (View tab) darkens the surroundings — *cells stay white* (screen and paper must agree). *Bottom edge*: the status bar — sheet tabs, results/warnings/errors, and when a range is selected its *sum, average, and count* update live (like Excel's status bar).
+
+The custom properties below that are for adding items of your own that have no fixed field.
+Press "Add a property" and you are asked for the name, the type and the value, in that order.
+There are four types: text, number, date and yes/no.
+To choose a type other than text, type `number`, `date` or `yes/no`.
+An empty Enter, or any other word, makes it text.
+The property is added only once the value has been entered, so stopping halfway leaves nothing.
+For the yes/no type, `yes`, `true`, `1` or `○` means yes.
+To remove a property, press the × on its row.
+A value of an unfamiliar type set by other software is kept as it is.
+An item with a chain mark is Excel's "Link to content".
+The app does not set up the link again, but it does not remove it either.
+
+Tab order matches Euro-Office: *File / Home / Insert / Draw / Layout / Formula / Data / Collaboration / Protection / View*. The *Plugins* tab appears after View only when there is a macro made into a ribbon button. The *Pivot Table* and *Table Design* tabs appear at the end only while the cursor is on a pivot table or a table. Where the menus and buttons differ from Euro-Office is collected in link:euro-office-differences.adoc[How this differs from Euro-Office]. *Dark mode* (View tab) darkens the surroundings — *cells stay white* (screen and paper must agree). *Bottom edge*: the status bar — sheet tabs, results/warnings/errors, and when a range is selected its *sum, average, and count* update live (like Excel's status bar).
 Protected sheets get a 🔒 on their tab.
 
-*View tab* (matching the original desktop app): zoom (50–200%; cells and text scale together — paper is unaffected), formula bar on/off, gridlines, headings (row numbers and column letters; hide them for a clean table look), show zeros (hides zero values — *display only; the value stays 0* and formulas still see it). The three belong to each sheet: they are read from the file, saved when changed, and each change is one step of Undo, *Terminal* (a shell pane at the bottom, started in the open workbook's folder; run Python (`from officework.app import sheet as xw`) there; press again to close).
-Freeze panes, sheet visibility (unhide/hide sheets), and the interface theme also live here.
+*View tab* (matching the original desktop app): zoom (10–500%; cells and text scale together — paper is unaffected), formula bar on/off, gridlines, headings (row numbers and column letters; hide them for a clean table look), show zeros (hides zero values — *display only; the value stays 0* and formulas still see it). The three belong to each sheet: they are read from the file, saved when changed, and each change is one step of Undo, *Terminal* (a shell pane at the bottom, started in the open workbook's folder; run Python (`from officework.app import sheet as xw`) there; press again to close).
+Freeze panes, Sheet View (shows a hidden sheet again; to hide one, right-click its sheet tab), and Dark mode also live here.
 
 == Basics
 
@@ -80,6 +93,7 @@ Freeze panes, sheet visibility (unhide/hide sheets), and the interface theme als
 |Move |↑ ↓ ← → / Enter (down) / Tab (right) / Shift+Tab (left)
 |Select range |Shift+arrows
 |First / last cell |Ctrl+Home / Ctrl+End
+|*To the data edge / extend the selection to it* |Ctrl+arrows / Ctrl+Shift+arrows (when the next cell has content, to the end of the run of data; when it is empty, to the next cell with content; with none, to the edge of the sheet. Hidden rows and columns are skipped)
 |Page up / down |PageUp / PageDown
 |Select all |Ctrl+A
 |Undo / redo |Ctrl+Z / Ctrl+Shift+Z (Ctrl+Y too)
@@ -111,8 +125,8 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Shift+→ |Extend selection right
 |Ctrl+← |Word left (Sheet: to the data edge)
 |Ctrl+→ |Word right (Sheet: to the data edge)
-|Ctrl+Shift+← |Extend selection a word left (calc: to the edge)
-|Ctrl+Shift+→ |Extend selection a word right (calc: to the edge)
+|Ctrl+Shift+← |Extend selection a word left (in a sheet: to the edge)
+|Ctrl+Shift+→ |Extend selection a word right (in a sheet: to the edge)
 |PageUp |Page up
 |PageDown |Page down
 |Ctrl+F |Find and replace
@@ -252,7 +266,7 @@ Errors (`#N/A` etc.) propagate from arguments to the formula.
 IFERROR catches an error in its first argument, and IF never trips over the error in the branch it didn't take (`=IFERROR(VLOOKUP(…),"")` turns "not found" into a blank).
 Unknown function names return *#NAME?*. The app never silently computes 0.
 
-On top of these, *`=PY(…)` lets you write your own functions in Python*. See link:#writing-cell-functions-in-python-py-udf[the Python section].
+On top of these, *`=PY(…)` lets you write your own functions in Python*. See <<cell-functions,the Python section>>.
 
 Formula-tab tools: AutoSum, *Insert Function* (category → function), function lists by category, *calculation mode* (automatic ⇔ manual; manual avoids waiting on big sheets), *watch window* (pins formula cells and shows their values in the bottom band), name manager, trace precedents/dependents (arrows are drawn between the current cell and the cells involved; "remove arrows" clears), show formulas.
 
@@ -276,10 +290,11 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 * Text: bold, italic, underline, strikethrough, *superscript and subscript* (the whole cell, or the selected letters while editing), color, font, size
 * *The font box is a combo*: clicking opens the list positioned at the current font. Type to filter (matches both Japanese and English names), ↑↓ to move, Enter to confirm, Esc to close. Each entry is *drawn in its own font*, and *recently used fonts* appear at the top. A font name not in the list can be typed and confirmed as-is (the font list shows *this machine's fonts*)
 * *The size box is also a combo*: the list holds the 17 steps from 6 to 72pt. Typing a free value rounds *silently* to 4–409pt in 0.5pt steps (rounding applies to on-screen input only — an odd size made elsewhere round-trips unchanged). *Grow/shrink* (+/−) walks the list one step at a time (an odd size snaps to the neighbouring list value; it stops at the ends)
-* Cells: fill, borders (each side independently), horizontal and vertical alignment (including *justified*), wrap, *text orientation* (pick from the list: none / 45° up / 45° down / 90° up / 90° down / stacked; for the vertical headings of Japanese forms)
+* Cells: fill (besides a solid colour there are six patterns and four gradient directions, below the fill palette; picking a colour goes back to a solid fill, and "Pattern background colour…" sets the background of a pattern. Excel has 18 patterns: all of them are read and written, but those the screen cannot draw apart, such as horizontal and vertical lines, are not listed, and a workbook that has one shows it as a shade), borders (each side independently), horizontal and vertical alignment (including *justified*), wrap, *text orientation* (pick from the list: none / 45° up / 45° down / 90° up / 90° down / stacked; for the vertical headings of Japanese forms)
 * *Right-to-left text* (Home): characters in a cell run right to left. This is for Japanese right-to-left horizontal writing (old signboards); Latin bidi is out of scope
 * *Sheet direction* (Layout): columns run right to left
-* *Cell styles* (Home): heading, title, good/bad/neutral, note, calculation, currency, percent — one click applies the set (Ctrl+Z undoes)
+* *Merge shapes*: select two shapes (Ctrl+click), right-click and choose Union, Intersect or Subtract under "Merge shapes". Subtract takes the shape selected later away from the one selected first, and taking out the middle gives a shape with a hole. The result is a free shape, so the original shape type and rotation cannot be restored (the status bar says so). Shapes whose outline cannot be turned into points (callouts and the like) cannot be merged
+* *Cell styles* (Home): there are 47 built-in styles, in the groups "Good, bad and neutral", "Data and model", "Titles and headings", "Themed cell styles" and "Number format". Styles of the workbook's own are listed under "Custom". One click applies the style to the selected cells (Ctrl+Z undoes)
 * *Theme colors*: modern Excel stores colors as "theme slot + tint". We read and resolve them, so *colors don't disappear*. Switching the *color scheme *(Layout: Office / warm / cool / ink) updates every cell that uses theme colors
 * *Phonetic guide* (Home): the button shows or hides the reading (furigana) above the text of the selected cells. Its arrow lists *Show phonetic guide*, *Edit phonetic guide* (the reading of the active cell) and *Phonetic settings...*. The Phonetic page of the settings window sets the *Type* (Hiragana, Full-width Katakana, Half-width Katakana) and the *Alignment* (No control, Left, Centre, Distributed). The Font page sets the font, style, size and colour of the guide. The defaults are Full-width Katakana and Left. The settings go to the cells with text in the selection, in one Undo step. They are drawn on the screen and in print, and an .xlsx file keeps them (`phoneticPr`). The reading is kept in katakana, and a change of type changes only the letters that are drawn
 * Number formats: thousands separator, more/fewer decimals, %, currency
@@ -294,12 +309,13 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 ** *Color scales*: two or three colours, each with its point (minimum, maximum, number, percent, percentile or formula)
 ** *Icon sets*: the 20 sets of Excel (three, four or five icons: arrows, flags, traffic lights, signs, symbols, stars, triangles, rating, quarters, boxes), the threshold of each icon, reversed order and "show the icon only"
 ** Rules the engine has no type of its own for (text that begins or ends with, blanks, errors, dates, standard deviations) are written as a formula rule that draws the same
-* *Data validation* (Data tab): list, whole number, decimal and text length (between, not between, equal, not equal, greater than, less than, and the two with "or equal"). The choices of a list are inline (`甲,乙,丙`) or a range reference (`=D2:D5` — edit the referenced cells and the choices follow). With the stop style, input that does not fit doesn't enter the cell (Esc restores); the warning and information styles let it in and say so in the status bar. A rule also holds the input message, the error message, "ignore blank" and the in-cell drop-down switch. Date, time and custom (formula) rules, and rules we can't resolve (references to another sheet, etc.), are kept and written back but not checked, so they never block input (we don't warn on what we can't check). *Circle invalid data* (Data) draws a red frame around the cells whose value fails the rules of the sheet; press it again to remove the frames (they are not saved)
+* *Data validation* (Data tab): whole number, decimal, list, date, time, text length and custom (a formula) (between, not between, equal, not equal, greater than, less than, and the two with "or equal"). A value to compare with can be a number, a cell reference, a name or a formula. Write a date to compare with as a date such as `2026/4/1`, as a serial number or as a formula such as `DATE(2026,4,1)`. A date is kept as its serial number. A relative reference is read from the top-left cell of the range of the rule. The choices of a list are inline (`甲,乙,丙`) or a range reference (`=D2:D5`; a range on another sheet works too, and editing the referenced cells changes the choices). With the stop style, input that does not fit doesn't enter the cell (Esc restores); the warning and information styles let it in and say so in the status bar. A rule also holds the input message, the error message, "ignore blank" and the in-cell drop-down switch. A rule whose value cannot be calculated, or a list whose choices cannot be read, is kept and written back but not checked, so it never blocks input. *Circle invalid data* (Data) draws a red frame around the cells whose value fails the rules of the sheet; press it again to remove the frames (they are not saved)
 * *Table design* (Table Design tab): tools applied to the selection one step at a time — header-row band, banded rows/columns, first/last column bold, *total row* (adds a =SUM row below; it's a formula, so it follows edits; refuses if something is already below), filter buttons (toggle the table's ▼; saved into the xlsx). Tables are stored as named *table objects*, so "Convert to range" (removes the table; band formatting and formulas stay — like Excel) and "Resize table" (type a new range like A1:C9) also work. Saved as real xlsx tables, visible in Excel. To apply everything at once, use Insert > Table
 
 == Sheets and data
 
 * *Multiple sheets*: add, delete, rename, switch
+* *Hiding rows and columns*: right-click a heading and choose "Hide". To show them again, select the headings on both sides of the hidden rows (columns) and choose "Show". The hidden state is saved in the xlsx, so you can pass the file on with them hidden (the same mechanism as grouping). Not all of the rows (columns) in use can be hidden: there would be no way to show them again, so it is refused
 * *Freeze panes* (View): pick from the list — rows above and columns left of the cursor / top row / first column. To release, pick "Unfreeze" from the same list
 * *Pasting a Markdown table*: a table in an answer of Claude or Gemini, copied with their "Copy" button, goes into cells without the marks. `1,200`, `50%` and `2026-12-24` become numbers, and `=` starts a formula. Ctrl+Shift+V pastes the characters as they are, one line in one cell
 * *Protected sheet, paste and fill*: a paste goes into the unlocked cells; when any cell it would fill is locked, nothing is pasted. Paste values only and Paste Special are refused in the same way. The fill handle is refused in the same way, and over a part of an array formula ("You cannot change part of an array"). *Find* with a range of cells selected (Within: Sheet) looks only in that range and goes round inside it; with one cell selected it looks in the whole sheet
@@ -320,14 +336,14 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 ** For a PDF, the panel lists the tables it found (by the ruling lines when there are any, otherwise by guessing from where the text sits; it says which, and after a guess it asks you to check the columns). Reading a PDF needs pdfplumber in the Python
 ** Text files are read by the Python of the app (see the Python section)
 ** File > Open also accepts a .csv: it is read with the encoding and delimiter chosen under Data > CSV format, into a new values-only workbook
-* *Text to columns* (Data): splits the selected cells at one delimiter you type. There is no fixed-width wizard
+* *Text to columns* (Data): splits the text in the leftmost column of the selection into the columns to the right. In the "Text to Columns" window you choose the delimiters: Comma, Semicolon, Colon, Tab, Space and Other (one character). Several can be checked at once, and Comma is checked at first. The "Preview" shows how the first six rows are cut. "Advanced" has the text qualifier (`"`, `'` or (none)). It also has the decimal and thousands separators, but the pieces go in as text, so these two do not change the result. Cells that hold numbers are not split. When cells to the right hold data, you are asked whether to continue. There is no fixed-width wizard
 * *Fill by example* (Data, Ctrl+E): fills the cells below from an example you typed. It takes only a rule that rebuilds every example exactly, and fills nothing if there is none. It never overwrites cells that have values
 * *External links* (Data): imports another workbook's values *as values*. No live links, so a form cannot break when a link dies
 * *Goal seek* (Data): asks two things in turn: the cell and the value it should reach ("cell = value"), then the cell to change. The search runs on a copy of the workbook. The result is written at once and reported in the status bar (one Ctrl+Z undoes it). If no answer is found, nothing half-way is written
 * *Scenario* (Data): select the cells you want to compare and give a name. The current values are kept under that name; picking a name from the list writes those values back (it touches no formulas or formats, and formula cells are not kept). Round-trips with xlsx scenarios
 * *Data table* (Data): a sensitivity table. Select a rectangle and it asks for the column input cell, then the row input cell (an empty answer means one variable). One variable: input values in the left column and the formula in the top row (the corner is empty). Two variables: the formula in the corner and the input values in the left column and the top row. The calculation runs on a copy of the workbook and fills in *the values at that moment*, so press it again after you change an input
 * *Forecast sheet* (Data): asks how many periods ahead and builds a new sheet with Period, Actual, Forecast, Lower and Upper and a line chart. The rightmost numeric column of the selection (at least 4 numbers) is the actuals and the column at its left is the labels. The method is additive exponential smoothing; the season length is chosen automatically (and not used if the seasonal swing is not twice the noise). The interval is 95% and is an estimate, not a promise: the sheet says so. It needs a Python with numpy and scipy, and the chart needs matplotlib
-* *Subtotals* (Data, behind *More*): select a table with headings and press it. One window opens, as in Excel: *At each change in* (the column that starts a group), *Use function* (Sum, Count, Average, Max, Min, Product, Count Numbers, StdDev, StdDevp, Var, Varp; written as SUBTOTAL 9, 3, 1, 4, 5, 6, 2, 7, 8, 10, 11), *Add subtotal to* (a check box for each heading; the last column with numbers is checked), *Replace current subtotals*, *Page break between groups* and *Summary below data*. *Remove All* takes the subtotal rows, the groups and the page breaks away. It inserts "〜 小計" rows per group and a grand total (above the groups when the summary is not below), and groups *only the detail rows*, so collapsing shows just the subtotals and the grand total. They are formulas, so edits flow through. Sort first to bring groups together (as in Excel). Each of OK and Remove All is one Ctrl+Z
+* *Subtotals* (Data, behind *More*): select a table with headings and press it. One window opens, as in Excel: *At each change in* (the column that starts a group), *Use function* (Sum, Count, Average, Max, Min, Product, Count Numbers, StdDev, StdDevp, Var, Varp; written as SUBTOTAL 9, 3, 1, 4, 5, 6, 2, 7, 8, 10, 11), *Add subtotal to* (a check box for each heading; the last column with numbers is checked), *Replace current subtotals*, *Page break between groups* and *Summary below data*. *Remove All* takes the subtotal rows, the groups and the page breaks away. It inserts a "… subtotal" row per group and a "Grand totals" row (above the groups when the summary is not below), and groups *only the detail rows*, so collapsing shows just the subtotals and the grand total. They are formulas, so edits flow through. Sort first to bring groups together (as in Excel). Each of OK and Remove All is one Ctrl+Z
 * *Grouping* (Data): drag across row headings, then "Group". **Hide detail **collapses, *Show detail* expands (with no selection, the group containing the cursor). Works on columns too. Grouping again deepens the nesting (up to 7). Depth and collapsed state round-trip through xlsx outlineLevel / hidden, so Excel shows a normal outline. Collapsed rows/columns don't print (PDF) either. Unlike filtering, this *persists in the file*. A collapsed ledger stays collapsed for the next person. The heading of the row just after a group shows a *+/− button*; click to collapse or expand (like Excel's outline margin)
 * *Pivot tables* (Pivot Table tab): select a table with headings and press Insert; it asks for row headings (multiple allowed) → column headings (optional) → value and aggregation (sum/average/count/max/min). polars does the aggregation and the result is placed *as values* in the empty space to the right of the source (further right if occupied — nothing is overwritten silently). The pivot table is saved in the xlsx in the standard form, and Euro-Office recognizes it as a PivotTable and can refresh it. When the source changes, put the cursor on the pivot and press *Refresh* (Refresh All does the whole workbook). *Grand totals *(rows, and columns if you spread by column), *subtotals*, *blank rows *(with 2+ row headings), and *report layout* (tabular ⇔ compact) toggle and re-place on each press. *Select* selects the whole pivot. Every operation re-aggregates from the source data with polars, so even averages in the grand total are correct (not averages of averages). Each is one Ctrl+Z. A PivotTable of another program is opened for Refresh when everything in it is something this program offers. One with several value fields, filter-area fields, an external source, calculated fields, slicers or the compact or outline form is kept in the file as it was and is not refreshed here. A source that is a table or a defined name stays one. Deleting all the cells of a pivot table removes it. The xlsx format has no median, so other programs show a median table but cannot refresh it. Saving as .ods or .sheet.adoc keeps the values only
 ** *Filtering and grouping*: a ▼ button sits in each heading cell of the pivot's rows and columns. It opens the values of that field, ☑ shown and ☐ hidden (press one to switch it), and then these items:
@@ -352,6 +368,7 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 
 * *Table*: creates a bordered table frame with a header row in one go
 * *Images*: PNG / JPEG. *Shapes* are chosen from one panel under the button, with the recently used shapes on top and then every category as icons (basic shapes, block arrows, equation shapes, flowchart, stars and ribbons, callouts, lines: 37 shapes in all), plus symbols and text boxes. With a shape or text box selected, typing (also with an input method) puts the text in the shape itself, and a double click or Enter puts the caret in it. Enter starts a new line, Esc or a click outside leaves the text, and all of it is one step of Undo. The text keeps its runs and paragraphs: in one shape a word can be bold or red and a paragraph can be aligned right. Drag, double click (a word) or Shift with the arrow keys, Home and End selects letters; Up and Down follow the lines as they are shown; Ctrl+Home and Ctrl+End go to the start and the end of the text. The font, size, bold, italic, underline, strikethrough, colour and alignment buttons of the Home tab act on the selected letters, on what you type next when nothing is selected, and on the whole text when the shape is selected without a caret. The input method shows its text at the caret in the shape. A shape, text box or picture that another program put into the file can be selected, moved, resized and deleted with the mouse and keys, and the text of a shape can be edited; a save changes only that part of the file, and the other paragraphs, runs and shapes stay as they were. A chart that another program put into the file is selected, moved, resized and deleted as a picture is, and a save rewrites only its place. Groups and diagrams are left alone, and the status bar says why. A field in a text is one unit: the caret moves over it, a letter typed inside it goes after it, and Delete or Backspace takes all of it. Shift+Enter makes a line break inside a paragraph. Ctrl with Left or Right moves by words, and Shift added selects. While a shape, picture or chart is selected, no key reaches a cell and the cells show no selection frame. A shape drawn from the Insert tab is filled with accent 1, with its outline and light centred text, as in Euro-Office. Insert > Text box lets you draw the box, and the caret is in it when it is drawn. A shape of an Excel workbook is drawn as it is when this app has a drawing for it. A shape it cannot draw is shown as a rectangle, and the report at opening says so (a save keeps the original shape) Saving in any way (Ctrl+S, Save As, autosave, PDF, print, closing) takes in the text being typed into a shape, and the typing stays one step of Undo. A deleted picture or chart takes the parts of the file that only it used with it, and a save rewrites only the anchors that changed, also after another save and an Undo. Data > Subtotal writes SUBTOTAL formulas. A sort over merged cells is refused.
+* *Text in a shape*: select a text box (or a shape with text in it) and the shape settings panel shows "Text inside". It sets the alignment (Left / Centre / Right), the vertical position (Top / Centre / Bottom), bullets (None / • / 1.), vertical writing, strikethrough, superscript and subscript. These are kept when the file is saved and read again, so Excel shows them too. There are no tab stops (the text is drawn as one picture, so their positions cannot be kept)
 * *Edit points*: a shape made of points (a free shape, a pen line, a sparkline) has *Edit points* on its right-click menu, and its points can be grabbed and moved. Ctrl+click adds a point on the line, or removes the point it lands on (a shape keeps at least two points). Double-clicking a point switches it between a corner and a curve; a curve shows circles for its control points, and dragging one changes how it bends. A free shape comes from Insert > Shapes > Line (border) > "Free shape (made of points)", and starts as a triangle. A curve is kept as a Bezier curve in the xlsx, so Excel shows it as a curve. Each change is one Ctrl+Z
 * *Sparklines*: select a range holding two or more numbers, then pick the kind: *line*, *column* or *win/loss* (only the sign counts: up for a positive number, down for a negative one). The sparkline goes into the cell just right of the selection, or into the cursor cell when the cursor is outside the selection, and takes the size of that cell. It is *a picture of the numbers at that moment* and does not follow the data: to redraw it, select it, press Del and insert it again. It is saved as an ordinary shape, so Excel shows it too. Select it to change its colour and line width and to switch the marks (high, low, first, last) in the shape settings panel. There is no setting for empty cells or the vertical axis
 * *Chart*: the Chart button opens Euro-Office's gallery of 20 chart types, grouped as column (clustered, stacked, 100% stacked), line (the same three, each with or without markers), pie (pie, doughnut), bar (three), area (three) and XY (scatter, with lines and markers, with lines). Matplotlib draws the selected range (first column = labels, remaining columns = series; a heading row becomes the series names) and the picture floats on the sheet. It is *a picture of the numbers at that moment*: it does not follow the data and has no right panel. To change it, delete the picture and insert a new one. The 3-D, stock, radar, smooth-line scatter and combination types of Euro-Office are not offered, because the drawing script has no such chart. Japanese fonts are registered from the machine so there is no tofu
@@ -361,7 +378,7 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 * *Checkbox*: placed on an empty cell it becomes ☑/☐ and *toggles with the space key* (the value is TRUE/FALSE — usable from formulas: `=E4`, `=COUNTIF(E:E,TRUE)`). Any TRUE/FALSE cell displays as ☑/☐. Occupied cells are refused. Excel shows the TRUE/FALSE values
 * *Slicer*: a panel listing the values of the cursor's column as buttons; press one to filter to those rows (≡ multi-select, ✕ clear, Esc close). Like filtering, *display only* — the saved data doesn't change
 * *Equation*: mathematical typesetting (separate from cell formulas — nothing is computed). Type TeX (`\frac{a}{b}`, `\sum_{i=1}^n i^2`) and the typesetter built into the app (typst) renders it as an image. Python is not needed. Matrix and cases columns align. Unreadable input is refused with a message
-* *Hyperlink*: right-click or Insert tab. With several cells selected, the link goes to every one of them (the text to show is for a single cell only). Empty + Enter removes the link from every selected cell. One Undo takes back all of them
+* *Hyperlink*: right-click or Insert tab. With several cells selected, the link goes to every one of them (the text to show is for a single cell only). To remove links, choose Hyperlink in Clear on the Home tab. One Undo takes back all of them
 
 == The side panels (View tab)
 
@@ -401,16 +418,16 @@ Register `officework-mcp` with your MCP client, then you can say:
 
 *aiseed office must be running*; if it isn't, the tools say so rather than failing silently.
 
-Eight spreadsheet tools are exposed: book info / used range / read values / read formulas / write values / apply formatting / autofit / save.
+Eleven spreadsheet tools are exposed: book info / used range / read values / read formulas / write values / apply formatting / autofit / save, and for a table its column names and types / first rows / SQL query.
 
-*There are document tools too* (seven, all starting with `doc_`).
+*There are document tools too* (fourteen, all starting with `doc_`).
 
 [NOTE]
 ====
 "Set the name to Yamada Taro and the address to Matsuyama in the application form, then export it as PDF."
 ====
 
-Document info / read body text / replace body text / list content controls / list merge fields / fill merge fields / export PDF.
+Document info / read body text / replace body text / list content controls / list merge fields / fill merge fields / fill content controls / export PDF, and list headings / read, replace, insert and delete blocks / find text.
 If you call a document tool while a spreadsheet is in front, the tools say so.
 
 * *No tool runs arbitrary code.* One "run this Python" tool would let the model do anything, well past what you agreed to
@@ -471,6 +488,7 @@ The risk is not the same:
 
 **What is left in a formula keeps running without anyone pressing anything. **So the folders are split, and "callable from a formula" now means "put in funcs".
 
+[[cell-functions]]
 === Writing cell functions in Python
 
 Write a plain `def` in `macros/tools.py` of the document's folder and add `"double" = "macros.tools:double"` under `officework.funcs` ("Add custom function" in the dialog creates both):
@@ -519,12 +537,12 @@ The cost and the "my text left the building" worry go away; the drift and the in
 ----
 from officework.app import sheet as xw
 
-def paste():
+def main():
     s = xw.Book.caller().sheets.active
     s["A1"].value = [["received", "name"], ["2026-08-09", "Yamada"]]
 ----
 
-Type `@inbox.paste` in the Data > Python field to run it.
+Type `@inbox` in the Data > Python field to run it.
 It drives *the running workbook directly* (not a temporary copy).
 However many cells it writes, *one Ctrl+Z* returns you to the state before the procedure.
 
@@ -548,8 +566,8 @@ s["A30"] = "Sample Trading Co., Ltd."   # value only; formatting is left alone
 |What you type |What happens
 
 |`@name` |run the macro of that name from `officework.plugins` (or `officework.ribbon`)
-|`@edit name` |*open that .py for editing inside the app* (creates a starter file if missing)
-|`@list` (or `@`) |the .py files in funcs and plugins, and the defs inside them
+|`@edit name` |open the macros dialog on the macro or function of that name
+|`@list` (or `@`) |the names listed in `officework.funcs`, `officework.plugins` and `officework.ribbon`
 |`@計算` |compute cell functions by hand (normally automatic, so rarely needed)
 |`@export name` |extract code embedded in an *old* workbook to a .py (never runs it)
 |`@del name` |drop code embedded in an old workbook
@@ -560,14 +578,16 @@ Typing it says so. Inside the sandbox a macro has no network (macro-manual.adoc,
 
 === Editing a .py inside the app
 
-Type `@edit tools` and `tools.py` opens over the sheet (from plugins if it is there, otherwise from funcs).
-If it does not exist yet you get a starter file with one function in it.
+Type `@edit name` and the View > Macros dialog opens with the macro or function of that name selected.
+The name is the one written in `pyproject.toml`.
+When a macro and a function have the same name, the macro is selected.
+When there is no such name, the status bar says so. No file is created.
 
 * Line numbers, and colouring for `def` names, keywords, strings and comments
-* *Ctrl+S saves, and the cell functions recompute right away* — change a function, save, and watch the sheet move
-* Enter carries the previous line's indent (one level deeper after `:`). Tab inserts four spaces (indentation is syntax in Python, so never a tab character)
+* Ctrl+S or "Save" writes the files and closes the dialog
+* Enter carries the previous line's indent (one level deeper after `:`). Tab inserts spaces up to the next stop of four (indentation is syntax in Python, so never a tab character)
 * Home toggles between the first non-blank character and the start of the line
-* Esc closes. *If there are unsaved edits it refuses once* (press Esc again to discard and close)
+* Esc or "Cancel" discards the unsaved changes and closes
 * While it is open, Ctrl+A / Ctrl+Z / Ctrl+C / Ctrl+V act on the *code*, not the sheet
 
 === Opening an old workbook
@@ -610,7 +630,7 @@ Everything works *through files* (i.e. in a shared folder):
 
 File > *Download from Server* takes one file from a folder on a server (over SFTP), saves it on this computer and opens it. File > *Upload to Server* saves the open document and sends it back to the place it came from, or to a folder whose address you give. In the folder panel (the folder icon of the right panel), *Get from Server* takes several files and folders at once into the folder of the panel, and the right-click item *Upload to Server* sends a file or a folder.
 
-Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download from Server.adoc[Download from Server], link:commands/File/Upload to Server.adoc[Upload to Server] and link:commands/Right panel/Folder panel.adoc[Folder panel].
+Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download%20from%20Server.adoc[Download from Server], link:commands/File/Upload%20to%20Server.adoc[Upload to Server] and link:commands/Right%20panel/Folder%20panel.adoc[Folder panel].
 
 == Searching a folder
 
@@ -625,7 +645,7 @@ File > *Search a folder* (also in the list at the left of the Home page, right b
 * Hidden folders are skipped; if there is too much it stops early *and says so*
 
 Each file is a block: its name (press it to open the file in a new tab), its path, and up to three lines with the found words in bold. "N more places" shows the rest.
-See link:commands/File/Search a folder.adoc[Search a folder] for the details.
+See link:commands/File/Search%20a%20folder.adoc[Search a folder] for the details.
 
 === Replacing in every file of the folder
 
@@ -688,7 +708,7 @@ They leave
 
     # この操作はまだ Python で書けません: Bold (bold)
 
-in the recording. *Nothing is dropped silently.* That line is the to-do list for the Python API.
+in the recording. The note is written in Japanese and says that this operation cannot be written in Python yet. *Nothing is dropped silently.* That line is the to-do list for the Python API.
 The same note appears when only part of a format change could be written — a macro that runs halfway is worse than one that does not run at all.
 
 === Putting a macro on the ribbon
@@ -727,9 +747,7 @@ New files show up within about a second; no restart.
 
 A recording (View > Record macro) becomes a new `officework.plugins` macro.
 It appears in the dialog: read it and add which workbook it applies to before you use it.
-Your macro does the opposite: when pressed, it drives the live workbook.
-So copying a built-in script into the folder will not make it run the same way.
-They are there to be read, not to be used as a template.
+When pressed, a macro drives the live workbook.
 
 === Only .py files in the folder can be launched
 
@@ -771,11 +789,12 @@ Every one starts with a person choosing, typing, or pressing. *Workbooks never c
 
 Configure on the Layout tab, then File > Print sends the pages to a printer of the operating system (Linux and macOS) or writes a PDF; the Printer list on the Print page chooses. On Windows only the PDF is offered.
 
-* Paper: A4 / A3 / B4 / B5 / A5. *B sizes are JIS* (matching Japanese office forms)
+* Paper: 16 sizes: US Letter, US Legal, A4, A5, B5 (JIS), B4 (JIS), Envelope #10, Envelope DL, Tabloid, A3, Tabloid Oversize, Envelope Choukei 3, Super B/A3, A2, A6 and Hagaki. *B5 and B4 are the JIS sizes* (matching Japanese office forms)
 * Orientation, margins (default 20mm / narrow 10mm / wide 30mm), scale (100→90→80→70→50%)
 * Print area (select and set; press again to clear), page breaks, repeated title rows, print gridlines, print headings (row numbers / column letters)
 * These are saved into the xlsx (by patching the original attributes — ones we don't understand are not deleted), so Excel opens with the same print setup
-* The PDF carries values, formatting, borders, fills, and the shapes and pictures — both the ones this app inserted and the ones the xlsx already held. An equation Excel keeps inside a text box is set as a formula and printed. Columns that don't fit the paper are cut (the status bar says so)
+* The PDF carries values, formatting, borders, fills, and the shapes and pictures — both the ones this app inserted and the ones the xlsx already held. An equation Excel keeps inside a text box is set as a formula and printed.
+* *A wide table is printed across several pages.* The columns are divided into groups that fit the width of the paper. All rows of one group are printed before the next group (the same "down, then over" order as Excel's default). The pages of each group also carry the title rows and title columns, and the column letters when "Print headings" is on. A single column wider than the paper cannot be divided: it is cut, and the status bar shows the number of such columns (make the column narrower or use larger paper). A shape or picture that runs over a page break is printed on each page it reaches, cut to that page's part
 
 == Saving
 
@@ -1107,6 +1126,7 @@ All ribbon buttons. 200 of 200 are wired (0 are greyed out).
 
 // ribbon:gen:end
 
+[[grayed-out]]
 == Grayed-out buttons (not implemented) and alternatives
 
 *No ribbon button is grayed out — everything works.*

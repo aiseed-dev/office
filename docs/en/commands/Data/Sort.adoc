@@ -12,8 +12,8 @@ The heading row does not move.
 
 If there is no data row under the headings, the message "No table to sort (needs data below a header row)" appears and nothing happens.
 
-To sort by one column only, link:../Home/Sort ascending.adoc[Sort ascending] and
-link:../Home/Sort descending.adoc[Sort descending] are quicker.
+To sort by one column only, link:../Home/Sort%20ascending.adoc[Sort ascending] and
+link:../Home/Sort%20descending.adoc[Sort descending] are quicker.
 
 == Dialog
 

@@ -12,7 +12,7 @@ The status bar shows which of the two it is now.
 
 *It is separate from showing the headings on the screen.* The screen setting is switched in the View tab.
 
-To repeat the same rows at the top of every page, use link:Print titles.adoc[Print titles].
+To repeat the same rows at the top of every page, use link:Print%20titles.adoc[Print titles].
 
 == Dialog
 

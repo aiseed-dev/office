@@ -98,7 +98,7 @@
 ----
 from pathlib import Path
 
-(Path("仕事") / "資料").mkdir()              # フォルダーを作る
+(Path("仕事") / "資料").mkdir(parents=True)              # フォルダーを作る
 (Path("仕事") / "あ.adoc").rename("仕事/い.adoc")   # 名前を変える
 (Path("仕事") / "い.adoc").unlink()          # 消す
 ----

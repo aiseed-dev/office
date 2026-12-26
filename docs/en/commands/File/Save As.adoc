@@ -52,7 +52,7 @@ In the spreadsheet screen, the list has Excel Workbook (`.xlsx`), OpenDocument S
 Word 97-2003 `.doc` and Excel 97-2003 `.xls` are read only, and they do not appear as formats to save in. When you save after opening one, the same name with `.docx` or `.xlsx` is filled in first.
 
 *The extension decides the format.* If you choose `.adoc`, you get AsciiDoc. If you choose `.docx`, you get a Word document. If you choose `.odt`, you get OpenDocument Text.
-The contents of the template formats (`.dotx` `.ott` `.xltx` `.ots`) are the same as `.docx` `.odt` `.xlsx` `.ods`. Only the declared file type differs, and when you open one, it becomes a new unnamed document (link:New from template.adoc[New from template]).
+The contents of the template formats (`.dotx` `.ott` `.xltx` `.ots`) are the same as `.docx` `.odt` `.xlsx` `.ods`. Only the declared file type differs, and when you open one, it becomes a new unnamed document (link:New%20from%20template.adoc[New from template]).
 A document opened as odt is saved as `.odt` if you do not write an extension. A document opened as `.md` is saved as `.md`.
 
 Any document, docx, odt or adoc, can be saved as `.md`. Things Markdown cannot hold (the colour, font and size of characters, paragraph alignment, headers and footers and so on) are not written, and after saving, the bottom of the screen says "(what Markdown could not hold is listed below)". When you save a docx or odt as `.md`, that `.md` becomes the place for later saves. When you save an adoc as `.md`, the file you are editing stays adoc.
@@ -61,7 +61,7 @@ Any document, docx, odt or adoc, can be saved as `.md`. Things Markdown cannot h
 
 [source,python]
 ----
-d.save("別の名前.docx")
-d.save("別の名前.odt")
-d.save("別の名前.md")
+d.save("another-name.docx")
+d.save("another-name.odt")
+d.save("another-name.md")
 ----

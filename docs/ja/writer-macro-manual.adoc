@@ -1,4 +1,4 @@
 = 文書のマクロの手引き(Python)
 
-**この手引きは link:macro-manual.adoc[officework マクロの手引き]に統合しました。**
+**この手引きは link:macro-manual.adoc[マクロの手引き]に統合しました。**
 文書のマクロ(記入欄・テンプレート・python-docx の作法)も、表のマクロ(選択に効く定型処理)も、そちらに全部あります。

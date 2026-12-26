@@ -16,5 +16,5 @@ It searches the document for text. The matches are listed.
 
 [source,python]
 ----
-d.find("本文")            # the places where it is found
+d.find("draft")            # the places where it is found
 ----

@@ -6,7 +6,7 @@ The window of the program is aiseed office. The controls around the grid (the bu
 
 ## What to install
 
-1. aiseed office, from the [releases page](https://github.com/aiseed-dev/office/releases): a .deb or Flatpak for Linux, a .dmg for macOS, a setup.exe for Windows.
+1. aiseed office, from the [releases page](https://github.com/aiseed-dev/office/releases): a .deb or .tar.gz for Linux, a .dmg for macOS, a setup.exe for Windows.
 2. The Python packages:
 
        pip install officework flet polars

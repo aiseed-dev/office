@@ -149,12 +149,7 @@ run(main)                                  # ft.run(main) の代わりです
 文書も、`Doc` で同じように置けます。
 プログラムは、`get_adoc` で本文を読みます。
 
-`run` には、officework 0.13.1 以降が要ります。
-それより古い版は、仮想環境を有効にしているとき、pip が入れるコマンド `aiseed-office` を、アプリ本体と取り違えることがあります。
-
-Windows では、officework 0.13.2 以降が、setup.exe で入れたアプリを見つけます。
-0.13.1 では、プログラムを始める前に、環境変数 `OFFICEWORK_AISEED_OFFICE` に `aiseed-office.exe` のパスを入れます。
-今の利用者だけに入れたときのパスは、`%LOCALAPPDATA%\Programs\aiseed office\aiseed-office.exe` です。
+`run` と、このページのコントロールには、officework 0.17 以降が要ります。
 
 == 確かめたシステム
 

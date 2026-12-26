@@ -47,7 +47,7 @@ python3 sample/catalog_server.py     # 127.0.0.1:8765
 ## 開き方(実装後)
 
 ```bash
-./target/release/officework sample/html/01_document.html
+./target/release/aiseed-office sample/html/01_document.html
 ```
 
 ブラウザでも同じものが見える(06・07 はサーバー経由で):

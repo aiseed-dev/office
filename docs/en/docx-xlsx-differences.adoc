@@ -249,26 +249,6 @@ whatever it has.
 
 Doing the same in Word means creating and applying a style for each one.
 
-== Where we narrowed what a button does
-
-Some buttons keep their name but *do less*. They are listed here for when
-one surprises you.
-
-[cols="1,2,2"]
-|===
-|Button |Word / Excel |Here
-
-|Paragraph line spacing |Choose At least, Exactly or Multiple, then type a number; space before and after as well |*Three multiples* (1.0 → 1.5 → 2.0), cycled by pressing
-|Bullets and numbering |Pick the marker from a gallery |*The level decides it* (`・`→`○`→`■`, `1.`→`(1)`→`ア`). Tab goes deeper, Shift+Tab comes back
-|Borders |Pick a combination preset |*Where to draw* and *what line*, chosen separately
-|===
-
-The narrowing follows what an `.adoc` can hold. A screen that lets you
-build something the file cannot keep is a screen that loses your work on
-save.
-
-When you need finer control, write it from a program.
-
 == Equations are written in LaTeX
 
 Enter an equation in LaTeX and the typesetter built into the app (typst) sets
@@ -302,9 +282,9 @@ rejecting a change is done in the Collaboration tab (not in headers, footers and
 comment are not kept. Footnote marks that sit outside a paragraph
 are lost. Fields (a table of contents, page numbers, dates, cross-references,
 EQ and the like) keep their instruction, switches and result, and are written
-back as they were, so Word can update the contents. A result stays the value the file holds until you press F9 or choose "Update field" from the right-click menu. What could not be read is listed under the
-right-click item
-link:commands/Right-click/Skipped by this version.adoc[Skipped by this version].
+back as they were, so Word can update the contents. A result stays the value the file holds until you press F9 or choose "Update field" from the right-click menu. What could not be read is listed in
+File > Info under
+link:commands/File/Skipped%20by%20this%20version.adoc[Skipped by this version].
 What happens on the way back out is listed on
 link:commands/File/Save.adoc[the Save page].
 
@@ -335,8 +315,8 @@ link:writer-manual.adoc[Document manual].
 |What is new |Why
 
 |The folder listing on the left |Because the folder is the binder. No traditional office suite had this
-|Four output formats (`.adoc`, `.docx`, HTML, PDF) |So one manuscript can be issued in any of them
-|Four input formats (`.adoc`, `.docx`, `.html`, plain text) |A web page opens too, from its address
+|Many output formats (`.adoc`, `.md`, `.docx`, `.odt`, HTML, PDF, plain text, and the templates `.dotx` and `.ott`) |So one manuscript can be issued in any of them
+|Many input formats (`.adoc`, `.md`, `.docx`, `.doc`, `.odt`, `.html`, plain text, and the templates `.dotx` and `.ott`) |A web page opens too, from its address
 |Driving it from Python |What the screen can do, a program can write
 |Writing it as text |The file is plain text, so an editor or Python can produce it
 |===

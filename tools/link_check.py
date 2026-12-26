@@ -21,6 +21,8 @@ SKIP = (".flatpak-builder/", "build-dir/", "packaging/out/")
 HERE = re.compile(r"https://github\.com/aiseed-dev/office(?:work)?/(?:blob|tree|raw)/[^/]+/")
 ADOC = re.compile(r"(?:link:|xref:|image::?)(\+\+.*?\+\+|[^\s\[\]]+)\[|<<([^\s<>,]+?\.adoc(?:#[^>,]*)?)(?:,[^>]*)?>>")
 MD = re.compile(r"\]\(([^)\s]+)\)")
+# Asciidoctor does not read a `link:` whose address has a blank: it is written %20
+BLANK = re.compile(r"link:(?!\+\+)([^\s\[\]`][^\[\]\n`]* [^\[\]\n`]*)\[")
 # Blocks that show source text
 FENCE = re.compile(r"^(-{4,}|\.{4,}|`{3,}).*?^\1\s*$", re.M | re.S)
 
@@ -40,6 +42,10 @@ def main() -> int:
     for p in files:
         src = p.read_text(encoding="utf-8")
         shown = FENCE.sub(lambda m: "\n" * m.group(0).count("\n"), src)
+        for m in BLANK.finditer(shown) if p.suffix == ".adoc" else ():
+            line = shown[shown.rfind("\n", 0, m.start()) + 1:m.start()]
+            if line.count("`") % 2 == 0 and not line.startswith("//"):
+                bad.append(f"{p.relative_to(ROOT)}:{shown.count(chr(10), 0, m.start()) + 1}  a blank in the address (write %20): {m[1]}")
         rx = MD if p.suffix == ".md" else ADOC
         for m in rx.finditer(shown):
             # A sample of the notation between backquotes is not a link

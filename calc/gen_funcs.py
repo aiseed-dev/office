@@ -338,6 +338,9 @@ def manual_source(loc: str) -> str:
         "= 関数の一覧" if ja else "= Functions",
         ":toc: left",
         "",
+        "_元は英語版(link:../en/functions.adoc[functions.adoc])です。こちらは日本語訳です。_" if ja
+        else "_日本語版(secondary): link:../ja/functions.adoc[functions.adoc]_",
+        "",
     ]
     if ja:
         out += [

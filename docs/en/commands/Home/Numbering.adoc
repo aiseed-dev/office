@@ -19,7 +19,7 @@ When it is saved to docx, the format is written to numFmt (upperLetter, lowerLet
 
 [source,python]
 ----
-p.style = '番号付き'
+p.style = 'List Number'
 ----
 
 Other libraries write it like this.

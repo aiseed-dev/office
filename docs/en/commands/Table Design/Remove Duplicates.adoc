@@ -7,4 +7,4 @@ It is in the Table Design tab.
 *It does the same as the same button in the Data tab.*
 The description is on one page.
 
-link:../Data/Remove Duplicates.adoc[See "Remove Duplicates" in the Data tab]
+link:../Data/Remove%20Duplicates.adoc[See "Remove Duplicates" in the Data tab]

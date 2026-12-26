@@ -1,6 +1,6 @@
 = aiseed office macro manual (Python)
 
-_日本語版(secondary): link:../ja/macro-manual.adoc[macro-manual.ja.adoc]_
+_日本語版(secondary): link:../ja/macro-manual.adoc[macro-manual.adoc]_
 
 An aiseed office macro is a Python script placed in a folder. Three rules cover everything:
 
@@ -8,7 +8,7 @@ An aiseed office macro is a Python script placed in a folder. Three rules cover 
 * *A macro is a `.py` file of the document's folder.* You can write one in the dialog of View > Macros, or write it in an editor such as VS Code. An AI outside the app can write one too (see "Macros written by an AI outside the app")
 * *A person places them, a person runs them.* Put a `.py` in place, run it from the dialog or a button. The macros of a folder are used only after you have trusted that folder. On Linux a macro runs inside a sandbox; macOS and Windows have none (see "The sandbox")
 
-== Three folders
+== Macros go in the folder of the document
 
 Macros live in the folder where the document is saved. The `.py` files go in its `macros/` folder, and its `pyproject.toml` says what each one provides. "Add macro" and "Record macro" in the dialog create and extend `pyproject.toml` for you, so you do not need to write it yourself. An unsaved document has no folder: save it first.
 
@@ -109,14 +109,14 @@ Append "(done)" to every selected cell:
 [source,python]
 ----
 # macros/mark_done.py (listed under officework.ribbon)
-ribbon = {"label": "Mark done", "tab": "Macros"}
+ribbon = {"label": "Mark done", "tab": "Plugins"}
 from officework.app import sheet as xw
 
 r = xw.selection()          # the range selected on screen
 for c in r:                 # cell by cell
     if c.value:
         c.value = f"{c.value} (done)"
-print(f"marked {len(r.value)} rows")
+print(f"marked {len(r.rows)} rows")
 ----
 
 Make the selection yellow and bold:
@@ -133,7 +133,10 @@ Write 1.1 × the value into the next column:
 [source,python]
 ----
 r = xw.selection()
-r.offset(0, 1).value = [[x * 1.1 for x in row] for row in r.value]
+for c in r:
+    v = c.value
+    if isinstance(v, (int, float)):
+        c.offset(0, 1).value = v * 1.1
 ----
 
 Two habits:
@@ -237,7 +240,7 @@ Block numbers count from 0 in reading order; a table is one block. AsciiDoc is t
 |`find_blocks(text)` |the blocks that contain the text: `[(number, the text around it), ...]`
 |`replace_blocks(start, end, adoc, stamps=None)` |replaces the blocks with a piece of AsciiDoc of any number of blocks. Returns how many were put in. With the `stamps` of an earlier read it is refused when a block has changed since
 |`insert_blocks(at, adoc)` |inserts before block `at` (at the end when `at` is `block_count`)
-|`format_blocks(a, b, color=…, size=…, font=…, align=…, line_spacing=…, space_before=…, space_after=…, bold=…, italic=…, underline=…, strike=…, highlight=…)` |gives blocks `a` to `b` the look the Home tab's buttons give. `None` takes a setting away. The macro recorder writes looks that AsciiDoc cannot say (colour, size, face, alignment, spacing) in this form
+|`format_blocks(start, end=None, color=…, size=…, font=…, align=…, line_spacing=…, space_before=…, space_after=…, bold=…, italic=…, underline=…, strike=…, highlight=…)` |gives blocks `start` to `end` (only `start` when it is left out) the look the Home tab's buttons give. `None` takes a setting away. The macro recorder writes looks that AsciiDoc cannot say (colour, size, face, alignment, spacing) in this form
 |`delete_blocks(start, end=None, stamps=None)` |deletes the blocks. Returns how many
 |`adoc()`, `text()` |the whole document as AsciiDoc, or the body as plain text
 |`fields()`, `extract(name)` |the named fill-in fields as `[(name, value), ...]`, and the value of the first field of a name (None when there is none). In an odt, input fields (named by their description), user fields and variables (named by their declaration; filling one changes every place that shows it) work the same way
@@ -254,7 +257,7 @@ A block is refused with the reason when its number is out of range, and a piece 
 
 In a document that is only shown (a docx opened for viewing, or protected), a macro runs and can read and export; what it tries to change is refused with the same reason as an edit by hand. In the code view of an `.adoc` the blocks cannot be changed; use `d.set_text(text)`.
 A macro that is run from a button or the dialog attaches to its own document, also when you look at another tab meanwhile.
-The macro talks to the app over the socket, which Windows does not have; there the macros of a document do not run (the engine, `officework.doc`, works everywhere).
+The macro talks to the app over the socket, which Windows does not have; there the macros that drive the open sheet or document do not run (the engine, `officework.sheet` and `officework.doc`, works everywhere).
 
 === Named form fields — the backbone of forms
 
@@ -275,7 +278,7 @@ For write-and-send documents (notices, contracts) use `{{placeholder}}` places i
 === Recording a macro
 
 View > Record macro starts a recording, and the same button stops it (Pause recording stops it for a while). What you do to the document becomes block operations of `officework.app.doc`: typed and changed paragraphs, headings, lists, tables you insert, a deleted paragraph and a filled field. A run of typing is one `replace_blocks`. The recording becomes a new macro of the document's folder and the dialog opens on it, so it runs as it stands.
-What a block cannot say is not written: a change of the page, a header, a footer, a shape, a note or a style becomes a comment line that says so. A change of the look of the characters that AsciiDoc cannot write is not recorded.
+What a block cannot say is not written: a change of the page, a header, a footer, a shape, a note or a style becomes a comment line that says so. A change of the colour, size or face of only a part of a paragraph becomes a comment line too.
 The macros you run while recording are not recorded.
 
 == Macros written by an AI outside the app
@@ -339,10 +342,10 @@ So on macOS and Windows, *read a macro before you place it*. Do not place a macr
 |===
 |Message |Meaning
 
-|`cannot connect to aiseed-office` |the app is not running — start it first (`xw.Book()` starts it for you)
+|`aiseed-office に繋がりません` (cannot connect) |the app is not running — start it first (`xw.Book()` starts it for you)
 |`the tab that is shown is a workbook, not a document` |the macro was started from outside the app while a workbook is in front — run it from the document
-|`… is only shown` |the document is open for viewing or protected: reading works, changing is refused
-|`out of range` |the block number is not in the document — read `block_count` or `outline()` first
+|`This docx is opened to be looked at …` |the document is open for viewing or protected: reading works, changing is refused
+|`範囲の外` (out of range) |the block number is not in the document — read `block_count` or `outline()` first
 |`KeyError` from `fill` |no field of that name — name it on the Form tab, or check with `fields()`
-|`macro: <last error line>` |the script raised — in a spreadsheet nothing was changed; in a document what it changed before the error is there, and one Ctrl+Z takes it back
+|`Macro: <last error line>` |the script raised — in a spreadsheet nothing was changed; in a document what it changed before the error is there, and one Ctrl+Z takes it back
 |===

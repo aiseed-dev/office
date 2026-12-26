@@ -16,9 +16,9 @@ In a document, there are three.
 |===
 |Contents |What it does
 
-|link:../Left panel/Headings.adoc[Headings] |Lists the headings of the document. Press one to jump there
-|link:../Left panel/Comment.adoc[Comment] |Lists the comments in the document
-|link:../Left panel/Find.adoc[Find] |Searches for text and replaces it
+|link:../Left%20panel/Headings.adoc[Headings] |Lists the headings of the document. Press one to jump there
+|link:../Left%20panel/Comment.adoc[Comment] |Lists the comments in the document
+|link:../Left%20panel/Find.adoc[Find] |Searches for text and replaces it
 |===
 
 In a sheet, there are two. The panel opens with the search panel.
@@ -27,8 +27,8 @@ In a sheet, there are two. The panel opens with the search panel.
 |===
 |Contents |What it does
 
-|link:../Left panel/Find.adoc[Find] |Searches for text and replaces it
-|link:../Left panel/Comment.adoc[Comment] |Lists the comments on cells. When you press it, the comments on the cells also become visible
+|link:../Left%20panel/Find.adoc[Find] |Searches for text and replaces it
+|link:../Left%20panel/Comment.adoc[Comment] |Lists the comments on cells. When you press it, the comments on the cells also become visible
 |===
 
 A spreadsheet has no screen for headings.

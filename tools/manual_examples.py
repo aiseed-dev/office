@@ -113,6 +113,7 @@ def tracked(ns):
 SETUP = [
     ("d.changes[0]", tracked),
     ('Path("仕事")', lambda ns: (pathlib.Path("仕事").mkdir(exist_ok=True), pathlib.Path("仕事/あ.adoc").write_text("字\n"))),
+    ('Path("work")', lambda ns: (pathlib.Path("work").mkdir(exist_ok=True), pathlib.Path("work/a.adoc").write_text("字\n"))),
 ]
 
 

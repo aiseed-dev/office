@@ -7,4 +7,4 @@ It is in the Formula tab.
 **It does the same as the same button in the Home tab.**
 The description is on one page.
 
-link:../Home/Name manager.adoc[See "Name manager" in the Home tab]
+link:../Home/Name%20manager.adoc[See "Name manager" in the Home tab]

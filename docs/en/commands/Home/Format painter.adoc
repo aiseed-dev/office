@@ -22,4 +22,4 @@ Esc cancels.
 
 (Not available yet.)
 
-To copy formats one by one, use the items in link:Format cells.adoc[Format cells].
+To copy formats one by one, use the items in link:Format%20cells.adoc[Format cells].

@@ -44,7 +44,7 @@ The same program can be started in either window.
 |`pip install officework flet`, and aiseed office
 
 |Arguments that work in this window only
-|`zoom` and `spacing` of the pages, `scroll`, `on_change(name, value)` and `show_fields` of `Form`
+|`spacing` and `scroll` of `Doc` and `Sheet`, `zoom` of `Doc`
 |`sheet`, `read_only`, `watch`, `pages`, `history`, `ribbon`, `show_headers`, `show_grid`, `on_change`, `on_select`, `on_warning`
 |===
 
@@ -147,7 +147,7 @@ It does not show a grid with row and column headings.
 |Argument |Default |Meaning
 
 |`src`
-|(required)
+|none (an empty document or workbook)
 |A file path (`str` or `os.PathLike`), or an object that officework has opened: an `officework.doc.Doc` for `Doc`, an `officework.sheet.Book` for `Sheet`
 
 |`zoom`

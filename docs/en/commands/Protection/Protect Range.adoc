@@ -10,7 +10,7 @@ It registers the selected range as a range that can be edited even while the she
 It means the same as "Allow Edit Ranges" in Excel.
 
 * Cells inside the registered range can be typed in and cleared even while the sheet is protected
-* Cells outside the range are stopped according to their Cell lock setting (link:Protection.adoc[Protection], link:Cell lock.adoc[Cell lock])
+* Cells outside the range are stopped according to their Cell lock setting (link:Protection.adoc[Protection], link:Cell%20lock.adoc[Cell lock])
 
 The registered range stays in the xlsx, so you can edit the same range when you open it in Excel.
 

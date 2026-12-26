@@ -22,6 +22,6 @@ The same box as Large table on the Insert tab. *Convert to cells* has no dialog.
 [source,python]
 ----
 ws.to_large_table()
-ws.large_table_file = "data/売上.parquet"
+ws.large_table_file = "data/Sales.parquet"
 ws.to_cells()
 ----

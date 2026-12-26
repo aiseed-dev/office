@@ -2,9 +2,7 @@
 
 _日本語版(secondary): link:../ja/tutorial-word.adoc[tutorial-word.adoc]_
 
-Type the code and it runs. The code on this page is the same code as the
-acceptance tests under test/, so *if it stops working, a test notices
-before you do*.
+Type the code and it runs.
 
 Writing against officework feels the same as writing against python-docx.
 The only difference is the import line:
@@ -18,8 +16,7 @@ from officework import doc       # with officework
 d = doc.Doc()
 ----
 
-The code below runs the same way under either one. test/same_code_docx.py
-confirms that on every run.
+The code below runs the same way under either one.
 
 == Part 1: one notice
 
@@ -119,9 +116,3 @@ d.save("sign-notice.docx")
 
 * If the image file is not found it stops there and says so. It does not
   quietly leave an empty frame
-
-== Parts still to come
-
-. Part 3: tidying with styles, deciding the typeface and size in one place
-. Part 4: a form with named fields, filled from a macro
-. Part 5: a mail-merge template, producing many documents from one

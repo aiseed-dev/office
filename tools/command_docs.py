@@ -29,6 +29,7 @@ docs/ja/commands/
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).parent))
@@ -39,6 +40,11 @@ EN_SAKI = ROOT / "docs/en/commands"
 
 # ファイル名に使えない字を置き換える
 NG = re.compile(r'[/\\:*?"<>|]')
+
+
+def link_to(path: str) -> str:
+    """A path as the address of a `link:` (Asciidoctor does not read one with a blank)"""
+    return path.replace(" ", "%20")
 
 
 def name(label: str) -> str:
@@ -287,7 +293,7 @@ def annai(q, honmono):
     """
     text = q.read_text(encoding="utf-8")
     for rel in re.findall(r"link:([^\[]+)\[", text):
-        saki = (q.parent / rel).resolve()
+        saki = (q.parent / unquote(rel)).resolve()
         if saki != q.resolve() and saki in honmono:
             return True
     return False
@@ -307,11 +313,13 @@ def write_en_index():
             if tab not in content:
                 tab_order.append(tab)
                 content[tab] = []
-            content[tab].append((title, en))
+            # Two buttons of one tab can share a page (the two "update table" buttons)
+            if (title, en) not in content[tab]:
+                content[tab].append((title, en))
     for tab in tab_order:
         o += [f"== {TAB_EN[tab]}", ""]
         for title, en in content[tab]:
-            o.append(f"* link:{en.relative_to(EN_SAKI).as_posix()}[{title}]")
+            o.append(f"* link:{link_to(en.relative_to(EN_SAKI).as_posix())}[{title}]")
         o.append("")
     EN_SAKI.mkdir(parents=True, exist_ok=True)
     (EN_SAKI / "README.adoc").write_text("\n".join(o) + "\n", encoding="utf-8")
@@ -363,7 +371,7 @@ def check_en() -> int:
                 bad.append(f"{where}: {what}: {x} in Japanese, {y} in English")
         en_links = [rel for rel in re.findall(r"link:([^\[\s][^\[]*)\[", b)
                     if "#" not in rel and not rel.startswith("http")
-                    and not (en.parent / rel).resolve().exists()]
+                    and not (en.parent / unquote(rel)).resolve().exists()]
         for rel in en_links:
             bad.append(f"{where}: link target does not exist: {rel}")
     for q in sorted(have - want):
@@ -424,13 +432,14 @@ def main() -> int:
                 if tab not in content:
                     tab_order.append(tab)
                     content[tab] = []
-                content[tab].append((label, p))
+                if (label, p) not in content[tab]:
+                    content[tab].append((label, p))
         for tab in tab_order:
             o += [f"== {tab}", ""]
             for label, p in content[tab]:
                 if p.exists():
                     to = p.relative_to(SAKI).as_posix()
-                    o.append(f"* link:{to}[{label}]")
+                    o.append(f"* link:{link_to(to)}[{label}]")
                 else:
                     o.append(f"* {label}(まだ)")
             o.append("")

@@ -16,5 +16,5 @@ It finds text and replaces it with other text. *It finds the text even across br
 
 [source,python]
 ----
-d.replace("本文", "文書")      # returns the number replaced
+d.replace("draft", "final")      # returns the number replaced
 ----

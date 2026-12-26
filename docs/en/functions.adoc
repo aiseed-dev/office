@@ -3,6 +3,8 @@
 = Functions
 :toc: left
 
+_日本語版(secondary): link:../ja/functions.adoc[functions.adoc]_
+
 The functions you can use in formulas. Only functions this
 app actually computes are listed. The descriptions come from
 the same source as the Insert Function dialog (Formulas tab,

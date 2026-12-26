@@ -20,11 +20,11 @@ On a large table the same button changes the file name of the table.
 == Dialog
 
 A box opens with the file name of the table.
-It starts as `workbook-sheet.parquet`: for the sheet 売上 of `決算.sheet.adoc`, it is `決算-売上.parquet`.
+It starts as `workbook-sheet.parquet`: for the sheet Sales of `Accounts.sheet.adoc`, it is `Accounts-Sales.parquet`.
 For a workbook that was never saved, the name of the new workbook is used.
 
 ....
-data/売上.parquet
+data/Sales.parquet
 ....
 
 The file must be in the folder of the workbook or in a folder under it, and its name ends in `.parquet`.
@@ -37,10 +37,10 @@ Enter confirms and Esc cancels. Ctrl+Z undoes it.
 ----
 import polars as pl
 
-df = pl.read_csv("売上.csv")
-ws.write_df(df, large_table=True, file="data/売上.parquet")
+df = pl.read_csv("sales.csv")
+ws.write_df(df, large_table=True, file="data/Sales.parquet")
 ws.to_large_table()
-ws.large_table_file = "data/売上.parquet"
+ws.large_table_file = "data/Sales.parquet"
 ----
 
 Other libraries have no large table.

@@ -1,5 +1,7 @@
 = 対応表 — メニュー・API・python-docx・openpyxl
 
+_元は英語版(link:../en/api-coverage.adoc[api-coverage.adoc])です。こちらは日本語訳です。_
+
 画面のボタンと、プログラムの書き方を引く1枚です。
 
 * 画面で押している*ボタンの名前*から、プログラムの書き方を引く
@@ -88,8 +90,8 @@ def 大文字にする(段落):
 |Open URL |link:commands/ファイル/URLを開く.adoc[URLを開く] | |— |— |—
 |Recover |link:commands/ファイル/復旧.adoc[復旧]・link:commands/保護/復旧.adoc[保護] | |— |— |—
 |Merge data (CSV) |link:commands/ファイル/データを差し込む.adoc[データを差し込む(CSV)] |✅ |mcp.doc_merge_fields() / mcp.doc_fill(1行分) |— |—
-|Export for the web (HTML) |link:commands/ファイル/Web の形で書き出す.adoc[Web の形で書き出す(HTML)] | |— |— |—
-|Convert to adoc (split text and formatting) |link:commands/ファイル/adoc 形式にする.adoc[adoc 形式にする(本文と書式を分ける)] | |— |— |—
+|Export for the web (HTML) |link:commands/ファイル/Web%20の形で書き出す.adoc[Web の形で書き出す(HTML)] | |— |— |—
+|Convert to adoc (split text and formatting) |link:commands/ファイル/adoc%20形式にする.adoc[adoc 形式にする(本文と書式を分ける)] | |— |— |—
 |Format |link:commands/ファイル/書式.adoc[書式] |✅ |d.format / doc.formats(フォルダー) / doc.make_variant(…) |d.styles["Normal"].font |—
 |Save as template |link:commands/ファイル/テンプレートとして保存.adoc[テンプレートとして保存] |✅ |d.save("テンプレート/名前.adoc") |— |—
 |Open file location |link:commands/ファイル/ファイルの場所を開く.adoc[ファイルの場所を開く] | |— |— |—
@@ -106,6 +108,7 @@ def 大文字にする(段落):
 |英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
 
 |image:../../face/icons/copy.svg[,16,16] Copy / image:../../face/icons/cut.svg[,16,16] Cut / image:../../face/icons/paste.svg[,16,16] Paste |link:commands/ホーム/コピー.adoc[コピー] / link:commands/ホーム/切り取り.adoc[切り取り] / link:commands/ホーム/貼り付け.adoc[貼り付け] |✅ |p.text = 値 / s['A1'] = 値 / c.text = 値 |p.text = 値 |ws['A1'] = 値
+|image:../../face/icons/copystyle.svg[,16,16] Format painter |link:commands/ホーム/書式のコピー.adoc[書式のコピー] | |— |— |—
 |image:../../face/icons/fontname.svg[,16,16] Font |link:commands/ホーム/フォント.adoc[フォント] |✅ |r.font / c.font |r.font.name |c.font = Font(name=…)
 |image:../../face/icons/fontsize.svg[,16,16] Font size / image:../../face/icons/incfont.svg[,16,16] Increment font size / image:../../face/icons/decfont.svg[,16,16] Decrement font size |link:commands/ホーム/フォントのサイズ.adoc[フォントのサイズ] / link:commands/ホーム/フォントサイズの拡大.adoc[フォントサイズの拡大] / link:commands/ホーム/フォントサイズの縮小.adoc[フォントサイズの縮小] |✅ |r.size_pt / c.font |r.font.size |c.font = Font(size=…)
 |image:../../face/icons/changecase.svg[,16,16] Change case |link:commands/ホーム/大文字小文字を変更.adoc[大文字小文字を変更] |✍ |r.text = r.text.upper() |— |—
@@ -132,7 +135,6 @@ def 大文字にする(段落):
 |image:../../face/icons/styles.svg[,16,16] Paragraph style |link:commands/ホーム/段落のスタイル.adoc[段落のスタイル] |✅ |p.style |p.style |—
 |image:../../face/icons/replace.svg[,16,16] Replace |link:commands/ホーム/置き換え.adoc[置き換え] |✅ |d.replace(前, 後) |— |—
 |image:../../face/icons/select-all.svg[,16,16] Select all |link:commands/ホーム/すべて選択.adoc[すべて選択] |✍ |for p in d.paragraphs: … |— |—
-|image:../../face/icons/copystyle.svg[,16,16] Format painter |link:commands/ホーム/書式のコピー.adoc[書式のコピー] | |— |— |—
 |image:../../face/icons/ruby.svg[,16,16] Show phonetic guide |link:commands/ホーム/ふりがなの表示_非表示.adoc[ふりがなの表示/非表示] |✅ |c.phonetic.visible / c.set_phonetic(show=True) |— |—
 |image:../../face/icons/ruby.svg[,16,16] Edit phonetic guide |link:commands/ホーム/ふりがなの編集.adoc[ふりがなの編集] |✅ |c.phonetic.text |— |—
 |image:../../face/icons/fillparag.svg[,16,16] Fill colour |link:commands/ホーム/塗りつぶしの色.adoc[塗りつぶしの色] |✅ |c.fill |— |c.fill = PatternFill(…)
@@ -168,6 +170,8 @@ def 大文字にする(段落):
 |image:../../face/icons/insimage.svg[,16,16] Insert image |link:commands/挿入/画像を挿入.adoc[画像を挿入] |✅ |d.add_picture(パス) |d.add_picture(パス) |ws.add_image(…)
 |image:../../face/icons/insshape.svg[,16,16] Insert shape |link:commands/挿入/図形を挿入.adoc[図形を挿入] | |— |— |—
 |image:../../face/icons/inschart.svg[,16,16] Insert chart |link:commands/挿入/グラフを挿入.adoc[グラフを挿入] | |— |— |ws.add_chart(…)
+|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |link:commands/左パネル/コメント.adoc[コメント]・link:commands/挿入/コメント.adoc[挿入] |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
+|image:../../face/icons/inshyperlink.svg[,16,16] Add link |link:commands/挿入/ハイパーリンクを追加.adoc[ハイパーリンクを追加] |✅ |c.hyperlink |— |c.hyperlink
 |image:../../face/icons/instext.svg[,16,16] Insert text box |link:commands/挿入/テキストボックスの挿入.adoc[テキストボックスの挿入] | |— |— |—
 |image:../../face/icons/dropcap.svg[,16,16] Insert drop cap |link:commands/挿入/ドロップキャップの挿入.adoc[ドロップキャップの挿入] | |— |— |—
 |image:../../face/icons/text-from-file.svg[,16,16] Text from File |link:commands/挿入/ファイルからのテキスト.adoc[ファイルからのテキスト] |✍ |d.add_paragraph(open('メモ.txt').read()) |— |—
@@ -183,8 +187,6 @@ def 大文字にする(段落):
 |image:../../face/icons/inscheckbox.svg[,16,16] Checkbox |link:commands/フォーム/チェックボックス.adoc[チェックボックス]・link:commands/挿入/チェックボックス.adoc[挿入] | |— |— |—
 |image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |link:commands/挿入/推奨チャートを挿入.adoc[推奨チャートを挿入] |✍ |s.values を polars に渡して選ぶ |— |—
 |image:../../face/icons/inssparkline.svg[,16,16] Insert sparkline |link:commands/挿入/スパークラインを挿入する.adoc[スパークラインを挿入する] | |— |— |—
-|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |link:commands/左パネル/コメント.adoc[コメント]・link:commands/挿入/コメント.adoc[挿入] |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
-|image:../../face/icons/inshyperlink.svg[,16,16] Add link |link:commands/挿入/ハイパーリンクを追加.adoc[ハイパーリンクを追加] |✅ |c.hyperlink |— |c.hyperlink
 |image:../../face/icons/insslicer.svg[,16,16] Insert slicer |link:commands/挿入/スライサーを挿入.adoc[スライサーを挿入] | |— |— |—
 |===
 
@@ -194,7 +196,7 @@ def 大文字にする(段落):
 |===
 |英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
 
-|image:../../face/icons/pen.svg[,16,16] Pen / image:../../face/icons/highlighter.svg[,16,16] Highlighter / image:../../face/icons/eraser.svg[,16,16] Eraser / image:../../face/icons/select-tool.svg[,16,16] Select |link:commands/描画/ペン.adoc[ペン] / link:commands/描画/蛍光ペン.adoc[蛍光ペン] / link:commands/描画/消しゴム.adoc[消しゴム] / link:commands/描画/選択.adoc[選択] | |— |— |—
+|image:../../face/icons/select-tool.svg[,16,16] Select / image:../../face/icons/pen.svg[,16,16] Pen / image:../../face/icons/highlighter.svg[,16,16] Highlighter / image:../../face/icons/eraser.svg[,16,16] Eraser |link:commands/描画/選択.adoc[選択] / link:commands/描画/ペン.adoc[ペン] / link:commands/描画/蛍光ペン.adoc[蛍光ペン] / link:commands/描画/消しゴム.adoc[消しゴム] | |— |— |—
 |===
 
 == レイアウト
@@ -280,7 +282,7 @@ def 大文字にする(段落):
 |image:../../face/icons/subtotal.svg[,16,16] Subtotals |link:commands/データ/小計.adoc[小計]・link:commands/ピボットテーブル/小計.adoc[ピボットテーブル] |✍ |s['A9'] = '=SUBTOTAL(9,A2:A8)' |— |—
 |image:../../face/icons/datatable.svg[,16,16] Data table |link:commands/データ/データテーブル.adoc[データテーブル] | |— |— |—
 |image:../../face/icons/python.svg[,16,16] Python |link:commands/データ/Python.adoc[Python] | |— |— |—
-|image:../../face/icons/csv-kind.svg[,16,16] CSV format |link:commands/データ/CSV の形.adoc[CSV の形] |✍ |csv モジュールで読む |— |—
+|image:../../face/icons/csv-kind.svg[,16,16] CSV format |link:commands/データ/CSV%20の形.adoc[CSV の形] |✍ |csv モジュールで読む |— |—
 |image:../../face/icons/flash-fill.svg[,16,16] Fill by example |link:commands/データ/フラッシュフィル.adoc[フラッシュフィル] |✍ |s['B2'] = s['A2'].value.split()[0] |— |—
 |===
 
@@ -333,6 +335,7 @@ def 大文字にする(段落):
 |image:../../face/icons/caption.svg[,16,16] Caption |link:commands/参考資料/図表番号.adoc[図表番号] | |— |— |—
 |image:../../face/icons/btn-cross-reference.svg[,16,16] Cross-reference |link:commands/参考資料/相互参照.adoc[相互参照] | |— |— |—
 |image:../../face/icons/footnote.svg[,16,16] Footnote |link:commands/参考資料/脚注.adoc[脚注] | |— |— |—
+|image:../../face/icons/inshyperlink.svg[,16,16] Add link |link:commands/挿入/ハイパーリンクを追加.adoc[ハイパーリンクを追加] |✅ |*挿入と同じ* — c.hyperlink |— |c.hyperlink
 |image:../../face/icons/contents.svg[,16,16] Table of figures |link:commands/参考資料/図表.adoc[図表] | |— |— |—
 |image:../../face/icons/tof-update.svg[,16,16] Update table of figures |link:commands/参考資料/テーブルの更新.adoc[テーブルの更新] | |*参考資料と同じ* |— |—
 |===
@@ -490,7 +493,23 @@ def 大文字にする(段落):
 |英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
 
 |Update field |link:commands/右クリック/フィールドの更新.adoc[フィールドの更新] |✅ |d.update_fields() |— |—
-|Skipped by this version |link:commands/右クリック/この版で読み飛ばしたもの.adoc[この版で読み飛ばしたもの] |✅ |d.unsupported |— |—
+|===
+
+== ファイル
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|Skipped by this version |link:commands/ファイル/この版で読み飛ばしたもの.adoc[この版で読み飛ばしたもの] |✅ |d.unsupported |— |—
+|===
+
+== 右クリック
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
 |— |形式を選択して貼り付け |❌ |画面の貼り付けです。プログラムは入れる値を自分で選べます |— |—
 |— |link:commands/右クリック/返信を追加.adoc[返信を追加] | |— |— |—
 |— |link:commands/右クリック/マクロの割り当て.adoc[マクロの割り当て] | |— |— |—

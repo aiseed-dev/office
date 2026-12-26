@@ -27,10 +27,10 @@ In this version, the following do not come back.
 
 Fields (table of contents, page number, date, cross-reference, EQ and so on) have a code, switches and the text of the result,
 and saving writes them back as they are. Saving does not recalculate the results. To recalculate them, use
-link:../Right-click/Update field.adoc[Update field] (`F9`). When you open the file in Word, you can update the table of contents and the like.
+link:../Right-click/Update%20field.adoc[Update field] (`F9`). When you open the file in Word, you can update the table of contents and the like.
 
 You can see what could not be read in the open document with the right-click item
-link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+link:Skipped%20by%20this%20version.adoc[Skipped by this version].
 When you save a document that has something listed there, the bottom of the screen also says
 "(elements that could not be read are not written back)".
 
@@ -60,9 +60,9 @@ What is written to an odt and what cannot be written are as follows.
 |===
 
 When something could not be written, the bottom of the screen says "(what the odt could not hold is listed below)".
-You can see the list in the right-click item link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+You can see the list in File > Info, under link:Skipped%20by%20this%20version.adoc[Skipped by this version].
 
-When you open a `.md`, it is saved as Markdown. Headings are written with `#`, bulleted lists with `-`, numbered lists with `1.`, horizontal rules as `---` with blank lines before and after, and tables with `|`. The text is not identical character for character, but the meaning is the same. Things Markdown cannot hold are not written, and the bottom of the screen says "(what Markdown could not hold is listed below)". These include the font, size and colour of characters, paragraph alignment and spacing, headers and footers, shapes, comments, tracked changes and merged cells. You can see the list in the right-click item link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+When you open a `.md`, it is saved as Markdown. Headings are written with `#`, bulleted lists with `-`, numbered lists with `1.`, horizontal rules as `---` with blank lines before and after, and tables with `|`. The text is not identical character for character, but the meaning is the same. Things Markdown cannot hold are not written, and the bottom of the screen says "(what Markdown could not hold is listed below)". These include the font, size and colour of characters, paragraph alignment and spacing, headers and footers, shapes, comments, tracked changes and merged cells. You can see the list in File > Info, under link:Skipped%20by%20this%20version.adoc[Skipped by this version].
 
 **Make a copy of an important docx or odt before you open it.**
 
@@ -77,9 +77,9 @@ If someone else has the same file open, the app stops without overwriting.
 
 [source,python]
 ----
-d.save("報告書.docx")
-b.save("売上.xlsx")
-d.save("報告.md")      # Markdown. What could not be written is added to d.unsupported
+d.save("report.docx")
+b.save("sales.xlsx")
+d.save("report.md")      # Markdown. What could not be written is added to d.unsupported
 ----
 
 If you call `d.save("….docx")` on a docx with tracked changes, it writes them with the tracked changes kept.

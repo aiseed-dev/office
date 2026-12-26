@@ -40,5 +40,5 @@ Other libraries write it like this.
 |===
 |Library |How to write it
 
-|openpyxl |`ws.delete_rows(行)`
+|openpyxl |`ws.delete_rows(row)`
 |===

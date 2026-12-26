@@ -11,7 +11,7 @@ It makes the paragraph at the cursor a heading that goes into the table of conte
 Each time you press it, the paragraph goes round Heading 1 → Heading 2 → Heading 3 → body text.
 If it is body text now, it becomes Heading 1.
 
-After that, press link:Update table of contents.adoc[Update table of contents], and the heading appears in the table of contents.
+After that, press link:Update%20table%20of%20contents.adoc[Update table of contents], and the heading appears in the table of contents.
 
 == Dialog
 

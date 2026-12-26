@@ -49,7 +49,7 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 |*Allowed actions*, *Suggest read-only*, *Recover* and *Backup interval*.
 
 |Home tab (Document)
-|*Text direction* (switches between vertical and horizontal writing), *Distributed* alignment, and the cell buttons *Align top*, *Align middle*, *Align bottom* and *Cell background colour*. In a vertical document the text of a table stays horizontal.
+|*Text direction* (switches between vertical and horizontal writing), *Distributed* alignment, and the cell buttons *Align top*, *Align middle*, *Align bottom* and *Fill colour*. In a vertical document the text of a table stays horizontal.
 |===
 
 == Buttons and menus that Euro-Office has and this app does not
@@ -72,9 +72,6 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 
 |Table of contents settings, List settings
 |The Table of Contents button opens the two styles and *Remove table of contents*. The Bullets, Numbering and Multilevel buttons open their galleries without a settings window.
-
-|Symbol window with a table for each font
-|The Symbol button opens a list of 40 symbols.
 
 |Sheet views (View tab, Sheet)
 |*Sheet View* lists the hidden sheets so that you can show one again. Sheets are hidden from the sheet tab menu. There are no *New* and *Close* buttons.
@@ -127,9 +124,9 @@ Where Euro-Office's Japanese differs from the words of Excel and Word, the Japan
 == Behaviour that differs
 
 * *Dark mode* is one button that switches between light and dark. Euro-Office has a list of themes. In a sheet the cells stay white in the dark mode, and in a document the paper stays white.
-* *Show Comments* of the Collaboration tab opens and closes the comments panel on the left.
+* *Show Comments* of the Collaboration tab opens and closes the comments panel on the left in a document. In a sheet it opens a menu of two items, *Show the comment list* and *Show notes on cells*.
 * The password reveal button shows a crossed-out eye after you press it. Euro-Office keeps the plain eye.
 * *Insert text box* in a document inserts a table of one cell. Euro-Office inserts a text box, which is a shape.
 * The numbers of a list go 1, (1), ア, (ア) by level in a document.
 * Find in a sheet opens a panel on the left. Euro-Office shows a small bar over the sheet.
-* A shape or SmartArt that came in a file cannot be selected in a sheet. Pressing it says why in the status bar. A picture can be selected, moved and resized.
+* A group of shapes or SmartArt that came in a file cannot be selected in a sheet. Pressing it says why in the status bar. Other shapes, pictures and charts can be selected, moved and resized.

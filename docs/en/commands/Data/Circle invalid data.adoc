@@ -6,7 +6,7 @@ It is in the Data tab.
 
 == What it does
 
-It marks cells that hold a value that does not fit their link:Data Validation.adoc[Data Validation] rule.
+It marks cells that hold a value that does not fit their link:Data%20Validation.adoc[Data Validation] rule.
 
 Press it again to remove the marks. The status bar shows "Marks cleared".
 

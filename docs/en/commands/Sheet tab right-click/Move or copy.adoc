@@ -29,7 +29,7 @@ The "Move or copy" screen opens.
 [source,python]
 ----
 b.add_sheet("May")
-b.move_sheet("May", 0)           # 0 is the leftmost place
+b.move_sheet("May", -1)          # one place to the left; 1 is one place to the right
 b.copy_worksheet(b["May"])       # make a copy of the sheet
 ----
 

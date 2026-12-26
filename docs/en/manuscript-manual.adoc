@@ -1,6 +1,6 @@
 = Manuscript guide — write once, publish in four shapes
 
-_日本語版(secondary): link:../ja/manuscript-manual.adoc[manuscript-manual.ja.adoc]_
+_日本語版(secondary): link:../ja/manuscript-manual.adoc[manuscript-manual.adoc]_
 
 This guide covers writing a manuscript in aiseed office and publishing it in
 four shapes: AsciiDoc, a Word document (docx), a web page (HTML), and PDF.
@@ -124,7 +124,7 @@ In every shape, the look comes from the folder's format.
 === Turning a received Word document into a manuscript
 
 A document received as docx opens and reads as is. To make it an AsciiDoc
-manuscript, press "Convert to adoc (split content from formatting)" on the
+manuscript, press "Convert to adoc (split text and formatting)" on the
 File tab.
 
 The body becomes `.adoc`; typefaces and margins become `書式/name.toml`.

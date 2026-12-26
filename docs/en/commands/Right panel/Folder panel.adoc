@@ -31,9 +31,9 @@ A `.ipynb` file opens in JupyterLab, for example. The setting of the computer is
 
 == Get from Server
 
-The button `Get from Server` is beside `+ Folder` and `+ Document`. It downloads files and folders from a folder on a server into the folder that the panel shows. For one document that you want to open at once, link:../File/Download from Server.adoc[Download from Server] of the File page is simpler. Both use the same code.
+The button `Get from Server` is beside `+ Folder` and `+ Document`. It downloads files and folders from a folder on a server into the folder that the panel shows. For one document that you want to open at once, link:../File/Download%20from%20Server.adoc[Download from Server] of the File page is simpler. Both use the same code.
 
-The connection is the `sftp` command of OpenSSH and the settings you use for `ssh`; no password or key is asked for, held or stored. The address, its two ways of writing, the remembered addresses, the time limits and the messages of the connection are those of link:../File/Download from Server.adoc[Download from Server]. Nothing is sent to a server except while you use this button or `Upload to Server`.
+The connection is the `sftp` command of OpenSSH and the settings you use for `ssh`; no password or key is asked for, held or stored. The address, its two ways of writing, the remembered addresses, the time limits and the messages of the connection are those of link:../File/Download%20from%20Server.adoc[Download from Server]. Nothing is sent to a server except while you use this button or `Upload to Server`.
 
 The dialog asks for the address, then lists the folder on the server:
 
@@ -56,8 +56,8 @@ The Python of a downloaded folder follows the rules of any folder of this comput
 
 Right-click a file or a folder in the panel. The menu has one item, `Upload to Server`. A click anywhere else closes the menu without doing anything.
 
-* *A file or folder that was downloaded* (with `Get from Server` or link:../File/Download from Server.adoc[Download from Server]) goes back to the place it came from. Nothing is asked.
-* *Any other* asks for the address of a folder on the server: "Send {name} to which folder on the server?". The file or folder goes into that folder under its own name. The dialog is that of link:../File/Upload to Server.adoc[Upload to Server].
+* *A file or folder that was downloaded* (with `Get from Server` or link:../File/Download%20from%20Server.adoc[Download from Server]) goes back to the place it came from. Nothing is asked.
+* *Any other* asks for the address of a folder on the server: "Send {name} to which folder on the server?". The file or folder goes into that folder under its own name. The dialog is that of link:../File/Upload%20to%20Server.adoc[Upload to Server].
 
 A folder is sent with every file below it (names that begin with `.` are left out, so `.git` and temporary files stay here). The folders are made on the server first; a folder that is there already is no error.
 
@@ -98,7 +98,7 @@ If you only need to work with files, you can write it directly in Python.
 ----
 from pathlib import Path
 
-(Path("仕事") / "資料").mkdir()              # create a folder
-(Path("仕事") / "あ.adoc").rename("仕事/い.adoc")   # rename
-(Path("仕事") / "い.adoc").unlink()          # delete
+(Path("work") / "papers").mkdir(parents=True)              # create a folder
+(Path("work") / "a.adoc").rename("work/b.adoc")   # rename
+(Path("work") / "b.adoc").unlink()          # delete
 ----

@@ -30,7 +30,7 @@ When there is none, the format itself is used.
 
 To switch the format, press its check or its name in the list.
 To make a new one, use "Format" at the top of
-link:../Right panel/Styles.adoc[Styles] in the right panel.
+link:../Right%20panel/Styles.adoc[Styles] in the right panel.
 In the text view of an `.adoc`, the same "Format" list is above the pages, and a choice changes the `:書式:` line of the text.
 This page has no rename and no delete for a format,
 because the other documents of the folder would no longer find it.
@@ -71,10 +71,10 @@ link:../../python-manual.adoc[Python manual].
 from officework import doc
 from officework.app import doc as opened
 
-doc.formats("報告")                       # {"標準": [], "通知文": ["web", "print"]}
-doc.make_variant("報告", "通知文", "web")  # the same as "Make the Web one"
-d = doc.Doc.open("報告/通知.adoc")
-d.format = "通知文"                       # switch the format (an .md writes it in the front matter)
+doc.formats("reports")                       # {"標準": [], "notice": ["web", "print"]}
+doc.make_variant("reports", "notice", "web")  # the same as "Make the Web one"
+d = doc.Doc.open("reports/letter.adoc")
+d.format = "notice"                       # switch the format (an .md writes it in the front matter)
 d = opened.Doc.attach()                   # on the open document
 d.format                                  # the name of the format in use (None when it names none)
 ----

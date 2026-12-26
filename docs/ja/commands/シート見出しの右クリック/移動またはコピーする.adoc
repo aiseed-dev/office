@@ -29,7 +29,7 @@
 [source,python]
 ----
 b.add_sheet("五月")
-b.move_sheet("五月", 0)          # 0 は一番左
+b.move_sheet("五月", -1)         # 左へ 1 枚ぶん。1 なら右へ 1 枚ぶん
 b.copy_worksheet(b["五月"])      # シートの写しを作る
 ----
 

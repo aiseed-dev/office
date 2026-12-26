@@ -24,7 +24,7 @@ R8.8.25
 If the date in the document changed on the day you print, it would no longer match your file copy.
 
 If you need a date that changes every day, insert it with
-link:../File/Merge data.adoc[Merge data].
+link:../File/Merge%20data.adoc[Merge data].
 
 == From a program
 

@@ -101,7 +101,7 @@ ws.title = "Quotation"
 for col, w in zip("ABCD", (16, 8, 10, 12)):
     ws.column_dimensions[col].width = w
 
-# Title: merge three columns, large and centred
+# Title: merge four columns, large and centred
 ws.merge_cells("A1:D1")
 c = ws.cell(1, 1)
 c.value = "QUOTATION"

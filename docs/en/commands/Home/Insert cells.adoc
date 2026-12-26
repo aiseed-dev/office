@@ -41,5 +41,5 @@ Other libraries write it like this.
 |Library |How to write it
 
 |python-docx |`t.add_row()`
-|openpyxl |`ws.insert_rows(行)`
+|openpyxl |`ws.insert_rows(row)`
 |===

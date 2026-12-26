@@ -14,7 +14,7 @@ A field shows the result stored in the document as it is. It is not recalculated
 * If a range is selected, it recalculates the fields in that range.
 * If no range is selected, it recalculates the field under the cursor.
 * If the cursor is in a row of a table of contents, it recalculates the page numbers of all the rows of the table of contents.
-  To rebuild the entries of the table of contents themselves, use link:../References/Update table of contents.adoc[Update table of contents].
+  To rebuild the entries of the table of contents themselves, use link:../References/Update%20table%20of%20contents.adoc[Update table of contents].
 
 The fields that are recalculated are cross-references (page numbers and bookmark text), date, time, sequence numbers, and
 document information fields (author, title and so on). A cross-reference without a bookmark is left as it is.

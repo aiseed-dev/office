@@ -16,9 +16,9 @@ In a document, there are three.
 |===
 |Contents |What it does
 
-|link:../Right panel/Settings.adoc[Settings] |Changes the formatting where the cursor is
-|link:../Right panel/Styles.adoc[Styles] |Chooses the style of the current paragraph (only for adoc)
-|link:../Right panel/Folder panel.adoc[Folder panel] |Works with the files in the folder
+|link:../Right%20panel/Settings.adoc[Settings] |Changes the formatting where the cursor is
+|link:../Right%20panel/Styles.adoc[Styles] |Chooses the style of the current paragraph (only for adoc)
+|link:../Right%20panel/Folder%20panel.adoc[Folder panel] |Works with the files in the folder
 |===
 
 In a sheet, there are three.
@@ -29,7 +29,7 @@ In a sheet, there are three.
 
 |Cell settings |Changes the formatting of the cell at the cursor
 |Shapes and images |Changes the size and position of the selected shape or image
-|link:../Right panel/Folder panel.adoc[Folder panel] |Works with the files in the folder
+|link:../Right%20panel/Folder%20panel.adoc[Folder panel] |Works with the files in the folder
 |===
 
 A sheet has no styles screen. Both in a document and in a sheet, change the page settings from Layout in the ribbon.

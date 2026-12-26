@@ -1,6 +1,6 @@
 = Document manual (docx, odt, adoc, md)
 
-_日本語版(secondary): link:../ja/writer-manual.adoc[writer-manual.ja.adoc]_
+_日本語版(secondary): link:../ja/writer-manual.adoc[writer-manual.adoc]_
 
 *This manual describes the next version of the Document editor.* Anything not yet in the released 0.1.0-alpha.22 is marked *(coming in the next version)*.
 Those parts describe what we are building, not what ships today.
@@ -38,11 +38,11 @@ An .adoc opens on its pages. You can also edit its text beside its pages (View t
 | |What it does
 
 |*Display* |Everything in the file you opened *is shown* — including blocks whose meaning we don't know; their characters still appear
-|*Editing* |What you can edit visually is *a subset* (the 27 rows in "What to write, which button, what comes out"). Ruby and form fields are our own extensions
+|*Editing* |What you can edit visually is *a subset* (the 38 rows in "What to write, which button, what comes out"). Ruby and form fields are our own extensions
 |*Saving* |The source you opened *is not damaged*. Blocks we don't know are written back exactly as they were
 |===
 
-Delimited blocks are shown with a look of their own and their lines can be edited: code `----` (the language of `[source,python]` is kept), literal `....`, example `====`, sidebar `****`, verse `[verse]`, and admonition blocks (`[NOTE]` with `====`). The look comes from the template's styles (Code block, Example block and so on).
+Delimited blocks are shown with a look of their own and their lines can be edited: code `----` (the language of `[source,python]` is kept), literal `....`, example `====`, sidebar `****`, verse `[verse]`, and admonition blocks (`[NOTE]` with `====`). The look comes from the styles of the format (Code block, Example block and so on).
 Comments (`//` lines and `////` blocks) are not shown on screen, on paper or on the Web; they are kept on save.
 `include::`, `ifdef::`, `[…]` attribute lines and the delimiter lines themselves *are visible but not editable*.
 Put the caret in one and type, and the app says so instead.
@@ -82,7 +82,7 @@ page too. "Open folder" chooses a folder, and the next start shows that folder. 
 remembered, the app asks for one when it starts. When you start it
 with a file name, that file opens in a tab. Closing the last tab brings back the Home page. The
 Home page is always one click away at the left end of the tab bar ("aiseed office").
-"Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New from template.adoc[New from template]). File > New from template shows the same tiles.
+"Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New%20from%20template.adoc[New from template]). File > New from template shows the same tiles.
 
 Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page.
 "Search a folder" in the list at the left, right below "Open folder", opens the large search dialog of File > Search a folder.
@@ -91,9 +91,9 @@ Pressing a file name in the results opens the file in a new tab. The Find button
 
 The list at the left also has these items.
 
-* *Download from Server*: takes one file from a folder on a server and opens it in a new tab (link:commands/File/Download from Server.adoc[Download from Server]).
+* *Download from Server*: takes one file from a folder on a server and opens it in a new tab (link:commands/File/Download%20from%20Server.adoc[Download from Server]).
 * *Recover*: lists the backups of documents and workbooks that ended without being saved. Pressing one opens it in a new tab. The item is not shown when there is no backup (link:commands/File/Recover.adoc[Recover]).
-* *Advanced settings*: the settings of the whole app, such as the language, the colours of the screen, the text size and the name of the author. "Apply" also changes the tabs that are open (link:commands/File/Advanced settings.adoc[Advanced settings]).
+* *Advanced settings*: the settings of the whole app, such as the language, the colours of the screen, the text size and the name of the author. "Apply" also changes the tabs that are open (link:commands/File/Advanced%20settings.adoc[Advanced settings]).
 * *About*: the versions of the app and of the engine, and the license (link:commands/File/About.adoc[About]).
 
 A file the app cannot open itself is handed to the program the system has chosen for it when you click it in the files of the folder. This is done only for a PDF, a picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`; not `svg`), a text file (`txt`, `md`, `log`) and a CSV or TSV file (`csv`, `tsv`). The extension is compared without regard to case. Any other file (for example `.sh`, `.desktop`, `.deb`, `.AppImage`, `.exe`, `.py`, `.html`, `.svg`, or a file without an extension) is not opened: the status bar says that the file is not opened, with its extension, and the folder that holds the file is opened instead.
@@ -105,14 +105,14 @@ Install `fonts-noto-cjk` or `fonts-ipaexfont`, or set `OFFICE_FONT=…`.
 
 The window frame follows the desktop-app convention. *Row 1*: save, print, undo, redo, and the document name (unsaved changes show a `*`; this row is also the window drag handle). *Row 2*: tabs on a white strip (the current tab is underlined; the 🔍 at the right edge is find & replace). *Bottom edge*: the status bar — page n/m, character count (character, not word, count — matching how Japanese documents are measured), status messages, proofreading, zoom.
 
-* *The File tab is a full-page view* — a menu on the left (New, Open, Open URL, 12 recent files, Save, Save As, Print, Protect, Properties, Open file location, Quit) and "Document info" on the right (statistics plus docx properties = author, title, and so on; click a field and type — it goes into docProps and is visible in Word)
+* *The File tab is a full-page view*: a menu on the left (‹ Back, New, New from template, Open, Recent (12 files), Save, Save As, Download As, Print, Protect, Info, Quit, Open Folder, Search a folder, Download from Server, Upload to Server, Open URL, Recover, Merge data (CSV), Export for the web (HTML), Convert to adoc (split text and formatting), Format, Save as template, Open file location, Advanced settings, About, Help, Feature request) and "Document info" on the right (statistics plus docx properties = author, title, and so on; click a field and type, and it goes into docProps and is visible in Word). Help and Feature request are grey
 * *File > About* shows the name and version of the app and of the engine, the copyright notice, that the program is free software under the AGPL-3.0-or-later and comes without warranty, and where the source code is. Three buttons open the full license text, the components included with the program and their licenses, and the Rust crates and their licenses. All three texts are inside the app, so they open without a network.
 * *Left panel* (View tab): headings / comments / search — click to jump
-* *Right panel* (View tab): settings board for character, paragraph, and page — the buttons are the same actions as the ribbon; active toggles are tinted
+* *Right panel* (View tab): the settings panels for paragraphs, tables, images and shapes; the icons at the right edge switch between them
 
 Where the menus and buttons differ from Euro-Office is collected in link:euro-office-differences.adoc[How this differs from Euro-Office].
 
-Tab order: *File / Home / Insert / Draw / Layout / References / Forms / Header & Footer / Collaboration / Protection / View / Plugins* (Plugins appears only when there is a button of your own).
+Tab order: *File / Home / Insert / Draw / Layout / References / Forms / Collaboration / Protection / View / Plugins* (Plugins appears only when there is a button of your own). While a header or footer is edited, a *Header & Footer* tab appears at the right end.
 
 == Basic keys
 
@@ -158,8 +158,8 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Shift+→ |Extend selection right
 |Ctrl+← |Word left (Sheet: to the data edge)
 |Ctrl+→ |Word right (Sheet: to the data edge)
-|Ctrl+Shift+← |Extend selection a word left (calc: to the edge)
-|Ctrl+Shift+→ |Extend selection a word right (calc: to the edge)
+|Ctrl+Shift+← |Extend selection a word left (in a sheet: to the edge)
+|Ctrl+Shift+→ |Extend selection a word right (in a sheet: to the edge)
 |PageUp |Page up
 |PageDown |Page down
 |Ctrl+F |Find and replace
@@ -247,7 +247,7 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 *Applies to the selected text.* With no selection, the word at the caret changes (a run of letters up to a space or a punctuation mark). At the end or start of a word, or in an empty paragraph, the text does not change and what you type next gets the look. In a table, a part of a cell takes only those characters, and several selected cells take everything in them.
 Bold, italic, underline, strikethrough, super/subscript, text color, highlight, font (from this machine's font list), size, change case, clear formatting.
 
-The text colour, highlight and paragraph background buttons use the last colour chosen (the bar under the icon shows it). Highlight has 16 colours, and with no selection it becomes a pen that colours the text you select next. *Copy Style* carries the character and the paragraph format, and one click on a word gives it to that word and its paragraph. *Replace* puts the selected text in the search box and marks all hits in yellow.
+The text colour, highlight and paragraph background buttons use the last colour chosen (the bar under the icon shows it). Highlight has 16 colours, and with no selection it becomes a pen that colours the text you select next. *Format painter* carries the character and the paragraph format, and one click on a word gives it to that word and its paragraph. *Replace* puts the selected text in the search box and marks all hits in yellow.
 
 *Ruby (furigana)*: select text, Home > Ruby, type the reading in the dialog (empty removes it).
 It is set at half size above the base text; if the reading is longer than the base, spacing is distributed.
@@ -257,7 +257,7 @@ Denden-markdown `{漢字|かんじ}` in .md files is also read.
 == Paragraph formatting (Home)
 
 * Alignment: left, center, right, justified, and *distributed*. Unlike justified, it spreads spacing *through the last line* (the shape used for labels that must fill the column in Japanese forms; stored as `w:jc distribute`)
-* Bulleted and numbered lists (levels via Tab / Shift+Tab; typing `*`, `-` or `>`, or `1.` or `1)`, and a space at the start of a paragraph starts one, and Undo gives the typed characters back), indent, line spacing (1.0→1.5→2.0), page-break-before, background color, borders, drop caps
+* Bulleted and numbered lists (levels via Tab / Shift+Tab; typing `*`, `-` or `>`, or `1.` or `1)`, and a space at the start of a paragraph starts one, except that `>` does not in adoc and Markdown documents; Undo gives the typed characters back), indent, line spacing, page-break-before, background color, borders, drop caps
 * Toggle display of hidden characters
 * *Borders* (Home): the button draws the kind of border you chose last (Outside borders at first), and the arrow opens the list, as in Euro-Office: bottom, top, left, right, none, all, outside, inside, inside horizontal and inside vertical borders (the inside ones work in a table), then *Border Style* (the width: 0.5, 1, 1.5, 2.25, 3, 4.5, 6 pt) and *Border Color*. New borders take the width and the colour in use. A side that has that width and colour is taken off by the same choice. In a paragraph the choice acts on the paragraphs joined with the caret's, in a table on the cell the caret is in (and the side the next cell shares). The other sides keep the line style (double, dashed, dotted), width, colour and space the file gave them, and so does the saved file. Dotted, dashed and double borders are drawn as they are on the screen, in print and in PDF. The button looks pressed when the sides it draws are there at the caret. One press is one step of Undo.
 * *Paragraph borders* that follow each other (same borders, same indents) are one box: the top border over the first paragraph, the bottom border under the last, the side borders through the space between them. A line between the paragraphs is drawn only when they have a between border. A page or column break starts a new box.
@@ -267,7 +267,7 @@ Denden-markdown `{漢字|かんじ}` in .md files is also read.
 
 Each press toggles horizontal/vertical.
 Text flows top-to-bottom, columns right-to-left; punctuation, brackets, and long-vowel marks switch to their vertical forms, and ruby works vertically too.
-Stored as ``textDirection tbRl ``in sectPr; verified to open in LibreOffice.
+Stored as ``textDirection tbRl`` in sectPr; verified to open in LibreOffice.
 
 Honest first-version limits: tables and multi-column layout stay horizontal; Latin letters and digits are stacked one per line (no rotated run yet); explicit page breaks fold into column breaks.
 Not combined with facing-pages view.
@@ -289,7 +289,7 @@ Ten kinds on the Forms tab: *text, combo box, dropdown, checkbox, radio, picture
 * Checkboxes and radio buttons toggle ☐⇄☑ with the same button (or the space key). Combo/dropdown choices are set comma-separated in a dialog; the same button cycles candidates. A dropdown cannot be typed into (typing is reverted, and the status line says so)
 * Stored as `w:sdt` (content controls) and opens in Word. Checkboxes and radio buttons are stored as Word checkboxes (`w14:checkbox`). Our own kinds (radio, e-mail, phone, composite, signature) are tagged `jo:*`, so the kind comes back when the file is reopened
 * A click on a check box or a radio button switches it, with the characters the file names (`w14:checkedState`, `w14:uncheckedState`); Space does the same with the caret beside it. A click in a field that shows its hint text selects the hint, and the first letter typed replaces it (`w:showingPlcHdr` goes)
-* The field that holds the caret has a grey frame and a tab with its title. A combo box, a drop-down list and a date have an arrow button at the right end that opens the choices (`w:listItem`; in a drop-down list typing opens them too, Up, Down and Enter choose) or a calendar. A choice puts its text in and the calendar writes the date in the format of the file (`w:dateFormat`) and in `w:fullDate`. In a document protected to filling in forms, Tab and Shift+Tab go to the next and the previous field; elsewhere Tab is a tab
+* The field that holds the caret has a grey frame and a tab with its title. A combo box, a drop-down list and a date have an arrow button at the right end that opens the choices (`w:listItem`; in a drop-down list typing opens them too, Up, Down and Enter choose) or a calendar. A choice puts its text in and the calendar writes the date in the format of the file (`w:dateFormat`) and in `w:fullDate`. In a document protected with *Filling in form fields only*, Tab and Shift+Tab go to the next and the previous field; elsewhere Tab is a tab
 * *Choose "Filling in form fields only" under Protection > Protect and this becomes a distributable form* — the recipient can type only inside the fields, toggle checkboxes and cycle choices. Sample: `sample/writer/03_申込書.docx`
 
 == Tables, images, insert
@@ -304,7 +304,7 @@ Ten kinds on the Forms tab: *text, combo box, dropdown, checkbox, radio, picture
 * *A table kept in a Parquet file*: a line `table::売上.parquet[]` in an `.adoc` shows the table of that file. The page shows the header and the first 200 rows, and under them a line such as "全 12,345 行のうち 200 行を表示しています". Set the number of rows with `rows=`: `table::売上.parquet[rows=500]`, or `rows=all` for every row (up to 20,000). Only a file in the document's folder or a folder under it is read; a missing file shows "ファイルがありません" in the table. The table can only be read here: change its data in the spreadsheet or in Python. Saving as `.adoc` keeps the line and does not touch the file. Saving as docx or odt writes the rows the page shows, as an ordinary table
 * *Images*: PNG, JPEG, SVG (SVG is converted to a high-resolution PNG). Saved as proper docx parts, visible in Word
 * *Charts*: put the caret inside a table and press Insert > Chart; Python (matplotlib) draws a bar chart from that table and pastes it as an image. Outside a table the button picks an image file. Drawing a chart needs a Python with matplotlib; the installers do not bundle matplotlib, and when it is missing the status bar says how to install it
-* *Shapes*: Insert > Shapes shows the seven categories, then the shapes in the chosen category. Python (matplotlib) draws the chosen shape and pastes it as an image 60 mm wide. This also needs a Python with matplotlib (the installers do not bundle it)
+* *Shapes*: Insert > Insert shape opens the gallery of shapes. It shows the recently used shapes and seven categories: Basic shapes, Block arrows, Equation shapes, Flowchart, Stars and ribbons, Callouts and Line (border). Pick a shape, then drag on the page to draw it. A click puts it there in a default size, and Esc cancels. The shape is saved as a shape (`wps:wsp` in docx, `draw:custom-shape` in odt).
 * *Selecting shapes*: click a shape to select it; Ctrl+click adds or removes one. Align, Group and Merge shapes on the Layout tab act on the selected shapes. With only one selected they act on every shape on that page
 * *Wrapping*: select a picture, shape or text box that stands on the page and press Layout > Wrapping. The list has Euro-Office's styles: in line with text, square, tight, through, top and bottom, in front of text and behind text. A choice other than in line with text is written into the drawing as `wp:wrapSquare`, `wp:wrapTight`, `wp:wrapThrough`, `wp:wrapTopAndBottom` or `wp:wrapNone` with `behindDoc`, the page follows, and Undo takes it back. A picture in a line becomes floating with any of the other styles (it stays where it is, as `wp:anchor` with the distances 0.32 cm) and goes back with in line with text (`wp:inline`); each is one Undo step. The same seven styles, with their small pictures, are in the Wrapping Style part of the right panel of a picture; the style the drawing has is checked in the list and pressed in the panel (in line with text for a drawing in a line)
 * *Actual size and Replace Image*: the right panel of a picture has *Actual size* (the picture takes the size of its pixels at 96 dpi, as in Euro-Office) and *Replace Image* (a file of a picture is asked for; a picture in a line shows the new picture at its place and in its size). A change of the size from the panel, the dialog or the actual size is one Undo step, and `wp:extent` and `a:ext` of the saved picture hold the same size
@@ -351,7 +351,7 @@ The status line says how many pictures were made.
 == Header & footer
 
 The header and the footer are edited on the page, where they stand.
-Press *Header* or *Footer* in the page settings of the right panel, or *Edit header* or *Edit footer* in the ribbon: a grey dashed line is drawn at that place, a label (*Header* or *Footer*; *First Page Header* on a first page that has a header of its own, *Odd Page Header* or *Even Page Header* when odd and even pages have different headers, and the number of the section as in *Header -Section 2-* when the document has more than one) appears in the left margin, and the caret stands in the text.
+Choose *Edit header* or *Edit footer* in *Header & Footer* on the Insert tab: a grey dashed line is drawn at that place, a label (*Header* or *Footer*; *First Page Header* on a first page that has a header of its own, *Odd Page Header* or *Even Page Header* when odd and even pages have different headers, and the number of the section as in *Header -Section 2-* when the document has more than one) appears in the left margin, and the caret stands in the text.
 A label too long for the left margin goes to the other side of the dashed line, so that it does not cover the body.
 The status bar names the header (footer) being edited in the words of the label; "shared by all pages" appears only when the document has one header for all pages. In a document with a first-page, odd-page, even-page or per-section header, the one of the page in view is edited. Click inside the dashed line of another page to move to the header (footer) of that page.
 There is no panel, and nothing is laid over the page.
@@ -399,11 +399,11 @@ The ribbon keeps its shape and its order. The buttons that HTML cannot write wit
 Tools that work on a document in a shared folder:
 
 * *Collaboration mode*: checks who holds the lock (`.~lock.document.docx#`), by name; if the previous holder has left, takes over editing rights. While someone else holds it, overwrite-save is blocked (first come, first served; later arrivals read — an honest arrangement)
-* *Comments*: add/remove/toggle per paragraph. Each press of the button adds a new comment; press one in the list of the card to edit it (docx comments.xml; Word shows them as balloons)
-* *Track changes*: start/stop recording. While recording, what you type or delete is shown at once, as in Euro-Office: an insertion is underlined in the colour of the author and a deletion is struck through and stays in the line. This is so in the body, in table cells, in headers and in footers, and a paragraph that holds a change gets an orange bar in the margin. The changes are real Word tracked changes (insertions/deletions with author) in the file. With no name set in the app, the author is "Anonymous" in the language of the screen. Switching recording off keeps what was recorded. A docx with the recording on (`w:trackRevisions`), or protected for tracked changes only, opens with recording on. Typing and deleting in table cells and in headers and footers is recorded too. Deleting inside the insertion of another person is a deletion inside it, and typing in it is recorded under your name. Saving finalizes the recording (the app tells you so). An odt whose changes were tracked in LibreOffice is opened with them shown in the same way; an odt that says recording is on opens with *Track changes* on. An odt is saved as an odt, so its changes are written back as tracked changes of the odt (a formatting change keeps no formatting from before it, so only the record of the change stays); saved as a docx, they become tracked changes of the docx. A docx that already has tracked changes (including one saved from here) opens with them shown: inserted text is underlined and deleted text is struck through, each in the colour of its author (the first author in the file gets red, the second blue, then green, purple, orange, teal, ochre and grey, round again after eight), moved text is green, and a vertical bar stands in the margin to the left of every line of the body text that holds a change (not inside tables). Saving writes every change back as it was, with its author and date; nothing is accepted behind your back. Find, copy, the text of the Python API and the AsciiDoc and HTML you write all see the text as if every change were accepted. Deleted text cannot be selected, and the caret steps over it. Text typed inside an inserted passage becomes part of it; text typed anywhere else is a tracked change only while recording is on. Accepting and rejecting are in the next item. The text of comments is kept without the tracked changes it may contain
+* *Comments*: add/remove/toggle per paragraph. Each press of the button adds a new comment; press one in the list of the card to edit it (docx comments.xml; Word shows them as balloons). An adoc does not keep comments
+* *Track changes*: start/stop recording. While recording, what you type or delete is shown at once, as in Euro-Office: an insertion is underlined in the colour of the author and a deletion is struck through and stays in the line. This is so in the body, in table cells, in headers and in footers, and a paragraph that holds a change gets an orange bar in the margin. The changes are real Word tracked changes (insertions/deletions with author) in the file. With no name set in the app, the author is "Anonymous" in the language of the screen. Switching recording off keeps what was recorded. A docx with the recording on (`w:trackRevisions`), or protected for tracked changes only, opens with recording on. Typing and deleting in table cells and in headers and footers is recorded too. Deleting inside the insertion of another person is a deletion inside it, and typing in it is recorded under your name. An odt whose changes were tracked in LibreOffice is opened with them shown in the same way; an odt that says recording is on opens with *Track changes* on. An odt is saved as an odt, so its changes are written back as tracked changes of the odt (a formatting change keeps no formatting from before it, so only the record of the change stays); saved as a docx, they become tracked changes of the docx. A docx that already has tracked changes (including one saved from here) opens with them shown: inserted text is underlined and deleted text is struck through, each in the colour of its author (the first author in the file gets red, the second blue, then green, purple, orange, teal, ochre and grey, round again after eight), moved text is green, and a vertical bar stands in the margin to the left of every line of the body text that holds a change (not inside tables). Saving writes every change back as it was, with its author and date; nothing is accepted behind your back. Find, copy, the text of the Python API and the AsciiDoc and HTML you write all see the text as if every change were accepted. Deleted text cannot be selected, and the caret steps over it. Text typed inside an inserted passage becomes part of it; text typed anywhere else is a tracked change only while recording is on. Accepting and rejecting are in the next item. The text of comments is kept without the tracked changes it may contain
 * *Review changes* (the *Display Mode*, *Previous*, *Next*, *Accept* and *Reject* buttons of the Collaboration tab, in Euro-Office's order): *Previous* and *Next* select the changes one by one (also the ones in table cells); at the first or last change they stay (they do not wrap around). *Accept* and *Reject* open a list with *current change* and *all changes*. The current change is, in this order, the one *Previous* or *Next* selected, the changes in the selection, the change at the caret; after it is dealt with the next change is selected. Accepting makes the state of the change the text; rejecting goes back to the state before it. Accepting a deleted paragraph mark joins the paragraph to the next one, and the joined paragraph has the properties of the next one. A move is dealt with at both ends. A change of the properties of a table, row, cell or section cannot be rejected (it can be accepted); neither can a formatting change of an odt, because the file does not keep the formatting from before the change. A change that could not be rejected stays and the status line gives the number. One command is one undo step. The edits recorded while *Track changes* is on are put into the document as tracked changes here. Changes in headers, footers and notes can be neither accepted nor rejected. *Display Mode* has four choices: Markup and balloons, Only markup (both show the changes and can be edited), Final (every change accepted) and Original (every change rejected). Final and Original only show the document, on screen, in print and in the PDF. What is saved is the real document in every mode. A docx opened read-only has the modes but no accepting or rejecting
 * *Chat*: appends named messages to a file next to the document (`document.docx.chat.txt`). Not live — messages passed through files
-* *Version history*: every overwrite-save keeps a copy under `.jo-history/ `(9 generations). Selecting one opens it as an *untitled copy* — to restore, save it yourself under the same name (nothing is written back silently). When the document has unsaved typing, you are asked first, because the copy replaces it
+* *Version history*: every overwrite-save keeps a copy under `.jo-history/` (9 generations). Selecting one opens it as an *untitled copy* — to restore, save it yourself under the same name (nothing is written back silently). When the document has unsaved typing, you are asked first, because the copy replaces it
 
 == Protection tab
 
@@ -421,26 +421,32 @@ Navigation (left panel), fit page / fit width / 100% / zoom in / out, *multiple 
 
 == The side panels and their icon rails
 
-A rail of icons runs down the outer edge of each panel; pressing one switches the face:
+A rail of icons runs down the outer edge of each panel. Press an icon to change what the panel shows.
 
 * *Left*: headings / comments / search
-* *Right*: settings (where you are) / page (whole-document settings)
+* *Right*: Paragraph settings / Table settings / Image settings / Shape settings / Chart settings. Below a dividing line are "Styles. Edits the format" and "Folder panel"
+
+On the right, "Paragraph settings" becomes "Markdown" in a Markdown document and "HTML" in an HTML page.
+An icon that cannot be used now is faint.
+The Chart settings icon is always faint.
+The Styles icon is not shown for docx and odt documents.
 
 Hover an icon to see its name.
-The panels *take space* — they never cover the page.
+The panels *take space*; they never cover the page.
 
-== Right panel, "Settings — fix where you are"
+== Right panel settings
 
-*It follows where you are.* If the cursor is inside a table, the table face comes first; if the paragraph holds an equation or a picture, that face does (the Text / Paragraph / Page faces stay below — you still want bold inside a table).
+*The panel follows what you select.* Selecting a picture shows the image settings, and selecting a shape shows the shape settings.
+While the paragraph settings are shown, they stay when the caret moves into a table.
+Press the table icon to see the table settings.
+Press the icon of the panel that is shown to close the panel; only the rail of icons stays.
 
-* *Table* (when inside one): shows rows × columns and where you are, plus *row above / row below / delete row / column left / column right / delete column*. Until this was added, the editor could only drop a 3×3 table at the end, with no way to add a row. With several cells selected, they work on all of the selected rows or columns. Deleting the last row or column deletes the table. When a row of a merged cell is deleted, the words stay in the rows that are left
-* *Equation* (when the paragraph holds one): shows the LaTeX source; "Edit the equation" loads that source into the box. *You never retype it*
-* *Picture* (when the paragraph holds one): its size in mm, and smaller / bigger
-* *Text*: bold, italic, underline, strike, size, font, colour, clear
-* *Paragraph*: alignment, line spacing, indent, bullets, numbering, background, box
-* *Page*: orientation, paper, margins, columns, vertical writing
+* *Paragraph settings*: Line spacing, Paragraph spacing, Indents, Background colour and Show advanced settings. When the paragraph holds an equation, its LaTeX source and "Edit the equation" are shown. Pressing it loads the source into the box, so you never retype it
+* *Table settings*: Rows (Header, Total, Banded), Columns (First, Last, Banded), Borders style, Background colour, "Rows & columns" (Insert row above, Insert row below, Insert column left, Insert column right, Delete row, Delete column, Delete table), Rows & columns size (Height, Width, Distribute rows, Distribute columns), Automaticaly resize to fit content, Repeat as header row at the top of each page, and Show advanced settings. With several cells selected, the row and column commands work on all of the selected rows or columns. Deleting the last row or column deletes the table. When a row of a merged cell is deleted, the words stay in the rows that are left
+* *Image settings*: Size (Width and Height), Actual size, Fit to margin, Wrapping Style, Replace Image and Show advanced settings
+* *Shape settings*: Size (Width and Height). A shape put in with Insert > Insert shape has a fill colour, and a width and a colour for its line. A shape anchored to a paragraph in a docx or odt you opened has Wrapping Style and Show advanced settings
 
-The panel *takes space* (it never covers the page) and scrolls if its contents grow.
+The panel scrolls if its contents grow.
 
 == Proofreading (review)
 
@@ -581,9 +587,9 @@ An odt that contains macros is also written again as a whole when you save it. T
 
 What is written again is written like this:
 
-* The formatting of paragraphs and characters is written for each paragraph and each run of characters. The names of styles (Heading 1 and the like) stay, but the definitions of the styles are not written.
+* The formatting of paragraphs and characters is written for each paragraph and each run of characters. The names and the definitions of the styles (Heading 1 and the like) are written.
 * Tables, bulleted and numbered lists, pictures, frames and shapes, headers and footers, footnotes and endnotes, bookmarks, links, comments, ruby and tracked changes are written.
-* Fields such as the date, tables of contents and indexes keep only the text they show now. The parts of a form and the page setup of each section are lost.
+* Date, time and input fields are written as fields. Changes of page style (where the paper or the header changes) and hidden sections are written too. Other fields, tables of contents and indexes keep only the text they show now. The parts of a form and the line grid are lost.
 * When something could not be written, the status bar says "(what the odt could not hold is listed below)" after saving. The list is in "Skipped by this version" of the right-click menu.
 
 Take a copy of an odt that matters before you edit it.
@@ -727,7 +733,7 @@ One thing per row, shown three ways: how you type it in the text, which ribbon b
 |Ruby (furigana) |`ruby:漢字[かんじ]` |Home > Ruby |`<ruby>` and `<rt>`
 |Style (paragraph) |`[.name]` on the line above |Styles in the right panel |`class="st-name"`
 |Style (characters) |`[.name]#text#` |Styles in the right panel |`<span class="st-name">`
-|Hyperlink |`https://example.jp[label]`. When the label is the URL itself, only the URL is written |(no button yet) |`<a href="…">`
+|Hyperlink |`https://example.jp[label]`. When the label is the URL itself, only the URL is written |*Add link* on the Insert tab (Ctrl+K) |`<a href="…">`
 |Footnote |`footnote:[the note]` |References > Footnote |a number linked to a list at the end
 |Bookmark |`[[name]]` on the line above |References > Bookmarks |`id="name"` on the paragraph
 |Cross-reference |`<<name>>`, or `<<name,text>>` to show other text |References > Cross-reference |`<a href="#name">`
@@ -777,7 +783,7 @@ When you put a picture in, an `images` folder appears next to the text and the p
 The text only points at the file, so *keep the text and `images` together* when you move the document.
 
 A form field is a one-line text box unless you say otherwise.
-The other kinds are``複数行`` (multi-line), `チェック` (checkbox), `日付` (date), `メール` (e-mail),`電話` (phone), `画像` (picture), `署名` (signature), `選ぶ:A|B` (pick one) and``打てる選ぶ:A|B`` (pick or type).
+The other kinds are `複数行` (multi-line), `チェック` (checkbox), `日付` (date), `メール` (e-mail), `電話` (phone), `画像` (picture), `署名` (signature), `選ぶ:A|B` (pick one) and `打てる選ぶ:A|B` (pick or type).
 Fields added with a button all get the same name per kind, so if you add more than one, rename them with *Forms > Name* — that name is what the receiving side sees.
 
 === The format (where the look lives)
@@ -1090,7 +1096,8 @@ If you type a name that already exists, that definition is worn as it is (the de
 
 === The Styles face in the right panel
 
-View > Right panel → the third icon on the rail.
+Open View > Right Panel and press the Styles icon below the dividing line on the rail.
+The icon is not shown for docx and odt documents.
 It shows the style this paragraph wears and the ones you can pick.
 With text selected, it also shows the character style that text wears.
 
@@ -1145,6 +1152,29 @@ Slides (one section per sheet):
 * `跨ぎ = false` moves a paragraph that straddles a sheet boundary onto the next sheet whole. A paragraph too tall for one sheet is left where it is
 * *You do not need PowerPoint* — slides are just another format
 
+=== Export for the web (HTML)
+
+File > *Export for the web (HTML)*.
+The text becomes HTML and the format becomes CSS.
+
+[source,html]
+----
+<style>
+body { font-family:"Noto Sans CJK JP"; max-width:42em; margin:0 auto }
+h2 { font-size:20pt; font-weight:bold; color:#165E83 }
+</style>
+<h1 class="title">見学のご案内</h1>
+<h2>日時</h2>
+<p>10時から。<strong>受付は 9時30分</strong>から始めます。</p>
+----
+
+*None of the look goes into the body.* Colour, size and typeface are all on the CSS side, so another format gives the same text another look.
+
+* Headings are `h1` to `h6`, quotes are `blockquote`, lists are `ul` / `ol`
+* Emphasis is `strong` / `em`, ruby is `ruby`
+* The name of a style becomes a `class`
+* `横幅 = "可変"` gives a width that is easy to read, `区切り = "節"` starts a new page before each heading of the first level when printed, and `跨ぎ = false` keeps a paragraph from crossing a page
+
 === GitHub renders it as it is
 
 GitHub renders `.adoc`, `.asciidoc` and `.asc` files directly (it runs asciidoctor).
@@ -1155,6 +1185,37 @@ The same goes for naming your readme `README.adoc`.
 
 Everything that is real AsciiDoc — headings, tables, lists, footnotes, cross references, `image::`, `stem:` — comes out as you would expect.
 Our own syntax, ruby annotation `ruby:` and form fields `field:`, shows up as literal text, but you are unlikely to be showing that kind of document on GitHub.
+
+=== Making a form to fill in (HTML form)
+
+Write form fields in the text and the destination in the format, and you get *an application form that can be used as it is*.
+
+The text:
+
+----
+= 見学の申し込み
+
+field:name[お名前]
+field:kind[参加区分,選ぶ:一般|学生]
+field:day[希望日,日付]
+field:note[ご要望,複数行]
+----
+
+The format is as follows.
+
+[source,toml]
+----
+[送り先]
+宛先 = "https://example.jp/uketsuke"
+送り方 = "post"
+ボタン = "申し込む"
+----
+
+A form field is a one-line text box unless you say otherwise.
+The other kinds are `複数行` `チェック` `日付` `メール` `電話` `画像` `署名` `選ぶ:A|B` and `打てる選ぶ:A|B`.
+
+* The part in square brackets is the name that is shown. The part after `field:` and before the bracket is the name that is sent
+* *Without a destination no form is made*, so that there is no sheet on which pressing does nothing
 
 == Turning a received docx into adoc
 
@@ -1186,6 +1247,14 @@ How the names are chosen:
 Converted to adoc — 1 styles moved into the format, 15 paragraphs into the text. Wrote the formatting to 書式/report.toml and the text to report.adoc. Ctrl+S now saves the adoc
 ====
 
+=== Why split them
+
+* *Places with the same formatting are fixed at once.* Change "Heading 1" and every place that has that name changes
+* *The same text gets a different look.* Just swap the format file, and it is for paper, for the web or for slides
+* *You can compare the content alone.* The text is an ordinary text file, so git shows the differences
+
+=== Things to watch
+
 * *It is lossy, so it is an explicit step.* Until you press it, the docx stays a docx (original parts included)
 * Anything that does not fit a paragraph's look (one word in a different colour) is dropped, and *the count is reported* — no pretending nothing was lost. Emphasis, footnotes, links and ruby survive
 * Afterwards the document saves to `document.adoc`. Ctrl+S does not overwrite the original docx
@@ -1196,7 +1265,7 @@ Converted to adoc — 1 styles moved into the format, 15 paragraphs into the tex
 
 File > *Download from Server* takes one file from a folder on a server (over SFTP), saves it on this computer and opens it. File > *Upload to Server* saves the open document and sends it back to the place it came from, or to a folder whose address you give. In the folder panel (the folder icon of the right panel), *Get from Server* takes several files and folders at once into the folder of the panel, and the right-click item *Upload to Server* sends a file or a folder.
 
-Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download from Server.adoc[Download from Server], link:commands/File/Upload to Server.adoc[Upload to Server] and link:commands/Right panel/Folder panel.adoc[Folder panel].
+Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download%20from%20Server.adoc[Download from Server], link:commands/File/Upload%20to%20Server.adoc[Upload to Server] and link:commands/Right%20panel/Folder%20panel.adoc[Folder panel].
 
 == Searching a folder
 
@@ -1211,7 +1280,7 @@ File > *Search a folder* (also in the list at the left of the Home page, right b
 * Hidden folders are skipped; if there is too much it stops early *and says so*
 
 Each file is a block: its name (press it to open the file in a new tab), its path, and up to three lines with the found words in bold. "N more places" shows the rest.
-See link:commands/File/Search a folder.adoc[Search a folder] for the details.
+See link:commands/File/Search%20a%20folder.adoc[Search a folder] for the details.
 
 === Replacing in every file of the folder
 
@@ -1276,7 +1345,7 @@ Some things still differ from Word.
 == All commands
 
 // ribbon:gen:start(generated by tools/ribbon\_doc.py --write)
-All ribbon buttons. 131 of 131 are wired (0 are greyed out).
+All ribbon buttons. 136 of 136 are wired (0 are greyed out).
 
 *File*
 
@@ -1298,6 +1367,7 @@ All ribbon buttons. 131 of 131 are wired (0 are greyed out).
 |Copy |yes
 |Cut |yes
 |Paste |yes
+|Format painter |yes
 |Font |yes
 |Font size |yes
 |Increment font size |yes
@@ -1346,6 +1416,8 @@ All ribbon buttons. 131 of 131 are wired (0 are greyed out).
 |Insert image |yes
 |Insert shape |yes
 |Insert chart |yes
+|Comment |yes
+|Add link |yes
 |Insert text box |yes
 |Insert drop cap |yes
 |Text from File |yes
@@ -1366,6 +1438,7 @@ All ribbon buttons. 131 of 131 are wired (0 are greyed out).
 |===
 |Button |Ready
 
+|Select |yes
 |Pen |yes
 |Highlighter |yes
 |Eraser |yes
@@ -1408,6 +1481,7 @@ All ribbon buttons. 131 of 131 are wired (0 are greyed out).
 |Caption |yes
 |Cross-reference |yes
 |Footnote |yes
+|Add link |yes
 |Table of figures |yes
 |Update table of figures |yes
 |===
