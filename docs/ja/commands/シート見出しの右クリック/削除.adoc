@@ -16,7 +16,8 @@
 
 [source,python]
 ----
-b.remove(名前)
+b.add_sheet("控え")
+b.remove(b["控え"])
 ----
 
 他のライブラリでは、こう書きます。

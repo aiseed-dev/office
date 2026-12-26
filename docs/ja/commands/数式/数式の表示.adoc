@@ -18,6 +18,7 @@
 
 [source,python]
 ----
-s.formula(場所)
+s['D2'] = '=B2*C2'
+s.formula('D2')            # =B2*C2
 ----
 

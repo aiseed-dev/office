@@ -16,7 +16,10 @@ It applies to the selected text. Press it again to remove it.
 
 [source,python]
 ----
-r.italic / c.font
+from officework.styles import Font
+
+r.italic = True              # a document
+c.font = Font(italic=True)   # a sheet
 ----
 
 Other libraries write it like this.

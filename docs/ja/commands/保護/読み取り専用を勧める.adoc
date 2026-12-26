@@ -21,6 +21,9 @@
 
 [source,python]
 ----
+import officework as xw
+
+b = xw.books.active               # 画面で開いているブック
 b.read_only_recommended = True
 ----
 

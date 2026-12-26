@@ -49,5 +49,8 @@ There is no dedicated call. You can do the same thing like this.
 
 [source,python]
 ----
-read with the csv module
+import csv
+
+with open("sales.csv", encoding="utf-8-sig", newline="") as f:
+    rows = list(csv.reader(f, delimiter=","))
 ----

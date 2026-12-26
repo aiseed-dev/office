@@ -16,7 +16,9 @@
 
 [source,python]
 ----
-p.style で拾う
+for p in d.paragraphs:
+    if p.style.name.startswith("Heading"):
+        print(p.text)
 ----
 
 他のライブラリでは、こう書きます。

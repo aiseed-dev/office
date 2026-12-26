@@ -28,8 +28,9 @@ The "Move or copy" screen opens.
 
 [source,python]
 ----
-b.move_sheet(name, new_position)   # new_position is a number counted from 0
-b.copy_worksheet(name)             # copy a sheet
+b.add_sheet("May")
+b.move_sheet("May", 0)           # 0 is the leftmost place
+b.copy_worksheet(b["May"])       # make a copy of the sheet
 ----
 
 In other libraries, you write it like this.

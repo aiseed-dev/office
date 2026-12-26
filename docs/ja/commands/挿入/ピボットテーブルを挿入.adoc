@@ -29,7 +29,8 @@
 
 [source,python]
 ----
-s.add_pivot(src, at, rows, value, cols=None, agg="sum")
+# 元の表、置く場所、行に並べる見出し、集計する見出し
+s.add_pivot("A1:C4", "F1", rows=["品名"], value="数量", agg="sum")
 ----
 
 他のライブラリでは、こう書きます。

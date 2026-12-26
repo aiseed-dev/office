@@ -16,7 +16,8 @@ It removes the sheet.
 
 [source,python]
 ----
-b.remove(name)
+b.add_sheet("Copy")
+b.remove(b["Copy"])
 ----
 
 In other libraries, you write it like this.

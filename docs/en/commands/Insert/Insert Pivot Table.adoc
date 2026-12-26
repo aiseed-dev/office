@@ -29,7 +29,8 @@ It asks for three things in order.
 
 [source,python]
 ----
-s.add_pivot(src, at, rows, value, cols=None, agg="sum")
+# The source table, where to put it, the row headings, the heading to total
+s.add_pivot("A1:C4", "F1", rows=["Item"], value="Qty", agg="sum")
 ----
 
 Other libraries write it like this.

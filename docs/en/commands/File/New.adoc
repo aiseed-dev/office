@@ -16,7 +16,10 @@ It creates an empty document or sheet. It opens as a new tab.
 
 [source,python]
 ----
-Doc() / Book()
+from officework import doc, sheet
+
+d = doc.Doc()        # a new document
+b = sheet.Book()     # a new workbook
 ----
 
 With other libraries, you write it like this.

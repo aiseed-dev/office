@@ -33,7 +33,10 @@ xlsx ファイルでは、スタイルを掛けたセルがそのスタイルを
 
 [source,python]
 ----
-b.add_named_style(スタイル)
+from officework.styles import Font, NamedStyle
+
+b.add_named_style(NamedStyle(name="強調", font=Font(bold=True)))
+c.style = "強調"
 ----
 
 他のライブラリでは、こう書きます。

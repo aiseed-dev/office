@@ -26,5 +26,5 @@
 
 [source,python]
 ----
-s.add_pivot(…, agg="sum")
+s.add_pivot("A1:C4", "F1", rows=["品名"], value="数量", agg="sum")
 ----

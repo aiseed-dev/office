@@ -16,8 +16,8 @@
 
 [source,python]
 ----
-cell.merge(相手)          # 文書の表(このセルから相手のセルまで)
-s.merge_cells("A1:B2")   # 表計算
+t.cell(0, 0).merge(t.cell(0, 2))    # 文書の表(2 つのセルの間を結合する)
+s.merge_cells("A1:B2")              # 表計算
 ----
 
 他のライブラリでは、こう書きます。

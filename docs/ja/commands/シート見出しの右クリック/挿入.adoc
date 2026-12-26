@@ -16,7 +16,7 @@
 
 [source,python]
 ----
-b.add_sheet(名前)
+b.add_sheet("五月")
 ----
 
 他のライブラリでは、こう書きます。

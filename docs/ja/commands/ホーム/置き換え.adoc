@@ -16,6 +16,6 @@
 
 [source,python]
 ----
-d.replace(前, 後)
+d.replace("本文", "文書")      # 置き換えた数を返す
 ----
 

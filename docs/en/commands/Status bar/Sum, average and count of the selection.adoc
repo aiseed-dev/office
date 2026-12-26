@@ -16,5 +16,6 @@ When you select a range in a spreadsheet, it shows these three at the bottom.
 
 [source,python]
 ----
-sum(…) / len(…)  # read the values and count them
+v = [c.value for (c,) in s["B2:B4"] if c.value is not None]
+sum(v), sum(v) / len(v), len(v)      # sum, average, count
 ----

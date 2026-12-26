@@ -16,7 +16,10 @@
 
 [source,python]
 ----
-r.italic / c.font
+from officework.styles import Font
+
+r.italic = True              # 文書
+c.font = Font(italic=True)   # 表計算
 ----
 
 他のライブラリでは、こう書きます。

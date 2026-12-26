@@ -20,6 +20,7 @@
 
 [source,python]
 ----
-d.paragraphs(全部を順に回る)
+for p in d.paragraphs:          # 全部の段落を順に回る
+    print(p.text)
 ----
 

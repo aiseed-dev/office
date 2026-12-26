@@ -537,6 +537,20 @@ class _Values(tuple):
         return self
 
 
+class NamedStyle:
+    """A named cell style, with the arguments of openpyxl: a name and what it sets.
+    `Book.add_named_style(style)` puts it in the workbook, `cell.style = "name"` uses it"""
+
+    def __init__(self, name="Normal", font=None, fill=None, border=None, alignment=None,
+                 number_format=None):
+        self.name = name
+        self.font = font
+        self.fill = fill
+        self.border = border
+        self.alignment = alignment
+        self.number_format = number_format
+
+
 class DataValidation:
     """入力規則。openpyxl の DataValidation の形(type / formula1 / add)。
     list はエンジンが効かせる(規則に合わない入力を堰き止める)。

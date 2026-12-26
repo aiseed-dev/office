@@ -28,7 +28,8 @@
 
 [source,python]
 ----
-r.clear() / s['A1'] = None
+r.clear()                 # 文書の文字を消す
+s["A1"] = None            # セルの値を消す
 ----
 
 他のライブラリでは、こう書きます。

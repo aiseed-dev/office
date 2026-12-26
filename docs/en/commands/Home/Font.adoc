@@ -16,7 +16,10 @@ It changes how the selection looks.
 
 [source,python]
 ----
-r.font / c.font
+from officework.styles import Font
+
+r.font.name = "BIZ UDゴシック"         # a document
+c.font = Font(name="BIZ UDゴシック")   # a sheet
 ----
 
 Other libraries write it like this.

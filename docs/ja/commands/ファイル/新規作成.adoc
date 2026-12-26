@@ -16,7 +16,10 @@
 
 [source,python]
 ----
-Doc() / Book()
+from officework import doc, sheet
+
+d = doc.Doc()        # 新しい文書
+b = sheet.Book()     # 新しいブック
 ----
 
 他のライブラリでは、こう書きます。

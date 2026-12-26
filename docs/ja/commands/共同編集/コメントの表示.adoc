@@ -16,7 +16,8 @@
 
 [source,python]
 ----
-d.comments / c.comment
+d.comments   # 文書
+c.comment    # 表計算
 ----
 
 `d.comments` は文書のすべてのコメント(読み取り専用)です。`.author`・`.text`・`.date`・`.initials` が引けます。

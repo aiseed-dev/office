@@ -16,7 +16,10 @@ It applies to the selected text. Press it again to remove it.
 
 [source,python]
 ----
-r.bold / c.font
+from officework.styles import Font
+
+r.bold = True              # a document
+c.font = Font(bold=True)   # a sheet
 ----
 
 Other libraries write it like this.

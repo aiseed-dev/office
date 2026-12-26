@@ -28,6 +28,10 @@
 
 [source,python]
 ----
-csv モジュールで読んで s['A1'] へ
+import csv
+
+with open("売上.csv", encoding="utf-8-sig", newline="") as f:
+    for row in csv.reader(f):
+        s.append(row)
 ----
 

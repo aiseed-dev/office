@@ -16,8 +16,8 @@ It joins the selected cells into one cell and puts the content in the centre. If
 
 [source,python]
 ----
-cell.merge(相手)          # 文書の表(このセルから相手のセルまで)
-s.merge_cells("A1:B2")   # 表計算
+t.cell(0, 0).merge(t.cell(0, 2))    # a table in a document (from one cell to the other)
+s.merge_cells("A1:B2")              # a sheet
 ----
 
 Other libraries write it like this.

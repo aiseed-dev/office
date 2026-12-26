@@ -45,8 +45,8 @@ You cannot accept when the display mode is Final or Original, when the document 
 
 [source,python]
 ----
-d.accept_all_changes()      # accepts all; returns the number accepted
 d.changes[0].accept()       # accepts one only
+d.accept_all_changes()      # accepts all; returns the number accepted
 ----
 
 Other libraries have nothing that matches this.

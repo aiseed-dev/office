@@ -75,7 +75,11 @@ When you search the Excel help, use the Excel name.
 
 [source,python]
 ----
-s.add_data_validation(…)
+from officework.sheet import DataValidation
+
+dv = DataValidation(type="list", formula1='"Done,Open"')   # the values to choose from
+dv.add("D2:D20")
+s.add_data_validation(dv)
 ----
 
 Other libraries use this:

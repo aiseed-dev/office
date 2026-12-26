@@ -26,5 +26,5 @@ You choose from four. The current type has a ✓.
 
 [source,python]
 ----
-s.add_pivot(…, agg="sum")
+s.add_pivot("A1:C4", "F1", rows=["Item"], value="Qty", agg="sum")
 ----

@@ -33,7 +33,10 @@ In an xlsx file a cell with a style points to it (`xfId`; the style is in `cellS
 
 [source,python]
 ----
-b.add_named_style(スタイル)
+from officework.styles import Font, NamedStyle
+
+b.add_named_style(NamedStyle(name="Strong", font=Font(bold=True)))
+c.style = "Strong"
 ----
 
 Other libraries write it like this.

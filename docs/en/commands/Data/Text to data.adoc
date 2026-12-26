@@ -28,5 +28,9 @@ There is no dedicated call. You can do the same thing like this.
 
 [source,python]
 ----
-read with the csv module and put the result in s['A1']
+import csv
+
+with open("sales.csv", encoding="utf-8-sig", newline="") as f:
+    for row in csv.reader(f):
+        s.append(row)
 ----

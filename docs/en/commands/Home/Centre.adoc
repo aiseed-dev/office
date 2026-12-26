@@ -16,7 +16,10 @@ It changes how paragraphs are aligned. It applies to the selected paragraphs.
 
 [source,python]
 ----
-p.align / c.alignment
+from officework.styles import Alignment
+
+p.align = "center"                             # a document
+c.alignment = Alignment(horizontal="center")   # a sheet
 ----
 
 Other libraries write it like this.

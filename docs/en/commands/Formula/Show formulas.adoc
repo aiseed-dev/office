@@ -18,5 +18,6 @@ There is no dedicated call. You can do the same thing like this.
 
 [source,python]
 ----
-s.formula(place)
+s['D2'] = '=B2*C2'
+s.formula('D2')            # =B2*C2
 ----

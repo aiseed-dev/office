@@ -16,6 +16,6 @@
 
 [source,python]
 ----
-d.find(字)
+d.find("本文")            # 見つかった場所の一覧
 ----
 

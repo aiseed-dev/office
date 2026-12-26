@@ -30,6 +30,8 @@ You choose from six options. The current orientation has a ✓.
 
 [source,python]
 ----
+from officework.styles import Alignment
+
 c.alignment = Alignment(text_rotation=90)
 ----
 

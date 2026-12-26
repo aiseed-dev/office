@@ -16,7 +16,7 @@
 
 [source,python]
 ----
-s.title = 名前
+s.title = "四月"
 ----
 
 他のライブラリでは、こう書きます。

@@ -28,7 +28,8 @@ If the sheet is protected, it refuses when the range contains locked cells.
 
 [source,python]
 ----
-r.clear() / s['A1'] = None
+r.clear()                 # clear the text in a document
+s["A1"] = None            # clear the value of a cell
 ----
 
 Other libraries write it like this.

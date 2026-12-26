@@ -30,6 +30,6 @@
 
 [source,python]
 ----
-s['B2'], s['C2'] = s['A2'].split(',')
+s['B2'], s['C2'] = s['A2'].value.split(',')
 ----
 

@@ -30,7 +30,8 @@
 
 [source,python]
 ----
-s.delete_rows(行)
+s.delete_rows(3)          # 3 行目を削除する
+s.delete_cols(2)          # B 列を削除する
 ----
 
 他のライブラリでは、こう書きます。

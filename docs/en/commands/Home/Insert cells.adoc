@@ -30,7 +30,8 @@ A list opens. You choose from four options.
 
 [source,python]
 ----
-t.add_row() / s.insert_rows(行)
+t.add_row()               # a row at the end of a table in a document
+s.insert_rows(3)          # a row above row 3
 ----
 
 Other libraries write it like this.

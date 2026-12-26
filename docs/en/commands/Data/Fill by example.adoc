@@ -18,5 +18,7 @@ There is no dedicated call. You can do the same thing like this.
 
 [source,python]
 ----
-s['B2'] = s['A2'].split()[0](write the rule)
+# Take the first word of column A into column B
+for r in range(2, s.max_row + 1):
+    s.cell(r, 2).value = str(s.cell(r, 1).value).split()[0]
 ----

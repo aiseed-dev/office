@@ -75,7 +75,11 @@ Excel のヘルプで探すときは向こうの名前で引いてください�
 
 [source,python]
 ----
-s.add_data_validation(…)
+from officework.sheet import DataValidation
+
+dv = DataValidation(type="list", formula1='"済,未"')   # 選べる値の一覧
+dv.add("D2:D20")
+s.add_data_validation(dv)
 ----
 
 他のライブラリでは、こう書きます。

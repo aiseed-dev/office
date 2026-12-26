@@ -16,7 +16,10 @@
 
 [source,python]
 ----
-r.color / c.font
+from officework.styles import Font
+
+r.font.color.rgb = "C00000"     # 文書
+c.font = Font(color="C00000")   # 表計算
 ----
 
 他のライブラリでは、こう書きます。

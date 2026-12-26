@@ -16,7 +16,10 @@ It applies to the selected text. Press it again to remove it.
 
 [source,python]
 ----
-r.underline / c.font
+from officework.styles import Font
+
+r.underline = True                  # a document
+c.font = Font(underline="single")   # a sheet
 ----
 
 Other libraries write it like this.

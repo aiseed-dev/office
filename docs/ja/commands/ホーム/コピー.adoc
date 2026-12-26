@@ -16,7 +16,8 @@
 
 [source,python]
 ----
-p.text = 値 / s['A1'] = 値 / c.text = 値
+p.text = d.paragraphs[0].text      # 文書の段落の文字を写す
+s['E2'] = s['A2'].value            # 表計算のセルの値を写す
 ----
 
 他のライブラリでは、こう書きます。

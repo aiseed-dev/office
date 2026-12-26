@@ -16,7 +16,10 @@
 
 [source,python]
 ----
-r.font / c.font
+from officework.styles import Font
+
+r.font.name = "BIZ UDゴシック"         # 文書
+c.font = Font(name="BIZ UDゴシック")   # 表計算
 ----
 
 他のライブラリでは、こう書きます。

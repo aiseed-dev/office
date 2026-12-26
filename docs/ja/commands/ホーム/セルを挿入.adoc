@@ -30,7 +30,8 @@
 
 [source,python]
 ----
-t.add_row() / s.insert_rows(行)
+t.add_row()               # 文書の表の最後に行を足す
+s.insert_rows(3)          # 3 行目の上に行を入れる
 ----
 
 他のライブラリでは、こう書きます。

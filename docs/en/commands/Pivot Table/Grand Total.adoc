@@ -18,5 +18,5 @@ When you press it, the pivot table is rebuilt, and the status bar shows "Grand t
 
 [source,python]
 ----
-s.add_pivot(…, totals=True)
+s.add_pivot("A1:C4", "F1", rows=["Item"], value="Qty", totals=True)
 ----

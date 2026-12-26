@@ -16,5 +16,5 @@ It shows which page you are on and how many pages there are in all.
 
 [source,python]
 ----
-(lay it out on paper and count)
+d.page_count()            # the number of pages of the document
 ----

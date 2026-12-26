@@ -16,7 +16,8 @@ It gives a name to a range. You can use the name in a formula in place of a cell
 
 [source,python]
 ----
-b.create_named_range(名前, …)
+b.create_named_range("Price", s, "$C$2:$C$4")
+b.defined_names["Price"].attr_text     # the range of the name
 ----
 
 Other libraries write it like this.

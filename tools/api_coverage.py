@@ -419,22 +419,22 @@ TSUKURANAI = {
 # するのは難しくない」。*そのとおりで、いまある口を組み合わせれば書ける物が
 # たくさんあります*。専用の口を足すより、書き方を1行見せるほうが早いのです。
 KAKEBA = {
-    "clearstyle": "r.bold = None(書式を1つずつ None にする)",
+    "clearstyle": "r.bold = None  # 書式を1つずつ None にする",
     "changecase": "r.text = r.text.upper()",
-    "inssymbol": "r.text += '※'(字をそのまま打つ)",
+    "inssymbol": "r.text += '※'",
     "datetime": "p.text = date.today().strftime('%Y年%m月%d日')",
-    "selectall": "d.paragraphs(全部を順に回る)",
+    "selectall": "for p in d.paragraphs: …",
     "text-from-file": "d.add_paragraph(open('メモ.txt').read())",
     "rem-duplicates": "見た = set() で行を選り分ける",
-    "flash-fill": "s['B2'] = s['A2'].value.split()[0](規則を書く)",
+    "flash-fill": "s['B2'] = s['A2'].value.split()[0]",
     "text-column": "s['B2'], s['C2'] = s['A2'].value.split(',')",
     "subtotal": "s['A9'] = '=SUBTOTAL(9,A2:A8)'",
     "trace-prec": "s.formula('A1') で参照を読む",
-    "show-formulas": "s.formula(場所)",
+    "show-formulas": "s.formula('A1')",
     "fill-num": "for i in range(10): s[f'A{i+2}'] = i + 1",
     "numpages": "(ヘッダーの `##`)",
     "pagenum": "(ヘッダーの `#`)",
-    "insrecommend": "s.values() を polars に渡して選ぶ",
+    "insrecommend": "s.values を polars に渡して選ぶ",
     "csv-kind": "csv モジュールで読む",
     "data-from-text": "csv モジュールで読んで s['A1'] へ",
 }

@@ -16,7 +16,7 @@ A box to type the new name opens. Press Enter to confirm or Esc to cancel.
 
 [source,python]
 ----
-s.title = name
+s.title = "April"
 ----
 
 In other libraries, you write it like this.

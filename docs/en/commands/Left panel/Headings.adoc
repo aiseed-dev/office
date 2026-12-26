@@ -16,7 +16,9 @@ It picks up the headings of the document and lists them. Click one to jump to th
 
 [source,python]
 ----
-Pick them up by p.style
+for p in d.paragraphs:
+    if p.style.name.startswith("Heading"):
+        print(p.text)
 ----
 
 Other libraries write it like this.

@@ -26,7 +26,10 @@ When you change the comments of a docx and save, Word's extension parts (`commen
 
 [source,python]
 ----
-p.add_comment(text, author="", date=None) / p.comments / d.comments / c.comment
+p.add_comment("Please check the figures", author="Yamada")
+d.comments                # the comments of the document
+p.comments                # the comments of this paragraph
+c.comment                 # the comment of a cell in a sheet
 ----
 
 `p.comments` and `d.comments` are lists of `Comment`. A `Comment` has `.author`, `.text`, `.date` and `.initials`. `.date` is a `datetime.datetime` in local time (`None` when the comment has no date). It also unpacks as `(author, text)`.

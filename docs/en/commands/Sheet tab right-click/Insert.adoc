@@ -16,7 +16,7 @@ It adds a new sheet.
 
 [source,python]
 ----
-b.add_sheet(name)
+b.add_sheet("May")
 ----
 
 In other libraries, you write it like this.

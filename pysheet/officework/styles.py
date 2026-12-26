@@ -8,10 +8,10 @@
 """
 
 from .sheet import (  # noqa: F401
-    Alignment, Border, Color, Font, GradientFill, PatternFill, Protection, Side,
+    Alignment, Border, Color, Font, GradientFill, NamedStyle, PatternFill, Protection, Side,
 )
 
 __all__ = [
     "Alignment", "Border", "Color", "Font", "GradientFill",
-    "PatternFill", "Protection", "Side",
+    "NamedStyle", "PatternFill", "Protection", "Side",
 ]

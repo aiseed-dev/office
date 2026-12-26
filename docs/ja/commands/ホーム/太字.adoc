@@ -16,7 +16,10 @@
 
 [source,python]
 ----
-r.bold / c.font
+from officework.styles import Font
+
+r.bold = True              # 文書
+c.font = Font(bold=True)   # 表計算
 ----
 
 他のライブラリでは、こう書きます。

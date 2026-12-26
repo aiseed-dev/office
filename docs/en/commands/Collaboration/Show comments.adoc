@@ -16,7 +16,8 @@ It shows the comments as a list. When you click one, you jump to its place. The 
 
 [source,python]
 ----
-d.comments / c.comment
+d.comments   # a document
+c.comment    # a sheet
 ----
 
 `d.comments` is all the comments of the document (read only). `.author`, `.text`, `.date` and `.initials` can be read.

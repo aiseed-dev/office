@@ -44,7 +44,9 @@ Formulas (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`) stay as characters. HTML tag
 
 [source,python]
 ----
-p.text = 値 / s['A1'] = 値 / c.text = 値
+p.text = 'the text to paste'          # into a paragraph of a document
+s['A1'] = 'the text to paste'         # into a cell of a sheet
+t.cell(0, 0).text = 'the text to paste'  # into a table cell of a document
 ----
 
 Other libraries write it like this.

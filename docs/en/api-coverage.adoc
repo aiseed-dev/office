@@ -126,7 +126,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/subscript.svg[,16,16] Subscript |下付き | |— |r.font.subscript |c.font = Font(vertAlign=…)
 |image:../../face/icons/highlight.svg[,16,16] Highlight colour |ハイライトの色 |✅ |r.highlight = '色' |r.font.highlight_color |—
 |image:../../face/icons/fontcolor.svg[,16,16] Font colour |フォントの色 |✅ |r.color / c.font |r.font.color.rgb |c.font = Font(color=…)
-|image:../../face/icons/clearstyle.svg[,16,16] Clear style |スタイルのクリア |✍ |r.bold = None(書式を1つずつ None にする) |— |—
+|image:../../face/icons/clearstyle.svg[,16,16] Clear style |スタイルのクリア |✍ |r.bold = None  # 書式を1つずつ None にする |— |—
 |image:../../face/icons/markers.svg[,16,16] Bullet / image:../../face/icons/numbering.svg[,16,16] Numbering |箇条書き / ナンバリング |✅ |p.style = '箇条書き' / '番号付き' |p.style = 'List Bullet' / 'List Number' |—
 |image:../../face/icons/multilevels.svg[,16,16] Multilevel list |複数レベルのリスト | |— |— |—
 |image:../../face/icons/decoffset.svg[,16,16] Decrease indent / image:../../face/icons/incoffset.svg[,16,16] Increase indent |インデントを減らす / インデントを増やす |✅ |p.paragraph_format.left_indent |p.paragraph_format.left_indent |—
@@ -138,7 +138,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/borders.svg[,16,16] Borders |罫線 |✅ |c.border |— |c.border = Border(…)
 |image:../../face/icons/styles.svg[,16,16] Paragraph style |段落のスタイル |✅ |p.style |p.style |—
 |image:../../face/icons/replace.svg[,16,16] Replace |置き換え |✅ |d.replace(前, 後) |— |—
-|image:../../face/icons/select-all.svg[,16,16] Select all |すべて選択 |✍ |d.paragraphs(全部を順に回る) |— |—
+|image:../../face/icons/select-all.svg[,16,16] Select all |すべて選択 |✍ |for p in d.paragraphs: … |— |—
 |image:../../face/icons/copystyle.svg[,16,16] Format painter |書式のコピー | |— |— |—
 |image:../../face/icons/ruby.svg[,16,16] Show phonetic guide |ふりがなの表示/非表示 |✅ |c.phonetic.visible / c.set_phonetic(show=True) |— |—
 |image:../../face/icons/ruby.svg[,16,16] Edit phonetic guide |ふりがなの編集 |✅ |c.phonetic.text |— |—
@@ -183,12 +183,12 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/datetime.svg[,16,16] Date & Time |日付/時刻 |✍ |p.text = date.today().strftime('%Y年%m月%d日') |— |—
 |image:../../face/icons/numpages.svg[,16,16] Number of pages |ページ数 |✍ |(ヘッダーの `##`) |— |—
 |image:../../face/icons/insequation.svg[,16,16] Insert equation |方程式を挿入 | |— |— |—
-|image:../../face/icons/inssymbol.svg[,16,16] Insert symbol |記号を挿入 |✍ |r.text += '※'(字をそのまま打つ) |— |—
+|image:../../face/icons/inssymbol.svg[,16,16] Insert symbol |記号を挿入 |✍ |r.text += '※' |— |—
 |image:../../face/icons/controls.svg[,16,16] Insert content controls |コンテンツコントロールの挿入 |✅ |mcp.doc_fields() |— |—
 |image:../../face/icons/add-pivot.svg[,16,16] Insert Pivot Table |ピボットテーブルを挿入 | |— |— |ws.add_pivot(…)
 |image:../../face/icons/instable.svg[,16,16] Large table |大きな表 |✅ |s.write_df(df, large_table=True) / s.to_large_table() |— |—
 |image:../../face/icons/inscheckbox.svg[,16,16] Checkbox |チェックボックス | |— |— |—
-|image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |推奨チャートを挿入 |✍ |s.values() を polars に渡して選ぶ |— |—
+|image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |推奨チャートを挿入 |✍ |s.values を polars に渡して選ぶ |— |—
 |image:../../face/icons/inssparkline.svg[,16,16] Insert sparkline |スパークラインを挿入する | |— |— |—
 |image:../../face/icons/ins-comment.svg[,16,16] Add Comment |コメント |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
 |image:../../face/icons/inshyperlink.svg[,16,16] Add link |ハイパーリンクを追加 |✅ |c.hyperlink |— |c.hyperlink
@@ -258,7 +258,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/trace-prec.svg[,16,16] Trace Precedents |参照元のトレース |✍ |s.formula('A1') で参照を読む |— |—
 |image:../../face/icons/trace-dep.svg[,16,16] Trace Dependents |参照先のトレース |❌ |参照先を矢印で画面に出します。文書は変わりません |— |—
 |image:../../face/icons/remove-arrows.svg[,16,16] Remove arrows |トレース矢印の削除 |❌ |画面の矢印を消します。文書は変わりません |— |—
-|image:../../face/icons/show-formulas.svg[,16,16] Show formulas |数式の表示 |✍ |s.formula(場所) |— |—
+|image:../../face/icons/show-formulas.svg[,16,16] Show formulas |数式の表示 |✍ |s.formula('A1') |— |—
 |image:../../face/icons/watch-window.svg[,16,16] Watch window |ウォッチウィンドウ |❌ |見張る値を画面に並べます。文書は変わりません |— |—
 |image:../../face/icons/calculate.svg[,16,16] Calculation options |計算方法 |✅ |b.recalc() |— |wb.calculation
 |===
@@ -288,7 +288,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/datatable.svg[,16,16] Data table |データテーブル | |— |— |—
 |image:../../face/icons/python.svg[,16,16] Python |Python | |— |— |—
 |image:../../face/icons/csv-kind.svg[,16,16] CSV format |CSV の形 |✍ |csv モジュールで読む |— |—
-|image:../../face/icons/flash-fill.svg[,16,16] Fill by example |フラッシュフィル |✍ |s['B2'] = s['A2'].value.split()[0](規則を書く) |— |—
+|image:../../face/icons/flash-fill.svg[,16,16] Fill by example |フラッシュフィル |✍ |s['B2'] = s['A2'].value.split()[0] |— |—
 |===
 
 == Pivot Table

@@ -21,6 +21,8 @@ xlsx に保存され、Excel で開いても同じ位置です。
 
 [source,python]
 ----
+from officework.styles import Alignment
+
 c.alignment = Alignment(vertical="bottom")
 ----
 

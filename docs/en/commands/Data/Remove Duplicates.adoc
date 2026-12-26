@@ -25,17 +25,18 @@ The two options on the screen, *columns to compare* and *first row is a header*,
 
 [source,python]
 ----
-見出しあり = True
-比べる列 = [0, 2]              # all columns if you give nothing
+has_header = True
+columns = [0, 2]               # columns A and C
 
-見た = set()
-残す = []
-for i, 行 in enumerate(s.rows()):
-    if 見出しあり and i == 0:
-        残す.append(行)
+seen = set()
+drop = []
+for i, row in enumerate(s.rows, start=1):
+    if has_header and i == 1:
         continue
-    組 = tuple(行[c] for c in 比べる列)
-    if 組 not in 見た:
-        見た.add(組)
-        残す.append(行)
+    key = tuple(row[c].value for c in columns)
+    if key in seen:
+        drop.append(i)
+    seen.add(key)
+for i in reversed(drop):       # from the bottom up
+    s.delete_rows(i)
 ----

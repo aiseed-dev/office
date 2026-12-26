@@ -26,5 +26,5 @@
 
 [source,python]
 ----
-s.add_pivot(…, subtotals=True)
+s.add_pivot("A1:C4", "F1", rows=["品名", "単価"], value="数量", subtotals=True)
 ----

@@ -16,7 +16,10 @@
 
 [source,python]
 ----
-p.align / c.alignment
+from officework.styles import Alignment
+
+p.align = "right"                             # 文書
+c.alignment = Alignment(horizontal="right")   # 表計算
 ----
 
 他のライブラリでは、こう書きます。

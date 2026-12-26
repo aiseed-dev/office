@@ -35,6 +35,9 @@ Enter confirms and Esc cancels. Ctrl+Z undoes it.
 
 [source,python]
 ----
+import polars as pl
+
+df = pl.read_csv("売上.csv")
 ws.write_df(df, large_table=True, file="data/売上.parquet")
 ws.to_large_table()
 ws.large_table_file = "data/売上.parquet"

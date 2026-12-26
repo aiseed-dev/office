@@ -52,5 +52,5 @@
 
 [source,python]
 ----
-s.values() を polars に渡して選ぶ
+rows = list(s.values)          # 値だけを行ごとに読む。グラフの種類は値を見て決める
 ----

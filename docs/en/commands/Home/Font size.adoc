@@ -16,7 +16,10 @@ It changes how the selection looks.
 
 [source,python]
 ----
-r.size_pt / c.font
+from officework.styles import Font
+
+r.size_pt = 12           # a document
+c.font = Font(size=12)   # a sheet
 ----
 
 Other libraries write it like this.

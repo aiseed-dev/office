@@ -47,8 +47,8 @@ You may not be able to reject for the same reasons as when you cannot accept.
 
 [source,python]
 ----
-d.reject_all_changes()      # rejects all; returns the number rejected
 d.changes[0].reject()       # rejects one only
+d.reject_all_changes()      # rejects all; returns the number rejected
 ----
 
 Other libraries have nothing that matches this.

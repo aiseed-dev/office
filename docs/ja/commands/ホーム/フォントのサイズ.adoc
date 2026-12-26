@@ -16,7 +16,10 @@
 
 [source,python]
 ----
-r.size_pt / c.font
+from officework.styles import Font
+
+r.size_pt = 12           # 文書
+c.font = Font(size=12)   # 表計算
 ----
 
 他のライブラリでは、こう書きます。

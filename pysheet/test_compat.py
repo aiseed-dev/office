@@ -470,6 +470,11 @@ if openpyxl is not None:
             check(False, "同じ名前の様式が黙って通った")
         except ValueError:
             pass
+        # The class of this package makes one without openpyxl
+        from officework.styles import Font as WFont, NamedStyle as WNamed
+        b_n.add_named_style(WNamed(name="自前の様式", font=WFont(italic=True)))
+        s_n.cell(5, 1).style = "自前の様式"
+        check(s_n.cell(5, 1).font.italic, "officework の NamedStyle で作った様式が付かない")
         s_n.cell(4, 1).value = "合計"
         s_n.cell(4, 1).style = "合計行"
         check(s_n.cell(4, 1).font.bold and s_n.cell(4, 1).font.size == 13,

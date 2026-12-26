@@ -19,5 +19,6 @@ There is no dedicated call. You can do the same thing like this.
 
 [source,python]
 ----
-d.paragraphs(全部を順に回る)
+for p in d.paragraphs:          # every paragraph in turn
+    print(p.text)
 ----

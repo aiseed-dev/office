@@ -52,5 +52,5 @@ There is no dedicated call. You can do the same thing like this.
 
 [source,python]
 ----
-Pass s.values() to polars and pick from it
+rows = list(s.values)          # the values row by row; choose the kind of chart from them
 ----

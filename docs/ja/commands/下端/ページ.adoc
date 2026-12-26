@@ -16,6 +16,6 @@
 
 [source,python]
 ----
-(紙に組んで数える)
+d.page_count()            # 文書のページ数
 ----
 

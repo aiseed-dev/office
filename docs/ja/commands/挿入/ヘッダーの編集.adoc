@@ -16,7 +16,8 @@
 
 [source,python]
 ----
-d.header / s.oddHeader
+d.header.text = "社外秘"           # 文書
+s.oddHeader.center.text = "社外秘" # 表計算
 ----
 
 他のライブラリでは、こう書きます。

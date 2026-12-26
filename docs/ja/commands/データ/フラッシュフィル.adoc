@@ -18,6 +18,8 @@
 
 [source,python]
 ----
-s['B2'] = s['A2'].split()[0](規則を書く)
+# 姓と名の間の空白で分けて、姓を隣の列に入れる
+for r in range(2, s.max_row + 1):
+    s.cell(r, 2).value = str(s.cell(r, 1).value).split()[0]
 ----
 

@@ -30,7 +30,8 @@ A list opens. You choose from four options.
 
 [source,python]
 ----
-s.delete_rows(行)
+s.delete_rows(3)          # delete row 3
+s.delete_cols(2)          # delete column B
 ----
 
 Other libraries write it like this.

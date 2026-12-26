@@ -16,7 +16,10 @@ It changes how the selection looks.
 
 [source,python]
 ----
-r.color / c.font
+from officework.styles import Font
+
+r.font.color.rgb = "C00000"     # a document
+c.font = Font(color="C00000")   # a sheet
 ----
 
 Other libraries write it like this.

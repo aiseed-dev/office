@@ -16,7 +16,7 @@
 
 [source,python]
 ----
-d.add_picture(パス)
+d.add_picture("写真.png", width=80)      # 幅 80mm
 ----
 
 他のライブラリでは、こう書きます。

@@ -47,7 +47,10 @@ You can type up to 200 rows and 50 columns.
 
 [source,python]
 ----
-d.add_table(rows, cols) / s.add_table(…)
+from officework.sheet import Table
+
+d.add_table(3, 4)                                   # 3 rows and 4 columns in a document
+s.add_table(Table(displayName="Sales", ref="A1:C4"))  # a range of a sheet as a table
 ----
 
 Other libraries write it like this.

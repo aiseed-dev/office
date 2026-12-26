@@ -16,7 +16,8 @@ It copies, moves or inserts the selection. It works the same way for text, cells
 
 [source,python]
 ----
-p.text = 値 / s['A1'] = 値 / c.text = 値
+p.text = d.paragraphs[0].text      # copy the text of a paragraph
+s['E2'] = s['A2'].value            # copy the value of a cell
 ----
 
 Other libraries write it like this.

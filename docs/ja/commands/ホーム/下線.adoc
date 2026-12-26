@@ -16,7 +16,10 @@
 
 [source,python]
 ----
-r.underline / c.font
+from officework.styles import Font
+
+r.underline = True                  # 文書
+c.font = Font(underline="single")   # 表計算
 ----
 
 他のライブラリでは、こう書きます。

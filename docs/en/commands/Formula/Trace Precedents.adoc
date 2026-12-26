@@ -32,5 +32,6 @@ There is no dedicated call. You can do the same thing like this.
 
 [source,python]
 ----
-Read the references with s.formula('A1')
+s['D2'] = '=B2*C2'
+s.formula('D2')            # the text of the formula, with the cells it refers to
 ----

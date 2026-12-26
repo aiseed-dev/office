@@ -21,6 +21,9 @@ To stop editing, use link:Protection.adoc[Protection].
 
 [source,python]
 ----
+import officework as xw
+
+b = xw.books.active               # the workbook open on the screen
 b.read_only_recommended = True
 ----
 

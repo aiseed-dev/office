@@ -16,6 +16,7 @@
 
 [source,python]
 ----
-sum(…) / len(…)(値を読んで数える)
+v = [c.value for (c,) in s["B2:B4"] if c.value is not None]
+sum(v), sum(v) / len(v), len(v)      # 合計、平均、個数
 ----
 

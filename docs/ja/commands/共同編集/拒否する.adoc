@@ -47,8 +47,8 @@
 
 [source,python]
 ----
-d.reject_all_changes()      # すべて拒否する。拒否した数を返す
 d.changes[0].reject()       # 1つだけ拒否する
+d.reject_all_changes()      # すべて拒否する。拒否した数を返す
 ----
 
 他のライブラリには対応するものがありません。

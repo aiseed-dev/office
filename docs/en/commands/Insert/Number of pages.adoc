@@ -20,5 +20,5 @@ There is no dedicated call. You can do the same thing like this.
 
 [source,python]
 ----
-(`##` in the header)
+d.footer.text = "# / ##"     # # is the page number, ## the number of pages
 ----

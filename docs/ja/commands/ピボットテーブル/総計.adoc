@@ -18,5 +18,5 @@
 
 [source,python]
 ----
-s.add_pivot(…, totals=True)
+s.add_pivot("A1:C4", "F1", rows=["品名"], value="数量", totals=True)
 ----

@@ -50,5 +50,8 @@ Excel 側で UTF-8 にしたいときは「CSV UTF-8」の形式を選んでく�
 
 [source,python]
 ----
-csv モジュールで読む
+import csv
+
+with open("売上.csv", encoding="utf-8-sig", newline="") as f:   # Excel の CSV は encoding="cp932"
+    rows = list(csv.reader(f, delimiter=","))
 ----

@@ -28,8 +28,9 @@
 
 [source,python]
 ----
-b.move_sheet(名前, 新しい位置)   # 新しい位置は 0 から数えた番号
-b.copy_worksheet(名前)           # シートを写す
+b.add_sheet("五月")
+b.move_sheet("五月", 0)          # 0 は一番左
+b.copy_worksheet(b["五月"])      # シートの写しを作る
 ----
 
 他のライブラリでは、こう書きます。

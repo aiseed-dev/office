@@ -18,7 +18,8 @@ For cells, the cut cells stay where they are, marked with a frame, until you pas
 
 [source,python]
 ----
-p.text = 値 / s['A1'] = 値 / c.text = 値
+s['E2'] = s['A2'].value            # copy the value, then
+s['A2'] = None                     # empty the cell it came from
 ----
 
 Other libraries write it like this.

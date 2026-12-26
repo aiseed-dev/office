@@ -26,7 +26,10 @@ docx のコメントを直して保存すると、Word の拡張の部品(`comme
 
 [source,python]
 ----
-p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment
+p.add_comment("数字を確かめてください", author="山田")
+d.comments                # 文書のコメントの一覧
+p.comments                # この段落のコメント
+c.comment                 # 表計算のセルのコメント
 ----
 
 `p.comments` と `d.comments` は `Comment` の一覧です。`Comment` には `.author`・`.text`・`.date`・`.initials` があります。`.date` は地方時の `datetime.datetime`(日付が無ければ `None`)です。`(author, text)` に分けて受けることもできます。

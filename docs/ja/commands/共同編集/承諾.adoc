@@ -45,8 +45,8 @@
 
 [source,python]
 ----
-d.accept_all_changes()      # すべて承諾する。承諾した数を返す
 d.changes[0].accept()       # 1つだけ承諾する
+d.accept_all_changes()      # すべて承諾する。承諾した数を返す
 ----
 
 他のライブラリには対応するものがありません。

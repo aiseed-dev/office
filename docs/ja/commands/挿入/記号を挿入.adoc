@@ -56,5 +56,5 @@
 
 [source,python]
 ----
-r.text += '※'(字をそのまま打つ)
+r.text += '※'
 ----
