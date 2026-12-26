@@ -28,11 +28,13 @@ tmp = tempfile.mkdtemp()
 # --- Spreadsheets の節 ---
 from officework import sheet
 
-b = sheet.Book.open("templates/在庫台帳.xlsx")
+# The templates folder of the repository, wherever the script is run from
+TEMPLATES = os.environ.get("TEMPLATES", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates"))
+b = sheet.Book.open(os.path.join(TEMPLATES, "在庫台帳.xlsx"))
 s = b[0]
-s["A30"] = "Nihon Funen Co., Ltd."
+s["A30"] = "Sample Trading Co., Ltd."
 s["C30"] = "=B30*100"
-check(s["A30"].value == "Nihon Funen Co., Ltd.", "字が入る")
+check(s["A30"].value == "Sample Trading Co., Ltd.", "字が入る")
 s.insert_row(30)
 b.save(os.path.join(tmp, "out.xlsx"))
 check(os.path.getsize(os.path.join(tmp, "out.xlsx")) > 1000, "xlsx が書ける")

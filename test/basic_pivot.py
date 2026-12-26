@@ -55,7 +55,7 @@ b, ws = moto()
 h, w = ws.add_pivot("A1:C7", "E1", rows=["支店"], cols=["月"], value="金額")
 check((h, w) == (5, 4), "広さ: {} 行 × {} 列".format(h, w))
 check([ws.cell(1, 5 + c).value for c in range(2)] == ["sum / 金額", "月"], "札の行")
-check([ws.cell(2, 5 + c).value for c in range(4)] == ["支店", "4月", "5月", "Grand totals"],
+check([ws.cell(2, 5 + c).value for c in range(4)] == ["支店", "4月", "5月", "Grand Total"],
       "見出し")
 check(ws["F4"].value == 1500, "東京の4月: {}".format(ws["F4"].value))
 

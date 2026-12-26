@@ -29,7 +29,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # 見る所(利用者が読む物と、配る物)
-GLOBS = ["docs/*.md", "*.md", "packaging/**/*.sh", "packaging/**/*.md",
+GLOBS = ["docs/*.md", "*.md", "README*.adoc", "docs/*.adoc", "docs/ja/**/*.adoc", "docs/en/**/*.adoc",
+         "officepress/docs/**/*.adoc", "*/README*.md", "packaging/**/*.sh", "packaging/**/*.md",
          ".github/workflows/*.yml", "ui/*.py", "tools/*.py"]
 
 # 組み立ての残骸は見ない(flatpak-builder が原本を写した物 — 正本ではない)

@@ -248,7 +248,7 @@ p.runs[0].font.name                  # answers .name too (None when the run name
 Paragraphs also carry `clear` / `iter_inner_content`. *A Run is a live handle resolved by position* (same usage as python-docx — ``r.bold = True ``and `r.add_text("more")` both work).
 After `p.text = ...` or `replace` reshuffles the runs, re-fetch from `p.runs`.
 
-The writing side is complete too — `d.add_heading(text, level)` (1–3; we do not carry level 0 = Title, and say so), `d.add_paragraph(text, style=)`, `d.add_picture`, `d.add_section()`, `d.add_table(rows, cols)`, `d.styles.add_style`, `p.add_comment(text, author="", date=None)` (paragraph-level; `date` is a `datetime`, an ISO 8601 string, or `None` for now in local time), `p.comments` and `d.comments` (`Comment` objects with `.author`, `.text`, `.date` as a local `datetime`, and `.initials`; they also unpack as `(author, text)`), and `d.core_properties`.
+The writing side is complete too — `d.add_heading(text, level)` (1–3; 0 is the title; any other number raises `ValueError`), `d.add_paragraph(text, style=)`, `d.add_picture`, `d.add_section()`, `d.add_table(rows, cols)`, `d.styles.add_style`, `p.add_comment(text, author="", date=None)` (paragraph-level; `date` is a `datetime`, an ISO 8601 string, or `None` for now in local time), `p.comments` and `d.comments` (`Comment` objects with `.author`, `.text`, `.date` as a local `datetime`, and `.initials`; they also unpack as `(author, text)`), and `d.core_properties`.
 The full inventory with verdicts and reasons is in link:../pysheet-compat.ja.adoc[pysheet-compat.ja.adoc], a working record kept in Japanese.
 
 == The `officework.sheet` API
@@ -1071,6 +1071,7 @@ b.format = "週報"                          # the copy is used only when you sa
 * Assigning a name that the folder has no file for is refused (`OfficeworkError`) and nothing changes. The file of the format is read again each time you assign, and the widths and heights of the old look are replaced by those of the new one. The `:書式:` line is written by the next save.
 * `copy_format(new_name)` copies the file of the format in use; when the folder has no file for it, it writes the look the book has now. A name that exists (`"標準"` included) raises an error and nothing is overwritten. There is no function to rename or delete a format: another book of the folder would no longer find it.
 * A book sees only the formats of its own folder; the shared formats of this machine are not read for a book.
+* A macro that the app runs from a button cannot assign `format` or call `formats()` and `copy_format`: they are refused. They work in a script you run yourself and in a notebook.
 * Only a book saved as `.sheet.adoc` has a format. For an xlsx, an ods or a csv, `format` is `None`, assigning it and `formats()` raise an error, because those files keep their look inside the file.
 * The same names work on a book that is not shown, from `officework.sheet` (`Book.open("a.sheet.adoc")`): `format`, `formats()` and `copy_format(new_name)`. There, assigning a name that has no file only sets the name, and `formats()` and `copy_format` need a book that was opened from or saved as a `.sheet.adoc` (`ValueError` otherwise).
 

@@ -12,5 +12,5 @@ the same controls are the window's editable grid and document.
 
 from officework.flet import Doc, Form, Sheet
 
-__version__ = "0.3.0a2"
+__version__ = "0.3.0a3"
 __all__ = ["Doc", "Sheet", "Form", "__version__"]

@@ -42,9 +42,10 @@ with tempfile.TemporaryDirectory() as tmp:
     d = doc.Document(at("cut.docx"), allow_damaged=True)
     assert d.damaged_parts == ["word/document.xml"]
     assert "first" in [p.text for p in d.paragraphs]
-    for save in (d.save, d.save_adoc):
-        if save == d.save:
-            refused(lambda: save(at("cut.docx")), "cut.docx")
+    refused(lambda: d.save(at("cut.docx")), "cut.docx")
+    # The AsciiDoc of what could be read goes to another file and leaves the damaged one alone
+    d.save_adoc(at("cut.adoc"))
+    assert "first" in open(at("cut.adoc"), encoding="utf-8").read()
     d.save(at("copy.docx"))
     assert doc.Document(at("copy.docx")).damaged_parts == []
     assert open(at("cut.docx"), "rb").read() == before

@@ -9,7 +9,7 @@
 検査が頁と実物を突き合わせる → 印を実装済みへ。**
 仕様はマニュアルが正本で、この冊子は「どこに何があるか」を持ちます。
 
-== 全体の地図 — 14 の crate
+== 全体の地図 — 20 の crate
 
 ファイルの世界(エンジン)と画面の世界を分けてあります。
 エンジンは gpui を知らず、単体で組めます。
@@ -18,24 +18,26 @@
 |===
 |crate |行数の目安 |受け持ち
 
-|`book` |1.2万 |**どのエンジンの持ち物でもない共通の置き場**。ブックの模型(ブック・シート・セル・値)と式の計算
-|`engine`(typeset) |1.9万 |**adoc のエンジン**。文書の模型・組版(禁則・ルビ・字幅)・adoc と HTML の読み書き。数式(LaTeX → 絵)も `math` がここで組む(typst + mitex。書体と mitex の定義は `engine/math/` に同梱)
-|`sheet` |1.0万 |**xlsx と ods の交換だけ**(`styles.xml` と `theme1.xml` も中)。UI 非依存。`sheet/src/odf/` は、ods と odt が共通に使う図形の書き方(形、点線、線の先)と XML の木
-|`ooxml` |0.7万 |**docx の交換だけ**。**原本を持ち越して、変えた所だけ書き戻す**
-|`odt` |0.6万 |**odt の交換だけ**(2026-11-04 から読み書きの両方)。読み込みはスタイルを解いて段落と文字に持たせ、書き出しはそれを段落ごと、文字ごとの自動スタイルにして書く(`odt/src/write/`)。書けなかったものは `WriteReport` で返す
-|`lang` |3.5万 |言語1つぶんの差し込み(14言語の表・ふりがな・校正)。gpui を知らない
-|`ops` |0.3万 |ブックの操作の言葉。**誰が呼んでも同じ意味**(画面も Python も同じ API)
-|`paper` |0.2万 |紙面を紙へ — 印刷と PDF。`paper::spool` は OS のプリンターの一覧と送信を受け持つ。Linux と macOS は `lpstat` と `lp`(CUPS)、Windows は `paper::spool::winprint`(下の「印刷(Windows)」)
-|`pyrun` |0.2万 |Python 実行の機構(calc と writer が共に使う)。サンドボックスもここ
-|`face` |1.2万 |**持ち運べる層** — リボンの定義・アイコン・コンボの計算。絵を描かない
-|`ui` |0.3万 |typeset の編集モデルと GPUI の入力系の結線。一覧(picklist)もここ
-|`writer` |1.7万 |文書の画面(gpui)
-|`calc` |3.7万 |表計算の画面(gpui)
-|`officework` |0.1万 |calc と writer を**1つの窓のタブ**に束ねるアプリ。起動はここ。フォルダーの名前は officework のままで、Cargo のパッケージと実行ファイルの名前は `aiseed-office`
-|`pysheet` |0.4万 |Python 束縛(PyO3・abi3)。pip の officework の中身
+|`book` |5.2万 |**どのエンジンの持ち物でもない共通の置き場**。ブックの模型(ブック・シート・セル・値)と式の計算
+|`engine`(typeset) |8.0万 |**adoc のエンジン**。文書の模型・組版(禁則・ルビ・字幅)・adoc と HTML の読み書き。数式(LaTeX → 絵)も `math` がここで組む(typst + mitex。書体と mitex の定義は `engine/math/` に同梱)
+|`sheet` |4.5万 |**xlsx と ods の交換だけ**(`styles.xml` と `theme1.xml` も中)。UI 非依存。`sheet/src/odf/` は、ods と odt が共通に使う図形の書き方(形、点線、線の先)と XML の木
+|`ooxml` |3.0万 |**docx の交換だけ**。**原本を持ち越して、変えた所だけ書き戻す**
+|`odt` |2.0万 |**odt の交換だけ**(2026-11-04 から読み書きの両方)。読み込みはスタイルを解いて段落と文字に持たせ、書き出しはそれを段落ごと、文字ごとの自動スタイルにして書く(`odt/src/write/`)。書けなかったものは `WriteReport` で返す
+|`lang` |5.8万 |言語1つぶんの差し込み(15言語の表・ふりがな・校正)。gpui を知らない
+|`ops` |0.5万 |ブックの操作の言葉。**誰が呼んでも同じ意味**(画面も Python も同じ API)
+|`paper` |2.5万 |紙面を紙へ — 印刷と PDF。`paper::spool` は OS のプリンターの一覧と送信を受け持つ。Linux と macOS は `lpstat` と `lp`(CUPS)、Windows は `paper::spool::winprint`(下の「印刷(Windows)」)
+|`pyrun` |0.4万 |Python 実行の機構(calc と writer が共に使う)。サンドボックスもここ
+|`face` |1.9万 |**持ち運べる層** — リボンの定義・アイコン・コンボの計算。絵を描かない
+|`ui` |1.6万 |typeset の編集モデルと GPUI の入力系の結線。一覧(picklist)もここ
+|`writer` |6.9万 |文書の画面(gpui)
+|`calc` |7.5万 |表計算の画面(gpui)
+|`officework` |1.2万 |calc と writer を**1つの窓のタブ**に束ねるアプリ。起動はここ。フォルダーの名前は officework のままで、Cargo のパッケージと実行ファイルの名前は `aiseed-office`
+|`pysheet` |0.8万 |Python 束縛(PyO3・abi3)。pip の officework の中身
 |`sidecar` |0.2万 |genoffice と同じ言葉を喋る橋(突き合わせの検査に使う)
-|`webget` |0.05万 |**adoc と md の画像を Web から取る、唯一の場所**(設定が「Web の画像も読む」のときだけ使う。ureq。アドレス・転送・大きさ・時間の制限がここに集まっている。エンジンは通信の部品を持たない)
-|`fletview` |0.1万 |**Flet の画面側の、絵を描かない半分**。Flet の Python 側と話し(msgpack・7 つのメッセージ)、部品の木と差分を持つ。gpui を持たない(`docs/design/flet-client.ja.adoc`)
+|`webget` |0.06万 |**adoc と md の画像を Web から取る、唯一の場所**(設定が「Web の画像も読む」のときだけ使う。ureq。アドレス・転送・大きさ・時間の制限がここに集まっている。エンジンは通信の部品を持たない)
+|`pivot` |0.4万 |**ピボットの集計と大きな表**。Rust の polars で計算し、大きな表の Parquet を読み書きする
+|`term` |0.08万 |ターミナルのパネル(gpui)。端末の処理は alacritty_terminal
+|`fletview` |0.3万 |**Flet の画面側の、絵を描かない半分**。Flet の Python 側と話し(msgpack・7 つのメッセージ)、部品の木と差分を持つ。gpui を持たない(`docs/design/flet-client.ja.adoc`)
 |===
 
 依存の向きは一方通行です: 画面(calc / writer / officework)→
@@ -59,13 +61,14 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 |===
 |ファイル |受け持ち
 
-|`src/flet_office/_draw.py` |描画一覧(`draw_list()`)の 1 ページを、Flet の Canvas の図形と、切り抜きの Container にする。画面を持たない関数だけ
-|`src/flet_office/_fonts.py` |描画一覧の書体を `page.fonts` に登録する。.ttc の 2 番目以降の書体は、1 つのファイルに切り出して、利用者のキャッシュのフォルダーに置く
-|`src/flet_office/_dates.py` |日付の欄に打たれた文字列を `2026-09-05` の形に読む(西暦、和暦、元号の頭文字)
-|`src/flet_office/_view.py` |`Doc`・`Sheet`・`Form`。どれも Flet の `Column`
-|`tests/test_draw.py` |窓を開かない試験。pytest でも、そのまま実行しても動く
-|`examples/` |そのまま動く見本(`form.py`、`view.py`)と、見本の様式・データ・文書
-|`CHANGELOG.md` `CHANGELOG.ja.md` |版ごとの変更(英語が原本)。flet-office の変更は RELEASE.adoc には書かない
+|`pysheet/officework/_flet_draw.py` |描画一覧(`draw_list()`)の 1 ページを、Flet の Canvas の図形と、切り抜きの Container にする。画面を持たない関数だけ
+|`pysheet/officework/_flet_fonts.py` |描画一覧の書体を `page.fonts` に登録する。.ttc の 2 番目以降の書体は、1 つのファイルに切り出して、利用者のキャッシュのフォルダーに置く
+|`pysheet/officework/_flet_dates.py` |日付の欄に打たれた文字列を `2026-09-05` の形に読む(西暦、和暦、元号の頭文字)
+|`pysheet/officework/_flet_view.py` |`Doc`・`Sheet`・`Form`。どれも Flet の `Column`
+|`flet-office/src/flet_office/__init__.py` |上の部品を `flet_office` の名前で出す
+|`pysheet/test_flet_draw.py`、`pysheet/test_flet_windows.py` |窓を開かない試験。そのまま実行する
+|`flet-office/examples/` |そのまま動く見本(`form.py`、`view.py`)と、見本の様式・データ・文書
+|`flet-office/CHANGELOG.md` `CHANGELOG.ja.md` |版ごとの変更(英語が原本)。flet-office の変更は RELEASE.adoc には書かない
 |===
 
 * 入口は、エンジンの `Book.draw_list()` と `Doc.draw_list()` です。形は
@@ -90,7 +93,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 確かめ方:
 
 * 窓を開かない試験は、Flet と officework の入った Python で
-  `PYTHONPATH=flet-office/src python flet-office/tests/test_draw.py` を回します。`ok` で終わります。
+  `python -P pysheet/test_flet_draw.py` と `python -P pysheet/test_flet_windows.py` を回します。`ok` で終わります。
   GitHub の `tests.yml` の `flet-office` が、Linux・macOS・Windows で同じ物を回します。
 * 画面は、Linux では入れ子の画面(`tools/nested_display.py`)で Flet の窓を開き、部品を
   `ft.Screenshot` で撮って、エンジンが同じ解像度で書いた PNG と重ねます。操作は、XTEST で
@@ -215,7 +218,11 @@ Linux と macOS の道(CUPS)は変えていません。
 |回す物 |何を見るか
 
 |`cargo test --workspace` |単体と結合の全部(エンジンの共有の型を触ったら `cargo check --workspace --all-targets` も)
-|`python flet-office/tests/test_draw.py` |flet-office の窓を開かない試験(`PYTHONPATH=flet-office/src`。Flet と officework の入った Python で)
+|`python -P pysheet/test_flet_draw.py`、`test_flet_windows.py` |flet-office の窓を開かない試験(Flet と officework の入った Python で)
+|`cd officepress; PYTHONPATH=src python -P tests/test_*.py` |OfficePress の窓を開かない試験(1 ファイルずつ)
+|`.venv/bin/python tools/manual_examples.py ja/commands` |手引きの Python の例を 1 つずつ別のフォルダーで動かす
+|`python3 tools/link_check.py` |利用者が読む文書のリンクの先があるか
+|`.venv/bin/python tools/screen_edit_test.py --docs <docx のフォルダー> --bin <アプリ> --out <結果>` |長い文書を実際のアプリで開き、マウスとキーで無作為に操作する。画面の絵、保存した内容、元に戻した結果を比べる(1 分で約 35 回、420 操作)。Linux だけ。公開の前と定期的に回す
 |`python3 tools/wording_list.py` |言葉づかい(普通の日本語に無い言葉の一覧。合否は出ない)
 |`python3 tools/manual_internal_note_check.py` |利用者文書に内輪の注記が無いか
 |`python3 tools/command_docs.py` |コマンドの手引きの枚数と状態の印

@@ -76,7 +76,9 @@ def pypi_no_link(paths: list) -> list:
     warui = []
     for m in re.finditer(r"\]\(([^)]*docs/[^)#]+)", src):
         saki = "docs/" + m.group(1).split("/docs/")[-1]
-        if saki not in ari and (ROOT / saki).exists():
+        if not (ROOT / saki).exists():
+            warui.append(f"pysheet/README.md が指している {saki} がありません")
+        elif saki not in ari:
             warui.append(f"pysheet/README.md が {saki} を指していますが、一覧にありません")
     return warui
 

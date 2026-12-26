@@ -20,44 +20,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 見る文書(利用者が読む物)
-MIRU = [
-    # 一覧そのものも利用者が読む(2026-08-26 に「(発注者 …)」の注記を
-    # 頭に書いてしまい、ここに入っていなかったので素通りした)
-    "docs/ja/README.adoc",
-    "docs/ja/from-excel.adoc",
-    "docs/ja/tutorial-word.adoc",
-    "docs/ja/tutorial-calc.adoc",
-    "docs/ja/manuscript-manual.adoc",
-    "docs/ja/api-coverage.adoc",
-    "docs/ja/df-manual.adoc",
-    "docs/ja/docx-xlsx-differences.adoc",
-    "docs/ja/euro-office-differences.adoc",
-    "docs/ja/writer-manual.adoc",
-    "docs/ja/calc-manual.adoc",
-    "docs/ja/python-manual.adoc",
-    "docs/ja/flet-start.adoc",
-    "docs/ja/flet-office-intro.adoc",
-    "docs/ja/flet-workshop.adoc",
-    "docs/ja/flet-manual.adoc",
-    "officepress/docs/ja/site-manual.adoc",
-    "docs/ja/flet-office-manual.adoc",
-    "docs/ja/forms-manual.adoc",
-    "docs/ja/macro-manual.adoc",
-    "docs/ja/writer-macro-manual.adoc",
-    "docs/engine.ja.adoc",
-]
-# コマンドごとの手引きも全部見ます(段のフォルダの下)
-MIRU += sorted(
-    str(p.relative_to(ROOT))
-    for p in (ROOT / "docs/ja/commands").rglob("*.adoc")
-) if (ROOT / "docs/ja/commands").exists() else []
-
-# The English command pages too
-MIRU += sorted(
-    str(p.relative_to(ROOT))
-    for p in (ROOT / "docs/en/commands").rglob("*.adoc")
-) if (ROOT / "docs/en/commands").exists() else []
+# The documents that users read. They are found, not listed: a list missed the English books
+FOLDERS = ("docs/ja", "docs/en", "officepress/docs")
+MIRU = sorted(p.relative_to(ROOT).as_posix() for d in FOLDERS for p in (ROOT / d).rglob("*.adoc"))
+MIRU += [n for n in ("README.adoc", "README.ja.adoc", "docs/engine.adoc", "docs/engine.ja.adoc") if (ROOT / n).exists()]
 
 # 内輪の印。**書き方ではなく中身**で見る
 NG = [
@@ -84,7 +50,8 @@ def main() -> int:
         if not p.exists():
             continue
         for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
-            if NOT.search(line):
+            # A comment line of AsciiDoc is not shown to the reader
+            if NOT.search(line) or line.startswith("//"):
                 continue
             for pat, why in NG:
                 if re.search(pat, line):

@@ -78,6 +78,4 @@ windows) is not needed.
 
 Booklets that exist in both languages are written in English first.
 
-One is in Japanese only for now: the command manual
-(link:../ja/commands/README.adoc[コマンドの手引き]), which is one page
-per button.
+The link:commands/README.adoc[command manual] has one page per button.

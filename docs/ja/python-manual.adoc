@@ -283,8 +283,7 @@ Run は位置で引き直します。python-docx と同じ使い方で、`r.bold
 段落の `text` 代入や `replace` でrun の並びが変わった後は、`p.runs` から引き直すこと。
 
 書く方も一通りそろっています。
-`d.add_heading(字, level)`(1〜3。
-0=Title は持たないので、エラーにします)、`d.add_paragraph(字, style=)`、`d.add_picture`、`d.add_section()`、`d.add_table(rows, cols)`、`d.styles.add_style`、`p.add_comment(字, author="", date=None)`(段落単位。`date` は `datetime`・ISO 8601 の字・None(いま。地方時))、`p.comments` と `d.comments`(`.author`・`.text`・`.date`(地方時の `datetime`)・`.initials` を持つ `Comment`。`(author, text)` に分けて受けることもできます)、`d.core_properties`。
+`d.add_heading(字, level)`(1〜3。0 は表題。ほかの数は `ValueError`)、`d.add_paragraph(字, style=)`、`d.add_picture`、`d.add_section()`、`d.add_table(rows, cols)`、`d.styles.add_style`、`p.add_comment(字, author="", date=None)`(段落単位。`date` は `datetime`・ISO 8601 の字・None(いま。地方時))、`p.comments` と `d.comments`(`.author`・`.text`・`.date`(地方時の `datetime`)・`.initials` を持つ `Comment`。`(author, text)` に分けて受けることもできます)、`d.core_properties`。
 在庫の全量と判定の理由は link:../pysheet-compat.ja.adoc[pysheet-compat.ja.adoc] にあります(作る側の記録で、日本語だけです)。
 
 == `officework.sheet` の API
@@ -960,6 +959,7 @@ b.format = "週報"                          # 写した書式は、代入した
 * フォルダーにファイルがない名前を代入すると断り(`OfficeworkError`)、何も変えません。代入するたびにその書式のファイルを読み直し、前の見た目の列の幅と行の高さは新しい見た目の物に替わります。`:書式:` の行は、次の保存で書きます。
 * `copy_format(新しい名前)` は、使っている書式のファイルを写します。フォルダーにそのファイルがないときは、いまのブックの見た目を書きます。同じ名前(「標準」も)があると断り、上書きしません。書式の名前の変更と削除の関数はありません。同じフォルダーのほかのブックが、その書式を見つけられなくなるためです。
 * ブックが見るのは、自分と同じフォルダーの書式だけです。この PC の共通の書式は、ブックでは読みません。
+* アプリがボタンから動かすマクロでは、`format` への代入、`formats()`、`copy_format` は断られます。自分で動かすスクリプトとノートブックで使えます。
 * 書式を持つのは、.sheet.adoc で保存したブックだけです。xlsx・ods・csv は、見た目をファイルの中に持つので、`format` は `None` で、代入と `formats()` は断ります。
 * 画面に出ていないブックでも、`officework.sheet` の `Book.open("a.sheet.adoc")` に同じ名前があります(`format`、`formats()`、`copy_format(新しい名前)`)。そちらでは、ファイルがない名前の代入は名前を置くだけです。`formats()` と `copy_format` は、.sheet.adoc を開いたか、.sheet.adoc に保存したブックだけで使えます(ほかは ValueError)。
 

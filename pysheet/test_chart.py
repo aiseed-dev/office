@@ -126,12 +126,13 @@ tmp = tempfile.mkdtemp(prefix="chart-")
 x = os.path.join(tmp, "図.xlsx")
 b.save(x)
 z = zipfile.ZipFile(x)
-zu = [n for n in z.namelist() if n.startswith("xl/drawings/") and n.endswith(".xml")]
-check(zu, "xlsx に図の部品が無い")
+# The shapes of add_chart are written as one real chart, so that Excel can edit it
+zu = [n for n in z.namelist() if n.startswith("xl/charts/chart") and n.endswith(".xml")]
+check(len(zu) == 1, f"xlsx に入ったグラフの数: {zu}")
 xml = z.read(zu[0]).decode("utf-8")
-check(xml.count("<xdr:sp") >= bou, "xlsx に図形が出ていない")
-check("4472C4" in xml, "xlsx に色が出ていない")
+check(xml.count("<c:ser>") == 2, "xlsx のグラフの系列が 2 つでない")
 check("目標と実績" in xml, "xlsx に題が出ていない")
+check(all(f"<c:v>{v}</c:v>" in xml for v in (120, 280)), "xlsx のグラフに値が出ていない")
 
 p = os.path.join(tmp, "図.pdf")
 b.save(p)

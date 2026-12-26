@@ -40,6 +40,13 @@ if not shutil.which("pdffonts"):
     print("pdffonts がありません(poppler)。飛ばします")
     raise SystemExit(0)
 
+def installed(name):
+    """Whether fontconfig finds a font of this family on the machine. Without fontconfig: yes"""
+    if not shutil.which("fc-list"):
+        return True
+    return bool(subprocess.run(["fc-list", name, "family"], capture_output=True, text=True).stdout.strip())
+
+
 for name in [
     "Noto Sans CJK JP",
     "Noto Serif CJK JP",
@@ -68,7 +75,8 @@ for name in [
     t = subprocess.run(["pdftotext", p, "-"], capture_output=True, text=True).stdout
     deta = "四月の売上" in t
     got = moto[0] if moto else "(無し)"
-    machi = EXPECT.get(name)
+    # A font that is not installed is replaced: only the text can be checked then
+    machi = EXPECT.get(name) if installed(name) else None
     ok = deta and (machi is None or got == machi)
     if not ok:
         warui += 1

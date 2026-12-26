@@ -361,19 +361,11 @@ def check_en() -> int:
             x, y = len(re.findall(rx, a, re.M)), len(re.findall(rx, b, re.M))
             if x != y:
                 bad.append(f"{where}: {what}: {x} in Japanese, {y} in English")
-        # A link that is already broken in the Japanese page is reported once,
-        # not twice (the Japanese side is the one to fix)
-        ja_broken = sum(1 for rel in re.findall(r"link:([^\[\s][^\[]*)\[", a)
-                        if "#" not in rel and not rel.startswith("http")
-                        and not (ja.parent / rel).resolve().exists())
         en_links = [rel for rel in re.findall(r"link:([^\[\s][^\[]*)\[", b)
                     if "#" not in rel and not rel.startswith("http")
                     and not (en.parent / rel).resolve().exists()]
-        if len(en_links) > ja_broken:
-            bad.append(f"{where}: link target does not exist: {en_links[0]}")
-        for rel in []:
-            if not (en.parent / rel).resolve().exists():
-                bad.append(f"{where}: link target does not exist: {rel}")
+        for rel in en_links:
+            bad.append(f"{where}: link target does not exist: {rel}")
     for q in sorted(have - want):
         bad.append(f"English page without a Japanese page: {q.relative_to(ROOT)}")
     print(f"English pages: {len(have)} for {len(want)} Japanese pages")

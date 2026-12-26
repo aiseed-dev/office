@@ -319,7 +319,7 @@ jobs:
         run: |
           bad=0
           for name in office_sheet office_doc "officework\.docx"; do
-            if grep -rn "$name" --include="*.md" . ; then
+            if grep -rn "$name" --include="*.md" . || grep -rn "$name" --include="*.adoc" README*.adoc docs/ja docs/en officepress/docs; then
               echo "::error::$name は存在しない import 名です(officework.sheet / officework.doc へ)"
               bad=1
             fi

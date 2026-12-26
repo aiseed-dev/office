@@ -38,10 +38,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = [
     "README.adoc",
     "README.ja.adoc",
-    "docs/*-manual*.adoc",
-    "docs/from-excel*.adoc",
+    "docs/ja/**/*.adoc",
+    "docs/en/**/*.adoc",
     "docs/engine*.adoc",
-    "docs/python-manual*.adoc",
+    "officepress/docs/**/*.adoc",
+    "pysheet/README.md",
+    "flet-office/README*.md",
+    "officepress/README*.md",
     "templates/README.md",
     "sample/README.md",
 ]
@@ -78,7 +81,7 @@ SUNSET = [
         # @取り込み net / @name net の類い。英語の普通の net を巻き込まないよう
         # 「@語 + 空白 + net」だけに絞る
         re.compile(r"@\S+ net\b"),
-        re.compile(r"廃止|要らなくなり|無くなった|区別|gone|no longer"),
+        re.compile(r"廃止|要らなくなり|無くな[っり]|区別|gone|no longer"),
         "2026-08-09 廃止(@名前 net)。plugins は自分のコードなので網は普通に使える",
     ),
 ]
@@ -89,10 +92,12 @@ def main() -> int:
     for pat in DOCS:
         files.extend(sorted(ROOT.glob(pat)))
     files = sorted(set(f for f in files if f.is_file()))
-    if len(files) < 4:
-        # 静かに緑になるのが一番悪い — 対象が読めていないなら落とす
-        print(f"::error::対象の文書が {len(files)} 枚しか見つかりません(置き場が変わった?)")
-        return 1
+    # The manuals are read from where they are now. They moved to docs/ja and docs/en, and the check
+    # looked at six files for months without a word
+    for folder in ("docs/ja/", "docs/en/", "officepress/docs/"):
+        if not any(f.relative_to(ROOT).as_posix().startswith(folder) for f in files):
+            print(f"::error::{folder} の文書が 1 枚も見つかりません(置き場が変わった?)")
+            return 1
 
     bad = 0
     for f in files:

@@ -131,25 +131,25 @@ A sheet is its own file, `.sheet.adoc`. It sits in the same folder as the docume
 You do not have to open "the sheet" and "the document" in two different
 applications, but they are two files.
 
-== A sheet inside a manuscript holds four things
+== `.sheet.adoc` keeps the content and the look in separate files
 
-A sheet placed inside a document holds these and no more.
+An xlsx puts the values, the formats and the pictures into one file. A `.sheet.adoc` is a text file that holds the content only.
 
 [cols="1,2"]
 |===
-|What it holds |How it is written
+|What |Where it is saved
 
-|Sheet name |the table's title
-|Cell values |`\|Apr \|Ballpoint pen \|12`
-|Formulas |`=Sales[@Qty]*150`
-|Merged cells |`.2+` down, `2+` across
+|Sheet names, cell values, formulas, merged cells |the table in the `.sheet.adoc`; merged cells are written `.2+` down and `2+` across
+|Defined names, comments, hyperlinks, conditional formats, data validation, shapes |small tables below the table of the sheet, in the `.sheet.adoc`
+|Column widths, row heights, cell formats, print settings |the format file of the same folder (`書式/name.tmpl.adoc`)
+|Pictures |picture files in the same folder
+|Large tables |Parquet files in the same folder
 |===
 
-Formatting, column widths, shapes and pivot tables are not held.
-You can make them, but they are gone once the file is saved as `.sheet.adoc`.
+Of a PivotTable only the summarized values stay. Its settings do not.
+Save a workbook that needs them as xlsx.
 
-For a table of any size, open it as `.xlsx` instead. The limits there are
-different.
+The link:calc-manual.adoc[Sheet manual] says how format files are used.
 
 == Borders: the place and the pen are chosen separately
 
@@ -304,9 +304,9 @@ are lost. Fields (a table of contents, page numbers, dates, cross-references,
 EQ and the like) keep their instruction, switches and result, and are written
 back as they were, so Word can update the contents. A result stays the value the file holds until you press F9 or choose "Update field" from the right-click menu. What could not be read is listed under the
 right-click item
-link:../ja/commands/右クリック/この版で読み飛ばしたもの.adoc[この版で読み飛ばしたもの].
+link:commands/Right-click/Skipped by this version.adoc[Skipped by this version].
 What happens on the way back out is listed on
-link:../ja/commands/ファイル/保存.adoc[the Save page].
+link:commands/File/Save.adoc[the Save page].
 
 *Take a copy of a docx that matters before you open it.*
 
@@ -349,6 +349,6 @@ link:writer-manual.adoc[Document manual].
 
 |How a job you did in Excel is done here |link:from-excel.adoc[Coming from Excel]
 |Writing a manuscript and issuing it four ways |link:manuscript-manual.adoc[The manuscript manual]
-|One button explained in detail |link:../ja/commands/README.adoc[The command manual] (Japanese)
-|How to write it from a program |link:../ja/api-coverage.adoc[The button-to-API table] (Japanese)
+|One button explained in detail |link:commands/README.adoc[The command manual]
+|How to write it from a program |link:api-coverage.adoc[The button-to-API table]
 |===

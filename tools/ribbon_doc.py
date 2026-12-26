@@ -37,7 +37,17 @@ MIDASHI = {
 }
 
 
+def words(loc: str) -> dict:
+    """The labels of the ribbon in the language of the book (`face/src/ribbon_<loc>.rs`), by the
+    English ones that `ribbon.rs` holds."""
+    if loc == "en":
+        return {}
+    src = (ROOT / f"face/src/ribbon_{loc}.rs").read_text(encoding="utf-8")
+    return dict(re.findall(r'^    \("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\),$', src, re.M))
+
+
 def table(app: str, loc: str) -> str:
+    own = words(loc)
     tabs = ribbon_parse.tables_or_die()[app]
     midashi, c1, c2, c3, ok, ng = MIDASHI[loc]
     n = sum(len(t.cmds) for t in tabs)
@@ -51,12 +61,12 @@ def table(app: str, loc: str) -> str:
         out.append(f"All ribbon buttons. {ready} of {n} are wired "
                    f"({n - ready} are greyed out).\n")
     for tab in tabs:
-        out.append(f"*{tab.name}*\n")
+        out.append(f"*{own.get(tab.name, tab.name)}*\n")
         out.append('[cols="2,1"]')
         out.append("|===")
         out.append(f"|{c2} |{c3}\n")
         for c in tab.cmds:
-            out.append(f"|{c.label} |{ok if c.id else ng}")
+            out.append(f"|{own.get(c.label, c.label)} |{ok if c.id else ng}")
         out.append("|===\n")
     return "\n".join(out)
 
