@@ -64,7 +64,7 @@ To build it yourself, see "Building from source" below.
 $ pip install officework      # everything except the GUI (a 30 MB download)
 ----
 
-**The current engine release is 0.21.0, and plenty in it is still broken.** The gaps
+**The current engine release is 0.22.0, and plenty in it is still broken.** The gaps
 we know about are listed in the link:RELEASE.adoc[release notes]. Please
 report what breaks at
 https://github.com/aiseed-dev/office/issues[the issues].
@@ -192,7 +192,7 @@ Unlike openpyxl and python-docx, the same code also calculates the formulas and 
 You watch the result, finish it by hand, and drive a live workbook from Python.
 
 The app is under development.
-It is in test release. Builds for Mac, Windows and Linux are on https://github.com/aiseed-dev/office/releases[GitHub Releases] (0.1.0-alpha.22 today). Please report what is broken in https://github.com/aiseed-dev/office/issues[Issues]. The engine installs with `pip install officework`. Building from source is described below.
+It is in test release. Builds for Mac, Windows and Linux are on https://github.com/aiseed-dev/office/releases[GitHub Releases] (0.1.0-alpha.23 today). Please report what is broken in https://github.com/aiseed-dev/office/issues[Issues]. The engine installs with `pip install officework`. Building from source is described below.
 
 There are two editors: *Document* and *Sheet*. You open a folder and edit both in tabs of the same window (link:docs/en/writer-manual.adoc[Document manual], link:docs/en/calc-manual.adoc[Sheet manual]).
 
@@ -451,7 +451,7 @@ The socket opens on Linux and macOS only; on Windows it is not created.
 [source,console]
 ----
 $ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock
-{"ok":true,"app":"aiseed-office","showing":"doc","version":"0.1.0-alpha.22"}
+{"ok":true,"app":"aiseed-office","showing":"doc","version":"0.1.0-alpha.23"}
 ----
 
 The reference for programmers is the link:docs/en/python-manual.adoc[Python manual] — ranges vs. arrays (`values()` and per-cell writes), 2-D lists and spilling with `=PY`, the `d` variable in document macros, and what the sandbox allows.

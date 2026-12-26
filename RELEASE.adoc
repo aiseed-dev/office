@@ -1,3 +1,63 @@
+= aiseed office 0.1.0-alpha.23 and officework 0.22.0
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+The app version after 0.1.0-alpha.22, released with officework 0.22.0. It is one more alpha: the owner has not finished testing. flet-office stays at 0.3.0a3. On Debian and Ubuntu, a machine with an earlier alpha updates with `sudo apt update && sudo apt upgrade`.
+
+Please update from alpha.20, alpha.21 and alpha.22, and from officework 0.19.0 to 0.21.0. Saving a docx with these versions could lose bookmarks beside paragraphs that were not edited, so links and page numbers in a table of contents stopped working. If you saved such a docx, look at its contents and cross-references. The versions before this one also gave wrong results in some common formulas (see Calculation).
+
+This version was tested with long real documents: random edits by keyboard and mouse, compared before and after saving. The layout of odt was compared with LibreOffice 26.8. It was not compared with Excel or Word again. The checks on screen were made on Linux.
+
+*Document*
+
+* Saving a docx keeps bookmarks. Pasted text brings its styles, lists and footnotes along, and sections keep their headers and page numbers.
+* In an AsciiDoc or Markdown file, saving changes the lines that were edited and leaves the others as they were; a few rare forms are still written again. An odt that was not edited is saved byte for byte, and an edit leaves the other paragraphs as they were.
+* Lists of a docx: numbers, levels, Japanese number formats and indents are as the file defines them. Tab and Increase Indent change the level of these items too.
+* Footnotes and endnotes are edited on the page. Tables in headers and footers can be edited, and a double-click in the header or footer opens it.
+* Text boxes and shapes: typing keeps line breaks, links, bookmarks and formats, and Undo goes back step by step. Shapes, pictures and text boxes can be picked on every page.
+* A photo that is moved with the mouse no longer vanishes from the page and the PDF, also inside a group.
+* Tables: new keys and mouse operations, merged cells break between rows at the end of a page, and No Border works beside merged cells.
+* Pasting from web pages and Word brings headings, tables and lists as formatted text (Linux only).
+* Italic is shown and printed slanted in fonts that have no italic letters, as Word does.
+* A link ends at Enter. The look of an empty paragraph, a footnote mark and a list mark stays after saving.
+
+*odt and ods*
+
+* An odt is laid out much closer to LibreOffice: line heights, page ends, tables over pages, tabs, list marks, borders and underlines. Of 255 test documents (real docx files converted to odt), 246 have the same number of pages as in LibreOffice.
+* Shapes, frames, groups, arrows, dashed lines and photos cut to a shape are shown, printed and saved, also in an ods, and when a docx is saved as odt.
+* An ods written by this version uses the function names LibreOffice reads. Before, about 100 functions such as `STDEV.S`, `XLOOKUP` and `MAXIFS` showed `#NAME?` there. Array formulas are read and saved.
+
+*Calculation*
+
+* `COUNT`, `COUNTA`, `COUNTIF`, `COUNTBLANK`, `SUMIF` and `AVERAGEIF` no longer give an error because one cell of the range has one.
+* Criteria with dates, percents and amounts work (`COUNTIF(A:A,">=2025/1/1")` gave 0).
+* Functions calculate every element of a range inside `SUMPRODUCT`, `SUM(IF(...))`, `MAX(IF(...))` and in array formulas.
+* `INDIRECT` takes a name, a table column or a quoted sheet name, so dependent drop-down lists work. Names such as `date1` are no longer read as cells.
+* `LOOKUP`, `AGGREGATE`, `CONVERT`, `TDIST`, `BETADIST`, `TEXTJOIN`, `WORKDAY.INTL`, `DSUM` and the other database functions were corrected.
+* `=df()`: conversions to text and dates give the results of polars.
+
+*Sheet*
+
+* Rotated text is printed and shown inside its cell. Parts of a cell with their own format are shown, and wrapped text breaks at the same places on the screen and on paper.
+* Data validation reads relative references for each cell, accepts full-width digits, and takes a typed date as a limit.
+* More shapes of xlsx are drawn, printed and saved: line ends, dashes, free forms and upright Japanese text.
+
+*Forms, folder search, servers and macros*
+
+* Filling a form reaches text boxes and tables inside cells. `Book.fill` puts a picture into a shape that has the name of the data item.
+* Search and replace in a folder read templates (`.dotx`, `.xltx`, `.ott`, `.ots`) and macro files (`.docm`, `.xlsm`), and say how many documents could not be read.
+* Files whose names have `[ ]`, `*` or `?` can be downloaded from and uploaded to a server. A transfer that was cancelled writes nothing.
+* Settings files are replaced whole, so a crash or a full disk does not leave half a file.
+* Python: a save, a CSV file or a PDF that could not be written gives an error. New: `officework.styles.NamedStyle` and `ws.sheet_view.zoomScale`. `src`, `zoom` and the handlers of a Flet `Sheet` or `Doc` can be changed later, and `reload()` works in the window of aiseed office.
+* Reading files, talking to servers and running macros have stricter checks and limits.
+
+Not repaired yet:
+
+* A table whose rows read the row above with `INDEX(Table[],ROW()-4,8)`, as in some loan calculators: after an edit or F9 the cells show `#CIRC!`, and the calculation takes many seconds. Opening and saving keeps the values of the file.
+* Typing in a document with very many shapes and drawings can lag: about 0.4 seconds a key in the slowest document tested.
+
+Known differences from Word, Excel and LibreOffice that are not repaired yet are listed in link:docs/design/open-differences.ja.adoc[docs/design/open-differences.ja.adoc] (in Japanese).
+
 = aiseed office 0.1.0-alpha.22 and officework 0.21.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
