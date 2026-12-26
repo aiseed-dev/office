@@ -81,7 +81,7 @@ The appearance and the plugins of WordPress are not in the menu. The editor and 
 
 === The dashboard
 
-ダッシュボード shows the state of the site on one screen.
+ダッシュボード shows the state of the site on one screen. OfficePress starts with it.
 
 image::../images/dashboard.png[The dashboard,720]
 
@@ -392,7 +392,7 @@ The account ID and the token are written to `~/.config/cloudflare/pages.env`, wh
 
 If somebody else has the name already, Cloudflare gives your site a longer address. The app learns it at the first publish, corrects `URL` in `サイト.toml` and publishes once more. The line at the top of the list shows the address. A `URL` of your own domain is not changed.
 
-A scheduled post is not published by itself, because there is no server. When its date has come, the list says 予約した日付が来た記事があります。 Press 公開 then.
+A scheduled post is not published by itself, because there is no server. When its date has come, the dashboard and the list say 予約した日付が来た投稿があります。 Press 公開 then.
 
 The site folder on this PC is the only place that has the posts and their history. Keep a copy of the whole folder on another disk.
 

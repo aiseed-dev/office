@@ -922,7 +922,7 @@ class SiteApp:
 
     # -- the frame ----------------------------------------------------------
 
-    def start(self):
+    async def start(self):
         p = self.page
         p.title = t("title")
         p.padding = 0
@@ -947,7 +947,7 @@ class SiteApp:
                                           vertical_alignment=ft.CrossAxisAlignment.STRETCH)],
                         spacing=0, expand=True))
         if self.folder and is_site(self.folder):
-            self.show_list()
+            await self.go_dashboard()       # as after the login of WordPress
         else:
             if self.folder and os.path.isdir(self.folder) and os.listdir(self.folder):
                 self.error.value = t("not_a_site")
@@ -1462,6 +1462,7 @@ class SiteApp:
     # -- the dashboard ----------------------------------------------------------
 
     async def go_dashboard(self, _e=None):
+        remember_folder(self.folder)
         self.current = None
         self.fields = {}
         self.open_screen("dashboard", t("m_dashboard"))
@@ -1475,9 +1476,11 @@ class SiteApp:
             items = ops.list_articles(self.folder)
             found = [(a, c) for a in items for c in comments.read_comments(self.folder, a.path)]
             now = _site.site_now(_site.load_settings(self.folder))
-            return dashboard(items, found, ops.writer(self.folder)["name"]), now
+            return dashboard(items, found, ops.writer(self.folder)["name"]), now, ops.scheduled_due(self.folder)
         ok, r = await self.work(t("p_load"), load)
-        self.dash, self.dash_now = r if ok else (Dashboard(), _dt.datetime.now())
+        self.dash, self.dash_now, due = r if ok else (Dashboard(), _dt.datetime.now(), False)
+        if due:
+            self.say(t("due"))
         self.fill_dashboard()
         self.page.update()
 
@@ -2632,8 +2635,8 @@ def run_app(folder: str | None = None):
     ft = _ft
     from officework import flet as ow
 
-    def main(page):
-        SiteApp(page, folder).start()
+    async def main(page):
+        await SiteApp(page, folder).start()
 
     ow.run(main)
 
