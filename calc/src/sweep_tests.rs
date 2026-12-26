@@ -824,6 +824,8 @@ fn pick_kind_literals() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for src in [
         include_str!("cmds.rs"), include_str!("picks.rs"), include_str!("state.rs"), include_str!("chartgal.rs"),
+        include_str!("cmd_cells.rs"), include_str!("cmd_data.rs"), include_str!("cmd_page.rs"), include_str!("cmd_pivot.rs"),
+        include_str!("cmd_review.rs"),
         include_str!("rib.rs"), include_str!("input.rs"), include_str!("view.rs"),
     ] {
         for line in src.lines() {

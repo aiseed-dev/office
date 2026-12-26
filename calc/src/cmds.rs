@@ -1072,20 +1072,7 @@ impl Calc {
                 self.border_style_only = false;
             }
             // 書式のコピー(刷毛)。いまのセルの書式を持ち、次に押した先へ塗る
-            "copystyle" => {
-                self.commit();
-                // The whole selected range is picked up, and keeps its pattern when it is painted
-                let (a, b) = self.sel_rect();
-                let grid: Vec<Vec<CellFormat>> = (a.row..=b.row)
-                    .map(|r| {
-                        (a.col..=b.col)
-                            .map(|c| self.sheet().get(Pos::new(r, c)).map(|x| x.fmt.clone()).unwrap_or_default())
-                            .collect()
-                    })
-                    .collect();
-                self.brush = Some(grid);
-                self.status = ui::t!("format_picked_up_painted").into();
-            }
+            "copystyle" => self.cmd_copystyle(),
             // With a part of the text selected in the cell being edited, these buttons format that
             // part: runs of rich text (see `fmt`), as in every workbook. Otherwise the whole cell
             "bold" => self.fmt_toggle(|f| f.bold, |f, on| f.bold = on),
@@ -1099,17 +1086,7 @@ impl Calc {
             "wrap" => self.fmt_toggle(|f| f.wrap, |f, on| f.wrap = on),
             // 文字の大きさの +/−。**一覧の17個を1段ずつ辿る**(±1pt ではない —
             // 本家もそう動く)。半端な値は動く向きの隣の一覧値へ寄り、端では止まる
-            "incfont" | "decfont" => {
-                // The size of a cell that names none is the book's default font (10 in a book
-                // whose default is 10)
-                let std = self.default_pt();
-                let up = id == "incfont";
-                self.fmt(|f| {
-                    let pt = f.size_c.map(|c| c as f32 / 100.0).unwrap_or(std);
-                    let pt = ui::combo::step_size_with(Some(std), pt, up);
-                    f.size_c = Some((pt * 100.0) as u32);
-                })
-            }
+            "incfont" | "decfont" => self.cmd_incfont(id),
             "align-left" => self.fmt_toggle(|f| f.align == HAlign::Left, |f, on| f.align = if on { HAlign::Left } else { HAlign::General }),
             "align-center" => self.fmt_toggle(|f| f.align == HAlign::Center, |f, on| f.align = if on { HAlign::Center } else { HAlign::General }),
             "align-right" => self.fmt_toggle(|f| f.align == HAlign::Right, |f, on| f.align = if on { HAlign::Right } else { HAlign::General }),
@@ -1121,29 +1098,7 @@ impl Calc {
             "comma" => self.fmt(|f| f.number_format = Some("#,##0.00".into())),
             // セルの挿入・削除。何をずらすかを一覧から選ぶ(Excel と同じ4択)。
             // 選んだ範囲の大きさぶん動く
-            "cell-ins" | "cell-del" => {
-                self.commit();
-                let at = self.pop_anchor();
-                let ins = id == "cell-ins";
-                let shift = if ins {
-                    [ui::item!("shift_cells_right"), ui::item!("shift_cells_down")]
-                } else {
-                    [ui::item!("shift_cells_left"), ui::item!("shift_cells_up")]
-                };
-                // The entries that Euro-Office greys out for this selection are left out
-                let all = [
-                    (shift[0], self.shift_allowed(true)),
-                    (shift[1], self.shift_allowed(false)),
-                    (ui::item!("entire_row"), self.lines_allowed(true)),
-                    (ui::item!("entire_column"), self.lines_allowed(false)),
-                ];
-                let items: Vec<(&str, &str)> = all.iter().filter(|(_, ok)| *ok).map(|(i, _)| *i).collect();
-                if items.is_empty() {
-                    return;
-                }
-                self.pick_kind = if ins { "cell-ins-pick" } else { "cell-del-pick" };
-                self.pick = Some((menu(&items), at));
-            }
+            "cell-ins" | "cell-del" => self.cmd_cell_ins(id),
             // 一覧と右クリックから来る実体。run_cmd を通すので操作の記録に残る
             "inscell-right" | "inscell-down" | "delcell-left" | "delcell-up" => {
                 self.shift_cells(id)
@@ -1161,352 +1116,25 @@ impl Calc {
             "digit-inc" => self.decimals(1),
             "digit-dec" => self.decimals(-1),
             // 消去。何を消すかを一覧から選ぶ(すべて/書式/数式と値/コメント)
-            "clear" => {
-                self.commit();
-                let at = self.pop_anchor();
-                self.pick_kind = "clear-pick";
-                self.pick = Some((
-                    menu(&[
-                        ui::item!("all"),
-                        ui::item!("formats"),
-                        ui::item!("formulas_and_values"),
-                        ui::item!("comment"),
-                        ui::item!("hyperlink_menu"),
-                    ]),
-                    at,
-                ));
-            }
+            "clear" => self.cmd_clear(),
             // フィル(下方向)。式は相対参照がずれ、$ は止まる。
             // 書式も一緒に写す(帳票の列は書式ごと揃える)。
             // `fill-num`(リボンのフィル)は、上に並ぶ数が連続していれば
             // 続きの数を埋める。`fill-down`(Ctrl+D)はいつも写す
-            "fill-num" | "fill-down" => {
-                let series_ok = id == "fill-num";
-                let (a, b) = self.sel_rect();
-                if a.row == b.row {
-                    // 高さ1の選択は**上の行を写す**(本家の Ctrl+D と同じ)。
-                    // 端まで選択は空の手前で止まる決めなので、空の最終セルを
-                    // 埋める一手はこちらが受け持つ(発注者 2026-08-14)
-                    if a.row == 0 {
-                        self.status = ui::t!("row_1_no_row").into();
-                    } else {
-                        self.commit();
-                        if !self.is_large() {
-                            self.checkpoint();
-                        }
-                        let sh = &self.book.sheets[self.active];
-                        let mut put: Vec<(Pos, Cell)> = Vec::new();
-                        let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
-                        let mut n = 0usize;
-                        for c in a.col..=b.col {
-                            let Some(src) = crate::util::shown(sh, Pos::new(a.row - 1, c)).map(|x| x.into_owned()) else {
-                                continue;
-                            };
-                            let mut cell = src.clone();
-                            if let Some(f) = &src.formula {
-                                cell.formula = Some(book::offset_refs(f, 1, 0));
-                            }
-                            put.push((Pos::new(a.row, c), cell));
-                            ph.push((Pos::new(a.row, c), Some(Pos::new(a.row - 1, c))));
-                            n += 1;
-                        }
-                        if !self.fill_write(put) {
-                            return;
-                        }
-                        self.fill_readings(ph);
-                        recalc_book(&mut self.book, self.active);
-                        self.dirty = true;
-                    // カーソルのセルは打ちかけの欄を映す — 同期しないと
-                    // **書けたのに空に見える**(発注者 2026-08-14。選択の
-                    // 最後のセル=カーソルの居場所なので、いつも最後だけ
-                    // 空に見えた)
-                    self.sync_input();
-                        let _ = n;
-                        self.status = ui::tf!(
-                            "copied_3",
-                            Self::range_label(Pos::new(a.row - 1, a.col), Pos::new(a.row - 1, b.col)),
-                            Self::range_label(a, b)
-                        )
-                        .into();
-                    }
-                } else {
-                    self.commit();
-                    if !self.is_large() {
-                        self.checkpoint();
-                    }
-                    let sh = &self.book.sheets[self.active];
-                    let mut put: Vec<(Pos, Cell)> = Vec::new();
-                    let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
-                    let mut n = 0usize;
-                    let mut series_cols = 0usize;
-                    for c in a.col..=b.col {
-                        // 選択の上端から続く数(式でない)を読む。最後の1行は
-                        // 埋める側に残す。連続した数なら続きを作る(1つだけ
-                        // なら 1 ずつ増やす — フィルハンドルと同じ決め)
-                        let series = if series_ok {
-                            let mut top: Vec<Option<Cell>> = Vec::new();
-                            for r in a.row..b.row {
-                                match crate::util::shown(sh, Pos::new(r, c)) {
-                                    Some(x) if x.formula.is_none()
-                                        && matches!(x.value, Value::Number(_)) =>
-                                    {
-                                        top.push(Some(x.into_owned()))
-                                    }
-                                    _ => break,
-                                }
-                            }
-                            number_series(&top).map(|(last, step)| (last, step, top.len() as u32))
-                        } else {
-                            None
-                        };
-                        if let Some((last, step, len)) = series {
-                            series_cols += 1;
-                            for r in a.row + len..=b.row {
-                                let p = Pos::new(r, c);
-                                let fmt = crate::util::shown(sh, Pos::new(a.row + len - 1, c)).map(|c| c.fmt.clone())
-                                    .unwrap_or_default();
-                                let k = (r - (a.row + len - 1)) as f64;
-                                put.push((
-                                    p,
-                                    Cell { formula: None, value: Value::Number(last + step * k), fmt },
-                                ));
-                                ph.push((p, None));
-                                n += 1;
-                            }
-                            continue;
-                        }
-                        // 一番上が空でも黙って飛ばさない — 空を配る
-                        // (中身を消す。書式は残す — 帳票の枠を壊さない)
-                        let src = crate::util::shown(sh, Pos::new(a.row, c)).map(|x| x.into_owned());
-                        for r in a.row + 1..=b.row {
-                            let p = Pos::new(r, c);
-                            let mut cell = match &src {
-                                Some(s) => s.clone(),
-                                None => {
-                                    let fmt = crate::util::shown(sh, p).map(|c| c.fmt.clone()).unwrap_or_default();
-                                    Cell { formula: None, value: Value::Empty, fmt }
-                                }
-                            };
-                            if let Some(f) = src.as_ref().and_then(|s| s.formula.as_ref()) {
-                                cell.formula =
-                                    Some(book::offset_refs(f, (r - a.row) as i64, 0));
-                            }
-                            put.push((p, cell));
-                            ph.push((p, Some(Pos::new(a.row, c))));
-                            n += 1;
-                        }
-                    }
-                    if !self.fill_write(put) {
-                        return;
-                    }
-                    self.fill_readings(ph);
-                    recalc_book(&mut self.book, self.active);
-                    self.dirty = true;
-                    // カーソルのセルは打ちかけの欄を映す — 同期しないと
-                    // **書けたのに空に見える**(発注者 2026-08-14。選択の
-                    // 最後のセル=カーソルの居場所なので、いつも最後だけ
-                    // 空に見えた)
-                    self.sync_input();
-                    let _ = n;
-                    self.status = if series_cols > 0 {
-                        ui::tf!("filled_series", Self::range_label(a, b)).into()
-                    } else {
-                        ui::tf!(
-                            "copied_3",
-                            Self::range_label(Pos::new(a.row, a.col), Pos::new(a.row, b.col)),
-                            Self::range_label(Pos::new(a.row + 1, a.col), b)
-                        )
-                        .into()
-                    };
-                }
-            }
+            "fill-num" | "fill-down" => self.cmd_fill_num(id),
             // Fill Up and Fill Left (the Fill menu of the Home tab, as in Euro-Office). With
             // several rows (columns) selected the last row (column) is copied to the ones
             // above (to the left); with one the row below (column to the right) is copied.
             // Relative references move by the distance and `$` ones stay, as in Fill Down.
             "fill-series" => self.open_series(),
-            "fill-up" | "fill-left" => {
-                let up = id == "fill-up";
-                let (a, b) = self.sel_rect();
-                let span = if up { b.row - a.row } else { b.col - a.col };
-                self.commit();
-                if !self.is_large() {
-                    self.checkpoint();
-                }
-                let sh = &self.book.sheets[self.active];
-                let mut put: Vec<(Pos, Cell)> = Vec::new();
-                let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
-                // (source line, first target line, last target line)
-                let (src_line, first, last) = if span == 0 {
-                    let from = if up { a.row + 1 } else { a.col + 1 };
-                    (from, if up { a.row } else { a.col }, if up { a.row } else { a.col })
-                } else if up {
-                    (b.row, a.row, b.row - 1)
-                } else {
-                    (b.col, a.col, b.col - 1)
-                };
-                let (c0, c1) = if up { (a.col, b.col) } else { (a.row, b.row) };
-                for cross in c0..=c1 {
-                    let at = |line: u32| {
-                        if up { Pos::new(line, cross) } else { Pos::new(cross, line) }
-                    };
-                    let src = crate::util::shown(sh, at(src_line)).map(|x| x.into_owned());
-                    for line in first..=last {
-                        let p = at(line);
-                        let mut cell = match &src {
-                            Some(s) => s.clone(),
-                            None => {
-                                let fmt = crate::util::shown(sh, p).map(|c| c.fmt.clone()).unwrap_or_default();
-                                Cell { formula: None, value: Value::Empty, fmt }
-                            }
-                        };
-                        if let Some(f) = src.as_ref().and_then(|s| s.formula.as_ref()) {
-                            let d = line as i64 - src_line as i64;
-                            cell.formula = Some(if up {
-                                book::offset_refs(f, d, 0)
-                            } else {
-                                book::offset_refs(f, 0, d)
-                            });
-                        }
-                        put.push((p, cell));
-                        ph.push((p, Some(at(src_line))));
-                    }
-                }
-                if !self.fill_write(put) {
-                    return;
-                }
-                self.fill_readings(ph);
-                recalc_book(&mut self.book, self.active);
-                self.dirty = true;
-                self.sync_input();
-                self.status = ui::tf!(
-                    "copied_3",
-                    Self::range_label(
-                        if up { Pos::new(src_line, a.col) } else { Pos::new(a.row, src_line) },
-                        if up { Pos::new(src_line, b.col) } else { Pos::new(b.row, src_line) }
-                    ),
-                    Self::range_label(a, b)
-                )
-                .into();
-            }
+            "fill-up" | "fill-left" => self.cmd_fill_up(id),
             // 右へコピー(Ctrl+R)。リボンには無い — 鍵盤の道だけ。
             // fill-num(下へ)の姉妹で、先頭列を右へ写す。式は相対参照が
             // 列方向にずれ、$ は止まる(offset_refs が同じ規則で見る)
-            "fill-right" => {
-                let (a, b) = self.sel_rect();
-                if a.col == b.col {
-                    // 幅1の選択は**左の列を写す**(本家の Ctrl+R と同じ)
-                    if a.col == 0 {
-                        self.status = ui::t!("column_no_column_left").into();
-                    } else {
-                        self.commit();
-                        if !self.is_large() {
-                            self.checkpoint();
-                        }
-                        let sh = &self.book.sheets[self.active];
-                        let mut put: Vec<(Pos, Cell)> = Vec::new();
-                        let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
-                        let mut n = 0usize;
-                        for r in a.row..=b.row {
-                            let Some(src) = crate::util::shown(sh, Pos::new(r, a.col - 1)).map(|x| x.into_owned()) else {
-                                continue;
-                            };
-                            let mut cell = src.clone();
-                            if let Some(f) = &src.formula {
-                                cell.formula = Some(book::offset_refs(f, 0, 1));
-                            }
-                            put.push((Pos::new(r, a.col), cell));
-                            ph.push((Pos::new(r, a.col), Some(Pos::new(r, a.col - 1))));
-                            n += 1;
-                        }
-                        if !self.fill_write(put) {
-                            return;
-                        }
-                        self.fill_readings(ph);
-                        recalc_book(&mut self.book, self.active);
-                        self.dirty = true;
-                    // カーソルのセルは打ちかけの欄を映す — 同期しないと
-                    // **書けたのに空に見える**(発注者 2026-08-14。選択の
-                    // 最後のセル=カーソルの居場所なので、いつも最後だけ
-                    // 空に見えた)
-                    self.sync_input();
-                        let _ = n;
-                        self.status = ui::tf!(
-                            "copied_3",
-                            Self::range_label(Pos::new(a.row, a.col - 1), Pos::new(b.row, a.col - 1)),
-                            Self::range_label(a, b)
-                        )
-                        .into();
-                    }
-                } else {
-                    self.commit();
-                    if !self.is_large() {
-                        self.checkpoint();
-                    }
-                    let sh = &self.book.sheets[self.active];
-                    let mut put: Vec<(Pos, Cell)> = Vec::new();
-                    let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
-                    let mut n = 0usize;
-                    for r in a.row..=b.row {
-                        // 左端が空でも黙って飛ばさない(下へコピーと同じ決め)
-                        let src = crate::util::shown(sh, Pos::new(r, a.col)).map(|x| x.into_owned());
-                        for c in a.col + 1..=b.col {
-                            let p = Pos::new(r, c);
-                            let mut cell = match &src {
-                                Some(s) => s.clone(),
-                                None => {
-                                    let fmt = crate::util::shown(sh, p).map(|c| c.fmt.clone()).unwrap_or_default();
-                                    Cell { formula: None, value: Value::Empty, fmt }
-                                }
-                            };
-                            if let Some(f) = src.as_ref().and_then(|s| s.formula.as_ref()) {
-                                cell.formula =
-                                    Some(book::offset_refs(f, 0, (c - a.col) as i64));
-                            }
-                            put.push((p, cell));
-                            ph.push((p, Some(Pos::new(r, a.col))));
-                            n += 1;
-                        }
-                    }
-                    if !self.fill_write(put) {
-                        return;
-                    }
-                    self.fill_readings(ph);
-                    recalc_book(&mut self.book, self.active);
-                    self.dirty = true;
-                    // カーソルのセルは打ちかけの欄を映す — 同期しないと
-                    // **書けたのに空に見える**(発注者 2026-08-14。選択の
-                    // 最後のセル=カーソルの居場所なので、いつも最後だけ
-                    // 空に見えた)
-                    self.sync_input();
-                    let _ = n;
-                    self.status = ui::tf!(
-                        "copied_3",
-                        Self::range_label(a, Pos::new(b.row, a.col)),
-                        Self::range_label(Pos::new(a.row, a.col + 1), b)
-                    )
-                    .into();
-                }
-            }
+            "fill-right" => self.cmd_fill_right(),
             // 塗りつぶし。黄 → 水色 → 解除(色を選ぶ小窓がまだ無い)
             // 結合は本家の4択(結合して中央/横方向/結合だけ/解除)
-            "merge" => {
-                self.commit();
-                {
-                    // Euro-Office opens the list for a single cell too (Unmerge acts on a merged cell)
-                    let at = self.pop_anchor();
-                    self.pick_kind = "merge-pick";
-                    self.pick = Some((
-                        menu(&[
-                            ui::item!("merge_centre"),
-                            ui::item!("merge_across_row_row"),
-                            ui::item!("merge_cells_leave_alignment"),
-                            ui::item!("unmerge"),
-                        ]),
-                        at,
-                    ));
-                }
-            }
+            "merge" => self.cmd_merge(),
             // 表示。**値は変えない** — 見え方だけの話
             "show-formulas" => self.show_formulas = !self.show_formulas,
             // 帳票を PDF に。画面に見えているもの(値・書式・罫線)を写す
@@ -1518,284 +1146,38 @@ impl Calc {
             }
             // ウィンドウ枠の固定。カーソルの上と左を留める。もう一度で解く
             // オートフィルタ。範囲に▼を張る/外す(トグル)。**中身は変えない**
-            "setfilter" => {
-                // One Undo step brings the filter (and the rows it hid) back
-                self.commit();
-                self.store_filter();
-                // The filter of the sheet that holds the cursor goes; on a table the button
-                // switches the table's own filter buttons off
-                let at = self.cursor;
-                let own = self.focus_filter_at(at)
-                    && self.auto_filter.as_ref().is_some_and(|f| !self.book.sheets[self.active].tables.iter().any(|t| t.filter && t.a == f.range.0));
-                if own {
-                    self.checkpoint();
-                    self.drop_focused_filter();
-                    self.status = ui::t!("filter_range_removed").into();
-                } else if let Some(i) = self.auto_filter.as_ref().and_then(|f| self.book.sheets[self.active].tables.iter().position(|t| t.filter && t.a == f.range.0)).filter(|_| self.auto_filter.is_some() && self.cursor_in_focused_filter()) {
-                    // On a table the button switches the table's own filter buttons off
-                    self.checkpoint();
-                    self.book.sheets[self.active].tables[i].filter = false;
-                    self.apply_table_filter(i);
-                    self.status = ui::t!("filter_range_removed").into();
-                } else {
-                    // The filter of a large table covers the whole table, whatever is selected
-                    let (a, b) = if self.anchor.is_some() && !self.is_large() && self.sel_rect().0 != self.sel_rect().1 {
-                        self.sel_rect()
-                    } else if self.is_large() {
-                        let (rows, cols) = self.sheet().extent();
-                        if rows < 2 || cols == 0 {
-                            self.status = ui::t!("no_table_filter_needs").into();
-                            return;
-                        }
-                        (Pos::new(0, 0), Pos::new(rows - 1, cols - 1))
-                    } else {
-                        // One cell: the table that is connected to it (Euro-Office), not the
-                        // whole used range
-                        self.sheet().current_region(self.cursor, self.cursor)
-                    };
-                    if a.row == b.row {
-                        self.status = ui::t!("no_table_filter_needs").into();
-                        return;
-                    }
-                    self.checkpoint();
-                    // A sheet has one AutoFilter of its own: a new one takes the place of the old
-                    let old = self.book.sheets[self.active].filter.as_ref().map(|f| f.a);
-                    if let Some(o) = old {
-                        let tables = self.book.sheets[self.active].tables.clone();
-                        let is_own = |f: &AutoFilter| f.range.0 == o && !tables.iter().any(|t| t.filter && t.a == o);
-                        if self.auto_filter.as_ref().is_some_and(is_own) {
-                            self.drop_focused_filter();
-                        }
-                        self.more_filters.retain(|f| !is_own(f));
-                    }
-                    let f = AutoFilter { range: (a, b), hide: Default::default(), conds: Default::default() };
-                    self.add_filter(f);
-                    self.focus_filter_at(a);
-                    self.status = ui::tf!(
-                        "filter_range_set_use",
-                        a.a1(), b.a1()
-                    )
-                    .into();
-                }
-                self.sync_filter_hidden();
-            }
-            "clear-filter" => {
-                // **掛かっていないのに「解きました」と言わない**
-                // (2026-08-21 の B-5)。灰色にするからには、押したときの
-                // 返事も本当のことを言います
-                let at = self.cursor;
-                self.focus_filter_at(at);
-                if self.auto_filter.is_none() {
-                    self.status = ui::t!("no_filter_applied").into();
-                    return;
-                }
-                self.commit();
-                self.store_filter();
-                self.checkpoint();
-                // The conditions go and the filter stays, with its arrows (Euro-Office)
-                if let Some(f) = self.auto_filter.as_mut() {
-                    f.hide.clear();
-                    f.conds.clear();
-                }
-                self.filter_panel = None;
-                self.sync_filter_hidden();
-                self.status = ui::t!("filter_cleared").into();
-            }
+            "setfilter" => self.cmd_setfilter(),
+            "clear-filter" => self.cmd_clear_filter(),
             // 印刷の設定。モデルに置き、保存で原文へ織り込み、PDF が従う。
             // どれもシートの控えで1手戻せる
-            "pageorient" => {
-                self.commit();
-                self.checkpoint();
-                let sh = self.sheet_mut();
-                sh.landscape = !sh.landscape;
-                let landscape = sh.landscape;
-                self.dirty = true;
-                self.status = ui::tf!(
-                    "page_orientation_applies_pdf",
-                    if landscape { ui::t!("landscape_2") } else { ui::t!("portrait") }
-                )
-                .into();
-            }
-            "pagesize" => {
-                self.commit();
-                self.checkpoint();
-                // A4 → A3 → B4 → B5 → A5 → A4 の順で回す
-                const CYCLE: [u32; 5] = [9, 8, 12, 13, 11];
-                let sh = self.sheet_mut();
-                let now = sh.paper_size.unwrap_or(9);
-                let i = CYCLE.iter().position(|c| *c == now).unwrap_or(0);
-                let next = CYCLE[(i + 1) % CYCLE.len()];
-                sh.paper_size = Some(next);
-                self.dirty = true;
-                let name = paper_mm(next).map(|(_, _, n)| n).unwrap_or("A4");
-                self.status = ui::tf!("paper_b_sizes_jis", name).into();
-            }
+            "pageorient" => self.cmd_pageorient(),
+            "pagesize" => self.cmd_pagesize(),
             "pagemargins" => self.open_page_setup(),
             // The Layout tab's lists (Euro-Office: Margins, Orientation, Size and Print
             // area open a list under the button). The commands above stay the direct
             // actions that Python and the keyboard use.
             // The View tab's Zoom combo box: the usual percentages under it
-            "zoom-menu" => {
-                self.commit();
-                let at = self.pop_anchor();
-                let now = (self.zoom * 100.0).round() as u32;
-                let items = ui::zoom::STEPS
-                    .iter()
-                    .map(|p| (p.to_string(), format!("{}{p}%", if *p == now { "✓ " } else { "" })))
-                    .collect();
-                self.pick_note = None;
-                self.pick_kind = "zoom-pick";
-                self.pick = Some((items, at));
-            }
+            "zoom-menu" => self.cmd_zoom_menu(),
             "chart-menu" => {
                 self.commit();
                 self.chart_menu();
             }
             // Named ranges: Name manager, Define name, Paste name (Euro-Office's list)
-            "names-menu" => {
-                self.commit();
-                let at = self.pop_anchor();
-                self.pick_note = None;
-                self.pick_kind = "names-pick";
-                self.pick = Some((vec![
-                    ("manager".into(), ui::t!("nb_manager").to_string()),
-                    ("define".into(), ui::t!("define_name").to_string()),
-                    ("paste".into(), ui::t!("nm_menu_paste").to_string()),
-                ], at));
-            }
-            "margins-menu" | "orient-menu" | "size-menu" | "area-menu" => {
-                self.commit();
-                let at = self.pop_anchor();
-                let sh = self.sheet();
-                let mark = |on: bool, l: &str| if on { format!("✓ {l}") } else { l.to_string() };
-                let mut items: Vec<(String, String)> = Vec::new();
-                let mut checked: Vec<String> = Vec::new();
-                match id {
-                    "margins-menu" => {
-                        let now = sh.margins_mm.unwrap_or((20.0, 20.0, 20.0, 20.0));
-                        let same = |a: (f32, f32, f32, f32)| {
-                            (a.0 - now.0).abs() < 0.2 && (a.1 - now.1).abs() < 0.2
-                                && (a.2 - now.2).abs() < 0.2 && (a.3 - now.3).abs() < 0.2
-                        };
-                        let names = [ui::t!("cp_margins_normal"), ui::t!("cp_margins_narrow"), ui::t!("cp_margins_wide")];
-                        // Name, then the four margins as Euro-Office's rows show them
-                        let (cm, u) = (ui::papers::cm, ui::t!("rp_cm"));
-                        for (i, m) in Self::MARGIN_SETS.iter().enumerate() {
-                            items.push((format!("m:{i}"), format!(
-                                "{}\n{}: {} {u}   {}: {} {u}\n{}: {} {u}   {}: {} {u}", names[i],
-                                ui::t!("rp_top"), cm(m.2), ui::t!("rp_left"), cm(m.0),
-                                ui::t!("rp_bottom"), cm(m.3), ui::t!("rp_right"), cm(m.1))));
-                            if same(*m) {
-                                checked.push(format!("m:{i}"));
-                            }
-                        }
-                        items.push(("custom".into(), ui::t!("pg_custom_margins").to_string()));
-                        self.pick_kind = "lay-margins";
-                    }
-                    "orient-menu" => {
-                        items.push(("o:0".into(), mark(!sh.landscape, ui::t!("cp_portrait"))));
-                        items.push(("o:1".into(), mark(sh.landscape, ui::t!("cp_landscape"))));
-                        self.pick_kind = "lay-orient";
-                    }
-                    "size-menu" => {
-                        let now = sh.paper_size.unwrap_or(9);
-                        for (c, t) in crate::util::paper_rows() {
-                            // "A4 (21 x 29.7 cm)" becomes the name and, under it, the size
-                            let t = match t.rfind(" (") {
-                                Some(i) => format!("{}\n{}", &t[..i], t[i + 2..].trim_end_matches(')')),
-                                None => t,
-                            };
-                            items.push((format!("s:{c}"), t));
-                            if c == now {
-                                checked.push(format!("s:{c}"));
-                            }
-                        }
-                        items.push(("custom".into(), ui::t!("pg_custom_size").to_string()));
-                        self.pick_kind = "lay-size";
-                    }
-                    _ => {
-                        items.push(("set".into(), ui::t!("lay_set_print_area").to_string()));
-                        items.push(("clear".into(), ui::t!("lay_clear_print_area").to_string()));
-                        items.push(("add".into(), ui::t!("lay_add_print_area").to_string()));
-                        self.pick_kind = "lay-area";
-                    }
-                }
-                self.pick_checked = checked;
-                self.pick = Some((items, at));
-            }
-            "printarea" => {
-                self.commit();
-                if self.anchor.is_some() {
-                    self.checkpoint();
-                    let range = self.sel_rect();
-                    let had = self.sheet().print_areas.clone();
-                    self.sheet_mut().print_areas = vec![range];
-                    self.dirty = true;
-                    self.status = if had.is_empty() {
-                        format!(
-                            "印刷範囲: {}:{}(もう一度押すと解除。足すなら「範囲を足す」)",
-                            range.0.a1(),
-                            range.1.a1()
-                        )
-                    } else {
-                        format!(
-                            "印刷範囲を {}:{} に置き換えました(前の {} 域は外しました)",
-                            range.0.a1(),
-                            range.1.a1(),
-                            had.len()
-                        )
-                    }
-                    .into();
-                } else if !self.sheet().print_areas.is_empty() {
-                    self.checkpoint();
-                    self.sheet_mut().print_areas.clear();
-                    self.dirty = true;
-                    self.status = ui::t!("print_area_cleared_everything").into();
-                } else {
-                    self.status =
-                        ui::t!("select_print_area_shift").into();
-                }
-            }
+            "names-menu" => self.cmd_names_menu(),
+            "margins-menu" | "orient-menu" | "size-menu" | "area-menu" => self.cmd_margins_menu(id),
+            "printarea" => self.cmd_printarea(),
             // 大文字小文字。選択の英字に小文字があれば大文字へ、無ければ小文字へ
             // 大文字小文字の変更。本家は5択のサブメニュー —
             // **図形の並べ替えと整列。** 中身は右クリックの図形メニューと
             // 同じ物です(2026-08-29)。腕はあったのに、リボンの札だけが
             // 灰色で届きませんでした
-            "img-movefrwd" | "img-movebkwd" => {
-                if self.shape_sel.is_none() {
-                    self.status = ui::tf!("select_more_shapes_first", 1).into();
-                } else {
-                    self.shape_menu_action(if id == "img-movefrwd" {
-                        "sh-forward"
-                    } else {
-                        "sh-backward"
-                    });
-                }
-            }
+            "img-movefrwd" | "img-movebkwd" => self.cmd_img_movefrwd(id),
             // 束ねる / 束を解く(同じ札で入切。本家と同じ)
             "img-group" => {
                 self.commit();
                 self.shape_group();
             }
-            "img-align" | "shapes-merge" => {
-                self.commit();
-                let sub = if id == "img-align" { "sh-align" } else { "sh-bool" };
-                // **押せない物は一覧に出しません。** 整列は2つ以上、
-                // 分布は3つ以上、結合は2つ以上の図形が要ります
-                let items: Vec<(String, String)> = self
-                    .menu_sub_entries(sub)
-                    .into_iter()
-                    .filter(|(_, _, ok)| *ok)
-                    .map(|(i, l, _)| (i.to_string(), l.to_string()))
-                    .collect();
-                if items.is_empty() {
-                    self.status = ui::t!("select_two_shapes_ctrl").into();
-                } else {
-                    let at = self.pop_anchor();
-                    self.pick_kind = sub;
-                    self.pick = Some((items, at));
-                }
-            }
+            "img-align" | "shapes-merge" => self.cmd_img_align(id),
             // 大小のトグルだけの仮実装をやめ、一覧から選ぶ
             "changecase" => {
                 self.commit();
@@ -1805,90 +1187,17 @@ impl Calc {
             }
             // 数値の書式・セルのスタイル: 書式の小窓(道具箱)を開く
             // 数値の書式。本家のドロップダウン相当の一覧(その他=コード直打ち)
-            "format" => {
-                self.commit();
-                let at = self.pop_anchor();
-                // Mark the current format with ✓ and say it in the status bar too (in Excel
-                // the combo box follows the selected cell's format; this stands in for that)
-                let cur = self
-                    .shown_cell(self.cursor)
-                    .and_then(|c| c.fmt.number_format.clone());
-                // Euro-Office's list: names only (the sample on the right is drawn from the
-                // key, see `numfmt_pick_panel`)
-                let fmts = Calc::eo_numfmts();
-                let cur_row = fmts
-                    .iter()
-                    .find(|(_, _, code)| *code == cur)
-                    .map(|(k, l, _)| (*k, l.clone()));
-                let mut items: Vec<(String, String)> =
-                    fmts.iter().map(|(k, l, _)| (k.to_string(), l.clone())).collect();
-                items.push(("other_more".to_string(), ui::t!("nfl_more").to_string()));
-                self.status = match (&cur_row, &cur) {
-                    (Some((_, l)), _) => ui::tf!("current_format", l).into(),
-                    (None, Some(code)) => ui::tf!("current_format_custom_code", code).into(),
-                    (None, None) => ui::t!("current_format_general").into(),
-                };
-                self.pick_kind = "numfmt-pick";
-                self.pick = Some((items, at));
-            }
+            "format" => self.cmd_format(),
             // セルの書式設定のパネル。開いているときにもう一度押すと閉じます
-            "cell-format" => {
-                if self.fmt_panel.is_some() {
-                    self.fmt_panel = None;
-                    return;
-                }
-                let at = self
-                    .cell_origin_px(self.cursor)
-                    .map(|(x, y)| (x + 16.0, y + 16.0))
-                    .unwrap_or((self.head_w_full() + 24.0, ROW_H + 24.0));
-                self.fmt_panel = Some(at);
-            }
+            "cell-format" => self.cmd_cell_format(),
             // 書体: 打つほど絞られるコンボ(照合は日本語名と英語名の両方)。
             // 一覧に無い書体名も打てる。一覧は各項をその書体で描く(view.rs)
-            "fontname" => {
-                // (鍵=画面に出す名前, 副名=英語名)。絞り込みは両方を見る。
-                // 副名が同じでも鍵は画面の文言ではない — 訳したら別の書体を指す
-                let all = typeset::font::list();
-                let mut vals: Vec<(String, String)> = Vec::new();
-                // 頭に「最近使った書体」— recent_symbols と同じ運び。案内の行を挟む
-                let recent: Vec<String> = self
-                    .recent_fonts
-                    .iter()
-                    .filter(|n| all.iter().any(|f| &f.name == *n))
-                    .cloned()
-                    .collect();
-                if !recent.is_empty() {
-                    for n in &recent {
-                        vals.push((n.clone(), n.clone()));
-                    }
-                }
-                // Every font on the machine, as Euro-Office lists them (a Latin-only font
-                // such as Calibri's stand-in is there too, and the current font is found in it)
-                for f in all.iter() {
-                    vals.push((f.name.clone(), f.name.clone()));
-                }
-                if vals.is_empty() {
-                    self.status = ui::t!("no_font_found_can").into();
-                } else {
-                    let at = self.pop_anchor();
-                    let cur = self.cur_font_name();
-                    self.open_combo("font", vals, at, &cur);
-                }
-            }
+            "fontname" => self.cmd_fontname(),
             // 大きさ: 一覧は共通の表(sizes_with)。ブックの標準は見た目の元
             // (booktmpl)が繋がったら差し込む — いまは指定なしで Excel の並び。
             // 自由入力(打った数)は 4〜409pt・0.5 刻みに黙って丸める。
             // 丸めは画面の入力だけ(apply_pick)
-            "fontsize" => {
-                let at = self.pop_anchor();
-                let cur = ui::combo::size_label(self.cur_size_pt());
-                // Euro-Office's list (Toolbar.js cmbFontSize): 8 to 96
-                const EO_SIZES: [f32; 17] = [
-                    8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 36.0, 48.0, 72.0, 96.0,
-                ];
-                let vals: Vec<(String, String)> = plain(EO_SIZES.into_iter().map(ui::combo::size_label));
-                self.open_combo("size", vals, at, &cur);
-            }
+            "fontsize" => self.cmd_fontsize(),
             // データタブ: Python 裏方と道具
             "data-from-text" => {
                 self.commit();
@@ -1899,60 +1208,8 @@ impl Calc {
                 self.prompt = Some(("py", Editor::new("")));
             }
             // 参照のトレース。矢印の代わりに**セルを光らせる**(見え方だけ)
-            "trace-prec" => {
-                self.commit();
-                let deps = self
-                    .sheet()
-                    .get(self.cursor)
-                    .and_then(|c| c.formula.as_ref())
-                    // 列全体の参照は、中身のある所まで(100 万行を光らせない)
-                    .map(|f| book::calc::deps_within(f, self.sheet().extent()))
-                    .unwrap_or_default();
-                if deps.is_empty() {
-                    self.status = ui::t!("cells_formula_references_no").into();
-                } else {
-                    self.status = ui::tf!(
-                        "highlighted_precedent_cells_clear",
-                        self.cursor.a1(),
-                        deps.len()
-                    )
-                    .into();
-                    // 起点(いまのセル)も入れる。矢印は true(参照元)から
-                    // false(参照先)へ引く — view.rs の矢印がこの向きを読む
-                    self.trace = deps.into_iter().map(|p| (p, true)).collect();
-                    self.trace.push((self.cursor, false));
-                    self.trace_prec = true;
-                }
-            }
-            "trace-dep" => {
-                self.commit();
-                let me = self.cursor;
-                let ext = self.sheet().extent();
-                let dependents: Vec<Pos> = self
-                    .sheet()
-                    .cells
-                    .iter()
-                    .filter(|(_, c)| {
-                        c.formula
-                            .as_ref()
-                            .is_some_and(|f| book::calc::deps_within(f, ext).contains(&me))
-                    })
-                    .map(|(p, _)| *p)
-                    .collect();
-                if dependents.is_empty() {
-                    self.status = ui::tf!("no_formula_refers", me.a1()).into();
-                } else {
-                    self.status = ui::tf!(
-                        "highlighted_dependent_cells_clear",
-                        me.a1(),
-                        dependents.len()
-                    )
-                    .into();
-                    self.trace = dependents.into_iter().map(|p| (p, false)).collect();
-                    self.trace.push((me, true));
-                    self.trace_prec = false;
-                }
-            }
+            "trace-prec" => self.cmd_trace_prec(),
+            "trace-dep" => self.cmd_trace_dep(),
             // The main part of the split button: all arrows go at once
             "remove-arrows-now" => {
                 if self.trace.is_empty() {
@@ -1962,22 +1219,7 @@ impl Calc {
                     self.status = ui::t!("trace_cleared").into();
                 }
             }
-            "remove-arrows" => {
-                if self.trace.is_empty() {
-                    self.status = ui::t!("no_trace_arrows_showing").into();
-                    return;
-                }
-                // Euro-Office's list: all arrows, those of the precedents, those of the dependents
-                self.commit();
-                let at = self.pop_anchor();
-                self.pick_note = None;
-                self.pick_kind = "arrows-pick";
-                self.pick = Some((vec![
-                    ("all".into(), ui::t!("cap_remove_arrows").to_string()),
-                    ("prec".into(), ui::t!("rem_prec_arrows").to_string()),
-                    ("dep".into(), ui::t!("rem_dep_arrows").to_string()),
-                ], at));
-            }
+            "remove-arrows" => self.cmd_remove_arrows(),
             // 推奨チャート = 範囲の形に合う種類を一覧に並べる(py.rs)
             "insrecommend" => {
                 self.commit();
@@ -1985,60 +1227,7 @@ impl Calc {
             }
             // ピボットテーブル = polars が裏方。結果は「その時の値」で右に置く
             // (元が変わったら選び直してもう一度 — 開く=再計算の仕掛けは持たない)
-            "pivot-insert" => {
-                self.commit();
-                // 範囲を選んでいなければ表全体を自動検出(オートフィルタと同じ)。
-                // カーソルを表に置くだけで挿入できる — 範囲選択は絞りたいときだけ
-                let picked = if self.anchor.is_some() {
-                    Some(self.sel_rect())
-                } else {
-                    let (rows, cols) = self.sheet().extent();
-                    (rows >= 2 && cols > 0)
-                        .then(|| (Pos::new(0, 0), Pos::new(rows - 1, cols - 1)))
-                };
-                if let Some((a, b)) = picked {
-                    if b.row <= a.row {
-                        self.status = ui::t!("data_rows_needed_below").into();
-                    } else {
-                        let headers: Vec<String> = (a.col..=b.col)
-                            .map(|c| {
-                                let v = self
-                                    .sheet()
-                                    .get(Pos::new(a.row, c))
-                                    .map(|x| x.value.display())
-                                    .unwrap_or_default();
-                                if v.is_empty() { col_name(c) } else { v }
-                            })
-                            .collect();
-                        self.pivot_pend = Some(PivotPend {
-                            a,
-                            b,
-                            headers,
-                            rows_sel: Vec::new(),
-                            cols_sel: Vec::new(),
-                            val_sel: String::new(),
-                            replace: None,
-                        });
-                        // **おすすめを先に並べます**(2026-08-09 発注者確定の
-                        // 方針: 先回りして作らず、候補を出して人が選ぶ)。
-                        // 候補が1つも無ければ、これまでどおり行の選択から
-                        if self.pivot_suggest_pick() {
-                            self.status = ui::t!("choose_suggested_layout_can").into();
-                        } else {
-                            self.status = ui::t!("click_headers_lay_out").into();
-                            self.pivot_pick("pivot-rows-pick");
-                        }
-                    }
-                } else {
-                    // **理由を言う。** clippy の指摘を直したとき、ここを丸ごと
-                    // 消していた(2026-08-11)。押しても何も起きないボタンに
-                    // なっていて、家訓に真正面から反していた —
-                    // 見つけたのは `lang` の文言の門番で、「もう使っていない訳が
-                    // 1句あります」と鳴った。**別の crate の検査が拾った**
-                    self.status =
-                        ui::t!("no_source_table_row").into();
-                }
-            }
+            "pivot-insert" => self.cmd_pivot_insert(),
             // シートの保護。パスワードは掛けない(掛けた振りもしない)—
             // Excel でも「保護されたシート」に見え、解除も同じ1手でできる
             // **ブックの構造を守る**(2026-08-30 発注者「ブックを保護」)。
@@ -2050,40 +1239,7 @@ impl Calc {
             // 押すと外します(シートの保護と同じ入切の作り)。
             //
             // **鍵は持ちません** — password を書かず、掛けた振りをしません
-            "prot-range" => {
-                self.commit();
-                if self.password_holds_protection() {
-                    cx.notify();
-                    return;
-                }
-                if self.anchor.is_none() {
-                    self.status = ui::t!("select_range_first").into();
-                    return;
-                }
-                let (a, b) = self.sel_rect();
-                let sq = format!("{}:{}", a.a1(), b.a1());
-                self.checkpoint();
-                let ima = self.sheet().protect_ranges.iter().position(|(_, r)| *r == sq);
-                match ima {
-                    Some(i) => {
-                        let (gone, _) = self.sheet_mut().protect_ranges.remove(i);
-                        self.sheet_mut().protect_range_keys.remove(&gone);
-                        self.status = ui::tf!("range_protection_removed", sq).into();
-                    }
-                    None => {
-                        let n = self.sheet().protect_ranges.len() + 1;
-                        let na = ui::tf!("protected_range_name", n).to_string();
-                        self.sheet_mut().protect_ranges.push((na, sq.clone()));
-                        // **シートの保護が無いと効きません。** 黙って効かない
-                        // ままにせず、まとめて掛けます
-                        if !self.sheet().protected {
-                            self.sheet_mut().protected = true;
-                        }
-                        self.status = ui::tf!("range_protected", sq).into();
-                    }
-                }
-                self.dirty = true;
-            }
+            "prot-range" => self.cmd_prot_range(cx),
             "prot-book" => self.protect_book_button(),
             "prot-doc" => {
                 let i = self.active;
@@ -2092,125 +1248,24 @@ impl Calc {
             // セルのロック。**保護の効き目はここで決まる** — 保護中は
             // ロックの掛かったセルだけが堰き止められる。帳票は
             // 「記入欄のロックを外して、シートを保護する」が定石
-            "cell-lock" => {
-                // いま選んでいる所が全部ロック済みなら外す、でなければ掛ける
-                let (a, b) = self.sel_rect();
-                let all_locked = (a.row..=b.row).all(|r| {
-                    (a.col..=b.col).all(|c| {
-                        !self.sheet().get(Pos::new(r, c)).map(|x| x.fmt.unlocked).unwrap_or(false)
-                    })
-                });
-                self.fmt(|f| f.unlocked = all_locked);
-                self.status = if all_locked {
-                    ui::t!("unlocked_cell_stays_writable").into()
-                } else {
-                    ui::t!("locked_not_writable_while").into()
-                };
-            }
+            "cell-lock" => self.cmd_cell_lock(),
             // **式を隠す。** ロックと同じ組(xlsx の <protection>)で、
             // こちらは「保護中、このセルの式を数式バーに出さない」。
             // 値は見える — 単価表の掛け率を伏せる、といった使い方
-            "cell-hide-formula" => {
-                let (a, b) = self.sel_rect();
-                let all_shown = (a.row..=b.row).all(|r| {
-                    (a.col..=b.col).all(|c| {
-                        !self
-                            .sheet()
-                            .get(Pos::new(r, c))
-                            .map(|x| x.fmt.formula_hidden)
-                            .unwrap_or(false)
-                    })
-                });
-                self.fmt(|f| f.formula_hidden = all_shown);
-                self.status = if all_shown {
-                    // **保護していないと効かないことを、その場で言う** —
-                    // 押して何も起きないように見えるのが一番悪い
-                    if self.sheet().protected {
-                        ui::t!("formula_hidden_not_show").into()
-                    } else {
-                        ui::t!("marked_hide_formula_takes").into()
-                    }
-                } else {
-                    ui::t!("formula_no_longer_hidden").into()
-                };
-            }
+            "cell-hide-formula" => self.cmd_cell_hide_formula(),
             // 保護中に何を許すか(本家の「このシートのすべてのユーザーに
             // 許可する操作」)。✓ の一覧を押して入切する
-            "prot-allow" => {
-                if self.password_holds_protection() {
-                    cx.notify();
-                    return;
-                }
-                let at = self.pop_anchor();
-                let a = self.sheet().protect_allow.clone();
-                // ☑/☐ は**見出しだけ**に付ける(鍵は名前そのもの — 入切の照合が走る)。
-                // 名前は sheet の表、訳は calc の表 — 引き当ては鍵で
-                let items: Vec<(String, String)> = a
-                    .items()
-                    .iter()
-                    .map(|(n, on)| {
-                        let l = crate::util::protect_allow_label(n);
-                        (n.to_string(), format!("{} {}", if *on { "☑" } else { "☐" }, l))
-                    })
-                    .collect();
-                self.pick_kind = "prot-allow";
-                self.pick_note = Some(
-                    ui::t!("allowed_while_protected_click").into(),
-                );
-                self.pick = Some((items, at));
-            }
+            "prot-allow" => self.cmd_prot_allow(cx),
             // 暗号化。パスワードを決めると、保存で ECMA-376 Standard
             // (AES-128)の複合ファイルに包む。空 Enter で解除
-            "prot-encrypt" => {
-                self.pw_pending = None;
-                self.pw_show = false;
-                self.prompt = Some(("pw-set", Editor::new("")));
-                self.status = if self.encrypt_pw.is_some() {
-                    ui::t!("encryption_type_new_password").into()
-                } else {
-                    ui::t!("encrypt_type_password_press").into()
-                };
-            }
+            "prot-encrypt" => self.cmd_prot_encrypt(),
             // Digital signature: a `.sig` file beside the file (Ed25519). It does not
             // appear in Excel's signature line, and it says so. It detects that the
             // content changed after this PC signed it; it does not prove who signed
             // (decided 2026-12-17). Checking never writes. A signature that is not
             // this PC's valid one is replaced only after the warning window is
             // answered with Yes (`MsgYes::SignOver`).
-            "prot-sign" => {
-                // The work is in `ops` once (2026-08-21); only the texts stay here
-                let Some(p) = self.path.clone() else {
-                    self.status =
-                        ui::t!("not_file_yet_save_first").into();
-                    return;
-                };
-                if self.dirty {
-                    self.status =
-                        ui::t!("there_unsaved_changes_save_before").into();
-                    return;
-                }
-                match ops::check_signature(&p) {
-                    Ok(ops::SigState::Missing) => self.sign_file(&p),
-                    Ok(ops::SigState::Mine) => {
-                        self.status = ui::t!("signature_mine_valid").into();
-                    }
-                    Ok(ops::SigState::Other { name, key }) => {
-                        self.status = ui::t!("signature_other_status").into();
-                        self.ask(ui::tf!("signature_other_key", name, key), MsgYes::SignOver(p));
-                    }
-                    Ok(ops::SigState::Mismatch) => {
-                        self.status = ui::t!("signature_mismatch_status").into();
-                        self.ask(ui::t!("signature_mismatch").to_string(), MsgYes::SignOver(p));
-                    }
-                    Err(ops::SignErr::Read(e)) => self.status = ui::tf!("cant_read", e).into(),
-                    Err(ops::SignErr::Write(e)) => {
-                        self.status = ui::tf!("cant_write_signature", e).into()
-                    }
-                    Err(ops::SignErr::Key(e)) => {
-                        self.status = ui::tf!("cant_sign", key_err_msg(e)).into()
-                    }
-                }
-            }
+            "prot-sign" => self.cmd_prot_sign(),
             // 共同編集モード。実体はファイルの錠(.~lock)による早い者勝ちの
             // 編集権。押すと錠の今を確かめ、先客が去っていれば取り直す
             "coauth-mode" => match self.path.clone() {
@@ -2239,77 +1294,12 @@ impl Calc {
             },
             // 「コメントの表示」は2択の小窓に(2026-08-13、台帳「並べ替え」)。
             // 一覧の板と、セルに出る付記は別の物 — 前は付記の入切だけだった
-            "co-showcomment" => {
-                let items = vec![
-                    (
-                        "list".to_string(),
-                        if self.comment_list.is_some() {
-                            ui::t!("close_comment_list").to_string()
-                        } else {
-                            ui::t!("show_comment_list").to_string()
-                        },
-                    ),
-                    (
-                        "tips".to_string(),
-                        // **Keep the label short.** Anything wider than the popup is cut
-                        // off and cannot be read (seen by actually running the app). That
-                        // the notes stay attached is said by the status bar after the
-                        // item is chosen.
-                        if self.show_comments {
-                            ui::t!("hide_notes_cells").to_string()
-                        } else {
-                            ui::t!("show_notes_cells").to_string()
-                        },
-                    ),
-                ];
-                let at = self.pop_anchor();
-                self.pick_kind = "comment-show";
-                self.pick = Some((items, at));
-            }
+            "co-showcomment" => self.cmd_co_showcomment(),
             // 削除は範囲を選ばせる(本家の「現在/自分/すべて」)。
             // **押した瞬間に消さない** — すべてはブック全体に効く
-            "co-delcomment" => {
-                let n_all: usize =
-                    self.book.sheets.iter().map(|s| s.comments.len()).sum();
-                let items = vec![
-                    (
-                        "here".to_string(),
-                        ui::tf!("comment_cell", self.cursor.a1()),
-                    ),
-                    ("mine".to_string(), ui::t!("my_comments").to_string()),
-                    (
-                        "all".to_string(),
-                        ui::tf!("all_comments_whole_workbook", n_all),
-                    ),
-                ];
-                let at = self.pop_anchor();
-                self.pick_note =
-                    Some(ui::t!("pick_how_far_delete").into());
-                self.pick_kind = "comment-del";
-                self.pick = Some((items, at));
-            }
+            "co-delcomment" => self.cmd_co_delcomment(),
             // バージョン履歴。上書き保存のたびに .jo-history へ残る控えの一覧
-            "co-history" => {
-                if self.path.is_none() {
-                    self.status =
-                        ui::t!("not_file_yet_once").into();
-                } else {
-                    let v = self.versions();
-                    if v.is_empty() {
-                        self.status =
-                            ui::t!("no_copies_yet_every").into();
-                    } else {
-                        let names: Vec<String> = v.iter().map(|(n, _)| n.clone()).collect();
-                        self.pick_paths = v;
-                        self.pick_kind = "history";
-                        let at = self.pop_anchor();
-                        // 控えの名前はファイル名 — 訳さない
-                        self.pick = Some((plain(names), at));
-                        self.status =
-                            ui::t!("version_history_pick_one").into();
-                    }
-                }
-            }
+            "co-history" => self.cmd_co_history(),
             // チャット。ブックの隣の申し送り帳(.chat.txt)へ名乗り付きで追記。
             // サーバーは無いので生放送ではない — ファイル越しの言伝
             "co-chat" => match self.chat_path() {
@@ -2348,54 +1338,9 @@ impl Calc {
             // View > Record macro: start; while recording the same button stops
             // (its caption and icon change). The recording becomes a new macro of
             // the binder and the dialog opens on it
-            "macros-record" => {
-                if self.rec.is_none() {
-                    self.rec_start();
-                    return;
-                }
-                let Some(script) = self.rec_stop() else { return };
-                // The binder is the document's folder; the screen asks to save first
-                self.ensure_binder();
-                // A clean folder is trusted here, because the user starts his own
-                // macro in it; a folder with code that is not trusted stays stopped
-                let b = match pyrun::folder_for_new_macro() {
-                    Ok(b) => b,
-                    Err(pyrun::NewMacroErr::NoFolder) => {
-                        self.status = ui::t!("macros_save_document_first").into();
-                        return;
-                    }
-                    Err(pyrun::NewMacroErr::Stopped(_)) => {
-                        self.status = ui::t!("macros_folder_stopped").into();
-                        return;
-                    }
-                };
-                let found = pyrun::entry::discover_here();
-                let names: Vec<String> = found.group(pyrun::entry::PLUGINS).map(|e| e.name.clone()).collect();
-                let name = ui::macrodlg::next_name(&names, &["Macro", ui::t!("macro_macro")], " ");
-                match pyrun::entry::add_entry(
-                    &b,
-                    pyrun::entry::PLUGINS,
-                    &name,
-                    Some(&script),
-                ) {
-                    Ok(_) => {
-                        self.open_macros(Some(&name), cx);
-                        self.status = ui::tf!("wrote_recording_lines", name, script.lines().count()).into();
-                    }
-                    Err(e) => self.status = ui::tf!("cannot_write_recording", e).into(),
-                }
-            }
+            "macros-record" => self.cmd_macros_record(cx),
             // View > Pause recording / Resume recording
-            "macros-pause" => {
-                if self.rec.is_some() {
-                    self.rec_paused = !self.rec_paused;
-                    self.status = if self.rec_paused {
-                        ui::t!("macro_view_pause").into()
-                    } else {
-                        ui::t!("macro_view_resume").into()
-                    };
-                }
-            }
+            "macros-pause" => self.cmd_macros_pause(),
             "py-line" => {
                 self.prompt = Some(("py", Editor::new("")));
             }
@@ -2404,116 +1349,10 @@ impl Calc {
             }
             // チェックボックス(セルの部品)。空のセルに FALSE を置くと
             // ☑/☐ で見え、空白キーで切り替わる(Excel では TRUE/FALSE の値)
-            "inscheckbox" => {
-                self.commit();
-                // On a large table the selection ends at the table; a column of logical values
-                // takes the checkbox, another column refuses it with the reason
-                let large = self.is_large();
-                let (a, b) = if large {
-                    match self.large_sel() {
-                        Ok(r) => r,
-                        Err(why) => {
-                            self.status = why.into();
-                            return;
-                        }
-                    }
-                } else {
-                    self.sel_rect()
-                };
-                let mut empties = Vec::new();
-                let mut bools = 0usize;
-                let mut skipped = 0usize;
-                for r in a.row..=b.row {
-                    for c in a.col..=b.col {
-                        let p = Pos::new(r, c);
-                        match self.shown_cell(p).map(|x| x.value.clone()) {
-                            None | Some(Value::Empty) => empties.push(p),
-                            Some(Value::Bool(_)) => bools += 1,
-                            _ => skipped += 1,
-                        }
-                    }
-                }
-                if empties.is_empty() && bools == 0 {
-                    self.status =
-                        ui::t!("pick_empty_cell_occupied").into();
-                } else {
-                    if !empties.is_empty() {
-                        if !large {
-                            self.checkpoint();
-                        }
-                        let mut put: Vec<(Pos, Cell)> = Vec::new();
-                        for p in &empties {
-                            let mut cell =
-                                self.shown_cell(*p).map(|x| x.into_owned()).unwrap_or_default();
-                            cell.formula = None;
-                            cell.value = Value::Bool(false);
-                            put.push((*p, cell));
-                        }
-                        if !self.fill_write(put) {
-                            return;
-                        }
-                        recalc_book(&mut self.book, self.active);
-                        self.dirty = true;
-                        self.sync_input();
-                    }
-                    let skip_note = if skipped > 0 {
-                        format!("。中身のある {skipped} セルは触っていません")
-                    } else {
-                        String::new()
-                    };
-                    self.status = ui::tf!(
-                        "placed_checkboxes_toggle_space",
-                        empties.len(),
-                        skip_note
-                    )
-                    .into();
-                }
-            }
+            "inscheckbox" => self.cmd_inscheckbox(),
             // スライサー。カーソルの列の一意な値をボタンで並べ、押して絞る。
             // 絞り込みと同じく**見え方だけ**(保存される中身は変わらない)
-            "insslicer" => {
-                {
-                    self.commit();
-                    // **どの列にするかを選ばせる。** 前はカーソルの列を
-                    // 黙って使っていたので、押した人は自分がどの列を
-                    // スライサーにしたのか分からなかった(2026-08-13、
-                    // 台帳「スライサー挿入時の列チェック」)。
-                    // **開いている列には ☑ を付け、押すとその板を閉じる** —
-                    // 何枚でも開ける造りになったので、開ける口と閉じる口を
-                    // 同じ一覧にした(2026-08-13、台帳「複数列」)
-                    let (rows, cols) = self.sheet().extent();
-                    if rows < 2 {
-                        self.status =
-                            ui::t!("pick_column_slicer_data").into();
-                    } else {
-                        let items: Vec<(String, String)> = (0..cols)
-                            .map(|c| {
-                                let head = self
-                                    .sheet()
-                                    .get(Pos::new(0, c))
-                                    .map(|x| x.value.display())
-                                    .unwrap_or_default();
-                                let name = col_name(c);
-                                // 鍵は列の名前(A, B…)— 見出しは訳さないが、
-                                // **空の見出しでも列を選べる**ようにする
-                                let label = if head.trim().is_empty() {
-                                    name.clone()
-                                } else {
-                                    format!("{name}: {head}")
-                                };
-                                // ☑/☐ は apply_pick が剥がしてから照合する
-                                let on = self.slicers.iter().any(|s| s.col == c);
-                                (name, format!("{} {label}", if on { "☑" } else { "☐" }))
-                            })
-                            .collect();
-                        let at = self.pop_anchor();
-                        self.pick_note =
-                            Some(ui::t!("pick_columns_slicers_many").into());
-                        self.pick_kind = "slicer-col";
-                        self.pick = Some((items, at));
-                    }
-                }
-            }
+            "insslicer" => self.cmd_insslicer(),
             // 方程式(数式エディタ)。式をパネルに打つと mathtext が清書して画像で置く
             "insequation" => {
                 self.commit();
@@ -2535,77 +1374,17 @@ impl Calc {
                 self.set_vert(w);
             }
             // 両端揃え(セルの横揃え。折り返した行を左右に伸ばす)
-            "align-just" => {
-                self.fmt(|f| {
-                    f.align = if f.align == book::HAlign::Justify {
-                        book::HAlign::General
-                    } else {
-                        book::HAlign::Justify
-                    };
-                    f.wrap = true; // 揃えるには折り返しが要る
-                });
-                self.status = ui::t!("justified_wrap_enabled_too").into();
-            }
+            "align-just" => self.cmd_align_just(),
             // 文字の回転(縦書きのセル。90度ずつ回る)
             // 文字の向き: 本家のプリセット+任意の角度(第2便3段)
-            "text-orient" => {
-                let at = self.pop_anchor();
-                // Euro-Office's list: no heading and no check marks, the last row opens the
-                // alignment settings (here the right panel, which has the angle)
-                let items: Vec<(String, String)> = [
-                    ui::item!("no_rotation"),
-                    ui::item!("rotate_up_45"),
-                    ui::item!("rotate_down_45"),
-                    ui::item!("vertical_stack_one_character"),
-                    ui::item!("rotate_up_90"),
-                    ui::item!("rotate_down_90"),
-                ]
-                .iter()
-                .map(|(k, l)| (k.to_string(), l.to_string()))
-                .chain([("cell_align_format".to_string(), ui::t!("cell_align_format").to_string())])
-                .collect();
-                self.pick_note = None;
-                self.pick_kind = "orient-pick";
-                self.pick = Some((items, at));
-            }
+            "text-orient" => self.cmd_text_orient(),
             // 計算方法(自動 ⇔ 手動)。手動のときは F9 で計算する
             // Euro-Office's Calculation button lists "Calculate workbook" and "Calculate
             // current sheet"; the switch between automatic and manual is this program's own
-            "calc-mode" => {
-                self.commit();
-                let at = self.pop_anchor();
-                self.pick_note = None;
-                self.pick_kind = "calc-pick";
-                let mark = if self.auto_calc { "✓ " } else { "" };
-                self.pick = Some((vec![
-                    ("book".into(), ui::t!("calc_workbook").to_string()),
-                    ("sheet".into(), ui::t!("calc_sheet").to_string()),
-                    ("mode".into(), format!("{mark}{}", ui::t!("calc_auto"))),
-                ], at));
-            }
-            "calc-mode-toggle" => {
-                self.auto_calc = !self.auto_calc;
-                // ファイルにも残す(calcPr)。開き直して勝手に自動へ戻さない
-                self.book.calc_manual = !self.auto_calc;
-                self.dirty = true;
-                self.status = if self.auto_calc {
-                    ui::t!("calculation_automatic_always_immediate").into()
-                } else {
-                    ui::t!("calculation_manual_f9_recalculates").into()
-                };
-            }
+            "calc-mode" => self.cmd_calc_mode(),
+            "calc-mode-toggle" => self.cmd_calc_mode_toggle(),
             // 参照の形式(A1 ⇔ R1C1)。式の中身は A1 のまま、見せ方と打ち方が変わる
-            "ref-style" => {
-                self.commit();
-                self.book.r1c1 = !self.book.r1c1;
-                self.dirty = true;
-                self.sync_input(); // 数式バーの見せ方も切り替える
-                self.status = if self.book.r1c1 {
-                    ui::t!("reference_style_r1c1_r").into()
-                } else {
-                    ui::t!("reference_style_a1_usual").into()
-                };
-            }
+            "ref-style" => self.cmd_ref_style(),
             // 反復計算(循環参照の反復解決)。入ならパネルで回数と変化量を聞く
             "calc-iter" => {
                 let cur = self
@@ -2617,16 +1396,7 @@ impl Calc {
             }
             // 関数の挿入 = 本家と同じ小窓(検索・分類・一覧・説明)。
             // 数式バーの fx と同じ実体
-            "insert-function" => {
-                self.fn_dlg = Some(FnDlg {
-                    search: Editor::new(""),
-                    group: FN_RECENT,
-                    sel: 0,
-                    open: false,
-                });
-                self.status =
-                    ui::t!("insert_function_type_filter").into();
-            }
+            "insert-function" => self.cmd_insert_function(),
             // セルのスタイル(既定の書式の組。押すと一覧から選ぶ)
             "cell-styles" => {
                 let at = self.pop_anchor();
@@ -2640,55 +1410,9 @@ impl Calc {
             // Sheet View: the list of the hidden sheets, to show one again. This program has no
             // named sheet views (Euro-Office's list); hiding a sheet is in the sheet tab's menu
             // and never happens from this button
-            "sheet-view" => {
-                let hidden: Vec<(usize, String)> = self
-                    .book
-                    .sheets
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, s)| s.hidden)
-                    .map(|(i, s)| (i, s.name.clone()))
-                    .collect();
-                if hidden.is_empty() {
-                    self.status = ui::t!("no_hidden_sheets").into();
-                } else {
-                    self.pick_kind = "unhide";
-                    self.pick_paths = hidden
-                        .iter()
-                        .map(|(i, n)| (n.clone(), PathBuf::from(i.to_string())))
-                        .collect();
-                    let at = self.pop_anchor();
-                    // シート名は中身 — 訳さない
-                    self.pick = Some((plain(hidden.into_iter().map(|(_, n)| n)), at));
-                    self.status = ui::t!("hidden_sheets_pick_one").into();
-                }
-            }
+            "sheet-view" => self.cmd_sheet_view(),
             // ウォッチウィンドウ(見張りの窓)。選んだセルを控えて下に見せる
-            "watch" => {
-                let (a, b) = self.sel_rect();
-                let mut n = 0usize;
-                for r in a.row..=b.row {
-                    for c in a.col..=b.col {
-                        let p = Pos::new(r, c);
-                        if (self.sheet().get(p).and_then(|x| x.formula.as_ref()).is_some()
-                            || self.anchor.is_none())
-                            && !self.watch.contains(&(self.active, p)) {
-                                self.watch.push((self.active, p));
-                                n += 1;
-                            }
-                    }
-                }
-                if n == 0 && !self.watch.is_empty() {
-                    self.watch.clear();
-                    self.status = ui::t!("watch_list_cleared").into();
-                } else {
-                    self.status = ui::tf!(
-                        "watching_cells_values_show",
-                        n
-                    )
-                    .into();
-                }
-            }
+            "watch" => self.cmd_watch(),
             // 昇順/降順(ホーム・データ)。右クリックの並べ替え▸と同じ道
             "sort-asc" | "sort-desc" => self.sort_active(id == "sort-asc"),
             // 描画の「選択」= 道具を措いてセルの操作に戻る(本家の並びの先頭)
@@ -2698,83 +1422,17 @@ impl Calc {
                 self.status = ui::t!("back_cell_operations").into();
             }
             // 描画(ペン・蛍光ペン・消しゴム)。writer と同じ形の道具の入切
-            "pen" | "highlighter" | "eraser" => {
-                let t = match id {
-                    "pen" => 0u8,
-                    "highlighter" => 1,
-                    _ => 2,
-                };
-                self.tool = if self.tool == Some(t) { None } else { Some(t) };
-                self.ink_cur = None;
-                self.status = match self.tool {
-                    Some(0) => ui::t!("pen_drag_over_grid").into(),
-                    Some(1) => ui::t!("highlighter_drag_mark_light_band").into(),
-                    Some(2) => ui::t!("eraser_trace_line_remove").into(),
-                    _ => ui::t!("back_cell_operations").into(),
-                };
-            }
+            "pen" | "highlighter" | "eraser" => self.cmd_pen(id),
             // 配色の変更(テーマ色の組を入れ替える)。テーマ由来の色を
             // 使っているセルは、色がそのまま追従する
-            "colorschemas" => {
-                let at = self.pop_anchor();
-                self.pick_kind = "scheme";
-                // 名前は sheet の表(theme.rs)が持つ = 鍵。訳は calc の表で当てる
-                let items: Vec<(String, String)> = book::theme::SCHEMES
-                    .iter()
-                    .map(|(n, _)| (n.to_string(), crate::util::color_scheme_label(n)))
-                    .collect();
-                self.pick = Some((items, at));
-                self.status = ui::t!("colour_scheme_pick_one").into();
-            }
+            "colorschemas" => self.cmd_colorschemas(),
             // インターフェイステーマ(画面の明暗)。**セルは白のまま**
             // 範囲に変換する(表オブジェクトを外す。**書式と式は残る**)
-            "td-torange" => {
-                self.commit();
-                let p = self.cursor;
-                self.checkpoint();
-                let theme = self.book.theme.clone();
-                match typeset::tabledesign::to_range_keeping_look(&mut self.book.sheets[self.active], p, &theme) {
-                    None => {
-                        self.status =
-                            ui::t!("put_cursor_inside_table").into();
-                    }
-                    Some(name) => {
-                        self.dirty = true;
-                        self.status = ui::tf!(
-                            "table_plain_range_again",
-                            name
-                        )
-                        .into();
-                    }
-                }
-            }
+            "td-torange" => self.cmd_td_torange(),
             // テーブルのサイズ変更(範囲を変える)。パネルで新しい範囲を聞く
-            "td-resize" => {
-                self.commit();
-                let p = self.cursor;
-                match self.sheet().tables.iter().position(|t| t.contains(p)) {
-                    None => self.status = ui::t!("put_cursor_inside_table_2").into(),
-                    Some(i) => {
-                        let t = &self.sheet().tables[i];
-                        let init = format!("{}:{}", t.a.a1(), t.b.a1());
-                        self.status = ui::tf!("new_range_table", t.name).into();
-                        self.prompt = Some(("table-resize", Editor::new(&init)));
-                    }
-                }
-            }
+            "td-resize" => self.cmd_td_resize(),
             // シートの方向(右から左へ)。**日本語も右から書くことがある**
-            "rtl-sheet" => {
-                self.commit();
-                self.checkpoint();
-                let on = !self.sheet().rtl;
-                self.sheet_mut().rtl = on;
-                self.dirty = true;
-                self.status = if on {
-                    ui::t!("right_left_layout_columns").into()
-                } else {
-                    ui::t!("back_left_right").into()
-                };
-            }
+            "rtl-sheet" => self.cmd_rtl_sheet(),
             // 文字の向き(セルの中を右横書きに)。1字ずつ右から並べる
             "direction" => {
                 self.fmt(|f| f.rtl_text = !f.rtl_text);
@@ -2802,72 +1460,18 @@ impl Calc {
                     ui::t!("toolbar_collapsed_click_tab").into()
                 };
             }
-            "show-headings" => {
-                self.checkpoint();
-                self.show_headers = !self.show_headers;
-                self.store_sheet_view();
-                self.status = if self.show_headers {
-                    ui::t!("headings_shown").into()
-                } else {
-                    ui::t!("headings_hidden_column_width").into()
-                };
-            }
-            "show-zeros" => {
-                self.checkpoint();
-                self.show_zeros = !self.show_zeros;
-                self.store_sheet_view();
-                self.status = if self.show_zeros {
-                    ui::t!("zeros_shown").into()
-                } else {
-                    ui::t!("zeros_hidden_display_only").into()
-                };
-            }
+            "show-headings" => self.cmd_show_headings(),
+            "show-zeros" => self.cmd_show_zeros(),
             // 小計(Excel の集計)。本家のデータタブに無いボタンだが、グループ化を
             // 「畳むと合計が残る」形で使うために要る(発注者指摘 2026-08-04)
-            "subtotal" => {
-                self.commit();
-                // One cell: the block of filled cells around it (as for Sort and Filter)
-                let (a, b) = self.sel_rect();
-                let (a, b) = if a == b { self.sheet().current_region(a, b) } else { (a, b) };
-                if b.row <= a.row {
-                    self.status = ui::t!("data_rows_needed_below").into();
-                } else {
-                    self.close_menus();
-                    self.open_subtotal(a, b);
-                }
-            }
+            "subtotal" => self.cmd_subtotal(),
             // グループ化(アウトライン)。行か列かは選択の形で決める:
             // 見出しから列をまるごと選んでいれば列、それ以外は選択の行。
             // 深さは xlsx の outlineLevel と往復し、畳みも保存に残る
             "group" | "ungroup" => self.group_cmd(id == "ungroup"),
             // 詳細の非表示=グループ化した行(列)を畳む / 詳細の表示=開く。
             // 対象は選択、無ければカーソルの行が属するグループのひとつながり
-            "hide-details" | "show-details" => {
-                self.commit();
-                let hide = id == "hide-details";
-                let (a, b) = self.sel_rect();
-                let (rows_ext, cols_ext) = self.sheet().extent();
-                let whole_rows =
-                    self.anchor.is_some() && a.row == 0 && b.row + 1 >= rows_ext.max(1);
-                let on_cols = whole_rows && !(a.col == 0 && b.col + 1 >= cols_ext.max(1));
-                // The groups whose summary row (column) is in the selection, else the deepest
-                // group the selection touches; the same change as the button of the group
-                let (rows, lo, hi) = if on_cols { (false, a.col, b.col) } else { (true, a.row, b.row) };
-                let n = self.group_details(rows, lo, hi, hide);
-                if n == 0 {
-                    let any = if rows { !self.sheet().row_outline.is_empty() } else { !self.sheet().col_outline.is_empty() };
-                    self.status = if !any {
-                        if rows { ui::t!("no_grouped_rows_selection") } else { ui::t!("no_grouped_columns_selection") }
-                    } else if hide {
-                        ui::t!("collapsed")
-                    } else {
-                        ui::t!("expanded")
-                    }
-                    .into();
-                } else {
-                    self.status = if hide { ui::t!("collapsed") } else { ui::t!("expanded") }.into();
-                }
-            }
+            "hide-details" | "show-details" => self.cmd_hide_details(id),
             // ピボットの手入れ: どれも「指図を直して置き直す」だけ。
             // 対象はカーソルの下のピボット(指図はブックに控えてある)
             // **ピボットの元の表を差し替える**(2026-08-21 の D群)。
@@ -2875,89 +1479,12 @@ impl Calc {
             // カーソルをピボットに置いて押すと、いまの範囲が入った欄が出ます。
             // 直して Enter で差し替え、そのまま作り直します。
             // *Excel の「データソースの変更」と同じ入り口です。*
-            "pivot-source" => {
-                self.commit();
-                match self.pivot_at(self.cursor) {
-                    Some(i) => {
-                        let d = &self.book.pivots[i];
-                        // シートの名前も添える(別のシートの表も指せます)
-                        let now = format!("{}!{}:{}", d.sheet, d.src.0.a1(), d.src.1.a1());
-                        self.prompt = Some(("pivot-src", Editor::new(&now)));
-                        self.status = ui::t!(
-                            "type_source_range_press"
-                        )
-                        .into();
-                    }
-                    None => {
-                        self.status =
-                            ui::t!("put_cursor_pivot_want").into();
-                    }
-                }
-            }
-            "pivot-refresh" => {
-                self.commit();
-                match self.pivot_at(self.cursor) {
-                    Some(i) => {
-                        let d = self.book.pivots[i].clone();
-                        self.spawn_pivot(d, Some(i), cx);
-                    }
-                    None => {
-                        self.status =
-                            ui::t!("put_cursor_pivot_refresh").into();
-                    }
-                }
-            }
-            "pivot-refresh-all" => {
-                self.commit();
-                let n = self.book.pivots.len();
-                if n == 0 {
-                    self.status = ui::t!("workbook_no_pivots").into();
-                } else {
-                    // One Undo brings all of them back
-                    self.checkpoint_book();
-                    self.pivot_one_step = true;
-                    for i in 0..n {
-                        let d = self.book.pivots[i].clone();
-                        self.spawn_pivot(d, Some(i), cx);
-                    }
-                    self.pivot_one_step = false;
-                    self.status = ui::tf!("refreshing_pivot_tables", n).into();
-                }
-            }
+            "pivot-source" => self.cmd_pivot_source(),
+            "pivot-refresh" => self.cmd_pivot_refresh(cx),
+            "pivot-refresh-all" => self.cmd_pivot_refresh_all(cx),
             // フィールドリスト: いまの指図を ✓ 入りで4段に読み込み、
             // 集計まで選んだら同じ場所に置き直す(作り直しではなく組み替え)
-            "pivot-fields" => {
-                self.commit();
-                match self.pivot_at(self.cursor) {
-                    None => {
-                        self.status = ui::t!("put_cursor_pivot").into();
-                    }
-                    Some(i) => {
-                        let d = self.book.pivots[i].clone();
-                        let (a, b) = d.src;
-                        let headers: Vec<String> = (a.col..=b.col)
-                            .map(|c| {
-                                let v = self
-                                    .sheet()
-                                    .get(Pos::new(a.row, c))
-                                    .map(|x| x.value.display())
-                                    .unwrap_or_default();
-                                if v.is_empty() { col_name(c) } else { v }
-                            })
-                            .collect();
-                        self.pivot_pend = Some(PivotPend {
-                            a,
-                            b,
-                            headers,
-                            rows_sel: d.rows_sel.clone(),
-                            cols_sel: d.cols_sel.clone(),
-                            val_sel: d.value.clone(),
-                            replace: Some(i),
-                        });
-                        self.pivot_pick("pivot-rows-pick");
-                    }
-                }
-            }
+            "pivot-fields" => self.cmd_pivot_fields(),
             // スタイルギャラリー(見出し行の色の組)。一覧から選んで掛け直す
             // 計算の種類(そのまま / 総計に対する比率 / 累計 / 前との差)
             // 変更履歴(校閲の記録)。記録中なら止めて差分を刻み、
@@ -2975,287 +1502,18 @@ impl Calc {
                 self.commit();
                 self.prompt = Some(("dt-col", Editor::new("")));
             }
-            "pivot-showas" => {
-                self.commit();
-                match self.pivot_at(self.cursor) {
-                    None => {
-                        self.status = ui::t!("put_cursor_pivot").into();
-                    }
-                    Some(i) => {
-                        let cur = self.book.pivots[i].show_as.clone();
-                        let at = self.pop_anchor();
-                        let items: Vec<(String, String)> = [
-                            ui::item!("no_calculation"),
-                            ui::item!("total"),
-                            ui::item!("running_total"),
-                            ui::item!("difference"),
-                        ]
-                        .iter()
-                        .map(|(k, l)| {
-                            let key = if *k == "no_calculation" { "" } else { *k };
-                            // ✓ は見出しにだけ(鍵はそのまま照合に使う)
-                            (
-                                k.to_string(),
-                                if key == cur { format!("✓ {l}") } else { l.to_string() },
-                            )
-                        })
-                        .collect();
-                        self.pick_note = Some(
-                            ui::t!("show_values_ratio_grand")
-                                .into(),
-                        );
-                        self.pick_kind = "pivot-showas-pick";
-                        self.pick = Some((items, at));
-                    }
-                }
-            }
-            "pivot-style" => {
-                self.commit();
-                match self.pivot_at(self.cursor) {
-                    None => {
-                        self.status = ui::t!("put_cursor_pivot").into();
-                    }
-                    Some(i) => {
-                        let cur = self.book.pivots[i].style.clone();
-                        let at = self.pop_anchor();
-                        let items: Vec<(String, String)> = [
-                            ui::item!("blue_default"),
-                            ui::item!("green"),
-                            ui::item!("orange"),
-                            ui::item!("grey"),
-                        ]
-                        .iter()
-                        .map(|(k, l)| {
-                            let key = if *k == "blue_default" { "" } else { *k };
-                            (
-                                k.to_string(),
-                                if key == cur { format!("✓ {l}") } else { l.to_string() },
-                            )
-                        })
-                        .collect();
-                        self.pick_note =
-                            Some(ui::t!("pivot_style_choosing_reapplies").into());
-                        self.pick_kind = "pivot-style-pick";
-                        self.pick = Some((items, at));
-                    }
-                }
-            }
+            "pivot-showas" => self.cmd_pivot_showas(),
+            "pivot-style" => self.cmd_pivot_style(),
             // 印刷のヘッダー/フッター(&P=頁 &N=総頁。紙と PDF に出る)
             "edit-header" | "editheader" => self.open_header_footer(None),
-            "pivot-select" => {
-                match self.pivot_at(self.cursor) {
-                    Some(i) => {
-                        let d = &self.book.pivots[i];
-                        self.cursor = d.dest;
-                        self.anchor = Some(Pos::new(
-                            d.dest.row + d.size.0.saturating_sub(1),
-                            d.dest.col + d.size.1.saturating_sub(1),
-                        ));
-                        self.sync_input();
-                        self.status = ui::t!("whole_pivot_selected").into();
-                    }
-                    None => {
-                        self.status = ui::t!("put_cursor_pivot").into();
-                    }
-                }
-            }
-            "pivot-totals" | "pivot-subtotals" | "pivot-blank" | "pivot-layout" => {
-                self.commit();
-                match self.pivot_at(self.cursor) {
-                    None => {
-                        self.status = ui::t!("put_cursor_pivot").into();
-                    }
-                    Some(i) => {
-                        // レイアウト(コンパクト⇔表形式)も行の見出しが1つだと
-                        // 見た目が変わらない — 黙って置き直さず、正直に言う
-                        let need_two =
-                            matches!(id, "pivot-subtotals" | "pivot-blank" | "pivot-layout");
-                        if need_two && self.book.pivots[i].rows_sel.len() < 2 {
-                            self.status =
-                                ui::t!("works_pivots_2_row").into();
-                        } else {
-                            let mut d = self.book.pivots[i].clone();
-                            let (name, on) = match id {
-                                "pivot-totals" => {
-                                    d.totals = !d.totals;
-                                    (ui::t!("grand_totals"), d.totals)
-                                }
-                                "pivot-subtotals" => {
-                                    d.subtotals = !d.subtotals;
-                                    (ui::t!("subtotals"), d.subtotals)
-                                }
-                                "pivot-blank" => {
-                                    d.blank_rows = !d.blank_rows;
-                                    (ui::t!("blank_rows"), d.blank_rows)
-                                }
-                                _ => {
-                                    d.compact = !d.compact;
-                                    (ui::t!("compact_form"), d.compact)
-                                }
-                            };
-                            self.status = ui::tf!(
-                                "rebuilding",
-                                name,
-                                if on { ui::t!("on") } else { ui::t!("none") }
-                            )
-                            .into();
-                            self.spawn_pivot(d, Some(i), cx);
-                        }
-                    }
-                }
-            }
+            "pivot-select" => self.cmd_pivot_select(),
+            "pivot-totals" | "pivot-subtotals" | "pivot-blank" | "pivot-layout" => self.cmd_pivot_totals(id, cx),
             // 表のデザイン: 表オブジェクトは持たない。選択に**1手ずつ掛ける道具**
             // (掛けた書式・式が帳面に残るだけ。切り替え式に見せない。
             // まとめて掛けるなら挿入タブの「表の挿入」)
-            "td-header" | "td-band-row" | "td-band-col" | "td-first" | "td-last" => {
-                // **実装は typeset::tabledesign**(2026-08-16 に移した)。画面と
-                // Python の口が同じ所を呼ぶので、記録した行はそのまま走る
-                let what = match id {
-                    "td-header" => typeset::tabledesign::Deco::Header,
-                    "td-band-row" => typeset::tabledesign::Deco::BandRow,
-                    "td-band-col" => typeset::tabledesign::Deco::BandCol,
-                    "td-first" => typeset::tabledesign::Deco::FirstCol,
-                    _ => typeset::tabledesign::Deco::LastCol,
-                };
-                self.commit();
-                let in_table = self.anchor.is_none().then(|| self.sheet().tables.iter().position(|t| t.contains(self.cursor))).flatten();
-                if let Some(i) = in_table {
-                    // The cursor is in a table and nothing else is selected: the table's own
-                    // flag is turned (the table style draws the look from it), as the table
-                    // panel and the Table design tab of Euro-Office do
-                    let on = self.td_next(what);
-                    if matches!(what, typeset::tabledesign::Deco::Header) {
-                        self.checkpoint_book();
-                    } else {
-                        self.checkpoint();
-                    }
-                    // Switching the header row off: the names of the columns stay what the
-                    // header cells said, since formulas refer to them (`Tbl1[qty]`); the cells
-                    // become data rows. Without this the file named the columns "Column N"
-                    // and every such formula broke (18.5.1.3 tableColumn@name).
-                    if matches!(what, typeset::tabledesign::Deco::Header) {
-                        if !self.table_header_switch(i, on) {
-                            self.undo_stack.pop();
-                            return;
-                        }
-                    }
-                    let t = &mut self.book.sheets[self.active].tables[i];
-                    match what {
-                        typeset::tabledesign::Deco::Header => {}
-                        typeset::tabledesign::Deco::BandRow => t.banded_rows = on,
-                        typeset::tabledesign::Deco::BandCol => t.banded_cols = on,
-                        typeset::tabledesign::Deco::FirstCol => t.first_col = on,
-                        typeset::tabledesign::Deco::LastCol => t.last_col = on,
-                    }
-                    let name = t.name.clone();
-                    self.dirty = true;
-                    let what_ja = crate::panels::ribbon_label(id);
-                    self.status = if on {
-                        ui::tf!("table_flag_on", name, what_ja)
-                    } else {
-                        ui::tf!("table_flag_off", name, what_ja)
-                    }
-                    .into();
-                } else if self.anchor.is_none() {
-                    self.status = ui::t!("select_table_range").into();
-                } else {
-                    self.checkpoint();
-                    let (a, b) = self.sel_rect();
-                    let on = self.td_next(what);
-                    typeset::tabledesign::deco(&mut self.book.sheets[self.active], a, b, what, on);
-                    self.dirty = true;
-                    // 文に差し込む字も画面の文言 — 訳さないと日本語だけ混じる
-                    let what_ja = match id {
-                        "td-header" => ui::t!("header_row"),
-                        "td-band-row" => ui::t!("banded_rows"),
-                        "td-band-col" => ui::t!("make_columns_banded"),
-                        "td-first" => ui::t!("bold_first_column"),
-                        _ => ui::t!("bold_last_column"),
-                    };
-                    self.status = if on {
-                        ui::tf!("ctrl_z_undoes", a.a1(), b.a1(), what_ja)
-                    } else {
-                        // 塗りは剥がさない(掛ける前の姿を覚えていない)。
-                        // **できないことを、できるように見せない**
-                        ui::tf!("turned_off_table_colours", what_ja)
-                    }
-                    .into();
-                }
-            }
+            "td-header" | "td-band-row" | "td-band-col" | "td-first" | "td-last" => self.cmd_td_header(id),
             // 合計行 = 選択の下に =SUM(…) の行を足す(式なので元が変われば追従)
-            "td-total" => {
-                self.commit();
-                let in_table = self.anchor.is_none().then(|| self.sheet().tables.iter().position(|t| t.contains(self.cursor))).flatten();
-                if let Some(i) = in_table {
-                    let t = self.sheet().tables[i].clone();
-                    if t.totals {
-                        // Turning the total row off takes the row away, as Excel does; the
-                        // contents it held are one Ctrl+Z away
-                        self.checkpoint();
-                        let sh = self.sheet_mut();
-                        // What the row holds is kept in the table, so that showing the row
-                        // again puts it back
-                        let keep = typeset::tabledesign::total_row_contents(sh, &t);
-                        for c in t.a.col..=t.b.col {
-                            sh.cells.remove(&Pos::new(t.b.row, c));
-                        }
-                        sh.tables[i].total_keep = keep;
-                        sh.tables[i].totals = false;
-                        sh.tables[i].b.row = t.b.row.saturating_sub(1).max(t.a.row);
-                        recalc_book(&mut self.book, self.active);
-                        self.dirty = true;
-                        let label = crate::panels::ribbon_label("td-total");
-                        self.status = ui::tf!("table_flag_off", t.name, label).into();
-                    } else {
-                        let from = if t.header { Pos::new(t.a.row, t.a.col) } else { t.a };
-                        // Euro-Office shifts what is below the table down by one row when the
-                        // row under it is not empty (sdkjs autofilters.js `totalsRow`)
-                        let shift = typeset::tabledesign::below_used(self.sheet(), from, t.b);
-                        let shifted = if shift {
-                            self.checkpoint_book();
-                            let (u, v) = (Pos::new(t.b.row + 1, t.a.col), Pos::new(t.b.row + 1, t.b.col));
-                            match self.book.insert_cells_at(self.active, u, v, false) {
-                                Ok(_) => true,
-                                Err(e) => {
-                                    self.undo_stack.pop();
-                                    self.status = e.into();
-                                    false
-                                }
-                            }
-                        } else {
-                            self.checkpoint();
-                            true
-                        };
-                        if shifted {
-                            typeset::tabledesign::add_total_row_with(
-                                &mut self.book.sheets[self.active], t.a, t.b, ui::t!("table_total_label"), &t.total_keep);
-                            recalc_book(&mut self.book, self.active);
-                            self.dirty = true;
-                            let label = crate::panels::ribbon_label("td-total");
-                            self.status = ui::tf!("table_flag_on", t.name, label).into();
-                        }
-                    }
-                } else if self.anchor.is_none() {
-                    self.status = ui::t!("select_table_range_total").into();
-                } else {
-                    let (a, b) = self.sel_rect();
-                    if typeset::tabledesign::below_used(self.sheet(), a, b) {
-                        self.status =
-                            ui::t!("row_just_below_occupied").into();
-                    } else {
-                        self.checkpoint();
-                        typeset::tabledesign::add_total_row_with(
-                            &mut self.book.sheets[self.active], a, b, ui::t!("table_total_label"), &[]);
-                        recalc_book(&mut self.book, self.active);
-                        self.dirty = true;
-                        self.status = ui::tf!(
-                            "added_total_sum_row",
-                            (b.row + 2).to_string()
-                        )
-                        .into();
-                    }
-                }
-            }
+            "td-total" => self.cmd_td_total(),
             // フィルタのボタン = 表の filter を入切する(objects.rs)
             "td-filter" => self.table_filter_toggle(),
             // 表の挿入 = 選択に表の書式(見出し行の色+縞模様+外枠)を掛ける
@@ -3275,302 +1533,31 @@ impl Calc {
             // (the window), which insert into the cell editor. See symboldlg.rs
             "inssymbol" => self.open_symbol_menu(),
             // 文章と同じ id。表は挿入タブと共同編集タブの両方から呼びます
-            "co-addcomment" | "addcomment" => {
-                self.commit();
-                let cur = self
-                    .sheet()
-                    .comments
-                    .get(&self.cursor)
-                    .map(|t| t.text().to_string())
-                    .unwrap_or_default();
-                self.prompt = Some(("comment", Editor::new(&cur)));
-            }
+            "co-addcomment" | "addcomment" => self.cmd_co_addcomment(),
             "text-column" => self.open_text_columns(),
-            "goal-seek" => {
-                self.commit();
-                // 目標セルの初期値はいまのセル(式のセルの上で押すのが自然)
-                let init = if self.sheet().get(self.cursor).and_then(|c| c.formula.as_ref()).is_some()
-                {
-                    format!("{}=", self.cursor.a1())
-                } else {
-                    String::new()
-                };
-                self.goal = None;
-                self.prompt = Some(("goal-target", Editor::new(&init)));
-            }
-            "data-external-links" => {
-                // 他のブックを**値として**取り込む(リンクは張らない —
-                // リンク切れの帳票を作らない。DESIGN の分業どおり)
-                self.commit();
-                let ask = cx.background_executor().spawn(async {
-                    let p = rfd::FileDialog::new()
-                        .add_filter("Excelブック", &["xlsx", "xls"])
-                        .pick_file()?;
-                    let is_xls = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xls"));
-                    Some(
-                        std::fs::File::open(&p)
-                            .map_err(|e| e.to_string())
-                            .and_then(|f| if is_xls { sheet::xls::read(f) } else { sheet::xlsx::read(f) })
-                            .map(|(b, _)| (p, b)),
-                    )
-                });
-                cx.spawn(async move |this, cx| {
-                    let r = ask.await;
-                    let _ = this.update(cx, |this, cx| {
-                        match r {
-                            None => {}
-                            Some(Ok((p, mut other))) => {
-                                this.checkpoint();
-                                crate::recalc_opened(&mut other);
-                                let mut n = 0usize;
-                                for mut sh in other.sheets.drain(..) {
-                                    // 式は計算結果の値に(他所の参照を持ち込まない)
-                                    for c in sh.cells.values_mut() {
-                                        c.formula = None;
-                                    }
-                                    sh.name = format!(
-                                        "{}({})",
-                                        sh.name,
-                                        p.file_stem().unwrap_or_default().to_string_lossy()
-                                    );
-                                    while this.book.sheets.iter().any(|x| x.name == sh.name) {
-                                        sh.name.push('+');
-                                    }
-                                    this.book.sheets.push(sh);
-                                    n += 1;
-                                }
-                                this.dirty = true;
-                                this.status = ui::tf!(
-                                    "imported_sheets_values_no",
-                                    n
-                                )
-                                .into();
-                            }
-                            Some(Err(e)) => this.status = ui::tf!("cant_import", e).into(),
-                        }
-                        cx.notify();
-                    });
-                })
-                .detach();
-            }
+            "goal-seek" => self.cmd_goal_seek(),
+            "data-external-links" => self.cmd_data_external_links(cx),
             // 拡大縮小印刷: 100→90→80→70→50→100
-            "scale" => {
-                self.commit();
-                self.checkpoint();
-                let sh = self.sheet_mut();
-                let next = match sh.print_scale.unwrap_or(100) {
-                    100 => 90,
-                    90 => 80,
-                    80 => 70,
-                    70 => 50,
-                    _ => 100,
-                };
-                sh.print_scale = if next == 100 { None } else { Some(next) };
-                self.dirty = true;
-                self.status = ui::tf!("print_scaling_applies_pdf", next).into();
-            }
+            "scale" => self.cmd_scale(),
             // 改ページ: いまの行から新しい紙を始める(もう一度で解除)
             // 改ページ。本家は「挿入 / 解除 / すべてリセット」の3択なので
             // 一覧で選ばせる。**縦(列の区切り)も入れられる**
-            "pagebreak" => {
-                let at = self.pop_anchor();
-                let sh = self.sheet();
-                let (r, c) = (self.cursor.row, self.cursor.col);
-                let has_row = sh.row_breaks.contains(&r);
-                let has_col = sh.col_breaks.contains(&c);
-                // **できないことは並べない。** 1行目・A列の「前」には紙の
-                // 切れ目を置けない(そこが既に紙の頭)ので項目ごと出さない
-                // **鍵は短い合図**(文ではない)。picks.rs はこの合図で引き当てる —
-                // 同じ日本語の文を鍵と見出しに二度書けば、いつかずれる
-                let mut items: Vec<(String, String)> = Vec::new();
-                if has_row {
-                    items.push((
-                        "pagebreak:row".into(),
-                        ui::tf!("remove_page_break_row", r + 1),
-                    ));
-                } else if r > 0 {
-                    items.push((
-                        "pagebreak:row".into(),
-                        ui::tf!("start_new_sheet_row", r + 1),
-                    ));
-                }
-                if has_col {
-                    items.push((
-                        "pagebreak:col".into(),
-                        ui::tf!("remove_page_break_column", col_name(c)),
-                    ));
-                } else if c > 0 {
-                    items.push((
-                        "pagebreak:col".into(),
-                        ui::tf!("start_new_sheet_column", col_name(c)),
-                    ));
-                }
-                let n = sh.row_breaks.len() + sh.col_breaks.len();
-                if n > 0 {
-                    items.push((
-                        "pagebreak:all".into(),
-                        ui::tf!("remove_all_page_breaks", n),
-                    ));
-                }
-                if items.is_empty() {
-                    // A1 の上で、まだ1つも改ページが無いとき
-                    self.status = ui::t!(
-                        "page_break_where_paper"
-                    )
-                    .into();
-                } else {
-                    self.pick_kind = "pagebreak";
-                    self.pick_note = Some(ui::t!("page_break_where_paper_ends").into());
-                    self.pick = Some((items, at));
-                }
-            }
+            "pagebreak" => self.cmd_pagebreak(),
             // 印刷範囲を**足す**(本家の「印刷範囲に追加」)。
             // 域はそれぞれ別の紙に刷る
-            "printarea-add" => {
-                self.commit();
-                if self.anchor.is_none() {
-                    self.status =
-                        ui::t!("select_range_add_shift").into();
-                } else {
-                    self.checkpoint();
-                    let range = self.sel_rect();
-                    let sh = self.sheet_mut();
-                    if sh.print_areas.contains(&range) {
-                        self.undo_stack.pop();
-                        self.status = ui::t!("range_already_print_area").into();
-                    } else {
-                        sh.print_areas.push(range);
-                        let n = sh.print_areas.len();
-                        self.dirty = true;
-                        self.status = ui::tf!(
-                            "added_print_area_areas",
-                            range.0.a1(),
-                            range.1.a1(),
-                            n
-                        )
-                        .into();
-                    }
-                }
-            }
+            "printarea-add" => self.cmd_printarea_add(),
             // 読み取り専用を勧める / 最終版の札。**どちらも鍵ではない** —
             // 掛けた振りをしないのがこちらの作法(DESIGN)
-            "read-only-rec" => {
-                self.commit();
-                // The flag belongs to the book, so the step holds it as well as the sheet
-                let before = self.book.sheets[self.active].clone();
-                self.push_undo_sheet(self.active, before);
-                let flag = crate::Hikae::ReadOnlyRec(self.active, self.book.read_only_rec);
-                if let Some(step) = self.undo_stack.last_mut() {
-                    step.push(flag);
-                }
-                self.book.read_only_rec = !self.book.read_only_rec;
-                self.dirty = true;
-                self.status = if self.book.read_only_rec {
-                    ui::t!("suggests_view_only_whoever").into()
-                } else {
-                    ui::t!("no_longer_suggesting_read").into()
-                };
-            }
+            "read-only-rec" => self.cmd_read_only_rec(),
             // フラッシュフィル(本家 Ctrl+E)。**見本から作り方を推し量って
             // 下を埋める。** 推し量りを外したら黙って埋めず、そう言う
-            "flash-fill" => {
-                self.commit();
-                let (a, b) = self.sel_rect();
-                let col = a.col;
-                if col == 0 {
-                    self.status =
-                        ui::t!("source_column_left_nothing").into();
-                    cx.notify();
-                    return;
-                }
-                let (rows, _) = self.sheet().extent();
-                let last = if b.row > a.row { b.row } else { rows.saturating_sub(1) };
-                // 見本 = この列に既に入っている行。元 = その左ぜんぶ
-                let src_of = |this: &Self, r: u32| -> Vec<String> {
-                    (0..col)
-                        .map(|c| {
-                            this.sheet().get(Pos::new(r, c)).map(|x| x.value.display())
-                                .unwrap_or_default()
-                        })
-                        .collect()
-                };
-                // **見本はカーソルの行から続いている分だけ。** 下の方に
-                // 関係のない値が入っていても、それを見本と取り違えない
-                let mut examples: Vec<(Vec<String>, String)> = Vec::new();
-                for r in a.row..=last {
-                    let v = self.sheet().get(Pos::new(r, col)).map(|x| x.value.display())
-                        .unwrap_or_default();
-                    if v.is_empty() {
-                        break;
-                    }
-                    examples.push((src_of(self, r), v));
-                }
-                if examples.is_empty() {
-                    self.status = ui::t!(
-                        "write_one_first_read"
-                    )
-                    .into();
-                    cx.notify();
-                    return;
-                }
-                let Some(recipe) = flash_recipe(&examples) else {
-                    // **当てずっぽうで埋めない**
-                    self.status = ui::t!(
-                        "couldnt_work_out_pattern"
-                    )
-                    .into();
-                    cx.notify();
-                    return;
-                };
-                self.checkpoint();
-                let mut n = 0usize;
-                for r in a.row..=last {
-                    let p = Pos::new(r, col);
-                    let now = self.sheet().get(p).map(|x| x.value.display()).unwrap_or_default();
-                    if !now.is_empty() {
-                        continue; // 既に書いてある所は触らない
-                    }
-                    let src = src_of(self, r);
-                    if src.iter().all(|s| s.is_empty()) {
-                        continue;
-                    }
-                    let Some(v) = flash_apply(&recipe, &src) else { continue };
-                    self.book.sheets[self.active].set(p, book::Cell::input(&v));
-                    n += 1;
-                }
-                if n == 0 {
-                    self.undo_stack.pop();
-                    self.status = ui::t!("there_nothing_fill").into();
-                } else {
-                    self.dirty = true;
-                    recalc_book(&mut self.book, self.active);
-                    self.status = ui::tf!(
-                        "filled_cells_match_example",
-                        n
-                    )
-                    .into();
-                }
-            }
+            "flash-fill" => self.cmd_flash_fill(cx),
             // 名前の貼り付け(本家の「数式で使用」)。**式を書いている途中に
             // 名前を差し込む** — 覚えていなくても使える
             "paste-name" => self.open_name_paste(),
             // **中身に合わせる**(本家の「列の幅の自動調整」「行の高さの
             // 自動調整」)。見出しの境界を両押しでも同じことが起きる
-            "autofit-col" | "autofit-row" => {
-                self.commit();
-                let col = id == "autofit-col";
-                let (a, b) = self.sel_rect();
-                self.checkpoint();
-                let n = self.autofit_at(a, b, col);
-                self.dirty = true;
-                self.status = if n == 0 {
-                    ui::t!("nothing_there_theres_nothing").into()
-                } else if col {
-                    ui::tf!("fitted_columns_contents_ctrl", n).into()
-                } else {
-                    ui::tf!("fitted_rows_contents_ctrl", n).into()
-                };
-            }
+            "autofit-col" | "autofit-row" => self.cmd_autofit_col(id),
             // CSV の形(文字コードと区切り)。**日本の会計ソフトは
             // まだ CP932 のものがある** — UTF-8 固定では渡せない
             // **左右のパネル**(2026-08-15)。writer と同じ id・同じ札。
@@ -3586,65 +1573,11 @@ impl Calc {
                     ui::t!("right_panel_closed").into()
                 };
             }
-            "csv-kind" => {
-                let at = self.pop_anchor();
-                self.pick_kind = "csv-kind";
-                self.pick_note =
-                    Some(ui::t!("character_encoding_separator_writing").into());
-                // 引き当ては鍵、画面は見出し(io.rs の表)。✓ は見出しだけに
-                self.pick = Some((
-                    Self::csv_kinds()
-                        .iter()
-                        .map(|(k, l, _)| {
-                            (
-                                (*k).to_string(),
-                                if *k == self.csv_kind {
-                                    format!("✓ {l}")
-                                } else {
-                                    (*l).to_string()
-                                },
-                            )
-                        })
-                        .collect(),
-                    at,
-                ));
-            }
+            "csv-kind" => self.cmd_csv_kind(),
             // 自動復旧: 残っている控えの一覧。選ぶとその中身を開く
-            "recover" => {
-                let at = self.pop_anchor();
-                let list = Self::stale_recovers();
-                if list.is_empty() {
-                    self.status = ui::tf!(
-                        "no_backup_recover_keeping",
-                        self.recover_secs
-                    )
-                    .into();
-                } else {
-                    self.pick_paths = list.clone();
-                    self.pick_kind = "recover";
-                    self.pick_note = Some(
-                        ui::t!("backups_books_ended_without").into(),
-                    );
-                    // 控えのファイル名 — 訳さない
-                    self.pick = Some((plain(list.into_iter().map(|(n, _)| n)), at));
-                }
-            }
+            "recover" => self.cmd_recover(),
             // 自動復旧の間隔
-            "recover-every" => {
-                let at = self.pop_anchor();
-                self.pick_kind = "recover-every";
-                self.pick_note =
-                    Some(ui::t!("how_often_keep_auto").into());
-                self.pick = Some((
-                    menu(&[
-                        ui::item!("off"),
-                        ui::item!("every_minute"),
-                        ui::item!("every_5_minutes"),
-                        ui::item!("every_10_minutes"),
-                    ]),
-                    at,
-                ));
-            }
+            "recover-every" => self.cmd_recover_every(),
             // 紙の切れ目を画面に見せる(本家の改ページプレビューの破線)
             // **表示の切り替え**(2026-08-30 発注者「改ページプレビュー」)。
             // 改ページプレビューは、紙の切れ目を出して少し縮めた表示です。
@@ -3653,145 +1586,21 @@ impl Calc {
             // 本家は「紙に載る所だけを大きく見せる」造りですが、こちらは
             // **同じ表を別の見え方にする**だけにしました。表の外を隠すと、
             // 隠れた所を触れなくなり、戻し方も覚えることになります
-            "view-normal" | "view-pagebreak" => {
-                let preview = id == "view-pagebreak";
-                if self.page_preview == preview {
-                    return;
-                }
-                self.page_preview = preview;
-                self.show_breaks = preview;
-                self.zoom = if preview { 0.6 } else { 1.0 };
-                self.status = if preview {
-                    let (r, c) = self.page_breaks_now();
-                    ui::tf!("page_break_preview_on", r.len() + c.len()).into()
-                } else {
-                    ui::t!("normal_view_on").into()
-                };
-            }
-            "show-breaks" => {
-                self.show_breaks = !self.show_breaks;
-                let (r, c) = self.page_breaks_now();
-                self.status = if self.show_breaks {
-                    if r.is_empty() && c.is_empty() {
-                        ui::t!("showing_where_paper_ends").into()
-                    } else {
-                        format!(
-                            "紙の切れ目を出します(横 {} 本・縦 {} 本。手で入れた区切りは濃い線)",
-                            r.len(),
-                            c.len()
-                        )
-                        .into()
-                    }
-                } else {
-                    ui::t!("page_break_lines_off").into()
-                };
-            }
+            "view-normal" | "view-pagebreak" => self.cmd_view_normal(id),
+            "show-breaks" => self.cmd_show_breaks(),
             // 紙 N 枚に収める。本家の「拡大縮小印刷」の選択肢と同じ顔ぶれ
-            "fit-pages" => {
-                let at = self.pop_anchor();
-                self.pick_kind = "fit-pages";
-                self.pick_note = Some(
-                    ui::t!("fit_paper_wins_over").into(),
-                );
-                self.pick = Some((
-                    menu(&[
-                        ui::item!("no_scaling"),
-                        ui::item!("fit_all_columns_one"),
-                        ui::item!("fit_all_rows_one"),
-                        ui::item!("fit_sheet_one_page"),
-                        ui::item!("2_pages_wide_1"),
-                    ]),
-                    at,
-                ));
-            }
+            "fit-pages" => self.cmd_fit_pages(),
             // タイトルを印刷: 選んだ行を各ページの頭で繰り返す。選択なしで解除
-            "printtitles" => {
-                self.commit();
-                if self.anchor.is_some() {
-                    self.checkpoint();
-                    let (a, b) = self.sel_rect();
-                    // Whole columns selected: they are the title columns, not the rows 1 to
-                    // 10000 (Euro-Office takes the columns of such a selection)
-                    if a.row == 0 && b.row >= crate::util::LAST_ROW && !(a.col == 0 && b.col >= crate::util::LAST_COL) {
-                        self.sheet_mut().print_title_cols = Some((a.col, b.col));
-                        self.dirty = true;
-                        self.status = format!(
-                            "{}: {}–{}",
-                            ui::t!("cp_repeat_cols"),
-                            crate::util::col_name(a.col),
-                            crate::util::col_name(b.col)
-                        )
-                        .into();
-                        return;
-                    }
-                    self.sheet_mut().print_title_rows = Some((a.row, b.row));
-                    self.dirty = true;
-                    self.status = ui::tf!(
-                        "rows_repeat_top_every",
-                        a.row + 1,
-                        b.row + 1
-                    )
-                    .into();
-                } else if self.sheet().print_title_rows.is_some() {
-                    self.checkpoint();
-                    self.sheet_mut().print_title_rows = None;
-                    self.dirty = true;
-                    self.status = ui::t!("title_rows_cleared").into();
-                } else {
-                    self.status =
-                        ui::t!("select_rows_repeat_first").into();
-                }
-            }
-            "print-gridlines" => {
-                self.commit();
-                self.checkpoint();
-                let sh = self.sheet_mut();
-                sh.print_gridlines = !sh.print_gridlines;
-                let on = sh.print_gridlines;
-                self.dirty = true;
-                self.status = ui::tf!(
-                    "print_gridlines",
-                    if on {
-                        ui::t!("yes_faint_grid_lines")
-                    } else {
-                        ui::t!("not")
-                    }
-                )
-                .into();
-            }
-            "print-headings" => {
-                self.commit();
-                self.checkpoint();
-                let sh = self.sheet_mut();
-                sh.print_headings = !sh.print_headings;
-                let on = sh.print_headings;
-                self.dirty = true;
-                self.status = ui::tf!(
-                    "print_headings",
-                    if on {
-                        ui::t!("yes_row_numbers_column")
-                    } else {
-                        ui::t!("not")
-                    }
-                )
-                .into();
-            }
+            "printtitles" => self.cmd_printtitles(),
+            "print-gridlines" => self.cmd_print_gridlines(),
+            "print-headings" => self.cmd_print_headings(),
             // 検索と置換(ホーム > 置き換え)。パネルを2枚続けて使う
             "replace" => {
                 self.commit();
                 self.sp_show(true);
             }
             // グラフ(matplotlib)と画像。挿入タブ
-            "inschart" => {
-                self.commit();
-                if self.anchor.is_none() {
-                    self.status =
-                        ui::t!("select_range_chart_first").into();
-                } else {
-                    let (a, b) = self.sel_rect();
-                    self.insert_chart(a, b, cx);
-                }
-            }
+            "inschart" => self.cmd_inschart(cx),
             "insimage" => {
                 self.commit();
                 self.insert_image_dialog(cx);
@@ -3802,26 +1611,7 @@ impl Calc {
                 self.shape_pending = Some(("rect", Vec::new(), "__textbox"));
                 self.status = ui::t!("shape_draw_hint").into();
             }
-            "inssparkline" => {
-                self.commit();
-                if self.anchor.is_none() {
-                    self.status =
-                        ui::t!("select_range_numbers_sparkline").into();
-                } else {
-                    // 本家と同じ3種から選ぶ(折れ線・縦棒・勝ち負け)
-                    let at = self.pop_anchor();
-                    self.pick_note = Some(ui::t!("sparkline_type").into());
-                    self.pick_kind = "spark-kind-pick";
-                    self.pick = Some((
-                        menu(&[
-                            ui::item!("line"),
-                            ui::item!("column_2"),
-                            ui::item!("win_loss"),
-                        ]),
-                        at,
-                    ));
-                }
-            }
+            "inssparkline" => self.cmd_inssparkline(),
             // 図形は**分類の段が先**(本家と同じ2段)。1段に 30 以上並べると
             // 探せない — 分類は本家の並びに合わせた
             // One panel with every category, as Euro-Office draws it
@@ -3838,60 +1628,7 @@ impl Calc {
             //
             // *判定は `Validation::passes` の1本*(打つときと同じ物)。
             // ここで別の判定を書くと、「打てるのに印が付く」が起きます。
-            "dv-mark" => {
-                self.commit();
-                if !self.dv_marks.is_empty() {
-                    self.dv_marks.clear();
-                    self.status = ui::t!("marks_cleared").into();
-                    cx.notify();
-                    return;
-                }
-                let si = self.active;
-                let sh = &self.book.sheets[si];
-                if sh.validations.is_empty() {
-                    self.status =
-                        ui::t!("sheet_no_validation_rules")
-                            .into();
-                    cx.notify();
-                    return;
-                }
-                let mut found: Vec<(usize, Pos)> = Vec::new();
-                for v in &sh.validations {
-                    let (a, b) = v.range;
-                    for r in a.row..=b.row {
-                        for c in a.col..=b.col {
-                            let p = Pos::new(r, c);
-                            // **式の結果にも印を付けます**(2026-08-26 発注者
-                            // 「印はつけないといけないです。要するに
-                            // ワーニングが基本」)。堰き止めはしませんが、
-                            // 見えるようにはします — 再計算で範囲を外れた
-                            // ことに気づく道がここしかありません
-                            // (A number is judged by its value, not by how it is shown)
-                            let text = sh.get(p).map(|x| match &x.value {
-                                Value::Number(n) => n.to_string(),
-                                v => v.display(),
-                            }).unwrap_or_default();
-                            // 空欄は規則の `allow_blank` に従う(打つときと同じ)
-                            if text.is_empty() {
-                                if !v.allow_blank {
-                                    found.push((si, p));
-                                }
-                                continue;
-                            }
-                            if !v.for_cell(p).passes_in(&self.book, si, &text) {
-                                found.push((si, p));
-                            }
-                        }
-                    }
-                }
-                let n = found.len();
-                self.dv_marks = found;
-                self.status = if n == 0 {
-                    ui::t!("no_values_break_validation").into()
-                } else {
-                    ui::tf!("marked_cells_press_again", n).into()
-                };
-            }
+            "dv-mark" => self.cmd_dv_mark(cx),
             "data-validation" => {
                 self.commit();
                 // 本家の3タブのダイアログと同じ形のパネル(発注者 2026-08-07)
@@ -3899,66 +1636,13 @@ impl Calc {
             }
             // The Home tab's large Format button (Euro-Office: rows, columns and sheet
             // options). It opens under the button; "cell-format" is the dialog's own command
-            "format-menu" | "paste-menu" | "sum-menu" | "fill-menu" | "dir-menu" | "phonetic-menu" | "condformat" => {
-                self.commit();
-                // Under the button, in the window's coordinates
-                self.menu_rib_at = self
-                    .btn_box
-                    .borrow()
-                    .get(match id {
-                        "paste-menu" => "paste",
-                        "sum-menu" => "sum",
-                        "phonetic-menu" => "phonetic-show",
-                        _ => id,
-                    })
-                    .map(|b| (b.0, b.1 + b.3))
-                    .unwrap_or((0.0, 0.0));
-                let (ox, oy) = self.root_origin.get();
-                self.menu_rib_at = (self.menu_rib_at.0 - ox, self.menu_rib_at.1 - oy);
-                self.menu_sub = None;
-                self.menu_rib = Some(match id {
-                    "paste-menu" => "paste-menu",
-                    "sum-menu" => "sum-menu",
-                    "fill-menu" => "fill-menu",
-                    "dir-menu" => "dir-menu",
-                    "phonetic-menu" => "phonetic-menu",
-                    "condformat" => "cond-menu",
-                    _ => "format-menu",
-                });
-            }
+            "format-menu" | "paste-menu" | "sum-menu" | "fill-menu" | "dir-menu" | "phonetic-menu" | "condformat" => self.cmd_format_menu(id),
             // 名前の管理。右クリックの「名前の定義」と同じパネル
             // 名前マネージャー(本家の一覧+新規/編集/削除に相当)
             "defname" => self.open_name_manager(),
             // ピボットグラフ。**ピボットに連動する図** — ピボットを作り直す
             // たびに描き直します。図だけが古いまま残ることがありません
-            "pivot-chart" => {
-                self.commit();
-                let Some(pi) = self.pivot_at(self.cursor) else {
-                    self.status =
-                        ui::t!("put_cursor_pivot").into();
-                    return;
-                };
-                let d = self.book.pivots[pi].clone();
-                if let Some(at) = d.chart_at {
-                    // もう1枚増やさない。**同じピボットの図は1枚**です
-                    let si = self.active;
-                    self.book.sheets[si].images_new.retain(|im| im.at != at);
-                    self.book.pivots[pi].chart_at = None;
-                    self.dirty = true;
-                    self.status = ui::t!("pivotchart_removed").into();
-                    return;
-                }
-                // 置き場はピボットの下(表と重ならない所)
-                let at = Pos::new(d.dest.row + d.size.0 + 1, d.dest.col);
-                self.book.pivots[pi].chart_at = Some(at);
-                self.dirty = true;
-                self.pivot_chart_redraw(pi, cx);
-                self.status = ui::tf!(
-                    "pivotchart_placed_refreshing_pivottable",
-                    at.a1()
-                )
-                .into();
-            }
+            "pivot-chart" => self.cmd_pivot_chart(cx),
             // 予測シート。指数平滑で先を出し、新しいシートに置く
             "forecast" => {
                 self.commit();
@@ -3974,99 +1658,17 @@ impl Calc {
             }
             // シナリオ(入力セルの組に名前を付けて、切り替えて比べる)。
             // **値を書き戻すだけ**で、式も書式も触りません。1手で戻せます
-            "scenario" => {
-                self.commit();
-                let at = self.pop_anchor();
-                let mut items: Vec<(String, String)> = self
-                    .sheet()
-                    .scenarios
-                    .iter()
-                    .map(|s| {
-                        let n = s.cells.len();
-                        (s.name.clone(), ui::tf!("cells", s.name.clone(), n).to_string())
-                    })
-                    .collect();
-                items.extend(menu(&[ui::item!("new_scenario_current_values")]));
-                if !self.sheet().scenarios.is_empty() {
-                    items.extend(menu(&[ui::item!("delete_scenario")]));
-                }
-                self.pick_note = Some(if self.sheet().scenarios.is_empty() {
-                    ui::t!("there_none_yet_select").into()
-                } else {
-                    ui::t!("pressing_one_writes_values").into()
-                });
-                self.pick_kind = "scenario";
-                self.pick = Some((items, at));
-            }
+            "scenario" => self.cmd_scenario(),
             // ウィンドウの分割。固定と似ていますが、**上と左の帯も動きます** —
             // 離れた2か所を並べて見比べるための操作です。カーソルの左上で
             // 分かれるのは Excel と同じ。もう一度押すと元に戻ります
-            "split" => {
-                if self.split.is_some() {
-                    self.split = None;
-                    self.status = ui::t!("split_removed").into();
-                } else {
-                    let r = self.cursor.row.saturating_sub(self.view.row);
-                    let c = self.cursor.col.saturating_sub(self.view.col);
-                    if r == 0 && c == 0 {
-                        // 画面の左上そのものでは、分ける場所がありません
-                        self.status = ui::t!(
-                            "put_cursor_where_want"
-                        )
-                        .into();
-                    } else {
-                        // 固定と分割は同時に立てません(帯が二重になります)
-                        self.frozen = None;
-                        self.split = Some(Pos::new(r, c));
-                        self.split_view = self.view;
-                        self.view = self.cursor;
-                        self.status = ui::t!(
-                            "split_wheel_scrolls_part"
-                        )
-                        .into();
-                    }
-                }
-            }
+            "split" => self.cmd_split(),
             // ウィンドウ枠の固定。本家はドロップダウンで「最上行」「最初の列」を
             // 個別に選べる — トグルだけの形をやめ、一覧から選ぶ
-            "freeze" => {
-                let at = self.pop_anchor();
-                let mut items: Vec<(String, String)> = Vec::new();
-                if self.frozen.is_some() {
-                    items.extend(menu(&[ui::item!("unfreeze")]));
-                }
-                items.extend(menu(&[
-                    ui::item!("freeze_cursor_rows_above"),
-                    ui::item!("freeze_top_row"),
-                    ui::item!("freeze_first_column"),
-                ]));
-                // 本家の「固定された枠に影を付ける」(viewtab:freezeshadow)。
-                // **✓ は見出しだけ** — 鍵は素のまま(picks.rs がこの字で引き当てる)
-                let (k, l) = ui::item!("shadow_frozen_edge");
-                items.push((
-                    k.to_string(),
-                    if self.freeze_shadow { format!("✓ {l}") } else { l.to_string() },
-                ));
-                self.pick_kind = "freeze";
-                self.pick = Some((items, at));
-            }
+            "freeze" => self.cmd_freeze(),
             // 塗りつぶしの色。本家はパレット — 一覧から選ぶ
             // (順繰りの2色は仮実装だった。発注者指摘 2026-08-06)
-            "fillparag" => {
-                let at = self.pop_anchor();
-                self.pick_kind = "fill-color";
-                let mut items: Vec<(String, String)> =
-                    fill_colors().iter().map(|(k, l, _)| (k.to_string(), l.to_string())).collect();
-                items.extend(menu(&[
-                    ui::item!("other_type_rrggbb"),
-                    // 単色以外(台帳 第2便の [中])。**色を選ぶとべた塗りに戻る** —
-                    // 柄と虹はここから掛け直す
-                    ui::item!("apply_pattern"),
-                    ui::item!("gradient"),
-                    ui::item!("pattern_background_colour"),
-                ]));
-                self.pick = Some((items, at));
-            }
+            "fillparag" => self.cmd_fillparag(),
             // The main parts of Merge, Borders and Currency act at once (Euro-Office); only the
             // arrow opens the list
             "merge-now" => {
@@ -4098,19 +1700,7 @@ impl Calc {
                 self.fmt(move |f| f.color = c.clone());
             }
             // The main part of the fill colour button: the last colour as a solid fill
-            "fillparag-now" => {
-                let c = self.last_fill_color.clone();
-                self.status = match &c {
-                    Some(h) => ui::tf!("fill_set", format!("#{h}")).into(),
-                    None => ui::t!("fill_removed").into(),
-                };
-                self.fmt(move |f| {
-                    f.fill = c.clone();
-                    f.fill_pattern = None;
-                    f.fill_bg = None;
-                    f.fill_grad = None;
-                });
-            }
+            "fillparag-now" => self.cmd_fillparag_now(),
             // フォントの色。同じくパレット
             "fontcolor" => {
                 let at = self.pop_anchor();
@@ -4130,74 +1720,16 @@ impl Calc {
             "rem-duplicates" => self.open_dedup_dlg(),
             // **通貨は選ばせる。** 言語から決めない(お金は帳票のもの)。
             // 二段の一覧 — 押すと通貨が並び、選ぶと書式が掛かる
-            "currency" => {
-                let at = self.pop_anchor();
-                self.pick_kind = "currency";
-                self.pick_note = None;
-                // Euro-Office's list: the symbol and the name, the five currencies it has first,
-                // then ours, and More formats at the end
-                let eo = [
-                    ("dollar", ui::t!("cl_dollar")),
-                    ("euro", ui::t!("cl_euro")),
-                    ("pound", ui::t!("cl_pound")),
-                    ("rouble", ui::t!("cl_rouble")),
-                    ("yen", ui::t!("cl_yen")),
-                ];
-                let mut items: Vec<(String, String)> =
-                    eo.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect();
-                items.extend(
-                    currencies()
-                        .iter()
-                        .filter(|(k, _, _, _)| !eo.iter().any(|(e, _)| e == k))
-                        .map(|(k, l, _, _)| (k.to_string(), l.to_string())),
-                );
-                items.push(("currency_more".to_string(), ui::t!("nfl_more").to_string()));
-                self.pick = Some((items, at));
-            }
+            "currency" => self.cmd_currency(),
             // **日付も選ばせる。** 見出しはその書式で描いた見本そのものなので、
             // 何語で開いても嘘にならない
-            "datefmt" => {
-                let at = self.pop_anchor();
-                self.pick_kind = "datefmt";
-                self.pick_note = Some(
-                    ui::t!("date_style_choosing_one").into(),
-                );
-                let items: Vec<(String, String)> = date_formats()
-                    .into_iter()
-                    .map(|(k, label, _)| (k.to_string(), label))
-                    .collect();
-                self.pick = Some((items, at));
-            }
+            "datefmt" => self.cmd_datefmt(),
             "percents" => self.fmt(|f| f.number_format = Some("0%".into())),
             // A function category button opens the list of its functions (Euro-Office); a
             // pick opens the Function Arguments window for it. Only functions this program
             // can calculate are listed
             f @ ("fn-math" | "fn-text" | "fn-logical" | "fn-recent" | "fn-datetime"
-            | "fn-lookup" | "fn-financial" | "fn-more") => {
-                self.commit();
-                let at = self.pop_anchor();
-                let groups: &[&str] = match f {
-                    "fn-math" => &["math_trig"],
-                    "fn-text" => &["text_functions"],
-                    "fn-logical" => &["logical"],
-                    "fn-datetime" => &["date_time"],
-                    "fn-lookup" => &["lookup_reference"],
-                    "fn-financial" => &["financial"],
-                    "fn-more" => &["statistics", "engineering", "information", "database"],
-                    _ => &[],
-                };
-                let items: Vec<(String, String)> = if f == "fn-recent" {
-                    util::fn_filtered("", util::FN_RECENT)
-                } else {
-                    funcs::FUNCS.iter().filter(|x| groups.contains(&x.group)).collect()
-                }
-                .into_iter()
-                .map(|x| (x.name.to_string(), x.name.to_string()))
-                .collect();
-                self.pick_note = None;
-                self.pick_kind = "fn-cat-pick";
-                self.pick = Some((items, at));
-            }
+            | "fn-lookup" | "fn-financial" | "fn-more") => self.cmd_fn_math(f),
             f @ ("sum" | "average" | "count" | "max" | "min") => self.auto_sum(&f.to_uppercase()),
             // **A macro the user added to the ribbon** (an `officework.ribbon` entry
             // of the binder). An id that is not in the static table comes only

@@ -88,6 +88,11 @@ mod shapegal;
 /// 受け口(JSON 1行)。捌き手の本体は ops::handle
 pub mod rpc;
 pub use filepage::{xlsx_option_click, xlsx_option_rows};
+mod cmd_cells;
+mod cmd_data;
+mod cmd_page;
+mod cmd_pivot;
+mod cmd_review;
 mod cmds;
 mod autosum;
 mod dlg;
