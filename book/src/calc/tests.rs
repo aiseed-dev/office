@@ -2919,6 +2919,72 @@ mod df_tests {
         Value::Number(x)
     }
 
+    /// Every method of the manual gives what polars gives (df_answers.tsv). A cell has one kind
+    /// of number, so where polars tells 3 from 3.0 the table has no line.
+    #[test]
+    fn df_answers_of_polars() {
+        let columns: [(&str, [&str; 6]); 6] = [
+            ("n", ["3", "1", "8", "3", "5", "2"]),
+            ("x", ["2.5", "-1.25", "", "4.45", "0.5", "3"]),
+            ("w", ["abc", "Abc", "", "b a", "aca", " z "]),
+            ("g", ["p", "q", "p", "p", "q", "q"]),
+            ("d", ["2026-01-31", "2024-02-29", "", "2026-12-26", "2025-07-01", "2026-03-08"]),
+            ("b", ["TRUE", "FALSE", "TRUE", "", "FALSE", "TRUE"]),
+        ];
+        let day = |x: &str| crate::calc::typed::interpret(x, false).unwrap().value;
+        let mut base = Sheet::new("S");
+        for (c, (name, rows)) in columns.iter().enumerate() {
+            base.set(Pos::new(0, c as u32), Cell::input(name));
+            for (r, x) in rows.iter().enumerate().filter(|(_, x)| !x.is_empty()) {
+                let cell = match *name {
+                    "w" => Cell { value: Value::Text(x.to_string()), ..Default::default() },
+                    "d" => Cell { value: Value::Number(day(x)), ..Default::default() },
+                    _ => Cell::input(x),
+                };
+                base.set(Pos::new(r as u32 + 1, c as u32), cell);
+            }
+        }
+        base.tables.push(TableDef { name: "T".into(), a: Pos::new(0, 0), b: Pos::new(6, 5), header: true, ..Default::default() });
+        let mut wrong = Vec::new();
+        for line in include_str!("df_answers.tsv").lines().filter(|l| !l.starts_with('#')) {
+            let mut parts = line.split('\t');
+            let f = parts.next().unwrap();
+            let mut s = base.clone();
+            put(&mut s, "J1", &format!("=df(T[r] = {f})"));
+            recalc(&mut s);
+            for (r, want) in parts.enumerate() {
+                let got = s.value(Pos::new(r as u32 + 1, 6));
+                let same = match (&got, want) {
+                    (Value::Empty, "(none)") => true,
+                    (Value::Bool(b), "TRUE" | "FALSE") => *b == (want == "TRUE"),
+                    (Value::Error(e), "inf" | "-inf") => e == "#DIV/0!",
+                    (Value::Error(e), "nan") => e == "#NUM!",
+                    (Value::Text(t), w) if w.starts_with('"') => *t == w[1..w.len() - 1],
+                    (Value::Number(n), w) if w.starts_with('#') => *n == day(&w[1..]),
+                    (Value::Number(n), w) => w.parse::<f64>().is_ok_and(|w| (n - w).abs() <= 1e-12 * w.abs().max(1.0)),
+                    _ => false,
+                };
+                if !same {
+                    wrong.push(format!("{f} row {}: {got:?} instead of {want} ({})", r + 1, t(&s, "J1")));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_column_needs_room_and_a_header_row() {
+        let mut s = quotation();
+        put(&mut s, "D3", "memo");
+        put(&mut s, "F1", "=df(売上[金額] = 売上[単価] * 2)");
+        recalc(&mut s);
+        assert_eq!(t(&s, "F1"), "売上[金額] を足す場所(D 列)が空いていません");
+        assert_eq!(t(&s, "D3"), "memo");
+        s.tables[0].header = false;
+        recalc(&mut s);
+        assert_eq!(t(&s, "F1"), "表 売上 に見出しの行が無いので、列を名前で引けません");
+    }
+
     #[test]
     fn a_column_is_defined_once_and_fills_every_row() {
         let mut s = quotation();
@@ -4796,6 +4862,72 @@ mod one_value_and_array_tests {
             ("H1", "=CONVERT(1,\"m3\",\"l\")", "1000"),
             ("H1", "=CONVERT(1,\"kibyte\",\"bit\")", "8192"),
             ("H1", "=CELL(\"row\",B3)&CELL(\"col\",B3)&CELL(\"address\",B3)&CELL(\"type\",D1)", "32$B$3l"),
+        ]);
+    }
+
+    /// `=A9` with an empty A9 is the number 0, for the formulas that read it too
+    #[test]
+    fn a_reference_to_an_empty_cell_is_zero() {
+        let mut s = Sheet::new("S");
+        let p = |a: &str| Pos::parse(a).unwrap();
+        let cells = [
+            ("T1", "=A90", "0"),
+            ("T2", "=AVERAGE(T1,6)", "3"),
+            ("T3", "=COUNT(T1)&COUNTA(T1)&ISBLANK(T1)", "11FALSE"),
+            ("T4", "=MAX(T1,-5)", "0"),
+            ("T5", "=IF(T1=\"\",\"empty\",\"zero\")", "zero"),
+            ("T6", "=IF(A90=\"\",\"empty\",\"zero\")", "empty"),
+        ];
+        for (a, f, _) in cells {
+            s.set(p(a), Cell::input(f));
+        }
+        recalc(&mut s);
+        for (a, f, want) in cells {
+            assert_eq!(s.value(p(a)).display(), want, "{f}");
+        }
+    }
+
+    /// The database functions (ECMA-376 Part 1, 18.17.7.77 and after)
+    #[test]
+    fn database_functions_read_their_conditions() {
+        let mut s = Sheet::new("S");
+        let table = [
+            ("A1", "Name"), ("B1", "Age"), ("A2", "Pea"), ("B2", "1"), ("A3", "Pear"), ("B3", "'t"), ("A4", "Fig"), ("B4", "4"), ("B5", "8"),
+            // text: what begins with it; `=text`: only that; a blank line: every record
+            ("D1", "name"), ("D2", "pea"), ("E1", "Name"), ("E2", "=\"=pea\""), ("F1", "Name"), ("G1", "Age"), ("G2", ">2"),
+        ];
+        for (a, v) in table {
+            s.set(Pos::parse(a).unwrap(), Cell::input(v));
+        }
+        for (f, want) in [
+            ("=DCOUNTA(A1:B5,\"Name\",D1:D2)", "2"),
+            ("=DCOUNT(A1:B5,\"AGE\",D1:D2)", "1"),
+            ("=DCOUNT(A1:B5,,D1:D2)", "2"),
+            ("=DCOUNTA(A1:B5,2,E1:E2)", "1"),
+            ("=DSUM(A1:B5,2,F1:F2)", "13"),
+            ("=DMIN(A1:B5,2,G1:G2)", "4"),
+            ("=DPRODUCT(A1:B5,2,G1:G2)", "32"),
+            ("=DGET(A1:B5,2,E1:E2)", "1"),
+        ] {
+            s.set(Pos::parse("J1").unwrap(), Cell::input(f));
+            recalc(&mut s);
+            assert_eq!(s.value(Pos::parse("J1").unwrap()).display(), want, "{f}");
+        }
+    }
+
+    #[test]
+    fn arguments_of_old_functions_and_units() {
+        answers(&[
+            ("T1", "=ROUND(TDIST(1.96,60,1),6)&\"/\"&ROUND(TDIST(1.96,60,2),6)", "0.027322/0.054645"),
+            ("T1", "=ROUND(BETADIST(2,8,10,1,3),6)", "0.685471"),
+            ("T1", "=BETA.INV(1,2,3,4,5)", "5"),
+            ("T1", "=QUARTILE({1,2,3,4,5},1.9)", "2"),
+            ("T1", "=FLOOR.MATH(-7.3,,1)&CEILING.MATH(7.3,,1)", "-78"),
+            ("T1", "=WORKDAY.INTL(45000,1,\"3\")", "#VALUE!"),
+            ("T1", "=CONVERT(1,\"K\",\"Rank\")&\"/\"&CONVERT(80,\"Reau\",\"C\")", "1.8/100"),
+            ("T1", "=COUNTIF(T2:T3,\">2\")", "0"),
+            ("T1", "=DBCS(\"ab1\")", "ａｂ１"),
+            ("T1", "=DOLLAR(1234.567,1)", "$1,234.6"),
         ]);
     }
 

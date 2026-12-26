@@ -1,0 +1,248 @@
+# =df() against polars: the expression, then the values of the six rows (tab-separated).
+# Calculated with Python polars 2.0.0. T has the columns n, x, w, g, d and b (see df_answers_of_polars in tests.rs).
+# (none) is no value, #d a date, "…" text.
+T[n].sum()	22	22	22	22	22	22
+T[n].mean()	3.6666666666666665	3.6666666666666665	3.6666666666666665	3.6666666666666665	3.6666666666666665	3.6666666666666665
+T[n].min()	1	1	1	1	1	1
+T[n].max()	8	8	8	8	8	8
+T[n].median()	3.0	3.0	3.0	3.0	3.0	3.0
+T[n].count()	6	6	6	6	6	6
+T[n].len()	6	6	6	6	6	6
+T[n].first()	3	3	3	3	3	3
+T[n].last()	2	2	2	2	2	2
+T[n].std()	2.503331114069145	2.503331114069145	2.503331114069145	2.503331114069145	2.503331114069145	2.503331114069145
+T[n].var()	6.2666666666666675	6.2666666666666675	6.2666666666666675	6.2666666666666675	6.2666666666666675	6.2666666666666675
+T[n].n_unique()	5	5	5	5	5	5
+T[n].cum_sum()	3	4	12	15	20	22
+T[n].cum_max()	3	3	8	8	8	8
+T[n].cum_min()	3	1	1	1	1	1
+T[n].cum_prod()	3	3	24	72	360	720
+T[n].cum_count()	1	2	3	4	5	6
+T[n].cum_sum(reverse=True)	22	19	18	10	7	2
+T[n].cum_max(reverse=True)	8	8	8	5	5	2
+T[n].cum_min(reverse=True)	1	1	2	2	2	2
+T[n].cum_prod(reverse=True)	720	240	240	30	10	2
+T[n].cum_count(reverse=True)	6	5	4	3	2	1
+T[n].round(1)	3	1	8	3	5	2
+T[n].round(0)	3	1	8	3	5	2
+T[n].round()	3	1	8	3	5	2
+T[n].floor()	3	1	8	3	5	2
+T[n].ceil()	3	1	8	3	5	2
+T[n].abs()	3	1	8	3	5	2
+T[n].sqrt()	1.7320508075688772	1.0	2.8284271247461903	1.7320508075688772	2.23606797749979	1.4142135623730951
+T[n].exp()	20.085536923187668	2.718281828459045	2980.9579870417283	20.085536923187668	148.4131591025766	7.38905609893065
+T[n].log()	1.0986122886681098	0.0	2.0794415416798357	1.0986122886681098	1.6094379124341003	0.6931471805599453
+T[n].log(10)	0.47712125471966244	0.0	0.9030899869919434	0.47712125471966244	0.6989700043360187	0.30102999566398114
+T[n].sign()	1	1	1	1	1	1
+T[n].pow(2)	9	1	64	9	25	4
+T[n].pow(0.5)	1.7320508075688772	1.0	2.8284271247461903	1.7320508075688772	2.23606797749979	1.4142135623730951
+T[n].clip(2,5)	3	2	5	3	5	2
+T[n].clip(0,3)	3	1	3	3	3	2
+T[n].fill_null(0)	3	1	8	3	5	2
+T[n].is_null()	FALSE	FALSE	FALSE	FALSE	FALSE	FALSE
+T[n].is_not_null()	TRUE	TRUE	TRUE	TRUE	TRUE	TRUE
+T[n].cast(pl.Int64)	3	1	8	3	5	2
+T[n].cast(pl.Int32)	3	1	8	3	5	2
+T[n].cast(pl.Float64)	3.0	1.0	8.0	3.0	5.0	2.0
+T[n].cast(pl.String)	"3"	"1"	"8"	"3"	"5"	"2"
+T[n].is_in([1,3])	TRUE	TRUE	FALSE	TRUE	FALSE	FALSE
+T[n].is_between(1,4)	TRUE	TRUE	FALSE	TRUE	FALSE	TRUE
+T[n].replace(3,33)	33	1	8	33	5	2
+T[n].diff()	(none)	-2	7	-5	2	-3
+T[n].diff(2)	(none)	(none)	5	2	-3	-1
+T[n].diff(1)	(none)	-2	7	-5	2	-3
+T[n].shift()	(none)	3	1	8	3	5
+T[n].shift(1)	(none)	3	1	8	3	5
+T[n].shift(-1)	1	8	3	5	2	(none)
+T[n].shift(2)	(none)	(none)	3	1	8	3
+T[n].rank()	3.5	1.0	6.0	3.5	5.0	2.0
+T[n].std(ddof=0)	2.2852182001336816	2.2852182001336816	2.2852182001336816	2.2852182001336816	2.2852182001336816	2.2852182001336816
+T[n].var(ddof=0)	5.222222222222222	5.222222222222222	5.222222222222222	5.222222222222222	5.222222222222222	5.222222222222222
+T[n].is_between(1,4,closed="left")	TRUE	TRUE	FALSE	TRUE	FALSE	TRUE
+T[n].is_between(1,4,closed="none")	TRUE	FALSE	FALSE	TRUE	FALSE	TRUE
+T[n].rank("dense")	3	1	5	3	4	2
+T[n].rank(method="min")	3	1	6	3	5	2
+T[n].rank(descending=True)	3.5	6.0	1.0	3.5	2.0	5.0
+T[n].fill_nan(0)	3	1	8	3	5	2
+T[x].sum()	9.2	9.2	9.2	9.2	9.2	9.2
+T[x].mean()	1.8399999999999999	1.8399999999999999	1.8399999999999999	1.8399999999999999	1.8399999999999999	1.8399999999999999
+T[x].min()	-1.25	-1.25	-1.25	-1.25	-1.25	-1.25
+T[x].max()	4.45	4.45	4.45	4.45	4.45	4.45
+T[x].median()	2.5	2.5	2.5	2.5	2.5	2.5
+T[x].count()	5	5	5	5	5	5
+T[x].len()	6	6	6	6	6	6
+T[x].first()	2.5	2.5	2.5	2.5	2.5	2.5
+T[x].last()	3.0	3.0	3.0	3.0	3.0	3.0
+T[x].std()	2.2325433926354044	2.2325433926354044	2.2325433926354044	2.2325433926354044	2.2325433926354044	2.2325433926354044
+T[x].var()	4.98425	4.98425	4.98425	4.98425	4.98425	4.98425
+T[x].n_unique()	6	6	6	6	6	6
+T[x].cum_sum()	2.5	1.25	(none)	5.7	6.2	9.2
+T[x].cum_max()	2.5	2.5	(none)	4.45	4.45	4.45
+T[x].cum_min()	2.5	-1.25	(none)	-1.25	-1.25	-1.25
+T[x].cum_prod()	2.5	-3.125	(none)	-13.90625	-6.953125	-20.859375
+T[x].cum_count()	1	2	2	3	4	5
+T[x].cum_sum(reverse=True)	9.2	6.7	(none)	7.95	3.5	3.0
+T[x].cum_max(reverse=True)	4.45	4.45	(none)	4.45	3.0	3.0
+T[x].cum_min(reverse=True)	-1.25	-1.25	(none)	0.5	0.5	3.0
+T[x].cum_prod(reverse=True)	-20.859375	-8.34375	(none)	6.675000000000001	1.5	3.0
+T[x].cum_count(reverse=True)	5	4	3	3	2	1
+T[x].round(1)	2.5	-1.2	(none)	4.4	0.5	3.0
+T[x].round(0)	2.0	-1.0	(none)	4.0	0.0	3.0
+T[x].round()	2.0	-1.0	(none)	4.0	0.0	3.0
+T[x].floor()	2.0	-2.0	(none)	4.0	0.0	3.0
+T[x].ceil()	3.0	-1.0	(none)	5.0	1.0	3.0
+T[x].abs()	2.5	1.25	(none)	4.45	0.5	3.0
+T[x].sqrt()	1.5811388300841898	nan	(none)	2.1095023109728985	0.7071067811865476	1.7320508075688772
+T[x].exp()	12.182493960703473	0.2865047968601901	(none)	85.62694400220059	1.6487212707001282	20.085536923187668
+T[x].log()	0.9162907318741551	nan	(none)	1.4929040961781488	-0.6931471805599453	1.0986122886681098
+T[x].log(10)	0.3979400086720376	nan	(none)	0.6483600109809315	-0.30102999566398114	0.47712125471966244
+T[x].sign()	1.0	-1.0	(none)	1.0	1.0	1.0
+T[x].pow(2)	6.25	1.5625	(none)	19.802500000000002	0.25	9.0
+T[x].pow(0.5)	1.5811388300841898	nan	(none)	2.1095023109728985	0.7071067811865476	1.7320508075688772
+T[x].clip(2,5)	2.5	2.0	(none)	4.45	2.0	3.0
+T[x].clip(0,3)	2.5	0.0	(none)	3.0	0.5	3.0
+T[x].fill_null(0)	2.5	-1.25	0.0	4.45	0.5	3.0
+T[x].is_null()	FALSE	FALSE	TRUE	FALSE	FALSE	FALSE
+T[x].is_not_null()	TRUE	TRUE	FALSE	TRUE	TRUE	TRUE
+T[x].cast(pl.Int64)	2	-1	(none)	4	0	3
+T[x].cast(pl.Int32)	2	-1	(none)	4	0	3
+T[x].cast(pl.Float64)	2.5	-1.25	(none)	4.45	0.5	3.0
+T[x].is_between(1,4)	TRUE	FALSE	(none)	FALSE	FALSE	TRUE
+T[x].replace(3,33)	2.5	-1.25	(none)	4.45	0.5	33.0
+T[x].diff()	(none)	-3.75	(none)	(none)	-3.95	2.5
+T[x].diff(2)	(none)	(none)	(none)	5.7	(none)	-1.4500000000000002
+T[x].diff(1)	(none)	-3.75	(none)	(none)	-3.95	2.5
+T[x].shift()	(none)	2.5	-1.25	(none)	4.45	0.5
+T[x].shift(1)	(none)	2.5	-1.25	(none)	4.45	0.5
+T[x].shift(-1)	-1.25	(none)	4.45	0.5	3.0	(none)
+T[x].shift(2)	(none)	(none)	2.5	-1.25	(none)	4.45
+T[x].rank()	3.0	1.0	(none)	5.0	2.0	4.0
+T[x].std(ddof=0)	1.9968475154603067	1.9968475154603067	1.9968475154603067	1.9968475154603067	1.9968475154603067	1.9968475154603067
+T[x].var(ddof=0)	3.9874	3.9874	3.9874	3.9874	3.9874	3.9874
+T[x].is_between(1,4,closed="left")	TRUE	FALSE	(none)	FALSE	FALSE	TRUE
+T[x].is_between(1,4,closed="none")	TRUE	FALSE	(none)	FALSE	FALSE	TRUE
+T[x].rank("dense")	3	1	(none)	5	2	4
+T[x].rank(method="min")	3	1	(none)	5	2	4
+T[x].rank(descending=True)	3.0	5.0	(none)	1.0	4.0	2.0
+T[x].fill_nan(0)	2.5	-1.25	(none)	4.45	0.5	3.0
+T[w].str.len_chars()	3	3	(none)	3	3	3
+T[w].str.to_uppercase()	"ABC"	"ABC"	(none)	"B A"	"ACA"	" Z "
+T[w].str.to_lowercase()	"abc"	"abc"	(none)	"b a"	"aca"	" z "
+T[w].str.strip_chars()	"abc"	"Abc"	(none)	"b a"	"aca"	"z"
+T[w].str.slice(1,2)	"bc"	"bc"	(none)	" a"	"ca"	"z "
+T[w].str.slice(1)	"bc"	"bc"	(none)	" a"	"ca"	"z "
+T[w].str.slice(-2,1)	"b"	"b"	(none)	" "	"c"	"z"
+T[w].str.contains("a",literal=True)	TRUE	FALSE	(none)	TRUE	TRUE	FALSE
+T[w].str.contains("^a")	TRUE	FALSE	(none)	FALSE	TRUE	FALSE
+T[w].str.starts_with("a")	TRUE	FALSE	(none)	FALSE	TRUE	FALSE
+T[w].str.ends_with("c")	TRUE	TRUE	(none)	FALSE	FALSE	FALSE
+T[w].str.replace("a","Z")	"Zbc"	"Abc"	(none)	"b Z"	"Zca"	" z "
+T[w].str.replace_all("a","Z")	"Zbc"	"Abc"	(none)	"b Z"	"ZcZ"	" z "
+T[w].str.replace_all("a","Z",literal=True)	"Zbc"	"Abc"	(none)	"b Z"	"ZcZ"	" z "
+T[w].str.zfill(5)	"00abc"	"00Abc"	(none)	"00b a"	"00aca"	"00 z "
+T[w].str.strip_chars("a")	"bc"	"Abc"	(none)	"b "	"c"	" z "
+T[w].str.contains(".")	TRUE	TRUE	(none)	TRUE	TRUE	TRUE
+T[w].str.contains(".",literal=True)	FALSE	FALSE	(none)	FALSE	FALSE	FALSE
+T[w].count()	5	5	5	5	5	5
+T[w].len()	6	6	6	6	6	6
+T[w].n_unique()	6	6	6	6	6	6
+T[w].first()	"abc"	"abc"	"abc"	"abc"	"abc"	"abc"
+T[w].last()	" z "	" z "	" z "	" z "	" z "	" z "
+T[w].is_null()	FALSE	FALSE	TRUE	FALSE	FALSE	FALSE
+T[w].is_not_null()	TRUE	TRUE	FALSE	TRUE	TRUE	TRUE
+T[w].fill_null("none")	"abc"	"Abc"	"none"	"b a"	"aca"	" z "
+T[w].is_in(["abc","Abc"])	TRUE	TRUE	(none)	FALSE	FALSE	FALSE
+T[w].replace("abc","new")	"new"	"Abc"	(none)	"b a"	"aca"	" z "
+T[w].shift(1)	(none)	"abc"	"Abc"	(none)	"b a"	"aca"
+T[w].cast(pl.String)	"abc"	"Abc"	(none)	"b a"	"aca"	" z "
+T[w].min()	" z "	" z "	" z "	" z "	" z "	" z "
+T[w].max()	"b a"	"b a"	"b a"	"b a"	"b a"	"b a"
+T[d].dt.year()	2026	2024	(none)	2026	2025	2026
+T[d].dt.month()	1	2	(none)	12	7	3
+T[d].dt.day()	31	29	(none)	26	1	8
+T[d].dt.weekday()	6	4	(none)	6	2	7
+T[d].dt.ordinal_day()	31	60	(none)	360	182	67
+T[d].dt.quarter()	1	1	(none)	4	3	1
+T[d].dt.strftime("%Y/%m")	"2026/01"	"2024/02"	(none)	"2026/12"	"2025/07"	"2026/03"
+T[d].dt.strftime("%Y-%m-%d")	"2026-01-31"	"2024-02-29"	(none)	"2026-12-26"	"2025-07-01"	"2026-03-08"
+T[d].min()	#2024-02-29	#2024-02-29	#2024-02-29	#2024-02-29	#2024-02-29	#2024-02-29
+T[d].max()	#2026-12-26	#2026-12-26	#2026-12-26	#2026-12-26	#2026-12-26	#2026-12-26
+T[d].count()	5	5	5	5	5	5
+T[d].is_null()	FALSE	FALSE	TRUE	FALSE	FALSE	FALSE
+T[d].shift(1)	(none)	#2026-01-31	#2024-02-29	(none)	#2026-12-26	#2025-07-01
+T[d].cast(pl.Date)	#2026-01-31	#2024-02-29	(none)	#2026-12-26	#2025-07-01	#2026-03-08
+T[n]+T[x]	5.5	-0.25	(none)	7.45	5.5	5.0
+T[n]-T[x]	0.5	2.25	(none)	-1.4500000000000002	4.5	-1.0
+T[n]*T[x]	7.5	-1.25	(none)	13.350000000000001	2.5	6.0
+T[n]/T[x]	1.2	-0.8	(none)	0.6741573033707865	10.0	0.6666666666666666
+T[n]//2	1	0	4	1	2	1
+T[n]%2	1	1	0	1	1	0
+T[x]//2	1.0	-1.0	(none)	2.0	0.0	1.0
+T[x]%2	0.5	0.75	(none)	0.4500000000000002	0.5	1.0
+-T[n]%3	0	2	1	0	1	1
+-T[n]//2	-2	-1	-4	-2	-3	-1
+T[n]**2	9	1	64	9	25	4
+2**T[n]	8	2	256	8	32	4
+-T[n]**2	-9	-1	-64	-9	-25	-4
+T[n]>T[x]	TRUE	TRUE	(none)	FALSE	TRUE	FALSE
+T[n]>=3	TRUE	FALSE	TRUE	TRUE	TRUE	FALSE
+T[n]==3	TRUE	FALSE	FALSE	TRUE	FALSE	FALSE
+T[n]!=3	FALSE	TRUE	TRUE	FALSE	TRUE	TRUE
+(T[n]>1)&(T[x]>0)	TRUE	FALSE	(none)	TRUE	TRUE	TRUE
+(T[n]>4)|(T[x]<0)	FALSE	TRUE	TRUE	FALSE	TRUE	FALSE
+~(T[n]>1)	FALSE	TRUE	FALSE	FALSE	FALSE	FALSE
+T[n]/0	inf	inf	inf	inf	inf	inf
+T[x]/0	inf	-inf	(none)	inf	inf	inf
+0/T[x]	0.0	-0.0	(none)	0.0	0.0	0.0
+T[w]+"!"	"abc!"	"Abc!"	(none)	"b a!"	"aca!"	" z !"
+T[w]+T[g]	"abcp"	"Abcq"	(none)	"b ap"	"acaq"	" z q"
+T[w]=="abc"	TRUE	FALSE	(none)	FALSE	FALSE	FALSE
+T[w]>"b"	FALSE	FALSE	(none)	TRUE	FALSE	FALSE
+T[n]+1.5	4.5	2.5	9.5	4.5	6.5	3.5
+1-T[n]	-2	0	-7	-2	-4	-1
+T[n]*0.1+0.2	0.5	0.30000000000000004	1.0	0.5	0.7	0.4
+pl.when(T[n]>3).then(1).otherwise(0)	0	0	1	0	1	0
+pl.when(T[n]>3).then(T[x]).otherwise(T[n])	3.0	1.0	(none)	3.0	0.5	2.0
+pl.when(T[n]>5).then(pl.lit("big")).when(T[n]>2).then(pl.lit("mid")).otherwise(pl.lit("small"))	"mid"	"small"	"big"	"mid"	"mid"	"small"
+pl.when(T[n]>3).then(T[n])	(none)	(none)	8	(none)	5	(none)
+T[d]-T[d].shift(1)	(none)	-702.0	(none)	(none)	-543.0	250.0
+(T[n]>1).sum()	5	5	5	5	5	5
+(T[n]>1).cast(pl.Int64)	1	0	1	1	1	1
+T[n].cast(pl.Boolean)	TRUE	TRUE	TRUE	TRUE	TRUE	TRUE
+pl.lit(5)	5	5	5	5	5	5
+T[n].replace_strict([1,2,3,5,8],[10,20,30,50,80],default=0)	30	10	80	30	50	20
+T[g].replace_strict(["p","q"],[1,2],default=None)	1	2	1	1	2	2
+T[n].sum()/T[n].len()	3.6666666666666665	3.6666666666666665	3.6666666666666665	3.6666666666666665	3.6666666666666665	3.6666666666666665
+T[x].round(1)*10	25.0	-12.0	(none)	44.0	5.0	30.0
+T[n].max()-T[n].min()	7	7	7	7	7	7
+T[b].sum()	3	3	3	3	3	3
+T[b]&(T[n]>2)	TRUE	FALSE	TRUE	(none)	FALSE	FALSE
+~T[b]	FALSE	TRUE	FALSE	(none)	TRUE	FALSE
+T[b].cast(pl.Int64)+1	2	1	2	(none)	1	2
+T[n].cast(pl.String)+"円"	"3円"	"1円"	"8円"	"3円"	"5円"	"2円"
+T[d].cast(pl.Date).dt.year()	2026	2024	(none)	2026	2025	2026
+T[g].is_in(["p"])	TRUE	FALSE	TRUE	TRUE	FALSE	FALSE
+T[n].cast(pl.Int64).cast(pl.String)	"3"	"1"	"8"	"3"	"5"	"2"
+T[n].cast(pl.String).str.zfill(4)	"0003"	"0001"	"0008"	"0003"	"0005"	"0002"
+T[b].cast(pl.String)	"true"	"false"	"true"	(none)	"false"	"true"
+T[w].is_in(["abc","z"])	TRUE	FALSE	(none)	FALSE	FALSE	FALSE
+T[n].is_in([3])	TRUE	FALSE	FALSE	TRUE	FALSE	FALSE
+T[d].dt.year()*100+T[d].dt.month()	202601	202402	(none)	202612	202507	202603
+(T[d].dt.month()+8)%12+1	10	11	(none)	9	4	12
+T[n].cum_sum()/T[n].sum()	0.13636363636363635	0.18181818181818182	0.5454545454545454	0.6818181818181819	0.9090909090909092	1.0
+T[n]/T[n].shift(1)-1	(none)	-0.6666666666666667	7.0	-0.625	0.6666666666666667	-0.6
+T[w].str.pad_start(5,"*")	"**abc"	"**Abc"	(none)	"**b a"	"**aca"	"** z "
+T[n].sum()==T[x].sum()	FALSE	FALSE	FALSE	FALSE	FALSE	FALSE
+(T[n]*T[x]).sum()	28.1	28.1	28.1	28.1	28.1	28.1
+(T[n]*T[x]).round(1)	7.5	-1.2	(none)	13.4	2.5	6.0
+T[n].rank(method="ordinal")	3	1	6	4	5	2
+T[x].rank(method="max")	3	1	(none)	5	2	4
+T[n].log(2)	1.5849625007211563	0.0	3.0	1.5849625007211563	2.321928094887362	1.0
+T[x].fill_null(T[n])	2.5	-1.25	8.0	4.45	0.5	3.0
+T[x].fill_null(T[x].mean())	2.5	-1.25	1.8399999999999999	4.45	0.5	3.0
+pl.when(T[x].is_null()).then(pl.lit("none")).otherwise(T[g])	"p"	"q"	"none"	"p"	"q"	"q"
+pl.when(T[g]=="p").then(T[n]).otherwise(None)	3	(none)	8	3	(none)	(none)
+pl.when(T[x]>0).then(True).otherwise(False)	TRUE	FALSE	FALSE	TRUE	TRUE	TRUE
+T[n].cast(pl.Float64).cast(pl.Boolean)	TRUE	TRUE	TRUE	TRUE	TRUE	TRUE
+T[n].first()+T[n].last()	5	5	5	5	5	5
+T[n].shift(1).fill_null(0)+T[n]	3	4	9	11	8	7

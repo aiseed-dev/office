@@ -243,7 +243,9 @@ Excel's `ROUND`, where `2.5` becomes `3`.
 
 A date in a cell is a serial number, as in Excel. A `.dt.` method reads it
 as a date. A result that is a date is written back as a serial number, and
-a new column of dates is shown as `yyyy-mm-dd`.
+a new column of dates is shown as `yyyy-mm-dd`. `cast(pl.Date)` reads a
+serial number, or text such as `"2026/1/5"`, as a date. `cast(pl.String)`
+gives a number as the cell shows it, so `3` becomes `"3"`.
 
 *How cell values are read.* An empty cell has no value (polars `null`),
 not zero, so `Sales[Price] * Sales[Quantity]` is empty in a row where the

@@ -86,6 +86,42 @@ fn epoch_offset(date1904: bool) -> f64 {
     if date1904 { 24107.0 } else { 25569.0 }
 }
 
+/// An expression as dates. The number of a cell (Float64) is a serial number. A whole number
+/// that polars made counts the days since 1970 in `.cast(pl.Date)`; the `.dt` methods read it
+/// as a serial number too (`whole`).
+fn as_dates(e: Expr, date1904: bool, whole: bool) -> Expr {
+    let read = move |c: Column| {
+        // Text is read as if it was typed into a cell (`2026/1/5`)
+        if let Ok(t) = c.str() {
+            let day = |t: &str| super::typed::interpret(t, date1904).map(|t| (t.value - epoch_offset(date1904)).floor() as i32);
+            let days: Int32Chunked = t.iter().map(|t| t.and_then(day)).collect();
+            return days.into_series().with_name(c.name().clone()).cast(&DataType::Date).map(Column::from);
+        }
+        if !(c.dtype().is_float() || whole && c.dtype().is_primitive_numeric()) {
+            return c.cast(&DataType::Date);
+        }
+        let days = c.cast(&DataType::Float64)?;
+        let off = epoch_offset(date1904);
+        let days: Int32Chunked = days.f64()?.iter().map(|n| n.filter(|n| n.is_finite()).map(|n| (n - off).floor() as i32)).collect();
+        days.into_series().with_name(c.name().clone()).cast(&DataType::Date).map(Column::from)
+    };
+    e.map(read, |_, f| Ok(Field::new(f.name().clone(), DataType::Date)))
+}
+
+/// An expression as text. A number is written as its cell shows it: 3 and not "3.0"
+fn as_text(e: Expr) -> Expr {
+    let read = |c: Column| {
+        if !c.dtype().is_float() {
+            return c.cast(&DataType::String);
+        }
+        let v = c.cast(&DataType::Float64)?;
+        let shown: StringChunked =
+            v.f64()?.iter().map(|n| n.map(|n| if n.is_finite() { Value::Number(n).display() } else { n.to_string() })).collect();
+        Ok(Column::from(shown.into_series().with_name(c.name().clone())))
+    };
+    e.map(read, |_, f| Ok(Field::new(f.name().clone(), DataType::String)))
+}
+
 fn header_col(grid: &dyn Grid, t: &TableDef, col: &str) -> Option<u32> {
     (t.a.col..=t.b.col).find(|c| grid.value(Pos::new(t.a.row, *c)).display() == col)
 }
@@ -659,9 +695,7 @@ impl Builder<'_> {
         };
 
         // The date methods read a serial number as a date
-        let date_base = |e: Expr, eng: &Engine| -> Expr {
-            (e - lit(epoch_offset(eng.date1904))).floor().cast(DataType::Int32).cast(DataType::Date)
-        };
+        let date_base = |e: Expr, eng: &Engine| -> Expr { as_dates(e, eng.date1904, true) };
 
         let mut e = self.expr(recv, in_lookup, d)?;
         macro_rules! sub {
@@ -738,10 +772,14 @@ impl Builder<'_> {
             }
             (None, "is_null") => e.is_null(),
             (None, "is_not_null") => e.is_not_null(),
-            (None, "cast") => e.cast(dtype_of(want(0, "dtype")?)?),
+            (None, "cast") => match dtype_of(want(0, "dtype")?)? {
+                DataType::Date => as_dates(e, self.eng.date1904, false),
+                DataType::String => as_text(e),
+                t => e.cast(t),
+            },
             (None, "is_in") => {
                 let x = sub!(0, "other");
-                e.is_in(x, false)
+                e.is_in(x.implode(true), false)
             }
             (None, "is_between") => {
                 let lo = sub!(0, "lower_bound");

@@ -479,15 +479,6 @@ pub(super) fn has_wildcard(s: &str) -> bool {
     s.contains(['*', '?', '~'])
 }
 
-/// SUMIF / COUNTIF の条件合わせ。数は数として、文字は文字として比べる。
-///
-/// 文字の条件は Excel と同じ書き方を受けます。`">100"` のような比較、
-/// `"<>りんご"` のような否定、`"り*"` のようなワイルドカードです。
-/// 大文字と小文字は区別しません。
-pub(super) fn matches_cond(v: &Value, cond: &Value, date1904: bool) -> bool {
-    Cond::new(cond, date1904).matches(v)
-}
-
 /// Ranges shorter than this are scanned; longer ones get an index for equality criteria
 const RANGE_INDEX_MIN: usize = 256;
 
@@ -607,7 +598,7 @@ fn numbers_picked(vals: &[Value], at: impl Iterator<Item = usize>) -> Result<Vec
 }
 
 /// A criterion of SUMIF and COUNTIF read once, so that testing the cells of a range does not
-/// read it again for every cell ([`matches_cond`] is `Cond::new(cond, …).matches(v)`)
+/// read it again for every cell 
 pub(super) enum Cond {
     Number(f64),
     Bool(bool),
@@ -649,6 +640,18 @@ impl Cond {
         }
     }
 
+    /// A condition of DSUM and the other database functions: text without an operator matches
+    /// every text that begins with it, `=text` only the text itself (ECMA-376 Part 1, 18.17.7.77)
+    fn of_database(cond: &Value, date1904: bool) -> Cond {
+        let mut c = Cond::new(cond, date1904);
+        if let (Cond::Text { op: "=", rest, num: None, flag: None }, Value::Text(t)) = (&mut c, cond) {
+            if !t.trim_start().starts_with('=') {
+                rest.push('*');
+            }
+        }
+        c
+    }
+
     pub(super) fn matches(&self, v: &Value) -> bool {
         // セルの数。数のセルと、数として読める文字のセルだけが数です
         let cell_num = |v: &Value| -> Option<f64> {
@@ -669,9 +672,11 @@ impl Cond {
                     // 数との比較。比べ方は式の中と同じ1本(cmp_num)。
                     // `<>` は数でないセル(文字・空)も「違う」ので数えます
                     // A text cell written like the criterion (`1-2`, `10%`) is equal to it too
+                    // Text is never larger or smaller than a number (`">2"` passes over "5")
                     return match (cell_num(v), v) {
+                        (_, Value::Text(_)) if matches!(op, ">" | "<" | ">=" | "<=") => false,
                         (Some(x), _) => ord_holds(op, cmp_num(x, *n)),
-                        (None, Value::Text(t)) if t.eq_ignore_ascii_case(rest) => op.contains('=') ,
+                        (None, Value::Text(t)) if t.eq_ignore_ascii_case(rest) => op == "=",
                         (None, _) => op == "<>",
                     };
                 }
@@ -1592,6 +1597,7 @@ pub(super) const CONVERT_UNITS: &[(&str, &str, f64, bool)] = &[
     ("ang", "length", 1e-10, true),
     ("Pica", "length", 0.00035277777777778, false),
     ("Picapt", "length", 0.0254 / 72.0, false),
+    ("picapt", "length", 0.0254 / 72.0, false),
     ("pica", "length", 0.0254 / 6.0, false),
     ("survey_mi", "length", 6336.0 / 3.937, false),
     ("pc", "length", 3.0856775814671915e16, true),
@@ -1697,6 +1703,8 @@ const POWER_UNITS: &[(&str, f64)] = &[
     ("ang", 1e-10),
     ("Pica", 0.0254 / 72.0),
     ("Picapt", 0.0254 / 72.0),
+    ("picapt", 0.0254 / 72.0),
+    ("pica", 0.0254 / 6.0),
     ("ly", 9.460_730_472_580_8e15),
 ];
 
@@ -2294,9 +2302,16 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
             let heads: Vec<String> = vals[..w].iter().map(|v| v.display()).collect();
             // 取り出す列: 見出しの名前でも、左から何本目でも
             let field = args.get(1).map(|g| g.first()).unwrap_or(Value::Empty);
+            let label = |list: &[String], want: &str| {
+                let want = want.trim().to_lowercase();
+                list.iter().position(|h| h.trim().to_lowercase() == want)
+            };
+            // DCOUNT and DCOUNTA without a field count the records
+            let records = field.is_empty() && matches!(name, "DCOUNT" | "DCOUNTA");
             let fi = match &field {
+                _ if records => Some(0),
                 Value::Number(n) => (*n as usize).checked_sub(1),
-                v => heads.iter().position(|h| *h == v.display()),
+                v => label(&heads, &v.display()),
             };
             let Some(fi) = fi.filter(|i| *i < w) else {
                 return Ok(Value::Error("#VALUE!".into()));
@@ -2314,26 +2329,23 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
             for row in vals[w..].chunks(w) {
                 let mut any = false;
                 for crow in cvals[cw..].chunks(cw) {
+                    // A line without a condition takes every record (ECMA-376 Part 1, 18.17.7.77)
                     let mut all = true;
-                    let mut used = false;
                     for (k, cond) in crow.iter().enumerate() {
-                        let c = cond.display();
-                        if c.trim().is_empty() {
+                        if cond.display().trim().is_empty() {
                             continue;
                         }
-                        used = true;
-                        let Some(ci) = cheads.get(k).and_then(|h| heads.iter().position(|x| x == h))
-                        else {
+                        let Some(ci) = cheads.get(k).and_then(|h| label(&heads, h)) else {
                             all = false;
                             break;
                         };
                         let cell = row.get(ci).cloned().unwrap_or(Value::Empty);
-                        if !matches_cond(&cell, &Value::Text(c.clone()), date1904) {
+                        if !Cond::of_database(cond, date1904).matches(&cell) {
                             all = false;
                             break;
                         }
                     }
-                    if all && used {
+                    if all {
                         any = true;
                         break;
                     }
@@ -2342,7 +2354,15 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
                     hits.push(row.get(fi).cloned().unwrap_or(Value::Empty));
                 }
             }
-            let nums: Vec<f64> = hits.iter().filter(|v| !v.is_empty()).map(|v| v.as_number()).collect();
+            if records {
+                return Ok(Value::Number(hits.len() as f64));
+            }
+            if !matches!(name, "DCOUNT" | "DCOUNTA" | "DGET") {
+                if let Some(e) = hits.iter().find(|v| matches!(v, Value::Error(_))) {
+                    return Ok(e.clone());
+                }
+            }
+            let nums: Vec<f64> = hits.iter().filter(|v| matches!(v, Value::Number(_) | Value::Zoned { .. })).map(|v| v.as_number()).collect();
             return Ok(match name {
                 "DSUM" => Value::Number(nums.iter().sum()),
                 "DAVERAGE" => {
@@ -2356,6 +2376,7 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
                 "DCOUNTA" => {
                     Value::Number(hits.iter().filter(|v| !v.is_empty()).count() as f64)
                 }
+                "DPRODUCT" if nums.is_empty() => Value::Number(0.0),
                 "DPRODUCT" => Value::Number(nums.iter().product()),
                 "DSTDEV" | "DSTDEVP" | "DVAR" | "DVARP" => {
                     let n = nums.len() as f64;
@@ -2526,7 +2547,8 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
                 })
                 .unwrap_or_default();
             let k = args.get(1).map(|g| g.first().as_number()).unwrap_or(f64::NAN);
-            let k = if name.starts_with("QUARTILE") { k / 4.0 } else { k };
+            // The number of the quartile is cut to a whole number
+            let k = if name.starts_with("QUARTILE") { k.trunc() / 4.0 } else { k };
             if ns.is_empty() || !(0.0..=1.0).contains(&k) {
                 return Ok(Value::Error("#NUM!".into()));
             }
@@ -2549,7 +2571,8 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
                 })
                 .unwrap_or_default();
             let k = args.get(1).map(|g| g.first().as_number()).unwrap_or(f64::NAN);
-            let k = if name.starts_with("QUARTILE") { k / 4.0 } else { k };
+            // The number of the quartile is cut to a whole number
+            let k = if name.starts_with("QUARTILE") { k.trunc() / 4.0 } else { k };
             let n = ns.len();
             if n == 0 || !k.is_finite() {
                 return Ok(Value::Error("#NUM!".into()));
@@ -3401,6 +3424,9 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
             // WORKDAY.INTL(始, 日数, [週末], [休みの日…]) — 週末を選べる形
             let mut cur = a.first().map(|v| v.as_number()).unwrap_or(0.0) as i64;
             let days = a.get(1).map(|v| v.as_number()).unwrap_or(0.0) as i64;
+            if matches!(a.get(2), Some(Value::Text(t)) if t.len() != 7 || !t.chars().all(|c| matches!(c, '0' | '1'))) {
+                return Ok(Value::Error("#VALUE!".into()));
+            }
             let Some(wk) = weekend_days(a.get(2)) else {
                 return Ok(Value::Error("#VALUE!".into()));
             };
@@ -3423,6 +3449,9 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
             // NETWORKDAYS.INTL(始, 終, [週末], [休みの日…]) — 両端を含む仕事日の数
             let s = a.first().map(|v| v.as_number()).unwrap_or(0.0) as i64;
             let e = a.get(1).map(|v| v.as_number()).unwrap_or(0.0) as i64;
+            if matches!(a.get(2), Some(Value::Text(t)) if t.len() != 7 || !t.chars().all(|c| matches!(c, '0' | '1'))) {
+                return Ok(Value::Error("#VALUE!".into()));
+            }
             let Some(wk) = weekend_days(a.get(2)) else {
                 return Ok(Value::Error("#VALUE!".into()));
             };
@@ -4435,7 +4464,12 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
                     if x < 0.0 {
                         return Ok(Value::Error("#NUM!".into()));
                     }
-                    Value::Number(2.0 * (1.0 - t_cdf(x, df)))
+                    // TDIST(x, degrees, tails): 1 or 2 tails
+                    let tails = if name == "TDIST" { g(2).trunc() } else { 2.0 };
+                    if tails != 1.0 && tails != 2.0 {
+                        return Ok(Value::Error("#NUM!".into()));
+                    }
+                    Value::Number(tails * (1.0 - t_cdf(x, df)))
                 }
             }
         }
@@ -4508,9 +4542,12 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
             // BETA.DIST(x, α, β, 累積, [下限 A], [上限 B])
             let g = |i: usize| a.get(i).map(|v| v.as_number()).unwrap_or(0.0);
             let (x, al, be) = (g(0), g(1), g(2));
-            let cum = a.get(3).map(|v| v.as_number() != 0.0).unwrap_or(true);
-            let lo = a.get(4).map(|v| v.as_number()).unwrap_or(0.0);
-            let hi = a.get(5).map(|v| v.as_number()).unwrap_or(1.0);
+            // BETADIST has no "cumulative": its limits come right after alpha and beta
+            let old = name == "BETADIST";
+            // (an ods may have it as the sixth)
+            let cum = a.get(if old { 5 } else { 3 }).map(|v| v.as_number() != 0.0).unwrap_or(true);
+            let lo = a.get(if old { 3 } else { 4 }).map(|v| v.as_number()).unwrap_or(0.0);
+            let hi = a.get(if old { 4 } else { 5 }).map(|v| v.as_number()).unwrap_or(1.0);
             if al <= 0.0 || be <= 0.0 || hi <= lo || x < lo || x > hi {
                 return Ok(Value::Error("#NUM!".into()));
             }
@@ -4529,8 +4566,11 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
             let (p, al, be) = (g(0), g(1), g(2));
             let lo = a.get(3).map(|v| v.as_number()).unwrap_or(0.0);
             let hi = a.get(4).map(|v| v.as_number()).unwrap_or(1.0);
-            if !(0.0..1.0).contains(&p) || p == 0.0 || al <= 0.0 || be <= 0.0 || hi <= lo {
+            if !(0.0..=1.0).contains(&p) || p == 0.0 || al <= 0.0 || be <= 0.0 || hi <= lo {
                 return Ok(Value::Error("#NUM!".into()));
+            }
+            if p == 1.0 {
+                return Ok(Value::Number(hi));
             }
             match bisect(&|t| beta_i(al, be, t) - p, 0.0, 1.0) {
                 Some(t) => Value::Number(lo + t * (hi - lo)),
@@ -4994,16 +5034,20 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
             let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
             let from = a.get(1).map(|v| v.display()).unwrap_or_default();
             let to = a.get(2).map(|v| v.display()).unwrap_or_default();
-            let temp = |u: &str| matches!(u, "C" | "cel" | "F" | "fah" | "K" | "kel");
+            let temp = |u: &str| matches!(u, "C" | "cel" | "F" | "fah" | "K" | "kel" | "Rank" | "Reau");
             if temp(&from) && temp(&to) {
                 let k = match from.as_str() {
                     "C" | "cel" => x + 273.15,
                     "F" | "fah" => (x - 32.0) / 1.8 + 273.15,
+                    "Rank" => x / 1.8,
+                    "Reau" => x * 1.25 + 273.15,
                     _ => x,
                 };
                 return Ok(Value::Number(match to.as_str() {
                     "C" | "cel" => k - 273.15,
                     "F" | "fah" => (k - 273.15) * 1.8 + 32.0,
+                    "Rank" => k * 1.8,
+                    "Reau" => (k - 273.15) / 1.25,
                     _ => k,
                 }));
             }
@@ -5408,7 +5452,8 @@ fn call_function(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value
             // 0 以外なら 0 から遠い方(CEILING.MATH)・0 に近い方(FLOOR.MATH)
             // へ丸める(Excel と同じ)
             let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let s = a.get(1).map(|v| v.as_number().abs()).unwrap_or(1.0);
+            // Left out, also as in `CEILING.MATH(A1,,1)`: 1
+            let s = a.get(1).filter(|v| !v.is_empty()).map(|v| v.as_number().abs()).unwrap_or(1.0);
             let mode = a.get(2).map(|v| v.as_number() != 0.0).unwrap_or(false);
             if s == 0.0 {
                 Value::Number(0.0)

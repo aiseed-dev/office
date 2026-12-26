@@ -52,6 +52,9 @@ const RENAMED: &[(&str, &str)] = &[
 const READ_AS: &[(&str, &str)] =
     &[("CEILING", "CEILING.MATH"), ("FLOOR", "FLOOR.MATH"), ("CHISQDIST", "CHISQ.DIST"), ("CHISQINV", "CHISQ.INV")];
 
+/// The function of an ods that takes "cumulative" as a fourth argument under its old name
+const WITH_CUMULATIVE: (&str, usize, &str) = ("LOGNORMDIST", 4, "LOGNORM.DIST");
+
 /// The functions of an ods whose last argument, "cumulative", may be left out (TRUE), and the
 /// number of arguments then. In Excel the argument is required
 const CUMULATIVE: &[(&str, usize)] = &[("FDIST", 3), ("CHISQDIST", 2)];
@@ -70,6 +73,9 @@ pub fn to_a1(src: &str) -> Option<String> {
     // The open brackets: the number of arguments so far, and how many leave "cumulative" out
     let mut open: Vec<(usize, Option<usize>)> = Vec::new();
     let mut pending = None;
+    // Where the name of each open call begins, when it depends on the number of arguments
+    let mut starts: Vec<Option<usize>> = Vec::new();
+    let mut start = None;
     while i < chars.len() {
         let c = chars[i];
         match c {
@@ -126,13 +132,22 @@ pub fn to_a1(src: &str) -> Option<String> {
             }
             '(' => {
                 open.push((1, pending.take()));
+                starts.push(start.take());
                 out.push('(');
                 i += 1;
             }
             ')' => {
-                if let Some((n, Some(short))) = open.pop() {
-                    if n == short {
+                let mut counted = 0;
+                if let Some((n, short)) = open.pop() {
+                    if Some(n) == short {
                         out.push_str(",TRUE");
+                    }
+                    counted = n;
+                }
+                if let Some(Some(at)) = starts.pop() {
+                    let (old, count, new) = WITH_CUMULATIVE;
+                    if counted == count {
+                        out.replace_range(at..at + old.len(), new);
                     }
                 }
                 out.push(')');
@@ -161,6 +176,7 @@ pub fn to_a1(src: &str) -> Option<String> {
                 // Only a call has another name: `B` alone is a defined name
                 if chars.get(j) == Some(&'(') {
                     out.push_str(function_name(&name));
+                    start = (name == WITH_CUMULATIVE.0).then(|| out.len() - name.len());
                     pending = CUMULATIVE.iter().find(|(f, _)| *f == name).map(|(_, n)| *n);
                 } else {
                     out.push_str(&name);
@@ -570,6 +586,8 @@ mod tests {
         // Read only: rounding of negative numbers, and "cumulative" left out
         assert_eq!(to_a1("of:=CEILING([.A1];2)").as_deref(), Some("CEILING.MATH(A1,2)"));
         assert_eq!(to_a1("of:=FDIST([.A1];MAX(1;2);3)").as_deref(), Some("F.DIST(A1,MAX(1,2),3,TRUE)"));
+        assert_eq!(to_a1("of:=LOGNORMDIST(1;MAX(0;1);1;0)").as_deref(), Some("LOGNORM.DIST(1,MAX(0,1),1,0)"));
+        assert_eq!(to_a1("of:=LOGNORMDIST(1;0;1)").as_deref(), Some("LOGNORMDIST(1,0,1)"));
         assert_eq!(to_a1("of:=B*2").as_deref(), Some("B*2"));
     }
 

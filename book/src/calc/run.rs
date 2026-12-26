@@ -1251,6 +1251,9 @@ pub(super) fn recalc_pass_iter(
                 }
                 None => Value::Error("#ERROR!".into()),
             };
+            // `=A9` with an empty A9 is the number 0 for the formulas that read this cell too:
+            // COUNT and AVERAGE count it, ISBLANK is FALSE
+            v = shown(v);
             // A formula that does not read here: the value the cell holds stays
             if matches!(&v, Value::Error(e) if e == "#ERROR!") && !sheet.value(cell).is_empty() {
                 v = sheet.value(cell);
@@ -1258,7 +1261,7 @@ pub(super) fn recalc_pass_iter(
             // The same answer as from the values of the file: the file's value stands
             if let (Some(shape), Some(k)) = (shape, sheet.file_values.get(&cell)) {
                 let held = sheet.value(cell);
-                if k.shape == shape && held == k.file && matches!(&k.ours, Ours::One(o) if *o == shown(v.clone())) {
+                if k.shape == shape && held == k.file && matches!(&k.ours, Ours::One(o) if *o == v) {
                     v = held;
                 }
             }
@@ -1342,7 +1345,7 @@ pub(super) fn recalc_pass_iter(
         }
         // 1×1 の答えは普通の値として置く(=SUM(FILTER(…))+1 のような集計)
         if h == 1 && w == 1 {
-            let v = rows[0].first().cloned().unwrap_or(Value::Empty);
+            let v = shown(rows[0].first().cloned().unwrap_or(Value::Empty));
             put_origin(sheet, v, &mut changed);
             continue;
         }
@@ -1376,7 +1379,8 @@ pub(super) fn recalc_pass_iter(
         for (r, row) in rows.iter().enumerate() {
             for c in 0..w as usize {
                 let p = Pos::new(origin.row + r as u32, origin.col + c as u32);
-                let v = row.get(c).cloned().unwrap_or(Value::Empty);
+                // An empty cell that spills is 0, as in Excel
+                let v = shown(row.get(c).cloned().unwrap_or(Value::Empty));
                 if p == *origin {
                     put_origin(sheet, v, &mut changed);
                 } else {
