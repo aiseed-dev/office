@@ -17,7 +17,8 @@ if os.name == "nt":
     print("site server: skipped (the server does not run on Windows)")
     sys.exit(0)
 
-root = tempfile.mkdtemp(prefix="ow-siteserver-")
+# the real path: on a Mac the temporary folder is behind a link (/var is /private/var)
+root = os.path.realpath(tempfile.mkdtemp(prefix="ow-siteserver-"))
 home = os.path.join(root, "home")
 os.makedirs(home)
 open(os.path.join(home, "gitconfig"), "w").close()

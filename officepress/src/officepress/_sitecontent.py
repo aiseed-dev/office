@@ -30,7 +30,10 @@ def _rel(folder: str, path: str) -> str:
     """`path` as a path under the folder with "/"; refuses anything that leaves it."""
     p = str(path).replace(os.sep, "/")
     if os.path.isabs(path):
-        p = os.path.relpath(path, folder).replace(os.sep, "/")
+        try:
+            p = os.path.relpath(path, folder).replace(os.sep, "/")
+        except ValueError:      # on another drive of Windows
+            raise SiteError(f"not a file of the site: {path}") from None
     p = posixpath.normpath(p)
     if p in (".", "..") or p.startswith("../") or p.startswith("/"):
         raise SiteError(f"not a file of the site: {path}")

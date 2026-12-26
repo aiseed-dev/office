@@ -155,6 +155,8 @@ def hand_written():
     name = rnd.choice([f"2026-12-{day:02d}-{title}", f"{title} の記事", f"page {a.id} (改)", f"メモ#{a.id}",
                        f"割引 20%{a.id}"])
     name = name.replace("/", "-")
+    if os.name == "nt":     # Windows has no such file names
+        name = re.sub(r'[<>:"|?*]', "", name)
     folder = rnd.choice(["記事/2026", "記事/2026", "お店/案内 と地図", ""])
     rel = f"{folder}/{name}.{fmt}" if folder else f"{name}.{fmt}"
     a.draft = rnd.random() < 0.1
