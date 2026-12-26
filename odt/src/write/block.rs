@@ -67,6 +67,8 @@ struct Level {
     /// The face of the mark and whether it is bold
     font: Option<String>,
     bold: bool,
+    /// [`Paragraph::list_jc`]
+    jc: f32,
 }
 
 struct ListStyle {
@@ -158,6 +160,7 @@ fn level_of(p: &Paragraph) -> Level {
         gap_pt: p.list_gap_pt,
         font: p.list_font.clone(),
         bold: p.list_bold,
+        jc: p.list_jc,
         // (the level number is the key of the map)
     }
 }
@@ -236,7 +239,8 @@ fn level_xml(n: u32, l: &Level, font: Option<&str>, style_name: Option<&str>) ->
         let followed = if l.no_tab { "space" } else { "listtab" };
         let _ = write!(
             x,
-            r#"<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="{followed}""#
+            r#"<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"{}><style:list-level-label-alignment text:label-followed-by="{followed}""#,
+            if l.jc == 0.0 { "" } else if l.jc < 1.0 { r#" fo:text-align="center""# } else { r#" fo:text-align="end""# }
         );
         if !l.no_tab && l.left_twips > 0 {
             let _ = write!(x, r#" text:list-tab-stop-position="{}""#, twips(l.left_twips));

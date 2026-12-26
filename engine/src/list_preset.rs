@@ -304,6 +304,7 @@ impl Paragraph {
         let mut v = self.clone();
         v.list_font = def.screen_font().map(str::to_string);
         v.list_no_tab = def.suff != S::Tab;
+        v.list_jc = if def.right { 1.0 } else { 0.0 };
         // A level with no hanging indent sends the text on to the next tab stop of the page; the
         // screen leaves a gap of that order after the mark
         if def.hang == 0 && def.suff == S::Tab {

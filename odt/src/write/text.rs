@@ -292,7 +292,13 @@ pub(crate) fn border_attrs(b: &typeset::ParaBorder) -> Attrs {
         }
     }
     if b.aru() && b.space_pt > 0.0 {
-        a.push(("fo:padding".to_string(), pt(b.space_pt)));
+        let sides = [(0, "top"), (1, "left"), (2, "bottom"), (3, "right")];
+        let own = |i: usize| if b.side(i) { b.space_of(i) } else { 0.0 };
+        if sides.iter().all(|(i, _)| !b.side(*i) || own(*i) == b.space_pt) {
+            a.push(("fo:padding".to_string(), pt(b.space_pt)));
+        } else {
+            a.extend(sides.iter().map(|(i, side)| (format!("fo:padding-{side}"), pt(own(*i)))));
+        }
     }
     a
 }

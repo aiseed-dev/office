@@ -3465,6 +3465,7 @@ fn style_para(
         // The colour of the mark alone (`w:lvl/w:rPr/w:color`)
         list_color: num.and_then(|n| shirushi.get(&(n, level)).and_then(|(_, _, c, _)| c.color.clone())),
         list_size_pt: num.and_then(|n| shirushi.get(&(n, level)).and_then(|(_, _, c, _)| c.size_pt)),
+        list_jc: num.and_then(|n| shirushi.get(&(n, level)).map(|(_, _, c, _)| c.jc)),
         // 番号の形(`w:numFmt`)と、どの番号付けか(`w:numId`)
         list_fmt: num.and_then(|n| shirushi.get(&(n, level)).map(|(_, _, _, f)| *f)),
         list_id: num.filter(|n| *n > 0),
@@ -4236,6 +4237,7 @@ pub(super) fn parse_document_rels_num(
     let mut list_no_tab = false; // w:lvl の w:suff が space か nothing
     let mut list_color: Option<String> = None; // w:lvl の w:rPr の w:color(印だけの色)
     let mut list_size_pt: Option<f32> = None; // and its w:sz
+    let mut list_jc = 0.0f32; // w:lvlJc
     let mut list_fmt: Option<typeset::ListNumFmt> = None; // w:numFmt(番号の形)
     let mut line_spacing = 0.0f32;
     let mut line_itta = false;
@@ -4548,6 +4550,7 @@ pub(super) fn parse_document_rels_num(
                               list_no_tab = false;
                               list_color = None;
                               list_size_pt = None;
+                              list_jc = 0.0;
                               line_spacing = 0.0;
                               line_itta = false;
                               line_pt = None;
@@ -4735,6 +4738,7 @@ pub(super) fn parse_document_rels_num(
                                 list = if kazu { ListKind::Number } else { ListKind::Bullet };
                                 list_color = iro.color;
                                 list_size_pt = iro.size_pt;
+                                list_jc = iro.jc;
                                 list_fmt = Some(katachi);
                                 t
                             },
@@ -5846,6 +5850,7 @@ pub(super) fn parse_document_rels_num(
                                 list = if kazu { ListKind::Number } else { ListKind::Bullet };
                                 list_color = iro.color;
                                 list_size_pt = iro.size_pt;
+                                list_jc = iro.jc;
                                 list_fmt = Some(katachi);
                                 t
                             },
@@ -6452,7 +6457,7 @@ pub(super) fn parse_document_rels_num(
                                 list_no_tab,
                                 list_color: list_color.take(),
                                 list_size_pt: list_size_pt.take(),
-                                list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false,
+                                list_gap_pt: 0.0, list_font: None, list_bold: false, list_jc: std::mem::take(&mut list_jc), outline_num: false,
                                 first_line_twips: first_line,
                                 first_line_chars,
                                 align_itta,

@@ -3894,6 +3894,8 @@ pub(crate) struct ListSpec {
     size: Option<u32>,
     font: Option<String>,
     bold: bool,
+    /// `w:lvlJc`: "left", "center" or "right"
+    jc: &'static str,
     /// The `list_id` of a multilevel preset of the gallery, which has a mark of its own on each
     /// level (the other fields are not used then)
     preset: Option<u32>,
@@ -3918,12 +3920,13 @@ impl ListSpec {
             size: p.list_size_pt.map(|v| (v * 2.0).round() as u32),
             font: p.list_font.clone(),
             bold: p.list_bold,
+            jc: if p.list_jc == 0.0 { "left" } else if p.list_jc < 1.0 { "center" } else { "right" },
             preset,
             own: None,
             def: None,
         };
         let plain = spec.fmt.is_none() && spec.text.is_none() && spec.color.is_none()
-            && spec.size.is_none() && spec.font.is_none() && !spec.bold && preset.is_none();
+            && spec.size.is_none() && spec.font.is_none() && !spec.bold && spec.jc == "left" && preset.is_none();
         (!plain || always).then_some(spec)
     }
 }
@@ -4116,10 +4119,10 @@ fn spec_abstract_xml(aid: u32, spec: &ListSpec) -> String {
         s.push_str(&format!(
             concat!(
                 r#"<w:lvl w:ilvl="{lv}"><w:start w:val="{start}"/><w:numFmt w:val="{fmt}"/>{rules}"#,
-                r#"<w:lvlText w:val="{txt}"/><w:lvlJc w:val="left"/>"#,
+                r#"<w:lvlText w:val="{txt}"/><w:lvlJc w:val="{jc}"/>"#,
                 r#"<w:pPr><w:ind w:left="{left}" w:hanging="420"/></w:pPr>{rpr}</w:lvl>"#,
             ),
-            lv = lv, start = start, fmt = fmt, rules = rules, txt = crate::read::esc(&txt), left = 420 * (lv + 1), rpr = rpr,
+            jc = spec.jc, lv = lv, start = start, fmt = fmt, rules = rules, txt = crate::read::esc(&txt), left = 420 * (lv + 1), rpr = rpr,
         ));
     }
     s.push_str("</w:abstractNum>");

@@ -1271,8 +1271,10 @@ pub(super) fn marker_cells(para: &Paragraph, m: &Metrics, marker: Option<&str>, 
     let (mk, font) = mark_look(para, mk);
     let w: f32 = mk.chars().map(|ch| m.advance_for(font.as_deref(), ch, size)).sum();
     let hang = (-first_line_mm(para, base)).max(if para.list_gap_pt > 0.0 { w + para.list_gap_pt * PT_TO_MM } else { 0.0 });
+    let before = w * para.list_jc;
+    let w = w - before;
     // The tab after the mark: to the hanging indent, or to the next tab stop when the mark is wider
-    mk.chars().count() + usize::from(tab_after_mark(para, hang) && (w < hang || para.list_gap_pt <= 0.0))
+    mk.chars().count() + usize::from(before > 0.0) + usize::from(tab_after_mark(para, hang) && (w < hang || para.list_gap_pt <= 0.0))
 }
 
 /// The numbers of the lists while a document is laid out
@@ -1300,7 +1302,10 @@ fn closes_page(doc: &Document, bi: usize) -> bool {
     let empty = |i: usize| matches!(&doc.blocks[i], Block::Para(p) if !paragraph_prints(p) && p.anchors.is_empty());
     let after_table = |i: usize| i > 0 && matches!(doc.blocks[i - 1], Block::Table(_));
     if ends(bi) {
-        return true;
+        // LibreOffice gives it its room like any other, and a page that has nothing else (MEASURED
+        // on 26.8.3.1, 2026-12-26). The line of 1pt is not in the file: the reader puts it after
+        // a table to end the section
+        return !doc.odf_source || matches!(&doc.blocks[bi], Block::Para(p) if p.line_pt == Some((1.0, true)));
     }
     if doc.odf_source || !after_table(bi) {
         return false;
@@ -1463,6 +1468,15 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
             fmt.bold = true;
         }
         let (mk, font) = mark_look(para, mk);
+        // **A mark aligned right ends where the others begin** (`w:lvlJc`, ECMA-376 17.9.7; "III."
+        // of a table of contents stands left of "I."), one aligned at the center stands round that
+        // place. A tab that goes back takes it there
+        let before = mk.chars().map(|ch| m.advance_for(font.as_deref(), ch, size)).sum::<f32>() * para.list_jc;
+        if before > 0.0 {
+            cur.push(Cell { ch: '\t', x_mm: 0.0, w_mm: -before, size_pt: size, fmt: CharFormat::default(),
+                            font: font.clone(), off: 0, kern_mm: 0.0 });
+            w_cur -= before;
+        }
         for ch in mk.chars() {
             let w = m.advance_for(font.as_deref(), ch, size);
             // 印は本文の一部ではないので off は段落頭(0)のまま
@@ -1784,7 +1798,64 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
                 }
             }
             let head = cells.first().map(|c| c.ch);
-            if has_break(&cur, head, kinsoku, kin) || kin.uax14 && cur.iter().any(|c| c.ch == ' ') {
+            // **Where a blank is what no longer fits, an odt breaks after the blanks**, whatever
+            // follows them: 「理由：」 and 18 wide blanks past the end of the line are followed by a
+            // line with the closing bracket alone (sw/source/core/text/guess.cxx looks at the
+            // character at the cut first; LibreOffice 26.8.3.1, 2026-12-26)
+            let blanks = cur.iter().rev().take_while(|c| matches!(c.ch, ' ' | '\u{3000}')).count();
+            let after_blanks = kin.uax14 && blanks > 0 && blanks < cur.len() && w_cur > measure + FIT_EPS_MM;
+            // **One letter of the next word stays on the line in Western text whose language is
+            // Japanese**, where one fits and two do not ("Aliquam n" + "on varius"). MEASURED on
+            // LibreOffice 26.8.3.1 (2026-12-26) with 31 texts in 50 widths: with two letters that
+            // fit the word goes on whole; the sign before the word counts as its first letter
+            // ('"' + 'quam"') unless it may not end a line; in English no word is cut
+            if kin.uax14 && plan.is_none() && !after_blanks {
+                let ja = |c: &Cell| {
+                    c.fmt.lang.as_deref().is_some_and(|l| l.split('-').next() == Some("ja"))
+                        && !c.fmt.itta.asian
+                        && !c.ch.is_whitespace()
+                        && crate::font::odf_script(c.ch) != Some(true)
+                };
+                let may_end = |line: &[Cell], next: char| {
+                    let i = line.len();
+                    i > 0 && !kin.uax14_joins_at(|k| line[k].ch, i, next) && !(kinsoku && (kin.bars_start(next) || kin.bars_end(line[i - 1].ch)))
+                };
+                let one = match &cells[..] {
+                    [a, b, ..] if ja(a) && ja(b) && w_cur + a.w_mm <= measure + FIT_EPS_MM => {
+                        let mut w = w_cur;
+                        let fits = |c: &&Cell| {
+                            w += c.w_mm;
+                            w <= measure + FIT_EPS_MM
+                        };
+                        let mut at = cells.iter().take_while(fits).count();
+                        // (a sign that may not begin a line takes the letter before it along first)
+                        while kinsoku && at > 1 && at < cells.len() && (kin.bars_start(cells[at].ch) || kin.bars_end(cells[at - 1].ch)) {
+                            at -= 1;
+                        }
+                        (at == 1 && may_end(&cur, a.ch)).then_some(1)
+                    }
+                    [a, ..] if ja(a) && w_cur + a.w_mm > measure + FIT_EPS_MM => {
+                        let last = cur.len() - 1;
+                        let c = &cur[last];
+                        (ja(c) && !(kinsoku && (kin.bars_end(c.ch) || kin.bars_start(a.ch)))
+                            && kin.uax14_joins_at(|k| cur[k].ch, cur.len(), a.ch)
+                            && may_end(&cur[..last], c.ch)).then_some(0)
+                    }
+                    _ => None,
+                };
+                if let Some(n) = one {
+                    let mut rest = cells;
+                    cur.extend(rest.drain(..n));
+                    done.push(std::mem::take(&mut cur));
+                    w_cur = rest.iter().map(|c| c.w_mm).sum();
+                    cur = rest;
+                    continue;
+                }
+            }
+            if after_blanks {
+                done.push(std::mem::take(&mut cur));
+                w_cur = 0.0;
+            } else if has_break(&cur, head, kinsoku, kin) || kin.uax14 && cur.iter().any(|c| c.ch == ' ') {
                 cur = close(&mut done, &mut cur, &mut w_cur, head, kinsoku, kin);
             } else if !matches!(&toks[ti], Tok::Word(..)) {
                 // No place to break in the whole line: it ends where it is full
@@ -2001,15 +2072,27 @@ pub(super) fn space_after_mm(para: &Paragraph, base: f32) -> f32 {
     }
 }
 
-/// The size and the face of the characters of a line whose ascent is the largest
-fn tallest_face(cells: &[Cell], own: &Option<String>) -> Option<(f32, Option<String>)> {
+/// The marks of content controls at the run ([`crate::doc::OdfControl`])
+fn control_marks(r: &Run) -> impl Iterator<Item = &(Option<String>, f32)> {
+    r.fmt.odf_control.iter().flat_map(|k| k.start.iter().chain(k.end.iter()))
+}
+
+/// The size and the face of the characters of a line whose ascent is the largest. `para` is the
+/// line as [`line_alone`] cuts it out. Blanks count only
+/// where they count for the height of the line ([`crate::font::blank_without_height`]) or where
+/// there is nothing else
+fn tallest_face(para: &Paragraph, cells: &[Cell], own: &Option<String>) -> Option<(f32, Option<String>)> {
+    let blank = |c: &Cell| crate::font::blank_without_height(c.ch);
+    let only_blanks = cells.iter().all(blank);
     cells
         .iter()
-        .filter(|c| c.size_pt > 0.0 && !c.ch.is_control())
-        .filter_map(|c| {
-            let f = c.font.clone().or_else(|| own.clone());
-            let up = crate::font::agari_em(f.as_deref())? * c.size_pt;
-            Some((up, c.size_pt, f))
+        .filter(|c| c.size_pt > 0.0 && !c.ch.is_control() && (only_blanks || !blank(c)))
+        .map(|c| (c.font.clone(), c.size_pt))
+        .chain(para.runs.iter().flat_map(control_marks).cloned())
+        .filter_map(|(f, pt)| {
+            let f = f.or_else(|| own.clone());
+            let up = crate::font::agari_em(f.as_deref())? * pt;
+            Some((up, pt, f))
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, size, f)| (size, f))
@@ -2372,6 +2455,14 @@ pub(super) fn odf_picture_line_mm(pic_mm: f32, line_mm: f32, factor: f32) -> f32
     }
 }
 
+/// How far above the top of its line a picture alone in an odt paragraph begins (mm) when the
+/// spacing is under 100%: the picture stands on the baseline, which is at 80% of the line
+/// ([`odf_picture_line_mm`]). MEASURED on LibreOffice 26.8.3.1 (2026-12-26): a picture of 212.7pt
+/// at 90% begins 59.6pt above its line
+fn odf_picture_shift_mm(pic_mm: f32, factor: f32) -> f32 {
+    if factor < 1.0 { pic_mm * (1.0 - 0.8 * factor) } else { 0.0 }
+}
+
 /// `pitch` は行グリッドの行送り(pt。0 で無し)。`exact` の段落は
 /// グリッドを見ません(その高さで固定)。`atLeast` は下限を当てた後に切り上げます。
 /// ただし **`atLeast` で値が 0 の段落は合わせません**(2026-09-09、Word の PDF で
@@ -2411,10 +2502,42 @@ pub(super) fn lh_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&st
             if snap && para.spacing() != 1.0 {
                 (pitch * PT_TO_MM * para.spacing()).max(kihon)
             } else {
-                kihon * para.spacing()
+                kihon * para.spacing() + odf_blank_spacing_mm(para, base, font, sizen)
             }
         }
     }
+}
+
+/// What a spacing of more than 100% adds to a line of an odt (mm). **LibreOffice puts it above the
+/// line**, and that of the last line below the paragraph, which shows where the lines of a
+/// paragraph are not equally high: between a line of 11.6pt and one of 18.4pt under it at 150%
+/// stand 9.2pt more, and 5.8pt the other way round (MEASURED on 26.8.3.1, 2026-12-26)
+fn odf_extra_mm(doc: &Document, para: &Paragraph, frame: &Frame, base: f32, font: Option<&str>, pitch: f32) -> f32 {
+    if !doc.odf_source || para.spacing() <= 1.0 || para.line_pt.is_some() || on_odf_grid(para, pitch) {
+        return 0.0;
+    }
+    let one = Paragraph { line_spacing: 1.0, ..para.clone() };
+    lh_of(para, frame, base, font, pitch) - lh_of(&one, frame, base, font, pitch)
+}
+
+/// What the blanks between the words of an odt line add to a spacing of more than 100%. They do not
+/// count for the height of the line, but the part over 100% goes by the tallest text with them.
+/// Blanks at the end and tabs add nothing. MEASURED on LibreOffice 26.8.3.1 (2026-12-26) with a
+/// blank of 18.4pt between words of 11.6pt: 0 at 80% and 100%, 1.0pt at 115%, 3.4pt at 150%
+fn odf_blank_spacing_mm(para: &Paragraph, base: f32, font: Option<&str>, line_mm: f32) -> f32 {
+    let over = para.spacing() - 1.0;
+    let blank = |r: &Run| !r.text.is_empty() && r.text.chars().all(crate::font::blank_without_height);
+    if over <= 0.0 || !para.runs.iter().any(blank) {
+        return 0.0;
+    }
+    let end = para.runs.iter().rposition(|r| !r.text.is_empty() && !blank(r)).unwrap_or(0);
+    let base = base * para_scale(para);
+    let tall = para.runs[..end]
+        .iter()
+        .filter(|r| blank(r) && !r.text.contains('\t'))
+        .filter_map(|r| crate::font::odf_line_pt(r.font.as_deref().or(font), r.pt(base), false))
+        .fold(0.0f32, f32::max);
+    (tall * PT_TO_MM - line_mm).max(0.0) * over
 }
 
 /// `para` with the narrower advance of its bold Yu Mincho runs in a column
@@ -2450,7 +2573,8 @@ fn line_alone(doc: &Document, para: &Paragraph, cells: &[Cell], line_no: usize) 
         return Some(Paragraph { runs: vec![r], odf_empty_face: None, odf_empty_span: None, ..para.clone() });
     }
     let one = |a: &Run, b: &Run| a.size_pt == b.size_pt && a.font == b.font;
-    if !doc.odf_source || para.runs.windows(2).all(|w| one(&w[0], &w[1])) {
+    let marks = para.runs.iter().any(|r| r.fmt.odf_control.is_some());
+    if !doc.odf_source || !marks && para.runs.windows(2).all(|w| one(&w[0], &w[1])) {
         return None;
     }
     let from = cells.iter().map(|c| c.off).min()?;
@@ -2465,7 +2589,13 @@ fn line_alone(doc: &Document, para: &Paragraph, cells: &[Cell], line_no: usize) 
                 runs.push(r.clone());
             }
         } else if let Some(t) = r.text.get(from.clamp(a, b) - a..to.clamp(a, b) - a).filter(|t| !t.is_empty()) {
-            runs.push(Run { text: t.to_string(), ..r.clone() });
+            let mut r = Run { text: t.to_string(), ..r.clone() };
+            if let Some(k) = r.fmt.odf_control.as_mut().filter(|_| from > a || to < b) {
+                let k = std::sync::Arc::make_mut(k);
+                k.start = k.start.take().filter(|_| from <= a);
+                k.end = k.end.take().filter(|_| to >= b);
+            }
+            runs.push(r);
         }
     }
     if runs.iter().any(|r| !matches!(r.text.as_str(), "" | "\n")) {
@@ -2530,6 +2660,9 @@ fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> 
         let border = if crate::font::odf_lines() { r.fmt.border().map_or(0.0, |b| 2.0 * (b.w_pt + b.pad_pt) * PT_TO_MM) } else { 0.0 };
         let mm = height(r.font.as_deref().or(font), r.pt(base))? + border;
         takai = Some(takai.map_or(mm, |t: f32| t.max(mm)));
+    }
+    for (face, pt) in para.runs.iter().flat_map(control_marks) {
+        takai = height(face.as_deref().or(font), *pt).map(|mm| takai.map_or(mm, |t| t.max(mm))).or(takai);
     }
     takai
 }
@@ -3032,7 +3165,19 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // (操作手順書と議事録の見出しが Word より 9.9pt 上にあった)。
                 // 頁が自然に変わった所では、紙に割る側(paper)が行の箱の上端を
                 // 頁の頭に合わせるので、空きは落ちます。これも Word と同じです
-                let mut mae_mm = space_between_mm(std::mem::take(&mut zen_ato), space_before_mm(para, base), !doc.no_html_auto_space);
+                let low = std::mem::take(&mut zen_ato);
+                let mut mae_mm = space_between_mm(low, space_before_mm(para, base), !doc.no_html_auto_space);
+                // What is left of it at the head of a page that a break of the file starts
+                let page_head_mm = if !doc.space_at_page_start() {
+                    0.0
+                } else if doc.odf_collapses_page_heads() {
+                    // (of a new master page the part that the space below the paragraph before
+                    // does not cover: MEASURED on LibreOffice 26.8.3.1, 2026-12-26)
+                    let new_master = bi > 0 && matches!(doc.blocks.get(bi - 1), Some(Block::Para(q)) if q.sect.as_ref().is_some_and(|s| !s.continuous));
+                    if new_master { (space_before_mm(para, base) - low).max(0.0) } else { 0.0 }
+                } else {
+                    space_before_mm(para, base)
+                };
                 // `AddParaTableSpacingAtStart` false: the space before the first paragraph of a
                 // page is not added, the first page's too (LibreOffice 25.2.3.2: a paragraph
                 // with 12pt before sits at the top margin plus its line, 67.5pt instead of 79.9pt)
@@ -3568,6 +3713,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 let mut y_row = y;
                 let mut anchor_dy = 0.0f32;
                 let mut page_push = 0.0f32;
+                let mut line_extra = None;
                 for (line_no, mut cells) in gyou.into_iter().enumerate() {
                     // Past the lines the drop cap stands beside, the text has the whole width
                     let (measure, cap_shift) = if cap_lines > 0 && line_no >= cap_lines { (measure_full, 0.0) } else { (measure, cap_shift) };
@@ -3617,6 +3763,8 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // はみ出す分は上へ伸びます。広げないと前の行に重なります
                     let all_im: Vec<&InlineImage> = para_eff.images.iter().chain(para_eff.images_new.iter()).collect();
                     let hikui = lh_of(para, frame, base, pfont.as_deref(), pitch);
+                    let extra = odf_extra_mm(doc, para, frame, base, pfont.as_deref(), pitch);
+                    y += line_extra.replace(extra).map_or(0.0, |before| extra - before);
                     // What the text of the line has above and below its baseline,
                     // for a picture that is aligned to the line
                     let moji_ue = crate::font::agari_em(pfont.as_deref())
@@ -3780,7 +3928,8 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                 if im.off != 0 {
                                     continue;
                                 }
-                                oku_gazou(&mut sheet, im, [ix, y_line - BASE_UP_MM + (t_pic - t_pic.max(0.0)) + im.valign.margins_mm().0, im.w_mm, im.h_mm]);
+                                let up = if doc.odf_source && para.line_pt.is_none() { odf_picture_shift_mm(e_h, para.spacing()) } else { 0.0 };
+                                oku_gazou(&mut sheet, im, [ix, y_line - BASE_UP_MM + (t_pic - t_pic.max(0.0)) + im.valign.margins_mm().0 - up, im.w_mm, im.h_mm]);
                                 ix += im.w_mm;
                             }
                         }
@@ -3994,7 +4143,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // name finds here gave 1.16em and a baseline 10.7pt lower (checked in its PDFs
                     // on 2026-11-11)
                     let (dip_size, dip_font) = if doc.odf_source {
-                        tallest_face(&cells, &pfont).unwrap_or((size_pt, pfont.clone()))
+                        tallest_face(para, &cells, &pfont).unwrap_or((size_pt, pfont.clone()))
                     } else {
                         (size_pt, pfont.clone())
                     };
@@ -4013,7 +4162,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                             // (an odt with `AddParaTableSpacingAtStart` false keeps no space at the top of a page)
                                             // (An empty line of 1pt stands for the page break before a table of an odt)
                                             foot_mm: para.line_pt.filter(|l| doc.odf_source && *l == (1.0, true)).map(|_| PT_TO_MM - BASE_UP_MM),
-                                            before_mm: (if line_no == 0 && doc.space_at_page_start() { space_before_mm(para, base) } else { 0.0 }) + if line_no == 0 { page_push } else { 0.0 },
+                                            before_mm: if line_no == 0 { page_head_mm + page_push } else { 0.0 },
                                             head: if line_no == 0 { marker_len } else { 0 } });
                     if doc.vertical {
                         // the height of this line becomes the width of its column
@@ -4095,15 +4244,8 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // and bottom rules run between the outer edges of these two lines
                     let hang = (para.first_line_twips.min(0) as f32) * 25.4 / 1440.0;
                     let (tx0, tx1) = (indent_mm + hang, indent_mm + measure);
-                    let pen_w = |side: usize| match para.border.pens[side] {
-                        Some(p) if !p.is_none() => p.line_pt() * (2 * p.lines() as usize - 1) as f32,
-                        _ => para.border.w_pt,
-                    };
-                    let pen_sp = |side: usize| match para.border.pens[side] {
-                        // (the space of the model where the pen has it in whole points)
-                        Some(p) if !p.is_none() && (p.space.unwrap_or(0) as f32 - para.border.space_pt).abs() > 0.5 => p.space.unwrap_or(0) as f32,
-                        _ => para.border.space_pt,
-                    };
+                    let pen_w = |side: usize| para.border.width_of(side);
+                    let pen_sp = |side: usize| para.border.space_of(side);
                     let out_l = if para.border.left { (0.5 + (pen_w(1) + pen_sp(1)) * PT_TO_MM, 0.5 + (pen_sp(1) + pen_w(1) / 2.0) * PT_TO_MM) } else { (0.0, 0.0) };
                     let out_r = if para.border.right { (0.5 + (pen_w(3) + pen_sp(3)) * PT_TO_MM, 0.5 + (pen_sp(3) + pen_w(3) / 2.0) * PT_TO_MM) } else { (0.0, 0.0) };
                     let (x0, x1) = (tx0 - out_l.0, tx1 + out_r.0);
@@ -4119,8 +4261,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // text. (Before, the descent was taken in proportion to the line height,
                     // which drew the rule through the lower half of the glyphs of a 26pt
                     // title.)
-                    let aki = para.border.space_pt * PT_TO_MM;
-                    let sita = y - BASE_UP_MM + aki + para.border.w_pt * PT_TO_MM / 2.0;
+                    let sita = y - BASE_UP_MM + (pen_sp(2) + pen_w(2) / 2.0) * PT_TO_MM;
                     // A paragraph that goes on in the same box without a `between` rule takes
                     // no room for a bottom rule
                     if !box_next || para.border.between {
@@ -4129,7 +4270,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // The top rule's centre is half its width below the top of the first
                     // line's box
                     let ue = if para.border.top && !box_prev {
-                        shade_top - BASE_UP_MM + para.border.w_pt * PT_TO_MM / 2.0
+                        shade_top - BASE_UP_MM + pen_w(0) * PT_TO_MM / 2.0
                     } else {
                         // The rule between two paragraphs, drawn above the second one
                         // inside the space the first one left below itself (measured
@@ -4192,7 +4333,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     }
                     // A box with a left or right line is filled out to the lines
                     let (fl, fr) = if para.border.aru() && !sect_dake {
-                        let side = |on: bool, i: usize| if on { 0.5 + (para.border.pens[i].filter(|p| !p.is_none()).map_or(para.border.w_pt, |p| p.line_pt() * (2 * p.lines() as usize - 1) as f32) + para.border.pens[i].filter(|p| !p.is_none()).map_or(para.border.space_pt, |p| p.space.unwrap_or(0) as f32)) * PT_TO_MM } else { 0.0 };
+                        let side = |on: bool, i: usize| if on { 0.5 + (para.border.width_of(i) + para.border.space_of(i)) * PT_TO_MM } else { 0.0 };
                         (side(para.border.left, 1), side(para.border.right, 3))
                     } else {
                         (0.0, 0.0)
@@ -5102,7 +5243,7 @@ pub fn hf_push_mm(
         // **ODF: the space after the last paragraph is not counted**
         let ato = if st.odf && last { 0.0 } else { ato };
         // (Its border and the room inside it are: 1pt each over the footer of a newsletter)
-        let border = if st.odf { p.border.top_pt() + if p.border.bottom { p.border.space_pt + p.border.w_pt } else { 0.0 } } else { 0.0 };
+        let border = if st.odf { p.border.top_pt() + if p.border.bottom { p.border.bottom_pt() } else { 0.0 } } else { 0.0 };
         (mae + border + gyou + ato) * PT_TO_MM
     };
     let kyori = if footer { pg.footer_mm } else { pg.header_mm };
@@ -6072,7 +6213,8 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // the two spaces overlap just as they do in the body
                 // ([`space_between_mm`])
                 let mut zen_ato = 0.0f32;
-                for para in &cell.paragraphs {
+                let collapses = doc.odf_collapses_cell_ends();
+                for (k_para, para) in cell.paragraphs.iter().enumerate() {
                     // **セルの中の表**(2026-09-09)。セルの内側の幅で組み、高さを
                     // セルの高さに足す。位置は第2走で決まるので、ここでは
                     // 0 を上端にして組んでおき、後でずらす
@@ -6104,7 +6246,20 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     // characters of the cell decide it, so a paragraph with
                     // nothing in it takes no height, and neither does the
                     // space round it
-                    let hide_mark = cell.hide_mark && !paragraph_prints(para);
+                    //
+                    // Nor does the empty paragraph between a table and the end of its cell in an
+                    // odt with `CollapseEmptyCellPara`, unless it has a number, a mark or a drawing
+                    // (sw/source/core/layout/calcmove.cxx, SwTextNode::IsCollapse; measured on
+                    // LibreOffice 26.8.3.1, 2026-12-26: neither its height nor its spacing counts; on a line grid it takes a
+                    // step)
+                    let shut = collapses
+                        && k_para > 0
+                        && k_para + 1 == cell.paragraphs.len()
+                        && cell.paragraphs[k_para - 1].nested.is_some()
+                        && para.list == ListKind::None
+                        && para.bookmarks.is_empty()
+                        && para.odf_empty_span.is_none();
+                    let hide_mark = (cell.hide_mark || shut) && !paragraph_prints(para);
                     let covered = (odf_bare(para) && !cell_tate)
                         .then(|| {
                             let top = y_in - BASE_UP_MM + row_hs.iter().sum::<f32>() + pad[0] + ls.iter().map(|l| l.2).sum::<f32>();
@@ -6118,7 +6273,9 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     // The section's line grid belongs to its own text direction: a
                     // column of a vertical cell is not snapped to it (Word's PDF of
                     // the Yokohama pile report, 2026-12-15: 3.2mm columns for 9pt)
-                    let plh = if hide_mark {
+                    let plh = if shut && hide_mark && !tate && on_odf_grid(para, pitch) {
+                        pitch * PT_TO_MM
+                    } else if hide_mark {
                         0.0
                     } else {
                         lh_of(para, frame, pbase, pfont.as_deref(), if tate { 0.0 } else { pitch })
@@ -6199,6 +6356,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         mid_placed[k] = true;
                     }
                     let saigo = kore.len().saturating_sub(1);
+                    let mut line_extra = None;
                     for (k, cs) in kore.drain(..).enumerate() {
                         let b0 = para0 + cs.iter().map(|c| c.off).min().unwrap_or(if k > 0 { para.text_len() } else { 0 });
                         let whole = para;
@@ -6209,6 +6367,12 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         } else {
                             plh
                         };
+                        if !tate && !hide_mark {
+                            let extra = odf_extra_mm(doc, para, frame, pbase, pfont.as_deref(), pitch);
+                            if let (Some(before), Some(l)) = (line_extra.replace(extra), ls.last_mut()) {
+                                l.2 += extra - before;
+                            }
+                        }
                         let pt = cs.first().map(|c: &Cell| c.size_pt).unwrap_or(pbase);
                         let less = if k == saigo && !tate && !hide_mark {
                             let end = cell.paragraphs.last().is_some_and(|p| std::ptr::eq(p, whole));
@@ -6240,7 +6404,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         let sage = if grid { 0.0 } else { sage };
                         // (the same rule as for a line of the body)
                         on_grid.push((grid, (doc.odf_source && !tate && !hide_mark).then(|| {
-                            let (size, face) = tallest_face(&cs, &pfont)
+                            let (size, face) = tallest_face(para, &cs, &pfont)
                                 .unwrap_or_else(|| (pt, cs.first().and_then(|c: &Cell| c.font.clone()).or_else(|| pfont.clone())));
                             // (with it the space LibreOffice keeps above the paragraph wherever it
                             // begins or goes on at the head of a page inside a cell, and whether
@@ -6840,7 +7004,12 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // (less the space after) and the picture's top is the line's top. Without this the
                 // baseline took the picture's height on top of the font's ascent, which put the
                 // picture 20mm below its line in a cell of 30mm of picture
-                let agari = if doc.odf_source && cells.is_empty() && gazou.iter().any(|g| g.0 == j && g.4) {
+                let alone = doc.odf_source && cells.is_empty() && gazou.iter().any(|g| g.0 == j && g.4);
+                let under = soko.is_none() && on_grid.get(j).and_then(|g| g.1).is_some_and(|d| d.2);
+                let agari = if alone && under {
+                    // (a spacing under 100%, [`odf_picture_shift_mm`])
+                    mae + (plh - mae - ato) * 0.8
+                } else if alone {
                     plh - ato - sage
                 } else {
                     agari
@@ -6935,7 +7104,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         _ => yy + dip - y + crate::empty_foot_mm(true),
                     }))
                 } else {
-                    (yy, dip, None)
+                    (yy, dip, (alone && under).then(|| hako_ue + plh - ato + l.pad[2] - yy))
                 };
                 sheet.lines.push(Line { cells: cells.into(), y_mm: line_y, from_body: false,
                                         x0_mm: x0 + zure + sagari, byte0: b0, cell: id,

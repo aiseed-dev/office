@@ -246,6 +246,16 @@ pub struct CsProps {
     pub italic_at: bool,
 }
 
+/// The marks at the two edges of a content control of an odt (`loext:content-control`), as (face,
+/// size in pt). LibreOffice has a character there that is not seen but counts for the height of its
+/// line. Only a mark in the East Asian face beside Western text is held, where it makes the line
+/// higher. `start` stands before the first character of the run and `end` after the last
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OdfControl {
+    pub start: Option<(Option<String>, f32)>,
+    pub end: Option<(Option<String>, f32)>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CharFormat {
     pub bold: bool,
@@ -286,6 +296,8 @@ pub struct CharFormat {
     /// 17.3.2.26): the face of a space or a bracket in it is the East Asian one, so its width and the
     /// breaks of its line follow. Read and written back
     pub hint_ea: bool,
+    /// The run is at an edge of a content control of an odt, which gives its line a height
+    pub odf_control: Option<std::sync::Arc<OdfControl>>,
     /// Every slot of the run's `w:rFonts` as the file wrote it (`w:ascii`, `w:hAnsi`, `w:eastAsia`,
     /// `w:cs`, their theme names and `w:hint`), for a save to write them again while the run's face
     /// is still one of the faces read. A run holds one face, so the others would be lost
@@ -875,12 +887,28 @@ impl ParaBorder {
     /// What the top rule adds above the first line: its width plus its `w:space`
     /// (ECMA-376 17.3.1.7 `top`, 17.3.4 `space`)
     pub fn top_pt(&self) -> f32 {
-        if self.top { self.space_pt + self.w_pt } else { 0.0 }
+        if self.top { self.space_of(0) + self.width_of(0) } else { 0.0 }
     }
 
     /// What the bottom rule (or the `between` rule) adds below the last line
     pub fn bottom_pt(&self) -> f32 {
-        if self.bottom || self.between { self.space_pt + self.w_pt } else { 0.0 }
+        let i = if self.bottom { 2 } else { 4 };
+        if self.bottom || self.between { self.space_of(i) + self.width_of(i) } else { 0.0 }
+    }
+
+    /// The space between the text and the line of side `i` (pt): the side's own `w:space`, which
+    /// may differ from the others' (17.3.4). The space of the model stands for it where the pen
+    /// has it in whole points
+    pub fn space_of(&self, i: usize) -> f32 {
+        match self.pens[i].filter(|p| !p.is_none()).map(|p| p.space.unwrap_or(0) as f32) {
+            Some(own) if (own - self.space_pt).abs() > 0.5 => own,
+            _ => self.space_pt,
+        }
+    }
+
+    /// The width of the line of side `i` (pt), the gaps of a double line included
+    pub fn width_of(&self, i: usize) -> f32 {
+        self.pens[i].filter(|p| !p.is_none()).map_or(self.w_pt, |p| p.line_pt() * (2 * p.lines() as usize - 1) as f32)
     }
 }
 
@@ -1495,6 +1523,10 @@ pub struct Paragraph {
     /// whether the mark is bold. The mark takes them instead of the text's
     pub list_font: Option<String>,
     pub list_bold: bool,
+    /// **The alignment of the list mark** (`w:lvlJc`, ECMA-376 17.9.7; `fo:text-align` of an odt's
+    /// list level): the share of its width that stands before the place of the mark, 0 for left,
+    /// 0.5 for center, 1 for right
+    pub list_jc: f32,
     /// **The heading takes its number from the outline numbering of the document**
     /// ([`Document::outline_num`]): an odt heading outside a list whose style does not say it has
     /// no list style (`style:list-style-name=""`)
@@ -1674,6 +1706,7 @@ impl Paragraph {
         self.list_gap_pt = 0.0;
         self.list_font = None;
         self.list_bold = false;
+        self.list_jc = 0.0;
         self.list_off = false;
         self.indent = 0;
         self.left_twips = 0;
@@ -3943,6 +3976,14 @@ impl KinsokuRules {
         if a == ' ' && !b.is_ascii() {
             return false;
         }
+        // A line may end before a full-width opening bracket, also after a letter or a digit
+        // ("ab" + "（"), and between an ideograph and a quotation mark that opens or closes
+        // (LibreOffice 26.8.3.1, 2026-12-26)
+        let ideograph = |c: char| c.is_alphanumeric() && crate::font::odf_script(c) == Some(true);
+        let full = |c: char| crate::font::odf_script(c) == Some(true) && KINSOKU_NO_END.contains(c);
+        if a.is_alphanumeric() && full(b) || ideograph(a) && matches!(b, '“' | '‘') || matches!(a, '”' | '’') && ideograph(b) {
+            return false;
+        }
         let mut s = String::with_capacity(8);
         s.push(a);
         s.push(b);
@@ -4525,6 +4566,7 @@ impl StyleParaLook {
         self.list_no_tab = self.list_no_tab.or(oya.list_no_tab);
         self.list_color = self.list_color.take().or_else(|| oya.list_color.clone());
         self.list_size_pt = self.list_size_pt.or(oya.list_size_pt);
+        self.list_jc = self.list_jc.or(oya.list_jc);
         self.list_fmt = self.list_fmt.or(oya.list_fmt);
         if self.list_id.is_none() {
             (self.list_id, self.list_level) = (oya.list_id, self.list_level.or(oya.list_level));
@@ -4617,6 +4659,8 @@ pub struct StyleParaLook {
     /// **The size of the list mark**, when the style names the list
     /// (docx `w:lvl/w:rPr/w:sz`, pt)
     pub list_size_pt: Option<f32>,
+    /// The alignment of the mark, when the style names the list ([`Paragraph::list_jc`])
+    pub list_jc: Option<f32>,
     /// **番号の形**(`w:numFmt`、ECMA-376 17.18.59)
     pub list_fmt: Option<ListNumFmt>,
     /// **どの番号付け(`w:numPr/w:numId`)か。** 同じ番号の段落は、間に
@@ -6998,6 +7042,22 @@ impl Document {
             || !self.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == "AddParaTableSpacingAtStart" && v == "false"))
     }
 
+    /// Whether the body text of every page but the first starts without the space above its first
+    /// paragraph, after a break too: an odt whose settings have `TabOverSpacing` and not
+    /// `TabOverMargin`, which LibreOffice writes for a docx of Word 2013 or later
+    /// (sw/source/core/layout/calcmove.cxx, SwFrame::IsCollapseUpper)
+    pub fn odf_collapses_page_heads(&self) -> bool {
+        let on = |name: &str| self.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == name && v == "true"));
+        self.odf_source && on("TabOverSpacing") && !on("TabOverMargin")
+    }
+
+    /// Whether the empty paragraph between a table and the end of the cell it stands in takes no
+    /// room: `CollapseEmptyCellPara` of an odt, on unless the settings turn it off
+    pub fn odf_collapses_cell_ends(&self) -> bool {
+        let off = |c: &Vec<(String, String, String)>| c.iter().any(|(n, _, v)| n == "CollapseEmptyCellPara" && v == "false");
+        self.odf_source && !self.odf_compat.as_ref().is_some_and(off)
+    }
+
     /// 段落の「自動」の空き(pt)。[`Paragraph::auto_before`] を見てください
     pub fn auto_space_pt(&self) -> f32 {
         if self.no_html_auto_space { 5.0 } else { 14.0 }
@@ -7129,6 +7189,7 @@ impl Document {
             pl.list_no_tab = pl.list_no_tab.or(s.para.list_no_tab);
             pl.list_color = pl.list_color.clone().or_else(|| s.para.list_color.clone());
             pl.list_size_pt = pl.list_size_pt.or(s.para.list_size_pt);
+            pl.list_jc = pl.list_jc.or(s.para.list_jc);
             pl.list_fmt = pl.list_fmt.or(s.para.list_fmt);
             if pl.list_id.is_none() {
                 (pl.list_id, pl.list_level) = (s.para.list_id, pl.list_level.or(s.para.list_level));

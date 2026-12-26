@@ -2088,6 +2088,158 @@ mod tests {
         all.flat_map(|(k, l)| l.pieces.iter().filter(|x| x.text != "x").map(move |x| (k, x.text.to_string(), 297.0 - x.y_mm))).collect()
     }
 
+    /// The words on the pages of an odt: the page, the text and its height above the page's foot (mm)
+    fn words_on_pages(body: &str, auto: &str, compat: &[&str]) -> Vec<(usize, String, f32)> {
+        let mut d = odt_with(body, &format!("{FOOT_STYLES}{auto}"), "");
+        d.footer = Default::default();
+        d.odf_compat = Some(compat.iter().map(|n| (n.to_string(), "boolean".into(), "true".into())).collect());
+        let p = super::doc_pages(&d, None).expect("no pages");
+        p.leaves.iter().enumerate().flat_map(|(k, l)| l.pieces.iter().map(move |x| (k, x.text.trim().to_string(), x.y_mm))).filter(|x| !x.1.is_empty()).collect()
+    }
+
+    /// A Latin face of this computer: a line goes by its face only when the file names one
+    fn latin_face() -> String {
+        typeset::font::for_text(None, "abc".chars()).expect("a font").0.name.clone()
+    }
+
+    /// Where the word `w` stands
+    fn word_at(all: &[(usize, String, f32)], w: &str) -> (usize, f32) {
+        let x = all.iter().find(|x| x.1.contains(w)).unwrap_or_else(|| panic!("no {w}: {all:?}"));
+        (x.0, x.2)
+    }
+
+    /// The space above the first paragraph of a page falls away after a page break when the odt says
+    /// `TabOverSpacing` without `TabOverMargin` (LibreOffice 26.8.3.1)
+    #[test]
+    fn a_paragraph_after_a_page_break_of_an_odt_starts_at_the_top() {
+        let body = r#"<text:p text:style-name="L">a</text:p><text:p text:style-name="Pb">b</text:p>"#;
+        let at = |compat: &[&str]| word_at(&words_on_pages(body, "", compat), "b");
+        let (off, on, both) = (at(&[]), at(&["TabOverSpacing"]), at(&["TabOverSpacing", "TabOverMargin"]));
+        assert_eq!((off.0, on.0, both.0), (1, 1, 1));
+        assert!((on.1 - off.1 - 5.0).abs() < 0.05 && (both.1 - off.1).abs() < 0.05, "{off:?} {on:?} {both:?}");
+    }
+
+    /// An empty paragraph that does not fit on its page takes one of its own before a new page style
+    #[test]
+    fn an_empty_paragraph_before_a_new_page_style_of_an_odt_takes_its_page() {
+        let auto = r#"<style:style style:name="M" style:family="paragraph" style:master-page-name="Standard"><style:paragraph-properties fo:line-height="1cm"/></style:style>"#;
+        let page = |lines: usize| {
+            let body = format!(r#"{}<text:p text:style-name="L"/><text:p text:style-name="M">new</text:p>"#, r#"<text:p text:style-name="L">x</text:p>"#.repeat(lines));
+            word_at(&words_on_pages(&body, auto, &[]), "new").0
+        };
+        assert_eq!((page(24), page(25)), (1, 2));
+    }
+
+    /// Blanks count neither for the height of their line nor for its baseline
+    #[test]
+    fn a_blank_of_another_size_does_not_move_the_lines_of_an_odt() {
+        let auto = format!(r#"<style:style style:name="T" style:family="paragraph"><style:text-properties style:font-name="{0}" fo:font-size="10pt"/></style:style><style:style style:name="Big" style:family="text"><style:text-properties style:font-name="{0}" fo:font-size="30pt" style:font-size-asian="30pt"/></style:style>"#, latin_face());
+        let step = |blank: &str| {
+            let body = format!(r#"<text:p text:style-name="T">one</text:p><text:p text:style-name="T">two{blank}end</text:p><text:p text:style-name="T">three</text:p>"#);
+            let all = words_on_pages(&body, &auto, &["IgnoreTabsAndBlanksForLineCalculation"]);
+            (word_at(&all, "one").1 - word_at(&all, "two").1, word_at(&all, "one").1 - word_at(&all, "three").1)
+        };
+        let (plain, big) = (step(" "), step(r#"<text:span text:style-name="Big"> </text:span>"#));
+        assert!((plain.0 - big.0).abs() < 0.05 && (plain.1 - big.1).abs() < 0.05, "{plain:?} {big:?}");
+    }
+
+    /// What a spacing over 100% adds stands above the line it belongs to
+    #[test]
+    fn the_added_part_of_a_spacing_stands_above_the_line_of_an_odt() {
+        let auto = format!(r#"<style:style style:name="S1" style:family="paragraph"><style:paragraph-properties fo:line-height="100%"/><style:text-properties style:font-name="{0}" fo:font-size="10pt"/></style:style><style:style style:name="S2" style:family="paragraph"><style:paragraph-properties fo:line-height="200%"/><style:text-properties style:font-name="{0}" fo:font-size="10pt"/></style:style><style:style style:name="Big" style:family="text"><style:text-properties style:font-name="{0}" fo:font-size="30pt"/></style:style>"#, latin_face());
+        let steps = |st: &str| {
+            let all = words_on_pages(&format!(r#"<text:p text:style-name="{st}">one<text:line-break/><text:span text:style-name="Big">two</text:span><text:line-break/>three</text:p>"#), &auto, &[]);
+            let y = |w| word_at(&all, w).1;
+            (y("one") - y("two"), y("two") - y("three"))
+        };
+        let (single, double) = (steps("S1"), steps("S2"));
+        let (to_big, to_small) = (double.0 - single.0, double.1 - single.1);
+        assert!((to_big / to_small - 3.0).abs() < 0.1, "{single:?} {double:?}");
+    }
+
+    /// The first lines of a text at many widths (the right margin grows by 0.3mm)
+    fn first_lines(text: &str, lang: &str) -> Vec<(String, String)> {
+        (0..90)
+            .map(|k| {
+                let auto = format!(r#"<style:style style:name="N" style:family="paragraph"><style:paragraph-properties fo:margin-right="{}cm"/><style:text-properties fo:font-size="10pt" fo:language="{lang}"/></style:style>"#, 11.0 + k as f32 * 0.03);
+                let d = odt_with(&format!(r#"<text:p text:style-name="N">{text}</text:p>"#), &auto, "");
+                let l = super::doc_pages(&d, None).expect("no pages").sheet.lines;
+                let t = |i: usize| l.get(i).map(|l| l.cells.iter().map(|c| c.ch).collect::<String>()).unwrap_or_default();
+                (t(0), t(1))
+            })
+            .collect()
+    }
+
+    /// One letter of a word stays on the line in Western text marked Japanese, and never two
+    #[test]
+    fn one_letter_of_a_word_stays_on_the_line_in_text_marked_japanese() {
+        let text = "Aliquam erat volutpat varius semper";
+        let cut = |lang: &str| {
+            first_lines(text, lang).iter().filter_map(|(a, _)| {
+                let last = a.trim_end().rsplit(' ').next().unwrap_or("").to_string();
+                (!text.split(' ').any(|w| w == last)).then_some(last)
+            }).collect::<Vec<_>>()
+        };
+        let (ja, en) = (cut("ja"), cut("en"));
+        assert!(!ja.is_empty() && ja.iter().all(|w| w.chars().count() == 1), "{ja:?}");
+        assert!(en.is_empty(), "{en:?}");
+    }
+
+    /// A line may break between a letter and a full-width opening bracket, and where a blank is what
+    /// no longer fits it breaks after the blanks, also before a closing bracket
+    #[test]
+    fn lines_of_an_odt_break_before_brackets_as_in_libreoffice() {
+        assert!(first_lines("一二三四五六七八九十一二abcdef（注）", "en").iter().any(|(a, b)| a.ends_with("abcdef") && b.starts_with('（')));
+        let blanks = first_lines(&format!("理由：{}）", "\u{3000}".repeat(40)), "en");
+        assert!(blanks.iter().all(|(a, b)| a.starts_with("理由：") && b == "）"), "{:?}", blanks[0]);
+    }
+
+    /// The empty paragraph between a table and the end of its cell takes no room
+    #[test]
+    fn an_empty_paragraph_after_a_table_in_a_cell_of_an_odt_takes_no_room() {
+        let auto = r#"<style:style style:name="Cn" style:family="table-cell"><style:table-cell-properties fo:padding="0cm" fo:border="none"/></style:style>"#;
+        let after = |end: &str| {
+            let table = |inner: &str| format!(r#"<table:table><table:table-column table:style-name="Co"/><table:table-row><table:table-cell table:style-name="Cn">{inner}</table:table-cell></table:table-row></table:table>"#);
+            let body = format!(r#"{}<text:p text:style-name="L">after</text:p>"#, table(&format!(r#"{}{end}"#, table(r#"<text:p text:style-name="L">in</text:p>"#))));
+            let all = words_on_pages(&body, auto, &[]);
+            word_at(&all, "in").1 - word_at(&all, "after").1
+        };
+        let none = after(r#"<text:p text:style-name="Sp"/>"#);
+        assert!((none - 10.0).abs() < 0.1, "{none}");
+        assert!((after(r#"<text:p text:style-name="L"/><text:p text:style-name="L"/>"#) - 30.0).abs() < 0.1);
+        assert!((after(r#"<text:p text:style-name="L"><text:bookmark text:name="b"/></text:p>"#) - 20.0).abs() < 0.1);
+    }
+
+    /// A number aligned right ends where one aligned left begins, and the text stays where it is
+    #[test]
+    fn a_list_number_aligned_right_ends_at_its_place() {
+        let at = |jc: &str| {
+            let auto = format!(r#"<text:list-style style:name="Ls"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="I"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" {jc}><style:list-level-label-alignment text:label-followed-by="listtab" fo:text-indent="-1cm" fo:margin-left="4cm"/></style:list-level-properties></text:list-level-style-number></text:list-style>"#);
+            let d = odt_with(r#"<text:list text:style-name="Ls"><text:list-item><text:p>text</text:p></text:list-item></text:list>"#, &auto, "");
+            let p = super::doc_pages(&d, None).unwrap().leaves.remove(0).pieces;
+            let find = |w: &str| p.iter().find(|x| x.text.contains(w)).map(|x| (x.x_mm, x.w_mm)).unwrap_or_else(|| panic!("no {w}"));
+            (find("I."), find("text").0)
+        };
+        let ((left, w), text) = at("");
+        let ((right, _), text2) = at(r#"fo:text-align="end""#);
+        let ((mid, _), text3) = at(r#"fo:text-align="center""#);
+        assert!((left - 50.0).abs() < 0.05 && (right + w - 50.0).abs() < 0.05 && (mid + w / 2.0 - 50.0).abs() < 0.05, "{left} {right} {mid} {w}");
+        assert!((text - 60.0).abs() < 0.05 && (text2 - text).abs() < 0.01 && (text3 - text).abs() < 0.01);
+    }
+
+    /// Each line of a paragraph's border keeps its own distance to the text
+    #[test]
+    fn the_bottom_line_of_a_paragraph_keeps_its_own_distance() {
+        let next = |pad: &str| {
+            let auto = format!(r#"<style:style style:name="H" style:family="paragraph"><style:paragraph-properties fo:line-height="1cm" fo:border-bottom="1pt solid #000000" fo:border-top="none" {pad}/></style:style>"#);
+            let all = words_on_pages(r#"<text:p text:style-name="H">head</text:p><text:p text:style-name="L">text</text:p>"#, &auto, &[]);
+            word_at(&all, "head").1 - word_at(&all, "text").1
+        };
+        let plain = next(r#"fo:padding="0cm""#);
+        assert!((next(r#"fo:padding-top="0cm" fo:padding-bottom="10pt""#) - plain - 10.0 * 25.4 / 72.0).abs() < 0.05);
+        assert!((next(r#"fo:padding-top="10pt" fo:padding-bottom="0cm""#) - plain).abs() < 0.05);
+    }
+
     const ROW_LINES: &str = r#"<text:p text:style-name="L">a</text:p><text:p text:style-name="L">b</text:p>"#;
 
     /// A row of an odt with a least height goes to the next page whole when only its text would
@@ -5261,6 +5413,7 @@ fn odf_stand_ins(d: &mut typeset::Document) {
         }
         cut(start, r.text.len(), now == Some(true));
     };
+    let own_face = d.font.clone().filter(|f| !f.is_empty());
     let mut para = |p: &mut typeset::Paragraph| {
         let mut runs = Vec::with_capacity(p.runs.len());
         for mut r in std::mem::take(&mut p.runs) {
@@ -5269,11 +5422,23 @@ fn odf_stand_ins(d: &mut typeset::Document) {
             // space to the Western face even in East Asian text)
             let weak = !r.text.is_empty() && r.text.chars().all(|c| typeset::font::odf_script(c).is_none());
             let asian = r.fmt.itta.asian || r.fmt.hint_ea && weak;
+            // East Asian text whose face has no name (a declaration with an empty `svg:font-family`)
+            // is set in the East Asian face of the default style (MEASURED on LibreOffice
+            // 26.8.3.1, 2026-12-26)
+            if r.font.is_none() && !r.text.is_empty() && (asian || typeset::font::east_asian_text(&r.text, false)) {
+                r.font = own_face.clone();
+            }
             let named = r.font.clone();
             // LibreOffice closes letters up by a sixth of their size at most (MEASURED on
             // 26.8.3.1, 2026-12-26: -3pt at 10pt and 12pt gave -1.6pt and -2pt)
             r.fmt.spacing_pt = r.fmt.spacing_pt.max(-r.size_pt.unwrap_or(base) / 6.0);
             swap(&mut r.font, &r.text.clone(), lang.as_ref(), asian);
+            if let Some(k) = r.fmt.odf_control.as_mut() {
+                let k = std::sync::Arc::make_mut(k);
+                for (face, _) in [&mut k.start, &mut k.end].into_iter().flatten() {
+                    swap(face, "", lang.as_ref(), true);
+                }
+            }
             lend(r, named, &mut runs);
         }
         p.runs = runs;

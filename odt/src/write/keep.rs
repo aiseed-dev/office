@@ -919,6 +919,7 @@ fn plain(p: &mut Paragraph, lists: &mut Vec<u32>, notes: &[Footnote]) {
     let mut runs: Vec<Run> = Vec::new();
     for mut r in std::mem::take(&mut p.runs) {
         r.fmt.itta = Default::default();
+        r.fmt.odf_control = None;
         for rev in [&mut r.fmt.rev, &mut r.fmt.rpr_change].into_iter().flatten() {
             Arc::make_mut(rev).author_no = 0;
         }

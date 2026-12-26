@@ -344,6 +344,7 @@ pub(crate) fn clear_list_mark(p: &mut typeset::Paragraph) {
     p.list_color = None;
     p.list_size_pt = None;
     p.list_bold = false;
+    p.list_jc = 0.0;
     p.list_gap_pt = 0.0;
     p.list_no_tab = false;
     p.list_off = false;

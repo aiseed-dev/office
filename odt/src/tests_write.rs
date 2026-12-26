@@ -3539,3 +3539,48 @@ fn single_spaces_after_a_tab_and_at_the_end_stay() {
     let text: String = paras_of(&d)[0].runs.iter().map(|r| r.text.as_str()).collect();
     assert_eq!(text, "a\t b\n c  d ");
 }
+
+/// The unseen mark LibreOffice has at the start of a content control is East Asian after Japanese
+/// text, with the look of the text inside: it is read, because the line grows with it. After Latin
+/// text it is as high as the text it stands before, and nothing is kept
+#[test]
+fn the_start_of_a_content_control_after_japanese_text_is_read() {
+    let auto = r#"<style:style style:name="T" style:family="text"><style:text-properties fo:font-size="8pt" style:font-size-asian="20pt"/></style:style>"#;
+    let start = |before: &str| {
+        let d = from_parts(&format!(r#"<text:p>{before}<loext:content-control loext:id="1"><text:span text:style-name="T">bc</text:span></loext:content-control></text:p>"#), auto, "", "");
+        let p = d.paragraphs().next().unwrap();
+        p.runs.last().unwrap().fmt.odf_control.as_ref().and_then(|c| c.start.as_ref().map(|s| s.1))
+    };
+    assert_eq!(start("漢"), Some(20.0));
+    assert_eq!(start("a"), None);
+}
+
+/// A table whose width is a share of the room goes by the page it stands on
+#[test]
+fn a_table_of_shares_goes_by_the_page_it_stands_on() {
+    let layout = |n: u32, m: &str| format!(r#"<style:page-layout style:name="pm{n}"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-left="{m}" fo:margin-right="{m}"/></style:page-layout>"#);
+    let styles = format!(
+        r#"<office:automatic-styles>{}{}</office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/><style:master-page style:name="Two" style:page-layout-name="pm2"/></office:master-styles>"#,
+        layout(1, "1cm"), layout(2, "3cm")
+    );
+    let auto = r#"<style:style style:name="P" style:family="paragraph" style:master-page-name="Two"/><style:style style:name="Ta" style:family="table"><style:table-properties style:rel-width="100%"/></style:style><style:style style:name="A" style:family="table-column"><style:table-column-properties style:rel-column-width="1*"/></style:style><style:style style:name="B" style:family="table-column"><style:table-column-properties style:rel-column-width="2*"/></style:style>"#;
+    let t = r#"<table:table table:style-name="Ta"><table:table-column table:style-name="A"/><table:table-column table:style-name="B"/><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell><text:p>b</text:p></table:table-cell></table:table-row></table:table>"#;
+    let d = from_parts(&format!(r#"<text:p>x</text:p>{t}<text:p text:style-name="P">y</text:p>{t}"#), auto, &styles, "");
+    let widths: Vec<Vec<f32>> = d.blocks.iter().filter_map(|b| if let typeset::Block::Table(t) = b { Some(t.col_mm.clone()) } else { None }).collect();
+    assert_eq!(widths.len(), 2);
+    for (w, want) in widths.iter().zip([[190.0 / 3.0, 380.0 / 3.0], [50.0, 100.0]]) {
+        assert!(w.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.1), "{w:?} {want:?}");
+    }
+}
+
+/// The alignment of a list number and the distance of each line of a border are kept on saving
+#[test]
+fn number_alignment_and_border_distances_are_kept() {
+    let auto = r##"<style:style style:name="H" style:family="paragraph"><style:paragraph-properties fo:border-bottom="1pt solid #000000" fo:border-top="1pt solid #000000" fo:border-left="none" fo:border-right="none" fo:padding-top="2pt" fo:padding-bottom="8pt" fo:padding-left="0cm" fo:padding-right="0cm"/></style:style><text:list-style style:name="Ls"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="I"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" fo:text-align="end"><style:list-level-label-alignment text:label-followed-by="listtab" fo:text-indent="-1cm" fo:margin-left="4cm"/></style:list-level-properties></text:list-level-style-number></text:list-style>"##;
+    let d = built(r#"<text:p text:style-name="H">h</text:p><text:list text:style-name="Ls"><text:list-item><text:p>i</text:p></text:list-item></text:list>"#, auto, "");
+    for d in [&d, &again(&d).0] {
+        let p: Vec<_> = d.paragraphs().collect();
+        assert_eq!((p[0].border.space_of(0), p[0].border.space_of(2)), (2.0, 8.0));
+        assert_eq!(p[1].list_jc, 1.0);
+    }
+}

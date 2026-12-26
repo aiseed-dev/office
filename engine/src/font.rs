@@ -1152,6 +1152,12 @@ pub fn no_line_height(text: &str) -> bool {
     text.is_empty() || (ODF_LINES.with(|m| m.get()).is_some_and(|r| r.skip_blanks) && text.chars().all(|c| matches!(c, ' ' | '\t' | '\u{3000}')))
 }
 
+/// Whether the character is a blank that does not count for the height of its line
+/// ([`no_line_height`] has the rule for a whole text)
+pub fn blank_without_height(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\u{3000}') && ODF_LINES.with(|m| m.get()).is_some_and(|r| r.skip_blanks)
+}
+
 impl Drop for LineRules {
     fn drop(&mut self) {
         ODF_LINES.with(|m| m.set(self.0));

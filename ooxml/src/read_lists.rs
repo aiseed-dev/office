@@ -12,6 +12,8 @@ use typeset::{ListDef, ListLevelDef, ListNumFmt, Suff};
 pub(crate) struct MarkLook {
     pub color: Option<String>,
     pub size_pt: Option<f32>,
+    /// `w:lvlJc` (17.9.7) as [`typeset::Paragraph::list_jc`]
+    pub jc: f32,
 }
 
 /// The mark of each level of each `w:num`: the text, whether it is a number, its look, the format
@@ -123,6 +125,11 @@ pub(crate) fn num_markers(xml: &str) -> Marks {
             let look = MarkLook {
                 color: value(rpr, "w:color", "w:val").filter(|v| !v.is_empty() && v != "auto"),
                 size_pt: number::<f32>(rpr, "w:sz").map(|h| h / 2.0),
+                jc: match value(l, "w:lvlJc", "w:val").as_deref() {
+                    Some("right" | "end") => 1.0,
+                    Some("center") => 0.5,
+                    _ => 0.0,
+                },
             };
             out.insert((n.id, *k), (text_of(l), fmt != "bullet", look, ListNumFmt::of(&fmt)));
         }

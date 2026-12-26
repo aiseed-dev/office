@@ -2841,6 +2841,9 @@ fn jibun_wo_ateru(
         if let Some(v) = pl.list_no_tab {
             para.list_no_tab = v;
         }
+        if para.list_jc == 0.0 {
+            para.list_jc = pl.list_jc.unwrap_or(0.0);
+        }
         if para.list_size_pt.is_none() {
             para.list_size_pt = pl.list_size_pt;
         }

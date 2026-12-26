@@ -1248,6 +1248,12 @@ impl Conv {
         // The face the level itself names is the face of the mark's character (a bullet of the
         // Symbol face); the character style's own face is the one of the label's text
         p.list_font = self.face(&own, false).or_else(|| self.face(&lt, false));
+        // (In the old mode the mark is aligned inside `text:min-label-width`: not read)
+        p.list_jc = match lv.props.get("fo:text-align").map(String::as_str) {
+            Some("end" | "right") if !old_mode => 1.0,
+            Some("center") if !old_mode => 0.5,
+            _ => 0.0,
+        };
         p.list_bold = lt.get("fo:font-weight").is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600));
         if let Some(sz) = lt.get("fo:font-size").filter(|v| v.ends_with("pt")).and_then(|v| len_pt(v)) {
             p.list_size_pt = Some(sz);
@@ -1310,7 +1316,15 @@ impl Conv {
                         }
                         self.inline(c, base, col, stack)
                     }
-                    "loext:content-control" | "text:meta" | "text:variable-input" | "text:bibliography-mark"
+                    "loext:content-control" => {
+                        let from = col.len();
+                        self.inline(c, base, col, stack);
+                        let to = col.len();
+                        if to > from {
+                            col.controls.push((from, to));
+                        }
+                    }
+                    "text:meta" | "text:variable-input" | "text:bibliography-mark"
                     | "text:toc-mark" | "text:toc-mark-start" | "text:alphabetical-index-mark" => self.inline(c, base, col, stack),
                     "draw:a" => self.inline(c, base, col, stack),
                     "text:placeholder" => {}
@@ -2244,7 +2258,12 @@ impl Conv {
         let tprops = self.st.props("table", sname, "table");
         let mut t = Table { borders: typeset::TableBorders::nashi(), ..Default::default() };
         // The width: stated, or a share of the room, or all of it
-        let avail = if ctx.avail_mm > 0.0 { ctx.avail_mm } else { 170.0 };
+        // (a table of the body stands on the page the last master page made)
+        let avail = match ctx.avail_mm {
+            _ if ctx.top => self.text_width(self.cur_master.as_deref()),
+            w if w > 0.0 => w,
+            _ => 170.0,
+        };
         let table_w = match (tprops.get("style:width").and_then(|v| len_mm(v)), tprops.get("style:rel-width")) {
             (Some(w), _) => w,
             (None, Some(r)) => r.trim_end_matches('%').trim().parse::<f32>().map_or(avail, |p| avail * p / 100.0),
@@ -2943,7 +2962,7 @@ pub(crate) fn border_of_props(pp: &Props) -> Option<typeset::ParaBorder> {
         let w = pp.get(&format!("style:border-line-width-{k}")).or_else(|| pp.get("style:border-line-width"));
         Some((v, border_edge(v, w.map(String::as_str))))
     };
-    let space = pp.get("fo:padding").or_else(|| pp.get("fo:padding-top")).and_then(|v| len_pt(v)).unwrap_or(0.0);
+    let space_of = |k: &str| pp.get(&format!("fo:padding-{k}")).or_else(|| pp.get("fo:padding")).and_then(|v| len_pt(v)).unwrap_or(0.0);
     let mut bd = typeset::ParaBorder::default();
     for (k, flag, at) in [("top", 0, 0), ("bottom", 1, 2), ("left", 2, 1), ("right", 3, 3)] {
         if let Some((v, e)) = side(k) {
@@ -2953,7 +2972,7 @@ pub(crate) fn border_of_props(pp: &Props) -> Option<typeset::ParaBorder> {
                 (_, 2) => "double",
                 _ => gaps_of(v).unwrap_or("single"),
             };
-            let mut pen = typeset::BorderPen::plain(0.0, if e.on { space } else { 0.0 }, e.rgb);
+            let mut pen = typeset::BorderPen::plain(0.0, if e.on { space_of(k) } else { 0.0 }, e.rgb);
             pen.style = typeset::BORDER_STYLES.iter().position(|s| *s == kind).unwrap_or(0) as u8;
             // (The width of `double` is that of the two lines and the gap)
             let line = if e.lines == 2 { e.pt / 3.0 } else { e.pt };
@@ -2968,11 +2987,9 @@ pub(crate) fn border_of_props(pp: &Props) -> Option<typeset::ParaBorder> {
                     _ => bd.right = true,
                 }
                 bd.w_pt = bd.w_pt.max(w);
+                bd.space_pt = bd.space_pt.max(space_of(k));
             }
         }
-    }
-    if bd.aru() {
-        bd.space_pt = space;
     }
     Some(bd)
 }
@@ -3291,6 +3308,8 @@ struct Collector {
     marks: Vec<(usize, typeset::BookmarkMark)>,
     /// The comments (`office:annotation`) of the paragraph
     comments: Vec<typeset::Comment>,
+    /// The bytes of the text from which and to which a content control goes
+    controls: Vec<(usize, usize)>,
     /// The marks of the fields (a date, a time, an input field)
     fields: Vec<typeset::FieldMark>,
     /// The height (mm) of a frame that stands in the line with its top at the top of the line
@@ -3385,6 +3404,12 @@ impl Collector {
         // (Which characters are East Asian depends on the text around them, over the spans)
         let hint = |look: &Props| look.get("style:script-type").is_some_and(|v| v == "asian");
         let pieces = typeset::font::odf_pieces(&self.parts.iter().map(|(look, t, _, _)| (t.as_str(), hint(look))).collect::<Vec<_>>());
+        // The marks of a content control are weak: the first has the look of the text after it and
+        // its `style:script-type`, the last only goes with the text before it (MEASURED on
+        // LibreOffice 26.8.3.1, 2026-12-26). `now` is the script of the text so far
+        let first = |at: usize| self.controls.iter().any(|c| c.0 == at);
+        let last = |at: usize| self.controls.iter().any(|c| c.1 == at);
+        let (mut at, mut now) = (0, None);
         for ((look, _, link, note), pieces) in self.parts.into_iter().zip(pieces) {
             if let Some(n) = note {
                 let mut run = c.run_from(String::new(), &look, false, layer);
@@ -3392,11 +3417,35 @@ impl Collector {
                 runs.push(run);
                 continue;
             }
+            let mark = || c.size_of(&look, true).map(|pt| (c.face(&look, true), pt));
+            // (a control can begin inside a piece that has one look)
+            let mut cut = Vec::with_capacity(pieces.len());
+            let mut from = at;
             for (piece, asian) in pieces {
+                let (mut rest, mut place) = (piece.as_str(), from);
+                from += piece.len();
+                let mut inside: Vec<usize> = self.controls.iter().map(|c| c.0).filter(|&c| hint(&look) && !asian && c > place && c < from).collect();
+                inside.sort_unstable();
+                inside.dedup();
+                for c in inside {
+                    let (a, b) = rest.split_at(c - place);
+                    cut.push((a.to_string(), asian));
+                    (rest, place) = (b, c);
+                }
+                cut.push((rest.to_string(), asian));
+            }
+            for (piece, asian) in cut {
+                let begins = first(at) && !asian && (hint(&look) || now == Some(true));
+                at += piece.len();
+                let blank = piece.chars().all(|c| c == ' ');
+                let ends = last(at) && asian && blank;
+                now = Some(asian);
+                let control = typeset::OdfControl { start: begins.then(mark).flatten(), end: ends.then(mark).flatten() };
                 let signs = asian && !typeset::font::east_asian_text(&piece, false);
                 let mut run = c.run_from(piece, &look, asian, layer);
                 run.fmt.itta.asian = signs;
                 run.fmt.link = link.clone();
+                run.fmt.odf_control = (control != typeset::OdfControl::default()).then(|| control.into());
                 runs.push(run);
             }
         }
