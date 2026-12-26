@@ -2892,6 +2892,7 @@ fn jibun_wo_ateru(
             }
         }
     }
+    crate::layout::cut_typed_runs(para);
     for r in &mut para.runs {
         // **The character style the run names** (`w:rStyle`, ECMA-376
         // 17.3.2.29). It sits between the paragraph style and the run's

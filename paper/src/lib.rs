@@ -6403,6 +6403,44 @@ mod doc_pdf_tests {
         assert_eq!(o.runs.len(), 1);
     }
 
+    /// **A letter typed into a run is drawn in the face it has after saving** (ECMA-376 17.3.2.26):
+    /// the run names one face for Latin text and one for Japanese, and the model holds the face of
+    /// the piece it was read as. The letter took the document's Latin default until the file was
+    /// opened again
+    #[test]
+    fn a_typed_letter_takes_the_face_the_run_names_for_it() {
+        let faces = |d: &typeset::Document| -> Vec<(char, Option<String>)> {
+            let mut copy = typeset::theme::compose(d, &typeset::theme::default_theme());
+            super::resolve_run_fonts(&mut copy);
+            let typeset::Block::Para(p) = &copy.blocks[0] else { panic!("no paragraph") };
+            p.runs.iter().flat_map(|r| r.text.chars().map(|c| (c, r.font.clone())).collect::<Vec<_>>()).collect()
+        };
+        let kept = |attrs: &[(&str, &str)]| Some(Box::new(typeset::KeptAttrs { attrs: attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), at: None }));
+        for (text, font, hint, attrs) in [
+            // A Latin letter in the Japanese piece, whose Japanese face is the document's
+            ("安全q規則", None, true, vec![("w:ascii", "ＭＳ 明朝"), ("w:hAnsi", "ＭＳ 明朝"), ("w:hint", "eastAsia")]),
+            // Both faces named
+            ("安全q規則", Some("ＭＳ ゴシック"), false, vec![("w:ascii", "Arial"), ("w:hAnsi", "Arial"), ("w:eastAsia", "ＭＳ ゴシック")]),
+            // Japanese in the Latin piece
+            ("ab規則", Some("Arial"), false, vec![("w:ascii", "Arial"), ("w:hAnsi", "Arial"), ("w:eastAsia", "ＭＳ ゴシック")]),
+            // A face chosen after the file was read stays
+            ("安全q規則", Some("Georgia"), false, vec![("w:ascii", "Arial"), ("w:hAnsi", "Arial"), ("w:eastAsia", "ＭＳ ゴシック")]),
+        ] {
+            let mut doc = typeset::Document::plain(text);
+            doc.font = Some("ＭＳ 明朝".into());
+            doc.font_latin = Some("Century".into());
+            let Some(typeset::Block::Para(p)) = doc.blocks.first_mut() else { panic!() };
+            p.runs[0].font = font.map(str::to_string);
+            p.runs[0].fmt.hint_ea = hint;
+            p.runs[0].fmt.fonts_kept = kept(&attrs);
+            let mut buf = std::io::Cursor::new(Vec::new());
+            ooxml::write(&doc, &mut buf).expect("docx not written");
+            let mut again = ooxml::read(std::io::Cursor::new(buf.into_inner())).expect("docx not read").0;
+            (again.font, again.font_latin) = (doc.font.clone(), doc.font_latin.clone());
+            assert_eq!(faces(&doc), faces(&again), "{text} {font:?}");
+        }
+    }
+
     /// **A heading that names a Latin face and an East Asian face takes each
     /// for its own characters** (ECMA-376 17.3.2.26). Word's Heading 1 names
     /// `majorHAnsi` (Calibri) and `majorEastAsia`; "Heading 1 見出し1" was drawn

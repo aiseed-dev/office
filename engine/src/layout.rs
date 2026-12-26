@@ -4867,11 +4867,51 @@ pub(crate) fn cut_odf_runs(p: &mut Paragraph) {
     p.runs = cut;
 }
 
+/// **Text typed into a run takes the face the file gives its kind of character.** A run of a docx
+/// names a face for Latin text and one for East Asian text (`w:rFonts`, ECMA-376 17.3.2.26); the
+/// reader cuts it into pieces, and a run of the model holds one face. A Latin letter typed into a
+/// Japanese piece was shown in the document's own Latin face until the file was opened again
+/// (2026-12-26). For the copy that is laid out, before the styles give their faces; a run whose
+/// face was changed since it was read stays as it is
+pub(crate) fn cut_typed_runs(p: &mut Paragraph) {
+    fn faces(r: &Run) -> Option<(Option<&str>, &str)> {
+        let k = r.fmt.fonts_kept.as_ref()?;
+        let get = |n: &str| k.attrs.iter().find(|(a, _)| a == n).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty());
+        let (ea, ascii) = (get("w:eastAsia"), get("w:ascii"));
+        // (With the hint, ASCII text takes `w:ascii` only)
+        let latin = if r.fmt.hint_ea && ea.is_none() { ascii } else { ascii.or_else(|| get("w:hAnsi")) }?;
+        let as_read = r.font.as_deref() == ea || r.font.as_deref() == Some(latin);
+        (as_read && ea != Some(latin) && r.fmt.footnote.is_none() && r.fmt.ruby.is_none()).then_some((ea, latin))
+    }
+    let right = |r: &Run| {
+        let Some((ea, latin)) = faces(r) else { return true };
+        let want = r.font.as_deref() == ea;
+        debug_assert!(want || r.font.as_deref() == Some(latin));
+        r.text.chars().all(|c| c == ' ' || crate::font::east_asian_slot(c, r.fmt.hint_ea) == want)
+    };
+    if p.runs.iter().all(right) {
+        return;
+    }
+    let mut cut: Vec<Run> = Vec::with_capacity(p.runs.len() + 2);
+    for r in std::mem::take(&mut p.runs) {
+        if right(&r) {
+            cut.push(r);
+            continue;
+        }
+        let (ea, latin) = faces(&r).map(|(e, l)| (e.map(str::to_string), l.to_string())).expect("a run that is not right has faces");
+        for (text, asian) in crate::font::split_by_slot(&r.text, r.fmt.hint_ea) {
+            cut.push(Run { text, font: if asian { ea.clone() } else { Some(latin.clone()) }, ..r.clone() });
+        }
+    }
+    p.runs = cut;
+}
+
 /// Cuts each run that has no face of its own and holds both East Asian and
 /// other characters into pieces that each take one face slot, because Word
 /// picks the face per character by its block (ECMA-376 17.3.2.26). Only the
 /// layout copy is cut; the document being saved keeps its runs whole.
 pub fn cut_mixed_runs(p: &mut Paragraph) {
+    cut_typed_runs(p);
     let mut cut: Vec<Run> = Vec::with_capacity(p.runs.len());
     for r in std::mem::take(&mut p.runs) {
         // (A run of an odt that was found to be East Asian is not cut again by Word's rule)
