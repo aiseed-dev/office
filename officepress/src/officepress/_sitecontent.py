@@ -260,8 +260,10 @@ def trash(folder: str, path: str) -> dict:
     if _needs_name(f):
         return {"status": "needs_name", "path": rel, "to": "", "files": [], "commit": ""}
     s = _site.load_settings(f)
-    mine = [t for t in page_links(f, rel)
-            if t.startswith(ops.IMAGE_DIR + "/") and os.path.isfile(_abs(f, t))]
+    # a writer who may change only their own drafts moves the draft alone
+    alone = ops.only_drafts(f)
+    mine = [t for t in page_links(f, rel) if not alone
+            and t.startswith(ops.IMAGE_DIR + "/") and os.path.isfile(_abs(f, t))]
     if mine:
         used: set = set()
         for other in pages:
@@ -275,7 +277,7 @@ def trash(folder: str, path: str) -> dict:
         moves.append((pic, _free_name(f, f"{TRASH_DIR}/{pic}")))
     # comments of a page with the same name in another format stay
     stem = posixpath.splitext(rel)[0]
-    if not any(p != rel and posixpath.splitext(p)[0] == stem for p in pages):
+    if not alone and not any(p != rel and posixpath.splitext(p)[0] == stem for p in pages):
         moves += _comment_moves(f, _comment_dir(rel), f"{TRASH_DIR}/{_comment_dir(dest[len(TRASH_DIR) + 1:])}")
     for old, new in moves:
         _move(f, old, new)
@@ -353,12 +355,14 @@ def restore(folder: str, path: str) -> dict:
     original = rel[len(TRASH_DIR) + 1:]
     dest = _free_name(f, original)
     moves = [(rel, dest)]
-    for target in page_links(f, original, _read(f, rel)):
+    alone = ops.only_drafts(f)
+    for target in [] if alone else page_links(f, original, _read(f, rel)):
         held = f"{TRASH_DIR}/{target}"
         if target.startswith(ops.IMAGE_DIR + "/") and os.path.isfile(_abs(f, held)) \
                 and not os.path.lexists(_abs(f, target)):
             moves.append((held, target))
-    moves += _comment_moves(f, f"{TRASH_DIR}/{_comment_dir(original)}", _comment_dir(dest))
+    if not alone:
+        moves += _comment_moves(f, f"{TRASH_DIR}/{_comment_dir(original)}", _comment_dir(dest))
     for old, new in moves:
         _move(f, old, new)
     commit = _record(f, moves, f"ごみ箱から戻す: {posixpath.basename(dest)}")

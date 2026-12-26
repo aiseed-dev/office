@@ -36,6 +36,7 @@ __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "n
            "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
            "setup_check", "setup_server", "setup_clone", "admin_instructions", "add_writer", "parse_remote",
            "setup_personal", "save_cloudflare", "check_cloudflare", "is_personal", "scheduled_due", "publish_refusal",
+           "only_drafts", "fixed_pages", "ask_role", "undo_refused", "Refused",
            "host_fingerprint", "set_article_meta", "preview", "add_image", "image_path", "IMAGE_TYPES", "IMAGE_MAX_SIDE", "import_wxr", "ImportReport"]
 
 CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
@@ -105,10 +106,18 @@ class Conflict(_Result):
 
 
 @dataclass
+class Refused(_Result):
+    """A changed file that the server refuses from a writer who may change only their own drafts."""
+    path: str
+    kind: str = ""      # "draft": it would be all right as a draft; else "server", "place", "author"
+    reason: str = ""
+
+
+@dataclass
 class SaveResult(_Result):
     """What `save_draft` did.
 
-    status: "saved" | "nothing" | "needs_name" | "conflict" | "offline" | "error"
+    status: "saved" | "nothing" | "needs_name" | "conflict" | "offline" | "refused" | "error"
     """
     status: str = ""
     folder: str = ""
@@ -118,6 +127,7 @@ class SaveResult(_Result):
     pushed: bool = False          # sent to the server
     personal: bool = False        # a site of one person: there is no server
     conflicts: list = field(default_factory=list)  # list of Conflict (status "conflict")
+    refused: list = field(default_factory=list)    # list of Refused (status "refused"; see `undo_refused`)
     error: str = ""
     message: str = ""             # one line for the writer
 
@@ -363,8 +373,9 @@ def writer(folder: str) -> dict:
     return {"name": name, "email": email}
 
 
-def set_writer(folder: str, name: str, email: str | None = None) -> dict:
-    """Keeps the writer's name in this site folder's git settings (not in the global ones)."""
+def set_writer(folder: str, name: str, email: str | None = None, role: str | None = None) -> dict:
+    """Keeps the writer's name in this site folder's git settings (not in the global ones).
+    `role` is what the server's list says; the app then leaves out what the role may not do."""
     f = _repo_folder(folder)
     name = " ".join(name.split())
     if not name:
@@ -372,7 +383,62 @@ def set_writer(folder: str, name: str, email: str | None = None) -> dict:
     _git(f, "config", "user.name", name)
     if email:
         _git(f, "config", "user.email", email.strip())
+    if role:
+        _git(f, "config", _ROLE, role)
     return writer(f)
+
+
+_ROLE = "officepress.role"      # what the server said last. The server checks its own list
+
+
+def only_drafts(folder: str) -> bool:
+    """True if the writer's role may change only their own drafts (寄稿者), as far as this PC knows."""
+    return _git(_site_folder(folder), "config", _ROLE, check=False).out.strip() in _server.DRAFT_ROLES
+
+
+def article_base(read) -> str:
+    """The folder of the posts. `read(name)` gives the bytes of a settings file, or None."""
+    for name in _site.SETTINGS_NAMES:
+        data = read(name)
+        if data is not None:
+            with tempfile.TemporaryDirectory(prefix="ow-settings-") as tmp:
+                with open(os.path.join(tmp, name), "wb") as fh:
+                    fh.write(data)
+                return _article_base(_site.load_settings(tmp))
+    return _article_base(_site.Settings())
+
+
+def _article_base(s) -> str:
+    return (s.article_folder or "記事").strip("/")
+
+
+def fixed_pages(folder: str, articles: list) -> set:
+    """The paths of those `Article`s that a writer who may change only their own drafts may not
+    change (the server's rule, on the files as they are now)."""
+    f = _site_folder(folder)
+    name, base = writer(f)["name"], _article_base(_site.load_settings(f))
+    return {a.path for a in articles if _server.draft_refusal(a.path, a.author, a.draft, name, base)[0]}
+
+
+def ask_role(folder: str) -> str:
+    """Asks the server for the role of this PC's writer, and keeps the answer. "" if there is no
+    server or it did not answer."""
+    f = _repo_folder(folder)
+    s = _site.load_settings(f)
+    url = _origin(f) or s.repo
+    if _personal(s) or not url:
+        return ""
+    remote = parse_remote(url)
+    if remote.host is None:
+        return ""
+    try:
+        r = _on_server(remote, ["officepress-whoami"], timeout=60)
+        role = str(json.loads(r.out).get("role") or "") if r.ok else ""
+    except (SiteError, ValueError, AttributeError):
+        return ""
+    if role:
+        _git(f, "config", _ROLE, role)
+    return role
 
 
 def _commit_env(folder: str) -> dict:
@@ -469,7 +535,7 @@ def article_path(folder: str, title: str, date=None) -> str:
     f = _site_folder(folder)
     s = _site.load_settings(f)
     d = _as_date(date)
-    base = (s.article_folder or "記事").strip("/")
+    base = _article_base(s)
     sub = f"{base}/{d.year:04d}"
     here = os.path.join(f, *sub.split("/"))
     taken = {n.lower() for n in os.listdir(here)} if os.path.isdir(here) else set()
@@ -567,30 +633,38 @@ def new_page(folder: str, title: str, parent: str = "", order: int | None = None
 
 
 def _read_info(folder: str, rel: str) -> Article:
-    a = Article(path=rel, abs=os.path.join(folder, *rel.split("/")))
+    path = os.path.join(folder, *rel.split("/"))
+    try:
+        with open(path, "rb") as fh:
+            text = fh.read().decode("utf-8", "replace")
+    except OSError:
+        text = ""
+    a = _info_of(rel, text)
+    a.abs = path
+    return a
+
+
+def _info_of(rel: str, text: str) -> Article:
+    """What the head of a page says, read as the build reads it."""
+    a = Article(path=rel)
     suffix = rel.rsplit(".", 1)[-1].lower()
     a.format = suffix
     page = _site.Page(rel=rel, kind=suffix)
-    try:
-        with open(a.abs, "rb") as fh:
-            text = fh.read().decode("utf-8", "replace")
-        if suffix == "html":
-            head = _site._HeadReader()
-            head.feed(text)
-            meta = dict(head.meta)
-            meta["title"] = head.title.strip()
-            _site._apply_meta(page, meta, [])
-            if not page.categories:
-                page.categories = _site._as_list(head.meta.get("keywords"))
-        else:
-            meta = _site._front_matter(text)[0] if suffix == "md" else _site._adoc_attributes(text)
-            _site._apply_meta(page, meta, [])
-            if not page.title and suffix == "md":
-                h = re.search(r"^#[ \t]+(.+?)[ \t#]*$", _site._front_matter(text)[1], re.M)
-                if h:
-                    page.title = h.group(1).strip()
-    except OSError:
-        pass
+    if suffix == "html":
+        head = _site._HeadReader()
+        head.feed(text)
+        meta = dict(head.meta)
+        meta["title"] = head.title.strip()
+        _site._apply_meta(page, meta, [])
+        if not page.categories:
+            page.categories = _site._as_list(head.meta.get("keywords"))
+    else:
+        meta = _site._front_matter(text)[0] if suffix == "md" else _site._adoc_attributes(text)
+        _site._apply_meta(page, meta, [])
+        if not page.title and suffix == "md":
+            h = re.search(r"^#[ \t]+(.+?)[ \t#]*$", _site._front_matter(text)[1], re.M)
+            if h:
+                page.title = h.group(1).strip()
     a.title = page.title or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     a.date, a.categories, a.draft, a.tags = page.date, page.categories, page.draft, page.tags
     a.author, a.order = page.author, page.order
@@ -1101,6 +1175,10 @@ def _sync(f: str, res: SaveResult, s, choices: dict | None, env: dict):
                         l[len("remote: "):] if l.startswith("remote: ") else l
                         for l in p.err.strip().splitlines() if l.startswith("remote:")) or p.err.strip()
                     res.message = "The server refused the changes. They are recorded on this PC"
+                    ask_role(f)
+                    if only_drafts(f):
+                        res.refused = [Refused(*x) for x in _server.draft_problems(
+                            f, remote_head, head, writer(f)["name"])]
                     return
                 if re.search(r"rejected|non-fast-forward|fetch first", p.err):
                     continue   # somebody saved between our fetch and push: merge again
@@ -1108,11 +1186,58 @@ def _sync(f: str, res: SaveResult, s, choices: dict | None, env: dict):
                 res.message = "The changes are recorded on this PC. They could not be sent to the server"
                 return
             res.pushed = True
+            if only_drafts(f):
+                ask_role(f)         # the administrator may have given another role
         res.status = "saved" if (res.commit or res.merged or res.pushed) else "nothing"
         res.message = "Saved and shared" if res.status == "saved" else "Nothing has changed"
         return
     res.status, res.error = "offline", "the server changed again and again while saving"
     res.message = "The changes are recorded on this PC. Save again"
+
+
+def on_server(folder: str, path: str) -> bool:
+    """True if the server had this file at the last save or fetch."""
+    f = _repo_folder(folder)
+    return _git(f, "cat-file", "-e", f"refs/remotes/origin/{_branch(f)}:{path}", check=False).ok
+
+
+def undo_refused(folder: str, paths: list | None = None) -> dict:
+    """Takes back the changes that the server refuses from a writer who may change only their own
+    drafts, so that the next save goes through. A post of the writer that is only not a draft
+    becomes a draft. Every other file gets the content of the server again; one that is not on
+    the server is removed. The state before is recorded first, so the git history keeps it.
+    `paths`: only these files. Returns `drafts`, `restored`, `removed` (paths) and `commit`."""
+    from . import _sitecontent
+    f = _repo_folder(folder)
+    name = writer(f)["name"]
+    out: dict = {"drafts": [], "restored": [], "removed": [], "commit": ""}
+    if not name or not _born(f):
+        return out
+    ref = f"refs/remotes/origin/{_branch(f)}"
+    ref = ref if _git(f, "rev-parse", "--verify", "-q", ref, check=False).ok else ""
+    # what the server has now may be ahead of this PC: compare from where the two parted
+    base = _git(f, "merge-base", ref, "HEAD", check=False).out.strip() if ref else ""
+    found = [x for x in _server.draft_problems(f, base, "HEAD", name) if paths is None or x[0] in paths]
+    if not found:
+        return out
+    files = [p for p, _k, _w in found]
+    there = [p for p in files if os.path.lexists(os.path.join(f, *p.split("/")))]
+    _sitecontent._commit_files(f, there, "取り消す前の内容")
+    for path, kind, _why in found:
+        if kind == "draft":
+            _sitecontent._set_draft(f, path)
+            _git(f, "add", "--", path)
+            out["drafts"].append(path)
+        elif on_server(f, path):
+            _git(f, "checkout", "-q", ref, "--", path)
+            out["restored"].append(path)
+        else:
+            _git(f, "rm", "-q", "-f", "--ignore-unmatch", "--", path)
+            out["removed"].append(path)
+    if not _git(f, "diff", "--cached", "--quiet", "--", *files, check=False).ok:
+        _git(f, "commit", "-q", "-m", "サーバーが断った変更を取り消す", "--", *files, extra_env=_commit_env(f))
+        out["commit"] = _git(f, "rev-parse", "HEAD").out.strip()
+    return out
 
 
 # ---------------------------------------------------------------- 4. publish
@@ -1220,20 +1345,8 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
 def publish_refusal(folder: str) -> str:
     """Asks the server for the role of this PC's writer. Returns why the writer may not publish,
     or "" (also when the server could not be asked: `publish` then says what is wrong)."""
-    f = _repo_folder(folder)
-    s = _site.load_settings(f)
-    url = _origin(f) or s.repo
-    if _personal(s) or not url:
-        return ""
-    remote = parse_remote(url)
-    if remote.host is None:
-        return ""
-    try:
-        r = _on_server(remote, ["officepress-whoami"], timeout=60)
-        me = json.loads(r.out) if r.ok else {}
-    except (SiteError, ValueError):
-        return ""
-    return _server.publish_refusal(me["role"]) if me.get("role") else ""
+    role = ask_role(folder)
+    return _server.publish_refusal(role) if role else ""
 
 
 def _take(res: PublishResult, data: dict):
@@ -1658,7 +1771,7 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
             "送られた記録の名前は、この一覧と同じかを確かめます。\n\n"
             f"   {line}\n\n"
             "   最初の 1 人は管理者になります。役割は --role で変えられます。サーバーにサイトを作れるのは管理者だけ、"
-            "受信メッセージを読めるのは管理者と編集者だけです。寄稿者は公開できません。\n"
+            "受信メッセージを読めるのは管理者と編集者だけです。寄稿者は自分の下書きだけを保存でき、公開できません。\n"
             "3. パスワードでの ssh ログインを止めます。/etc/ssh/sshd_config.d/50-officepress.conf に次の 2 行を書き、"
             "`sshd -t` で確かめてから、ssh を再読み込みします。\n\n"
             "   PasswordAuthentication no\n"
@@ -1677,7 +1790,7 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
         "few operations of the app. Each pushed record must carry the same name and e-mail as the list.\n\n"
         f"   {line}\n\n"
         "   The first writer becomes an administrator. --role changes the role. Only 管理者 can make the site on the "
-        "server, only 管理者 and 編集者 can read the messages of the contact forms, and 寄稿者 cannot publish.\n"
+        "server, only 管理者 and 編集者 can read the messages of the contact forms, and 寄稿者 can save only their own drafts and cannot publish.\n"
         "3. Turn off password login for ssh. Put these two lines in /etc/ssh/sshd_config.d/50-officepress.conf, "
         "check with `sshd -t`, then reload ssh:\n\n"
         "   PasswordAuthentication no\n"
@@ -1924,7 +2037,7 @@ def setup(server: str, folder: str, key_path: str | None = None, passphrase: str
         me = c.get("writer") or {}
         if me.get("name"):
             # the server's list says who this key is: the records must carry that name and e-mail
-            set_writer(folder, me["name"], me.get("email"))
+            set_writer(folder, me["name"], me.get("email"), me.get("role"))
     except SiteError as e:
         step("server" if len(steps) < 4 else "clone", "failed", str(e))
         return out
@@ -2049,6 +2162,7 @@ def main(argv: list | None = None) -> int:
         p.add_argument("--theirs", action="append", metavar="PATH", help="keep the server's lines in PATH")
         p.add_argument("--both", action="append", metavar="PATH", help="keep both, the writer's first")
         p.add_argument("--text", action="append", metavar="PATH=FILE", help="use the text of FILE for PATH")
+    cmd("undo-refused", "take back the changes that the server refuses from a 寄稿者, who can save only their own drafts")
     p = cmd("history", "who changed what and when")
     p.add_argument("--path", help="only this file (under the site folder)")
     p.add_argument("--limit", type=int, default=50)
@@ -2204,6 +2318,10 @@ def main(argv: list | None = None) -> int:
             r = resolve_conflicts(a.folder, _parse_choices(a), a.message)
             _emit(r, js, _save_text(r))
             return _exit_code(r.status)
+        if a.cmd == "undo-refused":
+            r = undo_refused(a.folder)
+            _emit(r, js, "\n".join(f"{k}: {p}" for k in ("drafts", "restored", "removed") for p in r[k]) or "nothing")
+            return 0
         if a.cmd == "publish":
             r = publish(a.folder, a.message, _parse_choices(a))
             _emit(r, js, r.status + ": " + r.message + (f"\n  {r.url}" if r.url else "")

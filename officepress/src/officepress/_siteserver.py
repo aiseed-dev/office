@@ -17,7 +17,9 @@ repository. It is outside the working tree and outside the git directory, so a p
 change it, and it exists before the repository does. Only the account's owner (the
 administrator) can write it, with `officepress add-writer --record`. The role decides who
 makes the site on the server (`SETUP_ROLES`), who publishes (`PUBLISH_ROLES`) and who reads
-the messages of the contact forms (`INQUIRY_ROLES`). Every writer can save. The hook is built from a list of checks (`CHECKS`), so that per-path checks can be added.
+the messages of the contact forms (`INQUIRY_ROLES`). A contributor (`DRAFT_ROLES`) can save
+only their own drafts: the hook looks at every file that a push changes (`draft_problems`).
+The hook is built from a list of checks (`CHECKS`).
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ ALLOWED = ("git-receive-pack", "git-upload-pack", "officepress-check", "officepr
 INQUIRY_ROLES = ("管理者", "編集者")
 SETUP_ROLES = ("管理者",)
 PUBLISH_ROLES = ("管理者", "編集者", "投稿者")      # who has `publish_posts` in WordPress
+DRAFT_ROLES = ("寄稿者",)       # who can change only their own drafts
 
 
 class ServerError(Exception):
@@ -366,9 +369,82 @@ def check_identity(ctx: dict) -> list:
     return problems
 
 
-# Per-path checks (roles) are added here: each takes ctx and returns a list of problems.
-# ctx has `writer`, `writer_id`, `updates` [(old, new, ref)] and `commits`.
-CHECKS = [check_identity]
+TRASH = "ごみ箱/"
+
+
+def draft_refusal(path: str, author: str, draft: bool, name: str, base: str) -> tuple:
+    """Why the writer `name` may not change this file, as (kind, sentence); ("", "") if it is
+    their own draft. `base` is the folder of the posts. kind: "place" (not a post), "author",
+    "draft" (it is not a draft)."""
+    from .site import PAGE_SUFFIXES
+    p = path[len(TRASH):] if path.startswith(TRASH) else path
+    if not p.startswith(base + "/") or not p.lower().endswith(PAGE_SUFFIXES) \
+            or any(x.startswith(".") or not x for x in p.split("/")):
+        return "place", f"「{path}」は、投稿ではありません"
+    if not author or _norm(author) != _norm(name):
+        return "author", f"「{path}」の投稿者は「{author}」です" if author else f"「{path}」に、投稿者がありません"
+    if not draft:
+        return "draft", f"「{path}」は、下書きではありません"
+    return "", ""
+
+
+def draft_problems(git_dir: str, old: str, new: str, name: str) -> list:
+    """The files that differ between the commits `old` ("" for nothing) and `new` and are not
+    drafts of the writer `name`, before and after the change: [(path, kind, sentence)]. Only the
+    two states count: a change that was taken back in a later commit is no change. kind: see
+    `draft_refusal`, or "server" when the file on the server is the one that may not be changed."""
+    from . import _siteops
+
+    def git(*args) -> bytes:
+        return subprocess.run(["git", *args], cwd=git_dir, input=b"", capture_output=True, check=True).stdout
+
+    def split(data: bytes) -> list:
+        return data.decode("utf-8", "surrogateescape").split("\0")
+    old = old or git("hash-object", "-t", "tree", "--stdin").decode().strip()      # nothing: the empty tree
+    # the folder of the posts, by the settings that are on the server already
+    base = _siteops.article_base(lambda n: next((git("cat-file", "blob", e.split()[2]) for e in split(
+        git("ls-tree", "-z", old, "--", n)) if e), None))
+    parts = split(git("diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", old, new))
+    out = []
+    for info, path in zip(parts[::2], parts[1::2]):
+        mode0, mode1, sha0, sha1, _status = info[1:].split()
+        for before, mode, sha in ((True, mode0, sha0), (False, mode1, sha1)):
+            if mode == "000000":
+                continue            # it was not there, or it is removed
+            if mode not in ("100644", "100755"):
+                kind, why = "place", f"「{path}」は、普通のファイルではありません"
+            else:
+                kind, why = draft_refusal(path, "", True, name, base)
+                if kind != "place":
+                    a = _siteops._info_of(path, git("cat-file", "blob", sha).decode("utf-8", "replace"))
+                    kind, why = draft_refusal(path, a.author, a.draft, name, base)
+            if kind:
+                out.append((path, "server" if before else kind, why))
+                break
+    return out
+
+
+def check_drafts(ctx: dict) -> list:
+    """A contributor changes nothing but their own drafts, on the branch of the site."""
+    w = ctx["writer"]
+    if w["役割"] not in DRAFT_ROLES:
+        return []
+    gd = ctx["git_dir"]
+    branch = _git("symbolic-ref", "-q", "HEAD", cwd=gd, check=False).stdout.strip()
+    problems = []
+    for old, new, ref in ctx["updates"]:
+        if ref != branch:
+            problems.append(f"{ref} には送れません")
+            continue
+        problems += [why for _p, _k, why in draft_problems(gd, "" if old == _ZERO else old, new, w["名前"])]
+    if len(problems) > 10:
+        problems[10:] = [f"ほか {len(problems) - 10} 件"]
+    return [f"{w['役割']}が保存できるのは、自分の下書きだけです。"] + problems if problems else []
+
+
+# Each check takes ctx and returns a list of problems. ctx has `git_dir`, `writer`, `writer_id`,
+# `updates` [(old, new, ref)] and `commits`.
+CHECKS = [check_identity, check_drafts]
 
 
 def hook_pre_receive(stdin_lines: list, git_dir: str | None = None) -> int:
@@ -398,7 +474,7 @@ def hook_pre_receive(stdin_lines: list, git_dir: str | None = None) -> int:
             f = ln.split("\x1f")
             if len(f) == 5:
                 commits.append(dict(zip(("sha", "an", "ae", "cn", "ce"), f)))
-    ctx = {"writer": w, "writer_id": wid, "updates": updates, "commits": commits}
+    ctx = {"git_dir": gd, "writer": w, "writer_id": wid, "updates": updates, "commits": commits}
     problems = []
     for chk in CHECKS:
         problems += chk(ctx)

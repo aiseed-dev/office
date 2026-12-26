@@ -318,5 +318,112 @@ check(t("m_dashboard") not in words(pages[1].controls), "a folder that is not a 
 ow.run = real
 
 asyncio.run(drive(Page()))
+
+
+async def drive_contributor(page, folder):
+    """The screens of a contributor (寄稿者): only their own drafts can be changed."""
+    a = app.SiteApp(page, folder)
+    await a.start()
+    menu = words(a.menu)
+    check(t("m_posts") in menu and t("m_users") in menu and t("m_tools") in menu
+          and not [k for k in ("media", "pages", "comments", "contact", "appearance") if t("m_" + k) in menu], menu)
+    check(t("publish") not in words(a.bar) and t("save_draft") in words(a.bar), words(a.bar))
+    await call(a.go("themes"))
+    check(a.screen == "dashboard" and a.error.value == t("limited_screen"), a.error.value)
+    # the list: actions for the own drafts only
+    await call(a.go("posts"))
+    check(a.head_buttons.controls and t("m_categories") not in words(a.menu), "the list")
+    by = {x.path: x for x in a.articles}
+    mine, theirs = "記事/2026/2026-12-02-mine.md", "記事/2026/2026-12-01-first.md"
+    check(a.fixed & set(by) == set(by) - {mine}, a.fixed)
+    check(t("edit") in words(a.post_row(by[mine], 0)) and t("row_trash") in words(a.post_row(by[mine], 0)), "own draft")
+    check([w for w in words(a.post_row(by[theirs], 0)) if w in (t("edit"), t("quick_edit"), t("row_trash"), t("row_preview"))]
+          == [t("row_preview")], words(a.post_row(by[theirs], 0)))
+    await a.do_quick(mine)
+    check([o.key for o in a.quick_fields["status"].options] == ["draft"], "quick edit")
+    # another post opens to look at, without the editor
+    n = len(Doc.made)
+    await a.open_article(theirs)
+    check(len(Doc.made) == n and a.current is None and a.status.value == t("limited_open"), a.status.value)
+    check(t("do_publish") not in words(a.body), words(a.body))
+    # the own draft: no picture, no publishing, and it stays a draft
+    await a.open_article(mine)
+    check(len(Doc.made) == n + 1 and not {t("publish"), t("add_image")} & set(words(a.bar)), words(a.bar))
+    check([o.key for o in a.fields["status"].options] == ["draft"] and a.note.value == t("limited_note"), a.note.value)
+    a.doc.typed = "寄稿の本文です。"
+    await click(a.bar, t("save_draft"))
+    check(not a.error.value, a.error.value)
+    check("寄稿の本文" in ops._git(folder, "show", "origin/main:" + mine).out, "sent to the server")
+    # a new post is a draft
+    await a.show_new()
+    a.fields["title"].value = "寄稿の二つ目"
+    await click(a.body, t("create"))
+    check("draft: true" in read(os.path.join(folder, *a.current.split("/"))), a.current)
+    second = a.current
+    await click(a.bar, t("save_draft"))
+    check(not a.error.value, a.error.value)
+    # changes made outside of the app are refused, shown, and taken back with one button
+    with open(os.path.join(folder, "会社案内.md"), "a", encoding="utf-8") as f:
+        f.write("勝手な変更\n")
+    write(os.path.join(folder, "画像", "x.png"), "x")
+    ops.set_article_meta(folder, second, draft=False)
+    ops.set_article_meta(folder, mine, title="題を直した")
+    a.show_list()
+    await click(a.bar, t("save_draft"))
+    said = words(a.body)
+    check(a.head.value == t("refused_title") and "「会社案内.md」は、投稿ではありません" in said and {t("undo_draft"), t("undo_server"), t("undo_remove")} <= set(said), said)
+    check("題を直した" not in ops._git(folder, "show", "origin/main:" + mine).out, "nothing is sent")
+    await click(a.body, t("undo_do"))
+    check(a.status.value == t("undo_ok") and not a.error.value, a.error.value)
+    check("勝手な変更" not in read(os.path.join(folder, "会社案内.md")) and not os.path.exists(os.path.join(folder, "画像", "x.png"))
+          and "draft: true" in read(os.path.join(folder, *second.split("/"))), "taken back")
+    await click(a.bar, t("save_draft"))
+    check(not a.error.value and "題を直した" in ops._git(folder, "show", "origin/main:" + mine).out, a.error.value)
+    # the trash: the own draft goes there and back; nobody else's, and it is not emptied
+    await a.do_trash(mine)
+    await a.go_trash()
+    check(t("empty_trash") not in words(a.body) and not a.fixed & {"ごみ箱/" + mine} and "ごみ箱/記事/2026/2026-12-03-old.md" in a.fixed, a.fixed)
+    await a.do_save()
+    check(not a.error.value, a.error.value)
+    await a.do_restore("ごみ箱/" + mine)
+    await a.do_save()
+    check(not a.error.value and ops._git(folder, "cat-file", "-e", "origin/main:" + mine, check=False).ok, a.error.value)
+    # the administrator gave another role
+    ops._git(folder, "config", "officepress.role", "投稿者")
+    await call(a.go("posts"))
+    check(t("m_appearance") in words(a.menu) and t("publish") in words(a.bar) and not a.fixed, "a new role")
+
+
+if os.name != "nt":      # the server's hook is a shell script
+    from officepress import _siteserver as srv
+    srv._save_writers(bare, {i: {"名前": n, "メール": i + "@example.com", "役割": role, "鍵": ""}
+                             for i, n, role in (("hanako", "山田 花子", "編集者"), ("kiko", "寄稿 きこ", "寄稿者"))})
+    os.environ["OFFICEPRESS_WRITER"] = "hanako"
+    head = "---\ntitle: {}\ndate: 2026-12-02\nauthor: {}\ndraft: true\n---\n\n文\n"
+    write(os.path.join(S, "記事", "2026", "2026-12-02-mine.md"), head.format("寄稿", "寄稿 きこ"))
+    write(os.path.join(S, "ごみ箱", "記事", "2026", "2026-12-03-old.md"), head.format("古い", "山田 花子"))
+    r = ops.save_draft(S)
+    check(r.status == "saved" and r.pushed, r)
+    K = os.path.join(root, "kiko")
+    site.setup_clone(bare, K)
+    ops.set_writer(K, "寄稿 きこ", "kiko@example.com", "寄稿者")
+    os.environ["OFFICEPRESS_WRITER"] = "kiko"
+    asyncio.run(drive_contributor(Page(), K))
+    # an editor publishes the draft while the contributor writes on in it
+    mine = "記事/2026/2026-12-02-mine.md"
+    ops._git(K, "config", "officepress.role", "寄稿者")
+    os.environ["OFFICEPRESS_WRITER"] = "hanako"
+    check(ops.save_draft(S).status in ("saved", "nothing"), "taken in")
+    ops.set_article_meta(S, mine, draft=False)
+    check(ops.save_draft(S).pushed, "published")
+    os.environ["OFFICEPRESS_WRITER"] = "kiko"
+    write(os.path.join(K, *mine.split("/")), read(os.path.join(K, *mine.split("/"))) + "\n続き\n")
+    r = ops.save_draft(K)
+    check(r.status == "refused" and [(x.path, x.kind) for x in r.refused] == [(mine, "server")], r)
+    check(ops.save_draft(K).status == "refused", "again, until it is taken back")
+    u = ops.undo_refused(K)
+    check(u["restored"] == [mine] and u["commit"] and read(os.path.join(K, *mine.split("/"))) == read(os.path.join(S, *mine.split("/"))), u)
+    check(ops.save_draft(K).status in ("saved", "nothing") and "続き" in ops._git(K, "log", "-p", "--", mine).out, "the text is in the history")
+    check(ops.undo_refused(K)["commit"] == "", "nothing is left to take back")
 shutil.rmtree(root, ignore_errors=True)
 print("screens: ok")

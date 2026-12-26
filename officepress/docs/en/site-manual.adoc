@@ -254,6 +254,7 @@ The line under the buttons says what happened:
 |変わった所がないので、保存しませんでした。 |There was nothing new to save
 |サーバーにつながりません。この PC には保存しました。つながるときに、もう一度保存すると送れます。 |Your changes are safe on your PC. Save again when the server can be reached
 |同じ所が直されています。どちらの文を残すか選んでください。 |A conflict. See "When two people changed the same line"
+|保存できない変更 (a screen) |A 寄稿者 changed something else than their own drafts. See "What a contributor can do"
 |===
 
 The first time you save, the app asks for your name (ユーザーの名前). The name is shown in the history. It is kept for this site on this PC only. ユーザー > プロフィール changes it later.
@@ -276,7 +277,7 @@ Nothing is published and the network is not used while you look.
 image::../images/preview.png[The screen before publishing,720]
 
 Press この内容で公開する to publish. The app saves, asks the server to build the site, and writes the result where the site is served. On a site of one person, the app builds the site on this PC and sends it to Cloudflare Pages.
-In a team, a 寄稿者 cannot publish. The app says so, a draft stays a draft, and nothing is sent. Press 下書きで保存 to send the changes, and ask another writer to publish.
+In a team, a 寄稿者 cannot publish and has no 公開 button. See "What a contributor can do".
 The line at the top of the list tells the result: 公開しました, with the number of posts and pages. If the server cannot publish, the line says why, and publishing again is safe.
 
 === When two people changed the same line
@@ -296,6 +297,28 @@ For a file that was deleted by one side and changed by the other, the choice is 
 Press キャンセル to go back. Your changes stay on your PC, and the next save shows the conflict again.
 
 image::../images/conflict.png[The screen that shows both texts,720]
+
+=== What a contributor can do
+
+The administrator of the server gives each writer a role. A 寄稿者 (contributor) can write and save only their own drafts. An own draft is a post in the folder of the posts whose 投稿者 (`author`) is that writer and whose ステータス is 下書き. The other roles can change everything.
+
+For a 寄稿者, the app looks like this:
+
+* The menu has ダッシュボード, 投稿, ユーザー, ツール and 設定 only
+* There is no 公開 button. Save the draft with 下書きで保存, and ask a 管理者, 編集者 or 投稿者 to publish it
+* In 投稿一覧, a post that cannot be changed has プレビュー only. When you open it, the app shows the preview, not the editor
+* ステータス has 下書き only. 画像を入れる is not there, and neither is ゴミ箱を空にする
+* An own draft can be moved to the trash and back
+
+Once a draft is published, the 寄稿者 can no longer change it. When another writer sets it back to 下書き, it can be changed again.
+
+The server checks this as well. When something else was changed outside of the app, or a draft was published while you were writing in it, the save stops at the screen 保存できない変更. Nothing is sent. The screen lists each file with the reason. この変更を取り消す takes these changes back, so that your other changes can be saved:
+
+* Your own post that is not a draft becomes a draft again
+* A file that is on the server gets the content of the server again
+* A file that is not on the server is removed from this PC
+
+The state before is kept in the git history of this PC.
 
 === History
 
@@ -576,10 +599,12 @@ officepress add-writer hanako --repo /srv/blog.git \
 |Make the site on the server (`officepress-setup-server`) |yes |no |no |no
 |Publish (`officepress-publish`) |yes |yes |yes |no
 |Read, move and delete 受信メッセージ (`officepress-inquiries`) |yes |yes |no |no
-|Save changes and take in the changes of others |yes |yes |yes |yes
+|Take in the changes of others |yes |yes |yes |yes
+|Save changes |yes |yes |yes |own drafts only
 |===
 
-The server checks the role each time. A role does not limit which files a writer can save. When a 寄稿者 saves a post as 公開済み, it goes on the site the next time another writer publishes.
+The server checks the role each time. For a 寄稿者, it compares every changed file before and after the push. Both must be a draft of that writer in the folder of the posts (`記事のフォルダー`) or in its trash; if one file is not, the whole push is refused. A 寄稿者 cannot make another branch either.
+The app on the PC keeps the role that the server said last, and asks again when a 寄稿者 saves and when a save is refused. If you change a role, the screens of that writer change after that.
 
 `--append-to` adds a line of this form to `authorized_keys`. With neither option, the command only prints the line. The Python in the line is the one that ran `add-writer`; with OfficePress from a wheel it is `python3`. `--python` sets another one.
 
@@ -596,7 +621,7 @@ With this key, the server runs only these commands. It refuses everything else w
 * `officepress-publish`: builds and publishes the site, for 管理者, 編集者 and 投稿者
 * `officepress-inquiries`: lists, moves and deletes the messages of the contact forms, for 管理者 and 編集者
 
-The server's repository gets a hook that checks what is pushed (`setup-server` installs it). For every new commit, the hook checks that the author and the committer have the name and the e-mail of this key's writer. If not, it refuses the push with a reason in Japanese, so nobody can send a change in another writer's name. A repository without a list of writers is not checked. A forced push and the removal of a branch are refused too.
+The server's repository gets a hook that checks what is pushed (`setup-server` installs it). For every new commit, the hook checks that the author and the committer have the name and the e-mail of this key's writer. If not, it refuses the push with a reason in Japanese, so nobody can send a change in another writer's name. For a 寄稿者 it also checks the changed files, as described above. A repository without a list of writers is not checked. A forced push and the removal of a branch are refused too.
 In the first setup, the app sets the name and the e-mail of the server's list as the writer of the site folder on this PC.
 
 ==== What the connection check says
@@ -862,6 +887,7 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |プレビュー |`officepress preview <folder> --path <path>`
 |公開 |`officepress publish <folder>`
 |The choices for a conflict |`officepress resolve <folder> --ours <path>` (or `--theirs`, `--both`)
+|この変更を取り消す (the changes that the server refuses from a 寄稿者) |`officepress undo-refused <folder>`
 |画像を入れる |`officepress image <folder> <path> <picture file> --alt ...`
 |履歴 |`officepress history <folder>`
 |Move to the trash |`officepress trash <folder> <path>`

@@ -584,7 +584,7 @@ else:
             listed = open(wf, encoding="utf-8").read()
             write(wf, listed.replace("管理者", "寄稿者"))
             check("寄稿者" in site.publish_refusal(pc), site.publish_refusal(pc))
-            site.new_article(pc, "寄稿", date="2026-12-23")
+            site.new_article(pc, "寄稿", date="2026-12-23", draft=True)
             r = site.publish(pc)
             check(r.status == "refused" and r.error.startswith("公開できるのは") and r.save.pushed, r)
             check(not [n for _d, _s, ns in os.walk(published2) for n in ns if "寄稿" in n], "it is not published")

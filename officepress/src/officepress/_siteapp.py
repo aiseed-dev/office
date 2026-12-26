@@ -235,6 +235,15 @@ T = {
     "name_help_personal": "履歴に出る名前です。この PC のこのサイトだけに記録します。",
     # progress
     "no_publish": "{why}。変更をサーバーに送るときは、「戻る」を押してから、「下書きで保存」を押してください。",
+    "limited_note": "あなたの役割では公開できません。公開は、ほかの人に頼んでください。",
+    "limited_open": "変えられるのは、自分の下書きだけです。この投稿は、見るだけです。",
+    "limited_open_page": "固定ページは変えられません。このページは、見るだけです。",
+    "limited_screen": "あなたの役割(寄稿者)では、この画面を使えません。",
+    "refused_title": "保存できない変更", "refused_help": "寄稿者が保存できるのは、自分の下書きだけです。次の変更は、サーバーに送れませんでした。"
+                     "「この変更を取り消す」を押すと、ほかの変更を保存できます。",
+    "undo_draft": "下書きに戻します。", "undo_server": "サーバーにある内容に戻します。", "undo_remove": "この PC から削除します。",
+    "undo_do": "この変更を取り消す", "p_undo": "変更を取り消しています…",
+    "undo_ok": "変更を取り消しました。「下書きで保存」を押すと、残りの変更をサーバーに送ります。",
     "p_save": "保存して、サーバーに送っています…", "p_publish": "公開しています…",
     "p_preview": "公開の前のページを作っています…", "p_load": "読み込んでいます…",
     "p_key": "鍵を作っています…", "p_check": "サーバーにつないでいます…",
@@ -366,6 +375,18 @@ MENU = [
     ("tools", "BUILD", [("history", "m_history")]),
     ("settings", "SETTINGS", [("setup", "m_setup")]),
 ]
+
+
+# The screens for a writer who may change only their own drafts, as WordPress shows them to a contributor
+LIMITED_SCREENS = ("dashboard", "posts", "new_post", "profile", "history", "setup")
+
+
+def menu_for(limited: bool) -> list:
+    """The menu, without the screens that the writer's role may not use."""
+    if not limited:
+        return MENU
+    kept = [(sec, icon, [x for x in subs if x[0] in LIMITED_SCREENS]) for sec, icon, subs in MENU]
+    return [m for m in kept if m[2]]
 
 
 def menu_section(screen: str) -> str:
@@ -986,6 +1007,8 @@ class SiteApp(formapp.FormScreens):
         self.folded = False                # the menu shows its icons only
         self.menu_width = 0                # how much of the window the menu takes now
         self.pages = False                 # the list shows the fixed pages, not the posts
+        self.limited = False               # the writer may change only their own drafts (寄稿者)
+        self.fixed: set = set()            # the rows of the list that this writer may not change
         self.reset_filter()
         self.current: str | None = None    # the article in the editor (path under the folder)
         self.article = None                # the same as an `Article`: what is written in the file
@@ -1095,6 +1118,7 @@ class SiteApp(formapp.FormScreens):
         """Starts a screen: its title, the buttons beside the title and the row under it. `screen`
         is a screen of the menu; "" is one without the menu (the editor, the first setup)."""
         self.screen = screen
+        self.limited = bool(self.folder and is_site(self.folder) and ops.only_drafts(self.folder))
         self.title_row.visible = True
         self.head.value = title
         self.head_buttons.controls = [self.small_button(label, fn) for label, fn in buttons or []]
@@ -1130,6 +1154,9 @@ class SiteApp(formapp.FormScreens):
         async def handler(_e=None):
             if self.stay_for_menu() or self.stay_for_form():
                 return
+            if self.limited and screen not in LIMITED_SCREENS:
+                self.say("", t("limited_screen"))
+                return
             self.form, self.form_dirty, self.form_delete = None, False, ""
             self.say("")
             await fn()
@@ -1144,7 +1171,7 @@ class SiteApp(formapp.FormScreens):
         self.menu_width = self.menu.width = MENU_FOLDED if self.folded else MENU_WIDTH
         here = menu_section(self.screen)
         rows = []
-        for section, icon, subs in MENU:
+        for section, icon, subs in menu_for(self.limited):
             now = section == here
             ink = "#ffffff" if now else MENU_INK
             line = [ft.Icon(getattr(ft.Icons, icon), size=18, color=ink)]
@@ -1181,7 +1208,7 @@ class SiteApp(formapp.FormScreens):
         self.page.update()
 
     def fill_links(self):
-        subs = next((subs for sec, _i, subs in MENU if sec == menu_section(self.screen)), [])
+        subs = next((subs for sec, _i, subs in menu_for(self.limited) if sec == menu_section(self.screen)), [])
         self.links.visible = self.folded and self.menu.visible and len(subs) > 1
         self.links.controls = [self.link(t(label), self.go(k), PAGE_INK if k == self.screen else LINK,
                                          bold=k == self.screen) for k, label in subs]
@@ -1222,7 +1249,8 @@ class SiteApp(formapp.FormScreens):
             ft.Icon(ft.Icons.HOME, size=18, color=SUB_INK),
             ft.Container(expand=True, content=ft.Text(title or os.path.basename(self.folder), size=13, color=MENU_INK,
                                                       no_wrap=True)),
-            button(t("save_draft"), self.do_save), button(t("publish"), self.do_publish_site),
+            button(t("save_draft"), self.do_save),
+            *([] if self.limited else [button(t("publish"), self.do_publish_site)]),
             ft.Text(t("hello", name=name) if name else t("no_writer"), size=13, color=MENU_INK)], spacing=10)
 
     async def work(self, progress: str, fn, *args, **kw):
@@ -1534,7 +1562,7 @@ class SiteApp(formapp.FormScreens):
         me = (self.check or {}).get("writer") or {}
         if me.get("name"):
             # the server's list says who this key is: the records must carry that name and e-mail
-            await asyncio.to_thread(ops.set_writer, self.folder, me["name"], me.get("email"))
+            await asyncio.to_thread(ops.set_writer, self.folder, me["name"], me.get("email"), me.get("role"))
         self.refresh_who()
         try:
             if ops.writer(self.folder)["name"]:
@@ -1687,7 +1715,8 @@ class SiteApp(formapp.FormScreens):
     def show_list(self, _e=None):
         remember_folder(self.folder)
         self.open_screen("pages" if self.pages else "posts", t("m_pages" if self.pages else "m_posts"),
-                         [(t("m_add_page"), self.show_new_page) if self.pages else (t("m_add_post"), self.show_new)])
+                         [(t("m_add_post"), self.show_new)] if not self.pages else
+                         [] if ops.only_drafts(self.folder) else [(t("m_add_page"), self.show_new_page)])
         self.current = None
         self.fields = {}
         self.body.scroll = None
@@ -1702,6 +1731,8 @@ class SiteApp(formapp.FormScreens):
             self.articles = [a for a in found if (a.kind == "page") == self.pages]
             # the trash is one folder: a page is an entry without a date
             self.trashed = [i for i in content.trash_list(self.folder) if (not i["date"]) == self.pages]
+            self.fixed = ops.fixed_pages(self.folder, self.articles + [
+                ops._read_info(self.folder, i["path"]) for i in self.trashed]) if self.limited else set()
         except SiteError as e:
             self.articles, self.trashed = [], []
             self.say("", t("e_prefix") + str(e))
@@ -1720,7 +1751,7 @@ class SiteApp(formapp.FormScreens):
             q = self.query.strip().lower()
             found = [i for i in self.trashed if q in i["title"].lower()]
         rows, self.page_no, pages = list_page(found, self.page_no)
-        shown = {i["path"] if trash else i.path for i in rows}
+        shown = {i["path"] if trash else i.path for i in rows} - self.fixed
         self.checked &= shown
 
         views = []
@@ -1744,9 +1775,9 @@ class SiteApp(formapp.FormScreens):
             else ft.DropdownOption(key="trash", text=t("bulk_trash"))])
         tools = [(self.bulk, 150), (self.btn(t("apply"), self.do_bulk), button_width(t("apply")))]
         self.month_dd = self.cat_dd = None
-        if trash:
+        if trash and not self.limited:
             tools.append((self.btn(t("empty_trash"), self.ask_empty), button_width(t("empty_trash"))))
-        elif not self.pages:
+        elif not trash and not self.pages:
             months = list_months(self.articles)
             self.month_dd = ft.Dropdown(width=150, height=40, text_size=13, dense=True, value=self.month, on_select=lambda e: None, options=[
                 ft.DropdownOption(key="", text=t("all_dates"))] + [
@@ -1802,6 +1833,9 @@ class SiteApp(formapp.FormScreens):
         return self.cells(box, head("title"), rest, border=ft.Border(bottom=ft.BorderSide(1, LINE)))
 
     def row_box(self, path: str):
+        if path in self.fixed:
+            return ft.Container()
+
         def changed(e):
             (self.checked.add if e.control.value else self.checked.discard)(path)
         return ft.Checkbox(value=path in self.checked, on_change=changed)
@@ -1835,15 +1869,16 @@ class SiteApp(formapp.FormScreens):
                 "comments": lambda: text(str(len(comments.read_comments(self.folder, a.path)) or "")),
                 "date": lambda: text(f"{t('v_' + post_status(a))}\n{date_text(a.date)}" if a.date
                                      else t("v_" + post_status(a)))}
-        return self.row_with_actions(title, [
+        change = [] if a.path in self.fixed else [
             (t("edit"), self.later(self.open_article, a.path), LINK),
             (t("quick_edit"), self.later(self.do_quick, a.path), LINK),
-            (t("row_trash"), self.later(self.do_trash, a.path), TRASH_INK),
+            (t("row_trash"), self.later(self.do_trash, a.path), TRASH_INK)]
+        return self.row_with_actions(title, change + [
             (t("row_preview"), self.later(self.show_preview, a.path, False), LINK)],
             self.row_box(a.path), [(_COLUMNS[c], cell[c]()) for c in self.columns], n)
 
     def trash_row(self, i: dict, n: int):
-        return self.row_with_actions(ft.Text(i["title"], size=14, weight=ft.FontWeight.W_600), [
+        return self.row_with_actions(ft.Text(i["title"], size=14, weight=ft.FontWeight.W_600), [] if i["path"] in self.fixed else [
             (t("restore"), self.later(self.do_restore, i["path"]), LINK)], self.row_box(i["path"]),
             [(200, ft.Text(i["original"], size=13)), (140, ft.Text(i["date"] or t("none"), size=13))], n)
 
@@ -1867,9 +1902,9 @@ class SiteApp(formapp.FormScreens):
             "tags": self.field(t("f_tags"), ", ".join(a.tags), width=w),
             "date": self.field(t("f_date"), date_input(a.date), width=w),
             "status": ft.Dropdown(label=t("f_status"), width=w, dense=True, value="draft" if a.draft else "publish",
-                                  on_select=lambda e: None, options=[
-                                      ft.DropdownOption(key="publish", text=t("v_publish")),
-                                      ft.DropdownOption(key="draft", text=t("v_draft"))])}
+                                  on_select=lambda e: None, options=[] if self.limited else [
+                                      ft.DropdownOption(key="publish", text=t("v_publish"))])}
+        f["status"].options.append(ft.DropdownOption(key="draft", text=t("v_draft")))
         lines = [["title"], ["status"]] if self.pages else [["title"], ["categories", "tags"], ["date", "status"]]
         return ft.Container(padding=12, bgcolor="#ffffff", border=ft.Border(
             bottom=ft.BorderSide(1, LINE), top=ft.BorderSide(1, LINE)), content=ft.Column([
@@ -2400,7 +2435,7 @@ class SiteApp(formapp.FormScreens):
         self.page.update()
         if not r.ok:
             return
-        ok, path = await self.work(t("p_create"), ops.new_article, self.folder, r.title, r.categories, r.date)
+        ok, path = await self.work(t("p_create"), ops.new_article, self.folder, r.title, r.categories, r.date, self.limited)
         if not ok:
             return
         rel = os.path.relpath(path, self.folder).replace(os.sep, "/")
@@ -2412,6 +2447,13 @@ class SiteApp(formapp.FormScreens):
         art = next((a for a in ops.list_articles(self.folder, include_pages=True) if a.path == rel), None)
         if art is None:
             self.say("", t("e_prefix") + rel)
+            return
+        if ops.only_drafts(self.folder) and ops.fixed_pages(self.folder, [art]):
+            self.current = None
+            await self.show_preview(rel, publish_after=False)
+            if self.preview_out:
+                self.head.value = t("preview")
+                self.say(t("limited_open_page" if art.kind == "page" else "limited_open"))
             return
         self.current = rel
         self.pages = art.kind == "page"
@@ -2445,11 +2487,11 @@ class SiteApp(formapp.FormScreens):
         self.bar.padding = ft.Padding(left=12, right=12, top=7, bottom=0)
         self.bar.content = ft.Row([
             self.link(t("to_pages" if self.pages else "to_posts"), self.back_to_list),
-            self.small_button(t("add_image"), self.do_add_image),
+            *([] if self.limited else [self.small_button(t("add_image"), self.do_add_image)]),
             ft.Container(expand=True, content=self.hint),
             self.small_button(t("save_draft"), self.do_save_article),
             self.small_button(t("preview"), self.do_preview_article),
-            self.blue_button(t("publish"), self.do_publish_article),
+            *([] if self.limited else [self.blue_button(t("publish"), self.do_publish_article)]),
             self.small_button(t("panel"), self.do_panel)], spacing=8)
 
     async def do_panel(self, _e=None):
@@ -2525,9 +2567,10 @@ class SiteApp(formapp.FormScreens):
         f = self.fields
         state = panel_state(f["status"].value, "" if self.pages else f["date"].value,
                             _site.site_now(_site.load_settings(self.folder)), self.pages)
-        f["status"].options = [ft.DropdownOption(key="publish", text=t("v_future" if state == "future" else "v_publish")),
-                               ft.DropdownOption(key="draft", text=t("v_draft"))]
-        self.note.value = t("note_" + state) if state else ""
+        f["status"].options = [] if self.limited else [
+            ft.DropdownOption(key="publish", text=t("v_future" if state == "future" else "v_publish"))]
+        f["status"].options.append(ft.DropdownOption(key="draft", text=t("v_draft")))
+        self.note.value = t("limited_note") if self.limited else t("note_" + state) if state else ""
         if not self.pages:
             f["date"].error = None if state or f["status"].value == "draft" else t("err_date")
 
@@ -2717,6 +2760,9 @@ class SiteApp(formapp.FormScreens):
             self.pending = ("save", stay)
             self.show_conflicts(r.conflicts)
             return
+        if r.refused:
+            self.show_refused(r.refused)
+            return
         self.say(explain_save(r), "" if r.status in ("saved", "nothing") else explain_save(r))
         if not stay:
             self.show_list()
@@ -2819,9 +2865,35 @@ class SiteApp(formapp.FormScreens):
             self.pending = lambda: self.do_publish_now(rel)
             self.show_name()
             return
+        if r.save and r.save.refused:
+            self.show_refused(r.save.refused)
+            return
         good = r.status == "published"
         self.show_list()
         self.say(explain_publish(r) if good else "", "" if good else explain_publish(r))
+
+    # -- changes that the server refuses from a contributor ----------------------
+
+    def show_refused(self, refused: list):
+        """What could not be sent, and one button that takes it back: without it every later save
+        would be refused too."""
+        self.current = self.doc = None
+        self.open_screen("", t("refused_title"), nav=[(t("back"), self.go_list)])
+        self.say("")
+        there = {p for p in (x.path for x in refused) if ops.on_server(self.folder, p)}
+        items = [ft.Text(t("refused_help"))]
+        for x in refused:
+            what = "undo_draft" if x.kind == "draft" else "undo_server" if x.path in there else "undo_remove"
+            items.append(ft.Column([ft.Text(x.reason, size=13, weight=ft.FontWeight.W_600),
+                                    ft.Text(t(what), size=13, color=QUIET)], spacing=2))
+        self.set_body(*items, ft.Row([self.btn(t("undo_do"), self.later(self.do_undo, [x.path for x in refused]))]))
+
+    async def do_undo(self, paths: list):
+        ok, _r = await self.work(t("p_undo"), ops.undo_refused, self.folder, paths)
+        if not ok:
+            return
+        self.show_list()
+        self.say(t("undo_ok"))
 
     # -- a conflict ------------------------------------------------------------
 
@@ -2895,6 +2967,9 @@ class SiteApp(formapp.FormScreens):
             self.show_conflicts(r.conflicts)
             return
         then, self.pending = self.pending, None
+        if r.refused:
+            self.show_refused(r.refused)
+            return
         if r.status not in ("saved", "nothing"):
             self.show_list()
             self.say("", explain_save(r))

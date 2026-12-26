@@ -278,8 +278,95 @@ for i, role in enumerate(srv.ROLES):
     check((r.returncode == 0) == (role in srv.INQUIRY_ROLES), (role, r))
     d2 = clone(f"role-{i}", f"人{i}", f"w{i}@example.com")
     r = commit_push(d2, f"{role}\n", f"w{i}")
-    check(r.returncode == 0, "every writer can save: " + r.stderr)
+    check((r.returncode == 0) == (role != "寄稿者"), "who changes any file: " + r.stderr)
 check(srv.publish_refusal("王様") and not srv.publish_refusal("投稿者"), "a role that is not known may not publish")
+
+# a contributor (人3) saves only their own drafts: what differs between the server and the push counts
+c3 = os.path.join(root, "role-3")
+run(["git", "-C", c3, "reset", "-q", "--hard", "origin/main"])
+
+
+def put(folder, files, who):
+    """Writes the files (None: removes one), commits and pushes. Returns the result of the push."""
+    for rel, text in files.items():
+        path = os.path.join(folder, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.lexists(path):
+            os.remove(path)
+        if text is not None:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+    run(["git", "-C", folder, "add", "-A"])
+    run(["git", "-C", folder, "commit", "-q", "--allow-empty", "-m", "x"])
+    return run(["git", "-C", folder, "push", "-q", "origin", "HEAD:refs/heads/main"], env=dict(env0, **{srv.WRITER_ENV: who}))
+
+
+def post(author="人3", draft=True, body="文"):
+    return f"---\ntitle: 題\ndate: 2026-12-20\n" + (f"author: {author}\n" if author else "") \
+        + ("draft: true\n" if draft else "") + f"---\n\n{body}\n"
+
+
+A = "記事/2026/"
+d1 = os.path.join(root, "role-1")          # an editor
+run(["git", "-C", d1, "pull", "-q", "--no-rebase"])
+r = put(d1, {A + "theirs.md": post("人1"), A + "live.md": post(draft=False), A + "mine.md": post(), "会社.md": "# 会社\n",
+             "ごみ箱/" + A + "old.md": post("人1")}, "w1")
+check(r.returncode == 0, r.stderr)
+run(["git", "-C", c3, "pull", "-q", "--no-rebase"])
+adoc = "= 題\n:date: 2026-12-20\n:author: 人3\n:draft: true\n\n文\n"
+page = ('<html><head><title>題</title><meta name="date" content="2026-12-20"><meta name="author" content="人3">'
+        '<meta name="draft" content="true"></head><body>文</body></html>')
+for files in ({A + "new.md": post()}, {A + "new.adoc": adoc}, {A + "new.html": page}, {A + "mine.md": post(body="直した")},
+              {A + "new.md": None}, {A + "mine.md": None, "ごみ箱/" + A + "mine.md": post()}, {"ごみ箱/" + A + "mine.md": None, A + "mine.md": post()}):
+    r = put(c3, files, "w3")
+    check(r.returncode == 0, (list(files), r.stderr))
+for files, why in (({A + "x.md": post(draft=False)}, "下書きではありません"), ({A + "x.adoc": adoc.replace(":draft: true\n", "")}, "下書きではありません"),
+                   ({A + "x.html": page.replace('content="true"', 'content="false"')}, "下書きではありません"),
+                   ({A + "x.md": post("人1")}, "投稿者は「人1」"), ({A + "x.md": post("")}, "投稿者がありません"),
+                   ({A + "x.md": post("[人3, 人1]")}, "投稿者は"),
+                   ({A + "mine.md": post(draft=False)}, "下書きではありません"), ({A + "mine.md": post("人1")}, "投稿者は「人1」"),
+                   ({A + "theirs.md": post()}, "投稿者は「人1」"), ({A + "theirs.md": None}, "投稿者は「人1」"),
+                   ({A + "live.md": post()}, "下書きではありません"), ({A + "live.md": None}, "下書きではありません"),
+                   ({"ごみ箱/" + A + "old.md": None}, "投稿者は「人1」"),
+                   ({"会社.md": post()}, "投稿ではありません"), ({"x.md": post()}, "投稿ではありません"),
+                   ({"デザイン/記事/x.html": page}, "投稿ではありません"), ({"画像/2026/x.png": "x"}, "投稿ではありません"),
+                   ({A + "x.png": "x"}, "投稿ではありません"), ({A + ".x.md": post()}, "投稿ではありません"),
+                   ({"記事2/x.md": post()}, "投稿ではありません"), ({"コメント/" + A + "mine/1.md": post()}, "投稿ではありません"),
+                   # the folder of the posts is the one of the settings on the server
+                   ({"サイト.toml": "記事のフォルダー = \"デザイン\"\n", "デザイン/page.html": page}, "「デザイン/page.html」は、投稿ではありません"),
+                   # one own draft does not carry the rest
+                   ({A + "mine.md": post(body="また"), A + "live.md": None}, "live.md")):
+    r = put(c3, files, "w3")
+    check(r.returncode != 0 and "自分の下書きだけ" in r.stderr and why in r.stderr, (list(files), r.stderr))
+    # taken back in a later commit: the push goes through, with the two commits in it
+    run(["git", "-C", c3, "checkout", "-q", "origin/main", "--", "."])
+    extra = [n for n in files if run(["git", "-C", c3, "cat-file", "-e", "origin/main:" + n]).returncode]
+    r = put(c3, {n: None for n in extra}, "w3")
+    check(r.returncode == 0, ("taken back", list(files), r.stderr))
+    run(["git", "-C", c3, "fetch", "-q"])
+# a link, another branch, a tag
+os.symlink("mine.md", os.path.join(c3, *(A + "link.md").split("/")))
+r = put(c3, {}, "w3")
+check(r.returncode != 0 and "普通のファイルではありません" in r.stderr, r.stderr)
+run(["git", "-C", c3, "reset", "-q", "--hard", "origin/main"])
+for ref in ("HEAD:refs/heads/other", "HEAD:refs/tags/v1"):
+    r = run(["git", "-C", c3, "push", "-q", "origin", ref], env=dict(env0, **{srv.WRITER_ENV: "w3"}))
+    check(r.returncode != 0 and "送れません" in r.stderr, r.stderr)
+# the others go on as before
+run(["git", "-C", d1, "pull", "-q", "--no-rebase"])
+r = put(d1, {A + "mine.md": post(draft=False), "会社.md": "# 会社案内\n"}, "w1")
+check(r.returncode == 0, r.stderr)
+# a merge of the server's changes is no change of the contributor
+r = put(c3, {A + "after.md": post()}, "w3")
+check(r.returncode != 0, "behind the server")
+run(["git", "-C", c3, "pull", "-q", "--no-rebase"])
+r = put(c3, {}, "w3")
+check(r.returncode == 0, r.stderr)
+# many reasons are cut, and an empty repository takes nothing but drafts
+many = srv.check_drafts({"writer": {"役割": "寄稿者", "名前": "人3"}, "git_dir": repo, "updates": [("a", "b", f"refs/heads/x{n}") for n in range(30)]})
+check(len(many) == 12 and "20 件" in many[-1], many)
+got = srv.draft_problems(c3, "", "HEAD", "人3")
+check("会社.md" in [p for p, _k, _w in got] and A + "after.md" not in [p for p, _k, _w in got], got)
 run(["git", "-C", d, "pull", "-q", "--no-rebase"], env=e)
 
 # a link that was pushed does not put a file of the server on a page, also in a copy made before
