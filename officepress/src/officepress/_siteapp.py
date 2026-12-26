@@ -42,75 +42,91 @@ SiteError = ops.SiteError
 
 T = {
     "title": "サイトの管理",
-    "nav_list": "記事の一覧", "nav_history": "履歴", "nav_setup": "最初の準備",
-    "writer": "書く人", "no_writer": "(名前が未設定)",
-    "new_article": "新しい記事", "open": "開く", "history": "履歴", "publish": "公開",
-    "save_draft": "下書きで保存", "reload": "一覧を更新", "preview": "ページを見る",
-    "category": "カテゴリー", "all_categories": "すべて", "only_changed": "未保存だけ",
-    "col_title": "題名", "col_date": "日付", "col_category": "カテゴリー", "col_state": "状態",
-    "mark_draft": "下書き", "mark_scheduled": "予約", "mark_changed": "未保存", "mark_new": "新規", "mark_deleted": "削除",
-    "empty_list": "記事がありません。「新しい記事」から書き始めます。",
-    "select_first": "先に、一覧から記事を選んでください。",
-    # new article
-    "new_title": "新しい記事", "f_title": "題名", "f_date": "日付(例: 2026-12-21)",
+    "no_writer": "(名前が未設定)", "history": "履歴", "publish": "公開",
+    # the menu at the left: the names and the order of WordPress
+    "m_posts": "投稿", "m_all_posts": "投稿一覧", "m_add_post": "投稿を追加", "m_categories": "カテゴリー", "m_tags": "タグ",
+    "m_media": "メディア", "m_library": "ライブラリ",
+    "m_pages": "固定ページ", "m_all_pages": "固定ページ一覧", "m_add_page": "固定ページを追加",
+    "m_comments": "コメント", "m_users": "ユーザー", "m_profile": "プロフィール",
+    "m_tools": "ツール", "m_history": "履歴", "m_settings": "設定", "m_setup": "最初の準備",
+    "m_collapse": "メニューを閉じる", "hello": "こんにちは、{name} さん",
+    # the list of posts and pages
+    "v_all": "すべて", "v_publish": "公開済み", "v_future": "予約済み", "v_draft": "下書き", "v_changed": "未保存",
+    "v_trash": "ゴミ箱", "col_author": "投稿者", "col_categories": "カテゴリー", "col_tags": "タグ", "col_comments": "コメント",
+    "col_original": "元の場所", "all_dates": "すべての日付", "all_cats": "すべてのカテゴリー", "month": "{y}年{m}月",
+    "filter": "絞り込み", "bulk": "一括操作", "apply": "適用", "bulk_trash": "ゴミ箱へ移動", "bulk_restore": "復元",
+    "search_posts": "投稿を検索", "search_pages": "固定ページを検索", "f_search": "タイトルの文字",
+    "n_items": "{n}個の項目", "page_of": "{i} / {n}", "edit": "編集", "quick_edit": "クイック編集", "row_trash": "ゴミ箱へ移動",
+    "row_preview": "プレビュー", "update": "更新", "f_status": "ステータス", "none": "—",
+    "no_posts": "投稿が見つかりませんでした。", "no_pages": "固定ページが見つかりませんでした。",
+    "quick_md_only": "クイック編集は、Markdown のファイルだけで使えます。「編集」で開いてください。",
+    "select_rows": "先に、行の左のチェックボックスで選んでください。", "select_action": "先に、一括操作を選んでください。",
+    "trashed_n": "{n} 件をゴミ箱に移しました。", "restored_n": "{n} 件を下書きとして戻しました。",
+    "updated": "更新しました。「下書きで保存」を押すと記録します。", "profile_ok": "名前を変えました。",
+    "new_page": "固定ページを追加", "f_parent": "親のフォルダー(省略できます)",
+    "save_draft": "下書きで保存", "preview": "ページを見る",
+    "col_title": "タイトル", "col_date": "日付",
+    "mark_draft": "下書き", "mark_scheduled": "予約済み", "mark_changed": "未保存", "mark_new": "新規", "mark_deleted": "削除",
+        # new article
+    "new_title": "投稿を追加", "f_title": "タイトル", "f_date": "日付(例: 2026-12-21)",
     "f_categories": "カテゴリー(「,」で区切って入力)", "f_pick": "いまあるカテゴリーから選ぶ",
-    "create": "作って書き始める", "cancel": "やめる", "back": "戻る",
-    "err_title": "題名を入れてください。",
+    "create": "作って書き始める", "cancel": "キャンセル", "back": "戻る",
+    "err_title": "タイトルを入れてください。",
     "err_date": "日付が読めません。2026-12-21 のように書いてください。",
     # editor
     "f_draft": "下書き", "f_tags": "タグ(「,」で区切って入力)",
-    "nav_terms": "分類", "terms_title": "カテゴリーとタグ", "f_new_name": "新しい名前", "rename": "名前を変える",
-    "terms_help": "名前を変えると、その名前を持つ記事をすべて書き換えて記録します。使っている名前に変えると、2 つが 1 つになります。",
-    "no_terms": "カテゴリーもタグもまだありません。", "term_row": "{kind}: {name}({n} 件)",
-    "renamed_ok": "{n} 個のファイルを書き換えました。", "p_rename": "書き換えています…", "editor_hint": "題名・日付・カテゴリー・下書きは、保存のときに記事の先頭に書き込みます。下書きの記事は、公開しても載りません。",
+    "f_new_name": "新しい名前", "rename": "名前を変える",
+    "terms_help": "名前を変えると、その名前を持つ投稿をすべて書き換えて記録します。使っている名前に変えると、2 つが 1 つになります。",
+    "no_terms": "まだありません。", "term_row": "{name}({n} 件)",
+    "renamed_ok": "{n} 個のファイルを書き換えました。", "p_rename": "書き換えています…", "editor_hint": "タイトル・日付・カテゴリー・下書きは、保存のときに投稿の先頭に書き込みます。下書きの投稿は、公開しても載りません。",
     "unsaved": "本文を直しました。まだ保存していません。",
     "to_list": "一覧へ",
     # preview
     "preview_title": "公開の前に確かめる", "open_browser": "ブラウザーで開く",
     "do_publish": "この内容で公開する", "preview_pages": "作ったページ: {n} 枚",
-    "preview_draft": "この記事は下書きなので、公開しても載りません。下書きの印を外すと、ページに出ます。",
-    "preview_scheduled": "この記事は予約です。日付が来るまでは、公開しても載りません。ここには、日付になったときの見た目を出しています。",
+    "preview_draft": "この投稿は下書きなので、公開しても載りません。下書きの印を外すと、ページに出ます。",
+    "preview_scheduled": "この投稿は予約済みです。日付が来るまでは、公開しても載りません。ここには、日付になったときの見た目を出しています。",
     "preview_broken": "つながらないリンクが {n} 件あります。",
     "preview_text": "ページの文字(デザインを当てた見た目は、ブラウザーで開くと見られます)",
     # conflict
     "conflict_title": "同じ所が直されています",
-    "conflict_help": "別の人が、同じ記事の同じ行を直していました。どちらの文を残すか、場所ごとに選んでください。",
+    "conflict_help": "別の人が、同じ投稿の同じ行を直していました。どちらの文を残すか、場所ごとに選んでください。",
     "ours": "自分の文", "theirs": "サーバーの文", "both": "両方", "continue": "この選択で続ける",
     "place": "{i} か所め", "file_choice": "このファイルは",
     "kind_deleted_by_us": "自分は削除しましたが、サーバーでは直されています。",
     "kind_deleted_by_them": "サーバーでは削除されましたが、自分は直しています。",
-    "kind_both_added": "同じ名前の記事を、両方が新しく作りました。",
+    "kind_both_added": "同じ名前の投稿を、両方が新しく作りました。",
     "kind_binary": "画像などのファイルです。どちらかを選びます。",
     "choose_all": "すべての場所で、残す文を選んでください。",
     "raw_md": "Markdown のまま見る", "raw_adoc": "AsciiDoc のまま見る", "empty_side": "(空)",
     # history
-    "history_title": "履歴", "history_site": "サイト全体", "history_article": "この記事だけ",
-    "no_history": "まだ履歴がありません。",
+    "history_title": "履歴", "history_site": "サイト全体", "history_article": "この投稿だけ",
+    "no_history": "まだ履歴がありません。", "more_files": " ほか {n} 件",
     "compare": "今との違い", "go_back": "この版に戻す", "diff_title": "今の内容との違い",
     "diff_old": "この版", "diff_new": "今", "diff_none": "違いはありません。",
     "reverted_ok": "前の版に戻しました。戻したことも履歴に残ります。", "p_diff": "比べています…", "p_revert": "戻しています…",
-    "nav_images": "画像", "images_title": "画像の一覧", "no_images": "画像はまだありません。",
-    "used_by": "使っている記事: {names}", "not_used": "どの記事も使っていません。", "used_design": "デザインか設定で使っています。",
+    "no_images": "画像はまだありません。",
+    "used_by": "使っている投稿: {names}", "not_used": "どの投稿も使っていません。", "used_design": "デザインか設定で使っています。",
     # the trash
-    "to_trash": "ごみ箱へ", "nav_trash": "ごみ箱", "trash_title": "ごみ箱", "restore": "下書きに戻す",
-    "trash_empty_list": "ごみ箱は空です。", "trash_help": "戻した記事は下書きになります。公開するときは、下書きの印を外します。",
-    "trashed_ok": "ごみ箱に移しました。「ごみ箱」の画面から戻せます。サーバーには、次の保存で送ります。",
+    "to_trash": "ゴミ箱へ移動", "restore": "復元",
+    "trash_empty_list": "ゴミ箱は空です。", "trash_help": "戻した投稿は下書きになります。公開するときは、下書きの印を外します。",
+    "trashed_ok": "ゴミ箱に移しました。一覧の上の「ゴミ箱」から戻せます。サーバーには、次の保存で送ります。",
     "restored_ok": "下書きとして戻しました({path})。",
-    "empty_trash": "ごみ箱を空にする", "empty_title": "ごみ箱を空にしますか",
-    "empty_ask": "ごみ箱の {n} 件の記事を完全に削除します。アプリからは戻せません。",
-    "empty_do": "完全に削除する", "emptied_ok": "{n} 件の記事を削除しました。",
-    "p_trash": "ごみ箱に移しています…", "p_restore": "戻しています…", "p_empty": "削除しています…",
+    "empty_trash": "ゴミ箱を空にする", "empty_title": "ゴミ箱を空にしますか",
+    "empty_ask": "ゴミ箱にある投稿と固定ページを、合わせて {n} 件、完全に削除します。アプリからは戻せません。",
+    "empty_do": "完全に削除する", "emptied_ok": "{n} 件を完全に削除しました。",
+    "p_trash": "ゴミ箱に移しています…", "p_restore": "戻しています…", "p_empty": "削除しています…",
     # comments
-    "nav_comments": "コメント", "comments_title": "コメントの承認",
+
     "comments_help": "受け付けたコメントのファイル(JSON)の場所を入れます。このファイルはサイトのフォルダーの外に置きます。"
                      "「承認」したコメントだけが、次の公開でページに載ります。",
     "queue": "受け付けたコメントのファイル", "queue_open": "読み込む", "no_comments": "コメントはありません。",
-    "approve": "承認", "unapprove": "保留", "spam": "スパム", "comment_trash": "ごみ箱へ",
-    "st_pending": "承認待ち", "st_approved": "承認済み", "st_spam": "スパム", "st_trash": "ごみ箱",
+    "approve": "承認", "unapprove": "保留", "spam": "スパム", "comment_trash": "ゴミ箱へ",
+    "st_pending": "承認待ち", "st_approved": "承認済み", "st_spam": "スパム", "st_trash": "ゴミ箱",
     "st_rejected": "受け付けません", "proposed_approved": "承認待ち(承認の条件に合っています)",
     "proposed_trash": "禁止の語があります", "p_moderate": "記録しています…",
     # name
-    "name_title": "書く人の名前", "name_help": "履歴に出る名前です。この PC のこのサイトだけに記録します。サーバーに登録された名前と同じにします(違うと、保存を断られます)。",
+    "name_title": "ユーザーの名前", "name_help": "履歴に出る名前です。この PC のこのサイトだけに記録します。サーバーに登録された名前と同じにします(違うと、保存を断られます)。",
     "name_label": "名前", "name_ok": "決める", "err_name": "名前を入れてください。",
     # setup
     "setup_title": "最初の準備",
@@ -121,13 +137,13 @@ T = {
     "s1_help": "鍵はこの PC の中で作り、秘密の鍵は外に出しません。パスフレーズは、ssh-agent に鍵を登録して使います。",
     "s2": "2. サーバーの管理者に公開鍵を渡す", "s2_copy_key": "公開鍵をコピー",
     "s2_copy_steps": "管理者の手順をコピー",
-    "s2_help": "公開鍵は人に見せてかまいません。管理者が 1 回だけ、書く人の名前とメールアドレスといっしょにサーバーに登録します。",
+    "s2_help": "公開鍵は人に見せてかまいません。管理者が 1 回だけ、ユーザーの名前とメールアドレスといっしょにサーバーに登録します。",
     "s3": "3. 接続を確かめる", "s3_btn": "接続を確かめる",
     "s3_accept": "新しいサーバーの鍵を受け入れる",
     "s4": "4. サーバーにサイトを作る", "s4_btn": "サイトを作る",
     "s5": "5. この PC に写す", "s5_btn": "写す",
-    "s6": "6. 書く人の名前を決める", "s6_btn": "名前を決める",
-    "s_done": "準備ができました。", "go_list": "記事の一覧へ",
+    "s6": "6. ユーザーの名前を決める", "s6_btn": "名前を決める",
+    "s_done": "準備ができました。", "go_list": "投稿一覧へ",
     "ok_mark": "済", "todo_mark": "未", "need_server": "サーバーのアドレスを入れてください。",
     "need_folder": "写す場所を入れてください。",
     "key_made": "鍵を作りました。", "key_found": "この PC の鍵を使います。",
@@ -143,8 +159,8 @@ T = {
     "mode_again": "使い方を選び直す",
     "p_intro": "上から順に進めます。済んだ所は、やり直しても安全です。",
     "p1": "1. サイトを作る", "p1_btn": "サイトを作る",
-    "p1_help": "記事を入れるフォルダーを、この PC に作ります。公開の名前は、サイトのアドレス(https://公開の名前.pages.dev)になります。",
-    "f_site_title": "サイトの題名", "f_site_folder": "サイトのフォルダー", "f_writer": "書く人の名前",
+    "p1_help": "投稿を入れるフォルダーを、この PC に作ります。公開の名前は、サイトのアドレス(https://公開の名前.pages.dev)になります。",
+    "f_site_title": "サイトのタイトル", "f_site_folder": "サイトのフォルダー", "f_writer": "ユーザーの名前",
     "f_project": "公開の名前(英小文字・数字・「-」。例: hanako-blog)",
     "p2": "2. Cloudflare につなぐ", "p2_btn": "保存して確かめる", "p2_open": "Cloudflare を開く",
     "p2_help": "Cloudflare の無料のアカウントを作り、アカウント ID と API トークンを写します。"
@@ -152,7 +168,7 @@ T = {
                "トークンはこの PC の中にだけ保存し、画面に出しません。",
     "p2_kept": "この PC には、もうトークンがあります。替えるときだけ、両方を入れます。空のまま押すと、いまのトークンを確かめます。",
     "f_account": "アカウント ID", "f_token": "API トークン",
-    "p_need": "題名、書く人の名前、公開の名前を入れてください。",
+    "p_need": "タイトル、ユーザーの名前、公開の名前を入れてください。",
     "p_bad_project": "公開の名前は、英小文字・数字・「-」だけで、58 字までにしてください。「-」は、最初と最後には使えません。",
     "p_not_empty": "このフォルダーには、もうファイルがあります。新しいフォルダーの名前を入れてください。",
     "p_made": "サイトを作りました。", "p_exists": "このサイトは、もう作ってあります。",
@@ -160,9 +176,9 @@ T = {
     "p_bad_account": "アカウント ID の形が正しくありません。英数字 32 文字です。",
     "p_bad_token": "API トークンの形が正しくありません。空白を入れずに、全部を写してください。",
     "p_making": "サイトを作っています…", "p_asking": "Cloudflare に確かめています…",
-    "due": "予約した日付が来た記事があります。「公開」を押すと、サイトに載ります。",
+    "due": "予約した日付が来た投稿があります。「公開」を押すと、サイトに載ります。",
     "p_save_personal": "保存しています…",
-    "trashed_ok_personal": "ごみ箱に移しました。「ごみ箱」の画面から戻せます。サイトからは、次に公開したときに消えます。",
+    "trashed_ok_personal": "ゴミ箱に移しました。一覧の上の「ゴミ箱」から戻せます。サイトからは、次に公開したときに消えます。",
     "name_help_personal": "履歴に出る名前です。この PC のこのサイトだけに記録します。",
     # progress
     "p_save": "保存して、サーバーに送っています…", "p_publish": "公開しています…",
@@ -170,7 +186,7 @@ T = {
     "p_key": "鍵を作っています…", "p_check": "サーバーにつないでいます…",
     "p_server": "サーバーにサイトを作っています…", "p_clone": "この PC に写しています…",
     "p_resolve": "選んだ文で保存しています…", "p_history": "履歴を読んでいます…",
-    "p_create": "記事を作っています…", "p_image": "画像を入れています…",
+    "p_create": "投稿を作っています…", "p_image": "画像を入れています…",
     # pictures
     "add_image": "画像を入れる", "image_pick_title": "入れる画像を選んでください",
     "image_done": "画像を入れました({name})。カーソルがあった段落の後ろに入っています。",
@@ -200,20 +216,100 @@ def all_categories(articles: list) -> list:
 
 
 def filter_articles(articles: list, category: str | None = None, only_changed: bool = False,
-                    query: str = "") -> list:
+                    query: str = "", status: str = "", month: str = "") -> list:
     """The articles to show: those of one category (None or "" shows all), only the ones that
-    are not saved yet, and whose title contains `query`."""
+    are not saved yet, whose title contains `query`, of one status (see `post_status`;
+    "changed" is the same as `only_changed`) and of one month ("2026-12")."""
     out = []
     q = query.strip().lower()
     for a in articles:
         if category and category not in a.categories:
             continue
-        if only_changed and not a.changed:
+        if (only_changed or status == "changed") and not a.changed:
+            continue
+        if status and status != "changed" and post_status(a) != status:
+            continue
+        if month and (a.date is None or f"{a.date:%Y-%m}" != month):
             continue
         if q and q not in a.title.lower():
             continue
         out.append(a)
     return out
+
+
+def post_status(a) -> str:
+    """The status of an article, as WordPress names it: "draft", "future" (scheduled) or
+    "publish"."""
+    return "draft" if a.draft else "future" if getattr(a, "scheduled", False) else "publish"
+
+
+def list_views(articles: list, trashed: int) -> list:
+    """The links above the list: [(key, count)]. As in WordPress, "all" is always there and the
+    others only when they have something. "changed" (not saved yet) is ours."""
+    counts = {k: 0 for k in ("publish", "future", "draft", "changed")}
+    for a in articles:
+        counts[post_status(a)] += 1
+        counts["changed"] += bool(a.changed)
+    counts["trash"] = trashed
+    return [("all", len(articles))] + [(k, n) for k, n in counts.items() if n]
+
+
+def list_months(articles: list) -> list:
+    """The months that have an article, the newest first: ["2026-12", ...]."""
+    return sorted({f"{a.date:%Y-%m}" for a in articles if a.date}, reverse=True)
+
+
+def sort_articles(articles: list, key: str, descending: bool) -> list:
+    """The articles in the order of the "title" or the "date" (one without a date is the oldest)."""
+    if key == "title":
+        return sorted(articles, key=lambda a: (a.title.lower(), a.path), reverse=descending)
+    return sorted(articles, key=lambda a: (a.date or _dt.datetime.min, a.path), reverse=descending)
+
+
+PER_PAGE = 20       # the number of WordPress
+
+
+def list_page(items: list, page: int) -> tuple:
+    """One page of the list: (its items, the number of the page from 1, the number of pages)."""
+    pages = max(1, -(-len(items) // PER_PAGE))
+    page = min(max(1, page), pages)
+    return items[(page - 1) * PER_PAGE:page * PER_PAGE], page, pages
+
+
+_COLUMNS = {"author": 100, "categories": 120, "tags": 110, "comments": 70, "date": 140}
+_TITLE_MIN = 290        # the actions of a row are on one line under the title
+
+
+def list_columns(width: float, pages: bool = False) -> list:
+    """The columns after the title that fit in `width`, in the order of WordPress. The title takes
+    the rest and at least 290. In a narrow window the tags go first, then the comments, the
+    author and the categories. Fixed pages have no categories and tags."""
+    names = [n for n in _COLUMNS if not (pages and n in ("categories", "tags"))]
+    for n in ("tags", "comments", "author", "categories"):
+        if 32 + _TITLE_MIN + sum(_COLUMNS[x] + 8 for x in names) <= width:
+            break
+        if n in names:
+            names.remove(n)
+    return names
+
+
+# The menu at the left, in the order of WordPress: (section, icon, [(screen, label)]). What
+# OfficePress does not have (the dashboard, the appearance, the plugins) is not shown.
+MENU = [
+    ("posts", "PUSH_PIN", [("posts", "m_all_posts"), ("new_post", "m_add_post"),
+                           ("categories", "m_categories"), ("tags", "m_tags")]),
+    ("media", "PERM_MEDIA", [("library", "m_library")]),
+    ("pages", "DESCRIPTION", [("pages", "m_all_pages"), ("new_page", "m_add_page")]),
+    ("comments", "MODE_COMMENT", [("comments", "m_comments")]),
+    ("users", "PERSON", [("profile", "m_profile")]),
+    ("tools", "BUILD", [("history", "m_history")]),
+    ("settings", "SETTINGS", [("setup", "m_setup")]),
+]
+
+
+def menu_section(screen: str) -> str:
+    """The section of the menu that a screen belongs to ("" for a screen outside of the menu)."""
+    return next((sec for sec, _icon, subs in MENU if any(k == screen for k, _l in subs)), "")
 
 
 def comment_state(item: dict) -> str:
@@ -250,6 +346,36 @@ class NewArticle:
     categories: list = field(default_factory=list)
     date: _dt.datetime | None = None
     errors: dict = field(default_factory=dict)     # field name -> message
+
+
+@dataclass
+class QuickChanges:
+    values: dict = field(default_factory=dict)      # the arguments of `set_article_meta`
+    errors: dict = field(default_factory=dict)      # field -> words
+
+
+def quick_changes(a, title: str, categories: str, tags: str, date: str, status: str, page: bool = False) -> QuickChanges:
+    """What quick edit changes: only the fields that differ from the article. A fixed page has
+    the title and the status only."""
+    out = QuickChanges()
+    title = " ".join((title or "").split())
+    if not title:
+        out.errors["title"] = t("err_title")
+    elif title != a.title:
+        out.values["title"] = title
+    if (status == "draft") != bool(a.draft):
+        out.values["draft"] = status == "draft"
+    if page:
+        return out
+    date = (date or "").strip()
+    if _site._parse_date(date) is None:
+        out.errors["date"] = t("err_date")
+    elif date != date_text(a.date):
+        out.values["date"] = date
+    for key, typed, now in (("categories", categories, a.categories), ("tags", tags, a.tags)):
+        if split_categories(typed or "") != list(now):
+            out.values[key] = split_categories(typed or "")
+    return out
 
 
 def split_categories(text: str) -> list:
@@ -435,7 +561,7 @@ def explain_check(c: dict) -> str:
         "ok": "サーバーにつながりました。",
         "key_not_registered": "サーバーが、この PC の鍵を受け付けませんでした。サーバーの管理者に、上の公開鍵を登録してもらってください。"
                               "登録が済んだら、もう一度「接続を確かめる」を押します。",
-        "writer_not_listed": "この鍵の書く人が、サーバーの書く人の一覧にありません。サーバーの管理者に、上の手順で登録してもらってください。"
+        "writer_not_listed": "この鍵のユーザーが、サーバーのユーザーの一覧にありません。サーバーの管理者に、上の手順で登録してもらってください。"
                              "登録が済んだら、もう一度「接続を確かめる」を押します。",
         "host_key": "このサーバーには、この PC から初めてつなぎます。サーバーの鍵の指紋を管理者に確かめてから、"
                     "「新しいサーバーの鍵を受け入れる」を押してください。",
@@ -474,7 +600,7 @@ def explain_save(r) -> str:
     if s == "offline":
         return "サーバーにつながりません。この PC には保存しました。つながるときに、もう一度保存すると送れます。"
     if s == "needs_name":
-        return "書く人の名前が決まっていません。"
+        return "ユーザーの名前が決まっていません。"
     if s == "refused":
         return "サーバーが、送った変更を断りました。この PC には保存しました。" + (f" {r.error}" if r.error else "")
     if s == "conflict":
@@ -486,7 +612,7 @@ def explain_publish(r) -> str:
     """One sentence for the result of `publish`."""
     if r.status == "published":
         where = "Cloudflare Pages" if r.target == "cloudflare" else "サーバー"
-        s = f"公開しました({where}に記事 {r.articles} 件、ページ {r.pages} 枚)。"
+        s = f"公開しました({where}に投稿 {r.articles} 件、ページ {r.pages} 枚)。"
         return s + (f" {r.url}" if r.url else "")
     if r.status == "failed":
         if r.personal:
@@ -500,12 +626,14 @@ def explain_publish(r) -> str:
 
 
 def history_rows(entries: list) -> list:
-    """The rows of the history screen: (date, who, message, files)."""
+    """The rows of the history screen: (date, who, message, files). A save of many files names the
+    first three and the number of the others."""
     rows = []
     for e in entries:
         d = e.get("date", "")
-        rows.append((d[:16].replace("T", " "), e.get("author", ""), e.get("message", ""),
-                     ", ".join(e.get("files", []))))
+        files = list(e.get("files", []))
+        names = ", ".join(files[:3]) + (t("more_files", n=len(files) - 3) if len(files) > 3 else "")
+        rows.append((d[:16].replace("T", " "), e.get("author", ""), e.get("message", ""), names))
     return rows
 
 
@@ -649,6 +777,13 @@ def button_width(label: str) -> float:
 
 ft = None   # the flet module, imported by `run_app`
 
+# The colours of the default colour scheme of the management screens of WordPress
+# (wp-admin/css/admin-menu.css, list-tables.css, common.css)
+MENU_BG, MENU_INK, SUB_BG, SUB_INK, MENU_NOW = "#1d2327", "#f0f0f1", "#2c3338", "#c3c4c7", "#2271b1"
+PAGE_BG, PAGE_INK, LINE, STRIPE, LINK, TRASH_INK, QUIET = \
+    "#f0f0f1", "#1d2327", "#c3c4c7", "#f6f7f7", "#2271b1", "#b32d2e", "#646970"
+MENU_WIDTH, MENU_FOLDED = 160, 36
+
 
 class SiteApp:
     """The screens. One page; the body is replaced when the screen changes."""
@@ -663,9 +798,11 @@ class SiteApp:
         self.steps_done: dict = {}
         self.msgs = {}
         self.articles: list = []
-        self.selected: str | None = None
-        self.category = ""
-        self.only_changed = False
+        self.screen = ""                   # the screen of the menu that is open
+        self.folded = False                # the menu shows its icons only
+        self.menu_width = 0                # how much of the window the menu takes now
+        self.pages = False                 # the list shows the fixed pages, not the posts
+        self.reset_filter()
         self.current: str | None = None    # the article in the editor (path under the folder)
         self.applied: dict = {}            # title/date/categories/draft as written in the file
         self.doc = None
@@ -688,17 +825,26 @@ class SiteApp:
     def start(self):
         p = self.page
         p.title = t("title")
-        p.padding = 12
-        p.spacing = 6
+        p.padding = 0
+        p.spacing = 0
         self.status = ft.Text("", size=13, visible=False)
         self.error = ft.Text("", size=13, color=ft.Colors.RED_700, selectable=True, visible=False)
         self.body = ft.Column(expand=True, spacing=8, scroll=ft.ScrollMode.AUTO)
         self.nav = ft.Column(spacing=6)
         self.flows: dict = {}              # the columns of `fill_lines`
         p.on_resize = self.on_resize
-        self.head = ft.Text(t("title"), size=20, weight=ft.FontWeight.W_600)
-        self.who = ft.Text("", size=12, color=ft.Colors.GREY_700)
-        p.add(ft.Row([self.head, self.who], spacing=16), self.nav, self.status, self.error, self.body)
+        self.head = ft.Text(t("title"), size=20, weight=ft.FontWeight.W_600, color=PAGE_INK)
+        self.head_buttons = ft.Row([], spacing=6)
+        self.links = ft.Row([], spacing=16, visible=False)     # the screens of the section, when the menu is folded
+        self.bar = ft.Container(height=34, bgcolor=MENU_BG, padding=ft.Padding(left=10, right=10, top=4, bottom=0),
+                                visible=False)
+        self.menu = ft.Container(width=MENU_WIDTH, bgcolor=MENU_BG, visible=False)
+        main = ft.Container(expand=True, padding=12, bgcolor=PAGE_BG, content=ft.Column(
+            [ft.Row([self.head, self.head_buttons], spacing=12), self.links, self.nav, self.status, self.error, self.body],
+            spacing=6, expand=True))
+        p.add(ft.Column([self.bar, ft.Row([self.menu, main], spacing=0, expand=True,
+                                          vertical_alignment=ft.CrossAxisAlignment.STRETCH)],
+                        spacing=0, expand=True))
         if self.folder and is_site(self.folder):
             self.show_list()
         else:
@@ -724,18 +870,111 @@ class SiteApp:
     def fill_lines(self, column, controls: list, widths: list, gap: float):
         """Puts the controls into rows of `column` that fit the window, and again when the size of
         the window changes."""
-        lines = flow(widths, (self.page.width or 800) - 24, gap)
+        lines = flow(widths, self.room(), gap)
         column.controls = [ft.Row([controls[i] for i in line], spacing=gap) for line in lines]
         self.flows[id(column)] = (column, controls, widths, gap, lines)
 
     async def on_resize(self, _e=None):
         changed = False
         for column, controls, widths, gap, lines in list(self.flows.values()):
-            if flow(widths, (self.page.width or 800) - 24, gap) != lines:
+            if flow(widths, self.room(), gap) != lines:
                 self.fill_lines(column, controls, widths, gap)
                 changed = True
+        if self.screen in ("posts", "pages") and list_columns(self.room() - 18, self.pages) != self.columns:
+            self.fill_list()
+            changed = True
         if changed:
             self.page.update()
+
+    def room(self) -> float:
+        """The width of the part beside the menu."""
+        return (self.page.width or 800) - self.menu_width - 24
+
+    # -- the menu at the left and the bar at the top, as in WordPress ---------
+
+    def open_screen(self, screen: str, title: str, buttons: list | None = None, nav: list | None = None):
+        """Starts a screen: its title, the buttons beside the title and the row under it. `screen`
+        is a screen of the menu; "" is one without the menu (the editor, the first setup)."""
+        self.screen = screen
+        self.head.value = title
+        self.head_buttons.controls = [self.small_button(label, fn) for label, fn in buttons or []]
+        self.fill_menu()
+        self.fill_links()
+        self.refresh_who()
+        self.set_nav(nav or [])
+        self.body.scroll = ft.ScrollMode.AUTO
+
+    def small_button(self, label, on_click):
+        """The button beside the title of a screen (`page-title-action`)."""
+        return ft.Container(padding=ft.Padding(left=8, right=8, top=4, bottom=4), border_radius=3, bgcolor=STRIPE,
+                            border=ft.Border.all(1, LINK), on_click=on_click,
+                            content=ft.Text(label, size=13, color=LINK))
+
+    def link(self, label, on_click, color=LINK, size=13, bold=False):
+        return ft.Container(on_click=on_click, content=ft.Text(
+            label, size=size, color=color, weight=ft.FontWeight.W_600 if bold else None))
+
+    def go(self, screen: str):
+        fn = {"posts": self.go_posts, "new_post": self.show_new, "categories": self.go_categories,
+              "tags": self.go_tags, "library": self.go_images, "pages": self.go_pages,
+              "new_page": self.show_new_page, "comments": self.go_comments, "profile": self.go_profile,
+              "history": self.go_history, "setup": self.go_setup}[screen]
+
+        async def handler(_e=None):
+            self.say("")
+            await fn()
+        return handler
+
+    def fill_menu(self):
+        shown = bool(self.screen and self.folder and is_site(self.folder))
+        self.menu.visible = self.bar.visible = shown
+        self.menu_width = 0
+        if not shown:
+            return
+        self.menu_width = self.menu.width = MENU_FOLDED if self.folded else MENU_WIDTH
+        here = menu_section(self.screen)
+        rows = []
+        for section, icon, subs in MENU:
+            now = section == here
+            ink = "#ffffff" if now else MENU_INK
+            line = [ft.Icon(getattr(ft.Icons, icon), size=18, color=ink)]
+            if not self.folded:
+                line.append(ft.Text(t("m_" + section), size=14, color=ink))
+            rows.append(ft.Container(height=34, bgcolor=MENU_NOW if now else MENU_BG, on_click=self.go(subs[0][0]),
+                                     padding=ft.Padding(left=9, right=4, top=7, bottom=0),
+                                     content=ft.Row(line, spacing=8)))
+            if now and not self.folded and len(subs) > 1:
+                rows.append(ft.Container(bgcolor=SUB_BG, width=MENU_WIDTH, padding=ft.Padding(left=0, right=0, top=5, bottom=5),
+                                         content=ft.Column([self.sub_item(k, t(label)) for k, label in subs],
+                                                           spacing=0)))
+        fold = [ft.Icon(ft.Icons.ARROW_CIRCLE_RIGHT if self.folded else ft.Icons.ARROW_CIRCLE_LEFT,
+                        size=18, color=SUB_INK)]
+        if not self.folded:
+            fold.append(ft.Text(t("m_collapse"), size=13, color=SUB_INK))
+        rows.append(ft.Container(height=34, on_click=self.do_fold, content=ft.Row(fold, spacing=8),
+                                 padding=ft.Padding(left=9, right=4, top=7, bottom=0)))
+        self.menu.content = ft.Column(rows, spacing=0, scroll=ft.ScrollMode.AUTO)
+
+    def sub_item(self, screen: str, label: str):
+        now = screen == self.screen
+        return ft.Container(height=28, padding=ft.Padding(left=12, right=4, top=4, bottom=0), on_click=self.go(screen),
+                            content=ft.Text(label, size=13, color="#ffffff" if now else SUB_INK,
+                                            weight=ft.FontWeight.W_600 if now else None))
+
+    async def do_fold(self, _e=None):
+        """メニューを閉じる: the icons only. The screens of the open section are then links above
+        the content, since there is no menu that opens over the page."""
+        self.folded = not self.folded
+        self.fill_menu()
+        self.fill_links()
+        await self.on_resize()
+        self.page.update()
+
+    def fill_links(self):
+        subs = next((subs for sec, _i, subs in MENU if sec == menu_section(self.screen)), [])
+        self.links.visible = self.folded and self.menu.visible and len(subs) > 1
+        self.links.controls = [self.link(t(label), self.go(k), PAGE_INK if k == self.screen else LINK,
+                                         bold=k == self.screen) for k, label in subs]
 
     def set_nav(self, items: list):
         self.flows.clear()      # the screen changes: the fields of the old one are gone
@@ -756,16 +995,25 @@ class SiteApp:
         self.page.update()
 
     def refresh_who(self):
-        name = ""
-        if not self.folder:
-            self.who.value = ""
+        """The bar at the top: the site, the buttons for the whole site and who is writing."""
+        if not self.bar.visible:
             return
-        if is_site(self.folder):
-            try:
-                name = ops.writer(self.folder)["name"]
-            except SiteError:
-                name = ""
-        self.who.value = f"{t('writer')}: {name or t('no_writer')}  ·  {self.folder or ''}"
+        name = title = ""
+        try:
+            name = ops.writer(self.folder)["name"]
+            title = _site.load_settings(self.folder).title
+        except SiteError:
+            pass
+
+        def button(label, fn):
+            return ft.Container(on_click=fn, bgcolor=MENU_NOW, border_radius=3, content=ft.Text(label, size=13, color="#ffffff"),
+                                padding=ft.Padding(left=10, right=10, top=3, bottom=3))
+        self.bar.content = ft.Row([
+            ft.Icon(ft.Icons.HOME, size=18, color=SUB_INK),
+            ft.Container(expand=True, content=ft.Text(title or os.path.basename(self.folder), size=13, color=MENU_INK,
+                                                      no_wrap=True)),
+            button(t("save_draft"), self.do_save), button(t("publish"), self.do_publish_site),
+            ft.Text(t("hello", name=name) if name else t("no_writer"), size=13, color=MENU_INK)], spacing=10)
 
     async def work(self, progress: str, fn, *args, **kw):
         """Runs `fn` off the screen's thread with a progress line. Returns (ok, value); an error
@@ -800,8 +1048,8 @@ class SiteApp:
             self.show_mode()
 
     def setup_nav(self):
-        self.set_nav([(t("nav_list"), self.go_list)] if self.folder and is_site(self.folder)
-                     else [(t("mode_again"), self.go_mode)])
+        ready = self.folder and is_site(self.folder)
+        self.open_screen("setup", t("setup_title"), nav=None if ready else [(t("mode_again"), self.go_mode)])
 
     async def go_mode(self, _e=None):
         self.mode = ""
@@ -809,16 +1057,14 @@ class SiteApp:
         self.show_mode()
 
     def show_mode(self):
-        self.set_nav([])
-        self.head.value = t("setup_title")
-        self.refresh_who()
+        self.open_screen("", t("setup_title"))
 
         def card(mode):
             async def choose(_e=None):
                 self.mode = mode
                 self.say("")
                 self.show_setup()
-            return ft.Card(width=760, content=ft.Container(padding=14, content=ft.Column([
+            return ft.Card(width=min(760, self.room() - 8), content=ft.Container(padding=14, content=ft.Column([
                 ft.Text(t("mode_" + mode), size=16, weight=ft.FontWeight.W_600),
                 ft.Text(t(f"mode_{mode}_help"), size=13),
                 ft.Row([self.btn(t("mode_" + mode), choose)])], spacing=8)))
@@ -846,7 +1092,7 @@ class SiteApp:
         }
 
         def card(title, done, controls):
-            return ft.Card(width=760, content=ft.Container(padding=10, content=ft.Column([ft.Row([
+            return ft.Card(width=min(760, self.room() - 8), content=ft.Container(padding=10, content=ft.Column([ft.Row([
                 ft.Text(f"[{t('ok_mark') if done else t('todo_mark')}]", size=13, weight=ft.FontWeight.W_600,
                         color=ft.Colors.GREEN_800 if done else ft.Colors.GREY_600),
                 ft.Text(title, weight=ft.FontWeight.W_600)])] + controls, spacing=6)))
@@ -941,17 +1187,17 @@ class SiteApp:
             return m
 
         def card(n, title, body_controls):
-            return ft.Card(width=760, content=ft.Container(padding=10, content=ft.Column(
+            return ft.Card(width=min(760, self.room() - 8), content=ft.Container(padding=10, content=ft.Column(
                 [ft.Row([mark(n), ft.Text(title, weight=ft.FontWeight.W_600)])] + body_controls, spacing=6)))
 
         cards.append(card(1, t("s1"), [ft.Text(t("s1_help"), size=12),
                                        ft.Row([self.btn(t("s1_btn"), self.do_key)]), self.setup_msg[1]]))
         pub_box = ft.TextField(value=k["public_key"] if k else "", read_only=True, multiline=True,
-                               min_lines=2, max_lines=3, dense=True, width=700,
+                               min_lines=2, max_lines=3, dense=True, width=min(700, self.room() - 40),
                                visible=bool(k))
         self.pub_box = pub_box
         self.steps_box = ft.TextField(value=self.instructions or "", read_only=True, multiline=True,
-                                      min_lines=6, max_lines=14, dense=True, width=700, text_size=12,
+                                      min_lines=6, max_lines=14, dense=True, width=min(700, self.room() - 40), text_size=12,
                                       visible=bool(self.instructions))
         cards.append(card(2, t("s2"), [
             ft.Text(t("s2_help"), size=12), pub_box, self.steps_box,
@@ -1106,71 +1352,296 @@ class SiteApp:
     async def go_list(self, _e=None):
         self.show_list()
 
+    async def go_posts(self, _e=None):
+        """The menu opens the whole list, without the filters of the last time (as WordPress)."""
+        self.pages = False
+        self.reset_filter()
+        self.show_list()
+
+    async def go_pages(self, _e=None):
+        self.pages = True
+        self.reset_filter()
+        self.show_list()
+
+    def reset_filter(self):
+        self.view = "all"                  # one of `list_views`
+        self.month = self.category = self.query = ""
+        self.page_no = 1
+        self.order = ("title", False) if self.pages else ("date", True)     # the column, descending
+        self.checked: set = set()
+        self.quick = None                  # the row whose quick edit is open (a path)
+        self.columns: list = []
+
     def show_list(self, _e=None):
         remember_folder(self.folder)
-        self.head.value = t("nav_list")
-        self.set_nav([(t("new_article"), self.show_new), (t("open"), self.do_open_selected),
-                      (t("history"), self.go_history), (t("save_draft"), self.do_save),
-                      (t("publish"), self.do_publish_site), (t("to_trash"), self.do_trash_selected),
-                      (t("nav_trash"), self.go_trash), (t("nav_terms"), self.go_terms),
-                      (t("nav_images"), self.go_images), (t("nav_comments"), self.go_comments), (t("nav_setup"), self.go_setup)])
-        self.refresh_who()
+        self.open_screen("pages" if self.pages else "posts", t("m_pages" if self.pages else "m_posts"),
+                         [(t("m_add_page"), self.show_new_page) if self.pages else (t("m_add_post"), self.show_new)])
+        self.current = None
         self.fields = {}
-        try:
-            self.articles = ops.list_articles(self.folder, include_pages=False)
-        except SiteError as e:
-            self.articles = []
-            self.error.value = t("e_prefix") + str(e)
-        cats = all_categories(self.articles)
-        dd = ft.Dropdown(label=t("category"), width=240, dense=True, value=self.category or "",
-                         options=[ft.DropdownOption(key="", text=t("all_categories"))] +
-                                 [ft.DropdownOption(key=c, text=c) for c in cats],
-                         on_select=self.on_category)
-        sw = ft.Checkbox(label=t("only_changed"), value=self.only_changed, on_change=self.on_only_changed)
-        self.list_view = ft.ListView(expand=True, spacing=0)
-        self.fill_list()
+        self.body.scroll = None
         self.say(t("due") if ops.scheduled_due(self.folder) else "")
-        self.body.controls = [ft.Container(height=1), ft.Row([dd, sw]), ft.Container(content=self.list_view, expand=True,
-                              border=ft.Border.all(1, ft.Colors.GREY_400))]
+        self.load_list()
+        self.fill_list()
         self.page.update()
+
+    def load_list(self):
+        try:
+            found = ops.list_articles(self.folder)
+            self.articles = [a for a in found if (a.kind == "page") == self.pages]
+            # the trash is one folder: a page is an entry without a date
+            self.trashed = [i for i in content.trash_list(self.folder) if (not i["date"]) == self.pages]
+        except SiteError as e:
+            self.articles, self.trashed = [], []
+            self.say("", t("e_prefix") + str(e))
+        if self.view != "all" and self.view not in dict(list_views(self.articles, len(self.trashed))):
+            self.view = "all"               # the last one of a view is gone
 
     def fill_list(self):
-        items = filter_articles(self.articles, self.category or None, self.only_changed)
-        tiles = []
-        for a in items:
-            sub = "  ".join(x for x in (date_text(a.date), ", ".join(a.categories)) if x)
-            tiles.append(ft.ListTile(
-                title=ft.Text(a.title), subtitle=ft.Text(sub) if sub else None,
-                trailing=ft.Text(state_marks(a), size=12, color=ft.Colors.ORANGE_800),
-                selected=a.path == self.selected, dense=True,
-                on_click=lambda e, p=a.path: self.on_select(p)))
-        if not tiles:
-            tiles.append(ft.Container(padding=16, content=ft.Text(t("empty_list"))))
-        self.list_view.controls = tiles
+        """The list screen of WordPress: the views and the search, the bulk action, the filters and
+        the pages, then the table."""
+        room = self.room()
+        trash = self.view == "trash"
+        found = [] if trash else sort_articles(filter_articles(
+            self.articles, self.category or None, query=self.query, month=self.month,
+            status="" if self.view == "all" else self.view), *self.order)
+        if trash:
+            q = self.query.strip().lower()
+            found = [i for i in self.trashed if q in i["title"].lower()]
+        rows, self.page_no, pages = list_page(found, self.page_no)
+        shown = {i["path"] if trash else i.path for i in rows}
+        self.checked &= shown
 
-    def on_select(self, path):
-        self.selected = path
+        views = []
+        for key, n in list_views(self.articles, len(self.trashed)):
+            now = key == self.view
+            views.append(self.link(f"{t('v_' + key)} ({n})", self.later(self.do_view, key),
+                                   PAGE_INK if now else LINK, bold=now))
+        self.search = ft.TextField(value=self.query, hint_text=t("f_search"), dense=True, width=170, height=36, text_size=13,
+                                   on_submit=self.do_search)
+        find = t("search_pages" if self.pages else "search_posts")
+        top = ft.Column(spacing=6)
+        parts = [(ft.Row(views, spacing=12, tight=True), sum(12 + button_width(t("v_" + k) + " (00)") - 48
+                                                             for k, _n in list_views(self.articles, len(self.trashed)))),
+                 (self.search, 170), (self.btn(find, self.do_search), button_width(find))]
+        self.flows.clear()
+        self.fill_lines(top, [c for c, _w in parts], [w for _c, w in parts], 8)
+
+        self.bulk = ft.Dropdown(width=150, height=40, text_size=13, dense=True, value="", on_select=lambda e: None, options=[
+            ft.DropdownOption(key="", text=t("bulk")),
+            ft.DropdownOption(key="restore", text=t("bulk_restore")) if trash
+            else ft.DropdownOption(key="trash", text=t("bulk_trash"))])
+        tools = [(self.bulk, 150), (self.btn(t("apply"), self.do_bulk), button_width(t("apply")))]
+        self.month_dd = self.cat_dd = None
+        if trash:
+            tools.append((self.btn(t("empty_trash"), self.ask_empty), button_width(t("empty_trash"))))
+        elif not self.pages:
+            months = list_months(self.articles)
+            self.month_dd = ft.Dropdown(width=150, height=40, text_size=13, dense=True, value=self.month, on_select=lambda e: None, options=[
+                ft.DropdownOption(key="", text=t("all_dates"))] + [
+                ft.DropdownOption(key=m, text=t("month", y=m[:4], m=int(m[5:]))) for m in months])
+            self.cat_dd = ft.Dropdown(width=190, height=40, text_size=13, dense=True, value=self.category, on_select=lambda e: None, options=[
+                ft.DropdownOption(key="", text=t("all_cats"))] + [
+                ft.DropdownOption(key=c, text=c) for c in all_categories(self.articles)])
+            tools += [(self.month_dd, 150), (self.cat_dd, 190),
+                      (self.btn(t("filter"), self.do_filter), button_width(t("filter")))]
+        count = [ft.Text(t("n_items", n=len(found)), size=13, color=QUIET)]
+        if pages > 1:
+            count += [self.link("‹", self.later(self.do_page, self.page_no - 1), size=18),
+                      ft.Text(t("page_of", i=self.page_no, n=pages), size=13),
+                      self.link("›", self.later(self.do_page, self.page_no + 1), size=18)]
+        tools.append((ft.Row(count, spacing=10, tight=True), 90 + (110 if pages > 1 else 0)))
+        bar = ft.Column(spacing=6)
+        self.fill_lines(bar, [c for c, _w in tools], [w for _c, w in tools], 8)
+
+        self.columns = list_columns(room - 18, self.pages)
+        table = [self.trash_row(i, n) for n, i in enumerate(rows)] if trash else \
+            [self.post_row(a, n) for n, a in enumerate(rows)]
+        if not table:
+            table = [ft.Container(padding=12, content=ft.Text(
+                t("trash_empty_list") if trash else t("no_pages" if self.pages else "no_posts"), size=13))]
+        note = [ft.Text(t("trash_help"), size=12, color=QUIET)] if trash else []
+        self.body.controls = [top, bar, *note, ft.Container(
+            expand=True, bgcolor="#ffffff", border=ft.Border.all(1, LINE), content=ft.Column([
+                self.head_row(shown, trash), ft.ListView(controls=table, expand=True, spacing=0)],
+                spacing=0, expand=True))]
+
+    def cells(self, first, title, rest: list, **kw):
+        """One line of the table: the check box, the title (takes the rest) and the other cells."""
+        line = [ft.Container(width=32, content=first), ft.Container(expand=True, content=title)]
+        line += [ft.Container(width=w, content=c) for w, c in rest]
+        return ft.Container(padding=ft.Padding(left=4, right=4, top=6, bottom=6), content=ft.Row(
+            line, spacing=8, vertical_alignment=ft.CrossAxisAlignment.START), **kw)
+
+    def head_row(self, shown: set, trash: bool):
+        def head(key):
+            label = t("col_" + key)
+            if trash or key not in ("title", "date"):
+                return ft.Text(label, size=14, color=PAGE_INK)
+            mark = ("  ▼" if self.order[1] else "  ▲") if self.order[0] == key else ""
+            return self.link(label + mark, self.later(self.do_sort, key), size=14)
+
+        async def check_all(e):
+            self.checked = set(shown) if e.control.value else set()
+            self.fill_list()
+            self.page.update()
+        box = ft.Checkbox(value=bool(shown) and self.checked == shown, on_change=check_all)
+        rest = [(200, head("original")), (140, head("date"))] if trash else \
+            [(_COLUMNS[c], head(c)) for c in self.columns]
+        return self.cells(box, head("title"), rest, border=ft.Border(bottom=ft.BorderSide(1, LINE)))
+
+    def row_box(self, path: str):
+        def changed(e):
+            (self.checked.add if e.control.value else self.checked.discard)(path)
+        return ft.Checkbox(value=path in self.checked, on_change=changed)
+
+    def row_with_actions(self, title, actions: list, box, rest: list, n: int):
+        """A row whose actions show while the pointer is on it."""
+        links = []
+        for label, fn, color in actions:
+            if links:
+                links.append(ft.Text("|", size=13, color=LINE))
+            links.append(self.link(label, fn, color))
+        line = ft.Container(opacity=0, content=ft.Row(links, spacing=5))
+
+        def hover(e):
+            line.opacity = 1 if e.data in (True, "true") else 0
+            line.update()
+        return self.cells(box, ft.Column([title, line], spacing=2), rest, on_hover=hover,
+                          bgcolor=STRIPE if n % 2 == 0 else "#ffffff")
+
+    def post_row(self, a, n: int):
+        if a.path == self.quick:
+            return self.quick_row(a)
+        marks = state_marks(a)
+        title = self.link(a.title + (f" — {marks}" if marks else ""), self.later(self.open_article, a.path),
+                          size=14, bold=True)
+
+        def text(value, **kw):
+            return ft.Text(value or t("none"), size=13, color=PAGE_INK, **kw)
+        cell = {"author": lambda: text(a.author),
+                "categories": lambda: text("、".join(a.categories)), "tags": lambda: text("、".join(a.tags)),
+                "comments": lambda: text(str(len(comments.read_comments(self.folder, a.path)) or "")),
+                "date": lambda: text(f"{t('v_' + post_status(a))}\n{date_text(a.date)}" if a.date
+                                     else t("v_" + post_status(a)))}
+        return self.row_with_actions(title, [
+            (t("edit"), self.later(self.open_article, a.path), LINK),
+            (t("quick_edit"), self.later(self.do_quick, a.path), LINK),
+            (t("row_trash"), self.later(self.do_trash, a.path), TRASH_INK),
+            (t("row_preview"), self.later(self.show_preview, a.path, False), LINK)],
+            self.row_box(a.path), [(_COLUMNS[c], cell[c]()) for c in self.columns], n)
+
+    def trash_row(self, i: dict, n: int):
+        return self.row_with_actions(ft.Text(i["title"], size=14, weight=ft.FontWeight.W_600), [
+            (t("restore"), self.later(self.do_restore, i["path"]), LINK)], self.row_box(i["path"]),
+            [(200, ft.Text(i["original"], size=13)), (140, ft.Text(i["date"] or t("none"), size=13))], n)
+
+    # -- quick edit
+
+    async def do_quick(self, path: str):
+        if not path.lower().endswith(".md"):
+            self.say("", t("quick_md_only"))
+            return
+        self.say("")
+        self.quick = path
         self.fill_list()
         self.page.update()
 
-    def on_category(self, e):
-        self.category = e.control.value or ""
+    def quick_row(self, a):
+        """クイック編集: the fields of the front matter in the place of the row."""
+        w = min(300, (self.room() - 60) / 2)
+        f = self.quick_fields = {
+            "title": self.field(t("f_title"), a.title, width=2 * w + 10),
+            "categories": self.field(t("f_categories"), ", ".join(a.categories), width=w),
+            "tags": self.field(t("f_tags"), ", ".join(a.tags), width=w),
+            "date": self.field(t("f_date"), date_text(a.date), width=w),
+            "status": ft.Dropdown(label=t("f_status"), width=w, dense=True, value="draft" if a.draft else "publish",
+                                  on_select=lambda e: None, options=[
+                                      ft.DropdownOption(key="publish", text=t("v_publish")),
+                                      ft.DropdownOption(key="draft", text=t("v_draft"))])}
+        lines = [["title"], ["status"]] if self.pages else [["title"], ["categories", "tags"], ["date", "status"]]
+        return ft.Container(padding=12, bgcolor="#ffffff", border=ft.Border(
+            bottom=ft.BorderSide(1, LINE), top=ft.BorderSide(1, LINE)), content=ft.Column([
+                ft.Text(t("quick_edit"), size=13, weight=ft.FontWeight.W_600), *[ft.Row([f[n] for n in line], spacing=10) for line in lines],
+                ft.Row([self.btn(t("update"), self.later(self.do_quick_save, a)),
+                        self.btn(t("cancel"), self.do_quick_cancel)])], spacing=10))
+
+    async def do_quick_cancel(self, _e=None):
+        self.quick = None
         self.fill_list()
         self.page.update()
 
-    def on_only_changed(self, e):
-        self.only_changed = bool(e.control.value)
+    async def do_quick_save(self, a):
+        f = self.quick_fields
+        meta = quick_changes(a, f["title"].value, f["categories"].value, f["tags"].value, f["date"].value,
+                             f["status"].value, self.pages)
+        if meta.errors:
+            for k in ("title", "date"):
+                f[k].error_text = meta.errors.get(k)
+            self.say("", " ".join(meta.errors.values()))
+            return
+        if meta.values:
+            ok, _a = await self.work(t("p_load"), ops.set_article_meta, self.folder, a.path, **meta.values)
+            if not ok:
+                return
+        self.quick = None
+        self.show_list()
+        if meta.values:
+            self.say(t("updated"))
+
+    # -- what the bar above the table does
+
+    async def refill(self):
+        self.quick = None
+        self.checked = set()
         self.fill_list()
         self.page.update()
+
+    async def do_view(self, key: str):
+        self.view, self.page_no = key, 1
+        self.say("")
+        await self.refill()
+
+    async def do_search(self, _e=None):
+        self.query, self.page_no = (self.search.value or "").strip(), 1
+        await self.refill()
+
+    async def do_filter(self, _e=None):
+        self.month, self.category, self.page_no = self.month_dd.value or "", self.cat_dd.value or "", 1
+        await self.refill()
+
+    async def do_page(self, n: int):
+        self.page_no = n
+        await self.refill()
+
+    async def do_sort(self, key: str):
+        # the first click: the titles from the first, the dates from the newest
+        self.order = (key, not self.order[1]) if self.order[0] == key else (key, key == "date")
+        await self.refill()
+
+    async def do_bulk(self, _e=None):
+        action = self.bulk.value or ""
+        paths = sorted(self.checked)
+        if not action or not paths:
+            self.say("", t("select_rows" if action else "select_action"))
+            return
+        await self.do_bulk_on(action, paths)
+
+    async def do_bulk_on(self, action: str, paths: list):
+        if not await self.ensure_name(lambda: self.do_bulk_on(action, paths)):
+            return
+        fn = content.trash if action == "trash" else content.restore
+        done = 0
+        for path in paths:
+            ok, _r = await self.work(t("p_trash" if action == "trash" else "p_restore"), fn, self.folder, path)
+            if not ok:
+                break
+            done += 1
+        failed = self.error.value if done < len(paths) else ""
+        self.show_list()
+        self.say(t("trashed_n" if action == "trash" else "restored_n", n=done) if done else "", failed)
 
     async def go_setup(self, _e=None):
         self.show_setup()
-
-    async def do_open_selected(self, _e=None):
-        if not self.selected:
-            self.say("", t("select_first"))
-            return
-        await self.open_article(self.selected)
 
     # -- comments -------------------------------------------------------------
 
@@ -1178,8 +1649,7 @@ class SiteApp:
         await self.show_comments()
 
     async def show_comments(self):
-        self.head.value = t("comments_title")
-        self.set_nav([(t("to_list"), self.go_list)])
+        self.open_screen("comments", t("m_comments"))
         self.say("")
         self.queue_field = self.field(t("queue"), self.queue, width=520)
         items = [ft.Text(t("comments_help"), size=12, color=ft.Colors.GREY_700),
@@ -1217,12 +1687,15 @@ class SiteApp:
 
     # -- categories and tags --------------------------------------------------
 
-    async def go_terms(self, _e=None):
-        self.show_terms()
+    async def go_categories(self, _e=None):
+        self.show_terms("category")
 
-    def show_terms(self):
-        self.head.value = t("terms_title")
-        self.set_nav([(t("to_list"), self.go_list)])
+    async def go_tags(self, _e=None):
+        self.show_terms("tag")
+
+    def show_terms(self, kind: str):
+        key = "categories" if kind == "category" else "tags"
+        self.open_screen(key, t("m_" + key))
         self.say("")
         try:
             terms = content.list_terms(self.folder)
@@ -1230,15 +1703,12 @@ class SiteApp:
             self.say("", t("e_prefix") + str(e))
             return
         rows = []
-        for kind, key, label in (("category", "categories", t("category")), ("tag", "tags", "タグ")):
-            for i in terms[key]:
-                box = self.field(t("f_new_name"), "", width=240)
-                rows.append(ft.Row([ft.Text(t("term_row", kind=label, name=i["name"], n=i["count"]), width=360),
-                                    box, self.btn(t("rename"),
-                                                  self.later(self.do_rename_term, kind, i["name"], box))]))
+        for i in terms[key]:
+            box = self.field(t("f_new_name"), "", width=200)
+            rows.append(ft.Row([ft.Text(t("term_row", name=i["name"], n=i["count"]), width=220),
+                                box, self.btn(t("rename"), self.later(self.do_rename_term, kind, i["name"], box))]))
         if not rows:
             rows = [ft.Text(t("no_terms"))]
-        self.body.scroll = ft.ScrollMode.AUTO
         self.set_body(ft.Text(t("terms_help"), size=12, color=ft.Colors.GREY_700), *rows)
 
     async def do_rename_term(self, kind, old, box):
@@ -1248,16 +1718,10 @@ class SiteApp:
         ok, r = await self.work(t("p_rename"), content.rename_term, self.folder, kind, old, new)
         if not ok:
             return
-        self.show_terms()
+        self.show_terms(kind)
         self.say(t("renamed_ok", n=len(r["files"])))
 
     # -- the trash ------------------------------------------------------------
-
-    async def do_trash_selected(self, _e=None):
-        if not self.selected:
-            self.say("", t("select_first"))
-            return
-        await self.do_trash(self.selected)
 
     async def do_trash_current(self, _e=None):
         if self.current and await self.write_article():
@@ -1269,31 +1733,13 @@ class SiteApp:
         ok, r = await self.work(t("p_trash"), content.trash, self.folder, path)
         if not ok:
             return
-        self.current = self.selected = None
         self.doc = None
-        self.body.scroll = ft.ScrollMode.AUTO
         self.show_list()
         self.say(self.words("trashed_ok"))
 
     async def go_trash(self, _e=None):
-        self.show_trash()
-
-    def show_trash(self):
-        self.head.value = t("trash_title")
-        self.set_nav([(t("to_list"), self.go_list), (t("empty_trash"), self.ask_empty)])
-        self.say("")
-        try:
-            items = content.trash_list(self.folder)
-        except SiteError as e:
-            self.say("", t("e_prefix") + str(e))
-            return
-        tiles = [ft.ListTile(title=ft.Text(i["title"]), subtitle=ft.Text(i["original"]), dense=True,
-                             trailing=self.btn(t("restore"), self.later(self.do_restore, i["path"])))
-                 for i in items]
-        if not tiles:
-            tiles = [ft.Container(padding=16, content=ft.Text(t("trash_empty_list")))]
-        self.body.scroll = ft.ScrollMode.AUTO
-        self.set_body(ft.Text(t("trash_help"), size=12, color=ft.Colors.GREY_700), *tiles)
+        self.view = "trash"
+        self.show_list()
 
     async def do_restore(self, path: str):
         if not await self.ensure_name(lambda: self.do_restore(path)):
@@ -1301,7 +1747,7 @@ class SiteApp:
         ok, r = await self.work(t("p_restore"), content.restore, self.folder, path)
         if not ok:
             return
-        self.show_trash()
+        self.show_list()
         self.say(t("restored_ok", path=r["path"]))
 
     async def ask_empty(self, _e=None):
@@ -1312,8 +1758,7 @@ class SiteApp:
         if r["status"] == "nothing":
             self.say(t("trash_empty_list"))
             return
-        self.head.value = t("empty_title")
-        self.set_nav([(t("cancel"), self.go_trash)])
+        self.open_screen(self.screen, t("empty_title"))
         self.set_body(ft.Text(t("empty_ask", n=r["articles"])),
                       ft.Row([self.btn(t("empty_do"), self.do_empty), self.btn(t("cancel"), self.go_trash)]))
 
@@ -1323,16 +1768,16 @@ class SiteApp:
         ok, r = await self.work(t("p_empty"), content.empty_trash, self.folder, True)
         if not ok:
             return
-        self.show_trash()
+        self.show_list()
         self.say(t("emptied_ok", n=r["articles"]))
 
     # -- a new article --------------------------------------------------------
 
     async def show_new(self, _e=None):
-        self.head.value = t("new_title")
-        self.set_nav([(t("cancel"), self.go_list)])
+        self.pages = False
+        self.open_screen("new_post", t("new_title"))
         self.say("")
-        cats = all_categories(self.articles or ops.list_articles(self.folder, include_pages=False))
+        cats = all_categories(ops.list_articles(self.folder, include_pages=False))
         f = self.fields = {}
         f["title"] = self.field(t("f_title"), "", width=520, autofocus=True)
         f["date"] = self.field(t("f_date"), date_text(_dt.date.today()), width=260)
@@ -1344,6 +1789,27 @@ class SiteApp:
         self.pick_dd = pick
         self.set_body(f["title"], f["date"], pick if cats else ft.Container(), self.picked_row, f["typed"],
                       ft.Row([self.btn(t("create"), self.do_create), self.btn(t("cancel"), self.go_list)]))
+
+    async def show_new_page(self, _e=None):
+        self.pages = True
+        self.open_screen("new_page", t("new_page"))
+        self.say("")
+        f = self.fields = {}
+        f["title"] = self.field(t("f_title"), "", width=520, autofocus=True)
+        f["parent"] = self.field(t("f_parent"), "", width=520)
+        self.set_body(f["title"], f["parent"],
+                      ft.Row([self.btn(t("create"), self.do_create_page), self.btn(t("cancel"), self.go_list)]))
+
+    async def do_create_page(self, _e=None):
+        f = self.fields
+        title = " ".join((f["title"].value or "").split())
+        f["title"].error_text = None if title else t("err_title")
+        self.page.update()
+        if not title:
+            return
+        ok, path = await self.work(t("p_create"), ops.new_page, self.folder, title, (f["parent"].value or "").strip())
+        if ok:
+            await self.open_article(os.path.relpath(path, self.folder).replace(os.sep, "/"))
 
     def on_pick(self, e):
         c = e.control.value
@@ -1373,12 +1839,12 @@ class SiteApp:
         if art is None:
             self.say("", t("e_prefix") + rel)
             return
-        self.current = self.selected = rel
+        self.current = rel
+        self.pages = art.kind == "page"
         self.applied = {"title": art.title, "date": date_text(art.date), "categories": ", ".join(art.categories),
                         "tags": ", ".join(art.tags), "draft": art.draft}
         self.dirty = False
-        self.head.value = art.title
-        self.set_nav([(t("save_draft"), self.do_save_article), (t("add_image"), self.do_add_image),
+        self.open_screen("", art.title, nav=[(t("save_draft"), self.do_save_article), (t("add_image"), self.do_add_image),
                       (t("preview"), self.do_preview_article),
                       (t("publish"), self.do_publish_article), (t("history"), self.go_history_article),
                       (t("to_trash"), self.do_trash_current), (t("to_list"), self.back_to_list)])
@@ -1512,11 +1978,31 @@ class SiteApp:
         return False
 
     def show_name(self):
-        self.head.value = t("name_title")
-        self.set_nav([(t("cancel"), self.after_cancel)])
+        self.open_screen("", t("name_title"), nav=[(t("cancel"), self.after_cancel)])
         self.name_field = self.field(t("name_label"), "", width=320, autofocus=True)
         self.set_body(ft.Text(self.words("name_help")), self.name_field,
                       ft.Row([self.btn(t("name_ok"), self.do_name)]))
+
+    async def go_profile(self, _e=None):
+        """ユーザー > プロフィール: the name in the history, for this site on this PC."""
+        self.open_screen("profile", t("m_profile"))
+        try:
+            name = ops.writer(self.folder)["name"]
+        except SiteError:
+            name = ""
+        self.name_field = self.field(t("name_label"), name, width=320)
+        self.set_body(ft.Text(self.words("name_help"), size=13), self.name_field,
+                      ft.Row([self.btn(t("name_ok"), self.do_profile)]))
+
+    async def do_profile(self, _e=None):
+        name = (self.name_field.value or "").strip()
+        if not name:
+            self.say("", t("err_name"))
+            return
+        ok, _w = await self.work(t("p_load"), ops.set_writer, self.folder, name)
+        if ok:
+            self.refresh_who()
+            self.say(t("profile_ok"))
 
     async def after_cancel(self, _e=None):
         self.pending = None
@@ -1592,9 +2078,8 @@ class SiteApp:
         if not ok:
             return
         self.preview_out = r["out"]
-        self.head.value = t("preview_title")
-        back = self.open_article_cb(rel) if rel else self.go_list
-        self.set_nav([(t("back"), back)])
+        back = self.open_article_cb(rel) if rel and self.current else self.go_list
+        self.open_screen("", t("preview_title"), nav=[(t("back"), back)])
         text = ""
         if r["page"] and os.path.isfile(r["page"]):
             with open(r["page"], encoding="utf-8", errors="replace") as fh:
@@ -1615,7 +2100,7 @@ class SiteApp:
             row.append(self.btn(t("do_publish"), self.later(self.do_publish_now, rel)))
         items.append(ft.Row(row))
         items.append(ft.Text(t("preview_text"), size=12, color=ft.Colors.GREY_700))
-        items.append(ft.Container(padding=10, width=760, border=ft.Border.all(1, ft.Colors.GREY_400),
+        items.append(ft.Container(padding=10, width=min(760, self.room()), border=ft.Border.all(1, ft.Colors.GREY_400),
                                   content=ft.Text(text, selectable=True)))
         self.body.scroll = ft.ScrollMode.AUTO
         self.set_body(*items)
@@ -1656,8 +2141,7 @@ class SiteApp:
     def show_conflicts(self, conflicts: list):
         self.conflicts = conflicts
         self.picks = {c.path: [None] * pick_slots(c) for c in conflicts}
-        self.head.value = t("conflict_title")
-        self.set_nav([(t("cancel"), self.after_conflict_cancel)])
+        self.open_screen("", t("conflict_title"), nav=[(t("cancel"), self.after_conflict_cancel)])
         self.say("")
         items = [ft.Text(t("conflict_help"))]
         for c in conflicts:
@@ -1748,7 +2232,7 @@ class SiteApp:
     # -- history ----------------------------------------------------------------
 
     async def go_history(self, _e=None):
-        await self.show_history(self.selected if self.selected else None, whole=True)
+        await self.show_history(None, whole=True)
 
     async def go_history_article(self, _e=None):
         if self.doc is not None and not await self.write_article():
@@ -1759,15 +2243,14 @@ class SiteApp:
         ok, entries = await self.work(t("p_history"), ops.history, self.folder, None if whole else path)
         if not ok:
             return
-        self.head.value = t("history_title")
-        nav = [(t("history_site"), self.later(self.show_history, path, True))]
-        if path:
-            nav.append((t("history_article"), self.later(self.show_history, path, False)))
-        nav.append((t("back"), self.back_from_history))
-        self.set_nav(nav)
+        nav = [(t("history_site"), self.later(self.show_history, path, True)),
+               (t("history_article"), self.later(self.show_history, path, False)),
+               (t("back"), self.back_from_history)] if path else []
+        self.open_screen("" if path else "history", t("history_title"), nav=nav)
         rows = history_rows(entries)
         tiles = [ft.ListTile(title=ft.Text(m or "(説明なし)"), subtitle=ft.Text(f"{d}  {who}"),
-                             trailing=ft.Text(files, size=11, color=ft.Colors.GREY_700), dense=True)
+                             trailing=ft.Container(width=260, content=ft.Text(
+                                 files, size=11, color=ft.Colors.GREY_700)), dense=True)
                  for d, who, m, files in rows]
         if path and not whole:          # one article: each version can be compared and taken back
             tiles = [ft.Column([tile, ft.Row([
@@ -1785,8 +2268,7 @@ class SiteApp:
         ok, r = await self.work(t("p_diff"), content.diff, self.folder, path, commit)
         if not ok:
             return
-        self.head.value = t("diff_title")
-        self.set_nav([(t("back"), self.later(self.show_history, path, False))])
+        self.open_screen("", t("diff_title"), nav=[(t("back"), self.later(self.show_history, path, False))])
 
         def box(label, text):
             return ft.Container(expand=True, padding=8, border=ft.Border.all(1, ft.Colors.GREY_400),
@@ -1817,8 +2299,7 @@ class SiteApp:
         ok, items = await self.work(t("p_load"), content.list_images, self.folder)
         if not ok:
             return
-        self.head.value = t("images_title")
-        self.set_nav([(t("to_list"), self.go_list)])
+        self.open_screen("library", t("m_library"))
         tiles = []
         for i in items:
             use = t("used_by", names=", ".join(i["used_by"])) if i["used_by"] else \

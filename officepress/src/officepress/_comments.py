@@ -30,10 +30,10 @@ _EMAIL = re.compile(r"^[^\s@<>\"]+@[^\s@<>\"]+\.[^\s@<>\"]+$")
 
 REASONS = {
     "comment_reply_to_unapproved_comment": "返信の先のコメントが無いか、承認していません",
-    "comment_id_not_found": "記事がありません",
-    "comment_closed": "この記事はコメントを受け付けていません",
-    "comment_on_trash": "記事はごみ箱にあります",
-    "comment_on_draft": "記事は公開されていません",
+    "comment_id_not_found": "投稿がありません",
+    "comment_closed": "この投稿はコメントを受け付けていません",
+    "comment_on_trash": "投稿はゴミ箱にあります",
+    "comment_on_draft": "投稿は公開されていません",
     "require_name_email": "名前とメールアドレスが必要です",
     "require_valid_email": "メールアドレスの形が違います",
     "require_valid_comment": "本文がありません",
@@ -306,7 +306,7 @@ def moderate_comment(folder: str, queue: str, comment_id: str, state: str) -> di
 def _write_comment(f: str, q: dict, items: list) -> tuple:
     page, _where = _page(f, q.get("article"))
     if not page:
-        raise SiteError(f"記事がありません: {q.get('article')}")
+        raise SiteError(f"投稿がありません: {q.get('article')}")
     if not _text(q, "content"):
         raise SiteError(REASONS["require_valid_comment"])
     reply = _text(q, "parent")

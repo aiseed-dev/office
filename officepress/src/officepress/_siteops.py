@@ -83,6 +83,7 @@ class Article(_Result):
     date: _dt.datetime | None = None
     categories: list = field(default_factory=list)
     tags: list = field(default_factory=list)
+    author: str = ""
     draft: bool = False
     scheduled: bool = False   # not a draft, but dated later than now: the build leaves it out until then
     changed: bool = False     # not saved yet (new, edited or deleted since the last save)
@@ -508,7 +509,7 @@ _WINDOWS_NAMES = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)$")
 def check_page_name(slug: str, folder_rel: str = ""):
     """Refuses the name of a fixed page that the build makes itself."""
     if not folder_rel and slug in _RESERVED_PAGES:
-        raise SiteError(f"「{slug}」は、ビルドが作るページの名前です。別の題名にしてください")
+        raise SiteError(f"「{slug}」は、ビルドが作るページの名前です。別のタイトルにしてください")
 
 
 def new_page(folder: str, title: str, parent: str = "", order: int | None = None, draft: bool = False) -> str:
@@ -574,6 +575,7 @@ def _read_info(folder: str, rel: str) -> Article:
         pass
     a.title = page.title or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     a.date, a.categories, a.draft, a.tags = page.date, page.categories, page.draft, page.tags
+    a.author = page.author
     a.kind = "article" if page.date else "page"
     return a
 

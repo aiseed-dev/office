@@ -7,7 +7,7 @@ This booklet is for one person who writes a website, and for a group of up to ab
 * 個人で使う (one person): you write on your PC, and your PC sends the site to Cloudflare Pages. You need no server.
 * チームで使う (a team): the files of the site are kept on your own web server, and each writer writes on their own PC. The server publishes the site.
 
-Part 1 is for the people who write: how to write an article, save it, publish it, and settle a conflict.
+Part 1 is for the people who write: how to write a post, save it, publish it, and settle a conflict.
 Part 2 is for the person who sets it up: the site of one person, the server and the keys of a team, the design folder and Cloudflare.
 Writers never see git, and nobody types a password: in a team, the PCs connect to the server with ssh and a key.
 
@@ -15,7 +15,7 @@ Everything that the app does is also a function and a command of `officepress` (
 
 == What you need
 
-* aiseed office, installed on your PC. The site app runs in its window, because the body of an article is written in the editor of aiseed office.
+* aiseed office, installed on your PC. The site app runs in its window, because the body of a post is written in the editor of aiseed office.
 * OfficePress. On Debian and Ubuntu (64-bit PCs), it is a `.deb`. `git` and `ssh` (OpenSSH) are installed with it. In a team, your own ssh settings are used.
 
 On a PC where aiseed office is installed from its `.deb`:
@@ -45,59 +45,83 @@ When the folder is not a site yet, the app starts with the first setup.
 
 == Part 1: For writers
 
-=== The article list
+=== The screen
 
-The list shows the articles of the site, the newest first.
-Each row has the title, the date, the categories, and marks on the right:
+The screen has the same order and the same names as the management screens of WordPress, so that people who know WordPress find their way.
+
+* The bar at the top: the title of the site, 下書きで保存 and 公開 for the whole site, and your name
+* The menu at the left. The screens of the open item are under it. メニューを閉じる folds the menu to its icons; the screens of the open item are then links under the title
+
+[cols="1,2,3"]
+|===
+|Menu |Screens |What they are for
+
+|投稿 (posts) |投稿一覧, 投稿を追加, カテゴリー, タグ |Posts: the pages with a date, such as news
+|メディア (media) |ライブラリ |The pictures of the site
+|固定ページ (pages) |固定ページ一覧, 固定ページを追加 |Pages without a date, such as "About us"
+|コメント (comments) |コメント |Approving comments
+|ユーザー (users) |プロフィール |Your name in the history
+|ツール (tools) |履歴 |Who changed what and when, for the whole site
+|設定 (settings) |最初の準備 |The first setup again
+|===
+
+The dashboard, the appearance and the plugins of WordPress are not in the menu. The editor and the screen before publishing use the whole window, without the menu.
+
+=== The list of posts
+
+投稿一覧 shows the posts of the site, the newest first, 20 on a page. ‹ and › go to the other pages.
+
+image::../images/list.png[The list of posts,720]
+
+The columns are タイトル, 投稿者 (the `author` of the front matter), カテゴリー, タグ, コメント (the number of approved comments) and 日付. In a narrow window タグ goes first, then コメント, 投稿者 and カテゴリー.
+Click タイトル or 日付 in the head of the table to sort. Click again for the other direction.
+
+After the title there can be marks:
 
 [cols="1,3"]
 |===
 |Mark |Meaning
 
-|下書き |The article is a draft. A draft is not published
-|予約 |The article is scheduled: its date is later than now. It is not published until then
-|未保存 |You changed the article and have not saved it yet
-|新規 |The article is new and has not been saved yet
+|下書き |The post is a draft. A draft is not published
+|予約済み |The post is scheduled: its date is later than now. It is not published until then
+|未保存 |You changed the post and have not saved it yet
+|新規 |The post is new and has not been saved yet
 |===
 
-Click a row to select it.
-Above the list, the box カテゴリー shows only the articles of one category, and the check box 未保存だけ shows only the articles that are not saved yet.
+The links above the table choose what is shown, with the number of posts: すべて (all), 公開済み, 予約済み, 下書き, 未保存 (not saved yet) and ゴミ箱 (trash). One with no posts is not shown.
+公開済み means that the post is neither a draft nor scheduled. It is on the site after the next 公開.
 
-image::../images/list.png[The article list with a draft and an unsaved article,720]
+* 投稿を検索 shows the posts whose title has the words of the field
+* The boxes すべての日付 (a month) and すべてのカテゴリー, then 絞り込み, show the posts of a month and a category
+* 一括操作 does one thing to several posts: put check marks at the left of the rows, choose ゴミ箱へ移動 and press 適用. The check mark in the head of the table takes all rows of this page
 
-The buttons above the list:
+Click the title to open a post in the editor. With the pointer on a row, these links are under the title:
 
 [cols="1,3"]
 |===
-|Button |What it does
+|Link |What it does
 
-|新しい記事 |Opens the form for a new article
-|開く |Opens the selected article in the editor. Without a selected row it says to select one
-|履歴 |Shows who changed what and when, for the whole site
-|下書きで保存 |Saves all the changes of the site. In a team, they are sent to the server
-|公開 |Shows the site as it will be published, then publishes it
-|ごみ箱へ |Moves the selected article to the trash
-|ごみ箱 |Opens the trash
-|分類 |Opens the categories and tags
-|画像 |Opens the list of pictures
-|最初の準備 |Shows the first setup again
+|編集 |Opens the post in the editor, as a click on the title does
+|クイック編集 |Changes the title, the categories, the tags, the date and the status (公開済み or 下書き) in the list, without the editor. 更新 writes them into the file; 下書きで保存 records them. It works for Markdown files only
+|ゴミ箱へ移動 |Moves the post to the trash
+|プレビュー |Shows the post as it will be published
 |===
 
-The name of the writer and the folder of the site are shown at the top.
+固定ページ一覧 works the same way, sorted by title. It has no categories, tags and months, and its quick edit has the title and the status.
 
-=== A new article
+=== A new post
 
-Press 新しい記事. The form asks for:
+Press 投稿を追加. The form asks for:
 
-* 題名: the title. It must not be empty
+* タイトル: the title. It must not be empty
 * 日付: the date, written like `2026-12-21`. It starts as today. A date that cannot be read is refused
 * カテゴリー: choose from the categories that the site already has (the box いまあるカテゴリーから選ぶ), type new ones in the field below with `,` between them, or both
 
-Press 作って書き始める. The app decides the name and the place of the file, writes the title, the date and the categories at the top of the file (the front matter), and opens the article in the editor.
+Press 作って書き始める. The app decides the name and the place of the file, writes the title, the date and the categories at the top of the file (the front matter), and opens the post in the editor.
 For the title `Holiday opening hours` on 2026-12-21, the file is `記事/2026/2026-12-21-holiday-opening-hours.md`.
 You do not need to know how Markdown is written. The editor has the same buttons as the document window.
 
-image::../images/new-article.png[The form for a new article,520]
+image::../images/new-article.png[The form for a new post,520]
 
 ==== The rule for file names
 
@@ -105,13 +129,13 @@ A file name is made from the letters and digits of the title in lower case; ever
 Quotation marks, `©` `®` `°` `…` `™` and characters without width are dropped. `×` becomes `x`. Accents of Latin letters such as `é` are removed. Japanese voiced marks stay.
 If the name is taken, `-2`, `-3` follow.
 
-A fixed page (a page without a date) is made with `officepress new-page <folder> <title>` (`--parent` for the folder, `--order` for the place in the menu, `--draft`).
+A fixed page (a page without a date) is made with 固定ページを追加: give the title and, if you like, the folder it goes into. The command is `officepress new-page <folder> <title>` (`--parent` for the folder, `--order` for the place in the menu, `--draft`).
 A fixed page at the top cannot take the name of a page that the build makes (`index`, `archive`, `feed`, `category`, `tag`).
 The default menu lists the fixed pages by their `order` number, then by title. A page without `order` has 0.
 
 ==== Changing a file name
 
-`officepress rename <folder> <path> <new name>` gives a page another file name in the same folder. The date in front of an article name stays. The comments move with it.
+`officepress rename <folder> <path> <new name>` gives a page another file name in the same folder. The date in front of a post name stays. The comments move with it.
 The change is recorded. At the next publish, the old address gets a page that sends readers to the new one. Links written with the old name also lead to the new page.
 The old names are read from the git history, so a folder without git gets no such pages.
 No such page is made in these cases.
@@ -120,15 +144,15 @@ No such page is made in these cases.
 * The page is now a draft, scheduled or in the trash
 * Another page uses the old address
 
-A name changed in a file manager and then saved is treated the same way, if most of the content is the same. If most of the text is rewritten in the same save, git may take it as another article.
+A name changed in a file manager and then saved is treated the same way, if most of the content is the same. If most of the text is rewritten in the same save, git may take it as another post.
 
 === Writing in the editor
 
-The body of the article is in the editor of aiseed office, with its ribbon.
-Above it are the fields 題名, 日付, カテゴリー and the switch 下書き.
+The body of the post is in the editor of aiseed office, with its ribbon.
+Above it are the fields タイトル, 日付, カテゴリー and the switch 下書き.
 These four are not part of the body. The app writes them into the top of the file when you save.
-Switch on 下書き to keep the article from being published.
-If an article that is not a draft has a 日付 that is 60 seconds or more from now (for example `2026-12-25 09:00`), it is scheduled: it is not published until its date, and the list shows 予約. A date without a time is midnight of that day. Dates are compared in the local time of the site (`時差` in `サイト.toml`).
+Switch on 下書き to keep the post from being published.
+If a post that is not a draft has a 日付 that is 60 seconds or more from now (for example `2026-12-25 09:00`), it is scheduled: it is not published until its date, and the list shows 予約済み. A date without a time is midnight of that day. Dates are compared in the local time of the site (`時差` in `サイト.toml`).
 
 When you change the body, the line "本文を直しました。まだ保存していません。" appears. It goes away when you save.
 
@@ -144,7 +168,7 @@ The buttons above the fields:
 |画像を入れる |Puts a picture after the paragraph where the cursor is (see "Pictures")
 |ページを見る |Shows the site as it will be published (see "Look before you publish")
 |公開 |Saves, shows the site as it will be published, and publishes if you press 「この内容で公開する」
-|履歴 |Writes the body and the fields into the file, then shows the history of this article (and, with サイト全体, of the whole site)
+|履歴 |Writes the body and the fields into the file, then shows the history of this post (and, with サイト全体, of the whole site)
 |一覧へ |Goes back to the list. The body and the fields are written into the file first, but they are sent to the server only when you press 下書きで保存
 |===
 
@@ -154,19 +178,19 @@ If you change the title, the date or the categories, the editor is read again af
 
 Press 画像を入れる, and choose a picture file (png, jpg, gif, webp or svg). The app does two things:
 
-. It copies the picture into the folder 画像 of the site, in a folder for the year: `画像/<year>/<file name of the article>-<number>.<type>`. The year is the year of the date of the article, and the number starts at 1 and goes up, so no picture is overwritten. For example, the first picture of `2026-12-21-sale.md` is `画像/2026/2026-12-21-sale-1.jpg`.
-. It puts the picture after the paragraph where the cursor is, and writes the article into the file. The picture is in the file as a link from the article, such as `![](../../画像/2026/2026-12-21-sale-1.jpg)`, so the site shows it when you publish.
+. It copies the picture into the folder 画像 of the site, in a folder for the year: `画像/<year>/<file name of the article>-<number>.<type>`. The year is the year of the date of the post, and the number starts at 1 and goes up, so no picture is overwritten. For example, the first picture of `2026-12-21-sale.md` is `画像/2026/2026-12-21-sale-1.jpg`.
+. It puts the picture after the paragraph where the cursor is, and writes the post into the file. The picture is in the file as a link from the post, such as `![](../../画像/2026/2026-12-21-sale-1.jpg)`, so the site shows it when you publish.
 
 If Python has Pillow, a png, jpg or webp picture whose long side is more than 1600 pixels is made smaller to 1600 pixels. The file you chose is not changed. Without Pillow, the picture is copied as it is.
 The picture goes after the block that holds the cursor. When the cursor is in a table, it goes at the end of the body. To move it, cut the picture and paste it where you want it.
-The pictures are recorded and sent to the server by 下書きで保存, together with the article.
+The pictures are recorded and sent to the server by 下書きで保存, together with the post.
 
 === Saving a draft
 
 Press 下書きで保存. The app does these three things:
 
 . It records your changes on your PC.
-. It takes in the changes that others have saved on the server. If somebody else changed other lines of the same article, the two are put together by line.
+. It takes in the changes that others have saved on the server. If somebody else changed other lines of the same post, the two are put together by line.
 . It sends everything to the server.
 
 The line under the buttons says what happened:
@@ -181,17 +205,17 @@ The line under the buttons says what happened:
 |同じ所が直されています。どちらの文を残すか選んでください。 |A conflict. See "When two people changed the same line"
 |===
 
-The first time you save, the app asks for the name of the writer (書く人の名前). The name is shown in the history. It is kept for this site on this PC only.
+The first time you save, the app asks for your name (ユーザーの名前). The name is shown in the history. It is kept for this site on this PC only. ユーザー > プロフィール changes it later.
 
 On a site of one person there is no server. Steps 2 and 3 are left out, and the app says 保存しました。サイトには、公開したときに載ります。 The changes are recorded on this PC, and the site changes when you publish.
 
 === Look before you publish
 
-Press ページを見る in the editor, or 公開 in the list or the editor. The app builds the whole site in a temporary folder and shows:
+Press ページを見る in the editor, 公開 in the bar at the top or in the editor, or プレビュー in the list. The app builds the whole site in a temporary folder and shows:
 
 * the number of pages that were made
-* a note when the article is a draft: a draft does not appear in the site
-* a note when the article is scheduled: it does not appear in the site until its date. The preview shows it as it will look at its date
+* a note when the post is a draft: a draft does not appear in the site
+* a note when the post is scheduled: it does not appear in the site until its date. The preview shows it as it will look at its date
 * the number of links that do not lead anywhere, and the warnings of the build
 * the words of the page, so that you can check the text
 
@@ -201,61 +225,62 @@ Nothing is published and the network is not used while you look.
 image::../images/preview.png[The screen before publishing,720]
 
 Press この内容で公開する to publish. The app saves, asks the server to build the site, and writes the result where the site is served. On a site of one person, the app builds the site on this PC and sends it to Cloudflare Pages.
-The line at the top of the list tells the result: 公開しました, with the number of articles and pages. If the server cannot publish, the line says why, and publishing again is safe.
+The line at the top of the list tells the result: 公開しました, with the number of posts and pages. If the server cannot publish, the line says why, and publishing again is safe.
 
 === When two people changed the same line
 
-When you and somebody else changed the same line of the same article, the app cannot decide which to keep. Nothing is lost: your changes are on your PC, and the server's are on the server.
+When you and somebody else changed the same line of the same post, the app cannot decide which to keep. Nothing is lost: your changes are on your PC, and the server's are on the server.
 The screen 同じ所が直されています shows, for each place, 自分の文 (yours) at the left and サーバーの文 (the server's) at the right. Choose one of:
 
 * 自分の文: keep yours
 * サーバーの文: keep the server's
 * 両方: keep both, yours first
 
-Both texts are shown as they will look on the page: bold as bold, links, lists and headings. For a file that ends with `.md` or `.adoc`, the check box 「Markdown のまま見る」 (「AsciiDoc のまま見る」) under its name shows the marks as they are written. The lines at the top of a Markdown article (the front matter) are always shown as they are written.
+Both texts are shown as they will look on the page: bold as bold, links, lists and headings. For a file that ends with `.md` or `.adoc`, the check box 「Markdown のまま見る」 (「AsciiDoc のまま見る」) under its name shows the marks as they are written. The lines at the top of a Markdown post (the front matter) are always shown as they are written.
 
 Choose for every place, then press この選択で続ける. If you do not choose all, the screen says so and waits.
 The app saves with your choices and sends the result. If you came by pressing 公開, it goes on to publish.
 For a file that was deleted by one side and changed by the other, the choice is to delete it (自分の文 when you deleted it) or to keep it.
-Press やめる to go back. Your changes stay on your PC, and the next save shows the conflict again.
+Press キャンセル to go back. Your changes stay on your PC, and the next save shows the conflict again.
 
 image::../images/conflict.png[The screen that shows both texts,720]
 
 === History
 
-Press 履歴 to see the changes, the newest first. Each row has the message, the date, the name of the writer and the files that were changed.
-サイト全体 shows the whole site. この記事だけ shows the article that you were reading or selected. 戻る goes back.
+ツール > 履歴 shows the changes of the site, the newest first. Each row has the message, the date, the name of the writer and the files that were changed.
+A change of more than three files names three and the number of the others.
+履歴 in the editor shows the history of the post you are writing (この投稿だけ). サイト全体 shows the whole site. 戻る goes back.
 
 image::../images/history.png[The history,720]
 
-In the history of one article, each version has 「今との違い」 (difference from now) and 「この版に戻す」 (go back to this version). The difference shows the changed paragraphs side by side.
-Going back gives the article the content of that version and records it as a new version. Unsaved edits are recorded first, so nothing is lost. The history keeps both.
+In the history of one post, each version has 「今との違い」 (difference from now) and 「この版に戻す」 (go back to this version). The difference shows the changed paragraphs side by side.
+Going back gives the post the content of that version and records it as a new version. Unsaved edits are recorded first, so nothing is lost. The history keeps both.
 
 === The list of pictures
 
-「画像」 in the list shows the pictures under `画像/` and the articles that use them, so pictures that no article uses can be found.
+メディア > ライブラリ shows the pictures under `画像/` and the posts that use them, so pictures that no post uses can be found.
 The build report lists pictures without words for them. Write a description for every picture, as in `![description](…)`.
 
 === Categories and tags
 
-An article can have categories and tags. The front matter keys are `category` (or `カテゴリー`) and `tags` (or `タグ`).
+A post can have categories and tags. The front matter keys are `category` (or `カテゴリー`) and `tags` (or `タグ`).
 The build makes a page per category, `category/<name>.html`, and per tag, `tag/<name>.html`. A tag page looks like a category page.
 If two names give the same file name, `-2` is added. Names that differ only in case or in width (full-width and half-width) are reported as a warning.
 The description of a category is written in the table `[カテゴリー]` of サイト.toml, such as `"News" = "News of the company."`. It is shown at the top of the category page.
 
-「分類」 in the list shows the categories and tags in use with their number of articles. Write a new name and press 「名前を変える」: every article with that name is rewritten and recorded once. Renaming into a name that is in use makes the two one.
+投稿 > カテゴリー and 投稿 > タグ show the ones in use with their number of posts. Write a new name and press 「名前を変える」: every post with that name is rewritten and recorded once. Renaming into a name that is in use makes the two one.
 A link in `[メニュー]` to the page of the old name has to be changed by hand.
 
 === The trash
 
-To remove an article, select it and press 「ごみ箱へ」 (the editor has the same button).
-The article moves to the same path under `ごみ箱/` in the site folder. The pictures that only this article uses, and its comments, move with it.
-An article in the trash is not published. The move is recorded, and it goes to the server at the next save. Unsaved changes of other articles are not part of this record.
-If another article links to an article in the trash, the build report lists the link as broken.
+To remove a post, use ゴミ箱へ移動 in the list or in the editor.
+The post moves to the same path under `ごみ箱/` in the site folder. The pictures that only this post uses, and its comments, move with it.
+A post in the trash is not published. The move is recorded, and it goes to the server at the next save. Unsaved changes of other posts are not part of this record.
+If another post links to a post in the trash, the build report lists the link as broken.
 
-The 「ごみ箱」 screen lists the articles in the trash. 「下書きに戻す」 puts an article back where it was, as a draft. If another file has that name now, `-2` is added to the name.
+The link ゴミ箱 above the list shows the posts in the trash. 復元 puts a post back where it was, as a draft. If another file has that name now, `-2` is added to the name.
 
-「ごみ箱を空にする」 shows how many articles will be removed and asks. 「完全に削除する」 removes every file in the trash and records it. The app cannot bring them back.
+「ゴミ箱を空にする」 shows how many will be removed and asks. It empties the whole trash, posts and fixed pages. 「完全に削除する」 removes every file in the trash and records it. The app cannot bring them back.
 They stay in the git history, so the administrator can still get them. If personal data has to be removed for good, the administrator rewrites the history separately.
 The trash is never emptied by itself.
 
@@ -282,13 +307,13 @@ The file is a list of objects. The keys of one comment are these.
 |`ip`, `agent` |The IP address and the browser name of the sender
 |===
 
-. Open "コメント" from the list, enter the location of the file and choose "読み込む".
-. For each comment, choose "承認" (approve), "保留" (wait), "スパム" (spam) or "ごみ箱へ" (trash). Taking an approval back removes the comment from the page.
+. Open "コメント" in the menu, enter the location of the file and choose "読み込む".
+. For each comment, choose "承認" (approve), "保留" (wait), "スパム" (spam) or "ゴミ箱へ" (trash). Taking an approval back removes the comment from the page.
 . Publish. The comments are on the pages from the next publish on.
 
 An approved comment becomes one file, `コメント/<path of the page without the suffix>/<YYYYMMDD-HHMMSS>-<number>.md`, recorded in git. The e-mail address and the IP address are not written.
 No comment reaches the site before somebody approves it in the app.
-`comments: closed` in the front matter closes an article. A fixed page accepts comments only with `comments: open`.
+`comments: closed` in the front matter closes a post. A fixed page accepts comments only with `comments: open`.
 
 == Part 2: For the person who sets it up
 
@@ -318,9 +343,9 @@ The account ID and the token are written to `~/.config/cloudflare/pages.env`, wh
 
 If somebody else has the name already, Cloudflare gives your site a longer address. The app learns it at the first publish, corrects `URL` in `サイト.toml` and publishes once more. The line at the top of the list shows the address. A `URL` of your own domain is not changed.
 
-A scheduled article is not published by itself, because there is no server. When its date has come, the list says 予約した日付が来た記事があります。 Press 公開 then.
+A scheduled post is not published by itself, because there is no server. When its date has come, the list says 予約した日付が来た記事があります。 Press 公開 then.
 
-The site folder on this PC is the only place that has the articles and their history. Keep a copy of the whole folder on another disk.
+The site folder on this PC is the only place that has the posts and their history. Keep a copy of the whole folder on another disk.
 
 The same from a terminal:
 
@@ -351,9 +376,9 @@ At the top are three fields: the address of the repository on the server (for ex
 . 接続を確かめる (check the connection). See below for what the app says
 . サーバーにサイトを作る (make the site on the server). It makes the bare repository and the working copy, if they are not there
 . この PC に写す (copy it to this PC). It makes the copy in the folder you gave. For a new site it adds `サイト.toml` and `.gitignore`
-. 書く人の名前を決める (set the writer's name). The name goes into the history
+. ユーザーの名前を決める (set the writer's name). The name goes into the history
 
-When 5 and 6 are done, 記事の一覧へ opens the list.
+When 5 and 6 are done, 投稿一覧へ opens the list.
 
 image::../images/setup-key.png[The first setup after the key is made,720]
 
@@ -400,7 +425,7 @@ In the first setup, the app sets the name and the e-mail of the server's list as
 
 |It works |サーバーにつながりました。
 |The key is not on the server |サーバーが、この PC の鍵を受け付けませんでした。 Ask the administrator to register the public key shown in step 2, then press the button again
-|The writer is not in the list |この鍵の書く人が、サーバーの書く人の一覧にありません。 Ask the administrator to register the writer with `add-writer --record`, then press the button again
+|The writer is not in the list |この鍵のユーザーが、サーバーのユーザーの一覧にありません。 Ask the administrator to register the writer with `add-writer --record`, then press the button again
 |The server is new to this PC |このサーバーには、この PC から初めてつなぎます。 The app shows the fingerprint of the server's key. Ask the administrator whether it is right. Press 新しいサーバーの鍵を受け入れる only when it is. The key is then remembered in your `known_hosts`
 |The server cannot be reached |サーバーにつながりません。 Check the address and the network
 |`git` is not on the server |サーバーに git が入っていません。 Ask the administrator to install it
@@ -408,11 +433,11 @@ In the first setup, the app sets the name and the e-mail of the server's list as
 
 image::../images/setup-host-key.png[The connection check for a server that is new to this PC,720]
 
-=== Publishing scheduled articles on time
+=== Publishing scheduled posts on time
 
-A scheduled article stays out of the site, even after 公開, until its date. To publish it when the date comes, run a publish command on the server from time to time.
+A scheduled post stays out of the site, even after 公開, until its date. To publish it when the date comes, run a publish command on the server from time to time.
 
-`officepress serve-publish <working copy> --if-due` builds and publishes the site only when an article that was scheduled at the last publish has come due. Otherwise it does nothing (the status is `unchanged`). It does not take in new changes of the repository, so what writers saved but did not publish is not published at a scheduled time.
+`officepress serve-publish <working copy> --if-due` builds and publishes the site only when a post that was scheduled at the last publish has come due. Otherwise it does nothing (the status is `unchanged`). It does not take in new changes of the repository, so what writers saved but did not publish is not published at a scheduled time.
 Here is an example with a systemd timer every 5 minutes, as user units of the shared account (`~/.config/systemd/user/`):
 
 [source,ini]
@@ -430,7 +455,7 @@ Persistent=true
 WantedBy=timers.target
 ----
 
-Start it with `systemctl --user enable --now officepress-due.timer`. To run it while the account is not logged in, run `loginctl enable-linger <account>` once. Unlike WP-Cron, it does not wait for a visit to the site: the article is published within 5 minutes of its date.
+Start it with `systemctl --user enable --now officepress-due.timer`. To run it while the account is not logged in, run `loginctl enable-linger <account>` once. Unlike WP-Cron, it does not wait for a visit to the site: the post is published within 5 minutes of its date.
 
 === The settings file (サイト.toml)
 
@@ -448,18 +473,18 @@ These keys are for the pages and the feed.
 |`ヘッダー`, `フッター` |A line at the top and at the bottom of every page
 |`時差` |The time zone of the dates (default `+0900`)
 |`出力` |The folder the site is built into (default `公開`)
-|`トップの記事数` |Articles on the front page (default 10)
-|`フィードの記事数` |Articles in `feed.xml` (default 10)
-|`フィードは抜粋だけ` |`true` leaves the text of the articles out of the feed (default `false`)
+|`トップの記事数` |Posts on the front page (default 10)
+|`フィードの記事数` |Posts in `feed.xml` (default 10)
+|`フィードは抜粋だけ` |`true` leaves the text of the posts out of the feed (default `false`)
 |`日付の書式` |How a date is shown on the pages, such as `%d.%m.%Y` (default `%Y-%m-%d`)
 |`検索エンジンに載せる` |`false` writes `noindex` into every page and makes `robots.txt`, for an internal site (default `true`). It does not limit who can read
-|`コメント` |Whether articles accept comments, `"open"` (default) or `"closed"`
+|`コメント` |Whether posts accept comments, `"open"` (default) or `"closed"`
 |`名前とメールを必須` |A comment needs a name and an e-mail address (default `true`)
 |`コメントは全部承認する` |Every comment waits for approval (default `false`)
 |`前に承認した人は承認` |A comment is proposed for approval when its name and e-mail address were approved before (default `true`)
 |`コメントのリンクの上限` |A comment with this many links or more waits (default 2; 0 turns the check off)
 |`保留の語`, `禁止の語` |One word per line (inside `"""`, or as `["word", "word"]`). A word of the first list makes the comment wait, one of the second puts it in the trash
-|`コメントを閉じる日数` |No comments this many days after the date of the article (default 0: never closes)
+|`コメントを閉じる日数` |No comments this many days after the date of the post (default 0: never closes)
 |`返信の深さ` |How deep replies are indented (default 5)
 |===
 
@@ -484,7 +509,7 @@ The entries under one entry go into the table `[メニュー.<label of the paren
 In a design, `{メニュー}` includes the entries under an entry, and `{メニュー2}` is the second menu. In a repeated part, the entries under an entry are `{メニュー.下の項目}`.
 A link to a page that is not there is listed as a broken link in the build report. After a file name change, change the menu links by hand.
 
-A feed item has the title, the address, the date, the writer (`author` in the front matter), the categories and tags, the first paragraph and the text. An article made in the app has the writer's name as `author`.
+A feed item has the title, the address, the date, the writer (`author` in the front matter), the categories and tags, the first paragraph and the text. A post made in the app has the writer's name as `author`.
 
 These keys are for the server and publishing.
 
@@ -499,7 +524,7 @@ These keys are for the server and publishing.
 |`公開先` |`folder` or `cloudflare`. A site of one person is published to `cloudflare` only
 |`公開フォルダー` |For `folder`: the folder of the server that the web server serves
 |`Cloudflareのプロジェクト` |For `cloudflare`: the name of the Pages project
-|`記事のフォルダー` |The folder of new articles. The default is `記事`
+|`記事のフォルダー` |The folder of new posts. The default is `記事`
 |===
 
 === Where the site is published
@@ -534,7 +559,7 @@ officepress design-preview <folder> --out <a folder for the sample>
 
 `design-use` puts the files into `デザイン/` together with `AI向けの説明.md`. It lists every mark, the rules of the repeated parts, the role of each file and what must not be changed. Give the folder to an AI and ask for the look you want (the colours, the layout, or the look of your present site, whose HTML you hand over). The file is not published.
 
-After every change, run `design-check`. It reports marks the build does not know, repeated parts that cannot work, links that lead nowhere, files that need the network, missing files and the warnings of a build of a sample site. `design-preview` builds that sample site, so that you can open the pages in a browser. Neither command reads the articles of the site or touches its git. `design-use` does not overwrite a `デザイン/` that has files in it unless you add `--overwrite`.
+After every change, run `design-check`. It reports marks the build does not know, repeated parts that cannot work, links that lead nowhere, files that need the network, missing files and the warnings of a build of a sample site. `design-preview` builds that sample site, so that you can open the pages in a browser. Neither command reads the posts of the site or touches its git. `design-use` does not overwrite a `デザイン/` that has files in it unless you add `--overwrite`.
 
 === Importing a WordPress site
 
@@ -553,10 +578,10 @@ After every change, run `design-check`. It reports marks the build does not know
 |A post |`記事/<year>/<date>-<name>.md` with `title`, `date`, `author` (the display name; no e-mail address is read), `category`, `tags`, `summary` (the excerpt, or the part before the "more" mark) and `comments: closed`
 |A page |`<names of the parents>/<name>.md`, with `order` if the page has a number in the list. A page has no date
 |The status draft or pending |`draft: true`
-|The status future |The date is kept, so the article waits for its date
+|The status future |The date is kept, so the post waits for its date
 |Private, or protected by a password |`draft: true`, and listed in the report. A static site cannot ask for a login or a password
 |The trash |The same path under `ごみ箱/`
-|A name made of marks the site does not use |The name of the file follows the rule of a new article. A second post with the same day and name gets `-2`
+|A name made of marks the site does not use |The name of the file follows the rule of a new post. A second post with the same day and name gets `-2`
 |A body with blocks |Markdown for paragraph, heading, list, quote, code, image, table and separator. Galleries and columns become HTML with the same classes as the HTML editor (`gallery`, `columns columns-<n>`). An embed becomes an `<iframe>`. A group becomes a `<div class="group">`. A block without a Markdown form stays HTML. A block that has no saved HTML (a dynamic block such as the latest posts) is left out and listed
 |A body without blocks |A blank line starts a paragraph and a single line break is a backslash at the end of the line, as the WordPress display does. `<!--more-->` ends the summary. `<!--nextpage-->` is removed and the pages are joined. A line with only an address becomes a link
 |Shortcodes |`caption` becomes `figure` and `figcaption`, `gallery` the pictures of the export, `embed` an `iframe` for YouTube and Vimeo (any other address is a link), `audio` and `video` the same tags, `playlist` a list of links. The shortcode of a plugin stays as text and is counted in the report
@@ -587,10 +612,10 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |The app |The command
 
 |The first setup, steps 1 to 5 |`officepress setup <server> <folder>`
-|新しい記事 |`officepress new <folder> <title> -c <category>`
+|投稿を追加 |`officepress new <folder> <title> -c <category>`
 |The fields above the body |`officepress meta <folder> <path> --title ... --draft on`
 |The list |`officepress list <folder>`
-|A new fixed page |`officepress new-page <folder> <title>`
+|固定ページを追加 |`officepress new-page <folder> <title>`
 |Change a file name |`officepress rename <folder> <path> <new name>`
 |下書きで保存 |`officepress save <folder>`
 |ページを見る |`officepress preview <folder> --path <path>`
@@ -608,7 +633,7 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |Read a WordPress export into the site folder |`officepress import-wxr <export file> <folder> --uploads <uploads folder>`
 |A base design into `デザイン/` |`officepress design-use <folder> <name>` (list: `design-list`)
 |Check the design, and look at it |`officepress design-check <folder>`, `officepress design-preview <folder> --out <folder>`
-|Publish scheduled articles on time (on the server) |`officepress serve-publish <working copy> --if-due`
+|Publish scheduled posts on time (on the server) |`officepress serve-publish <working copy> --if-due`
 |===
 
 The full list, with the options and the results, is in the link:python-manual.adoc[Python manual].
