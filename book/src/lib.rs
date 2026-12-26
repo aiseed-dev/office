@@ -101,7 +101,7 @@ pub mod shaperuns;
 pub use shaperuns::*;
 mod validate;
 
-pub use preset_spec::{shaded, spec_adj, spec_adj_values, spec_has, spec_names, spec_polys, Poly};
+pub use preset_spec::{shaded, spec_adj, spec_adj_values, spec_has, spec_names, spec_polys, spec_text_ins, Poly};
 
 pub use fmt::{date_time_parts, shift_decimals, format_value, format_value_plain, hyoujun_no_kouho, NUMBER_LOCALE_TAG};
 pub use refs::{

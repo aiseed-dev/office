@@ -8444,6 +8444,10 @@ mod odf_line_tests {
         let left = lh(&p, 0.0);
         p.line_spacing = 2.0;
         assert!((lh(&p, 0.0) - left - line(12.0)).abs() < 0.03, "{} {left} {own}", lh(&p, 0.0));
+        // Under 100% it is formatted, and as high as its mark: the East Asian face, spread
+        p.line_spacing = 0.9;
+        let mark = font::odf_line_pt(Some(&ja.name), 12.0, true).unwrap();
+        assert!((lh(&p, 0.0) - mark * 0.9).abs() < 0.03, "{} {mark}", lh(&p, 0.0));
         // A paragraph with a space in it is a line of text: its whole height is spread
         let mut p = para(" ", &latin.name, 12.0);
         let one = lh(&p, 0.0);
@@ -8515,6 +8519,103 @@ mod odf_line_tests {
         assert_eq!(rows(true, 6, 5, false), [15, 15, 60]);
         assert_eq!(rows(true, 6, 1, true), [15, 15, 15]);
         assert_eq!(rows(false, 6, 1, false), [30, 30, 30]);
+    }
+
+    /// Four rows of a stated height, as LibreOffice 26.8.3.1 sets them (2026-12-26): a fixed height
+    /// holds the line and the padding above the text, a least height does not, the line below the
+    /// row above is no reason to grow, and the padding below comes on top of both
+    #[test]
+    fn the_stated_height_of_a_row_of_an_odt() {
+        use crate::{CellBorders, Cellbox, Table, TableBorders};
+        let data = font::load(font::for_text(None, "abc".chars()).expect("a font").0).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        let small = || Paragraph { line_pt: Some((4.0, true)), ..para("a", "x", 3.0) };
+        // The height of the table in points, with 5mm rows (14.15pt after the rounding)
+        let high = |fixed: bool, top: f32, bottom: f32, pad: [f32; 2]| -> f32 {
+            let line = |pt: f32| Some(pt > 0.0);
+            let cell = || Cellbox {
+                paragraphs: vec![small()],
+                borders: CellBorders { top: line(top), top_pt: top, bottom: line(bottom), bottom_pt: bottom, ..Default::default() },
+                mar_mm: Some([pad[0] * MM, 0.0, pad[1] * MM, 0.0]),
+                ..Default::default()
+            };
+            let table = Table { rows: (0..4).map(|_| vec![cell()]).collect(), borders: TableBorders::nashi(), row_mm: vec![5.0; 4], row_exact: vec![fixed; 4], ..Default::default() };
+            let mut d = odt(&[]);
+            let mark = |t: &str| Block::Para(Paragraph { line_pt: Some((15.0, true)), ..para(t, "x", 10.0) });
+            d.blocks = vec![mark("b"), Block::Table(table), mark("c")];
+            let s = layout(&d, &m, &FRAME);
+            let y = |c: char| s.lines.iter().find(|l| l.cells.first().is_some_and(|x| x.ch == c)).map(|l| l.y_mm / MM).unwrap();
+            y('c') - y('b') - 15.0
+        };
+        let is = |v: f32, want: f32| assert!((v - want).abs() < 0.12, "{v} {want}");
+        is(high(true, 0.0, 0.0, [0.0; 2]), 56.6);
+        is(high(true, 3.0, 0.0, [5.65, 0.0]), 56.6);
+        is(high(true, 3.0, 3.0, [0.0; 2]), 59.6);
+        is(high(true, 0.0, 0.0, [0.0, 5.65]), 79.2);
+        is(high(false, 3.0, 0.0, [0.0; 2]), 68.6);
+        is(high(false, 0.0, 3.0, [0.0; 2]), 59.6);
+        is(high(false, 3.0, 0.0, [0.0, 5.65]), 91.2);
+        is(high(false, 0.0, 0.0, [5.65, 5.65]), 101.8);
+    }
+
+    /// The empty paragraph that held a floating table has a line of its own in an odt (it stands
+    /// beside the table in a docx and takes no room)
+    #[test]
+    fn the_empty_paragraph_after_a_floating_table_takes_a_line_in_an_odt() {
+        use crate::{Cellbox, Table};
+        let data = font::load(font::for_text(None, "abc".chars()).expect("a font").0).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        let line = |t: &str| Paragraph { line_pt: Some((15.0, true)), ..para(t, "x", 10.0) };
+        let below = |odf: bool, held: bool| -> f32 {
+            let table = Table { rows: vec![vec![Cellbox { paragraphs: vec![line("t")], ..Default::default() }]], float_y_mm: Some(0.0), ..Default::default() };
+            let mut blocks = vec![Block::Table(table)];
+            blocks.extend(held.then(|| Block::Para(line(""))));
+            blocks.push(Block::Para(line("c")));
+            let d = Document { odf_source: odf, blocks, ..Default::default() };
+            let s = layout(&d, &m, &FRAME);
+            s.lines.iter().find(|l| l.cells.first().is_some_and(|x| x.ch == 'c')).map(|l| l.y_mm / MM).unwrap()
+        };
+        assert!((below(true, true) - below(true, false) - 15.0).abs() < 0.05, "{} {}", below(true, true), below(true, false));
+        assert!((below(false, true) - below(false, false)).abs() < 0.05);
+    }
+
+    /// An empty paragraph under a drawing, one behind the text too, is as high as its mark
+    /// (LibreOffice 26.8.3.1): in the body before and after the anchor, and in a table cell; not on
+    /// the next page, and not beside a drawing in the margin
+    #[test]
+    fn a_drawing_over_an_empty_paragraph_makes_it_as_high_as_its_mark() {
+        use crate::{Cellbox, Table, TableBorders};
+        let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
+        let (latin, _) = font::for_text(None, "abc".chars()).expect("a font");
+        let _r = line_rules(&odt(&[]));
+        let pt = |face: &str| font::odf_line_pt(Some(face), 12.0, true);
+        let high = pt(&ja.name).unwrap();
+        // (a Western face of another height; a machine without one has nothing to tell apart)
+        let Some((west, low)) = ["Liberation Serif", "DejaVu Sans", "Times New Roman", "Arial"].into_iter().filter_map(|f| Some((f, pt(f)?))).find(|(_, h)| (h - high).abs() > 0.5) else { return };
+        let bare = || Paragraph { odf_empty_face: Some(west.to_string()), ..para("", &ja.name, 12.0) };
+        let mark = |t: &str| Paragraph { line_pt: Some((15.0, true)), ..para(t, &latin.name, 10.0) };
+        // (a drawing from the left of the paper `w` mm wide, over the whole height of the page)
+        let anchor = |w: f32| {
+            let emu = |mm: f32| (mm * 36000.0) as i64;
+            format!("<w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" behindDoc=\"1\"><wp:positionH relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx=\"{}\" cy=\"{}\"/><wp:wrapNone/></wp:anchor></w:drawing>", emu(w), emu(297.0))
+        };
+        let data = font::load(font::for_text(None, "abc".chars()).expect("a font").0).expect("the font file");
+        let m = Metrics::new(&data).expect("metrics");
+        let heights = |w: Option<f32>| -> Vec<f32> {
+            let mut held = mark("c");
+            held.anchors = w.map(anchor).into_iter().collect();
+            let table = Table { rows: vec![vec![Cellbox { paragraphs: vec![bare(), mark("t")], mar_mm: Some([0.0; 4]), ..Default::default() }]], borders: TableBorders::nashi(), ..Default::default() };
+            let far = Paragraph { page_break_before: true, ..mark("f") };
+            let blocks = vec![mark("a"), bare(), mark("b"), held, bare(), mark("d")].into_iter().map(Block::Para).chain([Block::Table(table), Block::Para(far), Block::Para(bare()), Block::Para(mark("g"))]).collect();
+            let d = Document { odf_source: true, page: Some(PageSetup::default()), blocks, ..Default::default() };
+            let s = layout(&d, &m, &FRAME);
+            let y = |c: char| s.lines.iter().find(|l| l.cells.first().is_some_and(|x| x.ch == c)).map(|l| (l.y_mm + l.dip_mm) / MM).unwrap();
+            vec![y('b') - y('a') - 15.0, y('d') - y('c') - 15.0, y('t') - y('d') - 15.0, y('g') - y('f') - 15.0]
+        };
+        let is = |v: Vec<f32>, want: [f32; 4]| assert!(v.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.2), "{v:?} {want:?}");
+        is(heights(None), [low; 4]);
+        is(heights(Some(5.0)), [low; 4]);
+        is(heights(Some(210.0)), [high, high, high, low]);
     }
 
     /// The letters of a table cell of an odt stand as far below the top of their line as those of

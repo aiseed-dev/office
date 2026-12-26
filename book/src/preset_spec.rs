@@ -171,6 +171,38 @@ fn eval(fmla: &str, env: &[(&str, f64)], w: f64, h: f64) -> f64 {
     }
 }
 
+/// The values of the names of a shape: its adjust values (those of `adj` where it has them), then
+/// its formulas in their order
+fn names_of(sh: &SpecShape, w: f64, h: f64, adj: &[(String, f32)]) -> Vec<(&'static str, f64)> {
+    let mut env: Vec<(&'static str, f64)> = Vec::with_capacity(sh.adj.len() + sh.gd.len());
+    for (k, v) in sh.adj {
+        let v = adj.iter().find(|(n, _)| n == k).map_or(*v as f64, |(_, o)| *o as f64);
+        env.push((k, v));
+    }
+    for (k, f) in sh.gd {
+        let v = eval(f, &env, w, h);
+        env.push((k, v));
+    }
+    env
+}
+
+/// **How far inside its box the text of a preset shape stands** (left, right, top, bottom, in the
+/// unit of `w` and `h`), before the insets of `a:bodyPr`: the text rectangle of its definition
+/// (`a:rect`, ECMA-376 20.1.9.22). Word (the PDF of a template, 11pt text in a circle of 38.25pt:
+/// one letter a line) and LibreOffice 26.8.3.1 (`ooxml-bracketPair`: 1.5pt lower in a box 31.5pt
+/// high) both keep to it. Zero for a shape without a definition or with the whole box
+pub fn spec_text_ins(kind: &str, w: f32, h: f32, adj: &[(String, f32)]) -> (f32, f32, f32, f32) {
+    let Some((sh, text)) = find(kind).and_then(|s| Some((s, s.text?))) else { return (0.0, 0.0, 0.0, 0.0) };
+    let (w, h) = (w as f64, h as f64);
+    let env = names_of(sh, w, h, adj);
+    let [l, t, r, b] = text.map(|n| lookup(n, &env, w, h));
+    // (a rectangle without room says nothing about where the text goes)
+    if r <= l || b <= t {
+        return (0.0, 0.0, 0.0, 0.0);
+    }
+    (l as f32, (w - r) as f32, t as f32, (h - b) as f32)
+}
+
 /// 形を点の列にする。箱 (x0,y0)-(x1,y1) に収め、調整値の上書きを受ける。
 ///
 /// 曲線と弧は 12〜24 に刻む(紙の他の曲線と同じで、見た目に区別が
@@ -185,20 +217,7 @@ pub fn spec_polys(
 ) -> Option<Vec<Poly>> {
     let sh = find(kind)?;
     let (w, h) = ((x1 - x0) as f64, (y1 - y0) as f64);
-    // 名前の環境。調整値(上書きがあればそちら)→ 式を定義順に
-    let mut env: Vec<(&str, f64)> = Vec::with_capacity(sh.adj.len() + sh.gd.len());
-    for (k, v) in sh.adj {
-        let v = adj
-            .iter()
-            .find(|(n, _)| n == k)
-            .map(|(_, o)| *o as f64)
-            .unwrap_or(*v as f64);
-        env.push((k, v));
-    }
-    for (k, f) in sh.gd {
-        let v = eval(f, &env, w, h);
-        env.push((k, v));
-    }
+    let env = names_of(sh, w, h, adj);
     let mut out: Vec<Poly> = Vec::new();
     for p in sh.paths {
         // path が自分の座標系を言うときの倍率
@@ -312,4 +331,25 @@ pub fn spec_polys(
         }
     }
     (!out.is_empty()).then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The text of a round form stands inside its corners (ECMA-376, `a:rect` of the definitions)
+    #[test]
+    fn the_text_of_a_round_form_stands_inside_it() {
+        let near = |a: (f32, f32, f32, f32), b: [f32; 4]| [a.0, a.1, a.2, a.3].iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
+        // A circle of 38.25: the square inside it
+        let side = 38.25 * (1.0 - std::f32::consts::FRAC_1_SQRT_2) / 2.0;
+        assert!(near(spec_text_ins("ellipse", 38.25, 38.25, &[]), [side; 4]));
+        // The radius goes by the shorter side: 0.16667 x 30 x 0.29289
+        assert!(near(spec_text_ins("roundRect", 100.0, 30.0, &[]), [1.4645; 4]));
+        assert!(near(spec_text_ins("roundRect", 100.0, 30.0, &[("adj".into(), 0.0)]), [0.0; 4]));
+        // The body of an arrow to the right goes into its head, and nowhere else
+        let (l, r, t, b) = spec_text_ins("rightArrow", 100.0, 40.0, &[]);
+        assert!(l == 0.0 && r > 0.0 && (t - 10.0).abs() < 0.01 && (b - 10.0).abs() < 0.01, "{l} {r} {t} {b}");
+        assert!(near(spec_text_ins("rect", 100.0, 40.0, &[]), [0.0; 4]) && near(spec_text_ins("no such form", 1.0, 1.0, &[]), [0.0; 4]));
+    }
 }

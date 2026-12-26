@@ -252,16 +252,32 @@ fn shape(el: &El, xf: &Xf, out: &mut String) {
         s.push_str(&format!("<wps:style>{}</wps:style>", st.inner));
     }
     if let Some(tb) = kids.iter().find(|k| k.name == "dsp:txBody") {
-        let text = text_body(tb, kids.iter().find(|k| k.name == "dsp:txXfrm"), xf, (px, py, pw, ph));
+        let text = text_body(tb, kids.iter().find(|k| k.name == "dsp:txXfrm"), xf, (px, py, pw, ph), form_ins(&pr_kids, pw, ph));
         s.push_str(&text);
     }
     s.push_str("</wps:wsp>");
     out.push_str(&s);
 }
 
+/// How far inside its box the form of the shape puts its text by itself ([`book::spec_text_ins`])
+fn form_ins(pr_kids: &[El], w: f64, h: f64) -> (f64, f64, f64, f64) {
+    let Some(g) = pr_kids.iter().find(|k| k.name == "a:prstGeom") else { return (0.0, 0.0, 0.0, 0.0) };
+    let mut adj: Vec<(String, f32)> = Vec::new();
+    for av in children(g.inner).iter().filter(|k| k.name == "a:avLst") {
+        for gd in children(av.inner) {
+            let value = attr(gd.head, "fmla").and_then(|f| f.strip_prefix("val ")).and_then(|v| v.trim().parse().ok());
+            if let (Some(name), Some(v)) = (attr(gd.head, "name"), value) {
+                adj.push((name.to_string(), v));
+            }
+        }
+    }
+    let (l, r, t, b) = book::spec_text_ins(attr(g.head, "prst").unwrap_or(""), w as f32, h as f32, &adj);
+    (l.into(), r.into(), t.into(), b.into())
+}
+
 /// The text of a shape: its paragraphs as `w:txbxContent`, and the insets of the text
 /// rectangle (`dsp:txXfrm`, [MS-ODRAWXML] 5.6 schema) against the shape's own box
-fn text_body(tb: &El, tx: Option<&El>, xf: &Xf, (px, py, pw, ph): (f64, f64, f64, f64)) -> String {
+fn text_body(tb: &El, tx: Option<&El>, xf: &Xf, (px, py, pw, ph): (f64, f64, f64, f64), form: (f64, f64, f64, f64)) -> String {
     let kids = children(tb.inner);
     let body_head = kids.iter().find(|k| k.name == "a:bodyPr").map_or("", |k| k.head);
     let mut paras = String::new();
@@ -311,10 +327,12 @@ fn text_body(tb: &El, tx: Option<&El>, xf: &Xf, (px, py, pw, ph): (f64, f64, f64
             (get2("a:off", "x"), get2("a:off", "y"), get2("a:ext", "cx"), get2("a:ext", "cy"))
         {
             let (tx0, ty0, tw, th) = (xf.ax * ox + xf.bx, xf.ay * oy + xf.by, xf.ax * w, xf.ay * h);
-            l += (tx0 - px).max(0.0);
-            t += (ty0 - py).max(0.0);
-            r += (px + pw - tx0 - tw).max(0.0);
-            b += (py + ph - ty0 - th).max(0.0);
+            // (the rectangle of the file stands for the one of the form, which the drawing of the
+            // shape adds)
+            l += (tx0 - px).max(0.0) - form.0;
+            r += (px + pw - tx0 - tw).max(0.0) - form.1;
+            t += (ty0 - py).max(0.0) - form.2;
+            b += (py + ph - ty0 - th).max(0.0) - form.3;
         }
     }
     // vertical anchoring of the text (ECMA-376 21.1.2.1.1 bodyPr/@anchor), as the shape wrote it
@@ -376,10 +394,28 @@ mod tests {
         assert!(d.contains("<wpg:wgp>") && d.contains("name=\"jodiagram:rId7\""), "{d}");
         assert!(d.contains("<a:off x=\"100\" y=\"200\"/><a:ext cx=\"1000\" cy=\"500\"/>"), "{d}");
         assert!(d.contains("<w:sz w:val=\"36\"/>") && d.contains(">Hi</w:t>") && d.contains("w:val=\"center\""), "{d}");
-        // the text rectangle sits 50 inside on each side
-        assert!(d.contains("lIns=\"60\"") && d.contains("tIns=\"45770\""), "{d}");
+        // the text rectangle sits 50 inside on each side, 24 of which the round corners take anyway
+        assert!(d.contains("lIns=\"36\"") && d.contains("tIns=\"45746\""), "{d}");
         assert!(!d.contains("dgm:relIds"), "{d}");
         assert_eq!(diagram_display(raw, "<dsp:drawing><dsp:spTree/></dsp:drawing>"), None);
+    }
+
+    /// The text rectangle of the file stands for the one of the form: an arrow whose file gives the
+    /// text its whole box has the insets of the body alone once the form's own are added
+    #[test]
+    fn the_text_rectangle_of_the_file_wins_over_the_one_of_the_form() {
+        let one = |tx: &str| {
+            let el = format!("<dsp:txBody><a:bodyPr lIns=\"10\" rIns=\"20\" tIns=\"30\" bIns=\"40\"/><a:p><a:r><a:t>x</a:t></a:r></a:p></dsp:txBody>{tx}");
+            let sp = format!("<dsp:drawing><dsp:spTree><dsp:sp><dsp:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1000000\" cy=\"400000\"/></a:xfrm><a:prstGeom prst=\"homePlate\"><a:avLst/></a:prstGeom></dsp:spPr>{el}</dsp:sp></dsp:spTree></dsp:drawing>");
+            let raw = "<w:drawing><wp:inline><wp:extent cx=\"1000000\" cy=\"400000\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\"><dgm:relIds r:dm=\"rId1\"/></a:graphicData></a:graphic></wp:inline></w:drawing>";
+            diagram_display(raw, &sp).unwrap()
+        };
+        let r_ins = |d: &str| d.split("rIns=\"").nth(1).unwrap().split('"').next().unwrap().parse::<f32>().unwrap();
+        let form = book::spec_text_ins("homePlate", 1_000_000.0, 400_000.0, &[]).1;
+        assert!(form > 1000.0);
+        assert_eq!(r_ins(&one("")), 20.0);
+        let whole = one("<dsp:txXfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1000000\" cy=\"400000\"/></dsp:txXfrm>");
+        assert!((r_ins(&whole) + form - 20.0).abs() < 1.0, "{whole}");
     }
 
     const DSP: &str = r#"<dsp:drawing xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/><dsp:sp modelId="{A}"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="900000"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></dsp:spPr><dsp:txBody><a:bodyPr anchor="ctr"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1800"/><a:t>Plan</a:t></a:r></a:p></dsp:txBody></dsp:sp><dsp:sp modelId="{B}"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr><a:xfrm><a:off x="1800000" y="0"/><a:ext cx="1800000" cy="900000"/></a:xfrm><a:prstGeom prst="rightArrow"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill></dsp:spPr></dsp:sp></dsp:spTree></dsp:drawing>"#;

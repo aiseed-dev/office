@@ -2640,8 +2640,9 @@ impl Conv {
         cb.borders = b;
         // Padding
         let pad = |k: &str| cp.get(&format!("fo:padding-{k}")).or_else(|| cp.get("fo:padding")).and_then(|v| len_mm(v));
-        if let (Some(t), Some(r), Some(bo), Some(l)) = (pad("top"), pad("right"), pad("bottom"), pad("left")) {
-            cb.mar_mm = Some([t, r, bo, l]);
+        let sides = ["top", "right", "bottom", "left"].map(pad);
+        if sides.iter().any(|v| v.is_some()) {
+            cb.mar_mm = Some(sides.map(|v| v.unwrap_or(0.0)));
         }
         cb
     }

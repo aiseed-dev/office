@@ -12,6 +12,8 @@ pub struct SpecShape {
     /// 計算式(gdLst)。式は "演算 引数…" の前置きの字句
     pub gd: &'static [(&'static str, &'static str)],
     pub paths: &'static [SpecPath],
+    /// The rectangle of the text (`a:rect`, ECMA-376 20.1.9.22): left, top, right, bottom
+    pub text: Option<[&'static str; 4]>,
 }
 
 /// 線の引き方(pathLst の1本)
@@ -38,6 +40,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 t Z L x1 b" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2" },
         ],
+        text: None,
     },
     SpecShape {
         name: "accentBorderCallout2",
@@ -48,6 +51,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 t Z L x1 b" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2 L x3 y3" },
         ],
+        text: None,
     },
     SpecShape {
         name: "accentBorderCallout3",
@@ -58,6 +62,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 t Z L x1 b" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2 L x3 y3 L x4 y4" },
         ],
+        text: None,
     },
     SpecShape {
         name: "accentCallout1",
@@ -68,6 +73,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 t Z L x1 b" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2" },
         ],
+        text: None,
     },
     SpecShape {
         name: "accentCallout2",
@@ -78,6 +84,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 t Z L x1 b" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2 L x3 y3" },
         ],
+        text: None,
     },
     SpecShape {
         name: "accentCallout3",
@@ -88,6 +95,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 t Z L x1 b" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2 L x3 y3 L x4 y4" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonBackPrevious",
@@ -99,6 +107,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g11 vc L g12 g9 L g12 g10 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonBeginning",
@@ -110,6 +119,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g17 vc L g12 g9 L g12 g10 Z M g16 g9 L g16 g10 L g11 g10 L g11 g9 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonBlank",
@@ -118,6 +128,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonDocument",
@@ -130,6 +141,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g11 g9 L g14 g9 L g12 g15 L g12 g10 L g11 g10 Z M g12 g15 L g14 g15 L g14 g9" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonEnd",
@@ -141,6 +153,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g16 vc L g11 g10 L g11 g9 Z M g17 g9 L g12 g9 L g12 g10 L g17 g10 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonForwardNext",
@@ -152,6 +165,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g12 vc L g11 g10 L g11 g9 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonHelp",
@@ -163,6 +177,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g33 g27 A g16 g16 cd2 cd2 A g14 g15 0 cd4 A g41 g42 3cd4 -5400000 L g37 g30 L g36 g30 L g36 g29 A g14 g15 cd2 cd4 A g41 g42 cd4 -5400000 A g14 g14 0 -10800000 Z M hc g31 A g42 g42 3cd4 21600000 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonHome",
@@ -175,6 +190,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M hc g9 L g31 g25 L g31 g24 L g32 g24 L g32 g26 L g12 vc L g33 vc L g33 g10 L g28 g10 L g28 vc L g11 vc Z M g31 g25 L g32 g26 M g33 vc L g28 vc M g29 g10 L g29 g27 L g30 g27 L g30 g10" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonInformation",
@@ -187,6 +203,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M hc g9 A dx2 dx2 3cd4 21600000 Z M hc g25 A g38 g38 3cd4 21600000 M g32 g28 L g35 g28 L g35 g30 L g37 g30 L g37 g31 L g32 g31 L g32 g30 L g34 g30 L g34 g29 L g32 g29 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonMovie",
@@ -198,6 +215,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g11 g39 L g31 g39 L g32 g40 L g34 g40 L g35 g41 L g35 g42 L g37 g42 L g38 g41 L g12 g41 L g12 g46 L g38 g46 L g36 g45 L g35 g45 L g35 g47 L g33 g47 L g33 g43 L g32 g43 L g31 g44 L g11 g44 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonReturn",
@@ -209,6 +227,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g12 g21 L g22 g21 L g22 g20 A g17 g17 0 cd4 L g25 g10 A g17 g17 cd4 cd4 L g11 g21 L g26 g21 L g26 g20 A g27 g27 cd2 -5400000 L hc g19 A g27 g27 cd4 -5400000 L g24 g21 L hc g21 L g23 g9 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "actionButtonSound",
@@ -220,6 +239,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M g11 g21 L g24 g21 L g25 g9 L g25 g10 L g24 g22 L g11 g22 Z M g26 g21 L g12 g20 M g26 vc L g12 vc M g26 g22 L g12 g23" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "arc",
@@ -229,6 +249,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M x1 y1 A wd2 hd2 stAng swAng L hc vc Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 A wd2 hd2 stAng swAng" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "bentArrow",
@@ -237,6 +258,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b L l y5 A bd bd cd2 cd4 L x4 dh2 L x4 t L r aw2 L x4 y4 L x4 y3 L x3 y3 A bd2 bd2 3cd4 -5400000 L th b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "bentConnector2",
@@ -245,6 +267,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "bentConnector3",
@@ -253,6 +276,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L x1 t L x1 b L r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "bentConnector4",
@@ -261,6 +285,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L x1 t L x1 y2 L r y2 L r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "bentConnector5",
@@ -269,6 +294,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L x1 t L x1 y2 L x3 y2 L x3 b L r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "bentUpArrow",
@@ -277,6 +303,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y2 L x2 y2 L x2 y1 L x1 y1 L x3 t L r y1 L x4 y1 L x4 b L l b Z" },
         ],
+        text: Some(["l", "y2", "x4", "b"]),
     },
     SpecShape {
         name: "bevel",
@@ -290,6 +317,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.4, stroke: false, cmds: "M r t L r b L x2 y2 L x2 x1 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z M x1 x1 L x2 x1 L x2 y2 L x1 y2 Z M l t L x1 x1 M l b L x1 y2 M r t L x2 x1 M r b L x2 y2" },
         ],
+        text: Some(["x1", "x1", "x2", "y2"]),
     },
     SpecShape {
         name: "blockArc",
@@ -298,6 +326,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 A wd2 hd2 stAng swAng L x2 y2 A iwd2 ihd2 istAng iswAng Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "borderCallout1",
@@ -307,6 +336,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2" },
         ],
+        text: None,
     },
     SpecShape {
         name: "borderCallout2",
@@ -316,6 +346,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2 L x3 y3" },
         ],
+        text: None,
     },
     SpecShape {
         name: "borderCallout3",
@@ -325,6 +356,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2 L x3 y3 L x4 y4" },
         ],
+        text: None,
     },
     SpecShape {
         name: "bracePair",
@@ -334,6 +366,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M x2 b A x1 x1 cd4 cd4 L x1 y3 A x1 x1 0 -5400000 A x1 x1 cd4 -5400000 L x1 x1 A x1 x1 cd2 cd4 L x3 t A x1 x1 3cd4 cd4 L x4 y2 A x1 x1 cd2 -5400000 A x1 x1 3cd4 -5400000 L x4 y4 A x1 x1 0 cd4 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x2 b A x1 x1 cd4 cd4 L x1 y3 A x1 x1 0 -5400000 A x1 x1 cd4 -5400000 L x1 x1 A x1 x1 cd2 cd4 M x3 t A x1 x1 3cd4 cd4 L x4 y2 A x1 x1 cd2 -5400000 A x1 x1 3cd4 -5400000 L x4 y4 A x1 x1 0 cd4" },
         ],
+        text: Some(["il", "il", "ir", "ib"]),
     },
     SpecShape {
         name: "bracketPair",
@@ -343,6 +376,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M l x1 A x1 x1 cd2 cd4 L x2 t A x1 x1 3cd4 cd4 L r y2 A x1 x1 0 cd4 L x1 b A x1 x1 cd4 cd4 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 b A x1 x1 cd4 cd4 L l x1 A x1 x1 cd2 cd4 M x2 t A x1 x1 3cd4 cd4 L r y2 A x1 x1 0 cd4" },
         ],
+        text: Some(["il", "il", "ir", "ib"]),
     },
     SpecShape {
         name: "callout1",
@@ -352,6 +386,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M l t L r t L r b L l b Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2" },
         ],
+        text: None,
     },
     SpecShape {
         name: "callout2",
@@ -361,6 +396,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M l t L r t L r b L l b Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2 L x3 y3" },
         ],
+        text: None,
     },
     SpecShape {
         name: "callout3",
@@ -370,6 +406,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M l t L r t L r b L l b Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y2 L x3 y3 L x4 y4" },
         ],
+        text: None,
     },
     SpecShape {
         name: "can",
@@ -380,6 +417,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.4, stroke: false, cmds: "M l y1 A wd2 y1 cd2 cd2 A wd2 y1 0 cd2 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M r y1 A wd2 y1 0 cd2 A wd2 y1 cd2 cd2 L r y3 A wd2 y1 0 cd2 L l y1" },
         ],
+        text: Some(["l", "y2", "r", "y3"]),
     },
     SpecShape {
         name: "chartPlus",
@@ -389,6 +427,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 10.0, h: 10.0, fill: false, shade: 0.0, stroke: true, cmds: "M 5 0 L 5 10 M 0 5 L 10 5" },
             SpecPath { w: 10.0, h: 10.0, fill: true, shade: 0.0, stroke: false, cmds: "M 0 0 L 0 10 L 10 10 L 10 0 Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "chartStar",
@@ -398,6 +437,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 10.0, h: 10.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 0 L 10 10 M 0 10 L 10 0 M 5 0 L 5 10" },
             SpecPath { w: 10.0, h: 10.0, fill: true, shade: 0.0, stroke: false, cmds: "M 0 0 L 0 10 L 10 10 L 10 0 Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "chartX",
@@ -407,6 +447,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 10.0, h: 10.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 0 L 10 10 M 0 10 L 10 0" },
             SpecPath { w: 10.0, h: 10.0, fill: true, shade: 0.0, stroke: false, cmds: "M 0 0 L 0 10 L 10 10 L 10 0 Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "chevron",
@@ -415,6 +456,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L x2 t L r vc L x2 b L l b L x1 vc Z" },
         ],
+        text: Some(["il", "t", "ir", "b"]),
     },
     SpecShape {
         name: "chord",
@@ -423,6 +465,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 A wd2 hd2 stAng swAng Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "circularArrow",
@@ -431,6 +474,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M xE yE A rw1 rh1 stAng swAng L xGp yGp L xA yA L xBp yBp L xC yC A rw2 rh2 istAng iswAng Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "cloud",
@@ -440,6 +484,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 43200.0, h: 43200.0, fill: true, shade: 0.0, stroke: true, cmds: "M 3900 14370 A 6753 9190 -11429249 7426832 A 5333 7267 -8646143 5396714 A 4365 5945 -8748475 5983381 A 4857 6595 -7859164 7034504 A 5333 7273 -4722533 6541615 A 6775 9220 -2776035 7816140 A 5785 7867 37501 6842000 A 6752 9215 1347096 6910353 A 7720 10543 3974558 4542661 A 4360 5918 -16496525 8804134 A 4345 5945 -14809710 9151131 Z" },
             SpecPath { w: 43200.0, h: 43200.0, fill: false, shade: 0.0, stroke: true, cmds: "M 4693 26177 A 4345 5945 5204520 1585770 M 6928 34899 A 4360 5918 4416628 686848 M 16478 39090 A 6752 9215 8257449 844866 M 28827 34751 A 6752 9215 387196 959901 M 34129 22954 A 5785 7867 -4217541 4255042 M 41798 15354 A 5333 7273 1819082 1665090 M 38324 5426 A 4857 6595 -824660 891534 M 29078 3952 A 4857 6595 -8950887 1091722 M 22141 4720 A 4365 5945 -9809656 1061181 M 14000 5192 A 6753 9190 -4002417 739161 M 4127 15789 A 6753 9190 9459261 711490" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "cloudCallout",
@@ -452,6 +497,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x25 g24 A g12 g12 0 21600000 Z" },
             SpecPath { w: 43200.0, h: 43200.0, fill: false, shade: 0.0, stroke: true, cmds: "M 4693 26177 A 4345 5945 5204520 1585770 M 6928 34899 A 4360 5918 4416628 686848 M 16478 39090 A 6752 9215 8257449 844866 M 28827 34751 A 6752 9215 387196 959901 M 34129 22954 A 5785 7867 -4217541 4255042 M 41798 15354 A 5333 7273 1819082 1665090 M 38324 5426 A 4857 6595 -824660 891534 M 29078 3952 A 4857 6595 -8950887 1091722 M 22141 4720 A 4365 5945 -9809656 1061181 M 14000 5192 A 6753 9190 -4002417 739161 M 4127 15789 A 6753 9190 9459261 711490" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "corner",
@@ -460,6 +506,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L x1 t L x1 y1 L r y1 L r b L l b Z" },
         ],
+        text: Some(["l", "it", "ir", "b"]),
     },
     SpecShape {
         name: "cornerTabs",
@@ -471,6 +518,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 t L r t L r dx Z" },
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M r y1 L r b L x1 b Z" },
         ],
+        text: Some(["dx", "dx", "x1", "y1"]),
     },
     SpecShape {
         name: "cube",
@@ -482,6 +530,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.2, stroke: false, cmds: "M l y1 L y1 t L r t L x4 y1 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l y1 L y1 t L r t L r y4 L x4 b L l b Z M l y1 L x4 y1 L r t M x4 y1 L x4 b" },
         ],
+        text: Some(["l", "y1", "x4", "b"]),
     },
     SpecShape {
         name: "curvedConnector2",
@@ -490,6 +539,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t C wd2 t r hd2 r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "curvedConnector3",
@@ -498,6 +548,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t C x1 t x2 hd4 x2 vc C x2 y3 x3 b r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "curvedConnector4",
@@ -506,6 +557,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t C x1 t x2 y2 x2 y1 C x2 y3 x4 y4 x3 y4 C x5 y4 r y5 r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "curvedConnector5",
@@ -514,6 +566,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t C x2 t x3 y2 x3 y1 C x3 y3 x4 y4 x1 y4 C x5 y4 x6 y6 x6 y5 C x6 y7 x7 b r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "curvedDownArrow",
@@ -524,6 +577,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M ix iy A wR h stAng2 swAng2 L l b A wR h cd2 swAng3 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M ix iy A wR h stAng2 swAng2 L l b A wR h cd2 cd4 L x3 t A wR h 3cd4 swAng L x8 y1 L x6 b L x4 y1 L x5 y1 A wR h stAng mswAng" },
         ],
+        text: None,
     },
     SpecShape {
         name: "curvedLeftArrow",
@@ -534,6 +588,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M r y3 A w hR 0 -5400000 L l t A w hR 3cd4 cd4 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M r y3 A w hR 0 -5400000 L l t A w hR 3cd4 cd4 L r y3 A w hR 0 swAng L x1 y8 L l y6 L x1 y4 L x1 y5 A w hR swAng swAng2" },
         ],
+        text: None,
     },
     SpecShape {
         name: "curvedRightArrow",
@@ -544,6 +599,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M r th A w hR 3cd4 swAng2 A w hR stAng3 swAng3 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l hR A w hR cd2 mswAng L x1 y4 L r y6 L x1 y8 L x1 y7 A w hR stAng swAng L l hR A w hR cd2 cd4 L r th A w hR 3cd4 swAng2" },
         ],
+        text: None,
     },
     SpecShape {
         name: "curvedUpArrow",
@@ -554,6 +610,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M wR b A wR h cd4 cd4 L th t A wR h cd2 -5400000 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M ix iy A wR h stAng2 swAng2 L x4 y1 L x6 t L x8 y1 L x7 y1 A wR h stAng3 swAng L wR b A wR h cd4 cd4 L th t A wR h cd2 -5400000" },
         ],
+        text: None,
     },
     SpecShape {
         name: "decagon",
@@ -562,6 +619,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L x1 y2 L x2 y1 L x3 y1 L x4 y2 L r vc L x4 y3 L x3 y4 L x2 y4 L x1 y3 Z" },
         ],
+        text: Some(["x1", "y2", "x4", "y3"]),
     },
     SpecShape {
         name: "diagStripe",
@@ -570,6 +628,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y2 L x2 t L r t L l b Z" },
         ],
+        text: Some(["l", "t", "x3", "y3"]),
     },
     SpecShape {
         name: "diamond",
@@ -578,6 +637,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L hc t L r vc L hc b Z" },
         ],
+        text: Some(["wd4", "hd4", "ir", "ib"]),
     },
     SpecShape {
         name: "dodecagon",
@@ -586,6 +646,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y2 L x1 y1 L x2 t L x3 t L x4 y1 L r y2 L r y3 L x4 y4 L x3 b L x2 b L x1 y4 L l y3 Z" },
         ],
+        text: Some(["x1", "y1", "x4", "y4"]),
     },
     SpecShape {
         name: "donut",
@@ -594,6 +655,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z M dr vc A iwd2 ihd2 cd2 -5400000 A iwd2 ihd2 cd4 -5400000 A iwd2 ihd2 0 -5400000 A iwd2 ihd2 3cd4 -5400000 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "doubleWave",
@@ -602,6 +664,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x2 y1 C x3 y2 x4 y3 x5 y1 C x6 y2 x7 y3 x8 y1 L x15 y4 C x14 y6 x13 y5 x12 y4 C x11 y6 x10 y5 x9 y4 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "downArrow",
@@ -610,6 +673,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y1 L x1 y1 L x1 t L x2 t L x2 y1 L r y1 L hc b Z" },
         ],
+        text: Some(["x1", "t", "x2", "y2"]),
     },
     SpecShape {
         name: "downArrowCallout",
@@ -618,6 +682,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r t L r y2 L x3 y2 L x3 y3 L x4 y3 L hc b L x1 y3 L x2 y3 L x2 y2 L l y2 Z" },
         ],
+        text: Some(["l", "t", "r", "y2"]),
     },
     SpecShape {
         name: "ellipse",
@@ -626,6 +691,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "ellipseRibbon",
@@ -636,6 +702,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M x3 y7 L x3 y1 L x2 y3 Q hc cy3 x5 y3 L x4 y1 L x4 y7 Q hc cy7 x3 y7 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t Q cx1 cy1 x3 y1 L x2 y3 Q hc cy3 x5 y3 L x4 y1 Q cx2 cy1 r t L x6 y2 L r rh Q cx5 cy4 x5 y5 L x5 y6 Q hc cy6 x2 y6 L x2 y5 Q cx4 cy4 l rh L wd8 y2 Z M x2 y5 L x2 y3 M x5 y3 L x5 y5 M x3 y1 L x3 y7 M x4 y7 L x4 y1" },
         ],
+        text: Some(["x2", "q1", "x5", "y6"]),
     },
     SpecShape {
         name: "ellipseRibbon2",
@@ -646,6 +713,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M x3 y7 L x3 y1 L x2 y3 Q hc cy3 x5 y3 L x4 y1 L x4 y7 Q hc cy7 x3 y7 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l b L wd8 y2 L l q1 Q cx4 cy4 x2 y5 L x2 y6 Q hc cy6 x5 y6 L x5 y5 Q cx5 cy4 r q1 L x6 y2 L r b Q cx2 cy1 x4 y1 L x5 y3 Q hc cy3 x2 y3 L x3 y1 Q cx1 cy1 l b Z M x2 y3 L x2 y5 M x5 y5 L x5 y3 M x3 y7 L x3 y1 M x4 y1 L x4 y7" },
         ],
+        text: Some(["x2", "y6", "x5", "rh"]),
     },
     SpecShape {
         name: "flowChartAlternateProcess",
@@ -654,6 +722,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l ssd6 A ssd6 ssd6 cd2 cd4 L x2 t A ssd6 ssd6 3cd4 cd4 L r y2 A ssd6 ssd6 0 cd4 L ssd6 b A ssd6 ssd6 cd4 cd4 Z" },
         ],
+        text: Some(["il", "il", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartCollate",
@@ -662,6 +731,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 2.0, h: 2.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 0 L 2 0 L 1 1 L 2 2 L 0 2 L 1 1 Z" },
         ],
+        text: Some(["wd4", "hd4", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartConnector",
@@ -670,6 +740,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartDecision",
@@ -678,6 +749,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 2.0, h: 2.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 1 L 1 0 L 2 1 L 1 2 Z" },
         ],
+        text: Some(["wd4", "hd4", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartDelay",
@@ -686,6 +758,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L hc t A wd2 hd2 3cd4 cd2 L l b Z" },
         ],
+        text: Some(["l", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartDisplay",
@@ -694,6 +767,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 6.0, h: 6.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 3 L 1 0 L 5 0 A 1 3 3cd4 cd2 L 1 6 Z" },
         ],
+        text: Some(["wd6", "t", "x2", "b"]),
     },
     SpecShape {
         name: "flowChartDocument",
@@ -702,6 +776,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 21600.0, h: 21600.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 0 L 21600 0 L 21600 17322 C 10800 17322 10800 23922 0 20172 Z" },
         ],
+        text: Some(["l", "t", "r", "y1"]),
     },
     SpecShape {
         name: "flowChartExtract",
@@ -710,6 +785,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 2.0, h: 2.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 2 L 1 0 L 2 2 Z" },
         ],
+        text: Some(["wd4", "vc", "x2", "b"]),
     },
     SpecShape {
         name: "flowChartInputOutput",
@@ -718,6 +794,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 5.0, h: 5.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 5 L 1 0 L 5 0 L 4 5 Z" },
         ],
+        text: Some(["wd5", "t", "x5", "b"]),
     },
     SpecShape {
         name: "flowChartInternalStorage",
@@ -728,6 +805,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 8.0, h: 8.0, fill: false, shade: 0.0, stroke: true, cmds: "M 1 0 L 1 8 M 0 1 L 8 1" },
             SpecPath { w: 1.0, h: 1.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 0 L 1 0 L 1 1 L 0 1 Z" },
         ],
+        text: Some(["wd8", "hd8", "r", "b"]),
     },
     SpecShape {
         name: "flowChartMagneticDisk",
@@ -738,6 +816,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 6.0, h: 6.0, fill: false, shade: 0.0, stroke: true, cmds: "M 6 1 A 3 1 0 cd2" },
             SpecPath { w: 6.0, h: 6.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 1 A 3 1 cd2 cd2 L 6 5 A 3 1 0 cd2 Z" },
         ],
+        text: Some(["l", "hd3", "r", "y3"]),
     },
     SpecShape {
         name: "flowChartMagneticDrum",
@@ -748,6 +827,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 6.0, h: 6.0, fill: false, shade: 0.0, stroke: true, cmds: "M 5 6 A 1 3 cd4 cd2" },
             SpecPath { w: 6.0, h: 6.0, fill: false, shade: 0.0, stroke: true, cmds: "M 1 0 L 5 0 A 1 3 3cd4 cd2 L 1 6 A 1 3 cd4 cd2 Z" },
         ],
+        text: Some(["wd6", "t", "x2", "b"]),
     },
     SpecShape {
         name: "flowChartMagneticTape",
@@ -756,6 +836,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M hc b A wd2 hd2 cd4 cd4 A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 ang1 L r ib L r b Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartManualInput",
@@ -764,6 +845,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 5.0, h: 5.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 1 L 5 0 L 5 5 L 0 5 Z" },
         ],
+        text: Some(["l", "hd5", "r", "b"]),
     },
     SpecShape {
         name: "flowChartManualOperation",
@@ -772,6 +854,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 5.0, h: 5.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 0 L 5 0 L 4 5 L 1 5 Z" },
         ],
+        text: Some(["wd5", "t", "x3", "b"]),
     },
     SpecShape {
         name: "flowChartMerge",
@@ -780,6 +863,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 2.0, h: 2.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 0 L 2 0 L 1 2 Z" },
         ],
+        text: Some(["wd4", "t", "x2", "vc"]),
     },
     SpecShape {
         name: "flowChartMultidocument",
@@ -790,6 +874,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 21600.0, h: 21600.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 3675 L 18595 3675 L 18595 18022 C 9298 18022 9298 23542 0 20782 Z M 1532 3675 L 1532 1815 L 20000 1815 L 20000 16252 C 19298 16252 18595 16352 18595 16352 M 2972 1815 L 2972 0 L 21600 0 L 21600 14392 C 20800 14392 20000 14467 20000 14467" },
             SpecPath { w: 21600.0, h: 21600.0, fill: false, shade: 0.0, stroke: false, cmds: "M 0 20782 C 9298 23542 9298 18022 18595 18022 L 18595 16352 C 18595 16352 19298 16252 20000 16252 L 20000 14467 C 20000 14467 20800 14392 21600 14392 L 21600 0 L 2972 0 L 2972 1815 L 1532 1815 L 1532 3675 L 0 3675 Z" },
         ],
+        text: Some(["l", "y2", "x5", "y8"]),
     },
     SpecShape {
         name: "flowChartOfflineStorage",
@@ -800,6 +885,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 5.0, h: 5.0, fill: false, shade: 0.0, stroke: true, cmds: "M 2 4 L 3 4" },
             SpecPath { w: 2.0, h: 2.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 0 L 2 0 L 1 2 Z" },
         ],
+        text: Some(["wd4", "t", "x4", "vc"]),
     },
     SpecShape {
         name: "flowChartOffpageConnector",
@@ -808,6 +894,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 10.0, h: 10.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 0 L 10 0 L 10 8 L 5 10 L 0 8 Z" },
         ],
+        text: Some(["l", "t", "r", "y1"]),
     },
     SpecShape {
         name: "flowChartOnlineStorage",
@@ -816,6 +903,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 6.0, h: 6.0, fill: true, shade: 0.0, stroke: true, cmds: "M 1 0 L 6 0 A 1 3 3cd4 -10800000 L 1 6 A 1 3 cd4 cd2 Z" },
         ],
+        text: Some(["wd6", "t", "x2", "b"]),
     },
     SpecShape {
         name: "flowChartOr",
@@ -826,6 +914,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M hc t L hc b M l vc L r vc" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartPredefinedProcess",
@@ -836,6 +925,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 8.0, h: 8.0, fill: false, shade: 0.0, stroke: true, cmds: "M 1 0 L 1 8 M 7 0 L 7 8" },
             SpecPath { w: 1.0, h: 1.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 0 L 1 0 L 1 1 L 0 1 Z" },
         ],
+        text: Some(["wd8", "t", "x2", "b"]),
     },
     SpecShape {
         name: "flowChartPreparation",
@@ -844,6 +934,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 10.0, h: 10.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 5 L 2 0 L 8 0 L 10 5 L 8 10 L 2 10 Z" },
         ],
+        text: Some(["wd5", "t", "x2", "b"]),
     },
     SpecShape {
         name: "flowChartProcess",
@@ -852,6 +943,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 1.0, h: 1.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 0 L 1 0 L 1 1 L 0 1 Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "flowChartPunchedCard",
@@ -860,6 +952,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 5.0, h: 5.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 1 L 1 0 L 5 0 L 5 5 L 0 5 Z" },
         ],
+        text: Some(["l", "hd5", "r", "b"]),
     },
     SpecShape {
         name: "flowChartPunchedTape",
@@ -868,6 +961,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 20.0, h: 20.0, fill: true, shade: 0.0, stroke: true, cmds: "M 0 2 A 5 2 cd2 -10800000 A 5 2 cd2 cd2 L 20 18 A 5 2 0 -10800000 A 5 2 0 cd2 Z" },
         ],
+        text: Some(["l", "hd5", "r", "ib"]),
     },
     SpecShape {
         name: "flowChartSort",
@@ -878,6 +972,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 2.0, h: 2.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 1 L 2 1" },
             SpecPath { w: 2.0, h: 2.0, fill: false, shade: 0.0, stroke: true, cmds: "M 0 1 L 1 0 L 2 1 L 1 2 Z" },
         ],
+        text: Some(["wd4", "hd4", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartSummingJunction",
@@ -888,6 +983,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M il it L ir ib M ir it L il ib" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "flowChartTerminator",
@@ -896,6 +992,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 21600.0, h: 21600.0, fill: true, shade: 0.0, stroke: true, cmds: "M 3475 0 L 18125 0 A 3475 10800 3cd4 cd2 L 3475 21600 A 3475 10800 cd4 cd2 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "foldedCorner",
@@ -906,6 +1003,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M x1 b L x2 y1 L r y2 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 b L x2 y1 L r y2 L x1 b L l b L l t L r t L r y2" },
         ],
+        text: Some(["l", "t", "r", "y2"]),
     },
     SpecShape {
         name: "frame",
@@ -914,6 +1012,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z M x1 x1 L x1 y4 L x4 y4 L x4 x1 Z" },
         ],
+        text: Some(["x1", "x1", "x4", "y4"]),
     },
     SpecShape {
         name: "funnel",
@@ -922,6 +1021,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 A wd2 hd4 stAng1 swAng1 L x3 y2 A rw3 rh3 da swAng3 Z M x2 hd4 A rw2 rh2 cd2 -21600000 Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "gear6",
@@ -930,6 +1030,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M xA1 yA1 L xB1 yB1 L xC1 yC1 L xD1 yD1 A rw rh bD1 swAng2 L xC1 yB2 L xB1 yC2 L xA1 yD2 A rw rh bD2 swAng1 L xF6 yB3 L xE6 yB3 L xA6 yD3 A rw rh bD3 swAng1 L xB4 yC2 L xC4 yB2 L xD4 yA2 A rw rh bD4 swAng2 L xB5 yC1 L xC5 yB1 L xD5 yA1 A rw rh bD5 swAng1 L xE6 yC6 L xF6 yC6 L xD6 yD6 A rw rh bD6 swAng1 Z" },
         ],
+        text: Some(["xD5", "yA1", "xA1", "yD2"]),
     },
     SpecShape {
         name: "gear9",
@@ -938,6 +1039,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M xA1 yA1 L xB1 yB1 L xC1 yC1 L xD1 yD1 A rw rh bD1 swAng1 L xB2 yB2 L xC2 yC2 L xD2 yD2 A rw rh bD2 swAng2 L xB3 yB3 L xC3 yC3 L xD3 yD3 A rw rh bD3 swAng3 L xB4 yB4 L xC4 yC4 L xD4 yD4 A rw rh bD4 swAng4 L xB5 yC4 L xC5 yB4 L xD5 yA4 A rw rh bD5 swAng3 L xB6 yC3 L xC6 yB3 L xD6 yA3 A rw rh bD6 swAng2 L xB7 yC2 L xC7 yB2 L xD7 yA2 A rw rh bD7 swAng1 L xB8 yC1 L xC8 yB1 L xD8 yA1 A rw rh bD8 swAng5 L xE9 yC9 L xF9 yC9 L xD9 yD9 A rw rh bD9 swAng5 Z" },
         ],
+        text: Some(["xA8", "yD1", "xD1", "yD3"]),
     },
     SpecShape {
         name: "halfFrame",
@@ -946,6 +1048,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r t L x2 y1 L x1 y1 L x1 y2 L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "heart",
@@ -954,6 +1057,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M hc hd4 C x3 y1 x4 hd4 hc b C x1 hd4 x2 y1 hc hd4 Z" },
         ],
+        text: Some(["il", "hd4", "ir", "ib"]),
     },
     SpecShape {
         name: "heptagon",
@@ -962,6 +1066,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y2 L x2 y1 L hc t L x5 y1 L x6 y2 L x4 y3 L x3 y3 Z" },
         ],
+        text: Some(["x2", "y1", "x5", "ib"]),
     },
     SpecShape {
         name: "hexagon",
@@ -970,6 +1075,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L x1 y1 L x2 y1 L r vc L x2 y2 L x1 y2 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "homePlate",
@@ -978,6 +1084,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L x1 t L r vc L x1 b L l b Z" },
         ],
+        text: Some(["l", "t", "ir", "b"]),
     },
     SpecShape {
         name: "horizontalScroll",
@@ -988,6 +1095,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M ch2 y4 A ch2 ch2 cd4 -5400000 A ch4 ch4 0 -10800000 Z M x4 ch A ch2 ch2 cd4 -16200000 A ch4 ch4 cd2 -10800000 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l y3 A ch2 ch2 cd2 cd4 L x3 ch L x3 ch2 A ch2 ch2 cd2 cd2 L r y5 A ch2 ch2 0 cd4 L ch y6 L ch y7 A ch2 ch2 0 cd2 Z M x3 ch L x4 ch A ch2 ch2 cd4 -5400000 M x4 ch L x4 ch2 A ch4 ch4 0 cd2 M ch2 y4 L ch2 y3 A ch4 ch4 cd2 cd2 A ch2 ch2 0 cd2 M ch y3 L ch y6" },
         ],
+        text: Some(["ch", "ch", "x4", "y6"]),
     },
     SpecShape {
         name: "irregularSeal1",
@@ -996,6 +1104,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 21600.0, h: 21600.0, fill: true, shade: 0.0, stroke: true, cmds: "M 10800 5800 L 14522 0 L 14155 5325 L 18380 4457 L 16702 7315 L 21097 8137 L 17607 10475 L 21600 13290 L 16837 12942 L 18145 18095 L 14020 14457 L 13247 19737 L 10532 14935 L 8485 21600 L 7715 15627 L 4762 17617 L 5667 13937 L 135 14587 L 3722 11775 L 0 8615 L 4627 7617 L 370 2295 L 7312 6320 L 8352 2295 Z" },
         ],
+        text: Some(["x5", "y3", "x21", "y9"]),
     },
     SpecShape {
         name: "irregularSeal2",
@@ -1004,6 +1113,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 21600.0, h: 21600.0, fill: true, shade: 0.0, stroke: true, cmds: "M 11462 4342 L 14790 0 L 14525 5777 L 18007 3172 L 16380 6532 L 21600 6645 L 16985 9402 L 18270 11290 L 16380 12310 L 18877 15632 L 14640 14350 L 14942 17370 L 12180 15935 L 11612 18842 L 9872 17370 L 8700 19712 L 7527 18125 L 4917 21600 L 4805 18240 L 1285 17825 L 3330 15370 L 0 12877 L 3935 11592 L 1172 8270 L 5372 7817 L 4502 3625 L 8550 6382 L 9722 1887 Z" },
         ],
+        text: Some(["x5", "y3", "x19", "y17"]),
     },
     SpecShape {
         name: "leftArrow",
@@ -1012,6 +1122,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L x2 t L x2 y1 L r y1 L r y2 L x2 y2 L x2 b Z" },
         ],
+        text: Some(["x1", "y1", "r", "y2"]),
     },
     SpecShape {
         name: "leftArrowCallout",
@@ -1020,6 +1131,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L x1 y1 L x1 y2 L x2 y2 L x2 t L r t L r b L x2 b L x2 y3 L x1 y3 L x1 y4 Z" },
         ],
+        text: Some(["x2", "t", "r", "b"]),
     },
     SpecShape {
         name: "leftBrace",
@@ -1029,6 +1141,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M r b A wd2 y1 cd4 cd4 L hc y4 A wd2 y1 0 -5400000 A wd2 y1 cd4 -5400000 L hc y1 A wd2 y1 cd2 cd4 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M r b A wd2 y1 cd4 cd4 L hc y4 A wd2 y1 0 -5400000 A wd2 y1 cd4 -5400000 L hc y1 A wd2 y1 cd2 cd4" },
         ],
+        text: Some(["il", "it", "r", "ib"]),
     },
     SpecShape {
         name: "leftBracket",
@@ -1038,6 +1151,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M r b A w y1 cd4 cd4 L l y1 A w y1 cd2 cd4 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M r b A w y1 cd4 cd4 L l y1 A w y1 cd2 cd4" },
         ],
+        text: Some(["il", "it", "r", "ib"]),
     },
     SpecShape {
         name: "leftCircularArrow",
@@ -1046,6 +1160,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M xE yE L xD yD A rw2 rh2 istAng iswAng L xBp yBp L xA yA L xGp yGp L xF yF A rw1 rh1 stAng0 swAng0 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "leftRightArrow",
@@ -1054,6 +1169,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L x2 t L x2 y1 L x3 y1 L x3 t L r vc L x3 b L x3 y2 L x2 y2 L x2 b Z" },
         ],
+        text: Some(["x1", "y1", "x4", "y2"]),
     },
     SpecShape {
         name: "leftRightArrowCallout",
@@ -1062,6 +1178,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L x1 y1 L x1 y2 L x2 y2 L x2 t L x3 t L x3 y2 L x4 y2 L x4 y1 L r vc L x4 y4 L x4 y3 L x3 y3 L x3 b L x2 b L x2 y3 L x1 y3 L x1 y4 Z" },
         ],
+        text: Some(["x2", "t", "x3", "b"]),
     },
     SpecShape {
         name: "leftRightCircularArrow",
@@ -1070,6 +1187,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M xL yL L xKp yKp L xE yE A rw1 rh1 st2 swAng L xGp yGp L xA yA L xBp yBp L xC yC A rw2 rh2 istAng iswAng L xJp yJp Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "leftRightRibbon",
@@ -1080,6 +1198,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M x3 y1 A wd32 hR 0 cd4 A wd32 hR 3cd4 -10800000 L x3 ry2 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l ly2 L x1 t L x1 ly1 L hc ly1 A wd32 hR 3cd4 cd2 A wd32 hR 3cd4 -10800000 L x4 ry2 L x4 ry1 L r ry3 L x4 b L x4 ry4 L hc ry4 A wd32 hR cd4 cd4 L x2 ly3 L x1 ly3 L x1 ly4 Z M x3 y1 L x3 ry2 M x2 y2 L x2 ly3" },
         ],
+        text: Some(["x1", "ly1", "x4", "ry4"]),
     },
     SpecShape {
         name: "leftRightUpArrow",
@@ -1088,6 +1207,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y4 L x1 y2 L x1 y3 L x3 y3 L x3 x1 L x2 x1 L hc t L x5 x1 L x4 x1 L x4 y3 L x6 y3 L x6 y2 L r y4 L x6 b L x6 y5 L x1 y5 L x1 b Z" },
         ],
+        text: Some(["il", "y3", "ir", "y5"]),
     },
     SpecShape {
         name: "leftUpArrow",
@@ -1096,6 +1216,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y4 L x1 y2 L x1 y3 L x3 y3 L x3 x1 L x2 x1 L x4 t L r x1 L x5 x1 L x5 y5 L x1 y5 L x1 b Z" },
         ],
+        text: Some(["il", "y3", "x4", "y5"]),
     },
     SpecShape {
         name: "lightningBolt",
@@ -1104,6 +1225,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 21600.0, h: 21600.0, fill: true, shade: 0.0, stroke: true, cmds: "M 8472 0 L 12860 6080 L 11050 6797 L 16577 12007 L 14767 12877 L 21600 21600 L 10012 14915 L 12222 13987 L 5022 9705 L 7602 8382 L 0 3890 Z" },
         ],
+        text: Some(["x4", "y4", "x9", "y10"]),
     },
     SpecShape {
         name: "line",
@@ -1112,6 +1234,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "lineInv",
@@ -1120,6 +1243,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b L r t" },
         ],
+        text: None,
     },
     SpecShape {
         name: "mathDivide",
@@ -1128,6 +1252,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M hc y1 A rad rad 3cd4 21600000 Z M hc y5 A rad rad cd4 21600000 Z M x1 y3 L x3 y3 L x3 y4 L x1 y4 Z" },
         ],
+        text: Some(["x1", "y3", "x3", "y4"]),
     },
     SpecShape {
         name: "mathEqual",
@@ -1136,6 +1261,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y1 L x2 y2 L x1 y2 Z M x1 y3 L x2 y3 L x2 y4 L x1 y4 Z" },
         ],
+        text: Some(["x1", "y1", "x2", "y4"]),
     },
     SpecShape {
         name: "mathMinus",
@@ -1144,6 +1270,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 L x2 y1 L x2 y2 L x1 y2 Z" },
         ],
+        text: Some(["x1", "y1", "x2", "y2"]),
     },
     SpecShape {
         name: "mathMultiply",
@@ -1152,6 +1279,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M xA yA L xB yB L hc yC L xD yB L xE yA L xF vc L xE yG L xD yH L hc yI L xB yH L xA yG L xL vc Z" },
         ],
+        text: Some(["xA", "yB", "xE", "yH"]),
     },
     SpecShape {
         name: "mathNotEqual",
@@ -1160,6 +1288,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 L x6 y1 L lx ly L rx ry L rx6 y1 L x8 y1 L x8 y2 L rx5 y2 L rx4 y3 L x8 y3 L x8 y4 L rx3 y4 L drx dry L dlx dly L x3 y4 L x1 y4 L x1 y3 L x4 y3 L x5 y2 L x1 y2 Z" },
         ],
+        text: Some(["x1", "y1", "x8", "y4"]),
     },
     SpecShape {
         name: "mathPlus",
@@ -1168,6 +1297,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y2 L x2 y2 L x2 y1 L x3 y1 L x3 y2 L x4 y2 L x4 y3 L x3 y3 L x3 y4 L x2 y4 L x2 y3 L x1 y3 Z" },
         ],
+        text: Some(["x1", "y2", "x4", "y3"]),
     },
     SpecShape {
         name: "moon",
@@ -1176,6 +1306,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M r b A w hd2 cd4 cd2 A g18w dy1 stAng1 swAng1 Z" },
         ],
+        text: Some(["g12w", "g15h", "g0w", "g16h"]),
     },
     SpecShape {
         name: "nonIsoscelesTrapezoid",
@@ -1184,6 +1315,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b L x2 t L x3 t L r b Z" },
         ],
+        text: Some(["il", "it", "ir", "b"]),
     },
     SpecShape {
         name: "noSmoking",
@@ -1192,6 +1324,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc A wd2 hd2 cd2 cd4 A wd2 hd2 3cd4 cd4 A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z M x1 y1 A iwd2 ihd2 stAng1 swAng Z M x2 y2 A iwd2 ihd2 stAng2 swAng Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "notchedRightArrow",
@@ -1200,6 +1333,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y1 L x2 y1 L x2 t L r vc L x2 b L x2 y2 L l y2 L x1 vc Z" },
         ],
+        text: Some(["x1", "y1", "x3", "y2"]),
     },
     SpecShape {
         name: "octagon",
@@ -1208,6 +1342,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l x1 L x1 t L x2 t L r x1 L r y2 L x2 b L x1 b L l y2 Z" },
         ],
+        text: Some(["il", "il", "ir", "ib"]),
     },
     SpecShape {
         name: "parallelogram",
@@ -1216,6 +1351,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b L x2 t L r t L x5 b Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "pentagon",
@@ -1224,6 +1360,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 L hc t L x4 y1 L x3 y2 L x2 y2 Z" },
         ],
+        text: Some(["x2", "it", "x3", "y2"]),
     },
     SpecShape {
         name: "pie",
@@ -1232,6 +1369,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 A wd2 hd2 stAng swAng L hc vc Z" },
         ],
+        text: Some(["il", "ir", "it", "ib"]),
     },
     SpecShape {
         name: "pieWedge",
@@ -1240,6 +1378,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b A w h cd2 cd4 L r b Z" },
         ],
+        text: Some(["x1", "y1", "r", "b"]),
     },
     SpecShape {
         name: "plaque",
@@ -1248,6 +1387,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l x1 A x1 x1 cd4 -5400000 L x2 t A x1 x1 cd2 -5400000 L r y2 A x1 x1 3cd4 -5400000 L x1 b A x1 x1 0 -5400000 Z" },
         ],
+        text: Some(["il", "il", "ir", "ib"]),
     },
     SpecShape {
         name: "plaqueTabs",
@@ -1259,6 +1399,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M r t L r dx A dx dx cd4 cd4 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 b A dx dx cd2 cd4 L r b Z" },
         ],
+        text: Some(["dx", "dx", "x1", "y1"]),
     },
     SpecShape {
         name: "plus",
@@ -1267,6 +1408,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l x1 L x1 x1 L x1 t L x2 t L x2 x1 L r x1 L r y2 L x2 y2 L x2 b L x1 b L x1 y2 L l y2 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "quadArrow",
@@ -1275,6 +1417,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L x1 y2 L x1 y3 L x3 y3 L x3 x1 L x2 x1 L hc t L x5 x1 L x4 x1 L x4 y3 L x6 y3 L x6 y2 L r vc L x6 y5 L x6 y4 L x4 y4 L x4 y6 L x5 y6 L hc b L x2 y6 L x3 y6 L x3 y4 L x1 y4 L x1 y5 Z" },
         ],
+        text: Some(["il", "y3", "ir", "y4"]),
     },
     SpecShape {
         name: "quadArrowCallout",
@@ -1283,6 +1426,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L ah y3 L ah y4 L x2 y4 L x2 y2 L x4 y2 L x4 ah L x3 ah L hc t L x6 ah L x5 ah L x5 y2 L x7 y2 L x7 y4 L x8 y4 L x8 y3 L r vc L x8 y6 L x8 y5 L x7 y5 L x7 y7 L x5 y7 L x5 y8 L x6 y8 L hc b L x3 y8 L x4 y8 L x4 y7 L x2 y7 L x2 y5 L ah y5 L ah y6 Z" },
         ],
+        text: Some(["x2", "y2", "x7", "y7"]),
     },
     SpecShape {
         name: "rect",
@@ -1291,6 +1435,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L r t L r b L l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "ribbon",
@@ -1301,6 +1446,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M x5 hR A wd32 hR 0 cd4 L x3 y1 A wd32 hR 3cd4 -10800000 L x5 y2 Z M x6 hR A wd32 hR cd2 -5400000 L x8 y1 A wd32 hR 3cd4 cd2 L x6 y2 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L x4 t A wd32 hR 3cd4 cd2 L x3 y1 A wd32 hR 3cd4 -10800000 L x8 y2 A wd32 hR cd4 -10800000 L x7 y1 A wd32 hR cd4 cd2 L r t L x10 y3 L r y4 L x9 y4 L x9 y5 A wd32 hR 0 cd4 L x3 b A wd32 hR cd4 cd4 L x2 y4 L l y4 L wd8 y3 Z M x5 hR L x5 y2 M x6 y2 L x6 hR M x2 y4 L x2 y6 M x9 y6 L x9 y4" },
         ],
+        text: Some(["x2", "y2", "x9", "b"]),
     },
     SpecShape {
         name: "ribbon2",
@@ -1311,6 +1457,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M x5 y6 A wd32 hR 0 -5400000 L x3 y1 A wd32 hR cd4 cd2 L x5 y2 Z M x6 y6 A wd32 hR cd2 cd4 L x8 y1 A wd32 hR cd4 -10800000 L x6 y2 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l b L wd8 y3 L l y4 L x2 y4 L x2 hR A wd32 hR cd2 cd4 L x8 t A wd32 hR 3cd4 cd4 L x9 y4 L x9 y4 L r y4 L x10 y3 L r b L x7 b A wd32 hR cd4 cd2 L x8 y1 A wd32 hR cd4 -10800000 L x3 y2 A wd32 hR 3cd4 -10800000 L x4 y1 A wd32 hR 3cd4 cd2 Z M x5 y2 L x5 y6 M x6 y6 L x6 y2 M x2 y7 L x2 y4 M x9 y4 L x9 y7" },
         ],
+        text: Some(["x2", "t", "x9", "y2"]),
     },
     SpecShape {
         name: "rightArrow",
@@ -1319,6 +1466,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y1 L x1 y1 L x1 t L r vc L x1 b L x1 y2 L l y2 Z" },
         ],
+        text: Some(["l", "y1", "x2", "y2"]),
     },
     SpecShape {
         name: "rightArrowCallout",
@@ -1327,6 +1475,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L x2 t L x2 y2 L x3 y2 L x3 y1 L r vc L x3 y4 L x3 y3 L x2 y3 L x2 b L l b Z" },
         ],
+        text: Some(["l", "t", "x2", "b"]),
     },
     SpecShape {
         name: "rightBrace",
@@ -1336,6 +1485,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M l t A wd2 y1 3cd4 cd4 L hc y2 A wd2 y1 cd2 -5400000 A wd2 y1 3cd4 -5400000 L hc y4 A wd2 y1 0 cd4 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t A wd2 y1 3cd4 cd4 L hc y2 A wd2 y1 cd2 -5400000 A wd2 y1 3cd4 -5400000 L hc y4 A wd2 y1 0 cd4" },
         ],
+        text: Some(["l", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "rightBracket",
@@ -1345,6 +1495,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: false, cmds: "M l t A w y1 3cd4 cd4 L r y2 A w y1 0 cd4 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t A w y1 3cd4 cd4 L r y2 A w y1 0 cd4" },
         ],
+        text: Some(["l", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "round1Rect",
@@ -1353,6 +1504,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L x1 t A dx1 dx1 3cd4 cd4 L r b L l b Z" },
         ],
+        text: Some(["l", "t", "ir", "b"]),
     },
     SpecShape {
         name: "round2DiagRect",
@@ -1361,6 +1513,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 t L x2 t A a a 3cd4 cd4 L r y1 A x1 x1 0 cd4 L a b A a a cd4 cd4 L l x1 A x1 x1 cd2 cd4 Z" },
         ],
+        text: Some(["dx", "dx", "ir", "ib"]),
     },
     SpecShape {
         name: "round2SameRect",
@@ -1369,6 +1522,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M tx1 t L tx2 t A tx1 tx1 3cd4 cd4 L r by1 A bx1 bx1 0 cd4 L bx1 b A bx1 bx1 cd4 cd4 L l tx1 A tx1 tx1 cd2 cd4 Z" },
         ],
+        text: Some(["il", "tdx", "ir", "ib"]),
     },
     SpecShape {
         name: "roundRect",
@@ -1377,6 +1531,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l x1 A x1 x1 cd2 cd4 L x2 t A x1 x1 3cd4 cd4 L r y2 A x1 x1 0 cd4 L x1 b A x1 x1 cd4 cd4 Z" },
         ],
+        text: Some(["il", "il", "ir", "ib"]),
     },
     SpecShape {
         name: "rtTriangle",
@@ -1385,6 +1540,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b L l t L r b Z" },
         ],
+        text: Some(["wd12", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "smileyFace",
@@ -1396,6 +1552,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M x1 y2 Q hc y5 x4 y2" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l vc A wd2 hd2 cd2 21600000 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "snip1Rect",
@@ -1404,6 +1561,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L x1 t L r dx1 L r b L l b Z" },
         ],
+        text: Some(["l", "it", "ir", "b"]),
     },
     SpecShape {
         name: "snip2DiagRect",
@@ -1412,6 +1570,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M lx1 t L rx2 t L r rx1 L r ly1 L lx2 b L rx1 b L l ry1 L l lx1 Z" },
         ],
+        text: Some(["il", "il", "ir", "ib"]),
     },
     SpecShape {
         name: "snip2SameRect",
@@ -1420,6 +1579,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M tx1 t L tx2 t L r tx1 L r by1 L bx2 b L bx1 b L l by1 L l tx1 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "snipRoundRect",
@@ -1428,6 +1588,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 t L x2 t L r dx2 L r b L l b L l x1 A x1 x1 cd2 cd4 Z" },
         ],
+        text: Some(["il", "il", "ir", "b"]),
     },
     SpecShape {
         name: "squareTabs",
@@ -1439,6 +1600,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 t L r t L r dx L x1 dx Z" },
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 L r y1 L r b L x1 b Z" },
         ],
+        text: Some(["dx", "dx", "x1", "y1"]),
     },
     SpecShape {
         name: "star10",
@@ -1447,6 +1609,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y2 L sx2 sy2 L x2 y1 L sx3 sy1 L hc t L sx4 sy1 L x3 y1 L sx5 sy2 L x4 y2 L sx6 vc L x4 y3 L sx5 sy3 L x3 y4 L sx4 sy4 L hc b L sx3 sy4 L x2 y4 L sx2 sy3 L x1 y3 L sx1 vc Z" },
         ],
+        text: Some(["sx2", "sy2", "sx5", "sy3"]),
     },
     SpecShape {
         name: "star12",
@@ -1455,6 +1618,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L sx1 sy3 L x1 hd4 L sx2 sy2 L wd4 y1 L sx3 sy1 L hc t L sx4 sy1 L x3 y1 L sx5 sy2 L x4 hd4 L sx6 sy3 L r vc L sx6 sy4 L x4 y3 L sx5 sy5 L x3 y4 L sx4 sy6 L hc b L sx3 sy6 L wd4 y4 L sx2 sy5 L x1 y3 L sx1 sy4 Z" },
         ],
+        text: Some(["sx2", "sy2", "sx5", "sy5"]),
     },
     SpecShape {
         name: "star16",
@@ -1463,6 +1627,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L sx1 sy4 L x1 y3 L sx2 sy3 L x2 y2 L sx3 sy2 L x3 y1 L sx4 sy1 L hc t L sx5 sy1 L x4 y1 L sx6 sy2 L x5 y2 L sx7 sy3 L x6 y3 L sx8 sy4 L r vc L sx8 sy5 L x6 y4 L sx7 sy6 L x5 y5 L sx6 sy7 L x4 y6 L sx5 sy8 L hc b L sx4 sy8 L x3 y6 L sx3 sy7 L x2 y5 L sx2 sy6 L x1 y4 L sx1 sy5 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "star24",
@@ -1471,6 +1636,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L sx1 sy6 L x1 y5 L sx2 sy5 L x2 y4 L sx3 sy4 L x3 y3 L sx4 sy3 L x4 y2 L sx5 sy2 L x5 y1 L sx6 sy1 L hc t L sx7 sy1 L x6 y1 L sx8 sy2 L x7 y2 L sx9 sy3 L x8 y3 L sx10 sy4 L x9 y4 L sx11 sy5 L x10 y5 L sx12 sy6 L r vc L sx12 sy7 L x10 y6 L sx11 sy8 L x9 y7 L sx10 sy9 L x8 y8 L sx9 sy10 L x7 y9 L sx8 sy11 L x6 y10 L sx7 sy12 L hc b L sx6 sy12 L x5 y10 L sx5 sy11 L x4 y9 L sx4 sy10 L x3 y8 L sx3 sy9 L x2 y7 L sx2 sy8 L x1 y6 L sx1 sy7 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "star32",
@@ -1479,6 +1645,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L sx1 sy8 L x1 y7 L sx2 sy7 L x2 y6 L sx3 sy6 L x3 y5 L sx4 sy5 L x4 y4 L sx5 sy4 L x5 y3 L sx6 sy3 L x6 y2 L sx7 sy2 L x7 y1 L sx8 sy1 L hc t L sx9 sy1 L x8 y1 L sx10 sy2 L x9 y2 L sx11 sy3 L x10 y3 L sx12 sy4 L x11 y4 L sx13 sy5 L x12 y5 L sx14 sy6 L x13 y6 L sx15 sy7 L x14 y7 L sx16 sy8 L r vc L sx16 sy9 L x14 y8 L sx15 sy10 L x13 y9 L sx14 sy11 L x12 y10 L sx13 sy12 L x11 y11 L sx12 sy13 L x10 y12 L sx11 sy14 L x9 y13 L sx10 sy15 L x8 y14 L sx9 sy16 L hc b L sx8 sy16 L x7 y14 L sx7 sy15 L x6 y13 L sx6 sy14 L x5 y12 L sx5 sy13 L x4 y11 L sx4 sy12 L x3 y10 L sx3 sy11 L x2 y9 L sx2 sy10 L x1 y8 L sx1 sy9 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "star4",
@@ -1487,6 +1654,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L sx1 sy1 L hc t L sx2 sy1 L r vc L sx2 sy2 L hc b L sx1 sy2 Z" },
         ],
+        text: Some(["sx1", "sy1", "sx2", "sy2"]),
     },
     SpecShape {
         name: "star5",
@@ -1495,6 +1663,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y1 L sx2 sy1 L hc t L sx3 sy1 L x4 y1 L sx4 sy2 L x3 y2 L hc sy3 L x2 y2 L sx1 sy2 Z" },
         ],
+        text: Some(["sx1", "sy1", "sx4", "sy3"]),
     },
     SpecShape {
         name: "star6",
@@ -1503,6 +1672,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 hd4 L sx2 sy1 L hc t L sx3 sy1 L x2 hd4 L sx4 vc L x2 y2 L sx3 sy2 L hc b L sx2 sy2 L x1 y2 L sx1 vc Z" },
         ],
+        text: Some(["sx1", "sy1", "sx4", "sy2"]),
     },
     SpecShape {
         name: "star7",
@@ -1511,6 +1681,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x1 y2 L sx1 sy2 L x2 y1 L sx3 sy1 L hc t L sx4 sy1 L x5 y1 L sx6 sy2 L x6 y2 L sx5 sy3 L x4 y3 L hc sy4 L x3 y3 L sx2 sy3 Z" },
         ],
+        text: Some(["sx2", "sy1", "sx5", "sy3"]),
     },
     SpecShape {
         name: "star8",
@@ -1519,6 +1690,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc L sx1 sy2 L x1 y1 L sx2 sy1 L hc t L sx3 sy1 L x2 y1 L sx4 sy2 L r vc L sx4 sy3 L x2 y2 L sx3 sy4 L hc b L sx2 sy4 L x1 y2 L sx1 sy3 Z" },
         ],
+        text: Some(["sx1", "sy1", "sx4", "sy4"]),
     },
     SpecShape {
         name: "straightConnector1",
@@ -1527,6 +1699,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M l t L r b" },
         ],
+        text: None,
     },
     SpecShape {
         name: "stripedRightArrow",
@@ -1535,6 +1708,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y1 L ssd32 y1 L ssd32 y2 L l y2 Z M ssd16 y1 L ssd8 y1 L ssd8 y2 L ssd16 y2 Z M x4 y1 L x5 y1 L x5 t L r vc L x5 b L x5 y2 L x4 y2 Z" },
         ],
+        text: Some(["x4", "y1", "x6", "y2"]),
     },
     SpecShape {
         name: "sun",
@@ -1543,6 +1717,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M r vc L x15 y18 L x15 y14 Z M ox1 oy1 L x16 y13 L x17 y12 Z M hc t L x18 y10 L x14 y10 Z M ox2 oy1 L x13 y12 L x12 y13 Z M l vc L x10 y14 L x10 y18 Z M ox2 oy2 L x12 y17 L x13 y16 Z M hc b L x14 y15 L x18 y15 Z M ox1 oy2 L x17 y16 L x16 y17 Z M x19 vc A wR hR cd2 21600000 Z" },
         ],
+        text: Some(["x9", "y9", "x8", "y8"]),
     },
     SpecShape {
         name: "swooshArrow",
@@ -1551,6 +1726,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b Q xP1 yP1 xB yB L xC t L r yD L xE yE L xF yF Q xP2 yP2 l b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "teardrop",
@@ -1559,6 +1735,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l vc A wd2 hd2 cd2 cd4 Q x2 t x1 y1 Q r y2 r vc A wd2 hd2 0 cd4 A wd2 hd2 cd4 cd4 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "trapezoid",
@@ -1567,6 +1744,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b L x2 t L x3 t L r b Z" },
         ],
+        text: Some(["il", "it", "ir", "b"]),
     },
     SpecShape {
         name: "triangle",
@@ -1575,6 +1753,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b L x2 t L r b Z" },
         ],
+        text: Some(["x1", "vc", "x3", "b"]),
     },
     SpecShape {
         name: "upArrowCallout",
@@ -1583,6 +1762,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y2 L x2 y2 L x2 y1 L x1 y1 L hc t L x4 y1 L x3 y1 L x3 y2 L r y2 L r b L l b Z" },
         ],
+        text: Some(["l", "y2", "r", "b"]),
     },
     SpecShape {
         name: "upDownArrow",
@@ -1591,6 +1771,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y2 L hc t L r y2 L x2 y2 L x2 y3 L r y3 L hc b L l y3 L x1 y3 L x1 y2 Z" },
         ],
+        text: Some(["x1", "y1", "x2", "y4"]),
     },
     SpecShape {
         name: "upArrow",
@@ -1599,6 +1780,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y2 L hc t L r y2 L x2 y2 L x2 b L x1 b L x1 y2 Z" },
         ],
+        text: Some(["x1", "y1", "x2", "b"]),
     },
     SpecShape {
         name: "upDownArrowCallout",
@@ -1607,6 +1789,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l y2 L x2 y2 L x2 y1 L x1 y1 L hc t L x4 y1 L x3 y1 L x3 y2 L r y2 L r y3 L x3 y3 L x3 y4 L x4 y4 L hc b L x1 y4 L x2 y4 L x2 y3 L l y3 Z" },
         ],
+        text: Some(["l", "y2", "r", "y3"]),
     },
     SpecShape {
         name: "uturnArrow",
@@ -1615,6 +1798,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l b L l bd A bd bd cd2 cd4 L x4 t A bd bd 3cd4 cd4 L x9 y4 L r y4 L x8 y5 L x6 y4 L x7 y4 L x7 x3 A bd2 bd2 0 -5400000 L x3 th A bd2 bd2 3cd4 -5400000 L th b Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "verticalScroll",
@@ -1625,6 +1809,7 @@ pub static SHAPES: &[SpecShape] = &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: -0.2, stroke: false, cmds: "M x4 ch2 A ch2 ch2 0 cd4 A ch4 ch4 cd4 cd2 Z M ch y4 A ch2 ch2 0 3cd4 A ch4 ch4 3cd4 cd2 Z" },
             SpecPath { w: 0.0, h: 0.0, fill: false, shade: 0.0, stroke: true, cmds: "M ch y3 L ch ch2 A ch2 ch2 cd2 cd4 L x7 t A ch2 ch2 3cd4 cd2 L x6 ch L x6 y4 A ch2 ch2 0 cd4 L ch2 b A ch2 ch2 cd4 cd2 Z M x3 t A ch2 ch2 3cd4 cd2 A ch4 ch4 cd4 cd2 L x4 ch2 M x6 ch L x3 ch M ch2 y3 A ch4 ch4 3cd4 cd2 L ch y4 M ch2 b A ch2 ch2 cd4 -5400000 L ch y3" },
         ],
+        text: Some(["ch", "ch", "x6", "y4"]),
     },
     SpecShape {
         name: "wave",
@@ -1633,6 +1818,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M x2 y1 C x3 y2 x4 y3 x5 y1 L x10 y4 C x8 y6 x7 y5 x6 y4 Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "wedgeEllipseCallout",
@@ -1641,6 +1827,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M xPos yPos L x1 y1 A wd2 hd2 stAng1 swAng Z" },
         ],
+        text: Some(["il", "it", "ir", "ib"]),
     },
     SpecShape {
         name: "wedgeRectCallout",
@@ -1649,6 +1836,7 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l t L x1 t L xt yt L x2 t L r t L r y1 L xr yr L r y2 L r b L x2 b L xb yb L x1 b L l b L l y2 L xl yl L l y1 Z" },
         ],
+        text: None,
     },
     SpecShape {
         name: "wedgeRoundRectCallout",
@@ -1657,5 +1845,6 @@ pub static SHAPES: &[SpecShape] = &[
         paths: &[
             SpecPath { w: 0.0, h: 0.0, fill: true, shade: 0.0, stroke: true, cmds: "M l u1 A u1 u1 cd2 cd4 L x1 t L xt yt L x2 t L u2 t A u1 u1 3cd4 cd4 L r y1 L xr yr L r y2 L r v2 A u1 u1 0 cd4 L x2 b L xb yb L x1 b L u1 b A u1 u1 cd4 cd4 L l y2 L xl yl L l y1 Z" },
         ],
+        text: Some(["il", "il", "ir", "ib"]),
     },
 ];

@@ -7565,6 +7565,8 @@ pub struct Sheet {
     /// The sizes of the text boxes that are as big as their text, by the XML of the
     /// anchor ([`crate::wrap::text_box_sizes`]), headers and footers included
     pub box_sizes: std::collections::HashMap<String, crate::wrap::BoxSize>,
+    /// The drawings that lie over the empty paragraphs of an odt, while it is laid out
+    pub covers: crate::wrap::Covers,
     /// **紙面の下に出す脚注**。組み上がった行を、印のある本文の行の y と
     /// 一緒に持つ。どのページに載るかは折る側([`paper`] の頁割り)が決める —
     /// **脚注の高さは本文に使える高さを削る**ので、頁割りと切り離せない

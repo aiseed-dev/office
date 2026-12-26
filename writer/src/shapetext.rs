@@ -205,7 +205,7 @@ impl Writer {
         }
         let g = self.shape_text_geom()?;
         let look = self.shape_look()?;
-        let (l, r, _, _) = look.text_fmt.ins_mm;
+        let (l, r, _, _) = look.text_ins_mm(g.rect[2], g.rect[3]);
         Some((g.rect[0], g.rect[2], l, r))
     }
 

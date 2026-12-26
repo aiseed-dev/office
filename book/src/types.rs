@@ -2046,6 +2046,15 @@ impl Default for Pos {
 }
 
 impl SheetShape {
+    /// **How far inside its box the text of the shape stands** (left, right, top, bottom, mm): the
+    /// insets of the text ([`TextFmt::ins_mm`]) within the text rectangle of the form
+    /// ([`crate::spec_text_ins`]). `w` and `h` are the size of the box in mm
+    pub fn text_ins_mm(&self, w: f32, h: f32) -> (f32, f32, f32, f32) {
+        let (l, r, t, b) = self.text_fmt.ins_mm;
+        let (fl, fr, ft, fb) = crate::spec_text_ins(&self.kind, w, h, &self.adj);
+        (l + fl, r + fr, t + ft, b + fb)
+    }
+
     /// Whether a shape turned by `rot` degrees lies on its side. The anchor of an xlsx then gives the
     /// box with its width and height changed over (files of Excel; ECMA-376 does not say it)
     pub fn lies(rot: f32) -> bool {

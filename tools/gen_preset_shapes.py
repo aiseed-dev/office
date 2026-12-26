@@ -74,6 +74,8 @@ def main() -> None:
     out.append('    /// 計算式(gdLst)。式は "演算 引数…" の前置きの字句')
     out.append("    pub gd: &'static [(&'static str, &'static str)],")
     out.append("    pub paths: &'static [SpecPath],")
+    out.append("    /// The rectangle of the text (`a:rect`, ECMA-376 20.1.9.22): left, top, right, bottom")
+    out.append("    pub text: Option<[&'static str; 4]>,")
     out.append("}")
     out.append("")
     out.append("/// 線の引き方(pathLst の1本)")
@@ -133,6 +135,13 @@ def main() -> None:
                 f'cmds: "{cmds}" }},'
             )
         out.append("        ],")
+        rect = shape.find(NS + "rect")
+        # (the names the path files give; a shape whose text has the whole box needs none)
+        sides = [rect.get(k) for k in ("l", "t", "r", "b")] if rect is not None else None
+        if sides in (None, ["l", "t", "r", "b"]):
+            out.append("        text: None,")
+        else:
+            out.append("        text: Some([" + ", ".join(f'"{v}"' for v in sides) + "]),")
         out.append("    },")
         n += 1
     out.append("];")

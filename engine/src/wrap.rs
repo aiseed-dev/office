@@ -156,6 +156,8 @@ pub struct Hints {
     /// text wrapped, as its top below the top of the page body, and its height. The next run
     /// puts the drawing there, the paper side takes the height
     pub line_box: std::collections::HashMap<(usize, String), (f32, f32)>,
+    /// The drawings of an odt and its empty paragraphs
+    pub covers: Covers,
     /// Per block: the top of the page body its first line stood on (NaN when unknown)
     pages: Vec<f32>,
 }
@@ -364,26 +366,8 @@ pub fn parse_floats(a: &str, c: &Ctx) -> Vec<Float> {
     out
 }
 
-fn parse_one(s: &str, grown: Option<BoxSize>, c: &Ctx) -> Option<Float> {
-    let head = open_tag(s, "<wp:anchor ")?;
-    let (wrap_name, kind_is_tb) = if s.contains("<wp:wrapTopAndBottom") {
-        ("<wp:wrapTopAndBottom", true)
-    } else if s.contains("<wp:wrapSquare") {
-        ("<wp:wrapSquare", false)
-    } else if s.contains("<wp:wrapTight") {
-        ("<wp:wrapTight", false)
-    } else if s.contains("<wp:wrapThrough") {
-        ("<wp:wrapThrough", false)
-    } else {
-        return None;
-    };
-    let wrap_tag = open_tag(s, wrap_name)?;
-    let side = match attr(wrap_tag, "wrapText").as_deref() {
-        Some("left") => Side::Left,
-        Some("right") => Side::Right,
-        Some("largest") => Side::Largest,
-        _ => Side::Both,
-    };
+/// Where a floating drawing stands: x, y, width, height in sheet mm
+fn place(s: &str, grown: Option<BoxSize>, c: &Ctx) -> Option<[f32; 4]> {
     let ext = open_tag(s, "<wp:extent")?;
     let w = grown.and_then(|g| g.w_mm).unwrap_or(attr_f(ext, "cx") * EMU_MM);
     let h = grown.map_or(attr_f(ext, "cy") * EMU_MM, |g| g.h_mm);
@@ -446,6 +430,120 @@ fn parse_one(s: &str, grown: Option<BoxSize>, c: &Ctx) -> Option<Float> {
     // LibreOffice (26.8.3.1, 2026-12-11) moves a drawing counted from its paragraph up only when
     // it would cross the bottom edge of the page; it may stand in the bottom margin
     let y = if c.odf && matches!(vf.as_str(), "paragraph" | "line") { y.min(page_edge + c.page_h - h) } else { y };
+    Some([x, y, w, h])
+}
+
+/// **The room the floating drawings of an anchor take on the page of an odt, whatever the text
+/// does about them** (x0, x1, y0, y1 in sheet mm, with their distances): behind the text and in
+/// front of it too ([`Covers`])
+pub fn drawing_boxes(a: &str, c: &Ctx) -> Vec<[f32; 4]> {
+    let mut out = Vec::new();
+    let mut rest = a;
+    while let Some(i) = rest.find("<wp:anchor ") {
+        let end = rest[i + 1..].find("<wp:anchor ").map_or(rest.len(), |e| e + i + 1);
+        let one = &rest[i..end];
+        rest = &rest[end..];
+        let (Some(head), Some([x, y, w, h])) = (open_tag(one, "<wp:anchor "), place(one, c.box_sizes.and_then(|b| b.get(a)).copied(), c)) else { continue };
+        let d = |k: &str| attr_f(head, k) * EMU_MM;
+        out.push([x - d("distL"), x + w + d("distR"), y - d("distT"), y + h + d("distB")]);
+    }
+    out
+}
+
+/// **The drawings that lie over the empty paragraphs of an odt.** An empty paragraph that
+/// LibreOffice does not format is as high as its Western face; with any drawing over it, behind
+/// the text too, it is formatted and as high as its mark. MEASURED on 26.8.3.1 (2026-12-26) with
+/// 12pt MS Gothic over Liberation Serif: 13.8pt, and 17.4pt under a rectangle as big as the page
+/// (behind, in front, in a group) or beside the middle of the line; a drawing in the margin alone
+/// changes nothing
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Covers {
+    drawings: Vec<(Page, [f32; 4])>,
+    empty: Vec<(Page, [f32; 4])>,
+    /// Where the body of the first page and of the page after each break begins, and the height of
+    /// the body of a page (mm)
+    pages: (Vec<f32>, f32),
+    /// The drawings are those of an earlier run
+    known: bool,
+    /// A drawing was found to lie over an empty paragraph that was set before it
+    pub late: bool,
+}
+
+/// A page of the continuous sheet: the number of the break it follows, how many full pages come
+/// between, and where its body begins (mm)
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Page {
+    no: (usize, usize),
+    top: f32,
+}
+
+impl Covers {
+    /// The covers for the next run, which knows all drawings from the start
+    pub fn next_run(&self) -> Covers {
+        Covers { drawings: self.drawings.clone(), known: true, ..Default::default() }
+    }
+
+    pub fn set_pages(&mut self, tops: Vec<f32>, body_h: f32) {
+        self.pages = (tops, body_h);
+    }
+
+    fn page_of(&self, y: f32) -> Page {
+        let (tops, body) = (&self.pages.0, self.pages.1.max(1.0));
+        let from = tops.iter().rposition(|t| *t <= y + 0.01).unwrap_or(0);
+        let top = tops.get(from).copied().unwrap_or(0.0);
+        let full = ((y - top) / body).floor().max(0.0);
+        Page { no: (from, full as usize), top: top + full * body }
+    }
+
+    fn meet(a: &[f32; 4], b: &[f32; 4]) -> bool {
+        a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3]
+    }
+
+    /// A drawing anchored on the page whose body holds the line at `line`
+    pub fn add(&mut self, line: f32, at: [f32; 4]) {
+        if self.known {
+            return;
+        }
+        let page = self.page_of(line);
+        self.late |= self.empty.iter().any(|(p, e)| p.no == page.no && Covers::meet(&at, e));
+        self.drawings.push((page, at));
+    }
+
+    /// Whether a drawing lies over the empty paragraph with the box `at` (x0, x1, y0, y1)
+    pub fn over(&mut self, at: [f32; 4]) -> bool {
+        let page = self.page_of(at[2]);
+        let hit = self.drawings.iter().filter(|(p, _)| p.no == page.no).any(|(p, d)| {
+            // (the lines above may have moved the page since the run before)
+            let dy = page.top - p.top;
+            Covers::meet(&[d[0], d[1], d[2] + dy, d[3] + dy], &at)
+        });
+        self.empty.push((page, at));
+        hit
+    }
+}
+
+fn parse_one(s: &str, grown: Option<BoxSize>, c: &Ctx) -> Option<Float> {
+    let head = open_tag(s, "<wp:anchor ")?;
+    let (wrap_name, kind_is_tb) = if s.contains("<wp:wrapTopAndBottom") {
+        ("<wp:wrapTopAndBottom", true)
+    } else if s.contains("<wp:wrapSquare") {
+        ("<wp:wrapSquare", false)
+    } else if s.contains("<wp:wrapTight") {
+        ("<wp:wrapTight", false)
+    } else if s.contains("<wp:wrapThrough") {
+        ("<wp:wrapThrough", false)
+    } else {
+        return None;
+    };
+    let wrap_tag = open_tag(s, wrap_name)?;
+    let side = match attr(wrap_tag, "wrapText").as_deref() {
+        Some("left") => Side::Left,
+        Some("right") => Side::Right,
+        Some("largest") => Side::Largest,
+        _ => Side::Both,
+    };
+    let [x, y, w, h] = place(s, grown, c)?;
+    let (vf, _, _) = position(s, "<wp:positionV")?;
     let dist = [attr_f(head, "distL") * EMU_MM, attr_f(head, "distR") * EMU_MM, attr_f(head, "distT") * EMU_MM, attr_f(head, "distB") * EMU_MM];
     let polygon = (wrap_name == "<wp:wrapTight" || wrap_name == "<wp:wrapThrough").then(|| {
         let i = s.find("<wp:wrapPolygon")?;

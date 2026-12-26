@@ -6829,7 +6829,7 @@ fn text_box_laid(
     num: &str,
     tot: usize,
 ) -> (typeset::Sheet, f32) {
-    let (il, ir, it, ib) = sh.look.text_fmt.ins_mm;
+    let (il, ir, it, ib) = sh.look.text_ins_mm(sh.w_mm, sh.h_mm);
     let inner_w = (sh.w_mm - il - ir).max(1.0);
     let laid = typeset::layout_text_box(blocks, m, inner_w, base_pt, Some(d), num, &tot.to_string());
     // The room the lines need, from the top of the area to the foot of the lowest line
@@ -6859,7 +6859,7 @@ pub fn text_box_layout(
     let m = typeset::Metrics::with_fonts(font, &run_fonts).ok()?;
     let base_pt = d.style_pt(None).unwrap_or(d.base_pt());
     let (laid, down) = text_box_laid(d, &m, base_pt, sh, blocks, "1", 1);
-    let (il, _ir, it, _ib) = sh.look.text_fmt.ins_mm;
+    let (il, _ir, it, _ib) = sh.look.text_ins_mm(sh.w_mm, sh.h_mm);
     // Where each paragraph starts in the text: the paragraphs of the body part (by their place in
     // the text of the paragraphs that stand outside tables) and the cells (table, row, column)
     let mut text = String::new();
@@ -6970,7 +6970,7 @@ fn text_box_parts(
     tot: usize,
     left_mm: f32,
 ) -> (typeset::Sheet, Vec<typeset::Line>) {
-    let (il, _ir, it, _ib) = sh.look.text_fmt.ins_mm;
+    let (il, _ir, it, _ib) = sh.look.text_ins_mm(sh.w_mm, sh.h_mm);
     let (laid, down) = text_box_laid(d, m, base_pt, sh, blocks, num, tot);
     let (dx, dy) = (sh.x_mm + il - left_mm, sh.y_mm + it + down + typeset::BASE_UP_MM);
     let mut s = typeset::sheet_moved(laid, dx, dy);

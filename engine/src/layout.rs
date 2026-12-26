@@ -2535,20 +2535,39 @@ fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> 
 }
 
 /// Whether LibreOffice lays the paragraph out without formatting it: it has no text, is aligned
-/// left or holds an empty span ([`Paragraph::odf_empty_span`]), and has neither a line height of
-/// its own, a number, a bookmark nor a drawing. Its height is the Western face's then, one step on
+/// left with a spacing of 100% or more or holds an empty span ([`Paragraph::odf_empty_span`]), and
+/// has neither a line height of its own, a number, a bookmark nor a drawing. Its height is the Western face's then, one step on
 /// a line grid; every other empty paragraph is as high as its mark. MEASURED on 26.8.3.1
 /// (2026-12-26) with 10pt in Noto Serif CJK JP over Liberation Serif: 11.5pt aligned left, 14.4pt
 /// justified
 fn odf_unformatted(para: &Paragraph) -> bool {
     crate::font::odf_lines()
         && para.runs.iter().all(|r| r.text.is_empty() && r.fmt.field.is_none() && r.fmt.footnote.is_none())
-        && (para.align == Align::Left || para.odf_empty_span.is_some())
+        && (para.align == Align::Left && para.spacing() >= 1.0 || para.odf_empty_span.is_some())
         && para.line_pt.is_none()
         && para.anchors.is_empty()
         && para.images.is_empty()
         && (para.bookmarks.is_empty() || para.odf_empty_span.is_some())
         && para.list == ListKind::None
+}
+
+/// An empty paragraph whose height changes when a drawing lies over it ([`crate::wrap::Covers`]);
+/// one with an empty span has the height of the span either way
+fn odf_bare(para: &Paragraph) -> bool {
+    para.odf_empty_span.is_none() && odf_unformatted(para)
+}
+
+/// Tells [`crate::wrap::Covers`] where the pages of the sheet begin so far
+fn cover_pages(sheet: &mut Sheet, frame: &Frame, pg: Option<PageSetup>) {
+    let pg = pg.unwrap_or_default();
+    let tops = std::iter::once(frame.y0_mm).chain(sheet.breaks.iter().copied()).map(|b| b - BASE_UP_MM).collect();
+    sheet.covers.set_pages(tops, pg.h_mm - pg.top_mm - pg.bottom_mm);
+}
+
+/// The empty paragraph as LibreOffice formats it: as high as its mark. (An empty paragraph that is
+/// not aligned left always is, and the alignment of no letters shows nowhere)
+fn odf_formatted(para: &Paragraph) -> Paragraph {
+    Paragraph { align: Align::Justify, ..para.clone() }
 }
 
 /// 節ごとの用紙を、**ブロックの番号で引ける形**に開く。
@@ -2616,13 +2635,15 @@ pub fn layout_memo(doc: &Document, m: &Metrics, frame: &Frame, reuse: Option<cra
     let on = crate::layout_memo::reusable_document(doc);
     let mut run = crate::layout_memo::MemoRun { reuse: reuse.filter(|_| on), out: Vec::new(), replayed: 0 };
     let sheet = layout_pass(doc, m, frame, &crate::wrap::Hints::default(), &mut seen, on.then_some(&mut run));
-    if !seen.reach_up && !seen.dynamic {
+    seen.covers = sheet.covers.clone();
+    if !seen.reach_up && !seen.dynamic && !seen.covers.late {
         return (sheet, crate::layout_memo::LayoutMemo { recs: run.out, replayed: run.replayed, scripts: Vec::new() });
     }
     // A floating drawing reaches up over lines of the paragraphs above its anchor, which are
     // already set: set the document again with the drawings' places known (Word wraps the lines
     // above the anchor paragraph too, and the drawing stays where it was)
     let mut next = crate::wrap::Hints::default();
+    seen.covers = seen.covers.next_run();
     let mut sheet = layout_pass(doc, m, frame, &seen, &mut next, None);
     // A drawing aligned on the height of its paragraph (ODF) stands where the height of the
     // run before puts it, which changes the height a little: set the document once more
@@ -2671,6 +2692,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     let box_sizes = crate::wrap::text_box_sizes(doc, m);
     let mut late_ctx: Option<crate::wrap::Ctx> = None;
     sheet.box_sizes = box_sizes.clone();
+    sheet.covers = hint.covers.clone();
     sheet.odf_source = doc.odf_source;
     sheet.base_font = doc.font.clone();
     sheet.page_start = doc.page_start;
@@ -2951,12 +2973,17 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
             Some(pg) if pg.char_grid => pg.char_space_pt * PT_TO_MM,
             _ => 0.0,
         };
+        if doc.odf_source && matches!(block, Block::Table(_)) {
+            cover_pages(&mut sheet, frame, pg_now);
+        }
         match block {
             Block::Para(para) => {
                 // **浮かぶ表の直後の空の段落は場所を取らない**(Word は表の横に置く)。
                 // 行としては持つ(バイトの勘定とカーソルのため)が、y を進めない
                 // (the mark of a note is something to show, though it is no letter)
+                // (LibreOffice gives it a line, under the table when there is no room beside it)
                 if std::mem::take(&mut ukabu)
+                    && !doc.odf_source
                     && para.runs.iter().all(|r| r.text.trim().is_empty() && r.fmt.footnote.is_none())
                     && para.images.is_empty()
                     && para.images_new.is_empty()
@@ -3034,6 +3061,18 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 if para.border.aru() && !box_prev && !(para.sect.is_some() && para.runs.iter().all(|r| r.text.trim().is_empty())) {
                     y += para.border.top_pt() * PT_TO_MM;
                 }
+                // (the page break before the paragraph is in the sheet now)
+                if doc.odf_source {
+                    cover_pages(&mut sheet, frame, pg_now);
+                }
+                let covered = odf_bare(para)
+                    .then(|| {
+                        let high = lh_of(para, frame, base, pfont.as_deref(), pitch);
+                        [left_mm(para, base * PT_TO_MM), block_measure - para.right_twips as f32 * 25.4 / 1440.0, y - BASE_UP_MM, y - BASE_UP_MM + high]
+                    })
+                    .filter(|at| sheet.covers.over(*at))
+                    .map(|_| odf_formatted(para));
+                let para = covered.as_ref().unwrap_or(para);
                 let first_line_no = sheet.lines.len();
                 // インデント1段 = 全角2文字ぶん(日本の書類の慣習)
                 // **作業のリスト**(`* [ ] やること`)。
@@ -3398,6 +3437,11 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                 para_h: hint.para_h.get(&bi).copied(),
                                 box_sizes: Some(&box_sizes),
                             };
+                            if doc.odf_source {
+                                for at in para.anchors.iter().flat_map(|a| crate::wrap::drawing_boxes(a, &ctx)) {
+                                    sheet.covers.add(line_top_f, at);
+                                }
+                            }
                             // In an ODF document a drawing aligned on its paragraph is placed from the paragraph's
                             // height of the run before, every run (the other floats are kept from the first run)
                             let dyn_anchor = |a: &String| doc.odf_source && crate::wrap::aligned_on_paragraph(a);
@@ -5648,23 +5692,45 @@ fn odf_row_rule(table: &Table, ri: usize) -> f32 {
     odf_row_edge(table, ri, false).max(above)
 }
 
+/// **How high the stated height of row `ri` makes the row of an odt** (mm). MEASURED on LibreOffice
+/// 26.8.3.1 (2026-12-26) with rows of 0.22 to 1cm: the height is rounded to a twentieth of a point,
+/// and the widest bottom padding of the cells comes on top of it. A fixed height
+/// (`style:row-height`) holds the line above the row and the top padding; a least height
+/// (`style:min-row-height`) gets the widest sum of the two that a cell of the row itself states,
+/// not the line below the row above
+fn odf_stated_row(table: &Table, ri: usize) -> f32 {
+    const TWIP: f32 = 25.4 / 1440.0;
+    let cells = || table.rows.get(ri).into_iter().flatten();
+    let own = table.cell_mar_mm.unwrap_or([CELL_PAD_V, CELL_PAD, CELL_PAD_V, CELL_PAD]);
+    let pad = |c: &Cellbox, k: usize| c.mar_mm.map(|m| m[k]).filter(|v| *v != crate::doc::MARGIN_UNSTATED).unwrap_or(own[k]);
+    let foot = cells().map(|c| pad(c, 2)).fold(0.0, f32::max);
+    let head = if table.row_exact.get(ri).copied().unwrap_or(false) {
+        0.0
+    } else {
+        cells().map(|c| odf_cell_edge(table, ri, c, false) * PT_TO_MM + pad(c, 0)).fold(0.0, f32::max)
+    };
+    (table.row_mm.get(ri).copied().unwrap_or(0.0) / TWIP).round() * TWIP + foot + head
+}
+
 /// The widest line (mm) that the cells of row `ri` state above themselves, or `below`
 fn odf_row_edge(table: &Table, ri: usize, below: bool) -> f32 {
+    table.rows.get(ri).into_iter().flatten().map(|c| odf_cell_edge(table, ri, c, below)).fold(0.0, f32::max) * PT_TO_MM
+}
+
+/// The line (pt) that a cell of row `ri` states above itself, or `below`
+fn odf_cell_edge(table: &Table, ri: usize, c: &Cellbox, below: bool) -> f32 {
     let tb = &table.borders;
     let (on, k) = match below {
         true if ri + 1 >= table.rows.len() => (tb.bottom, 2),
         false if ri == 0 => (tb.top, 0),
         _ => (tb.inside_h, 4),
     };
-    let width = |c: &Cellbox| -> f32 {
-        if c.v_merge == VMerge::Continue {
-            return c.covered_rules_pt.map_or(0.0, |r| r[below as usize]);
-        }
-        let (side, own) = if below { (c.borders.bottom, c.borders.bottom_pt) } else { (c.borders.top, c.borders.top_pt) };
-        let (on, w) = side.map_or((on, tb.pt[k]), |s| (s, own));
-        if !on { 0.0 } else if w > 0.0 { w } else { KEISEN_PT }
-    };
-    table.rows.get(ri).into_iter().flatten().map(width).fold(0.0, f32::max) * PT_TO_MM
+    if c.v_merge == VMerge::Continue {
+        return c.covered_rules_pt.map_or(0.0, |r| r[below as usize]);
+    }
+    let (side, own) = if below { (c.borders.bottom, c.borders.bottom_pt) } else { (c.borders.top, c.borders.top_pt) };
+    let (on, w) = side.map_or((on, tb.pt[k]), |s| (s, own));
+    if !on { 0.0 } else if w > 0.0 { w } else { KEISEN_PT }
 }
 
 /// **The number of the `n`th (1 based) table inside the cells of table `outer`.** The tables of the
@@ -6027,6 +6093,14 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     // nothing in it takes no height, and neither does the
                     // space round it
                     let hide_mark = cell.hide_mark && !paragraph_prints(para);
+                    let covered = (odf_bare(para) && !cell_tate)
+                        .then(|| {
+                            let top = y_in - BASE_UP_MM + row_hs.iter().sum::<f32>() + pad[0] + ls.iter().map(|l| l.2).sum::<f32>();
+                            [x + pad_l, x + pad_l + inner, top, top + lh_of(para, frame, pbase, pfont.as_deref(), pitch)]
+                        })
+                        .filter(|at| sheet.covers.over(*at))
+                        .map(|_| odf_formatted(para));
+                    let para = covered.as_ref().unwrap_or(para);
                     // **縦書きのセル**は 1 字ずつ字の幅で積む(行送りではなく)
                     let tate = cell_tate;
                     // The section's line grid belongs to its own text direction: a
@@ -6270,10 +6344,8 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // 載せていたので、36 段落のセルが先頭の行を 1 頁ぶん高くしていた。
                 // 足りない分は下の `nobasu` が最後の行に足す
                 if cell.v_merge != VMerge::Start {
-                    // An odt's `style:min-row-height` counts the cell's padding in
-                    // (LibreOffice 25.2.3.2: a 2cm minimum row with 1.27cm of bottom padding
-                    // stays 2cm); a docx's `w:trHeight` is a floor for the content alone
-                    takasa = takasa.max(if doc.odf_source { (naka + pad[0] + pad[2]).max(iu_row) } else { naka.max(iu_row) + pad[0] + pad[2] });
+                    // (The height an odt states is counted below, [`odf_stated_row`].) A docx's `w:trHeight` is a floor for the content alone
+                    takasa = takasa.max(if doc.odf_source { naka + pad[0] + pad[2] } else { naka.max(iu_row) + pad[0] + pad[2] });
                     naka_max = naka_max.max(naka);
                 }
             }
@@ -6309,7 +6381,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 }
                 if l.v == VMerge::None {
                     let high = l.lines.iter().map(|t| t.2).sum::<f32>();
-                    takasa = takasa.max((high + l.pad[0] + l.pad[2]).max(iu_row));
+                    takasa = takasa.max(high + l.pad[0] + l.pad[2]);
                     naka_max = naka_max.max(high);
                 }
             }
@@ -6366,12 +6438,13 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         // 2 of the first table of Word's booklet template 22568a97 are like
         // that, `w:trHeight` 754 and 3780 twips, and everything below them
         // sat 155pt too high (2026-09-21)
-        let takasa = takasa.max(iu);
+        let takasa = if doc.odf_source { takasa } else { takasa.max(iu) };
         // A row with an exact height is that high with its rule: in Word's PDF of the template
         // c7ca83d5 rows of 374 twips (18.7pt) with a 0.5pt rule are 18.69pt apart
         row_hs.push(match kotei {
-            true if doc.odf_source => iu + keisen,
+            true if doc.odf_source => odf_stated_row(table, ri_now),
             true => iu,
+            false if doc.odf_source && iu > 0.0 => (takasa + keisen).max(odf_stated_row(table, ri_now)),
             false => takasa + keisen,
         });
         // **高さの指定で決まる行は、頁の境で割らない**(2026-09-09、Word の PDF で

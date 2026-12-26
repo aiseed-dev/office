@@ -3627,7 +3627,7 @@ pub fn shape_text_layout(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: 
 pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: f32, adv: Adv) -> ShapeTextLayout {
     let tf = &sp.text_fmt;
     let pt = tf.size_pt.unwrap_or(11.0) * scale;
-    let (il, ir, it, ib) = tf.ins_mm;
+    let (il, ir, it, ib) = sp.text_ins_mm(w, h);
     let naka = (w - il - ir).max(pt * 25.4 / 72.0);
     let paras = match sp.rich() {
         Some(p) if book::paras_text(p) == t => p.to_vec(),
@@ -4249,7 +4249,7 @@ fn shape_letters(l1: &mut Ink, sp: &book::SheetShape, (x, y_top): (f32, f32), (w
                 let em_mm = pt * 25.4 / 72.0;
                 // the advance of one character: its size plus the character spacing
                 let adv = em_mm + sp.text_fmt.char_pt * scale * 25.4 / 72.0;
-                let (il, ir, it, ib) = sp.text_fmt.ins_mm;
+                let (il, ir, it, ib) = sp.text_ins_mm(w, h);
                 let len = (h - it - ib).max(adv);
                 let per_col = ((len / adv + 1e-3).floor() as usize).max(1);
                 let em = typeset::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
@@ -4338,8 +4338,10 @@ fn shape_letters(l1: &mut Ink, sp: &book::SheetShape, (x, y_top): (f32, f32), (w
             if sp.text_fmt.vertical {
                 let mut flat = sp.clone();
                 flat.text_fmt.vertical = false;
-                let (l, r, tp, b) = sp.text_fmt.ins_mm;
+                let (l, r, tp, b) = sp.text_ins_mm(w, h);
                 flat.text_fmt.ins_mm = (tp, b, r, l);
+                // (the text rectangle of the form is in the insets now)
+                flat.kind = "rect".into();
                 let (cx, cy) = (x + w / 2.0, y_top - h / 2.0);
                 let from = l1.leaf.pieces.len();
                 shape_letters(l1, &flat, (cx - h / 2.0, cy + w / 2.0), (h, w), scale, fonts);
@@ -6038,6 +6040,7 @@ mod zukei_tests {
     /// 上下の真ん中に浮いていました(2026-08-31 発注者)。
     #[test]
     fn a_text_box_keeps_the_inset_the_file_asks_for() {
+        let plain = hako("rect");
         let hako = |ins: (f32, f32, f32, f32), anchor: book::TextAnchor| {
             let mut sp = hako("rect");
             sp.text = Some("あ".into());
@@ -6054,6 +6057,12 @@ mod zukei_tests {
         let (x0, _) = hako(kitei, book::TextAnchor::Top);
         let (x1, _) = hako((10.0, 2.54, 1.27, 1.27), book::TextAnchor::Top);
         assert!((x1 - x0 - (10.0 - 2.54)).abs() < 0.05, "左の余白が効いていない");
+        // In a circle the text starts inside the round of it
+        let mut round = book::SheetShape { kind: "ellipse".into(), ..plain.clone() };
+        round.text = Some("あ".into());
+        let (w, h) = (round.width_px * 25.4 / 96.0, round.height_px * 25.4 / 96.0);
+        let at = shapes_leaf(&[(round, 20.0, 200.0)], Paper::default()).pieces.first().expect("no letters").x_mm;
+        assert!((at - x0 - book::spec_text_ins("ellipse", w, h, &[]).0).abs() < 0.05, "{at} {x0}");
         // 上・中・下で高さが変わる
         let (_, yt) = hako(kitei, book::TextAnchor::Top);
         let (_, ym) = hako(kitei, book::TextAnchor::Middle);
