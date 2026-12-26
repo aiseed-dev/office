@@ -385,6 +385,11 @@ if Image is not None:
     check(open(r2["abs"], "rb").read() == open(small, "rb").read(), "a small picture is copied as it is")
     check(max(Image.open(site.add_image(img_site, art_rel, big, max_side=0, insert=False)["abs"]).size) == 4000, "0 keeps the size")
 r3 = site.add_image(img_site, art_rel, small, insert=False)
+mac_name = os.path.join(os.path.dirname(small), "カ\u3099ーデン.png")     # as an old Mac writes ガ
+shutil.copy(small, mac_name)
+rm = site.add_image(img_site, art_rel, mac_name, insert=False)
+check("![ガーデン]" in rm["markup"], "the name of a Mac")
+os.remove(rm["abs"])
 check(not r3["inserted"] and r3["markup"] not in read(art), "insert=False leaves the article alone")
 for bad, why in (((art_rel, os.path.join(src_dir, "x.txt")), "no such picture"),
                  (("記事/2026/none.md", small), "no such article"),

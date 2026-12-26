@@ -28,12 +28,23 @@ sudo apt install officepress
 
 On another PC, install the `.deb` of aiseed office first. Both are on the https://github.com/aiseed-dev/office/releases[Releases page]. `sudo apt upgrade` updates the two together.
 
-There is no installer for Windows, macOS and other Linux systems. There, install Python 3.10 or later, `git`, `ssh` and aiseed office, download the wheel (`officepress-<version>-py3-none-any.whl`) from the Releases page, and run `pip install "officepress[app,cloudflare] @ file:///<path of the wheel>"`.
+On a Mac with Apple silicon, install it with https://brew.sh[Homebrew]. Run this in the terminal. It installs aiseed office too:
 
-Start OfficePress from the menu of the desktop. It opens the site you used last. The first time, it starts with the first setup (Part 2).
+[source,sh]
+----
+brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
+----
+
+If aiseed office is already there from its `.dmg`, first move it from the Applications folder to the Trash. Its settings and your documents stay.
+To update, run `brew update` and `brew upgrade`.
+Without Homebrew, open the two `.dmg` files of the Releases page and put the apps into the Applications folder.
+
+There is no installer for Windows, Macs with an Intel processor and other Linux systems. There, install Python 3.10 or later, `git`, `ssh` and aiseed office, download the wheel (`officepress-<version>-py3-none-any.whl`) from the Releases page, and run `pip install "officepress[app,cloudflare] @ file:///<path of the wheel>"`.
+
+Start OfficePress from the menu of the desktop (on a Mac, from the Applications folder). It opens the site you used last. The first time, it starts with the first setup (Part 2).
 If aiseed office is not installed, a message says how to install it.
 
-To choose the folder, start it from a terminal:
+To choose the folder, start it from a terminal (on a Mac, the command `officepress` is there when Homebrew installed it):
 
 [source,sh]
 ----

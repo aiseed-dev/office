@@ -28,12 +28,23 @@ sudo apt install officepress
 
 ほかの PC では、先に aiseed office の `.deb` を入れます。どちらも https://github.com/aiseed-dev/office/releases[Releases のページ]にあります。`sudo apt upgrade` で、2 つが一緒に新しくなります。
 
-Windows、macOS、ほかの Linux には、インストーラーがありません。Python 3.10 以上、`git`、`ssh`、aiseed office を入れ、Releases のページから wheel(`officepress-<版>-py3-none-any.whl`)をダウンロードして、`pip install "officepress[app,cloudflare] @ file:///<wheel のパス>"` を実行します。
+Mac(Apple シリコン)では、https://brew.sh/ja/[Homebrew] で入れます。ターミナルで、次のコマンドを動かします。aiseed office も一緒に入ります。
 
-OfficePress は、デスクトップのメニューから起動します。前に使ったサイトが開きます。初めてのときは、最初の準備から始まります(第 2 部)。
+[source,sh]
+----
+brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
+----
+
+aiseed office を `.dmg` で入れてある Mac では、先に「アプリケーション」フォルダーの aiseed office をゴミ箱に入れます。設定と文書は消えません。
+新しい版にするときは、`brew update` と `brew upgrade` を動かします。
+Homebrew を使わないときは、Releases のページにある 2 つの `.dmg` を開き、アプリを「アプリケーション」フォルダーに入れます。
+
+Windows、Intel の Mac、ほかの Linux には、インストーラーがありません。Python 3.10 以上、`git`、`ssh`、aiseed office を入れ、Releases のページから wheel(`officepress-<版>-py3-none-any.whl`)をダウンロードして、`pip install "officepress[app,cloudflare] @ file:///<wheel のパス>"` を実行します。
+
+OfficePress は、デスクトップのメニュー(Mac では「アプリケーション」フォルダー)から起動します。前に使ったサイトが開きます。初めてのときは、最初の準備から始まります(第 2 部)。
 aiseed office が入っていないときは、入れ方が表示されます。
 
-フォルダーを指定するときは、ターミナルから起動します。
+フォルダーを指定するときは、ターミナルから起動します。Mac では、`officepress` のコマンドは Homebrew で入れたときに使えます。
 
 [source,sh]
 ----

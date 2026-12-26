@@ -10337,11 +10337,23 @@ OOXML には角度の決まりがありません。Word for Microsoft 365 が書
 * サーバーにも同じ `.deb` を入れます。`officepress` コマンドは残ります。
 * 専用の Python を `/opt/officepress/python` に入れます。
 * PyPI には、当面は出しません。wheel は、`.deb` と同じ GitHub Releases のページに置きます。ほかの OS と、`.deb` を使えない Linux のためです。
-* Windows と Mac のアプリは後にします。`git` をどう用意するかを決めてから出します。
+* Mac は Homebrew で入れます(下の「Mac は Homebrew で入れる」)。`git` は、Homebrew が必要とする Apple の開発ツールに入っています。
+* Windows のアプリは後にします。`git` をどう用意するかを決めてから出します。
 
 aiseed office には、Python を入れないと決めています(2026-08-24、2026-09-04)。aiseed office の利用者は、マクロのために polars などを自分で足します。中に入れた Python には足せないので、利用者が選ぶ Python を使います。OfficePress は完成したプログラムで、利用者は何も足しません。だから、OfficePress には入れます。aiseed office の決めは変えません。
 
 タグ(`officepress-v*`)と変更の記録は、これまでと同じです。組み立ては `packaging/make-officepress.sh`、公開は `.github/workflows/publish-officepress.yml` です。
+
+=== Mac は Homebrew で入れる(2026-12-26 発注者)
+
+最初に使うのは Mac のデザイナーなので、Mac でも使えるようにします。入れ方は Homebrew です。
+
+* `packaging/make-officepress-macos.sh` が、専用の Python を入れた `OfficePress.app` と `.dmg` を作ります。署名と公証は aiseed office と同じ `packaging/macos/sign.sh` です。Apple シリコンだけです。aiseed office の `.dmg` も Apple シリコンだけです。
+* cask は、リポジトリー `aiseed-dev/homebrew-tap` に、aiseed office と OfficePress の 2 つを置きます。`homebrew-tap.yml` が、どちらのリリースの後にも、版とハッシュを書き換えます。
+* 入れるコマンドには 2 つの cask の名前を書きます。Homebrew 6 は公式以外の tap を初めは信用せず、名前を書いた cask だけを信用します。依存する cask は、書かないと信用されません。
+* アプリを起動するファイルは、シェルスクリプトではなく小さい C のプログラムです。スクリプトだと、macOS が CPU の種類を判断できず、Rosetta を入れるように求めることがあります。
+* アプリの中の Python は、中にファイルを書きません(`-B` と、作っておいた `.pyc`)。書くと署名が壊れます。
+* `publish-officepress.yml` の `macos` が、GitHub の Mac で `.dmg` を作り、brew で 2 つを入れて、テストを動かします。この PC は Linux なので、Mac での確認はここでします。
 
 == 決め: OfficePress は、個人とチームの 2 つの使い方に対応する(2026-12-26 発注者)
 

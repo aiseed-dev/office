@@ -791,7 +791,9 @@ def add_image(folder: str, article: str, image: str, alt: str | None = None,
     os.makedirs(os.path.dirname(dest_abs), exist_ok=True)
     resized = _shrink(src, dest_abs, ext, max_side)
     link = _link_text(os.path.relpath(dest_abs, os.path.dirname(full)).replace(os.sep, "/"))
-    text = " ".join((alt if alt is not None else os.path.splitext(os.path.basename(src))[0]).split())
+    # a file name of a Mac may have its marks apart from the letters (か + ゛)
+    text = " ".join(unicodedata.normalize("NFC", alt if alt is not None else
+                                          os.path.splitext(os.path.basename(src))[0]).split())
     if fmt == "md":
         plain = re.sub(r"[\[\]]", "", text)
         markup = f"![{plain}]({link})"

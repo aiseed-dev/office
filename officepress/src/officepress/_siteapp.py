@@ -23,6 +23,7 @@ import asyncio
 import datetime as _dt
 import html
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -762,17 +763,37 @@ def start_folder() -> str | None:
 
 
 NO_WINDOW = ("aiseed office が、この PC に入っていません。OfficePress の画面は、aiseed office のウィンドウで動きます。\n\n"
-             "Debian と Ubuntu では、ターミナルで次のコマンドを動かすと入ります。\n"
-             "sudo apt install aiseed-office\n\n"
-             "そのほかの PC では、次のページからダウンロードして入れてください。\n"
+             "%sは、次のページからダウンロードして入れてください。\n"
              "https://github.com/aiseed-dev/office/releases")
+
+
+def no_window(platform: str = sys.platform) -> str:
+    """What to say when aiseed office is not installed, with the command of this system."""
+    if platform == "darwin":
+        how = ("ターミナルで次のコマンドを動かすと入ります。\n"
+               "brew install --cask aiseed-dev/tap/aiseed-office\n\nHomebrew を使わないとき")
+    elif platform == "linux":
+        how = ("Debian と Ubuntu では、ターミナルで次のコマンドを動かすと入ります。\n"
+               "sudo apt install aiseed-office\n\nそのほかの PC で")
+    else:
+        how = "aiseed office "
+    return NO_WINDOW % how
 
 
 def show_problem(text: str):
     """Says why the app cannot start. Started from an icon there is no terminal, so a dialog of
     the desktop is tried too."""
     print(text, file=sys.stderr)
-    if sys.platform != "linux" or (sys.stderr is not None and sys.stderr.isatty()):
+    if sys.stderr is not None and sys.stderr.isatty():
+        return
+    if sys.platform == "darwin":
+        # the text goes in as an argument, so nothing in it is read as a script
+        subprocess.run(["osascript", "-e", "on run argv", "-e",
+                        'display dialog (item 1 of argv) with title "OfficePress" '
+                        'buttons {"OK"} default button 1 with icon stop',
+                        "-e", "end run", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
+    if sys.platform != "linux":
         return
     for cmd in (["zenity", "--error", "--no-markup", "--title=OfficePress", "--width=420", "--text=" + text],
                 ["kdialog", "--title", "OfficePress", "--error", text],
@@ -2244,7 +2265,7 @@ class SiteApp:
         return go
 
     def open_browser(self, path: str):
-        webbrowser.open("file://" + path)
+        webbrowser.open(pathlib.Path(path).absolute().as_uri())
 
     def clear_preview(self):
         if self.preview_out:
@@ -2477,7 +2498,7 @@ def main(argv: list | None = None) -> int:
         return 0
     from officework import app as window
     if not window._exe():
-        show_problem(NO_WINDOW)
+        show_problem(no_window())
         return 1
     folder = argv[0] if argv else start_folder()
     try:

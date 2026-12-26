@@ -780,6 +780,16 @@ jobs:
           fi
           gh release upload "$TAG" dist/*.dmg --clobber
 
+  homebrew:
+    # After the .dmg is on Releases. A failure here does not undo it (run homebrew-tap by hand)
+    name: Homebrew tap
+    if: ${{ !cancelled() && needs.release-mac.result == 'success' && startsWith(github.ref, 'refs/tags/app-v') }}
+    needs: [release-mac]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/homebrew-tap.yml
+    secrets: inherit
+
   apt:
     # A separate job after "release": the release files are already on
     # Releases, so a failure here (for example a missing key) does not

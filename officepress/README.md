@@ -15,6 +15,10 @@ Debian and Ubuntu (amd64), on a PC where aiseed office is installed from its `.d
 
 Then start OfficePress from the menu of the desktop. On a server, the `.deb` of the [Releases page](https://github.com/aiseed-dev/office/releases) is enough: `sudo apt install --no-install-recommends ./officepress_<version>_amd64.deb`.
 
+macOS (Apple silicon), with [Homebrew](https://brew.sh):
+
+    brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
+
 OfficePress is not on PyPI. For the other systems the wheel is on the Releases page (Python 3.10 or later, `git`, `ssh` and aiseed office are needed too):
 
     pip install "officepress[app,cloudflare] @ file:///<path of the wheel>"

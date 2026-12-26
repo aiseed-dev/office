@@ -1,0 +1,69 @@
+# Updates the Homebrew tap (https://github.com/aiseed-dev/homebrew-tap), so that a Mac installs and
+# updates aiseed office and OfficePress with brew.
+#
+# It runs after a release (called from release.yml and publish-officepress.yml) and by hand (Actions >
+# homebrew-tap > Run workflow). It takes the newest signed .dmg of each app from GitHub Releases and
+# writes the two casks (packaging/homebrew/make_casks.py).
+#
+# It needs the repository aiseed-dev/homebrew-tap, and the secret HOMEBREW_TAP_KEY: the private half
+# of a deploy key of that repository with write access. Without the secret nothing is done, and the
+# release is not affected.
+name: homebrew-tap
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-tap
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Homebrew tap
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Write the casks and push them to the tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::The secret HOMEBREW_TAP_KEY is not set, so the Homebrew tap is not updated."
+            exit 0
+          fi
+          # newest <start of the tag> <start of the file name>: downloads the newest signed .dmg
+          newest() {
+            for tag in $(gh release list --limit 200 --json tagName,isDraft \
+                          --jq '.[] | select(.isDraft | not) | .tagName'); do
+              case "$tag" in "$1"*) ;; *) continue;; esac
+              rm -f dmg/"$2"*
+              gh release download "$tag" --pattern "$2*-macos-arm64.dmg" --dir dmg 2> /dev/null || continue
+              ls dmg/"$2"*.dmg
+              return
+            done
+          }
+          mkdir -p dmg
+          office="$(newest app-v aiseed-office-)"
+          press="$(newest officepress-v OfficePress-)"
+          if [ -z "$office" ]; then
+            echo "::error::no release has the .dmg of aiseed office"
+            exit 1
+          fi
+          install -m 600 /dev/null "$RUNNER_TEMP/key"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key"
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/hosts"
+          git clone -q git@github.com:aiseed-dev/homebrew-tap.git tap
+          # before the first release of OfficePress there is only the cask of aiseed office
+          python3 packaging/homebrew/make_casks.py tap "$office" ${press:+"$press"}
+          cd tap
+          git add Casks
+          if git diff --cached --quiet; then echo "the tap is up to date"; exit 0; fi
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -q -m "Update to the newest releases"
+          git push -q origin HEAD

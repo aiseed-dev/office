@@ -349,5 +349,11 @@ elif shutil.which("ssh-keygen"):
 else:
     print("ssh-keygen is not installed: the passphrase test is skipped")
 
+# aiseed office is missing: the command of each system
+for system, command in (("darwin", "brew install --cask aiseed-dev/tap/aiseed-office"),
+                        ("linux", "sudo apt install aiseed-office"), ("win32", "releases")):
+    text = app.no_window(system)
+    check(command in text and text.count("install") == (system != "win32"), text)
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

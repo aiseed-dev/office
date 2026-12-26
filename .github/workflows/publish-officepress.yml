@@ -2,7 +2,8 @@
 # apt repository of aiseed office.
 #
 # OfficePress is an app, not a package of PyPI (decided on 2026-12-26). The release has the .deb
-# for Debian and Ubuntu, and the wheel for the other systems.
+# for Debian and Ubuntu, the .dmg for macOS (Apple silicon), and the wheel for the other systems.
+# After it, the Homebrew tap is updated (homebrew-tap.yml).
 #
 # Push a tag such as `officepress-v0.1.0a1`. Its version must be the one of
 # officepress/pyproject.toml. officework (0.18 or later) comes from PyPI, so release it first.
@@ -51,6 +52,73 @@ jobs:
           name: officepress-dist
           path: dist
 
+  macos:
+    # On its own: when GitHub has no macOS runner to give, the rest of the release goes on, and
+    # "Re-run failed jobs" adds the .dmg later (release-mac)
+    needs: [build]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: officepress-dist
+          path: dist
+      - name: Build the .dmg
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          MAC_API_KEY_P8: ${{ secrets.MAC_API_KEY_P8 }}
+          MAC_API_KEY_ID: ${{ secrets.MAC_API_KEY_ID }}
+          MAC_API_ISSUER_ID: ${{ secrets.MAC_API_ISSUER_ID }}
+          MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY }}
+        run: |
+          if [ -n "$MAC_CERT_P12" ]; then
+            packaging/make-officepress-macos.sh dist/*.whl
+          else
+            echo "::warning::the secrets for signing are not set: the .dmg is not signed"
+            packaging/make-officepress-macos.sh --no-sign dist/*.whl
+          fi
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: officepress-macos
+          path: packaging/out/OfficePress-*.dmg
+      - name: Install both apps with brew and run the tests with the Python of OfficePress
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_SIGNED: ${{ secrets.MAC_CERT_P12 != '' && 'yes' || '' }}
+        run: |
+          tag="$(gh release list --limit 200 --json tagName,isDraft \
+                  --jq '[.[] | select(.isDraft | not) | .tagName | select(startswith("app-v"))][0]')"
+          gh release download "$tag" --pattern '*-macos-arm64.dmg' --dir "$RUNNER_TEMP"
+          # a tap on this machine only, with the name of the real one
+          brew tap-new --no-git aiseed-dev/tap
+          dmg="$(ls "$PWD"/packaging/out/OfficePress-*.dmg)"
+          python3 packaging/homebrew/make_casks.py "$(brew --repository aiseed-dev/tap)" \
+            "$RUNNER_TEMP"/aiseed-office-*.dmg "$dmg" --officepress-url "file://$dmg"
+          brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
+          cd "$RUNNER_TEMP"
+          officepress --help > /dev/null
+          officepress design-list
+          python="/Applications/OfficePress.app/Contents/Resources/python/bin/python3"
+          "$python" -I -B -c "import flet, officework.flet, cf_publish; from officework import app; assert app._exe()"
+          for t in "$GITHUB_WORKSPACE"/officepress/tests/test_*.py; do echo "== $t"; "$python" -B -P "$t"; done
+          # nothing may have been written into the app
+          [ -z "$MAC_SIGNED" ] || codesign --verify --strict /Applications/OfficePress.app
+          brew style aiseed-dev/tap || echo "::warning::brew style has remarks on the casks"
+      - name: A picture of the app on the screen (to look at; it does not fail the build)
+        continue-on-error: true
+        run: |
+          open -a OfficePress
+          sleep 25
+          screencapture -x officepress-macos.png
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: always()
+        with:
+          name: officepress-macos-screen
+          path: officepress-macos.png
+          if-no-files-found: ignore
+
   release:
     needs: [build]
     if: startsWith(github.ref, 'refs/tags/officepress-v')
@@ -80,6 +148,38 @@ jobs:
           # --latest=false: the newest release of this repository is the one of aiseed office
           gh release create "$GITHUB_REF_NAME" dist/* --title "OfficePress $ver" \
             --notes-file notes.md --latest=false "${pre[@]}"
+
+  release-mac:
+    # A failure of the macOS build does not hold back the .deb
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.macos.result == 'success' }}
+    needs: [macos, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # needed to put the file on the release
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: officepress-macos
+          path: dist
+      - name: Add the .dmg to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ls dist/*-unsigned* > /dev/null 2>&1; then
+            echo "::error::the .dmg is not signed, so it is not put on the release"
+            exit 1
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist/*.dmg --clobber
+
+  homebrew:
+    needs: [release-mac]
+    # `!cancelled()` and the result: "release-mac" has a condition of its own
+    if: ${{ !cancelled() && needs.release-mac.result == 'success' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/homebrew-tap.yml
+    secrets: inherit
 
   apt:
     # after the release: a failure here does not undo it (run apt-repo by hand)
