@@ -976,7 +976,6 @@ PINS = {
     "ru": {
         "Insert function": "Вставка функции",
         "Text orientation": "Направление текста",
-        "Underline": "Underline",
     },
     "tr": {
         "Insert function": "İşlev ekle",

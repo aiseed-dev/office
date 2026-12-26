@@ -259,6 +259,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Trace Dependents", "Зависимые ячейки"),
     ("Trace Precedents", "Влияющие ячейки"),
     ("Track changes", "Отслеживать изменения"),
+    ("Underline", "Подчёркнутый"),
     ("Ungroup", "Разгруппировать"),
     ("Update", "Обновить"),
     ("Update all", "Обновить все"),
