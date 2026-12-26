@@ -28,8 +28,44 @@ permissions:
   contents: read
 
 jobs:
+  # A job runs when a file it depends on has changed since the last run on `main` that passed.
+  # tools/ci_changes.py holds the rules. `app-match` is quick and always runs, and so does
+  # everything when the workflow is started by hand.
+  changes:
+    name: Which jobs the changed files need
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      core: ${{ steps.pick.outputs.core }}
+      core_other: ${{ steps.pick.outputs.core_other }}
+      screens: ${{ steps.pick.outputs.screens }}
+      flet_office: ${{ steps.pick.outputs.flet_office }}
+      officepress: ${{ steps.pick.outputs.officepress }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: The rules fit the folders
+        run: python3 tools/ci_changes.py --self-test
+      - name: The jobs
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          case "$EVENT" in
+            workflow_dispatch) base=--all ;;
+            pull_request) base="$PR_BASE" ;;
+            *) base="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&status=success&per_page=1" \
+                 --jq '.workflow_runs[0].head_sha // empty' || true)" ;;
+          esac
+          python3 tools/ci_changes.py "$base"
+
   core:
     name: cargo test (Linux)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     env:
       # デバッグ情報は行番号だけにします。落ちた所は分かり、組んだ物は
@@ -93,6 +129,8 @@ jobs:
   # machine would need the disk and the time for both.
   screens:
     name: cargo test, the screens and the app (Linux)
+    needs: changes
+    if: needs.changes.outputs.screens == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -133,13 +171,16 @@ jobs:
       - name: Tests
         # `in_long`: the tests that type into long real documents. The documents
         # are not in the repository; these run on the developer's machine.
+        # `lang`: its tests look in the sources of these crates for words that are not translated.
         # `the_third_party_list…` needs the crates of every system; ci.yml checks the same list
         run: |
-          bash tools/ci-test.sh --no-fail-fast -p writer -p calc -p ui -p aiseed-office -- \
+          bash tools/ci-test.sh --no-fail-fast -p writer -p calc -p ui -p aiseed-office -p lang -- \
             --skip in_long --skip the_third_party_list_is_not_stale
 
   core-mac:
     name: cargo test (macOS)
+    needs: changes
+    if: needs.changes.outputs.core_other == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -169,6 +210,8 @@ jobs:
 
   core-windows:
     name: cargo test (Windows)
+    needs: changes
+    if: needs.changes.outputs.core_other == 'true'
     runs-on: windows-latest
     # polars を入れた後(c43ea58d)、組む段で 1 時間を超えて止まりました
     # (2026-12-18、出力なし)。debug の情報を行の表だけにして、Linux と揃えます。
@@ -207,6 +250,8 @@ jobs:
   # 窓に描く所は、ここでは見ません(docs/design/flet-office.ja.adoc の「確かめ方」)。
   flet-office:
     name: flet-office (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.flet_office == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -237,6 +282,8 @@ jobs:
   # 試験は PYTHONPATH でソースを使うので、officepress は入れません。
   officepress:
     name: officepress (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.officepress == 'true'
     strategy:
       fail-fast: false
       matrix:

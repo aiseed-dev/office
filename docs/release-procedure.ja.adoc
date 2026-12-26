@@ -71,6 +71,10 @@ wheel が組めて、手引きの見本がそのまま動くかは `ci.yml` の
 `tests.yml` にあります。普段から回しておくもので、公開の前に改めて全部
 通す必要はありません。
 
+`tests.yml` は、`main` で最後に全部通った回から後に変わったファイルを見て、関係するジョブだけを
+走らせます。決まりは `tools/ci_changes.py` にあります。アプリと文書の突き合わせは毎回走ります。
+すべてのジョブを走らせたいときは、GitHub の Actions の画面から `tests` を手で始めます。
+
 [source,console]
 ----
 $ bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p lang \
