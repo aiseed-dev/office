@@ -152,6 +152,11 @@ fn keys_stay_out_of_document(this: &mut Writer, window: &mut gpui::Window, cx: &
         }
         this.flush_target();
         let now = (this.doc.clone(), this.ed.text().to_string());
+        // In the header or footer Tab puts a tab there; the body stays as it was
+        if this.hf_edit.is_some() {
+            assert!(now.0.blocks == before.0.blocks, "{what}: {name} in the header or footer changed the body");
+            continue;
+        }
         // The text of the document editor is what the dialog edits when it has a field
         let editing_elsewhere = this.in_panel() || this.macro_dlg.is_some();
         assert!(
