@@ -725,7 +725,11 @@ impl W<'_> {
             let (mut d, _) = ooxml::parse_document_with(&xml, &self.box_media);
             // (the blocks the document keeps for the box have the look of its styles)
             // (a drawing in the line is not in that list: its text is read the same way here)
-            if !self.doc.odf_source {
+            if self.doc.odf_source {
+                if let (Some(read), false) = (&self.doc.box_reader.0, self.doc.box_lists.is_empty()) {
+                    d.blocks = read(t);
+                }
+            } else {
                 if let Some(b) = self.doc.text_boxes.get(t) {
                     d.blocks = b.as_ref().clone();
                 } else if let Some(read) = &self.doc.box_reader.0 {

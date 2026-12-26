@@ -4163,6 +4163,9 @@ pub struct Document {
     /// Reads the inside of a `w:txbxContent` as blocks, as the file's reader read the others
     /// (its numbering and relationships); set by the reader of the file
     pub box_reader: BoxReader,
+    /// The lists that the text boxes of a document that is no docx name: the number
+    /// (`w:numId`) and the definition (`w:abstractNum`, with the same number)
+    pub box_lists: Vec<(u32, String)>,
     /// Not used any more: the author of a change is held by the change itself
     /// ([`crate::Revision::author`]). Kept so that documents built with the field still compile
     pub track_author: Option<String>,

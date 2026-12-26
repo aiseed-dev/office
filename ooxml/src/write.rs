@@ -425,6 +425,27 @@ pub fn write_document_parts(doc: &Document) -> (String, Vec<std::sync::Arc<Vec<u
     (body, media)
 }
 
+/// The text of a box of a document that is no docx, with its pictures. The lists in it name the
+/// numbers from `from` on, and their definitions come with them ([`Document::box_lists`]): saving
+/// starts with no lists of its own, and what the text names has to be defined there
+pub fn write_box_parts(doc: &Document, from: u32) -> (String, Vec<std::sync::Arc<Vec<u8>>>, Vec<(u32, String)>) {
+    let specs = LIST_SPECS.with(|c| c.take());
+    let (orig, new) = (ORIG_NUM.with(|c| c.replace(false)), SARA.with(|c| c.replace(false)));
+    let own = super::write_lists::with_own_lists(doc, false);
+    let doc = own.as_ref().unwrap_or(doc);
+    let (mut xml, media) = write_document_parts(doc);
+    let mut lists = Vec::new();
+    for (i, spec) in list_specs(doc).iter().enumerate() {
+        let (was, id) = (spec_num_id(i, false), from + i as u32);
+        xml = xml.replace(&format!(r#"<w:numId w:val="{was}"/>"#), &format!(r#"<w:numId w:val="{id}"/>"#));
+        lists.push((id, spec_abstract_xml(id, spec)));
+    }
+    LIST_SPECS.with(|c| c.replace(specs));
+    ORIG_NUM.with(|c| c.set(orig));
+    SARA.with(|c| c.set(new));
+    (xml, media, lists)
+}
+
 /// **The numbers saving gives to bookmarks.** A bookmark is written only when
 /// both its marks are there, the start first (`complete`), and the numbers
 /// run on from 1 in the order the starts are written: the end takes the number
@@ -3524,16 +3545,31 @@ fn numbering_add_specs(orig: &str, specs: &[ListSpec], next: (u32, u32)) -> Stri
         return orig.to_string();
     }
     let abs: String = specs.iter().enumerate().map(|(i, sp)| spec_abstract_xml(next.1 + i as u32, sp)).collect();
-    let nums: String = (0..specs.len())
-        .map(|i| format!(r#"<w:num w:numId="{}"><w:abstractNumId w:val="{}"/></w:num>"#, next.0 + i as u32, next.1 + i as u32))
-        .collect();
+    let nums: String = (0..specs.len()).map(|i| num_xml(next.0 + i as u32, next.1 + i as u32)).collect();
+    numbering_insert(orig, &abs, &nums)
+}
+
+fn num_xml(id: u32, abstract_id: u32) -> String {
+    format!(r#"<w:num w:numId="{id}"><w:abstractNumId w:val="{abstract_id}"/></w:num>"#)
+}
+
+/// A numbering part with the lists of the text boxes ([`Document::box_lists`]) that it does not have
+pub(crate) fn numbering_with_box_lists(part: &str, lists: &[(u32, String)]) -> String {
+    let add = || lists.iter().filter(|(id, _)| !part.contains(&format!(r#"<w:num w:numId="{id}""#)));
+    let abs: String = add().map(|(_, x)| x.as_str()).collect();
+    let nums: String = add().map(|(id, _)| num_xml(*id, *id)).collect();
+    numbering_insert(part, &abs, &nums)
+}
+
+/// `abs` before the first `w:num` of a numbering part, `nums` after the last
+fn numbering_insert(orig: &str, abs: &str, nums: &str) -> String {
     let mut s = orig.to_string();
     let at_num = s.find("<w:num ").or_else(|| s.rfind("</w:numbering>"));
     if let Some(at) = at_num {
-        s.insert_str(at, &abs);
+        s.insert_str(at, abs);
     }
     if let Some(at) = s.rfind("</w:numbering>") {
-        s.insert_str(at, &nums);
+        s.insert_str(at, nums);
     }
     s
 }
@@ -4391,6 +4427,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     // **箇条書きが1つでもあれば、番号の定義を置きます**(2026-09-01)
     let iru_ban = super::write_styles::define_lists(doc)
         || body.contains("<w:numId ")
+        || !doc.box_lists.is_empty()
         || [&doc.header, &doc.footer].iter().any(|h| h.paragraphs.iter().any(|p| p.list != ListKind::None));
     let mut orig_has_num = false;
     let mut orig_has_styles = false;
@@ -4515,9 +4552,10 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                 // of the original, after its own definitions
                 if name.starts_with("word/numbering") && name.ends_with(".xml") && orig_num {
                     let specs = list_specs(doc);
-                    if !specs.is_empty() {
+                    if !specs.is_empty() || !doc.box_lists.is_empty() {
                         let s0 = String::from_utf8_lossy(&buf).to_string();
                         let s = numbering_add_specs(&s0, &specs, ORIG_NEXT.with(|c| c.get()));
+                        let s = numbering_with_box_lists(&s, &doc.box_lists);
                         zip.start_file(name, opts).map_err(|e| e.to_string())?;
                         zip.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
                         continue;
@@ -5018,7 +5056,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     if iru_ban && !orig_has_num {
         let specs = list_specs(doc);
         zip.start_file("word/numbering.xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(numbering_xml_with(&specs).as_bytes()).map_err(|e| e.to_string())?;
+        zip.write_all(numbering_with_box_lists(&numbering_xml_with(&specs), &doc.box_lists).as_bytes()).map_err(|e| e.to_string())?;
     }
     zip.start_file("word/document.xml", opts).map_err(|e| e.to_string())?;
     zip.write_all(body.as_bytes()).map_err(|e| e.to_string())?;

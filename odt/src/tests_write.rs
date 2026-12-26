@@ -3184,7 +3184,7 @@ fn the_text_of_a_docx_shape_says_the_look_of_its_style_itself() {
     let text = r#"<w:p><w:pPr><w:pStyle w:val="Big"/></w:pPr><w:r><w:t>Heading of the shape</w:t></w:r></w:p>"#;
     let one = format!(r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">{}</a:graphicData></a:graphic>"#, wsp("ellipse", 0, 20, "", text));
     let mut d = of_docx(&format!("<w:p>{}<w:r><w:t>x</w:t></w:r></w:p>", floating(1, false, &one)));
-    d.box_reader = ooxml::text_box_reader(Default::default());
+    d.box_reader = ooxml::text_box_reader(Default::default(), &[]);
     d.styles.push(typeset::StyleInfo {
         id: "Big".into(),
         name: "Big".into(),
@@ -3583,4 +3583,60 @@ fn number_alignment_and_border_distances_are_kept() {
         assert_eq!((p[0].border.space_of(0), p[0].border.space_of(2)), (2.0, 8.0));
         assert_eq!(p[1].list_jc, 1.0);
     }
+}
+
+/// A box with a numbered list and one with bullets, over a list of the body with another mark
+fn boxed_lists() -> Document {
+    let auto = r#"<style:style style:name="fr1" style:family="graphic"><style:graphic-properties style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="page-content"/></style:style><text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1" style:num-prefix="(" style:num-suffix=")"/></text:list-style><text:list-style style:name="B"><text:list-level-style-bullet text:level="1" text:bullet-char="・"/></text:list-style><text:list-style style:name="S"><text:list-level-style-bullet text:level="1" text:bullet-char="★"/></text:list-style>"#;
+    let list = |name: &str| format!(r#"<text:list text:style-name="{name}"><text:list-item><text:p>first</text:p></text:list-item><text:list-item><text:p>second</text:p></text:list-item></text:list>"#);
+    let frame = |y: u32, name: &str| format!(r#"<text:p><draw:frame draw:style-name="fr1" text:anchor-type="paragraph" svg:x="0cm" svg:y="{y}cm" svg:width="6cm"><draw:text-box fo:min-height="1cm">{}</draw:text-box></draw:frame>text</text:p>"#, list(name));
+    from_parts(&format!("{}{}{}", list("S"), frame(0, "N"), frame(4, "B")), auto, "", "")
+}
+
+/// The marks of the lists in the boxes, in the order of the anchors
+fn marks_in_boxes(d: &Document) -> Vec<(typeset::ListKind, String)> {
+    d.text_box_sources()
+        .iter()
+        .flat_map(|c| d.text_boxes[c].iter())
+        .filter_map(|b| match b {
+            typeset::Block::Para(p) if p.list != typeset::ListKind::None => Some((p.list, p.list_text.clone().unwrap_or_default())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_list_in_a_text_box_has_the_mark_of_its_own_definition() {
+    // The page showed the default bullets: the text of a box names its lists by number, and
+    // nothing behind it said what the numbers are
+    use typeset::ListKind::{Bullet, Number};
+    let want = [(Number, "(%1)"), (Number, "(%1)"), (Bullet, "・"), (Bullet, "・")].map(|(k, t)| (k, t.to_string()));
+    let d = boxed_lists();
+    assert_eq!(marks_in_boxes(&d), want);
+    let (back, _) = again(&d);
+    assert_eq!(marks_in_boxes(&back), want);
+}
+
+#[test]
+fn a_docx_defines_the_lists_in_the_text_boxes_of_an_odt() {
+    let d = boxed_lists();
+    let save = |d: &Document| {
+        let mut out = std::io::Cursor::new(Vec::new());
+        ooxml::write(d, &mut out).unwrap();
+        out.into_inner()
+    };
+    let bytes = save(&d);
+    let (doc, num) = (part(&bytes, "word/document.xml"), part(&bytes, "word/numbering.xml"));
+    let named: std::collections::BTreeSet<&str> = doc.split(r#"<w:numId w:val=""#).skip(1).map(|s| &s[..s.find('"').unwrap()]).collect();
+    assert_eq!(named.len(), 3, "{named:?}");
+    for id in named {
+        assert_eq!(num.matches(&format!(r#"<w:num w:numId="{id}">"#)).count(), 1, "{id}: {num}");
+    }
+    assert!(num.find("<w:num ").unwrap() > num.rfind("<w:abstractNum ").unwrap(), "{num}");
+    let (back, _) = ooxml::read(std::io::Cursor::new(&bytes)).unwrap();
+    assert_eq!(marks_in_boxes(&back), marks_in_boxes(&d));
+    // What was saved before in the same program changes nothing
+    let other = Document { blocks: vec![typeset::Block::Para(typeset::Paragraph { list: typeset::ListKind::Bullet, list_text: Some("◆".into()), ..Default::default() })], ..Default::default() };
+    save(&other);
+    assert_eq!(part(&save(&boxed_lists()), "word/document.xml"), doc);
 }

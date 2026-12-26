@@ -4850,11 +4850,14 @@ pub(super) fn text_box_blocks(
 }
 
 /// The reader of text boxes for a document that is no docx (an odt hands the text of its shapes on
-/// as WordprocessingML): no comments, links or numbering of a package stand behind it. `media` has
-/// the pictures in the text of the boxes, by the relationship the text names them with
-pub fn text_box_reader(media: std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>) -> typeset::BoxReader {
+/// as WordprocessingML): no comments or links of a package stand behind it. `media` has the pictures
+/// in the text of the boxes, by the relationship the text names them with, and `lists` its lists
+/// ([`Document::box_lists`])
+pub fn text_box_reader(media: std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>, lists: &[(u32, String)]) -> typeset::BoxReader {
+    let numbering = super::write::numbering_with_box_lists(&super::write::numbering_xml_with(&[]), lists);
+    let (marks, indents) = (num_markers(&numbering), num_indents(&numbering));
     typeset::BoxReader(Some(std::sync::Arc::new(move |c: &str| {
-        text_box_blocks(c, "", &media, &Default::default(), &Default::default(), &Default::default(), &Default::default())
+        text_box_blocks(c, "", &media, &Default::default(), &Default::default(), &marks, &indents)
     })))
 }
 

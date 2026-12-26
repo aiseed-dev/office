@@ -375,7 +375,7 @@ fn parse_traced(content: &str, styles: &str, meta: &str, settings: &str, media: 
         .into_iter()
         .map(|((family, asian), (generic, pitch))| typeset::FontDecl { family, asian, generic, pitch })
         .collect();
-    c.doc.box_reader = ooxml::text_box_reader(box_pictures(&c.doc));
+    c.doc.box_reader = ooxml::text_box_reader(box_pictures(&c.doc), &c.doc.box_lists);
     c.doc.sync_text_boxes();
     (c.doc, c.rep, c.trace.unwrap_or_default())
 }
@@ -2067,8 +2067,10 @@ impl Conv {
     /// `rIdodt<n>`, so that the odt writer finds it again ([`BOX_PICTURE`])
     fn body_xml(&mut self, blocks: Vec<Block>, col: &mut Collector) -> String {
         let d = Document { blocks, ..Default::default() };
-        let (x, media) = ooxml::write_document_parts(&d);
-        let mut x = x;
+        const FIRST_LIST: u32 = 10_000;
+        let from = self.doc.box_lists.last().map_or(FIRST_LIST, |l| l.0 + 1);
+        let (mut x, media, lists) = ooxml::write_box_parts(&d, from);
+        self.doc.box_lists.extend(lists);
         // The markers of boxes inside this one (their pictures are named in their own text)
         for p in d.paragraphs().chain(d.tables().flat_map(|t| t.all_paragraphs())) {
             for im in &p.images {
