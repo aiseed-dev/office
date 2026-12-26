@@ -33,6 +33,8 @@ import webbrowser
 from dataclasses import dataclass, field
 
 from . import _comments as comments
+from . import _design as design
+from . import _menus as menus
 from . import _sitecontent as content
 from . import _siteops as ops
 from . import site as _site
@@ -49,7 +51,8 @@ T = {
     "m_posts": "投稿", "m_all_posts": "投稿一覧", "m_add_post": "投稿を追加", "m_categories": "カテゴリー", "m_tags": "タグ",
     "m_media": "メディア", "m_library": "ライブラリ",
     "m_pages": "固定ページ", "m_all_pages": "固定ページ一覧", "m_add_page": "固定ページを追加",
-    "m_comments": "コメント", "m_users": "ユーザー", "m_profile": "プロフィール",
+    "m_comments": "コメント", "m_appearance": "外観", "m_themes": "テーマ", "m_menus": "メニュー",
+    "m_users": "ユーザー", "m_profile": "プロフィール",
     "m_tools": "ツール", "m_history": "履歴", "m_settings": "設定", "m_setup": "最初の準備",
     "m_collapse": "メニューを閉じる", "hello": "こんにちは、{name} さん",
     # the dashboard
@@ -132,8 +135,39 @@ T = {
     "empty_ask": "ゴミ箱にある投稿と固定ページを、合わせて {n} 件、完全に削除します。アプリからは戻せません。",
     "empty_do": "完全に削除する", "emptied_ok": "{n} 件を完全に削除しました。",
     "p_trash": "ゴミ箱に移しています…", "p_restore": "戻しています…", "p_empty": "削除しています…",
+    # 外観: the themes (the designs of the site) and the menus
+    "themes_help": "サイトの見た目を選びます。今のテーマは、サイトのフォルダーの「デザイン」にあります。"
+                   "「ほかのデザイン」に入れたフォルダーも、ここに並びます。",
+    "active_theme": "有効: {name}", "activate": "有効化", "live_preview": "ライブプレビュー", "no_shot": "画像がありません",
+    "theme_ok": "新しいテーマを有効化しました。「公開」を押すと、サイトの見た目が変わります。",
+    "theme_kept": "前のテーマは「{path}」に残しました。", "p_theme": "テーマを替えています…",
+    "theme_preview": "ライブプレビュー: {name}",
+    "theme_preview_help": "見た目は、ブラウザーで開いて確かめます。サイトは、まだ変わりません。",
+    "theme_preview_now": "見た目は、ブラウザーで開いて確かめます。",
+    "open_site": "このサイトの投稿で開く", "open_sample": "見本の投稿で開く",
+    "sample_help": "見本には、表、箇条書き、引用、画像、長いタイトルが入っています。",
+    "theme_good": "直す所は見つかりませんでした。", "theme_faults": "直す所が {n} 件あります。",
+    "fault_missing": "足りないファイル", "fault_mark": "知らない印", "fault_repeat": "繰り返せない印",
+    "fault_link": "つながらないリンク", "fault_net": "ネットが要る物", "fault_other": "そのほか",
+    "which_menu": "編集するメニューを選択:", "menu_1": "メニュー", "menu_2": "2 つ目のメニュー",
+    "menu_auto": "いまは、固定ページから自動で作ったメニューです。「メニューを保存」を押すと、この並びに決まります。",
+    "menu_no_place": "今のテーマには、2 つ目のメニューを出す場所がありません。",
+    "menu_add": "メニュー項目を追加", "menu_structure": "メニュー構造", "menu_cats": "カテゴリー", "menu_custom": "カスタムリンク",
+    "add_to_menu": "メニューに追加", "f_url": "URL", "f_link_text": "リンク文字列", "f_nav_label": "ナビゲーションラベル",
+    "sub_item": "サブ項目", "up_one": "ひとつ上へ", "down_one": "ひとつ下へ", "under": "{name} 下の階層へ",
+    "out_from": "{name} 下の階層から外す", "remove": "削除", "close": "閉じる",
+    "menu_empty": "項目がありません。「メニュー項目を追加」から足してください。",
+    "menu_missing": "サイトに無いページです(下書き、削除、名前の変更など)。",
+    "save_menu": "メニューを保存", "delete_menu": "メニューを削除", "p_menu": "メニューを書いています…",
+    "menu_saved": "メニューを保存しました。「公開」を押すと、サイトのメニューが変わります。",
+    "menu_deleted": "メニューを削除しました。固定ページから自動で作るメニューに戻ります。",
+    "menu_deleted_2": "2 つ目のメニューを削除しました。",
+    "menu_unsaved": "メニューの変更を、まだ保存していません。「メニューを保存」を押してください。もう一度押すと、変更を捨てて移ります。",
+    "err_menu_label": "ナビゲーションラベルを入れてください。", "err_menu_link": "「{name}」の URL を入れてください。",
+    "err_menu_twice": "「{name}」が 2 つあります。別のラベルにしてください。",
+    "err_menu_parent": "最初の項目は、下の階層に置けません。", "err_custom": "URL とリンク文字列を入れてください。",
+    "select_items": "先に、チェックボックスで選んでください。",
     # comments
-
     "comments_help": "受け付けたコメントのファイル(JSON)の場所を入れます。このファイルはサイトのフォルダーの外に置きます。"
                      "「承認」したコメントだけが、次の公開でページに載ります。",
     "queue": "受け付けたコメントのファイル", "queue_open": "読み込む", "no_comments": "コメントはありません。",
@@ -318,6 +352,7 @@ MENU = [
     ("media", "PERM_MEDIA", [("library", "m_library")]),
     ("pages", "DESCRIPTION", [("pages", "m_all_pages"), ("new_page", "m_add_page")]),
     ("comments", "MODE_COMMENT", [("comments", "m_comments")]),
+    ("appearance", "BRUSH", [("themes", "m_themes"), ("menus", "m_menus")]),
     ("users", "PERSON", [("profile", "m_profile")]),
     ("tools", "BUILD", [("history", "m_history")]),
     ("settings", "SETTINGS", [("setup", "m_setup")]),
@@ -327,6 +362,30 @@ MENU = [
 def menu_section(screen: str) -> str:
     """The section of the menu that a screen belongs to ("" for a screen outside of the menu)."""
     return next((sec for sec, _icon, subs in MENU if any(k == screen for k, _l in subs)), "")
+
+
+def theme_faults(r) -> list:
+    """The faults of a `DesignReport` as [(what, where)], for the screen of the preview."""
+    out = [(t("fault_missing"), m) for m in r.missing] + [(t("fault_mark"), m) for m in r.unknown_marks]
+    out += [(t("fault_repeat"), m) for m in r.bad_repeats]
+    out += [(t("fault_link"), f"{f}: {link}") for f, link in r.broken_links]
+    out += [(t("fault_net"), f"{f}: {link}") for f, link in r.external]
+    return out + [(t("fault_other"), w) for w in r.warnings]
+
+
+def menu_error(items: list) -> str:
+    """Why the menu cannot be saved, in words, or ""."""
+    for i, what in menus.problems(items):
+        name = items[i].get("label") or items[i].get("link") or ""
+        return t("err_menu_" + what, name=name) if what in ("link", "twice") else t("err_menu_" + what)
+    return ""
+
+
+def menu_kind(link: str) -> str:
+    """The words at the right of an item, as in WordPress: what the item leads to."""
+    if _site._is_external(link) or link.startswith(("/", "#")):
+        return t("menu_custom")
+    return t("menu_cats") if link.startswith("category/") else t("panel_page")
 
 
 @dataclass
@@ -870,8 +929,18 @@ def button_width(label: str) -> float:
     return 48 + sum(14 if unicodedata.east_asian_width(c) in "WFA" else 9 for c in label)
 
 
+def text_width(text: str, size: float) -> float:
+    """About how wide a line of text is: a full-width letter is as wide as the size."""
+    return sum(size if unicodedata.east_asian_width(c) in "WFA" else size * 0.62 for c in text)
+
+
+def short_label(text: str, most: int = 12) -> str:
+    return text if len(text) <= most else text[:most - 1] + "…"
+
+
 # ---------------------------------------------------------------- the Flet program
 
+cv = None   # flet.canvas, imported by `run_app`
 ft = None   # the flet module, imported by `run_app`
 
 # The colours of the default colour scheme of the management screens of WordPress
@@ -880,7 +949,9 @@ MENU_BG, MENU_INK, SUB_BG, SUB_INK, MENU_NOW = "#1d2327", "#f0f0f1", "#2c3338", 
 PAGE_BG, PAGE_INK, LINE, STRIPE, LINK, TRASH_INK, QUIET = \
     "#f0f0f1", "#1d2327", "#c3c4c7", "#f6f7f7", "#2271b1", "#b32d2e", "#646970"
 MENU_WIDTH, MENU_FOLDED = 160, 36
-DASH_WIDE = 620         # from this width the dashboard has two columns
+DASH_WIDE = 620         # from this width the dashboard and the menus have two columns
+THEME_WIDTH = 290       # a card of a theme; its picture is 4:3, as `screenshot.png` of WordPress
+ADD_WIDTH = 270         # メニュー項目を追加
 PANEL_WIDTH = 280       # the settings beside the document, as in the block editor of WordPress
 
 
@@ -912,6 +983,9 @@ class SiteApp:
         self.pending = None                # what to do after the name or a conflict
         self.conflicts: list = []
         self.preview_out = None
+        self.sample_out = None             # the sample site of the preview of a theme
+        self.menu_dirty = False            # メニュー has changes that are not in サイト.toml
+        self.menu_warned = False
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments
@@ -984,6 +1058,9 @@ class SiteApp:
         if self.screen == "dashboard" and self.dash_wide != (self.room() >= DASH_WIDE):
             self.fill_dashboard()
             changed = True
+        if self.screen == "menus" and self.menu_wide != (self.room() >= DASH_WIDE):
+            self.fill_menus()
+            changed = True
         if self.screen in ("posts", "pages") and list_columns(self.room() - 18, self.pages) != self.columns:
             self.fill_list()
             changed = True
@@ -1027,10 +1104,13 @@ class SiteApp:
     def go(self, screen: str):
         fn = {"dashboard": self.go_dashboard, "posts": self.go_posts, "new_post": self.show_new, "categories": self.go_categories,
               "tags": self.go_tags, "library": self.go_images, "pages": self.go_pages,
-              "new_page": self.show_new_page, "comments": self.go_comments, "profile": self.go_profile,
+              "new_page": self.show_new_page, "comments": self.go_comments,
+              "themes": self.go_themes, "menus": self.go_menus, "profile": self.go_profile,
               "history": self.go_history, "setup": self.go_setup}[screen]
 
         async def handler(_e=None):
+            if self.stay_for_menu():
+                return
             self.say("")
             await fn()
         return handler
@@ -1933,6 +2013,268 @@ class SiteApp:
         self.show_terms(kind)
         self.say(t("renamed_ok", n=len(r["files"])))
 
+    # -- 外観: the themes -------------------------------------------------------
+
+    async def go_themes(self, _e=None):
+        ok, found = await self.work(t("p_load"), design.site_designs, self.folder)
+        if not ok:
+            return
+        self.clear_preview()
+        self.open_screen("themes", t("m_themes"))
+        cards = ft.Column(spacing=16)
+        self.set_body(ft.Text(t("themes_help"), size=12, color=QUIET), cards)
+        self.fill_lines(cards, [self.theme_card(d) for d in found], [THEME_WIDTH] * len(found), 16)
+        self.page.update()
+
+    def theme_card(self, d):
+        """The picture, the name and the buttons; the theme in use has a dark line, as in WordPress."""
+        w, h = THEME_WIDTH - 2, (THEME_WIDTH - 2) * 3 // 4
+        picture = None
+        if d.screenshot:
+            try:
+                with open(d.screenshot, "rb") as fh:
+                    picture = fh.read()
+            except OSError:
+                pass
+        if picture:
+            top = cv.Canvas(width=w, height=h, shapes=[cv.Image(src=picture, x=0, y=0, width=w, height=h)])
+        else:
+            top = ft.Container(width=w, height=h, bgcolor=STRIPE, padding=ft.Padding(left=0, right=0, top=h / 2 - 12, bottom=0),
+                               content=ft.Row([ft.Text(t("no_shot"), size=13, color=QUIET)],
+                                              alignment=ft.MainAxisAlignment.CENTER))
+        name = t("active_theme", name=d.title) if d.active else d.title
+        line = ft.Container(width=w, bgcolor=MENU_BG if d.active else "#ffffff", padding=ft.Padding(left=12, right=12, top=9, bottom=9),
+                            content=ft.Text(name, size=14, weight=ft.FontWeight.W_600, color="#ffffff" if d.active else PAGE_INK))
+        buttons = [] if d.active else [self.blue_button(t("activate"), self.later(self.do_activate, d.id))]
+        if d.id or not d.active:
+            buttons.append(self.small_button(t("live_preview"), self.later(self.show_theme, d.id)))
+        about = [ft.Text(d.summary, size=12, color=QUIET)] if d.summary else []
+        return ft.Container(width=THEME_WIDTH, bgcolor="#ffffff", border=ft.Border.all(1, LINE), content=ft.Column([
+            top, ft.Divider(height=1, color=LINE), line,
+            ft.Container(width=w, padding=12, content=ft.Column([*about, ft.Row(buttons, spacing=8)], spacing=10))], spacing=0))
+
+    async def do_activate(self, id: str):
+        ok, r = await self.work(t("p_theme"), design.switch_design, self.folder, id)
+        if not ok:
+            return
+        await self.go_themes()
+        self.say(t("theme_ok") + (t("theme_kept", path=r["kept"]) if r["kept"] else ""))
+
+    async def show_theme(self, id: str):
+        """ライブプレビュー: the site and the sample with a theme, before it is in use. A theme made
+        for the site is checked too: this is where its designer looks."""
+        def build():
+            d = next(d for d in design.site_designs(self.folder) if d.id == id)
+            pages = ops.preview(self.folder, design=id)
+            try:
+                return d, pages, design.preview_design(self.folder, design=id), \
+                    design.check_design(self.folder, id) if d.own else None
+            except BaseException:
+                shutil.rmtree(pages["out"], ignore_errors=True)
+                raise
+        self.clear_preview()
+        ok, r = await self.work(t("p_preview"), build)
+        if not ok:
+            return
+        d, pages, sample, report = r
+        self.preview_out, self.sample_out = pages["out"], sample.out
+        self.open_screen("", t("theme_preview", name=d.title), nav=[(t("back"), self.go_themes)])
+        row = [self.btn(t("open_site"), lambda e: self.open_browser(pages["page"]))] if pages["page"] else []
+        row.append(self.btn(t("open_sample"), lambda e: self.open_browser(sample.top)))
+        if not d.active:
+            row.append(self.btn(t("activate"), self.later(self.do_activate, d.id)))
+        buttons = ft.Column(spacing=6)
+        items = [ft.Text(t("theme_preview_now" if d.active else "theme_preview_help")), buttons,
+                 ft.Text(t("sample_help"), size=12, color=QUIET)]
+        if report:
+            faults = theme_faults(report)
+            items.append(ft.Text(t("theme_faults", n=len(faults)) if faults else t("theme_good"),
+                                 color=ft.Colors.ORANGE_800 if faults else ft.Colors.GREEN_800))
+            items += [ft.Text(f"{what}: {where}", size=12, selectable=True) for what, where in faults[:50]]
+        self.set_body(*items)
+        self.fill_lines(buttons, row, [button_width(b.content) for b in row], 6)
+        self.page.update()
+
+    # -- 外観: the menus ---------------------------------------------------------
+
+    async def go_menus(self, _e=None):
+        await self.show_menu(menus.FIRST)
+
+    async def show_menu(self, which: int):
+        def load():
+            place = True
+            if which == menus.SECOND:
+                d = next(d for d in design.site_designs(self.folder) if d.active)
+                place = not d.folder or design.has_mark(d.folder, "メニュー2")
+            return menus.read_menu(self.folder, which), menus.menu_choices(self.folder), place
+        ok, r = await self.work(t("p_load"), load)
+        if not ok:
+            return
+        found, self.menu_choices, self.menu_place = r
+        self.menu_which, self.menu_items, self.menu_auto = which, found["items"], found["default"]
+        self.menu_open = None              # the item whose fields are open
+        self.menu_picks: set = set()       # the links of the boxes that are checked
+        self.menu_dirty = self.menu_warned = False
+        self.menu_url = self.field(t("f_url"), expand=True)
+        self.menu_text = self.field(t("f_link_text"), expand=True)
+        self.open_screen("menus", t("m_menus"))
+        self.fill_menus()
+        self.page.update()
+
+    def fill_menus(self):
+        """メニュー項目を追加, and メニュー構造 beside it (under it in a narrow window)."""
+        self.menu_wide = self.room() >= DASH_WIDE
+
+        def box(title, controls, **kw):
+            return ft.Container(bgcolor="#ffffff", border=ft.Border.all(1, LINE), content=ft.Column([
+                ft.Container(padding=ft.Padding(left=12, right=12, top=8, bottom=8), content=ft.Text(
+                    title, size=14, weight=ft.FontWeight.W_600, color=PAGE_INK)),
+                ft.Divider(height=1, color=LINE),
+                ft.Container(padding=12, content=ft.Column(controls, spacing=8))], spacing=0), **kw)
+
+        def picks(title, choices):
+            boxes = [ft.Checkbox(label=x["label"], value=x["link"] in self.menu_picks, data=x["link"],
+                                 on_change=self.on_menu_pick) for x in choices]
+            return box(title, [*boxes, ft.Row([self.small_button(t("add_to_menu"), self.later(self.do_menu_add, choices))])])
+
+        def which(n, key):
+            return self.link(t(key), self.later(self.do_which_menu, n), PAGE_INK if n == self.menu_which else LINK,
+                             bold=n == self.menu_which)
+        c = self.menu_choices
+        left = [ft.Text(t("menu_add"), size=15, weight=ft.FontWeight.W_600), picks(t("panel_page"), c["pages"])]
+        if c["categories"]:
+            left.append(picks(t("menu_cats"), c["categories"]))
+        left.append(box(t("menu_custom"), [ft.Row([self.menu_url]), ft.Row([self.menu_text]),
+                                           ft.Row([self.small_button(t("add_to_menu"), self.do_menu_custom)])]))
+        rows = [self.menu_item_box(i) for i in range(len(self.menu_items))] \
+            or [ft.Text(t("menu_empty"), size=13, color=QUIET)]
+        buttons = [self.blue_button(t("save_menu"), self.do_menu_save)]
+        if not self.menu_auto:
+            buttons.append(self.link(t("delete_menu"), self.do_menu_delete, TRASH_INK))
+        right = [ft.Text(t("menu_structure"), size=15, weight=ft.FontWeight.W_600),
+                 *([ft.Text(t("menu_auto"), size=12, color=QUIET)] if self.menu_auto and self.menu_which == menus.FIRST else []),
+                 *([] if self.menu_place else [ft.Text(t("menu_no_place"), size=12, color=ft.Colors.ORANGE_800)]),
+                 *rows, ft.Row(buttons, spacing=14)]
+        top = ft.Row([ft.Text(t("which_menu"), size=13), which(menus.FIRST, "menu_1"), which(menus.SECOND, "menu_2")], spacing=12)
+        parts = [ft.Row([ft.Column(left, spacing=10, width=ADD_WIDTH), ft.Column(right, spacing=10, expand=True)], spacing=24,
+                        vertical_alignment=ft.CrossAxisAlignment.START)] if self.menu_wide else right + left
+        self.body.controls = [ft.Container(height=1), top, *parts]
+
+    def menu_item_box(self, i: int):
+        items, x = self.menu_items, self.menu_items[i]
+        name = x["label"] or x["link"]
+
+        def do(label, fn, color=LINK):
+            return self.link(label, fn, color, size=12)
+
+        def change(new, at):
+            return self.later(self.do_menu_change, new, at)
+        acts = [do(t("close") if self.menu_open == i else t("edit"), self.later(self.do_menu_open, i))]
+        for down, key in ((False, "up_one"), (True, "down_one")):
+            new = menus.move_item(items, i, down)
+            if menus.can_move(items, i, down):
+                acts.append(do(t(key), change(new, next(k for k, y in enumerate(new) if y is x))))
+        up = menus.parent_of(items, i)
+        if up is not None and self.menu_which == menus.FIRST:
+            parent = short_label(items[up]["label"])
+            acts.append(do(t("out_from", name=parent), change(menus.lift_item(items, i), None)) if x["sub"]
+                        else do(t("under", name=parent), change(menus.nest_item(items, i), None)))
+        acts.append(do(t("remove"), change(menus.remove_item(items, i), None), TRASH_INK))
+        lines = [ft.Row([ft.Container(expand=True, content=ft.Text(name, size=14, weight=ft.FontWeight.W_600, color=PAGE_INK)),
+                         ft.Text(t("sub_item") if x["sub"] else menu_kind(x["link"]), size=12, color=QUIET)])]
+        if x.get("missing"):
+            lines.append(ft.Text(t("menu_missing"), size=12, color=ft.Colors.ORANGE_800))
+        if self.menu_open == i:
+            lines += [ft.Container(height=2), ft.Row([self.field(t("f_nav_label"), x["label"], expand=True, on_change=self.menu_typed(x, "label"))]),
+                      ft.Row([self.field(t("f_url"), x["link"], expand=True, on_change=self.menu_typed(x, "link"))])]
+        width = self.room() - (ADD_WIDTH + 24 if self.menu_wide else 0) - (30 if x["sub"] else 0) - 30
+        for line in flow([text_width(a.content.value, 12) for a in acts], width, 12):
+            lines.append(ft.Row([acts[k] for k in line], spacing=12))
+        return ft.Container(bgcolor="#ffffff", border=ft.Border.all(1, LINE), padding=ft.Padding(left=12, right=12, top=8, bottom=8),
+                            margin=ft.Margin(left=30 if x["sub"] else 0, right=0, top=0, bottom=0),
+                            content=ft.Column(lines, spacing=6))
+
+    def menu_typed(self, x: dict, key: str):
+        async def handler(e):
+            x[key] = e.control.value or ""
+            x["missing"] = False           # known again when the menu is saved
+            self.menu_dirty, self.menu_warned = True, False
+        return handler
+
+    async def on_menu_pick(self, e):
+        (self.menu_picks.add if e.control.value else self.menu_picks.discard)(e.control.data)
+
+    async def refill_menus(self):
+        self.say("")
+        self.fill_menus()
+        self.page.update()
+
+    async def do_menu_change(self, items: list, at):
+        """A new list. `at`: where the moved item is now, to keep its fields open."""
+        kept = self.menu_items[self.menu_open] if self.menu_open is not None and at is not None else None
+        self.menu_items = items
+        self.menu_open = next((k for k, y in enumerate(items) if y is kept), None)
+        self.menu_dirty, self.menu_warned = True, False
+        await self.refill_menus()
+
+    async def do_menu_open(self, i: int):
+        self.menu_open = None if self.menu_open == i else i
+        await self.refill_menus()
+
+    async def do_menu_add(self, choices: list):
+        new = [dict(x, sub=False) for x in choices if x["link"] in self.menu_picks]
+        if not new:
+            self.say("", t("select_items"))
+            return
+        self.menu_picks -= {x["link"] for x in new}
+        await self.do_menu_change(self.menu_items + new, None)
+
+    async def do_menu_custom(self, _e=None):
+        link, label = (self.menu_url.value or "").strip(), (self.menu_text.value or "").strip()
+        if not link or not label:
+            self.say("", t("err_custom"))
+            return
+        self.menu_url.value = self.menu_text.value = ""
+        await self.do_menu_change(self.menu_items + [{"label": label, "link": link, "sub": False}], None)
+
+    async def do_which_menu(self, n: int):
+        if n != self.menu_which and not self.stay_for_menu():
+            await self.show_menu(n)
+
+    def stay_for_menu(self) -> bool:
+        """True the first time the writer leaves メニュー with changes that are not saved."""
+        if self.screen != "menus" or not self.menu_dirty or self.menu_warned:
+            return False
+        self.menu_warned = True
+        self.say("", t("menu_unsaved"))
+        return True
+
+    async def write_menu(self) -> bool:
+        error = menu_error(self.menu_items)
+        if error:
+            self.say("", error)
+            return False
+        ok, _r = await self.work(t("p_menu"), menus.write_menu, self.folder, self.menu_items, self.menu_which)
+        if ok:
+            self.menu_dirty = False
+        return ok
+
+    async def keep_menu(self) -> bool:
+        """Before the whole site is saved or published: the changes of メニュー go along."""
+        return self.screen != "menus" or not self.menu_dirty or await self.write_menu()
+
+    async def do_menu_save(self, _e=None):
+        if await self.write_menu():
+            await self.show_menu(self.menu_which)
+            self.say(t("menu_saved"))
+
+    async def do_menu_delete(self, _e=None):
+        which = self.menu_which
+        ok, _r = await self.work(t("p_menu"), menus.delete_menu, self.folder, which)
+        if ok:
+            await self.show_menu(which)
+            self.say(t("menu_deleted" if which == menus.FIRST else "menu_deleted_2"))
+
     # -- the trash ------------------------------------------------------------
 
     async def do_trash_current(self, _e=None):
@@ -2340,7 +2682,9 @@ class SiteApp:
         await self.save_and_report(self.current)
 
     async def do_save(self, _e=None):
-        """The save button of the list."""
+        """The save button of the bar at the top."""
+        if not await self.keep_menu():
+            return
         if not await self.ensure_name(self.do_save):
             return
         await self.save_and_report(None)
@@ -2373,6 +2717,8 @@ class SiteApp:
         await self.show_preview(self.current, publish_after=True)
 
     async def do_publish_site(self, _e=None):
+        if not await self.keep_menu():
+            return
         if not await self.ensure_name(self.do_publish_site):
             return
         await self.show_preview(None, publish_after=True)
@@ -2423,7 +2769,9 @@ class SiteApp:
     def clear_preview(self):
         if self.preview_out:
             shutil.rmtree(self.preview_out, ignore_errors=True)
-            self.preview_out = None
+        if self.sample_out:
+            shutil.rmtree(self.sample_out, ignore_errors=True)
+        self.preview_out = self.sample_out = None
 
     async def do_publish_now(self, rel):
         # publishing a draft makes it a published post, as the button of WordPress does
@@ -2630,9 +2978,10 @@ class SiteApp:
 
 def run_app(folder: str | None = None):
     """Starts the app in the aiseed office window."""
-    global ft
+    global cv, ft
     import flet as _ft
-    ft = _ft
+    import flet.canvas as _cv
+    ft, cv = _ft, _cv
     from officework import flet as ow
 
     async def main(page):

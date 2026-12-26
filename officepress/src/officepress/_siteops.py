@@ -84,6 +84,7 @@ class Article(_Result):
     categories: list = field(default_factory=list)
     tags: list = field(default_factory=list)
     author: str = ""
+    order: int = 0            # the place of a fixed page in the default menu
     draft: bool = False
     scheduled: bool = False   # not a draft, but dated later than now: the build leaves it out until then
     changed: bool = False     # not saved yet (new, edited or deleted since the last save)
@@ -577,7 +578,7 @@ def _read_info(folder: str, rel: str) -> Article:
         pass
     a.title = page.title or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     a.date, a.categories, a.draft, a.tags = page.date, page.categories, page.draft, page.tags
-    a.author = page.author
+    a.author, a.order = page.author, page.order
     a.kind = "article" if page.date else "page"
     return a
 
@@ -812,14 +813,22 @@ def add_image(folder: str, article: str, image: str, alt: str | None = None,
             "format": fmt, "resized": resized, "inserted": bool(insert)}
 
 
-def preview(folder: str, path: str | None = None, out: str | None = None, now=None) -> dict:
+def preview(folder: str, path: str | None = None, out: str | None = None, now=None, design: str | None = None) -> dict:
     """Builds the site into a temporary folder (no network, nothing is published) so that the
     writer can look at the pages with the design. Returns `out` (the folder, which the caller
     removes with `shutil.rmtree`), `page` (the built page of `path`, as a file path, or the
     top page), `draft` (the article is a draft: this build has it, a published site does not),
     `built`, `warnings` and `broken_links`. An article that is dated later is shown as it will
-    look at its date (`scheduled` is true), so the build is made for that time."""
+    look at its date (`scheduled` is true), so the build is made for that time. `design` is the
+    `id` of a design of `site_designs`: the site is shown with it, without changing to it."""
     f = _site_folder(folder)
+    look = None
+    if design is not None:
+        from . import _design
+        try:
+            look = _design.design_folder(f, design)
+        except ValueError as e:
+            raise SiteError(str(e))
     out_dir = out or tempfile.mkdtemp(prefix="ow-preview-")
     scheduled = draft = False
     rel = path.replace(os.sep, "/") if path else None
@@ -829,7 +838,7 @@ def preview(folder: str, path: str | None = None, out: str | None = None, now=No
         if _site.is_scheduled(art.date, _site.site_now(_site.load_settings(f), now)):
             scheduled, now = True, art.date
     try:
-        rep = _site.build(f, out_dir, now, rel)
+        rep = _site.build(f, out_dir, now, rel, look)
     except (OSError, ValueError) as e:
         raise SiteError(str(e))
     page = None
@@ -1951,6 +1960,7 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--uploads", help="the WordPress wp-content/uploads folder; the pictures are copied only with it")
     p = cmd("preview", "build the site in a temporary folder to look at it (nothing is published)")
     p.add_argument("--path", help="the article to show, under the site folder")
+    p.add_argument("--design", help="show the site with this design (see design-list <folder>), without changing to it")
     p.add_argument("--out", help="the folder to build into (default: a new temporary folder)")
     cmd("status", "the writer, the server and the changed files")
     p = cmd("writer", "show or set the writer's name (kept in this site folder)")
@@ -2023,8 +2033,9 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--language", default="ja")
     p.add_argument("--accept-new-host-key", action="store_true")
 
-    from . import _comments, _design, _sitecontent
+    from . import _comments, _design, _menus, _sitecontent
     _sitecontent.add_commands(cmd)
+    _menus.add_commands(cmd)
     _comments.add_commands(cmd)
     _design.add_commands(cmd)
 
@@ -2036,6 +2047,8 @@ def main(argv: list | None = None) -> int:
         return _server.hook_pre_receive(sys.stdin.read().splitlines())
     try:
         rc = _design.run(a, _emit)
+        if rc is None:
+            rc = _menus.run(a, _emit)
         if rc is None:
             rc = _sitecontent.run(a, _emit)
         if rc is None:
@@ -2090,7 +2103,7 @@ def main(argv: list | None = None) -> int:
             _emit(r, js, str(r))
             return _exit_code(r.status)
         if a.cmd == "preview":
-            r = preview(a.folder, a.path, a.out)
+            r = preview(a.folder, a.path, a.out, design=a.design)
             _emit(r, js, f"{r['page']}\n  built {len(r['built'])} pages in {r['out']}"
                   + ("\n  this article is a draft, so it is left out" if r["draft"] else ""))
             return 0

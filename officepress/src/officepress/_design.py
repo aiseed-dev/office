@@ -7,8 +7,12 @@ role of every file, made from the tables of this file. `check_design` reads the 
 and reports the marks the builder does not know, repeated parts that cannot work, links that
 lead nowhere and missing files; it then builds the sample site with the design and adds the
 warnings of that build. `preview_design` builds the sample site and keeps the result so that
-the look can be seen. They read the site folder's `デザイン/` only: its articles and its git
+the look can be seen. They read the design folder only: the articles of the site and its git
 are never touched.
+
+`site_designs` lists the designs a site can use, as the themes of WordPress, and `switch_design`
+changes to one of them. The design in use is `デザイン/`; one that is put aside waits in
+`ほかのデザイン/<name>/`, so work on a design is never lost by changing it.
 
 The tables SCALARS and GROUPS must be the same as the dictionaries in `_Builder.design_render`;
 `tests/test_design.py` compares them with the source of the builder."""
@@ -26,9 +30,11 @@ from . import site as _site
 from ._designsample import write_sample
 
 __all__ = ["DesignError", "DesignInfo", "DesignReport", "Preview", "list_designs", "use_design",
-           "check_design", "preview_design", "notes_text"]
+           "check_design", "preview_design", "notes_text", "SiteDesign", "site_designs", "switch_design",
+           "design_folder"]
 
-DESIGN_NOTES = "AI向けの説明.md"
+DESIGN_NOTES = _site.DESIGN_NOTES
+DESIGN_SHOT = _site.DESIGN_SHOT
 TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "designs")
 # The time of the sample builds: after every sample article, so none of them is scheduled.
 _SAMPLE_NOW = _dt.datetime(2099, 1, 1)
@@ -101,6 +107,18 @@ class DesignInfo:
     title: str
     summary: str
     files: list = field(default_factory=list)
+
+
+@dataclass
+class SiteDesign:
+    """One design that a site can use (`site_designs`)."""
+    id: str                          # what `switch_design` takes; "" is the built-in layout
+    title: str
+    summary: str = ""
+    active: bool = False             # the site uses it now
+    own: bool = False                # made or changed for this site: not a base design as it comes
+    folder: str = ""                 # the folder with its files ("" for the built-in layout)
+    screenshot: str = ""             # the path of its picture, or ""
 
 
 @dataclass
@@ -214,6 +232,185 @@ def use_design(folder: str, name: str, overwrite: bool = False) -> list:
     return written
 
 
+# ---------------------------------------------------------------- the designs of a site
+
+# The built-in layout, which a site without `デザイン/` has
+PLAIN = ("標準", "共通のヘッダーとメニューだけの、飾りの少ない見た目です。")
+OWN_TITLE = "サイトのデザイン"
+_JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
+
+
+def _contents(root: str) -> dict:
+    """path under `root` -> path of the file, without the files a file manager leaves."""
+    out = {}
+    for dirpath, _dirs, files in os.walk(root):
+        for f in files:
+            if f not in _JUNK:
+                p = os.path.join(dirpath, f)
+                out[os.path.relpath(p, root).replace(os.sep, "/")] = p
+    return out
+
+
+def _same_file(path: str, data: bytes) -> bool:
+    with open(path, "rb") as f:         # git on Windows may have changed the ends of the lines
+        return f.read().replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n")
+
+
+def _unchanged_base(root: str, notes: bool = False) -> str:
+    """The name of the base design whose files `root` holds as they came, or "". With `notes` the
+    description for AI counts too: another version of OfficePress wrote it in other words, or
+    somebody added to it."""
+    if os.path.islink(root):
+        return ""
+    found = _contents(root)
+    for name in BASES:
+        files = _template_files(name)
+        if not files or set(found) - {DESIGN_NOTES} != set(files):
+            continue
+        if notes and DESIGN_NOTES in found and not _same_file(found[DESIGN_NOTES], notes_text(name).encode("utf-8")):
+            continue
+        same = True
+        for rel in files:
+            with open(os.path.join(TEMPLATES, name, *rel.split("/")), "rb") as f:
+                if not _same_file(found[rel], f.read()):
+                    same = False
+                    break
+        if same:
+            return name
+    return ""
+
+
+def _header(root: str) -> tuple:
+    """(name, description) from the comment at the top of style.css, written as in a theme of
+    WordPress: `Theme Name: ...` and `Description: ...`."""
+    try:
+        with open(os.path.join(root, "style.css"), "rb") as f:
+            text = f.read(8192).decode("utf-8", "replace")
+    except OSError:
+        return "", ""
+
+    def value(key):
+        m = re.search(rf"^[ \t/*#@]*{key}:(.*)$", text, re.M | re.I)
+        return re.sub(r"\s*(?:\*/|\?>).*", "", m.group(1)).strip() if m else ""
+    return value("Theme Name"), value("Description")
+
+
+def _own_design(root: str, id: str, title: str, active: bool = False) -> SiteDesign:
+    name, summary = _header(root)
+    if name in (t for t, _s in BASES.values()):
+        name += "(変更あり)"
+    shot = os.path.join(root, DESIGN_SHOT)
+    return SiteDesign(id, name or title, summary, active, True, root, shot if os.path.isfile(shot) else "")
+
+
+def site_designs(folder: str) -> list:
+    """The designs the site can use, as `SiteDesign`: the one in use first, then the others of the
+    site (`ほかのデザイン/`), the base designs and the built-in layout."""
+    f = _site_folder(folder)
+    now = os.path.join(f, _site.DESIGN_DIR)
+    used = os.path.isdir(now) and bool(_contents(now))
+    base = _unchanged_base(now) if used else ""
+    out = []
+    if used and not base:
+        out.append(_own_design(now, _site.DESIGN_DIR, OWN_TITLE, True))
+    others = os.path.join(f, _site.OTHER_DESIGNS_DIR)
+    stored = []
+    for name in sorted(os.listdir(others)) if os.path.isdir(others) else []:
+        root = os.path.join(others, name)
+        if not name.startswith(".") and os.path.isdir(root) and _contents(root):
+            stored.append(_own_design(root, f"{_site.OTHER_DESIGNS_DIR}/{name}", name))
+    titles = [d.title for d in out + stored]
+    for d in stored:
+        if titles.count(d.title) > 1:       # two of the same name: tell them apart by the folder
+            d.title = d.id.split("/", 1)[1]
+    out += stored
+    for i in list_designs():
+        root = os.path.join(TEMPLATES, i.name)
+        shot = os.path.join(root, DESIGN_SHOT)
+        out.append(SiteDesign(i.name, i.title, i.summary, i.name == base, False, root,
+                              shot if os.path.isfile(shot) else ""))
+    shot = os.path.join(TEMPLATES, "plain.png")
+    out.append(SiteDesign("", *PLAIN, active=not used, screenshot=shot if os.path.isfile(shot) else ""))
+    return sorted(out, key=lambda d: not d.active)
+
+
+def _find_design(folder: str, id: str) -> SiteDesign:
+    found = next((d for d in site_designs(folder) if d.id == id), None)
+    if found is None:
+        raise DesignError(f"there is no design {id!r} for this site")
+    return found
+
+
+def design_folder(folder: str, id: str) -> str:
+    """The folder of the files of a design of `site_designs` ("" for the built-in layout)."""
+    return _find_design(folder, id).folder
+
+
+def has_mark(root: str, mark: str) -> bool:
+    """True if a template of the design folder `root` has the mark {mark} or its repeated form."""
+    for name in _site.DESIGN_FILES.values():
+        p = os.path.join(root, name)
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8", errors="replace") as f:
+                if any((m.group(1) or m.group(2)).split(".")[0] == mark for m in _site._MARK.finditer(f.read())):
+                    return True
+    return False
+
+
+def _put_aside(folder: str, now: str) -> str:
+    """Moves `デザイン/` to a free name in `ほかのデザイン/`; returns the new path under the site."""
+    title = _own_design(now, _site.DESIGN_DIR, OWN_TITLE).title
+    base = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "-", title)[:60].strip(" .") or OWN_TITLE
+    others = os.path.join(folder, _site.OTHER_DESIGNS_DIR)
+    os.makedirs(others, exist_ok=True)
+    name, n = base, 1
+    while os.path.lexists(os.path.join(others, name)):
+        n += 1
+        name = f"{base}-{n}"
+    os.rename(now, os.path.join(others, name))
+    return f"{_site.OTHER_DESIGNS_DIR}/{name}"
+
+
+def switch_design(folder: str, id: str) -> dict:
+    """Changes the site to a design of `site_designs`: {"title", "kept"}. Only files are changed;
+    nothing is recorded or published. A design that was made or changed for the site moves to
+    `ほかのデザイン/` (`kept`, "" when there was none) and can be used again; a base design as it
+    came is only removed, because OfficePress has it."""
+    f = _site_folder(folder)
+    want = _find_design(f, id)
+    if want.active:
+        return {"title": want.title, "kept": ""}
+    now = os.path.join(f, _site.DESIGN_DIR)
+    aside, kept = "", ""
+    if os.path.lexists(now) and not os.path.isdir(now):
+        raise DesignError(f"{_site.DESIGN_DIR} is not a folder")
+    if os.path.isdir(now):
+        if _contents(now) and not _unchanged_base(now, notes=True):
+            kept = _put_aside(f, now)
+            aside = os.path.join(f, *kept.split("/"))
+        else:
+            aside = tempfile.mkdtemp(prefix=".design-", dir=f)
+            os.rmdir(aside)
+            os.rename(now, aside)
+    try:
+        if want.own:
+            os.rename(want.folder, now)
+        elif want.id:
+            use_design(f, want.id)
+    except BaseException:                   # the old design stays in use
+        if os.path.isdir(now):
+            shutil.rmtree(now, ignore_errors=True)
+        if aside:
+            os.rename(aside, now)
+        raise
+    if aside and not kept:
+        shutil.rmtree(aside, ignore_errors=True)
+    others = os.path.join(f, _site.OTHER_DESIGNS_DIR)
+    if os.path.isdir(others) and not os.listdir(others):
+        os.rmdir(others)
+    return {"title": want.title, "kept": kept}
+
+
 # ---------------------------------------------------------------- the description for AI
 
 
@@ -254,7 +451,11 @@ def notes_text(name: str | None = None) -> str:
     add("")
     add(f"`{_site.DESIGN_FILES['page']}` は、必ず要ります。ほかの 3 つは、無くても構いません。")
     add(f"`{_site.DESIGN_FILES['page']}` 以外のファイルが無いページは、`{_site.DESIGN_FILES['page']}` で組み立てます。")
-    add("この 4 つの名前以外の html は、使われずに、そのまま写されるだけです。\n")
+    add("この 4 つの名前以外の html は、使われずに、そのまま写されるだけです。")
+    add(f"`{DESIGN_SHOT}` は、アプリの「テーマ」の画面に出す画像です。幅 1200、高さ 900 ピクセルで作ります。無くても構いません。公開しません。\n")
+    add("## 名前\n")
+    add("アプリの「テーマ」の画面に出る名前と説明は、`style.css` の先頭のコメントに書きます。書き方は、WordPress のテーマと同じです。\n")
+    add("```\n/*\nTheme Name: 春のデザイン\nDescription: 明るい色の、お店のサイト向けです。\n*/\n```\n")
     add("## 印の書き方\n")
     add("印は `{名前}` の形で、HTML の中に書きます。`{{名前}}` の形も読めます。")
     add("サイトを作るときに、印の所へ中身が入ります。")
@@ -395,17 +596,17 @@ def _site_targets(folder: str) -> set:
     return out
 
 
-def check_design(folder: str) -> DesignReport:
-    """Checks `<folder>/デザイン/`: the marks, the repeated parts, the links, the required files
+def check_design(folder: str, design: str | None = None) -> DesignReport:
+    """Checks `<folder>/デザイン/` (or the design `design` of `site_designs`): the marks, the repeated parts, the links, the required files
     and the warnings of a build of the sample site with this design. Returns a `DesignReport`;
     `report.ok` is true when there is nothing to fix. Only `デザイン/` is read."""
     f = _site_folder(folder)
-    root = os.path.join(f, _site.DESIGN_DIR)
+    root = os.path.join(f, _site.DESIGN_DIR) if design is None else design_folder(f, design)
     rep = DesignReport(folder=f, design=root, exists=os.path.isdir(root))
     if not rep.exists:
         rep.missing.append(_site.DESIGN_DIR + "/")
         return rep
-    files = [r for r in _site._walk(root, "") if r != DESIGN_NOTES]
+    files = [r for r in _site._walk(root, "") if r not in (DESIGN_NOTES, DESIGN_SHOT)]
     rep.files = files
     page_name = _site.DESIGN_FILES["page"]
     if page_name not in files:
@@ -459,7 +660,7 @@ def check_design(folder: str) -> DesignReport:
             with open(path, encoding="utf-8", errors="replace") as fh:
                 _check_css(rel, fh.read(), posixpath.dirname(rel), fileset, generated, site_pages, rep, used)
     # the build of the sample site with this design
-    pv = preview_design(f)
+    pv = preview_design(f, design=design)
     try:
         rep.built = pv.built
         for w in pv.warnings:
@@ -492,22 +693,21 @@ def _check_css(fname, text, base_dir, fileset, generated, site_pages, rep, used)
 # ---------------------------------------------------------------- the preview
 
 
-def preview_design(folder: str, out: str | None = None) -> Preview:
-    """Builds the sample site with the design of `<folder>/デザイン/` into `out` (default: a new
+def preview_design(folder: str, out: str | None = None, design: str | None = None) -> Preview:
+    """Builds the sample site with the design of `<folder>/デザイン/` (or the design `design` of
+    `site_designs`) into `out` (default: a new
     temporary folder, which the caller removes). The articles of the folder and its git are not
     used or touched. Returns a `Preview`: the built pages (the top, and one of each kind)."""
     f = _site_folder(folder)
-    root = os.path.join(f, _site.DESIGN_DIR)
-    if not os.path.isdir(root):
+    root = os.path.join(f, _site.DESIGN_DIR) if design is None else design_folder(f, design)
+    if design is None and not os.path.isdir(root):
         raise DesignError(f"{_site.DESIGN_DIR}/ is not in {f}")
     work = tempfile.mkdtemp(prefix="officepress-design-")
     try:
         src = os.path.join(work, "site")
         write_sample(src)
-        shutil.copytree(root, os.path.join(src, _site.DESIGN_DIR),
-                        ignore=shutil.ignore_patterns(DESIGN_NOTES))
         out_dir = os.path.abspath(os.path.expanduser(out)) if out else tempfile.mkdtemp(prefix="officepress-preview-")
-        r = _site.build(src, out_dir, _SAMPLE_NOW)
+        r = _site.build(src, out_dir, _SAMPLE_NOW, _design=root)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     pv = Preview(out=out_dir, built=list(r.built), warnings=list(r.warnings),
@@ -532,7 +732,13 @@ def preview_design(folder: str, out: str | None = None) -> Preview:
 
 def add_commands(cmd):
     """Adds the commands to the parser of `_siteops.main` (`cmd` is its helper)."""
-    cmd("design-list", "the base designs that come with OfficePress", folder=False)
+    p = cmd("design-list", "the base designs that come with OfficePress; with a site folder, the designs it can use",
+            folder=False)
+    p.add_argument("folder", nargs="?", help="the site folder")
+    p = cmd("design-switch", "change the design of the site; the design made for the site is kept in ほかのデザイン/",
+            folder=False)
+    p.add_argument("folder", help="the site folder")
+    p.add_argument("name", help='the design (see design-list <folder>); "" is the built-in layout')
     p = cmd("design-use", "copy a base design into the site folder (the folder デザイン/ and AI向けの説明.md)",
             folder=False)
     p.add_argument("folder", help="the site folder")
@@ -547,6 +753,16 @@ def run(a, emit):
     """Runs a design command (`a` is the parsed arguments). Returns the exit code, or None if
     the command is not a design command."""
     js = getattr(a, "json", False)
+    if a.cmd == "design-list" and a.folder:
+        found = site_designs(a.folder)
+        emit([dataclasses.asdict(d) for d in found], js,
+             "\n".join(f"{'*' if d.active else ' '} {d.id or chr(34) * 2}: {d.title}" + (f" - {d.summary}" if d.summary else "")
+                       for d in found))
+        return 0
+    if a.cmd == "design-switch":
+        r = switch_design(a.folder, a.name)
+        emit(r, js, r["title"] + (f"\n{r['kept']}/ <- {_site.DESIGN_DIR}/" if r["kept"] else ""))
+        return 0
     if a.cmd == "design-list":
         items = list_designs()
         emit([dataclasses.asdict(i) for i in items], js,

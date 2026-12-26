@@ -120,8 +120,9 @@ def _other_texts(folder: str) -> str:
     texts = []
     p = _site.settings_path(folder)
     paths = [p] if p else []
-    for root, _dirs, files in os.walk(os.path.join(folder, _site.DESIGN_DIR)):
-        paths += [os.path.join(root, n) for n in files if n.lower().endswith((".html", ".css"))]
+    for name in (_site.DESIGN_DIR, _site.OTHER_DESIGNS_DIR):
+        for root, _dirs, files in os.walk(os.path.join(folder, name)):
+            paths += [os.path.join(root, n) for n in files if n.lower().endswith((".html", ".css"))]
     for p in paths:
         with open(p, "rb") as f:
             texts.append(unquote(f.read().decode("utf-8", "replace")))

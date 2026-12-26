@@ -39,13 +39,17 @@ SETTINGS_NAMES = ("サイト.toml", "site.toml")
 DEFAULT_OUT = "公開"
 # Folders that hold no pages: the formats, the templates and the output.
 # ごみ箱 holds deleted articles and コメント holds the comment files: neither is a page of the site.
-SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ごみ箱", "コメント", "__pycache__"}
+SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ほかのデザイン", "ごみ箱", "コメント", "__pycache__"}
 DESIGN_DIR = "デザイン"
+# The designs that are not in use, one folder each (`_design.switch_design`)
+OTHER_DESIGNS_DIR = "ほかのデザイン"
 # The templates in the design folder: the kind of page -> file name.
 DESIGN_FILES = {"page": "ページ.html", "top": "トップ.html", "category": "カテゴリー.html",
                 "archive": "記事一覧.html"}
 # The description of the design for AI (made by `officepress design-use`): it is not published.
 DESIGN_NOTES = "AI向けの説明.md"
+# The picture of the design in the list of the app, as in a theme of WordPress: not published.
+DESIGN_SHOT = "screenshot.png"
 PAGE_SUFFIXES = (".md", ".adoc", ".html")
 MANIFEST = ".site-files"
 
@@ -139,6 +143,18 @@ def _mini_toml(text: str) -> dict:
     only ASCII keys, so it is not used)."""
     out: dict = {}
     cur = out
+    for _first, _end, table, key, value in _toml_entries(text):
+        if key is None:
+            cur = out.setdefault(table, {})
+        else:
+            cur[key] = value
+    return out
+
+
+def _toml_entries(text: str):
+    """The tables and the keys of `_mini_toml` in order: (first line, line after the last, name
+    of the table, key, value), counted from 0. The line of a table has the key None."""
+    table = ""
     lines = text.splitlines()
     i = 0
     while i < len(lines):
@@ -148,7 +164,8 @@ def _mini_toml(text: str) -> dict:
         if not line or line.startswith("#"):
             continue
         if line.startswith("[") and line.endswith("]"):
-            cur = out.setdefault(line[1:-1].strip().strip('"'), {})
+            table = line[1:-1].strip().strip('"')
+            yield n - 1, n, table, None, None
             continue
         if "=" not in line:
             raise ValueError(f"line {n}: not a setting: {raw}")
@@ -163,26 +180,26 @@ def _mini_toml(text: str) -> dict:
                     raise ValueError(f"line {n}: the text is not closed")
                 rest, i = lines[i], i + 1
             body.append(rest[:rest.index('"""')])
-            cur[k] = "\n".join(body).strip("\n")
+            value = "\n".join(body).strip("\n")
         elif v.startswith("["):
             while not _strip_comment(v).rstrip().endswith("]"):
                 if i >= len(lines):
                     raise ValueError(f"line {n}: the list is not closed")
                 v, i = _strip_comment(v) + " " + lines[i].strip(), i + 1
-            cur[k] = [_unquote_yaml(x) for x in _split_list(_strip_comment(v).strip()[1:-1])]
+            value = [_unquote_yaml(x) for x in _split_list(_strip_comment(v).strip()[1:-1])]
         elif v[:1] in "\"'":
             q = v[0]
             end = v.find(q, 1)
             if end < 0:
                 raise ValueError(f"line {n}: the text is not closed")
-            cur[k] = v[1:end]
+            value = v[1:end]
         else:
             v = v.split("#", 1)[0].strip()
             try:
-                cur[k] = int(v)
+                value = int(v)
             except ValueError:
-                cur[k] = {"true": True, "false": False}.get(v, v)
-    return out
+                value = {"true": True, "false": False}.get(v, v)
+        yield n - 1, i, table, k, value
 
 
 def _read_toml(path: str) -> dict:
@@ -1478,10 +1495,9 @@ def _default_css(stage: _Stage) -> str:
     return m.group(1) if m else ""
 
 
-def _load_design(folder: str, b: _Builder, r: Report) -> list:
-    """Reads the templates of `デザイン/` into the builder. Returns the other files of the
-    folder (CSS, pictures...) as (path under the output, source path)."""
-    root = os.path.join(folder, DESIGN_DIR)
+def _load_design(root: str, b: _Builder, r: Report) -> list:
+    """Reads the templates of the design folder `root` into the builder. Returns the other files
+    of the folder (CSS, pictures...) as (path under the output, source path)."""
     if not os.path.isdir(root):
         return []
     for kind, name in DESIGN_FILES.items():
@@ -1495,7 +1511,7 @@ def _load_design(folder: str, b: _Builder, r: Report) -> list:
         b.css_base = "content"
     files = []
     for rel in _walk(root, ""):
-        if rel in DESIGN_FILES.values() or rel == DESIGN_NOTES:
+        if rel in DESIGN_FILES.values() or rel in (DESIGN_NOTES, DESIGN_SHOT):
             continue
         files.append((rel, os.path.join(root, *rel.split("/"))))
     return files
@@ -1570,7 +1586,8 @@ def _former_names(folder: str) -> tuple:
     return out, drafts
 
 
-def build(folder: str, out: str | None = None, now=None, _show: str | None = None) -> Report:
+def build(folder: str, out: str | None = None, now=None, _show: str | None = None,
+          _design: str | None = None) -> Report:
     """Builds the site in `folder` into `out` (default: the `出力` setting, `公開` under the
     folder). Returns a `Report`. The build reads and writes files only; it never uses
     the network, and building twice without a change gives the same bytes for the same `now`.
@@ -1607,7 +1624,8 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     b = _Builder(folder, s, pages, r)
     b.renamed, b.never_public = _former_names(folder)
     b.default_css = default_css
-    design_files = _load_design(folder, b, r)
+    # another design folder for a preview ("" for the built-in layout)
+    design_files = _load_design(os.path.join(folder, DESIGN_DIR) if _design is None else _design, b, r)
     # build the pages in a fixed order: all css names are decided by it
     b.css_for(default_css)
     for p in pages:

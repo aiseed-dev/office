@@ -99,10 +99,23 @@ check(app.list_page(many, 9)[1] == 3 and app.list_page([], 1) == ([], 1, 1), "a 
 check(app.list_columns(1100) == ["author", "categories", "tags", "comments", "date"], app.list_columns(1100))
 check("tags" not in app.list_columns(700) and app.list_columns(100) == ["date"], "narrow: the date stays")
 check(app.list_columns(1100, True) == ["author", "comments", "date"], "fixed pages")
-check([s for s, _i, _subs in app.MENU] == ["dashboard", "posts", "media", "pages", "comments", "users", "tools", "settings"],
+check([s for s, _i, _subs in app.MENU] == ["dashboard", "posts", "media", "pages", "comments", "appearance", "users", "tools", "settings"],
       "the order of the menu of WordPress")
 check(all("m_" + s in app.T and all(label in app.T for _k, label in subs) for s, _i, subs in app.MENU), "labels")
 check(app.menu_section("tags") == "posts" and app.menu_section("") == "", "menu_section")
+# 外観
+from officepress import _design, _menus
+rep = _design.DesignReport(missing=["デザイン/ページ.html"], unknown_marks=["デザイン/トップ.html: {x}"], broken_links=[["a.css", "b.png"]],
+                           external=[["a.css", "https://a.example/f"]], warnings=["w"])
+check(app.theme_faults(rep) == [("足りないファイル", "デザイン/ページ.html"), ("知らない印", "デザイン/トップ.html: {x}"),
+      ("つながらないリンク", "a.css: b.png"), ("ネットが要る物", "a.css: https://a.example/f"), ("そのほか", "w")], app.theme_faults(rep))
+item = lambda label, link="a.md", sub=False: {"label": label, "link": link, "sub": sub}
+check(app.menu_error([item("a"), item("a", sub=True)]) == "", "a good menu")
+check(["2 つ" in app.menu_error([item("a"), item("a")]), "URL" in app.menu_error([item("a", "")]), "ラベル" in app.menu_error([item("")]),
+       "最初" in app.menu_error([item("a", sub=True)])] == [True] * 4, "why a menu cannot be saved")
+check([app.menu_kind(x) for x in ("会社.md", "category/a.html", "https://a.example/", "#top")]
+      == ["固定ページ", "カテゴリー", "カスタムリンク", "カスタムリンク"], "what an item leads to")
+check(app.short_label("あ" * 12) == "あ" * 12 and app.short_label("あ" * 13) == "あ" * 11 + "…", "a long name in a link")
 # the dashboard
 now = datetime.datetime(2026, 12, 26, 10, 0)
 

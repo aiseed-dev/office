@@ -15,7 +15,11 @@ def __getattr__(name):
     if name in ("import_wxr", "ImportReport"):
         from . import _wpimport
         return getattr(_wpimport, name)
-    if name in ("list_designs", "use_design", "check_design", "preview_design", "DesignError", "DesignReport"):
+    if name in ("list_designs", "use_design", "check_design", "preview_design", "DesignError", "DesignReport",
+                "site_designs", "switch_design", "SiteDesign"):
         from . import _design
         return getattr(_design, name)
+    if name in ("read_menu", "write_menu", "delete_menu", "menu_choices"):
+        from . import _menus
+        return getattr(_menus, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

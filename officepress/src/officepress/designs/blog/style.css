@@ -1,3 +1,7 @@
+/*
+Theme Name: ブログ
+Description: 1 つの列の読みやすい文章と、細い横の列(新着とカテゴリー)の、書き手のブログ向けです。
+*/
 /* blog: one column of text with a narrow side column. Colours are the variables below. */
 :root {
   --text: #2b2b2b; --muted: #6b6b6b; --line: #e4dfd6; --bg: #fffdf9; --accent: #b4532a; --panel: #f6f1e9;
@@ -16,6 +20,14 @@ img { max-width: 100%; height: auto; }
 .menu { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .menu a { color: var(--text); text-decoration: none; padding: .25rem 0; border-bottom: 2px solid transparent; }
 .menu a:hover { border-bottom-color: var(--accent); }
+.menu-item { position: relative; }
+.menu-item > a { display: inline-block; }
+.sub-menu { display: flex; flex-wrap: wrap; gap: 0 .9rem; font-size: .85rem; }
+@media (min-width: 52rem) {
+  .sub-menu { display: none; position: absolute; left: 0; top: 100%; z-index: 1; min-width: 11rem; padding: .4rem .9rem; background: var(--panel); border: 1px solid var(--line); }
+  .menu-item:hover .sub-menu, .menu-item:focus-within .sub-menu { display: block; }
+  .sub-menu a { display: block; }
+}
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-top: 2rem; padding-bottom: 3rem; }
 @media (min-width: 52rem) { .layout { grid-template-columns: minmax(0, 1fr) 15rem; gap: 3rem; } }
 main h1 { font-family: var(--serif); font-size: 1.75rem; line-height: 1.5; margin: .25rem 0 1rem; }
@@ -52,6 +64,9 @@ aside h2 { font-family: var(--serif); font-size: 1.05rem; margin: 0 0 .5rem; pad
 .site-foot .inner { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .site-foot p { margin: 0; padding: .7rem 0; }
 .site-foot p:empty { display: none; }
+.site-foot .foot-menu { flex-basis: 100%; }
+.foot-menu { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; padding: .5rem 0; }
+.foot-menu:empty { display: none; }
 @media print { .site-head, aside, .site-foot { display: none; } .layout { display: block; } }
 
 /* Columns, galleries and embeds written by the HTML editor and the WordPress import. */

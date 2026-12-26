@@ -72,12 +72,13 @@ The screen has the same order and the same names as the management screens of Wo
 |メディア (media) |ライブラリ |The pictures of the site
 |固定ページ (pages) |固定ページ一覧, 固定ページを追加 |Pages without a date, such as "About us"
 |コメント (comments) |コメント |Approving comments
+|外観 (appearance) |テーマ, メニュー |The look of the site and its menus
 |ユーザー (users) |プロフィール |Your name in the history
 |ツール (tools) |履歴 |Who changed what and when, for the whole site
 |設定 (settings) |最初の準備 |The first setup again
 |===
 
-The appearance and the plugins of WordPress are not in the menu. The editor and the screen before publishing use the whole window, without the menu.
+The plugins of WordPress are not in the menu. The editor and the screen before publishing use the whole window, without the menu.
 
 === The dashboard
 
@@ -364,6 +365,52 @@ An approved comment becomes one file, `コメント/<path of the page without th
 No comment reaches the site before somebody approves it in the app.
 `comments: closed` in the front matter closes a post. A fixed page accepts comments only with `comments: open`.
 
+=== The theme
+
+テーマ (under 外観) shows the looks that the site can have. A theme is a design folder (see "The design folder" in Part 2).
+
+image::../images/themes.png[The themes,720]
+
+The theme in use comes first, with 有効: before its name. The others are the themes made for this site, the three base designs of OfficePress and 標準, the plain look of a site without a design.
+
+[cols="1,3"]
+|===
+|Button |What it does
+
+|有効化 (activate) |Changes the site to this theme. The site on the web changes after the next 公開
+|ライブプレビュー (live preview) |Builds the site with this theme, without changing to it. このサイトの投稿で開く opens it in the browser with your posts, 見本の投稿で開く with sample posts (a table, a list, a quote, a picture and a long title). For a theme made for this site the screen also lists what has to be put right, as `design-check` does
+|===
+
+A theme that somebody made or changed for this site is not lost when you activate another one. It moves to the folder `ほかのデザイン/` of the site and stays in the list. A base design that nobody changed is only taken away, because OfficePress has it.
+変更あり after a name means that the files of a base design were changed for this site.
+
+=== The menus of the site
+
+メニュー (under 外観) edits the menus that visitors see. At the top you choose メニュー or 2 つ目のメニュー (the second menu, for example in the footer). When the theme in use has no place for the second menu, the screen says so.
+
+image::../images/menus.png[The menus of the site,720]
+
+As long as you have not saved a menu, the site makes it from the fixed pages: home, the list of the posts and the fixed pages at the top.
+
+* メニュー項目を追加 (add menu items): put check marks on fixed pages or categories and press メニューに追加. For an address of your own, fill in URL and リンク文字列 (link text) under カスタムリンク. A page that is a draft is not in the list
+* メニュー構造 (menu structure): the items in their order, with these links
+
+[cols="1,3"]
+|===
+|Link |What it does
+
+|編集 |Shows the fields ナビゲーションラベル (the words on the site) and URL. A page can be written as its file (`会社案内.md`)
+|ひとつ上へ, ひとつ下へ |Moves the item among the items of its level. The items under it move along
+|(name) 下の階層へ |Puts the item under the item before it. There is one level. The second menu has none
+|(name) 下の階層から外す |Takes the item out again
+|削除 |Removes the item from the menu, not the page. The items under it move up a level
+|===
+
+Press メニューを保存 to save. The menu on the web changes after the next 公開. メニューを削除 removes the saved menu, and the site makes the menu from the fixed pages again.
+下書きで保存 and 公開 save the changes of the menu too. When you leave the screen with changes that are not saved, a message says so; the second click leaves without them.
+An item that leads to a page the site does not have (a draft, a removed page or one with another file name) has a message under its name.
+Two items of the same level cannot have the same label. The characters `"` and `=` in a label become `”` and `＝`.
+
 == Part 2: For the person who sets it up
 
 When there is no site yet, the app asks how you use it: 個人で使う (one person) or チームで使う (a team). 使い方を選び直す goes back to this question.
@@ -539,6 +586,7 @@ These keys are for the pages and the feed.
 
 ==== Menus
 
+The screen メニュー of the app writes these tables. It changes only the lines of the items that changed, and keeps the comments. You can also write them by hand.
 The table `[メニュー]` holds `"label" = "link"` lines. A link can be a page file (`about.md`). Without the table, the menu is home, the archive and the fixed pages at the top.
 The entries under one entry go into the table `[メニュー.<label of the parent>]`; there is one level. A second menu (a footer, for example) goes into `[メニュー2]`.
 
@@ -590,9 +638,21 @@ For a site of a team, the app never asks for the token and never shows it. If th
 === The design folder
 
 The look of the pages is made as HTML and CSS by an AI or a web designer. Put it in the folder `デザイン/` at the top of the site folder.
-Writers do not change it. Without the folder, the site is built with a common header, a menu and a plain CSS.
+Writers do not change its files. They choose a design on the screen テーマ. Without the folder, the site is built with a common header, a menu and a plain CSS.
 The marks that the HTML can use (`{本文}`, `{メニュー}`, `{題名}`, `{日付}` and others), the page templates and the rules for links are all in `デザイン/AI向けの説明.md`, a file that `design-use` (below) writes. It is in Japanese, for people as well as for AI.
 The designer puts the folder in through the same save as a writer. The preview before publishing shows the site with the design.
+
+The other designs of the site are in `ほかのデザイン/`, one folder each. They are not published. To give the site one more theme, put its folder there: it appears on the screen テーマ, where the writers can look at it and activate it.
+
+The name and the description on that screen are in the comment at the top of `style.css`, as in a theme of WordPress. The picture is the file `screenshot.png` of the design folder (1200 by 900 pixels). It is not published.
+
+[source,css]
+----
+/*
+Theme Name: Spring
+Description: Light colours, for the site of a shop.
+*/
+----
 
 ==== Starting from a base design
 
@@ -681,6 +741,9 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |Look at comments and decide |`officepress comments <folder> <file>`, `officepress comment <folder> <file> <id> approved` (also `pending`, `spam`, `trash`)
 |Read a WordPress export into the site folder |`officepress import-wxr <export file> <folder> --uploads <uploads folder>`
 |A base design into `デザイン/` |`officepress design-use <folder> <name>` (list: `design-list`)
+|The designs of the site, change to one |`officepress design-list <folder>`, `officepress design-switch <folder> <name>` (`""` is the plain look)
+|Look at the site with another design |`officepress preview <folder> --design <name>`
+|The menus, and the items that lead nowhere |`officepress menu <folder>` (`--second` for the second menu)
 |Check the design, and look at it |`officepress design-check <folder>`, `officepress design-preview <folder> --out <folder>`
 |Publish scheduled posts on time (on the server) |`officepress serve-publish <working copy> --if-due`
 |===

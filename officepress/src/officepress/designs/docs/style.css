@@ -1,3 +1,7 @@
+/*
+Theme Name: 手引き・お知らせ
+Description: 左にメニューの列があり、一覧を表にした、手引きやお知らせの多いサイト向けです。
+*/
 /* docs: a menu column on the left (above the text on a narrow screen), tables for lists. */
 :root {
   --text: #222a31; --muted: #66727d; --line: #dde2e7; --bg: #ffffff; --accent: #2457c5; --panel: #f4f6f8;
@@ -19,6 +23,7 @@ img { max-width: 100%; height: auto; }
 @media (min-width: 52rem) { .side-menu { display: block; } .side-menu a { display: block; } }
 .side-menu a { color: var(--text); text-decoration: none; padding: .25rem .5rem; border-radius: .3rem; }
 .side-menu a:hover { background: #e6ebf1; }
+.side-menu .sub-menu { display: block; padding-left: 1rem; font-size: .92rem; }
 .side h2 { font-size: .8rem; letter-spacing: .08em; color: var(--muted); margin: 1.5rem 0 .4rem; padding-left: .5rem; }
 .side-cats { list-style: none; margin: 0; padding: 0 0 0 .5rem; font-size: .92rem; display: flex; flex-wrap: wrap; gap: 0 1rem; }
 @media (min-width: 52rem) { .side-cats { display: block; } }
@@ -59,6 +64,8 @@ main pre { background: var(--panel); padding: .8rem 1rem; overflow-x: auto; bord
 .site-foot { border-top: 1px solid var(--line); margin-top: 3rem; padding: .8rem 0 1.2rem; color: var(--muted); font-size: .85rem; }
 .site-foot p { margin: 0; }
 .site-foot p:empty { display: none; }
+.foot-menu { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; padding: .5rem 0; }
+.foot-menu:empty { display: none; }
 @media print { .side, .site-foot { display: none; } .frame { display: block; } }
 
 /* Columns, galleries and embeds written by the HTML editor and the WordPress import. */
