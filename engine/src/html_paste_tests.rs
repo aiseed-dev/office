@@ -128,8 +128,13 @@ fn an_adoc_document_writes_what_was_pasted() {
 
 #[test]
 fn deep_and_broken_pages_end() {
-    let deep = format!("{}<b>x</b>{}", "<div>".repeat(5000), "</div>".repeat(5000));
-    let _ = paste(&deep);
+    let deep = format!("<h1>T</h1>{}<b>x</b>{}<p>after</p>", "<div>".repeat(5000), "</div>".repeat(5000));
+    let got = paste(&deep);
+    assert!(got.contains('x') && got.contains("after"), "{got}");
+    // A megabyte of open tags, on the stack that the main thread of Windows has
+    let far = format!("<h1>T</h1>{}far<p><b>end</b>", "<div>".repeat(200_000));
+    let got = std::thread::Builder::new().stack_size(if cfg!(debug_assertions) { 2 << 20 } else { 1 << 20 }).spawn(move || paste(&far)).unwrap().join().unwrap();
+    assert!(got.contains("far") && got.contains("end"), "{got}");
     let _ = paste(&"<ul><li>".repeat(300));
     let _ = paste("<table><tr><td rowspan=4000000000 colspan=4000000000>x");
     let _ = paste("<p style='mso-list:l0 level99 lfo1'>x");

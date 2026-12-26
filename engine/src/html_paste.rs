@@ -12,7 +12,8 @@ use crate::html_doc::{attr, decode, is_block, parse_nodes, plain_text, El, Node}
 
 /// A larger page is pasted as characters
 const MAX_LEN: usize = 8_000_000;
-const MAX_DEPTH: usize = 200;
+/// Deeper elements give their text only. Each level takes about 17 KB of the stack in a debug build
+const MAX_DEPTH: usize = 60;
 
 /// The HTML as blocks for `doc`, or `None` when it says no more than the plain text beside it
 /// (`text`), or when the plain text is the better source. `office` is a document whose file has no

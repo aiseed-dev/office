@@ -313,7 +313,14 @@ pub(crate) struct El {
     pub kids: Vec<Node>,
 }
 
+/// Elements inside each other beyond this are not opened: what they hold goes into the deepest one.
+/// The tree is read and dropped by functions that call themselves, and the stack of the main
+/// thread is 1 MB on Windows
+const MAX_OPEN: usize = 200;
+
 pub(crate) fn parse_nodes(s: &str) -> Vec<Node> {
+    // Opened beyond `MAX_OPEN` and not closed yet
+    let mut over = 0usize;
     let mut stack: Vec<El> = vec![El { name: String::new(), open: String::new(), kids: Vec::new() }];
     fn pop(stack: &mut Vec<El>) {
         if stack.len() > 1 {
@@ -382,10 +389,13 @@ pub(crate) fn parse_nodes(s: &str) -> Vec<Node> {
                 let el = El { name: t.name.clone(), open: s[t.start..t.end].to_string(), kids: Vec::new() };
                 if t.kind == Kind::SelfClose || VOID.contains(&name) {
                     stack.last_mut().unwrap().kids.push(Node::El(el));
+                } else if stack.len() > MAX_OPEN {
+                    over += 1;
                 } else {
                     stack.push(el);
                 }
             }
+            Kind::Close if over > 0 => over -= 1,
             Kind::Close => {
                 if let Some(k) = (1..stack.len()).rev().find(|&k| stack[k].name == name) {
                     while stack.len() > k {
