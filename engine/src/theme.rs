@@ -2539,7 +2539,27 @@ impl OdfLayers {
             }
         }
         let bare = para.runs.iter().all(|r| r.text.is_empty());
-        for r in para.runs.iter_mut().chain(para.mark.as_deref_mut()).filter(|r| !r.fmt.itta.whole) {
+        // The mark of a list item (or of a numbered heading) looks as the paragraph's mark does
+        let mut label = (para.list != crate::ListKind::None || para.outline_num).then(|| {
+            let of = |asian: bool| {
+                let plain = || crate::doc::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() };
+                let mut r = para.mark.as_deref().cloned().unwrap_or_else(plain);
+                r.text.clear();
+                if r.fmt.itta.asian != asian {
+                    r.font = None;
+                }
+                let said = r.fmt.itta.whole;
+                r.fmt.itta.whole = false;
+                r.fmt.itta.asian = asian;
+                r.fmt.itta.bold |= said;
+                r.fmt.itta.italic |= said;
+                r.fmt.itta.color |= said;
+                r
+            };
+            Box::new([of(false), of(true)])
+        });
+        let labels = label.iter_mut().flat_map(|l| l.iter_mut());
+        for r in para.runs.iter_mut().chain(para.mark.as_deref_mut()).chain(labels).filter(|r| !r.fmt.itta.whole) {
             let ck = r.fmt.style_id.as_deref().and_then(|c| self.styles.get(c)).map(|(l, _)| l);
             let asian = r.fmt.itta.asian;
             // The nearest layer that states it: the character style, the paragraph style, the default
@@ -2603,6 +2623,12 @@ impl OdfLayers {
                 r.fmt.lang = tag;
             }
         }
+        // (LibreOffice draws no underline or strike through a list mark)
+        for r in label.iter_mut().flat_map(|l| l.iter_mut()) {
+            r.fmt.underline = false;
+            r.fmt.strike = false;
+        }
+        para.odf_label = label;
     }
 }
 
@@ -3169,8 +3195,14 @@ pub fn compose(doc: &Document, theme: &Theme) -> Document {
         jidou_no_aki(para, bi == 0, false, doc.auto_space_pt());
         // A style the document does not define (an odt keeps the property on the paragraph)
         tsuzuki_no[bi] = para.contextual_spacing == Some(true);
-        // 名指しのスタイル(style_id)が役割の固定名より勝つ —
-        // 利用者が新設した物は名前で着る
+        // A paragraph of an odt on a style that the file defines looks as that style says: a
+        // heading that is not bold there stays so (the template made it bold). The template is
+        // for the styles the file does not have
+        if doc.odf_source && tsuzuki_style(para, true).is_some_and(|id| doc.defines_para_style(&id)) {
+            continue;
+        }
+        // A style named by the paragraph (style_id) wins over the fixed name of its role: what
+        // the user made is used by its name
         let def = para
             .style_id
             .as_deref()

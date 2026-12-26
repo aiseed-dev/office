@@ -1870,15 +1870,29 @@ mod tests {
 
     /// An odt with this body, these automatic styles and this footer on an A4 page of 2cm margins
     fn odt_with(body: &str, auto: &str, footer: &str) -> typeset::Document {
+        odt_with_files(body, auto, footer, &[])
+    }
+
+    /// [`odt_with`] with these files in the package too
+    fn odt_with_files(body: &str, auto: &str, footer: &str, files: &[(&str, &[u8])]) -> typeset::Document {
+        odt_with_styles(body, auto, footer, "", files)
+    }
+
+    /// An odt that defines these named styles too
+    fn odt_with_styles(body: &str, auto: &str, footer: &str, named: &str, files: &[(&str, &[u8])]) -> typeset::Document {
         use std::io::Write;
         let ns = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;
         let content = format!(r#"<office:document-content {ns}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>"#);
-        let styles = format!(r#"<office:document-styles {ns}><office:automatic-styles>{auto}<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"><style:footer><text:p>{footer}</text:p></style:footer></style:master-page></office:master-styles></office:document-styles>"#);
+        let styles = format!(r#"<office:document-styles {ns}><office:styles>{named}</office:styles><office:automatic-styles>{auto}<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"><style:footer><text:p>{footer}</text:p></style:footer></style:master-page></office:master-styles></office:document-styles>"#);
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         let opt = zip::write::SimpleFileOptions::default();
         for (n, t) in [("mimetype", "application/vnd.oasis.opendocument.text"), ("content.xml", content.as_str()), ("styles.xml", styles.as_str())] {
             z.start_file(n, opt).unwrap();
             z.write_all(t.as_bytes()).unwrap();
+        }
+        for (n, b) in files {
+            z.start_file(*n, opt).unwrap();
+            z.write_all(b).unwrap();
         }
         let bytes = z.finish().unwrap().into_inner();
         odt::read(std::io::Cursor::new(bytes)).expect("odt not read").0
@@ -2238,6 +2252,159 @@ mod tests {
         let plain = next(r#"fo:padding="0cm""#);
         assert!((next(r#"fo:padding-top="0cm" fo:padding-bottom="10pt""#) - plain - 10.0 * 25.4 / 72.0).abs() < 0.05);
         assert!((next(r#"fo:padding-top="10pt" fo:padding-bottom="0cm""#) - plain).abs() < 0.05);
+    }
+
+    /// So does the empty paragraph after a table of contents or a section in a cell
+    #[test]
+    fn an_empty_paragraph_after_a_section_in_a_cell_of_an_odt_takes_no_room() {
+        let auto = r#"<style:style style:name="Cn" style:family="table-cell"><style:table-cell-properties fo:padding="0cm" fo:border="none"/></style:style>"#;
+        let after = |inner: &str| {
+            let body = format!(r#"<table:table><table:table-column table:style-name="Co"/><table:table-row><table:table-cell table:style-name="Cn">{inner}</table:table-cell></table:table-row></table:table><text:p text:style-name="L">after</text:p>"#);
+            let all = words_on_pages(&body, auto, &[]);
+            word_at(&all, "in").1 - word_at(&all, "after").1
+        };
+        let line = r#"<text:p text:style-name="L">in</text:p>"#;
+        let index = format!(r#"<text:table-of-content text:name="t"><text:index-body>{line}</text:index-body></text:table-of-content>"#);
+        let empty = r#"<text:p text:style-name="L"/>"#;
+        assert!((after(&format!("{index}{empty}")) - 10.0).abs() < 0.1);
+        assert!((after(&format!(r#"<text:section text:name="s">{line}</text:section>{empty}"#)) - 10.0).abs() < 0.1);
+        assert!((after(&format!("{index}{empty}{empty}")) - 30.0).abs() < 0.1);
+        assert!((after(&format!("{line}{empty}")) - 20.0).abs() < 0.1);
+    }
+
+    /// An odt whose footer is made of these paragraphs
+    fn odt_with_footer(foot: &str, auto: &str) -> typeset::Document {
+        let mut d = odt_with("<text:p>body</text:p>", auto, "");
+        let blocks = odt_with(foot, auto, "").blocks;
+        let paragraphs = blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p.clone()) } else { None }).collect();
+        d.footer = typeset::HeadFoot { blocks, paragraphs, ..Default::default() };
+        d
+    }
+
+    /// The space below the last paragraph of a footer lifts it when the odt says
+    /// `HeaderSpacingBelowLastPara`, with what a line spacing over 100% adds
+    #[test]
+    fn the_space_below_the_last_paragraph_of_a_footer_goes_by_the_setting() {
+        let face = latin_face();
+        let auto = format!(r#"<style:font-face style:name="F" svg:font-family="{face}"/><style:style style:name="Ft" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="3cm" fo:line-height="200%"/><style:text-properties style:font-name="F" fo:font-size="20pt"/></style:style>"#);
+        let at = |on: bool| {
+            let mut d = odt_with_footer(r#"<text:p text:style-name="Ft">foot</text:p>"#, &auto);
+            d.odf_compat = Some(vec![("HeaderSpacingBelowLastPara".into(), "boolean".into(), on.to_string())]);
+            let p = super::doc_pages(&d, None).unwrap().leaves.remove(0).pieces;
+            p.iter().find(|x| x.text.starts_with('f')).expect("no footer").y_mm
+        };
+        let up = at(true) - at(false);
+        assert!((up - 30.0 - 20.0 * 1.15 * 25.4 / 72.0).abs() < 0.05, "{up}");
+    }
+
+    /// The footer of the first page stands in the room of its own height, not in that of the others
+    #[test]
+    fn the_footer_of_a_first_page_does_not_go_by_the_others() {
+        let line = r#"<text:p text:style-name="L">foot</text:p>"#;
+        let foot = |lines: usize| odt_with_footer(&line.repeat(lines), FOOT_STYLES);
+        let at = |d: &typeset::Document| {
+            let p = super::doc_pages(d, None).unwrap().leaves.remove(0).pieces;
+            p.iter().find(|x| x.text.starts_with('f')).expect("no footer").y_mm
+        };
+        let alone = foot(1);
+        let mut both = foot(8);
+        (both.title_pg, both.first_footer) = (true, Some(alone.footer.clone()));
+        assert!((at(&both) - at(&alone)).abs() < 0.05, "{} {}", at(&both), at(&alone));
+    }
+
+    /// A right tab stop past the edge of the text keeps its place in an odt with `TabOverSpacing` or
+    /// `TabOverMargin`, up to the edge of the page's frame with the first of them
+    #[test]
+    fn a_right_tab_stop_of_an_odt_can_stand_in_the_margin() {
+        let end = |cm: f32, compat: &str| {
+            let auto = format!(r#"<style:style style:name="T" style:family="paragraph"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position="{cm}cm" style:type="right"/></style:tab-stops></style:paragraph-properties></style:style>"#);
+            let mut d = odt_with(r#"<text:p text:style-name="T">a<text:tab/>12</text:p>"#, &auto, "");
+            d.odf_compat = Some(vec![(compat.into(), "boolean".into(), "true".into())]);
+            let p = super::doc_pages(&d, None).unwrap().leaves.remove(0).pieces;
+            p.iter().find(|x| x.text.contains("12")).map(|x| x.x_mm + x.w_mm).expect("no number")
+        };
+        assert!((end(18.0, "TabOverSpacing") - end(17.0, "TabOverSpacing") - 10.0).abs() < 0.05);
+        assert!((end(18.0, "TabOverMargin") - end(18.0, "TabOverSpacing")).abs() < 0.05);
+        assert!((end(18.0, "Other") - end(17.0, "Other")).abs() < 0.05);
+    }
+
+    /// The drawings in the text of a box belong to the box
+    #[test]
+    fn a_box_with_two_pictures_in_its_text_is_one_drawing() {
+        let pic = r#"<wp:inline a="1"><pic:pic/></wp:inline>"#;
+        let float = r#"<wp:anchor a="2"><pic:pic/></wp:anchor>"#;
+        let box_ = format!(r#"<wp:anchor a="0"><wps:wsp>{pic}text{float}</wps:wsp></wp:anchor>"#);
+        assert_eq!(super::split_anchors_1(&box_), vec![box_.clone()]);
+        let two = format!("<w:r>{box_}{pic}</w:r>");
+        assert_eq!(super::split_anchors_1(&two), vec![box_, pic.to_string()]);
+        assert!(typeset::wrap::outer_drawings("<wp:anchor a><wp:inline></wp:inline>").is_empty());
+    }
+
+    /// The pictures in the text of a frame are drawn: one in the line where the line puts it, a
+    /// floating one at the corner of its cell
+    #[test]
+    fn the_pictures_in_a_table_of_a_frame_are_drawn() {
+        let png = super::image_tests::png();
+        let auto = r#"<style:style style:name="Cn" style:family="table-cell"><style:table-cell-properties fo:padding="0cm" fo:border="none"/></style:style><style:style style:name="Top" style:family="graphic"><style:graphic-properties style:wrap="run-through" style:run-through="background" style:horizontal-pos="left" style:horizontal-rel="page-content" style:vertical-pos="top" style:vertical-rel="page-content"/></style:style>"#;
+        let pic = |anchor: &str, style: &str| format!(r#"<draw:frame draw:style-name="{style}" text:anchor-type="{anchor}" svg:width="3cm" svg:height="2cm"><draw:image xlink:href="Pictures/a.png"/></draw:frame>"#);
+        let cell = |inner: &str| format!(r#"<table:table-cell table:style-name="Cn"><text:p text:style-name="L">in</text:p><text:p>{inner}</text:p></table:table-cell>"#);
+        let body = format!(
+            r#"<text:p text:style-name="L"><draw:frame draw:style-name="fr" text:anchor-type="paragraph" svg:x="1cm" svg:y="0cm" svg:width="12cm"><draw:text-box fo:min-height="0cm"><table:table><table:table-column table:style-name="Co"/><table:table-column table:style-name="Co"/><table:table-row>{}{}</table:table-row></table:table></draw:text-box></draw:frame></text:p>"#,
+            cell(&pic("as-char", "x")), cell(&pic("char", "Top"))
+        );
+        let d = odt_with_files(&body, &format!("{FRAME_STYLES}{FOOT_STYLES}{auto}"), "", &[("Pictures/a.png", &png)]);
+        let leaf = super::doc_pages(&d, None).unwrap().leaves.remove(0);
+        let mut at: Vec<[f32; 4]> = leaf.images.iter().map(|i| [i.x_mm, 297.0 - i.y_mm - i.h_mm, i.w_mm, i.h_mm]).collect();
+        at.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        // (a line of 1cm stands above the picture in the line)
+        let to = [[30.0, 30.0, 30.0, 20.0], [80.0, 20.0, 30.0, 20.0]];
+        assert_eq!(at.len(), 2, "{at:?}");
+        assert!(at.iter().flatten().zip(to.iter().flatten()).all(|(a, b)| (a - b).abs() < 0.3), "{at:?}");
+        assert_eq!(leaf.pieces.iter().filter(|p| p.text.starts_with('i')).count(), 2);
+    }
+
+    /// A picture and a blank in a line of an odt with a spacing under 100%: the whole line is
+    /// squeezed, and the picture goes over its top
+    #[test]
+    fn a_line_with_a_picture_and_text_of_an_odt_is_squeezed_whole() {
+        let png = super::image_tests::png();
+        let auto = r#"<style:style style:name="Sq" style:family="paragraph"><style:paragraph-properties fo:line-height="50%"/></style:style>"#;
+        let at = |text: &str| {
+            let body = format!(r#"<text:p text:style-name="L">top</text:p><text:p text:style-name="Sq">{text}<draw:frame text:anchor-type="as-char" svg:width="3cm" svg:height="4cm"><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p><text:p text:style-name="L">zz</text:p>"#);
+            let d = odt_with_files(&body, &format!("{FOOT_STYLES}{auto}"), "", &[("Pictures/a.png", &png)]);
+            let leaf = super::doc_pages(&d, None).unwrap().leaves.remove(0);
+            let y = |c: char| 297.0 - leaf.pieces.iter().find(|p| p.text.starts_with(c)).expect("no text").y_mm;
+            (y('z') - y('t'), 297.0 - leaf.images[0].y_mm - leaf.images[0].h_mm)
+        };
+        let (alone, with) = (at(""), at("a"));
+        // (10mm of the first line and half of 40mm)
+        assert!((alone.0 - 30.0).abs() < 0.1, "{alone:?}");
+        // The descent of the letter is squeezed with the picture, and the baseline is at 80%
+        let (longer, lower) = (with.0 - alone.0, with.1 - alone.1);
+        assert!(longer > 0.3 && longer < 1.0 && (lower - longer * 0.8).abs() < 0.02, "{alone:?} {with:?}");
+    }
+
+    /// The template does not make a heading of an odt bold whose style is not, and the list mark
+    /// looks as the paragraph's style says, not as the first word of the text
+    #[test]
+    fn the_look_of_a_heading_and_of_a_list_mark_of_an_odt_is_the_files() {
+        let face = latin_face();
+        let named = format!(r#"<style:font-face style:name="F" svg:font-family="{face}"/><style:style style:name="Standard" style:family="paragraph"><style:text-properties style:font-name="F" fo:font-size="12pt"/></style:style><style:style style:name="Heading_20_2" style:family="paragraph" style:parent-style-name="Standard"/>"#);
+        let auto = r#"<style:style style:name="B" style:family="text"><style:text-properties fo:font-weight="bold" style:font-weight-asian="bold" fo:font-size="20pt" style:text-underline-style="solid"/></style:style><text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" fo:text-indent="-1cm" fo:margin-left="1cm"/></style:list-level-properties></text:list-level-style-number></text:list-style>"#;
+        let body = r#"<text:h text:style-name="Heading_20_2" text:outline-level="2">head</text:h><text:list text:style-name="L1"><text:list-item><text:p text:style-name="Standard"><text:span text:style-name="B">item</text:span></text:p></text:list-item></text:list>"#;
+        let mut d = odt_with_styles(body, auto, "", &named, &[]);
+        let looks = |d: &typeset::Document| -> Vec<(char, bool, f32, bool)> {
+            let leaf = super::doc_pages(d, None).unwrap().leaves.remove(0);
+            leaf.pieces.iter().filter_map(|p| p.text.chars().next().map(|c| (c, p.bold, p.size_pt, p.underline))).collect()
+        };
+        let got = looks(&d);
+        let of = |v: &[(char, bool, f32, bool)], c: char| *v.iter().find(|x| x.0 == c).unwrap_or_else(|| panic!("no {c} in {v:?}"));
+        assert_eq!(of(&got, 'h'), ('h', false, 12.0, false));
+        assert_eq!(of(&got, '1'), ('1', false, 12.0, false));
+        assert_eq!(of(&got, 'i'), ('i', true, 20.0, true));
+        // (a style that the file does not have is the template's)
+        d.styles.retain(|s| s.id != "Heading_20_2");
+        assert!(of(&looks(&d), 'h').1);
     }
 
     const ROW_LINES: &str = r#"<text:p text:style-name="L">a</text:p><text:p text:style-name="L">b</text:p>"#;
@@ -4036,7 +4203,7 @@ mod image_tests {
     use super::*;
 
     /// 本物の PNG をその場で作る(手打ちのバイト列は CRC を壊しやすい)
-    fn png() -> Vec<u8> {
+    pub(super) fn png() -> Vec<u8> {
         let img = ::image::RgbImage::from_pixel(4, 4, ::image::Rgb([200, 30, 30]));
         let mut buf = std::io::Cursor::new(Vec::new());
         ::image::DynamicImage::ImageRgb8(img)
@@ -4481,8 +4648,12 @@ fn leaves_of(
             let run_fonts = hf_measure_fonts(d);
             let base_pt = d.style_pt(None).unwrap_or(d.base_pt());
             let m = typeset::Metrics::with_fonts(font, &run_fonts)?;
-            let mut in_box: Vec<typeset::DocShape> = Vec::new();
-            for sh in shapes.iter_mut() {
+            let mut k = 0;
+            // (the drawings in a box come after the others, and can be boxes themselves)
+            while k < shapes.len() {
+                let mut in_box: Vec<typeset::DocShape> = Vec::new();
+                let sh = &mut shapes[k];
+                k += 1;
                 let Some(blocks) = sh.boxed.clone() else { continue };
                 // The text is drawn from the blocks, not from the plain text of the shape
                 sh.look.text = None;
@@ -4500,9 +4671,10 @@ fn leaves_of(
                 for shape in &s.inline_shapes {
                     in_box.extend(inline_shape_parts(d, shape, &pg, sh.page, 0.0).into_iter().map(|s| typeset::DocShape { z: s.z + sh.z + 1, ..s }));
                 }
+                in_box.extend(floats_in_box(d, &s, &blocks, sh, &pg));
                 box_draw.push((sh.page, s, lines, pg, sh.z + 1));
+                shapes.append(&mut in_box);
             }
-            shapes.append(&mut in_box);
         }
     }
     // A page number field in a shape's text prints the number of the page
@@ -5034,6 +5206,13 @@ fn doc_hf_with<'a, T>(
             None => (doc.title_pg, doc.even_odd),
         };
         let part = hf_part_of(title_pg, even_odd, atama, k);
+        // (The footer stands in the room its own page leaves it, not in that of the other pages)
+        pg.bottom_mm = match part {
+            HfPart::First => pg.first_bottom_mm,
+            HfPart::Even => pg.even_bottom_mm,
+            HfPart::Default => None,
+        }
+        .unwrap_or(pg.bottom_mm);
         let (head, foot) = hf_of_part(doc, sect, part);
         // (Parsing a face reads its table directory only, so this is made for
         // each page rather than held beside the faces it borrows)
@@ -5447,6 +5626,13 @@ fn odf_stand_ins(d: &mut typeset::Document) {
         if let Some((face, _)) = p.odf_empty_span.as_mut() {
             swap(face, "", None, false);
         }
+        for m in p.odf_label.iter_mut().flat_map(|l| l.iter_mut()) {
+            let (lang, asian) = (m.fmt.lang.clone(), m.fmt.itta.asian);
+            swap(&mut m.font, if asian { "①" } else { "1" }, lang.as_ref(), asian);
+        }
+        if p.odf_label.is_some() && p.list_font.as_deref().is_some_and(|f| !typeset::symbol_face(f)) {
+            swap(&mut p.list_font, "1", None, false);
+        }
         if let Some(m) = p.mark.as_mut() {
             let lang = m.fmt.lang.clone();
             let asian = m.fmt.itta.asian;
@@ -5663,6 +5849,18 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
             cut(text.len(), prev.unwrap_or(false), &mut runs);
         }
         p.runs = runs;
+        // The faces of the list mark of an odt
+        if let Some(l) = p.odf_label.as_mut() {
+            for r in l.iter_mut() {
+                r.fmt.bold |= p.list_bold;
+                fix(r);
+            }
+            if let Some(f) = p.list_font.take_if(|f| !typeset::symbol_face(f)) {
+                let mut tmp = typeset::Run { font: Some(f), ..l[0].clone() };
+                fix(&mut tmp);
+                p.list_font = tmp.font;
+            }
+        }
         // The face of the capital of an odt's drop cap, from its character style, is resolved
         // like the face of a run
         if let Some(st) = p.dropcap_odf.as_mut().and_then(|d| d.style.as_mut()) {
@@ -6663,20 +6861,7 @@ fn holds_picture(x: &str) -> bool {
 }
 
 fn split_anchors_1(a: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut at = 0usize;
-    loop {
-        let (i, tag) = match (a[at..].find("<wp:anchor"), a[at..].find("<wp:inline")) {
-            (Some(x), Some(y)) if x <= y => (at + x, "</wp:anchor>"),
-            (Some(x), None) => (at + x, "</wp:anchor>"),
-            (_, Some(y)) => (at + y, "</wp:inline>"),
-            (None, None) => break,
-        };
-        let Some(e) = a[i..].find(tag) else { break };
-        let e = i + e + tag.len();
-        out.push(a[i..e].to_string());
-        at = e;
-    }
+    let out: Vec<String> = typeset::wrap::outer_drawings(a).into_iter().map(|r| a[r].to_string()).collect();
     if out.len() <= 1 {
         return vec![a.to_string()];
     }
@@ -7338,6 +7523,75 @@ fn text_box_parts(
     (s, lines)
 }
 
+/// **The floating drawings anchored in the text of a box**, placed on its page. What counts from
+/// the page or its margins counts from the cell the anchor stands in, or from the box, as
+/// LibreOffice does with a drawing that follows the text flow (measured on 26.8.3.1, 2026-12-26:
+/// a picture at the top left of the "page text area" stands at the top left of its cell). `s` is the
+/// sheet of the box in its place ([`text_box_parts`])
+fn floats_in_box(d: &typeset::Document, s: &typeset::Sheet, blocks: &[typeset::Block], sh: &typeset::DocShape, pg: &typeset::PageSetup) -> Vec<typeset::DocShape> {
+    let mut pictures: Vec<&typeset::InlineImage> = Vec::new();
+    for b in blocks {
+        match b {
+            typeset::Block::Para(p) => pictures.extend(&p.images),
+            typeset::Block::Table(t) => pictures.extend(t.all_paragraphs().into_iter().flat_map(|p| p.images.iter())),
+        }
+    }
+    pictures.retain(|im| im.off == usize::MAX && im.shape.is_some());
+    let side = |al: &str, room: f32, size: f32| align_in(if matches!(al, "right" | "outside") { "bottom" } else { al }, room, size);
+    let mut out = Vec::new();
+    for (a, x_para, y_sheet) in &s.anchors_at {
+        let y_para = y_sheet - typeset::BASE_UP_MM;
+        let cell = s
+            .cell_boxes
+            .iter()
+            .filter(|c| (c.x_mm - 0.1..c.x_mm + c.w_mm).contains(x_para) && (c.top_mm - 0.1..c.top_mm + c.h_mm).contains(&y_para))
+            .min_by(|p, q| (p.w_mm * p.h_mm).total_cmp(&(q.w_mm * q.h_mm)));
+        let [x, y, w, h] = cell.map_or([sh.x_mm - pg.left_mm, sh.y_mm, sh.w_mm, sh.h_mm], |c| {
+            let pad = (x_para - c.x_mm).max(0.0);
+            [c.x_mm + pad, c.top_mm, c.w_mm - 2.0 * pad, c.h_mm]
+        });
+        for (part, z) in split_anchors_z(a, pg) {
+            if !part.contains("<wp:anchor") {
+                continue;
+            }
+            let photo = |look: &mut book::SheetShape| look.photo = picture_of(&pictures, &part).map(|im| photo_fill(&part, &im.bytes));
+            let shapes = if holds_picture(&part) {
+                let turn = pic_turn(&part);
+                let mut look = book::SheetShape { kind: "rect".into(), rot: turn.deg, flip_h: turn.flip_h, flip_v: turn.flip_v, ..Default::default() };
+                photo(&mut look);
+                let f = ooxml::foreign_shape_with(&part, &d.theme_colors, &d.theme_line_pt).filter(|_| look.photo.is_some());
+                f.into_iter().map(|f| ooxml::ForeignShape { look: look.clone(), txbx: None, ..f }).collect()
+            } else {
+                let mut fs = ooxml::foreign_shapes_in(&part, &d.theme_colors, &d.theme_line_pt);
+                for f in &mut fs {
+                    shape_text_style(d, &part, f.font_ref.as_deref(), &mut f.look);
+                    if ooxml::shape_has_picture_fill(&part) {
+                        photo(&mut f.look);
+                    }
+                }
+                fs
+            };
+            for f in shapes {
+                let x_mm = match f.h_align.as_deref() {
+                    Some(al) => x + side(al, w, f.w_mm),
+                    None if matches!(f.h_from.as_str(), "column" | "character") => x_para + f.x_mm,
+                    None => x + f.x_mm,
+                };
+                let y_mm = match f.v_align.as_deref() {
+                    Some(al) => y + side(al, h, f.h_mm),
+                    None if matches!(f.v_from.as_str(), "paragraph" | "line") => y_para + f.y_mm,
+                    None => y + f.y_mm,
+                };
+                out.push(typeset::DocShape {
+                    page: sh.page, x_mm: pg.left_mm + x_mm + f.dx_mm, y_mm: y_mm + f.dy_mm, w_mm: f.w_mm, h_mm: f.h_mm,
+                    z: sh.z + 1 + z.clamp(0, 127), boxed: boxed_of(d, &f), look: f.look,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// The faces the text boxes of a file are laid out in, as (name, bold, italic)
 fn text_box_faces(d: &typeset::Document) -> Vec<(String, bool, bool)> {
     let mut out: Vec<(String, bool, bool)> = Vec::new();
@@ -7503,7 +7757,7 @@ fn hf_style_fn(d: &typeset::Document) -> impl Fn(Option<&str>) -> typeset::HfSty
         if para.line_spacing.is_none() && para.line_pt.is_none() {
             para.line_spacing = d.line_spacing;
         }
-        typeset::HfStyle { size_pt: d.style_pt(id), para, odf: d.odf_source }
+        typeset::HfStyle { size_pt: d.style_pt(id), para, odf: d.odf_source, odf_below: d.odf_space_below_header() }
     }
 }
 

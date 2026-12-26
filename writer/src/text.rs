@@ -1484,7 +1484,14 @@ impl Writer {
     /// [`Self::set_para_style`]
     pub(crate) fn put_para_role(&mut self, role: typeset::ParaStyle) {
         if !self.styles_by_id() {
-            self.para(move |p| p.style = role);
+            // (An odt's paragraph names its style, which would stay the old one)
+            let (odf, id) = (self.doc.odf_source, self.doc.role_style(role));
+            self.para(move |p| {
+                p.style = role;
+                if odf {
+                    p.style_id = id.clone();
+                }
+            });
             return;
         }
         let id = self.role_style_id(role);

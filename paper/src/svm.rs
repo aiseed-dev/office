@@ -565,9 +565,8 @@ pub fn to_svg(data: &[u8], family: &mut dyn FnMut(&Face) -> String) -> Option<St
     }
     r.take(6)?;
     let (_, mut head) = r.part()?;
-    if head.u32()? != 0 {
-        return None;
-    }
+    // (how the bitmaps in it are packed, which are not read)
+    head.u32()?;
     let map = map_mode(&mut head, Map { scale: (1.0, 1.0), shift: (0.0, 0.0) })?;
     let (w, h) = head.point()?;
     let n = head.u32()?;
@@ -620,6 +619,15 @@ mod tests {
     }
     fn color(rgb: [u8; 3], on: bool) -> Vec<u8> {
         vec![rgb[2], rgb[1], rgb[0], 0, on as u8]
+    }
+
+    /// The way the bitmaps of a picture are packed does not keep its shapes from being read
+    #[test]
+    fn a_picture_with_packed_bitmaps_is_read() {
+        let mut p = picture(&[(109, 1, le32(&[0, 0, 100, 100]))]);
+        // (the first number after the mark, the version and the length of the head)
+        p[12] = 1;
+        assert!(to_svg(&p, &mut |f| f.name.clone()).is_some_and(|s| s.contains("<svg")));
     }
 
     #[test]

@@ -375,9 +375,41 @@ fn parse_traced(content: &str, styles: &str, meta: &str, settings: &str, media: 
         .into_iter()
         .map(|((family, asian), (generic, pitch))| typeset::FontDecl { family, asian, generic, pitch })
         .collect();
-    c.doc.box_reader = ooxml::text_box_reader();
+    c.doc.box_reader = ooxml::text_box_reader(box_pictures(&c.doc));
     c.doc.sync_text_boxes();
     (c.doc, c.rep, c.trace.unwrap_or_default())
+}
+
+/// The pictures in the text of the boxes of the document, by their relationship ([`BOX_PICTURE`])
+fn box_pictures(d: &Document) -> BTreeMap<String, std::sync::Arc<Vec<u8>>> {
+    let mut out = BTreeMap::new();
+    let mut take = |p: &Paragraph| {
+        for im in &p.images {
+            if let Some(rid) = im.shape.as_deref().and_then(|s| s.strip_prefix(BOX_PICTURE)).and_then(|s| s.strip_suffix("-->")) {
+                out.insert(rid.to_string(), im.bytes.clone());
+            }
+        }
+    };
+    let mut blocks = |bs: &[Block]| {
+        for b in bs {
+            match b {
+                Block::Para(p) => take(p),
+                Block::Table(t) => t.all_paragraphs().into_iter().for_each(&mut take),
+            }
+        }
+    };
+    blocks(&d.blocks);
+    let mut part = |h: &HeadFoot| {
+        blocks(&h.blocks);
+        blocks(&h.paragraphs.iter().cloned().map(Block::Para).collect::<Vec<_>>());
+    };
+    [&d.header, &d.footer].into_iter().for_each(&mut part);
+    [&d.first_header, &d.first_footer, &d.even_header, &d.even_footer].into_iter().flatten().for_each(&mut part);
+    for h in d.sect_hf.values() {
+        [&h.header, &h.footer].into_iter().for_each(&mut part);
+        [&h.first_header, &h.first_footer, &h.even_header, &h.even_footer].into_iter().flatten().for_each(&mut part);
+    }
+    out
 }
 
 /// What one master page gives to the pages that use it
@@ -2569,6 +2601,15 @@ impl Conv {
         if cb.paragraphs.is_empty() {
             cb.paragraphs.push(Paragraph::default());
         }
+        // (LibreOffice holds a section and an index between two nodes of their own)
+        let after = n.nodes().map(|c| c.name.as_str()).filter(|c| *c != "text:soft-page-break").collect::<Vec<_>>();
+        if let [.., "text:section" | "text:table-of-content" | "text:alphabetical-index" | "text:illustration-index" | "text:table-index"
+            | "text:object-index" | "text:user-index" | "text:bibliography", "text:p"] = after[..]
+        {
+            if let Some(p) = cb.paragraphs.last_mut() {
+                p.odf_after_section = true;
+            }
+        }
         // A cell that holds a value shows the value in the format of its style (LibreOffice does
         // not show the text of such a cell when the paragraph and the value differ)
         // (A number, a date or a time is worked out here without the locale its style names, so
@@ -3194,14 +3235,14 @@ fn decode_name(name: &str) -> String {
 /// The text a variable of a type and value shows. A date or a time takes the picture of its
 /// number style; for anything else the text the file had in the element is kept when there is
 /// some (its number style is not worked out), or else the value
-/// The start of the `shape` of an image that stands for a picture inside the text of a box
-/// (see `Conv::body_xml`): the rest names the relationship the text uses for it
 /// The locale a data style names with `number:language` and `number:country`, when there is a
 /// table for it
 fn style_locale(style: &Node) -> Option<book::locale_fmt::Locale> {
     book::locale_fmt::locale(style.attr("number:language")?, style.attr("number:country").unwrap_or(""))
 }
 
+/// The start of the `shape` of an image that stands for a picture inside the text of a box
+/// (see `Conv::body_xml`): the rest names the relationship the text uses for it
 pub(crate) const BOX_PICTURE: &str = "<!--odt-box-picture ";
 
 fn show_value(kind: &str, value: &str, pic: Option<&str>, cache: &str) -> String {

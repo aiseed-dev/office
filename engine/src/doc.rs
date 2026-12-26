@@ -1433,6 +1433,15 @@ pub struct Paragraph {
     /// text but an empty `text:span` with a style. LibreOffice does not format such a paragraph
     /// however it is aligned, and gives it the height of these (26.8.3.1, 2026-12-26)
     pub odf_empty_span: Option<(Option<String>, f32)>,
+    /// **How the list mark of an odt's paragraph looks**, for its Western and its East Asian
+    /// characters. LibreOffice takes the look from the paragraph's mark and style, not from the
+    /// first text of the paragraph. Only the copy that is laid out has it (the composition of the
+    /// styles puts it there); it is never written
+    pub odf_label: Option<Box<[Run; 2]>>,
+    /// The last paragraph of a table cell of an odt that comes right after a section or an index in
+    /// the cell. With no text it takes no room, as the one after a nested table
+    /// ([`Document::odf_collapses_cell_ends`])
+    pub odf_after_section: bool,
     /// **1 行だけを頁の境に残さない**(docx の `w:widowControl`、
     /// ECMA-376 17.3.1.44)。Word の既定は入で、`<w:widowControl w:val="0"/>`
     /// と書いたときだけ切れます。`None` は「言っていない」で、入と同じです
@@ -7049,6 +7058,33 @@ impl Document {
     pub fn odf_collapses_page_heads(&self) -> bool {
         let on = |name: &str| self.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == name && v == "true"));
         self.odf_source && on("TabOverSpacing") && !on("TabOverMargin")
+    }
+
+    /// Whether the document has the definition of this paragraph style
+    pub fn defines_para_style(&self, id: &str) -> bool {
+        self.styles.iter().chain(&self.styles_new).any(|s| s.id == id && s.kind == "paragraph")
+    }
+
+    /// The style id that a paragraph takes with a role. An odt names its styles by the names
+    /// LibreOffice gives them; a heading there names none (the role says it), as the reader
+    /// leaves it. In other documents the role is enough
+    pub fn role_style(&self, role: ParaStyle) -> Option<String> {
+        if !self.odf_source {
+            return None;
+        }
+        let id = match role {
+            ParaStyle::Body => return Some("Standard".into()),
+            ParaStyle::Title => "Title",
+            ParaStyle::Quote => "Quotations",
+            _ => return None,
+        };
+        self.defines_para_style(id).then(|| id.to_string())
+    }
+
+    /// Whether the space below the last paragraph of a header or footer belongs to its height:
+    /// `HeaderSpacingBelowLastPara` of an odt
+    pub fn odf_space_below_header(&self) -> bool {
+        self.odf_source && self.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == "HeaderSpacingBelowLastPara" && v == "true"))
     }
 
     /// Whether the empty paragraph between a table and the end of the cell it stands in takes no

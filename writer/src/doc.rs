@@ -5061,9 +5061,10 @@ impl Writer {
         self.flush_target();
         let sel = self.ed.selection();
         if sel.start == sel.end {
+            let id = self.doc.role_style(typeset::ParaStyle::Body);
             self.doc.apply_para(sel, |p| {
                 p.style = typeset::ParaStyle::Body;
-                p.style_id = None;
+                p.style_id = id.clone();
             });
         } else {
             self.doc.apply_char_format(sel, |f| f.style_id = None);
@@ -5096,10 +5097,11 @@ impl Writer {
         // the list styles, which bring their own list
         let drop_format = self.styles_by_id() && !name.to_lowercase().starts_with("list");
         let n = name.to_string();
+        let role_id = role.and_then(|r| self.doc.role_style(r));
         self.doc.apply_para(sel, |p| match role {
             Some(r) => {
                 p.style = r;
-                p.style_id = None;
+                p.style_id = role_id.clone();
             }
             None => {
                 p.style = typeset::ParaStyle::Body;
@@ -5141,11 +5143,12 @@ impl Writer {
         if text {
             self.doc.apply_char_format(sel, |f| f.style_id = Some(n.clone()));
         } else {
+            let role_id = role.and_then(|r| self.doc.role_style(r));
             self.doc.apply_para(sel, |p| match role {
-                // 役割で出る名前は、役割の側で持つ(二重に名乗らない)
+                // A name that comes from the role is held by the role (an odt names its style)
                 Some(r) => {
                     p.style = r;
-                    p.style_id = None;
+                    p.style_id = role_id.clone();
                 }
                 None => p.style_id = Some(n.clone()),
             });

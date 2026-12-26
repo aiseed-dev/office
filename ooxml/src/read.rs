@@ -6435,7 +6435,7 @@ pub(super) fn parse_document_rels_num(
                             }
                             br_kara = false;
                             fr.paragraph_closed();
-                            let mut p = Paragraph { hidden_head: 0, line_drawn_pt: None, odf_empty_face: None, odf_empty_span: None, src: p_src_start.take().and_then(|a| verbatim_src(xml, a, last_pos, "w:p", pkg)), toc: fr.toc_paragraph(runs.iter().any(|r| !r.text.trim().is_empty())), fields: std::mem::take(&mut para_fields), rev: std::mem::take(&mut para_rev), align, raw_adoc: None, list_text: list_text.take(), list_fmt: list_fmt.take(),
+                            let mut p = Paragraph { hidden_head: 0, line_drawn_pt: None, odf_empty_face: None, odf_empty_span: None, odf_label: None, odf_after_section: false, src: p_src_start.take().and_then(|a| verbatim_src(xml, a, last_pos, "w:p", pkg)), toc: fr.toc_paragraph(runs.iter().any(|r| !r.text.trim().is_empty())), fields: std::mem::take(&mut para_fields), rev: std::mem::take(&mut para_rev), align, raw_adoc: None, list_text: list_text.take(), list_fmt: list_fmt.take(),
                                             anchors: std::mem::take(&mut anchors), anchor_offs: std::mem::take(&mut anchor_offs),
                                 sect: para_sect.take(),
                                 images: std::mem::take(&mut images),
@@ -7470,10 +7470,11 @@ pub(super) fn text_box_blocks(
 }
 
 /// The reader of text boxes for a document that is no docx (an odt hands the text of its shapes on
-/// as WordprocessingML): no pictures, comments, links or numbering of a package stand behind it
-pub fn text_box_reader() -> typeset::BoxReader {
-    typeset::BoxReader(Some(std::sync::Arc::new(|c: &str| {
-        text_box_blocks(c, "", &Default::default(), &Default::default(), &Default::default(), &Default::default(), &Default::default())
+/// as WordprocessingML): no comments, links or numbering of a package stand behind it. `media` has
+/// the pictures in the text of the boxes, by the relationship the text names them with
+pub fn text_box_reader(media: std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>) -> typeset::BoxReader {
+    typeset::BoxReader(Some(std::sync::Arc::new(move |c: &str| {
+        text_box_blocks(c, "", &media, &Default::default(), &Default::default(), &Default::default(), &Default::default())
     })))
 }
 

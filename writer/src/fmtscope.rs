@@ -497,9 +497,10 @@ impl Writer {
             sel.start == sel.end || sel.end > b || (sel.start <= a && sel.end >= b)
         };
         if paragraph_too {
+            let id = self.doc.role_style(typeset::ParaStyle::Body);
             self.para(|p| {
                 p.style = typeset::ParaStyle::Body;
-                p.style_id = None;
+                p.style_id = id.clone();
                 p.reset_direct_format();
             });
         }

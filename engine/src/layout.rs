@@ -1259,6 +1259,40 @@ pub(crate) fn mark_look<'a>(para: &Paragraph, mk: &'a str) -> (std::borrow::Cow<
     }
 }
 
+/// The characters of a list mark with their size, look and face, not yet placed
+fn mark_cells(para: &Paragraph, m: &Metrics, mk: &str, base: f32) -> Vec<Cell> {
+    let (mk, own) = mark_look(para, mk);
+    // (whether the level's own face draws the mark, not that of the text)
+    let own = own.filter(|f| para.list_font.as_ref() == Some(f));
+    let mut asian = false;
+    mk.chars()
+        .map(|ch| {
+            // An odt's mark takes the face of each character's script, a weak one that of the
+            // character before it and at the start the Western one (MEASURED on LibreOffice
+            // 26.8.3.1, 2026-12-26)
+            asian = crate::font::odf_script(ch).unwrap_or(asian);
+            let look = match &para.odf_label {
+                Some(l) => Some(&l[usize::from(asian)]),
+                None => para.runs.first(),
+            };
+            // The level's own size for the mark, else the text's
+            let size = para.list_size_pt.or(look.and_then(|r| r.size_pt)).unwrap_or(base);
+            let mut fmt = look.map(|r| r.fmt.clone()).unwrap_or_default();
+            // **The mark takes the colour the level gives it** (`w:lvl/w:rPr`,
+            // ECMA-376 17.9.6 and 17.3.2.6), which is not the colour of the text
+            // behind it. Word's booklet template paints its bullets `63A537` and
+            // the text black (2026-09-21)
+            if let Some(c) = &para.list_color {
+                fmt.color = Some(c.clone());
+            }
+            fmt.bold |= para.list_bold;
+            let font = own.clone().or_else(|| look.and_then(|r| r.font.clone()));
+            // (The mark is not part of the text, so `off` stays at the head of the paragraph)
+            Cell { ch, x_mm: 0.0, w_mm: m.advance_for(font.as_deref(), ch, size), size_pt: size, fmt, font, off: 0, kern_mm: 0.0 }
+        })
+        .collect()
+}
+
 /// **The cells a list mark puts in front of the text.**
 ///
 /// The mark itself, and the tab that carries the text on to the left indent
@@ -1267,14 +1301,13 @@ pub(crate) fn mark_look<'a>(para: &Paragraph, mk: &'a str) -> (std::borrow::Cow<
 pub(super) fn marker_cells(para: &Paragraph, m: &Metrics, marker: Option<&str>, base: f32) -> usize {
     let Some(mk) = marker else { return 0 };
     let base = base * para_scale(para);
-    let size = para.list_size_pt.or_else(|| para.runs.first().and_then(|r| r.size_pt)).unwrap_or(base);
-    let (mk, font) = mark_look(para, mk);
-    let w: f32 = mk.chars().map(|ch| m.advance_for(font.as_deref(), ch, size)).sum();
+    let mk = mark_cells(para, m, mk, base);
+    let w: f32 = mk.iter().map(|c| c.w_mm).sum();
     let hang = (-first_line_mm(para, base)).max(if para.list_gap_pt > 0.0 { w + para.list_gap_pt * PT_TO_MM } else { 0.0 });
     let before = w * para.list_jc;
     let w = w - before;
     // The tab after the mark: to the hanging indent, or to the next tab stop when the mark is wider
-    mk.chars().count() + usize::from(before > 0.0) + usize::from(tab_after_mark(para, hang) && (w < hang || para.list_gap_pt <= 0.0))
+    mk.len() + usize::from(before > 0.0) + usize::from(tab_after_mark(para, hang) && (w < hang || para.list_gap_pt <= 0.0))
 }
 
 /// The numbers of the lists while a document is laid out
@@ -1454,35 +1487,20 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
     // 箇条書きの印は本文の前に置く。**本文の一部にはしない**ので、
     // 編集中の文字位置とずれない(印は組版のときだけ現れる)
     if let Some(mk) = marker {
-        // The level's own size for the mark, else the text's
-        let size = para.list_size_pt.or_else(|| para.runs.first().and_then(|r| r.size_pt)).unwrap_or(base);
-        let mut fmt = para.runs.first().map(|r| r.fmt.clone()).unwrap_or_default();
-        // **The mark takes the colour the level gives it** (`w:lvl/w:rPr`,
-        // ECMA-376 17.9.6 and 17.3.2.6), which is not the colour of the text
-        // behind it. Word's booklet template paints its bullets `63A537` and
-        // the text black (2026-09-21)
-        if let Some(c) = &para.list_color {
-            fmt.color = Some(c.clone());
-        }
-        if para.list_bold {
-            fmt.bold = true;
-        }
-        let (mk, font) = mark_look(para, mk);
+        let mk = mark_cells(para, m, mk, base);
         // **A mark aligned right ends where the others begin** (`w:lvlJc`, ECMA-376 17.9.7; "III."
         // of a table of contents stands left of "I."), one aligned at the center stands round that
         // place. A tab that goes back takes it there
-        let before = mk.chars().map(|ch| m.advance_for(font.as_deref(), ch, size)).sum::<f32>() * para.list_jc;
+        let (size, fmt, font) = mk.first().map_or((base, CharFormat::default(), None), |c| (c.size_pt, c.fmt.clone(), c.font.clone()));
+        let before = mk.iter().map(|c| c.w_mm).sum::<f32>() * para.list_jc;
         if before > 0.0 {
             cur.push(Cell { ch: '\t', x_mm: 0.0, w_mm: -before, size_pt: size, fmt: CharFormat::default(),
                             font: font.clone(), off: 0, kern_mm: 0.0 });
             w_cur -= before;
         }
-        for ch in mk.chars() {
-            let w = m.advance_for(font.as_deref(), ch, size);
-            // 印は本文の一部ではないので off は段落頭(0)のまま
-            cur.push(Cell { ch, x_mm: 0.0, w_mm: w, size_pt: size, fmt: fmt.clone(),
-                            font: font.clone(), off: 0, kern_mm: 0.0 });
-            w_cur += w;
+        for c in mk {
+            w_cur += c.w_mm;
+            cur.push(c);
         }
         // **印の後の本文は、左のインデントの位置から始めます**(2026-09-11)。
         // Word は番号の後にタブを置き、ぶら下げの幅まで送ります。
@@ -1617,6 +1635,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
     // page numbers at the margin. This is the number of the line with such a tab
     let mut past_indent: Option<usize> = None;
     let indent_mm = (para.right_twips.max(0) as f32) / 20.0 * PT_TO_MM;
+    let tab_over = crate::font::odf_tab_over_mm();
     for ti in 0..toks.len() {
         // タブの幅は、いまの位置から次の止まる所までです
         let okikae;
@@ -1629,7 +1648,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
                 // template 8989d4b5 puts its last stop at 10790 twips on a
                 // 9360 twip line, and Word ends those entries at the right
                 // margin (2026-09-21)
-                let stop = saki.min(measure + indent_mm);
+                let stop = saki.min(measure + indent_mm + if kind == crate::TabKind::Left { 0.0 } else { tab_over });
                 if stop > measure + FIT_EPS_MM && kind != crate::TabKind::Left {
                     past_indent = Some(done.len());
                 }
@@ -1718,7 +1737,7 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
                     continue;
                 }
             }
-            break if past_indent == Some(done.len()) { line + indent_mm } else { line };
+            break if past_indent == Some(done.len()) { line + indent_mm + tab_over } else { line };
         };
         // **A character that may not begin a line stays at the end of the
         // line, past the measure** (hanging punctuation, "oikomi").
@@ -2013,9 +2032,11 @@ pub fn head_scale_of(style: ParaStyle) -> f32 {
 /// The heading scale of a paragraph. A paragraph that names a docx style
 /// (`style_id`) is sized by that style's chain and gets no scale: Word's
 /// memo template has "To:" in a Heading 1 whose chain says 9pt, and the
-/// 1.5 of the AsciiDoc heading made it 13.5pt (2026-09-19)
+/// 1.5 of the AsciiDoc heading made it 13.5pt (2026-09-19). Nor does a heading of an odt, which
+/// is of the style "Heading N" of the file without naming it (and one that the file does not
+/// define has the size and the weight of the template)
 pub(super) fn para_scale(para: &Paragraph) -> f32 {
-    if para.style_id.is_some() { 1.0 } else { head_scale(para.style) }
+    if para.style_id.is_some() || crate::font::odf_lines() { 1.0 } else { head_scale(para.style) }
 }
 
 pub(super) fn head_scale(style: ParaStyle) -> f32 {
@@ -3801,7 +3822,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // 食い込んでいました(2026-09-02、writer の画面で見えた)。
                     // 前のベースラインに書体の足の深さを足した所を絵の上端の
                     // 上限にして、足りなければそこまで下げます
-                    if e_h > 0.0 {
+                    // (A line of an odt with a spacing under 100% does go over the line above)
+                    let squeezed = doc.odf_source && !gazou_dake && e_h > agari && para.line_pt.is_none() && para.spacing() < 1.0;
+                    if e_h > 0.0 && !squeezed {
                         if let Some(mae) = sheet.lines.iter().rev().find(|l| l.from_body).map(|l| l.y_mm) {
                             // 足の深さは **行の箱の高さ − 上がり** です。
                             // `1 - 上がり` だと、行の箱が 1em より高い書体
@@ -3872,12 +3895,22 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     {
                         let natural = (e_h - agari) + sizen_nat + down_extra;
                         Some(picture_text_line(para, natural, pitch))
+                    } else if squeezed {
+                        // As a picture alone ([`odf_picture_line_mm`], [`odf_picture_shift_mm`]): the
+                        // whole line, picture and descent, times the factor, and the baseline at
+                        // 80% of it
+                        let size_pt = cells.iter().map(|c| c.size_pt).fold(0.0f32, f32::max);
+                        let size_pt = if size_pt > 0.0 { size_pt } else { base * para_scale(para) };
+                        let ascent = crate::font::agari_em(pfont.as_deref()).map_or(sizen_nat * 0.8, |e| e * size_pt * PT_TO_MM);
+                        let line = (e_h + (sizen_nat - ascent).max(0.0) + down_extra) * para.spacing();
+                        let dip = dip_of(para, frame, base, pfont.as_deref(), size_pt, pitch);
+                        Some((line, line * 0.8 - BASE_UP_MM - dip - (e_h - agari)))
                     } else {
                         None
                     };
                     // The text of such a line is centred with the drawing, not in a grid
                     // line of its own
-                    let sage_pic = if pic_text.is_some() { (grid_up(sizen_nat, pitch) - sizen_nat) / 2.0 } else { 0.0 };
+                    let sage_pic = if pic_text.is_some() && !squeezed { (grid_up(sizen_nat, pitch) - sizen_nat) / 2.0 } else { 0.0 };
                     if let Some((_, shift)) = pic_text {
                         y += shift;
                     }
@@ -5079,7 +5112,7 @@ fn hf_blocks_sheet(
         let over = if last_table.is_some() && tables.is_finite() { tables + BASE_UP_MM } else { 0.0 };
         let rest = HeadFoot { blocks: doc.blocks[last_table.map_or(0, |i| i + 1)..].to_vec(), ..Default::default() };
         let bare = PageSetup { bottom_mm: 0.0, bottom_fixed: false, footer_mm: 0.0, footer_gap_mm: 0.0, ..*pg };
-        let text = over + hf_push_mm(&rest, &bare, d.font.as_deref(), d.font_latin.as_deref(), base_pt, true, &|_| HfStyle { odf: true, ..Default::default() });
+        let text = over + hf_push_mm(&rest, &bare, d.font.as_deref(), d.font_latin.as_deref(), base_pt, true, &|_| HfStyle { odf: true, odf_below: d.odf_space_below_header(), ..Default::default() });
         pg.h_mm - pg.footer_mm - text.max(pg.bottom_mm - pg.footer_mm - pg.footer_gap_mm) + BASE_UP_MM
     } else if footer {
         let sita = out
@@ -5157,6 +5190,8 @@ pub struct HfStyle {
     /// The document is an ODF file: a header or footer is as tall as LibreOffice makes it
     /// (see `hf_push_mm`)
     pub odf: bool,
+    /// [`Document::odf_space_below_header`]
+    pub odf_below: bool,
 }
 
 pub fn hf_push_mm(
@@ -5240,8 +5275,18 @@ pub fn hf_push_mm(
         } else {
             st.para.space_after_pt.unwrap_or(0.0)
         };
-        // **ODF: the space after the last paragraph is not counted**
-        let ato = if st.odf && last { 0.0 } else { ato };
+        // **ODF: the space after the last paragraph is counted, and what its line spacing adds, when
+        // the file says `HeaderSpacingBelowLastPara`**, as every docx LibreOffice converts does
+        // (sw/source/core/layout/flowfrm.cxx, SwFlowFrame::CalcLowerSpace); not otherwise
+        let ato = match (st.odf && last, st.odf_below) {
+            (true, false) => 0.0,
+            (true, true) => {
+                let times = p.line_pt.is_none() && st.para.line_pt.is_none();
+                let more = if p.line_spacing > 0.0 { p.line_spacing } else { st.para.line_spacing.unwrap_or(1.0) } - 1.0;
+                ato + if times { more.max(0.0) * pt * 1.15 } else { 0.0 }
+            }
+            _ => ato,
+        };
         // (Its border and the room inside it are: 1pt each over the footer of a newsletter)
         let border = if st.odf { p.border.top_pt() + if p.border.bottom { p.border.bottom_pt() } else { 0.0 } } else { 0.0 };
         (mae + border + gyou + ato) * PT_TO_MM
@@ -6247,7 +6292,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     // nothing in it takes no height, and neither does the
                     // space round it
                     //
-                    // Nor does the empty paragraph between a table and the end of its cell in an
+                    // Nor does the empty paragraph between a table or a section and the end of its cell in an
                     // odt with `CollapseEmptyCellPara`, unless it has a number, a mark or a drawing
                     // (sw/source/core/layout/calcmove.cxx, SwTextNode::IsCollapse; measured on
                     // LibreOffice 26.8.3.1, 2026-12-26: neither its height nor its spacing counts; on a line grid it takes a
@@ -6255,7 +6300,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     let shut = collapses
                         && k_para > 0
                         && k_para + 1 == cell.paragraphs.len()
-                        && cell.paragraphs[k_para - 1].nested.is_some()
+                        && (cell.paragraphs[k_para - 1].nested.is_some() || para.odf_after_section)
                         && para.list == ListKind::None
                         && para.bookmarks.is_empty()
                         && para.odf_empty_span.is_none();

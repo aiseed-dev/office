@@ -3184,7 +3184,7 @@ fn the_text_of_a_docx_shape_says_the_look_of_its_style_itself() {
     let text = r#"<w:p><w:pPr><w:pStyle w:val="Big"/></w:pPr><w:r><w:t>Heading of the shape</w:t></w:r></w:p>"#;
     let one = format!(r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">{}</a:graphicData></a:graphic>"#, wsp("ellipse", 0, 20, "", text));
     let mut d = of_docx(&format!("<w:p>{}<w:r><w:t>x</w:t></w:r></w:p>", floating(1, false, &one)));
-    d.box_reader = ooxml::text_box_reader();
+    d.box_reader = ooxml::text_box_reader(Default::default());
     d.styles.push(typeset::StyleInfo {
         id: "Big".into(),
         name: "Big".into(),

@@ -1057,6 +1057,8 @@ struct OdfLines {
     even_spaces: bool,
     /// `JustifyLinesWithShrinking` ([`odf_shrinks`])
     shrinks: bool,
+    /// [`odf_tab_over_mm`]
+    tab_over_mm: f32,
 }
 
 thread_local! {
@@ -1072,7 +1074,14 @@ pub struct LineRules(Option<OdfLines>);
 /// Asian faces when the file asks for it ([`ODF_ASIAN_LINE`])
 pub fn line_rules(doc: &crate::Document) -> LineRules {
     let on = |name: &str| doc.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == name && v == "true"));
-    let rules = || OdfLines { grid: on("MsWordCompGridMetrics"), skip_blanks: on("IgnoreTabsAndBlanksForLineCalculation"), squared: doc.odf_grid_squared, even_spaces: on(ODF_EVEN_SPACES), shrinks: on("JustifyLinesWithShrinking") };
+    // (The room left of the text: LibreOffice compares the stop with the right edge of the text as
+    // it stands on the screen, where the page begins 5mm from the left)
+    let tab_over = || match (on("TabOverMargin"), on("TabOverSpacing")) {
+        (true, _) => 558.0,
+        (_, true) => doc.page.unwrap_or_default().left_mm + 5.0,
+        _ => 0.0,
+    };
+    let rules = || OdfLines { grid: on("MsWordCompGridMetrics"), skip_blanks: on("IgnoreTabsAndBlanksForLineCalculation"), squared: doc.odf_grid_squared, even_spaces: on(ODF_EVEN_SPACES), shrinks: on("JustifyLinesWithShrinking"), tab_over_mm: tab_over() };
     LineRules(ODF_LINES.with(|m| m.replace(doc.odf_source.then(rules))))
 }
 
@@ -1080,6 +1089,14 @@ pub fn line_rules(doc: &crate::Document) -> LineRules {
 /// on the line grid of the page is measured so (MEASURED on LibreOffice 26.8.3.1)
 pub fn plain_line_rules() -> LineRules {
     LineRules(ODF_LINES.with(|m| m.replace(m.get().map(|r| OdfLines { grid: false, ..r }))))
+}
+
+/// How far past the right edge of the text a right, centre or decimal tab stop of an odt may stand
+/// (mm), with the text in front of it: `TabOverMargin`, or `TabOverSpacing`, which LibreOffice
+/// writes for a docx of Word 2013 or later (sw/source/core/text/txttab.cxx,
+/// `SwTabPortion::PostFormat`). 0 for every other document: such a stop stands at the edge
+pub fn odf_tab_over_mm() -> f32 {
+    ODF_LINES.with(|m| m.get()).map_or(0.0, |r| r.tab_over_mm)
 }
 
 /// Whether an odt is being laid out on this thread

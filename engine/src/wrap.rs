@@ -354,16 +354,41 @@ pub fn from_line(a: &str) -> bool {
     a.contains("<wp:anchor ") && matches!(position(a, "<wp:positionV"), Some((from, _, _)) if from == "line")
 }
 
-/// The floats that the drawings of an anchor (the XML of one run) hang on the paragraph
-pub fn parse_floats(a: &str, c: &Ctx) -> Vec<Float> {
+/// **The drawings of an anchor's XML** (`wp:anchor` and `wp:inline`), each from its start to its own
+/// end: the text of a box can hold drawings, which belong to the box and are not given
+pub fn outer_drawings(a: &str) -> Vec<std::ops::Range<usize>> {
+    const OPEN: [&str; 2] = ["<wp:anchor", "<wp:inline"];
+    const CLOSE: [&str; 2] = ["</wp:anchor>", "</wp:inline>"];
+    let first = |from: usize, tags: [&str; 2]| tags.iter().filter_map(|t| a[from..].find(t).map(|k| (from + k, from + k + t.len()))).min();
     let mut out = Vec::new();
-    let mut rest = a;
-    while let Some(i) = rest.find("<wp:anchor ") {
-        let chunk_end = rest[i + 1..].find("<wp:anchor ").map_or(rest.len(), |e| e + i + 1);
-        out.extend(parse_one(&rest[i..chunk_end], c.box_sizes.and_then(|b| b.get(a)).copied(), c));
-        rest = &rest[chunk_end..];
+    let mut at = 0;
+    while let Some((start, _)) = first(at, OPEN) {
+        let (mut e, mut depth) = (start, 0usize);
+        loop {
+            match (first(e, OPEN), first(e, CLOSE)) {
+                (Some((o, end)), Some((c, _))) if o < c => (e, depth) = (end, depth + 1),
+                (_, Some((_, end))) => (e, depth) = (end, depth - 1),
+                (_, None) => return out,
+            }
+            if depth == 0 {
+                break;
+            }
+        }
+        out.push(start..e);
+        at = e;
     }
     out
+}
+
+/// The floating drawings of an anchor's XML, each up to the first one in its own text
+fn floating(a: &str) -> impl Iterator<Item = &str> {
+    outer_drawings(a).into_iter().map(|r| &a[r]).filter(|one| one.starts_with("<wp:anchor ")).map(|one| &one[..one[1..].find("<wp:anchor ").map_or(one.len(), |k| k + 1)])
+}
+
+/// The floats that the drawings of an anchor (the XML of one run) hang on the paragraph
+pub fn parse_floats(a: &str, c: &Ctx) -> Vec<Float> {
+    let grown = c.box_sizes.and_then(|b| b.get(a)).copied();
+    floating(a).filter_map(|one| parse_one(one, grown, c)).collect()
 }
 
 /// Where a floating drawing stands: x, y, width, height in sheet mm
@@ -438,11 +463,7 @@ fn place(s: &str, grown: Option<BoxSize>, c: &Ctx) -> Option<[f32; 4]> {
 /// front of it too ([`Covers`])
 pub fn drawing_boxes(a: &str, c: &Ctx) -> Vec<[f32; 4]> {
     let mut out = Vec::new();
-    let mut rest = a;
-    while let Some(i) = rest.find("<wp:anchor ") {
-        let end = rest[i + 1..].find("<wp:anchor ").map_or(rest.len(), |e| e + i + 1);
-        let one = &rest[i..end];
-        rest = &rest[end..];
+    for one in floating(a) {
         let (Some(head), Some([x, y, w, h])) = (open_tag(one, "<wp:anchor "), place(one, c.box_sizes.and_then(|b| b.get(a)).copied(), c)) else { continue };
         let d = |k: &str| attr_f(head, k) * EMU_MM;
         out.push([x - d("distL"), x + w + d("distR"), y - d("distT"), y + h + d("distB")]);

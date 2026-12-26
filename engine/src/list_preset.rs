@@ -340,6 +340,12 @@ impl Paragraph {
     }
 }
 
+/// Whether the face draws signs at the codes of letters
+pub fn symbol_face(face: &str) -> bool {
+    let face = face.to_ascii_lowercase();
+    face == "symbol" || face.contains("dings") || face == "monotype sorts"
+}
+
 /// **The bullets of a symbol face as the characters they look like.** A bullet is a private-use code
 /// (U+F000 and the code of the face) with its face, and the mark is set in the face of the text.
 ///
@@ -351,8 +357,8 @@ pub fn symbol_marks(text: &str, face: &str) -> String {
     if !text.chars().any(own) {
         return text.to_string();
     }
+    let pictures = symbol_face(face) && !face.eq_ignore_ascii_case("symbol");
     let face = face.to_ascii_lowercase();
-    let pictures = face.contains("dings") || face == "monotype sorts";
     text.chars()
         .map(|c| {
             if !own(c) {

@@ -159,43 +159,64 @@ fn pixels_of(tree: &usvg::Tree, pw: u32, ph: u32) -> Option<image::RgbaImage> {
     image::RgbaImage::from_raw(pw, ph, rgba)
 }
 
-fn paragraph(p: &mut typeset::Paragraph, done: &mut std::collections::HashMap<(usize, u32, u32), Option<Arc<Vec<u8>>>>) {
+type Done = std::collections::HashMap<(usize, u32, u32), Option<Arc<Vec<u8>>>>;
+
+/// The picture as a png when it is an SVG or a StarView metafile
+fn picture(bytes: &mut Arc<Vec<u8>>, w_mm: f32, h_mm: f32, done: &mut Done) {
+    let svm = crate::svm::is_svm(bytes);
+    if !svm && !book::image_format::is_svg(bytes) {
+        return;
+    }
+    // The same picture at the same size is drawn once
+    let key = (Arc::as_ptr(bytes) as usize, w_mm.round() as u32, h_mm.round() as u32);
+    let png = done.entry(key).or_insert_with(|| {
+        let png = if svm { png_of_svm(bytes, w_mm, h_mm) } else { png_of(bytes, w_mm, h_mm) };
+        png.map(Arc::new)
+    });
+    if let Some(png) = png {
+        *bytes = png.clone();
+    }
+}
+
+fn paragraph(p: &mut typeset::Paragraph, done: &mut Done) {
     for im in p.images.iter_mut().chain(p.images_new.iter_mut()) {
-        let svm = crate::svm::is_svm(&im.bytes);
-        if !svm && !book::image_format::is_svg(&im.bytes) {
+        // (An odt keeps the pictures of its text boxes beside the box, to be written again)
+        if im.shape.as_deref().is_some_and(|s| s.starts_with("<!--")) {
             continue;
         }
-        // The same picture at the same size is drawn once
-        let key = (Arc::as_ptr(&im.bytes) as usize, im.w_mm.round() as u32, im.h_mm.round() as u32);
-        let png = done.entry(key).or_insert_with(|| {
-            let png = if svm { png_of_svm(&im.bytes, im.w_mm, im.h_mm) } else { png_of(&im.bytes, im.w_mm, im.h_mm) };
-            png.map(Arc::new)
-        });
-        if let Some(png) = png {
-            im.bytes = png.clone();
+        let (w, h) = (im.w_mm, im.h_mm);
+        picture(&mut im.bytes, w, h, done);
+        // The pictures of a group that stands in the line
+        for (bytes, at) in &mut im.parts {
+            picture(bytes, w * at[2], h * at[3], done);
         }
     }
 }
 
-/// Turn the SVG pictures of a document (the body, the tables, the headers and the footers) into
-/// png pictures. Called on the copy the layout and the print take
-pub fn rasterize_document(d: &mut typeset::Document) {
-    let mut done = Default::default();
-    for b in &mut d.blocks {
+fn blocks(bs: &mut [typeset::Block], done: &mut Done) {
+    for b in bs {
         match b {
             typeset::Block::Para(p) => {
-                paragraph(p, &mut done);
+                paragraph(p, done);
                 if let Some(t) = p.nested.as_deref_mut() {
-                    t.for_each_paragraph_mut(&mut |p| paragraph(p, &mut done));
+                    t.for_each_paragraph_mut(&mut |p| paragraph(p, done));
                 }
             }
-            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| paragraph(p, &mut done)),
+            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| paragraph(p, done)),
         }
     }
-    let part = |h: &mut typeset::HeadFoot, done: &mut _| {
+}
+
+/// Turn the SVG pictures of a document (the body, the tables, the headers, the footers and the
+/// text boxes) into png pictures. Called on the copy the layout and the print take
+pub fn rasterize_document(d: &mut typeset::Document) {
+    let mut done = Done::default();
+    blocks(&mut d.blocks, &mut done);
+    let part = |h: &mut typeset::HeadFoot, done: &mut Done| {
         for p in &mut h.paragraphs {
             paragraph(p, done);
         }
+        blocks(&mut h.blocks, done);
     };
     part(&mut d.header, &mut done);
     part(&mut d.footer, &mut done);
@@ -207,6 +228,18 @@ pub fn rasterize_document(d: &mut typeset::Document) {
         part(&mut s.footer, &mut done);
         for h in [&mut s.first_header, &mut s.first_footer, &mut s.even_header, &mut s.even_footer].into_iter().flatten() {
             part(h, &mut done);
+        }
+    }
+    let vector = |p: &typeset::Paragraph| p.images.iter().any(|i| crate::svm::is_svm(&i.bytes) || book::image_format::is_svg(&i.bytes) || !i.parts.is_empty());
+    for bs in d.text_boxes.values_mut() {
+        let any = bs.iter().any(|b| match b {
+            typeset::Block::Para(p) => vector(p) || p.nested.is_some(),
+            typeset::Block::Table(t) => t.all_paragraphs().into_iter().any(vector),
+        });
+        // (the text of the others stays shared)
+        if any {
+            let own: &mut Vec<typeset::Block> = Arc::make_mut(bs);
+            blocks(own, &mut done);
         }
     }
 }
@@ -304,5 +337,34 @@ mod tests {
         assert!(book::image_format(&copy.header.paragraphs[0].images[0].bytes) == Some(book::image_format::PNG));
         // The document itself keeps the SVG
         assert!(book::image_format::is_svg(&first(&d)));
+    }
+
+    /// The pictures in a group in the line and those in the text of a box are drawn too; the ones an
+    /// odt keeps beside a box, to be written again, stay as they are
+    #[test]
+    fn the_pictures_of_groups_and_boxes_become_png_pictures() {
+        let red = Arc::new(RED.to_vec());
+        let pic = |shape: Option<&str>| typeset::InlineImage {
+            shape: shape.map(str::to_string),
+            bytes: red.clone(),
+            w_mm: 40.0,
+            h_mm: 20.0,
+            tex: None,
+            src: None,
+            off: 0,
+            fill: None,
+            parts: vec![(red.clone(), [0.0, 0.0, 0.5, 0.5])],
+            valign: Default::default(),
+        };
+        let para = typeset::Paragraph { images: vec![pic(None), pic(Some("<!--odt-box-picture r1-->"))], ..Default::default() };
+        let mut d = typeset::Document { blocks: vec![typeset::Block::Para(para.clone())], ..Default::default() };
+        d.text_boxes.insert("box".into(), Arc::new(vec![typeset::Block::Para(para)]));
+        rasterize_document(&mut d);
+        let inside = d.text_boxes["box"].clone();
+        for b in d.blocks.iter().chain(inside.iter()) {
+            let typeset::Block::Para(p) = b else { panic!("no paragraph") };
+            assert!(p.images[0].bytes.starts_with(b"\x89PNG") && p.images[0].parts[0].0.starts_with(b"\x89PNG"));
+            assert!(p.images[1].bytes.starts_with(b"<svg"));
+        }
     }
 }

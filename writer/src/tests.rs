@@ -7793,6 +7793,34 @@ mod review_tests {
         });
     }
 
+    /// A heading made of a paragraph of an odt is of the file's heading style, not of the style the
+    /// paragraph had, and back in the text it is of the standard style
+    #[gpui::test]
+    fn a_heading_made_in_an_odt_takes_the_style_of_the_file(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let dir = std::env::temp_dir().join(format!("writer-odt-heading-{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&dir);
+            this.open_odt(&dir.join("contextual-off-neighbour.odt"), include_bytes!("../../odt/testdata/contextual-off-neighbour.odt").to_vec());
+            this.release_lock();
+            let _ = std::fs::remove_dir_all(&dir);
+            this.view_only = false;
+            this.native = false;
+            this.ed.move_to(0, false);
+            this.set_para_style(2);
+            let p = this.doc.paragraphs().next().unwrap();
+            assert_eq!((p.style, p.style_id.as_deref()), (typeset::ParaStyle::Heading(2), None));
+            let (bytes, _) = odt::write_bytes(&this.doc_for_save(None)).expect("odt");
+            let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+            let mut c = String::new();
+            std::io::Read::read_to_string(&mut z.by_name("content.xml").expect("content"), &mut c).expect("text");
+            assert!(c.contains("text:outline-level=\"2\"") && c.contains("Heading_20_2"), "{c}");
+            this.set_para_style(0);
+            let p = this.doc.paragraphs().next().unwrap();
+            assert_eq!((p.style, p.style_id.as_deref()), (typeset::ParaStyle::Body, Some("Standard")));
+        });
+    }
+
     /// An odt that says recording is on opens with the Track changes switch on, also when it
     /// holds no change
     #[gpui::test]
