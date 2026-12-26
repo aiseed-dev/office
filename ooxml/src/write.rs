@@ -9,7 +9,11 @@ use quick_xml::Writer;
 
 use super::read::*;
 
+mod original;
+mod package;
 mod para_props;
+use original::{Before, Kept};
+use package::NewParts;
 
 pub(super) const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#;
@@ -4167,12 +4171,17 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     // and writing an unchanged header again from the model loses what the
     // model does not hold (2026-09-29)
     let mut original = original;
-    let before: Option<Document> = original.as_mut().and_then(|r| {
-        r.seek(std::io::SeekFrom::Start(0)).ok()?;
-        let d = crate::read(&mut *r).ok().map(|(d, _)| d);
-        r.seek(std::io::SeekFrom::Start(0)).ok()?;
-        d
-    });
+    let Before {
+        doc: before,
+        next_ids,
+        orig_num,
+        used_names,
+        used_ids,
+        part_rels,
+        note_parts: orig_note_parts,
+        document: orig_document,
+        old_indent,
+    } = Before::look(&mut original);
     let unchanged = |a: &typeset::HeadFoot, b: &typeset::HeadFoot, footer: bool, base: f32| {
         a.part == b.part && a.anchors == b.anchors && {
             let ((x, p), (y, q)) = (hf_xml_media(a, footer, base, ""), hf_xml_media(b, footer, base, ""));
@@ -4194,71 +4203,8 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     // 出るので、知っている側へ移しました
     // 開いた元があるかを、段落を書く所へ伝えます(行の高さの決めに使います)
     SARA.with(|c| c.set(original.is_none()));
-    // Whether the original package keeps its numbering: only then do the
-    // paragraphs name the lists they read
-    let mut next_ids = (1, 1);
-    let orig_num = original.as_mut().is_some_and(|r| {
-        let has = r.seek(std::io::SeekFrom::Start(0)).is_ok()
-            && zip::ZipArchive::new(&mut *r).is_ok_and(|mut z| {
-                let name = z.file_names().find(|n| n.starts_with("word/numbering") && n.ends_with(".xml")).map(str::to_string);
-                if let Some(mut f) = name.and_then(|n| z.by_name(&n).ok()) {
-                    let mut xml = String::new();
-                    let _ = f.read_to_string(&mut xml);
-                    next_ids = numbering_next_ids(&xml);
-                    true
-                } else {
-                    false
-                }
-            });
-        let _ = r.seek(std::io::SeekFrom::Start(0));
-        has
-    });
     ORIG_NUM.with(|c| c.set(orig_num));
     ORIG_NEXT.with(|c| c.set(next_ids));
-    // The header and footer parts that the model holds without a part of the package, and the
-    // section properties of the sections that came from an odt
-    let mut part_rels: std::collections::BTreeMap<String, String> = Default::default();
-    let mut orig_note_parts: std::collections::BTreeMap<&str, String> = Default::default();
-    let (used_names, used_ids) = original.as_mut().map_or_else(Default::default, |r| {
-        let mut names = std::collections::HashSet::new();
-        let mut ids = std::collections::HashSet::new();
-        if r.seek(std::io::SeekFrom::Start(0)).is_ok() {
-            if let Ok(mut z) = zip::ZipArchive::new(&mut *r) {
-                names = z.file_names().map(str::to_string).collect();
-                // The notes. A part named `footnotes2.xml` is written with the usual name (below)
-                for (usual, stem) in [("word/footnotes.xml", "word/footnotes"), ("word/endnotes.xml", "word/endnotes")] {
-                    let numbered = || names.iter().find(|n| n.strip_prefix(stem).and_then(|n| n.strip_suffix(".xml")).is_some_and(|n| n.chars().all(|c| c.is_ascii_digit())));
-                    let Some(name) = names.get(usual).or_else(numbered) else { continue };
-                    let mut t = Vec::new();
-                    if z.by_name(name).is_ok_and(|mut f| f.read_to_end(&mut t).is_ok()) {
-                        orig_note_parts.insert(usual, String::from_utf8_lossy(&t).into_owned());
-                    }
-                    let mut t = String::new();
-                    if name != usual && z.by_name(&rels_path(name)).is_ok_and(|mut f| f.read_to_string(&mut t).is_ok()) {
-                        part_rels.insert(rels_path(usual), t);
-                    }
-                }
-                // The relationships of the headers, footers and notes
-                for n in names.iter().filter(|n| n.starts_with("word/_rels/") && !n.ends_with("/document.xml.rels")) {
-                    let mut t = String::new();
-                    if z.by_name(n).is_ok_and(|mut f| f.read_to_string(&mut t).is_ok()) {
-                        part_rels.insert(n.clone(), t);
-                    }
-                }
-                if let Ok(mut f) = z.by_name("word/_rels/document.xml.rels") {
-                    let mut t = String::new();
-                    let _ = f.read_to_string(&mut t);
-                    for part in t.split("Id=\"").skip(1) {
-                        if let Some(e) = part.find('"') {
-                            ids.insert(part[..e].to_string());
-                        }
-                    }
-                }
-            }
-        }
-        let _ = r.seek(std::io::SeekFrom::Start(0));
-        (names, ids)
-    });
     let own_lists = super::write_lists::with_own_lists(doc, orig_num);
     let doc = own_lists.as_ref().unwrap_or(doc);
     // The notes the original does not have (the document came from an odt, or it is saved to a new
@@ -4277,29 +4223,6 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     // The paragraphs and tables of the file that were not edited are written as they were read,
     // when the package is the one they were read from
     verbatim_end();
-    let orig_document: Option<String> = original.as_mut().and_then(|r| {
-        r.seek(std::io::SeekFrom::Start(0)).ok()?;
-        let text = zip::ZipArchive::new(&mut *r).ok().and_then(|mut z| {
-            let mut f = z.by_name("word/document.xml").ok()?;
-            let mut t = String::new();
-            f.read_to_string(&mut t).ok()?;
-            Some(t)
-        });
-        let _ = r.seek(std::io::SeekFrom::Start(0));
-        text
-    });
-    // (a new file says that it is of Word 2013 or later, `NEW_SETTINGS`)
-    let old_indent = original.as_mut().is_some_and(|r| {
-        let _ = r.seek(std::io::SeekFrom::Start(0));
-        let text = zip::ZipArchive::new(&mut *r).ok().and_then(|mut z| {
-            let name = z.file_names().find(|n| n.starts_with("word/settings") && n.ends_with(".xml")).map(str::to_string)?;
-            let mut t = String::new();
-            z.by_name(&name).ok()?.read_to_string(&mut t).ok()?;
-            Some(t)
-        });
-        let _ = r.seek(std::io::SeekFrom::Start(0));
-        super::read::old_table_indent(text.as_deref().unwrap_or(""))
-    });
     OLD_INDENT.with(|c| c.set(old_indent));
     if let Some(xml) = &orig_document {
         verbatim_begin(xml);
@@ -4310,13 +4233,6 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     let body = strip_odf_marks(body);
     SARA.with(|c| c.set(false));
     ORIG_NUM.with(|c| c.set(false));
-    // 今回こちらが作り直す部品の名前(これ以外の joimg は既存画像として持ち越す)
-    let regen_media: Vec<String> = new_media.iter().enumerate()
-        .map(|(i, m)| {
-            let (ext, _) = image_kind(m);
-            format!("word/media/joimg{}.{ext}", i + 1)
-        })
-        .collect();
     // ヘッダー・フッター。モデルに持っているもの(編集できたもの)だけ作り直す。
     // paragraphs が空 = 触っていない/持てなかった部品 → 原本のまま持ち越す。
     // 透かしはヘッダーの1段落目に VML として差し込む(Word の作法)
@@ -4351,33 +4267,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     let mut extra: Vec<(String, String)> = Vec::new();
     if let Some(o) = before.as_ref() {
         let base = doc.base_pt();
-        let mut pairs: Vec<(&typeset::HeadFoot, &typeset::HeadFoot, bool)> = Vec::new();
-        for (a, b, f) in [
-            (&doc.first_header, &o.first_header, false),
-            (&doc.first_footer, &o.first_footer, true),
-            (&doc.even_header, &o.even_header, false),
-            (&doc.even_footer, &o.even_footer, true),
-        ] {
-            if let (Some(x), Some(y)) = (a, b) {
-                pairs.push((x, y, f));
-            }
-        }
-        for (k, h) in &doc.sect_hf {
-            let Some(oh) = o.sect_hf.get(k) else { continue };
-            pairs.push((&h.header, &oh.header, false));
-            pairs.push((&h.footer, &oh.footer, true));
-            for (a, b, f) in [
-                (&h.first_header, &oh.first_header, false),
-                (&h.first_footer, &oh.first_footer, true),
-                (&h.even_header, &oh.even_header, false),
-                (&h.even_footer, &oh.even_footer, true),
-            ] {
-                if let (Some(x), Some(y)) = (a, b) {
-                    pairs.push((x, y, f));
-                }
-            }
-        }
-        for (now, was, footer) in pairs {
+        for (now, was, footer) in headers_with_before(doc, o) {
             let Some(name) = now.part.clone() else { continue };
             if now.paragraphs.is_empty() || unchanged(was, now, footer, base) || extra.iter().any(|(n, _)| *n == name)
                 || hdr.as_ref().is_some_and(|(n, _)| *n == name)
@@ -4395,609 +4285,75 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         doc.footnotes.iter().filter(|n| n.added && !n.endnote).collect();
     let ends_add: Vec<&typeset::Footnote> =
         doc.footnotes.iter().filter(|n| n.added && n.endnote).collect();
-    // The parts of notes that change: a note this program wrote at an earlier save and the
-    // document no longer has goes (it was undone; its number can be given again), the edited notes
-    // are written in their places, and the added ones after the others
     let mut note_parts: Vec<(String, String)> = Vec::new();
-    for (endnote, add) in [(false, &notes_add), (true, &ends_add)] {
-        let part = if endnote { "word/endnotes.xml" } else { "word/footnotes.xml" };
-        let orig = orig_note_parts.get(part);
-        let mut needs = PartNeeds::new(part_rels.get(&rels_path(part)).map_or("", |s| s.as_str()));
-        let written = doc.footnotes.iter().filter(|n| n.endnote == endnote && (n.added || n.edited)).flat_map(|n| &n.paragraphs);
-        let xml = needs.with_links(written, |needs| {
-            let mut kept = orig.map(|o| drop_orphan_notes(o, doc, endnote));
-            if let (Some(k), Some(b)) = (&mut kept, &before) {
-                let mut write = |p: &Paragraph| note_paras(std::slice::from_ref(p), needs, doc.base_pt());
-                *k = super::write_notes::with_edits(k, doc, &b.footnotes, endnote, &mut write);
-            }
-            if add.is_empty() { kept } else { Some(notes_xml(kept.as_deref(), add, endnote, doc.base_pt(), needs)) }
-        });
-        if let Some(xml) = xml.filter(|x| Some(x) != orig) {
-            note_parts.push((part.to_string(), xml));
-            part_needs.push((part.to_string(), needs));
-        }
+    for (part, xml, needs) in note_changes(doc, before.as_ref(), &orig_note_parts, &part_rels) {
+        note_parts.push((part.to_string(), xml));
+        part_needs.push((part.to_string(), needs));
     }
 
-    // [Content_Types] と本文の rels は、挿した画像のぶんを織り込んで作り直す
-    let mut orig_ct: Option<String> = None;
-    let mut orig_rels: Option<String> = None;
-    let mut orig_settings: Option<String> = None;
-    let mut orig_core: Option<String> = None;
-    let mut orig_root_rels: Option<String> = None;
-    // **箇条書きが1つでもあれば、番号の定義を置きます**(2026-09-01)
-    let iru_ban = super::write_styles::define_lists(doc)
-        || body.contains("<w:numId ")
-        || !doc.box_lists.is_empty()
-        || [&doc.header, &doc.footer].iter().any(|h| h.paragraphs.iter().any(|p| p.list != ListKind::None));
-    let mut orig_has_num = false;
-    let mut orig_has_styles = false;
-    // A font table in the original is kept as it is; ours is added only to a
-    // document whose styles and theme we write
-    let mut orig_has_fonts = false;
-    // Parts of the original that a template replaces (its styles and theme).
-    // Their relationships and content types go with them, below
-    let mut replaced: Vec<String> = Vec::new();
-    let has_props = doc.props != Default::default();
-    let mut dropped_vba = false;
-    // Word's extension parts of the comments (replies, done state, durable ids, UTC dates)
-    // point at paragraph ids of the original comments.xml. When the comments were changed,
-    // comments.xml is written again and they would point nowhere, so they are dropped
-    let mut drop_cmt_ext = false;
-    if let Some(src) = original {
-        if let Ok(mut z) = zip::ZipArchive::new(src) {
-            if let Ok(mut f) = z.by_name("word/comments.xml") {
-                let mut t = String::new();
-                if f.read_to_string(&mut t).is_ok() {
-                    // They stay as long as every paragraph id of the original is still written
-                    let was: Vec<String> = super::read::parse_comments(&t).values().flat_map(|c| c.para_ids.clone()).filter(|i| !i.is_empty()).collect();
-                    let now: std::collections::HashSet<&str> = cmts_out.iter().flat_map(|c| c.para_ids.iter().map(|i| i.as_str())).collect();
-                    drop_cmt_ext = was.iter().any(|i| !now.contains(i.as_str()));
-                }
-            }
-            // `word/styles2.xml`, `word/settings2.xml`: some programs number the parts that there is
-            // one of. They get their usual names, and so what was changed is written into them
-            let usual: Vec<(String, String)> = {
-                let names: Vec<&str> = z.file_names().collect();
-                names.iter().filter_map(|n| {
-                    let stem = n.strip_prefix("word/")?.strip_suffix(".xml")?;
-                    let base = stem.trim_end_matches(|c: char| c.is_ascii_digit());
-                    let to = format!("word/{base}.xml");
-                    let one = ["styles", "settings", "numbering", "comments", "footnotes", "endnotes"].contains(&base) && base != stem;
-                    let alone = !names.contains(&to.as_str()) && names.iter().filter(|m| m.strip_prefix("word/").and_then(|m| m.strip_suffix(".xml")).is_some_and(|m| m.trim_end_matches(|c: char| c.is_ascii_digit()) == base)).count() == 1;
-                    (one && alone).then(|| (n.to_string(), to))
-                }).flat_map(|(from, to)| {
-                    let rels = |n: &str| n.replacen("word/", "word/_rels/", 1) + ".rels";
-                    [(rels(&from), rels(&to)), (from, to)]
-                }).collect()
-            };
-            let rename = |mut text: String, rels: bool| {
-                for (from, to) in usual.iter().filter(|(f, _)| f.ends_with(".xml")) {
-                    text = text.replace(&format!("\"/{from}\""), &format!("\"/{to}\""));
-                    if rels {
-                        text = text.replace(&format!("Target=\"{}\"", &from[5..]), &format!("Target=\"{}\"", &to[5..]));
-                    }
-                }
-                text
-            };
-            for i in 0..z.len() {
-                let mut f = match z.by_index(i) {
-                    Ok(f) => f,
-                    Err(_) => continue,
-                };
-                let name = match usual.iter().find(|(from, _)| from == f.name()) {
-                    Some((_, to)) => to.clone(),
-                    None => f.name().to_string(),
-                };
-                // 本文だけがこちらの管轄。他の部品は原本のまま
-                if name == "word/document.xml" {
-                    continue;
-                }
-                // A VBA project is not carried (it is never run, and the save says it does
-                // not write it); its relationship and the macro-enabled content type go below
-                if is_vba_part(&name) && !book::macros::keep_vba() {
-                    dropped_vba = true;
-                    continue;
-                }
-                // テンプレートを渡されたときは、原本のスタイル定義を
-                // 持ち越さずこちらで作り直す(下の styles_from_theme)
-                // **名前は `styles.xml` とは限りません。** 部品の在り処は
-                // 関係が決めるので、`styles2.xml` のような名前も来ます。
-                // 内閣府の document_4 がそれで、こちらの `styles.xml` を
-                // 足してしまい、同じ種類の関係が2つある docx になって
-                // いました(2026-09-01。python-docx が読めません)
-                if name.starts_with("word/numbering") && name.ends_with(".xml") {
-                    orig_has_num = true; // 原本の定義を持ち越す(下で作らない)
-                }
-                if name.starts_with("word/fontTable") && name.ends_with(".xml") {
-                    orig_has_fonts = true;
-                }
-                // A template brings its own theme, written below with the
-                // styles. Carrying the original's over as well put two
-                // `word/theme/theme1.xml` in the zip, and the save failed
-                if theme.is_some() && name.starts_with("word/theme/") {
-                    replaced.push(name);
-                    continue;
-                }
-                if name.starts_with("word/styles") && name.ends_with(".xml") {
-                    if theme.is_some() {
-                        replaced.push(name);
-                        continue;
-                    }
-                    orig_has_styles = true; // 原本の定義を持ち越す(下で作らない)
-                }
-                let mut buf = Vec::new();
-                if f.read_to_end(&mut buf).is_err() {
-                    continue;
-                }
-                // このアプリで足したスタイルは、原本の styles.xml へ
-                // **追記だけ**する(core.xml と同じ外科術 — 作り直さない)
-                if name == "word/styles.xml" {
-                    let s0 = String::from_utf8_lossy(&buf).to_string();
-                    // 原本のスタイルは据え置きですが、**性質を触った物だけ**は
-                    // 書き戻します(2026-08-28)。触っていない物は1字も動きません
-                    let mut s = patch_style_props(&s0, doc, before.as_ref().map(|d| d.styles.as_slice()));
-                    let add = super::write_styles::new_styles_xml(doc, &s, orig_num);
-                    if !add.is_empty() {
-                        if let Some(pnt) = s.rfind("</w:styles>") {
-                            s.insert_str(pnt, &add);
-                        }
-                    }
-                    if s != s0 {
-                        zip.start_file(name, opts).map_err(|e| e.to_string())?;
-                        zip.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
-                        continue;
-                    }
-                }
-                // The lists this writer adds (a mark picked in the gallery) go into the numbering part
-                // of the original, after its own definitions
-                if name.starts_with("word/numbering") && name.ends_with(".xml") && orig_num {
-                    let specs = list_specs(doc);
-                    if !specs.is_empty() || !doc.box_lists.is_empty() {
-                        let s0 = String::from_utf8_lossy(&buf).to_string();
-                        let s = numbering_add_specs(&s0, &specs, ORIG_NEXT.with(|c| c.get()));
-                        let s = numbering_with_box_lists(&s, &doc.box_lists);
-                        zip.start_file(name, opts).map_err(|e| e.to_string())?;
-                        zip.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
-                        continue;
-                    }
-                }
-                if name == "[Content_Types].xml" {
-                    orig_ct = Some(rename(String::from_utf8_lossy(&buf).to_string(), false));
-                    continue;
-                }
-                if name == "word/_rels/document.xml.rels" {
-                    orig_rels = Some(rename(String::from_utf8_lossy(&buf).to_string(), true));
-                    continue;
-                }
-                // 設定(ページの色・ハイフネーション)は織り込んで書き直す
-                if name == "word/settings.xml" {
-                    orig_settings = Some(String::from_utf8_lossy(&buf).to_string());
-                    continue;
-                }
-                // 文書の情報。作成者などを織り込んで書き直す
-                if name == "docProps/core.xml" {
-                    orig_core = Some(String::from_utf8_lossy(&buf).to_string());
-                    continue;
-                }
-                if name == "_rels/.rels" {
-                    orig_root_rels = Some(String::from_utf8_lossy(&buf).to_string());
-                    continue;
-                }
-                if drop_cmt_ext
-                    && matches!(name.as_str(), "word/commentsExtended.xml" | "word/commentsIds.xml" | "word/commentsExtensible.xml")
-                {
-                    continue;
-                }
-                // コメントを持っているなら comments.xml はこちらが作り直す
-                if name == "word/comments.xml" && !cmts_out.is_empty() {
-                    continue;
-                }
-                // The notes, and the relationships of the parts written here, are written below
-                if note_parts.iter().any(|(n, _)| *n == name) || part_needs.iter().any(|(n, _)| rels_path(n) == name) {
-                    continue;
-                }
-                // 今回作り直す画像の実体だけは持ち越さない(二重に持たない)。
-                // 開き直した後の joimg は「既存の画像」なので、普通に持ち越す
-                if regen_media.contains(&name) {
-                    continue;
-                }
-                // 作り直すヘッダー・フッターの部品も持ち越さない(後で書く)
-                if hdr.as_ref().is_some_and(|(n, _)| *n == name)
-                    || ftr.as_ref().is_some_and(|(n, _)| *n == name)
-                    || extra.iter().any(|(n, _)| *n == name)
-                {
-                    continue;
-                }
-                zip.start_file(name, opts).map_err(|e| e.to_string())?;
-                zip.write_all(&buf).map_err(|e| e.to_string())?;
-            }
-        }
+    let new = NewParts {
+        doc,
+        theme,
+        before: before.as_ref(),
+        orig_num,
+        media: &new_media,
+        hdr: &hdr,
+        ftr: &ftr,
+        extra: &extra,
+        part_needs: &part_needs,
+        note_parts: &note_parts,
+        new_hf,
+        comments: &cmts_out,
+        notes: !notes_add.is_empty(),
+        endnotes: !ends_add.is_empty(),
+        // **箇条書きが1つでもあれば、番号の定義を置きます**(2026-09-01)
+        lists: super::write_styles::define_lists(doc)
+            || body.contains("<w:numId ")
+            || !doc.box_lists.is_empty()
+            || [&doc.header, &doc.footer].iter().any(|h| h.paragraphs.iter().any(|p| p.list != ListKind::None)),
+        settings: doc.page_color.is_some() || doc.hyphenate || doc.protection.is_some() || even_odd_now || model_settings,
+        even_odd: even_odd_now,
+        is_new,
+        props: doc.props != Default::default(),
+        body: &body,
+    };
+    let mut kept = Kept::carry(&new, original, &mut zip, opts)?;
+    let mut put = |name: &str, data: &[u8]| -> Result<(), String> {
+        zip.start_file(name, opts).map_err(|e| e.to_string())?;
+        zip.write_all(data).map_err(|e| e.to_string())
+    };
+    // (the parts in the order they stand in the file)
+    put("[Content_Types].xml", new.content_types(&mut kept).as_bytes())?;
+    put("_rels/.rels", new.root_rels(&mut kept).as_bytes())?;
+    if new.props || kept.core.is_some() {
+        put("docProps/core.xml", new.core(&mut kept).as_bytes())?;
     }
-
-    if drop_cmt_ext {
-        if let Some(r) = orig_rels.as_mut() {
-            *r = drop_relationships(r, &["/commentsExtended\"", "/commentsIds\"", "/commentsExtensible\""]);
-        }
-        if let Some(ct) = orig_ct.as_mut() {
-            for n in ["commentsExtended", "commentsIds", "commentsExtensible"] {
-                *ct = drop_override(ct, &format!("/word/{n}.xml"));
-            }
-        }
-    }
-
-    if dropped_vba {
-        if let Some(r) = orig_rels.as_mut() {
-            *r = drop_relationships(r, &["/vbaProject\"", "/vbaData\""]);
-        }
-    }
-
-    // The original's relationships to the styles and theme a template
-    // replaced, and their content types, go too. Left in, the relationship
-    // to a `styles2.xml` pointed at a part no longer there, and ours was not
-    // added because one of that type was already present
-    if !replaced.is_empty() {
-        if let Some(r) = orig_rels.as_mut() {
-            *r = drop_relationships(r, &["/styles\"", "/stylesWithEffects\"", "/theme\""]);
-        }
-        if let Some(ct) = orig_ct.as_mut() {
-            for name in &replaced {
-                *ct = drop_override(ct, &format!("/{name}"));
-            }
-        }
-    }
-
-    // The font table goes with the theme we write: it gives Word the other
-    // names of the theme's fonts (ECMA-376 Part 1, 17.8.3.1 altName)
-    let add_fonts = !orig_has_styles
-        && !orig_has_fonts
-        && !orig_rels.as_deref().is_some_and(|r| r.contains("/fontTable\""));
-
-    // [Content_Types]。挿した画像の拡張子とヘッダー・フッターの宣言が無ければ足す
-    {
-        // The main type follows the extension being saved to: macro-enabled for .docm and .dotm,
-        // an ordinary document otherwise (the project is not written there)
-        let mut ct = book::macros::retarget_main_type(&orig_ct.unwrap_or_else(|| CONTENT_TYPES.to_string()));
-        let mut add = String::new();
-        let hf_pics = part_needs.iter().flat_map(|(_, m)| &m.media).chain(new_hf.iter().flat_map(|x| &x.needs.media));
-        for m in new_media.iter().chain(hf_pics) {
-            let (ext, ty) = image_kind(m);
-            let decl = format!(r#"<Default Extension="{ext}" ContentType="{ty}"/>"#);
-            if !ct.contains(&format!("Extension=\"{ext}\"")) && !add.contains(&decl) {
-                add.push_str(&decl);
-            }
-        }
-        for (name, ty) in [
-            (hdr.as_ref().map(|(n, _)| n.as_str()),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"),
-            (ftr.as_ref().map(|(n, _)| n.as_str()),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"),
-            ((doc.page_color.is_some() || doc.hyphenate || doc.protection.is_some() || even_odd_now || model_settings)
-                .then_some("word/settings.xml"),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"),
-            ((!cmts_out.is_empty()).then_some("word/comments.xml"),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"),
-            ((!notes_add.is_empty()).then_some("word/footnotes.xml"),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"),
-            ((!ends_add.is_empty()).then_some("word/endnotes.xml"),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"),
-            ((has_props || orig_core.is_some()).then_some("docProps/core.xml"),
-             "application/vnd.openxmlformats-package.core-properties+xml"),
-            ((iru_ban && !orig_has_num).then_some("word/numbering.xml"),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"),
-            ((!orig_has_styles).then_some("word/styles.xml"),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"),
-            ((!orig_has_styles).then_some("word/theme/theme1.xml"),
-             "application/vnd.openxmlformats-officedocument.theme+xml"),
-            (add_fonts.then_some("word/fontTable.xml"),
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"),
-        ] {
-            let Some(name) = name else { continue };
-            if !ct.contains(&format!("PartName=\"/{name}\"")) {
-                add.push_str(&format!(
-                    r#"<Override PartName="/{name}" ContentType="{ty}"/>"#));
-            }
-        }
-        for x in new_hf {
-            let ty = if x.footer { "footer" } else { "header" };
-            if !ct.contains(&format!("PartName=\"/{}\"", x.name)) {
-                add.push_str(&format!(
-                    r#"<Override PartName="/{}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{ty}+xml"/>"#,
-                    x.name
-                ));
-            }
-        }
-        if !add.is_empty() {
-            if let Some(p) = ct.rfind("</Types>") {
-                ct.insert_str(p, &add);
-            }
-        }
-        zip.start_file("[Content_Types].xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(ct.as_bytes()).map_err(|e| e.to_string())?;
-    }
-    {
-        let mut rr = orig_root_rels.unwrap_or_else(|| ROOT_RELS.to_string());
-        // Checked by the relationship's type: Office writes the target as
-        // `/docProps/core.xml`, and a check on the relative form added a
-        // second core-properties relationship (2026-09-29)
-        if (has_props || orig_core.is_some())
-            && !rr.contains("relationships/metadata/core-properties\"")
-        {
-            if let Some(i) = rr.rfind("</Relationships>") {
-                rr.insert_str(i, concat!(
-                    r#"<Relationship Id="rIdJOcore" "#,
-                    r#"Type="http://schemas.openxmlformats.org/package/2006/"#,
-                    r#"relationships/metadata/core-properties" "#,
-                    r#"Target="docProps/core.xml"/>"#,
-                ));
-            }
-        }
-        zip.start_file("_rels/.rels", opts).map_err(|e| e.to_string())?;
-        zip.write_all(rr.as_bytes()).map_err(|e| e.to_string())?;
-    }
-
-    // 文書の情報(docProps/core.xml)。原本の他の欄(日時など)は残し、
-    // こちらが持つ5つの欄だけ置き直す。空の欄は消す
-    if has_props || orig_core.is_some() {
-        let mut cx = orig_core.unwrap_or_else(|| concat!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
-            "<cp:coreProperties ",
-            "xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" ",
-            "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ",
-            "xmlns:dcterms=\"http://purl.org/dc/terms/\" ",
-            "xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" ",
-            "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">",
-            "</cp:coreProperties>",
-        ).to_string());
-        for (tag, val) in [
-            ("dc:creator", &doc.props.creator),
-            ("dc:title", &doc.props.title),
-            ("cp:keywords", &doc.props.keywords),
-            ("dc:subject", &doc.props.subject),
-            ("dc:description", &doc.props.description),
-        ] {
-            // 既存の欄を外す(<tag>…</tag> と <tag/> の両方)
-            let open = format!("<{tag}");
-            while let Some(i) = cx.find(&open) {
-                let close = format!("</{tag}>");
-                if let Some(j) = cx[i..].find(&close) {
-                    cx.replace_range(i..i + j + close.len(), "");
-                } else if let Some(j) = cx[i..].find("/>") {
-                    cx.replace_range(i..i + j + 2, "");
-                } else {
-                    break;
-                }
-            }
-            if !val.is_empty() {
-                if let Some(i) = cx.rfind("</cp:coreProperties>") {
-                    cx.insert_str(i, &format!("<{tag}>{}</{tag}>", esc(val)));
-                }
-            }
-        }
-        zip.start_file("docProps/core.xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(cx.as_bytes()).map_err(|e| e.to_string())?;
-    }
-
     // スタイル定義。テンプレートがあればそこから作り、無ければ同梱の
-    // 既定のひな型を入れます。
-    // このアプリで足したスタイルはその後ろに追記する
-    if !orig_has_styles {
-        // **新規の文書は同梱の既定のひな型を持ちます**(2026-08-26 発注者
-        // 「初期設定ができていないのでは」)。前は最小の6スタイルだけで、
-        // 既定の書体も大きさも styles.xml に入っていませんでした。それでは
-        // 開く機械ごとに見た目が変わります
-        let fallback;
-        let t = match theme {
-            Some(t) => t,
-            None => {
-                fallback = typeset::theme::default_theme();
-                &fallback
-            }
-        };
-        let mut s = styles_from_theme(t, &doc.lang_default);
-        let add = super::write_styles::new_styles_xml(doc, &s, orig_num);
-        if let Some(pnt) = s.rfind("</w:styles>") {
-            s.insert_str(pnt, &add);
-        }
-        zip.start_file("word/styles.xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
-
+    // 既定のひな型を入れます
+    if !kept.has_styles {
+        put("word/styles.xml", new.styles().as_bytes())?;
         // **役ごとの書体はテーマが持ちます**(major = ゴシック、
         // minor = 明朝)。styles.xml が参照するので、対で置きます
-        zip.start_file("word/theme/theme1.xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(crate::theme::xml().as_bytes()).map_err(|e| e.to_string())?;
+        put("word/theme/theme1.xml", crate::theme::xml().as_bytes())?;
     }
-    if add_fonts {
-        zip.start_file("word/fontTable.xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(crate::theme::font_table_xml().as_bytes()).map_err(|e| e.to_string())?;
+    if kept.add_fonts {
+        put("word/fontTable.xml", crate::theme::font_table_xml().as_bytes())?;
     }
-
-
-    // 本文の rels。原本の関係(既存の画像・ヘッダー等)は残し、
-    // 挿した画像のぶん(rIdJO1〜)と、新しく作るヘッダー・フッターを足す
-    if orig_rels.is_some() || !new_media.is_empty() || hdr.is_some() || ftr.is_some()
-        || doc.page_color.is_some() || doc.hyphenate || doc.protection.is_some() || even_odd_now || model_settings
-        || !new_hf.is_empty()
-        || !cmts_out.is_empty() || !orig_has_styles || !collect_links(doc).is_empty()
-        || (iru_ban && !orig_has_num)
-    {
-        let mut rels = orig_rels.unwrap_or_else(|| {
-            concat!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
-                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>"
-            ).to_string()
-        });
-        // 今回作り直す番号(rIdJO1〜n)だけ除いておく。残すと Id が重なる。
-        // それより先の rIdJO は開き直した既存画像の参照なので触らない
-        for n in 1..=new_media.len() {
-            let needle = format!("<Relationship Id=\"rIdJO{n}\"");
-            if let Some(i) = rels.find(&needle) {
-                if let Some(j) = rels[i..].find("/>") {
-                    rels.replace_range(i..i + j + 2, "");
-                }
-            }
-        }
-        let mut add = String::new();
-        for (i, m) in new_media.iter().enumerate() {
-            let n = i + 1;
-            let (ext, _) = image_kind(m);
-            add.push_str(&format!(
-                r#"<Relationship Id="rIdJO{n}" Type="{RNS_DOC}/image" Target="media/joimg{n}.{ext}"/>"#
-            ));
-        }
-        // リンクの関係(外部の的)。**書いた r:id は必ず宣言する** —
-        // 宣言の無い r:id は Word が「修復」に入る。前の保存が残した
-        // 同じ Id は除いてから置き直す(番号は collect_links の並び)
-        for i in 0..collect_links(doc).len() {
-            let rid = link_rid(i);
-            let needle = format!("<Relationship Id=\"{rid}\"");
-            if let Some(at) = rels.find(&needle) {
-                if let Some(j) = rels[at..].find("/>") {
-                    rels.replace_range(at..at + j + 2, "");
-                }
-            }
-        }
-        for (i, url) in collect_links(doc).into_iter().enumerate() {
-            add.push_str(&format!(
-                r#"<Relationship Id="{}" Type="{RNS_DOC}/hyperlink" Target="{}" TargetMode="External"/>"#,
-                link_rid(i),
-                esc(&url),
-            ));
-        }
-        // コメント(comments.xml)への関係。無いときだけ足す
-        if !cmts_out.is_empty() && !rels.contains("Target=\"comments.xml\"") {
-            add.push_str(&format!(
-                r#"<Relationship Id="rIdJOcm" Type="{RNS_DOC}/comments" Target="comments.xml"/>"#
-            ));
-        }
-        // 注(footnotes.xml / endnotes.xml)への関係。無いときだけ足す
-        for (need, id, kind, target) in [
-            (!notes_add.is_empty(), "rIdJOfn", "footnotes", "footnotes.xml"),
-            (!ends_add.is_empty(), "rIdJOen", "endnotes", "endnotes.xml"),
-        ] {
-            if need && !rels.contains(&format!("Target=\"{target}\"")) {
-                add.push_str(&format!(
-                    r#"<Relationship Id="{id}" Type="{RNS_DOC}/{kind}" Target="{target}"/>"#
-                ));
-            }
-        }
-        // **スタイルとテーマへの関係。** こちらが styles.xml を作ったときは
-        // 対で theme1.xml も置くので、両方の関係が要ります。無いと Word が
-        // テーマの書体を解けず、役ごとの分け(見出し=ゴシック/本文=明朝)が
-        // 効きません
-        if iru_ban && !orig_has_num
-            && !rels.contains("/numbering\"") && !add.contains("/numbering\"")
-        {
-            add.push_str(&format!(
-                r#"<Relationship Id="rIdJOnum" Type="{RNS_DOC}/numbering" Target="numbering.xml"/>"#
-            ));
-        }
-        if !orig_has_styles {
-            for (rid, kind, target) in [
-                ("rIdJOsty", "styles", "styles.xml"),
-                ("rIdJOthm", "theme", "theme/theme1.xml"),
-            ] {
-                // 同じ種類の関係は1つだけです。すでに在れば足しません
-                if !rels.contains(&format!("/{kind}\"")) && !add.contains(&format!("/{kind}\"")) {
-                    add.push_str(&format!(
-                        r#"<Relationship Id="{rid}" Type="{RNS_DOC}/{kind}" Target="{target}"/>"#
-                    ));
-                }
-            }
-        }
-        if add_fonts && !add.contains("/fontTable\"") {
-            add.push_str(&format!(
-                r#"<Relationship Id="rIdJOfnt" Type="{RNS_DOC}/fontTable" Target="fontTable.xml"/>"#
-            ));
-        }
-        // 設定(settings.xml)への関係。素の文書に設定を足したときだけ要る
-        // Checked by type, as the core properties above: `/word/settings.xml`
-        // is the same part (Part 1 11.3.3, one relationship from the main
-        // document)
-        if (doc.page_color.is_some() || doc.hyphenate || doc.protection.is_some() || even_odd_now || model_settings)
-            && !rels.contains("relationships/settings\"")
-        {
-            add.push_str(&format!(
-                r#"<Relationship Id="rIdJOset" Type="{RNS_DOC}/settings" Target="settings.xml"/>"#
-            ));
-        }
-        // このアプリで作るヘッダー・フッター(johdr/joftr)の関係。
-        // 原本由来の部品(header1.xml 等)は参照も rels も原本のまま
-        for (rid, ty, part) in [
-            hdr.as_ref().map(|(n, _)| ("rIdJOhdr", "header", n.as_str())),
-            ftr.as_ref().map(|(n, _)| ("rIdJOftr", "footer", n.as_str())),
-        ].into_iter().flatten() {
-            let Some(target) = part.strip_prefix("word/") else { continue };
-            if !target.starts_with("johdr") && !target.starts_with("joftr") {
-                continue;
-            }
-            // 前の保存が残した同じ Id は除く(残すと Id が重なる)
-            let needle = format!("<Relationship Id=\"{rid}\"");
-            if let Some(i) = rels.find(&needle) {
-                if let Some(j) = rels[i..].find("/>") {
-                    rels.replace_range(i..i + j + 2, "");
-                }
-            }
-            add.push_str(&format!(
-                r#"<Relationship Id="{rid}" Type="{RNS_DOC}/{ty}" Target="{target}"/>"#
-            ));
-        }
-        // The last section names the header or footer part the file already holds (the reader
-        // gave it the part it inherited) and the part is not written again: the relationship the
-        // name points to goes to that part
-        for (rid, ty, kept) in [("rIdJOhdr", "header", &doc.header.part), ("rIdJOftr", "footer", &doc.footer.part)] {
-            let has = |x: &str| x.contains(&format!("Id=\"{rid}\""));
-            if body.contains(&format!("r:id=\"{rid}\"")) && !has(&rels) && !has(&add) {
-                if let Some(t) = kept.as_deref().and_then(|p| p.strip_prefix("word/")) {
-                    add.push_str(&format!(r#"<Relationship Id="{rid}" Type="{RNS_DOC}/{ty}" Target="{t}"/>"#));
-                }
-            }
-        }
-        for x in new_hf {
-            let ty = if x.footer { "footer" } else { "header" };
-            let needle = format!("<Relationship Id=\"{}\"", x.rid);
-            if let Some(i) = rels.find(&needle) {
-                if let Some(j) = rels[i..].find("/>") {
-                    rels.replace_range(i..i + j + 2, "");
-                }
-            }
-            add.push_str(&format!(
-                r#"<Relationship Id="{}" Type="{RNS_DOC}/{ty}" Target="{}"/>"#,
-                x.rid,
-                x.name.strip_prefix("word/").unwrap_or(&x.name),
-            ));
-        }
-        // **自己完結の `<Relationships/>` も受ける。** 閉じ札を探すだけだと、
-        // 関係の1つも無い文書に足したぶんが**黙って落ちる**
-        // (画像・コメント・設定も同じ道を通るので、そこも一緒に直る)
-        if !add.is_empty() {
-            match rels.rfind("</Relationships>") {
-                Some(p) => rels.insert_str(p, &add),
-                None => {
-                    if let Some(p) = rels.rfind("/>") {
-                        rels.replace_range(p..p + 2, &format!(">{add}</Relationships>"));
-                    }
-                }
-            }
-        }
-        zip.start_file("word/_rels/document.xml.rels", opts).map_err(|e| e.to_string())?;
-        zip.write_all(rels.as_bytes()).map_err(|e| e.to_string())?;
+    if let Some(rels) = new.document_rels(&mut kept) {
+        put("word/_rels/document.xml.rels", rels.as_bytes())?;
     }
     // 画像の実体
     for (i, m) in new_media.iter().enumerate() {
         let n = i + 1;
         let (ext, _) = image_kind(m);
-        zip.start_file(format!("word/media/joimg{n}.{ext}"), opts)
-            .map_err(|e| e.to_string())?;
-        zip.write_all(m).map_err(|e| e.to_string())?;
+        put(&format!("word/media/joimg{n}.{ext}"), m)?;
     }
     // ヘッダー・フッターの部品
     for (name, xml) in [&hdr, &ftr].into_iter().flatten().chain(extra.iter()) {
-        zip.start_file(name.clone(), opts).map_err(|e| e.to_string())?;
-        zip.write_all(xml.as_bytes()).map_err(|e| e.to_string())?;
+        put(name, xml.as_bytes())?;
     }
     for x in new_hf {
-        zip.start_file(x.name.clone(), opts).map_err(|e| e.to_string())?;
-        zip.write_all(x.xml.as_bytes()).map_err(|e| e.to_string())?;
+        put(&x.name, x.xml.as_bytes())?;
     }
     // The relationships and the pictures of the parts that were written here
     let needs = part_needs.iter().map(|(n, m)| (n.as_str(), m)).chain(new_hf.iter().map(|x| (x.name.as_str(), &x.needs)));
@@ -5009,60 +4365,96 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         }
         let xml = [&hdr, &ftr].into_iter().flatten().chain(extra.iter()).chain(note_parts.iter()).find(|(n, _)| n == name).map_or("", |(_, x)| x.as_str());
         let (files, rels) = needs.files(name);
-        zip.start_file(path, opts).map_err(|e| e.to_string())?;
-        zip.write_all(super::write_notes::merge_rels(orig, &rels, xml).as_bytes()).map_err(|e| e.to_string())?;
+        put(&path, super::write_notes::merge_rels(orig, &rels, xml).as_bytes())?;
         for (path, bytes) in files {
-            zip.start_file(path, opts).map_err(|e| e.to_string())?;
-            zip.write_all(&bytes).map_err(|e| e.to_string())?;
+            put(&path, &bytes)?;
         }
     }
     // コメントの部品
     if !cmts_out.is_empty() {
-        zip.start_file("word/comments.xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(comments_xml(&cmts_out).as_bytes()).map_err(|e| e.to_string())?;
+        put("word/comments.xml", comments_xml(&cmts_out).as_bytes())?;
     }
     for (part, xml) in &note_parts {
-        zip.start_file(part.as_str(), opts).map_err(|e| e.to_string())?;
-        zip.write_all(xml.as_bytes()).map_err(|e| e.to_string())?;
+        put(part, xml.as_bytes())?;
     }
-    // 設定(settings.xml)。ページの色を見せる旗と、ハイフネーションの旗を
-    // 織り込む。原本の settings は他の設定ごと生かす(丸ごと作り直さない)
-    if doc.page_color.is_some() || doc.hyphenate || doc.protection.is_some() || even_odd_now || model_settings
-        || orig_settings.is_some()
-    {
-        let mut st = orig_settings.unwrap_or_else(|| if is_new { NEW_SETTINGS } else { NO_SETTINGS }.to_string());
-        if doc.page_color.is_some() && !st.contains("displayBackgroundShape") {
-            super::write_settings::put_setting(&mut st, "displayBackgroundShape", "<w:displayBackgroundShape/>");
-        }
-        if doc.hyphenate {
-            if !st.contains("<w:autoHyphenation") {
-                super::write_settings::put_setting(&mut st, "autoHyphenation", "<w:autoHyphenation/>");
-            }
-        } else if let Some(i) = st.find("<w:autoHyphenation") {
-            if let Some(j) = st[i..].find("/>") {
-                st.replace_range(i..i + j + 2, "");
-            }
-        }
-        if even_odd_now {
-            st = super::write_hf::settings_with_even_odd(&st);
-        }
-        st = super::write_settings::with_model(&st, doc);
-        zip.start_file("word/settings.xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(st.as_bytes()).map_err(|e| e.to_string())?;
+    if new.settings || kept.settings.is_some() {
+        put("word/settings.xml", new.settings_xml(&mut kept).as_bytes())?;
     }
 
     // **番号の定義。** 段落が `w:numPr` で指す先です。ヘッダーなどの段落も書き終えた後で、
     // 段落が持つ印ごとの定義を足して書きます
-    if iru_ban && !orig_has_num {
+    if new.lists && !kept.has_num {
         let specs = list_specs(doc);
-        zip.start_file("word/numbering.xml", opts).map_err(|e| e.to_string())?;
-        zip.write_all(numbering_with_box_lists(&numbering_xml_with(&specs), &doc.box_lists).as_bytes()).map_err(|e| e.to_string())?;
+        put("word/numbering.xml", numbering_with_box_lists(&numbering_xml_with(&specs), &doc.box_lists).as_bytes())?;
     }
-    zip.start_file("word/document.xml", opts).map_err(|e| e.to_string())?;
-    zip.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+    put("word/document.xml", body.as_bytes())?;
     zip.finish().map_err(|e| e.to_string())?;
     Ok(())
 }
+/// The headers and footers with those of the original (the last section's own two are left out):
+/// (now, before, whether it is a footer)
+fn headers_with_before<'a>(doc: &'a Document, o: &'a Document) -> Vec<(&'a typeset::HeadFoot, &'a typeset::HeadFoot, bool)> {
+    let mut pairs: Vec<(&typeset::HeadFoot, &typeset::HeadFoot, bool)> = Vec::new();
+    for (a, b, f) in [
+        (&doc.first_header, &o.first_header, false),
+        (&doc.first_footer, &o.first_footer, true),
+        (&doc.even_header, &o.even_header, false),
+        (&doc.even_footer, &o.even_footer, true),
+    ] {
+        if let (Some(x), Some(y)) = (a, b) {
+            pairs.push((x, y, f));
+        }
+    }
+    for (k, h) in &doc.sect_hf {
+        let Some(oh) = o.sect_hf.get(k) else { continue };
+        pairs.push((&h.header, &oh.header, false));
+        pairs.push((&h.footer, &oh.footer, true));
+        for (a, b, f) in [
+            (&h.first_header, &oh.first_header, false),
+            (&h.first_footer, &oh.first_footer, true),
+            (&h.even_header, &oh.even_header, false),
+            (&h.even_footer, &oh.even_footer, true),
+        ] {
+            if let (Some(x), Some(y)) = (a, b) {
+                pairs.push((x, y, f));
+            }
+        }
+    }
+    pairs
+}
+
+/// The parts of notes that change: a note this program wrote at an earlier save and the
+/// document no longer has goes (it was undone; its number can be given again), the edited notes
+/// are written in their places, and the added ones after the others
+/// Each is the name of the part, its XML and what it needs
+fn note_changes(
+    doc: &Document,
+    before: Option<&Document>,
+    orig_note_parts: &std::collections::BTreeMap<&'static str, String>,
+    part_rels: &std::collections::BTreeMap<String, String>,
+) -> Vec<(&'static str, String, PartNeeds)> {
+    let mut out = Vec::new();
+    for endnote in [false, true] {
+        let add: Vec<&typeset::Footnote> = doc.footnotes.iter().filter(|n| n.added && n.endnote == endnote).collect();
+        let part = if endnote { "word/endnotes.xml" } else { "word/footnotes.xml" };
+        let orig = orig_note_parts.get(part);
+        let mut needs = PartNeeds::new(part_rels.get(&rels_path(part)).map_or("", |s| s.as_str()));
+        let written = doc.footnotes.iter().filter(|n| n.endnote == endnote && (n.added || n.edited)).flat_map(|n| &n.paragraphs);
+        let xml = needs.with_links(written, |needs| {
+            let mut kept = orig.map(|o| drop_orphan_notes(o, doc, endnote));
+            if let (Some(k), Some(b)) = (&mut kept, before) {
+                let mut write = |p: &Paragraph| note_paras(std::slice::from_ref(p), needs, doc.base_pt());
+                *k = super::write_notes::with_edits(k, doc, &b.footnotes, endnote, &mut write);
+            }
+            if add.is_empty() { kept } else { Some(notes_xml(kept.as_deref(), &add, endnote, doc.base_pt(), needs)) }
+        });
+        if let Some(xml) = xml.filter(|x| Some(x) != orig) {
+            out.push((part, xml, needs));
+        }
+    }
+    out
+}
+
 /// `rels` without the `<Relationship …/>` elements whose `Type` ends with one
 /// of `types` (each given with its closing quote, as `/styles"`)
 fn drop_relationships(rels: &str, types: &[&str]) -> String {
