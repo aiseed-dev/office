@@ -129,5 +129,7 @@ Where Euro-Office's Japanese differs from the words of Excel and Word, the Japan
 * *Dark mode* is one button that switches between light and dark. Euro-Office has a list of themes. In a sheet the cells stay white in the dark mode, and in a document the paper stays white.
 * *Show Comments* of the Collaboration tab opens and closes the comments panel on the left.
 * The password reveal button shows a crossed-out eye after you press it. Euro-Office keeps the plain eye.
+* *Insert text box* in a document inserts a table of one cell. Euro-Office inserts a text box, which is a shape.
+* The numbers of a list go 1, (1), ア, (ア) by level in a document.
 * Find in a sheet opens a panel on the left. Euro-Office shows a small bar over the sheet.
 * A shape or SmartArt that came in a file cannot be selected in a sheet. Pressing it says why in the status bar. A picture can be selected, moved and resized.

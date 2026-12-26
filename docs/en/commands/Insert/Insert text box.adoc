@@ -8,7 +8,10 @@ It is in the Insert tab.
 
 It places a box for text. You can write paragraphs inside it.
 
-When you select it, a "Text inside" section appears in the shape settings panel.
+In a document it inserts a table of one cell, 80 mm wide, at the caret. Type the text in the cell, and change the borders and the width as in any table.
+In a sheet it inserts a text box, which is a shape.
+
+When you select the text box of a sheet, a "Text inside" section appears in the shape settings panel.
 There you can set the horizontal alignment, the vertical position, bullets, vertical text, strikethrough, and superscript and subscript.
 
 It round-trips with xlsx, so it also shows as it is in Excel.
