@@ -900,7 +900,9 @@ fn all_dlg_kinds() -> Vec<&'static str> {
 fn open_list_literals() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for src in [
-        include_str!("cmds.rs"), include_str!("keys.rs"), include_str!("review.rs"),
+        include_str!("cmds.rs"), include_str!("cmd_format.rs"), include_str!("cmd_forms.rs"),
+        include_str!("cmd_insert.rs"), include_str!("cmd_review.rs"),
+        include_str!("keys.rs"), include_str!("review.rs"),
         include_str!("filepage.rs"), include_str!("panels.rs"), include_str!("colours.rs"),
     ] {
         for line in src.lines() {

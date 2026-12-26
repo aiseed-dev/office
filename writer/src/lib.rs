@@ -2090,6 +2090,10 @@ impl Writer {
 }
 
 mod cmds;
+mod cmd_format;
+mod cmd_forms;
+mod cmd_insert;
+mod cmd_review;
 mod shapegallery;
 mod shapetext;
 mod formfield;
@@ -2125,6 +2129,12 @@ mod msgbox;
 mod damaged;
 pub(crate) use msgbox::MsgYes;
 mod view;
+mod view_lines;
+mod view_marks;
+mod view_paper;
+pub(crate) use view_paper::Shown;
+mod view_status;
+mod view_top;
 mod panels;
 mod rpanel;
 mod mdpanel;

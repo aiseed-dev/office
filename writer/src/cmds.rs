@@ -623,84 +623,13 @@ impl Writer {
             "align-dist" => self.set_align(Align::Distribute),
             // 縦書き(K4)。sectPr の textDirection=tbRl と往復。
             // 初版の約束: 表・段組みは縦にならず、ASCII は1字ずつ縦に積む
-            "direction" => {
-                self.flush_target();
-                self.checkpoint(false);
-                self.doc.vertical = !self.doc.vertical;
-                self.dirty = true;
-                self.relayout();
-                self.status = if self.doc.vertical {
-                    let caveat = if self.doc.tables().next().is_some() {
-                        ui::t!("tables_not_turn_vertical")
-                    } else {
-                        ""
-                    };
-                    ui::tf!("vertical_writing_columns_run", caveat)
-                        .into()
-                } else {
-                    ui::t!("back_horizontal_writing").into()
-                };
-            }
+            "direction" => self.cmd_direction(),
             // ルビ(日本語一級)。選んだ字の上に半分の大きさで読みを振る
-            "ruby" => {
-                self.switch_target(Target::Body);
-                let sel = self.ed.selection();
-                if sel.is_empty() {
-                    self.status = ui::t!("select_text_set_ruby").into();
-                    return;
-                }
-                self.rb_range = sel.clone();
-                let mut cur = self.doc.char_format_at(sel.clone()).ruby.unwrap_or_default();
-                // No reading yet: the Mozc dictionary gives the first guess (hiragana). A document
-                // does not keep the kana typed through the IME, as Word does not, so there is
-                // no typed reading to offer here. A guess with a kanji it cannot read is not made
-                if cur.is_empty() {
-                    if let (Some(y), Some(t)) = (lang::ja::yomi::global(), self.ed.text().get(sel.clone())) {
-                        let parts = y.parts(t);
-                        if !parts.is_empty() && parts.iter().all(|p| p.known) {
-                            let r: String = parts.iter().map(|p| p.reading.as_str()).collect();
-                            if r != t {
-                                cur = r;
-                            }
-                        }
-                    }
-                }
-                self.rb_ed = Editor::new(&cur);
-                self.find_open = false;
-                self.hf_edit = None;
-                self.cmt_edit = false;
-                self.rb_open = true;
-                self.status =
-                    ui::t!("ruby_type_reading_press").into();
-            }
+            "ruby" => self.cmd_ruby(),
             // 脚注。選んでいなければ、**カーソルの所に印を入れて、注の文を
             // 打つ欄を開く**(Word の作法)。字を選んでいれば、その字を
             // 注へ移して跡に印を置く
-            "footnote" => {
-                self.switch_target(Target::Body);
-                let sel = self.ed.selection();
-                if sel.is_empty() {
-                    self.footnote_at_cursor();
-                    return;
-                }
-                let at = sel.start;
-                self.checkpoint(false);
-                match self.doc.make_footnote(sel, false) {
-                    Some(_) => {
-                        // 字が注へ移ったので、編集中の平文を取り直す
-                        self.ed = Editor::new(&self.doc.body_text());
-                        let len = self.ed.text().len();
-                        self.ed.move_to(at.min(len), false);
-                        self.relayout();
-                        self.dirty = true;
-                        self.status = ui::t!("moved_selected_text_into").into();
-                    }
-                    None => {
-                        self.status =
-                            ui::t!("cannot_make_footnote_selection").into();
-                    }
-                }
-            }
+            "footnote" => self.cmd_footnote(),
             // 文字の大きさの +/−。**一覧と同じ並びを1段ずつ辿る**(±1pt では
             // ない — calc と同じ ui::combo の判断。半端は隣の一覧値へ寄り、端で
             // 止まる)。並びには文書の標準(テンプレートの大きさ。既定 10.5)を
@@ -738,23 +667,7 @@ impl Writer {
             // 一覧を出さずに `insert_break("page")` を直に呼ぶ
             // The list of a split button's arrow
             "sp-markers" | "sp-numbering" | "sp-multilevels" | "sp-linespace" | "sp-fontcolor" | "sp-highlight"
-            | "sp-paracolor" | "sp-borders" | "sp-zoom" | "sp-hidenchars" => {
-                let k: &'static str = match id {
-                    "sp-markers" => "sp-markers",
-                    "sp-numbering" => "sp-numbering",
-                    "sp-multilevels" => "sp-multilevels",
-                    "sp-linespace" => "sp-linespace",
-                    "sp-fontcolor" => "sp-fontcolor",
-                    "sp-highlight" => "sp-highlight",
-                    "sp-paracolor" => "sp-paracolor",
-                    "sp-zoom" => "sp-zoom",
-                    "sp-hidenchars" => "sp-hidenchars",
-                    _ => "sp-borders",
-                };
-                let opens = self.open_list != Some(k);
-                self.open_list = opens.then_some(k);
-                self.pick_sel = 0;
-            }
+            | "sp-paracolor" | "sp-borders" | "sp-zoom" | "sp-hidenchars" => self.cmd_sp_markers(id),
             "pagebreak" => {
                 let opens = self.open_list != Some("pagebreak");
                 self.open_list = opens.then_some("pagebreak");
@@ -807,33 +720,7 @@ impl Writer {
             // **図形の並べ替え・整列・束ね・結合**(2026-08-30)。
             // 文書の図形はページに貼り付くので、重なり順は `doc.shapes` の
             // 並びです(後に描いた方が前)
-            "img-movefrwd" | "img-movebkwd" => {
-                let Some(i) = self.shape_sel else {
-                    self.status = ui::tf!("select_more_shapes_first", 1).into();
-                    return;
-                };
-                let n = self.doc.shapes.len();
-                if n <= i {
-                    return;
-                }
-                let j = if id == "img-movefrwd" {
-                    (i + 1).min(n - 1)
-                } else {
-                    i.saturating_sub(1)
-                };
-                if j != i {
-                    self.checkpoint_always();
-                    self.doc.shapes.swap(i, j);
-                    self.shape_swapped(i, j);
-                    self.shape_sel = Some(j);
-                    self.dirty = true;
-                }
-                self.status = if id == "img-movefrwd" {
-                    ui::t!("moved_forward").into()
-                } else {
-                    ui::t!("moved_backward").into()
-                };
-            }
+            "img-movefrwd" | "img-movebkwd" => self.cmd_img_movefrwd(id),
             "img-group" => self.shape_group(),
             "img-wrapping" => self.wrap_open(),
             // Merge shapes. The core is the same `book::combine` as on the
@@ -861,17 +748,7 @@ impl Writer {
                 self.open_list = opens.then_some("img-align");
                 self.pick_sel = 0;
             }
-            "insequation" => {
-                self.switch_target(Target::Body);
-                self.eq_ed = Editor::new("");
-                self.find_open = false;
-                self.hf_edit = None;
-                self.cmt_edit = false;
-                self.rb_open = false;
-                self.eq_open = true;
-                self.status =
-                    ui::t!("equation_type_latex_press_enter").into();
-            }
+            "insequation" => self.cmd_insequation(),
             // グラフ: カーソルが表の中なら、その表から Python(matplotlib)が
             // 描いて画像として入れる。表の外なら画像ファイルを選ぶ
             "inschart" if self.cursor_table().is_some() => self.chart_from_table(cx),
@@ -882,47 +759,10 @@ impl Writer {
                 self.pick_sel = 0;
                 self.status = ui::t!("shape_category").into();
             }
-            "insimage" | "inschart" => {
-                if id != "insimage" {
-                    self.status =
-                        ui::t!("draw_figures_python_matplotlib").into();
-                }
-                let ask = cx.background_executor().spawn(async {
-                    rfd::FileDialog::new()
-                        .add_filter(ui::t!("images"), &["png", "jpg", "jpeg", "svg"])
-                        .pick_file()
-                });
-                cx.spawn(async move |this, cx| {
-                    let r = ask.await;
-                    let _ = this.update(cx, |this, cx| {
-                        if let Some(p) = r {
-                            // At the caret, as Euro-Office puts a picture in
-                            this.insert_image_sized(&p, None, None, true);
-                        }
-                        cx.notify();
-                    });
-                })
-                .detach();
-            }
+            "insimage" | "inschart" => self.cmd_insimage(id, cx),
             // テキストボックス = 1×1 の表。枠の中に文字が要る様式は
             // 表で組むのが日本の事務の通り相場(DESIGN)
-            "instext" => {
-                self.checkpoint(false); // text box
-                let empty = typeset::Cellbox {
-                    paragraphs: vec![typeset::Paragraph {
-                        runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                };
-                self.flush_target();
-                let t = typeset::Table { col_mm: vec![80.0], rows: vec![vec![empty]], ..Default::default() };
-                if let Some(ti) = self.insert_block_at_caret(typeset::Block::Table(t)) {
-                    self.retarget_fresh(Target::Cell { table: ti, row: 0, col: 0 });
-                }
-                self.relayout_keep();
-                self.status = ui::t!("1_1_frame_added").into();
-            }
+            "instext" => self.cmd_instext(),
             // 大文字小文字。選択の英字を 全部大文字 ⇄ 全部小文字 で切り替える
             // (小文字が混ざっていれば大文字へ。1手で戻せる)
             // Change case: a list under the button, as Euro-Office's
@@ -971,109 +811,26 @@ impl Writer {
                 }
             }
             // ファイルからのテキスト。カーソルの位置に差し込む(undo の1手)
-            "text-from-file" => {
-                let ask = cx.background_executor().spawn(async {
-                    rfd::FileDialog::new()
-                        .add_filter(ui::t!("text_word_document"), &["txt", "md", "docx"])
-                        .pick_file()
-                });
-                cx.spawn(async move |this, cx| {
-                    let r = ask.await;
-                    let _ = this.update(cx, |this, cx| {
-                        if let Some(p) = r {
-                            this.insert_text_from(&p);
-                        }
-                        cx.notify();
-                    });
-                })
-                .detach();
-            }
+            "text-from-file" => self.cmd_text_from_file(cx),
             // テキストの追加(参考資料)= この段落を目次の材料にする。
             // 押すたびに 標準 → 見出し1 → 2 → 3 → 標準 と回る
-            "add-text" => {
-                self.checkpoint(false); // 目次に入れる見出し
-                let sel = self.ed.selection();
-                let now = match self.target {
-                    Target::Body => self.doc.para_at(sel).map(|p| p.style).unwrap_or_default(),
-                    Target::Cell { .. } => Default::default(),
-                };
-                let next = match now {
-                    typeset::ParaStyle::Heading(n) if n < 3 => n + 1,
-                    typeset::ParaStyle::Heading(_) => 0,
-                    _ => 1,
-                };
-                self.set_para_style(next);
-            }
+            "add-text" => self.cmd_add_text(),
             // 置換のパネル。開いている間、打鍵は検索欄に入る
             // Euro-Office opens the search panel at the left with the selected text in the search
             // box and the caret in the replace box. A second press keeps the panel open
-            "replace" => {
-                let sel = self.ed.selection();
-                let picked = (self.target == Target::Body && !sel.is_empty())
-                    .then(|| self.ed.text().get(sel.clone()).map(str::to_string))
-                    .flatten()
-                    .filter(|t| !t.contains('\n'));
-                self.lp_select(2);
-                // Euro-Office (LeftMenu.js): the replace box when the selection gives the search
-                // term, else the search box
-                self.find_field = usize::from(picked.is_some());
-                if let Some(t) = picked {
-                    self.find_ed = Editor::new(&t);
-                    self.find_replaced = None;
-                }
-                self.status = ui::t!("type_search_term_enter").into();
-            }
+            "replace" => self.cmd_replace(),
             // 画面の倍率。50〜200%。紙は変わらない
             // 見え方だけの切り替え(文書は変わらない)
             // The Link button opens the same window as the Link item of the context menu
             "inshyperlink" => self.dlg_open_link(),
             "hidenchars" => self.show_marks = !self.show_marks,
             // 一覧パネル(フォント・大きさ)。選ぶのはパネルの中
-            "fontname" => {
-                let opens = self.open_list != Some("fontname");
-                self.open_list = opens.then_some("fontname");
-                // **絞り込みの欄を開く**(手順2)。数で切らない代わりです
-                self.font_filter = opens.then(|| Editor::new(""));
-                // **開いたときは今の書体の位置に居る**(表の画面と同じ)。
-                // 一覧の頭に飛ぶと、今どれなのかが分からなくなります
-                self.pick_sel = if opens {
-                    // The name the box shows; a font that is not installed has no row, as in Euro-Office
-                    let shown = self.font_now().to_string();
-                    self.list_items("fontname").iter().position(|(k, _)| *k == shown).unwrap_or(0)
-                } else {
-                    0
-                };
-            }
+            "fontname" => self.cmd_fontname(),
             // 用紙。向き / サイズ / 余白 / 段組みは**一覧から選ぶ**(2026-09-03。
             // 前は押すたびに回していた)。選んだ値は keys.rs の choose_extra_list が
             // カーソルのある節に効かせる
-            "pageorient" | "pagesize" | "pagemargins" | "columns" => {
-                let kind: &'static str = match id {
-                    "pageorient" => "pageorient",
-                    "pagesize" => "pagesize",
-                    "pagemargins" => "pagemargins",
-                    _ => "columns",
-                };
-                let opens = self.open_list != Some(kind);
-                self.open_list = opens.then_some(kind);
-                self.pick_sel = 0;
-            }
-            "fontsize" => {
-                let opens = self.open_list != Some("fontsize");
-                self.open_list = opens.then_some("fontsize");
-                // The size box is a text field: what is typed goes into it (not into the document)
-                // and Enter applies it to the selection as it was
-                self.font_filter = opens.then(|| Editor::new(""));
-                // The list opens on the current size: that row is marked and in view
-                self.pick_sel = if opens {
-                    let now = self.size_now();
-                    self.list_items("fontsize").iter()
-                        .position(|(k, _)| k.parse::<f32>().is_ok_and(|v| (v - now).abs() < 0.01))
-                        .unwrap_or(0)
-                } else {
-                    0
-                };
-            }
+            "pageorient" | "pagesize" | "pagemargins" | "columns" => self.cmd_pageorient(id),
+            "fontsize" => self.cmd_fontsize(),
             // 段落のスタイルの一覧(標準・見出し1〜3)
             "parastyle" => self.open_list = (self.open_list != Some("parastyle")).then_some("parastyle"),
             // 目次。挿す・挿し直すは同じ道(Toc の印の連続を置き換える)
@@ -1094,34 +851,7 @@ impl Writer {
             "edit-footer" => self.open_hf(true),
             // ページ番号・ページ数。開いているパネル(無ければフッター)の
             // カーソル位置に印を入れる
-            "pagenum" | "numpages" => {
-                if self.hf_edit.is_none() && self.adoc_cannot_hold() {
-                    // (nothing is put in)
-                } else if self.hf_edit.is_none() {
-                    // Euro-Office: the field goes in at the caret (the page is numbered
-                    // there, by the page that holds the line)
-                    let (mark, what) = if id == "pagenum" {
-                        (typeset::PAGE_MARK, ui::t!("page_number"))
-                    } else {
-                        (typeset::PAGES_MARK, ui::t!("page_count"))
-                    };
-                    self.checkpoint(false);
-                    self.ed.insert(&mark.to_string());
-                    self.on_edited();
-                    self.status = ui::tf!("inserted_becomes_field_docx", what).into();
-                } else {
-                    let (mark, what) = if id == "pagenum" {
-                        (typeset::PAGE_MARK, ui::t!("page_number"))
-                    } else {
-                        (typeset::PAGES_MARK, ui::t!("page_count"))
-                    };
-                    self.checkpoint(false);
-                    self.hf_ed.insert(&mark.to_string());
-                    self.on_edited();
-                    self.status =
-                        ui::tf!("inserted_becomes_field_docx", what).into();
-                }
-            }
+            "pagenum" | "numpages" => self.cmd_pagenum(id),
             // 日付。**固定の文字**として入れる(開くたび変わるフィールドは、
             // 事務の書類では事故のもと — 提出日が勝手に変わる)
             // **形式の一覧から選びます**(2026-08-25 発注者「形式の一覧は
@@ -1135,20 +865,7 @@ impl Writer {
             }
             // **読み飛ばした物をまた出す**(2026-08-26)。断りは閉じられる
             // ようにしたので、見直す道が要ります
-            "show-notes" => {
-                // **下の帯に並べます。** 浮く小窓は出しません
-                self.status = if self.notes.is_empty() {
-                    ui::t!("nothing_skipped").into()
-                } else {
-                    let inner = self
-                        .notes
-                        .iter()
-                        .map(|x| x.to_string())
-                        .collect::<Vec<_>>()
-                        .join(" / ");
-                    ui::tf!("skipped", inner).into()
-                };
-            }
+            "show-notes" => self.cmd_show_notes(),
             "ruler" => self.ruler = !self.ruler,
             "code-view" => self.switch_code_view(),
             // ダークモード。**紙は白いまま**(画面と紙の一致)。周りだけ暗くする
@@ -1162,28 +879,7 @@ impl Writer {
             "review-prev" => self.review_goto(false),
             "review-next" => self.review_goto(true),
             // 変更履歴。記録中の編集は、保存で Word の w:ins / w:del になる
-            "track-changes" => {
-                // 変更履歴つきの編集だけ、の保護では止められない
-                if self.track && self.prot_mode() == Some("trackedChanges") {
-                    self.status = ui::t!("tracked_cannot_stop_protected").into();
-                    return;
-                }
-                self.flush_target();
-                if self.track {
-                    // What was recorded stays in the document as changes when recording stops
-                    self.materialize_recorded();
-                }
-                self.track = !self.track;
-                if self.track {
-                    self.track_base = Some(crate::track::TrackBase::of(&self.doc));
-                    self.status =
-                        ui::t!("recording_changes_become_word").into();
-                } else {
-                    self.track_base = None;
-                    self.status =
-                        ui::t!("stopped_recording_changes_recorded").into();
-                }
-            }
+            "track-changes" => self.cmd_track_changes(),
             // 描画。ペン・蛍光ペン・消しゴム(もう一度押すか Esc で戻る)。
             // 筆は文書に入り、docx では自由曲線の図形になる(ページに固定)
             // Select at the head of the Draw tab: puts the tool down
@@ -1192,96 +888,18 @@ impl Writer {
                 self.ink_cur = None;
                 self.status = ui::t!("back_text_editing").into();
             }
-            "pen" | "highlighter" | "eraser" => {
-                let t = match id { "pen" => 0u8, "highlighter" => 1, _ => 2 };
-                self.tool = if self.tool == Some(t) { None } else { Some(t) };
-                self.ink_cur = None;
-                self.status = match self.tool {
-                    Some(0) => ui::t!("pen_drag_page_draw").into(),
-                    Some(1) => ui::t!("highlighter_drag_mark_light").into(),
-                    Some(2) => ui::t!("eraser_trace_line_remove").into(),
-                    _ => ui::t!("back_text_editing").into(),
-                };
-            }
+            "pen" | "highlighter" | "eraser" => self.cmd_pen(id),
             // 図表番号。カーソルの段落の下に「図 N」を入れる
             // (画像は段落の下に付くので、その下=図の下になる)。
             // 番号は既にある「図 n」の最大 + 1
-            "caption" => {
-                self.checkpoint(false); // 図表番号
-                // 表の中にいるときは、その表の下に「表 n」を入れる
-                if self.cursor_table().is_some() {
-                    self.table_caption();
-                    return;
-                }
-                self.switch_target(Target::Body);
-                self.flush_target();
-                let label = ui::tf!("figure", 1);
-                let (pi, b0) = self.cursor_para();
-                let plen: usize = self
-                    .doc
-                    .paragraphs()
-                    .nth(pi)
-                    .map(|p| p.runs.iter().map(|r| r.text.len()).sum())
-                    .unwrap_or(0);
-                // 編集(undo の1手)と blocks を同じ形で揃える(目次と同じ作法)
-                let end = b0 + plen;
-                self.ed.move_to(end, false);
-                self.ed.move_to(end, true);
-                self.ed.insert(&format!("\n{label}"));
-                let para_block_idx: Vec<usize> = self
-                    .doc
-                    .blocks
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
-                    .map(|(i, _)| i)
-                    .collect();
-                let cap = Self::caption_paragraph(ui::t!("figure"));
-                self.doc.insert_block(para_block_idx[pi] + 1, typeset::Block::Para(cap));
-                let label = self.finish_caption(pi + 1);
-                self.status = ui::tf!("inserted_centred_paragraph", label).into();
-            }
+            "caption" => self.cmd_caption(),
             // 相互参照。しおり一覧から「文字」「ページ」を挿すパネル
-            "crossref" => {
-                self.xr_open = !self.xr_open;
-                if self.xr_open {
-                    self.bm_open = false;
-                    self.find_open = false;
-                    self.hf_edit = None;
-                    self.cmt_edit = false;
-                    self.wm_edit = false;
-                    self.status =
-                        ui::t!("cross_reference_pick_bookmark").into();
-                }
-            }
+            "crossref" => self.cmd_crossref(),
             // しおり。一覧のパネル(名前を打って追加・押して移動・✕で削除)
-            "bookmarks" => {
-                self.bm_open = !self.bm_open;
-                if self.bm_open {
-                    self.find_open = false;
-                    self.hf_edit = None;
-                    self.cmt_edit = false;
-                    self.wm_edit = false;
-                    self.bm_ed = Editor::new("");
-                    self.status =
-                        ui::t!("bookmarks_type_name_add").into();
-                }
-            }
+            "bookmarks" => self.cmd_bookmarks(),
             // 透かし。パネルで文字を打つ(空にして閉じると外れる)。
             // 文書ではヘッダーの中の VML になり、Word でも斜めの薄い字で出る
-            "watermark" => {
-                if self.wm_edit {
-                    self.wm_edit = false;
-                    return;
-                }
-                self.find_open = false;
-                self.hf_edit = None;
-                self.cmt_edit = false;
-                self.wm_ed = Editor::new(self.doc.watermark.as_deref().unwrap_or(""));
-                self.wm_edit = true;
-                self.wm_stepped = false;
-                self.status = ui::t!("editing_watermark_close_empty").into();
-            }
+            "watermark" => self.cmd_watermark(),
             // Page colour: Euro-Office's button opens its colour palette (the theme colours, the
             // standard colours, no fill and More colours); the choice is `choose_split_list`
             "pagecolor" => {
@@ -1315,81 +933,14 @@ impl Writer {
                 }
             }
             // カーソルの段落のコメントを外す
-            "co-delcomment" => {
-                self.checkpoint(false); // コメントを消す(Ctrl+Z で戻る)
-                self.switch_target(Target::Body);
-                let (pi, b0) = self.cursor_para();
-                let at = self.ed.cursor().saturating_sub(b0);
-                let mut removed = 0usize;
-                let mut i = 0usize;
-                for b in &mut self.doc.blocks {
-                    if let typeset::Block::Para(p) = b {
-                        if i == pi {
-                            // The comment at the caret: of those whose range holds the caret
-                            // (no range: the whole paragraph) the one on the least text
-                            let len = p.text_len();
-                            let size = |c: &typeset::Comment| c.range.map_or(len + 1, |(s, e)| e - s);
-                            let pick = p.comments.iter().enumerate()
-                                .filter(|(_, c)| c.range.is_none_or(|(s, e)| s <= at && at <= e))
-                                .min_by_key(|(_, c)| size(c))
-                                .map(|(k, _)| k);
-                            if let Some(k) = pick {
-                                p.comments.remove(k);
-                                removed = 1;
-                            }
-                            break;
-                        }
-                        i += 1;
-                    }
-                }
-                if removed > 0 {
-                    self.dirty = true;
-                    self.status =
-                        ui::tf!("comments_removed_paragraph", removed).into();
-                } else {
-                    self.status = ui::t!("paragraph_no_comments").into();
-                }
-            }
+            "co-delcomment" => self.cmd_co_delcomment(),
             // コメント(段落単位)。カーソルの段落に付ける
-            "co-addcomment" | "comment" => {
-                if self.cmt_edit {
-                    self.cmt_edit = false;
-                    return;
-                }
-                self.flush_target();
-                // A comment asked for with a selection inside the paragraph is on that text. It is
-                // always a new comment (Euro-Office); one that is there is edited from its card
-                let sel = self.ed.selection();
-                let (mut pi, mut b0, mut plen, mut at) = (0, 0, 0, 0);
-                for (i, p) in self.note_paragraphs(self.target).enumerate() {
-                    if at > sel.start {
-                        break;
-                    }
-                    (pi, b0, plen) = (i, at, p.text_len());
-                    at += plen + 1;
-                }
-                self.cmt_range = (sel.start < sel.end && sel.start >= b0 && sel.end <= b0 + plen && !(sel.start == b0 && sel.end == b0 + plen))
-                    .then(|| (sel.start - b0, sel.end - b0));
-                self.cmt_open(pi, None);
-            }
+            "co-addcomment" | "comment" => self.cmd_co_addcomment(),
             // 文書の保護。種類(readOnly / comments / trackedChanges / forms)を
             // 一覧から選ぶ。docx の documentProtection と往復する。
             // パスワードは掛けない(**掛けた振りもしない**)— Word でも
             // 「編集の制限」として見え、解除も同じ一覧の「保護しない」
-            "prot-doc" => {
-                let opens = self.open_list != Some("prot-doc");
-                self.open_list = opens.then_some("prot-doc");
-                // 開いたときは今の種類の位置に居る
-                self.pick_sel = if opens {
-                    let now = self.prot_mode().unwrap_or("off").to_string();
-                    self.extra_list_items("prot-doc")
-                        .iter()
-                        .position(|(k, _)| *k == now)
-                        .unwrap_or(0)
-                } else {
-                    0
-                };
-            }
+            "prot-doc" => self.cmd_prot_doc(),
             // 共同編集モード。実体はファイルの錠(.~lock)による早い者勝ちの
             // 編集権。押すと錠の今を確かめ、先客が去っていれば編集権を取り直す
             "coauth-mode" => match self.path.clone() {
@@ -1412,68 +963,15 @@ impl Writer {
                 }
             },
             // バージョン履歴。上書き保存のたびに .jo-history へ残る控えの一覧
-            "co-history" => {
-                self.hist_open = !self.hist_open;
-                if self.hist_open {
-                    self.chat_open = false;
-                    self.bm_open = false;
-                    self.xr_open = false;
-                    self.status = if self.path.is_none() {
-                        ui::t!("not_file_yet_once").into()
-                    } else {
-                        ui::t!("version_history_click_open").into()
-                    };
-                }
-            }
+            "co-history" => self.cmd_co_history(),
             // チャット。文書の隣の申し送り帳(.chat.txt)へ名乗り付きで追記。
             // サーバーは無いので生放送ではない — ファイル越しの言伝(ことづて)
-            "co-chat" => {
-                self.chat_open = !self.chat_open;
-                if self.chat_open {
-                    self.hist_open = false;
-                    self.bm_open = false;
-                    self.xr_open = false;
-                    self.find_open = false;
-                    self.chat_ed = Editor::new("");
-                    self.status =
-                        ui::t!("chat_type_press_enter").into();
-                }
-            }
+            "co-chat" => self.cmd_co_chat(),
             // View > Macros: the dialog of the macros
             "macros" => self.open_macros(None),
             // View > Record macro: start; while recording the same button stops. The
             // recording becomes a new macro of the binder and the dialog opens on it
-            "macros-record" => {
-                if self.rec.is_none() {
-                    self.rec_start();
-                    return;
-                }
-                let Some(script) = self.rec_stop() else { return };
-                self.ensure_binder();
-                // A clean folder is trusted here, because the user starts his own
-                // macro in it; a folder with code that is not trusted stays stopped
-                let b = match pyrun::folder_for_new_macro() {
-                    Ok(b) => b,
-                    Err(pyrun::NewMacroErr::NoFolder) => {
-                        self.status = ui::t!("macros_save_document_first").into();
-                        return;
-                    }
-                    Err(pyrun::NewMacroErr::Stopped(_)) => {
-                        self.status = ui::t!("macros_folder_stopped").into();
-                        return;
-                    }
-                };
-                let found = pyrun::entry::discover_here();
-                let names: Vec<String> = found.group(pyrun::entry::PLUGINS).map(|e| e.name.clone()).collect();
-                let name = ui::macrodlg::next_name(&names, &["Macro", ui::t!("macro_macro")], " ");
-                match pyrun::entry::add_entry(&b, pyrun::entry::PLUGINS, &name, Some(&script)) {
-                    Ok(_) => {
-                        self.open_macros(Some(&name));
-                        self.status = ui::tf!("wrote_recording_lines", name, script.lines().count()).into();
-                    }
-                    Err(e) => self.status = ui::tf!("cannot_write_recording", e).into(),
-                }
-            }
+            "macros-record" => self.cmd_macros_record(),
             // View > Pause recording / Resume recording
             "macros-pause" => self.rec_pause_toggle(),
             // **暗号化を掛けるボタンは無い**(2026-08-18 発注者「暗号化は、
@@ -1486,215 +984,24 @@ impl Writer {
             // (decided 2026-12-17). Checking never writes. A signature that is not
             // this PC's valid one is replaced only after the warning window is
             // answered with Yes (`MsgYes::SignOver`).
-            "prot-sign" => {
-                // The work is in `ops` once (2026-08-21); only the texts stay here
-                let Some(p) = self.path.clone() else {
-                    self.status =
-                        ui::t!("not_file_yet_save_first").into();
-                    return;
-                };
-                if self.dirty {
-                    self.status =
-                        ui::t!("there_unsaved_changes_save_before").into();
-                    return;
-                }
-                match ops::check_signature(&p) {
-                    Ok(ops::SigState::Missing) => self.sign_file(&p),
-                    Ok(ops::SigState::Mine) => {
-                        self.status = ui::t!("signature_mine_valid").into();
-                    }
-                    Ok(ops::SigState::Other { name, key }) => {
-                        self.status = ui::t!("signature_other_status").into();
-                        self.ask(ui::tf!("signature_other_key", name, key), MsgYes::SignOver(p));
-                    }
-                    Ok(ops::SigState::Mismatch) => {
-                        self.status = ui::t!("signature_mismatch_status").into();
-                        self.ask(ui::t!("signature_mismatch").to_string(), MsgYes::SignOver(p));
-                    }
-                    Err(ops::SignErr::Read(e)) => self.status = ui::tf!("cant_read", e).into(),
-                    Err(ops::SignErr::Write(e)) => {
-                        self.status = ui::tf!("cant_write_signature", e).into()
-                    }
-                    Err(ops::SignErr::Key(e)) => {
-                        self.status = ui::tf!("cant_sign", key_err_msg(e)).into()
-                    }
-                }
-            }
+            "prot-sign" => self.cmd_prot_sign(),
             // クリップボード(リボンから。Ctrl+C/X/V と同じ実体)
             "cut" => self.cut_now(cx),
-            "copy" => {
-                let e = self.editor_ref();
-                let sel = e.selection();
-                if sel.is_empty() {
-                    self.status = ui::t!("nothing_selected").into();
-                } else if let Some(t) = e.text().get(sel).map(str::to_string) {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(t));
-                    self.status = ui::t!("copied_2").into();
-                }
-            }
+            "copy" => self.cmd_copy(cx),
             "paste" => self.paste_now(cx),
             // 記入欄(コンテンツコントロール)。フォームタブの実体でもある
             "controls" | "form-text" | "form-image" | "form-email" | "form-phone"
-            | "form-complex" | "form-signature" | "form-date" => {
-                self.checkpoint(false); // 記入欄
-                use typeset::SdtKind as K;
-                let kind = match id {
-                    "form-image" => K::Picture,
-                    "form-email" => K::Email,
-                    "form-phone" => K::Phone,
-                    "form-complex" => K::Complex,
-                    "form-signature" => K::Signature,
-                    "form-date" => K::Date,
-                    _ => K::Text,
-                };
-                self.insert_sdt(kind, Vec::new());
-            }
+            | "form-complex" | "form-signature" | "form-date" => self.cmd_controls(id),
             // チェックの欄。**同じボタンで入切**(欄の中にカーソルがあるとき)
-            "form-checkbox" | "form-radio" => {
-                self.checkpoint(false); // 記入欄(チェック・ラジオ)
-                self.switch_target(Target::Body);
-                if self.toggle_check() {
-                    return;
-                }
-                // 記入だけの保護では、新しい欄は置けない
-                if self.prot_mode() == Some("forms") {
-                    self.status = ui::t!("put_cursor_inside_field").into();
-                    return;
-                }
-                let kind = if id == "form-radio" {
-                    typeset::SdtKind::Radio
-                } else {
-                    typeset::SdtKind::Checkbox
-                };
-                // 選んでいなければ ☐ を置いて、それを欄にする
-                if self.ed.selection().is_empty() {
-                    let at = self.ed.cursor();
-                    self.ed.insert("☐");
-                    self.on_edited();
-                    self.ed.move_to(at, false);
-                    self.ed.move_to(at + "☐".len(), true);
-                }
-                self.insert_sdt(kind, Vec::new());
-                // The caret stands after the control, so typing goes behind it and does not
-                // replace the box that is still selected
-                let end = self.ed.selection().end;
-                self.ed.move_to(end, false);
-            }
+            "form-checkbox" | "form-radio" => self.cmd_form_checkbox(id),
             // 選ばせる欄。選択肢をパネルで聞いてから挿す
-            "form-combo" | "form-dropdown" => {
-                // Already in the field: the choice goes round. The field's own text is replaced
-                // (not the first place in the document that holds the same word), also after
-                // free typing, in one step of undo
-                if let Some(sd) = self.sdt_at() {
-                    let range = self.doc.sdt_range_at(self.ed.cursor());
-                    if let (false, Some(range)) = (sd.items.is_empty(), range) {
-                        let text = self.ed.text().to_string();
-                        let now = text.get(range.clone()).unwrap_or("").to_string();
-                        let next = match sd.items.iter().position(|it| *it == now) {
-                            Some(cur) => sd.items[(cur + 1) % sd.items.len()].clone(),
-                            None => sd.items[0].clone(),
-                        };
-                        self.checkpoint(false);
-                        self.ed.move_to(range.start, false);
-                        self.ed.move_to(range.end, true);
-                        self.ed.insert(&next);
-                        // A button is not typing (a drop-down is a field that cannot be typed in)
-                        self.doc.set_body_text_at(self.ed.text(), self.ed.last_splice());
-                        // Replacing the text drops the mark of the field: put it back
-                        let sd2 = sd.clone();
-                        self.doc.apply_char_format(range.start..range.start + next.len(), move |f| {
-                            f.sdt = Some(Box::new(sd2.clone()))
-                        });
-                        self.edited_by_button();
-                        self.status = ui::tf!("selected", next).into();
-                        return;
-                    }
-                }
-                // 記入だけの保護では、新しい欄は置けない
-                if self.prot_mode() == Some("forms") {
-                    self.status = ui::t!("put_cursor_inside_field").into();
-                    return;
-                }
-                self.sd_kind = if id == "form-combo" {
-                    typeset::SdtKind::Combo
-                } else {
-                    typeset::SdtKind::Dropdown
-                };
-                self.sd_ed = Editor::new("");
-                self.sd_open = true;
-                self.status =
-                    ui::t!("type_choices_comma_separated").into();
-            }
+            "form-combo" | "form-dropdown" => self.cmd_form_combo(id),
             // 記入欄に名前を付ける(docx の w:alias / w:tag)。
             // 名前がフォームの背骨 — マクロは fill(名前, 値) でこの鍵を引く
-            "form-name" => {
-                self.switch_target(Target::Body);
-                let Some(sd) = self.sdt_at() else {
-                    self.status =
-                        ui::t!("put_cursor_inside_field").into();
-                    return;
-                };
-                // いまの名前をパネルに前置き(種類の既定名のままなら空)
-                let now = if sd.tag == sd.kind.as_tag() {
-                    String::new()
-                } else {
-                    sd.tag.clone()
-                };
-                let mut ed = Editor::new(&now);
-                ed.move_to(now.len(), false);
-                self.sd_ed = ed;
-                self.sd_naming = true;
-                self.sd_open = true;
-                self.status =
-                    ui::t!("type_field_name_press").into();
-            }
+            "form-name" => self.cmd_form_name(),
             // 配色。**その時の値で塗る**(テーマ部品は作らない — Word で
             // 開いても同じ色に見える正直な形)。見出しの色と紙の色を組で当てる
-            "colorschemas" => {
-                // (名前, 見出しの色, 紙の色)。照合は添字(self.theme)なので
-                // 名前は見せる字だけ — 訳してよい(const を外したのはそのため)
-                let themes: [(&'static str, &str, Option<&str>); 6] = [
-                    (ui::t!("normal"), "1B1B1B", None),
-                    (ui::t!("indigo"), "165E83", None),
-                    (ui::t!("green"), "1B6E3C", None),
-                    (ui::t!("crimson"), "8E3A46", None),
-                    (ui::t!("indigo_unbleached_paper"), "165E83", Some("FBF7EE")),
-                    (ui::t!("ink_grey_paper"), "2E3338", Some("F2F2F0")),
-                ];
-                self.flush_target();
-                // An `.adoc` keeps the look in its format: the colours are written there
-                if self.native {
-                    self.theme = (self.theme + 1) % themes.len();
-                    let (name, head, paper) = themes[self.theme];
-                    self.status = self.write_colour_scheme(name, head, paper).into();
-                    return;
-                }
-                self.checkpoint(false);
-                self.theme = (self.theme + 1) % themes.len();
-                let (name, head, paper) = themes[self.theme];
-                // 見出しの段落の字に色を当てる(段落ごとの範囲で塗る)
-                let mut at = 0usize;
-                let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
-                for p in self.doc.paragraphs() {
-                    let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
-                    if matches!(p.style, typeset::ParaStyle::Heading(_)) && len > 0 {
-                        ranges.push(at..at + len);
-                    }
-                    at += len + 1;
-                }
-                let n = ranges.len();
-                for r in ranges {
-                    let c = head.to_string();
-                    self.doc.apply_char_format(r, move |f| {
-                        f.color = (c != "1B1B1B").then(|| c.clone())
-                    });
-                }
-                self.doc.page_color = paper.map(str::to_string);
-                self.dirty = true;
-                self.relayout_keep();
-                self.status = ui::tf!("colour_scheme_applied_headings", name, n)
-                .into();
-            }
+            "colorschemas" => self.cmd_colorschemas(),
             "ai-furigana" => {
                 if !self.furigana_by_dict() {
                     self.status = ui::t!("furigana_needs_dictionary").into();
@@ -1709,19 +1016,7 @@ impl Writer {
                     "".into()
                 };
             }
-            "multipage" => {
-                if self.doc.vertical {
-                    self.status = ui::t!("no_spread_view_vertical").into();
-                    return;
-                }
-                self.multipage = !self.multipage;
-                self.relayout();
-                self.status = if self.multipage {
-                    ui::t!("spread_view_two_pages").into()
-                } else {
-                    ui::t!("back_single_page_view").into()
-                };
-            }
+            "multipage" => self.cmd_multipage(),
             "fit-page" => self.fit_zoom(false),
             "fit-width" => self.fit_zoom(true),
             "show-toolbar" => {
@@ -2073,7 +1368,7 @@ impl Writer {
     /// After a caption went in as paragraph number `pi`: the style Caption is there, all
     /// captions are numbered again in the order of the document, and the caret is at the end
     /// of the new one
-    fn finish_caption(&mut self, pi: usize) -> String {
+    pub(crate) fn finish_caption(&mut self, pi: usize) -> String {
         if !self.doc.styles.iter().chain(self.doc.styles_new.iter()).any(|s| s.id == "Caption") {
             if let Some((id, name)) = typeset::latent_style("Caption") {
                 self.doc.styles_new.push(typeset::StyleInfo {
