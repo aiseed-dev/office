@@ -6,6 +6,10 @@
 
 最初の版です。officework のサイトの機能(`officework.site`。一度も出していません)を、別のアプリとしてここに移しました。aiseed office は Markdown、HTML、AsciiDoc の編集を受け持ち、OfficePress はサイトを作り、管理し、公開します。officework 0.18 以上が要ります。
 
+* OfficePress はアプリです。Debian と Ubuntu では、aiseed office の apt の置き場にある `.deb` で入れます(`sudo apt install officepress`)。デスクトップのメニューから起動でき、前に使ったサイトが開きます。専用の Python が入っていて、`git` と `ssh` も一緒に入ります。サーバーの準備にも同じ `.deb` を使います。PyPI には出しません。ほかの OS のための wheel は、Releases のページにあります。
+* 使い方が 2 つあります。初めて起動したときに選びます。**個人で使う**(サイト.toml に `使い方 = "個人"`)では、サイトを PC に置き、その PC がサイトを作って Cloudflare Pages に送ります。サーバーは要りません。アカウント ID と API トークンは、本人だけが読める `~/.config/cloudflare/pages.env` に保存し、使えるかを確かめます。**チームで使う**では、これまでどおり、自分たちの Web サーバーで共有して公開します。新しい操作は `setup_personal`、`save_cloudflare`、`check_cloudflare`、`scheduled_due`、`is_personal` で、コマンドは `setup-personal` と `cloudflare` です。
+* 窓の幅が狭いとき、アプリのボタンと編集画面の欄が、次の行に移るようになりました。前は、幅 800 ピクセルの窓では、右のほうのボタンと欄を使えませんでした。
+* 直し: サイトのフォルダーでサイトを作った後(`公開/` があり、`.gitignore` にも書いてあるとき)に、保存が失敗していました。
 * OfficePress は、Markdown、AsciiDoc、HTML のページを入れたフォルダーから、共通のヘッダーとメニュー、トップページ、カテゴリーごとのページ、記事の一覧、RSS を作ります。作るたびに同じ内容になるので、SFTP で上げて比べられます。
 * 元になるデザインを追加しました。`officepress design-list` で、OfficePress に入っている 3 つのデザイン(`blog`、`company`、`docs`)を見られます。どれも普通の HTML と CSS で、スクリプトも外のアドレスも使わず、スマートフォンの幅でも読めます。`officepress design-use <フォルダー> <名前>`(`officepress.use_design`)は、デザインを `デザイン/` に写し、AI が読む説明のファイル `AI向けの説明.md` を一緒に置きます。説明には、印の一覧、繰り返す部分の決まり、ファイルの役割、変えない物が書いてあります。説明は、試験でビルダーと突き合わせている表から作ります。公開はしません。ファイルが入っている `デザイン/` は、`--overwrite` が無いと上書きしません。
 * `officepress design-check <フォルダー>`(`officepress.check_design`)は、ビルダーが知らない印、繰り返せない部分、つながらないリンクと `url()`、ネットが要る物、足りないファイル、見本のサイトをそのデザインで作ったときの警告を出します。何か見つかると、終了コードは 1 です。`officepress design-preview <フォルダー> --out <フォルダー>`(`officepress.preview_design`)は、その見本のサイトを作って、見た目を見られるようにします。どちらもサイトの記事を読まず、git にも触りません。どちらにも `--json` があります。

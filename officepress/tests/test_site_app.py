@@ -186,6 +186,11 @@ check(not app.hunk_in_front_matter("A\n<<<<<<< ours\nB\n=======\nC\n>>>>>>> thei
 check(app.image_adoc({"link": "../../画像/2026/a-1.png", "alt": "赤い図"}) == "image::../../画像/2026/a-1.png[赤い図]\n", "image_adoc")
 check("add_image" in app.T and "raw_md" in app.T and "raw_adoc" in app.T, "the words")
 
+# ---------------------------------------------------------------- lines that fit the window
+check(app.flow([], 100, 5) == [] and app.flow([50, 45, 1], 100, 5) == [[0, 1], [2]], "flow")
+check(app.flow([200, 50, 45], 100, 5) == [[0], [1, 2]], "a wide one has its own line")
+check(app.button_width("下書きで保存") == 132, "the width of a button, as the window draws it")
+
 # ---------------------------------------------------------------- is_site_clone
 check(app.is_site_clone(pcA) and app.is_site_clone(pcB), "a clone")
 check(not app.is_site_clone(root) and not app.is_site_clone(os.path.join(root, "none")), "not a clone")

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "officepress"
 version = "0.1.0a1"
-description = "A website with writers: articles, categories, RSS, a management app, sharing over ssh and git, and publishing"
+description = "An app to write, manage and publish a website, for one person (Cloudflare Pages) or a team (its own web server)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "AGPL-3.0-or-later"

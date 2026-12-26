@@ -1,79 +1,92 @@
-# OfficePress(サイトを作って管理するアプリ)を PyPI へ出す。
+# Publishes OfficePress (the app that makes and manages websites) on GitHub Releases and in the
+# apt repository of aiseed office.
 #
-# Python だけのパッケージなので、wheel は 1 つで、どの OS でも同じ物を使う。
-# エンジン(officework 0.18 以上)とは別の時に出せる。先に officework を PyPI へ出しておく。
+# OfficePress is an app, not a package of PyPI (decided on 2026-12-26). The release has the .deb
+# for Debian and Ubuntu, and the wheel for the other systems.
 #
-# **初めてのタグを押す前に、PyPI 側で pending publisher の登録が要る**(下の値。発注者が行う)。
-#
-# **PyPI の Trusted Publisher(OIDC)で出す** — API トークンを持たない。
-# PyPI 側に登録する値(まだ無いプロジェクトなので「pending publisher」で登録する):
-#   PyPI Project Name : officepress
-#   Owner             : aiseed-dev
-#   Repository name   : office
-#   Workflow name     : publish-officepress.yml
-#   Environment name  : pypi
-#
-# 出し方: `officepress-v0.1.0a1` のようなタグを押す。タグの版は
-# officepress/pyproject.toml の version と同じにする(違うと止まる)。
-# 手で回すこともできる(dry_run を付けると PyPI へは上げず、wheel と sdist だけ作る)。
-# 手で回して上げるときは「Use workflow from」でタグを選ぶ。
+# Push a tag such as `officepress-v0.1.0a1`. Its version must be the one of
+# officepress/pyproject.toml. officework (0.18 or later) comes from PyPI, so release it first.
+# Started by hand, it only builds: the files are at the bottom of the page of the run.
 name: publish-officepress
 
 on:
   push:
     tags: ["officepress-v*"]
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "PyPI へ上げずに wheel と sdist を作るだけ"
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: タグの版と pyproject.toml の版が同じかを確かめる
+      - name: Check that the tag has the version of pyproject.toml
         if: startsWith(github.ref, 'refs/tags/officepress-v')
         run: |
           tag="${GITHUB_REF_NAME#officepress-v}"
           ver="$(sed -n 's/^version = "\(.*\)"$/\1/p' officepress/pyproject.toml)"
           if [ "$tag" != "$ver" ]; then
-            echo "::error::タグの版 ($tag) が officepress/pyproject.toml の version ($ver) と違います"
+            echo "::error::the tag ($tag) is not the version of officepress/pyproject.toml ($ver)"
             exit 1
           fi
-      - name: wheel と sdist を作る
-        run: pipx run build officepress --outdir dist
-      # officework は PyPI から入るので、先に出しておく
-      - name: 試験を、作った wheel で動かす
+      - name: Build the wheel and the .deb
         run: |
-          python3 -m venv /tmp/op
-          /tmp/op/bin/pip install dist/*.whl
-          /tmp/op/bin/officepress --help
-          for t in test_site test_site_ops test_site_app test_site_server test_wp_schedule test_wp_import; do /tmp/op/bin/python -P officepress/tests/$t.py; done
+          pipx run build officepress --outdir dist
+          packaging/make-officepress.sh dist/*.whl
+          cp packaging/out/officepress_*_amd64.deb dist/
+      - name: Install the .deb and run the tests with its Python
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ./dist/officepress_*_amd64.deb
+          officepress --help > /dev/null
+          officepress design-list
+          cd "$RUNNER_TEMP"
+          python=/opt/officepress/python/bin/python3
+          "$python" -I -c "import flet, officework.flet, cf_publish"
+          for t in "$GITHUB_WORKSPACE"/officepress/tests/test_*.py; do echo "== $t"; "$python" -P "$t"; done
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: officepress-dist
           path: dist
 
-  publish:
+  release:
     needs: [build]
-    # タグを押したときだけ。手回しのときは、タグを選んで dry_run を外したときだけ
-    if: startsWith(github.ref, 'refs/tags/officepress-v') && !inputs.dry_run
-    runs-on: ubuntu-latest
-    environment: pypi
+    if: startsWith(github.ref, 'refs/tags/officepress-v')
+    runs-on: ubuntu-24.04
     permissions:
-      id-token: write # Trusted Publisher(OIDC)に要る
+      contents: write # needed to make the release
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: officepress-dist
           path: dist
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
-        with:
-          packages-dir: dist
-          skip-existing: true
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="${GITHUB_REF_NAME#officepress-v}"
+          # the part of the change log for this version, Japanese first
+          part() { awk -v v="## $ver" 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' "$1"; }
+          {
+            part officepress/CHANGELOG.ja.md
+            printf '\n---\n\n'
+            part officepress/CHANGELOG.md
+          } > notes.md
+          pre=()
+          case "$ver" in *a*|*b*|*rc*) pre=(--prerelease);; esac
+          # --latest=false: the newest release of this repository is the one of aiseed office
+          gh release create "$GITHUB_REF_NAME" dist/* --title "OfficePress $ver" \
+            --notes-file notes.md --latest=false "${pre[@]}"
+
+  apt:
+    # after the release: a failure here does not undo it (run apt-repo by hand)
+    needs: [release]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/apt-repo.yml
+    secrets: inherit

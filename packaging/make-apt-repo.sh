@@ -33,9 +33,9 @@ BIN="$REPO/dists/stable/main/binary-amd64"
 mkdir -p "$POOL" "$BIN"
 for f in "${FILES[@]}"; do
   v=$(dpkg-deb -f "$f" Version)
-  # The reading dictionary (arch all) has the version of the Mozc commit date,
-  # which has no "~" and is not a pre-release of anything
-  if [ "$(dpkg-deb -f "$f" Package)" != aiseed-office-yomi ]; then
+  # Old .deb files of aiseed office have a version that sorts wrongly (no "~"). The reading
+  # dictionary has the version of the Mozc commit date, and OfficePress never had such a version.
+  if [ "$(dpkg-deb -f "$f" Package)" = aiseed-office ]; then
     case "$v" in *"~"*) ;; *) echo "error: $f has Version $v (no ~)" >&2; exit 1;; esac
   fi
   cp "$f" "$POOL/"
@@ -78,6 +78,7 @@ Architectures: amd64
 Signed-By: /usr/share/keyrings/aiseed-office.asc" | sudo tee /etc/apt/sources.list.d/aiseed-office.sources
 sudo apt update
 sudo apt install aiseed-office
+sudo apt install officepress      # OfficePress: write and publish a website
 </pre>
 <p>Update later with <code>sudo apt update &amp;&amp; sudo apt upgrade</code>.</p>
 <p>Source: <a href="https://github.com/aiseed-dev/office">github.com/aiseed-dev/office</a></p>

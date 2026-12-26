@@ -35,6 +35,7 @@ __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "n
            "article_path", "new_page", "list_articles", "save_draft", "resolve_conflicts", "publish",
            "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
            "setup_check", "setup_server", "setup_clone", "admin_instructions", "add_writer", "parse_remote",
+           "setup_personal", "save_cloudflare", "check_cloudflare", "is_personal", "scheduled_due",
            "host_fingerprint", "set_article_meta", "preview", "add_image", "image_path", "IMAGE_TYPES", "IMAGE_MAX_SIDE", "import_wxr", "ImportReport"]
 
 CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
@@ -113,6 +114,7 @@ class SaveResult(_Result):
     files: list = field(default_factory=list)     # the files recorded
     merged: bool = False          # the server's changes were taken in
     pushed: bool = False          # sent to the server
+    personal: bool = False        # a site of one person: there is no server
     conflicts: list = field(default_factory=list)  # list of Conflict (status "conflict")
     error: str = ""
     message: str = ""             # one line for the writer
@@ -132,7 +134,8 @@ class PublishResult(_Result):
     next_scheduled: str = ""                        # the nearest of those dates ("" if none)
     warnings: list = field(default_factory=list)
     broken_links: list = field(default_factory=list)
-    token_present: bool | None = None   # Cloudflare: the server has the token (never its value)
+    token_present: bool | None = None   # Cloudflare: the server (or this PC) has the token (never its value)
+    personal: bool = False        # built on this PC and sent to Cloudflare Pages
     error: str = ""
     message: str = ""
     save: SaveResult | None = None
@@ -228,7 +231,7 @@ def parse_remote(url: str) -> Remote:
 def _split_command(text: str, windows: bool = os.name == "nt") -> list:
     """`サーバーのPython` as a list of arguments: the path of a program (which may have blanks),
     or a command such as `env A=1 /opt/python`. On Windows a backslash belongs to the path."""
-    t = (text or "").strip() or "python3"
+    t = (text or "").strip() or _server.default_python()
     if os.path.isfile(t):
         return [t]
     if not windows:
@@ -969,7 +972,7 @@ def save_draft(folder: str, message: str | None = None, choices: dict | None = N
     `choices` maps a path to "ours", "theirs", "both" or {"text": "..."}; see `resolve_conflicts`."""
     f = _repo_folder(folder)
     s = _site.load_settings(f)
-    res = SaveResult(folder=f)
+    res = SaveResult(folder=f, personal=_personal(s))
     try:
         if not writer(f)["name"]:
             res.status, res.message = "needs_name", "Ask for the writer's name, then call set_writer"
@@ -977,7 +980,11 @@ def save_draft(folder: str, message: str | None = None, choices: dict | None = N
         if os.path.exists(os.path.join(f, ".git", "MERGE_HEAD")):
             _git(f, "merge", "--abort", check=False)
         env = _commit_env(f)
-        _git(f, "add", "-A", "--", ".", *_exclude_output(s))
+        skip = _exclude_output(s)
+        # `git add` fails when an exclusion names a folder that .gitignore leaves out already
+        if _git(f, "check-ignore", "-q", "--", s.output.strip("/"), check=False).ok:
+            skip = skip[1:]
+        _git(f, "add", "-A", "--", ".", *skip)
         staged = [p for p in _git(f, "diff", "--cached", "--name-only", "-z").out.split("\0") if p]
         if staged:
             _git(f, "commit", "-q", "-m", message or _short(staged, s.language), extra_env=env)
@@ -1007,7 +1014,8 @@ def resolve_conflicts(folder: str, choices: dict, message: str | None = None) ->
 def _sync(f: str, res: SaveResult, s, choices: dict | None, env: dict):
     if _origin(f) is None:
         res.status = "saved" if res.commit else "nothing"
-        res.message = "Recorded on this PC only: no server is set (the site folder has no origin)"
+        res.message = ("Recorded on this PC" if res.personal else
+                       "Recorded on this PC only: no server is set (the site folder has no origin)")
         return
     branch = _branch(f)
     for _attempt in range(4):
@@ -1089,13 +1097,23 @@ def _target_kind(s) -> str:
     return t
 
 
+def _personal(s) -> bool:
+    return s.mode.strip().lower() in ("個人", "personal")
+
+
+def is_personal(folder: str) -> bool:
+    """True if the site is kept by one person (`使い方 = "個人"`): there is no server, and this PC
+    builds the site and sends it to Cloudflare Pages."""
+    return _personal(_site.load_settings(_site_folder(folder)))
+
+
 def _cloudflare_present() -> bool:
     """True if both CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set in the environment
     or in ~/.config/cloudflare/pages.env. Only the names are looked at; the values are not
     kept or shown."""
     names = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID")
     have = {n for n in names if os.environ.get(n)}
-    env_file = os.path.join(os.path.expanduser("~"), ".config", "cloudflare", "pages.env")
+    env_file = _env_file()
     if len(have) < 2 and os.path.isfile(env_file):
         try:
             with open(env_file, encoding="utf-8") as fh:
@@ -1117,13 +1135,19 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
     turns into `serve_publish` on the server's working copy. A repository on this PC is run as
     `<サーバーのPython> -m officepress serve-publish <作業コピー> --json`.
     If the save did not finish (name, conflict, server down), nothing is published and the
-    result carries the status of the save."""
+    result carries the status of the save.
+
+    A site of one person (`使い方 = "個人"`) has no server: this PC builds it and sends it to
+    Cloudflare Pages."""
     f = _repo_folder(folder)
     s = _site.load_settings(f)
     save = save_draft(f, message=message, choices=choices)
-    res = PublishResult(status=save.status, save=save, message=save.message, error=save.error)
+    res = PublishResult(status=save.status, save=save, message=save.message, error=save.error,
+                        personal=_personal(s))
     if save.status not in ("saved", "nothing"):
         return res
+    if res.personal:
+        return _publish_personal(f, s, res)
     url = _origin(f) or s.repo
     if not url:
         res.status, res.error = "error", "no server: the site folder has no origin"
@@ -1154,13 +1178,72 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
         res.error = (r.err.strip() or r.out.strip() or f"the server returned {r.rc}")[-800:]
         res.message = "The server could not publish: " + res.error
         return res
+    _take(res, data)
+    res.message = "Published" if res.status == "published" else "The server could not publish: " + res.error
+    return res
+
+
+def _take(res: PublishResult, data: dict):
+    """Copies what `serve_publish` returned into the result."""
     for k in ("target", "url", "commit", "pages", "articles", "scheduled", "next_scheduled", "warnings",
               "broken_links", "token_present", "error"):
         if k in data:
             setattr(res, k, data[k])
     res.status = "published" if data.get("status") == "published" else "failed"
-    res.message = "Published" if res.status == "published" else "The server could not publish: " + res.error
+
+
+def _pages_address(project: str) -> str:
+    return f"https://{project}.pages.dev/"
+
+
+def _publish_personal(f: str, s, res: PublishResult) -> PublishResult:
+    """Builds the site folder on this PC and sends it to Cloudflare Pages.
+
+    Cloudflare gives a project the address `<project>.pages.dev`, or a longer one when that is
+    taken. The address is in the feed and in サイト.toml (`URL`), and it is known only after the
+    first publish. If it is not the one that the setup wrote, the setting is corrected and the
+    site is sent once more."""
+    if _target_kind(s) != "cloudflare":
+        res.status = "failed"
+        res.error = "サイト.toml: a site of one person (使い方 = \"個人\") is published to cloudflare (公開先)"
+        res.message = res.error
+        return res
+    data = serve_publish(f, update=False)
+    m = re.match(r"^https://[^./]+\.([^/]+\.pages\.dev)/?$", data.get("url", ""))
+    if data["status"] == "published" and m:
+        real, expected = f"https://{m.group(1)}/", _pages_address(s.cloudflare_project.strip())
+        if real != expected and s.url == expected and _replace_url(f, expected, real):
+            again = save_draft(f, message="URL: " + real)
+            if again.status == "saved":
+                data = serve_publish(f, update=False)
+        if data["status"] == "published":
+            # the address of the site, not of this one deployment
+            data["url"] = _site.load_settings(f).url or real
+    _take(res, data)
+    res.message = "Published" if res.status == "published" else "The site could not be published: " + res.error
     return res
+
+
+def _replace_url(f: str, old: str, new: str) -> bool:
+    p = _site.settings_path(f)
+    with open(p, "rb") as fh:
+        raw = fh.read()
+    changed = re.sub(rb'(?m)^(URL[ \t]*=[ \t]*")' + re.escape(old.rstrip("/").encode()) + rb'/?(")',
+                     lambda m: m.group(1) + new.encode() + m.group(2), raw, count=1)
+    if changed == raw:
+        return False
+    with open(p, "wb") as fh:
+        fh.write(changed)
+    return True
+
+
+def scheduled_due(folder: str, now=None) -> bool:
+    """For a site of one person: True if an article that was scheduled at the last publish has
+    come due. There is no server that publishes it, so the app tells the writer to publish."""
+    f = _repo_folder(folder)
+    s = _site.load_settings(f)
+    nxt = _read_state(f).get("next_scheduled", "")
+    return bool(_personal(s) and nxt and _site.site_now(s, now) >= _site._parse_date(nxt))
 
 
 def serve_publish(work_copy: str, update: bool = True, now=None, if_due: bool = False) -> dict:
@@ -1218,6 +1301,10 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
         _git(w, "clean", "-q", "-fd")
     out["commit"] = _git(w, "rev-parse", "HEAD", check=False).out.strip()
     s = _site.load_settings(w)
+    where = "this PC" if _personal(s) else "the server"
+    if if_due and _personal(s):
+        # the folder is the one the writer works in: it also holds what is not to be published yet
+        raise SiteError("--if-due is for a server; a site of one person is published with `publish`")
     if if_due:
         last = _read_state(w)
         nxt = last.get("next_scheduled", "")
@@ -1237,12 +1324,12 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
         if not s.cloudflare_project.strip():
             raise SiteError("サイト.toml: Cloudflareのプロジェクト is not set")
         if not out["token_present"]:
-            raise SiteError("the Cloudflare token is not on the server (CLOUDFLARE_API_TOKEN and "
+            raise SiteError(f"the Cloudflare token is not on {where} (CLOUDFLARE_API_TOKEN and "
                             "CLOUDFLARE_ACCOUNT_ID in the environment or ~/.config/cloudflare/pages.env)")
         try:
             import cf_publish
         except ImportError:
-            raise SiteError("cf-publish is not installed on the server: pip install 'officepress[cloudflare]'")
+            raise SiteError(f"cf-publish is not installed on {where}: pip install 'officepress[cloudflare]'")
     out_dir = os.path.abspath(os.path.join(w, s.output))
     report = _site.build(w, out_dir, now)
     out["pages"], out["articles"] = len(report.built), report.articles
@@ -1423,7 +1510,7 @@ def setup_key(key_path: str | None = None, passphrase: str | None = None,
 
 
 def add_writer(public_key: str, writer_id: str, repo: str, name: str, email: str, role: str | None = None,
-               python: str = "python3", work: str | None = None, record: bool = False,
+               python: str | None = None, work: str | None = None, record: bool = False,
                append_to: str | None = None) -> dict:
     """The `authorized_keys` line for a writer's public key (see `_siteserver`), and with
     `record` the entry in the server's list of writers. Run it on the server, as the shared
@@ -1453,12 +1540,16 @@ def host_fingerprint(server: str) -> str:
         return ""
 
 
+RELEASES = "https://github.com/aiseed-dev/office/releases"
+
+
 def admin_instructions(public_key: str, server: str | None = None, language: str = "ja",
                        writer_id: str | None = None, name: str | None = None,
                        email: str | None = None) -> str:
     """The steps for the server's administrator, with the writer's public key in them. The
     command `add-writer` writes the writer in the server's list and adds the key to
-    `authorized_keys` with a forced command (see `_siteserver`)."""
+    `authorized_keys` with a forced command (see `_siteserver`). The steps are for a server
+    with the OfficePress package (`.deb`)."""
     user, repo = "site", "/srv/blog.git"
     if server:
         r = parse_remote(server)
@@ -1468,14 +1559,15 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
     key = " ".join(public_key.strip().split()[:2])
     who = shlex.quote(name or "山田 花子" if language == "ja" else name or "Hanako Yamada")
     mail = shlex.quote(email or "hanako@example.com")
-    cmd = (f"python3 -m officepress add-writer {wid} --repo {shlex.quote(repo)} --name {who} --email {mail} "
+    cmd = (f"officepress add-writer {wid} --repo {shlex.quote(repo)} --name {who} --email {mail} "
            f"--record --append-to ~/.ssh/authorized_keys --key {shlex.quote(key)}")
-    line = _server.authorized_line(public_key, wid, repo)
+    line = _server.authorized_line(public_key, wid, repo, _server.PACKAGE_PYTHON)
     if language == "ja":
         return (
             "サーバーの管理者に、次の手順をお願いしてください。\n\n"
-            f"1. サーバーに、サイトを管理する共用のアカウント(例: {user})を作ります。git が入っている必要があります。"
-            "そのアカウントで `python3 -m pip install officepress` を済ませます。\n"
+            f"1. サーバー(Debian か Ubuntu)に OfficePress を入れます。{RELEASES} から .deb をダウンロードし、"
+            "`sudo apt install --no-install-recommends ./officepress_<版>_amd64.deb` を動かします。git も一緒に入ります。"
+            f"サイトを管理する共用のアカウント(例: {user})を作ります。\n"
             "2. 書く人の公開鍵を登録します。そのアカウントで次のコマンドを動かします。名前とメールアドレスは書く人のものに、"
             "ID は英小文字・数字・- と _ で書く人ごとに変えます。\n\n"
             f"   {cmd}\n\n"
@@ -1491,8 +1583,9 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
             "4. 書く人が増えるときは、その人の公開鍵を 2 の手順で足します。1 人に 1 つの鍵にし、秘密の鍵は誰にも渡しません。\n")
     return (
         "Ask the server's administrator to do the following.\n\n"
-        f"1. Make one shared account for the site (for example {user}). git must be installed. "
-        "Run `python3 -m pip install officepress` as that account.\n"
+        f"1. Install OfficePress on the server (Debian or Ubuntu): download the .deb from {RELEASES} and run "
+        "`sudo apt install --no-install-recommends ./officepress_<version>_amd64.deb`. It brings git with it. "
+        f"Then make one shared account for the site (for example {user}).\n"
         "2. Register the writer's public key. As that account, run the command below with the writer's name and "
         "e-mail address. The ID is made of lowercase letters, digits, - and _, one for each writer.\n\n"
         f"   {cmd}\n\n"
@@ -1605,6 +1698,99 @@ def setup_clone(server: str, folder: str, title: str | None = None, branch: str 
     return {"folder": f, "status": "created", "empty": empty}
 
 
+# Cloudflare: lowercase letters, digits and hyphens, not at the ends, up to 58
+_PROJECT = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$")
+
+
+def _env_file() -> str:
+    return os.path.join(os.path.expanduser("~"), ".config", "cloudflare", "pages.env")
+
+
+def setup_personal(folder: str, title: str, name: str, project: str) -> dict:
+    """Makes the site folder of one person: a git repository on this PC (for the history), with
+    サイト.toml set to publish to the Cloudflare Pages project `project`. Safe to run again: a
+    folder that is already such a site is left as it is. The folder must be new or empty.
+    Returns `folder`, `status` ("created" | "exists"), `project` and `url`."""
+    f = os.path.abspath(os.path.expanduser(folder))
+    if os.path.exists(os.path.join(f, ".git")):
+        s = _site.load_settings(f)
+        if not _personal(s):
+            raise SiteError(f"{f} is another repository (not a site of one person)")
+        return {"folder": f, "status": "exists", "project": s.cloudflare_project.strip(), "url": s.url}
+    if os.path.exists(f) and (not os.path.isdir(f) or os.listdir(f)):
+        raise SiteError(f"{f} is not empty")
+    project = (project or "").strip()
+    if not _PROJECT.match(project):
+        raise SiteError("the project name is made of lowercase letters, digits and - (up to 58)")
+    title, name = " ".join((title or "").split()), " ".join((name or "").split())
+    if not title or not name:
+        raise SiteError("the title of the site and the writer's name are needed")
+    os.makedirs(f, exist_ok=True)
+    url = _pages_address(project)
+    with open(os.path.join(f, ".gitignore"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(f"{_site.DEFAULT_OUT}/\n")
+    t = title.replace("\\", "＼").replace('"', "”")
+    with open(os.path.join(f, "サイト.toml"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(f'タイトル = "{t}"\nURL = "{url}"\n使い方 = "個人"\n公開先 = "cloudflare"\n'
+                 f'Cloudflareのプロジェクト = "{project}"\n')
+    # last: a folder with .git counts as made
+    _git(f, "init", "-q", "-b", DEFAULT_BRANCH)
+    _git(f, "config", "core.autocrlf", "false")
+    set_writer(f, name)
+    return {"folder": f, "status": "created", "project": project, "url": url}
+
+
+def save_cloudflare(account_id: str, token: str) -> str:
+    """Keeps the Cloudflare account ID and API token of a site of one person in
+    ~/.config/cloudflare/pages.env (readable by this user only), where `cf-publish` looks for
+    them. Other lines of the file are kept. Returns the path; the values are never returned,
+    shown or put into the site folder."""
+    account_id, token = (account_id or "").strip(), (token or "").strip()
+    if not re.match(r"^[0-9a-fA-F]{32}$", account_id):
+        raise SiteError("the account ID is 32 letters and digits (0-9, a-f)")
+    if not re.match(r"^[\x21-\x7e]{20,}$", token):
+        raise SiteError("this is not an API token")
+    new = {"CLOUDFLARE_API_TOKEN": token, "CLOUDFLARE_ACCOUNT_ID": account_id}
+    p = _env_file()
+    os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+    kept = []
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as fh:
+            kept = [l for l in fh.read().splitlines() if l.partition("=")[0].strip() not in new]
+    tmp = p + ".new"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8",
+                   newline="\n") as fh:
+        fh.write("".join(l + "\n" for l in kept + [f"{k}={v}" for k, v in new.items()]))
+    os.replace(tmp, p)
+    for k in new:       # a publish before this one put the old values here
+        os.environ.pop(k, None)
+    return p
+
+
+def check_cloudflare(project: str) -> dict:
+    """Asks Cloudflare whether the kept token works, and whether the project is there already.
+    Nothing is made or sent. Returns `ok`, `kind` ("ok", "no_token", "refused", "unreachable",
+    "no_module"), `exists` and `detail`."""
+    if not _cloudflare_present():
+        return {"ok": False, "kind": "no_token", "exists": False, "detail": ""}
+    try:
+        from cf_publish import pages
+    except ImportError as e:
+        return {"ok": False, "kind": "no_module", "exists": False, "detail": str(e)}
+    pages.load_env_file()
+    api = pages.Pages(os.environ["CLOUDFLARE_ACCOUNT_ID"], os.environ["CLOUDFLARE_API_TOKEN"])
+    try:
+        pages._ok(pages._request(api.client, "GET", f"{api.base}/projects"))
+        return {"ok": True, "kind": "ok", "exists": bool(api.project_exists(project)), "detail": ""}
+    except pages.PagesError as e:
+        # the text of an API error has the address with the account ID: only its last line is kept
+        kind = "refused" if str(e).startswith("API error") else "unreachable"
+        return {"ok": False, "kind": kind, "exists": False,
+                "detail": str(e).splitlines()[-1][:300] if kind == "refused" else ""}
+
+
 def setup(server: str, folder: str, key_path: str | None = None, passphrase: str | None = None,
           title: str | None = None, accept_new_host_key: bool = False, language: str = "ja") -> dict:
     """All the first-setup steps in order, each safe to run again:
@@ -1708,7 +1894,7 @@ def _parse_choices(a) -> dict:
 
 def main(argv: list | None = None) -> int:
     import argparse
-    ap = argparse.ArgumentParser(prog="python -m officepress",
+    ap = argparse.ArgumentParser(prog="officepress",
                                  description="Build and manage a website kept in git on a server.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -1791,7 +1977,8 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--name", required=True)
     p.add_argument("--email", required=True)
     p.add_argument("--role", choices=_server.ROLES, help="default: administrator for the first writer, then 投稿者")
-    p.add_argument("--python", default="python3", help="the server's Python, as the forced command runs it")
+    p.add_argument("--python", help="the server's Python, as the forced command runs it (default: the Python of the "
+                                    "OfficePress package, or python3)")
     p.add_argument("--work", help="the server's working copy (default: next to the repository)")
     p.add_argument("--record", action="store_true", help="write the writer in the server's list")
     p.add_argument("--append-to", metavar="FILE", help="add the line to this authorized_keys file")
@@ -1816,6 +2003,12 @@ def main(argv: list | None = None) -> int:
     p.add_argument("server")
     p.add_argument("folder")
     p.add_argument("--title")
+    p = cmd("setup-personal", "make the site folder of one person (no server; published to Cloudflare Pages)")
+    p.add_argument("--title", required=True, help="the title of the site")
+    p.add_argument("--name", required=True, help="the writer's name (for the history)")
+    p.add_argument("--project", required=True, help="the Cloudflare Pages project: the site is at <project>.pages.dev")
+    p = cmd("cloudflare", "for a site of one person: keep the Cloudflare token on this PC, or check it")
+    p.add_argument("--account-id", help="keep this account ID and the API token (one line of the standard input)")
     p = cmd("setup", "all the first-setup steps", folder=False)
     p.add_argument("server")
     p.add_argument("folder", help="where the site folder is made on this PC")
@@ -1949,6 +2142,18 @@ def main(argv: list | None = None) -> int:
             r = setup_clone(a.server, a.folder, a.title)
             _emit(r, js, f"{r['status']}: {r['folder']}")
             return 0
+        if a.cmd == "setup-personal":
+            r = setup_personal(a.folder, a.title, a.name, a.project)
+            _emit(r, js, f"{r['status']}: {r['folder']}\n  {r['url']}")
+            return 0
+        if a.cmd == "cloudflare":
+            if a.account_id:
+                import getpass
+                token = getpass.getpass("API token: ") if sys.stdin.isatty() else sys.stdin.readline()
+                save_cloudflare(a.account_id, token)
+            r = check_cloudflare(_site.load_settings(_site_folder(a.folder)).cloudflare_project.strip())
+            _emit(r, js, f"{r['kind']}: " + ("the project is there" if r["exists"] else r["detail"]))
+            return 0 if r["ok"] else 1
         if a.cmd == "setup":
             r = setup(a.server, a.folder, a.key, os.environ.get("OFFICEWORK_KEY_PASSPHRASE") or None,
                       a.title, a.accept_new_host_key, a.language)

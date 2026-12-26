@@ -2,30 +2,46 @@
 
 _元は英語版(link:../en/site-manual.adoc[site-manual.adoc])です。こちらは日本語訳です。_
 
-この冊子は、10 人ぐらいまでで 1 つの Web サイトを運用する人たちのための説明です。
-サイトのファイルは 1 台のサーバーに置き、書く人は、それぞれ自分の PC で書きます。
+この冊子は、1 人で Web サイトを書く人と、10 人ぐらいまでで 1 つの Web サイトを運用する人たちのための説明です。OfficePress の使い方は 2 つあります。
+
+* 個人で使う:自分の PC で書き、その PC から Cloudflare Pages に公開します。サーバーは要りません。
+* チームで使う:サイトのファイルを自分たちの Web サーバーに置き、書く人は、それぞれ自分の PC で書きます。公開はサーバーがします。
+
 第 1 部は、書く人のための説明です。記事を書く、保存する、公開する、同じ所を直したときに選ぶ、の 4 つを書きます。
-第 2 部は、準備をする人のための説明です。サーバー、鍵、デザインのフォルダー、Cloudflare を書きます。
-書く人に git は見えません。パスワードも打ちません。PC は、ssh と鍵でサーバーにつなぎます。
+第 2 部は、準備をする人のための説明です。個人のサイト、チームのサーバーと鍵、デザインのフォルダー、Cloudflare を書きます。
+書く人に git は見えません。パスワードも打ちません。チームでは、PC は、ssh と鍵でサーバーにつなぎます。
 
 アプリでできることは、`officepress` の関数とコマンドでもできます(link:python-manual.adoc[Python の手引き])。プログラムからも、同じ作業ができます。
 
 == 必要な物
 
 * PC に入れた aiseed office。サイトのアプリは、aiseed office のウィンドウで動きます。記事の本文を aiseed office のエディターで書くためです。
-* PC の Python と、`officepress`、`flet`(`pip install officepress flet`)。
-* PC の `git` と `ssh`(OpenSSH)。どちらもシステムの物で、自分の ssh の設定を使います。
+* OfficePress。Debian と Ubuntu(64 ビットの PC)では `.deb` で入れます。`git` と `ssh`(OpenSSH)も一緒に入ります。チームでは、自分の ssh の設定を使います。
 
-アプリは、ターミナルから起動します。
+aiseed office を `.deb` で入れた PC では、次のコマンドで入ります。
 
 [source,sh]
 ----
-python -m officepress app ~/site      # サイトの写しのフォルダー
-python -m officepress app             # フォルダーなし: 最初の準備から始めます
+sudo apt update
+sudo apt install officepress
 ----
 
-フォルダーがまだサイトの写しでないときは、最初の準備から始まります(第 2 部)。
-サイトの写しは、`サイト.toml` があり、共有するサーバーが決まっているフォルダーです。
+ほかの PC では、先に aiseed office の `.deb` を入れます。どちらも https://github.com/aiseed-dev/office/releases[Releases のページ]にあります。`sudo apt upgrade` で、2 つが一緒に新しくなります。
+
+Windows、macOS、ほかの Linux には、インストーラーがありません。Python 3.10 以上、`git`、`ssh`、aiseed office を入れ、Releases のページから wheel(`officepress-<版>-py3-none-any.whl`)をダウンロードして、`pip install "officepress[app,cloudflare] @ file:///<wheel のパス>"` を実行します。
+
+OfficePress は、デスクトップのメニューから起動します。前に使ったサイトが開きます。初めてのときは、最初の準備から始まります(第 2 部)。
+aiseed office が入っていないときは、入れ方が表示されます。
+
+フォルダーを指定するときは、ターミナルから起動します。
+
+[source,sh]
+----
+officepress app ~/site      # サイトのフォルダー
+officepress app             # いまのフォルダー、前に使ったサイト、~/サイト の順に、サイトである物を開きます
+----
+
+フォルダーがまだサイトでないときは、最初の準備から始まります。
 
 == 第 1 部: 書く人のために
 
@@ -58,7 +74,7 @@ image::../images/list.png[下書きと未保存の記事がある記事の一覧
 |新しい記事 |新しい記事の入力画面を開きます
 |開く |選んだ記事をエディターで開きます。行を選んでいないときは、先に選ぶように伝えます
 |履歴 |サイト全体の、誰が・いつ・何を直したかを出します
-|下書きで保存 |サイトの変更をすべて保存して、サーバーに送ります
+|下書きで保存 |サイトの変更をすべて保存します。チームでは、サーバーに送ります
 |公開 |公開したときのサイトを見せてから、公開します
 |ごみ箱へ |選んだ記事をごみ箱に移します
 |ごみ箱 |ごみ箱の画面を開きます
@@ -89,13 +105,13 @@ image::../images/new-article.png[新しい記事の入力画面,520]
 引用符と、`©` `®` `°` `…` `™`、幅の無い文字は消します。`×` は `x` にします。`é` のようなアクセントの付いたラテン文字は、アクセントを外します。日本語の濁点は変わりません。
 同じ名前があるときは、後ろに `-2`、`-3` を付けます。
 
-固定ページ(日付の無いページ)は `python -m officepress new-page <フォルダー> <題名>` で作ります(`--parent` でフォルダー、`--order` でメニューの順、`--draft` で下書き)。
+固定ページ(日付の無いページ)は `officepress new-page <フォルダー> <題名>` で作ります(`--parent` でフォルダー、`--order` でメニューの順、`--draft` で下書き)。
 直下の固定ページには、ビルドが作るページの名前(`index`、`archive`、`feed`、`category`、`tag`)は使えません。
 既定のメニューは、固定ページの `order` の数の小さい順、同じ数なら題名の順に並びます。`order` が無いページは 0 です。
 
 ==== ファイルの名前を変える
 
-`python -m officepress rename <フォルダー> <パス> <新しい名前>` は、同じフォルダーの中で、ページのファイルの名前を変えます。記事の名前の前の日付は残ります。コメントも一緒に移ります。
+`officepress rename <フォルダー> <パス> <新しい名前>` は、同じフォルダーの中で、ページのファイルの名前を変えます。記事の名前の前の日付は残ります。コメントも一緒に移ります。
 名前を変えたことは記録し、次に公開したときは、古いアドレスに、新しいアドレスへ読む人を送るページを作ります。古い名前へのリンクも、新しいページにつながります。
 古い名前は git の記録から調べるので、git の記録が無いフォルダーでは、送るページは作りません。
 次のときも、送るページは作りません。
@@ -124,7 +140,7 @@ image::../images/editor.png[本文の上に欄があるエディター,720]
 |===
 |ボタン |すること
 
-|下書きで保存 |本文と欄をファイルに書き、記録して、サーバーに送ります(次の節)
+|下書きで保存 |本文と欄をファイルに書き、記録します。チームでは、サーバーに送ります(次の節)
 |画像を入れる |カーソルがある段落の後ろに画像を入れます(「画像を入れる」の節)
 |ページを見る |公開したときのサイトを見せます(「公開の前に確かめる」)
 |公開 |保存して、公開したときのサイトを見せます。「この内容で公開する」を押すと公開します
@@ -167,6 +183,8 @@ Python に Pillow が入っているときは、長い辺が 1600 ピクセル�
 
 最初に保存するときは、「書く人の名前」を聞きます。名前は履歴に出ます。この PC のこのサイトにだけ記録します。
 
+個人のサイトには、サーバーがありません。2 と 3 は行わず、「保存しました。サイトには、公開したときに載ります。」と出ます。変更はこの PC に記録し、サイトは公開したときに変わります。
+
 === 公開の前に確かめる
 
 エディターの「ページを見る」か、一覧またはエディターの「公開」を押します。アプリは、サイト全体を一時的なフォルダーに作って、次を出します。
@@ -182,7 +200,7 @@ Python に Pillow が入っているときは、長い辺が 1600 ピクセル�
 
 image::../images/preview.png[公開の前に確かめる画面,720]
 
-「この内容で公開する」を押すと公開します。アプリが保存して、サーバーにサイトを作らせ、サイトを配る場所に書きます。
+「この内容で公開する」を押すと公開します。アプリが保存して、サーバーにサイトを作らせ、サイトを配る場所に書きます。個人のサイトでは、アプリがこの PC でサイトを作り、Cloudflare Pages に送ります。
 結果は、一覧の上の 1 行に出ます。「公開しました」と、記事とページの数です。サーバーが公開できなかったときは、理由が出ます。もう一度公開しても安全です。
 
 === 同じ所を直したとき
@@ -274,18 +292,58 @@ git の記録には残るので、管理者は取り出せます。個人の情�
 
 == 第 2 部: 準備をする人のために
 
-=== 構成
+サイトがまだ無いときは、アプリが使い方を聞きます。「個人で使う」か「チームで使う」を選びます。「使い方を選び直す」を押すと、この画面に戻ります。
 
-* サイトを置くサーバー(Linux)が 1 台です。`git`、`sshd`、サイトを作るための `officepress` を入れた Python が要ります。書く人は、サーバーに手でログインしません。
+image::../images/setup-mode.png[初めて起動したときの画面,640]
+
+=== 個人のサイト
+
+手順は 2 つあり、上から順に行います。
+
+. サイトを作る。サイトの題名、書く人の名前、公開の名前、サイトのフォルダーを入れます。公開の名前は、英小文字・数字・`-` で、58 字までです。`-` は、最初と最後には使えません。サイトのアドレスは `https://<公開の名前>.pages.dev/` になります。フォルダーは、新しい物か、空の物にします。アプリは、そこに `サイト.toml` を作り、git で履歴を残します。書く人の名前は、履歴に出ます
+. Cloudflare につなぐ。Cloudflare の無料のアカウントを作り、アカウント ID と API トークンを欄に写します。トークンは、「マイ プロフィール」の「API トークン」で、「Cloudflare Pages」の「編集」の権限を付けて作ります。「保存して確かめる」を押すと、2 つをこの PC に保存し、使えるかを Cloudflare に確かめます。この操作では、何も公開しません
+
+image::../images/setup-personal.png[個人のサイトの準備,640]
+
+アカウント ID とトークンは、`~/.config/cloudflare/pages.env` に書きます。このファイルは、本人だけが読めます。保存した後は画面に出さず、サイトのフォルダーにも入れません。替えるときは、両方の欄に入れます。両方とも空のまま押すと、保存してある物を確かめます。
+
+[cols="1,2"]
+|===
+|アプリの文 |すること
+
+|Cloudflare につながりました。 |公開できます。自分のアカウントでその公開の名前をもう使っているときは、公開すると中身が替わることも表示します
+|Cloudflare が、このトークンを受け付けませんでした。 |アカウント ID と、トークンの権限を確かめます
+|Cloudflare につながりません。 |ネットワークを確かめます。トークンは保存してあります
+|===
+
+ほかの人が公開の名前をもう使っているとき、Cloudflare は、少し長いアドレスをサイトに割り当てます。アプリは、最初の公開でそのアドレスを知り、`サイト.toml` の `URL` を直して、もう一度公開します。アドレスは、一覧の上の 1 行に出ます。`URL` に自分のドメインを書いたときは、直しません。
+
+サーバーが無いので、予約した記事は、自動では公開されません。日付が来ると、一覧に「予約した日付が来た記事があります。」と出ます。そのときに「公開」を押します。
+
+記事と履歴があるのは、この PC のサイトのフォルダーだけです。フォルダー全体の写しを、別のディスクに取っておきます。
+
+ターミナルでは、次のコマンドで同じことができます。
+
+[source,sh]
+----
+officepress setup-personal ~/site --title '花子の日記' --name '山田 花子' --project hanako-blog
+officepress cloudflare ~/site --account-id <アカウント ID>   # トークンを聞き、2 つを保存して確かめます
+officepress cloudflare ~/site                                # 保存してある物を確かめます
+officepress publish ~/site
+----
+
+=== チームのサイトの構成
+
+* サイトを置くサーバー(Linux)が 1 台です。`sshd` と、サイトを作るための OfficePress が要ります。`git` は、OfficePress の `.deb` と一緒に入ります。書く人は、サーバーに手でログインしません。
 * サーバーに、共用のアカウントを 1 つ作ります(たとえば `site`)。書く人は全員、このアカウントでつなぎます。鍵は、1 人に 1 つです。
 * サーバーに、サイトの git のリポジトリー(`/srv/blog.git` のような、bare のリポジトリー)と、サイトを作るためだけに使う作業コピー(`/srv/blog` のような場所)を置きます。
 * 書く人の PC に、リポジトリーの写しと、その人の鍵を置きます。
 
-パスワードは使いません。ssh のパスワードでのログインは止めます(下の手順 3)。
+パスワードは使いません。ssh のパスワードでのログインは止めます(下の手順 4)。
 
 === サーバーと鍵の準備
 
-書く人は、アプリの最初の準備に沿って進めます。手順は 6 つあり、上から順に行います。どの手順も、やり直しても安全です。
+書く人は、「チームで使う」を選び、アプリの最初の準備に沿って進めます。手順は 6 つあり、上から順に行います。どの手順も、やり直しても安全です。
 画面の上に、3 つの欄があります。サーバーのリポジトリーのアドレス(たとえば `site@example.com:/srv/blog.git`)、この PC に写す場所、鍵のパスフレーズ(省略できます)です。
 
 . 自分の鍵を作る。鍵はこの PC の中で作り、秘密の鍵は外に出しません。新しい鍵の方式は ECDSA の P-384 です。鍵がもうあるときは、それを使います。Ed25519 の鍵も、そのまま使えます。パスフレーズを付けると、鍵はそれで守られます。アプリは、パスフレーズをプログラムの引数にせず、パイプで `ssh-keygen` に渡します。アプリはパスフレーズを覚えません。パスフレーズを付けた鍵は、アプリが質問できないので、先に `ssh-agent` に入れておきます(`ssh-add`)
@@ -303,24 +361,25 @@ image::../images/setup-key.png[鍵を作ったあとの最初の準備,720]
 
 管理者は、サーバーで次を 1 回行います。書く人が増えるときは、その人の分を行います(アプリは、書く人の公開鍵と名前を入れた同じ手順を出します)。
 
-. 共用のアカウント(たとえば `site`)を作ります。`git` が入っている必要があります。そのアカウントで `python3 -m pip install officepress` を済ませます。
+. サーバー(Debian か Ubuntu)に OfficePress を入れます。https://github.com/aiseed-dev/office/releases[Releases のページ]から `.deb` をダウンロードして、`sudo apt install --no-install-recommends ./officepress_<版>_amd64.deb` を実行します。サーバーでは画面を使わないので、この形では aiseed office を入れません。`git` は一緒に入ります。
+. 共用のアカウント(たとえば `site`)を作ります。
 . そのアカウントで、書く人ごとに `add-writer` を動かします。ID は英小文字・数字・`-`・`_` で、書く人ごとに変えます。名前とメールアドレスは、その人の物です。
 +
 [source,sh]
 ----
-python3 -m officepress add-writer hanako --repo /srv/blog.git \
+officepress add-writer hanako --repo /srv/blog.git \
   --name '山田 花子' --email hanako@example.com \
   --record --append-to ~/.ssh/authorized_keys --key 'ecdsa-sha2-nistp384 AAAA…'
 ----
 . パスワードでのログインを止めます。`/etc/ssh/sshd_config.d/50-officepress.conf` に `PasswordAuthentication no` と `KbdInteractiveAuthentication no` を書き、`sshd -t` で確かめてから、ssh を再読み込みします。
-. 書く人が増えるときは、2 を繰り返します。1 人に 1 つの鍵にします。秘密の鍵は、誰にも渡しません。
+. 書く人が増えるときは、3 を繰り返します。1 人に 1 つの鍵にします。秘密の鍵は、誰にも渡しません。
 
 `--record` は、書く人を一覧に書きます。一覧は、リポジトリーの隣のファイル(`/srv/blog.git` なら `/srv/blog.書く人.toml`)です。リポジトリーの中ではないので、送られた変更では書き換わりません。一覧には、ID ごとの区切りに、名前、メール、役割、鍵の指紋を書きます。最初の 1 人は管理者に、次からは投稿者になります。役割は `--role` で決めます(管理者、編集者、投稿者、寄稿者)。役割は、いまは記録するだけです。
-`--append-to` は、`authorized_keys` に次の形の 1 行を足します。どちらも付けなければ、行を表示するだけです。
+`--append-to` は、`authorized_keys` に次の形の 1 行を足します。どちらも付けなければ、行を表示するだけです。行に書く Python は、`add-writer` を動かした Python です。wheel で入れた OfficePress では `python3` です。`--python` で変えられます。
 
 [source]
 ----
-restrict,command="python3 -m officepress shell hanako --repo /srv/blog.git" ecdsa-sha2-nistp384 AAAA…
+restrict,command="/opt/officepress/python/bin/python3 -m officepress shell hanako --repo /srv/blog.git" ecdsa-sha2-nistp384 AAAA…
 ----
 
 この鍵で ssh を使うと、サーバーは、次のコマンドだけを動かします。それ以外は、メッセージを出して断ります。
@@ -353,7 +412,7 @@ image::../images/setup-host-key.png[この PC に初めてのサーバーでの�
 
 予約した記事は、「公開」を押した後も、日付になるまで載りません。日付になったときに載せるには、サーバーで、公開のコマンドを時々動かします。
 
-`python3 -m officepress serve-publish <作業コピー> --if-due` は、前の公開の後に日付が来た予約の記事があるときだけ、サイトを作り直して公開します。ないときは何もしません(結果は `unchanged` です)。このコマンドは、リポジトリーの新しい変更を取り込みません。書く人が保存しただけで公開していない変更が、予約の時刻に載ることはありません。
+`officepress serve-publish <作業コピー> --if-due` は、前の公開の後に日付が来た予約の記事があるときだけ、サイトを作り直して公開します。ないときは何もしません(結果は `unchanged` です)。このコマンドは、リポジトリーの新しい変更を取り込みません。書く人が保存しただけで公開していない変更が、予約の時刻に載ることはありません。
 systemd のタイマーで、5 分ごとに動かす例です。共用のアカウントのユーザー単位の設定(`~/.config/systemd/user/`)に、次の 2 つのファイルを置きます。
 
 [source,ini]
@@ -361,7 +420,7 @@ systemd のタイマーで、5 分ごとに動かす例です。共用のアカ�
 # officepress-due.service
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 -m officepress serve-publish /srv/blog --if-due
+ExecStart=/usr/bin/officepress serve-publish /srv/blog --if-due
 
 # officepress-due.timer
 [Timer]
@@ -433,10 +492,11 @@ WantedBy=timers.target
 |===
 |キー |意味
 
+|`使い方` |`個人`(この PC から Cloudflare Pages に公開します)か、`チーム`(サーバーを使います)です。既定は `チーム` です
 |`リポジトリー` |リポジトリーのアドレスです。`site@host:/srv/blog.git` のように書きます
 |`作業コピー` |サーバーの作業コピーです。既定は、リポジトリーのパスから `.git` を除いた物です。サイトを作るためだけに使います。サーバーは、公開のたびにこれを元に戻します
-|`サーバーのPython` |この PC にあるリポジトリーを使うときだけ使います。`officepress` を入れた Python を動かすコマンドで、既定は `python3` です。ssh でつなぐサーバーの Python は、`authorized_keys` の行(`add-writer --python`)に書きます
-|`公開先` |`folder` か `cloudflare` です
+|`サーバーのPython` |この PC にあるリポジトリーを使うときだけ使います。`officepress` を入れた Python を動かすコマンドです。既定は、`.deb` に入っている Python です。wheel で入れたときは `python3` です。ssh でつなぐサーバーの Python は、`authorized_keys` の行(`add-writer --python`)に書きます
+|`公開先` |`folder` か `cloudflare` です。個人のサイトは `cloudflare` だけです
 |`公開フォルダー` |`folder` のとき、サーバーの Web サーバーが見せるフォルダーです
 |`Cloudflareのプロジェクト` |`cloudflare` のとき、Pages のプロジェクトの名前です
 |`記事のフォルダー` |新しい記事を作るフォルダーです。既定は `記事` です
@@ -447,11 +507,11 @@ WantedBy=timers.target
 * `公開先 = "folder"`: 社内のサイトです。サーバーがサイトを作り、`公開フォルダー` に書きます。そのフォルダーを、サーバーの Web サーバーが見せます。別のサーバーは要りません。サイトを作るときに書かなかったファイルは、そのままにします。
 * `公開先 = "cloudflare"`: 社外のサイトです。サーバーが、サイトを Cloudflare Pages に送ります。自分のサーバーが止まっても、最後に公開したサイトは見られます。書く人の PC に、トークンは要りません。
 
-==== Cloudflare
+==== Cloudflare(チーム)
 
 トークンは、サーバーにだけ置きます。`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を、ssh でログインしたときの環境変数か、共用アカウントの `~/.config/cloudflare/pages.env` に書きます。
-サーバーで `python3 -m pip install "officepress[cloudflare]"` を実行します。`cf-publish` の 0.3.1 以上が入ります。
-アプリは、トークンを聞かず、表示もしません。サーバーにトークンが無いときは、そう伝えて公開を止めます。何も送りません。
+`.deb` には、サイトを送る部品の `cf-publish` が入っています。wheel で入れるときは、`[cloudflare]` を付けて入れます。
+チームのサイトでは、アプリは、トークンを聞かず、表示もしません。サーバーにトークンが無いときは、そう伝えて公開を止めます。何も送りません。
 
 === デザインのフォルダー
 
@@ -466,10 +526,10 @@ OfficePress には、元になるデザインが 3 つ入っています。`blog
 
 [source,shell]
 ----
-python -m officepress design-list
-python -m officepress design-use <フォルダー> company
-python -m officepress design-check <フォルダー>
-python -m officepress design-preview <フォルダー> --out <見本を作るフォルダー>
+officepress design-list
+officepress design-use <フォルダー> company
+officepress design-check <フォルダー>
+officepress design-preview <フォルダー> --out <見本を作るフォルダー>
 ----
 
 `design-use` は、`デザイン/` にファイルを写し、`AI向けの説明.md` を一緒に置きます。この説明には、印の一覧、繰り返す部分の決まり、ファイルの役割、変えない物が書いてあります。フォルダーを AI に渡して、好みの見た目(色、並び、今のサイトの見た目。今のサイトの HTML を渡します)を頼みます。この説明のファイルは、公開しません。
@@ -478,7 +538,7 @@ python -m officepress design-preview <フォルダー> --out <見本を作るフ
 
 === WordPress のサイトを取り込む
 
-`python -m officepress import-wxr <書き出したファイル> <サイトのフォルダー> [--uploads <フォルダー>] [--json]` は、WordPress の「ツール」の「エクスポート」(すべてのコンテンツ)で書き出したファイルを、サイトのフォルダーに読み込みます。ネットにはつなぎません。
+`officepress import-wxr <書き出したファイル> <サイトのフォルダー> [--uploads <フォルダー>] [--json]` は、WordPress の「ツール」の「エクスポート」(すべてのコンテンツ)で書き出したファイルを、サイトのフォルダーに読み込みます。ネットにはつなぎません。
 
 * フォルダーが無ければ作ります。git のリポジトリーが無ければ、始めます。結果は 1 回の記録になります。
 * フォルダーにあるファイルは、上書きしません。飛ばして、報告に書きます。同じファイルをもう一度読み込んでも、何も増えません。
@@ -513,7 +573,7 @@ python -m officepress design-preview <フォルダー> --out <見本を作るフ
 
 === 書く人を増やす
 
-. 新しい書く人が、aiseed office と、`officepress` と `flet` を入れた Python を入れて、`python -m officepress app` を起動します。
+. 新しい書く人が、aiseed office と OfficePress を入れて、OfficePress を起動し、「チームで使う」を選びます。
 . 最初の準備の 1 と 2 を行い、公開鍵を管理者に渡します。
 . 管理者が、上の手順で鍵を足します。
 . 書く人が、3、5、6 を行います(4 は済んでいます。サイトがあるかを確かめるだけです)。
@@ -526,29 +586,29 @@ python -m officepress design-preview <フォルダー> --out <見本を作るフ
 |===
 |アプリ |コマンド
 
-|最初の準備の 1 から 5 |`python -m officepress setup <サーバー> <フォルダー>`
-|新しい記事 |`python -m officepress new <フォルダー> <題名> -c <カテゴリー>`
-|本文の上の欄 |`python -m officepress meta <フォルダー> <パス> --title ... --draft on`
-|一覧 |`python -m officepress list <フォルダー>`
-|新しい固定ページ |`python -m officepress new-page <フォルダー> <題名>`
-|ファイルの名前を変える |`python -m officepress rename <フォルダー> <パス> <新しい名前>`
-|下書きで保存 |`python -m officepress save <フォルダー>`
-|ページを見る |`python -m officepress preview <フォルダー> --path <パス>`
-|公開 |`python -m officepress publish <フォルダー>`
-|同じ所の選択 |`python -m officepress resolve <フォルダー> --ours <パス>`(`--theirs`、`--both` もあります)
-|画像を入れる |`python -m officepress image <フォルダー> <パス> <画像のファイル> --alt ...`
-|履歴 |`python -m officepress history <フォルダー>`
-|ごみ箱へ |`python -m officepress trash <フォルダー> <パス>`
-|版の違い、前の版に戻す |`python -m officepress diff <フォルダー> <パス> <版>`、`python -m officepress restore-version <フォルダー> <パス> <版>`(版は `history --json` の `commit` です)
-|画像の一覧 |`python -m officepress images <フォルダー>`
-|分類 |`python -m officepress terms <フォルダー>`、`python -m officepress rename-term <フォルダー> category <今の名前> <新しい名前>`(タグは `tag`)
-|ごみ箱の一覧、下書きに戻す |`python -m officepress trash-list <フォルダー>`、`python -m officepress restore <フォルダー> <パス>`
-|ごみ箱を空にする |`python -m officepress trash-empty <フォルダー>`(記事の数だけを出します。削除するには `--yes` を付けます)
-|コメントの確認と承認 |`python -m officepress comments <フォルダー> <ファイル>`、`python -m officepress comment <フォルダー> <ファイル> <番号> approved`(`pending`、`spam`、`trash` も指定できます)
-|WordPress の書き出しをサイトのフォルダーに読み込む |`python -m officepress import-wxr <書き出したファイル> <フォルダー> --uploads <uploads のフォルダー>`
-|元になるデザインを `デザイン/` に写す |`python -m officepress design-use <フォルダー> <名前>`(一覧は `design-list`)
-|デザインの確かめと、見た目の確認 |`python -m officepress design-check <フォルダー>`、`python -m officepress design-preview <フォルダー> --out <フォルダー>`
-|予約の記事を時刻どおりに公開(サーバー) |`python -m officepress serve-publish <作業コピー> --if-due`
+|最初の準備の 1 から 5 |`officepress setup <サーバー> <フォルダー>`
+|新しい記事 |`officepress new <フォルダー> <題名> -c <カテゴリー>`
+|本文の上の欄 |`officepress meta <フォルダー> <パス> --title ... --draft on`
+|一覧 |`officepress list <フォルダー>`
+|新しい固定ページ |`officepress new-page <フォルダー> <題名>`
+|ファイルの名前を変える |`officepress rename <フォルダー> <パス> <新しい名前>`
+|下書きで保存 |`officepress save <フォルダー>`
+|ページを見る |`officepress preview <フォルダー> --path <パス>`
+|公開 |`officepress publish <フォルダー>`
+|同じ所の選択 |`officepress resolve <フォルダー> --ours <パス>`(`--theirs`、`--both` もあります)
+|画像を入れる |`officepress image <フォルダー> <パス> <画像のファイル> --alt ...`
+|履歴 |`officepress history <フォルダー>`
+|ごみ箱へ |`officepress trash <フォルダー> <パス>`
+|版の違い、前の版に戻す |`officepress diff <フォルダー> <パス> <版>`、`officepress restore-version <フォルダー> <パス> <版>`(版は `history --json` の `commit` です)
+|画像の一覧 |`officepress images <フォルダー>`
+|分類 |`officepress terms <フォルダー>`、`officepress rename-term <フォルダー> category <今の名前> <新しい名前>`(タグは `tag`)
+|ごみ箱の一覧、下書きに戻す |`officepress trash-list <フォルダー>`、`officepress restore <フォルダー> <パス>`
+|ごみ箱を空にする |`officepress trash-empty <フォルダー>`(記事の数だけを出します。削除するには `--yes` を付けます)
+|コメントの確認と承認 |`officepress comments <フォルダー> <ファイル>`、`officepress comment <フォルダー> <ファイル> <番号> approved`(`pending`、`spam`、`trash` も指定できます)
+|WordPress の書き出しをサイトのフォルダーに読み込む |`officepress import-wxr <書き出したファイル> <フォルダー> --uploads <uploads のフォルダー>`
+|元になるデザインを `デザイン/` に写す |`officepress design-use <フォルダー> <名前>`(一覧は `design-list`)
+|デザインの確かめと、見た目の確認 |`officepress design-check <フォルダー>`、`officepress design-preview <フォルダー> --out <フォルダー>`
+|予約の記事を時刻どおりに公開(サーバー) |`officepress serve-publish <作業コピー> --if-due`
 |===
 
 オプションと結果をすべて載せた一覧は、link:python-manual.adoc[Python の手引き]にあります。

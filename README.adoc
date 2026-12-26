@@ -30,7 +30,7 @@ libxcb-xkb1 libfontconfig1 fonts-noto-cjk`. If any are missing,
 macOS and Windows need nothing extra, and the engine alone needs nothing anywhere.
 ====
 
-Each file bundles Python 3.14:
+These are the files. Python is not included: macros run with the Python on your computer.
 
 [cols="1,1,1"]
 |===

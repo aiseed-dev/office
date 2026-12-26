@@ -1,7 +1,7 @@
 # Build and publish the apt repository on GitHub Pages
 # (https://aiseed-dev.github.io/office/apt/).
 #
-# It runs after a release (called from release.yml) and by hand (Actions >
+# It runs after a release (called from release.yml and publish-officepress.yml) and by hand (Actions >
 # apt-repo > Run workflow). It takes the .deb files of the newest app
 # releases from GitHub Releases, signs the index, and deploys it.
 # No .deb is committed to git.
@@ -46,7 +46,7 @@ jobs:
             echo "::error::packaging/apt/aiseed-office.asc (the public key) is not committed. Commit it and run the apt-repo workflow by hand."
             exit 1
           fi
-      - name: Collect the .deb files (newest 3 with a ~ version, and the newest reading dictionary)
+      - name: Collect the .deb files (newest 3 with a ~ version, the newest reading dictionary, and the newest 3 of OfficePress)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -54,7 +54,7 @@ jobs:
           kept=0
           yomi=0
           # Newest first. Drafts are not listed with a read-only token.
-          for tag in $(gh release list --limit 30 --json tagName,isDraft \
+          for tag in $(gh release list --limit 200 --json tagName,isDraft \
                         --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("app-v")) | .tagName'); do
             [ "$kept" -lt 3 ] || break
             rm -rf work/*
@@ -77,6 +77,14 @@ jobs:
             echo "::error::No release has a .deb with a ~ version yet. Tag a release built with the new make-linux.sh first."
             exit 1
           fi
+          # OfficePress has its own tags. Before its first release there is none, which is not an error
+          press=0
+          for tag in $(gh release list --limit 200 --json tagName,isDraft \
+                        --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("officepress-v")) | .tagName'); do
+            [ "$press" -lt 3 ] || break
+            gh release download "$tag" --pattern 'officepress_*.deb' --dir debs || { echo "skip $tag: no .deb"; continue; }
+            echo "keep $tag"; press=$((press+1))
+          done
           if [ "$yomi" -eq 0 ]; then
             echo "::warning::No release has the aiseed-office-yomi .deb. The app package recommends it, so apt will say it cannot find it."
           fi

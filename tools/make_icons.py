@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """アプリの絵を SVG 1枚から、配る形へ**全部起こす**。
 
-正本は `packaging/icons/dev.aiseed.office.svg`(アプリ)と `officework-{calc,writer}.svg` の3枚だけ。ここから
+元は `packaging/icons/dev.aiseed.office.svg`(アプリ)、`dev.aiseed.officepress.svg`(OfficePress)、
+`officework-{calc,writer}.svg` の4枚だけ。ここから
 
     packaging/icons/hicolor/<寸法>/<名前>.png   Linux(.deb / .tar.gz)
     packaging/icons/<名前>.ico                  Windows
@@ -30,7 +31,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ICONS = ROOT / "packaging/icons"
 # **配る絵はアプリの1枚**(名前はアプリの ID。2026-12-16 の決め)。calc と writer の絵は、
 # 単体のバイナリが開発と試験の道具として残るので、そのまま置いておきます
-APPS = ["dev.aiseed.office", "officework-calc", "officework-writer"]
+# dev.aiseed.officepress is the icon of OfficePress (packaging/make-officepress.sh)
+APPS = ["dev.aiseed.office", "dev.aiseed.officepress", "officework-calc", "officework-writer"]
 
 # Linux の hicolor に置く寸法。48 と 256 は要(ランチャーと設定画面)
 PNG_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512]
@@ -86,6 +88,10 @@ def check():
     sh = (ROOT / "packaging/make-linux.sh").read_text(encoding="utf-8")
     if "Icon=dev.aiseed.office" not in sh:
         missing.append("make-linux.sh がアプリの絵を指していない")
+
+    sh = (ROOT / "packaging/make-officepress.sh").read_text(encoding="utf-8")
+    if "Icon=dev.aiseed.officepress" not in sh:
+        missing.append("make-officepress.sh does not name the icon of OfficePress")
 
     if missing:
         print(f"**アプリの絵が {len(missing)} 件足りません。**")

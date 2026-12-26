@@ -64,10 +64,11 @@ _KEYS = {
     "トップの記事数": ("front_count", 10, int),
     "出力": ("output", DEFAULT_OUT, str),
     "時差": ("timezone", "+0900", str),
-    # The site app (`_siteops.py`): the server, the publish target, the article folder.
+    # The site app (`_siteops.py`): how the site is kept, the server, the publish target, the article folder.
+    "使い方": ("mode", "", str),
     "リポジトリー": ("repo", "", str),
     "作業コピー": ("work_copy", "", str),
-    "サーバーのPython": ("server_python", "python3", str),
+    "サーバーのPython": ("server_python", "", str),
     "公開先": ("target", "folder", str),
     "公開フォルダー": ("target_folder", "", str),
     "Cloudflareのプロジェクト": ("cloudflare_project", "", str),
@@ -102,9 +103,10 @@ class Settings:
     front_count: int = 10
     output: str = DEFAULT_OUT
     timezone: str = "+0900"
+    mode: str = ""      # "個人": one PC, published from it to Cloudflare Pages. "チーム" or "": a server
     repo: str = ""
     work_copy: str = ""
-    server_python: str = "python3"
+    server_python: str = ""
     target: str = "folder"
     target_folder: str = ""
     cloudflare_project: str = ""
@@ -257,6 +259,8 @@ def load_settings(folder: str) -> Settings:
         for label in s.submenus:
             if label not in labels:
                 s.problems.append(f"{os.path.basename(path)}: メニュー.{label}: the menu has no entry '{label}'")
+    if s.mode.strip().lower() not in ("", "個人", "チーム", "personal", "team"):
+        s.problems.append(f"{os.path.basename(path)}: 使い方 '{s.mode}' is not known (use 個人 or チーム)")
     s.url = s.url.strip()
     if s.url and not s.url.endswith("/"):
         s.url += "/"
@@ -1675,7 +1679,7 @@ def _write(out_dir: str, files: dict, report: Report):
 _OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article", "list_articles",
         "save_draft", "resolve_conflicts", "publish", "serve_publish", "history", "status", "writer",
         "set_writer", "set_article_meta", "preview", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
-        "admin_instructions", "add_writer", "parse_remote", "article_path", "new_page", "host_fingerprint", "add_image", "image_path",
+        "setup_personal", "save_cloudflare", "check_cloudflare", "is_personal", "scheduled_due", "admin_instructions", "add_writer", "parse_remote", "article_path", "new_page", "host_fingerprint", "add_image", "image_path",
         "import_wxr", "ImportReport")
 _CONTENT_OPS = ("trash", "trash_list", "restore", "empty_trash", "rename_page", "list_terms", "rename_term",
                 "diff", "restore_version", "list_images")

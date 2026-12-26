@@ -119,14 +119,7 @@ CTRL
 # user's edit is kept.
 mkdir -p "$DEB/usr/share/keyrings" "$DEB/etc/apt/sources.list.d"
 cp "$APT_KEY" "$DEB/usr/share/keyrings/aiseed-office.asc"
-cat > "$DEB/etc/apt/sources.list.d/aiseed-office.sources" <<'SRC'
-Types: deb
-URIs: https://aiseed-dev.github.io/office/apt
-Suites: stable
-Components: main
-Architectures: amd64
-Signed-By: /usr/share/keyrings/aiseed-office.asc
-SRC
+cp packaging/apt/aiseed-office.sources "$DEB/etc/apt/sources.list.d/aiseed-office.sources"
 echo "/etc/apt/sources.list.d/aiseed-office.sources" > "$DEB/DEBIAN/conffiles"
 
 # ---- .desktop は1枚 ---------------------------------------------------------

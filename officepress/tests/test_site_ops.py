@@ -251,6 +251,14 @@ r = site.publish(pcA)
 check(r.status == "failed" and "公開先" in r.error, r)
 write(os.path.join(pcA, "サイト.toml"), read(os.path.join(pcA, "サイト.toml")).replace('公開先 = "ftp"', '公開先 = "folder"'))
 
+# a build in the site folder: the output is in .gitignore and there, and the save still works
+site.build(pcA)
+check(os.path.isdir(os.path.join(pcA, "公開")) and "公開/" in read(os.path.join(pcA, ".gitignore")), "a build on this PC")
+write(os.path.join(pcA, "記事", "手元で作った後.md"), "# 手元で作った後\n\n本文\n")
+r = site.save_draft(pcA)
+check(r.status == "saved" and "記事/手元で作った後.md" in r.files and not any(p.startswith("公開/") for p in r.files), r)
+shutil.rmtree(os.path.join(pcA, "公開"))
+
 # ---------------------------------------------------------------- 4. publish to Cloudflare (a fake cf_publish)
 calls = []
 fake = types.ModuleType("cf_publish")
@@ -297,7 +305,7 @@ check(not _siteops._cloudflare_present(), "no token")
 # `サーバーのPython` is the path of a program (a backslash and a blank stay) or a command with arguments
 spaced = os.path.join(root, "my tools", "py")
 write(spaced, "")
-for text, windows, want in ((spaced, False, [spaced]), ("", False, ["python3"]),
+for text, windows, want in ((spaced, False, [spaced]), ("", False, [_siteops._server.default_python()]),
                             ("env A=1 '/opt/my py/python'", False, ["env", "A=1", "/opt/my py/python"]),
                             (r"C:\Python\python.exe -X utf8", True, [r"C:\Python\python.exe", "-X", "utf8"]),
                             (r"'C:\Program Files\py.exe' -P", True, [r"C:\Program Files\py.exe", "-P"])):

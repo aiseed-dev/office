@@ -1,6 +1,6 @@
 """The site app: a screen on the operations of `officepress`.
 
-    python -m officepress app [folder]
+    officepress app [folder]
 
 It is a Flet program that runs in the aiseed office window (`officework.flet.run`), because
 Flet's own window cannot edit a document: the body of an article is a `Doc`, with the Markdown
@@ -27,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 import webbrowser
 from dataclasses import dataclass, field
 
@@ -134,6 +135,35 @@ T = {
     "clone_ok": "この PC に写しました。", "clone_exists": "この PC にはもう写してあります。",
     "fingerprint": "サーバーの鍵の指紋",
     "copied": "コピーしました。", "copy_failed": "コピーできませんでした。選んでコピーしてください。",
+    # how the site is kept: one person, or a team with a server
+    "mode_help": "このサイトの使い方を選びます。",
+    "mode_personal": "個人で使う", "mode_team": "チームで使う",
+    "mode_personal_help": "1 人で、この PC で書きます。サーバーは要りません。この PC から Cloudflare Pages に公開します。",
+    "mode_team_help": "何人かで書きます。自分たちの Web サーバーにサイトを置いて共有し、サーバーが公開します。",
+    "mode_again": "使い方を選び直す",
+    "p_intro": "上から順に進めます。済んだ所は、やり直しても安全です。",
+    "p1": "1. サイトを作る", "p1_btn": "サイトを作る",
+    "p1_help": "記事を入れるフォルダーを、この PC に作ります。公開の名前は、サイトのアドレス(https://公開の名前.pages.dev)になります。",
+    "f_site_title": "サイトの題名", "f_site_folder": "サイトのフォルダー", "f_writer": "書く人の名前",
+    "f_project": "公開の名前(英小文字・数字・「-」。例: hanako-blog)",
+    "p2": "2. Cloudflare につなぐ", "p2_btn": "保存して確かめる", "p2_open": "Cloudflare を開く",
+    "p2_help": "Cloudflare の無料のアカウントを作り、アカウント ID と API トークンを写します。"
+               "API トークンは、「マイ プロフィール」の「API トークン」で、「Cloudflare Pages」の「編集」の権限を付けて作ります。"
+               "トークンはこの PC の中にだけ保存し、画面に出しません。",
+    "p2_kept": "この PC には、もうトークンがあります。替えるときだけ、両方を入れます。空のまま押すと、いまのトークンを確かめます。",
+    "f_account": "アカウント ID", "f_token": "API トークン",
+    "p_need": "題名、書く人の名前、公開の名前を入れてください。",
+    "p_bad_project": "公開の名前は、英小文字・数字・「-」だけで、58 字までにしてください。「-」は、最初と最後には使えません。",
+    "p_not_empty": "このフォルダーには、もうファイルがあります。新しいフォルダーの名前を入れてください。",
+    "p_made": "サイトを作りました。", "p_exists": "このサイトは、もう作ってあります。",
+    "p_first": "先に、手順 1 でサイトを作ってください。",
+    "p_bad_account": "アカウント ID の形が正しくありません。英数字 32 文字です。",
+    "p_bad_token": "API トークンの形が正しくありません。空白を入れずに、全部を写してください。",
+    "p_making": "サイトを作っています…", "p_asking": "Cloudflare に確かめています…",
+    "due": "予約した日付が来た記事があります。「公開」を押すと、サイトに載ります。",
+    "p_save_personal": "保存しています…",
+    "trashed_ok_personal": "ごみ箱に移しました。「ごみ箱」の画面から戻せます。サイトからは、次に公開したときに消えます。",
+    "name_help_personal": "履歴に出る名前です。この PC のこのサイトだけに記録します。",
     # progress
     "p_save": "保存して、サーバーに送っています…", "p_publish": "公開しています…",
     "p_preview": "公開の前のページを作っています…", "p_load": "読み込んでいます…",
@@ -414,10 +444,28 @@ def explain_check(c: dict) -> str:
     }.get(k, "つながりませんでした。" + (f" ({detail})" if detail else ""))
 
 
+def explain_cloudflare(c: dict) -> str:
+    """What `check_cloudflare` found, for the writer."""
+    k = c.get("kind", "")
+    detail = (c.get("detail") or "").strip()
+    if k == "ok":
+        return "Cloudflare につながりました。" + (
+            "この公開の名前は、もう使っています。公開すると、そこにある内容が、このサイトに替わります。" if c.get("exists") else "")
+    return {
+        "no_token": "アカウント ID と API トークンを入れてください。",
+        "refused": "Cloudflare が、このトークンを受け付けませんでした。アカウント ID と、トークンの権限"
+                   "(「Cloudflare Pages」の「編集」)を確かめてください。",
+        "unreachable": "Cloudflare につながりません。ネットワークの接続を確かめてください。トークンは保存しました。",
+        "no_module": "Cloudflare に公開する部品(cf-publish)が入っていません。",
+    }.get(k, "確かめられませんでした。") + (f" ({detail})" if detail else "")
+
+
 def explain_save(r) -> str:
     """One sentence for the result of a save (`SaveResult`)."""
     s = r.status
     if s == "saved":
+        if r.personal:
+            return "保存しました。サイトには、公開したときに載ります。"
         if r.pushed:
             return "保存して、サーバーに送りました。"
         return "保存しました。このサイトにはサーバーの設定がないので、この PC だけに記録しています。"
@@ -441,6 +489,10 @@ def explain_publish(r) -> str:
         s = f"公開しました({where}に記事 {r.articles} 件、ページ {r.pages} 枚)。"
         return s + (f" {r.url}" if r.url else "")
     if r.status == "failed":
+        if r.personal:
+            if r.token_present is False:
+                return "この PC に Cloudflare のトークンがありません。「最初の準備」で、Cloudflare につないでください。"
+            return "公開できませんでした。変更は、この PC に保存してあります。" + (f" ({r.error})" if r.error else "")
         return "サーバーで公開できませんでした。" + (f" ({r.error})" if r.error else "")
     if r.save is not None:
         return explain_save(r.save)
@@ -482,6 +534,18 @@ def is_site_clone(folder: str) -> bool:
         return False
 
 
+def is_personal_site(folder: str) -> bool:
+    """True if the folder is the site of one person: a git repository with `使い方 = "個人"`."""
+    f = os.path.abspath(os.path.expanduser(folder or ""))
+    return (os.path.isdir(os.path.join(f, ".git")) and _site.settings_path(f) is not None
+            and ops.is_personal(f))
+
+
+def is_site(folder: str) -> bool:
+    """True if the app can open the folder: a copy of a team's site, or a site of one person."""
+    return is_personal_site(folder) or is_site_clone(folder)
+
+
 def copy_text(text: str) -> bool:
     """Puts `text` on the clipboard with the tool of the system. False if there is none."""
     if sys.platform == "darwin":
@@ -504,6 +568,81 @@ def copy_text(text: str) -> bool:
 
 def default_folder() -> str:
     return os.path.join(os.path.expanduser("~"), "サイト")
+
+
+def _state_file() -> str:
+    """The file that keeps the folder of the site used last (one line)."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "officepress", "last-folder")
+
+
+def remember_folder(folder: str):
+    """Keeps the folder for the next start without a folder (the icon of the menu)."""
+    p = _state_file()
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(os.path.abspath(folder) + "\n")
+    except OSError:
+        pass    # only the next start is less convenient
+
+
+def start_folder() -> str | None:
+    """The site to open when no folder is given: the current folder, the folder used last, or
+    the default folder, whichever is a site first. None: start with the first setup."""
+    try:
+        with open(_state_file(), encoding="utf-8") as f:
+            last = f.read().strip()
+    except (OSError, ValueError):
+        last = ""
+    for folder in (os.getcwd(), last, default_folder()):
+        if folder and is_site(folder):
+            return folder
+    return None
+
+
+NO_WINDOW = ("aiseed office が、この PC に入っていません。OfficePress の画面は、aiseed office のウィンドウで動きます。\n\n"
+             "Debian と Ubuntu では、ターミナルで次のコマンドを動かすと入ります。\n"
+             "sudo apt install aiseed-office\n\n"
+             "そのほかの PC では、次のページからダウンロードして入れてください。\n"
+             "https://github.com/aiseed-dev/office/releases")
+
+
+def show_problem(text: str):
+    """Says why the app cannot start. Started from an icon there is no terminal, so a dialog of
+    the desktop is tried too."""
+    print(text, file=sys.stderr)
+    if sys.platform != "linux" or (sys.stderr is not None and sys.stderr.isatty()):
+        return
+    for cmd in (["zenity", "--error", "--no-markup", "--title=OfficePress", "--width=420", "--text=" + text],
+                ["kdialog", "--title", "OfficePress", "--error", text],
+                ["notify-send", "--app-name=OfficePress", "OfficePress", text]):
+        if shutil.which(cmd[0]) and subprocess.run(cmd, stdout=subprocess.DEVNULL,
+                                                   stderr=subprocess.DEVNULL).returncode in (0, 1):
+            return
+
+
+def flow(widths: list, limit: float, gap: float) -> list:
+    """Puts things of these widths on lines of at most `limit`: a list of lists of indexes. The
+    window of aiseed office does not break a `Row` into lines (`wrap`), so the app does it."""
+    lines: list = []
+    used = 0.0
+    for i, w in enumerate(widths):
+        if lines and used + gap + w <= limit:
+            lines[-1].append(i)
+            used += gap + w
+        else:
+            lines.append([i])
+            used = w
+    return lines
+
+
+def button_width(label: str) -> float:
+    """About how wide a button is: 14 for a full-width letter, 9 for the others, and its sides."""
+    return 48 + sum(14 if unicodedata.east_asian_width(c) in "WFA" else 9 for c in label)
 
 
 # ---------------------------------------------------------------- the Flet program
@@ -539,6 +678,10 @@ class SiteApp:
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments
+        self.mode = ""                     # the choice of the first setup: "personal" | "team"
+        self.personal_values: dict = {}    # what was typed in the setup of a personal site
+        self.cloudflare_msg = ("", None)
+        self.cloudflare_ok = False
 
     # -- the frame ----------------------------------------------------------
 
@@ -550,11 +693,13 @@ class SiteApp:
         self.status = ft.Text("", size=13, visible=False)
         self.error = ft.Text("", size=13, color=ft.Colors.RED_700, selectable=True, visible=False)
         self.body = ft.Column(expand=True, spacing=8, scroll=ft.ScrollMode.AUTO)
-        self.nav = ft.Row(spacing=6, wrap=True)
+        self.nav = ft.Column(spacing=6)
+        self.flows: dict = {}              # the columns of `fill_lines`
+        p.on_resize = self.on_resize
         self.head = ft.Text(t("title"), size=20, weight=ft.FontWeight.W_600)
         self.who = ft.Text("", size=12, color=ft.Colors.GREY_700)
         p.add(ft.Row([self.head, self.who], spacing=16), self.nav, self.status, self.error, self.body)
-        if self.folder and is_site_clone(self.folder):
+        if self.folder and is_site(self.folder):
             self.show_list()
         else:
             if self.folder and os.path.isdir(self.folder) and os.listdir(self.folder):
@@ -565,7 +710,8 @@ class SiteApp:
         return ft.Button(content=label, icon=icon, on_click=on_click, **kw)
 
     def set_body(self, *controls):
-        self.body.controls = list(controls)
+        # the space: the label on the frame of a field would be cut at the edge
+        self.body.controls = [ft.Container(height=1)] + list(controls)
         self.page.update()
 
     @staticmethod
@@ -575,8 +721,32 @@ class SiteApp:
             await fn(*args)
         return handler
 
+    def fill_lines(self, column, controls: list, widths: list, gap: float):
+        """Puts the controls into rows of `column` that fit the window, and again when the size of
+        the window changes."""
+        lines = flow(widths, (self.page.width or 800) - 24, gap)
+        column.controls = [ft.Row([controls[i] for i in line], spacing=gap) for line in lines]
+        self.flows[id(column)] = (column, controls, widths, gap, lines)
+
+    async def on_resize(self, _e=None):
+        changed = False
+        for column, controls, widths, gap, lines in list(self.flows.values()):
+            if flow(widths, (self.page.width or 800) - 24, gap) != lines:
+                self.fill_lines(column, controls, widths, gap)
+                changed = True
+        if changed:
+            self.page.update()
+
     def set_nav(self, items: list):
-        self.nav.controls = [self.btn(label, fn) for label, fn in items]
+        self.flows.clear()      # the screen changes: the fields of the old one are gone
+        self.fill_lines(self.nav, [self.btn(label, fn) for label, fn in items],
+                        [button_width(label) for label, _fn in items], 6)
+
+    def words(self, key: str) -> str:
+        """The text `key`, or its form for a site without a server."""
+        if key + "_personal" in T and self.folder and is_personal_site(self.folder):
+            return t(key + "_personal")
+        return t(key)
 
     def say(self, text: str = "", error: str = ""):
         self.status.value = text
@@ -587,7 +757,10 @@ class SiteApp:
 
     def refresh_who(self):
         name = ""
-        if self.folder and is_site_clone(self.folder):
+        if not self.folder:
+            self.who.value = ""
+            return
+        if is_site(self.folder):
             try:
                 name = ops.writer(self.folder)["name"]
             except SiteError:
@@ -615,7 +788,141 @@ class SiteApp:
     # -- first setup -------------------------------------------------------------
 
     def show_setup(self, _e=None):
-        self.set_nav([(t("nav_list"), self.go_list)] if self.folder and is_site_clone(self.folder) else [])
+        """The first setup: the choice of how the site is kept, then the steps of that choice. A
+        folder that is a site already has made the choice."""
+        if self.folder and is_site(self.folder):
+            self.mode = "personal" if is_personal_site(self.folder) else "team"
+        if self.mode == "personal":
+            self.show_setup_personal()
+        elif self.mode == "team":
+            self.show_setup_team()
+        else:
+            self.show_mode()
+
+    def setup_nav(self):
+        self.set_nav([(t("nav_list"), self.go_list)] if self.folder and is_site(self.folder)
+                     else [(t("mode_again"), self.go_mode)])
+
+    async def go_mode(self, _e=None):
+        self.mode = ""
+        self.say("")
+        self.show_mode()
+
+    def show_mode(self):
+        self.set_nav([])
+        self.head.value = t("setup_title")
+        self.refresh_who()
+
+        def card(mode):
+            async def choose(_e=None):
+                self.mode = mode
+                self.say("")
+                self.show_setup()
+            return ft.Card(width=760, content=ft.Container(padding=14, content=ft.Column([
+                ft.Text(t("mode_" + mode), size=16, weight=ft.FontWeight.W_600),
+                ft.Text(t(f"mode_{mode}_help"), size=13),
+                ft.Row([self.btn(t("mode_" + mode), choose)])], spacing=8)))
+        self.set_body(ft.Text(t("mode_help")), card("personal"), card("team"))
+
+    # -- the setup of a site of one person ------------------------------------
+
+    def show_setup_personal(self):
+        self.setup_nav()
+        self.head.value = t("setup_title")
+        self.refresh_who()
+        made = bool(self.folder and is_personal_site(self.folder))
+        v = self.personal_values
+        if made:
+            s = _site.load_settings(self.folder)
+            v = {"title": s.title, "name": ops.writer(self.folder)["name"], "project": s.cloudflare_project,
+                 "folder": self.folder}
+        f = self.fields = {
+            "title": self.field(t("f_site_title"), v.get("title", ""), width=520, disabled=made),
+            "name": self.field(t("f_writer"), v.get("name", ""), width=320, disabled=made),
+            "project": self.field(t("f_project"), v.get("project", ""), width=520, disabled=made),
+            "folder": self.field(t("f_site_folder"), v.get("folder") or default_folder(), width=520, disabled=made),
+            "account": self.field(t("f_account"), v.get("account", ""), width=520),
+            "token": self.field(t("f_token"), "", password=True, width=520),
+        }
+
+        def card(title, done, controls):
+            return ft.Card(width=760, content=ft.Container(padding=10, content=ft.Column([ft.Row([
+                ft.Text(f"[{t('ok_mark') if done else t('todo_mark')}]", size=13, weight=ft.FontWeight.W_600,
+                        color=ft.Colors.GREEN_800 if done else ft.Colors.GREY_600),
+                ft.Text(title, weight=ft.FontWeight.W_600)])] + controls, spacing=6)))
+
+        kept = ops._cloudflare_present()
+        step1 = [ft.Text(t("p1_help"), size=12), f["title"], f["name"], f["project"], f["folder"]]
+        if not made:
+            step1.append(ft.Row([self.btn(t("p1_btn"), self.do_personal_site)]))
+        step2 = [ft.Text(t("p2_help"), size=12)]
+        if kept:
+            step2.append(ft.Text(t("p2_kept"), size=12))
+        step2 += [f["account"], f["token"],
+                  ft.Row([self.btn(t("p2_btn"), self.do_cloudflare), self.btn(t("p2_open"), self.do_open_cloudflare)]),
+                  ft.Text(self.cloudflare_msg[0], size=13, selectable=True, color=self.cloudflare_msg[1])]
+        cards = [ft.Text(t("p_intro")), card(t("p1"), made, step1), card(t("p2"), self.cloudflare_ok, step2)]
+        if made:
+            cards.append(ft.Row([self.btn(t("go_list"), self.go_list)]))
+        self.set_body(*cards)
+
+    def keep_personal(self):
+        """Keeps what was typed (not the token) when the screen is drawn again."""
+        self.personal_values = {k: (self.fields[k].value or "").strip()
+                                for k in ("title", "name", "project", "folder", "account")}
+        return self.personal_values
+
+    async def do_personal_site(self, _e=None):
+        v = self.keep_personal()
+        if not (v["title"] and v["name"] and v["project"]):
+            self.say("", t("p_need"))
+            return
+        if not ops._PROJECT.match(v["project"]):
+            self.say("", t("p_bad_project"))
+            return
+        folder = os.path.abspath(os.path.expanduser(v["folder"] or default_folder()))
+        if os.path.exists(folder) and not is_personal_site(folder) and (not os.path.isdir(folder) or os.listdir(folder)):
+            self.say("", t("p_not_empty"))
+            return
+        ok, r = await self.work(t("p_making"), ops.setup_personal, folder, v["title"], v["name"], v["project"])
+        if not ok:
+            return
+        self.folder = r["folder"]
+        remember_folder(self.folder)
+        self.show_setup()
+        self.say(t("p_made") if r["status"] == "created" else t("p_exists"))
+
+    async def do_cloudflare(self, _e=None):
+        token = (self.fields["token"].value or "").strip()
+        v = self.keep_personal()
+        if not (self.folder and is_personal_site(self.folder)):
+            self.say("", t("p_first"))
+            return
+        if v["account"] or token or not ops._cloudflare_present():
+            if not re.match(r"^[0-9a-fA-F]{32}$", v["account"]):
+                self.say("", t("p_bad_account"))
+                return
+            if not re.match(r"^[\x21-\x7e]{20,}$", token):
+                self.say("", t("p_bad_token"))
+                return
+            ok, _p = await self.work(t("p_asking"), ops.save_cloudflare, v["account"], token)
+            if not ok:
+                return
+        project = _site.load_settings(self.folder).cloudflare_project.strip()
+        ok, c = await self.work(t("p_asking"), ops.check_cloudflare, project)
+        if not ok:
+            return
+        self.cloudflare_ok = c["ok"]
+        self.cloudflare_msg = (explain_cloudflare(c), ft.Colors.GREEN_800 if c["ok"] else ft.Colors.RED_700)
+        self.show_setup()
+
+    async def do_open_cloudflare(self, _e=None):
+        webbrowser.open("https://dash.cloudflare.com/")
+
+    # -- the setup of a team's site -------------------------------------------
+
+    def show_setup_team(self):
+        self.setup_nav()
         self.head.value = t("setup_title")
         self.refresh_who()
         f = self.fields = {}
@@ -800,6 +1107,7 @@ class SiteApp:
         self.show_list()
 
     def show_list(self, _e=None):
+        remember_folder(self.folder)
         self.head.value = t("nav_list")
         self.set_nav([(t("new_article"), self.show_new), (t("open"), self.do_open_selected),
                       (t("history"), self.go_history), (t("save_draft"), self.do_save),
@@ -821,8 +1129,8 @@ class SiteApp:
         sw = ft.Checkbox(label=t("only_changed"), value=self.only_changed, on_change=self.on_only_changed)
         self.list_view = ft.ListView(expand=True, spacing=0)
         self.fill_list()
-        self.say("")
-        self.body.controls = [ft.Row([dd, sw]), ft.Container(content=self.list_view, expand=True,
+        self.say(t("due") if ops.scheduled_due(self.folder) else "")
+        self.body.controls = [ft.Container(height=1), ft.Row([dd, sw]), ft.Container(content=self.list_view, expand=True,
                               border=ft.Border.all(1, ft.Colors.GREY_400))]
         self.page.update()
 
@@ -893,7 +1201,7 @@ class SiteApp:
                     weight=ft.FontWeight.W_600),
             ft.Text(str(i.get("content", "")), selectable=True),
             ft.Text(comment_state(i), size=12, color=ft.Colors.ORANGE_800),
-            ft.Row(buttons, wrap=True)], spacing=4))
+            ft.Row(buttons)], spacing=4))
 
     async def do_open_queue(self, _e=None):
         self.queue = (self.queue_field.value or "").strip()
@@ -965,7 +1273,7 @@ class SiteApp:
         self.doc = None
         self.body.scroll = ft.ScrollMode.AUTO
         self.show_list()
-        self.say(t("trashed_ok"))
+        self.say(self.words("trashed_ok"))
 
     async def go_trash(self, _e=None):
         self.show_trash()
@@ -1030,7 +1338,7 @@ class SiteApp:
         f["date"] = self.field(t("f_date"), date_text(_dt.date.today()), width=260)
         f["typed"] = self.field(t("f_categories"), "", width=520)
         self.picked: list = []
-        self.picked_row = ft.Row(wrap=True, spacing=4)
+        self.picked_row = ft.Row(spacing=4)
         pick = ft.Dropdown(label=t("f_pick"), width=300, dense=True,
                            options=[ft.DropdownOption(key=c, text=c) for c in cats], on_select=self.on_pick)
         self.pick_dd = pick
@@ -1085,8 +1393,10 @@ class SiteApp:
         self.holder = ft.Container(expand=True, border=ft.Border.all(1, ft.Colors.GREY_400))
         self.make_doc()
         self.body.scroll = None
-        self.body.controls = [ft.Row([f["title"], f["date"], f["categories"], f["tags"], f["draft"]], wrap=True),
-                              self.hint, self.holder]
+        head = ft.Column(spacing=10)
+        self.fill_lines(head, [f["title"], f["date"], f["draft"], f["categories"], f["tags"]],
+                        [360, 200, 110, 360, 360], 10)
+        self.body.controls = [ft.Container(height=1), head, self.hint, self.holder]
         self.page.update()
 
     def make_doc(self):
@@ -1177,7 +1487,7 @@ class SiteApp:
                 self.fields["title"].error_text = t("err_title")
                 self.say("", t("err_title"))
                 return False
-            ok, art = await self.work(t("p_save"), ops.set_article_meta, self.folder, self.current, **meta)
+            ok, art = await self.work(self.words("p_save"), ops.set_article_meta, self.folder, self.current, **meta)
             if not ok:
                 return False
             for k in ("title", "date", "categories", "tags", "draft"):
@@ -1205,7 +1515,7 @@ class SiteApp:
         self.head.value = t("name_title")
         self.set_nav([(t("cancel"), self.after_cancel)])
         self.name_field = self.field(t("name_label"), "", width=320, autofocus=True)
-        self.set_body(ft.Text(t("name_help")), self.name_field,
+        self.set_body(ft.Text(self.words("name_help")), self.name_field,
                       ft.Row([self.btn(t("name_ok"), self.do_name)]))
 
     async def after_cancel(self, _e=None):
@@ -1245,7 +1555,7 @@ class SiteApp:
         await self.save_and_report(None)
 
     async def save_and_report(self, stay):
-        ok, r = await self.work(t("p_save"), ops.save_draft, self.folder)
+        ok, r = await self.work(self.words("p_save"), ops.save_draft, self.folder)
         if not ok:
             return
         if r.status == "conflict":
@@ -1541,12 +1851,23 @@ def run_app(folder: str | None = None):
 def main(argv: list | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("-h", "--help"):
-        print("usage: python -m officepress app [folder]\n\n"
-              "The site app, in the aiseed office window. Without a folder, the app starts at the\n"
-              "first setup (the current folder is used if it is a copy of a site).")
+        print("usage: officepress app [folder]\n\n"
+              "The site app, in the aiseed office window. Without a folder, the app opens the current\n"
+              "folder, the site used last or ~/サイト, whichever is a site, and starts at the\n"
+              "first setup if none is.")
         return 0
-    folder = argv[0] if argv else (os.getcwd() if is_site_clone(os.getcwd()) else None)
-    run_app(folder)
+    from officework import app as window
+    if not window._exe():
+        show_problem(NO_WINDOW)
+        return 1
+    folder = argv[0] if argv else start_folder()
+    try:
+        run_app(folder)
+    except SystemExit as e:     # `officework.flet.run`: aiseed office or a library is missing
+        if not isinstance(e.code, str):
+            raise
+        show_problem(e.code)
+        return 1
     return 0
 
 

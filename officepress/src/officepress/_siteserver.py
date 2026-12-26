@@ -98,10 +98,26 @@ def fingerprint(public_key: str) -> str:
     return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
 
 
-def authorized_line(public_key: str, writer_id: str, repo: str, python: str = "python3",
+# where the .deb puts its Python (packaging/make-officepress.sh)
+PACKAGE_PYTHON = "/opt/officepress/python/bin/python3"
+
+
+def packaged() -> bool:
+    """True when this Python is the one inside the OfficePress package (`.deb`). The package
+    puts the file `officepress-app` in the folder of its Python."""
+    return os.path.isfile(os.path.join(sys.prefix, "officepress-app"))
+
+
+def default_python() -> str:
+    """The command that runs a Python with `officepress` on this machine."""
+    return sys.executable if packaged() else "python3"
+
+
+def authorized_line(public_key: str, writer_id: str, repo: str, python: str | None = None,
                     work: str | None = None) -> str:
     """The `authorized_keys` line of a writer. `python` is the server's Python (it may be
-    `env NAME=value /path/python`); it is written as it is."""
+    `env NAME=value /path/python`); it is written as it is. The default is `default_python()`."""
+    python = python or default_python()
     parts = public_key.strip().split()
     key = " ".join(parts[:2])
     cmd = f"{python} -m officepress shell {writer_id} --repo {shlex.quote(repo)}"
@@ -111,7 +127,7 @@ def authorized_line(public_key: str, writer_id: str, repo: str, python: str = "p
 
 
 def add_writer(public_key: str, writer_id: str, repo: str, name: str, email: str,
-               role: str | None = None, python: str = "python3", work: str | None = None,
+               role: str | None = None, python: str | None = None, work: str | None = None,
                record: bool = False, append_to: str | None = None) -> dict:
     """Makes the `authorized_keys` line for a writer. With `record`, also writes the writer
     in the list on this server (it is checked first: the id, the name and the key must be new).

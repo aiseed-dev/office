@@ -1,24 +1,31 @@
 # OfficePress
 
-A website with writers. OfficePress builds a site from a folder of Markdown, AsciiDoc and HTML pages (the common header and menu, the front page, one page per category, the archive and an RSS feed), and it has an app to manage the site: new articles, drafts, conflicts, pictures, history, sharing over ssh and git, and publishing to a folder of a server or to Cloudflare Pages.
+An app to write, manage and publish a website. One person can publish from the PC to Cloudflare Pages without a server, and a team can share the site on its own web server. OfficePress builds a site from a folder of Markdown, AsciiDoc and HTML pages (the common header and menu, the front page, one page per category, the archive and an RSS feed), and it has an app to manage the site: new articles, drafts, conflicts, pictures, history, sharing over ssh and git, and publishing to a folder of a server or to Cloudflare Pages.
 
 The pages are written in aiseed office or in any editor. The engine that turns them into HTML is [officework](https://github.com/aiseed-dev/office).
 
-日本語: Markdown、AsciiDoc、HTML のページを入れたフォルダーからサイトを作り、書く人のための管理アプリ(記事、下書き、衝突、画像、履歴、ssh と git での共有、公開)を持ちます。
+日本語: Web サイトを書いて、管理して、公開するアプリです。1 人なら、サーバーなしで PC から Cloudflare Pages に公開できます。チームなら、自分たちの Web サーバーで共有できます。Markdown、AsciiDoc、HTML のページを入れたフォルダーからサイトを作り、書く人のための管理アプリ(記事、下書き、衝突、画像、履歴、ssh と git での共有、公開)を持ちます。
 
 ## Install
 
-    pip install officepress
-    pip install "officepress[app]"          # the site app (Flet)
-    pip install "officepress[cloudflare]"   # publishing to Cloudflare Pages (on the server)
+Debian and Ubuntu (amd64), on a PC where aiseed office is installed from its `.deb`:
+
+    sudo apt update
+    sudo apt install officepress
+
+Then start OfficePress from the menu of the desktop. On a server, the `.deb` of the [Releases page](https://github.com/aiseed-dev/office/releases) is enough: `sudo apt install --no-install-recommends ./officepress_<version>_amd64.deb`.
+
+OfficePress is not on PyPI. For the other systems the wheel is on the Releases page (Python 3.10 or later, `git`, `ssh` and aiseed office are needed too):
+
+    pip install "officepress[app,cloudflare] @ file:///<path of the wheel>"
 
 ## Use
 
-    python -m officepress build ~/site      # writes ~/site/公開/
-    python -m officepress app ~/site        # the site app
-    python -m officepress --help            # every command (they all have --json)
+    officepress app                # the app (the site used last)
+    officepress build ~/site       # writes ~/site/公開/
+    officepress --help             # every command (they all have --json)
 
-or `officepress ...`. The app runs in the aiseed office window.
+The app runs in the aiseed office window.
 
 ## Manuals
 
