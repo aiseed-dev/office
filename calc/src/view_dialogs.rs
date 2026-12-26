@@ -786,7 +786,7 @@ impl Calc {
                     }))
             };
             let title = |t: &'static str| div().text_size(px(us * 10.5))
-                .text_color(chrome.text2).mt_1p5().child(SharedString::from(ui::tr(t).to_string()));
+                .text_color(chrome.text2).mt_1p5().child(t);
             let row = || div().flex().flex_row().flex_wrap().gap_1().items_center();
 
             div().absolute().left(px(fx)).top(px(fy)).w(px(300.0))
@@ -807,12 +807,12 @@ impl Calc {
                                 this.fmt_panel = None;
                                 cx.notify();
                             }))))
-                .child(title("罫線"))
+                .child(title(ui::t!("rp_borders")))
                 .child(row()
                     .child(btn("b-all", ui::t!("grid")))
                     .child(btn("b-out", ui::t!("outline")))
                     .child(btn("b-none", ui::t!("none"))))
-                .child(title("fill_color"))
+                .child(title(ui::t!("cs_fill")))
                 .child(row()
                     .child(swatch("fill-none", None))
                     .child(swatch("fill-FFF2CC", Some("FFF2CC")))
@@ -820,14 +820,14 @@ impl Calc {
                     .child(swatch("fill-E2EFDA", Some("E2EFDA")))
                     .child(swatch("fill-FCE4D6", Some("FCE4D6")))
                     .child(swatch("fill-D9D9D9", Some("D9D9D9"))))
-                .child(title("文字の色"))
+                .child(title(ui::t!("sd_font_color")))
                 .child(row()
                     .child(swatch("color-none", None))
                     .child(swatch("color-C00000", Some("C00000")))
                     .child(swatch("color-1F4E79", Some("1F4E79")))
                     .child(swatch("color-1B6E3C", Some("1B6E3C")))
                     .child(swatch("color-7F7F7F", Some("7F7F7F"))))
-                .child(title("character"))
+                .child(title(ui::t!("character")))
                 .child(row()
                     .child(btn("bold", ui::t!("bold")))
                     .child(btn("italic", ui::t!("italic")))
@@ -835,7 +835,7 @@ impl Calc {
                     .child(btn("strikeout", ui::t!("strikethrough")))
                     .child(btn("incfont", ui::t!("bigger")))
                     .child(btn("decfont", ui::t!("smaller"))))
-                .child(title("alignment"))
+                .child(title(ui::t!("alignment")))
                 .child(row()
                     .child(btn("align-left", ui::t!("left")))
                     .child(btn("align-center", ui::t!("centre")))
@@ -844,7 +844,7 @@ impl Calc {
                     .child(btn("middle", ui::t!("middle")))
                     .child(btn("bottom", ui::t!("bottom")))
                     .child(btn("wrap", ui::t!("wrap"))))
-                .child(title("number_format_menu"))
+                .child(title(ui::t!("number_format_menu")))
                 .child(row()
                     .child(btn("comma", "1,000"))
                     .child(btn("currency", "¥"))

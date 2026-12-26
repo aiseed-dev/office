@@ -171,7 +171,10 @@ pub fn tr(key: &'static str) -> &'static str {
             return v;
         }
     }
-    english_table().get(key).copied().unwrap_or(key)
+    let en = english_table().get(key).copied();
+    // A key that is not in the tables would show on the screen as it is. Tests stop here
+    debug_assert!(en.is_some(), "no message has the key {key:?}");
+    en.unwrap_or(key)
 }
 
 /// 英語の表。**最後の砦**なので、言語に関わらずこれだけは持っておきます。
@@ -256,8 +259,8 @@ mod tests {
 
     #[test]
     fn untranslated_key_shows_english() {
-        // ja では常に鍵のまま。en で表に無くても鍵のまま(黙って英語を作らない)
-        assert_eq!(tr("この文は表に無い(試験用)"), "この文は表に無い(試験用)");
+        // A key that is in no table comes back as it is
+        assert_eq!(tr_dyn("この文は表に無い(試験用)"), "この文は表に無い(試験用)");
     }
 }
 

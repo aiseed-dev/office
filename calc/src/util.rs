@@ -834,7 +834,7 @@ pub(crate) fn slicer_grain_label(grain: &str) -> String {
     slicer_grains()
         .iter()
         .find(|(k, _)| *k == grain)
-        .map(|(_, l)| ui::tr(l).to_string())
+        .map(|(_, l)| l.to_string())
         .unwrap_or_else(|| grain.to_string())
 }
 

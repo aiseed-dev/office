@@ -1109,11 +1109,10 @@ mod caption_head_tests {
         );
     }
 
-    /// ja では**1バイトも変わらない**(いままでの文書が読めなくならないこと)。
-    /// ja かどうかは tr が鍵をそのまま返すかで見る(表に無い言語も同じ扱い)
+    /// In Japanese the prefix stays as it was, so that documents made before can be read
     #[test]
     fn the_japanese_prefix_is_unchanged() {
-        if ui::tr("図 {}") == "図 {}" {
+        if ui::language() == "ja" {
             assert_eq!(crate::caption_head(), "図 ");
         }
     }

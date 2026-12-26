@@ -175,8 +175,7 @@ impl Writer {
     /// command's label in the other languages
     fn rb_caption(cmd: &ribbon::Cmd, ja: &'static str) -> String {
         if ui::settings::language() == "ja" {
-            let v = ui::tr(ja);
-            if v == ja { ja.to_string() } else { v.to_string() }
+            ui::tr_dyn(ja)
         } else {
             cmd.label.to_string()
         }
