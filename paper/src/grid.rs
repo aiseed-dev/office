@@ -414,7 +414,7 @@ pub fn install_cell_measure() {
             let face = ttf_parser::Face::parse(&d, 0).ok()?;
             let upem = face.units_per_em() as f32;
             let a = face.glyph_hor_advance(face.glyph_index(c)?)?;
-            (upem > 0.0).then(|| a as f32 / upem)
+            (upem > 0.0).then_some(a as f32 / upem)
         });
         widths.lock().ok()?.insert(key, v);
         v

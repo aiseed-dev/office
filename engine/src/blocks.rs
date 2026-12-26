@@ -198,88 +198,6 @@ fn check_stamps(doc: &Document, from: usize, to: usize, expect: Option<&[String]
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SRC: &str = "= 報告\n\n== 概況\n\n受注は3件。\n見積は5件。\n\n|===\n|件名 |金額\n|外壁 |640,200\n|===\n\n== 予定\n\n8月に着手。\n";
-
-    #[test]
-    fn the_outline_lists_the_title_and_headings_with_their_index() {
-        let d = adoc::parse(SRC).unwrap();
-        let o = outline(&d);
-        let got: Vec<(usize, u8, &str)> = o.iter().map(|h| (h.index, h.level, h.text.as_str())).collect();
-        assert_eq!(got, vec![(0, 0, "報告"), (1, 1, "概況"), (4, 1, "予定")]);
-    }
-
-    #[test]
-    fn reading_a_range_gives_each_block_as_asciidoc_with_a_stamp() {
-        let d = adoc::parse(SRC).unwrap();
-        let r = read(&d, 2, 3).unwrap();
-        assert_eq!(r.len(), 2);
-        assert_eq!(r[0].adoc, "受注は3件。\n見積は5件。\n");
-        assert_eq!(r[1].adoc, "|===\n|件名 |金額\n|外壁 |640,200\n|===\n");
-        assert_eq!(r[0].stamp.len(), 8);
-        assert_ne!(r[0].stamp, r[1].stamp);
-        // 頭(題名)は範囲の字に入らない。題そのものを読めば `= ` で返る
-        assert_eq!(read(&d, 0, 0).unwrap()[0].adoc, "= 報告\n");
-        assert!(read(&d, 3, 9).is_err(), "範囲の外を断らない");
-    }
-
-    #[test]
-    fn replacing_a_range_splices_the_fragment_and_the_whole_document_still_writes() {
-        let mut d = adoc::parse(SRC).unwrap();
-        let n = replace(&mut d, 2, 2, "受注は4件。\n\n* 外壁\n* 屋根\n", None).unwrap();
-        assert_eq!(n, 3);
-        let back = adoc::write(&d);
-        assert_eq!(back, "= 報告\n\n== 概況\n\n受注は4件。\n\n* 外壁\n* 屋根\n\n|===\n|件名 |金額\n|外壁 |640,200\n|===\n\n== 予定\n\n8月に着手。\n");
-    }
-
-    #[test]
-    fn a_stale_stamp_is_refused_and_a_fresh_one_passes() {
-        let mut d = adoc::parse(SRC).unwrap();
-        let st = read(&d, 2, 2).unwrap()[0].stamp.clone();
-        replace(&mut d, 2, 2, "受注は4件。\n", None).unwrap();
-        let e = replace(&mut d, 2, 2, "受注は5件。\n", Some(&[st])).unwrap_err();
-        assert!(e.contains("変わっています"), "{e}");
-        let st2 = read(&d, 2, 2).unwrap()[0].stamp.clone();
-        replace(&mut d, 2, 2, "受注は5件。\n", Some(&[st2])).unwrap();
-        assert_eq!(text_of(&d.blocks[2]), "受注は5件。");
-    }
-
-    #[test]
-    fn insert_and_delete_move_the_neighbours() {
-        let mut d = adoc::parse(SRC).unwrap();
-        insert(&mut d, 5, "NOTE: 早めに。\n").unwrap();
-        assert_eq!(outline(&d)[2].index, 4, "見出しの番号がずれた");
-        assert_eq!(read(&d, 5, 5).unwrap()[0].adoc, "NOTE: 早めに。\n");
-        let end = d.blocks.len();
-        insert(&mut d, end, "終わり。\n").unwrap();
-        assert_eq!(text_of(d.blocks.last().unwrap()), "終わり。");
-        delete(&mut d, 1, 3, None).unwrap();
-        assert_eq!(outline(&d).iter().map(|h| h.text.as_str()).collect::<Vec<_>>(), vec!["報告", "予定"]);
-        assert!(insert(&mut d, 99, "x\n").is_err());
-    }
-
-    #[test]
-    fn a_fragment_may_not_carry_head_attributes() {
-        let mut d = adoc::parse(SRC).unwrap();
-        let e = replace(&mut d, 2, 2, ":author: 誰か\n本文。\n", None).unwrap_err();
-        assert!(e.contains("属性"), "{e}");
-    }
-
-    #[test]
-    fn find_returns_block_numbers_with_context() {
-        let d = adoc::parse(SRC).unwrap();
-        let hits = find(&d, "640,200");
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].0, 3);
-        assert!(hits[0].1.contains("外壁"));
-        assert!(find(&d, "").is_empty());
-        assert_eq!(find(&d, "件").len(), 2, "段落と表の両方に「件」がある");
-    }
-}
-
 // ----------------------------------------------------------------------
 // The look of a block that AsciiDoc cannot say
 // ----------------------------------------------------------------------
@@ -460,4 +378,86 @@ pub fn look_of(doc: &Document, i: usize) -> Option<Look> {
         look.props.push(("space_after", format!("{}", p.space_after_pt)));
     }
     Some(look)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SRC: &str = "= 報告\n\n== 概況\n\n受注は3件。\n見積は5件。\n\n|===\n|件名 |金額\n|外壁 |640,200\n|===\n\n== 予定\n\n8月に着手。\n";
+
+    #[test]
+    fn the_outline_lists_the_title_and_headings_with_their_index() {
+        let d = adoc::parse(SRC).unwrap();
+        let o = outline(&d);
+        let got: Vec<(usize, u8, &str)> = o.iter().map(|h| (h.index, h.level, h.text.as_str())).collect();
+        assert_eq!(got, vec![(0, 0, "報告"), (1, 1, "概況"), (4, 1, "予定")]);
+    }
+
+    #[test]
+    fn reading_a_range_gives_each_block_as_asciidoc_with_a_stamp() {
+        let d = adoc::parse(SRC).unwrap();
+        let r = read(&d, 2, 3).unwrap();
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].adoc, "受注は3件。\n見積は5件。\n");
+        assert_eq!(r[1].adoc, "|===\n|件名 |金額\n|外壁 |640,200\n|===\n");
+        assert_eq!(r[0].stamp.len(), 8);
+        assert_ne!(r[0].stamp, r[1].stamp);
+        // 頭(題名)は範囲の字に入らない。題そのものを読めば `= ` で返る
+        assert_eq!(read(&d, 0, 0).unwrap()[0].adoc, "= 報告\n");
+        assert!(read(&d, 3, 9).is_err(), "範囲の外を断らない");
+    }
+
+    #[test]
+    fn replacing_a_range_splices_the_fragment_and_the_whole_document_still_writes() {
+        let mut d = adoc::parse(SRC).unwrap();
+        let n = replace(&mut d, 2, 2, "受注は4件。\n\n* 外壁\n* 屋根\n", None).unwrap();
+        assert_eq!(n, 3);
+        let back = adoc::write(&d);
+        assert_eq!(back, "= 報告\n\n== 概況\n\n受注は4件。\n\n* 外壁\n* 屋根\n\n|===\n|件名 |金額\n|外壁 |640,200\n|===\n\n== 予定\n\n8月に着手。\n");
+    }
+
+    #[test]
+    fn a_stale_stamp_is_refused_and_a_fresh_one_passes() {
+        let mut d = adoc::parse(SRC).unwrap();
+        let st = read(&d, 2, 2).unwrap()[0].stamp.clone();
+        replace(&mut d, 2, 2, "受注は4件。\n", None).unwrap();
+        let e = replace(&mut d, 2, 2, "受注は5件。\n", Some(&[st])).unwrap_err();
+        assert!(e.contains("変わっています"), "{e}");
+        let st2 = read(&d, 2, 2).unwrap()[0].stamp.clone();
+        replace(&mut d, 2, 2, "受注は5件。\n", Some(&[st2])).unwrap();
+        assert_eq!(text_of(&d.blocks[2]), "受注は5件。");
+    }
+
+    #[test]
+    fn insert_and_delete_move_the_neighbours() {
+        let mut d = adoc::parse(SRC).unwrap();
+        insert(&mut d, 5, "NOTE: 早めに。\n").unwrap();
+        assert_eq!(outline(&d)[2].index, 4, "見出しの番号がずれた");
+        assert_eq!(read(&d, 5, 5).unwrap()[0].adoc, "NOTE: 早めに。\n");
+        let end = d.blocks.len();
+        insert(&mut d, end, "終わり。\n").unwrap();
+        assert_eq!(text_of(d.blocks.last().unwrap()), "終わり。");
+        delete(&mut d, 1, 3, None).unwrap();
+        assert_eq!(outline(&d).iter().map(|h| h.text.as_str()).collect::<Vec<_>>(), vec!["報告", "予定"]);
+        assert!(insert(&mut d, 99, "x\n").is_err());
+    }
+
+    #[test]
+    fn a_fragment_may_not_carry_head_attributes() {
+        let mut d = adoc::parse(SRC).unwrap();
+        let e = replace(&mut d, 2, 2, ":author: 誰か\n本文。\n", None).unwrap_err();
+        assert!(e.contains("属性"), "{e}");
+    }
+
+    #[test]
+    fn find_returns_block_numbers_with_context() {
+        let d = adoc::parse(SRC).unwrap();
+        let hits = find(&d, "640,200");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0, 3);
+        assert!(hits[0].1.contains("外壁"));
+        assert!(find(&d, "").is_empty());
+        assert_eq!(find(&d, "件").len(), 2, "段落と表の両方に「件」がある");
+    }
 }

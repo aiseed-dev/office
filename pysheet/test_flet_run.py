@@ -23,6 +23,12 @@ from officework import app
 from officework import flet as ow
 
 
+# Without a display (a build machine) Flet starts a web server instead of its socket, and
+# wants flet-web. Nothing is drawn here, so any name will do
+if sys.platform.startswith("linux"):
+    os.environ.setdefault("DISPLAY", ":0")
+
+
 def check(cond, msg):
     if not cond:
         print(f"NG: {msg}", file=sys.stderr)

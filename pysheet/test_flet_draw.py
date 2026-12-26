@@ -1495,7 +1495,8 @@ def test_the_cache_folder_of_the_fonts():
             with mock.patch.object(sys, "platform", platform):
                 assert fonts.cache_dir() == os.path.join(base, tail), platform
         with mock.patch.object(sys, "platform", "darwin"):
-            assert fonts.cache_dir().endswith(os.path.join("Library", "Caches", tail))
+            # normpath: this runs on Windows too, where expanduser leaves the "/" of the path
+            assert os.path.normpath(fonts.cache_dir()).endswith(os.path.join("Library", "Caches", tail))
     # A file that is not a collection, and a folder that cannot be made: None, and no error
     with tempfile.TemporaryDirectory() as d:
         plain = os.path.join(d, "a.ttc")

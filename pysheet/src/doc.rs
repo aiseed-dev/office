@@ -2838,7 +2838,7 @@ impl PyParagraph {
     #[getter]
     /// **文書が何も言っていなければ `None`** です。
     fn first_line_indent(&self) -> PyResult<Option<f32>> {
-        self.with(|p| (p.first_line_twips != 0).then(|| p.first_line_twips as f32 / 20.0))
+        self.with(|p| (p.first_line_twips != 0).then_some(p.first_line_twips as f32 / 20.0))
     }
 
     #[setter]
@@ -2865,7 +2865,7 @@ impl PyParagraph {
     /// 何も言っていなければ `None`。
     #[getter]
     fn left_indent(&self) -> PyResult<Option<f32>> {
-        self.with(|p| (p.left_twips != 0).then(|| p.left_twips as f32 / 20.0))
+        self.with(|p| (p.left_twips != 0).then_some(p.left_twips as f32 / 20.0))
     }
 
     #[setter]

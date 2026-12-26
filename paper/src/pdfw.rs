@@ -1348,1012 +1348,6 @@ pub(crate) fn unpack(pdf: &[u8]) -> String {
     out
 }
 
-#[cfg(test)]
-mod tests {
-
-    /// Italic text leans by a third of its height in a face that is not italic, as in Word's
-    /// PDFs, and stands upright when it is not italic
-    #[test]
-    fn italic_text_leans_in_a_face_without_an_italic() {
-        let data = font();
-        let face = ttf_parser::Face::parse(&data, 0).expect("face");
-        assert!(!face.is_italic() && face.italic_angle() == 0.0, "the test needs an upright face");
-        assert_eq!(slant(&face, true), MADE_SLANT);
-        assert_eq!(slant(&face, false), 0.0);
-        let matrix = |italic| {
-            let leaf = Leaf {
-                pieces: vec![Piece { text: "A".into(), size_pt: 10.0, italic, ..Default::default() }],
-                ..Default::default()
-            };
-            let mut out = Vec::new();
-            write_pages(&[leaf], 210.0, 297.0, &data, &mut out).expect("a PDF");
-            let body = unpack(&out);
-            let end = body.find(" Tm").expect("a text matrix");
-            body[..end].rsplit('\n').next().unwrap_or_default().to_string()
-        };
-        assert!(matrix(true).starts_with("1 0 0.33"), "{}", matrix(true));
-        assert!(matrix(false).starts_with("1 0 0 1"), "{}", matrix(false));
-    }
-
-    /// **A see-through shape after a path does not leave the rules and
-    /// letters see-through.** The alpha is set outside the path's `q`/`Q`,
-    /// so `Q` does not undo it, and forgetting the tracked alpha after a
-    /// path made the writer skip putting it back to opaque (2026-09-29)
-    #[test]
-    fn a_see_through_shape_after_a_path_is_undone() {
-        let leaf = Leaf {
-            paths: vec![Michi {
-                suji: vec![Suji::Ugoku(10.0, 10.0), Suji::Hiku(20.0, 10.0), Suji::Hiku(20.0, 20.0), Suji::Tojiru],
-                fill: Some((0.0, 0.0, 0.0)),
-                z: 0,
-                ..Default::default()
-            }],
-            polys: vec![Poly {
-                points: vec![(30.0, 10.0), (40.0, 10.0), (35.0, 20.0)],
-                rgb: (0.2, 0.4, 0.8),
-                a: 0.5,
-                z: 1,
-                grad: None,
-            }],
-            rules: vec![Rule { z: 0,
-                x1_mm: 10.0, y1_mm: 50.0, x2_mm: 100.0, y2_mm: 50.0,
-                w_mm: 0.3, rgb: (0.0, 0.0, 0.0), a: 1.0, dash: None,
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
-        let body = unpack(&out);
-        let thin = body.rfind("/A128 gs").expect("the see-through shape");
-        assert!(body[thin..].contains("/A255 gs"), "the rule is drawn see-through:\n{}", &body[thin..]);
-    }
-
-    /// **On a spreadsheet's page a drawing covers the cells' text.** The
-    /// cells (`z` 0) come first and the drawing (`z` 1) after their text;
-    /// a document's page keeps every drawing under every letter
-    #[test]
-    fn a_drawing_goes_over_the_cells_text_on_a_sheet_page() {
-        let leaf = |over_text| Leaf {
-            pieces: vec![Piece { text: "A".into(), font: 0, size_pt: 10.0, x_mm: 20.0, y_mm: 20.0, ..Default::default() }],
-            polys: vec![Poly {
-                points: vec![(10.0, 10.0), (60.0, 10.0), (60.0, 40.0), (10.0, 40.0)],
-                rgb: (0.25, 0.5, 0.75),
-                a: 1.0,
-                z: 1,
-                grad: None,
-            }],
-            over_text,
-            ..Default::default()
-        };
-        for (over, drawing_last) in [(true, true), (false, false)] {
-            let mut out = Vec::new();
-            write_pages(&[leaf(over)], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
-            let body = unpack(&out);
-            let text = body.find("BT").expect("the text");
-            let shape = body.find("0.25 0.5 0.75 rg").expect("the drawing");
-            assert_eq!(shape > text, drawing_last, "over_text {over}:\n{body}");
-        }
-    }
-
-    /// **On a document's page a drawing in front of the text** (`z` from
-    /// [`FRONT`], `behindDoc="0"`) is drawn after the text, one behind it
-    /// before, and two in front by their `z` (ECMA-376 20.4.2.3)
-    #[test]
-    fn a_drawing_in_front_of_the_text_is_drawn_after_it() {
-        let poly = |rgb: (f32, f32, f32), z: i32| Poly {
-            points: vec![(10.0, 10.0), (60.0, 10.0), (60.0, 40.0), (10.0, 40.0)],
-            rgb, a: 1.0, z, grad: None,
-        };
-        let body = |polys: Vec<Poly>| {
-            let leaf = Leaf {
-                pieces: vec![Piece { text: "A".into(), font: 0, size_pt: 10.0, x_mm: 20.0, y_mm: 20.0, ..Default::default() }],
-                polys,
-                ..Default::default()
-            };
-            let mut out = Vec::new();
-            write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
-            unpack(&out)
-        };
-        let red = "1 0 0 rg";
-        let blue = "0 0 1 rg";
-        let b = body(vec![poly((1.0, 0.0, 0.0), FRONT)]);
-        assert!(b.find(red).expect("front") > b.find("BT").expect("text"), "{b}");
-        let b = body(vec![poly((1.0, 0.0, 0.0), -5)]);
-        assert!(b.find(red).expect("behind") < b.find("BT").expect("text"), "{b}");
-        let b = body(vec![poly((1.0, 0.0, 0.0), FRONT + 256), poly((0.0, 0.0, 1.0), FRONT + 128)]);
-        assert!(b.find(blue).expect("blue") < b.find(red).expect("red"), "{b}");
-    }
-
-    /// **A shape's outline is drawn right after its own fill and under the next
-    /// shape's fill** (the rules join the z order of the fills). Word's
-    /// manuscript-paper grid covers its row lines with white strips drawn later.
-    #[test]
-    fn a_later_fill_covers_an_earlier_rule() {
-        let leaf = Leaf {
-            fills: vec![Fill { z: 2, x_mm: 10.0, y_mm: 10.0, w_mm: 20.0, h_mm: 20.0, rgb: (1.0, 1.0, 1.0), a: 1.0 }],
-            rules: vec![Rule { z: 1, x1_mm: 5.0, y1_mm: 20.0, x2_mm: 50.0, y2_mm: 20.0, w_mm: 0.3, rgb: (1.0, 0.0, 0.0), ..Default::default() }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
-        let body = unpack(&out);
-        let rule = body.find("1 0 0 RG").expect("the rule");
-        let fill = body.find("1 1 1 rg").expect("the fill");
-        assert!(rule < fill, "{body}");
-    }
-
-    /// A gradient piece is painted with an axial shading inside its outline,
-    /// and three stops need a stitching function
-    #[test]
-    fn a_gradient_piece_is_painted_with_a_shading() {
-        let leaf = Leaf {
-            polys: vec![Poly {
-                points: vec![(10.0, 10.0), (50.0, 10.0), (50.0, 30.0), (10.0, 30.0)],
-                rgb: (0.5, 0.5, 0.5),
-                grad: Some(Grad {
-                    from: (30.0, 30.0),
-                    to: (30.0, 10.0),
-                    stops: vec![(0.0, (1.0, 0.0, 0.0)), (0.5, (0.0, 1.0, 0.0)), (1.0, (0.0, 0.0, 1.0))],
-                    alphas: Vec::new(),
-                    shape: GradShape::Linear,
-                }),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
-        let body = unpack(&out);
-        assert!(body.contains("/S0 sh"), "the shading is not painted:\n{body}");
-        assert!(body.contains("\nW\nn\n/S0 sh"), "not clipped to the piece:\n{body}");
-        let raw = String::from_utf8_lossy(&out);
-        assert!(raw.contains("/ShadingType 2"), "no axial shading");
-        assert!(raw.contains("/FunctionType 3"), "three stops need a stitching function");
-        assert!(raw.contains("/Bounds [0.5]"), "the middle stop is not a bound");
-    }
-
-    /// A radial gradient is painted with a radial shading on the unit circle, and a matrix puts
-    /// the circle on the ellipse; the soft mask of its stops is turned the same way
-    #[test]
-    fn a_radial_gradient_is_painted_with_a_radial_shading() {
-        let mk = |alphas: Vec<f32>| Leaf {
-            polys: vec![Poly {
-                points: vec![(10.0, 10.0), (50.0, 10.0), (50.0, 30.0), (10.0, 30.0)],
-                rgb: (0.5, 0.5, 0.5),
-                grad: Some(Grad {
-                    from: (30.0, 20.0),
-                    to: (30.0, 20.0),
-                    stops: vec![(0.0, (1.0, 0.0, 0.0)), (1.0, (0.0, 0.0, 1.0))],
-                    alphas,
-                    shape: GradShape::Radial { ax: (28.0, 0.0), ay: (0.0, 14.0) },
-                }),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[mk(Vec::new())], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
-        let raw = String::from_utf8_lossy(&out);
-        assert!(raw.contains("/ShadingType 3"), "no radial shading");
-        assert!(raw.contains("/Coords [0 0 0 0 0 1]"), "not on the unit circle");
-        let body = unpack(&out);
-        // 28mm and 14mm in pt, and the centre (30mm, 20mm)
-        assert!(body.contains("79.37008 0 0 39.68504 85.03937 56.692913 cm\n/S0 sh"), "the matrix is missing:\n{body}");
-        let mut out = Vec::new();
-        write_pages(&[mk(vec![1.0, 0.2])], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
-        assert_eq!(String::from_utf8_lossy(&out).matches("/ShadingType 3").count(), 2, "the soft mask is not radial");
-    }
-
-    /// The opacity of a gradient's stops is a soft mask: a gray shading along
-    /// the same line, set before the colour shading is painted. A gradient
-    /// whose stops are all opaque has none
-    #[test]
-    fn the_opacity_of_the_stops_is_a_soft_mask() {
-        let mk = |alphas: Vec<f32>| Leaf {
-            polys: vec![Poly {
-                points: vec![(10.0, 10.0), (50.0, 10.0), (50.0, 30.0), (10.0, 30.0)],
-                rgb: (0.5, 0.5, 0.5),
-                grad: Some(Grad {
-                    from: (30.0, 30.0),
-                    to: (30.0, 10.0),
-                    stops: vec![(0.0, (1.0, 0.0, 0.0)), (1.0, (0.0, 0.0, 1.0))],
-                    alphas,
-                    shape: GradShape::Linear,
-                }),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[mk(vec![1.0, 0.2])], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
-        let body = unpack(&out);
-        assert!(body.contains("/M0 gs\n/S0 sh"), "no soft mask before the shading:\n{body}");
-        let raw = String::from_utf8_lossy(&out);
-        assert!(raw.contains("/SMask"), "no soft mask");
-        assert!(raw.contains("/Luminosity"), "not a luminosity mask");
-        assert!(raw.contains("/DeviceGray"), "the mask is not gray");
-        let mut out = Vec::new();
-        write_pages(&[mk(Vec::new())], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
-        let raw = String::from_utf8_lossy(&out);
-        assert!(!raw.contains("/SMask"), "an opaque gradient got a mask");
-    }
-
-    /// A stretch of text ends after a kerned letter, so the next letter
-    /// stands where the layout put it and not at the face's own advance
-    #[test]
-    fn a_kerned_letter_ends_its_stretch_of_text() {
-        let doc = typeset::adoc::parse("ABCD\n").expect("not read");
-        let (mut sheet, page, _) = crate::doc_to_sheet(&doc, None).expect("not laid out");
-        let line = sheet.lines.iter_mut().find(|l| l.cells.len() == 4).expect("no line");
-        line.cells[1].kern_mm = -0.1;
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
-        let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
-        let texts: Vec<&str> = leaves[0].pieces.iter().map(|p| p.text.as_str()).collect();
-        assert_eq!(texts, vec!["AB", "CD"]);
-    }
-
-    /// A picture turned by 180 degrees puts the image's first corner at the
-    /// box's opposite corner; a quarter turn stands it on the box's centre
-    #[test]
-    fn a_turned_picture_is_drawn_about_its_centre() {
-        let at = |m: [f32; 6], x: f32, y: f32| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
-        // The box (10, 20, 40, 30) turns about its centre (30, 35)
-        let none = turn_matrix(30.0, 35.0, typeset::Turn::default());
-        assert_eq!(at(none, 10.0, 20.0), (10.0, 20.0));
-        let half = turn_matrix(30.0, 35.0, typeset::Turn { deg: 180.0, ..Default::default() });
-        let (x, y) = at(half, 10.0, 20.0);
-        assert!((x - 50.0).abs() < 1e-3 && (y - 50.0).abs() < 1e-3, "{x} {y}");
-        // A flip mirrors left and right inside the same box
-        let fh = turn_matrix(30.0, 35.0, typeset::Turn { flip_h: true, ..Default::default() });
-        let (x, y) = at(fh, 10.0, 20.0);
-        assert!((x - 50.0).abs() < 1e-3 && (y - 20.0).abs() < 1e-3, "{x} {y}");
-        // A quarter turn clockwise on the page (y up in PDF) takes the
-        // centre's left neighbour to above the centre
-        let q = turn_matrix(0.0, 0.0, typeset::Turn { deg: 90.0, ..Default::default() });
-        let (x, y) = at(q, -1.0, 0.0);
-        assert!(x.abs() < 1e-3 && (y - 1.0).abs() < 1e-3, "{x} {y}");
-    }
-
-
-    /// A drawing behind the text (`z` below 0) is drawn before a cell's
-    /// fill (`z` 0), not over it (the cell shading of Word's financial
-    /// agenda under its page-sized background)
-    #[test]
-    fn a_drawing_behind_the_text_is_under_the_fills() {
-        let leaf = Leaf {
-            fills: vec![Fill { x_mm: 20.0, y_mm: 20.0, w_mm: 30.0, h_mm: 10.0, rgb: (1.0, 0.0, 0.0), ..Default::default() }],
-            polys: vec![Poly {
-                points: vec![(0.0, 0.0), (210.0, 0.0), (210.0, 297.0), (0.0, 297.0)],
-                rgb: (0.0, 0.0, 1.0),
-                z: -1_000_000,
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
-        let body = unpack(&out);
-        let blue = body.find("0 0 1 rg").expect("no blue");
-        let red = body.find("1 0 0 rg").expect("no red");
-        assert!(blue < red, "the background is drawn over the fill:\n{body}");
-    }
-
-    /// Text with a clip is written inside `q`/`Q` with that part as the clip
-    #[test]
-    fn cut_text_is_clipped_to_its_part() {
-        let leaf = Leaf {
-            pieces: vec![Piece {
-                x_mm: 10.0, y_mm: 50.0, size_pt: 10.5, text: "字".into(), w_mm: 3.7,
-                clip: Some([5.0, 40.0, 20.0, 30.0]),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
-        let body = unpack(&out);
-        let q = body.find("q\n").expect("no q");
-        let w = body[q..].find("W\nn").expect("no clip");
-        let bt = body[q..].find("BT").expect("no text");
-        assert!(w < bt, "the clip is not before the text:\n{body}");
-        assert!(body[q + bt..].contains("\nQ"), "the clip is not undone:\n{body}");
-    }
-
-    /// The underline takes the face's `post` figures: the top at
-    /// underlinePosition, the thickness underlineThickness. A face without
-    /// them keeps the fixed place
-    #[test]
-    fn the_underline_comes_from_the_faces_post_table() {
-        let data = font();
-        let face = ttf_parser::Face::parse(&data, 0).unwrap();
-        let m = face.underline_metrics().unwrap();
-        let em = face.units_per_em() as f32;
-        let (at, w) = underline_em(Some(&face));
-        assert!((w - m.thickness as f32 / em).abs() < 1e-6);
-        // The top of the line is at underlinePosition, so the centre is half
-        // the thickness below it
-        assert!((at + w / 2.0 - m.position as f32 / em).abs() < 1e-6, "{at} {w}");
-        assert_eq!(underline_em(None), (typeset::UNDERLINE_EM, 0.05));
-    }
-
-    /// The colour names of `ST_HighlightColor` (ECMA-376 17.18.40) and
-    /// hexadecimal both give the colour; "none" gives none
-    #[test]
-    fn highlight_names_are_their_colours() {
-        let byte = |c: (f32, f32, f32)| ((c.0 * 255.0).round() as u8, (c.1 * 255.0).round() as u8, (c.2 * 255.0).round() as u8);
-        assert_eq!(highlight_rgb("yellow").map(byte), Some((0xFF, 0xFF, 0x00)));
-        assert_eq!(highlight_rgb("darkBlue").map(byte), Some((0x00, 0x00, 0x8B)));
-        assert_eq!(highlight_rgb("lightGray").map(byte), Some((0xD3, 0xD3, 0xD3)));
-        assert_eq!(highlight_rgb("00FF00").map(byte), Some((0x00, 0xFF, 0x00)));
-        assert_eq!(highlight_rgb("none"), None);
-        assert_eq!(highlight_rgb("pink"), None);
-    }
-    use super::*;
-
-    fn font() -> Vec<u8> {
-        let f = typeset::font::default_family("ja").expect("書体が無い");
-        typeset::font::load(f).expect("読めない")
-    }
-
-    /// **使った字だけ埋まる。** 書体は 20MB でも、1枚物は小さく収まります
-    #[test]
-    fn only_the_used_glyphs_are_embedded() {
-        let whole = font();
-        let pages = vec![vec![Piece {
-            x_mm: 20.0,
-            y_mm: 250.0,
-            size_pt: 10.5,
-            text: "四月の売上は 1,200 円です。".into(),
-                ..Default::default()
-        }]];
-        let out = write(&pages, 210.0, 297.0, &whole).expect("PDF が出ない");
-        assert!(out.starts_with(b"%PDF"), "PDF になっていない");
-        assert!(
-            out.len() < whole.len() / 10,
-            "小さくなっていない: 書体 {} / PDF {}",
-            whole.len(),
-            out.len()
-        );
-        // 200KB を超えたら、何かを丸ごと埋めています
-        assert!(out.len() < 200_000, "{} バイトある", out.len());
-    }
-
-    /// A variable face is embedded at its default weight. Cantarell, the face of the GNOME desktop,
-    /// has CFF2 outlines: a document that names it could not be printed at all
-    #[test]
-    fn a_variable_face_is_embedded() {
-        let Some(f) = typeset::font::resolve("Cantarell") else { return };
-        let data = typeset::font::load(f).expect("the font file");
-        let page = vec![vec![Piece { x_mm: 20.0, y_mm: 250.0, size_pt: 10.5, text: "Hamburg".into(), ..Default::default() }]];
-        let out = write(&page, 210.0, 297.0, &data).expect("a PDF");
-        assert!(out.starts_with(b"%PDF"));
-    }
-
-    /// A stretch of a body paragraph is found where the layout set it, and
-    /// a later stretch of the same line stands to the right of an earlier one
-    #[test]
-    fn a_stretch_of_document_text_is_found_on_its_page() {
-        let d = typeset::adoc::parse("一行目の文です。\n\n氏名　山田 太郎　電話\n").expect("読めない");
-        let p = crate::doc_pages(&d, None).expect("組めない");
-        let second = "一行目の文です。".len() + 1;
-        let name = "氏名　".len();
-        let wants = vec![
-            ("name".to_string(), TextAt::Body { para0: second, from: name, to: name + "山田 太郎".len() }),
-            ("head".to_string(), TextAt::Body { para0: second, from: 0, to: "氏名".len() }),
-        ];
-        let found = text_spots(&p.sheet, p.paper, &wants);
-        let get = |k: &str| found.iter().find(|(_, s)| s.key == k).map(|(pg, s)| (*pg, s.clone())).expect(k);
-        let ((pg, n), (_, h)) = (get("name"), get("head"));
-        assert_eq!(pg, 0);
-        assert!(n.x_mm > h.x_mm + h.w_mm, "{n:?} {h:?}");
-        assert!((n.y_mm - h.y_mm).abs() < 0.01, "not on one line");
-        assert!(n.w_mm > h.w_mm, "山田 太郎 is wider than 氏名");
-    }
-
-    /// A face no text is set in is not embedded. The page here is all in the
-    /// second face, so the first (the fallback) must not appear.
-    #[test]
-    fn a_face_no_text_uses_is_left_out() {
-        let ja = font();
-        let math = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/math/NewCMMath-Book.otf"))
-            .expect("数式の書体が無い");
-        let pages = vec![Leaf {
-            pieces: vec![Piece { text: "ab".into(), font: 1, size_pt: 10.5, ..Default::default() }],
-            ..Default::default()
-        }];
-        let mut out = Vec::new();
-        write_pages_fonts(&pages, 210.0, 297.0, &[&ja, &math], &mut out).expect("書けない");
-        let base = |f: &ttf_parser::Face| base_font_name(f).rsplit('+').next().unwrap_or_default().to_string();
-        let ja_name = base(&ttf_parser::Face::parse(&ja, 0).unwrap());
-        let math_name = base(&ttf_parser::Face::parse(&math, 0).unwrap());
-        let has = |n: &str| out.windows(n.len()).any(|w| w == n.as_bytes());
-        assert!(has(&math_name), "the face in use is missing");
-        assert!(!has(&ja_name), "the unused first face was embedded");
-    }
-
-    /// **名指しの書体に無い字は、1本目の書体の側に集まる。** 集めないと、
-    /// 描く段で1本目に落ちた塊が字形 0(空白)になります(2026-09-08)
-    #[test]
-    fn a_glyph_missing_from_the_named_font_is_collected_for_the_first_font() {
-        let ja = font();
-        // 数式の書体(同梱)。仮名も漢字も持たない
-        let math = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/math/NewCMMath-Book.otf"))
-            .expect("数式の書体が無い");
-        let faces = vec![
-            ttf_parser::Face::parse(&ja, 0).unwrap(),
-            ttf_parser::Face::parse(&math, 0).unwrap(),
-        ];
-        let pages = vec![Leaf {
-            pieces: vec![Piece { text: "選ん".into(), font: 1, size_pt: 10.5, ..Default::default() }],
-            ..Default::default()
-        }];
-        assert_eq!(face_for("選ん", 1, &faces), 0, "無い字の塊が1本目に落ちない");
-        assert_eq!(face_for("ab", 1, &faces), 1, "ある字の塊は名指しの書体のまま");
-        let used = used_glyphs(&pages, &faces);
-        assert!(used[0].contains_key(&'選') && used[0].contains_key(&'ん'), "1本目に集まっていない: {:?}", used[0].keys());
-        assert!(used[1].is_empty(), "無い書体の側に集めた");
-    }
-
-    /// **紙面をそのまま受けても、いまの道と同じ字が出る。**
-    ///
-    /// 大きさは 1,800 分の1 になります(書体を丸ごと埋めないため)。
-    #[test]
-    fn the_same_page_comes_out_far_smaller() {
-        let src = "= 四月の売上\n\n本文です。\n\n|===\n|品名 |金額\n\n|ペン |1,200\n|===\n";
-        let doc = typeset::adoc::parse(src).expect("読めない");
-        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::from_page(&page);
-        let mut old = Vec::new();
-        crate::to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut old)).expect("いまの道");
-        let mut new = Vec::new();
-        let lost = sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut new))
-            .expect("新しい道");
-        assert!(new.starts_with(b"%PDF"));
-        assert!(lost.is_empty(), "この文書で落ちる物があった: {lost:?}");
-        assert!(
-            new.len() * 100 < old.len(),
-            "小さくなっていない: いま {} / 新しい {}",
-            old.len(),
-            new.len()
-        );
-    }
-
-    /// **色と飾りが PDF に出る。** 事務の書類は見出しの色と下線が要ります
-    #[test]
-    fn colour_and_decorations_reach_the_paper() {
-        let pages = vec![vec![
-            Piece {
-                x_mm: 20.0, y_mm: 250.0, size_pt: 12.0, w_mm: 30.0,
-                text: "赤い見出し".into(),
-                color: Some("CC0000".into()),
-                ..Default::default()
-            },
-            Piece {
-                x_mm: 20.0, y_mm: 240.0, size_pt: 10.5, w_mm: 24.0,
-                text: "下線と蛍光".into(),
-                underline: true,
-                highlight: Some("FFFF00".into()),
-                font: 0,
-                ..Default::default()
-            },
-        ]];
-        let f = font();
-        let out = write(&pages, 210.0, 297.0, &f).expect("PDF が出ない");
-        let body = unpack(&out);
-        // 字の色(rg)・線(RG)・塗り(蛍光ペン)が出ていること
-        assert!(body.contains("rg"), "色の命令が無い");
-        assert!(body.contains(" RG"), "線の色が無い");
-        assert!(body.contains(" re"), "蛍光ペンの四角が無い");
-    }
-
-    /// **絵が紙に載る。** PNG は解いて並べ直し、JPEG はそのまま埋めます
-    #[test]
-    fn a_picture_reaches_the_paper() {
-        let mut img = image::RgbImage::new(8, 6);
-        img.put_pixel(0, 0, image::Rgb([220, 40, 40]));
-        let mut png = std::io::Cursor::new(Vec::new());
-        image::DynamicImage::ImageRgb8(img)
-            .write_to(&mut png, image::ImageOutputFormat::Png)
-            .expect("PNG");
-        let leaf = Leaf {
-            pieces: vec![],
-            rules: vec![],
-            images: vec![Image {
-                within: None,
-                x_mm: 20.0, y_mm: 200.0, w_mm: 40.0, h_mm: 30.0,
-                data: std::sync::Arc::new(png.into_inner()),
-                z: 0,
-                clip: None,
-                turn: Default::default(),
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
-        assert!(out.starts_with(b"%PDF"));
-        let body = String::from_utf8_lossy(&out);
-        assert!(body.contains("/Image"), "絵の部品が無い");
-        assert!(body.contains("/DeviceRGB"), "色の指定が無い");
-        assert!(unpack(&out).contains("/I0 Do"), "絵を置く命令が無い");
-    }
-
-    /// **読めない絵は数えて返す。** 黙って落としません
-    #[test]
-    fn a_broken_picture_is_counted_not_dropped() {
-        let mut sheet = typeset::Sheet::default();
-        sheet.images.push((std::sync::Arc::new(vec![0u8, 1, 2, 3]), [10.0, 10.0, 20.0, 20.0], None));
-        let pp = crate::Paper::hitoshii(210.0, 297.0, 20.0);
-        let mut out = Vec::new();
-        let lost = sheet_to_pdf(&sheet, &font(), pp, std::io::Cursor::new(&mut out))
-            .expect("PDF が出ない");
-        assert!(lost.iter().any(|s| s.contains("読めない画像")), "数えていない: {lost:?}");
-    }
-
-    /// **ヘッダーと透かしと紙の色が出る。** 差し替えに要る飾りです
-    #[test]
-    fn the_page_dress_and_the_header_reach_the_paper() {
-        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
-        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
-        let dress = crate::PageDress {
-            bg: Some((0.98, 0.98, 0.94)),
-            watermark: Some("見本".into()),
-            ..Default::default()
-        };
-        // ヘッダーの行を1つ作って渡します(組む側が字にして寄越す約束)
-        let hf = |_k: usize| {
-            vec![typeset::Line {
-                y_mm: 12.0,
-                cells: "第1頁"
-                    .chars()
-                    .enumerate()
-                    .map(|(i, ch)| typeset::Cell { kern_mm: 0.0,
-                        ch,
-                        x_mm: 20.0 + i as f32 * 3.5,
-                        w_mm: 3.5,
-                        size_pt: 9.0,
-                        off: 0,
-                        fmt: typeset::CharFormat::default(),
-                        font: None,
-                    })
-                    .collect(),
-                from_body: false,
-                x0_mm: 20.0,
-                para0: usize::MAX,
-                keep_next: false,
-                keep_lines: false,
-                widow: false,
-                byte0: 0,
-                cell: None,
-                dip_mm: 0.0,
-                head: 0,
-                            foot_mm: None, before_mm: 0.0,
-            }]
-        };
-        let mut out = Vec::new();
-        let lost = sheet_to_pdf_with(&sheet, &bytes, pp, &dress, hf, std::io::Cursor::new(&mut out))
-            .expect("PDF が出ない");
-        assert!(lost.is_empty(), "落ちた物がある: {lost:?}");
-        let body = unpack(&out);
-        assert!(body.contains(" re"), "紙の色の四角が無い");
-        // 透かしは倒して置くので、行列に 0.7071 が出ます
-        assert!(body.contains("0.7071"), "透かしが斜めに置かれていない");
-        // The watermark is the first text drawn, under the body and the
-        // header (Word draws a header's shapes before the body), in
-        // #d8d8d8 at half opacity
-        let first = &body[body.find("BT").expect("no text")..];
-        let first = &first[..first.find("ET").expect("no end")];
-        assert!(first.contains("0.7071") && first.contains(" Tz"), "the first text is not the watermark: {first}");
-        assert!(body[..body.find("BT").unwrap()].contains("/A128 gs"), "the watermark is not half opaque");
-    }
-
-    /// **ペンの筆が紙に載る。** 蛍光ペンは字の下、ペンは字の上です
-    /// (2026-08-29。それまでは数えるだけでした)
-    #[test]
-    fn pen_strokes_land_on_the_paper() {
-        let sheet = typeset::Sheet::default();
-        let pp = crate::Paper::hitoshii(210.0, 297.0, 20.0);
-        let fude = |hl: bool| typeset::Stroke {
-            page: 0,
-            highlighter: hl,
-            points: vec![(20.0, 40.0), (60.0, 40.0), (100.0, 45.0)],
-        };
-        let dress = crate::PageDress {
-            ink: vec![fude(true), fude(false)],
-            ..Default::default()
-        };
-        let (pages, lost) = sheet_leaves_with(&sheet, pp, &dress, |_| Vec::new());
-        assert!(
-            !lost.iter().any(|s| s.contains("ペンの筆")),
-            "まだ「載りません」と言っている: {lost:?}"
-        );
-        let leaf = pages.first().expect("紙面");
-        // 点3つ = 辺2本。蛍光ペンは字の下(rules)、ペンは字の上(rules_top)
-        assert_eq!(leaf.rules.len(), 2, "蛍光ペンが字の下に無い");
-        assert_eq!(leaf.rules_top.len(), 2, "ペンが字の上に無い");
-        // 蛍光ペンは薄く太く、ペンは濃く細く
-        assert!(leaf.rules[0].a < 0.6 && leaf.rules[0].w_mm > 2.0, "蛍光ペンの太さと濃さ");
-        assert!(leaf.rules_top[0].a >= 1.0 && leaf.rules_top[0].w_mm < 1.0, "ペンの太さと濃さ");
-    }
-
-    /// **縦書きが横に組まれない。** 1字ずつ列に置きます
-    #[test]
-    fn vertical_writing_is_not_laid_out_sideways() {
-        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
-        let (mut sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        sheet.vertical = true;
-        sheet.vert_x = sheet.lines.iter().enumerate().map(|(i, _)| 180.0 - i as f32 * 8.0).collect();
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
-        let mut out = Vec::new();
-        sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
-        let body = unpack(&out);
-        // **1字ずつ**なので、字の数だけ置く命令が出ます
-        let n = body.matches("Tm").count();
-        let chars: usize = sheet.lines.iter().map(|l| l.cells.len()).sum();
-        assert!(n >= chars, "1字ずつ置いていない: 命令 {n} / 字 {chars}");
-        // **列ごとに違う x** に置いていること(横組みなら全部同じ x です)
-        let xs: Vec<String> = body
-            .lines()
-            .filter(|l| l.ends_with(" Tm"))
-            .filter_map(|l| l.split_whitespace().nth(4).map(|v| v.to_string()))
-            .collect();
-        let mut u = xs.clone();
-        u.sort();
-        u.dedup();
-        assert!(u.len() > 1, "字が全部同じ列にある(横に組まれている): {u:?}");
-    }
-
-    /// A vertical glyph stands at the column's own x (`vert_x` is absolute on the page, so the
-    /// left margin is not added again), centred in the column, and has no baseline drop
-    #[test]
-    fn a_vertical_glyph_is_centred_in_its_column_without_the_margin_added_again() {
-        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("parse");
-        let (mut sheet, page, _) = crate::doc_to_sheet(&doc, None).expect("layout");
-        sheet.vertical = true;
-        for l in &mut sheet.lines {
-            l.dip_mm = 5.0;
-        }
-        sheet.vert_x = sheet.lines.iter().map(|_| 100.0).collect();
-        sheet.vert_w = sheet.lines.iter().map(|_| 10.0).collect();
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
-        let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
-        let first = &sheet.lines[0];
-        let c = &first.cells[0];
-        let em = c.size_pt * 0.3528;
-        let piece = leaves[0].pieces.iter().find(|p| p.text == c.ch.to_string()).expect("glyph");
-        assert!((piece.x_mm - (100.0 + (10.0 - em) / 2.0)).abs() < 0.01, "x: {}", piece.x_mm);
-        // the glyph hangs from the line's top: no `dip_mm` in its y
-        let want = page.h_mm - (first.y_mm + c.x_mm + em * 0.85);
-        assert!((piece.y_mm - want).abs() < 0.01, "y: {} want {want}", piece.y_mm);
-    }
-
-    /// **節ごとに紙が変わる。** 1冊に A4 縦と横が混ざってよい(2026-08-27)。
-    ///
-    /// 前は全部の頁が同じ紙になっていました。頁ごとに `MediaBox` を書きます。
-    #[test]
-    fn the_paper_changes_per_section() {
-        let src = "= 縦の節\n\n本文です。\n\n[.landscape]\n== 横の節\n\n横の本文です。\n";
-        let doc = typeset::adoc::parse(src).expect("読めない");
-        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
-        let mut out = Vec::new();
-        sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
-        assert!(out.starts_with(b"%PDF"));
-    }
-
-    /// **紙ごとに MediaBox を書く。** 頁で大きさが違えば、その通りに出ます
-    #[test]
-    fn each_leaf_carries_its_own_paper_size() {
-        let a4 = Leaf {
-            pieces: vec![Piece {
-                x_mm: 20.0, y_mm: 250.0, size_pt: 10.5, w_mm: 10.0,
-                text: "縦".into(), ..Default::default()
-            }],
-            size_mm: Some((210.0, 297.0)),
-            ..Default::default()
-        };
-        let yoko = Leaf {
-            pieces: vec![Piece {
-                x_mm: 20.0, y_mm: 180.0, size_pt: 10.5, w_mm: 10.0,
-                text: "横".into(), ..Default::default()
-            }],
-            size_mm: Some((297.0, 210.0)),
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[a4, yoko], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
-        let body = String::from_utf8_lossy(&out);
-        // A4 縦 = 595x842pt、A4 横 = 842x595pt。**向きが逆の2枚**が出ます
-        let boxes: Vec<&str> = body.match_indices("/MediaBox").map(|(i, _)| {
-            let rest = &body[i..];
-            &rest[..rest.find(']').map(|j| j + 1).unwrap_or(rest.len())]
-        }).collect();
-        assert_eq!(boxes.len(), 2, "紙ごとに書いていない: {boxes:?}");
-        let w = |b: &str| -> f32 {
-            b.split_whitespace().nth(3).and_then(|v| v.parse().ok()).unwrap_or(0.0)
-        };
-        assert!(w(boxes[0]) < w(boxes[1]), "向きが変わっていない: {boxes:?}");
-    }
-
-    /// **曲線・切り抜き・点線が PDF に出る。**
-    ///
-    /// [`Poly`] は直線で閉じた形しか描けません。WMF や SVG の図には曲線も
-    /// 点線も切り抜きもあるので、[`Michi`] を足しました(2026-08-31 発注者
-    /// 「ベジェ曲線はいずれ必要。切り抜き、線の種類も必要でしょう」)。
-    ///
-    /// 命令そのものを見ます。`c` が曲線、`W` が切り抜き、`d` が点線です。
-    #[test]
-    fn a_path_can_curve_and_dash_and_clip() {
-        let leaf = Leaf {
-            paths: vec![Michi {
-                suji: vec![
-                    Suji::Ugoku(10.0, 10.0),
-                    Suji::Mageru(20.0, 40.0, 40.0, 40.0, 50.0, 10.0),
-                    Suji::Tojiru,
-                ],
-                fill: Some((1.0, 0.0, 0.0)),
-                stroke: Some((0.0, 0.0, 1.0)),
-                w_mm: 0.5,
-                dash: vec![2.0, 1.0],
-                clip: vec![
-                    Suji::Ugoku(0.0, 0.0),
-                    Suji::Hiku(30.0, 0.0),
-                    Suji::Hiku(30.0, 30.0),
-                    Suji::Tojiru,
-                ],
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
-        let body = unpack(&out);
-        assert!(body.contains(" c\n"), "ベジェ曲線の命令が無い");
-        assert!(body.contains("\nW\n"), "切り抜きの命令が無い");
-        assert!(body.contains("] 0 d\n"), "点線の命令が無い");
-        assert!(body.contains("\nB\n") || body.ends_with("B"), "塗って線を引く命令が無い");
-        // 切り抜きは `q`/`Q` の中だけ。次の道へ持ち越しません
-        let q = body.find('q').expect("q が無い");
-        let w = body.find("\nW\n").expect("W が無い");
-        let qq = body.rfind('Q').expect("Q が無い");
-        assert!(q < w && w < qq, "切り抜きが q/Q の外にある");
-    }
-
-    /// **字の位置がいまの道と一致する。**
-    ///
-    /// 字が取れるかを見るだけでは足りません。**ずれていても取れます。**
-    /// 2026-08-27 に左余白を足し忘れて、字が紙の左端に寄っていました。
-    /// 置く命令の座標そのものを突き合わせます。
-    #[test]
-    fn the_glyphs_land_where_the_old_road_puts_them() {
-        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
-        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
-        let mut out = Vec::new();
-        sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
-
-        // 置く命令の x を拾います(Tm の5番目)
-        let body = unpack(&out);
-        let xs: Vec<f32> = body
-            .lines()
-            .filter(|l| l.ends_with(" Tm"))
-            .filter_map(|l| l.split_whitespace().nth(4).and_then(|v| v.parse().ok()))
-            .collect();
-        assert!(!xs.is_empty(), "置く命令が無い");
-        // **左余白より左に字は出ません。** 出ていたら余白を足し忘れています
-        let left = pp.margin_mm * 72.0 / 25.4;
-        assert!(
-            xs.iter().all(|x| *x >= left - 0.1),
-            "字が左余白より外に出ている: 余白 {left:.1}pt / いちばん左 {:.1}pt",
-            xs.iter().cloned().fold(f32::MAX, f32::min)
-        );
-    }
-
-    /// **太字が横組みの本文に出る。**
-    ///
-    /// 2026-08-27 に実物を見て気づきました。題も見出しも細いままで、
-    /// 試験は全部緑でした。**書いた物を見ないと分かりません。**
-    #[test]
-    fn bold_reaches_the_body_text() {
-        let doc = typeset::adoc::parse("= 題\n\n*太い字*と普通の字。\n").expect("読めない");
-        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
-        let mut out = Vec::new();
-        sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
-        // **太字は輪郭を重ねて作ります**(2026-09-01)。塗りと線の両方で
-        // 描く指示(`Tr 2`)と、線の太さがその跡です。
-        //
-        // 前は同じ字を 0.12mm ずらして二度打っていました。見た目は同じでも、
-        // PDF の中に字が2つ並ぶので、選んで写すと語が二重になります
-        let body = unpack(&out);
-        assert!(body.contains("2 Tr"), "太字が出ていない(Tr 2 が無い)");
-        // **線の太さは字の高さの 30 分の1**(2026-09-03)。LibreOffice の
-        // PDF の書き手(`vcl/source/pdf/pdfwriter_impl.cxx` の artificial
-        // bold)と同じ数です。前は 0.12mm の決め打ちで、大きい字ほど細く
-        // 見えていました(16pt の見出しで 0.34pt しかありませんでした)。
-        //
-        // この文書で太字になるのは題だけです。本文の `*太い字*` は
-        // AsciiDoc の読み手がまだ太字にしないので、ここには出ません
-        let t = typeset::theme::default_theme();
-        let d = typeset::theme::compose(&doc, &t);
-        let hoshii: Vec<f32> = d
-            .paragraphs()
-            .flat_map(|p| p.runs.iter())
-            .filter(|r| r.fmt.bold)
-            .map(|r| r.size_pt.unwrap_or(typeset::DEFAULT_PT) / 30.0)
-            .collect();
-        assert!(!hoshii.is_empty(), "組んだ文書に太字が1つも無い");
-        let futosa: Vec<f32> = body
-            .lines()
-            .filter_map(|l| l.strip_suffix(" w")?.trim().parse::<f32>().ok())
-            .collect();
-        assert!(
-            hoshii.iter().any(|h| futosa.iter().any(|w| (w - h).abs() < 0.02)),
-            "太字の線の太さが字の高さの30分の1になっていない: 欲しい {hoshii:?} / 出た {futosa:?}"
-        );
-        // **字は1度だけ書きます。** 同じ y で 0.34pt だけずれた置き方が
-        // 並んでいたら、二度打ちに戻っています
-        let places: Vec<(f32, f32)> = body
-            .lines()
-            .filter(|l| l.ends_with(" Tm"))
-            .filter_map(|l| {
-                let w: Vec<&str> = l.split_whitespace().collect();
-                Some((w.get(4)?.parse().ok()?, w.get(5)?.parse().ok()?))
-            })
-            .collect();
-        let twice = places.windows(2).any(|w| {
-            (w[0].1 - w[1].1).abs() < 0.01 && (w[1].0 - w[0].0 - 0.34).abs() < 0.05
-        });
-        assert!(!twice, "二度打ちに戻っている: {places:?}");
-    }
-
-    /// **塗りと色つきの罫線が出る。** 表計算の帯に要ります(2026-08-27)
-    #[test]
-    fn fills_and_coloured_rules_reach_the_paper() {
-        let leaf = Leaf {
-            fills: vec![Fill {
-                x_mm: 20.0, y_mm: 250.0, w_mm: 60.0, h_mm: 8.0,
-                rgb: (0.87, 0.92, 0.98),
-                ..Default::default()
-            }],
-            rules: vec![Rule {
-                x1_mm: 20.0, y1_mm: 250.0, x2_mm: 80.0, y2_mm: 250.0,
-                w_mm: 0.3, rgb: (0.2, 0.4, 0.7),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let mut out = Vec::new();
-        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
-        let body = unpack(&out);
-        assert!(body.contains(" re"), "塗りの四角が無い");
-        assert!(body.contains(" rg"), "塗りの色が無い");
-        assert!(body.contains(" RG"), "線の色が無い");
-        // **塗りは線より先**。潰すと罫線が消えます
-        let fill_at = body.find(" re").expect("四角");
-        let line_at = body.find(" l\n").unwrap_or(usize::MAX);
-        assert!(fill_at < line_at, "塗りが線より後ろにある(線が消えます)");
-    }
-
-    /// **表が頁をまたぐと、見出しの行が繰り返される。**
-    ///
-    /// 事務の帳票は、2頁目が数字の並びだけでは読めません。頁割りが
-    /// 見出しのぶんだけ頭を下げ、そこへ1頁目の見出しを写します。
-    /// 数えないと重なります(2026-08-27 に実物で重ねた)。
-    #[test]
-    fn a_header_row_repeats_on_later_pages() {
-        let mut src = String::from("|===\n|品名 |数量\n\n");
-        for i in 1..=60 {
-            src.push_str(&format!("|品目{i} |{}\n", i * 3));
-        }
-        src.push_str("|===\n");
-        let doc = crate::super_parse(&src);
-        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
-        let mut out = Vec::new();
-        let lost = sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out))
-            .expect("PDF が出ない");
-        assert!(!sheet.header_tables.is_empty(), "見出しの表を覚えていない");
-        assert!(lost.is_empty(), "落ちた物がある: {lost:?}");
-
-        // **2頁目以降に場所が空いていること。** 空けないと重なります
-        let full = crate::paginate_full(&sheet, pp);
-        let 頁 = full.pages.iter().copied().max().unwrap_or(1);
-        assert!(頁 > 1, "1頁に収まってしまい、繰り返しを見られない");
-        assert!(
-            full.header_h.iter().skip(1).any(|h| *h > 0.0),
-            "見出しのぶんの場所が空いていない: {:?}",
-            full.header_h
-        );
-
-        // The repeated row is drawn in the face its runs name, as the first one is
-        let mut faced = sheet.clone();
-        for l in faced.lines.iter_mut().filter(|l| matches!(l.cell, Some((_, 0, _)))) {
-            l.cells.iter_mut().for_each(|c| c.font = Some("Head".into()));
-        }
-        let (leaves, _) = sheet_leaves_fonts(&faced, pp, &crate::PageDress::default(), |_| Vec::new(), &|n| u8::from(n == Some("Head")));
-        let again: String = leaves[1].pieces.iter().filter(|p| p.font == 1).map(|p| p.text.as_str()).collect();
-        assert_eq!(again, "品名数量");
-
-        // 見出しの字が頁の数だけ出ていること
-        let body = unpack(&out);
-        let n = body.matches("Tm").count();
-        assert!(n > 0, "置く命令が無い");
-    }
-
-    /// **A table that breaks between rows keeps its borders on both pages.** The repeated header
-    /// row has the rules and the shading of the first one, and the rule between the two rows
-    /// where the table breaks closes the fragment on the page before as well as opening the one
-    /// on the next page (Markdown tables are laid out with a header row).
-    #[test]
-    fn a_table_split_between_rows_has_its_edges_on_both_pages() {
-        let mut src = String::from("| Item | Qty | Note |\n|---|---|---|\n");
-        for i in 1..=70 {
-            src.push_str(&format!("| item {i} | {} | x |\n", i * 3));
-        }
-        let mut doc = typeset::md::read(&src);
-        for b in &mut doc.blocks {
-            if let typeset::Block::Table(t) = b {
-                for c in &mut t.rows[0] {
-                    c.shade = Some("D9E2F3".to_string());
-                }
-            }
-        }
-        let (sheet, page, _bytes) = crate::doc_to_sheet(&doc, None).expect("layout");
-        let pp = crate::Paper::from_page(&page);
-        let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
-        assert!(leaves.len() >= 2, "the table fits on one page");
-        let near = |a: f32, b: f32| (a - b).abs() < 0.05;
-
-        // The topmost rules of a page, and what lies in the top row of the table: the vertical
-        // rules that reach the top edge and the horizontal rule along it
-        let top_row = |leaf: &Leaf| -> (usize, usize, f32) {
-            let top = leaf.rules.iter().map(|r| r.y1_mm.max(r.y2_mm)).fold(f32::MIN, f32::max);
-            let verticals = leaf.rules.iter().filter(|r| near(r.x1_mm, r.x2_mm) && near(r.y1_mm.max(r.y2_mm), top)).count();
-            let horizontals = leaf.rules.iter().filter(|r| near(r.y1_mm, r.y2_mm) && near(r.y1_mm, top)).count();
-            (verticals, horizontals, top)
-        };
-        let (v0, h0, _) = top_row(&leaves[0]);
-        let (v1, h1, top1) = top_row(&leaves[1]);
-        assert_eq!((v0, h0), (4, 1), "the first page's header row has 4 side rules and a top rule");
-        assert_eq!((v1, h1), (v0, h0), "the repeated header row lacks the rules of the first one");
-        // and they stand at the top of the page, not one row lower where the body starts
-        assert!(top1 > pp.height_mm - pp.top_mm - 1.5, "the repeated header row has no rules at the top margin");
-        // Its bottom edge: a horizontal rule one row below the top, and the shading between them
-        assert!(
-            leaves[1].rules.iter().filter(|r| near(r.y1_mm, r.y2_mm) && r.y1_mm < top1 - 1.0).count() >= 1,
-            "the repeated header row has no bottom rule"
-        );
-        assert!(leaves[0].fills.iter().any(|f| f.h_mm > 1.0), "the first header row has no shading");
-        let band = |leaf: &Leaf| leaf.fills.iter().map(|f| f.y_mm + f.h_mm).fold(f32::MIN, f32::max);
-        assert!(
-            leaves[1].fills.iter().any(|f| near(f.y_mm + f.h_mm, band(&leaves[1])) && f.h_mm > 1.0),
-            "the repeated header row has no shading"
-        );
-
-        // The last row of the first page is closed by a rule along its foot, across the table
-        let low = leaves[0].rules.iter().map(|r| r.y1_mm.min(r.y2_mm)).fold(f32::MAX, f32::min);
-        let width = leaves[0].rules.iter().map(|r| r.x1_mm.max(r.x2_mm)).fold(f32::MIN, f32::max)
-            - leaves[0].rules.iter().map(|r| r.x1_mm.min(r.x2_mm)).fold(f32::MAX, f32::min);
-        assert!(
-            leaves[0].rules.iter().any(|r| near(r.y1_mm, r.y2_mm) && near(r.y1_mm, low) && (r.x2_mm - r.x1_mm).abs() > width - 0.5),
-            "the page before the break ends with no rule under its last row"
-        );
-        // and the first page's rules do not stop above the last row's text
-        assert!(
-            leaves[0].pieces.iter().all(|p| p.y_mm > low - 0.5),
-            "text of the last row is below the closing rule"
-        );
-    }
-
-    /// 字が1つも無い紙でも落ちない
-    #[test]
-    fn an_empty_page_still_makes_a_pdf() {
-        let out = write(&[vec![]], 210.0, 297.0, &font()).expect("PDF が出ない");
-        assert!(out.starts_with(b"%PDF"));
-    }
-}
-
 // ───────────────────────────────────────── 紙面をそのまま受ける
 
 /// 引く線(表の罫線)。左下からの mm。
@@ -3920,4 +2914,1010 @@ fn usu(c: &mut Content, ima: &mut Option<u8>, a: f32) {
     }
     c.set_parameters(Name(format!("A{k}").as_bytes()));
     *ima = Some(k);
+}
+
+#[cfg(test)]
+mod tests {
+
+    /// Italic text leans by a third of its height in a face that is not italic, as in Word's
+    /// PDFs, and stands upright when it is not italic
+    #[test]
+    fn italic_text_leans_in_a_face_without_an_italic() {
+        let data = font();
+        let face = ttf_parser::Face::parse(&data, 0).expect("face");
+        assert!(!face.is_italic() && face.italic_angle() == 0.0, "the test needs an upright face");
+        assert_eq!(slant(&face, true), MADE_SLANT);
+        assert_eq!(slant(&face, false), 0.0);
+        let matrix = |italic| {
+            let leaf = Leaf {
+                pieces: vec![Piece { text: "A".into(), size_pt: 10.0, italic, ..Default::default() }],
+                ..Default::default()
+            };
+            let mut out = Vec::new();
+            write_pages(&[leaf], 210.0, 297.0, &data, &mut out).expect("a PDF");
+            let body = unpack(&out);
+            let end = body.find(" Tm").expect("a text matrix");
+            body[..end].rsplit('\n').next().unwrap_or_default().to_string()
+        };
+        assert!(matrix(true).starts_with("1 0 0.33"), "{}", matrix(true));
+        assert!(matrix(false).starts_with("1 0 0 1"), "{}", matrix(false));
+    }
+
+    /// **A see-through shape after a path does not leave the rules and
+    /// letters see-through.** The alpha is set outside the path's `q`/`Q`,
+    /// so `Q` does not undo it, and forgetting the tracked alpha after a
+    /// path made the writer skip putting it back to opaque (2026-09-29)
+    #[test]
+    fn a_see_through_shape_after_a_path_is_undone() {
+        let leaf = Leaf {
+            paths: vec![Michi {
+                suji: vec![Suji::Ugoku(10.0, 10.0), Suji::Hiku(20.0, 10.0), Suji::Hiku(20.0, 20.0), Suji::Tojiru],
+                fill: Some((0.0, 0.0, 0.0)),
+                z: 0,
+                ..Default::default()
+            }],
+            polys: vec![Poly {
+                points: vec![(30.0, 10.0), (40.0, 10.0), (35.0, 20.0)],
+                rgb: (0.2, 0.4, 0.8),
+                a: 0.5,
+                z: 1,
+                grad: None,
+            }],
+            rules: vec![Rule { z: 0,
+                x1_mm: 10.0, y1_mm: 50.0, x2_mm: 100.0, y2_mm: 50.0,
+                w_mm: 0.3, rgb: (0.0, 0.0, 0.0), a: 1.0, dash: None,
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+        let body = unpack(&out);
+        let thin = body.rfind("/A128 gs").expect("the see-through shape");
+        assert!(body[thin..].contains("/A255 gs"), "the rule is drawn see-through:\n{}", &body[thin..]);
+    }
+
+    /// **On a spreadsheet's page a drawing covers the cells' text.** The
+    /// cells (`z` 0) come first and the drawing (`z` 1) after their text;
+    /// a document's page keeps every drawing under every letter
+    #[test]
+    fn a_drawing_goes_over_the_cells_text_on_a_sheet_page() {
+        let leaf = |over_text| Leaf {
+            pieces: vec![Piece { text: "A".into(), font: 0, size_pt: 10.0, x_mm: 20.0, y_mm: 20.0, ..Default::default() }],
+            polys: vec![Poly {
+                points: vec![(10.0, 10.0), (60.0, 10.0), (60.0, 40.0), (10.0, 40.0)],
+                rgb: (0.25, 0.5, 0.75),
+                a: 1.0,
+                z: 1,
+                grad: None,
+            }],
+            over_text,
+            ..Default::default()
+        };
+        for (over, drawing_last) in [(true, true), (false, false)] {
+            let mut out = Vec::new();
+            write_pages(&[leaf(over)], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+            let body = unpack(&out);
+            let text = body.find("BT").expect("the text");
+            let shape = body.find("0.25 0.5 0.75 rg").expect("the drawing");
+            assert_eq!(shape > text, drawing_last, "over_text {over}:\n{body}");
+        }
+    }
+
+    /// **On a document's page a drawing in front of the text** (`z` from
+    /// [`FRONT`], `behindDoc="0"`) is drawn after the text, one behind it
+    /// before, and two in front by their `z` (ECMA-376 20.4.2.3)
+    #[test]
+    fn a_drawing_in_front_of_the_text_is_drawn_after_it() {
+        let poly = |rgb: (f32, f32, f32), z: i32| Poly {
+            points: vec![(10.0, 10.0), (60.0, 10.0), (60.0, 40.0), (10.0, 40.0)],
+            rgb, a: 1.0, z, grad: None,
+        };
+        let body = |polys: Vec<Poly>| {
+            let leaf = Leaf {
+                pieces: vec![Piece { text: "A".into(), font: 0, size_pt: 10.0, x_mm: 20.0, y_mm: 20.0, ..Default::default() }],
+                polys,
+                ..Default::default()
+            };
+            let mut out = Vec::new();
+            write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+            unpack(&out)
+        };
+        let red = "1 0 0 rg";
+        let blue = "0 0 1 rg";
+        let b = body(vec![poly((1.0, 0.0, 0.0), FRONT)]);
+        assert!(b.find(red).expect("front") > b.find("BT").expect("text"), "{b}");
+        let b = body(vec![poly((1.0, 0.0, 0.0), -5)]);
+        assert!(b.find(red).expect("behind") < b.find("BT").expect("text"), "{b}");
+        let b = body(vec![poly((1.0, 0.0, 0.0), FRONT + 256), poly((0.0, 0.0, 1.0), FRONT + 128)]);
+        assert!(b.find(blue).expect("blue") < b.find(red).expect("red"), "{b}");
+    }
+
+    /// **A shape's outline is drawn right after its own fill and under the next
+    /// shape's fill** (the rules join the z order of the fills). Word's
+    /// manuscript-paper grid covers its row lines with white strips drawn later.
+    #[test]
+    fn a_later_fill_covers_an_earlier_rule() {
+        let leaf = Leaf {
+            fills: vec![Fill { z: 2, x_mm: 10.0, y_mm: 10.0, w_mm: 20.0, h_mm: 20.0, rgb: (1.0, 1.0, 1.0), a: 1.0 }],
+            rules: vec![Rule { z: 1, x1_mm: 5.0, y1_mm: 20.0, x2_mm: 50.0, y2_mm: 20.0, w_mm: 0.3, rgb: (1.0, 0.0, 0.0), ..Default::default() }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+        let body = unpack(&out);
+        let rule = body.find("1 0 0 RG").expect("the rule");
+        let fill = body.find("1 1 1 rg").expect("the fill");
+        assert!(rule < fill, "{body}");
+    }
+
+    /// A gradient piece is painted with an axial shading inside its outline,
+    /// and three stops need a stitching function
+    #[test]
+    fn a_gradient_piece_is_painted_with_a_shading() {
+        let leaf = Leaf {
+            polys: vec![Poly {
+                points: vec![(10.0, 10.0), (50.0, 10.0), (50.0, 30.0), (10.0, 30.0)],
+                rgb: (0.5, 0.5, 0.5),
+                grad: Some(Grad {
+                    from: (30.0, 30.0),
+                    to: (30.0, 10.0),
+                    stops: vec![(0.0, (1.0, 0.0, 0.0)), (0.5, (0.0, 1.0, 0.0)), (1.0, (0.0, 0.0, 1.0))],
+                    alphas: Vec::new(),
+                    shape: GradShape::Linear,
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
+        let body = unpack(&out);
+        assert!(body.contains("/S0 sh"), "the shading is not painted:\n{body}");
+        assert!(body.contains("\nW\nn\n/S0 sh"), "not clipped to the piece:\n{body}");
+        let raw = String::from_utf8_lossy(&out);
+        assert!(raw.contains("/ShadingType 2"), "no axial shading");
+        assert!(raw.contains("/FunctionType 3"), "three stops need a stitching function");
+        assert!(raw.contains("/Bounds [0.5]"), "the middle stop is not a bound");
+    }
+
+    /// A radial gradient is painted with a radial shading on the unit circle, and a matrix puts
+    /// the circle on the ellipse; the soft mask of its stops is turned the same way
+    #[test]
+    fn a_radial_gradient_is_painted_with_a_radial_shading() {
+        let mk = |alphas: Vec<f32>| Leaf {
+            polys: vec![Poly {
+                points: vec![(10.0, 10.0), (50.0, 10.0), (50.0, 30.0), (10.0, 30.0)],
+                rgb: (0.5, 0.5, 0.5),
+                grad: Some(Grad {
+                    from: (30.0, 20.0),
+                    to: (30.0, 20.0),
+                    stops: vec![(0.0, (1.0, 0.0, 0.0)), (1.0, (0.0, 0.0, 1.0))],
+                    alphas,
+                    shape: GradShape::Radial { ax: (28.0, 0.0), ay: (0.0, 14.0) },
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[mk(Vec::new())], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
+        let raw = String::from_utf8_lossy(&out);
+        assert!(raw.contains("/ShadingType 3"), "no radial shading");
+        assert!(raw.contains("/Coords [0 0 0 0 0 1]"), "not on the unit circle");
+        let body = unpack(&out);
+        // 28mm and 14mm in pt, and the centre (30mm, 20mm)
+        assert!(body.contains("79.37008 0 0 39.68504 85.03937 56.692913 cm\n/S0 sh"), "the matrix is missing:\n{body}");
+        let mut out = Vec::new();
+        write_pages(&[mk(vec![1.0, 0.2])], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
+        assert_eq!(String::from_utf8_lossy(&out).matches("/ShadingType 3").count(), 2, "the soft mask is not radial");
+    }
+
+    /// The opacity of a gradient's stops is a soft mask: a gray shading along
+    /// the same line, set before the colour shading is painted. A gradient
+    /// whose stops are all opaque has none
+    #[test]
+    fn the_opacity_of_the_stops_is_a_soft_mask() {
+        let mk = |alphas: Vec<f32>| Leaf {
+            polys: vec![Poly {
+                points: vec![(10.0, 10.0), (50.0, 10.0), (50.0, 30.0), (10.0, 30.0)],
+                rgb: (0.5, 0.5, 0.5),
+                grad: Some(Grad {
+                    from: (30.0, 30.0),
+                    to: (30.0, 10.0),
+                    stops: vec![(0.0, (1.0, 0.0, 0.0)), (1.0, (0.0, 0.0, 1.0))],
+                    alphas,
+                    shape: GradShape::Linear,
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[mk(vec![1.0, 0.2])], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
+        let body = unpack(&out);
+        assert!(body.contains("/M0 gs\n/S0 sh"), "no soft mask before the shading:\n{body}");
+        let raw = String::from_utf8_lossy(&out);
+        assert!(raw.contains("/SMask"), "no soft mask");
+        assert!(raw.contains("/Luminosity"), "not a luminosity mask");
+        assert!(raw.contains("/DeviceGray"), "the mask is not gray");
+        let mut out = Vec::new();
+        write_pages(&[mk(Vec::new())], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
+        let raw = String::from_utf8_lossy(&out);
+        assert!(!raw.contains("/SMask"), "an opaque gradient got a mask");
+    }
+
+    /// A stretch of text ends after a kerned letter, so the next letter
+    /// stands where the layout put it and not at the face's own advance
+    #[test]
+    fn a_kerned_letter_ends_its_stretch_of_text() {
+        let doc = typeset::adoc::parse("ABCD\n").expect("not read");
+        let (mut sheet, page, _) = crate::doc_to_sheet(&doc, None).expect("not laid out");
+        let line = sheet.lines.iter_mut().find(|l| l.cells.len() == 4).expect("no line");
+        line.cells[1].kern_mm = -0.1;
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
+        let texts: Vec<&str> = leaves[0].pieces.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(texts, vec!["AB", "CD"]);
+    }
+
+    /// A picture turned by 180 degrees puts the image's first corner at the
+    /// box's opposite corner; a quarter turn stands it on the box's centre
+    #[test]
+    fn a_turned_picture_is_drawn_about_its_centre() {
+        let at = |m: [f32; 6], x: f32, y: f32| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+        // The box (10, 20, 40, 30) turns about its centre (30, 35)
+        let none = turn_matrix(30.0, 35.0, typeset::Turn::default());
+        assert_eq!(at(none, 10.0, 20.0), (10.0, 20.0));
+        let half = turn_matrix(30.0, 35.0, typeset::Turn { deg: 180.0, ..Default::default() });
+        let (x, y) = at(half, 10.0, 20.0);
+        assert!((x - 50.0).abs() < 1e-3 && (y - 50.0).abs() < 1e-3, "{x} {y}");
+        // A flip mirrors left and right inside the same box
+        let fh = turn_matrix(30.0, 35.0, typeset::Turn { flip_h: true, ..Default::default() });
+        let (x, y) = at(fh, 10.0, 20.0);
+        assert!((x - 50.0).abs() < 1e-3 && (y - 20.0).abs() < 1e-3, "{x} {y}");
+        // A quarter turn clockwise on the page (y up in PDF) takes the
+        // centre's left neighbour to above the centre
+        let q = turn_matrix(0.0, 0.0, typeset::Turn { deg: 90.0, ..Default::default() });
+        let (x, y) = at(q, -1.0, 0.0);
+        assert!(x.abs() < 1e-3 && (y - 1.0).abs() < 1e-3, "{x} {y}");
+    }
+
+
+    /// A drawing behind the text (`z` below 0) is drawn before a cell's
+    /// fill (`z` 0), not over it (the cell shading of Word's financial
+    /// agenda under its page-sized background)
+    #[test]
+    fn a_drawing_behind_the_text_is_under_the_fills() {
+        let leaf = Leaf {
+            fills: vec![Fill { x_mm: 20.0, y_mm: 20.0, w_mm: 30.0, h_mm: 10.0, rgb: (1.0, 0.0, 0.0), ..Default::default() }],
+            polys: vec![Poly {
+                points: vec![(0.0, 0.0), (210.0, 0.0), (210.0, 297.0), (0.0, 297.0)],
+                rgb: (0.0, 0.0, 1.0),
+                z: -1_000_000,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
+        let body = unpack(&out);
+        let blue = body.find("0 0 1 rg").expect("no blue");
+        let red = body.find("1 0 0 rg").expect("no red");
+        assert!(blue < red, "the background is drawn over the fill:\n{body}");
+    }
+
+    /// Text with a clip is written inside `q`/`Q` with that part as the clip
+    #[test]
+    fn cut_text_is_clipped_to_its_part() {
+        let leaf = Leaf {
+            pieces: vec![Piece {
+                x_mm: 10.0, y_mm: 50.0, size_pt: 10.5, text: "字".into(), w_mm: 3.7,
+                clip: Some([5.0, 40.0, 20.0, 30.0]),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF not written");
+        let body = unpack(&out);
+        let q = body.find("q\n").expect("no q");
+        let w = body[q..].find("W\nn").expect("no clip");
+        let bt = body[q..].find("BT").expect("no text");
+        assert!(w < bt, "the clip is not before the text:\n{body}");
+        assert!(body[q + bt..].contains("\nQ"), "the clip is not undone:\n{body}");
+    }
+
+    /// The underline takes the face's `post` figures: the top at
+    /// underlinePosition, the thickness underlineThickness. A face without
+    /// them keeps the fixed place
+    #[test]
+    fn the_underline_comes_from_the_faces_post_table() {
+        let data = font();
+        let face = ttf_parser::Face::parse(&data, 0).unwrap();
+        let m = face.underline_metrics().unwrap();
+        let em = face.units_per_em() as f32;
+        let (at, w) = underline_em(Some(&face));
+        assert!((w - m.thickness as f32 / em).abs() < 1e-6);
+        // The top of the line is at underlinePosition, so the centre is half
+        // the thickness below it
+        assert!((at + w / 2.0 - m.position as f32 / em).abs() < 1e-6, "{at} {w}");
+        assert_eq!(underline_em(None), (typeset::UNDERLINE_EM, 0.05));
+    }
+
+    /// The colour names of `ST_HighlightColor` (ECMA-376 17.18.40) and
+    /// hexadecimal both give the colour; "none" gives none
+    #[test]
+    fn highlight_names_are_their_colours() {
+        let byte = |c: (f32, f32, f32)| ((c.0 * 255.0).round() as u8, (c.1 * 255.0).round() as u8, (c.2 * 255.0).round() as u8);
+        assert_eq!(highlight_rgb("yellow").map(byte), Some((0xFF, 0xFF, 0x00)));
+        assert_eq!(highlight_rgb("darkBlue").map(byte), Some((0x00, 0x00, 0x8B)));
+        assert_eq!(highlight_rgb("lightGray").map(byte), Some((0xD3, 0xD3, 0xD3)));
+        assert_eq!(highlight_rgb("00FF00").map(byte), Some((0x00, 0xFF, 0x00)));
+        assert_eq!(highlight_rgb("none"), None);
+        assert_eq!(highlight_rgb("pink"), None);
+    }
+    use super::*;
+
+    fn font() -> Vec<u8> {
+        let f = typeset::font::default_family("ja").expect("書体が無い");
+        typeset::font::load(f).expect("読めない")
+    }
+
+    /// **使った字だけ埋まる。** 書体は 20MB でも、1枚物は小さく収まります
+    #[test]
+    fn only_the_used_glyphs_are_embedded() {
+        let whole = font();
+        let pages = vec![vec![Piece {
+            x_mm: 20.0,
+            y_mm: 250.0,
+            size_pt: 10.5,
+            text: "四月の売上は 1,200 円です。".into(),
+                ..Default::default()
+        }]];
+        let out = write(&pages, 210.0, 297.0, &whole).expect("PDF が出ない");
+        assert!(out.starts_with(b"%PDF"), "PDF になっていない");
+        assert!(
+            out.len() < whole.len() / 10,
+            "小さくなっていない: 書体 {} / PDF {}",
+            whole.len(),
+            out.len()
+        );
+        // 200KB を超えたら、何かを丸ごと埋めています
+        assert!(out.len() < 200_000, "{} バイトある", out.len());
+    }
+
+    /// A variable face is embedded at its default weight. Cantarell, the face of the GNOME desktop,
+    /// has CFF2 outlines: a document that names it could not be printed at all
+    #[test]
+    fn a_variable_face_is_embedded() {
+        let Some(f) = typeset::font::resolve("Cantarell") else { return };
+        let data = typeset::font::load(f).expect("the font file");
+        let page = vec![vec![Piece { x_mm: 20.0, y_mm: 250.0, size_pt: 10.5, text: "Hamburg".into(), ..Default::default() }]];
+        let out = write(&page, 210.0, 297.0, &data).expect("a PDF");
+        assert!(out.starts_with(b"%PDF"));
+    }
+
+    /// A stretch of a body paragraph is found where the layout set it, and
+    /// a later stretch of the same line stands to the right of an earlier one
+    #[test]
+    fn a_stretch_of_document_text_is_found_on_its_page() {
+        let d = typeset::adoc::parse("一行目の文です。\n\n氏名　山田 太郎　電話\n").expect("読めない");
+        let p = crate::doc_pages(&d, None).expect("組めない");
+        let second = "一行目の文です。".len() + 1;
+        let name = "氏名　".len();
+        let wants = vec![
+            ("name".to_string(), TextAt::Body { para0: second, from: name, to: name + "山田 太郎".len() }),
+            ("head".to_string(), TextAt::Body { para0: second, from: 0, to: "氏名".len() }),
+        ];
+        let found = text_spots(&p.sheet, p.paper, &wants);
+        let get = |k: &str| found.iter().find(|(_, s)| s.key == k).map(|(pg, s)| (*pg, s.clone())).expect(k);
+        let ((pg, n), (_, h)) = (get("name"), get("head"));
+        assert_eq!(pg, 0);
+        assert!(n.x_mm > h.x_mm + h.w_mm, "{n:?} {h:?}");
+        assert!((n.y_mm - h.y_mm).abs() < 0.01, "not on one line");
+        assert!(n.w_mm > h.w_mm, "山田 太郎 is wider than 氏名");
+    }
+
+    /// A face no text is set in is not embedded. The page here is all in the
+    /// second face, so the first (the fallback) must not appear.
+    #[test]
+    fn a_face_no_text_uses_is_left_out() {
+        let ja = font();
+        let math = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/math/NewCMMath-Book.otf"))
+            .expect("数式の書体が無い");
+        let pages = vec![Leaf {
+            pieces: vec![Piece { text: "ab".into(), font: 1, size_pt: 10.5, ..Default::default() }],
+            ..Default::default()
+        }];
+        let mut out = Vec::new();
+        write_pages_fonts(&pages, 210.0, 297.0, &[&ja, &math], &mut out).expect("書けない");
+        let base = |f: &ttf_parser::Face| base_font_name(f).rsplit('+').next().unwrap_or_default().to_string();
+        let ja_name = base(&ttf_parser::Face::parse(&ja, 0).unwrap());
+        let math_name = base(&ttf_parser::Face::parse(&math, 0).unwrap());
+        let has = |n: &str| out.windows(n.len()).any(|w| w == n.as_bytes());
+        assert!(has(&math_name), "the face in use is missing");
+        assert!(!has(&ja_name), "the unused first face was embedded");
+    }
+
+    /// **名指しの書体に無い字は、1本目の書体の側に集まる。** 集めないと、
+    /// 描く段で1本目に落ちた塊が字形 0(空白)になります(2026-09-08)
+    #[test]
+    fn a_glyph_missing_from_the_named_font_is_collected_for_the_first_font() {
+        let ja = font();
+        // 数式の書体(同梱)。仮名も漢字も持たない
+        let math = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/math/NewCMMath-Book.otf"))
+            .expect("数式の書体が無い");
+        let faces = vec![
+            ttf_parser::Face::parse(&ja, 0).unwrap(),
+            ttf_parser::Face::parse(&math, 0).unwrap(),
+        ];
+        let pages = vec![Leaf {
+            pieces: vec![Piece { text: "選ん".into(), font: 1, size_pt: 10.5, ..Default::default() }],
+            ..Default::default()
+        }];
+        assert_eq!(face_for("選ん", 1, &faces), 0, "無い字の塊が1本目に落ちない");
+        assert_eq!(face_for("ab", 1, &faces), 1, "ある字の塊は名指しの書体のまま");
+        let used = used_glyphs(&pages, &faces);
+        assert!(used[0].contains_key(&'選') && used[0].contains_key(&'ん'), "1本目に集まっていない: {:?}", used[0].keys());
+        assert!(used[1].is_empty(), "無い書体の側に集めた");
+    }
+
+    /// **紙面をそのまま受けても、いまの道と同じ字が出る。**
+    ///
+    /// 大きさは 1,800 分の1 になります(書体を丸ごと埋めないため)。
+    #[test]
+    fn the_same_page_comes_out_far_smaller() {
+        let src = "= 四月の売上\n\n本文です。\n\n|===\n|品名 |金額\n\n|ペン |1,200\n|===\n";
+        let doc = typeset::adoc::parse(src).expect("読めない");
+        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
+        let pp = crate::Paper::from_page(&page);
+        let mut old = Vec::new();
+        crate::to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut old)).expect("いまの道");
+        let mut new = Vec::new();
+        let lost = sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut new))
+            .expect("新しい道");
+        assert!(new.starts_with(b"%PDF"));
+        assert!(lost.is_empty(), "この文書で落ちる物があった: {lost:?}");
+        assert!(
+            new.len() * 100 < old.len(),
+            "小さくなっていない: いま {} / 新しい {}",
+            old.len(),
+            new.len()
+        );
+    }
+
+    /// **色と飾りが PDF に出る。** 事務の書類は見出しの色と下線が要ります
+    #[test]
+    fn colour_and_decorations_reach_the_paper() {
+        let pages = vec![vec![
+            Piece {
+                x_mm: 20.0, y_mm: 250.0, size_pt: 12.0, w_mm: 30.0,
+                text: "赤い見出し".into(),
+                color: Some("CC0000".into()),
+                ..Default::default()
+            },
+            Piece {
+                x_mm: 20.0, y_mm: 240.0, size_pt: 10.5, w_mm: 24.0,
+                text: "下線と蛍光".into(),
+                underline: true,
+                highlight: Some("FFFF00".into()),
+                font: 0,
+                ..Default::default()
+            },
+        ]];
+        let f = font();
+        let out = write(&pages, 210.0, 297.0, &f).expect("PDF が出ない");
+        let body = unpack(&out);
+        // 字の色(rg)・線(RG)・塗り(蛍光ペン)が出ていること
+        assert!(body.contains("rg"), "色の命令が無い");
+        assert!(body.contains(" RG"), "線の色が無い");
+        assert!(body.contains(" re"), "蛍光ペンの四角が無い");
+    }
+
+    /// **絵が紙に載る。** PNG は解いて並べ直し、JPEG はそのまま埋めます
+    #[test]
+    fn a_picture_reaches_the_paper() {
+        let mut img = image::RgbImage::new(8, 6);
+        img.put_pixel(0, 0, image::Rgb([220, 40, 40]));
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut png, image::ImageOutputFormat::Png)
+            .expect("PNG");
+        let leaf = Leaf {
+            pieces: vec![],
+            rules: vec![],
+            images: vec![Image {
+                within: None,
+                x_mm: 20.0, y_mm: 200.0, w_mm: 40.0, h_mm: 30.0,
+                data: std::sync::Arc::new(png.into_inner()),
+                z: 0,
+                clip: None,
+                turn: Default::default(),
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+        assert!(out.starts_with(b"%PDF"));
+        let body = String::from_utf8_lossy(&out);
+        assert!(body.contains("/Image"), "絵の部品が無い");
+        assert!(body.contains("/DeviceRGB"), "色の指定が無い");
+        assert!(unpack(&out).contains("/I0 Do"), "絵を置く命令が無い");
+    }
+
+    /// **読めない絵は数えて返す。** 黙って落としません
+    #[test]
+    fn a_broken_picture_is_counted_not_dropped() {
+        let mut sheet = typeset::Sheet::default();
+        sheet.images.push((std::sync::Arc::new(vec![0u8, 1, 2, 3]), [10.0, 10.0, 20.0, 20.0], None));
+        let pp = crate::Paper::hitoshii(210.0, 297.0, 20.0);
+        let mut out = Vec::new();
+        let lost = sheet_to_pdf(&sheet, &font(), pp, std::io::Cursor::new(&mut out))
+            .expect("PDF が出ない");
+        assert!(lost.iter().any(|s| s.contains("読めない画像")), "数えていない: {lost:?}");
+    }
+
+    /// **ヘッダーと透かしと紙の色が出る。** 差し替えに要る飾りです
+    #[test]
+    fn the_page_dress_and_the_header_reach_the_paper() {
+        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
+        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let dress = crate::PageDress {
+            bg: Some((0.98, 0.98, 0.94)),
+            watermark: Some("見本".into()),
+            ..Default::default()
+        };
+        // ヘッダーの行を1つ作って渡します(組む側が字にして寄越す約束)
+        let hf = |_k: usize| {
+            vec![typeset::Line {
+                y_mm: 12.0,
+                cells: "第1頁"
+                    .chars()
+                    .enumerate()
+                    .map(|(i, ch)| typeset::Cell { kern_mm: 0.0,
+                        ch,
+                        x_mm: 20.0 + i as f32 * 3.5,
+                        w_mm: 3.5,
+                        size_pt: 9.0,
+                        off: 0,
+                        fmt: typeset::CharFormat::default(),
+                        font: None,
+                    })
+                    .collect(),
+                from_body: false,
+                x0_mm: 20.0,
+                para0: usize::MAX,
+                keep_next: false,
+                keep_lines: false,
+                widow: false,
+                byte0: 0,
+                cell: None,
+                dip_mm: 0.0,
+                head: 0,
+                            foot_mm: None, before_mm: 0.0,
+            }]
+        };
+        let mut out = Vec::new();
+        let lost = sheet_to_pdf_with(&sheet, &bytes, pp, &dress, hf, std::io::Cursor::new(&mut out))
+            .expect("PDF が出ない");
+        assert!(lost.is_empty(), "落ちた物がある: {lost:?}");
+        let body = unpack(&out);
+        assert!(body.contains(" re"), "紙の色の四角が無い");
+        // 透かしは倒して置くので、行列に 0.7071 が出ます
+        assert!(body.contains("0.7071"), "透かしが斜めに置かれていない");
+        // The watermark is the first text drawn, under the body and the
+        // header (Word draws a header's shapes before the body), in
+        // #d8d8d8 at half opacity
+        let first = &body[body.find("BT").expect("no text")..];
+        let first = &first[..first.find("ET").expect("no end")];
+        assert!(first.contains("0.7071") && first.contains(" Tz"), "the first text is not the watermark: {first}");
+        assert!(body[..body.find("BT").unwrap()].contains("/A128 gs"), "the watermark is not half opaque");
+    }
+
+    /// **ペンの筆が紙に載る。** 蛍光ペンは字の下、ペンは字の上です
+    /// (2026-08-29。それまでは数えるだけでした)
+    #[test]
+    fn pen_strokes_land_on_the_paper() {
+        let sheet = typeset::Sheet::default();
+        let pp = crate::Paper::hitoshii(210.0, 297.0, 20.0);
+        let fude = |hl: bool| typeset::Stroke {
+            page: 0,
+            highlighter: hl,
+            points: vec![(20.0, 40.0), (60.0, 40.0), (100.0, 45.0)],
+        };
+        let dress = crate::PageDress {
+            ink: vec![fude(true), fude(false)],
+            ..Default::default()
+        };
+        let (pages, lost) = sheet_leaves_with(&sheet, pp, &dress, |_| Vec::new());
+        assert!(
+            !lost.iter().any(|s| s.contains("ペンの筆")),
+            "まだ「載りません」と言っている: {lost:?}"
+        );
+        let leaf = pages.first().expect("紙面");
+        // 点3つ = 辺2本。蛍光ペンは字の下(rules)、ペンは字の上(rules_top)
+        assert_eq!(leaf.rules.len(), 2, "蛍光ペンが字の下に無い");
+        assert_eq!(leaf.rules_top.len(), 2, "ペンが字の上に無い");
+        // 蛍光ペンは薄く太く、ペンは濃く細く
+        assert!(leaf.rules[0].a < 0.6 && leaf.rules[0].w_mm > 2.0, "蛍光ペンの太さと濃さ");
+        assert!(leaf.rules_top[0].a >= 1.0 && leaf.rules_top[0].w_mm < 1.0, "ペンの太さと濃さ");
+    }
+
+    /// **縦書きが横に組まれない。** 1字ずつ列に置きます
+    #[test]
+    fn vertical_writing_is_not_laid_out_sideways() {
+        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
+        let (mut sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
+        sheet.vertical = true;
+        sheet.vert_x = sheet.lines.iter().enumerate().map(|(i, _)| 180.0 - i as f32 * 8.0).collect();
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let mut out = Vec::new();
+        sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
+        let body = unpack(&out);
+        // **1字ずつ**なので、字の数だけ置く命令が出ます
+        let n = body.matches("Tm").count();
+        let chars: usize = sheet.lines.iter().map(|l| l.cells.len()).sum();
+        assert!(n >= chars, "1字ずつ置いていない: 命令 {n} / 字 {chars}");
+        // **列ごとに違う x** に置いていること(横組みなら全部同じ x です)
+        let xs: Vec<String> = body
+            .lines()
+            .filter(|l| l.ends_with(" Tm"))
+            .filter_map(|l| l.split_whitespace().nth(4).map(|v| v.to_string()))
+            .collect();
+        let mut u = xs.clone();
+        u.sort();
+        u.dedup();
+        assert!(u.len() > 1, "字が全部同じ列にある(横に組まれている): {u:?}");
+    }
+
+    /// A vertical glyph stands at the column's own x (`vert_x` is absolute on the page, so the
+    /// left margin is not added again), centred in the column, and has no baseline drop
+    #[test]
+    fn a_vertical_glyph_is_centred_in_its_column_without_the_margin_added_again() {
+        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("parse");
+        let (mut sheet, page, _) = crate::doc_to_sheet(&doc, None).expect("layout");
+        sheet.vertical = true;
+        for l in &mut sheet.lines {
+            l.dip_mm = 5.0;
+        }
+        sheet.vert_x = sheet.lines.iter().map(|_| 100.0).collect();
+        sheet.vert_w = sheet.lines.iter().map(|_| 10.0).collect();
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
+        let first = &sheet.lines[0];
+        let c = &first.cells[0];
+        let em = c.size_pt * 0.3528;
+        let piece = leaves[0].pieces.iter().find(|p| p.text == c.ch.to_string()).expect("glyph");
+        assert!((piece.x_mm - (100.0 + (10.0 - em) / 2.0)).abs() < 0.01, "x: {}", piece.x_mm);
+        // the glyph hangs from the line's top: no `dip_mm` in its y
+        let want = page.h_mm - (first.y_mm + c.x_mm + em * 0.85);
+        assert!((piece.y_mm - want).abs() < 0.01, "y: {} want {want}", piece.y_mm);
+    }
+
+    /// **節ごとに紙が変わる。** 1冊に A4 縦と横が混ざってよい(2026-08-27)。
+    ///
+    /// 前は全部の頁が同じ紙になっていました。頁ごとに `MediaBox` を書きます。
+    #[test]
+    fn the_paper_changes_per_section() {
+        let src = "= 縦の節\n\n本文です。\n\n[.landscape]\n== 横の節\n\n横の本文です。\n";
+        let doc = typeset::adoc::parse(src).expect("読めない");
+        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let mut out = Vec::new();
+        sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
+        assert!(out.starts_with(b"%PDF"));
+    }
+
+    /// **紙ごとに MediaBox を書く。** 頁で大きさが違えば、その通りに出ます
+    #[test]
+    fn each_leaf_carries_its_own_paper_size() {
+        let a4 = Leaf {
+            pieces: vec![Piece {
+                x_mm: 20.0, y_mm: 250.0, size_pt: 10.5, w_mm: 10.0,
+                text: "縦".into(), ..Default::default()
+            }],
+            size_mm: Some((210.0, 297.0)),
+            ..Default::default()
+        };
+        let yoko = Leaf {
+            pieces: vec![Piece {
+                x_mm: 20.0, y_mm: 180.0, size_pt: 10.5, w_mm: 10.0,
+                text: "横".into(), ..Default::default()
+            }],
+            size_mm: Some((297.0, 210.0)),
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[a4, yoko], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+        let body = String::from_utf8_lossy(&out);
+        // A4 縦 = 595x842pt、A4 横 = 842x595pt。**向きが逆の2枚**が出ます
+        let boxes: Vec<&str> = body.match_indices("/MediaBox").map(|(i, _)| {
+            let rest = &body[i..];
+            &rest[..rest.find(']').map(|j| j + 1).unwrap_or(rest.len())]
+        }).collect();
+        assert_eq!(boxes.len(), 2, "紙ごとに書いていない: {boxes:?}");
+        let w = |b: &str| -> f32 {
+            b.split_whitespace().nth(3).and_then(|v| v.parse().ok()).unwrap_or(0.0)
+        };
+        assert!(w(boxes[0]) < w(boxes[1]), "向きが変わっていない: {boxes:?}");
+    }
+
+    /// **曲線・切り抜き・点線が PDF に出る。**
+    ///
+    /// [`Poly`] は直線で閉じた形しか描けません。WMF や SVG の図には曲線も
+    /// 点線も切り抜きもあるので、[`Michi`] を足しました(2026-08-31 発注者
+    /// 「ベジェ曲線はいずれ必要。切り抜き、線の種類も必要でしょう」)。
+    ///
+    /// 命令そのものを見ます。`c` が曲線、`W` が切り抜き、`d` が点線です。
+    #[test]
+    fn a_path_can_curve_and_dash_and_clip() {
+        let leaf = Leaf {
+            paths: vec![Michi {
+                suji: vec![
+                    Suji::Ugoku(10.0, 10.0),
+                    Suji::Mageru(20.0, 40.0, 40.0, 40.0, 50.0, 10.0),
+                    Suji::Tojiru,
+                ],
+                fill: Some((1.0, 0.0, 0.0)),
+                stroke: Some((0.0, 0.0, 1.0)),
+                w_mm: 0.5,
+                dash: vec![2.0, 1.0],
+                clip: vec![
+                    Suji::Ugoku(0.0, 0.0),
+                    Suji::Hiku(30.0, 0.0),
+                    Suji::Hiku(30.0, 30.0),
+                    Suji::Tojiru,
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+        let body = unpack(&out);
+        assert!(body.contains(" c\n"), "ベジェ曲線の命令が無い");
+        assert!(body.contains("\nW\n"), "切り抜きの命令が無い");
+        assert!(body.contains("] 0 d\n"), "点線の命令が無い");
+        assert!(body.contains("\nB\n") || body.ends_with("B"), "塗って線を引く命令が無い");
+        // 切り抜きは `q`/`Q` の中だけ。次の道へ持ち越しません
+        let q = body.find('q').expect("q が無い");
+        let w = body.find("\nW\n").expect("W が無い");
+        let qq = body.rfind('Q').expect("Q が無い");
+        assert!(q < w && w < qq, "切り抜きが q/Q の外にある");
+    }
+
+    /// **字の位置がいまの道と一致する。**
+    ///
+    /// 字が取れるかを見るだけでは足りません。**ずれていても取れます。**
+    /// 2026-08-27 に左余白を足し忘れて、字が紙の左端に寄っていました。
+    /// 置く命令の座標そのものを突き合わせます。
+    #[test]
+    fn the_glyphs_land_where_the_old_road_puts_them() {
+        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
+        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let mut out = Vec::new();
+        sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
+
+        // 置く命令の x を拾います(Tm の5番目)
+        let body = unpack(&out);
+        let xs: Vec<f32> = body
+            .lines()
+            .filter(|l| l.ends_with(" Tm"))
+            .filter_map(|l| l.split_whitespace().nth(4).and_then(|v| v.parse().ok()))
+            .collect();
+        assert!(!xs.is_empty(), "置く命令が無い");
+        // **左余白より左に字は出ません。** 出ていたら余白を足し忘れています
+        let left = pp.margin_mm * 72.0 / 25.4;
+        assert!(
+            xs.iter().all(|x| *x >= left - 0.1),
+            "字が左余白より外に出ている: 余白 {left:.1}pt / いちばん左 {:.1}pt",
+            xs.iter().cloned().fold(f32::MAX, f32::min)
+        );
+    }
+
+    /// **太字が横組みの本文に出る。**
+    ///
+    /// 2026-08-27 に実物を見て気づきました。題も見出しも細いままで、
+    /// 試験は全部緑でした。**書いた物を見ないと分かりません。**
+    #[test]
+    fn bold_reaches_the_body_text() {
+        let doc = typeset::adoc::parse("= 題\n\n*太い字*と普通の字。\n").expect("読めない");
+        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let mut out = Vec::new();
+        sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
+        // **太字は輪郭を重ねて作ります**(2026-09-01)。塗りと線の両方で
+        // 描く指示(`Tr 2`)と、線の太さがその跡です。
+        //
+        // 前は同じ字を 0.12mm ずらして二度打っていました。見た目は同じでも、
+        // PDF の中に字が2つ並ぶので、選んで写すと語が二重になります
+        let body = unpack(&out);
+        assert!(body.contains("2 Tr"), "太字が出ていない(Tr 2 が無い)");
+        // **線の太さは字の高さの 30 分の1**(2026-09-03)。LibreOffice の
+        // PDF の書き手(`vcl/source/pdf/pdfwriter_impl.cxx` の artificial
+        // bold)と同じ数です。前は 0.12mm の決め打ちで、大きい字ほど細く
+        // 見えていました(16pt の見出しで 0.34pt しかありませんでした)。
+        //
+        // この文書で太字になるのは題だけです。本文の `*太い字*` は
+        // AsciiDoc の読み手がまだ太字にしないので、ここには出ません
+        let t = typeset::theme::default_theme();
+        let d = typeset::theme::compose(&doc, &t);
+        let hoshii: Vec<f32> = d
+            .paragraphs()
+            .flat_map(|p| p.runs.iter())
+            .filter(|r| r.fmt.bold)
+            .map(|r| r.size_pt.unwrap_or(typeset::DEFAULT_PT) / 30.0)
+            .collect();
+        assert!(!hoshii.is_empty(), "組んだ文書に太字が1つも無い");
+        let futosa: Vec<f32> = body
+            .lines()
+            .filter_map(|l| l.strip_suffix(" w")?.trim().parse::<f32>().ok())
+            .collect();
+        assert!(
+            hoshii.iter().any(|h| futosa.iter().any(|w| (w - h).abs() < 0.02)),
+            "太字の線の太さが字の高さの30分の1になっていない: 欲しい {hoshii:?} / 出た {futosa:?}"
+        );
+        // **字は1度だけ書きます。** 同じ y で 0.34pt だけずれた置き方が
+        // 並んでいたら、二度打ちに戻っています
+        let places: Vec<(f32, f32)> = body
+            .lines()
+            .filter(|l| l.ends_with(" Tm"))
+            .filter_map(|l| {
+                let w: Vec<&str> = l.split_whitespace().collect();
+                Some((w.get(4)?.parse().ok()?, w.get(5)?.parse().ok()?))
+            })
+            .collect();
+        let twice = places.windows(2).any(|w| {
+            (w[0].1 - w[1].1).abs() < 0.01 && (w[1].0 - w[0].0 - 0.34).abs() < 0.05
+        });
+        assert!(!twice, "二度打ちに戻っている: {places:?}");
+    }
+
+    /// **塗りと色つきの罫線が出る。** 表計算の帯に要ります(2026-08-27)
+    #[test]
+    fn fills_and_coloured_rules_reach_the_paper() {
+        let leaf = Leaf {
+            fills: vec![Fill {
+                x_mm: 20.0, y_mm: 250.0, w_mm: 60.0, h_mm: 8.0,
+                rgb: (0.87, 0.92, 0.98),
+                ..Default::default()
+            }],
+            rules: vec![Rule {
+                x1_mm: 20.0, y1_mm: 250.0, x2_mm: 80.0, y2_mm: 250.0,
+                w_mm: 0.3, rgb: (0.2, 0.4, 0.7),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+        let body = unpack(&out);
+        assert!(body.contains(" re"), "塗りの四角が無い");
+        assert!(body.contains(" rg"), "塗りの色が無い");
+        assert!(body.contains(" RG"), "線の色が無い");
+        // **塗りは線より先**。潰すと罫線が消えます
+        let fill_at = body.find(" re").expect("四角");
+        let line_at = body.find(" l\n").unwrap_or(usize::MAX);
+        assert!(fill_at < line_at, "塗りが線より後ろにある(線が消えます)");
+    }
+
+    /// **表が頁をまたぐと、見出しの行が繰り返される。**
+    ///
+    /// 事務の帳票は、2頁目が数字の並びだけでは読めません。頁割りが
+    /// 見出しのぶんだけ頭を下げ、そこへ1頁目の見出しを写します。
+    /// 数えないと重なります(2026-08-27 に実物で重ねた)。
+    #[test]
+    fn a_header_row_repeats_on_later_pages() {
+        let mut src = String::from("|===\n|品名 |数量\n\n");
+        for i in 1..=60 {
+            src.push_str(&format!("|品目{i} |{}\n", i * 3));
+        }
+        src.push_str("|===\n");
+        let doc = crate::super_parse(&src);
+        let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let mut out = Vec::new();
+        let lost = sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out))
+            .expect("PDF が出ない");
+        assert!(!sheet.header_tables.is_empty(), "見出しの表を覚えていない");
+        assert!(lost.is_empty(), "落ちた物がある: {lost:?}");
+
+        // **2頁目以降に場所が空いていること。** 空けないと重なります
+        let full = crate::paginate_full(&sheet, pp);
+        let 頁 = full.pages.iter().copied().max().unwrap_or(1);
+        assert!(頁 > 1, "1頁に収まってしまい、繰り返しを見られない");
+        assert!(
+            full.header_h.iter().skip(1).any(|h| *h > 0.0),
+            "見出しのぶんの場所が空いていない: {:?}",
+            full.header_h
+        );
+
+        // The repeated row is drawn in the face its runs name, as the first one is
+        let mut faced = sheet.clone();
+        for l in faced.lines.iter_mut().filter(|l| matches!(l.cell, Some((_, 0, _)))) {
+            l.cells.iter_mut().for_each(|c| c.font = Some("Head".into()));
+        }
+        let (leaves, _) = sheet_leaves_fonts(&faced, pp, &crate::PageDress::default(), |_| Vec::new(), &|n| u8::from(n == Some("Head")));
+        let again: String = leaves[1].pieces.iter().filter(|p| p.font == 1).map(|p| p.text.as_str()).collect();
+        assert_eq!(again, "品名数量");
+
+        // 見出しの字が頁の数だけ出ていること
+        let body = unpack(&out);
+        let n = body.matches("Tm").count();
+        assert!(n > 0, "置く命令が無い");
+    }
+
+    /// **A table that breaks between rows keeps its borders on both pages.** The repeated header
+    /// row has the rules and the shading of the first one, and the rule between the two rows
+    /// where the table breaks closes the fragment on the page before as well as opening the one
+    /// on the next page (Markdown tables are laid out with a header row).
+    #[test]
+    fn a_table_split_between_rows_has_its_edges_on_both_pages() {
+        let mut src = String::from("| Item | Qty | Note |\n|---|---|---|\n");
+        for i in 1..=70 {
+            src.push_str(&format!("| item {i} | {} | x |\n", i * 3));
+        }
+        let mut doc = typeset::md::read(&src);
+        for b in &mut doc.blocks {
+            if let typeset::Block::Table(t) = b {
+                for c in &mut t.rows[0] {
+                    c.shade = Some("D9E2F3".to_string());
+                }
+            }
+        }
+        let (sheet, page, _bytes) = crate::doc_to_sheet(&doc, None).expect("layout");
+        let pp = crate::Paper::from_page(&page);
+        let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
+        assert!(leaves.len() >= 2, "the table fits on one page");
+        let near = |a: f32, b: f32| (a - b).abs() < 0.05;
+
+        // The topmost rules of a page, and what lies in the top row of the table: the vertical
+        // rules that reach the top edge and the horizontal rule along it
+        let top_row = |leaf: &Leaf| -> (usize, usize, f32) {
+            let top = leaf.rules.iter().map(|r| r.y1_mm.max(r.y2_mm)).fold(f32::MIN, f32::max);
+            let verticals = leaf.rules.iter().filter(|r| near(r.x1_mm, r.x2_mm) && near(r.y1_mm.max(r.y2_mm), top)).count();
+            let horizontals = leaf.rules.iter().filter(|r| near(r.y1_mm, r.y2_mm) && near(r.y1_mm, top)).count();
+            (verticals, horizontals, top)
+        };
+        let (v0, h0, _) = top_row(&leaves[0]);
+        let (v1, h1, top1) = top_row(&leaves[1]);
+        assert_eq!((v0, h0), (4, 1), "the first page's header row has 4 side rules and a top rule");
+        assert_eq!((v1, h1), (v0, h0), "the repeated header row lacks the rules of the first one");
+        // and they stand at the top of the page, not one row lower where the body starts
+        assert!(top1 > pp.height_mm - pp.top_mm - 1.5, "the repeated header row has no rules at the top margin");
+        // Its bottom edge: a horizontal rule one row below the top, and the shading between them
+        assert!(
+            leaves[1].rules.iter().filter(|r| near(r.y1_mm, r.y2_mm) && r.y1_mm < top1 - 1.0).count() >= 1,
+            "the repeated header row has no bottom rule"
+        );
+        assert!(leaves[0].fills.iter().any(|f| f.h_mm > 1.0), "the first header row has no shading");
+        let band = |leaf: &Leaf| leaf.fills.iter().map(|f| f.y_mm + f.h_mm).fold(f32::MIN, f32::max);
+        assert!(
+            leaves[1].fills.iter().any(|f| near(f.y_mm + f.h_mm, band(&leaves[1])) && f.h_mm > 1.0),
+            "the repeated header row has no shading"
+        );
+
+        // The last row of the first page is closed by a rule along its foot, across the table
+        let low = leaves[0].rules.iter().map(|r| r.y1_mm.min(r.y2_mm)).fold(f32::MAX, f32::min);
+        let width = leaves[0].rules.iter().map(|r| r.x1_mm.max(r.x2_mm)).fold(f32::MIN, f32::max)
+            - leaves[0].rules.iter().map(|r| r.x1_mm.min(r.x2_mm)).fold(f32::MAX, f32::min);
+        assert!(
+            leaves[0].rules.iter().any(|r| near(r.y1_mm, r.y2_mm) && near(r.y1_mm, low) && (r.x2_mm - r.x1_mm).abs() > width - 0.5),
+            "the page before the break ends with no rule under its last row"
+        );
+        // and the first page's rules do not stop above the last row's text
+        assert!(
+            leaves[0].pieces.iter().all(|p| p.y_mm > low - 0.5),
+            "text of the last row is below the closing rule"
+        );
+    }
+
+    /// 字が1つも無い紙でも落ちない
+    #[test]
+    fn an_empty_page_still_makes_a_pdf() {
+        let out = write(&[vec![]], 210.0, 297.0, &font()).expect("PDF が出ない");
+        assert!(out.starts_with(b"%PDF"));
+    }
 }

@@ -92,7 +92,7 @@ jobs:
   # its own, beside `core`: the test programs hold the whole of gpui, and one
   # machine would need the disk and the time for both.
   screens:
-    name: cargo test, document and sheet screens (Linux)
+    name: cargo test, the screens and the app (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -130,8 +130,11 @@ jobs:
           cp -r pysheet/officework "$(.venv/bin/python -c 'import site; print(site.getsitepackages()[0])')/"
       - name: Tests
         # `in_long`: the tests that type into long real documents. The documents
-        # are not in the repository; these run on the developer's machine
-        run: bash tools/ci-test.sh --no-fail-fast -p writer -p calc -- --skip in_long
+        # are not in the repository; these run on the developer's machine.
+        # `the_third_party_list…` needs the crates of every system; ci.yml checks the same list
+        run: |
+          bash tools/ci-test.sh --no-fail-fast -p writer -p calc -p ui -p aiseed-office -- \
+            --skip in_long --skip the_third_party_list_is_not_stale
 
   core-mac:
     name: cargo test (macOS)
