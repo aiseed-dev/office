@@ -87,7 +87,7 @@ fn main() {
     if !mijisso.is_empty() {
         println!("\n未実装: {}", mijisso.join(" "));
     }
-    if !chigau.is_empty() {
+    if !chigau.is_empty() || !mijisso.is_empty() {
         std::process::exit(1);
     }
 }

@@ -44,6 +44,11 @@ jobs:
             echo "::error::タグの版 ($tag) が flet-office/pyproject.toml の version ($ver) と違います"
             exit 1
           fi
+          own="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' flet-office/src/flet_office/__init__.py)"
+          if [ "$own" != "$ver" ]; then
+            echo "::error::flet_office/__init__.py の __version__ ($own) が pyproject.toml の version ($ver) と違います"
+            exit 1
+          fi
       - name: wheel と sdist を作る
         run: pipx run build flet-office --outdir dist
       # 描画のコードは officework にあります(2026-12-19)。flet-office の wheel を入れると、

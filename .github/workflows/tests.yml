@@ -63,7 +63,11 @@ jobs:
         # --no-fail-fast。既定だと最初に落ちた試験で打ち切るので、1件の
         # 環境依存が残りのクレートを丸ごと隠します(2026-08-10 に踏みました)。
         # ci-test.sh 越しに回すと、落ちた試験の名前が走行ページの要約に出ます
-        run: bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p odt -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet -p book -p pivot -p webget
+        run: bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p odt -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet -p book -p pivot -p webget -p fletview
+      - name: The functions give the answers of Excel
+        # 837 cases recorded from Excel. The differences that are known stand in
+        # test/function_differences.tsv; any other one stops the job
+        run: cargo run -q -p sheet --example function_check -- test/function_answers.tsv
       - name: 絵にする側も回す(--features raster)
         # 既定では入りません(荷物が大きいので任意にしてあります)。
         # 付けないと絵の試験が1本も走りません
@@ -169,8 +173,14 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
-          pip install --quiet "flet>=1.0,<2" ./pysheet
-          cd pysheet && python -P test_flet_draw.py && python -P test_flet_windows.py
+          # polars, numpy and sympy: test.py, test_tex.py and test_flet.py leave out
+          # the parts that need them when they are missing
+          pip install --quiet "flet>=1.0,<2" polars numpy sympy ./pysheet
+          cd pysheet
+          for t in test_flet_draw test_flet_windows test_flet; do python -P $t.py; done
+          if [ "$RUNNER_OS" = Linux ]; then
+            for t in test_flet_run test test_tex; do python -P $t.py; done
+          fi
 
   # OfficePress(サイトを作って管理するアプリ)の、窓を開かない試験。
   #
@@ -375,6 +385,20 @@ jobs:
           # そのときは黙って「全部合っています」に化ける
           python3 tools/api_param_check.py --self-test
           python3 tools/api_param_check.py
+      - name: The Python examples of the command pages run
+        # Every `[source,python]` block of docs/*/commands, each page in an empty folder.
+        # Blocks that need the running app are left out
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-ipaexfont
+          OFFICEWORK_PATH=$PWD/pysheet python3 tools/manual_examples.py commands
+      - name: officework gives what openpyxl and python-docx give
+        run: PYTHONPATH=$PWD/pysheet python3 tools/python_checks.py
+      - name: The links of the documents, the workflows and the screen's words
+        run: |
+          python3 tools/link_check.py
+          python3 tools/workflow_check.py
+          python3 ui/gen_lang.py --check
       - name: face に gpui が混ざっていないか(孫まで)
         # **持ち運べる層の値打ちは「gpui を持たないこと」そのもの**
         # (発注者 2026-08-15「GPUI の殻を kotlin と swift で書く」)。

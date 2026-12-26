@@ -20,6 +20,7 @@ and counted as "left out". The package is the one of target/debug/pysheet-stage,
 """
 import ast
 import concurrent.futures
+import functools
 import json
 import os
 import pathlib
@@ -155,6 +156,13 @@ def run_page(page, alone):
 
 # ---- the side that hands the pages out ----
 
+@functools.cache
+def can_shut_in() -> bool:
+    """bwrap is there and allowed (a container or a system policy may refuse it)"""
+    return bool(shutil.which("bwrap")) and subprocess.run(
+        ["bwrap", "--ro-bind", "/", "/", "--unshare-net", "true"], capture_output=True).returncode == 0
+
+
 def page_result(page, package):
     with tempfile.TemporaryDirectory(prefix="manual-examples-") as tmp:
         work = pathlib.Path(tmp) / "work"
@@ -166,7 +174,7 @@ def page_result(page, package):
                "PYTHONPATH": str(package), "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(home)}
         for k in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
             env.pop(k, None)
-        if shutil.which("bwrap"):
+        if can_shut_in():
             cmd = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", tmp, tmp,
                    "--unshare-net", "--die-with-parent", "--chdir", str(work), *cmd]
         try:
