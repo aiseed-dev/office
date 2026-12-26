@@ -1465,6 +1465,169 @@ def test_form_picture_button():
         assert over[0].content.controls[0].content.width == f["rect"][2] - _button_of(f)[2]
 
 
+
+def test_a_picture_is_cut_at_its_clip_box():
+    try:
+        import io
+        from PIL import Image
+    except ImportError:
+        print("skip test_a_picture_is_cut_at_its_clip_box: no Pillow")
+        return
+    from officework._flet_draw import _cut
+    pic = Image.new("RGB", (40, 20), "red")
+    pic.paste("blue", (20, 0, 40, 20))
+    buf = io.BytesIO()
+    pic.save(buf, "PNG")
+    # Drawn 80 x 40 points at (10, 10); the box keeps the lower part of the right half
+    data, rect = _cut(buf.getvalue(), (10, 10, 80, 40), (50, 30, 100, 100))
+    assert rect == (50, 30, 40, 20)
+    part = Image.open(io.BytesIO(data)).convert("RGB")
+    assert part.size == (20, 10) and set(part.getdata()) == {(0, 0, 255)}
+    assert _cut(buf.getvalue(), (10, 10, 80, 40), (200, 200, 5, 5)) is None, "nothing is inside"
+
+
+def test_the_cache_folder_of_the_fonts():
+    from unittest import mock
+    from officework import _flet_fonts as fonts
+    tail = os.path.join("flet-office", "fonts")
+    with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": "/c", "LOCALAPPDATA": "/l", "HOME": "/h"}):
+        for platform, base in (("linux", "/c"), ("win32", "/l")):
+            with mock.patch.object(sys, "platform", platform):
+                assert fonts.cache_dir() == os.path.join(base, tail), platform
+        with mock.patch.object(sys, "platform", "darwin"):
+            assert fonts.cache_dir().endswith(os.path.join("Library", "Caches", tail))
+    # A file that is not a collection, and a folder that cannot be made: None, and no error
+    with tempfile.TemporaryDirectory() as d:
+        plain = os.path.join(d, "a.ttc")
+        with open(plain, "wb") as f:
+            f.write(b"not a font")
+        with mock.patch.object(fonts, "cache_dir", lambda: os.path.join(plain, "x")):
+            assert fonts.face_file(plain, 1) is None
+        assert fonts.face_file(os.path.join(d, "none.ttc"), 1) is None
+
+
+def test_form_field_of_several_lines():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_field_of_several_lines:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        two_lines = FIELDS_DATA.replace("|備考 |\n", "|備考 |一 +\n二\n")
+        form = _mounted_form(d, log, FIELDS_FORM, two_lines)[0]
+        form._tap(0, _tap_event(form, "備考"))
+        box = form._box
+        # Enter starts a new line there: the box takes it itself and there is no submit
+        assert box.multiline and not box.shift_enter
+        box.value = "一行目\n二行目"
+        form._key_down(_key("Enter"))
+        assert log == [] and form._box is box, "Enter does not close it"
+        form._tap(0, types.SimpleNamespace(local_position=types.SimpleNamespace(x=1, y=1)))
+        assert log == [("備考", "一行目\n二行目")] and form._editing is None
+        assert _value(form, "備考") == "一行目\n二行目"
+
+
+def test_form_made_from_a_docx_is_filled_edited_and_saved():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_made_from_a_docx_is_filled_edited_and_saved:", why)
+        return
+    from officework import doc
+    from officework.flet import Form
+    with tempfile.TemporaryDirectory() as d:
+        paper = doc.Doc()
+        paper.add_paragraph("Name: {name}")
+        paper.save(os.path.join(d, "f.docx"))
+        with open(os.path.join(d, "d.sheet.adoc"), "w", encoding="utf-8") as f:
+            f.write(DATA_ADOC)
+        log = []
+        form = Form(os.path.join(d, "f.docx"), os.path.join(d, "d.sheet.adoc"),
+                    on_change=lambda n, v: log.append((n, v)))
+        _mount(form)
+        form._tap(0, _tap_event(form, "name"))
+        form._box.value = "Sato"
+        form._box.on_submit(None)
+        assert log == [("name", "Sato")] and _value(form, "name") == "Sato"
+        form.data_book.set_field("name", "Ito")
+        form.reload()
+        assert _value(form, "name") == "Ito"
+        for name, head in (("o.pdf", b"%PDF"), ("o.png", b"\x89PNG"), ("o.docx", b"PK")):
+            form.save(os.path.join(d, name))
+            with open(os.path.join(d, name), "rb") as f:
+                assert f.read().startswith(head), name
+        assert doc.Doc.open(os.path.join(d, "o.docx")).paragraphs[0].text == "Name: Ito"
+
+
+def test_src_and_zoom_given_later_and_reload():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_src_and_zoom_given_later_and_reload:", why)
+        return
+    from officework.flet import Doc
+    with tempfile.TemporaryDirectory() as d:
+        paths = [os.path.join(d, n) for n in ("a.adoc", "b.adoc")]
+        for p, text in zip(paths, ("= A\n\nfirst\n", "= B\n\nsecond\n")):
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(text)
+        words = lambda v: "".join(i["text"] for i in v._draw_list()["pages"][0]["items"] if i["type"] == "text")
+        view = Doc(paths[0])
+        _mount(view)
+        width = view.controls[0].width
+        assert "first" in words(view)
+        view.src, view.zoom = paths[1], 2.0
+        view.reload()
+        assert "second" in words(view) and view.controls[0].width == width * 2
+        with open(paths[1], "w", encoding="utf-8") as f:
+            f.write("= B\n\nthird\n")
+        view.reload()
+        assert "third" in words(view), "the file is read again"
+        view.save(os.path.join(d, "v.pdf"))
+        with open(os.path.join(d, "v.pdf"), "rb") as f:
+            assert f.read(4) == b"%PDF"
+
+
+
+def test_the_example_programs_of_flet_office():
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "flet-office", "examples")
+    ow, why = _engine()
+    try:
+        import flet_office  # noqa: F401
+    except ImportError:
+        why = ow = None
+    if ow is None or not os.path.isdir(folder):
+        print("skip test_the_example_programs_of_flet_office:", why or "no flet_office")
+        return
+    import runpy
+    from unittest import mock
+    from officework.flet import Doc, Form
+    with tempfile.TemporaryDirectory() as d:
+        # Copied: form.py writes form.pdf next to itself
+        for name in os.listdir(folder):
+            if os.path.isfile(os.path.join(folder, name)):
+                shutil.copy(os.path.join(folder, name), d)
+
+        def start(program, *args):
+            page, added = _Page(), []
+            page.add = lambda *c: added.extend(c)
+            with mock.patch.object(sys, "argv", [program, *args]):
+                runpy.run_path(os.path.join(d, program))["main"](page)
+            _mount(added[-1])
+            assert added[-1].page_count >= 1, program
+            return page, added
+
+        page, (row, form) = start("form.py")
+        assert isinstance(form, Form) and len(form.missing) == 1, form.missing
+        button, status = row.controls
+        button.on_click(None)
+        with open(os.path.join(d, "form.pdf"), "rb") as f:
+            assert f.read(4) == b"%PDF"
+        assert status.value.startswith("Saved ") and page.updates == 1
+        page, (view,) = start("view.py")
+        assert isinstance(view, Doc) and view.zoom == 1.0 and page.title.endswith("notice.adoc")
+        _, (view,) = start("view.py", os.path.join(d, "kaigyou.sheet.adoc"), "1.5")
+        assert not isinstance(view, Doc) and view.zoom == 1.5
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

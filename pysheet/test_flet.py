@@ -215,6 +215,7 @@ async def main():
     import json as _json
     doc2 = Doc()
     lines = []
+    at_cursor = 1
 
     async def window_rpc(name, args=None, timeout=None):
         check(name == "rpc", f"the block API goes through one method, not {name}")
@@ -229,6 +230,7 @@ async def main():
             "insert_blocks": {"ok": True, "inserted": 1},
             "delete_blocks": {"ok": True, "deleted": 1},
             "fields": {"ok": True, "values": [{"name": "氏名", "value": "山田"}]},
+            "cursor_block": {"ok": True, "block": at_cursor},
         }
         if req["cmd"] == "fill_fields":
             return _json.dumps({"ok": True, "filled": 1 if req["values"][0][0] == "氏名" else 0})
@@ -243,6 +245,11 @@ async def main():
     check(await doc2.replace_blocks(1, 1, "新\n", stamps=["ab12cd34"]) == 2, "replace_blocks")
     check(lines[-1] == {"cmd": "replace_blocks", "from": 1, "to": 1, "adoc": "新\n", "stamps": "ab12cd34"}, f"replace line: {lines[-1]}")
     check(await doc2.insert_blocks(3, "終\n") == 1 and lines[-1] == {"cmd": "insert_blocks", "at": 3, "adoc": "終\n"}, "insert_blocks")
+    check(await doc2.cursor_block() == 1, "cursor_block")
+    check(await doc2.insert_at_cursor("次\n") == 1 and lines[-1] == {"cmd": "insert_blocks", "at": 2, "adoc": "次\n"},
+          f"insert_at_cursor: {lines[-1]}")
+    at_cursor = 2  # the cursor in the last of three blocks: at the end
+    check(await doc2.insert_at_cursor("次\n") == 1 and lines[-1]["at"] == 3, f"insert_at_cursor, last: {lines[-1]}")
     check(await doc2.delete_blocks(2) == 1 and lines[-1] == {"cmd": "delete_blocks", "from": 2, "to": 2}, "delete_blocks")
     check(await doc2.fields() == [("氏名", "山田")], "fields")
     check(await doc2.fill("氏名", "田中") == 1, "fill")

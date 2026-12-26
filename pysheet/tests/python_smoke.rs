@@ -148,7 +148,7 @@ fn a_form_can_be_inserted_from_python() {
     // test_compat.py は互換層の適合検査 — openpyxl / python-docx が居る環境では
     // 本家と結果を突き合わせ、居なければその節を飛ばしたと言って通る。
     // test_spec.py は**本家の受け入れ仕様から起こした検査**(本家が居なくても回る)
-    for script in ["test.py", "test_doc.py", "test_compat.py", "test_spec.py", "test_tex.py", "test_search.py", "test_flet.py", "test_flet_windows.py", "test_flet_draw.py", "test_macro.py", "test_print.py", "test_large_table.py", "test_large_table_adoc.py", "test_book_format.py", "test_yomi.py", "test_phonetic.py", "test_keep_source.py", "test_pivot.py", "test_damaged.py", "test_adoc_images.py", "test_app_names.py", "test_register.py", "test_forms.py"] {
+    for script in ["test.py", "test_doc.py", "test_compat.py", "test_spec.py", "test_tex.py", "test_search.py", "test_flet.py", "test_flet_windows.py", "test_flet_draw.py", "test_macro.py", "test_print.py", "test_large_table.py", "test_large_table_adoc.py", "test_book_format.py", "test_yomi.py", "test_phonetic.py", "test_keep_source.py", "test_pivot.py", "test_damaged.py", "test_adoc_images.py", "test_app_names.py", "test_register.py", "test_forms.py", "test_old_formats.py"] {
         std::fs::copy(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(script),
             stage.join(script),
@@ -159,6 +159,8 @@ fn a_form_can_be_inserted_from_python() {
             .arg(stage.join(script))
             // The odt with tracked changes that test_doc.py reads (made by tools/odt_revision_samples.py)
             .env("ODT", std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../odt/testdata/changes-basic.odt"))
+            // The .doc and .xls files that test_old_formats.py reads
+            .env("OW_REPO", std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
             // The sample docx of the repository; without it test_doc.py stops
             // before its form-filling and later parts, as the stage folder has no ../sample
             // The manuals that test_keep_source.py opens and saves

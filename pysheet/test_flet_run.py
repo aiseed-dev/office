@@ -191,6 +191,21 @@ if sys.platform != "win32":
         ow.run(main)
         check("flet_desktop" not in sys.modules, "flet_desktop was imported")
 
+        # ── before_main, name, assets_dir and upload_dir go on to Flet ────
+        given = {}
+
+        async def recorded(target, **k):
+            given.update(k)
+            return await saved_run_async(target, **k)
+
+        ours = {"before_main": lambda page: None, "name": "x", "assets_dir": d, "upload_dir": d}
+        ft.run_async = recorded
+        try:
+            ow.run(main, **ours)
+        finally:
+            ft.run_async = saved_run_async
+        check({k: given.get(k) for k in ours} == ours and given["view"] is None, f"arguments for Flet: {given}")
+
         # ── a window that stays until the socket closes; Ctrl+C ends run() ─
         win2 = os.path.join(d, "officework2")
         log = os.path.join(d, "args.txt")
