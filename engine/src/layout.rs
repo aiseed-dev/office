@@ -7,7 +7,9 @@ use ttf_parser::Face;
 
 use super::doc::*;
 
+mod para_parts;
 mod table;
+use para_parts::*;
 use table::layout_table;
 
 pub struct Metrics<'a> {
@@ -2872,41 +2874,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
         });
     }
 
-    // 段落番号は「何番目の箇条書きか」で決まる。段落の位置ではない。
-    // レベル(インデント)ごとに数え、浅い番号が進んだら深い数えは振り出しへ
-    let mut counters: Vec<usize> = Vec::new();
-    // The number each outline level has now (an odt's outline numbering of the headings)
-    let mut outline_counts = [0u32; 10];
-    // **普通の段落を挟んだ後の番号の続き具合。** docx の箇条書き(`list_id`
-    // あり)は、同じ `numId` なら間に段落を挟んでも番号が続きます(Word の
-    // 約束。手順書の「1. 2. 3.」の間の説明文)。AsciiDoc の箇条書き
-    // (`list_id` なし)は今までどおり数え直します(2026-09-08、Word と
-    // 並べて見つけた。1. 1. 1. と出ていた)
-    let mut last_list_id: Option<u32> = None;
-    // The counters of the docx lists that are not running now, per `w:num`
-    let mut parked: std::collections::BTreeMap<u32, (Vec<usize>, Vec<ListKind>)> = Default::default();
-    let mut list_interrupted = false;
-    // 表の中の番号(numId ごとに文書全体で続く)
-    let mut list_counts = CellCounts::default();
-    // **段ごとの種類**(箇条書きか番号付きか)。種類が変われば別のリストなので
-    // 番号は1から振り直す。前は種類を見ていなかったので、箇条書き2つの後の
-    // 番号付きが「3.」から始まっていた(2026-08-18 に実機で見つけた)
-    let mut kinds: Vec<ListKind> = Vec::new();
+    let mut nums = Numbers::default();
     // 本文(段落を \n で繋いだもの)における、いまの段落の頭のバイト位置
     let mut para_byte0 = 0usize;
     let mut table_no = 0usize;
     // 直前に浮かぶ表を組んだか(直後の空の段落は表の横に置かれるので場所を取らない)
     let mut ukabu = false;
-    // Columns of different widths: the column the lines laid so far end in and the height of its
-    // first line, counted the way `fold_columns_at` cuts them (see `column_floats`); the lines of
-    // `uc_done` on are not counted yet, and the key tells that a page or section began
-    let mut uc_state: Option<(usize, f32, f32)> = None;
-    let mut uc_done = 0usize;
-    let mut uc_key = (0usize, 0usize);
-    let mut uc_breaks: Vec<usize> = Vec::new();
-    // The lines (by number) that start a column earlier than its height asks, to leave no single
-    // line of their paragraph behind (`w:widowControl`)
-    let mut uc_cuts: Vec<usize> = Vec::new();
+    let mut uneven = Uneven::default();
     // The space after the paragraph above (mm), kept so that the next
     // paragraph's space before overlaps it instead of adding to it
     // ([`space_between_mm`])
@@ -2956,13 +2930,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     macro_rules! carry_now {
         () => {
             crate::layout_memo::Carry {
-                counters: counters.clone(),
-                outline_counts,
-                last_list_id,
-                parked: parked.clone(),
-                list_interrupted,
-                list_counts: list_counts.clone(),
-                kinds: kinds.clone(),
+                counters: nums.counters.clone(),
+                outline_counts: nums.outline_counts,
+                last_list_id: nums.last_list_id,
+                parked: nums.parked.clone(),
+                list_interrupted: nums.list_interrupted,
+                list_counts: nums.list_counts.clone(),
+                kinds: nums.kinds.clone(),
                 table_no,
                 note_no,
                 first_para_of_doc,
@@ -3012,13 +2986,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // The numbers carried in are compared where they stand: a block that is put in
                 // again does not need a copy of them
                 let same = |c: &crate::layout_memo::Carry| {
-                    c.counters == counters
-                        && c.outline_counts == outline_counts
-                        && c.last_list_id == last_list_id
-                        && c.parked == parked
-                        && c.list_interrupted == list_interrupted
-                        && c.list_counts == list_counts
-                        && c.kinds == kinds
+                    c.counters == nums.counters
+                        && c.outline_counts == nums.outline_counts
+                        && c.last_list_id == nums.last_list_id
+                        && c.parked == nums.parked
+                        && c.list_interrupted == nums.list_interrupted
+                        && c.list_counts == nums.list_counts
+                        && c.kinds == nums.kinds
                         && c.table_no == table_no
                         && c.note_no == note_no
                         && c.first_para_of_doc == first_para_of_doc
@@ -3027,13 +3001,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 if let Some(rec) = rec.filter(|rec| same(&rec.env.carry) && rec.env.rest_same(lines_empty, brk_rel, body_rel)) {
                     rec.delta.apply(&mut sheet, y - rec.y_before, para_byte0 as isize - rec.byte_before as isize);
                     let c = &rec.after;
-                    counters = c.counters.clone();
-                    outline_counts = c.outline_counts;
-                    last_list_id = c.last_list_id;
-                    parked = c.parked.clone();
-                    list_interrupted = c.list_interrupted;
-                    list_counts = c.list_counts.clone();
-                    kinds = c.kinds.clone();
+                    nums.counters = c.counters.clone();
+                    nums.outline_counts = c.outline_counts;
+                    nums.last_list_id = c.last_list_id;
+                    nums.parked = c.parked.clone();
+                    nums.list_interrupted = c.list_interrupted;
+                    nums.list_counts = c.list_counts.clone();
+                    nums.kinds = c.kinds.clone();
                     table_no = c.table_no;
                     note_no = c.note_no;
                     first_para_of_doc = c.first_para_of_doc;
@@ -3059,47 +3033,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
             // first line falls in (the columns are counted from the last break of a page); the
             // lines after the end of a column are set again at the width of the next one
             Some(pg) if pg.uneven_columns() => {
-                let span = (pg.h_mm - pg.bottom_mm - frame.y0_mm).max(10.0);
-                let n = pg.cols();
-                if let Block::Para(pp) = block {
-                    if pp.column_break_before {
-                        uc_breaks.push(para_byte0);
-                    }
-                }
-                if uc_key != (sheet.breaks.len(), sheet.num_sects.len()) {
-                    uc_key = (sheet.breaks.len(), sheet.num_sects.len());
-                    uc_state = None;
-                    uc_done = sheet.lines.len();
-                }
-                // The height of the columns of the page the section begins in: a continuous section
-                // that begins below the text of another one has less of it (`fold_sections`)
-                let top_base = sheet.breaks.last().copied().unwrap_or(frame.y0_mm);
-                let first_cap = |y: f32| span - (y - top_base).rem_euclid(span);
-                let foot = |l: &Line| if l.cells.is_empty() { 0.0 } else { foot_mm(&sheet, l) };
-                for i in uc_done..sheet.lines.len() {
-                    let l = &sheet.lines[i];
-                    let forced = l.from_body && uc_breaks.contains(&l.para0) && (i == 0 || sheet.lines[i - 1].para0 != l.para0) || uc_cuts.contains(&i);
-                    uc_state = Some(match uc_state {
-                        None => (0, l.y_mm, first_cap(l.y_mm)),
-                        Some((c, y0, cap)) if (forced && l.y_mm > y0 + 0.01) || l.y_mm - y0 > cap - foot(l) => if c + 1 >= n { (0, l.y_mm, span) } else { (c + 1, l.y_mm, cap) },
-                        st => st.unwrap(),
-                    });
-                }
-                uc_done = sheet.lines.len();
-                // the column the paragraph's first line is in
-                let forced = uc_breaks.last() == Some(&para_byte0);
-                let my_foot = match block {
-                    Block::Para(p) if p.runs.iter().any(|r| !r.text.is_empty()) => {
-                        let base = doc.style_pt(p.style_id.as_deref()).unwrap_or(base);
-                        0.28 * PT_TO_MM * p.runs.iter().map(|r| r.size_pt.unwrap_or(base)).fold(0.0, f32::max)
-                    }
-                    _ => 0.0,
-                };
-                let (k, y0, cap) = match uc_state {
-                    None => (0, y, first_cap(y)),
-                    Some((c, y0, cap)) if (forced && y > y0 + 0.01) || y - y0 > cap - my_foot => if c + 1 >= n { (0, y, span) } else { (c + 1, y, cap) },
-                    Some(st) => st,
-                };
+                let (k, y0, cap, span) = uneven.column(&sheet, doc, block, &pg, (frame.y0_mm, y, base), para_byte0);
                 uneven_cols = Some((pg, k, y0, cap, span));
                 pg.column_measure_at(k)
             }
@@ -3347,89 +3281,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // Bold Yu Mincho in a vertical section (see `font::vertical_bold_shrink_em`)
                 let para_eff_vbold = doc.vertical.then(|| vertical_bold(para, pfont.as_deref(), base)).flatten();
                 let para = para_eff_vbold.as_ref().unwrap_or(para);
-                let marker = match para.list {
-                    ListKind::None => {
-                        // A heading restarts the numbering of a list without a `list_id`
-                        // (AsciiDoc, Markdown). A docx list goes on across a heading and
-                        // any other paragraph: its counters belong to the `w:num` and only
-                        // an override or a restart rule resets them (ECMA-376 17.9.3,
-                        // 17.9.10), so it is only remembered as interrupted.
-                        if matches!(para.style, ParaStyle::Heading(_)) && last_list_id.is_none() {
-                            counters.clear();
-                            kinds.clear();
-                        } else {
-                            list_interrupted = true;
-                        }
-                        match (para.outline_num, para.style) {
-                            (true, ParaStyle::Heading(lv)) if !doc.outline_num.is_empty() => {
-                                // A heading counts one more in its level, the levels above it
-                                // that were not used yet count as their first, and the levels
-                                // below start again (checked with LibreOffice 25.2: a level 3
-                                // heading after a level 1 one shows 1.1.1)
-                                let lv = (lv as usize).clamp(1, 10);
-                                let start = |k: usize| doc.outline_num.get(k - 1).map_or(1, OutlineLevel::start_value);
-                                for k in 1..lv {
-                                    if outline_counts[k - 1] == 0 {
-                                        outline_counts[k - 1] = start(k);
-                                    }
-                                }
-                                outline_counts[lv - 1] = if outline_counts[lv - 1] == 0 { start(lv) } else { outline_counts[lv - 1] + 1 };
-                                outline_counts[lv..].fill(0);
-                                outline_label(&doc.outline_num, &outline_counts, lv)
-                            }
-                            // **註記は印を紙にも出します。** 読むときに
-                            // `NOTE: ` を字から外しているので、ここで戻さないと
-                            // 紙の上では普通の段落と見分けが付きません
-                            _ => admon_heading(para.style_id.as_deref()).map(str::to_string),
-                        }
-                    }
-                    _ => {
-                        let tsuzuku = para.list_id.is_some() && para.list_id == last_list_id;
-                        if para.list_id.is_some() && !tsuzuku {
-                            // Another `w:num`: park the counters of the one that was running
-                            // and take up the ones of this list (they are kept per `w:num`,
-                            // so a bullet list between two numbered items does not restart
-                            // them, ECMA-376 17.9.15)
-                            if let Some(old) = last_list_id {
-                                parked.insert(old, (std::mem::take(&mut counters), std::mem::take(&mut kinds)));
-                            }
-                            let (c, k) = parked.remove(&para.list_id.unwrap_or(0)).unwrap_or_default();
-                            counters = c;
-                            kinds = k;
-                        } else if (list_interrupted || last_list_id.is_some()) && !tsuzuku {
-                            // An item without a `w:num` of its own (a list made here) between
-                            // the items of a numbered one is another list as well: the numbers
-                            // of the first are kept for its next item
-                            if let Some(old) = last_list_id {
-                                parked.insert(old, (std::mem::take(&mut counters), std::mem::take(&mut kinds)));
-                            }
-                            counters.clear();
-                            kinds.clear();
-                        }
-                        list_interrupted = false;
-                        last_list_id = para.list_id;
-                        let l = para.indent as usize;
-                        counters.truncate(l + 1);
-                        kinds.truncate(l + 1);
-                        while counters.len() <= l {
-                            counters.push(0);
-                            kinds.push(ListKind::None);
-                        }
-                        if kinds[l] != para.list {
-                            counters[l] = 0;
-                            kinds[l] = para.list;
-                        }
-                        counters[l] += 1;
-                        match (para.list_preset(), list_def(doc, para)) {
-                            // An empty paragraph that only ends a section has no number (Euro-Office
-                            // `CDocumentNumberingInfoEngine.CheckParagraph`; LibreOffice does the same)
-                            _ if para.sect.is_some() && !paragraph_prints(para) => None,
-                            (Some((preset, lv)), _) => preset.mark(&counters, lv),
-                            (_, Some((id, def))) => docx_mark(&mut list_counts, para, id, def),
-                            _ => para.marker_at(&counters),
-                        }
-                    }
-                };
+                let marker = nums.mark(doc, para);
                 // ドロップキャップ: 頭の1字を大きな1行として先に置き、
                 // 残りは行長をその幅ぶん狭めて組む(docx は、Word が数行だけ回り込むのを、
                 // 段落まるごと狭める近似で組む)。
@@ -3463,89 +3315,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     let cap_at = sheet.lines.len();
                     let notes_before = note_no;
                 if para.dropcap && cap_override != Some(0) {
-                    let first = para.runs.first();
-                    let odf = para.dropcap_odf.clone().map(|d| DropCapOdf { lines: cap_override.unwrap_or(d.lines), ..d });
-                    let take = odf.as_ref().map_or(1, |d| d.length.max(1) as usize);
-                    let letters: Vec<char> = first.map(|r| r.text.chars().take(take).collect()).unwrap_or_default();
-                    if !letters.is_empty() {
-                        let size0 = first.and_then(|r| r.size_pt).unwrap_or(base);
-                        let lh = lh_of(para, frame, base, pfont.as_deref(), pitch);
-                        let (cap_pt, rows, gap) = match &odf {
-                            Some(d) => {
-                                let n = d.lines.max(1) as f32;
-                                // One line: the capital is the size of the text, set apart
-                                // by the distance (what LibreOffice does with a paragraph of
-                                // one line)
-                                let cap = if n <= 1.0 { size0 } else { ((n - 1.0) * lh / PT_TO_MM + 0.88 * size0) / 0.66 };
-                                (cap, n as usize, d.distance_mm)
-                            }
-                            None => (size0 * 2.8, 0, 1.0),
-                        };
-                        // The capital is set in its character style when it names one: the
-                        // format it states goes over the run's own
-                        let mut cap_fmt = first.map(|r| r.fmt.clone()).unwrap_or_default();
-                        let mut cap_font = first.and_then(|r| r.font.clone());
-                        if let Some(st) = odf.as_ref().and_then(|d| d.style.as_ref()) {
-                            let sf = &st.fmt;
-                            cap_fmt.bold |= sf.bold;
-                            cap_fmt.italic |= sf.italic;
-                            cap_fmt.underline |= sf.underline;
-                            cap_fmt.strike |= sf.strike;
-                            if sf.color.is_some() {
-                                cap_fmt.color = sf.color.clone();
-                            }
-                            if st.font.is_some() {
-                                cap_font = st.font.clone();
-                            }
-                        }
-                        let mut cells = Vec::new();
-                        let mut x = indent_mm;
-                        for &ch in &letters {
-                            let w = m.advance_mm(ch, cap_pt);
-                            cells.push(Cell { kern_mm: 0.0,
-                                ch,
-                                x_mm: x,
-                                w_mm: w,
-                                size_pt: cap_pt,
-                                fmt: cap_fmt.clone(),
-                                font: cap_font.clone(),
-                                off: letters.iter().take(cells.len()).map(|c| c.len_utf8()).sum::<usize>(),
-                            });
-                            x += w;
-                        }
-                        cap_len = letters.iter().map(|c| c.len_utf8()).sum();
-                        cap_shift = x - indent_mm + gap;
-                        cap_lines = rows;
-                        // The baseline of the last line it covers (the second line when the
-                        // number is not stated)
-                        let down = if rows > 0 { rows - 1 } else { 1 };
-                        sheet.lines.push(Line {
-                            cells: cells.into(),
-                            y_mm: y + lh * down as f32,
-                            from_body: true,
-                            x0_mm: indent_mm,
-                            para0: para_byte0,
-                            keep_next: para.keep_next == Some(true), keep_lines: para.keep_lines == Some(true), widow: para.widow_control != Some(false),
-                            byte0: para_byte0,
-                            cell: None,
-                            // On the baseline of the text beside it
-                            dip_mm: if odf.is_some() { dip_of(para, frame, base, pfont.as_deref(), size0, pitch) } else { 0.0 },
-                            foot_mm: None, before_mm: 0.0,
-                            head: 0,
-                        });
-                        let mut rest = para.clone();
-                        if let Some(r0) = rest.runs.first_mut() {
-                            r0.text = r0.text[cap_len.min(r0.text.len())..].to_string();
-                        }
-                        // The offsets of the pictures refer to the whole text, so they
-                        // move back by the dropped capital; one right after it
-                        // becomes the head picture of the first line
-                        for im in rest.images.iter_mut().chain(rest.images_new.iter_mut()) {
-                            if im.off != 0 && im.off != usize::MAX {
-                                im.off = im.off.saturating_sub(cap_len);
-                            }
-                        }
-                        owned_rest = Some(rest);
+                    let look = ParaLook { para, frame, base, pfont: pfont.as_deref(), pitch };
+                    if let Some(cap) = drop_cap(m, &look, cap_override, [indent_mm, y], para_byte0) {
+                        cap_len = cap.len;
+                        cap_shift = cap.shift;
+                        cap_lines = cap.rows;
+                        sheet.lines.push(cap.line);
+                        owned_rest = Some(cap.rest);
                     }
                 }
                     let para_eff: &Paragraph = owned_rest.as_ref().unwrap_or(para);
@@ -3693,7 +3469,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             _ => here,
                         };
                         if stay < here && y > y0 + 0.01 {
-                            uc_cuts.push(sheet.lines.len() + stay);
+                            uneven.cuts.push(sheet.lines.len() + stay);
                             uneven_cols = Some(if stay > 0 {
                                 (pg, k, y0, y + (stay as f32 - 0.5) * lh_plan - y0 + 0.28 * em_mm, span)
                             } else if k + 1 >= pg.cols() {
@@ -4098,70 +3874,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         let dip = dip_of(para, frame, base, pfont.as_deref(), size_pt, pitch) - sage_pic;
                         put_mid_images(&mut sheet, para_eff, &cells, &mid_by_line[line_no], y + dip, moji_ue, moji_shita);
                     }
-                    // ルビ。同じ読みの連なりの上に、半分の大きさの行を置く。
-                    // 基底より狭ければ中付き(字間を等配)、広ければ中央から
-                    // はみ出す(v1 — 基底を広げる詰めはまだしない)
-                    {
-                        let mut i = 0usize;
-                        while i < cells.len() {
-                            let Some(rt) = cells[i].fmt.ruby.clone() else {
-                                i += 1;
-                                continue;
-                            };
-                            let mut j = i + 1;
-                            while j < cells.len()
-                                && cells[j].fmt.ruby.as_deref() == Some(rt.as_str())
-                            {
-                                j += 1;
-                            }
-                            let x0 = cells[i].x_mm;
-                            let x1 = cells[j - 1].x_mm + cells[j - 1].w_mm;
-                            let pt = cells[i].size_pt / 2.0;
-                            let rw: f32 =
-                                rt.chars().map(|c| m.advance_mm(c, pt)).sum();
-                            let n = rt.chars().count();
-                            let gap = if n >= 1 && rw < (x1 - x0) {
-                                ((x1 - x0) - rw) / (n as f32 + 1.0)
-                            } else {
-                                0.0
-                            };
-                            let mut rx = if gap > 0.0 {
-                                x0 + gap
-                            } else {
-                                (x0 + x1 - rw) / 2.0
-                            };
-                            let mut rcells = Vec::new();
-                            for ch in rt.chars() {
-                                let w = m.advance_mm(ch, pt);
-                                rcells.push(Cell { kern_mm: 0.0,
-                                    ch,
-                                    x_mm: rx,
-                                    w_mm: w,
-                                    size_pt: pt,
-                                    off: cells[i].off,
-                                    fmt: CharFormat::default(),
-                                    font: cells[i].font.clone(),
-                                });
-                                rx += w + gap;
-                            }
-                            sheet.lines.push(Line {
-                                cells: rcells.into(),
-                                // 行送りの空き(黄金比の余白)の中、基底の頭の上
-                                y_mm: y - frame.line_height_mm * 0.45,
-                                from_body: false,
-                                x0_mm: x,
-                                para0: usize::MAX,
-                                keep_next: false, keep_lines: false,
-                                widow: false,
-                                byte0: para_byte0 + cells[i].off,
-                                cell: None,
-                                dip_mm: 0.0,
-                                foot_mm: None, before_mm: 0.0,
-                                head: 0,
-                            });
-                            i = j;
-                        }
-                    }
+                    ruby_lines(&mut sheet, m, &cells, [x, y - frame.line_height_mm * 0.45], para_byte0);
                     // 行頭の字の段落内位置から、本文の絶対位置を出す。
                     // 箇条書きの印は off=0 で入っているので、最小値を取れば
                     // 1行目(印+本文頭)も続きの行も正しく出る
@@ -4217,33 +3930,8 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 if cap_lines > gyou_kazu {
                     y += (cap_lines - gyou_kazu) as f32 * lh_body(doc, para, frame, base, pfont.as_deref(), pitch);
                 }
-                // **The change bar** of tracked changes ([`crate::revision`]): a
-                // vertical line in the left margin along the lines that hold a
-                // change, as Word draws it. The paper and the screen draw the
-                // rule as they draw any other, so they agree
                 if para.has_revisions() && !doc.vertical {
-                    let lh = lh_of(para, frame, base, pfont.as_deref(), pitch);
-                    let head = !para.rev.mark.is_empty()
-                        || para.rev.ppr_change.is_some()
-                        || !para.rev.num.is_empty();
-                    let mut run: Option<(f32, f32)> = None;
-                    let lines = &sheet.lines[first_line_no.min(sheet.lines.len())..];
-                    let mut bars: Vec<(f32, f32)> = Vec::new();
-                    for (k, ln) in lines.iter().enumerate() {
-                        let changed = (k == 0 && head)
-                            || ln.cells.iter().any(|c| c.fmt.rev.is_some() || c.fmt.rpr_change.is_some());
-                        let (top, bottom) = (ln.y_mm - lh * 0.8, ln.y_mm + lh * 0.2);
-                        match (&mut run, changed) {
-                            (Some(r), true) => r.1 = bottom,
-                            (None, true) => run = Some((top, bottom)),
-                            (Some(_), false) => bars.extend(run.take()),
-                            (None, false) => {}
-                        }
-                    }
-                    bars.extend(run.take());
-                    for (top, bottom) in bars {
-                        sheet.rules.push(Rule { at: [-REV_BAR_MM, top, -REV_BAR_MM, bottom], pt: 1.0, rgb: None, dash: 0 });
-                    }
+                    change_bars(&mut sheet, para, first_line_no, lh_of(para, frame, base, pfont.as_deref(), pitch));
                 }
                 // **段落の罫線**(docx の `w:pBdr`)。記入欄の下線はこれです。
                 // 前は「囲みが付いている」という札だけで、辺の区別も無く、
@@ -4270,115 +3958,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // 出ていました(2026-09-03 発注者)
                 let sect_dake = para.sect.is_some()
                     && para.runs.iter().all(|r| r.text.trim().is_empty());
+                let look = ParaLook { para, frame, base, pfont: pfont.as_deref(), pitch };
+                let at = ParaBox { indent_mm, measure, shade_top, gap_top, mae_mm, box_prev, box_next };
                 if para.border.aru() && !sect_dake {
-                    // The box stands outside the text as Euro-Office draws it
-                    // (`Paragraph.js`, the side lines and `drawHorizontalBorder`): the left line
-                    // is 0.5 mm, its `w:space` and its own width left of the text, the right
-                    // line the same to the right, whatever the space is, 0 as well. The top
-                    // and bottom rules run between the outer edges of these two lines
-                    let hang = (para.first_line_twips.min(0) as f32) * 25.4 / 1440.0;
-                    let (tx0, tx1) = (indent_mm + hang, indent_mm + measure);
-                    let pen_w = |side: usize| para.border.width_of(side);
-                    let pen_sp = |side: usize| para.border.space_of(side);
-                    let out_l = if para.border.left { (0.5 + (pen_w(1) + pen_sp(1)) * PT_TO_MM, 0.5 + (pen_sp(1) + pen_w(1) / 2.0) * PT_TO_MM) } else { (0.0, 0.0) };
-                    let out_r = if para.border.right { (0.5 + (pen_w(3) + pen_sp(3)) * PT_TO_MM, 0.5 + (pen_sp(3) + pen_w(3) / 2.0) * PT_TO_MM) } else { (0.0, 0.0) };
-                    let (x0, x1) = (tx0 - out_l.0, tx1 + out_r.0);
-                    let (vx0, vx1) = (tx0 - out_l.1, tx1 + out_r.1);
-                    // **The rules make the paragraph taller** (2026-09-01): the top rule's
-                    // width and `w:space` were added above the first line when it was laid
-                    // (see `shade_top`), the bottom ones are added here.
-                    //
-                    // **The bottom rule stands under the last line's box.** `y` is the top
-                    // of the line that would follow, and a line's `y_mm` is its box top plus
-                    // [`BASE_UP_MM`], so the box ends at `y - BASE_UP_MM`. The rule's centre is
-                    // `w:space` and half its width below that, whatever the size of the
-                    // text. (Before, the descent was taken in proportion to the line height,
-                    // which drew the rule through the lower half of the glyphs of a 26pt
-                    // title.)
-                    let sita = y - BASE_UP_MM + (pen_sp(2) + pen_w(2) / 2.0) * PT_TO_MM;
-                    // A paragraph that goes on in the same box without a `between` rule takes
-                    // no room for a bottom rule
-                    if !box_next || para.border.between {
-                        y += para.border.bottom_pt() * PT_TO_MM;
-                    }
-                    // The top rule's centre is half its width below the top of the first
-                    // line's box
-                    let ue = if para.border.top && !box_prev {
-                        shade_top - BASE_UP_MM + pen_w(0) * PT_TO_MM / 2.0
-                    } else {
-                        // The rule between two paragraphs, drawn above the second one
-                        // inside the space the first one left below itself (measured
-                        // against LibreOffice, see below)
-                        shade_top - lh_of(para, frame, base, pfont.as_deref(), pitch) * 0.8
-                    };
-                    // **`w:between` is the line between paragraphs of one box.**
-                    //
-                    // LibreOffice's reader treats it so (`DomainMapper.cxx`,
-                    // `LN_CT_PBdr_between` and `DomainMapper_Impl::
-                    // handlePreviousParagraphBorderInBetween`): the line is drawn
-                    // **above the second paragraph** and the first one's bottom line
-                    // is not drawn. (Measured on the Cabinet Office's questionnaire,
-                    // 2026-09-03: the answer fields.)
-                    //
-                    // The left and right lines run through the space between the paragraphs of
-                    // the box: this paragraph's lines start where the space after the one before
-                    // ended and end after its own space after when another paragraph follows
-                    let v_top = if box_prev { gap_top - BASE_UP_MM } else { ue };
-                    let v_bottom = if box_next { y + space_after_mm(para, base) - BASE_UP_MM } else { sita };
-                    // Each side is drawn with the width and the colour of its own
-                    // pen when the file stated one (`w:sz` and `w:color` of
-                    // `w:top`, ..., ECMA-376 17.3.1.24); without one, as before
-                    let draw = |sheet: &mut Sheet, side: usize, at: [f32; 4]| match para.border.pens[side] {
-                        Some(p) if !p.is_none() => {
-                            let n = p.lines();
-                            let pt = p.line_pt() * (2 * n as usize - 1) as f32;
-                            sheet.rules.extend(Rule { at, pt, rgb: p.rgb(), dash: p.dash() }.hiraku(n));
-                        }
-                        _ => sheet.rules.push(Rule::new(at)),
-                    };
-                    if box_prev {
-                        if para.border.between {
-                            draw(&mut sheet, 4, [x0, ue, x1, ue]);
-                        }
-                    } else if para.border.top {
-                        draw(&mut sheet, 0, [x0, ue, x1, ue]);
-                    }
-                    if para.border.bottom && !box_next {
-                        draw(&mut sheet, 2, [x0, sita, x1, sita]);
-                    }
-                    if para.border.left {
-                        draw(&mut sheet, 1, [vx0, v_top, vx0, v_bottom]);
-                    }
-                    if para.border.right {
-                        draw(&mut sheet, 3, [vx1, v_top, vx1, v_bottom]);
-                    }
+                    y = para_rules(&mut sheet, &look, &at, y);
                 }
-                // **段落の背景色**(2026-08-27)。模型に在り、画面は塗って
-                // いたのに、組む所で落としていたので紙と PDF に出ていません
-                // でした。註記の帯も見出しの背景も印刷で消えます
-                if let Some(c) = para.shade.as_deref() {
-                    let mut h = (y - shade_top).max(lh_of(para, frame, base, pfont.as_deref(), pitch));
-                    // Paragraphs that are one box and all have a shading are filled through the
-                    // space between them: this one down to the next (Euro-Office,
-                    // `Paragraph.js` shading: the space after is filled when the next paragraph
-                    // is in the group and has a shading too)
-                    if box_next && matches!(doc.blocks.get(bi + 1), Some(Block::Para(q)) if q.shade.is_some()) {
-                        h += space_after_mm(para, base);
-                    }
-                    // A box with a left or right line is filled out to the lines
-                    let (fl, fr) = if para.border.aru() && !sect_dake {
-                        let side = |on: bool, i: usize| if on { 0.5 + (para.border.width_of(i) + para.border.space_of(i)) * PT_TO_MM } else { 0.0 };
-                        (side(para.border.left, 1), side(para.border.right, 3))
-                    } else {
-                        (0.0, 0.0)
-                    };
-                    let up = if box_prev && matches!(doc.blocks.get(bi - 1), Some(Block::Para(q)) if q.shade.is_some()) { mae_mm } else { 0.0 };
-                    h += up;
-                    sheet.fills.push((
-                        [indent_mm - fl, shade_top - up - lh_of(para, frame, base, pfont.as_deref(), pitch) * 0.8, measure + fl + fr, h],
-                        c.to_string(),
-                    ));
-                }
+                let beside = |k: Option<usize>| matches!(k.and_then(|k| doc.blocks.get(k)), Some(Block::Para(q)) if q.shade.is_some());
+                para_shade(&mut sheet, &look, &at, y, (box_prev && beside(bi.checked_sub(1)), box_next && beside(Some(bi + 1))), !sect_dake);
                 // The height of an ODF paragraph after its text wrapped, for a drawing aligned on it
                 if doc.odf_source && !para.anchors.is_empty() {
                     seen.para_h.insert(bi, (y - shade_top).max(0.0));
@@ -4427,41 +4013,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // 折る側は breaks を見て頁を割り、sect_pages で用紙を引き直す
                 if let Some(sb) = &para.sect {
                     if let Some(next) = sect_geo.get(bi + 1).copied() {
-                        let here = sect_geo[bi];
-                        // **紙の大きさが同じなら、continuous は頁を割らない。**
-                        // 段組みを変えるためだけの節がそれで、割ると見た目が変わる。
-                        // 大きさが違えば割るしかない — 1枚の紙は1つの大きさしか
-                        // 取れないので、continuous でも従えない
-                        let same = (here.w_mm - next.w_mm).abs() < 0.01
-                            && (here.h_mm - next.h_mm).abs() < 0.01;
-                        // The section after this one numbers its pages from here, also
-                        // when it goes on in the same page: the number it states is
-                        // carried by the first page that starts in it (17.6.12)
-                        let hf_next = section_hf_at(doc, bi + 1);
-                        let num = NumSect {
-                            at: y,
-                            start: match &hf_next {
-                                Some(h) => h.page_start,
-                                // The last section: the body's own `w:sectPr`
-                                None => doc.page_start,
-                            },
-                            fmt: next.page_fmt,
-                            new_page: !(sb.continuous && same),
-                            page: next,
-                        };
-                        if !(sb.continuous && same) {
-                            if let Some((_, sita)) = ukabu_obi.take() {
-                                y = y.max(sita);
-                            }
-                            drop_break_over_empty(&mut sheet, y);
-                            sheet.breaks.push(y);
-                            sheet.sect_pages.push((y, next));
-                            sheet.sect_hfs.push(section_hf_at(doc, bi + 1));
-                            sheet.sect_hf_keys.push(section_hf_key_at(doc, bi + 1));
-                            sheet.num_sects.push(NumSect { at: y, ..num });
-                        } else {
-                            sheet.num_sects.push(num);
-                        }
+                        y = section_end(&mut sheet, doc, (bi, sb.continuous), (sect_geo[bi], next), y, &mut ukabu_obi);
                     }
                 }
             }
@@ -4488,7 +4040,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     let mut tmp = Sheet::default();
                     let owari = layout_table(table, m, &fr, y_in, &mut tmp, table_no, doc.hyphenate,
                                              &mut note_no, base, doc, pitch, doc.compress_punct, moji,
-                                             &mut list_counts);
+                                             &mut nums.list_counts);
                     let dx = match table.float_x {
                         Some(FloatX::Right) => block_measure - haba,
                         Some(FloatX::Center) => (block_measure - haba) / 2.0,
@@ -4514,7 +4066,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     };
                     let sita = layout_table(table, m, &fr, y_in, &mut sheet, table_no, doc.hyphenate,
                                             &mut note_no, base, doc, pitch, doc.compress_punct, moji,
-                                            &mut list_counts);
+                                            &mut nums.list_counts);
                     // A floating table set down from where it is anchored
                     // (`w:tblpY`) takes no room in the flow; the text after it
                     // goes on from here and moves below it when it reaches it
