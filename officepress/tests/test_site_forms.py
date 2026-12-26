@@ -223,6 +223,7 @@ if os.name == "nt":
 p = site.publish(S)
 check(p.status == "published" and any("まだ動いていません" in w for w in p.warnings), (p.error, p.warnings))
 mails: list = []
+greetings: list = []
 
 
 class Smtp(socketserver.StreamRequestHandler):
@@ -238,6 +239,8 @@ class Smtp(socketserver.StreamRequestHandler):
                     data += self.rfile.readline()
                 mails.append((frm, to, email.message_from_bytes(data[:-3].replace(b"\r\n..", b"\r\n."), policy=email.policy.default)))
                 to = []
+            elif word in ("EHLO", "HELO"):
+                greetings.append(line.split(" ")[1])
             elif word == "MAIL":
                 frm = line.split("<")[1].split(">")[0]
             elif word == "RCPT":
@@ -283,6 +286,7 @@ check(f'id="wpcf7-{f.id}-sent"' in page and "すぐ" in page, "the place of the 
 wait(lambda: len(mails) == 2)
 (frm, to, m), (_f2, to2, m2) = mails
 check((frm, to, to2) == ("web@example.jp", ["boss@example.jp"], ["taro@example.net"]), mails)
+check(greetings == ["example.jp"] * 2, ("the name of this machine is not looked up: that can take long", greetings))
 check(m["Subject"] == 'サンプル商店 "営業時間"' and str(m["Reply-To"]) == "taro@example.net", m)
 check("差出人: 佐藤 <太郎> taro@example.net" in m.get_content() and "年末は\n開いていますか。" in m.get_content().replace("\r\n", "\n")
       and "(サンプル商店 https://www.example.jp/)" in m.get_content(), m.get_content())

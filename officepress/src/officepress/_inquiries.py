@@ -313,7 +313,9 @@ def send_mail(config: dict, msg, sender: str, to: list):
         return
     import smtplib
     import ssl
-    args = (config["サーバー"], int(config["ポート"]))
+    # The name that greets the mail server is the domain of the sender. Without one, smtplib looks
+    # up the name of this machine, which takes tens of seconds where no DNS knows it (often a Mac).
+    args = (config["サーバー"], int(config["ポート"]), sender.rpartition("@")[2])
     if config["暗号化"] == "ssl":
         link = smtplib.SMTP_SSL(*args, timeout=20, context=ssl.create_default_context())
     else:
