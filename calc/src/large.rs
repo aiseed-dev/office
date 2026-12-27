@@ -161,7 +161,7 @@ impl Calc {
             if s.data.is_some() || self.long_warned.contains(&s.name) {
                 continue;
             }
-            if s.extent().0 > typeset::book_adoc::WARN_ROWS {
+            if typeset::book_adoc::written_extent(s).0 > typeset::book_adoc::WARN_ROWS {
                 names.push(s.name.clone());
             }
         }

@@ -69,14 +69,36 @@ pub fn write(book: &Book) -> String {
 /// the user chooses (docs/design/large-table.ja.adoc).
 pub const WARN_ROWS: u32 = 180;
 
-/// The ordinary sheets (not large tables) that have more than [`WARN_ROWS`] used rows, with
-/// their row counts.
+/// The rows and columns of a sheet that its table in the text has: up to the last cell with a
+/// value or a formula, the merges and the defined tables.
+///
+/// The empty cells after them that only have a format are left out: the reader skips empty
+/// cells, and the look goes to the look file. A sheet formatted down to row 65,536 would
+/// otherwise make millions of cells here and use up the memory of the computer.
+pub fn written_extent(s: &Sheet) -> (u32, u32) {
+    if s.data.is_some() {
+        return s.extent();
+    }
+    let cells = s.cells.iter().filter(|(_, c)| has_content(c)).map(|(p, _)| *p);
+    let merges = s.merges.iter().flat_map(|(a, b)| [*a, *b]);
+    // A table may be defined wider than the cells that are there: not written past them
+    let (rows, cols) = s.extent();
+    let tables = s.tables.iter().filter(|_| rows > 0).map(|t| Pos::new(t.b.row.min(rows - 1), t.b.col.min(cols - 1)));
+    cells.chain(merges).chain(tables).fold((0, 0), |(r, c), p| (r.max(p.row + 1), c.max(p.col + 1)))
+}
+
+fn has_content(c: &Cell) -> bool {
+    c.formula.is_some() || !matches!(c.value, Value::Empty)
+}
+
+/// The ordinary sheets (not large tables) that have more than [`WARN_ROWS`] rows in the text,
+/// with their row counts.
 pub fn long_sheets(book: &Book) -> Vec<(String, u32)> {
     book.sheets
         .iter()
         .filter(|s| s.data.is_none())
         .filter_map(|s| {
-            let rows = s.extent().0;
+            let rows = written_extent(s).0;
             (rows > WARN_ROWS).then(|| (s.name.clone(), rows))
         })
         .collect()
@@ -95,6 +117,7 @@ pub fn book_stem(path: &std::path::Path) -> String {
 /// then check every path of the book: it must pass `book::check_data_path`, and no two sheets
 /// may share one (compared without regard to case). Call it before a save.
 pub fn assign_data_files(book: &mut Book, stem: &str) -> Result<(), String> {
+    refuse_sparse(book)?;
     for s in &mut book.sheets {
         if s.data.is_some() && s.data_file.is_none() {
             s.data_file = Some(DataFile {
@@ -116,6 +139,27 @@ pub fn assign_data_files(book: &mut Book, stem: &str) -> Result<(), String> {
             ));
         }
         seen.push((key, &s.name));
+    }
+    Ok(())
+}
+
+/// The number of cells in the text of a sheet above which a sheet that is nearly all empty is
+/// not written.
+const SPARSE_CELLS: u64 = 1_000_000;
+
+/// Refuses a sheet with a value so far away that the text would be nearly all empty cells (a
+/// value in the last row makes a million empty rows). A sheet that is really full is written.
+fn refuse_sparse(book: &Book) -> Result<(), String> {
+    for s in book.sheets.iter().filter(|s| s.data.is_none()) {
+        let (rows, cols) = written_extent(s);
+        let all = u64::from(rows) * u64::from(cols);
+        if all > SPARSE_CELLS && (s.cells.values().filter(|c| has_content(c)).count() as u64) < all / 10 {
+            return Err(format!(
+                "シート「{}」は、{} までの間に空のセルが多すぎるため、.sheet.adoc に保存できません。離れた所にある値か結合を消すか、xlsx で保存してください。",
+                s.name,
+                Pos::new(rows - 1, cols - 1).a1()
+            ));
+        }
     }
     Ok(())
 }
@@ -370,14 +414,9 @@ fn take_book_settings(d: &Document, book: &mut Book) {
 
 /// シートを文書の表にする。
 fn to_table(s: &Sheet) -> Table {
-    // **結合は中身が無くても書きます。** `extent` は「中身のあるセル」の
-    // 範囲なので、空のセルどうしの結合はその外に出ます。書かないと
-    // 開き直したとき結合が消えます(2026-08-26 に測って気づいた)
-    let (mut rows, mut cols) = s.extent();
-    for (a, b) in &s.merges {
-        rows = rows.max(b.row + 1).max(a.row + 1);
-        cols = cols.max(b.col + 1).max(a.col + 1);
-    }
+    // Merges are written also when their cells are empty: a merge that is not in the text is
+    // gone when the file is opened again
+    let (rows, cols) = written_extent(s);
     let mut t = Table {
         title: (!s.name.is_empty()).then(|| s.name.clone()),
         header_row: has_header(s),
@@ -658,6 +697,48 @@ fn merges_of(t: &Table) -> Vec<(Pos, Pos)> {
 #[cfg(test)]
 #[allow(non_snake_case)]
 mod tests {
+    #[test]
+    fn empty_cells_with_only_a_format_after_the_values_are_not_written() {
+        let mut b = book::Book::default();
+        let mut s = book::Sheet::new("表");
+        s.set(book::Pos::new(0, 0), book::Cell::input("品名"));
+        s.set(book::Pos::new(1, 1), book::Cell::input("5"));
+        let mut look = book::Cell::input("");
+        look.fmt.fill = Some("FFFF00".into());
+        for r in 0..400 {
+            for c in 0..20 {
+                if s.get(book::Pos::new(r, c)).is_none() {
+                    s.set(book::Pos::new(r, c), look.clone());
+                }
+            }
+        }
+        assert_eq!((s.extent(), super::written_extent(&s)), ((400, 20), (2, 2)));
+        b.sheets = vec![s];
+        assert!(super::long_sheets(&b).is_empty());
+        let t = super::write(&b);
+        let (back, _) = super::parse(&t).unwrap();
+        assert!(t.lines().count() < 20, "{t}");
+        assert_eq!(back.sheets[0].value(book::Pos::new(1, 1)), book::Value::Number(5.0));
+        // An empty merge after the values is still written
+        b.sheets[0].merges.push((book::Pos::new(4, 0), book::Pos::new(5, 2)));
+        assert_eq!(super::written_extent(&b.sheets[0]), (6, 3));
+        let (back, _) = super::parse(&super::write(&b)).unwrap();
+        assert_eq!(back.sheets[0].merges, b.sheets[0].merges);
+    }
+
+    #[test]
+    fn a_sheet_with_one_far_value_is_refused_before_it_is_written() {
+        let mut b = book::Book::default();
+        let mut s = book::Sheet::new("表");
+        s.set(book::Pos::new(0, 0), book::Cell::input("1"));
+        s.set(book::Pos::new(1_048_575, 3), book::Cell::input("2"));
+        b.sheets = vec![s];
+        let e = super::assign_data_files(&mut b, "x").unwrap_err();
+        assert!(e.contains("D1048576") && e.contains("表"), "{e}");
+        b.sheets[0].cells.remove(&book::Pos::new(1_048_575, 3));
+        assert_eq!(super::assign_data_files(&mut b, "x"), Ok(()));
+    }
+
     fn first_cell(text: &str) -> book::Sheet {
         super::parse(text).unwrap().0.sheets.remove(0)
     }
