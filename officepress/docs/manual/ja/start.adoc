@@ -2,7 +2,7 @@
 
 1 人でサイトを作る人のための説明です。
 
-image::images/flow-start.svg[入れる、サイトを作る、Cloudflare につなぐ、公開するの順に進む]
+image::images/flow-start.svg[PC に入れる、自分のサイトを作る、Cloudflare につなぐ、公開するの順に進む]
 
 == PC に入れる
 

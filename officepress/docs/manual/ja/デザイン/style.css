@@ -109,9 +109,7 @@ main { max-width: 66rem; }
 .entry p:has(> img) + ol > li { counter-increment: step; position: relative; padding: 0 0 1rem 2.6rem; line-height: 1.65; }
 .entry p:has(> img) + ol > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: #c9341c; color: #fff; font-weight: bold; line-height: 1.75rem; text-align: center; }
 .entry p:has(> img) + ol + p, .entry p:has(> img) + ol ~ pre { clear: both; }
-/* the figures with arrows keep a size that can be read, and scroll sideways on a phone */
-.entry p:has(> img[src*="flow-"]) { overflow-x: auto; }
-.entry img[src*="flow-"] { width: 100%; min-width: 40rem; max-width: 56rem; }
+.entry img[src*="flow-"] { width: 100%; max-width: 44rem; }
 @media (min-width: 75rem) {
   .entry p:has(> img[src*="shot-"]):has(+ ol) { float: left; width: 66%; margin: 0 0 3.5rem; }
   .entry p:has(> img[src*="shot-"]) + ol { margin: 0 0 1.5rem 69%; }

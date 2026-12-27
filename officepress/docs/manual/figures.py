@@ -26,11 +26,12 @@ STYLE = ('text{font-family:"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP","Yu
          ".small{font-size:15px;text-anchor:middle;fill:#50575e}.side{font-size:17px;font-weight:700;fill:#1d2327}"
          ".arrow{stroke:#50575e;stroke-width:2;fill:none}.head{fill:#50575e}")
 
-# name -> the places to press, in the order of the numbers: (x, y, width, height), and "left" when
-# the number goes to the left end
+# name -> the places to press, in the order of the numbers: (x, y, width, height), "left" when
+# the number goes to the left end, and "bare" for a number without a frame (fields close together)
 SHOTS = {
     "mode": [(28, 187, 122, 32)],
-    "make-site": [(22, 59, 528, 49), (22, 105, 328, 49), (22, 151, 528, 49), (22, 197, 528, 49), (22, 251, 140, 35)],
+    "make-site": [(24, 74, 524, 40, "bare"), (24, 120, 324, 40, "bare"), (24, 166, 524, 40, "bare"), (24, 212, 524, 40, "bare"),
+                  (22, 251, 140, 35)],
     "cloudflare": [(194, 189, 163, 36), (24, 95, 524, 44), (24, 141, 524, 44), (24, 189, 163, 36)],
     "new-post": [(4, 102, 152, 27), (168, 53, 528, 51), (168, 166, 528, 51), (170, 221, 164, 36)],
     "editor": [(40, 288, 488, 458), (78, 4, 100, 34), (813, 301, 270, 125), (793, 4, 100, 34, "left")],
@@ -39,7 +40,7 @@ SHOTS = {
 
 WORDS = {
     "ja": {
-        "start": [("1 入れる", "PC に入れる"), ("2 サイトを作る", "名前を決める"), ("3 つなぐ", "Cloudflare"), ("4 公開する", "サイトに載る")],
+        "start": [("1 入れる", "PC に入れる"), ("2 作る", "自分のサイト"), ("3 つなぐ", "Cloudflare"), ("4 公開する", "サイトに載る")],
         "write": [("1 作る", "タイトルを入れる"), ("2 書く", "本文と画像"), ("3 確かめる", "ブラウザーで見る"), ("4 公開する", "サイトに載る")],
         "draft": ("下書き", "サイトに載らない"), "waiting": ("予約済み", "日付を待っている"), "published": ("公開済み", "サイトに載っている"),
         "to_published": "「公開」を押す", "to_waiting": "日付を先にして「公開」", "due": "日付が来て公開",
@@ -63,10 +64,11 @@ def shot(name: str) -> str:
     out = [f'<image href="data:image/png;base64,{base64.b64encode(data).decode()}" width="{w}" height="{h}"/>',
            f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" fill="none" stroke="#c9ced3"/>']
     marks = []        # drawn last, so that no frame covers a number
-    for n, (x, y, bw, bh, *left) in enumerate(SHOTS[name], 1):
+    for n, (x, y, bw, bh, *how) in enumerate(SHOTS[name], 1):
         # the number sits on the end of the frame, most of it outside, and inside the picture
-        cx, cy = min(x + bw + r * .6, w - r - 2) if not left else x - r * .6, max(y + min(bh / 2, r) - (r if bh > 60 else 0), r + 2)
-        out.append(f'<rect class="frame" x="{x}" y="{y}" width="{bw}" height="{bh}" rx="6"/>')
+        cx, cy = x - r * .6 if "left" in how else min(x + bw + r * (1.6 if "bare" in how else .6), w - r - 2), max(y + min(bh / 2, r) - (r if bh > 60 else 0), r + 2)
+        if "bare" not in how:
+            out.append(f'<rect class="frame" x="{x}" y="{y}" width="{bw}" height="{bh}" rx="6"/>')
         marks.append(f'<circle class="mark" cx="{cx:g}" cy="{cy:g}" r="{r:g}"/>'
                      f'<text class="number" style="font-size:{r * 1.2:.0f}px" x="{cx:g}" y="{cy + r * .42:.1f}">{n}</text>')
     return svg((0, 0, w, h), "".join(out + marks))
@@ -91,32 +93,33 @@ def arrow(x1, y1, x2, y2, words="") -> str:
             + (text((x1 + x2) / 2, y1 - 10, words) if words else ""))
 
 
+# These three are 620 wide, so that the words can still be read when a phone shows the whole figure
 def steps(items: list) -> str:
     out = [HEAD]
     for i, (title, small) in enumerate(items):
-        x = 5 + 236 * i
-        out.append(box(x, 5, 180, 80, title, small, "on" if i == len(items) - 1 else ""))
+        x = 2 + 160 * i
+        out.append(box(x, 5, 136, 80, title, small, "on" if i == len(items) - 1 else ""))
         if i:
-            out.append(arrow(x - 51, 45, x - 5, 45))
-    return svg((0, 0, 898, 90), "".join(out))
+            out.append(arrow(x - 22, 45, x - 3, 45))
+    return svg((0, 0, 620, 90), "".join(out))
 
 
 def states(t: dict) -> str:
-    return svg((0, 0, 900, 235), HEAD + box(20, 70, 190, 80, *t["draft"])
-               + arrow(215, 95, 640, 47) + text(415, 48, t["to_published"])
-               + arrow(215, 125, 375, 172) + text(225, 188, t["to_waiting"])
-               + box(380, 145, 200, 80, *t["waiting"])
-               + arrow(585, 170, 700, 95) + text(730, 152, t["due"])
-               + box(645, 7, 230, 80, *t["published"], "on"))
+    return svg((0, 0, 620, 235), HEAD + box(5, 65, 150, 80, *t["draft"])
+               + arrow(160, 90, 448, 47) + text(290, 50, t["to_published"])
+               + arrow(160, 125, 238, 172) + text(110, 185, t["to_waiting"])
+               + box(243, 150, 160, 80, *t["waiting"])
+               + arrow(408, 175, 500, 92) + text(530, 155, t["due"])
+               + box(453, 7, 162, 80, *t["published"], "on"))
 
 
 def where(t: dict) -> str:
-    return svg((0, 0, 900, 235), HEAD
-               + text(20, 24, t["one"], "side") + box(20, 38, 190, 64, *t["pc"]) + arrow(215, 70, 365, 70, t["publish"])
-               + box(370, 38, 210, 64, t["cloud"]) + arrow(585, 70, 685, 70) + box(690, 38, 190, 64, t["reader"], "", "reader")
-               + text(20, 148, t["team"], "side") + box(20, 162, 85, 64, t["pc_short"]) + box(125, 162, 85, 64, t["pc_short"])
-               + arrow(215, 194, 365, 194, t["save"]) + box(370, 162, 210, 64, *t["server"])
-               + arrow(585, 194, 685, 194) + box(690, 162, 190, 64, t["reader"], "", "reader"))
+    return svg((0, 0, 620, 225), HEAD
+               + text(5, 20, t["one"], "side") + box(5, 32, 150, 64, *t["pc"]) + arrow(160, 64, 254, 64, t["publish"])
+               + box(259, 32, 192, 64, t["cloud"]) + arrow(456, 64, 514, 64) + box(519, 32, 96, 64, t["reader"], "", "reader")
+               + text(5, 142, t["team"], "side") + box(5, 154, 70, 64, t["pc_short"]) + box(85, 154, 70, 64, t["pc_short"])
+               + arrow(160, 186, 254, 186, t["save"]) + box(259, 154, 192, 64, *t["server"])
+               + arrow(456, 186, 514, 186) + box(519, 154, 96, 64, t["reader"], "", "reader"))
 
 
 def main() -> int:
