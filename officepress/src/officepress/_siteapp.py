@@ -268,12 +268,14 @@ from . import _formapp as formapp  # noqa: E402  (they use the names of this mod
 from . import _memberapp as memberapp  # noqa: E402
 from . import _chatapp as chatapp  # noqa: E402
 from . import _simpleapp as simpleapp  # noqa: E402
+from . import _shopapp as shopapp  # noqa: E402
 from . import _pluginapp as pluginapp  # noqa: E402
 T.update(formapp.T)
 T.update(pluginapp.T)
 T.update(memberapp.T)
 T.update(chatapp.T)
 T.update(simpleapp.T)
+T.update(shopapp.T)
 
 
 def t(key: str, **kw) -> str:
@@ -382,6 +384,8 @@ MENU = [
     ("pages", "DESCRIPTION", [("pages", "m_all_pages"), ("new_page", "m_add_page")]),
     ("comments", "MODE_COMMENT", [("comments", "m_comments")]),
     ("contact", "MAIL", [("forms", "m_forms"), ("new_form", "menu_new_form"), ("inquiries", "m_inquiries")]),
+    ("products", "INVENTORY_2", [("products", "m_all_products"), ("new_product", "m_add_product")]),
+    ("orders", "RECEIPT_LONG", [("orders", "m_orders")]),
     ("appearance", "BRUSH", [("themes", "m_themes"), ("menus", "m_menus")]),
     ("plugins", "EXTENSION", [("plugins", "m_installed")]),
     ("users", "PERSON", [("profile", "m_profile"), ("members", "m_members")]),
@@ -394,11 +398,15 @@ MENU = [
 LIMITED_SCREENS = ("dashboard", "posts", "new_post", "profile", "history", "setup")
 
 
-def menu_for(limited: bool) -> list:
-    """The menu, without the screens that the writer's role may not use."""
+SHOP_SECTIONS = ("products", "orders")
+
+
+def menu_for(limited: bool, shop: bool = False) -> list:
+    """The menu, without the screens that the writer's role may not use. `shop`: the plugin ショップ is on."""
+    menu = [m for m in MENU if shop or m[0] not in SHOP_SECTIONS]
     if not limited:
-        return MENU
-    kept = [(sec, icon, [x for x in subs if x[0] in LIMITED_SCREENS]) for sec, icon, subs in MENU]
+        return menu
+    kept = [(sec, icon, [x for x in subs if x[0] in LIMITED_SCREENS]) for sec, icon, subs in menu]
     return [m for m in kept if m[2]]
 
 
@@ -1013,7 +1021,7 @@ PANEL_WIDTH = 280       # the settings beside the document, as in the block edit
 
 
 class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScreens, chatapp.ChatScreens,
-              simpleapp.SimpleScreens):
+              simpleapp.SimpleScreens, shopapp.ShopScreens):
     """The screens. One page; the body is replaced when the screen changes."""
 
     def __init__(self, page, folder: str | None):
@@ -1051,6 +1059,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.init_members()
         self.init_chat()
         self.init_simple()
+        self.init_shop()
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments
@@ -1132,6 +1141,9 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         if self.screen == "members" and self.mem_table and self.mem_wide != (self.room() >= INQ_WIDE):
             self.fill_members()
             changed = True
+        if self.screen == "orders" and self.or_table and self.or_wide != (self.room() >= INQ_WIDE):
+            self.fill_orders()
+            changed = True
         if self.screen in ("posts", "pages") and list_columns(self.room() - 18, self.pages) != self.columns:
             self.fill_list()
             changed = True
@@ -1179,6 +1191,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
               "new_page": self.show_new_page, "comments": self.go_comments,
               "forms": self.go_forms, "new_form": self.go_new_form, "inquiries": self.go_inquiries,
               "themes": self.go_themes, "menus": self.go_menus, "plugins": self.go_plugins, "profile": self.go_profile, "members": self.go_members,
+              "products": self.go_products, "new_product": self.show_new_product, "orders": self.go_orders,
               "history": self.go_history, "setup": self.go_setup}[screen]
 
         async def handler(_e=None):
@@ -1189,6 +1202,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
                 return
             self.form, self.form_dirty, self.form_delete = None, False, ""
             self.leave_plugin()
+            self.selling = False            # the screens of the products say so themselves
             self.say("")
             await fn()
         return handler
@@ -1202,7 +1216,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.menu_width = self.menu.width = MENU_FOLDED if self.folded else MENU_WIDTH
         here = menu_section(self.screen)
         rows = []
-        for section, icon, subs in menu_for(self.limited):
+        for section, icon, subs in menu_for(self.limited, shopapp.shop.is_on(self.folder)):
             now = section == here
             ink = "#ffffff" if now else MENU_INK
             line = [ft.Icon(getattr(ft.Icons, icon), size=18, color=ink)]
@@ -1239,7 +1253,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.page.update()
 
     def fill_links(self):
-        subs = next((subs for sec, _i, subs in menu_for(self.limited) if sec == menu_section(self.screen)), [])
+        subs = next((subs for sec, _i, subs in menu_for(self.limited, True) if sec == menu_section(self.screen)), [])
         self.links.visible = self.folded and self.menu.visible and len(subs) > 1
         self.links.controls = [self.link(t(label), self.go(k), PAGE_INK if k == self.screen else LINK,
                                          bold=k == self.screen) for k, label in subs]
@@ -1632,7 +1646,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
 
     async def load_dashboard(self):
         def load():
-            items = ops.list_articles(self.folder)
+            items = shopapp.ours(self.folder, ops.list_articles(self.folder))      # a product is no fixed page
             found = [(a, c) for a in items for c in comments.read_comments(self.folder, a.path)]
             now = _site.site_now(_site.load_settings(self.folder))
             return dashboard(items, found, ops.writer(self.folder)["name"]), now, ops.scheduled_due(self.folder)
@@ -1745,6 +1759,9 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
 
     def show_list(self, _e=None):
         remember_folder(self.folder)
+        if self.selling:
+            self.show_products()
+            return
         self.open_screen("pages" if self.pages else "posts", t("m_pages" if self.pages else "m_posts"),
                          [(t("m_add_post"), self.show_new)] if not self.pages else
                          [] if ops.only_drafts(self.folder) else [(t("m_add_page"), self.show_new_page)])
@@ -1758,7 +1775,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
 
     def load_list(self):
         try:
-            found = ops.list_articles(self.folder)
+            found = shopapp.ours(self.folder, ops.list_articles(self.folder))
             self.articles = [a for a in found if (a.kind == "page") == self.pages]
             # the trash is one folder: a page is an entry without a date
             self.trashed = [i for i in content.trash_list(self.folder) if (not i["date"]) == self.pages]
@@ -2495,7 +2512,8 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
                 self.say(t("limited_open_page" if art.kind == "page" else "limited_open"))
             return
         self.current = rel
-        self.pages = art.kind == "page"
+        self.selling = shopapp.shop.is_on(self.folder) and shopapp.shop.is_product(rel)
+        self.pages = art.kind == "page" or self.selling     # a product has the fields of a page, and its own
         self.article = art
         self.dirty = False
         self.open_screen("", art.title)
@@ -2525,7 +2543,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.bar.height, self.bar.bgcolor, self.bar.border = 40, "#ffffff", ft.Border(bottom=ft.BorderSide(1, LINE))
         self.bar.padding = ft.Padding(left=12, right=12, top=7, bottom=0)
         self.bar.content = ft.Row([
-            self.link(t("to_pages" if self.pages else "to_posts"), self.back_to_list),
+            self.link(t("to_products" if self.selling else "to_pages" if self.pages else "to_posts"), self.back_to_list),
             *([] if self.limited else [self.small_button(t("add_image"), self.do_add_image)]),
             ft.Container(expand=True, content=self.hint),
             self.small_button(t("save_draft"), self.do_save_article),
@@ -2547,7 +2565,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         line = ft.Container(height=1, bgcolor=LINE, width=w)
         end = [line, self.link(t("history"), self.go_history_article),
                self.link(t("to_trash"), self.do_trash_current, TRASH_INK)]
-        top = [head("panel_page" if self.pages else "panel_post")]
+        top = [head("panel_product" if self.selling else "panel_page" if self.pages else "panel_post")]
         if not self.can_set():
             return top + [ft.Text(t("meta_md_only"), size=12, color=QUIET)] + end
         f = self.fields
@@ -2559,7 +2577,9 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             f["date"] = self.field(t("f_date"), date_input(art.date), width=w, on_change=self.on_field)
             out.append(f["date"])
         out.append(self.note)
-        works = memberapp.is_on(self.folder)
+        if self.selling:
+            out += [line, *self.product_fields(art, w)]
+        works = memberapp.is_on(self.folder) and not self.selling
         if art.members or works:
             f["members"] = ft.Checkbox(label=t("f_members"), value=art.members, on_change=self.on_field)
             out.append(f["members"])
@@ -2583,7 +2603,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.image_link = art.image
         self.image_box = ft.Column([], spacing=6, width=w)
         self.fill_image()
-        out += [line, f["summary"], line, head("f_image"), self.image_box, ft.Text(t("image_help"), size=12, color=QUIET)]
+        out += [line, f["summary"], line, head("f_image"), self.image_box, ft.Text(t("pd_image_help" if self.selling else "image_help"), size=12, color=QUIET)]
         self.fill_note()
         return out + [ft.Text(t("panel_help"), size=12, color=QUIET)] + end
 
@@ -2725,8 +2745,15 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             return QuickChanges()
         only = f["members"].value if "members" in f else None
         if self.pages:
-            return quick_changes(self.article, f["title"].value, [], [], "", f["status"].value, True, only,
-                                 f["summary"].value, self.image_link)
+            out = quick_changes(self.article, f["title"].value, [], [], "", f["status"].value, True, only,
+                                f["summary"].value, self.image_link)
+            if self.selling:
+                data, wrong = self.product_changes()
+                if wrong:
+                    out.errors["product"] = "。".join(wrong)
+                elif data:
+                    out.values["product"] = data
+            return out
         return quick_changes(self.article, f["title"].value, self.chosen, f["tags"].value, f["date"].value,
                              f["status"].value, members=only, summary=f["summary"].value, image=self.image_link)
 
@@ -2744,7 +2771,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
                 if k in self.fields:
                     self.fields[k].error = meta.errors.get(k)
             if meta.errors:
-                if "date" in meta.errors:
+                if "date" in meta.errors or "product" in meta.errors:
                     self.panel.visible = True
                 self.say("", " ".join(meta.errors.values()))
                 return False

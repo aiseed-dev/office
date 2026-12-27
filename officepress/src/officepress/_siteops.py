@@ -90,6 +90,7 @@ class Article(_Result):
     summary: str = ""         # as written in the head of the page
     image: str = ""           # the featured picture: a link as written in the head of the page
     members: bool = False     # only the members of the site can read it (`_members`)
+    product_data: dict = field(default_factory=dict)    # the lines of a product (`_shop`), as written
     scheduled: bool = False   # not a draft, but dated later than now: the build leaves it out until then
     changed: bool = False     # not saved yet (new, edited or deleted since the last save)
     state: str = ""           # "" | "new" | "modified" | "deleted"
@@ -671,7 +672,7 @@ def _info_of(rel: str, text: str) -> Article:
     a.title = page.title or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     a.date, a.categories, a.draft, a.tags = page.date, page.categories, page.draft, page.tags
     a.author, a.order, a.members = page.author, page.order, page.members
-    a.summary, a.image = page.summary, page.image
+    a.summary, a.image, a.product_data = page.summary, page.image, page.product_data
     a.kind = "article" if page.date else "page"
     return a
 
@@ -708,15 +709,17 @@ _FM_KEYS = {"title": ("title", "タイトル", "題名"), "date": ("date", "日�
             "category": ("category", "categories", "カテゴリー", "カテゴリ", "分類"),
             "tags": ("tags", "tag", "タグ"),
             "draft": ("draft", "下書き"), "members": ("members", "会員だけ"),
-            "author": ("author", "著者"), "summary": _site._SUMMARY_NAMES, "image": ("image", "画像")}
+            "author": ("author", "著者"), "summary": _site._SUMMARY_NAMES, "image": ("image", "画像"), **_site.PRODUCT_NAMES}
 
 
 def set_article_meta(folder: str, path: str, title: str | None = None, categories=None,
                      date=None, draft: bool | None = None, tags=None, members: bool | None = None,
-                     author: str | None = None, summary: str | None = None, image: str | None = None) -> Article:
+                     author: str | None = None, summary: str | None = None, image: str | None = None,
+                     product: dict | None = None) -> Article:
     """Writes the title, categories, tags, date, draft mark, mark for members, author, summary and featured picture of a Markdown article
     into its front matter. An argument that is None is left as it is. Only the lines of those keys change; the
     other lines of the file are kept byte for byte, and a file without front matter gets one.
+    `product` has lines of 商品データ (the keys of `site.PRODUCT_NAMES`); "" takes a line out.
     `path` is under the site folder (as `Article.path`). Returns the article as listed."""
     f = _site_folder(folder)
     rel = path.replace(os.sep, "/")
@@ -755,6 +758,10 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
     for name, value in (("author", author), ("summary", summary), ("image", image)):
         if value is not None:
             new[name] = f"{name}: {_fm_text(str(value))}" if str(value).strip() else ""
+    for name, value in (product or {}).items():
+        if name not in _site.PRODUCT_NAMES or not re.fullmatch(r"[\w.,-]*", str(value)):
+            raise SiteError(f"商品データの形が正しくありません: {name}")
+        new[name] = f"{name}: {value}" if value else ""
     head = lines[1:end] if has_fm else []
     rest = lines[end + 1:] if has_fm else lines
     out: list = []
@@ -1536,6 +1543,9 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
         from . import _members
         _members.keep(w, report.private)
         out["warnings"] += _members.not_ready(w)
+        from . import _shop
+        _members.keep(w, report.shop, _shop.PRIVATE_DIR)
+        out["warnings"] += _shop.not_ready(w)
     out["broken_links"] = [f"{p} -> {l}" for p, l in report.broken_links]
     if kind == "folder":
         dest = os.path.abspath(os.path.expanduser(s.target_folder.strip()))
@@ -2244,7 +2254,7 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--language", default="ja")
     p.add_argument("--accept-new-host-key", action="store_true")
 
-    from . import _comments, _design, _forms, _inquiries, _members, _menus, _plugins, _sitecontent
+    from . import _comments, _design, _forms, _inquiries, _members, _menus, _orders, _plugins, _sitecontent
     _sitecontent.add_commands(cmd)
     _menus.add_commands(cmd)
     _comments.add_commands(cmd)
@@ -2253,6 +2263,7 @@ def main(argv: list | None = None) -> int:
     _inquiries.add_commands(cmd)
     _plugins.add_commands(cmd)
     _members.add_commands(cmd)
+    _orders.add_commands(cmd)
 
     a = ap.parse_args(argv)
     js = getattr(a, "json", False)
@@ -2276,6 +2287,8 @@ def main(argv: list | None = None) -> int:
             rc = _plugins.run(a, _emit)
         if rc is None:
             rc = _members.run(a, _emit)
+        if rc is None:
+            rc = _orders.run(a, _emit)
         if rc is not None:
             return rc
         if a.cmd == "add-writer":

@@ -307,6 +307,7 @@ class Page:
     author: str = ""
     draft: bool = False
     members: bool = False     # only the members of the site can read it (`_members`)
+    product_data: dict = field(default_factory=dict)    # what its head says of it as a product (`_shop`)
     order: int = 0            # the place of a fixed page in the default menu
     scheduled: bool = False   # not a draft, but dated after the time of the build (`is_scheduled`)
     body: str = ""            # HTML of the body (title heading included)
@@ -515,6 +516,11 @@ def _meta_value(meta: dict, *names):
     return None
 
 
+# 商品データ of a product (`_shop`): the key -> its names in the head of a page
+PRODUCT_NAMES = {"sku": ("sku",), "regular_price": ("regular_price", "標準価格"), "sale_price": ("sale_price", "セール価格"),
+                 "tax_rate": ("tax_rate", "税率"), "manage_stock": ("manage_stock", "在庫を管理"), "free_shipping": ("free_shipping", "送料無料")}
+
+
 def _apply_meta(page: Page, meta: dict, problems: list):
     t = _meta_value(meta, "title", "タイトル", "題名")
     if t:
@@ -530,6 +536,7 @@ def _apply_meta(page: Page, meta: dict, problems: list):
     page.author = ", ".join(_as_list(author)) if isinstance(author, list) else str(author or "").strip()
     page.draft = _truthy(_meta_value(meta, "draft", "下書き") or "")
     page.members = _truthy(_meta_value(meta, "members", "会員だけ") or "")
+    page.product_data = {k: str(v).strip() for k, names in PRODUCT_NAMES.items() if (v := _meta_value(meta, *names)) not in (None, "")}
     page.summary = " ".join(str(_meta_value(meta, *_SUMMARY_NAMES) or "").split())
     image = _meta_value(meta, "image", "画像")
     page.image = image.strip() if isinstance(image, str) else ""
@@ -782,6 +789,7 @@ class Report:
     no_alt: list = field(default_factory=list)      # (page, picture) without words for the picture
     members: list = field(default_factory=list)     # pages for members: the site has their title only
     private: dict = field(default_factory=dict, repr=False)     # what only members get: path -> bytes. Not written by `build`
+    shop: dict = field(default_factory=dict, repr=False)        # the files of the shop for the server, in the same way (`_shop`)
 
     def __str__(self) -> str:
         lines = [
@@ -1068,6 +1076,7 @@ class _Builder:
         self.mail_check = None         # the plugin メールアドレスの本人確認, read with the forms
         self.login = None              # the plugin 会員のログイン, if it works on this site
         self.login_address = ""
+        self.shop = None               # the shop of this build (`_shop.Site`)
         self.private: dict = {}        # path of a page or file for members -> bytes
         self.private_copies: dict = {} # like `copies`, for the files that a page for members names
         self.toc = self.related = self.analytics = None     # the settings of these plugins
@@ -1418,6 +1427,9 @@ class _Builder:
             source = f.read().decode("utf-8", "replace")
         self.r.no_alt += [(page.rel, src) for src in pictures_without_words(source, page.kind)]
         plain, headings = _parts().heading_ids(self.fill_forms(page, self.rewrite(page, page.body)))
+        sale = self.shop.product_box(self, page) if self.shop else ""
+        if sale:        # under the title
+            plain = plain.replace("</h1>", "</h1>\n" + sale, 1) if "</h1>" in plain else sale + plain
         toc = ""
         if self.wants_toc(page, headings):
             toc = _parts().contents(headings, self.words["toc"])
@@ -1483,6 +1495,12 @@ class _Builder:
         base = f'<base href="{_esc(self.s.url + quote(url, safe="/-_.~"))}">'       # for what the design writes in other ways
         return re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + base, html, count=1)
 
+    def frame(self) -> bytes:
+        """The look of the site for a screen that the server makes (`_members.FRAME_TITLE` and `FRAME_BODY`)."""
+        from . import _members
+        html = self.wrap("index.html", _members.FRAME_TITLE, _members.FRAME_BODY + "\n", self.default_css, content=_members.FRAME_BODY, bare=True)
+        return self.private_links("index.html", html).encode("utf-8")
+
     def finish_private(self) -> dict:
         """The files for `_members`: the pages, the files that no public page has, the look of the
         screens of the login, and the list of all this."""
@@ -1495,8 +1513,7 @@ class _Builder:
                 self.private[rel] = f.read()
         pages = [p for p in self.articles + sorted(self.fixed, key=lambda p: (p.order, p.title, p.rel)) if p.members]
         out = {"page/" + rel: self.private_links(rel, data).encode("utf-8") if isinstance(data, str) else data for rel, data in self.private.items()}
-        frame = self.wrap("index.html", _members.FRAME_TITLE, _members.FRAME_BODY + "\n", self.default_css, content=_members.FRAME_BODY, bare=True)
-        out[_members.FRAME] = self.private_links("index.html", frame).encode("utf-8")
+        out[_members.FRAME] = self.frame()
         out[_members.LIST] = json.dumps({
             "pages": [{"url": p.url, "title": p.title, "date": p.date.strftime(self.s.date_format) if p.date else ""} for p in pages],
             "files": sorted(self.private)}, ensure_ascii=False).encode("utf-8")
@@ -1873,13 +1890,15 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     login = _login_of(folder, s, pages, r, _show)
     pages = [p for p in pages if not p.members or login]
     r.members = [p.rel for p in pages if p.members]
+    from . import _shop
+    shop = _shop.Site(folder, s, pages, r.warnings)
     r.untitled = [p.rel for p in pages if p.untitled]
     r.articles = sum(1 for p in pages if p.is_article)
     r.fixed_pages = len(pages) - r.articles
 
     b = _Builder(folder, s, pages, r)
     b.renamed, b.never_public = _former_names(folder)
-    b.default_css = default_css
+    b.default_css, b.shop = default_css, shop
     if login:
         from . import _members
         b.login, b.login_address = login, _members.address(s)
@@ -1896,6 +1915,7 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     for p in pages:
         b.build_page(p)
     b.build_lists()
+    shop.build(b)
     b.feed()
     for css, name in b.css_files.items():
         b.files[name] = (css + ("" if "page" in b.design else SITE_CSS)).encode("utf-8")
@@ -1928,6 +1948,7 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     _parts().sitemap(b)
     if login:
         r.private = b.finish_private()
+    r.shop = shop.private(b)
     r.broken_links = sorted(set(r.broken_links))
     r.unknown_marks = sorted(b.unknown)
     r.forms = b.form_pages
@@ -1994,6 +2015,8 @@ _FORM_OPS = ("Form", "Mail", "list_forms", "get_form", "save_form", "copy_form",
 _INQUIRY_OPS = ("list_inquiries", "set_inquiries", "delete_inquiries")
 _PLUGIN_OPS = ("Plugin", "list_plugins", "set_plugin")
 _MEMBER_OPS = ("list_members", "add_members", "set_members", "delete_members")
+_SHOP_OPS = ("Product", "list_products", "new_product")
+_ORDER_OPS = ("list_orders", "change_order", "resend_order", "delete_orders", "list_stock", "set_stock")
 _COMMENT_OPS = ("check_submission", "judge", "read_comments", "review_comments", "moderate_comment")
 
 
@@ -2020,6 +2043,12 @@ def __getattr__(name):
     if name in _MEMBER_OPS:
         from . import _members
         return getattr(_members, name)
+    if name in _SHOP_OPS:
+        from . import _shop
+        return getattr(_shop, name)
+    if name in _ORDER_OPS:
+        from . import _orders
+        return getattr(_orders, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

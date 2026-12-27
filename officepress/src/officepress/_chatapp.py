@@ -5,6 +5,7 @@ from __future__ import annotations
 from . import _chat as chat
 from . import _forms as forms
 from . import _plugins as plugins
+from . import _shop as shop
 from . import _siteapp as app
 
 T = {
@@ -71,6 +72,7 @@ class ChatScreens:
             ft.Row([self.field(t("ch_name"), r.name, expand=True, hint_text=t("ch_hint"), on_change=name(r)), self.link(t("ch_remove"), remove(r))],
                    spacing=12),
             ft.Text(t("ch_forms"), size=13, weight=ft.FontWeight.W_600),
+            *([ft.Checkbox(label=t("m_orders"), value=chat.ORDERS not in r.skip, on_change=pick(r, chat.ORDERS))] if shop.is_on(self.folder) else []),
             *([ft.Checkbox(label=f.title, value=f.id not in r.skip, on_change=pick(r, f.id)) for f in self.ch_forms] or [quiet(t("ch_no_forms"))])])
             for r in c.rooms]
         self.body.controls = [

@@ -471,7 +471,7 @@ To accept messages only from people who own the mail address they wrote, use the
 
 プラグイン lists the plugins that come with OfficePress. All are off at first. 有効化 turns one on, 無効化 turns it off, and 設定 opens its settings. The settings are kept when you turn it off. The site changes the next time you publish.
 
-目次, 関連記事 and Google アナリティクス work for a site of one person too. The other three need a server of your own.
+目次, 関連記事 and Google アナリティクス work for a site of one person too. The other four need a server of your own. On a personal site, ショップ shows the products and their prices only.
 
 ==== The table of contents
 
@@ -617,6 +617,84 @@ Put check marks at the left of the rows, choose from 一括操作 and press 適�
 
 In 会員を追加, write one person per line, like `佐藤 太郎, taro@example.com`. You can also paste two columns from Excel, the name and the mail address. Up to 2000 people at a time, or 50 when you choose 登録したことをメールで知らせる, which sends each of them a mail.
 
+==== A shop
+
+The plugin ショップ makes pages of products and a cart, and receives orders. Customers pay by bank transfer, before the goods are sent. There is no other way to pay. Orders need a server of your own. The names and the steps are those of WooCommerce.
+
+When the plugin is on, the menu at the left has 商品 (products) and 注文 (orders). Fill in 設定 first. The plugin cannot be turned on while one of these is empty: 振込先, 支払いの期限, 発送までの日数, 定額送料, 販売業者, 運営責任者, 所在地, 電話番号, お客様が問い合わせるメールアドレス, 返品とキャンセル.
+
+[cols="1,3"]
+|===
+|Setting |Meaning
+
+|振込先 |The bank, the branch, the kind, the number and the name of the account. Only the screen and the mail of a customer who ordered show it. No page of the site does
+|支払いの期限 |How many days a customer has to pay, from the day of the order. 1 to 90, and 7 at first
+|商品代金と送料のほかに、お客様が負担するお金 |What else the customer pays, such as the fee of the bank
+|合計に、消費税の内訳を出す |Shows the consumption tax in the total, for 10% and 8% apart. It is rounded down to a yen once for each rate. The shipping has 10%
+|定額送料, 送料無料になる商品の合計 |The shipping is the same for the whole country. 0 means free. It can be free from a sum of products that you choose
+|発送までの日数 |How many days after the payment you send the goods at the latest
+|新しい注文を知らせる宛先 |This address gets a mail with the number of the order, the name and the total only
+|===
+
+From the settings the plugin makes the page 特定商取引法に基づく表記 (`特定商取引法.html`), which the Japanese act on specified commercial transactions asks for, and the screen 注文内容の最終確認. Whether the content meets the law is for the shop to check.
+The addresses of the list of products (`商品/index.html`), the cart and that page are under the settings. Add them with カスタムリンク in メニュー of 外観 to open them from the menu of the site.
+
+===== Products
+
+新商品を追加 under 商品 asks for the name and the price. A product is a file in the folder `商品/`, and is made as a draft. Write its description in the editor, and change the price in 商品データ in the panel at the right.
+
+image::../images/products.png[The list of products,720]
+
+[cols="1,1,3"]
+|===
+|商品データ |At the top of the file |Meaning
+
+|標準価格 |`regular_price` |The price with tax, in whole yen
+|セール価格 |`sale_price` |A lower price. The page shows both, the regular price with a line through it
+|消費税 |`tax_rate` |`10` or `8` (the reduced rate). 10% when it is not there
+|SKU |`sku` |The number of the product: letters and digits, `.`, `_` and `-`, up to 40 characters. No two products can have the same
+|この商品の在庫数を追跡 |`manage_stock` |With `true`, no order is taken for more than there is in stock. Without it, the product is always sold
+|この商品には、送料がかからない |`free_shipping` |An order with only such products (`true`) has free shipping
+|===
+
+The price and the description come to the site when you press 公開. A product with a wrong price or SKU has a page but cannot be bought, and the report of the publish says why.
+The number in stock is on the server. Change it with 在庫数を変える in the row of the list. It works at once. A product whose stock is tracked is 在庫切れ (sold out) until you enter a number. When an order came in while you were typing, nothing changes and a message says so. Load the list again and enter the number again.
+
+===== What a customer does
+
+. Press お買い物カゴに追加 on the page of a product. The cart stays in a cookie of the customer's browser for 7 days. It holds up to 30 products, and up to 99 of each.
+. Press 購入手続きに進む, and fill in the name, the address, the phone number and the mail address. A check mark agrees to get the notice of acceptance by mail. The law asks for a notice on paper unless the customer agrees.
+. Look at 注文内容の最終確認, with the products, the shipping, the total, when to pay, when the goods are sent and the conditions for returns, and press 注文する.
+. The screen 注文を完了しました, and a mail with the same content, show the bank account and the last day to pay.
+
+When a price, the shipping or a condition changes while this last page is open, no order is made and the page is shown again with the new content. Pressing 注文する twice makes one order.
+
+===== Orders
+
+注文 lists the orders, the newest first. A 管理者 and an 編集者 can use it. An order that was not paid in time, and one with a mail that could not be sent, has a note under the name. Nothing is cancelled by itself.
+
+image::../images/order.png[The screen of an order,720]
+
+Open an order, choose 新しいステータス and press 変える. With a check mark at お客様にメールで知らせる, the customer gets a mail. メールに書き足す文 is for words of your own, such as the number of the parcel.
+
+[cols="1,2,2"]
+|===
+|Status |Meaning |The mail says
+
+|保留中 |The order is there, and waits for the money. The goods are already taken out of the stock |The bank account and the last day to pay
+|処理中 |The money came. Look at your bank account, enter 入金日 (the day of the payment) and change it |The sum and the day of the payment, that the order is accepted, and until when the goods are sent
+|完了 |The goods are sent |That they are sent
+|キャンセル済み |Cancelled before the payment |That it is cancelled, and to send no money
+|返金済み |Cancelled after the payment. You pay the money back at your bank |How the money comes back. You must write this when a mail is sent
+|===
+
+For キャンセル済み and 返金済み, 商品を在庫に戻す puts the goods back into the stock. After a mistake you can go back from 処理中 to 保留中, from 完了 to 処理中, and from キャンセル済み to 保留中. No mail is sent then. There is no way back from 返金済み.
+When somebody else changed the order before you, nothing changes and a message says so.
+When a mail cannot be sent, the status changes all the same, and the screen says why. 今のステータスのメールをもう一度送る sends it again, without the words that you added.
+完全に削除する deletes an order that is 完了, キャンセル済み or 返金済み. It cannot be undone.
+
+There are no card payments, no cash on delivery, no sizes or colours of a product, no coupons, no shipping by prefecture and no list of orders for the customer.
+
 ==== Telling a chat
 
 The plugin チャットへの通知 tells the staff in a chat that a message came through a form. Like the forms, it needs a server of your own.
@@ -629,6 +707,7 @@ image::../images/chat.png[The settings of チャットへの通知,720]
 . Press 保存, turn the plugin on in プラグイン, and publish the site.
 . The administrator of the server writes the address or the token of the chat into a file on the server, under the same name (see "Preparing the notices to a chat" in part 2).
 
+When ショップ is on, 注文 is among the forms. The chat is told that there is a new order, with its number, the date and the time only.
 The chat gets the title of the site, the name of the form, and the date and time. It does not get the name, the mail address or the text of the visitor, because the chat belongs to another company. Read the message in 受信メッセージ.
 A message that went into スパム is not told. With メールアドレスの本人確認, the chat is told when the address has been confirmed.
 A message is kept when its notice cannot be sent. Open it in 受信メッセージ to see whether the notice was sent, and why not.
@@ -776,6 +855,7 @@ officepress add-writer hanako --repo /srv/blog.git \
 |Publish (`officepress-publish`) |yes |yes |yes |no
 |Read, move and delete 受信メッセージ (`officepress-inquiries`) |yes |yes |no |no
 |List, add, approve and delete members (`officepress-members`) |yes |no |no |no
+|See and change orders, change the stock (`officepress-orders`) |yes |yes |no |no
 |Take in the changes of others |yes |yes |yes |yes
 |Save changes |yes |yes |yes |own drafts only
 |===
@@ -798,6 +878,7 @@ With this key, the server runs only these commands. It refuses everything else w
 * `officepress-publish`: builds and publishes the site, for 管理者, 編集者 and 投稿者
 * `officepress-inquiries`: lists, moves and deletes the messages of the contact forms, for 管理者 and 編集者
 * `officepress-members`: lists, adds, approves, stops and deletes members, for 管理者 only
+* `officepress-orders`: lists the orders of the shop, changes their status, sends a mail again, deletes orders and changes the stock, for 管理者 and 編集者 only
 
 The server's repository gets a hook that checks what is pushed (`setup-server` installs it). For every new commit, the hook checks that the author and the committer have the name and the e-mail of this key's writer. If not, it refuses the push with a reason in Japanese, so nobody can send a change in another writer's name. For a 寄稿者 it also checks the changed files, as described above. A repository without a list of writers is not checked. A forced push and the removal of a branch are refused too.
 In the first setup, the app sets the name and the e-mail of the server's list as the writer of the site folder on this PC.
@@ -876,6 +957,7 @@ www.example.jp {
     encode gzip
     reverse_proxy /officepress-form 127.0.0.1:8765
     reverse_proxy /officepress-member/* 127.0.0.1:8765
+    reverse_proxy /officepress-shop/* 127.0.0.1:8765
     file_server
     handle_errors {
         @missing expression {err.status_code} == 404
@@ -887,7 +969,7 @@ www.example.jp {
 }
 ----
 
-Load it with `sudo systemctl reload caddy`. Caddy gets the HTTPS certificate by itself. For that, the domain must point to this server, and the server must be reachable from outside on ports 80 and 443. The line with `/officepress-member/*` is for the plugin 会員のログイン.
+Load it with `sudo systemctl reload caddy`. Caddy gets the HTTPS certificate by itself. For that, the domain must point to this server, and the server must be reachable from outside on ports 80 and 443. The line with `/officepress-member/*` is for the plugin 会員のログイン. The line with `/officepress-shop/*` is for the plugin ショップ.
 
 The limit for one address uses the last address in `X-Forwarded-For`. Use HTTPS for the site, because the forms carry names and addresses.
 
@@ -926,6 +1008,24 @@ After an update of OfficePress, restart the program with `systemctl --user resta
 * The members are files in the folder next to the repository (`/srv/blog.会員` for `/srv/blog.git`), one per person, which only the shared account can read. They are not in git, so include this folder in your backup
 * The source of a page for members is in the repository, like every other page. All writers can read it
 * When the site is published to Cloudflare and you have a server, the login of members uses the server in `フォームの送り先` too
+
+==== The orders of the shop on the server
+
+`officepress receive` also works for the plugin ショップ. `URL` in サイト.toml must be an address that starts with `https://`. For nginx, add this to the `server` of the site too. The example for Caddy above has it already.
+
+[source,nginx]
+----
+location /officepress-shop/ {
+    proxy_pass http://127.0.0.1:8765;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+----
+
+Write the settings for mail (`メール.toml`) as well. Orders are taken without them, but the customers get no mail.
+
+* Each order is a file in the folder next to the repository (`/srv/blog.注文` for `/srv/blog.git`). `shop.json` in the same folder has the numbers in stock and the next number of an order. The first order is 1001. Only the shared account can read them. They are not in git, so put this folder into your backup
+* The server works out the total from the prices of the last publish. The browser sends only the numbers of the products and how many
+* One IP address can send 10 orders in an hour, and one mail address can be used for 5
 
 ==== Registering at Google and Apple
 
@@ -991,6 +1091,13 @@ Anybody who knows the address or the token can write into the chat. Run `chmod 6
 ----
 {"event": "form", "site": "サンプル商店", "url": "https://www.example.jp/", "form": "お問い合わせ",
  "form_id": "1a2b3c4", "id": "20261227-143741-396636ce", "date": "2026-12-27 14:37:41"}
+----
+
+For an order of the shop it sends this JSON.
+
+[source,json]
+----
+{"event": "order", "site": "サンプル商店", "url": "https://www.example.jp/", "id": 1001, "date": "2026-12-27 14:37:41"}
 ----
 
 ==== Where the messages are
@@ -1218,12 +1325,17 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |フォームを追加 |`officepress form-new <folder> <title> --kind contact --to <address>` (`--page` also makes the fixed page. Kinds: `contact`, `department`, `reply`, `brochure`, `booking`, `event`, `survey`)
 |Copy or remove a form |`officepress form-copy <folder> <id>`, `officepress form-delete <folder> <id>`
 |受信メッセージ |`officepress inquiries <folder>` (`--state inbox`, `waiting`, `spam` or `trash`)
-|The plugins, 有効化 and 無効化 |`officepress plugins <folder>`, `officepress plugin <folder> mail-check on` (or `off`). The others are `toc`, `related`, `analytics`, `members` and `chat`
+|The plugins, 有効化 and 無効化 |`officepress plugins <folder>`, `officepress plugin <folder> mail-check on` (or `off`). The others are `toc`, `related`, `analytics`, `members`, `shop` and `chat`
 |会員 |`officepress members <folder>` (`--state active`, `pending`, `new` or `stopped`)
 |会員を追加 |`officepress add-members <folder>` (one person per line on the standard input; `--mail` tells them)
 |Approve, stop or delete members |`officepress member <folder> active <id>` (also `stopped`, `delete`)
 |Move or delete messages |`officepress inquiry <folder> trash <id>` (also `inbox`, `spam`, `delete`)
-|Receive the forms and the logins (on the server) |`officepress receive <working copy>`
+|The products and their stock |`officepress products <folder>`
+|Change the number in stock |`officepress stock <folder> <SKU> <number>`
+|Orders |`officepress orders <folder>` (`--state` is `on-hold`, `processing`, `completed`, `cancelled` or `refunded`)
+|Change the status of an order |`officepress order <folder> <number> processing --paid 2026-12-27` (`--note`: words for the mail, `--restock`: back into the stock, `--no-mail`: send no mail)
+|Delete an order |`officepress order-delete <folder> <number>`
+|Receive the forms, the logins and the orders (on the server) |`officepress receive <working copy>`
 |Read a WordPress export into the site folder |`officepress import-wxr <export file> <folder> --uploads <uploads folder>`
 |A base design into `デザイン/` |`officepress design-use <folder> <name>` (list: `design-list`)
 |The designs of the site, change to one |`officepress design-list <folder>`, `officepress design-switch <folder> <name>` (`""` is the plain look)

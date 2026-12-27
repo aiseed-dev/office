@@ -626,7 +626,7 @@ def notes_text(name: str | None = None) -> str:
     add("")
     add("リンクが入っている印(`{カテゴリー}`、`{記事.カテゴリー}`、`{記事.タグ}` など)は、`a` の要素の中に書きません。`a` の中に `a` は入れられないためです。")
     add("カテゴリーとタグは、2 つ以上入ることがあります。")
-    add("本文では、`.columns` と `.columns-2` から `.columns-4`(横に並べる列)、`.gallery`(画像の並び)、`.toc`、`.related` のクラスも使います。元になるデザインの `style.css` に、書き方の例があります。\n")
+    add("本文では、`.columns` と `.columns-2` から `.columns-4`(横に並べる列)、`.gallery`(画像の並び)、`.toc`、`.related` のクラスも使います。「ショップ」のプラグインを使うサイトでは、`.officepress-shop` の中に、`.price`(価格)、`.products`(商品の一覧)、`.shop_table`(お買い物カゴの表)、`.button`(ボタン)があります。元になるデザインの `style.css` に、書き方の例があります。\n")
     add("## 変えてよい物と、変えない物\n")
     add("変えてよい物:")
     add("- CSS の全部。")

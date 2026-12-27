@@ -99,8 +99,10 @@ check(app.list_page(many, 9)[1] == 3 and app.list_page([], 1) == ([], 1, 1), "a 
 check(app.list_columns(1100) == ["author", "categories", "tags", "comments", "date"], app.list_columns(1100))
 check("tags" not in app.list_columns(700) and app.list_columns(100) == ["date"], "narrow: the date stays")
 check(app.list_columns(1100, True) == ["author", "comments", "date"], "fixed pages")
-check([s for s, _i, _subs in app.MENU] == ["dashboard", "posts", "media", "pages", "comments", "contact", "appearance", "plugins", "users", "tools", "settings"],
+check([s for s, _i, _subs in app.MENU] == ["dashboard", "posts", "media", "pages", "comments", "contact", "products", "orders", "appearance", "plugins", "users", "tools", "settings"],
       "the order of the menu of WordPress (お問い合わせ is where Contact Form 7 puts it)")
+check(not any(s in ("products", "orders") for s, _i, _subs in app.menu_for(False)) and app.menu_for(False, True) == app.MENU, "the shop is in the menu when it is on")
+check(not any(s in ("products", "orders") for s, _i, _subs in app.menu_for(True, True)), "not for a 寄稿者")
 check(all("m_" + s in app.T and all(label in app.T for _k, label in subs) for s, _i, subs in app.MENU), "labels")
 check(app.menu_section("tags") == "posts" and app.menu_section("") == "", "menu_section")
 # the start of the app: `main` without a window

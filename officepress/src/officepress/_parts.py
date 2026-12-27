@@ -18,6 +18,7 @@ from . import site as _site
 _esc = _site._esc
 _HEADING = re.compile(r"<h([2-6])\b([^>]*)>(.*?)</h\1\s*>", re.S | re.I)
 _ID = re.compile(r"""\bid\s*=\s*(["'])(.*?)\1""", re.S | re.I)
+_SHOP_PAGES = ("商品/index.html", "特定商取引法.html")       # those of `_shop`
 TOC_LEVELS = 3           # a deeper heading is not in the table of contents
 DESCRIPTION_MAX = 160    # characters of the text for social sites
 # What social sites take as a picture. They do not show an svg
@@ -115,15 +116,18 @@ def trail(b, url: str, title: str, page) -> list:
     if page is not None and page.is_article:
         out += [(c, b._cat_url(c)) for c in page.categories[:1] if c in b.cats]
     elif page is not None:
+        from . import _shop
         # a fixed page in a folder is under the page of the folder: 会社.md or 会社/index.md
         urls = {p.url: p for p in b.pages}
+        if b.shop and page.rel in b.shop.items and _shop.LIST_URL not in urls:
+            return out + [(_shop.LIST_TITLE, _shop.LIST_URL), (title, url)]
         parts = posixpath.dirname(url).split("/") if posixpath.dirname(url) else []
         for n in range(1, len(parts) + 1):
             d = "/".join(parts[:n])
             above = urls.get(d + ".html") or urls.get(d + "/index.html")
             if above is not None and above.url != url:
                 out.append((above.title, above.url))
-    elif url != "archive.html":
+    elif url not in ("archive.html", *_SHOP_PAGES):
         out.append((w["archive"], "archive.html"))
         for terms, url_of in ((b.cats, b._cat_url), (b.tags, b._tag_url)):
             title = next((c for c in terms if url_of(c) == url), title)

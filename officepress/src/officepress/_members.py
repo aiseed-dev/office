@@ -113,11 +113,11 @@ def save(folder: str, c: Login) -> Login:
     return c
 
 
-def address(s) -> str:
-    """The full address of the login, or "" if this site has nothing that could answer there."""
+def address(s, prefix: str = PREFIX) -> str:
+    """The full address of the login (or of another `prefix`), or "" if this site has nothing that could answer there."""
     if ops._personal(s) or not s.url or ops._target_kind(s) != "folder" and not s.form_action.strip():
         return ""
-    where = urljoin(check.receiver_address(s), PREFIX)
+    where = urljoin(check.receiver_address(s), prefix)
     u = urlsplit(where)
     # the cookies are for https only; a browser makes an exception for its own machine
     return where if u.scheme == "https" or u.scheme == "http" and u.hostname in ("localhost", "127.0.0.1") else ""
@@ -167,10 +167,13 @@ def store_path(repo: str) -> str:
     return inq.store_path(repo).removesuffix(".問い合わせ") + ".会員"
 
 
-@contextlib.contextmanager
 def _locked(repo: str):
+    return locked_folder(store_path(repo))
+
+
+@contextlib.contextmanager
+def locked_folder(d: str):
     """The program for the browsers and the commands of the app change the same files."""
-    d = store_path(repo)
     os.makedirs(d, mode=0o700, exist_ok=True)
     os.chmod(d, 0o700)
     with open(os.path.join(d, ".lock"), "w") as fh:
@@ -430,10 +433,10 @@ def private_dir(work: str) -> str:
     return os.path.join(work, PRIVATE_DIR)
 
 
-def keep(work: str, files: dict):
+def keep(work: str, files: dict, folder: str = PRIVATE_DIR):
     """Writes what the build made for members only (`Report.private`) to where only this account can
-    read it, and removes what is not there any more."""
-    d = private_dir(work)
+    read it, and removes what is not there any more. `folder`: another place of the same kind."""
+    d = os.path.join(work, folder)
     if files or os.path.isdir(d):
         os.makedirs(d, mode=0o700, exist_ok=True)
         os.chmod(d, 0o700)
@@ -508,6 +511,14 @@ class Members:
         return _Visit(self, c, s, address(s), there, {}).came_back(got, cookie)
 
 
+def same_site(here: str, headers):
+    """Another site must not send a form of ours, for example to log somebody in as another member."""
+    u = urlsplit(here)
+    origin, site = headers.get("Origin", ""), headers.get("Sec-Fetch-Site", "")
+    if site not in ("", "same-origin") or origin and origin != f"{u.scheme}://{u.netloc}":
+        raise inq.Refused(403, f"このページからは送れません。{here} を開いて、もう一度試してください。")
+
+
 class _Visit:
     def __init__(self, members: Members, c: Login, s, here: str, there: dict, headers, ip: str = ""):
         self.m, self.repo, self.c, self.s, self.here, self.there, self.headers = members, members.repo, c, s, here, there, headers
@@ -515,11 +526,7 @@ class _Visit:
         self.said = lambda key: ""
 
     def same_site(self):
-        """Another site must not send a form of ours, for example to log somebody in as another member."""
-        u = urlsplit(self.here)
-        origin, site = self.headers.get("Origin", ""), self.headers.get("Sec-Fetch-Site", "")
-        if site not in ("", "same-origin") or origin and origin != f"{u.scheme}://{u.netloc}":
-            raise inq.Refused(403, f"このページからは送れません。{self.here} を開いて、もう一度試してください。")
+        same_site(self.here, self.headers)
 
     def who(self) -> dict | None:
         """The member of this browser."""

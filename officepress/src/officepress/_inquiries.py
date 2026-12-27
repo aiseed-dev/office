@@ -16,7 +16,8 @@ The answer needs no JavaScript: after a form is accepted the browser goes back t
 shows the words of thanks (`:target`); otherwise it gets the page again with what was typed and
 what is wrong with it.
 
-The same program answers under `/officepress-member/` for the plugin 会員のログイン (`_members`).
+The same program answers under `/officepress-member/` for the plugin 会員のログイン (`_members`), and under
+`/officepress-shop/` for the plugin ショップ (`_orders`).
 """
 
 from __future__ import annotations
@@ -679,8 +680,8 @@ def cookie_of(headers, name: str) -> str:
 
 def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-    from . import _members
-    members = _members.Members(receiver)
+    from . import _members, _orders, _shop
+    members, orders = _members.Members(receiver), _orders.Shop(receiver)
 
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version = "officepress", ""
@@ -688,7 +689,7 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
 
         def answer(self, status: int, text: str, kind: str = "text/plain", to: str = "", cookie: str = "", file: str = ""):
             data = text.encode("utf-8")
-            member = self.path.startswith(_members.PREFIX)
+            member = self.path.startswith((_members.PREFIX, _shop.PREFIX))
             self.send_response(status)
             if to:
                 self.send_header("Location", to)
@@ -700,7 +701,8 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
             self.send_header("X-Content-Type-Options", "nosniff")
             # an address of ours can hold a secret. With `no-referrer` a browser does not say either from
             # which site a form comes, and the login wants to know that
-            self.send_header("Referrer-Policy", "same-origin" if member else "no-referrer")
+            # (the address of an order is a secret that lasts, and its page has no form)
+            self.send_header("Referrer-Policy", "same-origin" if member and not self.path.startswith(_shop.PREFIX + "order") else "no-referrer")
             if member:
                 self.send_header("X-Robots-Tag", "noindex")
                 self.send_header("X-Frame-Options", "SAMEORIGIN")
@@ -755,6 +757,9 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
             if self.path.startswith(_members.PREFIX):
                 self.reply(lambda: members.handle("GET", self.path[len(_members.PREFIX):], dict, self.headers, self.ip()))
                 return
+            if self.path.startswith(_shop.PREFIX):
+                self.reply(lambda: orders.handle("GET", self.path[len(_shop.PREFIX):], dict, self.headers, self.ip()))
+                return
             try:
                 q = parse_qs(urlsplit(self.path).query, encoding="utf-8", errors="replace", max_num_fields=50)
             except ValueError:
@@ -792,6 +797,8 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
                 return (sent.get(key) or [""])[0]
             if self.path.startswith(_members.PREFIX):
                 self.reply(lambda: members.handle("POST", self.path[len(_members.PREFIX):], lambda: sent, self.headers, self.ip()))
+            elif self.path.startswith(_shop.PREFIX):
+                self.reply(lambda: orders.handle("POST", self.path[len(_shop.PREFIX):], lambda: sent, self.headers, self.ip()))
             elif got("_confirm"):
                 self.reply(lambda: receiver.take_link(got("_confirm")))
             elif got("_with"):
@@ -805,6 +812,7 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 8765):
             pass                        # the log of the web server in front has the addresses
 
     class Server(ThreadingHTTPServer):
+        request_queue_size = 128            # with the 5 of the library, a few senders at the same moment are cut off
         daemon_threads = False          # a stop waits for the mails
 
     return Server((host, port), Handler)

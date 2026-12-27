@@ -6,6 +6,7 @@
 #   PYTHONPATH=officepress/src <a Python with flet> officepress/tests/test_site_screens.py
 import asyncio
 import dataclasses
+import datetime
 import inspect
 import os
 import shutil
@@ -38,6 +39,8 @@ from officepress import _forms as forms  # noqa: E402
 from officepress import _inquiries as inq  # noqa: E402
 from officepress import _members as members  # noqa: E402
 from officepress import _mailcheck as mailcheck  # noqa: E402
+from officepress import _orders as orders  # noqa: E402
+from officepress import _shop as shop  # noqa: E402
 from officepress import _siteapp as app  # noqa: E402
 from officepress import _siteops as ops  # noqa: E402
 from officepress import _toc as toc  # noqa: E402
@@ -452,6 +455,117 @@ async def drive(page):
         await a.on_resize()
         check(t("col_date") not in words(a.body), "a narrow window has fewer columns")
         page.width = 1100
+
+    # ショップ: the settings, a product, its data in the editor, the stock, and an order
+    if os.name != "nt":
+        await shop_screens(a, page)
+
+
+async def shop_screens(a, page):
+    check(t("m_orders") not in words(a.menu), "not in the menu before it is on")
+    await a.open_plugin("shop")
+    boxes = {x.label: x for x in parts(a.body) if isinstance(x, ft.TextField)}
+    for key, value in (("sh_bank", "サンプル銀行 普通 0000000"), ("sh_seller", "サンプル商店"), ("sh_manager", "山田 花子"), ("sh_address", "東京都千代田区 1-1"),
+                       ("sh_phone", "03-0000-0000"), ("sh_mail", "shop@example.jp"), ("sh_returns", "8 日以内")):
+        boxes[t(key)].value = value
+        await call(boxes[t(key)].on_change, boxes[t(key)])
+    fee, days = boxes[t("sh_fee")], boxes[t("sh_ship_days", max=shop.MAX_DAYS)]
+    fee.value, days.value = "六百", "3"
+    await call(fee.on_change, fee)
+    await call(days.on_change, days)
+    await click(a.body, t("save_form"))
+    check("定額送料" in a.error.value and shop.load(S).fee is None, a.error.value)
+    fee.value = "1,000"
+    await call(fee.on_change, fee)
+    await click(a.body, t("save_form"))
+    check(shop.load(S).fee == 1000 and shop.load(S).ship_days == 3 and not a.error.value, (shop.load(S), a.error.value))
+    await call(a.go("plugins"))
+    await a.do_plugin("shop", "ショップ", True)
+    check(shop.is_on(S) and t("m_orders") in words(a.menu) and t("m_products") in words(a.menu), (a.error.value, words(a.menu)))
+    # a new product opens in the editor, with 商品データ in the panel
+    await call(a.go("new_product"))
+    a.fields["title"].value, a.fields["price"].value = "緑茶 100g", "1,200"
+    await click(a.body, t("create"))
+    rel = "商品/緑茶-100g.md"
+    f = os.path.join(S, *rel.split("/"))
+    check(a.current == rel and a.selling and t("pd_head") in words(a.panel) and t("to_products") in words(a.bar) and "date" not in a.fields, (a.current, a.error.value))
+    before = read(f)
+    check(not a.panel_changes().values and await a.write_article() and read(f) == before, "opened and saved: the same bytes")
+    a.fields["sale_price"].value = "1,300"
+    check(not await a.write_article() and "セール価格" in a.error.value and read(f) == before, a.error.value)
+    a.fields["sale_price"].value, a.fields["tax_rate"].value = "980", "8"
+    check(await a.write_article() and "sale_price: 980\ntax_rate: 8" in read(f), read(f))
+    a.fields["status"].value = "publish"
+    await a.back_to_list()
+    check(a.screen == "products" and "980円" in words(a.body) and "draft" not in read(f), (a.screen, words(a.body)))
+    # by hand, in other words: not changed by the panel
+    write(f, read(f).replace("regular_price: 1200", "regular_price: 1,200円").replace("manage_stock: true", "manage_stock: はい"))
+    await a.open_article(rel)
+    check(not a.panel_changes().values, a.panel_changes().values)
+    await call(a.go("pages"))
+    check(not any(w.startswith("緑茶") for w in words(a.body)) and not a.selling, "a product is no fixed page")
+    await call(a.go("dashboard"))
+    check(not any(w.startswith("緑茶") for w in words(a.body)), "nor on the dashboard")
+    # the stock
+    await call(a.go("products"))
+    check(t("pr_none_left") in words(a.body), words(a.body))
+    await click(a.body, t("pr_stock"))
+    a.stock_field.value = "-1"
+    await click(a.body, t("update"))
+    check(a.error.value == t("pr_stock_err"), a.error.value)
+    a.stock_field.value = "5"
+    await click(a.body, t("update"))
+    check(orders.list_stock(S) == {"P0001": 5} and "5" in words(a.body) and not a.error.value, a.error.value)
+    # an order: paid, sent, and given back
+    c, cat = shop.load(S), {"P0001": {"title": "緑茶 100g", "url": "x", "price": 980, "tax_rate": 8, "manage_stock": True, "free_shipping": False}}
+    who = {"name": "佐藤 太郎", "postcode": "100-0001", "pref": "東京都", "address": "千代田区 1-1", "building": "", "phone": "090-0000-0000", "mail": "taro@example.net", "memo": "午後に"}
+    for n, day in enumerate((datetime.datetime.now() - datetime.timedelta(days=1), datetime.datetime.now() - datetime.timedelta(days=30))):
+        check(orders.place(bare, c, cat, [("P0001", 2)], who, orders.new_token(), day)[1], "an order")
+    await call(a.go("orders"))
+    said = words(a.body)
+    check("#1001 佐藤 太郎" in said and "2,960円" in said and "保留中(2)" in said and sum("過ぎています" in w for w in said) == 1, said)
+    await click(a.body, "#1001 佐藤 太郎")
+    check("午後に" in words(a.body) and any("千代田区 1-1" in w for w in words(a.body)) and t("or_delete") not in words(a.body), words(a.body))
+    await click(a.body, t("or_do"))
+    check(orders.stored(bare)[1]["state"] == "on-hold" and a.error.value, "the day of the money is needed")
+    a.or_f["paid"].value, a.or_f["mail"].value = datetime.date.today().isoformat(), False
+    await click(a.body, t("or_do"))
+    check(orders.stored(bare)[1]["state"] == "processing" and a.status.value == t("or_done", id=1001, state="処理中") and not a.error.value, a.error.value)
+    # a mail that cannot go is said, and the order keeps the state
+    conf = os.path.join(home, ".config", "officepress", "メール.toml")
+    old = read(conf) if os.path.exists(conf) else None
+    write(conf, 'サーバー = "127.0.0.1"\nポート = 1\n暗号化 = "なし"\n差出人 = "web@example.jp"\n')
+    await click(a.body, t("or_do"))
+    if old is None:
+        os.remove(conf)
+    else:
+        write(conf, old)
+    check(orders.stored(bare)[1]["state"] == "completed" and "メールを送れませんでした" in a.error.value, (a.status.value, a.error.value))
+    a.fill_change("refunded")
+    check(a.or_f["restock"].value is False, "what was sent is not in the shop")
+    a.or_f["restock"].value = True
+    await click(a.body, t("or_do"))
+    check("返金の方法" in a.error.value and orders.stored(bare)[1]["state"] == "completed", a.error.value)
+    a.or_f["mail"].value = False
+    await click(a.body, t("or_do"))
+    check(orders.stored(bare)[1]["state"] == "refunded" and orders.list_stock(S) == {"P0001": 3}, (a.error.value, orders.list_stock(S)))
+    for left in (2, 1):
+        await click(a.body, t("or_delete"))
+        check(len(orders.stored(bare)) == left, "the second press deletes")
+    check(a.screen == "orders" and a.status.value == t("or_deleted", id=1001), a.status.value)
+    page.width = 500
+    await a.on_resize()
+    check(t("col_order_date") not in words(a.body), "a narrow window has fewer columns")
+    await call(a.go("products"))
+    check(t("col_sku") not in words(a.body) and not a.error.value, a.error.value)
+    page.width = 1100
+    # off again: the menu is as it was, and the products are pages
+    await a.open_plugin("shop")
+    await call(a.go("plugins"))
+    await a.do_plugin("shop", "ショップ", False)
+    check(t("m_orders") not in words(a.menu), "gone from the menu")
+    await call(a.go("pages"))
+    check(any(w.startswith("緑茶 100g") for w in words(a.body)), words(a.body))
 
 
 S, OUT = os.path.join(root, "site"), os.path.join(root, "www")
