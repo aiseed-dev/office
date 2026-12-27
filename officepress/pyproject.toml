@@ -23,8 +23,8 @@ classifiers = [
 dependencies = ["officework>=0.18.0"]
 
 [project.optional-dependencies]
-# The site app (`officepress app`) is a Flet program
-app = ["flet>=1.0,<2"]
+# The site app (`officepress app`) is a Flet program. Pillow makes large pictures smaller
+app = ["flet>=1.0,<2", "pillow>=11"]
 # Publishing to Cloudflare Pages (`公開先 = "cloudflare"`). It is used on the server only.
 cloudflare = ["cf-publish>=0.3.1"]
 

@@ -238,7 +238,7 @@ Press 画像を入れる, and choose a picture file (png, jpg, gif, webp or svg)
 . It copies the picture into the folder 画像 of the site, in a folder for the year: `画像/<year>/<file name of the article>-<number>.<type>`. The year is the year of the date of the post, and the number starts at 1 and goes up, so no picture is overwritten. For example, the first picture of `2026-12-21-sale.md` is `画像/2026/2026-12-21-sale-1.jpg`.
 . It puts the picture after the paragraph where the cursor is, and writes the post into the file. The picture is in the file as a link from the post, such as `![](../../画像/2026/2026-12-21-sale-1.jpg)`, so the site shows it when you publish.
 
-If Python has Pillow, a png, jpg or webp picture whose long side is more than 1600 pixels is made smaller to 1600 pixels. The file you chose is not changed. Without Pillow, the picture is copied as it is.
+A png, jpg or webp picture whose long side is more than 1600 pixels is made smaller to 1600 pixels. This removes what the camera wrote into it, such as the place where it was taken. The file you chose is not changed. A gif, an svg, a picture that moves and a picture of 1600 pixels or less are copied as they are, with what the camera wrote.
 The picture goes after the block that holds the cursor. When the cursor is in a table, it goes at the end of the body. To move it, cut the picture and paste it where you want it.
 The pictures are recorded and sent to the server by 下書きで保存, together with the post.
 

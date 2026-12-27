@@ -23,6 +23,7 @@ The first version. The website features of officework (`officework.site`, which 
 * Breadcrumbs, and links to the articles before and after, in the three base designs and in the plain look. A design of your own shows them where it has the marks `{パンくず}` and `{前後の記事}`. Every heading has an `id`, so a link to a heading works.
 * Three plugins that need no server: 目次 (a table of contents), 関連記事 (posts with the same tags and categories) and Google アナリティクス (the Google tag with your measurement ID; a preview and the pages for members have none). The first two are plain HTML in the finished pages, without a script.
 * 複製 in the lists of posts and fixed pages (`officepress duplicate`) makes a copy as a draft.
+* The apps for Debian, Ubuntu and the Mac have Pillow, so a large picture is really made smaller. A photo keeps its colours (its colour profile), and a picture that moves is copied as it is.
 * Fix: a line without a value in a settings file, such as `使う =`, stopped the build.
 * Fix: a field with a wrong value did not say what is wrong, and an empty title of a new article gave no message.
 * Fix: a save of an article without a change could write its title or its categories again when they had two blanks or a comma in them.

@@ -839,25 +839,30 @@ def _link_text(link: str) -> str:
 
 def _shrink(src: str, dst: str, ext: str, max_side: int) -> bool:
     """Writes the picture to `dst` with its long side at most `max_side` pixels. Returns True if
-    it was made smaller. Without Pillow, or for a picture that is small enough, the file is
-    copied as it is and False is returned."""
+    it was made smaller. Without Pillow, or for a picture that is small enough or moves, the file
+    is copied as it is and False is returned."""
     try:
         from PIL import Image, ImageOps
     except ImportError:
         Image = None
     if Image is not None and max_side and ext in _RESIZABLE:
         try:
+            # the picture is the writer's own: a photo of 200 million pixels is no attack
+            Image.MAX_IMAGE_PIXELS = 300_000_000
             with Image.open(src) as im:
-                if max(im.size) > max_side:
+                if max(im.size) > max_side and not getattr(im, "is_animated", False):
+                    colours = im.info.get("icc_profile")        # phones do not use sRGB; a JPEG does not keep it by itself
                     im = ImageOps.exif_transpose(im)
                     im.thumbnail((max_side, max_side), Image.LANCZOS)
                     if ext == "jpg" and im.mode not in ("RGB", "L"):
+                        if im.mode == "CMYK":
+                            colours = None          # it describes the four inks
                         im = im.convert("RGB")
                     im.save(dst, {"jpg": "JPEG", "png": "PNG", "webp": "WEBP"}[ext],
-                            **({"quality": 88, "optimize": True} if ext == "jpg" else
+                            icc_profile=colours, **({"quality": 88, "optimize": True} if ext == "jpg" else
                                {"optimize": True} if ext == "png" else {"quality": 88}))
                     return True
-        except OSError as e:
+        except (OSError, Image.DecompressionBombError) as e:
             raise SiteError(f"the picture cannot be read: {e}")
     shutil.copyfile(src, dst)
     return False

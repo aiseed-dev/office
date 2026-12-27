@@ -47,7 +47,7 @@ jobs:
           officepress design-list
           cd "$RUNNER_TEMP"
           python=/opt/officepress/python/bin/python3
-          "$python" -I -c "import flet, officework.flet, cf_publish"
+          "$python" -I -c "import flet, officework.flet, cf_publish, PIL"
           for t in "$GITHUB_WORKSPACE"/officepress/tests/test_*.py; do echo "== $t"; "$python" -P "$t"; done
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
@@ -103,7 +103,7 @@ jobs:
           officepress --help > /dev/null
           officepress design-list
           python="/Applications/OfficePress.app/Contents/Resources/python/bin/python3"
-          "$python" -I -B -c "import flet, officework.flet, cf_publish; from officework import app; assert app._exe()"
+          "$python" -I -B -c "import flet, officework.flet, cf_publish, PIL; from officework import app; assert app._exe()"
           for t in "$GITHUB_WORKSPACE"/officepress/tests/test_*.py; do echo "== $t"; "$python" -B -P "$t"; done
           # nothing may have been written into the app
           [ -z "$MAC_SIGNED" ] || codesign --verify --strict /Applications/OfficePress.app

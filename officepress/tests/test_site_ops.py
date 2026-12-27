@@ -388,6 +388,23 @@ if Image is not None:
     check(r1["resized"] and max(Image.open(r1["abs"]).size) == 1600, "a large picture is made smaller")
     check(open(r2["abs"], "rb").read() == open(small, "rb").read(), "a small picture is copied as it is")
     check(max(Image.open(site.add_image(img_site, art_rel, big, max_side=0, insert=False)["abs"]).size) == 4000, "0 keeps the size")
+    # photos of a phone: the colours stay, the picture stands upright, and nothing says where it was taken
+    from PIL import ImageCms
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    write(os.path.join(img_site, "ページ", "写真.md"), "写真。\n")
+    exif = Image.Exif()
+    exif[0x0112], exif[0x010F] = 6, "Phone"
+    for ext in ("jpg", "webp", "png"):
+        photo = os.path.join(src_dir, "photo." + ext)
+        Image.new("RGB", (3000, 2000), (10, 200, 40)).save(photo, icc_profile=profile, exif=exif)
+        r = site.add_image(img_site, "ページ/写真.md", photo, insert=False)
+        with Image.open(r["abs"]) as im:
+            check(r["resized"] and im.size == (1067, 1600) and im.info.get("icc_profile") == profile and 0x010F not in im.getexif(), (ext, im.size, dict(im.getexif())))
+    # a picture that moves is not made smaller: it would stand still
+    moving = os.path.join(src_dir, "moving.webp")
+    Image.new("RGB", (2000, 100), "red").save(moving, save_all=True, append_images=[Image.new("RGB", (2000, 100), "blue")])
+    r = site.add_image(img_site, "ページ/写真.md", moving, insert=False)
+    check(not r["resized"] and open(moving, "rb").read() == open(r["abs"], "rb").read(), "a picture that moves")
 r3 = site.add_image(img_site, art_rel, small, insert=False)
 mac_name = os.path.join(os.path.dirname(small), "カ\u3099ーデン.png")     # as an old Mac writes ガ
 shutil.copy(small, mac_name)
