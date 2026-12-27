@@ -1,3 +1,18 @@
+= aiseed office 0.1.0-alpha.24 and officework 0.23.0
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+The app version after 0.1.0-alpha.23, released with officework 0.23.0. It is one more alpha. flet-office stays at 0.3.0a3. On Debian and Ubuntu, a machine with an earlier alpha updates with `sudo apt update && sudo apt upgrade`.
+
+This is a small version. Most of the work was inside the program: very long functions were divided into small ones, so that a repair in one place is less likely to change another. Documents and workbooks were saved and printed with the program before and after this work, and the results were compared. The checks on screen were made on Linux.
+
+* Sheet: a workbook with formats far below or beside its values can be saved as `.sheet.adoc` without using up the memory of the computer. Empty cells after the last value, merge or table are not written, so many files are smaller. A sheet with a value or a merge so far away that more than 1,000,000 cells, nearly all of them empty, would be written is not saved in this form, and the message names the last cell. This applies to officework too.
+* odt: lists in text boxes show the marks and numbers that the file defines. They stay when the odt is saved as docx.
+* Sheet: the headings of the cell format window are shown in the language of the app. One showed `fill_color`, and two were Japanese in every language.
+* Download: each release also has the files under names without a version number, so a link can always lead to the newest version.
+
+Known differences from Word, Excel and LibreOffice that are not repaired yet are listed in link:docs/design/open-differences.ja.adoc[docs/design/open-differences.ja.adoc] (in Japanese).
+
 = aiseed office 0.1.0-alpha.23 and officework 0.22.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]

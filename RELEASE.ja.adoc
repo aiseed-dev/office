@@ -1,3 +1,18 @@
+= aiseed office 0.1.0-alpha.24、officework 0.23.0
+
+English: link:RELEASE.adoc[RELEASE.adoc]
+
+0.1.0-alpha.23 の次のアプリの版です。officework 0.23.0 と一緒に出します。もう 1 回アルファ版を出します。flet-office は 0.3.0a3 のままです。Debian と Ubuntu で前のアルファ版を入れた機械は、`sudo apt update && sudo apt upgrade` で更新されます。
+
+変更の少ない版です。作業のほとんどは、プログラムの内部の整理です。とても長い関数を小さく分けて、1 か所の直しがほかの所に影響しにくいようにしました。整理の前と後のプログラムで文書とブックを保存、印刷して、結果を比べました。画面で確かめたのは Linux だけです。
+
+* シート: 値よりずっと下や右まで書式のあるブックを `.sheet.adoc` で保存しても、パソコンのメモリを使い切らなくなりました。最後の値、結合、テーブルより後ろの空のセルは書かないので、多くのファイルが小さくなります。離れた所に値か結合があり、書くセルが 100 万個を超えて、そのほとんどが空になるシートは、この形式では保存できません。メッセージに最後のセルの番地が出ます。officework でも同じです。
+* odt: テキスト ボックスの中のリストに、ファイルの定義のとおりの記号と番号が付きます。odt を docx で保存しても残ります。
+* シート: セルの書式設定のウィンドウの見出しが、アプリの言語で表示されます。以前は、1 つが `fill_color` と表示され、2 つがどの言語でも日本語でした。
+* ダウンロード: 公開ページに、版の番号の付かない名前のファイルも置きます。いつも最新の版を指すリンクを作れます。
+
+Word、Excel、LibreOffice との違いのうち、まだ直していないものは link:docs/design/open-differences.ja.adoc[docs/design/open-differences.ja.adoc] にあります。
+
 = aiseed office 0.1.0-alpha.23、officework 0.22.0
 
 English: link:RELEASE.adoc[RELEASE.adoc]
