@@ -11,7 +11,11 @@ use super::read_lists::{list_defs, num_indents, num_markers, Marks};
 use super::write::*;
 
 mod body;
+mod headers;
+mod package;
+mod settings;
 use body::{BodyReader, Given};
+use package::Package;
 
 /// 読み書きで落ちた・触れなかったものの記録。
 /// 「読めたつもり」を防ぐための帳簿。
@@ -443,141 +447,38 @@ pub fn read_damaged<R: Read + Seek>(mut src: R) -> Result<(Document, Report), St
     Ok((doc, rep))
 }
 
+/// The pictures of a part by the ids of their relationships
+type Media = std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>;
+
 fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     super::revision::reset_authors();
-    let mut zip = zip::ZipArchive::new(src).map_err(|e| format!("zipを開けません: {e}"))?;
-    // A file that expands past the limit is refused before any part is read
-    crate::zipguard::zip_guard(&mut zip)?;
+    let mut pkg = Package::open(src)?;
     let mut xml = String::new();
-    zip.by_name("word/document.xml")
+    pkg.zip.by_name("word/document.xml")
         .map_err(|_| "word/document.xml がありません(docxではない可能性)".to_string())?
         .read_to_string(&mut xml)
         .map_err(|e| format!("document.xml を読めません: {e}"))?;
 
-    // 関係ID → 部品名 を先に引いておく。
-    // rels: <Relationship Id="rId5" Target="media/image1.png"/>。
-    // 画像の実体のほか、ヘッダー・フッターの部品名もここから引く
-    let mut rels = String::new();
-    if let Ok(mut f) = zip.by_name("word/_rels/document.xml.rels") {
-        let _ = f.read_to_string(&mut rels);
-    }
-    // **属性の並び順を当てにしません**(2026-08-31 発注者)。前は `Id="` を
-    // 見つけてから**その後ろ**で `Target="` を探していました。内閣府の様式
-    // (document_4.docx)は `Type` `Target` `Id` の順に書いてあるので、次の
-    // 関係の `Target` を拾って対応がずれ、**絵が3枚とも消えていました**。
-    // すぐ下の `bui` は最初から要素ごとに区切って読んでいます
-    let mut targets: std::collections::BTreeMap<String, String> = Default::default();
-    for r in rels.split("<Relationship").skip(1) {
-        // 1つの要素の中だけを見ます
-        let r = &r[..r.find('>').unwrap_or(r.len())];
-        let hiku = |k: &str| -> Option<String> {
-            let i = r.find(k)? + k.len();
-            let e = r[i..].find('"')? + i;
-            Some(r[i..e].to_string())
-        };
-        if let (Some(id), Some(t)) = (hiku("Id=\""), hiku("Target=\"")) {
-            targets.insert(id, unesc(&t));
-        }
-    }
-    // **部品の在り処は関係で引きます。** `word/styles.xml` は慣習で、
-    // 決まりではありません。内閣府の様式(document_4.docx)は
-    // `word/styles2.xml` `word/settings2.xml` `word/theme/theme11.xml` を
-    // 使っていて、名前で探していたスタイル・設定・テーマが**1つも
-    // 読めていません**でした(2026-08-30)
-    let bui = |kind: &str, kisoku: &str| -> String {
-        let mata = format!("/{kind}\"");
-        for r in rels.split("<Relationship").skip(1) {
-            let Some(ti) = r.find("Type=\"") else { continue };
-            let Some(te) = r[ti + 6..].find('"') else { continue };
-            if !r[ti + 6..ti + 6 + te].ends_with(&mata[1..mata.len() - 1]) {
-                continue;
-            }
-            let Some(gi) = r.find("Target=\"") else { continue };
-            let Some(ge) = r[gi + 8..].find('"') else { continue };
-            let t = &r[gi + 8..gi + 8 + ge];
-            // `/word/styles.xml` のような絶対の書き方も来ます
-            return if let Some(x) = t.strip_prefix('/') {
-                x.to_string()
-            } else {
-                format!("word/{t}")
-            };
-        }
-        kisoku.to_string()
-    };
-    let mut media: std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>> =
-        Default::default();
-    for (id, target) in &targets {
-        // Word's own templates write the target as "/word/media/image1.jpeg"
-        // (absolute); documents saved by Word write "media/image1.jpeg"
-        // (relative to word/). Both name the same part (2026-09-19)
-        let rel = target.trim_start_matches('/');
-        let rel = rel.strip_prefix("word/").unwrap_or(rel);
-        if rel.starts_with("media/") {
-            let path = format!("word/{rel}");
-            if let Ok(mut mf) = zip.by_name(&path) {
-                let mut buf = Vec::new();
-                if mf.read_to_end(&mut buf).is_ok() {
-                    media.insert(id.clone(), std::sync::Arc::new(buf));
-                }
-            }
-        }
-    }
-    // The drawing part of each SmartArt Word laid out ([MS-ODRAWXML] 2.1.3): the data part's
-    // `dsp:dataModelExt relId` names it among the document's relationships. It is kept in
-    // `media` under the id of the data part (`r:dm`), which no picture uses
-    for r in rels.split("<Relationship").skip(1) {
-        let r = &r[..r.find('>').unwrap_or(r.len())];
-        let (Some(id), Some(ty), Some(t)) = (attr_str_opt(r, "Id"), attr_str_opt(r, "Type"), attr_str_opt(r, "Target")) else { continue };
-        if !ty.ends_with("/diagramData") {
-            continue;
-        }
-        let path = |t: &str| match t.strip_prefix('/') {
-            Some(x) => x.to_string(),
-            None => format!("word/{t}"),
-        };
-        let mut data = String::new();
-        if zip.by_name(&path(&t)).ok().and_then(|mut f| f.read_to_string(&mut data).ok()).is_none() {
-            continue;
-        }
-        let Some(i) = data.find("<dsp:dataModelExt") else { continue };
-        let head = &data[i..data[i..].find('>').map_or(data.len(), |e| i + e)];
-        let Some(drel) = attr_str_opt(head, "relId") else { continue };
-        let Some(target) = targets.get(&drel) else { continue };
-        let mut buf = Vec::new();
-        if zip.by_name(&path(target)).ok().and_then(|mut f| f.read_to_end(&mut buf).ok()).is_some() {
-            media.insert(id, std::sync::Arc::new(buf));
-        }
-    }
+    pkg.relations();
+    let media = pkg.media();
     // 文書の情報(docProps/core.xml)。作成者・タイトルなど
-    let mut pxml = String::new();
-    if let Ok(mut f) = zip.by_name("docProps/core.xml") {
-        let _ = f.read_to_string(&mut pxml);
-    }
+    let pxml = pkg.read("docProps/core.xml");
 
     // スタイル定義の名乗り(styles.xml の id・名前・種類)。
     // 定義の本体は保存で原本ごと持ち越す — ここは一覧を見せる写し
     // (2026-08-12 発注者確定「スタイル定義は持たない主義では無理」)
-    let mut styxml = String::new();
-    if let Ok(mut f) = zip.by_name(&bui("styles", "word/styles.xml")) {
-        let _ = f.read_to_string(&mut styxml);
-    }
+    let styxml = pkg.text("styles", "word/styles.xml");
 
     // **箇条書きの印**(numbering.xml)。`numId` と段から `w:lvlText` を引きます。
     // 前は「numId 1 は行頭文字、2 は番号」の決め打ちで、文書が決めた印を
     // 見ていませんでした(2026-08-31。内閣府の調査票の `○` が9か所)
-    let mut numxml = String::new();
-    if let Ok(mut f) = zip.by_name(&bui("numbering", "word/numbering.xml")) {
-        let _ = f.read_to_string(&mut numxml);
-    }
+    let numxml = pkg.text("numbering", "word/numbering.xml");
     let numxml = with_linked_levels(numxml);
     let shirushi = num_markers(&numxml);
     let list_defs = list_defs(&numxml);
 
     // 設定(settings.xml)。欧文ハイフネーションの旗を読む
-    let mut sxml = String::new();
-    if let Ok(mut f) = zip.by_name(&bui("settings", "word/settings.xml")) {
-        let _ = f.read_to_string(&mut sxml);
-    }
+    let sxml = pkg.text("settings", "word/settings.xml");
     // Which `<a:font script="…">` of the theme an East Asian reference takes
     let script = theme_script(&sxml);
 
@@ -585,29 +486,26 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // edited (`write_notes`); the rest of the part stays as it was
     let mut notes: Vec<typeset::Footnote> = Vec::new();
     let mut note_ids: Vec<(String, bool)> = Vec::new();
-    for (part, endnote) in [(bui("footnotes", "word/footnotes.xml"), false), (bui("endnotes", "word/endnotes.xml"), true)] {
+    for (part, endnote) in [(pkg.part("footnotes", "word/footnotes.xml"), false), (pkg.part("endnotes", "word/endnotes.xml"), true)] {
         let mut nxml = String::new();
-        if zip.by_name(&part).is_ok_and(|mut f| f.read_to_string(&mut nxml).is_ok()) && !nxml.is_empty() {
-            let nmedia = part_media(&mut zip, &part, &media);
-            let (ns, taken) = parse_notes(&nxml, endnote, &nmedia, &part_targets(&mut zip, &part));
+        if pkg.zip.by_name(&part).is_ok_and(|mut f| f.read_to_string(&mut nxml).is_ok()) && !nxml.is_empty() {
+            let nmedia = part_media(&mut pkg.zip, &part, &media);
+            let (ns, taken) = parse_notes(&nxml, endnote, &nmedia, &part_targets(&mut pkg.zip, &part));
             notes.extend(ns);
             note_ids.extend(taken.into_iter().map(|id| (id, endnote)));
         }
     }
     // コメント(comments.xml)。id → 本文。本文の参照より先に読む
-    let mut cxml = String::new();
-    if let Ok(mut f) = zip.by_name(&bui("comments", "word/comments.xml")) {
-        let _ = f.read_to_string(&mut cxml);
-    }
+    let cxml = pkg.text("comments", "word/comments.xml");
     let cmap = parse_comments(&cxml);
     let sagari = num_indents(&numxml);
-    let (mut doc, mut rep) = parse_document_rels_num(&xml, &media, &cmap, &targets, &shirushi, &sagari);
+    let (mut doc, mut rep) = parse_document_rels_num(&xml, &media, &cmap, &pkg.targets, &shirushi, &sagari);
     // このアプリのペン(joink)は原文控えから筆へ読み戻す
     extract_ink(&mut doc);
     extract_shapes(&mut doc);
     // Every part is looked at, not only the body: a change kept in a footnote
     // or a header is lost just the same (2026-10-21)
-    doc.tracked_changes = package_has_tracked_changes(&mut zip);
+    doc.tracked_changes = package_has_tracked_changes(&mut pkg.zip);
     if !styxml.is_empty() {
         doc.styles = parse_styles_num(&styxml, &shirushi, &sagari);
         hyou_no_kei(&mut doc, &styxml);
@@ -622,330 +520,26 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     doc.list_defs = list_defs;
     tblind_wo_naosu(&mut doc, &sxml);
     if !pxml.is_empty() {
-        let field = |tag: &str| -> String {
-            let open = format!("<{tag}");
-            let close = format!("</{tag}>");
-            let Some(i) = pxml.find(&open) else { return String::new() };
-            let Some(g) = pxml[i..].find('>') else { return String::new() };
-            if pxml[i..i + g].ends_with('/') {
-                return String::new(); // <tag/> = 空
-            }
-            let s0 = i + g + 1;
-            let Some(e) = pxml[s0..].find(&close) else { return String::new() };
-            unesc(&pxml[s0..s0 + e])
-        };
-        doc.props = typeset::CoreProps {
-            creator: field("dc:creator"),
-            title: field("dc:title"),
-            keywords: field("cp:keywords"),
-            subject: field("dc:subject"),
-            description: field("dc:description"),
-        };
+        doc.props = core_props(&pxml);
     }
     doc.footnotes = notes;
     doc.note_ids_taken = note_ids;
-    // 注の番号の書式(settings.xml)。**docx の既定はここが知っている** —
-    // 黙っていれば脚注は算用数字、**文末脚注はローマ数字の小文字**
-    // (Word も LibreOffice もそうする。模型側の既定は算用数字なので、
-    //  文末脚注ぶんはここで入れ直す)
-    doc.footnote_fmt = note_num_fmt(&sxml, "footnotePr")
-        .unwrap_or(typeset::NoteNumFmt::Decimal);
-    doc.endnote_fmt = note_num_fmt(&sxml, "endnotePr")
-        .unwrap_or(typeset::NoteNumFmt::LowerRoman);
-    if let Some(i) = sxml.find("<w:autoHyphenation") {
-        let head = &sxml[i..(i + 60).min(sxml.len())];
-        doc.hyphenate = !(head.contains("w:val=\"0\"") || head.contains("w:val=\"false\""));
-    }
-    // 行末の空白を折り返す設定(無ければ Word は紙の端を越えても置く)
-    doc.wrap_trail_spaces = sxml.contains("<w:wrapTrailSpaces");
-    doc.kinsoku_rules = kinsoku_rules_in(&sxml);
-    doc.balance_sbcs = sxml.contains("<w:balanceSingleByteDoubleByteWidth");
-    // 段落の「自動」の空きを 5pt にする設定(無ければ HTML 流の 14pt)
-    if let Some(i) = sxml.find("<w:doNotUseHTMLParagraphAutoSpacing") {
-        let head = &sxml[i..(i + 80).min(sxml.len())];
-        let e = head.find('>').unwrap_or(head.len());
-        let head = &head[..e];
-        doc.no_html_auto_space =
-            !(head.contains("w:val=\"0\"") || head.contains("w:val=\"false\""));
-    }
-    // 句読点の詰め(`w:characterSpacingControl`)。無ければ Word の既定
-    // (doNotCompress)。日本語の Word は compressPunctuation を書きます
-    if let Some(i) = sxml.find("<w:characterSpacingControl") {
-        let head = &sxml[i..(i + 80).min(sxml.len())];
-        doc.compress_punct = head.contains("compressPunctuation");
-    }
+    settings::settings(&mut doc, &sxml);
     // 縦書き(sectPr の textDirection=tbRl)
     if doc.sect_raw.as_deref().is_some_and(|t| {
         t.contains("textDirection") && t.contains("tbRl")
     }) {
         doc.vertical = true;
     }
-    // Recording of changes (17.15.1.90 `w:trackRevisions`, a CT_OnOff: on unless its value is false)
-    if let Some(i) = sxml.find("<w:trackRevisions") {
-        let head = &sxml[i..];
-        let e = head.find('>').unwrap_or(head.len());
-        let head = &head[..e];
-        doc.docx_settings.track_revisions = !(head.contains("w:val=\"0\"") || head.contains("w:val=\"false\"") || head.contains("w:val=\"off\""));
-    }
-    // 文書の保護(readOnly 等)。enforcement が切られていれば保護ではない。
-    // Its other attributes (17.15.1.29: the algorithm, the hash and the salt of the password,
-    // the spin count) are kept, so that saving does not drop the password
-    if let Some(i) = sxml.find("<w:documentProtection") {
-        let head = &sxml[i..];
-        let e = head.find('>').unwrap_or(head.len());
-        let head = &head[..e];
-        let off = head.contains("w:enforcement=\"0\"")
-            || head.contains("w:enforcement=\"false\"");
-        if !off {
-            let mut edit = None;
-            let mut rest = Vec::new();
-            let mut t = head.trim_start_matches("<w:documentProtection");
-            while let Some(eq) = t.find("=\"") {
-                let name = t[..eq].trim().to_string();
-                let v0 = eq + 2;
-                let Some(v1) = t[v0..].find('"').map(|j| j + v0) else { break };
-                let val = t[v0..v1].to_string();
-                t = &t[v1 + 1..];
-                match name.as_str() {
-                    "w:edit" => edit = Some(val),
-                    "w:enforcement" => {}
-                    _ => rest.push((name, val)),
-                }
-            }
-            if let Some(edit) = edit {
-                doc.protection = Some(edit);
-                doc.docx_settings.protection_pw = rest;
-            }
-        }
-    }
     // ヘッダー・フッター(全ページ同じもの = type="default")を部品から読む。
     // 表など、まだ持てないものが入っていたら**編集の対象にしない** —
     // paragraphs を空のまま残せば、保存で原文の部品がそのまま生きる
     if let Some(sect) = doc.sect_raw.clone() {
-        for (tag, footer) in [("headerReference", false), ("footerReference", true)] {
-            let Some(rid) = hf_ref(&sect, tag) else { continue };
-            let Some(target) = targets.get(&rid) else { continue };
-            let part = format!("word/{}", target.trim_start_matches('/').trim_start_matches("word/"));
-            let mut hxml = String::new();
-            match zip.by_name(&part) {
-                Ok(mut f) => { let _ = f.read_to_string(&mut hxml); }
-                Err(_) => continue,
-            }
-            let hmedia = part_media(&mut zip, &part, &media);
-            let (hdoc, hrep) = parse_part(&hxml, &hmedia, &part_targets(&mut zip, &part));
-            let which = if footer { "フッター" } else { "ヘッダー" };
-            let hf = if footer { &mut doc.footer } else { &mut doc.header };
-            hf.part = Some(part);
-            // **この部品の図形も運びます**(2026-09-01)。紙の飾り枠は
-            // ヘッダーに置かれます。段落の控えから集めます
-            (hf.anchors, hf.anchor_para) = hf_anchors_of(&hdoc);
-            if hdoc.tables().next().is_some() {
-                // It is laid out from its blocks, as the first-page and section parts are
-                hf.blocks = hdoc.blocks.clone();
-            }
-            hf.paragraphs = hdoc.paragraphs().cloned().collect();
-            if hf.paragraphs.is_empty() {
-                // A part with no paragraph can be edited when it has an empty one
-                hf.paragraphs.push(Paragraph::default());
-            }
-            for (n, k) in hrep.unsupported {
-                for _ in 0..k {
-                    rep.note(&format!("{which}: {n}"));
-                }
-            }
-        }
-        // **節ごとのヘッダー・フッターと、先頭頁だけ別の物**(2026-09-09)。
-        // 部品を読む手順は上と同じなので、閉包にまとめて使い回す
-        let mut yomu = |rid: &str, rep: &mut Report| -> Option<typeset::HeadFoot> {
-            let target = targets.get(rid)?;
-            let part = format!("word/{}", target.trim_start_matches('/').trim_start_matches("word/"));
-            let mut hxml = String::new();
-            zip.by_name(&part).ok()?.read_to_string(&mut hxml).ok()?;
-            let hmedia = part_media(&mut zip, &part, &media);
-            let (hdoc, hrep) = parse_part(&hxml, &hmedia, &part_targets(&mut zip, &part));
-            let mut hf = typeset::HeadFoot { part: Some(part), ..Default::default() };
-            (hf.anchors, hf.anchor_para) = hf_anchors_of(&hdoc);
-            hf.paragraphs = hdoc.paragraphs().cloned().collect();
-            if hf.paragraphs.is_empty() {
-                hf.paragraphs.push(Paragraph::default());
-            }
-            // **A header or footer keeps its blocks** so it is laid out the
-            // way the body is: the cells of a table land where Word puts
-            // them, and every paragraph gets the line height its style
-            // asks for (ECMA-376 17.7.2). Until 2026-09-21 only a part
-            // holding a table kept them, and the rest were laid out with
-            // one fixed line height at the document's size, so the footer
-            // of Word's business report 7e53ee0d was 2.6pt short of Word's
-            // 19.65pt line (`w:spacing w:line="276"` from `w:docDefaults`)
-            hf.blocks = hdoc.blocks.clone();
-            if hf.blocks.is_empty() {
-                hf.blocks.push(typeset::Block::Para(Paragraph::default()));
-            }
-            for (n, k) in hrep.unsupported {
-                for _ in 0..k {
-                    rep.note(&format!("ヘッダー・フッター: {n}"));
-                }
-            }
-            Some(hf)
-        };
-        doc.title_pg = sect.contains("<w:titlePg");
-        doc.page_start = page_start_of(&sect);
-        // Different odd and even page headers are a setting of the whole document (17.15.1.35)
-        doc.even_odd = even_and_odd_headers(&sxml);
-        if doc.even_odd {
-            doc.even_header = hf_ref_of(&sect, "headerReference", "even").and_then(|r| yomu(&r, &mut rep));
-            doc.even_footer = hf_ref_of(&sect, "footerReference", "even").and_then(|r| yomu(&r, &mut rep));
-        }
-        if doc.title_pg {
-            doc.first_header = hf_ref_of(&sect, "headerReference", "first").and_then(|r| yomu(&r, &mut rep));
-            doc.first_footer = hf_ref_of(&sect, "footerReference", "first").and_then(|r| yomu(&r, &mut rep));
-        }
-        let owari: Vec<(usize, String)> = doc
-            .blocks
-            .iter()
-            .enumerate()
-            .filter_map(|(j, b)| match b {
-                Block::Para(p) => p.sect.as_ref().map(|s| (j, s.raw.clone())),
-                _ => None,
-            })
-            .collect();
-        for (j, raw) in owari {
-            let mut hf = typeset::SectionHf {
-                title_pg: raw.contains("<w:titlePg"),
-                page_start: page_start_of(&raw),
-                ..Default::default()
-            };
-            if let Some(h) = hf_ref(&raw, "headerReference").and_then(|r| yomu(&r, &mut rep)) {
-                hf.header = h;
-            }
-            if let Some(f) = hf_ref(&raw, "footerReference").and_then(|r| yomu(&r, &mut rep)) {
-                hf.footer = f;
-            }
-            if hf.title_pg {
-                hf.first_header = hf_ref_of(&raw, "headerReference", "first").and_then(|r| yomu(&r, &mut rep));
-                hf.first_footer = hf_ref_of(&raw, "footerReference", "first").and_then(|r| yomu(&r, &mut rep));
-            }
-            hf.even_odd = doc.even_odd;
-            if hf.even_odd {
-                hf.even_header = hf_ref_of(&raw, "headerReference", "even").and_then(|r| yomu(&r, &mut rep));
-                hf.even_footer = hf_ref_of(&raw, "footerReference", "even").and_then(|r| yomu(&r, &mut rep));
-            }
-            doc.sect_hf.insert(j, hf);
-            if let Block::Para(typeset::Paragraph { sect: Some(s), .. }) = &mut doc.blocks[j] {
-                s.hf = typeset::HfKey(Some(j));
-            }
-        }
-        // **A section that names no header or footer uses the one before
-        // it** (ECMA-376 17.10.5; Word calls it "Link to Previous"). Word's
-        // business report 15d030a7 gives its first section a footer and its
-        // last section none, and page 2 came out with no footer at all
-        // (2026-09-21). The document's own `header`/`footer` belong to the
-        // last section, so they come at the end of the chain.
-        //
-        // The first page's own parts follow the same chain. Word's business
-        // plan template 8989d4b5 gives its first section a
-        // `w:type="first"` header and its next two sections `w:titlePg`
-        // with no reference of their own, and pages 2 and 3 came out with
-        // no header at all (2026-09-21).
-        {
-            let mut mae_h: Option<typeset::HeadFoot> = None;
-            let mut mae_f: Option<typeset::HeadFoot> = None;
-            let mut mae_fh: Option<typeset::HeadFoot> = None;
-            let mut mae_ff: Option<typeset::HeadFoot> = None;
-            let mut mae_eh: Option<typeset::HeadFoot> = None;
-            let mut mae_ef: Option<typeset::HeadFoot> = None;
-            for hf in doc.sect_hf.values_mut() {
-                // The even page parts follow the same chain (17.10.5, 17.10.2)
-                match (&hf.even_header, mae_eh.clone()) {
-                    (None, Some(h)) if hf.even_odd => hf.even_header = Some(h),
-                    (Some(h), _) => mae_eh = Some(h.clone()),
-                    _ => {}
-                }
-                match (&hf.even_footer, mae_ef.clone()) {
-                    (None, Some(f)) if hf.even_odd => hf.even_footer = Some(f),
-                    (Some(f), _) => mae_ef = Some(f.clone()),
-                    _ => {}
-                }
-                match (hf.header.part.is_none(), mae_h.clone()) {
-                    (true, Some(h)) => hf.header = h,
-                    _ => mae_h = Some(hf.header.clone()),
-                }
-                match (hf.footer.part.is_none(), mae_f.clone()) {
-                    (true, Some(f)) => hf.footer = f,
-                    _ => mae_f = Some(hf.footer.clone()),
-                }
-                match (&hf.first_header, mae_fh.clone()) {
-                    (None, Some(h)) if hf.title_pg => hf.first_header = Some(h),
-                    (Some(h), _) => mae_fh = Some(h.clone()),
-                    _ => {}
-                }
-                match (&hf.first_footer, mae_ff.clone()) {
-                    (None, Some(f)) if hf.title_pg => hf.first_footer = Some(f),
-                    (Some(f), _) => mae_ff = Some(f.clone()),
-                    _ => {}
-                }
-            }
-            if doc.header.part.is_none() {
-                if let Some(h) = mae_h {
-                    doc.header = h;
-                }
-            }
-            if doc.footer.part.is_none() {
-                if let Some(f) = mae_f {
-                    doc.footer = f;
-                }
-            }
-            if doc.even_odd {
-                if doc.even_header.is_none() {
-                    doc.even_header = mae_eh;
-                }
-                if doc.even_footer.is_none() {
-                    doc.even_footer = mae_ef;
-                }
-            }
-            if doc.title_pg {
-                if doc.first_header.is_none() {
-                    doc.first_header = mae_fh;
-                }
-                if doc.first_footer.is_none() {
-                    doc.first_footer = mae_ff;
-                }
-            }
-        }
-        // 透かし(ヘッダーの中の VML)。原文控えからモデルへ引き上げる
-        // (保存はモデルから作り直すので、控えは外す — 二重になるため)
-        let marks_were = doc.header.paragraphs.iter().map(|p| p.anchors.len()).sum::<usize>();
-        for p in &mut doc.header.paragraphs {
-            let mut i = 0;
-            while i < p.anchors.len() {
-                let a = &p.anchors[i];
-                if a.contains("v:textpath") {
-                    if let Some(j) = a.find("string=\"") {
-                        let s0 = j + 8;
-                        if let Some(e) = a[s0..].find('"') {
-                            let raw = &a[s0..s0 + e];
-                            doc.watermark = Some(raw
-                                .replace("&quot;", "\"")
-                                .replace("&lt;", "<")
-                                .replace("&gt;", ">")
-                                .replace("&amp;", "&"));
-                            p.anchors.remove(i);
-                            continue;
-                        }
-                    }
-                }
-                i += 1;
-            }
-        }
-        if doc.header.paragraphs.iter().map(|p| p.anchors.len()).sum::<usize>() != marks_were {
-            doc.header.sync_blocks(None);
-        }
-    }
-    // 文書の既定書体(styles.xml の docDefaults)。読まないと
-    // 明朝の書類がこちらの既定(ゴシック)で表示される
-    let mut styles = String::new();
-    if let Ok(mut f) = zip.by_name(&bui("styles", "word/styles.xml")) {
-        let _ = f.read_to_string(&mut styles);
+        let mut parts = headers::Parts { pkg: &mut pkg, media: &media, rep: &mut rep };
+        parts.own(&mut doc, &sect);
+        parts.sections(&mut doc, &sect, &sxml);
+        headers::linked(&mut doc);
+        headers::watermark(&mut doc);
     }
     // **docx を読むときの層0の既定。**
     //
@@ -956,219 +550,9 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // うちも同じにします。`DEFAULT_PT`(10.5)は自分で作る文書の既定で、
     // docx を読む道では使いません(2026-09-03 発注者)
     doc.size_pt = Some(10.0);
-    // **テーマの配色。** 図形の色はここの名前で書いてあります
-    {
-        let mut th = String::new();
-        if let Ok(mut f) = zip.by_name(&bui("theme", "word/theme/theme1.xml")) {
-            let _ = f.read_to_string(&mut th);
-        }
-        doc.theme_colors = crate::theme::clr_scheme(&th);
-        doc.theme_line_pt = crate::theme::ln_style_lst(&th);
-        // Styles that name their fonts through the theme
-        for s in doc.styles.iter_mut() {
-            let major = |t: &Option<String>| t.as_deref().is_some_and(|t| t.starts_with("major"));
-            if s.look.font_latin.is_none() && s.look.font_theme.is_some() {
-                s.look.font_latin = theme_face(&th, major(&s.look.font_theme), None, false);
-            }
-            // A style that names only a Latin theme font leaves the East
-            // Asian font to the style it is based on (ECMA-376 17.3.2.26:
-            // an attribute that is not present keeps the previous level's
-            // value). Taking the Latin face here set the name of Word's
-            // letterhead in Arial, measured at half an em a character, and
-            // its underline stopped under the first two characters
-            // (2026-09-29)
-            if s.look.font.is_none() {
-                if let Some(t) = s.look.font_theme_ea.clone() {
-                    s.look.font = theme_ref_face(&th, &t, script);
-                }
-            }
-        }
-    }
-    if let Some(i) = styles.find("docDefaults") {
-        // **層1。** この節が言うことは、スタイルより下・層0より上です。
-        // 字の大きさ・段落後の空き・行間を読みます。python-docx の型紙は
-        // 11pt・段落後 10pt・行間 1.15 を書きます
-        if let Some(e) = styles[i..].find("</w:docDefaults>").map(|e| i + e) {
-            let naka = &styles[i..e];
-            let tag = |from: &str, name: &str| -> Option<String> {
-                let n = from.find(name)?;
-                let k = n + from[n..].find('>')?;
-                Some(from[n..k].to_string())
-            };
-            // 札の中の属性を引く(この節だけの小さな道具)
-            let zoku = |t: &str, key: &str| -> Option<String> {
-                let pat = format!("{key}=\"");
-                let i = t.find(&pat)? + pat.len();
-                let e = t[i..].find('"')? + i;
-                Some(t[i..e].to_string())
-            };
-            // 字の大きさは `w:rPrDefault` の中の `w:sz`(2分の1 pt)
-            if let Some(rp) = naka.find("<w:rPrDefault").and_then(|n| {
-                naka[n..].find("</w:rPrDefault>").map(|e| &naka[n..n + e])
-            }) {
-                if let Some(t) = tag(rp, "<w:sz ") {
-                    if let Some(Ok(h)) = zoku(&t, "w:val").map(|v| v.parse::<f32>()) {
-                        doc.size_pt = Some(h / 2.0);
-                    }
-                }
-                // **The document's own text colour** (`w:color`, ECMA-376
-                // 17.3.2.6). It reaches a run that no style gives a colour.
-                // Word's executive summary template says `595959` here, and
-                // its body text came out black (2026-09-21)
-                if let Some(t) = tag(rp, "<w:color ") {
-                    doc.color = zoku(&t, "w:val").filter(|v| !v.is_empty() && v != "auto");
-                }
-                // Font kerning from this size up (`w:kern`, half-points,
-                // ECMA-376 17.3.2.19). Recent Word templates say 2 here
-                if let Some(t) = tag(rp, "<w:kern ") {
-                    doc.kern = zoku(&t, "w:val").and_then(|v| v.parse::<f32>().ok()).map(|h| h / 2.0);
-                }
-                // The default languages (`w:lang`, 17.3.2.20): Latin text, East Asian text and
-                // complex script text
-                if let Some(t) = tag(rp, "<w:lang ") {
-                    let get = |k: &str| zoku(&t, k).and_then(|v| lang_tag(&v));
-                    doc.lang_default = typeset::DocLang {
-                        val: get("w:val"),
-                        east_asia: get("w:eastAsia"),
-                        bidi: get("w:bidi"),
-                    };
-                }
-            }
-            // 段落の空きと行間は `w:pPrDefault` の中の `w:spacing`
-            if let Some(pp) = naka.find("<w:pPrDefault").and_then(|n| {
-                naka[n..].find("</w:pPrDefault>").map(|e| &naka[n..n + e])
-            }) {
-                if let Some(t) = tag(pp, "<w:spacing") {
-                    // twip の 20 分の1が pt
-                    if let Some(Ok(v)) = zoku(&t, "w:after").map(|v| v.parse::<f32>()) {
-                        doc.space_after_pt = Some(v / 20.0);
-                    }
-                    // 240 が1行(docx の決め)。`w:lineRule` が auto のときだけ倍率
-                    if zoku(&t, "w:lineRule").as_deref() == Some("auto") {
-                        if let Some(Ok(v)) = zoku(&t, "w:line").map(|v| v.parse::<f32>()) {
-                            doc.line_spacing = Some(v / 240.0);
-                        }
-                    }
-                }
-                // The default indents (`w:ind`, ECMA-376 17.3.1.12)
-                if let Some(t) = tag(pp, "<w:ind") {
-                    let v = |k: &str| zoku(&t, k).and_then(|v| v.parse::<i32>().ok());
-                    doc.ind_default = typeset::StyleParaLook {
-                        left_twips: v("w:left").or_else(|| v("w:start")),
-                        right_twips: v("w:right").or_else(|| v("w:end")),
-                        first_line_twips: v("w:firstLine").or_else(|| v("w:hanging").map(|h| -h)),
-                        ..Default::default()
-                    };
-                }
-                // The line breaking rules and the direction of the default
-                // paragraph (`w:kinsoku`, `w:wordWrap`, `w:overflowPunct`, ...)
-                let fl = flags_in(pp);
-                if fl != typeset::ParaFlags::default() {
-                    doc.ind_default.flags = fl;
-                }
-                // 揃え(`w:jc`)。Word の入場券の型紙は中央寄せと言います
-                if let Some(t) = tag(pp, "<w:jc ") {
-                    doc.align = match zoku(&t, "w:val").as_deref() {
-                        Some("center") => Some(typeset::Align::Center),
-                        Some("right") | Some("end") => Some(typeset::Align::Right),
-                        Some("both") => Some(typeset::Align::Justify),
-                        Some("distribute") => Some(typeset::Align::Distribute),
-                        _ => None,
-                    };
-                }
-            }
-        }
-        let head = &styles[i..(i + 600).min(styles.len())];
-        // **書体は <w:rFonts> の中だけから読む。** docDefaults には
-        // <w:lang w:val="en-US" w:eastAsia="en-US"/> のような**言語**の指定も
-        // 並んでいて、頭からの文字列検索だと言語の札を書体として拾う
-        // (python-docx の既定の styles.xml で実際に踏んだ — 画面に
-        // 「書体『en-US』が無い」と出ていた)
-        let rfonts = head
-            .find("<w:rFonts")
-            .and_then(|j| head[j..].find('>').map(|e| &head[j..j + e]));
-        if let Some(tag) = rfonts {
-            for key in ["w:eastAsia=\"", "w:ascii=\""] {
-                if let Some(j) = tag.find(key) {
-                    let s = j + key.len();
-                    if let Some(e) = tag[s..].find('"') {
-                        doc.font = Some(tag[s..s + e].to_string());
-                        doc.font_east_stated = key.starts_with("w:eastAsia");
-                        break;
-                    }
-                }
-            }
-            if tag.contains("w:eastAsiaTheme=\"") {
-                doc.font_east_stated = true;
-            }
-            // 欧文の既定(`w:ascii`)は別に持つ
-            if let Some(j) = tag.find("w:ascii=\"") {
-                let s = j + "w:ascii=\"".len();
-                if let Some(e) = tag[s..].find('"') {
-                    if e > 0 {
-                        doc.font_latin = Some(tag[s..s + e].to_string());
-                    }
-                }
-            }
-            // 名前が直に無く、テーマ名(minorEastAsia など)で書いてある docx は
-            // theme1.xml の fontScheme を引いて名前にする。python-docx の既定が
-            // この形(w:asciiTheme="minorHAnsi")
-            // `w:ascii`/`w:asciiTheme` and `w:eastAsia`/`w:eastAsiaTheme`
-            // name two faces, not one (ECMA-376 17.3.2.26), so the Latin
-            // face is looked up even when the East Asian one is already
-            // known. The invoice template 449fdde7 writes
-            // `w:eastAsia="Times New Roman" w:asciiTheme="minorHAnsi"`,
-            // and taking only the first meant 401 of its 545 characters
-            // were drawn in Times New Roman where Word draws Century
-            // Gothic (2026-09-21)
-            if (doc.font.is_none() || doc.font_latin.is_none()) && tag.contains("Theme=\"") {
-                let mut theme = String::new();
-                if let Ok(mut f) = zip.by_name(&bui("theme", "word/theme/theme1.xml")) {
-                    let _ = f.read_to_string(&mut theme);
-                }
-                // The East Asian default follows the value of
-                // `w:eastAsiaTheme`, which may name the Latin face
-                // (see [`theme_ref_face`]). Without that attribute the
-                // East Asian face of the same set is taken: `<a:ea>`
-                // first, else the `<a:font script="…">` entry that
-                // `w:themeFontLang w:eastAsia` names (see [`theme_script`]),
-                // else `<a:latin>`
-                let ea_ref = {
-                    let k = "w:eastAsiaTheme=\"";
-                    tag.find(k).map(|j| j + k.len()).and_then(|s| {
-                        tag[s..].find('"').map(|e| tag[s..s + e].to_string())
-                    })
-                };
-                if doc.font.is_none() {
-                    doc.font = match ea_ref.as_deref().filter(|t| !t.is_empty()) {
-                        Some(t) => theme_ref_face(&theme, t, script),
-                        None => theme_face(&theme, tag.contains("Theme=\"major"), script, true),
-                    };
-                }
-                // The Latin face of the same theme set, for ASCII runs that
-                // name no font. With only `doc.font` (the East Asian face,
-                // ＭＳ Ｐゴシック from the Jpan entry of an English theme)
-                // the lines of Word's memo template were 15% too tall:
-                // Garamond is 1.125 em, ＭＳ Ｐゴシック 1.292 (2026-09-19)
-                if doc.font_latin.is_none() && tag.contains("asciiTheme=\"") {
-                    let major = tag.contains("asciiTheme=\"major");
-                    doc.font_latin = theme_face(&theme, major, None, false);
-                }
-            }
-        }
-        // 既定の大きさも同じ場所(w:sz)。読まないと、無指定の run を
-        // 画面・紙に写すときの基準が文書の言い分とずれる
-        if let Some(j) = head.find("<w:sz ") {
-            if let Some(k) = head[j..].find("w:val=\"") {
-                let s = j + k + 7;
-                if let Some(e) = head[s..].find('"') {
-                    if let Ok(h) = head[s..s + e].parse::<f32>() {
-                        doc.size_pt = Some(h / 2.0);
-                    }
-                }
-            }
-        }
-    }
+    let theme = pkg.text("theme", "word/theme/theme1.xml");
+    settings::theme(&mut doc, &theme, script);
+    settings::doc_defaults(&mut doc, &styxml, &theme, script);
     // **The content of the text boxes** as paragraphs and tables, read the way the body is
     // (ECMA-376 17.3.1, 17.4): the page draws and edits these; the raw anchor stays the
     // source of a save
@@ -1176,7 +560,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
         let head = xml.find('>').map(|e| &xml[..e + 1]).unwrap_or("");
         let decls = head.find(char::is_whitespace).map(|i| &head[i..head.len() - 1]).unwrap_or("").trim_end_matches('/');
         let (decls, media_c, cmap_c, targets_c, shirushi_c, sagari_c) =
-            (decls.to_string(), media.clone(), cmap.clone(), targets.clone(), shirushi.clone(), sagari.clone());
+            (decls.to_string(), media.clone(), cmap.clone(), pkg.targets.clone(), shirushi.clone(), sagari.clone());
         doc.box_reader = typeset::BoxReader(Some(std::sync::Arc::new(move |c: &str| {
             text_box_blocks(c, &decls, &media_c, &cmap_c, &targets_c, &shirushi_c, &sagari_c)
         })));
@@ -1185,10 +569,10 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // A VBA project is never run, and a save does not write it
     {
         let mut ct = String::new();
-        if let Ok(mut f) = zip.by_name("[Content_Types].xml") {
+        if let Ok(mut f) = pkg.zip.by_name("[Content_Types].xml") {
             let _ = f.read_to_string(&mut ct);
         }
-        let names: Vec<String> = zip.file_names().map(str::to_string).collect();
+        let names: Vec<String> = pkg.zip.file_names().map(str::to_string).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         doc.macro_parts = book::macros::ooxml(&names, &ct);
         if !doc.macro_parts.is_empty() {
@@ -1200,6 +584,29 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // **読みでは run を繋ぎません**(2026-09-01)。原文の分かれ目は
     // 原文の情報です。繋ぐのは編集の側([`typeset::Document::heal_runs`])。
     Ok((doc, rep))
+}
+
+/// The information about the document (`docProps/core.xml`)
+fn core_props(pxml: &str) -> typeset::CoreProps {
+    let field = |tag: &str| -> String {
+        let open = format!("<{tag}");
+        let close = format!("</{tag}>");
+        let Some(i) = pxml.find(&open) else { return String::new() };
+        let Some(g) = pxml[i..].find('>') else { return String::new() };
+        if pxml[i..i + g].ends_with('/') {
+            return String::new(); // <tag/> = 空
+        }
+        let s0 = i + g + 1;
+        let Some(e) = pxml[s0..].find(&close) else { return String::new() };
+        unesc(&pxml[s0..s0 + e])
+    };
+    typeset::CoreProps {
+        creator: field("dc:creator"),
+        title: field("dc:title"),
+        keywords: field("cp:keywords"),
+        subject: field("dc:subject"),
+        description: field("dc:description"),
+    }
 }
 
 /// 組み立て中の表。表は入れ子になりうるのでスタックで持つ。
