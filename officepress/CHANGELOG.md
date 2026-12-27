@@ -24,6 +24,10 @@ The first version. The website features of officework (`officework.site`, which 
 * Three plugins that need no server: 目次 (a table of contents), 関連記事 (posts with the same tags and categories) and Google アナリティクス (the Google tag with your measurement ID; a preview and the pages for members have none). The first two are plain HTML in the finished pages, without a script.
 * 複製 in the lists of posts and fixed pages (`officepress duplicate`) makes a copy as a draft.
 * The apps for Debian, Ubuntu and the Mac have Pillow, so a large picture is really made smaller. A photo keeps its colours (its colour profile), and a picture that moves is copied as it is.
+* An AI can make a design with the look of your present site or of a WordPress theme: `デザイン/AI向けの説明.md` says how to make it from the pages as the browser shows them. It was tried with the sample pages of the theme Lightning.
+* New marks for a design: `{新着.…}` (the newest posts, the same on every page), `{メニュー2.…}` (the entries of the second menu) and `{メニュー.現在}` (the entry of this page). `{ルート}` and the links work in the tag of a `script`. The sidebar of the design ブログ shows the newest posts on the pages of a category too; before, it showed the posts of that category.
+* `design-check` also reports a list entry whose parts repeat apart, a link inside a link, a `ページ.html` without `{本文}` or `{本文のCSS}`, and a `url()` in a CSS variable that leads nowhere. The sample site has a table of contents, tags, related posts, a featured picture and the second menu.
+* Fix: a picture inside a line, a link or a table came out as the text `image:…`. A picture of another site and an svg picture could not be seen. The words for a picture (alt) were lost. On a narrow screen a picture lost its proportions.
 * Fix: a line without a value in a settings file, such as `使う =`, stopped the build.
 * Fix: a field with a wrong value did not say what is wrong, and an empty title of a new article gave no message.
 * Fix: a save of an article without a change could write its title or its categories again when they had two blanks or a comma in them.

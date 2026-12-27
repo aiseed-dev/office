@@ -263,5 +263,28 @@ check(all(content.picture_size(d) == size for d, size in sizes.items()), [conten
 art = ops.set_article_meta(S, art.path, summary="", image="")
 check((art.summary, art.image) == ("", "") and read(S, art.path) == "---\ntitle: 四つ目\ndate: 2026-12-04\ncategory: [別]\n---\n四つ目。\n", read(S, art.path))
 
+# ---------------------------------------------------------------- the pictures in the body
+
+P = os.path.join(root, "pictures")
+png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x01\x90\x08\x02\0\0\0"
+size = ' width="800" height="400" style="height:auto"'
+write(P, {"画像/a.png": png, "画像/b c.png": png, "画像/s.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>',
+          "記事/a.md": "---\ntitle: a\ndate: 2026-12-01\n---\n行 ![小さい](../画像/b%20c.png) の中\n\n![地図 *の* \"図\"](../画像/a.png \"題\")\n\n![](../画像/a.png)\n\n"
+                       "[![押す](../画像/a.png)](https://example.com)\n\n![印](../画像/s.svg)\n\n![外](https://example.com/x.png)\n\n| 表 |\n|---|\n| ![中](../画像/a.png) |\n\n"
+                       "`image:../画像/a.png[字]` と image:x.png[字]\n\n```\n![符号](../画像/a.png)\n```\n\n![最後](../画像/a.png)\n",
+          "記事/b.adoc": "= b\n:date: 2026-12-02\n\n行 image:../画像/a.png[小さい] の中\n\nimage::../画像/a.png[地図,300]\n\nimage::../画像/a.png[width=200,alt=\"図, 2\"]\n\nimage::../画像/s.svg[]\n"})
+out = build(P)
+h = read(out, "記事/a.html")
+for want in (f'<p>行 <img src="../画像/b%20c.png" alt="小さい"{size}> の中</p>', f'<p><img src="../画像/a.png" alt="地図 の &quot;図&quot;"{size}></p>',
+             f'<p><img src="../画像/a.png" alt=""{size}></p>', f'<a href="https://example.com"><img src="../画像/a.png" alt="押す"{size}></a>',
+             '<p><img src="../画像/s.svg" alt="印"></p>', '<p><img src="https://example.com/x.png" alt="外"></p>', f'<td><img src="../画像/a.png" alt="中"{size}></td>',
+             "<code>image:../画像/a.png[字]</code> と image:x.png[字]", "![符号](../画像/a.png)", f'<p><img src="../画像/a.png" alt="最後"{size}></p>'):
+    check(want in h, (want, h))
+h = read(out, "記事/b.html")
+for want in (f'行 <img src="../画像/a.png" alt="小さい"{size}> の中', f'<img src="../画像/a.png" alt="地図"{size}>', f'<img src="../画像/a.png" alt="図, 2"{size}>', '<p><img src="../画像/s.svg" alt=""></p>'):
+    check(want in h, (want, h))
+check("mm;" not in h and "[図" not in h, h)
+check(os.path.isfile(os.path.join(out, "画像", "b c.png")), "a picture inside a line is published")
+
 shutil.rmtree(root, ignore_errors=True)
 print("site parts: ok")

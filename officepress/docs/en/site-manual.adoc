@@ -1050,7 +1050,7 @@ The entries under one entry go into the table `[メニュー.<label of the paren
 "Contact" = "contact.md"
 ----
 
-In a design, `{メニュー}` includes the entries under an entry, and `{メニュー2}` is the second menu. In a repeated part, the entries under an entry are `{メニュー.下の項目}`.
+In a design, `{メニュー}` includes the entries under an entry, and `{メニュー2}` is the second menu. In a repeated part, the entries under an entry are `{メニュー.下の項目}`, and the second menu is `{メニュー2.ラベル}` and `{メニュー2.リンク}`.
 A link to a page that is not there is listed as a broken link in the build report. After a file name change, change the menu links by hand.
 
 A feed item has the title, the address, the date, the writer (`author` in the front matter), the categories and tags, the first paragraph and the text. A post made in the app has the writer's name as `author`.
@@ -1128,9 +1128,20 @@ officepress design-check <folder>
 officepress design-preview <folder> --out <a folder for the sample>
 ----
 
-`design-use` puts the files into `デザイン/` together with `AI向けの説明.md`. It lists every mark, the rules of the repeated parts, the role of each file and what must not be changed. Give the folder to an AI and ask for the look you want (the colours, the layout, or the look of your present site, whose HTML you hand over). The file is not published.
+`design-use` puts the files into `デザイン/` together with `AI向けの説明.md`. It lists every mark, the rules of the repeated parts, the role of each file and what must not be changed. Give the folder to an AI and ask for the look you want (the colours, the layout). The file is not published.
 
 After every change, run `design-check`. It reports marks the build does not know, repeated parts that cannot work, links that lead nowhere, files that need the network, missing files and the warnings of a build of a sample site. `design-preview` builds that sample site, so that you can open the pages in a browser. Neither command reads the posts of the site or touches its git. `design-use` does not overwrite a `デザイン/` that has files in it unless you add `--overwrite`.
+
+==== Taking over the look of your present site or of a WordPress theme
+
+A WordPress theme does not work as it is. Instead, an AI makes the design from the pages as the browser shows them. Use only your own site, or a theme whose licence allows it.
+
+. Make `デザイン/` and `AI向けの説明.md` with `officepress design-use <folder> blog`.
+. Save the front page, a post, a fixed page, a category and the list of posts of the old site with "Save page as" of the browser, in the format "Webpage, Complete". Save them outside the site folder: inside it, they would be published as pages of the site.
+. Give the site folder and the saved pages to your AI, and ask it to make a design with the look of these pages, as the section 表示されたページから作る (make it from the pages as shown) of `デザイン/AI向けの説明.md` says.
+. Check the result with `design-check` and `design-preview`, and tell the AI what to change.
+
+Parts that run on a server, such as the search and the comments, cannot be taken over.
 
 === Importing a WordPress site
 

@@ -137,9 +137,9 @@ def broken_site(name, files):
 
 page_text = get(os.path.join(root, "use-blog", "デザイン", "ページ.html"))
 # an unknown mark and an unknown item of a group
-d = broken_site("unknown", {"ページ.html": page_text.replace("{日付}", "{ない印}").replace("{記事.日付}", "{記事.ない項目}")})
+d = broken_site("unknown", {"ページ.html": page_text.replace("{日付}", "{ない印}").replace("{新着.日付}", "{新着.ない項目}")})
 r = design.check_design(d)
-check(not r.ok and "デザイン/ページ.html: {ない印}" in r.unknown_marks and "デザイン/ページ.html: {記事.ない項目}" in r.unknown_marks,
+check(not r.ok and "デザイン/ページ.html: {ない印}" in r.unknown_marks and "デザイン/ページ.html: {新着.ない項目}" in r.unknown_marks,
       r.unknown_marks)
 # a missing file
 d = broken_site("missing", {"ページ.html": None})
@@ -196,6 +196,49 @@ d = broken_site("raw", {"ページ.html": page_text.replace("</head>", "<style>a
 r = design.check_design(d)
 check(r.ok, str(r))
 
+# what a page of another site made into a template gets wrong: a picture and a text that repeat apart, a link in a link,
+# a page without its body, a picture in a variable that a style sheet of another folder uses
+card = '<div class="card"{0}><div>{{記事.画像}}</div>\n<!-- x --><div><a href="{{記事.リンク}}">{{記事.題名}}</a></div></div>'
+d = broken_site("cards", {"トップ.html": card.format("")})
+r = design.check_design(d)
+check(len(r.bad_repeats) == 1 and "data-item" in r.bad_repeats[0], r.bad_repeats)
+d = broken_site("cards-ok", {"トップ.html": "<body>" + card.format(' data-item="{記事.リンク}"') + "</body>"})
+check(design.check_design(d).ok, str(design.check_design(d)))
+pv = design.preview_design(d)
+check(get(pv.top).count('class="card"') == 5 and "{" not in get(pv.top), get(pv.top))
+shutil.rmtree(pv.out)
+d = broken_site("link-in-link", {"トップ.html": '<ul><li><a href="{記事.リンク}">{記事.カテゴリー}</a></li></ul>', "ページ.html": "<p>x</p>"})
+r = design.check_design(d)
+check(any("inside a link" in w for w in r.warnings) and sum("there is no" in w for w in r.warnings) == 2, r.warnings)
+own = get(os.path.join(root, "use-blog", "デザイン", "style.css"))
+d = broken_site("variable", {"style.css": own + ":root { --bg: url(a.png) }\n", "a.png": "x", "css/b.css": "p { background: var(--bg) }\n"})
+r = design.check_design(d)
+check(len(r.warnings) == 1 and "--bg" in r.warnings[0], r.warnings)
+d = broken_site("variable-ok", {"style.css": own + ":root { --bg: url(a.png) }\np { background: var(--bg) }\n", "a.png": "x"})
+check(design.check_design(d).ok, str(design.check_design(d)))
+# the tag of a script is read as the other tags; what is inside is left alone
+d = broken_site("script", {"a.js": "1", "ページ.html": page_text.replace("</head>", '<script src="a.js"></script><script src="{ルート}a.js">var x = {y};</script></head>')})
+r = design.check_design(d)
+check(r.ok, str(r))
+pv = design.preview_design(d)
+check('<script src="../../a.js"></script><script src="../../a.js">var x = {y};</script>' in get(pv.pages["article"]), get(pv.pages["article"])[:900])
+# the newest articles are the same on every page, and the menu knows the page it is on
+check(os.path.basename(pv.pages["category"]) == "お知らせ.html" and "秋の写真" in get(pv.pages["category"]), "the newest articles")
+shutil.rmtree(pv.out)
+d = broken_site("now", {"ページ.html": '<ul><li class="m {メニュー.現在}">{メニュー.ラベル}</li></ul><ol><li><a href="{メニュー2.リンク}">{メニュー2.ラベル}</a></li></ol>{本文}{本文のCSS}'})
+pv = design.preview_design(d)
+h = get(os.path.join(pv.out, "会社概要.html"))
+check(h.count("m current") == 1 and '<li class="m current">会社概要' in h and h.count("<ol>") == 1 and "<li><a href=" in h, h)
+# every mark that holds something has something in the sample
+every = "".join(get(os.path.join(pv.out, *b.split("/"))) for b in pv.built if b.endswith(".html"))
+shutil.rmtree(pv.out)
+pv = design.preview_design(os.path.join(root, "use-blog"))
+every = "".join(get(os.path.join(pv.out, *b.split("/"))) for b in pv.built if b.endswith(".html"))
+check("tag/書き方.html" in pv.built, pv.built)
+for c in ("sub-menu", "toc", "related", "featured", "post-nav", "breadcrumb"):
+    check(f'class="{c}"' in every, "the sample has no " + c)
+shutil.rmtree(pv.out)
+
 # ---- the description for AI is made from the tables of the code, and the tables are the builder's
 txt = design.notes_text("blog")
 table_marks = set(re.findall(r"^\| `\{([^}]+)\}` \|", txt, re.M))
@@ -203,6 +246,7 @@ expected = set(design.SCALARS) | {f"{g}.{i}" for g, (_w, items) in design.GROUPS
 check(table_marks == expected, (table_marks ^ expected))
 for fn in site.DESIGN_FILES.values():
     check(f"`{fn}`" in txt, fn)
+check("## 表示されたページから作る" in txt and "{{" not in txt.split("## 表示されたページから作る")[1] and "`{本文}`" in txt, "the braces")
 for tag in site._UNIT_TAGS:
     check(f"`{tag}`" in txt, tag)
 check("officepress design-check" in txt and "officepress design-preview" in txt, "commands")

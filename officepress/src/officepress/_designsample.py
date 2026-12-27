@@ -11,8 +11,15 @@ SETTINGS = (
     'URL = "https://example.com/"\n'
     'ヘッダー = "サンプルの見出しの文です。"\n'
     'フッター = "© サンプルサイト"\n'
-    "トップの記事数 = 5\n"
+    "トップの記事数 = 5\n\n"
+    '[メニュー]\n"ホーム" = "index.html"\n"記事一覧" = "archive.html"\n"会社概要" = "会社概要.md"\n'
+    '"お問い合わせ" = "お問い合わせ.md"\n\n'
+    '[メニュー.会社概要]\n"基本の情報" = "会社概要.md#基本の情報"\n"事業の内容" = "会社概要.md#事業の内容"\n\n'
+    '[メニュー2]\n"会社概要" = "会社概要.md"\n"お問い合わせ" = "お問い合わせ.md"\n'
 )
+
+# every mark of a design has something to show
+PLUGINS = {"プラグイン/目次.toml": "使う = true\n", "プラグイン/関連記事.toml": "使う = true\n"}
 
 PICTURE = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">'
@@ -35,7 +42,7 @@ PAGES = {
         "| 日 | 営業 |\n|---|---|\n| 12月28日 | 営業 |\n| 12月29日から1月3日 | 休み |\n| 1月4日 | 営業 |\n\n"
         "休み中のお問い合わせは、1月4日以降にお返事します。\n",
     "記事/2026/2026-12-10-新しい書き方の紹介.md":
-        "---\ntitle: 新しい書き方の紹介\ndate: 2026-12-10\ncategory: [技術, お知らせ]\n---\n"
+        "---\ntitle: 新しい書き方の紹介\ndate: 2026-12-10\ncategory: [技術, お知らせ]\ntags: [書き方, 入門]\n---\n"
         "文書を、普通の文章で書く方法を紹介します。\n\n"
         "## 見出しと箇条書き\n\n- 見出しは行の頭に # を付けます\n- 箇条書きは行の頭に - を付けます\n\n"
         "## 例\n\n```\n# 見出し\n本文です。\n```\n\n"
@@ -45,7 +52,7 @@ PAGES = {
         "寒い季節に、部屋を暖かく保つ工夫を集めました。\n\n"
         "1. 窓に断熱のシートを貼ります。\n2. 床に敷物を敷きます。\n3. 空気を回します。\n",
     "記事/2026/2026-10-03-秋の写真.md":
-        "---\ntitle: 秋の写真\ndate: 2026-10-03\ncategory: [暮らし]\n---\n"
+        "---\ntitle: 秋の写真\ndate: 2026-10-03\ncategory: [暮らし]\ntags: [写真]\nimage: ../../画像/sample.svg\n---\n"
         "散歩の途中で撮った写真です。\n\n![秋の山](../../画像/sample.svg)\n\n"
         "写真は、幅が狭い画面でも、はみ出さずに小さくなります。\n",
     "記事/2026/2026-02-14-題名がとても長い記事の見え方を確かめるための、長い題名の例.md":
@@ -66,7 +73,7 @@ def write_sample(dest: str) -> None:
     os.makedirs(dest, exist_ok=True)
     with open(os.path.join(dest, "サイト.toml"), "w", encoding="utf-8", newline="\n") as f:
         f.write(SETTINGS)
-    for rel, text in PAGES.items():
+    for rel, text in {**PAGES, **PLUGINS}.items():
         path = os.path.join(dest, *rel.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:

@@ -682,6 +682,8 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
     articles included; `Page.draft` and `Page.scheduled` tell them, and their bodies are not
     made). `now` is the time of the build (see `site_now`; default the present time). Pages
     are sorted by path."""
+    from . import _pictures
+
     folder = os.path.abspath(os.path.expanduser(folder))
     settings = settings or load_settings(folder)
     problems = problems if problems is not None else []
@@ -735,7 +737,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                             page.title = h.group(1).strip()
                     css = re.search(r"<style>\n(.*?)</style>", doc_html, re.S)
                     page.css = css.group(1) if css else ""
-                    page.body = _body_of(doc_html)
+                    page.body = _pictures.for_the_web(_body_of(doc_html), text, kind, folder, rel)
                     # files the engine wrote beside the page (pictures held inside the file)
                     page_dir = posixpath.dirname(rel)
                     for r, data in extra:
@@ -913,7 +915,8 @@ _RAW = re.compile(r"<(style|script)\b.*?</\1\s*>", re.S | re.I)
 
 
 def _raw_spans(text: str) -> list:
-    return [(m.start(), m.end()) for m in _RAW.finditer(text)]
+    """What is inside the style and script elements. Their tags are not: `<script src="{ルート}a.js">`."""
+    return [(text.index(">", m.start()) + 1, text.rindex("</", m.start(), m.end())) for m in _RAW.finditer(text)]
 
 
 def _in(spans: list, i: int) -> bool:
@@ -1160,7 +1163,10 @@ class _Builder:
         scalars.update(extra.get("scalars", {}))
         latest = self.articles[: max(self.s.front_count, 0)]
         groups = {
-            "メニュー": [{"ラベル": _esc(l), "リンク": _esc(h), "下の項目": self._under(url, l)} for l, h in menu],
+            "メニュー": [{"ラベル": _esc(l), "リンク": _esc(h), "下の項目": self._under(url, l),
+                      "現在": "current" if h == _href(url, url) else ""} for l, h in menu],
+            "メニュー2": [{"ラベル": _esc(l), "リンク": _esc(self._menu_href(url, h))} for l, h in self.s.menu2],
+            "新着": [self._article_item(p, url) for p in latest],
             "記事": [self._article_item(p, url) for p in extra.get("posts", latest)],
             "カテゴリー一覧": [{"名前": _esc(c), "リンク": _esc(_href(url, self._cat_url(c))),
                             "件数": str(len(ps))} for c, ps in self.cats.items()],
@@ -1456,7 +1462,7 @@ class _Builder:
         """What everybody sees in the place of a page for members: its title, and the way in."""
         url = page.url
         to = self.login_address + "page/" + quote(url, safe="/-_.~")
-        head = f"<h1>{_esc(page.title)}</h1>\n"
+        head = f'<h1 class="title">{_esc(page.title)}</h1>\n'
         body = f'<p>{_esc(self.login.words)}</p>\n<p><a href="{_esc(to)}">{_esc(self.words["login"])}</a></p>\n'
         meta = self.meta_line(page, url) if page.is_article else ""     # a design writes the date itself
         inner = f'<article class="{"post" if page.is_article else "page"}">\n{head}{meta}{body}</article>\n'
@@ -1570,7 +1576,7 @@ class _Builder:
         if NOT_FOUND in self.files:
             return
         w = self.words
-        body = (f'<h1>{_esc(w["missing"])}</h1>\n<p>{_esc(w["missing_note"])}</p>\n'
+        body = (f'<h1 class="title">{_esc(w["missing"])}</h1>\n<p>{_esc(w["missing_note"])}</p>\n'
                 f'<p><a href="index.html">{_esc(w["home"])}</a></p>\n')
         html = self.wrap(NOT_FOUND, w["missing"], f'<article class="page">\n{body}</article>\n',
                          self.default_css, content=body)

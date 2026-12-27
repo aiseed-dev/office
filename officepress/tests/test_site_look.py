@@ -112,7 +112,7 @@ check(design.switch_design(s, "blog")["kept"] == kept + "-2", os.listdir(O))
 check([d.title for d in design.site_designs(s)][1:3] == ["会社・団体(変更あり)", "会社・団体(変更あり)-2"], design.site_designs(s))
 # the name and the description of a theme of WordPress, and the picture
 mine = os.path.join(O, "spring")
-put(os.path.join(mine, "ページ.html"), "<html><head></head><body><nav>{メニュー}</nav>{本文}<i>春</i></body></html>")
+put(os.path.join(mine, "ページ.html"), '<html><head><link rel="stylesheet" href="{本文のCSS}"></head><body><nav>{メニュー}</nav>{本文}<i>春</i></body></html>')
 put(os.path.join(mine, "style.css"), "/*\n * Theme Name: 春: 明るい\n * Description: お店向けです。 */\nbody { color: green }\n")
 put(os.path.join(mine, "screenshot.png"), "png")
 d = next(d for d in design.site_designs(s) if d.id == "ほかのデザイン/spring")
