@@ -669,6 +669,8 @@ The account ID and the token are written to `~/.config/cloudflare/pages.env`, wh
 
 If somebody else has the name already, Cloudflare gives your site a longer address. The app learns it at the first publish, corrects `URL` in `サイト.toml` and publishes once more. The line at the top of the list shows the address. A `URL` of your own domain is not changed.
 
+Right after the first publish, some pages or pictures may not open yet. Wait a minute or two and open them again.
+
 A scheduled post is not published by itself, because there is no server. When its date has come, the dashboard and the list say 予約した日付が来た投稿があります。 Press 公開 then.
 
 The site folder on this PC is the only place that has the posts and their history. Keep a copy of the whole folder on another disk.
@@ -836,6 +838,13 @@ www.example.jp {
     reverse_proxy /officepress-form 127.0.0.1:8765
     reverse_proxy /officepress-member/* 127.0.0.1:8765
     file_server
+    handle_errors {
+        @missing expression {err.status_code} == 404
+        handle @missing {
+            rewrite * /404.html
+            file_server
+        }
+    }
 }
 ----
 
@@ -1024,8 +1033,10 @@ These keys are for the server and publishing.
 
 === Where the site is published
 
-* `公開先 = "folder"`: for a site inside the company. The server builds the site and writes it into `公開フォルダー`, which the server's web server shows. There is no second server. Files that the build did not write are left alone. In nginx, write `charset utf-8;` in the `server` of the site. Without it, a browser can show the wrong characters for a text file (`.txt`) in Japanese.
+* `公開先 = "folder"`: for a site inside the company. The server builds the site and writes it into `公開フォルダー`, which the server's web server shows. There is no second server. Files that the build did not write are left alone. In nginx, write `charset utf-8;` in the `server` of the site. Without it, a browser can show the wrong characters for a text file (`.txt`) in Japanese. Write `error_page 404 /404.html;` in the same place too. An address without a page then shows "Page not found" with the look of the site.
 * `公開先 = "cloudflare"`: for a site outside the company. The server sends the site to Cloudflare Pages, so the last published site stays visible even if your server is down. The writers' PCs do not need any token.
+
+With both, the build makes `404.html`: the page "Page not found" (in Japanese, ページが見つかりません) for a visitor who opens an address without a page. It has the menu of the site and a link to the front page. On Cloudflare Pages it needs no setting. If the site has a `404.html` of its own, that one is used. `404.html` is not counted in the number of pages in the report of a publish.
 
 ==== Cloudflare (a team)
 

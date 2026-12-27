@@ -86,6 +86,13 @@ for rel, up in (("first.html", ""), ("memo/second.html", "../"), ("about.html", 
     check("ヘッダーの文" in text and f'<a href="{up}archive.html">記事一覧</a>' in text, rel)
     check(f'<a href="{up}about.html">会社</a>' in text, rel)
 
+# the page for an address without a page: its links start at the top of the site, at any depth
+missing = read("404.html")
+check('<base href="/blog/">' in missing and "ページが見つかりません" in missing and 'name="robots" content="noindex"' in missing, missing)
+check(missing.index("<base") < missing.index("<link") and 'href="about.html"' in missing, "the base is before the links")
+check("404.html" not in r.built and "404.html" not in read("feed.xml") + read("archive.html"), "it is not one of the pages")
+check("404.html" in read(".site-files").split("\n"), "it is published")
+
 # the lists: newest first, drafts absent, the first paragraph shown
 index = read("index.html")
 check(index.index("二つ目の記事") < index.index("HTML のページ") < index.index("最初の記事"), "order")
@@ -244,6 +251,21 @@ check(os.path.isfile(os.path.join(root4, "pub-backup", "a.html")), "a file outsi
 check(sorted(os.listdir(os.path.join(root4, "pub-backup"))) == ["a.html"] and not os.path.exists(os.path.join(root4, "e.html")), "outside")
 check(list(files4) == ["d/f.html"] and len(rep4.warnings) == (4 if linked else 3) and rep4.removed == ["old.html"], (files4, rep4))
 shutil.rmtree(root4, ignore_errors=True)
+
+# 404.html of a site under a path, and a site that has a 404.html of its own
+root5 = tempfile.mkdtemp(prefix="ow-404-")
+with open(os.path.join(root5, "サイト.toml"), "w", encoding="utf-8", newline="\n") as f:
+    f.write('タイトル = "Shop"\nURL = "https://www.example.jp/shop"\n言語 = "en"\n')
+site.build(root5)
+with open(os.path.join(root5, "公開", "404.html"), encoding="utf-8") as f:
+    text = f.read()
+check('<base href="/shop/">' in text and "Page not found" in text and '<a href="index.html">Home</a>' in text, text)
+with open(os.path.join(root5, "404.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("---\ntitle: Nothing here\n---\nOurs\n")
+r5 = site.build(root5)
+with open(os.path.join(root5, "公開", "404.html"), encoding="utf-8") as f:
+    check("Ours" in f.read() and "404.html" in r5.built, r5.built)
+shutil.rmtree(root5, ignore_errors=True)
 
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

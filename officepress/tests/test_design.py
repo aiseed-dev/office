@@ -86,6 +86,8 @@ for info in infos:
     page = get(pv.pages["article"])
     check('href="../../style.css"' in page and "<table" in page, "an article in a sub-folder")
     check("年末年始の営業日について" in get(os.path.join(out, "archive.html")), "archive")
+    missing = get(os.path.join(out, "404.html"))
+    check("ページが見つかりません" in missing and "<base href=" in missing and "{" not in missing.split("<body")[1], missing)
     # the template shows the same pages with the real builder: every kind is its own template
     cat = get(pv.pages["category"])
     check("カテゴリー" in cat, "category page")

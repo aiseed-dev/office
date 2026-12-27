@@ -54,6 +54,7 @@ DESIGN_NOTES = "AI向けの説明.md"
 DESIGN_SHOT = "screenshot.png"
 PAGE_SUFFIXES = (".md", ".adoc", ".html")
 MANIFEST = ".site-files"
+NOT_FOUND = "404.html"
 
 
 # ---------------------------------------------------------------- settings
@@ -789,9 +790,11 @@ class Report:
 
 _TEXT = {
     "ja": {"home": "ホーム", "archive": "記事一覧", "categories": "カテゴリー", "tags": "タグ", "tag": "タグ: {}", "comments": "コメント", "latest": "新着記事",
-           "more": "すべての記事", "category": "カテゴリー: {}", "articles": "{} 件", "login": "ログインして読む", "powered": ""},
+           "more": "すべての記事", "category": "カテゴリー: {}", "articles": "{} 件", "login": "ログインして読む", "powered": "",
+           "missing": "ページが見つかりません", "missing_note": "このアドレスのページはありません。移動したか、削除された可能性があります。"},
     "en": {"home": "Home", "archive": "Archive", "categories": "Categories", "tags": "Tags", "tag": "Tag: {}", "comments": "Comments", "latest": "Latest articles",
-           "more": "All articles", "category": "Category: {}", "articles": "{}", "login": "Log in to read", "powered": ""},
+           "more": "All articles", "category": "Category: {}", "articles": "{}", "login": "Log in to read", "powered": "",
+           "missing": "Page not found", "missing_note": "There is no page at this address. It may have been moved or deleted."},
 }
 
 SITE_CSS = """
@@ -1008,6 +1011,7 @@ class _Builder:
         self.page_urls = {p.rel: p for p in pages}
         self.renamed: dict = {}        # former source path of a renamed page -> its path now
         self.never_public: set = set() # former paths the page only had as a draft
+        self.made_not_found = False    # 404.html is the one the build makes
         self.articles = sorted((p for p in pages if p.is_article),
                                key=lambda p: (-p.date.timestamp(), p.rel))
         self.fixed = [p for p in pages if not p.is_article]
@@ -1474,6 +1478,25 @@ class _Builder:
                     self.r.warnings.append(f"these {what} names differ only in case or width: {', '.join(names)}")
         self.r.categories, self.r.tags = list(self.cats), list(self.tags)
 
+    def not_found(self):
+        """404.html: what the web server shows for an address that has no page.
+
+        Cloudflare Pages answers such an address with the front page (as if it were there) when
+        a site has no 404.html. The page is shown at any depth of the site, so its links start
+        at the top of the site (`<base>`). A 404.html of the site itself is used as it is."""
+        if NOT_FOUND in self.files:
+            return
+        w = self.words
+        body = (f'<h1>{_esc(w["missing"])}</h1>\n<p>{_esc(w["missing_note"])}</p>\n'
+                f'<p><a href="index.html">{_esc(w["home"])}</a></p>\n')
+        html = self.wrap(NOT_FOUND, w["missing"], f'<article class="page">\n{body}</article>\n',
+                         self.default_css, content=body)
+        top = urlsplit(self.s.url).path or "/"
+        head = f'\n<base href="{_esc(top)}">\n<meta name="robots" content="noindex">'
+        html = re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + head, html, count=1)
+        self.files[NOT_FOUND] = html.encode("utf-8")
+        self.made_not_found = True
+
     def redirects(self):
         """A page at the old address of every renamed page, that sends the reader on."""
         for old, rel in sorted(self.renamed.items()):
@@ -1800,6 +1823,7 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
                 b.files[rel] = f.read()
             r.copied.append(rel)
     b.redirects()        # last: a file of the site at the old address wins
+    b.not_found()
     if not s.search_engines:
         noindex = b'<meta name="robots" content="noindex">\n'
         for rel, data in b.files.items():
@@ -1812,7 +1836,8 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     r.unknown_marks = sorted(b.unknown)
     r.forms = b.form_pages
     _write(out_dir, b.files, r)
-    r.built = sorted(k for k in b.files if k.endswith(".html"))
+    # the page for a missing address is not one of the pages of the site
+    r.built = sorted(k for k in b.files if k.endswith(".html") and not (k == NOT_FOUND and b.made_not_found))
     return r
 
 

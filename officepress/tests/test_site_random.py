@@ -270,7 +270,7 @@ def build_and_check():
         if not url.endswith(".html"):
             continue
         p = Links()
-        p.feed(data.decode("utf-8"))
+        p.feed(re.sub(r"<base [^>]*>", "", data.decode("utf-8")))      # 404.html: the top of the site, where it is
         for link in p.links:
             sp = urlsplit(link)
             if sp.scheme or sp.netloc or not sp.path or link == "no":
