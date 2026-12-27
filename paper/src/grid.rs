@@ -16,7 +16,7 @@ use crate::pdfw;
 use crate::Paper;
 
 mod row;
-use row::draw_row;
+use row::Row;
 
 const ROW_MM: f32 = 7.0;
 
@@ -2140,6 +2140,28 @@ fn draw_sheet(
         cur = board.add_page(paper);
     }
     draw_col_heads(&mut board.ink(cur), &cols, &col_x, &col_mm);
+    // The rows of this band: only which one, its top and its height change
+    let row = Row {
+        grid,
+        r: r0,
+        y_top: 0.0,
+        rh: 0.0,
+        ml,
+        cols: &cols,
+        col_x: &col_x,
+        col_mm: &col_mm,
+        scale,
+        cond_prep: &cond_prep,
+        date1904: setup.date1904,
+        fonts: &fonts,
+        haba: &board_haba,
+        col_basis: setup.col_basis,
+        default_pt: setup.default_pt,
+        want_text: &want_text,
+        theme: &setup.theme,
+        default_font: &setup.default_font,
+        as_libreoffice: setup.as_libreoffice,
+    };
     for r in r0..r1.max(r0 + 1) {
         // 畳んだ行は紙にも出さない(画面と同じ)
         if grid.row_hidden.contains(&r) {
@@ -2158,7 +2180,7 @@ fn draw_sheet(
                 for tr in &title_rows {
                     let th = row_mm(*tr);
                     let y_top = paper.height_mm - mt - sageru(pi) - y_used;
-                    draw_row(grid, &mut board.ink(cur), *tr, y_top, th, ml, &cols, &col_x, &col_mm, scale, &cond_prep, setup.date1904, &fonts, &board_haba, setup.col_basis, setup.default_pt, &want_text, &setup.theme, &setup.default_font, setup.as_libreoffice);
+                    Row { r: *tr, y_top, rh: th, ..row }.draw(&mut board.ink(cur));
                     y_used += th;
                 }
             }
@@ -2188,7 +2210,7 @@ fn draw_sheet(
                 }
             }
         }
-        draw_row(grid, &mut board.ink(cur), r, y_top, rh, ml, &cols, &col_x, &col_mm, scale, &cond_prep, setup.date1904, &fonts, &board_haba, setup.col_basis, setup.default_pt, &want_text, &setup.theme, &setup.default_font, setup.as_libreoffice);
+        Row { r, y_top, rh, ..row }.draw(&mut board.ink(cur));
     }
     }
     // 図形(挿した分も読んだ分も)。塗りと輪郭を紙に出します
