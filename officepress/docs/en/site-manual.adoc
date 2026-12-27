@@ -810,6 +810,21 @@ location = /officepress-form {
 }
 ----
 
+In Caddy, this is the whole setting of the site, in `/etc/caddy/Caddyfile`. Write your own domain in the first line, and `公開フォルダー` after `root *`.
+
+[source,caddyfile]
+----
+www.example.jp {
+    root * /var/www/blog
+    encode gzip
+    reverse_proxy /officepress-form 127.0.0.1:8765
+    reverse_proxy /officepress-member/* 127.0.0.1:8765
+    file_server
+}
+----
+
+Load it with `sudo systemctl reload caddy`. Caddy gets the HTTPS certificate by itself. For that, the domain must point to this server, and the server must be reachable from outside on ports 80 and 443. The line with `/officepress-member/*` is for the plugin 会員のログイン.
+
 The limit for one address uses the last address in `X-Forwarded-For`. Use HTTPS for the site, because the forms carry names and addresses.
 
 The mail goes through the server in `~/.config/officepress/メール.toml` of the shared account. Without this file, `sendmail` of the machine is used.
@@ -827,11 +842,11 @@ The mail goes through the server in `~/.config/officepress/メール.toml` of th
 `暗号化` is `starttls`, `ssl` or `なし` (none). Run `chmod 600` on the file: a file with a password that others can read is refused.
 `officepress receive <working copy> --test-mail <address>` sends one mail, to check the settings.
 
-If the plugin メールアドレスの本人確認 is on, this program also sends the mail with the address to open, and that address is `/officepress-form` too. nginx needs no other setting. The mail settings above are required.
+If the plugin メールアドレスの本人確認 is on, this program also sends the mail with the address to open, and that address is `/officepress-form` too. The web server needs no other setting. The mail settings above are required.
 
 ==== The login of members on the server
 
-`officepress receive` also does the work of the plugin 会員のログイン. `URL` in サイト.toml must have the address of the site, starting with `https://`. In nginx, add this to the `server` of the site as well:
+`officepress receive` also does the work of the plugin 会員のログイン. `URL` in サイト.toml must have the address of the site, starting with `https://`. In nginx, add this to the `server` of the site as well. The example for Caddy above already has it.
 
 [source,nginx]
 ----
@@ -843,7 +858,7 @@ location /officepress-member/ {
 
 After an update of OfficePress, restart the program with `systemctl --user restart officepress-receive.service`.
 
-* Pages and pictures for members are not written into the published folder. They are in `.git/officepress-members/` of the working copy on the server, and this program hands them only to people who are logged in. When the setting of nginx is missing, the bodies still do not get out. The link ログインして読む then leads nowhere
+* Pages and pictures for members are not written into the published folder. They are in `.git/officepress-members/` of the working copy on the server, and this program hands them only to people who are logged in. When the setting of the web server is missing, the bodies still do not get out. The link ログインして読む then leads nowhere
 * The members are files in the folder next to the repository (`/srv/blog.会員` for `/srv/blog.git`), one per person, which only the shared account can read. They are not in git, so include this folder in your backup
 * The source of a page for members is in the repository, like every other page. All writers can read it
 * When the site is published to Cloudflare and you have a server, the login of members uses the server in `フォームの送り先` too

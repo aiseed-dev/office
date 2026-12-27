@@ -810,6 +810,21 @@ location = /officepress-form {
 }
 ----
 
+Caddy では、`/etc/caddy/Caddyfile` に次のように書きます。サイトの設定は、これで全部です。1 行目には自分のドメインを、`root *` の後には `公開フォルダー` を書きます。
+
+[source,caddyfile]
+----
+www.example.jp {
+    root * /var/www/blog
+    encode gzip
+    reverse_proxy /officepress-form 127.0.0.1:8765
+    reverse_proxy /officepress-member/* 127.0.0.1:8765
+    file_server
+}
+----
+
+`sudo systemctl reload caddy` で読み込みます。HTTPS の証明書は、Caddy が自動で取ります。そのためには、ドメインがこのサーバーを指していて、外からポート 80 と 443 につながることが要ります。`/officepress-member/*` の行は、「会員のログイン」のプラグインのための物です。
+
 1 つのアドレスからの件数は、`X-Forwarded-For` の最後のアドレスで数えます。氏名や連絡先を送るので、サイトは HTTPS にします。
 
 メールは、共用のアカウントの `~/.config/officepress/メール.toml` に書いたサーバーから送ります。このファイルが無いときは、サーバーの `sendmail` を使います。
@@ -827,11 +842,11 @@ location = /officepress-form {
 `暗号化` は `starttls`、`ssl`、`なし` のどれかです。ファイルには `chmod 600` を行います。パスワードの入ったファイルをほかの人が読めるときは、使わずに断ります。
 `officepress receive <作業コピー> --test-mail <アドレス>` は、設定を確かめるメールを 1 通送ります。
 
-「メールアドレスの本人確認」のプラグインを有効化すると、このプログラムが確認のメールも送ります。メールの中のアドレスも `/officepress-form` なので、nginx の設定は変えません。上のメールの設定が要ります。
+「メールアドレスの本人確認」のプラグインを有効化すると、このプログラムが確認のメールも送ります。メールの中のアドレスも `/officepress-form` なので、Web サーバーの設定は変えません。上のメールの設定が要ります。
 
 ==== 会員のログインをサーバーで受け持つ
 
-「会員のログイン」のプラグインも、`officepress receive` が受け持ちます。サイト.toml の `URL` に、`https://` で始まるアドレスを書きます。nginx には、サイトの `server` の中に次も足します。
+「会員のログイン」のプラグインも、`officepress receive` が受け持ちます。サイト.toml の `URL` に、`https://` で始まるアドレスを書きます。nginx には、サイトの `server` の中に次も足します。上の Caddy の例には、もう入っています。
 
 [source,nginx]
 ----
@@ -843,7 +858,7 @@ location /officepress-member/ {
 
 OfficePress を新しくした後は、`systemctl --user restart officepress-receive.service` で動かし直します。
 
-* 会員だけのページと画像は、公開するフォルダーに書きません。サーバーの作業コピーの `.git/officepress-members/` に置き、このプログラムがログインした人にだけ渡します。nginx の設定を忘れても、本文は外に出ません。そのとき、「ログインして読む」のリンクはつながりません
+* 会員だけのページと画像は、公開するフォルダーに書きません。サーバーの作業コピーの `.git/officepress-members/` に置き、このプログラムがログインした人にだけ渡します。Web サーバーの設定を忘れても、本文は外に出ません。そのとき、「ログインして読む」のリンクはつながりません
 * 会員は、リポジトリーの隣のフォルダー(`/srv/blog.git` なら `/srv/blog.会員`)に、1 人 1 ファイルで入ります。読めるのは共用のアカウントだけです。git には入らないので、バックアップにこのフォルダーを入れます
 * 元の原稿は、ほかのページと同じようにリポジトリーに入ります。書く人は全員、会員だけのページも読めます
 * サイトを Cloudflare に公開していて、サーバーが別にあるときは、`フォームの送り先` に書いたサーバーで会員のログインも動きます
