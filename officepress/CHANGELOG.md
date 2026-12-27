@@ -2,7 +2,7 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.ja.md)
 
-## 0.1.0a1 (not released yet)
+## 0.1.0a1
 
 The first version. The website features of officework (`officework.site`, which was never released) moved here and became a separate product: aiseed office edits Markdown, HTML and AsciiDoc, and OfficePress builds, manages and publishes the site. It needs officework 0.18 or later.
 

@@ -13,6 +13,7 @@ import json
 import os
 import random
 import re
+import shutil
 import socketserver
 import subprocess
 import sys
@@ -150,7 +151,7 @@ write(T, good)
 
 # ---------------------------------------------------------------- the products and the site
 path = site.new_product(S, "緑茶 100g", "1,200", manage_stock=True)
-rel = os.path.relpath(path, S)
+rel = os.path.relpath(path, S).replace(os.sep, "/")
 check(rel == "商品/緑茶-100g.md" and "draft: true" in read(path) and "sku: P0001" in read(path) and "regular_price: 1200" in read(path), read(path))
 check("もうあります" in refused(site.new_product, S, "別の茶", "100", "p0001"), "the same SKU")
 refused(site.new_product, S, "茶", "無料")
@@ -202,7 +203,7 @@ check(site.build(S, O).shop == r.shop and everything(O) == data, "the same again
 # in every design that comes with OfficePress
 for design in [d if isinstance(d, str) else getattr(d, "id", None) or d.name for d in look.list_designs()]:
     D = os.path.join(root, "design-" + str(design))
-    subprocess.run(["cp", "-r", S, D], check=True)
+    shutil.copytree(S, D)
     look.use_design(D, design)
     x = site.build(D, os.path.join(root, "design-out"))
     check("お買い物カゴに追加" in read(os.path.join(root, "design-out", "商品", "緑茶-100g.html")) and x.unknown_marks == [], design)
@@ -216,6 +217,10 @@ for conf, on in ((CONF + 'フォームの送り先 = ""\n', True), (CONF.replace
     check(("980円" in page) == on and ("お買い物カゴ" in page) == full and bool(x.shop) == full and os.path.exists(os.path.join(root, "o2", "特定商取引法.html")) == full, (conf, on))
 write(TOML, CONF)
 sh.save(S, FULL)
+
+if os.name == "nt":
+    print("shop: the server part is skipped (a server is Linux)")
+    sys.exit(0)
 
 # ---------------------------------------------------------------- the server
 p = site.publish(S)
