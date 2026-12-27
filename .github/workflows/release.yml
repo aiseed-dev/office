@@ -298,6 +298,23 @@ jobs:
         # Releases get the zip and the .deb only. The .dmg, when it is ready before this job,
         # is left to "release-mac", which checks that it is signed.
         run: rm -rf dist/yomi-wheel dist/macos
+      - name: Add copies whose names have no version
+        # The README links to them as releases/latest/download/<name>, so its links lead to the
+        # newest version without a change. Their names stay as they are, and must not match
+        # what apt-repo.yml (`*_*.deb`) and homebrew-tap.yml (`*-macos-arm64.dmg`) collect.
+        # The .dmg gets its copy in "release-mac".
+        run: |
+          mkdir -p dist/latest
+          one() { # <pattern of the file with a version> <name without one>
+            f=$(find dist -path dist/latest -prune -o -type f -name "$1" -print)
+            if [ -z "$f" ]; then echo "::warning::no $1, so no $2"; return; fi
+            cp "$f" "dist/latest/$2"
+          }
+          one 'aiseed-office_*_amd64.deb' aiseed-office-linux-amd64.deb
+          one 'aiseed-office-*-linux-x86_64.tar.gz' aiseed-office-linux-x86_64.tar.gz
+          one 'aiseed-office-*-windows-x86_64-setup.exe' aiseed-office-windows-setup.exe
+          one 'officework-yomi-*.zip' officework-yomi.zip
+          ls -l dist/latest
       - name: 名前と中身を決める
         # **タグを明に決める。** 手で回したとき(workflow_dispatch)の
         # `github.ref` は枝なので、任せると **`main` という名前の Release**
@@ -746,6 +763,9 @@ jobs:
             | Windows | `setup.exe` — 入れるとスタートメニューに出ます。**管理者権限は要りません** |
             | ふりがなの読みの辞書 | Linux は apt の `aiseed-office-yomi`(本体の `.deb` が Recommends で入れます)。macOS と Windows は `officework-yomi-*.zip` を落とし、ファイル > 詳細設定 の「読みの辞書(ふりがな)」のボタンで選びます。Python は `pip install officework-yomi` |
 
+            名前に版が入っていないファイルは、同じ種類の版の入ったファイルと同じ中身です。
+            README のリンクが、いつも最新版を指すように置いています。
+
             > **Windows は「WindowsによってPCが保護されました」が出ます。**
             > まだ署名していないためです(**詳細情報 → 実行**で入ります)。
             > 落ち着いたら Microsoft ストアから出す予定です。
@@ -796,7 +816,9 @@ jobs:
             echo "::error::the .dmg is not signed, so it is not put on the public release"
             exit 1
           fi
-          gh release upload "$TAG" dist/*.dmg --clobber
+          # The copy that the README links to (see "Add copies whose names have no version")
+          cp dist/aiseed-office-*.dmg "$RUNNER_TEMP/aiseed-office-mac.dmg"
+          gh release upload "$TAG" dist/*.dmg "$RUNNER_TEMP/aiseed-office-mac.dmg" --clobber
 
   homebrew:
     # After the .dmg is on Releases. A failure here does not undo it (run homebrew-tap by hand)

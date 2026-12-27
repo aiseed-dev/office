@@ -58,7 +58,8 @@ jobs:
                         --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("app-v")) | .tagName'); do
             [ "$kept" -lt 3 ] || break
             rm -rf work/*
-            gh release download "$tag" --pattern '*.deb' --dir work || { echo "skip $tag: no .deb"; continue; }
+            # `*_*.deb`: not the copy whose name has no version (aiseed-office-linux-amd64.deb)
+            gh release download "$tag" --pattern '*_*.deb' --dir work || { echo "skip $tag: no .deb"; continue; }
             for f in work/*.deb; do
               [ -e "$f" ] || continue
               v=$(dpkg-deb -f "$f" Version)
