@@ -118,6 +118,7 @@ flet-office 0.2.0a2 は、アプリより先に出ました。
 `.github/workflows/apt-repo.yml` を呼んで作ります。手で作り直すときは、Actions の apt-repo を回します。
 署名の鍵の秘密の部分は、Secret の `APT_GPG_PRIVATE_KEY` と、発注者の Mac Studio にあります。
 公開鍵は `packaging/apt/aiseed-office.asc` です。Pages の環境 github-pages では、タグ `app-v*` からの公開を許してあります。
+OfficePress の公開も同じ置き場を使うので、タグ `officepress-v*` も許す必要があります(2026-12-28、登録が無くて `apt` ジョブが断られました)。
 版は、`officework`・`writer`・`calc` の `Cargo.toml` を 0.1.0-alpha.15 にし、`Cargo.lock`、README、
 writer の手引き、リリースの本文(`release.yml`)、`RELEASE.adoc`、`RELEASE.ja.adoc` を直しました。
 タグは `app-v0.1.0-alpha.15` と `flet-office-v0.2.0a2` です。発注者が打ちます。

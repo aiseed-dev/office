@@ -30,15 +30,15 @@ libxcb-xkb1 libfontconfig1 fonts-noto-cjk`. If any are missing,
 macOS and Windows need nothing extra, and the engine alone needs nothing anywhere.
 ====
 
-These are the files of 0.1.0-alpha.23. Python is not included: macros run with the Python on your computer.
+These are the files of the latest version. Python is not included: macros run with the Python on your computer.
 
 [cols="1,1,1"]
 |===
 | |download |notes
 
-|Linux (x86_64) |https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/aiseed-office_0.1.0-alpha.23_amd64.deb[.deb for Debian and Ubuntu], or https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/aiseed-office-0.1.0-alpha.23-linux-x86_64.tar.gz[.tar.gz] to just unpack |needs the system libraries in the note above
-|macOS (Apple silicon) |https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/aiseed-office-0.1.0-alpha.23-macos-arm64.dmg[.dmg] |signed and notarized (checked end to end with alpha.2)
-|Windows (x86_64) |https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/aiseed-office-0.1.0-alpha.23-windows-x86_64-setup.exe[setup.exe] |installs without administrator rights. Unsigned, so SmartScreen will ask — _More info → Run anyway_. A Microsoft Store listing is meant to replace that
+|Linux (x86_64) |https://github.com/aiseed-dev/office/releases/latest/download/aiseed-office-linux-amd64.deb[.deb for Debian and Ubuntu], or https://github.com/aiseed-dev/office/releases/latest/download/aiseed-office-linux-x86_64.tar.gz[.tar.gz] to just unpack |needs the system libraries in the note above
+|macOS (Apple silicon) |https://github.com/aiseed-dev/office/releases/latest/download/aiseed-office-mac.dmg[.dmg] |signed and notarized (checked end to end with alpha.2)
+|Windows (x86_64) |https://github.com/aiseed-dev/office/releases/latest/download/aiseed-office-windows-setup.exe[setup.exe] |installs without administrator rights. Unsigned, so SmartScreen will ask — _More info → Run anyway_. A Microsoft Store listing is meant to replace that
 |===
 
 *On Debian and Ubuntu, install with apt and update with apt.* Download the `.deb` from the table above and install it once:
@@ -52,7 +52,7 @@ The `.deb` sets up the apt repository (https://aiseed-dev.github.io/office/apt/)
 *The reading dictionary (furigana) is a separate part.* The furigana buttons use the Mozc dictionary to read text that has no typed reading. The app works without it, and says so when a button needs it. The app never downloads it by itself.
 
 * Debian and Ubuntu: `sudo apt install aiseed-office-yomi`. The `aiseed-office` package recommends it, so apt installs it with the app unless recommends are turned off.
-* macOS and Windows: download https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/officework-yomi-2026.12.15.1.zip[the zip of the dictionary]. In the app, open File > Advanced settings, press the button of "Reading dictionary (furigana)" and choose the zip. It is used at once. Linux can use the same button when the package is not an option.
+* macOS and Windows: download https://github.com/aiseed-dev/office/releases/latest/download/officework-yomi.zip[the zip of the dictionary]. In the app, open File > Advanced settings, press the button of "Reading dictionary (furigana)" and choose the zip. It is used at once. Linux can use the same button when the package is not an option.
 * Python: `pip install officework-yomi` next to `officework`; `officework.yomi("日本語を読む")` finds it by itself.
 
 To build it yourself, see "Building from source" below.

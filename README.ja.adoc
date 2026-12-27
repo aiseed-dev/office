@@ -31,15 +31,15 @@ Euro-Office・LibreOffice・ONLYOFFICE・Zed・Polars・openpyxl・python-docx �
 Mac と Windows では、ほかに入れる物はありません。エンジンだけならどの機械でも要りません。
 ====
 
-0.1.0-alpha.23 のファイルは次のとおりです。Python は入っていません。マクロは、パソコンの Python で動きます。
+最新版のファイルは次のとおりです。Python は入っていません。マクロは、パソコンの Python で動きます。
 
 [cols="1,1,1"]
 |===
 | |ダウンロード |注意
 
-|Linux(x86_64) |https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/aiseed-office_0.1.0-alpha.23_amd64.deb[Debian と Ubuntu 用の .deb]、または展開するだけの https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/aiseed-office-0.1.0-alpha.23-linux-x86_64.tar.gz[.tar.gz] |上の注にある、システムのライブラリが要ります
-|macOS(Apple シリコン) |https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/aiseed-office-0.1.0-alpha.23-macos-arm64.dmg[.dmg] |署名と公証つきで出しています(alpha.2 で通しを確かめました)
-|Windows(x86_64) |https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/aiseed-office-0.1.0-alpha.23-windows-x86_64-setup.exe[setup.exe] |管理者権限なしで入ります。署名はまだなので SmartScreen が出ます(*詳細情報 → 実行*)。落ち着いたら Microsoft ストアから
+|Linux(x86_64) |https://github.com/aiseed-dev/office/releases/latest/download/aiseed-office-linux-amd64.deb[Debian と Ubuntu 用の .deb]、または展開するだけの https://github.com/aiseed-dev/office/releases/latest/download/aiseed-office-linux-x86_64.tar.gz[.tar.gz] |上の注にある、システムのライブラリが要ります
+|macOS(Apple シリコン) |https://github.com/aiseed-dev/office/releases/latest/download/aiseed-office-mac.dmg[.dmg] |署名と公証つきで出しています(alpha.2 で通しを確かめました)
+|Windows(x86_64) |https://github.com/aiseed-dev/office/releases/latest/download/aiseed-office-windows-setup.exe[setup.exe] |管理者権限なしで入ります。署名はまだなので SmartScreen が出ます(*詳細情報 → 実行*)。落ち着いたら Microsoft ストアから
 |===
 
 *Debian と Ubuntu では、apt で入れて apt で更新します。* 上の表の `.deb` をダウンロードし、最初に1回だけ入れます。
@@ -56,7 +56,7 @@ alpha.14 以前を手で入れてある機械では、1回だけ
 *ふりがなの読みの辞書は、別の部品です。* ふりがなのボタンは、打った読みが無い字の読みを Mozc の辞書で作ります。辞書が無くてもアプリは動き、辞書が必要なボタンを押したときにそう知らせます。アプリが自分でダウンロードすることはありません。
 
 * Debian と Ubuntu:`sudo apt install aiseed-office-yomi`。`aiseed-office` が Recommends にしているので、Recommends を切っていなければ、アプリと一緒に入ります。
-* macOS と Windows:https://github.com/aiseed-dev/office/releases/download/app-v0.1.0-alpha.23/officework-yomi-2026.12.15.1.zip[辞書の zip] をダウンロードします。アプリで ファイル > 詳細設定 を開き、「読みの辞書(ふりがな)」のボタンを押して zip を選びます。すぐに使えます。Linux でも、パッケージを使わないときは同じボタンで入れられます。
+* macOS と Windows:https://github.com/aiseed-dev/office/releases/latest/download/officework-yomi.zip[辞書の zip] をダウンロードします。アプリで ファイル > 詳細設定 を開き、「読みの辞書(ふりがな)」のボタンを押して zip を選びます。すぐに使えます。Linux でも、パッケージを使わないときは同じボタンで入れられます。
 * Python:`officework` と一緒に `pip install officework-yomi` を実行します。`officework.yomi("日本語を読む")` が自分で見つけます。
 
 自分で組むときは、下の「組む」を見ます。
