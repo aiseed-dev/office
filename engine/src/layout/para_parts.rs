@@ -119,6 +119,7 @@ impl Numbers {
 }
 
 /// A paragraph and what its lines are laid out with
+#[derive(Clone, Copy)]
 pub(super) struct ParaLook<'a> {
     pub(super) para: &'a Paragraph,
     pub(super) frame: &'a Frame,
