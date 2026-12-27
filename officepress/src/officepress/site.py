@@ -557,6 +557,54 @@ def _body_of(doc_html: str) -> str:
     return (m.group(1) if m else doc_html).strip("\n") + "\n"
 
 
+_INLINE_TAGS = frozenset("a abbr b bdi bdo cite code data del dfn em i img ins kbd label mark q ruby rb rp rt s samp "
+                         "small span strike strong sub sup time tt u var".split())
+
+
+def _line_breaks(body: str, source: str) -> str:
+    """The engine writes a line break of the text (" +", two spaces, a backslash, <br>) as a bare
+    newline, which a browser shows as a space. Here it becomes <br>. The newlines between the
+    blocks stay, and so do those of HTML the writer put into the page (the two lines are in
+    the source as they are)."""
+    source = source.replace("\r\n", "\n")
+    parts = re.split(r"(<(pre|script|style|svg|math|textarea)\b.*?</\2\s*>|<!--.*?-->|<[^>]*>)", body, flags=re.S | re.I)
+    # split() gives: text, tag, name of the raw element, text, ...
+    texts, tags = parts[0::3], parts[1::3]
+
+    def inline(tag: str) -> bool:
+        m = re.match(r"</?([a-zA-Z][\w-]*)", tag)
+        return bool(m) and m.group(1).lower() in _INLINE_TAGS
+
+    def text_there(i: int, step: int) -> bool:
+        """Is there text next to text `i`, with nothing but inline tags between?"""
+        while 0 <= (i if step > 0 else i - 1) < len(tags):
+            tag = tags[i if step > 0 else i - 1]
+            if not inline(tag):
+                return False
+            if tag[:4].lower() == "<img":
+                return True
+            i += step
+            if texts[i].strip():
+                return True
+        return False
+
+    whole = "".join(p for i, p in enumerate(parts) if i % 3 != 2)
+    out, at = [], 0
+    for i, text in enumerate(texts):
+        for m in re.finditer(r"\n|[^\n]+", text):
+            if m.group() == "\n":
+                k = at + m.start()
+                if ((text[:m.start()].strip() or text_there(i, -1)) and (text[m.end():].strip() or text_there(i, 1))
+                        and whole[whole.rfind("\n", 0, k) + 1:(whole.find("\n", k + 1) + 1 or len(whole) + 1) - 1] not in source):
+                    out.append("<br>")
+            out.append(m.group())
+        at += len(text)
+        if i < len(tags):
+            out.append(tags[i])
+            at += len(tags[i])
+    return "".join(out)
+
+
 def _excerpt_of(body: str) -> str:
     for m in re.finditer(r"<p[^>]*>(.*?)</p>", body, re.S | re.I):
         text = _html.unescape(re.sub(r"<[^>]+>", "", m.group(1)))
@@ -744,7 +792,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                             page.title = h.group(1).strip()
                     css = re.search(r"<style>\n(.*?)</style>", doc_html, re.S)
                     page.css = css.group(1) if css else ""
-                    page.body = _pictures.for_the_web(_body_of(doc_html), text, kind, folder, rel)
+                    page.body = _pictures.for_the_web(_line_breaks(_body_of(doc_html), text), text, kind, folder, rel)
                     # files the engine wrote beside the page (pictures held inside the file)
                     page_dir = posixpath.dirname(rel)
                     for r, data in extra:

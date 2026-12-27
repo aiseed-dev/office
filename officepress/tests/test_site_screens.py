@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 import types
+import webbrowser
 
 root = tempfile.mkdtemp(prefix="ow-sitescreens-")
 home = os.path.join(root, "home")
@@ -142,6 +143,11 @@ async def drive(page):
             check(a.screen == screen and a.head.value and a.body.controls and not a.error.value,
                   (screen, a.screen, a.head.value, a.error.value))
             check(a.menu.visible and a.bar.visible, screen)
+    # the manual opens in the browser, and only when it is asked for
+    opened, app.webbrowser = [], types.SimpleNamespace(open=lambda url: opened.append(url))
+    await click(a.bar, t("help"))
+    check(opened == [app.MANUAL_URL], opened)
+    app.webbrowser = webbrowser
     # narrow, and with the menu folded
     page.width = 500
     for screen in ("dashboard", "posts", "themes", "menus"):
@@ -162,6 +168,7 @@ async def drive(page):
     rel = "記事/2026/2026-12-21-opening-hours.md"
     f = os.path.join(S, *rel.split("/"))
     check(a.current == rel and os.path.isfile(f) and Doc.made[-1].src == f, a.current)
+    check("draft: true" in read(f) and a.fields["status"].value == "draft", "a new post is a draft")
     check(not a.menu.visible, "the editor has no menu")
 
     # the buttons of the bar and the links of the panel are those of the manual
@@ -182,7 +189,8 @@ async def drive(page):
     check(not a.error.value and a.hint.value == "" and "年末は 30 日まで" in read(f), a.error.value)
     check(len(Doc.made) == n, "the body alone does not open the file again")
     for key, value, line in (("title", "Winter hours", "Winter hours"), ("tags", "冬, 年末", "年末"),
-                             ("date", "2026-12-20 09:00", "2026-12-20 09:00"), ("status", "draft", "draft: true")):
+                             ("date", "2026-12-20 09:00", "2026-12-20 09:00"), ("status", "publish", "title:"),
+                             ("status", "draft", "draft: true")):
         a.fields[key].value = value
         await call(a.fields[key].on_change if key != "status" else a.fields[key].on_select)
         await click(a.bar, t("save_draft"))

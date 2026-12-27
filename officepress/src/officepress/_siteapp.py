@@ -43,6 +43,9 @@ SiteError = ops.SiteError
 
 # ---------------------------------------------------------------- the words
 
+# The manual with pictures (its source is officepress/docs/manual). Opened only when asked for
+MANUAL_URL = "https://aiai.aiseed.dev/officepress/"
+
 T = {
     "title": "サイトの管理",
     "no_writer": "(名前が未設定)", "history": "履歴", "publish": "公開",
@@ -54,7 +57,7 @@ T = {
     "m_comments": "コメント", "m_appearance": "外観", "m_themes": "テーマ", "m_menus": "メニュー",
     "m_users": "ユーザー", "m_profile": "プロフィール",
     "m_tools": "ツール", "m_history": "履歴", "m_settings": "設定", "m_setup": "最初の準備",
-    "m_collapse": "メニューを閉じる", "hello": "こんにちは、{name} さん",
+    "m_collapse": "メニューを閉じる", "hello": "こんにちは、{name} さん", "help": "ヘルプ", "open_manual": "手引きを開く",
     # the dashboard
     "glance": "概要", "n_posts": "{n}件の公開済みの投稿", "n_pages": "{n}件の公開済みページ", "n_comments": "{n}件のコメント",
     "activity": "アクティビティ", "soon": "公開間近", "recent": "最近公開", "recent_comments": "最近のコメント",
@@ -221,7 +224,7 @@ T = {
     "f_project": "公開の名前(英小文字・数字・「-」。例: hanako-blog)",
     "p2": "2. Cloudflare につなぐ", "p2_btn": "保存して確かめる", "p2_open": "Cloudflare を開く",
     "p2_help": "Cloudflare の無料のアカウントを作り、アカウント ID と API トークンを写します。"
-               "API トークンは、「マイ プロフィール」の「API トークン」で、「Cloudflare Pages」の「編集」の権限を付けて作ります。"
+               "API トークンは Cloudflare の設定の「API トークン」(API tokens)で作ります。権限は「Cloudflare Pages」の「編集」(Edit)にします。"
                "トークンはこの PC の中にだけ保存し、画面に出しません。",
     "p2_kept": "この PC には、もうトークンがあります。替えるときだけ、両方を入れます。空のまま押すと、いまのトークンを確かめます。",
     "f_account": "アカウント ID", "f_token": "API トークン",
@@ -1296,7 +1299,8 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
                                                       no_wrap=True)),
             button(t("save_draft"), self.do_save),
             *([] if self.limited else [button(t("publish"), self.do_publish_site)]),
-            ft.Text(t("hello", name=name) if name else t("no_writer"), size=13, color=MENU_INK)], spacing=10)
+            ft.Text(t("hello", name=name) if name else t("no_writer"), size=13, color=MENU_INK),
+            self.link(t("help"), self.do_open_manual, MENU_INK)], spacing=10)
 
     async def work(self, progress: str, fn, *args, **kw):
         """Runs `fn` off the screen's thread with a progress line. Returns (ok, value); an error
@@ -1351,7 +1355,8 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
                 ft.Text(t("mode_" + mode), size=16, weight=ft.FontWeight.W_600),
                 ft.Text(t(f"mode_{mode}_help"), size=13),
                 ft.Row([self.btn(t("mode_" + mode), choose)])], spacing=8)))
-        self.set_body(ft.Text(t("mode_help")), card("personal"), card("team"))
+        self.set_body(ft.Text(t("mode_help")), card("personal"), card("team"),
+                      ft.Row([self.btn(t("open_manual"), self.do_open_manual)]))
 
     # -- the setup of a site of one person ------------------------------------
 
@@ -1444,6 +1449,9 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.cloudflare_ok = c["ok"]
         self.cloudflare_msg = (explain_cloudflare(c), ft.Colors.GREEN_800 if c["ok"] else ft.Colors.RED_700)
         self.show_setup()
+
+    async def do_open_manual(self, _e=None):
+        webbrowser.open(MANUAL_URL)
 
     async def do_open_cloudflare(self, _e=None):
         webbrowser.open("https://dash.cloudflare.com/")
@@ -2472,7 +2480,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.page.update()
         if not title:
             return
-        ok, path = await self.work(t("p_create"), ops.new_page, self.folder, title, (f["parent"].value or "").strip())
+        ok, path = await self.work(t("p_create"), ops.new_page, self.folder, title, (f["parent"].value or "").strip(), None, True)
         if ok:
             await self.open_article(os.path.relpath(path, self.folder).replace(os.sep, "/"))
 
@@ -2491,7 +2499,8 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.page.update()
         if not r.ok:
             return
-        ok, path = await self.work(t("p_create"), ops.new_article, self.folder, r.title, r.categories, r.date, self.limited)
+        # a draft, as in WordPress: what is only half written must not go out with the next publishing
+        ok, path = await self.work(t("p_create"), ops.new_article, self.folder, r.title, r.categories, r.date, True)
         if not ok:
             return
         rel = os.path.relpath(path, self.folder).replace(os.sep, "/")

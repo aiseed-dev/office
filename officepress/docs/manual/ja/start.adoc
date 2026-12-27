@@ -1,0 +1,91 @@
+= はじめに
+
+1 人でサイトを作る人のための説明です。
+
+image::images/flow-start.svg[入れる、サイトを作る、Cloudflare につなぐ、公開するの順に進む]
+
+== PC に入れる
+
+OfficePress は、aiseed office のウィンドウで動きます。2 つとも入れます。
+
+=== Debian と Ubuntu
+
+. link:https://github.com/aiseed-dev/office/releases[Releases のページ]から、aiseed office の `.deb` をダウンロードして入れます。もう入っているときは、次に進みます。
+. ターミナルで、次のコマンドを動かします。
+
+[source,sh]
+----
+sudo apt update
+sudo apt install officepress
+----
+
+=== Mac(Apple シリコン)
+
+link:https://brew.sh/ja/[Homebrew] を入れてから、ターミナルで次のコマンドを動かします。aiseed office も一緒に入ります。
+
+[source,sh]
+----
+brew install --cask aiseed-dev/tap/aiseed-office aiseed-dev/tap/officepress
+----
+
+ほかの PC に入れる方法は、link:https://github.com/aiseed-dev/office/blob/main/officepress/docs/ja/site-manual.adoc[詳しい手引き]の「必要な物」にあります。
+
+== 使い方を選ぶ
+
+デスクトップのメニュー(Mac では「アプリケーション」フォルダー)から、OfficePress を起動します。
+
+image::images/shot-mode.svg[最初の準備の画面]
+
+. *「個人で使う」を押す* +
+サイトを作る画面に進みます。
+
+== サイトを作る
+
+image::images/shot-make-site.svg[サイトを作る画面]
+
+. *サイトのタイトルを入れる* +
+どのページにも出ます。
+. *自分の名前を入れる* +
+投稿を書いた人の名前になります。
+. *公開の名前を決める* +
+サイトのアドレスになります。`sample-shoten` なら、`sample-shoten.pages.dev` です。英小文字、数字、`-` を使えます。
+. *フォルダーを確かめる* +
+投稿と画像を入れる場所です。そのままでも使えます。
+. *「サイトを作る」を押す* +
+この PC の中に作ります。まだ公開されません。
+
+== Cloudflare につなぐ
+
+Cloudflare Pages は、サイトを置く場所です。先に link:https://dash.cloudflare.com/sign-up[Cloudflare の無料のアカウント]を作ります。
+
+image::images/shot-cloudflare.svg[Cloudflare につなぐ画面]
+
+. *「Cloudflare を開く」を押す* +
+ブラウザーで、Cloudflare の画面が開きます。
+. *アカウント ID を貼り付ける* +
+Cloudflare の「Workers & Pages」の画面にあります。
+. *API トークンを貼り付ける* +
+Cloudflare の設定の「API トークン」(API tokens)で作ります。権限は「Cloudflare Pages」の「編集」(Edit)だけにします。トークンが表示されるのは、作ったときの 1 回だけです。
+. *「保存して確かめる」を押す* +
+「Cloudflare につながりました。」と出れば、準備は終わりです。
+
+API トークンは、パスワードと同じように扱います。人に見せたり、投稿に書いたりしません。
+作り方は、link:https://developers.cloudflare.com/fundamentals/api/get-started/create-token/[Cloudflare の説明](英語)にもあります。
+
+== 投稿を書いて公開する
+
+「投稿一覧へ」を押して、最初の投稿を書きます。手順は、link:write.adoc[投稿を書いて公開する]にあります。
+
+最初の公開のすぐ後は、ページが開けないことがあります。1、2 分待ってから、もう一度開きます。
+
+== つながらないとき
+
+[cols="1,1"]
+|===
+|アプリの文 |すること
+
+|Cloudflare が、このトークンを受け付けませんでした。 |アカウント ID と、トークンの権限を確かめます
+|Cloudflare につながりません。 |ネットワークを確かめて、もう一度「保存して確かめる」を押します
+|===
+
+投稿と画像があるのは、この PC のサイトのフォルダーだけです。フォルダー全体の写しを、別のディスクに取っておきます。

@@ -29,6 +29,9 @@ The first version. The website features of officework (`officework.site`, which 
 * New marks for a design: `{新着.…}` (the newest posts, the same on every page), `{メニュー2.…}` (the entries of the second menu) and `{メニュー.現在}` (the entry of this page). `{ルート}` and the links work in the tag of a `script`. The sidebar of the design ブログ shows the newest posts on the pages of a category too; before, it showed the posts of that category.
 * `design-check` also reports a list entry whose parts repeat apart, a link inside a link, a `ページ.html` without `{本文}` or `{本文のCSS}`, and a `url()` in a CSS variable that leads nowhere. The sample site has a table of contents, tags, related posts, a featured picture and the second menu.
 * Fix: a picture inside a line, a link or a table came out as the text `image:…`. A picture of another site and an svg picture could not be seen. The words for a picture (alt) were lost. On a narrow screen a picture lost its proportions.
+* There is a manual with pictures, in Japanese: the screens with numbers on the places to press. It has two pages, the first steps and writing and publishing a post. ヘルプ in the app and 手引きを開く on the first screen open it in the browser. The site of the manual is made with OfficePress; its source is `officepress/docs/manual`.
+* Change: a new post or fixed page made in the app begins as a draft. Before, it began as published, so a half-written post went onto the site the next time the site was published.
+* Fix: a line break in the text (` +` in AsciiDoc, two spaces or `\` at the end of a line in Markdown, `<br>` in a table) was a space on the site.
 * Fix: a line without a value in a settings file, such as `使う =`, stopped the build.
 * Fix: a field with a wrong value did not say what is wrong, and an empty title of a new article gave no message.
 * Fix: a save of an article without a change could write its title or its categories again when they had two blanks or a comma in them.

@@ -133,6 +133,19 @@ r2 = site.build(src)
 check(not os.path.exists(os.path.join(out, "about.html")) and "about.html" in r2.removed, r2.removed)
 check(("page.html", "about.md") in r2.broken_links, r2.broken_links)
 
+# a line break of the text is <br>; code, HTML of the writer and the lines between blocks stay
+BR = os.path.join(root, "breaks") if "root" in globals() else os.path.join(os.path.dirname(src), "breaks")
+os.makedirs(BR)
+with open(os.path.join(BR, "a.adoc"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("= A\n\none\nline +\ntwo\n\n. *a* +\nb\n\n----\nx\ny\n----\n\n++++\n<p>raw\n<b>q</b>\nmore</p>\n++++\n")
+with open(os.path.join(BR, "m.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("---\ntitle: M\n---\n\np  \nq\\\nr\n\n<p>raw\ntext</p>\n\n| a |\n|---|\n| x<br>y |\n")
+site.build(BR)
+a, m = (open(os.path.join(BR, "公開", n), encoding="utf-8").read() for n in ("a.html", "m.html"))
+check("<p>one line<br>\ntwo</p>" in a and "<li><strong>a</strong><br>\nb</li>" in a, a)
+check(">x\ny</code>" in a and "<p>raw\n<b>q</b>\nmore</p>" in a and a.count("<br>") == 2, a)
+check("<p>p<br>\nq<br>\nr</p>" in m and "<p>raw\ntext</p>" in m and "<td>x<br>\ny</td>" in m, m)
+
 # the command
 import subprocess
 res = subprocess.run([sys.executable, "-m", "officepress", "build", src, "--out",

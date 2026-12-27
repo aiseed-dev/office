@@ -104,4 +104,5 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 
 ## 追随待ち(直したら消す)
 
+- officepress/docs/manual: 英語版がありません(2 ページと図の文字。図の文字は `figures.py` の `WORDS` に英語を足します)
 - from-excel(ja/en): 確かめていないのは、スクリーンリーダー(AccessKit の配線は支援技術が無いと見られません)です

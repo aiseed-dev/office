@@ -60,7 +60,7 @@ When the folder is not a site yet, the app starts with the first setup.
 
 The screen has the same order and the same names as the management screens of WordPress, so that people who know WordPress find their way.
 
-* The bar at the top: the title of the site, 下書きで保存 and 公開 for the whole site, and your name
+* The bar at the top: the title of the site, 下書きで保存 and 公開 for the whole site, your name, and ヘルプ, which opens the manual with pictures (https://aiai.aiseed.dev/officepress/, in Japanese) in the browser
 * The menu at the left. The screens of the open item are under it. メニューを閉じる folds the menu to its icons; the screens of the open item are then links under the title
 
 [cols="1,2,3"]
@@ -155,6 +155,7 @@ Press 投稿を追加. The form asks for:
 
 Press 作って書き始める. The app decides the name and the place of the file, writes the title, the date and the categories at the top of the file (the front matter), and opens the post in the editor.
 For the title `Holiday opening hours` on 2026-12-21, the file is `記事/2026/2026-12-21-holiday-opening-hours.md`.
+A new post is a draft. It is not on the site until you press 公開 in the editor.
 You do not need to know how Markdown is written. The editor has the same buttons as the document window.
 
 image::../images/new-article.png[The form for a new post,520]
@@ -165,7 +166,7 @@ A file name is made from the letters and digits of the title in lower case; ever
 Quotation marks, `©` `®` `°` `…` `™` and characters without width are dropped. `×` becomes `x`. Accents of Latin letters such as `é` are removed. Japanese voiced marks stay.
 If the name is taken, `-2`, `-3` follow.
 
-A fixed page (a page without a date) is made with 固定ページを追加: give the title and, if you like, the folder it goes into. The command is `officepress new-page <folder> <title>` (`--parent` for the folder, `--order` for the place in the menu, `--draft`).
+A fixed page (a page without a date) is made with 固定ページを追加: give the title and, if you like, the folder it goes into. It begins as a draft too. The command is `officepress new-page <folder> <title>` (`--parent` for the folder, `--order` for the place in the menu, `--draft`).
 A fixed page at the top cannot take the name of a page that the build makes (`index`, `archive`, `feed`, `category`, `tag`).
 The default menu lists the fixed pages by their `order` number, then by title. A page without `order` has 0.
 
@@ -770,7 +771,7 @@ No server is needed. Features that receive something from visitors, such as the 
 There are two steps, from the top.
 
 . サイトを作る (make the site). Give the title of the site, your name, the name of the site on the web and the folder. The name on the web is made of lowercase letters, digits and `-`, up to 58 characters, and `-` cannot be the first or the last. The address of the site is `https://<name>.pages.dev/`. The folder must be new or empty. The app makes `サイト.toml` in it, and keeps the history there with git. Your name goes into the history
-. Cloudflare につなぐ (connect to Cloudflare). Make a free Cloudflare account, and copy the account ID and an API token into the fields. Make the token under "My Profile" > "API Tokens", with the permission "Cloudflare Pages: Edit". 保存して確かめる keeps both on this PC and asks Cloudflare whether they work. Nothing is published by this
+. Cloudflare につなぐ (connect to Cloudflare). Make a free Cloudflare account, and copy the account ID and an API token into the fields. Make the token under "API tokens" in the settings of Cloudflare, with the permission "Cloudflare Pages: Edit" (https://developers.cloudflare.com/fundamentals/api/get-started/create-token/[how Cloudflare describes it]). 保存して確かめる keeps both on this PC and asks Cloudflare whether they work. Nothing is published by this
 
 image::../images/setup-personal.png[The setup of a site of one person,640]
 
