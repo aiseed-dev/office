@@ -106,6 +106,19 @@ KINDS = {
     [textarea* your-message] </label>
 
 [submit "送信"]"""),
+    "reply": ("お問い合わせ(返事の方法を選ぶ)", "返事をメールと電話のどちらで受け取るかを選んでもらいます。", _NAME_MAIL + """ご希望の返事の方法
+[radio your-reply default:1 "メール" "電話"]
+
+<label> 電話番号 (電話をご希望の方)
+    [tel your-tel autocomplete:tel] </label>
+
+<label> 電話に出やすい時間 (任意)
+    [text your-time placeholder "平日の 13 時から 17 時"] </label>
+
+<label> メッセージ本文
+    [textarea* your-message] </label>
+
+[submit "送信"]"""),
     "brochure": ("資料請求", "送り先の住所と、欲しい資料を聞きます。", """<label> 会社名・団体名 (任意)
     [text your-company autocomplete:organization] </label>
 

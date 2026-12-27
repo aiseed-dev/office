@@ -32,6 +32,7 @@ except ImportError:
     sys.exit(0)
 
 from officework import flet as ow  # noqa: E402
+from officepress import _chat as chat  # noqa: E402
 from officepress import _forms as forms  # noqa: E402
 from officepress import _inquiries as inq  # noqa: E402
 from officepress import _members as members  # noqa: E402
@@ -284,6 +285,26 @@ async def drive(page):
     await call(a.go("plugins"))
     await click(a.body, t("deactivate"))
     check(not site.list_plugins(S)[0].on and mailcheck.load(S).hours == 48, "off, and the settings stay")
+
+    # チャットへの通知: a chat is added, a form is left out, and it is removed
+    await a.open_plugin("chat")
+    check(t("ch_none") in words(a.body), words(a.body))
+    await click(a.body, t("ch_add"))
+    await click(a.body, t("save_form"))
+    check("名前" in a.error.value and chat.load(S).rooms == [], a.error.value)
+    name = next(x for x in parts(a.body) if getattr(x, "label", None) == t("ch_name"))
+    name.value = "営業のチャット"
+    await call(name.on_change, name)
+    box = next(x for x in parts(a.body) if getattr(x, "label", None) == "お問い合わせ")
+    box.value = False
+    await call(box.on_change, box)
+    await call(a.go("posts"))
+    check(a.error.value == t("plugin_unsaved") and a.screen == "plugins", a.error.value)
+    await click(a.body, t("save_form"))
+    check(chat.load(S) == chat.Chat(False, [chat.Room("営業のチャット", [site.list_forms(S)[0].id])]) and a.status.value == t("plugin_saved_off"), a.error.value)
+    await click(a.body, t("ch_remove"))
+    await click(a.body, t("save_form"))
+    check(chat.load(S).rooms == [] and t("ch_none") in words(a.body), "removed")
 
     # 会員のログイン: its settings, the mark of a page, and 会員
     await a.open_plugin("members")

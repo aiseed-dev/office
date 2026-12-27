@@ -53,7 +53,7 @@ T = {
     "to_spam": "スパム", "not_spam": "非スパム", "inq_to_trash": "ゴミ箱へ移動", "inq_restore": "復元", "inq_delete": "完全に削除する",
     "inq_delete_ask": "{n} 件を完全に削除します。元には戻せません。もう一度「適用」か「完全に削除する」を押すと、削除します。",
     "inq_moved": "{n} 件を移しました。", "inq_deleted": "{n} 件を完全に削除しました。", "p_inq": "サーバーに伝えています…",
-    "meta_form": "フォーム", "meta_page": "ページ", "meta_date": "日付", "meta_ip": "IP アドレス", "meta_agent": "ブラウザー", "meta_mail": "メールの送信",
+    "meta_form": "フォーム", "meta_page": "ページ", "meta_date": "日付", "meta_ip": "IP アドレス", "meta_agent": "ブラウザー", "meta_mail": "メールと通知",
     "mail_sent": "送りました", "mail_none": "送信先がないので、送っていません", "mail_failed": "送れませんでした({why})", "mail_never": "送っていません",
     "select_messages": "先に、行の左のチェックボックスで選んでください。",
 }

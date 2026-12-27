@@ -401,7 +401,7 @@ IMPORTANT: Receiving a form needs a server of your own. The published pages are 
 
 image::../images/forms.png[The list of contact forms,720]
 
-. Choose フォームを追加, and choose the form to start from: お問い合わせ (contact), お問い合わせ(担当を選ぶ) (the chosen subject decides who gets the mail), 資料請求 (request for a brochure), 予約 (booking), イベントの申し込み (event) or アンケート (survey).
+. Choose フォームを追加, and choose the form to start from: お問い合わせ (contact), お問い合わせ(担当を選ぶ) (the chosen subject decides who gets the mail), お問い合わせ(返事の方法を選ぶ) (the visitor chooses an answer by mail or by phone), 資料請求 (request for a brochure), 予約 (booking), イベントの申し込み (event) or アンケート (survey).
 . On the tab フォーム, change the fields. 項目を追加 puts a field before the submit button, and also into the text of the mail.
 . On the tab メール, enter the address that gets the mail in 送信先. With メール (2) を使用, a second mail is sent, for example a reply to the visitor.
 . Choose 保存. 確かめること lists what still needs a look, such as an empty 送信先 or an address of the example.
@@ -450,7 +450,7 @@ On the tab メッセージ, you change what the visitor reads after sending, and
 
 image::../images/inquiries.png[The messages that arrived,720]
 
-受信メッセージ reads the messages from the server over ssh. Only 管理者 and 編集者 can read them. A message shows what was written, the page, the time and whether the mail went out. When a mail fails, the message is still there, with the reason.
+受信メッセージ reads the messages from the server over ssh. Only 管理者 and 編集者 can read them. A message shows what was written, the page, the time and whether the mail and the notices to the chats went out. When one fails, the message is still there, with the reason.
 Move a message to スパム or ゴミ箱, or back to 受信トレイ. 完全に削除する works in スパム and ゴミ箱 only, and it cannot be undone.
 The messages hold names and addresses, so they are kept on the server only. They are never in the site folder, in its history or on a page.
 
@@ -577,6 +577,22 @@ Put check marks at the left of the rows, choose from 一括操作 and press 適�
 |===
 
 In 会員を追加, write one person per line, like `佐藤 太郎, taro@example.com`. You can also paste two columns from Excel, the name and the mail address. Up to 2000 people at a time, or 50 when you choose 登録したことをメールで知らせる, which sends each of them a mail.
+
+==== Telling a chat
+
+The plugin チャットへの通知 tells the staff in a chat that a message came through a form. Like the forms, it needs a server of your own.
+It can write to Slack, Microsoft Teams, Google Chat, Discord, Chatwork, LINE, and a program of your own (Webhook).
+
+image::../images/chat.png[The settings of チャットへの通知,720]
+
+. Press 通知先を追加 and enter 通知先の名前, a name that the staff knows the chat by.
+. Choose the forms that this chat is told about. At first all are chosen. A form that you make later is included too.
+. Press 保存, turn the plugin on in プラグイン, and publish the site.
+. The administrator of the server writes the address or the token of the chat into a file on the server, under the same name (see "Preparing the notices to a chat" in part 2).
+
+The chat gets the title of the site, the name of the form, and the date and time. It does not get the name, the mail address or the text of the visitor, because the chat belongs to another company. Read the message in 受信メッセージ.
+A message that went into スパム is not told. With メールアドレスの本人確認, the chat is told when the address has been confirmed.
+A message is kept when its notice cannot be sent. Open it in 受信メッセージ to see whether the notice was sent, and why not.
 
 === The theme
 
@@ -888,6 +904,47 @@ Write them into `~/.config/officepress/外部のID.toml` of the shared account. 
 
 Run `chmod 600` on this file and on the key file. Files that others can read are refused. The report of a publish says when something is missing.
 
+==== Preparing the notices to a chat
+
+Do this for the plugin チャットへの通知. In `~/.config/officepress/チャット.toml` of the shared account, write one table for each chat. The name of the table is the same as 通知先の名前 in the settings of the plugin.
+
+[source,toml]
+----
+["営業のチャット"]
+種類 = "Slack"
+アドレス = "https://hooks.slack.com/services/..."
+
+["店長の LINE"]
+種類 = "LINE"
+トークン = "..."
+宛先 = "C0123456789abcdef..."
+----
+
+[cols="1,1,3"]
+|===
+|`種類` |Keys |What you need
+
+|`Slack` |`アドレス` |The URL of an incoming webhook of a Slack app
+|`Teams` |`アドレス` |The URL of a workflow in Workflows of Teams that receives a webhook request and posts it to a channel
+|`Google Chat` |`アドレス` |The URL of a webhook, made in "Apps & integrations" of the space
+|`Discord` |`アドレス` |The URL of a webhook, made in "Integrations" of the channel
+|`Chatwork` |`トークン`, `ルーム` |An API token, and the room ID (the number after `rid` in the address of the chat)
+|`LINE` |`トークン`, `宛先` |The channel access token of the Messaging API of a LINE Official Account, and the user ID or the group ID to send to
+|`Webhook` |`アドレス`, `トークン` (optional) |The address of your own program
+|===
+
+`アドレス` starts with `https://`. Only for a program on the same server, it can be `http://127.0.0.1`. LINE limits the number of free messages, and a message to a group counts once for each person in it.
+Anybody who knows the address or the token can write into the chat. Run `chmod 600` on this file. A file that others can read is refused. The report of a publish says when something is missing.
+`officepress receive <working copy> --test-chat <name of the chat>` sends one notice to check the settings. The server connects to the service of the chat only for this check and when a form comes in.
+
+`Webhook` sends this JSON with POST. With `トークン`, the request has the header `Authorization: Bearer <token>`. The program that gets it can read the message with the same `id` with `officepress inquiries <site folder> --json`.
+
+[source,json]
+----
+{"event": "form", "site": "サンプル商店", "url": "https://www.example.jp/", "form": "お問い合わせ",
+ "form_id": "1a2b3c4", "id": "20261227-143741-396636ce", "date": "2026-12-27 14:37:41"}
+----
+
 ==== Where the messages are
 
 The messages are files in the folder next to the repository (`/srv/blog.問い合わせ` for `/srv/blog.git`), which only the shared account can read. Include this folder in your backup.
@@ -1082,7 +1139,7 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |Empty the trash |`officepress trash-empty <folder>` (only shows the number; add `--yes` to remove)
 |Look at comments and decide |`officepress comments <folder> <file>`, `officepress comment <folder> <file> <id> approved` (also `pending`, `spam`, `trash`)
 |コンタクトフォーム |`officepress forms <folder>`
-|フォームを追加 |`officepress form-new <folder> <title> --kind contact --to <address>` (`--page` also makes the fixed page. Kinds: `contact`, `department`, `brochure`, `booking`, `event`, `survey`)
+|フォームを追加 |`officepress form-new <folder> <title> --kind contact --to <address>` (`--page` also makes the fixed page. Kinds: `contact`, `department`, `reply`, `brochure`, `booking`, `event`, `survey`)
 |Copy or remove a form |`officepress form-copy <folder> <id>`, `officepress form-delete <folder> <id>`
 |受信メッセージ |`officepress inquiries <folder>` (`--state inbox`, `waiting`, `spam` or `trash`)
 |The plugins, 有効化 and 無効化 |`officepress plugins <folder>`, `officepress plugin <folder> mail-check on` (or `off`; the login of members is `members`)

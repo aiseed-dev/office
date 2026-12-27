@@ -264,10 +264,12 @@ T = {
 
 from . import _formapp as formapp  # noqa: E402  (they use the names of this module when a screen opens)
 from . import _memberapp as memberapp  # noqa: E402
+from . import _chatapp as chatapp  # noqa: E402
 from . import _pluginapp as pluginapp  # noqa: E402
 T.update(formapp.T)
 T.update(pluginapp.T)
 T.update(memberapp.T)
+T.update(chatapp.T)
 
 
 def t(key: str, **kw) -> str:
@@ -1002,7 +1004,7 @@ ADD_WIDTH = 270         # メニュー項目を追加
 PANEL_WIDTH = 280       # the settings beside the document, as in the block editor of WordPress
 
 
-class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScreens):
+class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScreens, chatapp.ChatScreens):
     """The screens. One page; the body is replaced when the screen changes."""
 
     def __init__(self, page, folder: str | None):
@@ -1038,6 +1040,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.init_forms()
         self.init_plugins()
         self.init_members()
+        self.init_chat()
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments

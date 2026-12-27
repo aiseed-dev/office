@@ -23,6 +23,8 @@ _KNOWN = (
      "お問い合わせのフォームに書かれたメールアドレスが、本人の物かを確かめます。確かめるまで、メッセージは担当者に送りません。"),
     ("members", "会員のログイン",
      "会員だけが読めるページを作れます。会員は、パスワードを使わず、メールに届くアドレスでログインします。"),
+    ("chat", "チャットへの通知",
+     "お問い合わせのフォームにメッセージが届いたことを、Slack や LINE などのチャットで担当者に知らせます。書かれた内容は送りません。"),
 )
 
 
@@ -33,6 +35,9 @@ def _module(id: str):
     if id == "members":
         from . import _members
         return _members
+    if id == "chat":
+        from . import _chat
+        return _chat
     raise ops.SiteError(f"プラグインがありません: {id}")
 
 

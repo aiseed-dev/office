@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from urllib.parse import parse_qs, quote, urlsplit
 
 from . import _forms as forms
+from . import _chat as chat
 from . import _mailcheck as check
 from . import _openid as openid
 from . import _siteops as ops
@@ -456,9 +457,13 @@ class Receiver:
         return re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + base, html, count=1)
 
     def send(self, f, s, given: dict, item: dict):
-        """Sends the mails of the form, and keeps what became of them."""
-        sent = send_mails(f, self.values(f, s, given, item))
-        self.change(item["id"], lambda i: i.update(mail={**i.get("mail", {}), **sent}))
+        """Sends the mails of the form and the notices to the chats, and keeps what became of them."""
+        def keep(sent):
+            self.change(item["id"], lambda i: i.update(mail={**i.get("mail", {}), **sent}))
+        keep(send_mails(f, self.values(f, s, given, item)))
+        told = chat.send(self.work, s, f, item)
+        if told:
+            keep(told)
 
     def change(self, id: str, fn):
         """Changes a stored message with `fn(item)`. Returns it, or None if it is not there any more."""
@@ -844,6 +849,7 @@ def add_commands(cmd):
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--test-mail", metavar="ADDRESS", help="only send one mail to this address, to check the settings")
+    p.add_argument("--test-chat", metavar="NAME", help="only send one notice to this chat, to check the settings")
     p = cmd("inquiries", "the messages that the contact forms received")
     p.add_argument("--state", choices=STATES + (WAITING,), help="only these")
     p = cmd("inquiry", "put messages into the inbox, the spam or the trash, or delete them for good")
@@ -860,6 +866,10 @@ def run(a, emit):
             except OSError as e:
                 raise SiteError(f"メールを送れませんでした: {e}")
             print("メールを送りました。")
+            return 0
+        if a.test_chat:
+            chat.test(a.test_chat)
+            print("チャットに送りました。")
             return 0
         receive(a.folder, a.host, a.port)
         return 0

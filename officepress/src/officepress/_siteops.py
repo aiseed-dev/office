@@ -1513,12 +1513,12 @@ def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = Fal
     out["scheduled"], out["next_scheduled"] = list(report.scheduled), report.next_scheduled
     out["warnings"] = list(report.warnings)
     if report.forms and not _personal(s) and not s.form_action.strip():
-        from . import _inquiries
+        from . import _chat, _inquiries
         origin = _origin(w)
         if origin and not os.path.isdir(_inquiries.store_path(parse_remote(origin).path)):
             out["warnings"].append("フォームを受け取るプログラム(officepress receive)が、サーバーでまだ動いていません。"
                                    "ページのフォームから送っても届きません")
-        out["warnings"] += _inquiries.not_ready(w)
+        out["warnings"] += _inquiries.not_ready(w) + _chat.not_ready(w)
     if not _personal(s):
         from . import _members
         _members.keep(w, report.private)
