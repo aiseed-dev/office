@@ -199,9 +199,9 @@ jobs:
           OFFICE_FONT_DIR: ${{ runner.temp }}/jpfonts
         run: |
           mkdir -p "$OFFICE_FONT_DIR"
-          curl -sSL -o "$OFFICE_FONT_DIR/NotoSansCJKjp-Regular.otf" \
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$OFFICE_FONT_DIR/NotoSansCJKjp-Regular.otf" \
             https://github.com/googlefonts/noto-cjk/raw/Sans2.004/Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf
-          curl -sSL -o "$OFFICE_FONT_DIR/NotoSerifCJKjp-Regular.otf" \
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$OFFICE_FONT_DIR/NotoSerifCJKjp-Regular.otf" \
             https://github.com/googlefonts/noto-cjk/raw/Serif2.002/Serif/OTF/Japanese/NotoSerifCJKjp-Regular.otf
       - name: 試験
         env:
@@ -232,8 +232,8 @@ jobs:
           OFFICE_FONT_DIR: ${{ runner.temp }}/jpfonts
         run: |
           New-Item -ItemType Directory -Force "$env:OFFICE_FONT_DIR" | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/googlefonts/noto-cjk/raw/Sans2.004/Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf" -OutFile "$env:OFFICE_FONT_DIR/NotoSansCJKjp-Regular.otf"
-          Invoke-WebRequest -Uri "https://github.com/googlefonts/noto-cjk/raw/Serif2.002/Serif/OTF/Japanese/NotoSerifCJKjp-Regular.otf" -OutFile "$env:OFFICE_FONT_DIR/NotoSerifCJKjp-Regular.otf"
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 -Uri "https://github.com/googlefonts/noto-cjk/raw/Sans2.004/Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf" -OutFile "$env:OFFICE_FONT_DIR/NotoSansCJKjp-Regular.otf"
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 -Uri "https://github.com/googlefonts/noto-cjk/raw/Serif2.002/Serif/OTF/Japanese/NotoSerifCJKjp-Regular.otf" -OutFile "$env:OFFICE_FONT_DIR/NotoSerifCJKjp-Regular.otf"
       - name: 試験
         # shell: bash — Windows でも Git Bash で ci-test.sh をそのまま使います。
         # pwsh 版を別に持つと必ずずれます
