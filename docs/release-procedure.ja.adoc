@@ -75,6 +75,11 @@ wheel が組めて、手引きの見本がそのまま動くかは `ci.yml` の
 走らせます。決まりは `tools/ci_changes.py` にあります。アプリと文書の突き合わせは毎回走ります。
 すべてのジョブを走らせたいときは、GitHub の Actions の画面から `tests` を手で始めます。
 
+macOS のテストは、手で始めたときだけ走ります(2026-12-28 発注者)。push のたびには走りません。
+GitHub の macOS の機械は数が少なく、テストが公開の組み立てを待たせていたためです。
+公開の前に、版のコミットを push した後で `tests` を手で 1 回始めます。
+macOS のテストが終わってからタグを打つと、公開の組み立てと macOS の機械を取り合いません。
+
 [source,console]
 ----
 $ bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p lang \

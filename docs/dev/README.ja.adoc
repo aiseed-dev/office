@@ -94,7 +94,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 
 * 窓を開かない試験は、Flet と officework の入った Python で
   `python -P pysheet/test_flet_draw.py` と `python -P pysheet/test_flet_windows.py` を回します。`ok` で終わります。
-  GitHub の `tests.yml` の `flet-office` が、Linux・macOS・Windows で同じ物を回します。
+  GitHub の `tests.yml` の `flet-office` が、Linux と Windows で同じ物を回します。macOS では、`tests` を手で始めたときだけ回します。
 * 画面は、Linux では入れ子の画面(`tools/nested_display.py`)で Flet の窓を開き、部品を
   `ft.Screenshot` で撮って、エンジンが同じ解像度で書いた PNG と重ねます。操作は、XTEST で
   本物のクリックとキーを送ります。

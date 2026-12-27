@@ -8,9 +8,12 @@
 # 「公開を止めない」という意味です。どちらの意味かは
 # docs/release-procedure.ja.adoc の「検査は2つに分けます」に書いてあります。
 #
-# 3 OS で回すのは、書体が違うと字幅が違い、座標を見る試験が OS ごとに
-# 割れるからです(2026-08-13 に mac と Windows で踏みました)。だから
-# 3 OS とも同じ Noto Sans CJK JP を置いて、そこを指させます。
+# The tests run on three systems, because other fonts give other character widths, and the
+# tests of positions then differ. All three use the same Noto Sans CJK JP.
+#
+# The macOS jobs run only when this workflow is started by hand, once before a release
+# (decided on 2026-12-28). GitHub has few macOS machines, and the tests of every push kept them
+# from the release builds. A push and a pull request are tested on Linux and Windows.
 name: tests
 
 on:
@@ -21,7 +24,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # A run started by hand has a group of its own: a push does not stop it, and it does not stop
+  # the run of a push
+  group: tests-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && '-by-hand' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -180,7 +185,7 @@ jobs:
   core-mac:
     name: cargo test (macOS)
     needs: changes
-    if: needs.changes.outputs.core_other == 'true'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -255,7 +260,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS only when started by hand (see the top)
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -287,7 +293,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS only when started by hand (see the top)
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
