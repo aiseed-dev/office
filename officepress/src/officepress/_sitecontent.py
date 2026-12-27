@@ -11,6 +11,7 @@ import difflib
 import os
 import posixpath
 import re
+import shutil
 import tempfile
 from urllib.parse import unquote, urlsplit
 
@@ -89,9 +90,6 @@ def page_links(folder: str, rel: str, text: str | None = None) -> list:
     links: list = []
     if suffix == ".md":
         meta, body = _site._front_matter(text)
-        image = _site._meta_value(meta, "image", "画像")
-        if isinstance(image, str) and image:
-            links.append(image)
         body = _MD_CODE.sub(" ", _MD_FENCE.sub(" ", body))
         links += _MD_LINK.findall(body) + _MD_REF.findall(body)
         links += [m[1] for m in _ATTR_LINK.findall(body)]
@@ -107,6 +105,10 @@ def page_links(folder: str, rel: str, text: str | None = None) -> list:
         links += [m[1] for m in _ATTR_LINK.findall(body)]
     else:
         links += [m[1] for m in _ATTR_LINK.findall(text)]
+    image = ops._info_of(rel, text).image
+    if image:       # written from the page, or from the top of the site (the WordPress import)
+        from_page = _resolve(rel, image)
+        links.insert(0, image if from_page is None or os.path.isfile(_abs(folder, from_page)) else "/" + image.lstrip("/"))
     out: list = []
     for link in links:
         t = _resolve(rel, link)
@@ -243,6 +245,94 @@ def _comment_moves(folder: str, old_dir: str, new_dir: str) -> list:
         return []
     return [(f"{old_dir}/{n}", f"{new_dir}/{n}") for n in sorted(os.listdir(d))
             if os.path.isfile(os.path.join(d, n))]
+
+
+# ---------------------------------------------------------------- a copy of a page
+
+
+def image_file(folder: str, rel: str, link: str) -> str:
+    """The path of the file that the featured picture of a page points at, or ""."""
+    for t in (_resolve(rel, link), _resolve(rel, "/" + link.lstrip("/"))):
+        if t and os.path.isfile(_abs(folder, t)):
+            return _abs(folder, t)
+    return ""
+
+
+def picture_size(data: bytes) -> tuple:
+    """The width and height in the head of a png, gif, jpg or webp picture; (0, 0) if it cannot be read."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) >= 24:
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if data[:4] == b"GIF8" and len(data) >= 10:
+        return int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little")
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP" and len(data) >= 30:
+        if data[12:16] == b"VP8X":
+            return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+        if data[12:16] == b"VP8L":
+            bits = int.from_bytes(data[21:25], "little")
+            return (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+        return int.from_bytes(data[26:28], "little") & 0x3FFF, int.from_bytes(data[28:30], "little") & 0x3FFF
+    i = 2
+    while data[:2] == b"\xff\xd8" and i + 9 <= len(data) and data[i] == 0xFF:
+        if 0xC0 <= data[i + 1] <= 0xCF and data[i + 1] not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+        i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    return 0, 0
+
+
+def _set_line(folder: str, rel: str, names: tuple, value: str):
+    """Changes the value of a line in the head of an AsciiDoc or HTML page, if there is one."""
+    with open(_abs(folder, rel), "rb") as f:
+        text = f.read().decode("utf-8")
+    keys = "|".join(names)
+    if rel.lower().endswith(".adoc"):
+        text = re.sub(rf"^(:(?:{keys}):)[^\r\n]*", lambda m: f"{m.group(1)} {value}", text, count=1, flags=re.M | re.I)
+    else:
+        text = re.sub(rf"<meta\s[^>]*name\s*=\s*([\"'])({keys})\1[^>]*>",
+                      lambda m: f'<meta name="{m.group(2)}" content="{_site._esc(value)}">', text, count=1, flags=re.I)
+    with open(_abs(folder, rel), "wb") as f:
+        f.write(text.encode("utf-8"))
+
+
+def duplicate_page(folder: str, path: str, now=None):
+    """Makes a copy of an article or a fixed page, as a draft with the same title. An article gets the
+    date of today and the name of this writer. The pictures are shared with the first page; the comments
+    are not copied. Returns the copy as listed."""
+    f = ops._site_folder(folder)
+    rel = _rel(f, path)
+    if rel not in _pages(f):
+        raise SiteError(f"no such page: {rel}")
+    a = ops._read_info(f, rel)
+    d, name = posixpath.split(rel)
+    stem, ext = posixpath.splitext(name)
+    today = _site.site_now(_site.load_settings(f), now)
+    if a.date:
+        there, name = posixpath.split(ops.article_path(f, a.title, today))
+        with open(_abs(f, rel), "rb") as fh:
+            text = fh.read().decode("utf-8", "replace")
+        # a copy in the folder of another year stays beside the first one if a link would break
+        if page_links(f, rel, text) != page_links(f, posixpath.join(there, name), text):
+            there = d
+        d, stem = there, posixpath.splitext(name)[0]
+    here = _abs(f, d) if d else f
+    os.makedirs(here, exist_ok=True)
+    taken = {posixpath.splitext(n)[0].lower() for n in os.listdir(here)}
+    base, n = re.sub(r"-\d+$", "", stem) if re.sub(r"-\d+$", "", stem).lower() in taken and not a.date else stem, 1
+    stem = base
+    while stem.lower() in taken:
+        n += 1
+        stem = f"{base}-{n}"
+    new = posixpath.join(d, stem + ext)
+    shutil.copyfile(_abs(f, rel), _abs(f, new))
+    _set_draft(f, new)
+    if a.date:
+        day, who = f"{today:%Y-%m-%d}", ops.writer(f)["name"] if os.path.exists(os.path.join(f, ".git")) else ""
+        if ext.lower() == ".md":
+            ops.set_article_meta(f, new, date=day, author=who or None)
+        else:
+            _set_line(f, new, ("date", "日付"), day)
+            if who:
+                _set_line(f, new, ("author", "著者"), who)
+    return ops._read_info(f, new)
 
 
 # ---------------------------------------------------------------- the trash
@@ -645,6 +735,8 @@ def list_images(folder: str) -> list:
 def add_commands(cmd):
     p = cmd("trash", "move a page to the trash (ごみ箱/)")
     p.add_argument("path", help="the page, under the site folder")
+    p = cmd("duplicate", "copy an article or a fixed page, as a draft")
+    p.add_argument("path", help="the page, under the site folder")
     p = cmd("rename", "give a page another file name (readers of the old address are sent on)")
     p.add_argument("path", help="the page, under the site folder")
     p.add_argument("name", help="the new name (a date in front of an article name is kept)")
@@ -674,6 +766,10 @@ def run(a, emit):
     if a.cmd == "trash":
         r = trash(a.folder, a.path)
         emit(r, js, f"{r['status']}: {r['path']}" + (f" -> {r['to']}" if r["to"] else ""))
+    elif a.cmd == "duplicate":
+        r = duplicate_page(a.folder, a.path)
+        emit(r, js, f"duplicated: {a.path} -> {r.path}")
+        return 0
     elif a.cmd == "rename":
         r = rename_page(a.folder, a.path, a.name)
         emit(r, js, f"{r['status']}: {r['from']} -> {r['path']}")

@@ -81,3 +81,17 @@ aside h2 { font-family: var(--serif); font-size: 1.05rem; margin: 0 0 .5rem; pad
 .gallery figure { margin: 0; }
 .gallery img { width: 100%; height: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
 iframe { max-width: 100%; border: 0; }
+
+/* The breadcrumbs, the table of contents, the featured picture and the links to other articles. */
+.breadcrumb { font-size: .85rem; color: var(--muted); margin: 0 0 1rem; line-height: 1.6; }
+.featured { display: block; max-width: 100%; height: auto; margin: 0 0 1.5rem; }
+.toc { border: 1px solid var(--line); background: var(--panel); padding: .8rem 1.25rem; margin: 1.5rem 0; font-size: .95rem; }
+.toc .toc-title { font-weight: bold; margin: 0; }
+.toc ul { margin: .25rem 0; padding-left: 1.3rem; }
+.related { margin: 2.5rem 0 0; }
+.related h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
+.related ul { margin: 0; padding-left: 1.3rem; }
+.related span { color: var(--muted); font-size: .85rem; }
+.post-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1.5rem; margin: 2.5rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .95rem; }
+.post-nav .next { margin-left: auto; text-align: right; }
+@media print { .breadcrumb, .toc, .related, .post-nav { display: none; } }

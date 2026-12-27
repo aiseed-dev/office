@@ -32,6 +32,7 @@ except ImportError:
     sys.exit(0)
 
 from officework import flet as ow  # noqa: E402
+from officepress import _analytics as analytics  # noqa: E402
 from officepress import _chat as chat  # noqa: E402
 from officepress import _forms as forms  # noqa: E402
 from officepress import _inquiries as inq  # noqa: E402
@@ -39,6 +40,7 @@ from officepress import _members as members  # noqa: E402
 from officepress import _mailcheck as mailcheck  # noqa: E402
 from officepress import _siteapp as app  # noqa: E402
 from officepress import _siteops as ops  # noqa: E402
+from officepress import _toc as toc  # noqa: E402
 from officepress import site  # noqa: E402
 
 os.environ["PYTHONPATH"] = os.path.dirname(os.path.dirname(os.path.abspath(site.__file__)))
@@ -163,7 +165,7 @@ async def drive(page):
     bar = [words(x)[0] for x in parts(a.bar) if getattr(x, "on_click", None)]
     check(bar == [t(k) for k in ("to_posts", "add_image", "save_draft", "preview", "publish", "panel")], bar)
     check([words(x)[0] for x in parts(a.panel) if getattr(x, "on_click", None)]
-          == [t("add"), t("history"), t("to_trash")], words(a.panel))
+          == [t("add"), t("pick_image"), t("history"), t("to_trash")], words(a.panel))
     await click(a.bar, t("panel"))
     check(not a.panel.visible, "設定 hides the panel")
     await click(a.bar, t("panel"))
@@ -264,8 +266,11 @@ async def drive(page):
     def card():
         """The box of メールアドレスの本人確認."""
         return next(c for c in a.body.controls if "メールアドレスの本人確認" in words(c))
+
+    def is_on(id):
+        return next(p.on for p in site.list_plugins(S) if p.id == id)
     await click(card(), t("activate"))
-    check(site.list_plugins(S)[0].on and any("URL" in w for w in words(a.body)) and not a.error.value, (a.error.value, words(a.body)))
+    check(is_on("mail-check") and any("URL" in w for w in words(a.body)) and not a.error.value, (a.error.value, words(a.body)))
     await click(card(), t("plugin_settings"))
     box = next(x for x in parts(a.body) if getattr(x, "label", None) == "お問い合わせ")
     box.value = False
@@ -284,7 +289,34 @@ async def drive(page):
     check((c.on, c.hours, c.skip) == (True, 48, [site.list_forms(S)[0].id]) and a.status.value == t("plugin_saved"), (c, a.error.value))
     await call(a.go("plugins"))
     await click(a.body, t("deactivate"))
-    check(not site.list_plugins(S)[0].on and mailcheck.load(S).hours == 48, "off, and the settings stay")
+    check(not is_on("mail-check") and mailcheck.load(S).hours == 48, "off, and the settings stay")
+
+    # 目次 and Google アナリティクス: the settings with a few fields
+    await a.open_plugin("toc")
+    least = next(x for x in parts(a.body) if getattr(x, "label", None) == t("sp_toc_least", max=20))
+    least.value = "0"
+    await call(least.on_change, least)
+    await click(a.body, t("save_form"))
+    check(a.error.value == t("sp_err_number", max=20), a.error.value)
+    least.value = "2"
+    await call(least.on_change, least)
+    box = next(x for x in parts(a.body) if getattr(x, "label", None) == t("sp_toc_pages"))
+    box.value = False
+    await call(box.on_change, box)
+    await call(a.go("posts"))
+    check(a.error.value == t("plugin_unsaved") and a.screen == "plugins", a.error.value)
+    await click(a.body, t("save_form"))
+    check(toc.load(S) == toc.Toc(False, 2, True, False) and a.status.value == t("plugin_saved_off"), (toc.load(S), a.error.value))
+    await a.open_plugin("analytics")
+    id = next(x for x in parts(a.body) if getattr(x, "label", None) == t("sp_analytics_id"))
+    id.value = "UA-123"
+    await call(id.on_change, id)
+    await click(a.body, t("save_form"))
+    check("G-XXXXXXXXXX" in a.error.value and analytics.load(S).id == "", a.error.value)
+    id.value = "g-test123456"
+    await call(id.on_change, id)
+    await click(a.body, t("save_form"))
+    check(analytics.load(S).id == "G-TEST123456" and not a.error.value, a.error.value)
 
     # チャットへの通知: a chat is added, a form is left out, and it is removed
     await a.open_plugin("chat")

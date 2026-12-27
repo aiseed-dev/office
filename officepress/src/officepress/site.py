@@ -84,6 +84,8 @@ _KEYS = {
     "フィードは抜粋だけ": ("feed_excerpt", False, bool),
     "日付の書式": ("date_format", "%Y-%m-%d", str),
     "検索エンジンに載せる": ("search_engines", True, bool),
+    # the picture that social sites show for a page without a picture: a path from the top of the site
+    "SNSの画像": ("social_image", "", str),
     # comments (WordPress's discussion settings, with its defaults)
     "コメント": ("comment_default", "open", str),
     "名前とメールを必須": ("require_name_email", True, bool),
@@ -124,6 +126,7 @@ class Settings:
     feed_excerpt: bool = False
     date_format: str = "%Y-%m-%d"    # how a date is shown on the pages
     search_engines: bool = True
+    social_image: str = ""
     comment_default: str = "open"
     require_name_email: bool = True
     moderate_all: bool = False
@@ -307,7 +310,10 @@ class Page:
     order: int = 0            # the place of a fixed page in the default menu
     scheduled: bool = False   # not a draft, but dated after the time of the build (`is_scheduled`)
     body: str = ""            # HTML of the body (title heading included)
-    excerpt: str = ""         # the first paragraph, as plain text
+    excerpt: str = ""         # the summary, or the first paragraph, as plain text
+    summary: str = ""         # what the head of the page gives as its summary
+    image: str = ""           # the featured picture: a link as it is written in the page
+    toc: bool | None = None   # the page asks for a table of contents (True) or wants none (False)
     css: str = ""             # the CSS the engine wrote for this page
     untitled: bool = False
     assets: list = field(default_factory=list)  # (path under the folder, bytes) the engine wrote
@@ -364,6 +370,7 @@ def is_scheduled(date, now_local: _dt.datetime) -> bool:
 
 
 _TAG_NAMES = ("tags", "tag", "タグ")
+_SUMMARY_NAMES = ("summary", "抜粋", "description", "説明")
 
 
 def _as_list(value) -> list:
@@ -523,6 +530,13 @@ def _apply_meta(page: Page, meta: dict, problems: list):
     page.author = ", ".join(_as_list(author)) if isinstance(author, list) else str(author or "").strip()
     page.draft = _truthy(_meta_value(meta, "draft", "下書き") or "")
     page.members = _truthy(_meta_value(meta, "members", "会員だけ") or "")
+    page.summary = " ".join(str(_meta_value(meta, *_SUMMARY_NAMES) or "").split())
+    image = _meta_value(meta, "image", "画像")
+    page.image = image.strip() if isinstance(image, str) else ""
+    toc = _meta_value(meta, "toc", "目次")
+    if toc is not None:
+        # `:toc:` of AsciiDoc has no value, or the place (left, macro)
+        page.toc = str(toc).strip().lower() not in ("false", "no", "0", "off", "いいえ")
     order = _meta_value(meta, "order", "順番")
     if order not in (None, ""):
         try:
@@ -732,7 +746,7 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
             if not page.title:
                 page.untitled = True
                 page.title = posixpath.splitext(posixpath.basename(rel))[0]
-            page.excerpt = _excerpt_of(page.body)
+            page.excerpt = page.summary or _excerpt_of(page.body)
             pages.append(page)
     finally:
         if own:
@@ -791,10 +805,14 @@ class Report:
 _TEXT = {
     "ja": {"home": "ホーム", "archive": "記事一覧", "categories": "カテゴリー", "tags": "タグ", "tag": "タグ: {}", "comments": "コメント", "latest": "新着記事",
            "more": "すべての記事", "category": "カテゴリー: {}", "articles": "{} 件", "login": "ログインして読む", "powered": "",
-           "missing": "ページが見つかりません", "missing_note": "このアドレスのページはありません。移動したか、削除された可能性があります。"},
+           "missing": "ページが見つかりません", "missing_note": "このアドレスのページはありません。移動したか、削除された可能性があります。",
+           "breadcrumb": "パンくずリスト", "toc": "目次", "prev": "前の記事", "next": "次の記事", "around": "前後の記事",
+           "related": "関連記事"},
     "en": {"home": "Home", "archive": "Archive", "categories": "Categories", "tags": "Tags", "tag": "Tag: {}", "comments": "Comments", "latest": "Latest articles",
            "more": "All articles", "category": "Category: {}", "articles": "{}", "login": "Log in to read", "powered": "",
-           "missing": "Page not found", "missing_note": "There is no page at this address. It may have been moved or deleted."},
+           "missing": "Page not found", "missing_note": "There is no page at this address. It may have been moved or deleted.",
+           "breadcrumb": "Breadcrumbs", "toc": "Contents", "prev": "Previous", "next": "Next", "around": "Other articles",
+           "related": "Related articles"},
 }
 
 SITE_CSS = """
@@ -818,6 +836,13 @@ SITE_CSS = """
 .post-list li { margin-bottom: 1.2em }
 .post-list .post-title { font-size: 1.15em; font-weight: bold }
 .post-list .post-excerpt { margin: .2em 0 0 }
+.breadcrumb { font-size: .85em; margin: 0 0 1em }
+.featured { display: block; max-width: 100%; height: auto }
+.toc { border: 1px solid #d0d7de; padding: .6em 1em; margin: 1em 0; display: inline-block }
+.toc-title { font-weight: bold; margin: 0 }
+.toc ul { margin: .2em 0; padding-left: 1.4em }
+.post-nav { display: flex; flex-wrap: wrap; gap: .3em 1.5em; justify-content: space-between; margin: 2em 0 }
+.post-nav .next { margin-left: auto }
 .archive-year { margin-top: 1.5em }
 .site-footer { border-top: 1px solid #d0d7de; margin-top: 2em; padding-top: .6em; color: #57606a; font-size: .9em }
 body { max-width: 52em; margin: 0 auto; padding: 1em }
@@ -999,6 +1024,12 @@ def _root_relative_links(text: str, url: str) -> str:
                   lambda m: m.group(0) if _in(raw, m.start()) else fix(m), text, flags=re.S | re.I)
 
 
+def _parts():
+    """The parts made from the other pages (`_parts` uses this module, so it is loaded late)."""
+    from . import _parts as m
+    return m
+
+
 class _Builder:
     def __init__(self, folder: str, settings: Settings, pages: list, report: Report):
         self.folder = folder
@@ -1036,6 +1067,8 @@ class _Builder:
         self.login_address = ""
         self.private: dict = {}        # path of a page or file for members -> bytes
         self.private_copies: dict = {} # like `copies`, for the files that a page for members names
+        self.toc = self.related = self.analytics = None     # the settings of these plugins
+        self.social_image = ""         # `SNSの画像`, if the file is there
         self.form_pages: dict = {}     # id of a form -> the pages (their paths under the output) with it
 
     # --- shared parts
@@ -1053,6 +1086,16 @@ class _Builder:
                 items.append((p.title, p.url))
         return items
 
+    def take_social_image(self):
+        rel = posixpath.normpath(self.s.social_image.strip().lstrip("/")) if self.s.social_image.strip() else ""
+        if not rel:
+            return
+        path = _inside(self.folder, rel)
+        if path and os.path.isfile(path):
+            self.copies[rel], self.social_image = path, rel
+        else:
+            self.r.warnings.append(f"{os.path.basename(settings_path(self.folder) or 'サイト.toml')}: SNSの画像: there is no file '{rel}'")
+
     def css_for(self, css: str) -> str:
         if css not in self.css_files:
             n = len(self.css_files)
@@ -1061,7 +1104,8 @@ class _Builder:
 
     def _article_item(self, p: Page, url: str) -> dict:
         return {"題名": _esc(p.title), "リンク": _esc(_href(url, p.url)), "日付": self._date(p.date),
-                "説明": _esc(p.excerpt), "カテゴリー": self._cat_links(p, url), "タグ": self._tag_links(p, url)}
+                "説明": _esc(p.excerpt), "カテゴリー": self._cat_links(p, url), "タグ": self._tag_links(p, url),
+                "画像": _parts().featured(self, p, url)}
 
     def _date(self, d: _dt.datetime) -> str:
         return _esc(d.strftime(self.s.date_format))
@@ -1080,7 +1124,11 @@ class _Builder:
         return " ".join(f'<a class="tag" href="{_esc(_href(url, self._tag_url(c)))}">{_esc(c)}</a>'
                         for c in p.tags if c in self.tags)
 
-    def design_render(self, url, kind, title, content, css, page, description, extra):
+    def has_mark(self, name: str) -> bool:
+        """True if the template of the articles and fixed pages has the place for this part."""
+        return "{" + name + "}" in self.design.get("page", "")
+
+    def design_render(self, url, kind, title, content, css, page, description, extra, bare=False):
         """Fills the template of the design folder for this kind of page, or None."""
         name = DESIGN_FILES.get(kind, DESIGN_FILES["page"])
         tpl = self.design.get(kind) or self.design.get("page")
@@ -1102,7 +1150,9 @@ class _Builder:
             "カテゴリー": self._cat_links(page, url) if page else "",
             "タグ": self._tag_links(page, url) if page else "",
             "説明": _esc(description),
-            "アドレス": _esc((base + quote(url, safe="/-_.~")) if base else _href(url, url)),
+            "アドレス": _esc(_parts().address(self, url) if base else _href(url, url)),
+            "パンくず": "" if bare else _parts().breadcrumbs(self, url, _parts().trail(self, url, title, page)),
+            "画像": _parts().featured(self, page, url), "目次": "", "前後の記事": "", "関連記事": "",
             "ルート": _esc(posixpath.relpath(".", posixpath.dirname(url) or ".") + "/"
                           if posixpath.dirname(url) else ""),
             "本文のCSS": _esc(_href(url, self.css_for(css))), "フィードのリンク": _esc(_href(url, "feed.xml")),
@@ -1124,11 +1174,24 @@ class _Builder:
 
     def wrap(self, url: str, title: str, inner: str, css: str, description: str = "",
              kind: str = "page", content: str | None = None, page: Page | None = None,
-             extra: dict | None = None) -> str:
-        done = self.design_render(url, kind, title, inner if content is None else content, css, page,
-                                  description, extra or {})
-        if done is not None:
-            return done
+             extra: dict | None = None, bare: bool = False, private: bool = False) -> str:
+        """`bare`: the frame of screens that are not a page of the site. `private`: what only members read."""
+        html = self.design_render(url, kind, title, inner if content is None else content, css, page,
+                                  description, extra or {}, bare)
+        if html is None:
+            html = self.plain_page(url, title, inner, css, description, page, bare)
+        tags = "" if bare else _parts().head_tags(self, url, title, description, page, html)
+        if tags:
+            html = re.sub(r"(?i)</head>", lambda m: tags + m.group(0), html, count=1)
+        count = "" if bare or private or not self.analytics else self._count(html)
+        return re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group(0) + "\n" + count.rstrip("\n"), html, count=1) if count else html
+
+    def _count(self, html: str) -> str:
+        from . import _analytics
+        return _analytics.tag(self.analytics, html)
+
+    def plain_page(self, url: str, title: str, inner: str, css: str, description: str, page, bare: bool) -> str:
+        """A page without a design folder: the common header and menu only."""
         w = self.words
         nav = [self._menu_entry(url, label, link) for label, link in self.menu()]
         second = " ".join(self._anchor(url, label, link) for label, link in self.s.menu2)
@@ -1141,6 +1204,8 @@ class _Builder:
         feed = (f'<link rel="alternate" type="application/rss+xml" title="{_esc(self.site_title())}" '
                 f'href="{_esc(_href(url, "feed.xml"))}">\n')
         desc = f'<meta name="description" content="{_esc(description)}">\n' if description else ""
+        way = "" if bare else _parts().breadcrumbs(self, url, _parts().trail(self, url, title, page))
+        way = way + "\n" if way else ""
         return (
             f'<!DOCTYPE html>\n<html lang="{_esc(self.s.language)}">\n<head>\n<meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
@@ -1149,7 +1214,7 @@ class _Builder:
             f'<header class="site-header">\n'
             f'<div class="site-title"><a href="{_esc(_href(url, "index.html"))}">{_esc(self.site_title())}</a></div>\n'
             f'{head_text}<nav class="site-nav">{" ".join(nav)}</nav>\n</header>\n'
-            f"<main>\n{inner}</main>\n{foot}</body>\n</html>\n"
+            f"<main>\n{way}{inner}</main>\n{foot}</body>\n</html>\n"
         )
 
     def _anchor(self, url: str, label: str, link: str) -> str:
@@ -1346,7 +1411,12 @@ class _Builder:
         with open(os.path.join(self.folder, *page.rel.split("/")), "rb") as f:
             source = f.read().decode("utf-8", "replace")
         self.r.no_alt += [(page.rel, src) for src in pictures_without_words(source, page.kind)]
-        plain = self.fill_forms(page, self.rewrite(page, page.body))
+        plain, headings = _parts().heading_ids(self.fill_forms(page, self.rewrite(page, page.body)))
+        toc = ""
+        if self.wants_toc(page, headings):
+            toc = _parts().contents(headings, self.words["toc"])
+            if not self.has_mark("目次"):
+                plain = _parts().before_first_heading(plain, toc)
         body = plain
         if page.is_article:
             meta = self.meta_line(page, url)
@@ -1355,9 +1425,16 @@ class _Builder:
             else:
                 body = meta + body
         said = self._comments(page)
-        inner = f'<article class="{"post" if page.is_article else "page"}">\n{body}</article>\n{said}'
+        around = _parts().neighbours(self, page)
+        picture = _parts().featured(self, page, url)
+        picture = picture + "\n" if picture else ""
+        more = _parts().related(self, page, self.related.count) if self.related and self.related.on else ""
+        inner = f'<article class="{"post" if page.is_article else "page"}">\n{picture}{body}</article>\n{more}{around}{said}'
+        if not self.has_mark("関連記事"):
+            plain += more
         css = page.css or self.default_css
-        html = self.wrap(url, page.title, inner, css, "" if page.members else page.excerpt, "page", plain + said, page)
+        html = self.wrap(url, page.title, inner, css, "" if page.members else page.excerpt, "page", plain + said, page,
+                         {"scalars": {"目次": toc, "関連記事": more, "前後の記事": around}}, private=page.members)
         if page.members:
             self.private[url] = html
             self.private.update(page.assets)
@@ -1366,6 +1443,12 @@ class _Builder:
         self.files[url] = html.encode("utf-8")
         for rel, data in page.assets:
             self.files.setdefault(rel, data)
+
+    def wants_toc(self, page: Page, headings: list) -> bool:
+        """What the page says itself comes first, then the settings of the plugin 目次."""
+        if page.toc is not None or not (self.toc and self.toc.on):
+            return bool(page.toc and headings)
+        return (self.toc.articles if page.is_article else self.toc.pages) and len(headings) >= self.toc.least
 
     # --- pages for members
 
@@ -1406,7 +1489,7 @@ class _Builder:
                 self.private[rel] = f.read()
         pages = [p for p in self.articles + sorted(self.fixed, key=lambda p: (p.order, p.title, p.rel)) if p.members]
         out = {"page/" + rel: self.private_links(rel, data).encode("utf-8") if isinstance(data, str) else data for rel, data in self.private.items()}
-        frame = self.wrap("index.html", _members.FRAME_TITLE, _members.FRAME_BODY + "\n", self.default_css, content=_members.FRAME_BODY)
+        frame = self.wrap("index.html", _members.FRAME_TITLE, _members.FRAME_BODY + "\n", self.default_css, content=_members.FRAME_BODY, bare=True)
         out[_members.FRAME] = self.private_links("index.html", frame).encode("utf-8")
         out[_members.LIST] = json.dumps({
             "pages": [{"url": p.url, "title": p.title, "date": p.date.strftime(self.s.date_format) if p.date else ""} for p in pages],
@@ -1507,7 +1590,7 @@ class _Builder:
             if page is None or url in self.files or page.url not in self.files:
                 continue
             to = _esc(_href(url, page.url))
-            canonical = _esc(self.s.url + quote(page.url, safe="/-_.~")) if self.s.url else to
+            canonical = _esc(_parts().address(self, page.url)) if self.s.url else to
             self.files[url] = (
                 f'<!DOCTYPE html>\n<html lang="{_esc(self.s.language)}">\n<head>\n<meta charset="utf-8">\n'
                 f'<meta http-equiv="refresh" content="0; url={to}">\n<meta name="robots" content="noindex">\n'
@@ -1751,7 +1834,7 @@ def _login_of(folder: str, s: Settings, pages: list, r: Report, show: str | None
 
 
 def build(folder: str, out: str | None = None, now=None, _show: str | None = None,
-          _design: str | None = None) -> Report:
+          _design: str | None = None, _preview: bool = False) -> Report:
     """Builds the site in `folder` into `out` (default: the `出力` setting, `公開` under the
     folder). Returns a `Report`. The build reads and writes files only; it never uses
     the network, and building twice without a change gives the same bytes for the same `now`.
@@ -1798,6 +1881,12 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
     design_files = _load_design(os.path.join(folder, DESIGN_DIR) if _design is None else _design, b, r)
     # build the pages in a fixed order: all css names are decided by it
     b.css_for(default_css)
+    from . import _analytics, _related, _toc
+    b.toc, b.related = _toc.load(folder), _related.load(folder)
+    b.analytics = None if _preview else _analytics.load(folder)
+    b.take_social_image()
+    for p in pages:
+        _parts().take_picture(b, p)
     for p in pages:
         b.build_page(p)
     b.build_lists()
@@ -1830,6 +1919,7 @@ def build(folder: str, out: str | None = None, now=None, _show: str | None = Non
             if rel.endswith(".html") and noindex not in data:
                 b.files[rel] = re.sub(rb"(?i)</head>", lambda m: noindex + m.group(0), data, count=1)
         b.files.setdefault("robots.txt", b"User-agent: *\nDisallow: /\n")
+    _parts().sitemap(b)
     if login:
         r.private = b.finish_private()
     r.broken_links = sorted(set(r.broken_links))

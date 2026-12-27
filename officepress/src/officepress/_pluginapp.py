@@ -1,6 +1,6 @@
 """The screens of the plugins in the site app: インストール済みプラグイン (the list, as in WordPress) and
 the settings of メールアドレスの本人確認. Those of 会員のログイン are in `_memberapp`,
-and those of チャットへの通知 in `_chatapp`."""
+those of チャットへの通知 in `_chatapp`, and the short ones in `_simpleapp`."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class PluginScreens:
         self.plugin_dirty = self.plugin_warned = False
 
     def leave_plugin(self):
-        self.mcheck = self.mlogin = self.chat = None
+        self.mcheck = self.mlogin = self.chat = self.simple = None
         self.plugin_dirty = self.plugin_warned = False
 
     async def go_plugins(self, _e=None):
@@ -82,6 +82,9 @@ class PluginScreens:
             return
         if id == "chat":
             await self.open_chat()
+            return
+        if id != "mail-check":
+            await self.open_simple(id)
             return
         ok, r = await self.work(app.t("p_load"), lambda: (mailcheck.load(self.folder), forms.list_forms(self.folder, [])))
         if not ok:
@@ -152,6 +155,8 @@ class PluginScreens:
             return await self.write_login()
         if self.chat is not None:
             return await self.write_chat()
+        if self.simple is not None:
+            return await self.write_simple()
         hours = self.mc_hours.strip()
         if not (hours.isascii() and hours.isdigit() and 1 <= int(hours) <= mailcheck.MAX_HOURS):
             self.say("", app.t("mc_err_hours", max=mailcheck.MAX_HOURS))
@@ -168,5 +173,6 @@ class PluginScreens:
 
     async def do_plugin_save(self, _e=None):
         if await self.write_plugin():
-            (self.fill_login if self.mlogin is not None else self.fill_chat if self.chat is not None else self.fill_plugin)()
-            self.say(app.t("plugin_saved" if (self.mlogin or self.chat or self.mcheck).on else "plugin_saved_off"))
+            (self.fill_login if self.mlogin is not None else self.fill_chat if self.chat is not None
+             else self.fill_simple if self.simple is not None else self.fill_plugin)()
+            self.say(app.t("plugin_saved" if (self.mlogin or self.chat or self.simple or self.mcheck).on else "plugin_saved_off"))

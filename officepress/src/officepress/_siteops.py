@@ -87,6 +87,8 @@ class Article(_Result):
     author: str = ""
     order: int = 0            # the place of a fixed page in the default menu
     draft: bool = False
+    summary: str = ""         # as written in the head of the page
+    image: str = ""           # the featured picture: a link as written in the head of the page
     members: bool = False     # only the members of the site can read it (`_members`)
     scheduled: bool = False   # not a draft, but dated later than now: the build leaves it out until then
     changed: bool = False     # not saved yet (new, edited or deleted since the last save)
@@ -669,6 +671,7 @@ def _info_of(rel: str, text: str) -> Article:
     a.title = page.title or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     a.date, a.categories, a.draft, a.tags = page.date, page.categories, page.draft, page.tags
     a.author, a.order, a.members = page.author, page.order, page.members
+    a.summary, a.image = page.summary, page.image
     a.kind = "article" if page.date else "page"
     return a
 
@@ -704,12 +707,14 @@ def list_articles(folder: str, include_pages: bool = True, now=None) -> list:
 _FM_KEYS = {"title": ("title", "タイトル", "題名"), "date": ("date", "日付"),
             "category": ("category", "categories", "カテゴリー", "カテゴリ", "分類"),
             "tags": ("tags", "tag", "タグ"),
-            "draft": ("draft", "下書き"), "members": ("members", "会員だけ")}
+            "draft": ("draft", "下書き"), "members": ("members", "会員だけ"),
+            "author": ("author", "著者"), "summary": _site._SUMMARY_NAMES, "image": ("image", "画像")}
 
 
 def set_article_meta(folder: str, path: str, title: str | None = None, categories=None,
-                     date=None, draft: bool | None = None, tags=None, members: bool | None = None) -> Article:
-    """Writes the title, categories, tags, date, draft mark and mark for members of a Markdown article
+                     date=None, draft: bool | None = None, tags=None, members: bool | None = None,
+                     author: str | None = None, summary: str | None = None, image: str | None = None) -> Article:
+    """Writes the title, categories, tags, date, draft mark, mark for members, author, summary and featured picture of a Markdown article
     into its front matter. An argument that is None is left as it is. Only the lines of those keys change; the
     other lines of the file are kept byte for byte, and a file without front matter gets one.
     `path` is under the site folder (as `Article.path`). Returns the article as listed."""
@@ -747,6 +752,9 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
         new["draft"] = "draft: true" if draft else ""
     if members is not None:
         new["members"] = "members: true" if members else ""
+    for name, value in (("author", author), ("summary", summary), ("image", image)):
+        if value is not None:
+            new[name] = f"{name}: {_fm_text(str(value))}" if str(value).strip() else ""
     head = lines[1:end] if has_fm else []
     rest = lines[end + 1:] if has_fm else lines
     out: list = []
@@ -777,7 +785,7 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
         else:
             skip_items = False
         out.append(line)
-    for name in ("title", "date", "category", "tags", "draft", "members"):
+    for name in _FM_KEYS:
         if name in new and name not in done and new[name]:
             out.append(new[name] + cr)
     if has_fm or out:
@@ -931,7 +939,7 @@ def preview(folder: str, path: str | None = None, out: str | None = None, now=No
         if _site.is_scheduled(art.date, _site.site_now(_site.load_settings(f), now)):
             scheduled, now = True, art.date
     try:
-        rep = _site.build(f, out_dir, now, rel, look)
+        rep = _site.build(f, out_dir, now, rel, look, _preview=True)
     except (OSError, ValueError) as e:
         raise SiteError(str(e))
     page = None
@@ -2141,6 +2149,8 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--no-tag", action="store_true", help="remove the tags")
     p.add_argument("--date", help="YYYY-MM-DD")
     p.add_argument("--draft", choices=["on", "off"], help="mark or unmark as a draft")
+    p.add_argument("--summary", help="the summary for the lists and social sites (empty: none)")
+    p.add_argument("--image", help="the featured picture, as a path from the article (empty: none)")
     p = cmd("image", "put a picture into an article (the copy goes to 画像/<year>/)")
     p.add_argument("path", help="the article, under the site folder")
     p.add_argument("file", help="the picture file (png, jpg, gif, webp or svg)")
@@ -2296,7 +2306,8 @@ def main(argv: list | None = None) -> int:
         if a.cmd == "meta":
             cats = [] if a.no_category else a.category
             art = set_article_meta(a.folder, a.path, a.title, cats, a.date,
-                                   None if a.draft is None else a.draft == "on", [] if a.no_tag else a.tag)
+                                   None if a.draft is None else a.draft == "on", [] if a.no_tag else a.tag,
+                                   summary=a.summary, image=a.image)
             _emit(art, js, f"{art.path}: {art.title} {art.date and art.date.strftime('%Y-%m-%d')} "
                            f"{art.categories}{' [draft]' if art.draft else ''}")
             return 0

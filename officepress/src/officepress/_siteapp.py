@@ -70,6 +70,7 @@ T = {
     "filter": "絞り込み", "bulk": "一括操作", "apply": "適用", "bulk_trash": "ゴミ箱へ移動", "bulk_restore": "復元",
     "search_posts": "投稿を検索", "search_pages": "固定ページを検索", "f_search": "タイトルの文字",
     "n_items": "{n}個の項目", "page_of": "{i} / {n}", "edit": "編集", "quick_edit": "クイック編集", "row_trash": "ゴミ箱へ移動",
+    "duplicate": "複製", "p_duplicate": "複製しています…", "duplicated": "「{title}」を下書きで複製しました。",
     "row_preview": "プレビュー", "update": "更新", "f_status": "ステータス", "none": "—",
     "no_posts": "投稿が見つかりませんでした。", "no_pages": "固定ページが見つかりませんでした。",
     "quick_md_only": "クイック編集は、Markdown のファイルだけで使えます。「編集」で開いてください。",
@@ -90,7 +91,8 @@ T = {
     "f_tags": "タグ(「,」で区切って入力)",
     "to_posts": "‹ 投稿一覧", "to_pages": "‹ 固定ページ一覧", "panel": "設定", "panel_post": "投稿", "panel_page": "固定ページ",
     "f_new_category": "新しいカテゴリー", "add": "追加", "no_cats": "カテゴリーはまだありません。",
-    "f_members": "会員だけに見せる", "members_off": "「会員のログイン」のプラグインを有効化するまで、このページは公開されません。",
+    "f_summary": "抜粋", "f_image": "アイキャッチ画像", "pick_image": "画像を選ぶ", "drop_image": "画像を外す",
+    "image_help": "一覧や SNS で共有されたときに使います。", "f_members": "会員だけに見せる", "members_off": "「会員のログイン」のプラグインを有効化するまで、このページは公開されません。",
     "preview_members": "会員だけのページです。会員でない人には、タイトルとログインのリンクだけが見えます。",
     "note_draft": "下書きです。サイトには載りません。", "note_future": "予約済みです。この日付になるまで、サイトには載りません。",
     "note_publish": "次に「公開」を押したときに、サイトに載ります。",
@@ -265,11 +267,13 @@ T = {
 from . import _formapp as formapp  # noqa: E402  (they use the names of this module when a screen opens)
 from . import _memberapp as memberapp  # noqa: E402
 from . import _chatapp as chatapp  # noqa: E402
+from . import _simpleapp as simpleapp  # noqa: E402
 from . import _pluginapp as pluginapp  # noqa: E402
 T.update(formapp.T)
 T.update(pluginapp.T)
 T.update(memberapp.T)
 T.update(chatapp.T)
+T.update(simpleapp.T)
 
 
 def t(key: str, **kw) -> str:
@@ -527,7 +531,7 @@ class QuickChanges:
 
 
 def quick_changes(a, title: str, categories, tags, date: str, status: str, page: bool = False,
-                  members: bool | None = None) -> QuickChanges:
+                  members: bool | None = None, summary: str | None = None, image: str | None = None) -> QuickChanges:
     """What quick edit and the panel of the editor change: only the fields that differ from the
     article. `categories` and `tags` are a list, or text with "," between the names. A fixed page
     has the title and the status only."""
@@ -541,6 +545,10 @@ def quick_changes(a, title: str, categories, tags, date: str, status: str, page:
         out.values["draft"] = status == "draft"
     if members is not None and members != a.members:
         out.values["members"] = members
+    if summary is not None and " ".join(summary.split()) != a.summary:
+        out.values["summary"] = summary
+    if image is not None and image != a.image:
+        out.values["image"] = image
     if page:
         return out
     date = (date or "").strip()
@@ -1004,7 +1012,8 @@ ADD_WIDTH = 270         # メニュー項目を追加
 PANEL_WIDTH = 280       # the settings beside the document, as in the block editor of WordPress
 
 
-class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScreens, chatapp.ChatScreens):
+class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScreens, chatapp.ChatScreens,
+              simpleapp.SimpleScreens):
     """The screens. One page; the body is replaced when the screen changes."""
 
     def __init__(self, page, folder: str | None):
@@ -1041,6 +1050,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.init_plugins()
         self.init_members()
         self.init_chat()
+        self.init_simple()
         self.picker = None                 # the file dialog (a FilePicker service)
         self.sides: list = []
         self.queue = ""                    # the file of received comments
@@ -1893,6 +1903,7 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         change = [] if a.path in self.fixed else [
             (t("edit"), self.later(self.open_article, a.path), LINK),
             (t("quick_edit"), self.later(self.do_quick, a.path), LINK),
+            (t("duplicate"), self.later(self.do_duplicate, a.path), LINK),
             (t("row_trash"), self.later(self.do_trash, a.path), TRASH_INK)]
         return self.row_with_actions(title, change + [
             (t("row_preview"), self.later(self.show_preview, a.path, False), LINK)],
@@ -2367,6 +2378,13 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.show_list()
         self.say(self.words("trashed_ok"))
 
+    async def do_duplicate(self, path: str):
+        ok, a = await self.work(t("p_duplicate"), content.duplicate_page, self.folder, path)
+        if not ok:
+            return
+        self.show_list()
+        self.say(t("duplicated", title=a.title))
+
     async def go_trash(self, _e=None):
         self.view = "trash"
         self.show_list()
@@ -2561,6 +2579,11 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             out += [line, head("m_categories"), self.cat_box,
                     ft.Row([f["new_category"], self.small_button(t("add"), self.do_add_category)], spacing=6),
                     line, head("m_tags"), f["tags"]]
+        f["summary"] = self.field(t("f_summary"), art.summary, width=w, multiline=True, min_lines=2, max_lines=5, on_change=self.on_field)
+        self.image_link = art.image
+        self.image_box = ft.Column([], spacing=6, width=w)
+        self.fill_image()
+        out += [line, f["summary"], line, head("f_image"), self.image_box, ft.Text(t("image_help"), size=12, color=QUIET)]
         self.fill_note()
         return out + [ft.Text(t("panel_help"), size=12, color=QUIET)] + end
 
@@ -2577,6 +2600,36 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.cat_box.height = (40 * len(names) if len(names) <= 4 else 180) if names else 24     # 4 and a half: there is more
         self.cat_box.content = ft.Column([box(c) for c in names], spacing=0, scroll=ft.ScrollMode.AUTO) if names \
             else ft.Text(t("no_cats"), size=12, color=QUIET)
+
+    def fill_image(self):
+        """The featured picture in the panel, and what can be done with it."""
+        links, shown = [self.small_button(t("pick_image"), self.do_pick_featured)], []
+        if self.image_link:
+            path = content.image_file(self.folder, self.current, self.image_link)
+            links.append(self.link(t("drop_image"), self.do_drop_featured, TRASH_INK))
+            data, name = b"", ft.Text(os.path.basename(path) or self.image_link, size=12, color=QUIET)
+            if path:
+                with open(path, "rb") as fh:
+                    data = fh.read()
+            w, h = content.picture_size(data)
+            if w and h:         # as large as the panel, and not higher than 150
+                scale = min((PANEL_WIDTH - 26) / w, 150 / h)
+                w, h = round(w * scale), round(h * scale)
+                shown = [cv.Canvas(width=w, height=h, shapes=[cv.Image(src=data, x=0, y=0, width=w, height=h)])]
+            shown.append(name)
+        self.image_box.controls = [*shown, ft.Row(links, spacing=12)]
+
+    async def do_pick_featured(self, _e=None):
+        r = await self.pick_image()
+        if r:
+            self.image_link = r["link"]
+            self.fill_image()
+            await self.on_field()
+
+    async def do_drop_featured(self, _e=None):
+        self.image_link = ""
+        self.fill_image()
+        await self.on_field()
 
     async def do_add_category(self, _e=None):
         field = self.fields["new_category"]
@@ -2620,11 +2673,10 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             self.hint.value = t("unsaved")
             self.page.update()
 
-    async def do_add_image(self, _e=None):
-        """Asks for a picture, copies it into the site (`add_image`) and puts it into the
-        document, after the block the cursor is in."""
+    async def pick_image(self):
+        """Asks for a picture and copies it into the site. Returns what `add_image` says, or None."""
         if self.doc is None or not self.current:
-            return
+            return None
         if self.picker is None:
             self.picker = ft.FilePicker()       # a service is made inside the page's task
         files = await self.picker.pick_files(
@@ -2632,10 +2684,16 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             allowed_extensions=sorted(ops.IMAGE_TYPES))
         if not files or not files[0].path:
             self.say(t("image_cancel"))
-            return
+            return None
         ok, r = await self.work(t("p_image"), ops.add_image, self.folder, self.current, files[0].path,
                                 None, ops.IMAGE_MAX_SIDE, False)
-        if not ok:
+        return r if ok else None
+
+    async def do_add_image(self, _e=None):
+        """Asks for a picture, copies it into the site (`add_image`) and puts it into the
+        document, after the block the cursor is in."""
+        r = await self.pick_image()
+        if not r:
             return
         try:
             await self.doc.insert_at_cursor(image_adoc(r))
@@ -2667,9 +2725,10 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
             return QuickChanges()
         only = f["members"].value if "members" in f else None
         if self.pages:
-            return quick_changes(self.article, f["title"].value, [], [], "", f["status"].value, True, only)
+            return quick_changes(self.article, f["title"].value, [], [], "", f["status"].value, True, only,
+                                 f["summary"].value, self.image_link)
         return quick_changes(self.article, f["title"].value, self.chosen, f["tags"].value, f["date"].value,
-                             f["status"].value, members=only)
+                             f["status"].value, members=only, summary=f["summary"].value, image=self.image_link)
 
     async def write_article(self) -> bool:
         """Writes the body (the document) and then the fields of the form into the file."""

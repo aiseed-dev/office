@@ -3,9 +3,12 @@ and keeps its settings in one file of `プラグイン/`, which is in git with t
 
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import dataclass
 
 from . import _siteops as ops
+from . import site as _site
 
 PLUGIN_DIR = "プラグイン"
 
@@ -19,6 +22,9 @@ class Plugin:
 
 
 _KNOWN = (
+    ("toc", "目次", "見出しへのリンクの一覧を、本文の最初の見出しの前に出します。"),
+    ("related", "関連記事", "同じタグやカテゴリーの投稿へのリンクを、投稿の後に出します。"),
+    ("analytics", "Google アナリティクス", "サイトを見た人の数や、見られたページを、Google アナリティクスで調べられるようにします。見た人のアクセスの情報を Google に送ります。"),
     ("mail-check", "メールアドレスの本人確認",
      "お問い合わせのフォームに書かれたメールアドレスが、本人の物かを確かめます。確かめるまで、メッセージは担当者に送りません。"),
     ("members", "会員のログイン",
@@ -28,7 +34,44 @@ _KNOWN = (
 )
 
 
+def read(folder: str, name: str) -> dict:
+    """The settings file of a plugin; {} if there is none."""
+    path = os.path.join(ops._site_folder(folder), *name.split("/"))
+    if not os.path.isfile(path):
+        return {}
+    try:
+        return _site._read_toml(path)
+    except (ValueError, OSError) as e:
+        raise ops.SiteError(f"{name}: {e}")
+
+
+def write(folder: str, name: str, values: dict):
+    """Writes a settings file: numbers, true or false, and short texts."""
+    path = os.path.join(ops._site_folder(folder), *name.split("/"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in values.items()))
+
+
+def truthy(raw: dict, key: str, default: bool) -> bool:
+    return _site._truthy(raw[key]) if key in raw else default
+
+
+def number(raw: dict, key: str, default: int, least: int, most: int) -> int:
+    v = raw.get(key, default)
+    return min(max(v, least), most) if isinstance(v, int) and not isinstance(v, bool) else default
+
+
 def _module(id: str):
+    if id == "toc":
+        from . import _toc
+        return _toc
+    if id == "related":
+        from . import _related
+        return _related
+    if id == "analytics":
+        from . import _analytics
+        return _analytics
     if id == "mail-check":
         from . import _mailcheck
         return _mailcheck

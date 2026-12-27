@@ -84,11 +84,11 @@ f = forms.new_form()
 f.mail.to, f.mail2.on = "boss@example.jp", True
 f = site.save_form(S, f)
 page = site.add_form_page(S, f.id)
-check([(p.id, p.on) for p in site.list_plugins(S)] == [("mail-check", False), ("members", False), ("chat", False)] and not os.path.exists(os.path.join(S, "プラグイン")), "off at first")
+check([(p.id, p.on) for p in site.list_plugins(S)] == [("toc", False), ("related", False), ("analytics", False), ("mail-check", False), ("members", False), ("chat", False)] and not os.path.exists(os.path.join(S, "プラグイン")), "off at first")
 r = site.build(S, os.path.join(root, "o"))
 check("-check" not in read(os.path.join(root, "o", "お問い合わせ.html")), "off: nothing on the page")
 r = command("plugin", S, "mail-check", "on", "--json")
-check(r.returncode == 0 and json.loads(r.stdout)[0]["on"] is True and json.loads(r.stdout)[0]["notes"] == [], r)
+check(r.returncode == 0 and [(p["on"], p["notes"]) for p in json.loads(r.stdout) if p["id"] == "mail-check"] == [(True, [])], r)
 c = mc.load(S)
 check(c == mc.MailCheck(on=True), c)
 c.words, c.subject, c.body, c.skip, c.hours, c.google = 'a "b"\nc', "[_site_title] 'x' \"y\"", "[_confirm_url]\n\"\"\"\n\n[your-name]", ["1a2b3c4"], 2, True
@@ -220,7 +220,7 @@ for method in ("GET", "HEAD", "GET"):
     check(status == 200 and get(item["id"])["state"] == "waiting", (method, status))
 check('name="_confirm"' in body and "確認する" in body and "開いていますか" not in body and 'class="site-nav"' in body and "<textarea" not in body
       and f'<base href="{PAGE}">' in body and f'action="{BACK}"' in body, body)
-for bad in (link[:-1], link + "x", "x" + link, item["id"], "../../x.y", item["id"] + ".", item["id"][:-1] + "0." + link.split(".")[1]):
+for bad in (link[:-1], link + "x", "x" + link, item["id"], "../../x.y", item["id"] + ".", item["id"][:-1] + ("1" if item["id"][-1] == "0" else "0") + "." + link.split(".")[1]):
     check(ask("GET", "?" + urlencode({"confirm": bad}))[0] == 404 and ask("POST", values={"_confirm": bad})[0] == 404, bad)
 check(get(item["id"])["state"] == "waiting" and len(mails) == 1, "still waiting")
 status, to, _b, _c = ask("POST", values={"_confirm": link})
