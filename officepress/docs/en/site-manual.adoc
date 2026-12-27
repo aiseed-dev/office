@@ -952,7 +952,7 @@ These keys are for the server and publishing.
 
 === Where the site is published
 
-* `公開先 = "folder"`: for a site inside the company. The server builds the site and writes it into `公開フォルダー`, which the server's web server shows. There is no second server. Files that the build did not write are left alone.
+* `公開先 = "folder"`: for a site inside the company. The server builds the site and writes it into `公開フォルダー`, which the server's web server shows. There is no second server. Files that the build did not write are left alone. In nginx, write `charset utf-8;` in the `server` of the site. Without it, a browser can show the wrong characters for a text file (`.txt`) in Japanese.
 * `公開先 = "cloudflare"`: for a site outside the company. The server sends the site to Cloudflare Pages, so the last published site stays visible even if your server is down. The writers' PCs do not need any token.
 
 ==== Cloudflare (a team)
