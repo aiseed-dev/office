@@ -293,7 +293,7 @@ fn fit_scale(
     let total_w: f32 = (c0..c1)
         .filter(|c| !grid.col_hidden.contains(c))
         .map(|c| {
-            col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), 1.0)
+            col_print_mm(&setup.col_basis, grid.col_width_mm(c, &setup.col_basis), 1.0)
         })
         .sum();
     let total_h: f32 = (r0..r1)
@@ -323,7 +323,7 @@ fn fit_scale(
         let width_at = |k: f32| -> f32 {
             (c0..c1)
                 .filter(|c| !grid.col_hidden.contains(c))
-                .map(|c| col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), k))
+                .map(|c| col_print_mm(&setup.col_basis, grid.col_width_mm(c, &setup.col_basis), k))
                 .sum()
         };
         while k > 0.1 && width_at(k) > usable_w * n as f32 + 0.01 {
@@ -374,7 +374,7 @@ pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, 
         if grid.col_hidden.contains(&c) {
             continue;
         }
-        let cw = col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), scale);
+        let cw = col_print_mm(&setup.col_basis, grid.col_width_mm(c, &setup.col_basis), scale);
         if w > 0.0 && (col_break(grid, c) || w + cw > usable_w + 0.1) {
             cols.push(c);
             w = 0.0;
@@ -949,14 +949,14 @@ const MS_SAME_HEIGHT: &[(&str, &str)] = &[
 /// 表を外れて、この機械の置き替え先(梅明朝など)の寸法 1.0em に
 /// 落ちていました。集めた xlsx の 43 枚がＭＳ ＰゴシックかＭＳ Ｐ明朝
 /// なので、セルの中の行の間隔がそのぶん詰まっていました(2026-09-09)。
-fn line_em_of(na: Option<&str>) -> Option<f32> {
-    let na = na?;
-    let compact = na.split_whitespace().collect::<String>();
+fn line_em_of(the_name: Option<&str>) -> Option<f32> {
+    let the_name = the_name?;
+    let compact = the_name.split_whitespace().collect::<String>();
     let same_as = MS_SAME_HEIGHT
         .iter()
         .find(|(p, _)| p.split_whitespace().collect::<String>() == compact)
         .map(|(_, m)| *m);
-    typeset::font::line_em(Some(same_as.unwrap_or(na)))
+    typeset::font::line_em(Some(same_as.unwrap_or(the_name)))
 }
 
 /// The line step of a cell font in em (its ascent plus descent), the value the paper
@@ -1005,9 +1005,9 @@ struct Advances {
 
 impl Advances {
     /// 書体の中身と、その表に出てくる字から作ります
-    /// `na` は**原本の書体の名前**の並び(`data` と同じ順)。行送りは
+    /// `the_name` は**原本の書体の名前**の並び(`data` と同じ順)。行送りは
     /// この名前で引きます — 置き替え先の寸法とは違うためです
-    fn new(data: &[Vec<u8>], na: &[String], letter: &std::collections::BTreeSet<char>) -> Self {
+    fn new(data: &[Vec<u8>], the_name: &[String], letter: &std::collections::BTreeSet<char>) -> Self {
         let tables = data
             .iter()
             .map(|d| {
@@ -1035,7 +1035,7 @@ impl Advances {
             .iter()
             .enumerate()
             .map(|(i, d)| {
-                if let Some(em) = line_em_of(na.get(i).map(|s| s.as_str())) {
+                if let Some(em) = line_em_of(the_name.get(i).map(|s| s.as_str())) {
                     return em;
                 }
                 ttf_parser::Face::parse(d, 0)
@@ -1062,9 +1062,9 @@ impl Advances {
             .collect();
         let place = |n: &str, b: bool, i: bool| {
             let n = typeset::font::weight_name(n, b, i);
-            na.iter().position(|x| *x == n).and_then(|k| u8::try_from(k).ok())
+            the_name.iter().position(|x| *x == n).and_then(|k| u8::try_from(k).ok())
         };
-        let weights = na.iter().map(|n| [place(n, true, false), place(n, false, true), place(n, true, true)]).collect();
+        let weights = the_name.iter().map(|n| [place(n, true, false), place(n, false, true), place(n, true, true)]).collect();
         Advances { tables, line_ems, descent, weights }
     }
 
@@ -1361,8 +1361,8 @@ fn letters_shown(grid: &Grid) -> std::collections::BTreeSet<char> {
 /// 0x80 が前景 100%)。18種類すべてに値があります。
 ///
 /// 知らない名前は前景色のままにします。
-fn pattern_colour(na: &str, mae: (f32, f32, f32), letter: (f32, f32, f32)) -> (f32, f32, f32) {
-    let darkness = match na {
+fn pattern_colour(the_name: &str, before_mm: (f32, f32, f32), letter: (f32, f32, f32)) -> (f32, f32, f32) {
+    let darkness = match the_name {
         "solid" => 0x80,
         "darkGray" | "darkTrellis" => 0x60,
         "darkDown" | "darkGrid" | "darkHorizontal" | "darkUp" | "darkVertical"
@@ -1372,13 +1372,13 @@ fn pattern_colour(na: &str, mae: (f32, f32, f32), letter: (f32, f32, f32)) -> (f
         "lightDown" | "lightGray" | "lightHorizontal" | "lightUp" | "lightVertical" => 0x20,
         "gray125" => 0x10,
         "gray0625" => 0x08,
-        _ => return mae,
+        _ => return before_mm,
     };
     let k = darkness as f32 / 128.0;
     (
-        letter.0 + (mae.0 - letter.0) * k,
-        letter.1 + (mae.1 - letter.1) * k,
-        letter.2 + (mae.2 - letter.2) * k,
+        letter.0 + (before_mm.0 - letter.0) * k,
+        letter.1 + (before_mm.1 - letter.1) * k,
+        letter.2 + (before_mm.2 - letter.2) * k,
     )
 }
 
@@ -1393,9 +1393,9 @@ fn pattern_colour(na: &str, mae: (f32, f32, f32), letter: (f32, f32, f32)) -> (f
 /// 使いません。**円形の塗りを横縞にしないため**、こちらも同じにします
 /// (`book::Gradient` の注記が案じているのがその形です)。
 fn gradient_colour(g: &book::Gradient) -> Option<(f32, f32, f32)> {
-    let mut tome = g.stops.iter().filter_map(|(_, c)| hex_rgb(c));
-    let a = tome.next()?;
-    match tome.next() {
+    let mut stop_colours = g.stops.iter().filter_map(|(_, c)| hex_rgb(c));
+    let a = stop_colours.next()?;
+    match stop_colours.next() {
         Some(b) => Some(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, (a.2 + b.2) / 2.0)),
         None => Some(a),
     }
@@ -1430,7 +1430,7 @@ fn run_on_cell(
         return None;
     }
     let width = |c: u32| {
-        if grid.col_hidden.contains(&c) { 0.0 } else { col_print_mm(basis, grid.col_haba_mm(c, basis), scale) }
+        if grid.col_hidden.contains(&c) { 0.0 } else { col_print_mm(basis, grid.col_width_mm(c, basis), scale) }
     };
     // A merge that begins left of this page and goes on into it: Excel
     // prints its text on both pages, each cut at the page's edge. The
@@ -1842,8 +1842,8 @@ fn book_board(
         letter.extend(letters_shown(grid));
     }
     let data0: Vec<Vec<u8>> = fonts.iter().map(|(_, d)| d.clone()).collect();
-    let na0: Vec<String> = fonts.iter().map(|(n, _)| n.clone()).collect();
-    board.advances = Advances::new(&data0, &na0, &letter);
+    let face_names: Vec<String> = fonts.iter().map(|(n, _)| n.clone()).collect();
+    board.advances = Advances::new(&data0, &face_names, &letter);
     // 版組を先に全部済ませる — **総頁が決まってからでないと &N が書けない**
     let mut laid: Vec<(usize, std::ops::Range<usize>, Margins)> = Vec::new();
     let mut carry = true;
@@ -1918,7 +1918,7 @@ fn overflow_cols(
         if grid.col_hidden.contains(&c) {
             return 0.0;
         }
-        col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), 1.0)
+        col_print_mm(&setup.col_basis, grid.col_width_mm(c, &setup.col_basis), 1.0)
     };
     let filled = |r: u32, c: u32| {
         grid.cells.get(&book::Pos::new(r, c)).is_some_and(|x| !x.value.is_empty() || x.formula.is_some())
@@ -2179,7 +2179,7 @@ pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, sc
         _ => book::plain_paras(t),
     };
     let em = typeset::font::line_em(tf.font.as_deref()).unwrap_or(1.25);
-    let ascent = typeset::font::agari_em(tf.font.as_deref()).filter(|e| *e > 0.0 && *e <= em).unwrap_or(0.9);
+    let ascent = typeset::font::line_ascent_em(tf.font.as_deref()).filter(|e| *e > 0.0 && *e <= em).unwrap_or(0.9);
     let mm = |pt: f32| pt * 25.4 / 72.0;
     let single = |l: &book::RunLook, c: char| adv(l, c) * scale;
     struct Ch {
@@ -2403,11 +2403,11 @@ mod tests {
     #[test]
     fn a_cell_prints_in_the_font_it_names() {
         let mut g = Grid { name: "見本".into(), ..Default::default() };
-        for (c, na) in [(0u32, None), (1, Some("明朝")), (2, Some("ゴシック"))] {
+        for (c, the_name) in [(0u32, None), (1, Some("明朝")), (2, Some("ゴシック"))] {
             g.set(Pos::new(0, c), Cell {
                 formula: None,
                 value: Value::Text("あ".into()),
-                fmt: CellFormat { font: na.map(str::to_string), ..Default::default() },
+                fmt: CellFormat { font: the_name.map(str::to_string), ..Default::default() },
             });
         }
         // 書体の名前だけを渡します(実体はどれも同じで構いません)
@@ -2604,9 +2604,9 @@ mod tests {
     fn a_row_is_as_tall_as_the_platforms_excel_makes_it() {
         let mac = book::ColBasis::new(book::Platform::Mac, 5.5);
         let win = book::ColBasis::new(book::Platform::Windows, 5.5);
-        for (pt, machi) in [(18.75, 18.0), (22.5, 22.0), (37.5, 37.0), (16.5, 16.0), (13.5, 13.0)] {
+        for (pt, expected) in [(18.75, 18.0), (22.5, 22.0), (37.5, 37.0), (16.5, 16.0), (13.5, 13.0)] {
             let mm = |p: f32| p * 25.4 / 72.0;
-            assert!((super::floor_mm(pt, &mac) - mm(machi)).abs() < 0.02, "Mac: {pt}pt should be {machi}pt");
+            assert!((super::floor_mm(pt, &mac) - mm(expected)).abs() < 0.02, "Mac: {pt}pt should be {expected}pt");
             assert!((super::floor_mm(pt, &win) - mm(pt)).abs() < 0.02, "Windows: {pt}pt should stay");
         }
         let mut g = Grid { name: "行".into(), ..Default::default() };
@@ -2901,7 +2901,7 @@ mod tests {
         let l = &sheet_leaves_font(&s, &data, Paper::default(), &PrintSetup::default()).0[0];
         let x = |t: &str| l.pieces.iter().filter(|p| p.text == t).map(|p| p.x_mm).collect::<Vec<_>>();
         let (yen, seven) = (x("¥"), x("7"));
-        let col = s.col_haba_mm(0, &book::ColBasis::default());
+        let col = s.col_width_mm(0, &book::ColBasis::default());
         assert!((yen[0] - 20.0).abs() < 1.5, "{yen:?}");
         assert!(seven[1] - seven[0] - col > 0.3, "{seven:?} {col}");
     }
@@ -3863,7 +3863,7 @@ mod draw_shape_tests {
         g.set(book::Pos::new(0, 0), book::Cell::input("左"));
         g.set(book::Pos::new(0, 2), book::Cell::input("右"));
         g.col_breaks.push(2);
-        let colw = g.col_haba_mm(0, &book::ColBasis::default());
+        let colw = g.col_width_mm(0, &book::ColBasis::default());
         // From column B, three columns wide: over the break into C and D
         g.shapes_new.push(book::SheetShape {
             at: book::Pos::new(1, 1), width_px: 3.0 * colw / (25.4 / 96.0), height_px: 30.0,
@@ -3897,7 +3897,7 @@ mod draw_shape_tests {
     fn a_shape_past_the_last_column_is_paged_like_cells() {
         let mut g = Grid::default();
         g.set(book::Pos::new(0, 0), book::Cell::input("a"));
-        let colw = g.col_haba_mm(0, &book::ColBasis::default());
+        let colw = g.col_width_mm(0, &book::ColBasis::default());
         // About 300mm wide from the first column: wider than an A4 page's printable width
         g.shapes_new.push(book::SheetShape {
             at: book::Pos::new(1, 0), width_px: 300.0 / (25.4 / 96.0), height_px: 30.0,
@@ -3924,7 +3924,7 @@ mod draw_shape_tests {
         g.set(book::Pos::new(0, 0), book::Cell::input("左"));
         g.set(book::Pos::new(0, 3), book::Cell::input("右"));
         g.col_breaks.push(2);
-        let colw = g.col_haba_mm(0, &book::ColBasis::default());
+        let colw = g.col_width_mm(0, &book::ColBasis::default());
         g.shapes_new.push(book::SheetShape {
             at: book::Pos::new(1, 1), width_px: 2.0 * colw / (25.4 / 96.0), height_px: 60.0,
             kind: "rect".into(), text: Some("写真をはる位置写真をはる位置".into()),
@@ -3950,7 +3950,7 @@ mod draw_shape_tests {
         g.set(book::Pos::new(0, 4), book::Cell::input("右"));
         g.col_breaks.push(2);
         let basis = book::ColBasis::default();
-        let colw = g.col_haba_mm(0, &basis);
+        let colw = g.col_width_mm(0, &basis);
         let setup = PrintSetup { date1904: false, col_basis: basis, ..Default::default() };
         let leaves = sheet_leaves(&g, Paper::default(), &setup).expect("not laid out");
         assert_eq!(leaves.len(), 2);
@@ -4008,7 +4008,7 @@ mod draw_shape_tests {
             }
             g.set(book::Pos::new(0, 3), book::Cell::input("x"));
             let basis = book::ColBasis::default();
-            let colw = g.col_haba_mm(0, &basis);
+            let colw = g.col_width_mm(0, &basis);
             let setup = PrintSetup { date1904: false, col_basis: basis, ..Default::default() };
             let leaves = sheet_leaves(&g, Paper::default(), &setup).expect("not laid out");
             let p = leaves[0].pieces.iter().find(|p| p.text.contains("長")).expect("no text");
@@ -4034,7 +4034,7 @@ mod draw_shape_tests {
         g.set(book::Pos::new(0, 4), book::Cell::input("右"));
         g.col_breaks.push(3);
         let basis = book::ColBasis::default();
-        let colw = g.col_haba_mm(0, &basis);
+        let colw = g.col_width_mm(0, &basis);
         let setup = PrintSetup { date1904: false, col_basis: basis, ..Default::default() };
         let leaves = sheet_leaves(&g, Paper::default(), &setup).expect("not laid out");
         assert_eq!(leaves.len(), 2);
@@ -4095,15 +4095,15 @@ mod draw_shape_tests {
         let setup = PrintSetup { date1904: false, col_basis: book::ColBasis::default(), ..Default::default() };
         let leaf = &sheet_leaves(&g, Paper::default(), &setup).expect("組めない")[0];
         // 横線は上端と下端の2本だけ(内側の2本は出さない)
-        let mut yoko: Vec<f32> = leaf
+        let mut horizontal: Vec<f32> = leaf
             .rules
             .iter()
             .filter(|r| (r.y1_mm - r.y2_mm).abs() < 0.01)
             .map(|r| r.y1_mm)
             .collect();
-        yoko.sort_by(f32::total_cmp);
-        yoko.dedup_by(|a, b| (*a - *b).abs() < 0.01);
-        assert_eq!(yoko.len(), 2, "結合の中に横線が出た: {yoko:?}");
+        horizontal.sort_by(f32::total_cmp);
+        horizontal.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+        assert_eq!(horizontal.len(), 2, "結合の中に横線が出た: {horizontal:?}");
     }
 
     /// **テキストボックスの余白は文書が決める。**
@@ -4172,7 +4172,7 @@ mod draw_shape_tests {
         let r = diagonals[0];
         assert!((r.x2_mm - r.x1_mm) * (r.y2_mm - r.y1_mm) < 0.0, "向きが逆");
         // 結合の2列2行ぶんを渡っていること
-        let cw = g.col_haba_mm(0, &setup.col_basis);
+        let cw = g.col_width_mm(0, &setup.col_basis);
         assert!((r.x2_mm - r.x1_mm).abs() > cw * 1.5,
                 "1列ぶんしか引いていない: {:.1}mm", (r.x2_mm - r.x1_mm).abs());
     }
@@ -4198,7 +4198,7 @@ mod draw_shape_tests {
         assert_eq!(grads.len(), 1, "グラデーションが {} 枚", grads.len());
         let xs: Vec<f32> = grads[0].points.iter().map(|p| p.0).collect();
         let w = xs.iter().cloned().fold(f32::MIN, f32::max) - xs.iter().cloned().fold(f32::MAX, f32::min);
-        let cw = col_print_mm(&setup.col_basis, g.col_haba_mm(0, &setup.col_basis), 1.0);
+        let cw = col_print_mm(&setup.col_basis, g.col_width_mm(0, &setup.col_basis), 1.0);
         assert!(w > cw * 3.5, "結合の幅を塗っていない: {w:.1}mm(1列 {cw:.1}mm)");
         let gr = grads[0].grad.as_ref().unwrap();
         assert!(gr.to.0 > gr.from.0, "0 度が左から右でない");
@@ -4221,7 +4221,7 @@ mod draw_shape_tests {
         let leaf = &sheet_leaves(&g, Paper::default(), &setup).expect("not laid out")[0];
         let grads: Vec<&pdfw::Poly> = leaf.polys.iter().filter(|q| q.grad.is_some()).collect();
         assert!(grads.len() >= 3, "{} wedges", grads.len());
-        let cw = col_print_mm(&setup.col_basis, g.col_haba_mm(0, &setup.col_basis), 1.0);
+        let cw = col_print_mm(&setup.col_basis, g.col_width_mm(0, &setup.col_basis), 1.0);
         // Every wedge starts at the middle of the cell (or at a point on its axis) and ends at a side
         let xs: Vec<f32> = grads.iter().flat_map(|q| q.points.iter().map(|p| p.0)).collect();
         let (x0, x1) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));

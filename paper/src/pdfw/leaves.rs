@@ -464,7 +464,7 @@ impl<'a> Pages<'a> {
                 (d, at, 0i32, true, clip, *a, typeset::Turn::default(), None)
             })
             .chain(sheet.float_images.iter().map(|f| (&f.bytes, f.rect, f.z, false, f.clip, f.clip.unwrap_or(f.rect), f.turn, f.page)));
-        for (data, at, z, nagare, clip, place, turn, kami) in placed {
+        for (data, at, z, in_flow, clip, place, turn, paper_list) in placed {
             // **A picture in the text goes on the page its line went to.**
             // Pages overlap in the scroll's own measure once a page pulls its
             // last paragraph down, so picking by the page's origin can put a
@@ -475,10 +475,10 @@ impl<'a> Pages<'a> {
             // bottom of an inline picture sits on its line's baseline, so the
             // same lookup puts the two together. A floating picture is placed
             // by its own anchor and keeps the geometric lookup
-            let k = if let Some(k) = kami {
+            let k = if let Some(k) = paper_list {
                 // a floating picture that knows its page
                 k
-            } else if nagare {
+            } else if in_flow {
                 starts.iter().rposition(|s| place[1] + place[3] >= *s - 0.01).unwrap_or(0)
             } else {
                 page_of(offsets, place[1], paper.height_mm)
@@ -493,8 +493,8 @@ impl<'a> Pages<'a> {
             let clip = clip.map(|c: [f32; 4]| [pp.margin_mm + c[0], pp.height_mm - (c[1] - off) - c[3], c[2], c[3]]);
             if crate::wmf::is_wmf(data) {
                 match crate::wmf::to_paths(data, x, y, at[2], at[3]) {
-                    Some((mut add_path, nokoshi)) => {
-                        wmf_text += nokoshi;
+                    Some((mut add_path, left_text)) => {
+                        wmf_text += left_text;
                         if let Some(c) = clip {
                             add_path.iter_mut().for_each(|m| m.cut_to(c));
                         }

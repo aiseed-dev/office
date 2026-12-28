@@ -278,12 +278,12 @@ pub fn text_box_used_mm(laid: &crate::Sheet) -> f32 {
     lines.chain(cells).chain(rules).fold(0.0f32, f32::max) + crate::BASE_UP_MM
 }
 
-/// The space above the paragraph (`mae` mm) when the drawing's vertical position counts from the
+/// The space above the paragraph (`before` mm) when the drawing's vertical position counts from the
 /// paragraph, whose top is above its first line by it (Word 16.0: with 15 pt before the paragraph a
 /// picture at offset 0 stands at the paragraph's top, `spb_sq_both`); 0 for any other base
-pub fn space_above(a: &str, mae: f32) -> f32 {
+pub fn space_above(a: &str, before: f32) -> f32 {
     match position(a, "<wp:positionV") {
-        Some((from, _, _)) if from == "paragraph" => mae,
+        Some((from, _, _)) if from == "paragraph" => before,
         _ => 0.0,
     }
 }

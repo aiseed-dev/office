@@ -164,26 +164,26 @@ mod tests {
     use super::*;
 
     /// 試験用の庭。落ちても残らないよう Drop で消す
-    struct Niwa(PathBuf);
-    impl Drop for Niwa {
+    struct Garden(PathBuf);
+    impl Drop for Garden {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 
-    fn niwa(name: &str) -> (Niwa, Tree) {
+    fn test_dir(name: &str) -> (Garden, Tree) {
         let r = std::env::temp_dir().join(format!("jo-tree-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&r);
         std::fs::create_dir_all(r.join("帳票")).unwrap();
         std::fs::write(r.join("帳票/見積書.xlsx"), b"x").unwrap();
         std::fs::write(r.join("報告書.docx"), b"x").unwrap();
         let t = Tree::new(&r);
-        (Niwa(r), t)
+        (Garden(r), t)
     }
 
     #[test]
     fn closed_folders_hide_their_children() {
-        let (_d, t) = niwa("closed");
+        let (_d, t) = test_dir("closed");
         let rows = t.rows();
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert_eq!(rows[0].entry.name, "帳票");
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn expanding_shows_children_with_depth() {
-        let (_d, mut t) = niwa("expand");
+        let (_d, mut t) = test_dir("expand");
         let dir = t.rows()[0].entry.path.clone();
         t.toggle(&dir);
         let rows = t.rows();
@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn collapsing_moves_a_hidden_selection_to_the_folder() {
-        let (_d, mut t) = niwa("collapse");
+        let (_d, mut t) = test_dir("collapse");
         let dir = t.rows()[0].entry.path.clone();
         t.toggle(&dir);
         let file = t.rows()[1].entry.path.clone();
@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn reveal_opens_the_way_to_a_file() {
-        let (_d, mut t) = niwa("reveal");
+        let (_d, mut t) = test_dir("reveal");
         let file = {
             let dir = t.rows()[0].entry.path.clone();
             dir.join("見積書.xlsx")
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn arrow_keys_walk_the_visible_rows() {
-        let (_d, mut t) = niwa("arrows");
+        let (_d, mut t) = test_dir("arrows");
         t.select_step(true);
         assert_eq!(t.rows()[0].entry.path, t.selected.clone().unwrap());
         t.select_side(true); // → でフォルダが開く

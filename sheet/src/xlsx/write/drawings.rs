@@ -226,9 +226,9 @@ impl Added {
         // **束ねた図形は1つの `xdr:grpSp` にまとめます**(2026-08-29)。
         // Excel でも束として開け、まとめて動かせます。束ねていない図形は
         // 今までどおり1枚ずつです
-        let mut sunda: Vec<usize> = Vec::new();
+        let mut done_ones: Vec<usize> = Vec::new();
         for (k, spn) in sh.shapes_new.iter().enumerate() {
-            if sunda.contains(&k) {
+            if done_ones.contains(&k) {
                 continue;
             }
             let base = (i as u32) * 100 + k as u32 + 50;
@@ -254,20 +254,20 @@ impl Added {
                 anchors.push_str(&mark_own(shape_anchor_xml(&shape_within(spn), base)));
                 continue;
             }
-            let nakama: Vec<usize> = sh
+            let members: Vec<usize> = sh
                 .shapes_new
                 .iter()
                 .enumerate()
                 .filter(|(_, s2)| s2.group == spn.group)
                 .map(|(n, _)| n)
                 .collect();
-            sunda.extend(&nakama);
-            if nakama.len() < 2 {
+            done_ones.extend(&members);
+            if members.len() < 2 {
                 anchors.push_str(&mark_own(shape_anchor_xml(&shape_within(spn), base)));
                 continue;
             }
             anchors.push_str(&mark_own(group_anchor_xml(
-                &nakama.iter().map(|&n| &sh.shapes_new[n]).collect::<Vec<_>>(),
+                &members.iter().map(|&n| &sh.shapes_new[n]).collect::<Vec<_>>(),
                 base,
                 &cells,
             )));

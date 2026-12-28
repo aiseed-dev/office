@@ -565,10 +565,10 @@ impl Calc {
         // The window system groups faces by the typographic family name, so
         // that is the name to ask for (as the writer does); a face's own name
         // such as "ＭＳ Ｐ明朝" can find no family
-        let kazoku = typeset::font::screen_face(&fam.name, false, false)
+        let family_name = typeset::font::screen_face(&fam.name, false, false)
             .map(|(k, _)| k.to_string())
             .unwrap_or_else(|| fam.name.clone());
-        Some(SharedString::from(kazoku))
+        Some(SharedString::from(family_name))
     }
 
     /// The font `name` on an element, with the family its missing letters are drawn in
@@ -586,7 +586,7 @@ impl Calc {
     }
 
     /// **What a number shows when its column is too narrow for it.** A number
-    /// with no format takes fewer digits (`book::hyoujun_no_kouho`); one that
+    /// with no format takes fewer digits (`book::general_candidates`); one that
     /// still does not fit becomes a row of `#`, as many as fit. The `#` is as
     /// wide as Excel's face makes it where that is known, as on paper
     /// (`typeset::font::hash_em_face`). `col_px` is the column's width; the
@@ -747,9 +747,9 @@ impl Calc {
     }
 
     /// Stacked vertical text (`textRotation=255`): each character at the place
-    /// `typeset::cellalign::tate_layout` gives, the same as on the paper.
-    pub(crate) fn tate_block(&self, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32) -> Vec<gpui::AnyElement> {
-        use typeset::cellalign::{Side, tate_layout};
+    /// `typeset::cellalign::vertical_layout` gives, the same as on the paper.
+    pub(crate) fn vertical_block(&self, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32) -> Vec<gpui::AnyElement> {
+        use typeset::cellalign::{Side, vertical_layout};
         let k = self.zoom * 96.0 / 72.0; // px per point
         let size_pt = f.size_c.map_or(self.default_pt(), |c| c as f32 / 100.0);
         let h_side = match f.align {
@@ -764,7 +764,7 @@ impl Calc {
             book::VAlign::Distribute => Side::Spread,
         };
         let sz = size_pt * k;
-        tate_layout(text, size_pt, w_px / k, h_px / k, h_side, v_side, f.wrap)
+        vertical_layout(text, size_pt, w_px / k, h_px / k, h_side, v_side, f.wrap)
             .into_iter()
             .map(|g| {
                 div().absolute().left(px(g.x * k)).top(px(g.y * k)).w(px(sz)).h(px(sz))
@@ -783,7 +783,7 @@ impl Calc {
             return shown;
         }
         if f.number_format.is_none() {
-            if let Some(short) = book::hyoujun_no_kouho(n).into_iter().find(|s| width(s) <= avail) {
+            if let Some(short) = book::general_candidates(n).into_iter().find(|s| width(s) <= avail) {
                 return short;
             }
         }
@@ -1459,8 +1459,8 @@ impl Render for Calc {
                                .or_insert_with(|| {
                                    // **先に選んでから描きます。** 逆にすると
                                    // 使わない絵を毎回作ることになります
-                                   let e = if vello_de_kaku() {
-                                       zukei_png(sp, pad)
+                                   let e = if draws_with_vello() {
+                                       shape_png(sp, pad)
                                    } else {
                                        None
                                    };
@@ -1678,9 +1678,9 @@ impl Calc {
 /// 既定は gpui(SVG)です。`OFFICEWORK_ZUKEI=vello` を付けて起動すると
 /// vello に替わります。**画面には出しません** — 比べるための物なので、
 /// 開発のときだけ環境変数で切り替えます(2026-08-29 発注者)。
-pub(crate) fn vello_de_kaku() -> bool {
-    static ERABI: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ERABI.get_or_init(|| {
+pub(crate) fn draws_with_vello() -> bool {
+    static CHOSEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CHOSEN.get_or_init(|| {
         let vello =
             std::env::var("OFFICEWORK_ZUKEI").is_ok_and(|v| v.eq_ignore_ascii_case("vello"));
         // **どちらで描いたかを言います。** 絵を見ただけでは分かりません —
@@ -1699,10 +1699,10 @@ pub(crate) fn vello_de_kaku() -> bool {
 /// **図形の中の文字は描きません。** 画面では gpui が別に文字を出しており
 /// (縦書き・箇条書き・文字効果はそちらが持っています)、両方描くと
 /// 二重になります。ここで比べたいのは図形の形です。
-pub(crate) fn zukei_png(sp: &book::SheetShape, pad: f32) -> Option<Vec<u8>> {
+pub(crate) fn shape_png(sp: &book::SheetShape, pad: f32) -> Option<Vec<u8>> {
     const MM: f32 = 25.4 / 96.0; // px → mm
     // 画面の1画素に対して2画素で描きます(拡大しても粗く見えないように)
-    const KOMAKASA: f32 = 2.0;
+    const FINENESS: f32 = 2.0;
 
     let (w_px, h_px) = (sp.width_px.max(4.0) + pad * 2.0, sp.height_px.max(4.0) + pad * 2.0);
     let (w_mm, h_mm) = (w_px * MM, h_px * MM);
@@ -1710,30 +1710,30 @@ pub(crate) fn zukei_png(sp: &book::SheetShape, pad: f32) -> Option<Vec<u8>> {
     // ちょうど乗り、線の外半分が切り落とされて**半分の太さに見えます**
     // (2026-08-29 に画面の絵を画素で数えて分かりました。SVG の側は
     // `SheetShape::to_svg` で同じことをしています)
-    let uchi = (sp.line_w * 4.0 / 3.0 / 2.0).max(1.0); // pt → px、その半分
+    let inside = (sp.line_w * 4.0 / 3.0 / 2.0).max(1.0); // pt → px、その半分
     // 文字とずらしを外した写しを渡します。置き場はこちらで決めます
-    let mut hitotsu = sp.clone();
-    hitotsu.text = None;
-    hitotsu.dx_px = 0.0;
-    hitotsu.dy_px = 0.0;
-    hitotsu.width_px = (sp.width_px.max(4.0) - uchi * 2.0).max(1.0);
-    hitotsu.height_px = (sp.height_px.max(4.0) - uchi * 2.0).max(1.0);
-    let (mut ox, mut oy) = (pad + uchi, pad + uchi);
+    let mut single = sp.clone();
+    single.text = None;
+    single.dx_px = 0.0;
+    single.dy_px = 0.0;
+    single.width_px = (sp.width_px.max(4.0) - inside * 2.0).max(1.0);
+    single.height_px = (sp.height_px.max(4.0) - inside * 2.0).max(1.0);
+    let (mut ox, mut oy) = (pad + inside, pad + inside);
     if sp.kind == "line" {
         // A line is drawn exactly between its end points, centred in the
         // floored canvas, with no inset (as `SheetShape::to_svg` does)
         let (cw, ch) = (sp.width_px.max(4.0), sp.height_px.max(4.0));
-        hitotsu.width_px = sp.width_px.max(0.0);
-        hitotsu.height_px = sp.height_px.max(0.0);
-        ox = pad + (cw - hitotsu.width_px) / 2.0;
-        oy = pad + (ch - hitotsu.height_px) / 2.0;
+        single.width_px = sp.width_px.max(0.0);
+        single.height_px = sp.height_px.max(0.0);
+        ox = pad + (cw - single.width_px) / 2.0;
+        oy = pad + (ch - single.height_px) / 2.0;
     }
     // `y_top` は紙の下からの mm で、図形の上の端です
     let leaf = paper::grid::shapes_leaf(
-        &[(hitotsu, ox * MM, h_mm - oy * MM)],
+        &[(single, ox * MM, h_mm - oy * MM)],
         paper::Paper::uniform(w_mm, h_mm, 0.0 ),
     );
-    paper::raster::render_leaf(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
+    paper::raster::render_leaf(&leaf, w_mm, h_mm, FINENESS / MM).png().ok()
 }
 
 /// **A cell's gradient that follows the cell (`path`), as a picture.** gpui has only a linear
@@ -1743,10 +1743,10 @@ pub(crate) fn zukei_png(sp: &book::SheetShape, pad: f32) -> Option<Vec<u8>> {
 pub(crate) fn cell_gradient_png(w_px: f32, h_px: f32, g: &book::Gradient) -> Option<Vec<u8>> {
     const MM: f32 = 25.4 / 96.0; // px to mm
     // Two pixels of the picture for one of the screen, as for the shapes
-    const KOMAKASA: f32 = 2.0;
+    const FINENESS: f32 = 2.0;
     let (w_mm, h_mm) = (w_px.max(1.0) * MM, h_px.max(1.0) * MM);
     let leaf = paper::grid::cell_gradient_leaf(w_mm, h_mm, g);
-    paper::raster::render_leaf(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
+    paper::raster::render_leaf(&leaf, w_mm, h_mm, FINENESS / MM).png().ok()
 }
 
 impl Calc {

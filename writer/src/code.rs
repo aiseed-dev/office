@@ -421,7 +421,7 @@ fn preview_of(leaves: Vec<paper::pdfw::Leaf>, fonts: Vec<(String, Vec<u8>)>, pap
     let lines = lines_of(&pages, paper);
     Preview {
         pages,
-        fonts: fonts.into_iter().map(|(na, b)| (na, Arc::new(b))).collect(),
+        fonts: fonts.into_iter().map(|(the_name, b)| (the_name, Arc::new(b))).collect(),
         font_at: vec![(0..n).collect()],
         faces: Vec::new(),
         paper,
@@ -1003,7 +1003,7 @@ impl Writer {
         // Fit the widest page to the pane, less a margin either side
         let widest = pv.pages.iter().map(|(l, _)| l.size_mm.map(|s| s.0).unwrap_or(pv.paper.0)).fold(pv.paper.0, f32::max);
         let pxmm = ((w_px - 24.0) / widest).max(0.5);
-        let bai = pxmm * scale;
+        let w_ratio = pxmm * scale;
         c.pxmm = pxmm;
         c.tops.clear();
         let mut at = 12.0;
@@ -1012,7 +1012,7 @@ impl Writer {
             at += (leaf.size_mm.map(|s| s.1).unwrap_or(pv.paper.1) + GAP_MM) * pxmm;
         }
         c.scroll_px = c.scroll_px.min((at - view_h * 0.5).max(0.0));
-        let now = (bai * 100.0).round() as u32;
+        let now = (w_ratio * 100.0).round() as u32;
         let mut shown = std::collections::HashSet::new();
         for (k, (leaf, d)) in pv.pages.iter().enumerate() {
             let (w, h) = leaf.size_mm.unwrap_or(pv.paper);
@@ -1025,7 +1025,7 @@ impl Writer {
             let pic = match c.cache.get(&key) {
                 Some(p) => Some(p.clone()),
                 None => {
-                    let p = pv.faces.get(*d).and_then(|f| crate::pages::picture(leaf, w, h, bai, f));
+                    let p = pv.faces.get(*d).and_then(|f| crate::pages::picture(leaf, w, h, w_ratio, f));
                     if let Some(p) = &p {
                         c.cache.insert(key, p.clone());
                     }

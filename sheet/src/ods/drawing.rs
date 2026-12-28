@@ -918,7 +918,7 @@ pub(super) fn cell_at(sh: &book::Sheet, basis: &book::ColBasis, x: f32, y: f32) 
     let mut c = 0u32;
     let mut left = 0.0f32;
     while c < 16383 {
-        let w = sh.col_haba_mm(c, basis);
+        let w = sh.col_width_mm(c, basis);
         if left + w > x {
             break;
         }

@@ -2287,7 +2287,7 @@ impl Calc {
             let font = typeset::font::for_document(None)
                 .ok()
                 .and_then(|(f, _)| typeset::font::load(f).ok());
-            typeset::math::kumu(&tex, 11.0, font.as_deref())
+            typeset::math::set_formula(&tex, 11.0, font.as_deref())
         });
         cx.spawn(async move |this, cx| {
             let r = task.await;

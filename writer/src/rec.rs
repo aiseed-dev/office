@@ -90,30 +90,30 @@ fn hunks(old: &[String], new: &[String]) -> Vec<(std::ops::Range<usize>, std::op
     }
     let mut out = Vec::new();
     let (mut i, mut j) = (0, 0);
-    let (mut oi, mut nj) = (None::<usize>, None::<usize>);
-    let close = |oi: &mut Option<usize>, nj: &mut Option<usize>, i: usize, j: usize, out: &mut Vec<_>| {
-        if oi.is_some() || nj.is_some() {
-            out.push((head + oi.unwrap_or(i)..head + i, head + nj.unwrap_or(j)..head + j));
-            *oi = None;
+    let (mut open_i, mut nj) = (None::<usize>, None::<usize>);
+    let close = |open_i: &mut Option<usize>, nj: &mut Option<usize>, i: usize, j: usize, out: &mut Vec<_>| {
+        if open_i.is_some() || nj.is_some() {
+            out.push((head + open_i.unwrap_or(i)..head + i, head + nj.unwrap_or(j)..head + j));
+            *open_i = None;
             *nj = None;
         }
     };
     while i < o.len() || j < n.len() {
         if i < o.len() && j < n.len() && o[i] == n[j] {
-            close(&mut oi, &mut nj, i, j, &mut out);
+            close(&mut open_i, &mut nj, i, j, &mut out);
             i += 1;
             j += 1;
         } else if j < n.len() && (i == o.len() || t[i * c + j + 1] >= t[(i + 1) * c + j]) {
             nj.get_or_insert(j);
-            oi.get_or_insert(i);
+            open_i.get_or_insert(i);
             j += 1;
         } else {
-            oi.get_or_insert(i);
+            open_i.get_or_insert(i);
             nj.get_or_insert(j);
             i += 1;
         }
     }
-    close(&mut oi, &mut nj, i, j, &mut out);
+    close(&mut open_i, &mut nj, i, j, &mut out);
     out
 }
 

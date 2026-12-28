@@ -15,7 +15,7 @@ fn main() {
     .map(|r| r.iter().map(|s| s.to_string()).collect())
     .collect();
 
-    let moto = || pivot::Spec {
+    let old_one = || pivot::Spec {
         rows: vec!["支店".into()],
         value: "金額".into(),
         agg: "sum".into(),
@@ -27,22 +27,22 @@ fn main() {
     };
 
     let mut m = Vec::new();
-    m.push(("素の合計", moto()));
+    m.push(("素の合計", old_one()));
     m.push(("絞り込み(ペンだけ)", pivot::Spec {
-        hide: vec![("品名".into(), vec!["ノート".into()])], ..moto() }));
+        hide: vec![("品名".into(), vec!["ノート".into()])], ..old_one() }));
     m.push(("グループ化(月)", pivot::Spec {
         rows: vec!["月".into()],
-        group_by: vec![("月".into(), "months".into())], ..moto() }));
+        group_by: vec![("月".into(), "months".into())], ..old_one() }));
     m.push(("小計つき(支店×品名)", pivot::Spec {
-        rows: vec!["支店".into(), "品名".into()], subtotals: true, ..moto() }));
+        rows: vec!["支店".into(), "品名".into()], subtotals: true, ..old_one() }));
     m.push(("値のフィルター(1000超)", pivot::Spec {
-        vfilter: Some((">".into(), 1000.0)), ..moto() }));
+        vfilter: Some((">".into(), 1000.0)), ..old_one() }));
     m.push(("並べ替え(値の大きい順)", pivot::Spec {
-        sort: "largest_value_first".into(), totals: false, ..moto() }));
+        sort: "largest_value_first".into(), totals: false, ..old_one() }));
     m.push(("比率", pivot::Spec {
-        show_as: "total".into(), totals: false, ..moto() }));
+        show_as: "total".into(), totals: false, ..old_one() }));
     m.push(("累計", pivot::Spec {
-        show_as: "running_total".into(), totals: false, ..moto() }));
+        show_as: "running_total".into(), totals: false, ..old_one() }));
 
     for (name, spec) in m {
         println!("== {name}");

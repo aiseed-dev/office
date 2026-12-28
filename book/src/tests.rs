@@ -42,9 +42,9 @@ mod print_extent_tests {
             formula: None, value: Value::Text("あ".into()), fmt: Default::default() });
         // **書式だけ持っていて、値も罫線も塗りも無いセル。**
         // xlsx にはこれが右と下に並んでいることがよくあります
-        let mut dake = CellFormat::default();
-        dake.color = Some("FF0000".into());
-        s.set(Pos::new(9, 9), Cell { formula: None, value: Value::Empty, fmt: dake });
+        let mut only = CellFormat::default();
+        only.color = Some("FF0000".into());
+        s.set(Pos::new(9, 9), Cell { formula: None, value: Value::Empty, fmt: only });
         assert_eq!(s.extent(), (10, 10), "セルの置かれた範囲は変わらない");
         assert_eq!(s.print_extent(), (1, 1), "空のセルまで刷ろうとしている");
         // 罫線を持たせると、刷る範囲に入る
@@ -67,16 +67,16 @@ mod print_extent_tests {
             s.set(Pos::new(r, 0), Cell {
                 formula: None, value: Value::Text("あ".into()), fmt });
             // 右隣は、左の罫線だけを持つ空のセル
-            let mut hidari = CellFormat::default();
-            hidari.borders.left = Edge::THIN;
-            s.set(Pos::new(r, 1), Cell { formula: None, value: Value::Empty, fmt: hidari });
+            let mut left_cell = CellFormat::default();
+            left_cell.borders.left = Edge::THIN;
+            s.set(Pos::new(r, 1), Cell { formula: None, value: Value::Empty, fmt: left_cell });
         }
         assert_eq!(s.print_extent(), (3, 1), "左の罫線だけの列を刷る範囲に数えた");
         // 上の罫線が付いたら、その列は縁ではないので数える
-        let mut ue = CellFormat::default();
-        ue.borders.left = Edge::THIN;
-        ue.borders.top = Edge::THIN;
-        s.set(Pos::new(0, 1), Cell { formula: None, value: Value::Empty, fmt: ue });
+        let mut above = CellFormat::default();
+        above.borders.left = Edge::THIN;
+        above.borders.top = Edge::THIN;
+        s.set(Pos::new(0, 1), Cell { formula: None, value: Value::Empty, fmt: above });
         assert_eq!(s.print_extent(), (3, 2), "縁ではない列まで落とした");
     }
 
@@ -273,7 +273,7 @@ mod cell_basics {
     #[test]
     fn plain_numbers_read_the_way_libreoffice_writes_them() {
         let d = |n: f64| Value::Number(n).display();
-        for (n, hoshii) in [
+        for (n, expected) in [
             (0.0, "0"),
             (1.0 / 3.0 * 3.0, "1"),
             (1.1 - 1.0, "0.1"),
@@ -311,7 +311,7 @@ mod cell_basics {
             (99999999999999.9, "99999999999999.9"),
             (999999999999999.9, "1000000000000000"),
         ] {
-            assert_eq!(d(n), hoshii, "{n:?} の見え方が LibreOffice と違います");
+            assert_eq!(d(n), expected, "{n:?} の見え方が LibreOffice と違います");
         }
     }
 
@@ -323,7 +323,7 @@ mod cell_basics {
     #[test]
     fn a_cancelling_subtraction_lands_on_zero() {
         let mut b = crate::Book::new();
-        let shiki = [
+        let formulas = [
             ("1-0.9-0.1", "0"),
             ("0.5-0.4-0.1", "0"),
             ("0.3-0.1-0.2", "0"),
@@ -336,14 +336,14 @@ mod cell_basics {
             ("3-2", "1"),
             ("0.3-0.1", "0.2"),
         ];
-        for (i, (f, _)) in shiki.iter().enumerate() {
+        for (i, (f, _)) in formulas.iter().enumerate() {
             b.sheets[0].set(Pos::new(i as u32, 0), Cell {
                 formula: Some(f.to_string()), ..Default::default() });
         }
         crate::calc::recalc_all(&mut b);
-        for (i, (f, hoshii)) in shiki.iter().enumerate() {
+        for (i, (f, expected)) in formulas.iter().enumerate() {
             let v = b.sheets[0].get(Pos::new(i as u32, 0)).unwrap().value.display();
-            assert_eq!(&v, hoshii, "={f} の答えが LibreOffice と違います");
+            assert_eq!(&v, expected, "={f} の答えが LibreOffice と違います");
         }
     }
 
@@ -353,17 +353,17 @@ mod cell_basics {
     #[test]
     fn a_formula_reads_scientific_notation() {
         let mut b = crate::Book::new();
-        let shiki = [("1.5E3", "1500"), ("1E15", "1000000000000000"),
+        let formulas = [("1.5E3", "1500"), ("1E15", "1000000000000000"),
                      ("1E-14", "0.00000000000001"), ("2E3+1", "2001"),
                      ("1E-11+1", "1.00000000001")];
-        for (i, (f, _)) in shiki.iter().enumerate() {
+        for (i, (f, _)) in formulas.iter().enumerate() {
             b.sheets[0].set(Pos::new(i as u32, 0), Cell {
                 formula: Some(f.to_string()), ..Default::default() });
         }
         crate::calc::recalc_all(&mut b);
-        for (i, (f, hoshii)) in shiki.iter().enumerate() {
+        for (i, (f, expected)) in formulas.iter().enumerate() {
             let v = b.sheets[0].get(Pos::new(i as u32, 0)).unwrap().value.display();
-            assert_eq!(&v, hoshii, "={f} を数として読めていません");
+            assert_eq!(&v, expected, "={f} を数として読めていません");
         }
     }
 }
@@ -1584,10 +1584,10 @@ mod preset_shape_tests {
         // 塗り用(線なし)と線用(塗りなし)の2本に分かれている
         for k in ["leftBrace", "rightBrace"] {
             let subs = preset_pts(k, 0.0, 0.0, 10.0, 80.0).unwrap();
-            let sen: Vec<_> = subs.iter().filter(|p| p.stroke).collect();
-            assert_eq!(sen.len(), 1, "{k} の線が1本でない");
-            assert!(!sen[0].closed, "{k} の線が閉じている");
-            assert!(!sen[0].fill, "{k} の線の輪郭を塗ることにしている");
+            let strokes: Vec<_> = subs.iter().filter(|p| p.stroke).collect();
+            assert_eq!(strokes.len(), 1, "{k} の線が1本でない");
+            assert!(!strokes[0].closed, "{k} の線が閉じている");
+            assert!(!strokes[0].fill, "{k} の線の輪郭を塗ることにしている");
         }
     }
 

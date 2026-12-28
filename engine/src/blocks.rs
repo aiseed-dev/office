@@ -285,7 +285,7 @@ pub fn format(doc: &mut Document, from: usize, to: usize, props: &[(String, Stri
             match s {
                 Step::Align(a) => {
                     p.align = *a;
-                    p.align_itta = true;
+                    p.align_explicit = true;
                 }
                 Step::Line(x) => p.line_spacing = *x,
                 Step::Before(x) => p.space_before_pt = *x,
@@ -295,19 +295,19 @@ pub fn format(doc: &mut Document, from: usize, to: usize, props: &[(String, Stri
                         match s {
                             Step::Tri("bold", v) => {
                                 r.fmt.bold = v.unwrap_or(false);
-                                r.fmt.itta.bold = v.is_some();
+                                r.fmt.explicit.bold = v.is_some();
                             }
                             Step::Tri("italic", v) => {
                                 r.fmt.italic = v.unwrap_or(false);
-                                r.fmt.itta.italic = v.is_some();
+                                r.fmt.explicit.italic = v.is_some();
                             }
                             Step::Tri("underline", v) => {
                                 r.fmt.underline = v.unwrap_or(false);
-                                r.fmt.itta.underline = v.is_some();
+                                r.fmt.explicit.underline = v.is_some();
                             }
                             Step::Tri(_, v) => {
                                 r.fmt.strike = v.unwrap_or(false);
-                                r.fmt.itta.strike = v.is_some();
+                                r.fmt.explicit.strike = v.is_some();
                             }
                             Step::Highlight(h) => r.fmt.highlight = h.clone(),
                             Step::Color(c) => r.fmt.color = c.clone(),
@@ -365,7 +365,7 @@ pub fn look_of(doc: &Document, i: usize) -> Option<Look> {
     } else if seq.len() > 1 {
         look.mixed = Some(seq);
     }
-    if p.align_itta || p.align != crate::Align::Left {
+    if p.align_explicit || p.align != crate::Align::Left {
         look.props.push(("align", align_word(p.align).to_string()));
     }
     if p.line_spacing > 0.0 && p.line_spacing != 1.0 {

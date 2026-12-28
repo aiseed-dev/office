@@ -150,17 +150,17 @@ fn the_right_button_keeps_the_selection_only_on_it(cx: &mut gpui::TestAppContext
         assert_eq!(at(this, "four", 1), (Some((Target::Body, 15)), false));
         assert_eq!(at(this, "gh", 1), (Some((Target::Cell { table: 0, row: 1, col: 1 }, 1)), false));
         // Two cells selected: on them and beside them
-        this.hirosa = Some((Ten { cell: Some((0, 0, 0)), byte: 0 }, Ten { cell: Some((0, 0, 1)), byte: 2 }));
+        this.extent = Some((TextPoint { cell: Some((0, 0, 0)), byte: 0 }, TextPoint { cell: Some((0, 0, 1)), byte: 2 }));
         assert!(at(this, "cd", 1).1);
         assert!(!at(this, "gh", 1).1);
         assert!(!at(this, "four", 1).1);
         // The press itself
         let (x, y) = place(this, "cd", 1);
         this.right_press(x, y);
-        assert!(this.hirosa_mazaru());
+        assert!(this.extent_is_mixed());
         let (x, y) = place(this, "four", 1);
         this.right_press(x, y);
-        assert!(!this.hirosa_mazaru());
+        assert!(!this.extent_is_mixed());
         assert_eq!(state(this, true), "one two three\nf^our\n|ab|cd||ef|gh|\nend");
     });
     // In the header too
@@ -200,7 +200,7 @@ fn ok_writes_only_what_was_changed(cx: &mut gpui::TestAppContext) {
         this.dset("d-sb", 1.0);
         this.dlg_ok();
         let ps: Vec<_> = this.doc.paragraphs().cloned().collect();
-        assert!((ps[0].space_before_pt - 28.35).abs() < 0.1 && ps[0].before_itta && !ps[0].after_itta);
+        assert!((ps[0].space_before_pt - 28.35).abs() < 0.1 && ps[0].before_explicit && !ps[0].after_explicit);
         assert_eq!((ps[1].align, ps[1].runs[0].fmt.strike), (Align::Center, true), "the other values stay");
         assert_eq!(ps[0].widow_control, None);
         this.switch_target(Target::Cell { table: 0, row: 0, col: 0 });
@@ -467,13 +467,13 @@ fn a_new_list_looks_the_same_after_saving(cx: &mut gpui::TestAppContext) {
             this.doc.styles.push(typeset::StyleInfo { id: "ListParagraph".into(), name: "List Paragraph".into(), kind: "paragraph".into(), ..Default::default() });
             this.doc.styles.last_mut().unwrap().para.left_twips = Some(720);
             let p = this.doc.paragraphs_mut().next().unwrap();
-            (p.first_line_twips, p.ind_itta) = (210, true);
+            (p.first_line_twips, p.indent_explicit) = (210, true);
             this.retarget_fresh(Target::Body);
             this.run_cmd(button, cx);
             let at = |this: &Writer| this.page.lines.iter().flat_map(|l| l.cells.iter().map(|c| (c.ch, l.x0_mm + c.x_mm))).collect::<Vec<_>>();
             let p = this.doc.paragraphs().next().unwrap().clone();
             assert_eq!(p.style_id.as_deref(), Some("ListParagraph"));
-            assert_eq!((p.left_twips, p.first_line_twips, p.ind_itta), (0, 0, false));
+            assert_eq!((p.left_twips, p.first_line_twips, p.indent_explicit), (0, 0, false));
             let was = at(this);
             let text = was.iter().find(|c| c.0 == 'a').unwrap().1 - was[0].1;
             assert!((6.5..8.5).contains(&text), "{button}: the text is {text} mm after the mark");

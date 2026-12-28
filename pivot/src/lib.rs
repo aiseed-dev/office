@@ -357,13 +357,13 @@ pub fn from_def(def: &book::PivotDef) -> Spec {
 pub(crate) fn to_frame(head: &[String], body: &[Vec<String>]) -> Result<DataFrame, String> {
     let mut cols: Vec<Column> = Vec::with_capacity(head.len());
     for (i, name) in head.iter().enumerate() {
-        let moji: Vec<&str> =
+        let text_of: Vec<&str> =
             body.iter().map(|r| r.get(i).map(|s| s.as_str()).unwrap_or("")).collect();
-        if let Some(c) = moment_column(name, &moji) {
+        if let Some(c) = moment_column(name, &text_of) {
             cols.push(c);
             continue;
         }
-        let kazu: Option<Vec<Option<f64>>> = moji
+        let count: Option<Vec<Option<f64>>> = text_of
             .iter()
             .map(|s| {
                 let t = s.trim();
@@ -374,11 +374,11 @@ pub(crate) fn to_frame(head: &[String], body: &[Vec<String>]) -> Result<DataFram
                 }
             })
             .collect();
-        cols.push(match kazu {
-            Some(v) if moji.iter().any(|s| !s.trim().is_empty()) => {
+        cols.push(match count {
+            Some(v) if text_of.iter().any(|s| !s.trim().is_empty()) => {
                 Column::new(name.as_str().into(), v)
             }
-            _ => Column::new(name.as_str().into(), moji),
+            _ => Column::new(name.as_str().into(), text_of),
         });
     }
     DataFrame::new(body.len(), cols).map_err(|e| format!("表として読めません: {e}"))
@@ -398,8 +398,8 @@ fn moment_of(s: &str) -> Option<(f64, &str)> {
 /// column has that zone, and when the zones are mixed the column is UTC
 /// (the moments stay right; which place each was in is lost). None when a
 /// non-empty cell is not a moment.
-fn moment_column(name: &str, moji: &[&str]) -> Option<Column> {
-    let ms: Vec<Option<(f64, &str)>> = moji
+fn moment_column(name: &str, text_of: &[&str]) -> Option<Column> {
+    let ms: Vec<Option<(f64, &str)>> = text_of
         .iter()
         .map(|s| if s.trim().is_empty() { Some(None) } else { moment_of(s).map(Some) })
         .collect::<Option<_>>()?;

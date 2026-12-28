@@ -203,9 +203,9 @@ fn an_edited_footnote_changes_the_paragraph_that_holds_it() {
 #[test]
 fn new_automatic_styles_take_names_the_file_does_not_use() {
     let mut d = read(&package());
-    // (`itta` says that the run states it, as an edit in the app does)
+    // (`explicit` says that the run states it, as an edit in the app does)
     paragraph(&mut d, "middle").runs[0].fmt.bold = true;
-    paragraph(&mut d, "middle").runs[0].fmt.itta.bold = true;
+    paragraph(&mut d, "middle").runs[0].fmt.explicit.bold = true;
     paragraph(&mut d, "middle").align = typeset::Align::Right;
     let out = save(&d);
     kept(&out, &[FIRST, NOTE, LIST, TABLE, LAST, AUTO]);

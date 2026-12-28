@@ -71,7 +71,7 @@ use typeset::LINE_MM;
 /// **A point in the document on the screen**: which text (the body, or one
 /// table cell by table, row and column) and the byte in it
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Ten {
+pub(crate) struct TextPoint {
     pub cell: Option<(usize, usize, usize)>,
     pub byte: usize,
 }
@@ -170,17 +170,17 @@ pub struct Writer {
     /// マウスでドラッグ選択の途中か(押した位置から離すまで選択を伸ばす)
     drag_select: bool,
     /// Where the press that started a drag landed, in any target
-    /// ([`Ten`]). A drag that leaves that target becomes a [`Self::hirosa`]
-    oshita: Option<Ten>,
+    /// ([`TextPoint`]). A drag that leaves that target becomes a [`Self::extent`]
+    pressed: Option<TextPoint>,
     /// **A selection that runs across the body and table cells** (anchor,
     /// focus), in reading order on the screen. The body and every cell are
     /// edited as separate texts, so a drag from a heading into the tip text
     /// of the business plan e22e6b47 could select only the heading
     /// (2026-09-23). It is drawn and copied; typing or a click clears it
-    hirosa: Option<(Ten, Ten)>,
+    extent: Option<(TextPoint, TextPoint)>,
     /// The x (mm on the paper) the caret keeps while Up and Down take it through shorter
     /// lines, with the place the last such move put it
-    goal_x: Option<(f32, Ten)>,
+    goal_x: Option<(f32, TextPoint)>,
     /// The match of the search in a footnote or endnote, which is marked and not edited: the
     /// place and the bytes
     find_note: Option<(findall::Place, usize, usize)>,
@@ -319,7 +319,7 @@ pub struct Writer {
     /// Shapes the document carries in its docx (floating and inline
     /// drawings), placed by the paper side after the layout; drawn like
     /// `doc.shapes` but never picked or edited (2026-09-20)
-    yosomono: Vec<typeset::DocShape>,
+    foreign: Vec<typeset::DocShape>,
     /// The sheet as laid out, before `refresh_hf` stacks the pages for the
     /// screen; the last layout's copy goes into `page_src`
     page_flat: Option<typeset::Sheet>,
@@ -680,7 +680,7 @@ pub struct Writer {
     /// came out in lower case where Word prints capitals (2026-09-21).
     /// Only what the layout reads is kept, not the whole copy: the styles,
     /// and the parts themselves with the sections that name them
-    hf_moto: typeset::Document,
+    hf_source: typeset::Document,
     /// 同じく(透かし, ページの色)
     dress_page: (Option<String>, Option<String>),
     /// 記入欄の選択肢を聞くパネル(コンボ・ドロップダウンを挿すとき)
@@ -935,7 +935,7 @@ impl Writer {
             | "insequation" | "inssymbol" | "columns" | "co-addcomment" => selection_allows(id, self.selection_kind()),
             // Cut and Copy need something selected (text, a picture or shape, a cross-text selection)
             "cut" | "copy" => {
-                !self.editor_ref().selection().is_empty() || self.hirosa.is_some() || self.shape_sel.is_some() || self.draw_sel.is_some()
+                !self.editor_ref().selection().is_empty() || self.extent.is_some() || self.shape_sel.is_some() || self.draw_sel.is_some()
             }
             // Undo and Redo need a step to go back to (the panel being typed in has its own)
             "undo" => !self.undo_stack.is_empty() || self.in_panel_not_hf() || self.macro_dlg.is_some(),
@@ -1518,7 +1518,7 @@ impl HasEditor for Writer {
             self.symbol_edited();
             return;
         }
-        self.hirosa = None;
+        self.extent = None;
         if self.find_typing() && self.find_field == 0 {
             self.find_first();
         }

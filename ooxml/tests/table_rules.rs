@@ -6,11 +6,11 @@
 //!
 //! 幅・インデント・見出しの行・セルの余白・斜線・均等割り付けの6つです。
 
-fn hyou(naka: &str) -> typeset::Table {
+fn table_block(inner_xml: &str) -> typeset::Table {
     let xml = format!(
         r#"<?xml version="1.0"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-<w:body>{naka}</w:body></w:document>"#
+<w:body>{inner_xml}</w:body></w:document>"#
     );
     let (doc, _) = ooxml::parse_document_xml(&xml);
     doc.blocks
@@ -20,14 +20,14 @@ fn hyou(naka: &str) -> typeset::Table {
 }
 
 /// セル1つの `w:tc`。`pr` は `w:tcPr` の中身
-fn tc(pr: &str, ji: &str) -> String {
-    format!("<w:tc><w:tcPr>{pr}</w:tcPr><w:p><w:r><w:t>{ji}</w:t></w:r></w:p></w:tc>")
+fn tc(pr: &str, glyph: &str) -> String {
+    format!("<w:tc><w:tcPr>{pr}</w:tcPr><w:p><w:r><w:t>{glyph}</w:t></w:r></w:p></w:tc>")
 }
 
 #[test]
 fn a_table_width_in_percent_is_read() {
     // `w:tblW w:type="pct"` は 1/50 % — 5000 が 100% です
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr>
 <w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
 <w:tr>{}</w:tr></w:tbl>"#,
@@ -36,7 +36,7 @@ fn a_table_width_in_percent_is_read() {
     assert_eq!(t.width_pct, Some(100.0), "幅の割合が読めていない");
 
     // `dxa`(twip)は `w:gridCol` と同じ値なので、割合は持ちません
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr>
 <w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>
 <w:tr>{}</w:tr></w:tbl>"#,
@@ -53,7 +53,7 @@ fn the_table_indent_is_measured_the_old_way_when_the_file_says_nothing() {
     //
     // ここは `parse_document_xml`(設定を読まない入り口)なので、原文の
     // ままの値が入ります。打ち消しは zip から読む [`ooxml::read`] の仕事です
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblPr><w:tblInd w:w="108" w:type="dxa"/></w:tblPr>
 <w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
 <w:tr>{}</w:tr></w:tbl>"#,
@@ -64,7 +64,7 @@ fn the_table_indent_is_measured_the_old_way_when_the_file_says_nothing() {
 
 #[test]
 fn the_first_row_can_say_it_is_the_heading() {
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
 <w:tr><w:trPr><w:tblHeader/></w:trPr>{}</w:tr>
 <w:tr>{}</w:tr></w:tbl>"#,
@@ -74,7 +74,7 @@ fn the_first_row_can_say_it_is_the_heading() {
     assert!(t.header_row, "見出しの行(w:tblHeader)が読めていない");
 
     // 2行目だけに付いていても、模型は1つしか持てないので落とします
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
 <w:tr>{}</w:tr>
 <w:tr><w:trPr><w:tblHeader/></w:trPr>{}</w:tr></w:tbl>"#,
@@ -86,7 +86,7 @@ fn the_first_row_can_say_it_is_the_heading() {
 
 #[test]
 fn a_cell_can_carry_its_own_margins() {
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblPr><w:tblCellMar>
 <w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/>
 <w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/>
@@ -114,7 +114,7 @@ fn a_cell_can_carry_its_own_margins() {
 
 #[test]
 fn a_cell_can_be_crossed_out_with_a_diagonal() {
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
 <w:tr>{}{}</w:tr></w:tbl>"#,
         tc(
@@ -133,7 +133,7 @@ fn a_cell_can_be_crossed_out_with_a_diagonal() {
 
 #[test]
 fn a_cell_can_spread_its_text_across_the_width() {
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
 <w:tr>{}{}</w:tr></w:tbl>"#,
         tc("<w:tcFitText/>", "氏名"),
@@ -148,7 +148,7 @@ fn a_cell_can_spread_its_text_across_the_width() {
 /// 表計算側は前から引いていました(2026-08-31)。文書側も同じ線を引きます
 #[test]
 fn the_diagonal_reaches_the_page() {
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
 <w:tr>{}</w:tr></w:tbl>"#,
         tc(
@@ -166,18 +166,18 @@ fn the_diagonal_reaches_the_page() {
         &m,
         &typeset::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0},
     );
-    let naname = sheet
+    let slanted = sheet
         .rules
         .iter()
         .filter(|r| (r.at[0] - r.at[2]).abs() > 1.0 && (r.at[1] - r.at[3]).abs() > 1.0)
         .count();
-    assert_eq!(naname, 1, "斜めの線が {naname} 本(1本のはず)");
+    assert_eq!(slanted, 1, "斜めの線が {slanted} 本(1本のはず)");
 }
 
 /// 均等割り付けは紙面で字の間が開きます
 #[test]
 fn the_spread_text_reaches_the_page() {
-    let t = hyou(&format!(
+    let t = table_block(&format!(
         r#"<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
 <w:tr>{}</w:tr></w:tbl>"#,
         tc("<w:tcFitText/>", "氏名")
@@ -196,8 +196,8 @@ fn the_spread_text_reaches_the_page() {
     let line = sheet.lines.first().expect("字が無い");
     let hi: Vec<f32> = line.cells.iter().map(|c| c.x_mm).collect();
     assert_eq!(hi.len(), 2, "字の数");
-    let aida = hi[1] - hi[0];
-    assert!(aida > 20.0, "字の間が {aida}mm しか開いていない(幅いっぱいに配るはず)");
+    let gap_between = hi[1] - hi[0];
+    assert!(gap_between > 20.0, "字の間が {gap_between}mm しか開いていない(幅いっぱいに配るはず)");
 }
 
 /// **保存で落とさない。** 読んだ決まりは書き出しても残ります
@@ -210,11 +210,11 @@ fn the_table_rules_survive_a_save() {
         col_mm: vec![40.0, 40.0],
         ..Default::default()
     };
-    let hitotsu = |ji: &str| typeset::Cellbox {
+    let single = |glyph: &str| typeset::Cellbox {
         paragraphs: vec![typeset::Paragraph {
             line_spacing: 1.0,
             runs: vec![typeset::Run {
-                text: ji.to_string(),
+                text: glyph.to_string(),
                 size_pt: None,
                 font: None,
                 fmt: Default::default(),
@@ -223,26 +223,26 @@ fn the_table_rules_survive_a_save() {
         }],
         ..Default::default()
     };
-    let mut midashi = hitotsu("見出し");
-    midashi.borders.bottom = Some(true);
-    midashi.borders.top = Some(false);
-    let mut naname = hitotsu("斜め");
-    naname.borders.diag_down = true;
-    naname.borders.diag_up = true;
-    let mut hiroi = hitotsu("広い");
-    hiroi.mar_mm = Some([5.0, 2.0, 1.0, 10.0]);
-    let mut kubaru = hitotsu("氏名");
-    kubaru.fit_text = true;
-    t.rows.push(vec![midashi, naname]);
-    t.rows.push(vec![hiroi, kubaru]);
+    let mut heading = single("見出し");
+    heading.borders.bottom = Some(true);
+    heading.borders.top = Some(false);
+    let mut slanted = single("斜め");
+    slanted.borders.diag_down = true;
+    slanted.borders.diag_up = true;
+    let mut wide_paper = single("広い");
+    wide_paper.mar_mm = Some([5.0, 2.0, 1.0, 10.0]);
+    let mut distributed = single("氏名");
+    distributed.fit_text = true;
+    t.rows.push(vec![heading, slanted]);
+    t.rows.push(vec![wide_paper, distributed]);
 
     let mut doc = typeset::Document::default();
     doc.blocks.push(typeset::Block::Table(t));
     let mut buf = std::io::Cursor::new(Vec::new());
     ooxml::write(&doc, &mut buf).expect("書けない");
     buf.set_position(0);
-    let (modori, _) = ooxml::read(buf).expect("読めない");
-    let typeset::Block::Table(t2) = &modori.blocks[0] else { panic!("表が返らない") };
+    let (read_again, _) = ooxml::read(buf).expect("読めない");
+    let typeset::Block::Table(t2) = &read_again.blocks[0] else { panic!("表が返らない") };
 
     assert_eq!(t2.width_pct, Some(100.0), "幅の割合が消えた");
     assert!(t2.header_row, "見出しの行が消えた");

@@ -207,14 +207,14 @@ pub(crate) enum FlJob {
 /// 列幅や結合のように**構造を変える操作**は、いままでどおり丸ごと控えます。
 /// 何が変わるか分からない操作を差分で追うと、戻し損ねる方が重いためです。
 #[derive(Clone)]
-pub(crate) enum Hikae {
+pub(crate) enum UndoStep {
     /// シートを丸ごと(構造を変える操作)。**箱に入れます** —
     /// 差分の側との大きさの差が大きく、控えの列が丸ごとの大きさで揃うため
-    Marugoto(usize, Box<book::Sheet>),
+    WholeBook(usize, Box<book::Sheet>),
     /// セルだけの差分。`None` は「そこにセルが無かった」。
     /// The third is the heights of the rows and their automatic heights (typing can make a row
     /// taller), the fourth the readings of the same cells
-    Sabun(usize, Vec<(Pos, Option<book::Cell>)>, Vec<(u32, Option<f32>, Option<f32>)>, Vec<(Pos, Option<book::PhData>)>),
+    Changes(usize, Vec<(Pos, Option<book::Cell>)>, Vec<(u32, Option<f32>, Option<f32>)>, Vec<(Pos, Option<book::PhData>)>),
     /// The widths of columns that a number made wider, and their automatic widths, beside the
     /// cells of the same step
     ColWidth(usize, Vec<(u32, Option<f32>, Option<f32>)>),
@@ -238,7 +238,7 @@ pub(crate) enum Hikae {
     Layout(usize, Box<Layout>),
 }
 
-/// What `Hikae::Layout` keeps
+/// What `UndoStep::Layout` keeps
 #[derive(Clone)]
 pub(crate) struct Layout {
     pub(crate) sheets: Vec<book::Sheet>,
@@ -248,11 +248,11 @@ pub(crate) struct Layout {
     pub(crate) ui: Vec<(Pos, Pos, Option<Pos>)>,
 }
 
-impl Hikae {
+impl UndoStep {
     /// どのシートの控えか
     pub(crate) fn sheet(&self) -> usize {
         match self {
-            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::ColWidth(i, _) | Hikae::Format(i, _) | Hikae::ReadOnlyRec(i, _) | Hikae::Theme(i, _) | Hikae::LockStructure(i, _, _) | Hikae::Pivots(i, _) | Hikae::NamesRaw(i, _) | Hikae::Layout(i, _) => *i,
+            UndoStep::WholeBook(i, _) | UndoStep::Changes(i, _, _, _) | UndoStep::ColWidth(i, _) | UndoStep::Format(i, _) | UndoStep::ReadOnlyRec(i, _) | UndoStep::Theme(i, _) | UndoStep::LockStructure(i, _, _) | UndoStep::Pivots(i, _) | UndoStep::NamesRaw(i, _) | UndoStep::Layout(i, _) => *i,
         }
     }
 }
@@ -747,8 +747,8 @@ pub struct Calc {
     /// 複数シートに触るものは全部まとめて1手(どれでも1手で戻せる)。
     /// **どのシートの控えかを一緒に持つ** — シートを切り替えた後の undo が
     /// 別のシートへ他所の中身を書き戻す事故を防ぐ
-    undo_stack: Vec<Vec<Hikae>>,
-    redo_stack: Vec<Vec<Hikae>>,
+    undo_stack: Vec<Vec<UndoStep>>,
+    redo_stack: Vec<Vec<UndoStep>>,
     /// シートごとのカーソル・窓・固定(切り替えても場所を失わない)
     sheet_ui: Vec<(Pos, Pos, Option<Pos>)>,
     /// コピーの控え(起点, そのとき書いた TSV)。貼り付け時に系のクリップボードと

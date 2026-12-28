@@ -132,7 +132,7 @@ fn esc(s: &str) -> String {
 /// 内閣府の面談の記録の飾り枠は `accent1` に `lumMod 75%` で、この文書の
 /// テーマの `accent1` は 418AB3 です。元は #316685 で出るのに、うちは
 /// 既定の #4472C4 で出ていました(2026-09-03 発注者)。
-pub fn dml_iro(seg: &str, palette: &[String]) -> Option<String> {
+pub fn dml_colour(seg: &str, palette: &[String]) -> Option<String> {
     // 色そのもの。`srgbClr` が先、無ければテーマの色
     let mut rgb = if let Some(i) = seg.find("<a:srgbClr val=\"") {
         let j = i + 16;
@@ -164,7 +164,7 @@ pub fn dml_iro(seg: &str, palette: &[String]) -> Option<String> {
     } else {
         let i = seg.find("<a:schemeClr val=\"")? + 18;
         let e = seg[i..].find('"')? + i;
-        theme_iro(&seg[i..e], palette)?
+        theme_colour(&seg[i..e], palette)?
     };
     // 濃さの修飾。書いてある順に効かせます
     let mut at = 0usize;
@@ -175,7 +175,7 @@ pub fn dml_iro(seg: &str, palette: &[String]) -> Option<String> {
             None => break,
         };
         let tag = &seg[i..e];
-        let na = tag[3..].split([' ', '/', '>']).next().unwrap_or("");
+        let the_name = tag[3..].split([' ', '/', '>']).next().unwrap_or("");
         let v = tag
             .find("val=\"")
             .and_then(|p| {
@@ -184,12 +184,12 @@ pub fn dml_iro(seg: &str, palette: &[String]) -> Option<String> {
             })
             .map(|v| v / 100_000.0);
         if let Some(v) = v {
-            rgb = match na {
+            rgb = match the_name {
                 "lumMod" => lum(rgb, v, true),
                 "lumOff" => lum(rgb, v, false),
                 "satMod" => sat_mod(rgb, v),
-                "shade" => senkei(rgb, |c| c * v),
-                "tint" => senkei(rgb, |c| 1.0 - (1.0 - c) * v),
+                "shade" => in_linear(rgb, |c| c * v),
+                "tint" => in_linear(rgb, |c| 1.0 - (1.0 - c) * v),
                 _ => rgb,
             };
         }
@@ -199,8 +199,8 @@ pub fn dml_iro(seg: &str, palette: &[String]) -> Option<String> {
 }
 
 /// テーマの配色を名前で引く。並びは `dk1 lt1 dk2 lt2 accent1..6 hlink folHlink`
-fn theme_iro(na: &str, palette: &[String]) -> Option<u32> {
-    let k = match na {
+fn theme_colour(the_name: &str, palette: &[String]) -> Option<u32> {
+    let k = match the_name {
         "dk1" | "tx1" => 0,
         "lt1" | "bg1" => 1,
         "dk2" | "tx2" => 2,
@@ -217,18 +217,18 @@ fn theme_iro(na: &str, palette: &[String]) -> Option<u32> {
         _ => return None,
     };
     // 文書のテーマが引ければそれ。無ければ Office の既定
-    let kitei = [
+    let defaults = [
         "000000", "FFFFFF", "44546A", "E7E6E6", "4472C4", "ED7D31", "A5A5A5", "FFC000",
         "5B9BD5", "70AD47", "0563C1", "954F72",
     ];
-    let s = palette.get(k).map(|s| s.as_str()).filter(|s| s.len() == 6).unwrap_or(kitei[k]);
+    let s = palette.get(k).map(|s| s.as_str()).filter(|s| s.len() == 6).unwrap_or(defaults[k]);
     u32::from_str_radix(s, 16).ok()
 }
 
 /// HSL の明るさに掛ける(`lumMod`)か足す(`lumOff`)
-fn lum(rgb: u32, v: f64, kakeru: bool) -> u32 {
+fn lum(rgb: u32, v: f64, multiply: bool) -> u32 {
     hsl_map(rgb, |s, l| {
-        let l2 = if kakeru { l * v } else { l + v }.clamp(0.0, 1.0);
+        let l2 = if multiply { l * v } else { l + v }.clamp(0.0, 1.0);
         // 白か黒になったら彩度は落ちます(LibreOffice も同じ)
         (if l2 <= 0.0 || l2 >= 1.0 { 0.0 } else { s }, l2)
     })
@@ -288,14 +288,14 @@ fn hsl_map(rgb: u32, f: impl Fn(f64, f64) -> (f64, f64)) -> u32 {
 /// (`4e493df5`)は全面の図形の輪郭を `accent1`(`4E67C8`)の
 /// `<a:shade val="15000"/>` で引きます。Word はこれを `1C2753` で描き、
 /// 2.3 乗では `222D58` になっていました(2026-09-21)。
-fn senkei(rgb: u32, f: impl Fn(f64) -> f64) -> u32 {
+fn in_linear(rgb: u32, f: impl Fn(f64) -> f64) -> u32 {
     // sRGB → 線形
-    let hodoku = |c: f64| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    let to_linear = |c: f64| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
     // 線形 → sRGB
-    let modosu = |c: f64| if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
+    let to_srgb = |c: f64| if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
     let one = |v: u32| {
-        let c2 = f(hodoku(v as f64 / 255.0)).clamp(0.0, 1.0);
-        (modosu(c2) * 255.0).round().clamp(0.0, 255.0) as u32
+        let c2 = f(to_linear(v as f64 / 255.0)).clamp(0.0, 1.0);
+        (to_srgb(c2) * 255.0).round().clamp(0.0, 255.0) as u32
     };
     (one((rgb >> 16) & 255) << 16) | (one((rgb >> 8) & 255) << 8) | one(rgb & 255)
 }
@@ -304,7 +304,7 @@ fn senkei(rgb: u32, f: impl Fn(f64) -> f64) -> u32 {
 ///
 /// 並びは docx の書き順で `dk1 lt1 dk2 lt2 accent1..6 hlink folHlink` の12色。
 /// `sysClr` は `lastClr` を使います。読めなければ空を返し、
-/// [`dml_iro`] が Office の既定に落とします。
+/// [`dml_colour`] が Office の既定に落とします。
 /// **The widths of the theme's line styles**, in pt, in the order the
 /// theme writes them (`a:fmtScheme/a:lnStyleLst`, ECMA-376 20.1.4.1.9).
 ///
@@ -312,18 +312,18 @@ fn senkei(rgb: u32, f: impl Fn(f64) -> f64) -> u32 {
 pub fn ln_style_lst(xml: &str) -> Vec<f32> {
     let Some(i) = xml.find("<a:lnStyleLst>") else { return Vec::new() };
     let e = xml[i..].find("</a:lnStyleLst>").map(|e| i + e).unwrap_or(xml.len());
-    let naka = &xml[i..e];
+    let inner_xml = &xml[i..e];
     let mut out = Vec::new();
     let mut at = 0usize;
-    while let Some(j) = naka[at..].find("<a:ln ") {
+    while let Some(j) = inner_xml[at..].find("<a:ln ") {
         let s0 = at + j;
-        let owari = naka[s0..].find('>').map(|e| s0 + e).unwrap_or(naka.len());
-        let w = naka[s0..owari].find("w=\"").and_then(|k| {
+        let end_at = inner_xml[s0..].find('>').map(|e| s0 + e).unwrap_or(inner_xml.len());
+        let w = inner_xml[s0..end_at].find("w=\"").and_then(|k| {
             let v = s0 + k + 3;
-            naka[v..owari].find('"').and_then(|e| naka[v..v + e].parse::<f32>().ok())
+            inner_xml[v..end_at].find('"').and_then(|e| inner_xml[v..v + e].parse::<f32>().ok())
         });
         out.push(w.unwrap_or(0.0) / 12_700.0);
-        at = owari;
+        at = end_at;
     }
     out
 }
@@ -331,16 +331,16 @@ pub fn ln_style_lst(xml: &str) -> Vec<f32> {
 pub fn clr_scheme(xml: &str) -> Vec<String> {
     let Some(i) = xml.find("<a:clrScheme") else { return Vec::new() };
     let e = xml[i..].find("</a:clrScheme>").map(|e| i + e).unwrap_or(xml.len());
-    let naka = &xml[i..e];
+    let inner_xml = &xml[i..e];
     let mut out = Vec::new();
-    for na in [
+    for the_name in [
         "dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4",
         "accent5", "accent6", "hlink", "folHlink",
     ] {
-        let pat = format!("<a:{na}>");
-        let iro = naka.find(&pat).and_then(|k| {
-            let owari = naka[k..].find(&format!("</a:{na}>")).map(|e| k + e)?;
-            let seg = &naka[k..owari];
+        let pat = format!("<a:{the_name}>");
+        let colour = inner_xml.find(&pat).and_then(|k| {
+            let end_at = inner_xml[k..].find(&format!("</a:{the_name}>")).map(|e| k + e)?;
+            let seg = &inner_xml[k..end_at];
             for key in ["<a:srgbClr val=\"", "lastClr=\""] {
                 if let Some(p) = seg.find(key) {
                     let s2 = p + key.len();
@@ -351,7 +351,7 @@ pub fn clr_scheme(xml: &str) -> Vec<String> {
             }
             None
         });
-        out.push(iro.unwrap_or_default());
+        out.push(colour.unwrap_or_default());
     }
     out
 }
@@ -365,9 +365,9 @@ mod tests {
     /// 4472C4 (HSL s = 0.5155, l = 0.5176) keeps the lightness (the red channel is 0.5176 - 0.2486 / 2 = 0.3933, 0x64)
     #[test]
     fn sat_mod_scales_the_saturation() {
-        let c = dml_iro(r#"<a:srgbClr val="4472C4"><a:satMod val="50000"/></a:srgbClr>"#, &[]).unwrap();
+        let c = dml_colour(r#"<a:srgbClr val="4472C4"><a:satMod val="50000"/></a:srgbClr>"#, &[]).unwrap();
         assert_eq!(c, "647BA4");
-        let same = dml_iro(r#"<a:srgbClr val="4472C4"><a:satMod val="100000"/></a:srgbClr>"#, &[]).unwrap();
+        let same = dml_colour(r#"<a:srgbClr val="4472C4"><a:satMod val="100000"/></a:srgbClr>"#, &[]).unwrap();
         assert_eq!(same, "4472C4");
     }
 

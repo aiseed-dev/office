@@ -711,16 +711,16 @@ fn currency_tag(sym: &str, lang: Option<&str>, country: Option<&str>) -> String 
 
 fn part_code(name: &str, a: &Attrs) -> String {
     let long = a.get("number:style") == Some("long");
-    let gengou = a.get("number:calendar") == Some("gengou");
+    let has_era = a.get("number:calendar") == Some("gengou");
     let pick = |s: &str, l: &str| if long { l } else { s }.to_string();
     match name {
-        "year" if gengou => pick("e", "ee"),
+        "year" if has_era => pick("e", "ee"),
         "year" => pick("yy", "yyyy"),
         "month" if a.flag("number:textual") => pick("mmm", "mmmm"),
         "month" => pick("m", "mm"),
         "day" => pick("d", "dd"),
         // `aaa` is the weekday in the Japanese calendar's locale
-        "day-of-week" if gengou => pick("aaa", "aaaa"),
+        "day-of-week" if has_era => pick("aaa", "aaaa"),
         "day-of-week" => pick("ddd", "dddd"),
         "era" => pick("gg", "ggg"),
         "quarter" => "Q".to_string(),

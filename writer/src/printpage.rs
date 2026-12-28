@@ -283,12 +283,12 @@ impl Writer {
         let pxmm = (room_w / w_mm).min(room_h / h_mm);
         let mut paper = div().relative().w(px(w_mm * pxmm)).h(px(h_mm * pxmm)).bg(c.paper).border_1().border_color(c.control_border).overflow_hidden();
         // Twice the pixels the box has, so that a high resolution screen is sharp
-        let bai = pxmm * 2.0;
-        if let Some((pic, _, _)) = self.page_picture(page, bai, false) {
+        let w_ratio = pxmm * 2.0;
+        if let Some((pic, _, _)) = self.page_picture(page, w_ratio, false) {
             paper = paper.child(gpui::img(pic).absolute().left(px(0.0)).top(px(0.0)).w(px(w_mm * pxmm)).h(px(h_mm * pxmm)));
         }
         // Only the page shown stays, as the document view does for its pages
-        let now = (bai * 100.0).round() as u32;
+        let now = (w_ratio * 100.0).round() as u32;
         let drop = &mut self.pic_drop;
         let fps = &mut self.pic_fp;
         let items = &mut self.pic_items;

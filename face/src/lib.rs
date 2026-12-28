@@ -102,7 +102,7 @@ pub mod winstate;
 pub use keys::{compose_keys, default_keys, KeyWarn, KEYS_CALC, KEYS_COMMON, KEYS_WRITER};
 
 #[cfg(test)]
-mod kabe {
+mod walls {
     /// **この層に描画の物を入れない**、を試験で見張る(2026-08-15)。
     ///
     /// face の値打ちは「gpui を持たないこと」そのもので、依存を1行足せば

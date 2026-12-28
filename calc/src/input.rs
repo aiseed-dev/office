@@ -25,7 +25,7 @@ impl Calc {
     /// The width of a column on screen: its millimetres at 96 dpi, the same
     /// width the print gives it, in whole pixels (see [`Self::row_px`])
     pub(crate) fn col_px(&self, c: u32) -> f32 {
-        crate::state::whole_px(self.sheet().col_haba_mm(c, &self.book.col_basis) * PX_PER_MM * self.zoom)
+        crate::state::whole_px(self.sheet().col_width_mm(c, &self.book.col_basis) * PX_PER_MM * self.zoom)
     }
 
     /// 列の左端(見出しの右から)
@@ -2634,8 +2634,8 @@ impl Calc {
         let si = self.active;
         let changed = typeset::col_fit::widen(&mut self.book, si, a, b);
         // A step that holds the whole sheet has the widths already
-        if let Some(step) = self.undo_stack.last_mut().filter(|s| !changed.is_empty() && s.iter().any(|h| matches!(h, crate::Hikae::Sabun(i, ..) if *i == si))) {
-            step.push(crate::Hikae::ColWidth(si, changed));
+        if let Some(step) = self.undo_stack.last_mut().filter(|s| !changed.is_empty() && s.iter().any(|h| matches!(h, crate::UndoStep::Changes(i, ..) if *i == si))) {
+            step.push(crate::UndoStep::ColWidth(si, changed));
         }
     }
 

@@ -1542,7 +1542,7 @@ ECMA-376 の 18.18.40(ST_HorizontalAlignment)は、justify を「折り返した
 
 === 決めたこと
 
-* 縦書きのセルの表示と印刷は、Excel に合わせます。画面と印刷は同じ routine(`engine/src/cellalign.rs` の `tate_layout`)で字の位置を出します。
+* 縦書きのセルの表示と印刷は、Excel に合わせます。画面と印刷は同じ routine(`engine/src/cellalign.rs` の `vertical_layout`)で字の位置を出します。
 * 字を 1 つずつ縦に積む指定は、ECMA-376 の 18.8.1(alignment の textRotation)にあります。値 255 は 0 から 180 の範囲の外で、「字を縦に積む」ことは書かれていますが、字の間隔や余白の量は書かれていません。量は Excel に合わせました。
 
 === Excel で確かめたこと(Microsoft 365 の Excel、Windows 11 の仮想マシン、2026-12-15)

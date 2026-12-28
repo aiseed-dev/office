@@ -60,7 +60,7 @@ impl PageContent<'_> {
                 bytes.extend_from_slice(&self.gids[0].get(&ch).copied().unwrap_or(0).to_be_bytes());
             }
             let (sin, cos) = f.angle.to_radians().sin_cos();
-            usu(c, &mut self.alpha, look.a);
+            faint(c, &mut self.alpha, look.a);
             c.begin_text();
             c.set_fill_rgb(look.rgb.0, look.rgb.1, look.rgb.2);
             c.set_font(Name(self.f_names[0].as_bytes()), f.size_pt);
@@ -70,7 +70,7 @@ impl PageContent<'_> {
             c.set_horizontal_scaling(100.0);
             c.end_text();
             c.set_fill_rgb(0.0, 0.0, 0.0);
-            usu(c, &mut self.alpha, 1.0);
+            faint(c, &mut self.alpha, 1.0);
         }
     }
 
@@ -108,7 +108,7 @@ impl PageContent<'_> {
         // writer skip putting the page back to opaque, and every rule and
         // letter after a see-through shape came out see-through (2026-09-29)
         // Text highlights go under the letters, opaque (Word draws them so)
-        usu(c, &mut self.alpha, 1.0);
+        faint(c, &mut self.alpha, 1.0);
         for p in self.page.pieces.iter().filter(|p| inz(p.z)) {
             if let Some((r, g, b)) = p.highlight.as_deref().and_then(highlight_rgb) {
                 c.set_fill_rgb(r, g, b);
@@ -122,7 +122,7 @@ impl PageContent<'_> {
         // 薄い物(蛍光ペン・図形の影)の濃さが字にも掛かります。
         // 2026-08-29 に PDF を開いて字が灰色なのを見て気づきました —
         // 絵の側は色ごとに濃さを持つので、そちらには出ません
-        usu(c, &mut self.alpha, 1.0);
+        faint(c, &mut self.alpha, 1.0);
         let page = self.page;
         for p in page.pieces.iter().filter(|p| inz(p.z)) {
             self.text(p);
@@ -158,7 +158,7 @@ impl PageContent<'_> {
     fn rect(&mut self, k: usize) {
         let c = &mut self.c;
         let f = &self.page.fills[k];
-        usu(c, &mut self.alpha, f.a);
+        faint(c, &mut self.alpha, f.a);
         if self.fill != Some(f.rgb) {
             c.set_fill_rgb(f.rgb.0, f.rgb.1, f.rgb.2);
             self.fill = Some(f.rgb);
@@ -175,7 +175,7 @@ impl PageContent<'_> {
         if rest.is_empty() {
             return;
         }
-        usu(c, &mut self.alpha, g.a);
+        faint(c, &mut self.alpha, g.a);
         // A gradient paints the shading inside the piece's outline.
         // `Q` puts the fill colour back, so `self.fill` stays right
         if g.grad.is_some() {
@@ -216,7 +216,7 @@ impl PageContent<'_> {
     /// 当てにならなくなります — 書いた後で消しておきます
     fn path(&mut self, k: usize) {
         let c = &mut self.c;
-        usu(c, &mut self.alpha, self.page.paths[k].a);
+        faint(c, &mut self.alpha, self.page.paths[k].a);
         // (the dashes of the rule before do not go on in the path)
         if self.dash.take().is_some() {
             c.set_dash_pattern([], 0.0);
@@ -229,7 +229,7 @@ impl PageContent<'_> {
     fn rule(&mut self, k: usize) {
         let c = &mut self.c;
         let r = &self.page.rules[k];
-        usu(c, &mut self.alpha, r.a);
+        faint(c, &mut self.alpha, r.a);
         if self.pen != Some((r.rgb, r.w_mm)) {
             c.set_stroke_rgb(r.rgb.0, r.rgb.1, r.rgb.2);
             c.set_line_width(pt(r.w_mm));
@@ -252,7 +252,7 @@ impl PageContent<'_> {
         let c = &mut self.c;
         let im = self.images[k].1;
         // (a see-through shape before it leaves its opacity set)
-        usu(c, &mut self.alpha, 1.0);
+        faint(c, &mut self.alpha, 1.0);
         c.save_state();
         // A turned picture turns about the centre of its box
         // (the clip box when it has one: the picture may be
@@ -415,7 +415,7 @@ impl PageContent<'_> {
         if !self.page.rules_top.is_empty() {
             let mut pen2: Option<((f32, f32, f32), f32)> = None;
             for r in &self.page.rules_top {
-                usu(c, &mut self.alpha, r.a);
+                faint(c, &mut self.alpha, r.a);
                 if pen2 != Some((r.rgb, r.w_mm)) {
                     c.set_stroke_rgb(r.rgb.0, r.rgb.1, r.rgb.2);
                     c.set_line_width(pt(r.w_mm));

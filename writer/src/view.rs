@@ -148,10 +148,10 @@ impl Render for Writer {
             .w(px(self.paper_w_mm() * pxmm)).h(px(self.content_mm() * pxmm));
         // **画面はセクションを 1 つずつ見せます。** その範囲の外にある紙も
         // 字も描きません(Excel のシートと同じ見せ方)
-        let (mi_ue, mi_sita) = self.sect_span_mm();
+        let (open_above, open_below) = self.sect_span_mm();
         if self.sheets() {
             for (k, top) in self.page_tops.clone().iter().enumerate() {
-                if *top < mi_ue - 0.01 || *top >= mi_sita { continue; }
+                if *top < open_above - 0.01 || *top >= open_below { continue; }
                 let q = self.page_papers.get(k).copied().unwrap_or(paper::Paper::from_page(&self.pg));
                 paper = paper.child(div().absolute()
                     .left(px(0.0)).top(px(top * pxmm))
@@ -173,10 +173,10 @@ impl Render for Writer {
         // as the pages the PDF prints; what the page draws itself is skipped
         // below, and the editing marks are drawn over the pictures.
         lap.mark("before pictures");
-        let pics = self.pictures_ready(pxmm, mi_ue, mi_sita);
+        let pics = self.pictures_ready(pxmm, open_above, open_below);
         lap.mark("pictures_ready");
         if pics {
-            paper = self.put_page_pictures(paper, pxmm, window.scale_factor(), mi_ue, mi_sita);
+            paper = self.put_page_pictures(paper, pxmm, window.scale_factor(), open_above, open_below);
             lap.mark("put_page_pictures");
             // The pages out of the window that were left as they were are drawn in a frame of
             // their own
@@ -189,7 +189,7 @@ impl Render for Writer {
             }
         }
 
-        let shown = Shown { pxmm, win_from, win_to, mi_ue, mi_sita, pics };
+        let shown = Shown { pxmm, win_from, win_to, open_above, open_below, pics };
         paper = self.paper_own_content(paper, shown);
         paper = self.paper_page_lines(paper, shown);
         paper = self.paper_watermark(paper, shown);
@@ -492,21 +492,21 @@ impl Writer {
     /// files say "Avenir Next LT Pro" is the family; the 48pt Light title
     /// was drawn in a heavy fallback face (2026-09-21).
     pub(crate) fn screen_face(&self, name: Option<&str>, bold: bool, italic: bool) -> (SharedString, gpui::FontWeight) {
-        let futosa = |w: u16| gpui::FontWeight(w as f32);
+        let thickness = |w: u16| gpui::FontWeight(w as f32);
         match name.and_then(|n| typeset::font::screen_face(n, bold, italic)) {
             // A family with no bold face of its own still has to look bold:
             // the window system thickens the outline, as it did before the
             // weight was asked for
-            Some((kazoku, omosa)) => {
-                let omosa = if bold { omosa.max(700) } else { omosa };
-                (SharedString::from(kazoku.to_string()), futosa(omosa))
+            Some((family, weight)) => {
+                let weight = if bold { weight.max(700) } else { weight };
+                (SharedString::from(family.to_string()), thickness(weight))
             }
             None => {
-                let kazoku = name
+                let family = name
                     .map(|n| SharedString::from(typeset::font::plain_name(n).to_string()))
                     .unwrap_or_else(|| self.font_name.clone());
-                let omosa = if bold { gpui::FontWeight::BOLD } else { gpui::FontWeight::NORMAL };
-                (kazoku, omosa)
+                let weight = if bold { gpui::FontWeight::BOLD } else { gpui::FontWeight::NORMAL };
+                (family, weight)
             }
         }
     }
@@ -520,13 +520,13 @@ impl Writer {
     /// screen draws a whole shape as one picture, so it calls this twice —
     /// once for the plain bands before the text, once for the text boxes
     /// after it (2026-09-20)
-    pub(crate) fn yosomono_imgs(
+    pub(crate) fn foreign_images(
         &self,
         pxmm: f32,
         with_text: bool,
     ) -> Vec<(std::sync::Arc<gpui::Image>, [f32; 4], i32)> {
         let mut out = Vec::new();
-        for sp in &self.yosomono {
+        for sp in &self.foreign {
             let has_text = sp.look.text.as_deref().is_some_and(|t| !t.trim().is_empty());
             if has_text != with_text {
                 continue;
@@ -715,8 +715,8 @@ impl gpui::Element for InputSink {
                     return;
                 }
                 // A new press ends a selection across texts
-                w.hirosa = None;
-                w.oshita = None;
+                w.extent = None;
+                w.pressed = None;
                 w.text_press = true;
                 match clicks {
                     // 二度押しは語、三度押しは行を選ぶ
@@ -789,7 +789,7 @@ impl gpui::Element for InputSink {
                         // Where the drag starts: the caret the press just set,
                         // in the text it set it in
                         if !ctrl && !shift && w.shape_drag.is_none() {
-                            w.oshita = Some(w.ten_ima());
+                            w.pressed = Some(w.caret_point());
                         }
                     }
                 }
@@ -869,13 +869,13 @@ impl gpui::Element for InputSink {
                     // texts; back in that text it extends the plain selection
                     // (also when both ends are in one text and another lies
                     // between them, such as a table between two headings)
-                    let koko = w.ten_at(f32::from(rel.x), f32::from(rel.y));
-                    w.hirosa = match (w.oshita, koko) {
+                    let here = w.ten_at(f32::from(rel.x), f32::from(rel.y));
+                    w.extent = match (w.pressed, here) {
                         (Some(a), Some(b)) => Some((a, b)),
                         _ => None,
                     };
-                    if !w.hirosa_mazaru() {
-                        w.hirosa = None;
+                    if !w.extent_is_mixed() {
+                        w.extent = None;
                         w.click_at(f32::from(rel.x), f32::from(rel.y), true);
                     }
                     cx.notify();
@@ -891,7 +891,7 @@ impl gpui::Element for InputSink {
                 if w.table_drag.is_some() {
                     w.table_drop();
                     // The format painter takes the cells that were selected
-                    if w.painter.is_some() && (w.hirosa.is_some() || w.ed.has_selection()) {
+                    if w.painter.is_some() && (w.extent.is_some() || w.ed.has_selection()) {
                         w.painter_apply();
                     }
                     cx.notify();
@@ -978,10 +978,10 @@ impl gpui::Element for InputSink {
 /// w:val="-20"`), and the screen drew "Executive summary" 17pt wider than
 /// the layout, so a selection covering the whole word stopped at "summa"
 /// (2026-09-23)
-pub(crate) fn tsuranari_no_owari(cells: &[typeset::Cell], i: usize) -> usize {
+pub(crate) fn run_end(cells: &[typeset::Cell], i: usize) -> usize {
     let c0 = &cells[i];
-    let jibun = |c: &typeset::Cell| c.fmt.spacing_pt != 0.0 || (c.fmt.w_pct != 0.0 && c.fmt.w_pct != 100.0);
-    if jibun(c0) {
+    let own = |c: &typeset::Cell| c.fmt.spacing_pt != 0.0 || (c.fmt.w_pct != 0.0 && c.fmt.w_pct != 100.0);
+    if own(c0) {
         return i + 1;
     }
     let mut j = i + 1;
@@ -1015,22 +1015,22 @@ impl Writer {
             // its text where it began. Any other key (the arrows and the
             // like) ends the selection
             .capture_key_down(cx.listener(|this: &mut Writer, e: &gpui::KeyDownEvent, _, cx| {
-                if this.hirosa.is_none() {
+                if this.extent.is_none() {
                     return;
                 }
                 let k = &e.keystroke;
                 let mods = k.modifiers.platform || k.modifiers.control;
                 let own_action = matches!(k.key.as_str(), "backspace" | "delete")
                     || (mods && matches!(k.key.as_str(), "c" | "x"));
-                let shushoku = matches!(k.key.as_str(), "shift" | "control" | "alt" | "platform" | "function" | "cmd" | "ctrl");
-                if own_action || shushoku {
+                let is_modifier = matches!(k.key.as_str(), "shift" | "control" | "alt" | "platform" | "function" | "cmd" | "ctrl");
+                if own_action || is_modifier {
                     return;
                 }
-                let utsu = !mods && (k.key_char.as_deref().is_some_and(|c| !c.is_empty()) || k.key == "enter");
-                if utsu {
-                    this.hirosa_kaeru();
+                let types_text = !mods && (k.key_char.as_deref().is_some_and(|c| !c.is_empty()) || k.key == "enter");
+                if types_text {
+                    this.extent_turn();
                 } else {
-                    this.hirosa = None;
+                    this.extent = None;
                 }
                 cx.notify();
             }))

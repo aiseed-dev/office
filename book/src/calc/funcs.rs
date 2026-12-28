@@ -143,8 +143,8 @@ impl AP<'_, '_> {
             let r = self.mul()?;
             v = zip_aval(&v, &r, |x, y| match super::parse::arith2(x, y) {
                 Err(e) => e,
-                Ok((x, y)) if o == '+' => Value::Number(chikai_tashizan(x, y)),
-                Ok((x, y)) => Value::Number(chikai_hikizan(x, y)),
+                Ok((x, y)) if o == '+' => Value::Number(snapped_sum(x, y)),
+                Ok((x, y)) => Value::Number(snapped_difference(x, y)),
             });
         }
         Ok(v)
@@ -1286,13 +1286,13 @@ pub(super) const KANA_Z: &str = "ァィゥェォャュョッーアイウエオ�
                       ナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン。「」、・";
 pub(super) const KANA_H: &str = "ｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ｡｢｣､･";
 /// 濁点つき(→ 半角では2文字になる)
-pub(super) const DAKU_Z: &str = "ガギグゲゴザジズゼゾダヂヅデドバビブベボヴ";
-pub(super) const DAKU_H: &str = "ｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾊﾋﾌﾍﾎｳ";
-pub(super) const HANDAKU_Z: &str = "パピプペポ";
-pub(super) const HANDAKU_H: &str = "ﾊﾋﾌﾍﾎ";
+pub(super) const VOICED_FULL: &str = "ガギグゲゴザジズゼゾダヂヅデドバビブベボヴ";
+pub(super) const VOICED_HALF: &str = "ｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾊﾋﾌﾍﾎｳ";
+pub(super) const SEMI_VOICED_FULL: &str = "パピプペポ";
+pub(super) const SEMI_VOICED_HALF: &str = "ﾊﾋﾌﾍﾎ";
 
 /// ASC — 全角を半角へ(英数記号・空白・カタカナ)
-pub(super) fn asc_hankaku(s: &str) -> String {
+pub(super) fn to_half_width(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars() {
         // 全角英数記号(!〜~)は 0xFEE0 ずらすと半角
@@ -1300,11 +1300,11 @@ pub(super) fn asc_hankaku(s: &str) -> String {
             out.push(char::from_u32(c as u32 - 0xFEE0).unwrap_or(c));
         } else if c == '\u{3000}' {
             out.push(' ');
-        } else if let Some(i) = DAKU_Z.chars().position(|z| z == c) {
-            out.push(DAKU_H.chars().nth(i).unwrap());
+        } else if let Some(i) = VOICED_FULL.chars().position(|z| z == c) {
+            out.push(VOICED_HALF.chars().nth(i).unwrap());
             out.push('ﾞ');
-        } else if let Some(i) = HANDAKU_Z.chars().position(|z| z == c) {
-            out.push(HANDAKU_H.chars().nth(i).unwrap());
+        } else if let Some(i) = SEMI_VOICED_FULL.chars().position(|z| z == c) {
+            out.push(SEMI_VOICED_HALF.chars().nth(i).unwrap());
             out.push('ﾟ');
         } else if let Some(i) = KANA_Z.chars().position(|z| z == c) {
             out.push(KANA_H.chars().nth(i).unwrap());
@@ -1316,7 +1316,7 @@ pub(super) fn asc_hankaku(s: &str) -> String {
 }
 
 /// JIS — 半角を全角へ(濁点は1文字に組む)
-pub(super) fn jis_zenkaku(s: &str) -> String {
+pub(super) fn to_full_width(s: &str) -> String {
     let ch: Vec<char> = s.chars().collect();
     let mut out = String::new();
     let mut i = 0;
@@ -1325,15 +1325,15 @@ pub(super) fn jis_zenkaku(s: &str) -> String {
         let next = ch.get(i + 1).copied();
         // 濁点・半濁点は前の字と組んで1文字へ
         if next == Some('ﾞ') {
-            if let Some(k) = DAKU_H.chars().position(|h| h == c) {
-                out.push(DAKU_Z.chars().nth(k).unwrap());
+            if let Some(k) = VOICED_HALF.chars().position(|h| h == c) {
+                out.push(VOICED_FULL.chars().nth(k).unwrap());
                 i += 2;
                 continue;
             }
         }
         if next == Some('ﾟ') {
-            if let Some(k) = HANDAKU_H.chars().position(|h| h == c) {
-                out.push(HANDAKU_Z.chars().nth(k).unwrap());
+            if let Some(k) = SEMI_VOICED_HALF.chars().position(|h| h == c) {
+                out.push(SEMI_VOICED_FULL.chars().nth(k).unwrap());
                 i += 2;
                 continue;
             }
@@ -2361,9 +2361,9 @@ fn other(name: &str, given: &Given) -> Result<Value, String> {
 ///
 /// LibreOffice の `rtl::math::approxAdd` と同じです(2026-09-03 発注者
 /// 「独自の判断でなくて、LibreOffice に合わせて」)。符号が違っていて、
-/// 絶対値が [`chikai`] の意味で等しければ、足さずに 0 を返します。
-pub(super) fn chikai_tashizan(a: f64, b: f64) -> f64 {
-    if ((a < 0.0 && b > 0.0) || (b < 0.0 && a > 0.0)) && chikai(a, -b) {
+/// 絶対値が [`nearly_equal`] の意味で等しければ、足さずに 0 を返します。
+pub(super) fn snapped_sum(a: f64, b: f64) -> f64 {
+    if ((a < 0.0 && b > 0.0) || (b < 0.0 && a > 0.0)) && nearly_equal(a, -b) {
         return 0.0;
     }
     a + b
@@ -2372,12 +2372,12 @@ pub(super) fn chikai_tashizan(a: f64, b: f64) -> f64 {
 /// **引いて、打ち消し合ったら 0 にします。**
 ///
 /// LibreOffice の `rtl::math::approxSub` と同じです。符号が同じで、
-/// [`chikai`] の意味で等しければ 0 を返します。
+/// [`nearly_equal`] の意味で等しければ 0 を返します。
 ///
 /// `=1-0.9-0.1` はこれが無いと -2.78e-17 が残ります。LibreOffice も Excel も
 /// 0 を返し、`=(1-0.9-0.1)=0` は TRUE になります。
-pub(super) fn chikai_hikizan(a: f64, b: f64) -> f64 {
-    if ((a < 0.0 && b < 0.0) || (a > 0.0 && b > 0.0)) && chikai(a, b) {
+pub(super) fn snapped_difference(a: f64, b: f64) -> f64 {
+    if ((a < 0.0 && b < 0.0) || (a > 0.0 && b > 0.0)) && nearly_equal(a, b) {
         return 0.0;
     }
     a - b
@@ -2394,13 +2394,13 @@ pub(super) fn chikai_hikizan(a: f64, b: f64) -> f64 {
 /// **片方が 0 なら、決して等しくなりません。** 符号が違うときも同じです。
 /// 整数どうしで、倍精度がどちらも正確に表せるときも等しくしません
 /// (1 と 2 を近いと言わないためです)。
-pub(super) fn chikai(a: f64, b: f64) -> bool {
+pub(super) fn nearly_equal(a: f64, b: f64) -> bool {
     // 仮数の下4桁
     const E48: f64 = 1.0 / 281_474_976_710_656.0; // 2^-48
     // 有効数字15桁目の半分
     const HAN15: f64 = 5e-15;
     // 倍精度が整数を1つ残らず表せる範囲
-    const SEIGO: f64 = 9_007_199_254_740_992.0; // 2^53
+    const MAX_EXACT: f64 = 9_007_199_254_740_992.0; // 2^53
 
     if a == b {
         return true;
@@ -2413,13 +2413,13 @@ pub(super) fn chikai(a: f64, b: f64) -> bool {
         return false;
     }
     let (a, b) = (a.abs(), b.abs());
-    let chiisai = a.min(b);
-    let haba1 = chiisai * E48;
-    let haba2 = 10f64.powi(chiisai.log10().floor() as i32) * HAN15;
-    if d >= haba1.max(haba2) {
+    let lesser = a.min(b);
+    let width1 = lesser * E48;
+    let width2 = 10f64.powi(lesser.log10().floor() as i32) * HAN15;
+    if d >= width1.max(width2) {
         return false;
     }
     // 正確に表せる整数どうしは、近くても別の数です
-    let seisuu = |v: f64| v.fract() == 0.0 && v < SEIGO;
-    !(seisuu(a) && seisuu(b))
+    let is_whole = |v: f64| v.fract() == 0.0 && v < MAX_EXACT;
+    !(is_whole(a) && is_whole(b))
 }

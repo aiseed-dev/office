@@ -172,31 +172,31 @@ fn shift_arrows_into_and_through_a_table(cx: &mut gpui::TestAppContext) {
     w.update(cx, |this, _| {
         this.ed.move_to(2, false);
         this.nav_vertical(true, true);
-        assert_eq!(this.hani().unwrap().rows, [(0, 0, 0)]);
-        assert_eq!(this.hani().unwrap().body, 2..6);
+        assert_eq!(this.range_of().unwrap().rows, [(0, 0, 0)]);
+        assert_eq!(this.range_of().unwrap().body, 2..6);
         this.nav_vertical(true, true);
-        assert_eq!(this.hani().unwrap().rows, [(0, 0, 1)]);
+        assert_eq!(this.range_of().unwrap().rows, [(0, 0, 1)]);
         this.nav_vertical(true, true);
-        assert_eq!(this.hani().unwrap().rows, [(0, 0, 1)]);
-        let body = this.hani().unwrap().body;
+        assert_eq!(this.range_of().unwrap().rows, [(0, 0, 1)]);
+        let body = this.range_of().unwrap().body;
         // into "after" (byte 7 on) at the caret's x
         assert!(body.start == 2 && body.end > 7, "{body:?}");
         this.nav_vertical(false, true);
         this.nav_vertical(false, true);
         this.nav_vertical(false, true);
-        assert!(this.hirosa.is_none(), "back at the start");
+        assert!(this.extent.is_none(), "back at the start");
         assert_eq!(this.ed.selection(), 2..2);
         // from a cell downwards
         this.nav_set_for_test(Some((0, 0, 1)), 1);
         this.nav_vertical(true, true);
-        assert_eq!(this.hani().unwrap().cells, Some((0, 0, 1, 1, 1)));
+        assert_eq!(this.range_of().unwrap().cells, Some((0, 0, 1, 1, 1)));
         // Right at the end of a cell takes the next cell
         this.nav_set_for_test(Some((0, 0, 0)), 2);
         assert!(this.nav_horizontal(true, true));
-        assert_eq!(this.hani().unwrap().cells, Some((0, 0, 0, 0, 1)));
+        assert_eq!(this.range_of().unwrap().cells, Some((0, 0, 0, 0, 1)));
         // Down without Shift leaves the selection from its end
         this.nav_vertical(true, false);
-        assert!(this.hirosa.is_none());
+        assert!(this.extent.is_none());
         assert!(at(this).starts_with("0/1,"), "{}", at(this));
     });
 }
@@ -209,7 +209,7 @@ fn shift_down_into_an_empty_cell(cx: &mut gpui::TestAppContext) {
     w.update(cx, |this, _| {
         this.ed.move_to(1, false);
         this.nav_vertical(true, true);
-        assert_eq!(this.hani().unwrap().rows, [(0, 0, 0)]);
+        assert_eq!(this.range_of().unwrap().rows, [(0, 0, 0)]);
     });
 }
 
@@ -231,10 +231,10 @@ fn shift_up_into_a_table_from_below_takes_cells(cx: &mut gpui::TestAppContext) {
     w.update(cx, |this, _| {
         this.ed.move_to(7, false);
         this.nav_vertical(false, true);
-        assert_eq!(this.hani().unwrap().cells, Some((0, 1, 1, 0, 1)));
+        assert_eq!(this.range_of().unwrap().cells, Some((0, 1, 1, 0, 1)));
         assert!(this.nav_horizontal(false, true));
-        assert_eq!(this.hani().unwrap().cells, Some((0, 0, 1, 0, 1)));
-        this.hirosa_kesu();
+        assert_eq!(this.range_of().unwrap().cells, Some((0, 0, 1, 0, 1)));
+        this.extent_clear();
         assert_eq!(this.doc.tables().next().unwrap().rows.len(), 2);
         assert!(this.doc.tables().next().unwrap().rows.iter().flatten().all(|c| cell_text(c).is_empty()));
     });

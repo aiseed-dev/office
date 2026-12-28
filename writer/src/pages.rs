@@ -9,16 +9,16 @@
 use crate::*;
 use std::sync::Arc;
 
-/// A page drawn at `bai` pixels per mm, as gpui keeps pictures (BGRA),
+/// A page drawn at `w_ratio` pixels per mm, as gpui keeps pictures (BGRA),
 /// with faces made ready once for all the pages
 pub(crate) fn picture(
     leaf: &paper::pdfw::Leaf,
     w_mm: f32,
     h_mm: f32,
-    bai: f32,
+    w_ratio: f32,
     faces: &paper::raster::Faces,
 ) -> Option<Arc<gpui::RenderImage>> {
-    let e = paper::raster::render_faces(leaf, w_mm, h_mm, bai, faces);
+    let e = paper::raster::render_faces(leaf, w_mm, h_mm, w_ratio, faces);
     let mut bgra = e.rgba;
     for p in bgra.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
@@ -38,7 +38,7 @@ pub(crate) fn picture_again(
     leaf: &paper::pdfw::Leaf,
     w_mm: f32,
     h_mm: f32,
-    bai: f32,
+    w_ratio: f32,
     faces: &paper::raster::Faces,
     old: &gpui::RenderImage,
     was: &paper::raster::Items,
@@ -46,7 +46,7 @@ pub(crate) fn picture_again(
 ) -> Option<(Arc<gpui::RenderImage>, paper::raster::Items, bool)> {
     let size = old.size(0);
     let prev = old.as_bytes(0)?;
-    let (bgra, items, complete) = paper::raster::render_again(was, prev, leaf, w_mm, h_mm, bai, faces, rows)?;
+    let (bgra, items, complete) = paper::raster::render_again(was, prev, leaf, w_mm, h_mm, w_ratio, faces, rows)?;
     let buf = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bgra)?;
     Some((Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buf)])), items, complete))
 }
@@ -212,15 +212,15 @@ impl Writer {
         self.pic_leaves.clone()
     }
 
-    /// Page `k` drawn at `bai` pixels per mm. A page whose leaf is the one it was drawn from
+    /// Page `k` drawn at `w_ratio` pixels per mm. A page whose leaf is the one it was drawn from
     /// last time keeps its picture, so typing in a page draws that page again and not the
     /// pages around it
     ///
     /// With `allow_stale`, a page that has a picture of an earlier layout is given that picture
     /// as it is and `pic_stale` is set: the caller draws it again a moment later. A page out of
     /// the window need not be drawn in the frame of a key, which shows the page being typed in
-    pub(crate) fn page_picture(&mut self, k: usize, bai: f32, allow_stale: bool) -> Option<(Arc<gpui::RenderImage>, f32, f32)> {
-        self.page_picture_rows(k, bai, allow_stale, None)
+    pub(crate) fn page_picture(&mut self, k: usize, w_ratio: f32, allow_stale: bool) -> Option<(Arc<gpui::RenderImage>, f32, f32)> {
+        self.page_picture_rows(k, w_ratio, allow_stale, None)
     }
 
     /// [`page_picture`](Self::page_picture) with `rows`: the stretch of the page that is in view
@@ -230,7 +230,7 @@ impl Writer {
     pub(crate) fn page_picture_rows(
         &mut self,
         k: usize,
-        bai: f32,
+        w_ratio: f32,
         allow_stale: bool,
         rows: Option<(f32, f32)>,
     ) -> Option<(Arc<gpui::RenderImage>, f32, f32)> {
@@ -240,7 +240,7 @@ impl Writer {
         let src = self.page_src.as_ref()?;
         let whole = paper::Paper::from_page(&src.page);
         let (w, h) = leaf.size_mm.unwrap_or((whole.width_mm, whole.height_mm));
-        let key = (k, (bai * 100.0).round() as u32);
+        let key = (k, (w_ratio * 100.0).round() as u32);
         let fp = leaf.fingerprint().map(|f| f ^ self.pic_faces_key.rotate_left(17));
         if let Some(p) = self.pic_cache.get(&key) {
             if fp.is_some() && self.pic_fp.get(&key) == fp.as_ref() {
@@ -272,7 +272,7 @@ impl Writer {
         // Only for the rows in view when the picture is going to be drawn whole a moment later
         let rows = rows.filter(|_| fp.is_some());
         let again = match (self.pic_cache.get(&key), self.pic_items.get(&key)) {
-            (Some(old), Some(was)) => picture_again(leaf, w, h, bai, faces, old, was, rows),
+            (Some(old), Some(was)) => picture_again(leaf, w, h, w_ratio, faces, old, was, rows),
             _ => None,
         };
         let pic = match again {
@@ -293,8 +293,8 @@ impl Writer {
                 pic
             }
             None => {
-                let pic = picture(leaf, w, h, bai, faces)?;
-                match paper::raster::items_of(leaf, w, h, bai) {
+                let pic = picture(leaf, w, h, w_ratio, faces)?;
+                match paper::raster::items_of(leaf, w, h, w_ratio) {
                     Some(items) => {
                         self.pic_items.insert(key, items);
                     }

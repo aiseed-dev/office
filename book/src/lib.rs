@@ -109,7 +109,7 @@ mod validate;
 
 pub use preset_spec::{shaded, spec_adj, spec_adj_values, spec_has, spec_names, spec_polys, spec_text_ins, Poly};
 
-pub use fmt::{date_time_parts, format_color, format_spaced, Spaced, shift_decimals, format_value, format_value_plain, hyoujun_no_kouho, NUMBER_LOCALE_TAG};
+pub use fmt::{date_time_parts, format_color, format_spaced, Spaced, shift_decimals, format_value, format_value_plain, general_candidates, NUMBER_LOCALE_TAG};
 pub use refs::{
     formula_from_r1c1, formula_to_r1c1, map_refs, offset_refs, offset_refs_local, quote_sheet, rename_refs_in,
     move_refs_in, rename_sheet_refs, retarget_refs, shift_refs, MapRef, MoveSpec,

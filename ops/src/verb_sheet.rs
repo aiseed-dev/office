@@ -194,7 +194,7 @@ pub(crate) fn layout(h: &mut impl Host, o: &Jobj) -> String {
     // The column's width in points, from the sheet's millimetres and
     // the workbook's conversion (the same the screen and the print use)
     let basis = h.book().col_basis;
-    let col_pt = |c: u32| -> f64 { f64::from(sh.col_haba_mm(c, &basis)) * 72.0 / 25.4 };
+    let col_pt = |c: u32| -> f64 { f64::from(sh.col_width_mm(c, &basis)) * 72.0 / 25.4 };
     let row_pt = |r: u32| -> f64 {
         f64::from(sh.row_height.get(&r).copied().or(sh.default_row_height).unwrap_or(book::DEFAULT_ROW_PT))
     };

@@ -203,7 +203,7 @@ pub(crate) fn doc(w: &W, cx: Cx) -> typeset::Document {
 
 pub(crate) fn put_caret(w: &W, cx: Cx, t: Target, anchor: usize, caret: usize) {
     w.update(cx, |this, cx| {
-        this.hirosa = None;
+        this.extent = None;
         this.switch_target(t);
         this.ed.move_to(anchor, false);
         this.ed.move_to(caret, true);
@@ -538,7 +538,7 @@ fn one_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: Op
                     fault("letters changed".into());
                 }
                 let mut f = frame(p);
-                (f.align, f.align_itta) = (q.align, q.align_itta);
+                (f.align, f.align_explicit) = (q.align, q.align_explicit);
                 if f != frame(q) {
                     fault(format!("the paragraph changed: {}", differs(&f, &frame(q))));
                 }
@@ -663,7 +663,7 @@ fn table_mouse(w: &W, cx: Cx, dice: &mut Dice, fault: &mut dyn FnMut(String), (t
     let by = (2 + dice.below(12)) as f32 * if dice.below(2) == 0 { 1.0 } else { -1.0 };
     let steps = w.update(cx, |this, _| this.undo_stack.len());
     let moved = w.update(cx, |this, _| -> Result<bool, String> {
-        this.hirosa = None;
+        this.extent = None;
         let Some(b) = at(this) else { return Ok(false) }; // a cell that is not drawn
         let pb = this.page_box();
         let on = |x: f32, y: f32| (pb.px_x(x + this.left_at(y)), pb.px_y(y));
@@ -789,7 +789,7 @@ fn table_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: 
     put_caret(w, cx, Target::Cell { table: ti, row: r, col: c }, 0, 0);
     if (r2, c2) != (r, c) {
         w.update(cx, |this, _| {
-            this.hirosa = Some((Ten { cell: Some((ti, r, c)), byte: 0 }, Ten { cell: Some((ti, r2, c2)), byte: 0 }));
+            this.extent = Some((TextPoint { cell: Some((ti, r, c)), byte: 0 }, TextPoint { cell: Some((ti, r2, c2)), byte: 0 }));
         });
     }
     let can = w.update(cx, |this, _| match op { "cell-merge" => this.cell_can_merge(), "cell-split" => this.cell_can_split(), _ => true });
@@ -798,7 +798,7 @@ fn table_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: 
     }
     match op {
         "tab" => press(w, cx, "tab"),
-        "fill cells" => w.update(cx, |this, _| this.cell(|c| (c.shade, c.shade_itta) = (Some("A1B2C3".into()), true))),
+        "fill cells" => w.update(cx, |this, _| this.cell(|c| (c.shade, c.shade_explicit) = (Some("A1B2C3".into()), true))),
         "cells middle" => w.update(cx, |this, cx| this.run_cmd("middle", cx)),
         "row height" => w.update(cx, |this, _| this.rp_apply("t-h", 2.0)),
         "cells to cells" | "rows to rows" => {
@@ -809,7 +809,7 @@ fn table_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op: 
                 if t.rows[r.min(r2)][0].v_merge == VMerge::Continue || t.rows[r.max(r2)][last].v_merge == VMerge::Continue || (r == r2 && last == 0) {
                     return;
                 }
-                w.update(cx, |this, _| this.hirosa = Some((Ten { cell: Some((ti, r.min(r2), 0)), byte: 0 }, Ten { cell: Some((ti, r.max(r2), last)), byte: 0 })));
+                w.update(cx, |this, _| this.extent = Some((TextPoint { cell: Some((ti, r.min(r2), 0)), byte: 0 }, TextPoint { cell: Some((ti, r.max(r2), last)), byte: 0 })));
             }
             press(w, cx, "ctrl-c");
             put_caret(w, cx, Target::Cell { table: ti, row: to.0, col: to.1 }, 0, 0);
@@ -1144,7 +1144,7 @@ fn border_edit(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, name: &str, op:
     put_caret(w, cx, Target::Cell { table: ti, row: first.0, col: first.1 }, 0, 0);
     w.update(cx, |this, _| {
         if !one {
-            this.hirosa = Some((Ten { cell: Some((ti, first.0, first.1)), byte: 0 }, Ten { cell: Some((ti, last.0, last.1)), byte: 0 }));
+            this.extent = Some((TextPoint { cell: Some((ti, first.0, first.1)), byte: 0 }, TextPoint { cell: Some((ti, last.0, last.1)), byte: 0 }));
         }
         // A width and a colour no line of the file has: the press draws, it does not take off
         (this.bd_width, this.bd_colour) = (4.5, Some([1, 2, 3]));
@@ -1512,15 +1512,15 @@ fn paste_pair(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, (an, a): (&str, 
     show(w, cx, a);
     let same = w.update(cx, |this, cx| {
         this.switch_target(Target::Body);
-        this.hirosa = None;
+        this.extent = None;
         if tables {
-            this.hirosa = Some((Ten { cell: None, byte: from }, Ten { cell: None, byte: to }));
+            this.extent = Some((TextPoint { cell: None, byte: from }, TextPoint { cell: None, byte: to }));
         } else {
             this.ed.move_to(from, false);
             this.ed.move_to(to, true);
         }
         this.copy_now(cx);
-        this.hirosa = None;
+        this.extent = None;
         this.doc.blocks == a.blocks
     });
     let kind = match (tables, i == j) {
@@ -1912,10 +1912,10 @@ fn paste_block(w: &W, cx: Cx, dice: &mut Dice, out: &mut Faults, (an, a): (&str,
     let (part, clip) = w.update(cx, |this, cx| {
         this.switch_target(Target::Cell { table: ta, row: r1, col: c1 });
         let end = this.ed.text().len();
-        this.hirosa = Some((Ten { cell: Some((ta, r0, c0)), byte: 0 }, Ten { cell: Some((ta, r1, c1)), byte: end }));
+        this.extent = Some((TextPoint { cell: Some((ta, r0, c0)), byte: 0 }, TextPoint { cell: Some((ta, r1, c1)), byte: end }));
         this.copy_now(cx);
-        let part = this.hirosa_blocks();
-        this.hirosa = None;
+        let part = this.extent_blocks();
+        this.extent = None;
         (part, cx.read_from_clipboard().and_then(|i| i.text()))
     });
     let [Block::Table(part)] = &part[..] else { return };

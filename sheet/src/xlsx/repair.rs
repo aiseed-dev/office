@@ -78,7 +78,7 @@ pub fn salvage(raw: &[u8]) -> Salvage {
         at = pos + 4;
         // 局所ヘッダ: 4 目印 / 2 版 / 2 旗 / 2 方式 / 4 時刻 / 4 CRC
         //           / 4 圧縮後 / 4 圧縮前 / 2 名前長 / 2 追加長
-        let (Some(flags), Some(method), Some(csize), Some(usize_), Some(nlen), Some(xlen)) = (
+        let (Some(flags), Some(method), Some(csize), Some(as_usize), Some(nlen), Some(xlen)) = (
             u16le(raw, pos + 6),
             u16le(raw, pos + 8),
             u32le(raw, pos + 18),
@@ -139,7 +139,7 @@ pub fn salvage(raw: &[u8]) -> Salvage {
             Ok(p) => {
                 // 大きさが書いてあるなら突き合わせる。合わないものは**捨てます** —
                 // 半端に解けた XML を渡すと、そこから先が黙って消えます
-                if usize_ != 0 && p.len() as u32 != usize_ {
+                if as_usize != 0 && p.len() as u32 != as_usize {
                     lost.push((name, "中身の大きさが合いません".into()));
                     continue;
                 }

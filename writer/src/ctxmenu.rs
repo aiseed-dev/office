@@ -11,18 +11,18 @@ use ui::theme::Chrome;
 
 /// One line of a menu
 #[derive(Clone)]
-pub(crate) struct Mi {
+pub(crate) struct MenuEntry {
     pub id: &'static str,
     pub label: &'static str,
     pub icon: Option<&'static str>,
     pub enabled: bool,
     pub checked: bool,
-    pub sub: Vec<Mi>,
+    pub sub: Vec<MenuEntry>,
 }
 
-impl Mi {
+impl MenuEntry {
     fn new(id: &'static str, label: &'static str) -> Self {
-        Mi { id, label, icon: None, enabled: true, checked: false, sub: Vec::new() }
+        MenuEntry { id, label, icon: None, enabled: true, checked: false, sub: Vec::new() }
     }
     fn icon(mut self, i: &'static str) -> Self {
         self.icon = Some(i);
@@ -36,12 +36,12 @@ impl Mi {
         self.checked = v;
         self
     }
-    fn sub(mut self, s: Vec<Mi>) -> Self {
+    fn sub(mut self, s: Vec<MenuEntry>) -> Self {
         self.sub = s;
         self
     }
     fn sep() -> Self {
-        Mi { id: "", label: "", icon: None, enabled: false, checked: false, sub: Vec::new() }
+        MenuEntry { id: "", label: "", icon: None, enabled: false, checked: false, sub: Vec::new() }
     }
     pub(crate) fn is_sep(&self) -> bool {
         self.id.is_empty()
@@ -115,146 +115,146 @@ impl Writer {
     }
 
     /// The first group of every menu: Cut, Copy, Paste, Print
-    fn menu_clip(&self) -> Vec<Mi> {
-        let has_sel = self.hirosa.is_some() || self.editor_ref().has_selection();
+    fn menu_clip(&self) -> Vec<MenuEntry> {
+        let has_sel = self.extent.is_some() || self.editor_ref().has_selection();
         vec![
-            Mi::new("cut", ui::t!("cut")).icon("cut").on(has_sel),
-            Mi::new("copy", ui::t!("copy")).icon("copy").on(has_sel),
-            Mi::new("paste", ui::t!("paste")).icon("paste"),
+            MenuEntry::new("cut", ui::t!("cut")).icon("cut").on(has_sel),
+            MenuEntry::new("copy", ui::t!("copy")).icon("copy").on(has_sel),
+            MenuEntry::new("paste", ui::t!("paste")).icon("paste"),
             // Euro-Office's menu has "Print selection" here; it is for the selected paragraphs
-            Mi::new("f-print-sel", ui::t!("rp_print_selection")).icon("print").on(self.ed.has_selection() && self.hf_edit.is_none() && !self.native && self.code.is_none()),
+            MenuEntry::new("f-print-sel", ui::t!("rp_print_selection")).icon("print").on(self.ed.has_selection() && self.hf_edit.is_none() && !self.native && self.code.is_none()),
         ]
     }
 
-    fn menu_para_group(&self) -> Vec<Mi> {
+    fn menu_para_group(&self) -> Vec<MenuEntry> {
         let p = self.rp_para().unwrap_or_default();
         vec![
-            Mi::new("page-break-before", ui::t!("rp_break_before")).check(p.page_break_before),
-            Mi::new("keep-lines", ui::t!("rp_keep_lines")).check(p.keep_lines == Some(true)),
-            Mi::new("para-adv", ui::t!("rp_para_advanced")).icon("rp-paragraph"),
+            MenuEntry::new("page-break-before", ui::t!("rp_break_before")).check(p.page_break_before),
+            MenuEntry::new("keep-lines", ui::t!("rp_keep_lines")).check(p.keep_lines == Some(true)),
+            MenuEntry::new("para-adv", ui::t!("rp_para_advanced")).icon("rp-paragraph"),
         ]
     }
 
     /// The items from "Add comment" on: comment, link, list items, style
-    fn menu_tail(&self, split: bool) -> Vec<Mi> {
+    fn menu_tail(&self, split: bool) -> Vec<MenuEntry> {
         // The text menu of Euro-Office has a divider between the comment and the link; the table
         // menu has none
-        let mut v = vec![Mi::sep(), Mi::new("comment", ui::t!("rp_add_comment")).icon("ctx-comment-add")];
+        let mut v = vec![MenuEntry::sep(), MenuEntry::new("comment", ui::t!("rp_add_comment")).icon("ctx-comment-add")];
         if split {
-            v.push(Mi::sep());
+            v.push(MenuEntry::sep());
         }
-        v.push(Mi::new("link", ui::t!("rp_link")).icon("inshyperlink"));
+        v.push(MenuEntry::new("link", ui::t!("rp_link")).icon("inshyperlink"));
         let in_list = self.rp_para().is_some_and(|p| p.list != ListKind::None);
         if in_list {
-            v.push(Mi::sep());
-            v.push(Mi::new("list-new", ui::t!("rp_start_new_list")));
-            v.push(Mi::new("list-continue", ui::t!("rp_continue_numbering")));
+            v.push(MenuEntry::sep());
+            v.push(MenuEntry::new("list-new", ui::t!("rp_start_new_list")));
+            v.push(MenuEntry::new("list-continue", ui::t!("rp_continue_numbering")));
         }
         if self.native {
-            v.push(Mi::sep());
+            v.push(MenuEntry::sep());
             let name = self.wearing_style();
-            v.push(Mi::new("style", ui::t!("rp_format_as_style")).sub(vec![
-                Mi::new("style-new", ui::t!("rp_save_as_style")),
-                Mi::new("style-update", intern(&ui::t!("rp_update_style").replace("%1", &name))),
+            v.push(MenuEntry::new("style", ui::t!("rp_format_as_style")).sub(vec![
+                MenuEntry::new("style-new", ui::t!("rp_save_as_style")),
+                MenuEntry::new("style-update", intern(&ui::t!("rp_update_style").replace("%1", &name))),
             ]));
         }
         v
     }
 
     /// The items of the menu that is open
-    pub(crate) fn menu_items(&self) -> Vec<Mi> {
+    pub(crate) fn menu_items(&self) -> Vec<MenuEntry> {
         let mut v = Vec::new();
         match self.menu_kind() {
             MenuKind::Text => {
                 v.extend(self.menu_clip());
                 if self.updatable_field_here() {
-                    v.push(Mi::sep());
-                    v.push(Mi::new("update-field", ui::t!("update_field")));
+                    v.push(MenuEntry::sep());
+                    v.push(MenuEntry::new("update-field", ui::t!("update_field")));
                 }
-                v.push(Mi::sep());
+                v.push(MenuEntry::sep());
                 v.extend(self.menu_para_group());
                 v.extend(self.menu_tail(true));
             }
             MenuKind::Table => {
                 v.extend(self.menu_clip());
-                v.push(Mi::sep());
-                v.push(Mi::new("t-select", ui::t!("rp_select")).sub(vec![
-                    Mi::new("sel-row", ui::t!("rp_select_row")),
-                    Mi::new("sel-col", ui::t!("rp_select_col")),
-                    Mi::new("sel-cell", ui::t!("rp_select_cell")),
-                    Mi::new("sel-table", ui::t!("rp_select_table")),
+                v.push(MenuEntry::sep());
+                v.push(MenuEntry::new("t-select", ui::t!("rp_select")).sub(vec![
+                    MenuEntry::new("sel-row", ui::t!("rp_select_row")),
+                    MenuEntry::new("sel-col", ui::t!("rp_select_col")),
+                    MenuEntry::new("sel-cell", ui::t!("rp_select_cell")),
+                    MenuEntry::new("sel-table", ui::t!("rp_select_table")),
                 ]));
-                v.push(Mi::new("t-insert", ui::t!("rp_insert")).icon("ctx-addcell").sub(vec![
-                    Mi::new("t-col-left", ui::t!("rp_insert_col_left")),
-                    Mi::new("t-col-right", ui::t!("rp_insert_col_right")),
-                    Mi::new("t-row-above", ui::t!("rp_insert_row_above")),
-                    Mi::new("t-row-below", ui::t!("rp_insert_row_below")),
+                v.push(MenuEntry::new("t-insert", ui::t!("rp_insert")).icon("ctx-addcell").sub(vec![
+                    MenuEntry::new("t-col-left", ui::t!("rp_insert_col_left")),
+                    MenuEntry::new("t-col-right", ui::t!("rp_insert_col_right")),
+                    MenuEntry::new("t-row-above", ui::t!("rp_insert_row_above")),
+                    MenuEntry::new("t-row-below", ui::t!("rp_insert_row_below")),
                 ]));
-                v.push(Mi::new("t-delete", ui::t!("rp_delete")).icon("ctx-delcell").sub(vec![
-                    Mi::new("t-del-row", ui::t!("rp_delete_row")),
-                    Mi::new("t-del-col", ui::t!("rp_delete_col")),
-                    Mi::new("t-del-table", ui::t!("rp_delete_table")),
+                v.push(MenuEntry::new("t-delete", ui::t!("rp_delete")).icon("ctx-delcell").sub(vec![
+                    MenuEntry::new("t-del-row", ui::t!("rp_delete_row")),
+                    MenuEntry::new("t-del-col", ui::t!("rp_delete_col")),
+                    MenuEntry::new("t-del-table", ui::t!("rp_delete_table")),
                 ]));
-                v.push(Mi::sep());
-                v.push(Mi::new("cell-merge", ui::t!("rp_merge_cells")).icon("ctx-merge").on(self.cell_can_merge()));
-                v.push(Mi::new("cell-split", ui::t!("rp_split_cells")).on(self.cell_can_split()));
-                v.push(Mi::sep());
-                v.push(Mi::new("t-dist-rows", ui::t!("rp_distribute_rows")));
-                v.push(Mi::new("t-dist-cols", ui::t!("rp_distribute_cols")));
-                v.push(Mi::sep());
+                v.push(MenuEntry::sep());
+                v.push(MenuEntry::new("cell-merge", ui::t!("rp_merge_cells")).icon("ctx-merge").on(self.cell_can_merge()));
+                v.push(MenuEntry::new("cell-split", ui::t!("rp_split_cells")).on(self.cell_can_split()));
+                v.push(MenuEntry::sep());
+                v.push(MenuEntry::new("t-dist-rows", ui::t!("rp_distribute_rows")));
+                v.push(MenuEntry::new("t-dist-cols", ui::t!("rp_distribute_cols")));
+                v.push(MenuEntry::sep());
                 let (valign, halign) = self.cell_alignment();
-                v.push(Mi::new("cell-align", ui::t!("rp_cell_alignment")).sub(vec![
-                    Mi::new("cell-top", ui::t!("rp_align_top")).check(valign == 0),
-                    Mi::new("cell-middle", ui::t!("rp_align_middle")).check(valign == 1),
-                    Mi::new("cell-bottom", ui::t!("rp_align_bottom")).check(valign == 2),
-                    Mi::sep(),
-                    Mi::new("cell-left", ui::t!("left")).check(halign == 0),
-                    Mi::new("cell-center", ui::t!("centre")).check(halign == 1),
-                    Mi::new("cell-right", ui::t!("right")).check(halign == 2),
-                    Mi::new("cell-just", ui::t!("justify")).check(halign == 3),
+                v.push(MenuEntry::new("cell-align", ui::t!("rp_cell_alignment")).sub(vec![
+                    MenuEntry::new("cell-top", ui::t!("rp_align_top")).check(valign == 0),
+                    MenuEntry::new("cell-middle", ui::t!("rp_align_middle")).check(valign == 1),
+                    MenuEntry::new("cell-bottom", ui::t!("rp_align_bottom")).check(valign == 2),
+                    MenuEntry::sep(),
+                    MenuEntry::new("cell-left", ui::t!("left")).check(halign == 0),
+                    MenuEntry::new("cell-center", ui::t!("centre")).check(halign == 1),
+                    MenuEntry::new("cell-right", ui::t!("right")).check(halign == 2),
+                    MenuEntry::new("cell-just", ui::t!("justify")).check(halign == 3),
                 ]));
                 let dir = self.cell_direction();
-                v.push(Mi::new("cell-dir", ui::t!("rp_text_direction")).icon("ctx-textdir").sub(vec![
-                    Mi::new("cell-dir-h", ui::t!("rp_dir_horizontal")).check(dir == 0),
-                    Mi::new("cell-dir-90", ui::t!("rp_dir_rotate90")).check(dir == 1),
-                    Mi::new("cell-dir-270", ui::t!("rp_dir_rotate270")).check(dir == 2),
+                v.push(MenuEntry::new("cell-dir", ui::t!("rp_text_direction")).icon("ctx-textdir").sub(vec![
+                    MenuEntry::new("cell-dir-h", ui::t!("rp_dir_horizontal")).check(dir == 0),
+                    MenuEntry::new("cell-dir-90", ui::t!("rp_dir_rotate90")).check(dir == 1),
+                    MenuEntry::new("cell-dir-270", ui::t!("rp_dir_rotate270")).check(dir == 2),
                 ]));
-                v.push(Mi::sep());
-                v.push(Mi::new("table-caption", ui::t!("rp_insert_caption")));
-                v.push(Mi::sep());
-                v.push(Mi::new("table-adv", ui::t!("rp_table_advanced")).icon("instable"));
+                v.push(MenuEntry::sep());
+                v.push(MenuEntry::new("table-caption", ui::t!("rp_insert_caption")));
+                v.push(MenuEntry::sep());
+                v.push(MenuEntry::new("table-adv", ui::t!("rp_table_advanced")).icon("instable"));
                 v.extend(self.menu_tail(false));
                 // The paragraph's advanced settings come after the link in the table menu
                 let at = v.iter().position(|m| m.id == "link").map(|i| i + 1).unwrap_or(v.len());
-                v.splice(at..at, [Mi::sep(), Mi::new("para-adv", ui::t!("rp_para_advanced")).icon("rp-paragraph")]);
+                v.splice(at..at, [MenuEntry::sep(), MenuEntry::new("para-adv", ui::t!("rp_para_advanced")).icon("rp-paragraph")]);
             }
             MenuKind::Picture => {
                 // A picture in the line can be cut and copied; one anchored on the page is not offered
                 let can = self.picked_picture().is_some();
                 v.extend(self.menu_clip().into_iter().map(|m| if matches!(m.id, "cut" | "copy") { m.on(can) } else { m }));
-                v.push(Mi::sep());
-                v.push(Mi::new("img-caption", ui::t!("rp_insert_caption")).on(false));
-                v.push(Mi::sep());
-                v.push(Mi::new("link", ui::t!("rp_link")).icon("inshyperlink"));
-                v.push(Mi::sep());
-                v.push(Mi::new("img-fit", ui::t!("rp_fit_margins")));
-                v.push(Mi::new("img-adv", ui::t!("rp_image_advanced")).icon("insimage-c"));
+                v.push(MenuEntry::sep());
+                v.push(MenuEntry::new("img-caption", ui::t!("rp_insert_caption")).on(false));
+                v.push(MenuEntry::sep());
+                v.push(MenuEntry::new("link", ui::t!("rp_link")).icon("inshyperlink"));
+                v.push(MenuEntry::sep());
+                v.push(MenuEntry::new("img-fit", ui::t!("rp_fit_margins")));
+                v.push(MenuEntry::new("img-adv", ui::t!("rp_image_advanced")).icon("insimage-c"));
             }
             MenuKind::Shape => {
                 v.extend(self.menu_clip().into_iter().map(|m| if matches!(m.id, "cut" | "copy") { m.on(false) } else { m }));
-                v.push(Mi::sep());
+                v.push(MenuEntry::sep());
                 if self.draw_sel.is_none() {
                     // A page-anchored shape: its order among the shapes
-                    v.push(Mi::new("order", ui::t!("rp_order")).sub(vec![
-                        Mi::new("img-movefrwd", ui::t!("rp_order_forward")),
-                        Mi::new("img-movebkwd", ui::t!("rp_order_backward")),
+                    v.push(MenuEntry::new("order", ui::t!("rp_order")).sub(vec![
+                        MenuEntry::new("img-movefrwd", ui::t!("rp_order_forward")),
+                        MenuEntry::new("img-movebkwd", ui::t!("rp_order_backward")),
                     ]));
                 } else {
-                    v.push(Mi::new("img-adv", ui::t!("rp_shape_advanced")).icon("insshape"));
+                    v.push(MenuEntry::new("img-adv", ui::t!("rp_shape_advanced")).icon("insshape"));
                 }
             }
             MenuKind::Header(footer) => {
-                v.push(Mi::new(if footer { "edit-footer" } else { "edit-header" }, if footer { ui::t!("rp_edit_footer") } else { ui::t!("rp_edit_header") }).icon("edit-header"));
+                v.push(MenuEntry::new(if footer { "edit-footer" } else { "edit-header" }, if footer { ui::t!("rp_edit_footer") } else { ui::t!("rp_edit_header") }).icon("edit-header"));
             }
         }
         v
@@ -292,7 +292,7 @@ impl Writer {
 
     /// The table, the rows and the grid columns of the selected cells when they can become one cell
     fn merge_rect(&self) -> Option<(usize, std::ops::Range<usize>, std::ops::Range<usize>)> {
-        let h = self.hani()?;
+        let h = self.range_of()?;
         let t = h.cells?.0;
         let (rows, g) = self.doc.tables().nth(t)?.merge_range(&h.mark)?;
         Some((t, rows, g))
@@ -307,7 +307,7 @@ impl Writer {
     /// merged down over its rows, and holds the texts of all of them in reading order
     pub(crate) fn cell_merge(&mut self) {
         let Some((table, rows, g)) = self.merge_rect() else { return };
-        self.hirosa = None;
+        self.extent = None;
         let row = rows.start;
         self.table_edit_pub(|t| t.merge_cells(rows.clone(), &g));
         let col = self.doc.tables().nth(table).map_or(0, |t| t.cell_at_grid(row, g.start));
@@ -319,7 +319,7 @@ impl Writer {
     pub(crate) fn select_in_table(&mut self, id: &str) {
         let Some((ti, row, col, rows, cols)) = self.cursor_table() else { return };
         if id == "sel-cell" {
-            self.hirosa = None;
+            self.extent = None;
             self.ed.select_all();
             return;
         }
@@ -334,9 +334,9 @@ impl Writer {
         };
         let len = |t: &Self, r: usize, c: usize| t.ten_no_text(Some((ti, r, c))).len();
         let end_c = c1;
-        let a = Ten { cell: Some((ti, r0, c0)), byte: 0 };
-        let b = Ten { cell: Some((ti, r1, end_c)), byte: len(self, r1, end_c) };
-        self.hirosa = Some((a, b));
+        let a = TextPoint { cell: Some((ti, r0, c0)), byte: 0 };
+        let b = TextPoint { cell: Some((ti, r1, end_c)), byte: len(self, r1, end_c) };
+        self.extent = Some((a, b));
     }
 
     /// Whether the table has no merged cell, no vertical merge and no padding cell: a grid in
@@ -576,19 +576,19 @@ impl Writer {
             "cell-bottom" => self.run_cmd("bottom", cx),
             "cell-left" => self.para(|p| {
                 p.align = Align::Left;
-                p.align_itta = true;
+                p.align_explicit = true;
             }),
             "cell-center" => self.para(|p| {
                 p.align = Align::Center;
-                p.align_itta = true;
+                p.align_explicit = true;
             }),
             "cell-right" => self.para(|p| {
                 p.align = Align::Right;
-                p.align_itta = true;
+                p.align_explicit = true;
             }),
             "cell-just" => self.para(|p| {
                 p.align = Align::Justify;
-                p.align_itta = true;
+                p.align_explicit = true;
             }),
             "cell-dir-h" => self.cell(|c| c.text_dir = Some(typeset::TextDir::LrTb)),
             "cell-dir-90" => self.cell(|c| c.text_dir = Some(typeset::TextDir::TbRl)),
@@ -616,7 +616,7 @@ impl Writer {
         let (mx, my) = self.menu_at?;
         let c: Chrome = ui::theme::chrome(dk, ui::theme::App::Doc);
         let us = self.ui_scale;
-        fn to_item(m: &Mi) -> ui::menu::Item {
+        fn to_item(m: &MenuEntry) -> ui::menu::Item {
             if m.is_sep() {
                 return ui::menu::Item::separator();
             }

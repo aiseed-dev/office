@@ -23,7 +23,7 @@ fn main() -> Result<(), String> {
             doc.header.paragraphs.len(), doc.header.blocks.len(), doc.header.anchors.len(),
             doc.footer.blocks.len(), doc.footer.anchors.len(), doc.first_footer.as_ref().map(|f| (f.paragraphs.len(), f.blocks.len())));
         match typeset::font::resolve(&name) {
-            Some(f) => println!("font {name:?} -> {:?} index {} ({}) okuri={:?} agari={:?}", f.path, f.index, f.name, typeset::font::line_em(Some(&name)), typeset::font::agari_em(Some(&name))),
+            Some(f) => println!("font {name:?} -> {:?} index {} ({}) okuri={:?} agari={:?}", f.path, f.index, f.name, typeset::font::line_em(Some(&name)), typeset::font::line_ascent_em(Some(&name))),
             None => println!("font {name:?} -> none; substitute {:?}",
                 typeset::font::substitute(&name).map(|f| (f.path.clone(), f.index))),
         }
@@ -115,8 +115,8 @@ fn main() -> Result<(), String> {
             }
         }
         // TABLE=n: the cell boxes of table n (0 by default)
-        let hyou: usize = std::env::var("TABLE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-        for cb in sheet.cell_boxes.iter().filter(|c| c.table == hyou) {
+        let table_block: usize = std::env::var("TABLE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        for cb in sheet.cell_boxes.iter().filter(|c| c.table == table_block) {
             println!("cell ({},{}) x={:.1} top={:.1} w={:.1} h={:.1}", cb.row, cb.col, cb.x_mm, cb.top_mm, cb.w_mm, cb.h_mm);
         }
         println!("sheet.anchors_at = {}", sheet.anchors_at.len());

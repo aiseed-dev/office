@@ -258,9 +258,9 @@ fn border_pen_in(seg: &str) -> Option<typeset::BorderPen> {
 fn part_media<R: Read + Seek>(
     zip: &mut zip::ZipArchive<R>,
     part: &str,
-    moto: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
+    old_one: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
 ) -> std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>> {
-    let mut out = moto.clone();
+    let mut out = old_one.clone();
     let (dir, name) = part.rsplit_once('/').unwrap_or(("", part));
     let rels_path = if dir.is_empty() {
         format!("_rels/{name}.rels")
@@ -274,24 +274,24 @@ fn part_media<R: Read + Seek>(
         }
         Err(_) => return out,
     }
-    let mut mato: Vec<(String, String)> = Vec::new();
+    let mut rel_targets: Vec<(String, String)> = Vec::new();
     for r in rels.split("<Relationship").skip(1) {
         let r = &r[..r.find('>').unwrap_or(r.len())];
-        let hiku = |k: &str| -> Option<String> {
+        let draw = |k: &str| -> Option<String> {
             let i = r.find(k)? + k.len();
             let e = r[i..].find('"')? + i;
             Some(r[i..e].to_string())
         };
-        let (Some(id), Some(t)) = (hiku("Id=\""), hiku("Target=\"")) else { continue };
+        let (Some(id), Some(t)) = (draw("Id=\""), draw("Target=\"")) else { continue };
         // absolute ("/word/media/image1.png") and relative ("media/image1.png")
         // both name the same part
         let rel = t.trim_start_matches('/');
         let rel = rel.strip_prefix("word/").unwrap_or(rel);
         if rel.starts_with("media/") {
-            mato.push((id, format!("word/{rel}")));
+            rel_targets.push((id, format!("word/{rel}")));
         }
     }
-    for (id, path) in mato {
+    for (id, path) in rel_targets {
         if let Ok(mut mf) = zip.by_name(&path) {
             let mut buf = Vec::new();
             if mf.read_to_end(&mut buf).is_ok() {
@@ -474,7 +474,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // 見ていませんでした(2026-08-31。内閣府の調査票の `○` が9か所)
     let numxml = pkg.text("numbering", "word/numbering.xml");
     let numxml = with_linked_levels(numxml);
-    let shirushi = num_markers(&numxml);
+    let mark_of = num_markers(&numxml);
     let list_defs = list_defs(&numxml);
 
     // 設定(settings.xml)。欧文ハイフネーションの旗を読む
@@ -498,8 +498,8 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // コメント(comments.xml)。id → 本文。本文の参照より先に読む
     let cxml = pkg.text("comments", "word/comments.xml");
     let cmap = parse_comments(&cxml);
-    let sagari = num_indents(&numxml);
-    let (mut doc, mut rep) = parse_document_rels_num(&xml, &media, &cmap, &pkg.targets, &shirushi, &sagari);
+    let descent = num_indents(&numxml);
+    let (mut doc, mut rep) = parse_document_rels_num(&xml, &media, &cmap, &pkg.targets, &mark_of, &descent);
     // このアプリのペン(joink)は原文控えから筆へ読み戻す
     extract_ink(&mut doc);
     extract_shapes(&mut doc);
@@ -507,8 +507,8 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // or a header is lost just the same (2026-10-21)
     doc.tracked_changes = package_has_tracked_changes(&mut pkg.zip);
     if !styxml.is_empty() {
-        doc.styles = parse_styles_num(&styxml, &shirushi, &sagari);
-        hyou_no_kei(&mut doc, &styxml);
+        doc.styles = parse_styles_num(&styxml, &mark_of, &descent);
+        table_borders_from_styles(&mut doc, &styxml);
         // (2026-09-09 の註)Normal の書体・大きさを文書の既定に写す直しは戻した。
         // Normal に基づかないスタイルの段落まで Normal の値を受けてしまい、288 枚の
         // 比較で頁数の一致が 187 → 148 に落ちた。Word の重ね順は docDefaults <
@@ -518,7 +518,7 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     }
     // The lists by the number the paragraphs name (a preset of the gallery counts by itself)
     doc.list_defs = list_defs;
-    tblind_wo_naosu(&mut doc, &sxml);
+    fix_table_indents(&mut doc, &sxml);
     if !pxml.is_empty() {
         doc.props = core_props(&pxml);
     }
@@ -559,10 +559,10 @@ fn read_parts<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     {
         let head = xml.find('>').map(|e| &xml[..e + 1]).unwrap_or("");
         let decls = head.find(char::is_whitespace).map(|i| &head[i..head.len() - 1]).unwrap_or("").trim_end_matches('/');
-        let (decls, media_c, cmap_c, targets_c, shirushi_c, sagari_c) =
-            (decls.to_string(), media.clone(), cmap.clone(), pkg.targets.clone(), shirushi.clone(), sagari.clone());
+        let (decls, media_c, cmap_c, targets_c, marks_c, descent_c) =
+            (decls.to_string(), media.clone(), cmap.clone(), pkg.targets.clone(), mark_of.clone(), descent.clone());
         doc.box_reader = typeset::BoxReader(Some(std::sync::Arc::new(move |c: &str| {
-            text_box_blocks(c, &decls, &media_c, &cmap_c, &targets_c, &shirushi_c, &sagari_c)
+            text_box_blocks(c, &decls, &media_c, &cmap_c, &targets_c, &marks_c, &descent_c)
         })));
         doc.sync_text_boxes();
     }
@@ -961,9 +961,9 @@ pub(super) struct SavedCell {
 /// 1つしか持てないので、**和文を含む run は和文の書体**(言っていなければ
 /// `None` = 文書の既定の和文の書体)、半角だけの run は欧文の書体にします。
 /// `w:hint="eastAsia"` の run は半角も和文の書体です
-pub(super) fn erabu_font(text: &str, ea: &Option<String>, latin: &Option<String>, hint_ea: bool) -> Option<String> {
-    let wabun = hint_ea || typeset::font::east_asian_text(text, hint_ea);
-    if wabun {
+pub(super) fn choose_font(text: &str, ea: &Option<String>, latin: &Option<String>, hint_ea: bool) -> Option<String> {
+    let japanese = hint_ea || typeset::font::east_asian_text(text, hint_ea);
+    if japanese {
         ea.clone()
     } else {
         latin.clone().or_else(|| ea.clone())
@@ -973,18 +973,18 @@ pub(super) fn erabu_font(text: &str, ea: &Option<String>, latin: &Option<String>
 /// **run の字を、和文と欧文の塊に切る。** 返りは (字, 和文か)。欧文の書体が無い、
 /// `w:hint="eastAsia"`、全部同じ種類、のときは 1 つのまま。空白は前の塊に付ける
 /// (Word も空白は前後の字の書体に従う)
-pub(super) fn kiru_moji(text: &str, ea: &Option<String>, latin: &Option<String>, hint_ea: bool) -> Vec<(String, bool)> {
+pub(super) fn split_by_face(text: &str, ea: &Option<String>, latin: &Option<String>, hint_ea: bool) -> Vec<(String, bool)> {
     // Which face a character takes follows the block it is in, not whether
     // it is ASCII (ECMA-376 17.3.2.26). EN DASH is a High ANSI character,
     // so ` – December` stays in one Latin piece (2026-09-21)
-    let wa_of = |c: char| typeset::font::east_asian_slot(c, hint_ea);
+    let is_wide = |c: char| typeset::font::east_asian_slot(c, hint_ea);
     // The hint only moves the ambiguous characters to the East Asian slot; ASCII stays in the
     // ASCII slot (17.3.2.26), so a run with `w:hint="eastAsia"` and no `w:eastAsia` keeps its
     // Latin face for its Latin text
-    let wabun_all = latin.is_none() || latin == ea;
-    let hitotsu = text.chars().all(wa_of) || !text.chars().any(wa_of);
-    if wabun_all || hitotsu {
-        return vec![(text.to_string(), text.chars().any(wa_of))];
+    let japanese_all = latin.is_none() || latin == ea;
+    let single = text.chars().all(is_wide) || !text.chars().any(is_wide);
+    if japanese_all || single {
+        return vec![(text.to_string(), text.chars().any(is_wide))];
     }
     typeset::font::split_by_slot(text, hint_ea)
 }
@@ -1523,7 +1523,7 @@ pub(super) fn carry_math(raw: &str, decls: &std::collections::BTreeMap<String, S
 
 /// 数式の画像の代替テキストに付ける印。**この印で始まるものだけ**を原文と
 /// 見なす — 人が書いた説明文を式と読み違えない。読み書きの両側で使う
-pub(super) const TEX_SIRUSI: &str = "officework:tex:";
+pub(super) const TEX_MARK: &str = "officework:tex:";
 
 /// The pictures a floating group (`wpg:wgp`) holds, one entry per
 /// `pic:pic`, each keeping the `pic:pic` element as its mark.
@@ -1867,10 +1867,10 @@ pub(super) fn image_of_in(
             // A drawn shape in the line (a rule under a heading): no
             // picture, a preset geometry, and the size in wp:extent. It is
             // carried as an image with the XML in `shape` (2026-09-19)
-            let kaku = raw.contains("<wp:inline")
+            let is_inline = raw.contains("<wp:inline")
                 && raw.contains("<wps:wsp")
                 && (raw.contains("<a:prstGeom") || raw.contains("<a:custGeom"));
-            if !kaku {
+            if !is_inline {
                 return None;
             }
             let cx: f32 = grab("cx=\"")?.parse().ok()?;
@@ -1911,8 +1911,8 @@ pub(super) fn image_of_in(
     // **数式なら原文(LaTeX)が代替テキストに積んである。** 拾わないと、
     // こちらで書いた数式を開き直したとき絵のままで直せない
     let tex = grab("descr=\"")
-        .filter(|d| d.starts_with(TEX_SIRUSI))
-        .map(|d| unesc(&d[TEX_SIRUSI.len()..]));
+        .filter(|d| d.starts_with(TEX_MARK))
+        .map(|d| unesc(&d[TEX_MARK.len()..]));
     Some(typeset::InlineImage { bytes, w_mm: cx / 36000.0, h_mm: cy / 36000.0, tex, src: None,
         off: 0, shape: None, fill: shown_of(raw), parts: Vec::new(), valign: effect_valign(raw) })
 }
@@ -2759,10 +2759,10 @@ pub(super) fn parse_styles(xml: &str) -> Vec<typeset::StyleInfo> {
 /// 書かないので、これを読まないと箇条書きがただの段落になります(2026-09-03)
 pub(super) fn parse_styles_num(
     xml: &str,
-    shirushi: &Marks,
+    mark_of: &Marks,
     // The indent of every numbering level ([`num_indents`]), for a style that
     // names a `w:numPr` and no `w:ind` of its own
-    sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
+    descent: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 ) -> Vec<typeset::StyleInfo> {
     /// スタイルの `w:rPr` と `w:pPr` から見た目を読む。**読むだけ**です。
 /// スタイルの段落の見た目(`w:pPr` の中)。読めない物は「言わない」のまま
@@ -2771,8 +2771,8 @@ fn style_para(
     // The list of the style: its own `w:numId`, or the one of a style below it when it states a
     // level alone
     num: Option<u32>,
-    shirushi: &Marks,
-    sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
+    mark_of: &Marks,
+    descent: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 ) -> typeset::StyleParaLook {
     let val = |tag: &str| -> Option<String> {
         let t = format!("<{tag}");
@@ -2788,15 +2788,15 @@ fn style_para(
         // twip の 20 分の1が pt
         v.parse::<f32>().ok().map(|t| t / 20.0)
     };
-    let gyou = {
+    let row_text = {
         let line = body
             .find("<w:spacing")
             .and_then(|n| body[n..].find('>').map(|e| (n, n + e)))
             .map(|(n, e)| (attr_of(&body[n..e], "w:line"), attr_of(&body[n..e], "w:lineRule")));
         match line {
             Some((l, rule)) => {
-                let (bai, pt) = gyou_bairitsu(l.parse::<f32>().ok(), Some(rule));
-                ((bai > 0.0).then_some(bai), pt)
+                let (w_ratio, pt) = line_multiple(l.parse::<f32>().ok(), Some(rule));
+                ((w_ratio > 0.0).then_some(w_ratio), pt)
             }
             None => (None, None),
         }
@@ -2824,7 +2824,7 @@ fn style_para(
         .and_then(|b| attr_of(b, "w:val").parse::<u8>().ok())
         .unwrap_or(0)
         .min(8);
-    let (dan_left, dan_hang, dan_no_tab) = match num.and_then(|n| sagari.get(&(n, level))) {
+    let (level_left, level_hang, level_no_tab) = match num.and_then(|n| descent.get(&(n, level))) {
         Some((left, hang, no_tab)) => (Some(*left as f32), Some(-*hang as f32), Some(*no_tab)),
         None => (None, None, None),
     };
@@ -2845,8 +2845,8 @@ fn style_para(
         auto_before: spacing_flag("w:beforeAutospacing"),
         auto_after: spacing_flag("w:afterAutospacing"),
         // 行間は 240 が1行(docx の決め)。`exact` / `atLeast` は pt で持つ
-        line_spacing: gyou.0,
-        line_pt: gyou.1,
+        line_spacing: row_text.0,
+        line_pt: row_text.1,
         indent: ind(body, "w:left").map(|t| (t / 480.0).round().clamp(0.0, 9.0) as u8),
         // `w:left` is twips (ECMA-376 17.3.1.12); the step count above
         // cannot hold it exactly
@@ -2857,9 +2857,9 @@ fn style_para(
             .or_else(|| ind(body, "w:hanging").map(|v| -v))
             .map(|v| v as i32),
         // The numbering level's indent, apart from the style's own
-        list_left_twips: dan_left.map(|t| t as i32),
-        list_first_twips: dan_hang.map(|v| v as i32),
-        list_indent: dan_left.map(|t| (t / 480.0).round().clamp(0.0, 9.0) as u8),
+        list_left_twips: level_left.map(|t| t as i32),
+        list_first_twips: level_hang.map(|v| v as i32),
+        list_indent: level_left.map(|t| (t / 480.0).round().clamp(0.0, 9.0) as u8),
         // Tab stops (`w:pPr/w:tabs/w:tab w:pos`, ECMA-376 17.3.1.38).
         // Only the stops inside `w:tabs` count; a `w:tab` elsewhere is
         // the tab character itself
@@ -2867,24 +2867,24 @@ fn style_para(
         tabs_stated: false,
         // **箇条書き。** `w:numPr` の `w:numId` を印の表で引きます
         list: num.map(|n| {
-            match shirushi.get(&(n, level)) {
-                Some((_, kazu, _, _)) => if *kazu { typeset::ListKind::Number } else { typeset::ListKind::Bullet },
+            match mark_of.get(&(n, level)) {
+                Some((_, number_of, _, _)) => if *number_of { typeset::ListKind::Number } else { typeset::ListKind::Bullet },
                 // 表が無い docx は numId の決め打ち(本文の側と同じ約束)
                 None => if n == 2 { typeset::ListKind::Number } else { typeset::ListKind::Bullet },
             }
         }),
-        list_text: num.and_then(|n| shirushi.get(&(n, level)).map(|(t, _, _, _)| t.clone())),
+        list_text: num.and_then(|n| mark_of.get(&(n, level)).map(|(t, _, _, _)| t.clone())),
         // The colour of the mark alone (`w:lvl/w:rPr/w:color`)
-        list_color: num.and_then(|n| shirushi.get(&(n, level)).and_then(|(_, _, c, _)| c.color.clone())),
-        list_size_pt: num.and_then(|n| shirushi.get(&(n, level)).and_then(|(_, _, c, _)| c.size_pt)),
-        list_jc: num.and_then(|n| shirushi.get(&(n, level)).map(|(_, _, c, _)| c.jc)),
+        list_color: num.and_then(|n| mark_of.get(&(n, level)).and_then(|(_, _, c, _)| c.color.clone())),
+        list_size_pt: num.and_then(|n| mark_of.get(&(n, level)).and_then(|(_, _, c, _)| c.size_pt)),
+        list_jc: num.and_then(|n| mark_of.get(&(n, level)).map(|(_, _, c, _)| c.jc)),
         // 番号の形(`w:numFmt`)と、どの番号付けか(`w:numId`)
-        list_fmt: num.and_then(|n| shirushi.get(&(n, level)).map(|(_, _, _, f)| *f)),
+        list_fmt: num.and_then(|n| mark_of.get(&(n, level)).map(|(_, _, _, f)| *f)),
         list_id: num.filter(|n| *n > 0),
         list_level: num.map(|_| level),
         // What the level puts between the mark and the text (`w:suff`,
         // ECMA-376 17.9.28)
-        list_no_tab: dan_no_tab,
+        list_no_tab: level_no_tab,
         // **段落の罫線。** 本文の `w:pBdr` と同じ辺を読みます
         border: pbdr_of(body),
         // **The paragraph's band** (`w:pPr/w:shd w:fill`, ECMA-376 17.3.1.31).
@@ -2923,26 +2923,26 @@ fn style_para(
 fn table_style(body: &str) -> typeset::TableStyleLook {
     let mut t = typeset::TableStyleLook::default();
     // 条件つきの塊を先に切り分けます。残りが表全体の分です
-    let mut zentai = String::new();
+    let mut all_text = String::new();
     let mut at = 0usize;
-    let mut jouken: Vec<(String, &str)> = Vec::new();
+    let mut conditions: Vec<(String, &str)> = Vec::new();
     while let Some(k) = body[at..].find("<w:tblStylePr ") {
         let i = at + k;
-        zentai.push_str(&body[at..i]);
+        all_text.push_str(&body[at..i]);
         let e = body[i..]
             .find("</w:tblStylePr>")
             .map(|e| i + e + 15)
             .unwrap_or(body.len());
-        let atama = body[i..].find('>').map(|q| i + q).unwrap_or(i);
-        let na = attr_of(&body[i..atama], "w:type");
-        jouken.push((na, &body[i..e]));
+        let head_at = body[i..].find('>').map(|q| i + q).unwrap_or(i);
+        let the_name = attr_of(&body[i..head_at], "w:type");
+        conditions.push((the_name, &body[i..e]));
         at = e;
     }
-    zentai.push_str(&body[at..]);
-    t.base = table_cond(&zentai);
-    for (na, blk) in jouken {
+    all_text.push_str(&body[at..]);
+    t.base = table_cond(&all_text);
+    for (the_name, blk) in conditions {
         let c = table_cond(blk);
-        match na.as_str() {
+        match the_name.as_str() {
             "firstRow" => t.first_row = c,
             "lastRow" => t.last_row = c,
             "firstCol" => t.first_col = c,
@@ -2955,20 +2955,20 @@ fn table_style(body: &str) -> typeset::TableStyleLook {
             _ => {}
         }
     }
-    let kazu = |na: &str| -> u8 {
+    let number_of = |the_name: &str| -> u8 {
         // **その札の中だけ**を見ます。頭から探すと、手前の別の札の
         // `w:val` を拾います
-        zentai
-            .find(na)
-            .and_then(|k| zentai[k..].find('>').map(|e| (k, k + e)))
-            .map(|(k, e)| attr_of(&zentai[k..e], "w:val"))
+        all_text
+            .find(the_name)
+            .and_then(|k| all_text[k..].find('>').map(|e| (k, k + e)))
+            .map(|(k, e)| attr_of(&all_text[k..e], "w:val"))
             .and_then(|v| v.parse().ok())
             .unwrap_or(0)
     };
-    t.row_band = kazu("<w:tblStyleRowBandSize");
-    t.col_band = kazu("<w:tblStyleColBandSize");
-    t.cell_mar_mm = cell_mar(&zentai);
-    t.borders = tbl_borders(&zentai);
+    t.row_band = number_of("<w:tblStyleRowBandSize");
+    t.col_band = number_of("<w:tblStyleColBandSize");
+    t.cell_mar_mm = cell_mar(&all_text);
+    t.borders = tbl_borders(&all_text);
     t
 }
 
@@ -3015,36 +3015,36 @@ fn table_cond(blk: &str) -> typeset::TableCond {
     // reads them (ECMA-376 17.3.4)
     if let Some(k) = blk.find("<w:tcBorders>") {
         let e = blk[k..].find("</w:tcBorders>").map(|e| k + e).unwrap_or(blk.len());
-        let naka = &blk[k..e];
+        let inner_xml = &blk[k..e];
         let mut b = typeset::CellBorders::default();
-        let mut atta = false;
-        for (na, set) in [("top", 0usize), ("left", 1), ("bottom", 2), ("right", 3)] {
-            let pat = format!("<w:{na} ");
-            let Some(i) = naka.find(&pat) else { continue };
-            let j = naka[i..].find('>').map(|q| i + q).unwrap_or(naka.len());
-            let seg = &naka[i..j];
+        let mut found = false;
+        for (the_name, set) in [("top", 0usize), ("left", 1), ("bottom", 2), ("right", 3)] {
+            let pat = format!("<w:{the_name} ");
+            let Some(i) = inner_xml.find(&pat) else { continue };
+            let j = inner_xml[i..].find('>').map(|q| i + q).unwrap_or(inner_xml.len());
+            let seg = &inner_xml[i..j];
             let val = attr_of(seg, "w:val");
-            let hiku = !matches!(val.as_str(), "nil" | "none");
+            let draw = !matches!(val.as_str(), "nil" | "none");
             let sz = attr_of(seg, "w:sz").parse::<f32>().unwrap_or(0.0);
-            let hon: u8 = match val.as_str() {
+            let n_strokes: u8 = match val.as_str() {
                 "double" => 2,
                 "triple" => 3,
                 _ => 1,
             };
-            let pt = sz / 8.0 * (2 * hon - 1) as f32;
-            let iro = Some(attr_of(seg, "w:color"))
+            let pt = sz / 8.0 * (2 * n_strokes - 1) as f32;
+            let colour = Some(attr_of(seg, "w:color"))
                 .filter(|v| v != "auto")
                 .and_then(|v| typeset::hex3(&v));
-            atta = true;
+            found = true;
             b.pens[set] = border_pen_in(seg);
             match set {
-                0 => { b.top = Some(hiku); b.top_pt = if hiku { pt } else { 0.0 }; b.top_lines = hon; b.top_rgb = iro; }
-                1 => { b.left = Some(hiku); b.left_pt = if hiku { pt } else { 0.0 }; b.left_lines = hon; b.left_rgb = iro; }
-                2 => { b.bottom = Some(hiku); b.bottom_pt = if hiku { pt } else { 0.0 }; b.bottom_lines = hon; b.bottom_rgb = iro; }
-                _ => { b.right = Some(hiku); b.right_pt = if hiku { pt } else { 0.0 }; b.right_lines = hon; b.right_rgb = iro; }
+                0 => { b.top = Some(draw); b.top_pt = if draw { pt } else { 0.0 }; b.top_lines = n_strokes; b.top_rgb = colour; }
+                1 => { b.left = Some(draw); b.left_pt = if draw { pt } else { 0.0 }; b.left_lines = n_strokes; b.left_rgb = colour; }
+                2 => { b.bottom = Some(draw); b.bottom_pt = if draw { pt } else { 0.0 }; b.bottom_lines = n_strokes; b.bottom_rgb = colour; }
+                _ => { b.right = Some(draw); b.right_pt = if draw { pt } else { 0.0 }; b.right_lines = n_strokes; b.right_rgb = colour; }
             }
         }
-        if atta {
+        if found {
             c.cell_borders = Some(b);
         }
     }
@@ -3055,33 +3055,33 @@ fn table_cond(blk: &str) -> typeset::TableCond {
 fn cell_mar(body: &str) -> Option<[f32; 4]> {
     let k = body.find("<w:tblCellMar>")?;
     let e = body[k..].find("</w:tblCellMar>").map(|e| k + e)?;
-    let naka = &body[k..e];
-    let hen = |na: &str| -> f32 {
-        // **その辺の札の中だけ**を見ます(上の `kazu` と同じ理由)
-        naka.find(na)
-            .and_then(|p| naka[p..].find('>').map(|q| (p, p + q)))
-            .map(|(p, q)| attr_of(&naka[p..q], "w:w"))
+    let inner_xml = &body[k..e];
+    let edge = |the_name: &str| -> f32 {
+        // **その辺の札の中だけ**を見ます(上の `number_of` と同じ理由)
+        inner_xml.find(the_name)
+            .and_then(|p| inner_xml[p..].find('>').map(|q| (p, p + q)))
+            .map(|(p, q)| attr_of(&inner_xml[p..q], "w:w"))
             .and_then(|v| v.parse::<f32>().ok())
             // twip → mm
             .map(|v| v * 25.4 / 1440.0)
             .unwrap_or(0.0)
     };
-    Some([hen("<w:top"), hen("<w:right"), hen("<w:bottom"), hen("<w:left")])
+    Some([edge("<w:top"), edge("<w:right"), edge("<w:bottom"), edge("<w:left")])
 }
 
 /// スタイルの `w:tblBorders`(辺だけ)
 fn tbl_borders(body: &str) -> Option<typeset::TableBorders> {
     let k = body.find("<w:tblBorders>")?;
     let e = body[k..].find("</w:tblBorders>").map(|e| k + e)?;
-    let naka = &body[k..e];
-    let mut b = typeset::TableBorders::nashi();
+    let inner_xml = &body[k..e];
+    let mut b = typeset::TableBorders::none_of();
     for (tag, at) in [
         ("<w:top", 0u8), ("<w:left", 1), ("<w:bottom", 2), ("<w:right", 3),
         ("<w:insideH", 4), ("<w:insideV", 5),
     ] {
-        let Some(p) = naka.find(tag) else { continue };
-        let q = naka[p..].find('>').map(|q| p + q).unwrap_or(naka.len());
-        let seg = &naka[p..q];
+        let Some(p) = inner_xml.find(tag) else { continue };
+        let q = inner_xml[p..].find('>').map(|q| p + q).unwrap_or(inner_xml.len());
+        let seg = &inner_xml[p..q];
         if !matches!(seg.as_bytes().get(tag.len()), Some(b' ') | Some(b'/') | Some(b'>')) {
             continue;
         }
@@ -3126,26 +3126,26 @@ fn num_of(body: &str) -> Option<u32> {
 /// JST documents (2026-09-21). `clear` removes a stop and is skipped too.
 fn tabs_of(body: &str) -> Vec<typeset::TabStop> {
     let Some(n) = body.find("<w:tabs") else { return Vec::new() };
-    let owari = body[n..].find("</w:tabs>").map(|e| n + e).unwrap_or(body.len());
-    let naka = &body[n..owari];
+    let end_at = body[n..].find("</w:tabs>").map(|e| n + e).unwrap_or(body.len());
+    let inner_xml = &body[n..end_at];
     let mut out: Vec<typeset::TabStop> = Vec::new();
     let mut i = 0;
-    while let Some(k) = naka[i..].find("<w:tab ") {
+    while let Some(k) = inner_xml[i..].find("<w:tab ") {
         let s = i + k;
-        let e = naka[s..].find('>').map(|e| s + e).unwrap_or(naka.len());
-        let val = attr_of(&naka[s..e], "w:val");
+        let e = inner_xml[s..].find('>').map(|e| s + e).unwrap_or(inner_xml.len());
+        let val = attr_of(&inner_xml[s..e], "w:val");
         // **A stop that is not a left one is kept as well** (ECMA-376
         // 17.3.1.37). They were dropped, so the page number of Word's
         // business plan template 8989d4b5, which the `Footer` style sends
         // to a right stop at 9360 twips, sat right after the company name
         // (2026-09-21). `w:val="clear"` removes a stop and is not one
         if val != "clear" {
-            if let Ok(v) = attr_of(&naka[s..e], "w:pos").parse::<i32>() {
+            if let Ok(v) = attr_of(&inner_xml[s..e], "w:pos").parse::<i32>() {
                 if v > 0 && !out.iter().any(|t| t.twips == v) {
                     out.push(typeset::TabStop {
                         twips: v,
                         kind: typeset::TabStop::kind_of(&val),
-                        leader: typeset::TabStop::leader_of(&attr_of(&naka[s..e], "w:leader")),
+                        leader: typeset::TabStop::leader_of(&attr_of(&inner_xml[s..e], "w:leader")),
                     });
                 }
             }
@@ -3158,15 +3158,15 @@ fn tabs_of(body: &str) -> Vec<typeset::TabStop> {
 
 fn pbdr_of(body: &str) -> Option<typeset::ParaBorder> {
     let n = body.find("<w:pBdr")?;
-    let owari = body[n..].find("</w:pBdr>").map(|e| n + e).unwrap_or(body.len());
-    let naka = &body[n..owari];
+    let end_at = body[n..].find("</w:pBdr>").map(|e| n + e).unwrap_or(body.len());
+    let inner_xml = &body[n..end_at];
     let mut b = typeset::ParaBorder::default();
     for (tag, at) in [
         ("<w:top", 0u8), ("<w:bottom", 1), ("<w:left", 2), ("<w:right", 3), ("<w:between", 4),
     ] {
-        let Some(k) = naka.find(tag) else { continue };
-        let e = naka[k..].find('>').map(|e| k + e).unwrap_or(naka.len());
-        let seg = &naka[k..e];
+        let Some(k) = inner_xml.find(tag) else { continue };
+        let e = inner_xml[k..].find('>').map(|e| k + e).unwrap_or(inner_xml.len());
+        let seg = &inner_xml[k..e];
         // 同じ字で始まる別の名前(`<w:topLinePunct` など)を拾わない
         if !matches!(seg.as_bytes().get(tag.len()), Some(b' ') | Some(b'/') | Some(b'>')) {
             continue;
@@ -3401,7 +3401,7 @@ fn attr_of(hay: &str, key: &str) -> String {
                 quick_style: flag("w:qFormat"),
                 default: matches!(attr_of(head, "w:default").as_str(), "1" | "true"),
                 priority: val("w:uiPriority").and_then(|v| v.parse().ok()),
-                para: style_para(body, num_of(body).or_else(|| list_below(body)), shirushi, sagari),
+                para: style_para(body, num_of(body).or_else(|| list_below(body)), mark_of, descent),
                 table: table_style(body),
                 next: val("w:next").filter(|v| !v.is_empty()),
                 outline: val("w:outlineLvl").and_then(|v| v.parse::<u8>().ok()).map(|v| v + 1).filter(|v| *v <= 9),
@@ -3509,15 +3509,15 @@ pub(super) fn parse_document_full(
     parse_document_num(xml, media, cmts, &Default::default())
 }
 
-/// `shirushi` は `numbering.xml` の印の表([`num_markers`])。
+/// `mark_of` は `numbering.xml` の印の表([`num_markers`])。
 /// 空なら今までどおり `numId` の決め打ちで箇条書きの種類を決めます
 pub(super) fn parse_document_num(
     xml: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     cmts: &std::collections::BTreeMap<String, Comment>,
-    shirushi: &Marks,
+    mark_of: &Marks,
 ) -> (Document, Report) {
-    parse_document_rels_num(xml, media, cmts, &Default::default(), shirushi, &Default::default())
+    parse_document_rels_num(xml, media, cmts, &Default::default(), mark_of, &Default::default())
 }
 
 /// 関係と、箇条書きの印の表([`num_markers`])つき。ここが本体です
@@ -3553,8 +3553,8 @@ pub(super) fn parse_document_rels_num(
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     cmts: &std::collections::BTreeMap<String, Comment>,
     targets: &std::collections::BTreeMap<String, String>,
-    shirushi: &Marks,
-    sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
+    mark_of: &Marks,
+    descent: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 ) -> (Document, Report) {
     // **BOM をここで外します。** quick-xml は位置を BOM の後ろから数えるのに、
     // こちらの文字列には残っているので、原文を切り出すと3バイトずれます。
@@ -3565,7 +3565,7 @@ pub(super) fn parse_document_rels_num(
     r.config_mut().trim_text(false);
 
     let pkg = typeset::verbatim::hash_of(xml);
-    let g = Given { xml, pkg, media, cmts, targets, shirushi, sagari };
+    let g = Given { xml, pkg, media, cmts, targets, mark_of, descent };
     let mut b = BodyReader::default();
     let mut buf = Vec::new();
     b.last_pos = r.buffer_position() as usize;
@@ -3708,20 +3708,20 @@ fn shape_wsp_xml(sp: &typeset::DocShape, ox: i64, oy: i64) -> String {
     // 塗りと線。**指定が無ければ書きません**(模型の決め — 無い物を
     // 黒や白に落とすと、字を置くだけの箱にも枠が出ます)
     let a = look.alpha.clamp(0.0, 1.0);
-    let usu = if a >= 1.0 {
+    let faint = if a >= 1.0 {
         String::new()
     } else {
         format!(r#"<a:alpha val="{}"/>"#, (a * 100_000.0) as i64)
     };
     let fill = match (&look.fill_grad, look.fill.as_deref()) {
-        (Some(g), _) if !g.stops.is_empty() => gradient_fill_xml(g, &usu),
-        (_, Some(c)) => format!(r#"<a:solidFill><a:srgbClr val="{}">{usu}</a:srgbClr></a:solidFill>"#,
+        (Some(g), _) if !g.stops.is_empty() => gradient_fill_xml(g, &faint),
+        (_, Some(c)) => format!(r#"<a:solidFill><a:srgbClr val="{}">{faint}</a:srgbClr></a:solidFill>"#,
                            c.trim_start_matches('#')),
         _ => "<a:noFill/>".into(),
     };
     let line = match look.line.as_deref() {
         Some(c) => format!(
-            r#"<a:ln w="{}"><a:solidFill><a:srgbClr val="{}">{usu}</a:srgbClr></a:solidFill>{}{}</a:ln>"#,
+            r#"<a:ln w="{}"><a:solidFill><a:srgbClr val="{}">{faint}</a:srgbClr></a:solidFill>{}{}</a:ln>"#,
             (look.line_w.max(0.1) * 12_700.0) as i64,
             c.trim_start_matches('#'),
             match look.dash.as_deref() {
@@ -3733,7 +3733,7 @@ fn shape_wsp_xml(sp: &typeset::DocShape, ox: i64, oy: i64) -> String {
         None => String::new(),
     };
     // 影。xlsx と同じ右下への落ち影です
-    let kage = if look.shadow {
+    let shadow_xml = if look.shadow {
         concat!(
             r#"<a:effectLst><a:outerShdw blurRad="38100" dist="38100" dir="2700000" "#,
             r#"algn="tl" rotWithShape="0"><a:srgbClr val="9E9E9E">"#,
@@ -3842,7 +3842,7 @@ fn shape_wsp_xml(sp: &typeset::DocShape, ox: i64, oy: i64) -> String {
         concat!(
             r#"<wps:wsp><wps:cNvSpPr/><wps:spPr>"#,
             r#"<a:xfrm{xfrm}><a:off x="{ox}" y="{oy}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
-            r#"{geom}{fill}{line}{kage}"#,
+            r#"{geom}{fill}{line}{shadow_xml}"#,
             r#"</wps:spPr>{body}<wps:bodyPr rot="0" anchor="ctr"/></wps:wsp>"#
         ),
         ox = ox,
@@ -3853,7 +3853,7 @@ fn shape_wsp_xml(sp: &typeset::DocShape, ox: i64, oy: i64) -> String {
         geom = geom,
         fill = fill,
         line = line,
-        kage = kage,
+        shadow_xml = shadow_xml,
         body = body
     );
     wsp
@@ -4013,7 +4013,7 @@ pub(super) fn kinsoku_rules_in(settings: &str) -> typeset::KinsokuRules {
 /// (LibreOffice の `GetWordCompatibilityMode` は無ければ -1 を返します)。
 /// 内閣府の調査票がこれで、`w:tblInd` の 108twip はセルの左余白の
 /// 108twip とちょうど打ち消し合い、表は本文の左端から始まります。
-fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
+fn fix_table_indents(doc: &mut Document, sxml: &str) {
     let old = old_table_indent(sxml);
     for b in &mut doc.blocks {
         let typeset::Block::Table(t) = b else { continue };
@@ -4030,7 +4030,7 @@ fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
 /// The left margin of the first cell of a table (mm), which `w:tblInd` counts in before Word 2013
 pub(super) fn left_cell_margin(t: &typeset::Table) -> f32 {
     // Word's own left margin of a cell is 108 twips (1.9mm)
-    const KITEI: f32 = 108.0 * 25.4 / 1440.0;
+    const DEFAULT_MM: f32 = 108.0 * 25.4 / 1440.0;
     t.rows
         .first()
         .and_then(|r| r.first())
@@ -4038,7 +4038,7 @@ pub(super) fn left_cell_margin(t: &typeset::Table) -> f32 {
         .map(|m| m[3])
         .filter(|v| *v != typeset::MARGIN_UNSTATED)
         .or_else(|| t.cell_mar_mm.map(|m| m[3]))
-        .unwrap_or(KITEI)
+        .unwrap_or(DEFAULT_MM)
 }
 
 /// Whether the settings of a file make `w:tblInd` count from the text of the cells (Word before
@@ -4064,7 +4064,7 @@ pub(super) fn old_table_indent(sxml: &str) -> bool {
 /// associated table style, and there is none when the style hierarchy names none. So a table
 /// without `w:tblBorders` takes them all, an empty element says nothing (Euro-Office writes
 /// it), and one that names some edges takes the others.
-fn hyou_no_kei(doc: &mut Document, styxml: &str) {
+fn table_borders_from_styles(doc: &mut Document, styxml: &str) {
     /// The edges the style names (`Some(false)` for `nil` and `none`), its own first and then
     /// those of the styles it is based on
     fn edges_of(styxml: &str, id: &str) -> [Option<bool>; 6] {
@@ -4129,7 +4129,7 @@ fn hyou_no_kei(doc: &mut Document, styxml: &str) {
 /// `wps:wsp` は名前が違うので手を付けず、原本のまま持ち越します —
 /// 読めない物を半端に読むより、そのまま返す方が壊しません。
 pub(super) fn extract_shapes(doc: &mut Document) {
-    let mut deta: Vec<typeset::DocShape> = Vec::new();
+    let mut came: Vec<typeset::DocShape> = Vec::new();
     let mut group_no = doc.shapes.iter().map(|s| s.look.group).max().unwrap_or(0);
     typeset::each_paragraph_mut(&mut doc.blocks, &mut |p| {
         let mut i = 0;
@@ -4149,7 +4149,7 @@ pub(super) fn extract_shapes(doc: &mut Document) {
                 for k in kids {
                     let mut look = k.look;
                     look.group = group_no;
-                    deta.push(typeset::DocShape {
+                    came.push(typeset::DocShape {
                         page,
                         x_mm: k.x_mm + k.dx_mm,
                         y_mm: k.y_mm + k.dy_mm,
@@ -4179,11 +4179,11 @@ pub(super) fn extract_shapes(doc: &mut Document) {
                 i += 1;
                 continue;
             };
-            deta.push(typeset::DocShape { page, x_mm, y_mm, w_mm: w, h_mm: h, look: sp, z: 0, boxed: None });
+            came.push(typeset::DocShape { page, x_mm, y_mm, w_mm: w, h_mm: h, look: sp, z: 0, boxed: None });
             p.anchors.remove(i);
         }
     });
-    doc.shapes.extend(deta);
+    doc.shapes.extend(came);
 }
 
 /// **他所のソフトが作った図形**(テキストボックスなど)を1つ読みます。
@@ -4248,11 +4248,11 @@ pub(super) fn text_box_blocks(
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     cmts: &std::collections::BTreeMap<String, Comment>,
     targets: &std::collections::BTreeMap<String, String>,
-    shirushi: &Marks,
-    sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
+    mark_of: &Marks,
+    descent: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 ) -> Vec<Block> {
     let wrapped = format!("<w:document{decls}><w:body>{content}</w:body></w:document>");
-    let (d, _) = parse_document_rels_num(&wrapped, media, cmts, targets, shirushi, sagari);
+    let (d, _) = parse_document_rels_num(&wrapped, media, cmts, targets, mark_of, descent);
     d.blocks
 }
 
@@ -4299,7 +4299,7 @@ pub fn font_ref_colour(xml: &str, palette: &[String]) -> Option<String> {
         return None;
     }
     let e = style[open_end..].find("</a:fontRef>").map(|e| open_end + e)?;
-    crate::theme::dml_iro(&style[i..e], palette)
+    crate::theme::dml_colour(&style[i..e], palette)
 }
 
 /// 段落の控え1つを [`ForeignShape`] に。うちの図形と、図形でない物は `None`
@@ -4345,7 +4345,7 @@ pub fn foreign_shape(a: &str) -> Option<ForeignShape> {
 }
 
 /// **文書のテーマの配色つき。** 図形の色はテーマの名前で書いてあることが
-/// 多いので、これを渡さないと既定の配色で出ます([`crate::theme::dml_iro`])
+/// 多いので、これを渡さないと既定の配色で出ます([`crate::theme::dml_colour`])
 pub fn foreign_shape_with(a: &str, palette: &[String], lines: &[f32]) -> Option<ForeignShape> {
     if a.contains("name=\"joshape") || a.contains("name=\"joink") {
         return None; // うちが書いた物は extract_shapes が読みます
@@ -4358,7 +4358,7 @@ pub fn foreign_shape_with(a: &str, palette: &[String], lines: &[f32]) -> Option<
     // 距離、後者は基準の中での寄せ方です。`align` を読まないと、寄せて
     // 置いた図形が全部基準の原点(紙なら左上)へ落ちます。内閣府の
     // 面談の記録の飾り枠がそれでした(2026-09-03 発注者)
-    let kijun = |tag: &str| -> (String, f32, Option<String>, Option<f32>) {
+    let base_of = |tag: &str| -> (String, f32, Option<String>, Option<f32>) {
         let Some(i) = a.find(tag) else { return (String::new(), 0.0, None, None) };
         let from = a[i..]
             .find("relativeFrom=\"")
@@ -4367,29 +4367,29 @@ pub fn foreign_shape_with(a: &str, palette: &[String], lines: &[f32]) -> Option<
                 a[s2..].find('"').map(|e| a[s2..s2 + e].to_string())
             })
             .unwrap_or_default();
-        let owari = a[i..].find('>').map(|e| i + e).unwrap_or(a.len());
+        let end_at = a[i..].find('>').map(|e| i + e).unwrap_or(a.len());
         // この位置の指定が終わる所まで(次の `</wp:positionH>` など)
-        let tojime = format!("</{}>", &tag[1..]);
-        let sue = a[owari..]
-            .find(&tojime)
-            .map(|e| owari + e)
+        let end_tag = format!("</{}>", &tag[1..]);
+        let sue = a[end_at..]
+            .find(&end_tag)
+            .map(|e| end_at + e)
             .unwrap_or(a.len());
-        let naka = &a[owari..sue];
-        let zure = mm_of(naka, "<wp:posOffset>").unwrap_or(0.0);
-        let yose = naka.find("<wp:align>").and_then(|j| {
+        let inner_xml = &a[end_at..sue];
+        let offset = mm_of(inner_xml, "<wp:posOffset>").unwrap_or(0.0);
+        let aligned = inner_xml.find("<wp:align>").and_then(|j| {
             let s2 = j + 10;
-            naka[s2..].find('<').map(|e| naka[s2..s2 + e].trim().to_string())
+            inner_xml[s2..].find('<').map(|e| inner_xml[s2..s2 + e].trim().to_string())
         });
         // A share in thousandths of a percent
-        let wari = ["<wp14:pctPosHOffset>", "<wp14:pctPosVOffset>"].iter().find_map(|t| {
-            let s2 = naka.find(t)? + t.len();
-            let e = naka[s2..].find('<')? + s2;
-            naka[s2..e].trim().parse::<f32>().ok().map(|v| v / 100_000.0)
+        let ratio = ["<wp14:pctPosHOffset>", "<wp14:pctPosVOffset>"].iter().find_map(|t| {
+            let s2 = inner_xml.find(t)? + t.len();
+            let e = inner_xml[s2..].find('<')? + s2;
+            inner_xml[s2..e].trim().parse::<f32>().ok().map(|v| v / 100_000.0)
         });
-        (from, zure, yose, wari)
+        (from, offset, aligned, ratio)
     };
-    let (h_from, x_mm, h_align, x_pct) = kijun("<wp:positionH");
-    let (v_from, y_mm, v_align, y_pct) = kijun("<wp:positionV");
+    let (h_from, x_mm, h_align, x_pct) = base_of("<wp:positionH");
+    let (v_from, y_mm, v_align, y_pct) = base_of("<wp:positionV");
     // The size may be a share of the page or the margins (Word 2010's
     // `wp14:sizeRelH` / `wp14:sizeRelV`). `wp:extent` is then only a copy,
     // and the share is the real size. The frame of the Cabinet Office's
@@ -4488,14 +4488,14 @@ pub fn foreign_shapes_in(a: &str, palette: &[String], lines: &[f32]) -> Vec<Fore
 pub fn size_shares(a: &str) -> (Option<(String, f32)>, Option<(String, f32)>) {
     let pct = |tag: &str, key: &str| -> Option<(String, f32)> {
         let i = a.find(tag)?;
-        let owari = a[i..].find('>').map(|e| i + e).unwrap_or(a.len());
-        let from = a[i..owari]
+        let end_at = a[i..].find('>').map(|e| i + e).unwrap_or(a.len());
+        let from = a[i..end_at]
             .find("relativeFrom=\"")
             .and_then(|j| {
                 let s2 = i + j + 14;
                 a[s2..].find('"').map(|e| a[s2..s2 + e].to_string())
             })?;
-        let k = a[owari..].find(key)? + owari + key.len();
+        let k = a[end_at..].find(key)? + end_at + key.len();
         let e = a[k..].find('<')? + k;
         // In thousandths of a percent
         a[k..e].trim().parse::<f32>().ok().map(|v| (from, v / 100000.0))
@@ -4642,15 +4642,15 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
     //
     // 色は `srgbClr` で直に書いてあるとは限りません。テーマの名前
     // (`schemeClr`)と濃さの修飾(`lumMod` など)で書いてある方が普通です。
-    // 解くのは [`crate::theme::dml_iro`] で、文書のテーマの配色を渡します
-    let iro = |from: &str| -> Option<String> {
+    // 解くのは [`crate::theme::dml_colour`] で、文書のテーマの配色を渡します
+    let colour = |from: &str| -> Option<String> {
         let i = a.find(from)? + from.len();
         // その欄の終わりまで(影の色を線の色と読まないため)
-        let owari = a[i..]
+        let end_at = a[i..]
             .find(if from.starts_with("<a:ln") { "</a:ln>" } else { "</a:solidFill>" })
             .map(|e| i + e + 7)
             .unwrap_or(a.len());
-        crate::theme::dml_iro(&a[i..owari], palette)
+        crate::theme::dml_colour(&a[i..end_at], palette)
     };
     // **塗らないと言っている図形は塗りません**(`<a:noFill/>`)。
     //
@@ -4662,23 +4662,23 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
     // その色で塗り潰されます
     let nofill = a.find("<a:noFill/>").or_else(|| a.find("<a:noFill />"));
     let ln_at = a.find("<a:ln ").or_else(|| a.find("<a:ln>"));
-    let nuru = match (nofill, ln_at) {
+    let paint = match (nofill, ln_at) {
         // 線より前の `noFill` は塗りの指定です
         (Some(i), Some(j)) => i > j,
         (Some(_), None) => false,
         (None, _) => true,
     };
-    sp.fill = match (nuru, a.find("<a:solidFill>"), ln_at) {
+    sp.fill = match (paint, a.find("<a:solidFill>"), ln_at) {
         (false, _, _) => None,
         (true, Some(i), Some(j)) if i > j => None,
-        (true, Some(_), _) => iro("<a:solidFill>"),
+        (true, Some(_), _) => colour("<a:solidFill>"),
         (true, None, _) => None,
     };
     // `<a:ln>` may carry no attribute at all (a line of the theme's width).
     // Looking only for `<a:ln ` missed the white edge Word draws round the
     // plaques of the ticket template, and the theme's line came instead
     // (2026-09-20)
-    sp.line = iro("<a:ln ").or_else(|| iro("<a:ln>"));
+    sp.line = colour("<a:ln ").or_else(|| colour("<a:ln>"));
     // **図形が自分で言わないときは、スタイルの参照を見ます**(2026-09-03)。
     //
     // `<wps:style>` の `<a:fillRef>` と `<a:lnRef>` は、テーマの書式の
@@ -4689,20 +4689,20 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
     // テーマの並びがグラデーションでも、その参照色で塗ります。
     // 明に `<a:noFill/>` と言っている図形は上で None になっていて、
     // ここには来ません(規格でも `spPr` の指定がスタイルより強い)
-    let sanshou = |tag: &str| -> Option<String> {
+    let reference = |tag: &str| -> Option<String> {
         let i = a.find(tag)?;
-        let atama = a[i..].find('>').map(|e| i + e)?;
+        let head_at = a[i..].find('>').map(|e| i + e)?;
         // idx="0" は「書式なし」
-        let idx = a[i..atama].find("idx=\"").and_then(|j| {
+        let idx = a[i..head_at].find("idx=\"").and_then(|j| {
             let s2 = i + j + 5;
             a[s2..].find('"').map(|e| a[s2..s2 + e].to_string())
         });
         if idx.as_deref() == Some("0") {
             return None;
         }
-        let tojime = format!("</{}>", tag[1..].trim_end_matches(' '));
-        let sue = a[atama..].find(&tojime).map(|e| atama + e).unwrap_or(a.len());
-        crate::theme::dml_iro(&a[atama..sue], palette)
+        let end_tag = format!("</{}>", tag[1..].trim_end_matches(' '));
+        let sue = a[head_at..].find(&end_tag).map(|e| head_at + e).unwrap_or(a.len());
+        crate::theme::dml_colour(&a[head_at..sue], palette)
     };
     // **A picture fill is a fill.** `a:blipFill` is one of the fill choices
     // of a shape's `a:spPr` (ECMA-376 20.1.8.14), so the style's
@@ -4712,29 +4712,29 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
     // the page orange (2026-09-21)
     // A gradient fill is a fill too (20.1.8.33). `fill` gets one colour
     // for anything that does not draw the gradient
-    if sp.fill.is_none() && nuru {
+    if sp.fill.is_none() && paint {
         if let Some(g) = gradient_fill(a, palette) {
             sp.fill = gradient_colour(&g);
             sp.fill_grad = Some(g);
         }
     }
-    if sp.fill.is_none() && nuru && !shape_has_picture_fill(a) {
-        sp.fill = sanshou("<a:fillRef ");
+    if sp.fill.is_none() && paint && !shape_has_picture_fill(a) {
+        sp.fill = reference("<a:fillRef ");
     }
     // `<a:ln><a:noFill/></a:ln>` says no outline at all; the style's
     // `a:lnRef` must not bring one back (the band of Word's resume
     // template got a dark edge that way, 2026-09-19)
-    let ln_nashi = ln_at
+    let no_line = ln_at
         .map(|i| {
             let e = a[i..].find("</a:ln>").map(|e| i + e).unwrap_or(a.len());
             a[i..e].contains("<a:noFill")
         })
         .unwrap_or(false);
-    if ln_nashi {
+    if no_line {
         sp.line = None;
     } else {
         if sp.line.is_none() {
-            sp.line = sanshou("<a:lnRef ");
+            sp.line = reference("<a:lnRef ");
         }
         // **The width comes from the theme entry the reference names**
         // (`a:lnRef idx` into `a:lnStyleLst`, counting from 1; ECMA-376
@@ -4757,7 +4757,7 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
             }
         }
     }
-    if let Some(i) = ln_at.filter(|_| !ln_nashi) {
+    if let Some(i) = ln_at.filter(|_| !no_line) {
         sp.ends = book::ends::from_xml(&a[i..a[i..].find("</a:ln>").map_or(a.len(), |e| i + e)]);
     }
     // **線の種類**(`<a:prstDash val="dash"/>`)。無ければ実線
@@ -4787,7 +4787,7 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
         let fill_end = ln_at.unwrap_or(a.len());
         let from_fill = if sp.fill_grad.is_some() {
             None
-        } else if nuru {
+        } else if paint {
             a[..fill_end].find("<a:solidFill>").and_then(|i| a[i..fill_end].find("<a:alpha val=\"").map(|j| i + j))
         } else {
             None
@@ -4799,7 +4799,7 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
             a[i..e].find("<a:extLst").map(|x| i + x).unwrap_or(e)
         });
         let from_ln = ln_at.zip(ln_end).and_then(|(i, e)| a[i..e].find("<a:alpha val=\"").map(|j| i + j));
-        sp.line_alpha = Some(if ln_nashi {
+        sp.line_alpha = Some(if no_line {
             1.0
         } else {
             from_ln
@@ -4809,7 +4809,7 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
                 })
                 .map_or(1.0, |v| (v / 100_000.0).clamp(0.0, 1.0))
         });
-        let from_line = if sp.fill.is_none() && !ln_nashi { from_ln } else { None };
+        let from_line = if sp.fill.is_none() && !no_line { from_ln } else { None };
         if let Some(i) = from_fill.or(from_line) {
             let s2 = i + 14;
             if let Some(e) = a[s2..].find('"') {
@@ -4836,13 +4836,13 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
     // 拾います(2026-08-29 に往復させて気づきました — 「往復」ではなく
     // `<w:p><w:r><w:t …>往復` が入りました)
     if let Some(i) = a.find("<w:txbxContent>").map(|i| i + "<w:txbxContent>".len()) {
-        let owari = a[i..].find("</w:txbxContent>").map(|e| i + e).unwrap_or(a.len());
-        let naka = &a[i..owari];
-        let t = txbx_text(naka);
+        let end_at = a[i..].find("</w:txbxContent>").map(|e| i + e).unwrap_or(a.len());
+        let inner_xml = &a[i..end_at];
+        let t = txbx_text(inner_xml);
         // The paragraphs with their runs, when they spell the same text (21.1.2.2.6; 17.3.1.22,
         // 17.3.2.25). Each run then carries its own look and the look of the whole is left to the
         // paragraph style
-        let paras = txbx_paras(naka, &t);
+        let paras = txbx_paras(inner_xml, &t);
         let rich = paras.is_some();
         if !t.is_empty() {
             sp.text = Some(t);
@@ -4856,33 +4856,33 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
         //
         // 字の大きさは最初の `w:sz`(1/2 pt)。言っていなければ `None` の
         // ままで、描く側が文書の既定を当てます
-        if let Some(pt) = hiroi(naka, "<w:sz w:val=\"").filter(|_| !rich) {
+        if let Some(pt) = wide_paper(inner_xml, "<w:sz w:val=\"").filter(|_| !rich) {
             sp.text_fmt.size_pt = Some(pt / 2.0);
         }
         // **太字と字の色**(`w:b` と `w:color`)。読まないと、箱の中の字が
         // いつも黒の細字で出ます。Word の入場券の型紙の箱は `Date` を
         // 名乗り、そのスタイルが太字と橙を言っています(2026-09-20)
-        if !rich && (naka.contains("<w:b/>") || naka.contains("<w:b ")) {
+        if !rich && (inner_xml.contains("<w:b/>") || inner_xml.contains("<w:b ")) {
             sp.text_fmt.bold = true;
         }
-        if let Some(i) = naka.find("<w:color ").filter(|_| !rich) {
-            let e = naka[i..].find('>').map(|e| i + e).unwrap_or(naka.len());
-            let v = attr_str(&naka[i..e], "w:val");
+        if let Some(i) = inner_xml.find("<w:color ").filter(|_| !rich) {
+            let e = inner_xml[i..].find('>').map(|e| i + e).unwrap_or(inner_xml.len());
+            let v = attr_str(&inner_xml[i..e], "w:val");
             if v.len() == 6 && v.chars().all(|c| c.is_ascii_hexdigit()) {
                 sp.text_fmt.color = Some(v);
             }
         }
-        // A colour in DrawingML form (`jo:iro`, made for a SmartArt's text): the theme decides it
+        // A colour in DrawingML form (`jo:colour`, made for a SmartArt's text): the theme decides it
         if sp.text_fmt.color.is_none() {
-            if let Some(i) = naka.find("<jo:iro>") {
-                let e = naka[i..].find("</jo:iro>").map_or(naka.len(), |e| i + e);
-                sp.text_fmt.color = crate::theme::dml_iro(&naka[i + 8..e], palette);
+            if let Some(i) = inner_xml.find("<jo:iro>") {
+                let e = inner_xml[i..].find("</jo:iro>").map_or(inner_xml.len(), |e| i + e);
+                sp.text_fmt.color = crate::theme::dml_colour(&inner_xml[i + 8..e], palette);
             }
         }
         // 段落の揃え(`w:jc`)。図形の `a:pPr@algn` と同じ働きです
-        if let Some(i) = naka.find("<w:jc ").filter(|_| !rich) {
-            let e = naka[i..].find('>').map(|e| i + e).unwrap_or(naka.len());
-            sp.text_fmt.align = match attr_str(&naka[i..e], "w:val").as_str() {
+        if let Some(i) = inner_xml.find("<w:jc ").filter(|_| !rich) {
+            let e = inner_xml[i..].find('>').map(|e| i + e).unwrap_or(inner_xml.len());
+            sp.text_fmt.align = match attr_str(&inner_xml[i..e], "w:val").as_str() {
                 "center" => book::HAlign::Center,
                 "right" | "end" => book::HAlign::Right,
                 "both" => book::HAlign::Justify,
@@ -4891,10 +4891,10 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
             };
         }
         // 書体の名前。行送りとベースラインの位置がこれで決まります
-        if let Some(i) = naka.find("<w:rFonts ").filter(|_| !rich) {
-            let e = naka[i..].find('>').map(|e| i + e).unwrap_or(naka.len());
+        if let Some(i) = inner_xml.find("<w:rFonts ").filter(|_| !rich) {
+            let e = inner_xml[i..].find('>').map(|e| i + e).unwrap_or(inner_xml.len());
             for k in ["w:eastAsia", "w:ascii"] {
-                let v = attr_str(&naka[i..e], k);
+                let v = attr_str(&inner_xml[i..e], k);
                 if !v.is_empty() {
                     sp.text_fmt.font = Some(v);
                     break;
@@ -4907,8 +4907,8 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
         if let Some(i) = a.find("<wps:bodyPr") {
             let e = a[i..].find('>').map(|e| i + e).unwrap_or(a.len());
             let tag = &a[i..e];
-            let emu = |k: &str, kitei: f32| -> f32 {
-                attr_str(tag, k).parse::<f32>().map(|v| v / 36000.0).unwrap_or(kitei)
+            let emu = |k: &str, defaults: f32| -> f32 {
+                attr_str(tag, k).parse::<f32>().map(|v| v / 36000.0).unwrap_or(defaults)
             };
             let (l0, r0, t0, b0) = sp.text_fmt.ins_mm;
             sp.text_fmt.ins_mm = (emu("lIns", l0), emu("rIns", r0), emu("tIns", t0), emu("bIns", b0));
@@ -4930,16 +4930,16 @@ fn shape_look_of(a: &str, palette: &[String], lines: &[f32]) -> Option<book::She
         // 行の高さは最初の `w:spacing`。`exact` と `atLeast` は twip の
         // 高さそのものです(`auto` は倍率なので、ここでは見ません)
         // Character spacing is the first `w:spacing` that has a `w:val` (run properties)
-        for (j, _) in naka.match_indices("<w:spacing ") {
-            let e = naka[j..].find('>').map(|e| j + e).unwrap_or(naka.len());
-            if let Ok(v) = attr_str(&naka[j..e], "w:val").parse::<f32>() {
+        for (j, _) in inner_xml.match_indices("<w:spacing ") {
+            let e = inner_xml[j..].find('>').map(|e| j + e).unwrap_or(inner_xml.len());
+            if let Ok(v) = attr_str(&inner_xml[j..e], "w:val").parse::<f32>() {
                 sp.text_fmt.char_pt = v / 20.0;
                 break;
             }
         }
-        if let Some(j) = naka.find("<w:spacing ") {
-            let e = naka[j..].find('>').map(|e| j + e).unwrap_or(naka.len());
-            let tag = &naka[j..e];
+        if let Some(j) = inner_xml.find("<w:spacing ") {
+            let e = inner_xml[j..].find('>').map(|e| j + e).unwrap_or(inner_xml.len());
+            let tag = &inner_xml[j..e];
             let rule = attr_str(tag, "w:lineRule");
             if matches!(rule.as_str(), "exact" | "atLeast") {
                 if let Some(v) = attr_str(tag, "w:line").parse::<f32>().ok().filter(|v| *v > 0.0) {
@@ -4979,7 +4979,7 @@ pub fn gradient_fill(a: &str, palette: &[String]) -> Option<book::Gradient> {
         let e = body[s..].find("</a:gs>").map(|e| s + e).unwrap_or(body.len());
         let head = &body[s..body[s..].find('>').map(|x| s + x).unwrap_or(e)];
         let pos = attr_str(head, "pos").parse::<u32>().unwrap_or(0) / 100;
-        if let Some(c) = crate::theme::dml_iro(&body[s..e], palette) {
+        if let Some(c) = crate::theme::dml_colour(&body[s..e], palette) {
             // `a:alpha` of the stop's colour (20.1.2.3.1): 100000 is opaque
             let alpha = body[s..e]
                 .find("<a:alpha ")
@@ -5094,18 +5094,18 @@ pub(super) fn attr_str(tag: &str, key: &str) -> String {
 }
 
 /// `<w:sz w:val="22"/>` のような、数を1つ拾う。無ければ `None`
-fn hiroi(naka: &str, pat: &str) -> Option<f32> {
-    let i = naka.find(pat)? + pat.len();
-    let e = naka[i..].find('"')? + i;
-    naka[i..e].parse().ok()
+fn wide_paper(inner_xml: &str, pat: &str) -> Option<f32> {
+    let i = inner_xml.find(pat)? + pat.len();
+    let e = inner_xml[i..].find('"')? + i;
+    inner_xml[i..e].parse().ok()
 }
 
 /// The paragraphs of a text box with their runs: one `ShapePara` for each paragraph that has text,
 /// with `w:jc` (17.3.1.13) and, for each `w:r` (17.3.2.25), `w:b`, `w:i`, `w:strike`, `w:u`,
 /// `w:color`, `w:sz` and `w:rFonts` (17.3.2.1 ... 17.3.2.26) it names. `None` when the text
 /// holds fields or anything else the runs cannot spell, or the paragraphs do not spell `want`
-fn txbx_paras(naka: &str, want: &str) -> Option<Vec<book::ShapePara>> {
-    if want.is_empty() || naka.contains("<w:fld") || naka.contains("<w:instrText") || naka.contains("<w:br") || naka.contains("<w:tab/>") {
+fn txbx_paras(inner_xml: &str, want: &str) -> Option<Vec<book::ShapePara>> {
+    if want.is_empty() || inner_xml.contains("<w:fld") || inner_xml.contains("<w:instrText") || inner_xml.contains("<w:br") || inner_xml.contains("<w:tab/>") {
         return None;
     }
     let on = |rpr: &str, tag: &str| -> Option<bool> {
@@ -5119,7 +5119,7 @@ fn txbx_paras(naka: &str, want: &str) -> Option<Vec<book::ShapePara>> {
         Some(!matches!(v.as_str(), "0" | "false" | "off" | "none"))
     };
     let mut out: Vec<book::ShapePara> = Vec::new();
-    for p in naka.split("</w:p>") {
+    for p in inner_xml.split("</w:p>") {
         let mut para = book::ShapePara::default();
         if let Some(i) = p.find("<w:jc ") {
             let e = p[i..].find('>').map_or(p.len(), |e| i + e);
@@ -5171,7 +5171,7 @@ fn txbx_paras(naka: &str, want: &str) -> Option<Vec<book::ShapePara>> {
                     r.color = Some(v);
                 }
             }
-            if let Some(pt) = hiroi(rpr, "<w:sz w:val=\"") {
+            if let Some(pt) = wide_paper(rpr, "<w:sz w:val=\"") {
                 r.size_pt = Some(pt / 2.0);
             }
             if let Some(i) = rpr.find("<w:rFonts ") {
@@ -5208,9 +5208,9 @@ fn txbx_paras(naka: &str, want: &str) -> Option<Vec<book::ShapePara>> {
 /// **前は最初の `<w:t>` しか読んでいませんでした**(2026-08-30)。うちが
 /// 書く図形は字が1つなので気づきませんでしたが、Word の作る欄は何行も
 /// 持ちます。内閣府の告知書の窓口の欄は、5行のうち1行だけが残っていました。
-fn txbx_text(naka: &str) -> String {
-    let mut gyou: Vec<String> = Vec::new();
-    for p in naka.split("</w:p>") {
+fn txbx_text(inner_xml: &str) -> String {
+    let mut row_text: Vec<String> = Vec::new();
+    for p in inner_xml.split("</w:p>") {
         let mut s = String::new();
         let mut at = 0usize;
         // **A page number field** (`PAGE` / `NUMPAGES`, ECMA-376 17.16.5.43
@@ -5220,8 +5220,8 @@ fn txbx_text(naka: &str) -> String {
         // "1" on every page (2026-10-16). `Some(mark)` while the result of
         // such a field is being read
         let mut instr = String::new();
-        let mut kekka: Option<char> = None;
-        let mut kaita = false;
+        let mut found_mark: Option<char> = None;
+        let mut written = false;
         let field_mark = |instr: &str| -> Option<char> {
             match instr.split_whitespace().next()? {
                 "PAGE" => Some(typeset::PAGE_MARK),
@@ -5241,20 +5241,20 @@ fn txbx_text(naka: &str) -> String {
                     let head = &p[i..k];
                     if head.contains("w:fldCharType=\"begin\"") {
                         instr.clear();
-                        kekka = None;
-                        kaita = false;
+                        found_mark = None;
+                        written = false;
                     } else if head.contains("w:fldCharType=\"separate\"") {
-                        kekka = field_mark(&instr);
+                        found_mark = field_mark(&instr);
                     } else if head.contains("w:fldCharType=\"end\"") {
                         // a field whose result holds no text still prints its number
-                        if !kaita {
+                        if !written {
                             if let Some(c) = field_mark(&instr) {
                                 s.push(c);
                             }
                         }
                         instr.clear();
-                        kekka = None;
-                        kaita = false;
+                        found_mark = None;
+                        written = false;
                     }
                     at = k;
                 }
@@ -5280,11 +5280,11 @@ fn txbx_text(naka: &str) -> String {
                         continue;
                     }
                     let Some(e) = p[k..].find("</w:t>").map(|e| e + k) else { break };
-                    match kekka {
+                    match found_mark {
                         Some(c) => {
-                            if !kaita {
+                            if !written {
                                 s.push(c);
-                                kaita = true;
+                                written = true;
                             }
                         }
                         None => s.push_str(&unesc(&p[k..e])),
@@ -5293,16 +5293,16 @@ fn txbx_text(naka: &str) -> String {
                 }
             }
         }
-        gyou.push(s);
+        row_text.push(s);
     }
     // (what follows the last paragraph is not one; a box with no letters has no text)
-    if naka.ends_with("</w:p>") || gyou.last().is_some_and(|s| s.is_empty()) {
-        gyou.pop();
+    if inner_xml.ends_with("</w:p>") || row_text.last().is_some_and(|s| s.is_empty()) {
+        row_text.pop();
     }
-    if gyou.iter().all(|s| s.is_empty()) {
+    if row_text.iter().all(|s| s.is_empty()) {
         return String::new();
     }
-    gyou.join("\n")
+    row_text.join("\n")
 }
 
 /// **`w:spacing` の行の高さを読む。** 返すのは (倍率, 高さ) の組です。
@@ -5314,7 +5314,7 @@ fn txbx_text(naka: &str) -> String {
 /// 前はこの2つも 1行の高さ(`typeset::LINE_MM`)で割って倍率にしていました。
 /// 行の高さが 6.4mm の決め打ちだったので割れましたが、書体から出すように
 /// 変えたので割れません(2026-09-01)。
-fn gyou_bairitsu(line: Option<f32>, rule: Option<String>) -> (f32, Option<(f32, bool)>) {
+fn line_multiple(line: Option<f32>, rule: Option<String>) -> (f32, Option<(f32, bool)>) {
     // **無指定は 0.0 です**(2026-09-01)。1.0 を入れると「1倍と言った」と
     // 見分けが付かず、python-docx が None を返す所でうちが 1.0 を返します
     let Some(v) = line else { return (0.0, None) };

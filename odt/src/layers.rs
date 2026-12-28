@@ -199,23 +199,23 @@ impl Conv {
         };
         if !own("fo:text-align") && !own("fo:text-align-last") {
             p.align = Align::Left;
-            p.align_itta = false;
+            p.align_explicit = false;
         }
         if !own("fo:margin-top") {
             p.space_before_pt = 0.0;
-            p.before_itta = false;
+            p.before_explicit = false;
         }
         if !own("fo:margin-bottom") {
             p.space_after_pt = 0.0;
-            p.after_itta = false;
+            p.after_explicit = false;
         }
         if line_fixed {
             // The height was set for a shape in the line; what the file itself said of the line
             // height (a paragraph that says 100% over its style) is still its own
-            p.line_itta = own("fo:line-height") || own("style:line-height-at-least");
+            p.line_explicit = own("fo:line-height") || own("style:line-height-at-least");
         } else {
             if own("fo:line-height") || own("style:line-height-at-least") {
-                p.line_itta = p.line_spacing <= 0.0 && p.line_pt.is_none();
+                p.line_explicit = p.line_spacing <= 0.0 && p.line_pt.is_none();
             } else {
                 p.line_spacing = 0.0;
                 p.line_pt = None;
@@ -243,26 +243,26 @@ impl Conv {
         // keeps all of them (the ones it takes from its style are in `p.border` already)
         let border_keys: Vec<&String> = eff.keys().chain(base.keys()).filter(|k| k.starts_with("fo:border") || k.starts_with("fo:padding")).collect();
         if border_keys.into_iter().any(|k| own(k)) {
-            p.border_itta = true;
+            p.border_explicit = true;
         } else {
             p.border = Default::default();
             p.boxed = false;
-            p.border_itta = false;
+            p.border_explicit = false;
         }
         // The tab stops: one list. A paragraph that has the list of its style leaves it to the style
         if p.tab_stops == self.style_tabs(named) {
             p.tab_stops.clear();
-            p.tabs_itta = false;
+            p.tabs_explicit = false;
         } else {
-            p.tabs_itta = true;
+            p.tabs_explicit = true;
         }
         if !in_list && !(own("fo:margin-left") || own("fo:margin-right") || own("fo:text-indent")) {
             p.left_twips = 0;
             p.right_twips = 0;
             p.first_line_twips = 0;
-            p.ind_itta = false;
+            p.indent_explicit = false;
         } else if !in_list {
-            p.ind_itta = true;
+            p.indent_explicit = true;
         }
     }
 
@@ -280,10 +280,10 @@ impl Conv {
             };
             let n = self.char_fmt(&named, asian);
             for (mine, theirs, said) in [
-                (&mut fmt.bold, n.bold, &mut fmt.itta.bold),
-                (&mut fmt.italic, n.italic, &mut fmt.itta.italic),
-                (&mut fmt.underline, n.underline, &mut fmt.itta.underline),
-                (&mut fmt.strike, n.strike, &mut fmt.itta.strike),
+                (&mut fmt.bold, n.bold, &mut fmt.explicit.bold),
+                (&mut fmt.italic, n.italic, &mut fmt.explicit.italic),
+                (&mut fmt.underline, n.underline, &mut fmt.explicit.underline),
+                (&mut fmt.strike, n.strike, &mut fmt.explicit.strike),
             ] {
                 if *mine == theirs {
                     *mine = false;
@@ -294,7 +294,7 @@ impl Conv {
             if fmt.color == n.color {
                 fmt.color = None;
             } else {
-                fmt.itta.color = true;
+                fmt.explicit.color = true;
             }
             // The language: a run that says another than its styles holds it, the default's too
             // (`en-US` over a style of another language)
@@ -315,7 +315,7 @@ impl Conv {
             }
         }
         // (A run on a style that the file does not define holds everything itself)
-        fmt.itta.whole = layer.is_none();
+        fmt.explicit.whole = layer.is_none();
         Run { text, size_pt, font, fmt }
     }
 }

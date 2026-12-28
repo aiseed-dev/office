@@ -64,7 +64,7 @@ pub fn book_pages(b: &book::Book) -> Result<(Vec<paper::pdfw::Leaf>, Vec<(String
 pub fn book_faces(b: &book::Book) -> Result<Vec<(String, Vec<u8>)>, String> {
     Ok(book_fonts(b)?
         .into_iter()
-        .filter_map(|(na, fam)| typeset::font::load(fam).ok().map(|d| (na, d)))
+        .filter_map(|(the_name, fam)| typeset::font::load(fam).ok().map(|d| (the_name, d)))
         .collect())
 }
 
@@ -109,39 +109,39 @@ pub(crate) fn book_fonts(
             }
         }
     }
-    let mut mita: std::collections::BTreeSet<String> = Default::default();
+    let mut looked: std::collections::BTreeSet<String> = Default::default();
     for s in &b.sheets {
         // Cells, rich text runs, and the text in shapes (text boxes)
-        let namae = s.cells.values().filter_map(|c| c.fmt.font.clone())
+        let name_list = s.cells.values().filter_map(|c| c.fmt.font.clone())
             .chain(s.rich_runs.values().flatten().filter_map(|r| r.font.clone()))
             .chain(s.data.iter().flat_map(|d| (0..d.cols()).filter_map(|c| d.format(c).and_then(|f| f.font.clone()))))
             .chain(s.shapes.iter().chain(s.shapes_new.iter()).flat_map(|sp| {
                 sp.text_fmt.font.clone().into_iter()
                     .chain(sp.rich().unwrap_or(&[]).iter().flat_map(|p| p.runs.iter()).filter_map(|r| r.font.clone()))
             }));
-        for na in namae {
-            if !mita.insert(na.clone()) {
+        for the_name in name_list {
+            if !looked.insert(the_name.clone()) {
                 continue;
             }
-            if let Ok((fam, _)) = typeset::font::for_document(Some(&na)) {
-                fonts.push((na.clone(), fam));
+            if let Ok((fam, _)) = typeset::font::for_document(Some(&the_name)) {
+                fonts.push((the_name.clone(), fam));
             }
             // **半角だけ別の書体で組む書体**(ＭＳ Ｐ明朝など)は、もう1本
             // 足します(2026-08-31 発注者)。名前の後ろに印を付けて分けます —
             // 紙の側がその印で引きます
-            if let Some(fam) = typeset::font::hankaku_no_kae(&na) {
-                fonts.push((format!("{na}{}", paper::grid::HALF_WIDTH_MARK), fam));
+            if let Some(fam) = typeset::font::half_width_stand_in(&the_name) {
+                fonts.push((format!("{the_name}{}", paper::grid::HALF_WIDTH_MARK), fam));
             }
         }
     }
-    for (na, looks) in styled_text(b) {
+    for (the_name, looks) in styled_text(b) {
         for (bold, italic) in looks {
-            for na in [na.clone(), format!("{na}{}", paper::grid::HALF_WIDTH_MARK)] {
-                let Some(fam) = fonts.iter().find(|(n, _)| *n == na).map(|f| f.1) else { continue };
+            for the_name in [the_name.clone(), format!("{the_name}{}", paper::grid::HALF_WIDTH_MARK)] {
+                let Some(fam) = fonts.iter().find(|(n, _)| *n == the_name).map(|f| f.1) else { continue };
                 let face = typeset::font::face_for_weight(&fam.name, bold, italic);
                 // (the faces of a family may all have its name)
                 if let Some(face) = face.filter(|f| f.bold || f.italic) {
-                    fonts.push((typeset::font::weight_name(&na, bold, italic), face));
+                    fonts.push((typeset::font::weight_name(&the_name, bold, italic), face));
                 }
             }
         }
@@ -155,10 +155,10 @@ pub(crate) fn book_fonts(
     for sp in b.sheets.iter().flat_map(|s| s.shapes.iter().chain(s.shapes_new.iter())) {
         for r in sp.paras_or_plain().iter().flat_map(|p| p.runs.iter()) {
             let l = book::RunLook::of(&sp.text_fmt, r);
-            let Some(na) = l.font.or_else(|| default.clone()) else { continue };
-            let Ok((fam, _)) = typeset::font::for_document(Some(&na)) else { continue };
-            for (n, f) in [(na.clone(), Some(fam)),
-                           (typeset::font::weight_name(&na, l.bold, l.italic),
+            let Some(the_name) = l.font.or_else(|| default.clone()) else { continue };
+            let Ok((fam, _)) = typeset::font::for_document(Some(&the_name)) else { continue };
+            for (n, f) in [(the_name.clone(), Some(fam)),
+                           (typeset::font::weight_name(&the_name, l.bold, l.italic),
                             typeset::font::face_for_weight(&fam.name, l.bold, l.italic))] {
                 if let Some(f) = f.filter(|_| !fonts.iter().any(|(x, _)| *x == n)) {
                     fonts.push((n, f));
@@ -173,12 +173,12 @@ pub(crate) fn book_fonts(
 /// has: of the cell, of its runs, and bold where a table style or a rule can make it bold
 fn styled_text(b: &book::Book) -> std::collections::BTreeMap<String, std::collections::BTreeSet<(bool, bool)>> {
     let mut found: std::collections::BTreeMap<String, std::collections::BTreeSet<(bool, bool)>> = Default::default();
-    let mut add = |na: Option<&str>, look: (bool, bool)| {
+    let mut add = |the_name: Option<&str>, look: (bool, bool)| {
         if look != (false, false) {
-            let na = na.unwrap_or("");
-            match found.get_mut(na) {
+            let the_name = the_name.unwrap_or("");
+            match found.get_mut(the_name) {
                 Some(l) => { l.insert(look); }
-                None => { found.insert(na.to_string(), [look].into()); }
+                None => { found.insert(the_name.to_string(), [look].into()); }
             }
         }
     };

@@ -328,7 +328,7 @@ pub(super) fn theme(book: &Book, orig: Option<&str>) -> String {
                 Some((a, z))
             };
             match (span(o), span(&new)) {
-                (Some((a, z)), Some((na, nz))) => format!("{}{}{}", &o[..a], &new[na..nz], &o[z..]),
+                (Some((a, z)), Some((the_name, nz))) => format!("{}{}{}", &o[..a], &new[the_name..nz], &o[z..]),
                 _ => new,
             }
         }

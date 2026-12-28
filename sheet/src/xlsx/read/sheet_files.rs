@@ -288,10 +288,10 @@ pub(super) fn drawing<R: Read + Seek>(
                 // 保存では原本の drawing が持ち越されるので、Excel へ
                 // 返したときも数式のままです
                 DrawKind::Math(tex) => {
-                    let moji = typeset::font::for_document(None)
+                    let text_of = typeset::font::for_document(None)
                         .ok()
                         .and_then(|(f, _)| typeset::font::load(f).ok());
-                    match typeset::math::kumu(&tex, 11.0, moji.as_deref()) {
+                    match typeset::math::set_formula(&tex, 11.0, text_of.as_deref()) {
                         Ok(k) => sh.images.push(book::SheetImage {
                             file: String::new(),
                             look: Default::default(),

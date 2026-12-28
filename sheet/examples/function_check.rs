@@ -26,9 +26,9 @@ fn main() {
         .collect();
     let mut known_hit = 0usize;
     let mut ok = 0usize;
-    let mut chigau: Vec<String> = Vec::new();
-    let mut mijisso: Vec<&str> = Vec::new();
-    let mut kesoku = 0usize;
+    let mut differing: Vec<String> = Vec::new();
+    let mut not_there: Vec<&str> = Vec::new();
+    let mut missing = 0usize;
     for line in src.lines() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
@@ -36,10 +36,10 @@ fn main() {
         let mut it = line.splitn(3, '\t');
         let name = it.next().unwrap_or("");
         let formula = it.next().unwrap_or("");
-        let kotae = it.next().unwrap_or("").trim();
-        if kotae.is_empty() || kotae == "#NAME?" {
+        let answer = it.next().unwrap_or("").trim();
+        if answer.is_empty() || answer == "#NAME?" {
             // 正の側に答えが無い(本家に無い関数)。Excel が来たら埋まる
-            kesoku += 1;
+            missing += 1;
             continue;
         }
         let mut s = book::Sheet::new("検");
@@ -58,36 +58,36 @@ fn main() {
             other => other.display(),
         };
         if got == "#NAME?" {
-            mijisso.push(name);
+            not_there.push(name);
             continue;
         }
-        let hit = match (kotae.parse::<f64>(), &v) {
+        let hit = match (answer.parse::<f64>(), &v) {
             (Ok(want), Value::Number(got_n)) => {
                 (want - got_n).abs() <= want.abs().max(1.0) * 1e-10
             }
-            _ => got == kotae,
+            _ => got == answer,
         };
         if hit {
             ok += 1;
         } else if known.contains(formula) {
             known_hit += 1;
         } else {
-            chigau.push(format!("  {name}: {formula} → 正 {kotae} / うち {got}"));
+            differing.push(format!("  {name}: {formula} → 正 {answer} / うち {got}"));
         }
     }
-    mijisso.sort_unstable();
-    mijisso.dedup();
-    println!("一致 {ok} / 答えが違う {} / 既知の違い {known_hit} / 未実装の関数 {} / 欠測 {kesoku}", chigau.len(), mijisso.len());
-    if !chigau.is_empty() {
+    not_there.sort_unstable();
+    not_there.dedup();
+    println!("一致 {ok} / 答えが違う {} / 既知の違い {known_hit} / 未実装の関数 {} / 欠測 {missing}", differing.len(), not_there.len());
+    if !differing.is_empty() {
         println!("\n答えが違う:");
-        for c in &chigau {
+        for c in &differing {
             println!("{c}");
         }
     }
-    if !mijisso.is_empty() {
-        println!("\n未実装: {}", mijisso.join(" "));
+    if !not_there.is_empty() {
+        println!("\n未実装: {}", not_there.join(" "));
     }
-    if !chigau.is_empty() || !mijisso.is_empty() {
+    if !differing.is_empty() || !not_there.is_empty() {
         std::process::exit(1);
     }
 }

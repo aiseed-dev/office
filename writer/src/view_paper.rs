@@ -9,15 +9,15 @@ pub(crate) struct Shown {
     pub pxmm: f32,
     pub win_from: f32,
     pub win_to: f32,
-    pub mi_ue: f32,
-    pub mi_sita: f32,
+    pub open_above: f32,
+    pub open_below: f32,
     pub pics: bool,
 }
 
 impl Writer {
     /// The drawings and pictures of the page, where it is not shown as a picture
     pub(crate) fn paper_own_content(&mut self, mut paper: gpui::Div, shown: Shown) -> gpui::Div {
-        let Shown { pxmm, mi_ue, mi_sita, pics, .. } = shown;
+        let Shown { pxmm, open_above, open_below, pics, .. } = shown;
         // Shown as page pictures (src/pages.rs), the page's own content is in the picture
         if !pics {
             // The document's own drawings without text (page-wide bands, rules
@@ -28,13 +28,13 @@ impl Writer {
             // the same way: by z first, and within one z the shapes' fills
             // before the pictures. Everything the body makes carries 0, so a
             // band still goes under the body pictures (2026-09-20)
-            let bands = self.yosomono_imgs(pxmm, false);
+            let bands = self.foreign_images(pxmm, false);
             // (picture, box in px, z, the box to cut it to in px)
-            let mut ehon: Vec<(std::sync::Arc<gpui::Image>, [f32; 4], i32, Option<[f32; 4]>)> = Vec::new();
+            let mut drawn_pictures: Vec<(std::sync::Arc<gpui::Image>, [f32; 4], i32, Option<[f32; 4]>)> = Vec::new();
             // The pictures that fill shapes, in the box of the shape
             type Photo = (std::sync::Arc<Vec<u8>>, [f32; 4], i32, Option<[f32; 4]>);
             let photos: Vec<Photo> = self
-                .yosomono
+                .foreign
                 .iter()
                 .filter_map(|sp| {
                     let photo = sp.look.photo.as_ref()?;
@@ -84,20 +84,20 @@ impl Writer {
                 let clip = clip.map(|[cx0, ct, cw, ch]: [f32; 4]| {
                     [(self.left_at(top) + cx0) * pxmm, ct * pxmm, cw * pxmm, ch * pxmm]
                 });
-                ehon.push((src, at, z, clip));
+                drawn_pictures.push((src, at, z, clip));
             }
-            let mut junban: Vec<(i32, u8, usize)> =
+            let mut order: Vec<(i32, u8, usize)> =
                 bands.iter().enumerate().map(|(k, (_, _, z))| (*z, 0u8, k)).collect();
-            junban.extend(ehon.iter().enumerate().map(|(k, (_, _, z, _))| (*z, 2u8, k)));
-            junban.sort_unstable();
-            for (_, kind, k) in junban {
+            order.extend(drawn_pictures.iter().enumerate().map(|(k, (_, _, z, _))| (*z, 2u8, k)));
+            order.sort_unstable();
+            for (_, kind, k) in order {
                 let (src, at, clip) = if kind == 0 {
                     (bands[k].0.clone(), bands[k].1, None)
                 } else {
-                    (ehon[k].0.clone(), ehon[k].1, ehon[k].3)
+                    (drawn_pictures[k].0.clone(), drawn_pictures[k].1, drawn_pictures[k].3)
                 };
                 let top = clip.map_or(at[1], |c| c[1]);
-                if top / pxmm < mi_ue - 0.01 || top / pxmm > mi_sita { continue; }
+                if top / pxmm < open_above - 0.01 || top / pxmm > open_below { continue; }
                 paper = match clip {
                     // A picture stretched past its shape (a:fillRect) is cut to
                     // the shape's box
@@ -138,7 +138,7 @@ impl Writer {
                 // The width the rule carries, else the 0.5pt of an ordinary edge
                 let w = if r.pt > 0.0 { (r.pt * 25.4 / 72.0) * pxmm } else { 1.0 };
                 // The colour the border names; `auto` keeps the screen's grey
-                let iro = match r.rgb {
+                let colour = match r.rgb {
                     Some(c) => gpui::Rgba {
                         r: c[0] as f32 / 255.0,
                         g: c[1] as f32 / 255.0,
@@ -150,7 +150,7 @@ impl Writer {
                 paper = paper.child(div().absolute()
                     .left(px(x1.min(x2))).top(px(y1.min(y2)))
                     .w(px((x2 - x1).abs().max(w))).h(px((y2 - y1).abs().max(w)))
-                    .bg(iro));
+                    .bg(colour));
             }
 
             // 段落の背景色と囲み枠。行の下地として敷く(文字より下に来るよう先に描く)。
@@ -261,7 +261,7 @@ impl Writer {
         // The document's own text boxes, over the body text as the print
         // puts them. The plain bands went under the text, further up
         if !pics {
-            for (src, at, _) in self.yosomono_imgs(pxmm, true) {
+            for (src, at, _) in self.foreign_images(pxmm, true) {
                 paper = paper.child(
                     gpui::img(src).absolute().left(px(at[0])).top(px(at[1])).w(px(at[2])).h(px(at[3])),
                 );

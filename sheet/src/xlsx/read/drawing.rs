@@ -22,7 +22,7 @@ pub(super) struct DrawingReader {
     /// The formula (OMML) of the box, in LaTeX
     math: Option<String>,
     /// The `mc:Fallback` beside a formula that was read is to be passed over
-    fallback_wo_tobasu: bool,
+    skip_fallback: bool,
     /// Where the event before this one ended (to cut the original text)
     pub last_pos: usize,
     /// The cell of `xdr:from`, and the offset in it (EMU)
@@ -127,8 +127,8 @@ pub(super) struct DrawingReader {
     rpr_fill: Option<String>,
     rclr: Clr,
     /// An `a:noFill` settles it: a colour that comes later does not fill
-    fill_kimatta: bool,
-    line_kimatta: bool,
+    fill_decided: bool,
+    line_decided: bool,
     /// The open element of `xdr:from` / `xdr:to`
     cur: Vec<u8>,
     /// The paragraphs and runs of the text as the file says them (see `shaperuns`)
@@ -160,17 +160,17 @@ impl DrawingReader {
                     if self.math.is_none() {
                         self.math = typeset::omml::to_latex(&xml[start_pos..self.last_pos]);
                     }
-                    self.fallback_wo_tobasu = true;
+                    self.skip_fallback = true;
                 }
             }
             // 数式の代わりの字(`mc:Fallback`)。数式を採ったときだけ
             // 落とします — 他の `mc:Fallback` の中身は要ります
-            b"Fallback" if self.fallback_wo_tobasu => {
+            b"Fallback" if self.skip_fallback => {
                 let name = e.name().to_owned();
                 if r.read_to_end_into(name, &mut Vec::new()).is_ok() {
                     self.last_pos = r.buffer_position() as usize;
                 }
-                self.fallback_wo_tobasu = false;
+                self.skip_fallback = false;
             }
             t @ (b"oneCellAnchor" | b"twoCellAnchor" | b"absoluteAnchor") => self.anchor(&e, t, start_pos),
             b"from" => self.in_from = true,
@@ -204,7 +204,7 @@ impl DrawingReader {
                 4 if self.tfmt.color.is_none() => self.tfmt.color = dml_base(&e, theme),
                 1 | 2 if !self.style_none => {
                     let for_line = self.style_ref == 1;
-                    let unset = if for_line { self.line.is_none() && !self.line_kimatta } else { self.fill.is_none() && !self.fill_kimatta };
+                    let unset = if for_line { self.line.is_none() && !self.line_decided } else { self.fill.is_none() && !self.fill_decided };
                     if unset {
                         self.clr = dml_base(&e, theme).map(|b| (b, for_line, Vec::new()));
                     }
@@ -240,7 +240,7 @@ impl DrawingReader {
             // be used there: it is not drawn
             b"graphicData" if attr(&e, "uri").is_some_and(|u| u.ends_with("/slicer") || u.ends_with("/timeslicer")) => {
                 self.is_slicer = true;
-                self.fallback_wo_tobasu = true;
+                self.skip_fallback = true;
             }
             // The frame holds a diagram, not a chart
             b"graphicData" if attr(&e, "uri").as_deref() == Some(DIAGRAM_URI) => {
@@ -270,9 +270,9 @@ impl DrawingReader {
             // **塗らない・線を引かないの指定。** 見たらそこで決まり
             b"noFill" if self.in_sp && !self.in_effect && !self.in_body => {
                 if self.in_ln {
-                    self.line_kimatta = true;
+                    self.line_decided = true;
                 } else {
-                    self.fill_kimatta = true;
+                    self.fill_decided = true;
                 }
             }
             b"outerShdw" if self.in_sp => self.shadow = true,
@@ -315,7 +315,7 @@ impl DrawingReader {
             // A colour with children (alpha, shade, tint, …) comes as Start:
             // keep its base and gather the transforms until its End
             b"srgbClr" | b"sysClr" | b"schemeClr" if self.in_sp && !self.in_effect && !self.in_body => {
-                let unset = if self.in_ln { self.line.is_none() && !self.line_kimatta } else { self.fill.is_none() && !self.fill_kimatta };
+                let unset = if self.in_ln { self.line.is_none() && !self.line_decided } else { self.fill.is_none() && !self.fill_decided };
                 if unset {
                     self.clr = dml_base(&e, theme).map(|b| (b, self.in_ln, Vec::new()));
                 }
@@ -362,9 +362,9 @@ impl DrawingReader {
             // No fill and no line said by the shape itself: the references of its style give none
             b"noFill" if self.in_sp && !self.in_effect && !self.in_body && !self.in_style => {
                 if self.in_ln {
-                    self.line_kimatta = true;
+                    self.line_decided = true;
                 } else {
-                    self.fill_kimatta = true;
+                    self.fill_decided = true;
                 }
             }
             b"graphicData" if attr(&e, "uri").as_deref() == Some(DIAGRAM_URI) => {
@@ -429,8 +429,8 @@ impl DrawingReader {
             // (a:schemeClr refers to the theme, ECMA-376 20.1.2.3.29)
             b"srgbClr" | b"sysClr" | b"schemeClr" if self.in_style => match self.style_ref {
                 4 if self.tfmt.color.is_none() => self.tfmt.color = dml_base(&e, theme),
-                1 if !self.style_none && self.line.is_none() && !self.line_kimatta => self.line = dml_base(&e, theme),
-                2 if !self.style_none && self.fill.is_none() && !self.fill_kimatta => self.fill = dml_base(&e, theme),
+                1 if !self.style_none && self.line.is_none() && !self.line_decided => self.line = dml_base(&e, theme),
+                2 if !self.style_none && self.fill.is_none() && !self.fill_decided => self.fill = dml_base(&e, theme),
                 _ => {}
             },
             b"srgbClr" | b"sysClr" | b"schemeClr" if self.in_rpr && (!self.run_clr || self.rp_run.is_some()) && !self.in_effect => {
@@ -441,10 +441,10 @@ impl DrawingReader {
             b"srgbClr" | b"sysClr" | b"schemeClr" if self.in_sp && !self.in_effect && !self.in_body => {
                 let v = dml_base(&e, theme);
                 if self.in_ln {
-                    if self.line.is_none() && !self.line_kimatta {
+                    if self.line.is_none() && !self.line_decided {
                         self.line = v;
                     }
-                } else if self.fill.is_none() && !self.fill_kimatta {
+                } else if self.fill.is_none() && !self.fill_decided {
                     self.fill = v;
                 }
             }
@@ -689,8 +689,8 @@ impl DrawingReader {
         self.in_body = false;
         (self.in_style, self.style_ref, self.style_none) = (false, 0, false);
         (self.in_rpr, self.run_clr) = (false, false);
-        self.fill_kimatta = false;
-        self.line_kimatta = false;
+        self.fill_decided = false;
+        self.line_decided = false;
         self.dash = None;
         self.ends = [None, None];
         self.clr = None;
@@ -801,7 +801,7 @@ impl DrawingReader {
         self.pts.clear();
         self.has_custom = false;
         self.sp_ext = None;
-        (self.fill_kimatta, self.line_kimatta) = (false, false);
+        (self.fill_decided, self.line_decided) = (false, false);
         (self.fill, self.line) = (None, None);
         self.dash = None;
         self.ends = [None, None];

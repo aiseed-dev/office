@@ -176,10 +176,10 @@ fn read_like_upstream() {
 #[test]
 fn the_known_differences_stay_as_recorded() {
     let mut bad = Vec::new();
-    for (name, src, honke, ours, why) in DIFFERS {
+    for (name, src, upstream, ours, why) in DIFFERS {
         let d = adoc::parse(&format!("{src}\n")).expect(name);
         let got = sig(&first_runs(&d));
-        if got == *honke {
+        if got == *upstream {
             bad.push(format!("{name}: 本家と同じになった。DIFFERS から CASES へ移すこと"));
         } else if got != *ours {
             bad.push(format!("{name}({why})\n  入力: {src:?}\n  記録: {ours}\n  いま: {got}"));

@@ -550,7 +550,7 @@ impl Writer {
             return None;
         }
         let [x, y, w, _] = self.drawing_rect(self.box_of((self.box_kind, self.shape_text?))?);
-        self.yosomono.iter().find(|d| {
+        self.foreign.iter().find(|d| {
             let top = self.page_top(d.page);
             (d.x_mm - x).abs() < 1.0 && (d.y_mm + top - y).abs() < 1.0 && (d.w_mm - w).abs() < 1.0
         })

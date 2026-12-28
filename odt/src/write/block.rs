@@ -887,7 +887,7 @@ impl W<'_> {
         if c.no_wrap == Some(true) {
             a.push_str(r#" fo:wrap-option="no-wrap""#);
         }
-        if c.valign_itta || c.valign != book::VAlign::Top {
+        if c.valign_explicit || c.valign != book::VAlign::Top {
             let v = match c.valign {
                 book::VAlign::Middle => "middle",
                 book::VAlign::Bottom => "bottom",

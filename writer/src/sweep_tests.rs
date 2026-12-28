@@ -573,7 +573,7 @@ fn open_menu(this: &mut Writer, scene: Scene, cx: &mut gpui::Context<Writer>) {
 }
 
 /// Entries of a menu that act (leaves), with their path of ids, in order
-fn leaves(items: &[crate::ctxmenu::Mi], out: &mut Vec<(&'static str, &'static str, bool)>) {
+fn leaves(items: &[crate::ctxmenu::MenuEntry], out: &mut Vec<(&'static str, &'static str, bool)>) {
     for m in items {
         if m.is_sep() {
             continue;
@@ -601,7 +601,7 @@ struct CtxSeen {
     dialogs: Dialogs,
 }
 
-fn all_ids(items: &[crate::ctxmenu::Mi], out: &mut BTreeSet<String>) {
+fn all_ids(items: &[crate::ctxmenu::MenuEntry], out: &mut BTreeSet<String>) {
     for m in items {
         if !m.is_sep() {
             out.insert(m.id.to_string());
@@ -928,7 +928,7 @@ fn open_list_literals() -> BTreeSet<String> {
     out
 }
 
-/// Ids of `Mi::new("x"` in the context menu source
+/// Ids of `MenuEntry::new("x"` in the context menu source
 fn ctx_ids_in_source() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for line in include_str!("ctxmenu.rs").lines() {

@@ -178,9 +178,9 @@ impl TabStop {
     }
 }
 
-/// **書式を「言った」かどうか。** [`CharFormat::itta`] が持ちます。
+/// **書式を「言った」かどうか。** [`CharFormat::explicit`] が持ちます。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct Itta {
+pub struct Explicit {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
@@ -199,9 +199,9 @@ pub struct Itta {
     pub asian: bool,
 }
 
-impl Itta {
+impl Explicit {
     /// 1つでも言っているか
-    pub fn nanika(&self) -> bool {
+    pub fn is_any(&self) -> bool {
         self.bold || self.italic || self.underline || self.strike || self.color
     }
 }
@@ -406,7 +406,7 @@ pub struct CharFormat {
     /// 言わない書式はスタイルや文書の既定から受け継ぎます。二択に潰すと
     /// 受け継ぎの情報が消え、`w:val="0"`(あえて切る)も書き戻せません
     /// (2026-09-01、python-docx との差分検査で分かりました)。
-    pub itta: Itta,
+    pub explicit: Explicit,
 }
 
 /// The attributes of a `w:hyperlink` other than the relationship (17.16.22)
@@ -862,12 +862,12 @@ impl ParaBorder {
     }
 
     /// 1辺でも引くか
-    pub fn aru(&self) -> bool {
+    pub fn present(&self) -> bool {
         self.top || self.bottom || self.left || self.right || self.between
     }
 
     /// 4辺を囲む(画面の「囲み」の切り替えが作る形)
-    pub fn kakomi() -> Self {
+    pub fn boxed_all() -> Self {
         ParaBorder { top: true, bottom: true, left: true, right: true, ..Default::default() }
     }
 
@@ -880,7 +880,7 @@ impl ParaBorder {
     /// table under its `Heading 1` 8pt too high: the style draws a bottom
     /// rule with `w:space="8"`, Word leaves 8.5pt under the heading and we
     /// left 16.5pt (2026-09-22)
-    pub fn takasa_pt(&self) -> f32 {
+    pub fn height_pt(&self) -> f32 {
         self.top_pt() + self.bottom_pt()
     }
 
@@ -1045,7 +1045,7 @@ impl ListNumFmt {
     /// The letters of the number `n`. Letters go on doubled after 26 (27 is AA); the letters of
     /// the Japanese orders begin again after the last (Euro-Office `repeatNumberingLvl`); a number
     /// that has no enclosed character is 1, 2, 3
-    pub fn moji(self, n: usize) -> String {
+    pub fn text_of(self, n: usize) -> String {
         let one_of = |set: &str| -> String {
             let len = set.chars().count();
             n.checked_sub(1).and_then(|i| set.chars().nth(i % len)).map_or_else(|| n.to_string(), String::from)
@@ -1136,7 +1136,7 @@ pub fn outline_label(levels: &[OutlineLevel], counts: &[u32; 10], level: usize) 
     def.fmt?;
     let show = |k: usize| -> String {
         let n = counts[k - 1].max(1) as usize;
-        levels.get(k - 1).and_then(|d| d.fmt).unwrap_or_default().moji(n)
+        levels.get(k - 1).and_then(|d| d.fmt).unwrap_or_default().text_of(n)
     };
     if let Some(t) = def.format.as_deref() {
         let mut out = String::new();
@@ -1448,11 +1448,11 @@ pub struct Paragraph {
     pub widow_control: Option<bool>,
     /// **The paragraph has a `w:ind` of its own**, which tells "0" from "not stated". Which of the
     /// three indents it leaves to the style is in [`IndChars::unsaid`]; see [`Paragraph::ind_open`]
-    pub ind_itta: bool,
+    pub indent_explicit: bool,
     /// **An odt paragraph states its tab stops itself** (`tab_stops` then holds the whole list,
     /// an empty one included, and the styles' tab stops are not put under it). `tab_stops` of a
     /// paragraph that does not state them is filled from its styles when the page is composed
-    pub tabs_itta: bool,
+    pub tabs_explicit: bool,
     /// The tab stops the paragraph removes from the ones its style gives (`w:tab w:val="clear"`,
     /// ECMA-376 17.3.1.37), as positions in twips
     pub tab_clears: Vec<i32>,
@@ -1464,7 +1464,7 @@ pub struct Paragraph {
     pub cnf_style: Option<String>,
     /// **An odt paragraph states its borders and the space inside them itself** (`border` then
     /// holds all of them, none on every side included). Otherwise the styles' are put under it
-    pub border_itta: bool,
+    pub border_explicit: bool,
     /// **行グリッドに合わせない**(docx の `w:pPr/w:snapToGrid w:val="0"`)。
     /// 既定(`None`)は合わせる。[`PageSetup::line_pitch_pt`] が 0 なら意味を持たない。
     ///
@@ -1569,7 +1569,7 @@ pub struct Paragraph {
     /// **寄せを言ったかどうか。** docx は `w:jc` が無ければ「言わない」で、
     /// スタイルから受け継ぎます。`align` の既定は左なので、言わない場合と
     /// 「左と言った」場合が見分けられません。ここで見分けます(2026-09-01)。
-    pub align_itta: bool,
+    pub align_explicit: bool,
     /// **1行目の字下げの、文字数での指定**(docx の `w:firstLineChars` /
     /// `w:hangingChars`。100 = 1文字)。日本語の Word はこちらでよく書きます。
     ///
@@ -1589,7 +1589,7 @@ pub struct Paragraph {
     /// single line (240) included. `line_spacing` is 1.0 for a new paragraph
     /// too, and writing that would cancel the style's spacing, so saving
     /// writes a multiple of 1.0 only for a paragraph that stated it
-    pub line_itta: bool,
+    pub line_explicit: bool,
     /// **行の高さそのもの(pt)。** docx の `w:lineRule` が `exact` か
     /// `atLeast` のときに入ります。`exact` はこの高さで固定、`atLeast` は
     /// 下限です(`true` が exact)。
@@ -1627,8 +1627,8 @@ pub struct Paragraph {
     /// いるのを見分けられませんでした。省力化の事業計画書は表の中の注が
     /// 全部これで、1段落に 10pt ずつ余計に入って 9 頁が 29 頁になりました
     /// (2026-09-09)
-    pub before_itta: bool,
-    pub after_itta: bool,
+    pub before_explicit: bool,
+    pub after_explicit: bool,
     /// **セルの中の表**(docx の入れ子の表。2026-09-09)。
     ///
     /// 模型のセルは段落の列しか持たないので、入れ子の表は「表を1つ持つ
@@ -1689,18 +1689,18 @@ impl Paragraph {
     pub fn reset_direct_format(&mut self) {
         let d = Paragraph::default();
         self.align = d.align;
-        self.align_itta = false;
+        self.align_explicit = false;
         self.page_break_before = false;
         self.column_break_before = false;
         self.keep_next = None;
         self.keep_lines = None;
         self.contextual_spacing = None;
         self.widow_control = None;
-        self.ind_itta = false;
-        self.tabs_itta = false;
+        self.indent_explicit = false;
+        self.tabs_explicit = false;
         self.tab_stops = Vec::new();
         self.tab_clears = Vec::new();
-        self.border_itta = false;
+        self.border_explicit = false;
         self.border = d.border;
         self.boxed = false;
         self.shade = None;
@@ -1724,14 +1724,14 @@ impl Paragraph {
         self.first_line_twips = 0;
         self.ind_chars = None;
         self.line_spacing = d.line_spacing;
-        self.line_itta = false;
+        self.line_explicit = false;
         self.line_pt = None;
         self.space_before_pt = 0.0;
         self.space_after_pt = 0.0;
         self.auto_before = None;
         self.auto_after = None;
-        self.before_itta = false;
-        self.after_itta = false;
+        self.before_explicit = false;
+        self.after_explicit = false;
     }
 
     /// The paragraph the layout draws above a titled table: the style of a block title
@@ -1775,14 +1775,14 @@ impl Paragraph {
         if self.ind_now()[side] != 0 || side == 2 && self.first_line_chars.is_some() {
             return false;
         }
-        !self.ind_itta || self.ind_chars.as_deref().is_some_and(|c| c.unsaid[side] && c.at[side] == 0)
+        !self.indent_explicit || self.ind_chars.as_deref().is_some_and(|c| c.unsaid[side] && c.at[side] == 0)
     }
 
     /// The indents of `sides` (0 left, 1 right, 2 first line) are set by hand: they are what the
     /// paragraph has now, also when that is 0. The others stay with the style when they were
     pub fn state_indent(&mut self, sides: &[usize]) {
-        if !self.ind_itta {
-            self.ind_itta = true;
+        if !self.indent_explicit {
+            self.indent_explicit = true;
             let mut c = IndChars { unsaid: [true; 3], ..Default::default() };
             c.at = self.ind_now();
             self.ind_chars = Some(Box::new(c));
@@ -1827,11 +1827,11 @@ impl Paragraph {
             // The format of the levels above is not known here
             let own = t.as_bytes().windows(2).filter(|w| w[0] == b'%' && w[1].is_ascii_digit()).map(|w| (w[1] - b'0') as u32).max();
             let mut out = String::with_capacity(t.len() + 2);
-            let mut ji = t.chars().peekable();
-            while let Some(c) = ji.next() {
-                match (c, ji.peek().and_then(|d| d.to_digit(10))) {
+            let mut glyph = t.chars().peekable();
+            while let Some(c) = glyph.next() {
+                match (c, glyph.peek().and_then(|d| d.to_digit(10))) {
                     ('%', Some(d)) => {
-                        ji.next();
+                        glyph.next();
                         if Some(d) != own && counters.len() > d as usize {
                             out.push_str(&counters[(d as usize).max(1) - 1].max(1).to_string());
                             continue;
@@ -1839,7 +1839,7 @@ impl Paragraph {
                         // **番号の形は `w:numFmt` が決めます**(ECMA-376
                         // 17.18.59)。Word の事業計画の型紙 e22e6b47 は目次を
                         // `upperRoman` で数え、I. II. III. と出します
-                        out.push_str(&self.list_fmt.unwrap_or_default().moji(nth + 1));
+                        out.push_str(&self.list_fmt.unwrap_or_default().text_of(nth + 1));
                     }
                     _ => out.push(c),
                 }
@@ -2154,7 +2154,7 @@ impl TextDir {
     /// Word draws East Asian text upright for both `tbRl` and `tbRlV`
     /// (ECMA-376 17.18.93 differs only for Latin text, which is upright here
     /// too). `btLr` (bottom to top, columns from the left) is not laid out yet
-    pub fn is_tate(self) -> bool {
+    pub fn runs_vertical(self) -> bool {
         matches!(self, TextDir::TbRl | TextDir::TbRlV)
     }
 }
@@ -2401,7 +2401,7 @@ pub struct Cellbox {
     /// **The cell states its own `w:vAlign`.** A table style's band gives
     /// its `w:tcPr/w:vAlign` (ECMA-376 17.7.6) only to a cell that does not.
     /// `valign` alone cannot tell "top" from "not stated"
-    pub valign_itta: bool,
+    pub valign_explicit: bool,
     /// **セルの塗り**(docx の `w:tcPr/w:shd w:fill`、または表スタイルの帯)。
     ///
     /// 前は最初の段落の `shade` を借りていました。表スタイルの帯の色は
@@ -2413,7 +2413,7 @@ pub struct Cellbox {
     /// business plan e22e6b47 keeps the gap column between ASSETS and
     /// LIABILITIES white this way, and we painted it with the bands
     /// (2026-09-23)
-    pub shade_itta: bool,
+    pub shade_explicit: bool,
     /// **このセルだけの余白**(docx の `w:tcPr/w:tcMar`)。[上, 右, 下, 左] mm。
     ///
     /// 言っていなければ表の [`Table::cell_mar_mm`]、それも無ければ既定です
@@ -2426,7 +2426,7 @@ pub struct Cellbox {
     /// **The direction of the text in the cell** as the file states it
     /// (`w:tcPr/w:textDirection`, ECMA-376 17.4.72). `None` is "not stated".
     /// A stated `lrTb` is kept as well: it stops a vertical direction that
-    /// the table style would give. The layout reads [`TextDir::is_tate`]: in a
+    /// the table style would give. The layout reads [`TextDir::runs_vertical`]: in a
     /// vertical cell the text runs down in columns from the right, a paragraph
     /// breaks at the row height less the cell margins, and each line is a
     /// column as wide as its line height
@@ -2524,20 +2524,20 @@ pub struct TableCond {
 
 impl TableCond {
     /// 何か言っているか
-    pub fn nanika(&self) -> bool {
+    pub fn is_any(&self) -> bool {
         *self != Self::default()
     }
 
     /// Fill what this band does not state from the style it is based on.
-    pub fn tsugu(&mut self, oya: &TableCond) {
-        self.para.tsugu(&oya.para);
-        self.shade = self.shade.take().or_else(|| oya.shade.clone());
-        self.bold = self.bold.or(oya.bold);
-        self.caps = self.caps.or(oya.caps);
-        self.color = self.color.take().or_else(|| oya.color.clone());
-        self.size_pt = self.size_pt.or(oya.size_pt);
-        self.cell_borders = self.cell_borders.or(oya.cell_borders);
-        self.v_align = self.v_align.or(oya.v_align);
+    pub fn inherit(&mut self, parent_look: &TableCond) {
+        self.para.inherit(&parent_look.para);
+        self.shade = self.shade.take().or_else(|| parent_look.shade.clone());
+        self.bold = self.bold.or(parent_look.bold);
+        self.caps = self.caps.or(parent_look.caps);
+        self.color = self.color.take().or_else(|| parent_look.color.clone());
+        self.size_pt = self.size_pt.or(parent_look.size_pt);
+        self.cell_borders = self.cell_borders.or(parent_look.cell_borders);
+        self.v_align = self.v_align.or(parent_look.v_align);
     }
 }
 
@@ -2582,24 +2582,24 @@ impl TableStyleLook {
     /// `TableNormal`, where the `w:tblCellMar` of 108 twips lives. We read
     /// the named style alone, so the cells took the fallback margin and
     /// their text stood 1.3pt left of Word's (2026-09-21).
-    pub fn tsugu(&mut self, oya: &TableStyleLook) {
-        self.base.tsugu(&oya.base);
-        self.first_row.tsugu(&oya.first_row);
-        self.last_row.tsugu(&oya.last_row);
-        self.first_col.tsugu(&oya.first_col);
-        self.last_col.tsugu(&oya.last_col);
-        self.band1_h.tsugu(&oya.band1_h);
-        self.band2_h.tsugu(&oya.band2_h);
-        self.band1_v.tsugu(&oya.band1_v);
-        self.band2_v.tsugu(&oya.band2_v);
+    pub fn inherit(&mut self, parent_look: &TableStyleLook) {
+        self.base.inherit(&parent_look.base);
+        self.first_row.inherit(&parent_look.first_row);
+        self.last_row.inherit(&parent_look.last_row);
+        self.first_col.inherit(&parent_look.first_col);
+        self.last_col.inherit(&parent_look.last_col);
+        self.band1_h.inherit(&parent_look.band1_h);
+        self.band2_h.inherit(&parent_look.band2_h);
+        self.band1_v.inherit(&parent_look.band1_v);
+        self.band2_v.inherit(&parent_look.band2_v);
         if self.row_band == 0 {
-            self.row_band = oya.row_band;
+            self.row_band = parent_look.row_band;
         }
         if self.col_band == 0 {
-            self.col_band = oya.col_band;
+            self.col_band = parent_look.col_band;
         }
-        self.cell_mar_mm = self.cell_mar_mm.or(oya.cell_mar_mm);
-        self.borders = self.borders.or(oya.borders);
+        self.cell_mar_mm = self.cell_mar_mm.or(parent_look.cell_mar_mm);
+        self.borders = self.borders.or(parent_look.borders);
     }
 }
 
@@ -2639,7 +2639,7 @@ impl Default for TableBorders {
 
 impl TableBorders {
     /// 1本も引かない
-    pub fn nashi() -> Self {
+    pub fn none_of() -> Self {
         TableBorders { top: false, left: false, bottom: false, right: false,
                        inside_h: false, inside_v: false, pt: [0.0; 6], rgb: [None; 6], pens: [None; 6] }
     }
@@ -2836,9 +2836,9 @@ impl Default for Cellbox {
             v_merge: VMerge::None,
             as_text: false,
             valign: book::VAlign::Top,
-            valign_itta: false,
+            valign_explicit: false,
             shade: None,
-            shade_itta: false,
+            shade_explicit: false,
             mar_mm: None,
             fit_text: false,
             text_dir: None,
@@ -4555,49 +4555,49 @@ pub fn latent_style(name: &str) -> Option<(&'static str, &'static str)> {
 /// ことになり、意味が違います。
 impl StyleParaLook {
     /// Fill what this style does not state from the style it is based on.
-    pub fn tsugu(&mut self, oya: &StyleParaLook) {
-        self.align = self.align.or(oya.align);
-        self.space_before_pt = self.space_before_pt.or(oya.space_before_pt);
-        self.space_after_pt = self.space_after_pt.or(oya.space_after_pt);
-        self.auto_before = self.auto_before.or(oya.auto_before);
-        self.auto_after = self.auto_after.or(oya.auto_after);
-        self.line_spacing = self.line_spacing.or(oya.line_spacing);
-        self.line_pt = self.line_pt.or(oya.line_pt);
-        self.indent = self.indent.or(oya.indent.filter(|_| self.list_indent.is_none()));
-        self.left_twips = self.left_twips.or(oya.left_twips.filter(|_| self.list_left_twips.is_none()));
-        self.right_twips = self.right_twips.or(oya.right_twips);
-        self.first_line_twips = self.first_line_twips.or(oya.first_line_twips.filter(|_| self.list_first_twips.is_none()));
-        self.list_left_twips = self.list_left_twips.or(oya.list_left_twips);
-        self.list_first_twips = self.list_first_twips.or(oya.list_first_twips);
-        self.list_indent = self.list_indent.or(oya.list_indent);
+    pub fn inherit(&mut self, parent_look: &StyleParaLook) {
+        self.align = self.align.or(parent_look.align);
+        self.space_before_pt = self.space_before_pt.or(parent_look.space_before_pt);
+        self.space_after_pt = self.space_after_pt.or(parent_look.space_after_pt);
+        self.auto_before = self.auto_before.or(parent_look.auto_before);
+        self.auto_after = self.auto_after.or(parent_look.auto_after);
+        self.line_spacing = self.line_spacing.or(parent_look.line_spacing);
+        self.line_pt = self.line_pt.or(parent_look.line_pt);
+        self.indent = self.indent.or(parent_look.indent.filter(|_| self.list_indent.is_none()));
+        self.left_twips = self.left_twips.or(parent_look.left_twips.filter(|_| self.list_left_twips.is_none()));
+        self.right_twips = self.right_twips.or(parent_look.right_twips);
+        self.first_line_twips = self.first_line_twips.or(parent_look.first_line_twips.filter(|_| self.list_first_twips.is_none()));
+        self.list_left_twips = self.list_left_twips.or(parent_look.list_left_twips);
+        self.list_first_twips = self.list_first_twips.or(parent_look.list_first_twips);
+        self.list_indent = self.list_indent.or(parent_look.list_indent);
         if !self.tabs_stated {
-            if oya.tabs_stated {
-                self.tab_stops = oya.tab_stops.clone();
+            if parent_look.tabs_stated {
+                self.tab_stops = parent_look.tab_stops.clone();
                 self.tabs_stated = true;
             } else if self.tab_stops.is_empty() {
-                self.tab_stops = oya.tab_stops.clone();
+                self.tab_stops = parent_look.tab_stops.clone();
             }
         }
-        self.list = self.list.or(oya.list);
-        self.list_no_tab = self.list_no_tab.or(oya.list_no_tab);
-        self.list_color = self.list_color.take().or_else(|| oya.list_color.clone());
-        self.list_size_pt = self.list_size_pt.or(oya.list_size_pt);
-        self.list_jc = self.list_jc.or(oya.list_jc);
-        self.list_fmt = self.list_fmt.or(oya.list_fmt);
+        self.list = self.list.or(parent_look.list);
+        self.list_no_tab = self.list_no_tab.or(parent_look.list_no_tab);
+        self.list_color = self.list_color.take().or_else(|| parent_look.list_color.clone());
+        self.list_size_pt = self.list_size_pt.or(parent_look.list_size_pt);
+        self.list_jc = self.list_jc.or(parent_look.list_jc);
+        self.list_fmt = self.list_fmt.or(parent_look.list_fmt);
         if self.list_id.is_none() {
-            (self.list_id, self.list_level) = (oya.list_id, self.list_level.or(oya.list_level));
+            (self.list_id, self.list_level) = (parent_look.list_id, self.list_level.or(parent_look.list_level));
         }
-        self.list_text = self.list_text.take().or_else(|| oya.list_text.clone());
-        self.contextual_spacing = self.contextual_spacing.or(oya.contextual_spacing);
-        self.keep_next = self.keep_next.or(oya.keep_next);
-        self.keep_lines = self.keep_lines.or(oya.keep_lines);
-        self.widow_control = self.widow_control.or(oya.widow_control);
-        self.no_grid = self.no_grid.or(oya.no_grid);
-        self.auto_space_de = self.auto_space_de.or(oya.auto_space_de);
-        self.auto_space_dn = self.auto_space_dn.or(oya.auto_space_dn);
-        self.flags = self.flags.or(oya.flags);
-        self.border = self.border.or(oya.border);
-        self.shade = self.shade.take().or_else(|| oya.shade.clone());
+        self.list_text = self.list_text.take().or_else(|| parent_look.list_text.clone());
+        self.contextual_spacing = self.contextual_spacing.or(parent_look.contextual_spacing);
+        self.keep_next = self.keep_next.or(parent_look.keep_next);
+        self.keep_lines = self.keep_lines.or(parent_look.keep_lines);
+        self.widow_control = self.widow_control.or(parent_look.widow_control);
+        self.no_grid = self.no_grid.or(parent_look.no_grid);
+        self.auto_space_de = self.auto_space_de.or(parent_look.auto_space_de);
+        self.auto_space_dn = self.auto_space_dn.or(parent_look.auto_space_dn);
+        self.flags = self.flags.or(parent_look.flags);
+        self.border = self.border.or(parent_look.border);
+        self.shade = self.shade.take().or_else(|| parent_look.shade.clone());
     }
 }
 
@@ -7178,7 +7178,7 @@ impl Document {
     /// この文書がその名前のスタイルを持っていなければ `None` です。
     /// テンプレートを重ねてよいかどうかの判断にも使います
     /// ([`crate::theme::compose`])。
-    pub fn style_matome(&self, id: &str) -> Option<(StyleLook, StyleParaLook)> {
+    pub fn style_bundle(&self, id: &str) -> Option<(StyleLook, StyleParaLook)> {
         // (The layout reads the styles of a docx here; an odt's paragraphs are laid out from what
         // `theme::compose` made of them, and its styles are asked by `style_chain`)
         if self.odf_source {
@@ -7187,18 +7187,18 @@ impl Document {
         self.style_chain(id)
     }
 
-    /// [`Document::style_matome`] for any document: the definition of a style with the styles
+    /// [`Document::style_bundle`] for any document: the definition of a style with the styles
     /// it is based on put under it
     pub fn style_chain(&self, id: &str) -> Option<(StyleLook, StyleParaLook)> {
-        let hiku =
+        let draw =
             |i: &str| self.styles.iter().chain(self.styles_new.iter()).find(|s| s.id == i);
         let mut lk = StyleLook::default();
         let mut pl = StyleParaLook::default();
-        let mut ima = id;
-        let mut atta = false;
+        let mut now_at = id;
+        let mut was_found = false;
         for _ in 0..16 {
-            let Some(s) = hiku(ima) else { break };
-            atta = true;
+            let Some(s) = draw(now_at) else { break };
+            was_found = true;
             lk.bold = lk.bold.or(s.look.bold);
             lk.italic = lk.italic.or(s.look.italic);
             lk.underline = lk.underline.or(s.look.underline);
@@ -7269,11 +7269,11 @@ impl Document {
             pl.border = pl.border.or(s.para.border);
             pl.shade = pl.shade.clone().or_else(|| s.para.shade.clone());
             match s.based_on.as_deref() {
-                Some(o) => ima = o,
+                Some(o) => now_at = o,
                 None => break,
             }
         }
-        atta.then_some((lk, pl))
+        was_found.then_some((lk, pl))
     }
 
     /// The definition of the style a paragraph follows: the one it names, else the default
@@ -7290,30 +7290,30 @@ impl Document {
 
     /// スタイルの見た目を、元になるスタイル(`w:basedOn`)をたどって引く。
     /// 輪になっている定義でも止まるよう、たどる回数を限ります。
-    fn style_look<T>(&self, id: Option<&str>, toru: impl Fn(&StyleLook) -> Option<T>) -> Option<T> {
+    fn style_look<T>(&self, id: Option<&str>, find_in: impl Fn(&StyleLook) -> Option<T>) -> Option<T> {
         if self.odf_source {
             return None;
         }
-        let hiku =
+        let draw =
             |i: &str| self.styles.iter().chain(self.styles_new.iter()).find(|s| s.id == i);
         // **名乗らない段落は、その種類の既定のスタイル**に従います
-        let kitei = || {
+        let defaults = || {
             self.styles
                 .iter()
                 .chain(self.styles_new.iter())
                 .find(|s| s.default && s.kind == "paragraph")
                 .map(|s| s.id.as_str())
         };
-        let mut ima = match id {
+        let mut now_at = match id {
             Some(i) => i,
-            None => kitei()?,
+            None => defaults()?,
         };
         for _ in 0..16 {
-            let s = hiku(ima)?;
-            if let Some(v) = toru(&s.look) {
+            let s = draw(now_at)?;
+            if let Some(v) = find_in(&s.look) {
                 return Some(v);
             }
-            ima = s.based_on.as_deref()?;
+            now_at = s.based_on.as_deref()?;
         }
         None
     }
@@ -7577,25 +7577,25 @@ impl Rule {
     /// ECMA-376 17.18.2 の `double` は 2 本、`triple` は 3 本で、線と線の
     /// 間は線と同じ太さです。`pt` はその全部が占める幅なので、1 本の太さは
     /// `pt / (2n - 1)` になります。縦の罫線は横に並べます。
-    pub fn hiraku(self, n: u8) -> Vec<Rule> {
+    pub fn expand(self, n: u8) -> Vec<Rule> {
         let n = n.max(1) as usize;
         if n == 1 || self.pt <= 0.0 {
             return vec![self];
         }
-        let hoso = self.pt / (2 * n - 1) as f32;
-        let mm = hoso * 25.4 / 72.0;
+        let thin = self.pt / (2 * n - 1) as f32;
+        let mm = thin * 25.4 / 72.0;
         // A vertical rule (a table's left or right edge, or a paragraph's) is
         // set side by side; a horizontal one is set below
-        let tate = (self.at[0] - self.at[2]).abs() < 1e-4;
+        let is_vertical = (self.at[0] - self.at[2]).abs() < 1e-4;
         (0..n)
             .map(|i| {
                 let d = mm * 2.0 * i as f32;
-                let at = if tate {
+                let at = if is_vertical {
                     [self.at[0] + d, self.at[1], self.at[2] + d, self.at[3]]
                 } else {
                     [self.at[0], self.at[1] + d, self.at[2], self.at[3] + d]
                 };
-                Rule { at, pt: hoso, rgb: self.rgb, dash: self.dash }
+                Rule { at, pt: thin, rgb: self.rgb, dash: self.dash }
             })
             .collect()
     }

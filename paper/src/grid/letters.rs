@@ -154,7 +154,7 @@ impl Letters<'_> {
     ) {
         let em_mm = pt * 25.4 / 72.0;
         // An upright character stands in a square cell of one em, not in a line box: its baseline
-        // is 0.12 em above the cell's lower edge. The line box's `agari_em` (1.17 em for MS
+        // is 0.12 em above the cell's lower edge. The line box's `line_ascent_em` (1.17 em for MS
         // Mincho) put the column 0.27 em low (Word 365, 2026-12-16)
         let ascent = 1.0 - DESCENT_EM_DEFAULT;
         let mut i = 0;

@@ -16,8 +16,8 @@ impl Calc {
         let (a, b) = self.sel_rect();
         let sq = format!("{}:{}", a.a1(), b.a1());
         self.checkpoint();
-        let ima = self.sheet().protect_ranges.iter().position(|(_, r)| *r == sq);
-        match ima {
+        let now_at = self.sheet().protect_ranges.iter().position(|(_, r)| *r == sq);
+        match now_at {
             Some(i) => {
                 let (gone, _) = self.sheet_mut().protect_ranges.remove(i);
                 self.sheet_mut().protect_range_keys.remove(&gone);
@@ -25,8 +25,8 @@ impl Calc {
             }
             None => {
                 let n = self.sheet().protect_ranges.len() + 1;
-                let na = ui::tf!("protected_range_name", n).to_string();
-                self.sheet_mut().protect_ranges.push((na, sq.clone()));
+                let the_name = ui::tf!("protected_range_name", n).to_string();
+                self.sheet_mut().protect_ranges.push((the_name, sq.clone()));
                 // **シートの保護が無いと効きません。** 黙って効かない
                 // ままにせず、まとめて掛けます
                 if !self.sheet().protected {
@@ -368,7 +368,7 @@ impl Calc {
         // The flag belongs to the book, so the step holds it as well as the sheet
         let before = self.book.sheets[self.active].clone();
         self.push_undo_sheet(self.active, before);
-        let flag = crate::Hikae::ReadOnlyRec(self.active, self.book.read_only_rec);
+        let flag = crate::UndoStep::ReadOnlyRec(self.active, self.book.read_only_rec);
         if let Some(step) = self.undo_stack.last_mut() {
             step.push(flag);
         }

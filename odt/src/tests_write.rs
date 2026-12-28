@@ -1806,8 +1806,8 @@ fn a_paragraph_that_turns_off_what_its_style_says_says_so() {
     assert!(!ps[0].runs[0].fmt.bold && !ps[0].runs[0].fmt.italic && ps[0].align == typeset::Align::Left);
     assert!(ps[1].runs[0].fmt.bold && ps[1].runs[0].fmt.italic && ps[1].align == typeset::Align::Center);
     // The first one turns off what its style says: it states so; the second says nothing itself
-    assert!(paras_of(&d)[0].runs[0].fmt.itta.bold && paras_of(&d)[0].runs[0].fmt.itta.italic);
-    assert!(!paras_of(&d)[1].runs[0].fmt.itta.bold && !paras_of(&d)[1].runs[0].fmt.bold && !paras_of(&d)[1].align_itta);
+    assert!(paras_of(&d)[0].runs[0].fmt.explicit.bold && paras_of(&d)[0].runs[0].fmt.explicit.italic);
+    assert!(!paras_of(&d)[1].runs[0].fmt.explicit.bold && !paras_of(&d)[1].runs[0].fmt.bold && !paras_of(&d)[1].align_explicit);
     let (b, bytes) = again(&d);
     assert_same(&d, &b);
     let c = part(&bytes, "content.xml");
@@ -1867,21 +1867,21 @@ fn docx_model() -> Document {
     h.runs[0].size_pt = Some(16.0);
     h.runs[0].fmt.color = Some("365F91".into());
     h.space_before_pt = 24.0;
-    h.before_itta = true;
+    h.before_explicit = true;
     h.keep_next = Some(true);
     let mut b = para("BodyText", "justified", CharFormat::default());
     b.align = Align::Justify;
     b.space_after_pt = 6.0;
-    b.after_itta = true;
+    b.after_explicit = true;
     let mut s = para("BodyText", "strong", CharFormat { bold: true, style_id: Some("Strong".into()), ..Default::default() });
     s.align = Align::Justify;
     s.space_after_pt = 6.0;
-    s.after_itta = true;
+    s.after_explicit = true;
     // A body paragraph that is centred over its style
     let mut c = para("BodyText", "centred", CharFormat::default());
     c.align = Align::Center;
     c.space_after_pt = 6.0;
-    c.after_itta = true;
+    c.after_explicit = true;
     d.blocks = vec![Block::Para(h), Block::Para(b), Block::Para(s), Block::Para(c)];
     d
 }
@@ -1996,8 +1996,8 @@ fn the_tab_stops_of_a_style_reach_its_paragraphs_and_the_paragraph_that_lists_it
     );
     // The paragraphs on the style hold no list; the one that lists its own holds all of it
     let ps = paras_of(&d);
-    assert!(ps[0].tab_stops.is_empty() && !ps[0].tabs_itta);
-    assert!(ps[2].tabs_itta && ps[2].tab_stops.len() == 1 && ps[2].tab_stops[0].kind == typeset::TabKind::Right);
+    assert!(ps[0].tab_stops.is_empty() && !ps[0].tabs_explicit);
+    assert!(ps[2].tabs_explicit && ps[2].tab_stops.len() == 1 && ps[2].tab_stops[0].kind == typeset::TabKind::Right);
     let on_page = |d: &Document| -> Vec<Vec<(i32, typeset::TabKind)>> {
         let c = typeset::theme::compose(d, &typeset::theme::default_theme());
         paras_of(&c).iter().map(|p| p.tab_stops.iter().map(|t| (t.twips, t.kind)).collect()).collect()
@@ -2051,8 +2051,8 @@ fn the_borders_of_a_style_reach_its_paragraphs_and_a_paragraph_that_says_none_ke
         let c = typeset::theme::compose(d, &typeset::theme::default_theme());
         paras_of(&c).iter().map(|p| (p.border.bottom, p.border.top, p.border.space_pt)).collect()
     };
-    assert!(!paras_of(&d)[0].border.aru() && !paras_of(&d)[0].border_itta);
-    assert!(paras_of(&d)[2].border_itta);
+    assert!(!paras_of(&d)[0].border.present() && !paras_of(&d)[0].border_explicit);
+    assert!(paras_of(&d)[2].border_explicit);
     assert_eq!(on_page(&d), vec![(true, false, 2.0), (true, false, 2.0), (false, false, 0.0)]);
     // Edited: all four sides, 3pt inside; the paragraph that says none still says none
     let b4 = typeset::ParaBorder { top: true, bottom: true, left: true, right: true, w_pt: 2.0, space_pt: 3.0, ..Default::default() };

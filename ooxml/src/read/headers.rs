@@ -95,7 +95,7 @@ impl<R: Read + Seek> Parts<'_, R> {
             doc.first_header = hf_ref_of(sect, "headerReference", "first").and_then(|r| self.head_foot(&r));
             doc.first_footer = hf_ref_of(sect, "footerReference", "first").and_then(|r| self.head_foot(&r));
         }
-        let owari: Vec<(usize, String)> = doc
+        let end_at: Vec<(usize, String)> = doc
             .blocks
             .iter()
             .enumerate()
@@ -104,7 +104,7 @@ impl<R: Read + Seek> Parts<'_, R> {
                 _ => None,
             })
             .collect();
-        for (j, raw) in owari {
+        for (j, raw) in end_at {
             let mut hf = typeset::SectionHf {
                 title_pg: raw.contains("<w:titlePg"),
                 page_start: page_start_of(&raw),
@@ -146,67 +146,67 @@ impl<R: Read + Seek> Parts<'_, R> {
 /// with no reference of their own, and pages 2 and 3 came out with
 /// no header at all (2026-09-21).
 pub(super) fn linked(doc: &mut Document) {
-    let mut mae_h: Option<typeset::HeadFoot> = None;
-    let mut mae_f: Option<typeset::HeadFoot> = None;
-    let mut mae_fh: Option<typeset::HeadFoot> = None;
-    let mut mae_ff: Option<typeset::HeadFoot> = None;
-    let mut mae_eh: Option<typeset::HeadFoot> = None;
-    let mut mae_ef: Option<typeset::HeadFoot> = None;
+    let mut old_header: Option<typeset::HeadFoot> = None;
+    let mut old_footer: Option<typeset::HeadFoot> = None;
+    let mut old_first_header: Option<typeset::HeadFoot> = None;
+    let mut old_first_footer: Option<typeset::HeadFoot> = None;
+    let mut old_even_header: Option<typeset::HeadFoot> = None;
+    let mut old_even_footer: Option<typeset::HeadFoot> = None;
     for hf in doc.sect_hf.values_mut() {
         // The even page parts follow the same chain (17.10.5, 17.10.2)
-        match (&hf.even_header, mae_eh.clone()) {
+        match (&hf.even_header, old_even_header.clone()) {
             (None, Some(h)) if hf.even_odd => hf.even_header = Some(h),
-            (Some(h), _) => mae_eh = Some(h.clone()),
+            (Some(h), _) => old_even_header = Some(h.clone()),
             _ => {}
         }
-        match (&hf.even_footer, mae_ef.clone()) {
+        match (&hf.even_footer, old_even_footer.clone()) {
             (None, Some(f)) if hf.even_odd => hf.even_footer = Some(f),
-            (Some(f), _) => mae_ef = Some(f.clone()),
+            (Some(f), _) => old_even_footer = Some(f.clone()),
             _ => {}
         }
-        match (hf.header.part.is_none(), mae_h.clone()) {
+        match (hf.header.part.is_none(), old_header.clone()) {
             (true, Some(h)) => hf.header = h,
-            _ => mae_h = Some(hf.header.clone()),
+            _ => old_header = Some(hf.header.clone()),
         }
-        match (hf.footer.part.is_none(), mae_f.clone()) {
+        match (hf.footer.part.is_none(), old_footer.clone()) {
             (true, Some(f)) => hf.footer = f,
-            _ => mae_f = Some(hf.footer.clone()),
+            _ => old_footer = Some(hf.footer.clone()),
         }
-        match (&hf.first_header, mae_fh.clone()) {
+        match (&hf.first_header, old_first_header.clone()) {
             (None, Some(h)) if hf.title_pg => hf.first_header = Some(h),
-            (Some(h), _) => mae_fh = Some(h.clone()),
+            (Some(h), _) => old_first_header = Some(h.clone()),
             _ => {}
         }
-        match (&hf.first_footer, mae_ff.clone()) {
+        match (&hf.first_footer, old_first_footer.clone()) {
             (None, Some(f)) if hf.title_pg => hf.first_footer = Some(f),
-            (Some(f), _) => mae_ff = Some(f.clone()),
+            (Some(f), _) => old_first_footer = Some(f.clone()),
             _ => {}
         }
     }
     if doc.header.part.is_none() {
-        if let Some(h) = mae_h {
+        if let Some(h) = old_header {
             doc.header = h;
         }
     }
     if doc.footer.part.is_none() {
-        if let Some(f) = mae_f {
+        if let Some(f) = old_footer {
             doc.footer = f;
         }
     }
     if doc.even_odd {
         if doc.even_header.is_none() {
-            doc.even_header = mae_eh;
+            doc.even_header = old_even_header;
         }
         if doc.even_footer.is_none() {
-            doc.even_footer = mae_ef;
+            doc.even_footer = old_even_footer;
         }
     }
     if doc.title_pg {
         if doc.first_header.is_none() {
-            doc.first_header = mae_fh;
+            doc.first_header = old_first_header;
         }
         if doc.first_footer.is_none() {
-            doc.first_footer = mae_ff;
+            doc.first_footer = old_first_footer;
         }
     }
 }

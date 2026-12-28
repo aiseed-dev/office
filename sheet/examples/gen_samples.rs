@@ -53,7 +53,7 @@ fn save(book: &Book, path: &str) {
 }
 
 /// 見積書 — 結合・罫線・表示形式・式(SUM/ROUND)・印刷範囲の見本。
-fn mitsumori() -> Book {
+fn quotation() -> Book {
     let mut b = Book::new();
     let s = &mut b.sheets[0];
     s.name = "見積書".into();
@@ -72,10 +72,10 @@ fn mitsumori() -> Book {
     s.row_height.insert(0, 32.0);
 
     // 宛先と番号・日付(中身は架空)
-    let mut atesaki = Cell::input("株式会社みほん商事 御中");
-    atesaki.fmt.bold = true;
-    atesaki.fmt.size_c = Some(1200);
-    s.set(Pos::new(2, 0), atesaki);
+    let mut addressee = Cell::input("株式会社みほん商事 御中");
+    addressee.fmt.bold = true;
+    addressee.fmt.size_c = Some(1200);
+    s.set(Pos::new(2, 0), addressee);
     s.set(Pos::new(2, 4), Cell::input("見積番号"));
     s.set(Pos::new(2, 5), Cell::input("M-2026-001"));
     s.set(Pos::new(3, 4), Cell::input("発行日"));
@@ -162,7 +162,7 @@ fn mitsumori() -> Book {
 ///
 /// 見積書との違いは4つだけです — 表題・番号の名前・支払期限の行・振込先。
 /// 明細と小計・消費税・合計の式、罫線、印刷範囲は同じ形です。
-fn seikyu() -> Book {
+fn invoice() -> Book {
     let mut b = Book::new();
     let s = &mut b.sheets[0];
     s.name = "請求書".into();
@@ -181,10 +181,10 @@ fn seikyu() -> Book {
     s.row_height.insert(0, 32.0);
 
     // 宛先と番号・日付(中身は架空)
-    let mut atesaki = Cell::input("株式会社みほん商事 御中");
-    atesaki.fmt.bold = true;
-    atesaki.fmt.size_c = Some(1200);
-    s.set(Pos::new(2, 0), atesaki);
+    let mut addressee = Cell::input("株式会社みほん商事 御中");
+    addressee.fmt.bold = true;
+    addressee.fmt.size_c = Some(1200);
+    s.set(Pos::new(2, 0), addressee);
     s.set(Pos::new(2, 4), Cell::input("請求書番号"));
     s.set(Pos::new(2, 5), Cell::input("S-2026-001"));
     s.set(Pos::new(3, 4), Cell::input("発行日"));
@@ -262,9 +262,9 @@ fn seikyu() -> Book {
     }
 
     // **振込先も請求書だけ**(見積書には無い)。口座は架空
-    let mut furikomi = Cell::input("お振込先");
-    furikomi.fmt.bold = true;
-    s.set(Pos::new(20, 0), furikomi);
+    let mut bank_transfer = Cell::input("お振込先");
+    bank_transfer.fmt.bold = true;
+    s.set(Pos::new(20, 0), bank_transfer);
     s.set(Pos::new(21, 0), Cell::input("見本銀行 架空支店 普通 1234567"));
     s.set(Pos::new(22, 0), Cell::input("口座名義 例示工務店(レイジコウムテン)"));
     s.set(Pos::new(23, 0), Cell::input("恐れ入りますが、振込手数料は御社にてご負担ください。"));
@@ -278,7 +278,7 @@ fn seikyu() -> Book {
 }
 
 /// 現金出納帳 — 前行を引き継ぐ残高の式・条件付き書式・コメントの見本。
-fn suitou() -> Book {
+fn cash_book() -> Book {
     let mut b = Book::new();
     let s = &mut b.sheets[0];
     s.name = "出納帳".into();
@@ -335,7 +335,7 @@ fn suitou() -> Book {
 }
 
 /// 成績表 — AVERAGE・MAX・MIN・COUNTIF と条件付き書式(80点以上を塗る)の見本。
-fn seiseki() -> Book {
+fn grades() -> Book {
     let mut b = Book::new();
     let s = &mut b.sheets[0];
     s.name = "成績表".into();
@@ -395,7 +395,7 @@ fn seiseki() -> Book {
 /// 注文書 — カタログ(writer の カタログ.docx)の受け側。
 /// 品番を打つと品名・単価が写し(H〜J 列)から引かれて金額まで計算される。
 /// @更新 net で写しをサーバーの正本と入れ替え、@送信 net で注文を送る。
-fn chumon() -> Book {
+fn purchase_order() -> Book {
     let mut b = Book::new();
     let s = &mut b.sheets[0];
     s.name = "注文書".into();
@@ -514,7 +514,7 @@ fn chumon() -> Book {
 /// Macros for 注文書.xlsx. They are not stored in the book (the file is never an
 /// entry point for running code); they are shipped as .py files next to it, and
 /// each file's header explains how to register it in pyproject.toml.
-const CHUMON_KOSHIN: &str = r#"# 注文書.xlsx のマクロ「更新」
+const ORDER_UPDATE: &str = r#"# 注文書.xlsx のマクロ「更新」
 # 品番マスタの写し(H〜J 列)を、サーバーのマスタと入れ替えます。
 #
 # 先に、デモ用のサーバーを起動しておきます(このリポジトリのフォルダーで)。
@@ -563,7 +563,7 @@ if __name__ == "__main__":
     main()
 "#;
 
-const CHUMON_SOSHIN: &str = r#"# 注文書.xlsx のマクロ「送信」
+const ORDER_SEND: &str = r#"# 注文書.xlsx のマクロ「送信」
 # 注文行(品番と数量の入った行)をサーバーへ送ります。
 #
 # 先に、デモ用のサーバーを起動しておきます(このリポジトリのフォルダーで)。
@@ -624,7 +624,7 @@ if __name__ == "__main__":
 /// 受注台帳 — e-shop の販売管理側(DESIGN「e-shop」の段②)。
 /// 店(catalog_server)に溜まった注文を @取り込み net で引き取り、
 /// 売上はピボット・小計・条件付き書式など calc の既存道具で見る。
-fn juchu() -> Book {
+fn sales_orders() -> Book {
     let mut b = Book::new();
     let s = &mut b.sheets[0];
     s.name = "受注台帳".into();
@@ -653,7 +653,7 @@ fn juchu() -> Book {
 }
 
 /// Macro for 受注台帳.xlsx, shipped as a .py file next to the book.
-const JUCHU_TORIKOMI: &str = r#"# 受注台帳.xlsx のマクロ「取り込み」
+const SALES_ORDERS_IMPORT: &str = r#"# 受注台帳.xlsx のマクロ「取り込み」
 # サーバーが受け取った注文のうち、まだ台帳に無い分を台帳の下へ書き足します。
 # 取り込んだ件数を K2 に控えるので、何度実行しても重複しません。
 #
@@ -728,7 +728,7 @@ if __name__ == "__main__":
 /// 挿入 > ピボットテーブルを挿入(行=区分、列=月、値=金額)がすぐ試せる。
 /// ピボットの上にカーソルを置くと「ピボットテーブル」タブが現れ、
 /// 結合・入力規則などのボタンが灰色になる(文脈タブとロックの見本)
-fn uriage() -> Book {
+fn sales() -> Book {
     let mut b = Book::new();
     let s = &mut b.sheets[0];
     s.name = "売上台帳".into();
@@ -737,7 +737,7 @@ fn uriage() -> Book {
         ("数量", 8.0), ("単価", 10.0), ("金額", 12.0),
     ]);
     // 月×区分×品名(数量は決め打ち — 生成物は毎回同じ中身にする)
-    const KUBUN: &[(&str, &[(&str, u32)])] = &[
+    const SECTIONS: &[(&str, &[(&str, u32)])] = &[
         ("筆記具", &[("ボールペン(黒)", 150), ("シャープペン", 220), ("蛍光マーカー(黄)", 130)]),
         ("紙製品", &[("コピー用紙A4", 550), ("ノートA罫", 180), ("付箋 75×75mm", 210)]),
         ("ファイル", &[("クリアファイルA4", 240), ("パイプ式ファイルA4", 780), ("個別フォルダA4", 620)]),
@@ -750,13 +750,13 @@ fn uriage() -> Book {
     ];
     let mut r = 1u32;
     for month in ["4月", "5月", "6月"] {
-        for (kubun, items) in KUBUN {
-            for (name, tanka) in *items {
+        for (section, items) in SECTIONS {
+            for (name, unit_price) in *items {
                 s.set(Pos::new(r, 0), Cell::input(month));
-                s.set(Pos::new(r, 1), Cell::input(kubun));
+                s.set(Pos::new(r, 1), Cell::input(section));
                 s.set(Pos::new(r, 2), Cell::input(name));
                 s.set(Pos::new(r, 3), Cell::input(&QTY[(r - 1) as usize % QTY.len()].to_string()));
-                let mut c = Cell::input(&tanka.to_string());
+                let mut c = Cell::input(&unit_price.to_string());
                 c.fmt.number_format = Some("¥#,##0".into());
                 s.set(Pos::new(r, 4), c);
                 let mut c = Cell::input(&format!("=D{}*E{}", r + 1, r + 1));
@@ -773,18 +773,18 @@ fn uriage() -> Book {
 
 fn main() {
     std::fs::create_dir_all("sample").expect("cannot create sample/");
-    save(&mitsumori(), "sample/見積書.xlsx");
-    save(&seikyu(), "sample/請求書.xlsx");
-    save(&suitou(), "sample/出納帳.xlsx");
-    save(&seiseki(), "sample/成績表.xlsx");
-    save(&chumon(), "sample/注文書.xlsx");
-    save(&juchu(), "sample/受注台帳.xlsx");
-    save(&uriage(), "sample/売上台帳.xlsx");
+    save(&quotation(), "sample/見積書.xlsx");
+    save(&invoice(), "sample/請求書.xlsx");
+    save(&cash_book(), "sample/出納帳.xlsx");
+    save(&grades(), "sample/成績表.xlsx");
+    save(&purchase_order(), "sample/注文書.xlsx");
+    save(&sales_orders(), "sample/受注台帳.xlsx");
+    save(&sales(), "sample/売上台帳.xlsx");
     // Macros are not stored in the book; they are shipped as .py files next to it.
     for (p, code) in [
-        ("sample/更新.py", CHUMON_KOSHIN),
-        ("sample/送信.py", CHUMON_SOSHIN),
-        ("sample/取り込み.py", JUCHU_TORIKOMI),
+        ("sample/更新.py", ORDER_UPDATE),
+        ("sample/送信.py", ORDER_SEND),
+        ("sample/取り込み.py", SALES_ORDERS_IMPORT),
     ] {
         std::fs::write(p, code).expect("書けない");
         println!("書いた: {p}");

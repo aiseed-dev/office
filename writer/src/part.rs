@@ -623,11 +623,11 @@ mod tests {
     fn docx_with_a_tracked_change(dst: &std::path::Path) {
         use std::io::{Read, Write};
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sample/報告書.docx");
-        let mut zin = zip::ZipArchive::new(std::fs::File::open(src).unwrap()).unwrap();
+        let mut zip_in = zip::ZipArchive::new(std::fs::File::open(src).unwrap()).unwrap();
         let mut zout = zip::ZipWriter::new(std::fs::File::create(dst).unwrap());
         let o: zip::write::FileOptions<'_, ()> = Default::default();
-        for i in 0..zin.len() {
-            let mut f = zin.by_index(i).unwrap();
+        for i in 0..zip_in.len() {
+            let mut f = zip_in.by_index(i).unwrap();
             let name = f.name().to_string();
             let mut b = Vec::new();
             f.read_to_end(&mut b).unwrap();
@@ -693,11 +693,11 @@ mod tests {
     fn docx_with_a_lossy_note(dst: &std::path::Path) {
         use std::io::{Read, Write};
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sample/報告書.docx");
-        let mut zin = zip::ZipArchive::new(std::fs::File::open(src).unwrap()).unwrap();
+        let mut zip_in = zip::ZipArchive::new(std::fs::File::open(src).unwrap()).unwrap();
         let mut zout = zip::ZipWriter::new(std::fs::File::create(dst).unwrap());
         let o: zip::write::FileOptions<'_, ()> = Default::default();
-        for i in 0..zin.len() {
-            let mut f = zin.by_index(i).unwrap();
+        for i in 0..zip_in.len() {
+            let mut f = zip_in.by_index(i).unwrap();
             let name = f.name().to_string();
             let mut b = Vec::new();
             f.read_to_end(&mut b).unwrap();

@@ -8,7 +8,7 @@
 //!   変換中(marked)は本文に見せるが、確定するまで undo の1手にしない。
 //!   この規則は Editor 側に実装済みで、ここはその呼び分けをするだけ。
 
-/// 日本語まわりの中身は `kotoba` にある(gpui を知らない層)。
+/// 日本語まわりの中身は `set_language_of` にある(gpui を知らない層)。
 /// ここから再輸出して、アプリ側の呼び出しは変えない。
 pub use lang::ja::{dict, furigana};
 pub use lang::{check, spell, Language, Target};
@@ -961,15 +961,15 @@ pub fn add_command_keys(rows: &mut Vec<(String, String)>) {
         })
     };
     let taken: std::collections::BTreeSet<String> = rows.iter().map(|(k, _)| k.clone()).collect();
-    let mut soeru: Vec<(String, String)> = Vec::new();
+    let mut added: Vec<(String, String)> = Vec::new();
     for (k, n) in rows.iter() {
         if let Some(c) = cmd_of(k) {
-            if !taken.contains(&c) && !soeru.iter().any(|(x, _)| *x == c) {
-                soeru.push((c, n.clone()));
+            if !taken.contains(&c) && !added.iter().any(|(x, _)| *x == c) {
+                added.push((c, n.clone()));
             }
         }
     }
-    rows.extend(soeru);
+    rows.extend(added);
 }
 
 /// 操作名 → 束縛を1本作る。知らない名前は None(呼ぶ側が言う)

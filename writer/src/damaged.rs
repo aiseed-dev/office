@@ -54,12 +54,12 @@ mod tests {
         let doc = typeset::adoc::parse("**太字**の一段落目。\n\n二段落目。\n\n三段落目。\n").unwrap();
         let mut buf = Cursor::new(Vec::new());
         ooxml::write_with_report(&doc, None::<Cursor<Vec<u8>>>, None, &mut buf).unwrap();
-        let mut zin = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();
+        let mut zip_in = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();
         let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+        let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
         for name in names {
             let mut data = Vec::new();
-            zin.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
+            zip_in.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
             if name == "word/document.xml" {
                 let x = String::from_utf8(data).unwrap();
                 data = x[..x.find("三段落目").unwrap()].as_bytes().to_vec();

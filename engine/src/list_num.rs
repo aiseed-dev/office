@@ -76,7 +76,7 @@ impl crate::Paragraph {
         (self.left_twips, self.first_line_twips) = l.ind.unwrap_or((0, 0));
         self.first_line_chars = None;
         // The right indent is the paragraph's own (`w:ind` stays when it says one)
-        self.ind_itta = false;
+        self.indent_explicit = false;
         self.ind_chars = None;
         if self.right_twips != 0 {
             self.state_indent(&[1]);
@@ -158,7 +158,7 @@ impl ListDef {
                     // The number of a deeper level is left out (17.9.11)
                     if k <= level && !self.levels[k].bullet {
                         let fmt = if d.legal && self.levels[k].fmt != ListNumFmt::Nothing { ListNumFmt::Decimal } else { self.levels[k].fmt };
-                        out.push_str(&fmt.moji(n[k].max(0) as usize));
+                        out.push_str(&fmt.text_of(n[k].max(0) as usize));
                     }
                 }
                 _ => out.push(c),
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn number_formats_of_japanese_lists() {
-        let n = |f: F, v: &[usize]| v.iter().map(|n| f.moji(*n)).collect::<Vec<_>>().join(" ");
+        let n = |f: F, v: &[usize]| v.iter().map(|n| f.text_of(*n)).collect::<Vec<_>>().join(" ");
         assert_eq!(n(F::DecimalFullWidth, &[1, 10]), "１ １０");
         assert_eq!(n(F::DecimalEnclosedCircle, &[1, 20, 21]), "① ⑳ 21");
         assert_eq!(n(F::AiueoFullWidth, &[1, 5, 6, 45, 46, 47]), "ア オ カ ヲ ン ア");

@@ -894,7 +894,7 @@ Fable が触るので、Opus はそこを触らない。** それ以外の write
   ume-pgo4(梅Pゴシック)。出所は Debian の fonts-horai-umefont 670-5(梅フォントの
   ライセンス)。ＭＳ 明朝・ＭＳ ゴシックの代替に当たり、半角 95 字が 0.5em で Word と
   同じ字送りになる。**入れていない機械のための代替**はエンジンにある
-  (`typeset::font::hankaku_em`: ヒラギノで描きつつ半角だけ 0.5em で組む)。
+  (`typeset::font::half_width_em`: ヒラギノで描きつつ半角だけ 0.5em で組む)。
   利用者向けの説明は from-excel と writer-manual の「困ったとき」「印刷」に書いた
 * **Word と Excel がこの Mac にある(16.112)。** 比べる道具は `tools/ms_pdf.py`
   (Word / Excel で PDF に)・`tools/ms_compare.py`(2つの PDF の行と位置を比べる)・

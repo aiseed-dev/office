@@ -674,10 +674,10 @@ impl Sr<'_> {
                     let alen = r.u32() as usize;
                     let ansi = r.bytes(alen).to_vec();
                     r.skip(2 + 2 + 20);
-                    let usize_ = r.u32() as usize;
-                    if usize_ > 0 {
+                    let as_usize = r.u32() as usize;
+                    if as_usize > 0 {
                         r.skip(4 + 2);
-                        let bytes = r.bytes(usize_.saturating_sub(6)).to_vec();
+                        let bytes = r.bytes(as_usize.saturating_sub(6)).to_vec();
                         target = utf16_nul(&bytes);
                     } else {
                         target = decode_ansi(&ansi, self.g.styles.codepage);

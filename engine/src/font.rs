@@ -191,7 +191,7 @@ pub fn east_asian_text(text: &str, hint: bool) -> bool {
 /// Cuts a text into pieces that each take one face slot, as (piece, true
 /// for the `w:eastAsia` face). A space sticks to the piece before it, so
 /// that a word keeps its trailing space (ECMA-376 17.3.2.26). The reader
-/// (`kiru_moji`) and the layout (`resolve_run_fonts`) share this rule.
+/// (`split_by_face`) and the layout (`resolve_run_fonts`) share this rule.
 pub fn split_by_slot(text: &str, hint: bool) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
     for c in text.chars() {
@@ -322,8 +322,8 @@ fn dirs() -> Vec<PathBuf> {
         v.push(PathBuf::from(format!("/Applications/{app}.app/Contents/Resources/Fonts")));
     }
     // **同じ所を2度走査しない。** 走査は再帰なので、重なると目に見えて遅くなります
-    let mut mita = std::collections::HashSet::new();
-    v.retain(|p| mita.insert(p.clone()));
+    let mut looked = std::collections::HashSet::new();
+    v.retain(|p| looked.insert(p.clone()));
     v
 }
 
@@ -358,13 +358,13 @@ fn fontconfig_dirs() -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = vec![PathBuf::from("/etc/fonts/fonts.conf")];
     // conf.d の断片。配布版が texlive などの置き場をここで足します
     if let Ok(rd) = std::fs::read_dir("/etc/fonts/conf.d") {
-        let mut kake: Vec<PathBuf> = rd
+        let mut candidates_dir: Vec<PathBuf> = rd
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|x| x == "conf"))
             .collect();
-        kake.sort();
-        files.extend(kake);
+        candidates_dir.sort();
+        files.extend(candidates_dir);
     }
     if let Ok(h) = std::env::var("HOME") {
         let cfg = std::env::var("XDG_CONFIG_HOME")
@@ -745,13 +745,13 @@ pub fn read_generic(name: &str) -> Option<Generic> {
 /// | Arial・Times・Calibri・Cambria・Courier New | Liberation 系ほか | その目的で作られた書体 |
 /// | ＭＳ 明朝・ゴシック・Ｐ明朝・Ｐゴシック | 梅明朝・梅ゴシック・梅P明朝・梅Pゴシック | 半角が1字ずつ一致 |
 /// | 游明朝・游ゴシック | Noto Serif/Sans CJK JP | **発注者の決め**(2026-08-31)。まだ測っていません |
-/// | ヒラギノ(頭で見る) | Noto Serif/Sans CJK JP | 同上。[`ATAMA_DE_MIRU`] |
+/// | ヒラギノ(頭で見る) | Noto Serif/Sans CJK JP | 同上。[`BY_PREFIX`] |
 ///
 /// **ＭＳ Ｐ明朝・ＭＳ Ｐゴシックはここに入れていません。** あの2つは
 /// 漢字が固定幅・半角が proportional という組み合わせで、書体1本では
 /// 合わせられないためです(数字は 0.500em、カンマは 0.305/0.203em)。
 /// 半角と全角で別の書体を持てるようにしてから入れます。
-const ONAJI_HABA: &[(&str, &[&str])] = &[
+const SAME_WIDTH: &[(&str, &[&str])] = &[
     ("ＭＳ明朝", &["梅明朝", "Ume Mincho", "IPA明朝", "IPAMincho"]),
     ("msmincho", &["梅明朝", "Ume Mincho", "IPA明朝", "IPAMincho"]),
     ("ＭＳゴシック", &["梅ゴシック", "Ume Gothic", "IPAゴシック", "IPAGothic"]),
@@ -796,7 +796,7 @@ const ONAJI_HABA: &[(&str, &[&str])] = &[
 /// **梅フォントが入っていれば、ここは使われません**(2026-08-31 発注者
 /// 「MS明朝、ゴシック系には梅フォントがある」)。梅P明朝と梅Pゴシックは
 /// ＭＳ Ｐ明朝・ＭＳ Ｐゴシックと1字ずつ一致するので、書体1本で足ります。
-/// 下の [`hankaku_no_kae`] は、梅が無い機械のための二番手です。
+/// 下の [`half_width_stand_in`] は、梅が無い機械のための二番手です。
 ///
 /// **測った書体だけを並べます。** 一度「日本語の書体はどれも分ける」と
 /// いう規則にしましたが、間違いでした。メイリオ UI の数字は 0.6211em で、
@@ -806,7 +806,7 @@ const ONAJI_HABA: &[(&str, &[&str])] = &[
 ///
 /// 測っていない名前(游明朝・游ゴシック・ヒラギノ・HG 系)はここに
 /// 入れません。今までどおり1本で組みます。**測ってから足します。**
-const HANKAKU_NO_KAE: &[(&str, &[&str])] = &[
+const HALF_WIDTH_STAND_INS: &[(&str, &[&str])] = &[
     ("ＭＳＰ明朝", &["Liberation Serif", "Tinos", "Times New Roman"]),
     ("mspmincho", &["Liberation Serif", "Tinos", "Times New Roman"]),
     ("ＭＳＰゴシック", &["Roboto Condensed", "Liberation Sans", "Arimo", "Arial"]),
@@ -815,21 +815,21 @@ const HANKAKU_NO_KAE: &[(&str, &[&str])] = &[
 
 /// **半角に当てる書体。** 組に無ければ `None`(1本で組みます)。
 ///
-/// 詳しくは [`HANKAKU_NO_KAE`] を見てください。その機械に本物があるときも
+/// 詳しくは [`HALF_WIDTH_STAND_INS`] を見てください。その機械に本物があるときも
 /// 分けません — 本物が両方の設計を持っているためです。
-pub fn hankaku_no_kae(name: &str) -> Option<&'static Family> {
+pub fn half_width_stand_in(name: &str) -> Option<&'static Family> {
     if resolve(name).is_some() {
         return None;
     }
     // **幅の合う相手が1本で見つかったなら、分けません**(2026-08-31)。
     // 梅P明朝は ＭＳ Ｐ明朝と1字ずつ一致するので、欧文を別に当てる必要が
     // ありません
-    if umeru(name).is_some() {
+    if embedded_family(name).is_some() {
         return None;
     }
     let key = norm(name);
-    let (_, aite) = HANKAKU_NO_KAE.iter().find(|(n, _)| norm(n) == key)?;
-    aite.iter().find_map(|c| resolve(c))
+    let (_, partner) = HALF_WIDTH_STAND_INS.iter().find(|(n, _)| norm(n) == key)?;
+    partner.iter().find_map(|c| resolve(c))
 }
 
 /// **ＭＳ 明朝とＭＳ ゴシックの行送り(em)。**
@@ -863,7 +863,7 @@ pub fn hankaku_no_kae(name: &str) -> Option<&'static Family> {
 /// Yu Mincho and Yu Gothic were added on 2026-09-19 all the same, because
 /// Word's pitch for them was measured, not guessed from a family. The entries
 /// below say where.
-const OKURI_EM: &[(&str, f32)] = &[
+const LINE_EM: &[(&str, f32)] = &[
     ("ＭＳ明朝", 1.292),
     ("msmincho", 1.292),
     ("ＭＳゴシック", 1.292),
@@ -929,7 +929,7 @@ const OKURI_EM: &[(&str, f32)] = &[
 /// plus the hhea descender plus the line gap (3517/2048 = 1.717) comes near, and nothing says
 /// Word does that. ECMA-376 leaves the height of a single line to the application
 /// (17.3.1.33). `None`: not measured, so the horizontal height is used.
-pub fn vertical_okuri_em(name: Option<&str>) -> Option<f32> {
+pub fn vertical_line_em(name: Option<&str>) -> Option<f32> {
     let key = norm(line_face(name?));
     ["游明朝", "yumincho", "游明朝Light", "游明朝Demibold"]
         .iter()
@@ -948,21 +948,21 @@ pub fn vertical_bold_shrink_em() -> f32 {
     0.018
 }
 
-/// [`vertical_okuri_em`] for a run: `run` is the face the run names, which the paper has
+/// [`vertical_line_em`] for a run: `run` is the face the run names, which the paper has
 /// already replaced by the stand-in of the paragraph's face (`para`) when it could not draw
 /// it, so a run that carries the stand-in of `para` counts as `para`'s own face
-pub fn vertical_okuri_em_of_run(run: Option<&str>, para: Option<&str>) -> Option<f32> {
-    if let Some(em) = vertical_okuri_em(run) {
+pub fn vertical_line_em_of_run(run: Option<&str>, para: Option<&str>) -> Option<f32> {
+    if let Some(em) = vertical_line_em(run) {
         return Some(em);
     }
     let (r, p) = (plain_name(run?), para?);
     let stand_in = for_document(Some(p)).ok()?.0;
-    (norm(r) == norm(&stand_in.name) || norm(r) == norm(&stand_in.ascii)).then(|| vertical_okuri_em(Some(p))).flatten()
+    (norm(r) == norm(&stand_in.name) || norm(r) == norm(&stand_in.ascii)).then(|| vertical_line_em(Some(p))).flatten()
 }
 
 /// **1行の高さ(em)。** 書体の名前から引きます。
 ///
-/// [`OKURI_EM`] に測った値があればそれを返します。無ければ、この機械に
+/// [`LINE_EM`] に測った値があればそれを返します。無ければ、この機械に
 /// 載っている書体そのものから出します。出し方は LibreOffice と同じで
 /// (`vcl/source/font/fontmetric.cxx` の `ImplCalcLineSpacing`)、
 /// OS/2 の usWinAscent と usWinDescent に hhea の lineGap を足します。
@@ -993,7 +993,7 @@ fn memo_em(tag: &str, name: Option<&str>, f: impl FnOnce() -> Option<f32>) -> Op
 
 pub fn line_em(name: Option<&str>) -> Option<f32> {
     match ODF_LINES.with(|m| m.get()) {
-        None => memo_em("okuri", name, || okuri_em_yomu(name)),
+        None => memo_em("okuri", name, || read_line_em(name)),
         Some(OdfLines { grid: false, .. }) => memo_em("okuri-odf", name, || face_line_em(line_face(name?))),
         Some(_) => memo_em("okuri-odf-grid", name, || {
             let name = line_face(name?);
@@ -1011,7 +1011,7 @@ pub fn has_kanji(name: &str) -> bool {
 /// [`line_em`] of a paragraph with nothing in it: LibreOffice leaves the addition of
 /// [`ODF_ASIAN_LINE`] out there (MEASURED on 26.8.3.1: 1.448 em in Noto Sans CJK JP, where a line
 /// with a letter is 1.838 em)
-pub fn empty_okuri_em(name: Option<&str>) -> Option<f32> {
+pub fn empty_line_em(name: Option<&str>) -> Option<f32> {
     let was = ODF_LINES.with(|m| m.get());
     let _rules = LineRules(was);
     ODF_LINES.with(|m| m.set(was.map(|r| OdfLines { grid: false, ..r })));
@@ -1034,10 +1034,10 @@ const ODF_ASIAN_LINE: f32 = 1.27;
 /// kanji ([`ODF_ASIAN_LINE`]). All 102 heights and all 34 in the kanji faces come out so
 pub fn odf_line_pt(name: Option<&str>, pt: f32, empty: bool) -> Option<f32> {
     let rules = ODF_LINES.with(|m| m.get())?;
-    let em = empty_okuri_em(name)?;
+    let em = empty_line_em(name)?;
     let tenths = |em: f32| (f64::from(em) * f64::from(pt) * 200.0 - 0.005).ceil();
     let whole = |tenths: f64| (tenths / 10.0 + 0.5).floor() as f32;
-    let (down, gap) = (sagari_em(name).unwrap_or(0.0), line_gap_em(name).unwrap_or(0.0));
+    let (down, gap) = (line_descent_em(name).unwrap_or(0.0), line_gap_em(name).unwrap_or(0.0));
     let plain = whole(tenths(em - down - gap) + tenths(down)) + if gap > 0.0 { whole(tenths(gap)) } else { 0.0 };
     let grown = rules.grid && !empty && line_em(name).is_some_and(|e| e > em);
     let more = if grown { (plain * (ODF_ASIAN_LINE - 1.0) + 0.001).floor() } else { 0.0 };
@@ -1070,7 +1070,7 @@ thread_local! {
 pub struct LineRules(Option<OdfLines>);
 
 /// **The heights of lines go by the kind of the document.** Word's measured heights
-/// ([`OKURI_EM`]) are for docx; LibreOffice takes a face's own height, and more of it for East
+/// ([`LINE_EM`]) are for docx; LibreOffice takes a face's own height, and more of it for East
 /// Asian faces when the file asks for it ([`ODF_ASIAN_LINE`])
 pub fn line_rules(doc: &crate::Document) -> LineRules {
     let on = |name: &str| doc.odf_compat.as_ref().is_some_and(|c| c.iter().any(|(n, _, v)| n == name && v == "true"));
@@ -1181,15 +1181,15 @@ impl Drop for LineRules {
     }
 }
 
-fn okuri_em_yomu(name: Option<&str>) -> Option<f32> {
-    // A run whose half-width advance is replaced carries the `#hankaku=` mark
-    // on its font name (`hankaku_name`). The mark has to come off before the
+fn read_line_em(name: Option<&str>) -> Option<f32> {
+    // A run whose half-width advance is replaced carries the `#half_width=` mark
+    // on its font name (`half_width_name`). The mark has to come off before the
     // name is looked up, or the measured table is missed and the metrics of a
     // substitute face are read instead: ＭＳ Ｐ明朝 read 1.5 em instead of
     // 1.292 em, and 34 files of the corpus gained a page (2026-09-19)
     let name = line_face(name?);
     let key = norm(name);
-    if let Some((_, em)) = OKURI_EM.iter().find(|(n, _)| norm(n) == key) {
+    if let Some((_, em)) = LINE_EM.iter().find(|(n, _)| norm(n) == key) {
         return Some(*em);
     }
     face_line_em(name)
@@ -1209,9 +1209,9 @@ fn face_line_em(name: &str) -> Option<f32> {
     // above. Until 2026-09-19 the Windows pair was summed with ttf-parser's
     // already negated `windows_descender`, so every font not in the table
     // fell under 1 and was clamped to exactly 1.0
-    let (ue, sita) = (face.ascender() as f32, -face.descender() as f32);
-    let aki = face.line_gap() as f32;
-    let em = (ue + sita + aki) / upem;
+    let (above, below) = (face.ascender() as f32, -face.descender() as f32);
+    let blank = face.line_gap() as f32;
+    let em = (above + below + blank) / upem;
     // **行の箱は字より低くなりません。** 置き替え先の書体の寸法が
     // 1em を下回ることがあり(Meiryo UI の受けで 0.684em になっていました)、
     // 行が字より低いと、同じ行の別のセルが決めた高さの中で字が上に浮き、
@@ -1224,8 +1224,8 @@ fn face_line_em(name: &str) -> Option<f32> {
 ///
 /// この機械にある書体(置き替え先)の OS/2 から取ります。字の足が
 /// どこまで伸びるかは、原本の書体ではなく**実際に描く書体**が決めます。
-pub fn sagari_em(name: Option<&str>) -> Option<f32> {
-    memo_em("sagari", name, || sagari_em_yomu(name))
+pub fn line_descent_em(name: Option<&str>) -> Option<f32> {
+    memo_em("sagari", name, || read_descent_em(name))
 }
 
 /// The line gap of the face that is drawn (em)
@@ -1238,16 +1238,16 @@ fn line_gap_em(name: Option<&str>) -> Option<f32> {
     })
 }
 
-fn sagari_em_yomu(name: Option<&str>) -> Option<f32> {
-    // The same `#hankaku=` mark as in `okuri_em_yomu`
+fn read_descent_em(name: Option<&str>) -> Option<f32> {
+    // The same `#half_width=` mark as in `read_line_em`
     let (fam, _) = for_document(Some(line_face(name?))).ok()?;
     let d = load(fam).ok()?;
     let face = ttf_parser::Face::parse(&d, 0).ok()?;
     let upem = face.units_per_em() as f32;
-    // The same metrics as `okuri_em_yomu` (hhea, or the typographic set).
+    // The same metrics as `read_line_em` (hhea, or the typographic set).
     // Every descender is negative downwards, so it is negated here
-    let sita = -(face.descender() as f32);
-    (sita > 0.0).then_some(sita / upem)
+    let below = -(face.descender() as f32);
+    (below > 0.0).then_some(below / upem)
 }
 
 /// Where Word puts the baseline in a single line, in em below the line's
@@ -1256,12 +1256,12 @@ fn sagari_em_yomu(name: Option<&str>) -> Option<f32> {
 /// Hiragino Sans W3 (2026-09-29): Word for Mac puts the first baseline
 /// 12.48pt below the top margin at 12pt, 10.80pt at 10.5pt and 20.64pt at
 /// 20pt (its PDFs step by 0.24pt), which is 1.03 em. The face's ascent is
-/// 0.88 em and its line in Word 1.30 em ([`OKURI_EM`]), so Word puts half
+/// 0.88 em and its line in Word 1.30 em ([`LINE_EM`]), so Word puts half
 /// of the 0.30 em it adds to the face's height above the text and half
 /// below. The rule below, which puts all of it above, gives 1.18 em.
 /// At 0.9 lines (`w:line="216"`) Word puts the baseline at 11.28pt (12pt)
 /// and 18.48pt (20pt), 0.9 times these, as [`crate::layout`] scales it
-const AGARI_EM: &[(&str, f32)] = &[
+const LINE_ASCENT_EM: &[(&str, f32)] = &[
     ("Hiragino Sans W3", 1.03),
     ("ヒラギノ角ゴシック W3", 1.03),
 ];
@@ -1348,33 +1348,33 @@ pub fn kern_em(face: &ttf_parser::Face<'_>, a: char, b: char) -> f32 {
 /// (2026-09-01 発注者)。
 ///
 /// 引けなければ `None`。呼ぶ側が今までどおりの割合を当てます。
-pub fn agari_em(name: Option<&str>) -> Option<f32> {
+pub fn line_ascent_em(name: Option<&str>) -> Option<f32> {
     let key = norm(line_face(name?));
     let word = ODF_LINES.with(|m| m.get()).is_none();
-    if let Some((_, em)) = AGARI_EM.iter().find(|(n, _)| word && norm(n) == key) {
+    if let Some((_, em)) = LINE_ASCENT_EM.iter().find(|(n, _)| word && norm(n) == key) {
         return Some(*em);
     }
-    let zentai = line_em(name)?;
-    let sita = sagari_em(name)?;
-    (zentai > sita).then_some(zentai - sita)
+    let all_text = line_em(name)?;
+    let below = line_descent_em(name)?;
+    (all_text > below).then_some(all_text - below)
 }
 
 /// **行の箱の中で、ベースラインから下に何 em あるか。**
 ///
 /// 描く書体の足の深さです。行の箱の高さ([`line_em`])から上がり
-/// ([`agari_em`])を引いた残りで、**`1 - agari_em` ではありません** —
+/// ([`line_ascent_em`])を引いた残りで、**`1 - line_ascent_em` ではありません** —
 /// 行の箱は 1em とは限らないためです(ＭＳ 明朝は 1.292em で、
-/// `1 - agari` だと 0 になり、絵が前の行の字に重なっていました。
+/// `1 - ascent` だと 0 になり、絵が前の行の字に重なっていました。
 /// 2026-09-02)。
 ///
 /// 引けなければ `None`。呼ぶ側が既定を当てます。
-pub fn ashi_em(name: Option<&str>) -> Option<f32> {
-    match (line_em(name), agari_em(name)) {
-        (Some(zentai), Some(ue)) if zentai > ue => Some(zentai - ue),
+pub fn line_foot_em(name: Option<&str>) -> Option<f32> {
+    match (line_em(name), line_ascent_em(name)) {
+        (Some(all_text), Some(above)) if all_text > above => Some(all_text - above),
         // **名前が無ければ、この機械の既定の書体の足**です。行送りは
         // 名前が要りますが(原本の書体の値を引くため)、足の深さは
         // 実際に描く書体そのものが決めます
-        _ => sagari_em(name),
+        _ => line_descent_em(name),
     }
 }
 
@@ -1389,11 +1389,11 @@ pub fn ashi_em(name: Option<&str>) -> Option<f32> {
 /// Arial 12pt なら 9 です。
 ///
 /// **測るのは置き替え先の書体です。** 原本の書体がこの機械に無ければ、
-/// 幅の合う相手([`ONAJI_HABA`])に置き替わっているので、そちらの数字を
+/// 幅の合う相手([`SAME_WIDTH`])に置き替わっているので、そちらの数字を
 /// 測ることになります。名前が引けないときは `None`。
 pub fn digit_px(name: &str, pt: f32) -> Option<f32> {
     // 数字の幅(em)を控え、丸めは大きさを掛けた後に行う
-    memo_em("digit", Some(name), || digit_em_yomu(name)).map(|hiro| (hiro * pt * 96.0 / 72.0).round())
+    memo_em("digit", Some(name), || read_digit_em(name)).map(|digit_w| (digit_w * pt * 96.0 / 72.0).round())
 }
 
 /// **The width of a digit of a named face, in em** (the widest of 0 to 9),
@@ -1412,7 +1412,7 @@ pub fn digit_em_named(name: &str) -> Option<f32> {
     if let Some((_, em)) = DIGIT_EM.iter().find(|(k, _)| *k == key) {
         return Some(*em);
     }
-    memo_em("digit", Some(name), || digit_em_yomu(name))
+    memo_em("digit", Some(name), || read_digit_em(name))
 }
 
 /// **The width of `#` (em) in an Office face**, for the `#` a number that
@@ -1489,8 +1489,8 @@ const DIGIT_EM: &[(&str, f32)] = &[
 /// A face name in the form of [`DIGIT_EM`]'s keys: full-width Latin letters
 /// and digits made half-width, capitals made small, spaces dropped
 /// (`ＭＳ Ｐゴシック` becomes `mspゴシック`)
-fn digit_key(na: &str) -> String {
-    na.chars()
+fn digit_key(the_name: &str) -> String {
+    the_name.chars()
         .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
         .map(|c| match c {
             'Ａ'..='Ｚ' => char::from_u32(c as u32 - 'Ａ' as u32 + 'a' as u32).unwrap_or(c),
@@ -1501,7 +1501,7 @@ fn digit_key(na: &str) -> String {
         .collect()
 }
 
-fn digit_em_yomu(name: &str) -> Option<f32> {
+fn read_digit_em(name: &str) -> Option<f32> {
     let (fam, _) = for_document(Some(name)).ok()?;
     let d = load(fam).ok()?;
     let face = ttf_parser::Face::parse(&d, 0).ok()?;
@@ -1509,12 +1509,12 @@ fn digit_em_yomu(name: &str) -> Option<f32> {
     if em <= 0.0 {
         return None;
     }
-    let hiro = "0123456789"
+    let digit_w = "0123456789"
         .chars()
         .filter_map(|c| face.glyph_index(c).and_then(|g| face.glyph_hor_advance(g)))
         .map(|a| a as f32 / em)
         .fold(0.0f32, f32::max);
-    (hiro > 0.0).then_some(hiro)
+    (digit_w > 0.0).then_some(digit_w)
 }
 
 /// **頭で見る組。** 名前の変種が多い書体はこちらです。
@@ -1525,21 +1525,21 @@ fn digit_em_yomu(name: &str) -> Option<f32> {
 /// **これは測った組ではありません**(2026-08-31 発注者「ヒラギノは noto に
 /// 近いようです」)。ヒラギノの本物が手元に無く、幅は確かめていません。
 /// 明朝かゴシックかは名前から読みます([`read_generic`])。
-const ATAMA_DE_MIRU: &[&str] = &["ヒラギノ", "hiragino"];
+const BY_PREFIX: &[&str] = &["ヒラギノ", "hiragino"];
 
-/// [`ONAJI_HABA`] と [`ATAMA_DE_MIRU`] から、幅の合う相手を引きます。
+/// [`SAME_WIDTH`] と [`BY_PREFIX`] から、幅の合う相手を引きます。
 /// この機械に無ければ `None`
-fn umeru(name: &str) -> Option<&'static Family> {
+fn embedded_family(name: &str) -> Option<&'static Family> {
     let key = norm(name);
-    if let Some((_, aite)) = ONAJI_HABA.iter().find(|(n, _)| norm(n) == key) {
-        return aite.iter().find_map(|c| resolve(c));
+    if let Some((_, partner)) = SAME_WIDTH.iter().find(|(n, _)| norm(n) == key) {
+        return partner.iter().find_map(|c| resolve(c));
     }
-    if ATAMA_DE_MIRU.iter().any(|n| key.starts_with(&norm(n))) {
-        let aite: &[&str] = match read_generic(name) {
+    if BY_PREFIX.iter().any(|n| key.starts_with(&norm(n))) {
+        let partner: &[&str] = match read_generic(name) {
             Some(Generic::SansSerif) => &["Noto Sans CJK JP", "源ノ角ゴシック"],
             _ => &["Noto Serif CJK JP", "源ノ明朝"],
         };
-        return aite.iter().find_map(|c| resolve(c));
+        return partner.iter().find_map(|c| resolve(c));
     }
     None
 }
@@ -1578,7 +1578,7 @@ fn script_of_name(name: &str) -> Option<Script> {
 /// 普通なので、系統(明朝/ゴシック)を保って置き換えます。
 ///
 /// **字送りまで同じ相手がいれば、そちらを先に使います**(2026-08-31。
-/// [`ONAJI_HABA`])。系統だけ合わせると表の桁がずれます。
+/// [`SAME_WIDTH`])。系統だけ合わせると表の桁がずれます。
 ///
 /// どの一覧から選ぶかは**画面の言語**で変わります(2026-08-26)。日本語の
 /// 一覧しか持っていなかったので、ドイツ語の画面で Times New Roman の
@@ -1587,7 +1587,7 @@ fn script_of_name(name: &str) -> Option<Script> {
 /// 「Mac 用の IPA フォントの代替を作って」)。
 ///
 /// ＭＳ 明朝・ＭＳ ゴシックは半角 95 字がすべて 0.500em の固定幅です
-/// ([`ONAJI_HABA`] の註)。IPA明朝や梅明朝が入っていない機械(この Mac)では
+/// ([`SAME_WIDTH`] の註)。IPA明朝や梅明朝が入っていない機械(この Mac)では
 /// ヒラギノで代用しますが、ヒラギノの半角は proportional(空白 0.33em)なので、
 /// 「採 用 証 明 書」のように空白で間を空けた題や、半角の数字の並ぶ表で
 /// 幅が Word と合いません。書体のファイルは作れない(ヒラギノは改変できない)ので、
@@ -1595,32 +1595,32 @@ fn script_of_name(name: &str) -> Option<Script> {
 ///
 /// 返りは半角(U+0020〜U+007E)の送り(em)。字送りの合う書体が入っていれば
 /// `None`(その書体で測ればよい)。Ｐ明朝・Ｐゴシックは proportional なので対象外
-pub fn hankaku_em(original: &str) -> Option<f32> {
+pub fn half_width_em(original: &str) -> Option<f32> {
     let key = norm(original);
-    let kotei = ["ＭＳ明朝", "msmincho", "ＭＳゴシック", "msgothic"];
-    if !kotei.iter().any(|k| norm(k) == key) {
+    let fixed = ["ＭＳ明朝", "msmincho", "ＭＳゴシック", "msgothic"];
+    if !fixed.iter().any(|k| norm(k) == key) {
         return None;
     }
-    if umeru(original).is_some() {
+    if embedded_family(original).is_some() {
         return None;
     }
     Some(0.5)
 }
 
-/// [`hankaku_em`] の代替を掛けた書体の**名前の印**。run の書体の名前の末尾に
+/// [`half_width_em`] の代替を掛けた書体の**名前の印**。run の書体の名前の末尾に
 /// 付け、[`crate::Metrics`] がこれを見て半角の送りを差し替えます。描く側
-/// (PDF・画面)は [`split_hankaku`] で外して本来の名前を使います
-pub const HANKAKU_MARK: &str = "#hankaku=";
+/// (PDF・画面)は [`split_half_width`] で外して本来の名前を使います
+pub const HALF_WIDTH_SUFFIX: &str = "#hankaku=";
 
 /// 解決した書体の名前に、半角の送り(em)の印を付ける
-pub fn hankaku_name(resolved: &str, em: f32) -> String {
-    format!("{resolved}{HANKAKU_MARK}{em}")
+pub fn half_width_name(resolved: &str, em: f32) -> String {
+    format!("{resolved}{HALF_WIDTH_SUFFIX}{em}")
 }
 
 /// 名前から印を外す。(本来の名前, 半角の送り)
-pub fn split_hankaku(name: &str) -> (&str, Option<f32>) {
-    match name.find(HANKAKU_MARK) {
-        Some(i) => (&name[..i], name[i + HANKAKU_MARK.len()..].parse::<f32>().ok()),
+pub fn split_half_width(name: &str) -> (&str, Option<f32>) {
+    match name.find(HALF_WIDTH_SUFFIX) {
+        Some(i) => (&name[..i], name[i + HALF_WIDTH_SUFFIX.len()..].parse::<f32>().ok()),
         None => (name, None),
     }
 }
@@ -1677,7 +1677,7 @@ pub fn face_for_weight(name: &str, bold: bool, italic: bool) -> Option<&'static 
         return None;
     }
     let head = resolve(plain_name(name))?;
-    kao_wo_erabu(faces(plain_name(name)), head, bold, italic)
+    choose_face(faces(plain_name(name)), head, bold, italic)
 }
 
 /// **Pick the face among one family's faces** (the body of
@@ -1693,25 +1693,25 @@ pub fn face_for_weight(name: &str, bold: bool, italic: bool) -> Option<&'static 
 /// the business plan e22e6b47 (`w:b` from `Heading2` and `w:i` on the run)
 /// take Univers Bold, the face the rest of the heading is drawn in; they
 /// used to fall back to the regular face and be thickened
-pub fn kao_wo_erabu<'a>(
-    kouho: impl IntoIterator<Item = &'a Family>,
+pub fn choose_face<'a>(
+    choices: impl IntoIterator<Item = &'a Family>,
     head: &Family,
     bold: bool,
     italic: bool,
 ) -> Option<&'a Family> {
-    let kouho: Vec<&'a Family> = kouho
+    let choices: Vec<&'a Family> = choices
         .into_iter()
         .filter(|f| f.name == head.name || f.ascii == head.ascii)
         .collect();
-    let aru = |b: bool, i: bool| {
-        kouho
+    let present = |b: bool, i: bool| {
+        choices
             .iter()
             .copied()
             .find(|f| f.bold == b && f.italic == i && !(f.regular && (b || i)))
     };
-    aru(bold, italic).or_else(|| {
+    present(bold, italic).or_else(|| {
         if bold && italic {
-            aru(false, true).or_else(|| aru(true, false))
+            present(false, true).or_else(|| present(true, false))
         } else {
             None
         }
@@ -1726,13 +1726,13 @@ pub fn kao_wo_erabu<'a>(
 /// typographic family name ([`Family::group`]), so that is the name to ask
 /// for, and [`Family::weight`] is what tells the faces apart.
 pub fn screen_face(name: &str, bold: bool, italic: bool) -> Option<(&'static str, u16)> {
-    let moto = resolve(plain_name(name))?;
-    let kao = face_for_weight(&moto.name, bold, italic).unwrap_or(moto);
-    Some((kao.group.as_str(), kao.weight))
+    let old_one = resolve(plain_name(name))?;
+    let face_of = face_for_weight(&old_one.name, bold, italic).unwrap_or(old_one);
+    Some((face_of.group.as_str(), face_of.weight))
 }
 
 pub fn substitute(name: &str) -> Option<&'static Family> {
-    if let Some(f) = umeru(name) {
+    if let Some(f) = embedded_family(name) {
         return Some(f);
     }
     let k = read_generic(name)?;
@@ -1940,8 +1940,8 @@ pub fn odf_stand_in(name: &str, generic: &str, pitch: &str, lang: Option<&str>) 
         return None;
     }
     let key = norm(name);
-    if let Some((_, aite)) = ODF_METRIC_ALIASES.iter().find(|(n, _)| *n == key) {
-        return aite.iter().find_map(|c| resolve(c));
+    if let Some((_, partner)) = ODF_METRIC_ALIASES.iter().find(|(n, _)| *n == key) {
+        return partner.iter().find_map(|c| resolve(c));
     }
     let s = script_of(lang.unwrap_or("en-US"));
     let stated = matches!(generic, "roman" | "swiss" | "modern");
@@ -2116,7 +2116,7 @@ pub fn default_generic(lang: &str, g: Generic) -> Option<&'static Family> {
     // **その言語の書体を先に見ます。** ラテン文字は日本語の書体でも
     // 組めてしまうので、ただ走査すると英語の文書の本文が BIZ UDP明朝に
     // なりました。日本語・中国語・韓国語の書体でない物を先に見ます
-    let yoso = |f: &&Family| match s {
+    let other_family = |f: &&Family| match s {
         Script::Cyrillic | Script::Vietnamese | Script::Latin => {
             f.japanese || f.han || f.hangul
         }
@@ -2125,8 +2125,8 @@ pub fn default_generic(lang: &str, g: Generic) -> Option<&'static Family> {
     let au = |f: &&Family| f.covers(s) && read_generic(&f.name) == Some(g);
     list()
         .iter()
-        .find(|f| au(f) && f.regular && !yoso(f))
-        .or_else(|| list().iter().find(|f| au(f) && !yoso(f)))
+        .find(|f| au(f) && f.regular && !other_family(f))
+        .or_else(|| list().iter().find(|f| au(f) && !other_family(f)))
         .or_else(|| list().iter().find(|f| au(f) && f.regular))
         .or_else(|| list().iter().find(au))
 }
@@ -2282,8 +2282,8 @@ pub fn default_language() -> String {
     // 鍵を作るたびに呼ぶと、ファイルを開く所が組版の 4 割になっていた
     // (Opus Mac の sample: `__open` が 1512)。設定を変えたら起動し直す物なので、
     // 1 回決めれば足りる
-    static KIMETA: OnceLock<String> = OnceLock::new();
-    KIMETA.get_or_init(|| book::lang::decide(None)).clone()
+    static DECIDED: OnceLock<String> = OnceLock::new();
+    DECIDED.get_or_init(|| book::lang::decide(None)).clone()
 }
 
 /// 文書の指定を実体に結び付ける。
@@ -2623,7 +2623,7 @@ pub fn letters_of(name: &str) -> Option<std::sync::Arc<Letters>> {
 /// (or the replacement [`for_document`] picks), in the bold and italic face of that family
 /// ([`face_for_weight`]); a letter the face lacks (a Japanese letter in a Latin face) is
 /// measured in the face [`for_text`] picks for it, as the drawing does. A face whose half-width
-/// advance is replaced ([`hankaku_em`]) gives that advance for U+0020..U+007E. `None` when no
+/// advance is replaced ([`half_width_em`]) gives that advance for U+0020..U+007E. `None` when no
 /// face can be read, and the caller counts an estimate. The values are cached.
 pub fn letter_advance_em(font: Option<&str>, bold: bool, italic: bool, ch: char) -> Option<f32> {
     use std::collections::HashMap;
@@ -2644,7 +2644,7 @@ pub fn letter_advance_em(font: Option<&str>, bold: bool, italic: bool, ch: char)
     };
     let name = font.filter(|s| !s.is_empty());
     let v = (|| {
-        if let Some(em) = name.and_then(hankaku_em) {
+        if let Some(em) = name.and_then(half_width_em) {
             if (' '..='~').contains(&ch) {
                 return Some(em);
             }
@@ -2841,9 +2841,9 @@ mod tests {
     fn hiragino_sans_w3_is_the_measured_height() {
         for n in ["Hiragino Sans W3", "ヒラギノ角ゴシック W3", "HiraginoSans-W3"] {
             assert_eq!(line_em(Some(n)), Some(1.3), "{n}");
-            assert_eq!(agari_em(Some(n)), Some(1.03), "{n}");
-            let ashi = ashi_em(Some(n)).unwrap();
-            assert!((ashi - 0.27).abs() < 1e-4, "{n}: {ashi}");
+            assert_eq!(line_ascent_em(Some(n)), Some(1.03), "{n}");
+            let foot = line_foot_em(Some(n)).unwrap();
+            assert!((foot - 0.27).abs() < 1e-4, "{n}: {foot}");
         }
     }
 
@@ -2911,47 +2911,47 @@ mod tests {
     fn a_replacement_keeps_the_advance_width() {
         let _lock = lang_lock();
         set_default_language("ja");
-        let mut mita = 0;
-        for (moto, aite) in ONAJI_HABA {
-            let Some(machi) = aite.iter().find_map(|c| resolve(c)) else {
+        let mut looked = 0;
+        for (old_one, partner) in SAME_WIDTH {
+            let Some(expected) = partner.iter().find_map(|c| resolve(c)) else {
                 continue; // この機械に相手がいない
             };
-            let deta = substitute(moto).expect("代替が返らない");
-            assert_eq!(deta.name, machi.name, "{moto} に {} が当たった", deta.name);
-            mita += 1;
+            let came = substitute(old_one).expect("代替が返らない");
+            assert_eq!(came.name, expected.name, "{old_one} に {} が当たった", came.name);
+            looked += 1;
         }
-        assert!(mita > 0, "字送りの合う書体が1つも入っていない");
+        assert!(looked > 0, "字送りの合う書体が1つも入っていない");
         // 梅フォントは ＭＳ の4つと1字ずつ一致します。数字とカンマで見ます
         // (本物は 07 と 01 の PDF に埋め込まれていたものを測りました)
-        for (na, suuji, kanma) in [
+        for (the_name, digit_width, comma_width) in [
             ("梅明朝", 0.500, 0.500),
             ("梅ゴシック", 0.500, 0.500),
             ("梅P明朝", 0.500, 0.305),
             ("梅Pゴシック", 0.500, 0.203),
         ] {
-            let Some(f) = resolve(na) else { continue };
+            let Some(f) = resolve(the_name) else { continue };
             let d = load(f).expect("読めない");
             let face = ttf_parser::Face::parse(&d, 0).expect("解けない");
             let em = face.units_per_em() as f32;
-            let haba = |c: char| {
+            let width = |c: char| {
                 face.glyph_index(c).and_then(|g| face.glyph_hor_advance(g)).map(|a| a as f32 / em)
             };
-            let s0 = haba('0').expect("0 が無い");
-            let sk = haba(',').expect("カンマが無い");
-            assert!((s0 - suuji).abs() < 0.002, "{na} の数字が {s0}em(本物は {suuji}em)");
-            assert!((sk - kanma).abs() < 0.002, "{na} のカンマが {sk}em(本物は {kanma}em)");
+            let s0 = width('0').expect("0 が無い");
+            let sk = width(',').expect("カンマが無い");
+            assert!((s0 - digit_width).abs() < 0.002, "{the_name} の数字が {s0}em(本物は {digit_width}em)");
+            assert!((sk - comma_width).abs() < 0.002, "{the_name} のカンマが {sk}em(本物は {comma_width}em)");
         }
         // ＭＳ 明朝の相手がいるなら、数字がちょうど半角であること
         if let Some(f) = resolve("IPA明朝") {
             let d = load(f).expect("読めない");
             let face = ttf_parser::Face::parse(&d, 0).expect("解けない");
             let em = face.units_per_em() as f32;
-            let haba = face
+            let width = face
                 .glyph_index('0')
                 .and_then(|g| face.glyph_hor_advance(g))
                 .expect("0 が無い") as f32
                 / em;
-            assert!((haba - 0.5).abs() < 0.001, "数字が {haba}em(本物は 0.500em)");
+            assert!((width - 0.5).abs() < 0.001, "数字が {width}em(本物は 0.500em)");
         }
     }
 
@@ -2973,28 +2973,28 @@ mod tests {
         set_default_language("ja");
         // 半角の数字が 0.500em に固定されている2つ。測ってあります。
         // **1本で幅の合う相手(梅P明朝など)がいれば分けません**
-        for na in ["ＭＳ Ｐ明朝", "ＭＳ Ｐゴシック", "MS PMincho", "MS PGothic"] {
+        for the_name in ["ＭＳ Ｐ明朝", "ＭＳ Ｐゴシック", "MS PMincho", "MS PGothic"] {
             // The real face (a Windows machine) is not split: it has both designs
-            if resolve(na).is_some() {
-                assert!(hankaku_no_kae(na).is_none(), "{na} is installed but was split");
+            if resolve(the_name).is_some() {
+                assert!(half_width_stand_in(the_name).is_none(), "{the_name} is installed but was split");
                 continue;
             }
-            match hankaku_no_kae(na) {
-                Some(f) => assert!(!f.japanese, "{na} の半角に日本語の書体を当てた: {}", f.name),
-                None => assert!(umeru(na).is_some(), "{na} が分かれも埋まりもしない"),
+            match half_width_stand_in(the_name) {
+                Some(f) => assert!(!f.japanese, "{the_name} の半角に日本語の書体を当てた: {}", f.name),
+                None => assert!(embedded_family(the_name).is_some(), "{the_name} が分かれも埋まりもしない"),
             }
         }
         // 半角95字が全部 0.500em の等幅。IPA明朝が1字ずつ合うので分けません
-        for na in ["ＭＳ 明朝", "ＭＳ ゴシック", "MS Mincho", "MS Gothic"] {
-            assert!(hankaku_no_kae(na).is_none(), "{na} を分けた");
+        for the_name in ["ＭＳ 明朝", "ＭＳ ゴシック", "MS Mincho", "MS Gothic"] {
+            assert!(half_width_stand_in(the_name).is_none(), "{the_name} を分けた");
         }
         // まだ測っていない書体。**当て推量で分けません**。
         // 游とヒラギノは Noto を当てますが(発注者の決め)、分けはしません
-        for na in ["メイリオ", "Meiryo UI", "游明朝", "游ゴシック", "ヒラギノ明朝 ProN"] {
-            assert!(hankaku_no_kae(na).is_none(), "測っていない {na} を分けた");
+        for the_name in ["メイリオ", "Meiryo UI", "游明朝", "游ゴシック", "ヒラギノ明朝 ProN"] {
+            assert!(half_width_stand_in(the_name).is_none(), "測っていない {the_name} を分けた");
         }
         // **ヒラギノは名前の頭で見ます。** 名乗りの変種が多いためです
-        for (na, sansu) in [
+        for (the_name, same_widths) in [
             ("ヒラギノ明朝 ProN", false),
             ("ヒラギノ明朝 Pro W3", false),
             ("Hiragino Mincho ProN", false),
@@ -3002,22 +3002,22 @@ mod tests {
             ("Hiragino Sans", true),
             ("Hiragino Kaku Gothic ProN", true),
         ] {
-            let Some(f) = substitute(na) else { continue };
-            assert!(f.japanese, "{na} に日本語でない書体を当てた: {}", f.name);
-            let g = read_generic(na);
+            let Some(f) = substitute(the_name) else { continue };
+            assert!(f.japanese, "{the_name} に日本語でない書体を当てた: {}", f.name);
+            let g = read_generic(the_name);
             assert_eq!(
                 g == Some(Generic::SansSerif),
-                sansu,
-                "{na} の系統を読み違えた: {g:?}"
+                same_widths,
+                "{the_name} の系統を読み違えた: {g:?}"
             );
         }
         // 欧文の書体は元から1本です
-        for na in ["Arial", "Times New Roman", "Century"] {
-            assert!(hankaku_no_kae(na).is_none(), "{na} を分けた");
+        for the_name in ["Arial", "Times New Roman", "Century"] {
+            assert!(half_width_stand_in(the_name).is_none(), "{the_name} を分けた");
         }
         // この機械にある書体は、本物が両方の設計を持っているので分けません
         if let Some(f) = list().iter().find(|f| f.japanese && f.regular) {
-            assert!(hankaku_no_kae(&f.name).is_none(), "{} を分けた", f.name);
+            assert!(half_width_stand_in(&f.name).is_none(), "{} を分けた", f.name);
         }
     }
 

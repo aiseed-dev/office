@@ -29,7 +29,7 @@
 //!
 //! When a table has more rows in the data than the form has rows for, the
 //! rows that do not fit go on to a 別紙 (an attached sheet) in the same
-//! columns ([`overflow`], [`with_bessi`]).
+//! columns ([`overflow`], [`with_extra_sheets`]).
 //!
 //! A shape whose `field` is set (the photo box, `写真`) takes the picture
 //! file the data names.
@@ -351,7 +351,7 @@ pub fn overflow<'a>(marks: impl IntoIterator<Item = &'a str>, data_book: &Book) 
 /// format and the row height of the form's cell for it (a merged cell's
 /// whole width), with thin lines all round; the page is A4 portrait with
 /// the form's margins.
-pub fn with_bessi(form: &Book, data: &Book) -> Book {
+pub fn with_extra_sheets(form: &Book, data: &Book) -> Book {
     let all: Vec<Field> = fields(form);
     let names: Vec<String> = all.iter().flat_map(|f| f.names.iter().cloned()).collect();
     let over = overflow(names.iter().map(String::as_str), data);
@@ -383,7 +383,7 @@ pub fn with_bessi(form: &Book, data: &Book) -> Book {
             .find(|(a, z)| (a.row..=z.row).contains(&f.at.row) && (a.col..=z.col).contains(&f.at.col))
             .copied()
             .unwrap_or((f.at, f.at));
-        let w: f32 = (a.col..=z.col).map(|c| sh.col_haba_mm(c, &basis)).sum();
+        let w: f32 = (a.col..=z.col).map(|c| sh.col_width_mm(c, &basis)).sum();
         let h: f32 = (a.row..=z.row).map(|r| sh.row_height.get(&r).copied().unwrap_or(sh.default_row_height.unwrap_or(crate::DEFAULT_ROW_PT))).sum();
         let fmt = sh.cells.get(&f.at).map(|c| c.fmt.clone()).unwrap_or_default();
         (fmt, w, Some(h))
@@ -564,7 +564,7 @@ pub fn fill_choices(
     let data = Data::new(data_book);
     let mut choices = Vec::new();
     // Rows that do not fit go on to a 別紙
-    let mut out = with_bessi(form, data_book);
+    let mut out = with_extra_sheets(form, data_book);
     let basis = form.col_basis;
     for s in &mut out.sheets {
         let sheet_sizes = s.clone_sizes(&basis);
@@ -638,7 +638,7 @@ impl Sheet {
             .max()
             .unwrap_or(0);
         Sizes {
-            col_mm: (0..=last).map(|c| self.col_haba_mm(c, basis)).collect(),
+            col_mm: (0..=last).map(|c| self.col_width_mm(c, basis)).collect(),
             row_pt: self.row_height.clone(),
             default_row_pt: self.default_row_height.unwrap_or(crate::DEFAULT_ROW_PT),
         }
@@ -850,8 +850,8 @@ pub fn item_of(mark: &str) -> Option<(String, Kind)> {
 /// **The fields of a form, one per data item**, in the order they first
 /// appear (by sheet, row and column), with the values the data holds.
 pub fn groups(form: &Book, data_book: &Book) -> Vec<Group> {
-    let bessi = with_bessi(form, data_book);
-    let form = &bessi;
+    let extra_sheets = with_extra_sheets(form, data_book);
+    let form = &extra_sheets;
     let data = Data::new(data_book);
     let mut out: Vec<Group> = Vec::new();
     for f in fields(form) {
@@ -966,15 +966,15 @@ mod tests {
         form.sheets.push(s);
         let mut data = Book::new();
         data.sheets.clear();
-        let mut kihon = Sheet::new("基本");
+        let mut basic = Sheet::new("基本");
         for (r, (k, v)) in [("B5", "山田 花子"), ("氏名ふりがな", "やまだ はなこ"), ("履歴書!D9", "2010"), ("電話", "0120-00-0000")]
             .iter()
             .enumerate()
         {
-            kihon.set(Pos::new(r as u32, 0), Cell::input(k));
-            kihon.set(Pos::new(r as u32, 1), Cell::input(v));
+            basic.set(Pos::new(r as u32, 0), Cell::input(k));
+            basic.set(Pos::new(r as u32, 1), Cell::input(v));
         }
-        data.sheets.push(kihon);
+        data.sheets.push(basic);
         let out = fill(&form, &data);
         let s = &out.sheets[0];
         let at = |a: &str| s.cells.get(&Pos::parse(a).unwrap()).cloned().unwrap_or_default();
@@ -988,24 +988,24 @@ mod tests {
     fn data() -> Book {
         let mut b = Book::new();
         b.sheets.clear();
-        let mut kihon = Sheet::new("基本");
+        let mut basic = Sheet::new("基本");
         for (r, (k, v)) in [("日付", "2026-09-24"), ("氏名", "山田 太郎"), ("生年月日", "1990-10-01")]
             .iter()
             .enumerate()
         {
-            kihon.set(Pos::new(r as u32, 0), Cell::input(k));
-            kihon.set(Pos::new(r as u32, 1), Cell { value: Value::Text(v.to_string()), ..Default::default() });
+            basic.set(Pos::new(r as u32, 0), Cell::input(k));
+            basic.set(Pos::new(r as u32, 1), Cell { value: Value::Text(v.to_string()), ..Default::default() });
         }
-        let mut reki = Sheet::new("学歴・職歴");
+        let mut history_sheet = Sheet::new("学歴・職歴");
         for (c, h) in ["年", "月", "内容"].iter().enumerate() {
-            reki.set(Pos::new(0, c as u32), Cell::input(h));
+            history_sheet.set(Pos::new(0, c as u32), Cell::input(h));
         }
-        reki.set(Pos::new(1, 0), Cell::input("2009"));
-        reki.set(Pos::new(1, 2), Cell::input("千代田大学 入学"));
-        let mut jiyu = Sheet::new("自由記入");
-        jiyu.set(Pos::new(0, 0), Cell::input("本人希望"));
-        jiyu.set(Pos::new(0, 1), Cell { value: Value::Text("1 行目\n2 行目".into()), ..Default::default() });
-        b.sheets = vec![kihon, reki, jiyu];
+        history_sheet.set(Pos::new(1, 0), Cell::input("2009"));
+        history_sheet.set(Pos::new(1, 2), Cell::input("千代田大学 入学"));
+        let mut free_text = Sheet::new("自由記入");
+        free_text.set(Pos::new(0, 0), Cell::input("本人希望"));
+        free_text.set(Pos::new(0, 1), Cell { value: Value::Text("1 行目\n2 行目".into()), ..Default::default() });
+        b.sheets = vec![basic, history_sheet, free_text];
         b
     }
 
@@ -1137,7 +1137,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_that_do_not_fit_go_on_to_a_bessi() {
+    fn rows_that_do_not_fit_go_on_to_an_extra_sheet() {
         let mut form = Book::new();
         let t = |v: &str| Cell { value: Value::Text(v.into()), ..Default::default() };
         // the form has room for one row of the history

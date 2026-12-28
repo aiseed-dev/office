@@ -65,7 +65,7 @@ impl Writer {
     pub(crate) fn note_open(&mut self, i: usize) -> bool {
         let Some((page, _)) = self.note_lines(i) else { return false };
         self.switch_target(Target::Body);
-        self.hirosa = None;
+        self.extent = None;
         self.hf_edit = Some(true);
         self.note_slot = Some(i);
         self.hf_page = page;

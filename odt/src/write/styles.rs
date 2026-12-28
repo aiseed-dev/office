@@ -133,7 +133,7 @@ impl W<'_> {
 
     /// The look of a style and the styles it is built on, from the oldest down
     fn docx_merged(&self, id: &str) -> (StyleLook, StyleParaLook) {
-        self.doc.style_matome(id).unwrap_or_default()
+        self.doc.style_bundle(id).unwrap_or_default()
     }
 
     /// The paragraph a docx style makes (with what the document's defaults give where it is
@@ -144,15 +144,15 @@ impl W<'_> {
         let align = pl.align.or(d.align);
         if let Some(a) = align {
             p.align = a;
-            p.align_itta = true;
+            p.align_explicit = true;
         }
         if let Some(v) = pl.space_before_pt {
             p.space_before_pt = v;
-            p.before_itta = true;
+            p.before_explicit = true;
         }
         if let Some(v) = pl.space_after_pt.or(d.space_after_pt) {
             p.space_after_pt = v;
-            p.after_itta = true;
+            p.after_explicit = true;
         }
         p.line_pt = pl.line_pt;
         if pl.line_pt.is_none() {
@@ -162,14 +162,14 @@ impl W<'_> {
         }
         if let Some(v) = pl.left_twips {
             p.left_twips = v;
-            p.ind_itta = true;
+            p.indent_explicit = true;
         }
         if let Some(v) = pl.right_twips {
             p.right_twips = v;
         }
         if let Some(v) = pl.first_line_twips {
             p.first_line_twips = v;
-            p.ind_itta = true;
+            p.indent_explicit = true;
         }
         p.tab_stops = pl.tab_stops.clone();
         p.keep_next = pl.keep_next;
@@ -234,8 +234,8 @@ impl W<'_> {
                 ..lk
             };
         }
-        let (lat, asi) = (self.docx_virtual_run(&lk, false), self.docx_virtual_run(&lk, true));
-        Rc::new(RunBase { latin: self.run_attrs(&lat, true, false, false), asian: self.run_attrs(&asi, false, true, false) })
+        let (lat, asian_look) = (self.docx_virtual_run(&lk, false), self.docx_virtual_run(&lk, true));
+        Rc::new(RunBase { latin: self.run_attrs(&lat, true, false, false), asian: self.run_attrs(&asian_look, false, true, false) })
     }
 
     /// The definitions of the styles of a docx, as named styles of the odt
@@ -294,15 +294,15 @@ impl W<'_> {
         let mut p = Paragraph::default();
         if let Some(a) = pl.align {
             p.align = a;
-            p.align_itta = true;
+            p.align_explicit = true;
         }
         if let Some(v) = pl.space_before_pt {
             p.space_before_pt = v;
-            p.before_itta = true;
+            p.before_explicit = true;
         }
         if let Some(v) = pl.space_after_pt {
             p.space_after_pt = v;
-            p.after_itta = true;
+            p.after_explicit = true;
         }
         p.line_pt = pl.line_pt;
         if pl.line_pt.is_none() {
@@ -312,14 +312,14 @@ impl W<'_> {
         }
         if let Some(v) = pl.left_twips {
             p.left_twips = v;
-            p.ind_itta = true;
+            p.indent_explicit = true;
         }
         if let Some(v) = pl.right_twips {
             p.right_twips = v;
         }
         if let Some(v) = pl.first_line_twips {
             p.first_line_twips = v;
-            p.ind_itta = true;
+            p.indent_explicit = true;
         }
         p.tab_stops = pl.tab_stops.clone();
         p.keep_next = pl.keep_next;

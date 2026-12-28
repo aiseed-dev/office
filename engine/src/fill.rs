@@ -398,7 +398,7 @@ pub struct FormFill {
     /// Where the chosen options of choice marks went, to be circled
     pub chosen: Vec<DocAt>,
     /// The tables whose rows went on to a 別紙
-    pub bessi: Vec<book::form::Overflow>,
+    pub overflow: Vec<book::form::Overflow>,
 }
 
 /// A mark cut by the run boundaries (Word splits typed text into runs) is
@@ -487,7 +487,7 @@ fn take_spaces(runs: &mut [Run], ri: usize, at: usize, need: usize) {
 /// with one row of marks per row to carry. A column takes the width of the
 /// form's table column its mark is in, and the paragraph format of that
 /// cell; marks outside a table share the width equally.
-pub fn with_bessi(doc: &Document, data: &book::Book) -> (Document, Vec<book::form::Overflow>) {
+pub fn with_extra_sheets(doc: &Document, data: &book::Book) -> (Document, Vec<book::form::Overflow>) {
     use crate::doc::{Align, Cellbox};
     let mut joined = doc.clone();
     // Each mark, the width of its table cell if it is in one, and the paragraph holding it
@@ -616,7 +616,7 @@ pub fn fill_form(doc: &Document, data: &book::Book) -> FormFill {
     let doc = &*fields_as_marks(doc);
     let answers = book::form::Data::new(data);
     // Rows that do not fit go on to a 別紙
-    let (mut out, bessi) = with_bessi(doc, data);
+    let (mut out, overflow) = with_extra_sheets(doc, data);
     let mut names: Vec<String> = Vec::new();
     let mut marks: Vec<(String, DocAt)> = Vec::new();
     let mut chosen: Vec<DocAt> = Vec::new();
@@ -683,7 +683,7 @@ pub fn fill_form(doc: &Document, data: &book::Book) -> FormFill {
         }
     }
     let missing = book::form::missing_of(names, data);
-    FormFill { doc: out, missing, marks, chosen, bessi }
+    FormFill { doc: out, missing, marks, chosen, overflow }
 }
 
 #[cfg(test)]
@@ -756,7 +756,7 @@ mod form_tests {
     }
 
     #[test]
-    fn a_document_form_carries_extra_rows_on_to_a_bessi() {
+    fn a_document_form_carries_extra_rows_on_to_an_extra_sheet() {
         let (data, _) = crate::book_adoc::parse(
             "= データ\n\n.経歴\n|===\n|年 |内容\n\n|2009 |入学\n|2013 |卒業\n|2013 |入社\n|===\n",
         )

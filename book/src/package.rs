@@ -236,18 +236,18 @@ pub fn mend(part: &str, drop_cut_text: bool) -> String {
 
 /// The package with the parts of `found` mended or converted, and the other entries as they are
 fn repaired(bytes: &[u8], found: &Found) -> Option<Vec<u8>> {
-    let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
     let mut zout = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let mut left = EXPANDED_LIMIT;
-    for i in 0..zin.len() {
-        let name = zin.name_for_index(i)?.to_string();
+    for i in 0..zip_in.len() {
+        let name = zip_in.name_for_index(i)?.to_string();
         let broken = found.broken.contains(&name);
         if !broken && !found.utf16.contains(&name) {
-            zout.raw_copy_file(zin.by_index_raw(i).ok()?).ok()?;
+            zout.raw_copy_file(zip_in.by_index_raw(i).ok()?).ok()?;
             continue;
         }
         let mut all = Vec::new();
-        if let Ok(part) = zin.by_index(i) {
+        if let Ok(part) = zip_in.by_index(i) {
             // A part that stops short gives what could be unpacked
             let _ = part.take(left).read_to_end(&mut all);
         }

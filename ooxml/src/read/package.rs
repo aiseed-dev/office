@@ -28,8 +28,8 @@ impl<R: Read + Seek> Package<R> {
     }
 
     /// The text of the part of a kind (see [`Package::part`])
-    pub fn text(&mut self, kind: &str, kisoku: &str) -> String {
-        let path = self.part(kind, kisoku);
+    pub fn text(&mut self, kind: &str, rule: &str) -> String {
+        let path = self.part(kind, rule);
         self.read(&path)
     }
 
@@ -46,12 +46,12 @@ impl<R: Read + Seek> Package<R> {
         for r in self.rels.split("<Relationship").skip(1) {
             // 1つの要素の中だけを見ます
             let r = &r[..r.find('>').unwrap_or(r.len())];
-            let hiku = |k: &str| -> Option<String> {
+            let draw = |k: &str| -> Option<String> {
                 let i = r.find(k)? + k.len();
                 let e = r[i..].find('"')? + i;
                 Some(r[i..e].to_string())
             };
-            if let (Some(id), Some(t)) = (hiku("Id=\""), hiku("Target=\"")) {
+            if let (Some(id), Some(t)) = (draw("Id=\""), draw("Target=\"")) {
                 self.targets.insert(id, unesc(&t));
             }
         }
@@ -62,12 +62,12 @@ impl<R: Read + Seek> Package<R> {
     /// `word/styles2.xml` `word/settings2.xml` `word/theme/theme11.xml` を
     /// 使っていて、名前で探していたスタイル・設定・テーマが**1つも
     /// 読めていません**でした(2026-08-30)
-    pub fn part(&self, kind: &str, kisoku: &str) -> String {
-        let mata = format!("/{kind}\"");
+    pub fn part(&self, kind: &str, rule: &str) -> String {
+        let closing_kind = format!("/{kind}\"");
         for r in self.rels.split("<Relationship").skip(1) {
             let Some(ti) = r.find("Type=\"") else { continue };
             let Some(te) = r[ti + 6..].find('"') else { continue };
-            if !r[ti + 6..ti + 6 + te].ends_with(&mata[1..mata.len() - 1]) {
+            if !r[ti + 6..ti + 6 + te].ends_with(&closing_kind[1..closing_kind.len() - 1]) {
                 continue;
             }
             let Some(gi) = r.find("Target=\"") else { continue };
@@ -80,7 +80,7 @@ impl<R: Read + Seek> Package<R> {
                 format!("word/{t}")
             };
         }
-        kisoku.to_string()
+        rule.to_string()
     }
 
     /// The pictures by the ids of their relationships, and the drawings of the SmartArt

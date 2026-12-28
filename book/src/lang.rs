@@ -171,9 +171,9 @@ pub fn to_tag(locale: &str) -> Option<String> {
         let us = lower == "en" || lower.starts_with("en-us");
         return Some(if us { "en-us" } else { "en-gb" }.into());
     }
-    for kuni in ["pt-br", "zh-tw", "zh-hk"] {
-        if lower.starts_with(kuni) {
-            return Some(if kuni == "zh-hk" { "zh-tw".into() } else { kuni.into() });
+    for region_tag in ["pt-br", "zh-tw", "zh-hk"] {
+        if lower.starts_with(region_tag) {
+            return Some(if region_tag == "zh-hk" { "zh-tw".into() } else { region_tag.into() });
         }
     }
     let go = lower.split('-').next().unwrap_or(&lower);
@@ -181,8 +181,8 @@ pub fn to_tag(locale: &str) -> Option<String> {
 }
 
 /// **明の指定が無いときの言語。** 上の順で決めます
-pub fn decide(akashi: Option<&str>) -> String {
-    akashi
+pub fn decide(known: Option<&str>) -> String {
+    known
         .filter(|s| !s.is_empty())
         .map(|s| s.to_string())
         .or_else(|| std::env::var("OFFICE_LANG").ok().filter(|s| !s.is_empty()))

@@ -3867,7 +3867,7 @@ impl Calc {
             _ => (None, ""),
         };
         // 1手で戻せる(シート見出しの色もシートの中身 — checkpoint と同じ作法で番号つき)
-        self.undo_stack.push(vec![crate::Hikae::Marugoto(t, Box::new(self.book.sheets[t].clone()))]);
+        self.undo_stack.push(vec![crate::UndoStep::WholeBook(t, Box::new(self.book.sheets[t].clone()))]);
         self.redo_stack.clear();
         let hex = hex.map(|h| h.to_string()).or(custom.as_ref().map(|c| c.0.clone()));
         let label = custom.map(|c| c.1).unwrap_or_else(|| label.to_string());

@@ -146,7 +146,7 @@ fn typeset_sample() -> Document {
 }
 
 // ---- 2. 縦書きの手紙 ----
-fn tategaki_sample() -> Document {
+fn vertical_sample() -> Document {
     let mut d = Document::plain("");
     d.blocks.clear();
     d.vertical = true;
@@ -170,7 +170,7 @@ fn tategaki_sample() -> Document {
 }
 
 // ---- 3. 申込書(表と記入欄) ----
-fn moushikomi_sample() -> Document {
+fn application_sample() -> Document {
     let mut d = Document::plain("");
     d.blocks.clear();
     d.props.title = "講習会 申込書".into();
@@ -273,7 +273,7 @@ fn moushikomi_sample() -> Document {
 }
 
 // ---- 4. 報告書(見出し・目次・ヘッダー・フッター・表) ----
-fn houkoku_sample() -> Document {
+fn report_sample() -> Document {
     let mut d = Document::plain("");
     d.blocks.clear();
     d.props.title = "月次報告".into();
@@ -355,7 +355,7 @@ fn houkoku_sample() -> Document {
 // ---- 5. 道具くらべ(ボタンを試すための的) ----
 // 「押してみる」ための材料を1枚に集める。試験(menu_run_tests)は
 // この文書も開いて全部のボタンを通す
-fn dougu_sample() -> Document {
+fn tools_sample() -> Document {
     let mut d = Document::plain("");
     d.blocks.clear();
     d.props.title = "道具くらべ".into();
@@ -431,10 +431,10 @@ fn main() {
 
     for (name, mut doc) in [
         ("01_日本語の組版.docx", typeset_sample()),
-        ("02_縦書きの手紙.docx", tategaki_sample()),
-        ("03_申込書.docx", moushikomi_sample()),
-        ("04_月次報告.docx", houkoku_sample()),
-        ("05_道具くらべ.docx", dougu_sample()),
+        ("02_縦書きの手紙.docx", vertical_sample()),
+        ("03_申込書.docx", application_sample()),
+        ("04_月次報告.docx", report_sample()),
+        ("05_道具くらべ.docx", tools_sample()),
     ] {
         doc.page = Some(a4);
         save(name, &doc);

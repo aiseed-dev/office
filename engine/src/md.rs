@@ -1252,7 +1252,7 @@ fn emphasis(mut nodes: Vec<Node>, ext: Ext, budget: usize) -> Vec<Inline> {
             continue;
         };
         // The nearest opener before it that can pair with it
-        let mut oi = None;
+        let mut open_i = None;
         let mut k = ci;
         while k > 0 {
             k -= 1;
@@ -1261,13 +1261,13 @@ fn emphasis(mut nodes: Vec<Node>, ext: Ext, budget: usize) -> Vec<Inline> {
                     // The rule of three
                     let odd = (*oclose || *copen) && (on + cn) % 3 == 0 && !(on % 3 == 0 && cn % 3 == 0);
                     if !odd && (ch != '~' || (*on >= 2 && *cn >= 2)) {
-                        oi = Some(k);
+                        open_i = Some(k);
                         break;
                     }
                 }
             }
         }
-        let Some(oi) = oi else {
+        let Some(open_i) = open_i else {
             // Not matched: it stays text unless it can still open something
             if let Node::Delim { open: false, .. } = nodes[ci] {
                 nodes[ci] = to_text(&nodes[ci]);
@@ -1275,23 +1275,23 @@ fn emphasis(mut nodes: Vec<Node>, ext: Ext, budget: usize) -> Vec<Inline> {
             ci += 1;
             continue;
         };
-        let (on, cn) = match (&nodes[oi], &nodes[ci]) {
+        let (on, cn) = match (&nodes[open_i], &nodes[ci]) {
             (Node::Delim { n: a, .. }, Node::Delim { n: b, .. }) => (*a, *b),
             _ => unreachable!(),
         };
         let use_n = if ch == '~' || (on >= 2 && cn >= 2) { 2 } else { 1 };
         // What is between them becomes the content, unless that would nest too deep. The marks stay
         // text then. The opener cannot pair with a later closer either (more would lie between).
-        let inner_depth = nodes[oi + 1..ci].iter().map(node_depth).max().unwrap_or(0);
+        let inner_depth = nodes[open_i + 1..ci].iter().map(node_depth).max().unwrap_or(0);
         if inner_depth + 1 > budget {
-            nodes[oi] = to_text(&nodes[oi]);
+            nodes[open_i] = to_text(&nodes[open_i]);
             if let Node::Delim { open: false, .. } = nodes[ci] {
                 nodes[ci] = to_text(&nodes[ci]);
             }
             ci += 1;
             continue;
         }
-        let inner: Vec<Inline> = nodes[oi + 1..ci].iter().map(|n| to_inline(n, ext)).collect();
+        let inner: Vec<Inline> = nodes[open_i + 1..ci].iter().map(|n| to_inline(n, ext)).collect();
         let wrapped = match (ch, use_n) {
             ('~', _) => Inline::Strike(inner),
             (_, 2) => Inline::Strong(inner),
@@ -1300,19 +1300,19 @@ fn emphasis(mut nodes: Vec<Node>, ext: Ext, budget: usize) -> Vec<Inline> {
         // The two runs and what lies between them become the element (and what is left of each
         // run). Replacing in place keeps a long line from copying all of it for every pair.
         let mut mid: Vec<Node> = Vec::with_capacity(3);
-        if let Node::Delim { ch, n, open, close } = nodes[oi] {
+        if let Node::Delim { ch, n, open, close } = nodes[open_i] {
             if n > use_n {
                 mid.push(Node::Delim { ch, n: n - use_n, open, close });
             }
         }
         mid.push(Node::Wrapped(wrapped, inner_depth + 1));
-        let at = oi + mid.len();
+        let at = open_i + mid.len();
         if let Node::Delim { ch, n, open, close } = nodes[ci] {
             if n > use_n {
                 mid.push(Node::Delim { ch, n: n - use_n, open, close });
             }
         }
-        nodes.splice(oi..=ci, mid);
+        nodes.splice(open_i..=ci, mid);
         ci = at;
     }
     let mut out: Vec<Inline> = Vec::new();

@@ -42,7 +42,7 @@ pub struct Wmf {
     /// いまのペン(色, 太さ mm, 点線の刻み)。None なら線を引かない
     pen: Option<((f32, f32, f32), f32, Vec<f32>)>,
     /// いまの刷毛(塗りの色)。None なら塗らない
-    hake: Option<(f32, f32, f32)>,
+    brush: Option<(f32, f32, f32)>,
     /// 番号で覚えた道具。`SelectObject` がここから選びます
     tools: Vec<Tool>,
     /// `MoveTo` が置いた位置(WMF のセル)
@@ -53,9 +53,9 @@ pub struct Wmf {
 #[derive(Clone)]
 enum Tool {
     Pen(Option<((f32, f32, f32), f32, Vec<f32>)>),
-    Hake(Option<(f32, f32, f32)>),
+    Brush(Option<(f32, f32, f32)>),
     /// 書体など、こちらが使わない道具
-    Hoka,
+    Other,
 }
 
 impl Wmf {
@@ -67,7 +67,7 @@ impl Wmf {
             frame: (x_mm, y_mm, w_mm, h_mm),
             window: (0.0, 0.0, 1.0, 1.0),
             pen: Some(((0.0, 0.0, 0.0), 0.2, Vec::new())),
-            hake: None,
+            brush: None,
             tools: Vec::new(),
             now: (0.0, 0.0),
         }
@@ -88,12 +88,12 @@ impl Wmf {
     }
 
     /// いまのペンと刷毛で、道を1つ積みます
-    fn push_path(&mut self, steps: Vec<PathStep>, tojiru: bool) {
+    fn push_path(&mut self, steps: Vec<PathStep>, close: bool) {
         if steps.is_empty() {
             return;
         }
         let mut steps = steps;
-        if tojiru {
+        if close {
             steps.push(PathStep::Close);
         }
         let (colour, line_w, dashes) = match &self.pen {
@@ -101,12 +101,12 @@ impl Wmf {
             None => (None, 0.0, Vec::new()),
         };
         // 塗りも線も無い道は積みません(何も出ないため)
-        if colour.is_none() && self.hake.is_none() {
+        if colour.is_none() && self.brush.is_none() {
             return;
         }
         self.paths.borrow_mut().push(InkPath {
             steps,
-            fill: self.hake,
+            fill: self.brush,
             stroke: colour,
             w_mm: line_w.max(0.05),
             dash: dashes,
@@ -153,14 +153,14 @@ impl Wmf {
     fn select(&mut self, i: usize) {
         match self.tools.get(i).cloned() {
             Some(Tool::Pen(p)) => self.pen = p,
-            Some(Tool::Hake(h)) => self.hake = h,
+            Some(Tool::Brush(h)) => self.brush = h,
             _ => {}
         }
     }
 
     /// 作った道具を、空いている番号へ入れます
     fn keep_tool(&mut self, d: Tool) {
-        if let Some(k) = self.tools.iter().position(|x| matches!(x, Tool::Hoka)) {
+        if let Some(k) = self.tools.iter().position(|x| matches!(x, Tool::Other)) {
             self.tools[k] = d;
         } else {
             self.tools.push(d);
@@ -242,12 +242,12 @@ impl Player for Wmf {
         // **塗りつぶしと網掛けだけ受けます。** 絵の柄(DIB)は受けません。
         // 網掛けは線の並びですが、色1つに畳みます — 表計算の柄と同じ
         // 考え方です(線を引かず、色で表す)
-        let hake = match &r.log_brush {
+        let brush = match &r.log_brush {
             LogBrush::Solid { color_ref } => Some(colour(color_ref)),
             LogBrush::Hatched { color_ref, .. } => Some(colour(color_ref)),
             _ => None,
         };
-        self.keep_tool(Tool::Hake(hake));
+        self.keep_tool(Tool::Brush(brush));
         Ok(self)
     }
 
@@ -259,7 +259,7 @@ impl Player for Wmf {
     fn delete_object(mut self, _n: usize, r: META_DELETEOBJECT) -> Result<Self, PlayError> {
         let i = usize::from(r.object_index);
         if i < self.tools.len() {
-            self.tools[i] = Tool::Hoka;
+            self.tools[i] = Tool::Other;
         }
         Ok(self)
     }
@@ -273,18 +273,18 @@ impl Player for Wmf {
         let (x0, y0) = self.ten(self.now.0, self.now.1);
         let (x1, y1) = self.ten(f32::from(r.x), f32::from(r.y));
         // 線だけを引きます(刷毛は使いません)
-        let hake = self.hake.take();
+        let brush = self.brush.take();
         self.push_path(vec![PathStep::MoveTo(x0, y0), PathStep::LineTo(x1, y1)], false);
-        self.hake = hake;
+        self.brush = brush;
         self.now = (f32::from(r.x), f32::from(r.y));
         Ok(self)
     }
 
     fn polyline(mut self, _n: usize, r: META_POLYLINE) -> Result<Self, PlayError> {
         let steps = self.joined_path(&r.a_points);
-        let hake = self.hake.take();
+        let brush = self.brush.take();
         self.push_path(steps, false);
-        self.hake = hake;
+        self.brush = brush;
         Ok(self)
     }
 
@@ -314,12 +314,12 @@ impl Player for Wmf {
             Some((c, w, d)) => (Some(*c), *w, d.clone()),
             None => (None, 0.0, Vec::new()),
         };
-        if c.is_none() && self.hake.is_none() {
+        if c.is_none() && self.brush.is_none() {
             return Ok(self);
         }
         self.paths.borrow_mut().push(InkPath {
             steps,
-            fill: self.hake,
+            fill: self.brush,
             even_odd: true,
             stroke: c,
             w_mm: line_w.max(0.05),
@@ -363,7 +363,7 @@ impl Player for Wmf {
     ) -> Result<Self, PlayError> {
         // 書体は使いませんが、**番号は詰めます** — 詰めないと後の
         // `SelectObject` がずれます
-        self.keep_tool(Tool::Hoka);
+        self.keep_tool(Tool::Other);
         Ok(self)
     }
 

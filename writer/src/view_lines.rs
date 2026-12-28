@@ -6,14 +6,14 @@ use crate::view::*;
 impl Writer {
     /// The lines of the text with the selection, the hits of a search and the notes
     pub(crate) fn paper_lines(&self, mut paper: gpui::Div, shown: Shown, marked: Option<std::ops::Range<usize>>) -> gpui::Div {
-        let Shown { pxmm, win_from, win_to, mi_ue, mi_sita, pics } = shown;
+        let Shown { pxmm, win_from, win_to, open_above, open_below, pics } = shown;
         // 未確定(変換中)の下線は、行が持つバイト位置(byte0)で結ぶ
         // What a selection across texts takes: the body range, drawn on the
         // body lines, and whole cells, drawn as boxes (Word's way)
-        let hani = self.hani();
-        if let Some(h) = &hani {
+        let range_of = self.range_of();
+        if let Some(h) = &range_of {
             for b in &self.page.cell_boxes {
-                if crate::keys::Hani::fukumu(h, b.table, b.row, b.col) {
+                if crate::keys::Span::covers(h, b.table, b.row, b.col) {
                     paper = paper.child(div().absolute()
                         .left(px((self.left_at(b.top_mm) + b.x_mm) * pxmm)).top(px(b.top_mm * pxmm))
                         .w(px(b.w_mm * pxmm)).h(px(b.h_mm * pxmm))
@@ -40,7 +40,7 @@ impl Writer {
             if line.cells.is_empty() {
                 continue;
             }
-            if line.y_mm < mi_ue - 0.01 || line.y_mm > mi_sita {
+            if line.y_mm < open_above - 0.01 || line.y_mm > open_below {
                 continue;
             }
             if self.page.vertical && self.page.vert_w.get(li).copied().unwrap_or(0.0) >= 0.0 {
@@ -79,13 +79,13 @@ impl Writer {
                 }
                 for c in &line.cells {
                     let spt = c.size_pt * 96.0 / 72.0 * self.zoom;
-                    let (kazoku, omosa) = self.screen_face(c.font.as_deref(), c.fmt.bold, false);
+                    let (family, weight) = self.screen_face(c.font.as_deref(), c.fmt.bold, false);
                     let mut d = div().absolute()
                         .left(px(colx * pxmm))
                         .top(px((line.y_mm + c.x_mm) * pxmm))
                         .text_size(px(spt))
-                        .font_family(kazoku)
-                        .font_weight(omosa)
+                        .font_family(family)
+                        .font_weight(weight)
                         .whitespace_nowrap()
                         .child(SharedString::from(c.ch.to_string()));
                     d = match &c.fmt.color {
@@ -130,7 +130,7 @@ impl Writer {
             // 選択の色。**選択が見えないと、コピーも切り取りも信用できない**
             // (ドラッグで選べるようにしても、色が出なければ「できない」に見える)
             // A selection across texts is drawn instead of the plain one
-            let (selr, kakeru) = match &hani {
+            let (selr, multiply) = match &range_of {
                 Some(h) if line.from_body => (h.body.clone(), true),
                 Some(_) => (0..0, false),
                 None => (self.ed.selection(), false),
@@ -153,7 +153,7 @@ impl Writer {
                 }
             }
             if !selr.is_empty() {
-                let mine = kakeru || match self.target {
+                let mine = multiply || match self.target {
                     Target::Body => line.from_body,
                     Target::Cell { table, row, col } => line.cell == Some((table, row, col)),
                 };
@@ -186,7 +186,7 @@ impl Writer {
                         continue;
                     }
                     let c0 = &line.cells[i];
-                    let j = tsuranari_no_owari(&line.cells, i);
+                    let j = run_end(&line.cells, i);
                     let seg = &line.cells[i..j];
                     let text: String = seg.iter().map(|c| c.ch).collect();
                     let w_mm: f32 = seg.iter().map(|c| c.w_mm).sum();
@@ -219,12 +219,12 @@ impl Writer {
                             .w(px(w_mm * pxmm)).h(px(spt * 1.15))
                             .bg(bg));
                     }
-                    let (kazoku, omosa) = self.screen_face(c0.font.as_deref(), f.bold, f.italic);
+                    let (family, weight) = self.screen_face(c0.font.as_deref(), f.bold, f.italic);
                     let mut d = div().absolute()
                         .left(px(sx * pxmm)).top(px(stop))
                         .text_size(px(spt))
-                        .font_family(kazoku)
-                        .font_weight(omosa)
+                        .font_family(family)
+                        .font_weight(weight)
                         .whitespace_nowrap()
                         .child(SharedString::from(text));
                     if f.italic {
@@ -356,14 +356,14 @@ impl Writer {
                             let sz = c0.size_pt * 96.0 / 72.0 * self.zoom;
                             let x0 = dx + self.left_at(dy) + c0.x_mm;
                             let top = (line.y_mm + line.dip_mm + dy) * pxmm - sz * 0.88;
-                            let (kazoku, omosa) =
+                            let (family, weight) =
                                 self.screen_face(c0.font.as_deref(), c0.fmt.bold, c0.fmt.italic);
                             let text: String = line.cells[i..j].iter().map(|c| c.ch).collect();
                             paper = paper.child(div().absolute()
                                 .left(px(x0 * pxmm)).top(px(top))
                                 .text_size(px(sz))
-                                .font_family(kazoku)
-                                .font_weight(omosa)
+                                .font_family(family)
+                                .font_weight(weight)
                                 .whitespace_nowrap()
                                 .text_color(if active { crate::dk::lc(0x165E83) } else { rgb(0x8899A6) })
                                 .child(SharedString::from(text)));

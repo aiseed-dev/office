@@ -100,20 +100,20 @@ impl Writer {
     /// Sets the vertical scroll from the offset of the scroll bar (px from the
     /// top of the section that is shown)
     pub(crate) fn set_scroll_offset_px(&mut self, off: f32) {
-        let (ue, sita) = self.sect_span_mm();
+        let (above, below) = self.sect_span_mm();
         let pxmm = PX_PER_MM * self.zoom;
         let view_mm = (self.view_h_px / pxmm).max(20.0);
-        self.scroll_mm = (ue + off / pxmm).clamp(ue, (sita + 20.0 - view_mm).max(ue));
+        self.scroll_mm = (above + off / pxmm).clamp(above, (below + 20.0 - view_mm).max(above));
     }
 
     /// The scroll bar's numbers for the vertical scroll, in px
     pub(crate) fn vscroll_metrics(&self) -> ui::scrollbar::Metrics {
         let pxmm = PX_PER_MM * self.zoom;
-        let (ue, sita) = self.sect_span_mm();
+        let (above, below) = self.sect_span_mm();
         ui::scrollbar::Metrics {
-            content: (sita + 20.0 - ue) * pxmm,
+            content: (below + 20.0 - above) * pxmm,
             view: self.view_h_px,
-            offset: (self.scroll_mm - ue) * pxmm,
+            offset: (self.scroll_mm - above) * pxmm,
             step: 40.0,
         }
     }
@@ -184,12 +184,12 @@ impl Writer {
         if known {
             self.view_h_px = (total_h - if was_h { bar_w } else { 0.0 }).max(100.0);
             let pxmm = PX_PER_MM * self.zoom;
-            let (ue, sita) = self.sect_span_mm();
-            show_v = (sita + 20.0 - ue) * pxmm > total_h + 0.5;
+            let (above, below) = self.sect_span_mm();
+            show_v = (below + 20.0 - above) * pxmm > total_h + 0.5;
             let w_room = total_w - if show_v { bar_w } else { 0.0 };
             show_h = self.page_centred() && self.content_w_px() > w_room + 0.5;
             let view_h = total_h - if show_h { bar_w } else { 0.0 };
-            if show_v != ((sita + 20.0 - ue) * pxmm > view_h + 0.5) {
+            if show_v != ((below + 20.0 - above) * pxmm > view_h + 0.5) {
                 show_v = !show_v;
             }
             self.view_h_px = view_h.max(100.0);

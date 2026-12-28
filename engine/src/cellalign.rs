@@ -79,16 +79,16 @@ pub fn spread_line(chars: &[char], widths: &[f32], avail: f32, how: Spread) -> V
 // ---- stacked vertical text ----
 
 /// Extra space Excel adds to a character's height when it stacks (pt).
-pub const TATE_EXTRA_PT: f32 = 1.2;
+pub const VERTICAL_EXTRA_PT: f32 = 1.2;
 /// Where the first character's slot starts under the top edge, in points. The character is
 /// centred in its slot, which leaves half of the extra 1.2pt above it.
-pub const TATE_PAD_PT: f32 = 0.0;
+pub const VERTICAL_PAD_PT: f32 = 0.0;
 /// Height of a character's em box over its baseline, in em (a CJK face: ascent 0.88, descent 0.12).
 pub const EM_ASCENT: f32 = 0.88;
 
 /// The distance from one stacked character to the next, for a font size in points.
-pub fn tate_step(size_pt: f32) -> f32 {
-    size_pt + TATE_EXTRA_PT
+pub fn vertical_step(size_pt: f32) -> f32 {
+    size_pt + VERTICAL_EXTRA_PT
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +103,7 @@ pub enum Side {
 /// What to draw: the character in its vertical form and the top-left of its em box (size by
 /// size), from the top-left of the cell, in points.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TateGlyph {
+pub struct VerticalGlyph {
     /// the character in its vertical form (for a screen that cannot turn a glyph)
     pub ch: char,
     /// the character as it was typed, and whether a print turns it 90 degrees clockwise
@@ -116,7 +116,7 @@ pub struct TateGlyph {
 
 /// The form a character takes in stacked vertical text: brackets and the long vowel mark
 /// turn, the rest is as it is. Wraps `crate::vertical_form`.
-pub fn tate_form(c: char) -> char {
+pub fn upright_form(c: char) -> char {
     match c {
         '（' => '︵',
         '）' => '︶',
@@ -146,7 +146,7 @@ fn small_kana(c: char) -> bool {
 /// Lay the text of a cell out in stacked columns. Columns run from right to left; a line
 /// break (and, with `wrap`, a full column) starts the next column to the left. `h_align` places
 /// the block of columns (General is `Center`), `v_align` each column.
-pub fn tate_layout(
+pub fn vertical_layout(
     text: &str,
     size_pt: f32,
     w: f32,
@@ -154,9 +154,9 @@ pub fn tate_layout(
     h_align: Side,
     v_align: Side,
     wrap: bool,
-) -> Vec<TateGlyph> {
-    let step = tate_step(size_pt);
-    let per_col = if wrap { ((h - 2.0 * TATE_PAD_PT) / step + 1e-3).floor().max(1.0) as usize } else { usize::MAX };
+) -> Vec<VerticalGlyph> {
+    let step = vertical_step(size_pt);
+    let per_col = if wrap { ((h - 2.0 * VERTICAL_PAD_PT) / step + 1e-3).floor().max(1.0) as usize } else { usize::MAX };
     let mut cols: Vec<Vec<char>> = Vec::new();
     for para in text.split('\n') {
         let cs: Vec<char> = para.chars().collect();
@@ -185,8 +185,8 @@ pub fn tate_layout(
                 (size_pt - (step - size_pt) / 2.0, p)
             }
             Side::Spread | Side::Center => ((h - n * step) / 2.0, step),
-            Side::End => (h - n * step - TATE_PAD_PT, step),
-            _ => (TATE_PAD_PT, step),
+            Side::End => (h - n * step - VERTICAL_PAD_PT, step),
+            _ => (VERTICAL_PAD_PT, step),
         };
         for (i, ch) in col.iter().enumerate() {
             if *ch == ' ' || *ch == '\u{3000}' {
@@ -197,8 +197,8 @@ pub fn tate_layout(
                 dx = 0.07 * size_pt;
                 dy = -0.2 * size_pt;
             }
-            out.push(TateGlyph {
-                ch: tate_form(*ch),
+            out.push(VerticalGlyph {
+                ch: upright_form(*ch),
                 raw: *ch,
                 turn: is_bracket(*ch),
                 x: cx - size_pt / 2.0 + dx,
@@ -229,9 +229,9 @@ mod tests {
 
     #[test]
     fn stacked_text_steps_by_size_plus_extra() {
-        let g = tate_layout("ab", 10.0, 20.0, 60.0, Side::Center, Side::Start, false);
+        let g = vertical_layout("ab", 10.0, 20.0, 60.0, Side::Center, Side::Start, false);
         assert!((g[1].y - g[0].y - 11.2).abs() < 1e-4);
-        let two = tate_layout("a\nb", 10.0, 40.0, 60.0, Side::Center, Side::Start, false);
+        let two = vertical_layout("a\nb", 10.0, 40.0, 60.0, Side::Center, Side::Start, false);
         assert!(two[1].x < two[0].x);
     }
 }

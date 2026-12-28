@@ -19,8 +19,8 @@ enum Unit {
 
 impl Writer {
     /// The two ends of the selection, (anchor, head). The head is where the caret is
-    fn nav_ends(&self) -> (Ten, Ten) {
-        if let Some(ends) = self.hirosa {
+    fn nav_ends(&self) -> (TextPoint, TextPoint) {
+        if let Some(ends) = self.extent {
             return ends;
         }
         let cell = match self.target {
@@ -30,28 +30,28 @@ impl Writer {
         let head = self.ed.cursor();
         let sel = self.ed.selection();
         let anchor = if head == sel.start { sel.end } else { sel.start };
-        (Ten { cell, byte: anchor }, Ten { cell, byte: head })
+        (TextPoint { cell, byte: anchor }, TextPoint { cell, byte: head })
     }
 
     /// Puts the caret at `head` and selects from `anchor` to it. Ends in two texts, or with a
-    /// table between them, are a selection across texts ([`Writer::hani`])
-    fn nav_set(&mut self, anchor: Ten, head: Ten) {
+    /// table between them, are a selection across texts ([`Writer::range_of`])
+    fn nav_set(&mut self, anchor: TextPoint, head: TextPoint) {
         self.switch_target(match head.cell {
             None => Target::Body,
             Some((table, row, col)) => Target::Cell { table, row, col },
         });
         let len = self.ed.text().len();
         let at = head.byte.min(len);
-        self.hirosa = None;
-        self.oshita = None;
+        self.extent = None;
+        self.pressed = None;
         self.find_note = None;
         if anchor != head {
-            self.hirosa = Some((anchor, head));
-            if !self.hirosa_mazaru() {
-                self.hirosa = None;
+            self.extent = Some((anchor, head));
+            if !self.extent_is_mixed() {
+                self.extent = None;
             }
         }
-        if self.hirosa.is_none() && anchor.cell == head.cell {
+        if self.extent.is_none() && anchor.cell == head.cell {
             self.ed.move_to(anchor.byte.min(len), false);
             self.ed.move_to(at, true);
         } else {
@@ -62,7 +62,7 @@ impl Writer {
 
     #[cfg(test)]
     pub(crate) fn nav_set_for_test(&mut self, cell: Option<Cell3>, byte: usize) {
-        let to = Ten { cell, byte };
+        let to = TextPoint { cell, byte };
         self.nav_set(to, to);
     }
 
@@ -193,7 +193,7 @@ impl Writer {
     }
 
     /// Enters a cell from above (its first line) or from below (its last line)
-    fn nav_enter_cell(&self, cell: Cell3, down: bool, x: f32) -> Ten {
+    fn nav_enter_cell(&self, cell: Cell3, down: bool, x: f32) -> TextPoint {
         let lines = self.nav_lines(Some(cell));
         let byte = match lines.len() {
             0 => {
@@ -205,11 +205,11 @@ impl Writer {
             }
             n => self.nav_place(&lines, if down { 0 } else { n - 1 }, x),
         };
-        Ten { cell: Some(cell), byte }
+        TextPoint { cell: Some(cell), byte }
     }
 
     /// The first block from `i` on (backwards when not `down`) that can hold the caret
-    fn nav_enter(&self, i: Option<usize>, down: bool, x: f32) -> Option<Ten> {
+    fn nav_enter(&self, i: Option<usize>, down: bool, x: f32) -> Option<TextPoint> {
         let units = self.nav_units();
         let paras = self.nav_paras();
         let body = self.nav_lines(None);
@@ -221,7 +221,7 @@ impl Writer {
                     let here = |l: &&typeset::Line| l.byte0 >= s && l.byte0 <= e;
                     let line = if down { body.iter().position(here) } else { body.iter().rposition(here) };
                     if let Some(k) = line {
-                        return Some(Ten { cell: None, byte: self.nav_place(&body, k, x) });
+                        return Some(TextPoint { cell: None, byte: self.nav_place(&body, k, x) });
                     }
                 }
                 Unit::Table(t) => {
@@ -252,7 +252,7 @@ impl Writer {
     }
 
     /// One row up or down from a cell, or out of the table
-    fn nav_step_row(&self, cell: Cell3, down: bool, x: f32) -> Option<Ten> {
+    fn nav_step_row(&self, cell: Cell3, down: bool, x: f32) -> Option<TextPoint> {
         let (t, r, _) = cell;
         let rows = self.doc.tables().nth(t).map_or(0, |tb| tb.rows.len());
         let next = if down {
@@ -267,21 +267,21 @@ impl Writer {
     }
 
     /// One line up or down from `head`, keeping `x`. None at the end of the document
-    fn nav_step(&self, head: Ten, down: bool, x: f32) -> Option<Ten> {
+    fn nav_step(&self, head: TextPoint, down: bool, x: f32) -> Option<TextPoint> {
         let lines = self.nav_lines(head.cell);
         let paras = self.nav_paras();
         let cur = lines.iter().rposition(|l| l.byte0 <= head.byte);
         let next = cur.and_then(|c| if down { Some(c + 1).filter(|&n| n < lines.len()) } else { c.checked_sub(1) });
         match head.cell {
             Some(cell) => match next {
-                Some(n) => Some(Ten { cell: head.cell, byte: self.nav_place(&lines, n, x) }),
+                Some(n) => Some(TextPoint { cell: head.cell, byte: self.nav_place(&lines, n, x) }),
                 None => self.nav_step_row(cell, down, x),
             },
             None => {
                 let para = paras.iter().position(|&(s, e)| head.byte >= s && head.byte <= e)?;
                 let (s, e) = paras[para];
                 match next.filter(|&n| lines[n].byte0 >= s && lines[n].byte0 <= e) {
-                    Some(n) => Some(Ten { cell: None, byte: self.nav_place(&lines, n, x) }),
+                    Some(n) => Some(TextPoint { cell: None, byte: self.nav_place(&lines, n, x) }),
                     None => self.nav_enter(Self::nav_beside(self.nav_index(Unit::Para(para)), down), down, x),
                 }
             }
@@ -289,10 +289,10 @@ impl Writer {
     }
 
     /// The first and the last of the two ends, in the order of the document
-    fn nav_sorted(&self, a: Ten, b: Ten) -> (Ten, Ten) {
+    fn nav_sorted(&self, a: TextPoint, b: TextPoint) -> (TextPoint, TextPoint) {
         let units = self.nav_units();
         let paras = self.nav_paras();
-        let key = |t: &Ten| match t.cell {
+        let key = |t: &TextPoint| match t.cell {
             None => {
                 let p = paras.iter().position(|&(s, e)| t.byte >= s && t.byte <= e).unwrap_or(0);
                 (units.iter().position(|u| *u == Unit::Para(p)).unwrap_or(0), 0, 0, t.byte)
@@ -307,7 +307,7 @@ impl Writer {
     }
 
     /// The x (on the paper) the caret keeps while it goes up and down
-    fn nav_x(&mut self, head: Ten) -> f32 {
+    fn nav_x(&mut self, head: TextPoint) -> f32 {
         if let Some((x, at)) = self.goal_x {
             if at == head {
                 return x;
@@ -341,7 +341,7 @@ impl Writer {
         }
         let x = self.nav_x(head);
         // With a block of cells or of rows selected, Shift+arrow takes a whole row more
-        let block = extend && self.hirosa.is_some() && head.cell.is_some() && anchor.cell != head.cell;
+        let block = extend && self.extent.is_some() && head.cell.is_some() && anchor.cell != head.cell;
         let next = match head.cell {
             Some(cell) if block => self.nav_step_row(cell, down, x),
             _ => self.nav_step(head, down, x),
@@ -356,7 +356,7 @@ impl Writer {
             } else {
                 text[..at].rfind('\n').map_or(0, |i| i + 1)
             };
-            extend.then_some(Ten { cell: head.cell, byte })
+            extend.then_some(TextPoint { cell: head.cell, byte })
         });
         match next {
             Some(next) => {
@@ -392,7 +392,7 @@ impl Writer {
         if !self.keys_go_to_body() {
             return false;
         }
-        let across = self.hirosa.is_some();
+        let across = self.extent.is_some();
         if !across && self.doc.tables().next().is_none() {
             return false;
         }
@@ -421,7 +421,7 @@ impl Writer {
                     Some(self.nav_merge_start(t, n, c))
                 });
                 match cell {
-                    Some(c) => Some(Ten { cell: Some(c), byte: if forward { self.ten_no_text(Some(c)).len() } else { 0 } }),
+                    Some(c) => Some(TextPoint { cell: Some(c), byte: if forward { self.ten_no_text(Some(c)).len() } else { 0 } }),
                     None => Self::nav_beside(self.nav_index(Unit::Table(t)), forward).and_then(|i| self.nav_edge(i, forward)),
                 }
             }
@@ -459,7 +459,7 @@ impl Writer {
     }
 
     /// The next (previous) cell of the table in reading order, at its start (end)
-    fn nav_next_cell(&self, (t, r, c): Cell3, forward: bool) -> Option<Ten> {
+    fn nav_next_cell(&self, (t, r, c): Cell3, forward: bool) -> Option<TextPoint> {
         let rows = self.doc.tables().nth(t)?.rows.len();
         let cells: Vec<Cell3> = (0..rows)
             .flat_map(|r| {
@@ -468,15 +468,15 @@ impl Writer {
             .collect();
         let i = cells.iter().position(|&x| x == (t, r, c))?;
         let to = *cells.get(if forward { i + 1 } else { i.checked_sub(1)? })?;
-        Some(Ten { cell: Some(to), byte: if forward { 0 } else { self.ten_no_text(Some(to)).len() } })
+        Some(TextPoint { cell: Some(to), byte: if forward { 0 } else { self.ten_no_text(Some(to)).len() } })
     }
 
     /// The start of block `i` (its end when not `forward`)
-    fn nav_edge(&self, i: usize, forward: bool) -> Option<Ten> {
+    fn nav_edge(&self, i: usize, forward: bool) -> Option<TextPoint> {
         match *self.nav_units().get(i)? {
             Unit::Para(p) => {
                 let (s, e) = *self.nav_paras().get(p)?;
-                Some(Ten { cell: None, byte: if forward { s } else { e } })
+                Some(TextPoint { cell: None, byte: if forward { s } else { e } })
             }
             Unit::Table(t) => {
                 let rows = self.doc.tables().nth(t)?.rows.len();
@@ -486,7 +486,7 @@ impl Writer {
                     (rows.checked_sub(1)?, self.nav_row(t, rows.checked_sub(1)?).last()?.0)
                 };
                 let cell = self.nav_merge_start(t, r, c);
-                Some(Ten { cell: Some(cell), byte: if forward { 0 } else { self.ten_no_text(Some(cell)).len() } })
+                Some(TextPoint { cell: Some(cell), byte: if forward { 0 } else { self.ten_no_text(Some(cell)).len() } })
             }
         }
     }
@@ -517,14 +517,14 @@ impl Writer {
             return;
         }
         let (anchor, head) = self.nav_ends();
-        let across = self.hirosa.is_some();
+        let across = self.extent.is_some();
         if !across {
             self.line_home_end_select(end, extend);
             return;
         }
         self.nav_set(head, head);
         self.line_home_end_select(end, false);
-        let to = Ten { cell: head.cell, byte: self.ed.cursor() };
+        let to = TextPoint { cell: head.cell, byte: self.ed.cursor() };
         self.nav_set(if extend { anchor } else { to }, to);
     }
 

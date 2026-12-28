@@ -328,14 +328,14 @@ pub fn patch_xml(xml: &[u8], rules: &dyn Rules, term: &str, repl: &str, case: bo
 
 /// The text of the parts of a zip file that `pick` gives rules for, one after another.
 pub fn text_zip(bytes: &[u8], pick: &dyn Fn(&str) -> Option<&'static dyn Rules>) -> Option<String> {
-    let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
-    crate::zipguard::zip_guard(&mut zin).ok()?;
-    let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
+    crate::zipguard::zip_guard(&mut zip_in).ok()?;
+    let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
     let mut out = String::new();
     for name in &names {
         let Some(rules) = pick(name) else { continue };
         let mut xml = Vec::new();
-        zin.by_name(name).ok()?.read_to_end(&mut xml).ok()?;
+        zip_in.by_name(name).ok()?.read_to_end(&mut xml).ok()?;
         out.push_str(&text_xml(&xml, rules));
     }
     Some(out)
@@ -350,15 +350,15 @@ pub fn patch_zip(
     repl: &str,
     case: bool,
 ) -> Result<Patched, Skip> {
-    let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Skip::Unreadable)?;
-    crate::zipguard::zip_guard(&mut zin).map_err(|_| Skip::Unreadable)?;
-    let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Skip::Unreadable)?;
+    crate::zipguard::zip_guard(&mut zip_in).map_err(|_| Skip::Unreadable)?;
+    let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
     let mut changed: Vec<(String, Vec<u8>)> = Vec::new();
     let mut count = 0usize;
     for name in &names {
         let Some(rules) = pick(name) else { continue };
         let mut xml = Vec::new();
-        zin.by_name(name)
+        zip_in.by_name(name)
             .map_err(|_| Skip::Unreadable)?
             .read_to_end(&mut xml)
             .map_err(|_| Skip::Unreadable)?;
@@ -378,8 +378,8 @@ pub fn patch_zip(
     let mut out = Cursor::new(Vec::new());
     {
         let mut zout = zip::ZipWriter::new(&mut out);
-        for i in 0..zin.len() {
-            let f = zin.by_index_raw(i).map_err(|_| Skip::Unreadable)?;
+        for i in 0..zip_in.len() {
+            let f = zip_in.by_index_raw(i).map_err(|_| Skip::Unreadable)?;
             let name = f.name().to_string();
             match changed.iter().find(|(n, _)| *n == name) {
                 Some((_, xml)) => {

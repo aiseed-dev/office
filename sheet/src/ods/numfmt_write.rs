@@ -1003,16 +1003,16 @@ fn fraction(toks: &[Tok], slash: usize, w: &mut W) -> Option<()> {
 fn date_time(sec: &Sec, w: &mut W, style_attrs: &mut String) -> Option<()> {
     let toks = &sec.toks;
     // `e` and `ee` bring in the Japanese calendar for the whole section
-    let gengou = toks.iter().any(|t| matches!(t, Tok::EraYear(_)));
+    let has_era = toks.iter().any(|t| matches!(t, Tok::EraYear(_)));
     let cal = |c: Option<&str>| c.map(|c| format!(" number:calendar=\"{c}\"")).unwrap_or_default();
-    let section_cal = cal(gengou.then_some("gengou"));
+    let section_cal = cal(has_era.then_some("gengou"));
     let long = |b: bool| if b { " number:style=\"long\"" } else { "" };
     let mut i = 0;
     while i < toks.len() {
         let t = &toks[i];
         i += 1;
         let xml = match t {
-            Tok::Year(n) => format!("<number:year{}{}/>", cal(gengou.then_some("gregorian")), long(*n >= 3)),
+            Tok::Year(n) => format!("<number:year{}{}/>", cal(has_era.then_some("gregorian")), long(*n >= 3)),
             Tok::Month(n) => format!(
                 "<number:month{}{}{}/>",
                 section_cal,

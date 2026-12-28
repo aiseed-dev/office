@@ -29,7 +29,7 @@ impl Calc {
             let mut seen = std::collections::HashSet::new();
             let mut bytes = 0usize;
             for h in self.undo_stack.iter().flatten() {
-                if let crate::Hikae::Marugoto(_, sh) = h {
+                if let crate::UndoStep::WholeBook(_, sh) = h {
                     // The rows a filter hides are kept with the sheet (about 8 bytes each)
                     bytes += sh.filter_hidden.len() * 8;
                     if let Some(d) = &sh.data {

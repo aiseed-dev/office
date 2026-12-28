@@ -397,21 +397,21 @@ const SELECTIONS: &[(&str, &str, &str)] = &[
     ("the whole document", "W:", "W:"),
 ];
 
-fn ten(this: &Writer, spec: &str) -> Ten {
+fn ten(this: &Writer, spec: &str) -> TextPoint {
     let text = this.doc.body_text();
     let (k, v) = spec.split_once(':').unwrap();
     match k {
-        "T" => Ten { cell: None, byte: text.find(v).unwrap_or_else(|| panic!("{v:?} in {text:?}")) },
-        "E" => Ten { cell: None, byte: text.find(v).unwrap_or_else(|| panic!("{v:?} in {text:?}")) + v.len() },
+        "T" => TextPoint { cell: None, byte: text.find(v).unwrap_or_else(|| panic!("{v:?} in {text:?}")) },
+        "E" => TextPoint { cell: None, byte: text.find(v).unwrap_or_else(|| panic!("{v:?} in {text:?}")) + v.len() },
         "C" => {
             let n: Vec<usize> = v.split(',').map(|x| x.parse().unwrap()).collect();
-            Ten { cell: Some((0, n[0], n[1])), byte: n[2] }
+            TextPoint { cell: Some((0, n[0], n[1])), byte: n[2] }
         }
         _ => panic!("{spec}"),
     }
 }
 
-/// Selects as the mouse does: inside one text by the editor, across texts as a `hirosa`
+/// Selects as the mouse does: inside one text by the editor, across texts as a `extent`
 fn select(this: &mut Writer, from: &str, to: &str) {
     if from == "W:" {
         this.ed.select_all();
@@ -426,7 +426,7 @@ fn select(this: &mut Writer, from: &str, to: &str) {
         this.ed.move_to(a.byte, false);
         this.ed.move_to(b.byte, true);
     } else {
-        this.hirosa = Some((a, b));
+        this.extent = Some((a, b));
     }
 }
 
@@ -445,7 +445,7 @@ fn keys_on_selections_lose_only_what_is_selected(cx: &mut gpui::TestAppContext) 
                         this.native = false;
                         this.relayout();
                         select(this, from, to);
-                        let sel_len = if this.hirosa.is_some() { 999 } else { this.ed.selection().len() };
+                        let sel_len = if this.extent.is_some() { 999 } else { this.ed.selection().len() };
                         let before_model = model(this);
                         let before = inventory(this);
                         this.new_action();

@@ -229,8 +229,8 @@ impl Writer {
 
     /// Selects the block of cells between two cells; one cell is selected as its text
     pub(crate) fn select_cells(&mut self, table: usize, a: (usize, usize), b: (usize, usize)) {
-        self.hirosa = None;
-        self.oshita = None;
+        self.extent = None;
+        self.pressed = None;
         self.drag_select = false;
         self.switch_target(Target::Cell { table, row: a.0, col: a.1 });
         if a == b {
@@ -238,7 +238,7 @@ impl Writer {
             return;
         }
         let end = self.ten_no_text(Some((table, b.0, b.1))).len();
-        self.hirosa = Some((Ten { cell: Some((table, a.0, a.1)), byte: 0 }, Ten { cell: Some((table, b.0, b.1)), byte: end }));
+        self.extent = Some((TextPoint { cell: Some((table, a.0, a.1)), byte: 0 }, TextPoint { cell: Some((table, b.0, b.1)), byte: end }));
     }
 
     /// The button is let go: the line stays where it was dragged. One step of Undo

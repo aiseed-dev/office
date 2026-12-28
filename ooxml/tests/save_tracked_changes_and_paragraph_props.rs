@@ -304,8 +304,8 @@ fn the_indents_keep_the_right_side_the_characters_and_the_stated_zero() {
         // Read again, the same indents
         let again = read(&saved);
         let (a, b): (Vec<_>, Vec<_>) = (doc.paragraphs().collect(), again.paragraphs().collect());
-        assert_eq!((a[0].left_twips, a[0].right_twips, a[0].first_line_twips, a[0].first_line_chars, a[0].ind_itta),
-                   (b[0].left_twips, b[0].right_twips, b[0].first_line_twips, b[0].first_line_chars, b[0].ind_itta), "{xml}");
+        assert_eq!((a[0].left_twips, a[0].right_twips, a[0].first_line_twips, a[0].first_line_chars, a[0].indent_explicit),
+                   (b[0].left_twips, b[0].right_twips, b[0].first_line_twips, b[0].first_line_chars, b[0].indent_explicit), "{xml}");
     }
 }
 
@@ -323,8 +323,8 @@ fn a_space_of_zero_the_paragraph_stated_and_the_automatic_space_are_kept() {
     let again = read(&saved);
     let (a, b): (Vec<_>, Vec<_>) = (doc.paragraphs().collect(), again.paragraphs().collect());
     for i in 0..2 {
-        assert_eq!((a[i].before_itta, a[i].after_itta, a[i].auto_before, a[i].auto_after),
-                   (b[i].before_itta, b[i].after_itta, b[i].auto_before, b[i].auto_after), "paragraph {i}");
+        assert_eq!((a[i].before_explicit, a[i].after_explicit, a[i].auto_before, a[i].auto_after),
+                   (b[i].before_explicit, b[i].after_explicit, b[i].auto_before, b[i].auto_after), "paragraph {i}");
     }
 }
 
@@ -505,7 +505,7 @@ fn a_stated_single_line_spacing_is_written_but_a_new_paragraphs_default_is_not()
     let src = docx(body, vec![]);
     let doc = read(&src);
     let ps: Vec<_> = doc.paragraphs().collect();
-    assert!(ps[0].line_itta && !ps[1].line_itta);
+    assert!(ps[0].line_explicit && !ps[1].line_explicit);
     let xml = doc_xml(&save(&doc, &src));
     assert!(xml.contains(r#"<w:spacing w:line="240" w:lineRule="auto"/>"#), "{xml}");
     assert_eq!(xml.matches("w:lineRule").count(), 1, "{xml}");

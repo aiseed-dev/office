@@ -1674,13 +1674,13 @@ impl Calc {
         let ids: Vec<Option<u32>> = self.book.sheets.iter().map(|s| s.file_id).collect();
         for step in self.undo_stack.iter_mut().chain(self.redo_stack.iter_mut()) {
             for h in step.iter_mut() {
-                if let crate::Hikae::Marugoto(_, sh) = h {
+                if let crate::UndoStep::WholeBook(_, sh) = h {
                     // The sheet of the step is the one the report names by its number in the file
                     if let Some((_, map)) = r.anchors.iter().find(|(i, _)| sh.file_id.is_some() && ids.get(*i).copied().flatten() == sh.file_id) {
                         sheet::xlsx::renumber_sheet(sh, map);
                     }
                 }
-                if let crate::Hikae::Layout(_, l) = h {
+                if let crate::UndoStep::Layout(_, l) = h {
                     for sh in l.sheets.iter_mut() {
                         if let Some((_, map)) = r.anchors.iter().find(|(i, _)| sh.file_id.is_some() && ids.get(*i).copied().flatten() == sh.file_id) {
                             sheet::xlsx::renumber_sheet(sh, map);

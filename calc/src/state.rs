@@ -909,7 +909,7 @@ impl Calc {
     pub(crate) fn push_undo_sheet(&mut self, i: usize, before: book::Sheet) {
         self.edits += 1;
         self.long_check = true;
-        let mut step = vec![crate::Hikae::Marugoto(i, Box::new(before))];
+        let mut step = vec![crate::UndoStep::WholeBook(i, Box::new(before))];
         // The pivot tables go with the step, so that Undo brings back their settings as well
         if !self.book.pivots.is_empty() || !self.book.carried_pivots.is_empty() {
             step.push(self.pivot_step(i));
@@ -942,11 +942,11 @@ impl Calc {
         }
         // The heights of the rows too (typing can make a row taller), with the automatic ones: a
         // height put back without its mark would count as set by hand
-        let takasa: Vec<(u32, Option<f32>, Option<f32>)> = (a.row..=b.row)
+        let height: Vec<(u32, Option<f32>, Option<f32>)> = (a.row..=b.row)
             .map(|r| (r, sh.row_height.get(&r).copied(), sh.row_height_auto.get(&r).copied()))
             .collect();
         let ph: Vec<(Pos, Option<book::PhData>)> = cells.iter().map(|(p, _)| (*p, sh.ph_get(*p))).collect();
-        self.undo_stack.push(vec![crate::Hikae::Sabun(self.active, cells, takasa, ph)]);
+        self.undo_stack.push(vec![crate::UndoStep::Changes(self.active, cells, height, ph)]);
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);
         }
@@ -959,15 +959,15 @@ impl Calc {
     /// sheet (the flag and its password belong to the book, not to a sheet)
     pub(crate) fn checkpoint_lock(&mut self) {
         self.checkpoint();
-        let flag = crate::Hikae::LockStructure(self.active, self.book.lock_structure, self.book.lock_key.clone());
+        let flag = crate::UndoStep::LockStructure(self.active, self.book.lock_structure, self.book.lock_key.clone());
         if let Some(step) = self.undo_stack.last_mut() {
             step.push(flag);
         }
     }
 
-    /// The list of sheets as it is now, as a step of Undo (`Hikae::Layout`)
-    pub(crate) fn layout_step(&self) -> crate::Hikae {
-        crate::Hikae::Layout(
+    /// The list of sheets as it is now, as a step of Undo (`UndoStep::Layout`)
+    pub(crate) fn layout_step(&self) -> crate::UndoStep {
+        crate::UndoStep::Layout(
             self.active,
             Box::new(crate::Layout {
                 sheets: self.book.sheets.clone(),
@@ -995,24 +995,24 @@ impl Calc {
     }
 
     /// The pivot tables as an undo step keeps them, filed under the sheet `i`
-    fn pivot_step(&self, i: usize) -> crate::Hikae {
-        crate::Hikae::Pivots(i, Box::new((self.book.pivots.clone(), self.book.carried_pivots.clone())))
+    fn pivot_step(&self, i: usize) -> crate::UndoStep {
+        crate::UndoStep::Pivots(i, Box::new((self.book.pivots.clone(), self.book.carried_pivots.clone())))
     }
 
     pub(crate) fn checkpoint_book(&mut self) {
         self.edits += 1;
         self.long_check = true;
-        let mut step: Vec<crate::Hikae> = self
+        let mut step: Vec<crate::UndoStep> = self
             .book
             .sheets
             .iter()
             .cloned()
             .enumerate()
-            .map(|(i, sh)| crate::Hikae::Marugoto(i, Box::new(sh)))
+            .map(|(i, sh)| crate::UndoStep::WholeBook(i, Box::new(sh)))
             .collect();
         // Also when there are none: a pivot table made by the step goes away with Undo
         step.push(self.pivot_step(self.active));
-        step.push(crate::Hikae::NamesRaw(self.active, self.book.names_raw.clone()));
+        step.push(crate::UndoStep::NamesRaw(self.active, self.book.names_raw.clone()));
         self.undo_stack.push(step);
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);
@@ -1037,32 +1037,32 @@ impl Calc {
 
     /// **控えの裏返しを作る。** いまの中身を、戻せる形で取ります
     /// (取り消しと やり直しは同じ物を行き来します)
-    fn ura(&self, h: &crate::Hikae) -> crate::Hikae {
+    fn reverse_step(&self, h: &crate::UndoStep) -> crate::UndoStep {
         match h {
-            crate::Hikae::ColWidth(i, cols) => {
+            crate::UndoStep::ColWidth(i, cols) => {
                 let sh = &self.book.sheets[*i];
                 let now = |c: u32| (c, sh.col_mm.get(&c).copied(), sh.col_mm_auto.get(&c).copied());
-                crate::Hikae::ColWidth(*i, cols.iter().map(|x| now(x.0)).collect())
+                crate::UndoStep::ColWidth(*i, cols.iter().map(|x| now(x.0)).collect())
             }
-            crate::Hikae::Format(i, _) => crate::Hikae::Format(*i, self.book.format.clone()),
-            crate::Hikae::ReadOnlyRec(i, _) => crate::Hikae::ReadOnlyRec(*i, self.book.read_only_rec),
-            crate::Hikae::Theme(i, _) => crate::Hikae::Theme(*i, self.book.theme.clone()),
-            crate::Hikae::Pivots(i, _) => self.pivot_step(*i),
-            crate::Hikae::NamesRaw(i, _) => crate::Hikae::NamesRaw(*i, self.book.names_raw.clone()),
-            crate::Hikae::Layout(..) => self.layout_step(),
-            crate::Hikae::LockStructure(i, _, _) => {
-                crate::Hikae::LockStructure(*i, self.book.lock_structure, self.book.lock_key.clone())
+            crate::UndoStep::Format(i, _) => crate::UndoStep::Format(*i, self.book.format.clone()),
+            crate::UndoStep::ReadOnlyRec(i, _) => crate::UndoStep::ReadOnlyRec(*i, self.book.read_only_rec),
+            crate::UndoStep::Theme(i, _) => crate::UndoStep::Theme(*i, self.book.theme.clone()),
+            crate::UndoStep::Pivots(i, _) => self.pivot_step(*i),
+            crate::UndoStep::NamesRaw(i, _) => crate::UndoStep::NamesRaw(*i, self.book.names_raw.clone()),
+            crate::UndoStep::Layout(..) => self.layout_step(),
+            crate::UndoStep::LockStructure(i, _, _) => {
+                crate::UndoStep::LockStructure(*i, self.book.lock_structure, self.book.lock_key.clone())
             }
-            crate::Hikae::Marugoto(i, _) => {
-                crate::Hikae::Marugoto(*i, Box::new(self.book.sheets[*i].clone()))
+            crate::UndoStep::WholeBook(i, _) => {
+                crate::UndoStep::WholeBook(*i, Box::new(self.book.sheets[*i].clone()))
             }
-            crate::Hikae::Sabun(i, cells, takasa, ph) => crate::Hikae::Sabun(
+            crate::UndoStep::Changes(i, cells, height, ph) => crate::UndoStep::Changes(
                 *i,
                 cells
                     .iter()
                     .map(|(p, _)| (*p, crate::util::shown(&self.book.sheets[*i], *p).map(|c| c.into_owned())))
                     .collect(),
-                takasa
+                height
                     .iter()
                     .map(|(r, _, _)| (*r, self.book.sheets[*i].row_height.get(r).copied(), self.book.sheets[*i].row_height_auto.get(r).copied()))
                     .collect(),
@@ -1072,9 +1072,9 @@ impl Calc {
     }
 
     /// 控えをシートへ当てる
-    fn ateru(&mut self, h: crate::Hikae) {
+    fn apply(&mut self, h: crate::UndoStep) {
         match h {
-            crate::Hikae::ColWidth(i, cols) => {
+            crate::UndoStep::ColWidth(i, cols) => {
                 let sh = &mut self.book.sheets[i];
                 for (c, mm, auto) in cols {
                     for (table, w) in [(&mut sh.col_mm, mm), (&mut sh.col_mm_auto, auto)] {
@@ -1085,12 +1085,12 @@ impl Calc {
                     }
                 }
             }
-            crate::Hikae::Format(_, name) => self.book.format = name,
-            crate::Hikae::ReadOnlyRec(_, on) => self.book.read_only_rec = on,
-            crate::Hikae::Theme(_, colours) => self.book.theme = colours,
-            crate::Hikae::Pivots(_, lists) => (self.book.pivots, self.book.carried_pivots) = *lists,
-            crate::Hikae::NamesRaw(_, list) => self.book.names_raw = list,
-            crate::Hikae::Layout(at, l) => {
+            crate::UndoStep::Format(_, name) => self.book.format = name,
+            crate::UndoStep::ReadOnlyRec(_, on) => self.book.read_only_rec = on,
+            crate::UndoStep::Theme(_, colours) => self.book.theme = colours,
+            crate::UndoStep::Pivots(_, lists) => (self.book.pivots, self.book.carried_pivots) = *lists,
+            crate::UndoStep::NamesRaw(_, list) => self.book.names_raw = list,
+            crate::UndoStep::Layout(at, l) => {
                 let mut l = *l;
                 for sh in &mut l.sheets {
                     if let Some(now) = self.book.sheets.iter().find(|s| s.file_id.is_some() && s.file_id == sh.file_id) {
@@ -1108,20 +1108,20 @@ impl Calc {
                 self.restore_ui();
                 crate::recalc_all(&mut self.book);
             }
-            crate::Hikae::LockStructure(_, on, key) => {
+            crate::UndoStep::LockStructure(_, on, key) => {
                 self.book.lock_structure = on;
                 self.book.lock_key = key;
             }
-            crate::Hikae::Marugoto(i, mut sh) => {
+            crate::UndoStep::WholeBook(i, mut sh) => {
                 charts_back(&mut sh, &self.book.sheets[i]);
                 self.book.sheets[i] = *sh;
             }
-            crate::Hikae::Sabun(i, cells, takasa, ph) => {
+            crate::UndoStep::Changes(i, cells, height, ph) => {
                 for (p, g) in ph {
                     self.book.sheets[i].ph_set(p, g);
                 }
                 let sh = &mut self.book.sheets[i];
-                for (r, h, auto) in takasa {
+                for (r, h, auto) in height {
                     match h {
                         Some(h) => sh.row_height.insert(r, h),
                         None => sh.row_height.remove(&r),
@@ -1161,12 +1161,12 @@ impl Calc {
         let first = batch.first().map(|h| h.sheet());
         for h in batch {
             let idx = h.sheet();
-            let layout = matches!(h, crate::Hikae::Layout(..));
+            let layout = matches!(h, crate::UndoStep::Layout(..));
             if idx >= self.book.sheets.len() && !layout {
                 continue;
             }
-            redo.push(self.ura(&h));
-            self.ateru(h);
+            redo.push(self.reverse_step(&h));
+            self.apply(h);
             if !layout {
                 put_back.push(idx);
             }
@@ -1203,10 +1203,10 @@ impl Calc {
         let first = batch.first().map(|h| h.sheet());
         for h in batch {
             let idx = h.sheet();
-            let layout = matches!(h, crate::Hikae::Layout(..));
+            let layout = matches!(h, crate::UndoStep::Layout(..));
             if idx < self.book.sheets.len() || layout {
-                undo.push(self.ura(&h));
-                self.ateru(h);
+                undo.push(self.reverse_step(&h));
+                self.apply(h);
                 if !layout {
                     put_back.push(idx);
                 }
@@ -2965,8 +2965,8 @@ impl Calc {
     /// このセルは「範囲を保護する」で登録した許す範囲の中か。
     /// A range with a password counts only after it was unlocked in this session.
     pub(crate) fn in_allowed_range(&self, p: Pos) -> bool {
-        self.sheet().protect_ranges.iter().any(|(na, sq)| {
-            if self.range_key(na).is_some() && !self.range_is_open(na) {
+        self.sheet().protect_ranges.iter().any(|(the_name, sq)| {
+            if self.range_key(the_name).is_some() && !self.range_is_open(the_name) {
                 return false;
             }
             sq_contains(sq, p)
@@ -2995,8 +2995,8 @@ impl Calc {
             return None;
         }
         let (a, b) = self.sel_rect();
-        self.sheet().protect_ranges.iter().position(|(na, sq)| {
-            if self.range_key(na).is_none() || self.range_is_open(na) {
+        self.sheet().protect_ranges.iter().position(|(the_name, sq)| {
+            if self.range_key(the_name).is_none() || self.range_is_open(the_name) {
                 return false;
             }
             let Some((x, y)) = sq.split_once(':') else { return false };

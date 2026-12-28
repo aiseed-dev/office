@@ -49,7 +49,7 @@ impl Sheet {
         if is_row {
             self.row_height.get(&i).copied().or(self.default_row_height).unwrap_or(DEFAULT_ROW_PT) * 96.0 / 72.0
         } else {
-            self.col_haba_mm(i, basis) * 96.0 / 25.4
+            self.col_width_mm(i, basis) * 96.0 / 25.4
         }
     }
 

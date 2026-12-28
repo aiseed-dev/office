@@ -936,12 +936,12 @@ impl Writer {
             }),
             "sb" => self.para(move |p| {
                 p.space_before_pt = v * CM_PT;
-                p.before_itta = true;
+                p.before_explicit = true;
                 p.auto_before = Some(false);
             }),
             _ => self.para(move |p| {
                 p.space_after_pt = v * CM_PT;
-                p.after_itta = true;
+                p.after_explicit = true;
                 p.auto_after = Some(false);
             }),
         }
@@ -964,8 +964,8 @@ impl Writer {
         let empty = typeset::HeadFoot { paragraphs: vec![typeset::Paragraph::default()], part: old.part.take(), ..Default::default() };
         *old = empty.clone();
         self.doc.share_hf(key, which, footer);
-        *self.hf_moto.hf_part_mut(key, which, footer) = empty;
-        self.hf_moto.share_hf(key, which, footer);
+        *self.hf_source.hf_part_mut(key, which, footer) = empty;
+        self.hf_source.share_hf(key, which, footer);
         self.hf_load((key, which), None);
         self.dirty = true;
         self.lay();

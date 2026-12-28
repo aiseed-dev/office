@@ -557,13 +557,13 @@ fn plain(p: &mut Paragraph, lists: &mut Vec<u32>, notes: &[Footnote]) {
         p.style_id = None;
     }
     // (Whether a property was said or comes from a style: the value is compared)
-    p.align_itta = false;
-    p.ind_itta = false;
-    p.tabs_itta = false;
-    p.border_itta = false;
-    p.before_itta = false;
-    p.after_itta = false;
-    p.line_itta = false;
+    p.align_explicit = false;
+    p.indent_explicit = false;
+    p.tabs_explicit = false;
+    p.border_explicit = false;
+    p.before_explicit = false;
+    p.after_explicit = false;
+    p.line_explicit = false;
     p.line_drawn_pt = None;
     p.odf_empty_face = None;
     if p.runs.iter().any(|r| !r.text.is_empty()) {
@@ -572,7 +572,7 @@ fn plain(p: &mut Paragraph, lists: &mut Vec<u32>, notes: &[Footnote]) {
     let mut inside: Vec<Footnote> = Vec::new();
     let mut runs: Vec<Run> = Vec::new();
     for mut r in std::mem::take(&mut p.runs) {
-        r.fmt.itta = Default::default();
+        r.fmt.explicit = Default::default();
         r.fmt.odf_control = None;
         for rev in [&mut r.fmt.rev, &mut r.fmt.rpr_change].into_iter().flatten() {
             Arc::make_mut(rev).author_no = 0;
@@ -612,7 +612,7 @@ fn plain(p: &mut Paragraph, lists: &mut Vec<u32>, notes: &[Footnote]) {
     }
     p.runs = runs;
     if let Some(m) = &mut p.mark {
-        m.fmt.itta = Default::default();
+        m.fmt.explicit = Default::default();
     }
     for d in &mut p.rev.deleted {
         Arc::make_mut(&mut d.rev).author_no = 0;

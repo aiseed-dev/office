@@ -741,8 +741,8 @@ impl Office {
     /// 変わるのは編集画面だけです。こちらも描き直さないと、押した結果が
     /// 見えません。タブの名前と書きかけの印も、これで新しくなります
     fn watch_all(&mut self, cx: &mut Context<Self>) {
-        let mina: Vec<Pane> = self.tabs.clone();
-        for p in &mina {
+        let all_panes: Vec<Pane> = self.tabs.clone();
+        for p in &all_panes {
             self.watch(p, cx);
         }
     }
@@ -786,8 +786,8 @@ impl Office {
         // **押しは、いま見ている画面へそのまま返します。** 捌くのは
         // `ui::filemenu::run` と各画面の `file_menu_click` で、単体で
         // 動くときと同じ道です
-        let hako = self.showing().boxes(cx);
-        let sb = ui::filemenu::sidebar(&look, &items, Some(hako), cx, |this: &mut Office, id, cx| {
+        let box_h = self.showing().boxes(cx);
+        let sb = ui::filemenu::sidebar(&look, &items, Some(box_h), cx, |this: &mut Office, id, cx| {
             match this.showing().clone() {
                 Pane::Doc(v) => v.update(cx, |w, cx| w.file_menu_click(id, cx)),
                 Pane::Sheet(v) => v.update(cx, |c, cx| c.file_menu_click(id, cx)),

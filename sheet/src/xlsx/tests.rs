@@ -13,12 +13,12 @@ use super::write::*;
 /// program (Excel, openpyxl) wrote it, whose pictures and shapes are received ones
 pub(crate) fn unmark(bytes: &[u8]) -> Vec<u8> {
     use std::io::{Read, Write};
-    let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = Cursor::new(Vec::new());
     {
         let mut zout = zip::ZipWriter::new(&mut out);
-        for i in 0..zin.len() {
-            let mut f = zin.by_index(i).unwrap();
+        for i in 0..zip_in.len() {
+            let mut f = zip_in.by_index(i).unwrap();
             let name = f.name().to_string();
             let mut data = Vec::new();
             f.read_to_end(&mut data).unwrap();
@@ -3095,7 +3095,7 @@ mod print_setup_roundtrip_tests {
         let mut b = Book::new();
         b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
         let bs = b.col_basis;
-        let col_px = b.sheets[0].col_haba_mm(0, &bs) * 96.0 / 25.4;
+        let col_px = b.sheets[0].col_width_mm(0, &bs) * 96.0 / 25.4;
         let mut sp = book::SheetShape {
             at: Pos::parse("A1").unwrap(), width_px: 100.0, height_px: 40.0,
             kind: "rect".into(), ..Default::default()
@@ -3122,7 +3122,7 @@ mod print_setup_roundtrip_tests {
     #[test]
     fn fit_to_width_needs_the_fit_to_page_mark() {
         use std::io::Write as _;
-        let yomu = |shirushi: &str| {
+        let read_it = |mark_of: &str| {
             let b0 = Book::new();
             let mut buf = Cursor::new(Vec::new());
             write(&b0, &mut buf).expect("書けない");
@@ -3139,7 +3139,7 @@ mod print_setup_roundtrip_tests {
                         r#"<pageSetup paperSize="9" scale="78" fitToWidth="2" orientation="portrait"/></worksheet>"#,
                     );
                     // sheetPr は worksheet の最初の子でなければならない
-                    let t = t.replacen("><", &format!(">{shirushi}<"), 1);
+                    let t = t.replacen("><", &format!(">{mark_of}<"), 1);
                     s = t.into_bytes();
                 }
                 w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
@@ -3147,24 +3147,24 @@ mod print_setup_roundtrip_tests {
             }
             read(Cursor::new(w.finish().unwrap().into_inner())).expect("読めない").0
         };
-        let nashi = yomu("");
-        assert_eq!(nashi.sheets[0].fit_to_w, None, "印が無いのに紙に収めようとした");
-        assert_eq!(nashi.sheets[0].print_scale, Some(78), "倍率まで落とした");
-        let ari = yomu(r#"<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>"#);
-        assert_eq!(ari.sheets[0].fit_to_w, Some(2), "印があるのに読んでいない");
+        let none_of = read_it("");
+        assert_eq!(none_of.sheets[0].fit_to_w, None, "印が無いのに紙に収めようとした");
+        assert_eq!(none_of.sheets[0].print_scale, Some(78), "倍率まで落とした");
+        let on_the_way = read_it(r#"<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>"#);
+        assert_eq!(on_the_way.sheets[0].fit_to_w, Some(2), "印があるのに読んでいない");
         // **書いていない側の既定は1枚**です(ISO/IEC 29500 の
         // `fitToHeight` は `default="1"`)。総務省の給与所得の表は印だけを
         // 立てて2つとも書いていないので、縦横1枚の意味になります
-        assert_eq!(ari.sheets[0].fit_to_h, Some(1), "書いていない側が1枚になっていない");
+        assert_eq!(on_the_way.sheets[0].fit_to_h, Some(1), "書いていない側が1枚になっていない");
         // 保存でも印を書く。書かないと Excel 側で効きません
         let mut buf = Cursor::new(Vec::new());
-        write(&ari, &mut buf).expect("書けない");
+        write(&on_the_way, &mut buf).expect("書けない");
         let mut z = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();
         let mut s = String::new();
         z.by_name("xl/worksheets/sheet1.xml").unwrap().read_to_string(&mut s).unwrap();
         assert!(s.contains(r#"<pageSetUpPr fitToPage="1"/>"#), "保存で印が消えた");
         buf = Cursor::new(Vec::new());
-        write(&nashi, &mut buf).expect("書けない");
+        write(&none_of, &mut buf).expect("書けない");
         let mut z = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();
         let mut s = String::new();
         z.by_name("xl/worksheets/sheet1.xml").unwrap().read_to_string(&mut s).unwrap();
@@ -3360,12 +3360,12 @@ mod image_roundtrip_tests {
         let mut buf1 = Cursor::new(Vec::new());
         write(&b, &mut buf1).expect("write");
         // Replace the one cell anchor of the file with a two cell anchor
-        let mut zin = zip::ZipArchive::new(Cursor::new(buf1.into_inner())).unwrap();
+        let mut zip_in = zip::ZipArchive::new(Cursor::new(buf1.into_inner())).unwrap();
         let mut out = Cursor::new(Vec::new());
         {
             let mut zw = zip::ZipWriter::new(&mut out);
-            for i in 0..zin.len() {
-                let mut f = zin.by_index(i).unwrap();
+            for i in 0..zip_in.len() {
+                let mut f = zip_in.by_index(i).unwrap();
                 let name = f.name().to_string();
                 let mut data = Vec::new();
                 std::io::Read::read_to_end(&mut f, &mut data).unwrap();
@@ -4119,14 +4119,14 @@ mod script_roundtrip_tests {
     /// 試験のための小道具 — zip に xl/joPython.xml を足した「古い形」を作る
     #[allow(non_snake_case)]
     fn add_jopython_to_old(bytes: Vec<u8>, scripts: &[(String, String)]) -> Vec<u8> {
-        let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).expect("zip が読めない");
+        let mut zip_in = zip::ZipArchive::new(Cursor::new(bytes)).expect("zip が読めない");
         let mut out = Cursor::new(Vec::new());
         {
             let mut zw = zip::ZipWriter::new(&mut out);
             let opts: zip::write::FileOptions<()> =
                 zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-            for i in 0..zin.len() {
-                let mut f = zin.by_index(i).expect("項目が読めない");
+            for i in 0..zip_in.len() {
+                let mut f = zip_in.by_index(i).expect("項目が読めない");
                 let name = f.name().to_string();
                 let mut v = Vec::new();
                 f.read_to_end(&mut v).expect("中身が読めない");

@@ -57,15 +57,15 @@ pub fn foot_mm(sheet: &Sheet, line: &Line) -> f32 {
     if let Some(foot) = line.foot_mm {
         return if line.cells.is_empty() { foot } else { foot + pad_of(line) };
     }
-    let ji = line.cells.max_size_pt();
+    let glyph = line.cells.max_size_pt();
     // A line of a picture alone ends at the picture's bottom, which stands on the baseline (its
     // y): LibreOffice 25.2.3.2 gives such a line the height of the picture and no descent, so the
     // picture fits where its bottom plus the cell's padding is inside the page
     if picture_alone(sheet, line) {
         return pad_of(line);
     }
-    if !sheet.odf_source || ji <= 0.0 {
-        return if ji > 0.0 { ji * 0.28 * 25.4 / 72.0 } else { empty_foot_mm(sheet.odf_source && line.cell.is_some()) };
+    if !sheet.odf_source || glyph <= 0.0 {
+        return if glyph > 0.0 { glyph * 0.28 * 25.4 / 72.0 } else { empty_foot_mm(sheet.odf_source && line.cell.is_some()) };
     }
     // An ODF line is judged by the bottom of its box, as LibreOffice does
     // (sw/source/core/text/widorp.cxx, SwTextFrameBreak::IsInside: the line's top plus its
@@ -79,7 +79,7 @@ pub fn foot_mm(sheet: &Sheet, line: &Line) -> f32 {
         .iter()
         .map(|c| {
             let face = c.font.as_deref().or(sheet.base_font.as_deref());
-            let em = crate::font::ashi_em(face).unwrap_or(0.28);
+            let em = crate::font::line_foot_em(face).unwrap_or(0.28);
             em * c.size_pt * 25.4 / 72.0
         })
         .fold(0.0f32, f32::max);

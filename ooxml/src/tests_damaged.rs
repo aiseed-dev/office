@@ -5,12 +5,12 @@ use std::io::{Cursor, Read, Write};
 
 /// The package with `part` changed by `change`
 pub(crate) fn with_part(bytes: &[u8], part: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
-    let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+    let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
     for name in names {
         let mut data = Vec::new();
-        zin.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
+        zip_in.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
         if name == part {
             data = change(&String::from_utf8(data).unwrap()).into_bytes();
         }
@@ -63,12 +63,12 @@ fn a_wrong_end_tag_and_a_cut_styles_part_are_named() {
 #[test]
 fn a_utf16_part_is_read_and_not_reported() {
     let whole = sample();
-    let mut zin = zip::ZipArchive::new(Cursor::new(&whole)).unwrap();
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(&whole)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+    let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
     for name in names {
         let mut data = Vec::new();
-        zin.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
+        zip_in.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
         if name == "word/document.xml" {
             let text = String::from_utf8(data).unwrap().replacen("UTF-8", "UTF-16", 1);
             data = [0xFF, 0xFE].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect();

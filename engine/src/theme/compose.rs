@@ -35,7 +35,7 @@ pub fn compose(doc: &Document, theme: &Theme) -> Document {
         .blocks
         .iter()
         .map(|b| match b {
-            Block::Para(p) => tsuzuki_style(p, doc.odf_source),
+            Block::Para(p) => run_on_style(p, doc.odf_source),
             _ => None,
         })
         .collect();
@@ -46,7 +46,7 @@ pub fn compose(doc: &Document, theme: &Theme) -> Document {
             close[i] = styles.put_on_paragraph(para, i == 0, doc, theme);
         }
     }
-    let cuts = tsuzuki_no_kiri(&close_ids, &close, doc.odf_source);
+    let cuts = breaks_of_runs_on(&close_ids, &close, doc.odf_source);
     for (block, (before, after)) in out.blocks.iter_mut().zip(cuts) {
         let Block::Para(para) = block else { continue };
         if before {
@@ -118,7 +118,7 @@ impl DocStyles {
         let all = || out.styles.iter().chain(out.styles_new.iter());
         let default_of = |kind: &str| all().find(|s| s.default && s.kind == kind);
         let look = |id: &str| {
-            let (l, mut p) = out.style_matome(id)?;
+            let (l, mut p) = out.style_bundle(id)?;
             ind_default_under(&mut p, &doc.ind_default);
             Some((l, p))
         };
@@ -147,7 +147,7 @@ impl DocStyles {
         for block in &mut out.blocks {
             let Block::Table(t) = block else { continue };
             let named = t.style.as_deref().and_then(|id| self.tables.get(id));
-            hyou_style_wo_ateru(
+            apply_table_style(
                 t,
                 named.or(self.default_table.as_ref()),
                 &self.own,
@@ -173,16 +173,16 @@ impl DocStyles {
             _ => None,
         };
         if let Some((l, p)) = look {
-            jibun_wo_ateru(para, l, p, &self.own);
+            apply_own_style(para, l, p, &self.own);
         }
-        kitei_no_yose(para, look.is_some_and(|(_, p)| p.align.is_some()), doc.align);
+        default_align(para, look.is_some_and(|(_, p)| p.align.is_some()), doc.align);
         let of_style = named.and_then(|(_, _, p)| p.contextual_spacing);
         let close = para.contextual_spacing.or(of_style) == Some(true);
-        bunsho_no_kitei(para, doc.space_after_pt, doc.line_spacing);
-        jidou_no_aki(para, first, false, doc.auto_space_pt());
+        document_defaults(para, doc.space_after_pt, doc.line_spacing);
+        auto_spacing(para, first, false, doc.auto_space_pt());
         // A paragraph of an odt on a style that the file defines looks as that style says: a
         // heading that is not bold there stays so (the template made it bold)
-        let defined = || doc.odf_source && tsuzuki_style(para, true).is_some_and(|id| doc.defines_para_style(&id));
+        let defined = || doc.odf_source && run_on_style(para, true).is_some_and(|id| doc.defines_para_style(&id));
         if named.is_none() && !defined() {
             put_on_template(para, theme);
         }
@@ -210,7 +210,7 @@ fn whole_table_style(kinds: &[&StyleInfo], id: &str) -> TableStyleLook {
     let mut whole = TableStyleLook::default();
     for _ in 0..16 {
         let Some(s) = kinds.iter().find(|s| s.id == now) else { break };
-        whole.tsugu(&s.table);
+        whole.inherit(&s.table);
         match s.based_on.as_deref() {
             Some(o) => now = o,
             None => break,
@@ -230,10 +230,10 @@ fn put_on_template(para: &mut Paragraph, theme: &Theme) {
     if para.shade.is_none() {
         para.shade = def.shade.clone();
     }
-    if para.space_before_pt == 0.0 && !para.before_itta {
+    if para.space_before_pt == 0.0 && !para.before_explicit {
         para.space_before_pt = def.space_before_pt;
     }
-    if para.space_after_pt == 0.0 && !para.after_itta {
+    if para.space_after_pt == 0.0 && !para.after_explicit {
         para.space_after_pt = def.space_after_pt;
     }
     if let Some(ls) = def.line_spacing.filter(|_| para.line_spacing <= 0.0) {
@@ -255,7 +255,7 @@ fn put_on_template(para: &mut Paragraph, theme: &Theme) {
         r.fmt.bold |= def.bold;
         r.fmt.italic |= def.italic;
         r.fmt.underline |= def.underline;
-        if r.fmt.color.is_none() && !r.fmt.itta.color {
+        if r.fmt.color.is_none() && !r.fmt.explicit.color {
             r.fmt.color = def.color.clone();
         }
     }
@@ -302,7 +302,7 @@ fn sections_on_new_pages(out: &mut Document) {
 fn default_color(out: &mut Document, color: &str) {
     each_paragraph(out, &mut |p| {
         for r in &mut p.runs {
-            if r.fmt.color.is_none() && !r.fmt.itta.color {
+            if r.fmt.color.is_none() && !r.fmt.explicit.color {
                 r.fmt.color = Some(color.to_string());
             }
         }

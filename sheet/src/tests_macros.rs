@@ -13,11 +13,11 @@ fn book() -> Book {
 
 /// A package with the entries of `src` and the extra ones; `edit` may change a text entry
 fn with_parts(src: &[u8], extra: &[(&str, &[u8])], edit: &dyn Fn(&str, String) -> String) -> Vec<u8> {
-    let mut zin = zip::ZipArchive::new(Cursor::new(src)).unwrap();
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(src)).unwrap();
     let mut zout = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let o = zip::write::SimpleFileOptions::default();
-    for i in 0..zin.len() {
-        let mut f = zin.by_index(i).unwrap();
+    for i in 0..zip_in.len() {
+        let mut f = zip_in.by_index(i).unwrap();
         let name = f.name().to_string();
         let mut data = Vec::new();
         f.read_to_end(&mut data).unwrap();

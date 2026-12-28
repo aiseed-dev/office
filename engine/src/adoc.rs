@@ -1855,12 +1855,12 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             // 2つ目から先の結合が**黙って消えて**いました
             // **セルの中に改行があるときも `a|` にします**(2026-08-31)。
             // 素のセルは1行しか書けないので、改行がそのまま出ると行が割れます
-            let ori_ari = cell
+            let has_break = cell
                 .paragraphs
                 .iter()
                 .any(|p| p.runs.iter().any(|r| r.text.contains('\n')));
             let has_table = cell.paragraphs.iter().any(|p| p.nested.is_some());
-            let many_paras = cell.paragraphs.len() > 1 || ori_ari || has_table;
+            let many_paras = cell.paragraphs.len() > 1 || has_break || has_table;
             // AsciiDoc writes both spans as <colspan>.<rowspan>+ (e.g. `3.2+`)
             let rows = match cell.v_merge {
                 VMerge::Start => vspan_of(t, ri, grid_col(row, k)).max(1) as usize,
@@ -2646,8 +2646,8 @@ fn apply_page_attrs(base: crate::PageSetup, attrs: &[(String, String)]) -> Resul
         match k.as_str() {
             "page-size" => {
                 let landscape = pg.w_mm > pg.h_mm;
-                let (w, h) = crate::theme::youshi_mm(v)
-                    .or_else(|| crate::theme::youshi_mm(&v.to_ascii_uppercase()))
+                let (w, h) = crate::theme::paper_size_mm(v)
+                    .or_else(|| crate::theme::paper_size_mm(&v.to_ascii_uppercase()))
                     .ok_or_else(|| format!("知らない用紙: {v}(A4 / A3 / B5 / Letter)"))?;
                 let (w, h) = (w.min(h), w.max(h));
                 (pg.w_mm, pg.h_mm) = if landscape { (h, w) } else { (w, h) };
@@ -2695,10 +2695,10 @@ fn page_from_attrs(attrs: &[(String, String)]) -> Result<Option<crate::PageSetup
 }
 
 /// 用紙の名前(英語)。読む側は日本語の名前も受けます
-fn youshi_en(pg: &crate::PageSetup) -> &'static str {
-    match crate::theme::youshi_na((pg.w_mm.min(pg.h_mm), pg.w_mm.max(pg.h_mm))) {
+fn paper_size_word(pg: &crate::PageSetup) -> &'static str {
+    match crate::theme::paper_size_name((pg.w_mm.min(pg.h_mm), pg.w_mm.max(pg.h_mm))) {
         "レター" => "Letter",
-        na => na,
+        the_name => the_name,
     }
 }
 
@@ -2714,7 +2714,7 @@ fn page_attr_pairs(pg: &crate::PageSetup) -> Vec<(&'static str, String)> {
         format!("[{}mm, {}mm, {}mm, {}mm]", mm_text(pg.top_mm), mm_text(pg.right_mm), mm_text(pg.bottom_mm), mm_text(pg.left_mm))
     };
     let mut v = vec![
-        ("page-size", youshi_en(pg).to_string()),
+        ("page-size", paper_size_word(pg).to_string()),
         ("page-layout", if pg.w_mm > pg.h_mm { "landscape" } else { "portrait" }.to_string()),
         ("page-margin", margin),
     ];
@@ -2961,12 +2961,12 @@ fn desc_marker(l: &str) -> Option<(&'static str, usize)> {
             let term = &ts[..i];
             // 項目の頭の錨(`[[名前]]項目::`)は項目の一部。それ以外の `[` は
             // マクロの印なので項目ではない
-            let term_wo_anchor = if term.starts_with("[[") {
+            let term_without_anchor = if term.starts_with("[[") {
                 term.find("]]").map(|e| &term[e + 2..]).unwrap_or(term)
             } else {
                 term
             };
-            if ok_after && i > 0 && !term_wo_anchor.contains('[') && !term.ends_with(':') && !term.ends_with(';') {
+            if ok_after && i > 0 && !term_without_anchor.contains('[') && !term.ends_with(':') && !term.ends_with(';') {
                 return Some((m, i));
             }
             from = i + 1;
@@ -3996,7 +3996,7 @@ fn parse_table_lines(
                     // An empty line inside of the paragraph: two breaks in a row would read as
                     // the end of the paragraph
                     Some(" +") => before.push_str(&format!("{EMPTY_PARA} +")),
-                    Some(nokori) => before.push_str(nokori),
+                    Some(left_over) => before.push_str(left_over),
                     None => before.push_str(cont),
                 }
                 continue;
@@ -4093,38 +4093,38 @@ fn parse_table_lines(
             // **行末の ` +` は AsciiDoc の改行**です(2026-08-31)。
             // 段落の切れ目ではないので、1つの段落の中の改行に戻します。
             // 表計算のセルの「区　分 / Type」がこの形です
-            let hodoita;
+            let unwrapped;
             let cell_text: &str = if cell_text.contains(" +\n") {
-                hodoita = cell_text.replace(" +\n", "\n");
-                &hodoita
+                unwrapped = cell_text.replace(" +\n", "\n");
+                &unwrapped
             } else {
                 cell_text
             };
             // **`{empty}` の後ろの空白は字です**(書く側が置いた印)。
             // 印だけ外します — `{empty}` だけのセルは空の段落なので触りません
-            let hazushita;
-            let (cell_text, atama_wo_nokosu, oshiri_wo_nokosu): (&str, bool, bool) = {
+            let stripped;
+            let (cell_text, keep_head, keep_tail): (&str, bool, bool) = {
                 let mut t = cell_text.trim_matches(|c: char| c == '\t' || c == '\r');
-                let mut atama = false;
-                let mut oshiri = false;
+                let mut head_at = false;
+                let mut at_tail = false;
                 if let Some(n) = t.trim_start().strip_prefix(EMPTY_PARA) {
                     if !n.is_empty() {
                         t = n;
-                        atama = true;
+                        head_at = true;
                     }
                 }
                 if let Some(n) = t.trim_end().strip_suffix(EMPTY_PARA).filter(|n| !n.ends_with('\\')) {
                     if !n.is_empty() {
                         t = n;
-                        oshiri = true;
+                        at_tail = true;
                     }
                 }
-                hazushita = t.to_string();
-                (&hazushita, atama, oshiri)
+                stripped = t.to_string();
+                (&stripped, head_at, at_tail)
             };
             let raw = cell_text.trim_matches(|c: char| c == ' ' || c == '\t' || c == '\r');
             // (the spaces after `{empty}` belong to the first paragraph)
-            let raw = if atama_wo_nokosu { cell_text.trim_end_matches([' ', '\t', '\r']) } else { raw };
+            let raw = if keep_head { cell_text.trim_end_matches([' ', '\t', '\r']) } else { raw };
             let first = raw;
             let para_text: Vec<&str> = if asciidoc_cell && raw.contains("\n\n") {
                 // Inside an `a|` cell each paragraph may start with `{empty}`
@@ -4132,17 +4132,17 @@ fn parse_table_lines(
                 raw.split("\n\n")
                     .map(|q| match q.trim_start_matches(['\n', '\r']).strip_prefix(EMPTY_PARA) {
                         Some(n) if !n.is_empty() => n.trim_end_matches([' ', '\t', '\r', '\n']),
-                        _ if atama_wo_nokosu && std::ptr::eq(q.as_ptr(), first.as_ptr()) => q.trim_end_matches([' ', '\t', '\r', '\n']),
+                        _ if keep_head && std::ptr::eq(q.as_ptr(), first.as_ptr()) => q.trim_end_matches([' ', '\t', '\r', '\n']),
                         _ => trim_edges(q),
                     })
                     .collect()
-            } else if atama_wo_nokosu || oshiri_wo_nokosu {
+            } else if keep_head || keep_tail {
                 // 印を外した側の空白は**字として残します**
                 let mut t = cell_text;
-                if !atama_wo_nokosu {
+                if !keep_head {
                     t = t.trim_start_matches([' ', '\t', '\r', '\n']);
                 }
-                if !oshiri_wo_nokosu {
+                if !keep_tail {
                     t = t.trim_end_matches([' ', '\t', '\r', '\n']);
                 }
                 vec![t]
@@ -4164,7 +4164,7 @@ fn parse_table_lines(
                     // `{empty}` は**空の段落**(書いた側と同じ決め)
                     runs: if p == EMPTY_PARA {
                         Vec::new()
-                    } else if !atama_wo_nokosu && is_formula_cell(p) {
+                    } else if !keep_head && is_formula_cell(p) {
                         // **式は字のまま取ります**(太字の印として読まない)。
                         // ただし逃がした縦棒だけは戻します — 書く側が
                         // `="A|B"` を `="A\|B"` にするので、そのままだと
@@ -4202,7 +4202,7 @@ fn parse_table_lines(
                 all_h &= li != 0;
             }
             cb.paragraphs = paras;
-            cb.as_text = atama_wo_nokosu;
+            cb.as_text = keep_head;
             // **セルの原文(指定 + 中身)を覚えます**(2026-09-03)。指定があるか、
             // 中身が複数行(`a|` の中の塊・一覧、`l|` の改行)のときです。置き場は
             // 1つ目の段落の raw_adoc で、`原文\u{0}読んだ時の字` の形。書き戻しは
@@ -4261,8 +4261,8 @@ fn parse_table_lines(
             // 前は幅を見ずに入れていたので、11 セルの後ろに幅 10 のセルが来ると
             // 1行に 21 桁ぶん詰まり、そこから後ろが**1行ずつずれて**
             // いました(国税庁の酒税の表で 47 セル)
-            if let Some(tsugi) = it.peek() {
-                if cols > 0 && cols + tsugi.span() > ncols {
+            if let Some(next_keeps) = it.peek() {
+                if cols > 0 && cols + next_keeps.span() > ncols {
                     break;
                 }
             }

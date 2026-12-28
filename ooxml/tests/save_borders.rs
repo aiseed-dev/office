@@ -108,11 +108,11 @@ fn a_cell_edge_is_drawn_with_the_width_and_the_colour_it_states() {
     let data = typeset::font::load(fam).unwrap();
     let m = typeset::Metrics::new(&data).unwrap();
     let s = typeset::layout(&doc, &m, &typeset::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 });
-    let tate: Vec<_> = s.rules.iter().filter(|r| (r.at[0] - r.at[2]).abs() < 1e-4).collect();
+    let is_vertical: Vec<_> = s.rules.iter().filter(|r| (r.at[0] - r.at[2]).abs() < 1e-4).collect();
     // The left edge: one 3pt red line; the right edge: two thin lines side by side
-    assert!(tate.iter().any(|r| (r.pt - 3.0).abs() < 1e-3 && r.rgb == Some([255, 0, 0])), "{tate:?}");
-    assert_eq!(tate.iter().filter(|r| (r.pt - 0.5).abs() < 1e-3 && r.rgb.is_none()).count(), 2, "{tate:?}");
-    let xs: Vec<f32> = tate.iter().filter(|r| (r.pt - 0.5).abs() < 1e-3).map(|r| r.at[0]).collect();
+    assert!(is_vertical.iter().any(|r| (r.pt - 3.0).abs() < 1e-3 && r.rgb == Some([255, 0, 0])), "{is_vertical:?}");
+    assert_eq!(is_vertical.iter().filter(|r| (r.pt - 0.5).abs() < 1e-3 && r.rgb.is_none()).count(), 2, "{is_vertical:?}");
+    let xs: Vec<f32> = is_vertical.iter().filter(|r| (r.pt - 0.5).abs() < 1e-3).map(|r| r.at[0]).collect();
     assert!(xs.iter().any(|a| xs.iter().any(|b| (a - b).abs() > 0.1)), "side by side: {xs:?}");
 }
 
@@ -155,7 +155,7 @@ fn a_paragraph_that_says_none_on_every_side_cancels_the_border_of_its_style() {
     let d = typeset::theme::compose(&doc, &typeset::theme::default_theme());
     let b = |t: &str| d.paragraphs().find(|p| p.runs.iter().any(|r| r.text == t)).unwrap().border;
     assert!(b("border").bottom);
-    assert!(!b("none").aru(), "the style's border came back");
+    assert!(!b("none").present(), "the style's border came back");
     // A `none` side is written, so it keeps cancelling
     let xml = saved_xml(&doc);
     assert!(xml.contains(r#"<w:pBdr><w:bottom w:val="none"/></w:pBdr>"#), "{xml}");

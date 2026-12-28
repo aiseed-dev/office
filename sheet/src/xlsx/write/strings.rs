@@ -79,13 +79,13 @@ impl Strings {
     ) -> Result<(), String> {
         // **飾りの付いた字は原本のまま返します。** 字が変わっていないセルは
         // 色も太さも元どおりになります(2026-08-28、台帳の第4便)
-        let mut kazari = orig_shared
+        let mut decoration = orig_shared
             .map(crate::xlsx::read::rich_shared)
             .unwrap_or_default();
         // **共有文字列が先、シートの中が後。** 同じ字が両方にあるのは
         // 普通ではありませんが、あれば共有文字列の方が正です
         for (k, v) in orig_inline {
-            kazari.entry(k).or_insert(v);
+            decoration.entry(k).or_insert(v);
         }
         let Strings { shared, shared_ruby, shared_seg, shared_look, shared_rich, .. } = self;
         let si: String = shared
@@ -101,31 +101,31 @@ impl Strings {
                 if let Some(r) = rich {
                     let orig = ruby
                         .as_ref()
-                        .and_then(|ru| seg.as_ref().and_then(|g| kazari.get(&format!("{s}\u{0}{ru}\u{0}{g}"))))
-                        .or_else(|| kazari.get(&match ruby {
+                        .and_then(|ru| seg.as_ref().and_then(|g| decoration.get(&format!("{s}\u{0}{ru}\u{0}{g}"))))
+                        .or_else(|| decoration.get(&match ruby {
                             Some(ru) => format!("{s}\u{0}{ru}"),
                             None => s.clone(),
                         }));
                     return match orig {
-                        Some(naka) if crate::xlsx::read::runs_of_si(naka) == r.model && ruby_unchanged(naka, ruby.as_deref()) => match &pr {
-                            Some(pr) => format!("<si>{}</si>", with_phonetic_pr(naka, pr)),
-                            None => format!("<si>{naka}</si>"),
+                        Some(inner_xml) if crate::xlsx::read::runs_of_si(inner_xml) == r.model && ruby_unchanged(inner_xml, ruby.as_deref()) => match &pr {
+                            Some(pr) => format!("<si>{}</si>", with_phonetic_pr(inner_xml, pr)),
+                            None => format!("<si>{inner_xml}</si>"),
                         },
                         _ => rich_si(r, ruby.as_deref(), pr.as_deref()),
                     };
                 }
                 match ruby
                 .as_ref()
-                .and_then(|r| seg.as_ref().and_then(|g| kazari.get(&format!("{s}\u{0}{r}\u{0}{g}"))))
-                .or_else(|| kazari.get(&match ruby {
+                .and_then(|r| seg.as_ref().and_then(|g| decoration.get(&format!("{s}\u{0}{r}\u{0}{g}"))))
+                .or_else(|| decoration.get(&match ruby {
                     Some(r) => format!("{s}\u{0}{r}"),
                     None => s.clone(),
                 })) {
                 // 飾りのある字。**ふりがなも原文に入っている**ので、そのまま。
                 // ただし読みを書き替えてあるときは、原文の区切りが合わない
-                Some(naka) if ruby_unchanged(naka, ruby.as_deref()) => match &pr {
-                    Some(pr) => format!("<si>{}</si>", with_phonetic_pr(naka, pr)),
-                    None => format!("<si>{naka}</si>"),
+                Some(inner_xml) if ruby_unchanged(inner_xml, ruby.as_deref()) => match &pr {
+                    Some(pr) => format!("<si>{}</si>", with_phonetic_pr(inner_xml, pr)),
+                    None => format!("<si>{inner_xml}</si>"),
                 },
                 _ => plain_si(s, ruby.as_deref(), pr.as_deref()),
                 }

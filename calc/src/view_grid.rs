@@ -973,7 +973,7 @@ impl Calc {
                     shown
                 };
                 if f.rotation == Some(255) {
-                    let kids = self.tate_block(&f, &shown, self.col_px(c) - 4.0 * self.zoom, rh);
+                    let kids = self.vertical_block(&f, &shown, self.col_px(c) - 4.0 * self.zoom, rh);
                     row = row.child(d.relative().children(kids));
                 } else if let Some(deg) = book::turned::angle(f.rotation) {
                     let cw = self.col_px(c);

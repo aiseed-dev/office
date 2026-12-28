@@ -494,7 +494,7 @@ impl Calc {
                     d = d.children(kids);
                 }
                 if f.rotation == Some(255) {
-                    let kids = self.tate_block(&f, &shown, x1 - x0, y1 - y0);
+                    let kids = self.vertical_block(&f, &shown, x1 - x0, y1 - y0);
                     out.push(d.children(kids).into_any_element());
                 } else if let Some(deg) = book::turned::angle(f.rotation).filter(|_| !shown.is_empty()) {
                     let (w, h) = (x1 - x0, y1 - y0);

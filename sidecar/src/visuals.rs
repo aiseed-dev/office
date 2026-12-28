@@ -147,7 +147,7 @@ pub(crate) fn anchor_value(a: &Corner, b: &Corner) -> Value {
 pub(crate) fn span_to(from: &Corner, ext: (i64, i64), sh: &Sheet, basis: &book::ColBasis) -> Corner {
     const EMU_PER_PT: f64 = 12700.0;
     // Column widths are kept in millimetres; 1 mm = 36000 EMU.
-    let col_emu = |c: u32| -> i64 { (sh.col_haba_mm(c, basis) as f64 * 36_000.0) as i64 };
+    let col_emu = |c: u32| -> i64 { (sh.col_width_mm(c, basis) as f64 * 36_000.0) as i64 };
     let row_emu = |r: u32| -> i64 {
         let h = sh.row_height.get(&r).copied().or(sh.default_row_height).unwrap_or(15.0);
         (h as f64 * EMU_PER_PT) as i64

@@ -146,7 +146,7 @@ fn ppr(s: &StyleInfo, orig_num: bool) -> String {
         }).collect();
         kids.push(("w:tabs".into(), format!("<w:tabs>{tabs}</w:tabs>")));
     }
-    if let Some(b) = pl.border.filter(|b| b.aru()) {
+    if let Some(b) = pl.border.filter(|b| b.present()) {
         let sides: String = match b.pens_to_write() {
             Some(pens) => ["top", "left", "bottom", "right", "between"].into_iter().zip(pens).filter_map(|(side, pen)| {
                 let attrs: String = pen?.attrs().into_iter().map(|(k, v)| format!(r#" {k}="{}""#, esc(&v))).collect();

@@ -6326,7 +6326,7 @@ JST の計画書(節・表・テキストボックスが多い)、厚労省の�
   収め、36 字目(18.8pt 要る)では折っていた。約物1つあたり**字幅の 1/4 まで**
   (「・」は両側 1/8 ずつ)、足りない分だけ同じ割合で詰める、と読み取れる。
   うちは詰めていなかったので、1行の字数が Word より 1 字少なく、以降の行が
-  全部ずれていた。`break_para` の折る判断と、`tsumeru` / `narabe` の置き方に入れた
+  全部ずれていた。`break_para` の折る判断と、`squeeze_line` / `line_up` の置き方に入れた
 - (直した)**`wp14:pctWidth` が 0 のテキストボックス**。Word は相対指定を使わない
   図形にも `<wp14:pctWidth>0</wp14:pctWidth>` を書く。0 を大きさにしていたので幅
   0 の箱になり、題が1字ずつ縦に並んだ(公正採用選考人権啓発推進員選任・変更届)
@@ -6356,7 +6356,7 @@ JST の計画書(節・表・テキストボックスが多い)、厚労省の�
   間を空けた題が、Word より 9pt 左から始まっていた。IPA明朝・梅明朝がこの Mac に
   無く、ヒラギノ(空白 0.33em)で測っていたため。発注者「Mac 用の IPA フォントの
   代替を作って」→ 字送りの合う書体が無い機械では、ヒラギノで描きつつ半角 95 字を
-  ＭＳ 明朝と同じ 0.5em で組む代替をエンジンに入れた(`typeset::font::hankaku_em`。
+  ＭＳ 明朝と同じ 0.5em で組む代替をエンジンに入れた(`typeset::font::half_width_em`。
   run の書体の名前に印を付けて `Metrics` が見る)。その後、発注者「梅明朝と
   梅ゴシックはインストールしてもいい。昔の Excel 書類対策として」→ 梅フォント4本
   (明朝・ゴシック・P明朝・Pゴシック)を `~/Library/Fonts` に入れた。書体の試験 14 個が
@@ -6398,13 +6398,13 @@ JST の計画書(節・表・テキストボックスが多い)、厚労省の�
   付けて紙面全体を 0.72 倍に縮める。比較用の写しからコメント(comments.xml と本文の
   印)を外して両方を組む(`tools/corpus_round.py` の `strip_comments`)
 - (直した)**組版の遅さ**(発注者「使ってみたらやはり重い」。Opus Mac が sample で
-  測った: 標本の 9 割が read)。`line_em` / `sagari_em` / `digit_px` が行や run の
+  測った: 標本の 9 割が read)。`line_em` / `line_descent_em` / `digit_px` が行や run の
   たびにヒラギノの .ttc(7〜18MB)を読んで解いていた。名前と言語を鍵に寸法を控え、
   `load()` は径路ごとに書体を控える。JST の計画書(34 頁)の page_count が 3.85 秒 →
   0.13 秒、to_pdf が 3.68 秒 → 0.18 秒。次は画面の「1 字打つたびに全体を組み直す」を
   「変えた段落だけ」にする
 - (直した)**代替の書体の行送り。** run の書体は描く前に代替の名前(梅明朝)に
-  解決されるので、`OKURI_EM` の表(ＭＳ 明朝 1.292em)を引けず、梅明朝の 1.0em で
+  解決されるので、`LINE_EM` の表(ＭＳ 明朝 1.292em)を引けず、梅明朝の 1.0em で
   組んでいた(表の中の行が 3pt 低い)。梅・IPA の名前にも 1.292em を当てた
 - (直した)**テキストボックスの内側の余白**(`wps:bodyPr` の lIns など)と、**グループ
   (`wpg:wgp`)の子を全部描く**、**同じ run の 2 個目以降の図形**、**本文より後ろの頁に
@@ -6413,7 +6413,7 @@ JST の計画書(節・表・テキストボックスが多い)、厚労省の�
   10.5pt の字を 14.6pt のグリッドで組む行(trHeight 16pt)が 19pt になっていた
   (岐阜労働局の照会書)。床を外し、セルの中身の高さだけにした
 - (直した)**段落自身の `w:ind` はスタイルに負けない。** `w:ind w:leftChars="0"` の箇条書きが
-  List Paragraph の 4 字下げを受けて 48pt 右にずれていた。「言った印」(`ind_itta`)を
+  List Paragraph の 4 字下げを受けて 48pt 右にずれていた。「言った印」(`indent_explicit`)を
   段落に持たせ、言っていれば 0 でもスタイルの字下げを当てない
 - (直した)**Office の同梱書体を使う**(2026-09-09 発注者「Mac で MS Office が入っていれば
   置き換えなしで大丈夫です」)。Word・Excel・PowerPoint のアプリの中
@@ -6459,7 +6459,7 @@ JST の計画書(節・表・テキストボックスが多い)、厚労省の�
   岐阜労働局の様式で数えた: 474 twip(23.7pt)の行の送りが 24.2pt、中身だけ
   (18pt のグリッド)の行が 18.5pt。Word は行の高さに横の罫線の太さを足す。
   罫線の太さはまだ持っていないので既定の 0.5pt(`w:sz="4"`)を当てる
-  (`KEISEN_PT`)。横の罫線を引かない表は足さない
+  (`BORDER_PT`)。横の罫線を引かない表は足さない
 
 ===== 9 回目(2026-09-09、再開後): 入れ子の表と「自動」の空き
 
@@ -6469,8 +6469,8 @@ JST の計画書(節・表・テキストボックスが多い)、厚労省の�
 - (直した)**入れ子の表をセルの幅で組む**(`Paragraph::nested`)。模型のセルは段落の列しか
   持たないので、中の表を「表を 1 つ持つ段落」としてセルの段落の列に置く。組む所
   (`layout_table`)は中の表を 0 を上端にして別の紙面に組み、高さをセルに足し、位置が
-  決まってから `utsusu` でずらして写す。中の表の番号は `usize::MAX / 2` から振る
-  (本文の表と重ならない)。スタイルの適用(`hyou_style_wo_ateru`)・書体の解決
+  決まってから `copy_onto` でずらして写す。中の表の番号は `usize::MAX / 2` から振る
+  (本文の表と重ならない)。スタイルの適用(`apply_table_style`)・書体の解決
   (`resolve_run_fonts`)・コメントの回収・docx の書き出し(`write_table` を切り出して
   `write_para` と互いに呼ぶ)も中の表へ降りる。段落を歩く処理は `Table::all_paragraphs`
   / `for_each_paragraph_mut` で歩く。前は中の表のセルの段落を縦に並べていたので、
@@ -6484,9 +6484,9 @@ JST の計画書(節・表・テキストボックスが多い)、厚労省の�
   `w:doNotUseHTMLParagraphAutoSpacing` なら 5pt)、表のセルの最初の段落の前・最後の
   段落の後・文書の先頭の段落の前は 0。旗は三択(段落が `="0"` と書いて切るのと、
   書かずにスタイルから受け継ぐのは別)で、属性ごとに受け継ぐ。`theme::compose` の
-  `jidou_no_aki` が解いて値に直す
-- (直した)**段落が自分で書いた `w:before="0"` はスタイルに勝つ**(`before_itta` /
-  `after_itta`)。`space_before_pt` は 0 を「無指定」と見るので、段落の 0 とスタイルの
+  `auto_spacing` が解いて値に直す
+- (直した)**段落が自分で書いた `w:before="0"` はスタイルに勝つ**(`before_explicit` /
+  `after_explicit`)。`space_before_pt` は 0 を「無指定」と見るので、段落の 0 とスタイルの
   5pt を見分けられず、表の中の注が 1 段落に 10pt ずつ高くなっていた
 - (直した)**ヘッダー・フッターの字の大きさの既定は「標準」スタイル**(`style_pt(None)`)。
   裁判所の様式は docDefaults 10pt・標準 12pt で、ヘッダーは 12pt
@@ -6631,7 +6631,7 @@ OOXML を見ると、`w:trPr` は `w:trHeight w:val="8637"` だけで、`cantSpl
 - (直した)**1.5 行などの倍率は升の倍率**(`lh_of`)。字が升に収まる段落は升 × 倍率、
   字が升より高い段落は切り上げた高さの方が大きければそちら(12pt の字が 14.55pt の升で
   1.5 行なら 2 升 = 29.1pt。前は 2 升 × 1.5 = 43.7pt)
-- (直した)**縦書きのセル**(`w:tcPr/w:textDirection` が tbRl / tbRlV。`Paragraph::tate`)。
+- (直した)**縦書きのセル**(`w:tcPr/w:textDirection` が tbRl / tbRlV。`Paragraph::vertical`)。
   1 字ずつ字の幅の送りで積む。「※受付欄」の 4 字は 42pt(前は行送りで 91pt)。
   描くときの回転はまだしない
 - (直した)**負の右インデント**(`w:ind w:right="-1394"`)は行を右の余白へ伸ばす。前は 0 に
@@ -7742,14 +7742,14 @@ Python を同梱し、pyrun の find_python は同梱を見ない。mac と Wind
 
 済んだ物(コミット 0a6e4033 と 3070bc8f):
 
-* `engine/src/math.rs` — `kumu(tex, size_pt, 文書の書体のバイト列)` が PNG と mm の寸法を返す。
-  `kumu_iro`(色つき)と `kumu_svg`(SVG)もある。括弧の釣り合いと `\begin`/`\end` の対は
-  `tashikameru` で先に断る。試験は同じファイルの中(6本)。目で見る用の example は
+* `engine/src/math.rs` — `set_formula(tex, size_pt, 文書の書体のバイト列)` が PNG と mm の寸法を返す。
+  `set_coloured`(色つき)と `set_svg`(SVG)もある。括弧の釣り合いと `\begin`/`\end` の対は
+  `check_formula` で先に断る。試験は同じファイルの中(6本)。目で見る用の example は
   `cargo run -p typeset --example math -- '\frac{a}{b}' 出力.png`
 * 同梱物は `engine/math/`(数式の書体 1 つ・mitex の typst 側の定義 3 ファイル・ライセンス)。
   `.gitignore` の `assets/` に当たらない置き場にしてある
-* writer(`py::kumu_suushiki`)と calc(`insert_equation`)はエンジンを呼ぶ。EQ_PY は消した。
-  `officework.tex` は同じ関数名のまま `_sheet.suushiki_png / suushiki_svg` を呼ぶ
+* writer(`py::set_formula_from`)と calc(`insert_equation`)はエンジンを呼ぶ。EQ_PY は消した。
+  `officework.tex` は同じ関数名のまま `_sheet.formula_png / formula_svg` を呼ぶ
 * 手引き(writer・calc・python の ja/en)と開発者マニュアル、wheel の大きさの上限(170MB)を直した
 * 頭の絵(数式)が前の段落の行に食い込む組版の穴を直した(`layout.rs`、行間 1.0〜2.0 の試験つき)
 
@@ -8178,7 +8178,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 *表の列幅の自動調整ではありませんでした。* `w:tcW` と `w:tblGrid` は全部の行で合っていました(HANDOVER に「食い違う」と書いていたのは読み違い)。原因は 2 つ、どちらも書体です。
 
 . *ttc の顔を取り違えていた。* ＭＳ Ｐゴシックは msgothic.ttc の 3 番目の顔で、全角スペースが 0.664em、半角が proportional です。`font::load` は ttc をまるごと返し、測る側も描く側も 0 番の顔(ＭＳ ゴシック。全部 1em と 0.5em)で解いていました。Word の PDF では全角スペースが 11pt で 7.3pt(0.664em)に出ていて、それで気づきました。`load` が ttc から名指しの顔だけを切り出した TrueType を返すようにしました(表の位置を書き直すだけ)。PDF に埋める物も単体の TrueType になります。
-. *`w:compat/w:balanceSingleByteDoubleByteWidth`。* この設定があると、Word は東アジアの書体の半角(U+0020〜U+007E)を書体の値に関わらず 0.5em で送ります(ＭＳ Ｐゴシックの空白は 0.305em ですが、Word の PDF では 5.5pt = 0.5em でした)。半角の送りの差し替え(`hankaku_name`)を、この設定のときは日本語の書体すべてに掛けます。
+. *`w:compat/w:balanceSingleByteDoubleByteWidth`。* この設定があると、Word は東アジアの書体の半角(U+0020〜U+007E)を書体の値に関わらず 0.5em で送ります(ＭＳ Ｐゴシックの空白は 0.305em ですが、Word の PDF では 5.5pt = 0.5em でした)。半角の送りの差し替え(`half_width_name`)を、この設定のときは日本語の書体すべてに掛けます。
 . ついでに、格子に 6〜54 twip の細い列がある表(結合の名残)で、列幅の表を丸ごと捨てて等分に落ちていたのを直しました(`> 0.5mm` の条件を合計で見る形に)。
 
 直ったのは 横浜市 0432、名古屋市大 buppin、NEDO 800022852 の 3 枚。横浜市 0766 は 4 → 3 頁(Word は 2)。
@@ -8845,7 +8845,7 @@ BIZ UDゴシック・Century、字の大きさは 8pt から 12pt、高さは 10
 == 行グリッドの余りを測り直した(2026-09-21)
 
 2026-09-20 に入れた「グリッドを 0.1pt まで超えても 1 行と数える」余り
-(`engine/src/layout.rs` の `GRID_YURUSU_PT`)を見直しました。結果は
+(`engine/src/layout.rs` の `GRID_SLACK_PT`)を見直しました。結果は
 「外せません」です。コードは直していません。
 
 *書体そのものの寸法は読めません。* ＭＳ 明朝もＭＳ Ｐゴシックもこの機械に

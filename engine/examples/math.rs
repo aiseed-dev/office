@@ -6,7 +6,7 @@ fn main() {
     let out = std::env::args().nth(2).unwrap_or_else(|| "math.png".into());
     let font = typeset::font::for_document(None).ok().and_then(|(f, _)| typeset::font::load(f).ok());
     let t0 = std::time::Instant::now();
-    match typeset::math::kumu(&tex, 11.0, font.as_deref()) {
+    match typeset::math::set_formula(&tex, 11.0, font.as_deref()) {
         Ok(k) => {
             std::fs::write(&out, &k.png).expect("書けない");
             println!("{out}: {:.1} x {:.1} mm, {:?}", k.w_mm, k.h_mm, t0.elapsed());

@@ -279,7 +279,7 @@ fn digits(n: f64, toks: &[Tok]) -> String {
         let step = count(whole).max(1) as i32;
         let full = n;
         if n != 0.0 {
-            e = super::juu_no_shisuu(n).div_euclid(step) * step;
+            e = super::power_of_ten(n).div_euclid(step) * step;
             n = full / 10f64.powi(e);
             let shown: f64 = crate::round15::fixed(n, decimals).parse().unwrap_or(n);
             if shown >= 10f64.powi(step) {

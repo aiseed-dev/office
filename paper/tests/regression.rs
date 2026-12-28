@@ -282,7 +282,7 @@ NOTE: 単価は税抜きです。
                 y_mm: 200.0,
                 w_mm: 60.0,
                 h_mm: 40.0,
-                data: std::sync::Arc::new(obi_png()),
+                data: std::sync::Arc::new(band_png()),
                 z: 0,
                 clip: None,
                 turn: Default::default(),
@@ -305,7 +305,7 @@ NOTE: 単価は税抜きです。
 }
 
 /// 見本の絵。赤緑青の帯を PNG にします(**同じ入力から同じバイト列**)
-fn obi_png() -> Vec<u8> {
+fn band_png() -> Vec<u8> {
     let (w, h) = (60u32, 40u32);
     let mut rgba = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {
@@ -351,15 +351,15 @@ fn the_same_paper_draws_the_same_picture() {
     let data = typeset::font::load(fam).expect("書体が読めない");
     let mark = face_mark_of(&fam.name, &data);
 
-    let mae = kept();
+    let before = kept();
     // 控えを取ったときと同じ書体か。違えば**字の指紋は見送ります**
-    let same_face = mae.get("書体").is_some_and(|m| *m == mark);
+    let same_face = before.get("書体").is_some_and(|m| *m == mark);
     if !same_face && !retake {
         eprintln!(
             "控えは別の書体で取られています。\n\
              書体で形が動かない紙面の罫線だけ突き合わせます\n\
              \u{3000}控え {}\n\u{3000}いま {mark}",
-            mae.get("書体").map(String::as_str).unwrap_or("(なし)")
+            before.get("書体").map(String::as_str).unwrap_or("(なし)")
         );
     }
 
@@ -368,37 +368,37 @@ fn the_same_paper_draws_the_same_picture() {
     let mut different: Vec<String> = Vec::new();
     let mut seen = 0usize;
 
-    for (na, leaf, ugoku) in samples() {
+    for (the_name, leaf, may_move) in samples() {
         let (w, h) = leaf.size_mm.unwrap_or((210.0, 297.0));
-        for (shu, e) in [
+        for (kind_name, e) in [
             ("罫線", paper::raster::render_leaf(&leaf, w, h, 3.0)),
             ("字", paper::raster::render_with(&leaf, w, h, 3.0, Some(&data))),
         ] {
-            let key = format!("{na}/{shu}");
+            let key = format!("{the_name}/{kind_name}");
             let digest = e.digest();
             now.insert(key.clone(), digest.clone());
             if view_only {
                 let dir = out_dir();
                 let _ = std::fs::create_dir_all(&dir);
                 if let Ok(png) = e.png() {
-                    let add_path = dir.join(format!("{na}_{shu}.png"));
+                    let add_path = dir.join(format!("{the_name}_{kind_name}.png"));
                     let _ = std::fs::write(&add_path, png);
                     eprintln!("{} {}×{} 指紋 {digest}", add_path.display(), e.w, e.h);
                 }
                 continue;
             }
-            if (shu == "字" || ugoku) && !same_face {
+            if (kind_name == "字" || may_move) && !same_face {
                 continue;
             }
             seen += 1;
-            match mae.get(&key) {
+            match before.get(&key) {
                 Some(m) if *m == digest => {}
                 Some(m) => {
                     // **落ちる前に絵を出します。** 目で見比べられないと直せません
                     let dir = out_dir();
                     let _ = std::fs::create_dir_all(&dir);
                     if let Ok(png) = e.png() {
-                        let _ = std::fs::write(dir.join(format!("{na}_{shu}.png")), png);
+                        let _ = std::fs::write(dir.join(format!("{the_name}_{kind_name}.png")), png);
                     }
                     different.push(format!("  {key}: 控え {m} → いま {digest}"));
                 }

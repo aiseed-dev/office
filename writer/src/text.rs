@@ -42,7 +42,7 @@ impl Writer {
     /// paragraph follows in the same text; before a table and at the end the paragraph stays
     pub(crate) fn take_para_mark(&mut self) {
         let Some((target, picked)) = self.para_picked.take() else { return };
-        if target != self.target || self.hirosa.is_some() || self.ed.selection() != picked || !self.keys_go_to_body() {
+        if target != self.target || self.extent.is_some() || self.ed.selection() != picked || !self.keys_go_to_body() {
             return;
         }
         let follows = self.ed.text().get(picked.end..).is_some_and(|t| t.starts_with('\n'))
@@ -70,7 +70,7 @@ impl Writer {
     /// paragraph left over got the look of the deleted one.) False when this is not the case
     pub(crate) fn delete_across_marks(&mut self) -> bool {
         let sel = self.ed.selection();
-        if self.hirosa.is_some() || self.shape_text.is_some() || self.hf_edit.is_some() || !self.keys_go_to_body() || self.protected() {
+        if self.extent.is_some() || self.shape_text.is_some() || self.hf_edit.is_some() || !self.keys_go_to_body() || self.protected() {
             return false;
         }
         if !self.ed.text().get(sel.clone()).is_some_and(|t| t.contains('\n')) || self.in_external_table() {
@@ -114,7 +114,7 @@ impl Writer {
     /// Whether the whole body is selected
     pub(crate) fn all_selected(&self) -> bool {
         let len = self.doc.body_text().len();
-        match self.hirosa {
+        match self.extent {
             Some((a, b)) => {
                 let (s, e) = if a.cell.is_none() && a.byte == 0 { (a, b) } else { (b, a) };
                 s.cell.is_none() && s.byte == 0 && e.cell.is_none() && e.byte == len
@@ -331,11 +331,11 @@ impl Writer {
     /// Applies `f` to the paragraphs of a selection across texts (several cells, or the body and
     /// tables): the paragraphs of the body range and every paragraph of the cells it takes.
     /// False when the selection is not one of those.
-    pub(crate) fn para_hirosa(&mut self, f: &dyn Fn(&mut typeset::Paragraph)) -> bool {
-        if !self.hirosa_mazaru() {
+    pub(crate) fn para_extent(&mut self, f: &dyn Fn(&mut typeset::Paragraph)) -> bool {
+        if !self.extent_is_mixed() {
             return false;
         }
-        let Some(h) = self.hani() else { return false };
+        let Some(h) = self.range_of() else { return false };
         self.flush_target();
         if h.body.start < h.body.end {
             self.doc.apply_para(h.body.clone(), |p| f(p));
@@ -344,7 +344,7 @@ impl Writer {
         for (t, tb) in self.doc.tables().enumerate() {
             for (r, row) in tb.rows.iter().enumerate() {
                 for c in 0..row.len() {
-                    if h.fukumu(t, r, c) {
+                    if h.covers(t, r, c) {
                         cells.push((t, r, c));
                     }
                 }
@@ -406,7 +406,7 @@ impl Writer {
             self.hf_para(f);
             return;
         }
-        if over.is_none() && self.para_hirosa(&f) {
+        if over.is_none() && self.para_extent(&f) {
             return;
         }
         match self.target {
@@ -440,7 +440,7 @@ impl Writer {
     /// level goes up one level, one of the first level becomes a plain paragraph. No paragraph is
     /// added. True when it was done; otherwise the caller puts the line break in
     pub(crate) fn enter_on_empty_list_item(&mut self) -> bool {
-        if !self.keys_go_to_body() || self.hf_edit.is_some() || self.ed.has_selection() || self.hirosa.is_some() {
+        if !self.keys_go_to_body() || self.hf_edit.is_some() || self.ed.has_selection() || self.extent.is_some() {
             return false;
         }
         self.flush_target();
@@ -537,7 +537,7 @@ impl Writer {
             if let Some(q) = &joined {
                 (p.list, p.indent, p.list_id, p.list_level) = (q.list, q.indent, q.list_id, q.list_level.clone());
                 (p.list_text, p.list_fmt, p.list_font) = (q.list_text.clone(), q.list_fmt, q.list_font.clone());
-                (p.left_twips, p.first_line_twips, p.ind_itta) = (q.left_twips, q.first_line_twips, q.ind_itta);
+                (p.left_twips, p.first_line_twips, p.indent_explicit) = (q.left_twips, q.first_line_twips, q.indent_explicit);
                 p.ind_chars = q.ind_chars.clone();
                 p.style_id = q.style_id.clone();
                 return;
@@ -578,8 +578,8 @@ impl Writer {
                     p.list_off = true;
                     return;
                 }
-                let jibun = p.left_twips != 0 || p.first_line_twips != 0 || p.first_line_chars.is_some();
-                if jibun {
+                let own = p.left_twips != 0 || p.first_line_twips != 0 || p.first_line_chars.is_some();
+                if own {
                     // docx の項目: 左のインデントは残し、ぶら下げだけ外す
                     p.first_line_twips = 0;
                     p.first_line_chars = None;
@@ -609,11 +609,11 @@ impl Writer {
             }
         }
         let Some(p) = self.doc.paragraphs().nth(pi) else { return false };
-        let sagatte = p.indent > 0
+        let indented = p.indent > 0
             || p.left_twips > 0
             || p.first_line_twips > 0
             || p.first_line_chars.is_some_and(|c| c > 0.0);
-        if sagatte {
+        if indented {
             self.para(|p| {
                 p.indent = 0;
                 p.left_twips = 0;
@@ -1204,7 +1204,7 @@ impl Writer {
             return;
         }
         self.checkpoint(false); // 揃え
-        if self.para_hirosa(&|p| p.align = a) {
+        if self.para_extent(&|p| p.align = a) {
             return;
         }
         match self.target {
@@ -2087,9 +2087,9 @@ impl Writer {
     pub(crate) fn scroll_px(&mut self, dy_px: f32) {
         let pxmm = PX_PER_MM * self.zoom;
         let view_mm = (self.view_h_px / pxmm).max(20.0);
-        let (ue, sita) = self.sect_span_mm();
-        let max = (sita + 20.0 - view_mm).max(ue);
-        self.scroll_mm = (self.scroll_mm + dy_px / pxmm).clamp(ue, max);
+        let (above, below) = self.sect_span_mm();
+        let max = (below + 20.0 - view_mm).max(above);
+        self.scroll_mm = (self.scroll_mm + dy_px / pxmm).clamp(above, max);
     }
 
     /// キャレットが窓から出ていたら、見える所まで紙を送る。
@@ -2101,13 +2101,13 @@ impl Writer {
         let pxmm = PX_PER_MM * self.zoom;
         let (_, cy, _) = self.caret_xy();
         let view_mm = (self.view_h_px / pxmm).max(20.0);
-        let (mut ue, mut sita) = self.sect_span_mm();
-        if cy < ue - 0.01 || cy > sita {
+        let (mut above, mut below) = self.sect_span_mm();
+        if cy < above - 0.01 || cy > below {
             let (page, _) = self.page_of_roll(cy);
             self.sect_view = self.sect_of_page(page);
             let span = self.sect_span_mm();
-            ue = span.0;
-            sita = span.1;
+            above = span.0;
+            below = span.1;
         }
         if cy > self.scroll_mm + view_mm - 15.0 {
             self.scroll_mm = cy - (view_mm - 15.0);
@@ -2115,7 +2115,7 @@ impl Writer {
         if cy < self.scroll_mm + 5.0 {
             self.scroll_mm = cy - 5.0;
         }
-        self.scroll_mm = self.scroll_mm.clamp(ue, (sita + 20.0 - view_mm).max(ue));
+        self.scroll_mm = self.scroll_mm.clamp(above, (below + 20.0 - view_mm).max(above));
     }
 }
 
@@ -2215,7 +2215,7 @@ fn leader_para(style: typeset::ParaStyle, text: String, stop_tw: i32) -> typeset
             kind: typeset::TabKind::Right,
             leader: Some('.'),
         }],
-        tabs_itta: true,
+        tabs_explicit: true,
         ..Default::default()
     }
 }

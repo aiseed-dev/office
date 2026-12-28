@@ -67,8 +67,8 @@ impl Calc {
     fn checkpoint_format(&mut self) {
         self.edits += 1;
         self.long_check = true;
-        let mut step = vec![crate::Hikae::Format(self.active, self.book.format.clone())];
-        step.extend(self.book.sheets.iter().cloned().enumerate().map(|(i, sh)| crate::Hikae::Marugoto(i, Box::new(sh))));
+        let mut step = vec![crate::UndoStep::Format(self.active, self.book.format.clone())];
+        step.extend(self.book.sheets.iter().cloned().enumerate().map(|(i, sh)| crate::UndoStep::WholeBook(i, Box::new(sh))));
         self.undo_stack.push(step);
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);

@@ -99,12 +99,12 @@ fn item_text(sym: &str) -> String {
 
 /// 項目の名前(組も1語も)を記号に戻す
 fn item_sym(label: &str) -> Option<&'static str> {
-    if let Some((doko, nani)) = label.split_once(',') {
-        if words::is("theme_colors", nani.trim()) {
-            if words::is("fill_color", doko.trim()) {
+    if let Some((where_to, what)) = label.split_once(',') {
+        if words::is("theme_colors", what.trim()) {
+            if words::is("fill_color", where_to.trim()) {
                 return Some("fill_theme");
             }
-            if words::is("font_color", doko.trim()) {
+            if words::is("font_color", where_to.trim()) {
                 return Some("color_theme");
             }
         }
@@ -324,10 +324,10 @@ const BSTYLES: &[(BStyle, &str)] = &[
 /// 柄(一点鎖線)に、修飾(斜め)をカンマで足す形にします。どちらも
 /// 1語なので、どの言語にも訳があります。
 fn bstyle_text(s: BStyle) -> String {
-    let (gara, kazari) = bstyle_parts(s);
-    match kazari {
-        Some(k) => format!("{},{}", words::text(gara), words::text(k)),
-        None => words::text(gara).to_string(),
+    let (pattern, decoration) = bstyle_parts(s);
+    match decoration {
+        Some(k) => format!("{},{}", words::text(pattern), words::text(k)),
+        None => words::text(pattern).to_string(),
     }
 }
 
@@ -349,12 +349,12 @@ fn bstyle_parts(s: BStyle) -> (&'static str, Option<&'static str>) {
 fn read_bstyle(s: &str) -> BStyle {
     // **柄と修飾に分かれた形を先に見ます。** 分かれていなければ、
     // 今までどおり1語として引きます(古いテンプレートもこれで読めます)
-    if let Some((gara, kazari)) = s.split_once(',') {
-        let gara = read_bstyle_1(gara.trim());
-        if words::is("diagonal", kazari.trim()) && gara == BStyle::DashDot {
+    if let Some((pattern, decoration)) = s.split_once(',') {
+        let pattern = read_bstyle_1(pattern.trim());
+        if words::is("diagonal", decoration.trim()) && pattern == BStyle::DashDot {
             return BStyle::SlantDashDot;
         }
-        return gara;
+        return pattern;
     }
     read_bstyle_1(s)
 }
@@ -388,12 +388,12 @@ fn halign_text(a: HAlign) -> String {
 }
 
 fn read_halign(s: &str) -> HAlign {
-    if let Some((yose, saki)) = s.split_once(',') {
-        let yose = read_halign_1(yose.trim());
-        if words::is("selection", saki.trim()) && yose == HAlign::Center {
+    if let Some((aligned, dest)) = s.split_once(',') {
+        let aligned = read_halign_1(aligned.trim());
+        if words::is("selection", dest.trim()) && aligned == HAlign::Center {
             return HAlign::CenterContinuous;
         }
-        return yose;
+        return aligned;
     }
     read_halign_1(s)
 }
@@ -503,7 +503,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod chokkou_tests {
+mod direct_format_tests {
     use super::{bstyle_text, halign_text, read_bstyle, read_halign};
     use book::{BStyle, HAlign};
 

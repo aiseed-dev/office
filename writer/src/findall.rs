@@ -218,7 +218,7 @@ impl Writer {
     /// Selects a match and brings it into view; the keyboard stays where it is
     pub(crate) fn find_show(&mut self, hit: &Hit) {
         let (s, e) = (hit.start, hit.end);
-        self.hirosa = None;
+        self.extent = None;
         self.find_note = None;
         let hf = matches!(hit.place, Place::HeadFoot { .. });
         if !hf && self.hf_edit.is_some() {

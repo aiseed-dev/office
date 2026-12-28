@@ -98,7 +98,7 @@ impl Writer {
                 p.border.put_side(i, if off { None } else { Some(pens[i]) });
             }
             p.boxed = p.border.top && p.border.bottom && p.border.left && p.border.right;
-            p.border_itta = true;
+            p.border_explicit = true;
         });
     }
 

@@ -37,7 +37,7 @@ fn bordered() -> Document {
     if let Some(typeset::Block::Para(p)) = d.blocks.first_mut() {
         p.border = typeset::ParaBorder { top: true, bottom: true, space_pt: 4.0, w_pt: 1.5, ..Default::default() };
         p.border.pens = [pen("dashed", "8", "4", "FF0000"), None, pen("double", "12", "4", "0000FF"), None, None];
-        p.border_itta = true;
+        p.border_explicit = true;
     }
     d
 }

@@ -124,25 +124,25 @@ pub(super) fn doc_defaults(doc: &mut Document, styles: &str, theme: &str, script
 /// 11pt・段落後 10pt・行間 1.15 を書きます
 fn default_look(doc: &mut Document, styles: &str) {
     if let Some(e) = styles.find("</w:docDefaults>") {
-        let naka = &styles[..e];
+        let inner_xml = &styles[..e];
         let tag = |from: &str, name: &str| -> Option<String> {
             let n = from.find(name)?;
             let k = n + from[n..].find('>')?;
             Some(from[n..k].to_string())
         };
         // 札の中の属性を引く(この節だけの小さな道具)
-        let zoku = |t: &str, key: &str| -> Option<String> {
+        let attrs = |t: &str, key: &str| -> Option<String> {
             let pat = format!("{key}=\"");
             let i = t.find(&pat)? + pat.len();
             let e = t[i..].find('"')? + i;
             Some(t[i..e].to_string())
         };
         // 字の大きさは `w:rPrDefault` の中の `w:sz`(2分の1 pt)
-        if let Some(rp) = naka.find("<w:rPrDefault").and_then(|n| {
-            naka[n..].find("</w:rPrDefault>").map(|e| &naka[n..n + e])
+        if let Some(rp) = inner_xml.find("<w:rPrDefault").and_then(|n| {
+            inner_xml[n..].find("</w:rPrDefault>").map(|e| &inner_xml[n..n + e])
         }) {
             if let Some(t) = tag(rp, "<w:sz ") {
-                if let Some(Ok(h)) = zoku(&t, "w:val").map(|v| v.parse::<f32>()) {
+                if let Some(Ok(h)) = attrs(&t, "w:val").map(|v| v.parse::<f32>()) {
                     doc.size_pt = Some(h / 2.0);
                 }
             }
@@ -151,17 +151,17 @@ fn default_look(doc: &mut Document, styles: &str) {
             // Word's executive summary template says `595959` here, and
             // its body text came out black (2026-09-21)
             if let Some(t) = tag(rp, "<w:color ") {
-                doc.color = zoku(&t, "w:val").filter(|v| !v.is_empty() && v != "auto");
+                doc.color = attrs(&t, "w:val").filter(|v| !v.is_empty() && v != "auto");
             }
             // Font kerning from this size up (`w:kern`, half-points,
             // ECMA-376 17.3.2.19). Recent Word templates say 2 here
             if let Some(t) = tag(rp, "<w:kern ") {
-                doc.kern = zoku(&t, "w:val").and_then(|v| v.parse::<f32>().ok()).map(|h| h / 2.0);
+                doc.kern = attrs(&t, "w:val").and_then(|v| v.parse::<f32>().ok()).map(|h| h / 2.0);
             }
             // The default languages (`w:lang`, 17.3.2.20): Latin text, East Asian text and
             // complex script text
             if let Some(t) = tag(rp, "<w:lang ") {
-                let get = |k: &str| zoku(&t, k).and_then(|v| lang_tag(&v));
+                let get = |k: &str| attrs(&t, k).and_then(|v| lang_tag(&v));
                 doc.lang_default = typeset::DocLang {
                     val: get("w:val"),
                     east_asia: get("w:eastAsia"),
@@ -170,24 +170,24 @@ fn default_look(doc: &mut Document, styles: &str) {
             }
         }
         // 段落の空きと行間は `w:pPrDefault` の中の `w:spacing`
-        if let Some(pp) = naka.find("<w:pPrDefault").and_then(|n| {
-            naka[n..].find("</w:pPrDefault>").map(|e| &naka[n..n + e])
+        if let Some(pp) = inner_xml.find("<w:pPrDefault").and_then(|n| {
+            inner_xml[n..].find("</w:pPrDefault>").map(|e| &inner_xml[n..n + e])
         }) {
             if let Some(t) = tag(pp, "<w:spacing") {
                 // twip の 20 分の1が pt
-                if let Some(Ok(v)) = zoku(&t, "w:after").map(|v| v.parse::<f32>()) {
+                if let Some(Ok(v)) = attrs(&t, "w:after").map(|v| v.parse::<f32>()) {
                     doc.space_after_pt = Some(v / 20.0);
                 }
                 // 240 が1行(docx の決め)。`w:lineRule` が auto のときだけ倍率
-                if zoku(&t, "w:lineRule").as_deref() == Some("auto") {
-                    if let Some(Ok(v)) = zoku(&t, "w:line").map(|v| v.parse::<f32>()) {
+                if attrs(&t, "w:lineRule").as_deref() == Some("auto") {
+                    if let Some(Ok(v)) = attrs(&t, "w:line").map(|v| v.parse::<f32>()) {
                         doc.line_spacing = Some(v / 240.0);
                     }
                 }
             }
             // The default indents (`w:ind`, ECMA-376 17.3.1.12)
             if let Some(t) = tag(pp, "<w:ind") {
-                let v = |k: &str| zoku(&t, k).and_then(|v| v.parse::<i32>().ok());
+                let v = |k: &str| attrs(&t, k).and_then(|v| v.parse::<i32>().ok());
                 doc.ind_default = typeset::StyleParaLook {
                     left_twips: v("w:left").or_else(|| v("w:start")),
                     right_twips: v("w:right").or_else(|| v("w:end")),
@@ -203,7 +203,7 @@ fn default_look(doc: &mut Document, styles: &str) {
             }
             // 揃え(`w:jc`)。Word の入場券の型紙は中央寄せと言います
             if let Some(t) = tag(pp, "<w:jc ") {
-                doc.align = match zoku(&t, "w:val").as_deref() {
+                doc.align = match attrs(&t, "w:val").as_deref() {
                     Some("center") => Some(typeset::Align::Center),
                     Some("right") | Some("end") => Some(typeset::Align::Right),
                     Some("both") => Some(typeset::Align::Justify),

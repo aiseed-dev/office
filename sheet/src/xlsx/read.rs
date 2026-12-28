@@ -213,47 +213,47 @@ pub(super) fn shared_runs(xml: &str) -> Vec<Vec<book::RichRun>> {
 /// で返す。共有文字列と違い番地の手がかりが無いので、字で引く
 pub(super) fn inline_runs(xml: &str) -> std::collections::HashMap<String, Vec<book::RichRun>> {
     let mut out = std::collections::HashMap::new();
-    for naka in bodies_of(xml, "is") {
-        let rs = runs_of(naka);
+    for inner_xml in bodies_of(xml, "is") {
+        let rs = runs_of(inner_xml);
         if rs.is_empty() {
             continue;
         }
-        let moji: String = rs.iter().map(|r| r.text.as_str()).collect();
-        if !moji.is_empty() {
-            out.insert(moji, rs);
+        let text_of: String = rs.iter().map(|r| r.text.as_str()).collect();
+        if !text_of.is_empty() {
+            out.insert(text_of, rs);
         }
     }
     out
 }
 
 /// The runs of the body of one `<si>` (what the writer compares with the runs of a cell)
-pub(super) fn runs_of_si(naka: &str) -> Vec<book::RichRun> {
-    runs_of(naka)
+pub(super) fn runs_of_si(inner_xml: &str) -> Vec<book::RichRun> {
+    runs_of(inner_xml)
 }
 
 /// `<si>` / `<is>` の中身を並び順で返す
 fn bodies_of<'a>(xml: &'a str, tag: &str) -> impl Iterator<Item = &'a str> + 'a {
-    let hiraki = format!("<{tag}>");
-    let toji = format!("</{tag}>");
+    let open_tag = format!("<{tag}>");
+    let closing = format!("</{tag}>");
     let mut rest = xml;
     std::iter::from_fn(move || {
-        let a = rest.find(&hiraki)?;
-        let after = &rest[a + hiraki.len()..];
-        let b = after.find(&toji)?;
-        let naka = &after[..b];
-        rest = &after[b + toji.len()..];
-        Some(naka)
+        let a = rest.find(&open_tag)?;
+        let after = &rest[a + open_tag.len()..];
+        let b = after.find(&closing)?;
+        let inner_xml = &after[..b];
+        rest = &after[b + closing.len()..];
+        Some(inner_xml)
     })
 }
 
 /// `<r>` の並びを run に解く。`<rPr>` の無い run は上書きなし。
 /// ふりがな(`<rPh>`)は `<r>` の外に居るので、ここには混ざらない
-fn runs_of(naka: &str) -> Vec<book::RichRun> {
-    if !naka.contains("<r>") && !naka.contains("<r ") {
+fn runs_of(inner_xml: &str) -> Vec<book::RichRun> {
+    if !inner_xml.contains("<r>") && !inner_xml.contains("<r ") {
         return Vec::new();
     }
     let mut out = Vec::new();
-    let mut rest = naka;
+    let mut rest = inner_xml;
     loop {
         let i = match (rest.find("<r>"), rest.find("<r ")) {
             (Some(a), Some(b)) => a.min(b),
@@ -351,9 +351,9 @@ pub(super) fn xstring(s: &str) -> String {
 }
 
 /// The parts of the reading in a `<si>`: `sb-eb` of each `<rPh>`, joined by commas
-pub(super) fn rph_parts(naka: &str) -> String {
+pub(super) fn rph_parts(inner_xml: &str) -> String {
     let mut out: Vec<String> = Vec::new();
-    let mut rest = naka;
+    let mut rest = inner_xml;
     while let Some(i) = rest.find("<rPh") {
         let r = &rest[i + 4..];
         let tag = &r[..r.find('>').unwrap_or(r.len())];
@@ -372,31 +372,31 @@ pub(super) fn rph_parts(naka: &str) -> String {
 }
 
 fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> {
-    let (hiraki, toji) = (format!("<{tag}>"), format!("</{tag}>"));
+    let (open_tag, closing) = (format!("<{tag}>"), format!("</{tag}>"));
     let mut out = std::collections::HashMap::new();
     let mut rest = xml;
-    while let Some(a) = rest.find(&hiraki) {
-        let after = &rest[a + hiraki.len()..];
-        let Some(b) = after.find(&toji) else { break };
-        let naka = &after[..b];
-        rest = &after[b + toji.len()..];
+    while let Some(a) = rest.find(&open_tag) {
+        let after = &rest[a + open_tag.len()..];
+        let Some(b) = after.find(&closing) else { break };
+        let inner_xml = &after[..b];
+        rest = &after[b + closing.len()..];
         // 飾りが無い(`<r>` を持たない)物は、いまの書き方で足ります。ふりがな
         // (`<rPh>`)のある物は、読みを区切る範囲(sb, eb)と phoneticPr を原文のまま返す
-        if !naka.contains("<r>") && !naka.contains("<r ") && !naka.contains("<rPh") && !naka.contains("<phoneticPr") {
+        if !inner_xml.contains("<r>") && !inner_xml.contains("<r ") && !inner_xml.contains("<rPh") && !inner_xml.contains("<phoneticPr") {
             continue;
         }
         // 飾りを外した字。**ふりがな(`<rPh>`)の中の `<t>` は混ぜません** —
         // 混ぜると「提案見積書テイアンミツモリショ」になります
-        let mut moji = String::new();
+        let mut text_of = String::new();
         let mut reading = String::new();
-        let mut r2 = naka;
+        let mut r2 = inner_xml;
         let mut rph = false;
         while let Some(i) = r2.find("<t") {
             // rPh の中に入ってしまう `<t>` を飛ばす。**読みが2つ以上続くとき**
             // (`</rPh><rPh>`)は、この前の `<t>` からの間だけ見ると取り違えるので、
             // 開きと閉じのどちらが後かで決め、書かれていなければ前のまま
-            let mae = &r2[..i];
-            rph = match (mae.rfind("<rPh"), mae.rfind("</rPh>")) {
+            let before_mm = &r2[..i];
+            rph = match (before_mm.rfind("<rPh"), before_mm.rfind("</rPh>")) {
                 (Some(o), Some(c)) => o > c,
                 (Some(_), None) => true,
                 (None, Some(_)) => false,
@@ -411,22 +411,22 @@ fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> 
             let body = &after_t[j + 1..];
             let Some(k) = body.find("</t>") else { break };
             if !rph {
-                moji.push_str(&xstring(&unesc(&body[..k])));
+                text_of.push_str(&xstring(&unesc(&body[..k])));
             } else {
                 reading.push_str(&xstring(&unesc(&body[..k])));
             }
             r2 = &body[k + 4..];
         }
-        if !moji.is_empty() {
+        if !text_of.is_empty() {
             // The same text with another reading is another string (`text NUL reading`)
             if reading.is_empty() {
-                out.entry(moji).or_insert_with(|| naka.to_string());
+                out.entry(text_of).or_insert_with(|| inner_xml.to_string());
             } else {
                 // Keyed by the parts of the reading too (the same text and reading can be
                 // written in different parts), and by the text and reading alone
-                let seg = rph_parts(naka);
-                out.entry(format!("{moji}\u{0}{reading}\u{0}{seg}")).or_insert_with(|| naka.to_string());
-                out.entry(format!("{moji}\u{0}{reading}")).or_insert_with(|| naka.to_string());
+                let seg = rph_parts(inner_xml);
+                out.entry(format!("{text_of}\u{0}{reading}\u{0}{seg}")).or_insert_with(|| inner_xml.to_string());
+                out.entry(format!("{text_of}\u{0}{reading}")).or_insert_with(|| inner_xml.to_string());
             }
         }
     }
@@ -2466,7 +2466,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         // From here on the readers look at what is outside the cells
         let s = rest.into_owned();
         if !inline.is_empty() {
-            let atari: Vec<(Pos, Vec<book::RichRun>)> = sh
+            let hits: Vec<(Pos, Vec<book::RichRun>)> = sh
                 .cells
                 .iter()
                 .filter_map(|(p, c)| match &c.value {
@@ -2474,7 +2474,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                     _ => None,
                 })
                 .collect();
-            for (p, rs) in atari {
+            for (p, rs) in hits {
                 sh.rich_runs.insert(p, rs);
             }
         }

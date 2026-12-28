@@ -1014,9 +1014,9 @@ pub fn python_candidates() -> Vec<PathBuf> {
     // 1. The virtual environment of the open folder (the default), only when the
     // user trusted the folder. `.venv` first, then `venv` and `.env`.
     if let Some(d) = trusted_work_dir() {
-        for na in [".venv", "venv", ".env"] {
-            push(d.join(na).join("bin/python"));
-            push(d.join(na).join("Scripts/python.exe"));
+        for the_name in [".venv", "venv", ".env"] {
+            push(d.join(the_name).join("bin/python"));
+            push(d.join(the_name).join("Scripts/python.exe"));
         }
     }
     // 2. 走っている実行ファイルから遡った `.venv`(綴りの中から起こしたとき)
@@ -1028,8 +1028,8 @@ pub fn python_candidates() -> Vec<PathBuf> {
     }
     // 3. **よく使われる置き場。** 家の下の仮想環境と、環境の管理の道具
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        for na in [".venv", "venv"] {
-            push(home.join(na).join("bin/python"));
+        for the_name in [".venv", "venv"] {
+            push(home.join(the_name).join("bin/python"));
         }
         // uv / conda / mamba / pyenv。いずれも「環境ごとに1つ」の形
         for (base, mid) in [

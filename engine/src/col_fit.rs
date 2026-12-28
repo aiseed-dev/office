@@ -52,7 +52,7 @@ fn whole_text(n: f64, code: Option<&str>, date1904: bool) -> String {
     if whole.len() <= GENERAL_LEN {
         return whole;
     }
-    book::hyoujun_no_kouho(n).into_iter().find(|s| s.len() <= GENERAL_LEN).unwrap_or(whole)
+    book::general_candidates(n).into_iter().find(|s| s.len() <= GENERAL_LEN).unwrap_or(whole)
 }
 
 /// Makes the columns wide enough for the numbers of the cells from `a` to `b` of sheet `si`.
@@ -86,7 +86,7 @@ pub fn widen(book: &mut Book, si: usize, a: Pos, b: Pos) -> Vec<(u32, Option<f32
     let mut changed = Vec::new();
     for (c, mm) in need {
         let mm = mm.min(basis.chars_to_mm(255.0));
-        if mm > sh.col_haba_mm(c, &basis) {
+        if mm > sh.col_width_mm(c, &basis) {
             changed.push((c, sh.col_mm.insert(c, mm), sh.col_mm_auto.insert(c, mm)));
         }
     }
@@ -116,7 +116,7 @@ mod tests {
     fn a_long_date_makes_its_column_wider_once() {
         let mut b = Book::new();
         let p = put(&mut b, "B2", 46053.5, Some("yyyy/mm/dd hh:mm:ss"));
-        let before = b.sheets[0].col_haba_mm(1, &b.col_basis);
+        let before = b.sheets[0].col_width_mm(1, &b.col_basis);
         assert_eq!(widen(&mut b, 0, p, p), [(1, None, None)]);
         let wide = b.sheets[0].col_mm[&1];
         assert!(wide > before * 1.3, "{before} -> {wide}");

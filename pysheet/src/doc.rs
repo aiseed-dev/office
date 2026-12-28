@@ -392,7 +392,7 @@ fn warn_user(py: Python<'_>, msg: &str) -> PyResult<()> {
 impl PyDoc {
     /// The reading of [`PyDoc::open`], for the kind of file the extension says
     fn open_file(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>, allow_damaged: bool) -> PyResult<PyDoc> {
-        crate::kotoba(lang);
+        crate::set_language_of(lang);
         let from = match images {
             None => typeset::adoc::ImageFrom::default(),
             Some(w) => typeset::adoc::ImageFrom::parse(w).ok_or_else(|| {
@@ -510,7 +510,7 @@ impl PyDoc {
     #[new]
     #[pyo3(signature = (lang = None))]
     fn new(lang: Option<&str>) -> PyDoc {
-        crate::kotoba(lang);
+        crate::set_language_of(lang);
         let mut doc = Document { kinsoku_rules: typeset::KinsokuRules::high(), ..Default::default() };
         // まっさらの文書が保存で持つスタイル定義と**一覧を一致させる** —
         // 書かれる物が見えない一覧は嘘になる。
@@ -609,8 +609,8 @@ impl PyDoc {
         let book = crate::lock(&data.inner)?.book.clone();
         let g = lock(&form.inner)?;
         let f = ops::drawlist::fill_doc_form(&g.doc, &book).map_err(PyValueError::new_err)?;
-        let bessi: Vec<(String, u32, u32)> =
-            f.bessi.iter().map(|o| (o.table.clone(), *o.rows.start(), *o.rows.end())).collect();
+        let overflow: Vec<(String, u32, u32)> =
+            f.overflow.iter().map(|o| (o.table.clone(), *o.rows.start(), *o.rows.end())).collect();
         let (doc, missing) = (f.doc, f.missing);
         Ok((
             PyDoc {
@@ -624,7 +624,7 @@ impl PyDoc {
                 })),
             },
             missing,
-            bessi,
+            overflow,
         ))
     }
 
@@ -1087,11 +1087,11 @@ impl PyDoc {
     /// 台本がそこで止まり、持っている物まで書けなくなります。受けて
     /// 捨てますが、**黙っては捨てません** — ここに足して `unsupported`
     /// に出します(2026-09-01)。
-    fn note_unsupported(&self, na: &str) -> PyResult<()> {
+    fn note_unsupported(&self, the_name: &str) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
-        match g.unsupported.iter_mut().find(|(n, _)| n == na) {
+        match g.unsupported.iter_mut().find(|(n, _)| n == the_name) {
             Some((_, k)) => *k += 1,
-            None => g.unsupported.push((na.to_string(), 1)),
+            None => g.unsupported.push((the_name.to_string(), 1)),
         }
         Ok(())
     }
@@ -1424,8 +1424,8 @@ impl PyDoc {
         let mut g = lock(&self.inner)?;
         // **本体と足した分を別々に見ます。** 両方をつないで可変で借りると
         // 借用が二重になります
-        let doko = g.doc.styles.iter().position(|s| s.name == name || s.id == name);
-        let s = match doko {
+        let where_to = g.doc.styles.iter().position(|s| s.name == name || s.id == name);
+        let s = match where_to {
             Some(i) => &mut g.doc.styles[i],
             None => {
                 let j = g
@@ -1505,9 +1505,9 @@ impl PyDoc {
     /// 正直に断ります(黙って何もしない、はしません)。
     fn remove_style(&self, name: &str) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
-        let mae = g.doc.styles_new.len();
+        let before = g.doc.styles_new.len();
         g.doc.styles_new.retain(|s| s.name != name && s.id != name);
-        if g.doc.styles_new.len() < mae {
+        if g.doc.styles_new.len() < before {
             return Ok(());
         }
         if g.doc.styles.iter().any(|s| s.name == name || s.id == name) {
@@ -1908,12 +1908,12 @@ impl PyDoc {
         shadow: bool,
         page: usize,
     ) -> PyResult<()> {
-        const KATA: [&str; 6] =
+        const KINDS: [&str; 6] =
             ["rect", "roundRect", "ellipse", "rightArrow", "diamond", "line"];
-        if !KATA.contains(&kind) {
+        if !KINDS.contains(&kind) {
             return Err(PyValueError::new_err(format!(
                 "図形に「{kind}」はありません。使えるのは {}",
-                KATA.join(" / ")
+                KINDS.join(" / ")
             )));
         }
         if !(width > 0.0 && height > 0.0) {
@@ -2049,9 +2049,9 @@ fn set_sect_continuous(raw: &str, continuous: bool) -> String {
 /// 幅と高さを直に書き替えたときも `w:orient` を揃えます。前は
 /// `orientation` を使ったときしか札が付かず、`page_width` で横長にすると
 /// Word の「ページ設定」が縦のままでした(2026-08-30)。
-fn muki_wo_soroeru(raw: &str, p: &typeset::PageSetup) -> String {
-    let muki = if p.w_mm > p.h_mm { "landscape" } else { "portrait" };
-    patch_sect_text(raw, "w:pgSz", "w:orient", muki)
+fn match_orientation(raw: &str, p: &typeset::PageSetup) -> String {
+    let direction = if p.w_mm > p.h_mm { "landscape" } else { "portrait" };
+    patch_sect_text(raw, "w:pgSz", "w:orient", direction)
 }
 
 /// 1つの節。idx が途中の節(sectPr を持つ段落の順)の数までなら途中、
@@ -2149,7 +2149,7 @@ impl PySection {
         self.mutate(|p, raw| {
             p.w_mm = v;
             *raw = patch_sect(raw, "w:pgSz", "w:w", mm_twips(v));
-            *raw = muki_wo_soroeru(raw, p);
+            *raw = match_orientation(raw, p);
         })
     }
 
@@ -2163,7 +2163,7 @@ impl PySection {
         self.mutate(|p, raw| {
             p.h_mm = v;
             *raw = patch_sect(raw, "w:pgSz", "w:h", mm_twips(v));
-            *raw = muki_wo_soroeru(raw, p);
+            *raw = match_orientation(raw, p);
         })
     }
 
@@ -2650,11 +2650,11 @@ impl PyParagraph {
 
     /// **持っていない口に書かれたことを帳簿に足す。**
     /// 中身は `Doc.note_unsupported` と同じです。
-    fn note_unsupported(&self, na: &str) -> PyResult<()> {
+    fn note_unsupported(&self, the_name: &str) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
-        match g.unsupported.iter_mut().find(|(n, _)| n == na) {
+        match g.unsupported.iter_mut().find(|(n, _)| n == the_name) {
             Some((_, k)) => *k += 1,
-            None => g.unsupported.push((na.to_string(), 1)),
+            None => g.unsupported.push((the_name.to_string(), 1)),
         }
         Ok(())
     }
@@ -2707,7 +2707,7 @@ impl PyParagraph {
         let v = value.to_ascii_lowercase().replace(' ', "");
         // 見出しと目次は 1〜9 の段を受けます(`style` の getter が返す綴りを
         // そのまま書き戻せるように)。docx の Heading1〜9 / TOC1〜9 と同じです
-        let dan = |head: &str| -> Option<u8> {
+        let para_h_mm = |head: &str| -> Option<u8> {
             v.strip_prefix(head)
                 .and_then(|n| n.parse::<u8>().ok())
                 .filter(|n| (1..=9).contains(n))
@@ -2717,10 +2717,10 @@ impl PyParagraph {
             "title" | "表題" => Some(typeset::ParaStyle::Title),
             "quote" | "引用" => Some(typeset::ParaStyle::Quote),
             "tof" | "図表目次" => Some(typeset::ParaStyle::Tof),
-            _ => dan("heading")
-                .or_else(|| dan("見出し"))
+            _ => para_h_mm("heading")
+                .or_else(|| para_h_mm("見出し"))
                 .map(typeset::ParaStyle::Heading)
-                .or_else(|| dan("toc").or_else(|| dan("目次")).map(typeset::ParaStyle::Toc)),
+                .or_else(|| para_h_mm("toc").or_else(|| para_h_mm("目次")).map(typeset::ParaStyle::Toc)),
         };
         // 箇条書きと番号付きは日本語の名前でも受けます(手引きがこの
         // 書き方です)。Word の組み込みスタイルの名前に直してから探します
@@ -2791,7 +2791,7 @@ impl PyParagraph {
     #[getter]
     fn align(&self) -> PyResult<Option<String>> {
         self.with(|p| {
-            (p.align_itta || p.align != typeset::Align::Left)
+            (p.align_explicit || p.align != typeset::Align::Left)
                 .then(|| align_word(p.align).to_string())
         })
     }
@@ -2812,7 +2812,7 @@ impl PyParagraph {
         };
         self.with_mut(|p| {
             p.align = a;
-            p.align_itta = true;
+            p.align_explicit = true;
         })
     }
 
@@ -3130,28 +3130,28 @@ impl PyRun {
     /// 受け継ぎの情報が消えていました(2026-09-01)。
     #[getter]
     fn bold(&self) -> PyResult<Option<bool>> {
-        self.with(|r| r.fmt.itta.bold.then_some(r.fmt.bold))
+        self.with(|r| r.fmt.explicit.bold.then_some(r.fmt.bold))
     }
 
     #[setter]
     fn set_bold(&self, value: Option<bool>) -> PyResult<()> {
         self.with_mut(|r| {
             r.fmt.bold = value.unwrap_or(false);
-            r.fmt.itta.bold = value.is_some();
+            r.fmt.explicit.bold = value.is_some();
         })
     }
 
     /// 斜体。三択は [`bold`](Self::bold) と同じです。
     #[getter]
     fn italic(&self) -> PyResult<Option<bool>> {
-        self.with(|r| r.fmt.itta.italic.then_some(r.fmt.italic))
+        self.with(|r| r.fmt.explicit.italic.then_some(r.fmt.italic))
     }
 
     #[setter]
     fn set_italic(&self, value: Option<bool>) -> PyResult<()> {
         self.with_mut(|r| {
             r.fmt.italic = value.unwrap_or(false);
-            r.fmt.itta.italic = value.is_some();
+            r.fmt.explicit.italic = value.is_some();
         })
     }
 
@@ -3171,28 +3171,28 @@ impl PyRun {
 
     #[getter]
     fn underline(&self) -> PyResult<Option<bool>> {
-        self.with(|r| r.fmt.itta.underline.then_some(r.fmt.underline))
+        self.with(|r| r.fmt.explicit.underline.then_some(r.fmt.underline))
     }
 
     #[setter]
     fn set_underline(&self, value: Option<bool>) -> PyResult<()> {
         self.with_mut(|r| {
             r.fmt.underline = value.unwrap_or(false);
-            r.fmt.itta.underline = value.is_some();
+            r.fmt.explicit.underline = value.is_some();
         })
     }
 
     /// 取り消し線。三択は [`bold`](Self::bold) と同じです。
     #[getter]
     fn strike(&self) -> PyResult<Option<bool>> {
-        self.with(|r| r.fmt.itta.strike.then_some(r.fmt.strike))
+        self.with(|r| r.fmt.explicit.strike.then_some(r.fmt.strike))
     }
 
     #[setter]
     fn set_strike(&self, value: Option<bool>) -> PyResult<()> {
         self.with_mut(|r| {
             r.fmt.strike = value.unwrap_or(false);
-            r.fmt.itta.strike = value.is_some();
+            r.fmt.explicit.strike = value.is_some();
         })
     }
 
@@ -3431,18 +3431,18 @@ impl PyTable {
         // 埋めてから足します。** 前は断っていましたが、本家(python-docx)は
         // 通る書き方で、断ると台本が止まります(2026-08-28)。等分の値は
         // 紙の幅から余白を引いた物を列の数で割った物 — 見た目は変わりません
-        let haba = t.rows.iter().map(|r| r.len()).max().unwrap_or(0);
+        let wide = t.rows.iter().map(|r| r.len()).max().unwrap_or(0);
         if let Some(w) = width_mm {
-            if t.col_mm.is_empty() && haba > 0 {
+            if t.col_mm.is_empty() && wide > 0 {
                 let pg = page.unwrap_or_default();
-                let tsukaeru = (pg.w_mm - pg.left_mm - pg.right_mm).max(10.0);
-                t.col_mm = vec![tsukaeru / haba as f32; haba];
+                let usable = (pg.w_mm - pg.left_mm - pg.right_mm).max(10.0);
+                t.col_mm = vec![usable / wide as f32; wide];
             }
             t.col_mm.push(w);
         } else if !t.col_mm.is_empty() {
             // 幅を持つ表に幅なしで足すときは、今の平均を入れます
-            let hei = t.col_mm.iter().sum::<f32>() / t.col_mm.len() as f32;
-            t.col_mm.push(hei);
+            let mean_w = t.col_mm.iter().sum::<f32>() / t.col_mm.len() as f32;
+            t.col_mm.push(mean_w);
         }
         for r in t.rows.iter_mut() {
             r.push(empty_cell());
@@ -3728,9 +3728,9 @@ impl PyCell {
             // 横に結ぶ。**呑まれたセルは格子から取り除きます** — 残すと
             // 読み手には「3つ分の1つ + 空2つ = 5列」に見えます
             // (2026-08-27、python-docx で開いて気づきました)
-            let haba = (c1 - c0 + 1) as u8;
+            let wide = (c1 - c0 + 1) as u8;
             t.rows[r0].drain((c0 + 1)..=c1);
-            t.rows[r0][c0].col_span = haba;
+            t.rows[r0][c0].col_span = wide;
         } else {
             // 縦に結ぶ。先頭が Start、続きが Continue
             t.rows[r0][c0].v_merge = typeset::VMerge::Start;
@@ -3809,9 +3809,9 @@ impl PyCell {
         let Some(Block::Table(t)) = g.doc.blocks.get_mut(self.block) else {
             return Err(PyIndexError::new_err("この表はもう文書に無い"));
         };
-        let haba = t.rows.iter().map(|r| r.len()).max().unwrap_or(0);
-        if t.col_mm.len() < haba {
-            t.col_mm.resize(haba, 0.0);
+        let wide = t.rows.iter().map(|r| r.len()).max().unwrap_or(0);
+        if t.col_mm.len() < wide {
+            t.col_mm.resize(wide, 0.0);
         }
         match t.col_mm.get_mut(self.col) {
             Some(w) => *w = value,

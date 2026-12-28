@@ -61,7 +61,7 @@ impl Calc {
         if let Some((_, cols)) = book::theme::SCHEMES.iter().find(|(n, _)| *n == v) {
             self.checkpoint_book();
             // The theme belongs to the book: the step holds it too
-            let old = crate::Hikae::Theme(self.active, self.book.theme.clone());
+            let old = crate::UndoStep::Theme(self.active, self.book.theme.clone());
             if let Some(step) = self.undo_stack.last_mut() {
                 step.push(old);
             }

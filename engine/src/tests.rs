@@ -39,7 +39,7 @@ pub(crate) fn test_font() -> Vec<u8> {
     .clone()
 }
 
-mod kihon {
+mod basic {
     use super::*;
 
     fn font() -> Vec<u8> {
@@ -120,10 +120,10 @@ mod kihon {
                 if l.width_mm() <= measure + 0.1 {
                     continue;
                 }
-                let owari = l.cells.last().expect("空の行が超過している");
-                assert!(KinsokuRules::default().bars_start(owari.ch),
+                let end_at = l.cells.last().expect("空の行が超過している");
+                assert!(KinsokuRules::default().bars_start(end_at.ch),
                     "行長{measure}mm を超過: {:.2}mm 「{}」", l.width_mm(), l.text());
-                assert!(l.width_mm() - owari.w_mm <= measure + 0.1,
+                assert!(l.width_mm() - end_at.w_mm <= measure + 0.1,
                     "はみ出しが1字を超えた: {:.2}mm 「{}」", l.width_mm(), l.text());
             }
         }
@@ -637,8 +637,8 @@ mod list_tests {
         let l0 = &s.lines[0];
         let em2 = l0.cells[0].size_pt * 25.4 / 72.0 * 2.0;
         assert!(l0.cells[0].x_mm.abs() < 0.01, "印は左の余白から: {:?}", l0.text());
-        let honbun = l0.cells.iter().find(|c| c.ch == 'あ').unwrap();
-        assert!((honbun.x_mm - em2).abs() < 0.05, "本文は 2 字の所から: {} vs {em2}", honbun.x_mm);
+        let main_text = l0.cells.iter().find(|c| c.ch == 'あ').unwrap();
+        assert!((main_text.x_mm - em2).abs() < 0.05, "本文は 2 字の所から: {} vs {em2}", main_text.x_mm);
         // 2 つ目の項目は折り返す。2 行目の頭も本文の位置
         let l1 = &s.lines[1];
         assert!(l1.text().starts_with("2."), "2 番目の番号: {:?}", l1.text());
@@ -686,30 +686,30 @@ mod list_tests {
     fn half_width_advances_can_be_replaced_for_ms_fonts() {
         let data = test_font();
         let mut m = Metrics::new(&data).unwrap();
-        let moto = m.advance_mm(' ', 10.0);
-        m.set_hankaku(Some(0.5));
+        let old_one = m.advance_mm(' ', 10.0);
+        m.set_half_width(Some(0.5));
         assert!((m.advance_mm(' ', 10.0) - 5.0 * 25.4 / 72.0).abs() < 0.001, "半角の空白が 0.5em でない");
         assert!((m.advance_mm('A', 10.0) - 5.0 * 25.4 / 72.0).abs() < 0.001);
         assert_eq!(m.advance_mm('あ', 10.0), Metrics::new(&data).unwrap().advance_mm('あ', 10.0), "全角まで変わった");
-        m.set_hankaku(None);
-        assert_eq!(m.advance_mm(' ', 10.0), moto);
+        m.set_half_width(None);
+        assert_eq!(m.advance_mm(' ', 10.0), old_one);
         // run の書体は名前の印で差し替える
-        let na = crate::font::hankaku_name("Hiragino Mincho ProN", 0.5);
+        let na = crate::font::half_width_name("Hiragino Mincho ProN", 0.5);
         let others = vec![(na.clone(), data.clone())];
         let m2 = Metrics::with_fonts(&data, &others).unwrap();
         assert!((m2.advance_for(Some(&na), '1', 12.0) - 6.0 * 25.4 / 72.0).abs() < 0.001, "印の付いた書体で半角が 0.5em でない");
-        assert_eq!(crate::font::split_hankaku(&na), ("Hiragino Mincho ProN", Some(0.5)));
-        assert_eq!(crate::font::split_hankaku("Hiragino Sans"), ("Hiragino Sans", None));
+        assert_eq!(crate::font::split_half_width(&na), ("Hiragino Mincho ProN", Some(0.5)));
+        assert_eq!(crate::font::split_half_width("Hiragino Sans"), ("Hiragino Sans", None));
         // ＭＳ 明朝は、字送りの合う書体が無い機械でだけ代替が出る。Ｐ明朝は出ない
-        let deru = crate::font::hankaku_em("ＭＳ 明朝").is_some();
+        let comes_out = crate::font::half_width_em("ＭＳ 明朝").is_some();
         // (IPAex明朝 is proportional, so it is not a face of the same advances: only IPA明朝 and Ume)
-        let aru = crate::font::substitute("ＭＳ 明朝").is_some_and(|f| {
+        let present = crate::font::substitute("ＭＳ 明朝").is_some_and(|f| {
             let n = f.name.to_lowercase();
             (n.contains("ipa") && !n.contains("ipaex")) || f.name.contains("梅") || n.contains("ume")
         });
-        assert_eq!(deru, !aru, "字送りの合う書体の有無と代替の出方が合わない");
-        assert!(crate::font::hankaku_em("ＭＳ Ｐ明朝").is_none());
-        assert!(crate::font::hankaku_em("游明朝").is_none());
+        assert_eq!(comes_out, !present, "字送りの合う書体の有無と代替の出方が合わない");
+        assert!(crate::font::half_width_em("ＭＳ Ｐ明朝").is_none());
+        assert!(crate::font::half_width_em("游明朝").is_none());
     }
 
     /// **右のインデントは行長を縮める**(docx の `w:ind w:right`。2026-09-09)
@@ -733,9 +733,9 @@ mod list_tests {
         let mut hf = HeadFoot::default();
         assert_eq!(hf_push_mm(&hf, &pg, None, None, 10.5, false, &|_| HfStyle::default()), 12.0, "ヘッダーが無いのに押した");
         hf.paragraphs.push(Paragraph::default());
-        let oshita = hf_push_mm(&hf, &pg, None, None, 10.5, false, &|_| HfStyle::default());
-        let takasa = 10.5 * 1.292 * 25.4 / 72.0;
-        assert!((oshita - (15.0 + takasa)).abs() < 0.05, "距離 + 高さになっていない: {oshita}");
+        let pressed = hf_push_mm(&hf, &pg, None, None, 10.5, false, &|_| HfStyle::default());
+        let height_of = 10.5 * 1.292 * 25.4 / 72.0;
+        assert!((pressed - (15.0 + height_of)).abs() < 0.05, "距離 + 高さになっていない: {pressed}");
         // 余白のほうが広ければ余白のまま
         pg.top_mm = 35.0;
         assert_eq!(hf_push_mm(&hf, &pg, None, None, 10.5, false, &|_| HfStyle::default()), 35.0);
@@ -760,14 +760,14 @@ mod list_tests {
             para: StyleParaLook { space_before_pt: Some(8.0), space_after_pt: Some(0.0), line_spacing: Some(1.0), ..Default::default() },
             ..Default::default()
         };
-        let soko = hf_push_mm(&hf, &pg, Some("x"), Some("x"), 10.0, true, &sty) / PT_TO_MM;
+        let bottom_y = hf_push_mm(&hf, &pg, Some("x"), Some("x"), 10.0, true, &sty) / PT_TO_MM;
         // 21.6 + 8 + 9 × the face's line height; the face here is the
         // engine's fallback, so compare with the same number
-        let gyou = 9.0 * crate::font::line_em(Some("x")).unwrap_or(1.22);
-        assert!((soko - (21.6 + 8.0 + gyou)).abs() < 0.05, "前の空きを数えていない: {soko}pt");
+        let row_text = 9.0 * crate::font::line_em(Some("x")).unwrap_or(1.22);
+        assert!((bottom_y - (21.6 + 8.0 + row_text)).abs() < 0.05, "前の空きを数えていない: {bottom_y}pt");
         // Without the style the paragraph is the line alone, and the margin wins
-        let hadaka = hf_push_mm(&hf, &pg, Some("x"), Some("x"), 10.0, true, &|_| HfStyle { size_pt: Some(9.0), ..Default::default() }) / PT_TO_MM;
-        assert!((hadaka - 36.0).abs() < 0.05, "スタイルが無いのに押した: {hadaka}pt");
+        let pushed_bare = hf_push_mm(&hf, &pg, Some("x"), Some("x"), 10.0, true, &|_| HfStyle { size_pt: Some(9.0), ..Default::default() }) / PT_TO_MM;
+        assert!((pushed_bare - 36.0).abs() < 0.05, "スタイルが無いのに押した: {pushed_bare}pt");
     }
 
     /// **An odt's header is as tall as LibreOffice 25.2 makes it** (measured): the space before
@@ -784,9 +784,9 @@ mod list_tests {
                 hf.paragraphs.push(Paragraph {
                     runs: vec![Run { text: "x".into(), size_pt: Some(9.0), font: Some("DejaVu Sans".into()), fmt: Default::default() }],
                     space_before_pt: before,
-                    before_itta: true,
+                    before_explicit: true,
                     space_after_pt: after,
-                    after_itta: true,
+                    after_explicit: true,
                     line_spacing: ls,
                     ..Default::default()
                 });
@@ -820,10 +820,10 @@ mod list_tests {
     #[test]
     fn an_empty_header_takes_no_room() {
         let pg = PageSetup { top_mm: 12.0, header_mm: 18.0, ..Default::default() };
-        let kara = HeadFoot::default();
-        assert_eq!(hf_push_mm(&kara, &pg, None, None, 10.5, false, &|_| HfStyle::default()), 12.0,
+        let empty_hf = HeadFoot::default();
+        assert_eq!(hf_push_mm(&empty_hf, &pg, None, None, 10.5, false, &|_| HfStyle::default()), 12.0,
             "何も持たないヘッダーが本文を押した");
-        assert_eq!(hf_push_mm(&kara, &pg, None, None, 10.5, true, &|_| HfStyle::default()), pg.bottom_mm,
+        assert_eq!(hf_push_mm(&empty_hf, &pg, None, None, 10.5, true, &|_| HfStyle::default()), pg.bottom_mm,
             "何も持たないフッターが本文を押した");
     }
 
@@ -840,7 +840,7 @@ mod list_tests {
         for (i, b) in d.blocks.iter_mut().enumerate() {
             if let Block::Para(p) = b {
                 p.style_id = Some("a3".into());
-                p.ind_itta = i == 0;
+                p.indent_explicit = i == 0;
             }
         }
         let t = crate::theme::default_theme();
@@ -1012,12 +1012,12 @@ mod list_tests {
     /// own alignment keeps it (2026-09-23).
     #[test]
     fn a_table_style_band_gives_its_vertical_alignment_to_cells_that_state_none() {
-        let cell = |itta: bool| Cellbox {
+        let cell = |explicit: bool| Cellbox {
             paragraphs: vec![Paragraph {
                 runs: vec![Run { text: "a".into(), size_pt: None, font: None, fmt: Default::default() }],
                 ..Default::default()
             }],
-            valign_itta: itta,
+            valign_explicit: explicit,
             ..Default::default()
         };
         let mut d = Document::plain("");
@@ -1130,9 +1130,9 @@ mod list_tests {
     /// white this way (2026-09-23).
     #[test]
     fn a_cell_that_states_no_fill_stays_unpainted_by_the_bands() {
-        let cell = |itta: bool| Cellbox {
+        let cell = |explicit: bool| Cellbox {
             paragraphs: vec![Paragraph::default()],
-            shade_itta: itta,
+            shade_explicit: explicit,
             ..Default::default()
         };
         let mut d = Document::plain("");
@@ -1165,22 +1165,22 @@ mod list_tests {
     /// made by thickening the outline.
     #[test]
     fn a_bold_italic_run_looks_for_the_italic_face_before_the_bold_one() {
-        let kao = |bold: bool, italic: bool| crate::font::Family {
+        let face_data = |bold: bool, italic: bool| crate::font::Family {
             name: "Fam".into(), ascii: "Fam".into(), path: Default::default(), index: 0,
             japanese: false, han: false, hangul: false, cyrillic: false, latin: true, vietnamese: false,
             regular: !bold && !italic, bold, italic, group: "Fam".into(),
             weight: if bold { 700 } else { 400 },
         };
-        let (futsuu, futoi, naname, futonaname) = (kao(false, false), kao(true, false), kao(false, true), kao(true, true));
+        let (ordinary, is_bold, slanted, bold_slanted) = (face_data(false, false), face_data(true, false), face_data(false, true), face_data(true, true));
         let select = |all: Vec<&crate::font::Family>| {
-            crate::font::kao_wo_erabu(all, &futsuu, true, true).map(|f| (f.bold, f.italic))
+            crate::font::choose_face(all, &ordinary, true, true).map(|f| (f.bold, f.italic))
         };
-        assert_eq!(select(vec![&futsuu, &futoi, &naname, &futonaname]), Some((true, true)), "太字の斜体の顔を選ばない");
-        assert_eq!(select(vec![&futsuu, &futoi, &naname]), Some((false, true)), "斜体の顔より太字の顔を先に選んだ");
-        assert_eq!(select(vec![&futsuu, &futoi]), Some((true, false)), "斜体が無いとき太字の顔を選ばない(Univers)");
-        assert_eq!(select(vec![&futsuu]), None, "無い顔を選んだ");
+        assert_eq!(select(vec![&ordinary, &is_bold, &slanted, &bold_slanted]), Some((true, true)), "太字の斜体の顔を選ばない");
+        assert_eq!(select(vec![&ordinary, &is_bold, &slanted]), Some((false, true)), "斜体の顔より太字の顔を先に選んだ");
+        assert_eq!(select(vec![&ordinary, &is_bold]), Some((true, false)), "斜体が無いとき太字の顔を選ばない(Univers)");
+        assert_eq!(select(vec![&ordinary]), None, "無い顔を選んだ");
         // One of the two alone is looked for as before
-        assert_eq!(crate::font::kao_wo_erabu(vec![&futsuu, &futoi], &futsuu, false, true), None, "斜体だけの run が太字の顔を選んだ");
+        assert_eq!(crate::font::choose_face(vec![&ordinary, &is_bold], &ordinary, false, true), None, "斜体だけの run が太字の顔を選んだ");
     }
 
     /// **Paragraphs added to a cell's text take the last paragraph's look**
@@ -1216,8 +1216,8 @@ mod list_tests {
         // The grid alone: no automatic space between "あ" and "a"
         p.auto_space_de = Some(false);
         p.runs.push(Run { text: "あa".into(), size_pt: Some(10.0), font: None, fmt: Default::default() });
-        let aki = 0.5 * 25.4 / 72.0;
-        let sizen = |t: &str, pt: f32| -> f32 {
+        let blank = 0.5 * 25.4 / 72.0;
+        let natural_h = |t: &str, pt: f32| -> f32 {
             let mut q = Paragraph::default();
             q.runs.push(Run { text: t.into(), size_pt: Some(pt), font: None, fmt: Default::default() });
             match &tokenize(&q, &m, &mut NoteCount::default(), 10.0, 0.0).0[0] {
@@ -1225,27 +1225,27 @@ mod list_tests {
                 Tok::Word(cs, ..) => cs.iter().map(|(_, w, _)| *w).sum(),
             }
         };
-        let toks = tokenize(&p, &m, &mut NoteCount::default(), 10.0, aki).0;
+        let toks = tokenize(&p, &m, &mut NoteCount::default(), 10.0, blank).0;
         let w: Vec<f32> = toks.iter().map(|t| match t {
             Tok::One(_, w, ..) | Tok::Space(_, w, ..) => *w,
             Tok::Word(cs, ..) => cs.iter().map(|(_, w, _)| *w).sum(),
         }).collect();
-        assert!((w[0] - (sizen("あ", 10.0) + aki)).abs() < 0.001, "全角に空きが足されていない: {w:?}");
-        assert!((w[1] - (sizen("a", 10.0) + aki)).abs() < 0.001, "half-width letter takes the grid space too: {w:?}");
+        assert!((w[0] - (natural_h("あ", 10.0) + blank)).abs() < 0.001, "全角に空きが足されていない: {w:?}");
+        assert!((w[1] - (natural_h("a", 10.0) + blank)).abs() < 0.001, "half-width letter takes the grid space too: {w:?}");
         // 大きい字も足す空きは同じ(升の倍数には切り上げない)
         let mut big = Paragraph::default();
         big.runs.push(Run { text: "訴".into(), size_pt: Some(18.0), font: None, fmt: Default::default() });
-        let toks = tokenize(&big, &m, &mut NoteCount::default(), 10.0, aki).0;
+        let toks = tokenize(&big, &m, &mut NoteCount::default(), 10.0, blank).0;
         if let Tok::One(_, w0, ..) = &toks[0] {
-            assert!((w0 - (sizen("訴", 18.0) + aki)).abs() < 0.001, "18pt の字の送りが自然の幅 + 空きでない: {w0}");
+            assert!((w0 - (natural_h("訴", 18.0) + blank)).abs() < 0.001, "18pt の字の送りが自然の幅 + 空きでない: {w0}");
         }
         // 負の空きは詰まる
-        let toks = tokenize(&p, &m, &mut NoteCount::default(), 10.0, -aki).0;
-        if let Tok::One(_, w0, ..) = &toks[0] { assert!(*w0 < sizen("あ", 10.0), "負の charSpace で詰まらない"); }
+        let toks = tokenize(&p, &m, &mut NoteCount::default(), 10.0, -blank).0;
+        if let Tok::One(_, w0, ..) = &toks[0] { assert!(*w0 < natural_h("あ", 10.0), "負の charSpace で詰まらない"); }
         // 合わせない段落はそのまま
         p.no_grid = Some(true);
-        let toks = tokenize(&p, &m, &mut NoteCount::default(), 10.0, aki).0;
-        if let Tok::One(_, w0, ..) = &toks[0] { assert!((w0 - sizen("あ", 10.0)).abs() < 0.001, "snapToGrid=0 なのに空きが付いた"); }
+        let toks = tokenize(&p, &m, &mut NoteCount::default(), 10.0, blank).0;
+        if let Tok::One(_, w0, ..) = &toks[0] { assert!((w0 - natural_h("あ", 10.0)).abs() < 0.001, "snapToGrid=0 なのに空きが付いた"); }
         // 負の余白は固定: ヘッダーがあっても押さない
         let pg = PageSetup { top_mm: 20.0, top_fixed: true, header_mm: 15.0, ..Default::default() };
         let mut hf = HeadFoot::default();
@@ -1265,21 +1265,21 @@ mod list_tests {
         let w = m.advance_for(None, 'あ', 10.0);
         // 8字ぶんより少し短い行長。詰め無しでは7字で折れる
         let measure = w * 8.0 - w * 0.5;
-        let nashi = break_para(&p, &m, measure, None, false, &mut NoteCount::default(), 10.0, false, 0.0, false, &KinsokuRules::default());
-        assert_eq!(nashi.len(), 2, "詰め無しで1行に入った: {:?}", nashi.iter().map(|l| l.len()).collect::<Vec<_>>());
-        let ari = break_para(&p, &m, measure, None, false, &mut NoteCount::default(), 10.0, true, 0.0, false, &KinsokuRules::default());
-        assert_eq!(ari.len(), 1, "詰めれば入るのに折った: {:?}", ari.iter().map(|l| l.len()).collect::<Vec<_>>());
+        let none_of = break_para(&p, &m, measure, None, false, &mut NoteCount::default(), 10.0, false, 0.0, false, &KinsokuRules::default());
+        assert_eq!(none_of.len(), 2, "詰め無しで1行に入った: {:?}", none_of.iter().map(|l| l.len()).collect::<Vec<_>>());
+        let on_the_way = break_para(&p, &m, measure, None, false, &mut NoteCount::default(), 10.0, true, 0.0, false, &KinsokuRules::default());
+        assert_eq!(on_the_way.len(), 1, "詰めれば入るのに折った: {:?}", on_the_way.iter().map(|l| l.len()).collect::<Vec<_>>());
         // 3つの約物で w/4 ずつ = 0.75w まで詰められる。足りない 0.5w を同じ割合で
-        let mut cells = ari.into_iter().next().unwrap();
-        let sum = tsumeru(&mut cells, measure, true);
-        narabe(&mut cells, 0.0, 0.0);
+        let mut cells = on_the_way.into_iter().next().unwrap();
+        let sum = squeeze_line(&mut cells, measure, true);
+        line_up(&mut cells, 0.0, 0.0);
         assert!((sum - measure).abs() < 0.01, "詰めた後の幅が行長と違う: {sum} / {measure}");
         // 「（」は自分が左へ寄る(x が前の字の右端より左)
         let i = cells.iter().position(|c| c.ch == '（').unwrap();
         assert!(cells[i].x_mm < cells[i - 1].x_mm + w - 0.01, "開く括弧が左へ寄っていない");
         // 詰めても入らない量なら折る
-        let mienai = break_para(&p, &m, w * 8.0 - w * 1.0, None, false, &mut NoteCount::default(), 10.0, true, 0.0, false, &KinsokuRules::default());
-        assert_eq!(mienai.len(), 2, "詰められる量を超えて1行に押し込んだ");
+        let unseen = break_para(&p, &m, w * 8.0 - w * 1.0, None, false, &mut NoteCount::default(), 10.0, true, 0.0, false, &KinsokuRules::default());
+        assert_eq!(unseen.len(), 2, "詰められる量を超えて1行に押し込んだ");
     }
 
     /// **行グリッド**(docx の `w:docGrid w:linePitch`、2026-09-09)。Word は行の
@@ -1292,15 +1292,15 @@ mod list_tests {
         // 8pt なら書体の自然な高さは 18pt に届かない(既定の書体は 1.75 倍の行送り)
         p.runs.push(Run { text: "あ".into(), size_pt: Some(8.0), font: None, fmt: Default::default() });
         let pitch = 18.0; // 360 twip
-        let hitotsu = 18.0 * 25.4 / 72.0;
-        let nashi = lh_of(&p, &frame, 10.5, None, 0.0);
-        assert!(nashi < hitotsu, "グリッド無しで 18pt を超えている: {nashi}");
-        let aru = lh_of(&p, &frame, 10.5, None, pitch);
-        assert!((aru - hitotsu).abs() < 0.01, "1行送り(18pt)に切り上がっていない: {aru}");
+        let single = 18.0 * 25.4 / 72.0;
+        let none_of = lh_of(&p, &frame, 10.5, None, 0.0);
+        assert!(none_of < single, "グリッド無しで 18pt を超えている: {none_of}");
+        let present = lh_of(&p, &frame, 10.5, None, pitch);
+        assert!((present - single).abs() < 0.01, "1行送り(18pt)に切り上がっていない: {present}");
         // 行送りを超える高さは2行分(書体の無い試験なので切り上げだけを見る)
-        let futatsu = grid_up(hitotsu + 0.1, pitch);
-        assert!((futatsu - hitotsu * 2.0).abs() < 0.01, "2行分に切り上がっていない: {futatsu}");
-        assert!((grid_up(hitotsu, pitch) - hitotsu).abs() < 0.01, "ちょうど1行が2行になった");
+        let two_of = grid_up(single + 0.1, pitch);
+        assert!((two_of - single * 2.0).abs() < 0.01, "2行分に切り上がっていない: {two_of}");
+        assert!((grid_up(single, pitch) - single).abs() < 0.01, "ちょうど1行が2行になった");
         // 合わせない段落はそのまま
         p.no_grid = Some(true);
         assert_eq!(lh_of(&p, &frame, 10.5, None, pitch), lh_of(&p, &frame, 10.5, None, 0.0));
@@ -1592,8 +1592,8 @@ mod vertical_tests {
             fold_vertical(&mut sheet, &pg, y0, 6.0);
             sheet.vert_w[0]
         };
-        let yu = width("游明朝");
-        assert!((yu - 24.0 * 1.714 * PT_TO_MM).abs() < 0.01, "{yu}");
+        let yu_gothic = width("游明朝");
+        assert!((yu_gothic - 24.0 * 1.714 * PT_TO_MM).abs() < 0.01, "{yu_gothic}");
         assert!((width("ＭＳ 明朝") - 24.0 * 1.292 * PT_TO_MM).abs() < 0.01);
     }
 }
@@ -1720,9 +1720,9 @@ mod table_layout_tests {
             let s = layout(&d, &m, &frame);
             s.lines.iter().find(|l| l.text().contains('字')).expect("no line").dip_mm
         };
-        // Hiragino Sans W3 has its own table (agari 1.03em); the style's face has none
+        // Hiragino Sans W3 has its own table (ascent 1.03em); the style's face has none
         let (hira, other) = ("Hiragino Sans W3", "Liberation Serif");
-        if crate::font::agari_em(Some(other)).is_none_or(|a| (a - 1.03).abs() < 0.02) {
+        if crate::font::line_ascent_em(Some(other)).is_none_or(|a| (a - 1.03).abs() < 0.02) {
             return;
         }
         assert!((dip(true, other, hira) - dip(true, hira, hira)).abs() < 0.001);
@@ -1739,7 +1739,7 @@ mod table_layout_tests {
         let with = |pt: f32| {
             let mut d = doc_with_table();
             if let Block::Table(t) = &mut d.blocks[1] {
-                t.borders = TableBorders { bottom: true, ..TableBorders::nashi() };
+                t.borders = TableBorders { bottom: true, ..TableBorders::none_of() };
                 t.borders.pt[2] = pt;
                 t.borders.rgb[2] = Some([0x9A, 0x92, 0xBF]);
             }
@@ -1790,7 +1790,7 @@ mod table_layout_tests {
         let with = |pt: Option<f32>| {
             let mut d = doc_with_table();
             if let Block::Table(t) = &mut d.blocks[1] {
-                t.borders = TableBorders { top: false, left: false, bottom: false, right: false, inside_h: false, inside_v: false, ..TableBorders::nashi() };
+                t.borders = TableBorders { top: false, left: false, bottom: false, right: false, inside_h: false, inside_v: false, ..TableBorders::none_of() };
                 if let Some(pt) = pt {
                     for c in t.rows.last_mut().unwrap() {
                         c.borders.bottom = Some(true);
@@ -1872,7 +1872,7 @@ mod table_layout_tests {
         let with = |above: Option<bool>, below: Option<bool>, table: bool| {
             let mut d = doc_with_table();
             if let Block::Table(t) = &mut d.blocks[1] {
-                t.borders = TableBorders { inside_h: table, ..TableBorders::nashi() };
+                t.borders = TableBorders { inside_h: table, ..TableBorders::none_of() };
                 let pen = |on: bool| on.then(|| BorderPen::plain(2.25, 0.0, None));
                 for (r, side, say) in [(0, 2, above), (1, 0, below)] {
                     for c in &mut t.rows[r] {
@@ -2027,7 +2027,7 @@ mod table_layout_tests {
             s.lines.iter().find(|l| l.text().contains("品名")).expect("セルが無い").y_mm
         };
         let mut d = doc_with_table();
-        let hikui = base(&d);
+        let lower = base(&d);
         let mut at = |pt: f32| -> f32 {
             if let Block::Table(t) = &mut d.blocks[1] {
                 t.rows[0][0].paragraphs[0].line_pt = Some((pt, false));
@@ -2039,7 +2039,7 @@ mod table_layout_tests {
         let (a, b) = (at(20.0), at(30.0));
         assert!(((b - a) - 10.0 * 25.4 / 72.0).abs() < 0.05, "字が箱の底に寄っていない: {a} → {b}");
         // 30pt の箱では、書体の上がりに置くよりはっきり下にある
-        assert!(b - hikui > 3.0, "箱の底に寄っていない: {hikui} → {b}");
+        assert!(b - lower > 3.0, "箱の底に寄っていない: {lower} → {b}");
     }
 
     /// **`exact` のセルは、腰が箱の 4/5 の所に来る**(2026-09-20、Word の
@@ -2121,18 +2121,18 @@ mod table_layout_tests {
             }],
             ..Default::default()
         };
-        let nagai = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん";
-        let mut naka = cell(nagai);
-        naka.v_merge = VMerge::Start;
-        let mut tsuzuki = cell("");
-        tsuzuki.v_merge = VMerge::Continue;
+        let long_text = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん";
+        let mut inner_xml = cell(long_text);
+        inner_xml.v_merge = VMerge::Start;
+        let mut run_on = cell("");
+        run_on.v_merge = VMerge::Continue;
         let mut d = Document::plain("前");
         d.blocks.push(Block::Table(Table {
             col_mm: vec![30.0, 70.0],
             rows: vec![
-                vec![naka, cell("一")],
-                vec![tsuzuki.clone(), cell("二")],
-                vec![tsuzuki, cell("三")],
+                vec![inner_xml, cell("一")],
+                vec![run_on.clone(), cell("二")],
+                vec![run_on, cell("三")],
             ],
             row_mm: vec![6.0, 6.0, 6.0],
             row_exact: vec![true, true, false],
@@ -2146,7 +2146,7 @@ mod table_layout_tests {
         // 結合したセルの中身(3 行以上)は 3 行の合計に入らない分だけ最後の行を伸ばす
         let bottom = s.rules.iter().map(|r| r.at[3].max(r.at[1])).fold(0.0f32, f32::max);
         let top = s.rules.iter().map(|r| r.at[1].min(r.at[3])).fold(f32::MAX, f32::min);
-        let lines_in = s.lines.iter().filter(|l| l.cell.is_some() && l.cells.first().is_some_and(|c| nagai.contains(c.ch))).count();
+        let lines_in = s.lines.iter().filter(|l| l.cell.is_some() && l.cells.first().is_some_and(|c| long_text.contains(c.ch))).count();
         assert!(lines_in >= 3, "結合したセルの中身が折れていない: {lines_in}");
         assert!(bottom - top > 18.0 + 1.0, "最後の行が中身のぶん伸びていない: {}", bottom - top);
     }
@@ -2304,11 +2304,11 @@ mod table_layout_tests {
         }
         let s = layout(&d, &m, &frame);
         let y = |t: &str| s.lines.iter().find(|l| l.text().contains(t)).unwrap().y_mm;
-        let okuri = y("防火戸") - y("品名");
-        assert!((okuri - (8.0 + 0.5 * 25.4 / 72.0)).abs() < 0.01, "行の送りが 8mm + 0.5pt でない: {okuri}");
+        let step_of = y("防火戸") - y("品名");
+        assert!((step_of - (8.0 + 0.5 * 25.4 / 72.0)).abs() < 0.01, "行の送りが 8mm + 0.5pt でない: {step_of}");
         // 罫線を引かない表は足さない
         if let Block::Table(t) = &mut d.blocks[1] {
-            t.borders = TableBorders { top: false, left: false, bottom: false, right: false, inside_h: false, inside_v: false, ..TableBorders::nashi() };
+            t.borders = TableBorders { top: false, left: false, bottom: false, right: false, inside_h: false, inside_v: false, ..TableBorders::none_of() };
         }
         let s = layout(&d, &m, &frame);
         let y = |t: &str| s.lines.iter().find(|l| l.text().contains(t)).unwrap().y_mm;
@@ -3829,13 +3829,13 @@ mod hf_layout_tests {
         let data = metrics();
         let m = Metrics::new(&data).unwrap();
         let pg = PageSetup::default();
-        let moto = Document {
+        let old_one = Document {
             font: Some("MS Mincho".into()),
             font_latin: Some("Microsoft Sans Serif".into()),
             ..Default::default()
         };
         let face_of = |f: &HeadFoot, word: &str| {
-            let lines = layout_hf_with(f, &m, &pg, 6.4, 1, 1, true, DEFAULT_PT, Some(&moto));
+            let lines = layout_hf_with(f, &m, &pg, 6.4, 1, 1, true, DEFAULT_PT, Some(&old_one));
             let l = lines.iter().find(|l| l.text().contains(word)).expect("no text");
             l.cells.iter().find(|c| word.starts_with(c.ch)).expect("no cell").font.clone()
         };
@@ -4140,11 +4140,11 @@ mod section_layout_tests {
     /// 中の字も Word より右から始まっていました(2026-09-22)
     #[test]
     fn a_table_is_as_wide_as_its_own_section() {
-        let hiroi = paper(210.0, 297.0);                       // 余白 20mm
-        let mut semai = hiroi;
-        semai.left_mm = 40.0;
-        semai.right_mm = 40.0;
-        let hyou = Block::Table(Table {
+        let wide_paper = paper(210.0, 297.0);                       // 余白 20mm
+        let mut narrow_paper = wide_paper;
+        narrow_paper.left_mm = 40.0;
+        narrow_paper.right_mm = 40.0;
+        let table_block = Block::Table(Table {
             col_mm: vec![80.0, 80.0],
             rows: vec![vec![
                 Cellbox { paragraphs: vec![Paragraph {
@@ -4159,16 +4159,16 @@ mod section_layout_tests {
             ..Default::default()
         });
         let d = Document {
-            page: Some(semai),
-            blocks: vec![tab("広い節", Some(hiroi)), hyou],
+            page: Some(narrow_paper),
+            blocks: vec![tab("広い節", Some(wide_paper)), table_block],
             ..Default::default()
         };
         let s = layout_for_test(&d);
-        let migi = s.cell_boxes.iter().find(|b| b.col == 1).expect("2 列目が無い");
-        let haba = migi.x_mm + migi.w_mm;
+        let right_cell = s.cell_boxes.iter().find(|b| b.col == 1).expect("2 列目が無い");
+        let total_w = right_cell.x_mm + right_cell.w_mm;
         // 狭い節の行長は 210 - 40 - 40 = 130mm。160mm の表はそこまで縮む
-        assert!((haba - 130.0).abs() < 1.0,
-            "表が自分の節の行長に収まっていない: {haba}mm");
+        assert!((total_w - 130.0).abs() < 1.0,
+            "表が自分の節の行長に収まっていない: {total_w}mm");
     }
 
     /// **A table as wide as `w:tblW w:type="pct"` says, over 100% too.**
@@ -4180,7 +4180,7 @@ mod section_layout_tests {
     /// and lines broke one word early (2026-09-23).
     #[test]
     fn a_table_takes_the_percentage_it_states_even_past_100() {
-        let hyou = |pct: f32| Block::Table(Table {
+        let table_block = |pct: f32| Block::Table(Table {
             col_mm: vec![10.0, 160.0],
             width_pct: Some(pct),
             rows: vec![vec![
@@ -4195,12 +4195,12 @@ mod section_layout_tests {
         });
         // 210mm paper with 20mm margins: the text is 170mm wide
         for (pct, want) in [(100.28f32, 170.0 * 1.0028), (50.0, 85.0)] {
-            let d = Document { page: Some(paper(210.0, 297.0)), blocks: vec![hyou(pct)], ..Default::default() };
+            let d = Document { page: Some(paper(210.0, 297.0)), blocks: vec![table_block(pct)], ..Default::default() };
             let s = layout_for_test(&d);
-            let migi = s.cell_boxes.iter().find(|b| b.col == 1).expect("2 列目が無い");
-            let hidari = s.cell_boxes.iter().find(|b| b.col == 0).expect("1 列目が無い");
-            let haba = migi.x_mm + migi.w_mm - hidari.x_mm;
-            assert!((haba - want).abs() < 0.05, "{pct}% の表が {haba}mm になった({want}mm のはず)");
+            let right_cell = s.cell_boxes.iter().find(|b| b.col == 1).expect("2 列目が無い");
+            let left_cell = s.cell_boxes.iter().find(|b| b.col == 0).expect("1 列目が無い");
+            let total_w = right_cell.x_mm + right_cell.w_mm - left_cell.x_mm;
+            assert!((total_w - want).abs() < 0.05, "{pct}% の表が {total_w}mm になった({want}mm のはず)");
         }
     }
 
@@ -4959,7 +4959,7 @@ mod title_tests {
 }
 
 #[cfg(test)]
-mod fill_honke_tests {
+mod fill_reference_tests {
     use crate::{adoc, fill};
 
     /// **差し込みは本家の `{member}` で書けます**(2026-08-18)。
@@ -4999,7 +4999,7 @@ mod fill_honke_tests {
 }
 
 #[cfg(test)]
-mod adoc_honke_tests {
+mod adoc_reference_tests {
     use crate::adoc;
 
     /// **表のセルは次の行に続く**(本家の作法)。2026-08-18 まで断っていたので、
@@ -5537,7 +5537,7 @@ mod char_format_tests {
 }
 
 #[cfg(test)]
-mod midashi_tests {
+mod heading_tests {
     use super::*;
 
     fn font() -> Vec<u8> {
@@ -5995,9 +5995,9 @@ mod shade_tests {
     fn a_table_cell_follows_its_alignment_and_row_height() {
         use crate::doc::{Align, Block, Cellbox, Document, Paragraph, Run, Table};
         use crate::{layout, Frame, Metrics};
-        let masu = |t: &str, yose: Align, v: book::VAlign| Cellbox {
+        let grid_step = |t: &str, aligned: Align, v: book::VAlign| Cellbox {
             paragraphs: vec![Paragraph {
-                align: yose,
+                align: aligned,
                 runs: vec![Run { text: t.into(), size_pt: None, font: None,
                                  fmt: Default::default() }],
                 ..Default::default()
@@ -6007,13 +6007,13 @@ mod shade_tests {
         };
         let mut t = Table {
             rows: vec![vec![
-                masu("左", Align::Left, book::VAlign::Top),
-                masu("中", Align::Center, book::VAlign::Middle),
+                grid_step("左", Align::Left, book::VAlign::Top),
+                grid_step("中", Align::Center, book::VAlign::Middle),
             ]],
             col_mm: vec![60.0, 60.0],
             ..Default::default()
         };
-        let hiku = |t: &Table| {
+        let draw = |t: &Table| {
             let mut d = Document::default();
             d.blocks = vec![Block::Table(t.clone())];
             let f = crate::font::default_family("ja").expect("書体");
@@ -6021,23 +6021,23 @@ mod shade_tests {
             let m = Metrics::new(&bytes).expect("測れない");
             layout(&d, &m, &Frame { measure_mm: 130.0, line_height_mm: 6.0, y0_mm: 20.0})
         };
-        let x_of = |t: &Table, ji: char| {
-            hiku(t).lines.iter().flat_map(|l| l.cells.clone())
-                .find(|c| c.ch == ji).map(|c| c.x_mm).expect("字が無い")
+        let x_of = |t: &Table, glyph: char| {
+            draw(t).lines.iter().flat_map(|l| l.cells.clone())
+                .find(|c| c.ch == glyph).map(|c| c.x_mm).expect("字が無い")
         };
         // **同じセルを左揃えにしたときより右に来る**のが中央揃えです
-        let migi = x_of(&t, '中');
-        let mut hidari = t.clone();
-        hidari.rows[0][1].paragraphs[0].align = Align::Left;
-        let hidari_x = x_of(&hidari, '中');
-        assert!(migi > hidari_x + 20.0,
-            "中央揃えが効いていない: 左 {hidari_x} / 中央 {migi}");
-        let s = hiku(&t);
+        let right_cell = x_of(&t, '中');
+        let mut left_cell = t.clone();
+        left_cell.rows[0][1].paragraphs[0].align = Align::Left;
+        let left_x = x_of(&left_cell, '中');
+        assert!(right_cell > left_x + 20.0,
+            "中央揃えが効いていない: 左 {left_x} / 中央 {right_cell}");
+        let s = draw(&t);
         // 行の高さを言えば、その分だけ縦の中央が下がる
         let y0 = s.lines.iter().find(|l| l.cells.iter().any(|c| c.ch == '中'))
             .map(|l| l.y_mm).expect("行が無い");
         t.row_mm = vec![40.0];
-        let s2 = hiku(&t);
+        let s2 = draw(&t);
         let y1 = s2.lines.iter().find(|l| l.cells.iter().any(|c| c.ch == '中'))
             .map(|l| l.y_mm).expect("行が無い");
         assert!(y1 > y0 + 10.0, "行の高さか縦の揃えが効いていない: {y0} {y1}");
@@ -6046,7 +6046,7 @@ mod shade_tests {
 }
 
 #[cfg(test)]
-mod atama_no_gazou_tests {
+mod leading_pictures_tests {
     use crate::{layout, Frame, Metrics};
 
     /// **頭の絵は前の行の字に食い込みません。** 行間 1.5 の段落に 10mm の
@@ -6074,20 +6074,20 @@ mod atama_no_gazou_tests {
             d.push_para(p);
             let frame = Frame { measure_mm: 150.0, line_height_mm: 6.4, y0_mm: 24.0};
             let s = layout(&d, &m, &frame);
-            let mae = s.lines[0].y_mm;
+            let space_above = s.lines[0].y_mm;
             let (_, r, _) = &s.images[0];
             // **ベースラインより下、では足りません。** 前の行の字の足が
             // そこまで伸びています。書体の足の深さを空けます
-            // (2026-09-02。`1 - agari_em` が 0 になっていて、絵の上端が
+            // (2026-09-02。`1 - line_ascent_em` が 0 になっていて、絵の上端が
             // ちょうどベースラインに乗り、画面で字に重なっていました)
-            let ashi = crate::font::ashi_em(Some(&na))
+            let foot = crate::font::line_foot_em(Some(&na))
                 .map(|e| e * d.base_pt() * 25.4 / 72.0)
                 .expect("足の深さが引けない");
-            assert!(ashi > 0.1, "足の深さが 0 に近い: {ashi}");
-            assert!(r[1] >= mae + ashi - 0.01,
+            assert!(foot > 0.1, "足の深さが 0 に近い: {foot}");
+            assert!(r[1] >= space_above + foot - 0.01,
                 "行間 {ls}: 絵の上端 {:.2} が前の行の字の足({:.2})に食い込む",
-                r[1], mae + ashi);
-            assert!(r[1] - mae < 4.0, "行間 {ls}: 絵の上が空きすぎ({:.2})", r[1] - mae);
+                r[1], space_above + foot);
+            assert!(r[1] - space_above < 4.0, "行間 {ls}: 絵の上が空きすぎ({:.2})", r[1] - space_above);
             // A picture alone in its paragraph is a line box of the picture's
             // height: the line's y is BASE_UP_MM below the picture's top, as for
             // any line box (Word's PDF of sample/事業のご報告.docx: the text after
@@ -6338,20 +6338,20 @@ mod space_between_tests {
 
     /// Lay out two paragraphs (18pt after, 6pt before) and return the
     /// distance between their baselines
-    fn aida(no_html: bool) -> f32 {
+    fn gap_between(no_html: bool) -> f32 {
         let data = test_font();
         let m = Metrics::new(&data).unwrap();
-        let hako = |text: &str| Paragraph {
+        let box_h = |text: &str| Paragraph {
             runs: vec![Run { text: text.into(), size_pt: Some(10.0), font: None, fmt: Default::default() }],
             ..Default::default()
         };
-        let mut ue = hako("うえ");
-        ue.space_after_pt = 18.0;
-        let mut sita = hako("した");
-        sita.space_before_pt = 6.0;
+        let mut upper = box_h("うえ");
+        upper.space_after_pt = 18.0;
+        let mut low_y = box_h("した");
+        low_y.space_before_pt = 6.0;
         let d = Document {
             no_html_auto_space: no_html,
-            blocks: vec![Block::Para(ue), Block::Para(sita)],
+            blocks: vec![Block::Para(upper), Block::Para(low_y)],
             ..Default::default()
         };
         let s = layout(&d, &m, &Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 });
@@ -6362,10 +6362,10 @@ mod space_between_tests {
     #[test]
     fn the_larger_of_the_two_spaces_is_the_space_between() {
         // HTML spacing (no such setting): 18pt and 6pt overlap into 18pt
-        let html = aida(false);
+        let html = gap_between(false);
         // The old Word spacing (`w:doNotUseHTMLParagraphAutoSpacing`): 24pt
-        let mukashi = aida(true);
-        let sa = mukashi - html;
+        let as_before = gap_between(true);
+        let sa = as_before - html;
         assert!((sa - 6.0 * 25.4 / 72.0).abs() < 0.01,
             "重ねる側と足す側の差が「前の空き」6pt にならない: {sa}mm");
     }
@@ -6811,8 +6811,8 @@ mod bookmark_edit_tests {
         assert_eq!(lines("○○○○○○○○○○", o, &KinsokuRules::odf()), ["○○○○", "○○○○", "○○"]);
     }
 
-    fn lines_of(p: &Paragraph, m: &Metrics, measure: f32, moji: f32) -> Vec<String> {
-        break_para(p, m, measure, None, false, &mut NoteCount::default(), 10.0, false, moji, false, &KinsokuRules::odf())
+    fn lines_of(p: &Paragraph, m: &Metrics, measure: f32, text_of: f32) -> Vec<String> {
+        break_para(p, m, measure, None, false, &mut NoteCount::default(), 10.0, false, text_of, false, &KinsokuRules::odf())
             .iter().map(|l| l.iter().map(|c| c.ch).collect()).collect()
     }
 
@@ -6869,10 +6869,10 @@ mod bookmark_edit_tests {
         let data = test_font();
         let m = Metrics::new(&data).unwrap();
         let w = m.advance_for(None, 'あ', 10.0);
-        let lens = |spacing: f32, moji: f32| -> usize {
+        let lens = |spacing: f32, text_of: f32| -> usize {
             let mut p = para_of(&"あ".repeat(30));
             p.runs[0].fmt.spacing_pt = spacing;
-            lines_of(&p, &m, w * 10.0 + 0.1, moji)[0].chars().count()
+            lines_of(&p, &m, w * 10.0 + 0.1, text_of)[0].chars().count()
         };
         let doc = crate::Document { odf_source: true, ..Default::default() };
         let _rules = crate::font::line_rules(&doc);
@@ -8325,7 +8325,7 @@ mod floating_picture_copy_tests {
 /// The heights of the lines of an odt (LibreOffice 26.8.3.1, 2026-12-26)
 #[cfg(test)]
 mod odf_line_tests {
-    use crate::font::{self, empty_okuri_em, line_rules, no_line_height, line_em};
+    use crate::font::{self, empty_line_em, line_rules, no_line_height, line_em};
     use crate::layout::lh_of;
     use crate::{layout, Align, Block, Document, Frame, Metrics, PageSetup, Paragraph, Run};
 
@@ -8347,10 +8347,10 @@ mod odf_line_tests {
         {
             let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
             assert!((line_em(name).unwrap() - plain * 1.27).abs() < 1e-4);
-            assert!((empty_okuri_em(name).unwrap() - plain).abs() < 1e-4);
+            assert!((empty_line_em(name).unwrap() - plain).abs() < 1e-4);
             let latin = font::list().iter().find(|f| f.regular && f.latin && !f.han && font::letters_of(&f.name).is_some_and(|l| !l.has('漢')));
             if let Some(f) = latin {
-                assert_eq!(line_em(Some(&f.name)), empty_okuri_em(Some(&f.name)));
+                assert_eq!(line_em(Some(&f.name)), empty_line_em(Some(&f.name)));
             }
             // A docx laid out in between keeps Word's heights
             let _w = line_rules(&Document::default());
@@ -8367,7 +8367,7 @@ mod odf_line_tests {
         let name = Some(ja.name.as_str());
         assert_eq!(font::odf_line_pt(name, 10.0, false), None, "a docx has no such rule");
         let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
-        let em = empty_okuri_em(name).unwrap();
+        let em = empty_line_em(name).unwrap();
         for pt in [5.0, 7.5, 9.0, 10.5, 12.0, 16.0] {
             let plain = font::odf_line_pt(name, pt, true).unwrap() * 20.0;
             assert!((plain - plain.round()).abs() < 1e-3 && (plain - em * pt * 20.0).abs() < 0.64, "{pt}pt: {plain}");
@@ -8501,7 +8501,7 @@ mod odf_line_tests {
         // the table ends
         let tops = |left: [Cellbox; 3], valign: book::VAlign| -> Vec<i32> {
             let rows = left.into_iter().map(|c| vec![c, Cellbox { valign, ..cell(0.0, 0.0) }]).collect();
-            let table = Table { rows, borders: TableBorders::nashi(), ..Default::default() };
+            let table = Table { rows, borders: TableBorders::none_of(), ..Default::default() };
             let mut d = odt(&[]);
             d.blocks = vec![Block::Table(table), Block::Para(Paragraph { line_pt: Some((15.0, true)), ..para("b", "x", 10.0) })];
             let data = font::load(font::for_text(None, "abc".chars()).expect("a font").0).expect("the font file");
@@ -8537,7 +8537,7 @@ mod odf_line_tests {
                     vec![cell(if k == 0 { lines } else { 1 }, v(k)), two, cell(1, VMerge::None)]
                 })
                 .collect();
-            let table = Table { rows, borders: TableBorders::nashi(), row_mm: vec![0.0, 0.0, 15.0 * MM], row_exact: vec![false, false, fixed], ..Default::default() };
+            let table = Table { rows, borders: TableBorders::none_of(), row_mm: vec![0.0, 0.0, 15.0 * MM], row_exact: vec![false, false, fixed], ..Default::default() };
             let d = Document { odf_source: odf, blocks: vec![Block::Table(table)], ..Default::default() };
             let s = layout(&d, &m, &FRAME);
             (0..3).map(|k| (s.cell_boxes.iter().find(|b| b.row == k && b.col == 2).unwrap().h_mm / MM).round() as i32).collect()
@@ -8566,7 +8566,7 @@ mod odf_line_tests {
                 mar_mm: Some([pad[0] * MM, 0.0, pad[1] * MM, 0.0]),
                 ..Default::default()
             };
-            let table = Table { rows: (0..4).map(|_| vec![cell()]).collect(), borders: TableBorders::nashi(), row_mm: vec![5.0; 4], row_exact: vec![fixed; 4], ..Default::default() };
+            let table = Table { rows: (0..4).map(|_| vec![cell()]).collect(), borders: TableBorders::none_of(), row_mm: vec![5.0; 4], row_exact: vec![fixed; 4], ..Default::default() };
             let mut d = odt(&[]);
             let mark = |t: &str| Block::Para(Paragraph { line_pt: Some((15.0, true)), ..para(t, "x", 10.0) });
             d.blocks = vec![mark("b"), Block::Table(table), mark("c")];
@@ -8631,7 +8631,7 @@ mod odf_line_tests {
         let heights = |w: Option<f32>| -> Vec<f32> {
             let mut held = mark("c");
             held.anchors = w.map(anchor).into_iter().collect();
-            let table = Table { rows: vec![vec![Cellbox { paragraphs: vec![bare(), mark("t")], mar_mm: Some([0.0; 4]), ..Default::default() }]], borders: TableBorders::nashi(), ..Default::default() };
+            let table = Table { rows: vec![vec![Cellbox { paragraphs: vec![bare(), mark("t")], mar_mm: Some([0.0; 4]), ..Default::default() }]], borders: TableBorders::none_of(), ..Default::default() };
             let far = Paragraph { page_break_before: true, ..mark("f") };
             let blocks = vec![mark("a"), bare(), mark("b"), held, bare(), mark("d")].into_iter().map(Block::Para).chain([Block::Table(table), Block::Para(far), Block::Para(bare()), Block::Para(mark("g"))]).collect();
             let d = Document { odf_source: true, page: Some(PageSetup::default()), blocks, ..Default::default() };
@@ -8659,7 +8659,7 @@ mod odf_line_tests {
             p.runs.push(para("漢", &ja.name, 16.0).runs.remove(0));
             p.line_spacing = spacing;
             let cell = Cellbox { paragraphs: vec![p.clone()], mar_mm: Some([0.0; 4]), ..Default::default() };
-            let table = Table { rows: vec![vec![cell]], borders: TableBorders::nashi(), ..Default::default() };
+            let table = Table { rows: vec![vec![cell]], borders: TableBorders::none_of(), ..Default::default() };
             let at = |b: Block| {
                 let mut d = odt(&[]);
                 d.blocks = vec![b];

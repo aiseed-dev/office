@@ -25,7 +25,7 @@ fn the_number_fields_of_the_paragraph_panel_write_the_paragraph(cx: &mut gpui::T
         this.rp_apply("p-isp", 0.5);
         let p = para0(this);
         assert!((p.space_after_pt - 28.346).abs() < 0.1, "space after {}", p.space_after_pt);
-        assert!(p.after_itta, "the paragraph must state its spacing");
+        assert!(p.after_explicit, "the paragraph must state its spacing");
         assert_eq!(p.left_twips, 1134);
         assert!(p.first_line_twips < 0, "hanging is a negative first line");
         assert_eq!(this.rp_value_text("p-il"), "2 センチ".replace("センチ", ui::t!("rp_cm")));
@@ -146,7 +146,7 @@ fn the_paragraph_dialog_writes_every_tab(cx: &mut gpui::TestAppContext) {
         assert!(this.dlg.is_none());
         let p = para0(this);
         assert_eq!(p.align, Align::Justify);
-        assert!(p.align_itta);
+        assert!(p.align_explicit);
         assert_eq!(p.left_twips, 567);
         assert!(p.page_break_before);
         assert_eq!(p.keep_lines, Some(true));
@@ -158,7 +158,7 @@ fn the_paragraph_dialog_writes_every_tab(cx: &mut gpui::TestAppContext) {
         assert!((p.runs[0].fmt.spacing_pt - 1.0).abs() < 0.001);
         assert_eq!(p.tab_stops.len(), 2);
         assert_eq!(p.tab_stops[1].kind, typeset::TabKind::Right);
-        assert!(p.tabs_itta);
+        assert!(p.tabs_explicit);
         // Open again: the values come back
         this.dlg_open_para();
         assert!(this.dlg_checked("d-pbb"));

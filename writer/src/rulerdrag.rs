@@ -177,7 +177,7 @@ impl Writer {
                 }
                 self.para(move |p| {
                     p.tab_stops = list.clone();
-                    p.tabs_itta = true;
+                    p.tabs_explicit = true;
                 });
             }
         }

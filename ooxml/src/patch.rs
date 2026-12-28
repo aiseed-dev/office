@@ -24,15 +24,15 @@ use std::io::{Cursor, Read, Write};
 /// **A Word template filled from a data book**: the bytes of the new file,
 /// and the names the data lacks altogether (filled with nothing).
 pub fn fill_template(template: &[u8], data: &book::Book) -> Result<(Vec<u8>, Vec<String>), String> {
-    let mut zin = zip::ZipArchive::new(Cursor::new(template)).map_err(|e| e.to_string())?;
-    crate::zipguard::zip_guard(&mut zin)?;
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(template)).map_err(|e| e.to_string())?;
+    crate::zipguard::zip_guard(&mut zip_in)?;
     // A template with a faulty part gives a file with the same fault (`book::package`)
     let broken = book::package::inspect(template).broken;
     if !broken.is_empty() {
         return Err(book::package::message(&broken));
     }
     let answers = Data::new(data);
-    let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+    let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
     let parts: Vec<String> = names
         .iter()
         .filter(|n| {
@@ -45,7 +45,7 @@ pub fn fill_template(template: &[u8], data: &book::Book) -> Result<(Vec<u8>, Vec
     let mut asked: Vec<String> = Vec::new();
     for p in &parts {
         let mut xml = String::new();
-        zin.by_name(p).map_err(|e| e.to_string())?.read_to_string(&mut xml).map_err(|e| e.to_string())?;
+        zip_in.by_name(p).map_err(|e| e.to_string())?.read_to_string(&mut xml).map_err(|e| e.to_string())?;
         let filled = fill_part(&xml, &answers, &mut asked);
         if filled != xml {
             changed.push((p.clone(), filled));
@@ -59,8 +59,8 @@ pub fn fill_template(template: &[u8], data: &book::Book) -> Result<(Vec<u8>, Vec
         let mut zout = zip::ZipWriter::new(&mut out);
         let opts: zip::write::FileOptions<'_, ()> =
             zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-        for i in 0..zin.len() {
-            let f = zin.by_index_raw(i).map_err(|e| e.to_string())?;
+        for i in 0..zip_in.len() {
+            let f = zip_in.by_index_raw(i).map_err(|e| e.to_string())?;
             let name = f.name().to_string();
             match changed.iter().find(|(n, _)| *n == name) {
                 Some((_, xml)) => {
@@ -396,12 +396,12 @@ mod tests {
     fn data() -> Book {
         let mut b = Book::new();
         b.sheets.clear();
-        let mut kihon = Sheet::new("基本");
+        let mut base = Sheet::new("基本");
         for (r, (k, v)) in [("氏名", "山田 花子"), ("宛名", "千代田商事 御中"), ("日付", "2026-09-29")].iter().enumerate() {
-            kihon.set(Pos::new(r as u32, 0), Cell::input(k));
-            kihon.set(Pos::new(r as u32, 1), Cell::input(v));
+            base.set(Pos::new(r as u32, 0), Cell::input(k));
+            base.set(Pos::new(r as u32, 1), Cell::input(v));
         }
-        b.sheets.push(kihon);
+        b.sheets.push(base);
         b
     }
 
@@ -479,10 +479,10 @@ mod tests {
                 })
                 .collect()
         };
-        for ((na, a), (nb, b)) in parts(&src).iter().zip(parts(&out).iter()) {
-            assert_eq!(na, nb);
-            if na != "word/document.xml" {
-                assert_eq!(a, b, "{na} changed");
+        for ((the_name, a), (nb, b)) in parts(&src).iter().zip(parts(&out).iter()) {
+            assert_eq!(the_name, nb);
+            if the_name != "word/document.xml" {
+                assert_eq!(a, b, "{the_name} changed");
             }
         }
         let (back, _) = crate::read(Cursor::new(&out)).unwrap();

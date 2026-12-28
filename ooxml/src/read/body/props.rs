@@ -50,16 +50,16 @@ impl BodyReader {
             // `w:val="0"` says "not bold", so it is not enough that the element is there. **That it
             // is there is remembered too**: a run that says nothing takes the style's look, and one
             // that says no puts the style's look off
-            b"b" => { self.fmt.bold = on(e); self.fmt.itta.bold = true }
-            b"i" => { self.fmt.italic = on(e); self.fmt.itta.italic = true }
+            b"b" => { self.fmt.bold = on(e); self.fmt.explicit.bold = true }
+            b"i" => { self.fmt.italic = on(e); self.fmt.explicit.italic = true }
             b"u" => {
                 self.fmt.underline = attr(e, "val").as_deref() != Some("none");
-                self.fmt.itta.underline = true;
+                self.fmt.explicit.underline = true;
                 // A plain single line is what the model writes by itself
                 self.fmt.u_kept = kept_attrs(e, &["val", "color", "themeColor", "themeTint", "themeShade"], None)
                     .filter(|k| k.attrs.iter().any(|(n, v)| !(n == "w:val" && v == "single")));
             }
-            b"strike" => { self.fmt.strike = on(e); self.fmt.itta.strike = true }
+            b"strike" => { self.fmt.strike = on(e); self.fmt.explicit.strike = true }
             b"caps" => self.fmt.caps = on(e),
             b"snapToGrid" if !self.in_ppr => self.fmt.no_snap = !on(e),
             b"noProof" if !self.in_ppr => self.fmt.no_proof = on(e),
@@ -71,7 +71,7 @@ impl BodyReader {
             b"w" => self.fmt.w_pct = number(e, "val").unwrap_or(0.0),
             b"color" => {
                 self.fmt.color = colour(e, "val");
-                self.fmt.itta.color = true;
+                self.fmt.explicit.color = true;
                 self.fmt.color_kept = kept_attrs(e, &["themeColor", "themeTint", "themeShade"], self.fmt.color.clone());
             }
             // Font kerning from this size up (half-points, 17.3.2.19)
@@ -108,7 +108,7 @@ impl BodyReader {
         if let Some(c) = face("cs") {
             self.fmt.cs.get_or_insert_with(Default::default).font = Some(c);
         }
-        self.font = erabu_font("", &self.font_ea, &self.font_latin, self.hint_ea);
+        self.font = choose_font("", &self.font_ea, &self.font_latin, self.hint_ea);
         if self.in_ppr { self.mark_font = self.font.clone(); }
     }
 
@@ -151,9 +151,9 @@ impl BodyReader {
             b"ind" => {
                 // The level of the paragraph's own list stands under what the element states
                 // (`w:numPr` comes before `w:ind` in `w:pPr`)
-                let level = self.list_id.and_then(|n| g.sagari.get(&(n, self.ilvl))).map(|l| (l.0, -l.1));
+                let level = self.list_id.and_then(|n| g.descent.get(&(n, self.ilvl))).map(|l| (l.0, -l.1));
                 let ind = read_ind(e, level);
-                self.ind_itta = ind.stated;
+                self.indent_explicit = ind.stated;
                 self.indent = ind.steps;
                 [self.left_twips, self.right_twips, self.first_line] = ind.twips;
                 self.first_line_chars = ind.first_line_chars;
@@ -165,7 +165,7 @@ impl BodyReader {
             b"autoSpaceDN" if !self.in_rpr => self.auto_space_dn = Some(on(e)),
             b"spacing" => self.para_spacing(e),
             b"jc" => {
-                self.align_itta = true;
+                self.align_explicit = true;
                 if let Some(v) = attr(e, "val") { self.align = Align::from_docx(&v); }
             }
             // (`w:shd` of a cell is in [`BodyReader::cell_property`])
@@ -182,10 +182,10 @@ impl BodyReader {
     }
 
     fn para_spacing(&mut self, e: &Elem<'_>) {
-        (self.line_spacing, self.line_pt) = gyou_bairitsu(number(e, "line"), attr(e, "lineRule"));
+        (self.line_spacing, self.line_pt) = line_multiple(number(e, "line"), attr(e, "lineRule"));
         // A multiple of the line the paragraph states itself,
         // a single line included (17.3.1.33)
-        self.line_itta = self.line_spacing > 0.0;
+        self.line_explicit = self.line_spacing > 0.0;
         // The space above and below the paragraph (twips)
         let pt = |n: &str| number(e, n).map(|v| v / 20.0);
         self.space_before_pt = pt("before").unwrap_or(0.0).max(0.0);
@@ -194,8 +194,8 @@ impl BodyReader {
         // (typeset::Paragraph::auto_before)
         self.auto_before = attr(e, "beforeAutospacing").map(|v| on_str(&v));
         self.auto_after = attr(e, "afterAutospacing").map(|v| on_str(&v));
-        self.before_itta = attr(e, "before").is_some();
-        self.after_itta = attr(e, "after").is_some();
+        self.before_explicit = attr(e, "before").is_some();
+        self.after_explicit = attr(e, "after").is_some();
         // `w:beforeLines` and `w:afterLines` (17.3.1.33), kept for the save
         self.para_rev.spacing_lines =
             kept_attrs(e, &["beforeLines", "afterLines"], Some(spacing_key(self.space_before_pt, self.space_after_pt)));
@@ -208,26 +208,26 @@ impl BodyReader {
         self.list_off = n == Some(0);
         // 段の字下げ(numbering.xml の `w:ind`)を既定として当てる。
         // 段落自身の `w:ind` は後に来るので、あれば上書きされる
-        if let Some((left, hang, no_tab)) = n.and_then(|n| g.sagari.get(&(n, self.ilvl)).copied()) {
+        if let Some((left, hang, no_tab)) = n.and_then(|n| g.descent.get(&(n, self.ilvl)).copied()) {
             self.left_twips = left;
             self.first_line = -hang;
             self.list_no_tab = no_tab;
         }
         // **文書が決めた印を先に引きます**(2026-08-31)。
         // 無い docx は今までどおり numId の決め打ちです
-        self.list_text = n.and_then(|n| g.shirushi.get(&(n, self.ilvl)).cloned()).map(
-            |(t, kazu, iro, katachi)| {
-                self.list = if kazu { ListKind::Number } else { ListKind::Bullet };
-                self.list_color = iro.color;
-                self.list_size_pt = iro.size_pt;
-                self.list_jc = iro.jc;
-                self.list_fmt = Some(katachi);
+        self.list_text = n.and_then(|n| g.mark_of.get(&(n, self.ilvl)).cloned()).map(
+            |(t, number_of, rgb_hex, shape_text)| {
+                self.list = if number_of { ListKind::Number } else { ListKind::Bullet };
+                self.list_color = rgb_hex.color;
+                self.list_size_pt = rgb_hex.size_pt;
+                self.list_jc = rgb_hex.jc;
+                self.list_fmt = Some(shape_text);
                 t
             },
         );
         // A list of ours that came from a multilevel tile of the gallery is
         // that preset again (its levels count and look as the gallery shows)
-        if let Some((pid, ..)) = n.and_then(|n| g.shirushi.get(&(n, PRESET_KEY))) {
+        if let Some((pid, ..)) = n.and_then(|n| g.mark_of.get(&(n, PRESET_KEY))) {
             self.list_id = n.zip(pid.parse::<u8>().ok()).map(|(n, id)| typeset::preset_list_id(id, n));
         }
         if self.list_text.is_none() {

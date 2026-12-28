@@ -21,7 +21,7 @@ fn main() {
 
     // HTML なら、読んで分けて、もう一度 HTML にするまでを見る
     if path.to_lowercase().ends_with(".html") || path.to_lowercase().ends_with(".htm") {
-        return hakaru_html(&path, &bytes);
+        return measure_html(&path, &bytes);
     }
 
     // ---- docx の側 ----
@@ -66,7 +66,7 @@ fn main() {
 ///
 /// Word が書き出した HTML は、見た目の指定が本文に絡みついている。分けると
 /// どれだけ減るのか、そして**中身が残るのか**を数で見る。
-fn hakaru_html(path: &str, bytes: &[u8]) {
+fn measure_html(path: &str, bytes: &[u8]) {
     let src = String::from_utf8_lossy(bytes).to_string();
     println!("== {path}");
     println!("元の HTML: {} 行 / {} 字", src.lines().count(), src.chars().count());

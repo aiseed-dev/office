@@ -8,9 +8,9 @@ use crate::wrap::WrapPlan;
 use std::collections::HashMap;
 
 pub(crate) fn break_para(para: &Paragraph, m: &Metrics, measure: f32, marker: Option<&str>,
-              hyphenate: bool, notes: &mut NoteCount, base: f32, tsume: bool, moji: f32,
+              hyphenate: bool, notes: &mut NoteCount, base: f32, squeeze: bool, text_of: f32,
               wrap_trail: bool, kin: &KinsokuRules) -> Vec<Vec<Cell>> {
-    break_para_with(para, m, measure, marker, hyphenate, notes, base, tsume, moji, wrap_trail, kin, None, None)
+    break_para_with(para, m, measure, marker, hyphenate, notes, base, squeeze, text_of, wrap_trail, kin, None, None)
 }
 
 /// [`break_para`] with the first `narrow.0` lines `narrow.1` mm shorter: the room a drop cap
@@ -18,22 +18,22 @@ pub(crate) fn break_para(para: &Paragraph, m: &Metrics, measure: f32, marker: Op
 /// drawings ([`crate::wrap::WrapPlan`]) and a stretch that a word does not fit in is refused
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marker: Option<&str>,
-              hyphenate: bool, notes: &mut NoteCount, base: f32, tsume: bool, moji: f32,
+              hyphenate: bool, notes: &mut NoteCount, base: f32, squeeze: bool, text_of: f32,
               wrap_trail: bool, kin: &KinsokuRules, narrow: Option<(usize, f32)>,
               plan: Option<&mut WrapPlan>) -> Vec<Vec<Cell>> {
     // A heading is larger and bold ([`head_scale`]). Only the size of the runs that state none
     // grows: what a run states goes before its style, as in a docx
     let scale = para_scale(para);
     let base = base * scale;
-    let (toks, kerns, auto_gaps) = tokenize_odf(para, m, notes, base, moji, kin.uax14);
+    let (toks, kerns, auto_gaps) = tokenize_odf(para, m, notes, base, text_of, kin.uax14);
     let mut b = Breaker {
-        para, m, kin, hyphenate, tsume, wrap_trail, measure, narrow, plan, base, kerns, auto_gaps,
+        para, m, kin, hyphenate, squeeze, wrap_trail, measure, narrow, plan, base, kerns, auto_gaps,
         kinsoku: para.flags.kinsoku_on(),
         overflow: para.flags.overflow_on(),
         // Only the length of the first line changes here; the caller moves its letters
         first: first_line_mm(para, base),
-        on_grid: moji != 0.0 && crate::font::odf_lines() && para.snaps_to_grid(),
-        shrinks: para.align == Align::Justify && crate::font::odf_shrinks() && !on_char_grid(para, moji),
+        on_grid: text_of != 0.0 && crate::font::odf_lines() && para.snaps_to_grid(),
+        shrinks: para.align == Align::Justify && crate::font::odf_shrinks() && !on_char_grid(para, text_of),
         indent: (para.right_twips.max(0) as f32) / 20.0 * PT_TO_MM,
         tab_over: crate::font::odf_tab_over_mm(),
         past_indent: None,
@@ -70,7 +70,7 @@ struct Breaker<'a, 'f> {
     overflow: bool,
     hyphenate: bool,
     /// Punctuation may get narrower to keep a character on the line
-    tsume: bool,
+    squeeze: bool,
     /// `w:wrapTrailSpaces`: the spaces that end a line are broken too
     wrap_trail: bool,
     measure: f32,
@@ -519,9 +519,9 @@ impl Breaker<'_, '_> {
             return true;
         }
         let uncounted = self.uncounted(tok);
-        // Characters may get narrower for it: punctuation ([`tsume_yoyuu`], Word's
+        // Characters may get narrower for it: punctuation ([`squeeze_room`], Word's
         // `compressPunctuation`), and the spaces of a justified line of an odt
-        let punctuation = if self.tsume { tsume_goukei(cur) + tsume_goukei(cells) } else { 0.0 };
+        let punctuation = if self.squeeze { squeeze_total(cur) + squeeze_total(cells) } else { 0.0 };
         let give = if self.shrinks { odf_give(cur, tok) } else { 0.0 };
         // **A hair of room, 0.003mm**: a right tab that is clamped to the end
         // of the line is laid to end exactly there, and float rounding put
@@ -617,7 +617,7 @@ impl Breaker<'_, '_> {
         let (kin, cur, room) = (self.kin, &self.cur, measure + FIT_EPS_MM);
         let ja = |c: &Cell| {
             c.fmt.lang.as_deref().is_some_and(|l| l.split('-').next() == Some("ja"))
-                && !c.fmt.itta.asian
+                && !c.fmt.explicit.asian
                 && !c.ch.is_whitespace()
                 && crate::font::odf_script(c.ch) != Some(true)
         };

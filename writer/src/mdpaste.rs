@@ -61,7 +61,7 @@ impl Writer {
         }
         if self.target == Target::Body {
             let one = matches!(blocks.as_slice(), [typeset::Block::Para(p)] if is_plain(p) && !has_break(p));
-            if one && self.hirosa.is_none() {
+            if one && self.extent.is_none() {
                 self.paste_paras(blocks)
             } else {
                 self.dress_for_docx(&mut blocks);
@@ -82,9 +82,9 @@ impl Writer {
             return false;
         }
         if self.target != Target::Body {
-            return self.hirosa.is_none() && !self.in_external_table();
+            return self.extent.is_none() && !self.in_external_table();
         }
-        if self.hirosa.is_some() {
+        if self.extent.is_some() {
             return true;
         }
         let (pi, _) = self.cursor_para();
@@ -115,7 +115,7 @@ impl Writer {
                 typeset::Block::Table(t) => {
                     for p in t.rows.iter_mut().flatten().flat_map(|c| &mut c.paragraphs) {
                         linked(p);
-                        (p.before_itta, p.after_itta) = (true, true);
+                        (p.before_explicit, p.after_explicit) = (true, true);
                     }
                 }
             }
@@ -151,9 +151,9 @@ impl Writer {
     /// Whole blocks in the body: around them the paragraph of the caret is split, and an empty
     /// one is replaced. The caret goes to the end of what was pasted
     fn paste_md_blocks(&mut self, blocks: Vec<typeset::Block>) -> bool {
-        if self.hirosa.is_some() {
+        if self.extent.is_some() {
             let all = self.all_selected();
-            self.hirosa_torisaru();
+            self.extent_remove();
             self.plain_after_all(all);
         }
         if self.ed.has_selection() {

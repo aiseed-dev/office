@@ -322,7 +322,7 @@ impl Paragraph {
         fn mark(r: &mut Run, rev: &Revision) {
             let c = rev.colour();
             r.fmt.color = Some(c.to_string());
-            r.fmt.itta.color = true;
+            r.fmt.explicit.color = true;
             if rev.kind.removes_text() {
                 r.fmt.strike = true;
             } else {

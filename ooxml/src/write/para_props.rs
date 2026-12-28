@@ -32,7 +32,7 @@ pub(super) fn write_ppr(w: &mut Out, p: &Paragraph) {
         // 何も飾りの無い普通の段落だけ pPr ごと書かれず、行の高さが
         // 入りません(2026-08-29 に 200 段落の文書で、見出し1つにしか
         // 入っていないのを見て気づきました)
-        || SARA.with(|c| c.get())
+        || NEW_DOC.with(|c| c.get())
         || !p.tab_stops.is_empty()
         || !p.tab_clears.is_empty()
         || p.frame_pr.is_some()
@@ -45,23 +45,23 @@ pub(super) fn write_ppr(w: &mut Out, p: &Paragraph) {
         || p.keep_next.is_some()
         || p.keep_lines.is_some()
         || p.contextual_spacing.is_some()
-        || p.line_itta
+        || p.line_explicit
         // A line height in points (`w:lineRule` exact or atLeast) on a paragraph
         // with nothing else to write was dropped with its `w:pPr`
         || p.line_pt.is_some()
         || p.widow_control.is_some()
         || p.no_grid.is_some()
-        || p.align_itta
-        || p.ind_itta || p.ind_chars.is_some()
+        || p.align_explicit
+        || p.indent_explicit || p.ind_chars.is_some()
         || p.left_twips != 0
         || p.right_twips != 0
         || p.first_line_chars.is_some()
-        || p.border.aru()
+        || p.border.present()
         || p.border.stated()
         || p.auto_before.is_some()
         || p.auto_after.is_some()
-        || p.before_itta
-        || p.after_itta
+        || p.before_explicit
+        || p.after_explicit
         || p.auto_space_de.is_some()
         || p.auto_space_dn.is_some()
         || p.flags != typeset::ParaFlags::default()
@@ -251,10 +251,10 @@ fn borders(w: &mut Out, p: &Paragraph) {
     // with its one width and one space, each `single` and `auto`. A
     // paragraph that is only `boxed` (the screen's switch) gets the
     // four sides
-    let sides = if p.border.aru() || p.border.stated() {
+    let sides = if p.border.present() || p.border.stated() {
         Some(p.border)
     } else if p.boxed {
-        Some(typeset::ParaBorder { space_pt: 4.0, w_pt: 0.5, ..typeset::ParaBorder::kakomi() })
+        Some(typeset::ParaBorder { space_pt: 4.0, w_pt: 0.5, ..typeset::ParaBorder::boxed_all() })
     } else {
         None
     };
@@ -262,7 +262,7 @@ fn borders(w: &mut Out, p: &Paragraph) {
         w.write_event(Event::Start(BS::new("w:pBdr"))).unwrap();
         // The pens the file stated, `none` sides included, while the model
         // still agrees with them
-        let stated = if p.border.aru() || p.border.stated() { p.border.pens_to_write() } else { None };
+        let stated = if p.border.present() || p.border.stated() { p.border.pens_to_write() } else { None };
         if let Some(pens) = stated {
             for (side, pen) in ["top", "left", "bottom", "right", "between"].into_iter().zip(pens) {
                 if let Some(pen) = pen {
@@ -288,7 +288,7 @@ fn borders(w: &mut Out, p: &Paragraph) {
                 b.push_attribute(("w:sz", ((bd.w_pt * 8.0).round() as i64).max(2).to_string().as_str()));
             }
             b.push_attribute(("w:space", (bd.space_pt.round() as i64).max(0).to_string().as_str()));
-            b.push_attribute(("w:color", if p.border.aru() { "auto" } else { "000000" }));
+            b.push_attribute(("w:color", if p.border.present() { "auto" } else { "000000" }));
             w.write_event(Event::Empty(b)).unwrap();
         }
         w.write_event(Event::End(BytesEnd::new("w:pBdr"))).unwrap();
@@ -344,13 +344,13 @@ fn shade_and_tabs(w: &mut Out, p: &Paragraph) {
             };
             e.push_attribute(("w:val", val));
             if let Some(l) = t.leader {
-                let na = match l {
+                let the_name = match l {
                     '.' => "dot",
                     '\u{00B7}' => "middleDot",
                     '-' => "hyphen",
                     _ => "underscore",
                 };
-                e.push_attribute(("w:leader", na));
+                e.push_attribute(("w:leader", the_name));
             }
             e.push_attribute(("w:pos", t.twips.to_string().as_str()));
             w.write_event(Event::Empty(e)).unwrap();
@@ -439,21 +439,21 @@ fn spacing(w: &mut Out, p: &Paragraph) {
     // **倍率の指定がある段落は触りません。** 絶対の高さで書くと
     // 「1.5倍」という指定そのものが消え、開き直すと別の数になります
     // (2026-08-29 に往復の試験が落ちて気づきました)
-    let gyou_tw = (SARA.with(|c| c.get()) && !has_line_spacing).then(|| {
+    let line_tw = (NEW_DOC.with(|c| c.get()) && !has_line_spacing).then(|| {
         let lh = typeset::LINE_MM * p.spacing() * typeset::head_scale_of(p.style);
         (lh * 72.0 * 20.0 / 25.4).round() as u32
     });
-    if has_line_spacing || p.line_itta || before > 0 || after > 0 || gyou_tw.is_some()
-        || p.line_pt.is_some() || p.before_itta || p.after_itta
+    if has_line_spacing || p.line_explicit || before > 0 || after > 0 || line_tw.is_some()
+        || p.line_pt.is_some() || p.before_explicit || p.after_explicit
         || p.auto_before.is_some() || p.auto_after.is_some() || p.rev.spacing_lines.is_some()
     {
         let mut sp = BS::new("w:spacing");
         // A `w:before` or `w:after` of 0 the paragraph stated takes away the
         // style's space, so it is written too
-        if before > 0 || p.before_itta {
+        if before > 0 || p.before_explicit {
             sp.push_attribute(("w:before", before.to_string().as_str()));
         }
-        if after > 0 || p.after_itta {
+        if after > 0 || p.after_explicit {
             sp.push_attribute(("w:after", after.to_string().as_str()));
         }
         // `w:beforeLines` and `w:afterLines` of the file (17.3.1.33), while the space is the one
@@ -472,17 +472,17 @@ fn spacing(w: &mut Out, p: &Paragraph) {
                 sp.push_attribute((name, if v { "1" } else { "0" }));
             }
         }
-        if let Some((pt, chodo)) = p.line_pt {
+        if let Some((pt, is_exact)) = p.line_pt {
             sp.push_attribute(("w:line", ((pt * 20.0).round() as i64).to_string().as_str()));
-            sp.push_attribute(("w:lineRule", if chodo { "exact" } else { "atLeast" }));
-        } else if let Some(tw) = gyou_tw {
+            sp.push_attribute(("w:lineRule", if is_exact { "exact" } else { "atLeast" }));
+        } else if let Some(tw) = line_tw {
             // **`atLeast`(この高さ以上)にします。** `exact` だと、
             // 段落の中に大きい字があるとき Word が字を切ります。
             // 普通の本文では natural(字の 1.15 倍ほど)より
             // こちらの方が高いので、同じ高さになります
             sp.push_attribute(("w:line", tw.to_string().as_str()));
             sp.push_attribute(("w:lineRule", "atLeast"));
-        } else if has_line_spacing || p.line_itta {
+        } else if has_line_spacing || p.line_explicit {
             // A multiple of 1.0 is written only for a paragraph that stated it
             sp.push_attribute(("w:line", ((p.spacing() * 240.0).round() as u32).to_string().as_str()));
             sp.push_attribute(("w:lineRule", "auto"));
@@ -502,7 +502,7 @@ fn indents(w: &mut Out, p: &Paragraph) {
     let own_def = p.list != ListKind::None && !(ORIG_NUM.with(|c| c.get()) && p.list_id.is_some_and(of_file));
     let indent_step = if own_def { 0 } else { p.indent };
     if indent_step > 0 || p.left_twips != 0 || p.right_twips != 0 || p.first_line_twips != 0
-        || p.first_line_chars.is_some() || p.ind_itta || p.ind_chars.is_some()
+        || p.first_line_chars.is_some() || p.indent_explicit || p.ind_chars.is_some()
     {
         let mut ind = BS::new("w:ind");
         // The twips as they were read (2026-08-30). Rounded to steps
@@ -526,7 +526,7 @@ fn indents(w: &mut Out, p: &Paragraph) {
         // A 0 that is stated puts the style's indent away, and stays stated. (A 0 the file
         // gave in characters is written so below)
         let zero = |side: usize| {
-            p.ind_itta && !p.ind_open(side) && chars.is_none_or(|c| {
+            p.indent_explicit && !p.ind_open(side) && chars.is_none_or(|c| {
                 c.zero[side] || ![c.left.is_some(), c.right.is_some(), c.first_line.is_some() || c.hanging.is_some()][side]
             })
         };
@@ -589,7 +589,7 @@ fn alignment(w: &mut Out, p: &Paragraph) {
         }
         w.write_event(Event::Empty(e)).unwrap();
     }
-    if p.align != Align::Left || p.align_itta {
+    if p.align != Align::Left || p.align_explicit {
         let mut jc = BS::new("w:jc");
         jc.push_attribute(("w:val", p.align.as_docx()));
         w.write_event(Event::Empty(jc)).unwrap();

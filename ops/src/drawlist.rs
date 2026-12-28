@@ -12,9 +12,9 @@ use paper::grid::Wanted;
 fn font_files(b: &book::Book) -> Result<Vec<(String, paper::drawlist::FontFile)>, String> {
     Ok(crate::pdf::book_fonts(b)?
         .into_iter()
-        .filter_map(|(na, fam)| {
+        .filter_map(|(the_name, fam)| {
             let data = typeset::font::load(fam).ok()?;
-            Some((na, paper::drawlist::FontFile {
+            Some((the_name, paper::drawlist::FontFile {
                 name: fam.name.clone(),
                 file: fam.path.display().to_string(),
                 index: fam.index,
@@ -27,7 +27,7 @@ fn font_files(b: &book::Book) -> Result<Vec<(String, paper::drawlist::FontFile)>
 fn lay_out(b: &book::Book, wanted: &[Wanted]) -> Result<Value, String> {
     let sheets = crate::pdf::printed_sheets(b)?;
     let files = font_files(b)?;
-    let fonts: Vec<(String, Vec<u8>)> = files.iter().map(|(na, f)| (na.clone(), f.data.clone())).collect();
+    let fonts: Vec<(String, Vec<u8>)> = files.iter().map(|(the_name, f)| (the_name.clone(), f.data.clone())).collect();
     let leaves = paper::grid::book_leaves_fonts(&sheets, &fonts, wanted)?;
     let first = sheets[0].1;
     let ff: Vec<paper::drawlist::FontFile> = files.into_iter().map(|(_, f)| f).collect();
@@ -61,7 +61,7 @@ pub fn fill_form(
     let sheets = crate::pdf::printed_sheets(&filled)?;
     let fonts: Vec<(String, Vec<u8>)> = font_files(&filled)?
         .into_iter()
-        .map(|(na, f)| (na, f.data))
+        .map(|(the_name, f)| (the_name, f.data))
         .collect();
     let leaves = paper::grid::book_leaves_fonts(&sheets, &fonts, &wanted)?;
     drop(sheets);
@@ -73,7 +73,7 @@ pub fn fill_form(
         let (Some(t), Some(cell)) = (find(&format!("t{i}")), find(&format!("c{i}"))) else { continue };
         let s = &filled.sheets[c.sheet];
         // The print scale: the cell as laid out against its width in the book
-        let own = s.col_haba_mm(c.at.col, &filled.col_basis);
+        let own = s.col_width_mm(c.at.col, &filled.col_basis);
         let scale = if own > 0.0 { cell.w_mm / own } else { 1.0 };
         // A little room round the chars (the em box)
         let (pad_x, pad_y) = (t.h_mm * 0.3, t.h_mm * 0.15);
@@ -269,7 +269,7 @@ pub fn fill_doc_form(form: &typeset::Document, data: &book::Book) -> Result<type
 
 /// The family, bold and italic a resolved run font names. The layout marks
 /// the name of a run's font with the face it was resolved to (`#weight=bold`)
-/// and with the advance of its half-width letters (`#hankaku=0.5`).
+/// and with the advance of its half-width letters (`#half_width=0.5`).
 fn marked_face(name: &str) -> (&str, bool, bool) {
     let weight = name
         .split_once(typeset::font::WEIGHT_MARK)
@@ -294,12 +294,12 @@ fn marked_face(name: &str) -> (&str, bool, bool) {
 fn doc_font_files(fonts: &[(String, Vec<u8>)]) -> Vec<paper::drawlist::FontFile> {
     fonts
         .iter()
-        .map(|(na, data)| {
-            let (plain, bold, italic) = marked_face(na);
+        .map(|(the_name, data)| {
+            let (plain, bold, italic) = marked_face(the_name);
             let fam = typeset::font::face_for_weight(plain, bold, italic)
                 .or_else(|| typeset::font::for_document(Some(plain)).ok().map(|(f, _)| f));
             paper::drawlist::FontFile {
-                name: fam.map(|f| f.name.clone()).unwrap_or_else(|| na.clone()),
+                name: fam.map(|f| f.name.clone()).unwrap_or_else(|| the_name.clone()),
                 file: fam.map(|f| f.path.display().to_string()).unwrap_or_default(),
                 index: fam.map(|f| f.index).unwrap_or(0),
                 data: data.clone(),

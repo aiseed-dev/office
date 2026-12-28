@@ -21,7 +21,7 @@ fn main() {
             })
             .collect();
         let cols: Vec<String> = (0..nc)
-            .map(|c| format!("[{}]", sh.col_haba_mm(c, &book.col_basis) * 72.0 / 25.4))
+            .map(|c| format!("[{}]", sh.col_width_mm(c, &book.col_basis) * 72.0 / 25.4))
             .collect();
         sheets.push(format!(
             "{{\"name\":{:?},\"row_pt\":[{}],\"col_pt\":[{}]}}",

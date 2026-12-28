@@ -132,7 +132,7 @@ pub(super) fn with_objects(grid: &Grid, setup: &PrintSetup, (mut rows, mut cols)
     };
     let row_mm = |r: u32| if grid.row_hidden.contains(&r) { 0.0 } else { row_print_mm(grid, r, &setup.col_basis, 1.0) };
     let col_mm = |c: u32| {
-        if grid.col_hidden.contains(&c) { 0.0 } else { grid.col_haba_mm(c, &setup.col_basis) * setup.col_basis.col_print }
+        if grid.col_hidden.contains(&c) { 0.0 } else { grid.col_width_mm(c, &setup.col_basis) * setup.col_basis.col_print }
     };
     let mut cover = |at: book::Pos, (dx, dy): (f32, f32), (w, h): (f32, f32)| {
         rows = rows.max(reach(at.row, 1_048_575, (dy + h) * MM_PX, &row_mm) + 1);
@@ -190,7 +190,7 @@ impl<'a> Lay<'a> {
         // The hidden rows and columns, those of a closed group too, are not printed
         let col_mm = (c0..c0 + (c1 - c0).max(1))
             .map(|c| {
-                if grid.col_hidden.contains(&c) { 0.0 } else { col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), scale) }
+                if grid.col_hidden.contains(&c) { 0.0 } else { col_print_mm(&setup.col_basis, grid.col_width_mm(c, &setup.col_basis), scale) }
             })
             .collect();
         // Titles outside of what is printed are not repeated

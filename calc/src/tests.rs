@@ -1265,12 +1265,12 @@ mod equation_tests {
     /// 確かめだけ: 組めた絵の寸法が画面の画素に写り、壊れた式は断られる
     #[test]
     fn equations_are_typeset_by_the_engine() {
-        let k = typeset::math::kumu(r"\frac{a}{b}+\sqrt{x^2+1}", 11.0, None).unwrap();
+        let k = typeset::math::set_formula(r"\frac{a}{b}+\sqrt{x^2+1}", 11.0, None).unwrap();
         assert!(k.png.starts_with(&[0x89, b'P', b'N', b'G']), "PNG が出ていない");
         let (w, h) = image_px(&k.png).expect("大きさが読めない");
         assert!(w > 40 && h > 20, "清書が小さすぎる: {w}x{h}");
         // 読めない式は黙って白紙にせず、ちゃんと失敗する
-        assert!(typeset::math::kumu(r"\frac{a", 11.0, None).is_err(), "壊れた式が通ってしまった");
+        assert!(typeset::math::set_formula(r"\frac{a", 11.0, None).is_err(), "壊れた式が通ってしまった");
     }
 }
 
@@ -2224,11 +2224,11 @@ mod pivot_tests {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
             assert!(!this.page_preview, "はじめは標準のはず");
-            let moto = this.zoom;
+            let old_one = this.zoom;
             this.run_cmd("view-pagebreak", cx);
             assert!(this.page_preview, "切り替わっていない");
             assert!(this.show_breaks, "切れ目が出ていない");
-            assert!(this.zoom < moto, "縮んでいない");
+            assert!(this.zoom < old_one, "縮んでいない");
             // もう一度押しても何も起きない(同じ表示なので)
             let z = this.zoom;
             this.run_cmd("view-pagebreak", cx);
@@ -2236,7 +2236,7 @@ mod pivot_tests {
             this.run_cmd("view-normal", cx);
             assert!(!this.page_preview, "標準に戻っていない");
             assert!(!this.show_breaks, "切れ目が残っている");
-            assert_eq!(this.zoom, moto, "倍率が戻っていない");
+            assert_eq!(this.zoom, old_one, "倍率が戻っていない");
         });
     }
 
@@ -2353,9 +2353,9 @@ mod pivot_tests {
         c.update(cx, |this, cx| {
             this.shape_sel = Some(0);
             this.shape_multi.clear();
-            let mae = this.book.sheets[0].shapes_new[0].at;
+            let before_mm = this.book.sheets[0].shapes_new[0].at;
             this.run_cmd("img-movefrwd", cx);
-            assert_ne!(this.book.sheets[0].shapes_new[0].at, mae, "並びが変わっていない");
+            assert_ne!(this.book.sheets[0].shapes_new[0].at, before_mm, "並びが変わっていない");
         });
     }
 
@@ -3742,12 +3742,12 @@ mod recalc_tests {
         }
         let mut buf = std::io::Cursor::new(Vec::new());
         sheet::xlsx::write(&b, &mut buf).unwrap();
-        let mut zin = zip::ZipArchive::new(std::io::Cursor::new(buf.into_inner())).unwrap();
+        let mut zip_in = zip::ZipArchive::new(std::io::Cursor::new(buf.into_inner())).unwrap();
         let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+        let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
         for name in names {
             let mut data = Vec::new();
-            zin.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
+            zip_in.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
             if name == "xl/worksheets/sheet1.xml" {
                 let x = String::from_utf8(data).unwrap();
                 data = x[..x.find("r=\"A7\"").unwrap()].as_bytes().to_vec();
@@ -10688,20 +10688,20 @@ mod socket_one_step_tests {
                 let r = ops::handle(this, &line);
                 assert!(r.contains("\"ok\":true"), "the write did not go through: {r}");
             };
-            let ji = |this: &Calc, r: u32| {
+            let glyph = |this: &Calc, r: u32| {
                 this.book.sheets[0].get(Pos::new(r, 0)).map(|c| c.value.display())
             };
             call(this, r#"{"a1":"A1","values":[["一"]]}"#);
-            assert_eq!(ji(this, 0).as_deref(), Some("一"), "1回目が入らない");
+            assert_eq!(glyph(this, 0).as_deref(), Some("一"), "1回目が入らない");
             call(this, r#"{"a1":"A2","values":[["二"]]}"#);
-            assert_eq!(ji(this, 1).as_deref(), Some("二"), "2回目が入らない");
+            assert_eq!(glyph(this, 1).as_deref(), Some("二"), "2回目が入らない");
 
             // **1手ずつ戻ります。** 2回の書き込みは2手で、まとめて消えません
             this.undo_sheet();
-            assert_eq!(ji(this, 1), None, "2回目が1手で戻らない");
-            assert_eq!(ji(this, 0).as_deref(), Some("一"), "1回目まで戻ってしまった");
+            assert_eq!(glyph(this, 1), None, "2回目が1手で戻らない");
+            assert_eq!(glyph(this, 0).as_deref(), Some("一"), "1回目まで戻ってしまった");
             this.undo_sheet();
-            assert_eq!(ji(this, 0), None, "1回目が戻らない");
+            assert_eq!(glyph(this, 0), None, "1回目が戻らない");
             assert_eq!(this.book.sheets[0].cells.len(), before, "元に戻っていない");
         });
     }
@@ -10761,14 +10761,14 @@ mod custom_function_list_tests {
 mod ods_open_tests {
     use crate::*;
 
-    const MITSUMORI: &[u8] = include_bytes!("../../sheet/src/ods/testdata/quote.ods");
+    const QUOTATION: &[u8] = include_bytes!("../../sheet/src/ods/testdata/quote.ods");
 
     #[gpui::test]
     fn ods_opens_and_saves_back_as_ods(cx: &mut gpui::TestAppContext) {
         let dir = std::env::temp_dir().join(format!("jo-ods-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("見積書.ods");
-        std::fs::write(&p, MITSUMORI).unwrap();
+        std::fs::write(&p, QUOTATION).unwrap();
 
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, _cx| {

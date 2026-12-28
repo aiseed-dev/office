@@ -154,7 +154,7 @@ fn used(sh: &Sheet, vals: &Rules, extras: &Extras) -> (u32, u32) {
 /// the left of each printed page; runs do not cross their edges
 fn columns(sh: &Sheet, book: &Book, last_col: u32, st: &mut Styles, out: &mut String) {
     let key = |c: u32| {
-        (sh.col_haba_mm(c, &book.col_basis), sh.col_hidden.contains(&c), sh.col_breaks.contains(&c), sh.col_fmt.get(&c).or(sh.base_fmt.as_ref()))
+        (sh.col_width_mm(c, &book.col_basis), sh.col_hidden.contains(&c), sh.col_breaks.contains(&c), sh.col_fmt.get(&c).or(sh.base_fmt.as_ref()))
     };
     let titles = sh.print_title_cols;
     let begins = |c: u32| titles.is_some_and(|(a, _)| a == c);
@@ -173,7 +173,7 @@ fn columns(sh: &Sheet, book: &Book, last_col: u32, st: &mut Styles, out: &mut St
         c += n;
     }
     if last_col < MAX_COLS {
-        column(out, st, sh.col_haba_mm(u32::MAX, &book.col_basis), false, false, None, MAX_COLS - last_col);
+        column(out, st, sh.col_width_mm(u32::MAX, &book.col_basis), false, false, None, MAX_COLS - last_col);
     }
 }
 

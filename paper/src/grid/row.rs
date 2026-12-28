@@ -124,7 +124,7 @@ impl Faces<'_> {
     /// **半角だけ別の書体で組む書体**(ＭＳ Ｐ明朝・ＭＳ Ｐゴシック)
     /// は、半角の番号がもう1つ並んでいます(2026-08-31 発注者)。
     /// 無ければ元の番号のままです
-    fn han_of(&self, fno: u8) -> u8 {
+    fn cjk_face_of(&self, fno: u8) -> u8 {
         self.fonts
             .get(fno as usize)
             .and_then(|n| {
@@ -137,7 +137,7 @@ impl Faces<'_> {
 
     /// その字を描く書体の番号。半角は上の相手へ振り分けます
     fn letter_face(&self, fno: u8, ch: char) -> u8 {
-        if ch.is_ascii() { self.han_of(fno) } else { fno }
+        if ch.is_ascii() { self.cjk_face_of(fno) } else { fno }
     }
 
     /// The face a letter is drawn in: a letter the named face lacks (Japanese in a cell in
@@ -396,7 +396,7 @@ impl<'a> Row<'a> {
                 ma_w = (tl.col..=br.col)
                     .filter(|c| !grid.col_hidden.contains(c))
                     .map(|c| {
-                        col_print_mm(&col_basis, grid.col_haba_mm(c, &col_basis), scale)
+                        col_print_mm(&col_basis, grid.col_width_mm(c, &col_basis), scale)
                     })
                     .sum();
                 ma_h = (tl.row..=br.row)
@@ -494,11 +494,11 @@ impl Slot<'_> {
             // the page before shows only its text
         } else if let Some(g) = fmt.fill_grad.as_ref() {
             fill_gradient(ink, fx, y_top - ma_h, fw, ma_h, g);
-        } else if let Some(na) = pattern {
+        } else if let Some(the_name) = pattern {
             // A pattern without a colour is black (`fgColor`, ECMA-376 18.8.19: automatic)
-            let mae = fill.and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
+            let before_mm = fill.and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
             let letters = fmt.fill_bg.as_deref().and_then(hex_rgb).unwrap_or((1.0, 1.0, 1.0));
-            ink.fill(fx, y_top - ma_h, fw, ma_h, pattern_colour(na, mae, letters));
+            ink.fill(fx, y_top - ma_h, fw, ma_h, pattern_colour(the_name, before_mm, letters));
         } else if let Some(c) = fill.and_then(hex_rgb) {
             ink.fill(fx, y_top - ma_h, fw, ma_h, c);
         }
@@ -586,20 +586,20 @@ impl Slot<'_> {
     /// 5行結合)を罫線が4本横切っていました
     fn edges(&self, ink: &mut Ink<'_>) {
         let Slot { row: Row { grid, y_top, rh, scale, as_libreoffice, .. }, p, x, cw, ghost, borders, .. } = *self;
-        let uti = grid.merges.iter().find(|(a, b)| {
+        let inner_w = grid.merges.iter().find(|(a, b)| {
             (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col)
         });
         let b = if ghost { book::Borders::NONE } else { borders };
-        self.diagonal(ink, b, uti);
-        for (e, (x1, y1, x2, y2), fuchi) in [
-            (b.top, (x, y_top, x + cw, y_top), uti.is_none_or(|(a, _)| p.row == a.row)),
+        self.diagonal(ink, b, inner_w);
+        for (e, (x1, y1, x2, y2), at_border) in [
+            (b.top, (x, y_top, x + cw, y_top), inner_w.is_none_or(|(a, _)| p.row == a.row)),
             (b.bottom, (x, y_top - rh, x + cw, y_top - rh),
-             uti.is_none_or(|(_, z)| p.row == z.row)),
-            (b.left, (x, y_top, x, y_top - rh), uti.is_none_or(|(a, _)| p.col == a.col)),
+             inner_w.is_none_or(|(_, z)| p.row == z.row)),
+            (b.left, (x, y_top, x, y_top - rh), inner_w.is_none_or(|(a, _)| p.col == a.col)),
             (b.right, (x + cw, y_top, x + cw, y_top - rh),
-             uti.is_none_or(|(_, z)| p.col == z.col)),
+             inner_w.is_none_or(|(_, z)| p.col == z.col)),
         ] {
-            if e.on && fuchi {
+            if e.on && at_border {
                 let c = match e.color {
                     Some(v) => (
                         ((v >> 16) & 255) as f32 / 255.0,
@@ -616,15 +616,15 @@ impl Slot<'_> {
     /// **斜めの罫線**(2026-08-31 発注者)。日本の帳票は表の左上のセルを
     /// 斜めに割り、上と下に別の見出しを入れます。結合のセルでは、結合
     /// ぜんぶを1つのセルとして引きます
-    fn diagonal(&self, ink: &mut Ink<'_>, b: book::Borders, uti: Option<&(book::Pos, book::Pos)>) {
+    fn diagonal(&self, ink: &mut Ink<'_>, b: book::Borders, inner_w: Option<&(book::Pos, book::Pos)>) {
         let Slot { row: Row { grid, y_top, rh, scale, col_basis, as_libreoffice, .. }, p, x, cw, .. } = *self;
         if b.diag.on {
-            let (dx, dy) = uti
+            let (dx, dy) = inner_w
                 .map(|(a, z)| {
                     let w: f32 = (a.col..=z.col)
                         .filter(|c| !grid.col_hidden.contains(c))
                         .map(|c| {
-                            col_print_mm(&col_basis, grid.col_haba_mm(c, &col_basis), scale)
+                            col_print_mm(&col_basis, grid.col_width_mm(c, &col_basis), scale)
                         })
                         .sum();
                     let h: f32 = (a.row..=z.row)
@@ -635,7 +635,7 @@ impl Slot<'_> {
                 })
                 .unwrap_or((cw, rh));
             // 結合の左上に来たときだけ引きます(呑まれたセルでは引かない)
-            if uti.is_none_or(|(a, _)| *a == p) {
+            if inner_w.is_none_or(|(a, _)| *a == p) {
                 let c = match b.diag.color {
                     Some(v) => (
                         ((v >> 16) & 255) as f32 / 255.0,
@@ -959,7 +959,7 @@ impl Slot<'_> {
                 }
             }
         };
-        for (gi_line, g) in rows.iter().enumerate() {
+        for (group_line, g) in rows.iter().enumerate() {
             let w = faces.line_width(g);
             let mut gx = match cell.fmt.align {
                 // **中央揃え**(2026-08-31)。前は左に出ていました。
@@ -981,7 +981,7 @@ impl Slot<'_> {
             // **均等割付は字をセルの幅いっぱいに配ります**(2026-08-31。
             // Fable の指摘5)。役所の表は「清 酒」「合成清酒」のように
             // 区分の列を割り付けます。前は左に詰めていました
-            let last = gi_line + 1 >= rows.len() || starts.get(gi_line + 1).copied().unwrap_or(true);
+            let last = group_line + 1 >= rows.len() || starts.get(group_line + 1).copied().unwrap_or(true);
             let how = typeset::cellalign::spread_for(
                 matches!(cell.fmt.align, HAlign::Distribute),
                 matches!(cell.fmt.align, HAlign::Justify),
@@ -1077,11 +1077,11 @@ impl Slot<'_> {
             // 書式を指定したセルは指定どおりに出すので、ここは通しません
             if faces.cell_width(shown, *pt) > inner && cell.fmt.number_format.is_none() {
                 if let Value::Number(n) = cell.value {
-                    if let Some(mijikai) = book::hyoujun_no_kouho(n)
+                    if let Some(shorter) = book::general_candidates(n)
                         .into_iter()
                         .find(|s| faces.cell_width(s, *pt) <= inner)
                     {
-                        *shown = mijikai;
+                        *shown = shorter;
                     }
                 }
             }
@@ -1090,9 +1090,9 @@ impl Slot<'_> {
             // (`typeset::font::hash_em_named`); a cell without a font is
             // in the book's, and a book without one is set by Excel in
             // its default (Yu Gothic in Japanese)
-            let na = cell.fmt.font.as_deref().unwrap_or(default_font);
-            let na = if na.is_empty() && book::unnamed_digit_em() > 0.55 { "游ゴシック" } else { na };
-            let single = typeset::font::hash_em_face(na, bold)
+            let the_name = cell.fmt.font.as_deref().unwrap_or(default_font);
+            let the_name = if the_name.is_empty() && book::unnamed_digit_em() > 0.55 { "游ゴシック" } else { the_name };
+            let single = typeset::font::hash_em_face(the_name, bold)
                 .map(|em| em * *pt * 25.4 / 72.0)
                 .unwrap_or_else(|| advances.letter_mm(faces.draw_fno(fno_cell, '#', faces.look) as usize, '#', *pt));
             if faces.cell_width(shown, *pt) > inner && single > 0.0 {
@@ -1113,9 +1113,9 @@ impl Slot<'_> {
     fn stacked(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, shown: &str) {
         let Slot { row: Row { y_top, advances, .. }, x, cell, fmt, colour, bold, ma_w, ma_h, page_clip, .. } = *self;
         let Faces { pt, fno_cell, .. } = *faces;
-        // The shared layout (`typeset::cellalign::tate_layout`) gives each
+        // The shared layout (`typeset::cellalign::vertical_layout`) gives each
         // character's place; the screen draws from the same routine
-        use typeset::cellalign::{Side, tate_layout};
+        use typeset::cellalign::{Side, vertical_layout};
         let k = 25.4 / 72.0; // mm per point
         let h_side = match cell.fmt.align {
             HAlign::Left => Side::Start,
@@ -1128,7 +1128,7 @@ impl Slot<'_> {
             book::VAlign::Bottom => Side::End,
             book::VAlign::Distribute => Side::Spread,
         };
-        let glyphs = tate_layout(shown, pt, ma_w / k, ma_h / k, h_side, v_side, cell.fmt.wrap);
+        let glyphs = vertical_layout(shown, pt, ma_w / k, ma_h / k, h_side, v_side, cell.fmt.wrap);
         let c = colour.and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
         let em_mm = pt * k;
         let ascent = typeset::cellalign::EM_ASCENT;

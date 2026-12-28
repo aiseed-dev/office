@@ -263,11 +263,11 @@ impl Calc {
                 let mut idx: Vec<usize> = std::mem::take(&mut self.shape_multi);
                 idx.push(i);
                 // **束ねた図形は束ごと消えます**(2026-08-29)
-                let mut tabane: Vec<usize> = Vec::new();
+                let mut bundle: Vec<usize> = Vec::new();
                 for &k in &idx {
-                    tabane.extend(self.shape_group_idx(k));
+                    bundle.extend(self.shape_group_idx(k));
                 }
-                idx.extend(tabane);
+                idx.extend(bundle);
                 idx.sort_unstable();
                 idx.dedup();
                 idx.retain(|&k| k < self.sheet().shapes_new.len());
@@ -447,15 +447,15 @@ impl Calc {
         idx.sort_unstable();
         idx.dedup();
         idx.retain(|&i| i < self.sheet().shapes_new.len());
-        let ima: Vec<u32> = idx.iter().map(|&i| self.sheet().shapes_new[i].group).collect();
+        let now_at: Vec<u32> = idx.iter().map(|&i| self.sheet().shapes_new[i].group).collect();
         // 1つの束を選んでいるなら、それを解きます
-        let toku = ima.first().copied().unwrap_or(0) != 0 && ima.iter().all(|g| *g == ima[0]);
-        if !toku && idx.len() < 2 {
+        let ungroup = now_at.first().copied().unwrap_or(0) != 0 && now_at.iter().all(|g| *g == now_at[0]);
+        if !ungroup && idx.len() < 2 {
             self.status = ui::tf!("select_more_shapes_first", 2).into();
             return;
         }
         self.checkpoint();
-        let g = if toku {
+        let g = if ungroup {
             0
         } else {
             // 使われていない番号を1つ選びます
@@ -465,7 +465,7 @@ impl Calc {
             self.sheet_mut().shapes_new[i].group = g;
         }
         self.dirty = true;
-        self.status = if toku {
+        self.status = if ungroup {
             ui::tf!("ungrouped_shapes", idx.len()).into()
         } else {
             ui::tf!("grouped_shapes", idx.len()).into()
@@ -650,24 +650,24 @@ impl Calc {
             if self.place_shape_px(i, ox + mx, oy + my) {
                 // **束ねた図形は一緒に動きます**(2026-08-29)。掴んだ図形が
                 // 動いた分だけ、同じ束の他の図形もずらします
-                let ugoki = {
+                let motion = {
                     let sp = &self.sheet().shapes_new[i];
                     let (sx, sy) = self.cell_origin_px(sp.at).unwrap_or((0.0, 0.0));
                     let (bx, by) = self.cell_origin_px(before.0).unwrap_or((0.0, 0.0));
                     let z = self.zoom;
                     (sx + sp.dx_px * z - (bx + before.1 * z), sy + sp.dy_px * z - (by + before.2 * z))
                 };
-                if ugoki.0.abs() > 0.01 || ugoki.1.abs() > 0.01 {
+                if motion.0.abs() > 0.01 || motion.1.abs() > 0.01 {
                     for k in self.shape_group_idx(i) {
                         if k == i {
                             continue;
                         }
-                        let moto = {
+                        let old_one = {
                             let sp = &self.sheet().shapes_new[k];
                             self.shape_rect(sp).map(|(x, y, _, _)| (x, y))
                         };
-                        if let Some((px, py)) = moto {
-                            self.place_shape_px(k, px + ugoki.0, py + ugoki.1);
+                        if let Some((px, py)) = old_one {
+                            self.place_shape_px(k, px + motion.0, py + motion.1);
                         }
                     }
                 }

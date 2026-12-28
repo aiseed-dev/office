@@ -6,12 +6,12 @@ use std::io::{Cursor, Read, Write};
 use book::{Book, Cell, Pos};
 
 pub(crate) fn with_part(bytes: &[u8], part: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
-    let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+    let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
     for name in names {
         let mut data = Vec::new();
-        zin.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
+        zip_in.by_name(&name).unwrap().read_to_end(&mut data).unwrap();
         if name == part {
             data = change(&String::from_utf8(data).unwrap()).into_bytes();
         }

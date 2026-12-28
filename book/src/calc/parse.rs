@@ -1165,9 +1165,9 @@ impl<'a> P<'a> {
             v = match arith2(&v, &r) {
                 Err(e) => e,
                 Ok((x, y)) => Value::Number(if o == '+' {
-                    super::funcs::chikai_tashizan(x, y)
+                    super::funcs::snapped_sum(x, y)
                 } else {
-                    super::funcs::chikai_hikizan(x, y)
+                    super::funcs::snapped_difference(x, y)
                 }),
             };
         }

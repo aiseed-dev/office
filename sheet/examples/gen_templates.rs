@@ -88,7 +88,7 @@ def 実働(a, b):
 
 /// 問い合わせ台帳の手続き「取り込み」。`officework.plugins` に登録して、
 /// 表示タブの「マクロ」のダイアログから選んで動かす。
-const INQUIRIES_TORIKOMI: &str = r#"# 問い合わせ台帳.xlsx の手続き「取り込み」。
+const INQUIRIES_IMPORT: &str = r#"# 問い合わせ台帳.xlsx の手続き「取り込み」。
 # フォームの受信箱(CSV)から、新着を台帳の下へ書き足します。
 # pyproject.toml の officework.plugins に登録してあります。
 # 表示タブの「マクロ」のダイアログで「取り込み」を選んで動かします。
@@ -198,7 +198,7 @@ fn main() {
     std::fs::write("templates/pyproject.toml", PYPROJECT).expect("書けない");
     println!("書いた: templates/pyproject.toml");
     std::fs::write("templates/macros/__init__.py", "").expect("書けない");
-    std::fs::write("templates/macros/取り込み.py", INQUIRIES_TORIKOMI).expect("書けない");
+    std::fs::write("templates/macros/取り込み.py", INQUIRIES_IMPORT).expect("書けない");
     println!("書いた: templates/macros/取り込み.py");
     std::fs::write("templates/macros/台帳の関数.py", KANSU_PY).expect("書けない");
     println!("書いた: templates/macros/台帳の関数.py");

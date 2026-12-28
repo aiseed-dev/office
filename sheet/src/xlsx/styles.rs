@@ -127,9 +127,9 @@ impl FillDef {
 pub fn default_font(xml: &str) -> Option<(String, f32)> {
     let mut r = Reader::from_str(xml);
     let mut buf = Vec::new();
-    let (mut in_fonts, mut owari) = (false, false);
+    let (mut in_fonts, mut end_at) = (false, false);
     let mut seen = 0;
-    let (mut na, mut pt) = (None, None);
+    let (mut the_name, mut pt) = (None, None);
     loop {
         match r.read_event_into(&mut buf) {
             Ok(Event::Eof) | Err(_) => break,
@@ -141,11 +141,11 @@ pub fn default_font(xml: &str) -> Option<(String, f32)> {
                 b"font" if in_fonts => {
                     seen += 1;
                     if seen > 1 {
-                        owari = true;
+                        end_at = true;
                     }
                 }
-                b"name" | b"rFont" if in_fonts && !owari => na = attr(&e, "val"),
-                b"sz" if in_fonts && !owari => {
+                b"name" | b"rFont" if in_fonts && !end_at => the_name = attr(&e, "val"),
+                b"sz" if in_fonts && !end_at => {
                     pt = attr(&e, "val").and_then(|v| v.parse::<f32>().ok())
                 }
                 _ => {}
@@ -157,7 +157,7 @@ pub fn default_font(xml: &str) -> Option<(String, f32)> {
     }
     // 名前の無い標準の書体(こちらが書く xlsx)は、大きさだけ持つ。
     // 名前は空 — 描く側は字が組める書体を選び、大きさはこれに従う
-    Some((na.unwrap_or_default(), pt?))
+    Some((the_name.unwrap_or_default(), pt?))
 }
 
 /// The fonts of `<fonts>` as the guide of a phonetic text uses them (`phoneticPr fontId` is an
@@ -1068,13 +1068,13 @@ fn fill_xml(f: &FillDef, gray125: bool) -> String {
 
 fn border_xml(b: &Borders) -> String {
     // **斜めの向きは `<border>` の属性です**(2026-08-31)
-    let muki = match (b.diag_down, b.diag_up) {
+    let direction = match (b.diag_down, b.diag_up) {
         (true, true) => " diagonalDown=\"1\" diagonalUp=\"1\"",
         (true, false) => " diagonalDown=\"1\"",
         (false, true) => " diagonalUp=\"1\"",
         (false, false) => "",
     };
-    let mut s = format!("<border{muki}>");
+    let mut s = format!("<border{direction}>");
     for (e, tag, k) in [(b.left, "left", 2), (b.right, "right", 3), (b.top, "top", 0), (b.bottom, "bottom", 1)] {
         if e.on {
             let color = match (e.color, b.themes[k]) {

@@ -5,15 +5,15 @@ use std::time::Instant;
 
 fn main() {
     let n: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(10_000);
-    let mise = ["東京", "大阪", "名古屋", "札幌", "福岡"];
-    let tsuki = ["4月", "5月", "6月", "7月"];
+    let shops = ["東京", "大阪", "名古屋", "札幌", "福岡"];
+    let months = ["4月", "5月", "6月", "7月"];
     let head: Vec<String> =
         ["支店", "月", "品名", "金額"].iter().map(|s| s.to_string()).collect();
     let body: Vec<Vec<String>> = (0..n)
         .map(|i| {
             vec![
-                mise[i % mise.len()].to_string(),
-                tsuki[i % tsuki.len()].to_string(),
+                shops[i % shops.len()].to_string(),
+                months[i % months.len()].to_string(),
                 format!("品{}", i % 20),
                 ((i * 37) % 5000).to_string(),
             ]
@@ -52,8 +52,8 @@ fn main() {
     let python = t.elapsed();
     match o {
         Ok(o) if o.status.success() => {
-            let gyou = o.stdout.iter().filter(|b| **b == 0x1e).count();
-            println!("  Python の別プロセス: {python:?}  ({gyou} 行)");
+            let row_text = o.stdout.iter().filter(|b| **b == 0x1e).count();
+            println!("  Python の別プロセス: {python:?}  ({row_text} 行)");
             println!("  **{:.0} 倍**速い", python.as_secs_f64() / rust.as_secs_f64());
         }
         Ok(o) => println!("  Python: 落ちた: {}", String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("")),

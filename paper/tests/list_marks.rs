@@ -112,7 +112,7 @@ fn a_tab_without_a_stop_goes_to_the_default_ones_of_the_document() {
     doc.kinsoku_rules.tab_twips = Some(840);
     let typeset::Block::Para(p) = &mut doc.blocks[0] else { panic!() };
     (p.left_twips, p.first_line_twips) = (0, 0);
-    p.ind_itta = true;
+    p.indent_explicit = true;
     let mm = |twips: f32| twips / 1440.0 * 25.4;
     let got = marks(&doc);
     assert_eq!(got[0].0, "1.\t");

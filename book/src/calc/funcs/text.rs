@@ -65,8 +65,8 @@ fn to_text(name: &str, a: Args, date1904: bool) -> Option<String> {
             v => v.display(),
         },
         "FIXED" | "YEN" | "DOLLAR" => fixed(name, a, date1904),
-        "ASC" => asc_hankaku(&a.text(0)),
-        "JIS" | "DBCS" => jis_zenkaku(&a.text(0)),
+        "ASC" => to_half_width(&a.text(0)),
+        "JIS" | "DBCS" => to_full_width(&a.text(0)),
         // A date in the Japanese calendar; in the Western one before Meiji
         "DATESTRING" => wareki(a.num(0) as i64, excel_epoch(date1904)),
         _ => return None,

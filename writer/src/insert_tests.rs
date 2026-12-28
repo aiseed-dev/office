@@ -136,9 +136,9 @@ fn after_every_table_operation_the_editor_holds_the_text_of_the_cell_with_the_ca
             into_cell(this, 1, 1);
             match op {
                 "cell-merge" => {
-                    let a = Ten { cell: Some((0, 1, 1)), byte: 0 };
-                    let b = Ten { cell: Some((0, 1, 2)), byte: 2 };
-                    this.hirosa = Some((a, b));
+                    let a = TextPoint { cell: Some((0, 1, 1)), byte: 0 };
+                    let b = TextPoint { cell: Some((0, 1, 2)), byte: 2 };
+                    this.extent = Some((a, b));
                     this.cell_merge();
                 }
                 "cell-split" => this.cell_split_to(2, 1),

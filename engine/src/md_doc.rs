@@ -422,7 +422,7 @@ pub(crate) fn office_code(text: &str) -> Vec<DBlock> {
             let mut r = run(l, CharFormat { no_proof: true, ..Default::default() });
             r.font = Some(OFFICE_MONO.to_string());
             // No space between the lines, also where the style of the text has one after a paragraph
-            DBlock::Para(Paragraph { runs: vec![r], shade: Some(OFFICE_CODE_SHADE.to_string()), before_itta: i > 0, after_itta: i < last, ..Default::default() })
+            DBlock::Para(Paragraph { runs: vec![r], shade: Some(OFFICE_CODE_SHADE.to_string()), before_explicit: i > 0, after_explicit: i < last, ..Default::default() })
         })
         .collect()
 }

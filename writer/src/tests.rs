@@ -801,31 +801,31 @@ mod page_setup_tests {
     fn a_landscape_section_is_stacked_sideways_on_the_screen(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            let tate = typeset::PageSetup::default();
-            let mut yoko = tate;
-            std::mem::swap(&mut yoko.w_mm, &mut yoko.h_mm);
+            let is_vertical = typeset::PageSetup::default();
+            let mut horizontal = is_vertical;
+            std::mem::swap(&mut horizontal.w_mm, &mut horizontal.h_mm);
             // 1 つ目の節(縦)は最初の段落で終わり、残りが 2 つ目の節(横)
             let mut d = typeset::Document::plain("一枚目\n二枚目");
             if let Some(typeset::Block::Para(p)) = d.blocks.first_mut() {
                 p.sect = Some(typeset::SectionBreak {
                     raw: String::new(),
-                    page: tate,
+                    page: is_vertical,
                     continuous: false, hf: Default::default(),
                 });
             }
-            d.page = Some(yoko);
+            d.page = Some(horizontal);
             this.doc = d;
-            this.pg = yoko;
+            this.pg = horizontal;
             this.relayout();
             assert!(this.page_papers.len() >= 2, "紙が 1 枚しか無い: {:?}", this.page_papers);
-            let muki: Vec<bool> = this.page_papers.iter().map(|q| q.width_mm > q.height_mm).collect();
-            assert!(!muki[0], "1 枚目が横になっている: {:?}", this.page_papers[0]);
-            assert!(muki[1..].iter().any(|b| *b), "横の節が縦のまま: {:?}", this.page_papers);
+            let direction: Vec<bool> = this.page_papers.iter().map(|q| q.width_mm > q.height_mm).collect();
+            assert!(!direction[0], "1 枚目が横になっている: {:?}", this.page_papers[0]);
+            assert!(direction[1..].iter().any(|b| *b), "横の節が縦のまま: {:?}", this.page_papers);
             // 2 枚目の上端は、1 枚目の紙の高さ(と隙間)だけ下
-            let aida = this.page_tops[1] - this.page_tops[0];
+            let gap_between = this.page_tops[1] - this.page_tops[0];
             assert!(
-                (aida - (this.page_papers[0].height_mm + this.fold_gap_mm)).abs() < 0.5,
-                "2 枚目の上端が 1 枚目の紙の高さで積まれていない: {aida}"
+                (gap_between - (this.page_papers[0].height_mm + this.fold_gap_mm)).abs() < 0.5,
+                "2 枚目の上端が 1 枚目の紙の高さで積まれていない: {gap_between}"
             );
         });
     }
@@ -838,16 +838,16 @@ mod page_setup_tests {
     fn the_sections_split_where_the_document_breaks(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            let tate = typeset::PageSetup::default();
-            let mut yoko = tate;
-            std::mem::swap(&mut yoko.w_mm, &mut yoko.h_mm);
+            let is_vertical = typeset::PageSetup::default();
+            let mut horizontal = is_vertical;
+            std::mem::swap(&mut horizontal.w_mm, &mut horizontal.h_mm);
             let mut d = typeset::Document::plain("一枚目\n二枚目");
             if let Some(typeset::Block::Para(p)) = d.blocks.first_mut() {
-                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: tate, continuous: false, hf: Default::default() });
+                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: is_vertical, continuous: false, hf: Default::default() });
             }
-            d.page = Some(yoko);
+            d.page = Some(horizontal);
             this.doc = d;
-            this.pg = yoko;
+            this.pg = horizontal;
             this.relayout();
             let g = this.sections();
             assert_eq!(g.len(), 2, "節が変わるのにセクションが 1 つのまま: {g:?}");
@@ -872,26 +872,26 @@ mod page_setup_tests {
     fn a_section_break_on_the_same_paper_makes_its_own_tab(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            let tate = typeset::PageSetup::default();
+            let is_vertical = typeset::PageSetup::default();
             let mut d = typeset::Document::plain("表紙\n目次\n本文");
             for i in [0usize, 1] {
                 if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(i) {
                     p.sect = Some(typeset::SectionBreak {
-                        raw: String::new(), page: tate, continuous: false, hf: Default::default() });
+                        raw: String::new(), page: is_vertical, continuous: false, hf: Default::default() });
                 }
             }
-            d.page = Some(tate);
+            d.page = Some(is_vertical);
             this.doc = d;
-            this.pg = tate;
+            this.pg = is_vertical;
             this.lay();
             let g = this.sections();
             assert_eq!(g.len(), 3, "同じ用紙の節がまとまってしまう: {g:?}");
             assert_eq!(g[1].0, 1, "2 つめが 2 頁目から始まっていない: {g:?}");
             // 画面はそのセクションの紙だけを見せる
             this.show_section(1);
-            let (ue, sita) = this.sect_span_mm();
-            assert!(ue > 0.0 && sita > ue, "2 つめの範囲が取れない: {ue} {sita}");
-            assert!((this.scroll_mm - ue).abs() < 0.01, "先頭へ送れていない");
+            let (above, lower) = this.sect_span_mm();
+            assert!(above > 0.0 && lower > above, "2 つめの範囲が取れない: {above} {lower}");
+            assert!((this.scroll_mm - above).abs() < 0.01, "先頭へ送れていない");
         });
     }
 
@@ -1635,8 +1635,8 @@ mod paged_view_tests {
             this.doc = Document::plain(&"いろはにほへとちりぬるを。".repeat(400));
             this.ed = Editor::new(&this.doc.body_text());
             this.relayout();
-            let kami = paper::paginate_full(&this.page, paper::Paper::from_page(&this.pg));
-            assert_eq!(this.page_papers.len(), kami.papers.len(), "頁の数が違う");
+            let paper_list = paper::paginate_full(&this.page, paper::Paper::from_page(&this.pg));
+            assert_eq!(this.page_papers.len(), paper_list.papers.len(), "頁の数が違う");
         });
     }
 
@@ -1648,8 +1648,8 @@ mod paged_view_tests {
             this.ed = Editor::new(&this.doc.body_text());
             this.relayout();
             assert!(this.page_tops.len() >= 3, "頁が足りず試験にならない");
-            let mita = this.page.lines.iter().filter(|l| !l.cells.is_empty()).count();
-            assert!(mita > 0, "行が無い");
+            let looked = this.page.lines.iter().filter(|l| !l.cells.is_empty()).count();
+            assert!(looked > 0, "行が無い");
             for l in this.page.lines.iter().filter(|l| !l.cells.is_empty()) {
                 let k = this.page_tops.iter().rposition(|t| l.y_mm >= *t - 0.01).unwrap_or(0);
                 let top = this.page_tops[k];
@@ -2240,7 +2240,7 @@ mod marker_tests {
                 this.switch_target(Target::Cell { table: 0, row, col });
                 this.relayout();
                 let (cx_mm, cy_mm, pt) = this.caret_xy();
-                let hako = this
+                let box_h = this
                     .page
                     .cell_boxes
                     .iter()
@@ -2248,16 +2248,16 @@ mod marker_tests {
                     .unwrap_or_else(|| panic!("セル {row},{col} の箱がありません"));
                 assert!(pt > 0.0, "カーソルの大きさが 0: 行{row} 列{col}");
                 assert!(
-                    cx_mm >= hako.x_mm - 0.5 && cx_mm <= hako.x_mm + hako.w_mm + 0.5,
+                    cx_mm >= box_h.x_mm - 0.5 && cx_mm <= box_h.x_mm + box_h.w_mm + 0.5,
                     "カーソルの x がセルの外: {cx_mm} はセル {row},{col} の {}..{} の外",
-                    hako.x_mm,
-                    hako.x_mm + hako.w_mm
+                    box_h.x_mm,
+                    box_h.x_mm + box_h.w_mm
                 );
                 assert!(
-                    cy_mm >= hako.top_mm - 0.5 && cy_mm <= hako.top_mm + hako.h_mm + 0.5,
+                    cy_mm >= box_h.top_mm - 0.5 && cy_mm <= box_h.top_mm + box_h.h_mm + 0.5,
                     "カーソルの y がセルの外: {cy_mm} はセル {row},{col} の {}..{} の外",
-                    hako.top_mm,
-                    hako.top_mm + hako.h_mm
+                    box_h.top_mm,
+                    box_h.top_mm + box_h.h_mm
                 );
             }
         });
@@ -4322,7 +4322,7 @@ mod docx_formula_tests {
 mod doc_shape_tests {
     use crate::*;
 
-    fn hako(page: usize, x: f32, y: f32) -> typeset::DocShape {
+    fn box_h(page: usize, x: f32, y: f32) -> typeset::DocShape {
         typeset::DocShape {
             page,
             x_mm: x,
@@ -4347,7 +4347,7 @@ mod doc_shape_tests {
     fn the_layout_tab_moves_document_shapes(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            this.doc.shapes = vec![hako(0, 25.0, 60.0), hako(0, 80.0, 60.0)];
+            this.doc.shapes = vec![box_h(0, 25.0, 60.0), box_h(0, 80.0, 60.0)];
         });
         // 重なり順は並び。前面へ移動で入れ替わる
         w.update(cx, |this, cx| {
@@ -4402,7 +4402,7 @@ mod doc_shape_tests {
     fn dragging_a_shape_moves_it(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            this.doc.shapes = vec![hako(0, 25.0, 60.0)];
+            this.doc.shapes = vec![box_h(0, 25.0, 60.0)];
             // 掴んだ所と図形の位置を控える(クリックが立てるのと同じ形)
             this.shape_drag = Some((0, (30.0, 65.0), (25.0, 60.0)));
             this.shape_move(50.0, 85.0);
@@ -4423,7 +4423,7 @@ mod doc_shape_tests {
             this.release_lock();
             this.view_only = false;
             this.native = false;
-            this.doc.shapes = vec![hako(0, 25.0, 60.0)];
+            this.doc.shapes = vec![box_h(0, 25.0, 60.0)];
             this.shape_drag = Some((0, (30.0, 65.0), (25.0, 60.0)));
             this.shape_move(50.0, 85.0);
             let to = dir.join("out.odt");
@@ -4998,8 +4998,8 @@ mod doc_shape_tests {
             let (x1, _, _) = this.hf_caret().expect("caret");
             assert!(x1 > x0 + 10.0, "{x0} {x1}");
             // the line stands between the header and the body, in the margin's own place
-            let (ue, sita) = this.hf_band(0);
-            assert!(ue >= this.pg.top_mm - 0.01 && sita <= this.pg.h_mm - this.pg.bottom_mm + 0.01, "{ue} {sita}");
+            let (above, lower) = this.hf_band(0);
+            assert!(above >= this.pg.top_mm - 0.01 && lower <= this.pg.h_mm - this.pg.bottom_mm + 0.01, "{above} {lower}");
             // a press in the band puts the caret by the letters: left of the first letter
             let pxmm = PX_PER_MM * this.zoom;
             let left = this.left_at(this.page_tops[0] + 5.0);
@@ -5240,7 +5240,7 @@ mod doc_shape_tests {
                 assert!((a.y_mm - b.y_mm).abs() < 0.1 && (a.x_mm - b.x_mm).abs() < 0.1, "{a:?} {b:?}");
             }
             // What is drawn stands in its frame, on paper and on the screen
-            for (shapes, boxes) in [(paper::foreign_shapes(&this.doc, &flat, page), &print), (this.yosomono.clone(), &this.drawing_boxes)] {
+            for (shapes, boxes) in [(paper::foreign_shapes(&this.doc, &flat, page), &print), (this.foreign.clone(), &this.drawing_boxes)] {
                 for b in boxes {
                     assert!(shapes.iter().any(|s| s.page == b.page && (s.y_mm - b.y_mm).abs() < 0.1 && (s.x_mm - b.x_mm).abs() < 0.1), "{b:?}");
                 }
@@ -5422,7 +5422,7 @@ mod doc_shape_tests {
                 c
             };
             // (the kind the app has, what the odt says, what the docx says)
-            let mut curve = hako(0, 25.0, 60.0);
+            let mut curve = box_h(0, 25.0, 60.0);
             curve.look.kind = "path".into();
             let mut p0 = book::PathPoint::at(0.0, 1.0);
             p0.c_out = Some((0.0, 0.0));
@@ -5440,13 +5440,13 @@ mod doc_shape_tests {
             ]
             .iter()
             .map(|(k, odf, docx)| {
-                let mut s = hako(0, 25.0, 60.0);
+                let mut s = box_h(0, 25.0, 60.0);
                 s.look.kind = k.to_string();
                 (s, *odf, *docx)
             })
             .collect();
             shapes.push((curve, " C ", "<a:cubicBezTo>"));
-            let mut line = hako(0, 25.0, 60.0);
+            let mut line = box_h(0, 25.0, 60.0);
             line.look.kind = "line".into();
             shapes.push((line, "<draw:line ", r#"prst="line""#));
             for (sp, odf, docx) in shapes {
@@ -5465,7 +5465,7 @@ mod doc_shape_tests {
                 assert!(this.notes.is_empty(), "{kind}: {:?}", this.notes);
             }
             // A kind that no file holds is said in both
-            let mut odd = hako(0, 25.0, 60.0);
+            let mut odd = box_h(0, 25.0, 60.0);
             odd.look.kind = "noSuchKind".into();
             this.doc.shapes = vec![odd];
             this.save_odt(dir.join("odd.odt"));
@@ -5482,7 +5482,7 @@ mod doc_shape_tests {
 /// Home/End・表の Tab・脚注・図表番号・コメント削除の取り消し・
 /// 記入欄の種類・保護の4択・拾って開く・日付の1手・筆の取り消し
 #[cfg(test)]
-mod tebiki_ni_awaseta_tests {
+mod as_the_manual_says_tests {
     use crate::*;
 
     fn open(cx: &mut gpui::TestAppContext, text: &str) -> gpui::Entity<Writer> {
@@ -5949,18 +5949,18 @@ mod tebiki_ni_awaseta_tests {
     #[gpui::test]
     fn merging_shapes_names_the_operation(cx: &mut gpui::TestAppContext) {
         let w = open(cx, "本文");
-        let hako = |x: f32| typeset::DocShape {
+        let box_h = |x: f32| typeset::DocShape {
             page: 0, x_mm: x, y_mm: 60.0, w_mm: 40.0, h_mm: 25.0,
             look: book::SheetShape { kind: "rect".into(), ..Default::default() },
             z: 0, boxed: None };
         w.update(cx, |this, cx| {
-            this.doc.shapes = vec![hako(25.0), hako(45.0)];
+            this.doc.shapes = vec![box_h(25.0), box_h(45.0)];
             this.shape_sel = Some(0);
             // Each press cycles through union, intersect and subtract. The status bar
             // names the one that was applied.
             this.run_cmd("shapes-merge", cx);
             assert_eq!(this.status.to_string(), ui::tf!("done_turned_into_outline", ui::t!("union")));
-            this.doc.shapes = vec![hako(25.0), hako(45.0)];
+            this.doc.shapes = vec![box_h(25.0), box_h(45.0)];
             this.shape_sel = Some(0);
             this.run_cmd("shapes-merge", cx);
             assert_eq!(this.status.to_string(), ui::tf!("done_turned_into_outline", ui::t!("intersect")));
@@ -6100,7 +6100,7 @@ mod fill_field_tests {
 mod shape_pick_tests {
     use crate::*;
 
-    fn hako(x: f32, y: f32) -> typeset::DocShape {
+    fn box_h(x: f32, y: f32) -> typeset::DocShape {
         typeset::DocShape {
             page: 0,
             x_mm: x,
@@ -6119,7 +6119,7 @@ mod shape_pick_tests {
     }
 
     /// 図形の真ん中を押したときの、編集領域の px(`click_at` の逆算)
-    fn naka(w: &Writer, i: usize) -> (f32, f32) {
+    fn inner_xml(w: &Writer, i: usize) -> (f32, f32) {
         let sp = &w.doc.shapes[i];
         let pxmm = PX_PER_MM * w.zoom;
         (
@@ -6134,14 +6134,14 @@ mod shape_pick_tests {
     fn ctrl_click_picks_shapes_and_the_layout_buttons_use_only_them(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, cx| {
-            this.doc.shapes = vec![hako(25.0, 60.0), hako(80.0, 60.0), hako(50.0, 120.0)];
+            this.doc.shapes = vec![box_h(25.0, 60.0), box_h(80.0, 60.0), box_h(50.0, 120.0)];
             // 普通のクリック: 1つだけ
-            let (x, y) = naka(this, 0);
+            let (x, y) = inner_xml(this, 0);
             this.click_at_ctrl(x, y, false, false);
             assert_eq!(this.shape_sel, Some(0));
             assert_eq!(this.shape_pick, vec![0]);
             // Ctrl+クリックで足す
-            let (x, y) = naka(this, 1);
+            let (x, y) = inner_xml(this, 1);
             this.click_at_ctrl(x, y, false, true);
             assert_eq!(this.shape_pick, vec![0, 1], "足せていない");
             assert_eq!(this.shape_sel, Some(1), "最後に押した図形が主になっていない");
@@ -6161,7 +6161,7 @@ mod shape_pick_tests {
             this.run_cmd("img-group", cx);
             assert_eq!(this.doc.shapes[0].look.group, 0, "解けていない");
             // Ctrl+クリックで外す
-            let (x, y) = naka(this, 1);
+            let (x, y) = inner_xml(this, 1);
             this.click_at_ctrl(x, y, false, true);
             assert_eq!(this.shape_pick, vec![0], "外せていない");
             assert_eq!(this.shape_sel, Some(0));
@@ -6175,9 +6175,9 @@ mod shape_pick_tests {
             // 0(25〜65)と重ねる。ただし真ん中は互いの外に置く(押す所が
             // 重なると、後ろの図形が先に当たります)
             this.doc.shapes[1].x_mm = 55.0;
-            let (x, y) = naka(this, 0);
+            let (x, y) = inner_xml(this, 0);
             this.click_at_ctrl(x, y, false, false);
-            let (x, y) = naka(this, 1);
+            let (x, y) = inner_xml(this, 1);
             this.click_at_ctrl(x, y, false, true);
             this.merge_op = 2; // 次は結合
             this.run_cmd("shapes-merge", cx);
@@ -6189,7 +6189,7 @@ mod shape_pick_tests {
         });
         // 1つしか選んでいなければ、前からの動き(同じページの全部)
         w.update(cx, |this, cx| {
-            this.doc.shapes = vec![hako(25.0, 60.0), hako(80.0, 60.0), hako(50.0, 120.0)];
+            this.doc.shapes = vec![box_h(25.0, 60.0), box_h(80.0, 60.0), box_h(50.0, 120.0)];
             this.shape_pick = vec![0];
             this.shape_sel = Some(0);
             this.run_cmd("img-align", cx);
@@ -6325,8 +6325,8 @@ mod shape_pick_tests {
             this.click_at(28.0 + (this.pg.left_mm + c.x_mm + c.w_mm * 0.75) * pxmm, y, false);
             assert!(matches!(this.target, Target::Cell { table: 0, row: 0, col: 1 }), "2 列目の編集に移っていない");
             // drag left, past the start of the text into the first cell
-            let hidari = this.page.cell_boxes.iter().find(|b| b.col == 0).expect("1 列目の箱が無い");
-            let x = 28.0 + (this.pg.left_mm + hidari.x_mm + hidari.w_mm * 0.5) * pxmm;
+            let left_cell = this.page.cell_boxes.iter().find(|b| b.col == 0).expect("1 列目の箱が無い");
+            let x = 28.0 + (this.pg.left_mm + left_cell.x_mm + left_cell.w_mm * 0.5) * pxmm;
             this.click_at(x, y, true);
             assert!(matches!(this.target, Target::Cell { table: 0, row: 0, col: 1 }), "ドラッグの途中で別のセルの編集に移った: {:?}", this.target);
             assert_eq!(this.ed.selection(), 0..6, "選択が行の頭まで伸びていない");
@@ -6340,15 +6340,15 @@ mod shape_pick_tests {
     /// the layout and than the selection (2026-09-23).
     #[test]
     fn letters_with_their_own_spacing_are_drawn_one_by_one() {
-        let moji = |ch: char, x: f32, spacing: f32| typeset::Cell { kern_mm: 0.0,
+        let text_of = |ch: char, x: f32, spacing: f32| typeset::Cell { kern_mm: 0.0,
             ch, x_mm: x, w_mm: 3.0, size_pt: 18.0, off: 0,
             fmt: typeset::CharFormat { spacing_pt: spacing, ..Default::default() },
             font: None,
         };
-        let futsuu: Vec<typeset::Cell> = (0..4).map(|k| moji('a', k as f32 * 3.0, 0.0)).collect();
-        assert_eq!(crate::view::tsuranari_no_owari(&futsuu, 0), 4, "ふつうの字を 1 本にまとめていない");
-        let tsumeta: Vec<typeset::Cell> = (0..4).map(|k| moji('a', k as f32 * 3.0, -1.0)).collect();
-        assert_eq!(crate::view::tsuranari_no_owari(&tsumeta, 0), 1, "字間を詰めた字を 1 本にまとめた");
+        let ordinary: Vec<typeset::Cell> = (0..4).map(|k| text_of('a', k as f32 * 3.0, 0.0)).collect();
+        assert_eq!(crate::view::run_end(&ordinary, 0), 4, "ふつうの字を 1 本にまとめていない");
+        let squeezed: Vec<typeset::Cell> = (0..4).map(|k| text_of('a', k as f32 * 3.0, -1.0)).collect();
+        assert_eq!(crate::view::run_end(&squeezed, 0), 1, "字間を詰めた字を 1 本にまとめた");
     }
 
     /// **A drag from a heading into the table below selects across them**,
@@ -6381,26 +6381,26 @@ mod shape_pick_tests {
                     14.0 + (l.y_mm + l.dip_mm - 1.0 - this.scroll_mm) * pxmm,
                 )
             };
-            let midashi = this.page.lines.iter().find(|l| l.from_body && !l.cells.is_empty()).unwrap().clone();
+            let heading = this.page.lines.iter().find(|l| l.from_body && !l.cells.is_empty()).unwrap().clone();
             let tip = this.page.lines.iter().find(|l| l.cell.is_some() && !l.cells.is_empty()).unwrap().clone();
             // press before "Heading", as the mouse handler does
-            let (x, y) = px_of(&midashi, 0, this);
+            let (x, y) = px_of(&heading, 0, this);
             this.click_at(x, y, false);
-            let a = this.ten_ima();
-            assert_eq!(a, Ten { cell: None, byte: 0 }, "見出しの頭に立っていない");
+            let a = this.caret_point();
+            assert_eq!(a, TextPoint { cell: None, byte: 0 }, "見出しの頭に立っていない");
             // drag into the cell, before "here"
             let (x, y) = px_of(&tip, 9, this);
             let b = this.ten_at(x, y).expect("セルの中の点が引けない");
             assert_eq!(b.cell, Some((0, 0, 0)), "セルの中を指していない");
-            this.hirosa = Some((a, b));
+            this.extent = Some((a, b));
             // Word's way: the table part is the whole row
-            let h = this.hani().expect("範囲が出ない");
+            let h = this.range_of().expect("範囲が出ない");
             assert_eq!(h.rows, vec![(0, 0, 0)], "表の行ごとの選択になっていない: {h:?}");
             assert_eq!(h.body, 0..7, "本文の範囲が違う: {h:?}");
-            assert_eq!(this.hirosa_text(), "Heading\nTip text here", "コピーする文字が違う");
+            assert_eq!(this.extent_text(), "Heading\nTip text here", "コピーする文字が違う");
             // dragged the other way, the same selection
-            this.hirosa = Some((b, a));
-            assert_eq!(this.hirosa_text(), "Heading\nTip text here");
+            this.extent = Some((b, a));
+            assert_eq!(this.extent_text(), "Heading\nTip text here");
         });
     }
 
@@ -6439,14 +6439,14 @@ mod shape_pick_tests {
             // a click on the cell still puts the caret in the first cell
             let (x, y) = at(&cell, 6, this);
             this.click_at(x, y, false);
-            let before = this.ten_ima();
+            let before = this.caret_point();
             assert_eq!(before.cell, Some((0, 0, 0)), "the cell moved");
             assert_eq!(before.byte, 6);
             // a click on the title does not panic, does not edit and does not enter a cell
             let (x, y) = at(&title, 1, this);
             this.click_at(x, y, false);
             // (the caret goes to the nearest line of the text, as for a click on any line that is not text)
-            assert_eq!(this.ten_ima().cell, None);
+            assert_eq!(this.caret_point().cell, None);
             assert_eq!(this.ed.text(), "before\nafter", "the text changed");
             // the line after the table is the second paragraph of the text
             let after = this.page.lines.iter().find(|l| l.from_body && l.text() == "after").expect("the line after the table").clone();
@@ -6478,18 +6478,18 @@ mod shape_pick_tests {
             this.doc = d;
             this.ed = Editor::new("First\nSecond");
             this.relayout();
-            let a = Ten { cell: None, byte: 0 };
-            let b = Ten { cell: None, byte: "First\nSecond".len() };
-            this.hirosa = Some((a, b));
-            assert!(this.hirosa_mazaru(), "間の表を見ていない");
-            assert_eq!(this.hirosa_text(), "First\nInside\nSecond", "間の表の字がコピーに入らない");
+            let a = TextPoint { cell: None, byte: 0 };
+            let b = TextPoint { cell: None, byte: "First\nSecond".len() };
+            this.extent = Some((a, b));
+            assert!(this.extent_is_mixed(), "間の表を見ていない");
+            assert_eq!(this.extent_text(), "First\nInside\nSecond", "間の表の字がコピーに入らない");
             // within one text with nothing between, the plain selection is kept
-            this.hirosa = Some((a, Ten { cell: None, byte: 3 }));
-            assert!(!this.hirosa_mazaru(), "1 つの文の中の選択をまたがる選択にした");
+            this.extent = Some((a, TextPoint { cell: None, byte: 3 }));
+            assert!(!this.extent_is_mixed(), "1 つの文の中の選択をまたがる選択にした");
         });
     }
 
-    fn hyou_no_bunsho(rows: &[&[&str]]) -> typeset::Table {
+    fn table_of(rows: &[&[&str]]) -> typeset::Table {
         let para = |t: &str| typeset::Paragraph {
             runs: vec![typeset::Run { text: t.into(), size_pt: Some(10.0), font: None, fmt: Default::default() }],
             ..Default::default()
@@ -6504,8 +6504,8 @@ mod shape_pick_tests {
         }
     }
 
-    fn bunsho(this: &mut Writer, blocks: Vec<typeset::Block>) {
-        let honbun: Vec<String> = blocks
+    fn put_document(this: &mut Writer, blocks: Vec<typeset::Block>) {
+        let main_text: Vec<String> = blocks
             .iter()
             .filter_map(|b| match b {
                 typeset::Block::Para(p) => Some(p.runs.iter().map(|r| r.text.as_str()).collect::<String>()),
@@ -6515,11 +6515,11 @@ mod shape_pick_tests {
         let mut d = typeset::Document::plain("");
         d.blocks = blocks;
         this.doc = d;
-        this.ed = Editor::new(&honbun.join("\n"));
+        this.ed = Editor::new(&main_text.join("\n"));
         this.relayout();
     }
 
-    fn dan(t: &str) -> typeset::Block {
+    fn para_h_mm(t: &str) -> typeset::Block {
         typeset::Block::Para(typeset::Paragraph {
             runs: vec![typeset::Run { text: t.into(), size_pt: Some(10.0), font: None, fmt: Default::default() }],
             ..Default::default()
@@ -6533,9 +6533,9 @@ mod shape_pick_tests {
     fn deleting_across_a_table_takes_the_table_and_the_text(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            bunsho(this, vec![dan("First"), typeset::Block::Table(hyou_no_bunsho(&[&["Inside"]])), dan("Second")]);
-            this.hirosa = Some((Ten { cell: None, byte: 2 }, Ten { cell: None, byte: "First\nSec".len() }));
-            this.hirosa_kesu();
+            put_document(this, vec![para_h_mm("First"), typeset::Block::Table(table_of(&[&["Inside"]])), para_h_mm("Second")]);
+            this.extent = Some((TextPoint { cell: None, byte: 2 }, TextPoint { cell: None, byte: "First\nSec".len() }));
+            this.extent_clear();
             assert_eq!(this.doc.tables().count(), 0, "間の表が残った");
             // The paragraph before the table and the one after it stay two (Euro-Office)
             assert_eq!(this.doc.body_text(), "Fi\nond", "the selected text did not go");
@@ -6565,10 +6565,10 @@ mod shape_pick_tests {
                 ((0, 0), (1, 1), &[&["c"], &["f"], &["g", "h", "i"]]),
             ];
             for (from, to, left) in cases {
-                let t = hyou_no_bunsho(&[&["a", "b", "c"], &["d", "e", "f"], &["g", "h", "i"]]);
-                bunsho(this, vec![dan("Head"), typeset::Block::Table(t), dan("Tail")]);
-                this.hirosa = Some((Ten { cell: Some((0, from.0, from.1)), byte: 0 }, Ten { cell: Some((0, to.0, to.1)), byte: 1 }));
-                this.hirosa_torisaru();
+                let t = table_of(&[&["a", "b", "c"], &["d", "e", "f"], &["g", "h", "i"]]);
+                put_document(this, vec![para_h_mm("Head"), typeset::Block::Table(t), para_h_mm("Tail")]);
+                this.extent = Some((TextPoint { cell: Some((0, from.0, from.1)), byte: 0 }, TextPoint { cell: Some((0, to.0, to.1)), byte: 1 }));
+                this.extent_remove();
                 assert_eq!(grid(this), left, "{from:?} to {to:?}");
                 assert_eq!(this.doc.body_text(), "Head\nTail");
                 // the empty grid columns are saved as w:gridAfter and read back
@@ -6592,9 +6592,9 @@ mod shape_pick_tests {
     fn typing_over_a_block_of_cells_replaces_the_first_cell(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            bunsho(this, vec![dan("Head"), typeset::Block::Table(hyou_no_bunsho(&[&["a1", "b1"], &["a2", "b2"]])), dan("Tail")]);
-            this.hirosa = Some((Ten { cell: Some((0, 0, 0)), byte: 1 }, Ten { cell: Some((0, 1, 1)), byte: 1 }));
-            this.hirosa_kaeru();
+            put_document(this, vec![para_h_mm("Head"), typeset::Block::Table(table_of(&[&["a1", "b1"], &["a2", "b2"]])), para_h_mm("Tail")]);
+            this.extent = Some((TextPoint { cell: Some((0, 0, 0)), byte: 1 }, TextPoint { cell: Some((0, 1, 1)), byte: 1 }));
+            this.extent_turn();
             this.editor().insert("Z");
             this.on_edited();
             this.flush_target();
@@ -6617,7 +6617,7 @@ mod shape_pick_tests {
                     typeset::Block::Table(_) => "T".to_string(),
                 }).collect()
             };
-            bunsho(this, vec![dan("Head"), typeset::Block::Table(hyou_no_bunsho(&[&["a"]])), dan("Tail")]);
+            put_document(this, vec![para_h_mm("Head"), typeset::Block::Table(table_of(&[&["a"]])), para_h_mm("Tail")]);
             this.ed.move_to(5, false);
             assert!(this.join_over_table(false));
             // Delete takes the paragraph before the table into the first cell
@@ -6626,7 +6626,7 @@ mod shape_pick_tests {
             assert!(this.join_over_table(true));
             assert_eq!(kinds(this), "T[Tail]");
             assert_eq!(crate::util::cell_text(&this.doc.tables().next().unwrap().rows[0][0]), "Heada");
-            bunsho(this, vec![dan(""), typeset::Block::Table(hyou_no_bunsho(&[&["a"]])), dan(""), dan("Tail")]);
+            put_document(this, vec![para_h_mm(""), typeset::Block::Table(table_of(&[&["a"]])), para_h_mm(""), para_h_mm("Tail")]);
             this.retarget_fresh(Target::Body);
             this.ed.move_to(0, false);
             assert!(this.join_over_table(true));
@@ -6644,15 +6644,15 @@ mod shape_pick_tests {
     fn deleting_into_a_table_takes_the_rows_up_to_the_one_it_stops_in(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            let mut t = hyou_no_bunsho(&[&["a1", "b1"], &["a2", "b2"], &["a3", "b3"]]);
+            let mut t = table_of(&[&["a1", "b1"], &["a2", "b2"], &["a3", "b3"]]);
             t.rows[0][0].v_merge = typeset::VMerge::Start;
             t.rows[1][0].v_merge = typeset::VMerge::Continue;
             t.rows[2][0].v_merge = typeset::VMerge::Continue;
-            bunsho(this, vec![dan("Head"), typeset::Block::Table(t), dan("Tail")]);
-            this.hirosa = Some((Ten { cell: None, byte: 2 }, Ten { cell: Some((0, 0, 1)), byte: 1 }));
-            let h = this.hani().expect("範囲が出ない");
+            put_document(this, vec![para_h_mm("Head"), typeset::Block::Table(t), para_h_mm("Tail")]);
+            this.extent = Some((TextPoint { cell: None, byte: 2 }, TextPoint { cell: Some((0, 0, 1)), byte: 1 }));
+            let h = this.range_of().expect("範囲が出ない");
             assert_eq!((h.body.clone(), h.rows.clone()), (2..4, vec![(0, 0, 0)]), "範囲が違う: {h:?}");
-            this.hirosa_kesu();
+            this.extent_clear();
             let t = this.doc.tables().next().expect("表ごと消えた");
             assert_eq!(t.rows.len(), 2, "止まった行までが消えていない");
             assert_eq!(t.rows[0][0].v_merge, typeset::VMerge::Start, "結合の始まりが消えたままになった");
@@ -6668,14 +6668,14 @@ mod shape_pick_tests {
     fn a_selection_inside_one_table_is_a_block_of_cells(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
-            bunsho(this, vec![dan("Head"), typeset::Block::Table(hyou_no_bunsho(&[&["a1", "b1", "c1"], &["a2", "b2", "c2"]])), dan("Tail")]);
-            this.hirosa = Some((Ten { cell: Some((0, 0, 1)), byte: 1 }, Ten { cell: Some((0, 1, 2)), byte: 0 }));
-            assert!(this.hirosa_mazaru(), "セルをまたぐ選択にならない");
-            assert_eq!(this.hirosa_text(), "b1\tc1\nb2\tc2", "コピーする文字が違う");
-            this.hirosa_kesu();
+            put_document(this, vec![para_h_mm("Head"), typeset::Block::Table(table_of(&[&["a1", "b1", "c1"], &["a2", "b2", "c2"]])), para_h_mm("Tail")]);
+            this.extent = Some((TextPoint { cell: Some((0, 0, 1)), byte: 1 }, TextPoint { cell: Some((0, 1, 2)), byte: 0 }));
+            assert!(this.extent_is_mixed(), "セルをまたぐ選択にならない");
+            assert_eq!(this.extent_text(), "b1\tc1\nb2\tc2", "コピーする文字が違う");
+            this.extent_clear();
             let t = this.doc.tables().next().unwrap();
-            let moji: Vec<Vec<String>> = t.rows.iter().map(|r| r.iter().map(crate::util::cell_text).collect()).collect();
-            assert_eq!(moji, vec![vec!["a1", "", ""], vec!["a2", "", ""]], "選んだセルだけが空になっていない");
+            let text_of: Vec<Vec<String>> = t.rows.iter().map(|r| r.iter().map(crate::util::cell_text).collect()).collect();
+            assert_eq!(text_of, vec![vec!["a1", "", ""], vec!["a2", "", ""]], "選んだセルだけが空になっていない");
             assert!(t.rows.iter().flatten().all(|c| c.paragraphs.len() == 1), "空にしたセルに段落が 1 つ残っていない");
             assert_eq!(this.doc.body_text(), "Head\nTail", "本文まで消えた");
         });
@@ -7780,7 +7780,7 @@ mod review_tests {
             this.ed.move_to(1, true);
             this.run_cmd("borders", cx);
             let p = this.doc.paragraphs().next().unwrap();
-            assert!(p.border.top && p.border.bottom && p.border.left && p.border.right && p.border_itta);
+            assert!(p.border.top && p.border.bottom && p.border.left && p.border.right && p.border_explicit);
             let (bytes, _) = odt::write_bytes(&this.doc_for_save(None)).expect("odt");
             let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
             let mut c = String::new();
@@ -8426,7 +8426,7 @@ mod list_gallery_tests {
                 this.choose_list("sp-numbering", &preset.id.to_string(), cx);
                 let l0 = preset.levels[0];
                 let marks: Vec<String> = this.doc.paragraphs().map(|p| p.marker(1).unwrap_or_default()).collect();
-                assert_eq!(marks[0], format!("{}{}", l0.fmt.moji(2), &l0.text[2..]), "preset {}", preset.id);
+                assert_eq!(marks[0], format!("{}{}", l0.fmt.text_of(2), &l0.text[2..]), "preset {}", preset.id);
                 assert!(this.doc.paragraphs().all(|p| p.list == ListKind::Number && p.list_fmt == Some(l0.fmt)));
                 let (n, _, back) = saved(this);
                 assert!(n.contains(&format!(r#"<w:lvlText w:val="{}"/>"#, l0.text)), "{n}");
@@ -9268,7 +9268,7 @@ mod incremental_layout_tests {
         let a = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         let b = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         let doc0 = typeset::adoc::parse(&long_adoc(6)).expect("parse");
-        let bai = 1.0;
+        let w_ratio = 1.0;
         let bytes = |p: &std::sync::Arc<gpui::RenderImage>| p.as_bytes(0).expect("bytes").to_vec();
         // Pages stacked, as a docx is shown
         for w in [&a, &b] {
@@ -9278,7 +9278,7 @@ mod incremental_layout_tests {
             this.set_doc(doc0.clone());
             // The pages are drawn once, as they are before the key
             for k in 0..this.page_tops.len().min(8) {
-                this.page_picture(k, bai, false).expect("picture");
+                this.page_picture(k, w_ratio, false).expect("picture");
             }
         });
         let body = doc0.body_text();
@@ -9292,13 +9292,13 @@ mod incremental_layout_tests {
             // The page the paragraph is on
             let y = this.page.lines.iter().find(|l| l.byte0 >= at).map_or(0.0, |l| l.y_mm);
             let k = (0..this.page_starts.len()).rposition(|k| this.page_starts[k] <= y).unwrap_or(0);
-            let (pic, _, _) = this.page_picture_rows(k, bai, false, Some((100.0, 160.0))).expect("picture");
+            let (pic, _, _) = this.page_picture_rows(k, w_ratio, false, Some((100.0, 160.0))).expect("picture");
             (bytes(&pic), pic.size(0).width.0 as usize * 4, k)
         });
         let (stale, whole) = a.update(cx, |this, _| {
             let stale = this.pic_stale;
             this.pic_stale = false;
-            let (pic, _, _) = this.page_picture(k, bai, false).expect("picture");
+            let (pic, _, _) = this.page_picture(k, w_ratio, false).expect("picture");
             (stale, bytes(&pic))
         });
         let doc_a = a.read_with(cx, |w, _| w.doc.clone());
@@ -9307,7 +9307,7 @@ mod incremental_layout_tests {
             this.ed = Editor::new(&t);
             this.lay_cache = None;
             this.relayout();
-            let (pic, _, _) = this.page_picture(k, bai, false).expect("picture");
+            let (pic, _, _) = this.page_picture(k, w_ratio, false).expect("picture");
             bytes(&pic)
         });
         assert!(stale, "the page was not left to be drawn whole");

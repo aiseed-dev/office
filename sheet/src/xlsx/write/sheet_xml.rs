@@ -9,8 +9,8 @@ pub(super) fn head(w: &mut Out, sh: &Sheet) {
     // **印が無いと Excel は fitToWidth/fitToHeight を読みません**
     // (2026-08-31)。前は pageSetup の属性しか書いていなかったので、
     // こちらで紙に収める設定をしても Excel では効いていませんでした
-    let osameru = sh.fit_to_w.is_some() || sh.fit_to_h.is_some();
-    if sh.tab_color.is_some() || osameru || !sh.sheet_pr.is_empty() || !sh.outline_pr.is_empty()
+    let fit = sh.fit_to_w.is_some() || sh.fit_to_h.is_some();
+    if sh.tab_color.is_some() || fit || !sh.sheet_pr.is_empty() || !sh.outline_pr.is_empty()
         || !sh.page_setup_pr.is_empty()
     {
         let mut sp = BytesStart::new("sheetPr");
@@ -40,9 +40,9 @@ pub(super) fn head(w: &mut Out, sh: &Sheet) {
             }
             w.write_event(Event::Empty(op)).unwrap();
         }
-        if osameru || !sh.page_setup_pr.is_empty() {
+        if fit || !sh.page_setup_pr.is_empty() {
             let mut pp = BytesStart::new("pageSetUpPr");
-            if osameru {
+            if fit {
                 pp.push_attribute(("fitToPage", "1"));
             }
             for (k, v) in &sh.page_setup_pr {
@@ -476,12 +476,12 @@ pub(super) fn after_rows(w: &mut Out, sh: &Sheet, looks: &StylesOut) {
     // 直後です。The password hash of a range is written as the file had it
     if !sh.protect_ranges.is_empty() {
         w.write_event(Event::Start(BytesStart::new("protectedRanges"))).unwrap();
-        for (na, hani) in &sh.protect_ranges {
+        for (the_name, range_of) in &sh.protect_ranges {
             let mut r = BytesStart::new("protectedRange");
-            r.push_attribute(("sqref", hani.as_str()));
-            r.push_attribute(("name", na.as_str()));
+            r.push_attribute(("sqref", range_of.as_str()));
+            r.push_attribute(("name", the_name.as_str()));
             // The password and owners the file gave the range stay as written (18.3.1.79)
-            if let Some(k) = sh.protect_range_keys.get(na) {
+            if let Some(k) = sh.protect_range_keys.get(the_name) {
                 for (a, v) in k {
                     r.push_attribute((a.as_str(), v.as_str()));
                 }

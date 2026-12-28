@@ -286,7 +286,7 @@ impl ParaLook<'_> {
 
     /// What the text has below its baseline
     fn descent(&self) -> f32 {
-        crate::font::ashi_em(self.pfont).map(|e| e * self.base * PT_TO_MM).unwrap_or(self.base * 0.2 * PT_TO_MM)
+        crate::font::line_foot_em(self.pfont).map(|e| e * self.base * PT_TO_MM).unwrap_or(self.base * 0.2 * PT_TO_MM)
     }
 
     /// The largest letter there can be, in mm
@@ -390,7 +390,7 @@ impl<'a> Pass<'a> {
             table_no: self.table_no,
             note_no: self.notes,
             first_para_of_doc: self.first_para,
-            zen_ato: self.space_after,
+            prev_after: self.space_after,
         }
     }
 
@@ -407,7 +407,7 @@ impl<'a> Pass<'a> {
             && c.table_no == self.table_no
             && c.note_no == self.notes
             && c.first_para_of_doc == self.first_para
-            && c.zen_ato == self.space_after
+            && c.prev_after == self.space_after
     }
 
     fn take_up(&mut self, c: &Carry) {
@@ -422,7 +422,7 @@ impl<'a> Pass<'a> {
         self.table_no = c.table_no;
         self.notes = c.note_no;
         self.first_para = c.first_para_of_doc;
-        self.space_after = c.zen_ato;
+        self.space_after = c.prev_after;
     }
 
     /// Nothing but the numbers goes on to the next block
@@ -515,7 +515,7 @@ impl<'a> Pass<'a> {
                 _ => 0.0,
             }
             .max(0.0);
-            utsusu(apart, dx, 0.0, &mut self.sheet);
+            copy_onto(apart, dx, 0.0, &mut self.sheet);
             self.beside = Some((foot - BASE_UP_MM, dx, dx + own));
         } else if table.float_y_mm.is_some_and(|d| d > 0.5) {
             // A floating table set down from where it is anchored
@@ -558,7 +558,7 @@ impl<'a> Pass<'a> {
         let box_next = next.is_some_and(|q| boxed_together(para, q));
         // The top rule stands above the text with its `w:space` between them
         // (ECMA-376 17.3.1.7, 17.3.4): the first line starts below both
-        if para.border.aru() && !box_prev && !only_ends_section(para) {
+        if para.border.present() && !box_prev && !only_ends_section(para) {
             self.y += para.border.top_pt() * PT_TO_MM;
         }
         let covered = self.covered(at, &ParaLook { para, frame: self.frame, base, pfont: pfont.as_deref(), pitch: at.pitch });
@@ -589,8 +589,8 @@ impl<'a> Pass<'a> {
             change_bars(&mut self.sheet, para, first_line, look.lh());
         }
         let ruled = !only_ends_section(para);
-        let around = ParaBox { indent_mm: left, measure: broken.measure, shade_top: top, gap_top: top - above, mae_mm: above, box_prev, box_next };
-        if para.border.aru() && ruled {
+        let around = ParaBox { indent_mm: left, measure: broken.measure, shade_top: top, gap_top: top - above, space_above_mm: above, box_prev, box_next };
+        if para.border.present() && ruled {
             self.y = para_rules(&mut self.sheet, &look, &around, self.y);
         }
         let shaded = |q: Option<&Paragraph>| q.is_some_and(|q| q.shade.is_some());
@@ -751,7 +751,7 @@ impl<'a> Pass<'a> {
             }
             let scale = if im.w_mm > measure { measure / im.w_mm } else { 1.0 };
             let (w, h) = (im.w_mm * scale, im.h_mm * scale);
-            oku_gazou(&mut self.sheet, im, [p.left, self.y - p.look.lh() * 0.6, w, h]);
+            put_picture(&mut self.sheet, im, [p.left, self.y - p.look.lh() * 0.6, w, h]);
             self.y += h + self.frame.line_height_mm * 0.4;
         }
     }
@@ -1191,7 +1191,7 @@ impl<'a> Pass<'a> {
     /// drawing when it does not fit beside it: the line moves down below it
     /// (Word 16.0 build 20625, 2026-12-11; ECMA-376 20.4.2.17)
     fn below_floats(&mut self, s: &Lines<'_>, l: &LineAt<'_>) {
-        let w = atama_no_gazou_mm(s.text);
+        let w = leading_pictures_mm(s.text);
         let left = l.lone_left(s.text);
         for _ in 0..self.floats.len() + 1 {
             let top = self.y - BASE_UP_MM;
@@ -1244,7 +1244,7 @@ impl<'a> Pass<'a> {
             let up = if odf && para.line_pt.is_none() { odf_picture_shift_mm(l.pic, para.spacing()) } else { 0.0 };
             let mut x = l.lone_left(s.text);
             for im in pictures(s.text).filter(|im| im.off == 0) {
-                oku_gazou(&mut self.sheet, im, [x, y_line - BASE_UP_MM + (pic_top - pic_top.max(0.0)) + im.valign.margins_mm().0 - up, im.w_mm, im.h_mm]);
+                put_picture(&mut self.sheet, im, [x, y_line - BASE_UP_MM + (pic_top - pic_top.max(0.0)) + im.valign.margins_mm().0 - up, im.w_mm, im.h_mm]);
                 x += im.w_mm;
             }
         }
@@ -1271,7 +1271,7 @@ impl<'a> Pass<'a> {
         let (doc, look, para) = (self.doc, &l.look, l.look.para);
         // A line that is too long gets narrower punctuation first (as Word does)
         let avail = l.measure - l.indent;
-        let w = tsumeru(&mut cells, avail, doc.compress_punct);
+        let w = squeeze_line(&mut cells, avail, doc.compress_punct);
         // Spaces that end a wrapped line are not part of the line when it is centred
         // or set flush right (Word 16.0, 2026-12-11: English lines in a stretch of
         // 165 pt start 1.4 pt (half a space) further left than ours did)
@@ -1365,16 +1365,16 @@ impl<'a> Pass<'a> {
         } else {
             0.0
         };
-        narabe(cells, x, gap);
+        line_up(cells, x, gap);
     }
 
     /// **The pictures at the head of the paragraph stand left of its first letter**, their foot on
     /// the baseline as in Word (the first line is indented by their width)
     fn head_images(&mut self, s: &Lines<'_>, l: &LineAt<'_>, cells: &[Cell], x: f32) {
-        let mut x = x - atama_no_gazou_mm(s.text);
+        let mut x = x - leading_pictures_mm(s.text);
         let base = if l.mixed_line.is_some() { self.y + l.look.dip(largest(cells).max(1.0)) - l.rise } else { self.y };
         for im in pictures(s.text).filter(|im| im.off == 0) {
-            oku_gazou(&mut self.sheet, im, [x, base - im.h_mm - im.valign.margins_mm().1, im.w_mm, im.h_mm]);
+            put_picture(&mut self.sheet, im, [x, base - im.h_mm - im.valign.margins_mm().1, im.w_mm, im.h_mm]);
             x += im.w_mm;
         }
     }
@@ -1456,7 +1456,7 @@ fn aligned(align: Align, room: f32) -> f32 {
 impl LineAt<'_> {
     /// The left edge of the pictures of a line without text
     fn lone_left(&self, text: &Paragraph) -> f32 {
-        self.left + self.cap_shift + aligned(self.look.para.align, (self.measure - atama_no_gazou_mm(text)).max(0.0))
+        self.left + self.cap_shift + aligned(self.look.para.align, (self.measure - leading_pictures_mm(text)).max(0.0))
     }
 }
 
@@ -1468,11 +1468,11 @@ fn line_at<'l>(doc: &Document, s: &Lines<'_>, look: ParaLook<'l>, no: usize, slo
     let lh = look.lh();
     // What the text of the line has above and below its baseline,
     // for a picture that is aligned to the line
-    let up = crate::font::agari_em(look.pfont).map(|e| e * look.base * PT_TO_MM).filter(|v| *v > 0.0 && *v <= lh).unwrap_or(lh * 0.8);
+    let up = crate::font::line_ascent_em(look.pfont).map(|e| e * look.base * PT_TO_MM).filter(|v| *v > 0.0 && *v <= lh).unwrap_or(lh * 0.8);
     let down = look.descent();
     let all: Vec<&InlineImage> = pictures(text).collect();
     let (pic_up, pic_down) = mid_extent(&all, &s.pics[no], up, down);
-    let pic = (if no == 0 { atama_no_gazou_takasa(text) } else { 0.0 }).max(pic_up);
+    let pic = (if no == 0 { leading_pictures_height(text) } else { 0.0 }).max(pic_up);
     let lone = cells.is_empty() && no == 0 && pic > 0.0;
     let mut l = LineAt {
         no, look,
@@ -1485,7 +1485,7 @@ fn line_at<'l>(doc: &Document, s: &Lines<'_>, look: ParaLook<'l>, no: usize, slo
         pic_below: (pic_down - down).max(0.0),
         lone,
         squeezed: doc.odf_source && !lone && pic > up && para.line_pt.is_none() && para.spacing() < 1.0,
-        natural: syotai_lh_mm(para, look.base, look.pfont).unwrap_or(look.frame.line_height_mm * para_scale(para)),
+        natural: face_line_height_mm(para, look.base, look.pfont).unwrap_or(look.frame.line_height_mm * para_scale(para)),
         lone_line: None,
         mixed_line: None,
         rise: 0.0,
@@ -1512,7 +1512,7 @@ fn line_at<'l>(doc: &Document, s: &Lines<'_>, look: ParaLook<'l>, no: usize, slo
         // whole line, picture and descent, times the factor, and the baseline at
         // 80% of it
         let size = look.size_of(cells);
-        let ascent = crate::font::agari_em(look.pfont).map_or(l.natural * 0.8, |e| e * size * PT_TO_MM);
+        let ascent = crate::font::line_ascent_em(look.pfont).map_or(l.natural * 0.8, |e| e * size * PT_TO_MM);
         let line = (pic + (l.natural - ascent).max(0.0) + l.pic_below) * para.spacing();
         l.mixed_line = Some((line, line * 0.8 - BASE_UP_MM - look.dip(size) - (pic - up)));
     } else if !lone && pic > up && !doc.odf_source && para.line_pt.is_none() && look.pitch > 0.0 && para.snaps_to_grid() {

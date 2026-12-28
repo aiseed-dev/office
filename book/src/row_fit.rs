@@ -227,7 +227,7 @@ fn fit_some(sh: &mut Sheet, rows: RangeInclusive<u32>, standard: Option<&(String
                     continue;
                 }
                 if cell.fmt.wrap && !cell.fmt.shrink {
-                    let col_px = sh.col_haba_mm(p.col, basis) * 96.0 / 25.4;
+                    let col_px = sh.col_width_mm(p.col, basis) * 96.0 / 25.4;
                     let indent = if cell.fmt.indent > 0 { f32::from(cell.fmt.indent) * step / 0.75 } else { 0.0 };
                     lines_of_in(text, font.unwrap_or(&std_named), (col_px - COLUMN_PAD_PX - indent).max(1.0), pt * 4.0 / 3.0)
                 } else {

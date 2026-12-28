@@ -344,7 +344,7 @@ impl Host for Calc {
                 let id = _o.str("id")?;
                 // 表の画面で押せるボタンだけ(灰色の物は画面と同じく断る)。
                 // タイトルバーの4つはリボンの表に無いので、別に見る
-                let aru = face::tabs::TITLEBAR.contains(&id.as_str())
+                let present = face::tabs::TITLEBAR.contains(&id.as_str())
                     // Every button, also the ones the ribbon settings file
                     // hides: hiding takes a button off the ribbon, not away
                     || face::ribbon::base().iter()
@@ -355,7 +355,7 @@ impl Host for Calc {
                 if (id == "msg-yes" || id == "msg-no") && self.msg_yes.is_none() {
                     return Some(ops::err("no question is open"));
                 }
-                if !aru
+                if !present
                     && id != "escape"
                     && id != "msg-yes"
                     && id != "msg-no"

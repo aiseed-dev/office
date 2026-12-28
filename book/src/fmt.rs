@@ -683,7 +683,7 @@ fn half_day(c: char, rest: &std::iter::Peekable<std::str::Chars>) -> Option<(Opt
 ///
 /// 末尾の 0 と、残った小数点は落とします。境界(1E15 と 1E16、1E-14 と
 /// 1E-15)は LibreOffice に実際に打たせて合わせました。
-pub fn hyoujun_no_ji(n: f64) -> String {
+pub fn general_text(n: f64) -> String {
     if n.is_nan() {
         return "NaN".into();
     }
@@ -694,28 +694,28 @@ pub fn hyoujun_no_ji(n: f64) -> String {
         return "0".into();
     }
     // 1. 倍精度が1つ残らず表せる範囲の整数は、そのまま整数で
-    const SEIGO: f64 = 9_007_199_254_740_992.0; // 2^53
-    if n.fract() == 0.0 && n.abs() < SEIGO {
+    const MAX_EXACT: f64 = 9_007_199_254_740_992.0; // 2^53
+    if n.fract() == 0.0 && n.abs() < MAX_EXACT {
         return format!("{}", n as i64);
     }
-    let exp = juu_no_shisuu(n.abs());
+    let exp = power_of_ten(n.abs());
     if exp <= -15 || exp >= 15 {
         // 2. 指数の形。指数は符号と3桁(LibreOffice の書き方)
-        let kasuu = n / 10f64.powi(exp);
-        let mut m = format!("{kasuu:.14}");
-        suso_wo_otosu(&mut m);
-        let fugou = if exp < 0 { '-' } else { '+' };
-        return format!("{m}E{fugou}{:03}", exp.abs());
+        let mantissa = n / 10f64.powi(exp);
+        let mut m = format!("{mantissa:.14}");
+        drop_trailing_zeros(&mut m);
+        let sign_char = if exp < 0 { '-' } else { '+' };
+        return format!("{m}E{sign_char}{:03}", exp.abs());
     }
     // 3. 小数点の形。有効数字15桁になるように小数の桁を決めます
-    let keta = (14 - exp).clamp(0, 340) as usize;
-    let mut s = format!("{n:.*}", keta);
-    suso_wo_otosu(&mut s);
+    let n_digits = (14 - exp).clamp(0, 340) as usize;
+    let mut s = format!("{n:.*}", n_digits);
+    drop_trailing_zeros(&mut s);
     s
 }
 
 /// 末尾の 0 と、残った小数点を落とします(小数点がある字にだけ効きます)
-fn suso_wo_otosu(s: &mut String) {
+fn drop_trailing_zeros(s: &mut String) {
     if !s.contains('.') {
         return;
     }
@@ -736,7 +736,7 @@ fn suso_wo_otosu(s: &mut String) {
 /// 10 の冪と比べ直す手もありますが、`10f64.powi(100)` は 1e100 と同じ数に
 /// なりません(積み重ねた誤差が出ます)。Rust の `{:e}` は正しく丸めた
 /// 10進を返すので、そこから指数を読みます。
-fn juu_no_shisuu(x: f64) -> i32 {
+fn power_of_ten(x: f64) -> i32 {
     let s = format!("{x:e}");
     match s.rsplit_once('e') {
         Some((_, e)) => e.parse().unwrap_or(0),
@@ -757,33 +757,33 @@ fn juu_no_shisuu(x: f64) -> i32 {
 /// 並びは、小数点の形を桁の多い順に、次に指数の形を桁の多い順です。
 /// **指数の桁は最低2桁**です(LibreOffice の幅に合わせる道はこの形です。
 /// 幅に余裕があるときの `1E+016` とは違います — あちらは別の道を通ります)。
-pub fn hyoujun_no_kouho(n: f64) -> Vec<String> {
+pub fn general_candidates(n: f64) -> Vec<String> {
     let mut v = Vec::new();
     if !n.is_finite() || n == 0.0 {
         return v;
     }
-    let exp = juu_no_shisuu(n.abs());
+    let exp = power_of_ten(n.abs());
     // 小数点の形。小数の桁を減らしていきます。
     //
     // **有効数字を1桁は残します。** 0.000012345 で小数を0桁まで減らすと
     // `0` になり、0 でない数を 0 と見せることになります。LibreOffice は
     // そうならず、`1E-05` に切り替えます
     if (-15..15).contains(&exp) {
-        let hajime = (14 - exp).clamp(0, 20);
-        let owari = if exp < 0 { -exp } else { 0 };
-        for d in (owari..=hajime).rev() {
+        let first = (14 - exp).clamp(0, 20);
+        let end_at = if exp < 0 { -exp } else { 0 };
+        for d in (end_at..=first).rev() {
             let mut s = crate::round15::fixed(n, d as usize);
-            suso_wo_otosu(&mut s);
+            drop_trailing_zeros(&mut s);
             v.push(s);
         }
     }
     // 指数の形。仮数の桁を減らしていきます
-    let kasuu = n / 10f64.powi(exp);
-    let fugou = if exp < 0 { '-' } else { '+' };
+    let mantissa = n / 10f64.powi(exp);
+    let sign_char = if exp < 0 { '-' } else { '+' };
     for m in (0..=14).rev() {
-        let mut k = crate::round15::fixed(kasuu, m as usize);
-        suso_wo_otosu(&mut k);
-        v.push(format!("{k}E{fugou}{:02}", exp.abs()));
+        let mut k = crate::round15::fixed(mantissa, m as usize);
+        drop_trailing_zeros(&mut k);
+        v.push(format!("{k}E{sign_char}{:02}", exp.abs()));
     }
     v.dedup();
     v

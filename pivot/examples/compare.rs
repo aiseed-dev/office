@@ -9,21 +9,21 @@ fn main() {
         ["札幌", "4月", "ノート", "400"], ["札幌", "5月", "ペン", "900"],
     ].iter().map(|r| r.iter().map(|s| s.to_string()).collect()).collect();
 
-    let bui = [
+    let parts = [
         ("行だけ", r#""index":["支店"],"columns":[],"subtotals":false"#,
-         pivot::Spec { rows: vec!["支店".into()], ..moto() }),
+         pivot::Spec { rows: vec!["支店".into()], ..old_one() }),
         ("行×列", r#""index":["支店"],"columns":["月"],"subtotals":false"#,
-         pivot::Spec { rows: vec!["支店".into()], cols: vec!["月".into()], ..moto() }),
+         pivot::Spec { rows: vec!["支店".into()], cols: vec!["月".into()], ..old_one() }),
         ("小計つき", r#""index":["支店","品名"],"columns":[],"subtotals":true"#,
-         pivot::Spec { rows: vec!["支店".into(), "品名".into()], subtotals: true, ..moto() }),
+         pivot::Spec { rows: vec!["支店".into(), "品名".into()], subtotals: true, ..old_one() }),
     ];
-    for (name, extra, spec) in bui {
+    for (name, extra, spec) in parts {
         let rust = pivot::run(&head, &body, &spec).expect("集計");
         let py = python(&head, &body, extra);
         let r: Vec<String> = rust.rows.iter().map(|r| r.join("|")).collect();
-        let onaji = r.len() == py.len() && r.iter().zip(&py).all(|(a, b)| a == b);
-        println!("{name}: {}", if onaji { "同じ" } else { "違う" });
-        if !onaji {
+        let same = r.len() == py.len() && r.iter().zip(&py).all(|(a, b)| a == b);
+        println!("{name}: {}", if same { "同じ" } else { "違う" });
+        if !same {
             for i in 0..r.len().max(py.len()) {
                 let a = r.get(i).map(|s| s.as_str()).unwrap_or("(無)");
                 let b = py.get(i).map(|s| s.as_str()).unwrap_or("(無)");
@@ -33,7 +33,7 @@ fn main() {
     }
 }
 
-fn moto() -> pivot::Spec {
+fn old_one() -> pivot::Spec {
     pivot::Spec {
         value: "金額".into(), agg: "sum".into(), totals: true, compact: true,
         subtotal_label: "{} 小計".into(), grand_label: "総計".into(),

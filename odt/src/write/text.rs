@@ -280,18 +280,18 @@ pub(crate) fn border_attrs(b: &typeset::ParaBorder) -> Attrs {
         for (k, side) in ["top", "left", "bottom", "right"].iter().enumerate() {
             if let Some(v) = pens[k].as_ref().and_then(|pen| pen_border(pen, b.w_pt)) {
                 a.push((format!("fo:border-{side}"), v));
-            } else if b.aru() {
+            } else if b.present() {
                 // (The four sides are one item of LibreOffice: one that is not said is none)
                 a.push((format!("fo:border-{side}"), "none".into()));
             }
         }
-    } else if b.aru() {
+    } else if b.present() {
         let line = format!("{}pt solid #000000", trim(b.w_pt.max(0.25), 2));
         for (on, side) in [(b.top, "top"), (b.left, "left"), (b.bottom, "bottom"), (b.right, "right")] {
             a.push((format!("fo:border-{side}"), if on { line.clone() } else { "none".into() }));
         }
     }
-    if b.aru() && b.space_pt > 0.0 {
+    if b.present() && b.space_pt > 0.0 {
         let sides = [(0, "top"), (1, "left"), (2, "bottom"), (3, "right")];
         let own = |i: usize| if b.side(i) { b.space_of(i) } else { 0.0 };
         if sides.iter().all(|(i, _)| !b.side(*i) || own(*i) == b.space_pt) {
@@ -343,7 +343,7 @@ impl W<'_> {
         let mut a: Attrs = Vec::new();
         let mut put = |k: &str, v: String| a.push((k.to_string(), v));
         // Alignment
-        if p.align_itta || p.align != typeset::Align::Left {
+        if p.align_explicit || p.align != typeset::Align::Left {
             put("fo:text-align", text_align(p.align).to_string());
             if p.align == typeset::Align::Distribute {
                 put("fo:text-align-last", "justify".into());
@@ -357,19 +357,19 @@ impl W<'_> {
         } else {
             0
         };
-        if !skip.left && (p.ind_itta || left != 0) {
+        if !skip.left && (p.indent_explicit || left != 0) {
             put("fo:margin-left", twips(left));
         }
-        if p.right_twips != 0 || (p.ind_itta && self.doc.odf_source) {
+        if p.right_twips != 0 || (p.indent_explicit && self.doc.odf_source) {
             put("fo:margin-right", twips(p.right_twips));
         }
-        if !skip.first && (p.ind_itta || p.first_line_twips != 0) {
+        if !skip.first && (p.indent_explicit || p.first_line_twips != 0) {
             put("fo:text-indent", twips(p.first_line_twips));
         }
-        if p.before_itta || p.space_before_pt != 0.0 {
+        if p.before_explicit || p.space_before_pt != 0.0 {
             put("fo:margin-top", pt(p.space_before_pt));
         }
-        if p.after_itta || p.space_after_pt != 0.0 {
+        if p.after_explicit || p.space_after_pt != 0.0 {
             put("fo:margin-bottom", pt(p.space_after_pt));
         }
         // Contextual spacing is compared by the named style the paragraph is written under
@@ -387,7 +387,7 @@ impl W<'_> {
             None => {
                 if p.line_spacing > 0.0 && (p.line_spacing - 1.0).abs() > 0.001 {
                     put("fo:line-height", format!("{}%", (p.line_spacing * 100.0).round()));
-                } else if p.line_itta {
+                } else if p.line_explicit {
                     put("fo:line-height", "100%".into());
                 }
             }
@@ -505,7 +505,7 @@ impl W<'_> {
             // to take back)
             // (The borders and the room inside them are the paragraph's to take back only where it
             // states them)
-            let leave_border = b.layered && !p.border_itta;
+            let leave_border = b.layered && !p.border_explicit;
             let under: Attrs = b
                 .attrs
                 .iter()
@@ -522,7 +522,7 @@ impl W<'_> {
                     a.push((key.to_string(), "0pt".to_string()));
                 }
             }
-            if (b.layered && !p.tabs_itta) || tabs == b.tabs {
+            if (b.layered && !p.tabs_explicit) || tabs == b.tabs {
                 tabs.clear();
             } else if tabs.is_empty() {
                 tabs = "<style:tab-stops/>".to_string();
@@ -592,7 +592,7 @@ impl W<'_> {
         // (A run of signs written for both scripts has the language of the script it was read in)
         // (A run with letters of both scripts says it for the script the language is of)
         let cjk = f.lang.as_deref().is_some_and(|l| ["ja", "zh", "ko"].contains(&l.split('-').next().unwrap_or("")));
-        let west = if latin != asian { Some(latin) } else if typeset::font::east_asian_text(&r.text, false) { Some(!cjk) } else { Some(!f.itta.asian) };
+        let west = if latin != asian { Some(latin) } else if typeset::font::east_asian_text(&r.text, false) { Some(!cjk) } else { Some(!f.explicit.asian) };
         if f.hint_ea {
             put("style:script-type", "asian".to_string());
         }
@@ -607,8 +607,8 @@ impl W<'_> {
             }
         }
         // A run of an odt that holds only what it says over its styles says an explicit off too
-        let layered = d.odf_source && !f.itta.whole;
-        if f.bold || (layered && f.itta.bold) {
+        let layered = d.odf_source && !f.explicit.whole;
+        if f.bold || (layered && f.explicit.bold) {
             let v = if f.bold { "bold" } else { "normal" };
             if latin {
                 put("fo:font-weight", v.into());
@@ -617,7 +617,7 @@ impl W<'_> {
                 put("style:font-weight-asian", v.into());
             }
         }
-        if f.italic || (layered && f.itta.italic) {
+        if f.italic || (layered && f.explicit.italic) {
             let v = if f.italic { "italic" } else { "normal" };
             if latin {
                 put("fo:font-style", v.into());
@@ -647,13 +647,13 @@ impl W<'_> {
             if !f.underlines(' ') {
                 put("style:text-underline-mode", "skip-white-space".into());
             }
-        } else if layered && f.itta.underline {
+        } else if layered && f.explicit.underline {
             put("style:text-underline-style", "none".into());
         }
         if f.strike {
             put("style:text-line-through-style", "solid".into());
             put("style:text-line-through-type", "single".into());
-        } else if layered && f.itta.strike {
+        } else if layered && f.explicit.strike {
             put("style:text-line-through-style", "none".into());
         }
         if let Some(b) = f.border() {
@@ -671,7 +671,7 @@ impl W<'_> {
         }
         if let Some(c) = &f.color {
             put("fo:color", hex(c));
-        } else if layered && f.itta.color {
+        } else if layered && f.explicit.color {
             // A run that turns off the colour of its styles
             put("style:use-window-font-color", "true".into());
         }
@@ -697,8 +697,8 @@ impl W<'_> {
         let b = if self.doc.odf_source {
             let conv = self.conv.as_ref()?;
             conv.st.style("paragraph", para)?;
-            let (lat, asi) = (conv.style_run(para, chars, false), conv.style_run(para, chars, true));
-            Rc::new(RunBase { latin: self.run_attrs(&lat, true, false, false), asian: self.run_attrs(&asi, false, true, false) })
+            let (lat, asian_look) = (conv.style_run(para, chars, false), conv.style_run(para, chars, true));
+            Rc::new(RunBase { latin: self.run_attrs(&lat, true, false, false), asian: self.run_attrs(&asian_look, false, true, false) })
         } else {
             // (`para` is the name in the odt; the docx styles are found by it)
             let id = self.docx_id_of(para)?;
@@ -790,7 +790,7 @@ impl W<'_> {
             if asian {
                 under.extend(b.asian.iter().cloned());
             }
-            let layered = self.doc.odf_source && !r.fmt.itta.whole;
+            let layered = self.doc.odf_source && !r.fmt.explicit.whole;
             a = over(a, &under, if layered { run_reset_frozen } else { run_reset }, RUN_GROUPS, None);
             // (the default East Asian language is the document's: `ja-JP` unless it says another)
             let asian_default = self.doc.lang_asian.clone().unwrap_or_else(|| "ja-JP".to_string());
@@ -839,11 +839,11 @@ impl W<'_> {
         };
         // A mark that says nothing over its paragraph's style has no marker: the style alone gives
         // the line its height, as it did in the file it was read from
-        if self.doc.odf_source && !r.fmt.itta.whole {
+        if self.doc.odf_source && !r.fmt.explicit.whole {
             let f = &r.fmt;
             let says = r.size_pt.is_some()
                 || r.font.is_some()
-                || f.itta.nanika()
+                || f.explicit.is_any()
                 || f.bold
                 || f.italic
                 || f.underline

@@ -358,8 +358,8 @@ impl Out<'_> {
         let family = (self.faces)(&f.face);
         let em = |v: Option<f32>, or: f64| v.map_or(or, f64::from) * size;
         match self.st.align {
-            0 => y += em(typeset::font::agari_em(Some(&family)), 0.88),
-            2 => y -= em(typeset::font::ashi_em(Some(&family)), 0.12),
+            0 => y += em(typeset::font::line_ascent_em(Some(&family)), 0.88),
+            2 => y -= em(typeset::font::line_foot_em(Some(&family)), 0.12),
             _ => {}
         }
         self.clipped();

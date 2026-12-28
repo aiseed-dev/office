@@ -176,7 +176,7 @@ impl Writer {
 
     /// The marks of the header and the footer: faint when closed, a line and a label when edited
     pub(crate) fn paper_head_foot(&self, mut paper: gpui::Div, shown: Shown) -> gpui::Div {
-        let Shown { pxmm, mi_ue, mi_sita, pics, .. } = shown;
+        let Shown { pxmm, open_above, open_below, pics, .. } = shown;
         // **The header or the footer is edited where it stands on the page**, as in Euro-Office
         // (no panel over the page): a dashed line under the header (over the footer) on every
         // page, a small label at its left end in the margin, and the caret in the text. The
@@ -188,7 +188,7 @@ impl Writer {
             let pages = if self.sheets() || !self.page_lefts.is_empty() { self.page_tops.len() } else { 1 };
             for k in 0..pages {
                 let (page_left_mm, top, q) = self.page_corner(k);
-                if self.sheets() && (top < mi_ue - 0.01 || top >= mi_sita) {
+                if self.sheets() && (top < open_above - 0.01 || top >= open_below) {
                     continue;
                 }
                 let (band_top, band_bottom) = self.hf_band(k);
@@ -208,7 +208,7 @@ impl Writer {
             let pages = if self.sheets() || !self.page_lefts.is_empty() { self.page_tops.len() } else { 1 };
             for k in 0..pages {
                 let (page_left_mm, top, q) = self.page_corner(k);
-                if self.sheets() && (top < mi_ue - 0.01 || top >= mi_sita) {
+                if self.sheets() && (top < open_above - 0.01 || top >= open_below) {
                     continue;
                 }
                 let (band_top, band_bottom) = self.hf_band(k);

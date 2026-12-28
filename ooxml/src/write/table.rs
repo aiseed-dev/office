@@ -229,8 +229,8 @@ fn width_and_indent(w: &mut Out, t: &typeset::Table) {
     // that stated none is saved without one while the indent is what it was read as
     if t.indent_mm.abs() > 0.01 || t.indent_shift_mm.is_some_and(|v| v.abs() > 0.01) || t.ind_stated {
         // What a reader of this file takes off ([`write_body_table`])
-        let hidari = t.indent_shift_mm.unwrap_or(0.0);
-        let tw = ((t.indent_mm + hidari) * 1440.0 / 25.4).round() as i64;
+        let left_cell = t.indent_shift_mm.unwrap_or(0.0);
+        let tw = ((t.indent_mm + left_cell) * 1440.0 / 25.4).round() as i64;
         if tw != 0 || t.ind_stated {
             let mut e = BS::new("w:tblInd");
             let tw = tw.to_string();
@@ -259,13 +259,13 @@ fn borders(w: &mut Out, t: &typeset::Table) {
         return;
     }
     w.write_event(Event::Start(BS::new("w:tblBorders"))).unwrap();
-    for (i, (side, hiku)) in [
+    for (i, (side, draw)) in [
         ("top", bd.top), ("left", bd.left), ("bottom", bd.bottom),
         ("right", bd.right), ("insideH", bd.inside_h), ("insideV", bd.inside_v),
     ].into_iter().enumerate() {
         // An edge the file left to the table style, and nobody has changed since
         if t.style_edges & (1 << i) != 0 && t.read_borders.is_some_and(|r| {
-            [r.top, r.left, r.bottom, r.right, r.inside_h, r.inside_v][i] == hiku
+            [r.top, r.left, r.bottom, r.right, r.inside_h, r.inside_v][i] == draw
                 && r.pt[i] == bd.pt[i]
                 && r.rgb[i] == bd.rgb[i]
         }) {
@@ -281,13 +281,13 @@ fn borders(w: &mut Out, t: &typeset::Table) {
             w.write_event(Event::Empty(e)).unwrap();
             continue;
         }
-        if hiku {
+        if draw {
             // The width and colour read, else 0.5pt black
             let sz = if bd.pt[i] > 0.0 { (bd.pt[i] * 8.0).round() as i64 } else { 4 };
-            let iro = bd.rgb[i].map(|c| format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
+            let colour = bd.rgb[i].map(|c| format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
             e.push_attribute(("w:val", "single"));
             e.push_attribute(("w:sz", sz.to_string().as_str()));
-            e.push_attribute(("w:color", iro.as_deref().unwrap_or("000000")));
+            e.push_attribute(("w:color", colour.as_deref().unwrap_or("000000")));
         } else {
             // **「引かない」と明に言います。** 黙って書かないと、
             // 表のスタイルの罫線が出てきます
@@ -305,12 +305,12 @@ fn margins(w: &mut Out, t: &typeset::Table) {
         w.write_event(Event::Start(BS::new("w:tblCellMar"))).unwrap();
         // Only the sides the file named, when it is known which they were
         let sides = if t.cell_mar_sides == 0 { 0x0F } else { t.cell_mar_sides };
-        for (bit, na, mm) in [(0, "top", m[0]), (3, "left", m[3]), (2, "bottom", m[2]), (1, "right", m[1])] {
+        for (bit, the_name, mm) in [(0, "top", m[0]), (3, "left", m[3]), (2, "bottom", m[2]), (1, "right", m[1])] {
             // (a side the app has set since is no 0 any more, and is written)
             if sides & (1 << bit) == 0 && mm.abs() < 0.001 {
                 continue;
             }
-            let tag = format!("w:{na}");
+            let tag = format!("w:{the_name}");
             let mut e = BS::new(tag.as_str());
             let tw = ((mm * 1440.0 / 25.4).round() as i64).max(0).to_string();
             e.push_attribute(("w:w", tw.as_str()));
@@ -435,7 +435,7 @@ fn row_props(w: &mut Out, t: &typeset::Table, ri: usize, pad_before: Pad, pad_af
     // 行の高さ。0 は「中身なり」なので何も書きません
     let h = t.row_mm.get(ri).copied().unwrap_or(0.0);
     // **見出しの行**(`w:tblHeader`)は最初の行だけです
-    let midashi = t.header_row && ri == 0;
+    let heading = t.header_row && ri == 0;
     let keep_row = t.row_keep.get(ri).copied().unwrap_or(false);
     let row_revs: Vec<&typeset::Revision> = t.revs_at(typeset::TableRevAt::Row(ri)).collect();
     let row_jc = t.row_jc.get(ri).copied().flatten();
@@ -451,7 +451,7 @@ fn row_props(w: &mut Out, t: &typeset::Table, ri: usize, pad_before: Pad, pad_af
         }
         x
     }).filter(|x| !x.is_empty());
-    let any = row_raw.is_some() || h > 0.0 || midashi || keep_row || row_jc.is_some() || pad_before.is_some() || pad_after.is_some() || !row_revs.is_empty();
+    let any = row_raw.is_some() || h > 0.0 || heading || keep_row || row_jc.is_some() || pad_before.is_some() || pad_after.is_some() || !row_revs.is_empty();
     if !any {
         return;
     }
@@ -491,7 +491,7 @@ fn row_props(w: &mut Out, t: &typeset::Table, ri: usize, pad_before: Pad, pad_af
         row_height(w, t, ri, h);
     }
     // 並びは CT_TrPr のとおり trHeight の後です
-    if midashi {
+    if heading {
         w.write_event(Event::Empty(BS::new("w:tblHeader"))).unwrap();
     }
     // An inserted or deleted row, then the old row properties (CT_TrPr,
@@ -515,13 +515,13 @@ fn row_height(w: &mut Out, t: &typeset::Table, ri: usize, h: f32) {
     // Word の請求書の型紙 0644da1f を開いて保存しただけで
     // 4.3pt 固定の行が中身なりの 25.1pt に伸び、本文が 21pt
     // 下がって 1 頁が 2 頁になっていました(2026-09-21 発注者)
-    let kotei = t.row_exact.get(ri).copied().unwrap_or(false);
+    let exact = t.row_exact.get(ri).copied().unwrap_or(false);
     // The rule as the file stated it while the row is not fixed: an omitted rule is
     // `auto` (17.4.80), not `atLeast`
-    match (kotei, t.row_hrule.get(ri).copied().unwrap_or(0)) {
+    match (exact, t.row_hrule.get(ri).copied().unwrap_or(0)) {
         (false, 1) => {}
         (false, 2) => e.push_attribute(("w:hRule", "auto")),
-        _ => e.push_attribute(("w:hRule", if kotei { "exact" } else { "atLeast" })),
+        _ => e.push_attribute(("w:hRule", if exact { "exact" } else { "atLeast" })),
     }
     w.write_event(Event::Empty(e)).unwrap();
 }
@@ -544,7 +544,7 @@ fn cell_props(w: &mut Out, t: &typeset::Table, cell: &typeset::Cellbox, at: (usi
         || !cell_revs.is_empty()
         || cell.v_merge != VMerge::None
         || cell.valign != book::VAlign::Top
-        || cell.valign_itta
+        || cell.valign_explicit
         || cw > 0.0
         || diagonals
         || own_edges
@@ -555,7 +555,7 @@ fn cell_props(w: &mut Out, t: &typeset::Table, cell: &typeset::Cellbox, at: (usi
         || cell.cnf_style.is_some()
         || cell.no_wrap.is_some()
         || cell.shade.is_some()
-        || cell.shade_itta;
+        || cell.shade_explicit;
     if !any {
         return;
     }
@@ -615,13 +615,13 @@ fn cell_props(w: &mut Out, t: &typeset::Table, cell: &typeset::Cellbox, at: (usi
     // **このセルだけの余白**(`w:tcMar`)
     if let Some(m) = cell.mar_mm {
         w.write_event(Event::Start(BS::new("w:tcMar"))).unwrap();
-        for (na, mm) in
+        for (the_name, mm) in
             [("top", m[0]), ("left", m[3]), ("bottom", m[2]), ("right", m[1])]
         {
             if mm == typeset::MARGIN_UNSTATED {
                 continue; // a side the document did not name
             }
-            let tag = format!("w:{na}");
+            let tag = format!("w:{the_name}");
             let mut e = BS::new(tag.as_str());
             let tw = ((mm * 1440.0 / 25.4).round() as i64).max(0).to_string();
             e.push_attribute(("w:w", tw.as_str()));
@@ -649,7 +649,7 @@ fn cell_props(w: &mut Out, t: &typeset::Table, cell: &typeset::Cellbox, at: (usi
     if let Some(v) = match cell.valign {
         book::VAlign::Middle => Some("center"),
         book::VAlign::Bottom => Some("bottom"),
-        _ if cell.valign_itta => Some("top"),
+        _ if cell.valign_explicit => Some("top"),
         _ => None,
     } {
         let mut e = BS::new("w:vAlign");
@@ -684,7 +684,7 @@ fn cell_borders(w: &mut Out, cb: typeset::CellBorders) {
     // and line count of the top and bottom edges, the colour of all
     // four. The left and right widths and the line styles other than
     // single, double and triple (17.18.2 ST_Border) are not held.
-    let hen = [
+    let edge_kind = [
         ("top", cb.top, cb.top_pt, cb.top_lines, cb.top_rgb),
         ("left", cb.left, cb.left_pt, cb.left_lines, cb.left_rgb),
         ("bottom", cb.bottom, cb.bottom_pt, cb.bottom_lines, cb.bottom_rgb),
@@ -694,29 +694,29 @@ fn cell_borders(w: &mut Out, cb: typeset::CellBorders) {
     // A side whose pen the file stated and the model still agrees
     // with is written as the file had it (a dotted line, a wide
     // edge); the others from the fields of the model
-    for (i, (na, v, pt, lines, rgb)) in hen.into_iter().enumerate() {
+    for (i, (the_name, v, pt, lines, rgb)) in edge_kind.into_iter().enumerate() {
         if let Some(pen) = cb.pen_to_write(i) {
-            edge_as_read(w, na, pen);
-        } else if let Some(hiku) = v {
-            edge(w, na, hiku, pt, lines, rgb);
+            edge_as_read(w, the_name, pen);
+        } else if let Some(draw) = v {
+            edge(w, the_name, draw, pt, lines, rgb);
         }
     }
     // The pen of a diagonal line not stated by the file: single, 0.5pt
-    for (i, (na, hiku)) in [("tl2br", cb.diag_down), ("tr2bl", cb.diag_up)].into_iter().enumerate() {
+    for (i, (the_name, draw)) in [("tl2br", cb.diag_down), ("tr2bl", cb.diag_up)].into_iter().enumerate() {
         if let Some(pen) = diag_pens[i] {
-            edge_as_read(w, na, pen);
-        } else if hiku {
-            edge(w, na, true, 0.0, 1, None);
+            edge_as_read(w, the_name, pen);
+        } else if draw {
+            edge(w, the_name, true, 0.0, 1, None);
         }
     }
     w.write_event(Event::End(BytesEnd::new("w:tcBorders"))).unwrap();
 }
 
 /// One edge of a cell from what the model holds of it
-fn edge(w: &mut Out, na: &str, hiku: bool, pt: f32, lines: u8, rgb: Option<[u8; 3]>) {
-    let tag = format!("w:{na}");
+fn edge(w: &mut Out, the_name: &str, draw: bool, pt: f32, lines: u8, rgb: Option<[u8; 3]>) {
+    let tag = format!("w:{the_name}");
     let mut e = BS::new(tag.as_str());
-    if hiku {
+    if draw {
         // `pt` is the space all the lines take together
         // (3 times `w:sz` for double, 5 for triple, as the
         // reader makes it); 0 is the ordinary 0.5pt
@@ -746,8 +746,8 @@ fn edge(w: &mut Out, na: &str, hiku: bool, pt: f32, lines: u8, rgb: Option<[u8; 
 }
 
 /// One edge of a cell as the file had it
-fn edge_as_read(w: &mut Out, na: &str, pen: typeset::BorderPen) {
-    let tag = format!("w:{na}");
+fn edge_as_read(w: &mut Out, the_name: &str, pen: typeset::BorderPen) {
+    let tag = format!("w:{the_name}");
     let mut e = BS::new(tag.as_str());
     for (k, v) in pen.attrs() {
         e.push_attribute((k, v.as_str()));
@@ -762,7 +762,7 @@ fn edge_as_read(w: &mut Out, na: &str, pen: typeset::BorderPen) {
 /// fill writes `auto`, which keeps a table style's band off it
 /// (2026-09-23)
 fn cell_shading(w: &mut Out, cell: &typeset::Cellbox) {
-    if cell.shade.is_none() && !cell.shade_itta {
+    if cell.shade.is_none() && !cell.shade_explicit {
         return;
     }
     let mut e = BS::new("w:shd");

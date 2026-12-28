@@ -215,7 +215,7 @@ impl Writer {
         }
         if matches!(fmt.color.as_deref(), Some("808080") | Some("A6A6A6") | Some("7F7F7F")) {
             fmt.color = None;
-            fmt.itta.color = false;
+            fmt.explicit.color = false;
         }
         self.checkpoint(false);
         self.ed.move_to(range.start, false);

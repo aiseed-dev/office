@@ -192,11 +192,11 @@ pub fn is(sym: &str, text: &str) -> bool {
 pub fn which(syms: &[&'static str], text: &str) -> Option<&'static str> {
     let t = text.trim();
     let c = column();
-    let ima = |s: &&str| {
+    let now_at = |s: &&str| {
         WORDS
             .iter()
             .find(|(k, _)| k == s)
             .is_some_and(|(_, v)| v[c].eq_ignore_ascii_case(t) || v[c] == t)
     };
-    syms.iter().copied().find(|s| ima(s)).or_else(|| syms.iter().copied().find(|s| is(s, text)))
+    syms.iter().copied().find(|s| now_at(s)).or_else(|| syms.iter().copied().find(|s| is(s, text)))
 }

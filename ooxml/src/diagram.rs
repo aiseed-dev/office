@@ -348,7 +348,7 @@ fn text_body(tb: &El, tx: Option<&El>, xf: &Xf, (px, py, pw, ph): (f64, f64, f64
 }
 
 /// `a:rPr` as `w:rPr`: size, bold, face and colour. The colour keeps its DrawingML form in a
-/// private `jo:iro` element, which the reader of shapes resolves against the theme
+/// private `jo:colour` element, which the reader of shapes resolves against the theme
 fn run_props(rp: &El) -> String {
     let mut s = String::from("<w:rPr>");
     let rk = children(rp.inner);

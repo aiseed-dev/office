@@ -15,8 +15,8 @@ pub(super) struct Given<'a> {
     pub media: &'a std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     pub cmts: &'a std::collections::BTreeMap<String, Comment>,
     pub targets: &'a std::collections::BTreeMap<String, String>,
-    pub shirushi: &'a Marks,
-    pub sagari: &'a std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
+    pub mark_of: &'a Marks,
+    pub descent: &'a std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 }
 
 /// The state of the reading: what is open, and what was read for the cell, the paragraph and the
@@ -85,7 +85,7 @@ pub(super) struct BodyReader {
     /// 文字の書式(w:rPr)と段落の揃え(w:jc)。読んで捨てると開き直したとき消える
     fmt: CharFormat,
     align: Align,
-    align_itta: bool,
+    align_explicit: bool,
     tab_stops: Vec<typeset::TabStop>,
     tab_clears: Vec<i32>,
     frame_pr: Option<String>,
@@ -121,7 +121,7 @@ pub(super) struct BodyReader {
     /// w:numFmt(番号の形)
     list_fmt: Option<typeset::ListNumFmt>,
     line_spacing: f32,
-    line_itta: bool,
+    line_explicit: bool,
     line_pt: Option<(f32, bool)>,
     /// w:pPr's w:snapToGrid: Some(true) for w:val="0"
     no_grid: Option<bool>,
@@ -131,13 +131,13 @@ pub(super) struct BodyReader {
     /// w:pPr's w:kinsoku, w:wordWrap, w:overflowPunct, w:topLinePunct and w:bidi
     pflags: typeset::ParaFlags,
     /// 段落自身が w:ind を言ったか
-    ind_itta: bool,
+    indent_explicit: bool,
     space_before_pt: f32,
     space_after_pt: f32,
     auto_before: Option<bool>,
     auto_after: Option<bool>,
-    before_itta: bool,
-    after_itta: bool,
+    before_explicit: bool,
+    after_explicit: bool,
     page_break_before: bool,
     /// A column break (`w:br w:type="column"`): at the head of a paragraph it starts that paragraph
     /// in the next column; later in a paragraph it starts the next one there
@@ -148,9 +148,9 @@ pub(super) struct BodyReader {
     contextual: Option<bool>,
     widow_control: Option<bool>,
     /// 次の段落を新しい紙から始めるか(run の中の `<w:br w:type="page"/>`)
-    tsugi_kaipeji: bool,
+    break_next: bool,
     /// この段落の頭の `w:br` で改ページを立てたか(段落が空のままなら次へ回す)
-    br_kara: bool,
+    after_break: bool,
     /// 段落の背景色(w:shd)と囲み枠(w:pBdr)
     shade: Option<String>,
     boxed: bool,
@@ -664,9 +664,9 @@ impl BodyReader {
                             // (Century)で組む。1 つの書体で測ると幅がずれ、折れる所が
                             // 変わる(288 枚の違いの大半が折り返しの違いだった)
                             let text = std::mem::take(&mut self.cur);
-                            for (kire, ea) in kiru_moji(&text, &self.font_ea, &self.font_latin, self.hint_ea) {
+                            for (piece, ea) in split_by_face(&text, &self.font_ea, &self.font_latin, self.hint_ea) {
                                 let face = if ea { self.font_ea.clone() } else { self.font_latin.clone().or_else(|| self.font_ea.clone()) };
-                                p.push(Run { text: kire, size_pt: self.size_pt, font: face, fmt: self.fmt.clone() });
+                                p.push(Run { text: piece, size_pt: self.size_pt, font: face, fmt: self.fmt.clone() });
                             }
                         }
                     }
@@ -677,10 +677,10 @@ impl BodyReader {
                 // The runs the instruction text makes, cut by script as the
                 // text of a run is, for `EQ` whose text is in the instruction
                 let text = self.fr.piece_text().to_string();
-                let runs: Vec<Run> = kiru_moji(&text, &self.font_ea, &self.font_latin, self.hint_ea)
+                let runs: Vec<Run> = split_by_face(&text, &self.font_ea, &self.font_latin, self.hint_ea)
                     .into_iter()
-                    .map(|(kire, ea)| Run {
-                        text: kire,
+                    .map(|(piece, ea)| Run {
+                        text: piece,
                         size_pt: self.size_pt,
                         font: if ea { self.font_ea.clone() } else { self.font_latin.clone().or_else(|| self.font_ea.clone()) },
                         fmt: self.fmt.clone(),
@@ -774,8 +774,8 @@ impl BodyReader {
                     col_span: self.cell_span,
                     v_merge: self.cell_vmerge,
                     valign: self.cell_valign.unwrap_or(book::VAlign::Top),
-                    valign_itta: self.cell_valign.is_some(),
-                    shade_itta: self.cell_shade.is_some(),
+                    valign_explicit: self.cell_valign.is_some(),
+                    shade_explicit: self.cell_shade.is_some(),
                     shade: self.cell_shade.take().flatten(),
                     shade_kept: self.cell_shade_kept.take(),
                     mar_mm: self.cell_mar.take(),
@@ -930,7 +930,7 @@ impl BodyReader {
               // (2026-09-20)
               self.font_ea = None; self.font_latin = None; self.hint_ea = false;
               self.fmt = CharFormat::default(); self.align = Align::default();
-              self.align_itta = false;
+              self.align_explicit = false;
               self.tab_stops.clear();
               self.tab_clears.clear();
               self.frame_pr = None;
@@ -950,19 +950,19 @@ impl BodyReader {
               self.list_size_pt = None;
               self.list_jc = 0.0;
               self.line_spacing = 0.0;
-              self.line_itta = false;
+              self.line_explicit = false;
               self.line_pt = None;
               self.no_grid = None;
               (self.auto_space_de, self.auto_space_dn) = (None, None);
               self.pflags = typeset::ParaFlags::default();
-              self.ind_itta = false;
+              self.indent_explicit = false;
               self.space_before_pt = 0.0;
               self.space_after_pt = 0.0;
               self.auto_before = None;
               self.auto_after = None;
-              self.before_itta = false;
-              self.after_itta = false;
-              self.page_break_before = std::mem::take(&mut self.tsugi_kaipeji);
+              self.before_explicit = false;
+              self.after_explicit = false;
+              self.page_break_before = std::mem::take(&mut self.break_next);
               // `w:keepNext` and `w:widowControl` belong to the paragraph
               // that states them (ECMA-376 17.3.1.15, 17.3.1.44). They
               // were not reset here, so every paragraph after one that
@@ -1335,7 +1335,7 @@ impl BodyReader {
                             let hint = attr(&fe, "hint").as_deref() == Some("eastAsia");
                             f2.hint_ea = hint;
                             f2.fonts_kept = kept_attrs(&fe, RFONTS_ATTRS, None);
-                            run_font = erabu_font(&base, &ea, &latin, hint).or(run_font);
+                            run_font = choose_font(&base, &ea, &latin, hint).or(run_font);
                         }
                     }
                     p.push(Run {
@@ -1351,17 +1351,17 @@ impl BodyReader {
 
     /// `w:top`, `w:left`, `w:bottom`, `w:right`, `w:insideH`, `w:insideV`
     fn empty_side(&mut self, e: &BytesStart<'_>, n: &[u8]) {
-        let hiku = !matches!(attr(e, "val").as_deref(), Some("nil") | Some("none"));
+        let draw = !matches!(attr(e, "val").as_deref(), Some("nil") | Some("none"));
         if self.in_tbl_borders {
             if let Some(b) = self.stack.last_mut() {
-                let bd = b.borders.get_or_insert_with(typeset::TableBorders::nashi);
+                let bd = b.borders.get_or_insert_with(typeset::TableBorders::none_of);
                 let i = match n {
-                    b"top" => { bd.top = hiku; 0 }
-                    b"left" => { bd.left = hiku; 1 }
-                    b"bottom" => { bd.bottom = hiku; 2 }
-                    b"right" => { bd.right = hiku; 3 }
-                    b"insideH" => { bd.inside_h = hiku; 4 }
-                    _ => { bd.inside_v = hiku; 5 }
+                    b"top" => { bd.top = draw; 0 }
+                    b"left" => { bd.left = draw; 1 }
+                    b"bottom" => { bd.bottom = draw; 2 }
+                    b"right" => { bd.right = draw; 3 }
+                    b"insideH" => { bd.inside_h = draw; 4 }
+                    _ => { bd.inside_v = draw; 5 }
                 };
                 b.border_edges |= 1 << i;
                 bd.pens[i] = border_pen(e);
@@ -1369,14 +1369,14 @@ impl BodyReader {
                 // edge below. The header table of Word's tensho
                 // letter ends in a 2.25pt purple bottom edge
                 // here, drawn 0.5pt black (2026-09-29)
-                if hiku {
+                if draw {
                     let sz = attr(e, "sz").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-                    let hon: f32 = match attr(e, "val").as_deref() {
+                    let n_strokes: f32 = match attr(e, "val").as_deref() {
                         Some("double") => 3.0,
                         Some("triple") => 5.0,
                         _ => 1.0,
                     };
-                    bd.pt[i] = sz / 8.0 * hon;
+                    bd.pt[i] = sz / 8.0 * n_strokes;
                     bd.rgb[i] = attr(e, "color")
                         .filter(|v| v != "auto")
                         .and_then(|v| typeset::hex3(&v));
@@ -1391,45 +1391,45 @@ impl BodyReader {
             // (2026-09-19, measured on the Nagoya loan form: a
             // `double` sz=4 edge took 1.5pt, its lines 1pt apart)
             let sz = attr(e, "sz").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-            let hon: u8 = match attr(e, "val").as_deref() {
+            let n_strokes: u8 = match attr(e, "val").as_deref() {
                 Some("double") => 2,
                 Some("triple") => 3,
                 _ => 1,
             };
-            let pt = sz / 8.0 * (2 * hon - 1) as f32;
+            let pt = sz / 8.0 * (2 * n_strokes - 1) as f32;
             // The edge's colour (`w:color`, ECMA-376 17.4.67);
             // `auto` is black
-            let iro = attr(e, "color")
+            let colour = attr(e, "color")
                 .filter(|v| v != "auto")
                 .and_then(|v| typeset::hex3(&v));
             let pen = border_pen(e);
             match n {
                 b"top" => {
-                    self.cell_borders.top = Some(hiku);
-                    self.cell_borders.top_pt = if hiku { pt } else { 0.0 };
-                    self.cell_borders.top_lines = hon;
-                    self.cell_borders.top_rgb = iro;
+                    self.cell_borders.top = Some(draw);
+                    self.cell_borders.top_pt = if draw { pt } else { 0.0 };
+                    self.cell_borders.top_lines = n_strokes;
+                    self.cell_borders.top_rgb = colour;
                     self.cell_borders.pens[0] = pen;
                 }
                 b"left" => {
-                    self.cell_borders.left = Some(hiku);
-                    self.cell_borders.left_pt = if hiku { pt } else { 0.0 };
-                    self.cell_borders.left_lines = hon;
-                    self.cell_borders.left_rgb = iro;
+                    self.cell_borders.left = Some(draw);
+                    self.cell_borders.left_pt = if draw { pt } else { 0.0 };
+                    self.cell_borders.left_lines = n_strokes;
+                    self.cell_borders.left_rgb = colour;
                     self.cell_borders.pens[1] = pen;
                 }
                 b"bottom" => {
-                    self.cell_borders.bottom = Some(hiku);
-                    self.cell_borders.bottom_pt = if hiku { pt } else { 0.0 };
-                    self.cell_borders.bottom_lines = hon;
-                    self.cell_borders.bottom_rgb = iro;
+                    self.cell_borders.bottom = Some(draw);
+                    self.cell_borders.bottom_pt = if draw { pt } else { 0.0 };
+                    self.cell_borders.bottom_lines = n_strokes;
+                    self.cell_borders.bottom_rgb = colour;
                     self.cell_borders.pens[2] = pen;
                 }
                 b"right" => {
-                    self.cell_borders.right = Some(hiku);
-                    self.cell_borders.right_pt = if hiku { pt } else { 0.0 };
-                    self.cell_borders.right_lines = hon;
-                    self.cell_borders.right_rgb = iro;
+                    self.cell_borders.right = Some(draw);
+                    self.cell_borders.right_pt = if draw { pt } else { 0.0 };
+                    self.cell_borders.right_lines = n_strokes;
+                    self.cell_borders.right_rgb = colour;
                     self.cell_borders.pens[3] = pen;
                 }
                 _ => {}
@@ -1472,12 +1472,12 @@ impl BodyReader {
             // <w:r><w:t>別紙５</w:t></w:r></w:p>` の形で、Word は
             // 「別紙５」を次の紙の頭に置く。次の段落に回すと
             // 「別紙５」だけが前の紙の尻に残る(厚労省の研究報告)
-            let atama = self.para.as_ref().is_some_and(|p| p.iter().all(|r| r.text.trim().is_empty()));
-            if atama {
+            let head_at = self.para.as_ref().is_some_and(|p| p.iter().all(|r| r.text.trim().is_empty()));
+            if head_at {
                 self.page_break_before = true;
-                self.br_kara = true;
+                self.after_break = true;
             } else {
-                self.tsugi_kaipeji = true;
+                self.break_next = true;
             }
         } else if attr(e, "type").as_deref() == Some("column") {
             if self.para.as_ref().is_some_and(|p| p.iter().all(|r| r.text.trim().is_empty())) {
@@ -1575,10 +1575,10 @@ impl BodyReader {
     /// `w:p`
     fn end_para(&mut self, g: &Given<'_>) {
         // decided before the fields below take `images` and `anchors`
-        let karappo = self.images.is_empty() && self.anchors.is_empty();
+        let is_empty_now = self.images.is_empty() && self.anchors.is_empty();
         // nothing of this paragraph's own drawings sits in the
         // line: every one of them floats
-        let uku = !karappo
+        let floats = !is_empty_now
             && self.images.iter().all(|im| im.off == usize::MAX)
             && self.anchors.iter().all(|a| {
                 (a.contains("<wp:anchor") && (a.contains("<wp:wrapNone") || wraps_text(a)))
@@ -1591,16 +1591,16 @@ impl BodyReader {
             // 次の段落を新しい紙から始める。Word はこの段落の空の行を新しい紙の
             // 頭に置かない(法務局の記載例で測った)。字のある段落の頭の改ページは
             // その段落から(厚労省の「別紙５」)
-            if self.br_kara && runs.iter().all(|r| r.text.trim().is_empty()) {
+            if self.after_break && runs.iter().all(|r| r.text.trim().is_empty()) {
                 self.page_break_before = false;
                 self.keep_next = None;
                 self.keep_lines = None;
                 self.contextual = None;
                 // `widow_control` stays: one line has nothing to keep apart, and the
                 // file said it (17.3.1.44)
-                self.tsugi_kaipeji = true;
+                self.break_next = true;
             }
-            self.br_kara = false;
+            self.after_break = false;
             self.fr.paragraph_closed();
             let mut p = Paragraph { hidden_head: 0, line_drawn_pt: None, odf_empty_face: None, odf_empty_span: None, odf_label: None, odf_after_section: false, src: self.p_src_start.take().and_then(|a| verbatim_src(g.xml, a, self.last_pos, "w:p", g.pkg)), toc: self.fr.toc_paragraph(runs.iter().any(|r| !r.text.trim().is_empty())), fields: std::mem::take(&mut self.para_fields), rev: std::mem::take(&mut self.para_rev), align: self.align, raw_adoc: None, list_text: self.list_text.take(), list_fmt: self.list_fmt.take(),
                             anchors: std::mem::take(&mut self.anchors), anchor_offs: std::mem::take(&mut self.anchor_offs),
@@ -1628,22 +1628,22 @@ impl BodyReader {
                 list_gap_pt: 0.0, list_font: None, list_bold: false, list_jc: std::mem::take(&mut self.list_jc), outline_num: false,
                 first_line_twips: self.first_line,
                 first_line_chars: self.first_line_chars,
-                align_itta: self.align_itta,
+                align_explicit: self.align_explicit,
                 tab_stops: std::mem::take(&mut self.tab_stops),
                 line_spacing: self.line_spacing,
-                line_itta: self.line_itta,
+                line_explicit: self.line_explicit,
                 line_pt: self.line_pt,
                 no_grid: self.no_grid,
                 auto_space_de: self.auto_space_de.take(),
                 auto_space_dn: self.auto_space_dn.take(),
                 flags: { let mut f = std::mem::take(&mut self.pflags); f.from_file = true; f },
-                ind_itta: self.ind_itta, ind_chars: self.ind_chars.take(), tabs_itta: false, tab_clears: std::mem::take(&mut self.tab_clears), frame_pr: self.frame_pr.take(), cnf_style: self.cnf_style.take(), border_itta: false,
+                indent_explicit: self.indent_explicit, ind_chars: self.ind_chars.take(), tabs_explicit: false, tab_clears: std::mem::take(&mut self.tab_clears), frame_pr: self.frame_pr.take(), cnf_style: self.cnf_style.take(), border_explicit: false,
                 space_before_pt: self.space_before_pt,
                 space_after_pt: self.space_after_pt,
                 auto_before: std::mem::take(&mut self.auto_before),
                 auto_after: std::mem::take(&mut self.auto_after),
-                before_itta: std::mem::take(&mut self.before_itta),
-                after_itta: std::mem::take(&mut self.after_itta),
+                before_explicit: std::mem::take(&mut self.before_explicit),
+                after_explicit: std::mem::take(&mut self.after_explicit),
                 nested: None,
                 sdt_open: std::mem::take(&mut self.pending_sdt_open),
                 sdt_close: 0,
@@ -1662,9 +1662,9 @@ impl BodyReader {
                 // (2026-09-19)
                 // (a paragraph whose only run holds an inline
                 // drawing is not empty: its line is the run's)
-                if karappo {
+                if is_empty_now {
                     vec![Run { text: String::new(), size_pt: self.mark_pt.or(self.size_pt), font: self.mark_font.clone().or_else(|| self.font.clone()), fmt: self.mark_fmt.clone() }]
-                } else if uku {
+                } else if floats {
                     // Only a floating drawing (`wp:anchor` with
                     // `wp:wrapNone`). It sits outside the line
                     // (ECMA-376 20.4.2.3), so the line is the
@@ -1752,13 +1752,13 @@ impl BodyReader {
                 // 罫線を引きません。四方に引くのは AsciiDoc
                 // の表の決めで、docx には合いません
                 // (2026-08-30)。スタイルが言っていれば
-                // 後で [`hyou_no_kei`] が上書きします
-                borders: b.borders.unwrap_or_else(typeset::TableBorders::nashi),
+                // 後で [`table_borders_from_styles`] が上書きします
+                borders: b.borders.unwrap_or_else(typeset::TableBorders::none_of),
                 style_borders_unset: b.borders.is_none(),
                 html_div: None,
-                // Filled in by [`hyou_no_kei`] when the style has borders
+                // Filled in by [`table_borders_from_styles`] when the style has borders
                 read_borders: (b.border_edges != 0x3F)
-                    .then(|| b.borders.unwrap_or_else(typeset::TableBorders::nashi)),
+                    .then(|| b.borders.unwrap_or_else(typeset::TableBorders::none_of)),
                 style_edges: if b.borders.is_some() { 0x3F & !b.border_edges } else { 0 },
                 col_mm: b.col_mm,
                 width_mm: b.width_mm,
@@ -1800,11 +1800,11 @@ impl BodyReader {
                 bidi_visual: b.bidi_visual,
                 // **`w:tblInd` はここでは原文のまま**(mm に
                 // 直すだけ)です。セルの余白を引く補正は
-                // 設定を読める [`tblind_wo_naosu`] でします
+                // 設定を読める [`fix_table_indents`] でします
                 indent_mm: b.ind_twips.map(twip_mm).unwrap_or(0.0),
                 // Nothing is taken off a table's `w:tblInd` here; the top level
                 // tables of an older document get the margin that
-                // [`tblind_wo_naosu`] takes off, once the compatibility mode
+                // [`fix_table_indents`] takes off, once the compatibility mode
                 // is known
                 indent_shift_mm: b.ind_twips.map(|_| 0.0),
                 float_y_mm: b.float_y,

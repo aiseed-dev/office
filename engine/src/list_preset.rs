@@ -277,7 +277,7 @@ impl ListPreset {
                     it.next();
                     let k = d as usize - '1' as usize;
                     let n = counters.get(k).copied().unwrap_or(0).max(1);
-                    out.push_str(&self.level(k).fmt.moji(n));
+                    out.push_str(&self.level(k).fmt.text_of(n));
                 }
                 _ => out.push(c),
             }

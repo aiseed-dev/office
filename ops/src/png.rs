@@ -32,12 +32,12 @@ pub const DPI: f32 = 150.0;
 pub const DPI_MAX: f32 = 1200.0;
 
 /// dpi を「1mm 何画素か」に直す
-fn bai(dpi: f32) -> f32 {
+fn w_ratio(dpi: f32) -> f32 {
     dpi / 25.4
 }
 
 /// k 頁目のファイル名。**1頁目は渡された名前のまま**です
-fn na(to: &Path, k: usize) -> PathBuf {
+fn the_name(to: &Path, k: usize) -> PathBuf {
     if k == 0 {
         return to.to_path_buf();
     }
@@ -52,7 +52,7 @@ fn na(to: &Path, k: usize) -> PathBuf {
 }
 
 /// 紙面の並びを PNG の並びにして置く。返りは書いた枚数
-fn kaku(
+fn is_inline(
     leaves: &[(paper::pdfw::Leaf, (f32, f32))],
     fonts: &[&[u8]],
     to: &Path,
@@ -71,14 +71,14 @@ fn kaku(
             "細かさ(dpi)は 0 より大きく {DPI_MAX} までにしてください: {dpi}"
         ));
     }
-    let b = bai(dpi);
+    let b = w_ratio(dpi);
     // The faces are made ready once for all the pages, not once per page
     let faces = paper::raster::Faces::new(fonts);
     for (k, (leaf, (w, h))) in leaves.iter().enumerate() {
         let e = paper::raster::render_faces(leaf, *w, *h, b, &faces);
         let png = e.png()?;
         // **書けてから置き替えます。** 途中で落ちても元の絵が残ります
-        typeset::atomic::save(&na(to, k), |mut f| {
+        typeset::atomic::save(&the_name(to, k), |mut f| {
             std::io::Write::write_all(&mut f, &png).map_err(|e| e.to_string())
         })?;
     }
@@ -110,7 +110,7 @@ pub fn doc(
         })
         .collect();
     let datas: Vec<&[u8]> = p.fonts.iter().map(|(_, d)| d.as_slice()).collect();
-    kaku(&leaves, &datas, to, dpi)
+    is_inline(&leaves, &datas, to, dpi)
 }
 
 /// **ブックを PNG にする。** シートの頁ごとに1枚です。
@@ -132,27 +132,27 @@ pub fn book(b: &book::Book, to: &Path, dpi: f32) -> Result<usize, String> {
         })
         .collect();
     let data: Vec<&[u8]> = fonts.iter().map(|(_, d)| d.as_slice()).collect();
-    kaku(&leaves, &data, to, dpi)
+    is_inline(&leaves, &data, to, dpi)
 }
 
 #[cfg(test)]
 mod tests {
     /// PNG の頭の8バイト(これで PNG かどうかが分かります)
-    const SHIRUSHI: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    const PNG_MARK: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
-    fn okiba(na: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(na)
+    fn place_for(the_name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(the_name)
     }
 
     /// **アプリが動いていなくても文書が PNG になる。**
     #[test]
     fn a_document_becomes_a_png_without_the_app() {
         let d = typeset::adoc::parse("= 請求書\n\n合計は 1,200 円です。\n").expect("読めない");
-        let to = okiba("ops_png_doc.png");
+        let to = place_for("ops_png_doc.png");
         let n = super::doc(&d, None, &to, super::DPI).expect("PNG が出ない");
         assert_eq!(n, 1, "1頁のはずが {n} 枚");
         let bytes = std::fs::read(&to).expect("置けていない");
-        assert!(bytes.starts_with(SHIRUSHI), "PNG になっていない");
+        assert!(bytes.starts_with(PNG_MARK), "PNG になっていない");
         let _ = std::fs::remove_file(&to);
     }
 
@@ -166,29 +166,29 @@ mod tests {
             b.sheets[0]
                 .set(p, book::Cell { value: book::Value::Text(v.into()), ..Default::default() });
         }
-        let to = okiba("ops_png_book.png");
+        let to = place_for("ops_png_book.png");
         let n = super::book(&b, &to, super::DPI).expect("PNG が出ない");
         assert_eq!(n, 1, "1頁のはずが {n} 枚");
-        assert!(std::fs::read(&to).expect("置けていない").starts_with(SHIRUSHI));
+        assert!(std::fs::read(&to).expect("置けていない").starts_with(PNG_MARK));
         let _ = std::fs::remove_file(&to);
     }
 
     /// **頁が増えたら名前に番号が付く。** 1枚目は渡した名前のまま
     #[test]
     fn more_pages_get_numbered_names() {
-        let mut honbun = String::from("= 長い文書\n\n");
+        let mut body_text = String::from("= 長い文書\n\n");
         for i in 1..=400 {
-            honbun.push_str(&format!("{i} 行目の本文です。ここは頁を溢れさせるための字です。\n\n"));
+            body_text.push_str(&format!("{i} 行目の本文です。ここは頁を溢れさせるための字です。\n\n"));
         }
-        let d = typeset::adoc::parse(&honbun).expect("読めない");
-        let to = okiba("ops_png_many.png");
+        let d = typeset::adoc::parse(&body_text).expect("読めない");
+        let to = place_for("ops_png_many.png");
         let n = super::doc(&d, None, &to, 50.0).expect("PNG が出ない");
         assert!(n > 1, "1枚しか出ていない(頁が溢れていない)");
-        assert!(std::fs::read(&to).expect("1枚目が無い").starts_with(SHIRUSHI));
-        let futatsume = okiba("ops_png_many-2.png");
-        assert!(std::fs::read(&futatsume).expect("2枚目が無い").starts_with(SHIRUSHI));
+        assert!(std::fs::read(&to).expect("1枚目が無い").starts_with(PNG_MARK));
+        let second_file = place_for("ops_png_many-2.png");
+        assert!(std::fs::read(&second_file).expect("2枚目が無い").starts_with(PNG_MARK));
         for k in 1..=n {
-            let f = if k == 1 { to.clone() } else { okiba(&format!("ops_png_many-{k}.png")) };
+            let f = if k == 1 { to.clone() } else { place_for(&format!("ops_png_many-{k}.png")) };
             let _ = std::fs::remove_file(f);
         }
     }
@@ -198,7 +198,7 @@ mod tests {
     fn a_book_with_everything_hidden_is_refused() {
         let mut b = book::Book::new();
         b.sheets[0].hidden = true;
-        let to = okiba("ops_png_hidden.png");
+        let to = place_for("ops_png_hidden.png");
         assert!(super::book(&b, &to, super::DPI).is_err(), "隠れているのに刷った");
     }
 
@@ -206,9 +206,9 @@ mod tests {
     #[test]
     fn a_bad_dpi_is_refused() {
         let d = typeset::adoc::parse("= 題\n\n本文。\n").expect("読めない");
-        let to = okiba("ops_png_dpi.png");
-        for warui in [0.0, -100.0, f32::NAN, super::DPI_MAX + 1.0, 100_000.0] {
-            assert!(super::doc(&d, None, &to, warui).is_err(), "{warui} を受けてしまった");
+        let to = place_for("ops_png_dpi.png");
+        for bad_dpi in [0.0, -100.0, f32::NAN, super::DPI_MAX + 1.0, 100_000.0] {
+            assert!(super::doc(&d, None, &to, bad_dpi).is_err(), "{bad_dpi} を受けてしまった");
         }
     }
 }

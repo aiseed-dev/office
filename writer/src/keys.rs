@@ -61,12 +61,12 @@ impl Writer {
             }
             self.shape_text = None;
         }
-        let ate = if extend { None } else { self.doc.shapes.iter().enumerate().rev().find(|(_, sp)| {
+        let shape_hit = if extend { None } else { self.doc.shapes.iter().enumerate().rev().find(|(_, sp)| {
             let oy = self.page_top(sp.page);
             let (sx, sy) = (sp.x_mm - self.left_at(y_mm), sp.y_mm + oy);
             x_mm >= sx && x_mm <= sx + sp.w_mm && y_mm >= sy && y_mm <= sy + sp.h_mm
         }) };
-        match ate {
+        match shape_hit {
             Some((i, sp)) => {
                 let oy = self.page_top(sp.page);
                 let (sx, sy) = (sp.x_mm, sp.y_mm + oy);
@@ -238,7 +238,7 @@ impl Writer {
             return;
         }
         self.flush_target();
-        self.hirosa = None;
+        self.extent = None;
         self.doc.blocks.push(typeset::Block::Para(Default::default()));
         self.retarget_fresh(Target::Body);
         let end = self.ed.text().len();
@@ -289,10 +289,10 @@ impl Writer {
                 x_mm >= b.x_mm && x_mm <= b.x_mm + b.w_mm && y_mm >= b.top_mm && y_mm <= b.top_mm + b.h_mm
             })
         };
-        // The line whose letters are nearest the click ([`line_naka_mm`])
+        // The line whose letters are nearest the click ([`line_middle_mm`])
         let nearest = |of: &dyn Fn(&typeset::Line) -> bool| {
             self.page.lines.iter().filter(|l| of(l))
-                .min_by(|p, q| (line_naka_mm(p) - y_mm).abs().total_cmp(&(line_naka_mm(q) - y_mm).abs()))
+                .min_by(|p, q| (line_middle_mm(p) - y_mm).abs().total_cmp(&(line_middle_mm(q) - y_mm).abs()))
         };
         if let Some(b) = hit_box {
             let id = Target::Cell { table: b.table, row: b.row, col: b.col };
@@ -319,10 +319,10 @@ impl Writer {
     /// there keeps the selection, and anywhere else it moves the caret (Euro-Office)
     pub(crate) fn point_in_selection(&self, rel_x: f32, rel_y: f32) -> bool {
         let Some((at, byte)) = self.text_point(rel_x, rel_y, false) else { return false };
-        if self.hirosa_mazaru() {
-            return self.hani().is_some_and(|h| match at {
+        if self.extent_is_mixed() {
+            return self.range_of().is_some_and(|h| match at {
                 Target::Body => h.body.start < h.body.end && byte >= h.body.start && byte <= h.body.end,
-                Target::Cell { table, row, col } => h.fukumu(table, row, col),
+                Target::Cell { table, row, col } => h.covers(table, row, col),
             });
         }
         let sel = self.ed.selection();
@@ -340,7 +340,7 @@ impl Writer {
         let place = |w: &Self| (w.hf_edit, w.note_slot, w.hf_slot, w.shape_text);
         let here = |w: &Self| if w.shape_text.is_some() { (w.shape_ed.selection(), w.shape_ed.cursor()) } else { (w.hf_ed.selection(), w.hf_ed.cursor()) };
         let was = typing.then(|| (place(self), here(self)));
-        self.hirosa = None;
+        self.extent = None;
         self.click_at(x, y, false);
         // The press of the right button does not drag
         self.shape_drag = None;
@@ -869,8 +869,8 @@ impl Writer {
         }
         // A selection across the body and a table goes as a whole (Word's way)
         let all = self.all_selected();
-        if self.hirosa.is_some() {
-            self.hirosa_torisaru();
+        if self.extent.is_some() {
+            self.extent_remove();
             self.plain_after_all(all);
             cx.notify();
             return;
@@ -928,8 +928,8 @@ impl Writer {
         }
         // A selection across the body and a table goes as a whole (Word's way)
         let all = self.all_selected();
-        if self.hirosa.is_some() {
-            self.hirosa_kesu();
+        if self.extent.is_some() {
+            self.extent_clear();
             self.plain_after_all(all);
             cx.notify();
             return;
@@ -983,7 +983,7 @@ impl Writer {
         }
         // At the end of a field that ends its paragraph the first press steps out of the field
         // (the caret stays, the next typed text is outside it); the next press goes on
-        if self.keys_go_to_body() && self.hirosa.is_none() {
+        if self.keys_go_to_body() && self.extent.is_none() {
             // Filling in a form: Right at the end of a field stays in it, as in Euro-Office
             // (CInlineLevelSdt.Get_RightPos); Tab goes on to the next field
             if self.field_end_holds_caret() {
@@ -2132,8 +2132,8 @@ impl Writer {
             return;
         }
         // A selection across the body and table cells copies its own text
-        if !in_box && self.hirosa.is_some() {
-            let s = self.hirosa_text();
+        if !in_box && self.extent.is_some() {
+            let s = self.extent_text();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
             self.remember_copied();
             self.status = ui::t!("copied_2").into();
@@ -2168,12 +2168,12 @@ impl Writer {
         // A selection across texts: its text to the clipboard, then away
         let all = self.all_selected();
         self.take_para_mark();
-        if !in_box && self.hirosa.is_some() {
-            let s = self.hirosa_text();
+        if !in_box && self.extent.is_some() {
+            let s = self.extent_text();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
             self.remember_copied();
             self.acted = false;
-            self.hirosa_torisaru();
+            self.extent_remove();
             self.plain_after_all(all);
             self.status = ui::t!("cut_selection").into();
             cx.notify();
@@ -2271,8 +2271,8 @@ impl Writer {
                     return;
                 }
                 // Text over a selection across texts replaces it, as typing does
-                if self.hirosa.is_some() && std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
-                    self.hirosa_kaeru();
+                if self.extent.is_some() && std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+                    self.extent_turn();
                 }
                 let (at, into_empty) = self.paste_spot();
                 handler::replace(self, None, &text);
@@ -2485,7 +2485,7 @@ impl Writer {
     /// The word before or behind the caret, up to the edge of the paragraph (there the key joins
     /// two paragraphs, as without Ctrl)
     fn select_word_to_delete(&mut self, forward: bool) {
-        if self.macro_dlg.is_some() || self.editor_ref().has_selection() || self.hirosa.is_some() {
+        if self.macro_dlg.is_some() || self.editor_ref().has_selection() || self.extent.is_some() {
             return;
         }
         let ed = self.editor();
@@ -2634,13 +2634,13 @@ impl Writer {
         let oy2 = self.page_top(page);
         let Some(old_top) = self.doc.shapes.get(i).map(|sp| self.page_top(sp.page)) else { return };
         let Some(sp) = self.doc.shapes.get_mut(i) else { return };
-        let mae = (sp.page, sp.x_mm, sp.y_mm);
+        let before_mm = (sp.page, sp.x_mm, sp.y_mm);
         let old_roll_y = sp.y_mm + old_top;
         sp.page = page;
         sp.x_mm = nx.max(0.0);
         sp.y_mm = (ny - oy2).max(0.0);
-        let (dx, dy) = (sp.x_mm - mae.1, sp.y_mm + oy2 - old_roll_y);
-        if mae != (sp.page, sp.x_mm, sp.y_mm) {
+        let (dx, dy) = (sp.x_mm - before_mm.1, sp.y_mm + oy2 - old_roll_y);
+        if before_mm != (sp.page, sp.x_mm, sp.y_mm) {
             self.dirty = true;
         }
         // The other shapes that are picked (a group, or several) move by the same distance
@@ -2756,35 +2756,35 @@ impl Writer {
         };
         let Some(sp) = self.doc.shapes.get(i) else { return };
         let g = sp.look.group;
-        let nakama = self.shape_targets();
-        if nakama.len() < 2 && g == 0 {
+        let members = self.shape_targets();
+        if members.len() < 2 && g == 0 {
             self.status = ui::tf!("select_more_shapes_first", 2).into();
             return;
         }
         self.checkpoint_always();
-        let toku = g != 0;
-        let atarashii = if toku {
+        let ungroup = g != 0;
+        let new_text = if ungroup {
             0
         } else {
             self.doc.shapes.iter().map(|s| s.look.group).max().unwrap_or(0) + 1
         };
         let mut n = 0;
         // 解くときは、同じ束の図形を全部(選んでいなくても)解きます
-        let aite: Vec<usize> = if toku {
+        let partner: Vec<usize> = if ungroup {
             (0..self.doc.shapes.len()).collect()
         } else {
-            nakama
+            members
         };
-        for k in aite {
-            if toku && self.doc.shapes[k].look.group != g {
+        for k in partner {
+            if ungroup && self.doc.shapes[k].look.group != g {
                 continue;
             }
-            self.doc.shapes[k].look.group = atarashii;
+            self.doc.shapes[k].look.group = new_text;
             n += 1;
         }
         self.dirty = true;
         self.relayout_keep();
-        self.status = if toku {
+        self.status = if ungroup {
             ui::tf!("ungrouped_shapes", n).into()
         } else {
             ui::tf!("grouped_shapes", n).into()
@@ -3028,11 +3028,11 @@ impl Writer {
                     self.para(move |p| {
                         if before {
                             p.space_before_pt = v;
-                            p.before_itta = true;
+                            p.before_explicit = true;
                             p.auto_before = Some(false);
                         } else {
                             p.space_after_pt = v;
-                            p.after_itta = true;
+                            p.after_explicit = true;
                             p.auto_after = Some(false);
                         }
                     });
@@ -3042,7 +3042,7 @@ impl Writer {
                         self.para(move |p| {
                             // Mark it as the paragraph's own value, else the tick keeps showing the style's
                             p.line_spacing = v;
-                            p.line_itta = true;
+                            p.line_explicit = true;
                             p.line_pt = None;
                         });
                     }
@@ -3528,7 +3528,7 @@ pub(crate) fn shape_spec(kind: &str, out: &str) -> String {
 /// this, not with a fixed distance from `y_mm`, so a heading drawn low in a
 /// tall line and 9pt lines set close together are both hit where they are
 /// drawn (2026-09-23)
-pub(crate) fn line_naka_mm(line: &typeset::Line) -> f32 {
+pub(crate) fn line_middle_mm(line: &typeset::Line) -> f32 {
     let pt = line.cells.iter().map(|c| c.size_pt).fold(0.0f32, f32::max);
     let pt = if pt > 0.0 { pt } else { crate::SIZE_PT };
     line.y_mm + line.dip_mm - pt * 0.35 * 25.4 / 72.0
@@ -3538,14 +3538,14 @@ pub(crate) fn line_naka_mm(line: &typeset::Line) -> f32 {
 /// the distance from the middle of its letters, plus a quarter of how far the
 /// point lies left or right of the letters. Cells side by side in a row stand
 /// at the same height, and the second part picks the one under the pointer
-fn ten_kyori(l: &typeset::Line, x_mm: f32, y_mm: f32) -> f32 {
+fn point_distance(l: &typeset::Line, x_mm: f32, y_mm: f32) -> f32 {
     let body = l.body_cells();
-    let (hidari, migi) = match (body.first(), body.last()) {
+    let (left_cell, right_cell) = match (body.first(), body.last()) {
         (Some(a), Some(b)) => (a.x_mm, b.x_mm + b.w_mm),
         _ => (l.x0_mm, l.x0_mm),
     };
-    let dx = if x_mm < hidari { hidari - x_mm } else if x_mm > migi { x_mm - migi } else { 0.0 };
-    (line_naka_mm(l) - y_mm).abs() + dx * 0.25
+    let dx = if x_mm < left_cell { left_cell - x_mm } else if x_mm > right_cell { x_mm - right_cell } else { 0.0 };
+    (line_middle_mm(l) - y_mm).abs() + dx * 0.25
 }
 
 /// The byte of a line's text nearest `x_mm` (from the text area's left),
@@ -3568,14 +3568,14 @@ impl Writer {
     /// switching the editing to it (the pointer in px of the editing area).
     /// Inside a cell's box it is that cell; elsewhere the nearest line of the
     /// body or of any cell
-    pub(crate) fn ten_at(&self, rel_x: f32, rel_y: f32) -> Option<Ten> {
+    pub(crate) fn ten_at(&self, rel_x: f32, rel_y: f32) -> Option<TextPoint> {
         if self.page.vertical {
             return None;
         }
         let pb = self.page_box();
         let y_mm = pb.mm_y(rel_y);
         let x_mm = pb.mm_x(rel_x) - self.left_at(y_mm);
-        let hako = self
+        let box_h = self
             .page
             .cell_boxes
             .iter()
@@ -3586,29 +3586,29 @@ impl Writer {
             .lines
             .iter()
             .filter(|l| (l.from_body || l.cell.is_some()) && !l.body_cells().is_empty())
-            .filter(|l| hako.is_none() || l.cell == hako)
-            .min_by(|p, q| ten_kyori(p, x_mm, y_mm).total_cmp(&ten_kyori(q, x_mm, y_mm)))?;
-        Some(Ten { cell: line.cell, byte: byte_in_line(line, x_mm) })
+            .filter(|l| box_h.is_none() || l.cell == box_h)
+            .min_by(|p, q| point_distance(p, x_mm, y_mm).total_cmp(&point_distance(q, x_mm, y_mm)))?;
+        Some(TextPoint { cell: line.cell, byte: byte_in_line(line, x_mm) })
     }
 
     /// The point where the editing stands now (the caret of the body or of
     /// the cell being edited)
-    pub(crate) fn ten_ima(&self) -> Ten {
+    pub(crate) fn caret_point(&self) -> TextPoint {
         let cell = match self.target {
             Target::Body => None,
             Target::Cell { table, row, col } => Some((table, row, col)),
         };
-        Ten { cell, byte: self.ed.cursor() }
+        TextPoint { cell, byte: self.ed.cursor() }
     }
 
     /// The line a point stands in (index into `page.lines`)
-    fn ten_no_gyou(&self, t: &Ten) -> Option<usize> {
+    fn line_of_point(&self, t: &TextPoint) -> Option<usize> {
         let lines = &self.page.lines;
-        let onaji = |l: &typeset::Line| match t.cell {
+        let same = |l: &typeset::Line| match t.cell {
             None => l.from_body,
             Some(id) => l.cell == Some(id),
         };
-        let holds = |i: &usize| onaji(&lines[*i]) && t.byte >= lines[*i].byte0 && t.byte <= lines[*i].byte_end();
+        let holds = |i: &usize| same(&lines[*i]) && t.byte >= lines[*i].byte0 && t.byte <= lines[*i].byte_end();
         // A line with no letter holds the caret of an empty paragraph or cell
         (0..lines.len())
             .find(|i| holds(i) && !lines[*i].body_cells().is_empty())
@@ -3618,7 +3618,7 @@ impl Writer {
     /// Where each table sits in the body text: the byte where the paragraph
     /// after it starts (one past the end when nothing follows). The body text
     /// is the paragraphs joined by line breaks, and holds no table
-    fn hyou_ichi(&self) -> Vec<usize> {
+    fn table_positions(&self) -> Vec<usize> {
         let mut at = 0usize;
         let mut out = Vec::new();
         for b in &self.doc.blocks {
@@ -3638,68 +3638,68 @@ impl Writer {
     /// Word does not let a selection hold part of a table together with text
     /// outside it (decided 2026-09-23). With both ends in one table, it is the
     /// block of cells between them
-    pub(crate) fn hani(&self) -> Option<Hani> {
-        let (a, b) = self.hirosa?;
+    pub(crate) fn range_of(&self) -> Option<Span> {
+        let (a, b) = self.extent?;
         // Two cells of one table. An end can be the lower part of a merged cell, which has no line
         // on the screen
         if let (Some((t, ra, ca)), Some((tb, rb, cb))) = (a.cell, b.cell) {
             if t == tb {
                 let there = |t: &typeset::Table, r: usize, c: usize| t.rows.get(r).is_some_and(|row| c < row.len());
-                return self.doc.tables().nth(t).filter(|t| there(t, ra, ca) && there(t, rb, cb)).map(|x| Hani::block(t, x, (ra, ca), (rb, cb)));
+                return self.doc.tables().nth(t).filter(|t| there(t, ra, ca) && there(t, rb, cb)).map(|x| Span::block(t, x, (ra, ca), (rb, cb)));
             }
         }
-        let kagi = |t: &Ten| -> Option<(f32, f32, usize)> {
-            let l = &self.page.lines[self.ten_no_gyou(t)?];
+        let key_of = |t: &TextPoint| -> Option<(f32, f32, usize)> {
+            let l = &self.page.lines[self.line_of_point(t)?];
             Some((l.y_mm, l.x0_mm, t.byte))
         };
-        let (ka, kb) = (kagi(&a)?, kagi(&b)?);
-        let mae = ka.0.total_cmp(&kb.0).then(ka.1.total_cmp(&kb.1)).then(ka.2.cmp(&kb.2)).is_le();
-        let (s, e) = if mae { (a, b) } else { (b, a) };
-        let zenbu = self.doc.body_text().len();
-        let ichi = self.hyou_ichi();
-        let p = |t: usize| ichi.get(t).copied().unwrap_or(zenbu + 1);
-        let gyousuu = |t: usize| self.doc.tables().nth(t).map(|tb| tb.rows.len()).unwrap_or(0);
+        let (ka, kb) = (key_of(&a)?, key_of(&b)?);
+        let before_mm = ka.0.total_cmp(&kb.0).then(ka.1.total_cmp(&kb.1)).then(ka.2.cmp(&kb.2)).is_le();
+        let (s, e) = if before_mm { (a, b) } else { (b, a) };
+        let everything = self.doc.body_text().len();
+        let positions = self.table_positions();
+        let p = |t: usize| positions.get(t).copied().unwrap_or(everything + 1);
+        let row_total = |t: usize| self.doc.tables().nth(t).map(|tb| tb.rows.len()).unwrap_or(0);
         // A selection that starts in a table goes on from the paragraph after
         // it; one that stops in a table ends with the paragraph before it
         let bs = match s.cell {
             None => s.byte,
-            Some((t, ..)) => p(t).min(zenbu),
+            Some((t, ..)) => p(t).min(everything),
         };
         let be = match e.cell {
             None => e.byte,
-            Some((t, ..)) => p(t).saturating_sub(1).min(zenbu),
+            Some((t, ..)) => p(t).saturating_sub(1).min(everything),
         }
         .max(bs);
         // From a table to the start of the paragraph right after it: nothing of the body is
         // selected, and Euro-Office holds the rows as a block of cells (Delete empties them)
         if let (Some((t, r, _)), None) = (s.cell, e.cell) {
-            if ichi.get(t) == Some(&e.byte) {
-                let last = gyousuu(t).saturating_sub(1);
-                return self.doc.tables().nth(t).map(|tb| Hani::block(t, tb, (r, 0), (last, usize::MAX)));
+            if positions.get(t) == Some(&e.byte) {
+                let last = row_total(t).saturating_sub(1);
+                return self.doc.tables().nth(t).map(|tb| Span::block(t, tb, (r, 0), (last, usize::MAX)));
             }
         }
         let mut rows = Vec::new();
         if let Some((t, r, _)) = s.cell {
-            rows.push((t, r, gyousuu(t).saturating_sub(1)));
+            rows.push((t, r, row_total(t).saturating_sub(1)));
         }
-        for (t, &pt) in ichi.iter().enumerate() {
-            let hashi = s.cell.map(|c| c.0) == Some(t) || e.cell.map(|c| c.0) == Some(t);
-            if !hashi && bs < pt && pt <= be && gyousuu(t) > 0 {
-                rows.push((t, 0, gyousuu(t) - 1));
+        for (t, &pt) in positions.iter().enumerate() {
+            let at_edge = s.cell.map(|c| c.0) == Some(t) || e.cell.map(|c| c.0) == Some(t);
+            if !at_edge && bs < pt && pt <= be && row_total(t) > 0 {
+                rows.push((t, 0, row_total(t) - 1));
             }
         }
         if let Some((t, r, _)) = e.cell {
             rows.push((t, 0, r));
         }
         rows.sort();
-        Some(Hani { body: bs..be, rows, cells: None, grid: 0..0, mark: Vec::new() })
+        Some(Span { body: bs..be, rows, cells: None, grid: 0..0, mark: Vec::new() })
     }
 
-    /// Whether [`Self::hirosa`] takes more than one text: some table rows, or
+    /// Whether [`Self::extent`] takes more than one text: some table rows, or
     /// more than one cell. A drag that stays in one text with nothing between
     /// its ends is the plain selection
-    pub(crate) fn hirosa_mazaru(&self) -> bool {
-        match self.hani() {
+    pub(crate) fn extent_is_mixed(&self) -> bool {
+        match self.range_of() {
             Some(h) => {
                 !h.rows.is_empty()
                     || h.cells.is_some_and(|(t, ..)| match self.doc.tables().nth(t) {
@@ -3714,11 +3714,11 @@ impl Writer {
 
     /// The whole text of the body or of one cell, as it stands now
     pub(crate) fn ten_no_text(&self, cell: Option<(usize, usize, usize)>) -> String {
-        let ima = match self.target {
+        let now_at = match self.target {
             Target::Body => None,
             Target::Cell { table, row, col } => Some((table, row, col)),
         };
-        if cell == ima {
+        if cell == now_at {
             return self.ed.text().to_string();
         }
         match cell {
@@ -3738,9 +3738,9 @@ impl Writer {
     /// it covers and the cells of its rows, in the order of the document. A
     /// row is one line with its cells between tabs, the way Word puts a
     /// table on the clipboard as plain text
-    pub(crate) fn hirosa_text(&self) -> String {
-        let Some(h) = self.hani() else { return String::new() };
-        let honbun = self.ten_no_text(None);
+    pub(crate) fn extent_text(&self) -> String {
+        let Some(h) = self.range_of() else { return String::new() };
+        let main_text = self.ten_no_text(None);
         let mut out: Vec<String> = Vec::new();
         let mut at = 0usize;
         let mut ti = 0usize;
@@ -3749,16 +3749,16 @@ impl Writer {
                 typeset::Block::Para(p) => {
                     let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
                     let (a, z) = (at.max(h.body.start), (at + len).min(h.body.end));
-                    let naka = at >= h.body.start && at + len <= h.body.end && h.body.start < h.body.end;
-                    if a < z || naka {
-                        let (mut a, mut z) = (a.min(honbun.len()), z.max(a).min(honbun.len()));
-                        while a > 0 && !honbun.is_char_boundary(a) {
+                    let inner_xml = at >= h.body.start && at + len <= h.body.end && h.body.start < h.body.end;
+                    if a < z || inner_xml {
+                        let (mut a, mut z) = (a.min(main_text.len()), z.max(a).min(main_text.len()));
+                        while a > 0 && !main_text.is_char_boundary(a) {
                             a -= 1;
                         }
-                        while z < honbun.len() && !honbun.is_char_boundary(z) {
+                        while z < main_text.len() && !main_text.is_char_boundary(z) {
                             z += 1;
                         }
-                        out.push(honbun[a..z].to_string());
+                        out.push(main_text[a..z].to_string());
                     }
                     at += len + 1;
                 }
@@ -3767,7 +3767,7 @@ impl Writer {
                         let cells: Vec<String> = row
                             .iter()
                             .enumerate()
-                            .filter(|(c, _)| h.fukumu(ti, r, *c))
+                            .filter(|(c, _)| h.covers(ti, r, *c))
                             .map(|(c, _)| self.ten_no_text(Some((ti, r, c))))
                             .collect();
                         if !cells.is_empty() {
@@ -3787,24 +3787,24 @@ impl Writer {
     /// when every row goes), and the body text in it is taken out. The
     /// paragraph before a table that goes and the one after it stay two
     /// paragraphs. One step of Undo brings it all back
-    pub(crate) fn hirosa_kesu(&mut self) {
-        self.hirosa_delete(false, false);
+    pub(crate) fn extent_clear(&mut self) {
+        self.extent_delete(false, false);
     }
 
     /// **BackSpace and Cut on a selection across texts**: as Delete, but a
     /// block of cells is removed from its table: whole rows, whole columns,
     /// the whole table, or single cells with the rest of the row moved left
     /// (Euro-Office, 2026-12-23)
-    pub(crate) fn hirosa_torisaru(&mut self) {
-        self.hirosa_delete(true, false);
+    pub(crate) fn extent_remove(&mut self) {
+        self.extent_delete(true, false);
     }
 
     /// **Typing over a selection across texts**: over a block of cells the
     /// first cell's content is replaced and the other cells stay; elsewhere
     /// the selection is deleted and the text on both sides of a table that
     /// went becomes one paragraph (Euro-Office, 2026-12-23)
-    pub(crate) fn hirosa_kaeru(&mut self) {
-        let Some(h) = self.hani() else { return };
+    pub(crate) fn extent_turn(&mut self) {
+        let Some(h) = self.range_of() else { return };
         match h.cells {
             Some((t, r, _, c, _)) if h.rows.is_empty() && h.body.is_empty() => {
                 if crate::exttable::is_external(&self.doc, t) {
@@ -3812,20 +3812,20 @@ impl Writer {
                     return;
                 }
                 self.flush_target();
-                self.hirosa = None;
-                self.oshita = None;
+                self.extent = None;
+                self.pressed = None;
                 self.retarget_fresh(Target::Cell { table: t, row: r, col: c });
                 let end = self.ed.text().len();
                 self.ed.move_to(0, false);
                 self.ed.move_to(end, true);
                 self.relayout_keep();
             }
-            _ => self.hirosa_delete(false, true),
+            _ => self.extent_delete(false, true),
         }
     }
 
-    fn hirosa_delete(&mut self, remove_cells: bool, join: bool) {
-        let Some(h) = self.hani() else { return };
+    fn extent_delete(&mut self, remove_cells: bool, join: bool) {
+        let Some(h) = self.range_of() else { return };
         // A table that is read from a file is not edited: nothing of the selection goes
         let touched = h.cells.iter().map(|c| c.0).chain(h.rows.iter().map(|r| r.0)).find(|&t| crate::exttable::is_external(&self.doc, t));
         if let Some(t) = touched {
@@ -3847,14 +3847,14 @@ impl Writer {
             out
         };
         let mut whole_rows = h.rows.clone();
-        let mut kesu_hyou: Vec<usize> = Vec::new();
+        let mut gone_tables: Vec<usize> = Vec::new();
         // the cell the caret goes to when the selection was inside one table
         let mut caret_cell = None;
         if let Some((t, r0, r1, c0, c1)) = h.cells {
             caret_cell = Some((t, r0, c0));
             let (full_w, full_h) = match self.doc.tables().nth(t) {
                 Some(tb) => (
-                    (r0..=r1).all(|r| tb.rows.get(r).is_some_and(|row| (0..row.len()).all(|c| row[c].row_pad.is_some() || h.fukumu(t, r, c)))),
+                    (r0..=r1).all(|r| tb.rows.get(r).is_some_and(|row| (0..row.len()).all(|c| row[c].row_pad.is_some() || h.covers(t, r, c)))),
                     (0..tb.rows.len()).all(|r| h.mark.iter().any(|m| m.0 == r)),
                 ),
                 None => (false, false),
@@ -3884,11 +3884,11 @@ impl Writer {
         // rows, from the last table back, so the table numbers stay right
         for &(t, r0, r1) in whole_rows.iter().rev() {
             if self.table_mut(t).is_some_and(|tb| !tb.delete_rows(r0, r1)) {
-                kesu_hyou.push(t);
+                gone_tables.push(t);
             }
         }
-        let gone = kesu_hyou.clone();
-        for t in kesu_hyou {
+        let gone = gone_tables.clone();
+        for t in gone_tables {
             if let Some(bi) = self
                 .doc
                 .blocks
@@ -3928,8 +3928,8 @@ impl Writer {
                 _ => self.doc.splice_text(a, b, ""),
             }
         }
-        self.hirosa = None;
-        self.oshita = None;
+        self.extent = None;
+        self.pressed = None;
         match caret_cell {
             Some((t, r, c)) if h.rows.is_empty() && h.body.is_empty() && !gone.contains(&t) => {
                 let (r, c) = match self.doc.tables().nth(t) {
@@ -3991,12 +3991,12 @@ fn remove_block(tb: &mut typeset::Table, cells: &[(usize, usize)]) {
     tb.mend_merges();
 }
 
-/// What a selection across texts takes ([`Writer::hani`]): a range of the
+/// What a selection across texts takes ([`Writer::range_of`]): a range of the
 /// body text, whole table rows `(table, first row, last row)`, or a block of
 /// cells in one table `(table, first row, last row, first column, last
 /// column)`
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Hani {
+pub(crate) struct Span {
     pub body: std::ops::Range<usize>,
     pub rows: Vec<(usize, usize, usize)>,
     pub cells: Option<(usize, usize, usize, usize, usize)>,
@@ -4007,20 +4007,20 @@ pub(crate) struct Hani {
     pub mark: Vec<(usize, usize)>,
 }
 
-impl Hani {
+impl Span {
     /// The block of cells between two cells of a table
-    fn block(ti: usize, t: &typeset::Table, a: (usize, usize), b: (usize, usize)) -> Hani {
+    fn block(ti: usize, t: &typeset::Table, a: (usize, usize), b: (usize, usize)) -> Span {
         let (ga, gb) = (t.grid_of(a.0, a.1), t.grid_of(b.0, b.1));
         let grid = ga.start.min(gb.start)..ga.end.max(gb.end);
         let (r0, r1) = (a.0.min(b.0), a.0.max(b.0));
         let mark = t.block_cells(r0..r1 + 1, &grid);
         let first = |r: usize| mark.iter().filter(move |m| m.0 == r).map(|m| m.1);
         let (c0, c1) = (first(r0).min().unwrap_or(0), first(r1).max().unwrap_or(0));
-        Hani { body: 0..0, rows: Vec::new(), cells: Some((ti, r0, r1, c0, c1)), grid, mark }
+        Span { body: 0..0, rows: Vec::new(), cells: Some((ti, r0, r1, c0, c1)), grid, mark }
     }
 
     /// Whether a cell is in the selection
-    pub(crate) fn fukumu(&self, t: usize, r: usize, c: usize) -> bool {
+    pub(crate) fn covers(&self, t: usize, r: usize, c: usize) -> bool {
         self.rows.iter().any(|&(ht, r0, r1)| ht == t && r >= r0 && r <= r1)
             || self.cells.is_some_and(|b| b.0 == t && self.mark.binary_search(&(r, c)).is_ok())
     }

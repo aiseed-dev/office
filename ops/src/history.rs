@@ -31,8 +31,8 @@ const GEN: usize = 9;
 /// それも駄目なら UTC のまま出します(`ui::now_stamp` と同じ決め)。
 /// **1回だけ**なので、保存のたびにプロセスを起こすことにはなりません。
 fn local_time_offset() -> i64 {
-    static ZURE: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
-    *ZURE.get_or_init(|| {
+    static SHIFT: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+    *SHIFT.get_or_init(|| {
         if let Some(v) = std::env::var("TZ_OFFSET_SECS").ok().and_then(|v| v.parse::<i64>().ok()) {
             return v;
         }

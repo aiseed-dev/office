@@ -100,8 +100,8 @@ pub struct LangDoc {
 }
 
 /// 用紙の名前を mm に直す。**読む側と書く側で同じ表を見ます**
-pub fn youshi_mm(na: &str) -> Option<(f32, f32)> {
-    match na {
+pub fn paper_size_mm(the_name: &str) -> Option<(f32, f32)> {
+    match the_name {
         "A4" => Some((210.0, 297.0)),
         "A4横" | "A4 landscape" => Some((297.0, 210.0)),
         "A3" => Some((297.0, 420.0)),
@@ -112,18 +112,18 @@ pub fn youshi_mm(na: &str) -> Option<(f32, f32)> {
     }
 }
 
-/// mm を用紙の名前に戻す。**[`youshi_mm`] と往復できます**
-pub fn youshi_na(wh: (f32, f32)) -> &'static str {
-    for na in ["A4", "A4横", "A3", "B5", "レター"] {
-        if youshi_mm(na) == Some(wh) {
-            return na;
+/// mm を用紙の名前に戻す。**[`paper_size_mm`] と往復できます**
+pub fn paper_size_name(wh: (f32, f32)) -> &'static str {
+    for the_name in ["A4", "A4横", "A3", "B5", "レター"] {
+        if paper_size_mm(the_name) == Some(wh) {
+            return the_name;
         }
     }
     "A4"
 }
 
-fn youshi_error(na: &str) -> String {
-    format!("知らない用紙: {na}(A4 / A4横 / A3 / B5 / レター)")
+fn paper_size_error(the_name: &str) -> String {
+    format!("知らない用紙: {the_name}(A4 / A4横 / A3 / B5 / レター)")
 }
 
 /// テンプレート。文書の頭の `:template: 名前` が名指す実体。
@@ -1602,10 +1602,10 @@ pub fn parse(src: &str) -> Result<Theme, String> {
                     "書体" | "font" => d.font = Some(s(v)?),
                     "大きさ" | "size" => d.size_pt = Some(n(v)?),
                     "用紙" | "paper" => {
-                        let na = s(v)?;
+                        let the_name = s(v)?;
                         d.paper_mm = Some(
-                            youshi_mm(&na)
-                                .ok_or_else(|| format!("{} 行目: {}", ln + 1, youshi_error(&na)))?,
+                            paper_size_mm(&the_name)
+                                .ok_or_else(|| format!("{} 行目: {}", ln + 1, paper_size_error(&the_name)))?,
                         );
                     }
                     _ => {
@@ -1620,9 +1620,9 @@ pub fn parse(src: &str) -> Result<Theme, String> {
                 let p = th.page.get_or_insert_with(PageSetup::default);
                 match k {
                     "用紙" | "paper" => {
-                        let na = s(v)?;
-                        let (w, h) = youshi_mm(&na)
-                            .ok_or_else(|| format!("{} 行目: {}", ln + 1, youshi_error(&na)))?;
+                        let the_name = s(v)?;
+                        let (w, h) = paper_size_mm(&the_name)
+                            .ok_or_else(|| format!("{} 行目: {}", ln + 1, paper_size_error(&the_name)))?;
                         (p.w_mm, p.h_mm) = (w, h);
                     }
                     "余白" | "margin" => {
@@ -1786,7 +1786,7 @@ pub fn write(th: &Theme) -> String {
             s.push_str(&format!("大きさ = {}\n", num(n)));
         }
         if let Some(wh) = d.paper_mm {
-            s.push_str(&format!("用紙 = {:?}\n", youshi_na(wh)));
+            s.push_str(&format!("用紙 = {:?}\n", paper_size_name(wh)));
         }
         s.push('\n');
     }
@@ -2135,17 +2135,17 @@ fn grid_cell(text: &str) -> crate::doc::Cellbox {
 /// セルの中の段落には、段落スタイル → 表スタイル → 文書の既定の順で
 /// 当てます。**先に当てた物が勝ち**、後の層は空いている所だけ埋めます。
 #[allow(clippy::type_complexity)]
-fn hyou_style_wo_ateru(
+fn apply_table_style(
     t: &mut crate::doc::Table,
     ts: Option<&crate::doc::TableStyleLook>,
-    jibun: &[(String, crate::doc::StyleLook, crate::doc::StyleParaLook)],
-    kitei: Option<&(crate::doc::StyleLook, crate::doc::StyleParaLook)>,
+    own: &[(String, crate::doc::StyleLook, crate::doc::StyleParaLook)],
+    defaults: Option<&(crate::doc::StyleLook, crate::doc::StyleParaLook)>,
     doc_after: Option<f32>,
     doc_line: Option<f32>,
-    doc_yose: Option<crate::doc::Align>,
+    doc_align: Option<crate::doc::Align>,
     auto_pt: f32,
     odf_source: bool,
-    hyou_style: &std::collections::BTreeMap<String, crate::doc::TableStyleLook>,
+    table_style: &std::collections::BTreeMap<String, crate::doc::TableStyleLook>,
 ) {
     // 罫線とセルの余白は、表が自分で言っていなければスタイルの物
     if let Some(ts) = ts {
@@ -2159,49 +2159,49 @@ fn hyou_style_wo_ateru(
         }
     }
     let look = t.look;
-    let gyou = t.rows.len();
-    let obi_g = ts.map(|x| x.row_band.max(1) as usize).unwrap_or(1);
-    let obi_r = ts.map(|x| x.col_band.max(1) as usize).unwrap_or(1);
+    let row_text = t.rows.len();
+    let band_rows = ts.map(|x| x.row_band.max(1) as usize).unwrap_or(1);
+    let band_cols = ts.map(|x| x.col_band.max(1) as usize).unwrap_or(1);
     // 見出し行と最後の行は帯の勘定に入りません
-    let atama = if look.first_row { 1 } else { 0 };
-    let oshiri = if look.last_row { 1 } else { 0 };
-    for ri in 0..gyou {
-        let retsu = t.rows[ri].len();
-        for ci in 0..retsu {
+    let head_at = if look.first_row { 1 } else { 0 };
+    let at_tail = if look.last_row { 1 } else { 0 };
+    for ri in 0..row_text {
+        let n_cols = t.rows[ri].len();
+        for ci in 0..n_cols {
             let mut shade: Option<String> = None;
             let mut bold: Option<bool> = None;
             let mut caps: Option<bool> = None;
-            let mut iro: Option<String> = None;
-            let mut ookisa: Option<f32> = None;
-            let mut kei: Option<crate::doc::CellBorders> = None;
-            let mut tate: Option<book::VAlign> = None;
+            let mut colour: Option<String> = None;
+            let mut size: Option<f32> = None;
+            let mut all_rules: Option<crate::doc::CellBorders> = None;
+            let mut is_vertical: Option<book::VAlign> = None;
             let mut pl = crate::doc::StyleParaLook::default();
             if let Some(ts) = ts {
-                let mut tsumi: Vec<&crate::doc::TableCond> = vec![&ts.base];
+                let mut pile: Vec<&crate::doc::TableCond> = vec![&ts.base];
                 if !look.no_v_band {
-                    let hidari = if look.first_col { 1 } else { 0 };
-                    if ci >= hidari {
-                        let n = (ci - hidari) / obi_r;
-                        tsumi.push(if n.is_multiple_of(2) { &ts.band1_v } else { &ts.band2_v });
+                    let left_cell = if look.first_col { 1 } else { 0 };
+                    if ci >= left_cell {
+                        let n = (ci - left_cell) / band_cols;
+                        pile.push(if n.is_multiple_of(2) { &ts.band1_v } else { &ts.band2_v });
                     }
                 }
-                if !look.no_h_band && ri >= atama && ri + oshiri < gyou {
-                    let n = (ri - atama) / obi_g;
-                    tsumi.push(if n.is_multiple_of(2) { &ts.band1_h } else { &ts.band2_h });
+                if !look.no_h_band && ri >= head_at && ri + at_tail < row_text {
+                    let n = (ri - head_at) / band_rows;
+                    pile.push(if n.is_multiple_of(2) { &ts.band1_h } else { &ts.band2_h });
                 }
                 if look.first_col && ci == 0 {
-                    tsumi.push(&ts.first_col);
+                    pile.push(&ts.first_col);
                 }
-                if look.last_col && ci + 1 == retsu {
-                    tsumi.push(&ts.last_col);
+                if look.last_col && ci + 1 == n_cols {
+                    pile.push(&ts.last_col);
                 }
                 if look.first_row && ri == 0 {
-                    tsumi.push(&ts.first_row);
+                    pile.push(&ts.first_row);
                 }
-                if look.last_row && ri + 1 == gyou {
-                    tsumi.push(&ts.last_row);
+                if look.last_row && ri + 1 == row_text {
+                    pile.push(&ts.last_row);
                 }
-                for c in tsumi {
+                for c in pile {
                     if c.shade.is_some() {
                         shade = c.shade.clone();
                     }
@@ -2212,16 +2212,16 @@ fn hyou_style_wo_ateru(
                         caps = c.caps;
                     }
                     if c.color.is_some() {
-                        iro = c.color.clone();
+                        colour = c.color.clone();
                     }
                     if c.size_pt.is_some() {
-                        ookisa = c.size_pt;
+                        size = c.size_pt;
                     }
                     if c.cell_borders.is_some() {
-                        kei = c.cell_borders;
+                        all_rules = c.cell_borders;
                     }
                     if c.v_align.is_some() {
-                        tate = c.v_align;
+                        is_vertical = c.v_align;
                     }
                     if c.para.space_after_pt.is_some() {
                         pl.space_after_pt = c.para.space_after_pt;
@@ -2243,17 +2243,17 @@ fn hyou_style_wo_ateru(
             let cell = &mut t.rows[ri][ci];
             // **入れ子の表**にも同じ手順を掛けます(中の表のスタイルで)
             for para in cell.paragraphs.iter_mut() {
-                if let Some(naka) = para.nested.as_deref_mut() {
-                    let ts2 = naka.style.as_deref().and_then(|id| hyou_style.get(id)).cloned();
-                    hyou_style_wo_ateru(naka, ts2.as_ref(), jibun, kitei, doc_after, doc_line, doc_yose, auto_pt, odf_source, hyou_style);
+                if let Some(inner_xml) = para.nested.as_deref_mut() {
+                    let ts2 = inner_xml.style.as_deref().and_then(|id| table_style.get(id)).cloned();
+                    apply_table_style(inner_xml, ts2.as_ref(), own, defaults, doc_after, doc_line, doc_align, auto_pt, odf_source, table_style);
                 }
             }
             // The band's vertical alignment, for a cell that states none
-            if let Some(v) = tate.filter(|_| !cell.valign_itta) {
+            if let Some(v) = is_vertical.filter(|_| !cell.valign_explicit) {
                 cell.valign = v;
             }
             // A cell that states its own fill, even "no fill", keeps it
-            if cell.shade.is_none() && !cell.shade_itta {
+            if cell.shade.is_none() && !cell.shade_explicit {
                 cell.shade = shade;
             }
             // **The rules the band draws round its cells** (`w:tblStylePr` /
@@ -2261,7 +2261,7 @@ fn hyou_style_wo_ateru(
             // cell states itself wins. Word's invoice template 0644da1f puts
             // a `double` top and a 2.25pt bottom on its `lastRow` band, where
             // every other rule of that table is 0.5pt (2026-09-21)
-            if let Some(k) = kei {
+            if let Some(k) = all_rules {
                 let b = &mut cell.borders;
                 if b.top.is_none() {
                     b.top = k.top;
@@ -2290,34 +2290,34 @@ fn hyou_style_wo_ateru(
             }
             let n = cell.paragraphs.len();
             let ids: Vec<Option<String>> =
-                cell.paragraphs.iter().map(|p| tsuzuki_style(p, odf_source)).collect();
+                cell.paragraphs.iter().map(|p| run_on_style(p, odf_source)).collect();
             // Whether each paragraph has contextual spacing; the space is cut
             // after the loop, when every paragraph has its own
-            let mut tsuzuki_no: Vec<bool> = Vec::with_capacity(n);
+            let mut goes_on: Vec<bool> = Vec::with_capacity(n);
             for pi in 0..n {
                 let para = &mut cell.paragraphs[pi];
                 // 1. 段落スタイル(名乗っていなければ、その種類の既定)
-                let tsuzuki;
-                let mut yose_itta = pl.align.is_some();
+                let follows;
+                let mut align_said = pl.align.is_some();
                 if let Some((_, lk, spl)) = para
                     .style_id
                     .as_deref()
-                    .and_then(|id| jibun.iter().find(|(k, _, _)| k == id))
+                    .and_then(|id| own.iter().find(|(k, _, _)| k == id))
                 {
-                    jibun_wo_ateru(para, lk, spl, jibun);
-                    tsuzuki = para.contextual_spacing.or(spl.contextual_spacing) == Some(true);
-                    yose_itta |= spl.align.is_some();
-                } else if let Some((lk, spl)) = kitei {
-                    jibun_wo_ateru(para, lk, spl, jibun);
-                    tsuzuki = para.contextual_spacing.or(spl.contextual_spacing) == Some(true);
-                    yose_itta |= spl.align.is_some();
+                    apply_own_style(para, lk, spl, own);
+                    follows = para.contextual_spacing.or(spl.contextual_spacing) == Some(true);
+                    align_said |= spl.align.is_some();
+                } else if let Some((lk, spl)) = defaults {
+                    apply_own_style(para, lk, spl, own);
+                    follows = para.contextual_spacing.or(spl.contextual_spacing) == Some(true);
+                    align_said |= spl.align.is_some();
                 } else {
                     // A style the document does not define (an odt keeps the property
                     // on the paragraph itself)
-                    tsuzuki = para.contextual_spacing == Some(true);
+                    follows = para.contextual_spacing == Some(true);
                 }
-                tsuzuki_no.push(tsuzuki);
-                kitei_no_yose(para, yose_itta, doc_yose);
+                goes_on.push(follows);
+                default_align(para, align_said, doc_align);
                 // **The table style's own alignment and indent** (its `w:pPr`
                 // and the `w:pPr` of the `w:tblStylePr` band that applies,
                 // ECMA-376 17.7.6). They sit under the paragraph style
@@ -2330,7 +2330,7 @@ fn hyou_style_wo_ateru(
                 // its cell text off the rules with `w:ind w:left="115"
                 // w:right="115"` on the style itself; `w:tblCellMar` is 0 on
                 // all four sides there.
-                if para.align == crate::doc::Align::Left && !para.align_itta {
+                if para.align == crate::doc::Align::Left && !para.align_explicit {
                     if let Some(a) = pl.align {
                         para.align = a;
                     }
@@ -2347,10 +2347,10 @@ fn hyou_style_wo_ateru(
                 // `Some(0.0)` はそこで止まり、文書の既定は入りません。
                 // 分けて書くと 0 が「言っていない」に見えてしまい、表の中の
                 // 段落に文書の既定の空きが入って行が高くなります(2026-09-03)
-                if para.space_after_pt == 0.0 && !para.after_itta {
+                if para.space_after_pt == 0.0 && !para.after_explicit {
                     para.space_after_pt = pl.space_after_pt.or(doc_after).unwrap_or(0.0);
                 }
-                if para.space_before_pt == 0.0 && !para.before_itta {
+                if para.space_before_pt == 0.0 && !para.before_explicit {
                     para.space_before_pt = pl.space_before_pt.unwrap_or(0.0);
                 }
                 if para.line_spacing <= 0.0 && para.line_pt.is_none() {
@@ -2361,7 +2361,7 @@ fn hyou_style_wo_ateru(
                     }
                 }
                 // 「自動」の空きは、セルの最初の段落の前と最後の段落の後が 0
-                jidou_no_aki(para, pi == 0, pi + 1 == n, auto_pt);
+                auto_spacing(para, pi == 0, pi + 1 == n, auto_pt);
                 // 字は表スタイルの条件から
                 for r in &mut para.runs {
                     if bold == Some(true) {
@@ -2370,23 +2370,23 @@ fn hyou_style_wo_ateru(
                     if caps == Some(true) {
                         r.fmt.caps = true;
                     }
-                    if r.fmt.color.is_none() && !r.fmt.itta.color {
-                        r.fmt.color.clone_from(&iro);
+                    if r.fmt.color.is_none() && !r.fmt.explicit.color {
+                        r.fmt.color.clone_from(&colour);
                     }
                     // The band's own size reaches a run that names none
                     // (`w:tblStylePr` / `w:rPr/w:sz`, ECMA-376 17.7.6)
                     if r.size_pt.is_none() {
-                        r.size_pt = ookisa;
+                        r.size_pt = size;
                     }
                 }
             }
-            for (para, (mae, tsugi)) in
-                cell.paragraphs.iter_mut().zip(tsuzuki_no_kiri(&ids, &tsuzuki_no, odf_source))
+            for (para, (before, next_keeps)) in
+                cell.paragraphs.iter_mut().zip(breaks_of_runs_on(&ids, &goes_on, odf_source))
             {
-                if mae {
+                if before {
                     para.space_before_pt = 0.0;
                 }
-                if tsugi {
+                if next_keeps {
                     para.space_after_pt = 0.0;
                 }
             }
@@ -2399,7 +2399,7 @@ fn hyou_style_wo_ateru(
 /// (`odt` crate, `layers.rs`); this puts the styles under it, in the order of LibreOffice
 /// (ODF 1.3, 16.2): the character style, the paragraph style with the styles it is based on, the
 /// default style of paragraphs. What a layer gives, a paragraph or a run that says it itself keeps
-/// (`Paragraph::align_itta`, `CharFormat::itta` and the like; a value that is not zero or not
+/// (`Paragraph::align_explicit`, `CharFormat::explicit` and the like; a value that is not zero or not
 /// empty says itself).
 ///
 /// What is layered: of a paragraph the alignment, the space above and below, the line height and
@@ -2480,7 +2480,7 @@ impl OdfLayers {
         // (A paragraph with no name is one the reader made up for a drawing or a break, not a
         // paragraph of the file)
         crate::layout::cut_odf_runs(para);
-        let Some(id) = tsuzuki_style(para, true) else { return };
+        let Some(id) = run_on_style(para, true) else { return };
         // (A file with no Standard style has the default style under its paragraphs alone)
         let none: (crate::doc::StyleLook, crate::doc::StyleParaLook) = Default::default();
         let (lk, pl) = match self.styles.get(&id) {
@@ -2489,25 +2489,25 @@ impl OdfLayers {
             None => return,
         };
         let (dl, dp) = (&self.default.0, &self.default.1);
-        if !para.align_itta {
+        if !para.align_explicit {
             if let Some(a) = pl.align.or(dp.align) {
                 para.align = a;
-                para.align_itta = true;
+                para.align_explicit = true;
             }
         }
-        if !para.before_itta {
+        if !para.before_explicit {
             if let Some(v) = pl.space_before_pt.or(dp.space_before_pt) {
                 para.space_before_pt = v;
-                para.before_itta = true;
+                para.before_explicit = true;
             }
         }
-        if !para.after_itta {
+        if !para.after_explicit {
             if let Some(v) = pl.space_after_pt.or(dp.space_after_pt) {
                 para.space_after_pt = v;
-                para.after_itta = true;
+                para.after_explicit = true;
             }
         }
-        if para.line_spacing <= 0.0 && para.line_pt.is_none() && !para.line_itta {
+        if para.line_spacing <= 0.0 && para.line_pt.is_none() && !para.line_explicit {
             let (ls, lp) = if pl.line_spacing.is_some() || pl.line_pt.is_some() { (pl.line_spacing, pl.line_pt) } else { (dp.line_spacing, dp.line_pt) };
             if lp.is_some() {
                 para.line_pt = lp;
@@ -2515,13 +2515,13 @@ impl OdfLayers {
                 para.line_spacing = v;
             }
         }
-        if !para.ind_itta {
+        if !para.indent_explicit {
             para.left_twips = pl.left_twips.or(dp.left_twips).unwrap_or(0);
             para.right_twips = pl.right_twips.or(dp.right_twips).unwrap_or(0);
             para.first_line_twips = pl.first_line_twips.or(dp.first_line_twips).unwrap_or(0);
         }
         // The tab stops are one list; the line breaking rules are items of their own
-        if !para.tabs_itta {
+        if !para.tabs_explicit {
             para.tab_stops = if pl.tab_stops.is_empty() && !pl.tabs_stated { dp.tab_stops.clone() } else { pl.tab_stops.clone() };
             para.tab_stops.retain(|t| !para.tab_clears.contains(&t.twips));
         }
@@ -2534,7 +2534,7 @@ impl OdfLayers {
         para.auto_space_de = para.auto_space_de.filter(|v| !*v);
         para.auto_space_dn = para.auto_space_dn.filter(|v| !*v);
         // The borders and the room inside them are one item
-        if !para.border_itta {
+        if !para.border_explicit {
             if let Some(b) = pl.border.or(dp.border) {
                 para.border = b;
                 para.boxed = b.top && b.bottom && b.left && b.right;
@@ -2547,23 +2547,23 @@ impl OdfLayers {
                 let plain = || crate::doc::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() };
                 let mut r = para.mark.as_deref().cloned().unwrap_or_else(plain);
                 r.text.clear();
-                if r.fmt.itta.asian != asian {
+                if r.fmt.explicit.asian != asian {
                     r.font = None;
                 }
-                let said = r.fmt.itta.whole;
-                r.fmt.itta.whole = false;
-                r.fmt.itta.asian = asian;
-                r.fmt.itta.bold |= said;
-                r.fmt.itta.italic |= said;
-                r.fmt.itta.color |= said;
+                let said = r.fmt.explicit.whole;
+                r.fmt.explicit.whole = false;
+                r.fmt.explicit.asian = asian;
+                r.fmt.explicit.bold |= said;
+                r.fmt.explicit.italic |= said;
+                r.fmt.explicit.color |= said;
                 r
             };
             Box::new([of(false), of(true)])
         });
         let labels = label.iter_mut().flat_map(|l| l.iter_mut());
-        for r in para.runs.iter_mut().chain(para.mark.as_deref_mut()).chain(labels).filter(|r| !r.fmt.itta.whole) {
+        for r in para.runs.iter_mut().chain(para.mark.as_deref_mut()).chain(labels).filter(|r| !r.fmt.explicit.whole) {
             let ck = r.fmt.style_id.as_deref().and_then(|c| self.styles.get(c)).map(|(l, _)| l);
-            let asian = r.fmt.itta.asian;
+            let asian = r.fmt.explicit.asian;
             // The nearest layer that states it: the character style, the paragraph style, the default
             let pick = |f: fn(&crate::doc::StyleLook) -> Option<bool>, fa: fn(&crate::doc::StyleLook) -> Option<bool>| -> bool {
                 let west = || ck.and_then(f).or(f(lk)).or(f(dl));
@@ -2574,26 +2574,26 @@ impl OdfLayers {
                 }
                 .unwrap_or(false)
             };
-            if !r.fmt.itta.bold {
+            if !r.fmt.explicit.bold {
                 r.fmt.bold = pick(|l| l.bold, |l| l.bold_asian);
             }
-            if !r.fmt.itta.italic {
+            if !r.fmt.explicit.italic {
                 r.fmt.italic = pick(|l| l.italic, |l| l.italic_asian);
             }
-            if !r.fmt.itta.underline {
+            if !r.fmt.explicit.underline {
                 r.fmt.underline = ck.and_then(|l| l.underline).or(lk.underline).or(dl.underline).unwrap_or(false);
             }
-            if !r.fmt.itta.strike {
+            if !r.fmt.explicit.strike {
                 r.fmt.strike = ck.and_then(|l| l.strike).or(lk.strike).or(dl.strike).unwrap_or(false);
             }
-            if r.fmt.color.is_none() && !r.fmt.itta.color {
+            if r.fmt.color.is_none() && !r.fmt.explicit.color {
                 // The nearest layer that states a colour or the automatic colour; the automatic
                 // one stops the colour of the layers below (`style:use-window-font-color`, which
                 // LibreOffice draws black), the default style's too
                 let said = |l: &&crate::doc::StyleLook| l.color.is_some() || l.color_auto;
                 if let Some(l) = ck.filter(said).or(Some(lk).filter(said)).or(Some(dl).filter(said)) {
                     r.fmt.color = l.color.clone();
-                    r.fmt.itta.color = l.color.is_none();
+                    r.fmt.explicit.color = l.color.is_none();
                 }
             }
             if r.size_pt.is_none() {
@@ -2645,10 +2645,10 @@ pub fn flatten_odf(doc: &Document) -> Document {
     out
 }
 
-/// The style that [`tsuzuki_no_kiri`] compares a paragraph by: the style it names. A heading of
+/// The style that [`breaks_of_runs_on`] compares a paragraph by: the style it names. A heading of
 /// an odt that names none is of "Heading N" (the reader leaves the name out when it is that
 /// style, as the role says it)
-fn tsuzuki_style(p: &crate::doc::Paragraph, odf: bool) -> Option<String> {
+fn run_on_style(p: &crate::doc::Paragraph, odf: bool) -> Option<String> {
     match (&p.style_id, p.style) {
         (Some(id), _) => Some(id.clone()),
         (None, crate::doc::ParaStyle::Heading(n)) if odf => Some(format!("Heading_20_{n}")),
@@ -2668,16 +2668,16 @@ fn tsuzuki_style(p: &crate::doc::Paragraph, odf: bool) -> Option<String> {
 /// property decide, whatever the neighbour has.
 ///
 /// The screen and the paper both come here, through [`compose`]
-fn tsuzuki_no_kiri(ids: &[Option<String>], flags: &[bool], odf: bool) -> Vec<(bool, bool)> {
-    let onaji = |i: usize, j: usize| ids.get(j).is_some_and(|o| *o == ids[i] && o.is_some());
+fn breaks_of_runs_on(ids: &[Option<String>], flags: &[bool], odf: bool) -> Vec<(bool, bool)> {
+    let same = |i: usize, j: usize| ids.get(j).is_some_and(|o| *o == ids[i] && o.is_some());
     let flag = |i: usize| flags.get(i).copied().unwrap_or(false);
     (0..ids.len())
         .map(|i| {
             if !flag(i) {
                 return (false, false);
             }
-            let mae = i > 0 && onaji(i, i - 1) && (!odf || flag(i - 1));
-            (mae, onaji(i, i + 1))
+            let before = i > 0 && same(i, i - 1) && (!odf || flag(i - 1));
+            (before, same(i, i + 1))
         })
         .collect()
 }
@@ -2689,7 +2689,7 @@ fn tsuzuki_no_kiri(ids: &[Option<String>], flags: &[bool], odf: bool) -> Vec<(bo
 ///
 /// Word は本文で `auto_pt`(14pt か 5pt)、表のセルの最初の段落の前・最後の
 /// 段落の後・文書の先頭の段落の前は 0 にします。解いたら旗を下ろします
-fn jidou_no_aki(para: &mut crate::doc::Paragraph, first: bool, last: bool, auto_pt: f32) {
+fn auto_spacing(para: &mut crate::doc::Paragraph, first: bool, last: bool, auto_pt: f32) {
     if para.auto_before == Some(true) {
         para.space_before_pt = if first { 0.0 } else { auto_pt };
     }
@@ -2700,12 +2700,12 @@ fn jidou_no_aki(para: &mut crate::doc::Paragraph, first: bool, last: bool, auto_
     para.auto_after = None;
 }
 
-fn bunsho_no_kitei(
+fn document_defaults(
     para: &mut crate::doc::Paragraph,
     after_pt: Option<f32>,
     line: Option<f32>,
 ) {
-    if para.space_after_pt == 0.0 && !para.after_itta {
+    if para.space_after_pt == 0.0 && !para.after_explicit {
         para.space_after_pt = after_pt.unwrap_or(0.0);
     }
     if para.line_spacing <= 0.0 && para.line_pt.is_none() {
@@ -2716,11 +2716,11 @@ fn bunsho_no_kitei(
 /// **文書の既定の揃え**(`w:docDefaults/w:pPrDefault` の `w:jc`)を当てる。
 /// 段落も、段落スタイルも、表スタイルも揃えを言っていないときだけ効きます
 /// (`said` がそれを言います)
-fn kitei_no_yose(para: &mut crate::doc::Paragraph, said: bool, yose: Option<crate::doc::Align>) {
-    if said || para.align_itta || para.align != crate::doc::Align::Left {
+fn default_align(para: &mut crate::doc::Paragraph, said: bool, aligned: Option<crate::doc::Align>) {
+    if said || para.align_explicit || para.align != crate::doc::Align::Left {
         return;
     }
-    if let Some(a) = yose {
+    if let Some(a) = aligned {
         para.align = a;
     }
 }
@@ -2760,11 +2760,11 @@ fn steps_in_twips(para: &mut crate::doc::Paragraph) {
     }
 }
 
-fn jibun_wo_ateru(
+fn apply_own_style(
     para: &mut crate::doc::Paragraph,
     lk: &crate::doc::StyleLook,
     pl: &crate::doc::StyleParaLook,
-    jibun: &[(String, crate::doc::StyleLook, crate::doc::StyleParaLook)],
+    own: &[(String, crate::doc::StyleLook, crate::doc::StyleParaLook)],
 ) {
     // 揃えは、段落が既定(左)のままのときだけスタイルの物にします。
     // docx は「左」と「言わない」を書き分けないので、ここは見分けられません
@@ -2773,18 +2773,18 @@ fn jibun_wo_ateru(
             para.align = a;
         }
     }
-    // 段落が自分で書いた 0 はスタイルに勝つ(`before_itta`)
-    if para.space_before_pt == 0.0 && !para.before_itta {
+    // 段落が自分で書いた 0 はスタイルに勝つ(`before_explicit`)
+    if para.space_before_pt == 0.0 && !para.before_explicit {
         // A style that gives a value, even 0, has decided: the document
         // default (`docDefaults`) fills in only what no style says. Word's
         // resume template has Normal after=0 over docDefaults after=12pt,
         // and every body line used to sit 12pt lower than Word's (2026-09-19)
         para.space_before_pt = pl.space_before_pt.unwrap_or(0.0);
-        para.before_itta |= pl.space_before_pt.is_some();
+        para.before_explicit |= pl.space_before_pt.is_some();
     }
-    if para.space_after_pt == 0.0 && !para.after_itta {
+    if para.space_after_pt == 0.0 && !para.after_explicit {
         para.space_after_pt = pl.space_after_pt.unwrap_or(0.0);
-        para.after_itta |= pl.space_after_pt.is_some();
+        para.after_explicit |= pl.space_after_pt.is_some();
     }
     // **頁の割り方の指定もスタイルから受け継ぎます。** 見出しのスタイルは
     // `w:keepNext` をよく持ちます(ECMA-376 17.3.1.15)
@@ -2822,11 +2822,11 @@ fn jibun_wo_ateru(
     // The numbering level's indent counts only below the style's own
     // `w:ind` (ECMA-376 17.7.2), and not at all when the paragraph removes
     // the numbering (`w:numId w:val="0"`, 17.9.19)
-    let dan = !para.list_off;
+    let para_h_mm = !para.list_off;
     // The steps of a list item are its level: the style's indent is a place, not a level, and an
     // item counted at another level took its number from 1 again
-    if para.indent == 0 && !para.ind_itta && para.list == crate::ListKind::None {
-        para.indent = pl.indent.or(pl.list_indent.filter(|_| dan)).unwrap_or(0);
+    if para.indent == 0 && !para.indent_explicit && para.list == crate::ListKind::None {
+        para.indent = pl.indent.or(pl.list_indent.filter(|_| para_h_mm)).unwrap_or(0);
     }
     // A list made here (no list of the file) has the indents of its numbering, which come before the
     // indents of the style: `w:numPr` stands in the paragraph itself (17.7.2), and so the file
@@ -2836,14 +2836,14 @@ fn jibun_wo_ateru(
     // step count is not (ECMA-376 17.3.1.12)
     let open = [0, 1, 2].map(|k| para.ind_open(k));
     if open[0] && !made_here {
-        para.left_twips = pl.left_twips.or(pl.list_left_twips.filter(|_| dan)).unwrap_or(0);
+        para.left_twips = pl.left_twips.or(pl.list_left_twips.filter(|_| para_h_mm)).unwrap_or(0);
     }
     // The style's own `w:ind w:right`, which shortens the line
     if open[1] {
         para.right_twips = pl.right_twips.unwrap_or(0);
     }
     if open[2] && !made_here {
-        para.first_line_twips = pl.first_line_twips.or(pl.list_first_twips.filter(|_| dan)).unwrap_or(0);
+        para.first_line_twips = pl.first_line_twips.or(pl.list_first_twips.filter(|_| para_h_mm)).unwrap_or(0);
     }
     // The style's tab stops, when the paragraph lists none of its own
     // (ECMA-376 17.3.1.38)
@@ -2855,7 +2855,7 @@ fn jibun_wo_ateru(
     // スタイルに書きます。本文には1文字もありません(2026-09-03)
     // A paragraph that states its borders, even to say `none` on every side,
     // keeps its own (ECMA-376 17.3.1.24)
-    if !para.border.aru() && !para.border.stated() {
+    if !para.border.present() && !para.border.stated() {
         if let Some(b) = pl.border {
             para.border = b;
         }
@@ -2941,9 +2941,9 @@ fn jibun_wo_ateru(
             .style_id
             .as_deref()
             .filter(|_| !para.toc)
-            .and_then(|id| jibun.iter().find(|(k, _, _)| k == id))
+            .and_then(|id| own.iter().find(|(k, _, _)| k == id))
             .map(|(_, l, _)| l);
-        let moji = |f: fn(&crate::doc::StyleLook) -> Option<bool>| ck.and_then(f);
+        let text_of = |f: fn(&crate::doc::StyleLook) -> Option<bool>| ck.and_then(f);
         if r.size_pt.is_none() {
             r.size_pt = ck.and_then(|c| c.size_pt).or(lk.size_pt);
         }
@@ -2954,7 +2954,7 @@ fn jibun_wo_ateru(
             // A style that names only an East Asian face leaves ASCII to
             // the document's `w:ascii` default (Word's resume: Heading 1
             // is Source Sans Pro in Word, not the heading theme font)
-            let wabun = crate::font::east_asian_text(&r.text, false);
+            let japanese = crate::font::east_asian_text(&r.text, false);
             // A run that holds both kinds of character and whose own character
             // style names no face takes no face here. Giving the whole run
             // the East Asian one drew the Latin words of "Heading 1 見出し1"
@@ -2972,7 +2972,7 @@ fn jibun_wo_ateru(
                 _ => (lk.font.clone(), lk.font_latin.clone()),
             };
             if !mixed {
-                r.font = if wabun { ea } else { latin };
+                r.font = if japanese { ea } else { latin };
             }
         }
         // **`w:b`, `w:i`, `w:caps` are toggle properties** (ECMA-376
@@ -2987,16 +2987,16 @@ fn jibun_wo_ateru(
         // report 7e53ee0d writes `<w:rStyle w:val="SubtitleChar"/><w:b
         // w:val="0"/>` on its `[Date]` and draws it in Calibri, not in
         // Calibri Bold (2026-09-21)
-        if !r.fmt.itta.bold {
-            r.fmt.bold |= lk.bold.unwrap_or(false) ^ moji(|c| c.bold).unwrap_or(false);
+        if !r.fmt.explicit.bold {
+            r.fmt.bold |= lk.bold.unwrap_or(false) ^ text_of(|c| c.bold).unwrap_or(false);
         }
-        if !r.fmt.itta.italic {
-            r.fmt.italic |= lk.italic.unwrap_or(false) ^ moji(|c| c.italic).unwrap_or(false);
+        if !r.fmt.explicit.italic {
+            r.fmt.italic |= lk.italic.unwrap_or(false) ^ text_of(|c| c.italic).unwrap_or(false);
         }
-        r.fmt.caps |= lk.caps.unwrap_or(false) ^ moji(|c| c.caps).unwrap_or(false);
+        r.fmt.caps |= lk.caps.unwrap_or(false) ^ text_of(|c| c.caps).unwrap_or(false);
         // `w:u` is not a toggle: the nearer value wins
-        if !r.fmt.itta.underline {
-            r.fmt.underline |= moji(|c| c.underline).or(lk.underline).unwrap_or(false);
+        if !r.fmt.explicit.underline {
+            r.fmt.underline |= text_of(|c| c.underline).or(lk.underline).unwrap_or(false);
         }
         if r.fmt.spacing_pt == 0.0 {
             r.fmt.spacing_pt = ck.and_then(|c| c.spacing_pt).or(lk.spacing_pt).unwrap_or(0.0);
@@ -3008,16 +3008,16 @@ fn jibun_wo_ateru(
         // (ECMA-376 17.3.2.6). The placeholders of Word's letterhead name
         // the grey Placeholder Text style and say `auto` themselves, and
         // Word draws them in black (2026-09-29)
-        if r.fmt.color.is_none() && !r.fmt.itta.color {
+        if r.fmt.color.is_none() && !r.fmt.explicit.color {
             // The nearer style that states a colour wins, `auto` included
-            let (iro, auto) = match ck.filter(|c| c.color.is_some() || c.color_auto) {
+            let (colour, auto) = match ck.filter(|c| c.color.is_some() || c.color_auto) {
                 Some(c) => (c.color.clone(), c.color_auto),
                 None => (lk.color.clone(), lk.color_auto),
             };
-            r.fmt.color = iro;
+            r.fmt.color = colour;
             // A style's `auto` counts as the run stating it, so the
             // document's default colour does not reach the run
-            r.fmt.itta.color = r.fmt.color.is_none() && auto;
+            r.fmt.explicit.color = r.fmt.color.is_none() && auto;
         }
     }
 }

@@ -199,8 +199,8 @@ impl Writer {
             notes: Vec::new(),
             dirty: false,
             drag_select: false,
-            oshita: None,
-            hirosa: None,
+            pressed: None,
+            extent: None,
             goal_x: None,
             find_note: None,
             para_picked: None,
@@ -260,7 +260,7 @@ impl Writer {
                 .unwrap_or(300),
             recover_at: std::time::Instant::now(),
             image_cache: Default::default(),
-            yosomono: Vec::new(),
+            foreign: Vec::new(),
             page_flat: None,
             page_nums: None,
             flat_pagination: None,
@@ -494,7 +494,7 @@ impl Writer {
             para_deco: Vec::new(),
             page_papers: Vec::new(),
             dress_hf: Default::default(),
-            hf_moto: Default::default(),
+            hf_source: Default::default(),
             dress_page: (None, None),
             header_lines: Vec::new(),
             hf_kinds: Vec::new(),
@@ -663,7 +663,7 @@ impl Writer {
         if let Some(tb) = self.table_mut(ti) {
             tb.insert_rows(like, below, count);
         }
-        self.hirosa = None;
+        self.extent = None;
         // The caret goes to the new row, as in Euro-Office (and the editor takes the text of
         // the new cell: the old text must not be written into it)
         let at = if below { like + 1 } else { like };
@@ -681,7 +681,7 @@ impl Writer {
     /// caret
     pub(crate) fn table_block(&self) -> Option<TableBlock> {
         let (ti, row, col, ..) = self.cursor_table()?;
-        if let Some(h) = self.hani().filter(|h| !h.mark.is_empty()) {
+        if let Some(h) = self.range_of().filter(|h| !h.mark.is_empty()) {
             if let Some((table, r0, r1, ..)) = h.cells {
                 return Some(TableBlock { table, r0, r1, grid: h.grid, cells: h.mark });
             }
@@ -722,7 +722,7 @@ impl Writer {
             tb.insert_cols(at, like, count);
             col = tb.cell_at_grid(row.min(tb.rows.len() - 1), at);
         }
-        self.hirosa = None;
+        self.extent = None;
         self.caret_to_cell(ti, row, col);
         self.dirty = true;
         self.relayout_keep();
@@ -741,7 +741,7 @@ impl Writer {
         }
         let Some(TableBlock { table: ti, r0, r1, .. }) = self.table_block() else { return };
         if r0 == 0 && self.doc.tables().nth(ti).is_some_and(|t| r1 + 1 >= t.rows.len()) {
-            self.hirosa = None;
+            self.extent = None;
             self.table_delete();
             return;
         }
@@ -750,7 +750,7 @@ impl Writer {
         if let Some(tb) = self.table_mut(ti) {
             tb.delete_rows(r0, r1);
         }
-        self.hirosa = None;
+        self.extent = None;
         // The caret goes to the row that took the place
         self.caret_to_cell(ti, r0, 0);
         self.dirty = true;
@@ -773,7 +773,7 @@ impl Writer {
             at = grid.start;
             left = tb.delete_cols(grid);
         }
-        self.hirosa = None;
+        self.extent = None;
         if !left {
             self.table_delete();
             return;
@@ -1064,8 +1064,8 @@ impl Writer {
         };
         self.dress_hf = (deco.header.clone(), deco.footer.clone());
         // The styles the header and the footer are laid out against, the
-        // same ones the paper side passes (see `hf_moto`)
-        self.hf_moto = typeset::Document {
+        // same ones the paper side passes (see `hf_source`)
+        self.hf_source = typeset::Document {
             size_pt: deco.size_pt,
             styles: deco.styles.clone(),
             styles_new: deco.styles_new.clone(),
@@ -1129,7 +1129,7 @@ impl Writer {
         let pn = self.sheet_pagination();
         paper::anchored_pictures_pg(&composed, &mut self.page, self.pg, &pn);
         lap.mark("anchored");
-        self.yosomono = paper::foreign_shapes_pg(&composed, &self.page, self.pg, &pn);
+        self.foreign = paper::foreign_shapes_pg(&composed, &self.page, self.pg, &pn);
         lap.mark("foreign_shapes");
         // Where the drawings that stand on paragraphs are, for picking them. Only when the
         // laid-out copy holds the same drawings as the document (the numbers are the same)
@@ -1361,7 +1361,7 @@ impl Writer {
     /// は、用紙が同じなら頁を割らないので、ここにも出てきません。
     pub(crate) fn sections(&self) -> Vec<(usize, usize)> {
         let pages = self.total_pages();
-        let mut atama = vec![0usize];
+        let mut head_at = vec![0usize];
         if self.sheets() {
             for (at, _) in &self.page.sect_pages {
                 if *at <= 0.01 {
@@ -1370,16 +1370,16 @@ impl Writer {
                 // その節の最初の行を持つ頁。頁割りは節の区切りで紙を改めるので、
                 // 節の頭はいつもどれかの頁の頭です
                 if let Some(k) = self.page_starts.iter().position(|y| *y >= *at - 0.01) {
-                    if k > 0 && !atama.contains(&k) {
-                        atama.push(k);
+                    if k > 0 && !head_at.contains(&k) {
+                        head_at.push(k);
                     }
                 }
             }
         }
-        atama.sort_unstable();
-        atama.retain(|k| *k < pages);
-        (0..atama.len())
-            .map(|i| (atama[i], atama.get(i + 1).map(|n| n - 1).unwrap_or(pages - 1)))
+        head_at.sort_unstable();
+        head_at.retain(|k| *k < pages);
+        (0..head_at.len())
+            .map(|i| (head_at[i], head_at.get(i + 1).map(|n| n - 1).unwrap_or(pages - 1)))
             .collect()
     }
 
@@ -1394,10 +1394,10 @@ impl Writer {
             return (0.0, self.content_mm());
         }
         let (first, last) = groups[self.sect_view.min(groups.len() - 1)];
-        let ue = self.page_tops.get(first).copied().unwrap_or(0.0);
+        let above = self.page_tops.get(first).copied().unwrap_or(0.0);
         let h = self.page_papers.get(last).map(|q| q.height_mm).unwrap_or(self.pg.h_mm);
-        let sita = self.page_tops.get(last).copied().unwrap_or(0.0) + h;
-        (ue, sita)
+        let lower = self.page_tops.get(last).copied().unwrap_or(0.0) + h;
+        (above, lower)
     }
 
     /// その頁を持つセクションの番号
@@ -1705,7 +1705,7 @@ impl Writer {
         // 折る前の紙面で引きます(折った後は頁の数え方が変わるため)
         type Part = (Vec<typeset::Line>, Vec<typeset::CellBox>);
         let hf: Vec<[Part; 2]> = {
-            let kazu = pn.offsets.len().max(1);
+            let number_of = pn.offsets.len().max(1);
             // (the header and footer pages are paginated at the paper of the file; the same
             // paper gives the same pages)
             let own;
@@ -1715,14 +1715,14 @@ impl Writer {
                 own = paper::paginate_full(&self.page, paper::Paper::from_page(&self.pg));
                 &own
             };
-            let pairs = paper::doc_hf_cells_pn(&self.hf_moto, &self.font_bytes, &self.page, self.pg, hf_pn);
+            let pairs = paper::doc_hf_cells_pn(&self.hf_source, &self.font_bytes, &self.page, self.pg, hf_pn);
             match pairs {
-                Ok(f) => (1..=kazu).map(f).collect(),
+                Ok(f) => (1..=number_of).map(f).collect(),
                 Err(_) => Vec::new(),
             }
         };
         lap.mark("hf pairs");
-        self.hf_kinds = paper::page_hf_kinds(&self.hf_moto, &self.page, &pn.starts, self.pg.page_fmt);
+        self.hf_kinds = paper::page_hf_kinds(&self.hf_source, &self.page, &pn.starts, self.pg.page_fmt);
         lap.mark("kinds");
         // The rules that close a table fragment at the foot of a page, found before the fold
         // moves the sheet
@@ -1791,10 +1791,10 @@ impl Writer {
         if self.sect_view >= n {
             self.sect_view = n.saturating_sub(1);
         }
-        let (ue, sita) = self.sect_span_mm();
+        let (above, lower) = self.sect_span_mm();
         let pxmm = crate::PX_PER_MM * self.zoom;
         let view_mm = (self.view_h_px / pxmm).max(20.0);
-        self.scroll_mm = self.scroll_mm.clamp(ue, (sita + 20.0 - view_mm).max(ue));
+        self.scroll_mm = self.scroll_mm.clamp(above, (lower + 20.0 - view_mm).max(above));
     }
 
     /// The boxes of the drawings of the header or footer that is being edited (none otherwise)
@@ -1828,7 +1828,7 @@ impl Writer {
         self.doc.hf_part_mut(slot.0, slot.1, footer);
         self.find_open = false;
         self.hf_edit = Some(footer);
-        self.hirosa = None;
+        self.extent = None;
         self.hf_load(slot, None);
         // The page being looked at holds the caret, and its header or footer is brought into view
         self.hf_page = page;
@@ -1918,8 +1918,8 @@ impl Writer {
     /// Scroll so that the header or the footer of page `k` is in the view
     pub(crate) fn show_hf(&mut self, k: usize, footer: bool) {
         let top = self.page_tops.get(k).or_else(|| self.page_offsets.get(k)).copied().unwrap_or(0.0);
-        let (ue, sita) = self.hf_band(k);
-        let y = top + if footer { sita } else { ue };
+        let (above, lower) = self.hf_band(k);
+        let y = top + if footer { lower } else { above };
         let view_mm = (self.view_h_px / (crate::PX_PER_MM * self.zoom)).max(20.0);
         if y < self.scroll_mm + 5.0 || y > self.scroll_mm + view_mm - 5.0 {
             self.scroll_mm = if footer { y - view_mm * 0.6 } else { top - 5.0 }.max(0.0);
@@ -1933,8 +1933,8 @@ impl Writer {
     pub(crate) fn hf_press(&mut self, x_mm: f32, y_mm: f32) -> bool {
         let Some(footer) = self.hf_open() else { return false };
         let (k, y_in) = self.page_of_roll(y_mm);
-        let (ue, sita) = self.hf_band(k);
-        if !(if footer { y_in > sita } else { y_in < ue }) {
+        let (above, lower) = self.hf_band(k);
+        if !(if footer { y_in > lower } else { y_in < above }) {
             return false;
         }
         // A page that shows another part (the first page's, the even pages', another section's)
@@ -2466,7 +2466,7 @@ impl Writer {
             return;
         }
         let size = self.doc.size_pt.unwrap_or(SIZE_PT);
-        match crate::py::kumu_suushiki(&tex, size, self.doc.font.as_deref()) {
+        match crate::py::set_formula_from(&tex, size, self.doc.font.as_deref()) {
             Ok((bytes, w_mm, h_mm)) => {
                 self.checkpoint(false);
                 let im = typeset::InlineImage { shape: None,
@@ -2494,7 +2494,7 @@ impl Writer {
                 self.para(|p| p.images_new.push(im.clone()));
                 self.dirty = true;
                 self.status = ui::tf!("equation_placed_typeset",
-                                      crate::py::suushiki_no_kumi_kata()).into();
+                                      crate::py::formula_engine()).into();
             }
             // **黙って何も起きない、をしない。** 組めない理由をそのまま見せる
             Err(e) => {
@@ -3828,7 +3828,7 @@ impl Writer {
                 if !im.bytes.is_empty() {
                     continue;
                 }
-                match crate::py::kumu_suushiki(&tex, size, font.as_deref()) {
+                match crate::py::set_formula_from(&tex, size, font.as_deref()) {
                     Ok((bytes, w_mm, h_mm)) => {
                         im.bytes = std::sync::Arc::new(bytes);
                         im.w_mm = w_mm;

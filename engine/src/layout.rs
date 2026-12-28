@@ -19,12 +19,12 @@ use table::layout_table;
 pub struct Metrics<'a> {
     face: Face<'a>,
     upem: f32,
-    /// 主の書体の半角の送り(em)の差し替え([`crate::font::hankaku_em`])
-    hankaku: Option<f32>,
+    /// 主の書体の半角の送り(em)の差し替え([`crate::font::half_width_em`])
+    half_width: Option<f32>,
     /// **run が名乗る書体ごとの顔**(名前 → 顔。2026-09-08)。run の字の幅は
     /// その書体で測る — 前は主の書体1本で測っていて、run の書体が違う所で
     /// 折れる位置が描く字と合わなかった。無い名前は主の顔で測る。
-    /// 4つめは半角の送りの差し替え(名前の印 [`crate::font::HANKAKU_MARK`] から)
+    /// 4つめは半角の送りの差し替え(名前の印 [`crate::font::HALF_WIDTH_SUFFIX`] から)
     others: Vec<(String, Face<'a>, f32, Option<f32>)>,
 }
 
@@ -34,13 +34,13 @@ impl<'a> Metrics<'a> {
     pub fn new(font_data: &'a [u8]) -> Result<Metrics<'a>, String> {
         let face = Face::parse(font_data, 0).map_err(|e| e.to_string())?;
         let upem = face.units_per_em() as f32;
-        Ok(Metrics { face, upem, hankaku: None, others: Vec::new() })
+        Ok(Metrics { face, upem, half_width: None, others: Vec::new() })
     }
 
     /// **主の書体の半角の送りを差し替える**(em)。字送りの合う書体が無い機械で、
     /// ＭＳ 明朝の文書をヒラギノで組むときに 0.5 を入れる
-    pub fn set_hankaku(&mut self, em: Option<f32>) {
-        self.hankaku = em;
+    pub fn set_half_width(&mut self, em: Option<f32>) {
+        self.half_width = em;
     }
 
     /// 主の書体に、run が名乗る書体(名前, 実体)を足した形。読めない物は飛ばす
@@ -49,8 +49,8 @@ impl<'a> Metrics<'a> {
         for (name, data) in others {
             if let Ok(face) = Face::parse(data, 0) {
                 let upem = face.units_per_em() as f32;
-                let (_, hankaku) = crate::font::split_hankaku(name);
-                m.others.push((name.clone(), face, upem, hankaku));
+                let (_, half_width) = crate::font::split_half_width(name);
+                m.others.push((name.clone(), face, upem, half_width));
             }
         }
         Ok(m)
@@ -58,7 +58,7 @@ impl<'a> Metrics<'a> {
 
     /// 1文字の送り幅(mm)。フォントに無い文字は全角の半分で仮置きする。
     pub fn advance_mm(&self, ch: char, size_pt: f32) -> f32 {
-        Self::adv(&self.face, self.upem, ch, size_pt, self.hankaku)
+        Self::adv(&self.face, self.upem, ch, size_pt, self.half_width)
     }
 
     /// Whether the face the run names (or the main face) has a glyph for `ch`
@@ -74,11 +74,11 @@ impl<'a> Metrics<'a> {
     /// face. A letter the named face lacks is drawn in the main face, so it is measured there
     pub fn advance_for(&self, font: Option<&str>, ch: char, size_pt: f32) -> f32 {
         if let Some(name) = font {
-            if let Some((_, face, upem, hankaku)) = self.others.iter().find(|(n, ..)| n == name) {
+            if let Some((_, face, upem, half_width)) = self.others.iter().find(|(n, ..)| n == name) {
                 if face.glyph_index(ch).is_none() && self.face.glyph_index(ch).is_some() {
                     return self.advance_mm(ch, size_pt);
                 }
-                return Self::adv(face, *upem, ch, size_pt, *hankaku);
+                return Self::adv(face, *upem, ch, size_pt, *half_width);
             }
         }
         self.advance_mm(ch, size_pt)
@@ -86,22 +86,22 @@ impl<'a> Metrics<'a> {
 
     /// **The kerning between two letters** (mm, negative closes them up),
     /// from the face the run names. A face whose half-width advance is
-    /// replaced ([`crate::font::hankaku_em`]) is not kerned: its letters are
+    /// replaced ([`crate::font::half_width_em`]) is not kerned: its letters are
     /// set on a fixed pitch
     pub fn kern_for(&self, font: Option<&str>, a: char, b: char, size_pt: f32) -> f32 {
-        let (face, hankaku) = match font.and_then(|n| self.others.iter().find(|(x, ..)| x == n)) {
-            Some((_, face, _, hankaku)) => (face, *hankaku),
-            None => (&self.face, self.hankaku),
+        let (face, half_width) = match font.and_then(|n| self.others.iter().find(|(x, ..)| x == n)) {
+            Some((_, face, _, half_width)) => (face, *half_width),
+            None => (&self.face, self.half_width),
         };
-        if hankaku.is_some() {
+        if half_width.is_some() {
             return 0.0;
         }
         crate::font::kern_em(face, a, b) * size_pt * PT_TO_MM
     }
 
-    fn adv(face: &Face<'_>, upem: f32, ch: char, size_pt: f32, hankaku: Option<f32>) -> f32 {
-        // 半角の送りの差し替え(ＭＳ 明朝の 0.5em。[`crate::font::hankaku_em`])
-        if let Some(em) = hankaku {
+    fn adv(face: &Face<'_>, upem: f32, ch: char, size_pt: f32, half_width: Option<f32>) -> f32 {
+        // 半角の送りの差し替え(ＭＳ 明朝の 0.5em。[`crate::font::half_width_em`])
+        if let Some(em) = half_width {
             if (' '..='~').contains(&ch) {
                 return em * size_pt * PT_TO_MM;
             }
@@ -129,15 +129,15 @@ impl<'a> Metrics<'a> {
 ///   空きを、字幅の **1/4 まで**詰める(空きそのものは字幅の半分ある)
 /// * 中に寄る約物(・：；)は両側を 1/8 ずつ
 /// * 詰めるのは足りない分だけで、約物どうしは同じ割合で詰める
-pub(super) fn tsume_yoyuu(c: char, w: f32) -> (f32, f32) {
-    const TOJI: &str = "、。，．）」』】〕〉》〙〗";
-    const HIRAKI: &str = "（「『【〔〈《〘〖";
-    const NAKA: &str = "・：；";
-    if TOJI.contains(c) {
+pub(super) fn squeeze_room(c: char, w: f32) -> (f32, f32) {
+    const CLOSING: &str = "、。，．）」』】〕〉》〙〗";
+    const OPENING: &str = "（「『【〔〈《〘〖";
+    const MIDDLE: &str = "・：；";
+    if CLOSING.contains(c) {
         (0.0, w / 4.0)
-    } else if HIRAKI.contains(c) {
+    } else if OPENING.contains(c) {
         (w / 4.0, 0.0)
-    } else if NAKA.contains(c) {
+    } else if MIDDLE.contains(c) {
         (w / 8.0, w / 8.0)
     } else {
         (0.0, 0.0)
@@ -145,25 +145,25 @@ pub(super) fn tsume_yoyuu(c: char, w: f32) -> (f32, f32) {
 }
 
 /// 表の罫線の太さ(pt)。docx の既定 `w:sz="4"`(1/8pt 単位)
-pub const KEISEN_PT: f32 = 0.5;
+pub const BORDER_PT: f32 = 0.5;
 
 /// 行に入っている約物の、詰められる空きの合計(mm)
-pub(super) fn tsume_goukei(cells: &[Cell]) -> f32 {
-    cells.iter().map(|c| { let (l, r) = tsume_yoyuu(c.ch, c.w_mm); l + r }).sum()
+pub(super) fn squeeze_total(cells: &[Cell]) -> f32 {
+    cells.iter().map(|c| { let (l, r) = squeeze_room(c.ch, c.w_mm); l + r }).sum()
 }
 
 /// **行長に収まるよう約物を詰める。** 字の幅の合計が `avail` を超えて
 /// いれば、超えた分を約物の空きから同じ割合で引きます。字の幅(`w_mm`)を
 /// 縮め、左へ寄せる分を `x_mm` に(負の値で)置きます — 並べるのは
-/// [`narabe`] です。詰めた後の幅の合計を返します
-pub(super) fn tsumeru(cells: &mut [Cell], avail: f32, tsume: bool) -> f32 {
+/// [`line_up`] です。詰めた後の幅の合計を返します
+pub(super) fn squeeze_line(cells: &mut [Cell], avail: f32, squeeze: bool) -> f32 {
     let w: f32 = cells.iter().map(|c| c.w_mm).sum();
-    let yoyuu = if tsume { tsume_goukei(cells) } else { 0.0 };
-    let wari = if w > avail && yoyuu > 0.0 { ((w - avail) / yoyuu).min(1.0) } else { 0.0 };
+    let room_mm = if squeeze { squeeze_total(cells) } else { 0.0 };
+    let ratio = if w > avail && room_mm > 0.0 { ((w - avail) / room_mm).min(1.0) } else { 0.0 };
     let mut sum = 0.0f32;
     for c in cells.iter_mut() {
-        let (l, r) = tsume_yoyuu(c.ch, c.w_mm);
-        let (l, r) = (l * wari, r * wari);
+        let (l, r) = squeeze_room(c.ch, c.w_mm);
+        let (l, r) = (l * ratio, r * ratio);
         c.x_mm = -l;
         c.w_mm -= l + r;
         sum += c.w_mm;
@@ -171,9 +171,9 @@ pub(super) fn tsumeru(cells: &mut [Cell], avail: f32, tsume: bool) -> f32 {
     sum
 }
 
-/// [`tsumeru`] の後で、`x0` から `gap` の字間で字を並べる(開く約物は
+/// [`squeeze_line`] の後で、`x0` から `gap` の字間で字を並べる(開く約物は
 /// 寄せた分だけ左に出る)
-pub(super) fn narabe(cells: &mut [Cell], x0: f32, gap: f32) {
+pub(super) fn line_up(cells: &mut [Cell], x0: f32, gap: f32) {
     let mut x = x0;
     for c in cells.iter_mut() {
         c.x_mm += x;
@@ -210,12 +210,12 @@ fn odf_shares(cells: &[Cell], end: usize) -> Vec<u8> {
 /// **A line of an odt set to its width** ([`odf_shares`]): `room` is what the line lacks in mm,
 /// or what it has too much when its spaces shrink. One last character that hangs past the margin
 /// is not counted
-fn odf_spread(cells: &mut [Cell], x0: f32, avail: f32, may_shrink: bool, kin: &KinsokuRules) {
+fn odf_spread(cells: &mut [Cell], x0: f32, avail: f32, may_shrink: bool, kinsoku_rules_here: &KinsokuRules) {
     // (Blanks past the margin do not count)
     let ends = |c: &Cell| matches!(c.ch, ' ' | '\n') || may_shrink && c.ch == '\u{3000}';
     let mut end = cells.iter().rposition(|c| !ends(c)).map_or(0, |i| i + 1);
     let mut room = avail - cells[..end].iter().map(|c| c.w_mm).sum::<f32>();
-    if room < 0.0 && end > 1 && kin.hangs(cells[end - 1].ch) {
+    if room < 0.0 && end > 1 && kinsoku_rules_here.hangs(cells[end - 1].ch) {
         end -= 1;
         room += cells[end].w_mm;
     }
@@ -277,8 +277,8 @@ fn put_page_numbers(runs: &mut Vec<Run>, num: &str, tot: &str, own: bool) {
 
 /// Whether the characters of the paragraph of an odt stand on the character grid. The
 /// spaces of its justified lines do not shrink (LibreOffice 26.8.3.1, 2026-12-26)
-fn on_char_grid(p: &Paragraph, moji: f32) -> bool {
-    moji != 0.0 && crate::font::odf_lines() && p.snaps_to_grid()
+fn on_char_grid(p: &Paragraph, text_of: f32) -> bool {
+    text_of != 0.0 && crate::font::odf_lines() && p.snaps_to_grid()
 }
 
 /// How much a justified line of an odt may be too long before `next`, its spaces shrinking for it.
@@ -343,7 +343,7 @@ pub(super) fn is_word_char(c: char) -> bool {
 /// page of Word's business plan template 8989d4b5 ended 2.6pt into the
 /// right margin and carried one word more than Word on that line
 /// (2026-09-21).
-fn word_ni_tsuku(c: char) -> bool {
+fn sticks_to_word(c: char) -> bool {
     matches!(c, ',' | '.' | ':' | ';' | '?' | '!' | ')' | ']' | '}' | '>' | '%')
 }
 
@@ -397,8 +397,8 @@ const ODF_RAISED: f32 = 0.58;
 /// in ten faces at 10.5, 12 and 20pt: a superscript keeps the top of the line (what the smaller
 /// size takes off the ascent), a subscript its foot
 fn odf_rise_pt(font: Option<&str>, size_pt: f32, up: bool) -> Option<f32> {
-    let down = crate::font::sagari_em(font)?;
-    let em = if up { crate::font::empty_okuri_em(font)? - down } else { -down };
+    let down = crate::font::line_descent_em(font)?;
+    let em = if up { crate::font::empty_line_em(font)? - down } else { -down };
     Some(em * (1.0 - ODF_RAISED) * size_pt)
 }
 
@@ -429,7 +429,7 @@ pub fn raised_rise_mm(fmt: &CharFormat, size_pt: f32) -> f32 {
 /// pad's characters in the face and size of the text, or the text's own
 /// natural width when that is wider. Returns the paragraph with the runs
 /// of each such field fitted, or `None` when it holds none.
-fn eq_fitted(p: &Paragraph, m: &Metrics, base: f32, moji: f32) -> Option<Paragraph> {
+fn eq_fitted(p: &Paragraph, m: &Metrics, base: f32, text_of: f32) -> Option<Paragraph> {
     if p.fields.is_empty() {
         return None;
     }
@@ -453,7 +453,7 @@ fn eq_fitted(p: &Paragraph, m: &Metrics, base: f32, moji: f32) -> Option<Paragra
         // The grid adds its space to every character of the pad and of the
         // text, as it does to the text drawn (Word 16.0.20527: six full-width
         // spaces at 12pt and charSpace 4096 are 78.0pt, not 72pt)
-        let grid = if moji != 0.0 && p.snaps_to_grid() { moji } else { 0.0 };
+        let grid = if text_of != 0.0 && p.snaps_to_grid() { text_of } else { 0.0 };
         let adv = |c: char| m.advance_for(font, c, size) + if c.is_control() { 0.0 } else { grid };
         let pad_mm: f32 = eq.pad.chars().map(adv).sum();
         let text_mm: f32 = mid
@@ -484,9 +484,9 @@ pub const REV_BAR_MM: f32 = 3.0;
 
 #[cfg(test)]
 pub(super) fn tokenize(
-    p: &Paragraph, m: &Metrics, notes: &mut NoteCount, base: f32, moji: f32,
+    p: &Paragraph, m: &Metrics, notes: &mut NoteCount, base: f32, text_of: f32,
 ) -> (Vec<Tok>, std::collections::HashMap<usize, f32>) {
-    let (toks, kerns, _) = tokenize_odf(p, m, notes, base, moji, false);
+    let (toks, kerns, _) = tokenize_odf(p, m, notes, base, text_of, false);
     (toks, kerns)
 }
 
@@ -495,10 +495,10 @@ pub(super) fn tokenize(
 /// the third result holds the width of that space for each byte offset, which
 /// is also part of `kerns`
 pub(super) fn tokenize_odf(
-    p: &Paragraph, m: &Metrics, notes: &mut NoteCount, base: f32, moji: f32, odf: bool,
+    p: &Paragraph, m: &Metrics, notes: &mut NoteCount, base: f32, text_of: f32, odf: bool,
 ) -> (Vec<Tok>, std::collections::HashMap<usize, f32>, std::collections::HashMap<usize, f32>) {
-    if let Some(q) = eq_fitted(p, m, base, moji) {
-        return tokenize_odf(&q, m, notes, base, moji, odf);
+    if let Some(q) = eq_fitted(p, m, base, text_of) {
+        return tokenize_odf(&q, m, notes, base, text_of, odf);
     }
     let mut out = Vec::new();
     let mut kerns = std::collections::HashMap::new();
@@ -527,7 +527,7 @@ pub(super) fn tokenize_odf(
             crate::font::odf_even_spaces(p, &joined)
         })
         .map(|v| v.into_iter());
-    let mut asian = pieces.filter(|_| moji != 0.0).map(|pieces| {
+    let mut asian = pieces.filter(|_| text_of != 0.0).map(|pieces| {
         pieces.into_iter().map(|v| v.into_iter().flat_map(|(t, a)| vec![a; t.chars().count()]).collect::<Vec<bool>>()).collect::<Vec<_>>().into_iter()
     });
     for (run, gone) in items {
@@ -570,25 +570,25 @@ pub(super) fn tokenize_odf(
             continue;
         }
         // **字間**(`w:rPr` の `w:spacing`)。1文字ごとに足します
-        let aki = run.fmt.spacing_pt * PT_TO_MM;
+        let free_w = run.fmt.spacing_pt * PT_TO_MM;
         // **文字グリッド**(2026-09-09)。全角の字は升の幅で送る(字間の指定より強い)
-        let masu = if moji != 0.0 && p.snaps_to_grid() { moji } else { 0.0 };
+        let grid_step = if text_of != 0.0 && p.snaps_to_grid() { text_of } else { 0.0 };
         // 文字の横倍率(`w:w`)。字送りをその倍率にする
-        let bai = if run.fmt.w_pct > 0.0 { run.fmt.w_pct / 100.0 } else { 1.0 };
-        let okuri = |ch: char, masu: f32| {
-            let sizen = (m.advance_for(run.font.as_deref(), ch, rpt) * bai + aki).max(0.0);
-            if masu != 0.0 && !ch.is_control() {
+        let w_ratio = if run.fmt.w_pct > 0.0 { run.fmt.w_pct / 100.0 } else { 1.0 };
+        let step_of = |ch: char, grid_step: f32| {
+            let natural_h = (m.advance_for(run.font.as_deref(), ch, rpt) * w_ratio + free_w).max(0.0);
+            if grid_step != 0.0 && !ch.is_control() {
                 // The grid's space is added to every character, a half-width
                 // letter or space too, whatever the size (ECMA-376 17.6.5
                 // charSpace; Word 16.0.20527 gave 8.0pt for a 6pt letter and
                 // 14.0pt for a 12pt one at charSpace 8192, 2026-11-04)
-                (sizen + masu).max(0.0)
+                (natural_h + grid_step).max(0.0)
             } else {
-                sizen
+                natural_h
             }
         };
         let mut word: Vec<(char, f32, usize)> = Vec::new();
-        let mut moji_it = run.text.chars().peekable();
+        let mut letter_iter = run.text.chars().peekable();
         // **Font kerning** (`w:kern`, ECMA-376 17.3.2.19): from the size it
         // names up, a letter's advance takes the face's kerning with the
         // next letter of the run. Word applies the `kern` feature of the
@@ -596,13 +596,13 @@ pub(super) fn tokenize_odf(
         // of the tensho letter that fits in Word by 0.0pt broke a letter
         // early here (2026-09-29). Capitals and a character grid are not
         // kerned (not measured)
-        let kern_on = run.fmt.kern.is_some_and(|t| rpt >= t) && !run.fmt.caps && masu == 0.0;
+        let kern_on = run.fmt.kern.is_some_and(|t| rpt >= t) && !run.fmt.caps && grid_step == 0.0;
         let mut nth = 0usize;
-        while let Some(moto) = moji_it.next() {
-            let masu = if asian.as_ref().is_some_and(|v| v.get(nth) == Some(&false)) { 0.0 } else { masu };
+        while let Some(old_one) = letter_iter.next() {
+            let grid_step = if asian.as_ref().is_some_and(|v| v.get(nth) == Some(&false)) { 0.0 } else { grid_step };
             // What a space that is half an em wide has over the one of the face
             let more = if even.as_ref().is_some_and(|v| v.get(nth) == Some(&true)) {
-                rpt * PT_TO_MM / 2.0 - m.advance_for(run.font.as_deref(), ' ', rpt) * bai
+                rpt * PT_TO_MM / 2.0 - m.advance_for(run.font.as_deref(), ' ', rpt) * w_ratio
             } else {
                 0.0
             };
@@ -610,11 +610,11 @@ pub(super) fn tokenize_odf(
             // `w:caps` draws the text in capitals; the model keeps the
             // original case and the byte offsets stay those of the original
             // character (one lower-case letter can become two capitals)
-            let ue: Vec<char> = if run.fmt.caps { moto.to_uppercase().collect() } else { vec![moto] };
-            let ch = ue[0];
-            let kern = match moji_it.peek() {
-                Some(&next) if kern_on && !matches!(moto, '\t' | '\n') && !matches!(next, '\t' | '\n') => {
-                    m.kern_for(run.font.as_deref(), moto, next, rpt) * bai
+            let upper: Vec<char> = if run.fmt.caps { old_one.to_uppercase().collect() } else { vec![old_one] };
+            let ch = upper[0];
+            let kern = match letter_iter.peek() {
+                Some(&next) if kern_on && !matches!(old_one, '\t' | '\n') && !matches!(next, '\t' | '\n') => {
+                    m.kern_for(run.font.as_deref(), old_one, next, rpt) * w_ratio
                 }
                 _ => 0.0,
             };
@@ -624,13 +624,13 @@ pub(super) fn tokenize_odf(
             // The grid's extra space is part of the advance too: note it, so
             // the print ends a stretch of text after the character and the
             // next one stands where the layout put it
-            if masu != 0.0 && !ch.is_control() && !gone {
-                *kerns.entry(off).or_insert(0.0) += masu;
+            if grid_step != 0.0 && !ch.is_control() && !gone {
+                *kerns.entry(off).or_insert(0.0) += grid_step;
             }
             if more != 0.0 && !gone {
                 *kerns.entry(off).or_insert(0.0) += more;
             }
-            let okuri = |c: char| okuri(c, masu) + kern + more;
+            let step_of = |c: char| step_of(c, grid_step) + kern + more;
             // **A slash follows the Unicode line breaking rules** (UAX #14),
             // not Word. It stays with the word before it, since LB13 allows
             // no break before it, and a line may break after it:
@@ -639,26 +639,26 @@ pub(super) fn tokenize_odf(
             // Between digits ("1/2", "2026/09/23") there is no break after
             // it either (LB25), and "//" stays together (LB13 again)
             if ch == '/' && !word.is_empty() {
-                for c in ue {
-                    word.push((c, okuri(c), off));
+                for c in upper {
+                    word.push((c, step_of(c), off));
                 }
-                if !gone { off += moto.len_utf8(); }
-                let kazu = word.iter().all(|(c, ..)| c.is_ascii_digit() || matches!(c, '/' | '.' | ','));
-                let tsuzuku = match moji_it.peek() {
+                if !gone { off += old_one.len_utf8(); }
+                let number_of = word.iter().all(|(c, ..)| c.is_ascii_digit() || matches!(c, '/' | '.' | ','));
+                let continues = match letter_iter.peek() {
                     Some('/') => true,
-                    Some(n) => kazu && n.is_ascii_digit(),
+                    Some(n) => number_of && n.is_ascii_digit(),
                     None => false,
                 };
-                if !tsuzuku {
+                if !continues {
                     out.push(Tok::Word(std::mem::take(&mut word), rpt, run.fmt.clone(), run.font.clone()));
                 }
                 continue;
             }
-            if is_word_char(ch) || (!word.is_empty() && word_ni_tsuku(ch)) {
-                for c in ue {
-                    word.push((c, okuri(c), off));
+            if is_word_char(ch) || (!word.is_empty() && sticks_to_word(ch)) {
+                for c in upper {
+                    word.push((c, step_of(c), off));
                 }
-                if !gone { off += moto.len_utf8(); }
+                if !gone { off += old_one.len_utf8(); }
                 continue;
             }
             if !word.is_empty() {
@@ -666,13 +666,13 @@ pub(super) fn tokenize_odf(
                                    run.font.clone()));
             }
             if ch == ' ' || ch == '\u{3000}' {
-                out.push(Tok::Space(ch, okuri(ch), rpt,
+                out.push(Tok::Space(ch, step_of(ch), rpt,
                                     run.fmt.clone(), run.font.clone(), off));
             } else {
-                out.push(Tok::One(ch, okuri(ch), rpt,
+                out.push(Tok::One(ch, step_of(ch), rpt,
                                   run.fmt.clone(), run.font.clone(), off));
             }
-            if !gone { off += moto.len_utf8(); }
+            if !gone { off += old_one.len_utf8(); }
         }
         if !word.is_empty() {
             out.push(Tok::Word(word, rpt, run.fmt.clone(), run.font.clone()));
@@ -930,7 +930,7 @@ fn auto_space(p: &Paragraph, out: &mut [Tok], kerns: &mut std::collections::Hash
 /// Word adds the two only when the settings hold
 /// `w:doNotUseHTMLParagraphAutoSpacing` (ECMA-376 17.15.1.44). Without it
 /// Word spaces paragraphs the way HTML does: the two overlap and the larger
-/// one wins. `kasanaru` is true for the overlapping case.
+/// one wins. `collapse` is true for the overlapping case.
 ///
 /// Measured in Word's PDFs (docs/design/word-templates.ja.adoc, the section
 /// on the space between paragraphs). The letter `65dc06b1`, which has no
@@ -942,8 +942,8 @@ fn auto_space(p: &Paragraph, out: &mut [Tok], kerns: &mut std::collections::Hash
 /// directions the gaps differ by exactly the 6pt space before, which would
 /// be 0 if the larger one won. Word lays the page out at 1/300 inch, so a
 /// difference up to 0.24pt reads as a match
-pub(super) fn space_between_mm(zen_ato: f32, mae: f32, kasanaru: bool) -> f32 {
-    if kasanaru { (mae - zen_ato).max(0.0) } else { mae }
+pub(super) fn space_between_mm(prev_after: f32, space_above: f32, collapse: bool) -> f32 {
+    if collapse { (space_above - prev_after).max(0.0) } else { space_above }
 }
 
 /// **1行の高さ(mm)。** 本文 10.5pt に対する行送りです。
@@ -1022,7 +1022,7 @@ pub(super) fn first_line_mm(para: &Paragraph, base: f32) -> f32 {
     //
     // 左のインデント([`left_mm`])より左へは出しません — 紙の余白から
     // はみ出すためです
-    (tw / 20.0) * 25.4 / 72.0 + atama_no_gazou_mm(para) - list_hang_mm(para, pt * 25.4 / 72.0)
+    (tw / 20.0) * 25.4 / 72.0 + leading_pictures_mm(para) - list_hang_mm(para, pt * 25.4 / 72.0)
 }
 
 /// **段落の頭に置かれた画像の幅(mm)。**
@@ -1035,7 +1035,7 @@ pub(super) fn first_line_mm(para: &Paragraph, base: f32) -> f32 {
 ///
 /// **見るのは頭(位置0)に在る画像だけです。** 途中に入る絵は、行の中の
 /// どこで折るかまで見ないと置けないので、今までどおり段落の下です。
-pub(super) fn atama_no_gazou_takasa(para: &Paragraph) -> f32 {
+pub(super) fn leading_pictures_height(para: &Paragraph) -> f32 {
     para.images
         .iter()
         .chain(para.images_new.iter())
@@ -1073,7 +1073,7 @@ fn odf_spacing_mm(para: &Paragraph, base: f32, line_mm: f32) -> f32 {
 }
 
 /// Put an image, or a drawn shape, on the sheet at `rect` ([x, top, w, h])
-fn oku_gazou(sheet: &mut Sheet, im: &InlineImage, rect: [f32; 4]) {
+fn put_picture(sheet: &mut Sheet, im: &InlineImage, rect: [f32; 4]) {
     match &im.shape {
         Some(xml) => {
             // (its pictures are drawn with its shapes, in the order of the file)
@@ -1095,15 +1095,15 @@ fn put_in_cell(sheet: &mut Sheet, im: &InlineImage, rect: [f32; 4], right: f32) 
         // (a picture that is cut already keeps its own cut)
         let [l, t, r, b] = im.fill.unwrap_or_default();
         cut.fill = Some([l * w / shown, t, 1.0 - (1.0 - r) * w / shown, b]);
-        oku_gazou(sheet, &cut, [x, top, shown, h]);
+        put_picture(sheet, &cut, [x, top, shown, h]);
     } else {
-        oku_gazou(sheet, im, rect);
+        put_picture(sheet, im, rect);
     }
 }
 
 /// Whether a picture stands in the middle of the text: it has a place after
 /// the first character of the paragraph (the head ones are laid by
-/// [`atama_no_gazou_mm`], the floating ones by the paper side). Word draws an
+/// [`leading_pictures_mm`], the floating ones by the paper side). Word draws an
 /// inline picture (`wp:inline`, ECMA-376 20.4.2.8) at its place in the line,
 /// as LibreOffice does a picture anchored as a character
 pub(super) fn is_mid_image(para: &Paragraph, im: &InlineImage) -> bool {
@@ -1185,14 +1185,14 @@ pub(super) fn put_mid_images(sheet: &mut Sheet, para: &Paragraph, cells: &[Cell]
         let mut x = if c.w_mm >= total - 0.01 { end - total } else { end };
         for &b in &group {
             let im = all[mids[b].0];
-            oku_gazou(sheet, im, [x, y + im.valign.top_mm(im.h_mm, asc, desc), im.w_mm, im.h_mm]);
+            put_picture(sheet, im, [x, y + im.valign.top_mm(im.h_mm, asc, desc), im.w_mm, im.h_mm]);
             x += im.w_mm;
             done[b] = true;
         }
     }
 }
 
-pub(super) fn atama_no_gazou_mm(para: &Paragraph) -> f32 {
+pub(super) fn leading_pictures_mm(para: &Paragraph) -> f32 {
     para.images
         .iter()
         .chain(para.images_new.iter())
@@ -1250,8 +1250,8 @@ fn docx_item(para: &Paragraph) -> bool {
 /// 段落が自分で `w:ind` を持っていれば(docx の numbering.xml から来た値も
 /// 含む)そちらに従い、ここは 0 です。
 pub(super) fn list_hang_mm(para: &Paragraph, em: f32) -> f32 {
-    let jibun = para.left_twips != 0 || para.first_line_twips != 0 || para.first_line_chars.is_some();
-    if para.list != ListKind::None && !jibun && !docx_item(para) { em * 2.0 } else { 0.0 }
+    let own_w = para.left_twips != 0 || para.first_line_twips != 0 || para.first_line_chars.is_some();
+    if para.list != ListKind::None && !own_w && !docx_item(para) { em * 2.0 } else { 0.0 }
 }
 
 /// The characters and the face of a list mark. The code of a symbol face (an odt keeps U+F0B7 with
@@ -1474,7 +1474,7 @@ pub(super) fn space_before_mm(para: &Paragraph, base: f32) -> f32 {
     // default below is for documents that say nothing (2026-09-19,
     // Word's resume: Heading 2 sits on Normal's before=0, and every row
     // of its table started 9.8pt too low)
-    if para.before_itta || para.style_id.is_some() {
+    if para.before_explicit || para.style_id.is_some() {
         return 0.0;
     }
     match para.style {
@@ -1491,7 +1491,7 @@ pub(super) fn space_after_mm(para: &Paragraph, base: f32) -> f32 {
     if para.space_after_pt > 0.0 {
         return para.space_after_pt * 25.4 / 72.0;
     }
-    if para.after_itta || para.style_id.is_some() {
+    if para.after_explicit || para.style_id.is_some() {
         return 0.0;
     }
     match para.style {
@@ -1519,7 +1519,7 @@ fn tallest_face(para: &Paragraph, cells: &[Cell], own: &Option<String>) -> Optio
         .chain(para.runs.iter().flat_map(control_marks).cloned())
         .filter_map(|(f, pt)| {
             let f = f.or_else(|| own.clone());
-            let up = crate::font::agari_em(f.as_deref())? * pt;
+            let up = crate::font::line_ascent_em(f.as_deref())? * pt;
             Some((up, pt, f))
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
@@ -1553,10 +1553,10 @@ pub(super) fn dip_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&s
     let odf_grid = on_odf_grid(para, pitch);
     let _plain = odf_grid.then(crate::font::plain_line_rules);
     let lh = lh_of(para, frame, base, font, pitch);
-    let sizen = syotai_lh_mm(para, base, font).unwrap_or(frame.line_height_mm * para_scale(para));
-    let hako = match para.line_pt {
+    let natural_h = face_line_height_mm(para, base, font).unwrap_or(frame.line_height_mm * para_scale(para));
+    let box_h = match para.line_pt {
         Some(_) => lh,
-        None => sizen.min(lh),
+        None => natural_h.min(lh),
     };
     // **`w:lineRule="exact"` の行は、箱の 4/5 の所に腰が来ます。**
     //
@@ -1567,8 +1567,8 @@ pub(super) fn dip_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&s
     // 20.04pt、`Subtitle`(`w:line="400"` = 20pt、字は 23pt)は 16.04pt
     // で、どちらも高さ × 0.8 と 0.04pt しか違いません。字の大きさにも
     // 書体にもよりません(2026-09-20)
-    let mut oki = match para.line_pt {
-        Some((_, true)) => hako * 0.8,
+    let mut baseline = match para.line_pt {
+        Some((_, true)) => box_h * 0.8,
         // LibreOffice puts the baseline of a line under 100% there too (MEASURED on 26.8.3.1:
         // 0.80 of the line at 80% and 90% in Noto Sans CJK JP and BIZ UDPMincho)
         None if para.spacing() < 1.0 && crate::font::odf_lines() => lh * 0.8,
@@ -1585,11 +1585,11 @@ pub(super) fn dip_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&s
         // factor added. Its `TOC2` is 10.08pt at 0.9 and its cover `Title`
         // 65pt at 0.8; both put the baseline at the ascent times the factor.
         // The cover letter e93a3c0c at 1.0 puts it at the plain ascent
-        None => match crate::font::agari_em(font) {
+        None => match crate::font::line_ascent_em(font) {
             Some(em) => size_pt * em * para.spacing().min(1.0) * PT_TO_MM,
-            None => hako - size_pt * 0.28 * PT_TO_MM,
+            None => box_h - size_pt * 0.28 * PT_TO_MM,
         },
-        _ => hako - size_pt * 0.28 * PT_TO_MM,
+        _ => box_h - size_pt * 0.28 * PT_TO_MM,
     };
     // **行グリッド**(2026-09-09)。倍率の段落は、グリッドに切り上げた1行の中に
     // 字を**まん中**に置く(LibreOffice の Word 互換の組み方と同じ。Word の PDF で
@@ -1597,13 +1597,13 @@ pub(super) fn dip_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&s
     if odf_grid {
         // On the grid of an odt the letters stand in the middle of the line, also when its height
         // is given
-        let line = if para.line_pt.is_some() { lh } else { odf_grid_start(sizen, pitch) };
+        let line = if para.line_pt.is_some() { lh } else { odf_grid_start(natural_h, pitch) };
         // (of a line with smaller letters than the others of the paragraph, their own height)
-        let sizen = crate::font::line_em(font).map_or(sizen, |em| size_pt * em * PT_TO_MM);
-        let up = crate::font::agari_em(font).map_or(sizen - size_pt * 0.28 * PT_TO_MM, |em| size_pt * em * PT_TO_MM);
-        oki = up + (line - sizen) / 2.0;
+        let natural_h = crate::font::line_em(font).map_or(natural_h, |em| size_pt * em * PT_TO_MM);
+        let up = crate::font::line_ascent_em(font).map_or(natural_h - size_pt * 0.28 * PT_TO_MM, |em| size_pt * em * PT_TO_MM);
+        baseline = up + (line - natural_h) / 2.0;
     } else if pitch > 0.0 && para.snaps_to_grid() && para.line_pt.is_none() {
-        oki += (grid_up(sizen, pitch) - sizen) / 2.0;
+        baseline += (grid_up(natural_h, pitch) - natural_h) / 2.0;
     }
     // **The mark is where the baseline is, not a floor for it.** `y_mm` is
     // the box top plus [`BASE_UP_MM`], a fixed 4mm, and the writers draw at
@@ -1612,7 +1612,7 @@ pub(super) fn dip_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&s
     // — to 11.34pt. The header of Word's business plan template 8989d4b5
     // is 7.92pt and Word draws it 7.5pt below the header distance, where we
     // drew it 11.3pt below (2026-09-21)
-    oki - BASE_UP_MM
+    baseline - BASE_UP_MM
 }
 
 /// **行グリッドに合わせた高さ**(mm)。Word は行の高さをグリッドの行送り
@@ -1624,12 +1624,12 @@ pub fn grid_up(mm: f32, pitch_pt: f32) -> f32 {
         return mm;
     }
     let p = pitch_pt * PT_TO_MM;
-    ((mm - GRID_YURUSU_PT * PT_TO_MM) / p).ceil().max(1.0) * p
+    ((mm - GRID_SLACK_PT * PT_TO_MM) / p).ceil().max(1.0) * p
 }
 
 /// **The line of a paragraph that holds a drawing and nothing else** (picture, inline shape,
 /// SmartArt): its height in mm and the distance from the line's top to the top of the drawing.
-/// `h` is the height of the tallest drawing and `sizen` the natural height of a text line of the
+/// `h` is the height of the tallest drawing and `natural_h` the natural height of a text line of the
 /// paragraph's face (the paragraph mark counts). `None` leaves the line as the caller had it.
 ///
 /// Measured in Word 16.0 build 20625 (Windows, 2026-12-11, `tools/word_grid_samples.py`), docx
@@ -1656,8 +1656,8 @@ pub fn grid_up(mm: f32, pitch_pt: f32) -> f32 {
 ///
 /// ECMA-376 17.6.5 (docGrid), 17.3.1.32 (snapToGrid) and 17.3.1.33 (spacing) fix the pitch, the
 /// snapping and the three line rules but not where the drawing stands in the line.
-pub(super) fn picture_line(para: &Paragraph, h: f32, sizen: f32, pitch_pt: f32) -> Option<(f32, f32)> {
-    let n = h.max(sizen);
+pub(super) fn picture_line(para: &Paragraph, h: f32, natural_h: f32, pitch_pt: f32) -> Option<(f32, f32)> {
+    let n = h.max(natural_h);
     let snap = pitch_pt > 0.0 && para.snaps_to_grid();
     match para.line_pt {
         Some((pt, true)) => {
@@ -1686,7 +1686,7 @@ pub(super) fn picture_line(para: &Paragraph, h: f32, sizen: f32, pitch_pt: f32) 
         // it is over 1, and taking from the top (the drawing stands at the bottom) when it is
         // under 1 (14pt: 20.8pt at 1.5 and 11.3pt at 0.8; 50pt: 56.8pt and 47.3pt)
         None => {
-            let l = n + (para.spacing() - 1.0) * sizen;
+            let l = n + (para.spacing() - 1.0) * natural_h;
             Some((l, if para.spacing() < 1.0 { l - h } else { 0.0 }))
         }
     }
@@ -1727,21 +1727,21 @@ fn drop_break_over_empty(sheet: &mut Sheet, y: f32) {
     if sheet.sect_pages.iter().any(|(at, _)| (at - last).abs() < 0.01) {
         return;
     }
-    let mut aru = false;
+    let mut present = false;
     for l in sheet.lines.iter().filter(|l| l.y_mm >= last - 0.01 && l.y_mm < y - 0.01) {
-        aru = true;
+        present = true;
         if l.cells.iter().any(|c| !c.ch.is_whitespace()) {
             return;
         }
     }
-    if !aru {
+    if !present {
         return;
     }
-    let ari = |ys: f32, h: f32| ys + h > last - 0.01 && ys < y - 0.01;
-    if sheet.images.iter().any(|(_, b, _)| ari(b[1], b[3]))
-        || sheet.inline_shapes.iter().any(|(_, b, _)| ari(b[1], b[3]))
-        || sheet.float_images.iter().any(|f| ari(f.rect[1], f.rect[3]))
-        || sheet.rules.iter().any(|r| ari(r.at[1].min(r.at[3]), (r.at[3] - r.at[1]).abs()))
+    let on_the_way = |ys: f32, h: f32| ys + h > last - 0.01 && ys < y - 0.01;
+    if sheet.images.iter().any(|(_, b, _)| on_the_way(b[1], b[3]))
+        || sheet.inline_shapes.iter().any(|(_, b, _)| on_the_way(b[1], b[3]))
+        || sheet.float_images.iter().any(|f| on_the_way(f.rect[1], f.rect[3]))
+        || sheet.rules.iter().any(|r| on_the_way(r.at[1].min(r.at[3]), (r.at[3] - r.at[1]).abs()))
     {
         return;
     }
@@ -1766,7 +1766,7 @@ fn on_odf_grid(para: &Paragraph, pitch: f32) -> bool {
 /// The letters stand in the middle of the rounded height ([`dip_of`])
 fn odf_grid_line(para: &Paragraph, frame: &Frame, base: f32, font: Option<&str>, pitch: f32) -> f32 {
     let _plain = crate::font::plain_line_rules();
-    let natural = syotai_lh_mm(para, base, font).unwrap_or(frame.line_height_mm * para_scale(para));
+    let natural = face_line_height_mm(para, base, font).unwrap_or(frame.line_height_mm * para_scale(para));
     let empty = odf_unformatted(para) && para.odf_empty_span.is_none() && para.spacing() >= 1.0;
     match para.line_pt {
         // (a minimum of 0 leaves the height of the face, as Word does)
@@ -1817,7 +1817,7 @@ fn odf_last_line_less(para: &Paragraph, frame: &Frame, base: f32, font: Option<&
         base * WESTERN_EM * PT_TO_MM
     } else {
         let _plain = crate::font::plain_line_rules();
-        syotai_lh_mm(para, base, font).unwrap_or(frame.line_height_mm * para_scale(para))
+        face_line_height_mm(para, base, font).unwrap_or(frame.line_height_mm * para_scale(para))
     };
     (line - below) * over
 }
@@ -1860,7 +1860,7 @@ fn odf_grid_start(y: f32, pitch: f32) -> f32 {
 /// is 36.00pt apart on the same 18pt pitch. Those runs are bold, and Word's
 /// PDF draws them 50/51 short in y while drawing the same file's non-bold
 /// text square, so Word is using some other face for them.
-const GRID_YURUSU_PT: f32 = 0.1;
+const GRID_SLACK_PT: f32 = 0.1;
 
 /// **The height of a line that holds only a picture, in an odt** (mm), for a picture `pic_mm`
 /// high, a line of `line_mm` (the natural line height of the paragraph's face times the
@@ -1905,22 +1905,22 @@ pub(super) fn lh_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&st
     if on_odf_grid(para, pitch) {
         return odf_grid_line(para, frame, base, font, pitch);
     }
-    let sizen = match syotai_lh_mm(para, base, font) {
+    let natural_h = match face_line_height_mm(para, base, font) {
         Some(mm) => mm,
         None => frame.line_height_mm * para_scale(para),
     };
     let snap = pitch > 0.0 && para.snaps_to_grid();
-    let kihon = if snap { grid_up(sizen, pitch) } else { sizen };
+    let basic = if snap { grid_up(natural_h, pitch) } else { natural_h };
     match para.line_pt {
         // exact は書体を見ません。atLeast は下限です
         Some((pt, true)) => pt * PT_TO_MM,
-        Some((pt, false)) if pt <= 0.0 => sizen,
+        Some((pt, false)) if pt <= 0.0 => natural_h,
         // **最小値(`atLeast`)の段落は行グリッドに合わせません**(2026-09-09、
         // Word の PDF で測った)。前は指定を満たした後さらにグリッドへ切り上げて
         // いたので、19.3pt のグリッドの表のセルで「最小 20.6pt」の空の段落が
         // 38.6pt になり、横浜市の道路廃止通知は行が倍の高さだった(Word の行は
         // 28pt = 20.6pt + 余白)
-        Some((pt, false)) => sizen.max(pt * PT_TO_MM),
+        Some((pt, false)) => natural_h.max(pt * PT_TO_MM),
         // **倍率(1.5 行など)は升の倍率です**(2026-09-09、Word の PDF で測った)。
         // 字が升に収まる段落は 升 × 倍率(14.55pt の升で 1.5 行は 21.8pt)。字が升より
         // 高い段落は、切り上げた高さの方が大きければそちら(12pt の字が 14.55pt の
@@ -1928,9 +1928,9 @@ pub(super) fn lh_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&st
         // 1 頁に収まらなかった)
         None => {
             if snap && para.spacing() != 1.0 {
-                (pitch * PT_TO_MM * para.spacing()).max(kihon)
+                (pitch * PT_TO_MM * para.spacing()).max(basic)
             } else {
-                kihon * para.spacing() + odf_blank_spacing_mm(para, base, font, sizen)
+                basic * para.spacing() + odf_blank_spacing_mm(para, base, font, natural_h)
             }
         }
     }
@@ -1972,7 +1972,7 @@ fn odf_blank_spacing_mm(para: &Paragraph, base: f32, font: Option<&str>, line_mm
 /// ([`crate::font::vertical_bold_shrink_em`]), or `None` when no run is one
 fn vertical_bold(para: &Paragraph, pfont: Option<&str>, base: f32) -> Option<Paragraph> {
     let hit = |r: &Run| {
-        r.fmt.bold && crate::font::vertical_okuri_em_of_run(r.font.as_deref().or(pfont), pfont).is_some()
+        r.fmt.bold && crate::font::vertical_line_em_of_run(r.font.as_deref().or(pfont), pfont).is_some()
     };
     if !para.runs.iter().any(hit) {
         return None;
@@ -2034,7 +2034,7 @@ fn line_alone(doc: &Document, para: &Paragraph, cells: &[Cell], line_no: usize) 
 
 /// The height of a line of the body, which is the width of its column in a vertical document.
 /// A single line of a face measured in vertical Word documents
-/// ([`crate::font::vertical_okuri_em`]) has its own height there; everything else keeps the
+/// ([`crate::font::vertical_line_em`]) has its own height there; everything else keeps the
 /// height of a horizontal line.
 fn lh_body(doc: &Document, para: &Paragraph, frame: &Frame, base: f32, font: Option<&str>, pitch: f32) -> f32 {
     // A column on the line grid keeps the pitch of the grid
@@ -2043,7 +2043,7 @@ fn lh_body(doc: &Document, para: &Paragraph, frame: &Frame, base: f32, font: Opt
         let scale = para_scale(para);
         let mut tall: Option<f32> = None;
         for r in &para.runs {
-            match crate::font::vertical_okuri_em_of_run(r.font.as_deref().or(font), font) {
+            match crate::font::vertical_line_em_of_run(r.font.as_deref().or(font), font) {
                 Some(em) => {
                     let mm = r.pt(base * scale) * em * PT_TO_MM;
                     tall = Some(tall.map_or(mm, |t: f32| t.max(mm)));
@@ -2062,7 +2062,7 @@ fn lh_body(doc: &Document, para: &Paragraph, frame: &Frame, base: f32, font: Opt
 ///
 /// その行に乗る一番大きい字が決めます。書体を1つも名乗っていない段落は
 /// `None` を返します。行送りの倍率は [`crate::font::line_em`] が引きます。
-fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> {
+fn face_line_height_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> {
     let base = base * para_scale(para);
     // A paragraph with no letters has the height of its mark. With letters the base size is not a
     // least height: it only stands for a run that states no size (a 10pt paragraph in a document
@@ -2082,17 +2082,17 @@ fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> 
     if let Some(mm) = western.and_then(|f| height(Some(f), para.runs.first().map_or(base, |r| r.pt(base)))) {
         return Some(mm);
     }
-    let mut takai = if para.runs.is_empty() { height(font, base) } else { None };
+    let mut tallest = if para.runs.is_empty() { height(font, base) } else { None };
     for r in para.runs.iter().filter(|r| empty || !blank(r)) {
         // (The border round the text stands above and below it in an odt, [`border_room`])
         let border = if crate::font::odf_lines() { r.fmt.border().map_or(0.0, |b| 2.0 * (b.w_pt + b.pad_pt) * PT_TO_MM) } else { 0.0 };
         let mm = height(r.font.as_deref().or(font), r.pt(base))? + border;
-        takai = Some(takai.map_or(mm, |t: f32| t.max(mm)));
+        tallest = Some(tallest.map_or(mm, |t: f32| t.max(mm)));
     }
     for (face, pt) in para.runs.iter().flat_map(control_marks) {
-        takai = height(face.as_deref().or(font), *pt).map(|mm| takai.map_or(mm, |t| t.max(mm))).or(takai);
+        tallest = height(face.as_deref().or(font), *pt).map(|mm| tallest.map_or(mm, |t| t.max(mm))).or(tallest);
     }
-    takai
+    tallest
 }
 
 /// Whether LibreOffice lays the paragraph out without formatting it: it has no text, is aligned
@@ -2365,19 +2365,19 @@ pub fn layout_hf_with(
     total: usize,
     footer: bool,
     base_pt: f32,
-    moto: Option<&Document>,
+    old_one: Option<&Document>,
 ) -> Vec<Line> {
-    let _rules = moto.map(crate::font::line_rules);
+    let _rules = old_one.map(crate::font::line_rules);
     if !hf.blocks.is_empty() {
-        return layout_hf_blocks(hf, m, pg, page_no, total, footer, base_pt, moto);
+        return layout_hf_blocks(hf, m, pg, page_no, total, footer, base_pt, old_one);
     }
     if hf.paragraphs.is_empty() {
         return Vec::new();
     }
     let num = pg.page_fmt.label(page_no);
     let tot = total.to_string();
-    let kin_default = KinsokuRules::default();
-    let kin = moto.map(|d| &d.kinsoku_rules).unwrap_or(&kin_default);
+    let default_rules = KinsokuRules::default();
+    let kinsoku_rules_here = old_one.map(|d| &d.kinsoku_rules).unwrap_or(&default_rules);
     let measure = pg.measure_mm();
     // **ヘッダーは用紙の上端から [`HEADER_MM`]、フッターは下端から [`FOOTER_MM`]**
     // (docx の `w:pgMar` の `w:header="851"` / `w:footer="992"` — こちらが書く値で、
@@ -2403,17 +2403,17 @@ pub fn layout_hf_with(
         para_at += para.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
         let mut para = para.clone();
         put_page_numbers(&mut para.runs, &num, &tot, crate::font::odf_lines());
-        latin_default(&mut para, moto.and_then(|d| d.font_latin.as_deref()));
+        latin_default(&mut para, old_one.and_then(|d| d.font_latin.as_deref()));
         for cells in break_para(&para, m, measure, None, false, &mut NoteCount::default(),
-                                base_pt, false, 0.0, false, kin) {
+                                base_pt, false, 0.0, false, kinsoku_rules_here) {
             let w: f32 = cells.iter().map(|c| c.w_mm).sum();
             let slack = (measure - w).max(0.0);
-            let hajime = match para.align {
+            let begin = match para.align {
                 Align::Left | Align::Justify | Align::Distribute => 0.0,
                 Align::Center => slack / 2.0,
                 Align::Right => slack,
             };
-            let mut x = hajime;
+            let mut x = begin;
             let gap = if para.align == Align::Distribute && cells.len() >= 2 {
                 slack / (cells.len() - 1) as f32
             } else {
@@ -2428,7 +2428,7 @@ pub fn layout_hf_with(
                 })
                 .collect();
             let byte0 = start + cells.iter().map(|c| c.off).min().unwrap_or(0);
-            out.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: hajime, byte0, cell: None,
+            out.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: begin, byte0, cell: None,
                             para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, foot_mm: None, before_mm: 0.0, head: 0 });
             y += line_height_mm;
         }
@@ -2437,9 +2437,9 @@ pub fn layout_hf_with(
         // Measured against the drawn baseline (`y_mm + dip_mm`), the same
         // as the block path
         let last = out.last().map(|l| l.y_mm + l.dip_mm).unwrap_or(0.0);
-        let soko = pg.h_mm - pg.footer_mm - size_mm * 0.28;
+        let bottom_y = pg.h_mm - pg.footer_mm - size_mm * 0.28;
         for l in &mut out {
-            l.y_mm += soko - last;
+            l.y_mm += bottom_y - last;
         }
     }
     out
@@ -2460,9 +2460,9 @@ fn layout_hf_blocks(
     total: usize,
     footer: bool,
     base_pt: f32,
-    moto: Option<&Document>,
+    old_one: Option<&Document>,
 ) -> Vec<Line> {
-    let (mut lines, _) = hf_lines_and_cells(hf, m, pg, page_no, total, footer, base_pt, moto);
+    let (mut lines, _) = hf_lines_and_cells(hf, m, pg, page_no, total, footer, base_pt, old_one);
     lines.iter_mut().for_each(|l| l.cell = None);
     lines
 }
@@ -2478,18 +2478,18 @@ pub fn hf_lines_and_cells(
     total: usize,
     footer: bool,
     base_pt: f32,
-    moto: Option<&Document>,
+    old_one: Option<&Document>,
 ) -> (Vec<Line>, Vec<crate::doc::CellBox>) {
     if hf.blocks.is_empty() {
-        return (layout_hf_with(hf, m, pg, LINE_MM, page_no, total, footer, base_pt, moto), Vec::new());
+        return (layout_hf_with(hf, m, pg, LINE_MM, page_no, total, footer, base_pt, old_one), Vec::new());
     }
-    let (mut sheet, zure) = hf_blocks_sheet(hf, m, pg, page_no, total, footer, base_pt, moto);
+    let (mut sheet, offset) = hf_blocks_sheet(hf, m, pg, page_no, total, footer, base_pt, old_one);
     for l in &mut sheet.lines {
         l.from_body = false;
-        l.y_mm += zure;
+        l.y_mm += offset;
     }
     for b in &mut sheet.cell_boxes {
-        b.top_mm += zure;
+        b.top_mm += offset;
     }
     (sheet.lines, sheet.cell_boxes)
 }
@@ -2510,14 +2510,14 @@ pub fn layout_hf_sheet(
     total: usize,
     footer: bool,
     base_pt: f32,
-    moto: Option<&Document>,
+    old_one: Option<&Document>,
 ) -> Option<Sheet> {
     if hf.blocks.is_empty() {
         return None;
     }
-    let (sheet, zure) = hf_blocks_sheet(hf, m, pg, page_no, total, footer, base_pt, moto);
+    let (sheet, offset) = hf_blocks_sheet(hf, m, pg, page_no, total, footer, base_pt, old_one);
     let mut out = Sheet::default();
-    utsusu(sheet, 0.0, zure, &mut out);
+    copy_onto(sheet, 0.0, offset, &mut out);
     Some(out)
 }
 
@@ -2531,14 +2531,14 @@ pub(crate) fn cut_odf_runs(p: &mut Paragraph) {
         match pieces.len() {
             0 => cut.push(r),
             1 => {
-                r.fmt.itta.asian = pieces[0].1;
+                r.fmt.explicit.asian = pieces[0].1;
                 cut.push(r);
             }
             _ => {
                 for (t, asian) in pieces {
                     let mut q = r.clone();
                     q.text = t;
-                    q.fmt.itta.asian = asian;
+                    q.fmt.explicit.asian = asian;
                     cut.push(q);
                 }
             }
@@ -2609,7 +2609,7 @@ pub fn cut_mixed_runs(p: &mut Paragraph) {
     let mut cut: Vec<Run> = Vec::with_capacity(p.runs.len());
     for r in std::mem::take(&mut p.runs) {
         // (A run of an odt that was found to be East Asian is not cut again by Word's rule)
-        if r.font.is_none() && r.fmt.footnote.is_none() && !r.fmt.itta.asian && r.text.chars().count() > 1 {
+        if r.font.is_none() && r.fmt.footnote.is_none() && !r.fmt.explicit.asian && r.text.chars().count() > 1 {
             let pieces = crate::font::split_by_slot(&r.text, false);
             if pieces.len() > 1 {
                 for (t, _) in pieces {
@@ -2636,7 +2636,7 @@ fn latin_default(p: &mut Paragraph, latin: Option<&str>) {
     let Some(latin) = latin else { return };
     cut_mixed_runs(p);
     for r in p.runs.iter_mut() {
-        if r.font.is_none() && !r.text.is_empty() && !r.fmt.itta.asian && !crate::font::east_asian_text(&r.text, false) {
+        if r.font.is_none() && !r.text.is_empty() && !r.fmt.explicit.asian && !crate::font::east_asian_text(&r.text, false) {
             r.font = Some(latin.to_string());
         }
     }
@@ -2646,7 +2646,7 @@ fn latin_default(p: &mut Paragraph, latin: Option<&str>) {
 /// document of its own, carrying the document's styles and defaults, with
 /// the page marks replaced by `num` and `tot`, the styles worn, and the
 /// East Asian default kept from ASCII text ([`latin_default`]).
-fn hf_little_doc(hf: &HeadFoot, base_pt: f32, moto: Option<&Document>, num: &str, tot: &str) -> Document {
+fn hf_little_doc(hf: &HeadFoot, base_pt: f32, old_one: Option<&Document>, num: &str, tot: &str) -> Document {
     // The part's paragraphs name the document's styles, so the little
     // document they are laid out in carries them and the document's own
     // defaults (ECMA-376 17.7.2). It had none at all until 2026-09-21, and
@@ -2654,7 +2654,7 @@ fn hf_little_doc(hf: &HeadFoot, base_pt: f32, moto: Option<&Document>, num: &str
     // `[Company]` at the document's 10pt instead of the `Organization`
     // style's 18pt, and every line 18pt tall instead of the single spacing
     // the `Footer` style asks for
-    let mut doc = match moto {
+    let mut doc = match old_one {
         Some(d) => Document {
             size_pt: d.size_pt.or(Some(base_pt)),
             styles: d.styles.clone(),
@@ -2678,11 +2678,11 @@ fn hf_little_doc(hf: &HeadFoot, base_pt: f32, moto: Option<&Document>, num: &str
         None => Document { size_pt: Some(base_pt), ..Default::default() },
     };
     doc.blocks = hf.blocks.clone();
-    let mut ireru = |p: &mut Paragraph| put_page_numbers(&mut p.runs, num, tot, moto.is_some_and(|d| d.odf_source));
+    let mut put_in = |p: &mut Paragraph| put_page_numbers(&mut p.runs, num, tot, old_one.is_some_and(|d| d.odf_source));
     for b in doc.blocks.iter_mut() {
         match b {
-            Block::Para(p) => ireru(p),
-            Block::Table(t) => t.for_each_paragraph_mut(&mut ireru),
+            Block::Para(p) => put_in(p),
+            Block::Table(t) => t.for_each_paragraph_mut(&mut put_in),
         }
     }
     // The styles have to be worn before the part is laid out; `layout`
@@ -2702,21 +2702,21 @@ fn hf_little_doc(hf: &HeadFoot, base_pt: f32, moto: Option<&Document>, num: &str
 /// (ECMA-376 21.1.2.1.1: the box's width less `lIns` and `rIns`). The result is a sheet of
 /// its own whose origin is the top left of the text area: x from the left of the area, y from
 /// its top. `num` and `tot` replace the page number fields. The styles, faces and defaults
-/// are the document's (`moto`)
+/// are the document's (`old_one`)
 pub fn layout_text_box(
     blocks: &[Block],
     m: &Metrics,
     inner_w_mm: f32,
     base_pt: f32,
-    moto: Option<&Document>,
+    old_one: Option<&Document>,
     num: &str,
     tot: &str,
 ) -> Sheet {
     let hf = HeadFoot { blocks: blocks.to_vec(), ..Default::default() };
-    let mut doc = hf_little_doc(&hf, base_pt, moto, num, tot);
+    let mut doc = hf_little_doc(&hf, base_pt, old_one, num, tot);
     // LibreOffice does not put the text of a shape or a frame on the grid of the page (MEASURED on
     // 26.8.3.1, 2026-12-26, standard mode: 15.2pt lines of 10.5pt text on a grid of 18pt)
-    if let Some(p) = doc.page.as_mut().filter(|_| moto.is_some_and(|d| d.odf_source && !d.odf_grid_squared)) {
+    if let Some(p) = doc.page.as_mut().filter(|_| old_one.is_some_and(|d| d.odf_source && !d.odf_grid_squared)) {
         p.line_pitch_pt = 0.0;
     }
     let frame = Frame { measure_mm: inner_w_mm.max(1.0), line_height_mm: LINE_MM, y0_mm: 0.0 };
@@ -2726,7 +2726,7 @@ pub fn layout_text_box(
 /// A sheet moved by (`dx`, `dy`) mm: what [`layout_text_box`] gives, put in its place on a page
 pub fn sheet_moved(tmp: Sheet, dx: f32, dy: f32) -> Sheet {
     let mut out = Sheet::default();
-    utsusu(tmp, dx, dy, &mut out);
+    copy_onto(tmp, dx, dy, &mut out);
     out
 }
 
@@ -2759,8 +2759,8 @@ pub fn blocks_faces(doc: &Document, blocks: &[Block]) -> Vec<(String, bool, bool
 /// [`hf_push_mm`]: the paragraphs of an odt hold what their own properties say, and their
 /// style's size, face and spacing come with the composing that the part gets when it is laid
 /// out (2026-11-11).
-pub fn hf_composed(hf: &HeadFoot, base_pt: f32, moto: &Document) -> HeadFoot {
-    let d = hf_little_doc(hf, base_pt, Some(moto), "1", "1");
+pub fn hf_composed(hf: &HeadFoot, base_pt: f32, old_one: &Document) -> HeadFoot {
+    let d = hf_little_doc(hf, base_pt, Some(old_one), "1", "1");
     HeadFoot { blocks: d.blocks, ..hf.clone() }
 }
 
@@ -2819,10 +2819,10 @@ fn hf_blocks_sheet(
     total: usize,
     footer: bool,
     base_pt: f32,
-    moto: Option<&Document>,
+    old_one: Option<&Document>,
 ) -> (Sheet, f32) {
-    let odf = moto.is_some_and(|d| d.odf_source);
-    let doc = hf_little_doc(hf, base_pt, moto, &pg.page_fmt.label(page_no), &total.to_string());
+    let odf = old_one.is_some_and(|d| d.odf_source);
+    let doc = hf_little_doc(hf, base_pt, old_one, &pg.page_fmt.label(page_no), &total.to_string());
     let size_mm = base_pt * PT_TO_MM;
     let frame = Frame { measure_mm: pg.measure_mm(), line_height_mm: LINE_MM, y0_mm: 0.0 };
     let sheet = layout(&doc, m, &frame);
@@ -2837,7 +2837,7 @@ fn hf_blocks_sheet(
     // place it had before the print started reading `dip_mm` for these
     // lines: the shift is measured against the drawn baseline, not against
     // `y_mm`. The header's own rule is the box, so it stays on `y_mm`.
-    let zure = if let (true, true, Some(d)) = (footer, odf, moto) {
+    let offset = if let (true, true, Some(d)) = (footer, odf, old_one) {
         // LibreOffice starts the text of a footer under the space at the top of the footer, not
         // at the margin below it, unless the text is higher than that room (MEASURED on
         // 26.8.3.1, 2026-12-26, with heights of 4 to 30mm and spaces of 3 and 10mm)
@@ -2849,11 +2849,11 @@ fn hf_blocks_sheet(
         let text = over + hf_push_mm(&rest, &bare, d.font.as_deref(), d.font_latin.as_deref(), base_pt, true, &|_| HfStyle { odf: true, odf_below: d.odf_space_below_header(), ..Default::default() });
         pg.h_mm - pg.footer_mm - text.max(pg.bottom_mm - pg.footer_mm - pg.footer_gap_mm) + BASE_UP_MM
     } else if footer {
-        let sita = out
+        let lower = out
             .iter()
             .map(|l| l.y_mm + l.dip_mm)
             .fold(f32::NEG_INFINITY, f32::max);
-        pg.h_mm - pg.footer_mm - size_mm * 0.28 - sita
+        pg.h_mm - pg.footer_mm - size_mm * 0.28 - lower
     } else {
         // A picture or a drawn shape standing on the first line rises above
         // its box: its top goes to the header's distance too. The page
@@ -2864,27 +2864,27 @@ fn hf_blocks_sheet(
         // An odt's header starts at its top edge, where the space before its first
         // paragraph is: the text of a paragraph with 6pt before stands 6pt lower (measured in
         // LibreOffice 25.2)
-        let atama = out
+        let head_at = out
             .iter()
             .map(|l| l.y_mm)
             .chain(odf.then_some(0.0))
             .chain(sheet.images.iter().map(|(_, r, _)| r[1] + BASE_UP_MM))
             .chain(sheet.inline_shapes.iter().map(|(_, r, _)| r[1] + BASE_UP_MM))
             .fold(f32::INFINITY, f32::min);
-        pg.header_mm + BASE_UP_MM - atama
+        pg.header_mm + BASE_UP_MM - head_at
     };
-    (sheet, if zure.is_finite() { zure } else { 0.0 })
+    (sheet, if offset.is_finite() { offset } else { 0.0 })
 }
 
 /// A header or footer with the height of its tables, as they are laid out, in `row_mm`: for
 /// [`hf_push_mm`], which adds the heights the rows state (`w:trHeight`, 17.4.80). A row that states
 /// none is as tall as its text. `None` when every row states its height
-pub fn hf_with_table_heights(hf: &HeadFoot, m: &Metrics, pg: &PageSetup, footer: bool, base_pt: f32, moto: &Document) -> Option<HeadFoot> {
+pub fn hf_with_table_heights(hf: &HeadFoot, m: &Metrics, pg: &PageSetup, footer: bool, base_pt: f32, old_one: &Document) -> Option<HeadFoot> {
     let open = |t: &Table| (0..t.rows.len()).any(|r| t.row_mm.get(r).is_none_or(|h| *h <= 0.0));
     if !hf.blocks.iter().any(|b| matches!(b, Block::Table(t) if open(t))) {
         return None;
     }
-    let (sheet, _) = hf_blocks_sheet(hf, m, pg, 1, 1, footer, base_pt, Some(moto));
+    let (sheet, _) = hf_blocks_sheet(hf, m, pg, 1, 1, footer, base_pt, Some(old_one));
     let mut out = hf.clone();
     let mut n = 0;
     for b in &mut out.blocks {
@@ -2937,7 +2937,7 @@ pub fn hf_push_mm(
     footer: bool,
     style: &dyn Fn(Option<&str>) -> HfStyle,
 ) -> f32 {
-    let yohaku = if footer { pg.bottom_mm } else { pg.top_mm };
+    let margin = if footer { pg.bottom_mm } else { pg.top_mm };
     // **No header, or an empty one, takes no room.** Word sometimes makes
     // room for a header a document does not have (47.4pt in the business
     // plan e22e6b47) and sometimes not, with nothing in the file to tell
@@ -2947,7 +2947,7 @@ pub fn hf_push_mm(
     if (hf.paragraphs.is_empty() && hf.blocks.is_empty())
         || (if footer { pg.bottom_fixed } else { pg.top_fixed })
     {
-        return yohaku;
+        return margin;
     }
     let em = crate::font::line_em(font).unwrap_or(1.292);
     // **半角だけ(か空)の段落は欧文の書体の行送り**(2026-09-09、Word の PDF で
@@ -2963,16 +2963,16 @@ pub fn hf_push_mm(
     // 751.25pt down the page and the body has to end above it. We let the
     // text run to 755.1pt, 3.8pt into the footer, where Word sends the
     // paragraph to the next page (2026-09-23)
-    let dan = |p: &Paragraph, last: bool| -> f32 {
+    let para_h_mm = |p: &Paragraph, last: bool| -> f32 {
         let st = style(p.style_id.as_deref());
         let pt = p.runs.iter().filter_map(|r| r.size_pt).fold(0.0f32, f32::max);
         let pt = if pt > 0.0 { pt } else { st.size_pt.unwrap_or(base_pt) };
-        let hankaku = p.runs.iter().all(|r| r.text.is_ascii());
-        let sizen = pt * if hankaku && latin.is_some() { em_latin } else { em };
+        let half_width = p.runs.iter().all(|r| r.text.is_ascii());
+        let natural_h = pt * if half_width && latin.is_some() { em_latin } else { em };
         // **ODF: the line's natural height comes from the face the letters are drawn in**
         // (the run's face once the stand-in is applied), the biggest of the runs; the mark of
         // an empty paragraph stands for it
-        let sizen = if st.odf {
+        let natural_h = if st.odf {
             let mut nat: Option<f32> = None;
             for r in p.runs.iter().filter(|r| !r.text.is_empty()) {
                 let e = crate::font::line_em(r.font.as_deref().or(font)).unwrap_or(em);
@@ -2981,30 +2981,30 @@ pub fn hf_push_mm(
             }
             nat.unwrap_or_else(|| {
                 let (mf, ms) = p.mark.as_ref().map_or((None, None), |m| (m.font.as_deref(), m.size_pt));
-                let e = crate::font::empty_okuri_em(mf.or_else(|| p.runs.first().and_then(|r| r.font.as_deref())).or(font)).unwrap_or(em);
+                let e = crate::font::empty_line_em(mf.or_else(|| p.runs.first().and_then(|r| r.font.as_deref())).or(font)).unwrap_or(em);
                 ms.unwrap_or(pt) * e
             })
         } else {
-            sizen
+            natural_h
         };
-        let gyou = match p.line_pt.or(if p.line_spacing > 0.0 { None } else { st.para.line_pt }) {
+        let row_text = match p.line_pt.or(if p.line_spacing > 0.0 { None } else { st.para.line_pt }) {
             Some((v, true)) => v,
-            Some((v, false)) => v.max(sizen),
+            Some((v, false)) => v.max(natural_h),
             None => {
-                let bai = if p.line_spacing > 0.0 { p.line_spacing } else { st.para.line_spacing.unwrap_or(1.0) };
+                let w_ratio = if p.line_spacing > 0.0 { p.line_spacing } else { st.para.line_spacing.unwrap_or(1.0) };
                 // **ODF: the last line of the part is its natural height** when the proportional
                 // spacing is over 100% (below it every line is scaled); the lines before it are scaled (measured in
                 // LibreOffice 25.2: one 9pt paragraph at 108% is 10.5pt, two with 6pt after are
                 // 27.8pt, two at 150% with 6pt before and after 44.3pt)
-                if st.odf && last && bai >= 1.0 { sizen } else { sizen * bai }
+                if st.odf && last && w_ratio >= 1.0 { natural_h } else { natural_h * w_ratio }
             }
         };
-            let mae = if p.before_itta || p.space_before_pt > 0.0 {
+            let space_above = if p.before_explicit || p.space_before_pt > 0.0 {
             p.space_before_pt
         } else {
             st.para.space_before_pt.unwrap_or(0.0)
         };
-        let ato = if p.after_itta || p.space_after_pt > 0.0 {
+        let after = if p.after_explicit || p.space_after_pt > 0.0 {
             p.space_after_pt
         } else {
             st.para.space_after_pt.unwrap_or(0.0)
@@ -3012,20 +3012,20 @@ pub fn hf_push_mm(
         // **ODF: the space after the last paragraph is counted, and what its line spacing adds, when
         // the file says `HeaderSpacingBelowLastPara`**, as every docx LibreOffice converts does
         // (sw/source/core/layout/flowfrm.cxx, SwFlowFrame::CalcLowerSpace); not otherwise
-        let ato = match (st.odf && last, st.odf_below) {
+        let after = match (st.odf && last, st.odf_below) {
             (true, false) => 0.0,
             (true, true) => {
                 let times = p.line_pt.is_none() && st.para.line_pt.is_none();
                 let more = if p.line_spacing > 0.0 { p.line_spacing } else { st.para.line_spacing.unwrap_or(1.0) } - 1.0;
-                ato + if times { more.max(0.0) * pt * 1.15 } else { 0.0 }
+                after + if times { more.max(0.0) * pt * 1.15 } else { 0.0 }
             }
-            _ => ato,
+            _ => after,
         };
         // (Its border and the room inside it are: 1pt each over the footer of a newsletter)
         let border = if st.odf { p.border.top_pt() + if p.border.bottom { p.border.bottom_pt() } else { 0.0 } } else { 0.0 };
-        (mae + border + gyou + ato) * PT_TO_MM
+        (space_above + border + row_text + after) * PT_TO_MM
     };
-    let kyori = if footer { pg.footer_mm } else { pg.header_mm };
+    let edge_mm = if footer { pg.footer_mm } else { pg.header_mm };
     let gap = if pg.gap_gives[usize::from(footer)] {
         0.0
     } else if footer {
@@ -3040,20 +3040,20 @@ pub fn hf_push_mm(
     // (2026-09-21)
     if !hf.blocks.is_empty() {
         let n = hf.blocks.len();
-        let takasa: f32 = hf
+        let heights: f32 = hf
             .blocks
             .iter()
             .enumerate()
             .map(|(i, b)| match b {
                 Block::Table(t) => t.row_mm.iter().sum::<f32>(),
-                Block::Para(p) => dan(p, i + 1 == n),
+                Block::Para(p) => para_h_mm(p, i + 1 == n),
             })
             .sum();
-            return yohaku.max(kyori + takasa + gap);
+            return margin.max(edge_mm + heights + gap);
     }
     let n = hf.paragraphs.len();
-    let takasa: f32 = hf.paragraphs.iter().enumerate().map(|(i, p)| dan(p, i + 1 == n)).sum();
-    yohaku.max(kyori + takasa + gap)
+    let heights: f32 = hf.paragraphs.iter().enumerate().map(|(i, p)| para_h_mm(p, i + 1 == n)).sum();
+    margin.max(edge_mm + heights + gap)
 }
 
 /// Vertical writing (K4): folds the lines laid out horizontally into columns that run from the
@@ -3387,9 +3387,9 @@ pub fn fold_pages(
 /// column `k`, whose first line is at `y0`; a column is `cap0` high in this page and `span` in the next ones, and its text goes on in the
 /// next column with the first line more than `span` below the column's first line (the cut of
 /// `fold_columns_at`). The lines are `pitch` apart as in the paragraph's plan, and the floats reach
-/// as many columns as `lines` lines need. `migi` is the right indent, `h` the height of a line box.
+/// as many columns as `lines` lines need. `right_cell` is the right indent, `h` the height of a line box.
 #[allow(clippy::too_many_arguments)]
-fn column_floats(pg: &PageSetup, k: usize, y0: f32, cap0: f32, span: f32, y: f32, pitch: f32, migi: f32, h: f32, lines: f32) -> Vec<crate::wrap::Float> {
+fn column_floats(pg: &PageSetup, k: usize, y0: f32, cap0: f32, span: f32, y: f32, pitch: f32, right_cell: f32, h: f32, lines: f32) -> Vec<crate::wrap::Float> {
     let n = pg.cols();
     let widest = (0..n).map(|j| pg.column_measure_at(j)).fold(0.0f32, f32::max);
     let pitch = pitch.max(0.5);
@@ -3411,7 +3411,7 @@ fn column_floats(pg: &PageSetup, k: usize, y0: f32, cap0: f32, span: f32, y: f32
             out.push(crate::wrap::Float {
                 kind: crate::wrap::FloatKind::Square,
                 side: crate::wrap::Side::Left,
-                ext: [w - migi, widest + 1000.0, a, b.max(a + 0.01)],
+                ext: [w - right_cell, widest + 1000.0, a, b.max(a + 0.01)],
                 dist: [0.0; 4],
                 eff: [0.0; 4],
                 page: 0.0,
@@ -3526,7 +3526,7 @@ pub fn has_line_numbers(doc: &Document) -> bool {
 /// **0 を原点に組んだ紙面を、(dx, dy) だけずらして写す。** セルの中の表
 /// ([`Paragraph::nested`])は先に 0 を上端に組んでおき、位置が決まってから
 /// これで本体の紙面へ移します
-fn utsusu(tmp: Sheet, dx: f32, dy: f32, sheet: &mut Sheet) {
+fn copy_onto(tmp: Sheet, dx: f32, dy: f32, sheet: &mut Sheet) {
     for mut ln in tmp.lines {
         ln.y_mm += dy;
         ln.x0_mm += dx;
@@ -3579,20 +3579,20 @@ fn paragraph_prints(p: &Paragraph) -> bool {
 /// `notes` is a copy, so measuring does not move the note numbers
 #[allow(clippy::too_many_arguments)]
 fn cell_content_mm(cell: &Cellbox, table: &Table, m: &Metrics, doc: &Document, base: f32,
-                   mut notes: NoteCount, tsume: bool, moji: f32) -> f32 {
-    let moto = table.cell_mar_mm.unwrap_or([CELL_PAD_V, CELL_PAD, CELL_PAD_V, CELL_PAD]);
+                   mut notes: NoteCount, squeeze: bool, text_of: f32) -> f32 {
+    let old_one = table.cell_mar_mm.unwrap_or([CELL_PAD_V, CELL_PAD, CELL_PAD_V, CELL_PAD]);
     let pad: [f32; 4] = match cell.mar_mm {
-        Some(mm) => [0, 1, 2, 3].map(|i| if mm[i] == crate::doc::MARGIN_UNSTATED { moto[i] } else { mm[i] }),
-        None => moto,
+        Some(mm) => [0, 1, 2, 3].map(|i| if mm[i] == crate::doc::MARGIN_UNSTATED { old_one[i] } else { mm[i] }),
+        None => old_one,
     };
     let mut widest = 0.0f32;
     for para in &cell.paragraphs {
-        if para.nested.is_some() || cell.text_dir.is_some_and(|d| d.is_tate()) {
+        if para.nested.is_some() || cell.text_dir.is_some_and(|d| d.runs_vertical()) {
             continue;
         }
         let pbase = doc.style_pt(para.style_id.as_deref()).unwrap_or(base);
         let side = left_mm(para, pbase * PT_TO_MM).max(0.0) + (para.right_twips as f32) * 25.4 / 1440.0;
-        for line in break_para(para, m, 1.0e4, None, false, &mut notes, pbase, tsume, moji,
+        for line in break_para(para, m, 1.0e4, None, false, &mut notes, pbase, squeeze, text_of,
                                doc.wrap_trail_spaces, &doc.kinsoku_rules) {
             // The letters are not placed yet: add up their advances
             let w: f32 = line.iter().map(|c| c.w_mm).sum();
@@ -3662,7 +3662,7 @@ fn odf_cell_edge(table: &Table, ri: usize, c: &Cellbox, below: bool) -> f32 {
     }
     let (side, own) = if below { (c.borders.bottom, c.borders.bottom_pt) } else { (c.borders.top, c.borders.top_pt) };
     let (on, w) = side.map_or((on, tb.pt[k]), |s| (s, own));
-    if !on { 0.0 } else if w > 0.0 { w } else { KEISEN_PT }
+    if !on { 0.0 } else if w > 0.0 { w } else { BORDER_PT }
 }
 
 /// **The number of the `n`th (1 based) table inside the cells of table `outer`.** The tables of the
@@ -3734,7 +3734,7 @@ pub fn take_task_mark(p: &mut Paragraph) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod kaigyou_tests {
+mod line_break_tests {
     use super::*;
 
     /// run の書体で幅を測る。知らない名前は主の書体

@@ -32,7 +32,7 @@ pub(crate) struct Carry {
     pub table_no: usize,
     pub note_no: NoteCount,
     pub first_para_of_doc: bool,
-    pub zen_ato: f32,
+    pub prev_after: f32,
 }
 
 /// What a block can see of what was laid out before it, besides [`Carry`]

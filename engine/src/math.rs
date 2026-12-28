@@ -21,7 +21,7 @@
 
 /// 組んだ結果。
 #[derive(Debug, Clone)]
-pub struct Kumitate {
+pub struct Typeset {
     /// PNG(背景は透明)
     pub png: Vec<u8>,
     pub w_mm: f32,
@@ -30,7 +30,7 @@ pub struct Kumitate {
 
 /// **書く前の検査。** 空・括弧の釣り合い・`\begin{}` と `\end{}` の対を見ます。
 /// mitex がここを黙って通すので、こちらで先に断ります。
-pub fn tashikameru(tex: &str) -> Result<(), String> {
+pub fn check_formula(tex: &str) -> Result<(), String> {
     if tex.trim().is_empty() {
         return Err("空の数式です".into());
     }
@@ -82,26 +82,26 @@ pub fn tashikameru(tex: &str) -> Result<(), String> {
 }
 
 /// **数式を組む。** `tex` は LaTeX の数式(`$` は付けません)。`size_pt` は
-/// 文書の字の大きさ。`moji_font` は文書の書体のファイル(日本語の字のため。
+/// 文書の字の大きさ。`text_font` は文書の書体のファイル(日本語の字のため。
 /// 無ければ数式の書体だけで組み、日本語は出ません)。
 ///
 /// 組めなければ理由を返します。黙って空の絵を返しません。
-pub fn kumu(tex: &str, size_pt: f32, moji_font: Option<&[u8]>) -> Result<Kumitate, String> {
-    kumu_iro(tex, size_pt, moji_font, None)
+pub fn set_formula(tex: &str, size_pt: f32, text_font: Option<&[u8]>) -> Result<Typeset, String> {
+    set_coloured(tex, size_pt, text_font, None)
 }
 
-/// [`kumu`] の、字の色を指定できる形。`color` は `RRGGBB`(先頭の `#` は
+/// [`set_formula`] の、字の色を指定できる形。`color` は `RRGGBB`(先頭の `#` は
 /// あってもなくてもよい)。None は黒
-pub fn kumu_iro(tex: &str, size_pt: f32, moji_font: Option<&[u8]>, color: Option<&str>) -> Result<Kumitate, String> {
-    tashikameru(tex)?;
-    imp::kumu(tex, size_pt, moji_font, color, false).map(|(png, w_mm, h_mm)| Kumitate { png, w_mm, h_mm })
+pub fn set_coloured(tex: &str, size_pt: f32, text_font: Option<&[u8]>, color: Option<&str>) -> Result<Typeset, String> {
+    check_formula(tex)?;
+    imp::set_formula(tex, size_pt, text_font, color, false).map(|(png, w_mm, h_mm)| Typeset { png, w_mm, h_mm })
 }
 
 /// **数式を SVG に組む。** 字は輪郭になるので、受け手に書体が無くても化けません。
-/// 引数は [`kumu_iro`] と同じです
-pub fn kumu_svg(tex: &str, size_pt: f32, moji_font: Option<&[u8]>, color: Option<&str>) -> Result<String, String> {
-    tashikameru(tex)?;
-    imp::kumu(tex, size_pt, moji_font, color, true).map(|(svg, _, _)| String::from_utf8_lossy(&svg).into_owned())
+/// 引数は [`set_coloured`] と同じです
+pub fn set_svg(tex: &str, size_pt: f32, text_font: Option<&[u8]>, color: Option<&str>) -> Result<String, String> {
+    check_formula(tex)?;
+    imp::set_formula(tex, size_pt, text_font, color, true).map(|(svg, _, _)| String::from_utf8_lossy(&svg).into_owned())
 }
 
 #[cfg(feature = "math")]
@@ -121,11 +121,11 @@ mod imp {
         ("/specs/latex/standard.typ", include_str!("../math/mitex/latex/standard.typ")),
     ];
     /// 1pt を何画素で描くか
-    const GASO_PER_PT: f64 = 4.0;
+    const PIXELS_PER_PT: f64 = 4.0;
     const MM_PER_PT: f32 = 25.4 / 72.0;
 
     /// typst に渡す「世界」。ファイルは埋め込んだ物だけ、書体は数式用と文書の物だけ。
-    struct Sekai {
+    struct TypstWorld {
         lib: LazyHash<Library>,
         book: LazyHash<FontBook>,
         fonts: Vec<Font>,
@@ -138,7 +138,7 @@ mod imp {
         FileId::new(RootedPath::new(VirtualRoot::Project, vp))
     }
 
-    impl World for Sekai {
+    impl World for TypstWorld {
         fn library(&self) -> &LazyHash<Library> {
             &self.lib
         }
@@ -169,22 +169,22 @@ mod imp {
     }
 
     /// 組む本体。`svg` が true なら SVG の字、false なら PNG を返します
-    pub(super) fn kumu(
+    pub(super) fn set_formula(
         tex: &str,
         size_pt: f32,
-        moji_font: Option<&[u8]>,
+        text_font: Option<&[u8]>,
         color: Option<&str>,
         svg: bool,
     ) -> Result<(Vec<u8>, f32, f32), String> {
-        let iro = color.map(|c| c.trim_start_matches('#')).filter(|c| c.len() == 6 && c.chars().all(|ch| ch.is_ascii_hexdigit()));
-        let fill = iro.map(|c| format!("#set text(fill: rgb(\"#{c}\"))\n")).unwrap_or_default();
+        let colour = color.map(|c| c.trim_start_matches('#')).filter(|c| c.len() == 6 && c.chars().all(|ch| ch.is_ascii_hexdigit()));
+        let fill = colour.map(|c| format!("#set text(fill: rgb(\"#{c}\"))\n")).unwrap_or_default();
         let math = mitex::convert_math(tex, None).map_err(|e| e.trim().trim_start_matches("error: ").to_string())?;
 
         // 書体。数式用を先に、文書の書体(あれば)を後ろに
         let mut fonts: Vec<Font> = Font::iter(Bytes::new(MATH_FONT.to_vec())).collect();
         let math_family = fonts.first().map(|f| f.info().family.clone()).unwrap_or_default();
         let mut families = vec![math_family];
-        if let Some(bytes) = moji_font {
+        if let Some(bytes) = text_font {
             let extra: Vec<Font> = Font::iter(Bytes::new(bytes.to_vec())).collect();
             if let Some(f) = extra.first() {
                 families.push(f.info().family.clone());
@@ -194,13 +194,13 @@ mod imp {
         let font_list = families.iter().map(|f| format!("{f:?}")).collect::<Vec<_>>().join(", ");
 
         // typst の原文に埋める式。`{:?}` は typst の文字列として逃がすため
-        let shiki = format!("$ {math} $");
+        let formula = format!("$ {math} $");
         let src = format!(
             "#import \"specs/mod.typ\": mitex-scope\n\
              #set page(width: auto, height: auto, margin: 1pt, fill: none)\n\
              #set text(size: {size_pt}pt)\n{fill}\
              #show math.equation: set text(font: ({font_list}))\n\
-             #math.equation(block: true, eval({shiki:?}, scope: mitex-scope))\n",
+             #math.equation(block: true, eval({formula:?}, scope: mitex-scope))\n",
         );
 
         let main = file_id("/main.typ");
@@ -210,14 +210,14 @@ mod imp {
             let id = file_id(path);
             sources.insert(id, Source::new(id, (*text).to_string()));
         }
-        let sekai = Sekai {
+        let world = TypstWorld {
             lib: LazyHash::new(Library::default()),
             book: LazyHash::new(FontBook::from_fonts(&fonts)),
             fonts,
             main,
             sources,
         };
-        let doc: typst_layout::PagedDocument = typst::compile(&sekai).output.map_err(|errs| {
+        let doc: typst_layout::PagedDocument = typst::compile(&world).output.map_err(|errs| {
             errs.iter().map(|e| e.message.to_string()).collect::<Vec<_>>().join("; ")
         })?;
         let page = doc.pages().first().ok_or("何も組めませんでした")?;
@@ -228,7 +228,7 @@ mod imp {
             return Ok((s.into_bytes(), w_mm, h_mm));
         }
         let opts = typst_render::RenderOptions {
-            pixel_per_pt: typst::utils::Scalar::new(GASO_PER_PT),
+            pixel_per_pt: typst::utils::Scalar::new(PIXELS_PER_PT),
             ..Default::default()
         };
         let pix = typst_render::render(page, &opts);
@@ -239,7 +239,7 @@ mod imp {
 
 #[cfg(not(feature = "math"))]
 mod imp {
-    pub(super) fn kumu(_tex: &str, _size_pt: f32, _moji_font: Option<&[u8]>, _color: Option<&str>, _svg: bool) -> Result<(Vec<u8>, f32, f32), String> {
+    pub(super) fn set_formula(_tex: &str, _size_pt: f32, _text_font: Option<&[u8]>, _color: Option<&str>, _svg: bool) -> Result<(Vec<u8>, f32, f32), String> {
         Err("数式を組む部品(math)が入っていません".into())
     }
 }
@@ -249,15 +249,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bunsuu_wo_kumu() {
-        let k = kumu(r"\frac{a+b}{2}", 11.0, None).unwrap();
+    fn a_fraction_is_set() {
+        let k = set_formula(r"\frac{a+b}{2}", 11.0, None).unwrap();
         assert!(k.png.starts_with(b"\x89PNG"), "PNG ではない");
         assert!(k.w_mm > 2.0 && k.h_mm > 2.0, "寸法が小さすぎる: {} x {}", k.w_mm, k.h_mm);
         assert!(k.h_mm > k.w_mm * 0.5, "分数は縦に高い: {} x {}", k.w_mm, k.h_mm);
     }
 
     #[test]
-    fn gyouretsu_to_heihoukon() {
+    fn a_matrix_and_a_root_are_set() {
         for t in [
             r"\begin{pmatrix} a & b \\ c & d \end{pmatrix}",
             r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}",
@@ -266,43 +266,43 @@ mod tests {
             r"f(x) = \begin{cases} x^2 & (x \ge 0) \\ -x & (x < 0) \end{cases}",
             r"\lim_{x \to 0} \frac{\sin x}{x} = 1",
         ] {
-            kumu(t, 11.0, None).unwrap_or_else(|e| panic!("{t}: {e}"));
+            set_formula(t, 11.0, None).unwrap_or_else(|e| panic!("{t}: {e}"));
         }
     }
 
     #[test]
-    fn kowareta_shiki_wa_kotowaru() {
-        assert!(kumu(r"\frac{a}{", 11.0, None).is_err(), "括弧の不足");
-        assert!(kumu(r"a}", 11.0, None).is_err(), "閉じ括弧の過多");
-        assert!(kumu(r"\begin{pmatrix} a \end{bmatrix}", 11.0, None).is_err(), "環境の名前違い");
-        assert!(kumu(r"\foo{a}", 11.0, None).is_err(), "知らない命令");
-        assert!(kumu("   ", 11.0, None).is_err(), "空");
+    fn a_broken_formula_is_refused() {
+        assert!(set_formula(r"\frac{a}{", 11.0, None).is_err(), "括弧の不足");
+        assert!(set_formula(r"a}", 11.0, None).is_err(), "閉じ括弧の過多");
+        assert!(set_formula(r"\begin{pmatrix} a \end{bmatrix}", 11.0, None).is_err(), "環境の名前違い");
+        assert!(set_formula(r"\foo{a}", 11.0, None).is_err(), "知らない命令");
+        assert!(set_formula("   ", 11.0, None).is_err(), "空");
     }
 
     #[test]
-    fn ookisa_wa_ji_no_ookisa_ni_tsuite_kuru() {
-        let a = kumu("x+y", 10.0, None).unwrap();
-        let b = kumu("x+y", 20.0, None).unwrap();
+    fn the_size_follows_the_size_of_the_text() {
+        let a = set_formula("x+y", 10.0, None).unwrap();
+        let b = set_formula("x+y", 20.0, None).unwrap();
         assert!((b.w_mm / a.w_mm - 2.0).abs() < 0.3, "倍にならない: {} → {}", a.w_mm, b.w_mm);
     }
 
     #[test]
-    fn svg_to_iro() {
-        let svg = kumu_svg(r"\frac{a}{b}", 11.0, None, Some("#1B6E3C")).unwrap();
+    fn svg_and_colour() {
+        let svg = set_svg(r"\frac{a}{b}", 11.0, None, Some("#1B6E3C")).unwrap();
         assert!(svg.starts_with("<svg"), "SVG ではない: {}", &svg[..40.min(svg.len())]);
         assert!(svg.contains("1b6e3c") || svg.contains("1B6E3C"), "色が効いていない");
-        assert!(kumu_iro("x", 11.0, None, Some("赤")).is_ok(), "読めない色は黒で組む");
+        assert!(set_coloured("x", 11.0, None, Some("赤")).is_ok(), "読めない色は黒で組む");
     }
 
     #[test]
-    fn nihongo_wa_bunsho_no_shotai_de() {
+    fn japanese_is_set_in_the_face_of_the_document() {
         // 文書の書体が機械に無ければ、この検査は飛ばす。**和文の書体を名指しで**引く
         // (名無しは画面の言語で決まり、英語の設定では欧文の書体になって
         // 日本語の字を持たない。2026-09-09、Office の同梱書体を足したときに落ちた)
         let Ok((fam, _)) = crate::font::for_document(Some("ＭＳ 明朝")) else { return };
         let Ok(bytes) = crate::font::load(fam) else { return };
-        let with = kumu(r"\text{売上} = \text{単価} \times \text{数量}", 11.0, Some(&bytes)).unwrap();
-        let without = kumu(r"\text{売上} = \text{単価} \times \text{数量}", 11.0, None).unwrap();
+        let with = set_formula(r"\text{売上} = \text{単価} \times \text{数量}", 11.0, Some(&bytes)).unwrap();
+        let without = set_formula(r"\text{売上} = \text{単価} \times \text{数量}", 11.0, None).unwrap();
         // 豆腐(□)は本物の字より狭い。書体を渡した方が横に長くなる
         assert!(with.w_mm > without.w_mm, "書体が効いていない: {} <= {}", with.w_mm, without.w_mm);
     }
@@ -315,26 +315,26 @@ mod tests {
 /// PDF にも画面にも何も出ないので、**紙に出す前にここを通します**。
 /// 組めなかった物は絵が空のまま残ります(そこだけ抜けて、他は出ます)。
 ///
-/// `moji_font` は数式の中の日本語のための書体のファイルです。無ければ
+/// `text_font` は数式の中の日本語のための書体のファイルです。無ければ
 /// 数式の書体だけで組むので、日本語は出ません。
-pub fn kumu_bunsho(doc: &mut crate::Document, moji_font: Option<&[u8]>) -> usize {
+pub fn set_document(doc: &mut crate::Document, text_font: Option<&[u8]>) -> usize {
     let size = doc.size_pt.unwrap_or(crate::DEFAULT_PT);
-    let mut dame = 0usize;
+    let mut failures = 0usize;
     for p in doc.paragraphs_mut() {
         for im in p.images.iter_mut().chain(p.images_new.iter_mut()) {
             let Some(tex) = im.tex.clone() else { continue };
             if !im.bytes.is_empty() {
                 continue;
             }
-            match kumu(&tex, size, moji_font) {
+            match set_formula(&tex, size, text_font) {
                 Ok(k) => {
                     im.bytes = std::sync::Arc::new(k.png);
                     im.w_mm = k.w_mm;
                     im.h_mm = k.h_mm;
                 }
-                Err(_) => dame += 1,
+                Err(_) => failures += 1,
             }
         }
     }
-    dame
+    failures
 }

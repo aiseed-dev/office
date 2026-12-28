@@ -693,7 +693,7 @@ impl Writer {
                     "middle" => book::VAlign::Middle,
                     _ => book::VAlign::Bottom,
                 };
-                self.cell(move |c| (c.valign, c.valign_itta) = (v, true));
+                self.cell(move |c| (c.valign, c.valign_explicit) = (v, true));
             }
             // セルの塗り。表の外では段落の背景色と同じ回し方
             "fillparag" if self.cursor_table().is_some() => self.cell(|c| {
@@ -702,7 +702,7 @@ impl Writer {
                     Some("FFF2CC") => Some("DEEAF6".into()),
                     _ => None,
                 };
-                c.shade_itta = true;
+                c.shade_explicit = true;
             }),
             "fillparag" => self.run_cmd("paracolor", cx),
             // ドロップキャップ(頭の1字を大きく。押すたびに入切)

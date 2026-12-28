@@ -21,7 +21,7 @@ fn main() {
         eprintln!("font names {} (first {:?})", names.len(), &names[..names.len().min(8)]);
         cx.open_window(
             WindowOptions { window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(500.0), px(300.0)), cx))), ..Default::default() },
-            |_, cx| cx.new(|_| Moji),
+            |_, cx| cx.new(|_| Glyphs),
         )
         .unwrap();
         cx.activate(true);
@@ -33,8 +33,8 @@ fn main() {
     });
 }
 
-struct Moji;
-fn shiraberu(window: &mut gpui::Window) {
+struct Glyphs;
+fn examine(window: &mut gpui::Window) {
     let ts = window.text_system();
     for fam in [".SystemUIFont", "Helvetica", "Arial", "ヒラギノ角ゴシック", "Hiragino Sans"] {
         let f = font(fam);
@@ -45,9 +45,9 @@ fn shiraberu(window: &mut gpui::Window) {
     }
 }
 static ONCE: std::sync::Once = std::sync::Once::new();
-impl gpui::Render for Moji {
+impl gpui::Render for Glyphs {
     fn render(&mut self, window: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
-        ONCE.call_once(|| shiraberu(window));
+        ONCE.call_once(|| examine(window));
         div().size_full().bg(rgb(0x202020)).flex().flex_col().gap_2().p_4()
             .child(div().text_color(rgb(0xffffff)).text_size(px(24.0)).child("既定 Hello あいう"))
             .child(div().text_color(rgb(0xffffff)).text_size(px(24.0)).font_family("Helvetica").child("Helvetica Hello"))

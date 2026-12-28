@@ -534,11 +534,11 @@ impl Calc {
             });
             if let Some(at) = at {
                 for (i, c) in cands.iter().enumerate() {
-                    let onaji = std::fs::canonicalize(c).ok() == now;
+                    let same = std::fs::canonicalize(c).ok() == now;
                     rows.insert(
                         at + 1 + i,
                         OptRow::one(
-                            format!("{} {}", if onaji { "●" } else { "○" }, c.display()),
+                            format!("{} {}", if same { "●" } else { "○" }, c.display()),
                             // 番号は押しの側で拾います(`python:3`)
                             format!("python:{i}"),
                             ui::t!("use_this").to_string(),

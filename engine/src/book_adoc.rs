@@ -1514,13 +1514,13 @@ mod tests {
         let mut b = Book::new();
         b.sheets.clear();
         let mut s = Sheet::new("覚え");
-        for (a1, moji) in [
+        for (a1, text_of) in [
             ("A1", "　　　　百万円"),   // 全角の字下げ
             ("B1", "    2020"),         // 半角の字下げ + 数に見える字
             ("C1", "ふつう"),
             ("A2", "2020"),             // 字下げの無い数はそのまま数
         ] {
-            s.set(Pos::parse(a1).unwrap(), Cell::input(moji));
+            s.set(Pos::parse(a1).unwrap(), Cell::input(text_of));
         }
         b.sheets.push(s);
         let (back, _) = parse(&write(&b)).expect("読めない");

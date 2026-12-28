@@ -87,7 +87,7 @@ fn sum_by_one_heading_with_grand_total() {
 
 #[test]
 fn count_mean_min_max_median_all_agree_with_hand_arithmetic() {
-    for (agg, bungu, kagu) in [
+    for (agg, stationery, furniture) in [
         ("count", 5.0, 3.0),
         ("mean", 164.0, 2600.0 / 3.0),
         ("min", 100.0, 500.0),
@@ -97,8 +97,8 @@ fn count_mean_min_max_median_all_agree_with_hand_arithmetic() {
         let g = run(&head(), &body(), &spec(&["区分"], "金額", agg)).unwrap();
         let b = last_num(row_of(&g, "文具"));
         let k = last_num(row_of(&g, "家具"));
-        assert!((b - bungu).abs() < 1e-9, "{agg} の文具: {b} ≠ {bungu}");
-        assert!((k - kagu).abs() < 1e-9, "{agg} の家具: {k} ≠ {kagu}");
+        assert!((b - stationery).abs() < 1e-9, "{agg} の文具: {b} ≠ {stationery}");
+        assert!((k - furniture).abs() < 1e-9, "{agg} の家具: {k} ≠ {furniture}");
     }
 }
 
@@ -120,15 +120,15 @@ fn spreading_columns_puts_each_month_in_its_own_cell() {
             .position(|c| c == m)
             .unwrap_or_else(|| panic!("{m} の列が無い: {label_row:?}"))
     };
-    let bungu = row_of(&g, "文具");
-    let kagu = row_of(&g, "家具");
+    let stationery = row_of(&g, "文具");
+    let furniture = row_of(&g, "家具");
     let num = |r: &Vec<String>, i: usize| r[i].trim().parse::<f64>().unwrap_or(f64::NAN);
 
-    assert_eq!(num(bungu, col("4月")), 300.0); // 100+200
-    assert_eq!(num(bungu, col("5月")), 150.0);
-    assert_eq!(num(bungu, col("6月")), 370.0); // 250+120
-    assert_eq!(num(kagu, col("4月")), 1000.0);
-    assert_eq!(num(kagu, col("5月")), 1600.0); // 1100+500
+    assert_eq!(num(stationery, col("4月")), 300.0); // 100+200
+    assert_eq!(num(stationery, col("5月")), 150.0);
+    assert_eq!(num(stationery, col("6月")), 370.0); // 250+120
+    assert_eq!(num(furniture, col("4月")), 1000.0);
+    assert_eq!(num(furniture, col("5月")), 1600.0); // 1100+500
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn a_value_filter_applies_after_aggregation() {
 }
 
 #[test]
-fn largest_value_first_puts_kagu_before_bungu() {
+fn largest_value_first_puts_furniture_before_stationery() {
     let mut sp = spec(&["区分"], "金額", "sum");
     sp.sort = "largest_value_first".into();
     let g = run(&head(), &body(), &sp).unwrap();

@@ -33,7 +33,7 @@ pub(crate) fn no_binder_message() -> String {
 /// What formulas are laid out with right now (the text shown in the status bar).
 /// **Fixed to typst in the engine.** The owner decided this on 2026-09-02; before that
 /// it was TeX or matplotlib in Python.
-pub(crate) fn suushiki_no_kumi_kata() -> String {
+pub(crate) fn formula_engine() -> String {
     "typst".into()
 }
 
@@ -41,11 +41,11 @@ pub(crate) fn suushiki_no_kumi_kata() -> String {
 /// 寸法(mm)をもらう。Python は使わない。`font` は文書の書体の名前で、
 /// 数式の中の日本語をその書体で出すために渡す。
 /// 組めなければ**理由をそのまま**返す(黙って何も起きない、をしない)。
-pub(crate) fn kumu_suushiki(tex: &str, size_pt: f32, font: Option<&str>) -> Result<(Vec<u8>, f32, f32), String> {
+pub(crate) fn set_formula_from(tex: &str, size_pt: f32, font: Option<&str>) -> Result<(Vec<u8>, f32, f32), String> {
     let bytes = typeset::font::for_document(font)
         .ok()
         .and_then(|(f, _)| typeset::font::load(f).ok());
-    let k = typeset::math::kumu(tex, size_pt, bytes.as_deref())?;
+    let k = typeset::math::set_formula(tex, size_pt, bytes.as_deref())?;
     Ok((k.png, k.w_mm, k.h_mm))
 }
 

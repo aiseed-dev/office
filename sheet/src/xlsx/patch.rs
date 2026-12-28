@@ -169,14 +169,14 @@ fn rels_of(part: &str) -> String {
 /// The package with the cells changed and the pictures put in; everything
 /// else as it was.
 fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize, u32, f32)]) -> Result<Vec<u8>, String> {
-    let mut zin = zip::ZipArchive::new(Cursor::new(package)).map_err(|e| e.to_string())?;
-    crate::zip_guard(&mut zin)?;
-    let text = |zin: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str| -> Result<String, String> {
+    let mut zip_in = zip::ZipArchive::new(Cursor::new(package)).map_err(|e| e.to_string())?;
+    crate::zip_guard(&mut zip_in)?;
+    let text = |zip_in: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str| -> Result<String, String> {
         let mut s = String::new();
-        zin.by_name(name).map_err(|e| format!("{name}: {e}"))?.read_to_string(&mut s).map_err(|e| e.to_string())?;
+        zip_in.by_name(name).map_err(|e| format!("{name}: {e}"))?.read_to_string(&mut s).map_err(|e| e.to_string())?;
         Ok(s)
     };
-    let paths = sheet_paths(&text(&mut zin, "xl/workbook.xml")?, &text(&mut zin, "xl/_rels/workbook.xml.rels")?);
+    let paths = sheet_paths(&text(&mut zip_in, "xl/workbook.xml")?, &text(&mut zip_in, "xl/_rels/workbook.xml.rels")?);
     let mut changed: Vec<(String, String)> = Vec::new();
     let mut formula_gone = false;
     let mut sheets: Vec<usize> = edits.iter().map(|e| e.sheet).chain(heights.iter().map(|h| h.0)).collect();
@@ -184,7 +184,7 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize
     sheets.dedup();
     for si in sheets {
         let path = paths.get(si).ok_or_else(|| format!("シート {} がありません", si + 1))?;
-        let mut xml = text(&mut zin, path)?;
+        let mut xml = text(&mut zip_in, path)?;
         for e in edits.iter().filter(|e| e.sheet == si) {
             formula_gone |= set_cell(&mut xml, e.at, &e.value)?;
         }
@@ -196,13 +196,13 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize
     // The pictures: each into the drawing part of its sheet, with its own
     // media part and relationship
     let mut added: Vec<(String, Vec<u8>)> = Vec::new();
-    let names: Vec<String> = zin.file_names().map(str::to_string).collect();
-    let take = |zin: &mut zip::ZipArchive<Cursor<&[u8]>>, changed: &mut Vec<(String, String)>, name: &str| -> Option<String> {
+    let names: Vec<String> = zip_in.file_names().map(str::to_string).collect();
+    let take = |zip_in: &mut zip::ZipArchive<Cursor<&[u8]>>, changed: &mut Vec<(String, String)>, name: &str| -> Option<String> {
         if let Some((_, x)) = changed.iter().find(|(n, _)| n == name) {
             return Some(x.clone());
         }
         let mut s = String::new();
-        zin.by_name(name).ok()?.read_to_string(&mut s).ok()?;
+        zip_in.by_name(name).ok()?.read_to_string(&mut s).ok()?;
         Some(s)
     };
     let put = |changed: &mut Vec<(String, String)>, name: &str, xml: String| {
@@ -213,16 +213,16 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize
     };
     for (k, pic) in pics.iter().enumerate() {
         let sheet_path = paths.get(pic.sheet).ok_or("シートがありません")?.clone();
-        let sheet_xml = take(&mut zin, &mut changed, &sheet_path).ok_or("シートが読めません")?;
+        let sheet_xml = take(&mut zip_in, &mut changed, &sheet_path).ok_or("シートが読めません")?;
         let rid = sheet_xml
             .find("<drawing ")
             .and_then(|i| attr(&sheet_xml[i..i + sheet_xml[i..].find('>').unwrap_or(0)], "r:id"))
             .ok_or("図形の部品がありません")?;
-        let sheet_rels = take(&mut zin, &mut changed, &rels_of(&sheet_path)).ok_or("シートの関係がありません")?;
+        let sheet_rels = take(&mut zip_in, &mut changed, &rels_of(&sheet_path)).ok_or("シートの関係がありません")?;
         let drawing = resolve(&sheet_path, &rel_target(&sheet_rels, &rid).ok_or("図形の部品がありません")?);
-        let mut dxml = take(&mut zin, &mut changed, &drawing).ok_or("図形の部品が読めません")?;
+        let mut dxml = take(&mut zip_in, &mut changed, &drawing).ok_or("図形の部品が読めません")?;
         let drels_name = rels_of(&drawing);
-        let mut drels = take(&mut zin, &mut changed, &drels_name).unwrap_or_else(|| {
+        let mut drels = take(&mut zip_in, &mut changed, &drels_name).unwrap_or_else(|| {
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>".to_string()
         });
         // The media parts, named so they meet no part of the template (an SVG is two: the blank
@@ -278,7 +278,7 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize
         dxml.insert_str(close, &anchor);
         put(&mut changed, &drawing, dxml);
         put(&mut changed, &drels_name, drels);
-        let mut ct = take(&mut zin, &mut changed, "[Content_Types].xml").ok_or("[Content_Types].xml がありません")?;
+        let mut ct = take(&mut zip_in, &mut changed, "[Content_Types].xml").ok_or("[Content_Types].xml がありません")?;
         for ext in exts {
             let ctype = book::image_format::ALL.iter().find(|f| f.ext == ext).map_or("image/png", |f| f.mime);
             if !ct.contains(&format!("Extension=\"{ext}\"")) {
@@ -292,11 +292,11 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize
     // chain; Excel asks to repair a chain that names a cell with no formula.
     // The chain is optional and Excel makes it again (18.6)
     let mut gone: Vec<String> = Vec::new();
-    if formula_gone && zin.by_name("xl/calcChain.xml").is_ok() {
+    if formula_gone && zip_in.by_name("xl/calcChain.xml").is_ok() {
         gone.push("xl/calcChain.xml".into());
-        let ct = text(&mut zin, "[Content_Types].xml")?;
+        let ct = text(&mut zip_in, "[Content_Types].xml")?;
         changed.push(("[Content_Types].xml".into(), remove_tag(&ct, "<Override ", "calcChain")));
-        let rels = text(&mut zin, "xl/_rels/workbook.xml.rels")?;
+        let rels = text(&mut zip_in, "xl/_rels/workbook.xml.rels")?;
         changed.push(("xl/_rels/workbook.xml.rels".into(), remove_tag(&rels, "<Relationship ", "calcChain")));
     }
     let mut out = Cursor::new(Vec::new());
@@ -304,8 +304,8 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize
         let mut zout = zip::ZipWriter::new(&mut out);
         let opts: zip::write::FileOptions<'_, ()> =
             zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-        for i in 0..zin.len() {
-            let f = zin.by_index_raw(i).map_err(|e| e.to_string())?;
+        for i in 0..zip_in.len() {
+            let f = zip_in.by_index_raw(i).map_err(|e| e.to_string())?;
             let name = f.name().to_string();
             if gone.contains(&name) {
                 continue;
@@ -319,7 +319,7 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize
                 None => zout.raw_copy_file(f).map_err(|e| e.to_string())?,
             }
         }
-        for (name, xml) in changed.iter().filter(|(n, _)| !names_in(&zin, n)) {
+        for (name, xml) in changed.iter().filter(|(n, _)| !names_in(&zip_in, n)) {
             zout.start_file(name.clone(), opts).map_err(|e| e.to_string())?;
             zout.write_all(xml.as_bytes()).map_err(|e| e.to_string())?;
         }
@@ -332,8 +332,8 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize
     Ok(out.into_inner())
 }
 
-fn names_in(zin: &zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> bool {
-    zin.file_names().any(|n| n == name)
+fn names_in(zip_in: &zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> bool {
+    zip_in.file_names().any(|n| n == name)
 }
 
 
@@ -641,12 +641,12 @@ mod tests {
         let src = template();
         let mut data = Book::new();
         data.sheets.clear();
-        let mut kihon = Sheet::new("基本");
+        let mut base = Sheet::new("基本");
         for (r, (k, v)) in [("氏名", "山田 花子"), ("B7", "やまだ")].iter().enumerate() {
-            kihon.set(Pos::new(r as u32, 0), Cell::input(k));
-            kihon.set(Pos::new(r as u32, 1), Cell::input(v));
+            base.set(Pos::new(r as u32, 0), Cell::input(k));
+            base.set(Pos::new(r as u32, 1), Cell::input(v));
         }
-        data.sheets.push(kihon);
+        data.sheets.push(base);
         let (out, notes) = fill_template(&src, &data, None).unwrap();
         assert!(notes.is_empty(), "{notes:?}");
         let (back, _) = super::super::read(Cursor::new(&out)).unwrap();
@@ -723,10 +723,10 @@ mod tests {
         let src = src.into_inner();
         let mut data = Book::new();
         data.sheets.clear();
-        let mut kihon = Sheet::new("基本");
-        kihon.set(Pos::new(0, 0), Cell::input("写真"));
-        kihon.set(Pos::new(0, 1), Cell::input("p.png"));
-        data.sheets.push(kihon);
+        let mut base = Sheet::new("基本");
+        base.set(Pos::new(0, 0), Cell::input("写真"));
+        base.set(Pos::new(0, 1), Cell::input("p.png"));
+        data.sheets.push(base);
         let (out, notes) = fill_template(&src, &data, Some(&dir)).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(notes.is_empty(), "{notes:?}");

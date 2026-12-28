@@ -40,8 +40,8 @@ const FMT_YMD: &str = "yyyy/m/d";
 const FMT_YM: &str = "yyyy\"年\"m\"月\"";
 const FMT_MD: &str = "m\"月\"d\"日\"";
 const FMT_YMD_KANJI: &str = "yyyy\"年\"m\"月\"d\"日\"";
-const FMT_JI_FUN: &str = "h\"時\"mm\"分\"";
-const FMT_JI_FUN_BYOU: &str = "h\"時\"mm\"分\"ss\"秒\"";
+const FMT_JA_HOUR_MINUTE: &str = "h\"時\"mm\"分\"";
+const FMT_JA_TIME: &str = "h\"時\"mm\"分\"ss\"秒\"";
 
 /// Reads what was typed. None means the string stays text (or is empty, a formula or a
 /// boolean, which the caller handles).
@@ -118,7 +118,7 @@ enum Tok {
     Num(i64, usize),
     Sep(char),
     Era(i64),
-    Gan,
+    FirstYear,
 }
 
 /// Splits into numbers, separators and an era. None when something else is in it
@@ -164,7 +164,7 @@ fn tokens(t: &str) -> Option<Vec<Tok>> {
                     _ => 1867,
                 }));
             }
-            '元' => out.push(Tok::Gan),
+            '元' => out.push(Tok::FirstYear),
             '/' | '-' | '.' | '年' | '月' | '日' => out.push(Tok::Sep(c)),
             _ => return None,
         }
@@ -223,7 +223,7 @@ fn ja_date(t: &str, sys: DateSystem, this_year: i64) -> Option<(f64, String)> {
         // year (number or 元) sep month sep day [日]
         let y = match rest.first()? {
             Num(n, _) => *n,
-            Gan => 1,
+            FirstYear => 1,
             _ => return None,
         };
         let year = base + y;
@@ -279,11 +279,11 @@ fn ja_time(t: &str) -> Option<(f64, String)> {
     let (m, rest) = rest.split_once('分')?;
     let m: f64 = m.parse().ok().filter(|v: &f64| (0.0..60.0).contains(v))?;
     if rest.is_empty() {
-        return Some(((h * 3600.0 + m * 60.0) / 86400.0, FMT_JI_FUN.to_string()));
+        return Some(((h * 3600.0 + m * 60.0) / 86400.0, FMT_JA_HOUR_MINUTE.to_string()));
     }
     let sec = rest.strip_suffix('秒')?;
     let s: f64 = sec.parse().ok().filter(|v: &f64| (0.0..60.0).contains(v))?;
-    Some(((h * 3600.0 + m * 60.0 + s) / 86400.0, FMT_JI_FUN_BYOU.to_string()))
+    Some(((h * 3600.0 + m * 60.0 + s) / 86400.0, FMT_JA_TIME.to_string()))
 }
 
 #[cfg(test)]
@@ -382,11 +382,11 @@ mod tests {
     fn times() {
         let h = |x: f64| x / 24.0;
         assert_eq!(t("10:30"), Some((h(10.5), Some("h:mm".into()))));
-        assert_eq!(t("10時30分"), Some((h(10.5), Some(FMT_JI_FUN.into()))));
+        assert_eq!(t("10時30分"), Some((h(10.5), Some(FMT_JA_HOUR_MINUTE.into()))));
         assert_eq!(t("１０：３０"), Some((h(10.5), Some("h:mm".into()))));
         let (n, f) = t("10時30分15秒").unwrap();
         assert!((n - (10.0 * 3600.0 + 30.0 * 60.0 + 15.0) / 86400.0).abs() < 1e-12);
-        assert_eq!(f.as_deref(), Some(FMT_JI_FUN_BYOU));
+        assert_eq!(f.as_deref(), Some(FMT_JA_TIME));
         assert_eq!(t("25:00").map(|x| x.1), Some(Some("[h]:mm:ss".into())));
     }
 

@@ -50,9 +50,9 @@ fn para_from(line: &str) -> (Paragraph, Vec<(char, usize)>) {
     } else if let Some(r) = body.strip_prefix("1. ") {
         (p.list, p.indent, rest) = (ListKind::Number, level, r);
     } else if let Some(r) = body.strip_prefix(">c ") {
-        (p.align, p.align_itta, rest) = (Align::Center, true, r);
+        (p.align, p.align_explicit, rest) = (Align::Center, true, r);
     } else if let Some(r) = body.strip_prefix(">r ") {
-        (p.align, p.align_itta, rest) = (Align::Right, true, r);
+        (p.align, p.align_explicit, rest) = (Align::Right, true, r);
     } else if let Some(r) = body.strip_prefix(">1 ") {
         (p.indent, rest) = (1, r);
     }
@@ -127,7 +127,7 @@ fn para_to(p: &Paragraph, marks: &[(char, usize)]) -> String {
         (ParaStyle::Body, _) => match p.align {
             Align::Center => ">c ".into(),
             Align::Right => ">r ".into(),
-            Align::Justify if p.align_itta => ">j ".into(),
+            Align::Justify if p.align_explicit => ">j ".into(),
             _ => String::new(),
         },
         (other, _) => format!("{{{other:?}}} "),

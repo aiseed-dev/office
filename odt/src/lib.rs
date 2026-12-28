@@ -923,7 +923,7 @@ impl Conv {
                 .get("style:language-asian")
                 .is_some_and(|l| matches!(l.as_str(), "ja" | "zh" | "ko"));
         let mut mark_fmt = self.char_fmt(&look, asian);
-        mark_fmt.itta.whole = true;
+        mark_fmt.explicit.whole = true;
         // A mark that LibreOffice measures in the East Asian face says the East Asian language
         // that makes it so, also when it is the default's (the writer puts it on the marker style)
         if asian {
@@ -947,7 +947,7 @@ impl Conv {
             if same {
                 mark_says = false;
                 mark = self.run_from(String::new(), &look, asian, Some(named));
-                mark.fmt.itta.asian = asian;
+                mark.fmt.explicit.asian = asian;
             }
         }
         if p.runs.is_empty() {
@@ -973,13 +973,13 @@ impl Conv {
         }
         if self.frozen {
             // (Held whole: the styles are not put under it again)
-            p.align_itta = true;
-            p.before_itta = true;
-            p.after_itta = true;
-            p.line_itta = true;
-            p.ind_itta = true;
-            p.tabs_itta = true;
-            p.border_itta = true;
+            p.align_explicit = true;
+            p.before_explicit = true;
+            p.after_explicit = true;
+            p.line_explicit = true;
+            p.indent_explicit = true;
+            p.tabs_explicit = true;
+            p.border_explicit = true;
         }
         if let Some(nm) = &layer_named {
             // (The number of an outline level gives the indents as a list level does)
@@ -1065,7 +1065,7 @@ impl Conv {
             Some("justify") => justified(pp),
             _ => Align::Left,
         };
-        p.align_itta = pp.contains_key("fo:text-align");
+        p.align_explicit = pp.contains_key("fo:text-align");
         if let Some(v) = pp.get("fo:margin-left").and_then(|v| len_twips(v)) {
             p.left_twips = v;
         }
@@ -1075,7 +1075,7 @@ impl Conv {
         if let Some(v) = pp.get("fo:text-indent").and_then(|v| len_twips(v)) {
             p.first_line_twips = v;
         }
-        p.ind_itta = pp.contains_key("fo:margin-left") || pp.contains_key("fo:text-indent");
+        p.indent_explicit = pp.contains_key("fo:margin-left") || pp.contains_key("fo:text-indent");
         // The indents in characters, for a save (100 = one character)
         let chars = |k: &str| pp.get(k).and_then(|v| in_characters(v)).filter(|c| c.1).map(|c| (c.0 * 100.0).round() as i32);
         let (left, right, first) = (chars("loext:margin-left"), chars("loext:margin-right"), chars("loext:text-indent"));
@@ -1091,11 +1091,11 @@ impl Conv {
         }
         if let Some(v) = pp.get("fo:margin-top").and_then(|v| twips_pt(v)) {
             p.space_before_pt = v;
-            p.before_itta = true;
+            p.before_explicit = true;
         }
         if let Some(v) = pp.get("fo:margin-bottom").and_then(|v| twips_pt(v)) {
             p.space_after_pt = v;
-            p.after_itta = true;
+            p.after_explicit = true;
         }
         if let Some(v) = pp.get("fo:line-height") {
             if let Some(pc) = v.strip_suffix('%') {
@@ -1160,7 +1160,7 @@ impl Conv {
         if let Some(c) = pp.get("fo:background-color").and_then(|v| color_of(v)) {
             p.shade = Some(c);
         }
-        if let Some(bd) = border_of_props(pp).filter(|b| b.aru()) {
+        if let Some(bd) = border_of_props(pp).filter(|b| b.present()) {
             p.border = bd;
             p.boxed = bd.top && bd.bottom && bd.left && bd.right;
         }
@@ -1267,7 +1267,7 @@ impl Conv {
         if old_mode || !own("fo:text-indent") {
             p.first_line_twips = f;
         }
-        p.ind_itta = true;
+        p.indent_explicit = true;
         // The mark: the text style the level names, and the level's own text properties on top
         let mut lt = lv.attrs.get("text:style-name").map(|n| self.st.props("text", n, "text")).unwrap_or_default();
         let own: Props = lv.text.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
@@ -2290,7 +2290,7 @@ impl Conv {
     fn table(&mut self, n: &Node, ctx: &Ctx) -> Option<Table> {
         let sname = n.attr("table:style-name").unwrap_or_default();
         let tprops = self.st.props("table", sname, "table");
-        let mut t = Table { borders: typeset::TableBorders::nashi(), ..Default::default() };
+        let mut t = Table { borders: typeset::TableBorders::none_of(), ..Default::default() };
         // The width: stated, or a share of the room, or all of it
         // (a table of the body stands on the page the last master page made)
         let avail = match ctx.avail_mm {
@@ -2658,21 +2658,21 @@ impl Conv {
                 "justify" => Align::Justify,
                 _ => Align::Left,
             };
-            for p in cb.paragraphs.iter_mut().filter(|p| !p.align_itta && p.nested.is_none()) {
+            for p in cb.paragraphs.iter_mut().filter(|p| !p.align_explicit && p.nested.is_none()) {
                 p.align = align;
-                p.align_itta = true;
+                p.align_explicit = true;
             }
         }
         if let Some(c) = cp.get("fo:background-color").and_then(|v| color_of(v)) {
             cb.shade = Some(c);
-            cb.shade_itta = true;
+            cb.shade_explicit = true;
         }
         cb.valign = match cp.get("style:vertical-align").map(String::as_str) {
             Some("middle") => book::VAlign::Middle,
             Some("bottom") => book::VAlign::Bottom,
             _ => book::VAlign::Top,
         };
-        cb.valign_itta = cp.contains_key("style:vertical-align");
+        cb.valign_explicit = cp.contains_key("style:vertical-align");
         cb.odf_formula = n.attr("table:formula").map(str::to_string);
         cb.odf_valued = matches!(kind, "float" | "percentage" | "currency" | "date" | "time" | "boolean");
         // Borders: the width of a side with all its lines, the number of lines, the colour
@@ -3486,7 +3486,7 @@ impl Collector {
                 let control = typeset::OdfControl { start: begins.then(mark).flatten(), end: ends.then(mark).flatten() };
                 let signs = asian && !typeset::font::east_asian_text(&piece, false);
                 let mut run = c.run_from(piece, &look, asian, layer);
-                run.fmt.itta.asian = signs;
+                run.fmt.explicit.asian = signs;
                 run.fmt.link = link.clone();
                 run.fmt.odf_control = (control != typeset::OdfControl::default()).then(|| control.into());
                 runs.push(run);

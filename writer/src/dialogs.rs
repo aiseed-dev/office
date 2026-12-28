@@ -633,7 +633,7 @@ impl Writer {
         self.para(move |p| {
             if c_align {
                 p.align = align;
-                p.align_itta = true;
+                p.align_explicit = true;
             }
             if c_il {
                 p.left_twips = il;
@@ -657,19 +657,19 @@ impl Writer {
             }
             if c_sb {
                 p.space_before_pt = sb;
-                p.before_itta = true;
+                p.before_explicit = true;
                 p.auto_before = Some(false);
             }
             if c_sa {
                 p.space_after_pt = sa;
-                p.after_itta = true;
+                p.after_explicit = true;
                 p.auto_after = Some(false);
             }
             if c_line {
                 if lt == 0 {
                     p.line_pt = None;
                     p.line_spacing = ls.max(0.1);
-                    p.line_itta = true;
+                    p.line_explicit = true;
                 } else {
                     p.line_pt = Some(((ls * CM_PT).max(1.0), lt == 2));
                 }
@@ -704,14 +704,14 @@ impl Writer {
                     ..if any { p.border } else { Default::default() }
                 };
                 p.boxed = sides.0 && sides.1 && sides.2 && sides.3;
-                p.border_itta = true;
+                p.border_explicit = true;
             }
             if c_fill {
                 p.shade = fill.map(|v| format!("{v:06X}"));
             }
             if c_tabs {
                 p.tab_stops = tabs.clone();
-                p.tabs_itta = true;
+                p.tabs_explicit = true;
             }
             for r in &mut p.runs {
                 if c_strike {

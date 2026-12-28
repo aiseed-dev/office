@@ -532,7 +532,7 @@ mod fn_ext_tests {
 
 /// 第1段の拡充(2026-08-05)— 日常と帳票を閉じる約37個。
 #[cfg(test)]
-mod dan1_tests {
+mod stage1_tests {
     use super::*;
     use crate::Cell;
 
@@ -784,7 +784,7 @@ mod dan1_tests {
 
 /// 第2段の拡充(2026-08-05)— 統計・数学で「表計算らしさ」を出す約45個。
 #[cfg(test)]
-mod dan2_tests {
+mod stage2_tests {
     use super::*;
     use crate::Cell;
 
@@ -936,7 +936,7 @@ mod dan2_tests {
 
 /// 第3段の拡充(2026-08-05)— 計算で決まる参照とスピル。
 #[cfg(test)]
-mod dan3_tests {
+mod stage3_tests {
     use super::*;
     use crate::Cell;
 
@@ -1136,7 +1136,7 @@ mod dan3_tests {
 
 /// 第4段の拡充(2026-08-05)— Excel で作った実物のファイルが読める穴埋め。
 #[cfg(test)]
-mod dan4_tests {
+mod stage4_tests {
     use super::*;
     use crate::Cell;
 
@@ -1322,7 +1322,7 @@ mod dan4_tests {
 /// 残件の掃討(2026-08-05)— 和暦の表示形式・配列の入れ子・
 /// ふりがな・別のシートへの間接参照。
 #[cfg(test)]
-mod dan5_tests {
+mod stage5_tests {
     use super::*;
     use crate::Cell;
 
@@ -1389,9 +1389,9 @@ mod dan5_tests {
             ("A2", "=SUM(INDIRECT(\"台帳!B1:B3\"))"),
             ("A3", "=INDIRECT(\"'台帳'!B2\")")]);
         book.sheets[0].name = "表紙".into();
-        let mut daicho = sheet_with(&[("B1", "10"), ("B2", "20"), ("B3", "=B1+B2")]);
-        daicho.name = "台帳".into();
-        book.sheets.push(daicho);
+        let mut ledger = sheet_with(&[("B1", "10"), ("B2", "20"), ("B3", "=B1+B2")]);
+        ledger.name = "台帳".into();
+        book.sheets.push(ledger);
         recalc_all(&mut book);
         let v = |a1: &str| book.sheets[0].value(Pos::parse(a1).unwrap());
         assert_eq!(v("A1"), Value::Number(20.0), "別のシートの1セルが引けない");
@@ -1509,7 +1509,7 @@ mod dan5_tests {
 
 /// 配列数式と演算子の組み合わせ(2026-08-05)。
 #[cfg(test)]
-mod dan6_tests {
+mod stage6_tests {
     use super::*;
     use crate::Cell;
 

@@ -20,18 +20,18 @@ fn para(out: &mut String, tag: &str, p: &Paragraph) {
         p.style, p.align, p.indent, p.left_twips, p.right_twips, p.first_line_twips, p.space_before_pt, p.space_after_pt,
         p.line_spacing, p.line_pt, p.tab_stops, p.keep_next, p.keep_lines, p.widow_control, p.contextual_spacing, p.flags,
         p.border, p.shade, p.auto_space_de, p.auto_space_dn, p.list, p.list_text, p.list_id.is_some(), p.page_break_before,
-        p.no_grid, p.auto_before, p.auto_after, p.list_color, p.list_size_pt, p.list_font, p.list_bold, p.align_itta as u8, p.before_itta as u8, p.after_itta as u8, p.line_itta as u8, p.ind_itta as u8, p.style_id
+        p.no_grid, p.auto_before, p.auto_after, p.list_color, p.list_size_pt, p.list_font, p.list_bold, p.align_explicit as u8, p.before_explicit as u8, p.after_explicit as u8, p.line_explicit as u8, p.indent_explicit as u8, p.style_id
     );
     for r in &p.runs {
         let mut f = r.fmt.clone();
         f.style_id = None;
-        f.itta = Default::default();
+        f.explicit = Default::default();
         let _ = writeln!(out, "{tag}   R {:?} size={:?} font={:?} {:?}", r.text, r.size_pt, r.font, f);
     }
     if let Some(m) = &p.mark {
         let mut f = m.fmt.clone();
         f.style_id = None;
-        f.itta = Default::default();
+        f.explicit = Default::default();
         let _ = writeln!(out, "{tag}   M size={:?} font={:?} {:?}", m.size_pt, m.font, f);
     }
 }

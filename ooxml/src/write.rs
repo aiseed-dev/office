@@ -84,14 +84,14 @@ pub(super) fn default_sect() -> String {
 /// 縦横の寸法ではなくこの印を見ます。
 pub fn sect_xml(p: &typeset::PageSetup) -> String {
     let tw = |mm: f32| (mm * 1440.0 / 25.4).round() as i64;
-    let muki = if p.w_mm > p.h_mm { r#" w:orient="landscape""# } else { "" };
+    let direction = if p.w_mm > p.h_mm { r#" w:orient="landscape""# } else { "" };
     format!(
         concat!(
             r#"<w:sectPr><w:pgSz{} w:w="{}" w:h="{}"/>"#,
             r#"<w:pgMar w:top="{}" w:right="{}" w:bottom="{}" w:left="{}" "#,
             r#"w:header="851" w:footer="992" w:gutter="0"/></w:sectPr>"#
         ),
-        muki,
+        direction,
         tw(p.w_mm),
         tw(p.h_mm),
         tw(p.top_mm),
@@ -438,7 +438,7 @@ pub fn write_document_parts(doc: &Document) -> (String, Vec<std::sync::Arc<Vec<u
 /// starts with no lists of its own, and what the text names has to be defined there
 pub fn write_box_parts(doc: &Document, from: u32) -> (String, Vec<std::sync::Arc<Vec<u8>>>, Vec<(u32, String)>) {
     let specs = LIST_SPECS.with(|c| c.take());
-    let (orig, new) = (ORIG_NUM.with(|c| c.replace(false)), SARA.with(|c| c.replace(false)));
+    let (orig, new) = (ORIG_NUM.with(|c| c.replace(false)), NEW_DOC.with(|c| c.replace(false)));
     let own = super::write_lists::with_own_lists(doc, false);
     let doc = own.as_ref().unwrap_or(doc);
     let (mut xml, media) = write_document_parts(doc);
@@ -450,7 +450,7 @@ pub fn write_box_parts(doc: &Document, from: u32) -> (String, Vec<std::sync::Arc
     }
     LIST_SPECS.with(|c| c.replace(specs));
     ORIG_NUM.with(|c| c.set(orig));
-    SARA.with(|c| c.set(new));
+    NEW_DOC.with(|c| c.set(new));
     (xml, media, lists)
 }
 
@@ -589,7 +589,7 @@ fn new_picture_xml(im: &typeset::InlineImage, imgn: &mut usize, media: &mut Vec<
     let descr = match &im.tex {
         Some(t) => format!(
             r#" descr="{}{}""#,
-            crate::read::TEX_SIRUSI,
+            crate::read::TEX_MARK,
             crate::read::esc(t)
         ),
         None => String::new(),
@@ -865,17 +865,17 @@ fn write_rpr_inner(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     // Character formats: the ones that are on, and the ones the file turned off
     // on purpose. A `<w:b w:val="0"/>` in the file is written back as it was;
     // dropping it would bring the style's bold back (2026-09-01)
-    for (tag, on, itta) in [
-        ("w:b", run.fmt.bold, run.fmt.itta.bold),
+    for (tag, on, explicit) in [
+        ("w:b", run.fmt.bold, run.fmt.explicit.bold),
         ("w:bCs", b_cs == Some(true), b_cs == Some(false)),
-        ("w:i", run.fmt.italic, run.fmt.itta.italic),
+        ("w:i", run.fmt.italic, run.fmt.explicit.italic),
         ("w:iCs", i_cs == Some(true), i_cs == Some(false)),
-        ("w:strike", run.fmt.strike, run.fmt.itta.strike),
+        ("w:strike", run.fmt.strike, run.fmt.explicit.strike),
         ("w:caps", run.fmt.caps, false),
     ] {
         if on {
             w.write_event(Event::Empty(BS::new(tag))).unwrap();
-        } else if itta {
+        } else if explicit {
             let mut t = BS::new(tag);
             t.push_attribute(("w:val", "0"));
             w.write_event(Event::Empty(t)).unwrap();
@@ -895,7 +895,7 @@ fn write_rpr_inner(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     if run.fmt.web_hidden {
         w.write_event(Event::Empty(BS::new("w:webHidden"))).unwrap();
     }
-    if run.fmt.underline || run.fmt.itta.underline {
+    if run.fmt.underline || run.fmt.explicit.underline {
         let mut u = BS::new("w:u");
         match run.fmt.u_kept.as_deref().filter(|_| run.fmt.underline) {
             // What the file stated: the line style, its colour and theme colour
@@ -928,7 +928,7 @@ fn write_rpr_inner(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     }
     // A run that said `auto` says it again, so a style's colour does
     // not reach it in Word either
-    if let Some(c) = run.fmt.color.as_deref().or(run.fmt.itta.color.then_some("auto")) {
+    if let Some(c) = run.fmt.color.as_deref().or(run.fmt.explicit.color.then_some("auto")) {
         let mut col = BS::new("w:color");
         col.push_attribute(("w:val", c));
         // The theme colour of the file, while the colour is the one it stated
@@ -1676,7 +1676,7 @@ thread_local! {
     ///
     /// 開いた元がある文書では触りません — 原本を壊さないためです
     /// (2026-08-29。下の `GYOU` の説明を見てください)。
-    static SARA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static NEW_DOC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 thread_local! {
@@ -2292,10 +2292,10 @@ pub(crate) fn numbering_xml_with(specs: &[ListSpec]) -> String {
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
     );
-    for (aid, tsuki) in [(1usize, false), (2, true)] {
+    for (aid, months) in [(1usize, false), (2, true)] {
         s.push_str(&format!(r#"<w:abstractNum w:abstractNumId="{aid}">"#));
         for lv in 0..9 {
-            let (fmt, txt) = if tsuki {
+            let (fmt, txt) = if months {
                 ("decimal", default_number(lv))
             } else {
                 ("bullet", match lv % 3 { 0 => "●", 1 => "○", _ => "■" }.to_string())
@@ -2679,18 +2679,18 @@ fn without_odt_style_names(doc: &Document) -> Document {
 /// CT_PPrGeneral (17.3.1.26), so `w:rsid` and `w:next` stay before `w:pPr`.
 fn patch_style_props(xml: &str, doc: &Document, before: Option<&[typeset::StyleInfo]>) -> String {
     let reread;
-    let moto: &[typeset::StyleInfo] = match before {
+    let old_one: &[typeset::StyleInfo] = match before {
         Some(b) => b,
         None => {
             reread = crate::read::parse_styles(xml);
             &reread
         }
     };
-    let kawatta: Vec<&typeset::StyleInfo> = doc
+    let changed: Vec<&typeset::StyleInfo> = doc
         .styles
         .iter()
         .filter(|s| {
-            moto.iter().any(|m| {
+            old_one.iter().any(|m| {
                 m.id == s.id
                     && (m.based_on != s.based_on
                         || m.hidden != s.hidden
@@ -2702,21 +2702,21 @@ fn patch_style_props(xml: &str, doc: &Document, before: Option<&[typeset::StyleI
             })
         })
         .collect();
-    if kawatta.is_empty() {
+    if changed.is_empty() {
         return xml.to_string();
     }
     let mut out = xml.to_string();
-    for s in kawatta {
+    for s in changed {
         let Some(i) = out.find(&format!("w:styleId=\"{}\"", esc(&s.id))) else { continue };
         // Where the content of this `<w:style>` starts and ends
-        let Some(atama) = out[i..].find('>').map(|e| i + e + 1) else { continue };
-        if out[..atama].ends_with("/>") {
+        let Some(head_at) = out[i..].find('>').map(|e| i + e + 1) else { continue };
+        if out[..head_at].ends_with("/>") {
             continue;
         }
-        let Some(owari) = out[atama..].find("</w:style>").map(|e| atama + e) else { continue };
-        let Some(mut kids) = split_children(&out[atama..owari]) else { continue };
-        let moto_para = moto.iter().find(|m| m.id == s.id).map(|m| &m.para);
-        let para_changed = moto_para != Some(&s.para);
+        let Some(end_at) = out[head_at..].find("</w:style>").map(|e| head_at + e) else { continue };
+        let Some(mut kids) = split_children(&out[head_at..end_at]) else { continue };
+        let source_para = old_one.iter().find(|m| m.id == s.id).map(|m| &m.para);
+        let para_changed = source_para != Some(&s.para);
         // Drop what is written again from the model
         kids.retain(|(n, _)| {
             !matches!(n.as_str(), "w:basedOn" | "w:uiPriority" | "w:semiHidden"
@@ -2751,8 +2751,8 @@ fn patch_style_props(xml: &str, doc: &Document, before: Option<&[typeset::StyleI
             }
         }
         sort_children(&mut kids, STYLE_ORDER);
-        let atarashii: String = kids.into_iter().map(|(_, c)| c).collect();
-        out.replace_range(atama..owari, &atarashii);
+        let new_text: String = kids.into_iter().map(|(_, c)| c).collect();
+        out.replace_range(head_at..end_at, &new_text);
     }
     out
 }
@@ -2911,7 +2911,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     // 1ページ目だけ差し込んでいましたが、2ページ目以降が違うページへ
     // 出るので、知っている側へ移しました
     // 開いた元があるかを、段落を書く所へ伝えます(行の高さの決めに使います)
-    SARA.with(|c| c.set(original.is_none()));
+    NEW_DOC.with(|c| c.set(original.is_none()));
     ORIG_NUM.with(|c| c.set(orig_num));
     ORIG_NEXT.with(|c| c.set(next_ids));
     let own_lists = super::write_lists::with_own_lists(doc, orig_num);
@@ -2940,7 +2940,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     let body = verbatim_root(body);
     verbatim_end();
     let body = strip_odf_marks(body);
-    SARA.with(|c| c.set(false));
+    NEW_DOC.with(|c| c.set(false));
     ORIG_NUM.with(|c| c.set(false));
     // ヘッダー・フッター。モデルに持っているもの(編集できたもの)だけ作り直す。
     // paragraphs が空 = 触っていない/持てなかった部品 → 原本のまま持ち越す。

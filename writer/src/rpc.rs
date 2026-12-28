@@ -204,7 +204,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 // タイトルバーの4つはリボンの表に無いので、別に見る
                 // F9 and the context menu have no ribbon button: "update-field"
                 // is pressed here the way the key would
-                let aru = face::tabs::TITLEBAR.contains(&id.as_str())
+                let present = face::tabs::TITLEBAR.contains(&id.as_str())
                     || id == "update-field"
                     || id == ui::notice::TRUST_ID
                     || id == "notice-ok"
@@ -229,7 +229,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 if id == "msg-ok" && w.msg_box.is_none() {
                     return ops::err("no window is open");
                 }
-                if !aru && id != "escape" && id != "msg-yes" && id != "msg-no" && id != "msg-ok" {
+                if !present && id != "escape" && id != "msg-yes" && id != "msg-no" && id != "msg-ok" {
                     return ops::err(&format!("no such ready button on the document: {id}"));
                 }
                 w.press = Some(id);

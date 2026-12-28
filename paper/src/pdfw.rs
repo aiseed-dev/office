@@ -438,8 +438,8 @@ fn char_borders(cells: &[typeset::Cell], x0: f32, y: f32, z: i32, out: &mut Vec<
         let (Some(first), Some(last)) = (run.first(), run.last()) else { continue };
         let pt = 25.4 / 72.0;
         let most = |f: &dyn Fn(&typeset::Cell) -> f32| run.iter().map(|c| f(c)).fold(0.0f32, f32::max);
-        let up = most(&|c| c.size_pt * typeset::font::agari_em(c.font.as_deref()).unwrap_or(0.88));
-        let down = most(&|c| c.size_pt * typeset::font::sagari_em(c.font.as_deref()).unwrap_or(0.12).abs());
+        let up = most(&|c| c.size_pt * typeset::font::line_ascent_em(c.font.as_deref()).unwrap_or(0.88));
+        let down = most(&|c| c.size_pt * typeset::font::line_descent_em(c.font.as_deref()).unwrap_or(0.12).abs());
         // (The middle of the line)
         let out_pt = b.pad_pt + b.w_pt / 2.0;
         let (l, r) = (x0 + first.x_mm - out_pt * pt, x0 + last.x_mm + last.w_mm + out_pt * pt);
@@ -570,7 +570,7 @@ pub fn write_pages_fonts<W: std::io::Write>(
     // **使う濃さを頁ごとに数え上げます。** PDF の透明度は資源に置いた
     // ExtGState を名前で呼ぶ形なので、先に何が要るか分かっていないと
     // 資源が書けません(資源は中身より先に書き終わります)
-    let usu_ids: Vec<Vec<(u8, Ref)>> = pages
+    let alpha_ids: Vec<Vec<(u8, Ref)>> = pages
         .iter()
         .map(|p| {
             let mut v: Vec<u8> = p
@@ -582,7 +582,7 @@ pub fn write_pages_fonts<W: std::io::Write>(
                 .chain(p.rules.iter().map(|r| r.a))
                 .chain(p.rules_top.iter().map(|r| r.a))
                 .chain(p.watermark.as_ref().map(|_| watermark_of(p, 0.0, 0.0).a))
-                .map(usu_key)
+                .map(alpha_key)
                 .collect();
             // **薄い物が1つも無ければ資源を作りません。** 逆に1つでも
             // あれば、不透明へ戻すための 255 も要ります(戻す先が資源に
@@ -658,9 +658,9 @@ pub fn write_pages_fonts<W: std::io::Write>(
                 }
                 xo.finish();
             }
-            if !usu_ids[i].is_empty() || !sm_ids[i].is_empty() {
+            if !alpha_ids[i].is_empty() || !sm_ids[i].is_empty() {
                 let mut gs = res.ext_g_states();
-                for (k, r) in &usu_ids[i] {
+                for (k, r) in &alpha_ids[i] {
                     gs.pair(Name(format!("A{k}").as_bytes()), *r);
                 }
                 for (k, _, r, _, _) in &sm_ids[i] {
@@ -700,7 +700,7 @@ pub fn write_pages_fonts<W: std::io::Write>(
         pdf.stream(content_ids[i], &body).filter(Filter::FlateDecode);
         // **濃さの中身。** 塗りと線の両方に掛けます(図形の影は塗りと
         // 輪郭が一緒に薄くなるので、片方だけでは色が濃く出ます)
-        for (k, r) in &usu_ids[i] {
+        for (k, r) in &alpha_ids[i] {
             let a = *k as f32 / 255.0;
             pdf.ext_graphics(*r).non_stroking_alpha(a).stroking_alpha(a);
         }
@@ -1592,9 +1592,9 @@ pub fn put_ink(pages: &mut [Leaf], ink: &[typeset::Stroke], height_mm: f32) {
             } else {
                 (0.45, (0.11, 0.23, 0.32), 1.0)
             };
-            let saki = if st.highlighter { &mut leaf.rules } else { &mut leaf.rules_top };
+            let dest = if st.highlighter { &mut leaf.rules } else { &mut leaf.rules_top };
             for w in st.points.windows(2) {
-                saki.push(Rule { z: 0,
+                dest.push(Rule { z: 0,
                     x1_mm: w[0].0,
                     y1_mm: h - w[0].1,
                     x2_mm: w[1].0,
@@ -1726,13 +1726,13 @@ pub(crate) fn watermark_of(page: &Leaf, w_mm: f32, h_mm: f32) -> crate::watermar
     page.watermark_look.clone().unwrap_or_else(|| crate::watermark::Look::centred(w_mm, h_mm))
 }
 
-fn usu_key(a: f32) -> u8 {
+fn alpha_key(a: f32) -> u8 {
     (a.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 /// 濃さが変わったときだけ書きます。255(不透明)は既定なので何も書きません
-fn usu(c: &mut Content, now: &mut Option<u8>, a: f32) {
-    let k = usu_key(a);
+fn faint(c: &mut Content, now: &mut Option<u8>, a: f32) {
+    let k = alpha_key(a);
     if *now == Some(k) || (now.is_none() && k == 255) {
         return;
     }
@@ -2444,7 +2444,7 @@ mod tests {
             size_mm: Some((210.0, 297.0)),
             ..Default::default()
         };
-        let yoko = Leaf {
+        let horizontal = Leaf {
             pieces: vec![Piece {
                 x_mm: 20.0, y_mm: 180.0, size_pt: 10.5, w_mm: 10.0,
                 text: "横".into(), ..Default::default()
@@ -2453,7 +2453,7 @@ mod tests {
             ..Default::default()
         };
         let mut out = Vec::new();
-        write_pages(&[a4, yoko], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+        write_pages(&[a4, horizontal], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
         let body = String::from_utf8_lossy(&out);
         // A4 縦 = 595x842pt、A4 横 = 842x595pt。**向きが逆の2枚**が出ます
         let boxes: Vec<&str> = body.match_indices("/MediaBox").map(|(i, _)| {

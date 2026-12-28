@@ -56,7 +56,7 @@ def from_sympy(shiki):
 def to_svg(tex, size_pt=11.0, color="#000000", font=None):
     """LaTeX を SVG(bytes)に組む。**組めなければ Muri で断る。**"""
     try:
-        return _sheet.suushiki_svg(fit(tex), float(size_pt), color, font).encode("utf-8")
+        return _sheet.formula_svg(fit(tex), float(size_pt), color, font).encode("utf-8")
     except ValueError as e:
         raise Muri(str(e)) from None
 
@@ -65,7 +65,7 @@ def to_png(tex, size_pt=11.0, color="#000000", font=None):
     """LaTeX を PNG に組み、(bytes, 幅 mm, 高さ mm) を返す。
     **組めなければ Muri で断る。**"""
     try:
-        png, w, h = _sheet.suushiki_png(fit(tex), float(size_pt), color, font)
+        png, w, h = _sheet.formula_png(fit(tex), float(size_pt), color, font)
     except ValueError as e:
         raise Muri(str(e)) from None
     return bytes(png), float(w), float(h)

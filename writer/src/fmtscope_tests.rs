@@ -235,7 +235,7 @@ fn in_a_cell_the_selected_characters_or_all_selected_cells(cx: &mut gpui::TestAp
         assert!(runs.iter().any(|r| r.text == "alpha" && r.fmt.italic));
         assert!(runs.iter().all(|r| r.text == "alpha" || !r.fmt.italic));
         // two by two cells
-        this.hirosa = Some((Ten { cell: Some((0, 0, 0)), byte: 0 }, Ten { cell: Some((0, 1, 1)), byte: 2 }));
+        this.extent = Some((TextPoint { cell: Some((0, 0, 0)), byte: 0 }, TextPoint { cell: Some((0, 1, 1)), byte: 2 }));
         this.run_cmd("underline", cx);
         for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
             let t = this.doc.tables().next().unwrap();
@@ -269,9 +269,9 @@ fn select_all_takes_the_tables_too(cx: &mut gpui::TestAppContext) {
         assert!(this.doc.paragraphs().all(|p| p.runs.iter().all(|r| r.text.is_empty() || r.fmt.bold)), "the last paragraph too");
         // copy takes the cells
         this.run_cmd("selectall", cx);
-        assert!(this.hirosa_text().contains("b2") && this.hirosa_text().contains("before"));
+        assert!(this.extent_text().contains("b2") && this.extent_text().contains("before"));
         // Delete takes the table away
-        this.hirosa_kesu();
+        this.extent_clear();
         assert_eq!(this.doc.tables().count(), 0, "the table is gone");
         assert_eq!(this.doc.body_text(), "");
     });
@@ -350,7 +350,7 @@ fn the_ribbon_shows_the_values_of_the_selected_cells_not_of_the_body(cx: &mut gp
                 }
             }
         }
-        this.hirosa = Some((Ten { cell: Some((0, 0, 0)), byte: 0 }, Ten { cell: Some((0, 1, 1)), byte: 2 }));
+        this.extent = Some((TextPoint { cell: Some((0, 0, 0)), byte: 0 }, TextPoint { cell: Some((0, 1, 1)), byte: 2 }));
         assert_eq!(this.font_now(), "Cambria");
         assert_eq!(this.size_now_opt(), Some(11.0));
         assert!(!this.look_pressed("bold"), "the heading's bold is not the cells'");
@@ -385,13 +385,13 @@ fn a_paragraph_style_writes_the_style_and_drops_the_paragraph_format(cx: &mut gp
         {
             let p = this.doc.paragraphs_mut().next().unwrap();
             p.align = typeset::Align::Center;
-            p.align_itta = true;
+            p.align_explicit = true;
             p.left_twips = 720;
-            p.ind_itta = true;
+            p.indent_explicit = true;
             p.list = typeset::ListKind::Bullet;
             p.shade = Some("FFFF00".into());
             p.space_after_pt = 12.0;
-            p.after_itta = true;
+            p.after_explicit = true;
         }
         this.ed = Editor::new(&this.doc.body_text());
         this.ed.move_to(1, false);
@@ -401,8 +401,8 @@ fn a_paragraph_style_writes_the_style_and_drops_the_paragraph_format(cx: &mut gp
         assert_eq!(p.style, typeset::ParaStyle::Heading(1));
         assert_eq!(p.style_id.as_deref(), Some("Heading1"), "the style is written");
         assert!(p.runs.iter().all(|r| r.size_pt == size0 && !r.fmt.bold), "no direct bold or size is added");
-        assert_eq!((p.align, p.align_itta, p.left_twips, p.ind_itta, p.list), (typeset::Align::Left, false, 0, false, typeset::ListKind::None));
-        assert!(p.shade.is_none() && p.space_after_pt == 0.0 && !p.after_itta);
+        assert_eq!((p.align, p.align_explicit, p.left_twips, p.indent_explicit, p.list), (typeset::Align::Left, false, 0, false, typeset::ListKind::None));
+        assert!(p.shade.is_none() && p.space_after_pt == 0.0 && !p.after_explicit);
         // Normal takes the style off again
         this.set_para_style(0);
         let p = this.doc.paragraphs().next().unwrap();
@@ -413,7 +413,7 @@ fn a_paragraph_style_writes_the_style_and_drops_the_paragraph_format(cx: &mut gp
         let d = this.doc.styles_new.iter().find(|s| s.id == "Heading2").expect("definition added");
         assert_eq!((d.name.as_str(), d.kind.as_str()), ("heading 2", "paragraph"));
         // Several paragraphs and the selected cells: all of them
-        this.hirosa = Some((Ten { cell: None, byte: 0 }, Ten { cell: Some((0, 1, 1)), byte: 2 }));
+        this.extent = Some((TextPoint { cell: None, byte: 0 }, TextPoint { cell: Some((0, 1, 1)), byte: 2 }));
         this.set_para_style(1);
         assert_eq!(this.doc.paragraphs().next().unwrap().style_id.as_deref(), Some("Heading1"));
         assert_eq!(this.doc.paragraphs().nth(1).unwrap().style_id, None, "the paragraph after the table is not selected");
@@ -577,7 +577,7 @@ fn the_indent_buttons_move_by_709_twips_and_keep_the_first_line(cx: &mut gpui::T
         {
             let p = this.doc.paragraphs_mut().nth(2).unwrap();
             p.left_twips = 1417;
-            p.ind_itta = true;
+            p.indent_explicit = true;
             p.first_line_twips = -300;
         }
         this.ed.move_to(this.doc.body_text().len() - 1, false); // in "three"
@@ -688,7 +688,7 @@ fn the_page_and_the_file_have_the_same_indents(cx: &mut gpui::TestAppContext) {
         let mut ps = this.doc.paragraphs_mut();
         ps.next().unwrap().indent = 1;
         let second = ps.next().unwrap();
-        (second.left_twips, second.first_line_twips, second.indent, second.ind_itta) = (220, -220, 1, true);
+        (second.left_twips, second.first_line_twips, second.indent, second.indent_explicit) = (220, -220, 1, true);
         drop(ps);
         this.ed.move_to(5, false);
         this.run_cmd("markers", cx);
@@ -749,7 +749,7 @@ fn clear_formatting_clears_size_too_and_resets_the_paragraph_at_the_caret(cx: &m
         let p = this.doc.paragraphs().next().unwrap();
         assert_eq!(p.style_id, None);
         // Several paragraphs selected: all of them
-        this.hirosa = None;
+        this.extent = None;
         this.ed.move_to(0, false);
         this.ed.move_to(this.doc.body_text().len(), true);
         this.run_cmd("clearstyle", cx);
@@ -781,7 +781,7 @@ fn select_all_copy_and_paste_carry_the_tables(cx: &mut gpui::TestAppContext) {
         this.run_cmd("selectall", cx);
         this.copy_now(cx);
         // The caret goes to the end of the last paragraph and the copy is pasted there
-        this.hirosa = None;
+        this.extent = None;
         let end = this.doc.body_text().len();
         this.ed.move_to(end, false);
         this.paste_now(cx);
@@ -798,9 +798,9 @@ fn select_all_copy_and_paste_carry_the_tables(cx: &mut gpui::TestAppContext) {
         assert_eq!(this.doc.tables().count(), 1);
         assert_eq!(this.doc.body_text(), "before\nafter");
         // Rows of one table: copied as a table of those rows
-        this.hirosa = Some((Ten { cell: Some((0, 1, 0)), byte: 0 }, Ten { cell: Some((0, 1, 1)), byte: 2 }));
+        this.extent = Some((TextPoint { cell: Some((0, 1, 0)), byte: 0 }, TextPoint { cell: Some((0, 1, 1)), byte: 2 }));
         this.copy_now(cx);
-        this.hirosa = None;
+        this.extent = None;
         this.ed.move_to(0, false);
         this.paste_now(cx);
         let t = this.doc.tables().next().unwrap();
@@ -841,7 +841,7 @@ fn a_text_document_pastes_its_pictures_and_tables_too(cx: &mut gpui::TestAppCont
         this.ed = Editor::new(&this.doc.body_text());
         this.run_cmd("selectall", cx);
         this.copy_now(cx);
-        this.hirosa = None;
+        this.extent = None;
         let end = this.doc.body_text().len();
         this.ed.move_to(end, false);
         this.paste_now(cx);

@@ -143,8 +143,8 @@ impl Writer {
         // The pages are laid out from the copy `lay` made of the parts, so it takes the edit too
         let edited = hf.clone();
         self.doc.share_hf(key, part, footer);
-        *self.hf_moto.hf_part_mut(key, part, footer) = edited;
-        self.hf_moto.share_hf(key, part, footer);
+        *self.hf_source.hf_part_mut(key, part, footer) = edited;
+        self.hf_source.share_hf(key, part, footer);
     }
 
     /// The keys go to the text of this part, or of this cell of it
@@ -249,8 +249,8 @@ impl Writer {
     }
 
     fn fmt_scope(&self, mode: Mode) -> Scope {
-        if self.hf_edit.is_none() && self.hirosa_mazaru() {
-            if let Some(h) = self.hani() {
+        if self.hf_edit.is_none() && self.extent_is_mixed() {
+            if let Some(h) = self.range_of() {
                 let mut parts = Vec::new();
                 if h.body.start < h.body.end {
                     parts.push(Part::Body(h.body.clone()));
@@ -258,7 +258,7 @@ impl Writer {
                 for (t, tb) in self.doc.tables().enumerate() {
                     for (r, row) in tb.rows.iter().enumerate() {
                         for c in 0..row.len() {
-                            if h.fukumu(t, r, c) {
+                            if h.covers(t, r, c) {
                                 parts.push(Part::Cell { t, r, c, range: None });
                             }
                         }
@@ -386,7 +386,7 @@ impl Writer {
 
     /// [`Self::list_range_at_caret`], and whether the caret is in the first item of the list
     pub(crate) fn list_range_info(&mut self) -> Option<(Range<usize>, bool)> {
-        if self.hf_edit.is_some() || self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
+        if self.hf_edit.is_some() || self.target != Target::Body || self.ed.has_selection() || self.extent_is_mixed() {
             return None;
         }
         self.flush_target();
@@ -478,7 +478,7 @@ impl Writer {
                 })
                 .collect();
             self.para_ranged(Some(r), move |p| {
-                if !p.ind_itta && p.left_twips == 0 && p.first_line_twips == 0 && p.list == typeset::ListKind::None {
+                if !p.indent_explicit && p.left_twips == 0 && p.first_line_twips == 0 && p.list == typeset::ListKind::None {
                     if let Some((left, first)) = p.style_id.as_ref().and_then(|i| of_style.get(i)) {
                         (p.left_twips, p.first_line_twips) = (*left, *first);
                     }
@@ -542,7 +542,7 @@ impl Writer {
         if self.refuse_external_table() {
             return;
         }
-        let paragraph_too = if self.hf_edit.is_none() && self.hirosa_mazaru() {
+        let paragraph_too = if self.hf_edit.is_none() && self.extent_is_mixed() {
             true
         } else {
             let sel = self.scope_ed().selection();
@@ -589,7 +589,7 @@ impl Writer {
     /// the border of the button on all of them when nothing is selected (sdkjs
     /// `controller_SetParagraphBorders`). `None` with a selection or outside the body
     pub(crate) fn joined_range_at_caret(&mut self) -> Option<Range<usize>> {
-        if self.hf_edit.is_some() || self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
+        if self.hf_edit.is_some() || self.target != Target::Body || self.ed.has_selection() || self.extent_is_mixed() {
             return None;
         }
         self.flush_target();
@@ -696,7 +696,7 @@ impl Writer {
         }
         if own {
             // The 0 is said only where a style could have an indent
-            p.ind_itta = p.style_id.is_some();
+            p.indent_explicit = p.style_id.is_some();
             p.ind_chars = None;
         }
     }
@@ -900,7 +900,7 @@ impl Writer {
     }
 
     /// Select all (Ctrl+A, the Select All button): the whole document, tables included. With a
-    /// table in the document it is a selection across texts ([`Self::hani`]), so that a
+    /// table in the document it is a selection across texts ([`Self::range_of`]), so that a
     /// character button reaches the cells, Delete takes the tables out and Copy takes them.
     pub(crate) fn select_all_doc(&mut self) {
         let main = std::ptr::eq::<Editor>(self.editor_ref(), &self.ed);
@@ -909,10 +909,10 @@ impl Writer {
             return;
         }
         self.flush_target();
-        let cell_end = |t: usize, r: usize, c: usize, this: &Self| Ten { cell: Some((t, r, c)), byte: this.ten_no_text(Some((t, r, c))).len() };
+        let cell_end = |t: usize, r: usize, c: usize, this: &Self| TextPoint { cell: Some((t, r, c)), byte: this.ten_no_text(Some((t, r, c))).len() };
         let first = match self.doc.blocks.first() {
-            Some(typeset::Block::Table(_)) => Ten { cell: Some((0, 0, 0)), byte: 0 },
-            _ => Ten { cell: None, byte: 0 },
+            Some(typeset::Block::Table(_)) => TextPoint { cell: Some((0, 0, 0)), byte: 0 },
+            _ => TextPoint { cell: None, byte: 0 },
         };
         let last = match self.doc.blocks.last() {
             Some(typeset::Block::Table(tb)) => {
@@ -921,18 +921,18 @@ impl Writer {
                 let c = tb.rows.get(r).map_or(0, |row| row.len().saturating_sub(1));
                 cell_end(t, r, c, self)
             }
-            _ => Ten { cell: None, byte: self.doc.body_text().len() },
+            _ => TextPoint { cell: None, byte: self.doc.body_text().len() },
         };
-        self.hirosa = Some((first, last));
-        if self.hani().is_none() {
-            self.hirosa = None;
+        self.extent = Some((first, last));
+        if self.range_of().is_none() {
+            self.extent = None;
             self.ed.select_all();
         }
     }
 
     /// Whether something is selected for a look that is not put on the word at the caret
     pub(crate) fn has_fmt_selection(&self) -> bool {
-        (self.hf_edit.is_none() && self.hirosa_mazaru()) || self.scope_ed().has_selection()
+        (self.hf_edit.is_none() && self.extent_is_mixed()) || self.scope_ed().has_selection()
     }
 
     /// The paragraph the caret (or the start of the selection) is in
@@ -996,10 +996,10 @@ impl Writer {
     /// The selected text as a fragment with its looks, for Copy and Cut. `None` when the
     /// selection is not one text of the document (a selection across texts, a panel)
     pub(crate) fn selection_fragment(&self) -> Option<(String, typeset::Fragment)> {
-        if self.shape_text.is_some() && self.hirosa.is_none() && std::ptr::eq::<Editor>(self.editor_ref(), &self.shape_ed) {
+        if self.shape_text.is_some() && self.extent.is_none() && std::ptr::eq::<Editor>(self.editor_ref(), &self.shape_ed) {
             return self.shape_selection_fragment();
         }
-        if self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+        if self.extent.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
             return None;
         }
         let sel = self.ed.selection();
@@ -1015,8 +1015,8 @@ impl Writer {
 
     /// The blocks a selection across texts covers, for Copy: the paragraphs of the body part cut to
     /// the selection, and the selected rows or cells of each table as a table of its own
-    pub(crate) fn hirosa_blocks(&self) -> Vec<typeset::Block> {
-        let Some(h) = self.hani() else { return Vec::new() };
+    pub(crate) fn extent_blocks(&self) -> Vec<typeset::Block> {
+        let Some(h) = self.range_of() else { return Vec::new() };
         let mut out = Vec::new();
         let (mut at, mut ti) = (0usize, 0usize);
         for b in &self.doc.blocks {
@@ -1054,12 +1054,12 @@ impl Writer {
 
     /// Keeps the looks of what was just copied, to put them back when it is pasted here
     pub(crate) fn remember_copied(&self) {
-        if self.hirosa.is_some() {
+        if self.extent.is_some() {
             // A selection across texts: the paragraphs and the tables it covers
-            let blocks = self.hirosa_blocks();
+            let blocks = self.extent_blocks();
             let styles = self.styles_of(&blocks);
             let (notes, note_styles) = self.notes_of(&blocks);
-            keep_clip(Clip { text: self.hirosa_text(), frag: Default::default(), blocks, from: self.doc_no, styles: [styles, note_styles].concat(), notes, lists: self.doc.list_defs.clone() });
+            keep_clip(Clip { text: self.extent_text(), frag: Default::default(), blocks, from: self.doc_no, styles: [styles, note_styles].concat(), notes, lists: self.doc.list_defs.clone() });
         } else if let Some((text, frag)) = self.selection_fragment() {
             let paras: Vec<_> = frag.paras.iter().cloned().map(typeset::Block::Para).collect();
             let (notes, note_styles) = self.notes_of(&paras);
@@ -1279,7 +1279,7 @@ impl Writer {
                 _ => (table, row, self.doc.tables().nth(table).map_or(0, |t| t.grid_of(row, col).start)),
             };
             let Some(from) = only_table.filter(|_| !crate::exttable::is_external(&self.doc, table)) else { return false };
-            let selected = self.hirosa.take().is_some();
+            let selected = self.extent.take().is_some();
             self.flush_target();
             let Some(t) = self.table_mut(table) else { return false };
             let (row, g) = if !selected && from.grid_width() == t.grid_width() {
@@ -1292,9 +1292,9 @@ impl Writer {
             let col = t.cell_at_grid(row, g);
             self.retarget_fresh(Target::Cell { table, row, col });
         } else {
-            if self.hirosa.is_some() {
+            if self.extent.is_some() {
                 let all = self.all_selected();
-                self.hirosa_torisaru();
+                self.extent_remove();
                 self.plain_after_all(all);
             }
             if self.target != Target::Body {
@@ -1318,7 +1318,7 @@ impl Writer {
     /// Puts blocks (pasted Markdown) in the body at the caret; the selection goes. False when the
     /// caret is not in the body
     pub(crate) fn paste_blocks(&mut self, blocks: &[typeset::Block]) -> bool {
-        if self.target != Target::Body || self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+        if self.target != Target::Body || self.extent.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
             return false;
         }
         self.flush_target();
@@ -1347,11 +1347,11 @@ impl Writer {
 
     /// Puts the looks of a copied fragment on the text that was just pasted at `at`
     pub(crate) fn paste_looks(&mut self, at: usize, frag: &typeset::Fragment, into_empty: bool) {
-        if self.shape_text.is_some() && self.hirosa.is_none() && std::ptr::eq::<Editor>(self.editor_ref(), &self.shape_ed) {
+        if self.shape_text.is_some() && self.extent.is_none() && std::ptr::eq::<Editor>(self.editor_ref(), &self.shape_ed) {
             self.shape_paste_looks(at, frag, into_empty);
             return;
         }
-        if self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+        if self.extent.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
             return;
         }
         self.flush_target();

@@ -235,22 +235,22 @@ impl Writer {
         // まま(`doc.blocks` は分けません)で、画面はそのうち 1 つの
         // セクションだけを見せます。1 つしか無い文書ではタブを出しません
         let groups = self.sections();
-        let ima = self.sect_view.min(groups.len().saturating_sub(1));
+        let now_at = self.sect_view.min(groups.len().saturating_sub(1));
         let papers_bar = (groups.len() > 1).then(|| {
             let mut bar = div().flex().flex_row().items_center().gap_1()
                 .px_3().py_1().bg(crate::dk::lc(0xF1F3F5))
                 .border_t_1().border_color(crate::dk::lc(0xD5DBE0));
             for (gi, (first, _last)) in groups.iter().copied().enumerate() {
-                let on = gi == ima;
-                let yoko = self
+                let on = gi == now_at;
+                let horizontal = self
                     .page_papers
                     .get(first)
                     .is_some_and(|q| q.width_mm > q.height_mm);
-                let muki = if yoko { ui::t!("orient_landscape") } else { ui::t!("orient_portrait") };
+                let direction = if horizontal { ui::t!("orient_landscape") } else { ui::t!("orient_portrait") };
                 // Count the tabs, do not print the pages they hold. A page
                 // number moves as soon as the text above it changes, so a tab
                 // named after one renames itself while you edit (2026-09-22).
-                let na = format!("{} {muki}", ui::tf!("section_n", gi + 1));
+                let the_name = format!("{} {direction}", ui::tf!("section_n", gi + 1));
                 bar = bar.child(div()
                     .id(SharedString::from(format!("paper{gi}")))
                     .px_3().py_1().rounded_sm().cursor_pointer()
@@ -258,7 +258,7 @@ impl Writer {
                     .border_1().border_color(if on { crate::dk::lc(0x1B6E3C) } else { crate::dk::lc(0xD5DBE0) })
                     .text_size(px(us * 11.5))
                     .text_color(if on { crate::dk::lc(0x1B6E3C) } else { crate::dk::lc(0x4A5560) })
-                    .child(SharedString::from(na))
+                    .child(SharedString::from(the_name))
                     .on_click(cx.listener(move |t, _, _, cx| { t.show_section(gi); cx.notify() })));
             }
             bar

@@ -237,8 +237,8 @@ fn to_out(v: &Value) -> Option<Out> {
         // A moment with a zone becomes an aware datetime (zoneinfo), so that
         // Python and Polars see the same moment and zone
         Value::Zoned { unix, zone, .. } => Python::attach(|py| -> PyResult<Py<PyAny>> {
-            let zi = py.import("zoneinfo")?.getattr("ZoneInfo")?.call1((zone.as_str(),))?;
-            let dt = py.import("datetime")?.getattr("datetime")?.getattr("fromtimestamp")?.call1((*unix, zi))?;
+            let zone_info = py.import("zoneinfo")?.getattr("ZoneInfo")?.call1((zone.as_str(),))?;
+            let dt = py.import("datetime")?.getattr("datetime")?.getattr("fromtimestamp")?.call1((*unix, zone_info))?;
             Ok(dt.unbind())
         })
         .ok()
@@ -337,7 +337,7 @@ fn time_frac(v: &Bound<'_, PyAny>) -> PyResult<f64> {
 ///
 /// 言語は処理系に1つしかありません。1つの Python の中で2冊を別の言語で
 /// 作ると、**後から開いたほうの言語で両方とも保存されます**。
-pub(crate) fn kotoba(lang: Option<&str>) {
+pub(crate) fn set_language_of(lang: Option<&str>) {
     if let Some(t) = lang {
         typeset::font::set_default_language(&book::lang::decide(Some(t)));
     }
@@ -371,7 +371,7 @@ impl PyBook {
     #[new]
     #[pyo3(signature = (lang = None))]
     fn new(lang: Option<&str>) -> PyBook {
-        kotoba(lang);
+        set_language_of(lang);
         PyBook {
             inner: Arc::new(Mutex::new(Inner { damaged: None,
                 book: book::Book::new(),
@@ -405,7 +405,7 @@ impl PyBook {
                 )));
             }
         }
-        kotoba(lang);
+        set_language_of(lang);
         let platform = match platform.map(|p| p.to_ascii_lowercase()) {
             None => book::Platform::Windows,
             Some(p) if p == "windows" => book::Platform::Windows,
@@ -2152,7 +2152,7 @@ impl PySheet {
 
     #[setter]
     fn set_orientation(&self, value: &str) -> PyResult<()> {
-        let yoko = match value {
+        let horizontal = match value {
             "landscape" => true,
             "portrait" => false,
             _ => {
@@ -2162,7 +2162,7 @@ impl PySheet {
             }
         };
         self.with(|s| {
-            s.landscape = yoko;
+            s.landscape = horizontal;
             Ok(())
         })
     }
@@ -2249,13 +2249,13 @@ impl PySheet {
 
     #[setter]
     fn set_auto_filter(&self, value: Option<&str>) -> PyResult<()> {
-        let hani = value.map(parse_range).transpose()?;
+        let range_of = value.map(parse_range).transpose()?;
         self.with(|s| {
-            if hani.is_some() {
+            if range_of.is_some() {
                 not_large_table(s)?;
             }
             s.tables.retain(|t| !t.filter);
-            if let Some((a, b)) = hani {
+            if let Some((a, b)) = range_of {
                 // **見た目の付かない表**として持ちます。帯や色は付けません —
                 // 頼まれたのは絞り込みのボタンだけです
                 s.tables.push(book::TableDef {
@@ -3637,7 +3637,7 @@ fn print_pages(make: Bound<'_, PyAny>, printer: Option<String>, copies: u32) -> 
 /// `font` は日本語の字に使う書体の名前(None なら機械の既定)
 #[pyfunction]
 #[pyo3(signature = (tex, size_pt = 11.0, color = None, font = None))]
-fn suushiki_png<'py>(
+fn formula_png<'py>(
     py: Python<'py>,
     tex: &str,
     size_pt: f32,
@@ -3647,7 +3647,7 @@ fn suushiki_png<'py>(
     let bytes = typeset::font::for_document(font)
         .ok()
         .and_then(|(f, _)| typeset::font::load(f).ok());
-    let k = typeset::math::kumu_iro(tex, size_pt, bytes.as_deref(), color)
+    let k = typeset::math::set_coloured(tex, size_pt, bytes.as_deref(), color)
         .map_err(PyValueError::new_err)?;
     Ok((pyo3::types::PyBytes::new(py, &k.png), k.w_mm, k.h_mm))
 }
@@ -3655,11 +3655,11 @@ fn suushiki_png<'py>(
 /// **数式を組む(SVG)。** `officework.tex.to_svg` の中身。字は輪郭になる
 #[pyfunction]
 #[pyo3(signature = (tex, size_pt = 11.0, color = None, font = None))]
-fn suushiki_svg(tex: &str, size_pt: f32, color: Option<&str>, font: Option<&str>) -> PyResult<String> {
+fn formula_svg(tex: &str, size_pt: f32, color: Option<&str>, font: Option<&str>) -> PyResult<String> {
     let bytes = typeset::font::for_document(font)
         .ok()
         .and_then(|(f, _)| typeset::font::load(f).ok());
-    typeset::math::kumu_svg(tex, size_pt, bytes.as_deref(), color).map_err(PyValueError::new_err)
+    typeset::math::set_svg(tex, size_pt, bytes.as_deref(), color).map_err(PyValueError::new_err)
 }
 
 
@@ -3744,8 +3744,8 @@ fn _sheet(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // 数式(typst + mitex)。tex.py が呼ぶ
     // print_out on Windows (officework/_spool.py)
     m.add_function(wrap_pyfunction!(print_pages, m)?)?;
-    m.add_function(wrap_pyfunction!(suushiki_png, m)?)?;
-    m.add_function(wrap_pyfunction!(suushiki_svg, m)?)?;
+    m.add_function(wrap_pyfunction!(formula_png, m)?)?;
+    m.add_function(wrap_pyfunction!(formula_svg, m)?)?;
     // docx の束縛。**同じ .so に同居させる** — maturin が組む拡張は1つなので、
     // 副モジュールとして建て、officework/_doc.py が `officework.doc` の名前で受ける
     doc::register(m)?;

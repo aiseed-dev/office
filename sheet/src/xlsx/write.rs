@@ -1761,15 +1761,15 @@ pub(super) fn patch_core_props(orig: &str, p: &book::BookProps) -> String {
 pub fn to_template(bytes: &[u8]) -> Result<Vec<u8>, String> {
     const FROM: &str = "spreadsheetml.sheet.main+xml";
     const TO: &str = "spreadsheetml.template.main+xml";
-    let mut zin = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut zip_in = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut out = std::io::Cursor::new(Vec::new());
     {
         let mut zout = zip::ZipWriter::new(&mut out);
         let opts: zip::write::FileOptions<'_, ()> =
             zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         let mut swapped = false;
-        for i in 0..zin.len() {
-            let mut f = zin.by_index(i).map_err(|e| e.to_string())?;
+        for i in 0..zip_in.len() {
+            let mut f = zip_in.by_index(i).map_err(|e| e.to_string())?;
             let name = f.name().to_string();
             let mut buf = Vec::new();
             std::io::copy(&mut f, &mut buf).map_err(|e| e.to_string())?;
@@ -2008,7 +2008,7 @@ impl Cells<'_> {
         if self.sh.col_hidden.contains(&c) {
             return 0.0;
         }
-        self.sh.col_haba_mm(c, self.basis) * 96.0 / 25.4
+        self.sh.col_width_mm(c, self.basis) * 96.0 / 25.4
     }
 
     fn row_px(&self, r: u32) -> f32 {
@@ -2208,8 +2208,8 @@ pub(super) fn shape_anchor_xml(sp: &book::SheetShape, id: u32) -> String {
     shape_xml(sp, id, None)
 }
 
-/// 図形1つ。`naka_off` を渡すと**束の子**(`xdr:sp` だけ)を返します
-pub(super) fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i64)>) -> String {
+/// 図形1つ。`inner_off` を渡すと**束の子**(`xdr:sp` だけ)を返します
+pub(super) fn shape_xml(sp: &book::SheetShape, id: u32, inner_off: Option<(i64, i64)>) -> String {
     let (cx, cy) = ((sp.width_px * 9525.0) as i64, (sp.height_px * 9525.0) as i64);
     // 不透明度は srgbClr の子 a:alpha(10万分率)。1.0 なら書かない
     let alpha = if sp.alpha < 0.999 {
@@ -2397,7 +2397,7 @@ pub(super) fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i
     let xfrm = xfrm_attrs;
     // **中身(`xdr:sp`)は束の子としても使います。** `off` は束の中での
     // 位置(EMU)で、束ねていないときは 0,0 です
-    let (off_x, off_y) = naka_off.unwrap_or((0, 0));
+    let (off_x, off_y) = inner_off.unwrap_or((0, 0));
     let sp_xml = format!(
         concat!(
             "<xdr:sp macro=\"\" textlink=\"\">",
@@ -2419,7 +2419,7 @@ pub(super) fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i
         effect = effect,
         txt = txt,
     );
-    if naka_off.is_some() {
+    if inner_off.is_some() {
         return sp_xml;
     }
     let (cx, cy) = if book::SheetShape::lies(sp.rot) { (cy, cx) } else { (cx, cy) };
@@ -2482,7 +2482,7 @@ fn group_anchor_xml(sps: &[&book::SheetShape], id: u32, cells: &Cells) -> String
     // own column widths and row heights; it is anchored at the cell that
     // holds its top left corner (an offset stays within its cell)
     let px = |sp: &book::SheetShape| -> (f32, f32) { cells.abs(sp.at, sp.dx_px, sp.dy_px) };
-    let atama = sps
+    let head_at = sps
         .iter()
         .min_by(|a, b| {
             let (ax, ay) = px(a);
@@ -2491,7 +2491,7 @@ fn group_anchor_xml(sps: &[&book::SheetShape], id: u32, cells: &Cells) -> String
         })
         .copied()
         .expect("束が空");
-    let (bx, by) = px(atama);
+    let (bx, by) = px(head_at);
     let mut w = 0.0f32;
     let mut h = 0.0f32;
     for sp in sps {
@@ -2523,7 +2523,7 @@ fn group_anchor_xml(sps: &[&book::SheetShape], id: u32, cells: &Cells) -> String
             "{ko}",
             "</xdr:grpSp>{client}</xdr:oneCellAnchor>"
         ),
-        client = client_data(atama.no_print),
+        client = client_data(head_at.no_print),
         col = at.col,
         row = at.row,
         dx = (adx * 9525.0).round() as i64,
@@ -2531,7 +2531,7 @@ fn group_anchor_xml(sps: &[&book::SheetShape], id: u32, cells: &Cells) -> String
         cx = cx,
         cy = cy,
         id = id,
-        g = atama.group,
+        g = head_at.group,
         ko = ko,
     )
 }
@@ -3310,12 +3310,12 @@ pub(super) fn picture_parts(data: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
 /// 振り仮名の表示も消えます。
 /// Whether the phonetic text of an original `<si>` (its `<rPh>` parts joined) is the reading
 /// the model has. A string without `<rPh>` is always the same (its runs are carried)
-fn ruby_unchanged(naka: &str, ruby: Option<&str>) -> bool {
-    if !naka.contains("<rPh") {
+fn ruby_unchanged(inner_xml: &str, ruby: Option<&str>) -> bool {
+    if !inner_xml.contains("<rPh") {
         return ruby.is_none();
     }
     let mut joined = String::new();
-    let mut rest = naka;
+    let mut rest = inner_xml;
     while let Some(a) = rest.find("<rPh") {
         let after = &rest[a..];
         let Some(z) = after.find("</rPh>") else { break };
@@ -3455,8 +3455,8 @@ fn phonetic_pr_xml(
 }
 
 /// The body of an original `<si>` with its `<phoneticPr>` replaced by `pr` (added when it had none)
-fn with_phonetic_pr(naka: &str, pr: &str) -> String {
-    let mut body = naka.to_string();
+fn with_phonetic_pr(inner_xml: &str, pr: &str) -> String {
+    let mut body = inner_xml.to_string();
     if let Some(a) = body.find("<phoneticPr") {
         let z = match body[a..].find("/>").map(|i| (i, 2)).zip(body[a..].find("</phoneticPr>").map(|i| (i, 13))) {
             Some(((x, lx), (y, ly))) => if x < y { a + x + lx } else { a + y + ly },

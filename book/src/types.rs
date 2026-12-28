@@ -123,7 +123,7 @@ impl Value {
             // (2026-09-03 発注者)。有効数字15桁です。前はここで
             // 「小数部が 1e-10 未満なら整数」という当てずっぽうをしていて、
             // 本物の小さな数まで 0 と出していました
-            Value::Number(n) => crate::fmt::hyoujun_no_ji(*n),
+            Value::Number(n) => crate::fmt::general_text(*n),
             Value::Text(s) => s.clone(),
             Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
             Value::Error(e) => e.clone(),
@@ -836,8 +836,8 @@ impl Cell {
         // **行頭に空白があれば字です**(2026-08-31)。「　　2020」は
         // 字下げした見出しであって数ではありません。数にすると空白ごと
         // 消えて、桁の揃った帳票が崩れます
-        let atama_aki = s.starts_with(|c: char| c.is_whitespace());
-        if !atama_aki {
+        let leading_blank = s.starts_with(|c: char| c.is_whitespace());
+        if !leading_blank {
             // `nan`, `inf` and a number too large for a cell are text
             if let Some(n) = t.parse::<f64>().ok().filter(|n| n.is_finite()) {
                 return Cell { formula: None, value: Value::Number(n), fmt: Default::default() };
@@ -1178,7 +1178,7 @@ pub struct Sheet {
     /// **Column widths in millimetres**, the length on paper, the same
     /// measure a docx table keeps (decided 2026-09-23). A column not in it
     /// takes [`Self::default_col_mm`], and then the default width
-    /// ([`Sheet::col_haba_mm`]). The screen, the print and every command
+    /// ([`Sheet::col_width_mm`]). The screen, the print and every command
     /// work in this; the xlsx unit (digits of the default font) is turned
     /// into it when a file is read ([`ColBasis`]), and back when it is saved
     pub col_mm: BTreeMap<u32, f32>,
@@ -1564,7 +1564,7 @@ pub struct Sheet {
 impl Sheet {
     /// **The width of a column in millimetres**: its own, the sheet's
     /// default, or the default width of the workbook's conversion
-    pub fn col_haba_mm(&self, c: u32, basis: &ColBasis) -> f32 {
+    pub fn col_width_mm(&self, c: u32, basis: &ColBasis) -> f32 {
         self.col_mm
             .get(&c)
             .copied()
@@ -2850,16 +2850,16 @@ fn hand_pts(
             if r > 0.01 {
                 // 角ごとに4分の1円を6辺で(紙の角丸と同じ刻み)。
                 // SVG は y が下向きなので、右下 → 左下 → 左上 → 右上
-                let kado = |cx: f32, cy: f32, kara: f32| {
+                let corner = |cx: f32, cy: f32, from_angle: f32| {
                     (0..=6).map(move |i| {
-                        let t = kara + i as f32 / 6.0 * std::f32::consts::FRAC_PI_2;
+                        let t = from_angle + i as f32 / 6.0 * std::f32::consts::FRAC_PI_2;
                         (cx + r * t.cos(), cy + r * t.sin())
                     })
                 };
-                let pts: Vec<(f32, f32)> = kado(rx + rw - r, ry + rh - r, 0.0)
-                    .chain(kado(rx + r, ry + rh - r, std::f32::consts::FRAC_PI_2))
-                    .chain(kado(rx + r, ry + r, std::f32::consts::PI))
-                    .chain(kado(rx + rw - r, ry + r, std::f32::consts::PI * 1.5))
+                let pts: Vec<(f32, f32)> = corner(rx + rw - r, ry + rh - r, 0.0)
+                    .chain(corner(rx + r, ry + rh - r, std::f32::consts::FRAC_PI_2))
+                    .chain(corner(rx + r, ry + r, std::f32::consts::PI))
+                    .chain(corner(rx + rw - r, ry + r, std::f32::consts::PI * 1.5))
                     .collect();
                 out.push((pts, true));
             } else {
@@ -4243,7 +4243,7 @@ impl Sheet {
         if let Some(d) = &self.data {
             return (d.rows() as u32 + 1, d.cols() as u32);
         }
-        let miru = |c: &Cell| {
+        let look_at = |c: &Cell| {
             !matches!(c.value, Value::Empty)
                 || c.formula.is_some()
                 || c.fmt.borders != Borders::default()
@@ -4252,14 +4252,14 @@ impl Sheet {
         let (rows, mut cols) = self
             .cells
             .iter()
-            .filter(|(_, c)| miru(c))
+            .filter(|(_, c)| look_at(c))
             .fold((0, 0), |(r, c), (p, _)| (r.max(p.row + 1), c.max(p.col + 1)));
         // **左の罫線しか無い列は、前の列の右端です**(2026-08-31)。
         // 表の右の縁を、隣の列の「左」として書いてある帳票が多く、その1列を
         // 数えると紙が1枚増えます(国税庁の酒税の表は5シート中4つがこの形)
         while cols > 0 {
             let c = cols - 1;
-            let hidari_dake = self.cells.iter().filter(|(p, _)| p.col == c).all(|(_, x)| {
+            let only_left = self.cells.iter().filter(|(p, _)| p.col == c).all(|(_, x)| {
                 matches!(x.value, Value::Empty)
                     && x.formula.is_none()
                     && x.fmt.fill.is_none()
@@ -4267,7 +4267,7 @@ impl Sheet {
                     && !x.fmt.borders.bottom.on
                     && !x.fmt.borders.right.on
             });
-            if hidari_dake {
+            if only_left {
                 cols -= 1;
             } else {
                 break;
@@ -4278,7 +4278,7 @@ impl Sheet {
         // not be in the file
         let mut rows = rows;
         for (tl, br) in &self.merges {
-            if self.cells.get(tl).is_some_and(miru) {
+            if self.cells.get(tl).is_some_and(look_at) {
                 rows = rows.max(br.row + 1);
                 cols = cols.max(br.col + 1);
             }
@@ -4829,9 +4829,9 @@ mod col_basis_tests {
     /// Mac workbook keeps its sizes
     #[test]
     fn excel_prints_rows_and_columns_by_the_default_font() {
-        let yu = ColBasis::new(Platform::Windows, 0.5562 * 11.0).excel_print("游ゴシック", 0.5562 * 11.0);
-        assert!((yu.print_row_pt(18.75) - 18.48).abs() < 0.001, "{}", yu.print_row_pt(18.75));
-        let w14 = yu.print_col_mm(yu.chars_to_mm(14.0)) * 72.0 / 25.4;
+        let yu_gothic = ColBasis::new(Platform::Windows, 0.5562 * 11.0).excel_print("游ゴシック", 0.5562 * 11.0);
+        assert!((yu_gothic.print_row_pt(18.75) - 18.48).abs() < 0.001, "{}", yu_gothic.print_row_pt(18.75));
+        let w14 = yu_gothic.print_col_mm(yu_gothic.chars_to_mm(14.0)) * 72.0 / 25.4;
         assert!((w14 - 85.68).abs() < 0.1, "{w14}");
         let ms = ColBasis::new(Platform::Windows, 5.5).excel_print("ＭＳ Ｐゴシック", 5.5);
         assert!((ms.print_row_pt(18.75) - 16.92).abs() < 0.001, "{}", ms.print_row_pt(18.75));
@@ -4866,10 +4866,10 @@ mod col_basis_tests {
     /// Windows and 572pt on a Mac
     #[test]
     fn the_same_widths_are_narrower_on_windows_than_on_a_mac() {
-        let haba = [1.875f32, 10.0, 4.75, 21.375, 5.625, 7.875, 9.625, 7.625, 4.0, 18.125, 4.5];
+        let wide = [1.875f32, 10.0, 4.75, 21.375, 5.625, 7.875, 9.625, 7.625, 4.0, 18.125, 4.5];
         let win = ColBasis::new(Platform::Windows, 5.5);
         let mac = ColBasis::new(Platform::Mac, 5.5);
-        let pt = |b: &ColBasis| haba.iter().map(|w| b.chars_to_mm(*w)).sum::<f32>() * 72.0 / 25.4;
+        let pt = |b: &ColBasis| wide.iter().map(|w| b.chars_to_mm(*w)).sum::<f32>() * 72.0 / 25.4;
         assert!((pt(&win) - 499.5).abs() < 0.1, "Windows で {}pt", pt(&win));
         assert!((pt(&mac) - 572.0).abs() < 0.1, "Mac で {}pt", pt(&mac));
     }

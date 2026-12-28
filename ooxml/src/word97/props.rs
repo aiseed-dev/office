@@ -33,8 +33,8 @@ pub fn sprms(g: &[u8]) -> Vec<(u16, &[u8])> {
                         if s == 0xC615 {
                             p += nd * 4;
                         }
-                        let na = u8_at(g, p) as usize;
-                        (o + 1, p + 1 + na * 3 - (o + 1))
+                        let the_name = u8_at(g, p) as usize;
+                        (o + 1, p + 1 + the_name * 3 - (o + 1))
                     } else {
                         (o + 1, cb)
                     }
@@ -525,17 +525,17 @@ pub fn apply_pap(p: &mut Pap, g: &[u8]) {
                     p.tabs_del.push(i16_at(d, 1 + i * 2));
                 }
                 let mut o = 1 + nd * 4;
-                let na = u8_at(d, o) as usize;
+                let the_name = u8_at(d, o) as usize;
                 o += 1;
-                for i in 0..na {
-                    p.tabs_add.push((i16_at(d, o + i * 2), u8_at(d, o + na * 2 + i)));
+                for i in 0..the_name {
+                    p.tabs_add.push((i16_at(d, o + i * 2), u8_at(d, o + the_name * 2 + i)));
                 }
             }
             0xC60D => {
                 // PChgTabsPapxOperand: additions only
-                let na = u8_at(d, 0) as usize;
-                for i in 0..na {
-                    p.tabs_add.push((i16_at(d, 1 + i * 2), u8_at(d, 1 + na * 2 + i)));
+                let the_name = u8_at(d, 0) as usize;
+                for i in 0..the_name {
+                    p.tabs_add.push((i16_at(d, 1 + i * 2), u8_at(d, 1 + the_name * 2 + i)));
                 }
             }
             _ => {}

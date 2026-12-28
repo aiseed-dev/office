@@ -1117,7 +1117,7 @@ fn protect_table(t: &BookTheme) -> Option<Table> {
                 // **範囲ごとの保護**(2026-08-30)。`名前=範囲` を並べます
                 s.protect_ranges
                     .iter()
-                    .map(|(na, r)| if na.is_empty() { r.clone() } else { format!("{na}={r}") })
+                    .map(|(the_name, r)| if the_name.is_empty() { r.clone() } else { format!("{the_name}={r}") })
                     .collect::<Vec<_>>()
                     .join("、"),
             ]
@@ -1147,12 +1147,12 @@ fn read_protect(t: &mut BookTheme, rows: &[Vec<String>]) {
             .map(|x| words::which(&syms, x).unwrap_or(x).to_string())
             .collect();
         // 範囲ごとの保護。`名前=範囲` か、範囲だけ
-        let hani: Vec<(String, String)> = pick(row, 3)
+        let range_of: Vec<(String, String)> = pick(row, 3)
             .split(['、', ','])
             .map(|x| x.trim())
             .filter(|x| !x.is_empty())
             .map(|x| match x.split_once('=') {
-                Some((na, r)) => (na.trim().to_string(), r.trim().to_string()),
+                Some((the_name, r)) => (the_name.trim().to_string(), r.trim().to_string()),
                 None => (String::new(), x.to_string()),
             })
             .collect();
@@ -1161,8 +1161,8 @@ fn read_protect(t: &mut BookTheme, rows: &[Vec<String>]) {
         if s.protected == Some(true) {
             s.protect_allow = Some(names);
         }
-        if !hani.is_empty() {
-            s.protect_ranges = hani;
+        if !range_of.is_empty() {
+            s.protect_ranges = range_of;
         }
     }
 }
@@ -1215,8 +1215,8 @@ fn read_print(t: &mut BookTheme, rows: &[Vec<String>]) {
         }
         // **列は6つでも7つでも読みます。** 7つは古い形(横と縦が別の欄)、
         // 6つが今の形(「横,縦」の1欄)です
-        let furui = row.len() >= 7;
-        if furui {
+        let older = row.len() >= 7;
+        if older {
             if let Ok(v) = pick(row, 2).parse() {
                 s.fit_to_w = Some(v);
             }
@@ -1231,7 +1231,7 @@ fn read_print(t: &mut BookTheme, rows: &[Vec<String>]) {
                 s.fit_to_h = Some(v);
             }
         }
-        let z = if furui { 1 } else { 0 };
+        let z = if older { 1 } else { 0 };
         s.print_headings = read_yes_no(pick(row, 3 + z)).or(s.print_headings);
         s.print_title_rows = read_rows(pick(row, 4 + z)).or(s.print_title_rows);
         s.print_title_cols = read_cols(pick(row, 5 + z)).or(s.print_title_cols);
@@ -1339,9 +1339,9 @@ fn read_hf(t: &mut BookTheme, rows: &[Vec<String>]) {
             "header", "footer", "header_even", "footer_even", "header_first", "footer_first",
         ];
         const TARGETS: &[&str] = &["all_pages", "even_page", "first_page"];
-        let doko = words::which(SPOTS, &where_at);
-        let itsu = words::which(TARGETS, &target).unwrap_or("all_pages");
-        match (doko, itsu) {
+        let where_to = words::which(SPOTS, &where_at);
+        let when = words::which(TARGETS, &target).unwrap_or("all_pages");
+        match (where_to, when) {
             (Some("header"), "all_pages") => s.header = Some(text),
             (Some("footer"), "all_pages") => s.footer = Some(text),
             (Some("header"), "even_page") | (Some("header_even"), _) => {
@@ -1589,9 +1589,9 @@ fn read_paper(t: &mut BookTheme, rows: &[Vec<String>]) {
         if let Ok(z) = pick(row, 5).parse() {
             s.zoom_scale = Some(z);
         }
-        let naka = pick(row, 6);
-        if !naka.is_empty() {
-            let mut it = naka.split(',');
+        let inner_xml = pick(row, 6);
+        if !inner_xml.is_empty() {
+            let mut it = inner_xml.split(',');
             s.h_centered = Some(it.next().is_some_and(|v| v.trim() == "true"));
             s.v_centered = Some(it.next().is_some_and(|v| v.trim() == "true"));
         }
@@ -2233,7 +2233,7 @@ mod words_watch {
     fn the_old_three_column_header_table_still_reads() {
         let _lang = crate::font::lang_lock();
         crate::font::set_default_language("ja");
-        let furui = "\
+        let older = "\
 = テンプレート
 
 .ヘッダーとフッター
@@ -2245,7 +2245,7 @@ mod words_watch {
 |売上 |先頭フッター |&L初頁
 |===
 ";
-        let t = super::parse(furui).expect("古い形が読めない");
+        let t = super::parse(older).expect("古い形が読めない");
         let s = &t.sheets[0];
         assert_eq!(s.header.as_deref(), Some("&C題"), "ヘッダーが読めない");
         assert_eq!(s.header_even.as_deref(), Some("&L偶数"), "偶数のヘッダーが読めない");
@@ -2262,7 +2262,7 @@ mod words_watch {
     fn the_old_print_and_width_tables_still_read() {
         let _lang = crate::font::lang_lock();
         crate::font::set_default_language("ja");
-        let furui = "\
+        let older = "\
 = テンプレート
 
 .印刷
@@ -2279,7 +2279,7 @@ mod words_watch {
 |売上 | | | | | | |8.43 |13.50
 |===
 ";
-        let t = super::parse(furui).expect("古い形が読めない");
+        let t = super::parse(older).expect("古い形が読めない");
         let s = &t.sheets[0];
         assert_eq!(s.print_scale, Some(90), "倍率");
         assert_eq!((s.fit_to_w, s.fit_to_h), (Some(1), Some(0)), "紙に収める枚数");

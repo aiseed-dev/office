@@ -273,7 +273,7 @@ impl Writer {
     /// (with the styles it is based on), else the document's default. Returns the exact or
     /// at-least height when there is one, and the multiple otherwise.
     pub(crate) fn rp_line_eff(&self, p: &typeset::Paragraph) -> (Option<(f32, bool)>, f32) {
-        if p.line_pt.is_some() || p.line_itta {
+        if p.line_pt.is_some() || p.line_explicit {
             return (p.line_pt, p.spacing());
         }
         if let Some((_, pl)) = self.doc.para_chain(p) {
@@ -288,12 +288,12 @@ impl Writer {
     /// its style's (with the styles it is based on), else the document's default after-spacing.
     pub(crate) fn rp_space_eff(&self, p: &typeset::Paragraph) -> (f32, f32) {
         let chain = self.doc.para_chain(p).map(|(_, pl)| pl);
-        let before = if p.space_before_pt > 0.0 || p.before_itta {
+        let before = if p.space_before_pt > 0.0 || p.before_explicit {
             p.space_before_pt
         } else {
             chain.as_ref().and_then(|c| c.space_before_pt).unwrap_or(0.0)
         };
-        let after = if p.space_after_pt > 0.0 || p.after_itta {
+        let after = if p.space_after_pt > 0.0 || p.after_explicit {
             p.space_after_pt
         } else {
             chain.as_ref().and_then(|c| c.space_after_pt).or(self.doc.space_after_pt).unwrap_or(0.0)
@@ -439,7 +439,7 @@ impl Writer {
                 match rule {
                     0 => self.para(move |p| {
                         p.line_spacing = v.max(0.1);
-                        p.line_itta = true;
+                        p.line_explicit = true;
                         p.line_pt = None;
                     }),
                     r => self.para(move |p| p.line_pt = Some(((v * CM_PT).max(1.0), r == 2))),
@@ -447,12 +447,12 @@ impl Writer {
             }
             "p-sb" => self.para(move |p| {
                 p.space_before_pt = v * CM_PT;
-                p.before_itta = true;
+                p.before_explicit = true;
                 p.auto_before = Some(false);
             }),
             "p-sa" => self.para(move |p| {
                 p.space_after_pt = v * CM_PT;
-                p.after_itta = true;
+                p.after_explicit = true;
                 p.auto_after = Some(false);
             }),
             "p-il" => self.para(move |p| {
@@ -727,7 +727,7 @@ impl Writer {
                 self.para(move |p| match item {
                     0 => {
                         p.line_pt = None;
-                        p.line_itta = true;
+                        p.line_explicit = true;
                         if p.line_spacing <= 0.0 {
                             p.line_spacing = 1.0;
                         }
@@ -808,7 +808,7 @@ impl Writer {
         } else if id == "t-bg" {
             self.cell(move |c| {
                 c.shade = colour.map(hex);
-                c.shade_itta = true;
+                c.shade_explicit = true;
             });
         } else {
             self.para(move |p| p.shade = colour.map(hex));

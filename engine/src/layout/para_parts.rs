@@ -69,8 +69,8 @@ impl Numbers {
                 }
             }
             _ => {
-                let tsuzuku = para.list_id.is_some() && para.list_id == self.last_list_id;
-                if para.list_id.is_some() && !tsuzuku {
+                let continues = para.list_id.is_some() && para.list_id == self.last_list_id;
+                if para.list_id.is_some() && !continues {
                     // Another `w:num`: park the counters of the one that was running
                     // and take up the ones of this list (they are kept per `w:num`,
                     // so a bullet list between two numbered items does not restart
@@ -81,7 +81,7 @@ impl Numbers {
                     let (c, k) = self.parked.remove(&para.list_id.unwrap_or(0)).unwrap_or_default();
                     self.counters = c;
                     self.kinds = k;
-                } else if (self.list_interrupted || self.last_list_id.is_some()) && !tsuzuku {
+                } else if (self.list_interrupted || self.last_list_id.is_some()) && !continues {
                     // An item without a `w:num` of its own (a list made here) between
                     // the items of a numbered one is another list as well: the numbers
                     // of the first are kept for its next item
@@ -333,7 +333,7 @@ pub(super) struct ParaBox {
     /// Where the space between it and the paragraph before it begins
     pub(super) gap_top: f32,
     /// The space above it (mm)
-    pub(super) mae_mm: f32,
+    pub(super) space_above_mm: f32,
     /// Whether the paragraph before it, and the one after it, are in the same box
     pub(super) box_prev: bool,
     pub(super) box_next: bool,
@@ -367,7 +367,7 @@ pub(super) fn para_rules(sheet: &mut Sheet, look: &ParaLook, at: &ParaBox, mut y
     // text. (Before, the descent was taken in proportion to the line height,
     // which drew the rule through the lower half of the glyphs of a 26pt
     // title.)
-    let sita = y - BASE_UP_MM + (pen_sp(2) + pen_w(2) / 2.0) * PT_TO_MM;
+    let below = y - BASE_UP_MM + (pen_sp(2) + pen_w(2) / 2.0) * PT_TO_MM;
     // A paragraph that goes on in the same box without a `between` rule takes
     // no room for a bottom rule
     if !box_next || para.border.between {
@@ -375,7 +375,7 @@ pub(super) fn para_rules(sheet: &mut Sheet, look: &ParaLook, at: &ParaBox, mut y
     }
     // The top rule's centre is half its width below the top of the first
     // line's box
-    let ue = if para.border.top && !box_prev {
+    let above = if para.border.top && !box_prev {
         shade_top - BASE_UP_MM + pen_w(0) * PT_TO_MM / 2.0
     } else {
         // The rule between two paragraphs, drawn above the second one
@@ -395,8 +395,8 @@ pub(super) fn para_rules(sheet: &mut Sheet, look: &ParaLook, at: &ParaBox, mut y
     // The left and right lines run through the space between the paragraphs of
     // the box: this paragraph's lines start where the space after the one before
     // ended and end after its own space after when another paragraph follows
-    let v_top = if box_prev { gap_top - BASE_UP_MM } else { ue };
-    let v_bottom = if box_next { y + space_after_mm(para, base) - BASE_UP_MM } else { sita };
+    let v_top = if box_prev { gap_top - BASE_UP_MM } else { above };
+    let v_bottom = if box_next { y + space_after_mm(para, base) - BASE_UP_MM } else { below };
     // Each side is drawn with the width and the colour of its own
     // pen when the file stated one (`w:sz` and `w:color` of
     // `w:top`, ..., ECMA-376 17.3.1.24); without one, as before
@@ -404,19 +404,19 @@ pub(super) fn para_rules(sheet: &mut Sheet, look: &ParaLook, at: &ParaBox, mut y
         Some(p) if !p.is_none() => {
             let n = p.lines();
             let pt = p.line_pt() * (2 * n as usize - 1) as f32;
-            sheet.rules.extend(Rule { at, pt, rgb: p.rgb(), dash: p.dash() }.hiraku(n));
+            sheet.rules.extend(Rule { at, pt, rgb: p.rgb(), dash: p.dash() }.expand(n));
         }
         _ => sheet.rules.push(Rule::new(at)),
     };
     if box_prev {
         if para.border.between {
-            draw(sheet, 4, [x0, ue, x1, ue]);
+            draw(sheet, 4, [x0, above, x1, above]);
         }
     } else if para.border.top {
-        draw(sheet, 0, [x0, ue, x1, ue]);
+        draw(sheet, 0, [x0, above, x1, above]);
     }
     if para.border.bottom && !box_next {
-        draw(sheet, 2, [x0, sita, x1, sita]);
+        draw(sheet, 2, [x0, below, x1, below]);
     }
     if para.border.left {
         draw(sheet, 1, [vx0, v_top, vx0, v_bottom]);
@@ -434,7 +434,7 @@ pub(super) fn para_rules(sheet: &mut Sheet, look: &ParaLook, at: &ParaBox, mut y
 /// `joined`: whether the shading goes on in the paragraph before and in the one after
 pub(super) fn para_shade(sheet: &mut Sheet, look: &ParaLook, at: &ParaBox, y: f32, joined: (bool, bool), ruled: bool) {
     let ParaLook { para, frame, base, pfont, pitch } = *look;
-    let ParaBox { indent_mm, measure, shade_top, mae_mm, .. } = *at;
+    let ParaBox { indent_mm, measure, shade_top, space_above_mm, .. } = *at;
     if let Some(c) = para.shade.as_deref() {
         let mut h = (y - shade_top).max(lh_of(para, frame, base, pfont, pitch));
         // Paragraphs that are one box and all have a shading are filled through the
@@ -445,13 +445,13 @@ pub(super) fn para_shade(sheet: &mut Sheet, look: &ParaLook, at: &ParaBox, y: f3
             h += space_after_mm(para, base);
         }
         // A box with a left or right line is filled out to the lines
-        let (fl, fr) = if para.border.aru() && ruled {
+        let (fl, fr) = if para.border.present() && ruled {
             let side = |on: bool, i: usize| if on { 0.5 + (para.border.width_of(i) + para.border.space_of(i)) * PT_TO_MM } else { 0.0 };
             (side(para.border.left, 1), side(para.border.right, 3))
         } else {
             (0.0, 0.0)
         };
-        let up = if joined.0 { mae_mm } else { 0.0 };
+        let up = if joined.0 { space_above_mm } else { 0.0 };
         h += up;
         sheet.fills.push((
             [indent_mm - fl, shade_top - up - lh_of(para, frame, base, pfont, pitch) * 0.8, measure + fl + fr, h],
@@ -462,7 +462,7 @@ pub(super) fn para_shade(sheet: &mut Sheet, look: &ParaLook, at: &ParaBox, y: f3
 
 /// The section ends with this block (`at`, and whether the next one is continuous): the next page or
 /// column and its setup
-pub(super) fn section_end(sheet: &mut Sheet, doc: &Document, at: (usize, bool), geo: (PageSetup, PageSetup), mut y: f32, ukabu_obi: &mut Option<(f32, f32)>) -> f32 {
+pub(super) fn section_end(sheet: &mut Sheet, doc: &Document, at: (usize, bool), geo: (PageSetup, PageSetup), mut y: f32, floating_band: &mut Option<(f32, f32)>) -> f32 {
     let (bi, continuous) = at;
     let (here, next) = geo;
     // **紙の大きさが同じなら、continuous は頁を割らない。**
@@ -487,8 +487,8 @@ pub(super) fn section_end(sheet: &mut Sheet, doc: &Document, at: (usize, bool), 
         page: next,
     };
     if !(continuous && same) {
-        if let Some((_, sita)) = ukabu_obi.take() {
-            y = y.max(sita);
+        if let Some((_, below)) = floating_band.take() {
+            y = y.max(below);
         }
         drop_break_over_empty(sheet, y);
         sheet.breaks.push(y);
