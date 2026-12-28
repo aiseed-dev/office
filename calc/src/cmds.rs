@@ -370,7 +370,7 @@ impl Calc {
     ///
     /// 腕の目印: `self.pick =` / `menu_at` / `border_pal` を立てる物だけ。
     /// 何も開かない即時動作に ▾ を出さない(嘘の ▾ が16個あった。
-    /// 2026-08-14 の数え直しで除去)。小窓が開く物は [`Self::DIALOG_IDS`]。
+    /// 2026-08-14 の数え直しで除去)。小窓が開く物は `DIALOG_IDS`。
     pub(crate) const MENU_IDS: &'static [&'static str] = &[
         "fontname", "fontsize", "changecase", "format", "fontcolor",
         "fillparag", "freeze", "condformat", "colorschemas", "insshape",
@@ -400,13 +400,9 @@ impl Calc {
         "fn-math", "fn-more",
     ];
 
-    /// **小窓が開くボタン。** リボンは … を添える(メニュー項目末尾の
-    /// 「…」=「続きの画面がある」の古い約束と同じ)。押すと入力や複数項目の
-    /// 画面が開き、続きの操作が要る。
-    ///
-    /// 腕の目印: `self.prompt =` / `fn_dlg` / `dv_dlg` / `fmt_panel`
-    /// を立てる物だけ。この旗の総和が [`Self::dialog_open`] —
-    /// 印と「小窓中はリボン無効」が同じ一覧を見る(ずれると嘘になる)。
+    /// The buttons that open a dialog: those that set `self.prompt`, `fn_dlg`, `dv_dlg` or
+    /// `fmt_panel`, the flags [`Self::dialog_open`] looks at. The tests press each of them
+    #[cfg(test)]
     pub(crate) const DIALOG_IDS: &'static [&'static str] = &[
         "insert-function", "cell-format", "data-validation", "custom-sort",
         "python", "prot-encrypt", "co-chat", "instext", "insequation",
