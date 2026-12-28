@@ -2444,11 +2444,18 @@ pub(super) struct Cells<'a> {
 }
 
 impl Cells<'_> {
+    /// A hidden column or row takes no room
     fn col_px(&self, c: u32) -> f32 {
+        if self.sh.col_hidden.contains(&c) {
+            return 0.0;
+        }
         self.sh.col_haba_mm(c, self.basis) * 96.0 / 25.4
     }
 
     fn row_px(&self, r: u32) -> f32 {
+        if self.sh.row_hidden.contains(&r) {
+            return 0.0;
+        }
         // As the paper measures a row: its height, the sheet's default, 7mm
         self.sh.row_height.get(&r).copied().or(self.sh.default_row_height)
             .map(|pt| pt * 96.0 / 72.0)
@@ -2473,7 +2480,8 @@ impl Cells<'_> {
         }
         while at.col < 16_383 {
             let w = self.col_px(at.col);
-            if dx < w - 0.001 {
+            // (a drawing that starts in a hidden column stays there)
+            if dx < w - 0.001 || dx <= 0.0 {
                 break;
             }
             dx -= w;
@@ -2481,7 +2489,7 @@ impl Cells<'_> {
         }
         while at.row < 1_048_575 {
             let h = self.row_px(at.row);
-            if dy < h - 0.001 {
+            if dy < h - 0.001 || dy <= 0.0 {
                 break;
             }
             dy -= h;

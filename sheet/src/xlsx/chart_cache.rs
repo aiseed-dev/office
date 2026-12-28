@@ -57,10 +57,11 @@ pub(super) fn range_values(book: &Book, f: &str) -> Option<Vec<Value>> {
     Some(out)
 }
 
-fn hash_values(v: &[(String, Option<Vec<Value>>)]) -> u64 {
+/// What a chart is drawn from: the values of its cells and its size
+fn hash_values(v: &[(String, Option<Vec<Value>>)], size: (f32, f32)) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    format!("{v:?}").hash(&mut h);
+    format!("{v:?}{size:?}").hash(&mut h);
     h.finish() | 1
 }
 
@@ -80,11 +81,6 @@ pub fn refresh_read_charts(book: &mut Book) -> bool {
             let Some(mut parsed) = super::chart_read::read_chart(&rc.xml, &rc.theme) else { continue };
             let vals: Vec<(String, Option<Vec<Value>>)> =
                 parsed.formulas().into_iter().map(|f| (f.clone(), range_values(book, &f))).collect();
-            let key = hash_values(&vals);
-            if key == rc.shown {
-                continue;
-            }
-            parsed.refresh(&|f: &str| vals.iter().find(|(g, _)| g == f).and_then(|(_, v)| v.clone()));
             let cells = super::write::Cells { sh, basis: &basis };
             let (w, h) = match rc.to {
                 Some((to, tx, ty)) => {
@@ -94,6 +90,11 @@ pub fn refresh_read_charts(book: &mut Book) -> bool {
                 }
                 None => rc.size,
             };
+            let key = hash_values(&vals, (w, h));
+            if key == rc.shown {
+                continue;
+            }
+            parsed.refresh(&|f: &str| vals.iter().find(|(g, _)| g == f).and_then(|(_, v)| v.clone()));
             let mut parts = super::chart_read::draw_parsed(&parsed, w, h);
             for sp in &mut parts {
                 sp.at = rc.at;

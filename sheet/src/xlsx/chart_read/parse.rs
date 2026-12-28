@@ -1,5 +1,6 @@
 //! Reads the XML of a chart part into [`Parsed`]: its groups, series, axes, labels and colours.
 use super::*;
+use super::layout::{Manual, Title};
 
 pub(super) fn parse(xml: &str, theme: &[String]) -> Parsed {
     let mut r = ChartReader { theme, ..ChartReader::default() };
@@ -20,12 +21,11 @@ enum Target {
     Dpt,
     ErrBar,
     MarkerFill,
+    MarkerLine,
+    Pattern,
     Frame { ln: bool },
     LabelFill,
-    Text,
-    TitleText { run: bool },
-    LegendText,
-    AxisText,
+    AxisLine,
     Grid,
 }
 
@@ -63,7 +63,10 @@ struct ChartReader<'t> {
     text: String,
     /// The axis that is open: its number in `Parsed::axes`
     ax: Option<usize>,
+    /// The text of a title that is written as a cell reference (`c:tx/c:strRef`)
     title: String,
+    /// The index of the legend entry that is open
+    entry: usize,
 }
 
 fn on(e: &BytesStart) -> bool {
@@ -80,6 +83,21 @@ fn is_clr_mod(n: &[u8]) -> bool {
 
 fn val<T: std::str::FromStr>(e: &BytesStart) -> Option<T> {
     attr(e, "val").and_then(|v| v.parse().ok())
+}
+
+/// The colour that `srgbClr`, `sysClr` or `schemeClr` names, before its transforms
+pub(super) fn resolve_colour(e: &BytesStart, n: &[u8], theme: &[String]) -> Option<String> {
+    match n {
+        b"srgbClr" => attr(e, "val").map(|v| v.to_uppercase()),
+        b"sysClr" => attr(e, "lastClr").map(|v| v.to_uppercase()),
+        _ => attr(e, "val").and_then(|v| scheme_index(&v)).and_then(|i| theme.get(i).cloned()),
+    }
+}
+
+/// The colour half way between two "RRGGBB" colours
+fn mix(a: &str, b: &str) -> String {
+    let channel = |c: &str, i: usize| c.get(i..i + 2).and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or(0);
+    [0, 2, 4].iter().map(|&i| format!("{:02X}", (channel(a, i) + channel(b, i)) / 2)).collect()
 }
 
 /// The width of a line in points (`w` is in EMU)
@@ -109,6 +127,12 @@ impl ChartReader<'_> {
                 Ok(Event::Eof) | Err(_) => break,
                 Ok(Event::Start(e)) => {
                     let name = local(e.name().as_ref()).to_vec();
+                    // A text body is read whole, up to its end
+                    if name == b"txPr" || name == b"rich" {
+                        let body = text::read_body(&mut r, self.theme, &name);
+                        self.put_body(body, &name);
+                        continue;
+                    }
                     self.start(&e, &name);
                     self.path.push(name);
                 }
@@ -123,6 +147,84 @@ impl ChartReader<'_> {
 
     fn has(&self, k: &[u8]) -> bool {
         self.path.iter().any(|x| x == k)
+    }
+
+    /// Where the text body `c:txPr` or `c:rich` belongs
+    fn put_body(&mut self, body: text::Body, name: &[u8]) {
+        // The text of one data label or of one legend entry is not drawn on its own
+        if self.has(b"dLbl") || self.has(b"legendEntry") || self.has(b"trendline") || self.has(b"dispUnits") {
+            return;
+        }
+        if self.has(b"dLbls") {
+            if let Some(d) = self.labels() {
+                d.look = body.look();
+                d.rot = body.rot;
+            }
+            return;
+        }
+        let in_title = self.has(b"title");
+        let in_legend = self.has(b"legend");
+        let in_space = self.path.len() == 1;
+        if in_title {
+            let Some(t) = self.title_of() else { return };
+            if name == b"rich" {
+                t.paras = body.paras;
+                t.rot = body.rot.or(t.rot);
+            } else {
+                t.base = body.look();
+                t.rot = t.rot.or(body.rot);
+            }
+        } else if let Some(k) = self.ax {
+            self.p.axes[k].look = body.look();
+            self.p.axes[k].rot = body.rot;
+        } else if in_legend {
+            self.p.legend_look = body.look();
+        } else if in_space {
+            self.p.space = body.look();
+        }
+    }
+
+    /// The title that is open: of the open axis, else of the chart
+    fn title_of(&mut self) -> Option<&mut Title> {
+        match self.ax {
+            Some(k) => self.p.axes[k].title.as_mut(),
+            None => self.p.title.as_mut(),
+        }
+    }
+
+    /// `c:manualLayout` of the plot area, of a title or of the legend (21.2.2.104)
+    fn layout_property(&mut self, e: &BytesStart, n: &[u8]) -> bool {
+        let Some(at) = self.path.iter().position(|x| x == b"layout") else { return false };
+        if !self.path.iter().any(|x| x == b"manualLayout") || at == 0 {
+            return true;
+        }
+        let owner = self.path[at - 1].clone();
+        let slot: &mut Option<Manual> = match owner.as_slice() {
+            b"plotArea" => &mut self.p.plot_layout,
+            b"legend" => &mut self.p.legend_layout,
+            b"title" => match self.title_of() {
+                Some(t) => &mut t.layout,
+                None => return true,
+            },
+            // The layouts of data labels and of other labels are not used
+            _ => return true,
+        };
+        let m = slot.get_or_insert_with(Manual::default);
+        let word = attr(e, "val").unwrap_or_default();
+        let number = word.parse::<f32>().ok().filter(|v| v.is_finite());
+        match n {
+            b"layoutTarget" => m.inner = word == "inner",
+            b"xMode" => m.x_edge = word == "edge",
+            b"yMode" => m.y_edge = word == "edge",
+            b"wMode" => m.w_edge = word == "edge",
+            b"hMode" => m.h_edge = word == "edge",
+            b"x" => m.x = number,
+            b"y" => m.y = number,
+            b"w" => m.w = number,
+            b"h" => m.h = number,
+            _ => {}
+        }
+        true
     }
 
     /// The name of the `up`-th open element from the inside
@@ -179,9 +281,33 @@ impl ChartReader<'_> {
             b"dateAx" => self.open_axis(AxKind::Date),
             b"catAx" => self.open_axis(AxKind::Cat),
             b"valAx" => self.open_axis(AxKind::Val),
+            _ if self.layout_property(e, n) => {}
             b"legendPos" => self.p.legend = Some(attr(e, "val").unwrap_or_else(|| "r".into())),
+            b"idx" if self.above(0) == b"legendEntry" => self.entry = val(e).unwrap_or(0),
+            b"delete" if self.above(0) == b"legendEntry" => {
+                if on(e) {
+                    self.p.legend_deleted.push(self.entry);
+                }
+            }
+            b"outerShdw" if self.cur.is_some() && !self.in_part_of_series() => {
+                if let Some(s) = &mut self.cur {
+                    s.shadow = true;
+                }
+            }
+            b"marker" if self.above(0) == b"ser" => {
+                if let Some(s) = &mut self.cur {
+                    s.has_marker = true;
+                }
+            }
             b"legend" if self.p.legend.is_none() => self.p.legend = Some("r".into()),
-            b"title" if self.cur.is_none() && self.ax.is_none() => self.title.clear(),
+            b"title" if self.cur.is_none() => {
+                self.title.clear();
+                match self.ax {
+                    Some(k) => self.p.axes[k].title = Some(Title::default()),
+                    None if self.p.title.is_none() => self.p.title = Some(Title::default()),
+                    None => {}
+                }
+            }
             b"dLbls" if !self.has(b"dLbl") => {
                 let d = Some(DLbls::default());
                 match (&mut self.cur, self.p.groups.last_mut()) {
@@ -239,6 +365,9 @@ impl ChartReader<'_> {
 
     fn axis_property(&mut self, e: &BytesStart, n: &[u8]) -> bool {
         let scaling = self.has(b"scaling");
+        let title = self.has(b"title");
+        let grid = self.has(b"majorGridlines") && !title;
+        let line = self.above(0) == b"spPr" && matches!(self.above(1), b"catAx" | b"valAx" | b"dateAx");
         let Some(a) = self.ax.map(|k| &mut self.p.axes[k]) else { return false };
         match n {
             b"axId" => a.id = val(e),
@@ -250,14 +379,24 @@ impl ChartReader<'_> {
             b"delete" => a.deleted = on(e),
             b"axPos" => a.pos = attr(e, "val").unwrap_or_default(),
             b"orientation" if scaling => a.reversed = attr(e, "val").as_deref() == Some("maxMin"),
-            b"min" if scaling => a.min = val(e),
-            b"max" if scaling => a.max = val(e),
+            b"min" if scaling => a.min = val(e).filter(|v: &f64| v.abs() < 1e15),
+            b"max" if scaling => a.max = val(e).filter(|v: &f64| v.abs() < 1e15),
             b"numFmt" => {
                 a.fmt = attr_un(e, "formatCode");
                 a.linked = attr(e, "sourceLinked").is_some_and(|v| v == "1" || v == "true");
             }
             b"majorGridlines" => a.grid = true,
-            b"defRPr" => a.pt = attr(e, "sz").and_then(|v| v.parse::<f32>().ok()).map(|v| v / 100.0),
+            b"ln" if grid => a.grid_w = line_width(e),
+            b"ln" if line => a.line_w = line_width(e),
+            b"alpha" if grid => a.grid_alpha = val::<f32>(e).map(|v| v / 100000.0),
+            b"majorTickMark" => a.major_tick = attr(e, "val"),
+            b"minorTickMark" => a.minor_tick = attr(e, "val"),
+            b"tickLblPos" => a.tick_lbl_pos = attr(e, "val"),
+            b"tickLblSkip" => a.tick_lbl_skip = val(e),
+            b"majorUnit" => a.major_unit = val(e),
+            b"minorUnit" => a.minor_unit = val(e),
+            b"majorTimeUnit" => a.major_time = attr(e, "val"),
+            b"minorTimeUnit" => a.minor_time = attr(e, "val"),
             b"crossBetween" => a.mid_cat = attr(e, "val").as_deref() == Some("midCat"),
             _ => return false,
         }
@@ -350,7 +489,9 @@ impl ChartReader<'_> {
         let of_line = self.above(0) == b"ln" && self.above(1) == b"spPr";
         let of_shape = self.above(0) == b"spPr";
         if let Some(k) = self.ax {
-            if of_line && !self.has(b"majorGridlines") {
+            if of_line && self.has(b"majorGridlines") && !self.has(b"title") {
+                self.p.axes[k].grid = false;
+            } else if of_line && matches!(self.above(2), b"catAx" | b"valAx" | b"dateAx") {
                 self.p.axes[k].line = false;
             }
         }
@@ -370,12 +511,7 @@ impl ChartReader<'_> {
     }
 
     fn colour(&mut self, e: &BytesStart, n: &[u8]) {
-        let base = match n {
-            b"srgbClr" => attr(e, "val").map(|v| v.to_uppercase()),
-            b"sysClr" => attr(e, "lastClr").map(|v| v.to_uppercase()),
-            _ => attr(e, "val").and_then(|v| scheme_index(&v)).and_then(|i| self.theme.get(i).cloned()),
-        };
-        if let (Some(base), Some(target)) = (base, self.target()) {
+        if let (Some(base), Some(target)) = (resolve_colour(e, n, self.theme), self.target()) {
             self.pend = Some(Pending { base, mods: Vec::new(), target });
         }
     }
@@ -383,6 +519,11 @@ impl ChartReader<'_> {
     /// What a colour that stands here is the colour of
     fn target(&self) -> Option<Target> {
         let has = |k: &[u8]| self.has(k);
+        // The two colours of the pattern fill of a series
+        if matches!(self.above(0), b"fgClr" | b"bgClr") && self.above(1) == b"pattFill" {
+            let series = self.cur.is_some() && has(b"spPr") && !has(b"ln") && !has(b"marker") && !has(b"dPt");
+            return series.then_some(Target::Pattern);
+        }
         if self.above(0) != b"solidFill" {
             return None;
         }
@@ -400,27 +541,22 @@ impl ChartReader<'_> {
             } else if has(b"dPt") {
                 (!ln).then_some(Target::Dpt)
             } else if has(b"marker") {
-                (!ln).then_some(Target::MarkerFill)
+                Some(if ln { Target::MarkerLine } else { Target::MarkerFill })
             } else {
                 Some(Target::Ser { ln })
             };
+        }
+        if has(b"title") {
+            return None;
         }
         if self.ax.is_some() {
             return if has(b"majorGridlines") && ln {
                 Some(Target::Grid)
             } else {
-                (has(b"txPr") && has(b"defRPr")).then_some(Target::AxisText)
+                (shape && ln && !has(b"minorGridlines")).then_some(Target::AxisLine)
             };
         }
-        if !has(b"legend") && shape && self.in_frame() {
-            Some(Target::Frame { ln })
-        } else if self.path.len() > 1 && self.path[0] == b"chartSpace" && self.path[1] == b"txPr" {
-            Some(Target::Text)
-        } else if has(b"title") && (has(b"defRPr") || has(b"rPr")) {
-            Some(Target::TitleText { run: has(b"rPr") })
-        } else {
-            (has(b"legend") && has(b"txPr")).then_some(Target::LegendText)
-        }
+        (!has(b"legend") && shape && self.in_frame()).then_some(Target::Frame { ln })
     }
 
     fn put_colour(&mut self, t: Pending) {
@@ -448,6 +584,16 @@ impl ChartReader<'_> {
                     s.color = Some(c);
                 }
             }
+            (Target::Pattern, Some(s)) => {
+                // A pattern is drawn as the even mix of its two colours
+                s.color = Some(match s.pattern.take() {
+                    Some(first) => mix(&first, &c),
+                    None => {
+                        s.pattern = Some(c.clone());
+                        c
+                    }
+                });
+            }
             (Target::Dpt, _) => {
                 if let Some(d) = &mut self.dpt {
                     d.1 = Some(c);
@@ -462,19 +608,10 @@ impl ChartReader<'_> {
                     d.fill = Some(c);
                 }
             }
-            (Target::Text, _) => p.text_color = Some(c),
-            // The first coloured run of the title decides; a title of runs in several
-            // colours is drawn in the first one
-            (Target::TitleText { run }, _) => {
-                if !p.title_run {
-                    p.title_color = Some(c);
-                    p.title_run = run;
-                }
-            }
-            (Target::LegendText, _) => p.legend_color = Some(c),
-            (Target::AxisText, _) => {
+            (Target::MarkerLine, Some(s)) => s.marker_line = Some(c),
+            (Target::AxisLine, _) => {
                 if let Some(a) = axis {
-                    a.color = Some(c);
+                    a.line_color = Some(c);
                 }
             }
             (Target::Grid, _) => {
@@ -492,7 +629,7 @@ impl ChartReader<'_> {
             return;
         }
         match self.above(0) {
-            b"t" if self.ax.is_none() && self.has(b"title") => self.title.push_str(&s),
+            b"v" if self.has(b"title") => self.title.push_str(&s),
             // The cell range of a series' name, categories, values, x values or sizes
             b"f" if !self.has(b"datalabelsRange") => {
                 let data = self.data();
@@ -535,7 +672,9 @@ impl ChartReader<'_> {
             b"pt" => {
                 let Some(at) = self.pt.take() else { return };
                 let t = std::mem::take(&mut self.text);
-                if let (Some(Data::Name), Some(s)) = (self.data(), &mut self.cur) {
+                if self.cur.is_none() && self.has(b"title") {
+                    self.title.push_str(&t);
+                } else if let (Some(Data::Name), Some(s)) = (self.data(), &mut self.cur) {
                     s.name = t;
                 } else if let Some(d) = self.points() {
                     d.pts.push((at, t));
@@ -548,8 +687,19 @@ impl ChartReader<'_> {
             }
             b"ser" => self.p.series.extend(self.cur.take()),
             b"dateAx" | b"catAx" | b"valAx" => self.ax = None,
-            b"title" if self.cur.is_none() && self.ax.is_none() && self.p.title.is_none() && !self.title.is_empty() => {
-                self.p.title = Some(std::mem::take(&mut self.title));
+            b"title" if self.cur.is_none() => {
+                let text = std::mem::take(&mut self.title);
+                let slot = match self.ax {
+                    Some(k) => &mut self.p.axes[k].title,
+                    None => &mut self.p.title,
+                };
+                if let Some(t) = slot.as_mut().filter(|t| t.paras.is_empty() && !text.is_empty()) {
+                    t.paras = vec![text::Para { runs: vec![(text, Default::default())], ..Default::default() }];
+                }
+                // A title without text of its own is not drawn
+                if slot.as_ref().is_some_and(|t| t.paras.is_empty()) {
+                    *slot = None;
+                }
             }
             _ => {}
         }

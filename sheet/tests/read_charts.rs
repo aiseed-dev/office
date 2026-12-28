@@ -107,3 +107,23 @@ fn a_picture_put_in_a_drawing_of_openpyxl_is_kept() {
     let z = zip::ZipArchive::new(Cursor::new(&saved2)).unwrap();
     assert!(!z.file_names().any(|n| n.starts_with("xl/media/")), "the picture part is left");
 }
+
+/// A hidden column takes no room: the chart over it is narrower, and is as wide as before when
+/// the column is shown again
+#[test]
+fn a_chart_over_a_hidden_column_is_narrower() {
+    let mut b = read(FILE);
+    let right = |b: &Book| b.sheets[0].shapes.iter().filter(|s| s.read_chart == 1).map(|s| s.dx_px + s.width_px).fold(0.0, f32::max);
+    // The end of the chart is held by a cell
+    let from = b.sheets[0].read_charts[0].at;
+    b.sheets[0].read_charts[0].to = Some((Pos::new(from.row + 15, from.col + 8), 0.0, 0.0));
+    sheet::xlsx::refresh_read_charts(&mut b);
+    let wide = right(&b);
+    b.sheets[0].col_hidden.insert(from.col + 2);
+    assert!(sheet::xlsx::refresh_read_charts(&mut b), "the chart was not drawn again");
+    let narrow = right(&b);
+    assert!(narrow < wide - 20.0, "{narrow} is not less than {wide}");
+    b.sheets[0].col_hidden.clear();
+    sheet::xlsx::refresh_read_charts(&mut b);
+    assert_eq!(right(&b), wide);
+}
