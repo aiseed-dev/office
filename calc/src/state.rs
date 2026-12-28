@@ -1577,7 +1577,8 @@ impl Calc {
             Some((_, HintTo::Cmd(id))) => {
                 let id = *id;
                 self.key_hint = None;
-                self.run_from_ribbon(id, 0.0, cx);
+                // The same as a press on the button: its menu opens when it has one
+                self.run_from_ribbon(crate::view_ribbon::opened_id(id).unwrap_or(id), 0.0, cx);
             }
             // まだ途中(2文字の札の1文字目)
             None => self.key_hint = Some(format!("{}{now}", if head { "#" } else { "" })),

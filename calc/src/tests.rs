@@ -6774,6 +6774,38 @@ mod key_hint_tests {
         });
     }
 
+    /// The key hint of a button that opens a menu opens that menu, as a press on the button does
+    #[gpui::test]
+    fn the_key_hint_of_a_menu_button_opens_its_menu(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            // The Chart button needs a range
+            this.anchor = Some(Pos::new(2, 2));
+            let mut seen = 0;
+            for (i, tab) in ribbon::calc_tabs().iter().enumerate() {
+                for cmd in tab.cmds.iter().filter(|c| Calc::HANDLED.contains(&c.id)) {
+                    let Some(menu) = crate::view_ribbon::opened_id(cmd.id) else { continue };
+                    this.tab = i;
+                    this.key_hint = Some("#".into());
+                    let hint = this
+                        .hint_targets()
+                        .into_iter()
+                        .find(|(_, to)| matches!(to, HintTo::Cmd(id) if *id == cmd.id))
+                        .map(|(h, _)| h)
+                        .expect("the button has a key hint");
+                    for ch in hint.chars() {
+                        this.hint_type(&ch.to_string(), cx);
+                    }
+                    assert!(this.list_open(), "the hint of {} opens no menu", cmd.id);
+                    assert_eq!(this.open_btn, Some(menu));
+                    this.close_menus();
+                    seen += 1;
+                }
+            }
+            assert!(seen >= 9, "only {seen} buttons");
+        });
+    }
+
     /// **無い札を打ったら畳む。** 居座ると、次の字が格子へ行くのか札へ行くのか
     /// 分からなくなる
     #[gpui::test]

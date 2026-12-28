@@ -50,7 +50,7 @@ fn opens_list(id: &str) -> bool {
 }
 
 /// The menu a button opens in place of its own command
-fn opened_id(id: &str) -> Option<&'static str> {
+pub(crate) fn opened_id(id: &str) -> Option<&'static str> {
     Some(match id {
         // "cell-format" itself is the dialog
         "cell-format" => "format-menu",
@@ -205,8 +205,9 @@ impl<'a> Buttons<'a> {
             || (id == "macros-pause" && self.calc.rec.is_none())
     }
 
-    fn with_place_and_hint(&self, b: gpui::Stateful<gpui::Div>, id: &'static str) -> gpui::Stateful<gpui::Div> {
-        b.relative().child(self.place_mark(id)).children(self.hints.get(id).map(|h| badge(h, self.us)))
+    /// `place`: the name the place of the button is noted under (its menu, when it opens one)
+    fn with_place_and_hint(&self, b: gpui::Stateful<gpui::Div>, id: &str, place: &'static str) -> gpui::Stateful<gpui::Div> {
+        b.relative().child(self.place_mark(place)).children(self.hints.get(id).map(|h| badge(h, self.us)))
     }
 
     fn with_tooltip(&self, b: gpui::Stateful<gpui::Div>, label: &'static str, cx: &mut Context<Calc>) -> gpui::AnyElement {
@@ -280,7 +281,7 @@ impl<'a> Buttons<'a> {
             (b, rw::small_width(has_icon, caption, menu, us))
         };
         let dimmed = usable && self.is_dimmed(cmd.id);
-        let b = self.with_place_and_hint(b, opens).when(dimmed, |d| d.opacity(self.chrome.disabled_opacity));
+        let b = self.with_place_and_hint(b, cmd.id, opens).when(dimmed, |d| d.opacity(self.chrome.disabled_opacity));
         Built { el: self.with_tooltip(b, label, cx), width, large }
     }
 
@@ -302,7 +303,7 @@ impl<'a> Buttons<'a> {
             move |this: &mut Calc, cx| this.run_from_ribbon(id, 0.0, cx),
         );
         let b = div().id(gpui::ElementId::Name(key)).w(px(us * width)).flex_none().child(combo);
-        let b = self.with_place_and_hint(b, id);
+        let b = self.with_place_and_hint(b, id, id);
         Built { el: self.with_tooltip(b, cmd.label, cx), width: us * width, large: false }
     }
 
@@ -315,7 +316,7 @@ impl<'a> Buttons<'a> {
         });
         // The box, its gap and the caption
         let width = us * (16.0 + 10.0) + rw::text_width(label, rw::TEXT) * us;
-        let el = div().flex_none().w(px(width)).child(self.with_place_and_hint(b, id));
+        let el = div().flex_none().w(px(width)).child(self.with_place_and_hint(b, id, id));
         Built { el: el.into_any_element(), width, large: false }
     }
 

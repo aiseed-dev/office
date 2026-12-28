@@ -6,6 +6,7 @@ mod button;
 mod groups;
 mod layout;
 
+pub(crate) use button::opened_id;
 use button::Buttons;
 
 impl Calc {
