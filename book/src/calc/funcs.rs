@@ -647,6 +647,8 @@ pub(super) enum Cond {
     Bool(bool),
     /// The cells that hold this error
     Error(String),
+    /// `"="`: the empty cells (true), or `"<>"`: all others, also those with the text `""`
+    Blank(bool),
     /// A criterion of text: the operator, what follows it, and what that is as a number or a
     /// logical value when it reads as one
     Text { op: &'static str, rest: String, num: Option<f64>, flag: Option<bool> },
@@ -668,6 +670,9 @@ impl Cond {
                     .iter()
                     .find_map(|op| t.strip_prefix(op).map(|r| (*op, r.trim())))
                     .unwrap_or(("=", t));
+                if rest.is_empty() && matches!(t, "=" | "<>") {
+                    return Cond::Blank(op == "=");
+                }
                 let flag = if rest.eq_ignore_ascii_case("true") {
                     Some(true)
                 } else if rest.eq_ignore_ascii_case("false") {
@@ -709,6 +714,7 @@ impl Cond {
             Cond::Number(n) => cell_num(v).is_some_and(|x| cmp_num(x, *n) == std::cmp::Ordering::Equal),
             Cond::Bool(b) => matches!(v, Value::Bool(x) if x == b),
             Cond::Error(e) => matches!(v, Value::Error(x) if x == e),
+            Cond::Blank(want) => matches!(v, Value::Empty) == *want,
             Cond::Text { op, rest, num, flag } => {
                 let op = *op;
                 if let Some(n) = num {
@@ -727,6 +733,11 @@ impl Cond {
                     let is = matches!(v, Value::Bool(x) if x == want);
                     return if op == "<>" { !is } else { is };
                 }
+                // `*` and `?` stand for characters of a text: a number, a logical value or an
+                // empty cell does not match them
+                if !matches!(v, Value::Text(_)) && matches!(op, "=" | "<>") && has_wildcard(rest) {
+                    return op == "<>";
+                }
                 // A text cell is read in place (`display` would copy it for every cell of a range)
                 let shown;
                 let text: &str = match v {
@@ -737,7 +748,7 @@ impl Cond {
                     }
                 };
                 match op {
-                    // `"="` だけ・空の条件は空のセルに合う。`"<>"` だけは空でないセル
+                    // The criterion `""` matches an empty cell and the text `""`
                     "=" => wild_match(rest, text, true),
                     "<>" => !wild_match(rest, text, true),
                     // 文字の大小は文字のセルだけを見る(Excel と同じ)

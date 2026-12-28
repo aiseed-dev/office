@@ -420,7 +420,56 @@ fn gone_sheet_ref(b: &[char], i: usize) -> Option<usize> {
 pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
     let (mut out, mut spaces, _) = lex_raw(src)?;
     intersect(&mut out, &mut spaces);
+    stretch_sum_range(&mut out);
     Ok(out)
+}
+
+/// The cells that SUMIF and AVERAGEIF add start at the first cell of the third argument and have
+/// the size of the first one: `SUMIF(A1:A5,"x",C1)` adds C1:C5 (function pages of Microsoft
+/// Support, 2026-12-28)
+pub(super) fn stretch_sum_range(toks: &mut [Tok]) {
+    let corners = |t: &Tok| match t {
+        Tok::Ref(p) => Some((*p, *p)),
+        Tok::Range(a, z) | Tok::Sheet(_, a, z) => Some((*a, *z)),
+        _ => None,
+    };
+    for k in 0..toks.len() {
+        if !matches!(&toks[k], Tok::Name(n) if n == "SUMIF" || n == "AVERAGEIF") {
+            continue;
+        }
+        let Some((a, z)) = toks.get(k + 2).and_then(corners) else { continue };
+        if toks[k + 1] != Tok::LParen || toks.get(k + 3) != Some(&Tok::Comma) {
+            continue;
+        }
+        // The last argument, when it is one reference
+        let mut depth = 0;
+        let mut commas = 0;
+        let mut last = None;
+        for (i, t) in toks.iter().enumerate().skip(k + 1) {
+            match t {
+                Tok::LParen | Tok::LBrace => depth += 1,
+                Tok::RParen | Tok::RBrace => {
+                    depth -= 1;
+                    if depth == 0 {
+                        last = (commas == 2 && toks[i - 2] == Tok::Comma).then_some(i - 1);
+                        break;
+                    }
+                }
+                Tok::Comma if depth == 1 => commas += 1,
+                _ => {}
+            }
+        }
+        let Some((i, (from, to))) = last.and_then(|i| Some((i, corners(&toks[i])?))) else { continue };
+        let end = Pos::new(from.row + (z.row - a.row), from.col + (z.col - a.col));
+        // A range that would go past the edge of the sheet stays as it is written
+        if end == to || end.row > WHOLE_ROWS || end.col > WHOLE_COLS {
+            continue;
+        }
+        toks[i] = match &toks[i] {
+            Tok::Sheet(n, ..) => Tok::Sheet(n.clone(), from, end),
+            _ => Tok::Range(from, end),
+        };
+    }
 }
 
 /// Tokens, where a space stood (before token `k`), and the characters each token was read from
@@ -1775,12 +1824,15 @@ impl<'a> P<'a> {
             let a1 = match self.next() {
                 Some(Tok::RParen) => true,
                 Some(Tok::Comma) => {
-                    let f = self.expr()?;
+                    // Nothing after the comma is FALSE
+                    let a1 = match self.peek() {
+                        Some(Tok::RParen) => false,
+                        _ => self.expr()?.as_number() != 0.0,
+                    };
                     match self.next() {
-                        Some(Tok::RParen) => {}
+                        Some(Tok::RParen) => a1,
                         _ => return Err("引数の括弧が閉じていません".into()),
                     }
-                    f.as_number() != 0.0
                 }
                 _ => return Err("引数の括弧が閉じていません".into()),
             };
@@ -1796,7 +1848,16 @@ impl<'a> P<'a> {
                 None => (None, s),
             };
             // R1C1 は A1 に直してから同じ道を通す(R[1] はいまのセルから数える)
-            let rest = if a1 { rest } else { crate::refs::formula_from_r1c1(&rest, self.at) };
+            let rest = if a1 {
+                rest
+            } else {
+                let moved = crate::refs::formula_from_r1c1(&rest, self.at);
+                // `A1` is no address of the R1C1 form
+                if moved == rest {
+                    return Ok(RefAns::Bad(Value::Error("#REF!".into())));
+                }
+                moved
+            };
             let range = match rest.split_once(':') {
                 Some((a, z)) => Pos::parse(a).zip(Pos::parse(z)).or_else(|| match lex(&rest).as_deref() {
                     // Whole rows or columns: "1:4", "A:B"

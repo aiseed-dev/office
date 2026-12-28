@@ -194,7 +194,8 @@ pub(super) fn call(name: &str, given: &Given) -> Result<Value, String> {
                 return Ok(Value::Error("#VALUE!".into()));
             }
             let Some(wk) = weekend_days(a.get(2)) else {
-                return Ok(Value::Error("#VALUE!".into()));
+                // A number that is no weekend, or a week without a working day
+                return Ok(Value::Error(if matches!(a.get(2), Some(Value::Text(_))) { "#VALUE!" } else { "#NUM!" }.into()));
             };
             let holidays: HashSet<i64> =
                 a.get(3..).unwrap_or(&[]).iter().map(|v| v.as_number() as i64).collect();
@@ -219,7 +220,8 @@ pub(super) fn call(name: &str, given: &Given) -> Result<Value, String> {
                 return Ok(Value::Error("#VALUE!".into()));
             }
             let Some(wk) = weekend_days(a.get(2)) else {
-                return Ok(Value::Error("#VALUE!".into()));
+                // A week without a working day has none; a number that is no weekend is an error
+                return Ok(if matches!(a.get(2), Some(Value::Text(_))) { Value::Number(0.0) } else { Value::Error("#NUM!".into()) });
             };
             let holidays: HashSet<i64> =
                 a.get(3..).unwrap_or(&[]).iter().map(|v| v.as_number() as i64).collect();
@@ -252,6 +254,9 @@ pub(super) fn call(name: &str, given: &Given) -> Result<Value, String> {
             let e0 = a.get(1).map(|v| v.as_number()).unwrap_or(0.0) as i64;
             let (s, e) = (s0.min(e0), s0.max(e0));
             let basis = a.get(2).map(|v| v.as_number()).unwrap_or(0.0) as i64;
+            if !(0..=4).contains(&basis) {
+                return Ok(Value::Error("#NUM!".into()));
+            }
             let days = (e - s) as f64;
             let (sy, sm, sd) = civil_from_serial(s, ep);
             let (ey, em, ed) = civil_from_serial(e, ep);

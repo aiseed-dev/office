@@ -601,12 +601,10 @@ mod dan1_tests {
         assert_eq!(n(&mut s, "=SUMIF(C1:C3,\">150\")"), 1100.0);
         // 1件も合わなければ 0(Excel の約束)
         assert_eq!(n(&mut s, "=SUMIF(B1:B3,\"食品\",C1:C3)"), 0.0);
-        // 範囲の大きさが違えば黙って数を返さない
-        assert_eq!(
-            value_of(&mut s, "=SUMIF(B1:B3,\"文具\",C1:C2)"),
-            Value::Error("#VALUE!".into()),
-            "大きさ違いを黙って計算しない"
-        );
+        // The range of the sums starts at its first cell and has the size of the range of the
+        // criterion, whatever its own size is (Excel)
+        assert_eq!(n(&mut s, "=SUMIF(B1:B3,\"文具\",C1:C2)"), 300.0);
+        assert_eq!(n(&mut s, "=SUMIF(B1:B3,\"家具\",C1)"), 900.0);
     }
 
     #[test]

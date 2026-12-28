@@ -231,6 +231,7 @@ impl Names {
             let mut spaces = spaces;
             merge_colons(&mut toks, &mut spaces);
             intersect(&mut toks, &mut spaces);
+            stretch_sum_range(&mut toks);
             return Ok(Expanded { toks, named: false, keep: outside });
         }
         let mut w = Walk { out: Vec::new(), stack: Vec::new(), named: false, keep: outside, full: false, at, current, names: self };
@@ -252,6 +253,7 @@ impl Names {
         }
         merge_colons(&mut toks, &mut spaces);
         intersect(&mut toks, &mut spaces);
+        stretch_sum_range(&mut toks);
         // A function that this engine does not have, in the formula or inside a name
         keep |= full
             || (named && toks.windows(2).any(|w| matches!(&w[0], Tok::Name(n) if w[1] == Tok::LParen && !known_function(n))));

@@ -133,6 +133,48 @@ fn a_place_below_1_is_no_place_in_a_text() {
     ]);
 }
 
+/// Function pages of SUMIF and AVERAGEIF
+#[test]
+fn the_cells_to_add_have_the_size_of_the_range_with_the_criterion() {
+    check(&[
+        ("=SUMIF(B1:B4,\">1\",C1)", "24"),
+        ("=SUMIF(B1:B4,\">1\",C1:C2)", "24"),
+        ("=SUMIF(A1:A2,\"a\",B1:C4)", "10"),
+        ("=AVERAGEIF(A1:A4,\"a\",B1:B2)", "9.5"),
+        ("=SUMIFS(B1:B4,C1:C3,\">1\")", "#VALUE!"),
+    ]);
+}
+
+/// E1:E5 holds 1, the text 1, TRUE, nothing and x
+#[test]
+fn a_criterion_with_a_wildcard_matches_text_only() {
+    check(&[
+        ("=COUNTIF(A1:A4,\"*\")", "4"),
+        ("=COUNTIF(B1:B4,\"*\")", "0"),
+        ("=COUNTIF(E1:E5,\"*\")", "2"),
+        ("=COUNTIF(E1:E5,\"?\")", "2"),
+        ("=COUNTIF(E1:E5,\"<>*\")", "3"),
+        ("=COUNTIF(E1:E5,\"=\")", "1"),
+        ("=COUNTIF(E1:E5,\"<>\")", "4"),
+        ("=COUNTIF(E1:E5,\"\")", "1"),
+        ("=SUMIF(A1:A4,\"<>\",B1:B4)", "22"),
+    ]);
+}
+
+#[test]
+fn wrong_numbers_for_a_weekend_and_a_basis() {
+    check(&[
+        ("=WORKDAY.INTL(DATE(2012,1,1),30,0)", "#NUM!"),
+        ("=WORKDAY.INTL(DATE(2012,1,1),30,\"1111111\")", "#VALUE!"),
+        ("=NETWORKDAYS.INTL(DATE(2012,1,1),DATE(2012,1,31),0)", "#NUM!"),
+        ("=NETWORKDAYS.INTL(DATE(2012,1,1),DATE(2012,1,31),\"1111111\")", "0"),
+        ("=YEARFRAC(DATE(2012,1,1),DATE(2012,7,30),5)", "#NUM!"),
+        ("=INDIRECT(\"B1\",FALSE)", "#REF!"),
+        ("=INDIRECT(\"B1\",)", "#REF!"),
+        ("=INDIRECT(\"R1C2\",FALSE)", "2"),
+    ]);
+}
+
 #[test]
 fn let_gives_names_to_arrays() {
     check(&[
