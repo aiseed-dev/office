@@ -47,7 +47,7 @@ pub use funcs::civil_from_days;
 // 置き換わり、再輸出の使い手が消えた
 pub(crate) use funcs::{era_of, weekday0};
 pub use df::is_df_formula;
-pub use parse::{cell_filename, clamp_span, WHOLE_COLS, WHOLE_ROWS};
+pub use parse::{cell_filename, clamp_span, plain_table_refs, WHOLE_COLS, WHOLE_ROWS};
 pub(crate) use names::Names;
 pub use run::with_evaluator;
 pub use run::{

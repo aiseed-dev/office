@@ -934,3 +934,63 @@ fn a_condition_counts_from_its_base_cell() {
     let f = |at: &str, f: &str| (at.to_string(), book::CondKind::Formula(f.into()));
     assert_eq!(got, [f("B16", "WEEKDAY($B16)=1"), f("E15", "WEEKDAY($B15)=1"), f("B16", "B16>A2"), f("E15", "E15>D1")]);
 }
+
+/// Names for a constant, a formula or a moving cell, and the columns of a table: a book that is
+/// saved as ods gives the answers it gave before
+#[test]
+fn names_and_tables_give_the_same_answers_after_an_ods() {
+    let mut b = book::Book::new();
+    b.sheets[0].name = "S!1".into();
+    for (at, t) in [
+        ("A1", "item"), ("B1", "sum"), ("A2", "x"), ("B2", "10"), ("A3", "y"), ("B3", "32"),
+        ("D1", "=SUM(T[sum])*rate"), ("D2", "=T[[#This Row],[sum]]+1"), ("D3", "=left_one*2"), ("D4", "=own&\"!\""), ("D5", "=both"),
+    ] {
+        b.sheets[0].set(Pos::parse(at).unwrap(), book::Cell::input(t));
+    }
+    b.sheets[0].tables.push(book::TableDef { name: "T".into(), a: Pos::new(0, 0), b: Pos::new(2, 1), header: true, ..Default::default() });
+    let name = |n: &str, range: &str| book::DefinedName { name: n.into(), range: range.into(), scoped: false };
+    b.sheets[0].names.push(name("left_one", "$B1"));
+    b.sheets[0].names.push(name("both", "B3"));
+    b.sheets.push(book::Sheet::new("second"));
+    let raw = |n: &str, sheet: Option<usize>, body: &str| book::RawName { name: n.into(), sheet, body: body.into() };
+    book::keep_raw_names(&mut b, vec![raw("own", Some(0), "\"a \"&'S!1'!$A$2"), raw("rate", None, "0.5")]);
+    let answers = |b: &mut book::Book| {
+        book::calc::recalc_all(b);
+        ["D1", "D2", "D3", "D4", "D5"].map(|at| b.sheets[0].value(Pos::parse(at).unwrap()).display())
+    };
+    let want = ["21", "11", "64", "a x!", "32"].map(String::from);
+    assert_eq!(answers(&mut b), want);
+    let mut once = read(super::write(&b).0).0;
+    assert_eq!(answers(&mut once), want);
+    assert_eq!(once.sheets[0].names, b.sheets[0].names);
+    assert_eq!(book::raw_names(&once), book::raw_names(&b));
+    let mut twice = read(super::write(&once).0).0;
+    assert_eq!(answers(&mut twice), want);
+}
+
+/// The names of a file that LibreOffice wrote: a part without `$` counts from the base cell, an
+/// address without a sheet, whole rows, a name of a sheet for a cell of another one, and a
+/// formula without `of:=`
+#[test]
+fn names_of_libreoffice() {
+    let range = |n: &str, base: &str, to: &str| {
+        format!(r#"<table:named-range table:name="{n}" table:base-cell-address="{base}" table:cell-range-address="{to}"/>"#)
+    };
+    let body = format!(
+        r#"<table:table table:name="S"><table:table-row><table:table-cell/></table:table-row><table:named-expressions>{}{}</table:named-expressions></table:table>
+<table:table table:name="T"><table:table-row><table:table-cell/></table:table-row></table:table>
+<table:named-expressions>{}{}{}{}<table:named-expression table:name="list" table:base-cell-address="$S.$A$1" table:expression="{{1;2|3;4}}"/></table:named-expressions>"#,
+        range("here", "$S.$E$7", ".$C$1:.$C$3"),
+        range("there", "$S.$A$1", "$T.$A$5"),
+        range("up", "$S.$A$8", "$S.$B3:.$B31"),
+        range("left", "$S.$C$2", "$S.B2"),
+        range("row", "$S.$A$2", "$S.$4:.$4"),
+        range("block", "$T.$B$5", "$T.$A$1:.$B$4"),
+    );
+    let (b, _) = read(ods(&body, ""));
+    let held: Vec<_> = b.sheets.iter().flat_map(|s| &s.names).map(|n| (n.name.as_str(), n.range.as_str(), n.scoped)).collect();
+    assert_eq!(held, [("here", "C1:C3", true), ("up", "$B1048572:$B24", false), ("block", "A1:B4", false)]);
+    let raw: Vec<_> = book::raw_names(&b).into_iter().map(|n| (n.name, n.sheet, n.body)).collect();
+    let want = [("there", Some(0), "T!$A$5"), ("left", None, "S!XFD1"), ("row", None, "S!$4:$4"), ("list", None, "{1,2;3,4}")];
+    assert_eq!(raw, want.map(|(n, s, b)| (n.to_string(), s, b.to_string())));
+}

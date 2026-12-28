@@ -39,7 +39,7 @@
 //! `日付`, and `{本人希望.1}`…`{本人希望.4}` one field `本人希望`.
 //! [`set`] writes a field's new value back into the data.
 
-use crate::{Book, Cell, Pos, Sheet, SheetImage, Value};
+use crate::{isodate, Book, Cell, Pos, Sheet, SheetImage, Value};
 
 /// One field of a form: the cell that holds marks, and the names they use.
 #[derive(Debug, Clone, PartialEq)]
@@ -96,13 +96,23 @@ impl<'a> Data<'a> {
         self.book.sheets.iter().find(|s| s.name == name)
     }
 
+    /// The value of a cell as the form shows it; a date is `2026-09-24`
+    fn text(&self, s: &Sheet, p: Pos) -> String {
+        match (s.value(p), s.get(p).and_then(|c| c.fmt.number_format.as_deref())) {
+            (Value::Number(n), Some(code)) => {
+                isodate::text(n, code, self.book.date1904).unwrap_or_else(|| Value::Number(n).display())
+            }
+            (v, _) => v.display(),
+        }
+    }
+
     /// The value next to `key` in any two-column table (name, value).
     fn pair(&self, key: &str) -> Option<String> {
         self.book.sheets.iter().find_map(|s| {
             let (rows, _) = s.extent();
             (0..rows).find_map(|r| {
                 (s.value(Pos::new(r, 0)).display().trim() == key)
-                    .then(|| s.value(Pos::new(r, 1)).display())
+                    .then(|| self.text(s, Pos::new(r, 1)))
             })
         })
     }
@@ -113,7 +123,7 @@ impl<'a> Data<'a> {
         let s = self.sheet(t)?;
         let (_, cols) = s.extent();
         let c = (0..cols).find(|c| s.value(Pos::new(0, *c)).display().trim() == col)?;
-        let v = s.value(Pos::new(n, c)).display();
+        let v = self.text(s, Pos::new(n, c));
         (!v.is_empty()).then_some(v)
     }
 
@@ -256,11 +266,18 @@ pub fn fill_cells(form: &Book, data: &Book) -> Book {
                 continue;
             }
             let Some((si, at)) = cell_of(&out, key) else { continue };
-            let value = d.value(Pos::new(r, 1)).clone();
+            let at_value = Pos::new(r, 1);
+            let value = d.value(at_value).clone();
             let s = &mut out.sheets[si];
             let mut c = s.cells.get(&at).cloned().unwrap_or_default();
             c.formula = None;
-            c.value = value;
+            // A date is the number of its day only where the format of the cell shows a date
+            let shows_date = c.fmt.number_format.as_deref().is_some_and(|f| crate::date_time_parts(f).is_some());
+            let date = match (&value, d.get(at_value).and_then(|c| c.fmt.number_format.as_deref())) {
+                (Value::Number(n), Some(code)) if !shows_date => isodate::text(*n, code, data.date1904),
+                _ => None,
+            };
+            c.value = date.map_or(value, Value::Text);
             s.set(at, c);
         }
     }
@@ -888,7 +905,16 @@ pub fn groups(form: &Book, data_book: &Book) -> Vec<Group> {
 /// as needed; any other name sets the value next to it in a two-column
 /// table, or adds a row to the first such table when the name is new.
 pub fn set(data: &mut Book, name: &str, value: &str) -> Result<(), String> {
-    let text = |v: &str| Cell { value: Value::Text(v.to_string()), ..Default::default() };
+    // As a file would hold it: a number or a date where that gives the same text again
+    let date1904 = data.date1904;
+    let text = |v: &str| {
+        let as_text = Cell { value: Value::Text(v.to_string()), ..Default::default() };
+        let leading_zero = v.len() > 1 && v.starts_with('0') && v.as_bytes()[1].is_ascii_digit();
+        isodate::cell(v, date1904)
+            .or_else(|| (!leading_zero).then(|| Cell::input(v)).filter(|c| c.formula.is_none()))
+            .filter(|c| isodate::cell_text(c, date1904) == v)
+            .unwrap_or(as_text)
+    };
     if let [t, n, col] = name.split('.').collect::<Vec<_>>().as_slice() {
         if let (Ok(n), Some(s)) = (n.parse::<u32>(), data.sheets.iter_mut().find(|s| s.name == *t)) {
             let (_, cols) = s.extent();
@@ -981,6 +1007,30 @@ mod tests {
         jiyu.set(Pos::new(0, 1), Cell { value: Value::Text("1 行目\n2 行目".into()), ..Default::default() });
         b.sheets = vec![kihon, reki, jiyu];
         b
+    }
+
+    /// A date of the data is a date in the cell of a workbook, and `2026-09-24` for the marks
+    #[test]
+    fn dates_of_the_data() {
+        let mut d = data();
+        for (name, value) in [("日付", "2026-09-24"), ("数", "12"), ("番号", "007"), ("量", "1.50"), ("式", "=1+1")] {
+            set(&mut d, name, value).unwrap();
+            assert_eq!(Data::new(&d).raw(name).as_deref(), Some(value));
+        }
+        let v = |r| d.sheets[0].value(Pos::new(r, 1));
+        assert_eq!((v(0), v(3)), (Value::Number(46289.0), Value::Number(12.0)));
+        assert!(matches!((v(4), v(5), v(6)), (Value::Text(_), Value::Text(_), Value::Text(_))));
+        assert_eq!(Data::new(&d).answer("日付.和暦年").as_deref(), Some("8"));
+        assert_eq!(Data::new(&d).answer("年齢").as_deref(), Some("35"));
+        // By address: the number of the day only where the cell shows a date
+        d.sheets[0].set(Pos::new(7, 0), Cell::input("B5"));
+        d.sheets[0].set(Pos::new(7, 1), isodate::cell("2026-09-24", false).unwrap());
+        let mut form = Book::new();
+        assert_eq!(fill_cells(&form, &d).sheets[0].value(Pos::new(4, 1)), Value::Text("2026-09-24".into()));
+        let mut c = Cell::default();
+        c.fmt.number_format = Some("yyyy/m/d".into());
+        form.sheets[0].set(Pos::new(4, 1), c);
+        assert_eq!(fill_cells(&form, &d).sheets[0].value(Pos::new(4, 1)), Value::Number(46289.0));
     }
 
     #[test]

@@ -26,6 +26,8 @@ pub(super) struct BodyReader {
     header_cols_from: Option<u32>,
     /// Names for the whole workbook, put on the sheet they point at once all sheets are read
     pending_names: Vec<(String, book::DefinedName)>,
+    /// Names for a constant or a formula: (sheet, name, formula)
+    raw_names: Vec<(Option<String>, String, String)>,
     /// Excel tables, kept by LibreOffice as named database ranges after the sheets: (sheet,
     /// table)
     pending_tables: Vec<(String, book::TableDef)>,
@@ -172,7 +174,7 @@ impl BodyReader {
             // their paragraphs kept out of the cell
             n if n == b"office:annotation" || n.starts_with(b"draw:") => self.object(e, empty, from, to, g, rep),
             b"table:named-range" => self.named(e, rep),
-            b"table:named-expression" => rep_note(rep, "table:named-expression"),
+            b"table:named-expression" => self.named_expression(e, rep),
             // Data validation rules, kept by name until cells use them
             b"table:content-validation" => self.rule(e, empty, rep),
             b"table:help-message" | b"table:error-message" if self.rule_now.is_some() => self.message(e, empty, name == b"table:help-message"),
@@ -261,6 +263,12 @@ impl BodyReader {
                 None => rep_note(rep, "table:named-range"),
             }
         }
+        let names = self
+            .raw_names
+            .into_iter()
+            .map(|(on, name, body)| book::RawName { name, sheet: on.and_then(|n| book.sheets.iter().position(|s| s.name == n)), body })
+            .collect();
+        book::keep_raw_names(book, names);
         for (on, t) in self.pending_tables {
             match book.sheets.iter_mut().find(|s| s.name == on) {
                 Some(sh) => sh.tables.push(t),
@@ -484,9 +492,19 @@ impl BodyReader {
         // Print areas and title rows come from their own
         // attributes; LibreOffice also writes them as names
         if !nm.starts_with("_xlnm.") {
-            match named_range(&addr) {
+            let own = self.sheet.as_ref().map(|s| s.name.clone());
+            match name_target(&addr, attr(e, "table:base-cell-address").as_deref(), own.as_deref()) {
+                // The model holds one block of cells, and a name of a sheet on that sheet only. It
+                // reads a range without any `$` as an absolute one. The rest is kept as a formula
+                Some((on, range))
+                    if !is_cells(&range.replace('$', "")) || !range.contains('$') || own.as_ref().is_some_and(|o| *o != on) =>
+                {
+                    self.raw_names.push((own, nm, format!("{}!{range}", book::quote_sheet(&on))));
+                }
                 Some((on, range)) => {
-                    let n = book::DefinedName { name: nm, range, scoped: self.sheet.is_some() };
+                    let whole = range.matches('$').count() == 2 * range.split(':').count();
+                    let range = if whole { range.replace('$', "") } else { range };
+                    let n = book::DefinedName { name: nm, range, scoped: own.is_some() };
                     match self.sheet.as_mut() {
                         Some(sh) => sh.names.push(n),
                         None => self.pending_names.push((on, n)),
@@ -494,6 +512,29 @@ impl BodyReader {
                 }
                 None => rep_note(rep, "table:named-range"),
             }
+        }
+    }
+
+    /// A name for a constant or a formula. The sheets are numbered when all of them are read
+    fn named_expression(&mut self, e: &BytesStart<'_>, rep: &mut Report) {
+        let nm = attr(e, "table:name").unwrap_or_default();
+        if nm.starts_with("_xlnm.") {
+            return;
+        }
+        let to_a1 = super::super::formula::to_a1;
+        // LibreOffice writes the expression without the `of:=` of a formula
+        let body = attr(e, "table:expression").and_then(|x| to_a1(&x).or_else(|| to_a1(&format!("of:={x}"))));
+        let (_, base) = base_cell(attr(e, "table:base-cell-address").as_deref());
+        let body = body.map(|b| match book::offset_refs(&b, -(base.row as i64), -(base.col as i64)) {
+            moved if moved.matches("#REF!").count() == b.matches("#REF!").count() => moved,
+            _ => b,
+        });
+        match body {
+            Some(body) if !nm.is_empty() && !body.trim().is_empty() => {
+                let on = self.sheet.as_ref().map(|s| s.name.clone());
+                self.raw_names.push((on, nm, body));
+            }
+            _ => rep_note(rep, "table:named-expression"),
         }
     }
 

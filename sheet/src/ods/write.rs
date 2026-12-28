@@ -69,6 +69,25 @@ pub fn write(book: &Book) -> (Vec<u8>, WriteReport) {
         }
         return write(&b);
     }
+    // An ods has no references by the names of a table and its columns: they are written as the
+    // cells they name, as LibreOffice does
+    let plain: Vec<(usize, Pos, String)> = book
+        .sheets
+        .iter()
+        .enumerate()
+        .flat_map(|(i, sh)| {
+            sh.cells.iter().filter_map(move |(p, c)| Some((i, *p, book::calc::plain_table_refs(book, i, *p, c.formula.as_deref()?)?)))
+        })
+        .collect();
+    if !plain.is_empty() {
+        let mut b = book.clone();
+        for (i, p, f) in plain {
+            if let Some(c) = b.sheets[i].cells.get_mut(&p) {
+                c.formula = Some(f);
+            }
+        }
+        return write(&b);
+    }
     let mut rep = WriteReport::default();
     let mut st = Styles::default();
     // The macros of the file this book was read from are not written
@@ -79,11 +98,12 @@ pub fn write(book: &Book) -> (Vec<u8>, WriteReport) {
         left_out(sh, &mut rep);
     }
     // Names for the whole workbook come after the sheets
-    let global: Vec<String> = book
+    let mut global: Vec<String> = book
         .sheets
         .iter()
         .flat_map(|sh| sh.names.iter().filter(|n| !n.scoped).map(move |n| named_range_xml(&sh.name, n)))
         .collect();
+    global.extend(book::raw_names(book).iter().filter(|n| n.sheet.is_none()).map(|n| named_expression_xml(book, n)));
     if !global.is_empty() {
         let _ = write!(body, "<table:named-expressions>{}</table:named-expressions>", global.concat());
     }
@@ -470,11 +490,16 @@ fn paras(t: &str) -> String {
     t.split('\n').map(|l| format!("<text:p>{}</text:p>", para(l))).collect()
 }
 
-/// A name for a cell or a block of cells on `sheet`, as LibreOffice writes it
+/// A name for a cell or a block of cells on `sheet`, as LibreOffice writes it. A part without `$`
+/// moves with the cell that uses the name, and counts from the base cell; a range without any
+/// `$` is an absolute one of the model
 fn named_range_xml(sheet: &str, n: &book::DefinedName) -> String {
     let s = format!("${}", quote_sheet(sheet));
+    let moves = n.range.contains('$');
     let abs = |a: &str| -> String {
-        let a = a.replace('$', "");
+        if moves {
+            return a.to_string();
+        }
         let split = a.find(|c: char| c.is_ascii_digit()).unwrap_or(a.len());
         let (c, r) = a.split_at(split);
         format!("${c}${r}")
@@ -483,10 +508,26 @@ fn named_range_xml(sheet: &str, n: &book::DefinedName) -> String {
         Some((a, b)) => (abs(a), format!("{s}.{}:.{}", abs(a), abs(b))),
         None => (abs(&n.range), format!("{s}.{}", abs(&n.range))),
     };
+    let base = if moves { "$A$1" } else { &first };
     format!(
-        r#"<table:named-range table:name="{}" table:base-cell-address="{s}.{first}" table:cell-range-address="{}"/>"#,
+        r#"<table:named-range table:name="{}" table:base-cell-address="{}" table:cell-range-address="{}"/>"#,
         esc(&n.name),
+        esc(&format!("{s}.{base}")),
         esc(&range)
+    )
+}
+
+/// A name for a constant, a formula or several areas, as LibreOffice writes it. A reference in it
+/// without `$` counts from the base cell
+fn named_expression_xml(book: &Book, n: &book::RawName) -> String {
+    let si = n.sheet.unwrap_or(0);
+    let on = book.sheets.get(si).map_or(String::new(), |s| format!("${}.$A$1", quote_sheet(&s.name)));
+    let body = book::calc::plain_table_refs(book, si, Pos::new(0, 0), &n.body);
+    format!(
+        r#"<table:named-expression table:name="{}" table:base-cell-address="{}" table:expression="{}"/>"#,
+        esc(&n.name),
+        esc(&on),
+        esc(&super::formula::to_of(body.as_deref().unwrap_or(&n.body)))
     )
 }
 

@@ -965,7 +965,7 @@ xw.run_macro("month_end")                 # run one macro from the folder
 *`table_style(…, False)` does not strip the fill* — the state before it was applied is not remembered, so stripping would wipe colours that were already there.
 Only the table property is turned off; use `clear_formats()` to remove colour.
 
-*Formats — the look of a `.sheet.adoc` book.* A `.sheet.adoc` holds the cells and formulas; the column widths, row heights, cell formats and page setup are the *format*, a file `書式/<name>.tmpl.adoc` in the folder of the book. The book names its format in its head (`:書式: 月次`); a book without a name uses `書式/標準.tmpl.adoc` of its folder. The names are those of `officework.doc` (the formats of a folder, a format copied under a new name), and the app's lookup is the one that answers:
+*Formats — the look of a `.sheet.adoc` book.* A `.sheet.adoc` holds the cells and formulas; the column widths, row heights, cell formats and page setup are the *format*, a file `書式/<name>.tmpl.adoc` in the folder of the book. The book names its format in its head (`:書式: 月次`); a book without a name uses `書式/標準.tmpl.adoc` of its folder. The names are those of `officework.doc` (the formats of a folder, a format copied under a new name), and the app's lookup is the one that answers: Dates and times of a `.sheet.adoc` (`2026-01-31`, `13:05:07`) are `date`, `datetime` and `time` values in `officework.sheet`.
 
 [source,python]
 ----
@@ -1212,7 +1212,7 @@ A name the data does not hold at all is also filled with nothing, but `fill` war
 
 === Filling an Excel template in place
 
-A template made in Excel can be filled as it stands, with no marks: in the data's two-column table, name the cell with its address (`B5`, `履歴書!D9`) or with a name the template defines (Formulas > Name Manager). Marks such as `{氏名}` in the template's cells are filled as well.
+A template made in Excel can be filled as it stands, with no marks: in the data's two-column table, name the cell with its address (`B5`, `履歴書!D9`) or with a name the template defines (Formulas > Name Manager). Marks such as `{氏名}` in the template's cells are filled as well. A date goes in as a date where the number format of the cell shows one, and as the text `2026-09-24` elsewhere.
 
 [source,python]
 ----

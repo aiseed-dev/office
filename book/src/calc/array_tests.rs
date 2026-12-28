@@ -295,3 +295,30 @@ fn a_formula_beside_an_unreadable_one_is_calculated_again() {
     recalc(&mut s);
     assert_eq!((s.value(Pos::new(0, 0)).display(), s.value(Pos::new(1, 0)).display()), ("#ERROR!".into(), "#ERROR!".into()));
 }
+
+/// A structured reference as the cells it names, for a file that has none
+#[test]
+fn structured_references_as_plain_ones() {
+    let mut b = crate::Book::new();
+    for (i, row) in [["item", "sum (a)"], ["x", "1"], ["y", "2"], ["total", "3"]].iter().enumerate() {
+        for (c, t) in row.iter().enumerate() {
+            b.sheets[0].set(Pos::new(i as u32, c as u32), crate::Cell::input(t));
+        }
+    }
+    b.sheets[0].tables.push(crate::TableDef {
+        name: "T".into(),
+        a: Pos::new(0, 0),
+        b: Pos::new(3, 1),
+        header: true,
+        totals: true,
+        ..Default::default()
+    });
+    b.sheets.push(crate::Sheet::new("My sheet"));
+    let f = |si: usize, at: &str, f: &str| crate::calc::plain_table_refs(&b, si, Pos::parse(at).unwrap(), f);
+    assert_eq!(f(0, "D1", "SUM(T[sum (a)])*2").as_deref(), Some("SUM($B$2:$B$3)*2"));
+    assert_eq!(f(0, "D3", "T[[#This Row],[item]:[sum (a)]]&\"T[item]\"").as_deref(), Some("$A3:$B3&\"T[item]\""));
+    assert_eq!(f(0, "D3", "T[[#Totals],[sum (a)]]+T[none]+U[a]").as_deref(), Some("$B$4+#REF!+#REF!"));
+    assert_eq!(f(1, "A1", "ROWS(T[#All])").as_deref(), Some("ROWS(Sheet1!$A$1:$B$4)"));
+    assert_eq!(f(0, "D1", "[0]!rate*2").as_deref(), Some("rate*2"));
+    assert_eq!(f(0, "D1", "[1]Data!A1+'a[b'!B2"), None);
+}

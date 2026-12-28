@@ -84,6 +84,8 @@ pub mod datatable;
 pub use datatable::{ColumnKind, ColumnSpec, ColumnValues, DataTable, DataFile, check_data_path, default_data_path};
 mod fmt;
 mod lineedit;
+mod rawnames;
+pub use rawnames::{keep_raw_names, raw_names, RawName};
 mod tabledel;
 mod ops;
 mod follow;
@@ -93,6 +95,7 @@ pub use ops::PhData;
 mod preset_gen;
 /// その定義を点の列にする解釈器
 mod preset_spec;
+pub mod isodate;
 pub mod round15;
 pub mod series;
 pub mod textcols;
@@ -108,7 +111,7 @@ pub use preset_spec::{shaded, spec_adj, spec_adj_values, spec_has, spec_names, s
 
 pub use fmt::{date_time_parts, format_color, format_spaced, Spaced, shift_decimals, format_value, format_value_plain, hyoujun_no_kouho, NUMBER_LOCALE_TAG};
 pub use refs::{
-    formula_from_r1c1, formula_to_r1c1, map_refs, offset_refs, offset_refs_local, rename_refs_in,
+    formula_from_r1c1, formula_to_r1c1, map_refs, offset_refs, offset_refs_local, quote_sheet, rename_refs_in,
     move_refs_in, rename_sheet_refs, retarget_refs, shift_refs, MapRef, MoveSpec,
 };
 pub use lineedit::{map_chart_refs, shift_line_refs_in, LineEdit};

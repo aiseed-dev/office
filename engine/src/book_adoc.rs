@@ -59,7 +59,7 @@ pub fn write(book: &Book) -> String {
             return t;
         }
     }
-    crate::adoc::write_sheets(&to_doc(book))
+    crate::adoc::write_sheets(&to_doc(book, Dates::Text { date1904: book.date1904 }))
 }
 
 /// Rows after which a save of an ordinary sheet warns.
@@ -236,7 +236,7 @@ pub fn attr_of(src: &str, key: &str) -> Option<String> {
 /// 表でない段落(見出し・本文)は、ブックに居場所が無いので落とし、
 /// 何を落としたかを2つ目の返り値に入れます。
 pub fn parse(src: &str) -> Result<(Book, Vec<String>), String> {
-    let (mut book, report, doc) = read(src)?;
+    let (mut book, report, doc) = read(src, None)?;
     // **値は持たないので、読んだ所で計算する。** 式が正本
     names::lift(&mut book);
     recalc_all(&mut book);
@@ -253,7 +253,9 @@ pub fn parse(src: &str) -> Result<(Book, Vec<String>), String> {
 /// ([`srckeep::normalize`]): a comment or a `[cols=…,options="header"]` line between the
 /// title and the table no longer loses the sheet's name, and `options="header"` gives the
 /// header.
-fn read(src: &str) -> Result<(Book, Vec<String>, Document), String> {
+///
+/// `date1904` is said for a part of a file, which has no attributes of its own.
+fn read(src: &str, date1904: Option<bool>) -> Result<(Book, Vec<String>, Document), String> {
     let (clean, headers) = srckeep::normalize(src);
     let (mut doc, mut report) = crate::adoc::parse_full(&clean)?;
     // The headers belong to the tables in order only when the text and the reader agree on
@@ -263,6 +265,9 @@ fn read(src: &str) -> Result<(Book, Vec<String>, Document), String> {
 
     let mut book = Book::new();
     book.sheets.clear();
+    let date1904 = date1904.unwrap_or_else(|| {
+        doc.attrs.iter().any(|(k, v)| k == "date-1904" && v.eq_ignore_ascii_case("true"))
+    });
     let mut paras = 0;
     let mut nth_table = 0;
     for b in doc.blocks.iter_mut() {
@@ -274,7 +279,7 @@ fn read(src: &str) -> Result<(Book, Vec<String>, Document), String> {
                     t.header_row = *h;
                 }
                 nth_table += 1;
-                book.sheets.push(to_sheet(t, book.sheets.len()))
+                book.sheets.push(to_sheet(t, book.sheets.len(), date1904))
             }
             // The document title becomes the book's title (take_book_settings),
             // so it is not a paragraph that is dropped
@@ -303,23 +308,33 @@ fn read(src: &str) -> Result<(Book, Vec<String>, Document), String> {
 
 /// The table of a sheet. A sheet with a data file is written as a `table::` line (the file's
 /// own rows are not in the text). Without one, a large table is written as cells.
-fn main_block(s: &Sheet, external: bool) -> Block {
+fn main_block(s: &Sheet, external: bool, dates: Dates) -> Block {
     match (external, &s.data_file) {
         (true, Some(f)) => Block::Table(Table {
             title: (!s.name.is_empty()).then(|| s.name.clone()),
             external: Some(ExternalTable { target: f.path.clone(), attrs: f.attrs.clone(), ..Default::default() }),
             ..Default::default()
         }),
-        _ => Block::Table(to_table(s)),
+        _ => Block::Table(to_table(s, dates)),
     }
 }
 
-fn to_doc(book: &Book) -> Document {
+/// How the dates of a sheet are written: `2026-01-31` in the text of a file
+#[derive(Clone, Copy, PartialEq)]
+enum Dates {
+    /// As text, for a workbook whose dates are counted from 1904 or not
+    Text { date1904: bool },
+    /// As the number the cell holds: two rows are compared without their number formats, which
+    /// the text does not have
+    Numbers,
+}
+
+fn to_doc(book: &Book, dates: Dates) -> Document {
     let mut d = Document::default();
     put_book_settings(&mut d, book);
     for sheet in &book.sheets {
         let (external, s) = srckeep::doc_sheet(sheet);
-        d.blocks.push(main_block(&s, external));
+        d.blocks.push(main_block(&s, external, dates));
         // **格子に載らない意味**(名前の定義・入力規則など)は役割の印を
         // 付けた表にします。シートの表の直後に置くので、人が読んでも
         // どのシートの物か分かります
@@ -413,7 +428,7 @@ fn take_book_settings(d: &Document, book: &mut Book) {
 }
 
 /// シートを文書の表にする。
-fn to_table(s: &Sheet) -> Table {
+fn to_table(s: &Sheet, dates: Dates) -> Table {
     // Merges are written also when their cells are empty: a merge that is not in the text is
     // gone when the file is opened again
     let (rows, cols) = written_extent(s);
@@ -441,15 +456,15 @@ fn to_table(s: &Sheet) -> Table {
                         VMerge::None
                     };
                     // 中身は左上のセルだけが持つ
-                    let text = if r == a.row { cell_text(s, a) } else { String::new() };
-                    row.push(cellbox(&text, rich_runs_out(s, a, &text), w, v));
+                    let text = if r == a.row { cell_text(s, a, dates) } else { String::new() };
+                    row.push(Cellbox { as_text: r == a.row && looks_else(s, a), ..cellbox(&text, rich_runs_out(s, a, &text), w, v) });
                     c += w as u32;
                 }
                 // 結合に呑まれた所 — 左の col_span が覆うので出さない
                 Some(_) => c += 1,
                 None => {
-                    let text = cell_text(s, p);
-                    row.push(cellbox(&text, rich_runs_out(s, p, &text), 1, VMerge::None));
+                    let text = cell_text(s, p, dates);
+                    row.push(Cellbox { as_text: looks_else(s, p), ..cellbox(&text, rich_runs_out(s, p, &text), 1, VMerge::None) });
                     c += 1;
                 }
             }
@@ -479,14 +494,40 @@ fn spilled_into(s: &Sheet, p: Pos) -> bool {
 }
 
 /// セルに書く字。**式があれば式**(`=` を付けて)、無ければ値。
-fn cell_text(s: &Sheet, p: Pos) -> String {
+fn cell_text(s: &Sheet, p: Pos, dates: Dates) -> String {
     match s.get(p) {
         Some(c) if c.formula.is_none() && spilled_into(s, p) => String::new(),
         Some(c) => match &c.formula {
-            Some(f) => format!("={f}"),
-            None => c.value.display(),
+            // `= 1+2` would be a heading in the text
+            Some(f) => format!("={}", f.trim_start()),
+            None => match dates {
+                Dates::Text { date1904 } => book::isodate::cell_text(c, date1904),
+                Dates::Numbers => c.value.exact(),
+            },
         },
         None => String::new(),
+    }
+}
+
+/// The cell that a text of the file gives
+fn cell_of(text: &str, date1904: bool) -> Cell {
+    if let Some(date) = book::isodate::cell(text, date1904) {
+        date
+    } else if keep_as_text(text) {
+        Cell { formula: None, value: Value::Text(text.trim().to_string()), fmt: Default::default() }
+    } else {
+        Cell::input(text)
+    }
+}
+
+/// Whether the text of a cell would be read as something else (a number, a date, a formula):
+/// `10` typed as text, `2026-01-31`, `TRUE`, `=x`
+fn looks_else(s: &Sheet, p: Pos) -> bool {
+    match s.get(p) {
+        Some(Cell { formula: None, value: Value::Text(t), .. }) => {
+            !t.trim().is_empty() && !spilled_into(s, p) && !matches!(cell_of(t, false).value, Value::Text(x) if x == *t)
+        }
+        _ => false,
     }
 }
 
@@ -564,7 +605,7 @@ fn rich_of_table(t: &Table, sh: &mut Sheet) {
             c += cell.span() as u32;
             let [para] = cell.paragraphs.as_slice() else { continue };
             let text: String = para.runs.iter().map(|x| x.text.as_str()).collect();
-            if text.trim().is_empty() || crate::adoc::is_formula_cell(&text) || sh.get(at).is_none() {
+            if text.trim().is_empty() || (!cell.as_text && crate::adoc::is_formula_cell(&text)) || sh.get(at).is_none() {
                 continue;
             }
             if let Some(u) = para.runs.first().and_then(|x| x.fmt.link.clone()) {
@@ -608,7 +649,7 @@ fn has_header(s: &Sheet) -> bool {
 
 // ---------- 文書 → シート ----------
 
-fn to_sheet(t: &Table, nth: usize) -> Sheet {
+fn to_sheet(t: &Table, nth: usize, date1904: bool) -> Sheet {
     let name = match &t.title {
         Some(n) if !n.trim().is_empty() => n.clone(),
         _ => format!("Sheet{}", nth + 1),
@@ -621,6 +662,16 @@ fn to_sheet(t: &Table, nth: usize) -> Sheet {
         return s;
     }
     let text = t.text_rows();
+    let mut as_text = std::collections::HashSet::new();
+    for (r, row) in t.rows.iter().enumerate() {
+        let mut c = 0;
+        for cell in row {
+            if cell.as_text {
+                as_text.insert((r, c));
+            }
+            c += cell.span();
+        }
+    }
     for (r, row) in text.iter().enumerate() {
         for (c, cell) in row.iter().enumerate() {
             if cell.trim().is_empty() {
@@ -628,10 +679,10 @@ fn to_sheet(t: &Table, nth: usize) -> Sheet {
             }
             // `=` で始まるだけの字(`= 見出し`)は `Cell::input` が字として
             // 受けます(2026-08-19 から決めが1つになりました)
-            let v = if keep_as_text(cell) {
-                Cell { formula: None, value: Value::Text(cell.trim().to_string()), fmt: Default::default() }
+            let v = if as_text.contains(&(r, c)) {
+                Cell { formula: None, value: Value::Text(cell.clone()), fmt: Default::default() }
             } else {
-                Cell::input(cell)
+                cell_of(cell, date1904)
             };
             s.set(Pos::new(r as u32, c as u32), v);
         }
@@ -697,6 +748,71 @@ fn merges_of(t: &Table) -> Vec<(Pos, Pos)> {
 #[cfg(test)]
 #[allow(non_snake_case)]
 mod tests {
+    /// A date is `2026-01-31` in the text and a date again when the text is read, also without a look
+    #[test]
+    fn dates_are_written_as_dates() {
+        let mut b = book::Book::default();
+        let mut s = book::Sheet::new("表");
+        let date = |v: f64, code: &str| book::Cell {
+            value: book::Value::Number(v),
+            fmt: book::CellFormat { number_format: Some(code.into()), ..Default::default() },
+            formula: None,
+        };
+        let cells = [
+            date(46053.0, "m\"月\"d\"日\""),
+            date(46053.5, "yyyy/m/d h:mm"),
+            date(0.5625, "h:mm"),
+            date(1.625, "[h]:mm"),
+            date(46053.0, "#,##0"),
+            book::Cell { value: book::Value::Text("2026-01-31".into()), ..Default::default() },
+        ];
+        for (c, cell) in cells.iter().enumerate() {
+            s.set(book::Pos::new(0, c as u32), cell.clone());
+        }
+        b.sheets = vec![s];
+        for date1904 in [false, true] {
+            b.date1904 = date1904;
+            let t = super::write(&b);
+            let day = if date1904 { "2030-02-01" } else { "2026-01-31" };
+            let row = format!("|{day} |{day} 12:00:00 |13:30:00 |39:00:00 |46053 |{{empty}}2026-01-31\n");
+            assert!(t.contains(&row), "{t}");
+            let (back, _) = super::parse(&t).unwrap();
+            for (c, cell) in cells.iter().enumerate() {
+                assert_eq!(back.sheets[0].value(book::Pos::new(0, c as u32)), cell.value, "{t}");
+            }
+            let codes: Vec<_> = back.sheets[0].cells.values().map(|c| c.fmt.number_format.as_deref().unwrap_or("")).collect();
+            assert_eq!(codes, ["yyyy/m/d", "yyyy/m/d h:mm", "h:mm", "[h]:mm", "", ""]);
+            assert_eq!(super::write(&back), t);
+            // The look gives its own formats back
+            let look = crate::booktmpl::write(&crate::booktmpl::from_book(&b));
+            let mut back = back;
+            crate::booktmpl::apply(&crate::booktmpl::parse(&look).unwrap(), &mut back);
+            let fmts = |b: &book::Book| b.sheets[0].cells.values().map(|c| c.fmt.clone()).collect::<Vec<_>>();
+            assert_eq!(fmts(&back), fmts(&b));
+            assert_eq!(super::write(&back), t);
+        }
+    }
+
+    /// A file with numbers for its dates stays as it is; only the row that changes is written with
+    /// the dates
+    #[test]
+    fn numbers_of_dates_stay_in_the_rows_that_do_not_change() {
+        let src = "= 台帳\n\n.台帳\n|===\n|日 |数\n\n|46053 |1\n|46054 |2\n|2026-02-02 |3\n|===\n";
+        let (mut b, _) = super::parse(src).unwrap();
+        let s = &mut b.sheets[0];
+        for r in 1..4 {
+            let mut c = s.get(book::Pos::new(r, 0)).unwrap().clone();
+            c.fmt.number_format = Some("m/d".into());
+            s.set(book::Pos::new(r, 0), c);
+        }
+        assert_eq!(super::write(&b), src);
+        b.sheets[0].set(book::Pos::new(2, 1), book::Cell::input("5"));
+        assert_eq!(super::write(&b), src.replace("|46054 |2", "|2026-02-01 |5"));
+        // The number 5 becomes the text 5
+        b.sheets[0].set(book::Pos::new(2, 1), book::Cell { value: book::Value::Text("5".into()), ..Default::default() });
+        assert_eq!(super::write(&b), src.replace("|46054 |2", "|2026-02-01 |{empty}5"));
+    }
+
     #[test]
     fn empty_cells_with_only_a_format_after_the_values_are_not_written() {
         let mut b = book::Book::default();
@@ -927,6 +1043,51 @@ mod tests {
         assert!(src.contains("[.comments]\n"), "{src}");
         let (back, _) = super::parse(&src).unwrap();
         assert_eq!(back.sheets[0].comments, b.sheets[0].comments, "{src}");
+        assert_eq!(super::write(&back), src);
+    }
+
+    /// Text that looks like a number, a logical value or a formula stays text behind `{empty}`,
+    /// and a number keeps all its digits
+    #[test]
+    fn text_that_looks_like_a_number_stays_text() {
+        let mut b = book::Book::new();
+        let texts = ["10", "TRUE", "1e5", "-3", "5 ", "=x", "007", "nan", " 2020", "1/2"];
+        let cell = |v: book::Value| book::Cell { formula: None, value: v, fmt: Default::default() };
+        for (r, t) in texts.iter().enumerate() {
+            b.sheets[0].set(book::Pos::new(r as u32, 0), cell(book::Value::Text(t.to_string())));
+        }
+        b.sheets[0].set(book::Pos::new(0, 1), cell(book::Value::Number(1.0 / 3.0)));
+        b.sheets[0].set(book::Pos::new(1, 1), book::Cell::input("10"));
+        let src = super::write(&b);
+        assert!(src.contains("|{empty}10 |0.3333333333333333\n|{empty}TRUE |10\n"), "{src}");
+        assert!(src.contains("|007 "), "{src}");
+        let (back, _) = super::parse(&src).unwrap();
+        for (p, c) in &b.sheets[0].cells {
+            assert_eq!(back.sheets[0].value(*p), c.value, "{src}");
+        }
+        assert_eq!(super::write(&back), src);
+    }
+
+    /// The lines of a formula, a space after its `=` and the column names of a table without a
+    /// header row
+    #[test]
+    fn formulas_and_their_columns_go_through_the_text() {
+        let mut b = book::Book::new();
+        let formula = |f: &str| book::Cell { formula: Some(f.into()), ..Default::default() };
+        b.sheets[0].set(book::Pos::new(0, 0), book::Cell::input("5"));
+        b.sheets[0].set(book::Pos::new(1, 0), book::Cell::input("6"));
+        b.sheets[0].set(book::Pos::new(0, 1), formula("IF(1,\n SUM(T[a; 50%\nb]),\n\n  0)"));
+        b.sheets[0].set(book::Pos::new(1, 1), formula(" 1+2"));
+        let names = vec!["a; 50%\nb".to_string()];
+        let t = book::TableDef { name: "T".into(), b: book::Pos::new(1, 0), header: false, col_names: names.clone(), ..Default::default() };
+        b.sheets[0].tables.push(t);
+        let src = super::write(&b);
+        let (mut back, _) = super::parse(&src).unwrap();
+        assert_eq!(back.sheets[0].tables[0].col_names, names, "{src}");
+        let f = |b: &book::Book, r: u32| b.sheets[0].get(book::Pos::new(r, 1)).unwrap().formula.clone().unwrap();
+        assert_eq!((f(&back, 0), f(&back, 1)), (f(&b, 0), "1+2".to_string()), "{src}");
+        book::calc::recalc_all(&mut back);
+        assert_eq!(back.sheets[0].value(book::Pos::new(0, 1)), book::Value::Number(11.0));
         assert_eq!(super::write(&back), src);
     }
 

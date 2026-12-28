@@ -12,6 +12,8 @@
 //! them it shows #NAME?. Other prefixed names are left as they are, so the engine
 //! says #NAME? for them instead of calculating something else.
 
+use book::quote_sheet;
+
 /// Functions written as `COM.MICROSOFT.<name>`
 const PREFIXED: &[&str] = &[
     "AGGREGATE", "BETA.DIST", "BETA.INV", "BINOM.DIST", "BINOM.INV", "CEILING", "CEILING.MATH",
@@ -245,12 +247,12 @@ fn reference(inner: &str) -> String {
         [(sheet, cell)] => with_sheet(sheet.as_deref(), cell),
         [(s1, c1), (s2, c2)] => match (s1, s2) {
             (Some(a), Some(b)) if a != b && c1 == c2 => {
-                format!("{}:{}!{}", quote(a), quote(b), c1)
+                format!("{}:{}!{}", quote_sheet(a), quote_sheet(b), c1)
             }
             (Some(a), Some(b)) if a != b => {
                 // Different cells on different sheets has no A1 spelling;
                 // keep the first sheet so the formula still parses
-                format!("{}!{}:{}", quote(a), c1, c2)
+                format!("{}!{}:{}", quote_sheet(a), c1, c2)
             }
             _ => with_sheet(s1.as_deref().or(s2.as_deref()), &format!("{c1}:{c2}")),
         },
@@ -260,7 +262,7 @@ fn reference(inner: &str) -> String {
 
 fn with_sheet(sheet: Option<&str>, cell: &str) -> String {
     match sheet {
-        Some(s) => format!("{}!{}", quote(s), cell),
+        Some(s) => format!("{}!{}", quote_sheet(s), cell),
         None => cell.to_string(),
     }
 }
@@ -308,20 +310,6 @@ fn split_top(s: &str, sep: char) -> Vec<&str> {
     }
     out.push(&s[last..]);
     out
-}
-
-/// A sheet name needs quotes when it is not one plain word. Japanese names
-/// such as `4月` are written bare, as Excel writes them
-fn quote(name: &str) -> String {
-    let plain = !name.is_empty()
-        && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-        && !name.chars().next().is_some_and(|c| c.is_ascii_digit());
-    let plain_ja = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') && !name.is_ascii();
-    if plain || plain_ja {
-        name.to_string()
-    } else {
-        format!("'{}'", name.replace('\'', "''"))
-    }
 }
 
 /// The inverse of [`to_a1`]: an engine formula (no leading `=`) as an ods
@@ -619,7 +607,7 @@ mod tests {
         assert_eq!(to_a1("of:=[Sheet2.C3]").as_deref(), Some("Sheet2!C3"));
         assert_eq!(to_a1("of:=[$Sheet2.$C$3]").as_deref(), Some("Sheet2!$C$3"));
         assert_eq!(to_a1("of:=SUM(['4月 実績'.B1:.B5])").as_deref(), Some("SUM('4月 実績'!B1:B5)"));
-        assert_eq!(to_a1("of:=[4月.B2]").as_deref(), Some("4月!B2"));
+        assert_eq!(to_a1("of:=[4月.B2]").as_deref(), Some("'4月'!B2"));
         assert_eq!(to_a1("of:=['it''s'.A1]").as_deref(), Some("'it''s'!A1"));
     }
 
@@ -650,7 +638,7 @@ mod tests {
             r#"IF(C3>0,"a;b",1)"#,
             "Sheet2!C3",
             "SUM('4月 実績'!B1:B5)",
-            "4月!B2",
+            "'4月'!B2",
             "SUM(Apr:Jun!B2)",
             "{1,2;3,4}",
             "VLOOKUP(3,A1:B5,2,FALSE)",

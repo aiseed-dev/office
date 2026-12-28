@@ -2389,6 +2389,9 @@ pub struct Cellbox {
     pub col_span: u8,
     /// 縦の結合
     pub v_merge: VMerge,
+    /// The text begins with `{empty}` in AsciiDoc: a sheet takes it as text also when it looks
+    /// like a number, a logical value or a formula
+    pub as_text: bool,
     /// **セルの中の縦の揃え**(docx の `w:tcPr/w:vAlign`)。
     ///
     /// 表計算と同じ型を使います([`book::VAlign`])。docx の既定は上揃えで、
@@ -2831,6 +2834,7 @@ impl Default for Cellbox {
             borders: CellBorders::default(),
             col_span: 0,
             v_merge: VMerge::None,
+            as_text: false,
             valign: book::VAlign::Top,
             valign_itta: false,
             shade: None,

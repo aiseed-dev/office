@@ -435,6 +435,7 @@ pub fn apply(t: &BookTheme, b: &mut Book) {
     // takes the basis too, so a column without a width agrees with the rest
     b.col_basis.mdw = t.digit_px.unwrap_or(DEFAULT_DIGIT_PX);
     let basis = b.col_basis;
+    let dates = take_read_dates(b);
     for look in &t.sheets {
         let Some(s) = b.sheets.iter_mut().find(|s| s.name == look.name) else { continue };
         // Widths in the look are Excel's digits: kept as written and turned
@@ -568,6 +569,29 @@ pub fn apply(t: &BookTheme, b: &mut Book) {
     if let Some(v) = t.r1c1 {
         b.r1c1 = v;
     }
+    for (si, p, code) in dates {
+        if let Some(c) = b.sheets[si].cells.get_mut(&p) {
+            if c.fmt.number_format.as_deref().is_none_or(|f| f.eq_ignore_ascii_case("general")) {
+                c.fmt.number_format = Some(code.to_string());
+            }
+        }
+    }
+}
+
+/// Take away the number formats that the dates of a `.sheet.adoc` got when they were read. The look
+/// gives those cells a format as it does the others; a date it says nothing about gets the
+/// format back
+fn take_read_dates(b: &mut Book) -> Vec<(usize, Pos, &'static str)> {
+    let mut out = Vec::new();
+    for (si, s) in b.sheets.iter_mut().enumerate() {
+        for (p, c) in s.cells.iter_mut().filter(|(_, c)| c.formula.is_none()) {
+            if let Some(code) = book::isodate::read_format(&c.fmt) {
+                c.fmt.number_format = None;
+                out.push((si, *p, code));
+            }
+        }
+    }
+    out
 }
 
 /// The names of the Normal style (xlsx `builtinId` 0) in the languages of the

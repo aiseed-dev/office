@@ -327,7 +327,12 @@ pub(super) fn esc(s: &str) -> String {
 /// definedName の中身を (シート名, "A1" か "A1:B2") に分ける。
 /// 'Sheet 1'!$A$1 の引用も解く。理解できない形なら None(原文で持ち越す側)。
 pub(super) fn split_defined(target: &str) -> Option<(String, String)> {
-    let (sheet, r) = target.split_once('!')?;
+    // The `!` after the closing quote; one inside the quotes belongs to the name
+    let bang = match target.trim_start().starts_with('\'') {
+        true => target.rfind("'!")? + 1,
+        false => target.find('!')?,
+    };
+    let (sheet, r) = (&target[..bang], &target[bang + 1..]);
     let sheet = sheet.trim();
     let sheet = if let Some(q) = sheet.strip_prefix('\'') {
         q.strip_suffix('\'')?.replace("''", "'")

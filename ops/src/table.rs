@@ -68,7 +68,7 @@ pub fn has_formula(doc: &typeset::Document) -> bool {
             .rows
             .iter()
             .flatten()
-            .any(|c| typeset::adoc::is_formula_cell(&typeset::paras_text(&c.paragraphs))),
+            .any(|c| !c.as_text && typeset::adoc::is_formula_cell(&typeset::paras_text(&c.paragraphs))),
         _ => false,
     })
 }
@@ -95,7 +95,7 @@ pub fn fill_with(doc: &mut typeset::Document, iter: Option<(u32, f64)>) -> usize
             let mut c = 0usize;
             for cell in row.iter_mut() {
                 let widths = cell.span();
-                if typeset::adoc::is_formula_cell(&typeset::paras_text(&cell.paragraphs)) {
+                if !cell.as_text && typeset::adoc::is_formula_cell(&typeset::paras_text(&cell.paragraphs)) {
                     if let Some(v) = value.get(r).and_then(|x| x.get(c)) {
                         typeset::set_paras_text(&mut cell.paragraphs, &v.display());
                         fixed += 1;

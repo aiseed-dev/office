@@ -31,7 +31,11 @@ pub(super) fn sheet_body(sh: &Sheet, book: &Book, st: &mut Styles, out: &mut Str
     Rows { sh, last_row, last_col, covered: covered_cells(sh), starts: merge_sizes(sh), extras, vals }.write(st, out);
     conditional(sh, st, out, rep);
     // Names that only this sheet uses
-    let local: String = sh.names.iter().filter(|n| n.scoped).map(|n| named_range_xml(&sh.name, n)).collect();
+    let mut local: String = sh.names.iter().filter(|n| n.scoped).map(|n| named_range_xml(&sh.name, n)).collect();
+    let si = book.sheets.iter().position(|s| std::ptr::eq(s, sh));
+    for n in book::raw_names(book).iter().filter(|n| n.sheet.is_some() && n.sheet == si) {
+        local.push_str(&named_expression_xml(book, n));
+    }
     if !local.is_empty() {
         let _ = write!(out, "<table:named-expressions>{local}</table:named-expressions>");
     }

@@ -29,6 +29,8 @@ pub(super) struct SrcKeep {
     /// What follows the last sheet and its role tables
     tail: String,
     crlf: bool,
+    /// The dates of the text are counted from 1904
+    date1904: bool,
 }
 
 /// The book settings the head says: the title and the `:name: value` lines
@@ -307,6 +309,10 @@ fn hash_row(row: &[Cellbox]) -> u64 {
         })
         .hash(&mut h);
         cell_text_of(c).hash(&mut h);
+        // The text 10 is not the number 10
+        if c.as_text {
+            1u8.hash(&mut h);
+        }
         // The look of the parts of the text (the runs of the cell): parts of one look are one part
         let mut last: Option<(u8, usize)> = None;
         for p in &c.paragraphs {
@@ -497,7 +503,7 @@ pub(super) fn build(src: &str, doc: &Document, book: &Book) -> Option<SrcKeep> {
                 Some((g, c)) => (Some(g), c),
                 None => (None, String::new()),
             };
-            (body_lines.concat(), lines[t.close].to_string(), groups, close_lead, row_canons(&to_table(&view)))
+            (body_lines.concat(), lines[t.close].to_string(), groups, close_lead, row_canons(&to_table(&view, Dates::Numbers)))
         };
         if t.external && external.is_none() {
             return None;
@@ -544,7 +550,7 @@ pub(super) fn build(src: &str, doc: &Document, book: &Book) -> Option<SrcKeep> {
             }
         }
     }
-    Some(SrcKeep { text: src.to_string(), head, head_canon: head_canon(book), sheets, tail, crlf: src.contains("\r\n") })
+    Some(SrcKeep { text: src.to_string(), head, head_canon: head_canon(book), sheets, tail, crlf: src.contains("\r\n"), date1904: book.date1904 })
 }
 
 // ---------- writing ----------
@@ -572,7 +578,7 @@ fn now_of(sheet: &Sheet) -> Now<'_> {
         sheet,
         name: sheet.name.clone(),
         header: ext.is_none() && has_header(&view),
-        canons: if ext.is_none() { row_canons(&to_table(&view)) } else { Vec::new() },
+        canons: if ext.is_none() { row_canons(&to_table(&view, Dates::Numbers)) } else { Vec::new() },
         external: ext,
         meta_canon: meta_canon_of(&view),
     }
@@ -630,12 +636,17 @@ fn align(old: &[u64], new: &[u64]) -> Vec<Option<usize>> {
 
 struct Out {
     crlf: bool,
+    /// The dates of the workbook are counted from 1904
+    date1904: bool,
 }
 
 impl Out {
     /// Text the generator made, with the line ends of the file
     fn cv(&self, s: String) -> String {
         if self.crlf { s.replace('\n', "\r\n") } else { s }
+    }
+    fn dates(&self) -> Dates {
+        Dates::Text { date1904: self.date1904 }
     }
     fn eol(&self) -> &'static str {
         if self.crlf { "\r\n" } else { "\n" }
@@ -653,9 +664,9 @@ fn gen_body(rows: &[Vec<Cellbox>], header: bool) -> String {
 }
 
 /// The generator's text of a sheet's own table (title, `[cols]`, rows), ended by one line end
-fn gen_block(sheet: &Sheet) -> String {
+fn gen_block(sheet: &Sheet, dates: Dates) -> String {
     let (external, view) = doc_sheet(sheet);
-    let txt = crate::adoc::write_sheets(&Document { blocks: vec![main_block(&view, external)], ..Default::default() });
+    let txt = crate::adoc::write_sheets(&Document { blocks: vec![main_block(&view, external, dates)], ..Default::default() });
     format!("{}\n", txt.trim_end_matches('\n'))
 }
 
@@ -666,8 +677,11 @@ fn gen_meta(sheet: &Sheet) -> String {
 }
 
 /// Whether the reader makes the same sheet of two texts
-fn same_reading(a: &str, b: &str) -> bool {
-    let plain = |t: &str| read(t).ok().map(|(book, _, _)| crate::adoc::write_sheets(&to_doc(&book)));
+fn same_reading(a: &str, b: &str, out: &Out) -> bool {
+    let plain = |t: &str| {
+        let (book, _, _) = read(t, Some(out.date1904)).ok()?;
+        Some(crate::adoc::write_sheets(&to_doc(&book, Dates::Numbers)))
+    };
     match (plain(a), plain(b)) {
         (Some(x), Some(y)) => x == y,
         _ => false,
@@ -752,7 +766,7 @@ fn reuse_body(o: &SheetSrc, groups: &[Group], n: &Now, table: &Table, out: &Out)
 
 /// The text of one sheet's own table (without its role tables)
 fn block_text(o: &SheetSrc, n: &Now, out: &Out) -> String {
-    let fallback = || out.cv(gen_block(n.sheet));
+    let fallback = || out.cv(gen_block(n.sheet, out.dates()));
     match (&o.external, &n.external) {
         (Some(a), Some(b)) if a == b => format!("{}{}", new_pre(o, &n.name, out), o.open),
         (None, None) => {
@@ -761,7 +775,7 @@ fn block_text(o: &SheetSrc, n: &Now, out: &Out) -> String {
                 return format!("{pre}{}{}{}", o.open, o.body, o.close);
             }
             let (_, view) = doc_sheet(n.sheet);
-            let mut table = to_table(&view);
+            let mut table = to_table(&view, out.dates());
             // The rows written again have the columns of the rows that stay, when only empty
             // cells are left out or added
             if table.rows.iter().all(|r| r.iter().skip(o.cols).all(blank)) && o.cols > 0 {
@@ -781,7 +795,7 @@ fn block_text(o: &SheetSrc, n: &Now, out: &Out) -> String {
                 _ => out.cv(gen_body(&table.rows, n.header)),
             };
             let mixed = format!("{pre}{}{body}{}", o.open, o.close);
-            if same_reading(&mixed, &gen_block(n.sheet)) { mixed } else { fallback() }
+            if same_reading(&mixed, &gen_block(n.sheet, out.dates()), out) { mixed } else { fallback() }
         }
         _ => fallback(),
     }
@@ -877,7 +891,11 @@ fn ends_blank(s: &str) -> bool {
 /// The text to write for the workbook: the kept text where it still holds. `None` when the
 /// workbook cannot be written from the kept text.
 pub(super) fn compose(k: &SrcKeep, book: &Book) -> Option<String> {
-    let out = Out { crlf: k.crlf };
+    // The dates of the text would be read as other days
+    if k.date1904 != book.date1904 {
+        return None;
+    }
+    let out = Out { crlf: k.crlf, date1904: book.date1904 };
     let nows: Vec<Now> = book.sheets.iter().map(now_of).collect();
     let head_now = head_canon(book);
     // Which old sheet each sheet is: by name, then by place for a renamed sheet
@@ -932,7 +950,7 @@ pub(super) fn compose(k: &SrcKeep, book: &Book) -> Option<String> {
                 if !ends_blank(&text) {
                     text.push_str(out.eol());
                 }
-                text.push_str(&out.cv(gen_block(n.sheet)));
+                text.push_str(&out.cv(gen_block(n.sheet, out.dates())));
                 let g = gen_meta(n.sheet);
                 if !g.is_empty() {
                     text.push_str(&out.cv(format!("\n{}\n", g.trim_end_matches('\n'))));

@@ -37,6 +37,20 @@ pub const ROLES: &[&str] = &[
     "scenarios", "print-areas", "phonetics", "shapes", "images", "columns", "arrays", "comments",
 ];
 
+/// The names of columns in one cell: `品名; 金額`. `;` and `%` inside a name are written `%3B`
+/// and `%25`, a line break `%0A`
+fn join_names(names: &[String]) -> String {
+    let one = |n: &String| n.replace('%', "%25").replace(';', "%3B").replace('\r', "").replace('\n', "%0A");
+    names.iter().map(one).collect::<Vec<_>>().join("; ")
+}
+
+fn split_names(s: &str) -> Vec<String> {
+    if s.trim().is_empty() {
+        return Vec::new();
+    }
+    s.split(';').map(|n| n.trim().replace("%0A", "\n").replace("%3B", ";").replace("%25", "%")).collect()
+}
+
 /// シート1枚ぶんの、格子に載らない意味を表にする。
 pub fn tables_of(s: &Sheet) -> Vec<Table> {
     let mut out = Vec::new();
@@ -67,13 +81,26 @@ pub fn tables_of(s: &Sheet) -> Vec<Table> {
                 d.format(c).and_then(|f| f.number_format.clone()).unwrap_or_default(),
             ]).collect());
     } else {
-        push(&mut out, "tables", &["name", "range", "style", "header", "totals",
-            "banded-rows", "banded-cols", "first-col", "last-col", "filter"],
-            s.tables.iter().map(|t| vec![
-                t.name.clone(), span(t.a, t.b), t.style.clone().unwrap_or_default(),
-                yes(t.header), yes(t.totals), yes(t.banded_rows), yes(t.banded_cols),
-                yes(t.first_col), yes(t.last_col), yes(t.filter),
-            ]).collect());
+        let mut head = vec!["name", "range", "style", "header", "totals",
+            "banded-rows", "banded-cols", "first-col", "last-col", "filter"];
+        // Formulas name the columns of a table also when its header row is switched off
+        let named = |t: &TableDef| !t.header && !t.col_names.is_empty();
+        let columns = s.tables.iter().any(named);
+        if columns {
+            head.push("columns");
+        }
+        push(&mut out, "tables", &head,
+            s.tables.iter().map(|t| {
+                let mut row = vec![
+                    t.name.clone(), span(t.a, t.b), t.style.clone().unwrap_or_default(),
+                    yes(t.header), yes(t.totals), yes(t.banded_rows), yes(t.banded_cols),
+                    yes(t.first_col), yes(t.last_col), yes(t.filter),
+                ];
+                if columns {
+                    row.push(if named(t) { join_names(&t.col_names) } else { String::new() });
+                }
+                row
+            }).collect());
     }
 
     // Array formulas entered into a range (`<f t="array" ref>`, ECMA-376 18.3.1.40): the
@@ -355,7 +382,8 @@ pub fn take(role: &str, sheet_name: &str, rows: &[Vec<String>], s: &mut Sheet) {
                     style: (!g(r, 2).is_empty()).then(|| g(r, 2).to_string()),
                     header: on(g(r, 3)), totals: on(g(r, 4)),
                     banded_rows: on(g(r, 5)), banded_cols: on(g(r, 6)),
-                    first_col: on(g(r, 7)), last_col: on(g(r, 8)), filter: on(g(r, 9)), ..Default::default()
+                    first_col: on(g(r, 7)), last_col: on(g(r, 8)), filter: on(g(r, 9)),
+                    col_names: split_names(g(r, 10)), ..Default::default()
                 });
             }
         }

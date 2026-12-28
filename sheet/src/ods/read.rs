@@ -378,18 +378,61 @@ pub(super) fn filter_range(addr: &str) -> Option<(String, Pos, Pos)> {
 /// `$出納帳.$A$1:.$F$19` → (sheet, `A1:F19`). Only one cell or one block
 /// of cells, as the model's names hold
 fn named_range(addr: &str) -> Option<(String, String)> {
+    let (sheet, r) = place(addr)?;
+    let plain = r.replace('$', "");
+    is_cells(&plain).then_some((sheet?, plain))
+}
+
+/// One cell or one block of cells
+fn is_cells(r: &str) -> bool {
+    r.split(':').count() <= 2 && r.split(':').all(|p| Pos::parse(p).is_some())
+}
+
+/// The sheet of an address, when it names one, and the rest with the `$` of the file
+fn place(addr: &str) -> Option<(Option<String>, String)> {
     let a1 = super::formula::to_a1(&format!("of:=[{addr}]"))?;
-    let (sheet, r) = a1.rsplit_once('!')?;
+    let Some((sheet, r)) = a1.rsplit_once('!') else { return Some((None, a1)) };
     let sheet = match sheet.strip_prefix('\'').and_then(|q| q.strip_suffix('\'')) {
         Some(q) => q.replace("''", "'"),
         None => sheet.to_string(),
     };
-    let plain: String = r.chars().filter(|c| *c != '$').collect();
-    let ok = match plain.split_once(':') {
-        Some((a, b)) => Pos::parse(a).is_some() && Pos::parse(b).is_some(),
-        None => Pos::parse(&plain).is_some(),
+    Some((Some(sheet), r.to_string()))
+}
+
+/// The base cell of a name: its sheet and its place
+fn base_cell(addr: Option<&str>) -> (Option<String>, Pos) {
+    addr.and_then(named_range).and_then(|(s, r)| Some((Some(s), Pos::parse(&r)?))).unwrap_or((None, Pos::new(0, 0)))
+}
+
+/// What a name stands for: the sheet and the cells, whole columns or rows. A part without `$`
+/// counts from the base cell in the file and from A1 in the model, past the edge of the sheet to
+/// its other end. An address without a sheet is on the sheet `own` or on that of the base cell
+fn name_target(addr: &str, base: Option<&str>, own: Option<&str>) -> Option<(String, String)> {
+    let (sheet, r) = place(addr)?;
+    let (base_sheet, base) = base_cell(base);
+    let part = |p: &str| -> Option<String> {
+        let (col_abs, p) = p.strip_prefix('$').map_or((false, p), |x| (true, x));
+        let letters = p.chars().take_while(char::is_ascii_alphabetic).count();
+        let (col, row) = p.split_at(letters);
+        // `$4` is a whole row: its `$` was taken as that of a column
+        let (row_abs, row) = row.strip_prefix('$').map_or((letters == 0 && col_abs, row), |x| (true, x));
+        let mut out = String::new();
+        if !col.is_empty() {
+            let c = Pos::parse(&format!("{col}1"))?.col;
+            let c = if col_abs { c } else { (c + 16_384 - base.col) % 16_384 };
+            let a1 = Pos::new(0, c).a1();
+            out = format!("{}{}", if col_abs { "$" } else { "" }, &a1[..a1.len() - 1]);
+        }
+        if !row.is_empty() {
+            let n: u32 = row.parse().ok().filter(|n| (1..=MAX_ROW).contains(n))?;
+            let n = if row_abs { n - 1 } else { (n - 1 + MAX_ROW - base.row) % MAX_ROW };
+            out.push_str(&format!("{}{}", if row_abs { "$" } else { "" }, n + 1));
+        }
+        (!out.is_empty()).then_some(out)
     };
-    ok.then_some((sheet, plain))
+    let parts: Option<Vec<String>> = r.split(':').map(part).collect();
+    let parts = parts.filter(|p| p.len() <= 2)?;
+    Some((sheet.or(own.map(String::from)).or(base_sheet)?, parts.join(":")))
 }
 
 /// The last row index of a sheet

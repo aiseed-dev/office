@@ -135,6 +135,17 @@ impl Value {
     pub fn is_empty(&self) -> bool {
         matches!(self, Value::Empty)
     }
+    /// The value as text that reads back as the same value. [`Value::display`] has 15 digits at
+    /// most; a number that needs more is written with all of them
+    pub fn exact(&self) -> String {
+        let shown = self.display();
+        match self {
+            Value::Number(n) if n.is_finite() && shown.parse::<f64>() != Ok(*n) => {
+                if (1e-5..1e15).contains(&n.abs()) { format!("{n}") } else { format!("{n:E}") }
+            }
+            _ => shown,
+        }
+    }
 }
 
 /// ヘッダー/フッターの文字列(&L 左 &C 中 &R 右)を3つに割る。
@@ -827,7 +838,8 @@ impl Cell {
         // 消えて、桁の揃った帳票が崩れます
         let atama_aki = s.starts_with(|c: char| c.is_whitespace());
         if !atama_aki {
-            if let Ok(n) = t.parse::<f64>() {
+            // `nan`, `inf` and a number too large for a cell are text
+            if let Some(n) = t.parse::<f64>().ok().filter(|n| n.is_finite()) {
                 return Cell { formula: None, value: Value::Number(n), fmt: Default::default() };
             }
         }

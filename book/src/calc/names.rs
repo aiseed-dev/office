@@ -630,7 +630,9 @@ fn reads_another_book(f: &str) -> bool {
             continue;
         }
         let digits = c[i + 1..].iter().take_while(|x| x.is_ascii_digit()).count();
-        if digits > 0 && c.get(i + 1 + digits) == Some(&']') {
+        // `[0]!name` is a name of this workbook
+        let own = digits == 1 && c[i + 1] == '0';
+        if digits > 0 && !own && c.get(i + 1 + digits) == Some(&']') {
             return true;
         }
     }

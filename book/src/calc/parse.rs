@@ -303,6 +303,170 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
     Some((Tok::Table(tbl, col, this_row), k))
 }
 
+/// The cells of a structured reference in the cell `at` of `sheet`: the sheet of the table and
+/// two corners
+fn table_area<'a>(
+    sheet: &'a dyn Grid,
+    others: &[&'a dyn Grid],
+    at: Pos,
+        tbl: Option<&str>,
+    rows: u8,
+    first: Option<&str>,
+    last: Option<&str>,
+) -> Option<(&'a dyn Grid, Pos, Pos)> {
+    let inside = |t: &crate::TableDef, p: Pos| {
+        p.row >= t.a.row && p.row <= t.b.row && p.col >= t.a.col && p.col <= t.b.col
+    };
+    let own = |g: &dyn Grid| match tbl {
+        Some(n) => g.tables().iter().find(|t| t.name == n).cloned(),
+        None => g.tables().iter().find(|t| inside(t, at)).cloned(),
+    };
+    let (grid, t): (&dyn Grid, crate::TableDef) = match own(sheet) {
+        Some(t) => (sheet, t),
+        None => {
+            let n = tbl?;
+            let g = others.iter().find(|g| g.tables().iter().any(|t| t.name == n))?;
+            (*g, own(*g)?)
+        }
+    };
+    let own_sheet = std::ptr::addr_eq(grid as *const dyn Grid, sheet as *const dyn Grid);
+    let head = |c: u32| {
+        if t.header {
+            grid.value(Pos::new(t.a.row, c)).display()
+        } else {
+            t.col_names.get((c - t.a.col) as usize).cloned().unwrap_or_default()
+        }
+    };
+    let col_of = |name: &str| -> Option<u32> { find_column(t.a.col..=t.b.col, head, name) };
+    let (c0, c1) = match (first, last) {
+        (None, _) => (t.a.col, t.b.col),
+        (Some(a), None) => {
+            let c = col_of(a)?;
+            (c, c)
+        }
+        (Some(a), Some(z)) => {
+            let (x, y) = (col_of(a)?, col_of(z)?);
+            (x.min(y), x.max(y))
+        }
+    };
+    // The data rows lie between the heading row and the totals row
+    let d0 = t.a.row + u32::from(t.header);
+    let d1 = if t.totals { t.b.row.checked_sub(1)? } else { t.b.row };
+    let (r0, r1) = if rows & TBL_THIS_ROW != 0 {
+        if !own_sheet || at.row < d0 || at.row > d1 {
+            return None;
+        }
+        (at.row, at.row)
+    } else {
+        let mut lo = u32::MAX;
+        let mut hi = 0u32;
+        let mut add = |a: u32, b: u32| {
+            lo = lo.min(a);
+            hi = hi.max(b);
+        };
+        // `#Headers` or `#Totals` alone needs that row; among other items a row the
+        // table does not have is left out
+        if (rows == TBL_HEADERS && !t.header) || (rows == TBL_TOTALS && !t.totals) {
+            return None;
+        }
+        if rows & TBL_HEADERS != 0 && t.header {
+            add(t.a.row, t.a.row);
+        }
+        if rows & TBL_DATA != 0 && d0 <= d1 {
+            add(d0, d1);
+        }
+        if rows & TBL_TOTALS != 0 && t.totals {
+            add(t.b.row, t.b.row);
+        }
+        if lo > hi {
+            return None;
+        }
+        (lo, hi)
+    };
+    Some((grid, Pos::new(r0, c0), Pos::new(r1, c1)))
+}
+
+/// The formula `f` of the cell `at` on the sheet `si` with every structured reference written as
+/// the cells it names (`SUM(T[amount])` → `SUM($B$2:$B$9)`), for a file that has no such
+/// references (ods). A column or a table that is not there gives `#REF!`. None when the formula
+/// has no structured reference
+pub fn plain_table_refs(book: &crate::Book, si: usize, at: Pos, f: &str) -> Option<String> {
+    if !f.contains('[') {
+        return None;
+    }
+    let sheet = book.sheets.get(si)?;
+    let others: Vec<&dyn Grid> = book.sheets.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, s)| s as &dyn Grid).collect();
+    let b: Vec<char> = f.chars().collect();
+    let mut out = String::new();
+    let (mut i, mut changed) = (0, false);
+    while i < b.len() {
+        if b[i] == '"' {
+            let end = b[i + 1..].iter().position(|c| *c == '"').map_or(b.len(), |n| i + n + 2);
+            out.extend(&b[i..end]);
+            i = end;
+            continue;
+        }
+        if b[i] == '\'' {
+            let end = quoted_name(&b, i).map_or(b.len(), |(_, k)| k);
+            out.extend(&b[i..end]);
+            i = end;
+            continue;
+        }
+        if b[i..].starts_with(&['[', '0', ']', '!']) {
+            changed = true;
+            i += 4;
+            continue;
+        }
+        let word = b[i..].iter().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.')).count();
+        let read = match lex_table_ref(&b, i) {
+            Some((Tok::Table(t, col, this), k)) => Some((t, if this { TBL_THIS_ROW } else { TBL_DATA }, Some(col), None, k)),
+            Some((Tok::TableX(t, rows, first, last), k)) => Some((t, rows, first, last, k)),
+            _ => None,
+        };
+        // `[1]Sheet1!A1` reads another workbook
+        let read = read.filter(|(t, .., k)| t.is_some() || !b.get(*k).is_some_and(|c| c.is_alphanumeric() || *c == '\''));
+        let known = |t: &Option<String>| match t {
+            Some(n) => book.sheets.iter().any(|s| s.tables.iter().any(|t| t.name == *n)),
+            None => sheet.tables.iter().any(|t| (t.a.row..=t.b.row).contains(&at.row) && (t.a.col..=t.b.col).contains(&at.col)),
+        };
+        let Some((t, rows, first, last, k)) = read else {
+            out.extend(&b[i..i + word.max(1)]);
+            i += word.max(1);
+            continue;
+        };
+        if !known(&t) {
+            out.push_str("#REF!");
+            changed = true;
+            i = k;
+            continue;
+        }
+        match table_area(sheet, &others, at, t.as_deref(), rows, first.as_deref(), last.as_deref()) {
+            Some((g, a, z)) => {
+                if !std::ptr::addr_eq(g as *const dyn Grid, sheet as &dyn Grid as *const dyn Grid) {
+                    out.push_str(&crate::refs::quote_sheet(g.name()));
+                    out.push('!');
+                }
+                // The own row moves with the cell
+                let row = if rows == TBL_THIS_ROW { "" } else { "$" };
+                let one = |p: Pos| {
+                    let a1 = p.a1();
+                    let col = a1.trim_end_matches(|c: char| c.is_ascii_digit());
+                    format!("${col}{row}{}", p.row + 1)
+                };
+                out.push_str(&one(a));
+                if a != z {
+                    out.push(':');
+                    out.push_str(&one(z));
+                }
+            }
+            None => out.push_str("#REF!"),
+        }
+        changed = true;
+        i = k;
+    }
+    changed.then_some(out)
+}
+
 /// A sheet name in single quotes, from the opening quote at `i`: the name (`''` is one quote,
 /// ECMA-376 18.17.2.? sheet-name) and the position after the closing quote
 fn quoted_name(b: &[char], i: usize) -> Option<(String, usize)> {
@@ -552,6 +716,11 @@ pub(super) fn lex_raw(src: &str) -> Result<Lexed, String> {
         if let Some((sheet, name, k)) = qualified_name(&b, i) {
             out.push(Tok::QName(sheet, name));
             i = k;
+            continue;
+        }
+        // Workbook 0 is the workbook itself: `[0]!name`
+        if b[i..].starts_with(&['[', '0', ']', '!']) {
+            i += 4;
             continue;
         }
         // 構造化参照(表の列)。`[` が要るので、これも当たらなければ素通し
@@ -1434,76 +1603,7 @@ impl<'a> P<'a> {
         first: Option<&str>,
         last: Option<&str>,
     ) -> Option<(&'a dyn Grid, Pos, Pos)> {
-        let inside = |t: &crate::TableDef, p: Pos| {
-            p.row >= t.a.row && p.row <= t.b.row && p.col >= t.a.col && p.col <= t.b.col
-        };
-        let own = |g: &dyn Grid| match tbl {
-            Some(n) => g.tables().iter().find(|t| t.name == n).cloned(),
-            None => g.tables().iter().find(|t| inside(t, self.at)).cloned(),
-        };
-        let (grid, t): (&dyn Grid, crate::TableDef) = match own(self.sheet) {
-            Some(t) => (self.sheet, t),
-            None => {
-                let n = tbl?;
-                let g = self.others.iter().find(|g| g.tables().iter().any(|t| t.name == n))?;
-                (*g, own(*g)?)
-            }
-        };
-        let own_sheet = std::ptr::addr_eq(grid as *const dyn Grid, self.sheet as *const dyn Grid);
-        let head = |c: u32| {
-            if t.header {
-                grid.value(Pos::new(t.a.row, c)).display()
-            } else {
-                t.col_names.get((c - t.a.col) as usize).cloned().unwrap_or_default()
-            }
-        };
-        let col_of = |name: &str| -> Option<u32> { find_column(t.a.col..=t.b.col, head, name) };
-        let (c0, c1) = match (first, last) {
-            (None, _) => (t.a.col, t.b.col),
-            (Some(a), None) => {
-                let c = col_of(a)?;
-                (c, c)
-            }
-            (Some(a), Some(z)) => {
-                let (x, y) = (col_of(a)?, col_of(z)?);
-                (x.min(y), x.max(y))
-            }
-        };
-        // The data rows lie between the heading row and the totals row
-        let d0 = t.a.row + u32::from(t.header);
-        let d1 = if t.totals { t.b.row.checked_sub(1)? } else { t.b.row };
-        let (r0, r1) = if rows & TBL_THIS_ROW != 0 {
-            if !own_sheet || self.at.row < d0 || self.at.row > d1 {
-                return None;
-            }
-            (self.at.row, self.at.row)
-        } else {
-            let mut lo = u32::MAX;
-            let mut hi = 0u32;
-            let mut add = |a: u32, b: u32| {
-                lo = lo.min(a);
-                hi = hi.max(b);
-            };
-            // `#Headers` or `#Totals` alone needs that row; among other items a row the
-            // table does not have is left out
-            if (rows == TBL_HEADERS && !t.header) || (rows == TBL_TOTALS && !t.totals) {
-                return None;
-            }
-            if rows & TBL_HEADERS != 0 && t.header {
-                add(t.a.row, t.a.row);
-            }
-            if rows & TBL_DATA != 0 && d0 <= d1 {
-                add(d0, d1);
-            }
-            if rows & TBL_TOTALS != 0 && t.totals {
-                add(t.b.row, t.b.row);
-            }
-            if lo > hi {
-                return None;
-            }
-            (lo, hi)
-        };
-        Some((grid, Pos::new(r0, c0), Pos::new(r1, c1)))
+        table_area(self.sheet, self.others, self.at, tbl, rows, first, last)
     }
 
     /// The cells a reference token names; None for another token

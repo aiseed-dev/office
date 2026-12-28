@@ -1899,8 +1899,13 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
                 .join(" ");
             let mut tables: Vec<String> = Vec::new();
             // A text of several paragraphs that starts with `=` (a comment) is no formula
-            let text = if is_formula_cell(&raw) && !has_table && cell.paragraphs.len() < 2 {
-                raw
+            let text = if is_formula_cell(&raw) && !cell.as_text && !has_table && cell.paragraphs.len() < 2 {
+                // A line of the formula that begins with a space keeps it behind `{empty}`
+                raw.replace("\r\n", "\n")
+                    .split('\n')
+                    .map(|l| if l.is_empty() || l.starts_with(' ') { format!("{EMPTY_PARA}{l}") } else { l.to_string() })
+                    .collect::<Vec<_>>()
+                    .join(" +\n")
             } else {
                 // The blank paragraph that Word asks for after a table that ends a cell is not written
                 let shown = match &cell.paragraphs[..] {
@@ -1970,6 +1975,9 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
+                if cell.as_text && !t.is_empty() && !t.starts_with(EMPTY_PARA) {
+                    t.insert_str(0, EMPTY_PARA);
+                }
                 t
             };
             // **縦棒は逃がします**(2026-08-20 に見つけた)。逃がさないと
@@ -4156,13 +4164,13 @@ fn parse_table_lines(
                     // `{empty}` は**空の段落**(書いた側と同じ決め)
                     runs: if p == EMPTY_PARA {
                         Vec::new()
-                    } else if is_formula_cell(p) {
+                    } else if !atama_wo_nokosu && is_formula_cell(p) {
                         // **式は字のまま取ります**(太字の印として読まない)。
                         // ただし逃がした縦棒だけは戻します — 書く側が
                         // `="A|B"` を `="A\|B"` にするので、そのままだと
                         // 逆斜線が式の中に残ります(2026-08-20)
                         vec![Run {
-                            text: p.replace("\\|", "|"),
+                            text: p.replace("\\|", "|").replace(&format!("\n{EMPTY_PARA}"), "\n"),
                             size_pt: None,
                             font: None,
                             fmt: CharFormat::default(),
@@ -4194,6 +4202,7 @@ fn parse_table_lines(
                 all_h &= li != 0;
             }
             cb.paragraphs = paras;
+            cb.as_text = atama_wo_nokosu;
             // **セルの原文(指定 + 中身)を覚えます**(2026-09-03)。指定があるか、
             // 中身が複数行(`a|` の中の塊・一覧、`l|` の改行)のときです。置き場は
             // 1つ目の段落の raw_adoc で、`原文\u{0}読んだ時の字` の形。書き戻しは

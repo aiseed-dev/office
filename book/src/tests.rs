@@ -2532,4 +2532,40 @@ mod fresh_sheet_tests {
         assert_eq!(format_spaced(&n, Some("0\"_*\"\\*"), false), None);
         assert_eq!(format_spaced(&Value::Number(45000.0), Some("yyyy_)"), false).unwrap().after, ")");
     }
+
+    /// The name of a sheet in a formula: quotes doubled, both ends of `first:last`, any case; not
+    /// the sheet of another workbook, a longer word, text or the escape of a structured reference
+    #[test]
+    fn a_renamed_sheet_is_renamed_in_every_form_of_a_reference() {
+        let r = |f: &str, old: &str, new: &str| crate::rename_refs_in(f, old, new);
+        assert_eq!(r("'O''Neil'!A1+1", "O'Neil", "x").as_deref(), Some("x!A1+1"));
+        assert_eq!(r("x!A1+X!B2", "x", "O'Neil").as_deref(), Some("'O''Neil'!A1+'O''Neil'!B2"));
+        assert_eq!(r("SUM(Apr:Jun!A1)", "Jun", "7 月").as_deref(), Some("SUM('Apr:7 月'!A1)"));
+        assert_eq!(r("SUM('4 月:Jun'!A1)", "4 月", "Apr").as_deref(), Some("SUM(Apr:Jun!A1)"));
+        assert_eq!(r("[1]x!A1+xx!A1&\"x!A1\"", "x", "y"), None);
+        assert_eq!(r("T['#]+x!A1", "x", "y").as_deref(), Some("T['#]+y!A1"));
+        for (n, q) in [("A1", "'A1'"), ("R1C1", "'R1C1'"), ("rc", "'rc'"), ("TRUE", "'TRUE'"), ("4月", "'4月'"), ("売上_1", "売上_1"), ("Rate", "Rate")] {
+            assert_eq!(crate::quote_sheet(n), q);
+        }
+    }
+
+    /// Words that a program reads as a number, and a number too large for a cell, are text
+    #[test]
+    fn nan_and_infinity_are_text() {
+        for t in ["nan", "NaN", "inf", "-Infinity", "1e400"] {
+            assert_eq!(Cell::input(t).value, Value::Text(t.into()));
+        }
+        assert_eq!(Cell::input("1e3").value, Value::Number(1000.0));
+    }
+
+    /// The text of a value for a file reads back as the same number
+    #[test]
+    fn the_exact_text_of_a_number() {
+        for (n, t) in [(1.0 / 3.0, "0.3333333333333333"), (0.1, "0.1"), (208.33333333333334, "208.33333333333334"), (1500000.0, "1500000")] {
+            assert_eq!(Value::Number(n).exact(), t);
+        }
+        for n in [2.0f64.powi(-40) / 3.0, 1e21 / 7.0, -1e-300 / 3.0] {
+            assert_eq!(Value::Number(n).exact().parse::<f64>().unwrap(), n);
+        }
+    }
 }

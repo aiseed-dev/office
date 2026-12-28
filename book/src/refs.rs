@@ -477,50 +477,83 @@ fn offset_refs_impl(formula: &str, dr: i64, dc: i64, keep_sheet_refs: bool) -> S
     out
 }
 
-/// 式の文字列の外側だけで、古いシート名の参照(`古!` と `'古'!`)を
-/// 新しい名前に書き換える。変えたら Some(新しい式)。
-/// 名前の頭が別の語の続きのとき(例: 「合計!」の中の「計!」)は書き換えない。
-///
-/// 元は calc(アプリ)の util.rs にあったが、Python(pysheet)の改名でも
-/// 式が追随するよう 2026-08-12 にここへ移した。文字列の中(INDIRECT 等)は
-/// **書き換えない** — あれは data であって参照ではない(Excel も追随させない)。
+/// Outside string literals, puts the name `new` where the formula names the sheet `old`: `old!A1`,
+/// `'old'!A1` and an end of `old:last!A1`. A quote inside a name is written twice
+/// (ECMA-376 18.17.2.3) and names are compared without regard to case. A sheet of another
+/// workbook (`[1]old!A1`) and a longer word that ends with the name are left alone. Text such as
+/// the argument of INDIRECT is data and stays, as in Excel. Returns the new formula when it changed.
 pub fn rename_refs_in(f: &str, old: &str, new: &str) -> Option<String> {
-    let needs_quote =
-        |n: &str| !n.chars().all(|c| c.is_alphanumeric() || c == '_') || n.is_empty();
-    let to = if needs_quote(new) { format!("'{new}'!") } else { format!("{new}!") };
-    let bare = format!("{old}!");
-    let quoted = format!("'{old}'!");
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.') || (!c.is_ascii() && !c.is_whitespace());
+    let is_old = |n: &str| n.to_lowercase() == old.to_lowercase();
+    // `first:last!`: one pair of quotes goes around both names
+    let pair = |a: &str, z: &str| -> Option<String> {
+        if !is_old(a) && !is_old(z) {
+            return None;
+        }
+        let pick = |n: &str| if is_old(n) { new.to_string() } else { n.to_string() };
+        let (a, z) = (pick(a), pick(z));
+        Some(if quote_sheet(&a) == a && quote_sheet(&z) == z {
+            format!("{a}:{z}")
+        } else {
+            format!("'{}:{}'", a.replace('\'', "''"), z.replace('\'', "''"))
+        })
+    };
     let cs: Vec<char> = f.chars().collect();
     let mut out = String::new();
     let mut i = 0;
     let mut changed = false;
-    let mut in_str = false;
     while i < cs.len() {
         let c = cs[i];
+        let mut end = i + 1;
+        let mut to = None;
         if c == '"' {
-            in_str = !in_str;
-            out.push(c);
-            i += 1;
-            continue;
-        }
-        if !in_str {
-            let rest: String = cs[i..].iter().collect();
-            let prev_word = i > 0 && (cs[i - 1].is_alphanumeric() || cs[i - 1] == '_');
-            if rest.starts_with(&quoted) {
-                out.push_str(&to);
-                i += quoted.chars().count();
-                changed = true;
-                continue;
+            while end < cs.len() && cs[end] != '"' {
+                end += 1;
             }
-            if !prev_word && rest.starts_with(&bare) {
-                out.push_str(&to);
-                i += bare.chars().count();
-                changed = true;
-                continue;
+            end = (end + 1).min(cs.len());
+        } else if c == '\'' {
+            // A quote that is no sheet name is the escape of a structured reference (`T['#]`)
+            let (mut j, mut name) = (i + 1, String::new());
+            while j < cs.len() && (cs[j] != '\'' || cs.get(j + 1) == Some(&'\'')) {
+                name.push(cs[j]);
+                j += if cs[j] == '\'' { 2 } else { 1 };
+            }
+            if j < cs.len() && cs.get(j + 1) == Some(&'!') {
+                end = j + 1;
+                to = match name.split_once(':') {
+                    Some((a, z)) => pair(a, z),
+                    None => is_old(&name).then(|| quote_sheet(new)),
+                };
+            }
+        } else if word(c) {
+            let run = |mut j: usize| {
+                while j < cs.len() && word(cs[j]) {
+                    j += 1;
+                }
+                j
+            };
+            end = run(i);
+            let name: String = cs[i..end].iter().collect();
+            if i > 0 && cs[i - 1] == ']' {
+                // A sheet of another workbook
+            } else if cs.get(end) == Some(&'!') {
+                to = is_old(&name).then(|| quote_sheet(new));
+            } else if cs.get(end) == Some(&':') && Pos::parse(&name).is_none() {
+                let last = run(end + 1);
+                if cs.get(last) == Some(&'!') {
+                    to = pair(&name, &cs[end + 1..last].iter().collect::<String>());
+                    end = last;
+                }
             }
         }
-        out.push(c);
-        i += 1;
+        match to {
+            Some(t) => {
+                out.push_str(&t);
+                changed = true;
+            }
+            None => out.extend(&cs[i..end]),
+        }
+        i = end;
     }
     changed.then_some(out)
 }
@@ -620,10 +653,21 @@ impl MoveSpec<'_> {
     }
 }
 
-pub(crate) fn quote_sheet(name: &str) -> String {
-    let plain = !name.is_empty()
-        && !name.chars().next().unwrap().is_ascii_digit()
-        && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+/// A sheet name as it stands before `!`: in quotes when it is not one plain word, begins with a
+/// digit, or can be read as a cell (`A1`, `R1C1`) or a logical value
+pub fn quote_sheet(name: &str) -> String {
+    let r1c1 = |n: &str| {
+        let u = n.to_ascii_uppercase();
+        let rest = u.strip_prefix('R').map_or(u.as_str(), |x| x.trim_start_matches(|c: char| c.is_ascii_digit()));
+        let rest = rest.strip_prefix('C').map_or(rest, |x| x.trim_start_matches(|c: char| c.is_ascii_digit()));
+        rest.is_empty()
+    };
+    let plain = name.chars().next().is_some_and(|c| !c.is_ascii_digit())
+        && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && Pos::parse(name).is_none()
+        && !r1c1(name)
+        && !name.eq_ignore_ascii_case("true")
+        && !name.eq_ignore_ascii_case("false");
     if plain { name.to_string() } else { format!("'{}'", name.replace('\'', "''")) }
 }
 

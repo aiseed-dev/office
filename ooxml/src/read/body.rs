@@ -768,6 +768,7 @@ impl BodyReader {
                 b.in_cell = false;
                 let paras = std::mem::take(&mut b.cell);
                 b.row.push(Cellbox {
+                                as_text: false,
                     paragraphs: paras,
                     borders: self.cell_borders,
                     col_span: self.cell_span,
