@@ -327,7 +327,7 @@ impl Calc {
                         .w(px(wd)).h(px(rh))
                         .px(px(2.0 * self.zoom)).flex()
                         .text_size(px(size))
-                        .line_height(px(self.cell_line_px(f).min(rh - self.zoom)))
+                        .line_height(px(self.row_line_px(f, rh)))
                         .font_family(self.font_name.clone())
                         .whitespace_nowrap().overflow_hidden();
                     match f.valign {
@@ -836,7 +836,7 @@ impl Calc {
                 }
                 // A line of the cell is as high as on paper. With the taller line of the window the text
                 // stood 3 to 4 px too high in a low row, and Japanese touched the upper edge
-                d = d.line_height(px(self.cell_line_px(&f).min(rh - self.zoom)));
+                d = d.line_height(px(self.row_line_px(&f, rh)));
                 // The vertical alignment (the default is the bottom, as in xlsx)
                 match f.valign {
                     book::VAlign::Top => d = d.items_start(),
@@ -1002,7 +1002,7 @@ impl Calc {
                     row = row.child(d.child(crate::slant::text(shown, italic, self.eff_font(&f).as_deref())));
                 } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
                     // Justified and distributed text: each line spread over the cell's width
-                    let blk = self.spread_block(window, &f, italic, &shown, self.col_px(c) - 4.0 * self.zoom);
+                    let blk = self.spread_block(window, &f, italic, &shown, self.col_px(c) - 4.0 * self.zoom, rh);
                     row = row.child(d.justify_start().child(blk));
                 } else if let Some(rs) = (!typing && !is_num && !is_err)
                     .then(|| self.sheet().rich_runs.get(&p))

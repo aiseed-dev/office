@@ -620,18 +620,23 @@ impl Calc {
 
     /// A justified or distributed text: each line is spread over `avail_px` by the routine
     /// the paper uses (`typeset::cellalign`); the lines break where left-aligned text breaks.
-    pub(crate) fn spread_block(&self, window: &Window, f: &book::CellFormat, italic: bool, text: &str, avail_px: f32) -> gpui::AnyElement {
+    /// The lines step as in a wrapped cell, and the last one is as high as the line of a text on
+    /// one line in the same row (`row_px`), so that both stand on one baseline.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn spread_block(&self, window: &Window, f: &book::CellFormat, italic: bool, text: &str, avail_px: f32, row_px: f32) -> gpui::AnyElement {
         use typeset::cellalign::{spread_for, spread_line};
         let name = self.eff_font(f);
-        let size = cell_font_px(f.size_c, self.zoom);
         let cs: Vec<(char, f32)> = self.wrap_chars(window, f, text, &[]).into_iter().map(|c| c.0).collect();
         let distribute = f.align == HAlign::Distribute;
         let mut col = div().flex().flex_col().w(px(avail_px));
-        for (r, last) in book::cell_wrap::cell_lines(&cs, avail_px - self.zoom) {
+        let lines = book::cell_wrap::cell_lines(&cs, avail_px - self.zoom);
+        let count = lines.len();
+        for (n, (r, last)) in lines.into_iter().enumerate() {
+            let step = if n + 1 == count { self.row_line_px(f, row_px) } else { self.cell_line_px(f) };
             let (chars, widths): (Vec<char>, Vec<f32>) = cs[r].iter().copied().unzip();
             let how = spread_for(distribute, f.align == HAlign::Justify, last);
             let xs = spread_line(&chars, &widths, avail_px, how);
-            let mut line = div().relative().w(px(avail_px)).h(px(size * 1.25));
+            let mut line = div().relative().w(px(avail_px)).h(px(step)).flex_none().line_height(px(step));
             for (i, ch) in chars.iter().enumerate() {
                 if *ch == ' ' {
                     continue;

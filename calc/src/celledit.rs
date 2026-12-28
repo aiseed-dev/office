@@ -629,6 +629,12 @@ impl Calc {
         mm * 96.0 / 25.4 * self.zoom
     }
 
+    /// The height of a line in a row of `row_px` (the grid line included): the step of the lines,
+    /// and no more than the row, so that a text larger than its row is not cut at the top
+    pub(crate) fn row_line_px(&self, f: &book::CellFormat, row_px: f32) -> f32 {
+        self.cell_line_px(f).min(row_px - self.zoom)
+    }
+
     /// The runs of the rich text of the cell being edited, as byte ranges of the text in the
     /// editor, for drawing the bold, italic, underlined, struck and coloured parts while the
     /// cell is edited. Empty for a cell without rich text and for a formula.

@@ -403,7 +403,7 @@ impl Calc {
                     .px(px(2.0 * self.zoom)).flex().overflow_hidden()
                     .font_family(self.font_name.clone())
                     .text_size(px(cell_font_px(f.size_c, self.zoom)))
-                    .line_height(px(self.cell_line_px(&f)));
+                    .line_height(px(self.row_line_px(&f, y1 - y0)));
                 if let Some(pt) = pat {
                     // A pattern lies over the fill and under the text
                     d = d.child(div().absolute().inset_0().bg(pt));
@@ -504,7 +504,7 @@ impl Calc {
                     };
                     out.push(d.children(kids).into_any_element());
                 } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
-                    let blk = self.spread_block(window, &f, f.italic, &shown, x1 - x0 - 4.0 * self.zoom);
+                    let blk = self.spread_block(window, &f, f.italic, &shown, x1 - x0 - 4.0 * self.zoom, y1 - y0);
                     out.push(d.justify_start().child(blk).into_any_element());
                 } else if f.wrap && !shown.is_empty() {
                     // Broken and stepped as on paper, as in a single cell
