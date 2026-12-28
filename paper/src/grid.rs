@@ -589,7 +589,12 @@ fn draw_header_footer(
         let pt = pt * zoom;
         let em = pt * 25.4 / 72.0;
         let haba = board.haba.clone();
-        let est = |s: &str, pt: f32| haba.mm(0, s, pt);
+        // The face of a run: the bold or italic one when it has all its letters
+        let face = |r: &HfRun| -> u8 {
+            let mut found = r.text.chars().map(|c| haba.styled(0, c, (r.bold, r.italic)));
+            found.next().filter(|f| found.all(|g| g == *f)).unwrap_or(0)
+        };
+        let est = |r: &HfRun, pt: f32| haba.mm(face(r) as usize, &r.text, pt);
         const HF_INK: (f32, f32, f32) = (0.0, 0.0, 0.0);
         // The header's and footer's distance from the paper's edge
         // (`pageMargins@header` / `@footer`, Excel's 0.3in when none). Excel
@@ -600,12 +605,12 @@ fn draw_header_footer(
             let ink = &mut board.ink(page);
             let runs_of = |raw: &str| -> Vec<HfRun> { hf_runs(raw, offset + i + 1, total, &grid.name) };
             // One section's runs, set from x one after another
-            let width = |runs: &[HfRun]| -> f32 { runs.iter().map(|r| est(&r.text, r.pt.map_or(pt, |p| p * zoom))).sum() };
+            let width = |runs: &[HfRun]| -> f32 { runs.iter().map(|r| est(r, r.pt.map_or(pt, |p| p * zoom))).sum() };
             let draw = |ink: &mut Ink<'_>, runs: &[HfRun], mut x: f32, y: f32| {
                 for r in runs {
                     let size = r.pt.map_or(pt, |p| p * zoom);
-                    let w = est(&r.text, size);
-                    ink.text_kazari(&r.text, size, x, y, HF_INK, r.bold, 0, w, r.underline, r.strike, 0.0, r.italic);
+                    let w = est(r, size);
+                    ink.text_kazari(&r.text, size, x, y, HF_INK, r.bold, face(r), w, r.underline, r.strike, 0.0, r.italic);
                     x += w;
                 }
             };
@@ -989,6 +994,9 @@ struct Habakei {
     /// 2.0mm の決め打ちでした(2026-08-31)。8pt の字なら本当は 0.34mm
     /// ほどなので、6倍ちかく浮いていました
     sagari: Vec<f32>,
+    /// The bold, the italic and the bold italic face of each face, as places in the list
+    /// (`typeset::font::weight_name`). A face the book does not have is `None`
+    weights: Vec<[Option<u8>; 3]>,
 }
 
 impl Habakei {
@@ -1048,7 +1056,12 @@ impl Habakei {
                     .unwrap_or(SAGARI_KITEI)
             })
             .collect();
-        Habakei { hyou, okuri, sagari }
+        let place = |n: &str, b: bool, i: bool| {
+            let n = typeset::font::weight_name(n, b, i);
+            na.iter().position(|x| *x == n).and_then(|k| u8::try_from(k).ok())
+        };
+        let weights = na.iter().map(|n| [place(n, true, false), place(n, false, true), place(n, true, true)]).collect();
+        Habakei { hyou, okuri, sagari, weights }
     }
 
     /// **その書体の下がり(mm)。** 読めない書体は [`SAGARI_KITEI`]
@@ -1069,6 +1082,17 @@ impl Habakei {
     /// Whether the face has a glyph for the letter (among those the book uses)
     fn has(&self, fno: usize, ch: char) -> bool {
         self.hyou.get(fno).is_some_and(|m| m.contains_key(&ch))
+    }
+
+    /// The face for a letter of the face `fno` in bold and italic, or `fno` itself: the page
+    /// then thickens and slants its letters
+    fn styled(&self, fno: u8, ch: char, (bold, italic): (bool, bool)) -> u8 {
+        if !bold && !italic {
+            return fno;
+        }
+        let which = if bold && italic { 2 } else { usize::from(italic) };
+        let face = self.weights.get(fno as usize).and_then(|w| w[which]);
+        face.filter(|k| self.has(*k as usize, ch)).unwrap_or(fno)
     }
 
     /// Width of one letter (mm). Without a table entry: 0.55 em for ASCII, 1 em for the others
@@ -1316,6 +1340,7 @@ fn deru_ji(grid: &Grid) -> std::collections::BTreeSet<char> {
         ji.extend(s.chars());
     }
     // 書式が作る字(桁区切り・記号・`#`)は値に出ないので足しておきます
+    ji.extend(grid.name.chars());
     ji.extend("0123456789.,-+#()%¥$△▲ ".chars());
     ji
 }

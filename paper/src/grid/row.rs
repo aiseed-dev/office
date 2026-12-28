@@ -105,6 +105,8 @@ struct Faces<'a> {
     /// The face the cell names
     font: Option<String>,
     fno_cell: u8,
+    /// The cell's text is bold, italic
+    look: (bool, bool),
     /// The size of the cell's letters
     pt: f32,
     windows: bool,
@@ -140,23 +142,30 @@ impl Faces<'_> {
 
     /// The face a letter is drawn in: a letter the named face lacks (Japanese in a cell in
     /// Calibri) is drawn in the first one, and the letters it has stay in it. The whole
-    /// stretch went to the first face, and was measured in the named one (2026-12-26)
-    fn draw_fno(&self, fno: u8, ch: char) -> u8 {
+    /// stretch went to the first face, and was measured in the named one (2026-12-26). Bold and
+    /// italic letters are in the bold and italic face of the family when the book has it
+    fn draw_fno(&self, fno: u8, ch: char, look: (bool, bool)) -> u8 {
         let f = self.ji_fno(fno, ch);
-        if f != 0 && !self.haba.has(f as usize, ch) && self.haba.has(0, ch) { 0 } else { f }
+        let f = if f != 0 && !self.haba.has(f as usize, ch) && self.haba.has(0, ch) { 0 } else { f };
+        self.haba.styled(f, ch, look)
+    }
+
+    /// Whether the letters of a run are bold and italic
+    fn look_of(&self, l: &RunLook) -> (bool, bool) {
+        (l.1.unwrap_or(self.look.0), l.2.unwrap_or(self.look.1))
     }
 
     /// セルの書体で、字ごとに測ります(半角は相手の書体で)
     fn haba_cell(&self, t: &str, p: f32) -> f32 {
-        t.chars().map(|c| self.haba.ji_mm(self.draw_fno(self.fno_cell, c) as usize, c, p)).sum()
+        t.chars().map(|c| self.haba.ji_mm(self.draw_fno(self.fno_cell, c, self.look) as usize, c, p)).sum()
     }
 
     /// 1行ぶんの幅(mm)。かけらごとの大きさで測ります
     fn gyou_haba(&self, g: &[Kata]) -> f32 {
         g.iter()
-            .map(|(t, rp, rf, _, _)| {
-                let f = self.fno_of(rf);
-                t.chars().map(|c| self.haba.ji_mm(self.draw_fno(f, c) as usize, c, *rp)).sum::<f32>()
+            .map(|(t, rp, rf, _, l)| {
+                let (f, look) = (self.fno_of(rf), self.look_of(l));
+                t.chars().map(|c| self.haba.ji_mm(self.draw_fno(f, c, look) as usize, c, *rp)).sum::<f32>()
             })
             .sum()
     }
@@ -168,13 +177,13 @@ impl Faces<'_> {
     /// right edge, where we drew it 21pt to the left
     fn migi_haba(&self, g: &[Kata]) -> f32 {
         let mut ato = 0.0f32;
-        'owari: for (t, rp, rf, _, _) in g.iter().rev() {
-            let f = self.fno_of(rf);
+        'owari: for (t, rp, rf, _, l) in g.iter().rev() {
+            let (f, look) = (self.fno_of(rf), self.look_of(l));
             for c in t.chars().rev() {
                 if c != '\u{3000}' {
                     break 'owari;
                 }
-                ato += self.haba.ji_mm(self.draw_fno(f, c) as usize, c, *rp);
+                ato += self.haba.ji_mm(self.draw_fno(f, c, look) as usize, c, *rp);
             }
         }
         self.gyou_haba(g) - ato
@@ -235,12 +244,12 @@ impl Faces<'_> {
         // taken together, so that a line may carry more than one run
         let mut para: Vec<(char, f32, usize)> = Vec::new();
         let mut paras: Vec<Vec<(char, f32, usize)>> = Vec::new();
-        for (ri, (t, rp, rf, _, _)) in kire.iter().enumerate() {
+        for (ri, (t, rp, rf, _, l)) in kire.iter().enumerate() {
             for ch in t.chars() {
                 if ch == '\n' {
                     paras.push(std::mem::take(&mut para));
                 } else {
-                    para.push((ch, self.haba.ji_mm(self.draw_fno(self.fno_of(rf), ch) as usize, ch, *rp), ri));
+                    para.push((ch, self.haba.ji_mm(self.draw_fno(self.fno_of(rf), ch, self.look_of(l)) as usize, ch, *rp), ri));
                 }
             }
         }
@@ -780,7 +789,7 @@ impl Slot<'_> {
             .iter()
             .position(|x| Some(x.as_str()) == cell.fmt.font.as_deref())
             .unwrap_or(0) as u8;
-        let mut faces = Faces { fonts, haba, font: cell.fmt.font.clone(), fno_cell, pt, windows: col_basis.dpi == 96.0, scale };
+        let mut faces = Faces { fonts, haba, font: cell.fmt.font.clone(), fno_cell, look: (self.bold, self.fmt.italic), pt, windows: col_basis.dpi == 96.0, scale };
         // One step of indentation is three spaces of the standard font (`book::row_fit::indent_pt`);
         // LibreOffice scales it with the page. Only left, right and distributed text has it (ECMA-376
         // 18.8.1), and it leaves less room for the text
@@ -838,7 +847,7 @@ impl Slot<'_> {
             // The two ends of a filled cell are set each to its side
             let mut l = l.clone();
             let room = naka - [before, &l, text, after].iter().map(|t| faces.haba_cell(t, pt)).sum::<f32>();
-            let one = haba.ji_mm(faces.draw_fno(fno_cell, *sign) as usize, *sign, pt);
+            let one = haba.ji_mm(faces.draw_fno(fno_cell, *sign, faces.look) as usize, *sign, pt);
             if *sign != ' ' && one > 0.0 {
                 l.extend(std::iter::repeat_n(*sign, (room / one).max(0.0) as usize));
             }
@@ -985,7 +994,7 @@ impl Slot<'_> {
                 for (t, rp, rf, rz, lk) in g {
                     let fno = faces.fno_of(rf);
                     for ch in t.chars() {
-                        flat.push((ch, faces.draw_fno(fno, ch), *rp, *rz, *lk));
+                        flat.push((ch, faces.draw_fno(fno, ch, faces.look_of(lk)), *rp, *rz, *lk));
                     }
                 }
                 let chars: Vec<char> = flat.iter().map(|f| f.0).collect();
@@ -1005,7 +1014,7 @@ impl Slot<'_> {
                     let fno = faces.fno_of(rf);
                     // **半角と全角で書体が変わるなら、そこで切ります**
                     // (2026-08-31 発注者。ＭＳ Ｐ明朝など)
-                    for (f1, kata) in wakeru(t, |ch| faces.draw_fno(fno, ch)) {
+                    for (f1, kata) in wakeru(t, |ch| faces.draw_fno(fno, ch, faces.look_of(lk))) {
                         let w1 = haba.mm(f1 as usize, &kata, *rp);
                         let mut cx = gx;
                         for ch in kata.chars() {
@@ -1085,7 +1094,7 @@ impl Slot<'_> {
             let na = if na.is_empty() && book::unnamed_digit_em() > 0.55 { "游ゴシック" } else { na };
             let hitotsu = typeset::font::hash_em_face(na, bold)
                 .map(|em| em * *pt * 25.4 / 72.0)
-                .unwrap_or_else(|| haba.ji_mm(faces.draw_fno(fno_cell, '#') as usize, '#', *pt));
+                .unwrap_or_else(|| haba.ji_mm(faces.draw_fno(fno_cell, '#', faces.look) as usize, '#', *pt));
             if faces.haba_cell(shown, *pt) > naka && hitotsu > 0.0 {
                 let kazu = if as_libreoffice { 3 } else { (naka / hitotsu).floor().max(1.0) as usize };
                 *shown = "#".repeat(kazu);
@@ -1133,16 +1142,17 @@ impl Slot<'_> {
                 // Centre the glyph's advance in its slot; a full-width face has
                 // the ink of an opening bracket in the half that runs on
                 // (after turning, the lower one), so that is moved up a quarter em
-                let wb = haba.ji_mm(fno_cell as usize, g.raw, pt);
+                let fno = haba.styled(fno_cell, g.raw, faces.look);
+                let wb = haba.ji_mm(fno as usize, g.raw, pt);
                 let open = "（［〔｛【〈《(".contains(g.raw);
                 let shift = if wb > 0.75 * em_mm { (if open { 0.25 } else { -0.25 }) * em_mm } else { 0.0 };
                 let oy = y_top - g.y * k - em_mm / 2.0 + wb / 2.0 + shift;
                 ink.text_kazari(&g.raw.to_string(), pt, cx - (agari - 0.5) * em_mm, oy, c, bold,
-                                fno_cell, em_mm, false, false, -90.0, fmt.italic);
+                                fno, em_mm, false, false, -90.0, fmt.italic);
                 continue;
             }
             ink.text_kazari(&g.ch.to_string(), pt, x + g.x * k, y_top - g.y * k - em_mm * agari, c, bold,
-                            fno_cell, em_mm, fmt.underline, fmt.strike, 0.0, fmt.italic);
+                            haba.styled(fno_cell, g.ch, faces.look), em_mm, fmt.underline, fmt.strike, 0.0, fmt.italic);
         }
     }
 
@@ -1245,7 +1255,7 @@ impl Slot<'_> {
         for (g, (x0, y0)) in gyou.iter().zip(book::turned::places(place, deg, &lines, takasa)) {
             let mut d = 0.0f32;
             for (t, rp, rf, rz, lk) in g {
-                for (f1, part) in wakeru(t, |ch| faces.draw_fno(faces.fno_of(rf), ch)) {
+                for (f1, part) in wakeru(t, |ch| faces.draw_fno(faces.fno_of(rf), ch, faces.look_of(lk))) {
                     let w1 = haba.mm(f1 as usize, &part, *rp);
                     // A raised letter moves away from its own, turned, baseline
                     let (px, py) = (x0 + d * ca - *rz * sa, y0 + d * sa + *rz * ca);

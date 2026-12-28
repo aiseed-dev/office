@@ -134,6 +134,18 @@ pub(crate) fn book_fonts(
             }
         }
     }
+    for (na, looks) in styled_text(b) {
+        for (bold, italic) in looks {
+            for na in [na.clone(), format!("{na}{}", paper::grid::HANKAKU_SIRUSI)] {
+                let Some(fam) = fonts.iter().find(|(n, _)| *n == na).map(|f| f.1) else { continue };
+                let face = typeset::font::face_for_weight(&fam.name, bold, italic);
+                // (the faces of a family may all have its name)
+                if let Some(face) = face.filter(|f| f.bold || f.italic) {
+                    fonts.push((typeset::font::weight_name(&na, bold, italic), face));
+                }
+            }
+        }
+    }
     // The text of a shape is set in the bold and italic faces of its families: the layout
     // measures a run in the face the list holds for it (`paper::grid::face_advance_in`)
     if let Some(f) = crate::shape_family(b) {
@@ -155,6 +167,43 @@ pub(crate) fn book_fonts(
         }
     }
     Ok(fonts)
+}
+
+/// The fonts that cells name (empty: the default font) with the bold and italic looks their text
+/// has: of the cell, of its runs, and bold where a table style or a rule can make it bold
+fn styled_text(b: &book::Book) -> std::collections::BTreeMap<String, std::collections::BTreeSet<(bool, bool)>> {
+    let mut found: std::collections::BTreeMap<String, std::collections::BTreeSet<(bool, bool)>> = Default::default();
+    let mut add = |na: Option<&str>, look: (bool, bool)| {
+        if look != (false, false) {
+            let na = na.unwrap_or("");
+            match found.get_mut(na) {
+                Some(l) => { l.insert(look); }
+                None => { found.insert(na.to_string(), [look].into()); }
+            }
+        }
+    };
+    for s in b.sheets.iter().filter(|s| !s.hidden) {
+        let edges = [&s.header, &s.footer, &s.header_first, &s.footer_first, &s.header_even, &s.footer_even];
+        if edges.into_iter().flatten().any(|t| ["&B", "bold", "Bold", "太字"].iter().any(|m| t.contains(m))) {
+            add(None, (true, false));
+        }
+        let made_bold = !s.tables.is_empty() || s.cond.iter().any(|r| r.look.bold == Some(true));
+        for (p, c) in s.cells.iter().filter(|(_, c)| !c.value.is_empty()) {
+            let f = &c.fmt;
+            add(f.font.as_deref(), (f.bold, f.italic));
+            if made_bold {
+                add(f.font.as_deref(), (true, f.italic));
+            }
+            for r in s.rich_runs.get(p).into_iter().flatten() {
+                add(r.font.as_deref().or(f.font.as_deref()), (r.bold.unwrap_or(f.bold), r.italic.unwrap_or(f.italic)));
+            }
+        }
+        for f in s.data.iter().flat_map(|d| (0..d.cols()).filter_map(|c| d.format(c))) {
+            add(f.font.as_deref(), (f.bold, f.italic));
+            add(f.font.as_deref(), (true, f.italic));
+        }
+    }
+    found
 }
 
 /// シートの紙の設定。**シートごとに効きます**(1冊に縦と横が混ざってよい)
@@ -228,6 +277,29 @@ mod tests {
             assert!((p.width_mm - w).abs() < 0.1 && (p.height_mm - h).abs() < 0.1,
                     "用紙 {no} は {w}×{h}mm のはずが {}×{}mm", p.width_mm, p.height_mm);
         }
+    }
+
+    /// A bold cell, a bold run and a bold footer are printed in the bold face of their family
+    #[test]
+    fn bold_text_brings_the_bold_face() {
+        let mut b = book::Book::new();
+        let faces = |b: &book::Book| super::book_fonts(b).unwrap().into_iter().filter(|(n, _)| n.contains("weight=bold")).map(|f| f.1.bold).collect::<Vec<_>>();
+        b.sheets[0].set(book::Pos::new(0, 0), book::Cell::input("見出し"));
+        assert!(faces(&b).is_empty());
+        let plain = b.clone();
+        // A machine without a bold Japanese face has nothing to add
+        let family = super::book_fonts(&b).unwrap()[0].1;
+        if !typeset::font::face_for_weight(&family.name, true, false).is_some_and(|f| f.bold) {
+            return;
+        }
+        b.sheets[0].cells.get_mut(&book::Pos::new(0, 0)).unwrap().fmt.bold = true;
+        assert_eq!(faces(&b), [true]);
+        let mut b = plain.clone();
+        b.sheets[0].rich_runs.insert(book::Pos::new(0, 0), vec![book::RichRun { text: "見出し".into(), bold: Some(true), ..Default::default() }]);
+        assert_eq!(faces(&b), [true]);
+        let mut b = plain;
+        b.sheets[0].footer = Some("&C&\"-,Bold\"&P".into());
+        assert_eq!(faces(&b), [true]);
     }
 
     /// **アプリが動いていなくても文書が PDF になる。**
