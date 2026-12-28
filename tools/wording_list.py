@@ -43,8 +43,8 @@ import zipfile
 import owdata
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TSUKAU = ROOT / "tools" / "wording_allowed.txt"
-TSUIKA = ROOT / "tools" / "wording_allowed_extra.txt"
+ALLOWED = ROOT / "tools" / "wording_allowed.txt"
+ALLOWED_EXTRA = ROOT / "tools" / "wording_allowed_extra.txt"
 CORPUS = [
     owdata.cmp("corpus"),
     owdata.cmp("corpus2"),
@@ -63,18 +63,18 @@ TARGETS = [
 SKIP = ("docs/design/", "guide-comparison", ".flatpak-builder/", "docs/en/")
 
 KANJI = "一-龥々〆ヶ"
-KATA = "ァ-ヴー"
-HIRA = "ぁ-ん"
+KATAKANA = "ァ-ヴー"
+HIRAGANA = "ぁ-ん"
 # 送り仮名として認める仮名。助詞(の・を・が・に・は・で・と・へ・も・ば)は
 # 入れません。入れると「名前を付」「違う形」のように語をまたいで取ります
-OKURI = "きぎしじちぢっつづてでねびみりれいえけせめゆよらるわ"
+OKURIGANA = "きぎしじちぢっつづてでねびみりれいえけせめゆよらるわ"
 WORD_RE = re.compile(
-    rf"[{KANJI}]+[{OKURI}]{{1,2}}[{KANJI}]+(?![{HIRA}])"  # 組み手・持ち場・踏み跡
+    rf"[{KANJI}]+[{OKURIGANA}]{{1,2}}[{KANJI}]+(?![{HIRAGANA}])"  # 組み手・持ち場・踏み跡
     rf"|[{KANJI}]{{2,}}"                                 # 漢語
-    rf"|[{KATA}]{{2,}}"                                  # カタカナ語
+    rf"|[{KATAKANA}]{{2,}}"                                  # カタカナ語
 )
 # 助詞に挟まれた 1 字の漢字(「の殻を」「の耳に」「は口で」)
-HITOMOJI_RE = re.compile(
+ONE_LETTER_RE = re.compile(
     rf"(?<=[のをがにはでとへも、。（「\s])([{KANJI}])(?=[のをがにはでとへも、。）」\s])"
 )
 
@@ -87,7 +87,7 @@ def words_of(text):
         # 漢語の中の「々」始まりなどは取らない
         if not w.startswith(("々", "ヶ", "ー")):
             out.append(w)
-    for m in HITOMOJI_RE.finditer(text):
+    for m in ONE_LETTER_RE.finditer(text):
         out.append("1:" + m.group(1))
     return out
 
@@ -170,17 +170,17 @@ def make_table():
             counter.update(words_of(docx_text(f)))
     if n_docx == 0:
         sys.exit("docx の集めが見つかりません(/mnt/hdd2/officework/cmp/corpus/)。--make はそこで回してください")
-    with TSUKAU.open("w", encoding="utf-8") as f:
+    with ALLOWED.open("w", encoding="utf-8") as f:
         f.write("# 使う言葉の表。tools/wording_list.py --make が作ります(手で直さない)。\n")
         f.write(f"# Excel と Word の用語(ribbon_ja / funcs)と、役所の docx {n_docx} 枚の本文から。\n")
         for w, c in sorted(counter.items(), key=lambda x: (-x[1], x[0])):
             f.write(f"{w}\t{c}\n")
-    print(f"使う言葉の表を作りました: {len(counter)} 語(docx {n_docx} 枚)→ {TSUKAU.relative_to(ROOT)}")
+    print(f"使う言葉の表を作りました: {len(counter)} 語(docx {n_docx} 枚)→ {ALLOWED.relative_to(ROOT)}")
 
 
 def load_table():
     words = set()
-    for p in (TSUKAU, TSUIKA):
+    for p in (ALLOWED, ALLOWED_EXTRA):
         if not p.exists():
             continue
         for line in p.read_text(encoding="utf-8").splitlines():
@@ -201,8 +201,8 @@ def main():
     if a.make:
         make_table()
         return 0
-    if not TSUKAU.exists():
-        sys.exit(f"{TSUKAU.relative_to(ROOT)} がありません。docx の集めのある機械で --make を回してください")
+    if not ALLOWED.exists():
+        sys.exit(f"{ALLOWED.relative_to(ROOT)} がありません。docx の集めのある機械で --make を回してください")
     known = load_table()
     count = collections.Counter()
     where = {}

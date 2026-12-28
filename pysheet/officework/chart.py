@@ -63,19 +63,19 @@ class Linear:
 
     def ticks(self, n=5):
         """目盛りの値。**人が読みやすい刻み**(1 / 2 / 5 の倍数)に寄せます"""
-        haba = (self.d1 - self.d0) / max(1, n)
-        keta = 10.0 ** math.floor(math.log10(haba)) if haba > 0 else 1.0
+        span = (self.d1 - self.d0) / max(1, n)
+        power = 10.0 ** math.floor(math.log10(span)) if span > 0 else 1.0
         for m in (1, 2, 2.5, 5, 10):
-            if haba <= keta * m:
-                kizami = keta * m
+            if span <= power * m:
+                tick = power * m
                 break
         else:
-            kizami = keta * 10
-        v = math.ceil(self.d0 / kizami) * kizami
+            tick = power * 10
+        v = math.ceil(self.d0 / tick) * tick
         out = []
-        while v <= self.d1 + kizami * 1e-9:
+        while v <= self.d1 + tick * 1e-9:
             out.append(round(v, 10))
-            v += kizami
+            v += tick
         return out
 
 
@@ -112,7 +112,7 @@ class Chart:
             self.pad.update(padding)
         self._shapes = []          # (kind, x, y, w, h, kw)
         self._title = title
-        self._iro = 0
+        self._next_colour = 0
 
     # ── 描く場所 ────────────────────────────────────────────────
 
@@ -134,7 +134,7 @@ class Chart:
     def color(self, i=None):
         """順に色を配ります"""
         if i is None:
-            i, self._iro = self._iro, self._iro + 1
+            i, self._next_colour = self._next_colour, self._next_colour + 1
         return PALETTE[i % len(PALETTE)]
 
     # ── 印(marks)────────────────────────────────────────────────
@@ -177,7 +177,7 @@ class Chart:
         for v in scale.ticks(n):
             y = scale(v)
             self.line(l, y, r, y, line="E0E0E0", line_w=0.5)
-            self.label(fmt(v) if fmt else _mijikaku(v),
+            self.label(fmt(v) if fmt else _short(v),
                        0.0, y - 7.0, l - 4.0, 14.0, align="right")
         return self
 
@@ -197,35 +197,35 @@ class Chart:
 
     def bars(self, x, y, values, *, color=None, labels=None):
         """縦棒。`values` は数の列、または列の列(系列が複数)です"""
-        retsu = values if values and isinstance(values[0], (list, tuple)) else [values]
-        n = len(retsu)
-        for si, series in enumerate(retsu):
-            iro = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
+        series_list = values if values and isinstance(values[0], (list, tuple)) else [values]
+        n = len(series_list)
+        for si, series in enumerate(series_list):
+            colour = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
             for i, v in enumerate(series):
                 mark = x.labels[i] if i < len(x.labels) else i
                 # 系列が複数なら、区分の幅を分け合います
                 w = x.width / n
                 px = x(mark) + w * si
                 y0, y1 = y(0), y(v)
-                self.rect(px, min(y0, y1), w * 0.92, abs(y1 - y0), fill=iro)
+                self.rect(px, min(y0, y1), w * 0.92, abs(y1 - y0), fill=colour)
         if labels:
-            for i, v in enumerate(retsu[0]):
+            for i, v in enumerate(series_list[0]):
                 mark = x.labels[i] if i < len(x.labels) else i
                 self.label(v, x(mark), y(v) - 15.0, x.width, 14.0)
         return self
 
     def lines(self, x, y, values, *, color=None):
         """折れ線。区分の真ん中を結びます"""
-        retsu = values if values and isinstance(values[0], (list, tuple)) else [values]
-        for si, series in enumerate(retsu):
-            iro = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
+        series_list = values if values and isinstance(values[0], (list, tuple)) else [values]
+        for si, series in enumerate(series_list):
+            colour = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
             pts = []
             for i, v in enumerate(series):
                 mark = x.labels[i] if i < len(x.labels) else i
                 cx = x.center(mark) if isinstance(x, Band) else x(mark)
                 pts.append((cx, y(v)))
             if len(pts) >= 2:
-                self.path(pts, line=iro, line_w=1.8)
+                self.path(pts, line=colour, line_w=1.8)
         return self
 
     def areas(self, x, y, values, *, color=None):
@@ -234,10 +234,10 @@ class Chart:
         塗りは薄めにします(系列が重なったとき下の系列が見えるように)。
         線は折れ線と同じ濃さで引きます。
         """
-        retsu = values if values and isinstance(values[0], (list, tuple)) else [values]
-        soko = y(0)
-        for si, series in enumerate(retsu):
-            iro = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
+        series_list = values if values and isinstance(values[0], (list, tuple)) else [values]
+        base_y = y(0)
+        for si, series in enumerate(series_list):
+            colour = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
             pts = []
             for i, v in enumerate(series):
                 mark = x.labels[i] if i < len(x.labels) else i
@@ -246,8 +246,8 @@ class Chart:
             if len(pts) < 2:
                 continue
             # 下を閉じた形にしてから塗り、線はその上に引きます
-            self.path([(pts[0][0], soko)] + pts + [(pts[-1][0], soko)], fill=iro)
-            self.path(pts, line=iro, line_w=1.8)
+            self.path([(pts[0][0], base_y)] + pts + [(pts[-1][0], base_y)], fill=colour)
+            self.path(pts, line=colour, line_w=1.8)
         return self
 
     def points(self, x, y, values, *, color=None, size=None):
@@ -256,22 +256,22 @@ class Chart:
         `size` を渡すと点の大きさが変わります(バブル)。数の列で渡すと
         値ごとの大きさ、1つの数なら全部その大きさです。
         """
-        retsu = (
+        series_list = (
             values
             if values and isinstance(values[0], (list, tuple)) and values[0]
             and isinstance(values[0][0], (list, tuple))
             else [values]
         )
-        for si, series in enumerate(retsu):
-            iro = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
-            oo = size[si] if isinstance(size, (list, tuple)) and si < len(size) else size
+        for si, series in enumerate(series_list):
+            colour = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
+            sizes = size[si] if isinstance(size, (list, tuple)) and si < len(size) else size
             for i, (vx, vy) in enumerate(series):
                 r = 3.0
-                if isinstance(oo, (list, tuple)):
-                    if i < len(oo):
-                        r = max(2.0, min(20.0, float(oo[i])))
-                elif oo is not None:
-                    r = max(2.0, min(20.0, float(oo)))
+                if isinstance(sizes, (list, tuple)):
+                    if i < len(sizes):
+                        r = max(2.0, min(20.0, float(sizes[i])))
+                elif sizes is not None:
+                    r = max(2.0, min(20.0, float(sizes)))
                 # 点は 12 角形。円に見えて、形は path 1つで済みます
                 import math as _m
 
@@ -281,7 +281,7 @@ class Chart:
                          y(vy) + r * _m.sin(k / 12.0 * _m.tau))
                         for k in range(12)
                     ],
-                    fill=iro,
+                    fill=colour,
                 )
         return self
 
@@ -293,56 +293,56 @@ class Chart:
         cx, cy = (l + r) / 2.0, (t + b) / 2.0
         # **区分の名前を置く余白を外に取ります。** 取らないと上の名前が
         # 題に重なります(2026-08-29 に紙で見て気づきました)
-        NA_W, NA_H = 46.0, 12.0
-        rad = max(10.0, min(r - l - NA_W, b - t - NA_H * 2.0) / 2.0)
-        retsu = values if values and isinstance(values[0], (list, tuple)) else [values]
-        saidai = max((max(x) for x in retsu if x), default=1.0) or 1.0
+        LABEL_W, LABEL_H = 46.0, 12.0
+        rad = max(10.0, min(r - l - LABEL_W, b - t - LABEL_H * 2.0) / 2.0)
+        series_list = values if values and isinstance(values[0], (list, tuple)) else [values]
+        largest = max((max(x) for x in series_list if x), default=1.0) or 1.0
         n = max(1, len(labels))
-        kaku = lambda i: i / n * _m.tau - _m.pi / 2.0  # 真上から時計回り
+        angle = lambda i: i / n * _m.tau - _m.pi / 2.0  # 真上から時計回り
 
-        def wa(rr, atai=None):
+        def ring(rr, numbers=None):
             """輪を作る。**最後に先頭へ戻して閉じます** — 閉じないと
             上に切れ目が空きます(`path` は閉じない道です)"""
             pts = [
-                (cx + rr * (1.0 if atai is None else atai[i] / saidai) * _m.cos(kaku(i)),
-                 cy + rr * (1.0 if atai is None else atai[i] / saidai) * _m.sin(kaku(i)))
+                (cx + rr * (1.0 if numbers is None else numbers[i] / largest) * _m.cos(angle(i)),
+                 cy + rr * (1.0 if numbers is None else numbers[i] / largest) * _m.sin(angle(i)))
                 for i in range(n)
             ]
             return pts + pts[:1]
 
         for k in range(1, rings + 1):
-            self.path(wa(rad * k / rings), line="D0D0D0", line_w=0.8)
+            self.path(ring(rad * k / rings), line="D0D0D0", line_w=0.8)
         for i in range(n):
-            self.line(cx, cy, cx + rad * _m.cos(kaku(i)), cy + rad * _m.sin(kaku(i)),
+            self.line(cx, cy, cx + rad * _m.cos(angle(i)), cy + rad * _m.sin(angle(i)),
                       line="D0D0D0")
-        for si, series in enumerate(retsu):
-            iro = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
-            atai = list(series[:n]) + [0.0] * max(0, n - len(series))
-            self.path(wa(rad, atai), line=iro, line_w=1.8)
+        for si, series in enumerate(series_list):
+            colour = (color[si] if isinstance(color, (list, tuple)) else color) or self.color(si)
+            numbers = list(series[:n]) + [0.0] * max(0, n - len(series))
+            self.path(ring(rad, numbers), line=colour, line_w=1.8)
         # 区分の名前を外側に。真上と真下は上下へ、左右は外へ寄せます
-        for i, na in enumerate(labels[:n]):
-            a = kaku(i)
-            lx = cx + (rad + 8.0) * _m.cos(a) - NA_W / 2.0
-            ly = cy + (rad + 8.0) * _m.sin(a) - NA_H / 2.0
-            self.label(str(na), lx, ly, NA_W, NA_H)
+        for i, name in enumerate(labels[:n]):
+            a = angle(i)
+            lx = cx + (rad + 8.0) * _m.cos(a) - LABEL_W / 2.0
+            ly = cy + (rad + 8.0) * _m.sin(a) - LABEL_H / 2.0
+            self.label(str(name), lx, ly, LABEL_W, LABEL_H)
         return self
 
-    def hlc(self, x, y, takane, yasune, owarine, hajimene=None, *, color=None):
+    def hlc(self, x, y, high, low, close, open=None, *, color=None):
         """**高安終値。** 日ごとに、高値から安値へ縦線を引き、終値に横棒を出します。
 
-        `hajimene`(始値)を渡すと左にも横棒を出します(四本値)。
+        `open`(始値)を渡すと左にも横棒を出します(四本値)。
         株価の見方は世界共通なので、色は上げ下げで変えず1色にします。
         """
-        iro = color or "333333"
-        haba = max(2.0, x.width * 0.3) if isinstance(x, Band) else 4.0
-        for i in range(len(takane)):
+        colour = color or "333333"
+        span = max(2.0, x.width * 0.3) if isinstance(x, Band) else 4.0
+        for i in range(len(high)):
             mark = x.labels[i] if isinstance(x, Band) and i < len(x.labels) else i
             cx = x.center(mark) if isinstance(x, Band) else x(mark)
-            self.line(cx, y(takane[i]), cx, y(yasune[i]), line=iro, line_w=1.2)
-            if i < len(owarine):
-                self.line(cx, y(owarine[i]), cx + haba, y(owarine[i]), line=iro, line_w=1.2)
-            if hajimene and i < len(hajimene):
-                self.line(cx - haba, y(hajimene[i]), cx, y(hajimene[i]), line=iro, line_w=1.2)
+            self.line(cx, y(high[i]), cx, y(low[i]), line=colour, line_w=1.2)
+            if i < len(close):
+                self.line(cx, y(close[i]), cx + span, y(close[i]), line=colour, line_w=1.2)
+            if open and i < len(open):
+                self.line(cx - span, y(open[i]), cx, y(open[i]), line=colour, line_w=1.2)
         return self
 
     def surface(self, grid, *, color=None, rows=None, cols=None):
@@ -355,41 +355,41 @@ class Chart:
             raise ValueError("等高線に置く数がありません")
         l, t, r, b = self.plot
         nr, nc = len(grid), len(grid[0])
-        hira = [v for row in grid for v in row]
-        lo, hi = min(hira), max(hira)
-        haba = (hi - lo) or 1.0
+        flat = [v for row in grid for v in row]
+        lo, hi = min(flat), max(flat)
+        span = (hi - lo) or 1.0
         # 斜めから見る。奥へ行くほど右上へずらします
-        oku_x = (r - l) * 0.25
-        oku_y = (b - t) * 0.22
-        w = (r - l) - oku_x
-        h = (b - t) - oku_y
-        taka = h * 0.85  # 高さに使う分。低いと平らに潰れて形が読めません
+        depth_x = (r - l) * 0.25
+        depth_y = (b - t) * 0.22
+        w = (r - l) - depth_x
+        h = (b - t) - depth_y
+        usable_h = h * 0.85  # 高さに使う分。低いと平らに潰れて形が読めません
         base = self.color(0) if color is None else color
 
         def ten(ri, ci, v):
             fx = ci / max(1, nc - 1)
             fy = ri / max(1, nr - 1)
-            return (l + fx * w + fy * oku_x,
-                    b - fy * oku_y - (v - lo) / haba * taka)
+            return (l + fx * w + fy * depth_x,
+                    b - fy * depth_y - (v - lo) / span * usable_h)
 
         # 奥から手前へ。後から描いた面が手前に来ます
         for ri in range(nr - 1, 0, -1):
             for ci in range(nc - 1):
-                yon = [
+                four = [
                     ten(ri, ci, grid[ri][ci]),
                     ten(ri, ci + 1, grid[ri][ci + 1]),
                     ten(ri - 1, ci + 1, grid[ri - 1][ci + 1]),
                     ten(ri - 1, ci, grid[ri - 1][ci]),
                 ]
-                naka = (grid[ri][ci] + grid[ri][ci + 1]
+                middle = (grid[ri][ci] + grid[ri][ci + 1]
                         + grid[ri - 1][ci] + grid[ri - 1][ci + 1]) / 4.0
                 # 高いほど濃く。下を上げないと白に近すぎて形が見えません
-                k = 0.35 + 0.65 * ((naka - lo) / haba)
-                iro = "".join(
+                k = 0.35 + 0.65 * ((middle - lo) / span)
+                colour = "".join(
                     f"{min(255, int(255 - (255 - int(base[j:j+2], 16)) * k)):02X}"
                     for j in (0, 2, 4)
                 )
-                self.path(yon, fill=iro, line="9AA6B2", line_w=0.4)
+                self.path(four, fill=colour, line="9AA6B2", line_w=0.4)
         _ = (rows, cols)
         return self
 
@@ -398,28 +398,28 @@ class Chart:
         l, t, r, b = self.plot
         cx, cy = (l + r) / 2.0, (t + b) / 2.0
         rad = min(r - l, b - t) / 2.0
-        goukei = float(sum(values)) or 1.0
-        kaku = -math.pi / 2.0                 # 12時から時計回り(Excel と同じ)
+        total = float(sum(values)) or 1.0
+        angle = -math.pi / 2.0                 # 12時から時計回り(Excel と同じ)
         for i, v in enumerate(values):
-            iro = (color[i] if isinstance(color, (list, tuple)) else color) or self.color(i)
-            haba = 2.0 * math.pi * float(v) / goukei
-            kizami = max(2, int(48 * haba / (2.0 * math.pi)) + 1)
-            soto = [(cx + rad * math.cos(kaku + haba * k / kizami),
-                     cy + rad * math.sin(kaku + haba * k / kizami))
-                    for k in range(kizami + 1)]
+            colour = (color[i] if isinstance(color, (list, tuple)) else color) or self.color(i)
+            span = 2.0 * math.pi * float(v) / total
+            segments = max(2, int(48 * span / (2.0 * math.pi)) + 1)
+            outer = [(cx + rad * math.cos(angle + span * k / segments),
+                     cy + rad * math.sin(angle + span * k / segments))
+                    for k in range(segments + 1)]
             if hole > 0:
-                uchi = [(cx + rad * hole * math.cos(kaku + haba * k / kizami),
-                         cy + rad * hole * math.sin(kaku + haba * k / kizami))
-                        for k in range(kizami, -1, -1)]
-                self.path(soto + uchi, fill=iro, line=iro, line_w=0.5)
+                inner_path = [(cx + rad * hole * math.cos(angle + span * k / segments),
+                         cy + rad * hole * math.sin(angle + span * k / segments))
+                        for k in range(segments, -1, -1)]
+                self.path(outer + inner_path, fill=colour, line=colour, line_w=0.5)
             else:
-                self.path([(cx, cy)] + soto, fill=iro, line=iro, line_w=0.5)
+                self.path([(cx, cy)] + outer, fill=colour, line=colour, line_w=0.5)
             if labels and i < len(labels):
-                naka = kaku + haba / 2.0
-                lx = cx + rad * 0.68 * math.cos(naka)
-                ly = cy + rad * 0.68 * math.sin(naka)
+                middle = angle + span / 2.0
+                lx = cx + rad * 0.68 * math.cos(middle)
+                ly = cy + rad * 0.68 * math.sin(middle)
                 self.label(labels[i], lx - 28.0, ly - 7.0, 56.0, 14.0)
-            kaku += haba
+            angle += span
         return self
 
     # ── 置く ────────────────────────────────────────────────────
@@ -442,7 +442,7 @@ class Chart:
         return self
 
 
-def _mijikaku(v):
+def _short(v):
     """目盛りの数を短く。1000 の位で区切り、整数は小数点を出しません"""
     f = float(v)
     if abs(f - round(f)) < 1e-9:
@@ -456,28 +456,28 @@ def _mijikaku(v):
 def bar(ws, at, values, labels=None, *, title=None, width=320.0, height=200.0,
         color=None, value_labels=False, **kw):
     """縦棒の図を1行で。`values` は数の列か、列の列(系列が複数)です"""
-    retsu = values if values and isinstance(values[0], (list, tuple)) else [values]
+    series_list = values if values and isinstance(values[0], (list, tuple)) else [values]
     c = Chart(width, height, title=title)
-    x = c.band(labels or list(range(1, len(retsu[0]) + 1)))
-    takai = max(max(s) for s in retsu)
-    hikui = min(min(s) for s in retsu)
-    y = c.linear([min(0.0, hikui), takai])
+    x = c.band(labels or list(range(1, len(series_list[0]) + 1)))
+    top_v = max(max(s) for s in series_list)
+    low_v = min(min(s) for s in series_list)
+    y = c.linear([min(0.0, low_v), top_v])
     c.axis_left(y)
     c.axis_bottom(x)
-    c.bars(x, y, retsu, color=color, labels=value_labels)
+    c.bars(x, y, series_list, color=color, labels=value_labels)
     return c.place(ws, at, **kw)
 
 
 def line(ws, at, values, labels=None, *, title=None, width=320.0, height=200.0,
          color=None, **kw):
     """折れ線の図を1行で"""
-    retsu = values if values and isinstance(values[0], (list, tuple)) else [values]
+    series_list = values if values and isinstance(values[0], (list, tuple)) else [values]
     c = Chart(width, height, title=title)
-    x = c.band(labels or list(range(1, len(retsu[0]) + 1)), padding=0.0)
-    y = c.linear([min(0.0, min(min(s) for s in retsu)), max(max(s) for s in retsu)])
+    x = c.band(labels or list(range(1, len(series_list[0]) + 1)), padding=0.0)
+    y = c.linear([min(0.0, min(min(s) for s in series_list)), max(max(s) for s in series_list)])
     c.axis_left(y)
     c.axis_bottom(x)
-    c.lines(x, y, retsu, color=color)
+    c.lines(x, y, series_list, color=color)
     return c.place(ws, at, **kw)
 
 
@@ -492,13 +492,13 @@ def pie(ws, at, values, labels=None, *, title=None, width=280.0, height=200.0,
 def area(ws, at, values, labels=None, *, title=None, width=320.0, height=200.0,
          color=None, **kw):
     """面グラフを1行で。折れ線の下を塗ります"""
-    retsu = values if values and isinstance(values[0], (list, tuple)) else [values]
+    series_list = values if values and isinstance(values[0], (list, tuple)) else [values]
     c = Chart(width, height, title=title)
-    x = c.band(labels or list(range(1, len(retsu[0]) + 1)), padding=0.0)
-    y = c.linear([min(0.0, min(min(s) for s in retsu)), max(max(s) for s in retsu)])
+    x = c.band(labels or list(range(1, len(series_list[0]) + 1)), padding=0.0)
+    y = c.linear([min(0.0, min(min(s) for s in series_list)), max(max(s) for s in series_list)])
     c.axis_left(y)
     c.axis_bottom(x)
-    c.areas(x, y, retsu, color=color)
+    c.areas(x, y, series_list, color=color)
     return c.place(ws, at, **kw)
 
 
@@ -508,59 +508,59 @@ def scatter(ws, at, values, *, title=None, width=320.0, height=200.0,
 
     `size` を渡すとバブルになります(組ごとの大きさ、または1つの数)。
     """
-    kumi = (
+    groups = (
         values
         if values and isinstance(values[0], (list, tuple)) and values[0]
         and isinstance(values[0][0], (list, tuple))
         else [values]
     )
-    hira = [p for s in kumi for p in s]
-    if not hira:
+    flat = [p for s in groups for p in s]
+    if not flat:
         raise ValueError("散布図に置く点がありません")
     c = Chart(width, height, title=title)
-    xs = [p[0] for p in hira]
-    ys = [p[1] for p in hira]
+    xs = [p[0] for p in flat]
+    ys = [p[1] for p in flat]
     # **点の半径ぶん、目盛りの端に余裕を取ります。** 取らないと端の点が
     # 枠から半分はみ出します(2026-08-29 に紙で見て気づきました)
-    saidai_r = 3.0
+    max_r = 3.0
     if isinstance(size, (list, tuple)):
-        hira_size = [v for e in size for v in (e if isinstance(e, (list, tuple)) else [e])]
-        if hira_size:
-            saidai_r = max(2.0, min(20.0, max(float(v) for v in hira_size)))
+        flat_sizes = [v for e in size for v in (e if isinstance(e, (list, tuple)) else [e])]
+        if flat_sizes:
+            max_r = max(2.0, min(20.0, max(float(v) for v in flat_sizes)))
     elif size is not None:
-        saidai_r = max(2.0, min(20.0, float(size)))
+        max_r = max(2.0, min(20.0, float(size)))
     l, t, r, b = c.plot
     x0, x1 = min(xs), max(xs)
     y0, y1 = min(0.0, min(ys)), max(ys)
-    yoyuu_x = (x1 - x0 or 1.0) * saidai_r / max(1.0, (r - l) - saidai_r * 2.0)
-    yoyuu_y = (y1 - y0 or 1.0) * saidai_r / max(1.0, (b - t) - saidai_r * 2.0)
-    x = c.linear([x0 - yoyuu_x, x1 + yoyuu_x], vertical=False)
-    y = c.linear([y0 - yoyuu_y, y1 + yoyuu_y])
+    margin_x = (x1 - x0 or 1.0) * max_r / max(1.0, (r - l) - max_r * 2.0)
+    margin_y = (y1 - y0 or 1.0) * max_r / max(1.0, (b - t) - max_r * 2.0)
+    x = c.linear([x0 - margin_x, x1 + margin_x], vertical=False)
+    y = c.linear([y0 - margin_y, y1 + margin_y])
     c.axis_left(y)
-    c.points(x, y, kumi, color=color, size=size)
+    c.points(x, y, groups, color=color, size=size)
     return c.place(ws, at, **kw)
 
 
 def radar(ws, at, values, labels=None, *, title=None, width=280.0, height=240.0,
           color=None, **kw):
     """レーダーを1行で"""
-    retsu = values if values and isinstance(values[0], (list, tuple)) else [values]
+    series_list = values if values and isinstance(values[0], (list, tuple)) else [values]
     c = Chart(width, height, title=title)
-    c.radar(labels or list(range(1, len(retsu[0]) + 1)), retsu, color=color)
+    c.radar(labels or list(range(1, len(series_list[0]) + 1)), series_list, color=color)
     return c.place(ws, at, **kw)
 
 
-def stock(ws, at, takane, yasune, owarine, hajimene=None, labels=None, *,
+def stock(ws, at, high, low, close, open=None, labels=None, *,
           title=None, width=340.0, height=200.0, color=None, **kw):
-    """高安終値の図を1行で。`hajimene` を渡すと四本値になります"""
-    if not takane or not yasune or not owarine:
+    """高安終値の図を1行で。`open` を渡すと四本値になります"""
+    if not high or not low or not close:
         raise ValueError("高値・安値・終値の3つが要ります")
     c = Chart(width, height, title=title)
-    x = c.band(labels or list(range(1, len(takane) + 1)))
-    y = c.linear([min(yasune), max(takane)])
+    x = c.band(labels or list(range(1, len(high) + 1)))
+    y = c.linear([min(low), max(high)])
     c.axis_left(y)
     c.axis_bottom(x)
-    c.hlc(x, y, takane, yasune, owarine, hajimene, color=color)
+    c.hlc(x, y, high, low, close, open, color=color)
     return c.place(ws, at, **kw)
 
 
@@ -578,49 +578,49 @@ def projected_pie(ws, at, values, labels=None, *, title=None, width=340.0,
     `pulled` が棒へ出す個数です(小さい方から数えます)。円の側は、
     出した分をまとめた1切れになります — Excel と同じ見せ方です。
     """
-    atai = [float(v) for v in values]
-    if not atai:
+    numbers = [float(v) for v in values]
+    if not numbers:
         raise ValueError("円に置く数がありません")
-    na = list(labels) if labels else [str(i + 1) for i in range(len(atai))]
-    na += [""] * (len(atai) - len(na))
-    n = max(1, min(int(pulled), len(atai) - 1))
+    name = list(labels) if labels else [str(i + 1) for i in range(len(numbers))]
+    name += [""] * (len(numbers) - len(name))
+    n = max(1, min(int(pulled), len(numbers) - 1))
     # 小さい方から n 個を棒へ
-    junjo = sorted(range(len(atai)), key=lambda i: atai[i])
-    bou = sorted(junjo[:n])
-    maru = [i for i in range(len(atai)) if i not in bou]
+    by_size = sorted(range(len(numbers)), key=lambda i: numbers[i])
+    bar_ids = sorted(by_size[:n])
+    pie_ids = [i for i in range(len(numbers)) if i not in bar_ids]
 
     c = Chart(width, height, title=title)
     l, t, r, b = c.plot
     # 円は左 6 割、棒は右
-    hidari = l + (r - l) * 0.58
-    c.pad = dict(c.pad, right=c.width - hidari)
-    maru_atai = [atai[i] for i in maru] + [sum(atai[i] for i in bou)]
-    c.arcs(maru_atai, labels=[na[i] for i in maru] + ["その他"], color=color)
+    left_x = l + (r - l) * 0.58
+    c.pad = dict(c.pad, right=c.width - left_x)
+    pie_values = [numbers[i] for i in pie_ids] + [sum(numbers[i] for i in bar_ids)]
+    c.arcs(pie_values, labels=[name[i] for i in pie_ids] + ["その他"], color=color)
     # **「その他」の扇の両端**を、結ぶ線のために覚えます(`arcs` と同じ置き方 —
     # 12時から時計回りで、最後の扇が「その他」です)
-    ccx, ccy = (l + hidari) / 2.0, (t + b) / 2.0
-    rad = min(hidari - l, b - t) / 2.0
-    zen = float(sum(maru_atai)) or 1.0
-    hajime = -math.pi / 2.0 + 2.0 * math.pi * (zen - maru_atai[-1]) / zen
-    owari = hajime + 2.0 * math.pi * maru_atai[-1] / zen
+    ccx, ccy = (l + left_x) / 2.0, (t + b) / 2.0
+    rad = min(left_x - l, b - t) / 2.0
+    all_total = float(sum(pie_values)) or 1.0
+    start = -math.pi / 2.0 + 2.0 * math.pi * (all_total - pie_values[-1]) / all_total
+    end = start + 2.0 * math.pi * pie_values[-1] / all_total
     c.pad = dict(c.pad, right=c.width - r)
 
     # 棒は右端に積み上げ
     bx = l + (r - l) * 0.78
     bw = (r - l) * 0.16
-    goukei = sum(atai[i] for i in bou) or 1.0
+    total = sum(numbers[i] for i in bar_ids) or 1.0
     y0 = t + (b - t) * 0.15
-    takasa = (b - t) * 0.7
+    bar_h = (b - t) * 0.7
     # **円の「その他」と棒を結びます**(Excel と同じ見せ方)。棒より先に
     # 引くので、線の端が棒に隠れて始点と終点がきれいに収まります
-    for a_kaku, by in ((hajime, y0), (owari, y0 + takasa)):
-        c.line(ccx + rad * math.cos(a_kaku), ccy + rad * math.sin(a_kaku),
+    for edge_angle, by in ((start, y0), (end, y0 + bar_h)):
+        c.line(ccx + rad * math.cos(edge_angle), ccy + rad * math.sin(edge_angle),
                bx, by, line="B0B0B0", line_w=0.8)
     y = y0
-    for k, i in enumerate(bou):
-        h = takasa * atai[i] / goukei
-        c.rect(bx, y, bw, h, fill=c.color(len(maru) + k))
-        c.label(na[i], bx + bw + 2.0, y + h / 2.0 - 6.0, 44.0, 12.0, align="left")
+    for k, i in enumerate(bar_ids):
+        h = bar_h * numbers[i] / total
+        c.rect(bx, y, bw, h, fill=c.color(len(pie_ids) + k))
+        c.label(name[i], bx + bw + 2.0, y + h / 2.0 - 6.0, 44.0, 12.0, align="left")
         y += h
     return c.place(ws, at, **kw)
 
@@ -657,17 +657,17 @@ class Reference:
         self.max_col = int(max_col) if max_col is not None else self.min_col
         self.max_row = int(max_row) if max_row is not None else self.min_row
 
-    def hani(self):
+    def reference(self):
         """"B3:D7" の形に直します。"""
         from .sheet import get_column_letter as _g
         return "{}{}:{}{}".format(
             _g(self.min_col), self.min_row, _g(self.max_col), self.max_row)
 
     def __str__(self):
-        return self.hani()
+        return self.reference()
 
     def __repr__(self):
-        return "Reference({})".format(self.hani())
+        return "Reference({})".format(self.reference())
 
 
 class _OpenpyxlChart:
@@ -688,8 +688,8 @@ class _OpenpyxlChart:
     def __init__(self):
         self.title = None
         self.style = None
-        self.x_axis = _Jiku()
-        self.y_axis = _Jiku()
+        self.x_axis = _Axis()
+        self.y_axis = _Axis()
         self.legend = _Legend()  # None: no legend, as in openpyxl
         self.grouping = None     # clustered / stacked / percentStacked (bar), standard (line, area)
         self.overlap = None
@@ -698,25 +698,25 @@ class _OpenpyxlChart:
         self.height = 7.5
         self._data = None
         self._cats = None
-        self._midashi = False
+        self._heading = False
 
     def add_data(self, data, titles_from_data=False, from_rows=False):
         """値の範囲を渡します。`titles_from_data` は本家と同じ意味です。"""
         if from_rows:
             raise ValueError("from_rows はまだ受けません(列に並んだ値だけです)")
         self._data = data
-        self._midashi = bool(titles_from_data)
+        self._heading = bool(titles_from_data)
 
     def set_categories(self, labels):
         """区分の名前の範囲を渡します。"""
         self._cats = labels
 
-    def _hiku(self):
+    def _draw_args(self):
         """`Sheet.add_chart` に渡す形へ。"""
         if self._data is None:
             raise ValueError("add_data で値の範囲を渡してください")
         d = self._data
-        if self._midashi:
+        if self._heading:
             # 本家は1行目を系列の名前として外します。こちらの add_chart は
             # 見出し付きのまま受けるので、そのまま渡します
             pass
@@ -760,7 +760,7 @@ class _Legend:
         self.position = position
 
 
-class _Jiku:
+class _Axis:
     """図の軸。題だけ持ちます(本家の `x_axis` / `y_axis` の役)。"""
 
     __slots__ = ("title", "delete")
@@ -891,8 +891,8 @@ def chart_spec(data_sheet, data, cat_sheet, categories, *, kind, title=None, x_t
     """The description of a chart for `Sheet.mark_chart`: series are the columns of
     `data` (their first cell is the name when it is text), the categories come from
     `categories`. None when the chart has no cell range to point at."""
-    if not isinstance(data, str) and data is not None and hasattr(data, "hani"):
-        data = data.hani()
+    if not isinstance(data, str) and data is not None and hasattr(data, "reference"):
+        data = data.reference()
     if not isinstance(data, str):
         return None
     c1, r1, c2, r2 = _parse(data)
@@ -910,8 +910,8 @@ def chart_spec(data_sheet, data, cat_sheet, categories, *, kind, title=None, x_t
 
     cat = None
     if categories is not None and kind not in ("scatter", "bubble"):
-        if hasattr(categories, "hani"):
-            categories = categories.hani()
+        if hasattr(categories, "reference"):
+            categories = categories.reference()
         cc1, cr1, cc2, cr2 = _parse(categories)
         cvals = _cells(cat_sheet, cc1, cr1, cc2, cr2)[0]
         cat = _ref(cat_sheet, cc1, cr1, cr2, cvals)

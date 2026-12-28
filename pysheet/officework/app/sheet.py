@@ -19,7 +19,7 @@ To move a script of xlwings, change its import line:
 
 import os
 
-from .. import OfficeworkError, app_name as _相手, call as _shared_call, launch as _launch
+from .. import OfficeworkError, app_name as _target_app, call as _shared_call, launch as _launch
 
 JoofficeError = OfficeworkError  # 旧名との互換
 JocalcError = OfficeworkError
@@ -28,7 +28,7 @@ JocalcError = OfficeworkError
 def _call(cmd, **kw):
     # **話し相手は aiseed-office**(配りが1本になった)。単体の calc が
     # 動いていればそちらへ繋ぎます — 手元で試している人の邪魔をしない
-    return _shared_call(_相手(), cmd, **kw)
+    return _shared_call(_target_app(), cmd, **kw)
 
 def _print_call(printer=None, copies=1, **kw):
     # The app writes the PDF and hands it to lp; a refusal comes back as the app's error
@@ -1443,7 +1443,7 @@ class Book:
 
     def __init__(self, path=None, launch=True, allow_damaged=False):
         if launch:
-            _launch(_相手(), path)      # 動いていれば何もしない
+            _launch(_target_app(), path)      # 動いていれば何もしない
         if path is not None:
             info = _call("book_info")
             if info.get("path") != os.path.abspath(path):

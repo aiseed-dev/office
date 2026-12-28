@@ -12,14 +12,14 @@ python-docx の列挙は整数です(`WD_ALIGN_PARAGRAPH.CENTER == 1`)。
 """
 
 
-class Ne(int):
+class EnumValue(int):
     """決まった値1つ。数は本家の番号、`.name` と `str()` は officework の語。"""
 
     # `int` を継ぐと `__slots__` は使えません(名前を後から入れるため)
 
-    def __new__(cls, na, kazu):
-        self = super().__new__(cls, kazu)
-        self.name = na
+    def __new__(cls, the_name, number):
+        self = super().__new__(cls, number)
+        self.name = the_name
         return self
 
     def __str__(self):
@@ -29,13 +29,13 @@ class Ne(int):
         return "{}({!r}, {})".format(type(self).__name__, self.name, int(self))
 
 
-class Hyou:
+class EnumTable:
     """名前 → 値の集まり。本家の列挙クラスの役です。"""
 
-    def __init__(self, na, **kw):
-        self._na = na
+    def __init__(self, the_name, **kw):
+        self._name = the_name
         for k, v in kw.items():
             setattr(self, k, v)
 
     def __repr__(self):
-        return "<officework.enum {}>".format(self._na)
+        return "<officework.enum {}>".format(self._name)

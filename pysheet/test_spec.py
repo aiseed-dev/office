@@ -150,11 +150,11 @@ check(len(t.columns[-1].cells) == 3, "足した列の行数が違う")
 # (2026-08-28。前は断っていましたが、本家では通る書き方でした)。
 # 埋める値は紙の幅から余白を引いた物を列の数で割った物で、見た目は
 # 変わりません
-mae = t.shape[1]
+n_before = t.shape[1]
 t.add_column(od.Mm(30))
-check(t.shape[1] == mae + 1, f"幅つきの列が足せない: {t.shape}")
-check(abs(t.cell(0, mae).width.mm - 30) < 0.1,
-      f"足した列の幅が入らない: {t.cell(0, mae).width}")
+check(t.shape[1] == n_before + 1, f"幅つきの列が足せない: {t.shape}")
+check(abs(t.cell(0, n_before).width.mm - 30) < 0.1,
+      f"足した列の幅が入らない: {t.cell(0, n_before).width}")
 check(t.cell(0, 0).width is not None, "今ある列の幅が埋まっていない")
 
 
@@ -193,29 +193,29 @@ check(pf.left_indent is None, f"字下げが外れない: {pf.left_indent}")  # 
 # 書く + Run.size_pt が f32 で無指定を持てない)。Run.size_pt を
 # Option にして根治 — 本家の font.size が None を返すのと同じ約束。
 try:
-    import docx as _honke
+    import docx as _upstream
 except ImportError:
-    _honke = None
+    _upstream = None
 
-if _honke is not None:
+if _upstream is not None:
     import os
     import tempfile
 
     with tempfile.TemporaryDirectory() as t:
-        moto = os.path.join(t, "moto.docx")
-        ato = os.path.join(t, "ato.docx")
-        hd = _honke.Document()
+        source = os.path.join(t, "moto.docx")
+        after = os.path.join(t, "ato.docx")
+        hd = _upstream.Document()
         hd.add_paragraph("大きさを指定していない字")
-        hd.save(moto)
-        check(_honke.Document(moto).paragraphs[0].runs[0].font.size is None,
+        hd.save(source)
+        check(_upstream.Document(source).paragraphs[0].runs[0].font.size is None,
               "本家が作った時点で大きさが入っている(前提が崩れた)")
-        od.Doc.open(moto).save(ato)
-        ima = _honke.Document(ato).paragraphs[0].runs[0].font.size
-        check(ima is None,
-              f"指定の無い大きさが往復で焼き付いた(本家の読み: {ima!r}。"
+        od.Doc.open(source).save(after)
+        now = _upstream.Document(after).paragraphs[0].runs[0].font.size
+        check(now is None,
+              f"指定の無い大きさが往復で焼き付いた(本家の読み: {now!r}。"
               "None のままが正 — 2026-08-13 に塞いだ穴が開き直している)")
         # うちの口でも同じ約束(size_pt は None = 指定なし)
-        check(od.Doc.open(moto).paragraphs[0].runs[0].size_pt is None,
+        check(od.Doc.open(source).paragraphs[0].runs[0].size_pt is None,
               "無指定の run の size_pt が None でない")
 
 print("OK")

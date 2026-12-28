@@ -25,7 +25,7 @@ import tempfile
 from officework import doc
 
 tmp = tempfile.mkdtemp()
-HON = "四月の売上は前月比で 12% 増えました。角に丸みのある UD 書体です。"
+BODY = "四月の売上は前月比で 12% 増えました。角に丸みのある UD 書体です。"
 
 EXPECT = {
     "Noto Sans CJK JP": "NotoSansCJKjp-Regular",
@@ -35,7 +35,7 @@ EXPECT = {
     "BIZ UDゴシック": "BIZUDGothic-Regular",
     "IPAexゴシック": "IPAexGothic",
 }
-warui = 0
+n_bad = 0
 if not shutil.which("pdffonts"):
     print("pdffonts がありません(poppler)。飛ばします")
     raise SystemExit(0)
@@ -59,7 +59,7 @@ for name in [
     d = doc.Doc()
     d.font = name
     d.add_heading("見出し " + name, 1)
-    d.add_paragraph(HON)
+    d.add_paragraph(BODY)
     p = os.path.join(tmp, name.replace(" ", "_") + ".pdf")
     try:
         d.save(p)
@@ -68,25 +68,25 @@ for name in [
         continue
     # PDF に埋まった書体の名前を見る
     o = subprocess.run(["pdffonts", p], capture_output=True, text=True).stdout
-    umeta = [ln.split()[0] for ln in o.splitlines()[2:] if ln.strip()]
+    embedded = [ln.split()[0] for ln in o.splitlines()[2:] if ln.strip()]
     # サブセットの名前は "ABCDEF+BIZUDPGothic" の形。+ の後ろが元の名前
-    moto = [u.split("+", 1)[-1] for u in umeta]
+    source = [u.split("+", 1)[-1] for u in embedded]
     # 字がちゃんと出ているか(豆腐なら取り出せない)
     t = subprocess.run(["pdftotext", p, "-"], capture_output=True, text=True).stdout
-    deta = "四月の売上" in t
-    got = moto[0] if moto else "(無し)"
+    shown = "四月の売上" in t
+    got = source[0] if source else "(無し)"
     # A font that is not installed is replaced: only the text can be checked then
-    machi = EXPECT.get(name) if installed(name) else None
-    ok = deta and (machi is None or got == machi)
+    expected = EXPECT.get(name) if installed(name) else None
+    ok = shown and (expected is None or got == expected)
     if not ok:
-        warui += 1
+        n_bad += 1
     print("{}  {:20} {:7} 埋まった書体: {}  字: {}".format(
         "OK" if ok else "NG",
         name,
         "{}KB".format(os.path.getsize(p) // 1024),
         got[:46],
-        "出る" if deta else "出ない",
+        "出る" if shown else "出ない",
     ))
 
-print("OK" if warui == 0 else "{} 件おかしい".format(warui))
-sys.exit(1 if warui else 0)
+print("OK" if n_bad == 0 else "{} 件おかしい".format(n_bad))
+sys.exit(1 if n_bad else 0)

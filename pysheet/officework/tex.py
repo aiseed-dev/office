@@ -10,21 +10,26 @@
 出来上がりは TeX と同じ書体(New Computer Modern Math)です。
 数式の中の日本語は、`font` で指定した書体(省略すると機械の既定)で出ます。
 
-組めない式は `Muri` で断ります。理由も付きます。**黙って空の絵を返しません。**
+組めない式は `FormulaError` で断ります。理由も付きます。**黙って空の絵を返しません。**
 """
 
 from . import _sheet
 
-__all__ = ["to_svg", "to_png", "fit", "from_sympy", "kumi_kata", "Muri"]
+__all__ = ["to_svg", "to_png", "fit", "from_sympy", "engine", "FormulaError"]
 
 
-class Muri(Exception):
+class FormulaError(Exception):
     """組めない数式。message に理由が入る。"""
 
 
-def kumi_kata():
-    """いま何で組むか。エンジン(typst)で固定なので、いつも "typst"。"""
+def engine():
+    """What sets the formulas: always "typst"."""
     return "typst"
+
+
+# The names of before 0.24 go on working
+Muri = FormulaError
+kumi_kata = engine
 
 
 def fit(tex):
@@ -39,7 +44,7 @@ def fit(tex):
     return t
 
 
-def from_sympy(shiki):
+def from_sympy(expr):
     """SymPy の式から LaTeX を起こす(Python の式で数式を書きたいとき)。
 
     **式は書き直される。** SymPy は意味で持つので、`(a+b)/2` は
@@ -49,23 +54,23 @@ def from_sympy(shiki):
     try:
         from sympy import latex, sympify
     except ImportError as e:
-        raise Muri("sympy が入っていません(LaTeX を直に渡してください)") from e
-    return latex(sympify(shiki) if isinstance(shiki, str) else shiki)
+        raise FormulaError("sympy が入っていません(LaTeX を直に渡してください)") from e
+    return latex(sympify(expr) if isinstance(expr, str) else expr)
 
 
 def to_svg(tex, size_pt=11.0, color="#000000", font=None):
-    """LaTeX を SVG(bytes)に組む。**組めなければ Muri で断る。**"""
+    """LaTeX を SVG(bytes)に組む。**組めなければ FormulaError で断る。**"""
     try:
         return _sheet.formula_svg(fit(tex), float(size_pt), color, font).encode("utf-8")
     except ValueError as e:
-        raise Muri(str(e)) from None
+        raise FormulaError(str(e)) from None
 
 
 def to_png(tex, size_pt=11.0, color="#000000", font=None):
     """LaTeX を PNG に組み、(bytes, 幅 mm, 高さ mm) を返す。
-    **組めなければ Muri で断る。**"""
+    **組めなければ FormulaError で断る。**"""
     try:
         png, w, h = _sheet.formula_png(fit(tex), float(size_pt), color, font)
     except ValueError as e:
-        raise Muri(str(e)) from None
+        raise FormulaError(str(e)) from None
     return bytes(png), float(w), float(h)

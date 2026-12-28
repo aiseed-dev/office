@@ -25,42 +25,42 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ICHIRAN = ROOT / "docs/engine-docs.txt"
+LIST_FILE = ROOT / "docs/engine-docs.txt"
 
 # 画面が要る話の目印。日本語と英語の両方を見ます
-GAMEN_JA = ("リボン", "ボタン", "パネル", "ダイアログ", "右クリック")
-GAMEN_EN = ("ribbon", "button", "panel", "dialog", "right-click")
+SCREEN_JA = ("リボン", "ボタン", "パネル", "ダイアログ", "右クリック")
+SCREEN_EN = ("ribbon", "button", "panel", "dialog", "right-click")
 
 # 数えない物。権利の表示は、画面の話ではなく出どころの話です
-KAZOENAI = {"LICENSE", "NOTICE.md"}
+NOT_COUNTED = {"LICENSE", "NOTICE.md"}
 
 
-def ichiran() -> list:
+def list_of_files() -> list:
     """The paths in the list. Lines starting with `#` and blank lines are notes"""
     out = []
-    for line in ICHIRAN.read_text(encoding="utf-8").splitlines():
+    for line in LIST_FILE.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             out.append(line)
     return out
 
 
-def tsui(paths: list) -> list:
+def pairs_of(paths: list) -> list:
     """日英の対の欠け。`docs/ja/x` に対する `docs/en/x` を見ます"""
-    ari = set(paths)
-    warui = []
+    present = set(paths)
+    bad = []
     for p in paths:
-        if "/ja/" in p and p.replace("/ja/", "/en/") not in ari:
-            warui.append(f"{p} は一覧にありますが、英語版が一覧にありません")
-        if "/en/" in p and p.replace("/en/", "/ja/") not in ari:
-            warui.append(f"{p} は一覧にありますが、日本語版が一覧にありません")
-    return warui
+        if "/ja/" in p and p.replace("/ja/", "/en/") not in present:
+            bad.append(f"{p} は一覧にありますが、英語版が一覧にありません")
+        if "/en/" in p and p.replace("/en/", "/ja/") not in present:
+            bad.append(f"{p} は一覧にありますが、日本語版が一覧にありません")
+    return bad
 
 
 # PyPI の頁が指してよい、一覧の外の物。**作る側の資料へ「リポジトリの中に
 # あります」と断って案内する分**です(在庫台帳など)。読者を公開しない物へ
 # 黙って送るのとは違うので、ここに名前を書いて許します
-SOTO_DEMO_II = {
+MAY_BE_OUTSIDE = {
     "docs/pysheet-compat.ja.adoc",   # 互換の在庫台帳。README が「in the repo」と断る
 }
 
@@ -69,52 +69,52 @@ def pypi_no_link(paths: list) -> list:
     """Whether the docs/ paths the PyPI page points at are in the list.
 
     **A link outside the list sends readers to something that is not published.**
-    Only files that are introduced with a note are allowed, through `SOTO_DEMO_II`.
+    Only files that are introduced with a note are allowed, through `MAY_BE_OUTSIDE`.
     """
     src = (ROOT / "pysheet/README.md").read_text(encoding="utf-8")
-    ari = set(paths) | SOTO_DEMO_II
-    warui = []
+    present = set(paths) | MAY_BE_OUTSIDE
+    bad = []
     for m in re.finditer(r"\]\(([^)]*docs/[^)#]+)", src):
-        saki = "docs/" + m.group(1).split("/docs/")[-1]
-        if not (ROOT / saki).exists():
-            warui.append(f"pysheet/README.md が指している {saki} がありません")
-        elif saki not in ari:
-            warui.append(f"pysheet/README.md が {saki} を指していますが、一覧にありません")
-    return warui
+        target = "docs/" + m.group(1).split("/docs/")[-1]
+        if not (ROOT / target).exists():
+            bad.append(f"pysheet/README.md が指している {target} がありません")
+        elif target not in present:
+            bad.append(f"pysheet/README.md が {target} を指していますが、一覧にありません")
+    return bad
 
 
 # **エンジンだけで使える冊子**。一覧から落ちたら気づくための控えです。
 # 一覧を消しても検査が緑のままなら、見張っていることになりません
-ENGINE_SASSHI = (
+ENGINE_BOOKS = (
     "python-manual", "functions", "df-manual", "tutorial-word",
     "tutorial-calc", "docx-xlsx-differences", "api-coverage", "manuscript-manual",
 )
 
 
 # 一覧から落ちてはいけない物。PyPI の頁は公開の入り口そのものです
-KANARAZU = ("pysheet/README.md", "LICENSE", "NOTICE.md")
+ALWAYS = ("pysheet/README.md", "LICENSE", "NOTICE.md")
 
 
-def ochita(paths: list) -> list:
+def dropped_ones(paths: list) -> list:
     """一覧から落ちた冊子。**消しても緑にならないため**の見張りです"""
-    ari = set(paths)
-    warui = [f"{p} が一覧から落ちています" for p in KANARAZU if p not in ari]
-    for n in ENGINE_SASSHI:
+    present = set(paths)
+    bad = [f"{p} が一覧から落ちています" for p in ALWAYS if p not in present]
+    for n in ENGINE_BOOKS:
         for d in ("ja", "en"):
             p = f"docs/{d}/{n}.adoc"
-            if (ROOT / p).exists() and p not in ari:
-                warui.append(f"{p} は実在しますが、一覧から落ちています")
-    return warui
+            if (ROOT / p).exists() and p not in present:
+                bad.append(f"{p} は実在しますが、一覧から落ちています")
+    return bad
 
 
-def gamen(paths: list) -> dict:
+def screen_words(paths: list) -> dict:
     """画面の言葉が出る回数。**落としません** — 数えて出すだけです"""
     out = {}
     for p in paths:
-        if pathlib.Path(p).name in KAZOENAI:
+        if pathlib.Path(p).name in NOT_COUNTED:
             continue
         t = (ROOT / p).read_text(encoding="utf-8")
-        go = GAMEN_JA if "/ja/" in p else GAMEN_EN
+        go = SCREEN_JA if "/ja/" in p else SCREEN_EN
         n = {w: len(re.findall(w, t, re.I)) for w in go}
         n = {k: v for k, v in n.items() if v}
         if n:
@@ -123,30 +123,30 @@ def gamen(paths: list) -> dict:
 
 
 def main() -> int:
-    paths = ichiran()
-    warui = [f"{p} がありません" for p in paths if not (ROOT / p).exists()]
-    warui += tsui(paths)
-    warui += pypi_no_link(paths)
-    warui += ochita(paths)
+    paths = list_of_files()
+    bad = [f"{p} がありません" for p in paths if not (ROOT / p).exists()]
+    bad += pairs_of(paths)
+    bad += pypi_no_link(paths)
+    bad += dropped_ones(paths)
 
     if "--screen" in sys.argv:
-        for p, n in gamen(paths).items():
+        for p, n in screen_words(paths).items():
             print(f"{p}")
             t = (ROOT / p).read_text(encoding="utf-8").splitlines()
-            go = GAMEN_JA if "/ja/" in p else GAMEN_EN
+            go = SCREEN_JA if "/ja/" in p else SCREEN_EN
             for i, line in enumerate(t, 1):
                 if any(re.search(w, line, re.I) for w in go):
                     print(f"  {i:5} {line.strip()[:100]}")
         return 0
 
-    if warui:
-        print(f"::error::エンジンと公開する文書の一覧が合っていません({len(warui)} 件)",
+    if bad:
+        print(f"::error::エンジンと公開する文書の一覧が合っていません({len(bad)} 件)",
               file=sys.stderr)
-        for w in warui:
+        for w in bad:
             print(f"  {w}", file=sys.stderr)
         return 1
 
-    n = len(gamen(paths))
+    n = len(screen_words(paths))
     print(f"エンジンと公開する文書 {len(paths)} 件、そろっています。"
           f"画面の言葉が出る冊子は {n} 件です(--screen で場所が出ます)")
     return 0

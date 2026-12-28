@@ -138,7 +138,7 @@ def check_no_dialog(app, doc_names=()):
         raise DialogError(_dialog_message(app, found))
 
 
-def _osa(script, watch=None, doc_names=(), grace=8.0):
+def _osascript(script, watch=None, doc_names=(), grace=8.0):
     """Run an AppleScript. With `watch` (the app's name), the app's windows are
     looked at every second while the script runs, and a dialog that stays up
     for `grace` seconds (a known title: 2 seconds) stops the script with
@@ -182,7 +182,7 @@ def _hfs(path):
     accepts this form (given a POSIX path it opens nothing and returns silently).
     Writing `POSIX file` inside the tell block sends it to Excel and fails with
     -50, so the conversion is done separately here."""
-    return _osa(f'POSIX file "{os.path.abspath(path)}" as string')
+    return _osascript(f'POSIX file "{os.path.abspath(path)}" as string')
 
 
 def word_close_ours():
@@ -191,7 +191,7 @@ def word_close_ours():
     2026-09-09 that files opened on screen must be closed as the work goes along."""
     # `repeat with d in (every document)` は Word が -1708 で断る(Excel の
     # `repeat with w in workbooks` が -50 なのと同じ癖)。名前を先に取り、名指しで閉じる
-    _osa('''
+    _osascript('''
 with timeout of 120 seconds
 tell application "Microsoft Word"
     repeat with i from (count documents) to 1 by -1
@@ -222,7 +222,7 @@ def word_pdf(src, out):
         pass
     dialog = None
     try:
-        _osa(
+        _osascript(
             f'''
 with timeout of 180 seconds
 tell application "Microsoft Word"
@@ -260,15 +260,15 @@ end timeout
         # With a dialog up, its message is the one that says what to do, so
         # the count does not replace it
         try:
-            _nokori_check()
+            _check_leftovers()
         except RuntimeError:
             if dialog is None:
                 raise
 
 
-def _nokori_check():
+def _check_leftovers():
     """Raise when Word still holds documents of ours; the caller must stop."""
-    nokori = _osa('''
+    left = _osascript('''
 with timeout of 60 seconds
 tell application "Microsoft Word"
     set n to 0
@@ -281,8 +281,8 @@ tell application "Microsoft Word"
 end tell
 end timeout
 ''')
-    if nokori.strip() not in ("", "0"):
-        raise RuntimeError(f"Word が文書を閉じません({nokori.strip()} 枚残っています)。これ以上は開かずに止めます")
+    if left.strip() not in ("", "0"):
+        raise RuntimeError(f"Word が文書を閉じません({left.strip()} 枚残っています)。これ以上は開かずに止めます")
 
 
 def _excel_ready():
@@ -352,7 +352,7 @@ def _excel_one(src, out, wait=180):
     # A PDF left from an earlier run must not pass for this one's
     if os.path.exists(out):
         os.remove(out)
-    _osa(
+    _osascript(
         f'''
 with timeout of 600 seconds
 tell application "Microsoft Excel"
@@ -418,7 +418,7 @@ def excel_pdf_many(pairs, wait=120, on_done=None):
     """
     _excel_ready()
     out = []
-    renzoku = 0
+    in_a_row = 0
     for src, dst in pairs:
         try:
             _excel_one(src, dst, wait=wait)
@@ -428,13 +428,13 @@ def excel_pdf_many(pairs, wait=120, on_done=None):
             raise
         except Exception as e:  # noqa: BLE001 — 1枚の失敗で残りを止めない
             err = str(e).splitlines()[-1][:200] if str(e).strip() else type(e).__name__
-        renzoku = renzoku + 1 if err else 0
+        in_a_row = in_a_row + 1 if err else 0
         out.append((src, err))
         if on_done:
             on_done(src, err)
-        if renzoku >= 3:
+        if in_a_row >= 3:
             _excel_ready()
-            renzoku = 0
+            in_a_row = 0
     _excel_quit()
     return out
 

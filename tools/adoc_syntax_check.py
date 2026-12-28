@@ -58,7 +58,7 @@ def read_from_vendor():
     }
 
 
-def engine_no_hyou():
+def engine_table():
     src = ADOC_RS.read_text(encoding="utf-8")
     m = re.search(r"const DELIMITED: &\[\(&str, &str\)\] = &\[(.*?)\n\];", src, re.S)
     if not m:
@@ -94,7 +94,7 @@ def main():
         sys.exit(f"{copy} が本家より古いです(--update で取り直してください)")
     table = content
 
-    mark, admon = engine_no_hyou()
+    mark, admon = engine_table()
     bad = []
     for k in table["delimited_blocks"]:
         if k not in editable and k not in mark:

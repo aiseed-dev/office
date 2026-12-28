@@ -24,7 +24,7 @@ from officework import _doc as od
 from officework import sheet as ow
 
 # 見ない名前。**本家の内部の作りに由来する物**で、こちらが持つ意味がない
-NOZOKU = {
+LEFT_OUT = {
     # openpyxl の内部
     "path", "parser", "write_only", "encoding", "iso_dates", "epoch",
     "mime_type", "template", "excel_base_date",
@@ -41,17 +41,17 @@ def obj_members(obj):
     return {n for n in dir(obj) if not n.startswith("_")}
 
 
-def kurabe(midashi, honke_cls, uchi_obj):
-    honke = cls_members(honke_cls) - NOZOKU
-    uchi = obj_members(uchi_obj)
-    nai = sorted(honke - uchi)
-    aru = len(honke) - len(nai)
-    wari = aru * 100 // max(1, len(honke))
-    print(f"{midashi:34} {aru:3} / {len(honke):3}  ({wari}%)")
-    return nai
+def compare_with(heading, upstream_cls, own_obj):
+    upstream = cls_members(upstream_cls) - LEFT_OUT
+    ours = obj_members(own_obj)
+    lacking = sorted(upstream - ours)
+    n_have = len(upstream) - len(lacking)
+    percent = n_have * 100 // max(1, len(upstream))
+    print(f"{heading:34} {n_have:3} / {len(upstream):3}  ({percent}%)")
+    return lacking
 
 
-def chart_kurabe():
+def compare_chart():
     """**チャートは種類で数えます。**
 
     本家(openpyxl)は OOXML のチャート XML の模型を持ち、こちらは図形の
@@ -65,11 +65,11 @@ def chart_kurabe():
 
     import openpyxl.chart as oc
 
-    honke = sorted(
+    upstream = sorted(
         n for n in dir(oc) if n.endswith("Chart") and inspect.isclass(getattr(oc, n))
     )
     # 本家の名前と、こちらの `add_chart` の `kind` の対応
-    taiou = {
+    pairs = {
         "AreaChart": "area",
         "BarChart": "bar",
         "BubbleChart": "bubble",
@@ -90,25 +90,25 @@ def chart_kurabe():
         ws.cell(r, 2).value = v + 4
         ws.cell(r, 3).value = v
         ws.cell(r, 4).value = v + 2
-    aru, nai = [], []
-    for na in honke:
-        kind = taiou.get(na)
+    n_have, lacking = [], []
+    for name in upstream:
+        kind = pairs.get(name)
         if kind is None:
-            nai.append(na)
+            lacking.append(name)
             continue
         try:
-            hani = "B1:D5" if kind in ("stock", "surface") else "B1:B5"
-            ws.add_chart(kind, data=hani, categories="A1:A5", at="F1")
-            aru.append(na)
+            span = "B1:D5" if kind in ("stock", "surface") else "B1:B5"
+            ws.add_chart(kind, data=span, categories="A1:A5", at="F1")
+            n_have.append(name)
         except Exception:
-            nai.append(na)
-    wari = len(aru) * 100 // max(1, len(honke))
-    print(f"{'openpyxl チャートの種類':34} {len(aru):3} / {len(honke):3}  ({wari}%)")
-    return nai
+            lacking.append(name)
+    percent = len(n_have) * 100 // max(1, len(upstream))
+    print(f"{'openpyxl チャートの種類':34} {len(n_have):3} / {len(upstream):3}  ({percent}%)")
+    return lacking
 
 
 def main():
-    ana = {}
+    holes = {}
 
     # --- openpyxl ---
     from openpyxl.cell.cell import Cell as OCell
@@ -116,9 +116,9 @@ def main():
     from openpyxl.worksheet.worksheet import Worksheet as OSheet
 
     b = ow.Book()
-    ana["openpyxl.Workbook"] = kurabe("openpyxl Workbook", OBook, b)
-    ana["openpyxl.Worksheet"] = kurabe("openpyxl Worksheet", OSheet, b[0])
-    ana["openpyxl.Cell"] = kurabe("openpyxl Cell", OCell, b[0]["A1"])
+    holes["openpyxl.Workbook"] = compare_with("openpyxl Workbook", OBook, b)
+    holes["openpyxl.Worksheet"] = compare_with("openpyxl Worksheet", OSheet, b[0])
+    holes["openpyxl.Cell"] = compare_with("openpyxl Cell", OCell, b[0]["A1"])
 
     # --- python-docx ---
     from docx.document import Document as DDoc
@@ -130,17 +130,17 @@ def main():
     p = d.add_paragraph("x")
     r = p.add_run("y")
     t = d.add_table(1, 1)
-    ana["python-docx.Document"] = kurabe("python-docx Document", DDoc, d)
-    ana["python-docx.Paragraph"] = kurabe("python-docx Paragraph", DPara, p)
-    ana["python-docx.Run"] = kurabe("python-docx Run", DRun, r)
-    ana["python-docx.Table"] = kurabe("python-docx Table", DTable, t)
+    holes["python-docx.Document"] = compare_with("python-docx Document", DDoc, d)
+    holes["python-docx.Paragraph"] = compare_with("python-docx Paragraph", DPara, p)
+    holes["python-docx.Run"] = compare_with("python-docx Run", DRun, r)
+    holes["python-docx.Table"] = compare_with("python-docx Table", DTable, t)
 
     # --- チャート(種類で数えます)---
-    ana["openpyxl.Chart"] = chart_kurabe()
+    holes["openpyxl.Chart"] = compare_chart()
 
-    nokori = sum(len(v) for v in ana.values())
-    print(f"\nまだ無い口: {nokori}")
-    for k, v in ana.items():
+    left = sum(len(v) for v in holes.values())
+    print(f"\nまだ無い口: {left}")
+    for k, v in holes.items():
         if v:
             print(f"  {k}")
             for n in v:

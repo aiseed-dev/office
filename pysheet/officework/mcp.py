@@ -154,22 +154,22 @@ def set_format(
     - `fill`: `FFF2CC` のような RRGGBB。空の字で塗りを消す
     """
     r = _sheet(sheet)[a1]
-    直した = []
+    repaired = []
     if bold is not None:
         r.font.bold = bold
-        直した.append("太字")
+        repaired.append("太字")
     if italic is not None:
         r.font.italic = italic
-        直した.append("斜体")
+        repaired.append("斜体")
     if number_format is not None:
         r.number_format = number_format
-        直した.append("表示形式")
+        repaired.append("表示形式")
     if fill is not None:
         r.color = fill or None
-        直した.append("塗り")
-    if not 直した:
+        repaired.append("塗り")
+    if not repaired:
         return "何も指定されていません(bold / number_format などを渡してください)"
-    return f"{a1} の {'・'.join(直した)} を直しました"
+    return f"{a1} の {'・'.join(repaired)} を直しました"
 
 
 @mcp.tool()
@@ -209,7 +209,7 @@ def save(path: str | None = None) -> str:
 # **任意のコードを走らせる道具は置きません**(上の決めと同じ)。
 
 
-def _doc_call(cmd: str, 宛先: str | None = None, **kw):
+def _doc_call(cmd: str, target: str | None = None, **kw):
     """文書の受け口へ1つ送る。**繋がらない・相手が表なら、そう言う**
 
     `宛先` は「どのタブに送るか」で、`kw` の `path` とは別です
@@ -217,19 +217,19 @@ def _doc_call(cmd: str, 宛先: str | None = None, **kw):
     """
     from . import OfficeworkError, app_name, call
 
-    if 宛先:
-        kw["path"] = os.path.abspath(宛先)
+    if target:
+        kw["path"] = os.path.abspath(target)
     try:
         return call(app_name("writer"), cmd, **kw)
     except OfficeworkError as e:
-        言 = str(e)
-        if "知らない動詞" in 言:
+        said = str(e)
+        if "知らない動詞" in said:
             raise RuntimeError(
                 "いま前に出ているのは表です。文書のタブを前に出すか、"
                 "path で文書のファイルを指してください"
             ) from e
         raise RuntimeError(
-            f"aiseed-office に繋がりません({言})。aiseed office を起動してから使ってください"
+            f"aiseed-office に繋がりません({said})。aiseed office を起動してから使ってください"
         ) from e
 
 
@@ -314,30 +314,30 @@ def doc_fill(values: dict, path: str | None = None) -> str:
         return "入れる値がありません"
     # **先に穴の名前を見る。** `fill_one` の返す `unknown` は
     # *渡さなかった残りの穴*で、渡した名前が入ったかどうかではありません
-    ある = set(_doc_call("merge_fields", path).get("merge_fields", []))
-    知らない = [str(n) for n in values if str(n) not in ある]
+    known = set(_doc_call("merge_fields", path).get("merge_fields", []))
+    unknown = [str(n) for n in values if str(n) not in known]
     # 穴に無い名前は、記入欄(w:sdt)の名前かもしれない
-    記入欄 = set(_doc_call("fields", path).get("fields", [])) if 知らない else set()
-    欄の名前 = [n for n in 知らない if n in 記入欄]
-    知らない = [n for n in 知らない if n not in 記入欄]
-    入った = 0
-    for 名, 値 in values.items():
-        if str(名) in 知らない:
+    form_fields = set(_doc_call("fields", path).get("fields", [])) if unknown else set()
+    field_names = [n for n in unknown if n in form_fields]
+    unknown = [n for n in unknown if n not in form_fields]
+    n_put = 0
+    for field, answer in values.items():
+        if str(field) in unknown:
             continue
-        if str(名) in 欄の名前:
-            _doc_call("fill_field", path, name=str(名), value=str(値))
+        if str(field) in field_names:
+            _doc_call("fill_field", path, name=str(field), value=str(answer))
         else:
-            _doc_call("fill_one", path, name=str(名), value=str(値))
-        入った += 1
-    残り = _doc_call("merge_fields", path).get("merge_fields", [])
-    文 = f"{入った} 件を入れました"
-    if 欄の名前:
-        文 += f"(記入欄: {'・'.join(欄の名前)})"
-    if 知らない:
-        文 += f"。その名前の穴はありません: {'・'.join(知らない)}"
-    if 残り:
-        文 += f"。まだ空いている穴: {'・'.join(残り)}"
-    return 文
+            _doc_call("fill_one", path, name=str(field), value=str(answer))
+        n_put += 1
+    left = _doc_call("merge_fields", path).get("merge_fields", [])
+    message = f"{n_put} 件を入れました"
+    if field_names:
+        message += f"(記入欄: {'・'.join(field_names)})"
+    if unknown:
+        message += f"。その名前の穴はありません: {'・'.join(unknown)}"
+    if left:
+        message += f"。まだ空いている穴: {'・'.join(left)}"
+    return message
 
 
 # ── 大きな表は polars の物として(2026-09-04)。セルで読ませず、名前の表を

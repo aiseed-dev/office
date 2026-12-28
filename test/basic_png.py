@@ -17,7 +17,7 @@ tmp = Path(tempfile.mkdtemp(prefix="basic-png-"))
 BAD = []
 
 # PNG の頭の8バイト
-SHIRUSHI = b"\x89PNG\r\n\x1a\n"
+MARK = b"\x89PNG\r\n\x1a\n"
 
 
 def check(label, got, want):
@@ -28,7 +28,7 @@ def check(label, got, want):
         print(f"  {label}: OK")
 
 
-def ookisa(p):
+def size(p):
     """PNG の縦横を頭から読む(IHDR の最初の8バイト)"""
     b = p.read_bytes()
     return struct.unpack(">II", b[16:24])
@@ -44,10 +44,10 @@ ws.cell(2, 2).value = "=5*100"
 b.recalc()
 p = tmp / "quote.png"
 b.save(str(p))
-check("表の PNG の頭", p.read_bytes()[:8], SHIRUSHI)
+check("表の PNG の頭", p.read_bytes()[:8], MARK)
 check("表の PNG に中身がある", p.stat().st_size > 1000, True)
 # 既定は 150 dpi。A4 なら 1240×1754 画素
-check("既定の大きさ", ookisa(p), (1240, 1754))
+check("既定の大きさ", size(p), (1240, 1754))
 
 # 2. 同じブックを .xlsx にも書き分けられる
 px = tmp / "quote.xlsx"
@@ -57,15 +57,15 @@ check("同じブックの xlsx の頭", px.read_bytes()[:2], b"PK")
 # 3. dpi で細かさが変わる
 p300 = tmp / "quote300.png"
 b.save(str(p300), dpi=300)
-check("300 dpi の大きさ", ookisa(p300), (2480, 3508))
+check("300 dpi の大きさ", size(p300), (2480, 3508))
 
 # 4. 細かさが桁違いなら断る(機械を止めずに断る)
-for warui in (0, -100, 100000):
+for bad in (0, -100, 100000):
     try:
-        b.save(str(tmp / "warui.png"), dpi=warui)
-        check(f"dpi={warui} を断る", "受けてしまった", "断る")
+        b.save(str(tmp / "warui.png"), dpi=bad)
+        check(f"dpi={bad} を断る", "受けてしまった", "断る")
     except OSError:
-        check(f"dpi={warui} を断る", "断る", "断る")
+        check(f"dpi={bad} を断る", "断る", "断る")
 
 # 5. 文書 → PNG
 d = doc.Doc()
@@ -73,7 +73,7 @@ d.add_heading("試しの文書", level=1)
 d.add_paragraph("PNG の基本の確かめです。日本語も含みます。")
 q = tmp / "report.png"
 d.save(str(q))
-check("文書の PNG の頭", q.read_bytes()[:8], SHIRUSHI)
+check("文書の PNG の頭", q.read_bytes()[:8], MARK)
 check("文書の PNG に中身がある", q.stat().st_size > 1000, True)
 
 # 5. 同じ文書を .docx にも書き分けられる
@@ -82,13 +82,13 @@ d.save(str(qd))
 check("同じ文書の docx の頭", qd.read_bytes()[:2], b"PK")
 
 # 6. 頁が増えたら名前に番号が付く。**1枚目は渡した名前のまま**
-nagai = doc.Doc()
+long_text = doc.Doc()
 for i in range(1, 401):
-    nagai.add_paragraph(f"{i} 行目の本文です。ここは頁を溢れさせるための字です。")
+    long_text.add_paragraph(f"{i} 行目の本文です。ここは頁を溢れさせるための字です。")
 r = tmp / "nagai.png"
-nagai.save(str(r))
-check("1枚目は渡した名前のまま", r.read_bytes()[:8], SHIRUSHI)
-check("2枚目に番号が付く", (tmp / "nagai-2.png").read_bytes()[:8], SHIRUSHI)
+long_text.save(str(r))
+check("1枚目は渡した名前のまま", r.read_bytes()[:8], MARK)
+check("2枚目に番号が付く", (tmp / "nagai-2.png").read_bytes()[:8], MARK)
 
 if BAD:
     raise SystemExit(f"合わない物 {len(BAD)} 件: " + "、".join(BAD))

@@ -17,14 +17,14 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 from officework import _doc as od
 
-warui = 0
+bad = 0
 
 
 def check(cond, msg):
-    global warui
+    global bad
     print(("  OK  " if cond else "× ") + msg)
     if not cond:
-        warui += 1
+        bad += 1
 
 
 tmp = tempfile.mkdtemp(prefix="style-")
@@ -82,5 +82,5 @@ try:
 except Exception:
     check(True, "原本のスタイルは消せないと言う")
 
-print("OK" if warui == 0 else "{} 件おかしい".format(warui))
-sys.exit(1 if warui else 0)
+print("OK" if bad == 0 else "{} 件おかしい".format(bad))
+sys.exit(1 if bad else 0)

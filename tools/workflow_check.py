@@ -27,11 +27,11 @@ except ImportError:
     sys.exit(2)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-warui = []
+bad = []
 
 
 def ng(where, msg):
-    warui.append(f"{where}: {msg}")
+    bad.append(f"{where}: {msg}")
 
 
 def steps_of(job):
@@ -64,23 +64,23 @@ def run_text(job):
 for f in sorted((ROOT / ".github/workflows").glob("*.yml")):
     d = yaml.safe_load(f.read_text(encoding="utf-8"))
     for name, job in (d.get("jobs") or {}).items():
-        doko = f"{f.name} / {name}"
+        place = f"{f.name} / {name}"
         text = run_text(job)
 
         # ① 木の中のファイルを読むなら checkout が要る
-        yomu = re.findall(r"[\w./-]*(?:Cargo\.toml|pyproject\.toml|\.py|\.sh)\b", text)
-        yomu = [y for y in yomu if "/" in y and not y.startswith(("$", "~"))]
-        if yomu and not uses(job, "actions/checkout"):
-            ng(doko, f"木のファイルを読むのに checkout がありません: {sorted(set(yomu))[:3]}")
+        read_files = re.findall(r"[\w./-]*(?:Cargo\.toml|pyproject\.toml|\.py|\.sh)\b", text)
+        read_files = [y for y in read_files if "/" in y and not y.startswith(("$", "~"))]
+        if read_files and not uses(job, "actions/checkout"):
+            ng(place, f"木のファイルを読むのに checkout がありません: {sorted(set(read_files))[:3]}")
 
         # ② 組んだ物を検査するなら、外から取ってこない
         if "--find-links" in text and "--no-index" not in text:
-            ng(doko, "--find-links に --no-index がありません(PyPI から古い版が入ります)")
+            ng(place, "--find-links に --no-index がありません(PyPI から古い版が入ります)")
         # 前触れの版(β)は既定で飛ばされる
         if "--find-links" in text and "--pre" not in text:
-            ng(doko, "--find-links に --pre がありません(β が入りません)")
+            ng(place, "--find-links に --pre がありません(β が入りません)")
 
-for line in warui:
+for line in bad:
     print("NG:", line)
-print("OK" if not warui else f"{len(warui)} 件おかしい")
-sys.exit(1 if warui else 0)
+print("OK" if not bad else f"{len(bad)} 件おかしい")
+sys.exit(1 if bad else 0)

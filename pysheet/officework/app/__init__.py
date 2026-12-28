@@ -293,8 +293,8 @@ def install_desktop():
 def uninstall_desktop():
     share = os.path.expanduser("~/.local/share/applications")
     n = 0
-    for 名 in ("dev.aiseed.office.desktop",):
-        p = os.path.join(share, 名)
+    for each in ("dev.aiseed.office.desktop",):
+        p = os.path.join(share, each)
         if os.path.exists(p):
             os.remove(p)
             n += 1

@@ -1206,7 +1206,7 @@ b.save("resume.pdf")        # .xlsx and .png work too
 
 In a sheet form the row number is part of the mark (`{明細.1.品名}`, `{明細.2.品名}`), and rows beyond the form's go on to a 別紙 sheet; a mark such as `{明細.品名}` without a number is reported in `b.missing`. Only a document template (`render`) repeats a table row to follow the number of rows in the data.
 
-A cell may hold several marks; text around them stays. *A mark the data does not answer becomes empty*, so rows prepared beyond the data (the rest of the history, for one) stay blank. The other way round, rows of the data beyond the form's go on to a 別紙 sheet in the same columns, with the widths and formats of the form's cells; `b.bessi` names the tables carried. A document form (`doc.Doc.fill_form`) gets its 別紙 after a page break.
+A cell may hold several marks; text around them stays. *A mark the data does not answer becomes empty*, so rows prepared beyond the data (the rest of the history, for one) stay blank. The other way round, rows of the data beyond the form's go on to a 別紙 sheet in the same columns, with the widths and formats of the form's cells; `b.overflow` names the tables carried. A document form (`doc.Doc.fill_form`) gets its 別紙 after a page break.
 
 A name the data does not hold at all is also filled with nothing, but `fill` warns about it and lists it in `b.missing`, so a slip such as 電話番号 written for 電話 is noticed. Rows past the end of a table and names given an empty value (`|性別 |`) are left blank without a word.
 
@@ -1348,7 +1348,7 @@ Neither TeX nor matplotlib is used. The font is New Computer Modern Math, the sa
 [source,python]
 ----
 from officework import tex
-tex.kumi_kata()                       # "typst" (what typesets; there is only this one now)
+tex.engine()                          # "typst" (what typesets; there is only this one now)
 svg = tex.to_svg(r"\frac{a+b}{2}")    # bytes; glyphs become outlines, no font needed
 png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # this one goes into documents
 ----
@@ -1364,7 +1364,7 @@ png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # this one goes int
 |`font` |Name of the font used for Japanese inside the formula (`\text{売上}`). Default: the machine's default font
 |===
 
-* A formula it cannot set raises *`tex.Muri`* with the reason (an unclosed brace, `unknown command: \foo`, and so on) — never a silent empty picture
+* A formula it cannot set raises *`tex.FormulaError`* with the reason (an unclosed brace, `unknown command: \foo`, and so on) — never a silent empty picture
 * The accepted input is LaTeX math including the amsmath environments: `\frac` `\sqrt` `\sum` `\int` `\lim` `\begin{pmatrix}` `\begin{cases}` `\text{}` all work
 * `from_sympy()` builds LaTeX from a SymPy expression, but *SymPy rewrites the formula* (`(a+b)/2` → `a/2 + b/2`). If you need it verbatim, pass LaTeX
 * Inserting an equation in a document (Insert > Equation) stores *the picture and the LaTeX source as a pair* in the docx — Word shows the picture, aiseed office reopens it as an editable formula.

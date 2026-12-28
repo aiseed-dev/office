@@ -28,6 +28,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import owdata  # noqa: E402
+
 ROOT = owdata.cmp("templates")
 REPO = Path(__file__).resolve().parent.parent
 PY = REPO / ".venv/bin/python"

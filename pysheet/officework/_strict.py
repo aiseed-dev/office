@@ -38,12 +38,12 @@ class NoStrayAttributes:
         if raw is not None and not name.startswith("_") and hasattr(type(raw), name):
             setattr(raw, name, value)
             return
-        raise AttributeError(self._shikaru(name))
+        raise AttributeError(self._refusal(name))
 
-    def _shikaru(self, name):
+    def _refusal(self, name):
         """断りの文言。近い名前があれば添えます。"""
         raw = self.__dict__.get(self._engine_attr) if self._engine_attr else None
-        aru = sorted(
+        known = sorted(
             set(
                 n for n in dir(type(self))
                 if not n.startswith("_") and not callable(getattr(type(self), n, None))
@@ -53,7 +53,7 @@ class NoStrayAttributes:
                 if not n.startswith("_") and not callable(getattr(type(raw), n, None))
             )
         )
-        chikai = difflib.get_close_matches(name, aru, n=1, cutoff=0.7)
-        moshi = "。{} の打ち間違いではありませんか".format(chikai[0]) if chikai else ""
+        close_names = difflib.get_close_matches(name, known, n=1, cutoff=0.7)
+        hint = "。{} の打ち間違いではありませんか".format(close_names[0]) if close_names else ""
         return "{} に {!r} という項目はありません{}".format(
-            type(self).__name__, name, moshi)
+            type(self).__name__, name, hint)

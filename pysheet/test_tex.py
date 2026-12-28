@@ -16,15 +16,16 @@ def check(cond, msg):
         sys.exit(1)
 
 
-def muri(src, msg):
+def refused(src, msg):
     try:
         tex.to_svg(src)
-    except tex.Muri:
+    except tex.FormulaError:
         return
     check(False, msg)
 
 
-check(tex.kumi_kata() == "typst", f"組み方が変: {tex.kumi_kata()}")
+check(tex.engine() == "typst", f"組み方が変: {tex.engine()}")
+check(tex.kumi_kata is tex.engine and tex.Muri is tex.FormulaError, "the names of before 0.24 are gone")
 
 # ── 素直な数式は組める ────────────────────────────────────────
 for src in [r"\frac{a+b}{2}", r"\sqrt{x^2+y^2}", r"\sum_{n=1}^{\infty}\frac{1}{n^2}",
@@ -45,15 +46,15 @@ check(len(tex.to_svg(r"f(x)=\begin{cases}1 & x>0\\ 0 & x\le 0\end{cases}")) > 50
       "場合分けが組めない")
 
 # ── 組めないものは**黙らずに断る** ───────────────────────────
-muri(r"\begin{tikzpicture}\draw (0,0);\end{tikzpicture}", "知らない環境を黙って受けた")
-muri(r"\frac{1}{", "壊れた式を黙って受けた")
-muri(r"\foo{1}", "知らない命令を黙って受けた")
-muri("", "空を黙って受けた")
-muri("   ", "空白だけを黙って受けた")
+refused(r"\begin{tikzpicture}\draw (0,0);\end{tikzpicture}", "知らない環境を黙って受けた")
+refused(r"\frac{1}{", "壊れた式を黙って受けた")
+refused(r"\foo{1}", "知らない命令を黙って受けた")
+refused("", "空を黙って受けた")
+refused("   ", "空白だけを黙って受けた")
 # 断りの文言に**理由が入っている**(「何が駄目か」を言わずに断らない)
 try:
     tex.to_svg(r"\frac{1}{")
-except tex.Muri as e:
+except tex.FormulaError as e:
     check("{" in str(e) or "括弧" in str(e), f"理由を言っていない: {e}")
 
 # ── $ で囲んであっても受ける(LaTeX を貼る人の癖)──────────────
@@ -74,7 +75,7 @@ check(len(tex.to_svg(r"x", color="赤")) > 100, "読めない色で落ちた")
 try:
     tex.to_png(r"\frac{1}{")
     check(False, "PNG の口が壊れた式を黙って受けた")
-except tex.Muri:
+except tex.FormulaError:
     pass
 
 # ── SymPy から起こす道(入っていれば)──────────────────────────

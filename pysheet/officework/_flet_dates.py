@@ -20,17 +20,17 @@ def read_date(text):
     if not s:
         return ""
     if m := _PLAIN.fullmatch(s) or _KANJI.fullmatch(s):
-        y, mo, d = m.groups()
+        y, mon, d = m.groups()
     elif m := _ERA.fullmatch(s):
-        era, n, mo, d = m.groups()
+        era, n, mon, d = m.groups()
         y = _ERAS[era] + (1 if n == "元" else int(n))
     elif m := _LETTER.fullmatch(s):
-        era, n, mo, d = m.groups()
+        era, n, mon, d = m.groups()
         y = _LETTERS[era.upper()] + int(n)
     else:
         return None
     try:
-        date = datetime.date(int(y), int(mo), int(d))
+        date = datetime.date(int(y), int(mon), int(d))
     except ValueError:
         return None
     return f"{date.year:04d}-{date.month:02d}-{date.day:02d}"

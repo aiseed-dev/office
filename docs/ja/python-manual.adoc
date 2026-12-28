@@ -1232,7 +1232,7 @@ b.save("履歴書.pdf")       # xlsx と png にも書き出せます
 
 反対に、データの行が様式の行より多いときは、入らなかった行を「別紙」のシートに同じ列で
 続けて書きます。列の幅と書式は、様式のその列のセルと同じです。どの表が別紙に回ったかは
-`b.bessi` で分かります。文書の様式(`doc.Doc.fill_form`)では、改ページして別紙の表を
+`b.overflow` で分かります。文書の様式(`doc.Doc.fill_form`)では、改ページして別紙の表を
 足します。
 
 ただし、名前がデータに 1 つも無いときは、空にしたうえで警告を出します。
@@ -1413,7 +1413,7 @@ TeX も matplotlib も使いません。書体は TeX と同じ New Computer Mod
 [source,python]
 ----
 from officework import tex
-tex.kumi_kata()                       # "typst"(何で組むか。いまはこれだけ)
+tex.engine()                          # "typst"(何で組むか。いまはこれだけ)
 svg = tex.to_svg(r"\frac{a+b}{2}")    # bytes。字は輪郭になるので書体不要
 png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # 文書に入れるのはこちら
 ----
@@ -1429,7 +1429,7 @@ png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # 文書に入れ�
 |`font` |数式の中の日本語(`\text{売上}`)に使う書体の名前。省略すると、パソコンの既定の書体です
 |===
 
-* 組めない式は、`tex.Muri` を出して断ります。理由も付きます(「括弧 { が 1 つ閉じていません」「unknown command: \foo」など)。空の画像は返しません
+* 組めない式は、`tex.FormulaError` を出して断ります。理由も付きます(「括弧 { が 1 つ閉じていません」「unknown command: \foo」など)。空の画像は返しません
 * 使える書き方は LaTeX の数式(amsmath の環境を含みます)。`\frac` `\sqrt` `\sum` `\int` `\lim` `\begin{pmatrix}` `\begin{cases}` `\text{}` が通ります
 * SymPy から起こす `from_sympy()` もありますが、式は書き直されます(`(a+b)/2` → `a/2 + b/2`)。書いたとおりの見た目が要るときは、LaTeX を直接書きます
 * 文書で数式を挿すと(挿入 > 方程式)、絵と LaTeX の原文が二枚組で docx に入ります。渡した先の Word では絵として見え、aiseed office では式として直せます

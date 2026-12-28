@@ -21,7 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import ribbon_parse  # noqa: E402
 
 # 原稿のシートに残すボタン。**`.sheet.adoc` が持てる物だけ**
-NOKOSU = {
+KEEP = {
     # 値を入れる・動かす
     "copy": "値", "cut": "値", "paste": "値", "clear": "値",
     "fill-num": "値", "flash-fill": "値",
@@ -53,14 +53,14 @@ NOKOSU = {
 }
 
 # 落とす理由。id ごとに書かず、まとめの札で持つ
-RIYUU = {
+REASONS = {
     "見た目": "テンプレートの持ち場。`.sheet.adoc` は書式を持ちません",
     "画面": "文書は変わりません",
     "量の道具": "メモ用の範囲を超えます。大きい表は calc のブックで",
     "docx/xlsx だけ": "`.adoc` に居場所がありません",
 }
 
-OTOSU = {
+DROP = {
     # 見た目
     **{k: "見た目" for k in [
         "copystyle", "fontname", "fontsize", "incfont", "decfont", "changecase",
@@ -113,10 +113,10 @@ def rows():
         for c in tab.cmds:
             if not c.id:
                 continue
-            if c.id in NOKOSU:
-                out.append((tab.name, c.label, c.id, "残す", NOKOSU[c.id]))
-            elif c.id in OTOSU:
-                out.append((tab.name, c.label, c.id, "出さない", OTOSU[c.id]))
+            if c.id in KEEP:
+                out.append((tab.name, c.label, c.id, "残す", KEEP[c.id]))
+            elif c.id in DROP:
+                out.append((tab.name, c.label, c.id, "出さない", DROP[c.id]))
             else:
                 out.append((tab.name, c.label, c.id, "*未分類*", ""))
     return out
@@ -130,9 +130,9 @@ def main() -> int:
         for t, lb, i, _, _ in not_yet:
             print(f"  {t} {lb} ({i})", file=sys.stderr)
         return 1
-    nokosu = [x for x in r if x[3] == "残す"]
+    kept = [x for x in r if x[3] == "残す"]
     if "--check" in sys.argv:
-        print(f"calc の {len(r)} ボタンは全部仕分けてあります(残す {len(nokosu)})")
+        print(f"calc の {len(r)} ボタンは全部仕分けてあります(残す {len(kept)})")
         return 0
 
     if "--adoc" in sys.argv:
@@ -140,21 +140,21 @@ def main() -> int:
         print('[cols="1,2,1,1"]')
         print("|===")
         print("|タブ |ボタン |id |何のため\n")
-        for t, lb, i, dou, w in nokosu:
+        for t, lb, i, how, w in kept:
             print(f"|{t} |{lb} |`{i}` |{w}")
         print("|===\n")
         print("*出さないボタン*(まとめ)。\n")
         print('[cols="1,1,3"]')
         print("|===")
         print("|理由 |数 |なぜ\n")
-        for w, why in RIYUU.items():
+        for w, why in REASONS.items():
             n = sum(1 for x in r if x[3] == "出さない" and x[4] == w)
             print(f"|{w} |{n} |{why}")
         print("|===")
     else:
-        for t, lb, i, dou, w in r:
-            print(f"{t:10} {lb:24} {i:18} {dou:6} {w}")
-    print(f"\ncalc は {len(r)} ボタン。原稿のシートに残すのは {len(nokosu)} 個です。")
+        for t, lb, i, how, w in r:
+            print(f"{t:10} {lb:24} {i:18} {how:6} {w}")
+    print(f"\ncalc は {len(r)} ボタン。原稿のシートに残すのは {len(kept)} 個です。")
     return 0
 
 

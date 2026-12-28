@@ -10,9 +10,9 @@ from officework import doc, sheet
 
 def cut(src, dst, part, before):
     """Writes src to dst with `part` cut off before the text `before`"""
-    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
-        for name in zin.namelist():
-            data = zin.read(name)
+    with zipfile.ZipFile(src) as zip_in, zipfile.ZipFile(dst, "w") as zout:
+        for name in zip_in.namelist():
+            data = zip_in.read(name)
             if name == part:
                 data = data[: data.index(before.encode())]
             zout.writestr(name, data)

@@ -151,10 +151,10 @@ def main():
             break
         changed = json.dumps(after, ensure_ascii=False) != json.dumps(before, ensure_ascii=False)
         status = str(after.get("status", ""))
-        mada = any(k in status for k in ("まだ", "未対応", "できません", "not yet", "not available"))
-        mark = "+" if changed and not mada else ("~" if mada else "?")
+        not_yet = any(k in status for k in ("まだ", "未対応", "できません", "not yet", "not available"))
+        mark = "+" if changed and not not_yet else ("~" if not_yet else "?")
         print(f"{mark} {i}: {'変わった' if changed else '変わらない'} {status[:60]!r} {time.time() - t0:.1f}s")
-        (ok if changed and not mada else nothing).append((i, status))
+        (ok if changed and not not_yet else nothing).append((i, status))
         # 開いた物を閉じる
         try:
             rpc(path, {"cmd": "press", "id": "escape"})

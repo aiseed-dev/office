@@ -24,7 +24,7 @@ def check(label, got, want):
         print(f"  {label}: OK")
 
 
-def moto():
+def source():
     d = doc.Doc()
     d.add_heading("図形の入った文書", level=1)
     d.add_paragraph("本文です。")
@@ -32,7 +32,7 @@ def moto():
 
 
 # 1. 6種類とも置ける
-d = moto()
+d = source()
 for i, kind in enumerate(
     ("rect", "roundRect", "ellipse", "rightArrow", "diamond", "line")
 ):
@@ -41,20 +41,20 @@ check("6種類が置ける", d.shapes, 6)
 
 # 2. 知らない形は断る。**できないことをできるように見せない**
 try:
-    moto().add_shape("smiley", 10.0, 10.0, 20.0, 20.0)
+    source().add_shape("smiley", 10.0, 10.0, 20.0, 20.0)
     check("知らない形を断る", "受けてしまった", "断る")
 except ValueError:
     check("知らない形を断る", "断る", "断る")
 
 # 3. 大きさが 0 なら断る
 try:
-    moto().add_shape("rect", 10.0, 10.0, 0.0, 20.0)
+    source().add_shape("rect", 10.0, 10.0, 0.0, 20.0)
     check("大きさ 0 を断る", "受けてしまった", "断る")
 except ValueError:
     check("大きさ 0 を断る", "断る", "断る")
 
 # 4. docx に**図形として**書かれる(絵に落とさない)
-d = moto()
+d = source()
 d.add_shape("rect", 25.0, 80.0, 40.0, 25.0, fill="DDE7F0", line="2E5A87", text="四角")
 d.add_shape("roundRect", 80.0, 80.0, 40.0, 25.0, fill="F5E6D3", shadow=True)
 d.add_shape("ellipse", 135.0, 80.0, 40.0, 25.0, fill="C0504D", opacity=0.5)
@@ -93,7 +93,7 @@ check("1ページ目は先頭の段落", mae(i0) <= 2, True)
 check("2ページ目はずっと後ろの段落", mae(i1) > 10, True)
 
 # 7. 図形が docx を往復する
-d3 = moto()
+d3 = source()
 d3.add_shape("roundRect", 25, 80, 40, 25, fill="DDE7F0", line="2E5A87",
              text="往復", rotation=20.0, opacity=0.5, shadow=True)
 p3 = tmp / "oufuku.docx"

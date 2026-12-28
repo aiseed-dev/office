@@ -51,7 +51,7 @@ TOL = 2.0  # how far apart two lines may sit and still count as the same line
 HEAD = 3   # how many characters at the start of a line have to agree
 
 
-class Tomeru(Exception):
+class StopHere(Exception):
     """Word will not close its documents; the run has to stop here."""
 
 
@@ -110,7 +110,7 @@ def ours_pdf(docx, out):
         raise RuntimeError(msg[-1][:200] if msg else f"docx_pdf が終了コード {r.returncode}")
 
 
-def read_mokuroku(path):
+def read_catalogue(path):
     rows = []
     for line in open(path, encoding="utf-8").read().splitlines()[1:]:
         c = line.split("\t")
@@ -119,7 +119,7 @@ def read_mokuroku(path):
     return rows
 
 
-def read_kekka(path):
+def read_results(path):
     """The rows of an earlier run, keyed by (GUID, locale)."""
     old = {}
     if not os.path.exists(path):
@@ -197,7 +197,7 @@ def one(guid, kind, title, lang, skip_word):
             # The one thing that does stop the run: Word will not close what it
             # opened. Going on would leave window after window open.
             if "閉じません" in str(e):
-                raise Tomeru(str(e)) from e
+                raise StopHere(str(e)) from e
             # After an `open` times out (-1712), Word opens nothing more and
             # every later `save as` fails with -1708 on a missing document.
             # Going on would only write 130 rows of the same error
@@ -205,7 +205,7 @@ def one(guid, kind, title, lang, skip_word):
                 # Remember the file so the next run skips it from the start
                 with open(skip_file, "a", encoding="utf-8") as f:
                     f.write(f"{guid}\t{LOCALE[lang]}\t{kind}\t{str(e).splitlines()[-1][:80]}\n")
-                raise Tomeru("Word が開きません(" + str(e).splitlines()[-1][:120]
+                raise StopHere("Word が開きません(" + str(e).splitlines()[-1][:120]
                              + ")。Word を終了して開き直してから、もう一度動かしてください") from e
             row[8] = "Word: " + (str(e).splitlines()[-1][:200] if str(e).strip() else type(e).__name__)
             return row
@@ -250,14 +250,14 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     ROOT = os.path.expanduser(a.root)
-    mokuroku = os.path.join(ROOT, "目録.tsv")
-    if not os.path.exists(mokuroku):
-        raise SystemExit(f"目録がありません: {mokuroku}(先に tools/templates_fetch.py)")
+    catalogue = os.path.join(ROOT, "目録.tsv")
+    if not os.path.exists(catalogue):
+        raise SystemExit(f"目録がありません: {catalogue}(先に tools/templates_fetch.py)")
     if not os.path.exists(DOCX_PDF):
         raise SystemExit(f"変換器がありません: {DOCX_PDF}\n"
                          "cargo build --release -p paper --example docx_pdf")
 
-    rows = read_mokuroku(mokuroku)
+    rows = read_catalogue(catalogue)
     if a.only:
         rows = [r for r in rows if r[0] == a.only]
     skip = set(x for x in a.skip.split(",") if x)
@@ -272,7 +272,7 @@ def main(argv=None):
         rows = rows[:a.limit]
 
     out = os.path.join(ROOT, "結果.tsv")
-    old = {} if a.redo else read_kekka(out)
+    old = {} if a.redo else read_results(out)
     res = []
     for i, c in enumerate(rows, 1):
         guid, kind, title_en, title_ja = c[0], c[1], c[2], c[3]
@@ -285,7 +285,7 @@ def main(argv=None):
                 continue
             try:
                 r = one(guid, kind, title, lang, a.skip_word)
-            except Tomeru as e:
+            except StopHere as e:
                 # ms_pdf stops when Word will not close its documents.
                 print(f"止めます: {e}")
                 write(out, res)

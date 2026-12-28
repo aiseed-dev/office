@@ -47,7 +47,7 @@ import api_coverage  # noqa: E402
 # 受け取り手の字 → 引く先。**1つの字が2つを指すことがあります**。
 # `c` は文書の表のセルにも、シートのセルにも使います。
 # どちらかにあれば合っている、と見ます
-UKETE = {
+RECEIVERS = {
     "d": [("officework.doc", "Doc")],
     "b": [("officework.sheet", "Book")],
     "p": [("officework.doc", "Paragraph")],
@@ -64,14 +64,14 @@ UKETE = {
 # **実物を作ってから引くもの。**
 # `Workbook.properties` のように `__init__` の中で足す属性は、
 # クラスを引いても出てきません(2026-08-25 に8件これで誤って落ちました)
-MIHON = {
+SAMPLES = {
     ("openpyxl.workbook", "Workbook"): lambda C: C(),
     ("openpyxl.worksheet.worksheet", "Worksheet"): lambda C: __import__(
         "openpyxl").Workbook().active,
 }
 
 # 名前で直に書いてあるもの
-CHOKU = {
+DIRECT = {
     "Doc": ("officework.doc", "Doc"),
     "Book": ("officework.sheet", "Book"),
     "docx.Document": ("docx", "Document"),
@@ -90,7 +90,7 @@ unchecked = set()
 
 def look_up(name: str):
     """`officework.doc.Doc` のような名前を引く。無ければ None"""
-    src_of = CHOKU.get(name)
+    src_of = DIRECT.get(name)
     if src_of is None:
         return None
     return _actual(src_of)
@@ -98,7 +98,7 @@ def look_up(name: str):
 
 def receiver(text: str):
     """その字が指す物を全部返す。どれか1つにあれば合っています"""
-    return [x for x in (_actual(y) for y in UKETE.get(text, [])) if x is not None]
+    return [x for x in (_actual(y) for y in RECEIVERS.get(text, [])) if x is not None]
 
 
 def _resolve(name: str):
@@ -136,7 +136,7 @@ def _actual(src_of):
     C = _resolve(f"{mod}.{attr}")
     if C is None:
         return None
-    make = MIHON.get(src_of)
+    make = SAMPLES.get(src_of)
     if make is None:
         return C
     try:
@@ -146,7 +146,7 @@ def _actual(src_of):
 
 
 # 呼び方1つ。`受け手.名前(引数)` か `受け手.名前` の形
-YOBI = re.compile(r"^([A-Za-z_][\w.]*)\.(\w+)(\((.*)\))?$")
+CALL = re.compile(r"^([A-Za-z_][\w.]*)\.(\w+)(\((.*)\))?$")
 
 
 def split_at_py(form: str):
@@ -213,7 +213,7 @@ def check(form: str, where_at: str, bad: list):
         left = _assign_lhs(one_of)
         if left.startswith("(") or left in ("—", ""):
             continue
-        m = YOBI.match(left)
+        m = CALL.match(left)
         if not m:
             continue
         recv, member, _paren, args = m.groups()
@@ -221,7 +221,7 @@ def check(form: str, where_at: str, bad: list):
         if not cands:
             # **知らない字は控えます。** 飛ばした物を黙っていると、
             # 何も見ないまま「合っています」と出ます
-            if recv in UKETE or recv in CHOKU:
+            if recv in RECEIVERS or recv in DIRECT:
                 unchecked.add(f"{recv}({where_at})")
             continue
         existed = [x for x in cands if hasattr(x, member)]
@@ -285,7 +285,7 @@ def self_test() -> int:
 
     表のファイルは触りません。崩した字を直に `check()` へ渡します。
     """
-    KOWASU = [
+    BREAK_IT = [
         ("属性の綴り違い", "r.strikee"),
         ("呼び方の綴り違い", "d.replaceee(前, 後)"),
         ("引数が多い", "d.replace(前, 後, 余分)"),
@@ -293,19 +293,19 @@ def self_test() -> int:
         ("A / B の右が違う", "r.bold / c.fontish"),
         ("代入の左が違う", "p.alignish = 'left'"),
     ]
-    warui = []
-    for namae, form in KOWASU:
+    n_bad = []
+    for case_name, form in BREAK_IT:
         bad = []
         check(form, "自己試験", bad)
-        print(f"  {namae}: {bad[0][2] if bad else '**何も言いません**'}")
+        print(f"  {case_name}: {bad[0][2] if bad else '**何も言いません**'}")
         if not bad:
-            warui.append(namae)
+            n_bad.append(case_name)
     # 正しい字では黙ること(何にでも文句を言う検査も役に立ちません)
     bad = []
     for form in ("r.bold / c.font", "d.replace(前, 後)", "p.align = 'left'"):
         check(form, "自己試験", bad)
     print(f"  正しい字のとき: {bad or '何も言いません(正しい)'}")
-    if warui or bad:
+    if n_bad or bad:
         print("::error::呼び方の検査が効いていません", file=sys.stderr)
         return 1
     print("呼び方の検査は6通りの崩し方すべてで落ちます")

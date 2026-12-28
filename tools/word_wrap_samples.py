@@ -40,7 +40,7 @@ NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
       'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
       'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"')
 
-HIRA = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"
+HIRAGANA = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"
 EN_TEXT = ("The quick brown fox jumps over the lazy dog while seven wizards quickly box a dozen "
            "jugs of liquid honey, and nobody notices how long this sentence keeps going on. ")
 
@@ -134,7 +134,7 @@ def run(t, font, sz=None):
 def long_text(kind, nchars, seed=0):
     """Text of about `nchars` characters. ja: hiragana; en: English words."""
     if kind == "ja":
-        s = (HIRA * (nchars // len(HIRA) + 2))
+        s = (HIRAGANA * (nchars // len(HIRAGANA) + 2))
         return s[seed:seed + nchars]
     s = EN_TEXT * (nchars // len(EN_TEXT) + 2)
     return s[:nchars]

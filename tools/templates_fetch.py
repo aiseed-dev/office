@@ -157,10 +157,10 @@ def ja_only(app, per_kind, limit, force, out):
     """Collect Japanese templates of one app, kind by kind from its sitemap."""
     ext = {"word": ".docx", "excel": ".xlsx"}[app]
     root = out if app == "word" else os.path.join(out, "excel")
-    mokuroku = os.path.join(root, "目録-ja.tsv")
+    catalogue = os.path.join(root, "目録-ja.tsv")
     have = set()
-    if os.path.exists(mokuroku):
-        for line in open(mokuroku, encoding="utf-8").read().splitlines()[1:]:
+    if os.path.exists(catalogue):
+        for line in open(catalogue, encoding="utf-8").read().splitlines()[1:]:
             if line.strip():
                 have.add(line.split("\t")[0])
     today = datetime.date.today().isoformat()
@@ -199,13 +199,13 @@ def ja_only(app, per_kind, limit, force, out):
             rows.append([guid, page, title, src, today])
             print(f"  ○ {guid} {title}")
     os.makedirs(root, exist_ok=True)
-    new = not os.path.exists(mokuroku)
-    with open(mokuroku, "a", encoding="utf-8") as f:
+    new = not os.path.exists(catalogue)
+    with open(catalogue, "a", encoding="utf-8") as f:
         if new:
             f.write("GUID\t頁\t題\tURL\t落とした日\n")
         for r in rows:
             f.write("\t".join(r) + "\n")
-    print(f"\n目録: {mokuroku}")
+    print(f"\n目録: {catalogue}")
     print(f"新しく目録に足した物 {len(rows)}、落としたファイル {n_get}、すでにあった物 {n_skip}、失敗 {n_err}")
     return 0
 
@@ -225,11 +225,11 @@ def main(argv=None):
 
     kinds = [k.strip() for k in a.kinds.split(",") if k.strip()]
     today = datetime.date.today().isoformat()
-    rows, nai, n_get, n_skip, n_err = [], [], 0, 0, 0
+    rows, lacking, n_get, n_skip, n_err = [], [], 0, 0, 0
     have = set()
-    mokuroku = os.path.join(a.out, "目録.tsv")
-    if os.path.exists(mokuroku):
-        for line in open(mokuroku, encoding="utf-8").read().splitlines()[1:]:
+    catalogue = os.path.join(a.out, "目録.tsv")
+    if os.path.exists(catalogue):
+        for line in open(catalogue, encoding="utf-8").read().splitlines()[1:]:
             if line.strip():
                 have.add(line.split("\t")[0])
 
@@ -240,7 +240,7 @@ def main(argv=None):
         en = one_kind(kind, "en")
         ja = one_kind(kind, "ja") if en is not None else None
         if en is None or ja is None:
-            nai.append(kind)
+            lacking.append(kind)
             continue
         ja_map = {g: (t, u) for g, t, u in ja}
         pair = [(g, t, u) for g, t, u in en if g in ja_map]
@@ -281,16 +281,16 @@ def main(argv=None):
 
     os.makedirs(a.out, exist_ok=True)
     head = "GUID\t種類\t英語の題\t日本語の題\ten の URL\tja の URL\t落とした日\n"
-    new = not os.path.exists(mokuroku)
-    with open(mokuroku, "a", encoding="utf-8") as f:
+    new = not os.path.exists(catalogue)
+    with open(catalogue, "a", encoding="utf-8") as f:
         if new:
             f.write(head)
         for r in rows:
             f.write("\t".join(r) + "\n")
-    print(f"\n目録: {mokuroku}")
+    print(f"\n目録: {catalogue}")
     print(f"新しく目録に足した組 {len(rows)}、落としたファイル {n_get}、すでにあった物 {n_skip}、失敗 {n_err}")
-    if nai:
-        print("頁が無かった種類: " + "、".join(nai))
+    if lacking:
+        print("頁が無かった種類: " + "、".join(lacking))
     return 0
 
 

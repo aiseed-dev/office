@@ -241,11 +241,11 @@ def docx_diff(path: Path) -> int:
     a = docx.Document(str(path))
     m = odoc.Doc.open(str(path))
 
-    apara = list(a.paragraphs)
-    if len(apara) != len(m):
-        d.add("答えが違う: len(paragraphs)", f"本家 {len(apara)} / うち {len(m)}")
-    for i in range(min(len(apara), len(m))):
-        pa, pm = apara[i], m[i]
+    own_paras = list(a.paragraphs)
+    if len(own_paras) != len(m):
+        d.add("答えが違う: len(paragraphs)", f"本家 {len(own_paras)} / うち {len(m)}")
+    for i in range(min(len(own_paras), len(m))):
+        pa, pm = own_paras[i], m[i]
         walk_pair(d, f"段落{i}", pa, pm, skip=DOCX_SKIP_PARA)
         ra, rm = list(pa.runs), list(pm.runs)
         if len(ra) != len(rm):

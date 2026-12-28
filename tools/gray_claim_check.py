@@ -50,7 +50,7 @@ DOCS = {
 MENTIONS = re.compile(r"グレー|gray|grey", re.I)
 # **これから入る分の印。** 手引きが次の版を先に説明するときに付ける
 # (例: 「リボンは 117 — 全部のボタンが動く(0.2.0-alpha で入ります)」)
-MADA = re.compile(r"で入ります|coming in ")
+NOT_YET = re.compile(r"で入ります|coming in ")
 
 # その行が数を主張しているか(「ゼロ」「zero」「no grayed」も 0 の主張)
 ZERO_WORDS = re.compile(r"ゼロ|\bzero\b|\bno\b", re.I)
@@ -86,7 +86,7 @@ def main() -> int:
             # 手引きは「次の版の説明」を先に書くことがある(2026-08-18 発注者
             # 「バージョンを決めて手引きを先に全部直せというのは、悪くはない
             # のでは」)。印のある行は、その版が出るまで数を見ない
-            if MADA.search(line):
+            if NOT_YET.search(line):
                 continue
             # **灰色という語のすぐ近くの数だけを見る。** 行に数があれば
             # 全部主張だと見なすと、「All 114 ribbon commands work. The gray

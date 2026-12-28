@@ -122,7 +122,7 @@ GROUP_OF = {i: g for g in GROUPS for i in g[1]}
 # **officework は `.adoc` を触る1つの模型なので、文書と表で列を割りません**
 # (2026-08-24 発注者)。
 # `A / B` は、いま2つの呼び方がある物です(寄せる仕事が残っています)。
-MICHI = {
+WAYS = {
     # 描画 — 手書き。**docx だけの機能**で、adoc には居場所がありません
     # マクロ — Python を動かす側。**プログラムからは自分で書けば済みます**
     # 表のデザイン — テーブルの見た目。openpyxl は tables で持ちます
@@ -182,7 +182,7 @@ MICHI = {
     # ありません(2026-08-25 本家のマニュアルと突き合わせて分かった)
     "borders": ('c.border', '', 'c.border = Border(…)'),
     "wrap": ('c.alignment', '', 'c.alignment = Alignment(wrap_text=True)'),
-    # 書式を外す専用の呼び方はありません(書き方は KAKEBA)。r.clear() は字を消す物です
+    # 書式を外す専用の呼び方はありません(書き方は WITH_CONDITION)。r.clear() は字を消す物です
     "clearstyle": ('', '', ''),
     "merge": ("cell.merge(相手) / s.merge_cells('A1:B2')", 'cell.merge(相手)', "ws.merge_cells('A1:B2')"),
     "parastyle": ('p.style', 'p.style', ''),
@@ -361,7 +361,7 @@ MICHI = {
 # **実装しないと決めた物**(id → 理由)。
 # *ここに載せるのは、決めが記録されている物だけ*です。
 # 決めていない空欄は「未実装」— 作らないと決めたのではなく、まだ作っていません。
-TSUKURANAI = {
+NOT_MADE = {
     # 共同編集の、画面だけの物(2026-08-31)
     "co-chat": "画面の会話です。文書は変わりません",
     "coauth-mode": "共同編集の入切です。文書は変わりません",
@@ -418,7 +418,7 @@ TSUKURANAI = {
 # 発注者 2026-08-24「別にマクロ等で書けたらいいので、すべて操作できるように
 # するのは難しくない」。*そのとおりで、いまある口を組み合わせれば書ける物が
 # たくさんあります*。専用の口を足すより、書き方を1行見せるほうが早いのです。
-KAKEBA = {
+WITH_CONDITION = {
     "clearstyle": "r.bold = None  # 書式を1つずつ None にする",
     "changecase": "r.text = r.text.upper()",
     "inssymbol": "r.text += '※'",
@@ -441,7 +441,7 @@ KAKEBA = {
 
 
 # 画面の飾り。ボタンには付いていますが、*コマンドの名前ではありません*
-KAZARI = re.compile(r"^[‹›<>]\s*|\s*[((][^))]*[))]\s*$")
+DECORATION = re.compile(r"^[‹›<>]\s*|\s*[((][^))]*[))]\s*$")
 
 
 def command_name(label: str) -> str:
@@ -459,7 +459,7 @@ def command_name(label: str) -> str:
     見出しは「ページ設定。文書全体に掛かります」のように、名前と説明を
     並べて出しています。手引きの名前に要るのは前の方だけです。
     """
-    return KAZARI.sub("", label.split("。")[0]).strip() or label
+    return DECORATION.sub("", label.split("。")[0]).strip() or label
 
 
 # ファイル名に使えない字。`/` は制約で置き換えるだけで、名前の一部です
@@ -525,9 +525,9 @@ def state(id_: str, ow: str) -> str:
     """
     if ow:
         return "✅"
-    if id_ in TSUKURANAI:
+    if id_ in NOT_MADE:
         return "❌"
-    if id_ in KAKEBA:
+    if id_ in WITH_CONDITION:
         return "✍"
     return ""
 
@@ -562,8 +562,8 @@ ICON_FILE = _icon_file()
 
 MARK_S = "// api:taiou:start"
 MARK_E = "// api:taiou:end"
-SAKI = ROOT / "docs/ja/api-coverage.adoc"
-SAKI_EN = ROOT / "docs/en/api-coverage.adoc"
+TARGET = ROOT / "docs/ja/api-coverage.adoc"
+TARGET_EN = ROOT / "docs/en/api-coverage.adoc"
 
 
 def tab_layout(tabs):
@@ -596,7 +596,7 @@ def tab_layout(tabs):
 # 英語が無いものは英語の欄を空にします — 無い物を作りません。
 #
 # (段, 名前, officework, python-docx, openpyxl)
-HOKA = [
+OTHER_PLACES = [
     # The Phonetic Settings window (the arrow of the phonetic guide button); no ribbon button
     ("ホーム", "phonetic_settings", "r.phonetic.character_type / .alignment / .font", "", ""),
     # クイックアクセスは絵だけのボタンです。名前はその命令の名前を借ります
@@ -654,25 +654,25 @@ HOKA = [
 # 文言の中の `{}`(数が入る所)を落として、名前だけにします。
 # 画面は「{}/{} ページ」「ズーム {}%」と出しますが、表に要るのは
 # 「ページ」「ズーム」です
-_KAZU = re.compile(r"\{\}")
+_COUNT = re.compile(r"\{\}")
 
 
-def _namae(text: str) -> str:
+def _name_of(text: str) -> str:
     # **短くしません。** 右パネルは「設定 — いる場所を直す」の形で、
     # ダッシュの前だけ取ると「設定」「ページ」「ファイル」になります。
     # 下端にも「ページ」があるので、別のボタンが同じ名前になって
     # 「同じものです」と嘘を書きました(2026-08-30 に実際に出た)
-    return re.sub(r"\s+", " ", _KAZU.sub("", text)).strip(" /%,")
+    return re.sub(r"\s+", " ", _COUNT.sub("", text)).strip(" /%,")
 
 
-def hoka_name(spec) -> tuple:
-    """HOKA の名前を (英語, 日本語) にします。
+def other_name(spec) -> tuple:
+    """OTHER_PLACES の名前を (英語, 日本語) にします。
 
     鍵のときは `ui/i18n` から両方を引きます。組のときはそのまま返します。
     """
     if isinstance(spec, tuple):
         return spec
-    return (_namae(i18n_ja.english(spec)), _namae(i18n_ja.japanese(spec)))
+    return (_name_of(i18n_ja.english(spec)), _name_of(i18n_ja.japanese(spec)))
 
 # 上の物のうち、専用の口を作らないと決めた物(理由つき)
 # **リボンに無いボタンで、いま動くもの。**
@@ -680,7 +680,7 @@ def hoka_name(spec) -> tuple:
 # ファイルのページ・右クリック・シート見出しのボタンはそこに載りません。
 # ここは*1つずつ実物を読んで確かめた*控えです(2026-08-25)。
 # 手引きの状態(実装済み / 未実装)がこれで決まります。
-HOKA_UGOKU = {
+OTHER_THAT_WORK = {
     # ファイルのページ — ui/src/filemenu.rs と writer/src/cmds.rs の分岐
     "‹ 戻る", "最近開いた", "フォルダーから探す", "ファイルの場所を開く", "終了",
     # **フォルダーを開く**(2026-08-25 に足した口。`ui/src/filemenu.rs` の
@@ -715,7 +715,7 @@ HOKA_UGOKU = {
 # **マクロの割り当ては、まだ入っていません。** 図形やボタンにマクロを
 # 結び付ける仕組みそのものがこれからです
 
-HOKA_TSUKURANAI = {
+OTHER_NOT_MADE = {
     "形式を選択して貼り付け": "画面の貼り付けです。プログラムは入れる値を自分で選べます",
     "ファイルの形式": "画面の表示です。パスの拡張子を見れば分かります",
     "状態の文言": "画面の表示です。プログラムは返り値と unsupported を見ます",
@@ -735,7 +735,7 @@ FILE_SRC = ROOT / "writer/src/cmds.rs"
 # 実体は全面のページで、`writer/src/cmds.rs` の `file_menu()` にあります。
 # リボンだけを読むと、*ファイルの仕事がほとんど表に出ません*
 # (2026-08-24 発注者「どうして対応表を変更しないのだ」)
-FILE_MICHI = {
+FILE_WAYS = {
     "f-new": ('Doc() / Book()', 'docx.Document()', 'Workbook()'),
     "f-tpl": ('', 'docx.Document(雛形)', 'load_workbook(雛形)'),
     "f-open": ('Doc.open(パス) / Book.open(パス)', 'docx.Document(パス)', 'load_workbook(パス)'),
@@ -797,7 +797,7 @@ def rows():
     """
     ja = ribbon_parse.tables_or_die(RIBBON_JA)
     en = ribbon_parse.tables_or_die(ribbon_parse.RIBBON)
-    eigo = {c.id: c.label for app in en for t in en[app] for c in t.cmds if c.id}
+    en_labels = {c.id: c.label for app in en for t in en[app] for c in t.cmds if c.id}
     order = tab_layout(ja)
     w = {t.name: t for t in ja["WRITER"]}
     c = {t.name: t for t in ja["CALC"]}
@@ -806,9 +806,9 @@ def rows():
         if tab == "ファイル":
             # **リボンの3つではなく、全面のページの一覧を出します**
             for i, e, j in file_menu():
-                if i not in FILE_MICHI:
+                if i not in FILE_WAYS:
                     continue
-                ow, pd, op = FILE_MICHI[i]
+                ow, pd, op = FILE_WAYS[i]
                 _label_lookup[i] = j
                 out.append(Row(tab, e, j, "", state(i, ow), ow, pd, op, "", i))
             continue
@@ -820,16 +820,16 @@ def rows():
                 if not cmd.id or cmd.id in seen:
                     continue
                 g = GROUP_OF.get(cmd.id)
-                if g is None and cmd.id not in MICHI:
+                if g is None and cmd.id not in WAYS:
                     continue
                 seen.add(cmd.id)
-                name, _ids, ow, pd, op = g if g else ("", None, *MICHI[cmd.id])
+                name, _ids, ow, pd, op = g if g else ("", None, *WAYS[cmd.id])
                 _label_lookup[cmd.id] = cmd.label
-                out.append(Row(tab, eigo.get(cmd.id, ""), cmd.label, cmd.icon,
+                out.append(Row(tab, en_labels.get(cmd.id, ""), cmd.label, cmd.icon,
                                state(cmd.id, ow), ow, pd, op, name, cmd.id))
-    for tab, spec, ow, pd, op in HOKA:
-        e, j = hoka_name(spec)
-        mark = "✅" if ow else ("❌" if j in HOKA_TSUKURANAI else "")
+    for tab, spec, ow, pd, op in OTHER_PLACES:
+        e, j = other_name(spec)
+        mark = "✅" if ow else ("❌" if j in OTHER_NOT_MADE else "")
         _label_lookup[j] = j
         out.append(Row(tab, e, j, "", mark, ow, pd, op, "", spec if isinstance(spec, str) else j))
     return out
@@ -848,11 +848,11 @@ def reason(id_: str, label: str, st: str):
     """
     if st not in ("❌", "✍"):
         return None
-    for table in (TSUKURANAI, KAKEBA):
+    for table in (NOT_MADE, WITH_CONDITION):
         if id_ in table:
             return table[id_]
     # 画面に無いボタン(パネル・右クリック)は、鍵か名前で引きます
-    return HOKA_TSUKURANAI.get(id_) or HOKA_TSUKURANAI.get(label)
+    return OTHER_NOT_MADE.get(id_) or OTHER_NOT_MADE.get(label)
 
 
 def overlap(r):
@@ -871,7 +871,7 @@ def overlap(r):
     return came_out
 
 
-def matomeru(r):
+def grouped(r):
     """**まとまりの行を1本にたたむ。**
 
     隣り合っていて、同じ段の、同じまとまりの行だけをまとめます。間に別の
@@ -892,7 +892,7 @@ def matomeru(r):
 
 # 段の名前の日本語 → 英語。英語版の見出しに要ります(2026-08-31)。
 # 行の中身は英語名を持っているのに、段の見出しだけ日本語では引けません
-def tab_eigo() -> dict:
+def tab_english() -> dict:
     ja = ribbon_parse.tables_or_die(RIBBON_JA)
     en = ribbon_parse.tables_or_die(ribbon_parse.RIBBON)
     out = {}
@@ -911,7 +911,7 @@ def tab_eigo() -> dict:
 # 表の見出しと断りの文言。言語ごとに1組
 _tab_en: dict = {}
 
-MIDASHI = {
+HEADINGS = {
     "ja": "|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl\n",
     "en": "|Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl\n",
 }
@@ -919,7 +919,7 @@ MIDASHI = {
 
 def table(lang: str = "ja") -> str:
     global _tab_en
-    _tab_en = tab_eigo() if lang != "ja" else {}
+    _tab_en = tab_english() if lang != "ja" else {}
     r = rows()
     dup_of = overlap(r)
     o = []
@@ -927,7 +927,7 @@ def table(lang: str = "ja") -> str:
     # 利用者が読む物なので、作る側の話(生成の仕組み・作業の残り)は入れません
     o.append("")
     current = None
-    for row, nakama in matomeru(r):
+    for row, members in grouped(r):
         if row.tab != current:
             if current is not None:
                 o.append("|===\n")
@@ -937,14 +937,14 @@ def table(lang: str = "ja") -> str:
             o.append("")
             o.append('[cols="2,2,^1,3,3,3"]')
             o.append("|===")
-            o.append(MIDASHI[lang])
+            o.append(HEADINGS[lang])
             current = row.tab
         f = lambda x: x if x else "—"
         inner = row.ow if row.ow else (reason(row.id, row.ja, row.mark) or "—")
         if (row.tab, row.ja) in dup_of:
-            moto = dup_of[(row.tab, row.ja)]
-            inner = ((f"*{moto}と同じ*" if lang == "ja"
-                      else f"*Same as {_tab_en.get(moto, moto)}*")
+            source = dup_of[(row.tab, row.ja)]
+            inner = ((f"*{source}と同じ*" if lang == "ja"
+                      else f"*Same as {_tab_en.get(source, source)}*")
                      + (f" — {inner}" if inner != "—" else ""))
         # Put the icon before the name. The owner decided this on 2026-08-24. It is
         # the same icon the reader sees on screen, so it catches the eye before the
@@ -963,7 +963,7 @@ def table(lang: str = "ja") -> str:
         # For a row that stands for a group, list every button it contains
         # (2026-08-30). Shortening it to a single name means a reader cannot look it
         # up from the button they are pressing on screen.
-        def hitotsu(x):
+        def one_entry(x):
             name = ICON_FILE.get(x.icon, x.icon)
             tag = f'image:{ICON_DIR}/{name}.svg[,16,16] ' if name else ""
             return tag + f(x.en)
@@ -971,10 +971,10 @@ def table(lang: str = "ja") -> str:
         # **ボタンの名前から手引きへ飛ばします**(2026-08-25 発注者
         # 「一覧からのリンクをつける」)。この表は引くための1枚なので、
         # 引き当てた行からそのまま詳しい説明へ行けないと途中で止まります
-        eng = " / ".join(hitotsu(x) for x in nakama)
-        nihon = " / ".join((manual_link(x.ja) if lang == "ja" else x.ja)
-                           for x in nakama)
-        o.append(f"|{eng} |{nihon} |{row.mark} "
+        eng = " / ".join(one_entry(x) for x in members)
+        ja_text = " / ".join((manual_link(x.ja) if lang == "ja" else x.ja)
+                           for x in members)
+        o.append(f"|{eng} |{ja_text} |{row.mark} "
                  f"|{inner} |{f(row.pd)} |{f(row.op)}")
     if current is not None:
         o.append("|===\n")
@@ -988,23 +988,23 @@ def group_check():
 
     1. 同じ id が2つのまとまりに入っていないか
     2. まとまりに書いた id がリボンに実在するか(綴りの誤りと消えたボタン)
-    3. まとまりと `MICHI` の両方に入っている id がないか(どちらが効くか
+    3. まとまりと `WAYS` の両方に入っている id がないか(どちらが効くか
        読んで分からなくなります)
     """
     tabs = ribbon_parse.tables_or_die(RIBBON_JA)
-    aru = {c.id for app in tabs for t in tabs[app] for c in t.cmds if c.id}
-    warui = []
-    mita = {}
+    n_have = {c.id for app in tabs for t in tabs[app] for c in t.cmds if c.id}
+    bad = []
+    seen_names = {}
     for name, ids, *_ in GROUPS:
         for i in ids:
-            if i in mita:
-                warui.append(f"{i} が「{mita[i]}」と「{name}」の両方に入っています")
-            mita[i] = name
-            if i not in aru:
-                warui.append(f"「{name}」の {i} がリボンにありません")
-            if i in MICHI:
-                warui.append(f"{i} が「{name}」と MICHI の両方にあります")
-    return warui
+            if i in seen_names:
+                bad.append(f"{i} が「{seen_names[i]}」と「{name}」の両方に入っています")
+            seen_names[i] = name
+            if i not in n_have:
+                bad.append(f"「{name}」の {i} がリボンにありません")
+            if i in WAYS:
+                bad.append(f"{i} が「{name}」と WAYS の両方にあります")
+    return bad
 
 
 def group_self_test() -> int:
@@ -1016,25 +1016,25 @@ def group_self_test() -> int:
         python3 tools/api_coverage.py --self-test
     """
     global GROUPS, GROUP_OF
-    moto = list(GROUPS)
-    kowashikata = [
+    source = list(GROUPS)
+    ways_to_break = [
         ("2つのまとまりに同じ id", ("試し", ["copy"], "", "", "")),
         ("リボンに無い id", ("試し", ["arienai-id"], "", "", "")),
-        ("まとまりと MICHI の両方", ("試し", ["bold"], "", "", "")),
+        ("まとまりと WAYS の両方", ("試し", ["bold"], "", "", "")),
     ]
-    warui = []
-    for namae, tashi in kowashikata:
-        GROUPS = moto + [tashi]
+    bad = []
+    for case_name, added in ways_to_break:
+        GROUPS = source + [added]
         GROUP_OF = {i: g for g in GROUPS for i in g[1]}
-        itta = group_check()
-        print(f"  {namae}: {itta[0] if itta else '**何も言いません**'}")
-        if not itta:
-            warui.append(namae)
-    GROUPS = moto
+        said = group_check()
+        print(f"  {case_name}: {said[0] if said else '**何も言いません**'}")
+        if not said:
+            bad.append(case_name)
+    GROUPS = source
     GROUP_OF = {i: g for g in GROUPS for i in g[1]}
-    nokori = group_check()
-    print(f"  崩していないとき: {nokori or '何も言いません(正しい)'}")
-    if warui or nokori:
+    left = group_check()
+    print(f"  崩していないとき: {left or '何も言いません(正しい)'}")
+    if bad or left:
         print("::error::まとまりの検査が効いていません", file=sys.stderr)
         return 1
     print("まとまりの検査は3つの崩し方すべてで落ちます")
@@ -1059,14 +1059,14 @@ def cover():
     for i, _e, j in file_menu():
         whole.setdefault(i, ("ファイル", j))
     # クイックアクセスと左右のパネル(リボンにもページにも無い物)
-    hoka_ja = {hoka_name(spec)[1] for _tab, spec, *_ in HOKA}
-    for tab, spec, *_ in HOKA:
-        j = hoka_name(spec)[1]
+    others_ja = {other_name(spec)[1] for _tab, spec, *_ in OTHER_PLACES}
+    for tab, spec, *_ in OTHER_PLACES:
+        j = other_name(spec)[1]
         whole.setdefault(j, (tab, j))
-    nosete = lambda k: k in MICHI or k in FILE_MICHI or k in hoka_ja or k in GROUP_OF
-    listed = [k for k in whole if nosete(k)]
+    has_row = lambda k: k in WAYS or k in FILE_WAYS or k in others_ja or k in GROUP_OF
+    listed = [k for k in whole if has_row(k)]
     return len(listed), len(whole), sorted(
-        (v[0], v[1], k) for k, v in whole.items() if not nosete(k)
+        (v[0], v[1], k) for k, v in whole.items() if not has_row(k)
     )
 
 
@@ -1075,33 +1075,33 @@ def main() -> int:
         return group_self_test()
     # **まとまりの宣言を先に見ます。** ここが崩れていると、まとめた行が
     # 静かに嘘になります(消えたボタンを名前に並べる・二重に数える)
-    warui = group_check()
-    if warui:
-        print(f"::error::まとまりの宣言が実物と合っていません({len(warui)} 件)",
+    bad = group_check()
+    if bad:
+        print(f"::error::まとまりの宣言が実物と合っていません({len(bad)} 件)",
               file=sys.stderr)
-        for w in warui:
+        for w in bad:
             print(f"  {w}", file=sys.stderr)
         return 1
     # **英語版も同じ道で作ります**(2026-08-31)。日本語だけ作っていた
     # ときは、英語版が無いこと自体が見えませんでした
-    for saki, lang in ((SAKI_EN, "en"),):
-        if not saki.exists():
+    for target, lang in ((TARGET_EN, "en"),):
+        if not target.exists():
             continue
-        s = saki.read_text(encoding="utf-8")
+        s = target.read_text(encoding="utf-8")
         mm = re.search(rf"({re.escape(MARK_S)}[^\n]*\n)(.*?)(\n?{re.escape(MARK_E)})", s, re.S)
         if mm and mm.group(2).strip() != table(lang).strip():
-            saki.write_text(s[: mm.start(2)] + table(lang) + s[mm.end(2):], encoding="utf-8")
-    src = SAKI.read_text(encoding="utf-8")
+            target.write_text(s[: mm.start(2)] + table(lang) + s[mm.end(2):], encoding="utf-8")
+    src = TARGET.read_text(encoding="utf-8")
     m = re.search(rf"({re.escape(MARK_S)}[^\n]*\n)(.*?)(\n?{re.escape(MARK_E)})", src, re.S)
     if not m:
-        print(f"::error::{SAKI.name} に {MARK_S} の印がありません", file=sys.stderr)
+        print(f"::error::{TARGET.name} に {MARK_S} の印がありません", file=sys.stderr)
         return 1
-    beki = table()
+    should_be = table()
     if "--write" in sys.argv:
-        SAKI.write_text(src[: m.start(2)] + beki + src[m.end(2):], encoding="utf-8")
-        print(f"{SAKI.name} を書き直しました({len(rows())} 行)")
+        TARGET.write_text(src[: m.start(2)] + should_be + src[m.end(2):], encoding="utf-8")
+        print(f"{TARGET.name} を書き直しました({len(rows())} 行)")
         return 0
-    if m.group(2).strip() != beki.strip():
+    if m.group(2).strip() != should_be.strip():
         # **手元では直します。落とすのは CI だけ**(2026-08-24 発注者
         # 「このような修正で検査が落ちないようにしろ」)。
         #
@@ -1109,12 +1109,12 @@ def main() -> int:
         # *それは機械が直せる*ので、手元では直して先へ進みます。
         # CI では直せません(直しても誰もコミットしない)ので、落として言います
         if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
-            print(f"::error::{SAKI.name} の対応表が実物とずれています"
+            print(f"::error::{TARGET.name} の対応表が実物とずれています"
                   "(python3 tools/api_coverage.py --write で直してコミットしてください)",
                   file=sys.stderr)
             return 1
-        SAKI.write_text(src[: m.start(2)] + beki + src[m.end(2):], encoding="utf-8")
-        print(f"{SAKI.name} がずれていたので直しました({len(rows())} 行)。"
+        TARGET.write_text(src[: m.start(2)] + should_be + src[m.end(2):], encoding="utf-8")
+        print(f"{TARGET.name} がずれていたので直しました({len(rows())} 行)。"
               "コミットに入れてください")
         return 0
     listed, whole, gaps = cover()

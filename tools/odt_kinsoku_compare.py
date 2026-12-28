@@ -44,10 +44,10 @@ STYLES = {
     "Pnormal_hang": 'style:line-break="normal" style:punctuation-wrap="hanging"',
 }
 
-KAN = "一二三四五六七八九十百千万円日月火水木金土山川田中大小上下左右"  # 24 distinct kanji, ID class
+KANJI = "一二三四五六七八九十百千万円日月火水木金土山川田中大小上下左右"  # 24 distinct kanji, ID class
 
 def filler(n, start=0):
-    return "".join(KAN[(start + i) % len(KAN)] for i in range(n))
+    return "".join(KANJI[(start + i) % len(KANJI)] for i in range(n))
 
 TAIL = "天地人和平安"
 

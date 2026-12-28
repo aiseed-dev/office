@@ -28,7 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import ribbon_parse  # noqa: E402
 
 # id → openpyxl の道
-ARU = {
+HAVE = {
     "open": "load_workbook", "save": "Workbook.save",
     "copy": "cell.value", "cut": "cell.value", "paste": "cell.value",
     "clear": "cell.value = None", "fill-num": "cell.value",
@@ -97,7 +97,7 @@ ARU = {
 }
 
 # id → 落とす理由
-NAI = {
+LACK = {
     # 計算の補助。**答えを出す道具で、ファイルには残りません**
     **{k: "計算の補助" for k in [
         "goal-seek", "scenario", "forecast", "datatable", "subtotal",
@@ -136,10 +136,10 @@ def rows():
         for c in tab.cmds:
             if not c.id:
                 out.append((tab.name, c.label, "(灰色)", "無い", "まだ作っていない"))
-            elif c.id in ARU:
-                out.append((tab.name, c.label, c.id, "ある", ARU[c.id]))
-            elif c.id in NAI:
-                out.append((tab.name, c.label, c.id, "無い", NAI[c.id]))
+            elif c.id in HAVE:
+                out.append((tab.name, c.label, c.id, "ある", HAVE[c.id]))
+            elif c.id in LACK:
+                out.append((tab.name, c.label, c.id, "無い", LACK[c.id]))
             else:
                 out.append((tab.name, c.label, c.id, "*未分類*", ""))
     return out
@@ -154,9 +154,9 @@ def main() -> int:
             print(f"  {t} {lb} ({i})", file=sys.stderr)
         return 1
     ids = {x[2] for x in r if x[2] != "(灰色)"}
-    aru = {x[2] for x in r if x[3] == "ある"}
+    n_have = {x[2] for x in r if x[3] == "ある"}
     if "--check" in sys.argv:
-        print(f"calc の {len(ids)} 種のボタンは全部仕分けてあります(openpyxl に道があるのは {len(aru)})")
+        print(f"calc の {len(ids)} 種のボタンは全部仕分けてあります(openpyxl に道があるのは {len(n_have)})")
         return 0
 
     if "--adoc" in sys.argv:
@@ -164,17 +164,17 @@ def main() -> int:
         print("|===")
         print("|落とす理由 |数 |中身\n")
         reason = {}
-        for t, lb, i, dou, w in r:
-            if dou == "無い":
+        for t, lb, i, how, w in r:
+            if how == "無い":
                 reason.setdefault(w, set()).add(lb)
         for w, s in sorted(reason.items(), key=lambda kv: -len(kv[1])):
             inner = "・".join(sorted(s)[:8]) + ("ほか" if len(s) > 8 else "")
             print(f"|{w} |{len(s)} |{inner}")
         print("|===")
     else:
-        for t, lb, i, dou, w in r:
-            print(f"{t:10} {lb:26} {i:18} {dou:4} {w}")
-    print(f"\ncalc は {len(ids)} 種。openpyxl に道があるのは {len(aru)}、無いのは {len(ids) - len(aru)} です。")
+        for t, lb, i, how, w in r:
+            print(f"{t:10} {lb:26} {i:18} {how:4} {w}")
+    print(f"\ncalc は {len(ids)} 種。openpyxl に道があるのは {len(n_have)}、無いのは {len(ids) - len(n_have)} です。")
     return 0
 
 

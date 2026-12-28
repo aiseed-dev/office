@@ -358,10 +358,10 @@ with tempfile.TemporaryDirectory() as t:
     d.add_paragraph("2段落目")
     a, b = os.path.join(t, "a.pdf"), os.path.join(t, "b.pdf")
     d.save(a)
-    modori = d.to_pdf(b)
+    result = d.to_pdf(b)
     check(open(a, "rb").read() == open(b, "rb").read(),
           "to_pdf が save('.pdf') と違う PDF を出した")
-    check(modori == b, f"to_pdf の返りが保存先でない: {modori}")
+    check(result == b, f"to_pdf の返りが保存先でない: {result}")
 
     # 名前を省くと、開いたファイルの名前の .pdf
     docx = os.path.join(t, "報告.docx")
@@ -389,8 +389,8 @@ with tempfile.TemporaryDirectory() as t:
     check(len(sects) == 2, f"節が2つでない: {len(sects)}")
     for i, sx in enumerate(sects):
         check("w:pgSz" in sx, f"節{i + 1}に紙の大きさが無い")
-        for hen in ("w:top", "w:right", "w:bottom", "w:left"):
-            check(hen in sx, f"節{i + 1}に {hen} の余白が無い")
+        for side in ("w:top", "w:right", "w:bottom", "w:left"):
+            check(side in sx, f"節{i + 1}に {side} の余白が無い")
     check('w:orient="landscape"' in sects[1], "横長の節に向きの印が無い")
     check('w:w="11906"' in sects[0], f"1節目が A4 でない: {sects[0]}")
 
@@ -534,7 +534,7 @@ with tempfile.TemporaryDirectory() as t:
     with open(data3, "w", encoding="utf-8") as f:
         f.write("= データ\n\n.経歴\n|===\n|年 |内容\n\n|2009 |入学\n|2013 |卒業\n|2013 |入社\n|===\n")
     b3 = doc.Doc.fill_form(form3, sheet.Book.open(data3))
-    check(b3.bessi == [("経歴", 2, 3)], f"別紙に回った表: {b3.bessi}")
+    check(b3.overflow == [("経歴", 2, 3)], f"別紙に回った表: {b3.overflow}")
     texts3 = " ".join(p.text for p in b3.paragraphs)
     check("別紙" in texts3 and "経歴（続き）" in texts3, f"別紙の見出しが無い: {texts3}")
     f3 = [f["name"] for pg in b3.draw_list()["pages"] for f in pg["fields"]]
@@ -551,9 +551,9 @@ if os.path.exists(SAMPLE):
 
     with tempfile.TemporaryDirectory() as t:
         tracked = os.path.join(t, "tracked.docx")
-        with zipfile.ZipFile(SAMPLE) as zin, zipfile.ZipFile(tracked, "w") as zout:
-            for item in zin.infolist():
-                data = zin.read(item.filename)
+        with zipfile.ZipFile(SAMPLE) as zip_in, zipfile.ZipFile(tracked, "w") as zout:
+            for item in zip_in.infolist():
+                data = zip_in.read(item.filename)
                 if item.filename == "word/document.xml":
                     x = data.decode("utf-8")
                     at = x.index("</w:p>")
@@ -601,9 +601,9 @@ with tempfile.TemporaryDirectory() as t:
     d.add_paragraph("参照: ")
     d.save(base)
     stale = os.path.join(t, "stale.docx")
-    with zipfile.ZipFile(base) as zin, zipfile.ZipFile(stale, "w") as zout:
-        for item in zin.infolist():
-            data = zin.read(item.filename)
+    with zipfile.ZipFile(base) as zip_in, zipfile.ZipFile(stale, "w") as zout:
+        for item in zip_in.infolist():
+            data = zip_in.read(item.filename)
             if item.filename == "word/document.xml":
                 x = data.decode("utf-8")
                 # bookmark the first paragraph, and put a stale PAGEREF in the second
@@ -632,9 +632,9 @@ with tempfile.TemporaryDirectory() as t:
     d0 = doc.Doc()
     d0.add_paragraph("Before after")
     d0.save(base)
-    with zipfile.ZipFile(base) as zin, zipfile.ZipFile(src, "w") as zout:
-        for item in zin.infolist():
-            data = zin.read(item.filename)
+    with zipfile.ZipFile(base) as zip_in, zipfile.ZipFile(src, "w") as zout:
+        for item in zip_in.infolist():
+            data = zip_in.read(item.filename)
             if item.filename == "word/document.xml":
                 x = data.decode("utf-8")
                 at = x.index("</w:p>")
@@ -749,7 +749,7 @@ print("accept/reject changes: ok")
 # VBA is kept when saving to a macro-enabled extension, byte for byte, and never run
 def _add_vba(src, dst, main_old, main_new, part, rels_part, rels_old):
     blob = bytes(range(256)) * 3
-    with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zo:
+    with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zip_out:
         for n in zi.namelist():
             data = zi.read(n)
             if n == "[Content_Types].xml":
@@ -759,8 +759,8 @@ def _add_vba(src, dst, main_old, main_new, part, rels_part, rels_old):
                 data = data.decode().replace(
                     "</Relationships>",
                     '<Relationship Id="rIdVba" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>').encode()
-            zo.writestr(n, data)
-        zo.writestr(part, blob)
+            zip_out.writestr(n, data)
+        zip_out.writestr(part, blob)
     return blob
 
 with tempfile.TemporaryDirectory() as td:

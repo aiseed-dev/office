@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The documents that users read. They are found, not listed: a list missed the English books
 FOLDERS = ("docs/ja", "docs/en", "officepress/docs")
-MIRU = sorted(p.relative_to(ROOT).as_posix() for d in FOLDERS for p in (ROOT / d).rglob("*.adoc"))
-MIRU += [n for n in ("README.adoc", "README.ja.adoc", "docs/engine.adoc", "docs/engine.ja.adoc") if (ROOT / n).exists()]
+LOOKED_AT = sorted(p.relative_to(ROOT).as_posix() for d in FOLDERS for p in (ROOT / d).rglob("*.adoc"))
+LOOKED_AT += [n for n in ("README.adoc", "README.ja.adoc", "docs/engine.adoc", "docs/engine.ja.adoc") if (ROOT / n).exists()]
 
 # 内輪の印。**書き方ではなく中身**で見る
 NG = [
@@ -45,7 +45,7 @@ NOT = re.compile(r'"20\d\d-\d\d-\d\d"|\[20\d\d-\d\d-\d\d\]')
 
 def main() -> int:
     bad = []
-    for rel in MIRU:
+    for rel in LOOKED_AT:
         p = ROOT / rel
         if not p.exists():
             continue
@@ -58,7 +58,7 @@ def main() -> int:
                     bad.append((rel, n, why, line.strip()[:70]))
                     break
     if not bad:
-        print(f"利用者向けの {len(MIRU)} 枚に、内輪の注記はありません")
+        print(f"利用者向けの {len(LOOKED_AT)} 枚に、内輪の注記はありません")
         return 0
     print(f"**内輪の注記が {len(bad)} 箇所あります。**", file=sys.stderr)
     print("使う人は経緯を知りません。設計(DESIGN)に移してください。\n", file=sys.stderr)

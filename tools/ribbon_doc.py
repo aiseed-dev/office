@@ -24,14 +24,14 @@ sys.path.insert(0, str(Path(__file__).parent))
 import ribbon_parse  # noqa: E402
 
 # どの手引きの、どのアプリを載せるか
-SAKI = {
+TARGET = {
     "docs/ja/writer-manual.adoc": ("WRITER", "ja"),
     "docs/en/writer-manual.adoc": ("WRITER", "en"),
     "docs/ja/calc-manual.adoc": ("CALC", "ja"),
     "docs/en/calc-manual.adoc": ("CALC", "en"),
 }
 
-MIDASHI = {
+HEADINGS = {
     "ja": ("すべての操作", "タブ", "ボタン", "押せるか", "動きます", "まだです"),
     "en": ("All commands", "Tab", "Button", "Ready", "yes", "not yet"),
 }
@@ -49,7 +49,7 @@ def words(loc: str) -> dict:
 def table(app: str, loc: str) -> str:
     own = words(loc)
     tabs = ribbon_parse.tables_or_die()[app]
-    midashi, c1, c2, c3, ok, ng = MIDASHI[loc]
+    heading, c1, c2, c3, ok, ng = HEADINGS[loc]
     n = sum(len(t.cmds) for t in tabs)
     ready = sum(1 for t in tabs for c in t.cmds if c.id)
     out = []
@@ -74,7 +74,7 @@ def table(app: str, loc: str) -> str:
 def main() -> int:
     write = "--write" in sys.argv
     bad = 0
-    for rel, (app, loc) in SAKI.items():
+    for rel, (app, loc) in TARGET.items():
         p = ROOT / rel
         if not p.exists():
             continue
@@ -85,11 +85,11 @@ def main() -> int:
             bad = 1
             continue
         ima = m.group(2)
-        beki = table(app, loc)
-        if ima.strip() == beki.strip():
+        should_be = table(app, loc)
+        if ima.strip() == should_be.strip():
             continue
         if write:
-            p.write_text(src[: m.start(2)] + beki + src[m.end(2):], encoding="utf-8")
+            p.write_text(src[: m.start(2)] + should_be + src[m.end(2):], encoding="utf-8")
             print(f"{rel} を書き直しました")
         elif os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
             # CI では直せません(直しても誰もコミットしない)ので、落として言います
@@ -101,7 +101,7 @@ def main() -> int:
             # **手元では直します**(2026-08-24 発注者「このような修正で検査が
             # 落ちないようにしろ」)。道具を直して --write を忘れただけなので、
             # 機械が直せます
-            p.write_text(src[: m.start(2)] + beki + src[m.end(2):], encoding="utf-8")
+            p.write_text(src[: m.start(2)] + should_be + src[m.end(2):], encoding="utf-8")
             print(f"{rel} がずれていたので直しました。コミットに入れてください")
     if not bad and not write:
         print("操作の一覧は実物と揃っています")

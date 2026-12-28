@@ -112,7 +112,7 @@ Write dates as `2026-10-01`. Write a value on several lines with ` +` at the end
   On a sheet form a sheet named 別紙 is added; each column takes the width, the format and the row height of the form's own cell for it.
   On a document form a page break and a 別紙 table are added; each column takes the width of the form's table column.
   The 別紙 reads 別紙, then the table's name with （続き）, a header of the columns, and the rows.
-  `bessi` lists the tables carried, as (table, first row, last row)
+  `overflow` lists the tables carried, as (table, first row, last row)
 * A shape of a sheet form can be a picture field: give it the field name with the shapes table's `field` item (`|I3 |field |写真`).
   The picture the data names under that name (looked for in the data file's folder) is put inside the shape, keeping its proportions, and the shape's text is cleared; the frame stays
 
@@ -138,13 +138,13 @@ data = sheet.Book.open("開業データ.sheet.adoc")
 b = sheet.Book.fill(form, data)
 b.save("開業届.pdf")          # .xlsx and .png work too
 b.missing                     # names the data lacks altogether: []
-b.bessi                       # tables carried to a 別紙: [('事業所', 3, 3)]
+b.overflow                       # tables carried to a 別紙: [('事業所', 3, 3)]
 
 # A document form
 d = doc.Doc.fill_form(doc.Doc.open("送達場所等の届出.docx"), data)
 d.save("届出.pdf")           # .docx works too
 d.missing
-d.bessi
+d.overflow
 
 # Editing a field and filling again
 data.set_field("屋号", "みほん文具店")
@@ -164,7 +164,7 @@ b = sheet.Book.fill(form, data)
 |`b.missing`, `d.missing`
 |The names the data lacks altogether
 
-|`b.bessi`, `d.bessi`
+|`b.overflow`, `d.overflow`
 |The tables carried to a 別紙: (table, first row, last row), rows counted after the header
 
 |`data.set_field(name, value)`

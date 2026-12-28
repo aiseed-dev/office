@@ -500,10 +500,10 @@ def evaluate(ours_pdf, theirs_pdf, source=None):
                             if len(ex) < 5:
                                 ex.append(f"「{c['t']}」と「{d['t']}」")
             return n, ex
-        na, exa = overlaps(a)
+        name_of, exa = overlaps(a)
         nb, _ = overlaps(b)
-        if na > nb:
-            f["読みにくい"]["字の重なり"] = exa + [f"(うち {na} 組 / 本家 {nb} 組)"]
+        if name_of > nb:
+            f["読みにくい"]["字の重なり"] = exa + [f"(うち {name_of} 組 / 本家 {nb} 組)"]
 
         # Colour on the page outside the letters
         (ga, ea), (gb, eb) = colour_areas(a), colour_areas(b)

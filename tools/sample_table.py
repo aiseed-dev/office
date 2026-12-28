@@ -20,7 +20,7 @@ import ribbon_parse  # noqa: E402
 
 # 対象の id と、灰色のボタンの見出し。
 # いまの状態は**実際のコードを読んで**書いています(推測ではありません)
-IMA = {
+TODAY = {
     # writer。cmds.rs の "insimage" | "insshape" | … の腕
     ("WRITER", "insshape"): "画像を選ぶ画面が出る。状態行が「Python で描いて貼る」と案内する",
     ("WRITER", "inschart"): "同上",
@@ -36,7 +36,7 @@ IMA = {
 }
 
 # 灰色(id が空)の見出し → どうするか
-HAI = {
+YES = {
     "前面ヘ移動": "見本",
     "背面ヘ移動": "見本",
     "配置": "見本",
@@ -49,7 +49,7 @@ HAI = {
 }
 
 # どうするか(id のある物)
-DOU = {
+HOW = {
     ("WRITER", "insshape"): ("見本", "SVG の図形を描いて貼る"),
     ("WRITER", "inschart"): ("見本", "matplotlib の棒グラフ。数字を差し替える"),
     ("WRITER", "instext"): ("そのまま", "動いています"),
@@ -71,22 +71,22 @@ def rows():
         for tab in tabs[app]:
             for c in tab.cmds:
                 if not c.id:
-                    if c.label in HAI:
-                        dou = HAI[c.label]
-                        naka = "図形を選んで動かす" if dou == "見本" else "—"
+                    if c.label in YES:
+                        how = YES[c.label]
+                        inner = "図形を選んで動かす" if how == "見本" else "—"
                         out.append((app, tab.name, c.label, "(灰色)",
-                                    "押しても何も起きない", dou, naka))
+                                    "押しても何も起きない", how, inner))
                     continue
                 k = (app, c.id)
-                if k in IMA:
-                    dou, naka = DOU[k]
-                    out.append((app, tab.name, c.label, c.id, IMA[k], dou, naka))
+                if k in TODAY:
+                    how, inner = HOW[k]
+                    out.append((app, tab.name, c.label, c.id, TODAY[k], how, inner))
     return out
 
 
 def main() -> int:
     r = rows()
-    missing_ids = [k for k in list(IMA) + [(a, i) for a, i in DOU] if
+    missing_ids = [k for k in list(TODAY) + [(a, i) for a, i in HOW] if
                 not any(x[0] == k[0] and x[3] == k[1] for x in r)]
     if missing_ids:
         print("元に無い id が表にあります:", missing_ids, file=sys.stderr)
@@ -99,14 +99,14 @@ def main() -> int:
         print('[cols="1,1,2,1,3,1,3"]')
         print("|===")
         print("|アプリ |タブ |ボタン |id |いまの状態 |どうする |見本の中身\n")
-        for a, t, lb, i, ima, dou, naka in r:
+        for a, t, lb, i, ima, how, inner in r:
             app = "writer" if a == "WRITER" else "calc"
             print(f"|{app} |{t} |{lb} |{'—' if i == '(grey_of)' else '`' + i + '`'} "
-                  f"|{ima} |{dou} |{naka}")
+                  f"|{ima} |{how} |{inner}")
         print("|===")
     else:
-        for a, t, lb, i, ima, dou, naka in r:
-            print(f"{a:6} {t:6} {lb:22} {i:14} {dou:8} {ima}")
+        for a, t, lb, i, ima, how, inner in r:
+            print(f"{a:6} {t:6} {lb:22} {i:14} {how:8} {ima}")
     n = sum(1 for x in r if x[5] == "見本")
     print(f"\n{len(r)} 行。見本にするのは {n} 個です。")
     return 0

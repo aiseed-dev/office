@@ -68,24 +68,25 @@ check(s["F3"].value == 123 and isinstance(s["F3"].value, int), "数を置いた�
 # --- datetime は Excel の通し番号で持ち、読むと datetime で返る ---------------
 #
 # **中では通し番号、読むと日付**です(openpyxl と同じ)。生の通し番号は
-# `ws.nama("G1")` で見られます。2026-08-27 に読む側を本家に合わせました
+# `ws.raw_value("G1")` で見られます。2026-08-27 に読む側を本家に合わせました
 import datetime
 EPOCH = datetime.date(1899, 12, 30)   # Excel の通し番号の起点
 d = datetime.date(2026, 8, 5)
 s["G1"] = d
-check(s.nama("G1") == (d - EPOCH).days, f"date が通し番号にならない: {s.nama('G1')}")
+check(s.raw_value("G1") == (d - EPOCH).days, f"date が通し番号にならない: {s.raw_value('G1')}")
 check(s["G1"].value == d, f"日付が date で返らない: {s['G1'].value!r}")
 s["G2"] = "=YEAR(G1)"
 s["G3"] = "=MONTH(G1)"
 check((s["G2"].value, s["G3"].value) == (2026, 8),
       f"通し番号が DATE 関数の規約とずれている: YEAR={s['G2'].value} MONTH={s['G3'].value}")
 s["G4"] = datetime.datetime(2026, 8, 5, 18, 0, 0)
-check(abs(s.nama("G4") - ((d - EPOCH).days + 0.75)) < 1e-9,
-      f"datetime の時刻が日の割合にならない: {s.nama('G4')}")
+check(abs(s.raw_value("G4") - ((d - EPOCH).days + 0.75)) < 1e-9,
+      f"datetime の時刻が日の割合にならない: {s.raw_value('G4')}")
 check(s["G4"].value == datetime.datetime(2026, 8, 5, 18, 0, 0),
       f"日時が datetime で返らない: {s['G4'].value!r}")
 s["G5"] = datetime.time(6, 0)
-check(abs(s.nama("G5") - 0.25) < 1e-9, f"time が日の割合にならない: {s.nama('G5')}")
+check(abs(s.raw_value("G5") - 0.25) < 1e-9, f"time が日の割合にならない: {s.raw_value('G5')}")
+check(s.nama("G5") == s.raw_value("G5"), "the name of before 0.24 is gone")
 check(s["G5"].value == datetime.time(6, 0), f"時刻が time で返らない: {s['G5'].value!r}")
 try:
     s["G6"] = object()
@@ -272,7 +273,7 @@ check(s.paper_size == 9, f"paper_size が入らない: {s.paper_size!r}")
 s.orientation = "landscape"
 check(s.orientation == "landscape", f"orientation が入らない: {s.orientation!r}")
 try:
-    s.paper_sizee = 9
+    s.paper_size_e = 9
     check(False, "打ち間違いの代入が通った")
 except AttributeError as e:
     check("paper_size" in str(e), f"近い名前を添えていない: {e}")
@@ -331,7 +332,7 @@ with tempfile.TemporaryDirectory() as d:
         f.write("= データ\n\n.経歴\n|===\n|年 |内容\n\n|2009 |入学\n|2013 |卒業\n|2013 |入社\n|===\n")
     tb = office_sheet.Book.fill(office_sheet.Book.open(os.path.join(d, "t.form.adoc")),
                                 office_sheet.Book.open(os.path.join(d, "t.sheet.adoc")))
-    check(tb.bessi == [("経歴", 2, 3)], f"別紙に回った表: {tb.bessi}")
+    check(tb.overflow == [("経歴", 2, 3)], f"別紙に回った表: {tb.overflow}")
     check(tb.sheet_names[-1] == "別紙", f"別紙のシートが無い: {tb.sheet_names}")
     vals = [c.value for row in tb["別紙"].iter_rows() for c in row if c.value]
     check("卒業" in vals and "入社" in vals and "入学" not in vals, f"別紙の中身: {vals}")
@@ -405,12 +406,12 @@ with tempfile.TemporaryDirectory() as d:
     # read as a shape of another program
     import zipfile
     x = os.path.join(d, "shape.xlsx")
-    with zipfile.ZipFile(x0) as zi, zipfile.ZipFile(x, "w", zipfile.ZIP_DEFLATED) as zo:
-        for it in zi.infolist():
-            data = zi.read(it.filename)
+    with zipfile.ZipFile(x0) as zip_in, zipfile.ZipFile(x, "w", zipfile.ZIP_DEFLATED) as zip_out:
+        for it in zip_in.infolist():
+            data = zip_in.read(it.filename)
             if it.filename.startswith("xl/drawings/") and it.filename.endswith(".xml"):
                 data = data.replace(b"<!--aiseed-office:own-->", b"")
-            zo.writestr(it, data)
+            zip_out.writestr(it, data)
     r = office_sheet.Book.open(x)
     try:
         r[0]._s.set_shape(0, text="変える")
@@ -579,9 +580,9 @@ with tempfile.TemporaryDirectory() as td:
     b.save(base)
     blob = bytes(range(256)) * 3
     xlsm = os.path.join(td, "a.xlsm")
-    with zipfile.ZipFile(base) as zi, zipfile.ZipFile(xlsm, "w", zipfile.ZIP_DEFLATED) as zo:
-        for n in zi.namelist():
-            data = zi.read(n)
+    with zipfile.ZipFile(base) as zip_in, zipfile.ZipFile(xlsm, "w", zipfile.ZIP_DEFLATED) as zip_out:
+        for n in zip_in.namelist():
+            data = zip_in.read(n)
             if n == "[Content_Types].xml":
                 data = data.decode().replace(
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
@@ -591,8 +592,8 @@ with tempfile.TemporaryDirectory() as td:
                 data = data.decode().replace(
                     "</Relationships>",
                     '<Relationship Id="rIdVba" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>').encode()
-            zo.writestr(n, data)
-        zo.writestr("xl/vbaProject.bin", blob)
+            zip_out.writestr(n, data)
+        zip_out.writestr("xl/vbaProject.bin", blob)
     b2 = office_sheet.Book.open(xlsm)
     b2.active["A2"].value = "y"
     b2.save(os.path.join(td, "b.xlsm"))

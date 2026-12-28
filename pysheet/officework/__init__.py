@@ -141,7 +141,7 @@ def sock_path(app):
     return os.path.join(folder, app + ".sock")
 
 
-def app_name(単体="calc"):
+def app_name(alone="calc"):
     """**橋の話し相手の名前。**
 
     配るのは `aiseed-office` の1本です。ただし calc と writer の
@@ -152,10 +152,10 @@ def app_name(単体="calc"):
     """
     if os.name == "nt" or os.environ.get("OFFICEWORK_SOCK"):
         return "aiseed-office"
-    for 名 in ("aiseed-office", 単体):
+    for each in ("aiseed-office", alone):
         try:
-            if _alive(sock_path(名)):
-                return 名
+            if _alive(sock_path(each)):
+                return each
         except OfficeworkError:
             break
     return "aiseed-office"

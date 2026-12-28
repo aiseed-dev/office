@@ -24,18 +24,18 @@ from pathlib import Path
 NE = Path(__file__).resolve().parent.parent
 
 # 読み手の原文。ここに名前が出てくれば「見ている」とみなします
-YOMITE = [
+READERS = [
     "ooxml/src/read.rs", "ooxml/src/theme.rs", "ooxml/src/write.rs",
     "sheet/src/xlsx/read.rs", "sheet/src/xlsx/theme.rs", "sheet/src/xlsx/styles.rs",
     "sheet/src/xlsx/write.rs", "engine/src/doc.rs", "engine/src/layout.rs",
     "engine/src/theme.rs", "paper/src/lib.rs", "paper/src/grid.rs",
 ]
 # The parts of a reader that stand in a folder of its name
-YOMITE += sorted(str(p.relative_to(NE)) for y in YOMITE for p in (NE / y).with_suffix("").glob("*.rs"))
+READERS += sorted(str(p.relative_to(NE)) for y in READERS for p in (NE / y).with_suffix("").glob("*.rs"))
 
 # **わざと見ない札**と、その理由。ここに書いた物は数から外します。
 # 理由を書けない物は外しません — 黙って落とす所を作らないためです
-WAZATO = {
+ON_PURPOSE = {
     "chart": "グラフの模型は持たない(描くのは matplotlib。原文は持ち越す)",
     "chartSpace": "同上",
     "extLst": "拡張の入れ物。中身は版ごとに違い、原文のまま持ち越す",
@@ -82,7 +82,7 @@ WAZATO = {
 # **見ているのに一覧へ出る物**と、その理由。
 # 属性の中には「解決済みの値が別の属性に入っている」ものがあり、
 # こちらの属性を読まなくても正しい色が出ます
-KAIKETSU_ZUMI = {
+SOLVED = {
     "themeColor": "w:val に解決済みの色が入っている(テーマを変えると Word が書き直す)",
     "themeFill": "w:fill に解決済みの色が入っている",
     "themeFillTint": "同上", "themeFillShade": "同上",
@@ -91,26 +91,26 @@ KAIKETSU_ZUMI = {
 
 def part_tags(xml: str):
     """1つの部品に出てくる札と属性を数える"""
-    fuda = Counter(re.findall(r"<([A-Za-z0-9]+:[A-Za-z0-9_]+)", xml))
-    zoku = Counter(re.findall(r"\s([A-Za-z0-9]+:[A-Za-z0-9_]+)=\"", xml))
-    return fuda, zoku
+    tags = Counter(re.findall(r"<([A-Za-z0-9]+:[A-Za-z0-9_]+)", xml))
+    attrs = Counter(re.findall(r"\s([A-Za-z0-9]+:[A-Za-z0-9_]+)=\"", xml))
+    return tags, attrs
 
 def main(argv):
-    mato = [Path(a) for a in argv[1:]]
-    if not mato:
+    targets = [Path(a) for a in argv[1:]]
+    if not targets:
         for d in (Path.home() / "dev/test",):
-            mato += sorted(d.rglob("*.docx")) + sorted(d.rglob("*.xlsx"))
-        mato = [p for p in mato if "~$" not in p.name][:40]
-    if not mato:
+            targets += sorted(d.rglob("*.docx")) + sorted(d.rglob("*.xlsx"))
+        targets = [p for p in targets if "~$" not in p.name][:40]
+    if not targets:
         print("見るファイルがありません")
         return 0
 
     src = "\n".join(
-        (NE / f).read_text(encoding="utf-8") for f in YOMITE if (NE / f).exists()
+        (NE / f).read_text(encoding="utf-8") for f in READERS if (NE / f).exists()
     )
 
-    fuda, zoku = Counter(), Counter()
-    for p in mato:
+    tags, attrs = Counter(), Counter()
+    for p in targets:
         try:
             z = zipfile.ZipFile(p)
         except Exception:
@@ -123,28 +123,28 @@ def main(argv):
             except Exception:
                 continue
             a, b = part_tags(x)
-            fuda.update(a)
-            zoku.update(b)
+            tags.update(a)
+            attrs.update(b)
 
-    def mite_iru(name: str) -> bool:
+    def looks_at(name: str) -> bool:
         tan = name.split(":", 1)[1]
         # 読み手は接頭辞を落として見ることが多いので、名前だけで探します
         return (f'"{tan}"' in src or f"b\"{tan}\"" in src or f"<w:{tan}" in src
                 or f"<a:{tan}" in src or f"{tan}=" in src or f'"{name}"' in src)
 
-    for na, kaz, midashi in ((fuda, "札", "= 見ていない札"), (zoku, "属性", "= 見ていない属性")):
-        nai = [(n, c) for n, c in na.items()
-               if not mite_iru(n)
-               and n not in WAZATO and n.split(":", 1)[1] not in WAZATO
-               and n.split(":", 1)[1] not in KAIKETSU_ZUMI]
-        nai.sort(key=lambda t: -t[1])
-        miru = len(na) - len(nai)
-        print(f"\n{midashi}(全 {len(na)} 種のうち {miru} 種は触れている)")
-        for n, c in nai[:40]:
+    for name_of, kaz, heading in ((tags, "札", "= 見ていない札"), (attrs, "属性", "= 見ていない属性")):
+        lacking = [(n, c) for n, c in name_of.items()
+               if not looks_at(n)
+               and n not in ON_PURPOSE and n.split(":", 1)[1] not in ON_PURPOSE
+               and n.split(":", 1)[1] not in SOLVED]
+        lacking.sort(key=lambda t: -t[1])
+        n_seen = len(name_of) - len(lacking)
+        print(f"\n{heading}(全 {len(name_of)} 種のうち {n_seen} 種は触れている)")
+        for n, c in lacking[:40]:
             print(f"  {c:6d} 回  {n}")
-        if len(nai) > 40:
-            print(f"  … ほか {len(nai) - 40} 種")
-    print(f"\n見たファイル {len(mato)} 個")
+        if len(lacking) > 40:
+            print(f"  … ほか {len(lacking) - 40} 種")
+    print(f"\n見たファイル {len(targets)} 個")
     return 0
 
 if __name__ == "__main__":

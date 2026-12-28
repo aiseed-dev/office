@@ -119,17 +119,17 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     root, out = os.path.expanduser(a.root), os.path.expanduser(a.out)
-    mokuroku, kekka = os.path.join(root, "目録.tsv"), os.path.join(root, "結果.tsv")
-    for f in (mokuroku, kekka):
+    catalogue, results = os.path.join(root, "目録.tsv"), os.path.join(root, "結果.tsv")
+    for f in (catalogue, results):
         if not os.path.exists(f):
             raise SystemExit(f"ありません: {f}")
     os.makedirs(out, exist_ok=True)
 
     titles = {}
-    for c in tsv(mokuroku):
+    for c in tsv(catalogue):
         titles[c[0]] = (c[1], c[2], c[3])  # kind, English title, Japanese title
     res = {}
-    for c in tsv(kekka):
+    for c in tsv(results):
         c += [""] * (9 - len(c))
         res[(c[0], c[1])] = c
 
@@ -168,7 +168,7 @@ def main(argv=None):
     parts = []
     for g in guids:
         kind, t_en, t_ja = titles.get(g, ("", "", ""))
-        chigau = any(res.get((g, loc), [""] * 9)[6] == "×" for loc in LOCALES)
+        differs = any(res.get((g, loc), [""] * 9)[6] == "×" for loc in LOCALES)
         body = []
         for loc in LOCALES:
             c = res.get((g, loc))
@@ -187,7 +187,7 @@ def main(argv=None):
         link_en = PAGE.format(lang="en", kind=kind)
         link_ja = PAGE.format(lang="ja", kind=kind)
         parts.append(
-            f'<div class="card{" chigau" if chigau else ""}">'
+            f'<div class="card{" chigau" if differs else ""}">'
             f'<p class="title">{html.escape(t_en)}</p>'
             f'<p class="title2">{html.escape(t_ja)}</p>'
             f'<p class="kind">種類: {html.escape(kind)} — '

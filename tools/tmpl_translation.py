@@ -15,7 +15,7 @@ DESIGN(2026-08-21)のとおり、まず本家(ONLYOFFICE、`vendor/web-apps`)を
 うちの日本語(`ui/gen_tmpl_words.py` の WORDS)は表の見出し用に短くして
 あるので、出どころの英語とそのままでは合いません。そこで**日本語で照合**
 しました。出どころの日本語がうちの日本語と同じ意味なら、その英語の綴りで
-13 言語を引いてよい、と決めています。決めた綴りが下の `HIKU` です。
+13 言語を引いてよい、と決めています。決めた綴りが下の `CHOSEN` です。
 
 ## LibreOffice の訳の取り出し方
 
@@ -35,18 +35,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 I18N = ROOT / "ui/i18n"
-HONKE = ROOT / "vendor/web-apps/apps"
+UPSTREAM = ROOT / "vendor/web-apps/apps"
 
 LOCS = ["de", "es", "fr", "id", "it", "ko", "pt", "pt-br", "ru", "tr", "vi", "zh", "zh-tw"]
 # 出どころごとの言語の綴り
-HONKE_LOC = {"pt-br": "pt", "pt": "pt-pt"}
+UPSTREAM_LOC = {"pt-br": "pt", "pt": "pt-pt"}
 LO_LOC = {"zh": "zh-cn"}
 APPS = ["spreadsheeteditor", "documenteditor", "presentationeditor", "pdfeditor"]
 
 # **記号 → 出どころで引く英語の綴り。**
 #
 # `None` は「どちらにも無い」。英語のまま残します。
-HIKU = {
+CHOSEN = {
     "col_width": "Column width",
     "row_height": "Row height",
     "page_break": "Page Break",
@@ -134,7 +134,7 @@ HIKU = {
 # 2026-08-27 に、本家と LibreOffice を全語・全言語で突き合わせて見つけました。
 # 値は (どこが誤りか, 代わりに引く英語)。**代わりの綴りが `None` なら、
 # 同じ綴りを LibreOffice から引きます。**
-HONKE_WRONG = {
+UPSTREAM_WRONG = {
     # 「行の高さ」が「列の高さ」になっています(行と列が逆)
     ("row_height", "zh"): ("行と列が逆", None),
     # 「テーマ色」の3字目が抜けています(主題顏 → 佈景主題色彩)
@@ -151,13 +151,13 @@ HONKE_WRONG = {
 }
 
 
-def honke(loc):
+def upstream(loc):
     """本家の (英語 → その言語) の表。同じ英語に複数あれば多い方を採る"""
     pairs = {}
     for app in APPS:
         for kind in ["main", "mobile", "embed"]:
-            en_p = HONKE / app / kind / "locale/en.json"
-            lo_p = HONKE / app / kind / f"locale/{loc}.json"
+            en_p = UPSTREAM / app / kind / "locale/en.json"
+            lo_p = UPSTREAM / app / kind / f"locale/{loc}.json"
             if not en_p.exists() or not lo_p.exists():
                 continue
             en = json.loads(en_p.read_text(encoding="utf-8"))
@@ -196,12 +196,12 @@ def libre(base, loc):
 
 
 # 訳さなくてよい語(記号や商標)。これが残っていても未訳とはしません
-SONOMAMA = {"zoom", "text", "format", "item", "level", "type", "r1c1"}
+AS_IT_IS = {"zoom", "text", "format", "item", "level", "type", "r1c1"}
 # ラテン文字で書く言語。ここに他の文字体系が混ざっていたら字化けです
 LATIN = {"de", "es", "fr", "id", "it", "pt", "pt-br", "tr", "vi"}
 
 
-def moji_ga_majitteiru(v, loc):
+def has_foreign_letters(v, loc):
     """別の文字体系が混ざっていないか。
 
     ポルトガル語の `Тexto` は、頭の T がキリル文字です(2026-08-27 に
@@ -210,7 +210,7 @@ def moji_ga_majitteiru(v, loc):
     return loc in LATIN and any("\u0400" <= c <= "\u04ff" or "\u3000" <= c for c in v)
 
 
-def eigo_no_mama(v, en):
+def still_english(v, en):
     """英語のまま残っているか。
 
     **これだけでは落としません。** その言語にも同じ綴りの語があります
@@ -269,65 +269,65 @@ def main():
     args = ap.parse_args()
 
     ja = json.loads((I18N / "ja.json").read_text(encoding="utf-8"))
-    tsuka = {}
-    nokori = set()
+    used = {}
+    left = set()
     for loc in LOCS:
         cur = json.loads((I18N / f"{loc}.json").read_text(encoding="utf-8"))
-        oo = honke(HONKE_LOC.get(loc, loc))
+        oo = upstream(UPSTREAM_LOC.get(loc, loc))
         lo = libre(args.lo, LO_LOC.get(loc, loc))
-        tuita = 0
-        for sym, how in HIKU.items():
+        n_filled = 0
+        for sym, how in CHOSEN.items():
             if sym in cur:
                 continue
             if how is None:
-                nokori.add(sym)
+                left.add(sym)
                 continue
             if isinstance(how, tuple):
                 v = common_of([cur.get(k, "") for k in how[1]])
-                moto = "既にある訳から"
+                source = "既にある訳から"
                 if not v:
                     # 共通の言葉が取れない言語(修飾が語尾で形を変える)は
                     # 出どころから引きます
                     v = oo.get(how[0]) or lo.get(how[0])
-                    moto = "本家 / LibreOffice"
+                    source = "本家 / LibreOffice"
             else:
                 # **この語だけの差し替え。** 表の外へ持ち出さないよう、
                 # 出どころは別の名前で受けます
-                oo1 = oo
-                if (sym, loc) in HONKE_WRONG:
-                    _, kawari = HONKE_WRONG[(sym, loc)]
-                    if kawari:
-                        how = kawari      # 別の綴りで引き直します
+                oo_first = oo
+                if (sym, loc) in UPSTREAM_WRONG:
+                    _, instead = UPSTREAM_WRONG[(sym, loc)]
+                    if instead:
+                        how = instead      # 別の綴りで引き直します
                     else:
-                        oo1 = {}          # 同じ綴りを LibreOffice からだけ
-                v, moto = oo1.get(how), "本家"
-                hoka = lo.get(how)
-                if v and moji_ga_majitteiru(v, loc) and hoka:
-                    v, moto = hoka, "LibreOffice(本家の字が混ざる)"
-                elif v and eigo_no_mama(v, how) and hoka and not eigo_no_mama(hoka, how):
+                        oo_first = {}          # 同じ綴りを LibreOffice からだけ
+                v, source = oo_first.get(how), "本家"
+                other = lo.get(how)
+                if v and has_foreign_letters(v, loc) and other:
+                    v, source = other, "LibreOffice(本家の字が混ざる)"
+                elif v and still_english(v, how) and other and not still_english(other, how):
                     # 本家が英語のまま。LibreOffice が訳しているならそちら
-                    v, moto = hoka, "LibreOffice(本家が未訳)"
+                    v, source = other, "LibreOffice(本家が未訳)"
                 if not v:
-                    v, moto = lo.get(how), "LibreOffice"
+                    v, source = lo.get(how), "LibreOffice"
                 if not v:
                     # 出どころによって頭が大文字だったりします。
                     # **同じ綴りの大小違いだけ**を受けます(別の語は見ません)
-                    for cat, name in [(oo1, "本家"), (lo, "LibreOffice")]:
+                    for cat, name in [(oo_first, "本家"), (lo, "LibreOffice")]:
                         for k, x in cat.items():
                             if k.lower() == how.lower():
-                                v, moto = x, name
+                                v, source = x, name
                                 break
                         if v:
                             break
-            if v and isinstance(how, str) and moji_ga_majitteiru(v, loc):
+            if v and isinstance(how, str) and has_foreign_letters(v, loc):
                 v = None  # 字が混ざっています。英語のまま残します
             if not v:
-                nokori.add(sym)
+                left.add(sym)
                 continue
             cur[sym] = v
-            tsuka[moto] = tsuka.get(moto, 0) + 1
-            tuita += 1
-        print(f"{loc}: {tuita} 語を入れました")
+            used[source] = used.get(source, 0) + 1
+            n_filled += 1
+        print(f"{loc}: {n_filled} 語を入れました")
         if args.write:
             # **並びも字下げも元のまま。** 鍵を並べ替えると、訳を1語
             # 足しただけで 2,000 行の差分になり、何を足したか読めません
@@ -336,10 +336,10 @@ def main():
                 json.dumps(cur, ensure_ascii=False, indent=1) + "\n",
                 encoding="utf-8",
             )
-    print("\n出どころ:", ", ".join(f"{k} {v}" for k, v in sorted(tsuka.items(), key=lambda kv: -kv[1])))
-    if nokori:
-        print(f"\n英語のまま残した語 {len(nokori)}(出どころに無い語です):")
-        for s in sorted(nokori):
+    print("\n出どころ:", ", ".join(f"{k} {v}" for k, v in sorted(used.items(), key=lambda kv: -kv[1])))
+    if left:
+        print(f"\n英語のまま残した語 {len(left)}(出どころに無い語です):")
+        for s in sorted(left):
             print(f"  {s:22} {ja.get(s, '')}")
     if not args.write:
         print("\n(--write を付けると書き込みます)")

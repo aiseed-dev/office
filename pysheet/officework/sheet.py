@@ -194,7 +194,7 @@ class GradientFill:
         self.stop = list(stop)
 
     @property
-    def _kumi(self):
+    def _as_pair(self):
         """(角度, [(位置, 色), …])。エンジンへ渡す形"""
         n = max(1, len(self.stop) - 1)
         return (float(self.degree),
@@ -724,7 +724,7 @@ class SheetProtection:
     """
 
     # openpyxl の名前 → エンジンの名前。openpyxl は「禁じる」向き
-    KINSHI = {
+    FORBIDS = {
         "formatCells": "format_cells",
         "formatColumns": "format_cols",
         "formatRows": "format_rows",
@@ -739,7 +739,7 @@ class SheetProtection:
         "objects": "objects",
     }
     # openpyxl の「許す」向きの名前
-    YURUSU = {
+    ALLOWS = {
         "selectLockedCells": "select_locked",
         "selectUnlockedCells": "select_unlocked",
     }
@@ -764,18 +764,18 @@ class SheetProtection:
 
     def __getattr__(self, name):
         allow = set(self._s._s.protect_allow)
-        if name in self.KINSHI:
-            return self.KINSHI[name] not in allow      # 禁じる向き
-        if name in self.YURUSU:
-            return self.YURUSU[name] in allow
+        if name in self.FORBIDS:
+            return self.FORBIDS[name] not in allow      # 禁じる向き
+        if name in self.ALLOWS:
+            return self.ALLOWS[name] in allow
         raise AttributeError(name)
 
     def __setattr__(self, name, value):
-        if name in self.KINSHI or name in self.YURUSU:
-            uchi = self.KINSHI.get(name) or self.YURUSU[name]
-            hoshii = (not value) if name in self.KINSHI else bool(value)
+        if name in self.FORBIDS or name in self.ALLOWS:
+            inner_path = self.FORBIDS.get(name) or self.ALLOWS[name]
+            forbid = (not value) if name in self.FORBIDS else bool(value)
             allow = set(self._s._s.protect_allow)
-            allow.add(uchi) if hoshii else allow.discard(uchi)
+            allow.add(inner_path) if forbid else allow.discard(inner_path)
             self._s._s.protect_allow = sorted(allow)
             return
         object.__setattr__(self, name, value)
@@ -824,7 +824,7 @@ def _serial_to_datetime(v, nf, epoch):
         return datetime.timedelta(days=float(v))
     body = _fmt_body(nf)
     hi = any(t in body for t in "hs") or "m" in body and ":" in body
-    hizuke = any(t in body for t in "yd")
+    has_day = any(t in body for t in "yd")
     # 1904 起点でないブックは、通し番号 60 までが1日ずれています
     days = int(v)
     frac = float(v) - days
@@ -834,9 +834,9 @@ def _serial_to_datetime(v, nf, epoch):
         at = epoch + datetime.timedelta(days=days, seconds=round(frac * 86400))
     except OverflowError:
         return v
-    if hi and not hizuke:
+    if hi and not has_day:
         return at.time()
-    if hizuke and not hi:
+    if has_day and not hi:
         return at.date()
     return at
 
@@ -919,7 +919,7 @@ class Cell:
         します。書く側は先に済んでいて、読む側だけが数のままでした
         (2026-08-27、test/basic_xlsx.py の唯一の赤)。
         """
-        v = self.parent.nama(self.coordinate)
+        v = self.parent.raw_value(self.coordinate)
         if isinstance(v, bool) or not isinstance(v, (int, float)):
             return v
         nf = self._fmt().get("number_format")
@@ -936,7 +936,7 @@ class Cell:
         # openpyxl と同じ札: 'f' 式・'s' 文字・'b' 真偽・'n' 数と空
         if self.parent.formula(self.coordinate) is not None:
             return "f"
-        v = self.parent.nama(self.coordinate)
+        v = self.parent.raw_value(self.coordinate)
         if isinstance(v, bool):
             return "b"
         if isinstance(v, str):
@@ -957,10 +957,10 @@ class Cell:
         # **書式が言っていない所は、ブックの標準の書体です**(2026-09-01)。
         # openpyxl も styles.xml の最初の書体を返します。None を返すと、
         # 「このセルは書体を持たない」と読めてしまいます
-        kitei = self.parent.parent.default_font or (None, None)
+        defaults = self.parent.parent.default_font or (None, None)
         return Font(
-            name=d.get("font") or kitei[0],
-            size=d.get("size") or kitei[1],
+            name=d.get("font") or defaults[0],
+            size=d.get("size") or defaults[1],
             bold=d.get("bold", False),
             italic=d.get("italic", False),
             underline="single" if d.get("underline") else None,
@@ -1031,7 +1031,7 @@ class Cell:
         if isinstance(v, GradientFill):
             if len(v.stop) < 2:
                 raise ValueError("階調には色が2つ以上要ります")
-            self.parent.set_fmt(self.coordinate, gradient=v._kumi)
+            self.parent.set_fmt(self.coordinate, gradient=v._as_pair)
             return
         pt = getattr(v, "patternType", None)
         if pt is None:
@@ -1129,7 +1129,7 @@ class Cell:
     def internal_value(self):
         """**中に入っている値そのもの。** 日付の表示形式でも通し番号のまま
         返ります(`value` は datetime に直します)。openpyxl と同じ役です。"""
-        return self.parent.nama(self.coordinate)
+        return self.parent.raw_value(self.coordinate)
 
     @property
     def has_style(self):
@@ -1156,7 +1156,7 @@ class Cell:
         # なります(2026-08-27 に踏みました)
         if not _is_date_fmt(self._fmt().get("number_format")):
             return False
-        v = self.parent.nama(self.coordinate)
+        v = self.parent.raw_value(self.coordinate)
         return isinstance(v, (int, float)) and not isinstance(v, bool)
 
     @property
@@ -1300,7 +1300,7 @@ class Sheet(NoStrayAttributes):
             return self["{}:{}".format(key.start, key.stop)]
         # ws[1] / ws[1:3] — 行番号
         if isinstance(key, int):
-            return self._gyou(key)
+            return self._row_cells(key)
         if not isinstance(key, str):
             raise TypeError("セルの指し方が分かりません: {!r}".format(key))
         t = key.replace("$", "").strip()
@@ -1308,21 +1308,21 @@ class Sheet(NoStrayAttributes):
             a, _, b = t.partition(":")
             # 行番号だけの範囲("2:5")と列文字だけの範囲("A:C")
             if a.isdigit() and b.isdigit():
-                return tuple(self._gyou(r) for r in range(int(a), int(b) + 1))
+                return tuple(self._row_cells(r) for r in range(int(a), int(b) + 1))
             if a.isalpha() and b.isalpha():
                 return tuple(
-                    self._retsu(_col_letter(c))
+                    self._column_cells(_col_letter(c))
                     for c in range(_col_index(a), _col_index(b) + 1)
                 )
-            return self._hani(t)
+            return self._cells_of(t)
         if t.isdigit():
-            return self._gyou(int(t))
+            return self._row_cells(int(t))
         if t.isalpha():
-            return self._retsu(t)
+            return self._column_cells(t)
         r, c = _cell_rc(t)
         return Cell(self, r, c)
 
-    def _hani(self, ref):
+    def _cells_of(self, ref):
         """"A1:C3" を Cell の組の組に"""
         a, _, b = ref.partition(":")
         (r0, c0), (r1, c1) = _cell_rc(a), _cell_rc(b)
@@ -1335,26 +1335,29 @@ class Sheet(NoStrayAttributes):
             for r in range(r0, r1 + 1)
         )
 
-    def _gyou(self, row):
+    def _row_cells(self, row):
         """その行の Cell。**使っている列の幅まで**(本家と同じ)"""
         if row < 1:
             raise ValueError("行は1から数えます: {}".format(row))
-        haba = max(1, self.max_column)
-        return tuple(Cell(self, row, c) for c in range(1, haba + 1))
+        span = max(1, self.max_column)
+        return tuple(Cell(self, row, c) for c in range(1, span + 1))
 
-    def _retsu(self, letters):
+    def _column_cells(self, letters):
         """その列の Cell。**使っている行の高さまで**(本家と同じ)"""
         c = _col_index(letters)
-        takasa = max(1, self.max_row)
-        return tuple(Cell(self, r, c) for r in range(1, takasa + 1))
+        n_rows = max(1, self.max_row)
+        return tuple(Cell(self, r, c) for r in range(1, n_rows + 1))
 
     def __setitem__(self, key, value):
         self._s[key] = value
 
-    def nama(self, key):
+    def raw_value(self, key):
         """**セルの生の値。** `ws["A1"]` は Cell を返すので、値そのものが
         要るときはこちらです(`Cell.value` が使います)。"""
         return self._s[key]
+
+    #: The name of before 0.24
+    nama = raw_value
 
     def formula(self, key):
         return self._s.formula(key)
@@ -1688,10 +1691,10 @@ class Sheet(NoStrayAttributes):
         # 作ってから `ws.add_chart(図, "E2")` と置きます。第1引数が入れ物
         # なら、そこから種類と範囲を取り出します
         if isinstance(kind, _chart._OpenpyxlChart):
-            hako = kind
+            chart_box = kind
             if args:
                 at = args[0]
-            k = hako._hiku()
+            k = chart_box._draw_args()
             kind = k["kind"]
             data = k["data"]
             categories = k["categories"]
@@ -1702,83 +1705,83 @@ class Sheet(NoStrayAttributes):
         if data is None:
             raise TypeError("add_chart には data が要ります")
 
-        atai = self._hani_no_atai(data)
-        名 = self._hani_no_atai(categories, moji=True) if categories else None
-        if 名 and 名 and isinstance(名[0], list):
-            名 = [r[0] for r in 名]
-        yaku = {"bar": _chart.bar, "line": _chart.line,
+        numbers = self._values_of(data)
+        labels = self._values_of(categories, as_text=True) if categories else None
+        if labels and labels and isinstance(labels[0], list):
+            labels = [r[0] for r in labels]
+        makers = {"bar": _chart.bar, "line": _chart.line,
                 "pie": _chart.pie, "doughnut": _chart.pie,
                 "area": _chart.area, "radar": _chart.radar,
                 "scatter": _chart.scatter, "bubble": _chart.scatter,
                 "stock": _chart.stock, "surface": _chart.surface,
                 "projected_pie": _chart.projected_pie}
-        if kind not in yaku:
+        if kind not in makers:
             raise ValueError(
                 "図の種類に「{}」はありません。使えるのは {}".format(
-                    kind, " / ".join(sorted(yaku))))
+                    kind, " / ".join(sorted(makers))))
         if kind in ("scatter", "bubble"):
             # **散布は (x, y) の組**が要ります。範囲を渡したときは、
             # 1列目を x、2列目を y と見ます(openpyxl の Series と同じ)
-            kumi = atai
-            if kumi and not isinstance(kumi[0], (list, tuple)):
-                kumi = [[float(i + 1), float(v)] for i, v in enumerate(kumi)]
-            elif len(kumi) >= 2 and isinstance(kumi[0], list):
-                kumi = list(zip(kumi[0], kumi[1]))
+            groups = numbers
+            if groups and not isinstance(groups[0], (list, tuple)):
+                groups = [[float(i + 1), float(v)] for i, v in enumerate(groups)]
+            elif len(groups) >= 2 and isinstance(groups[0], list):
+                groups = list(zip(groups[0], groups[1]))
             if kind == "bubble" and "size" not in kw:
-                kw["size"] = [abs(float(p[1])) ** 0.5 * 2.0 for p in kumi]
-            return yaku[kind](self, at, list(kumi), title=title, width=width,
+                kw["size"] = [abs(float(p[1])) ** 0.5 * 2.0 for p in groups]
+            return makers[kind](self, at, list(groups), title=title, width=width,
                               height=height, color=color, **kw)
         if kind == "stock":
             # **高値・安値・終値の3つの列**が要ります(あれば4つ目が始値)
-            hashira = atai if atai and isinstance(atai[0], list) else [atai]
-            if len(hashira) < 3:
+            bars = numbers if numbers and isinstance(numbers[0], list) else [numbers]
+            if len(bars) < 3:
                 raise ValueError("高安終値には高値・安値・終値の3列が要ります")
-            return yaku[kind](self, at, hashira[0], hashira[1], hashira[2],
-                              hashira[3] if len(hashira) > 3 else None, 名,
+            return makers[kind](self, at, bars[0], bars[1], bars[2],
+                              bars[3] if len(bars) > 3 else None, labels,
                               title=title, width=width, height=height,
                               color=color, **kw)
         if kind == "surface":
             # 等高線は数の格子。範囲は行の並びのまま渡します
-            koushi = atai if atai and isinstance(atai[0], list) else [atai]
-            return yaku[kind](self, at, koushi, title=title, width=width,
+            grid_rows = numbers if numbers and isinstance(numbers[0], list) else [numbers]
+            return makers[kind](self, at, grid_rows, title=title, width=width,
                               height=height, color=color, **kw)
         if kind == "projected_pie":
-            hira = [v for r in atai for v in (r if isinstance(r, list) else [r])]
-            return yaku[kind](self, at, hira, 名, title=title, width=width,
+            flat = [v for r in numbers for v in (r if isinstance(r, list) else [r])]
+            return makers[kind](self, at, flat, labels, title=title, width=width,
                               height=height, color=color, **kw)
         if kind == "radar":
-            return yaku[kind](self, at, atai, 名, title=title, width=width,
+            return makers[kind](self, at, numbers, labels, title=title, width=width,
                               height=height, color=color, **kw)
         if kind in ("pie", "doughnut"):
-            hira = [v for r in atai for v in (r if isinstance(r, list) else [r])]
-            return yaku[kind](self, at, hira, 名, title=title, width=width,
+            flat = [v for r in numbers for v in (r if isinstance(r, list) else [r])]
+            return makers[kind](self, at, flat, labels, title=title, width=width,
                               height=height, color=color,
                               hole=0.5 if kind == "doughnut" else 0.0, **kw)
-        return yaku[kind](self, at, atai, 名, title=title, width=width,
+        return makers[kind](self, at, numbers, labels, title=title, width=width,
                           height=height, color=color, **kw)
 
-    def _hani_no_atai(self, hani, *, moji=False):
+    def _values_of(self, reference, *, as_text=False):
         """範囲("B3:C7")を値の列にする。**列ごとに1つの系列**です。
 
         1行目が字なら系列の名前とみて外します(openpyxl の
         `from_rows=False` と同じ見方)。数の列をそのまま渡してもかまいません。
         """
-        if not isinstance(hani, str):
-            return list(hani)
-        cells = self[hani] if ":" in hani else ((self[hani],),)
-        hyou = [[c.value for c in row] for row in cells]
-        if not hyou:
+        if not isinstance(reference, str):
+            return list(reference)
+        cells = self[reference] if ":" in reference else ((self[reference],),)
+        cell_rows = [[c.value for c in row] for row in cells]
+        if not cell_rows:
             return []
-        if moji:
-            return [str(r[0]) if r[0] is not None else "" for r in hyou]
+        if as_text:
+            return [str(r[0]) if r[0] is not None else "" for r in cell_rows]
         # 1行目が全部字なら見出し
-        if len(hyou) > 1 and all(isinstance(v, str) for v in hyou[0]):
-            hyou = hyou[1:]
+        if len(cell_rows) > 1 and all(isinstance(v, str) for v in cell_rows[0]):
+            cell_rows = cell_rows[1:]
         # 列ごとに縦に読み替えます
-        keiretsu = [[r[c] for r in hyou] for c in range(len(hyou[0]))]
-        kazu = [[float(v) for v in k if isinstance(v, (int, float))] for k in keiretsu]
-        kazu = [k for k in kazu if k]
-        return kazu if len(kazu) > 1 else (kazu[0] if kazu else [])
+        series_cols = [[r[c] for r in cell_rows] for c in range(len(cell_rows[0]))]
+        number_cols = [[float(v) for v in k if isinstance(v, (int, float))] for k in series_cols]
+        number_cols = [k for k in number_cols if k]
+        return number_cols if len(number_cols) > 1 else (number_cols[0] if number_cols else [])
 
     # ── 条件付き書式 — openpyxl の Font / PatternFill をそのまま受ける ──
     #
@@ -1787,15 +1790,15 @@ class Sheet(NoStrayAttributes):
     # **両方の書き方が通る** — 色を字で渡しても構いません
 
     @staticmethod
-    def _mitame(font=None, fill=None, **kw):
+    def _look(font=None, fill=None, **kw):
         """openpyxl の Font / PatternFill を、色と飾りの鍵にほどく"""
         out = dict(kw)
         if font is not None:
-            for uchi, honke in [("color", "color"), ("bold", "bold"),
+            for inner_path, attr in [("color", "color"), ("bold", "bold"),
                                 ("italic", "italic"), ("strike", "strike")]:
-                v = getattr(font, honke, None)
-                if v is not None and out.get(uchi) is None:
-                    out[uchi] = _rgb_of(v) if uchi == "color" else bool(v)
+                v = getattr(font, attr, None)
+                if v is not None and out.get(inner_path) is None:
+                    out[inner_path] = _rgb_of(v) if inner_path == "color" else bool(v)
             u = getattr(font, "underline", None)
             if u is not None and out.get("underline") is None:
                 out["underline"] = u not in (None, "none", False)
@@ -1806,13 +1809,13 @@ class Sheet(NoStrayAttributes):
     def conditional_formatting_cellis(self, range, op, value, value2=None, **kw):
         self._s.conditional_formatting_cellis(
             range, op, str(value), None if value2 is None else str(value2),
-            **self._mitame(**kw))
+            **self._look(**kw))
 
     def conditional_formatting_formula(self, range, formula, **kw):
-        self._s.conditional_formatting_formula(range, formula, **self._mitame(**kw))
+        self._s.conditional_formatting_formula(range, formula, **self._look(**kw))
 
     def conditional_formatting_duplicates(self, range, unique=False, **kw):
-        self._s.conditional_formatting_duplicates(range, unique=unique, **self._mitame(**kw))
+        self._s.conditional_formatting_duplicates(range, unique=unique, **self._look(**kw))
 
     def add_pivot(self, src, at, rows, value, cols=None, agg="sum", totals=True,
                   subtotals=False, grand_label=None, subtotal_label=None):
@@ -1891,15 +1894,15 @@ class Sheet(NoStrayAttributes):
         # **openpyxl's `Image` keeps the name of the part in `path`**
         # (`/xl/media/image1.png`). The real data is on the `ref` side, which can
         # be a path, an open file, or a PIL image.
-        moto = getattr(img, "ref", None) or getattr(img, "path", None) or img
-        if hasattr(moto, "read"):          # 開いたファイル
-            moto = moto.read()
-        elif hasattr(moto, "save") and not isinstance(moto, (str, bytes, bytearray)):
+        source = getattr(img, "ref", None) or getattr(img, "path", None) or img
+        if hasattr(source, "read"):          # 開いたファイル
+            source = source.read()
+        elif hasattr(source, "save") and not isinstance(source, (str, bytes, bytearray)):
             # PIL の絵。PNG にして渡します
             import io
             buf = io.BytesIO()
-            moto.save(buf, format="PNG")
-            moto = buf.getvalue()
+            source.save(buf, format="PNG")
+            source = buf.getvalue()
         at = anchor or getattr(img, "anchor", None) or "A1"
         at = str(getattr(at, "_from", at) or "A1")
         if not isinstance(at, str) or not at[:1].isalpha():
@@ -1908,7 +1911,7 @@ class Sheet(NoStrayAttributes):
         w = width_px if width_px is not None else getattr(img, "width", None)
         h = height_px if height_px is not None else getattr(img, "height", None)
         self._s.add_image(
-            moto if isinstance(moto, (bytes, bytearray)) else str(moto),
+            source if isinstance(source, (bytes, bytearray)) else str(source),
             at,
             None if w is None else float(w),
             None if h is None else float(h),
@@ -2233,22 +2236,22 @@ class Sheet(NoStrayAttributes):
         self._apply_validation(dv, ranges)
 
     def _apply_validation(self, dv, ranges):
-        moji = lambda name: str(getattr(dv, name, "") or "")  # noqa: E731
+        as_text = lambda name: str(getattr(dv, name, "") or "")  # noqa: E731
         for r in ranges:
             self._s.add_validation(
                 r.replace("$", ""),
-                moji("formula1"),
-                kind=moji("type"),
-                operator=moji("operator"),
-                formula2=moji("formula2"),
+                as_text("formula1"),
+                kind=as_text("type"),
+                operator=as_text("operator"),
+                formula2=as_text("formula2"),
                 allow_blank=bool(getattr(dv, "allow_blank", True)),
                 # 入力メッセージとエラーの文言(xlsx の promptTitle / prompt /
                 # errorTitle / error)。無い物は空で渡し、エンジンが省きます
-                prompt_title=moji("promptTitle"),
-                prompt=moji("prompt"),
-                error_title=moji("errorTitle"),
-                error=moji("error"),
-                error_style=moji("errorStyle") or "stop",
+                prompt_title=as_text("promptTitle"),
+                prompt=as_text("prompt"),
+                error_title=as_text("errorTitle"),
+                error=as_text("error"),
+                error_style=as_text("errorStyle") or "stop",
             )
 
     def __repr__(self):
@@ -2331,7 +2334,7 @@ class Book(NoStrayAttributes):
     """1冊のブック。エンジンの Book を包み、openpyxl の Workbook の口を足す。"""
 
     # 自分で持つ属性。ここに無い名前への代入は断ります
-    _own = ("_b", "_path", "_missing", "_bessi")
+    _own = ("_b", "_path", "_missing", "_overflow")
 
     @property
     def damaged_parts(self):
@@ -2402,7 +2405,7 @@ class Book(NoStrayAttributes):
         データのファイルと同じフォルダーから探します。
 
         表の行が様式の行に入りきらないときは、残りの行を「別紙」のシートに
-        同じ列で続けて書きます。どの表が別紙に回ったかは ``bessi`` で分かります。
+        同じ列で続けて書きます。どの表が別紙に回ったかは ``overflow`` で分かります。
 
         データに 1 つも無い名前(書き忘れや打ち間違い)は、空にしたうえで
         警告を出し、``missing`` に並べます。表の行が足りない欄と、値が空の
@@ -2415,7 +2418,7 @@ class Book(NoStrayAttributes):
         # A name missing from the data altogether is usually a slip
         # (電話番号 for 電話): it is filled with nothing like the rest, but said
         b._missing = _engine.Book.missing(form._b, data._b)
-        b._bessi = _engine.Book.overflow(form._b, data._b)
+        b._overflow = _engine.Book.overflow(form._b, data._b)
         if b._missing:
             import warnings as _warnings
             _warnings.warn("データに無い名前があります(空にしました): " + "、".join(b._missing),
@@ -2428,11 +2431,14 @@ class Book(NoStrayAttributes):
         return list(getattr(self, "_missing", None) or [])
 
     @property
-    def bessi(self):
+    def overflow(self):
         """``fill`` で、様式の行に入らず別紙に回った表です。
         (表の名前, 別紙の最初の行, 最後の行) の並びです。行はデータの表の
         何行目か(見出しの次を 1 と数えます)です。"""
-        return list(getattr(self, "_bessi", None) or [])
+        return list(getattr(self, "_overflow", None) or [])
+
+    #: The name of before 0.24
+    bessi = overflow
 
     def draw_list(self):
         """描画一覧を辞書で返します(docs/design/drawlist.ja.adoc)。
@@ -2522,8 +2528,8 @@ class Book(NoStrayAttributes):
                 "刷りたくないシートは隠してください"
             )
         if path is None:
-            moto = self._path or "ブック1"
-            path = _os.path.splitext(moto)[0] + ".pdf"
+            source = self._path or "ブック1"
+            path = _os.path.splitext(source)[0] + ".pdf"
         path = _os.path.abspath(_os.fspath(path))
         self._b.save(path, None)
         return path

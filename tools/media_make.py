@@ -240,7 +240,7 @@ def build(out: pathlib.Path) -> None:
         z.writestr("xl/media/image2.png", stamp)
 
 
-def rebake(src: pathlib.Path, out_dir: pathlib.Path) -> pathlib.Path | None:
+def bake_again(src: pathlib.Path, out_dir: pathlib.Path) -> pathlib.Path | None:
     """LibreOffice に焼き直させる。**実物の道具が何を書くかは、こちらでしか
     分からない** — 手で組んだ型紙は、自分の思い込みしか映さない。"""
     r = subprocess.run(
@@ -265,7 +265,7 @@ if __name__ == "__main__":
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
-        made = rebake(hand, pathlib.Path(tmp))
+        made = bake_again(hand, pathlib.Path(tmp))
         if made:
             lo = dest / "media_lo.xlsx"
             lo.write_bytes(made.read_bytes())

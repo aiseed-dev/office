@@ -20,17 +20,17 @@ from openpyxl.cell.text import InlineFont
 
 from officework import sheet
 
-warui = 0
+bad = 0
 
 
 def check(cond, msg):
-    global warui
+    global bad
     print(("  OK  " if cond else "× ") + msg)
     if not cond:
-        warui += 1
+        bad += 1
 
 
-def kazari(path, part="xl/sharedStrings.xml"):
+def decorated(path, part="xl/sharedStrings.xml"):
     z = zipfile.ZipFile(path)
     if part not in z.namelist():
         return False
@@ -39,7 +39,7 @@ def kazari(path, part="xl/sharedStrings.xml"):
 
 
 tmp = tempfile.mkdtemp(prefix="rich-")
-moto = os.path.join(tmp, "moto.xlsx")
+source = os.path.join(tmp, "moto.xlsx")
 
 wb = openpyxl.Workbook()
 ws = wb.active
@@ -48,25 +48,25 @@ ws["A1"] = CellRichText(
 )
 ws["A2"] = "触らない字"
 ws["A3"] = CellRichText([TextBlock(InlineFont(i=True), "斜め"), "の字"])
-wb.save(moto)
+wb.save(source)
 
 # ① 触らずに開いて保存すると、飾りが残る
-b = sheet.Book.open(moto)
+b = sheet.Book.open(source)
 out1 = os.path.join(tmp, "sonomama.xlsx")
 b.save(out1)
-check(kazari(out1), "触らずに保存して飾りが残る")
+check(decorated(out1), "触らずに保存して飾りが残る")
 check(openpyxl.load_workbook(out1)["Sheet"]["A1"].value == "赤い太字と普通の字",
       "字が読める")
 
 # ② 別のセルを触っても、飾りのセルは残る
-b2 = sheet.Book.open(moto)
+b2 = sheet.Book.open(source)
 b2[0]["B1"] = "後から足した字"
 out2 = os.path.join(tmp, "tonari.xlsx")
 b2.save(out2)
-check(kazari(out2), "隣を触っても飾りが残る")
+check(decorated(out2), "隣を触っても飾りが残る")
 
 # ③ 飾りのセルの字を書き替えたら、普通の字になる(模型に持たないので)
-b3 = sheet.Book.open(moto)
+b3 = sheet.Book.open(source)
 b3[0]["A1"] = "書き替えた字"
 out3 = os.path.join(tmp, "kaeta.xlsx")
 b3.save(out3)
@@ -77,5 +77,5 @@ check(openpyxl.load_workbook(out3)["Sheet"]["A1"].value == "書き替えた字",
 # A3 は触っていないので飾りが残る
 check("<r>" in z, "触っていない方(A3)の飾りは残る")
 
-print("OK" if warui == 0 else "{} 件おかしい".format(warui))
-sys.exit(1 if warui else 0)
+print("OK" if bad == 0 else "{} 件おかしい".format(bad))
+sys.exit(1 if bad else 0)

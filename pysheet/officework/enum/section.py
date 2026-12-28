@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
 """紙の向きなど。本家の `docx.enum.section` と同じ名前です。"""
 
-from ._moji import Hyou, Ne
+from ._values import EnumTable, EnumValue
 
-WD_ORIENT = Hyou(
+WD_ORIENT = EnumTable(
     "WD_ORIENT",
-    PORTRAIT=Ne("portrait", 0),
-    LANDSCAPE=Ne("landscape", 1),
+    PORTRAIT=EnumValue("portrait", 0),
+    LANDSCAPE=EnumValue("landscape", 1),
 )
 WD_ORIENTATION = WD_ORIENT
 
-WD_SECTION = Hyou(
+WD_SECTION = EnumTable(
     "WD_SECTION",
-    CONTINUOUS=Ne("continuous", 0),
-    NEW_PAGE=Ne("new_page", 2),
+    CONTINUOUS=EnumValue("continuous", 0),
+    NEW_PAGE=EnumValue("new_page", 2),
 )
 WD_SECTION_START = WD_SECTION
 

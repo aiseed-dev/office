@@ -277,31 +277,31 @@ def tables_or_die(path: pathlib.Path | str = RIBBON) -> dict[str, list[Tab]]:
 # 下の `_kezuru` が、実際に文字が変わったかどうかも見ます。
 
 
-def _hitotsu(src: str, hajime: str) -> str:
+def _one_block(src: str, start: str) -> str:
     """`src` の中から `hajime` で始まる最初の1行を、前後の空白ごと返す"""
     for line in src.splitlines():
-        if line.strip().startswith(hajime):
+        if line.strip().startswith(start):
             return line.strip()
-    raise RibbonError(f"崩す先が見つかりません: {hajime} で始まる行")
+    raise RibbonError(f"崩す先が見つかりません: {start} で始まる行")
 
 
-def _kaeru(src: str, hajime: str, tsukuru) -> str:
+def _replace_block(src: str, start: str, make) -> str:
     """最初の1行を `tsukuru` が作った字に置き替える。**変わらなければ落とす**"""
-    moto = _hitotsu(src, hajime)
-    out = src.replace(moto, tsukuru(moto), 1)
+    source = _one_block(src, start)
+    out = src.replace(source, make(source), 1)
     if out == src:
-        raise RibbonError(f"崩せていません: {moto}")
+        raise RibbonError(f"崩せていません: {source}")
     return out
 
 
 _BREAKS = {
-    "新しい種類 y(…)": lambda s: _kaeru(s, 'c("', lambda x: "y(" + x[2:]),
-    "マクロ書き c!(…)": lambda s: _kaeru(s, 'c("', lambda x: "c!(" + x[2:]),
-    "Tab を関数で作る": lambda s: _kaeru(
+    "新しい種類 y(…)": lambda s: _replace_block(s, 'c("', lambda x: "y(" + x[2:]),
+    "マクロ書き c!(…)": lambda s: _replace_block(s, 'c("', lambda x: "c!(" + x[2:]),
+    "Tab を関数で作る": lambda s: _replace_block(
         s, "Tab { name:", lambda x: "tab(" + x[len("Tab { name:"):].replace(", cmds: &[", ", &[")
     ),
-    "c に4つ目の引数": lambda s: _kaeru(s, 'c("', lambda x: x.replace("),", ", 1),")),
-    "/* */ で囲んで消す": lambda s: _kaeru(s, 'c("', lambda x: f"/* {x} */"),
+    "c に4つ目の引数": lambda s: _replace_block(s, 'c("', lambda x: x.replace("),", ", 1),")),
+    "/* */ で囲んで消す": lambda s: _replace_block(s, 'c("', lambda x: f"/* {x} */"),
     "表がもう1つ増える": lambda s: s + "\npub const CALC2: &[Tab] = &[];\n",
 }
 
@@ -327,13 +327,13 @@ def _self_test() -> int:
         # **崩す所で落ちたら、それも検査の失敗です。** 崩せていないのに
         # 「素通りした」と言うと、直す先を取り違えます
         try:
-            kowashita = break_it(src)
+            broken = break_it(src)
         except RibbonError as e:
             print(f"::error::{label}: {e}(**崩す側が古くなっています**)")
             bad = 1
             continue
         with tempfile.NamedTemporaryFile("w", suffix=".rs", encoding="utf-8", delete=False) as f:
-            f.write(kowashita)
+            f.write(broken)
             p = f.name
         try:
             tables(p)

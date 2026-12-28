@@ -13,14 +13,14 @@ import os
 import sys
 import tempfile
 
-warui = 0
+n_bad = 0
 
 
 def check(cond, msg):
-    global warui
+    global n_bad
     print(("  OK  " if cond else "  NG  ") + msg)
     if not cond:
-        warui += 1
+        n_bad += 1
 
 
 tmp = tempfile.mkdtemp()
@@ -81,9 +81,9 @@ ws.add_chart("bar", data="B3:C5", categories="A3:A5", at="A10",
              title="Target and actual")
 check(len(ws.shapes) > 10, "add_chart が図形を置く({} 個)".format(len(ws.shapes)))
 for kind in ["bar", "line", "pie", "doughnut"]:
-    mae = len(ws.shapes)
+    before = len(ws.shapes)
     ws.add_chart(kind, data="C3:C5", categories="A3:A5", at="A30")
-    check(len(ws.shapes) > mae, "{} が置ける".format(kind))
+    check(len(ws.shapes) > before, "{} が置ける".format(kind))
 
 from officework import chart
 
@@ -116,5 +116,5 @@ check(d3.tables[0].cell(0, 1).text == "x", "python-docx の書き方(cell)")
 check(p.runs[0].font.name is None or isinstance(p.runs[0].font.name, str),
       "python-docx の書き方(runs[0].font.name)")
 
-print("OK" if warui == 0 else "{} 件おかしい".format(warui))
-sys.exit(1 if warui else 0)
+print("OK" if n_bad == 0 else "{} 件おかしい".format(n_bad))
+sys.exit(1 if n_bad else 0)

@@ -25,7 +25,7 @@ finds its document by the environment variable ``OFFICEWORK_DOC``.
 import contextlib
 import os
 
-from .. import OfficeworkError, app_name as _相手, call as _shared_call
+from .. import OfficeworkError, app_name as _target_app, call as _shared_call
 
 __all__ = ["Doc", "attach"]
 
@@ -37,7 +37,7 @@ def _call(cmd, **kw):
     doc = os.environ.get("OFFICEWORK_DOC")
     if doc and "doc" not in kw:
         kw["doc"] = doc
-    return _shared_call(_相手("writer"), cmd, **kw)
+    return _shared_call(_target_app("writer"), cmd, **kw)
 
 
 class Doc:

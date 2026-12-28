@@ -116,10 +116,10 @@ def places(mask_a, mask_b, px_mm, limit=8):
                         stack.append((ny, nx))
             top, left = min(ys) * c, min(xs) * c
             bottom, right = min(h, (max(ys) + 1) * c), min(w, (max(xs) + 1) * c)
-            na = int(mask_a[top:bottom, left:right].sum())
+            name_of = int(mask_a[top:bottom, left:right].sum())
             nb = int(mask_b[top:bottom, left:right].sum())
             out.append((len(ys), left / px_mm, top / px_mm, (right - left) / px_mm,
-                        (bottom - top) / px_mm, na, nb))
+                        (bottom - top) / px_mm, name_of, nb))
     out.sort(key=lambda p: -p[0])
     return [p[1:] for p in out[:limit]]
 
@@ -194,8 +194,8 @@ def run(args):
             print(line)
             if args.max is not None and share > args.max:
                 bad = True
-            for x, y, pw, ph, na, nb in places(mask_a, mask_b, px_mm):
-                side = "うちだけ" if na > 2 * nb else "Word だけ" if nb > 2 * na else "両方"
+            for x, y, pw, ph, name_of, nb in places(mask_a, mask_b, px_mm):
+                side = "うちだけ" if name_of > 2 * nb else "Word だけ" if nb > 2 * name_of else "両方"
                 print(f"    x {x:5.1f} y {y:5.1f} mm、{pw:5.1f}×{ph:5.1f} mm、{side}")
             if args.out:
                 side_by_side([a, b, overlay(b, mask_a, mask_b)]).save(

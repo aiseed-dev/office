@@ -168,7 +168,7 @@ def cell_xy(app, a1):
     return (px + 46 + col * 108 + 40, py + 24 + row * 24 + 12)
 
 
-def goto(app, a1, tries=4):
+def go_to(app, a1, tries=4):
     """セルを押して、**本当にそこへ行ったか確かめる。**
 
     座標は概算なので、時々ひとつ隣に当たる。当たらないまま鍵を押すと
@@ -227,7 +227,7 @@ def main():
             ("E6", ["Control_L", "Shift_L"], "semicolon", "Ctrl+: 時刻", 5, 2, ":"),
         ):
             app.rpc({"cmd": "set", "a1": a1, "values": [[""]]})
-            goto(app, a1)
+            go_to(app, a1)
             chord_until(app, mods, key)
             app.key("Return", 0.6)
             time.sleep(0.8)   # 確定が届くまで待つ(急ぐと空のまま読む)
@@ -237,7 +237,7 @@ def main():
 
         # --- F4 参照の $ を回す ---------------------------------------
         app.rpc({"cmd": "set", "a1": "E8", "values": [["=A1"]]})
-        goto(app, "E8")
+        go_to(app, "E8")
         chord_until(app, [], "F2")  # 編集に入る(セルの式が編集欄に載る)
         st = chord_until(app, [], "F4")
         app.key("Return", 0.8)
@@ -252,7 +252,7 @@ def main():
         check("Alt+S 板が無いときはそう言う", "開いていません" in st["status"],
               st["status"][:34])
 
-        goto(app, "A2")
+        go_to(app, "A2")
         press(app, "insslicer")
         time.sleep(0.8)
         if "slicer" not in app.state()["open"]:

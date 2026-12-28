@@ -372,9 +372,9 @@ def manual_source(loc: str) -> str:
             # 本家の説明文は頭の空白と文末の句点がまちまち(188 件のうち
             # 21 件に句点が無く、2 件は頭に空白)。写すときにそろえる
             desc = info["d"].strip().replace("|", "\\|")
-            owari = "。" if ja else "."
+            end = "。" if ja else "."
             if desc and desc[-1] not in "。.!?":
-                desc += owari
+                desc += end
             out.append(f"|`{name}{args}` |{desc}")
         out.append("|===")
     return "\n".join(out) + "\n"

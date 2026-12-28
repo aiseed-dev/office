@@ -13,14 +13,14 @@ import sys
 from officework import _doc as od
 from officework import sheet
 
-warui = 0
+bad = 0
 
 
 def check(cond, msg):
-    global warui
+    global bad
     print(("  OK  " if cond else "× ") + msg)
     if not cond:
-        warui += 1
+        bad += 1
 
 
 b = sheet.Book()
@@ -81,5 +81,5 @@ try:
 except NotImplementedError:
     check(True, "table_direction は正直に断る")
 
-print("OK" if warui == 0 else "{} 件おかしい".format(warui))
-sys.exit(1 if warui else 0)
+print("OK" if bad == 0 else "{} 件おかしい".format(bad))
+sys.exit(1 if bad else 0)

@@ -878,9 +878,9 @@ if pydocx is not None:
         # 逆向き: 本家が書いた物をうちが読める
         d_o2 = pydocx.Document()
         d_o2.add_heading("題", level=2)
-        po = d_o2.add_paragraph("中央寄せ")
-        po.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        po.paragraph_format.line_spacing = 2.0
+        theirs = d_o2.add_paragraph("中央寄せ")
+        theirs.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        theirs.paragraph_format.line_spacing = 2.0
         out_o = os.path.join(t, "heading_opx.docx")
         d_o2.save(out_o)
         d_r = office_doc.Doc.open(out_o)
@@ -956,11 +956,11 @@ if pydocx is not None:
 
         # 本家の run の作法(clear が自分を返す・add_text が書式を保つ)と同じか
         d_o3 = pydocx.Document()
-        po3 = d_o3.add_paragraph("あ")
-        ro3 = po3.add_run("い")
-        ro3.bold = True
-        ro3.add_text("う")
-        check(po3.text == "あいう" and po3.runs[1].bold, "(本家の前提の確認)")
+        theirs3 = d_o3.add_paragraph("あ")
+        ours3 = theirs3.add_run("い")
+        ours3.bold = True
+        ours3.add_text("う")
+        check(theirs3.text == "あいう" and theirs3.runs[1].bold, "(本家の前提の確認)")
         r_mine = office_doc.Doc().add_paragraph("あ").add_run("い")
         r_mine.bold = True
         r_mine.add_text("う")
@@ -1406,7 +1406,7 @@ if openpyxl is not None:
     def _dump(path):
         wb = openpyxl.load_workbook(path)
         ws = wb.worksheets[0]
-        ps, pm, po = ws.page_setup, ws.page_margins, ws.print_options
+        ps, pm, theirs = ws.page_setup, ws.page_margins, ws.print_options
         spp = ws.sheet_properties.pageSetUpPr
         cf = []
         for rng, rules in ws.conditional_formatting._cf_rules.items():
@@ -1459,8 +1459,8 @@ if openpyxl is not None:
                       spp.fitToPage if spp else None),
             "margins": tuple(round(getattr(pm, k), 3)
                              for k in ("left", "right", "top", "bottom", "header", "footer")),
-            "print": (po.horizontalCentered, po.verticalCentered, bool(po.gridLines),
-                      bool(po.headings)),
+            "print": (theirs.horizontalCentered, theirs.verticalCentered, bool(theirs.gridLines),
+                      bool(theirs.headings)),
             "tab": _color(ws.sheet_properties.tabColor),
             "names": sorted((k, v.attr_text) for k, v in wb.defined_names.items()),
             "sheetnames": [(w.title, sorted((k, v.attr_text) for k, v in w.defined_names.items()))
@@ -1612,7 +1612,7 @@ if openpyxl is not None:
             sh.append([f"{i}", i + 1])
         ch = opx.chart.BarChart()
         ch.add_data(opx.chart.Reference(sh, min_col=2, min_row=1, max_row=4), titles_from_data=True)
-        info = ch._hiku()
+        info = ch._draw_args()
         check(abs(info["width"] - 15 / 2.54 * 96) < 1e-6 and abs(info["height"] - 7.5 / 2.54 * 96) < 1e-6,
               f"default chart size 15 x 7.5 cm is not in px at 96 dpi: {info['width']} x {info['height']}")
 

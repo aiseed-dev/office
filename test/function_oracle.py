@@ -32,7 +32,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CASES = HERE / "function_cases.tsv"
-KOTAE = HERE / "function_answers.tsv"
+ANSWERS = HERE / "function_answers.tsv"
 
 
 def load_cases():
@@ -176,8 +176,8 @@ def compute(src, outdir):
         encoding="utf-8",
     )
     # 出力は別の入れ物に(同じ場所だと入力と同じ名前になり、変換されない)
-    saki = outdir / "out"
-    saki.mkdir(exist_ok=True)
+    target = outdir / "out"
+    target.mkdir(exist_ok=True)
     r = subprocess.run(
         [
             "soffice",
@@ -186,14 +186,14 @@ def compute(src, outdir):
             "--convert-to",
             "xlsx",
             "--outdir",
-            str(saki),
+            str(target),
             str(src),
         ],
         capture_output=True,
         text=True,
         timeout=300,
     )
-    out = saki / (Path(src).stem + ".xlsx")
+    out = target / (Path(src).stem + ".xlsx")
     if not out.exists():
         raise SystemExit(f"LibreOffice が書き出せませんでした: {r.stderr}")
     return out
@@ -342,16 +342,16 @@ def lo_rows(cases):
     rows = suck(done, cases)
     # 2010年以降の関数は xlsx の中では `_xlfn.` を頭に付けて書く決まり。
     # 付けずに #NAME? になった式へ機械的に付けて、もう1周だけ試す
-    nokori = [
+    remaining = [
         (i, (name, formula.replace(name + "(", "_xlfn." + name + "(")))
         for i, ((name, formula), row) in enumerate(zip(cases, rows))
         if row.endswith("\t#NAME?")
     ]
-    if nokori:
+    if remaining:
         src2 = tmp / "kansu_xlfn.xlsx"
-        build_xlsx([c for _, c in nokori], src2)
+        build_xlsx([c for _, c in remaining], src2)
         done2 = compute(src2, tmp)
-        for (i, (name, _)), row2 in zip(nokori, suck(done2, [c for _, c in nokori])):
+        for (i, (name, _)), row2 in zip(remaining, suck(done2, [c for _, c in remaining])):
             v = row2.split("\t")[2]
             if v != "#NAME?":
                 # 表に載せる式は元の書き方のまま(答えだけ差し替え)
@@ -362,7 +362,7 @@ def lo_rows(cases):
 def known_cases():
     """(name, formula) pairs that already have a row in function_answers.tsv."""
     out = set()
-    for line in KOTAE.read_text(encoding="utf-8").splitlines():
+    for line in ANSWERS.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             parts = line.split("\t")
             if len(parts) >= 2:
@@ -372,7 +372,7 @@ def known_cases():
 
 def add_rows(cases, rows, who):
     """Append rows for cases that are not in the table yet; the old rows stay as they are."""
-    with KOTAE.open("a", encoding="utf-8") as f:
+    with ANSWERS.open("a", encoding="utf-8") as f:
         f.write(f"# --- 追加({who}。続きの行だけ。上の行は書き換えません) ---\n")
         f.write("\n".join(rows) + "\n")
 
@@ -485,7 +485,7 @@ def main():
         # Replace the provisional LibreOffice rows (the part after the marker line)
         # by the answers of Excel in the Windows VM. The rows above stay as they are.
         marker = "# --- 追加("
-        text = KOTAE.read_text(encoding="utf-8")
+        text = ANSWERS.read_text(encoding="utf-8")
         head = text.split(marker)[0]
         have = set()
         for line in head.splitlines():
@@ -495,7 +495,7 @@ def main():
                     have.add((parts[0].strip(), parts[1].strip()))
         new = [c for c in cases if c not in have]
         rows, version = winvm_rows(new)
-        KOTAE.write_text(
+        ANSWERS.write_text(
             head + f"# --- 追加(Excel、Windows 11 の仮想マシン、{version}、{datetime.date.today()}。続きの行だけ) ---\n" + "\n".join(rows) + "\n",
             encoding="utf-8",
         )
@@ -504,27 +504,27 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--excel":
         tmp = Path(tempfile.mkdtemp(prefix="kansu_", dir=str(Path.home() / "Documents")))
         rows = excel_rows(cases, tmp)
-        KOTAE.write_text(
+        ANSWERS.write_text(
             "# 関数の答えの表(機械が計算した物 — 手で直さない)。\n"
             "# 作り直し: python3 test/function_oracle.py --excel。正はいま Excel(Mac、2026-09-08)。\n"
             + "\n".join(rows) + "\n",
             encoding="utf-8",
         )
-        print(f"{len(rows)} 行を Excel の答えで書きました → {KOTAE}")
+        print(f"{len(rows)} 行を Excel の答えで書きました → {ANSWERS}")
         return
     if len(sys.argv) > 2 and sys.argv[1] == "--kotae":
         done = Path(sys.argv[2])
         rows = suck(done, cases)
     else:
         rows = lo_rows(cases)
-    KOTAE.write_text(
+    ANSWERS.write_text(
         "# 関数の答えの表(機械が計算した物 — 手で直さない)。\n"
         "# 作り直し: python3 test/function_oracle.py。正はいま LibreOffice。\n"
         + "\n".join(rows)
         + "\n",
         encoding="utf-8",
     )
-    print(f"{KOTAE.name}: {len(rows)} 件")
+    print(f"{ANSWERS.name}: {len(rows)} 件")
 
 
 if __name__ == "__main__":

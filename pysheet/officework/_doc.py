@@ -111,7 +111,7 @@ class _Font(str):
 
     @color.setter
     def color(self, v):
-        self._run.color = _rgb_moji(v)
+        self._run.color = _rgb_text(v)
 
     # **模型が持っている書式は上まで。** 下は docx にある書式で、
     # こちらは読みも書きもしません。python-docx と同じ名前で `None`
@@ -152,7 +152,7 @@ class _Font(str):
     web_hidden = property(lambda self: None)
 
 
-def _rgb_moji(v):
+def _rgb_text(v):
     """色を `RRGGBB` の字にする。本家の `RGBColor(255,0,0)` も受けます"""
     if v is None:
         return None
@@ -165,7 +165,7 @@ def _rgb_moji(v):
     return t or None
 
 
-def _muki(v):
+def _orientation(v):
     """向きの言い方をそろえる。字・本家の列挙・数(0=縦, 1=横)を受けます"""
     if isinstance(v, int) and not isinstance(v, bool):
         return "landscape" if v == 1 else "portrait"
@@ -177,7 +177,7 @@ def _muki(v):
     return t
 
 
-def _kumikomi_kind(name):
+def _builtin_kind(name):
     """組み込みスタイルの種類。名前が `Char` で終われば文字スタイル"""
     return "character" if str(name).strip().endswith("Char") else "paragraph"
 
@@ -208,7 +208,7 @@ class _Color(str):
     def rgb(self, v):
         if self._run is None:
             raise NotImplementedError("この色は run に繋がっていません")
-        self._run.color = _rgb_moji(v)
+        self._run.color = _rgb_text(v)
 
     @property
     def type(self):
@@ -521,14 +521,14 @@ def Twips(v):
 # 変わる途中では、本家で組みながら色だけこちらから取る書き方をします。
 # 入っていなければ、こちらだけで同じ物を作ります
 try:  # pragma: no cover - python-docx の有無で分かれます
-    from docx.shared import RGBColor as _hon_rgb
-    _hon_aru = True
+    from docx.shared import RGBColor as _docx_rgb
+    _has_docx = True
 except Exception:  # pragma: no cover
-    _hon_rgb = tuple
-    _hon_aru = False
+    _docx_rgb = tuple
+    _has_docx = False
 
 
-class RGBColor(_hon_rgb):
+class RGBColor(_docx_rgb):
     """字の色。本家の `docx.shared.RGBColor` と同じ使い方です。
 
     `RGBColor(0xFF, 0x00, 0x00)` で作り、`str()` は `"FF0000"` です。
@@ -541,7 +541,7 @@ class RGBColor(_hon_rgb):
         for v in (r, g, b):
             if not isinstance(v, int) or not 0 <= v <= 255:
                 raise ValueError("RGBColor の各成分は 0〜255 の整数です")
-        if _hon_aru:
+        if _has_docx:
             return super().__new__(cls, r, g, b)
         return super().__new__(cls, (r, g, b))
 
@@ -663,7 +663,7 @@ class Section:
         `"LANDSCAPE (1)"` になるので、名前と数の方を先に見ます
         (2026-08-28、連載のサンプルで踏みました)。
         """
-        self._s.orientation = _muki(v)
+        self._s.orientation = _orientation(v)
 
     def __repr__(self):
         return repr(self._s)
@@ -759,7 +759,7 @@ class _StyleColor(str):
     def rgb(self, v):
         if self._font is None:
             raise NotImplementedError("この色はスタイルに繋がっていません")
-        self._font._set(color=_rgb_moji(v))
+        self._font._set(color=_rgb_text(v))
 
     @property
     def type(self):
@@ -842,7 +842,7 @@ class _StyleFont:
 
     @color.setter
     def color(self, v):
-        self._set(color=_rgb_moji(v))
+        self._set(color=_rgb_text(v))
 
     @property
     def name(self):
@@ -879,7 +879,7 @@ class _StyleFont:
         return "<officework.doc StyleFont {!r}>".format(self._look())
 
 
-def _style_na(doc, sid):
+def _style_name(doc, sid):
     """styleId から、表に出る名前へ。引けなければ id のまま。"""
     try:
         return doc.style_props(sid).get("name") or sid
@@ -1007,12 +1007,12 @@ class StyleName(str):
         if b is None:
             return None
         # `w:basedOn` は styleId です。表に出る名前に直します
-        return StyleName(_style_na(self._doc, b), self._doc, self._kind, sid=b)
+        return StyleName(_style_name(self._doc, b), self._doc, self._kind, sid=b)
 
     @property
     def builtin(self):
         """Word に元からあるスタイルか。名前で見分けます。"""
-        return str(self) in _KUMIKOMI
+        return str(self) in _BUILTIN
 
     @property
     def hidden(self):
@@ -1046,7 +1046,7 @@ class StyleName(str):
         return _StyleParagraphFormat(self._props())
 
 
-_KUMIKOMI = frozenset({
+_BUILTIN = frozenset({
     "Normal", "Body Text", "Title", "Subtitle", "Caption", "Quote",
     "List Paragraph", "List Number", "List Bullet", "Header", "Footer",
     "Default Paragraph Font", "No Spacing", "Table Grid",
@@ -1216,7 +1216,7 @@ class _Styles:
         # **Word が使ったときに作る組み込みスタイル**なら、ここで作ります。
         # 段落に貼るときと同じ作法です(2026-08-28)
         try:
-            return self.add_style(str(name), _kumikomi_kind(name), builtin=True)
+            return self.add_style(str(name), _builtin_kind(name), builtin=True)
         except Exception:
             pass
         raise KeyError("スタイルが無い: {!r}".format(name))
@@ -1624,11 +1624,11 @@ class _HeadFoot(str):
         新しい文書はヘッダーに空の段落を1つ持っていて、見本は
         `header.paragraphs[0]` から書き始めます(2026-09-01)。
         """
-        ashi = self._which == "footer"
-        ps = self._raw.hf_paragraphs(footer=ashi)
+        is_footer = self._which == "footer"
+        ps = self._raw.hf_paragraphs(footer=is_footer)
         if not ps:
-            self._raw.add_hf_paragraph("", footer=ashi)
-            ps = self._raw.hf_paragraphs(footer=ashi)
+            self._raw.add_hf_paragraph("", footer=is_footer)
+            ps = self._raw.hf_paragraphs(footer=is_footer)
         return [Paragraph(p) for p in ps]
 
 
@@ -1866,7 +1866,7 @@ class Doc(NoStrayAttributes):
     """docx の文書。エンジンの Doc を包み、python-docx の口を足す。"""
 
     # 自分で持つ属性。ここに無い名前への代入は断ります(打ち間違い避け)
-    _own = ("_d", "_path", "_missing", "_bessi", "_chg_gen")
+    _own = ("_d", "_path", "_missing", "_overflow", "_chg_gen")
     _engine_attr = "_d"
 
     def __init__(self, path=None, lang=None, images=None, allow_damaged=False):
@@ -2069,13 +2069,13 @@ class Doc(NoStrayAttributes):
         入れます(数を渡してもかまいません)。データに無い名前は
         ``{{名前}}`` のまま残り、返り値の文にその名前が出ます。
         """
-        moji = lambda v: "" if v is None else str(v)  # noqa: E731
-        vals = {str(k): moji(v) for k, v in dict(values or {}).items()}
-        gun = None
+        as_text = lambda v: "" if v is None else str(v)  # noqa: E731
+        vals = {str(k): as_text(v) for k, v in dict(values or {}).items()}
+        group = None
         if rows:
-            gun = {str(g): [{str(k): moji(v) for k, v in dict(row).items()} for row in r]
+            group = {str(g): [{str(k): as_text(v) for k, v in dict(row).items()} for row in r]
                    for g, r in dict(rows).items()}
-        return self._d.render(vals, gun)
+        return self._d.render(vals, group)
 
     @staticmethod
     def fill_template(template, data, out):
@@ -2110,9 +2110,9 @@ class Doc(NoStrayAttributes):
 
         表の行が様式の行に入りきらないときは、改ページして「別紙」を足し、
         残りの行を同じ列で続けて書きます。どの表が別紙に回ったかは
-        ``bessi`` で分かります。"""
+        ``overflow`` で分かります。"""
         d = Doc.__new__(Doc)
-        d._d, d._missing, d._bessi = _doc.Doc.fill_form(form._d, data._b)
+        d._d, d._missing, d._overflow = _doc.Doc.fill_form(form._d, data._b)
         d._path = None
         if d._missing:
             import warnings as _warnings
@@ -2134,10 +2134,13 @@ class Doc(NoStrayAttributes):
         return list(getattr(self, "_missing", None) or [])
 
     @property
-    def bessi(self):
+    def overflow(self):
         """``fill_form`` で、様式の行に入らず別紙に回った表です。
         (表の名前, 別紙の最初の行, 最後の行) の並びです。"""
-        return list(getattr(self, "_bessi", None) or [])
+        return list(getattr(self, "_overflow", None) or [])
+
+    #: The name of before 0.24
+    bessi = overflow
 
     def update_fields(self):
         """文書のフィールドを計算し直します。返り値は結果が変わったフィールドの数です。
@@ -2211,8 +2214,8 @@ class Doc(NoStrayAttributes):
         替えた所へ書きます。新しい文書なら ``文書1.pdf`` です。
         """
         if path is None:
-            moto = getattr(self, "_path", None) or "文書1"
-            path = _os.path.splitext(moto)[0] + ".pdf"
+            source = getattr(self, "_path", None) or "文書1"
+            path = _os.path.splitext(source)[0] + ".pdf"
         path = _os.path.abspath(_os.fspath(path))
         self._d.save(path, None)
         return path
