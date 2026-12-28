@@ -380,7 +380,7 @@ fn render_inner(
     // 画素になり、1画素足りません(297mm × 150 ÷ 25.4 = 1753.94)
     let (w, h) = ((w_mm * scale).round() as u16, (h_mm * scale).round() as u16);
     let (w, h) = (w.max(1), h.max(1));
-    let mut lap = crate::timing::Lap::new("egaku");
+    let mut lap = crate::timing::Lap::new("render");
     let mut cx = RenderContext::new(w, h);
     // mm を画素に。**y はそのまま下向き**です — Leaf は左下からの y で
     // 持っているので、写すときに紙の高さから引きます

@@ -525,7 +525,7 @@ LibreOffice で「本文」を直しても、本文の字が変わらない状�
   `OdfStyleDef::read_look` と `read_para` は、読んだときの `look` と `para` です。
 * 段落と run は、自分の自動スタイルが名前つきスタイルの上に言っている物だけを持ちます。`theme::compose` が、文字スタイル、段落スタイル(親をたどる)、既定のスタイルの順で下に重ねます。
   重ねる規則は LibreOffice のもので、近い層の値が勝ちます(docx のように太字を XOR にはしません)。run は文字の種類で和文か欧文の値を取り、和文の値がどこにも無ければ欧文の値を使います。
-  言った印は、段落の `align_itta`・`before_itta`・`after_itta`・`line_itta`・`ind_itta` と、run の `itta` に持ちます。名前つきスタイルと同じ値を言い直している物は、持たせません。
+  言った印は、段落の `align_explicit`・`before_explicit`・`after_explicit`・`line_explicit`・`indent_explicit` と、run の `itta` に持ちます。名前つきスタイルと同じ値を言い直している物は、持たせません。
   タブ位置、禁則、罫線と余白、言語、段落記号の run も、同じ作りで持ちます(次の「層に移した物」の項)。上付き、ルビなどは、これまでどおり読むときに解いて、段落や run に直に持たせます。枠の中の文は、全部を持たせます。
 * 名前を言わない段落と、親の無い自動スタイルの段落は、`Standard` の上に立ちます。LibreOffice 25.2 で確かめました(`Standard` の余白と大きさが効きます)。読み込みは前、これを見ていませんでした。
 * ファイルが定義していない組み込みのスタイル(`pool.rs`)を段落が使うときは、そのスタイルも `Document::styles` に入れます。書き出しが同じ定義をファイルに書くので、読み直しても同じ模型になります。
@@ -582,7 +582,7 @@ docx から保存したとき(`odf_source` が偽):
   減った物は 1 個(`a521c539`)です。
 * 画面と保存: アプリで `Text body` 相当のスタイルの揃え・空き・大きさ・太さ・色を変えると(`writer` のソケットの `set_style`)、3 つの段落が画面で変わりました。
   保存した odt の定義には新しい値が入り、段落は繰り返していません。LibreOffice で PDF にすると、中央揃え、20pt、段落の間 40pt になりました。
-* 組版が `doc.styles` を引く所は、odt では引かないようにしました(`Document::style_matome` と `style_look` は odt で `None`)。ヘッダーとフッターの組版用の小さな文書は `odf_source` を引き継ぎます。
+* 組版が `doc.styles` を引く所は、odt では引かないようにしました(`Document::style_bundle` と `style_look` は odt で `None`)。ヘッダーとフッターの組版用の小さな文書は `odf_source` を引き継ぎます。
   どちらも前は、odt のスタイルが空だったので何も起きなかった所です。
 
 直らなかったこと:
@@ -603,16 +603,16 @@ docx から保存したとき(`odf_source` が偽):
 
 段落が自分の自動スタイルで言った物だけを持ち、名前つきスタイルが言う物はスタイルに持たせる作りを、次の物にも広げました。
 
-* タブ位置(`StyleParaLook::tab_stops`、段落は `tabs_itta`)。リストは1組です。LibreOffice で確かめると、子のスタイルがタブを言えば、親のタブは全部使われません。
+* タブ位置(`StyleParaLook::tab_stops`、段落は `tabs_explicit`)。リストは1組です。LibreOffice で確かめると、子のスタイルがタブを言えば、親のタブは全部使われません。
   空の `style:tab-stops` は、親のタブを打ち消します(インデントを 2cm にして、親が 5cm、子が 8cm と言う段落、子が空と言う段落で調べました)。
   モデルのタブ位置は、これまでどおり余白から数えます。スタイルが持つタブ位置は、そのスタイルの左のインデントを足した値です。
   段落は、最後に出た位置がスタイルの物と同じなら、持ちません。
 * 禁則(`style:line-break`、`style:punctuation-wrap`、`style:text-autospace`。スタイルは `StyleParaLook::flags` と `auto_space_de`・`auto_space_dn`)。3つは別の項目です。段落は、スタイルと違う物だけを持ちます。
-* 罫線と余白(`StyleParaLook::border`、段落は `border_itta`)。上下左右の罫線と余白は1つの項目です。LibreOffice で確かめると、子のスタイルが余白だけ、または上の罫線だけを言っても、親の罫線は全部使われません。
+* 罫線と余白(`StyleParaLook::border`、段落は `border_explicit`)。上下左右の罫線と余白は1つの項目です。LibreOffice で確かめると、子のスタイルが余白だけ、または上の罫線だけを言っても、親の罫線は全部使われません。
   段落が1つでも言えば、段落は罫線と余白の全部を持ちます。「罫線なし」と言った段落は、スタイルの罫線を取り消します。
 * 言語(`StyleLook::lang` と `lang_asian`)。run は、スタイルと違う言語を言うときだけ持ちます。既定の言語(`en-US`)でも、スタイルが別の言語のときは持ちます。
   文書の既定のスタイルの欧文の言語は、ファイルに書きます。run が持たなくなったため、書かないと LibreOffice が `en-US` で行を折り返しました(`tdf152015` のドイツ語)。
-* 段落記号の run と空の段落(`Itta::asian` で、和文の大きさで測る印を持ちます)。スタイルと違う物を言っていなければ、スタイルを重ねて値を出します。
+* 段落記号の run と空の段落(`Explicit::asian` で、和文の大きさで測る印を持ちます)。スタイルと違う物を言っていなければ、スタイルを重ねて値を出します。
   `b49dc991` の字の無い見出しは、元のとおり `Subtitle` の名前だけで書きます(自動スタイルも `loext:marker-style-name` も付けません)。
 
 直す道は、これまでと同じです。`StyleInfo::apply_edit` が、アプリ(ソケットの `set_style`。`tab`、`tab_kind`、`border`、`kinsoku` も受けます)と Python(`set_style_look`)の両方から呼ばれます。
@@ -647,7 +647,7 @@ docx から保存したとき(`odf_source` が偽):
 === LibreOffice で決まらなかったこと
 
 * 段落の `style:writing-mode`(右から左、上から下)は、読み込みが模型の `flags.bidi`、`flags.text_dir` に持ち、書き出しが書き戻します。組む処理はまだ使いません(右から左の段落を右に寄せて組む、上から下の段落を縦に組む、は未実装です)。文書全体の縦書きは、用紙の `style:writing-mode` に書きます。
-* モデルの `Itta`(言った・言わない)は、odt には直しようがありません。書式は、言った物だけを書きます。
+* モデルの `Explicit`(言った・言わない)は、odt には直しようがありません。書式は、言った物だけを書きます。
 
 === 図形・表・行間の書き出し(2026-11-04 続き)
 
@@ -971,7 +971,7 @@ ECMA-376 の決め(17.15.1.35、17.10.5、17.10.2)は次のとおりです。
 
 * 編集する部品は、いま見ているページのものにしました。`open_hf` が、そのページの `HfKind`(`paper::page_hf_kinds` が、節の鍵、先頭頁か、偶数頁か、部品の種類を持ちます)から部品を決め、`Writer::hf_slot` に持ちます。別のページの破線の内側をクリックすると(`hf_press`)、そのページの部品に移ります。打った字は `Document::hf_part_mut` が返す部品に入ります。
 * ステータスバーは、ラベルと同じ言葉で「最初のページのヘッダー -セクション 1-を編集中(Esc で閉じる)」のように言います(`editing_hf_part`、15 言語)。文書のヘッダーがすべて共通のときだけ、これまでの「全ページ共通」を言います。
-* ヘッダーを打つと、画面の頁ごとのヘッダーの行が前の状態のままになっていました。`hf_moto`(組むために持つ写し)にも反映します。ブロックを持つ部品(読み込んだ部品は持ちます)は、段落からブロックを作り直します。
+* ヘッダーを打つと、画面の頁ごとのヘッダーの行が前の状態のままになっていました。`hf_source`(組むために持つ写し)にも反映します。ブロックを持つ部品(読み込んだ部品は持ちます)は、段落からブロックを作り直します。
 * ラベルの見た目は、Euro-Office の `CGraphics._DrawStringASCII` に合わせました。灰色(#E1E1E1)の箱に灰色(#CBCBCB)の枠、ページの左端から 2mm の所に、ヘッダーでは破線から下へ、フッターでは破線から上へ置きます。字は 9px の固定幅の書体で、ズームによらず同じ大きさ、左右に 10px、上下に 5px の余白です。破線の色も、Euro-Office のルーラーの枠の色(#CBCBCB)にしました。
 * Euro-Office の箱は不透明で、ラベルが左の余白より長いと、本文の1行目の左側を隠します。うちの日本語のラベルは長いので、余白より長い箱は、破線の反対側に出します。ヘッダーでは破線の上、フッターでは破線の下です。ヘッダー(フッター)の文字が破線のすぐ近くにあるときは、小さいズームで重なることがあります。
 * アプリでの確認(デバッグ版、見えない別の画面): `/mnt/hdd2/officework/odtw/appchk3/hf_first_label_docx.png`(1頁目の「最初のページのヘッダー」のラベルと、その下の本文が読める)、`/mnt/hdd2/officework/odtw/appchk3/hf_even_status_docx.png`(2頁目の「偶数ページのヘッダー」のラベル。2頁目の破線の内側を押すと、ステータスバーが「偶数ページのヘッダーを編集中」に変わった)、`/mnt/hdd2/officework/odtw/appchk3/odt_even_pages.png`(odt の偶数頁が左頁用のヘッダーを出している)。
@@ -1226,7 +1226,7 @@ xlsx の `gradientFill type="path"` は、PDF では 1 色でした。LibreOffic
 
 ===== xlsx のセルの放射状のグラデーション(画面)
 
-* 画面の `path` のセルは、紙(PDF)と同じ、焦点から出る長方形の輪で描きます。`paper::grid::cell_gradient_leaf` が、PDF と同じ 4 つのくさび形を作り、`paper::raster::egaku`(図形を描く vello_cpu の処理)が画素にして、セルの下地の上、文字の下に置きます。図形の放射状のグラデーション(`b42c3eb4`)と同じ仕組みです。絵はセルの大きさごとに覚えます。
+* 画面の `path` のセルは、紙(PDF)と同じ、焦点から出る長方形の輪で描きます。`paper::grid::cell_gradient_leaf` が、PDF と同じ 4 つのくさび形を作り、`paper::raster::render`(図形を描く vello_cpu の処理)が画素にして、セルの下地の上、文字の下に置きます。図形の放射状のグラデーション(`b42c3eb4`)と同じ仕組みです。絵はセルの大きさごとに覚えます。
 * 確かめました(`/mnt/hdd2/officework/odtw/appchk6/t.xlsx`、`cell_grad.png`)。焦点が真ん中のセルは、真ん中が赤で、辺に向かって青になります。焦点が左上の角のセルは、斜めの境で、2 つの軸の色が合います。
 * 試験:`paper` の `a_path_gradient_of_a_cell_is_painted_from_its_focus`。
 
@@ -1361,7 +1361,7 @@ docx と xlsx に書いた SVG と EMF の画像(`asvg:svgBlip`、`image/x-emf`)
 |`Document::theme_colors`、`theme_line_pt`、`note_ids_taken`、`font_latin`、`font_east_stated`、`ind_default`
 |docx から読んだ物の控えです。docx の部品(`theme1.xml`、`styles.xml` の `w:docDefaults`、`footnotes.xml`)が元のまま残ります。新しく作る文書では、テーマと既定の書体が `typeset::theme` から入ります
 
-|`tracked_changes`、`Paragraph::toc`、`tabs_itta`、`border_itta`、`list_off`、`tate`
+|`tracked_changes`、`Paragraph::toc`、`tabs_explicit`、`border_explicit`、`list_off`、`tate`
 |読んだときの印です。値そのもの(変更履歴、目次の段落、タブの位置、罫線、番号の打ち消し、縦書きのセル)は別の欄から書かれています
 
 |`Table::revs`
@@ -1385,7 +1385,7 @@ docx と xlsx に書いた SVG と EMF の画像(`asvg:svgBlip`、`image/x-emf`)
 |`odf_compat`、`odf_fonts`、`odf_default`、`odf_draw_defs`、`OdfStyleDef` の欄、`HiddenSection` 以外の odt の欄
 |odt を書き戻すための控えです。docx には、これらを解いた結果(段落と文字の書式、図形の塗りの `a:gradFill`)が入ります
 
-|`TableCond`、`TableStyleLook`、`Itta::asian`
+|`TableCond`、`TableStyleLook`、`Explicit::asian`
 |表のスタイルの条件(帯の色など)で、docx から読んだ物は `styles.xml` が元のまま残ります。odt には無い欄です
 
 |`FloatImage`、`Turn`、`Stroke::highlighter`
@@ -1910,7 +1910,7 @@ e22e6b47 は 623 から 637 になりました。17 頁の最後の行(「現金
 
 ==== 直した所
 
-* 行の下端は、ベースラインに書体の下がり(`font::ashi_em`)を足した所です。docx の `ji * 0.28` の見積もりは、odt では使いません。セルの中の行には、セルの下の余白と下の罫線(`CellBox::pad_below_mm`)も足します。12pt の 1 行の行が頁の下で 0.6mm 入らなかった理由は、見積もりが書体の下がりより大きかったことと、セルの下の余白を見ていなかったことが打ち消し合って、判断が 0.5mm ずれていたことでした。
+* 行の下端は、ベースラインに書体の下がり(`font::line_foot_em`)を足した所です。docx の `ji * 0.28` の見積もりは、odt では使いません。セルの中の行には、セルの下の余白と下の罫線(`CellBox::pad_below_mm`)も足します。12pt の 1 行の行が頁の下で 0.6mm 入らなかった理由は、見積もりが書体の下がりより大きかったことと、セルの下の余白を見ていなかったことが打ち消し合って、判断が 0.5mm ずれていたことでした。
 * 大きな最初の行(40pt)は、行の箱の全体で判断します。`a2_49`、`b_49`、`d_49` は、行ごと次の頁に移ります。
 * セルの最初の行は、段落の番号の順で選びます。y の順では、絵だけの行(y は絵の下端)が文字の行より後になっていました。`a2_51`、`a5_51`、`a7_51` が合いました。
 * 絵だけの行を数えます。ただし、絵の下端がその行の y に合う(絵がベースラインに立つ)ときだけです。ほかの置き方の絵は、行の下端が分からないので、数えません。
@@ -2021,7 +2021,7 @@ LibreOffice 26.8.3.1 は、odt の設定 `MsWordCompGridMetrics` が真のとき
 * 中身の無い段落は高くなりません。
 * `IgnoreTabsAndBlanksForLineCalculation` が真のとき、空白・全角の空白・タブだけの段落は、中身の無い段落と同じ高さです。
 * 行間が 100% 未満の行では、文字の下端の線(ベースライン)は行の高さの 80% の所にあります。
-* odt の行の高さは、代わりに使う書体そのものの寸法から出します。Word で測った ＭＳ 明朝などの値(`OKURI_EM`)は docx だけに使います。
+* odt の行の高さは、代わりに使う書体そのものの寸法から出します。Word で測った ＭＳ 明朝などの値(`LINE_EM`)は docx だけに使います。
 
 `typeset::font::line_rules` が、レイアウトの間だけ、この決まりを行の高さの計算に渡します。
 
