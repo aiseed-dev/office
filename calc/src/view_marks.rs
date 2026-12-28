@@ -431,6 +431,15 @@ impl Calc {
                     HAlign::General if is_num => d.justify_end(),
                     HAlign::General => d.justify_start(),
                 };
+                if f.indent > 0 {
+                    d = match f.align {
+                        HAlign::Right => d.pr(self.indent_px(&f)),
+                        HAlign::Distribute => d.px(self.indent_px(&f)),
+                        HAlign::Left => d.pl(self.indent_px(&f)),
+                        HAlign::General if !is_num => d.pl(self.indent_px(&f)),
+                        _ => d,
+                    };
+                }
                 if f.bold { d = d.font_weight(gpui::FontWeight::BOLD); }
                 if f.italic { d = d.italic(); }
                 if f.underline { d = d.underline(); }
@@ -491,6 +500,8 @@ impl Calc {
                 } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
                     let blk = self.spread_block(window, &f, f.italic, &shown, x1 - x0 - 4.0 * self.zoom);
                     out.push(d.justify_start().child(blk).into_any_element());
+                } else if let Some(s) = book::format_spaced(&v, f.number_format.as_deref(), self.book.date1904).filter(|s| is_num && s.joined() == shown) {
+                    out.push(d.child(crate::view_grid::spaced_text(&s, f.italic, self.eff_font(&f).as_deref())).into_any_element());
                 } else {
                     out.push(d.child(self.one_line_body(a, shown, f.italic, self.eff_font(&f).as_deref())).into_any_element());
                 }

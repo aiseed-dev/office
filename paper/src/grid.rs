@@ -37,14 +37,14 @@ fn kirisute_mm(pt: f32, basis: &book::ColBasis) -> f32 {
 ///
 /// The height goes through [`kirisute_mm`]: whole points when the workbook
 /// was read the Mac way, the value itself when read the Windows way.
-fn gyou_mm(grid: &Grid, r: u32, basis: &book::ColBasis) -> f32 {
+fn gyou_mm(grid: &Grid, r: u32, basis: &book::ColBasis, scale: f32) -> f32 {
     grid.row_height
         .get(&r)
         .copied()
         .or(grid.default_row_height)
-        // As Windows Excel prints the row (`ColBasis::print_row_pt`)
-        .map(|pt| kirisute_mm(basis.print_row_pt(pt), basis))
-        .unwrap_or(ROW_MM)
+        // As Windows Excel prints the row (`ColBasis::print_row_pt_at`)
+        .map(|pt| if basis.dpi == 72.0 { kirisute_mm(basis.print_row_pt(pt), basis) * scale } else { basis.print_row_pt_at(pt, scale) * 25.4 / 72.0 })
+        .unwrap_or(ROW_MM * scale)
 }
 /// **書体が読めないときの行送り**(1em あたり)。
 ///
@@ -294,7 +294,7 @@ fn fit_scale(
         .sum();
     let total_h: f32 = (r0..r1)
         .filter(|r| !grid.row_hidden.contains(r))
-        .map(|r| gyou_mm(grid, r, &setup.col_basis))
+        .map(|r| gyou_mm(grid, r, &setup.col_basis, 1.0))
         .sum();
     let usable_w = (paper.width_mm - ml - mr).max(1.0);
     let usable_h = (paper.height_mm - mt - mb).max(1.0);
@@ -385,7 +385,7 @@ pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, 
         if grid.row_hidden.contains(&r) {
             continue;
         }
-        let rh = gyou_mm(grid, r, &setup.col_basis) * scale;
+        let rh = gyou_mm(grid, r, &setup.col_basis, scale);
         if h > 0.0 && (row_break(grid, r) || h + rh > usable_h) {
             rows.push(r);
             h = 0.0;
@@ -1108,9 +1108,10 @@ impl Board {
         self.leaves.len()
     }
 
-    /// `first` 枚目から後ろで、**何も描かれていない紙**を捨てます。
-    /// 1枚も残らないときは1枚だけ残します(シートが空でも紙は1枚出す)。
-    fn shirogami_wo_nozoku(&mut self, first: usize) {
+    /// Leaves out the pages from `first` on that have nothing on them. An empty sheet keeps one page.
+    /// With `leading` the pages before the first one with something on it stay: Excel prints them
+    /// (4 templates have a narrow empty column and then one as wide as the page; Excel 16)
+    fn shirogami_wo_nozoku(&mut self, first: usize, leading: bool) {
         let nakami = |l: &pdfw::Leaf| {
             !l.pieces.is_empty()
                 || !l.rules.is_empty()
@@ -1128,6 +1129,9 @@ impl Board {
             return;
         }
         let mut i = first;
+        if leading {
+            i += self.leaves[first..].iter().take_while(|l| !nakami(l)).count();
+        }
         while i < self.leaves.len() {
             if nakami(&self.leaves[i]) {
                 i += 1;
@@ -3215,8 +3219,8 @@ mod tests {
         }
         let mut g = Grid { name: "行".into(), ..Default::default() };
         g.default_row_height = Some(18.75);
-        assert!((super::gyou_mm(&g, 0, &mac) - 18.0 * 25.4 / 72.0).abs() < 0.02);
-        assert!((super::gyou_mm(&g, 0, &win) - 18.75 * 25.4 / 72.0).abs() < 0.02);
+        assert!((super::gyou_mm(&g, 0, &mac, 1.0) - 18.0 * 25.4 / 72.0).abs() < 0.02);
+        assert!((super::gyou_mm(&g, 0, &win, 1.0) - 18.75 * 25.4 / 72.0).abs() < 0.02);
     }
 
     use book::{Borders, Cell, CellFormat, Pos, Value};
@@ -3476,6 +3480,25 @@ mod tests {
             assert!((two.0 - plain.0 - 2.0 * step).abs() < 0.01, "{scale}: {plain:?} {two:?}");
             assert!((plain.1 - two.1 - 2.0 * step).abs() < 0.01, "{scale}: {plain:?} {two:?}");
         }
+    }
+
+    /// An accounting format sets the currency sign at the left edge of the cell and the digits at its
+    /// right, one blank from the edge
+    #[test]
+    fn an_accounting_format_fills_the_cell() {
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
+        let mut s = Grid { name: "yen".into(), ..Default::default() };
+        for (c, code) in [(0, "\"¥\"* 0_ "), (1, "0")] {
+            let fmt = CellFormat { number_format: Some(code.into()), size_c: Some(1000), ..Default::default() };
+            s.set(Pos::new(0, c), Cell { formula: None, value: Value::Number(7.0), fmt });
+        }
+        let l = &sheet_leaves_font(&s, &data, Paper::default(), &PrintSetup::default()).0[0];
+        let x = |t: &str| l.pieces.iter().filter(|p| p.text == t).map(|p| p.x_mm).collect::<Vec<_>>();
+        let (yen, seven) = (x("¥"), x("7"));
+        let col = s.col_haba_mm(0, &book::ColBasis::default());
+        assert!((yen[0] - 20.0).abs() < 1.5, "{yen:?}");
+        assert!(seven[1] - seven[0] - col > 0.3, "{seven:?} {col}");
     }
 
     /// The rows under a shape are counted by their heights: a tall row holds it alone
@@ -4020,6 +4043,7 @@ mod print_extras_tests {
         };
         s.images.push(book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: book::Pos::new(2, 1),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -4037,6 +4061,11 @@ mod print_extras_tests {
         assert!((im.h_mm - 12.7).abs() < 0.5, "高さが合わない: {}", im.h_mm);
         // 左上のセルではないので、左の余白より右に出る
         assert!(im.x_mm > Paper::default().margin_mm, "左端に寄っている");
+        // A picture that stands on the screen alone is not printed, and takes no page
+        s.images[0].look.no_print = true;
+        s.images[0].at = book::Pos::new(200, 1);
+        let leaves = sheet_leaves(&s, Paper::default(), &PrintSetup::default()).unwrap();
+        assert_eq!((leaves.len(), leaves.iter().map(|l| l.images.len()).sum::<usize>()), (1, 0));
     }
 
     /// タイトル列を差し込む規則そのもの。**同じ列を1枚に二度出さない**のが肝で、

@@ -2512,4 +2512,24 @@ mod fresh_sheet_tests {
         b.sheets[0].cond.push(CondRule { range: (Pos::new(4, 4), Pos::new(4, 4)), kind, look: CondLook::default() });
         assert_eq!(b.cond_ready(0, &|_| true)[0].1.vo, [0.0, 50.0]);
     }
+
+    /// The accounting formats set the currency sign at one edge and the digits at the other, with
+    /// blanks as wide as the signs after `_`
+    #[test]
+    fn the_gaps_and_the_filling_of_a_number_format() {
+        let code = r##"_ "¥"* #,##0_ ;_ "¥"* \-#,##0_ ;_ "¥"* "-"_ ;_ @_ "##;
+        let of = |v: Value| format_spaced(&v, Some(code), false).unwrap();
+        let yen = |t: &str| Spaced { before: " ".into(), after: " ".into(), left: Some(("¥".into(), ' ')), text: t.into() };
+        assert_eq!(of(Value::Number(1234.0)), yen("1,234"));
+        assert_eq!(of(Value::Number(-5.0)), yen("-5"));
+        assert_eq!(of(Value::Number(0.0)), yen("-"));
+        assert_eq!(of(Value::Number(1234.0)).joined(), format_value(&Value::Number(1234.0), Some(code), false));
+        assert_eq!(of(Value::Text("a".into())), Spaced { before: " ".into(), after: " ".into(), text: "a".into(), left: None });
+        // Another sign, a gap inside, and marks that are only text
+        let n = Value::Number(7.0);
+        let s = format_spaced(&n, Some("**0_)\\_"), false).unwrap();
+        assert_eq!((s.left, s.text.as_str()), (Some((String::new(), '*')), "7 _"));
+        assert_eq!(format_spaced(&n, Some("0\"_*\"\\*"), false), None);
+        assert_eq!(format_spaced(&Value::Number(45000.0), Some("yyyy_)"), false).unwrap().after, ")");
+    }
 }

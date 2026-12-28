@@ -863,6 +863,7 @@ impl Calc {
                         this.checkpoint();
                         this.sheet_mut().images_new.push(book::SheetImage {
                             file: String::new(),
+                            look: Default::default(),
                             at,
             dx_px: 0.0,
             dy_px: 0.0,
@@ -2298,6 +2299,7 @@ impl Calc {
                         let px = |mm: f32| mm / 25.4 * 100.0;
                         this.sheet_mut().images_new.push(book::SheetImage {
                             file: String::new(),
+                            look: Default::default(),
                             at,
                             dx_px: 0.0,
                             dy_px: 0.0,

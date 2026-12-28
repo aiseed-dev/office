@@ -2,7 +2,26 @@
 use crate::view::*;
 use crate::*;
 
+/// A value with the gaps and the filling of its number format: the blanks are as wide as the signs
+/// they stand for, and the filling takes the room that is left
+pub(crate) fn spaced_text(s: &book::Spaced, italic: bool, face: Option<&str>) -> gpui::Div {
+    let gap = |t: &str| div().flex_none().invisible().child(SharedString::from(t.to_string()));
+    let text = |t: &str| div().flex_none().child(crate::slant::text(t.to_string(), italic, face));
+    let mut d = div().flex().child(gap(&s.before));
+    if let Some((l, sign)) = &s.left {
+        let fill = if *sign == ' ' { String::new() } else { sign.to_string().repeat(400) };
+        d = d.w_full().child(text(l)).child(div().flex_1().w_0().overflow_hidden().whitespace_nowrap().child(SharedString::from(fill)));
+    }
+    d.child(text(&s.text)).child(gap(&s.after))
+}
+
 impl Calc {
+    /// The room that the indentation of a cell takes on the screen
+    pub(crate) fn indent_px(&self, f: &book::CellFormat) -> gpui::Pixels {
+        let (name, pt) = self.book.default_font.as_ref().map_or(("", 0.0), |(n, p)| (n.as_str(), *p));
+        px(f32::from(f.indent) * book::row_fit::indent_pt(name, pt) * 96.0 / 72.0 * self.zoom + 2.0 * self.zoom)
+    }
+
     /// The formula bar with the name box
     pub(crate) fn view_formula_bar(&self, chrome: ui::theme::Chrome, us: f32, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // クリックで**編集モード**(発注者 2026-08-06)— 置き換えでなく、
@@ -837,8 +856,7 @@ impl Calc {
                 // The indentation, as on paper: at the right of right-aligned text, on both sides of
                 // distributed text (Euro-Office's `_getCellTextMetrics` too)
                 if f.indent > 0 && !(is_num && f.align == HAlign::General) {
-                    let (name, pt) = self.book.default_font.as_ref().map_or(("", 0.0), |(n, p)| (n.as_str(), *p));
-                    let step = px(f32::from(f.indent) * book::row_fit::indent_pt(name, pt) * 96.0 / 72.0 * self.zoom + 2.0 * self.zoom);
+                    let step = self.indent_px(&f);
                     d = match f.align {
                         HAlign::Right => d.pr(step),
                         HAlign::Distribute => d.px(step),
@@ -976,7 +994,11 @@ impl Calc {
                     let blk = self.wrap_block(window, &f, italic, &shown, &[], self.col_px(c) - 4.0 * self.zoom, is_num);
                     row = row.child(d.justify_start().child(blk));
                 } else {
-                    row = row.child(d.child(crate::slant::text(shown, italic, self.eff_font(&f).as_deref())));
+                    let spaced = book::format_spaced(&v, code, self.book.date1904).filter(|s| !self.show_formulas && s.joined() == shown);
+                    row = row.child(match spaced {
+                        Some(s) => d.child(spaced_text(&s, italic, self.eff_font(&f).as_deref())),
+                        None => d.child(crate::slant::text(shown, italic, self.eff_font(&f).as_deref())),
+                    });
                 }
             }
             grid = grid.child(row);

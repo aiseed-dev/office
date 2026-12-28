@@ -989,8 +989,8 @@ fn strip_elements(xml: &str, names: &[&[u8]]) -> String {
 /// xl/worksheets/ からの相対の的を zip の中の道に直す("../comments1.xml" → "xl/comments1.xml")。
 /// drawing のアンカーの中身(画像か図形か)。
 pub(super) enum DrawKind {
-    /// 画像(r:embed)
-    Image(String),
+    /// A picture (`r:embed`), with its cut and turn
+    Image(String, book::PictureLook),
     /// 図形。中身(種類・色・文字・回転・線幅…)は詰めてあり、
     /// 置き場所と大きさ(at / width / height / dx / dy)は受け手が埋める
     Shape(Box<book::SheetShape>),
@@ -1005,6 +1005,17 @@ pub(super) enum DrawKind {
     /// **数式**(テキストボックスの中の OMML)。中身は LaTeX に直した原文で、
     /// 絵にするのは受け手です。docx と同じ道([`typeset::omml`])を通ります
     Math(String),
+}
+
+impl DrawKind {
+    /// Whether the object lies on its side: its anchor holds the turned box then
+    pub(super) fn lies(&self) -> bool {
+        match self {
+            DrawKind::Shape(s) => book::SheetShape::lies(s.rot),
+            DrawKind::Image(_, look) => book::SheetShape::lies(look.rot),
+            _ => false,
+        }
+    }
 }
 
 /// drawing(xl/drawings/drawingN.xml)から、画像と図形のアンカーを拾う。

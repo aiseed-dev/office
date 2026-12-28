@@ -116,6 +116,7 @@ impl Book {
         if let Some(t) = self.sheets.first() {
             s.default_row_height = t.default_row_height;
             s.default_row_auto = t.default_row_auto;
+            s.base_fmt = t.base_fmt.clone();
             s.default_col_mm = t.default_col_mm;
             s.default_col_xlsx = t.default_col_xlsx;
             s.base_col_xlsx = t.base_col_xlsx;

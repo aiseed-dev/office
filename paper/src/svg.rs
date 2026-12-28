@@ -72,6 +72,30 @@ pub fn png_of(data: &[u8], w_mm: f32, h_mm: f32) -> Option<Vec<u8>> {
     png_of_font(data, w_mm, h_mm, None)
 }
 
+/// A picture as it is cut and turned on a sheet: a png, and its box when the picture shows in a box
+/// of `w` by `h` px at (0, 0) (a turned picture reaches out of that). `dots` is the number of dots
+/// of the png for a px
+pub fn cut_and_turned(data: &[u8], look: &book::PictureLook, (w, h): (f32, f32), dots: f32) -> Option<(Vec<u8>, [f32; 4])> {
+    if !(w > 0.0 && h > 0.0) {
+        return None;
+    }
+    let kind = if book::image_format::is_svg(data) { "svg+xml" } else if data.starts_with(&[0xFF, 0xD8]) { "jpeg" } else { "png" };
+    let (sin, cos) = look.rot.to_radians().sin_cos();
+    let (bw, bh) = ((w * cos).abs() + (h * sin).abs(), (w * sin).abs() + (h * cos).abs());
+    let (x, y, pw, ph) = look.whole_box((0.0, 0.0, w, h));
+    let flip = |f: bool| if f { -1 } else { 1 };
+    let svg = format!(
+        concat!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{bw}" height="{bh}"><g transform="translate({mx} {my}) rotate({deg}) scale({fh} {fv}) translate({hx} {hy})">"#,
+            r#"<svg x="0" y="0" width="{w}" height="{h}"><image x="{x}" y="{y}" width="{pw}" height="{ph}" preserveAspectRatio="none" href="data:image/{kind};base64,{b64}"/></svg></g></svg>"#
+        ),
+        bw = bw, bh = bh, mx = bw / 2.0, my = bh / 2.0, deg = look.rot, fh = flip(look.flip_h), fv = flip(look.flip_v),
+        hx = -w / 2.0, hy = -h / 2.0, w = w, h = h, x = x, y = y, pw = pw, ph = ph, kind = kind, b64 = crate::drawlist::base64(data),
+    );
+    let png = png_of(svg.as_bytes(), bw * dots / PX_PER_MM, bh * dots / PX_PER_MM)?;
+    Some((png, [(w - bw) / 2.0, (h - bh) / 2.0, bw, bh]))
+}
+
 /// Like [`png_of`], with the text of the picture in `font` (name, bold, italic) where the SVG
 /// names no font of its own
 pub fn png_of_font(data: &[u8], w_mm: f32, h_mm: f32, font: Option<(&str, bool, bool)>) -> Option<Vec<u8>> {
@@ -249,6 +273,24 @@ mod tests {
     use super::*;
 
     const RED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"><rect width="40" height="20" fill="#ff0000"/></svg>"##;
+
+    /// A picture cut to its right half and turned by a quarter fills the turned box
+    #[test]
+    fn a_picture_is_cut_and_turned() {
+        // Two dots: red and blue
+        let img = image::RgbaImage::from_fn(2, 1, |x, _| image::Rgba(if x == 0 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }));
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let look = book::PictureLook { rot: 90.0, crop: [0.5, 0.0, 0.0, 0.0], ..Default::default() };
+        let (out, at) = cut_and_turned(&png, &look, (40.0, 20.0), 1.0).unwrap();
+        for (a, b) in at.iter().zip([10.0, -10.0, 20.0, 40.0]) {
+            assert!((a - b).abs() < 0.01, "{at:?}");
+        }
+        let img = image::load_from_memory(&out).unwrap().to_rgba8();
+        assert!(img.height() > img.width());
+        let c = img.get_pixel(img.width() / 2, img.height() / 2).0;
+        assert!(c[2] > 200 && c[0] < 60, "{c:?}");
+    }
 
     fn b64(data: &[u8]) -> String {
         const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

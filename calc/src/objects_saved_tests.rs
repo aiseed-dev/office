@@ -31,6 +31,7 @@ fn spark(at: Pos) -> book::SheetShape {
 fn picture(at: Pos) -> book::SheetImage {
     book::SheetImage {
         file: String::new(),
+        look: Default::default(),
         at,
         dx_px: 0.0,
         dy_px: 0.0,

@@ -257,6 +257,7 @@ pub(crate) fn add_image(h: &mut impl Host, o: &Jobj) -> String {
     h.mark_once();
     h.book_mut().sheets[si].images_new.push(book::SheetImage {
         file: String::new(),
+        look: Default::default(),
         at: a,
         dx_px: 0.0,
         dy_px: 0.0,

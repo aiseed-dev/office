@@ -944,6 +944,7 @@ fn saves_and_undo_between_them_keep_the_drawing_of_another_program(cx: &mut gpui
     let mut b = book::Book::new();
     let pic = |r: u32| book::SheetImage {
         file: String::new(),
+        look: Default::default(),
         at: Pos::new(r, 0),
         dx_px: 0.0,
         dy_px: 0.0,
@@ -1132,6 +1133,7 @@ fn repeated_saves_of_a_new_workbook_keep_its_shapes_and_pictures(cx: &mut gpui::
     c.update(cx, |this, _cx| {
         let pic = |r: u32| book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(r, 0),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -1191,6 +1193,7 @@ fn received_drawing_survives_a_save_through_adoc_and_a_second_xlsx_save(cx: &mut
     let mut b = book::Book::new();
     b.sheets[0].images_new.push(book::SheetImage {
         file: String::new(),
+        look: Default::default(),
         at: Pos::new(1, 0),
         dx_px: 0.0,
         dy_px: 0.0,

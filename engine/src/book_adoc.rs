@@ -1315,6 +1315,7 @@ mod tests {
         b.sheets[0].set_col_xlsx(0, 20.0, &bs);
         b.sheets[0].images.push(book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::parse("D5").expect("番地"),
             dx_px: 0.0, dy_px: 0.0, width_px: 96.0, height_px: 96.0,
             data: vec![0x89, b'P', b'N', b'G'],

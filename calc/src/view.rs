@@ -1357,6 +1357,25 @@ impl Render for Calc {
                            let z = self.zoom;
                            let (x, y) = (x + im.dx_px * z, y + im.dy_px * z);
                            let key = im.data.as_ptr() as usize;
+                           // A picture that is cut or turned is made anew for its size
+                           if !im.look.is_whole() {
+                               let size = (im.width_px * z, im.height_px * z);
+                               let key = {
+                                   use std::hash::{Hash, Hasher};
+                                   let mut h = std::collections::hash_map::DefaultHasher::new();
+                                   (key, format!("{:?}{size:?}", im.look)).hash(&mut h);
+                                   h.finish() as usize
+                               };
+                               let made = self.cut_pictures.borrow_mut().entry(key).or_insert_with(|| {
+                                   let (png, at) = paper::svg::cut_and_turned(&im.data, &im.look, size, 2.0)?;
+                                   Some((std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)), at))
+                               }).clone();
+                               if let Some((src, [dx, dy, w, h])) = made {
+                                   let el = gpui::img(src).absolute().left(px(x + dx)).top(px(y + dy)).w(px(w)).h(px(h));
+                                   keyed.push((stack, el.into_any_element()));
+                               }
+                               continue;
+                           }
                            let src = self
                                .img_cache
                                .borrow_mut()
@@ -1502,6 +1521,9 @@ impl Render for Calc {
                        // 控えが育ちすぎたら捨てる(undo のクローンで鍵が増えるため)
                        if self.img_cache.borrow().len() > 64 {
                            self.img_cache.borrow_mut().clear();
+                       }
+                       if self.cut_pictures.borrow().len() > 64 {
+                           self.cut_pictures.borrow_mut().clear();
                        }
                        keyed.sort_by_key(|(k, _)| *k);
                        keyed.into_iter().map(|(_, el)| el).collect::<Vec<_>>()

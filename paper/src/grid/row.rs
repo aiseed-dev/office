@@ -392,7 +392,7 @@ impl<'a> Row<'a> {
                     .sum();
                 ma_h = (tl.row..=br.row)
                     .filter(|r| !grid.row_hidden.contains(r))
-                    .map(|r| gyou_mm(grid, r, &col_basis) * scale)
+                    .map(|r| gyou_mm(grid, r, &col_basis, scale))
                     .sum();
             }
             let icon_mm = if ck.icon.is_some() && !ghost {
@@ -618,7 +618,7 @@ impl Slot<'_> {
                         .sum();
                     let h: f32 = (a.row..=z.row)
                         .filter(|r| !grid.row_hidden.contains(r))
-                        .map(|r| gyou_mm(grid, r, &col_basis) * scale)
+                        .map(|r| gyou_mm(grid, r, &col_basis, scale))
                         .sum();
                     (w, h)
                 })
@@ -724,12 +724,19 @@ impl Slot<'_> {
 
     /// The value of the cell as text: how large, in which faces and on which lines, then the lines
     fn value(&self, ink: &mut Ink<'_>) {
-        let Slot { row: Row { grid, y_top, scale, date1904, fonts, haba, col_basis, default_pt, default_font, as_libreoffice, .. }, x, cell, fmt, ck, colour, ma_w, ma_h, icon_mm, page_clip, .. } = *self;
-        let mut shown = format_value(&cell.value, fmt.number_format.as_deref(), date1904);
+        let Slot { row: Row { grid, date1904, .. }, cell, fmt, ck, .. } = *self;
+        let shown = format_value(&cell.value, fmt.number_format.as_deref(), date1904);
         // A bar or an icon set with showValue="0" prints no text
         if shown.is_empty() || ck.hide_value || grid.hides_zero(&cell.value) {
             return;
         }
+        let spaced = book::format_spaced(&cell.value, fmt.number_format.as_deref(), date1904);
+        self.text(ink, shown, spaced.as_ref());
+    }
+
+    /// A text of the cell; `spaced`: the gaps and the filling of its number format
+    fn text(&self, ink: &mut Ink<'_>, mut shown: String, spaced: Option<&book::Spaced>) {
+        let Slot { row: Row { y_top, scale, fonts, haba, col_basis, default_pt, default_font, as_libreoffice, .. }, x, cell, colour, ma_w, ma_h, icon_mm, page_clip, .. } = *self;
         // 数は右、文字は左(指定があればそちら)
         let right = match cell.fmt.align {
             HAlign::Right => true,
@@ -823,6 +830,30 @@ impl Slot<'_> {
             self.stacked(ink, &faces, &shown);
             return;
         }
+        // (a number that does not fit is `###`, without gaps)
+        let spaced = spaced.filter(|s| s.joined() == shown && turned.is_none());
+        if let Some(book::Spaced { before, after, left: Some((l, sign)), text }) = spaced {
+            // The two ends of a filled cell are set each to its side
+            let mut l = l.clone();
+            let room = naka - [before, &l, text, after].iter().map(|t| faces.haba_cell(t, pt)).sum::<f32>();
+            let one = haba.ji_mm(faces.draw_fno(fno_cell, *sign) as usize, *sign, pt);
+            if *sign != ' ' && one > 0.0 {
+                l.extend(std::iter::repeat_n(*sign, (room / one).max(0.0) as usize));
+            }
+            for (t, align, gaps) in [
+                (l, HAlign::Left, book::Spaced { before: before.clone(), ..Default::default() }),
+                (text.clone(), HAlign::Right, book::Spaced { after: after.clone(), ..Default::default() }),
+            ] {
+                if !t.is_empty() {
+                    let mut cell = cell.clone();
+                    cell.fmt.align = align;
+                    Slot { cell: &cell, ..*self }.text(ink, t.clone(), Some(&book::Spaced { text: t, ..gaps }));
+                }
+            }
+            return;
+        }
+        let gap = spaced.map_or(0.0, |s| faces.haba_cell(if right { &s.after } else { &s.before }, pt));
+        let ind = ind + gap;
         let kire = self.runs(&shown, pt);
         let wrap_w = if wrap_on { (naka - WRAP_GRID_MM).max(pt * 25.4 / 72.0) } else { f32::INFINITY };
         let (gyou, starts) = faces.lines(&kire, wrap_w);

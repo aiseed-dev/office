@@ -208,6 +208,11 @@ pub fn to_rows(f: &CellFormat) -> Vec<(String, String)> {
     out
 }
 
+/// The row of a format that says nothing: text at the bottom, the default
+pub(super) fn plain_row() -> (String, String) {
+    (item_text("valign"), words::text(valign_text(VAlign::Bottom)).into())
+}
+
 /// (項目, 値) の並びから書式を組み立てる。**知らない項目は飛ばします。**
 pub fn from_rows(rows: &[(String, String)]) -> CellFormat {
     let mut f = CellFormat::default();

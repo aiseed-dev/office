@@ -141,6 +141,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("ignored_errors", Watch::Skip("xlsx の無視するエラーの原文。xlsx の保存だけが使う")),
     ("col_fmt", Watch::Look),
     ("row_fmt", Watch::Look),
+    ("base_fmt", Watch::Look),
     ("col_xf", Watch::Skip("xlsx の列の書式の番号。原本の据え置きに使う物で、adoc は書式を名前で持つ")),
     ("default_col_xf", Watch::Skip("xlsx の列の既定の書式の番号。原本の据え置きに使う物")),
     ("row_xf", Watch::Skip("xlsx の行の書式の番号。原本の据え置きに使う物")),
@@ -275,6 +276,7 @@ pub fn filled_sheet(name: &str) -> Sheet {
     s.rich_runs.insert(Pos::new(8, 8), vec![book::RichRun { text: "abcd".into(), ..Default::default() }, book::RichRun { text: "ef".into(), bold: Some(true), ..Default::default() }]);
     s.col_fmt.insert(4, CellFormat { fill: Some("FFFF00".into()), ..Default::default() });
     s.row_fmt.insert(6, CellFormat { bold: true, ..Default::default() });
+    s.base_fmt = Some(CellFormat { valign: book::VAlign::Middle, ..Default::default() });
     s.row_hidden.insert(5);
     s.col_hidden.insert(5);
     s.tables = vec![TableDef {
@@ -338,6 +340,7 @@ pub fn filled_sheet(name: &str) -> Sheet {
     s.shapes = vec![SheetShape { kind: "rect".into(), ..Default::default() }];
     s.images = vec![SheetImage {
         file: String::new(),
+        look: Default::default(),
         at: at("D5"), dx_px: 0.0, dy_px: 0.0, width_px: 96.0, height_px: 96.0,
         data: vec![0x89, b'P', b'N', b'G'],
         z: 0,
@@ -527,6 +530,7 @@ fn same_sheet_field(name: &str, a: &Sheet, b: &Sheet) -> bool {
         "rich_runs" => a.rich_runs == b.rich_runs,
         "col_fmt" => a.col_fmt == b.col_fmt,
         "row_fmt" => a.row_fmt == b.row_fmt,
+        "base_fmt" => a.base_fmt == b.base_fmt,
         "row_hidden" => a.row_hidden == b.row_hidden,
         "col_hidden" => a.col_hidden == b.col_hidden,
         "tables" => a.tables == b.tables,

@@ -131,6 +131,7 @@ mod picture_zoom_tests {
         c.update(cx, |this, _cx| {
             this.sheet_mut().images_new.push(book::SheetImage {
                 file: String::new(),
+                look: Default::default(),
                 at: Pos::new(0, 0),
                 dx_px: 10.0,
                 dy_px: 10.0,
@@ -2837,6 +2838,7 @@ mod recalc_tests {
             let png: Vec<u8> = vec![0x89, 0x50, 0x4E, 0x47];
             this.sheet_mut().images_new.push(book::SheetImage {
                 file: String::new(),
+                look: Default::default(),
                 at: Pos::parse("B2").unwrap(),
                 dx_px: 0.0,
                 dy_px: 0.0,

@@ -901,6 +901,9 @@ pub struct ColBasis {
     pub pad: f32,
 }
 
+/// How Windows Excel prints a row when Meiryo UI is the standard font ([`ColBasis::print_row_pt_at`])
+const MEIRYO_UI_ROW: f32 = 0.996;
+
 impl ColBasis {
     /// **A row height or margin (points) as that platform's Excel lays it on
     /// paper** (decided 2026-09-24). Mac Excel counts at 72 dpi, so it cuts
@@ -987,6 +990,8 @@ impl ColBasis {
     ///   600 dpi dots: 0.98376 for Yu Gothic (and a font without a name,
     ///   which Excel sets in Yu Gothic, rounded to a dot), 102/112.5 for the
     ///   ＭＳ fonts (cut down to a dot); 18.75pt prints 18.48pt and 16.92pt.
+    ///   Meiryo UI has 0.996, and its dots are counted at the scale of the
+    ///   print ([`Self::print_row_pt_at`]).
     ///   A font not measured keeps its height
     pub fn excel_print(self, font: &str, digit_pt: f32) -> ColBasis {
         if self.dpi != 96.0 {
@@ -1006,10 +1011,23 @@ impl ColBasis {
             "游ゴシック" | "yugothic" => (0.98376, false),
             "msｐゴシック" | "mspゴシック" | "mspgothic" | "ｍｓゴシック" | "msゴシック"
             | "msgothic" | "msｐ明朝" | "msp明朝" | "mspmincho" | "ms明朝" | "msmincho" => (MS, true),
+            "meiryoui" => (MEIRYO_UI_ROW, false),
             _ => (1.0, false),
         };
         let col = if digit_pt > 0.0 { digit_pt * self.dpi / 72.0 / self.mdw } else { 1.0 };
         ColBasis { row_print: row, row_floor, col_print: col, ..self }
+    }
+
+    /// A row height (points) as printed at a scale. With Meiryo UI as the standard font the scaled
+    /// row is rounded to whole dots: rows of 30pt take 249 dots at 100%, 209 at 84%, 134 at 54% and
+    /// 87 at 35% (26 kinds of rows in PDFs of Excel 16, measured on 2026-12-28; 24 of them agree).
+    /// For the other fonts only prints at 100% were measured, so their rows are scaled afterwards
+    pub fn print_row_pt_at(&self, pt: f32, scale: f32) -> f32 {
+        if self.row_print == MEIRYO_UI_ROW {
+            (pt * MEIRYO_UI_ROW * scale * 600.0 / 72.0).round() * 72.0 / 600.0
+        } else {
+            self.print_row_pt(pt) * scale
+        }
     }
 
     /// A row height (points) as printed ([`Self::row_print`])
@@ -1292,6 +1310,10 @@ pub struct Sheet {
     /// of the original file so that an unchanged line is written back as it was
     pub col_fmt: BTreeMap<u32, CellFormat>,
     pub row_fmt: BTreeMap<u32, CellFormat>,
+    /// The format of every cell that has none from itself, its row or its column: format 0 of an
+    /// xlsx when it has a look (the default of `c@s`, ECMA-376 18.3.1.4). Excel in Japanese
+    /// centres the text of its rows with it. `None` is the plain format
+    pub base_fmt: Option<CellFormat>,
     /// The attributes of `sheetView` that the model does not hold (`showZeros`, `view`,
     /// `zoomScaleNormal`, `showRowColHeaders`, ...), as the file wrote them
     pub view_extra: Vec<(String, String)>,
@@ -1840,6 +1862,8 @@ pub enum TextAnchor {
 /// 図形(prstGeom)として書く — Excel でも図形として開ける。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SheetShape {
+    /// It stands on the screen alone (`clientData@fPrintsWithSheet="0"`, ECMA-376 20.5.2.3)
+    pub no_print: bool,
     /// 左上を留めるセル
     pub at: Pos,
     pub width_px: f32,
@@ -2055,6 +2079,7 @@ impl Default for SheetShape {
             kept: false,
             read_chart: 0,
             photo: None,
+            no_print: false,
         }
     }
 }
@@ -3014,6 +3039,8 @@ pub struct ChartSpec {
 /// シートに浮かぶ画像。左上をセルに留める(xlsx の oneCellAnchor)。
 #[derive(Debug, Clone)]
 pub struct SheetImage {
+    /// How the picture is cut, turned and printed
+    pub look: PictureLook,
     /// 左上を留めるセル
     pub at: Pos,
     /// アンカーのセルからのずらし(px)。移動でセルに収まらない分を持つ
@@ -3034,6 +3061,34 @@ pub struct SheetImage {
     /// `.sheet.adoc` gives it one. When `data` is empty the file could not be read; the path
     /// is written back and no other format gets the picture
     pub file: String,
+}
+
+/// How a picture on a sheet is cut, turned and printed
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PictureLook {
+    /// Degrees clockwise about the middle of its box (`a:xfrm@rot`, ECMA-376 20.1.7.6)
+    pub rot: f32,
+    pub flip_h: bool,
+    pub flip_v: bool,
+    /// The parts of the picture cut off at the left, top, right and bottom, of its size
+    /// (`a:srcRect`, 20.1.8.55)
+    pub crop: [f32; 4],
+    /// It stands on the screen alone (`clientData@fPrintsWithSheet="0"`, 20.5.2.3)
+    pub no_print: bool,
+}
+
+impl PictureLook {
+    /// Neither cut nor turned
+    pub fn is_whole(&self) -> bool {
+        self.rot == 0.0 && !self.flip_h && !self.flip_v && self.crop == [0.0; 4]
+    }
+
+    /// The box of the whole picture, of which `(x, y, w, h)` shows the part that is not cut off
+    pub fn whole_box(&self, (x, y, w, h): (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
+        let [l, t, r, b] = self.crop;
+        let (w0, h0) = (w / (1.0 - l - r).max(0.01), h / (1.0 - t - b).max(0.01));
+        (x - l * w0, y - t * h0, w0, h0)
+    }
 }
 
 /// シナリオ(入力セルの組に名前を付けて、切り替えて比べる)。
@@ -4073,9 +4128,10 @@ impl Sheet {
     }
 
     /// The format a cell has that is not there: that of its row, else that of its column
-    /// (`row_fmt`, `col_fmt`). Where both are, the row's wins, as in Euro-Office
+    /// (`row_fmt`, `col_fmt`), else that of the sheet (`base_fmt`). Where a row and a column have
+    /// one, the row's wins, as in Euro-Office
     pub fn line_fmt(&self, p: Pos) -> Option<&CellFormat> {
-        self.row_fmt.get(&p.row).or_else(|| self.col_fmt.get(&p.col))
+        self.row_fmt.get(&p.row).or_else(|| self.col_fmt.get(&p.col)).or(self.base_fmt.as_ref())
     }
     /// The cell at `p` as an edit starts from it: the cell, or a new empty one that has the
     /// format of its row or column
@@ -4108,7 +4164,8 @@ impl Sheet {
         if c.formula.is_none() && c.value.is_empty() && c.fmt.is_plain() {
             // An empty cell with no look is no cell, unless it is there and hides the look of
             // its row or column (Clear All on a coloured column)
-            if there && self.line_fmt(p).is_some() {
+            if there && (self.row_fmt.contains_key(&p.row) || self.col_fmt.contains_key(&p.col)) {
+                c.fmt = self.base_fmt.clone().unwrap_or_default();
                 self.cells.insert(p, c);
             } else {
                 self.cells.remove(&p);
@@ -4741,6 +4798,11 @@ mod col_basis_tests {
         // MS Mincho prints the same (001032697: 30pt rows)
         let mm = ColBasis::new(Platform::Windows, 5.0).excel_print("ＭＳ 明朝", 5.0);
         assert_eq!(mm.row_print, ms.row_print);
+        // Meiryo UI: whole dots at the scale of the print
+        let ui = ColBasis::new(Platform::Windows, 0.6 * 11.0).excel_print("Meiryo UI", 0.6 * 11.0);
+        let at = |pt: f32, scale: f32| (ui.print_row_pt_at(pt, scale) * 600.0 / 72.0 * 100.0).round() / 100.0;
+        assert_eq!((at(30.0, 1.0), at(30.0, 0.84), at(30.0, 0.54), at(30.0, 0.35)), (249.0, 209.0, 134.0, 87.0));
+        assert_eq!((at(20.1, 0.92), at(28.9, 0.91), at(40.15, 0.42)), (153.0, 218.0, 140.0));
         let mac = ColBasis::new(Platform::Mac, 5.5).excel_print("ＭＳ Ｐゴシック", 5.5);
         assert_eq!((mac.row_print, mac.col_print), (1.0, 1.0));
     }

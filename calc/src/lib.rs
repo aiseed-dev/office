@@ -282,6 +282,9 @@ pub struct Calc {
     /// 画像の復号の控え(実体のアドレス → GPUI の画像)。
     /// 毎フレーム作り直すと復号と転送をやり直すことになる
     img_cache: std::cell::RefCell<std::collections::HashMap<usize, std::sync::Arc<gpui::Image>>>,
+    /// The pictures that are cut or turned, made for the size they are shown at, with their box
+    #[allow(clippy::type_complexity)]
+    cut_pictures: std::cell::RefCell<std::collections::HashMap<usize, Option<(std::sync::Arc<gpui::Image>, [f32; 4])>>>,
     /// 検索と置換の検索語(パネルを2枚続けて使う間の控え。次回の初期値にもなる)
     find_term: Option<String>,
     /// ゴールシークの途中の控え(目標セル, 目標値)

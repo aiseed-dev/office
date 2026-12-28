@@ -82,6 +82,11 @@ pub(super) struct DrawingReader {
     to_cells: bool,
     in_ln: bool,
     in_sp: bool,
+    /// Inside or after a picture (`xdr:pic`), whose cut and turn are read
+    in_pic: bool,
+    crop: [f32; 4],
+    /// `clientData@fPrintsWithSheet="0"`: the object stands on the screen alone
+    no_print: bool,
     /// The number of the group (`grpSp`), and where the child being read stands in it (EMU)
     in_grp: Option<u32>,
     ko_off: (i64, i64),
@@ -242,7 +247,10 @@ impl DrawingReader {
                     attr(&e, "y").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
                 );
             }
-            b"xfrm" if self.in_sp => {
+            b"pic" => self.in_pic = self.embed.is_none(),
+            b"srcRect" => self.cut(&e),
+            b"clientData" => self.client(&e),
+            b"xfrm" if self.in_sp || self.in_pic => {
                 self.rot = attr(&e, "rot")
                     .and_then(|v| v.parse::<i64>().ok())
                     .map(|v| v as f32 / 60000.0)
@@ -368,7 +376,7 @@ impl DrawingReader {
                     self.cx = attr(&e, "cx").and_then(|v| v.parse().ok());
                     self.cy = attr(&e, "cy").and_then(|v| v.parse().ok());
                 }
-                if self.in_sp {
+                if self.in_sp || self.in_pic {
                     if let Some((w, h)) = attr(&e, "cx").zip(attr(&e, "cy")) {
                         if let (Ok(w), Ok(h)) = (w.parse::<f32>(), h.parse::<f32>()) {
                             self.sp_ext = Some((w, h));
@@ -517,7 +525,10 @@ impl DrawingReader {
                     attr(&e, "y").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
                 );
             }
-            b"xfrm" if self.in_sp => {
+            b"pic" => self.in_pic = self.embed.is_none(),
+            b"srcRect" => self.cut(&e),
+            b"clientData" => self.client(&e),
+            b"xfrm" if self.in_sp || self.in_pic => {
                 self.rot = attr(&e, "rot")
                     .and_then(|v| v.parse::<i64>().ok())
                     .map(|v| v as f32 / 60000.0)
@@ -651,6 +662,9 @@ impl DrawingReader {
         self.free = None;
         (self.path_w, self.path_h) = (1000.0, 1000.0);
         self.sp_ext = None;
+        self.in_pic = false;
+        self.crop = [0.0; 4];
+        self.no_print = false;
         self.in_sp = false;
         self.in_grp = None;
         self.ko_off = (0, 0);
@@ -794,9 +808,25 @@ impl DrawingReader {
         self.shadow = false;
     }
 
+    /// `a:srcRect`: what is cut off each side of a picture, in 1/1000 of a percent
+    fn cut(&mut self, e: &BytesStart) {
+        if self.in_pic {
+            self.crop = ["l", "t", "r", "b"].map(|k| attr(e, k).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) / 100_000.0);
+        }
+    }
+
+    fn client(&mut self, e: &BytesStart) {
+        self.no_print = matches!(attr(e, "fPrintsWithSheet").as_deref(), Some("0" | "false"));
+    }
+
     /// The end of an anchor: the picture, shape, chart, diagram or formula it holds
     fn anchor_end(&mut self) {
         if self.in_grp.is_some() {
+            for (.., k) in &mut self.grp_out {
+                if let DrawKind::Shape(s) = k {
+                    s.no_print = self.no_print;
+                }
+            }
             self.out.append(&mut self.grp_out);
             self.in_grp = None;
             return;
@@ -813,6 +843,7 @@ impl DrawingReader {
             text_locked: std::mem::take(&mut self.text_locked),
             text_fmt: self.tfmt.clone(),
             name: self.sp_name.clone(),
+            no_print: self.no_print,
             rot: self.rot,
             flip_h: self.flip_h,
             flip_v: self.flip_v,
@@ -836,7 +867,13 @@ impl DrawingReader {
             // **数式が先。** 入れ物のテキストボックスではなく、
             // 中の式を出します
             _ if self.math.is_some() => self.math.take().map(DrawKind::Math),
-            (Some(em), _, _) => Some(DrawKind::Image(em)),
+            (Some(em), _, _) => Some(DrawKind::Image(em, book::PictureLook {
+                rot: self.rot,
+                flip_h: self.flip_h,
+                flip_v: self.flip_v,
+                crop: self.crop,
+                no_print: self.no_print,
+            })),
             (None, Some(pr), _) => Some(DrawKind::Shape(Box::new(
                 book::SheetShape { kind: pr, ..tpl },
             ))),
@@ -867,17 +904,20 @@ impl DrawingReader {
         if let (Some(c), Some(rr), Some(k)) = (self.col, self.row, kind) {
             let (mut w, mut h) = (self.cx.unwrap_or(300 * 9525), self.cy.unwrap_or(200 * 9525));
             // (the size of a oneCellAnchor is that of the turned box too)
-            if let (DrawKind::Shape(s), Some((ow, oh))) = (&k, self.sp_ext) {
-                if book::SheetShape::lies(s.rot) && (w > h) != (ow > oh) && ow != oh {
+            let lies = k.lies();
+            if let Some((ow, oh)) = self.sp_ext {
+                if lies && (w > h) != (ow > oh) && ow != oh {
                     std::mem::swap(&mut w, &mut h);
                 }
             }
             // The anchor of a shape that lies on its side holds its turned box, about
             // the same middle. The second cell is not kept: the size rules
             let (x, y, k) = match k {
-                DrawKind::Shape(mut s) if book::SheetShape::lies(s.rot) => {
-                    s.to = None;
-                    (self.off_x + (h - w) / 2, self.off_y + (w - h) / 2, DrawKind::Shape(s))
+                mut k if lies => {
+                    if let DrawKind::Shape(s) = &mut k {
+                        s.to = None;
+                    }
+                    (self.off_x + (h - w) / 2, self.off_y + (w - h) / 2, k)
                 }
                 k => (self.off_x, self.off_y, k),
             };

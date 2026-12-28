@@ -361,6 +361,7 @@ impl Calc {
             size_drag: None,
             head_drag: None,
             img_cache: Default::default(),
+            cut_pictures: Default::default(),
             find_term: None,
             pivot_pend: None,
             pivot_suggests: Vec::new(),

@@ -1478,6 +1478,7 @@ impl PySheet {
         self.with(|s| {
             s.images_new.push(SheetImage {
                 file: String::new(),
+                look: Default::default(),
                 at: p,
                 dx_px: 0.0,
                 dy_px: 0.0,

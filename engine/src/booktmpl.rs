@@ -114,6 +114,9 @@ pub struct SheetLook {
     pub default_row_height: Option<f32>,
 }
 
+/// The last column of a sheet
+const LAST_COL: u32 = 16_383;
+
 /// ブックの見た目ぜんぶ。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BookTheme {
@@ -319,11 +322,10 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
         let mut run: Option<(Pos, Pos, String)> = None;
         for (p, c) in &sh.cells {
             let f = sized_by_runs(&c.fmt, sh.rich_runs.get(p));
-            if f.is_plain() {
-                continue;
-            }
-            // A cell that has the look of its row or column has it from the line
-            if sh.line_fmt(*p) == Some(&f) {
+            // A cell that has the look of its row, its column or the sheet has it from there. (A
+            // plain cell in a sheet with a format of its own is written with a format that says
+            // nothing)
+            if sh.line_fmt(*p) == Some(&f) || f.is_plain() && sh.base_fmt.is_none() {
                 continue;
             }
             let n = name_of(&f, &named, &mut auto);
@@ -344,6 +346,10 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
         }
         if let Some((a, z, name)) = run.take() {
             t.style_at.push((sh.name.clone(), a, z, name));
+        }
+        // The format of the sheet is one of all its columns
+        if let Some(f) = &sh.base_fmt {
+            t.style_cols.push((sh.name.clone(), 0, LAST_COL, name_of(f, &named, &mut auto)));
         }
         // A format on a whole column or row: a run of the same format is one range
         for (is_col, lines) in [(true, &sh.col_fmt), (false, &sh.row_fmt)] {
@@ -611,12 +617,18 @@ fn apply_styles(t: &BookTheme, b: &mut Book) {
         for (sheet, a, z, name) in lines {
             let Some(f) = t.styles.iter().find(|(n, _)| n == name).map(|(_, f)| f.clone()) else { continue };
             let Some(s) = b.sheets.iter_mut().find(|s| s.name == *sheet) else { continue };
+            if is_col && *a == 0 && *z >= LAST_COL {
+                s.base_fmt = Some(f);
+                continue;
+            }
             let m = if is_col { &mut s.col_fmt } else { &mut s.row_fmt };
             for k in *a..=*z {
                 m.insert(k, f.clone());
             }
         }
     }
+    // Cells that a range names, also when it says nothing about them
+    let mut own: std::collections::BTreeSet<(&str, Pos)> = Default::default();
     for (sheet, a, z, name) in &t.style_at {
         let Some(f) = t.styles.iter().find(|(n, _)| n == name).map(|(_, f)| f.clone()) else {
             continue;
@@ -629,6 +641,9 @@ fn apply_styles(t: &BookTheme, b: &mut Book) {
         for row in a.row..=z.row {
             for col in a.col..=z.col {
                 let p = Pos::new(row, col);
+                if f.is_plain() {
+                    own.insert((sheet, p));
+                }
                 match s.cells.get_mut(&p) {
                     Some(c) => c.fmt = f.clone(),
                     None => {
@@ -640,8 +655,8 @@ fn apply_styles(t: &BookTheme, b: &mut Book) {
     }
     // The cells that have no look of their own are in a row or column that has one: they have
     // its look (it is not written for each of them)
-    for s in b.sheets.iter_mut().filter(|s| !s.row_fmt.is_empty() || !s.col_fmt.is_empty()) {
-        let plain: Vec<Pos> = s.cells.iter().filter(|(_, c)| c.fmt.is_plain()).map(|(p, _)| *p).collect();
+    for s in b.sheets.iter_mut().filter(|s| s.base_fmt.is_some() || !s.row_fmt.is_empty() || !s.col_fmt.is_empty()) {
+        let plain: Vec<Pos> = s.cells.iter().filter(|(p, c)| c.fmt.is_plain() && !own.contains(&(s.name.as_str(), **p))).map(|(p, _)| *p).collect();
         for p in plain {
             if let Some(f) = s.line_fmt(p).cloned() {
                 if let Some(c) = s.cells.get_mut(&p) {
@@ -728,7 +743,12 @@ fn table(title: &str, heading: &[&str], rows: Vec<Vec<String>>) -> Option<Table>
 fn style_table(t: &BookTheme) -> Option<Table> {
     let mut rows: Vec<Vec<String>> = Vec::new();
     for (name, f) in &t.styles {
-        for (item, v) in style::to_rows(f) {
+        let mut items = style::to_rows(f);
+        // The format of a plain cell in a sheet with a format of its own: it says the default
+        if items.is_empty() && t.style_at.iter().any(|(_, _, _, n)| n == name) {
+            items.push(style::plain_row());
+        }
+        for (item, v) in items {
             rows.push(vec![name.clone(), item, v]);
         }
     }
@@ -1799,6 +1819,26 @@ mod tests {
         assert_eq!(back.sheets[0].get(Pos::new(0, 0)).unwrap().fmt, red);
         assert_eq!(back.sheets[0].get(Pos::new(1, 0)).unwrap().fmt, red);
         assert_eq!(back.sheets[0].get(Pos::new(2, 0)).unwrap().fmt, bold);
+    }
+
+    /// The format of the sheet is one range over all columns; a plain cell in such a sheet stays plain
+    #[test]
+    fn the_format_of_a_sheet_comes_back_and_plain_cells_stay_plain() {
+        let mut b = Book::new();
+        let mid = CellFormat { valign: book::VAlign::Middle, ..Default::default() };
+        b.sheets[0].base_fmt = Some(mid.clone());
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("x"));
+        b.sheets[0].set(Pos::new(1, 0), Cell::input("y"));
+        b.sheets[0].cells.get_mut(&Pos::new(1, 0)).unwrap().fmt = Default::default();
+        let mut back = Book::new();
+        back.sheets[0].set(Pos::new(0, 0), Cell::input("x"));
+        back.sheets[0].set(Pos::new(1, 0), Cell::input("y"));
+        apply(&parse(&write(&from_book(&b))).unwrap(), &mut back);
+        let s = &back.sheets[0];
+        assert_eq!(s.base_fmt.as_ref(), Some(&mid));
+        assert!(s.col_fmt.is_empty());
+        assert_eq!(s.get(Pos::new(0, 0)).unwrap().fmt, mid);
+        assert!(s.get(Pos::new(1, 0)).unwrap().fmt.is_plain());
     }
 
     /// **A cell whose text has parts of other sizes is written at the

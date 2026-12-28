@@ -568,6 +568,7 @@ pub fn fill_choices(
                 let (w, h) = (iw as f32 * k, ih as f32 * k);
                 images.push(SheetImage {
                     file: String::new(),
+                    look: Default::default(),
                     at: sp.at,
                     dx_px: sp.dx_px + (bw - w) / 2.0,
                     dy_px: sp.dy_px + (bh - h) / 2.0,

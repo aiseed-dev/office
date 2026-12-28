@@ -2863,8 +2863,9 @@ pub(super) fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i
                 "<xdr:to><xdr:col>{tcol}</xdr:col><xdr:colOff>{tdx}</xdr:colOff>",
                 "<xdr:row>{trow}</xdr:row><xdr:rowOff>{tdy}</xdr:rowOff></xdr:to>",
                 "{sp_xml}",
-                "<xdr:clientData/></xdr:twoCellAnchor>"
+                "{client}</xdr:twoCellAnchor>"
             ),
+            client = client_data(sp.no_print),
             sp_xml = sp_xml,
             col = sp.at.col,
             row = sp.at.row,
@@ -2883,8 +2884,9 @@ pub(super) fn shape_xml(sp: &book::SheetShape, id: u32, naka_off: Option<(i64, i
             "<xdr:row>{row}</xdr:row><xdr:rowOff>{dy}</xdr:rowOff></xdr:from>",
             "<xdr:ext cx=\"{cx}\" cy=\"{cy}\"/>",
             "{sp_xml}",
-            "<xdr:clientData/></xdr:oneCellAnchor>"
+            "{client}</xdr:oneCellAnchor>"
         ),
+        client = client_data(sp.no_print),
         sp_xml = sp_xml,
         col = sp.at.col,
         row = sp.at.row,
@@ -2946,8 +2948,9 @@ fn group_anchor_xml(sps: &[&book::SheetShape], id: u32, cells: &Cells) -> String
             "<xdr:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/>",
             "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm></xdr:grpSpPr>",
             "{ko}",
-            "</xdr:grpSp><xdr:clientData/></xdr:oneCellAnchor>"
+            "</xdr:grpSp>{client}</xdr:oneCellAnchor>"
         ),
+        client = client_data(atama.no_print),
         col = at.col,
         row = at.row,
         dx = (adx * 9525.0).round() as i64,
@@ -2958,6 +2961,11 @@ fn group_anchor_xml(sps: &[&book::SheetShape], id: u32, cells: &Cells) -> String
         g = atama.group,
         ko = ko,
     )
+}
+
+/// Whether the object of an anchor is printed (ECMA-376 20.5.2.3)
+fn client_data(no_print: bool) -> &'static str {
+    if no_print { "<xdr:clientData fPrintsWithSheet=\"0\"/>" } else { "<xdr:clientData/>" }
 }
 
 /// 挿した画像1枚のアンカー(oneCellAnchor)。大きさは px → EMU(9525 EMU = 1px)。
@@ -2975,6 +2983,26 @@ pub(super) fn image_anchor_xml(im: &book::SheetImage, rid: &str, svg_rid: Option
         None => format!("<a:blip r:embed=\"{rid}\"/>"),
     };
     let (cx, cy) = ((im.width_px * 9525.0) as i64, (im.height_px * 9525.0) as i64);
+    let l = &im.look;
+    let crop = if l.crop == [0.0; 4] {
+        String::new()
+    } else {
+        let [a, t, r, b] = l.crop.map(|v| (v * 100_000.0).round() as i64);
+        format!(r#"<a:srcRect l="{a}" t="{t}" r="{r}" b="{b}"/>"#)
+    };
+    let mut turn = String::new();
+    if l.rot != 0.0 {
+        turn.push_str(&format!(" rot=\"{}\"", (l.rot * 60_000.0).round() as i64));
+    }
+    if l.flip_h {
+        turn.push_str(" flipH=\"1\"");
+    }
+    if l.flip_v {
+        turn.push_str(" flipV=\"1\"");
+    }
+    // The anchor of a picture that lies on its side holds its turned box
+    let (ow, oh) = (cx, cy);
+    let (cx, cy) = if book::SheetShape::lies(l.rot) { (cy, cx) } else { (cx, cy) };
     format!(
         concat!(
             "<xdr:oneCellAnchor>",
@@ -2982,15 +3010,20 @@ pub(super) fn image_anchor_xml(im: &book::SheetImage, rid: &str, svg_rid: Option
             "<xdr:row>{row}</xdr:row><xdr:rowOff>{roy}</xdr:rowOff></xdr:from>",
             "<xdr:ext cx=\"{cx}\" cy=\"{cy}\"/>",
             "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{id}\" name=\"画像 {id}\"/><xdr:cNvPicPr/></xdr:nvPicPr>",
-            "<xdr:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>",
-            "<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>",
+            "<xdr:blipFill>{blip}{crop}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>",
+            "<xdr:spPr><a:xfrm{turn}><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{ow}\" cy=\"{oh}\"/></a:xfrm>",
             "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>",
-            "<xdr:clientData/></xdr:oneCellAnchor>"
+            "{client}</xdr:oneCellAnchor>"
         ),
+        crop = crop,
+        turn = turn,
+        ow = ow,
+        oh = oh,
+        client = client_data(im.look.no_print),
         col = im.at.col,
         row = im.at.row,
-        cox = (im.dx_px * 9525.0).round() as i64,
-        roy = (im.dy_px * 9525.0).round() as i64,
+        cox = ((im.dx_px * 9525.0).round() as i64 + (ow - cx) / 2).max(0),
+        roy = ((im.dy_px * 9525.0).round() as i64 + (oh - cy) / 2).max(0),
         cx = cx,
         cy = cy,
         id = id,
@@ -3007,7 +3040,7 @@ pub(super) fn image_anchor_xml(im: &book::SheetImage, rid: &str, svg_rid: Option
 fn read_picture_patches(xml: &str, imgs: &[book::SheetImage], cells: &Cells, readable: &dyn Fn(&str) -> bool) -> Vec<(usize, usize, String)> {
     let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
     let (entries, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
-    let is_pic = |e: usize| matches!(entries[e].5, super::read::DrawKind::Image(_));
+    let is_pic = |e: usize| matches!(entries[e].5, super::read::DrawKind::Image(..));
     let pics: Vec<usize> = (0..entries.len()).filter(|&e| is_pic(e)).collect();
     let later = imgs.iter().filter(|im| im.z == u32::MAX).count();
     let mut tail = pics[pics.len().saturating_sub(later)..].iter();
@@ -3015,7 +3048,7 @@ fn read_picture_patches(xml: &str, imgs: &[book::SheetImage], cells: &Cells, rea
     // A picture of the file that is gone from the model was deleted in the app: its anchor goes.
     // One the reader could not read (no part behind it) is not in the model either, and stays
     for e in 0..entries.len() {
-        let super::read::DrawKind::Image(embed) = &entries[e].5 else { continue };
+        let super::read::DrawKind::Image(embed, _) = &entries[e].5 else { continue };
         let (a, b) = spans[e];
         if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
             continue;
@@ -3048,6 +3081,15 @@ fn read_picture_patches(xml: &str, imgs: &[book::SheetImage], cells: &Cells, rea
         if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
             continue; // a group of drawings shares one anchor: not rewritten
         }
+        // The anchor of a picture that lies on its side holds the turned box
+        let turned;
+        let (im, axes, (ox, oy)) = if entries[e].5.lies() {
+            let (dx, dy) = ((im.width_px - im.height_px) / 2.0, (im.height_px - im.width_px) / 2.0);
+            turned = book::SheetImage { width_px: im.height_px, height_px: im.width_px, dx_px: im.dx_px + dx, dy_px: im.dy_px + dy, ..im.clone() };
+            (&turned, (axes.1, axes.0), (ox + (ow - oh) / 2.0, oy + (oh - ow) / 2.0))
+        } else {
+            (im, axes, (ox, oy))
+        };
         if let Some(t) = rewrite_picture_anchor(&xml[a..b], im, (*at, ox, oy), axes, cells) {
             patches.push((a, b, t));
         }
@@ -3359,6 +3401,7 @@ fn read_shape_patches(xml: &str, shapes: &[book::SheetShape], cells: &Cells, min
             let (ox, oy, axes) = if lies { (ox + (ow - oh) / 2.0, oy + (oh - ow) / 2.0, (axes.1, axes.0)) } else { (ox, oy, axes) };
             let im = book::SheetImage {
                 file: String::new(),
+                look: Default::default(),
                 at: sp.at,
                 dx_px,
                 dy_px,
@@ -3420,6 +3463,7 @@ fn read_chart_patches(xml: &str, charts: &[book::ReadChart], cells: &Cells) -> V
         );
         let im = book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: rc.at,
             dx_px: rc.off.0,
             dy_px: rc.off.1,
@@ -3650,7 +3694,9 @@ fn rewrite_picture_anchor(
     }
     if sized {
         let (cx, cy) = ((im.width_px * 9525.0).round() as i64, (im.height_px * 9525.0).round() as i64);
-        let ext = format!("<a:ext cx=\"{cx}\" cy=\"{cy}\"/>");
+        // (the size of the picture before its turn)
+        let (px, py) = if book::SheetShape::lies(im.look.rot) { (cy, cx) } else { (cx, cy) };
+        let ext = format!("<a:ext cx=\"{px}\" cy=\"{py}\"/>");
         if !two {
             let tag = format!("<{p}ext ");
             let a = t.find(&tag)?;

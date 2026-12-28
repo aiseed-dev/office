@@ -203,11 +203,10 @@ impl SheetReader<'_> {
             self.sh.phonetic_show.insert(p);
         }
         // A cell without `s` has format 0 (ECMA-376 18.3.1.4, the default of `s`);
-        // it is noted when format 0 has a number format, which changes what
-        // the cell shows
+        // it is noted when format 0 has a look (41 of 57 templates of Excel align the text in it)
         c.style = a_s
             .and_then(|s| s.parse::<usize>().ok())
-            .or_else(|| self.styles.first().is_some_and(|f| f.number_format.is_some()).then_some(0));
+            .or_else(|| self.styles.first().is_some_and(|f| !f.is_plain()).then_some(0));
         c.value.clear();
         c.formula.clear();
         c.master_of = None;
@@ -235,11 +234,11 @@ impl SheetReader<'_> {
         self.cell.pos = None;
         let p = attr(e, "r").and_then(|s| Pos::parse(&s));
         saw_cell(&mut self.sh, p);
-        let (Some(p), Some(si)) = (p, number::<usize>(e, "s")) else { return };
+        let (Some(p), si) = (p, number::<usize>(e, "s").unwrap_or(0)) else { return };
         let fmt = self.styles.get(si).cloned().unwrap_or_default();
         if !fmt.is_plain() {
             self.put(p, Cell { formula: None, value: Value::Empty, fmt }, Some(si));
-        } else if self.sh.col_xf.contains_key(&p.col) || self.sh.row_xf.contains_key(&p.row) {
+        } else if self.sh.col_xf.contains_key(&p.col) || self.sh.row_xf.contains_key(&p.row) || self.styles.first().is_some_and(|f| !f.is_plain()) {
             // A cell of its own with no look in a column or row that has one:
             // it stays, as it hides the look of the line
             self.sh.cells.insert(p, Cell::default());
@@ -424,6 +423,8 @@ impl SheetReader<'_> {
                 sh.row_fmt.insert(*r, f);
             }
         }
+        // A column without a style of its own has format 0 (18.3.1.13, the default of `style`)
+        sh.base_fmt = look(0);
         sh
     }
 }

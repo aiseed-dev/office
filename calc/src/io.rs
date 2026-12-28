@@ -1419,6 +1419,7 @@ impl Calc {
                                 let at = this.cursor;
                                 this.sheet_mut().images_new.push(book::SheetImage {
                                     file: String::new(),
+                                    look: Default::default(),
                                     at,
             dx_px: 0.0,
             dy_px: 0.0,

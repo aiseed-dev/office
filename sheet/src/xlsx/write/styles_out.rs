@@ -48,16 +48,19 @@ impl StylesOut {
             orig_styles.as_ref().map(|xml| crate::xlsx::styles::parse(xml, &book.theme));
         // 使われている書式を集めて表にする(据え置きのセルは除く)。
         // 索引を <c s="…"> に配る
+        // (format 0 needs no number: the plain one, or that of the sheets)
+        let base = book.sheets.iter().find_map(|s| s.base_fmt.as_ref());
+        let is_base = |f: &book::CellFormat| base.map_or_else(|| f.is_plain(), |b| b == f);
         let used: Vec<book::CellFormat> = {
             let mut v = Vec::new();
             for sh in &book.sheets {
                 for (c, f) in &sh.col_fmt {
-                    if same_as_read(&orig_fmts, sh.col_xf.get(c), f).is_none() && !f.is_plain() && !v.contains(f) {
+                    if same_as_read(&orig_fmts, sh.col_xf.get(c), f).is_none() && !is_base(f) && !v.contains(f) {
                         v.push(f.clone());
                     }
                 }
                 for (r, f) in &sh.row_fmt {
-                    if same_as_read(&orig_fmts, sh.row_xf.get(r), f).is_none() && !f.is_plain() && !v.contains(f) {
+                    if same_as_read(&orig_fmts, sh.row_xf.get(r), f).is_none() && !is_base(f) && !v.contains(f) {
                         v.push(f.clone());
                     }
                 }
@@ -67,7 +70,7 @@ impl StylesOut {
                     if same_as_read(&orig_fmts, sh.style_of.get(p), &c.fmt).is_some() {
                         continue;
                     }
-                    if !c.fmt.is_plain() && !v.contains(&c.fmt) {
+                    if !is_base(&c.fmt) && !v.contains(&c.fmt) {
                         v.push(c.fmt.clone());
                     }
                 }
@@ -102,7 +105,7 @@ impl StylesOut {
             // 原本が無い(新規)か、節の見つからない styles.xml なら作り直し
             None => {
                 styles_kept = false;
-                crate::xlsx::styles::build(&used, &named_new, Some(&default_font_of(book)))
+                crate::xlsx::styles::build(&used, &named_new, Some(&default_font_of(book)), base)
             }
         };
         // The fonts of the phonetic guides: a font the file had keeps its number, a new one is added

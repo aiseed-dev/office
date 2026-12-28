@@ -92,9 +92,9 @@ pub(super) fn draw_sheet(
     floating.draw_shapes(board, &look.fonts);
     floating.draw_images(board);
     // **A page with nothing on it is left out**, as in Excel: a page right of the first one may
-    // have no row that reaches it. It can only be seen here, before the headers and the footers
+    // have no row that reaches it. Excel prints those before the first text (see there). It can only be seen here, before the headers and the footers
     // put text on every page
-    board.shirogami_wo_nozoku(first);
+    board.shirogami_wo_nozoku(first, !setup.as_libreoffice);
     // A column wider than the paper cannot be divided: it is cut there
     let usable = lay.usable_w();
     let clipped = lay.col_mm.iter().filter(|w| **w > usable + 0.1).count() as u32;
@@ -127,7 +127,7 @@ pub(super) fn with_objects(grid: &Grid, setup: &PrintSetup, (mut rows, mut cols)
             i += 1;
         }
     };
-    let row_mm = |r: u32| if grid.row_hidden.contains(&r) { 0.0 } else { gyou_mm(grid, r, &setup.col_basis) };
+    let row_mm = |r: u32| if grid.row_hidden.contains(&r) { 0.0 } else { gyou_mm(grid, r, &setup.col_basis, 1.0) };
     let col_mm = |c: u32| {
         if grid.col_hidden.contains(&c) { 0.0 } else { grid.col_haba_mm(c, &setup.col_basis) * setup.col_basis.col_print }
     };
@@ -135,10 +135,10 @@ pub(super) fn with_objects(grid: &Grid, setup: &PrintSetup, (mut rows, mut cols)
         rows = rows.max(reach(at.row, 1_048_575, (dy + h) * MM_PX, &row_mm) + 1);
         cols = cols.max(reach(at.col, 16_383, (dx + w) * MM_PX, &col_mm) + 1);
     };
-    for sp in grid.shapes.iter().chain(grid.shapes_new.iter()) {
+    for sp in grid.shapes.iter().chain(grid.shapes_new.iter()).filter(|sp| !sp.no_print) {
         cover(sp.at, (sp.dx_px, sp.dy_px), (sp.width_px, sp.height_px));
     }
-    for im in grid.images.iter().chain(grid.images_new.iter()) {
+    for im in grid.images.iter().chain(grid.images_new.iter()).filter(|im| !im.look.no_print) {
         cover(im.at, (im.dx_px, im.dy_px), (im.width_px, im.height_px));
     }
     for s in &setup.sparklines {
@@ -204,16 +204,23 @@ impl<'a> Lay<'a> {
         self.paper.height_mm - self.margins.2 - self.margins.3
     }
 
+    /// Excel on Windows begins the print 4 dots of 600 dpi (0.48pt) right of the left margin and
+    /// under the top one, at every scale and with every standard font (measured on 2026-12-28 in
+    /// PDFs of Excel 16: 46 templates and 20 forms). A direction that is centred has it not
+    fn start_mm(&self) -> f32 {
+        if self.setup.as_libreoffice || self.setup.col_basis.dpi != 96.0 { 0.0 } else { 0.48 * 25.4 / 72.0 }
+    }
+
     /// The top of the first row on a page
     fn top(&self) -> f32 {
-        self.paper.height_mm - self.margins.2
+        self.paper.height_mm - self.margins.2 - if self.grid.v_centered { 0.0 } else { self.start_mm() }
     }
 
     fn row_mm(&self, r: u32) -> f32 {
         if self.grid.row_hidden.contains(&r) {
             return 0.0;
         }
-        gyou_mm(self.grid, r, &self.setup.col_basis) * self.scale
+        gyou_mm(self.grid, r, &self.setup.col_basis, self.scale)
     }
 
     /// The width of a column, also of one that is not printed
@@ -227,7 +234,7 @@ impl<'a> Lay<'a> {
     /// The left margin, with what centres `width` on the page (`printOptions@horizontalCentered`)
     fn left(&self, width: f32) -> f32 {
         let (ml, mr, ..) = self.margins;
-        if self.grid.h_centered { ml + ((self.paper.width_mm - ml - mr - width) / 2.0).max(0.0) } else { ml }
+        if self.grid.h_centered { ml + ((self.paper.width_mm - ml - mr - width) / 2.0).max(0.0) } else { ml + self.start_mm() }
     }
 
     /// The bands of each area: a new area and a new band each begin a page
@@ -448,7 +455,7 @@ impl Floating<'_> {
                 page,
                 x: band.x_of(c) - (at.col..c).map(|c| lay.col_w(c)).sum::<f32>(),
                 y_top: band.placed[&r].1 + (at.row..r).map(|r| lay.row_mm(r)).sum::<f32>(),
-                clip: Some([band.ml, lay.margins.3, band.col_x[band.col_x.len() - 1], lay.usable_h()]),
+                clip: Some([band.ml, lay.top() - lay.usable_h(), band.col_x[band.col_x.len() - 1], lay.usable_h()]),
             })
             .collect()
     }
@@ -485,7 +492,7 @@ impl Floating<'_> {
         let shapes: Vec<book::SheetShape> = grid.shapes.iter().chain(grid.shapes_new.iter()).map(|sp| self.sized(sp)).collect();
         // In the order of the pages
         let mut placed: Vec<(usize, Place, bool)> = Vec::new();
-        for (k, sp) in shapes.iter().enumerate() {
+        for (k, sp) in shapes.iter().enumerate().filter(|(_, sp)| !sp.no_print) {
             let places = self.places(sp.at, sp.dx_px + sp.width_px, sp.dy_px + sp.height_px);
             placed.extend(places.into_iter().enumerate().map(|(n, p)| (k, p, n == 0)));
         }
@@ -521,7 +528,8 @@ impl Floating<'_> {
         let mut placed: Vec<(i32, &book::SheetImage, Place)> = Vec::new();
         for (k, im) in grid.images.iter().chain(grid.images_new.iter()).enumerate() {
             // Its file could not be read: the place stays, nothing is drawn
-            if im.data.is_empty() {
+            // (or it stands on the screen alone)
+            if im.data.is_empty() || im.look.no_print {
                 continue;
             }
             let z = if k < grid.images.len() { 1 + im.z as i32 } else { z_new };
@@ -531,11 +539,21 @@ impl Floating<'_> {
         placed.sort_by_key(|(_, _, p)| p.page);
         for (z, im, Place { page, x, y_top, clip }) in placed {
             let Some(leaf) = board.leaves.get_mut(page) else { continue };
-            let (w, h) = (im.width_px * MM_PX * scale, im.height_px * MM_PX * scale);
+            let shown = (im.dx_px * MM_PX * scale, im.dy_px * MM_PX * scale, im.width_px * MM_PX * scale, im.height_px * MM_PX * scale);
+            // The whole picture, and the outline of the part that is shown
+            let (dx, dy, w, h) = im.look.whole_box(shown);
+            let within = (im.look.crop != [0.0; 4]).then(|| {
+                let (l, r) = (x + shown.0, x + shown.0 + shown.2);
+                let (t, b) = (y_top - shown.1, y_top - shown.1 - shown.3);
+                pdfw::Within {
+                    outline: vec![pdfw::Suji::Ugoku(l, b), pdfw::Suji::Hiku(r, b), pdfw::Suji::Hiku(r, t), pdfw::Suji::Hiku(l, t), pdfw::Suji::Tojiru],
+                    centre: ((l + r) / 2.0, (t + b) / 2.0),
+                }
+            });
             leaf.images.push(pdfw::Image {
-                within: None,
-                x_mm: x + im.dx_px * MM_PX * scale,
-                y_mm: y_top - im.dy_px * MM_PX * scale - h,
+                within,
+                x_mm: x + dx,
+                y_mm: y_top - dy - h,
                 w_mm: w,
                 h_mm: h,
                 // An SVG picture is drawn as a png at the size it is shown
@@ -546,7 +564,7 @@ impl Floating<'_> {
                 }),
                 z,
                 clip,
-                turn: Default::default(),
+                turn: typeset::Turn { deg: im.look.rot, flip_h: im.look.flip_h, flip_v: im.look.flip_v },
             });
         }
     }

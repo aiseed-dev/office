@@ -140,14 +140,14 @@ pub(super) fn drawing<R: Read + Seek>(
             let z = z as u32;
             if !own && !sh.anchor_kind.contains_key(&z) {
                 if let Some(t) = anchor_spans.get(z as usize).and_then(|&(a, b)| dx.get(a..b)) {
-                    let lies = matches!(&kind, DrawKind::Shape(s) if book::SheetShape::lies(s.rot));
+                    let lies = kind.lies();
                     sh.anchor_kind.insert(z, if lies { book::AnchorKind::One } else { anchor_kind_of(t) });
                 }
             }
             let (width_px, height_px) =
                 (cx_emu as f32 / 9525.0, cy_emu as f32 / 9525.0);
             match kind {
-                DrawKind::Image(embed) => {
+                DrawKind::Image(embed, look) => {
                     let Some((_, _, t, _)) =
                         dmap.iter().find(|(id, _, _, _)| *id == embed)
                     else {
@@ -168,6 +168,7 @@ pub(super) fn drawing<R: Read + Seek>(
                     // of its box came back at the box's corner
                     let pic = book::SheetImage {
                         file: String::new(),
+                        look,
                         at,
                         dx_px: ox_emu as f32 / 9525.0,
                         dy_px: oy_emu as f32 / 9525.0,
@@ -292,6 +293,7 @@ pub(super) fn drawing<R: Read + Seek>(
                     match typeset::math::kumu(&tex, 11.0, moji.as_deref()) {
                         Ok(k) => sh.images.push(book::SheetImage {
                             file: String::new(),
+                            look: Default::default(),
                             at,
                             dx_px: ox_emu as f32 / 9525.0,
                             dy_px: oy_emu as f32 / 9525.0,

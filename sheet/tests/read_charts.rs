@@ -81,6 +81,7 @@ fn a_picture_put_in_a_drawing_of_openpyxl_is_kept() {
     let mut b = read(FILE);
     b.sheets[0].images_new.push(book::SheetImage {
         file: String::new(),
+        look: Default::default(),
         at: p("H2"),
         dx_px: 0.0,
         dy_px: 0.0,

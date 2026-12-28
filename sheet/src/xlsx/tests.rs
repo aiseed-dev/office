@@ -1081,6 +1081,7 @@ mod carry_tests {
         let mut b = Book::new();
         let pic = |r: u32| book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(r, 0),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -1127,6 +1128,7 @@ mod carry_tests {
         let mut b = Book::new();
         let pic = |r: u32| book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(r, 0),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -1208,6 +1210,7 @@ mod carry_tests {
         let mut b = Book::new();
         let pic = |r: u32| book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(r, 0),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -2578,6 +2581,7 @@ mod validation_roundtrip_tests {
         b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
         b.sheets[0].images_new.push(book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::parse("B2").unwrap(),
             dx_px: 30.0,
             dy_px: 12.0,
@@ -2614,6 +2618,7 @@ mod validation_roundtrip_tests {
         });
         b.sheets[0].images_new.push(book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::parse("B2").unwrap(),
             dx_px: 5.0,
             dy_px: 5.0,
@@ -3223,6 +3228,7 @@ mod image_roundtrip_tests {
         b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
         b.sheets[0].images_new.push(SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(2, 3),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -3251,6 +3257,7 @@ mod image_roundtrip_tests {
         b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
         b.sheets[0].images_new.push(SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(0, 0),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -3268,6 +3275,7 @@ mod image_roundtrip_tests {
         assert_eq!(b2.sheets[0].images.len(), 1);
         b2.sheets[0].images_new.push(SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(5, 5),
             dx_px: 0.0,
             dy_px: 0.0,
@@ -3295,7 +3303,7 @@ mod image_roundtrip_tests {
     /// file as the original puts them at the new place and leaves the other picture alone
     #[test]
     fn a_read_picture_that_was_moved_or_resized_is_written_at_its_new_place() {
-        let pic = |at: Pos, w: f32, h: f32| SheetImage { file: String::new(), at, dx_px: 0.0, dy_px: 0.0, width_px: w, height_px: h, data: png(), z: 0 };
+        let pic = |at: Pos, w: f32, h: f32| SheetImage { file: String::new(), look: Default::default(), at, dx_px: 0.0, dy_px: 0.0, width_px: w, height_px: h, data: png(), z: 0 };
         let mut b = Book::new();
         b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
         b.sheets[0].images_new.push(pic(Pos::new(0, 0), 100.0, 50.0));
@@ -3348,7 +3356,7 @@ mod image_roundtrip_tests {
             from.0, from.1, to.0, to.1);
         let mut b = Book::new();
         b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
-        b.sheets[0].images_new.push(SheetImage { file: String::new(), at: Pos::new(1, 1), dx_px: 0.0, dy_px: 0.0, width_px: 200.0, height_px: 100.0, data: png(), z: 0 });
+        b.sheets[0].images_new.push(SheetImage { file: String::new(), look: Default::default(), at: Pos::new(1, 1), dx_px: 0.0, dy_px: 0.0, width_px: 200.0, height_px: 100.0, data: png(), z: 0 });
         let mut buf1 = Cursor::new(Vec::new());
         write(&b, &mut buf1).expect("write");
         // Replace the one cell anchor of the file with a two cell anchor
@@ -5841,6 +5849,7 @@ mod package_tests {
         b.sheets[0].comments.insert(Pos::new(0, 1), "古い形のコメント".into());
         b.sheets[0].images_new.push(book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(4, 3), dx_px: 0.0, dy_px: 0.0, width_px: 100.0, height_px: 60.0, data: png, z: 0,
         });
         b.sheets[0].shapes_new.push(book::SheetShape {
@@ -6013,7 +6022,7 @@ pub(crate) mod picture_formats {
         for (ext, mime, bytes) in samples() {
             let mut b = Book::new();
             b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
-            b.sheets[0].images_new.push(book::SheetImage { file: String::new(), at: Pos::new(2, 3), dx_px: 0.0, dy_px: 0.0, width_px: 30.0, height_px: 20.0, data: bytes.clone(), z: 0 });
+            b.sheets[0].images_new.push(book::SheetImage { file: String::new(), look: Default::default(), at: Pos::new(2, 3), dx_px: 0.0, dy_px: 0.0, width_px: 30.0, height_px: 20.0, data: bytes.clone(), z: 0 });
             let mut buf = Cursor::new(Vec::new());
             write(&b, &mut buf).expect("written");
             let mut z = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();
@@ -6045,7 +6054,7 @@ pub(crate) mod picture_formats {
     #[test]
     fn a_picture_of_an_unknown_format_is_reported_when_the_xlsx_is_written() {
         let mut b = Book::new();
-        b.sheets[0].images_new.push(book::SheetImage { file: String::new(), at: Pos::new(2, 3), dx_px: 0.0, dy_px: 0.0, width_px: 30.0, height_px: 20.0, data: vec![1, 2, 3], z: 0 });
+        b.sheets[0].images_new.push(book::SheetImage { file: String::new(), look: Default::default(), at: Pos::new(2, 3), dx_px: 0.0, dy_px: 0.0, width_px: 30.0, height_px: 20.0, data: vec![1, 2, 3], z: 0 });
         let rep = write_with_report(&b, None::<Cursor<Vec<u8>>>, Cursor::new(Vec::new())).expect("written");
         assert!(rep.notes.iter().any(|n| n.contains("画像") && n.contains("保存で失われる")), "{:?}", rep.notes);
         b.sheets[0].images_new[0].data = book::image_format::BLANK_PNG.to_vec();
@@ -7546,6 +7555,83 @@ mod chart_read_tests {
         assert_eq!(again.sheets[0].shapes.len(), book.sheets[0].shapes.len());
     }
 
+    /// A cell without `s` and a column without `style` have format 0 of the file (ECMA-376 18.3.1.4,
+    /// 18.3.1.13)
+    #[test]
+    fn a_cell_without_a_style_has_format_0() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("a"));
+        let mut out = Cursor::new(Vec::new());
+        write(&b, &mut out).unwrap();
+        let src = crate::tests_damaged::with_part(&out.into_inner(), "xl/styles.xml", |x| {
+            let at = x.find("<cellXfs").unwrap();
+            let (head, tail) = x.split_at(at);
+            let end = tail.find("/>").unwrap();
+            let xf = tail[..end].to_string();
+            format!(r#"{head}{xf} applyAlignment="1"><alignment vertical="center" indent="1" horizontal="left"/></xf>{}"#, &tail[end + 2..])
+        });
+        let (b, _) = read(Cursor::new(&src)).unwrap();
+        let s = &b.sheets[0];
+        assert_eq!((s.get(Pos::new(0, 0)).unwrap().fmt.valign, s.get(Pos::new(0, 0)).unwrap().fmt.indent), (book::VAlign::Middle, 1));
+        assert_eq!(s.cell_or_line(Pos::new(5, 0)).fmt.indent, 1);
+    }
+
+    /// Format 0 stays number 0 when the styles are written anew, and does not become the format of
+    /// the columns
+    #[test]
+    fn format_0_of_a_workbook_stays_format_0() {
+        let mut b = Book::new();
+        b.sheets[0].base_fmt = Some(book::CellFormat { valign: book::VAlign::Middle, ..Default::default() });
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("a"));
+        b.sheets[0].set(Pos::new(1, 1), Cell { value: Value::Text("b".into()), fmt: book::CellFormat { bold: true, ..Default::default() }, ..Default::default() });
+        for _ in 0..2 {
+            let mut out = Cursor::new(Vec::new());
+            write(&b, &mut out).unwrap();
+            b = read(Cursor::new(&out.into_inner())).unwrap().0;
+            let s = &b.sheets[0];
+            assert!(s.col_fmt.is_empty(), "{:?}", s.col_fmt);
+            assert_eq!(s.cell_or_line(Pos::new(9, 9)).fmt.valign, book::VAlign::Middle);
+            assert_eq!(s.get(Pos::new(0, 0)).unwrap().fmt.valign, book::VAlign::Middle);
+            let f = &s.get(Pos::new(1, 1)).unwrap().fmt;
+            assert!(f.bold && f.valign != book::VAlign::Middle, "{f:?}");
+        }
+    }
+
+    /// The cut and the turn of a picture, and that it is not printed, are read, and written for a
+    /// picture put in here. The anchor of a picture on its side holds the turned box
+    #[test]
+    fn a_picture_that_is_cut_and_turned_comes_back() {
+        let look = book::PictureLook { rot: 270.0, flip_h: true, flip_v: false, crop: [0.1, 0.0, 0.8, 0.0], no_print: true };
+        let mut b = Book::new();
+        b.sheets[0].images_new.push(book::SheetImage {
+            file: String::new(),
+            look,
+            at: Pos::new(4, 4),
+            dx_px: 60.0,
+            dy_px: 10.0,
+            width_px: 40.0,
+            height_px: 100.0,
+            data: book::image_format::BLANK_PNG.to_vec(),
+            z: 0,
+        });
+        let mut sp = book::SheetShape { at: Pos::new(1, 1), width_px: 50.0, height_px: 20.0, no_print: true, ..Default::default() };
+        sp.kind = "rect".into();
+        b.sheets[0].shapes_new.push(sp);
+        let mut out = Cursor::new(Vec::new());
+        write(&b, &mut out).unwrap();
+        let out = out.into_inner();
+        let x = part_text(&out, "xl/drawings/drawingC1.xml");
+        assert!(x.contains(r#"<a:srcRect l="10000" t="0" r="80000" b="0"/>"#), "{x}");
+        assert!(x.contains(r#"<xdr:ext cx="952500" cy="381000"/>"#), "the turned box: {x}");
+        let (b, _) = read(Cursor::new(&out)).unwrap();
+        let s = &b.sheets[0];
+        let im = s.images.iter().chain(&s.images_new).next().expect("the picture");
+        assert_eq!(im.look, look);
+        assert_eq!((im.width_px, im.height_px), (40.0, 100.0));
+        assert_eq!((im.dx_px, im.dy_px), (60.0, 10.0));
+        assert!(s.shapes.iter().chain(&s.shapes_new).all(|s| s.no_print));
+    }
+
     /// The ranges of a chart of a PivotTable run over the grand total and the heading of the columns:
     /// neither is in the chart, nor in the cache that a save writes
     #[test]
@@ -7758,7 +7844,7 @@ mod own_objects_tests {
     }
 
     fn pic(at: Pos) -> SheetImage {
-        SheetImage { file: String::new(), at, dx_px: 0.0, dy_px: 0.0, width_px: 40.0, height_px: 20.0, data: png(), z: 0 }
+        SheetImage { file: String::new(), look: Default::default(), at, dx_px: 0.0, dy_px: 0.0, width_px: 40.0, height_px: 20.0, data: png(), z: 0 }
     }
 
     fn save(b: &Book, original: Option<&[u8]>) -> Vec<u8> {
@@ -8040,6 +8126,7 @@ mod save_twice {
         let mut b = Book::new();
         let pic = |r: u32| book::SheetImage {
             file: String::new(),
+            look: Default::default(),
             at: Pos::new(r, 0),
             dx_px: 0.0,
             dy_px: 0.0,

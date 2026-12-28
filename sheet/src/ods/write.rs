@@ -607,7 +607,7 @@ fn sheet_body(sh: &Sheet, book: &Book, st: &mut Styles, out: &mut String, rep: &
     // Columns: runs of the same width and visibility become one element
     let default_mm = sh.col_haba_mm(u32::MAX, &book.col_basis);
     let col_key = |c: u32| {
-        (sh.col_haba_mm(c, &book.col_basis), sh.col_hidden.contains(&c), sh.col_breaks.contains(&c), sh.col_fmt.get(&c))
+        (sh.col_haba_mm(c, &book.col_basis), sh.col_hidden.contains(&c), sh.col_breaks.contains(&c), sh.col_fmt.get(&c).or(sh.base_fmt.as_ref()))
     };
     // Title columns repeat at the left of each printed page; runs do not
     // cross their edges

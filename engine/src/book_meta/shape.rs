@@ -44,6 +44,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("flip_h", "flip-h"),
     ("flip_v", "flip-v"),
     ("base", "base"),
+    ("no_print", "no-print"),
     ("text", "text"),
     ("text_fmt", "text-format"),
     // The paragraphs and runs of the text, when some run or paragraph has a look of its own
@@ -110,6 +111,7 @@ pub fn to_rows(s: &SheetShape) -> Vec<(&'static str, String)> {
         ("shadow", s.shadow, d.shadow),
         ("flip_h", s.flip_h, d.flip_h),
         ("flip_v", s.flip_v, d.flip_v),
+        ("no_print", s.no_print, d.no_print),
     ] {
         if v != dv {
             put(k, v.to_string());
@@ -316,6 +318,7 @@ pub fn from_rows(rows: &[(String, String)]) -> SheetShape {
             "base" => s.base = v.parse().unwrap_or(s.base),
             "shadow" => s.shadow = yes,
             "flip_h" => s.flip_h = yes,
+            "no_print" => s.no_print = yes,
             "flip_v" => s.flip_v = yes,
             "fill" => s.fill = Some(v.clone()),
             "line" => s.line = Some(v.clone()),

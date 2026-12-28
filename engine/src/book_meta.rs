@@ -135,12 +135,16 @@ pub fn tables_of(s: &Sheet) -> Vec<Table> {
     // **Image data is written to a file next to this one.** Binary data does not
     // fit in adoc. The name is derived from the sheet name and a number, so the
     // model does not need a field for the path.
-    push(&mut out, "images", &["file", "at", "dx", "dy", "width", "height"],
+    // The cut and the turn stand in a column that is there only when a picture has them
+    let looks = s.images.iter().chain(s.images_new.iter()).any(|im| im.look != Default::default());
+    let heads: &[&str] = &["file", "at", "dx", "dy", "width", "height", "look"];
+    push(&mut out, "images", &heads[..if looks { 7 } else { 6 }],
         s.images.iter().chain(s.images_new.iter()).enumerate().map(|(i, im)| vec![
             if im.file.is_empty() { image_file(&s.name, i, &im.data) } else { im.file.clone() },
             im.at.a1(),
             n2(im.dx_px), n2(im.dy_px), n2(im.width_px), n2(im.height_px),
-        ]).collect());
+            picture_look(&im.look),
+        ].into_iter().take(if looks { 7 } else { 6 }).collect()).collect());
 
     out
 }
@@ -162,6 +166,45 @@ fn n2(v: f32) -> String {
     } else {
         format!("{v}")
     }
+}
+
+/// The cut and the turn of a picture in words: `rot=270 crop=0,0,0.8,0 flip=h,v no-print`
+fn picture_look(l: &book::PictureLook) -> String {
+    let mut out = Vec::new();
+    if l.rot != 0.0 {
+        out.push(format!("rot={}", l.rot));
+    }
+    if l.crop != [0.0; 4] {
+        out.push(format!("crop={}", l.crop.map(|v| v.to_string()).join(",")));
+    }
+    match (l.flip_h, l.flip_v) {
+        (true, true) => out.push("flip=h,v".into()),
+        (true, false) => out.push("flip=h".into()),
+        (false, true) => out.push("flip=v".into()),
+        _ => {}
+    }
+    if l.no_print {
+        out.push("no-print".into());
+    }
+    out.join(" ")
+}
+
+fn read_picture_look(t: &str) -> book::PictureLook {
+    let mut l = book::PictureLook::default();
+    for w in t.split_whitespace() {
+        match w.split_once('=').unwrap_or((w, "")) {
+            ("rot", v) => l.rot = v.parse().ok().filter(|v: &f32| v.is_finite()).unwrap_or(0.0),
+            ("crop", v) => {
+                for (to, v) in l.crop.iter_mut().zip(v.split(',')) {
+                    *to = v.parse().ok().filter(|v: &f32| v.is_finite()).unwrap_or(0.0);
+                }
+            }
+            ("flip", v) => (l.flip_h, l.flip_v) = (v.contains('h'), v.contains('v')),
+            ("no-print", _) => l.no_print = true,
+            _ => {}
+        }
+    }
+    l
 }
 
 /// **Reads the pictures that the `[.images]` tables of a `.sheet.adoc` name**, from `dir`, the
@@ -425,6 +468,7 @@ pub fn take(role: &str, sheet_name: &str, rows: &[Vec<String>], s: &mut Sheet) {
                 let Some(at) = Pos::parse(g(r, 1)) else { continue };
                 s.images.push(book::SheetImage {
                     file: g(r, 0).to_string(),
+                    look: read_picture_look(g(r, 6)),
                     at,
                     dx_px: g(r, 2).parse().unwrap_or(0.0),
                     dy_px: g(r, 3).parse().unwrap_or(0.0),
@@ -839,6 +883,17 @@ mod tests {
     ///
     /// [`ROLES`] に足して [`take`] に枝を足し忘れると、書いた物が読めません。
     /// 逆に枝だけ足すと、書き手が作らないので死んだ枝になります。
+    #[test]
+    fn the_cut_and_the_turn_of_a_picture_come_back() {
+        for l in [
+            book::PictureLook::default(),
+            book::PictureLook { rot: 270.0, flip_h: true, flip_v: true, crop: [0.0, 0.25, 0.80686, 0.0], no_print: true },
+            book::PictureLook { flip_v: true, ..Default::default() },
+        ] {
+            assert_eq!(read_picture_look(&picture_look(&l)), l);
+        }
+    }
+
     #[test]
     fn every_role_is_handled() {
         let s = filled_sheet("売上台帳");

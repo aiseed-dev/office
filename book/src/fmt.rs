@@ -117,6 +117,99 @@ pub fn date_time_parts(code: &str) -> Option<(bool, bool)> {
     (has_date || has_time).then_some((has_date, has_time))
 }
 
+/// A value whose number format leaves gaps (`_x`) or fills the cell (`*x`; ECMA-376 18.8.31), as the
+/// accounting formats do: the currency sign at the left edge, the digits at the right
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Spaced {
+    /// Blanks as wide as these signs stand before and after the whole text
+    pub before: String,
+    pub after: String,
+    /// The text before the filling, and the sign that is repeated up to `text`
+    pub left: Option<(String, char)>,
+    pub text: String,
+}
+
+impl Spaced {
+    /// The text without its gaps, as [`format_value`] gives it
+    pub fn joined(&self) -> String {
+        format!("{}{}", self.left.as_ref().map_or("", |l| l.0.as_str()), self.text)
+    }
+}
+
+// Stand in the formatted text for `_` and `*` (private use characters)
+const GAP: char = '\u{F8FD}';
+const FILL: char = '\u{F8FE}';
+
+/// The gaps and the filling of a formatted value; `None` when its number format has none
+pub fn format_spaced(v: &Value, code: Option<&str>, date1904: bool) -> Option<Spaced> {
+    let code = code.filter(|c| c.contains(['_', '*']))?;
+    // The two marks become quoted text, so that every kind of format carries them to their place
+    let mut marked = String::new();
+    let mut it = code.chars();
+    while let Some(c) = it.next() {
+        let until = match c {
+            '"' => '"',
+            '[' => ']',
+            '\\' => {
+                marked.push(c);
+                marked.extend(it.next());
+                continue;
+            }
+            '_' | '*' => {
+                if let Some(x) = it.next().filter(|x| *x != '"') {
+                    marked.extend(['"', if c == '_' { GAP } else { FILL }, x, '"']);
+                }
+                continue;
+            }
+            _ => {
+                marked.push(c);
+                continue;
+            }
+        };
+        marked.push(c);
+        for q in it.by_ref() {
+            marked.push(q);
+            if q == until {
+                break;
+            }
+        }
+    }
+    let shown = format_value(v, Some(&marked), date1904);
+    if !shown.contains([GAP, FILL]) {
+        return None;
+    }
+    let mut out = Spaced::default();
+    let mut gaps = String::new();
+    let mut it = shown.chars();
+    while let Some(c) = it.next() {
+        match (c, it.as_str().chars().next()) {
+            (GAP, Some(x)) => {
+                it.next();
+                gaps.push(x);
+            }
+            // Only the first filling counts
+            (FILL, Some(x)) => {
+                it.next();
+                if out.left.is_none() {
+                    out.left = Some((std::mem::take(&mut out.text), x));
+                }
+            }
+            _ => {
+                if out.text.is_empty() && out.left.is_none() {
+                    out.before.push_str(&gaps);
+                } else {
+                    // A gap inside the text
+                    out.text.extend(gaps.chars().map(|_| ' '));
+                }
+                gaps.clear();
+                out.text.push(c);
+            }
+        }
+    }
+    out.after = gaps;
+    Some(out)
+}
+
 pub fn format_value(v: &Value, code: Option<&str>, date1904: bool) -> String {
     let shown = format_value_plain(v, code, date1904);
     let Value::Number(_) = v else { return shown };
