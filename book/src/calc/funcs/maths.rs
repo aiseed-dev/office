@@ -1,387 +1,313 @@
 //! Functions of mathematics: trigonometry, rounding to a multiple, number systems, combinations
 
+use super::args::Args;
 use super::*;
+use crate::round15::{digits15, to_multiple};
+use std::f64::consts::{FRAC_PI_2, PI};
 
 /// A name that is not of this family goes on to the next one
 pub(super) fn call(name: &str, given: &Given) -> Result<Value, String> {
-    let Given { a, .. } = *given;
-    let nums = |a: &[Value]| given.nums(a);
-    Ok(match name {
-        // ---- 数学(第2段)----
-        "FACT" => {
-            let n = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            if !(0.0..=170.0).contains(&n) {
-                Value::Error("#NUM!".into())
-            } else {
-                Value::Number((1..=n as i64).map(|i| i as f64).product())
-            }
-        }
-        "COMBIN" | "PERMUT" => {
-            let n = a.first().map(|v| v.as_number()).unwrap_or(0.0).floor();
-            let k = a.get(1).map(|v| v.as_number()).unwrap_or(0.0).floor();
-            if n < 0.0 || k < 0.0 || k > n || n > 1e15 {
-                Value::Error("#NUM!".into())
-            } else {
-                let mut r = 1.0f64;
-                for i in 0..k as i64 {
-                    r *= n - i as f64;
-                    if name == "COMBIN" {
-                        r /= (i + 1) as f64;
-                    }
-                    if !r.is_finite() {
-                        return Ok(Value::Error("#NUM!".into()));
-                    }
-                }
-                Value::Number(r.round())
-            }
-        }
-        "GCD" | "LCM" => {
-            let ns: Vec<i64> = nums(a).iter().map(|x| x.abs().floor() as i64).collect();
-            if ns.is_empty() {
-                return Ok(Value::Error("#VALUE!".into()));
-            }
-            fn gcd(a: i64, b: i64) -> i64 {
-                if b == 0 { a } else { gcd(b, a % b) }
-            }
-            let mut acc: i64 = if name == "GCD" { 0 } else { 1 };
-            for x in ns {
-                if name == "GCD" {
-                    acc = gcd(acc, x);
-                } else {
-                    let g = gcd(acc, x);
-                    if g == 0 {
-                        acc = 0;
-                        continue;
-                    }
-                    match (acc / g).checked_mul(x) {
-                        Some(v) => acc = v,
-                        None => return Ok(Value::Error("#NUM!".into())),
-                    }
-                }
-            }
-            Value::Number(acc as f64)
-        }
-        "PI" => Value::Number(std::f64::consts::PI),
-        "SIN" | "COS" | "TAN" | "SINH" | "COSH" | "TANH" | "EXP" | "DEGREES" | "RADIANS" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            Value::Number(match name {
-                "SIN" => x.sin(),
-                "COS" => x.cos(),
-                "TAN" => x.tan(),
-                "SINH" => x.sinh(),
-                "COSH" => x.cosh(),
-                "TANH" => x.tanh(),
-                "EXP" => x.exp(),
-                "DEGREES" => x.to_degrees(),
-                _ => x.to_radians(),
-            })
-        }
-        "ASIN" | "ACOS" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            if !(-1.0..=1.0).contains(&x) {
-                Value::Error("#NUM!".into())
-            } else {
-                Value::Number(if name == "ASIN" { x.asin() } else { x.acos() })
-            }
-        }
-        "ATAN" => Value::Number(a.first().map(|v| v.as_number()).unwrap_or(0.0).atan()),
-        // 逆双曲線と、正割・余割・余接の一族
-        "ACOSH" | "ASINH" | "ATANH" | "ACOT" | "ACOTH" | "COT" | "COTH" | "CSC" | "CSCH"
-        | "SEC" | "SECH" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let div = |d: f64| {
-                if d == 0.0 {
-                    Value::Error("#DIV/0!".into())
-                } else {
-                    Value::Number(1.0 / d)
-                }
-            };
-            match name {
-                "ACOSH" if x < 1.0 => Value::Error("#NUM!".into()),
-                "ACOSH" => Value::Number(x.acosh()),
-                "ASINH" => Value::Number(x.asinh()),
-                "ATANH" if x.abs() >= 1.0 => Value::Error("#NUM!".into()),
-                "ATANH" => Value::Number(x.atanh()),
-                // Excel の ACOT の答えは 0〜π(atan の逆数版とは範囲が違う)
-                "ACOT" => Value::Number(std::f64::consts::FRAC_PI_2 - x.atan()),
-                "ACOTH" if x.abs() <= 1.0 => Value::Error("#NUM!".into()),
-                "ACOTH" => Value::Number((1.0 / x).atanh()),
-                "COT" => div(x.tan()),
-                "COTH" => div(x.tanh()),
-                "CSC" => div(x.sin()),
-                "CSCH" => div(x.sinh()),
-                "SEC" => div(x.cos()),
-                _ => div(x.cosh()),
-            }
-        }
-        "BASE" => {
-            // BASE(数値, 基数, [最小の桁数]) — 基数 2〜36 の文字列にする
-            let n = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let r = a.get(1).map(|v| v.as_number()).unwrap_or(0.0) as i64;
-            let min_len = a.get(2).map(|v| v.as_number()).unwrap_or(0.0) as usize;
-            if n < 0.0 || n > 9.007_199_254_740_992e15 || !(2..=36).contains(&r) || min_len > 255
-            {
-                return Ok(Value::Error("#NUM!".into()));
-            }
-            let digits = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-            let (mut v, r) = (n as u64, r as u64);
-            let mut s = Vec::new();
-            loop {
-                s.push(digits[(v % r) as usize]);
-                v /= r;
-                if v == 0 {
-                    break;
-                }
-            }
-            while s.len() < min_len {
-                s.push(b'0');
-            }
-            s.reverse();
-            Value::Text(String::from_utf8(s).expect("ASCII の桁だけ"))
-        }
-        "DECIMAL" => {
-            // DECIMAL(文字列, 基数) — 基数 2〜36 の文字列を数に戻す
-            let s = a.first().map(|v| v.display()).unwrap_or_default();
-            let r = a.get(1).map(|v| v.as_number()).unwrap_or(0.0) as u32;
-            if !(2..=36).contains(&r) {
-                return Ok(Value::Error("#NUM!".into()));
-            }
-            let mut acc = 0.0f64;
-            for c in s.trim().to_ascii_uppercase().chars() {
-                match c.to_digit(36) {
-                    Some(d) if d < r => acc = acc * r as f64 + d as f64,
-                    _ => return Ok(Value::Error("#NUM!".into())),
-                }
-            }
-            Value::Number(acc)
-        }
-        "COMBINA" => {
-            // 重複を許す組み合わせ = COMBIN(n+k-1, k)
-            let n = a.first().map(|v| v.as_number()).unwrap_or(0.0).floor();
-            let k = a.get(1).map(|v| v.as_number()).unwrap_or(0.0).floor();
-            if n < 0.0 || k < 0.0 || (n == 0.0 && k > 0.0) || n > 1e15 {
-                return Ok(Value::Error("#NUM!".into()));
-            }
-            let m = n + k - 1.0;
-            let mut r = 1.0f64;
-            for i in 0..k as i64 {
-                r *= (m - i as f64) / (i + 1) as f64;
-                if !r.is_finite() {
-                    return Ok(Value::Error("#NUM!".into()));
-                }
-            }
-            Value::Number(r.round())
-        }
-        "FACTDOUBLE" => {
-            // 二重階乗 n!! — 1つ飛ばしに掛ける
-            let n = a.first().map(|v| v.as_number()).unwrap_or(0.0).floor();
-            if !(0.0..=300.0).contains(&n) {
-                return Ok(Value::Error("#NUM!".into()));
-            }
-            let mut r = 1.0f64;
-            let mut i = n as i64;
-            while i > 1 {
-                r *= i as f64;
-                i -= 2;
-            }
-            Value::Number(r)
-        }
-        "MULTINOMIAL" => {
-            // (Σn)! / Π(n!) — 大きな階乗を経ずに、組み合わせの積で出す
-            let ns = nums(a);
-            if ns.iter().any(|x| *x < 0.0) {
-                return Ok(Value::Error("#NUM!".into()));
-            }
-            let mut r = 1.0f64;
-            let mut t: i64 = 0;
-            for k in ns.iter().map(|x| x.floor() as i64) {
-                for i in 1..=k {
-                    t += 1;
-                    r *= t as f64 / i as f64;
-                }
-            }
-            if !r.is_finite() {
-                return Ok(Value::Error("#NUM!".into()));
-            }
-            Value::Number(r.round())
-        }
-        "SQRTPI" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            if x < 0.0 {
-                Value::Error("#NUM!".into())
-            } else {
-                Value::Number((x * std::f64::consts::PI).sqrt())
-            }
-        }
-        "CEILING.PRECISE" | "ISO.CEILING" | "FLOOR.PRECISE" => {
-            // 符号に関わらず、切り上げは大きい方へ・切り下げは小さい方へ
-            // (CEILING/FLOOR と違い、負の数でも向きが変わらない)
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let s = a.get(1).map(|v| v.as_number()).unwrap_or(1.0).abs();
-            if s == 0.0 {
-                Value::Number(0.0)
-            } else {
-                let op = if name == "FLOOR.PRECISE" { f64::floor } else { f64::ceil };
-                Value::Number(crate::round15::to_multiple(x, s, op))
-            }
-        }
-        "ROMAN" => {
-            // ROMAN(数値, [書式])。書式 0(既定・TRUE)は正式な形、1〜3 は
-            // 段階的に短い形、4(FALSE)はいちばん短い形(Excel と同じ)。
-            // 例: 499 → CDXCIX / LDVLIV / XDIX / VDIV / ID
-            let n = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let mode = match a.get(1) {
-                None | Some(Value::Empty) | Some(Value::Bool(true)) => 0,
-                Some(Value::Bool(false)) => 4,
-                Some(v) => v.as_number() as i64,
-            };
-            if !(0.0..=3999.0).contains(&n) || !(0..=4).contains(&mode) {
-                return Ok(Value::Error("#VALUE!".into()));
-            }
-            Value::Text(roman(n as i64, mode as usize))
-        }
-        "ARABIC" => {
-            // ローマ数字 → 数。小さい字が大きい字の前に来たら引く
-            let s = a.first().map(|v| v.display()).unwrap_or_default();
-            let t = s.trim().to_ascii_uppercase();
-            let (neg, t) = match t.strip_prefix('-') {
-                Some(rest) => (true, rest),
-                None => (false, t.as_str()),
-            };
-            let val = |c: char| -> Option<i64> {
-                Some(match c {
-                    'I' => 1, 'V' => 5, 'X' => 10, 'L' => 50,
-                    'C' => 100, 'D' => 500, 'M' => 1000,
-                    _ => return None,
-                })
-            };
-            let ch: Vec<char> = t.chars().collect();
-            let mut sum: i64 = 0;
-            for (i, c) in ch.iter().enumerate() {
-                let Some(v) = val(*c) else {
-                    return Ok(Value::Error("#VALUE!".into()));
-                };
-                let next = ch.get(i + 1).and_then(|c| val(*c)).unwrap_or(0);
-                sum += if v < next { -v } else { v };
-            }
-            Value::Number(if neg { -sum } else { sum } as f64)
-        }
-        "SERIESSUM" => {
-            // SERIESSUM(x, n, m, 係数…) — Σ 係数i × x^(n + (i-1)m)
-            let g = |i: usize| a.get(i).map(|v| v.as_number()).unwrap_or(0.0);
-            let (x, n0, m) = (g(0), g(1), g(2));
-            let mut s = 0.0;
-            for (i, c) in a.get(3..).unwrap_or(&[]).iter().enumerate() {
-                s += c.as_number() * x.powf(n0 + m * i as f64);
-            }
-            if s.is_finite() { Value::Number(s) } else { Value::Error("#NUM!".into()) }
-        }
-        "ATAN2" => {
-            // Excel の約束: ATAN2(x, y)(数学の atan2(y, x) と引数が逆順)
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let y = a.get(1).map(|v| v.as_number()).unwrap_or(0.0);
-            if x == 0.0 && y == 0.0 {
-                Value::Error("#DIV/0!".into())
-            } else {
-                Value::Number(y.atan2(x))
-            }
-        }
-        "LN" | "LOG10" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            if x <= 0.0 {
-                Value::Error("#NUM!".into())
-            } else {
-                Value::Number(if name == "LN" { x.ln() } else { x.log10() })
-            }
-        }
-        "LOG" => {
-            // LOG(数, [底]) — 底の既定は 10
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let b = a.get(1).map(|v| v.as_number()).unwrap_or(10.0);
-            if x <= 0.0 || b <= 0.0 || b == 1.0 {
-                Value::Error("#NUM!".into())
-            } else {
-                Value::Number(x.log(b))
-            }
-        }
-        "CEILING" | "FLOOR" => {
-            // 基準値の倍数へ。符号が食い違う組は #NUM!(Excel の約束)
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let s = a.get(1).map(|v| v.as_number()).unwrap_or(1.0);
-            if x > 0.0 && s < 0.0 {
-                Value::Error("#NUM!".into())
-            } else if s == 0.0 {
-                if name == "CEILING" { Value::Number(0.0) } else { Value::Error("#DIV/0!".into()) }
-            } else {
-                let op = if name == "CEILING" { f64::ceil } else { f64::floor };
-                Value::Number(crate::round15::to_multiple(x, s, op))
-            }
-        }
-        "MROUND" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let m = a.get(1).map(|v| v.as_number()).unwrap_or(0.0);
-            if m == 0.0 {
-                Value::Number(0.0)
-            } else if x.signum() * m.signum() < 0.0 {
-                Value::Error("#NUM!".into())
-            } else {
-                Value::Number(crate::round15::to_multiple(x, m, f64::round))
-            }
-        }
-        "EVEN" | "ODD" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let sign = if x < 0.0 { -1.0 } else { 1.0 };
-            let m = crate::round15::digits15(x.abs()).ceil();
-            let r = if name == "EVEN" {
-                if m % 2.0 == 0.0 { m } else { m + 1.0 }
-            } else if m % 2.0 == 1.0 {
-                m
-            } else {
-                m + 1.0
-            };
-            Value::Number(sign * r)
-        }
-        "SIGN" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            Value::Number(if x == 0.0 { 0.0 } else { x.signum() })
-        }
-        "RAND" => Value::Number(rand01()),
-        "RANDBETWEEN" => {
-            let lo = a.first().map(|v| v.as_number()).unwrap_or(0.0).ceil();
-            let hi = a.get(1).map(|v| v.as_number()).unwrap_or(0.0).floor();
-            if hi < lo {
-                Value::Error("#NUM!".into())
-            } else {
-                Value::Number(lo + (rand01() * (hi - lo + 1.0)).floor().min(hi - lo))
-            }
-        }
-        "QUOTIENT" => {
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            let y = a.get(1).map(|v| v.as_number()).unwrap_or(0.0);
-            if y == 0.0 {
-                Value::Error("#DIV/0!".into())
-            } else {
-                Value::Number(crate::round15::digits15(x / y).trunc())
-            }
-        }
-        "CEILING.MATH" | "FLOOR.MATH" => {
-            // 新しい既定の丸め。基準は絶対値で見る(符号の縛りが無い)。
-            // 第3引数のモード: 0(既定)なら負の数は 0 に近い方へ、
-            // 0 以外なら 0 から遠い方(CEILING.MATH)・0 に近い方(FLOOR.MATH)
-            // へ丸める(Excel と同じ)
-            let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
-            // Left out, also as in `CEILING.MATH(A1,,1)`: 1
-            let s = a.get(1).filter(|v| !v.is_empty()).map(|v| v.as_number().abs()).unwrap_or(1.0);
-            let mode = a.get(2).map(|v| v.as_number() != 0.0).unwrap_or(false);
-            if s == 0.0 {
-                Value::Number(0.0)
-            } else {
-                let up = name == "CEILING.MATH";
-                // 負の数でモードが立っていれば向きを入れ替える
-                let up = if x < 0.0 && mode { !up } else { up };
-                Value::Number(crate::round15::to_multiple(x, s, if up { f64::ceil } else { f64::floor }))
-            }
-        }
-        _ => return stats::call(name, given),
+    let a = Args(given.a);
+    let error = |e: &str| Ok(Value::Error(e.into()));
+    let number = match name {
+        "BASE" => return Ok(base(a).map_or_else(|| Value::Error("#NUM!".into()), Value::Text)),
+        "ROMAN" => return Ok(to_roman(a).map_or_else(|| Value::Error("#VALUE!".into()), Value::Text)),
+        "ARABIC" => match arabic(&a.text(0)) {
+            Some(n) => Some(n),
+            None => return error("#VALUE!"),
+        },
+        "GCD" | "LCM" => match given.nums(a.0) {
+            ns if ns.is_empty() => return error("#VALUE!"),
+            ns => common(name == "GCD", &ns),
+        },
+        "COT" | "COTH" | "CSC" | "CSCH" | "SEC" | "SECH" => match reciprocal(name, a.num(0)) {
+            0.0 => return error("#DIV/0!"),
+            d => Some(1.0 / d),
+        },
+        "ATAN2" if a.num(0) == 0.0 && a.num(1) == 0.0 => return error("#DIV/0!"),
+        // The arguments are x and y, in this order
+        "ATAN2" => Some(a.num(1).atan2(a.num(0))),
+        "QUOTIENT" if a.num(1) == 0.0 => return error("#DIV/0!"),
+        "QUOTIENT" => Some(digits15(a.num(0) / a.num(1)).trunc()),
+        "FLOOR" if a.or(1, 1.0) == 0.0 => return error("#DIV/0!"),
+        "CEILING" | "FLOOR" => ceiling(name == "CEILING", a),
+        "CEILING.PRECISE" | "ISO.CEILING" => ceiling_away(true, a),
+        "FLOOR.PRECISE" => ceiling_away(false, a),
+        "CEILING.MATH" | "FLOOR.MATH" => ceiling_math(name == "CEILING.MATH", a),
+        "MROUND" => nearest_multiple(a.num(0), a.num(1)),
+        "EVEN" => Some(even_or_odd(a.num(0), 0.0)),
+        "ODD" => Some(even_or_odd(a.num(0), 1.0)),
+        "FACT" => factorial(a.num(0)),
+        "FACTDOUBLE" => double_factorial(a.num(0)),
+        "COMBIN" => choices(a, true),
+        "PERMUT" => choices(a, false),
+        "COMBINA" => choices_with_repetition(a),
+        "MULTINOMIAL" => multinomial(&given.nums(a.0)),
+        "SERIESSUM" => Some(power_series(a)),
+        "DECIMAL" => decimal(a),
+        "RAND" => Some(rand01()),
+        "RANDBETWEEN" => random_between(a.num(0).ceil(), a.num(1).floor()),
+        "LOG" => logarithm(a.num(0), a.or(1, 10.0)),
+        "PI" => Some(PI),
+        _ => match of_one_number(name, a.num(0)) {
+            Some(n) => n,
+            None => return stats::call(name, given),
+        },
+    };
+    Ok(number.map_or_else(|| Value::Error("#NUM!".into()), finite))
+}
+
+/// The functions of one number: the outer `None` for a name that is not among them, the inner one
+/// for a number outside their domain
+fn of_one_number(name: &str, x: f64) -> Option<Option<f64>> {
+    let within = |ok: bool, y: f64| ok.then_some(y);
+    Some(match name {
+        "SIN" => Some(x.sin()),
+        "COS" => Some(x.cos()),
+        "TAN" => Some(x.tan()),
+        "SINH" => Some(x.sinh()),
+        "COSH" => Some(x.cosh()),
+        "TANH" => Some(x.tanh()),
+        "ASIN" => within(x.abs() <= 1.0, x.asin()),
+        "ACOS" => within(x.abs() <= 1.0, x.acos()),
+        "ATAN" => Some(x.atan()),
+        "ASINH" => Some(x.asinh()),
+        "ACOSH" => within(x >= 1.0, x.acosh()),
+        "ATANH" => within(x.abs() < 1.0, x.atanh()),
+        // Between 0 and π
+        "ACOT" => Some(FRAC_PI_2 - x.atan()),
+        "ACOTH" => within(x.abs() > 1.0, (1.0 / x).atanh()),
+        "EXP" => Some(x.exp()),
+        "LN" => within(x > 0.0, x.ln()),
+        "LOG10" => within(x > 0.0, x.log10()),
+        "SQRTPI" => within(x >= 0.0, (x * PI).sqrt()),
+        "DEGREES" => Some(x.to_degrees()),
+        "RADIANS" => Some(x.to_radians()),
+        "SIGN" => Some(if x == 0.0 { 0.0 } else { x.signum() }),
+        _ => return None,
     })
+}
+
+/// What COT, CSC, SEC and their hyperbolic forms divide 1 by
+fn reciprocal(name: &str, x: f64) -> f64 {
+    match name {
+        "COT" => x.tan(),
+        "COTH" => x.tanh(),
+        "CSC" => x.sin(),
+        "CSCH" => x.sinh(),
+        "SEC" => x.cos(),
+        _ => x.cosh(),
+    }
+}
+
+fn logarithm(x: f64, base: f64) -> Option<f64> {
+    (x > 0.0 && base > 0.0 && base != 1.0).then(|| x.log(base))
+}
+
+fn factorial(n: f64) -> Option<f64> {
+    (0.0..=170.0).contains(&n).then(|| (1..=n as i64).map(|i| i as f64).product())
+}
+
+/// n·(n-2)·(n-4)…
+fn double_factorial(n: f64) -> Option<f64> {
+    let n = n.floor();
+    (0.0..=300.0).contains(&n).then(|| (1..=n as i64).rev().step_by(2).map(|i| i as f64).product())
+}
+
+/// COMBIN, and PERMUT where the order counts
+fn choices(a: Args, any_order: bool) -> Option<f64> {
+    let (n, k) = (a.num(0).floor(), a.num(1).floor());
+    if n < 0.0 || k < 0.0 || k > n || n > 1e15 {
+        return None;
+    }
+    let mut r = 1.0f64;
+    for i in 0..k as i64 {
+        r *= n - i as f64;
+        if any_order {
+            r /= (i + 1) as f64;
+        }
+        if !r.is_finite() {
+            return None;
+        }
+    }
+    Some(r.round())
+}
+
+/// COMBINA(n, k) is COMBIN(n + k - 1, k)
+fn choices_with_repetition(a: Args) -> Option<f64> {
+    let (n, k) = (a.num(0).floor(), a.num(1).floor());
+    if n < 0.0 || k < 0.0 || (n == 0.0 && k > 0.0) || n > 1e15 {
+        return None;
+    }
+    let most = n + k - 1.0;
+    let mut r = 1.0f64;
+    for i in 0..k as i64 {
+        r *= (most - i as f64) / (i + 1) as f64;
+        if !r.is_finite() {
+            return None;
+        }
+    }
+    Some(r.round())
+}
+
+/// (Σn)! / Π(n!), as a product of combinations: the factorials themselves could be too large
+fn multinomial(ns: &[f64]) -> Option<f64> {
+    if ns.iter().any(|x| *x < 0.0) {
+        return None;
+    }
+    let mut r = 1.0f64;
+    let mut total: i64 = 0;
+    for k in ns.iter().map(|x| x.floor() as i64) {
+        for i in 1..=k {
+            total += 1;
+            r *= total as f64 / i as f64;
+        }
+    }
+    Some(r.round())
+}
+
+/// GCD or LCM
+fn common(divisor: bool, ns: &[f64]) -> Option<f64> {
+    fn gcd(a: i64, b: i64) -> i64 {
+        if b == 0 { a } else { gcd(b, a % b) }
+    }
+    let mut acc: i64 = if divisor { 0 } else { 1 };
+    for x in ns.iter().map(|x| x.abs().floor() as i64) {
+        acc = match gcd(acc, x) {
+            g if divisor => g,
+            0 => 0,
+            g => (acc / g).checked_mul(x)?,
+        };
+    }
+    Some(acc as f64)
+}
+
+/// SERIESSUM(x, n, m, coefficients…): the sum of coefficient i times x^(n + i·m)
+fn power_series(a: Args) -> f64 {
+    let (x, n, m) = (a.num(0), a.num(1), a.num(2));
+    let coefficients = a.0.get(3..).unwrap_or(&[]).iter().enumerate();
+    coefficients.map(|(i, c)| c.as_number() * x.powf(n + m * i as f64)).sum()
+}
+
+/// CEILING and FLOOR: a positive number has no negative multiple
+fn ceiling(up: bool, a: Args) -> Option<f64> {
+    let (x, step) = (a.num(0), a.or(1, 1.0));
+    if x > 0.0 && step < 0.0 {
+        return None;
+    }
+    Some(rounded(x, step, up))
+}
+
+/// CEILING.PRECISE and FLOOR.PRECISE: up is towards the larger number, whatever the signs are
+fn ceiling_away(up: bool, a: Args) -> Option<f64> {
+    Some(rounded(a.num(0), a.or(1, 1.0).abs(), up))
+}
+
+/// CEILING.MATH and FLOOR.MATH(number, [step], [mode]). A mode other than 0 turns the direction
+/// round for a negative number
+fn ceiling_math(up: bool, a: Args) -> Option<f64> {
+    // Left out, also as in `CEILING.MATH(A1,,1)`: 1
+    let step = a.0.get(1).filter(|v| !v.is_empty()).map_or(1.0, |v| v.as_number().abs());
+    let x = a.num(0);
+    let turned = x < 0.0 && a.flag(2, false);
+    Some(rounded(x, step, up != turned))
+}
+
+/// The multiple of `step` above or below `x`; 0 for the step 0
+fn rounded(x: f64, step: f64, up: bool) -> f64 {
+    if step == 0.0 {
+        return 0.0;
+    }
+    to_multiple(x, step, if up { f64::ceil } else { f64::floor })
+}
+
+/// MROUND
+fn nearest_multiple(x: f64, step: f64) -> Option<f64> {
+    if step == 0.0 {
+        return Some(0.0);
+    }
+    (x.signum() * step.signum() >= 0.0).then(|| to_multiple(x, step, f64::round))
+}
+
+/// Away from 0 to the next whole number that leaves `rest` when it is divided by 2
+fn even_or_odd(x: f64, rest: f64) -> f64 {
+    let m = digits15(x.abs()).ceil();
+    let r = if m % 2.0 == rest { m } else { m + 1.0 };
+    if x < 0.0 { -r } else { r }
+}
+
+fn random_between(low: f64, high: f64) -> Option<f64> {
+    (high >= low).then(|| low + (rand01() * (high - low + 1.0)).floor().min(high - low))
+}
+
+/// BASE(number, radix, [least length])
+fn base(a: Args) -> Option<String> {
+    let n = a.num(0);
+    let radix = a.num(1) as i64;
+    let least = a.num(2) as usize;
+    if !(0.0..=9.007_199_254_740_992e15).contains(&n) || !(2..=36).contains(&radix) || least > 255 {
+        return None;
+    }
+    let (mut v, radix) = (n as u64, radix as u64);
+    let mut digits = Vec::new();
+    loop {
+        let d = char::from_digit((v % radix) as u32, 36).unwrap_or('0');
+        digits.push(d.to_ascii_uppercase());
+        v /= radix;
+        if v == 0 {
+            break;
+        }
+    }
+    while digits.len() < least {
+        digits.push('0');
+    }
+    Some(digits.into_iter().rev().collect())
+}
+
+/// DECIMAL(text, radix): what BASE wrote as a number again
+fn decimal(a: Args) -> Option<f64> {
+    let radix = a.num(1) as u32;
+    if !(2..=36).contains(&radix) {
+        return None;
+    }
+    a.text(0).trim().chars().try_fold(0.0, |acc, c| {
+        let d = c.to_digit(36).filter(|d| *d < radix)?;
+        Some(acc * f64::from(radix) + f64::from(d))
+    })
+}
+
+/// ROMAN(number, [form]): the form 0 (TRUE) is the classic one, 1 to 3 are shorter step by step,
+/// 4 (FALSE) is the shortest: 499 is CDXCIX, LDVLIV, XDIX, VDIV, ID
+fn to_roman(a: Args) -> Option<String> {
+    let n = a.num(0);
+    let form = match a.0.get(1) {
+        None | Some(Value::Empty | Value::Bool(true)) => 0,
+        Some(Value::Bool(false)) => 4,
+        Some(v) => v.as_number() as i64,
+    };
+    ((0.0..=3999.0).contains(&n) && (0..=4).contains(&form)).then(|| roman(n as i64, form as usize))
+}
+
+/// ARABIC: a letter before a larger one is taken away
+fn arabic(text: &str) -> Option<f64> {
+    let t = text.trim().to_ascii_uppercase();
+    let (sign, t) = match t.strip_prefix('-') {
+        Some(rest) => (-1, rest),
+        None => (1, t.as_str()),
+    };
+    let values = t.chars().map(|c| {
+        Some(match c {
+            'I' => 1i64,
+            'V' => 5,
+            'X' => 10,
+            'L' => 50,
+            'C' => 100,
+            'D' => 500,
+            'M' => 1000,
+            _ => return None,
+        })
+    });
+    let values = values.collect::<Option<Vec<i64>>>()?;
+    let sum: i64 = values.iter().enumerate().map(|(i, v)| if values.get(i + 1).is_some_and(|next| next > v) { -v } else { *v }).sum();
+    Some((sign * sum) as f64)
 }
