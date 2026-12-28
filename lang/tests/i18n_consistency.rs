@@ -175,6 +175,19 @@ fn keys_in(src: &str) -> Vec<String> {
     out
 }
 
+/// The Rust files of a folder and of the folders in it, without the tests: a file that is divided
+/// has its parts in a folder of its own
+fn rust_files(folder: &std::path::Path, out: &mut Vec<PathBuf>) {
+    let entries = std::fs::read_dir(folder).unwrap_or_else(|e| panic!("{} cannot be read: {e}", folder.display()));
+    for path in entries.filter_map(|e| e.ok().map(|e| e.path())) {
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|x| x == "rs") && path.file_name().is_some_and(|n| n != "tests.rs") {
+            out.push(path);
+        }
+    }
+}
+
 /// アプリの部屋を全部見る。**部屋が増えたら足す、ではなく毎回舐める** —
 /// writer の cmds.rs・io.rs・view.rs が名指し漏れしていて、187 句が
 /// 門番の目の外にあった(2026-08-10)
@@ -185,12 +198,8 @@ fn app_keys() -> BTreeSet<String> {
     // 出ていた札があった。画面の字を持つクレートは全部ここに入れる
     for dir in ["calc/src", "writer/src", "ui/src", "face/src", "officework/src"] {
         let d = root().join(dir);
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&d)
-            .unwrap_or_else(|e| panic!("{} が読めません: {e}", d.display()))
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|x| x == "rs"))
-            .filter(|p| p.file_name().is_some_and(|n| n != "tests.rs"))
-            .collect();
+        let mut files = Vec::new();
+        rust_files(&d, &mut files);
         files.sort();
         assert!(!files.is_empty(), "{} に .rs がありません", d.display());
         for f in files {

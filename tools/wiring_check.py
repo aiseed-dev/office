@@ -60,7 +60,7 @@ def handled(crate: str) -> set[str]:
     文言の門番と同じく、置き場を舐める形に揃える。
     """
     hits = []
-    for f in sorted((ROOT / crate / "src").glob("*.rs")):
+    for f in sorted((ROOT / crate / "src").rglob("*.rs")):
         m = re.search(
             r"const HANDLED: &'static \[&'static str\] = &\[(.*?)^\s*\];",
             f.read_text(encoding="utf-8"),

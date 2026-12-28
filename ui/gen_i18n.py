@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES = sorted(
     p
     for d in ("calc/src", "writer/src", "ui/src", "face/src", "officework/src")
-    for p in (ROOT / d).glob("*.rs")
+    for p in (ROOT / d).rglob("*.rs")
     if p.name != "tests.rs"
 )
 # **鍵の正本**(2026-08-26 の移行)。前は lang/src/i18n_en.rs の

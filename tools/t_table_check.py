@@ -76,7 +76,7 @@ def main():
     ja = {e["key"] for e in json.load(open(keys, encoding="utf-8"))}
     miss = {}
     for d in DIRS:
-        for p in sorted((ROOT / d).glob("*.rs")):
+        for p in sorted((ROOT / d).rglob("*.rs")):
             if p.name in SKIP:
                 continue
             for s in literals(p.read_text(encoding="utf-8")):
