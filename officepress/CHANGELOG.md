@@ -2,6 +2,11 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.ja.md)
 
+## 0.1.0a2
+
+* The app can be read when the system is in dark mode. Before, most of the texts were light letters on a light background.
+* The button 読み込む of the screen コメント goes to the next line when the window is narrow. Before, it was cut at the right edge.
+
 ## 0.1.0a1
 
 The first version. The website features of officework (`officework.site`, which was never released) moved here and became a separate product: aiseed office edits Markdown, HTML and AsciiDoc, and OfficePress builds, manages and publishes the site. It needs officework 0.18 or later.

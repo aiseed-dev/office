@@ -135,6 +135,7 @@ async def drive(page):
     await a.start()
     check(a.screen == "dashboard" and a.head.value == t("m_dashboard"), (a.screen, a.head.value))
     check("最初の投稿" in words(a.body), words(a.body))
+    check(page.theme_mode == ft.ThemeMode.LIGHT, "the screens are light in the dark mode of the system too")
 
     # every screen of the menu opens, and says no error
     for _section, _icon, subs in app.MENU:
@@ -149,6 +150,10 @@ async def drive(page):
     check(opened == [app.MANUAL_URL], opened)
     app.webbrowser = webbrowser
     # narrow, and with the menu folded
+    page.width = 800
+    await call(a.go("comments"))
+    row = [x for x in parts(a.body) if isinstance(x, ft.Row) and a.queue_field in x.controls]
+    check(len(row) == 1 and len(row[0].controls) == 1, "the button goes to the next line when it does not fit")
     page.width = 500
     for screen in ("dashboard", "posts", "themes", "menus"):
         await call(a.go(screen))
@@ -582,7 +587,7 @@ bare = os.path.join(root, "srv", "blog.git")
 site.setup_server(bare)
 site.setup_clone(bare, S, title="見本")
 write(os.path.join(S, "サイト.toml"),
-      f"タイトル = \"見本\"\nリポジトリー = '{bare}'\n公開先 = \"folder\"\n公開フォルダー = '{OUT}'\n")
+      f"タイトル = \"見本\"\nリポジトリー = '{bare}'\n公開先 = \"folder\"\n公開フォルダー = '{OUT}'\nサーバーのPython = '{sys.executable}'\n")
 write(os.path.join(S, "記事", "2026", "2026-12-01-first.md"), "---\ntitle: 最初の投稿\ndate: 2026-12-01\ncategory: お知らせ\n---\n\n本文です。\n")
 write(os.path.join(S, "会社案内.md"), "---\ntitle: 会社案内\n---\n\n会社の案内です。\n")
 ops.set_writer(S, "山田 花子", "hanako@example.com")
