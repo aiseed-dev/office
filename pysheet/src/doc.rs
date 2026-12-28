@@ -1555,6 +1555,7 @@ impl PyDoc {
             )));
         }
         let id: String = name.chars().filter(|c| !c.is_whitespace()).collect();
+        let (color, fill) = (crate::rgb_of(color)?, crate::rgb_of(fill)?);
         let mut g = lock(&self.inner)?;
         if g.doc
             .styles
@@ -1613,6 +1614,7 @@ impl PyDoc {
         space_before: Option<f32>,
         space_after: Option<f32>,
     ) -> PyResult<()> {
+        let (color, fill) = (crate::rgb_of(color)?, crate::rgb_of(fill)?);
         let mut g = lock(&self.inner)?;
         if let Some(s) = g.doc.styles.iter_mut().find(|s| s.name == name || s.id == name) {
             if s.odf.is_none() {
@@ -1926,8 +1928,8 @@ impl PyDoc {
             h_mm: height,
             look: book::SheetShape {
                 kind: kind.into(),
-                fill: fill.map(|c| c.trim_start_matches('#').to_string()),
-                line: line.map(|c| c.trim_start_matches('#').to_string()),
+                fill: crate::rgb_of(fill)?,
+                line: crate::rgb_of(line)?,
                 line_w: line_width.max(0.1),
                 text,
                 rot: rotation,
@@ -3234,7 +3236,8 @@ impl PyRun {
 
     #[setter]
     fn set_color(&self, value: Option<String>) -> PyResult<()> {
-        self.with_mut(|r| r.fmt.color = value.filter(|v| !v.is_empty()))
+        let color = crate::rgb_of(value)?;
+        self.with_mut(|r| r.fmt.color = color)
     }
 
     /// 文字スタイル。読みは styles の名前(無ければ styleId、指定なしは None)。

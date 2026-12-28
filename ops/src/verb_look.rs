@@ -164,6 +164,10 @@ pub(crate) fn set_fmt(h: &mut impl Host, o: &Jobj) -> String {
     if h.book().sheets[si].is_data() {
         return err("大きな表のシートでは使えません(セルごとの書式・結合・コメントがありません)");
     }
+    let wrong = |k: &str| o.str(k).is_some_and(|c| !c.is_empty() && book::theme::rgb_digits(&c).is_none());
+    if wrong("color") || wrong("fill") {
+        return err("色は RRGGBB の形(16 進の 6 桁)で渡してください");
+    }
     h.settle();
     h.mark_once();
     let sh = &mut h.book_mut().sheets[si];
@@ -197,11 +201,11 @@ pub(crate) fn set_fmt(h: &mut impl Host, o: &Jobj) -> String {
                 f.size_c = o.num("size").map(|x| (x * 100.0).round() as u32);
             }
             if o.has("color") {
-                f.color = o.str("color");
+                f.color = o.str("color").and_then(|c| book::theme::rgb_digits(&c));
                 f.color_theme = None;
             }
             if o.has("fill") {
-                f.fill = o.str("fill");
+                f.fill = o.str("fill").and_then(|c| book::theme::rgb_digits(&c));
                 f.fill_theme = None;
             }
             if o.has("number_format") {

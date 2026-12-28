@@ -1100,6 +1100,14 @@ pub(super) fn is_array_formula(f: &str) -> bool {
     lex(f).map(|toks| is_array_tokens(&toks)).unwrap_or(false)
 }
 
+/// Whether a formula may put values into other cells than its own. A name counts: its formula is
+/// not looked at
+pub fn can_spill(f: &str) -> bool {
+    let Ok(toks) = lex(&f.to_ascii_uppercase()) else { return false };
+    let name = |k: usize| matches!(&toks[k], Tok::Name(n) if !matches!(n.as_str(), "TRUE" | "FALSE") && toks.get(k + 1) != Some(&Tok::LParen));
+    is_array_tokens(&toks) || toks.iter().any(|t| matches!(t, Tok::QName(..)) || matches!(t, Tok::Name(n) if n == "DF")) || (0..toks.len()).any(name)
+}
+
 fn is_array_tokens(toks: &[Tok]) -> bool {
     toks.iter().any(|t| {
         matches!(t, Tok::Name(n) if ARRAY_FNS.contains(&n.as_str()))

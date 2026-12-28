@@ -33,7 +33,7 @@ use book::{
     format_value, rename_sheet_refs, BStyle, Edge, FreezePane, HAlign, SheetImage, VAlign,
 };
 use book::{Cell, Pos, Value};
-use book::calc::{reads_itself, recalc_all, recalc_book, recalc_full, recalc_one, recalc_opened, recalc_readers};
+use book::calc::{can_spill, reads_itself, recalc_all, recalc_book, recalc_full, recalc_one, recalc_opened, recalc_readers};
 use sheet::xlsx;
 
 /// What `formats` and `copy_format` say for a book that has no folder yet
@@ -84,9 +84,24 @@ struct Inner {
     /// calculated yet: that is done when something is read ([`Inner::settle`]), so that a loop
     /// that writes many cells does not calculate a summary sheet for each of them
     pending: Vec<usize>,
+    /// The sheets that hold a value or a formula written since they were calculated. They are
+    /// calculated when something is read, not for each cell of a loop that writes
+    /// ([`Inner::calculate`])
+    stale: Vec<usize>,
+    /// The sheets known to hold no formula: a value written there needs no calculation
+    plain: Vec<usize>,
+    /// The sheets of `stale` with a new formula that may fill other cells too
+    spilling: Vec<usize>,
     /// The folder of the `.sheet.adoc` the book was opened from or saved as: its formats
     /// (`書式/名前.tmpl.adoc`) are looked for there. `None` for any other book.
     dir: Option<std::path::PathBuf>,
+}
+
+/// A colour argument as the files write it (`RRGGBB`); an empty text is no colour
+pub(crate) fn rgb_of(v: Option<String>) -> PyResult<Option<String>> {
+    let Some(t) = v.filter(|t| !t.trim().is_empty()) else { return Ok(None) };
+    let digits = book::theme::rgb_digits(&t);
+    digits.map(Some).ok_or_else(|| PyValueError::new_err(format!("色は RRGGBB の形(16 進の 6 桁)で渡してください: {t:?}")))
 }
 
 fn lock_as_is(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
@@ -104,11 +119,50 @@ fn lock_as_is(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
 fn lock(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
     let mut g = lock_as_is(inner)?;
     g.settle();
+    // The caller may change anything
+    g.plain.clear();
     Ok(g)
 }
 
 impl Inner {
+    fn wait_for_readers(&mut self, idx: usize) {
+        if !self.pending.contains(&idx) {
+            self.pending.push(idx);
+        }
+    }
+
+    /// Notes that a cell of the sheet `idx` was written
+    fn wrote(&mut self, idx: usize, formula: Option<&str>) {
+        self.wait_for_readers(idx);
+        if self.book.calc_iter.is_some() {
+            // Each calculation is a step of the iteration
+            recalc_one(&mut self.book, idx);
+        } else if formula.is_some() || !self.plain.contains(&idx) {
+            self.plain.retain(|i| *i != idx);
+            if !self.stale.contains(&idx) {
+                self.stale.push(idx);
+            }
+            if formula.is_some_and(can_spill) {
+                self.spilling.push(idx);
+            }
+        }
+    }
+
+    /// Calculates the sheet `idx` when cells were written since it was calculated last
+    fn calculate(&mut self, idx: usize) {
+        let Some(k) = self.stale.iter().position(|i| *i == idx) else { return };
+        self.stale.remove(k);
+        self.spilling.retain(|i| *i != idx);
+        recalc_one(&mut self.book, idx);
+        if self.book.sheets.get(idx).is_some_and(|s| s.spills.is_empty() && s.cells.values().all(|c| c.formula.is_none())) {
+            self.plain.push(idx);
+        }
+    }
+
     fn settle(&mut self) {
+        for idx in self.stale.clone() {
+            self.calculate(idx);
+        }
         if !self.pending.is_empty() {
             let from = std::mem::take(&mut self.pending);
             recalc_readers(&mut self.book, &from);
@@ -323,7 +377,7 @@ impl PyBook {
                 book: book::Book::new(),
                 original: None,
                 unsupported: Vec::new(),
-                pending: Vec::new(), made_from: None, dir: None,
+                pending: Vec::new(), stale: Vec::new(), plain: Vec::new(), spilling: Vec::new(), made_from: None, dir: None,
             })),
         }
     }
@@ -380,7 +434,7 @@ impl PyBook {
             }
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), pending: Vec::new(), made_from: None, dir: Some(dir.to_path_buf()) })),
+                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), pending: Vec::new(), stale: Vec::new(), plain: Vec::new(), spilling: Vec::new(), made_from: None, dir: Some(dir.to_path_buf()) })),
             });
         }
         let bytes = std::fs::read(path)
@@ -391,7 +445,7 @@ impl PyBook {
                 .map_err(|e| PyIOError::new_err(format!("{path}: ods として読めない: {e}")))?;
             recalc_opened(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
+                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: rep.unsupported, pending: Vec::new(), stale: Vec::new(), plain: Vec::new(), spilling: Vec::new(), made_from: None, dir: None })),
             });
         }
         // An .xls (Excel 97-2003) opens through the reader the app uses (sheet::xls). It keeps
@@ -401,7 +455,7 @@ impl PyBook {
                 .map_err(|e| PyIOError::new_err(format!("{path}: xls として読めない: {e}")))?;
             recalc_opened(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
+                inner: Arc::new(Mutex::new(Inner { damaged: None, book, original: None, unsupported: rep.unsupported, pending: Vec::new(), stale: Vec::new(), plain: Vec::new(), spilling: Vec::new(), made_from: None, dir: None })),
             });
         }
         let opts = xlsx::ReadOptions { platform, date1904: None, time_zone: time_zone.map(str::to_string) };
@@ -418,7 +472,7 @@ impl PyBook {
                 // The parts carried over by a save come from what was read
                 original: Some(rep.repaired.unwrap_or(bytes)),
                 unsupported: rep.unsupported,
-                pending: Vec::new(), made_from: None, dir: None,
+                pending: Vec::new(), stale: Vec::new(), plain: Vec::new(), spilling: Vec::new(), made_from: None, dir: None,
             })),
         })
     }
@@ -439,7 +493,7 @@ impl PyBook {
                 book,
                 original: None,
                 unsupported: Vec::new(),
-                pending: Vec::new(), made_from: Some((f, d)), dir: None,
+                pending: Vec::new(), stale: Vec::new(), plain: Vec::new(), spilling: Vec::new(), made_from: Some((f, d)), dir: None,
             })),
         })
     }
@@ -1028,25 +1082,36 @@ impl PySheet {
         if g.pending.iter().any(|i| *i != self.idx) || !g.pending.is_empty() && reads_itself(&g.book, self.idx) {
             g.settle();
         }
+        g.calculate(self.idx);
         let s = g
             .idx_sheet(self.idx)
             .ok_or_else(|| PyKeyError::new_err("このシートはもうブックに無い"))?;
         f(s)
     }
 
-    /// 書き換えてから、**ブック全体の文脈で**このシートを再計算する
-    /// (INDIRECT("別の表!A1") も解ける)
+    /// The sheet for something that has nothing to do with the values of formulas (a format, a
+    /// comment). Cells that wait for their calculation go on waiting
+    fn with_as_is<T>(&self, f: impl FnOnce(&mut book::Sheet, &book::ColBasis) -> PyResult<T>) -> PyResult<T> {
+        let mut g = lock_as_is(&self.inner)?;
+        let basis = g.book.col_basis;
+        let s = g
+            .idx_sheet(self.idx)
+            .ok_or_else(|| PyKeyError::new_err("このシートはもうブックに無い"))?;
+        f(s, &basis)
+    }
+
+    /// Changes the sheet and calculates it with the whole book around it
+    /// (INDIRECT("別の表!A1") too)
     fn with_calc<T>(&self, f: impl FnOnce(&mut book::Sheet) -> PyResult<T>) -> PyResult<T> {
         let mut g = lock_as_is(&self.inner)?;
+        g.calculate(self.idx);
+        g.plain.clear();
         let s = g
             .idx_sheet(self.idx)
             .ok_or_else(|| PyKeyError::new_err("このシートはもうブックに無い"))?;
         let r = f(s)?;
         recalc_one(&mut g.book, self.idx);
-        let at = self.idx;
-        if !g.pending.contains(&at) {
-            g.pending.push(at);
-        }
+        g.wait_for_readers(self.idx);
         Ok(r)
     }
 
@@ -1074,11 +1139,11 @@ impl PySheet {
         if g.idx_sheet(self.idx).is_none() {
             return Err(PyKeyError::new_err("このシートはもうブックに無い"));
         }
+        g.calculate(self.idx);
+        g.plain.clear();
         f(&mut g.book, self.idx)?;
         recalc_one(&mut g.book, self.idx);
-        if !g.pending.contains(&self.idx) {
-            g.pending.push(self.idx);
-        }
+        g.wait_for_readers(self.idx);
         Ok(())
     }
 }
@@ -1179,12 +1244,14 @@ impl PySheet {
     ///   `"123"` は数、それ以外は文字
     /// - None は中身を消す(罫線だけのセルは枠として残る)
     ///
-    /// 置いたらこのシートは再計算される。
+    /// The formulas are calculated when something is read or saved, so a loop that writes many
+    /// cells calculates once.
     fn __setitem__(&self, key: &str, value: Option<Bound<'_, PyAny>>) -> PyResult<()> {
         let p = parse_ref(key)?;
-        let d1904 = lock(&self.inner)?.book.date1904;
+        let d1904 = lock_as_is(&self.inner)?.book.date1904;
         let (cell, date_fmt) = cell_of(value.as_ref(), d1904)?;
-        self.with_calc(|s| {
+        let formula = cell.formula.clone();
+        self.with_as_is(|s, _| {
             // A large-table sheet takes the value into its table, or says why not
             if s.data.is_some() {
                 return s.set_checked(p, cell).map_err(PyValueError::new_err);
@@ -1200,26 +1267,24 @@ impl PySheet {
             s.set(p, cell);
             s.entered(p);
             Ok(())
-        })
+        })?;
+        lock_as_is(&self.inner)?.wrote(self.idx, formula.as_deref());
+        Ok(())
     }
 
     /// セルの式("=SUM(A1:A3)" の形)。式が無ければ None。
     fn formula(&self, key: &str) -> PyResult<Option<String>> {
         let p = parse_ref(key)?;
-        self.with(|s| Ok(s.get(p).and_then(|c| c.formula.as_ref().map(|f| format!("={f}")))))
+        self.with_as_is(|s, _| Ok(s.get(p).and_then(|c| c.formula.as_ref().map(|f| format!("={f}")))))
     }
 
     /// 表示形式(#,##0 など)を当てた、画面に出るのと同じ文字列。
     fn display(&self, key: &str) -> PyResult<String> {
         let p = parse_ref(key)?;
-        let mut g = lock(&self.inner)?;
-        let d1904 = g.book.date1904;
-        let s = g
-            .idx_sheet(self.idx)
-            .ok_or_else(|| PyIndexError::new_err("このシートはもうブックに無い"))?;
-        Ok(match s.cell_view(p) {
-            Some(c) => format_value(&c.value, c.fmt.number_format.as_deref(), d1904),
-            None => String::new(),
+        let d1904 = lock_as_is(&self.inner)?.book.date1904;
+        self.with(|s| {
+            let shown = s.cell_view(p).map(|c| format_value(&c.value, c.fmt.number_format.as_deref(), d1904));
+            Ok(shown.unwrap_or_default())
         })
     }
 
@@ -1227,6 +1292,22 @@ impl PySheet {
     #[getter]
     fn shape(&self) -> PyResult<(u32, u32)> {
         self.with(|s| Ok(s.extent()))
+    }
+
+    /// The number of rows up to the last one in use, for `append`: `shape` looks at every cell
+    /// for the columns
+    #[getter]
+    fn row_count(&self) -> PyResult<u32> {
+        let rows = |s: &mut book::Sheet| match &s.data {
+            Some(d) => d.rows() as u32 + 1,
+            None => s.cells.last_key_value().map_or(0, |(p, _)| p.row + 1),
+        };
+        // Only arrays put values into other cells than their own
+        let spills = lock_as_is(&self.inner)?.spilling.contains(&self.idx);
+        if spills || self.with_as_is(|s, _| Ok(!s.spills.is_empty()))? {
+            return self.with(|s| Ok(rows(s)));
+        }
+        self.with_as_is(|s, _| Ok(rows(s)))
     }
 
     /// 使われている範囲の値を list[list](行ごと)で。
@@ -1353,7 +1434,7 @@ impl PySheet {
     /// Is this a large-table sheet (its table is kept in columns, not in cells)?
     #[getter]
     fn is_large_table(&self) -> PyResult<bool> {
-        self.with(|s| Ok(s.data.is_some()))
+        self.with_as_is(|s, _| Ok(s.data.is_some()))
     }
 
     /// The Parquet path of a large-table sheet, or None (until the book is saved
@@ -1590,7 +1671,6 @@ impl PySheet {
             return Err(PyValueError::new_err("path には points が2点以上要ります"));
         }
         let p = parse_ref(at)?;
-        let h = |v: Option<String>| v.map(|x| x.trim_start_matches('#').to_string());
         let mut fmt = book::TextFmt::default();
         if let Some(a) = align {
             fmt.align = match a {
@@ -1614,8 +1694,8 @@ impl PySheet {
             width_px: width,
             height_px: height,
             kind: kind.to_string(),
-            fill: h(fill),
-            line: h(line),
+            fill: rgb_of(fill)?,
+            line: rgb_of(line)?,
             text,
             text_fmt: fmt,
             points: points
@@ -2009,8 +2089,7 @@ impl PySheet {
         min_length: Option<u32>,
         max_length: Option<u32>,
     ) -> PyResult<()> {
-        let c = color.trim_start_matches('#').to_string();
-        let kind = book::CondKind::Bar(c);
+        let kind = book::CondKind::Bar(rgb_of(Some(color.into()))?.unwrap_or_default());
         let kind = match vos {
             Some(v) => kind.with_vos(cond_vos(&v)?),
             None => kind,
@@ -2042,12 +2121,8 @@ impl PySheet {
         end: &str,
         vos: Option<Vec<(String, String)>>,
     ) -> PyResult<()> {
-        let h = |v: &str| v.trim_start_matches('#').to_string();
-        let kind = book::CondKind::Scale(
-            h(start),
-            mid.as_deref().map(h),
-            h(end),
-        );
+        let end_color = |v: &str| Ok::<_, PyErr>(rgb_of(Some(v.into()))?.unwrap_or_default());
+        let kind = book::CondKind::Scale(end_color(start)?, rgb_of(mid)?, end_color(end)?);
         let kind = match vos {
             Some(v) => kind.with_vos(cond_vos(&v)?),
             None => kind,
@@ -2123,7 +2198,7 @@ impl PySheet {
 
     #[setter]
     fn set_tab_color(&self, value: Option<String>) -> PyResult<()> {
-        let c = value.map(|v| v.trim_start_matches('#').to_string());
+        let c = rgb_of(value)?;
         self.with(|s| {
             s.tab_color = c;
             Ok(())
@@ -2324,7 +2399,7 @@ impl PySheet {
     /// left・right((線種, 色) — 色 None は自動の黒)。
     fn fmt<'py>(&self, py: Python<'py>, key: &str) -> PyResult<Bound<'py, PyDict>> {
         let p = parse_ref(key)?;
-        self.with(|s| match s.cell_view(p) {
+        self.with_as_is(|s, _| match s.cell_view(p) {
             Some(c) => fmt_dict(py, &c.fmt),
             None => Ok(PyDict::new(py)),
         })
@@ -2338,7 +2413,7 @@ impl PySheet {
     fn set_fmt(&self, key: &str, kw: Option<&Bound<'_, PyDict>>) -> PyResult<()> {
         let p = parse_ref(key)?;
         let Some(kw) = kw else { return Ok(()) };
-        self.with(|s| {
+        self.with_as_is(|s, _| {
             not_large_table(s)?;
             let mut cell = s.get(p).cloned().unwrap_or_else(|| Cell::input(""));
             apply_fmt(&mut cell.fmt, kw)?;
@@ -2443,12 +2518,7 @@ impl PySheet {
     /// **列の字("A")で引く** — 行と間違えないため
     fn col_width(&self, col: &str) -> PyResult<Option<f32>> {
         let c = col0(col)?;
-        let mut g = lock(&self.inner)?;
-        let basis = g.book.col_basis;
-        let s = g
-            .idx_sheet(self.idx)
-            .ok_or_else(|| PyKeyError::new_err("このシートはもうブックに無い"))?;
-        Ok(s.col_xlsx_to_write(c, &basis))
+        self.with_as_is(|s, basis| Ok(s.col_xlsx_to_write(c, basis)))
     }
 
     /// 列の幅を置く。None で「指定なし」に戻す(既定幅で描く)
@@ -2459,25 +2529,22 @@ impl PySheet {
             Some(w) if w < 0.0 => return Err(PyValueError::new_err("列幅に負の数は置けない")),
             _ => {}
         }
-        let mut g = lock(&self.inner)?;
-        let basis = g.book.col_basis;
-        let s = g
-            .idx_sheet(self.idx)
-            .ok_or_else(|| PyKeyError::new_err("このシートはもうブックに無い"))?;
-        match width {
-            Some(w) => s.set_col_xlsx(c, w, &basis),
-            None => {
-                s.col_xlsx.remove(&c);
-                s.col_mm.remove(&c);
+        self.with_as_is(|s, basis| {
+            match width {
+                Some(w) => s.set_col_xlsx(c, w, basis),
+                None => {
+                    s.col_xlsx.remove(&c);
+                    s.col_mm.remove(&c);
+                }
             }
-        }
-        Ok(())
+            Ok(())
+        })
     }
 
     /// 行の高さ(ポイント)。指定の無い行は None = 既定の高さ。行番号は1起点
     fn row_height(&self, row: u32) -> PyResult<Option<f32>> {
         let r = row0(row)?;
-        self.with(|s| Ok(s.row_height.get(&r).copied()))
+        self.with_as_is(|s, _| Ok(s.row_height.get(&r).copied()))
     }
 
     /// 行の高さを置く。None で「指定なし」に戻す
@@ -2488,7 +2555,7 @@ impl PySheet {
             Some(h) if h < 0.0 => return Err(PyValueError::new_err("行の高さに負の数は置けない")),
             _ => {}
         }
-        self.with(|s| {
+        self.with_as_is(|s, _| {
             match height {
                 Some(h) => s.row_height.insert(r, h),
                 None => s.row_height.remove(&r),
@@ -3168,13 +3235,13 @@ impl PySheet {
     fn comment(&self, key: &str) -> PyResult<Option<String>> {
         let p = parse_ref(key)?;
         // 返信も見えるように一続きの文で返す(Python は文字1本で扱う)
-        self.with(|s| Ok(s.comments.get(&p).map(|t| t.flatten())))
+        self.with_as_is(|s, _| Ok(s.comments.get(&p).map(|t| t.flatten())))
     }
 
     /// セルのコメントを置く(None で消す)。保存で commentsN.xml に入る。
     fn set_comment(&self, key: &str, value: Option<&str>) -> PyResult<()> {
         let p = parse_ref(key)?;
-        self.with(|s| {
+        self.with_as_is(|s, _| {
             if value.is_some_and(|v| !v.is_empty()) {
                 not_large_table(s)?;
             }
@@ -3256,7 +3323,7 @@ impl PySheet {
                 f.italic = v.extract()?;
             }
             if let Some(v) = changes.get_item("font_color")? {
-                f.color = if v.is_none() { None } else { Some(v.extract()?) };
+                f.color = rgb_of(v.extract()?)?;
             }
             ch.font = Some(Some(f));
         }
@@ -3304,13 +3371,13 @@ impl PySheet {
     /// セルのハイパーリンク(外部URL。無ければ None)。
     fn hyperlink(&self, key: &str) -> PyResult<Option<String>> {
         let p = parse_ref(key)?;
-        self.with(|s| Ok(s.links.get(&p).cloned()))
+        self.with_as_is(|s, _| Ok(s.links.get(&p).cloned()))
     }
 
     /// セルのハイパーリンクを置く(None で消す)。
     fn set_hyperlink(&self, key: &str, value: Option<&str>) -> PyResult<()> {
         let p = parse_ref(key)?;
-        self.with(|s| {
+        self.with_as_is(|s, _| {
             if value.is_some_and(|v| !v.is_empty()) {
                 not_large_table(s)?;
             }
@@ -3447,11 +3514,11 @@ fn apply_fmt(f: &mut book::CellFormat, kw: &Bound<'_, PyDict>) -> PyResult<()> {
                     f.size_c = v.extract::<Option<f64>>()?.map(|x| (x * 100.0).round() as u32)
                 }
                 "color" => {
-                    f.color = v.extract::<Option<String>>()?;
+                    f.color = rgb_of(v.extract::<Option<String>>()?)?;
                     f.color_theme = None; // 直に塗った — テーマ由来ではなくなる
                 }
                 "fill" => {
-                    f.fill = v.extract::<Option<String>>()?;
+                    f.fill = rgb_of(v.extract::<Option<String>>()?)?;
                     f.fill_theme = None;
                 }
                 // **階調の塗り**(openpyxl の GradientFill)。
@@ -3469,13 +3536,8 @@ fn apply_fmt(f: &mut book::CellFormat, kw: &Bound<'_, PyDict>) -> PyResult<()> {
                                 degree_c: (deg * 100.0).round() as i32,
                                 stops: stops
                                     .into_iter()
-                                    .map(|(at, c)| {
-                                        (
-                                            (at.clamp(0.0, 1.0) * 1000.0).round() as u32,
-                                            c.trim_start_matches('#').to_string(),
-                                        )
-                                    })
-                                    .collect(),
+                                    .map(|(at, c)| Ok(((at.clamp(0.0, 1.0) * 1000.0).round() as u32, rgb_of(Some(c))?.unwrap_or_default())))
+                                    .collect::<PyResult<_>>()?,
                                 path: None,
                             })
                         }
@@ -3509,15 +3571,7 @@ fn apply_fmt(f: &mut book::CellFormat, kw: &Bound<'_, PyDict>) -> PyResult<()> {
                     } else if let Ok((style, color)) =
                         v.extract::<(String, Option<String>)>()
                     {
-                        let c = color
-                            .map(|x| {
-                                u32::from_str_radix(&x, 16).map_err(|_| {
-                                    PyValueError::new_err(format!(
-                                        "罫線の色は RRGGBB で: {x:?}"
-                                    ))
-                                })
-                            })
-                            .transpose()?;
+                        let c = rgb_of(color)?.and_then(|x| u32::from_str_radix(&x, 16).ok());
                         Edge::line(BStyle::from_xlsx(&style), c)
                     } else {
                         return Err(PyTypeError::new_err(
@@ -3771,11 +3825,10 @@ impl PySheet {
         underline: Option<bool>,
         strike: Option<bool>,
     ) -> PyResult<()> {
-        let h = |v: Option<String>| v.map(|x| x.trim_start_matches('#').to_string());
         let (a, b) = parse_range(range)?;
         let look = book::CondLook {
-            color: h(color),
-            fill: h(fill),
+            color: rgb_of(color)?,
+            fill: rgb_of(fill)?,
             bold,
             italic,
             underline,

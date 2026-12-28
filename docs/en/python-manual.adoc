@@ -191,6 +191,9 @@ ws.add_table(Table(displayName="Items", ref="A1:C9"))  # tables: =SUM(Items[Amou
 wb.add_named_style(NamedStyle(name="Head", font=Font(bold=True)))  # named cell styles
 ----
 
+A colour is six hex digits such as `"C00000"`. `"#C00000"` and the eight digits of openpyxl
+(`"FFC00000"`) work too. Text that is not a colour (`"red"`) raises `ValueError`.
+
 Data validation, defined names, outline groups, pictures (`add_image`), headers/footers (down to odd/even/first pages), the 1904 date system, and `move_range` (references follow the move) all work the same way. *The canonical list of what exists* is link:../pysheet-compat.ja.adoc[pysheet-compat.ja.adoc], a working record kept in Japanese (every item with a verdict and a reason).
 
 === Running an openpyxl program as it is — `officework.openpyxl`
@@ -1429,7 +1432,7 @@ s["B1"].value                 # 10 — recalculated like any formula
 * Do not read or write the workbook inside the function; it is being recalculated.
   Such a call is refused with `RuntimeError`.
 * A built-in name (SUM and friends) wins over a registered one.
-* A formula written before its function was registered shows `#NAME?`; call
+* A formula calculated before its function was registered shows `#NAME?`; call
   `b.recalc()` after registering.
 
 `sheet.unregister(name)` removes a function and returns whether there was one.

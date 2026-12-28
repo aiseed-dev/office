@@ -1948,7 +1948,7 @@ class Sheet(NoStrayAttributes):
                 items = list(enumerate(iterable, start=1))
             self._s.append_table_row([(c - 1, v) for c, v in items])
             return
-        rows, _ = self._s.shape
+        rows = self._s.row_count
         # 直に書かれて伸びた分にも追いつく(どちらか大きい方の次へ)
         at = max(rows, self._append_row) + 1
         self._append_row = at

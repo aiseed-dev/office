@@ -447,7 +447,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 }),
                 size_pt: o.num("size").map(|v| v as f32),
                 bold: o.bool("bold"),
-                color: o.str("color"),
+                color: o.str("color").and_then(|c| book::theme::rgb_digits(&c)),
                 kinsoku: o.bool("kinsoku"),
                 ..Default::default()
             };

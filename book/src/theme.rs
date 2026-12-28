@@ -242,6 +242,16 @@ fn follow_pair(colours: [Themed; 2], theme: &[String]) -> usize {
     n
 }
 
+/// A colour that a person or a program gave, as the files write it: `RRGGBB`. A `#` before it is
+/// taken off, and so is the transparency in front of 8 digits (`FFC00000`). `None` when it is not
+/// a colour: written into a file as it is, other programs could not open the file
+pub fn rgb_digits(text: &str) -> Option<String> {
+    let t = text.trim();
+    let t = t.strip_prefix('#').unwrap_or(t);
+    let digits = if t.len() == 8 { t.get(2..)? } else { t };
+    (digits.len() == 6 && t.bytes().all(|b| b.is_ascii_hexdigit())).then(|| digits.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

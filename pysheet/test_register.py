@@ -71,8 +71,9 @@ def touches():
 
 sheet.register(touches)
 s["C4"] = "=touches()"
-check(seen[:1], [RuntimeError], "the workbook inside a function")
+# (the formula is calculated when the value is read)
 check(s["C4"].value.startswith("#PY! RuntimeError"), True, "the cell says so")
+check(seen[:1], [RuntimeError], "the workbook inside a function")
 
 # A formula written first, and a function taken away
 s["D1"] = "=later(3)"
