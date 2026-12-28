@@ -564,6 +564,10 @@ pub(super) fn conditional(body: &mut String, x14_ext: &mut String, sh: &Sheet, l
                 format!("{}:{}", a.a1(), b.a1())
             };
             use book::CondKind;
+            let ea = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
+            let top_left = a.a1();
+            // A text in a formula is in quotes, with the quotes in it doubled
+            let lit = |s: &str| ea(&format!("\"{}\"", s.replace('"', "\"\"")));
             let inner = match &r.kind {
                 CondKind::Cmp(op, v) => format!(
                     r#"<cfRule type="cellIs" dxfId="{dxf}" priority="{}" operator="{}"><formula>{v}</formula></cfRule>"#,
@@ -580,9 +584,10 @@ pub(super) fn conditional(body: &mut String, x14_ext: &mut String, sh: &Sheet, l
                     n + 1, if *out { "notBetween" } else { "between" }
                 ),
                 CondKind::Text(t) => format!(
-                    r#"<cfRule type="containsText" dxfId="{dxf}" priority="{}" operator="containsText" text="{}"/>"#,
+                    r#"<cfRule type="containsText" dxfId="{dxf}" priority="{}" operator="containsText" text="{}"><formula>NOT(ISERROR(SEARCH({},{top_left})))</formula></cfRule>"#,
                     n + 1,
-                    t.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
+                    ea(t),
+                    lit(t)
                 ),
                 CondKind::Dup(false) => format!(
                     r#"<cfRule type="duplicateValues" dxfId="{dxf}" priority="{}"/>"#,
@@ -594,10 +599,6 @@ pub(super) fn conditional(body: &mut String, x14_ext: &mut String, sh: &Sheet, l
                 ),
                 CondKind::More(m) => {
                     use book::CondMore as M;
-                    let ea = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
-                    let top_left = a.a1();
-                    // A text in a formula is in quotes, with the quotes in it doubled
-                    let lit = |s: &str| ea(&format!("\"{}\"", s.replace('"', "\"\"")));
                     let pri = n + 1;
                     match m {
                         M::Begins(t) => format!(

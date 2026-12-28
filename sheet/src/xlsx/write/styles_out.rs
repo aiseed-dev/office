@@ -136,7 +136,7 @@ impl StylesOut {
         // points at its own `dxf` again, so that what the model does not hold (borders, number
         // formats) stays
         let orig_dxf_looks: Vec<book::CondLook> =
-            orig_styles.map(crate::xlsx::read::parse_dxfs).unwrap_or_default();
+            orig_styles.map(|x| crate::xlsx::read::parse_dxfs(x, &book.theme)).unwrap_or_default();
         let dxf_list: Vec<book::CondLook> = {
             let mut v: Vec<book::CondLook> = Vec::new();
             for sh in &book.sheets {
@@ -168,8 +168,16 @@ impl StylesOut {
             let mut dx = format!("<dxfs count=\"{}\">{orig_dxfs_inner}", dxf_off + dxf_list.len());
             for look in &dxf_list {
                 dx.push_str("<dxf>");
-                // font の中身は**順番が決まっている**(b, i, strike, u, color)。
-                // 並べ替えると Excel が styles.xml ごと撥ねる
+                // A colour that was a theme colour in the file is one again
+                let color = |c: &String, th: Option<(u8, i32)>| match th {
+                    Some((i, t)) if book::theme::resolve(&book.theme, i, t as f32 / 1000.0) == *c => match t {
+                        0 => format!("theme=\"{i}\""),
+                        t => format!("theme=\"{i}\" tint=\"{}\"", t as f32 / 1000.0),
+                    },
+                    _ => format!("rgb=\"FF{c}\""),
+                };
+                // The order inside `font` is fixed (b, i, strike, u, color): Excel refuses the
+                // whole styles.xml otherwise
                 let f = |on: Option<bool>, tag: &str| match on {
                     Some(true) => format!("<{tag}/>"),
                     Some(false) => format!("<{tag} val=\"0\"/>"),
@@ -187,7 +195,7 @@ impl StylesOut {
                     },
                     look.color
                         .as_ref()
-                        .map(|c| format!("<color rgb=\"FF{c}\"/>"))
+                        .map(|c| format!("<color {}/>", color(c, look.color_theme)))
                         .unwrap_or_default(),
                 );
                 if !font.is_empty() {
@@ -195,7 +203,8 @@ impl StylesOut {
                 }
                 if let Some(f) = &look.fill {
                     dx.push_str(&format!(
-                        "<fill><patternFill><bgColor rgb=\"FF{f}\"/></patternFill></fill>"
+                        "<fill><patternFill><bgColor {}/></patternFill></fill>",
+                        color(f, look.fill_theme)
                     ));
                 }
                 dx.push_str("</dxf>");

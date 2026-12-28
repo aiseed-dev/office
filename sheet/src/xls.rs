@@ -23,7 +23,7 @@ mod ptg;
 #[allow(dead_code)]
 mod rec;
 mod sheet;
-mod style;
+pub(crate) mod style;
 
 use crate::xlsx::Report;
 use book::{Book, DefinedName, Pos};

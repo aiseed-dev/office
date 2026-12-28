@@ -891,3 +891,17 @@ fn array_formulas_and_function_names_round_trip() {
         assert_eq!(s.get(Pos::new(0, 2)).unwrap().formula.as_deref(), Some("STDEV.S(A1:A2)"));
     }
 }
+
+/// The references of a condition count from its base cell, which need not be a cell of the range
+#[test]
+fn a_condition_counts_from_its_base_cell() {
+    let body = r#"<table:table table:name="S"><table:table-row><table:table-cell/></table:table-row>
+<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address="S.B16:S.C17 S.E15">
+<calcext:condition calcext:apply-style-name="x" calcext:value="formula-is(WEEKDAY([.$B15])=1)" calcext:base-cell-address="S.B15"/>
+<calcext:condition calcext:apply-style-name="x" calcext:value="&gt;[.A1]" calcext:base-cell-address="S.B15"/>
+</calcext:conditional-format></calcext:conditional-formats></table:table>"#;
+    let (b, _) = read(ods(body, ""));
+    let got: Vec<_> = b.sheets[0].cond.iter().map(|r| (r.range.0.a1(), r.kind.clone())).collect();
+    let f = |at: &str, f: &str| (at.to_string(), book::CondKind::Formula(f.into()));
+    assert_eq!(got, [f("B16", "WEEKDAY($B16)=1"), f("E15", "WEEKDAY($B15)=1"), f("B16", "B16>A2"), f("E15", "E15>D1")]);
+}

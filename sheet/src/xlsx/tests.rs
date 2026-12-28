@@ -2010,7 +2010,7 @@ mod cond_tests {
         let look = |body: &str| {
             super::parse_dxfs(&format!(
                 r#"<styleSheet><dxfs count="1"><dxf>{body}</dxf></dxfs></styleSheet>"#
-            ))
+            ), &[])
             .first()
             .cloned()
             .unwrap_or_default()
@@ -2037,6 +2037,39 @@ mod cond_tests {
         assert_eq!(lk.underline, Some(false), "u val=none は「外す」");
         assert_eq!(lk.italic, None, "書いていない飾りまで決めている");
         assert_eq!(look("").bold, None, "font が無いのに太字を決めている");
+    }
+
+    /// Excel writes the colours a person picks as theme colours, or as numbers of the old palette
+    #[test]
+    fn theme_and_numbered_colours_of_a_rule_are_read_and_written() {
+        let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
+        let look = |body: &str| super::parse_dxfs(&format!("<styleSheet><dxfs><dxf>{body}</dxf></dxfs></styleSheet>"), &theme).remove(0);
+        let mut a = look(r#"<font><color theme="4" tint="-0.25"/></font><fill><patternFill><fgColor theme="1"/><bgColor theme="9"/></patternFill></fill>"#);
+        assert_eq!(a.color.as_deref(), Some(book::theme::resolve(&theme, 4, -0.25).as_str()));
+        assert_eq!((a.fill.as_deref(), a.fill_theme), (Some(theme[9].as_str()), Some((9, 0))));
+        let b = look(r#"<font><color auto="1"/></font><fill><patternFill patternType="solid"><fgColor indexed="22"/><bgColor indexed="65"/></patternFill></fill>"#);
+        assert_eq!((b.color, b.fill.as_deref()), (None, Some("C0C0C0")));
+        // An empty `dxf` and an empty `font` move nothing
+        let all = super::parse_dxfs(
+            r#"<styleSheet><dxfs><dxf/><dxf><font/><border><left><color rgb="FF00FF00"/></left></border></dxf><dxf><font><i/></font></dxf></dxfs></styleSheet>"#,
+            &theme,
+        );
+        assert_eq!((all.len(), all[1].color.as_deref(), all[2].italic), (3, None, Some(true)));
+
+        let mut bk = Book::new();
+        bk.theme = theme.clone();
+        a.bold = Some(true);
+        bk.sheets[0].cond.push(CondRule { range: (Pos::new(0, 0), Pos::new(1, 0)), kind: CondKind::Dup(false), look: a.clone() });
+        let mut buf = Cursor::new(Vec::new());
+        write(&bk, &mut buf).unwrap();
+        let mut xml = String::new();
+        zip::ZipArchive::new(&mut buf).unwrap().by_name("xl/styles.xml").unwrap().read_to_string(&mut xml).unwrap();
+        assert!(xml.contains(r#"<color theme="4" tint="-0.25"/>"#) && xml.contains(r#"<bgColor theme="9"/>"#), "{xml}");
+        // The look follows a change of the theme
+        let mut other = theme;
+        other[9] = "123456".into();
+        assert_eq!(book::theme::follow_look(&mut a, &other), 1);
+        assert_eq!(a.fill.as_deref(), Some("123456"));
     }
 
     /// 飾りが保存で消えないこと。**読めたのに書かないと、開いて保存した
@@ -2078,7 +2111,7 @@ mod cond_tests {
         let dxf = |body: &str| {
             super::parse_dxfs(&format!(
                 r#"<styleSheet><dxfs count="1"><dxf>{body}</dxf></dxfs></styleSheet>"#
-            ))
+            ), &[])
             .first()
             .cloned()
             .map(|lk| lk.fill)
@@ -2328,6 +2361,9 @@ mod cond_tests {
         let aux = CondAux::default();
         assert!(r[0].hits(p0, &Value::Number(10.0), &aux), "間が効かない");
         assert!(r[1].hits(Pos::new(1, 0), &Value::Number(20.0), &aux), "文字を含むが効かない");
+        // Upper and lower case are the same
+        let has = CondRule { kind: CondKind::Text("aBc".into()), ..r[1].clone() };
+        assert!(has.hits(p0, &Value::Text("xABCx".into()), &aux));
     }
 }
 
@@ -6298,6 +6334,7 @@ mod dynamic_array_marks {
     fn the_newer_conditional_format_types_round_trip() {
         use book::{CondKind, CondLook, CondMore as M, CondPeriod, CondRule};
         let kinds = vec![
+            CondKind::Text("a \"b\" & <c>".into()),
             CondKind::More(M::Begins("ab".into())),
             CondKind::More(M::Ends("a\"b".into())),
             CondKind::More(M::NotContains("x&y".into())),
@@ -6320,6 +6357,11 @@ mod dynamic_array_marks {
         }
         let mut buf = Cursor::new(Vec::new());
         write(&b, &mut buf).unwrap();
+        // Excel tests a rule by its formula, so "contains" has one like the others (18.3.1.43)
+        let mut xml = String::new();
+        zip::ZipArchive::new(&mut buf).unwrap().by_name("xl/worksheets/sheet1.xml").unwrap().read_to_string(&mut xml).unwrap();
+        let f = "<formula>NOT(ISERROR(SEARCH(&quot;a &quot;&quot;b&quot;&quot; &amp; &lt;c>&quot;,A1)))</formula>";
+        assert!(xml.contains(f), "{xml}");
         buf.set_position(0);
         let (back, rep) = read(buf).unwrap();
         let got: Vec<CondKind> = back.sheets[0].cond.iter().map(|r| r.kind.clone()).collect();

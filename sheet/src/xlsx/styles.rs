@@ -612,6 +612,15 @@ fn theme_ref(e: &quick_xml::events::BytesStart) -> Option<(u8, i32)> {
     Some((idx, (tint * 1000.0).round() as i32))
 }
 
+/// The colour of an element (`rgb`, `indexed` or `theme`), and the theme colour it was worked out
+/// from. `auto`, and the numbers 64 and 65, name no colour (ECMA-376 18.8.3, 18.8.27)
+pub(super) fn colour(e: &quick_xml::events::BytesStart, theme: &[String]) -> Option<(String, Option<(u8, i32)>)> {
+    if let Some(c) = rgb(e).or_else(|| indexed(e)) {
+        return Some((c, None));
+    }
+    theme_ref(e).map(|(i, t)| (book::theme::resolve(theme, i, t as f32 / 1000.0), Some((i, t))))
+}
+
 /// 昔ながらの indexed 色(`indexed="22"`)。標準パレット 64 色。
 /// 64(自動=前景)と 65(背景)は色ではないので None
 fn indexed(e: &quick_xml::events::BytesStart) -> Option<String> {
@@ -687,7 +696,9 @@ fn resolve(
     }
 }
 
-/// xlsx が番号だけで持っている既定の表示形式(よく使うものだけ)。
+/// The number formats that a file names by a number only. 27 to 36 and 50 to 58 depend on the
+/// language of Excel; a file does not say which one wrote it, so they are read as the Japanese ones
+/// (ECMA-376 18.8.30)
 fn builtin(id: u32) -> Option<String> {
     // 本家(vendor/sdkjs Workbook.js の aStandartNumFormats)と同じ表。
     // 5-8・23-36・41-44 は本家も未定義(ロケール依存・予約)。
@@ -704,6 +715,7 @@ fn builtin(id: u32) -> Option<String> {
         39 => "#,##0.00_);(#,##0.00)", 40 => "#,##0.00_);[Red](#,##0.00)",
         45 => "mm:ss", 46 => "[h]:mm:ss", 47 => "mm:ss.0", 48 => "##0.0E+0",
         49 => "@",
+        27..=36 | 50..=58 => return crate::xls::style::builtin_format(id as u16, true),
         _ => return None,
     }.into())
 }
@@ -745,8 +757,13 @@ mod tests {
         assert_eq!(builtin(46).as_deref(), Some("[h]:mm:ss"), "経過時間が引けない");
         // 本家も未定義の予約領域は None のまま(勝手に発明しない)
         assert_eq!(builtin(0), None);
-        assert_eq!(builtin(30), None);
+        assert_eq!(builtin(26), None);
         assert_eq!(builtin(44), None);
+        // The Japanese ones of 18.8.30
+        assert_eq!(builtin(30).as_deref(), Some("m/d/yy"));
+        assert_eq!(builtin(55).as_deref(), Some("yyyy\"年\"m\"月\""));
+        assert_eq!(builtin(57).as_deref(), Some("[$-411]ge.m.d"));
+        assert_eq!(builtin(59), None);
     }
 
     /// A border coloured from the theme (`<color theme="5"/>`) takes the

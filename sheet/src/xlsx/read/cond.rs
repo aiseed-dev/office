@@ -183,8 +183,14 @@ impl CondReader<'_> {
             let mut look = rule.dxf.and_then(|i| self.dxfs.get(i).cloned()).unwrap_or_default();
             look.src_dxf = rule.dxf.filter(|&i| i < self.dxfs.len());
             look.opts = rule.opts;
-            // One rule for each range of the `sqref`
-            self.sh.cond.extend(self.sqref.iter().map(|&range| CondRule { range, kind: kind.clone(), look: look.clone() }));
+            // One rule for each range of the `sqref`. Its formula was written for the top left cell
+            // of the rectangle around all of them
+            let top = self.sqref.iter().map(|r| r.0.row.min(r.1.row)).min().unwrap_or(0) as i64;
+            let left = self.sqref.iter().map(|r| r.0.col.min(r.1.col)).min().unwrap_or(0) as i64;
+            self.sh.cond.extend(self.sqref.iter().map(|&range| {
+                let kind = kind.moved(range.0.row as i64 - top, range.0.col as i64 - left);
+                CondRule { range, kind, look: look.clone() }
+            }));
         } else if !self.sqref.is_empty() {
             // A rule that cannot be held is kept as the file wrote it
             let text = format!("<conditionalFormatting sqref=\"{}\">{}</conditionalFormatting>", self.sqref_text, &self.s[rule.at..to]);
@@ -293,7 +299,12 @@ impl Rule {
     fn kind(&self) -> Option<CondKind> {
         let first = || self.formulas.first().map(|f| f.trim()).filter(|f| !f.is_empty()).map(String::from);
         match &self.head {
-            Head::Whole(k) => Some(k.clone()),
+            Head::Whole(k) => Some(match (text_of(k), first()) {
+                // The formula of the file decides, not `text`: it may look for the text of a cell, or
+                // test something else. Such a rule is held by its formula
+                (Some(t), Some(f)) if !f.contains(&format!("\"{}\"", t.replace('"', "\"\""))) => CondKind::Formula(f),
+                _ => k.clone(),
+            }),
             Head::Bar => Some(self.graded(CondKind::Bar(self.colors.first().cloned().unwrap_or_else(|| "638EC6".into())))),
             Head::Scale => match self.colors.as_slice() {
                 [lo, hi] => Some(self.graded(CondKind::Scale(lo.clone(), None, hi.clone()))),
@@ -333,6 +344,15 @@ impl Rule {
     }
 }
 
+/// The text that a rule of the kinds "contains", "begins with", … looks for
+fn text_of(k: &CondKind) -> Option<&str> {
+    match k {
+        CondKind::Text(t) => Some(t),
+        CondKind::More(CondMore::Begins(t) | CondMore::Ends(t) | CondMore::NotContains(t)) => Some(t),
+        _ => None,
+    }
+}
+
 impl Head {
     fn new(e: &BytesStart, kind: &str) -> Head {
         let is = |k: &str, v: &str| attr(e, k).as_deref() == Some(v);
@@ -343,7 +363,7 @@ impl Head {
             "colorScale" => return Head::Scale,
             "iconSet" => return Head::Icons,
             "expression" => return Head::Formula,
-            "containsText" => CondKind::Text(attr(e, "text").unwrap_or_default()),
+            "containsText" => CondKind::Text(text()),
             "duplicateValues" => CondKind::Dup(false),
             "uniqueValues" => CondKind::Dup(true),
             "top10" => {
@@ -393,5 +413,58 @@ impl ExtRule {
             // Icons of one's own choice for an icon set: not kept
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rules(xml: &str) -> Vec<(String, CondKind)> {
+        let mut sh = Sheet::new("a");
+        conditional(&format!("<worksheet>{xml}</worksheet>"), &mut sh, &[]);
+        sh.cond.iter().map(|r| (format!("{}:{}", r.range.0.a1(), r.range.1.a1()), r.kind.clone())).collect()
+    }
+
+    /// The formula is written for the top left cell of the rectangle around all ranges
+    #[test]
+    fn the_formula_of_a_rule_with_several_ranges_moves_with_them() {
+        let got = rules(
+            r#"<conditionalFormatting sqref="C5:D6 B7 E3">
+            <cfRule type="expression" priority="1"><formula>AND(B3&gt;$A$1,$B3=1,B$3=2)</formula></cfRule>
+            <cfRule type="cellIs" operator="lessThan" priority="2"><formula>B2</formula></cfRule>
+            <cfRule type="cellIs" operator="lessThan" priority="3"><formula>5</formula></cfRule>
+            </conditionalFormatting>"#,
+        );
+        let f = |r: &str, f: &str| (r.to_string(), CondKind::Formula(f.into()));
+        assert_eq!(
+            got[..3],
+            [
+                f("C5:D6", "AND(C5>$A$1,$B5=1,C$3=2)"),
+                f("B7:B7", "AND(B7>$A$1,$B7=1,B$3=2)"),
+                f("E3:E3", "AND(E3>$A$1,$B3=1,E$3=2)"),
+            ]
+        );
+        let c = |f: &str| CondKind::Cell(CondOp::Lt, f.into());
+        assert_eq!(got[3..6].iter().map(|r| r.1.clone()).collect::<Vec<_>>(), [c("C4"), c("B6"), c("E2")]);
+        assert!(got[6..].iter().all(|r| r.1 == CondKind::Cmp(CondOp::Lt, 5.0)));
+    }
+
+    #[test]
+    fn a_rule_for_a_text_holds_the_text_or_its_own_formula() {
+        let one = |ty: &str, text: &str, f: &str| {
+            let xml = format!(r#"<conditionalFormatting sqref="C2:C9"><cfRule type="{ty}" priority="1" text="{text}">{f}</cfRule></conditionalFormatting>"#);
+            rules(&xml).remove(0).1
+        };
+        let text = |t: &str| CondKind::Text(t.into());
+        let formula = |t: &str| CondKind::Formula(t.into());
+        assert_eq!(one("containsText", "a &amp; b", "<formula>NOT(ISERROR(SEARCH(\"a &amp; b\",C2)))</formula>"), text("a & b"));
+        assert_eq!(one("containsText", "a&quot;b", "<formula>NOT(ISERROR(SEARCH(\"a\"\"b\",C2)))</formula>"), text("a\"b"));
+        assert_eq!(one("containsText", "a", ""), text("a"));
+        // The text of a cell is looked for, or something else is tested
+        assert_eq!(one("containsText", "$F$1", "<formula>NOT(ISERROR(SEARCH($F$1,C2)))</formula>"), formula("NOT(ISERROR(SEARCH($F$1,C2)))"));
+        assert_eq!(one("containsText", "abc", "<formula>LEN(C2)&gt;3</formula>"), formula("LEN(C2)>3"));
+        assert_eq!(one("beginsWith", "$F$1", "<formula>LEFT(C2,LEN($F$1))=$F$1</formula>"), formula("LEFT(C2,LEN($F$1))=$F$1"));
+        assert_eq!(one("endsWith", "x", "<formula>RIGHT(C2,LEN(\"x\"))=\"x\"</formula>"), CondKind::More(CondMore::Ends("x".into())));
     }
 }

@@ -1585,8 +1585,9 @@ if openpyxl is not None:
             "3Arrows", "percent", [0, 33, 67], reverse=True))
         ws.conditional_formatting.add("A1:A6", rule.Rule(type="top10", rank=2, bottom=True))
         ws.conditional_formatting.add("B1:B6", rule.Rule(type="duplicateValues"))
+        # With the formula, as Excel needs it. (Without one, openpyxl writes none; officework does)
         ws.conditional_formatting.add("C1:C6", rule.Rule(type="containsText", operator="containsText",
-                                                         text="t2"))
+                                                         text="t2", formula=['NOT(ISERROR(SEARCH("t2",C1)))']))
         wb.save(out)
 
     with tempfile.TemporaryDirectory() as t:

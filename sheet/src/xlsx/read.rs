@@ -645,15 +645,13 @@ pub(super) fn col_width(e: &quick_xml::events::BytesStart, sh: &mut Sheet) {
     }
 }
 
-/// styles.xml の dxfs(条件付き書式の見た目)→ `CondLook` の列。
+/// The `dxfs` of styles.xml (the looks of the conditional formats).
 ///
-/// **飾りは三択。** `<b/>` は太字にする、`<b val="0"/>` は太字を外す、
-/// 書いていなければ触らない。`val` の既定は true(xlsx の約束)なので、
-/// 属性が無ければ Some(true)。
-///
-/// 下線 `<u/>` は `val="none"` のときだけ「外す」— `single`・`double` は
-/// どれも「引く」に畳む(こちらは太さの別を持たない)
-pub(super) fn parse_dxfs(xml: &str) -> Vec<book::CondLook> {
+/// A font effect has three states: `<b/>` makes the text bold, `<b val="0"/>` takes the bold
+/// away, and without the element the cell keeps its own. An underline is taken away by
+/// `val="none"` only; every other kind counts as one line.
+pub(super) fn parse_dxfs(xml: &str, theme: &[String]) -> Vec<book::CondLook> {
+    use crate::xlsx::styles::colour;
     use book::CondLook;
     let mut r = Reader::from_str(xml);
     let mut out: Vec<CondLook> = Vec::new();
@@ -663,6 +661,12 @@ pub(super) fn parse_dxfs(xml: &str) -> Vec<book::CondLook> {
     loop {
         match r.read_event_into(&mut buf) {
             Ok(Event::Eof) | Err(_) => break,
+            // An element without children has no end event. An empty `dxf` still counts
+            Ok(Event::Empty(e)) if matches!(local(e.name().as_ref()), b"dxfs" | b"dxf" | b"font" | b"fill") => {
+                if in_dxfs && local(e.name().as_ref()) == b"dxf" {
+                    out.push(CondLook::default());
+                }
+            }
             Ok(Event::Start(e)) | Ok(Event::Empty(e)) => match local(e.name().as_ref()) {
                 b"dxfs" => in_dxfs = true,
                 b"dxf" if in_dxfs => {
@@ -671,27 +675,19 @@ pub(super) fn parse_dxfs(xml: &str) -> Vec<book::CondLook> {
                 }
                 b"font" if in_dxf => in_font = true,
                 b"fill" if in_dxf => in_fill = true,
-                b"color" if in_font => {
-                    cur.color = attr(&e, "rgb").map(|v| {
-                        // 先頭の FF は 8桁(AARRGGBB)のときだけ透過(FFF2CC を壊さない)
-                        if v.len() == 8 { v[2..].to_string() } else { v }
-                    });
-                }
-                // 塗りの色は書き手によって置き場所が違う。
+                b"color" if in_font => (cur.color, cur.color_theme) = colour(&e, theme).map_or((None, None), |(c, t)| (Some(c), t)),
+                // The colour of the fill stands in different places:
                 //   LibreOffice  <patternFill><bgColor rgb="FFDDEBF7"/>
                 //   openpyxl     <patternFill patternType="solid"><fgColor rgb="00DDEBF7"/>
-                //   Excel        両方書き、片方は indexed="64"(rgb 無し)
-                // **rgb を持っているほうを採る。** bgColor を先に見て、
-                // それが rgb を持たないときだけ fgColor に落ちる
+                //   Excel        both, one of them indexed="64" (no colour)
+                // bgColor goes first, and fgColor counts when bgColor names no colour
                 b"bgColor" | b"fgColor" if in_fill => {
-                    let c = attr(&e, "rgb").map(|v| {
-                        if v.len() == 8 { v[2..].to_string() } else { v }
-                    });
-                    if c.is_some() && (local(e.name().as_ref()) == b"bgColor" || cur.fill.is_none()) {
-                        cur.fill = c;
+                    let c = colour(&e, theme);
+                    if let (Some((c, t)), true) = (c, local(e.name().as_ref()) == b"bgColor" || cur.fill.is_none()) {
+                        (cur.fill, cur.fill_theme) = (Some(c), t);
                     }
                 }
-                // 飾り。`val` が無ければ true(xlsx の既定)
+                // Without `val` the effect is on
                 b"b" | b"i" | b"strike" if in_font => {
                     let on = attr(&e, "val").map(|v| v != "0" && v != "false").unwrap_or(true);
                     match local(e.name().as_ref()) {
@@ -701,7 +697,6 @@ pub(super) fn parse_dxfs(xml: &str) -> Vec<book::CondLook> {
                     }
                 }
                 b"u" if in_font => {
-                    // 太さの別(single/double/…)は持たない。none だけが「外す」
                     let on = attr(&e, "val").map(|v| v != "none").unwrap_or(true);
                     cur.underline = Some(on);
                 }
@@ -2321,7 +2316,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         guide_fonts = crate::xlsx::styles::guide_fonts(&s, &theme_colors);
         // **ブックの標準の書体。** 列幅をミリに直すのに要ります(2026-08-31)
         default_font = crate::xlsx::styles::default_font(&s);
-        dxfs = parse_dxfs(&s);
+        dxfs = parse_dxfs(&s, &theme_colors);
         // 名前付きセルスタイル(「見出し 1」など)。マークダウンの見出しの
         // 書式はここから引く — 型紙に定義しておけば全ブックに効く
         named_styles = crate::xlsx::styles::parse_named(&s, &theme_colors);

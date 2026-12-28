@@ -3229,10 +3229,14 @@ impl Validation {
 /// 元から太字のセルが規則に当たった途端に細くなる
 #[derive(Debug, Clone, Default)]
 pub struct CondLook {
-    /// 文字色 RRGGBB
+    /// The colour of the text, RRGGBB
     pub color: Option<String>,
-    /// 塗り RRGGBB
+    /// The fill, RRGGBB
     pub fill: Option<String>,
+    /// The theme colour and the tint x 1000 that `color` and `fill` were worked out from. Not part
+    /// of the comparison
+    pub color_theme: Option<(u8, i32)>,
+    pub fill_theme: Option<(u8, i32)>,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
     pub underline: Option<bool>,
@@ -3439,6 +3443,16 @@ impl CondVo {
 }
 
 impl CondKind {
+    /// The kind for a range whose top left cell lies `(dr, dc)` from the cell its formula was
+    /// written for: the relative references move along
+    pub fn moved(&self, dr: i64, dc: i64) -> CondKind {
+        match self {
+            CondKind::Formula(f) if (dr, dc) != (0, 0) => CondKind::Formula(offset_refs(f, dr, dc)),
+            CondKind::Cell(op, f) if (dr, dc) != (0, 0) => CondKind::Cell(*op, offset_refs(f, dr, dc)),
+            k => k.clone(),
+        }
+    }
+
     /// The `Bar`, `Scale` or `Icons` a rule draws with, also when it is wrapped in `Graded`.
     pub fn visual(&self) -> Option<&CondKind> {
         match self {
@@ -3863,7 +3877,8 @@ impl CondRule {
                 let inside = *n >= *lo && *n <= *hi;
                 inside != *out
             }
-            CondKind::Text(t) => !t.is_empty() && v.display().contains(t.as_str()),
+            // Upper and lower case are the same, as in the SEARCH that Excel writes for the rule
+            CondKind::Text(t) => !t.is_empty() && v.display().to_lowercase().contains(&t.to_lowercase()),
             CondKind::Dup(unique) => {
                 let d = v.display();
                 if d.is_empty() {

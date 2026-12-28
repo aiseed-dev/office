@@ -57,8 +57,15 @@ fn with_points(kind: book::CondKind, vos: &[Option<book::CondVo>]) -> book::Cond
 impl CondReader {
     /// The same rule for each range of the format
     fn push(&self, sh: &mut Sheet, kind: &book::CondKind, look: &book::CondLook) {
+        self.push_from(sh, None, kind, look);
+    }
+
+    /// The same, with a formula that was written for the cell `base`
+    fn push_from(&self, sh: &mut Sheet, base: Option<Pos>, kind: &book::CondKind, look: &book::CondLook) {
         for r in &self.ranges {
-            sh.cond.push(book::CondRule { range: *r, kind: kind.clone(), look: look.clone() });
+            let base = base.unwrap_or(r.0);
+            let kind = kind.moved(r.0.row as i64 - base.row as i64, r.0.col as i64 - base.col as i64);
+            sh.cond.push(book::CondRule { range: *r, kind, look: look.clone() });
         }
     }
 
@@ -69,11 +76,13 @@ impl CondReader {
                 self.ranges = attr(e, "calcext:target-range-address").map(|v| super::super::page::print_ranges(&v)).unwrap_or_default();
             }
             b"calcext:condition" => {
-                let at = self.ranges.first().map(|r| r.0).unwrap_or_default();
+                // The references count from the base cell, which need not be the first cell of the range
+                let base = attr(e, "calcext:base-cell-address").and_then(|a| super::super::page::print_ranges(&a).first().map(|r| r.0));
+                let at = base.or(self.ranges.first().map(|r| r.0)).unwrap_or_default();
                 let kind = attr(e, "calcext:value").and_then(|v| super::super::cond::kind_of(&v, at));
                 let look = attr(e, "calcext:apply-style-name").map(|n| cells.cond_look(&n)).unwrap_or_default();
                 match (kind, sheet) {
-                    (Some(kind), Some(sh)) => self.push(sh, &kind, &look),
+                    (Some(kind), Some(sh)) => self.push_from(sh, Some(at), &kind, &look),
                     _ => rep_note(rep, "calcext:condition"),
                 }
             }

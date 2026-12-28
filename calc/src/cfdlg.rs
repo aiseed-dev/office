@@ -559,8 +559,8 @@ impl CfEdit {
 
     fn set_colour(&mut self, which: u8, hex: Option<String>) {
         match which {
-            4 => self.look.color = hex,
-            5 => self.look.fill = hex,
+            4 => (self.look.color, self.look.color_theme) = (hex, None),
+            5 => (self.look.fill, self.look.fill_theme) = (hex, None),
             6..=8 => {
                 if let Some(h) = hex {
                     self.colours[(which - 6) as usize] = h;
@@ -631,8 +631,8 @@ impl CfEdit {
             }
             10 => {
                 let (c, f) = PRESETS[n.min(PRESETS.len() - 1)];
-                self.look.color = c.map(str::to_string);
-                self.look.fill = f.map(str::to_string);
+                (self.look.color, self.look.color_theme) = (c.map(str::to_string), None);
+                (self.look.fill, self.look.fill_theme) = (f.map(str::to_string), None);
             }
             11..=13 => {
                 let i = (which - 11) as usize;

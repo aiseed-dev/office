@@ -78,6 +78,9 @@ impl Calc {
                 for f in sh.col_fmt.values_mut().chain(sh.row_fmt.values_mut()) {
                     n += book::theme::follow(f, &theme);
                 }
+                for r in &mut sh.cond {
+                    n += book::theme::follow_look(&mut r.look, &theme);
+                }
                 if let Some(old) = sh.tab_color.clone() {
                     let th = sh.theme_colors.get(&old).and_then(|t| t.strip_prefix("theme:")).and_then(|t| t.split_once(':')).map(|(i, tint)| (i.parse::<u8>().ok(), tint.parse::<f32>().unwrap_or(0.0)));
                     if let Some((Some(i), tint)) = th {
