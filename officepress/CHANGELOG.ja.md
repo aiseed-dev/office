@@ -2,6 +2,11 @@
 
 元は英語版([CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.md))です。こちらは日本語訳です。
 
+## 0.1.0a2
+
+* システムがダークモードのときも、アプリの文字を読めるようにしました。これまでは、文字の多くが明るい背景に薄い色で出ていました。
+* 「コメント」の画面の「読み込む」ボタンが、ウィンドウの幅が狭いときは次の行に移るようにしました。これまでは、右端が切れていました。
+
 ## 0.1.0a1
 
 最初の版です。officework のサイトの機能(`officework.site`。一度も出していません)を、別のアプリとしてここに移しました。aiseed office は Markdown、HTML、AsciiDoc の編集を受け持ち、OfficePress はサイトを作り、管理し、公開します。officework 0.18 以上が要ります。

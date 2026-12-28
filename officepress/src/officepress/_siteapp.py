@@ -1076,6 +1076,9 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
     async def start(self):
         p = self.page
         p.title = t("title")
+        # The colours of the screens are those of a light screen. In the dark mode of the system the
+        # texts without a colour of their own would be light on light
+        p.theme_mode = ft.ThemeMode.LIGHT
         p.padding = 0
         p.spacing = 0
         self.status = ft.Text("", size=13, visible=False)
@@ -2056,8 +2059,10 @@ class SiteApp(formapp.FormScreens, pluginapp.PluginScreens, memberapp.MemberScre
         self.open_screen("comments", t("m_comments"))
         self.say("")
         self.queue_field = self.field(t("queue"), self.queue, width=520)
-        items = [ft.Text(t("comments_help"), size=12, color=ft.Colors.GREY_700),
-                 ft.Row([self.queue_field, self.btn(t("queue_open"), self.do_open_queue)])]
+        line = ft.Column(spacing=8)
+        self.fill_lines(line, [self.queue_field, self.btn(t("queue_open"), self.do_open_queue)],
+                        [520, button_width(t("queue_open"))], 10)
+        items = [ft.Text(t("comments_help"), size=12, color=ft.Colors.GREY_700), line]
         if self.queue:
             ok, found = await self.work(t("p_load"), comments.review_comments, self.folder, self.queue)
             if ok:

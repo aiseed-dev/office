@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "officepress"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "An app to write, manage and publish a website, for one person (Cloudflare Pages) or a team (its own web server)"
 readme = "README.md"
 requires-python = ">=3.10"
