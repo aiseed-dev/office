@@ -105,7 +105,7 @@ pub(crate) fn book_fonts(
     if let Some((want, _)) = b.default_font.as_ref().filter(|(n, _)| !n.is_empty()) {
         if let Ok((named, _)) = typeset::font::for_document(Some(want)) {
             if named.name != fonts[0].1.name {
-                fonts.push((paper::grid::HANKAKU_SIRUSI.to_string(), named));
+                fonts.push((paper::grid::HALF_WIDTH_MARK.to_string(), named));
             }
         }
     }
@@ -130,13 +130,13 @@ pub(crate) fn book_fonts(
             // 足します(2026-08-31 発注者)。名前の後ろに印を付けて分けます —
             // 紙の側がその印で引きます
             if let Some(fam) = typeset::font::hankaku_no_kae(&na) {
-                fonts.push((format!("{na}{}", paper::grid::HANKAKU_SIRUSI), fam));
+                fonts.push((format!("{na}{}", paper::grid::HALF_WIDTH_MARK), fam));
             }
         }
     }
     for (na, looks) in styled_text(b) {
         for (bold, italic) in looks {
-            for na in [na.clone(), format!("{na}{}", paper::grid::HANKAKU_SIRUSI)] {
+            for na in [na.clone(), format!("{na}{}", paper::grid::HALF_WIDTH_MARK)] {
                 let Some(fam) = fonts.iter().find(|(n, _)| *n == na).map(|f| f.1) else { continue };
                 let face = typeset::font::face_for_weight(&fam.name, bold, italic);
                 // (the faces of a family may all have its name)

@@ -18,7 +18,7 @@
 //! # 控えの持ち方
 //!
 //! 絵そのものは置きません(バイト数が大きく、書体の版で変わります)。
-//! **指紋**([`paper::raster::E::yubi`])を `paper/tests/regression.txt` に控え、
+//! **指紋**([`paper::raster::E::digest`])を `paper/tests/regression.txt` に控え、
 //! 次から突き合わせます。
 //!
 //! 紙面1枚につき指紋を2つ取ります。
@@ -67,17 +67,17 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 /// 控えの置き場
-fn hikae_path() -> PathBuf {
+fn kept_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/regression.txt")
 }
 
 /// 出た絵の置き場(落ちたときだけ書きます)
-fn dashi_dir() -> PathBuf {
+fn out_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/regression")
 }
 
-fn hikae() -> BTreeMap<String, String> {
-    std::fs::read_to_string(hikae_path())
+fn kept() -> BTreeMap<String, String> {
+    std::fs::read_to_string(kept_path())
         .unwrap_or_default()
         .lines()
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
@@ -89,7 +89,7 @@ fn hikae() -> BTreeMap<String, String> {
 /// 見本の紙面を作る。**実物の道を通します** — 紙にするのと同じ組み方です
 /// 返す組は(名前, 紙面, **書体で形が変わるか**)です。3つ目が真なら、
 /// 控えと違う書体のときは罫線も突き合わせません
-fn mihon() -> Vec<(&'static str, paper::pdfw::Leaf, bool)> {
+fn samples() -> Vec<(&'static str, paper::pdfw::Leaf, bool)> {
     // The language decides the column widths of a book whose default font
     // has no name (`book::unnamed_digit_em`); name it, so every machine
     // draws the same pictures
@@ -331,7 +331,7 @@ fn obi_png() -> Vec<u8> {
 }
 
 /// 書体の見分け。**同じ書体か**を言えればよいので、名前とバイト列の指紋です
-fn shotai_shirushi(fam: &str, data: &[u8]) -> String {
+fn face_mark_of(fam: &str, data: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in data {
         h ^= *b as u64;
@@ -343,76 +343,76 @@ fn shotai_shirushi(fam: &str, data: &[u8]) -> String {
 /// **同じ入力から同じ絵が出る。**
 #[test]
 fn the_same_paper_draws_the_same_picture() {
-    let sasi = std::env::var("REGRESSION").unwrap_or_default();
-    let torinaosu = sasi == "retake";
+    let mode = std::env::var("REGRESSION").unwrap_or_default();
+    let retake = mode == "retake";
     // **目で見たいとき。** 突き合わせずに絵だけ書き出します
-    let miru = sasi == "view";
+    let view_only = mode == "view";
     let (fam, _) = typeset::font::for_document(None).expect("日本語の書体が要る");
     let data = typeset::font::load(fam).expect("書体が読めない");
-    let shirushi = shotai_shirushi(&fam.name, &data);
+    let mark = face_mark_of(&fam.name, &data);
 
-    let mae = hikae();
+    let mae = kept();
     // 控えを取ったときと同じ書体か。違えば**字の指紋は見送ります**
-    let onaji_shotai = mae.get("書体").is_some_and(|m| *m == shirushi);
-    if !onaji_shotai && !torinaosu {
+    let same_face = mae.get("書体").is_some_and(|m| *m == mark);
+    if !same_face && !retake {
         eprintln!(
             "控えは別の書体で取られています。\n\
              書体で形が動かない紙面の罫線だけ突き合わせます\n\
-             \u{3000}控え {}\n\u{3000}いま {shirushi}",
+             \u{3000}控え {}\n\u{3000}いま {mark}",
             mae.get("書体").map(String::as_str).unwrap_or("(なし)")
         );
     }
 
-    let mut ima: BTreeMap<String, String> = BTreeMap::new();
-    ima.insert("書体".into(), shirushi);
-    let mut chigau: Vec<String> = Vec::new();
-    let mut mita = 0usize;
+    let mut now: BTreeMap<String, String> = BTreeMap::new();
+    now.insert("書体".into(), mark);
+    let mut different: Vec<String> = Vec::new();
+    let mut seen = 0usize;
 
-    for (na, leaf, ugoku) in mihon() {
+    for (na, leaf, ugoku) in samples() {
         let (w, h) = leaf.size_mm.unwrap_or((210.0, 297.0));
         for (shu, e) in [
-            ("罫線", paper::raster::egaku(&leaf, w, h, 3.0)),
-            ("字", paper::raster::egaku_with(&leaf, w, h, 3.0, Some(&data))),
+            ("罫線", paper::raster::render_leaf(&leaf, w, h, 3.0)),
+            ("字", paper::raster::render_with(&leaf, w, h, 3.0, Some(&data))),
         ] {
-            let kagi = format!("{na}/{shu}");
-            let yubi = e.yubi();
-            ima.insert(kagi.clone(), yubi.clone());
-            if miru {
-                let dir = dashi_dir();
+            let key = format!("{na}/{shu}");
+            let digest = e.digest();
+            now.insert(key.clone(), digest.clone());
+            if view_only {
+                let dir = out_dir();
                 let _ = std::fs::create_dir_all(&dir);
                 if let Ok(png) = e.png() {
-                    let michi = dir.join(format!("{na}_{shu}.png"));
-                    let _ = std::fs::write(&michi, png);
-                    eprintln!("{} {}×{} 指紋 {yubi}", michi.display(), e.w, e.h);
+                    let add_path = dir.join(format!("{na}_{shu}.png"));
+                    let _ = std::fs::write(&add_path, png);
+                    eprintln!("{} {}×{} 指紋 {digest}", add_path.display(), e.w, e.h);
                 }
                 continue;
             }
-            if (shu == "字" || ugoku) && !onaji_shotai {
+            if (shu == "字" || ugoku) && !same_face {
                 continue;
             }
-            mita += 1;
-            match mae.get(&kagi) {
-                Some(m) if *m == yubi => {}
+            seen += 1;
+            match mae.get(&key) {
+                Some(m) if *m == digest => {}
                 Some(m) => {
                     // **落ちる前に絵を出します。** 目で見比べられないと直せません
-                    let dir = dashi_dir();
+                    let dir = out_dir();
                     let _ = std::fs::create_dir_all(&dir);
                     if let Ok(png) = e.png() {
                         let _ = std::fs::write(dir.join(format!("{na}_{shu}.png")), png);
                     }
-                    chigau.push(format!("  {kagi}: 控え {m} → いま {yubi}"));
+                    different.push(format!("  {key}: 控え {m} → いま {digest}"));
                 }
-                None => chigau.push(format!("  {kagi}: 控えがありません(いま {yubi})")),
+                None => different.push(format!("  {key}: 控えがありません(いま {digest})")),
             }
         }
     }
-    assert!(ima.len() > 1, "見本の紙面が1枚も組めていない");
-    assert!(torinaosu || miru || mita > 0, "突き合わせた指紋が1つも無い");
-    if miru {
+    assert!(now.len() > 1, "見本の紙面が1枚も組めていない");
+    assert!(retake || view_only || seen > 0, "突き合わせた指紋が1つも無い");
+    if view_only {
         return;
     }
 
-    if torinaosu {
+    if retake {
         let mut s = String::from(
             "# 紙面の指紋(paper/tests/regression.rs が使います)\n\
              #\n\
@@ -425,19 +425,19 @@ fn the_same_paper_draws_the_same_picture() {
              # 「罫線」は書体を渡さずに描いた絵、「字」は渡して描いた絵です。\n\
              # 「書体」の行と今の書体が違うとき、「字」の行は見送られます。\n",
         );
-        for (k, v) in &ima {
+        for (k, v) in &now {
             s.push_str(&format!("{k} {v}\n"));
         }
-        std::fs::write(hikae_path(), s).expect("控えが書けない");
+        std::fs::write(kept_path(), s).expect("控えが書けない");
         return;
     }
 
     assert!(
-        chigau.is_empty(),
+        different.is_empty(),
         "紙面の絵が控えと違います:\n{}\n\n\
          出た絵は target/regression/ にあります。**目で見比べてください。**\n\
          こちらが正しいと決めたら、控えを取り直します:\n\
          \u{3000}REGRESSION=retake cargo test -p paper --features raster --test regression",
-        chigau.join("\n")
+        different.join("\n")
     );
 }

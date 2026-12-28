@@ -18,7 +18,7 @@ pub(crate) fn picture(
     bai: f32,
     faces: &paper::raster::Faces,
 ) -> Option<Arc<gpui::RenderImage>> {
-    let e = paper::raster::egaku_faces(leaf, w_mm, h_mm, bai, faces);
+    let e = paper::raster::render_faces(leaf, w_mm, h_mm, bai, faces);
     let mut bgra = e.rgba;
     for p in bgra.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
@@ -46,7 +46,7 @@ pub(crate) fn picture_again(
 ) -> Option<(Arc<gpui::RenderImage>, paper::raster::Items, bool)> {
     let size = old.size(0);
     let prev = old.as_bytes(0)?;
-    let (bgra, items, complete) = paper::raster::egaku_again(was, prev, leaf, w_mm, h_mm, bai, faces, rows)?;
+    let (bgra, items, complete) = paper::raster::render_again(was, prev, leaf, w_mm, h_mm, bai, faces, rows)?;
     let buf = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bgra)?;
     Some((Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buf)])), items, complete))
 }

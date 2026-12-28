@@ -117,7 +117,7 @@ pub(super) fn embed(pdf: &mut Pdf, face: &ttf_parser::Face, (font, cid, desc, fi
     // (読む側が代わりの書体で出す)。Office の同梱書体を使うようになったので、
     // 権利者の指定を見てから埋める。ＭＳ 明朝・游・メイリオは「編集可能な
     // 埋め込み」(fsType=8)、Century は制限なし(0)で、どれも埋め込める
-    let umeru = face
+    let embeds = face
         .tables()
         .os2
         .and_then(|o| o.permissions())
@@ -125,7 +125,7 @@ pub(super) fn embed(pdf: &mut Pdf, face: &ttf_parser::Face, (font, cid, desc, fi
         .unwrap_or(true);
     // 埋める所も型で分かれます。CFF は FontFile3(OpenType)。
     // **同じ番号の物を2度書かない** — 1つの記述に足します
-    if umeru {
+    if embeds {
         if is_cff {
             fd.font_file3(file);
         } else {
@@ -133,7 +133,7 @@ pub(super) fn embed(pdf: &mut Pdf, face: &ttf_parser::Face, (font, cid, desc, fi
         }
     }
     fd.finish();
-    if !umeru {
+    if !embeds {
         return;
     }
     // **圧縮は自分で掛けます。** `filter` は「掛けた」と名乗るだけで、

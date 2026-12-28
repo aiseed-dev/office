@@ -25,8 +25,8 @@ pub const BAND_ROWS: u32 = 256;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plan {
     /// Pixels per millimetre of the bitmap
-    pub bai: f32,
-    /// Size of the bitmap in pixels (what `raster::egaku_faces` makes of the page)
+    pub scale: f32,
+    /// Size of the bitmap in pixels (what `raster::render_faces` makes of the page)
     pub px_w: u32,
     pub px_h: u32,
     /// The rectangle on the device, in device pixels, from the top left of the printable area.
@@ -44,11 +44,11 @@ pub fn plan(w_mm: f32, h_mm: f32, dpi: (i32, i32), offset: (i32, i32)) -> Plan {
     let (dx, dy) = (dpi.0.max(1) as f32, dpi.1.max(1) as f32);
     let side_limit = MAX_SIDE_PX / (w_mm.max(h_mm) / 25.4);
     let draw = dx.max(dy).min(MAX_DRAW_DPI).min(side_limit);
-    let bai = draw / 25.4;
+    let scale = draw / 25.4;
     Plan {
-        bai,
-        px_w: ((w_mm * bai).round() as u32).max(1),
-        px_h: ((h_mm * bai).round() as u32).max(1),
+        scale,
+        px_w: ((w_mm * scale).round() as u32).max(1),
+        px_h: ((h_mm * scale).round() as u32).max(1),
         dest_x: -offset.0,
         dest_y: -offset.1,
         dest_w: ((w_mm / 25.4 * dx).round() as i32).max(1),
@@ -145,7 +145,7 @@ pub fn print_with(
 #[cfg(all(windows, feature = "raster"))]
 mod imp {
     use super::*;
-    use crate::raster::{egaku_faces, Faces};
+    use crate::raster::{render_faces, Faces};
     use crate::pdfw::{set_page_sink, PageRun};
     use crate::spool::Printers;
     use std::cell::RefCell;
@@ -301,7 +301,7 @@ mod imp {
             let off = unsafe { (GetDeviceCaps(self.dc, PHYSICALOFFSETX as i32), GetDeviceCaps(self.dc, PHYSICALOFFSETY as i32)) };
             let plan = plan(w_mm, h_mm, dpi, off);
             // The drawing is made before the page is opened, so a failure there costs no paper
-            let img = egaku_faces(leaf, w_mm, h_mm, plan.bai, faces);
+            let img = render_faces(leaf, w_mm, h_mm, plan.scale, faces);
             if unsafe { StartPage(self.dc) } <= 0 {
                 return Err("a page cannot be started".into());
             }

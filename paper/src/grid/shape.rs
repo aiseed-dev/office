@@ -229,10 +229,10 @@ fn on_curve([p0, c1, c2, p3]: &[Pt; 4], t: f32) -> Pt {
 }
 
 /// The closed path of one outline
-fn closed_path(pts: &[Pt]) -> impl Iterator<Item = pdfw::Suji> + '_ {
-    std::iter::once(pdfw::Suji::Ugoku(pts[0].0, pts[0].1))
-        .chain(pts[1..].iter().map(|q| pdfw::Suji::Hiku(q.0, q.1)))
-        .chain(std::iter::once(pdfw::Suji::Tojiru))
+fn closed_path(pts: &[Pt]) -> impl Iterator<Item = pdfw::PathStep> + '_ {
+    std::iter::once(pdfw::PathStep::MoveTo(pts[0].0, pts[0].1))
+        .chain(pts[1..].iter().map(|q| pdfw::PathStep::LineTo(q.0, q.1)))
+        .chain(std::iter::once(pdfw::PathStep::Close))
 }
 
 /// What a picture that fills the shape is cut to
@@ -379,8 +379,8 @@ impl Body<'_, '_> {
     fn fill_joined(&mut self) {
         for path in self.subs.chunk_by(|_, b| b.joined).filter(|c| c.len() > 1 && c[0].fill) {
             if let Some(c) = self.colour(path[0].shade) {
-                let suji = path.iter().filter(|p| p.pts.len() >= 3).flat_map(|p| closed_path(&p.pts)).collect();
-                self.ink.michi(pdfw::Michi { suji, fill: Some(c), a: self.alpha, ..Default::default() });
+                let steps = path.iter().filter(|p| p.pts.len() >= 3).flat_map(|p| closed_path(&p.pts)).collect();
+                self.ink.add_path(pdfw::InkPath { steps, fill: Some(c), a: self.alpha, ..Default::default() });
             }
         }
     }
@@ -395,12 +395,12 @@ impl Body<'_, '_> {
         let place = |[fx, fy, fw, fh]: [f32; 4]| [bx + fx * bw, by - (fy + fh) * bh, fw * bw, fh * bh];
         let [x_mm, y_mm, w_mm, h_mm] = place(photo.at);
         let clip = photo.clip.map(place);
-        if crate::wmf::wmf_ka(&photo.bytes) {
-            for mut m in crate::wmf::michi_ni(&photo.bytes, x_mm, y_mm, w_mm, h_mm).map(|r| r.0).unwrap_or_default() {
+        if crate::wmf::is_wmf(&photo.bytes) {
+            for mut m in crate::wmf::to_paths(&photo.bytes, x_mm, y_mm, w_mm, h_mm).map(|r| r.0).unwrap_or_default() {
                 if let Some(c) = clip {
                     m.cut_to(c);
                 }
-                self.ink.michi(m);
+                self.ink.add_path(m);
             }
             return;
         }
@@ -446,12 +446,12 @@ impl Body<'_, '_> {
         // An outline is one path: its corners are closed and its dashes run on from side to side.
         // (Paths lie under pictures, so the outline around a photo is lines)
         if sides > 1 && self.sp.photo.is_none() {
-            let mut suji: Vec<pdfw::Suji> = closed_path(&line).collect();
+            let mut steps: Vec<pdfw::PathStep> = closed_path(&line).collect();
             if !p.closed {
-                suji.pop();
+                steps.pop();
             }
             let dash = self.dash.clone().unwrap_or_default();
-            self.ink.michi(pdfw::Michi { suji, stroke: Some(pen), w_mm: self.pen_w, dash, a: alpha, ..Default::default() });
+            self.ink.add_path(pdfw::InkPath { steps, stroke: Some(pen), w_mm: self.pen_w, dash, a: alpha, ..Default::default() });
             return;
         }
         // (Around a photo the dashes run on over the corners too)

@@ -2,7 +2,7 @@
 //!
 //! Both draw the text being edited with the same routine: the lines come from
 //! `typeset::cellalign::break_lines` (the rule the paper breaks a cell's text by), the line
-//! step is the font's own (`paper::grid`'s `masu_hiraki_mm`), and the caret, the selection and
+//! step is the font's own (`paper::grid`'s `cell_line_step_mm`), and the caret, the selection and
 //! the marked (not yet converted) text of an input method are drawn from one [`Layout`].
 //! The layout is kept from the last frame so that a click, the Up and Down keys and the
 //! candidate window of the input method find the same places the user sees.
@@ -620,12 +620,12 @@ impl Calc {
     }
 
     /// The step from one line of a cell to the next: the font's own line height, with the
-    /// rule the paper uses (`paper::grid::masu_hiraki_mm`)
+    /// rule the paper uses (`paper::grid::cell_line_step_mm`)
     pub(crate) fn cell_line_px(&self, f: &book::CellFormat) -> f32 {
         let pt = f.size_c.map_or(11.0, |c| c as f32 / 100.0);
-        let em = paper::grid::font_okuri_em(self.eff_font(f).as_deref());
+        let em = paper::grid::font_line_em(self.eff_font(f).as_deref());
         let windows = self.book.col_basis.dpi == 96.0;
-        let mm = paper::grid::masu_hiraki_mm(em * pt * 25.4 / 72.0, pt, windows, 1.0);
+        let mm = paper::grid::cell_line_step_mm(em * pt * 25.4 / 72.0, pt, windows, 1.0);
         mm * 96.0 / 25.4 * self.zoom
     }
 

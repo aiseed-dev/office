@@ -128,8 +128,8 @@ fn decode(data: &[u8]) -> Option<(Vec<u8>, Option<Vec<u8>>, u32, u32, bool)> {
     }
     let rgba = img.to_rgba8();
     // 全部が不透明なら、透けの流れは書きません(ファイルが要らず太ります)
-    let suke = rgba.as_raw().iter().skip(3).step_by(4).any(|a| *a != 255);
-    let alpha = suke.then(|| deflate(&rgba.as_raw().iter().skip(3).step_by(4).copied().collect::<Vec<u8>>()));
+    let alpha_part = rgba.as_raw().iter().skip(3).step_by(4).any(|a| *a != 255);
+    let alpha = alpha_part.then(|| deflate(&rgba.as_raw().iter().skip(3).step_by(4).copied().collect::<Vec<u8>>()));
     Some((deflate(img.to_rgb8().as_raw()), alpha, w, h, false))
 }
 
@@ -147,33 +147,33 @@ fn base_font_name(face: &ttf_parser::Face) -> String {
     // Macintosh の側は古い encoding で読めないことがあります。先に
     // 見つけた方を採ると、読める Windows の側があるのに諦めます
     // (2026-08-28、IPAex が `Font` になって気づきました)
-    let hiku = |id: u16| -> Option<String> {
+    let draw_with = |id: u16| -> Option<String> {
         face.names()
             .into_iter()
             .filter(|n| n.name_id == id)
             .find_map(|n| n.to_string())
     };
-    let moto = hiku(ttf_parser::name_id::POST_SCRIPT_NAME)
-        .or_else(|| hiku(ttf_parser::name_id::FULL_NAME))
-        .or_else(|| hiku(ttf_parser::name_id::FAMILY))
+    let source = draw_with(ttf_parser::name_id::POST_SCRIPT_NAME)
+        .or_else(|| draw_with(ttf_parser::name_id::FULL_NAME))
+        .or_else(|| draw_with(ttf_parser::name_id::FAMILY))
         .unwrap_or_else(|| "Font".to_string());
-    let kirei: String = moto
+    let clean: String = source
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.' || *c == '_')
         .take(60)
         .collect();
-    let kirei = if kirei.is_empty() { "Font".to_string() } else { kirei };
+    let clean = if clean.is_empty() { "Font".to_string() } else { clean };
     // **一部だけ埋めた印。** 中身から決めるので、同じ書体の同じ字なら
     // 同じ印になります(組み直しても PDF が変わりません)
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in kirei.as_bytes() {
+    for b in clean.as_bytes() {
         h ^= *b as u64;
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
     let tag: String = (0..6)
         .map(|i| (b'A' + ((h >> (i * 5)) % 26) as u8) as char)
         .collect();
-    format!("{tag}+{kirei}")
+    format!("{tag}+{clean}")
 }
 
 /// 0〜1 の三つ組を `RRGGBB` に。[`rgb`] の逆です
@@ -557,8 +557,8 @@ pub fn write_pages_fonts<W: std::io::Write>(
             // **読めない絵は落とします。** 数えて返すのは呼ぶ側の仕事です
             if let Some((rgb, alpha, w, h, jpeg)) = decode(&im.data) {
                 let r = id();
-                let suke = alpha.map(|a| (id(), a));
-                img_parts.push((r, rgb, suke, w, h, jpeg));
+                let alpha_part = alpha.map(|a| (id(), a));
+                img_parts.push((r, rgb, alpha_part, w, h, jpeg));
                 on_this.push((r, im));
             }
         }
@@ -721,7 +721,7 @@ pub fn write_pages_fonts<W: std::io::Write>(
     }
 
     // 画像の実体
-    for (r, data, suke, w, h, jpeg) in img_parts {
+    for (r, data, alpha_part, w, h, jpeg) in img_parts {
         let mut x = pdf.image_xobject(r, &data);
         x.width(w as i32)
             .height(h as i32)
@@ -730,11 +730,11 @@ pub fn write_pages_fonts<W: std::io::Write>(
         x.bits_per_component(8);
         x.filter(if jpeg { Filter::DctDecode } else { Filter::FlateDecode });
         // **透けぐあいは灰色1枚の絵**として指します。PDF の決まりです
-        if let Some((sr, _)) = &suke {
+        if let Some((sr, _)) = &alpha_part {
             x.s_mask(*sr);
         }
         x.finish();
-        if let Some((sr, a)) = suke {
+        if let Some((sr, a)) = alpha_part {
             let mut m = pdf.image_xobject(sr, &a);
             m.width(w as i32).height(h as i32).color_space().device_gray();
             m.bits_per_component(8);
@@ -878,9 +878,9 @@ pub struct Leaf {
     /// **好きな形の塗り。** 円グラフの扇や、傾いた棒に使います。
     /// 四角で足りるものは [`Fill`] の方が小さく済みます
     pub polys: Vec<Poly>,
-    /// **曲がる線と、切り抜きのある形**([`Michi`])。`polys` の次、絵の前に
+    /// **曲がる線と、切り抜きのある形**([`InkPath`])。`polys` の次、絵の前に
     /// 描きます。WMF の図がここへ入ります(2026-08-31)
-    pub paths: Vec<Michi>,
+    pub paths: Vec<InkPath>,
     /// **字の上に引く線。** [`Leaf::rules`] は字の下です。
     ///
     /// 手描きのペンはここへ入ります(紙に書き込んだ線なので、字の上に
@@ -960,19 +960,19 @@ pub struct Spot {
 }
 
 /// The segments of a path as operators of a PDF page
-fn outline(c: &mut pdf_writer::Content, suji: &[Suji], pt: impl Fn(f32) -> f32) {
-    for s in suji {
+fn outline(c: &mut pdf_writer::Content, steps: &[PathStep], pt: impl Fn(f32) -> f32) {
+    for s in steps {
         match *s {
-            Suji::Ugoku(x, y) => {
+            PathStep::MoveTo(x, y) => {
                 c.move_to(pt(x), pt(y));
             }
-            Suji::Hiku(x, y) => {
+            PathStep::LineTo(x, y) => {
                 c.line_to(pt(x), pt(y));
             }
-            Suji::Mageru(x1, y1, x2, y2, x, y) => {
+            PathStep::CurveTo(x1, y1, x2, y2, x, y) => {
                 c.cubic_to(pt(x1), pt(y1), pt(x2), pt(y2), pt(x), pt(y));
             }
-            Suji::Tojiru => {
+            PathStep::Close => {
                 c.close_path();
             }
         };
@@ -983,15 +983,15 @@ fn outline(c: &mut pdf_writer::Content, suji: &[Suji], pt: impl Fn(f32) -> f32) 
 ///
 /// `q`/`Q` で挟むので、切り抜きも色も次へ持ち越しません。呼ぶ側は色の
 /// 控えを捨ててください。
-fn michi_kaku(c: &mut pdf_writer::Content, m: &Michi, pt: impl Fn(f32) -> f32) {
-    if m.suji.is_empty() {
+fn write_path(c: &mut pdf_writer::Content, m: &InkPath, pt: impl Fn(f32) -> f32) {
+    if m.steps.is_empty() {
         return;
     }
-    let hiku = |c: &mut pdf_writer::Content, suji: &[Suji]| outline(c, suji, &pt);
+    let draw_with = |c: &mut pdf_writer::Content, steps: &[PathStep]| outline(c, steps, &pt);
     c.save_state();
     // 切り抜き。**形を引いてから `W n`** で、以降の描きをその中に閉じます
     if !m.clip.is_empty() {
-        hiku(c, &m.clip);
+        draw_with(c, &m.clip);
         c.clip_nonzero();
         c.end_path();
     }
@@ -1002,21 +1002,21 @@ fn michi_kaku(c: &mut pdf_writer::Content, m: &Michi, pt: impl Fn(f32) -> f32) {
         c.set_stroke_rgb(r, g, b);
         c.set_line_width(pt(m.w_mm));
         if !m.dash.is_empty() {
-            let kizami: Vec<f32> = m.dash.iter().map(|v| pt(*v)).collect();
-            c.set_dash_pattern(kizami, 0.0);
+            let dash_mm: Vec<f32> = m.dash.iter().map(|v| pt(*v)).collect();
+            c.set_dash_pattern(dash_mm, 0.0);
         }
     }
-    hiku(c, &m.suji);
+    draw_with(c, &m.steps);
     match (m.fill.is_some(), m.stroke.is_some()) {
         (true, true) => {
-            if m.fill_gusuu {
+            if m.even_odd {
                 c.fill_even_odd_and_stroke()
             } else {
                 c.fill_nonzero_and_stroke()
             }
         }
         (true, false) => {
-            if m.fill_gusuu {
+            if m.even_odd {
                 c.fill_even_odd()
             } else {
                 c.fill_nonzero()
@@ -1034,15 +1034,15 @@ fn michi_kaku(c: &mut pdf_writer::Content, m: &Michi, pt: impl Fn(f32) -> f32) {
 /// [`Poly`] は直線で閉じた形しか表せません。曲線・切り抜き・点線が要る
 /// 図(WMF や SVG から来るもの)はこちらで描きます(2026-08-31)。
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Suji {
+pub enum PathStep {
     /// そこへ移る(新しい線の始まり)
-    Ugoku(f32, f32),
+    MoveTo(f32, f32),
     /// まっすぐ引く
-    Hiku(f32, f32),
+    LineTo(f32, f32),
     /// **ベジェ曲線**(制御点2つ、行き先)。PDF の `c` です
-    Mageru(f32, f32, f32, f32, f32, f32),
+    CurveTo(f32, f32, f32, f32, f32, f32),
     /// 始まりへ閉じる
-    Tojiru,
+    Close,
 }
 
 /// **曲がる線と、切り抜きのある形。**
@@ -1052,12 +1052,12 @@ pub enum Suji {
 /// 道には残りません。掛け続けたいときは、道ごとに同じ形を持たせます。
 /// 状態を持ち越さない形にしたのは、並びの途中で切り抜きが解けなくなる
 /// 事故を避けるためです。
-pub struct Michi {
-    pub suji: Vec<Suji>,
+pub struct InkPath {
+    pub steps: Vec<PathStep>,
     /// 塗る色(0〜1 の RGB)。None なら塗りません
     pub fill: Option<(f32, f32, f32)>,
     /// 塗りの決まり。true で偶奇(SVG の `evenodd`、PDF の `f*`)
-    pub fill_gusuu: bool,
+    pub even_odd: bool,
     /// 線の色。None なら引きません
     pub stroke: Option<(f32, f32, f32)>,
     /// 線の太さ(mm)
@@ -1068,32 +1068,32 @@ pub struct Michi {
     /// 不透明度(0〜1、1 = 不透明)
     pub a: f32,
     /// **切り抜く形。** 空ならこの道は切り抜きません
-    pub clip: Vec<Suji>,
+    pub clip: Vec<PathStep>,
     /// Where this path sits in the draw order. See [`Leaf::images`]
     pub z: i32,
 }
 
-impl Michi {
+impl InkPath {
     /// Cut to a box ([x, y, w, h] from the bottom left), unless it has a clip shape already
     pub(crate) fn cut_to(&mut self, [x, y, w, h]: [f32; 4]) {
         if self.clip.is_empty() {
             self.clip = vec![
-                Suji::Ugoku(x, y),
-                Suji::Hiku(x + w, y),
-                Suji::Hiku(x + w, y + h),
-                Suji::Hiku(x, y + h),
-                Suji::Tojiru,
+                PathStep::MoveTo(x, y),
+                PathStep::LineTo(x + w, y),
+                PathStep::LineTo(x + w, y + h),
+                PathStep::LineTo(x, y + h),
+                PathStep::Close,
             ];
         }
     }
 }
 
-impl Default for Michi {
+impl Default for InkPath {
     fn default() -> Self {
-        Michi {
-            suji: Vec::new(),
+        InkPath {
+            steps: Vec::new(),
             fill: None,
-            fill_gusuu: false,
+            even_odd: false,
             stroke: None,
             w_mm: 0.2,
             dash: Vec::new(),
@@ -1265,7 +1265,7 @@ pub struct Image {
 /// The shape a picture is cut to (`a:blipFill` of a shape, ECMA-376 20.1.8.14), before its turn
 #[derive(Debug, Clone, PartialEq)]
 pub struct Within {
-    pub outline: Vec<Suji>,
+    pub outline: Vec<PathStep>,
     /// The centre of the shape's box, which the shape and its picture turn about
     pub centre: (f32, f32),
 }
@@ -1570,10 +1570,10 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
     if !dress.shapes.is_empty() {
         for (k, leaf) in pages.iter_mut().enumerate() {
             let h = leaf.size_mm.map(|(_, h)| h).unwrap_or(paper.height_mm);
-            let kono: Vec<typeset::DocShape> =
+            let here: Vec<typeset::DocShape> =
                 dress.shapes.iter().filter(|s| s.page == k).cloned().collect();
-            if !kono.is_empty() {
-                crate::grid::doc_shapes(leaf, &kono, h, &dress.fonts);
+            if !here.is_empty() {
+                crate::grid::doc_shapes(leaf, &here, h, &dress.fonts);
             }
         }
     }
@@ -1731,13 +1731,13 @@ fn usu_key(a: f32) -> u8 {
 }
 
 /// 濃さが変わったときだけ書きます。255(不透明)は既定なので何も書きません
-fn usu(c: &mut Content, ima: &mut Option<u8>, a: f32) {
+fn usu(c: &mut Content, now: &mut Option<u8>, a: f32) {
     let k = usu_key(a);
-    if *ima == Some(k) || (ima.is_none() && k == 255) {
+    if *now == Some(k) || (now.is_none() && k == 255) {
         return;
     }
     c.set_parameters(Name(format!("A{k}").as_bytes()));
-    *ima = Some(k);
+    *now = Some(k);
 }
 
 #[cfg(test)]
@@ -1774,8 +1774,8 @@ mod tests {
     #[test]
     fn a_see_through_shape_after_a_path_is_undone() {
         let leaf = Leaf {
-            paths: vec![Michi {
-                suji: vec![Suji::Ugoku(10.0, 10.0), Suji::Hiku(20.0, 10.0), Suji::Hiku(20.0, 20.0), Suji::Tojiru],
+            paths: vec![InkPath {
+                steps: vec![PathStep::MoveTo(10.0, 10.0), PathStep::LineTo(20.0, 10.0), PathStep::LineTo(20.0, 20.0), PathStep::Close],
                 fill: Some((0.0, 0.0, 0.0)),
                 z: 0,
                 ..Default::default()
@@ -1978,7 +1978,7 @@ mod tests {
         let (mut sheet, page, _) = crate::doc_to_sheet(&doc, None).expect("not laid out");
         let line = sheet.lines.iter_mut().find(|l| l.cells.len() == 4).expect("no line");
         line.cells[1].kern_mm = -0.1;
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let pp = crate::Paper::uniform(page.w_mm, page.h_mm, page.left_mm);
         let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
         let texts: Vec<&str> = leaves[0].pieces.iter().map(|p| p.text.as_str()).collect();
         assert_eq!(texts, vec!["AB", "CD"]);
@@ -2274,7 +2274,7 @@ mod tests {
     fn a_broken_picture_is_counted_not_dropped() {
         let mut sheet = typeset::Sheet::default();
         sheet.images.push((std::sync::Arc::new(vec![0u8, 1, 2, 3]), [10.0, 10.0, 20.0, 20.0], None));
-        let pp = crate::Paper::hitoshii(210.0, 297.0, 20.0);
+        let pp = crate::Paper::uniform(210.0, 297.0, 20.0);
         let mut out = Vec::new();
         let lost = sheet_to_pdf(&sheet, &font(), pp, std::io::Cursor::new(&mut out))
             .expect("PDF が出ない");
@@ -2286,7 +2286,7 @@ mod tests {
     fn the_page_dress_and_the_header_reach_the_paper() {
         let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let pp = crate::Paper::uniform(page.w_mm, page.h_mm, page.left_mm);
         let dress = crate::PageDress {
             bg: Some((0.98, 0.98, 0.94)),
             watermark: Some("見本".into()),
@@ -2344,14 +2344,14 @@ mod tests {
     #[test]
     fn pen_strokes_land_on_the_paper() {
         let sheet = typeset::Sheet::default();
-        let pp = crate::Paper::hitoshii(210.0, 297.0, 20.0);
-        let fude = |hl: bool| typeset::Stroke {
+        let pp = crate::Paper::uniform(210.0, 297.0, 20.0);
+        let pen_stroke = |hl: bool| typeset::Stroke {
             page: 0,
             highlighter: hl,
             points: vec![(20.0, 40.0), (60.0, 40.0), (100.0, 45.0)],
         };
         let dress = crate::PageDress {
-            ink: vec![fude(true), fude(false)],
+            ink: vec![pen_stroke(true), pen_stroke(false)],
             ..Default::default()
         };
         let (pages, lost) = sheet_leaves_with(&sheet, pp, &dress, |_| Vec::new());
@@ -2375,7 +2375,7 @@ mod tests {
         let (mut sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
         sheet.vertical = true;
         sheet.vert_x = sheet.lines.iter().enumerate().map(|(i, _)| 180.0 - i as f32 * 8.0).collect();
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let pp = crate::Paper::uniform(page.w_mm, page.h_mm, page.left_mm);
         let mut out = Vec::new();
         sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
         let body = unpack(&out);
@@ -2407,7 +2407,7 @@ mod tests {
         }
         sheet.vert_x = sheet.lines.iter().map(|_| 100.0).collect();
         sheet.vert_w = sheet.lines.iter().map(|_| 10.0).collect();
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let pp = crate::Paper::uniform(page.w_mm, page.h_mm, page.left_mm);
         let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
         let first = &sheet.lines[0];
         let c = &first.cells[0];
@@ -2427,7 +2427,7 @@ mod tests {
         let src = "= 縦の節\n\n本文です。\n\n[.landscape]\n== 横の節\n\n横の本文です。\n";
         let doc = typeset::adoc::parse(src).expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let pp = crate::Paper::uniform(page.w_mm, page.h_mm, page.left_mm);
         let mut out = Vec::new();
         sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
         assert!(out.starts_with(b"%PDF"));
@@ -2470,28 +2470,28 @@ mod tests {
     /// **曲線・切り抜き・点線が PDF に出る。**
     ///
     /// [`Poly`] は直線で閉じた形しか描けません。WMF や SVG の図には曲線も
-    /// 点線も切り抜きもあるので、[`Michi`] を足しました(2026-08-31 発注者
+    /// 点線も切り抜きもあるので、[`InkPath`] を足しました(2026-08-31 発注者
     /// 「ベジェ曲線はいずれ必要。切り抜き、線の種類も必要でしょう」)。
     ///
     /// 命令そのものを見ます。`c` が曲線、`W` が切り抜き、`d` が点線です。
     #[test]
     fn a_path_can_curve_and_dash_and_clip() {
         let leaf = Leaf {
-            paths: vec![Michi {
-                suji: vec![
-                    Suji::Ugoku(10.0, 10.0),
-                    Suji::Mageru(20.0, 40.0, 40.0, 40.0, 50.0, 10.0),
-                    Suji::Tojiru,
+            paths: vec![InkPath {
+                steps: vec![
+                    PathStep::MoveTo(10.0, 10.0),
+                    PathStep::CurveTo(20.0, 40.0, 40.0, 40.0, 50.0, 10.0),
+                    PathStep::Close,
                 ],
                 fill: Some((1.0, 0.0, 0.0)),
                 stroke: Some((0.0, 0.0, 1.0)),
                 w_mm: 0.5,
                 dash: vec![2.0, 1.0],
                 clip: vec![
-                    Suji::Ugoku(0.0, 0.0),
-                    Suji::Hiku(30.0, 0.0),
-                    Suji::Hiku(30.0, 30.0),
-                    Suji::Tojiru,
+                    PathStep::MoveTo(0.0, 0.0),
+                    PathStep::LineTo(30.0, 0.0),
+                    PathStep::LineTo(30.0, 30.0),
+                    PathStep::Close,
                 ],
                 ..Default::default()
             }],
@@ -2520,7 +2520,7 @@ mod tests {
     fn the_glyphs_land_where_the_old_road_puts_them() {
         let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let pp = crate::Paper::uniform(page.w_mm, page.h_mm, page.left_mm);
         let mut out = Vec::new();
         sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
 
@@ -2549,7 +2549,7 @@ mod tests {
     fn bold_reaches_the_body_text() {
         let doc = typeset::adoc::parse("= 題\n\n*太い字*と普通の字。\n").expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let pp = crate::Paper::uniform(page.w_mm, page.h_mm, page.left_mm);
         let mut out = Vec::new();
         sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out)).expect("PDF が出ない");
         // **太字は輪郭を重ねて作ります**(2026-09-01)。塗りと線の両方で
@@ -2568,20 +2568,20 @@ mod tests {
         // AsciiDoc の読み手がまだ太字にしないので、ここには出ません
         let t = typeset::theme::default_theme();
         let d = typeset::theme::compose(&doc, &t);
-        let hoshii: Vec<f32> = d
+        let wanted: Vec<f32> = d
             .paragraphs()
             .flat_map(|p| p.runs.iter())
             .filter(|r| r.fmt.bold)
             .map(|r| r.size_pt.unwrap_or(typeset::DEFAULT_PT) / 30.0)
             .collect();
-        assert!(!hoshii.is_empty(), "組んだ文書に太字が1つも無い");
-        let futosa: Vec<f32> = body
+        assert!(!wanted.is_empty(), "組んだ文書に太字が1つも無い");
+        let line_widths: Vec<f32> = body
             .lines()
             .filter_map(|l| l.strip_suffix(" w")?.trim().parse::<f32>().ok())
             .collect();
         assert!(
-            hoshii.iter().any(|h| futosa.iter().any(|w| (w - h).abs() < 0.02)),
-            "太字の線の太さが字の高さの30分の1になっていない: 欲しい {hoshii:?} / 出た {futosa:?}"
+            wanted.iter().any(|h| line_widths.iter().any(|w| (w - h).abs() < 0.02)),
+            "太字の線の太さが字の高さの30分の1になっていない: 欲しい {wanted:?} / 出た {line_widths:?}"
         );
         // **字は1度だけ書きます。** 同じ y で 0.34pt だけずれた置き方が
         // 並んでいたら、二度打ちに戻っています
@@ -2641,7 +2641,7 @@ mod tests {
         src.push_str("|===\n");
         let doc = crate::super_parse(&src);
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
-        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let pp = crate::Paper::uniform(page.w_mm, page.h_mm, page.left_mm);
         let mut out = Vec::new();
         let lost = sheet_to_pdf(&sheet, &bytes, pp, std::io::Cursor::new(&mut out))
             .expect("PDF が出ない");

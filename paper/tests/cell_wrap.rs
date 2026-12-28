@@ -139,7 +139,7 @@ fn the_quote_form_row_draws_as_it_is_fitted() {
     assert!(h0 < 20.0 * n_long as f32, "{h0}pt for {n_long} lines: {lines:?}");
     if let Ok(dir) = std::env::var("KINSOKU_PNG_DIR") {
         let (w, h) = (210.0, 297.0);
-        let e = paper::raster::egaku_with(&leaves[0], w, h, 3.0, Some(&typeset::font::load(typeset::font::for_document(Some("Noto Sans CJK JP")).unwrap().0).unwrap()));
+        let e = paper::raster::render_with(&leaves[0], w, h, 3.0, Some(&typeset::font::load(typeset::font::for_document(Some("Noto Sans CJK JP")).unwrap().0).unwrap()));
         std::fs::write(format!("{dir}/quote_row_after.png"), e.png().unwrap()).unwrap();
     }
 }
@@ -167,10 +167,10 @@ fn a_filled_form_row_is_as_tall_as_its_drawn_lines() {
     form.sheets.push(sh);
     let mut data = book::Book::new();
     data.sheets.clear();
-    let mut kihon = Sheet::new("基本");
-    kihon.set(Pos::new(0, 0), Cell::input("品名"));
-    kihon.set(Pos::new(0, 1), Cell { value: Value::Text(NAMES[0].into()), ..Default::default() });
-    data.sheets.push(kihon);
+    let mut base = Sheet::new("基本");
+    base.set(Pos::new(0, 0), Cell::input("品名"));
+    base.set(Pos::new(0, 1), Cell { value: Value::Text(NAMES[0].into()), ..Default::default() });
+    data.sheets.push(base);
     let mut bytes = std::io::Cursor::new(Vec::new());
     sheet::xlsx::write(&form, &mut bytes).unwrap();
     let (template, _) = sheet::xlsx::read(std::io::Cursor::new(bytes.into_inner())).unwrap();

@@ -6398,7 +6398,7 @@ JST の計画書(節・表・テキストボックスが多い)、厚労省の�
   付けて紙面全体を 0.72 倍に縮める。比較用の写しからコメント(comments.xml と本文の
   印)を外して両方を組む(`tools/corpus_round.py` の `strip_comments`)
 - (直した)**組版の遅さ**(発注者「使ってみたらやはり重い」。Opus Mac が sample で
-  測った: 標本の 9 割が read)。`okuri_em` / `sagari_em` / `digit_px` が行や run の
+  測った: 標本の 9 割が read)。`line_em` / `sagari_em` / `digit_px` が行や run の
   たびにヒラギノの .ttc(7〜18MB)を読んで解いていた。名前と言語を鍵に寸法を控え、
   `load()` は径路ごとに書体を控える。JST の計画書(34 頁)の page_count が 3.85 秒 →
   0.13 秒、to_pdf が 3.68 秒 → 0.18 秒。次は画面の「1 字打つたびに全体を組み直す」を
@@ -6858,7 +6858,7 @@ styles.xml を当てる合成を飛ばし、字を測る書体も別の決め方
   画面は解決した名前で描く。同じ文書が画面と紙で別の書体になる道は消えた
 - 同じ日に続けて: 段落の中の改行(`w:br`、AsciiDoc の ` +`)を組みの側で
   行の切れ目にした(前は画面だけ次の行に見え、紙は繋がっていた)。PNG も
-  PDF と同じ `doc_laid` を通り、run の書体を何本でも持つ(`egaku_fonts`)
+  PDF と同じ `doc_laid` を通り、run の書体を何本でも持つ(`render_fonts`)
 - 字の幅も run の書体で測る(`Metrics::with_fonts` / `advance_for`)。主の
   書体1本で測っていた頃は、run の書体が違う所で折れる位置が描く字と合わなかった。
   これで、合成・書体の解決・幅の測り・組み・折り・埋める書体の全部が、画面と
@@ -7399,7 +7399,7 @@ officework を作ること自体が、多様性の側の1本を足す仕事。
   画面でも紙でも細長い四角に落ちる
 * コネクタ(`xdr:cxnSp`)を読みが拾わない(読みは `xdr:sp` だけ)。
   08_sokatsu の直線1本がまったく出ない
-* 画面の作図(`preset_svg`、37種)と紙の作図(`paper::grid::zukei`、
+* 画面の作図(`preset_svg`、37種)と紙の作図(`paper::grid::draw_shape`、
   基本6種+点もの)が別々の表 — 画面では星が出るのに紙では四角に
   なる原因
 * 調整値(`avLst` の adj)は読まない。大かっこのつまみの位置
@@ -7414,7 +7414,7 @@ officework を作ること自体が、多様性の側の1本を足す仕事。
 . adj は後回し — まず既定の比で形が出ることから
 
 vello は導入済みで穴は無い(paper/src/raster.rs、wheel +0、GPU 版は
-Android まで保留)。絵にする道は紙と同じ `zukei` を通るので、
+Android まで保留)。絵にする道は紙と同じ `draw_shape` を通るので、
 紙の表を直せば絵も同時に直る。
 
 ==== 結果(同日)
@@ -7471,7 +7471,7 @@ oneCell / absolute のときは従来どおり絶対寸法。読みの試験2件
 * tools/gen_preset_shapes.py → book/src/preset_gen.rs(静的な表)
 * book/src/preset_spec.rs — 式(17演算)・組み込みの名前・path
   (弧・曲線)の解釈器。答えは Poly(点の列+閉じる/塗る/引く)
-* 画面(to_svg)も紙(zukei)も同じ点の列から描く — 表は割れない
+* 画面(to_svg)も紙(draw_shape)も同じ点の列から描く — 表は割れない
 * 読み(xlsx・docx)が調整値(avLst)を拾い、SheetShape.adj に。
   大かっこの曲がりがファイルの言うとおりになった
 

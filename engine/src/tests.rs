@@ -763,7 +763,7 @@ mod list_tests {
         let soko = hf_push_mm(&hf, &pg, Some("x"), Some("x"), 10.0, true, &sty) / PT_TO_MM;
         // 21.6 + 8 + 9 × the face's line height; the face here is the
         // engine's fallback, so compare with the same number
-        let gyou = 9.0 * crate::font::okuri_em(Some("x")).unwrap_or(1.22);
+        let gyou = 9.0 * crate::font::line_em(Some("x")).unwrap_or(1.22);
         assert!((soko - (21.6 + 8.0 + gyou)).abs() < 0.05, "前の空きを数えていない: {soko}pt");
         // Without the style the paragraph is the line alone, and the margin wins
         let hadaka = hf_push_mm(&hf, &pg, Some("x"), Some("x"), 10.0, true, &|_| HfStyle { size_pt: Some(9.0), ..Default::default() }) / PT_TO_MM;
@@ -794,7 +794,7 @@ mod list_tests {
             hf
         };
         let sty = |_: Option<&str>| HfStyle { odf: true, ..Default::default() };
-        let em = crate::font::okuri_em(Some("DejaVu Sans")).unwrap_or(1.164);
+        let em = crate::font::line_em(Some("DejaVu Sans")).unwrap_or(1.164);
         let nat = 9.0 * em;
         let h = |hf: &HeadFoot| (hf_push_mm(hf, &pg, None, None, 12.0, false, &sty) - 20.0) / PT_TO_MM;
         assert!((h(&hf_of(1, 0.0, 6.0, 1.08)) - nat).abs() < 0.05);
@@ -1172,13 +1172,13 @@ mod list_tests {
             weight: if bold { 700 } else { 400 },
         };
         let (futsuu, futoi, naname, futonaname) = (kao(false, false), kao(true, false), kao(false, true), kao(true, true));
-        let erabu = |all: Vec<&crate::font::Family>| {
+        let select = |all: Vec<&crate::font::Family>| {
             crate::font::kao_wo_erabu(all, &futsuu, true, true).map(|f| (f.bold, f.italic))
         };
-        assert_eq!(erabu(vec![&futsuu, &futoi, &naname, &futonaname]), Some((true, true)), "太字の斜体の顔を選ばない");
-        assert_eq!(erabu(vec![&futsuu, &futoi, &naname]), Some((false, true)), "斜体の顔より太字の顔を先に選んだ");
-        assert_eq!(erabu(vec![&futsuu, &futoi]), Some((true, false)), "斜体が無いとき太字の顔を選ばない(Univers)");
-        assert_eq!(erabu(vec![&futsuu]), None, "無い顔を選んだ");
+        assert_eq!(select(vec![&futsuu, &futoi, &naname, &futonaname]), Some((true, true)), "太字の斜体の顔を選ばない");
+        assert_eq!(select(vec![&futsuu, &futoi, &naname]), Some((false, true)), "斜体の顔より太字の顔を先に選んだ");
+        assert_eq!(select(vec![&futsuu, &futoi]), Some((true, false)), "斜体が無いとき太字の顔を選ばない(Univers)");
+        assert_eq!(select(vec![&futsuu]), None, "無い顔を選んだ");
         // One of the two alone is looked for as before
         assert_eq!(crate::font::kao_wo_erabu(vec![&futsuu, &futoi], &futsuu, false, true), None, "斜体だけの run が太字の顔を選んだ");
     }
@@ -8325,7 +8325,7 @@ mod floating_picture_copy_tests {
 /// The heights of the lines of an odt (LibreOffice 26.8.3.1, 2026-12-26)
 #[cfg(test)]
 mod odf_line_tests {
-    use crate::font::{self, empty_okuri_em, line_rules, no_line_height, okuri_em};
+    use crate::font::{self, empty_okuri_em, line_rules, no_line_height, line_em};
     use crate::layout::lh_of;
     use crate::{layout, Align, Block, Document, Frame, Metrics, PageSetup, Paragraph, Run};
 
@@ -8343,14 +8343,14 @@ mod odf_line_tests {
     fn the_grid_setting_makes_japanese_lines_higher() {
         let (ja, _) = font::for_text(None, "漢字".chars()).expect("a Japanese font");
         let name = Some(ja.name.as_str());
-        let plain = { let _r = line_rules(&odt(&[])); okuri_em(name).unwrap() };
+        let plain = { let _r = line_rules(&odt(&[])); line_em(name).unwrap() };
         {
             let _r = line_rules(&odt(&["MsWordCompGridMetrics"]));
-            assert!((okuri_em(name).unwrap() - plain * 1.27).abs() < 1e-4);
+            assert!((line_em(name).unwrap() - plain * 1.27).abs() < 1e-4);
             assert!((empty_okuri_em(name).unwrap() - plain).abs() < 1e-4);
             let latin = font::list().iter().find(|f| f.regular && f.latin && !f.han && font::letters_of(&f.name).is_some_and(|l| !l.has('漢')));
             if let Some(f) = latin {
-                assert_eq!(okuri_em(Some(&f.name)), empty_okuri_em(Some(&f.name)));
+                assert_eq!(line_em(Some(&f.name)), empty_okuri_em(Some(&f.name)));
             }
             // A docx laid out in between keeps Word's heights
             let _w = line_rules(&Document::default());

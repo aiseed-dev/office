@@ -80,7 +80,7 @@ pub(super) fn draw_sheet(
     let look = Look {
         // The names of the faces to embed: the face a cell names becomes a number
         fonts: board.fonts.clone(),
-        haba: board.haba.clone(),
+        advances: board.advances.clone(),
         want_text: board.want_text.clone(),
         // Duplicates, top N and averages need the figures of their whole range
         cond: setup.cond.clone().unwrap_or_else(|| grid.cond.iter().map(|r| (r.clone(), r.aux(grid))).collect()),
@@ -97,7 +97,7 @@ pub(super) fn draw_sheet(
     // **A page with nothing on it is left out**, as in Excel: a page right of the first one may
     // have no row that reaches it. Excel prints those before the first text (see there). It can only be seen here, before the headers and the footers
     // put text on every page
-    board.shirogami_wo_nozoku(first, !setup.as_libreoffice);
+    board.drop_blank_pages(first, !setup.as_libreoffice);
     // A column wider than the paper cannot be divided: it is cut there
     let usable = lay.usable_w();
     let clipped = lay.col_mm.iter().filter(|w| **w > usable + 0.1).count() as u32;
@@ -108,7 +108,7 @@ pub(super) fn draw_sheet(
 fn printed_extent(board: &Board, grid: &Grid, setup: &PrintSetup) -> (u32, u32) {
     let (rows, mut cols) = grid.print_extent();
     if setup.as_libreoffice {
-        cols = overflow_cols(grid, setup, &board.fonts, &board.haba, rows, cols);
+        cols = overflow_cols(grid, setup, &board.fonts, &board.advances, rows, cols);
     }
     with_objects(grid, setup, (rows, cols))
 }
@@ -130,7 +130,7 @@ pub(super) fn with_objects(grid: &Grid, setup: &PrintSetup, (mut rows, mut cols)
             i += 1;
         }
     };
-    let row_mm = |r: u32| if grid.row_hidden.contains(&r) { 0.0 } else { gyou_mm(grid, r, &setup.col_basis, 1.0) };
+    let row_mm = |r: u32| if grid.row_hidden.contains(&r) { 0.0 } else { row_print_mm(grid, r, &setup.col_basis, 1.0) };
     let col_mm = |c: u32| {
         if grid.col_hidden.contains(&c) { 0.0 } else { grid.col_haba_mm(c, &setup.col_basis) * setup.col_basis.col_print }
     };
@@ -163,7 +163,7 @@ fn edges(widths: &[f32]) -> Vec<f32> {
 /// What the rows are drawn with
 struct Look {
     fonts: Vec<String>,
-    haba: Habakei,
+    advances: Advances,
     want_text: WantText,
     cond: Vec<(book::CondRule, book::CondAux)>,
 }
@@ -181,7 +181,7 @@ impl<'a> Lay<'a> {
         let (_, r1, c0, c1) = all;
         // Margins go through the same rounding as rows (whole points on the Mac)
         let (l, r, t, b) = setup.margins_mm.unwrap_or((paper.margin_mm, paper.margin_mm, paper.margin_mm, paper.margin_mm));
-        let pt = |mm: f32| kirisute_mm(mm * 72.0 / 25.4, &setup.col_basis);
+        let pt = |mm: f32| floor_mm(mm * 72.0 / 25.4, &setup.col_basis);
         let margins = (pt(l), pt(r), pt(t), pt(b));
         // The scale of the print setup, for columns, rows and text alike. **"Fit to N pages" goes
         // before it** (as in Excel)
@@ -223,7 +223,7 @@ impl<'a> Lay<'a> {
         if self.grid.row_hidden.contains(&r) {
             return 0.0;
         }
-        gyou_mm(self.grid, r, &self.setup.col_basis, self.scale)
+        row_print_mm(self.grid, r, &self.setup.col_basis, self.scale)
     }
 
     /// The width of a column, also of one that is not printed
@@ -332,7 +332,7 @@ impl<'a> Lay<'a> {
             cond_prep: &look.cond,
             date1904: self.setup.date1904,
             fonts: &look.fonts,
-            haba: &look.haba,
+            advances: &look.advances,
             col_basis: self.setup.col_basis,
             default_pt: self.setup.default_pt,
             want_text: &look.want_text,
@@ -549,7 +549,7 @@ impl Floating<'_> {
                 let (l, r) = (x + shown.0, x + shown.0 + shown.2);
                 let (t, b) = (y_top - shown.1, y_top - shown.1 - shown.3);
                 pdfw::Within {
-                    outline: vec![pdfw::Suji::Ugoku(l, b), pdfw::Suji::Hiku(r, b), pdfw::Suji::Hiku(r, t), pdfw::Suji::Hiku(l, t), pdfw::Suji::Tojiru],
+                    outline: vec![pdfw::PathStep::MoveTo(l, b), pdfw::PathStep::LineTo(r, b), pdfw::PathStep::LineTo(r, t), pdfw::PathStep::LineTo(l, t), pdfw::PathStep::Close],
                     centre: ((l + r) / 2.0, (t + b) / 2.0),
                 }
             });

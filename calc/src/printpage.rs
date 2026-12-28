@@ -232,7 +232,7 @@ impl Calc {
             let (w, h) = (paper.width_mm, paper.height_mm);
             // 3 pixels to the millimetre: an A4 page is about 630 by 890
             let fonts: Vec<&[u8]> = p.fonts.iter().map(|(_, d)| d.as_slice()).collect();
-            paper::raster::egaku_fonts(leaf, w, h, 3.0, &fonts).png().ok()
+            paper::raster::render_fonts(leaf, w, h, 3.0, &fonts).png().ok()
         }).map(|png| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)));
     }
 

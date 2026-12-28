@@ -18,10 +18,10 @@ fn main() {
         sh.set(p, c);
     }
     let n: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(7);
-    let moto = ["札幌", "仙台", "東京", "名古屋", "大阪", "広島", "福岡"];
-    let mise: Vec<String> =
-        (0..n).map(|i| format!("{}{}", moto[i % moto.len()], i / moto.len() + 1)).collect();
-    for (r, m) in mise.iter().enumerate() {
+    let source = ["札幌", "仙台", "東京", "名古屋", "大阪", "広島", "福岡"];
+    let shops: Vec<String> =
+        (0..n).map(|i| format!("{}{}", source[i % source.len()], i / source.len() + 1)).collect();
+    for (r, m) in shops.iter().enumerate() {
         let r = r as u32 + 1;
         sh.set(Pos::new(r, 0), Cell { value: Value::Text(m.clone()), ..Default::default() });
         for c in 1..4u32 {

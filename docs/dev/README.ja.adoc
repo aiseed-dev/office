@@ -192,7 +192,7 @@ Linux と macOS の道(CUPS)は変えていません。
   (`Leaf` の並び、既定の紙の大きさ、書体)を、そのスレッドに置かれた受け手(`pdfw::set_page_sink`)に見せます。
   受け手が無ければ何もしません。PDF はそのまま書かれます。
 * Windows の `print_with` は、受け手を置いてから `make` を呼びます。受け手は、画面と PNG の書き出しが使う
-  `paper::raster::egaku_faces` でページを画像にし(最大 600dpi)、プリンターの `HDC` に
+  `paper::raster::render_faces` でページを画像にし(最大 600dpi)、プリンターの `HDC` に
   `StartDoc`、`StartPage`、`StretchDIBits`、`EndPage`、`EndDoc` で送ります。書いた PDF は捨てます。
 * プリンターの一覧は `EnumPrintersW`(レベル 4、ローカルと接続)、既定は `GetDefaultPrinterW` です。
 * 用紙の大きさと向きは、各ページの大きさ(`Leaf::size_mm`、無ければ既定)から決めます。標準の用紙

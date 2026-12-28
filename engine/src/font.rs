@@ -991,7 +991,7 @@ fn memo_em(tag: &str, name: Option<&str>, f: impl FnOnce() -> Option<f32>) -> Op
     v
 }
 
-pub fn okuri_em(name: Option<&str>) -> Option<f32> {
+pub fn line_em(name: Option<&str>) -> Option<f32> {
     match ODF_LINES.with(|m| m.get()) {
         None => memo_em("okuri", name, || okuri_em_yomu(name)),
         Some(OdfLines { grid: false, .. }) => memo_em("okuri-odf", name, || face_line_em(line_face(name?))),
@@ -1008,14 +1008,14 @@ pub fn has_kanji(name: &str) -> bool {
     for_document(Some(name)).ok().and_then(|(f, _)| letters_of(&f.name)).is_some_and(|l| l.has('漢'))
 }
 
-/// [`okuri_em`] of a paragraph with nothing in it: LibreOffice leaves the addition of
+/// [`line_em`] of a paragraph with nothing in it: LibreOffice leaves the addition of
 /// [`ODF_ASIAN_LINE`] out there (MEASURED on 26.8.3.1: 1.448 em in Noto Sans CJK JP, where a line
 /// with a letter is 1.838 em)
 pub fn empty_okuri_em(name: Option<&str>) -> Option<f32> {
     let was = ODF_LINES.with(|m| m.get());
     let _rules = LineRules(was);
     ODF_LINES.with(|m| m.set(was.map(|r| OdfLines { grid: false, ..r })));
-    okuri_em(name)
+    line_em(name)
 }
 
 /// How much higher LibreOffice makes a line in an East Asian face when the odt says
@@ -1039,7 +1039,7 @@ pub fn odf_line_pt(name: Option<&str>, pt: f32, empty: bool) -> Option<f32> {
     let whole = |tenths: f64| (tenths / 10.0 + 0.5).floor() as f32;
     let (down, gap) = (sagari_em(name).unwrap_or(0.0), line_gap_em(name).unwrap_or(0.0));
     let plain = whole(tenths(em - down - gap) + tenths(down)) + if gap > 0.0 { whole(tenths(gap)) } else { 0.0 };
-    let grown = rules.grid && !empty && okuri_em(name).is_some_and(|e| e > em);
+    let grown = rules.grid && !empty && line_em(name).is_some_and(|e| e > em);
     let more = if grown { (plain * (ODF_ASIAN_LINE - 1.0) + 0.001).floor() } else { 0.0 };
     Some((plain + more) / 20.0)
 }
@@ -1354,14 +1354,14 @@ pub fn agari_em(name: Option<&str>) -> Option<f32> {
     if let Some((_, em)) = AGARI_EM.iter().find(|(n, _)| word && norm(n) == key) {
         return Some(*em);
     }
-    let zentai = okuri_em(name)?;
+    let zentai = line_em(name)?;
     let sita = sagari_em(name)?;
     (zentai > sita).then_some(zentai - sita)
 }
 
 /// **行の箱の中で、ベースラインから下に何 em あるか。**
 ///
-/// 描く書体の足の深さです。行の箱の高さ([`okuri_em`])から上がり
+/// 描く書体の足の深さです。行の箱の高さ([`line_em`])から上がり
 /// ([`agari_em`])を引いた残りで、**`1 - agari_em` ではありません** —
 /// 行の箱は 1em とは限らないためです(ＭＳ 明朝は 1.292em で、
 /// `1 - agari` だと 0 になり、絵が前の行の字に重なっていました。
@@ -1369,7 +1369,7 @@ pub fn agari_em(name: Option<&str>) -> Option<f32> {
 ///
 /// 引けなければ `None`。呼ぶ側が既定を当てます。
 pub fn ashi_em(name: Option<&str>) -> Option<f32> {
-    match (okuri_em(name), agari_em(name)) {
+    match (line_em(name), agari_em(name)) {
         (Some(zentai), Some(ue)) if zentai > ue => Some(zentai - ue),
         // **名前が無ければ、この機械の既定の書体の足**です。行送りは
         // 名前が要りますが(原本の書体の値を引くため)、足の深さは
@@ -2840,7 +2840,7 @@ mod tests {
     #[test]
     fn hiragino_sans_w3_is_the_measured_height() {
         for n in ["Hiragino Sans W3", "ヒラギノ角ゴシック W3", "HiraginoSans-W3"] {
-            assert_eq!(okuri_em(Some(n)), Some(1.3), "{n}");
+            assert_eq!(line_em(Some(n)), Some(1.3), "{n}");
             assert_eq!(agari_em(Some(n)), Some(1.03), "{n}");
             let ashi = ashi_em(Some(n)).unwrap();
             assert!((ashi - 0.27).abs() < 1e-4, "{n}: {ashi}");

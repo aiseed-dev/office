@@ -21,7 +21,7 @@
 //!
 //! ```no_run
 //! let leaf = paper::pdfw::Leaf::default();
-//! let e = paper::raster::egaku(&leaf, 210.0, 297.0, 4.0);
+//! let e = paper::raster::render_leaf(&leaf, 210.0, 297.0, 4.0);
 //! std::fs::write("紙.png", e.png().unwrap()).unwrap();
 //! ```
 
@@ -58,7 +58,7 @@ impl E {
     /// **絵の指紋。** 回帰検査で「同じ入力なら同じ絵」を見るための物です。
     ///
     /// 画素を全部比べる代わりにこれを比べます。違えば画素を見に行きます。
-    pub fn yubi(&self) -> String {
+    pub fn digest(&self) -> String {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         for b in self.rgba.iter().chain(&self.w.to_le_bytes()).chain(&self.h.to_le_bytes()) {
             h ^= *b as u64;
@@ -70,13 +70,13 @@ impl E {
 
 /// **紙面を絵にする。**
 ///
-/// `w_mm` × `h_mm` が紙の大きさ、`bai` が 1mm 何画素か(4.0 なら
+/// `w_mm` × `h_mm` が紙の大きさ、`scale` が 1mm 何画素か(4.0 なら
 /// A4 が 840×1188 画素)。
 ///
 /// **字は描きません。** 罫線・塗り・好きな形の塗り・紙の色だけです。
-/// 字も描くなら [`egaku_with`] に書体を渡します。
-pub fn egaku(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32) -> E {
-    egaku_with(leaf, w_mm, h_mm, bai, None)
+/// 字も描くなら [`render_with`] に書体を渡します。
+pub fn render_leaf(leaf: &Leaf, w_mm: f32, h_mm: f32, scale: f32) -> E {
+    render_with(leaf, w_mm, h_mm, scale, None)
 }
 
 /// **書体を渡して、字も描く。**
@@ -88,9 +88,9 @@ pub fn egaku(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32) -> E {
 /// 字形の番号は**その場で引きます**([`ttf_parser`])。pdfw が作る
 /// サブセット後の番号とは別で、こちらは元の書体の番号です。絵は
 /// 書体を丸ごと持っているので、番号を詰め直す必要がありません。
-pub fn egaku_with(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, font: Option<&[u8]>) -> E {
+pub fn render_with(leaf: &Leaf, w_mm: f32, h_mm: f32, scale: f32, font: Option<&[u8]>) -> E {
     let fonts: Vec<&[u8]> = font.into_iter().collect();
-    egaku_fonts(leaf, w_mm, h_mm, bai, &fonts)
+    render_fonts(leaf, w_mm, h_mm, scale, &fonts)
 }
 
 /// **Any number of faces** (2026-09-08; the pair of the PDF's
@@ -100,20 +100,20 @@ pub fn egaku_with(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, font: Option<&[u8
 /// Only the faces some text of this page is drawn in are made ready, and
 /// each of those is copied once for the call. To draw many pages with the
 /// same faces without copying them for each page, make [`Faces`] once and
-/// call [`egaku_faces`]
-pub fn egaku_fonts(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, fonts: &[&[u8]]) -> E {
+/// call [`render_faces`]
+pub fn render_fonts(leaf: &Leaf, w_mm: f32, h_mm: f32, scale: f32, fonts: &[&[u8]]) -> E {
     let mut made: Vec<Option<FontData>> = vec![None; fonts.len()];
     let mut fd = |i: usize| -> FontData {
         made[i].get_or_insert_with(|| FontData::new(Blob::new(Arc::new(fonts[i].to_vec())), 0)).clone()
     };
-    egaku_inner(leaf, w_mm, h_mm, bai, fonts, &mut fd, None, true)
+    render_inner(leaf, w_mm, h_mm, scale, fonts, &mut fd, None, true)
 }
 
-/// [`egaku_fonts`] without the paper, for a picture laid over something else: clear where nothing
+/// [`render_fonts`] without the paper, for a picture laid over something else: clear where nothing
 /// is drawn, the colours straight (not multiplied by the alpha) as a PNG holds them
-pub fn clear_picture(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, fonts: &[&[u8]]) -> E {
+pub fn clear_picture(leaf: &Leaf, w_mm: f32, h_mm: f32, scale: f32, fonts: &[&[u8]]) -> E {
     let mut fd = |i: usize| FontData::new(Blob::new(Arc::new(fonts[i].to_vec())), 0);
-    let mut e = egaku_inner(leaf, w_mm, h_mm, bai, fonts, &mut fd, None, false);
+    let mut e = render_inner(leaf, w_mm, h_mm, scale, fonts, &mut fd, None, false);
     for p in e.rgba.as_chunks_mut::<4>().0 {
         let a = p[3] as u32;
         if a > 0 && a < 255 {
@@ -126,7 +126,7 @@ pub fn clear_picture(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, fonts: &[&[u8]
 }
 
 /// **Faces made ready to draw once**, for drawing many pages with them
-/// ([`egaku_faces`]). A face of 10 to 30 MB (the CJK ones) was copied for
+/// ([`render_faces`]). A face of 10 to 30 MB (the CJK ones) was copied for
 /// each page picture before
 #[derive(Clone, Default)]
 pub struct Faces {
@@ -161,21 +161,21 @@ impl Faces {
     }
 }
 
-/// [`egaku_fonts`] with faces made ready beforehand ([`Faces`]): nothing is
+/// [`render_fonts`] with faces made ready beforehand ([`Faces`]): nothing is
 /// copied
-pub fn egaku_faces(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, faces: &Faces) -> E {
+pub fn render_faces(leaf: &Leaf, w_mm: f32, h_mm: f32, scale: f32, faces: &Faces) -> E {
     let fonts: Vec<&[u8]> = faces.datas.iter().map(|d| d.data.data()).collect();
     let mut fd = |i: usize| -> FontData { faces.datas[i].clone() };
-    egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd, None, true)
+    render_inner(leaf, w_mm, h_mm, scale, &fonts, &mut fd, None, true)
 }
 
 /// What a page draws, item by item: a hash of each and the box it covers (mm from the top
 /// left), so that a page drawn again after a small edit draws only what changed
-/// ([`egaku_again`])
+/// ([`render_again`])
 pub struct Items {
     w_mm: f32,
     h_mm: f32,
-    bai: f32,
+    scale: f32,
     over_text: bool,
     bg: Option<(f32, f32, f32)>,
     /// Sorted by hash
@@ -184,7 +184,7 @@ pub struct Items {
 
 /// The items of a leaf made of letters, rules and fills only; `None` for a page with anything
 /// else on it (pictures, shapes, a watermark, turned or clipped text, ink), which is drawn whole
-pub fn items_of(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32) -> Option<Items> {
+pub fn items_of(leaf: &Leaf, w_mm: f32, h_mm: f32, scale: f32) -> Option<Items> {
     use std::hash::{Hash, Hasher};
     if !leaf.images.is_empty()
         || !leaf.polys.is_empty()
@@ -233,7 +233,7 @@ pub fn items_of(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32) -> Option<Items> {
         v.push((h.finish(), [f.x_mm, h_mm - f.y_mm - f.h_mm, f.x_mm + f.w_mm, h_mm - f.y_mm]));
     }
     v.sort_unstable_by_key(|x| x.0);
-    Some(Items { w_mm, h_mm, bai, over_text: leaf.over_text, bg: leaf.bg, v })
+    Some(Items { w_mm, h_mm, scale, over_text: leaf.over_text, bg: leaf.bg, v })
 }
 
 /// The box a piece of text can reach: generous, so that a letter that overshoots its advance or
@@ -262,21 +262,21 @@ fn rule_box(r: &crate::pdfw::Rule, h_mm: f32) -> [f32; 4] {
 /// complete; when it is not, the rows outside `rows` are as `prev` has them and the items are
 /// not those of the picture, so the caller draws the page again from `prev` and `old`
 #[allow(clippy::too_many_arguments)]
-pub fn egaku_again(
+pub fn render_again(
     old: &Items,
     prev: &[u8],
     leaf: &Leaf,
     w_mm: f32,
     h_mm: f32,
-    bai: f32,
+    scale: f32,
     faces: &Faces,
     rows: Option<(f32, f32)>,
 ) -> Option<(Vec<u8>, Items, bool)> {
-    let new = items_of(leaf, w_mm, h_mm, bai)?;
-    if old.w_mm != new.w_mm || old.h_mm != new.h_mm || old.bai != new.bai || old.over_text != new.over_text || old.bg != new.bg {
+    let new = items_of(leaf, w_mm, h_mm, scale)?;
+    if old.w_mm != new.w_mm || old.h_mm != new.h_mm || old.scale != new.scale || old.over_text != new.over_text || old.bg != new.bg {
         return None;
     }
-    let (w, h) = (((w_mm * bai).round() as u16).max(1) as usize, ((h_mm * bai).round() as u16).max(1) as usize);
+    let (w, h) = (((w_mm * scale).round() as u16).max(1) as usize, ((h_mm * scale).round() as u16).max(1) as usize);
     if prev.len() != w * h * 4 {
         return None;
     }
@@ -315,7 +315,7 @@ pub fn egaku_again(
         }
     }
     let Some(b) = b else { return Some((prev.to_vec(), new, true)) };
-    let px = |v: f32| v as f64 * bai as f64;
+    let px = |v: f32| v as f64 * scale as f64;
     let x0 = (px(b[0]).floor() - 2.0).max(0.0);
     let mut y0 = (px(b[1]).floor() - 2.0).max(0.0);
     let x1 = (px(b[2]).ceil() + 2.0).min(w as f64);
@@ -341,7 +341,7 @@ pub fn egaku_again(
     let region = [x0, y0, x1, y1];
     let fonts: Vec<&[u8]> = faces.datas.iter().map(|d| d.data.data()).collect();
     let mut fd = |i: usize| -> FontData { faces.datas[i].clone() };
-    let e = egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd, Some(region), true);
+    let e = render_inner(leaf, w_mm, h_mm, scale, &fonts, &mut fd, Some(region), true);
     if e.w as usize != w || e.h as usize != h {
         return None;
     }
@@ -363,11 +363,11 @@ thread_local! {
 
 /// The drawing itself. `fd(i)` hands over face `i` ready for vello; it is
 /// asked only for the faces some text is drawn in
-fn egaku_inner(
+fn render_inner(
     leaf: &Leaf,
     w_mm: f32,
     h_mm: f32,
-    bai: f32,
+    scale: f32,
     fonts: &[&[u8]],
     fd: &mut dyn FnMut(usize) -> FontData,
     // Only what touches this box (x0, y0, x1, y1 in pixels) is drawn; the pixels outside it are
@@ -378,19 +378,19 @@ fn egaku_inner(
 ) -> E {
     // **四捨五入します。** 切り捨てると A4 の 150 dpi が 1754 でなく 1753
     // 画素になり、1画素足りません(297mm × 150 ÷ 25.4 = 1753.94)
-    let (w, h) = ((w_mm * bai).round() as u16, (h_mm * bai).round() as u16);
+    let (w, h) = ((w_mm * scale).round() as u16, (h_mm * scale).round() as u16);
     let (w, h) = (w.max(1), h.max(1));
     let mut lap = crate::timing::Lap::new("egaku");
     let mut cx = RenderContext::new(w, h);
     // mm を画素に。**y はそのまま下向き**です — Leaf は左下からの y で
     // 持っているので、写すときに紙の高さから引きます
-    let mm = bai as f64;
+    let mm = scale as f64;
 
     // **紙は必ず敷きます。** 敷かないと透明のままで、開く道具によっては
     // 黒く見えます(2026-08-29 に PDF と並べて気づきました)。
     // `bg` が無ければ白 — 紙は白い物です
     if laid {
-        cx.set_paint(iro(leaf.bg.unwrap_or((1.0, 1.0, 1.0)), 1.0));
+        cx.set_paint(colour(leaf.bg.unwrap_or((1.0, 1.0, 1.0)), 1.0));
         cx.fill_rect(&Rect::new(0.0, 0.0, w as f64, h as f64));
     }
 
@@ -401,7 +401,7 @@ fn egaku_inner(
     // draws it ([`crate::watermark`])
     if let (Some(s), Some(data)) = (&leaf.watermark, fonts.first()) {
         let look = crate::pdfw::watermark_of(leaf, w_mm, h_mm);
-        sukashi(&mut cx, &mut res, s, &look, h_mm, mm, data, fd);
+        draw_watermark(&mut cx, &mut res, s, &look, h_mm, mm, data, fd);
     }
 
     // The same order as the PDF writer (`pdfw::write_pages_fonts`), so the
@@ -431,7 +431,7 @@ fn egaku_inner(
             match kind {
                 0 => {
                     let f = &leaf.fills[k];
-                    cx.set_paint(iro(f.rgb, f.a));
+                    cx.set_paint(colour(f.rgb, f.a));
                     let y = (h_mm - f.y_mm - f.h_mm) as f64 * mm;
                     cx.fill_rect(&Rect::new(
                         f.x_mm as f64 * mm,
@@ -457,7 +457,7 @@ fn egaku_inner(
                     if let Some(g) = &p.grad {
                         let stops: Vec<(f32, AlphaColor<Srgb>)> = crate::pdfw::grad_stops_a(g)
                             .into_iter()
-                            .map(|(t, c, a)| (t, iro(c, p.a * a)))
+                            .map(|(t, c, a)| (t, colour(c, p.a * a)))
                             .collect();
                         match g.shape {
                             crate::pdfw::GradShape::Linear => {
@@ -477,12 +477,12 @@ fn egaku_inner(
                             }
                         }
                     } else {
-                        cx.set_paint(iro(p.rgb, p.a));
+                        cx.set_paint(colour(p.rgb, p.a));
                     }
                     cx.fill_path(&path);
                     cx.reset_paint_transform();
                 }
-                2 => michi(&mut cx, &leaf.paths[k], h_mm, mm),
+                2 => add_path(&mut cx, &leaf.paths[k], h_mm, mm),
                 4 => {
                     let r = &leaf.rules[k];
                     let mut path = BezPath::new();
@@ -501,10 +501,10 @@ fn egaku_inner(
                         stroke = stroke.with_dashes(0.0, d.iter().map(|v| *v as f64 * mm));
                     }
                     cx.set_stroke(stroke);
-                    cx.set_paint(iro(r.rgb, r.a));
+                    cx.set_paint(colour(r.rgb, r.a));
                     cx.stroke_path(&path);
                 }
-                _ => e_hameru(&mut cx, &leaf.images[k], h_mm, mm),
+                _ => place_picture(&mut cx, &leaf.images[k], h_mm, mm),
             }
         }
 
@@ -514,7 +514,7 @@ fn egaku_inner(
             if let Some(c) = p.highlight.as_deref().and_then(crate::pdfw::highlight_rgb) {
                 let hh = p.size_pt * 25.4 / 72.0;
                 let y0 = p.y_mm - hh * 0.22;
-                cx.set_paint(iro(c, 1.0));
+                cx.set_paint(colour(c, 1.0));
                 cx.fill_rect(&Rect::new(
                     p.x_mm as f64 * mm,
                     (h_mm - y0 - hh) as f64 * mm,
@@ -527,7 +527,7 @@ fn egaku_inner(
         lap.mark("fills+rules");
         // **字はいちばん上。** 塗りと罫線の後に置きます
         if !fonts.is_empty() {
-            moji(&mut cx, &mut res, leaf, (z_lo, z_hi), h_mm, mm, fonts, fd, only);
+            letters(&mut cx, &mut res, leaf, (z_lo, z_hi), h_mm, mm, fonts, fd, only);
         }
         lap.mark("moji");
     }
@@ -544,7 +544,7 @@ fn egaku_inner(
             end_cap: Cap::Round,
             ..Default::default()
         });
-        cx.set_paint(iro(r.rgb, r.a));
+        cx.set_paint(colour(r.rgb, r.a));
         cx.stroke_path(&path);
     }
     cx.set_transform(Affine::IDENTITY);
@@ -560,7 +560,7 @@ fn egaku_inner(
 }
 
 /// 字を置く。**1つの `Piece` が1つの run** です(同じ大きさ・同じ色)
-fn moji(
+fn letters(
     cx: &mut RenderContext,
     res: &mut Resources,
     leaf: &Leaf,
@@ -626,7 +626,7 @@ fn moji(
             let sh = crate::pdfw::slant(face, p.italic) as f64;
             let per_glyph = Affine::new([th, 0.0, -sh, 1.0, 0.0, 0.0]);
             cx.set_transform(at);
-            cx.set_paint(iro((r, g, b), 1.0));
+            cx.set_paint(colour((r, g, b), 1.0));
             cx.glyph_run(res, &fd)
                 .font_size(size as f32)
                 .glyph_transform(per_glyph)
@@ -663,7 +663,7 @@ fn moji(
                 dash_pattern: l.dash.iter().map(|d| *d as f64 * mm).collect(),
                 ..Default::default()
             });
-            cx.set_paint(iro(l.rgb.unwrap_or((r, g, b)), 1.0));
+            cx.set_paint(colour(l.rgb.unwrap_or((r, g, b)), 1.0));
             cx.stroke_path(&path);
         }
         if p.clip.is_some() {
@@ -675,7 +675,7 @@ fn moji(
 /// **The watermark**: the text in the first face, stretched to fill its
 /// box less the insets and turned, in its colour at its opacity (the same
 /// [`crate::watermark::fit`] the PDF uses)
-fn sukashi(
+fn draw_watermark(
     cx: &mut RenderContext,
     res: &mut Resources,
     s: &str,
@@ -690,12 +690,12 @@ fn sukashi(
     let em = face.units_per_em() as f64;
     let size = f.size_pt as f64 * 25.4 / 72.0 * mm;
     let th = f.tz as f64 / 100.0;
-    let mut okuri = 0.0f64;
+    let mut line_ems = 0.0f64;
     let mut gs: Vec<Glyph> = Vec::with_capacity(s.chars().count());
     for ch in s.chars() {
         let Some(gid) = face.glyph_index(ch) else { continue };
-        gs.push(Glyph { id: gid.0 as u32, x: okuri as f32, y: 0.0 });
-        okuri += face.glyph_hor_advance(gid).unwrap_or(0) as f64 / em * size * th;
+        gs.push(Glyph { id: gid.0 as u32, x: line_ems as f32, y: 0.0 });
+        line_ems += face.glyph_hor_advance(gid).unwrap_or(0) as f64 / em * size * th;
     }
     if gs.is_empty() {
         return;
@@ -705,7 +705,7 @@ fn sukashi(
     let at = Affine::translate((f.x_mm as f64 * mm, (h_mm - f.y_mm) as f64 * mm))
         * Affine::rotate(-(f.angle as f64).to_radians());
     cx.set_transform(at);
-    cx.set_paint(iro(look.rgb, look.a));
+    cx.set_paint(colour(look.rgb, look.a));
     cx.glyph_run(res, &fd(0))
         .font_size(size as f32)
         .glyph_transform(Affine::new([th, 0.0, 0.0, 1.0, 0.0, 0.0]))
@@ -715,7 +715,7 @@ fn sukashi(
 }
 
 /// **絵を1枚はめる。** PNG / JPEG を解いて画素にし、紙の場所へ引き伸ばします
-fn e_hameru(cx: &mut RenderContext, im: &crate::pdfw::Image, h_mm: f32, mm: f64) {
+fn place_picture(cx: &mut RenderContext, im: &crate::pdfw::Image, h_mm: f32, mm: f64) {
     // **読めない絵は黙って飛ばします。** pdfw も同じで、数えて返す側が
     // 「読めない画像 N 件」と言います
     let Ok(dec) = image::load_from_memory(&im.data) else { return };
@@ -791,39 +791,39 @@ fn e_hameru(cx: &mut RenderContext, im: &crate::pdfw::Image, h_mm: f32, mm: f64)
 }
 
 /// The segments of a path in pixels of the picture
-fn bez(suji: &[crate::pdfw::Suji], h_mm: f32, mm: f64) -> BezPath {
-    use crate::pdfw::Suji;
+fn bez(steps: &[crate::pdfw::PathStep], h_mm: f32, mm: f64) -> BezPath {
+    use crate::pdfw::PathStep;
     let at = |x: f32, y: f32| Point::new(x as f64 * mm, (h_mm - y) as f64 * mm);
     let mut path = BezPath::new();
-    for s in suji {
+    for s in steps {
         match *s {
-            Suji::Ugoku(x, y) => path.move_to(at(x, y)),
-            Suji::Hiku(x, y) => path.line_to(at(x, y)),
-            Suji::Mageru(x1, y1, x2, y2, x, y) => path.curve_to(at(x1, y1), at(x2, y2), at(x, y)),
-            Suji::Tojiru => path.close_path(),
+            PathStep::MoveTo(x, y) => path.move_to(at(x, y)),
+            PathStep::LineTo(x, y) => path.line_to(at(x, y)),
+            PathStep::CurveTo(x1, y1, x2, y2, x, y) => path.curve_to(at(x1, y1), at(x2, y2), at(x, y)),
+            PathStep::Close => path.close_path(),
         }
     }
     path
 }
 
-/// A path of lines and curves (`pdfw::Michi`), filled and stroked as
-/// `pdfw::michi_kaku` writes it, cut to its clip shape when it has one
-fn michi(cx: &mut RenderContext, m: &crate::pdfw::Michi, h_mm: f32, mm: f64) {
-    use crate::pdfw::Suji;
+/// A path of lines and curves (`pdfw::InkPath`), filled and stroked as
+/// `pdfw::write_path` writes it, cut to its clip shape when it has one
+fn add_path(cx: &mut RenderContext, m: &crate::pdfw::InkPath, h_mm: f32, mm: f64) {
+    use crate::pdfw::PathStep;
     use vello_cpu::peniko::Fill;
-    if m.suji.is_empty() {
+    if m.steps.is_empty() {
         return;
     }
-    let bez = |suji: &[Suji]| bez(suji, h_mm, mm);
+    let bez = |steps: &[PathStep]| bez(steps, h_mm, mm);
     let clipped = !m.clip.is_empty();
     if clipped {
         cx.set_fill_rule(Fill::NonZero);
         cx.push_clip_layer(&bez(&m.clip));
     }
-    let path = bez(&m.suji);
+    let path = bez(&m.steps);
     if let Some(c) = m.fill {
-        cx.set_fill_rule(if m.fill_gusuu { Fill::EvenOdd } else { Fill::NonZero });
-        cx.set_paint(iro(c, m.a));
+        cx.set_fill_rule(if m.even_odd { Fill::EvenOdd } else { Fill::NonZero });
+        cx.set_paint(colour(c, m.a));
         cx.fill_path(&path);
         cx.set_fill_rule(Fill::NonZero);
     }
@@ -840,7 +840,7 @@ fn michi(cx: &mut RenderContext, m: &crate::pdfw::Michi, h_mm: f32, mm: f64) {
             stroke = stroke.with_dashes(0.0, m.dash.iter().map(|v| *v as f64 * mm));
         }
         cx.set_stroke(stroke);
-        cx.set_paint(iro(c, m.a));
+        cx.set_paint(colour(c, m.a));
         cx.stroke_path(&path);
     }
     if clipped {
@@ -849,7 +849,7 @@ fn michi(cx: &mut RenderContext, m: &crate::pdfw::Michi, h_mm: f32, mm: f64) {
 }
 
 /// 0〜1 の三つ組を色に
-fn iro(c: (f32, f32, f32), a: f32) -> AlphaColor<Srgb> {
+fn colour(c: (f32, f32, f32), a: f32) -> AlphaColor<Srgb> {
     AlphaColor::new([c.0, c.1, c.2, a])
 }
 
@@ -858,7 +858,7 @@ mod tests {
     use super::*;
     use crate::pdfw::{Fill, Poly, Rule};
 
-    fn hako() -> Leaf {
+    fn box_page() -> Leaf {
         Leaf {
             bg: Some((1.0, 1.0, 1.0)),
             fills: vec![Fill {
@@ -895,7 +895,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let e = egaku(&leaf, 40.0, 10.0, 4.0);
+        let e = render_leaf(&leaf, 40.0, 10.0, 4.0);
         let y = e.h / 2;
         let dark: Vec<bool> = (0..e.w)
             .map(|x| e.rgba[((y * e.w + x) * 4) as usize] < 128)
@@ -925,7 +925,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let e = egaku(&leaf, 40.0, 40.0, 4.0);
+        let e = render_leaf(&leaf, 40.0, 40.0, 4.0);
         let px = |y: u32| {
             let i = ((y * e.w + e.w / 2) * 4) as usize;
             (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2])
@@ -949,7 +949,7 @@ mod tests {
             center: Some((500, 500)),
         };
         let leaf = crate::grid::cell_gradient_leaf(40.0, 20.0, &g);
-        let e = egaku(&leaf, 40.0, 20.0, 4.0);
+        let e = render_leaf(&leaf, 40.0, 20.0, 4.0);
         let px = |x: u32, y: u32| {
             let i = ((y * e.w + x) * 4) as usize;
             (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2])
@@ -963,7 +963,7 @@ mod tests {
         assert!((90..170).contains(&mid.0) && (90..170).contains(&mid.2), "half way is not mixed: {mid:?}");
         // The focus at the top left corner: red there, blue at the far corner
         let g2 = book::Gradient { center: Some((0, 0)), ..g };
-        let e = egaku(&crate::grid::cell_gradient_leaf(40.0, 20.0, &g2), 40.0, 20.0, 4.0);
+        let e = render_leaf(&crate::grid::cell_gradient_leaf(40.0, 20.0, &g2), 40.0, 20.0, 4.0);
         let px = |x: u32, y: u32| {
             let i = ((y * e.w + x) * 4) as usize;
             (e.rgba[i], e.rgba[i + 2])
@@ -991,7 +991,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let e = egaku(&leaf, 40.0, 40.0, 4.0);
+        let e = render_leaf(&leaf, 40.0, 40.0, 4.0);
         let px = |x: u32, y: u32| {
             let i = ((y * e.w + x) * 4) as usize;
             (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2])
@@ -1025,7 +1025,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let e = egaku(&leaf, 40.0, 40.0, 4.0);
+        let e = render_leaf(&leaf, 40.0, 40.0, 4.0);
         let px = |y: u32| {
             let i = ((y * e.w + e.w / 2) * 4) as usize;
             (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2])
@@ -1036,7 +1036,7 @@ mod tests {
     }
 
     /// 見本の絵。左半分が赤、右半分が青の PNG
-    fn futairo_png(w: u32, h: u32) -> Vec<u8> {
+    fn two_colour_png(w: u32, h: u32) -> Vec<u8> {
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
         for _ in 0..h {
             for x in 0..w {
@@ -1070,7 +1070,7 @@ mod tests {
         let sp = typeset::DocShape { page: 0, x_mm: 10.0, y_mm: 20.0, w_mm: 40.0, h_mm: 0.0, look, z: 0, boxed: None };
         let mut leaf = Leaf::default();
         crate::grid::doc_shapes(&mut leaf, &[sp], 40.0, &[]);
-        let e = egaku(&leaf, 80.0, 40.0, 4.0);
+        let e = render_leaf(&leaf, 80.0, 40.0, 4.0);
         let blue = |x_mm: f32, y_mm: f32| {
             let i = ((y_mm * 4.0) as usize * 320 + (x_mm * 4.0) as usize) * 4;
             e.rgba[i] < 100 && e.rgba[i + 2] > 200
@@ -1088,13 +1088,13 @@ mod tests {
             kind: "ellipse".into(),
             line: None,
             rot: 180.0,
-            photo: Some(book::ShapePhoto { bytes: Arc::new(futairo_png(20, 10)), at: [0.0, 0.0, 1.0, 1.0], clip: None, upright: false }),
+            photo: Some(book::ShapePhoto { bytes: Arc::new(two_colour_png(20, 10)), at: [0.0, 0.0, 1.0, 1.0], clip: None, upright: false }),
             ..Default::default()
         };
         let sp = typeset::DocShape { page: 0, x_mm: 10.0, y_mm: 10.0, w_mm: 40.0, h_mm: 20.0, look, z: 0, boxed: None };
         let mut leaf = Leaf::default();
         crate::grid::doc_shapes(&mut leaf, std::slice::from_ref(&sp), 40.0, &[]);
-        let e = egaku(&leaf, 80.0, 40.0, 4.0);
+        let e = render_leaf(&leaf, 80.0, 40.0, 4.0);
         let at = |x_mm: f32, y_mm: f32| {
             let i = ((y_mm * 4.0) as usize * 320 + (x_mm * 4.0) as usize) * 4;
             (e.rgba[i], e.rgba[i + 2])
@@ -1125,26 +1125,26 @@ mod tests {
                 y_mm: 10.0,
                 w_mm: 40.0,
                 h_mm: 20.0,
-                data: std::sync::Arc::new(futairo_png(20, 10)),
+                data: std::sync::Arc::new(two_colour_png(20, 10)),
                 z: 0,
                 clip: None,
                 turn: Default::default(),
             }],
             ..Default::default()
         };
-        let e = egaku(&leaf, 80.0, 40.0, 4.0);
-        let iro = |x_mm: f32, y_mm: f32| -> (u8, u8, u8) {
+        let e = render_leaf(&leaf, 80.0, 40.0, 4.0);
+        let colour = |x_mm: f32, y_mm: f32| -> (u8, u8, u8) {
             let (px, py) = ((x_mm * 4.0) as usize, ((40.0 - y_mm) * 4.0) as usize);
             let i = (py * 320 + px) * 4;
             (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2])
         };
         // 絵の左寄り(15mm, 20mm)は赤、右寄り(45mm, 20mm)は青
-        let (r, _, b) = iro(15.0, 20.0);
+        let (r, _, b) = colour(15.0, 20.0);
         assert!(r > 200 && b < 100, "絵の左が出ていない: {r},{b}");
-        let (r, _, b) = iro(45.0, 20.0);
+        let (r, _, b) = colour(45.0, 20.0);
         assert!(b > 200 && r < 100, "絵の右が出ていない: {r},{b}");
         // 絵の外(60mm, 20mm)は白のまま — **引き伸ばしがはみ出していない**
-        let (r, g, b) = iro(60.0, 20.0);
+        let (r, g, b) = colour(60.0, 20.0);
         assert!(r > 250 && g > 250 && b > 250, "絵が枠からはみ出した: {r},{g},{b}");
     }
 
@@ -1154,7 +1154,7 @@ mod tests {
     /// PDF showed it as Word does (2026-09-27)
     #[test]
     fn things_stack_in_the_pdfs_order() {
-        use crate::pdfw::{Michi, Suji};
+        use crate::pdfw::{InkPath, PathStep};
         let leaf = Leaf {
             images: vec![crate::pdfw::Image {
                 within: None,
@@ -1162,7 +1162,7 @@ mod tests {
                 y_mm: 10.0,
                 w_mm: 40.0,
                 h_mm: 20.0,
-                data: std::sync::Arc::new(futairo_png(20, 10)),
+                data: std::sync::Arc::new(two_colour_png(20, 10)),
                 z: 1,
                 clip: None,
                 turn: Default::default(),
@@ -1174,12 +1174,12 @@ mod tests {
                 z: 2,
                 ..Default::default()
             }],
-            paths: vec![Michi {
-                suji: vec![
-                    Suji::Ugoku(60.0, 10.0),
-                    Suji::Hiku(70.0, 10.0),
-                    Suji::Hiku(70.0, 20.0),
-                    Suji::Tojiru,
+            paths: vec![InkPath {
+                steps: vec![
+                    PathStep::MoveTo(60.0, 10.0),
+                    PathStep::LineTo(70.0, 10.0),
+                    PathStep::LineTo(70.0, 20.0),
+                    PathStep::Close,
                 ],
                 fill: Some((0.0, 0.6, 0.0)),
                 z: 0,
@@ -1187,15 +1187,15 @@ mod tests {
             }],
             ..Default::default()
         };
-        let e = egaku(&leaf, 80.0, 40.0, 4.0);
-        let iro = |x_mm: f32, y_mm: f32| -> (u8, u8, u8) {
+        let e = render_leaf(&leaf, 80.0, 40.0, 4.0);
+        let colour = |x_mm: f32, y_mm: f32| -> (u8, u8, u8) {
             let (px, py) = ((x_mm * 4.0) as usize, ((40.0 - y_mm) * 4.0) as usize);
             let i = (py * 320 + px) * 4;
             (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2])
         };
-        let (r, g, b) = iro(15.0, 15.0);
+        let (r, g, b) = colour(15.0, 15.0);
         assert!(r < 60 && g < 60 && b < 60, "the box went under the picture: {r},{g},{b}");
-        let (r, g, b) = iro(68.0, 12.0);
+        let (r, g, b) = colour(68.0, 12.0);
         assert!(g > 120 && r < 60 && b < 60, "the path is not drawn: {r},{g},{b}");
     }
 
@@ -1216,7 +1216,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let e = egaku(&leaf, 80.0, 40.0, 4.0);
+        let e = render_leaf(&leaf, 80.0, 40.0, 4.0);
         let (px, py) = (20 * 4, ((40.0 - 22.0) * 4.0) as usize);
         let i = (py * 320 + px) * 4;
         let (r, g, b) = (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2]);
@@ -1243,7 +1243,7 @@ mod tests {
             if let Some(z) = z_blue {
                 leaf.fills.push(Fill { x_mm: 5.0, y_mm: 10.0, w_mm: 50.0, h_mm: 20.0, rgb: (0.0, 0.0, 1.0), z, ..Default::default() });
             }
-            let e = egaku(&leaf, 80.0, 40.0, 4.0);
+            let e = render_leaf(&leaf, 80.0, 40.0, 4.0);
             let i = (((40.0 - 22.0) * 4.0) as usize * 320 + 20 * 4) * 4;
             (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2])
         };
@@ -1276,16 +1276,16 @@ mod tests {
             ..Default::default()
         };
         let (a, b) = (page("見本の行 abc"), page("見本の行 abcd 変わった"));
-        let bai = 2.0;
-        let first = egaku_faces(&a, 210.0, 297.0, bai, &faces);
+        let scale = 2.0;
+        let first = render_faces(&a, 210.0, 297.0, scale, &faces);
         let mut bgra = first.rgba.clone();
         for p in bgra.as_chunks_mut::<4>().0 {
             p.swap(0, 2);
         }
-        let was = items_of(&a, 210.0, 297.0, bai).expect("items");
-        let (again, _, complete) = egaku_again(&was, &bgra, &b, 210.0, 297.0, bai, &faces, None).expect("drawn again");
+        let was = items_of(&a, 210.0, 297.0, scale).expect("items");
+        let (again, _, complete) = render_again(&was, &bgra, &b, 210.0, 297.0, scale, &faces, None).expect("drawn again");
         assert!(complete);
-        let mut whole = egaku_faces(&b, 210.0, 297.0, bai, &faces).rgba;
+        let mut whole = render_faces(&b, 210.0, 297.0, scale, &faces).rgba;
         for p in whole.as_chunks_mut::<4>().0 {
             p.swap(0, 2);
         }
@@ -1316,38 +1316,38 @@ mod tests {
             ..Default::default()
         };
         let (a, b) = (page(false), page(true));
-        let bai = 2.0;
+        let scale = 2.0;
         let bgra_of = |l: &Leaf| {
-            let mut v = egaku_faces(l, 210.0, 297.0, bai, &faces).rgba;
+            let mut v = render_faces(l, 210.0, 297.0, scale, &faces).rgba;
             for p in v.as_chunks_mut::<4>().0 {
                 p.swap(0, 2);
             }
             v
         };
         let (first, whole) = (bgra_of(&a), bgra_of(&b));
-        let was = items_of(&a, 210.0, 297.0, bai).expect("items");
+        let was = items_of(&a, 210.0, 297.0, scale).expect("items");
         // The rows from 90 mm to 150 mm of the page, from its top
-        let (part, _, complete) = egaku_again(&was, &first, &b, 210.0, 297.0, bai, &faces, Some((90.0, 150.0))).expect("drawn");
+        let (part, _, complete) = render_again(&was, &first, &b, 210.0, 297.0, scale, &faces, Some((90.0, 150.0))).expect("drawn");
         assert!(!complete, "a page that changed all the way down was said to be complete");
         let row = |v: &[u8], y: usize| v[y * 420 * 4..(y + 1) * 420 * 4].to_vec();
-        for y in (90.0 * bai) as usize..(150.0 * bai) as usize {
+        for y in (90.0 * scale) as usize..(150.0 * scale) as usize {
             assert!(row(&part, y) == row(&whole, y), "row {y} in view differs from the whole page");
         }
-        for y in (0..(86.0 * bai) as usize).chain((154.0 * bai) as usize..(297.0 * bai) as usize) {
+        for y in (0..(86.0 * scale) as usize).chain((154.0 * scale) as usize..(297.0 * scale) as usize) {
             assert!(row(&part, y) == row(&first, y), "row {y} out of view was not left as it was");
         }
         // The page is then drawn again from the picture it was made on
-        let (full, _, complete) = egaku_again(&was, &first, &b, 210.0, 297.0, bai, &faces, None).expect("drawn");
+        let (full, _, complete) = render_again(&was, &first, &b, 210.0, 297.0, scale, &faces, None).expect("drawn");
         assert!(complete && full == whole, "the page drawn again after the rows in view is not the whole page");
         // When everything that changed is in view, the picture is complete
-        let (all, _, complete) = egaku_again(&was, &first, &b, 210.0, 297.0, bai, &faces, Some((0.0, 297.0))).expect("drawn");
+        let (all, _, complete) = render_again(&was, &first, &b, 210.0, 297.0, scale, &faces, Some((0.0, 297.0))).expect("drawn");
         assert!(complete && all == whole);
     }
 
     /// **読めない絵は落とすが、他の物は描く。** 1枚のせいで紙面ごと消えない
     #[test]
     fn an_unreadable_image_does_not_take_the_page_with_it() {
-        let mut leaf = hako();
+        let mut leaf = box_page();
         leaf.images = vec![crate::pdfw::Image {
             within: None,
             x_mm: 10.0,
@@ -1359,7 +1359,7 @@ mod tests {
             clip: None,
             turn: Default::default(),
         }];
-        let e = egaku(&leaf, 80.0, 40.0, 4.0);
+        let e = render_leaf(&leaf, 80.0, 40.0, 4.0);
         assert_eq!((e.w, e.h), (320, 160));
         // 三角の塗りは残っている
         let i = ((40.0 - 15.0) as usize * 4 * 320 + 60 * 4) * 4;
@@ -1370,16 +1370,16 @@ mod tests {
     #[test]
     fn a_watermark_appears_only_with_a_font() {
         let leaf = Leaf { watermark: Some("見本".into()), ..Default::default() };
-        let nashi = egaku(&leaf, 210.0, 297.0, 2.0);
+        let without = render_leaf(&leaf, 210.0, 297.0, 2.0);
         // **透かしの字が組める書体を選びます。** 既定の言語は機械の設定に
         // よるので(2026-08-30 から en が落ち先)、`for_document(None)` だと
         // 言語を設定していない機械で仮名の無い書体が返り、何も描かれません
         let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("書体");
         let data = typeset::font::load(fam).expect("読めない");
-        let ari = egaku_with(&leaf, 210.0, 297.0, 2.0, Some(&data));
-        assert_ne!(nashi.yubi(), ari.yubi(), "透かしが描かれていない");
+        let with_it = render_with(&leaf, 210.0, 297.0, 2.0, Some(&data));
+        assert_ne!(without.digest(), with_it.digest(), "透かしが描かれていない");
         // 書体が無ければ紙は白のまま
-        assert!(nashi.rgba.iter().all(|b| *b == 255), "字を描かないのに何か出た");
+        assert!(without.rgba.iter().all(|b| *b == 255), "字を描かないのに何か出た");
     }
 
     /// **The watermark lies under the fills, in its colour at its
@@ -1399,49 +1399,49 @@ mod tests {
             a: 0.5,
         };
         let mut leaf = Leaf { watermark: Some("見本".into()), watermark_look: Some(look), ..Default::default() };
-        let e = egaku_with(&leaf, 210.0, 297.0, 2.0, Some(&data));
+        let e = render_with(&leaf, 210.0, 297.0, 2.0, Some(&data));
         // The inked letters are the red at half opacity over white
         let red = e.rgba.chunks(4).filter(|p| p[0] > 250 && (120..136).contains(&p[1]) && (120..136).contains(&p[2])).count();
         assert!(red > 1000, "no half-opaque red: {red}");
         assert!(!e.rgba.chunks(4).any(|p| p[0] > 250 && p[1] < 100), "drawn opaque");
         // A black fill over the whole page hides it
         leaf.fills.push(crate::pdfw::Fill { z: 0, x_mm: 0.0, y_mm: 0.0, w_mm: 210.0, h_mm: 297.0, rgb: (0.0, 0.0, 0.0), a: 1.0 });
-        let e = egaku_with(&leaf, 210.0, 297.0, 2.0, Some(&data));
+        let e = render_with(&leaf, 210.0, 297.0, 2.0, Some(&data));
         assert!(e.rgba.chunks(4).all(|p| p[0] < 5), "the watermark was drawn over a fill");
     }
 
     /// **絵が出る。** 紙の色で塗りつぶされ、置いた物の色が画素に現れます
     #[test]
     fn a_leaf_becomes_pixels() {
-        let e = egaku(&hako(), 80.0, 40.0, 4.0);
+        let e = render_leaf(&box_page(), 80.0, 40.0, 4.0);
         assert_eq!((e.w, e.h), (320, 160), "大きさが違う");
         assert_eq!(e.rgba.len(), 320 * 160 * 4, "画素の数が合わない");
         // 塗りの真ん中(25mm, 20mm)は青みがかっている
-        let iro = |x_mm: f32, y_mm: f32| -> (u8, u8, u8) {
+        let colour = |x_mm: f32, y_mm: f32| -> (u8, u8, u8) {
             let (px, py) = ((x_mm * 4.0) as usize, ((40.0 - y_mm) * 4.0) as usize);
             let i = (py * 320 + px) * 4;
             (e.rgba[i], e.rgba[i + 1], e.rgba[i + 2])
         };
-        let (r, g, b) = iro(25.0, 20.0);
+        let (r, g, b) = colour(25.0, 20.0);
         assert!(b > r && b > 200, "塗りが出ていない: {r},{g},{b}");
         // 三角の真ん中(60mm, 15mm)は橙
-        let (r, g, b) = iro(60.0, 15.0);
+        let (r, g, b) = colour(60.0, 15.0);
         assert!(r > 200 && b < 100, "好きな形の塗りが出ていない: {r},{g},{b}");
         // 何も置いていない所は白
-        let (r, g, b) = iro(78.0, 38.0);
+        let (r, g, b) = colour(78.0, 38.0);
         assert!(r > 250 && g > 250 && b > 250, "紙の色が出ていない: {r},{g},{b}");
     }
 
     /// **同じ入力なら同じ絵。** 回帰検査はこれに拠ります
     #[test]
     fn the_same_input_gives_the_same_picture() {
-        let a = egaku(&hako(), 80.0, 40.0, 4.0);
-        let b = egaku(&hako(), 80.0, 40.0, 4.0);
-        assert_eq!(a.yubi(), b.yubi(), "同じ入力で絵が変わった");
+        let a = render_leaf(&box_page(), 80.0, 40.0, 4.0);
+        let b = render_leaf(&box_page(), 80.0, 40.0, 4.0);
+        assert_eq!(a.digest(), b.digest(), "同じ入力で絵が変わった");
         // 違う入力なら指紋も違う
-        let mut c = hako();
+        let mut c = box_page();
         c.fills[0].rgb = (0.2, 0.8, 0.3);
-        assert_ne!(a.yubi(), egaku(&c, 80.0, 40.0, 4.0).yubi(), "色を変えても同じ指紋");
+        assert_ne!(a.digest(), render_leaf(&c, 80.0, 40.0, 4.0).digest(), "色を変えても同じ指紋");
     }
 
     /// **Only the faces some text uses are made ready**, and faces made
@@ -1465,17 +1465,17 @@ mod tests {
             asked.push(i);
             FontData::new(Blob::new(Arc::new(data.to_vec())), 0)
         };
-        let a = egaku_inner(&leaf, 40.0, 20.0, 4.0, &fonts, &mut fd, None, true);
+        let a = render_inner(&leaf, 40.0, 20.0, 4.0, &fonts, &mut fd, None, true);
         asked.sort_unstable();
         asked.dedup();
         assert_eq!(asked, vec![1], "a face no text uses was made ready");
-        let b = egaku_faces(&leaf, 40.0, 20.0, 4.0, &Faces::new(&fonts));
-        let c = egaku_fonts(&leaf, 40.0, 20.0, 4.0, &fonts);
-        assert_eq!(a.yubi(), b.yubi());
-        assert_eq!(a.yubi(), c.yubi());
+        let b = render_faces(&leaf, 40.0, 20.0, 4.0, &Faces::new(&fonts));
+        let c = render_fonts(&leaf, 40.0, 20.0, 4.0, &fonts);
+        assert_eq!(a.digest(), b.digest());
+        assert_eq!(a.digest(), c.digest());
         let one = Arc::new(data.clone());
         let shared = Faces::shared(vec![one.clone(), one.clone(), one]);
-        assert_eq!(a.yubi(), egaku_faces(&leaf, 40.0, 20.0, 4.0, &shared).yubi());
+        assert_eq!(a.digest(), render_faces(&leaf, 40.0, 20.0, 4.0, &shared).digest());
     }
 
     /// **字が出る。** 書体を渡したときだけです
@@ -1493,13 +1493,13 @@ mod tests {
             ..Default::default()
         });
         // 字の墨が乗った画素を数えます(白でない物)
-        let sumi = |e: &E| -> usize {
+        let dark_pixels = |e: &E| -> usize {
             e.rgba.chunks(4).filter(|p| p[0] < 200 && p[3] > 0).count()
         };
-        let nashi = egaku(&leaf, 40.0, 20.0, 4.0);
-        let ari = egaku_with(&leaf, 40.0, 20.0, 4.0, Some(&data));
-        assert_eq!(sumi(&nashi), 0, "書体を渡していないのに字が出ている");
-        assert!(sumi(&ari) > 50, "字が出ていない: 墨の画素 {}", sumi(&ari));
+        let without = render_leaf(&leaf, 40.0, 20.0, 4.0);
+        let with_it = render_with(&leaf, 40.0, 20.0, 4.0, Some(&data));
+        assert_eq!(dark_pixels(&without), 0, "書体を渡していないのに字が出ている");
+        assert!(dark_pixels(&with_it) > 50, "字が出ていない: 墨の画素 {}", dark_pixels(&with_it));
     }
 
     fn ja_font() -> Vec<u8> {
@@ -1508,11 +1508,11 @@ mod tests {
     }
 
     /// Dark pixels in a box of the picture (mm from the top left)
-    fn ink_in(e: &E, bai: f32, x0: f32, x1: f32, y0: f32, y1: f32) -> usize {
+    fn ink_in(e: &E, scale: f32, x0: f32, x1: f32, y0: f32, y1: f32) -> usize {
         let w = e.w as usize;
         let mut n = 0;
-        for y in (y0 * bai) as usize..(y1 * bai) as usize {
-            for x in (x0 * bai) as usize..(x1 * bai) as usize {
+        for y in (y0 * scale) as usize..(y1 * scale) as usize {
+            for x in (x0 * scale) as usize..(x1 * scale) as usize {
                 let i = (y * w + x) * 4;
                 if e.rgba[i] < 128 {
                     n += 1;
@@ -1539,8 +1539,8 @@ mod tests {
         let h = 20.0 * 25.4 / 72.0;
         let under_y = 20.0 - (10.0 + h * typeset::UNDERLINE_EM);
         let strike_y = 20.0 - (10.0 + h * typeset::STRIKE_EM);
-        let plain = egaku_with(&piece(false, false), 40.0, 20.0, 4.0, Some(&data));
-        let lined = egaku_with(&piece(true, true), 40.0, 20.0, 4.0, Some(&data));
+        let plain = render_with(&piece(false, false), 40.0, 20.0, 4.0, Some(&data));
+        let lined = render_with(&piece(true, true), 40.0, 20.0, 4.0, Some(&data));
         assert_eq!(ink_in(&plain, 4.0, x0, x1, 0.0, 20.0), 0);
         assert!(ink_in(&lined, 4.0, x0, x1, under_y - 0.5, under_y + 0.5) > 20, "no underline");
         assert!(ink_in(&lined, 4.0, x0, x1, strike_y - 0.5, strike_y + 0.5) > 20, "no strikethrough");
@@ -1563,8 +1563,8 @@ mod tests {
             let w = e.w as usize;
             (0..w).rev().find(|&x| (0..e.h as usize).any(|y| e.rgba[(y * w + x) * 4] < 128)).unwrap_or(0)
         };
-        let tight = egaku_with(&piece(0.0), 60.0, 20.0, 4.0, Some(&data));
-        let wide = egaku_with(&piece(20.0), 60.0, 20.0, 4.0, Some(&data));
+        let tight = render_with(&piece(0.0), 60.0, 20.0, 4.0, Some(&data));
+        let wide = render_with(&piece(20.0), 60.0, 20.0, 4.0, Some(&data));
         // The second letter moves by 20pt = 7.06mm = 28px at 4px/mm
         let moved = right_edge(&wide) as i64 - right_edge(&tight) as i64;
         assert!((moved - 28).abs() <= 2, "moved {moved}px");
@@ -1590,7 +1590,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let e = egaku_fonts(&leaf, 40.0, 20.0, 4.0, &[&ja, &latin]);
+        let e = render_fonts(&leaf, 40.0, 20.0, 4.0, &[&ja, &latin]);
         assert!(ink_in(&e, 4.0, 4.0, 14.0, 2.0, 12.0) > 30, "the letter is missing");
     }
 
@@ -1598,16 +1598,16 @@ mod tests {
     /// よっては黒く見えます(2026-08-29 に PDF と並べて気づきました)
     #[test]
     fn the_paper_is_always_opaque() {
-        let e = egaku(&Leaf::default(), 20.0, 10.0, 4.0);
-        let sumi = e.rgba.chunks(4).find(|p| p[3] != 255);
-        assert!(sumi.is_none(), "透けている画素がある: {sumi:?}");
+        let e = render_leaf(&Leaf::default(), 20.0, 10.0, 4.0);
+        let dark_pixels = e.rgba.chunks(4).find(|p| p[3] != 255);
+        assert!(dark_pixels.is_none(), "透けている画素がある: {dark_pixels:?}");
         assert_eq!(&e.rgba[..4], &[255, 255, 255, 255], "紙が白くない");
     }
 
     /// PNG として読める物が出る
     #[test]
     fn it_writes_a_png() {
-        let png = egaku(&hako(), 40.0, 20.0, 4.0).png().expect("PNG");
+        let png = render_leaf(&box_page(), 40.0, 20.0, 4.0).png().expect("PNG");
         assert!(png.starts_with(&[0x89, b'P', b'N', b'G']), "PNG の頭が違う");
         let (w, h) = ops_image_px(&png).expect("大きさが読めない");
         assert_eq!((w, h), (160, 80), "PNG の大きさが違う");

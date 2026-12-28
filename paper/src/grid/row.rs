@@ -23,7 +23,7 @@ pub(super) struct Row<'a> {
     /// The names of the faces to embed: the face a cell names becomes a number
     pub fonts: &'a [String],
     /// The widths of the letters in each face: text is measured in the face it is drawn in
-    pub haba: &'a Habakei,
+    pub advances: &'a Advances,
     /// The width of a digit (pixels), which turns a column width into mm
     pub col_basis: book::ColBasis,
     /// The size of the letters of a cell that names none (pt)
@@ -69,7 +69,7 @@ struct Slot<'a> {
 }
 
 /// 1つの run の一部(同じ飾りの一続き)
-type Kata = (String, f32, Option<String>, f32, RunLook);
+type LinePiece = (String, f32, Option<String>, f32, RunLook);
 
 /// One line of a border, from corner to corner (mm)
 fn border(ink: &mut Ink<'_>, (x1, y1, x2, y2): (f32, f32, f32, f32), style: BStyle, scale: f32, as_libreoffice: bool, c: (f32, f32, f32)) {
@@ -101,7 +101,7 @@ fn border(ink: &mut Ink<'_>, (x1, y1, x2, y2): (f32, f32, f32, f32), style: BSty
 /// The faces the text of a cell is drawn in, and the heights and widths in them
 struct Faces<'a> {
     fonts: &'a [String],
-    haba: &'a Habakei,
+    advances: &'a Advances,
     /// The face the cell names
     font: Option<String>,
     fno_cell: u8,
@@ -128,15 +128,15 @@ impl Faces<'_> {
         self.fonts
             .get(fno as usize)
             .and_then(|n| {
-                let sagasu = format!("{n}{HANKAKU_SIRUSI}");
-                self.fonts.iter().position(|x| *x == sagasu)
+                let wanted_name = format!("{n}{HALF_WIDTH_MARK}");
+                self.fonts.iter().position(|x| *x == wanted_name)
             })
             .map(|k| k as u8)
             .unwrap_or(fno)
     }
 
     /// その字を描く書体の番号。半角は上の相手へ振り分けます
-    fn ji_fno(&self, fno: u8, ch: char) -> u8 {
+    fn letter_face(&self, fno: u8, ch: char) -> u8 {
         if ch.is_ascii() { self.han_of(fno) } else { fno }
     }
 
@@ -145,9 +145,9 @@ impl Faces<'_> {
     /// stretch went to the first face, and was measured in the named one (2026-12-26). Bold and
     /// italic letters are in the bold and italic face of the family when the book has it
     fn draw_fno(&self, fno: u8, ch: char, look: (bool, bool)) -> u8 {
-        let f = self.ji_fno(fno, ch);
-        let f = if f != 0 && !self.haba.has(f as usize, ch) && self.haba.has(0, ch) { 0 } else { f };
-        self.haba.styled(f, ch, look)
+        let f = self.letter_face(fno, ch);
+        let f = if f != 0 && !self.advances.has(f as usize, ch) && self.advances.has(0, ch) { 0 } else { f };
+        self.advances.styled(f, ch, look)
     }
 
     /// Whether the letters of a run are bold and italic
@@ -156,16 +156,16 @@ impl Faces<'_> {
     }
 
     /// セルの書体で、字ごとに測ります(半角は相手の書体で)
-    fn haba_cell(&self, t: &str, p: f32) -> f32 {
-        t.chars().map(|c| self.haba.ji_mm(self.draw_fno(self.fno_cell, c, self.look) as usize, c, p)).sum()
+    fn cell_width(&self, t: &str, p: f32) -> f32 {
+        t.chars().map(|c| self.advances.letter_mm(self.draw_fno(self.fno_cell, c, self.look) as usize, c, p)).sum()
     }
 
     /// 1行ぶんの幅(mm)。かけらごとの大きさで測ります
-    fn gyou_haba(&self, g: &[Kata]) -> f32 {
+    fn line_width(&self, g: &[LinePiece]) -> f32 {
         g.iter()
             .map(|(t, rp, rf, _, l)| {
                 let (f, look) = (self.fno_of(rf), self.look_of(l));
-                t.chars().map(|c| self.haba.ji_mm(self.draw_fno(f, c, look) as usize, c, *rp)).sum::<f32>()
+                t.chars().map(|c| self.advances.letter_mm(self.draw_fno(f, c, look) as usize, c, *rp)).sum::<f32>()
             })
             .sum()
     }
@@ -175,68 +175,68 @@ impl Faces<'_> {
     /// 2026-09-29). Mac Excel sets the birth-date line of MHLW's
     /// resume form, "…歳）" and two U+3000, with "）" at the cell's
     /// right edge, where we drew it 21pt to the left
-    fn migi_haba(&self, g: &[Kata]) -> f32 {
-        let mut ato = 0.0f32;
-        'owari: for (t, rp, rf, _, l) in g.iter().rev() {
+    fn right_width(&self, g: &[LinePiece]) -> f32 {
+        let mut trailing = 0.0f32;
+        'ends_with: for (t, rp, rf, _, l) in g.iter().rev() {
             let (f, look) = (self.fno_of(rf), self.look_of(l));
             for c in t.chars().rev() {
                 if c != '\u{3000}' {
-                    break 'owari;
+                    break 'ends_with;
                 }
-                ato += self.haba.ji_mm(self.draw_fno(f, c, look) as usize, c, *rp);
+                trailing += self.advances.letter_mm(self.draw_fno(f, c, look) as usize, c, *rp);
             }
         }
-        self.gyou_haba(g) - ato
+        self.line_width(g) - trailing
     }
 
     /// 行送りはその行のいちばん大きい字で決めます
     /// **行送りは、その行に出てくる書体の実物から出します**
     /// (2026-08-31。LibreOffice と同じで ascent + descent)
-    fn okuri_of(&self, g: &[Kata]) -> f32 {
+    fn line_height_of(&self, g: &[LinePiece]) -> f32 {
         // **字の無い行も1行ぶんの高さを取ります**(2026-09-01 発注者)。
         // 0 を返していたので、セルの中の空行が高さを持たず、
         // 国税庁の酒税の斜め罫線の見出しで「国税局・都道府県」が
         // 上に詰まっていました
         if g.is_empty() {
-            return self.haba.okuri_mm(self.ji_fno(self.fno_of(&self.font), 'あ') as usize, self.pt);
+            return self.advances.line_step_mm(self.letter_face(self.fno_of(&self.font), 'あ') as usize, self.pt);
         }
         g.iter()
-            .map(|(_, rp, rf, _, _)| self.haba.okuri_mm(self.ji_fno(self.fno_of(rf), 'あ') as usize, *rp))
+            .map(|(_, rp, rf, _, _)| self.advances.line_step_mm(self.letter_face(self.fno_of(rf), 'あ') as usize, *rp))
             .fold(0.0f32, f32::max)
     }
 
     /// **行と行の間隔**は、書体の高さと「字の大きさ + 4 点」の高い方です
-    /// ([`MASU_OKURI_SITAJI_PT`])。行が1つだけのセルには効きません —
+    /// ([`CELL_LINE_GAP_PT`])。行が1つだけのセルには効きません —
     /// 測ったのは Excel の行と行の間隔で、行の箱そのものの高さでは
     /// ないためです
-    fn hiraki_of(&self, g: &[Kata]) -> f32 {
+    fn line_step_of(&self, g: &[LinePiece]) -> f32 {
         if g.is_empty() {
-            return masu_hiraki_mm(self.okuri_of(g), self.pt, self.windows, self.scale);
+            return cell_line_step_mm(self.line_height_of(g), self.pt, self.windows, self.scale);
         }
         g.iter()
             .map(|(_, rp, rf, _, _)| {
-                let o = self.haba.okuri_mm(self.ji_fno(self.fno_of(rf), 'あ') as usize, *rp);
-                masu_hiraki_mm(o, *rp, self.windows, self.scale)
+                let o = self.advances.line_step_mm(self.letter_face(self.fno_of(rf), 'あ') as usize, *rp);
+                cell_line_step_mm(o, *rp, self.windows, self.scale)
             })
             .fold(0.0f32, f32::max)
     }
 
     /// How far the letters of the line go under the baseline
-    fn sagari_of(&self, g: &[Kata]) -> f32 {
+    fn descent_of(&self, g: &[LinePiece]) -> f32 {
         g.iter()
-            .map(|(_, rp, rf, _, _)| self.haba.sagari_mm(self.ji_fno(self.fno_of(rf), 'あ') as usize, *rp))
+            .map(|(_, rp, rf, _, _)| self.advances.descent_mm(self.letter_face(self.fno_of(rf), 'あ') as usize, *rp))
             .fold(0.0f32, f32::max)
     }
 
     /// The runs of a cell on their lines, and whether each line starts a paragraph (the line
     /// before it is a last line)
-    fn lines(&self, kire: &[Kata], wrap_w: f32) -> (Vec<Vec<Kata>>, Vec<bool>) {
+    fn lines(&self, runs_of: &[LinePiece], wrap_w: f32) -> (Vec<Vec<LinePiece>>, Vec<bool>) {
         // 行の列。1行は run のかけら(字, 大きさ, 書体)の並び
-        let mut gyou: Vec<Vec<Kata>> = vec![Vec::new()];
+        let mut rows: Vec<Vec<LinePiece>> = vec![Vec::new()];
         // **その行を、空でも残すか。** セルの中の改行(Alt+Enter)で
         // 作った行は、字が無くても1行ぶんの高さを取ります。折り返しで
         // できた行は、空なら出しません
-        let mut mamoru: Vec<bool> = vec![true];
+        let mut kept_spaces: Vec<bool> = vec![true];
         // **The lines come from `book::cell_wrap::line_ranges`**, the routine the
         // row fit counts with too: a Latin word is not split, a space at the end
         // of a line stays there, and a line neither begins with "、" or "）" nor
@@ -244,12 +244,12 @@ impl Faces<'_> {
         // taken together, so that a line may carry more than one run
         let mut para: Vec<(char, f32, usize)> = Vec::new();
         let mut paras: Vec<Vec<(char, f32, usize)>> = Vec::new();
-        for (ri, (t, rp, rf, _, l)) in kire.iter().enumerate() {
+        for (ri, (t, rp, rf, _, l)) in runs_of.iter().enumerate() {
             for ch in t.chars() {
                 if ch == '\n' {
                     paras.push(std::mem::take(&mut para));
                 } else {
-                    para.push((ch, self.haba.ji_mm(self.draw_fno(self.fno_of(rf), ch, self.look_of(l)) as usize, ch, *rp), ri));
+                    para.push((ch, self.advances.letter_mm(self.draw_fno(self.fno_of(rf), ch, self.look_of(l)) as usize, ch, *rp), ri));
                 }
             }
         }
@@ -257,26 +257,26 @@ impl Faces<'_> {
         for (pi, para) in paras.iter().enumerate() {
             if pi > 0 {
                 // A newline inside the cell (Alt+Enter)
-                gyou.push(Vec::new());
-                mamoru.push(true);
+                rows.push(Vec::new());
+                kept_spaces.push(true);
             }
             let cs: Vec<(char, f32)> = para.iter().map(|p| (p.0, p.1)).collect();
             for (li, r) in book::cell_wrap::line_ranges(&cs, wrap_w).into_iter().enumerate() {
                 if li > 0 {
-                    gyou.push(Vec::new());
-                    mamoru.push(false);
+                    rows.push(Vec::new());
+                    kept_spaces.push(false);
                 }
                 let mut k = r.start;
                 while k < r.end {
                     let ri = para[k].2;
                     let mut e = k;
-                    let mut ima = String::new();
+                    let mut now = String::new();
                     while e < r.end && para[e].2 == ri {
-                        ima.push(para[e].0);
+                        now.push(para[e].0);
                         e += 1;
                     }
-                    let (_, rp, rf, rz, lk) = &kire[ri];
-                    gyou.last_mut().expect("行").push((ima, *rp, rf.clone(), *rz, *lk));
+                    let (_, rp, rf, rz, lk) = &runs_of[ri];
+                    rows.last_mut().expect("行").push((now, *rp, rf.clone(), *rz, *lk));
                     k = e;
                 }
             }
@@ -288,23 +288,23 @@ impl Faces<'_> {
         let mut k = 0usize;
         // whether each kept line starts a paragraph (the line before it is a last line)
         let mut starts: Vec<bool> = Vec::new();
-        gyou.retain(|g| {
-            let nokosu = mamoru.get(k).copied().unwrap_or(true)
+        rows.retain(|g| {
+            let keep = kept_spaces.get(k).copied().unwrap_or(true)
                 || g.iter().any(|(t, _, _, _, _)| !t.trim().is_empty());
-            if nokosu {
-                starts.push(mamoru.get(k).copied().unwrap_or(true));
+            if keep {
+                starts.push(kept_spaces.get(k).copied().unwrap_or(true));
             }
             k += 1;
-            nokosu
+            keep
         });
         // 末尾の空の行は出しません(高さだけ取って見えないため)
-        while gyou.len() > 1 && gyou.last().is_some_and(|g| {
+        while rows.len() > 1 && rows.last().is_some_and(|g| {
             g.iter().all(|(t, _, _, _, _)| t.trim().is_empty())
         }) {
-            gyou.pop();
+            rows.pop();
             starts.pop();
         }
-        (gyou, starts)
+        (rows, starts)
     }
 }
 
@@ -384,7 +384,7 @@ impl<'a> Row<'a> {
             // `fill`(べた塗りの色)しか見ておらず、柄のセルは前景色の
             // べた塗りに、グラデーションのセルは無地になっていました。
             //
-            // 柄は前景色と地の色を混ぜた1色にします([`gara_iro`])。
+            // 柄は前景色と地の色を混ぜた1色にします([`pattern_colour`])。
             // 地の色が無ければ白を地とします(Excel の既定)
             // The size of the cell, or of its merged area when it is a merge's
             // top-left cell. Excel fills a merged area with that cell's fill
@@ -401,7 +401,7 @@ impl<'a> Row<'a> {
                     .sum();
                 ma_h = (tl.row..=br.row)
                     .filter(|r| !grid.row_hidden.contains(r))
-                    .map(|r| gyou_mm(grid, r, &col_basis, scale))
+                    .map(|r| row_print_mm(grid, r, &col_basis, scale))
                     .sum();
             }
             let icon_mm = if ck.icon.is_some() && !ghost {
@@ -483,7 +483,7 @@ impl Slot<'_> {
         let in_merge = grid.merges.iter().any(|(a, b)| {
             *a != p && (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col)
         });
-        let gara = fmt.fill_pattern.as_deref();
+        let pattern = fmt.fill_pattern.as_deref();
         // A merged area is filled only over this page's columns: it may
         // run past the page's right edge, or begin on the page before
         let merge_tl = grid.merges.iter().any(|(tl, _)| *tl == p);
@@ -494,11 +494,11 @@ impl Slot<'_> {
             // the page before shows only its text
         } else if let Some(g) = fmt.fill_grad.as_ref() {
             fill_gradient(ink, fx, y_top - ma_h, fw, ma_h, g);
-        } else if let Some(na) = gara {
+        } else if let Some(na) = pattern {
             // A pattern without a colour is black (`fgColor`, ECMA-376 18.8.19: automatic)
             let mae = fill.and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
-            let ji = fmt.fill_bg.as_deref().and_then(hex_rgb).unwrap_or((1.0, 1.0, 1.0));
-            ink.fill(fx, y_top - ma_h, fw, ma_h, gara_iro(na, mae, ji));
+            let letters = fmt.fill_bg.as_deref().and_then(hex_rgb).unwrap_or((1.0, 1.0, 1.0));
+            ink.fill(fx, y_top - ma_h, fw, ma_h, pattern_colour(na, mae, letters));
         } else if let Some(c) = fill.and_then(hex_rgb) {
             ink.fill(fx, y_top - ma_h, fw, ma_h, c);
         }
@@ -540,11 +540,11 @@ impl Slot<'_> {
         for piece in s.pieces(ma_w / k, ma_h / k) {
             match piece {
                 Piece::Line { points, width, colour } => {
-                    let suji = points.iter().enumerate().map(|(i, q)| {
+                    let steps = points.iter().enumerate().map(|(i, q)| {
                         let (x, y) = on(*q);
-                        if i == 0 { pdfw::Suji::Ugoku(x, y) } else { pdfw::Suji::Hiku(x, y) }
+                        if i == 0 { pdfw::PathStep::MoveTo(x, y) } else { pdfw::PathStep::LineTo(x, y) }
                     });
-                    ink.michi(pdfw::Michi { suji: suji.collect(), stroke: hex_rgb(&colour), w_mm: width * k, a: 1.0, ..Default::default() });
+                    ink.add_path(pdfw::InkPath { steps: steps.collect(), stroke: hex_rgb(&colour), w_mm: width * k, a: 1.0, ..Default::default() });
                 }
                 Piece::Dot { at, radius, colour } => {
                     let (x, y) = on(at);
@@ -567,8 +567,8 @@ impl Slot<'_> {
         let Slot { row: Row { y_top, rh, .. }, x, cw, ghost, ck, fmt, icon_mm, .. } = *self;
         if let (false, Some((glyph, c))) = (ghost, ck.icon) {
             if let Some(rgb) = hex_rgb(c) {
-                let room = cw - icon_mm - 2.0 * MASU_PAD_MM;
-                let (ix, iy) = (x + MASU_PAD_MM + room.max(0.0) * typeset::look::icon_place(ck, fmt.align), y_top - (rh + icon_mm) / 2.0);
+                let room = cw - icon_mm - 2.0 * CELL_PAD_MM;
+                let (ix, iy) = (x + CELL_PAD_MM + room.max(0.0) * typeset::look::icon_place(ck, fmt.align), y_top - (rh + icon_mm) / 2.0);
                 for poly in typeset::look::icon_polys(glyph) {
                     // The paper's y runs up, the polygons' y runs down
                     let pts = poly.iter().map(|&(u, v)| (ix + u * icon_mm, iy + (1.0 - v) * icon_mm)).collect();
@@ -629,7 +629,7 @@ impl Slot<'_> {
                         .sum();
                     let h: f32 = (a.row..=z.row)
                         .filter(|r| !grid.row_hidden.contains(r))
-                        .map(|r| gyou_mm(grid, r, &col_basis, scale))
+                        .map(|r| row_print_mm(grid, r, &col_basis, scale))
                         .sum();
                     (w, h)
                 })
@@ -747,7 +747,7 @@ impl Slot<'_> {
 
     /// A text of the cell; `spaced`: the gaps and the filling of its number format
     fn text(&self, ink: &mut Ink<'_>, mut shown: String, spaced: Option<&book::Spaced>) {
-        let Slot { row: Row { y_top, scale, fonts, haba, col_basis, default_pt, default_font, as_libreoffice, .. }, x, cell, colour, ma_w, ma_h, icon_mm, page_clip, .. } = *self;
+        let Slot { row: Row { y_top, scale, fonts, advances, col_basis, default_pt, default_font, as_libreoffice, .. }, x, cell, colour, ma_w, ma_h, icon_mm, page_clip, .. } = *self;
         // 数は右、文字は左(指定があればそちら)
         let right = match cell.fmt.align {
             HAlign::Right => true,
@@ -789,7 +789,7 @@ impl Slot<'_> {
             .iter()
             .position(|x| Some(x.as_str()) == cell.fmt.font.as_deref())
             .unwrap_or(0) as u8;
-        let mut faces = Faces { fonts, haba, font: cell.fmt.font.clone(), fno_cell, look: (self.bold, self.fmt.italic), pt, windows: col_basis.dpi == 96.0, scale };
+        let mut faces = Faces { fonts, advances, font: cell.fmt.font.clone(), fno_cell, look: (self.bold, self.fmt.italic), pt, windows: col_basis.dpi == 96.0, scale };
         // One step of indentation is three spaces of the standard font (`book::row_fit::indent_pt`);
         // LibreOffice scales it with the page. Only left, right and distributed text has it (ECMA-376
         // 18.8.1), and it leaves less room for the text
@@ -805,17 +805,17 @@ impl Slot<'_> {
         // Upright text (90 degrees) runs along the height of the cell, and a slanted one has
         // no edge to stop at
         let turned = book::turned::angle(cell.fmt.rotation);
-        let naka = match turned {
-            Some(d) if d.abs() > 89.9 => ma_h - 2.0 * MASU_PAD_MM,
+        let inner = match turned {
+            Some(d) if d.abs() > 89.9 => ma_h - 2.0 * CELL_PAD_MM,
             Some(_) => f32::INFINITY,
-            None => ma_w - 2.0 * MASU_PAD_MM - ind - icon_mm,
+            None => ma_w - 2.0 * CELL_PAD_MM - ind - icon_mm,
         }
         .max(pt * 25.4 / 72.0);
         // Excel wraps a justified or distributed cell even without wrapText
         // (checked 2026-12-15, Microsoft 365)
         let wrap_on = cell.fmt.wrap || matches!(cell.fmt.align, HAlign::Justify | HAlign::Distribute);
         let mut pt = pt;
-        self.fit(&faces, &mut shown, &mut pt, naka, wrap_on);
+        self.fit(&faces, &mut shown, &mut pt, inner, wrap_on);
         // **下付き**(xlsx の `vertAlign="subscript"`)。上付きは模型が
         // まだ持っていません。
         //
@@ -826,7 +826,7 @@ impl Slot<'_> {
         // and is raised by 33% of the full size (`DFLT_ESC_SUPER`, include/editeng/
         // escapementitem.hxx), as the runs of a cell are on the screen
         // (`RunPosition::size_and_rise`)
-        let sagaru = if cell.fmt.subscript {
+        let lowered = if cell.fmt.subscript {
             pt *= 0.58;
             pt * 25.4 / 72.0 * 0.08
         } else if cell.fmt.superscript {
@@ -846,8 +846,8 @@ impl Slot<'_> {
         if let Some(book::Spaced { before, after, left: Some((l, sign)), text }) = spaced {
             // The two ends of a filled cell are set each to its side
             let mut l = l.clone();
-            let room = naka - [before, &l, text, after].iter().map(|t| faces.haba_cell(t, pt)).sum::<f32>();
-            let one = haba.ji_mm(faces.draw_fno(fno_cell, *sign, faces.look) as usize, *sign, pt);
+            let room = inner - [before, &l, text, after].iter().map(|t| faces.cell_width(t, pt)).sum::<f32>();
+            let one = advances.letter_mm(faces.draw_fno(fno_cell, *sign, faces.look) as usize, *sign, pt);
             if *sign != ' ' && one > 0.0 {
                 l.extend(std::iter::repeat_n(*sign, (room / one).max(0.0) as usize));
             }
@@ -863,12 +863,12 @@ impl Slot<'_> {
             }
             return;
         }
-        let gap = spaced.map_or(0.0, |s| faces.haba_cell(if right { &s.after } else { &s.before }, pt));
+        let gap = spaced.map_or(0.0, |s| faces.cell_width(if right { &s.after } else { &s.before }, pt));
         let ind = ind + gap;
-        let kire = self.runs(&shown, pt);
-        let wrap_w = if wrap_on { (naka - WRAP_GRID_MM).max(pt * 25.4 / 72.0) } else { f32::INFINITY };
-        let (gyou, starts) = faces.lines(&kire, wrap_w);
-        if gyou.is_empty() {
+        let runs_of = self.runs(&shown, pt);
+        let wrap_w = if wrap_on { (inner - WRAP_GRID_MM).max(pt * 25.4 / 72.0) } else { f32::INFINITY };
+        let (rows, starts) = faces.lines(&runs_of, wrap_w);
+        if rows.is_empty() {
             return;
         }
         // The indentation of right-aligned text is at its right
@@ -878,16 +878,16 @@ impl Slot<'_> {
         // いました。国税庁の酒税の総括表の「1,071」がこれです。
         // 中央揃えと折り返しは前から `ma_w` を見ています
         let tx = if right {
-            let w = gyou.first().map(|g| faces.migi_haba(g)).unwrap_or(0.0);
-            x + ma_w - MASU_PAD_MM - ind - w
+            let w = rows.first().map(|g| faces.right_width(g)).unwrap_or(0.0);
+            x + ma_w - CELL_PAD_MM - ind - w
         } else {
-            x + MASU_PAD_MM + ind + icon_mm
+            x + CELL_PAD_MM + ind + icon_mm
         };
         // 文字は塗り色で描かれる(PDF の作法)ので、色付きの字は前後で入れ替える
         let c = colour.and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
         // 最後の行だけは箱の高さ、その手前は行と行の間隔で積みます
-        let takasa: f32 = gyou[..gyou.len() - 1].iter().map(|g| faces.hiraki_of(g)).sum::<f32>()
-            + faces.okuri_of(&gyou[gyou.len() - 1]);
+        let height: f32 = rows[..rows.len() - 1].iter().map(|g| faces.line_step_of(g)).sum::<f32>()
+            + faces.line_height_of(&rows[rows.len() - 1]);
         // **縦の揃え**(2026-08-31 発注者)。前はどのセルも下から積んで
         // いて、`valign` を一度も見ていませんでした。上下に結合した
         // 見出しが結合の1行目の下端に出ていたのはこれと結合の高さの
@@ -900,55 +900,55 @@ impl Slot<'_> {
         // 足がセルの底に着かないようにする下駄で、真ん中や上に寄せるときは
         // 要りません。足していたので、字がセルの上の罫線に乗っていました
         // (国税庁の消費税の表の「件」「百万円」)
-        let soko = y_top - ma_h; // 結合したぶんの下端
+        let bottom_y = y_top - ma_h; // 結合したぶんの下端
         // The room left over may be negative: a text taller than its cell
         // stays on the cell's top when it is top-aligned and on the middle
         // when it is centred, and the cell cuts what runs out (as
         // `ScOutputData::DrawEditStandard` places it). It was clamped to
         // 0, which put every such text on the cell's bottom
-        let aki = ma_h - takasa;
-        let ue = match cell.fmt.valign {
+        let free = ma_h - height;
+        let above = match cell.fmt.valign {
             book::VAlign::Bottom => 0.0,
-            book::VAlign::Middle => aki / 2.0,
-            book::VAlign::Top | book::VAlign::Distribute => aki,
+            book::VAlign::Middle => free / 2.0,
+            book::VAlign::Top | book::VAlign::Distribute => free,
         };
         // **足の下がりは書体から**(2026-08-31)。前は 2.0mm の決め打ちで、
         // 8pt の字なら本当の 0.34mm に対して6倍ちかく浮いていました
-        let sagari = gyou
+        let descent = rows
             .last()
-            .map(|g| faces.sagari_of(g))
+            .map(|g| faces.descent_of(g))
             .unwrap_or(0.0);
         // 下付きはここで下げます(行送りは変えません)
-        let ty = soko + ue + sagari + takasa - faces.okuri_of(&gyou[gyou.len() - 1]) - sagaru;
-        self.guide(ink, &faces, c, soko);
+        let ty = bottom_y + above + descent + height - faces.line_height_of(&rows[rows.len() - 1]) - lowered;
+        self.guide(ink, &faces, c, bottom_y);
         // **Lines of one cell are cut at the cell's top and bottom**: a
         // wrapped text that is taller than its row does not run into the
         // rows under it (LibreOffice and Excel both cut it)
-        if gyou.len() > 1 {
+        if rows.len() > 1 {
             let c0 = ink.clip.unwrap_or(page_clip);
-            ink.clip = Some([c0[0], soko, c0[2], ma_h]);
+            ink.clip = Some([c0[0], bottom_y, c0[2], ma_h]);
         }
         if let Some(deg) = turned {
-            self.turned(ink, &faces, &gyou, deg, (right, takasa), c);
+            self.turned(ink, &faces, &rows, deg, (right, height), c);
             return;
         }
-        self.set_lines(ink, &faces, (&gyou, &starts), (tx, ty, naka, ind), right, c);
+        self.set_lines(ink, &faces, (&rows, &starts), (tx, ty, inner, ind), right, c);
     }
 
     /// The lines of a cell that is not turned: aligned or spread over its width, with the places of
     /// the wanted stretches
-    fn set_lines(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, (gyou, starts): (&[Vec<Kata>], &[bool]), (tx, mut ty, naka, ind): (f32, f32, f32, f32), right: bool, c: (f32, f32, f32)) {
-        let Slot { row: Row { haba, want_text, .. }, p, x, ghost, cell, fmt, bold, ma_w, .. } = *self;
+    fn set_lines(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, (rows, starts): (&[Vec<LinePiece>], &[bool]), (tx, mut ty, inner, ind): (f32, f32, f32, f32), right: bool, c: (f32, f32, f32)) {
+        let Slot { row: Row { advances, want_text, .. }, p, x, ghost, cell, fmt, bold, ma_w, .. } = *self;
         // Wanted stretches of this cell's text: (key, first, count, box so far)
-        let mut nobi: Vec<(String, usize, usize, Option<(f32, f32, f32, f32)>)> = want_text
+        let mut spans: Vec<(String, usize, usize, Option<(f32, f32, f32, f32)>)> = want_text
             .get(&p)
             .map(|v| v.iter().map(|(k, a, n)| (k.clone(), *a, *n, None)).collect())
             .unwrap_or_default();
         // chars set so far, and the box of one char (x, width, baseline, size)
         let mut ci = 0usize;
-        let mut hakaru = |x: f32, w: f32, base: f32, rp: f32, ci: usize| {
+        let mut measure = |x: f32, w: f32, base: f32, rp: f32, ci: usize| {
             let h = rp * 25.4 / 72.0;
-            for (_, a, n, bx) in nobi.iter_mut() {
+            for (_, a, n, bx) in spans.iter_mut() {
                 if (*a..*a + *n).contains(&ci) {
                     // The em box: from 0.12em under the baseline to 0.88em over it
                     let (x0, y0, x1, y1) = (x, base - h * 0.12, x + w, base + h * 0.88);
@@ -959,14 +959,14 @@ impl Slot<'_> {
                 }
             }
         };
-        for (gi_line, g) in gyou.iter().enumerate() {
-            let w = faces.gyou_haba(g);
+        for (gi_line, g) in rows.iter().enumerate() {
+            let w = faces.line_width(g);
             let mut gx = match cell.fmt.align {
                 // **中央揃え**(2026-08-31)。前は左に出ていました。
                 // 幅は結合したぶん(`ma_w`)で見ます — 結合の1列目の
                 // 幅で中央を出すと、題が紙の左へはみ出します
                 HAlign::Center | HAlign::CenterContinuous => x + (ma_w - w) / 2.0,
-                _ if right => x + ma_w - MASU_PAD_MM - ind - faces.migi_haba(g),
+                _ if right => x + ma_w - CELL_PAD_MM - ind - faces.right_width(g),
                 _ => tx,
             };
             // The text of a cell left of this page is drawn here only
@@ -975,13 +975,13 @@ impl Slot<'_> {
             // lines of the cells beside it, which were drawn off the paper
             // and cut away (2026-11-04)
             if ghost && gx + w <= ink.clip.map_or(f32::MIN, |c| c[0]) + 0.01 {
-                ty -= faces.hiraki_of(g);
+                ty -= faces.line_step_of(g);
                 continue;
             }
             // **均等割付は字をセルの幅いっぱいに配ります**(2026-08-31。
             // Fable の指摘5)。役所の表は「清 酒」「合成清酒」のように
             // 区分の列を割り付けます。前は左に詰めていました
-            let last = gi_line + 1 >= gyou.len() || starts.get(gi_line + 1).copied().unwrap_or(true);
+            let last = gi_line + 1 >= rows.len() || starts.get(gi_line + 1).copied().unwrap_or(true);
             let how = typeset::cellalign::spread_for(
                 matches!(cell.fmt.align, HAlign::Distribute),
                 matches!(cell.fmt.align, HAlign::Justify),
@@ -999,13 +999,13 @@ impl Slot<'_> {
                 }
                 let chars: Vec<char> = flat.iter().map(|f| f.0).collect();
                 let widths: Vec<f32> =
-                    flat.iter().map(|f| haba.ji_mm(f.1 as usize, f.0, f.2)).collect();
-                let xs = typeset::cellalign::spread_line(&chars, &widths, naka, how);
+                    flat.iter().map(|f| advances.letter_mm(f.1 as usize, f.0, f.2)).collect();
+                let xs = typeset::cellalign::spread_line(&chars, &widths, inner, how);
                 for (i, (ch, f1, rp, rz, lk)) in flat.iter().enumerate() {
                     let wx = tx + xs[i];
-                    hakaru(wx, widths[i], ty + *rz, *rp, ci);
+                    measure(wx, widths[i], ty + *rz, *rp, ci);
                     ci += 1;
-                    ink.text_kazari(&ch.to_string(), *rp, wx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), *f1, widths[i],
+                    ink.text_styled(&ch.to_string(), *rp, wx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), *f1, widths[i],
                                     lk.3.unwrap_or(fmt.underline), lk.4.unwrap_or(fmt.strike), 0.0,
                                     lk.2.unwrap_or(fmt.italic));
                 }
@@ -1014,25 +1014,25 @@ impl Slot<'_> {
                     let fno = faces.fno_of(rf);
                     // **半角と全角で書体が変わるなら、そこで切ります**
                     // (2026-08-31 発注者。ＭＳ Ｐ明朝など)
-                    for (f1, kata) in wakeru(t, |ch| faces.draw_fno(fno, ch, faces.look_of(lk))) {
-                        let w1 = haba.mm(f1 as usize, &kata, *rp);
+                    for (f1, kata) in split_by_face(t, |ch| faces.draw_fno(fno, ch, faces.look_of(lk))) {
+                        let w1 = advances.mm(f1 as usize, &kata, *rp);
                         let mut cx = gx;
                         for ch in kata.chars() {
-                            let wc = haba.ji_mm(f1 as usize, ch, *rp);
-                            hakaru(cx, wc, ty + *rz, *rp, ci);
+                            let wc = advances.letter_mm(f1 as usize, ch, *rp);
+                            measure(cx, wc, ty + *rz, *rp, ci);
                             cx += wc;
                             ci += 1;
                         }
-                        ink.text_kazari(&kata, *rp, gx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
+                        ink.text_styled(&kata, *rp, gx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
                                         lk.3.unwrap_or(fmt.underline), lk.4.unwrap_or(fmt.strike), 0.0,
                                         lk.2.unwrap_or(fmt.italic));
                         gx += w1;
                     }
                 }
             }
-            ty -= faces.hiraki_of(g);
+            ty -= faces.line_step_of(g);
         }
-        for (key, _, _, bx) in nobi {
+        for (key, _, _, bx) in spans {
             if let Some((x0, y0, x1, y1)) = bx {
                 ink.leaf.spots.push(pdfw::Spot { key, x_mm: x0, y_mm: y0, w_mm: x1 - x0, h_mm: y1 - y0 });
             }
@@ -1056,14 +1056,14 @@ impl Slot<'_> {
     ///
     /// 縮め方の刻みは規定にありません。ここは入る大きさまで
     /// そのまま縮めます(下限 1pt)
-    fn fit(&self, faces: &Faces<'_>, shown: &mut String, pt: &mut f32, naka: f32, wrap_on: bool) {
-        let Slot { row: Row { haba, default_font, as_libreoffice, .. }, cell, bold, .. } = *self;
+    fn fit(&self, faces: &Faces<'_>, shown: &mut String, pt: &mut f32, inner: f32, wrap_on: bool) {
+        let Slot { row: Row { advances, default_font, as_libreoffice, .. }, cell, bold, .. } = *self;
         let fno_cell = faces.fno_cell;
-        let nangyou = wrap_on || shown.contains('\n');
-        if cell.fmt.shrink && !nangyou {
-            let iru = faces.haba_cell(shown, *pt);
-            if iru > naka && iru > 0.0 {
-                *pt = (*pt * naka / iru).max(1.0);
+        let many_lines = wrap_on || shown.contains('\n');
+        if cell.fmt.shrink && !many_lines {
+            let needed = faces.cell_width(shown, *pt);
+            if needed > inner && needed > 0.0 {
+                *pt = (*pt * inner / needed).max(1.0);
             }
         }
         // A number is never broken over lines, also in a cell that wraps: Excel shows `#` there
@@ -1075,11 +1075,11 @@ impl Slot<'_> {
             // します。1.2cm の列で `=1/3` は `0.3333`、`=1/3*10000000` は
             // `3E+06` と出ます。うちは両方 `###` にしていました。
             // 書式を指定したセルは指定どおりに出すので、ここは通しません
-            if faces.haba_cell(shown, *pt) > naka && cell.fmt.number_format.is_none() {
+            if faces.cell_width(shown, *pt) > inner && cell.fmt.number_format.is_none() {
                 if let Value::Number(n) = cell.value {
                     if let Some(mijikai) = book::hyoujun_no_kouho(n)
                         .into_iter()
-                        .find(|s| faces.haba_cell(s, *pt) <= naka)
+                        .find(|s| faces.cell_width(s, *pt) <= inner)
                     {
                         *shown = mijikai;
                     }
@@ -1092,12 +1092,12 @@ impl Slot<'_> {
             // its default (Yu Gothic in Japanese)
             let na = cell.fmt.font.as_deref().unwrap_or(default_font);
             let na = if na.is_empty() && book::unnamed_digit_em() > 0.55 { "游ゴシック" } else { na };
-            let hitotsu = typeset::font::hash_em_face(na, bold)
+            let single = typeset::font::hash_em_face(na, bold)
                 .map(|em| em * *pt * 25.4 / 72.0)
-                .unwrap_or_else(|| haba.ji_mm(faces.draw_fno(fno_cell, '#', faces.look) as usize, '#', *pt));
-            if faces.haba_cell(shown, *pt) > naka && hitotsu > 0.0 {
-                let kazu = if as_libreoffice { 3 } else { (naka / hitotsu).floor().max(1.0) as usize };
-                *shown = "#".repeat(kazu);
+                .unwrap_or_else(|| advances.letter_mm(faces.draw_fno(fno_cell, '#', faces.look) as usize, '#', *pt));
+            if faces.cell_width(shown, *pt) > inner && single > 0.0 {
+                let count = if as_libreoffice { 3 } else { (inner / single).floor().max(1.0) as usize };
+                *shown = "#".repeat(count);
             }
         }
     }
@@ -1111,7 +1111,7 @@ impl Slot<'_> {
     ///
     /// 1字ずつ改行を入れて、いまの複数行の仕組みに乗せます
     fn stacked(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, shown: &str) {
-        let Slot { row: Row { y_top, haba, .. }, x, cell, fmt, colour, bold, ma_w, ma_h, page_clip, .. } = *self;
+        let Slot { row: Row { y_top, advances, .. }, x, cell, fmt, colour, bold, ma_w, ma_h, page_clip, .. } = *self;
         let Faces { pt, fno_cell, .. } = *faces;
         // The shared layout (`typeset::cellalign::tate_layout`) gives each
         // character's place; the screen draws from the same routine
@@ -1131,7 +1131,7 @@ impl Slot<'_> {
         let glyphs = tate_layout(shown, pt, ma_w / k, ma_h / k, h_side, v_side, cell.fmt.wrap);
         let c = colour.and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
         let em_mm = pt * k;
-        let agari = typeset::cellalign::EM_ASCENT;
+        let ascent = typeset::cellalign::EM_ASCENT;
         let c0 = ink.clip.unwrap_or(page_clip);
         ink.clip = Some([c0[0], y_top - ma_h, c0[2], ma_h]);
         for g in glyphs {
@@ -1142,17 +1142,17 @@ impl Slot<'_> {
                 // Centre the glyph's advance in its slot; a full-width face has
                 // the ink of an opening bracket in the half that runs on
                 // (after turning, the lower one), so that is moved up a quarter em
-                let fno = haba.styled(fno_cell, g.raw, faces.look);
-                let wb = haba.ji_mm(fno as usize, g.raw, pt);
+                let fno = advances.styled(fno_cell, g.raw, faces.look);
+                let wb = advances.letter_mm(fno as usize, g.raw, pt);
                 let open = "（［〔｛【〈《(".contains(g.raw);
                 let shift = if wb > 0.75 * em_mm { (if open { 0.25 } else { -0.25 }) * em_mm } else { 0.0 };
                 let oy = y_top - g.y * k - em_mm / 2.0 + wb / 2.0 + shift;
-                ink.text_kazari(&g.raw.to_string(), pt, cx - (agari - 0.5) * em_mm, oy, c, bold,
+                ink.text_styled(&g.raw.to_string(), pt, cx - (ascent - 0.5) * em_mm, oy, c, bold,
                                 fno, em_mm, false, false, -90.0, fmt.italic);
                 continue;
             }
-            ink.text_kazari(&g.ch.to_string(), pt, x + g.x * k, y_top - g.y * k - em_mm * agari, c, bold,
-                            haba.styled(fno_cell, g.ch, faces.look), em_mm, fmt.underline, fmt.strike, 0.0, fmt.italic);
+            ink.text_styled(&g.ch.to_string(), pt, x + g.x * k, y_top - g.y * k - em_mm * ascent, c, bold,
+                            advances.styled(fno_cell, g.ch, faces.look), em_mm, fmt.underline, fmt.strike, 0.0, fmt.italic);
         }
     }
 
@@ -1166,7 +1166,7 @@ impl Slot<'_> {
     /// A raised or lowered run (superscript, subscript) is drawn
     /// smaller and moved by part of its font size; the last field is
     /// that move in mm, up being positive
-    fn runs(&self, shown: &str, pt: f32) -> Vec<Kata> {
+    fn runs(&self, shown: &str, pt: f32) -> Vec<LinePiece> {
         let Slot { row: Row { grid, scale, as_libreoffice, .. }, p, cell, .. } = *self;
         match grid.rich_runs.get(&p).filter(|rs| rs.iter().map(|r| r.text.as_str()).collect::<String>().replace('\r', "") == shown.replace('\r', "")) {
             Some(rs) if !rs.is_empty() => rs
@@ -1195,8 +1195,8 @@ impl Slot<'_> {
     /// the size of the text, left, centred or spread over the text's width
     /// (`phoneticPr alignment`), in the kind of characters and the font of the settings; the same
     /// numbers as the screen (`book::phonetic_guide`)
-    fn guide(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, c: (f32, f32, f32), soko: f32) {
-        let Slot { row: Row { grid, y_top, fonts, haba, .. }, p, x, bold, ma_w, ma_h, page_clip, .. } = *self;
+    fn guide(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, c: (f32, f32, f32), bottom_y: f32) {
+        let Slot { row: Row { grid, y_top, fonts, advances, .. }, p, x, bold, ma_w, ma_h, page_clip, .. } = *self;
         let Faces { pt, fno_cell, .. } = *faces;
         let Some(gd) = book::phonetic_guide(grid, p) else { return };
         let gpt = gd.size_pt(pt);
@@ -1209,57 +1209,57 @@ impl Slot<'_> {
         let gbold = gfont.map_or(bold, |f| f.bold || bold);
         let gitalic = gfont.is_some_and(|f| f.italic);
         let gc = gfont.and_then(|f| f.color.as_deref()).and_then(hex_rgb).unwrap_or(c);
-        let gw = haba.mm(gno as usize, &gd.text, gpt);
+        let gw = advances.mm(gno as usize, &gd.text, gpt);
         let top_gap = 0.25;
-        let base_y = y_top - top_gap - haba.okuri_mm(gno as usize, gpt) + haba.sagari_mm(gno as usize, gpt);
+        let base_y = y_top - top_gap - advances.line_step_mm(gno as usize, gpt) + advances.descent_mm(gno as usize, gpt);
         let c0 = ink.clip.unwrap_or(page_clip);
         let saved = ink.clip;
-        ink.clip = Some([c0[0], soko, c0[2], ma_h]);
+        ink.clip = Some([c0[0], bottom_y, c0[2], ma_h]);
         match gd.align {
             book::GuideAlign::Distributed if gd.clusters().len() > 1 => {
                 let parts = gd.clusters();
                 let n = parts.len();
-                let room = (ma_w - 2.0 * MASU_PAD_MM).max(gw);
-                let widths: Vec<f32> = parts.iter().map(|t| haba.mm(gno as usize, t, gpt)).collect();
+                let room = (ma_w - 2.0 * CELL_PAD_MM).max(gw);
+                let widths: Vec<f32> = parts.iter().map(|t| advances.mm(gno as usize, t, gpt)).collect();
                 let used: f32 = widths.iter().sum();
                 let gap = (room - used) / (n as f32 - 1.0);
-                let mut gx0 = x + MASU_PAD_MM;
+                let mut gx0 = x + CELL_PAD_MM;
                 for (t, w1) in parts.into_iter().zip(widths) {
-                    ink.text_kazari(t, gpt, gx0, base_y, gc, gbold, gno, w1, false, false, 0.0, gitalic);
+                    ink.text_styled(t, gpt, gx0, base_y, gc, gbold, gno, w1, false, false, 0.0, gitalic);
                     gx0 += w1 + gap;
                 }
             }
             other => {
-                let gx0 = if other == book::GuideAlign::Center { x + (ma_w - gw) / 2.0 } else { x + MASU_PAD_MM };
-                ink.text_kazari(&gd.text, gpt, gx0, base_y, gc, gbold, gno, gw, false, false, 0.0, gitalic);
+                let gx0 = if other == book::GuideAlign::Center { x + (ma_w - gw) / 2.0 } else { x + CELL_PAD_MM };
+                ink.text_styled(&gd.text, gpt, gx0, base_y, gc, gbold, gno, gw, false, false, 0.0, gitalic);
             }
         }
         ink.clip = saved;
     }
 
     /// A turned text is one block, aligned in the cell as a whole
-    fn turned(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, gyou: &[Vec<Kata>], deg: f32, (right, takasa): (bool, f32), c: (f32, f32, f32)) {
-        let Slot { row: Row { y_top, haba, .. }, x, cell, fmt, bold, ma_w, ma_h, .. } = *self;
-        let soko = y_top - ma_h;
+    fn turned(&self, ink: &mut Ink<'_>, faces: &Faces<'_>, rows: &[Vec<LinePiece>], deg: f32, (right, height): (bool, f32), c: (f32, f32, f32)) {
+        let Slot { row: Row { y_top, advances, .. }, x, cell, fmt, bold, ma_w, ma_h, .. } = *self;
+        let bottom_y = y_top - ma_h;
         let (sa, ca) = deg.to_radians().sin_cos();
         let mut top = 0.0f32;
-        let lines: Vec<(f32, f32)> = gyou
+        let lines: Vec<(f32, f32)> = rows
             .iter()
             .map(|g| {
-                let base = top + faces.okuri_of(g) - faces.sagari_of(g);
-                top += faces.hiraki_of(g);
-                (faces.gyou_haba(g), base)
+                let base = top + faces.line_height_of(g) - faces.descent_of(g);
+                top += faces.line_step_of(g);
+                (faces.line_width(g), base)
             })
             .collect();
-        let place = book::turned::Cell { x, y: soko, w: ma_w, h: ma_h, pad: MASU_PAD_MM, align: if right { HAlign::Right } else { cell.fmt.align }, valign: cell.fmt.valign };
-        for (g, (x0, y0)) in gyou.iter().zip(book::turned::places(place, deg, &lines, takasa)) {
+        let place = book::turned::Cell { x, y: bottom_y, w: ma_w, h: ma_h, pad: CELL_PAD_MM, align: if right { HAlign::Right } else { cell.fmt.align }, valign: cell.fmt.valign };
+        for (g, (x0, y0)) in rows.iter().zip(book::turned::places(place, deg, &lines, height)) {
             let mut d = 0.0f32;
             for (t, rp, rf, rz, lk) in g {
-                for (f1, part) in wakeru(t, |ch| faces.draw_fno(faces.fno_of(rf), ch, faces.look_of(lk))) {
-                    let w1 = haba.mm(f1 as usize, &part, *rp);
+                for (f1, part) in split_by_face(t, |ch| faces.draw_fno(faces.fno_of(rf), ch, faces.look_of(lk))) {
+                    let w1 = advances.mm(f1 as usize, &part, *rp);
                     // A raised letter moves away from its own, turned, baseline
                     let (px, py) = (x0 + d * ca - *rz * sa, y0 + d * sa + *rz * ca);
-                    ink.text_kazari(&part, *rp, px, py, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
+                    ink.text_styled(&part, *rp, px, py, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
                                     lk.3.unwrap_or(fmt.underline), lk.4.unwrap_or(fmt.strike), deg,
                                     lk.2.unwrap_or(fmt.italic));
                     d += w1;

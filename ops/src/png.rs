@@ -75,7 +75,7 @@ fn kaku(
     // The faces are made ready once for all the pages, not once per page
     let faces = paper::raster::Faces::new(fonts);
     for (k, (leaf, (w, h))) in leaves.iter().enumerate() {
-        let e = paper::raster::egaku_faces(leaf, *w, *h, b, &faces);
+        let e = paper::raster::render_faces(leaf, *w, *h, b, &faces);
         let png = e.png()?;
         // **書けてから置き替えます。** 途中で落ちても元の絵が残ります
         typeset::atomic::save(&na(to, k), |mut f| {

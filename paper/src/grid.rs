@@ -29,7 +29,7 @@ const ROW_MM: f32 = 7.0;
 /// A length in points as the platform's Excel lays it on paper, in mm
 /// ([`book::ColBasis::device_pt`]): whole points on the Mac, the value
 /// itself on Windows.
-fn kirisute_mm(pt: f32, basis: &book::ColBasis) -> f32 {
+fn floor_mm(pt: f32, basis: &book::ColBasis) -> f32 {
     basis.device_pt(pt) * 25.4 / 72.0
 }
 
@@ -39,21 +39,21 @@ fn kirisute_mm(pt: f32, basis: &book::ColBasis) -> f32 {
 /// 前は 7.0mm の決め打ちに落ちていて、国税庁の酒税の表(13.2pt = 4.7mm)
 /// では**5割高く**なり、1枚に入る行が減って紙が倍に増えていました。
 ///
-/// The height goes through [`kirisute_mm`]: whole points when the workbook
+/// The height goes through [`floor_mm`]: whole points when the workbook
 /// was read the Mac way, the value itself when read the Windows way.
-fn gyou_mm(grid: &Grid, r: u32, basis: &book::ColBasis, scale: f32) -> f32 {
+fn row_print_mm(grid: &Grid, r: u32, basis: &book::ColBasis, scale: f32) -> f32 {
     grid.row_height
         .get(&r)
         .copied()
         .or(grid.default_row_height)
         // As Windows Excel prints the row (`ColBasis::print_row_pt_at`)
-        .map(|pt| if basis.dpi == 72.0 { kirisute_mm(basis.print_row_pt(pt), basis) * scale } else { basis.print_row_pt_at(pt, scale) * 25.4 / 72.0 })
+        .map(|pt| if basis.dpi == 72.0 { floor_mm(basis.print_row_pt(pt), basis) * scale } else { basis.print_row_pt_at(pt, scale) * 25.4 / 72.0 })
         .unwrap_or(ROW_MM * scale)
 }
 /// **書体が読めないときの行送り**(1em あたり)。
 ///
-/// 書体が `hhea` を持っていれば、そちらを使います([`Habakei::okuri_em`])。
-const OKURI_KITEI: f32 = 1.2;
+/// 書体が `hhea` を持っていれば、そちらを使います([`Advances::line_em`])。
+const LINE_EM_DEFAULT: f32 = 1.2;
 
 /// **セルの中で、行と行の間隔が字の大きさより最低どれだけ広いか(点)。**
 ///
@@ -79,22 +79,22 @@ const OKURI_KITEI: f32 = 1.2;
 /// **まだ合っていません** — 11pt のＭＳ Ｐゴシックは Excel が 14 点、
 /// この式だと 15 点になります。メイリオ 12pt も 18 点で、Excel の 20 点に
 /// 2 点足りません。Excel の本当の決め方は分かっていません(2026-09-09)。
-const MASU_OKURI_SITAJI_PT: f32 = 4.0;
+const CELL_LINE_GAP_PT: f32 = 4.0;
 
-/// **セルの中の、行と行の間隔(mm)。** 書体の行の高さ(`okuri_mm`)と
-/// 「字の大きさ + [`MASU_OKURI_SITAJI_PT`]」の、広い方です。
+/// **セルの中の、行と行の間隔(mm)。** 書体の行の高さ(`line_step_mm`)と
+/// 「字の大きさ + [`CELL_LINE_GAP_PT`]」の、広い方です。
 ///
 /// **Windows Excel** steps the lines of the ＭＳ fonts (box height 1.292 em or
 /// less) by the size plus 10 dots of 600 dpi (1.2pt), whatever the font's own
 /// height is: 6pt gives 7.2pt, 9pt 10.2pt, 10pt 11.16pt, 11pt 12.24pt
 /// (Windows Excel, Microsoft 365, Windows 11 VM, 2026-12-16, measured on the
 /// MHLW and Hino PDFs of the corpus). A taller font keeps its own height.
-pub fn masu_hiraki_mm(okuri_mm: f32, pt: f32, windows: bool, scale: f32) -> f32 {
-    if windows && okuri_mm <= 1.3 * pt * 25.4 / 72.0 {
+pub fn cell_line_step_mm(line_step_mm: f32, pt: f32, windows: bool, scale: f32) -> f32 {
+    if windows && line_step_mm <= 1.3 * pt * 25.4 / 72.0 {
         // The step is made at 100% and then scaled (9pt at 79%: 10.2 * 0.79)
         return (((pt / scale) * 600.0 / 72.0).round() + 10.0) * 25.4 / 600.0 * scale;
     }
-    okuri_mm.max((pt + MASU_OKURI_SITAJI_PT) * 25.4 / 72.0)
+    line_step_mm.max((pt + CELL_LINE_GAP_PT) * 25.4 / 72.0)
 }
 
 /// **A column's printed width (mm) at `scale`**, counted in whole dots of 600 dpi as Windows
@@ -120,7 +120,7 @@ pub fn col_print_mm(basis: &book::ColBasis, mm: f32, scale: f32) -> f32 {
 }
 
 /// **書体が読めないときの下がり**(1em あたり)。
-const SAGARI_KITEI: f32 = 0.12;
+const DESCENT_EM_DEFAULT: f32 = 0.12;
 
 /// **セルの内側の余白(片側 mm)。**
 ///
@@ -131,7 +131,7 @@ const SAGARI_KITEI: f32 = 0.12;
 /// 前は片側 1.5mm(合わせて 3.0mm)を引いていました。総務省の給与所得の
 /// 表では、8桁の数が入るはずのセルで 3mm 足りず `#####` になっていました
 /// (2026-08-31)。
-const MASU_PAD_MM: f32 = 2.0 * 25.4 / 96.0;
+const CELL_PAD_MM: f32 = 2.0 * 25.4 / 96.0;
 /// The grid line takes a pixel of the width a wrapped text gets, beside the
 /// padding (Excel keeps 5 pixels out of a column: `book::row_fit`)
 const WRAP_GRID_MM: f32 = 25.4 / 96.0;
@@ -141,7 +141,7 @@ const WRAP_GRID_MM: f32 = 25.4 / 96.0;
 /// ＭＳ Ｐ明朝のように、漢字と半角で設計の違う書体があります。書体の並びに
 /// 「漢字の分」と「半角の分」の2本を入れ、後者の名前の末尾にこの印を
 /// 付けて見分けます。名前に出てこない字を選んであります。
-pub const HANKAKU_SIRUSI: char = '\u{1}';
+pub const HALF_WIDTH_MARK: char = '\u{1}';
 
 /// The name, in the list of fonts, of the face that sets the letters of a shape that the face of
 /// their run lacks. Without it they take the first face
@@ -152,7 +152,7 @@ pub const SHAPE_FACE: char = '\u{2}';
 /// 返るのは (書体の番号, その続き) の並びです。ＭＳ Ｐ明朝のように漢字と
 /// 半角で書体が変わるとき、1回の描きに混ぜられないので分けます
 /// (2026-08-31 発注者)。
-fn wakeru(t: &str, fno: impl Fn(char) -> u8) -> Vec<(u8, String)> {
+fn split_by_face(t: &str, fno: impl Fn(char) -> u8) -> Vec<(u8, String)> {
     let mut out: Vec<(u8, String)> = Vec::new();
     for ch in t.chars() {
         let f = fno(ch);
@@ -298,7 +298,7 @@ fn fit_scale(
         .sum();
     let total_h: f32 = (r0..r1)
         .filter(|r| !grid.row_hidden.contains(r))
-        .map(|r| gyou_mm(grid, r, &setup.col_basis, 1.0))
+        .map(|r| row_print_mm(grid, r, &setup.col_basis, 1.0))
         .sum();
     let usable_w = (paper.width_mm - ml - mr).max(1.0);
     let usable_h = (paper.height_mm - mt - mb).max(1.0);
@@ -361,7 +361,7 @@ pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, 
     let (ml, mr, mt, mb) = {
         let (l, r, t, b) = setup.margins_mm.unwrap_or((
             paper.margin_mm, paper.margin_mm, paper.margin_mm, paper.margin_mm));
-        let pt = |mm: f32| kirisute_mm(mm * 72.0 / 25.4, &setup.col_basis);
+        let pt = |mm: f32| floor_mm(mm * 72.0 / 25.4, &setup.col_basis);
         (pt(l), pt(r), pt(t), pt(b))
     };
     let scale = fit_scale(grid, paper, setup, (r0, r1, c0, c1), (ml, mr, mt, mb))
@@ -389,7 +389,7 @@ pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, 
         if grid.row_hidden.contains(&r) {
             continue;
         }
-        let rh = gyou_mm(grid, r, &setup.col_basis, scale);
+        let rh = row_print_mm(grid, r, &setup.col_basis, scale);
         if h > 0.0 && (row_break(grid, r) || h + rh > usable_h) {
             rows.push(r);
             h = 0.0;
@@ -439,9 +439,9 @@ pub fn install_cell_measure() {
     // The step of the lines of a font that Excel's row heights were not measured for
     book::cell_wrap::set_line_pitch(|font, pt, windows| {
         let name = if font.is_empty() { None } else { Some(font) };
-        let okuri = okuri_em_na(name).unwrap_or(OKURI_KITEI) * pt * 25.4 / 72.0;
-        let step = masu_hiraki_mm(okuri, pt, windows, 1.0);
-        Some((okuri * 72.0 / 25.4, step * 72.0 / 25.4))
+        let line_ems = line_em_of(name).unwrap_or(LINE_EM_DEFAULT) * pt * 25.4 / 72.0;
+        let step = cell_line_step_mm(line_ems, pt, windows, 1.0);
+        Some((line_ems * 72.0 / 25.4, step * 72.0 / 25.4))
     });
 }
 
@@ -592,13 +592,13 @@ fn draw_header_footer(
         let zoom = if grid.hf_fixed { 1.0 } else { zoom };
         let pt = pt * zoom;
         let em = pt * 25.4 / 72.0;
-        let haba = board.haba.clone();
+        let advances = board.advances.clone();
         // The face of a run: the bold or italic one when it has all its letters
         let face = |r: &HfRun| -> u8 {
-            let mut found = r.text.chars().map(|c| haba.styled(0, c, (r.bold, r.italic)));
+            let mut found = r.text.chars().map(|c| advances.styled(0, c, (r.bold, r.italic)));
             found.next().filter(|f| found.all(|g| g == *f)).unwrap_or(0)
         };
-        let est = |r: &HfRun, pt: f32| haba.mm(face(r) as usize, &r.text, pt);
+        let est = |r: &HfRun, pt: f32| advances.mm(face(r) as usize, &r.text, pt);
         const HF_INK: (f32, f32, f32) = (0.0, 0.0, 0.0);
         // The header's and footer's distance from the paper's edge
         // (`pageMargins@header` / `@footer`, Excel's 0.3in when none). Excel
@@ -614,7 +614,7 @@ fn draw_header_footer(
                 for r in runs {
                     let size = r.pt.map_or(pt, |p| p * zoom);
                     let w = est(r, size);
-                    ink.text_kazari(&r.text, size, x, y, HF_INK, r.bold, face(r), w, r.underline, r.strike, 0.0, r.italic);
+                    ink.text_styled(&r.text, size, x, y, HF_INK, r.bold, face(r), w, r.underline, r.strike, 0.0, r.italic);
                     x += w;
                 }
             };
@@ -806,7 +806,7 @@ impl Ink<'_> {
                  bold: bool, font: u8) {
         let w = t.chars().map(|c| if c.is_ascii() { 0.55 } else { 1.0 }).sum::<f32>()
             * pt * 25.4 / 72.0;
-        self.text_kazari(t, pt, x, y, rgb, bold, font, w, false, false, 0.0, false);
+        self.text_styled(t, pt, x, y, rgb, bold, font, w, false, false, 0.0, false);
     }
 
     /// **飾りつき。** 下線と取り消し線は書き手が持っているのに、表計算から
@@ -814,7 +814,7 @@ impl Ink<'_> {
     /// 使うので、**描く書体で測った値**を渡します。
     /// `rotation` は傾き(度。左回り)で、0 は水平です
     #[allow(clippy::too_many_arguments)]
-    fn text_kazari(&mut self, t: &str, pt: f32, x: f32, y: f32, rgb: (f32, f32, f32),
+    fn text_styled(&mut self, t: &str, pt: f32, x: f32, y: f32, rgb: (f32, f32, f32),
                    bold: bool, font: u8, w_mm: f32, underline: bool, strike: bool,
                    rotation: f32, italic: bool) {
         self.leaf.pieces.push(pdfw::Piece {
@@ -884,8 +884,8 @@ impl Ink<'_> {
     }
 
     /// A path (outlines that may curve or have holes), in this layer
-    fn michi(&mut self, mut m: pdfw::Michi) {
-        if !m.suji.is_empty() {
+    fn add_path(&mut self, mut m: pdfw::InkPath) {
+        if !m.steps.is_empty() {
             m.z = self.z;
             self.leaf.paths.push(m);
         }
@@ -909,8 +909,8 @@ struct Board {
     /// **埋める書体の名前の並び。** セルが名指しした名前をここで引いて
     /// `Piece::font` の番号にします(2026-08-31)。空なら1本だけです
     fonts: Vec<String>,
-    /// 書体ごとの字の幅([`Habakei`])。`fonts` と同じ番号で並びます
-    haba: Habakei,
+    /// 書体ごとの字の幅([`Advances`])。`fonts` と同じ番号で並びます
+    advances: Advances,
     /// The first page of each sheet drawn, and the scale of the sheet
     scales: Vec<(usize, f32)>,
     /// Cells of the sheet being drawn whose place the caller wants, with
@@ -932,7 +932,7 @@ pub type WantText = std::collections::HashMap<book::Pos, Vec<(String, usize, usi
 /// 縦の寸法はそっくり同じです(1em = 256、上 220、下 36)。ＭＳ Ｐゴシック・
 /// ＭＳ UI ゴシックとＭＳ ゴシックも同じ(`msgothic.ttc`)です。「Ｐ」は
 /// 字の幅が字ごとに変わるという意味で、行の高さには関わりません。
-const MS_ONAJI_TAKASA: &[(&str, &str)] = &[
+const MS_SAME_HEIGHT: &[(&str, &str)] = &[
     ("ＭＳ Ｐ明朝", "ＭＳ 明朝"),
     ("MS PMincho", "MS Mincho"),
     ("ＭＳ Ｐゴシック", "ＭＳ ゴシック"),
@@ -943,26 +943,26 @@ const MS_ONAJI_TAKASA: &[(&str, &str)] = &[
 
 /// **書体の名前から、1行の高さ(em)を引きます。**
 ///
-/// [`typeset::font::okuri_em`] を呼びますが、ＭＳ の「Ｐ」つきの名前は
-/// [`MS_ONAJI_TAKASA`] で「Ｐ」の無い名前に読み替えてから渡します。
+/// [`typeset::font::line_em`] を呼びますが、ＭＳ の「Ｐ」つきの名前は
+/// [`MS_SAME_HEIGHT`] で「Ｐ」の無い名前に読み替えてから渡します。
 /// 組版が持っている表には「Ｐ」の無い名前しか無く、「Ｐ」つきの名前は
 /// 表を外れて、この機械の置き替え先(梅明朝など)の寸法 1.0em に
 /// 落ちていました。集めた xlsx の 43 枚がＭＳ ＰゴシックかＭＳ Ｐ明朝
 /// なので、セルの中の行の間隔がそのぶん詰まっていました(2026-09-09)。
-fn okuri_em_na(na: Option<&str>) -> Option<f32> {
+fn line_em_of(na: Option<&str>) -> Option<f32> {
     let na = na?;
-    let tsumeta = na.split_whitespace().collect::<String>();
-    let yomikae = MS_ONAJI_TAKASA
+    let compact = na.split_whitespace().collect::<String>();
+    let same_as = MS_SAME_HEIGHT
         .iter()
-        .find(|(p, _)| p.split_whitespace().collect::<String>() == tsumeta)
+        .find(|(p, _)| p.split_whitespace().collect::<String>() == compact)
         .map(|(_, m)| *m);
-    typeset::font::okuri_em(Some(yomikae.unwrap_or(na)))
+    typeset::font::line_em(Some(same_as.unwrap_or(na)))
 }
 
 /// The line step of a cell font in em (its ascent plus descent), the value the paper
 /// steps the lines of a cell by; the screen uses the same value.
-pub fn font_okuri_em(name: Option<&str>) -> f32 {
-    okuri_em_na(name).unwrap_or(OKURI_KITEI)
+pub fn font_line_em(name: Option<&str>) -> f32 {
+    line_em_of(name).unwrap_or(LINE_EM_DEFAULT)
 }
 
 /// **書体ごとの、1字の幅(em)。**
@@ -976,9 +976,9 @@ pub fn font_okuri_em(name: Option<&str>) -> f32 {
 /// 判定が全部ずれます。総務省の給与所得の第1表では、数が隣の欄へ
 /// はみ出していました。
 #[derive(Default, Clone)]
-struct Habakei {
+struct Advances {
     /// 書体ごとの (字 → 1em あたりの幅)。表に無い字は見積りに落ちます
-    hyou: Vec<std::collections::HashMap<char, f32>>,
+    tables: Vec<std::collections::HashMap<char, f32>>,
     /// **書体ごとの行送り(1em あたり)。** `hhea` の `ascender - descender`
     /// です(2026-08-31)。
     ///
@@ -991,31 +991,31 @@ struct Habakei {
     /// ＭＳ 明朝もＭＳ Ｐ明朝も 1.000em、Century は 1.202em です(元の PDF に
     /// 埋め込まれていた本物を測りました)。1.2 の決め打ちは、日本語の書体で
     /// 2割ひらきすぎ、Century でほぼ合う、という当たり外れでした
-    okuri: Vec<f32>,
+    line_ems: Vec<f32>,
     /// **書体ごとの下がり(1em あたり)。** `hhea` の `-descender` です。
     ///
     /// 下揃えのセルで、字の足がセルの底に着く量です。前は書体に関わらず
     /// 2.0mm の決め打ちでした(2026-08-31)。8pt の字なら本当は 0.34mm
     /// ほどなので、6倍ちかく浮いていました
-    sagari: Vec<f32>,
+    descent: Vec<f32>,
     /// The bold, the italic and the bold italic face of each face, as places in the list
     /// (`typeset::font::weight_name`). A face the book does not have is `None`
     weights: Vec<[Option<u8>; 3]>,
 }
 
-impl Habakei {
+impl Advances {
     /// 書体の中身と、その表に出てくる字から作ります
     /// `na` は**原本の書体の名前**の並び(`data` と同じ順)。行送りは
     /// この名前で引きます — 置き替え先の寸法とは違うためです
-    fn new(data: &[Vec<u8>], na: &[String], ji: &std::collections::BTreeSet<char>) -> Self {
-        let hyou = data
+    fn new(data: &[Vec<u8>], na: &[String], letter: &std::collections::BTreeSet<char>) -> Self {
+        let tables = data
             .iter()
             .map(|d| {
                 let mut m = std::collections::HashMap::new();
                 if let Ok(face) = ttf_parser::Face::parse(d, 0) {
                     let em = face.units_per_em() as f32;
                     if em > 0.0 {
-                        for &c in ji {
+                        for &c in letter {
                             let a = face.glyph_index(c).and_then(|g| face.glyph_hor_advance(g));
                             if let Some(a) = a {
                                 m.insert(c, a as f32 / em);
@@ -1027,15 +1027,15 @@ impl Habakei {
             })
             .collect();
         // **行送りは原本の書体の名前で引きます**(2026-09-01 発注者)。
-        // docx の道([`typeset::font::okuri_em`])と同じ1本にします。
+        // docx の道([`typeset::font::line_em`])と同じ1本にします。
         // 表に無ければ、この機械にある置き替え先そのものから出します
         // (LibreOffice も実物の書体から取ります — `editeng` の
         // `FormatterFontMetric`)
-        let okuri = data
+        let line_ems = data
             .iter()
             .enumerate()
             .map(|(i, d)| {
-                if let Some(em) = okuri_em_na(na.get(i).map(|s| s.as_str())) {
+                if let Some(em) = line_em_of(na.get(i).map(|s| s.as_str())) {
                     return em;
                 }
                 ttf_parser::Face::parse(d, 0)
@@ -1046,10 +1046,10 @@ impl Habakei {
                         (f32::from(f.ascender()) - f32::from(f.descender())) / em
                     })
                     .filter(|v| *v > 0.1)
-                    .unwrap_or(OKURI_KITEI)
+                    .unwrap_or(LINE_EM_DEFAULT)
             })
             .collect();
-        let sagari = data
+        let descent = data
             .iter()
             .map(|d| {
                 ttf_parser::Face::parse(d, 0)
@@ -1057,7 +1057,7 @@ impl Habakei {
                     .filter(|f| f.units_per_em() > 0)
                     .map(|f| -f32::from(f.descender()) / f.units_per_em() as f32)
                     .filter(|v| *v >= 0.0 && *v < 0.5)
-                    .unwrap_or(SAGARI_KITEI)
+                    .unwrap_or(DESCENT_EM_DEFAULT)
             })
             .collect();
         let place = |n: &str, b: bool, i: bool| {
@@ -1065,27 +1065,27 @@ impl Habakei {
             na.iter().position(|x| *x == n).and_then(|k| u8::try_from(k).ok())
         };
         let weights = na.iter().map(|n| [place(n, true, false), place(n, false, true), place(n, true, true)]).collect();
-        Habakei { hyou, okuri, sagari, weights }
+        Advances { tables, line_ems, descent, weights }
     }
 
-    /// **その書体の下がり(mm)。** 読めない書体は [`SAGARI_KITEI`]
-    fn sagari_mm(&self, fno: usize, pt: f32) -> f32 {
-        self.sagari.get(fno).copied().unwrap_or(SAGARI_KITEI) * pt * 25.4 / 72.0
+    /// **その書体の下がり(mm)。** 読めない書体は [`DESCENT_EM_DEFAULT`]
+    fn descent_mm(&self, fno: usize, pt: f32) -> f32 {
+        self.descent.get(fno).copied().unwrap_or(DESCENT_EM_DEFAULT) * pt * 25.4 / 72.0
     }
 
-    /// **その書体の行送り(1em あたり)。** 読めない書体は [`OKURI_KITEI`]
-    fn okuri_em(&self, fno: usize) -> f32 {
-        self.okuri.get(fno).copied().unwrap_or(OKURI_KITEI)
+    /// **その書体の行送り(1em あたり)。** 読めない書体は [`LINE_EM_DEFAULT`]
+    fn line_em(&self, fno: usize) -> f32 {
+        self.line_ems.get(fno).copied().unwrap_or(LINE_EM_DEFAULT)
     }
 
     /// 1行ぶんの送り(mm)。**その行に出てくる書体の、いちばん大きいもの**
-    fn okuri_mm(&self, fno: usize, pt: f32) -> f32 {
-        self.okuri_em(fno) * pt * 25.4 / 72.0
+    fn line_step_mm(&self, fno: usize, pt: f32) -> f32 {
+        self.line_em(fno) * pt * 25.4 / 72.0
     }
 
     /// Whether the face has a glyph for the letter (among those the book uses)
     fn has(&self, fno: usize, ch: char) -> bool {
-        self.hyou.get(fno).is_some_and(|m| m.contains_key(&ch))
+        self.tables.get(fno).is_some_and(|m| m.contains_key(&ch))
     }
 
     /// The face for a letter of the face `fno` in bold and italic, or `fno` itself: the page
@@ -1100,9 +1100,9 @@ impl Habakei {
     }
 
     /// Width of one letter (mm). Without a table entry: 0.55 em for ASCII, 1 em for the others
-    fn ji_mm(&self, fno: usize, ch: char, pt: f32) -> f32 {
+    fn letter_mm(&self, fno: usize, ch: char, pt: f32) -> f32 {
         let em = self
-            .hyou
+            .tables
             .get(fno)
             .and_then(|m| m.get(&ch).copied())
             .unwrap_or(if ch.is_ascii() { 0.55 } else { 1.0 });
@@ -1111,7 +1111,7 @@ impl Habakei {
 
     /// 続きの幅(mm)
     fn mm(&self, fno: usize, t: &str, pt: f32) -> f32 {
-        t.chars().map(|c| self.ji_mm(fno, c, pt)).sum()
+        t.chars().map(|c| self.letter_mm(fno, c, pt)).sum()
     }
 }
 
@@ -1121,7 +1121,7 @@ impl Board {
         Board {
             leaves: vec![leaf(paper)],
             fonts: Vec::new(),
-            haba: Habakei::default(),
+            advances: Advances::default(),
             want_cells: Default::default(),
             want_shapes: Default::default(),
             want_text: Default::default(),
@@ -1143,8 +1143,8 @@ impl Board {
     /// Leaves out the pages from `first` on that have nothing on them. An empty sheet keeps one page.
     /// With `leading` the pages before the first one with something on it stay: Excel prints them
     /// (4 templates have a narrow empty column and then one as wide as the page; Excel 16)
-    fn shirogami_wo_nozoku(&mut self, first: usize, leading: bool) {
-        let nakami = |l: &pdfw::Leaf| {
+    fn drop_blank_pages(&mut self, first: usize, leading: bool) {
+        let has_content = |l: &pdfw::Leaf| {
             !l.pieces.is_empty()
                 || !l.rules.is_empty()
                 || !l.rules_top.is_empty()
@@ -1155,17 +1155,17 @@ impl Board {
                 || l.bg.is_some()
                 || l.watermark.is_some()
         };
-        let nokoru = self.leaves[first..].iter().filter(|l| nakami(l)).count();
-        if nokoru == 0 {
+        let remain = self.leaves[first..].iter().filter(|l| has_content(l)).count();
+        if remain == 0 {
             self.leaves.truncate(first + 1);
             return;
         }
         let mut i = first;
         if leading {
-            i += self.leaves[first..].iter().take_while(|l| !nakami(l)).count();
+            i += self.leaves[first..].iter().take_while(|l| !has_content(l)).count();
         }
         while i < self.leaves.len() {
-            if nakami(&self.leaves[i]) {
+            if has_content(&self.leaves[i]) {
                 i += 1;
             } else {
                 self.leaves.remove(i);
@@ -1290,11 +1290,11 @@ pub fn sheet_leaves_fonts(
                 .unwrap_or_default()
         })
         .collect();
-    sheet_leaves_haba(grid, paper, setup, fonts, &data)
+    sheet_leaves_in(grid, paper, setup, fonts, &data)
 }
 
 /// 書体の中身つき。幅を測るのに使います
-fn sheet_leaves_haba(
+fn sheet_leaves_in(
     grid: &Grid,
     paper: Paper,
     setup: &PrintSetup,
@@ -1303,11 +1303,11 @@ fn sheet_leaves_haba(
 ) -> Result<Vec<pdfw::Leaf>, String> {
     // A large-table sheet is drawn as ordinary cells
     if grid.data.is_some() {
-        return sheet_leaves_haba(&grid.expanded(), paper, setup, fonts, data);
+        return sheet_leaves_in(&grid.expanded(), paper, setup, fonts, data);
     }
     let mut board = Board::new(paper);
     board.fonts = fonts.to_vec();
-    board.haba = Habakei::new(data, fonts, &deru_ji(grid));
+    board.advances = Advances::new(data, fonts, &letters_shown(grid));
     let (pages, _clipped, margins) = draw_sheet(&mut board, grid, paper, setup, true);
     let total = pages.len();
     draw_header_footer(&mut board, grid, paper, pages, margins, 0, total, setup.default_pt);
@@ -1318,35 +1318,35 @@ fn sheet_leaves_haba(
 ///
 /// セルの値・数式の結果・ヘッダーとフッターの文言まで見ます。ここに
 /// 漏れた字は 0.55em の見積りに落ちるだけなので、静かに間違えます
-fn deru_ji(grid: &Grid) -> std::collections::BTreeSet<char> {
-    let mut ji: std::collections::BTreeSet<char> = std::collections::BTreeSet::new();
+fn letters_shown(grid: &Grid) -> std::collections::BTreeSet<char> {
+    let mut letter: std::collections::BTreeSet<char> = std::collections::BTreeSet::new();
     for c in grid.cells.values() {
-        ji.extend(c.value.display().chars());
+        letter.extend(c.value.display().chars());
         // What a number format makes of the value: the colons of a time, the
         // slash of a date or a fraction, the letters of an exponent. These
         // fell to the 0.55em estimate, and a time that fits its column
         // (12:59:02 in 17mm) was shown as ### (2026-10-17)
         if let Some(code) = &c.fmt.number_format {
-            ji.extend(book::format_value(&c.value, Some(code), false).chars());
+            letter.extend(book::format_value(&c.value, Some(code), false).chars());
         }
         if let Some(f) = &c.formula {
-            ji.extend(f.chars());
+            letter.extend(f.chars());
         }
     }
     for rs in grid.rich_runs.values() {
         for r in rs {
-            ji.extend(r.text.chars());
+            letter.extend(r.text.chars());
         }
     }
     let hf = [&grid.header, &grid.footer, &grid.header_even, &grid.footer_even,
               &grid.header_first, &grid.footer_first];
     for s in hf.into_iter().flatten() {
-        ji.extend(s.chars());
+        letter.extend(s.chars());
     }
     // 書式が作る字(桁区切り・記号・`#`)は値に出ないので足しておきます
-    ji.extend(grid.name.chars());
-    ji.extend("0123456789.,-+#()%¥$△▲ ".chars());
-    ji
+    letter.extend(grid.name.chars());
+    letter.extend("0123456789.,-+#()%¥$△▲ ".chars());
+    letter
 }
 
 /// **セルの柄の色**(xlsx の `patternFill@patternType`。2026-08-31)。
@@ -1361,8 +1361,8 @@ fn deru_ji(grid: &Grid) -> std::collections::BTreeSet<char> {
 /// 0x80 が前景 100%)。18種類すべてに値があります。
 ///
 /// 知らない名前は前景色のままにします。
-fn gara_iro(na: &str, mae: (f32, f32, f32), ji: (f32, f32, f32)) -> (f32, f32, f32) {
-    let koki = match na {
+fn pattern_colour(na: &str, mae: (f32, f32, f32), letter: (f32, f32, f32)) -> (f32, f32, f32) {
+    let darkness = match na {
         "solid" => 0x80,
         "darkGray" | "darkTrellis" => 0x60,
         "darkDown" | "darkGrid" | "darkHorizontal" | "darkUp" | "darkVertical"
@@ -1374,11 +1374,11 @@ fn gara_iro(na: &str, mae: (f32, f32, f32), ji: (f32, f32, f32)) -> (f32, f32, f
         "gray0625" => 0x08,
         _ => return mae,
     };
-    let k = koki as f32 / 128.0;
+    let k = darkness as f32 / 128.0;
     (
-        ji.0 + (mae.0 - ji.0) * k,
-        ji.1 + (mae.1 - ji.1) * k,
-        ji.2 + (mae.2 - ji.2) * k,
+        letter.0 + (mae.0 - letter.0) * k,
+        letter.1 + (mae.1 - letter.1) * k,
+        letter.2 + (mae.2 - letter.2) * k,
     )
 }
 
@@ -1392,7 +1392,7 @@ fn gara_iro(na: &str, mae: (f32, f32, f32), ji: (f32, f32, f32)) -> (f32, f32, f
 /// あちらも角度と `type="path"`(放射)は見ておらず、止めも先の2つしか
 /// 使いません。**円形の塗りを横縞にしないため**、こちらも同じにします
 /// (`book::Gradient` の注記が案じているのがその形です)。
-fn gradation_iro(g: &book::Gradient) -> Option<(f32, f32, f32)> {
+fn gradient_colour(g: &book::Gradient) -> Option<(f32, f32, f32)> {
     let mut tome = g.stops.iter().filter_map(|(_, c)| hex_rgb(c));
     let a = tome.next()?;
     match tome.next() {
@@ -1619,7 +1619,7 @@ fn fill_gradient(ink: &mut Ink<'_>, x: f32, y: f32, w: f32, h: f32, g: &book::Gr
         .filter_map(|(at, c)| hex_rgb(c).map(|rgb| (*at as f32 / 1000.0, rgb)))
         .collect();
     if stops.len() < 2 {
-        if let Some(c) = gradation_iro(g) {
+        if let Some(c) = gradient_colour(g) {
             ink.fill(x, y, w, h, c);
         }
         return;
@@ -1670,7 +1670,7 @@ fn fill_gradient(ink: &mut Ink<'_>, x: f32, y: f32, w: f32, h: f32, g: &book::Gr
 
 /// The gradient of a cell as the page it is painted on: a sheet of `w_mm` by `h_mm` with the
 /// cell's gradient filling all of it (the paper's y grows upward). The screen draws it with
-/// [`crate::raster::egaku`], the same wedges the PDF has, because gpui has only a linear brush
+/// [`crate::raster::render_leaf`], the same wedges the PDF has, because gpui has only a linear brush
 pub fn cell_gradient_leaf(w_mm: f32, h_mm: f32, g: &book::Gradient) -> pdfw::Leaf {
     let mut leaf = pdfw::Leaf::default();
     let mut ink = Ink { leaf: &mut leaf, z: 0, clip: None };
@@ -1707,7 +1707,7 @@ pub fn sheet_to_pdf_pages<W: Write>(
     let mut board = Board::new(paper);
     // この口は書体を1つだけ受けます。名前は分からないので、置き替え先の
     // 寸法から出します(名前つきの口は [`sheet_leaves_fonts`])
-    board.haba = Habakei::new(std::slice::from_ref(&font_data.to_vec()), &[], &deru_ji(grid));
+    board.advances = Advances::new(std::slice::from_ref(&font_data.to_vec()), &[], &letters_shown(grid));
     let (pages, clipped, margins) = draw_sheet(&mut board, grid, paper, setup, true);
     let range = pages_range;
     // 1枚だけの PDF は、そのシートの頁数がそのまま総頁
@@ -1732,7 +1732,7 @@ pub fn sheet_leaves_font(
         return sheet_leaves_font(&grid.expanded(), font_data, paper, setup);
     }
     let mut board = Board::new(paper);
-    board.haba = Habakei::new(std::slice::from_ref(&font_data.to_vec()), &[], &deru_ji(grid));
+    board.advances = Advances::new(std::slice::from_ref(&font_data.to_vec()), &[], &letters_shown(grid));
     let (pages, clipped, margins) = draw_sheet(&mut board, grid, paper, setup, true);
     let total = pages.len();
     draw_header_footer(&mut board, grid, paper, pages, margins, 0, total, setup.default_pt);
@@ -1837,13 +1837,13 @@ fn book_board(
     board.fonts = fonts.iter().map(|(n, _)| n.clone()).collect();
     // **字送りの表は1冊ぶんまとめて。** 紙束は1つで、どのシートの
     // セルも同じ番号で書体を引くためです
-    let mut ji = std::collections::BTreeSet::new();
+    let mut letter = std::collections::BTreeSet::new();
     for (grid, _, _) in sheets {
-        ji.extend(deru_ji(grid));
+        letter.extend(letters_shown(grid));
     }
     let data0: Vec<Vec<u8>> = fonts.iter().map(|(_, d)| d.clone()).collect();
     let na0: Vec<String> = fonts.iter().map(|(n, _)| n.clone()).collect();
-    board.haba = Habakei::new(&data0, &na0, &ji);
+    board.advances = Advances::new(&data0, &na0, &letter);
     // 版組を先に全部済ませる — **総頁が決まってからでないと &N が書けない**
     let mut laid: Vec<(usize, std::ops::Range<usize>, Margins)> = Vec::new();
     let mut carry = true;
@@ -1912,7 +1912,7 @@ type RunLook = (Option<(f32, f32, f32)>, Option<bool>, Option<bool>, Option<bool
 /// first cell with something in it stops the run. Returns the new column
 /// count; it never shrinks.
 fn overflow_cols(
-    grid: &Grid, setup: &PrintSetup, fonts: &[String], haba: &Habakei, rows: u32, cols: u32,
+    grid: &Grid, setup: &PrintSetup, fonts: &[String], advances: &Advances, rows: u32, cols: u32,
 ) -> u32 {
     let width = |c: u32| -> f32 {
         if grid.col_hidden.contains(&c) {
@@ -1937,13 +1937,13 @@ fn overflow_cols(
             continue;
         }
         let fno = fonts.iter().position(|x| Some(x.as_str()) == cell.fmt.font.as_deref()).unwrap_or(0);
-        let han = fonts.iter().position(|x| *x == format!("{}{HANKAKU_SIRUSI}", fonts[fno])).unwrap_or(fno);
+        let han = fonts.iter().position(|x| *x == format!("{}{HALF_WIDTH_MARK}", fonts[fno])).unwrap_or(fno);
         let pt = cell.fmt.size_c.map_or(default_pt, |c| c as f32 / 100.0);
         let need: f32 = t
             .chars()
-            .map(|ch| haba.ji_mm(if ch.is_ascii() { han } else { fno }, ch, pt))
+            .map(|ch| advances.letter_mm(if ch.is_ascii() { han } else { fno }, ch, pt))
             .sum::<f32>()
-            + 2.0 * MASU_PAD_MM;
+            + 2.0 * CELL_PAD_MM;
         let mut missing = need - width(p.col);
         match cell.fmt.align {
             HAlign::Right => missing = 0.0,
@@ -2173,15 +2173,15 @@ pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, sc
     let tf = &sp.text_fmt;
     let pt = tf.size_pt.unwrap_or(11.0) * scale;
     let (il, ir, it, ib) = sp.text_ins_mm(w, h);
-    let naka = (w - il - ir).max(pt * 25.4 / 72.0);
+    let inner = (w - il - ir).max(pt * 25.4 / 72.0);
     let paras = match sp.rich() {
         Some(p) if book::paras_text(p) == t => p.to_vec(),
         _ => book::plain_paras(t),
     };
-    let em = typeset::font::okuri_em(tf.font.as_deref()).unwrap_or(1.25);
-    let agari = typeset::font::agari_em(tf.font.as_deref()).filter(|e| *e > 0.0 && *e <= em).unwrap_or(0.9);
+    let em = typeset::font::line_em(tf.font.as_deref()).unwrap_or(1.25);
+    let ascent = typeset::font::agari_em(tf.font.as_deref()).filter(|e| *e > 0.0 && *e <= em).unwrap_or(0.9);
     let mm = |pt: f32| pt * 25.4 / 72.0;
-    let hitotsu = |l: &book::RunLook, c: char| adv(l, c) * scale;
+    let single = |l: &book::RunLook, c: char| adv(l, c) * scale;
     struct Ch {
         c: char,
         run: usize,
@@ -2199,7 +2199,7 @@ pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, sc
         let mut byte = at;
         for (ri, r) in para.runs.iter().enumerate() {
             for c in r.text.chars() {
-                chars.push(Ch { c, run: ri, byte, w: hitotsu(&looks[ri], c) });
+                chars.push(Ch { c, run: ri, byte, w: single(&looks[ri], c) });
                 byte += c.len_utf8();
             }
         }
@@ -2217,12 +2217,12 @@ pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, sc
                 x = 0.0;
                 continue;
             }
-            if c == ' ' && x + cw > naka {
+            if c == ' ' && x + cw > inner {
                 cur.push(i);
                 x += cw;
                 continue;
             }
-            if !cur.is_empty() && x + cw > naka {
+            if !cur.is_empty() && x + cw > inner {
                 let mut tail: Vec<usize> = Vec::new();
                 if plain(c) && cur.last().is_some_and(|&j| plain(chars[j].c)) {
                     let start = cur.iter().rposition(|&j| !(plain(chars[j].c) && chars[j].c != '-')).map_or(0, |i| i + 1);
@@ -2243,10 +2243,10 @@ pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, sc
         for part in parts {
             let byte0 = part.first().map_or(at, |&i| chars[i].byte);
             let text: String = part.iter().map(|&i| chars[i].c).collect();
-            let haba: f32 = part.iter().map(|&i| chars[i].w).sum();
+            let part_w: f32 = part.iter().map(|&i| chars[i].w).sum();
             let x0 = match align {
-                book::HAlign::Center => il + (w - il - ir - haba) / 2.0,
-                book::HAlign::Right => w - ir - haba,
+                book::HAlign::Center => il + (w - il - ir - part_w) / 2.0,
+                book::HAlign::Right => w - ir - part_w,
                 _ => il,
             };
             let _ = &mut first;
@@ -2278,8 +2278,8 @@ pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, sc
                 byte0,
                 text,
                 x_mm: x0,
-                base_mm: mm(big) * agari,
-                w_mm: haba,
+                base_mm: mm(big) * ascent,
+                w_mm: part_w,
                 top_mm: 0.0,
                 h_mm: h_line,
                 segs,
@@ -2288,13 +2288,13 @@ pub fn shape_text_layout_with(sp: &book::SheetShape, t: &str, w: f32, h: f32, sc
         at += para.text().len() + 1;
     }
     let block: f32 = lines.iter().map(|l| l.h_mm).sum();
-    let aki = (h - it - ib - block).max(0.0);
-    let ue = match tf.anchor {
+    let room = (h - it - ib - block).max(0.0);
+    let top_gap = match tf.anchor {
         book::TextAnchor::Top => 0.0,
-        book::TextAnchor::Middle => aki / 2.0,
-        book::TextAnchor::Bottom => aki,
+        book::TextAnchor::Middle => room / 2.0,
+        book::TextAnchor::Bottom => room,
     };
-    let mut y = it + ue;
+    let mut y = it + top_gap;
     for l in &mut lines {
         l.top_mm = y;
         l.base_mm += y;
@@ -2451,7 +2451,7 @@ mod tests {
     /// 「清 酒」のように割り付きます。前は左に詰めていました。
     #[test]
     fn a_distributed_cell_spreads_its_characters() {
-        let hiku = |align| -> Vec<f32> {
+        let draw_with = |align| -> Vec<f32> {
             let mut g = Grid { name: "見本".into(), ..Default::default() };
             g.set_col_xlsx(0, 20.0, &book::ColBasis::default());
             g.set(Pos::new(0, 0), Cell {
@@ -2462,14 +2462,14 @@ mod tests {
             let leaves = sheet_leaves(&g, Paper::default(), &PrintSetup::default()).unwrap();
             leaves.iter().flat_map(|l| l.pieces.iter().map(|p| p.x_mm)).collect()
         };
-        let hidari = hiku(book::HAlign::Left);
-        let waru = hiku(book::HAlign::Distribute);
-        assert_eq!(waru.len(), 2, "字を1つずつ置いていない: {waru:?}");
-        let haba_h = hidari.iter().cloned().fold(0.0f32, f32::max)
-            - hidari.iter().cloned().fold(f32::MAX, f32::min);
-        let haba_w = waru.iter().cloned().fold(0.0f32, f32::max)
-            - waru.iter().cloned().fold(f32::MAX, f32::min);
-        assert!(haba_w > haba_h * 2.0, "広がっていない: 左詰め {haba_h} / 割付 {haba_w}");
+        let left_xs = draw_with(book::HAlign::Left);
+        let spread = draw_with(book::HAlign::Distribute);
+        assert_eq!(spread.len(), 2, "字を1つずつ置いていない: {spread:?}");
+        let left_w = left_xs.iter().cloned().fold(0.0f32, f32::max)
+            - left_xs.iter().cloned().fold(f32::MAX, f32::min);
+        let spread_w = spread.iter().cloned().fold(0.0f32, f32::max)
+            - spread.iter().cloned().fold(f32::MAX, f32::min);
+        assert!(spread_w > left_w * 2.0, "広がっていない: 左詰め {left_w} / 割付 {spread_w}");
     }
 
     /// The phonetic guide of a cell is printed small, above the text, inside the cell.
@@ -2544,20 +2544,20 @@ mod tests {
         ]);
         // **PDF の中身ではなく、置いた字を見ます**(流れは圧縮されます)
         let leaves = sheet_leaves(&g, Paper::default(), &PrintSetup::default()).unwrap();
-        let mut ookisa: Vec<f32> = leaves.iter()
+        let mut sizes: Vec<f32> = leaves.iter()
             .flat_map(|l| l.pieces.iter().map(|x| x.size_pt))
             .collect();
-        ookisa.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        ookisa.dedup_by(|a, b| (*a - *b).abs() < 0.01);
-        assert!(ookisa.iter().any(|v| (v - 6.0).abs() < 0.01),
-                "6pt の run が 6pt で置かれていない: {ookisa:?}");
-        assert!(ookisa.iter().any(|v| (v - 8.0).abs() < 0.01),
-                "セルの 8pt が出ていない: {ookisa:?}");
+        sizes.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        sizes.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+        assert!(sizes.iter().any(|v| (v - 6.0).abs() < 0.01),
+                "6pt の run が 6pt で置かれていない: {sizes:?}");
+        assert!(sizes.iter().any(|v| (v - 8.0).abs() < 0.01),
+                "セルの 8pt が出ていない: {sizes:?}");
         // 日本語と英語が別の行に折れていること
-        let gyou: std::collections::BTreeSet<i32> = leaves.iter()
+        let text_lines: std::collections::BTreeSet<i32> = leaves.iter()
             .flat_map(|l| l.pieces.iter().map(|x| (x.y_mm * 10.0) as i32))
             .collect();
-        assert!(gyou.len() >= 2, "セルの中の改行で行が分かれていない");
+        assert!(text_lines.len() >= 2, "セルの中の改行で行が分かれていない");
     }
 
     /// **列の幅は Excel の式で出す。**
@@ -2582,15 +2582,15 @@ mod tests {
         // on sheets with no scaling (2026-09-09). They hold for a workbook
         // read the Mac's way; Windows counts 96 dpi pixels instead
         let mac = book::ColBasis::new(book::Platform::Mac, 5.5);
-        for (haba, pt) in [(2.125, 13.0), (3.125, 19.0), (5.75, 34.0), (7.0, 42.0), (12.5, 75.0)] {
-            let deta = mac.chars_to_mm(haba);
+        for (col_w, pt) in [(2.125, 13.0), (3.125, 19.0), (5.75, 34.0), (7.0, 42.0), (12.5, 75.0)] {
+            let came = mac.chars_to_mm(col_w);
             let mm = pt * 25.4 / 72.0;
-            assert!((deta - mm).abs() < 0.05, "幅 {haba} は Mac で {pt}pt のはずが {deta}mm");
+            assert!((came - mm).abs() < 0.05, "幅 {col_w} は Mac で {pt}pt のはずが {came}mm");
         }
         // A column with no width is 8 digits and 5 points on a Mac: 53pt
         // (column A of Hino City's labour ledger, matching Excel's PDF)
-        let kitei = mac.default_mm(8.0);
-        assert!((kitei - 53.0 * 25.4 / 72.0).abs() < 0.05, "既定の列幅が 53pt でない: {kitei}mm");
+        let default_w = mac.default_mm(8.0);
+        assert!((default_w - 53.0 * 25.4 / 72.0).abs() < 0.05, "既定の列幅が 53pt でない: {default_w}mm");
     }
 
     /// **Read the Mac way, a row is cut down to whole points.**
@@ -2606,13 +2606,13 @@ mod tests {
         let win = book::ColBasis::new(book::Platform::Windows, 5.5);
         for (pt, machi) in [(18.75, 18.0), (22.5, 22.0), (37.5, 37.0), (16.5, 16.0), (13.5, 13.0)] {
             let mm = |p: f32| p * 25.4 / 72.0;
-            assert!((super::kirisute_mm(pt, &mac) - mm(machi)).abs() < 0.02, "Mac: {pt}pt should be {machi}pt");
-            assert!((super::kirisute_mm(pt, &win) - mm(pt)).abs() < 0.02, "Windows: {pt}pt should stay");
+            assert!((super::floor_mm(pt, &mac) - mm(machi)).abs() < 0.02, "Mac: {pt}pt should be {machi}pt");
+            assert!((super::floor_mm(pt, &win) - mm(pt)).abs() < 0.02, "Windows: {pt}pt should stay");
         }
         let mut g = Grid { name: "行".into(), ..Default::default() };
         g.default_row_height = Some(18.75);
-        assert!((super::gyou_mm(&g, 0, &mac, 1.0) - 18.0 * 25.4 / 72.0).abs() < 0.02);
-        assert!((super::gyou_mm(&g, 0, &win, 1.0) - 18.75 * 25.4 / 72.0).abs() < 0.02);
+        assert!((super::row_print_mm(&g, 0, &mac, 1.0) - 18.0 * 25.4 / 72.0).abs() < 0.02);
+        assert!((super::row_print_mm(&g, 0, &win, 1.0) - 18.75 * 25.4 / 72.0).abs() < 0.02);
     }
 
     use book::{Borders, Cell, CellFormat, Pos, Value};
@@ -2663,7 +2663,7 @@ mod tests {
                 g.col_mm.insert(c, 20.0);
             }
             let setup = PrintSetup { default_pt: 11.0, as_libreoffice: true, ..Default::default() };
-            overflow_cols(&g, &setup, &[String::new()], &Habakei::default(), 1, g.print_extent().1)
+            overflow_cols(&g, &setup, &[String::new()], &Advances::default(), 1, g.print_extent().1)
         };
         // 12 wide letters at 11pt are 46.6mm: A, B and C hold them
         assert_eq!(widen(vec![at("A1", &long, HAlign::General)]), 3);
@@ -3057,7 +3057,7 @@ mod tests {
             s.set(Pos::new(r, 0), Cell {
                 formula: None, value: Value::Number(r as f64), fmt: Default::default() });
         }
-        let ue = |v: bool| -> f32 {
+        let top_gap = |v: bool| -> f32 {
             let mut g = s.clone();
             g.v_centered = v;
             let mut buf = Vec::new();
@@ -3068,7 +3068,7 @@ mod tests {
                 .filter_map(|l| l.split_whitespace().nth(5).and_then(|v| v.parse::<f32>().ok()))
                 .fold(f32::MIN, f32::max)
         };
-        let (ue0, ue1) = (ue(false), ue(true));
+        let (ue0, ue1) = (top_gap(false), top_gap(true));
         // A4(297mm)の余白 20mm、3行で 15pt ずつなら余りは 200mm 以上。
         // その半分(100mm 以上 = 280pt 以上)下がるはずです
         assert!(ue0 - ue1 > 280.0, "上下の中央に置いていない: 上 {ue0:.0}pt → {ue1:.0}pt");
@@ -3376,20 +3376,20 @@ mod print_extras_tests {
         let mut s = Grid { name: "s".into(), ..Default::default() };
         // 横に広く(紙2枚ぶん)、縦にも長く(紙2枚ぶん)。ただし
         // **下の方の行は左の列にしか字が無い**
-        let oku = |s: &mut Grid, r: u32, c: u32| {
+        let put = |s: &mut Grid, r: u32, c: u32| {
             s.set(Pos::new(r, c), Cell {
                 formula: None, value: Value::Number(1.0), fmt: Default::default() });
         };
         for r in 0..10 {
             for c in 0..40 {
-                oku(&mut s, r, c);
+                put(&mut s, r, c);
             }
         }
         // ここで紙を変えます。**この下は左端の列にしか字がありません**
         // (注記の行)。列で割った右側の紙には、何も掛かりません
         s.row_breaks = vec![10];
         for r in 10..15 {
-            oku(&mut s, r, 0);
+            put(&mut s, r, 0);
         }
         let mut buf = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(), &PrintSetup::default(), &mut buf).unwrap();
@@ -3619,7 +3619,7 @@ mod print_extras_tests {
 mod draw_shape_tests {
     use super::*;
 
-    fn hako(kind: &str) -> book::SheetShape {
+    fn box_page(kind: &str) -> book::SheetShape {
         book::SheetShape {
             at: book::Pos::new(0, 0),
             width_px: 120.0,
@@ -3636,15 +3636,15 @@ mod draw_shape_tests {
     /// The dashes of a curve go on through its pieces, and the inner outline of a preset is a hole
     #[test]
     fn a_ring_has_a_hole_and_dashes_that_go_on() {
-        let mut sp = hako("donut");
+        let mut sp = box_page("donut");
         sp.dash = Some("dash".into());
         let leaf = shapes_leaf(&[(sp, 20.0, 200.0)], Paper::default());
         assert!(leaf.polys.is_empty() && leaf.rules.is_empty());
         let fill = leaf.paths.iter().find(|p| p.fill.is_some()).expect("a fill");
-        assert_eq!(fill.suji.iter().filter(|s| matches!(s, pdfw::Suji::Ugoku(..))).count(), 2);
-        assert_eq!(leaf.paths.iter().filter(|p| p.stroke.is_some() && p.dash.len() == 2 && p.suji.len() > 20).count(), 2);
+        assert_eq!(fill.steps.iter().filter(|s| matches!(s, pdfw::PathStep::MoveTo(..))).count(), 2);
+        assert_eq!(leaf.paths.iter().filter(|p| p.stroke.is_some() && p.dash.len() == 2 && p.steps.len() > 20).count(), 2);
         // The sides of a cube are darker and lighter than its front
-        let cube = shapes_leaf(&[(hako("cube"), 20.0, 200.0)], Paper::default());
+        let cube = shapes_leaf(&[(box_page("cube"), 20.0, 200.0)], Paper::default());
         let mut fills: Vec<_> = cube.polys.iter().map(|p| (p.rgb.0 * 255.0).round() as i32).collect();
         fills.sort();
         assert_eq!(fills, [177, 221, 228]);
@@ -3669,7 +3669,7 @@ mod draw_shape_tests {
     /// **図形だけの紙面が組める。** シートを通しません
     #[test]
     fn shapes_alone_make_a_page() {
-        let leaf = shapes_leaf(&[(hako("rect"), 20.0, 200.0)], Paper::default());
+        let leaf = shapes_leaf(&[(box_page("rect"), 20.0, 200.0)], Paper::default());
         assert_eq!(leaf.size_mm, Some((210.0, 297.0)));
         assert!(!leaf.polys.is_empty(), "塗りが出ていない");
         assert!(leaf.paths.iter().any(|p| p.stroke.is_some()), "no outline");
@@ -3679,7 +3679,7 @@ mod draw_shape_tests {
     /// the box to its bottom edge
     #[test]
     fn a_linear_gradient_runs_across_the_box() {
-        let mut sp = hako("rect");
+        let mut sp = box_page("rect");
         sp.fill_grad = Some(book::Gradient { center: None, alphas: Vec::new(),
             degree_c: 9000,
             stops: vec![(0, "FF0000".into()), (1000, "0000FF".into())],
@@ -3744,7 +3744,7 @@ mod draw_shape_tests {
     /// the start of the second
     #[test]
     fn each_outline_of_a_path_is_its_own_piece() {
-        let mut sp = hako("path");
+        let mut sp = box_page("path");
         sp.points = vec![
             book::PathPoint::at(0.0, 0.0),
             book::PathPoint::at(0.4, 0.0),
@@ -3757,9 +3757,9 @@ mod draw_shape_tests {
         assert!(leaf.polys.is_empty(), "outlines filled one by one");
         // (the fill and the line of each outline)
         assert_eq!(leaf.paths.iter().map(|p| (p.fill.is_some(), p.stroke.is_some())).collect::<Vec<_>>(), [(true, false), (false, true), (false, true)]);
-        let starts = leaf.paths[0].suji.iter().filter(|s| matches!(s, pdfw::Suji::Ugoku(..))).count();
-        assert_eq!(starts, 2, "outlines joined: {:?}", leaf.paths[0].suji);
-        assert!(!leaf.paths[0].fill_gusuu, "a hole comes from the winding (nonzero)");
+        let starts = leaf.paths[0].steps.iter().filter(|s| matches!(s, pdfw::PathStep::MoveTo(..))).count();
+        assert_eq!(starts, 2, "outlines joined: {:?}", leaf.paths[0].steps);
+        assert!(!leaf.paths[0].even_odd, "a hole comes from the winding (nonzero)");
     }
 
     /// **下揃えの下駄は、下揃えのときだけ。**
@@ -3771,7 +3771,7 @@ mod draw_shape_tests {
     /// いました(2026-08-31 発注者)。
     #[test]
     fn only_bottom_alignment_lifts_the_text() {
-        let tameshi = |ht: f32| -> Vec<f32> {
+        let try_height = |ht: f32| -> Vec<f32> {
             let mut g = Grid::default();
             g.row_height.insert(0, ht);
             for (c, v) in [(0u32, book::VAlign::Bottom), (1, book::VAlign::Middle),
@@ -3789,21 +3789,21 @@ mod draw_shape_tests {
             y
         };
         // 余裕のあるセル(30pt)。下・中・上で位置が変わり、空きを等分する
-        let y = tameshi(30.0);
+        let y = try_height(30.0);
         assert_eq!(y.len(), 3, "3つとも描けていない");
         assert!(y[0] < y[1] && y[1] < y[2], "揃えで高さが変わっていない: {y:?}");
         assert!((y[1] - y[0] - (y[2] - y[1])).abs() < 0.05,
                 "空きを等分していない: {y:?}");
         // 詰まったセル(11.25pt)でも、字がセルの上へ出ない
         let ht = 11.25f32;
-        let masu = ht * 25.4 / 72.0;
-        let y = tameshi(ht);
-        let soko = 297.0 - 20.0 - masu; // 上余白 20mm の紙の1行目
+        let cell_mm = ht * 25.4 / 72.0;
+        let y = try_height(ht);
+        let bottom_y = 297.0 - 20.0 - cell_mm; // 上余白 20mm の紙の1行目
         for v in &y {
             // 足の位置から字の頭まで(8pt の 0.9em ぶん)を見ます
-            let atama = v - soko + 8.0 * 0.9 * 25.4 / 72.0;
-            assert!(atama <= masu + 0.05,
-                    "字がセルの上へ出た: 頭{atama:.2}mm セル{masu:.2}mm");
+            let head = v - bottom_y + 8.0 * 0.9 * 25.4 / 72.0;
+            assert!(head <= cell_mm + 0.05,
+                    "字がセルの上へ出た: 頭{head:.2}mm セル{cell_mm:.2}mm");
         }
     }
 
@@ -3851,7 +3851,7 @@ mod draw_shape_tests {
         let lines = |l: &pdfw::Leaf| l.rules.len() + l.paths.len() + l.polys.len();
         assert_eq!(lines(&leaves[0]), 0, "the shape went on the first page");
         assert!(lines(&leaves[1]) > 0, "the shape is not on the second page");
-        let x = leaves[1].paths.iter().flat_map(|p| &p.suji).filter_map(|s| match s { pdfw::Suji::Ugoku(x, _) => Some(*x), _ => None }).fold(f32::MAX, f32::min);
+        let x = leaves[1].paths.iter().flat_map(|p| &p.steps).filter_map(|s| match s { pdfw::PathStep::MoveTo(x, _) => Some(*x), _ => None }).fold(f32::MAX, f32::min);
         assert!(x < 60.0, "the shape is not at the left of the second page: {x}");
     }
 
@@ -3959,7 +3959,7 @@ mod draw_shape_tests {
         };
         let (a, b) = (texts(&leaves[0]), texts(&leaves[1]));
         assert!(!a.is_empty(), "the text is not on the first page");
-        let ml = a[0].x_mm - colw - MASU_PAD_MM;
+        let ml = a[0].x_mm - colw - CELL_PAD_MM;
         for p in &a {
             let [x, _, w, _] = p.clip.expect("the text is not cut at the page's columns");
             assert!((x - ml).abs() < 0.1 && (x + w - (ml + 2.0 * colw)).abs() < 0.1, "cut at {x}..{}", x + w);
@@ -3968,7 +3968,7 @@ mod draw_shape_tests {
         // less the text's padding, and shows from the margin up to E
         assert!(!b.is_empty(), "the rest of the text is not on the second page");
         let start = b.iter().map(|p| p.x_mm).fold(f32::MAX, f32::min);
-        assert!((start - (ml - colw + MASU_PAD_MM)).abs() < 0.1, "the rest starts at {start}");
+        assert!((start - (ml - colw + CELL_PAD_MM)).abs() < 0.1, "the rest starts at {start}");
         let [x, _, w, _] = b[0].clip.expect("the rest is not cut");
         assert!((x - ml).abs() < 0.1 && (w - 2.0 * colw).abs() < 0.1, "the rest shows in {x}..{}", x + w);
     }
@@ -4114,9 +4114,9 @@ mod draw_shape_tests {
     /// 上下の真ん中に浮いていました(2026-08-31 発注者)。
     #[test]
     fn a_text_box_keeps_the_inset_the_file_asks_for() {
-        let plain = hako("rect");
-        let hako = |ins: (f32, f32, f32, f32), anchor: book::TextAnchor| {
-            let mut sp = hako("rect");
+        let plain = box_page("rect");
+        let box_page = |ins: (f32, f32, f32, f32), anchor: book::TextAnchor| {
+            let mut sp = box_page("rect");
             sp.text = Some("あ".into());
             sp.text_fmt.ins_mm = ins;
             sp.text_fmt.anchor = anchor;
@@ -4124,12 +4124,12 @@ mod draw_shape_tests {
             let p = leaf.pieces.first().expect("字が無い").clone();
             (p.x_mm, p.y_mm)
         };
-        let kitei = book::TextFmt::default().ins_mm;
-        assert!((kitei.0 - 2.54).abs() < 0.01, "左の既定が {} mm", kitei.0);
-        assert!((kitei.2 - 1.27).abs() < 0.01, "上の既定が {} mm", kitei.2);
+        let default_w = book::TextFmt::default().ins_mm;
+        assert!((default_w.0 - 2.54).abs() < 0.01, "左の既定が {} mm", default_w.0);
+        assert!((default_w.2 - 1.27).abs() < 0.01, "上の既定が {} mm", default_w.2);
         // 左の余白を広げたら、字も右へ動く
-        let (x0, _) = hako(kitei, book::TextAnchor::Top);
-        let (x1, _) = hako((10.0, 2.54, 1.27, 1.27), book::TextAnchor::Top);
+        let (x0, _) = box_page(default_w, book::TextAnchor::Top);
+        let (x1, _) = box_page((10.0, 2.54, 1.27, 1.27), book::TextAnchor::Top);
         assert!((x1 - x0 - (10.0 - 2.54)).abs() < 0.05, "左の余白が効いていない");
         // In a circle the text starts inside the round of it
         let mut round = book::SheetShape { kind: "ellipse".into(), ..plain.clone() };
@@ -4138,9 +4138,9 @@ mod draw_shape_tests {
         let at = shapes_leaf(&[(round, 20.0, 200.0)], Paper::default()).pieces.first().expect("no letters").x_mm;
         assert!((at - x0 - book::spec_text_ins("ellipse", w, h, &[]).0).abs() < 0.05, "{at} {x0}");
         // 上・中・下で高さが変わる
-        let (_, yt) = hako(kitei, book::TextAnchor::Top);
-        let (_, ym) = hako(kitei, book::TextAnchor::Middle);
-        let (_, yb) = hako(kitei, book::TextAnchor::Bottom);
+        let (_, yt) = box_page(default_w, book::TextAnchor::Top);
+        let (_, ym) = box_page(default_w, book::TextAnchor::Middle);
+        let (_, yb) = box_page(default_w, book::TextAnchor::Bottom);
         assert!(yt > ym && ym > yb, "縦の寄せが効いていない: {yt} {ym} {yb}");
     }
 
@@ -4162,14 +4162,14 @@ mod draw_shape_tests {
         g.merges.push((book::Pos::new(0, 0), book::Pos::new(1, 1)));
         let setup = PrintSetup { date1904: false, col_basis: book::ColBasis::default(), ..Default::default() };
         let leaf = &sheet_leaves(&g, Paper::default(), &setup).expect("組めない")[0];
-        let naname: Vec<&pdfw::Rule> = leaf
+        let diagonals: Vec<&pdfw::Rule> = leaf
             .rules
             .iter()
             .filter(|r| (r.x1_mm - r.x2_mm).abs() > 0.5 && (r.y1_mm - r.y2_mm).abs() > 0.5)
             .collect();
-        assert_eq!(naname.len(), 1, "斜めの線が {} 本", naname.len());
+        assert_eq!(diagonals.len(), 1, "斜めの線が {} 本", diagonals.len());
         // 左上から右下へ(x が増えるほど y が減る)
-        let r = naname[0];
+        let r = diagonals[0];
         assert!((r.x2_mm - r.x1_mm) * (r.y2_mm - r.y1_mm) < 0.0, "向きが逆");
         // 結合の2列2行ぶんを渡っていること
         let cw = g.col_haba_mm(0, &setup.col_basis);
@@ -4280,23 +4280,23 @@ mod draw_shape_tests {
             .ok()
             .and_then(|(f, _)| typeset::font::load(f).ok())
             .expect("書体が無い");
-        let ji: std::collections::BTreeSet<char> = "あ".chars().collect();
-        let h = Habakei::new(std::slice::from_ref(&d), &[], &ji);
+        let letter: std::collections::BTreeSet<char> = "あ".chars().collect();
+        let h = Advances::new(std::slice::from_ref(&d), &[], &letter);
         let face = ttf_parser::Face::parse(&d, 0).expect("解けない");
         let em = face.units_per_em() as f32;
-        let matomo = (f32::from(face.ascender()) - f32::from(face.descender())) / em;
-        assert!((h.okuri_em(0) - matomo).abs() < 0.001,
-                "行送りが書体の値でない: {} 対 {matomo}", h.okuri_em(0));
+        let plausible = (f32::from(face.ascender()) - f32::from(face.descender())) / em;
+        assert!((h.line_em(0) - plausible).abs() < 0.001,
+                "行送りが書体の値でない: {} 対 {plausible}", h.line_em(0));
         // 決め打ちの 1.2 ではないこと。
         //
         // 前は「1.15 から 1.25 の間に入らない」で見ていました。梅明朝を
         // この機械に入れたら 1.165em で、書体から取っているのに落ちます
         // (2026-09-09)。上の行で書体の値と突き合わせているので、ここは
         // 1.2 ちょうどでないことだけ見ます
-        assert!((h.okuri_em(0) - 1.2).abs() > 1e-4,
-                "1.2 の決め打ちのまま: {}", h.okuri_em(0));
+        assert!((h.line_em(0) - 1.2).abs() > 1e-4,
+                "1.2 の決め打ちのまま: {}", h.line_em(0));
         // 下がりは descent。8pt なら 1mm を大きく下回ります
-        let s = h.sagari_mm(0, 8.0);
+        let s = h.descent_mm(0, 8.0);
         assert!(s > 0.0 && s < 1.0, "下がりが {s}mm(前は 2.0mm の決め打ち)");
     }
 
@@ -4316,7 +4316,7 @@ mod draw_shape_tests {
             g.set(book::Pos::new(r, 0), book::Cell::input("あ"));
         }
         g.fit_to_h = Some(1);
-        let paper = Paper::hitoshii(210.0, 140.0, 20.0);
+        let paper = Paper::uniform(210.0, 140.0, 20.0);
         let setup = PrintSetup { date1904: false, col_basis: book::ColBasis::default(), ..Default::default() };
         let leaves = sheet_leaves(&g, paper, &setup).expect("組めない");
         assert_eq!(leaves.len(), 1, "1枚に収まっていない: {} 枚", leaves.len());
@@ -4329,12 +4329,12 @@ mod draw_shape_tests {
     /// (2026-09-09、岐阜労働局 000785764.xlsx の縦書きのセルで測った)。
     #[test]
     fn the_p_faces_of_ms_have_the_same_line_height() {
-        let p = okuri_em_na(Some("ＭＳ Ｐ明朝")).expect("ＭＳ Ｐ明朝 の行の高さが引けない");
-        let nashi = okuri_em_na(Some("ＭＳ 明朝")).expect("ＭＳ 明朝 の行の高さが引けない");
-        assert!((p - nashi).abs() < 1e-6, "ＭＳ Ｐ明朝 {p} と ＭＳ 明朝 {nashi} で違う");
+        let p = line_em_of(Some("ＭＳ Ｐ明朝")).expect("ＭＳ Ｐ明朝 の行の高さが引けない");
+        let without_it = line_em_of(Some("ＭＳ 明朝")).expect("ＭＳ 明朝 の行の高さが引けない");
+        assert!((p - without_it).abs() < 1e-6, "ＭＳ Ｐ明朝 {p} と ＭＳ 明朝 {without_it} で違う");
         assert!(p > 1.0, "置き替え先の 1.0em に落ちたまま: {p}");
-        let g = okuri_em_na(Some("ＭＳ Ｐゴシック")).expect("ＭＳ Ｐゴシック の行の高さが引けない");
-        assert!((g - okuri_em_na(Some("ＭＳ ゴシック")).unwrap()).abs() < 1e-6, "ゴシックで違う: {g}");
+        let g = line_em_of(Some("ＭＳ Ｐゴシック")).expect("ＭＳ Ｐゴシック の行の高さが引けない");
+        assert!((g - line_em_of(Some("ＭＳ ゴシック")).unwrap()).abs() < 1e-6, "ゴシックで違う: {g}");
     }
 
     /// **セルの中の行と行の間隔は、字の大きさより 4 点以上広い。**
@@ -4346,12 +4346,12 @@ mod draw_shape_tests {
     fn lines_in_a_cell_stand_at_least_four_points_apart() {
         let mm = |pt: f32| pt * 25.4 / 72.0;
         // ＭＳ Ｐ明朝 10pt。書体の高さは 12.92 点だが、Excel は 14 点あける
-        assert!((masu_hiraki_mm(mm(12.92), 10.0, false, 1.0) - mm(14.0)).abs() < 1e-4,
+        assert!((cell_line_step_mm(mm(12.92), 10.0, false, 1.0) - mm(14.0)).abs() < 1e-4,
                 "10pt の間隔が {}mm(14 点 = {}mm のはず)",
-                masu_hiraki_mm(mm(12.92), 10.0, false, 1.0), mm(14.0));
+                cell_line_step_mm(mm(12.92), 10.0, false, 1.0), mm(14.0));
         // メイリオ 12pt。書体の高さ 18 点の方が広いので、そちらを使う
-        assert!((masu_hiraki_mm(mm(18.0), 12.0, false, 1.0) - mm(18.0)).abs() < 1e-4,
-                "12pt の間隔が {}mm(18 点のはず)", masu_hiraki_mm(mm(18.0), 12.0, false, 1.0));
+        assert!((cell_line_step_mm(mm(18.0), 12.0, false, 1.0) - mm(18.0)).abs() < 1e-4,
+                "12pt の間隔が {}mm(18 点のはず)", cell_line_step_mm(mm(18.0), 12.0, false, 1.0));
     }
 
     /// **Windows Excel steps the lines of a cell by the size + 1.2pt** for the
@@ -4360,13 +4360,13 @@ mod draw_shape_tests {
     fn windows_excel_steps_cell_lines_by_size_plus_1_2pt() {
         let mm = |pt: f32| pt * 25.4 / 72.0;
         for (size, step) in [(6.0, 7.2), (9.0, 10.2), (10.0, 11.16), (11.0, 12.24)] {
-            let h = masu_hiraki_mm(mm(size * 1.292), size, true, 1.0);
-            let h79 = masu_hiraki_mm(mm(size * 0.79 * 1.292), size * 0.79, true, 0.79);
+            let h = cell_line_step_mm(mm(size * 1.292), size, true, 1.0);
+            let h79 = cell_line_step_mm(mm(size * 0.79 * 1.292), size * 0.79, true, 0.79);
             assert!((h79 - mm(step * 0.79)).abs() < 1e-3, "{size}pt at 79%");
             assert!((h - mm(step)).abs() < 1e-3, "{size}pt: {} pt, want {step}", h * 72.0 / 25.4);
         }
         // A tall font (Meiryo, 1.5 em) keeps its own height
-        assert!((masu_hiraki_mm(mm(18.0), 12.0, true, 1.0) - mm(18.0)).abs() < 1e-4);
+        assert!((cell_line_step_mm(mm(18.0), 12.0, true, 1.0) - mm(18.0)).abs() < 1e-4);
     }
 
     /// **紙に収める倍率は、1% きざみの整数。**
@@ -4387,7 +4387,7 @@ mod draw_shape_tests {
         }
         g.fit_to_h = Some(1);
         let setup = PrintSetup { date1904: false, col_basis: book::ColBasis::default(), ..Default::default() };
-        let paper = Paper::hitoshii(210.0, 213.5, 20.0);
+        let paper = Paper::uniform(210.0, 213.5, 20.0);
         let k = fit_scale(&g, paper, &setup, (0, 20, 0, 1), (20.0, 20.0, 20.0, 20.0))
             .expect("収める指定なのに倍率が出ない");
         assert!((k - 0.98).abs() < 1e-6, "倍率が {k} — 98% に切り捨てていない");
@@ -4406,12 +4406,12 @@ mod draw_shape_tests {
     #[test]
     fn a_cell_keeps_only_excels_own_padding() {
         // 96dpi の 2 画素 = 0.529mm
-        assert!((MASU_PAD_MM - 0.529).abs() < 0.002, "{MASU_PAD_MM}");
+        assert!((CELL_PAD_MM - 0.529).abs() < 0.002, "{CELL_PAD_MM}");
         // 15.65mm のセルに、8.12pt の「10,893,085」(4.609em = 13.20mm)が入る
-        let iru = 13.20;
-        assert!(15.65 - 2.0 * MASU_PAD_MM > iru, "8桁の数が入らない");
+        let needed = 13.20;
+        assert!(15.65 - 2.0 * CELL_PAD_MM > needed, "8桁の数が入らない");
         // 前の 3.0mm では入りませんでした
-        assert!(15.65 - 3.0 < iru, "前の余白でも入ってしまう(試験が効かない)");
+        assert!(15.65 - 3.0 < needed, "前の余白でも入ってしまう(試験が効かない)");
     }
 
     /// **狭い列の数は、桁を減らして入れる。** `###` はその後です。
@@ -4423,9 +4423,9 @@ mod draw_shape_tests {
     /// 必要です」)。
     #[test]
     fn a_narrow_column_drops_digits_before_it_gives_up() {
-        let hiku = |n: f64, haba: f32| -> String {
+        let draw_with = |n: f64, col_w: f32| -> String {
             let mut g = Grid { name: "見本".into(), ..Default::default() };
-            g.set_col_xlsx(0, haba, &book::ColBasis::default());
+            g.set_col_xlsx(0, col_w, &book::ColBasis::default());
             g.set(book::Pos::new(0, 0), book::Cell {
                 formula: None, value: Value::Number(n), fmt: Default::default() });
             // この試験の幅と桁の対応は 9.5pt の字で決めてある(標準は 11pt に変えた。
@@ -4435,22 +4435,22 @@ mod draw_shape_tests {
             leaves.iter().flat_map(|l| l.pieces.iter()).map(|p| p.text.clone()).collect()
         };
         // 幅があれば有効数字15桁のまま
-        assert_eq!(hiku(1.0 / 3.0, 22.0), "0.333333333333333");
+        assert_eq!(draw_with(1.0 / 3.0, 22.0), "0.333333333333333");
         // 狭くなったら桁を落とす。`#` にはしない
-        for haba in [6.0f32, 8.0, 10.0, 13.0] {
-            let s = hiku(1.0 / 3.0, haba);
-            assert!(s.starts_with("0.3"), "桁を落としていない({haba}): {s}");
-            assert!(!s.contains('#'), "桁を落とせるのに # にした({haba}): {s}");
+        for col_w in [6.0f32, 8.0, 10.0, 13.0] {
+            let s = draw_with(1.0 / 3.0, col_w);
+            assert!(s.starts_with("0.3"), "桁を落としていない({col_w}): {s}");
+            assert!(!s.contains('#'), "桁を落とせるのに # にした({col_w}): {s}");
         }
         // 整数の側が入らなければ指数の形へ
-        assert_eq!(hiku(1.0 / 3.0 * 10000000.0, 6.0), "3E+06");
-        assert_eq!(hiku(123456789012345.0, 6.0), "1E+14");
+        assert_eq!(draw_with(1.0 / 3.0 * 10000000.0, 6.0), "3E+06");
+        assert_eq!(draw_with(123456789012345.0, 6.0), "1E+14");
         // **0 でない数を 0 と見せない。** 有効数字は1桁は残す
-        let s = hiku(0.000012345, 6.0);
+        let s = draw_with(0.000012345, 6.0);
         assert_ne!(s, "0", "0 でない数を 0 と出した");
         assert_eq!(s, "1E-05");
         // いちばん短い形でも入らなければ、入らないと知らせる
-        assert!(hiku(123456789012345.0, 3.0).contains('#'), "入らないのに数を出した");
+        assert!(draw_with(123456789012345.0, 3.0).contains('#'), "入らないのに数を出した");
     }
 
     /// **A bold `#` is wider than a regular one**, so fewer fit: the bold
@@ -4486,28 +4486,28 @@ mod draw_shape_tests {
     /// (2026-08-31)。
     #[test]
     fn a_text_box_wraps_at_its_own_width() {
-        let mut sp = hako("rect");
+        let mut sp = box_page("rect");
         // 改行を持たない長い段落。箱は 120px なので、1行には少ししか入りません
         sp.text = Some("あ".repeat(200));
         let leaf = shapes_leaf(&[(sp, 20.0, 200.0)], Paper::default());
-        let ji: usize = leaf.pieces.iter().map(|p| p.text.chars().count()).sum();
-        assert_eq!(ji, 200, "字が落ちている");
+        let letter: usize = leaf.pieces.iter().map(|p| p.text.chars().count()).sum();
+        assert_eq!(letter, 200, "字が落ちている");
         assert!(leaf.pieces.len() > 10, "1行のまま描いている: {} 行", leaf.pieces.len());
         // どの行も箱の幅に収まっていること
-        let hidari = leaf.pieces.iter().map(|p| p.x_mm).fold(f32::MAX, f32::min);
-        let migi = leaf.pieces.iter().map(|p| p.x_mm + p.w_mm).fold(f32::MIN, f32::max);
-        assert!(migi - hidari < 34.0, "箱からはみ出した: {:.1}mm", migi - hidari);
+        let left_xs = leaf.pieces.iter().map(|p| p.x_mm).fold(f32::MAX, f32::min);
+        let right_xs = leaf.pieces.iter().map(|p| p.x_mm + p.w_mm).fold(f32::MIN, f32::max);
+        assert!(right_xs - left_xs < 34.0, "箱からはみ出した: {:.1}mm", right_xs - left_xs);
     }
 
     /// **角丸は四角より点が多い。** 紙だけ四角に落ちていたのを直した所です
     /// (2026-08-29)。同じ大きさで点の数が同じなら、また四角に戻っています
     #[test]
     fn a_round_rect_is_not_a_plain_rect() {
-        let kado = shapes_leaf(&[(hako("roundRect"), 20.0, 200.0)], Paper::default());
-        let shikaku = shapes_leaf(&[(hako("rect"), 20.0, 200.0)], Paper::default());
+        let corner_at = shapes_leaf(&[(box_page("roundRect"), 20.0, 200.0)], Paper::default());
+        let square_leaf = shapes_leaf(&[(box_page("rect"), 20.0, 200.0)], Paper::default());
         let ten = |l: &pdfw::Leaf| l.polys.first().map(|p| p.points.len()).unwrap_or(0);
-        assert!(ten(&shikaku) > 0 && ten(&kado) > ten(&shikaku),
-            "角丸が四角のまま: 角丸 {} 点 / 四角 {} 点", ten(&kado), ten(&shikaku));
+        assert!(ten(&square_leaf) > 0 && ten(&corner_at) > ten(&square_leaf),
+            "角丸が四角のまま: 角丸 {} 点 / 四角 {} 点", ten(&corner_at), ten(&square_leaf));
     }
 
     /// The text of a turned shape turns with it, about the middle of the shape
@@ -4532,7 +4532,7 @@ mod draw_shape_tests {
     #[test]
     fn a_line_shape_is_printed_between_its_end_points() {
         let ends = |w: f32, h: f32, fh: bool, fv: bool| -> Vec<(f32, f32)> {
-            let mut sp = hako("line");
+            let mut sp = box_page("line");
             sp.width_px = w;
             sp.height_px = h;
             sp.flip_h = fh;
@@ -4560,12 +4560,12 @@ mod draw_shape_tests {
     #[test]
     fn the_screen_and_the_paper_know_the_same_shapes() {
         for kind in ["rect", "roundRect", "ellipse", "rightArrow", "diamond", "line"] {
-            let leaf = shapes_leaf(&[(hako(kind), 20.0, 200.0)], Paper::default());
+            let leaf = shapes_leaf(&[(box_page(kind), 20.0, 200.0)], Paper::default());
             assert!(
                 !leaf.polys.is_empty() || !leaf.rules.is_empty(),
                 "紙が {kind} を描けていない"
             );
-            assert!(!hako(kind).to_svg().is_empty(), "画面が {kind} を描けていない");
+            assert!(!box_page(kind).to_svg().is_empty(), "画面が {kind} を描けていない");
         }
     }
 }

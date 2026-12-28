@@ -9,10 +9,10 @@
 //! 中の表は `n` 付き)・字で出します。改ページの位置(`breaks`)も先頭に出します
 fn main() -> Result<(), String> {
     let mut a = std::env::args().skip(1);
-    let moto = a.next().ok_or("使い方: line_probe <docx> <探す字> [前後の行数]")?;
+    let source = a.next().ok_or("使い方: line_probe <docx> <探す字> [前後の行数]")?;
     let key = a.next().unwrap_or_default();
     let n: usize = a.next().and_then(|v| v.parse().ok()).unwrap_or(60);
-    let f = std::fs::File::open(&moto).map_err(|e| e.to_string())?;
+    let f = std::fs::File::open(&source).map_err(|e| e.to_string())?;
     let (doc, _) = ooxml::read(std::io::BufReader::new(f))?;
     // FONT=name: print how the engine resolves a font name on this machine
     if let Ok(name) = std::env::var("FONT") {
@@ -23,7 +23,7 @@ fn main() -> Result<(), String> {
             doc.header.paragraphs.len(), doc.header.blocks.len(), doc.header.anchors.len(),
             doc.footer.blocks.len(), doc.footer.anchors.len(), doc.first_footer.as_ref().map(|f| (f.paragraphs.len(), f.blocks.len())));
         match typeset::font::resolve(&name) {
-            Some(f) => println!("font {name:?} -> {:?} index {} ({}) okuri={:?} agari={:?}", f.path, f.index, f.name, typeset::font::okuri_em(Some(&name)), typeset::font::agari_em(Some(&name))),
+            Some(f) => println!("font {name:?} -> {:?} index {} ({}) okuri={:?} agari={:?}", f.path, f.index, f.name, typeset::font::line_em(Some(&name)), typeset::font::agari_em(Some(&name))),
             None => println!("font {name:?} -> none; substitute {:?}",
                 typeset::font::substitute(&name).map(|f| (f.path.clone(), f.index))),
         }

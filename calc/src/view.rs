@@ -701,7 +701,7 @@ impl Calc {
     }
 
     /// A wrapped text: the lines break where the paper breaks them (`book::cell_wrap`)
-    /// and step by the pitch the paper uses (`paper::grid::masu_hiraki_mm`: Windows Excel steps
+    /// and step by the pitch the paper uses (`paper::grid::cell_line_step_mm`: Windows Excel steps
     /// the size plus 1.2pt), so a wrapped cell looks as it prints. `runs` are the parts of the
     /// text that have a format of their own.
     #[allow(clippy::too_many_arguments)]
@@ -791,7 +791,7 @@ impl Calc {
         let named = if named.is_empty() && book::unnamed_digit_em() > 0.55 { "游ゴシック".to_string() } else { named };
         let one = typeset::font::hash_em_face(&named, f.bold).map(|em| em * size).unwrap_or_else(|| width("#"));
         // The `#` fill the width Excel gives text: the column less 2 pixels on
-        // each side, as on paper (`paper::grid::MASU_PAD_MM`)
+        // each side, as on paper (`paper::grid::CELL_PAD_MM`)
         "#".repeat(if one > 0.0 { ((col_px - 4.0) / one).floor().max(1.0) as usize } else { 1 })
     }
 
@@ -1731,9 +1731,9 @@ pub(crate) fn zukei_png(sp: &book::SheetShape, pad: f32) -> Option<Vec<u8>> {
     // `y_top` は紙の下からの mm で、図形の上の端です
     let leaf = paper::grid::shapes_leaf(
         &[(hitotsu, ox * MM, h_mm - oy * MM)],
-        paper::Paper::hitoshii(w_mm, h_mm, 0.0 ),
+        paper::Paper::uniform(w_mm, h_mm, 0.0 ),
     );
-    paper::raster::egaku(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
+    paper::raster::render_leaf(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
 }
 
 /// **A cell's gradient that follows the cell (`path`), as a picture.** gpui has only a linear
@@ -1746,7 +1746,7 @@ pub(crate) fn cell_gradient_png(w_px: f32, h_px: f32, g: &book::Gradient) -> Opt
     const KOMAKASA: f32 = 2.0;
     let (w_mm, h_mm) = (w_px.max(1.0) * MM, h_px.max(1.0) * MM);
     let leaf = paper::grid::cell_gradient_leaf(w_mm, h_mm, g);
-    paper::raster::egaku(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
+    paper::raster::render_leaf(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
 }
 
 impl Calc {

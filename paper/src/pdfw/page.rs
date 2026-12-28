@@ -103,7 +103,7 @@ impl PageContent<'_> {
             c.set_dash_pattern([], 0.0);
         }
         // A path is drawn inside `q`/`Q`, which puts back the colours it set.
-        // Its alpha is set outside (just before `michi_kaku`), so `Q` keeps
+        // Its alpha is set outside (just before `write_path`), so `Q` keeps
         // it and the tracked alpha stays right: forgetting it here made the
         // writer skip putting the page back to opaque, and every rule and
         // letter after a see-through shape came out see-through (2026-09-29)
@@ -211,7 +211,7 @@ impl PageContent<'_> {
         c.fill_nonzero();
     }
 
-    /// **曲がる線と切り抜きのある形**([`Michi`])。塗りと同じ層です。
+    /// **曲がる線と切り抜きのある形**([`InkPath`])。塗りと同じ層です。
     /// 色も太さも道ごとに書き直すので、上の `fill_now`/`pen` の控えは
     /// 当てにならなくなります — 書いた後で消しておきます
     fn path(&mut self, k: usize) {
@@ -221,7 +221,7 @@ impl PageContent<'_> {
         if self.dash.take().is_some() {
             c.set_dash_pattern([], 0.0);
         }
-        michi_kaku(c, &self.page.paths[k], pt);
+        write_path(c, &self.page.paths[k], pt);
         self.fill = None;
     }
 
@@ -340,8 +340,8 @@ impl PageContent<'_> {
         // resolves to the family's bold face when the machine has one
         // (see `paper::resolve_run_fonts`), and stroking it again made
         // it heavier than Word's (2026-09-20)
-        let futoraseru = p.bold && !self.faces[fi].is_bold();
-        if futoraseru {
+        let embolden = p.bold && !self.faces[fi].is_bold();
+        if embolden {
             c.set_text_rendering_mode(TextRenderingMode::FillStroke);
             c.set_stroke_rgb(r, g, b);
             // **太さは字の高さの 30 分の1**(2026-09-03)。
@@ -359,19 +359,19 @@ impl PageContent<'_> {
             c.set_char_spacing(p.tc_pt);
         }
         // **文字の横倍率**(`Tz`)。組む側の字送りと同じ倍率で字形も伸縮する
-        let nobasu = p.tz > 0.0 && (p.tz - 100.0).abs() > 0.001;
-        if nobasu {
+        let stretched = p.tz > 0.0 && (p.tz - 100.0).abs() > 0.001;
+        if stretched {
             c.set_horizontal_scaling(p.tz);
         }
         c.set_text_matrix([m0, m1, m2, m3, pt(p.x_mm), pt(p.y_mm)]);
         c.show(Str(&bytes));
-        if nobasu {
+        if stretched {
             c.set_horizontal_scaling(100.0);
         }
         if p.tc_pt.abs() > 0.001 {
             c.set_char_spacing(0.0);
         }
-        if futoraseru {
+        if embolden {
             c.set_text_rendering_mode(TextRenderingMode::Fill);
         }
         c.end_text();

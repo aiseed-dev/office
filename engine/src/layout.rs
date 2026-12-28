@@ -1599,7 +1599,7 @@ pub(super) fn dip_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&s
         // is given
         let line = if para.line_pt.is_some() { lh } else { odf_grid_start(sizen, pitch) };
         // (of a line with smaller letters than the others of the paragraph, their own height)
-        let sizen = crate::font::okuri_em(font).map_or(sizen, |em| size_pt * em * PT_TO_MM);
+        let sizen = crate::font::line_em(font).map_or(sizen, |em| size_pt * em * PT_TO_MM);
         let up = crate::font::agari_em(font).map_or(sizen - size_pt * 0.28 * PT_TO_MM, |em| size_pt * em * PT_TO_MM);
         oki = up + (line - sizen) / 2.0;
     } else if pitch > 0.0 && para.snaps_to_grid() && para.line_pt.is_none() {
@@ -2061,7 +2061,7 @@ fn lh_body(doc: &Document, para: &Paragraph, frame: &Frame, base: f32, font: Opt
 /// **書体と字の大きさから出した1行の高さ(mm)。**
 ///
 /// その行に乗る一番大きい字が決めます。書体を1つも名乗っていない段落は
-/// `None` を返します。行送りの倍率は [`crate::font::okuri_em`] が引きます。
+/// `None` を返します。行送りの倍率は [`crate::font::line_em`] が引きます。
 fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> {
     let base = base * para_scale(para);
     // A paragraph with no letters has the height of its mark. With letters the base size is not a
@@ -2071,7 +2071,7 @@ fn syotai_lh_mm(para: &Paragraph, base: f32, font: Option<&str>) -> Option<f32> 
     let empty = para.runs.iter().all(blank);
     // (LibreOffice has a rounding of its own for the lines of an odt)
     let height = |name: Option<&str>, pt: f32| {
-        crate::font::odf_line_pt(name, pt, empty).or_else(|| crate::font::okuri_em(name).map(|em| pt * em)).map(|pt| pt * PT_TO_MM)
+        crate::font::odf_line_pt(name, pt, empty).or_else(|| crate::font::line_em(name).map(|em| pt * em)).map(|pt| pt * PT_TO_MM)
     };
     if let Some((face, pt)) = para.odf_empty_span.as_ref().filter(|_| odf_unformatted(para)) {
         if let Some(mm) = height(face.as_deref().or(font), *pt) {
@@ -2949,12 +2949,12 @@ pub fn hf_push_mm(
     {
         return yohaku;
     }
-    let em = crate::font::okuri_em(font).unwrap_or(1.292);
+    let em = crate::font::line_em(font).unwrap_or(1.292);
     // **半角だけ(か空)の段落は欧文の書体の行送り**(2026-09-09、Word の PDF で
     // 測った)。裁判所の訴状のフッターは「1」と空の段落で、Word は Century の
     // 14.6pt で 2 行送る(ＭＳ 明朝なら 15.5pt)。1.8pt の差で本文の最後の行が
     // 次の頁へ押されていた
-    let em_latin = crate::font::okuri_em(latin).unwrap_or(1.22);
+    let em_latin = crate::font::line_em(latin).unwrap_or(1.22);
     // **A paragraph is as tall as its spacing before, its line and its
     // spacing after** (`w:spacing`, ECMA-376 17.3.1.33), read from the
     // paragraph and then its style. We counted the line alone. The footer
@@ -2975,7 +2975,7 @@ pub fn hf_push_mm(
         let sizen = if st.odf {
             let mut nat: Option<f32> = None;
             for r in p.runs.iter().filter(|r| !r.text.is_empty()) {
-                let e = crate::font::okuri_em(r.font.as_deref().or(font)).unwrap_or(em);
+                let e = crate::font::line_em(r.font.as_deref().or(font)).unwrap_or(em);
                 let h = r.size_pt.unwrap_or(pt) * e;
                 nat = Some(nat.map_or(h, |n: f32| n.max(h)));
             }

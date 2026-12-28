@@ -568,7 +568,7 @@ impl Calc {
                     .border_color(gpui::transparent_black())
                     .bg(rgb(0xFFFFFF))
                     .flex().items_center()
-                    // 2 px each side as on paper (paper::grid::MASU_PAD_MM) and in Excel
+                    // 2 px each side as on paper (paper::grid::CELL_PAD_MM) and in Excel
                     .px(px(2.0 * self.zoom))
                     .text_size(px(cell_font_px(cell.and_then(|x| x.fmt.size_c), self.zoom)))
                     .font_family(self.font_name.clone())

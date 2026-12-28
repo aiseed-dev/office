@@ -1363,7 +1363,7 @@ fn baseline_in_cell(line: [f32; 5], soko: Option<bool>, up: Option<f32>, ji: Opt
         // than the text keeps the text at the top, so the share
         // never grows past the font's own (see [`dip_of`])
         let wari = match (crate::font::agari_em(ji),
-                          crate::font::okuri_em(ji)) {
+                          crate::font::line_em(ji)) {
             (Some(a), Some(z)) if z > 0.0 => {
                 let sizen = pt * z * PT_TO_MM;
                 Some(if hako > sizen && sizen > 0.0 { a * pt * PT_TO_MM / hako } else { a / z })

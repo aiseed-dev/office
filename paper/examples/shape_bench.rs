@@ -28,24 +28,24 @@ fn main() {
             .collect();
         let t0 = std::time::Instant::now();
         let leaf = paper::grid::shapes_leaf(&shapes, paper::Paper::default());
-        let kumu = t0.elapsed();
-        for bai in [1.5f32, 3.0, 6.0] {
+        let lay_out = t0.elapsed();
+        for scale in [1.5f32, 3.0, 6.0] {
             // **何度か走らせて真ん中を取ります。** 1回だけだと機械の都合で
             // 倍ちがう数が出ます(下の表は3回の中央値)
             let mut ms: Vec<f64> = Vec::new();
-            let mut ookisa = (0, 0);
+            let mut size = (0, 0);
             for _ in 0..3 {
                 let t1 = std::time::Instant::now();
-                let e = paper::raster::egaku_with(&leaf, 210.0, 297.0, bai, Some(&data));
+                let e = paper::raster::render_with(&leaf, 210.0, 297.0, scale, Some(&data));
                 ms.push(t1.elapsed().as_secs_f64() * 1000.0);
-                ookisa = (e.w, e.h);
+                size = (e.w, e.h);
             }
             ms.sort_by(|a, b| a.partial_cmp(b).expect("数"));
             println!(
                 "図形 {n:4} 個 {:>4}×{:<4} 画素: 組む {:>6.2}ms / 絵にする {:>7.2}ms",
-                ookisa.0,
-                ookisa.1,
-                kumu.as_secs_f64() * 1000.0,
+                size.0,
+                size.1,
+                lay_out.as_secs_f64() * 1000.0,
                 ms[1]
             );
         }

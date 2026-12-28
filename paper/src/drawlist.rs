@@ -7,7 +7,7 @@
 //! draws what it is told where it is told; every position is worked out
 //! here.
 
-use crate::pdfw::{face_for, Leaf, Michi, Suji};
+use crate::pdfw::{face_for, Leaf, InkPath, PathStep};
 pub use serde_json;
 use serde_json::{json, Value};
 
@@ -167,12 +167,12 @@ pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
         order.extend(page.paths.iter().enumerate().map(|(k, m)| (m.z, 1u8, k)));
         order.extend(page.images.iter().enumerate().map(|(k, im)| (im.z, 2u8, k)));
         order.sort_unstable();
-        let d_of = |suji: &[Suji]| -> Value {
-            Value::Array(suji.iter().map(|s| match *s {
-                Suji::Ugoku(a, b) => json!(["M", r2(pt(a)), y(b)]),
-                Suji::Hiku(a, b) => json!(["L", r2(pt(a)), y(b)]),
-                Suji::Mageru(a, b, c, d, e, f) => json!(["C", r2(pt(a)), y(b), r2(pt(c)), y(d), r2(pt(e)), y(f)]),
-                Suji::Tojiru => json!(["Z"]),
+        let d_of = |steps: &[PathStep]| -> Value {
+            Value::Array(steps.iter().map(|s| match *s {
+                PathStep::MoveTo(a, b) => json!(["M", r2(pt(a)), y(b)]),
+                PathStep::LineTo(a, b) => json!(["L", r2(pt(a)), y(b)]),
+                PathStep::CurveTo(a, b, c, d, e, f) => json!(["C", r2(pt(a)), y(b), r2(pt(c)), y(d), r2(pt(e)), y(f)]),
+                PathStep::Close => json!(["Z"]),
             }).collect())
         };
         for (_, kind, k) in order {
@@ -191,13 +191,13 @@ pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
                                       "stroke": null, "width": 0, "dash": [], "alpha": r2(g.a), "clip": []}));
                 }
                 1 => {
-                    let m: &Michi = &page.paths[k];
-                    if m.suji.is_empty() {
+                    let m: &InkPath = &page.paths[k];
+                    if m.steps.is_empty() {
                         continue;
                     }
                     items.push(json!({
-                        "type": "path", "d": d_of(&m.suji),
-                        "fill": m.fill.map(hex), "even_odd": m.fill_gusuu,
+                        "type": "path", "d": d_of(&m.steps),
+                        "fill": m.fill.map(hex), "even_odd": m.even_odd,
                         "stroke": m.stroke.map(hex),
                         "width": if m.stroke.is_some() { r2(pt(m.w_mm)) } else { 0.0 },
                         "dash": m.dash.iter().map(|v| r2(pt(*v))).collect::<Vec<_>>(),

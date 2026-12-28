@@ -89,7 +89,7 @@ impl Paper {
     /// 上下の余白が左と同じ紙。**試験と、余白を1つしか持たない呼び出し**に
     /// 使います。docx から来た文書は4つとも別なので、そちらは
     /// [`from_page`](Paper::from_page) を通します
-    pub fn hitoshii(width_mm: f32, height_mm: f32, margin_mm: f32) -> Paper {
+    pub fn uniform(width_mm: f32, height_mm: f32, margin_mm: f32) -> Paper {
         Paper { width_mm, height_mm, margin_mm, top_mm: margin_mm, bottom_mm: margin_mm,
                 first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None }
     }
@@ -1943,12 +1943,12 @@ mod tests {
         for _ in 0..28 {
             d.push_para(para("本文です。"));
         }
-        let mut ikari = para("錨");
-        ikari.anchors.push(r#"<w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>
+        let mut holder = para("錨");
+        holder.anchors.push(r#"<w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>
 <wp:positionV relativeFrom="page"><wp:posOffset>720000</wp:posOffset></wp:positionV>
 <wp:extent cx="1800000" cy="720000"/><a:graphic><a:graphicData><wps:wsp><wps:spPr>
 <a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="A4063E"/></a:solidFill></wps:spPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#.into());
-        d.push_para(ikari);
+        d.push_para(holder);
         let mut next = para("次の頁");
         next.page_break_before = true;
         d.push_para(next);
@@ -2560,9 +2560,9 @@ mod tests {
             roll: vec![17.0, 202.0],
         };
         assert_eq!(anchor_page(&pg, 150.0), (0, 0.0));
-        let (k, soko) = anchor_page(&pg, 198.6);
+        let (k, bottom_y) = anchor_page(&pg, 198.6);
         assert_eq!(k, 1, "the paragraph below the text area stayed on page 1");
-        assert!((198.6 - soko - typeset::BASE_UP_MM - 12.7).abs() < 0.01, "not at the top of page 2: {soko}");
+        assert!((198.6 - bottom_y - typeset::BASE_UP_MM - 12.7).abs() < 0.01, "not at the top of page 2: {bottom_y}");
     }
 
     /// A group placed by alignment (`wp:align` right of the page) opens into
@@ -2580,8 +2580,8 @@ mod tests {
             r#"<wps:wsp><wps:spPr><a:xfrm><a:off x="3240000" y="0"/><a:ext cx="360000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr></wps:wsp>"#,
             r#"</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#,
         );
-        let kora = split_anchors(a, &page);
-        assert_eq!(kora.len(), 2);
+        let children = split_anchors(a, &page);
+        assert_eq!(children.len(), 2);
         let pos = |x: &str, name: &str| -> f32 {
             let (s, e) = anchor_pos_span(x, name).expect("no position");
             let t = &x[s..e];
@@ -2590,9 +2590,9 @@ mod tests {
         };
         // The group (100mm wide) ends at the page's right edge
         let left = (297.0 - 100.0) * 36000.0;
-        assert!((pos(&kora[0], "positionH") - left).abs() < 2.0, "{}", pos(&kora[0], "positionH"));
-        assert!((pos(&kora[1], "positionH") - (left + 3240000.0)).abs() < 2.0);
-        assert!((pos(&kora[0], "positionV") + 457200.0).abs() < 2.0, "the vertical distance was overwritten");
+        assert!((pos(&children[0], "positionH") - left).abs() < 2.0, "{}", pos(&children[0], "positionH"));
+        assert!((pos(&children[1], "positionH") - (left + 3240000.0)).abs() < 2.0);
+        assert!((pos(&children[0], "positionV") + 457200.0).abs() < 2.0, "the vertical distance was overwritten");
     }
 
     /// A group of thousands of shapes (a flyer's vector background) opens in a moment: the
@@ -2617,8 +2617,8 @@ mod tests {
         }
         a.push_str("</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>");
         let t = std::time::Instant::now();
-        let kora = split_anchors(&a, &typeset::PageSetup::default());
-        assert_eq!(kora.len(), 4000);
+        let children = split_anchors(&a, &typeset::PageSetup::default());
+        assert_eq!(children.len(), 4000);
         assert!(t.elapsed().as_secs_f32() < 5.0, "took {:?}", t.elapsed());
     }
 
@@ -2676,7 +2676,7 @@ mod tests {
             ..Default::default()
         };
         let hf = |t: &str| HeadFoot { paragraphs: vec![para(t)], ..Default::default() };
-        let owari = |t: &str| {
+        let end_at = |t: &str| {
             let mut p = para(t);
             p.sect = Some(typeset::SectionBreak { raw: String::new(), page: paper, continuous: false, hf: Default::default() });
             Block::Para(p)
@@ -2684,7 +2684,7 @@ mod tests {
         let mut d = Document {
             page: Some(paper),
             header: hf("三"),
-            blocks: vec![owari("一の節"), owari("二の節"), Block::Para(para("三の節"))],
+            blocks: vec![end_at("一の節"), end_at("二の節"), Block::Para(para("三の節"))],
             ..Default::default()
         };
         d.sect_hf.insert(0, SectionHf { header: hf("一"), ..Default::default() });
@@ -2995,11 +2995,11 @@ mod tests {
     #[test]
     fn a_three_line_paragraph_moves_whole_rather_than_leave_one_line() {
         let run = |t: &str| typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
-        let nagai = "word ".repeat(45);
+        let long = "word ".repeat(45);
         let mut moved = 0;
         for n in 20..80 {
             let mut d = typeset::Document::plain(&vec!["line"; n].join("\n"));
-            d.blocks.push(typeset::Block::Para(typeset::Paragraph { runs: vec![run(&nagai)], ..Default::default() }));
+            d.blocks.push(typeset::Block::Para(typeset::Paragraph { runs: vec![run(&long)], ..Default::default() }));
             let laid = layout_doc(&d, &DocOpts::default(), &[]).expect("組めない");
             let pn = paginate_full(&laid.sheet, Paper::from_page(&laid.page));
             let s = &laid.sheet;
@@ -3026,11 +3026,11 @@ mod tests {
     #[test]
     fn keep_lines_keeps_a_paragraph_on_one_page() {
         let run = |t: &str| typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
-        let nagai = "word ".repeat(45);
+        let long = "word ".repeat(45);
         let pages_of = |n: usize, keep: Option<bool>| {
             let mut d = typeset::Document::plain(&vec!["line"; n].join("\n"));
             d.blocks.push(typeset::Block::Para(typeset::Paragraph {
-                runs: vec![run(&nagai)],
+                runs: vec![run(&long)],
                 widow_control: Some(false),
                 keep_lines: keep,
                 ..Default::default()
@@ -3227,7 +3227,7 @@ mod tests {
         assert_eq!(s.setup_at(0.0).map(|g| (g.w_mm, g.h_mm)), Some((210.0, 297.0)),
             "巻物の頭で最初の節が引けない: {:?}", s.sect_pages);
 
-        let page_of = Paper::hitoshii(297.0, 210.0, 20.0 );
+        let page_of = Paper::uniform(297.0, 210.0, 20.0 );
         let papers = paginate_full(&s, page_of).papers;
         assert_eq!((papers[0].width_mm, papers[0].height_mm), (210.0, 297.0),
             "1ページ目が最後の節の紙で刷られた");
@@ -3266,18 +3266,18 @@ mod tests {
         let pg2 = paginate_full(&s, Paper::from_page(&pg));
         assert!(pg2.offsets.len() >= 3, "頁が足りず試験にならない");
         // 各頁の1行目が、紙の上から見て同じ高さに来ること
-        let mut atama: Vec<f32> = Vec::new();
+        let mut top_edge: Vec<f32> = Vec::new();
         for (k, _) in pg2.offsets.iter().enumerate() {
             let i = pg2.pages.iter().position(|p| *p == k + 1).expect("頁が空");
-            atama.push(s.lines[i].y_mm - pg2.offsets[k]);
+            top_edge.push(s.lines[i].y_mm - pg2.offsets[k]);
         }
-        for (k, y) in atama.iter().enumerate().skip(1) {
-            assert!((y - atama[0]).abs() < 0.05,
-                    "{} 頁目の頭が1頁目とずれた: {y} / {}", k + 1, atama[0]);
+        for (k, y) in top_edge.iter().enumerate().skip(1) {
+            assert!((y - top_edge[0]).abs() < 0.05,
+                    "{} 頁目の頭が1頁目とずれた: {y} / {}", k + 1, top_edge[0]);
         }
         // その高さは**上の余白**(左の 25mm ではない)
-        assert!((atama[0] - (pg.top_mm + typeset::BASE_UP_MM)).abs() < 0.05,
-                "頭が上の余白から始まっていない: {}", atama[0]);
+        assert!((top_edge[0] - (pg.top_mm + typeset::BASE_UP_MM)).abs() < 0.05,
+                "頭が上の余白から始まっていない: {}", top_edge[0]);
     }
 
     #[test]
@@ -3606,11 +3606,11 @@ mod image_tests {
         let a = r#"<w:drawing><wp:anchor behindDoc="0"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>
 <wp:positionV relativeFrom="paragraph"><wp:posOffset>7804150</wp:posOffset></wp:positionV><wp:extent cx="1573530" cy="683260"/><wp:wrapNone/>
 <a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rId9"/></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1573530" cy="683260"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing>"#;
-        let mut ikari = para("");
-        ikari.anchors.push(a.into());
-        ikari.images.push(InlineImage { bytes: std::sync::Arc::new(png()), shape: Some(a.into()),
+        let mut holder = para("");
+        holder.anchors.push(a.into());
+        holder.images.push(InlineImage { bytes: std::sync::Arc::new(png()), shape: Some(a.into()),
             w_mm: 43.7, h_mm: 19.0, tex: None, src: None, off: usize::MAX, fill: None, parts: Vec::new(), valign: Default::default() });
-        d.push_para(ikari);
+        d.push_para(holder);
         let mut next = para("次の頁");
         next.page_break_before = true;
         d.push_para(next);
@@ -3934,7 +3934,7 @@ impl PageSource {
 #[cfg(feature = "raster")]
 impl PageSource {
     /// The faces made ready to draw this layout's pages
-    /// ([`raster::egaku_faces`]), once per layout rather than once per page: the
+    /// ([`raster::render_faces`]), once per layout rather than once per page: the
     /// body face is shared, the run faces are copied once
     pub fn faces(&self) -> raster::Faces {
         let mut v = vec![self.font.clone()];
@@ -4002,16 +4002,16 @@ fn leaves_of(
     lap.mark("doc_hf_sheets");
     let n_pages = pn.offsets.len().max(1);
     let mut hf_draw: Vec<(usize, typeset::Sheet, typeset::PageSetup)> = Vec::new();
-    let mut bangou: Vec<(String, usize)> = Vec::new();
+    let mut numbers: Vec<(String, usize)> = Vec::new();
     for k in 0..n_pages {
         if only.is_some_and(|o| !o.contains(&k)) {
-            bangou.push((String::new(), 0));
+            numbers.push((String::new(), 0));
             continue;
         }
         let (head, foot, pg, printed, total) = hf_sheets(k + 1);
         // The page number of a section is printed in its own format
         // (`w:pgNumType w:fmt`, ECMA-376 17.6.12)
-        bangou.push((pg.page_fmt.label(printed), total));
+        numbers.push((pg.page_fmt.label(printed), total));
         for s in [head, foot].into_iter().flatten() {
             for shape in &s.inline_shapes {
                 shapes.extend(inline_shape_parts(d, shape, &pg, k, 0.0));
@@ -4041,7 +4041,7 @@ fn leaves_of(
                 if only.is_some_and(|o| !o.contains(&sh.page)) {
                     continue;
                 }
-                let (num, tot) = bangou.get(sh.page).cloned().unwrap_or_default();
+                let (num, tot) = numbers.get(sh.page).cloned().unwrap_or_default();
                 let left = pn.papers.get(sh.page).map_or(page.left_mm, |p| p.margin_mm);
                 let hp = pn.papers.get(sh.page).map_or(page.h_mm, |p| p.height_mm);
                 let (s, lines) = text_box_parts(d, &m, base_pt, sh, &blocks, &num, tot, left);
@@ -4060,7 +4060,7 @@ fn leaves_of(
     // A page number field in a shape's text prints the number of the page
     // the shape is on
     for sh in &mut shapes {
-        if let (Some(t), Some((n, total))) = (sh.look.text.as_mut(), bangou.get(sh.page)) {
+        if let (Some(t), Some((n, total))) = (sh.look.text.as_mut(), numbers.get(sh.page)) {
             if t.contains(typeset::PAGE_MARK) || t.contains(typeset::PAGES_MARK) {
                 *t = t.replace(typeset::PAGE_MARK, n).replace(typeset::PAGES_MARK, &total.to_string());
             }
@@ -4215,19 +4215,19 @@ fn fill_page_refs(
     printed: &[String],
 ) -> bool {
     let labels = bookmark_page_labels(d, sheet, pn, printed);
-    let mut kawatta = false;
+    let mut changed = false;
     for b in d.blocks.iter_mut() {
         let typeset::Block::Para(p) = b else { continue };
         for r in p.runs.iter_mut() {
             let Some(f) = r.fmt.field.as_ref().filter(|f| f.page) else { continue };
-            let Some(moji) = labels.get(&f.name) else { continue };
-            if r.text != *moji {
-                r.text = moji.clone();
-                kawatta = true;
+            let Some(text_of) = labels.get(&f.name) else { continue };
+            if r.text != *text_of {
+                r.text = text_of.clone();
+                changed = true;
             }
         }
     }
-    kawatta
+    changed
 }
 
 /// **The number printed on the page of each bookmark** (the text a `PAGEREF`
@@ -4241,7 +4241,7 @@ fn bookmark_page_labels(
 ) -> std::collections::BTreeMap<String, String> {
     // The place of each bookmark: the byte where its start mark stands, counted
     // as `Line::byte0` counts (the paragraphs joined by a newline)
-    let mut shiori: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut bookmark_pages: std::collections::BTreeMap<String, usize> = Default::default();
     let mut at = 0usize;
     for b in &d.blocks {
         let typeset::Block::Para(p) = b else { continue };
@@ -4250,7 +4250,7 @@ fn bookmark_page_labels(
         // is written so) is at the head of the paragraph it is before, or at the end
         // of the one it is after: the offset of the mark says so
         for m in p.bookmarks.iter().filter(|m| m.start && m.is_bookmark()) {
-            shiori.entry(m.name.clone()).or_insert(at + m.off.min(len));
+            bookmark_pages.entry(m.name.clone()).or_insert(at + m.off.min(len));
         }
         at += len + 1;
     }
@@ -4270,7 +4270,7 @@ fn bookmark_page_labels(
             .or_else(|| kami.iter().rev().find(|(b0, _, _)| *b0 <= pos))
             .map(|(_, _, k)| *k)
     };
-    shiori
+    bookmark_pages
         .into_iter()
         .filter_map(|(name, byte0)| {
             let k = page_of(byte0)?;
@@ -4387,12 +4387,12 @@ pub fn page_numbers(
     let mut n: i32 = 1;
     for idx in 0..total {
         let si = sect_at(idx);
-        let atama = idx == 0 || sect_at(idx - 1) != si;
+        let top_edge = idx == 0 || sect_at(idx - 1) != si;
         let start = match si {
             Some(i) => num_sects[i].start,
             None => doc.page_start,
         };
-        n = match (atama, start) {
+        n = match (top_edge, start) {
             (true, Some(v)) => v,
             (true, None) if idx == 0 => 1,
             _ => n + 1,
@@ -4575,7 +4575,7 @@ fn doc_hf_with<'a, T>(
         let idx = k.saturating_sub(1);
         let si = sect_of(idx);
         let (k, page_fmt) = printed.get(idx).copied().unwrap_or((k, page.page_fmt));
-        let atama = idx == 0 || sect_of(idx.saturating_sub(1)) != si;
+        let top_edge = idx == 0 || sect_of(idx.saturating_sub(1)) != si;
         let mut pg = si.and_then(|i| sect_pages.get(i)).map(|(_, p)| *p).unwrap_or(page);
         // The number is printed in the format of the section the page starts in,
         // which may be a continuous section that has no paper of its own
@@ -4585,7 +4585,7 @@ fn doc_hf_with<'a, T>(
             Some(h) => (h.title_pg, h.even_odd),
             None => (doc.title_pg, doc.even_odd),
         };
-        let part = hf_part_of(title_pg, even_odd, atama, k);
+        let part = hf_part_of(title_pg, even_odd, top_edge, k);
         // (The footer stands in the room its own page leaves it, not in that of the other pages)
         pg.bottom_mm = match part {
             HfPart::First => pg.first_bottom_mm,
@@ -4603,11 +4603,11 @@ fn doc_hf_with<'a, T>(
 
 pub use typeset::HfPart;
 
-/// The part a page shows. `atama` is whether the page is the first of its section and `printed`
+/// The part a page shows. `top_edge` is whether the page is the first of its section and `printed`
 /// its printed number (counted from the number the section starts at, ECMA-376 17.15.1.35). The
 /// first page keeps its own part, and counts in the odd and even sequence all the same
-pub fn hf_part_of(title_pg: bool, even_odd: bool, atama: bool, printed: usize) -> HfPart {
-    if atama && title_pg {
+pub fn hf_part_of(title_pg: bool, even_odd: bool, top_edge: bool, printed: usize) -> HfPart {
+    if top_edge && title_pg {
         HfPart::First
     } else if even_odd && printed.is_multiple_of(2) {
         HfPart::Even
@@ -4694,14 +4694,14 @@ pub fn page_hf_kinds(doc: &typeset::Document, sheet: &typeset::Sheet, starts: &[
     (0..total)
         .map(|k| {
             let si = sect_of(k);
-            let atama = k == 0 || sect_of(k - 1) != si;
+            let top_edge = k == 0 || sect_of(k - 1) != si;
             let sect = si.and_then(|i| sheet.sect_hfs.get(i)).and_then(|h| h.as_ref());
             let (title_pg, even_odd) = match sect {
                 Some(h) => (h.title_pg, h.even_odd),
                 None => (doc.title_pg, doc.even_odd),
             };
             let n = printed.get(k).map_or(k + 1, |p| p.0);
-            let part = hf_part_of(title_pg, even_odd, atama, n);
+            let part = hf_part_of(title_pg, even_odd, top_edge, n);
             HfKind {
                 section: (sect_ys.len() > 1).then(|| si.unwrap_or(0) + 1),
                 first: part == HfPart::First,
@@ -4734,9 +4734,9 @@ pub fn doc_hf_lines_pn<'a>(
     page: typeset::PageSetup,
     pn: &Pagination,
 ) -> Result<impl Fn(usize) -> Vec<typeset::Line> + 'a, String> {
-    let futatsu = doc_hf_pairs_pn(doc, font, sheet, page, pn)?;
+    let pairs = doc_hf_pairs_pn(doc, font, sheet, page, pn)?;
     Ok(move |k: usize| {
-        let (mut head, foot) = futatsu(k);
+        let (mut head, foot) = pairs(k);
         head.extend(foot);
         head
     })
@@ -4861,10 +4861,10 @@ pub fn compose_doc(doc: &typeset::Document, theme: Option<&typeset::theme::Theme
     // 中の日本語のために、文書の書体のファイルを渡します
     {
         let na = d.font.clone().or_else(|| t.font.clone());
-        let moji = typeset::font::for_document(na.as_deref())
+        let text_of = typeset::font::for_document(na.as_deref())
             .ok()
             .and_then(|(f, _)| typeset::font::load_arc(f).ok());
-        typeset::math::kumu_bunsho(&mut d, moji.as_ref().map(|a| a.as_slice()));
+        typeset::math::kumu_bunsho(&mut d, text_of.as_ref().map(|a| a.as_slice()));
     }
     // **SVG pictures are drawn as pictures** (the document keeps the SVG)
     svg::rasterize_document(&mut d);
@@ -4887,14 +4887,14 @@ fn face_pick(
     };
     let (fam, _) = typeset::font::for_document(Some(name)).ok()?;
     // その太さ・傾きの顔があれば、その顔で測り、その顔を埋めます
-    let kao = typeset::font::face_for_weight(&fam.name, bold, italic);
-    let hon = kao.unwrap_or(fam);
+    let face_data = typeset::font::face_for_weight(&fam.name, bold, italic);
+    let hon = face_data.unwrap_or(fam);
     // 字送りの合う書体が無ければ、名前に半角の送りの印を付けて登録する
     // (`Metrics` が半角を 0.5em で測る。描く側は印を外して描く)。
     // The compat flag balanceSingleByteDoubleByteWidth does the same
     // for any East Asian font: Word advances ASCII by 0.5em there
     let em = typeset::font::hankaku_em(name).or(if balance && fam.japanese { Some(0.5) } else { None });
-    let resolved = match kao {
+    let resolved = match face_data {
         Some(_) => typeset::font::weight_name(&fam.name, bold, italic),
         None => fam.name.clone(),
     };
@@ -4904,7 +4904,7 @@ fn face_pick(
     };
     let resolved = resolved + line;
     // Bold with no bold face: the outline is thickened
-    let thickened = bold && !kao.is_some_and(|k| k.bold);
+    let thickened = bold && !face_data.is_some_and(|k| k.bold);
     Some((hon, resolved, thickened))
 }
 
@@ -5253,32 +5253,32 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
     // 前は文書の既定(テーマの游明朝)で描き、測りは Normal の ＭＳ 明朝だったので、
     // 半角の幅と ⑦ の幅が Word と違い、折れる所がずれた(岐阜労働局の様式)。
     // Word の重ね順は docDefaults < スタイル < run。文書の既定と同じ名前なら触らない
-    let kitei = d.font.clone();
+    let default_w = d.font.clone();
     // スタイル名 → 書体の表を先に引く(段落を書き替えながら文書を引けないため)
     // (和文の書体, 欧文の書体)。run の字の種類で使い分ける(和文を含む run は和文)
-    let mut hyou: BTreeMap<Option<String>, (Option<String>, Option<String>)> = BTreeMap::new();
+    let mut face_table: BTreeMap<Option<String>, (Option<String>, Option<String>)> = BTreeMap::new();
     let ids: Vec<Option<String>> = d
         .paragraphs()
         .map(|p| p.style_id.clone())
         .chain(d.tables().flat_map(|t| t.all_paragraphs().into_iter().map(|p| p.style_id.clone())))
         .collect();
     for id in ids {
-        hyou.entry(id.clone()).or_insert_with(|| {
+        face_table.entry(id.clone()).or_insert_with(|| {
             (
-                d.style_font(id.as_deref()).filter(|na| Some(na) != kitei.as_ref()),
-                d.style_font_latin(id.as_deref()).filter(|na| Some(na) != kitei.as_ref()),
+                d.style_font(id.as_deref()).filter(|na| Some(na) != default_w.as_ref()),
+                d.style_font_latin(id.as_deref()).filter(|na| Some(na) != default_w.as_ref()),
             )
         });
     }
-    let kitei_latin = d.font_latin.clone();
-    let ateru = |p: &mut typeset::Paragraph| {
+    let default_latin = d.font_latin.clone();
+    let apply = |p: &mut typeset::Paragraph| {
         // A run with no face of its own and both kinds of character is cut
         // into East Asian and Latin pieces, as the reader cuts a run that
         // names its faces (ECMA-376 17.3.2.26: the face follows the
         // character's block). This is the layout copy, so the saved runs
         // stay whole
         typeset::cut_mixed_runs(p);
-        let (ea, latin) = hyou.get(&p.style_id).cloned().unwrap_or((None, None));
+        let (ea, latin) = face_table.get(&p.style_id).cloned().unwrap_or((None, None));
         for r in p.runs.iter_mut() {
             if r.font.is_some() || r.text.is_empty() {
                 continue;
@@ -5290,14 +5290,14 @@ fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<
             if r.fmt.itta.asian || typeset::font::east_asian_text(&r.text, false) {
                 r.font = ea.clone();
             } else {
-                r.font = latin.clone().or_else(|| kitei_latin.clone());
+                r.font = latin.clone().or_else(|| default_latin.clone());
             }
         }
     };
     for b in d.blocks.iter_mut() {
         match b {
-            typeset::Block::Para(p) => ateru(p),
-            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| ateru(p)),
+            typeset::Block::Para(p) => apply(p),
+            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| apply(p)),
         }
     }
     for b in d.blocks.iter_mut() {
@@ -5594,7 +5594,7 @@ pub fn layout_doc_memo(
     // **行送りはエンジンの1つを見ます**(画面と紙と PDF で同じ)
     let line_mm = typeset::LINE_MM;
     let y0 = page.top_mm + typeset::BASE_UP_MM;
-    let kumu = |doc: &typeset::Document, reuse: Option<typeset::Reuse>| -> (typeset::Sheet, typeset::LayoutMemo) {
+    let lay_out = |doc: &typeset::Document, reuse: Option<typeset::Reuse>| -> (typeset::Sheet, typeset::LayoutMemo) {
         let mut sheet;
         let mut memo = typeset::LayoutMemo::default();
         if doc.vertical {
@@ -5649,7 +5649,7 @@ pub fn layout_doc_memo(
             close_split_rows(sheet, &page);
         }
     };
-    let (mut sheet, mut memo) = kumu(d, reuse);
+    let (mut sheet, mut memo) = lay_out(d, reuse);
     lap.mark("layout+fold");
     finish(&mut sheet);
     // **A cross reference to a page is worked out again here** (`PAGEREF`,
@@ -5671,7 +5671,7 @@ pub fn layout_doc_memo(
         page_labels = bookmark_page_labels(d, &sheet, &pn, &printed);
         let mut d2 = d.clone();
         if page_ref && fill_page_refs(&mut d2, &sheet, &pn, &printed) {
-            sheet = kumu(&d2, None).0;
+            sheet = lay_out(&d2, None).0;
             finish(&mut sheet);
             // The lines are not the ones the records were made from
             memo = typeset::LayoutMemo::default();
@@ -5708,7 +5708,7 @@ mod doc_pdf_tests {
         let got: Vec<_> = p.runs.iter().map(|r| (r.text.as_str(), r.font.clone().unwrap(), r.fmt.spacing_pt)).collect();
         let lent = format!("{}#line=Carlito", from.name);
         assert_eq!(got, [("abc", "Carlito".to_string(), -2.0), ("日本", lent.clone(), -2.0), ("def", "Carlito".to_string(), -2.0)]);
-        assert_eq!(typeset::font::okuri_em(Some(&lent)), typeset::font::okuri_em(Some(&own.name)));
+        assert_eq!(typeset::font::line_em(Some(&lent)), typeset::font::line_em(Some(&own.name)));
     }
 
     /// **An odt's face that this machine lacks is drawn in the face LibreOffice stands in for
@@ -6152,10 +6152,10 @@ fn anchor_pos_span(head: &str, name: &str) -> Option<(usize, usize)> {
 /// Word's thank-you card went to the right edge of the page (2026-10-17)
 fn anchor_pos_emu(head: &str, name: &str, size_mm: f32, page: &typeset::PageSetup, tate: bool) -> Option<f32> {
     let (s, e) = anchor_pos_span(head, name)?;
-    let naka = &head[s..e];
+    let inner_part = &head[s..e];
     let tag_text = |tag: &str| -> Option<&str> {
-        let j = naka.find(tag)? + tag.len();
-        naka[j..].find('<').map(|k| naka[j..j + k].trim())
+        let j = inner_part.find(tag)? + tag.len();
+        inner_part[j..].find('<').map(|k| inner_part[j..j + k].trim())
     };
     if let Some(v) = tag_text("<wp:posOffset>").and_then(|v| v.parse::<f32>().ok()) {
         return Some(v);
@@ -6171,11 +6171,11 @@ fn anchor_pos_emu(head: &str, name: &str, size_mm: f32, page: &typeset::PageSetu
             return Some(anchor_extent(&from, page, tate) * v / 100_000.0 * 36000.0);
         }
     }
-    let yose = tag_text("<wp:align>")?;
+    let align_to = tag_text("<wp:align>")?;
     // the distance from the base's own start: the base starts at 0 here
-    let moto = anchor_place_at(&from, 0.0, None, size_mm, page, tate, 0.0, false, 0.0);
-    let at = anchor_place_at(&from, 0.0, Some(yose), size_mm, page, tate, 0.0, false, 0.0);
-    Some((at - moto) * 36000.0)
+    let source = anchor_place_at(&from, 0.0, None, size_mm, page, tate, 0.0, false, 0.0);
+    let at = anchor_place_at(&from, 0.0, Some(align_to), size_mm, page, tate, 0.0, false, 0.0);
+    Some((at - source) * 36000.0)
 }
 
 /// Write `v` (EMU) as the distance of the axis `name` of an anchor head,
@@ -6215,8 +6215,8 @@ pub(crate) fn split_anchors_z(a: &str, page: &typeset::PageSetup) -> Vec<(String
         // the photo hid it (2026-10-16)
         let base = if behind_doc(&x) { BEHIND } else { pdfw::FRONT } + relative_height_rank(&x) * 128;
         match open_group(&x, page) {
-            Some(kora) => {
-                for (i, ko) in kora.into_iter().enumerate() {
+            Some(children) => {
+                for (i, ko) in children.into_iter().enumerate() {
                     out.push((ko, base + i as i32 + 1));
                 }
             }
@@ -6337,19 +6337,19 @@ fn split_anchors_1(a: &str) -> Vec<String> {
 /// | `bottomMargin` | 本文の下端 | 下の余白 |
 /// | `paragraph` / `line` | その段落の上端 | 本文の高さ |
 ///
-/// `kono` は段落の上端(mm)で、`paragraph` と `line` だけが使います。
-/// `migi_page` は見開きの右の紙か(`inside` / `outside` が使います)。
+/// `here` は段落の上端(mm)で、`paragraph` と `line` だけが使います。
+/// `right_page` は見開きの右の紙か(`inside` / `outside` が使います)。
 fn anchor_place(
     from: &str,
-    zure: f32,
-    yose: Option<&str>,
-    ookisa: f32,
+    offset: f32,
+    align_to: Option<&str>,
+    sizes: f32,
     page: &typeset::PageSetup,
     tate: bool,
-    kono: f32,
-    migi_page: bool,
+    here: f32,
+    right_page: bool,
 ) -> f32 {
-    anchor_place_at(from, zure, yose, ookisa, page, tate, kono, migi_page, page.left_mm)
+    anchor_place_at(from, offset, align_to, sizes, page, tate, here, right_page, page.left_mm)
 }
 
 /// Where a drawing `h` high stands in a box `room` high, by `wp:align` (the same as the layout's)
@@ -6377,30 +6377,30 @@ fn anchor_y(
     sheet: &typeset::Sheet,
     a: &str,
     from: &str,
-    zure: f32,
-    yose: Option<&str>,
-    ookisa: f32,
+    offset: f32,
+    align_to: Option<&str>,
+    sizes: f32,
     page: &typeset::PageSetup,
     y_para: f32,
-    migi_page: bool,
+    right_page: bool,
 ) -> f32 {
-    let y = match (from, yose) {
+    let y = match (from, align_to) {
         ("paragraph", Some(al)) if sheet.odf_source => {
-            let room = sheet.anchor_para_h.get(a).copied().unwrap_or(ookisa);
+            let room = sheet.anchor_para_h.get(a).copied().unwrap_or(sizes);
             // (the layout takes a drawing on the lower edge 0.03 mm up, `LINE_EDGE_MM`)
-            y_para + align_in(al, room, ookisa) - if al == "bottom" { 0.03 } else { 0.0 }
+            y_para + align_in(al, room, sizes) - if al == "bottom" { 0.03 } else { 0.0 }
         }
         ("paragraph", Some(_)) => y_para,
         ("line", Some(al)) if !sheet.odf_source && sheet.anchor_line_h.contains_key(a) => {
             let al = if matches!(al, "inside" | "outside") { "bottom" } else { al };
             // (the layout takes a drawing on the lower edge 0.03 mm up, `LINE_EDGE_MM`)
             let eps = if al == "bottom" { 0.03 } else { 0.0 };
-            (y_para + align_in(al, sheet.anchor_line_h[a], ookisa) - eps).max(page.top_mm)
+            (y_para + align_in(al, sheet.anchor_line_h[a], sizes) - eps).max(page.top_mm)
         }
-        _ => anchor_place(from, zure, yose, ookisa, page, true, y_para, migi_page),
+        _ => anchor_place(from, offset, align_to, sizes, page, true, y_para, right_page),
     };
     if sheet.odf_source && matches!(from, "paragraph" | "line") {
-        y.min(page.h_mm - ookisa)
+        y.min(page.h_mm - sizes)
     } else {
         y
     }
@@ -6408,7 +6408,7 @@ fn anchor_y(
 
 /// The horizontal place of a drawing. On a vertical page (`w:textDirection` `tbRl`) a `column`
 /// or `character` offset counts from the right edge of the anchor paragraph's column, which is
-/// `kono_x`, and the drawing's left edge is that edge plus the offset (often negative).
+/// `this_x`, and the drawing's left edge is that edge plus the offset (often negative).
 /// ECMA-376 20.4.3.4 has no rule for `tbRl`; this follows Word as measured in its PDFs
 /// (a box at offset 12.55 pt stood at the right text edge plus 12.55 pt; a box anchored in the
 /// second paragraph, one line pitch left of the right edge, at that edge plus its 43.15 pt).
@@ -6417,39 +6417,39 @@ fn anchor_y(
 fn anchor_place_x(
     vertical_page: bool,
     from: &str,
-    zure: f32,
-    yose: Option<&str>,
-    ookisa: f32,
+    offset: f32,
+    align_to: Option<&str>,
+    sizes: f32,
     page: &typeset::PageSetup,
-    kono: f32,
-    migi_page: bool,
-    kono_x: f32,
+    here: f32,
+    right_page: bool,
+    this_x: f32,
 ) -> f32 {
-    if vertical_page && yose.is_none() && matches!(from, "column" | "character") {
-        return kono_x + zure;
+    if vertical_page && align_to.is_none() && matches!(from, "column" | "character") {
+        return this_x + offset;
     }
-    // `margin` and the rest count from the left margin; `kono_x` is the column's right edge here
-    let kono_x = if vertical_page { page.left_mm } else { kono_x };
-    anchor_place_at(from, zure, yose, ookisa, page, false, kono, migi_page, kono_x)
+    // `margin` and the rest count from the left margin; `this_x` is the column's right edge here
+    let this_x = if vertical_page { page.left_mm } else { this_x };
+    anchor_place_at(from, offset, align_to, sizes, page, false, here, right_page, this_x)
 }
 
-/// `kono_x` is where the paragraph's text starts (page mm): the left
+/// `this_x` is where the paragraph's text starts (page mm): the left
 /// margin in the body, the cell's text edge inside a table. `column` and
 /// `character` count from there (2026-09-19)
 #[allow(clippy::too_many_arguments)]
 fn anchor_place_at(
     from: &str,
-    zure: f32,
-    yose: Option<&str>,
-    ookisa: f32,
+    offset: f32,
+    align_to: Option<&str>,
+    sizes: f32,
     page: &typeset::PageSetup,
     tate: bool,
-    kono: f32,
-    migi_page: bool,
-    kono_x: f32,
+    here: f32,
+    right_page: bool,
+    this_x: f32,
 ) -> f32 {
-    let (moto, haba) = if tate {
-        let honbun = (page.h_mm - page.top_mm - page.bottom_mm).max(0.0);
+    let (source, wide) = if tate {
+        let body_mm = (page.h_mm - page.top_mm - page.bottom_mm).max(0.0);
         match from {
             "page" => (0.0, page.h_mm),
             "topMargin" => (0.0, page.top_mm),
@@ -6458,12 +6458,12 @@ fn anchor_place_at(
             // puts a picture at offset 100 pt of `insideMargin` 100 pt below the top of the page)
             "insideMargin" => (0.0, page.top_mm),
             "outsideMargin" => (page.h_mm - page.bottom_mm, page.bottom_mm),
-            "paragraph" | "line" => (kono, honbun),
+            "paragraph" | "line" => (here, body_mm),
             // "margin" と、知らない名前
-            _ => (page.top_mm, honbun),
+            _ => (page.top_mm, body_mm),
         }
     } else {
-        let honbun = (page.w_mm - page.left_mm - page.right_mm).max(0.0);
+        let body_mm = (page.w_mm - page.left_mm - page.right_mm).max(0.0);
         match from {
             "page" => (0.0, page.w_mm),
             "leftMargin" => (0.0, page.left_mm),
@@ -6472,34 +6472,34 @@ fn anchor_place_at(
             // and one of `outsideMargin` both stand at the left edge of the page, on page 1
             "insideMargin" | "outsideMargin" => (0.0, page.left_mm),
             // "margin" / "column" / "character" と、知らない名前
-            _ => (kono_x, honbun),
+            _ => (this_x, body_mm),
         }
     };
-    let Some(y) = yose else {
+    let Some(y) = align_to else {
         // 寄せ方が無ければ、基準からの距離です。
         // Word moves a drawing that starts in the right margin and would stick out at the
         // page's right edge back in (Word 16.0, 2026-12-11: a 120 pt picture at `rightMargin`
         // offset 0 ends at the edge of the page)
         if !tate && from == "rightMargin" {
-            return (moto + zure).min(page.w_mm - ookisa);
+            return (source + offset).min(page.w_mm - sizes);
         }
-        return moto + zure;
+        return source + offset;
     };
     // 見開きの内・外は、右の紙で向きが逆になります
-    let uchi = if migi_page { "right" } else { "left" };
-    let soto = if migi_page { "left" } else { "right" };
+    let inner_side = if right_page { "right" } else { "left" };
+    let soto = if right_page { "left" } else { "right" };
     let y = match y {
-        "inside" if !tate => uchi,
+        "inside" if !tate => inner_side,
         "outside" if !tate => soto,
         "inside" if tate => "top",
         "outside" if tate => "bottom",
         other => other,
     };
     match y {
-        "left" | "top" => moto,
-        "right" | "bottom" => moto + haba - ookisa,
-        "center" => moto + (haba - ookisa) / 2.0,
-        _ => moto + zure,
+        "left" | "top" => source,
+        "right" | "bottom" => source + wide - sizes,
+        "center" => source + (wide - sizes) / 2.0,
+        _ => source + offset,
     }
 }
 
@@ -6510,11 +6510,11 @@ fn anchor_place_at(
 /// 基準は位置の側と同じ名前です([`anchor_place`] の表)。
 fn anchor_size(
     pct: Option<&(String, f32)>,
-    kitei: f32,
+    default_w: f32,
     page: &typeset::PageSetup,
     tate: bool,
 ) -> f32 {
-    let Some((from, wari)) = pct else { return kitei };
+    let Some((from, wari)) = pct else { return default_w };
     (anchor_extent(from, page, tate) * wari).max(0.1)
 }
 
@@ -6540,8 +6540,8 @@ fn anchor_extent(from: &str, page: &typeset::PageSetup, tate: bool) -> f32 {
 
 /// An anchored shape's offset from its base (mm): its share of the base
 /// when it gives one (`wp14:pctPosHOffset`), else its distance
-fn anchor_offset(from: &str, zure: f32, wari: Option<f32>, page: &typeset::PageSetup, tate: bool) -> f32 {
-    wari.map(|w| anchor_extent(from, page, tate) * w).unwrap_or(zure)
+fn anchor_offset(from: &str, offset: f32, wari: Option<f32>, page: &typeset::PageSetup, tate: bool) -> f32 {
+    wari.map(|w| anchor_extent(from, page, tate) * w).unwrap_or(offset)
 }
 
 /// **The fill rectangle of a stretched picture** (`a:stretch/a:fillRect`,
@@ -6664,10 +6664,10 @@ pub fn anchored_pictures_pg(doc: &typeset::Document, sheet: &mut typeset::Sheet,
     }
     let same = same_height_order(sheet.anchors_at.iter().map(|(a, x, y)| ((x.to_bits(), y.to_bits()), a.as_str())));
     for ((a, x_para, y_sheet), up) in sheet.anchors_at.iter().zip(same) {
-        let (kami0, soko) = kami_no(*y_sheet);
+        let (kami0, bottom_y) = kami_no(*y_sheet);
         let page = setups[kami0];
-        let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
-        let x_moto = page.left_mm + x_para;
+        let y_para = y_sheet - bottom_y - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
+        let x_from = page.left_mm + x_para;
         for (part, z) in split_anchors_z(a, &page).into_iter().map(|(x, z)| (x, z + up)) {
             // (a shape filled with a picture is drawn with the shapes, [`photo_fill`])
             if !part.contains("<wp:anchor") || !holds_picture(&part) {
@@ -6675,13 +6675,13 @@ pub fn anchored_pictures_pg(doc: &typeset::Document, sheet: &mut typeset::Sheet,
             }
             let Some(im) = picture_of(&pictures, &part) else { continue };
             let Some(f) = ooxml::foreign_shape_with(&part, &doc.theme_colors, &doc.theme_line_pt) else { continue };
-            let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
+            let right_side = kinds.get(kami0).copied().unwrap_or_default().left_hand();
             let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
             let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
-            let x = anchor_place_x(sheet.vertical, &f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, y_para, migi, x_moto);
-            let y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, y_para, migi);
+            let x = anchor_place_x(sheet.vertical, &f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, y_para, right_side, x_from);
+            let y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, y_para, right_side);
             // sheet coordinates: x from the left margin, y continuous over pages
-            let (at, clip) = fill_rect(&part, [x - page.left_mm, y + soko, w_mm, h_mm]);
+            let (at, clip) = fill_rect(&part, [x - page.left_mm, y + bottom_y, w_mm, h_mm]);
             out.push(typeset::FloatImage {
                 bytes: im.bytes.clone(), rect: at, z, clip, turn: pic_turn(&part), page: Some(kami0),
             });
@@ -6710,7 +6710,7 @@ fn hf_pictures(
     setups: &[typeset::PageSetup],
     out: &mut Vec<typeset::FloatImage>,
 ) {
-    let kami_kazu = pg.offsets.len().max(1);
+    let sheet_count = pg.offsets.len().max(1);
     // **The parts that hold pictures**, each with the section it belongs to (the key in
     // `doc.sect_hf`; `None` is the part the document itself holds) and which of its parts it is.
     // A page draws a part when it shows that part, which [`hf_part_of`] decides once for the
@@ -6762,20 +6762,20 @@ fn hf_pictures(
                 }
                 let Some(im) = picture_of(&pictures, &part) else { continue };
                 let Some(f) = ooxml::foreign_shape_with(&part, &doc.theme_colors, &doc.theme_line_pt) else { continue };
-                for k in 0..kami_kazu {
+                for k in 0..sheet_count {
                     let kind = kinds.get(k).copied().unwrap_or_default();
                     if !kind.shows(key, part_kind) {
                         continue;
                     }
-                    let migi = kind.left_hand();
+                    let right_side = kind.left_hand();
                     let page = setups[k];
-                    let kono = if footer { page.h_mm - page.footer_mm } else { page.header_mm };
+                    let here = if footer { page.h_mm - page.footer_mm } else { page.header_mm };
                     let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
                     let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
-                    let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, false, kono, migi);
-                    let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, true, kono, migi);
-                    let soko = pg.offsets.get(k).copied().unwrap_or(0.0);
-                    let (at, clip) = fill_rect(&part, [x - page.left_mm, y + soko, w_mm, h_mm]);
+                    let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, false, here, right_side);
+                    let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, true, here, right_side);
+                    let bottom_y = pg.offsets.get(k).copied().unwrap_or(0.0);
+                    let (at, clip) = fill_rect(&part, [x - page.left_mm, y + bottom_y, w_mm, h_mm]);
                     out.push(typeset::FloatImage {
                         bytes: im.bytes.clone(), rect: at, z, clip, turn: pic_turn(&part), page: Some(k),
                     });
@@ -7071,9 +7071,9 @@ fn shape_text_style(doc: &typeset::Document, xml: &str, font_ref: Option<&str>, 
     let Some(i) = xml.find("<w:txbxContent>").map(|i| i + "<w:txbxContent>".len()) else {
         return;
     };
-    let owari = xml[i..].find("</w:txbxContent>").map(|e| i + e).unwrap_or(xml.len());
-    let naka = &xml[i..owari];
-    let id = naka.find("<w:pStyle ").map(|j| &naka[j..]).and_then(|seg| {
+    let end_at = xml[i..].find("</w:txbxContent>").map(|e| i + e).unwrap_or(xml.len());
+    let inner_part = &xml[i..end_at];
+    let id = inner_part.find("<w:pStyle ").map(|j| &inner_part[j..]).and_then(|seg| {
         let e = seg.find('>')?;
         let k = seg[..e].find("w:val=\"")? + 7;
         seg[k..e].find('"').map(|x| seg[k..k + x].to_string())
@@ -7088,8 +7088,8 @@ fn shape_text_style(doc: &typeset::Document, xml: &str, font_ref: Option<&str>, 
             .find(|s| s.default && s.kind == "paragraph")
             .map(|s| s.id.clone())
     });
-    let matome = id.as_deref().and_then(|id| doc.style_matome(id));
-    if let Some((lk, pl)) = &matome {
+    let bundle = id.as_deref().and_then(|id| doc.style_matome(id));
+    if let Some((lk, pl)) = &bundle {
         let tf = &mut look.text_fmt;
         if tf.size_pt.is_none() {
             tf.size_pt = lk.size_pt;
@@ -7097,11 +7097,11 @@ fn shape_text_style(doc: &typeset::Document, xml: &str, font_ref: Option<&str>, 
         if tf.font.is_none() {
             // The East Asian blocks take the style's `w:eastAsia` face,
             // the rest its `w:ascii` one (ECMA-376 17.3.2.26)
-            let wabun = look
+            let in_japanese = look
                 .text
                 .as_deref()
                 .is_some_and(|t| typeset::font::east_asian_text(t, false));
-            tf.font = if wabun { lk.font.clone() } else { latin_of_style(doc, lk.font_latin.clone(), lk.font.clone()) };
+            tf.font = if in_japanese { lk.font.clone() } else { latin_of_style(doc, lk.font_latin.clone(), lk.font.clone()) };
         }
         tf.bold |= lk.bold.unwrap_or(false);
         if tf.color.is_none() {
@@ -7123,11 +7123,11 @@ fn shape_text_style(doc: &typeset::Document, xml: &str, font_ref: Option<&str>, 
     // Nothing in the style chain names a face: ASCII text takes the
     // document's Latin default, East Asian text the document's own
     if look.text_fmt.font.is_none() {
-        let wabun = look
+        let in_japanese = look
             .text
             .as_deref()
             .is_some_and(|t| typeset::font::east_asian_text(t, false));
-        look.text_fmt.font = if wabun { None } else { doc.font_latin.clone() };
+        look.text_fmt.font = if in_japanese { None } else { doc.font_latin.clone() };
     }
     // The document default (`w:docDefaults/w:pPrDefault/w:jc`) is the last
     // layer, as it is for a body paragraph
@@ -7182,7 +7182,7 @@ fn diagram_copies(doc: &typeset::Document) -> Vec<&str> {
 /// (`w:docDefaults/w:pPrDefault`) under them. A paragraph that names no style takes the
 /// default paragraph style.
 fn hf_style_fn(d: &typeset::Document) -> impl Fn(Option<&str>) -> typeset::HfStyle + '_ {
-    let kitei_id = d
+    let default_id = d
         .styles
         .iter()
         .chain(d.styles_new.iter())
@@ -7190,7 +7190,7 @@ fn hf_style_fn(d: &typeset::Document) -> impl Fn(Option<&str>) -> typeset::HfSty
         .map(|s| s.id.clone());
     move |id: Option<&str>| {
         let mut para = id
-            .or(kitei_id.as_deref())
+            .or(default_id.as_deref())
             .and_then(|i| d.style_matome(i))
             .map(|(_, pl)| pl)
             .unwrap_or_default();
@@ -7259,7 +7259,7 @@ pub fn foreign_shapes_pg(
         return Vec::new();
     }
     let mut out: Vec<typeset::DocShape> = Vec::new();
-    let kami_kazu = pg.offsets.len().max(1);
+    let sheet_count = pg.offsets.len().max(1);
     // the page a sheet y falls on, and where that page starts
     // The page by the first line each page starts with ([`Pagination::page_at`]):
     // `offsets` overlaps the foot of the page before, and a paragraph near the
@@ -7342,21 +7342,21 @@ pub fn foreign_shapes_pg(
                 let pictures: Vec<&typeset::InlineImage> = hf.paragraphs.iter().flat_map(|p| p.images.iter()).filter(|im| im.off == usize::MAX).collect();
                 f.look.photo = picture_of(&pictures, &a).map(|im| photo_fill(&a, &im.bytes));
             }
-            for k in 0..kami_kazu {
+            for k in 0..sheet_count {
                 let kind = kinds.get(k).copied().unwrap_or_default();
                 if !kind.shows(key, part_kind) {
                     continue;
                 }
-                let migi = kind.left_hand();
+                let right_side = kind.left_hand();
                 let page = setups[k];
                 let y_para = above.map_or(page.h_mm - page.footer_mm, |a| page.header_mm + a);
                 let grown = sheet.box_sizes.get(&a);
                 let w_mm = grown.and_then(|g| g.width_on(k + first_number)).unwrap_or_else(|| anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false));
                 let h_mm = grown.map_or_else(|| anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true), |g| g.h_mm);
                 let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(),
-                                     w_mm, &page, false, y_para, migi);
+                                     w_mm, &page, false, y_para, right_side);
                 let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
-                                     h_mm, &page, true, y_para, migi);
+                                     h_mm, &page, true, y_para, right_side);
                 out.push(typeset::DocShape {
                     page: k,
                     x_mm: x + f.dx_mm,
@@ -7378,13 +7378,13 @@ pub fn foreign_shapes_pg(
     let pictures = floating_pictures(doc);
     let same = same_height_order(sheet.anchors_at.iter().map(|(a, x, y)| ((x.to_bits(), y.to_bits()), a.as_str())));
     for ((a, x_para, y_sheet), up) in sheet.anchors_at.iter().zip(same) {
-        let (kami0, soko) = kami_no(*y_sheet);
+        let (kami0, bottom_y) = kami_no(*y_sheet);
         // (the margins of the page the paragraph is on: a section can have others)
         let page = setups[kami0];
         // `paragraph` counts from the top of the paragraph's first line
         // box; the recorded y is BASE_UP_MM below that (the line's y_mm)
-        let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
-        let x_moto = page.left_mm + x_para;
+        let y_para = y_sheet - bottom_y - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
+        let x_from = page.left_mm + x_para;
         // A floating SmartArt is drawn from the shapes Word laid out: its graphic is
         // swapped for the group of shapes the reader made from the drawing part
         // Text art Word saved as a VML `w:pict` is drawn as plain letters from a display copy
@@ -7419,24 +7419,24 @@ pub fn foreign_shapes_pg(
                     let em = if f.look.text_fmt.upright && sheet.vertical {
                         1.714
                     } else {
-                        typeset::font::okuri_em(f.look.text_fmt.font.as_deref()).unwrap_or(1.292)
+                        typeset::font::line_em(f.look.text_fmt.font.as_deref()).unwrap_or(1.292)
                     };
-                    let sizen = pt * em * 25.4 / 72.0;
-                    let masu = typeset::grid_up(sizen, page.line_pitch_pt);
-                    f.look.text_fmt.line_pt = Some(masu * 72.0 / 25.4);
+                    let natural = pt * em * 25.4 / 72.0;
+                    let cell_mm = typeset::grid_up(natural, page.line_pitch_pt);
+                    f.look.text_fmt.line_pt = Some(cell_mm * 72.0 / 25.4);
                     // (upright text runs its lines down the box: the extra pitch is across, not a top inset)
                     if !f.look.text_fmt.upright {
-                        f.look.text_fmt.ins_mm.2 += (masu - sizen) / 2.0;
+                        f.look.text_fmt.ins_mm.2 += (cell_mm - natural) / 2.0;
                     }
                 }
-                let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
+                let right_side = kinds.get(kami0).copied().unwrap_or_default().left_hand();
                 let grown = sheet.box_sizes.get(a);
                 let w_mm = grown.and_then(|g| g.width_on(kami0 + first_number)).unwrap_or_else(|| anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false));
                 let h_mm = grown.map_or_else(|| anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true), |g| g.h_mm);
                 let x = anchor_place_x(sheet.vertical, &f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(),
-                                       w_mm, &page, y_para, migi, x_moto) + f.dx_mm;
+                                       w_mm, &page, y_para, right_side, x_from) + f.dx_mm;
                 let y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
-                                     h_mm, &page, y_para, migi) + f.dy_mm;
+                                     h_mm, &page, y_para, right_side) + f.dy_mm;
                 // A shape that starts below the page goes to the next one; a
                 // page-high band that merely runs past the bottom stays and
                 // is clipped, as Word does (2026-09-19).
@@ -7468,8 +7468,8 @@ pub fn foreign_shapes_pg(
     // of Word's letterhead (a group of two shapes) showed only its flap
     // (2026-09-29)
     for shape in &sheet.inline_shapes {
-        let (kami, soko) = kami_no(shape.1[1]);
-        out.extend(inline_shape_parts(doc, shape, &setups[kami], kami, soko));
+        let (kami, bottom_y) = kami_no(shape.1[1]);
+        out.extend(inline_shape_parts(doc, shape, &setups[kami], kami, bottom_y));
     }
     out
 }
@@ -7536,15 +7536,15 @@ pub fn hf_drawing_boxes(doc: &typeset::Document, setups: &[typeset::PageSetup], 
             if kind.part != HfPart::Default {
                 continue;
             }
-            let migi = kind.left_hand();
+            let right_side = kind.left_hand();
             let Some(page) = setups.get(k).or(setups.last()).copied() else { continue };
             let y_para = if footer { page.h_mm - page.footer_mm } else { page.header_mm };
             let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
             let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
-            let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, false, y_para, migi);
-            let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, true, y_para, migi);
-            let ox = anchor_place(&f.h_from, 0.0, None, w_mm, &page, false, y_para, migi);
-            let oy = anchor_place(&f.v_from, 0.0, None, h_mm, &page, true, y_para, migi);
+            let x = anchor_place(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, false, y_para, right_side);
+            let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, true, y_para, right_side);
+            let ox = anchor_place(&f.h_from, 0.0, None, w_mm, &page, false, y_para, right_side);
+            let oy = anchor_place(&f.v_from, 0.0, None, h_mm, &page, true, y_para, right_side);
             out.push(DrawingBox { kind: BoxKind::HeadFoot(footer, k), index, page: k, x_mm: x, y_mm: y, w_mm, h_mm, origin_x_mm: ox, origin_y_mm: oy, behind: behind_doc(a) });
         }
     }
@@ -7600,21 +7600,21 @@ pub fn drawing_boxes_pg(doc: &typeset::Document, sheet: &typeset::Sheet, page: t
     for (a, x_para, y_sheet) in &sheet.anchors_at {
         let Some(index) = (0..mine.len()).find(|&i| !taken[i] && mine[i] == *a) else { continue };
         taken[index] = true;
-        let (kami0, soko) = anchor_page(pg, *y_sheet);
+        let (kami0, bottom_y) = anchor_page(pg, *y_sheet);
         let page = setups[kami0];
-        let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
-        let x_moto = page.left_mm + x_para;
+        let y_para = y_sheet - bottom_y - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
+        let x_from = page.left_mm + x_para;
         let Some(f) = ooxml::foreign_shape_with(a, &doc.theme_colors, &doc.theme_line_pt) else { continue };
-        let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
+        let right_side = kinds.get(kami0).copied().unwrap_or_default().left_hand();
         let grown = sheet.box_sizes.get(a);
         let w_mm = grown.and_then(|g| g.width_on(kami0 + 1)).unwrap_or_else(|| anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false));
         let h_mm = grown.map_or_else(|| anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true), |g| g.h_mm);
         let x_off = anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false);
         let y_off = anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true);
-        let x = anchor_place_x(sheet.vertical, &f.h_from, x_off, f.h_align.as_deref(), w_mm, &page, y_para, migi, x_moto);
-        let y = anchor_y(sheet, a, &f.v_from, y_off, f.v_align.as_deref(), h_mm, &page, y_para, migi);
-        let ox = anchor_place_x(sheet.vertical, &f.h_from, 0.0, None, w_mm, &page, y_para, migi, x_moto);
-        let oy = anchor_place(&f.v_from, 0.0, None, h_mm, &page, true, y_para, migi);
+        let x = anchor_place_x(sheet.vertical, &f.h_from, x_off, f.h_align.as_deref(), w_mm, &page, y_para, right_side, x_from);
+        let y = anchor_y(sheet, a, &f.v_from, y_off, f.v_align.as_deref(), h_mm, &page, y_para, right_side);
+        let ox = anchor_place_x(sheet.vertical, &f.h_from, 0.0, None, w_mm, &page, y_para, right_side, x_from);
+        let oy = anchor_place(&f.v_from, 0.0, None, h_mm, &page, true, y_para, right_side);
         // The same carrying over to the next page as the shapes get ([`foreign_shapes`])
         // (when the box is held on the last page, the offsets still count from the same place, or a
         // drawing that was moved would be held where it was)
@@ -7629,13 +7629,13 @@ pub fn drawing_boxes_pg(doc: &typeset::Document, sheet: &typeset::Sheet, page: t
 
 /// The shapes of an inline drawing (a rule under a heading, an inline
 /// group) placed in the box `[x, top, w, h]` the layout gave it, on page
-/// `kami` whose sheet y starts at `soko`
+/// `kami` whose sheet y starts at `bottom_y`
 fn inline_shape_parts(
     doc: &typeset::Document,
     (xml, [x, top, w, h], pictures): &typeset::InlineShape,
     page: &typeset::PageSetup,
     kami: usize,
-    soko: f32,
+    bottom_y: f32,
 ) -> Vec<typeset::DocShape> {
     let (x, top, w, h) = (*x, *top, *w, *h);
     let mut out = Vec::new();
@@ -7653,7 +7653,7 @@ fn inline_shape_parts(
             kind: "rect".into(), photo: Some(photo), rot: turn.deg, flip_h: turn.flip_h, flip_v: turn.flip_v, ..Default::default()
         };
         plain.push((k, typeset::DocShape {
-            page: kami, x_mm: page.left_mm + x + fx * w, y_mm: top - soko + fy * h, w_mm: fw * w, h_mm: fh * h, look, z: 0, boxed: None,
+            page: kami, x_mm: page.left_mm + x + fx * w, y_mm: top - bottom_y + fy * h, w_mm: fw * w, h_mm: fh * h, look, z: 0, boxed: None,
         }));
     };
     // The shapes of a group are read as those of a floating one, from an anchor at the corner of
@@ -7664,7 +7664,7 @@ fn inline_shape_parts(
         .filter(|_| xml.contains("<wpg:wgp"))
         .and_then(|i| xml[i..].find('>').map(|e| (i, i + e + 1)))
         .and_then(|(i, e)| open_group(&format!("{}<wp:anchor>{}{}{}", &xml[..i], zero("H"), zero("V"), &xml[e..]), page));
-    let mut kora = Vec::new();
+    let mut children = Vec::new();
     match &opened {
         Some(parts) => {
             for (k, part) in parts.iter().enumerate() {
@@ -7685,16 +7685,16 @@ fn inline_shape_parts(
                 shape_text_style(doc, part, f.font_ref.as_deref(), &mut f.look);
                 (f.dx_mm, f.dy_mm) = (f.x_mm, f.y_mm);
                 f.look.photo = fill.map(|(bytes, _)| photo_fill(part, bytes));
-                kora.push((k, f));
+                children.push((k, f));
             }
         }
         None => {
             for mut f in ooxml::foreign_shapes_in(xml, &doc.theme_colors, &doc.theme_line_pt) {
                 shape_text_style(doc, xml, f.font_ref.as_deref(), &mut f.look);
-                kora.push((0, f));
+                children.push((0, f));
             }
             // One shape in the line that a picture fills
-            if let ([(_, f)], true) = (&mut kora[..], ooxml::shape_has_picture_fill(xml)) {
+            if let ([(_, f)], true) = (&mut children[..], ooxml::shape_has_picture_fill(xml)) {
                 f.look.photo = pictures.next().map(|(bytes, _)| photo_fill(xml, bytes));
             }
             pictures.by_ref().for_each(|p| put(1, p, None));
@@ -7705,14 +7705,14 @@ fn inline_shape_parts(
         .map(|g| (g.w_mm, g.h_mm))
         .unwrap_or((w, h));
     let (sx, sy) = (if gw > 0.0 { w / gw } else { 1.0 }, if gh > 0.0 { h / gh } else { 1.0 });
-    let one = opened.is_none() && kora.len() == 1;
-    for (k, f) in kora {
+    let one = opened.is_none() && children.len() == 1;
+    for (k, f) in children {
         let (w_mm, h_mm) = if one { (w, h) } else { (f.w_mm * sx, f.h_mm * sy) };
         let boxed = boxed_of(doc, &f);
         out.push((k, typeset::DocShape {
             page: kami,
             x_mm: page.left_mm + x + f.dx_mm * sx,
-            y_mm: top - soko + f.dy_mm * sy,
+            y_mm: top - bottom_y + f.dy_mm * sy,
             w_mm,
             h_mm,
             look: f.look,
@@ -7812,7 +7812,7 @@ pub fn doc_with_shapes(doc: &typeset::Document) -> typeset::Document {
     let Ok((sheet, page, _)) = doc_to_sheet(doc, None) else { return doc.clone() };
     let homes = PageHomes::of(doc, &sheet, page);
     let mut out = doc.clone();
-    let mut nokori: Vec<typeset::DocShape> = Vec::new();
+    let mut left_over: Vec<typeset::DocShape> = Vec::new();
     // Shapes that were grouped (on the same page) are written as one group
     let mut groups: std::collections::BTreeMap<(u32, usize), Vec<usize>> = Default::default();
     for (i, sp) in doc.shapes.iter().enumerate() {
@@ -7832,13 +7832,13 @@ pub fn doc_with_shapes(doc: &typeset::Document) -> typeset::Document {
         };
         if !homes.put(&mut out, sp.page, xml) {
             match groups.values().find(|v| v[0] == i) {
-                Some(v) => nokori.extend(v.iter().map(|k| doc.shapes[*k].clone())),
-                None => nokori.push(sp.clone()),
+                Some(v) => left_over.extend(v.iter().map(|k| doc.shapes[*k].clone())),
+                None => left_over.push(sp.clone()),
             }
         }
     }
     // 控えへ移した分は模型から外します(二重に書かないため)
-    out.shapes = nokori;
+    out.shapes = left_over;
     out
 }
 
@@ -7847,7 +7847,7 @@ mod tbrl_anchor_tests {
     use super::*;
 
     /// On a vertical page, `column` and `character` count from the right edge of the anchor
-    /// paragraph's column (`kono_x`), not from the left margin; `margin` still counts from the
+    /// paragraph's column (`this_x`), not from the left margin; `margin` still counts from the
     /// left margin
     #[test]
     fn a_column_offset_on_a_vertical_page_counts_from_the_right_edge() {

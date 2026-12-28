@@ -3563,7 +3563,7 @@ mod marker_tests {
             this.open(doc.clone());
             let screen = this.total_pages();
             let paper = this.print_layout().expect("印刷用が読めない");
-            let (pages, _) = paper::paginate(&paper.0, paper::Paper::hitoshii(paper.1.w_mm, paper.1.h_mm, paper.1.left_mm ));
+            let (pages, _) = paper::paginate(&paper.0, paper::Paper::uniform(paper.1.w_mm, paper.1.h_mm, paper.1.left_mm ));
             let paper_pages = pages.iter().copied().max().unwrap_or(1);
             assert!(paper_pages > screen, "紙のほうが枚数が多い形になっていない({paper_pages} と {screen})");
             // 最後の見出しのページ番号は**紙の**枚数(画面の枚数ではない)

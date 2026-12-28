@@ -86,7 +86,7 @@ impl Letters<'_> {
                 let face = if has(part[0]) { face } else { self.other };
                 let part: String = part.iter().collect();
                 let y = y_top - g.base_mm + rise;
-                ink.text_kazari(
+                ink.text_styled(
                     &part, pt, px, y, c, sg.look.bold, face, pw, sg.look.underline, sg.look.strike, 0.0, sg.look.italic,
                 );
                 px += pw;
@@ -114,7 +114,7 @@ impl Letters<'_> {
         let per_col = ((len / adv + 1e-3).floor() as usize).max(1);
         let pitch = match fmt.line_pt {
             Some(v) => v * self.scale * 25.4 / 72.0,
-            None => em_mm * typeset::font::okuri_em(fmt.font.as_deref()).unwrap_or(1.25),
+            None => em_mm * typeset::font::line_em(fmt.font.as_deref()).unwrap_or(1.25),
         };
         let looks = self.looks();
         let look = |k: usize| looks.get(k).copied().unwrap_or((self.ink_of, fmt.bold));
@@ -156,7 +156,7 @@ impl Letters<'_> {
         // An upright character stands in a square cell of one em, not in a line box: its baseline
         // is 0.12 em above the cell's lower edge. The line box's `agari_em` (1.17 em for MS
         // Mincho) put the column 0.27 em low (Word 365, 2026-12-16)
-        let agari = 1.0 - SAGARI_KITEI;
+        let ascent = 1.0 - DESCENT_EM_DEFAULT;
         let mut i = 0;
         while i < chars.len() {
             let (c_of, bold) = look(i);
@@ -168,14 +168,14 @@ impl Letters<'_> {
             if j > i {
                 let run: String = chars[i..j].iter().collect();
                 let wide: f32 = run.chars().map(|_| 0.55 * em_mm).sum();
-                let x = cx - em_mm * (0.5 - SAGARI_KITEI);
-                ink.text_kazari(&run, pt, x, top(i), c_of, bold, self.own, wide, false, false, -90.0, false);
+                let x = cx - em_mm * (0.5 - DESCENT_EM_DEFAULT);
+                ink.text_styled(&run, pt, x, top(i), c_of, bold, self.own, wide, false, false, -90.0, false);
                 i = j;
                 continue;
             }
             let c = typeset::vertical_form(chars[i]);
             if c != ' ' && c != '\u{3000}' {
-                ink.text_font(&c.to_string(), pt, cx - em_mm / 2.0, top(i) - em_mm * agari, c_of, bold, self.face_for(c));
+                ink.text_font(&c.to_string(), pt, cx - em_mm / 2.0, top(i) - em_mm * ascent, c_of, bold, self.face_for(c));
             }
             i += 1;
         }

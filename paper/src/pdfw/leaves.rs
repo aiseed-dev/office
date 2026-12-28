@@ -73,12 +73,12 @@ impl<'a> Pages<'a> {
     }
 
     /// The page of a rule or a fill whose top is at `y`
-    fn kubun(&self, y: f32) -> usize {
+    fn part_of(&self, y: f32) -> usize {
         let Pages { ues, ues_rise, .. } = self;
         if *ues_rise {
-            ues.partition_point(|ue| *ue <= y).saturating_sub(1)
+            ues.partition_point(|top_gap| *top_gap <= y).saturating_sub(1)
         } else {
-            ues.iter().rposition(|ue| *ue <= y).unwrap_or(0)
+            ues.iter().rposition(|top_gap| *top_gap <= y).unwrap_or(0)
         }
     }
 
@@ -91,7 +91,7 @@ impl<'a> Pages<'a> {
         // Where the body of a page begins in the scroll (`ues` stands higher, for the rules over
         // the first line); less than 1mm beyond it is the slack of a row
         let body = |k: usize| ues.get(k).map(|u| u + typeset::BASE_UP_MM).filter(|top| *top < b - 1.0);
-        let mut k = self.kubun(a);
+        let mut k = self.part_of(a);
         let mut out = Vec::new();
         while let Some(next) = body(k + 1) {
             let pp = self.paper_of(k);
@@ -202,7 +202,7 @@ impl<'a> Pages<'a> {
                 }
                 continue;
             }
-            let k = self.kubun(r.at[1].min(r.at[3]));
+            let k = self.part_of(r.at[1].min(r.at[3]));
             let k = ends.get(&i).copied().filter(|e| e + 1 == k).unwrap_or(k).min(pages.len().saturating_sub(1));
             if !self.wanted(k) {
                 continue;
@@ -402,7 +402,7 @@ impl<'a> Pages<'a> {
 
     /// 塗り。**罫線より先に敷きます**(線を塗り潰さないため)。
     ///
-    /// **紙の割り当ては罫線と同じ [`kubun`] を使います**(2026-09-03)。
+    /// **紙の割り当ては罫線と同じ [`part_of`] を使います**(2026-09-03)。
     /// 前は `page_of` の範囲の判定で、紙の切れ目にかかったセルの塗りだけが
     /// 次の紙へ回り、字と罫線は前の紙に残っていました。表の帯の色が1枚
     /// ずれて出ます
@@ -414,7 +414,7 @@ impl<'a> Pages<'a> {
             let (top, bottom) = (at[1], at[1] + at[3]);
             let breaks = if ues_rise { self.breaks_in(top, bottom) } else { Vec::new() };
             let mut parts: Vec<(usize, f32, f32)> = Vec::new();
-            let mut from = (self.kubun(top), top);
+            let mut from = (self.part_of(top), top);
             for (k, next, foot) in breaks {
                 parts.push((k, from.1, foot));
                 from = (k + 1, next);
@@ -453,8 +453,8 @@ impl<'a> Pages<'a> {
         let (starts, offsets) = (&full.starts, &full.offsets);
         let mut lost = Vec::new();
         let mut bad = 0;
-        let mut wmf_moji = 0usize;
-        let hairetsu = sheet
+        let mut wmf_text = 0usize;
+        let placed = sheet
             .images
             .iter()
             .map(|(d, a, f)| {
@@ -464,7 +464,7 @@ impl<'a> Pages<'a> {
                 (d, at, 0i32, true, clip, *a, typeset::Turn::default(), None)
             })
             .chain(sheet.float_images.iter().map(|f| (&f.bytes, f.rect, f.z, false, f.clip, f.clip.unwrap_or(f.rect), f.turn, f.page)));
-        for (data, at, z, nagare, clip, place, turn, kami) in hairetsu {
+        for (data, at, z, nagare, clip, place, turn, kami) in placed {
             // **A picture in the text goes on the page its line went to.**
             // Pages overlap in the scroll's own measure once a page pulls its
             // last paragraph down, so picking by the page's origin can put a
@@ -491,15 +491,15 @@ impl<'a> Pages<'a> {
             // (2026-08-31)。内閣府の面談記録の様式が図をこの形で持っています
             // the clip box in the same page measure as the picture
             let clip = clip.map(|c: [f32; 4]| [pp.margin_mm + c[0], pp.height_mm - (c[1] - off) - c[3], c[2], c[3]]);
-            if crate::wmf::wmf_ka(data) {
-                match crate::wmf::michi_ni(data, x, y, at[2], at[3]) {
-                    Some((mut michi, nokoshi)) => {
-                        wmf_moji += nokoshi;
+            if crate::wmf::is_wmf(data) {
+                match crate::wmf::to_paths(data, x, y, at[2], at[3]) {
+                    Some((mut add_path, nokoshi)) => {
+                        wmf_text += nokoshi;
                         if let Some(c) = clip {
-                            michi.iter_mut().for_each(|m| m.cut_to(c));
+                            add_path.iter_mut().for_each(|m| m.cut_to(c));
                         }
                         if let Some(p) = pages.get_mut(k) {
-                            p.paths.extend(michi);
+                            p.paths.extend(add_path);
                         }
                     }
                     None => bad += 1,
@@ -527,8 +527,8 @@ impl<'a> Pages<'a> {
         if bad > 0 {
             lost.push(format!("読めない画像 {bad} 件"));
         }
-        if wmf_moji > 0 {
-            lost.push(format!("WMF の中の字 {wmf_moji} 件"));
+        if wmf_text > 0 {
+            lost.push(format!("WMF の中の字 {wmf_text} 件"));
         }
         lost
     }

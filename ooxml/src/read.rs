@@ -5062,7 +5062,7 @@ fn gradient_fill_xml(g: &book::Gradient, alpha: &str) -> String {
 }
 
 /// One colour for a gradient: the first two stops mixed half and half, as
-/// for a cell's gradient (`paper::grid::gradation_iro`)
+/// for a cell's gradient (`paper::grid::gradient_colour`)
 fn gradient_colour(g: &book::Gradient) -> Option<String> {
     let rgb = |c: &str| u32::from_str_radix(c, 16).ok();
     let a = rgb(&g.stops.first()?.1)?;
